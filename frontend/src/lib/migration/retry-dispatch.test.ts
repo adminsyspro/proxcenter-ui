@@ -110,6 +110,13 @@ describe("v2vConfigFromJobConfig", () => {
     expect(v2vConfigFromJobConfig({ sourceType: "vcenter", nfcConcurrency: "3" }, job)).not.toHaveProperty("nfcConcurrency")
   })
 
+  it("replays the guest conversion switched off on a vCenter job only (#1575)", () => {
+    expect(v2vConfigFromJobConfig({ sourceType: "vcenter", convertGuest: false }, job)).toMatchObject({ convertGuest: false })
+    expect(v2vConfigFromJobConfig({ sourceType: "vcenter", convertGuest: true }, job)).not.toHaveProperty("convertGuest")
+    expect(v2vConfigFromJobConfig({ sourceType: "vcenter" }, job)).not.toHaveProperty("convertGuest")
+    expect(v2vConfigFromJobConfig({ sourceType: "hyperv", convertGuest: false }, job)).not.toHaveProperty("convertGuest")
+  })
+
   it("replays the per-disk storage and exclusions (#317), and drops an empty list", () => {
     const disks = [{ index: 1, targetStorage: "ZFS-Pool" }, { index: 2, exclude: true }]
     expect(v2vConfigFromJobConfig({ sourceType: "vcenter", disks }, job)).toMatchObject({ disks })

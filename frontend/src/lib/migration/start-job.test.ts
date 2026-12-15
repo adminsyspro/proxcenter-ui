@@ -99,6 +99,21 @@ describe("startMigrationJob", () => {
     expect(cold).not.toHaveBeenCalled()
   })
 
+  it("keeps a Windows guest on the in-house pipeline when the guest conversion is off (#1575)", async () => {
+    await startMigrationJob(job({ ...base, migrationType: "cold", sourceType: "vmware", convertGuest: false }), "t1")
+
+    expect(cold).toHaveBeenCalledWith("job-1", expect.objectContaining({ migrationType: "cold" }), "t1")
+    expect(v2v).not.toHaveBeenCalled()
+    // the guest is not even looked up: nothing would route it to virt-v2v
+    expect(h.connection.findUnique).not.toHaveBeenCalled()
+  })
+
+  it("hands the conversion off to the virt-v2v pipeline of a vCenter cold job (#1575)", async () => {
+    await startMigrationJob(job({ ...base, migrationType: "cold", sourceType: "vcenter", convertGuest: false }), "t1")
+
+    expect(v2v).toHaveBeenCalledWith("job-1", expect.objectContaining({ sourceType: "vcenter", convertGuest: false }), "t1")
+  })
+
   it("keeps a Linux guest of a direct-ESXi cold job on the in-house pipeline", async () => {
     h.connection.findUnique.mockResolvedValueOnce({ apiTokenEnc: "enc", baseUrl: "https://esxi1.lab", insecureTLS: true, sshEnabled: true, sshKeyEnc: "k" })
     parse.mockReturnValueOnce({ guestOS: "Debian GNU/Linux 12", guestId: "debian12_64Guest", vmPathName: "[Datastore] deb/deb.vmx" } as any)

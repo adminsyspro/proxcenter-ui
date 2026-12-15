@@ -102,6 +102,7 @@ import { parseNodeId, parseVmId, HOTPLUG_DEVICES, LXC_FEATURES, canEditLxcFeatur
 import { AllVmItem, HostItem } from '../InventoryTree'
 import { PlayArrowIcon, StopIcon, PowerSettingsNewIcon } from './IconWrappers'
 import { StatusIcon } from './TreeIcons'
+import { coldConversionApplies, coldSkipsConversion, v2vDepsMissing } from './coldConversion'
 import { warmCutoverPayload, vsanBlocksMigrationType, vsanBlocksDirectEsxiRun, requiredTempBytes, warmNeedsBlockStorage, isDowntimeBudgetValid, DOWNTIME_BUDGET_PRESETS, DOWNTIME_BUDGET_DEFAULT_SEC, DOWNTIME_BUDGET_MIN_SEC, DOWNTIME_BUDGET_MAX_SEC, downtimeBudgetIndex, formatDowntimeBudget } from './migrationGuards'
 import { SYNC_INTERVAL_STEPS_SEC, formatSyncInterval, syncIntervalStepIndex } from '@/lib/migration/warm/sync-interval'
 import WarmCutoverButton from './WarmCutoverButton'
@@ -869,6 +870,12 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
     setBulkNetworkRows([])
   }, [esxiMigrateVm, bulkMigOpen])
   const isVmwareSource = esxiMigrateVm?.hostType === 'vmware' || esxiMigrateVm?.hostType === 'vcenter'
+  // Offline migration from VMware with the guest conversion off (#1575):
+  // virt-v2v does not run, so none of its packages or OS limits apply.
+  const migWindowsGuest = !!esxiMigrateVm?.guestOS?.toLowerCase().includes('win')
+  const bulkWindowsGuest = (bulkMigHostInfo?.vms || []).some((vm: any) => bulkMigSelected.has(vm.vmid) && String(vm.guest_OS || vm.guestOS || '').toLowerCase().includes('win'))
+  const coldSkipsV2v = coldSkipsConversion(esxiMigrateVm?.hostType, migType, migWindowsGuest, migConvertGuest)
+  const bulkColdSkipsV2v = coldSkipsConversion(bulkMigHostInfo?.hostType, migType, bulkWindowsGuest, migConvertGuest)
   React.useEffect(() => {
     if (!esxiMigrateVm) { setSourceDatastores([]); setSourceVmDetail(null); setMigDisks([]); return }
     if (esxiMigrateVm.hostType === 'hyperv' || esxiMigrateVm.hostType === 'nutanix' || esxiMigrateVm.hostType === 'xcpng') {
@@ -1825,20 +1832,25 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
 
   // Guest conversion at cutover (#1000), every warm source (ESXi, vCenter,
   // XCP-ng; single VM or batch). The default the "Cutover now" dialog opens
-  // with, and what an automatic cutover applies.
-  const renderConvertGuestSwitch = (hostType: string | undefined) => migType === 'warm' && (hostType === 'vmware' || hostType === 'vcenter' || hostType === 'xcpng') && (
-    <FormControlLabel
-      control={<Switch size="small" checked={migConvertGuest} onChange={(_, v) => setMigConvertGuest(v)} data-testid="mig-convert-guest" />}
-      label={
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-          <Typography variant="body2">{t('inventoryPage.esxiMigration.convertGuest')}</Typography>
-          <MuiTooltip title={t('inventoryPage.esxiMigration.convertGuestTooltip')} arrow placement="top" slotProps={tooltipSlotProps}>
-            <i className="ri-question-line" style={{ fontSize: 14, opacity: 0.6 }} />
-          </MuiTooltip>
-        </Box>
-      }
-    />
-  )
+  // with, and what an automatic cutover applies. On an offline migration from
+  // VMware (#1575) the same switch decides whether virt-v2v runs at all.
+  const renderConvertGuestSwitch = (hostType: string | undefined, windowsGuest: boolean) => {
+    const cold = coldConversionApplies(hostType, migType, windowsGuest)
+    if (!cold && !(migType === 'warm' && (hostType === 'vmware' || hostType === 'vcenter' || hostType === 'xcpng'))) return null
+    return (
+      <FormControlLabel
+        control={<Switch size="small" checked={migConvertGuest} onChange={(_, v) => setMigConvertGuest(v)} data-testid="mig-convert-guest" />}
+        label={
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+            <Typography variant="body2">{t(cold ? 'inventoryPage.esxiMigration.convertGuestCold' : 'inventoryPage.esxiMigration.convertGuest')}</Typography>
+            <MuiTooltip title={t(cold ? 'inventoryPage.esxiMigration.convertGuestColdTooltip' : 'inventoryPage.esxiMigration.convertGuestTooltip')} arrow placement="top" slotProps={tooltipSlotProps}>
+              <i className="ri-question-line" style={{ fontSize: 14, opacity: 0.6 }} />
+            </MuiTooltip>
+          </Box>
+        }
+      />
+    )
+  }
 
   // Same shape as the CPU and memory sliders of the VM hardware tab: a label row
   // carrying the current value, then the slider itself. The explanation lives in
@@ -2469,8 +2481,10 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
           // Warm only: the switch is hidden everywhere else, so the payload
           // is gated on the type too rather than trusting the UI state.
           ...warmCutoverPayload({ migType, manualCutover: migManualCutover, downtimeBudget: migDowntimeBudget, syncIntervalSec: migSyncIntervalSec, defaultSyncIntervalSec: sourceDefaultSyncIntervalSec }),
-          // Guest conversion default (#1000), warm VMware only like the switch.
+          // Guest conversion default (#1000), warm VMware only like the switch,
+          // and whether virt-v2v runs on an offline migration from VMware (#1575).
           ...(migType === 'warm' && (isVmwareSource || esxiMigrateVm?.hostType === 'xcpng') && { convertGuest: migConvertGuest }),
+          ...(coldConversionApplies(esxiMigrateVm?.hostType, migType, migWindowsGuest) && { convertGuest: migConvertGuest }),
           // Thick zeroing cap (roadmap#45); empty keeps the global default.
           ...(showZeroRateLimit && migZeroRateLimit.trim() !== '' && {
             zeroRateLimitMBps: Number(migZeroRateLimit.trim()),
@@ -4239,8 +4253,8 @@ return
                   {(() => {
                     const isV2vVcenter = (esxiMigrateVm?.hostType === 'vcenter' && migType !== 'warm') || esxiMigrateVm?.hostType === 'hyperv' || esxiMigrateVm?.hostType === 'nutanix'
                     const isWindowsGuest = !!esxiMigrateVm?.guestOS?.toLowerCase().includes('win')
-                    const isDirectEsxiWinCold = !isV2vVcenter && isWindowsGuest && migType === 'cold'
-                    return (isV2vVcenter || isDirectEsxiWinCold) && vcenterPreflight?.checked
+                    const isDirectEsxiWinCold = !isV2vVcenter && isWindowsGuest && migType === 'cold' && !coldSkipsV2v
+                    return (isV2vVcenter || isDirectEsxiWinCold) && !coldSkipsV2v && vcenterPreflight?.checked
                   })() && (() => {
                     const isWindowsGuest = !!esxiMigrateVm?.guestOS?.toLowerCase().includes('win')
                     // Describe the scope of the preflight check so the user understands
@@ -4390,7 +4404,7 @@ return
                   <ColdSourceReachAlert state={coldSourceCurrent} node={migTargetNode} />
 
                   {migType === 'cold' && (esxiMigrateVm?.hostType === 'vcenter' || esxiMigrateVm?.hostType === 'hyperv' || esxiMigrateVm?.hostType === 'nutanix' || esxiMigrateVm?.hostType === 'vmware')
-                    && vcenterPreflight?.checked && renderColdUnsupportedWindows(esxiMigrateVm?.guestOS)}
+                    && vcenterPreflight?.checked && !coldSkipsV2v && renderColdUnsupportedWindows(esxiMigrateVm?.guestOS)}
 
                   {/* Defensive: when virt-v2v is required but preflight returned no
                       tempStorages at all (degenerate node layout where even /tmp has
@@ -4401,7 +4415,7 @@ return
                   {(() => {
                     const isV2vVcenter = (esxiMigrateVm?.hostType === 'vcenter' && migType !== 'warm') || esxiMigrateVm?.hostType === 'hyperv' || esxiMigrateVm?.hostType === 'nutanix'
                     const isWindowsGuest = !!esxiMigrateVm?.guestOS?.toLowerCase().includes('win')
-                    const isDirectEsxiWinCold = !isV2vVcenter && isWindowsGuest && migType === 'cold'
+                    const isDirectEsxiWinCold = !isV2vVcenter && isWindowsGuest && migType === 'cold' && !coldSkipsV2v
                     const needsV2vDeps = isV2vVcenter || isDirectEsxiWinCold
                     const noTempStorage = !vcenterPreflight?.tempStorages || vcenterPreflight.tempStorages.length === 0
                     if (!(needsV2vDeps && vcenterPreflight?.checked && noTempStorage)) return null
@@ -4560,7 +4574,7 @@ return
 
                   {/* Post-migration qcow2 conversion (#595) — thick LVM targets only */}
                   {renderAutomaticCutoverSwitch()}
-                  {renderConvertGuestSwitch(esxiMigrateVm?.hostType)}
+                  {renderConvertGuestSwitch(esxiMigrateVm?.hostType, migWindowsGuest)}
                   {renderConvertGuestReadiness()}
                   {renderDowntimeBudgetField()}
                   {renderSyncIntervalField()}
@@ -4857,7 +4871,7 @@ return
                   const isWindowsGuest = !!esxiMigrateVm?.guestOS?.toLowerCase().includes('win')
                   // Direct-ESXi Windows Cold is auto-routed through virt-v2v by the API
                   // for automatic driver injection, so we gate on the same deps as vCenter.
-                  const isDirectEsxiWinCold = !isV2vVcenter && isWindowsGuest && migType === 'cold'
+                  const isDirectEsxiWinCold = !isV2vVcenter && isWindowsGuest && migType === 'cold' && !coldSkipsV2v
                   const needsV2vDeps = isV2vVcenter || isDirectEsxiWinCold
                   // vSAN source: tested HERE, above the needsV2vDeps branch, because that
                   // branch returns false on its own and used to swallow the check for the
@@ -4878,15 +4892,8 @@ return
                   if (coldSourceBlocksLaunch(coldSourceCurrent)) return true
                   if (needsV2vDeps) {
                     if (!vcenterPreflight?.checked) return false // preflight not run yet, don't pre-gate
-                    if (!vcenterPreflight.virtV2vInstalled) return true
-                    if (!vcenterPreflight.nbdkitInstalled) return true
-                    if (!vcenterPreflight.nbdcopyInstalled) return true
-                    if (!vcenterPreflight.guestfsToolsInstalled) return true
-                    if (!vcenterPreflight.ovmfInstalled) return true
-                    if (!vcenterPreflight.ntfsCompressionPluginInstalled) return true
-                    // virtio-win is required for Windows guests — without it the
-                    // VM will likely BSOD with INACCESSIBLE_BOOT_DEVICE.
-                    if (isWindowsGuest && !vcenterPreflight.virtioWinInstalled) return true
+                    // The packages only matter when virt-v2v runs (#1575).
+                    if (!coldSkipsV2v && v2vDepsMissing(vcenterPreflight, isWindowsGuest)) return true
                     // Temp storage room: the source download always lands there, the
                     // converted image only when the target is block storage, since #292
                     // writes it straight onto a file-based target. requiredTempBytes owns
@@ -5447,7 +5454,7 @@ return
                   </Alert>
                 )}
 
-                {(bulkMigHostInfo?.hostType === 'vcenter' || bulkMigHostInfo?.hostType === 'hyperv' || bulkMigHostInfo?.hostType === 'nutanix') && migType !== 'warm' && vcenterPreflight?.checked
+                {(bulkMigHostInfo?.hostType === 'vcenter' || bulkMigHostInfo?.hostType === 'hyperv' || bulkMigHostInfo?.hostType === 'nutanix') && migType !== 'warm' && vcenterPreflight?.checked && !bulkColdSkipsV2v
                   && renderColdUnsupportedWindows((bulkMigHostInfo?.vms || [])
                     .filter((vm: any) => bulkMigSelected.has(vm.vmid))
                     .map((vm: any) => String(vm.guest_OS || vm.guestOS || ''))
@@ -5458,7 +5465,7 @@ return
                     covers apt-installable deps (virt-v2v / nbdkit / libnbd-bin),
                     virtio-win is a separate manual step surfaced via instructions
                     below and does NOT block the Start Migration button. */}
-                {(bulkMigHostInfo?.hostType === 'vcenter' || bulkMigHostInfo?.hostType === 'hyperv' || bulkMigHostInfo?.hostType === 'nutanix') && migType !== 'warm' && vcenterPreflight?.checked && (() => {
+                {(bulkMigHostInfo?.hostType === 'vcenter' || bulkMigHostInfo?.hostType === 'hyperv' || bulkMigHostInfo?.hostType === 'nutanix') && migType !== 'warm' && vcenterPreflight?.checked && !bulkColdSkipsV2v && (() => {
                   const isAutoBulk = migTargetNode === '__auto__'
                   const checkedNodesBulk = isAutoBulk
                     ? migNodeOptions.filter((o: any) => o.connId === migTargetConn && o.status === 'online').length
@@ -5686,7 +5693,7 @@ return
 
                 {renderBulkConcurrencyField()}
                 {renderAutomaticCutoverSwitch()}
-                {renderConvertGuestSwitch(bulkMigHostInfo?.hostType)}
+                {renderConvertGuestSwitch(bulkMigHostInfo?.hostType, bulkWindowsGuest)}
                 {renderDowntimeBudgetField()}
                 {renderSyncIntervalField()}
                 {renderCopyRateFields(true)}
@@ -6135,21 +6142,9 @@ return
                   if (warmStorageBlocked) return true
                   const isV2vSource = (bulkMigHostInfo?.hostType === 'vcenter' && migType !== 'warm') || bulkMigHostInfo?.hostType === 'hyperv' || bulkMigHostInfo?.hostType === 'nutanix'
                   if (isV2vSource) {
-                    if (vcenterPreflight?.checked) {
-                      if (!vcenterPreflight.virtV2vInstalled) return true
-                      if (!vcenterPreflight.nbdkitInstalled) return true
-                      if (!vcenterPreflight.nbdcopyInstalled) return true
-                      if (!vcenterPreflight.guestfsToolsInstalled) return true
-                      if (!vcenterPreflight.ovmfInstalled) return true
-                    if (!vcenterPreflight.ntfsCompressionPluginInstalled) return true
-                      // In bulk, block if batch contains Windows VMs and virtio-win is missing
-                      if (!vcenterPreflight.virtioWinInstalled) {
-                        const hasWin = (bulkMigHostInfo?.vms || [])
-                          .filter((vm: any) => bulkMigSelected.has(vm.vmid))
-                          .some((vm: any) => (vm.guest_OS || vm.guestOS || '').toString().toLowerCase().includes('win'))
-                        if (hasWin) return true
-                      }
-                    }
+                    // In bulk, virtio-win only blocks a batch holding Windows VMs; no
+                    // package matters when the conversion is off (#1575).
+                    if (vcenterPreflight?.checked && !bulkColdSkipsV2v && v2vDepsMissing(vcenterPreflight, bulkWindowsGuest)) return true
                   } else {
                     if (migTargetConn && !migPveConnections.find((c: any) => c.id === migTargetConn)?.sshEnabled) return true
                     if (migSshfsAvailable === false && (migTransferMode === 'sshfs' || migType === 'sshfs_boot')) return true
@@ -6256,6 +6251,8 @@ return
                         ...(isVcenterBulk && migType !== 'warm' && { nfcConcurrency: migNfcConcurrency }),
                         // Guest conversion at each VM's automatic cutover (#1000), every warm source.
                         ...(migType === 'warm' && (bulkMigHostInfo.hostType === 'vmware' || isVcenterBulk || bulkMigHostInfo.hostType === 'xcpng') && { convertGuest: migConvertGuest }),
+                        // Whether virt-v2v runs on an offline batch from VMware (#1575).
+                        ...(coldConversionApplies(bulkMigHostInfo.hostType, migType, bulkWindowsGuest) && { convertGuest: migConvertGuest }),
                         // Thick zeroing cap of a warm batch (roadmap#45).
                         ...(showZeroRateLimit && migZeroRateLimit.trim() !== '' && { zeroRateLimitMBps: Number(migZeroRateLimit.trim()) }),
                         // Copy rate cap of a warm batch, shared by its VMs while they copy.

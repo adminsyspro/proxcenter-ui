@@ -1040,3 +1040,126 @@ describe("runV2vMigrationPipeline Nutanix download stop (roadmap#217)", () => {
     expect(String(prisma.row.error)).toContain("download stalled")
   })
 })
+
+describe("runV2vMigrationPipeline with the guest conversion off (#1575)", () => {
+  const sshCommands = () => vi.mocked(executeSSH).mock.calls.map(c => String(c[2]))
+  const attachedSlots = () =>
+    Object.fromEntries(vi.mocked(pveSetVmConfig).mock.calls.flatMap(c => [...c[3].entries()])) as Record<string, string>
+  /** The body of the VM create call. */
+  const createBody = () => {
+    const call = vi.mocked(pveFetch).mock.calls.find(c => String(c[1]).endsWith("/qemu") && (c[2] as any)?.method === "POST")
+    return (call?.[2] as any)?.body as URLSearchParams
+  }
+  const VCENTER_CONN = { baseUrl: "https://vcsa.local", apiTokenEnc: "enc", insecureTLS: true, hypervShareName: null }
+
+  function source(os: "windows" | "linux", firmware: "bios" | "efi", disks = 1) {
+    return {
+      // 2 vCPUs laid out as 2 sockets of 1 core, like the lab's w22-i1000
+      name: "w22", numCPU: 2, numCoresPerSocket: 1, sockets: 2, memoryMB: 4096, firmware, uuid: "u", vmxVersion: "vmx-19",
+      vmPathName: "[ds1] w22/w22.vmx", powerState: "poweredOff", committed: 0, snapshotCount: 0, hasVtpm: false,
+      ...(os === "windows"
+        ? { guestOS: "Microsoft Windows Server 2022 (64-bit)", guestId: "windows2019srvNext_64Guest" }
+        : { guestOS: "Rocky Linux (64-bit)", guestId: "rockylinux_64Guest" }),
+      nics: [{ macAddress: "00:50:56:aa:bb:cc", network: "VM Network" }],
+      disks: Array.from({ length: disks }, (_, i) => ({
+        label: `Hard disk ${i + 1}`, fileName: `[ds1] w22/d${i}.vmdk`, capacityBytes: 1073741824,
+        thinProvisioned: true, datastoreName: "ds1", relativePath: `w22/d${i}.vmdk`,
+      })),
+    }
+  }
+
+  function unconverted(overrides: Partial<V2vMigrationConfig> = {}): V2vMigrationConfig {
+    return makeConfig({ sourceType: "vcenter", diskPaths: undefined, migrationType: "cold", convertGuest: false, ...overrides })
+  }
+
+  it("imports a dirty Windows as it is: no virt-v2v, SATA boot disk, e1000 NIC, nothing written into the guest", { timeout: 15000 }, async () => {
+    prisma.connection.findUnique.mockResolvedValue(VCENTER_CONN as any)
+    vi.mocked(parseVmConfig).mockReturnValue(source("windows", "bios", 2) as any)
+    diskListing = "disk-000.qcow2\ndisk-001.qcow2\n"
+
+    await runPipelineToEnd("v2v-it-unconverted-win", unconverted())
+
+    expect(prisma.row.status).toBe("completed")
+    const commands = sshCommands()
+    // virt-v2v is neither required nor launched, nor anything that writes into the guest
+    expect(v2vLaunches).toHaveLength(0)
+    expect(commands.some(c => c.startsWith("which virt-v2v") || c.startsWith("virt-v2v --help"))).toBe(false)
+    expect(commands.some(c => c.includes("virt-customize") || c.includes("guestfish"))).toBe(false)
+    // no vCenter password file is ever written on the node: only virt-v2v reads it (lab 15/12)
+    expect(commands.some(c => c.includes("v2v-pwfile-"))).toBe(false)
+    // each download is written unchanged, in source order, on the staging of the file-based target
+    const stage = commands.filter(c => c.startsWith("qemu-img convert -f vmdk "))
+    expect(stage).toHaveLength(2)
+    expect(stage[0]).toMatch(/^qemu-img convert -f vmdk -O qcow2 '[^']*\/disk-0\.vmdk' '[^']*\/proxcenter-v2v\/v2v-it-unconverted-win\/disk-000\.qcow2' 2>&1 && rm -f '[^']*\/disk-0\.vmdk'$/)
+    expect(stage[1]).toContain("/disk-001.qcow2")
+    // hardware the untouched guest has drivers for
+    const body = createBody()
+    expect(body.get("ostype")).toBe("win11")
+    expect(body.get("net0")).toMatch(/^e1000,bridge=vmbr0,macaddr=00:50:56:aa:bb:cc/)
+    // Proxmox multiplies cores by sockets: 1 x 2 keeps the source's 2 vCPUs (it made 2 x 2 before, lab 15/12)
+    expect(body.get("cores")).toBe("1")
+    expect(body.get("sockets")).toBe("2")
+    expect(body.get("memory")).toBe("4096")
+    const attached = attachedSlots()
+    expect(attached.sata0).toMatch(/^local:120\/vm-120-disk-0\.qcow2/)
+    expect(attached.scsi0).toMatch(/^local:120\/vm-120-disk-0\.qcow2|^local:120\/vm-120-disk-1\.qcow2/)
+    expect(attached.boot).toBe("order=sata0")
+    const logs = messages()
+    expect(logs).toContain("Guest conversion is off: the disks are imported as they are, virt-v2v is not used")
+    expect(logs.some(m => m.startsWith("Windows guest: boot disk on SATA and e1000 NICs"))).toBe(true)
+  })
+
+  it("copies no boot loader into an UEFI Windows and says how to boot it", { timeout: 15000 }, async () => {
+    prisma.connection.findUnique.mockResolvedValue(VCENTER_CONN as any)
+    vi.mocked(parseVmConfig).mockReturnValue(source("windows", "efi") as any)
+    diskListing = "disk-000.qcow2\n"
+
+    await runPipelineToEnd("v2v-it-unconverted-efi", unconverted())
+
+    expect(prisma.row.status).toBe("completed")
+    expect(sshCommands().some(c => c.includes("EFI_FALLBACK") || c.includes("guestfish"))).toBe(false)
+    expect(createBody().get("bios")).toBe("ovmf")
+    expect(messages().some(m => m.startsWith("UEFI Windows guest imported unchanged"))).toBe(true)
+  })
+
+  it("keeps a Linux guest on VirtIO, and stages raw when the target is a block storage", { timeout: 15000 }, async () => {
+    prisma.connection.findUnique.mockResolvedValue(VCENTER_CONN as any)
+    vi.mocked(parseVmConfig).mockReturnValue(source("linux", "bios") as any)
+    vi.mocked(pveFetch).mockImplementation((async (conn: unknown, path: string, init?: { method?: string }) =>
+      path === "/storage/thin" ? { type: "lvmthin" } : pveRouter(conn, path, init)) as any)
+    diskListing = "disk-000.raw\n"
+
+    await runPipelineToEnd("v2v-it-unconverted-linux", unconverted({ targetStorage: "thin" }))
+
+    expect(prisma.row.status).toBe("completed")
+    const commands = sshCommands()
+    expect(commands.some(c => /^qemu-img convert -f vmdk -O raw '[^']*\/disk-0\.vmdk' '[^']*\/v2v-v2v-it-unconverted-linux\/disk-000\.raw'/.test(c))).toBe(true)
+    expect(createBody().get("net0")).toMatch(/^virtio,bridge=vmbr0,macaddr=00:50:56:aa:bb:cc/)
+    expect(createBody().get("ostype")).toBe("l26")
+    expect(attachedSlots().scsi0).toMatch(/^thin:vm-120-disk-0/)
+  })
+
+  it("fails plainly when a download cannot be written, before any VM exists", { timeout: 15000 }, async () => {
+    prisma.connection.findUnique.mockResolvedValue(VCENTER_CONN as any)
+    vi.mocked(parseVmConfig).mockReturnValue(source("windows", "bios") as any)
+    vi.mocked(executeSSH).mockImplementation((async (connId: string, host: string, command: string) =>
+      command.startsWith("qemu-img convert -f vmdk ")
+        ? { success: false, output: "qemu-img: Could not open 'disk-0.vmdk': No space left on device" }
+        : sshRouter(connId, host, command)) as any)
+
+    await runPipelineToEnd("v2v-it-unconverted-ko", unconverted())
+
+    expect(prisma.row.status).toBe("failed")
+    expect(String(prisma.row.error)).toContain("[Disk 1/1] Could not write the downloaded disk: qemu-img: Could not open 'disk-0.vmdk': No space left on device")
+    expect(createBody()).toBeUndefined()
+  })
+
+  it("ignores the switch on a source other than vCenter: virt-v2v still runs", { timeout: 15000 }, async () => {
+    queueV2vRuns([{ exit: 0, log: SUCCESS_LOG }])
+
+    await runPipelineToEnd("v2v-it-unconverted-hyperv", makeConfig({ convertGuest: false }))
+
+    expect(prisma.row.status).toBe("completed")
+    expect(v2vLaunches).toHaveLength(1)
+  })
+})

@@ -818,16 +818,26 @@ describe("POST /api/v1/migrations — guest conversion at cutover (#1000)", () =
     expect((await readJson<any>(res))?.error).toBe("convertGuest must be a boolean")
   })
 
-  it("refuses the conversion outside a warm migration and the bus outside a VMware warm one", async () => {
-    esxi()
-    const cold = await callRoute(POST, { body: { ...body, migrationType: "cold", convertGuest: true } })
-    expect((await readJson<any>(cold))?.error).toBe("convertGuest is only available for warm migrations")
+  it("refuses the conversion outside warm and VMware offline migrations, and the bus outside a VMware warm one", async () => {
+    h.prisma.connection.findUnique
+      .mockResolvedValueOnce({ id: "src", type: "xcpng", subType: "xapi", name: "pool", baseUrl: "https://xcpng" })
+      .mockResolvedValueOnce({ id: "tgt", type: "pve", name: "pve" })
+    const xcpCold = await callRoute(POST, { body: { ...body, migrationType: "cold", convertGuest: false } })
+    expect(xcpCold.status).toBe(400)
+    expect((await readJson<any>(xcpCold))?.error).toBe("convertGuest is only available for warm migrations and offline migrations from VMware")
     esxi()
     const bus = await callRoute(POST, { body: { ...body, migrationType: "cold", disks: [{ index: 0, bus: "sata" }] } })
     expect((await readJson<any>(bus))?.error).toBe("disks[].bus is only available for warm migrations from VMware")
+    expect(h.prisma.migrationJob.create).not.toHaveBeenCalled()
+  })
+
+  it("persists the conversion of a VMware offline migration, on by default and off when asked (#1575)", async () => {
     esxi()
-    await callRoute(POST, { body: { ...body, migrationType: "cold" } })
-    expect(createdJobData().config).not.toHaveProperty("convertGuest")
+    expect((await callRoute(POST, { body: { ...body, migrationType: "cold" } })).status).toBe(200)
+    expect(createdJobData().config).toMatchObject({ migrationType: "cold", convertGuest: true })
+    esxi()
+    expect((await callRoute(POST, { body: { ...body, migrationType: "cold", convertGuest: false } })).status).toBe(200)
+    expect((h.prisma.migrationJob.create as any).mock.calls.at(-1)[0].data.config).toMatchObject({ migrationType: "cold", convertGuest: false })
   })
 
   it("persists and forwards the conversion of an XCP-ng warm migration too", async () => {

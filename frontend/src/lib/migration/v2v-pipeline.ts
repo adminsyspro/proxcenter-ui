@@ -75,10 +75,11 @@ import { formatSshEndpoint, type SshTarget } from '@/lib/ssh/node-endpoint-core'
 import { verifyDiskIntegrity, verifyConvertedImage, faultInjectionFromEnv } from "./integrity"
 import { resolveIntegritySettings } from "./integrity-target"
 import { tpmstate0Param, vtpmPreflightWarning, vtpmCreatedLine } from "./vtpm"
-import { efiDiskValue } from "./configMapper"
 import { el10InspectionWarning } from "./el10-check"
 import { esxiHostKeyFailure, esxiHostKeyProbeCommand, esxiStrictSshConfigLines, esxiStrictSshOptions, knownHostsNames, loadEsxiHostTrust, stageEsxiKnownHosts } from "./esxi-host-trust"
 import { windowsOnlineDisksCommand, windowsOnlineDisksFailed, windowsOnlineDisksScheduled } from "./windows-online-disks"
+import { stageUnconvertedDisks, unconvertedNicModel, unconvertedVmConfig } from "./unconverted-import"
+import { efiDiskValue, isWindowsVm as isWindowsSource } from "./configMapper"
 
 type MigrationStatus = "pending" | "preflight" | "creating_vm" | "transferring" | "configuring" | "converting_disks" | "completed" | "failed" | "cancelled"
 
@@ -87,6 +88,12 @@ export interface V2vMigrationConfig {
   sourceVmId: string
   sourceVmName: string
   sourceType: "vcenter" | "hyperv" | "nutanix" | "esxi-direct"
+  /**
+   * Guest conversion (#1575), vCenter source only: `false` imports the
+   * downloaded disks as they are, without virt-v2v, for a guest virt-v2v
+   * refuses (dirty NTFS) or that must not be modified. Absent means on.
+   */
+  convertGuest?: boolean
   targetConnectionId: string
   targetNode: string
   targetStorage: string
@@ -1000,6 +1007,63 @@ async function nutanixClientForConnection(prisma: ReturnType<typeof getTenantPri
 }
 
 /**
+ * The node tools virt-v2v needs: virt-v2v itself (refused when missing), the
+ * ntfs-3g plugin for Compact OS guests (installed when missing) and the
+ * `--block-driver` probe. Returns whether `--block-driver` is supported.
+ */
+async function checkV2vTools(jobId: string, config: V2vMigrationConfig, nodeIp: SshTarget): Promise<boolean> {
+  // Verify virt-v2v is installed
+  const v2vCheck = await executeSSH(config.targetConnectionId, nodeIp, "which virt-v2v")
+  if (!v2vCheck.success || !v2vCheck.output?.trim()) {
+    throw new Error("virt-v2v is not installed on the target node. Install it with: apt-get install virt-v2v")
+  }
+  await appendLog(jobId, "virt-v2v is available on target node", "success")
+
+  // Windows guests installed with "Compact OS" store their system files as
+  // WOF reparse points; libguestfs only sees them through the ntfs-3g
+  // system-compression plugin, which Debian does not ship. Nodes prepared
+  // before this check existed lack it, so make sure of it here rather than
+  // fail half an hour later with "No root device found".
+  const ntfsPluginCheck = await executeSSH(config.targetConnectionId, nodeIp, ntfsCompressionPluginCheckCommand())
+  if (!ntfsPluginCheck.output?.trim().endsWith("yes")) {
+    await appendLog(jobId, "Installing the ntfs-3g system-compression plugin for libguestfs (Compact OS Windows guests)...")
+    const pluginInstall = await executeSSH(
+      config.targetConnectionId,
+      nodeIp,
+      `bash -c ${shellEscape(downloadProxyPrefix(await readNodeDownloadProxy(config.targetConnectionId)) + ntfsCompressionPluginInstallScript())}`,
+      10 * 60 * 1000,
+    )
+    if (pluginInstall.success) {
+      await appendLog(jobId, "ntfs-3g system-compression plugin installed", "success")
+    } else {
+      await appendLog(
+        jobId,
+        `Could not install the ntfs-3g system-compression plugin (${(pluginInstall.error || pluginInstall.output || "unknown error").trim().slice(0, 300)}). ` +
+        `A Windows guest using Compact OS will not be recognised; run 'compact /compactos:never' in the guest or install the plugin manually.`,
+        "warn",
+      )
+    }
+  }
+
+  // Probe virt-v2v capability for --block-driver (introduced in 2.2.0).
+  // Debian 12 Bookworm (PVE 8 base) ships virt-v2v 2.0.x which lacks this flag.
+  const blockDriverProbe = await executeSSH(
+    config.targetConnectionId,
+    nodeIp,
+    "virt-v2v --help 2>&1 | grep -q -- '--block-driver' && echo yes || echo no",
+  )
+  const supportsBlockDriver = blockDriverProbe.output?.trim() === "yes"
+  if (!supportsBlockDriver) {
+    await appendLog(
+      jobId,
+      "virt-v2v on this node does not support --block-driver. Falling back to virtio-blk: Windows data disks will be attached on virtio0 (matching the injected viostor.sys driver) instead of scsi0.",
+      "warn",
+    )
+  }
+  return supportsBlockDriver
+}
+
+/**
  * Main virt-v2v migration pipeline
  */
 export async function runV2vMigrationPipeline(
@@ -1155,6 +1219,10 @@ export async function runV2vMigrationPipeline(
   const stopHeartbeat = startJobHeartbeat({ jobId, prisma })
 
   try {
+    // Guest conversion (#1575): only the vCenter path can import without it;
+    // every other source keeps virt-v2v, whatever the config says.
+    const convertGuest = !(config.convertGuest === false && config.sourceType === "vcenter")
+
     // ── PHASE 1: Preflight ──
     await updateJob(jobId, "preflight")
     await appendLog(jobId, "Starting virt-v2v pre-flight checks...")
@@ -1164,53 +1232,14 @@ export async function runV2vMigrationPipeline(
     const nodeIp = await resolveNodeSshEndpoint(pveConn, config.targetNode)
     await appendLog(jobId, `Target node: ${config.targetNode} (${formatSshEndpoint(nodeIp)})`)
 
-    // Verify virt-v2v is installed
-    const v2vCheck = await executeSSH(config.targetConnectionId, nodeIp, "which virt-v2v")
-    if (!v2vCheck.success || !v2vCheck.output?.trim()) {
-      throw new Error("virt-v2v is not installed on the target node. Install it with: apt-get install virt-v2v")
-    }
-    await appendLog(jobId, "virt-v2v is available on target node", "success")
-
-    // Windows guests installed with "Compact OS" store their system files as
-    // WOF reparse points; libguestfs only sees them through the ntfs-3g
-    // system-compression plugin, which Debian does not ship. Nodes prepared
-    // before this check existed lack it, so make sure of it here rather than
-    // fail half an hour later with "No root device found".
-    const ntfsPluginCheck = await executeSSH(config.targetConnectionId, nodeIp, ntfsCompressionPluginCheckCommand())
-    if (!ntfsPluginCheck.output?.trim().endsWith("yes")) {
-      await appendLog(jobId, "Installing the ntfs-3g system-compression plugin for libguestfs (Compact OS Windows guests)...")
-      const pluginInstall = await executeSSH(
-        config.targetConnectionId,
-        nodeIp,
-        `bash -c ${shellEscape(downloadProxyPrefix(await readNodeDownloadProxy(config.targetConnectionId)) + ntfsCompressionPluginInstallScript())}`,
-        10 * 60 * 1000,
-      )
-      if (pluginInstall.success) {
-        await appendLog(jobId, "ntfs-3g system-compression plugin installed", "success")
-      } else {
-        await appendLog(
-          jobId,
-          `Could not install the ntfs-3g system-compression plugin (${(pluginInstall.error || pluginInstall.output || "unknown error").trim().slice(0, 300)}). ` +
-          `A Windows guest using Compact OS will not be recognised; run 'compact /compactos:never' in the guest or install the plugin manually.`,
-          "warn",
-        )
-      }
-    }
-
-    // Probe virt-v2v capability for --block-driver (introduced in 2.2.0).
-    // Debian 12 Bookworm (PVE 8 base) ships virt-v2v 2.0.x which lacks this flag.
-    const blockDriverProbe = await executeSSH(
-      config.targetConnectionId,
-      nodeIp,
-      "virt-v2v --help 2>&1 | grep -q -- '--block-driver' && echo yes || echo no",
-    )
-    const supportsBlockDriver = blockDriverProbe.output?.trim() === "yes"
-    if (!supportsBlockDriver) {
-      await appendLog(
-        jobId,
-        "virt-v2v on this node does not support --block-driver. Falling back to virtio-blk: Windows data disks will be attached on virtio0 (matching the injected viostor.sys driver) instead of scsi0.",
-        "warn",
-      )
+    // Guest conversion off (#1575, vCenter only): virt-v2v never runs, so the
+    // node does not need it, and Phase 6 keeps the boot disk of a Windows
+    // guest on SATA (supportsBlockDriver only matters to converted guests).
+    const supportsBlockDriver = convertGuest
+      ? await checkV2vTools(jobId, config, nodeIp)
+      : true
+    if (!convertGuest) {
+      await appendLog(jobId, "Guest conversion is off: the disks are imported as they are, virt-v2v is not used", "info")
     }
 
     // Resolve the target storage ONCE, before the conversion (#292). Phase 6
@@ -1244,7 +1273,7 @@ export async function runV2vMigrationPipeline(
         await appendLog(
           jobId,
           `Target storage "${config.targetStorage}" (${storageType}) is file-based: ` +
-          `virt-v2v will convert straight into ${directWriteDir}, so the disks can be ` +
+          `${convertGuest ? "virt-v2v will convert" : "the disks are written"} straight into ${directWriteDir}, so the disks can be ` +
           `adopted in place instead of paying a second full copy through qm disk import.`,
           "info",
         )
@@ -1425,8 +1454,11 @@ export async function runV2vMigrationPipeline(
     let username = ""
     let host = ""
 
-    const needsCredentials = config.sourceType === "vcenter" ||
-      (config.sourceType === "hyperv" && (!config.diskPaths || config.diskPaths.length === 0))
+    // The password file is virt-v2v's input only: with the conversion off
+    // (#1575) it is never written, so no secret stays on the node (the NFC
+    // export opens its own SOAP session).
+    const needsCredentials = convertGuest && (config.sourceType === "vcenter" ||
+      (config.sourceType === "hyperv" && (!config.diskPaths || config.diskPaths.length === 0)))
 
     if (needsCredentials) {
       await appendLog(jobId, "Preparing source connection credentials...")
@@ -2121,318 +2153,337 @@ export async function runV2vMigrationPipeline(
     if (isCancelled(jobId)) throw new Error("Migration cancelled")
 
     // ── PHASE 4: Execute virt-v2v ──
-    // Don't reset progress for Nutanix or vSAN-NFC (download phase already at 50%).
-    const hasDownloadPhase = config.sourceType === "nutanix" || nfcDownloadedDisks.length > 0
-    if (!hasDownloadPhase) {
-      await updateJob(jobId, "transferring", { progress: 0 })
-    }
-    await appendLog(jobId, `Starting virt-v2v conversion (source: ${config.sourceType}, VM: "${config.sourceVmName}"${nfcDownloadedDisks.length > 0 ? ", transport: NFC" : ""})...`)
-
-    // Multi-disk NFC path: synthesize a libvirt domain XML before we ask
-    // virt-v2v to consume the downloaded VMDKs. virt-v2v's -i disk can only
-    // ingest one disk, so for 2+ disks we switch to -i libvirtxml pointing at
-    // an XML we write ourselves using the source VM's metadata from SOAP.
-    let libvirtXmlPath: string | undefined
-    if (nfcDownloadedDisks.length > 1) {
-      // In the temp dir (which the NFC export already created), NOT in the
-      // conversion output dir: Phase 5 does `cat <outputDir>/*.xml` and must
-      // only ever see virt-v2v's own output XML (#292).
-      libvirtXmlPath = `${tempDir}/vm.xml`
-      const xml = buildSynthesizedLibvirtXml(
-        config.sourceVmName,
-        sourceVmwareConfig?.memoryMB || 1024,
-        sourceVmwareConfig?.numCPU || 1,
-        nfcDownloadedDisks,
-      )
-      await appendLog(jobId, `Multi-disk NFC path: writing synthesized libvirt domain XML for ${nfcDownloadedDisks.length} disks to ${libvirtXmlPath}`, "info")
-      const writeXml = await executeSSH(
-        config.targetConnectionId,
-        nodeIp,
-        `printf '%s' ${shellEscape(xml)} > ${shellEscape(libvirtXmlPath)}`,
-      )
-      if (!writeXml.success) {
-        throw new Error(`Failed to write synthesized libvirt XML on target node: ${writeXml.error || writeXml.output}`)
-      }
-    }
-
-    // Root filesystem pinned by the user in the migration dialog, for the
-    // guests our automatic selection cannot resolve (genuine multi-boot).
-    // Rejected loudly rather than silently ignored: a typo here would send the
-    // job back into the interactive prompt it is meant to avoid.
-    const pinnedRoot = sanitizeV2vRoot(config.v2vRoot)
-    if (config.v2vRoot && !pinnedRoot) {
-      throw new Error(
-        `Invalid root filesystem "${config.v2vRoot}". Expected a device or subvolume name ` +
-        `exactly as printed by virt-v2v, for example /dev/system/root or ` +
-        `btrfsvol:/dev/system/root/@/.snapshots/328/snapshot.`,
-      )
-    }
-    if (pinnedRoot) {
-      await appendLog(jobId, `Converting the root filesystem pinned in the migration options: ${pinnedRoot}`)
-    }
-
-    const v2vCommand = buildV2vCommand(
-      jobId,
-      config,
-      username,
-      host,
-      supportsBlockDriver,
-      // When NFC export ran, virt-v2v consumes the local VMDK files instead of
-      // talking to vCenter. Empty array (the default) keeps the legacy vpx://
-      // path for non-vSAN vCenter VMs and for hyperv/nutanix sources.
-      nfcDownloadedDisks.length > 0 ? nfcDownloadedDisks : undefined,
-      libvirtXmlPath,
-      pinnedRoot || undefined,
-      directWriteDir || undefined,
-    )
-    await appendLog(jobId, `Running virt-v2v on ${config.targetNode}...`)
-
-    // virt-v2v is launched in the background via runVirtV2vWithProgress so we
-    // don't hit the 30s SSH timeout and get live progress updates parsed from
-    // --machine-readable events. Any arbitrary timeout we'd pick here (1h? 4h?)
-    // would be wrong for some real-world VM size/link combination; background
-    // execution with an exit marker removes the cap entirely.
-    const v2vProgressOffset = hasDownloadPhase ? 50 : 0
-    const v2vProgressScale = hasDownloadPhase ? 50 : 100
-    let v2vResult = await runVirtV2vWithProgress(
-      jobId,
-      config,
-      nodeIp,
-      v2vCommand,
-      v2vProgressOffset,
-      v2vProgressScale,
-      directWriteDir || undefined,
-    )
-
-    // Parse progress from output
-    if (v2vResult.output) {
-      await processV2vOutput(jobId, v2vResult.output, hasDownloadPhase ? 50 : 0, hasDownloadPhase ? 50 : 100)
-    }
-
-    // ── Multi-boot recovery (#738) ──
-    // virt-v2v's default is `--root ask`: when guest inspection finds more than
-    // one bootable root it prints a numbered list and waits on stdin, so a
-    // detached run dies with `exception: End_of_file` right after inspection.
-    // Every SLES/openSUSE guest using btrfs snapper snapshots hits this without
-    // being multi-boot at all, because each snapshot subvolume inspects as its
-    // own operating system.
-    //
-    // Two outcomes, both ending in a single retry with an explicit `--root`:
-    // either the list leaves exactly one plausible system and we pick it
-    // ourselves, or several remain and the job parks until an operator chooses.
-    // Cheap on every input path: the prompt comes during inspection, before any
-    // data is copied, and on the NFC path the source VMDKs are already on the
-    // node so nothing is ever downloaded twice.
-    let multiBootHint = ""
-    {
-      const rootPlan = planV2vRootRetry({
-        failed: !v2vResult.success,
-        output: v2vResult.output || "",
-        pinnedRoot,
+    // Guest conversion off (#1575): the downloaded disks are written as they
+    // are where Phase 6 expects the converted images, and the VM gets hardware
+    // the untouched guest has drivers for (Phase 5 and 6).
+    let isWindowsVm = false
+    if (!convertGuest) {
+      if (nfcDownloadedDisks.length === 0) throw new Error("No downloaded disk to import")
+      isWindowsVm = sourceVmwareConfig ? isWindowsSource(sourceVmwareConfig) : false
+      await stageUnconvertedDisks({
+        downloadedDisks: nfcDownloadedDisks,
+        outputDir,
+        format: directWriteDir ? "qcow2" : "raw",
+        exec: (cmd, timeoutMs) => executeSSH(config.targetConnectionId, nodeIp, cmd, timeoutMs),
+        log: (m, level) => appendLog(jobId, m, level),
       })
-      if (rootPlan.action !== "none") {
-        for (const line of rootPlan.logs) {
-          await appendLog(jobId, line, "warn")
-        }
+      if (isWindowsVm) {
+        await appendLog(jobId, "Windows guest: boot disk on SATA and e1000 NICs, whose drivers are built into Windows. Install the VirtIO drivers from the virtio-win ISO afterwards for better disk and network performance and to bring up any VirtIO SCSI data disks.", "warn")
       }
-      let retryRoot: string | null = null
-      if (rootPlan.action === "retry") {
-        retryRoot = rootPlan.device
-      } else if (rootPlan.action === "hint") {
-        // Several plausible systems: converting the wrong one would produce a VM
-        // that does not boot, so the operator decides. Kept as the error hint too,
-        // in case nobody answers before the gate expires.
-        multiBootHint = rootPlan.hint
-        retryRoot = await awaitOperatorRootChoice(jobId, rootPlan.candidates)
+    } else {
+      // Don't reset progress for Nutanix or vSAN-NFC (download phase already at 50%).
+      const hasDownloadPhase = config.sourceType === "nutanix" || nfcDownloadedDisks.length > 0
+      if (!hasDownloadPhase) {
+        await updateJob(jobId, "transferring", { progress: 0 })
       }
-      if (retryRoot) {
-        // Drop the partial converted disks of the failed attempt: Phase 6 lists
-        // everything in outputDir that is not a .xml/.vmdk and would otherwise
-        // attach a truncated leftover as an extra disk. Since #292 the NFC
-        // source VMDKs and the synthesized vm.xml live in the temp directory,
-        // but the narrow `*-sd?` pattern (virt-v2v's -o local naming) is kept:
-        // in non-direct-write mode outputDir IS the temp directory and those
-        // inputs must survive the retry.
-        await executeSSH(
+      await appendLog(jobId, `Starting virt-v2v conversion (source: ${config.sourceType}, VM: "${config.sourceVmName}"${nfcDownloadedDisks.length > 0 ? ", transport: NFC" : ""})...`)
+
+      // Multi-disk NFC path: synthesize a libvirt domain XML before we ask
+      // virt-v2v to consume the downloaded VMDKs. virt-v2v's -i disk can only
+      // ingest one disk, so for 2+ disks we switch to -i libvirtxml pointing at
+      // an XML we write ourselves using the source VM's metadata from SOAP.
+      let libvirtXmlPath: string | undefined
+      if (nfcDownloadedDisks.length > 1) {
+        // In the temp dir (which the NFC export already created), NOT in the
+        // conversion output dir: Phase 5 does `cat <outputDir>/*.xml` and must
+        // only ever see virt-v2v's own output XML (#292).
+        libvirtXmlPath = `${tempDir}/vm.xml`
+        const xml = buildSynthesizedLibvirtXml(
+          config.sourceVmName,
+          sourceVmwareConfig?.memoryMB || 1024,
+          sourceVmwareConfig?.numCPU || 1,
+          nfcDownloadedDisks,
+        )
+        await appendLog(jobId, `Multi-disk NFC path: writing synthesized libvirt domain XML for ${nfcDownloadedDisks.length} disks to ${libvirtXmlPath}`, "info")
+        const writeXml = await executeSSH(
           config.targetConnectionId,
           nodeIp,
-          `find ${shellEscape(outputDir)} -maxdepth 1 -name '*-sd?' -type f -delete`,
-        ).catch(() => {})
-        const retryCommand = buildV2vCommand(
-          jobId,
-          config,
-          username,
-          host,
-          supportsBlockDriver,
-          nfcDownloadedDisks.length > 0 ? nfcDownloadedDisks : undefined,
-          libvirtXmlPath,
-          retryRoot,
-          directWriteDir || undefined,
+          `printf '%s' ${shellEscape(xml)} > ${shellEscape(libvirtXmlPath)}`,
         )
-        v2vResult = await runVirtV2vWithProgress(
-          jobId,
-          config,
-          nodeIp,
-          retryCommand,
-          v2vProgressOffset,
-          v2vProgressScale,
-          directWriteDir || undefined,
-        )
-        if (v2vResult.output) {
-          await processV2vOutput(jobId, v2vResult.output, v2vProgressOffset, v2vProgressScale)
+        if (!writeXml.success) {
+          throw new Error(`Failed to write synthesized libvirt XML on target node: ${writeXml.error || writeXml.output}`)
         }
       }
-    }
 
-    // NTFS dirty-flag detection is kept only for the error-hint logic below:
-    // if virt-v2v fails with this pattern, we enrich the thrown error with a
-    // clear actionable message. We intentionally do NOT try to preprocess the
-    // disk (ntfsfix / qemu-nbd / ntfs-3g force mount chain) here anymore:
-    // libguestfs refuses dirty-NTFS RW mounts by design (safety against data
-    // loss) and our pre-processing attempts proved unreliable across different
-    // guest Windows versions and tool stacks. The correct fix lives on the
-    // source side: a clean Windows shutdown (powercfg /h off + shutdown /s /f)
-    // for the Offline path, or running VMware Tools in the guest so VSS can
-    // quiesce the snapshot for the Live path.
-    const isNtfsError = !v2vResult.success && v2vResult.output &&
-      /read.only|not cleanly unmounted|ntfs.*dirty|mounted read.only|windows hibernat|Fast Restart/i.test(v2vResult.output)
-
-    // Clean up password file regardless of result
-    if (needsCredentials) {
-      await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(pwFile)}`).catch(() => {})
-    }
-
-    // EL10 on a CPU type below x86-64-v3 does not boot (#1000): the inspection
-    // names the guest's version, whatever the source hypervisor said.
-    const el10Warning = v2vResult.success ? el10InspectionWarning(v2vResult.output || "", config.cpuType) : null
-    if (el10Warning) await appendLog(jobId, el10Warning, "warn")
-    if (!v2vResult.success) {
-      const rawError = v2vResult.error || v2vResult.output?.substring(0, 500) || ""
-      const fullOutput = v2vResult.output || ""
-      // Source-VM errors virt-v2v cannot work around: the package database is
-      // corrupted (typically because the guest filesystem is mounted read-only
-      // or crashed mid-install). virt-v2v needs dpkg/rpm to inject virtio
-      // drivers and update initramfs, so it fails hard. No retry possible on
-      // our side: the user has to repair the source guest first.
-      const hasDpkgCorruption = /dpkg:\s+unrecoverable fatal error/i.test(fullOutput)
-      const hasRpmCorruption = /rpm:\s+error:\s+rpmdb|error:\s+rpmdbNextIterator/i.test(fullOutput)
-      let hint = ""
-      if (hasDpkgCorruption || hasRpmCorruption) {
-        hint = "\n\nHint: the source VM's package database appears corrupted (often caused by a read-only root filesystem or a crash during a package install). Boot the VM at the source, repair the dpkg/rpm state (e.g. fsck the root FS, fix any truncated files under /var/lib/dpkg/info/, or run 'rpm --rebuilddb'), then retry the migration."
-      } else if (isNtfsError) {
-        // Two distinct root causes, with distinct fixes. Tell the user both
-        // and let them pick based on whether they used Live or Offline.
-        hint = "\n\nHint: Windows NTFS was captured with the 'dirty' flag set (\"not cleanly unmounted\" / \"Fast Restart\" / \"Windows Hibernation\"). virt-v2v needs to mount the filesystem read-write to inject virtio drivers, and libguestfs refuses a dirty NTFS by design to avoid data corruption. Two root causes and fixes:\n" +
-          "  • OFFLINE migration: Windows was shut down with Fast Startup enabled (default on Windows 10/11/Server 2022+), which is really a hybrid hibernation. Inside the guest run `powercfg /h off` then `shutdown /s /f /t 0` for a full cold shutdown, then retry.\n" +
-          "  • LIVE migration: VSS quiesce did not actually run in the guest (VMware Tools absent, stopped, or VSS writers broken), so the snapshot is crash-consistent with Windows mid-write. Install / repair VMware Tools in the guest (Tools must be in the guestToolsRunning state) and retry, or fall back to Offline with the clean shutdown above."
-      } else if (multiBootHint) {
-        // Guest inspection found several plausible systems and the automatic
-        // selection refused to guess. The hint lists the exact values to use.
-        hint = multiBootHint
-      } else if (/Enter a number between 1 and \d+/.test(fullOutput)) {
-        // virt-v2v asked again even though we pinned a root (or retried with
-        // one): the pinned value does not match any inspected root.
-        hint = "\n\nHint: virt-v2v stopped to ask which root filesystem to convert, which means " +
-          "the root filesystem it was given does not match any root found by guest inspection. " +
-          "Use one of the values listed just above the question in this log, exactly as printed, " +
-          "in the \"Root filesystem (advanced)\" field of the migration dialog."
+      // Root filesystem pinned by the user in the migration dialog, for the
+      // guests our automatic selection cannot resolve (genuine multi-boot).
+      // Rejected loudly rather than silently ignored: a typo here would send the
+      // job back into the interactive prompt it is meant to avoid.
+      const pinnedRoot = sanitizeV2vRoot(config.v2vRoot)
+      if (config.v2vRoot && !pinnedRoot) {
+        throw new Error(
+          `Invalid root filesystem "${config.v2vRoot}". Expected a device or subvolume name ` +
+          `exactly as printed by virt-v2v, for example /dev/system/root or ` +
+          `btrfsvol:/dev/system/root/@/.snapshots/328/snapshot.`,
+        )
       }
-      throw new Error(`virt-v2v failed: ${rawError}${hint}`)
-    }
-    await appendLog(jobId, "virt-v2v conversion completed", "success")
-
-    // Cleanup the NFC-downloaded source VMDKs now that virt-v2v has produced
-    // its converted outputs (named <basename>-sda, -sdb, ... under outputDir).
-    // Leaving them around would cause Phase 6 ("Listing converted disk files")
-    // to pick them up and attach them as extra disks on the Proxmox VM (seen
-    // in real migrations as a duplicate scsi1 alongside the correct scsi0).
-    // We also free the temp-storage space here, not in the finally block, so
-    // subsequent phases have room to breathe if Proxmox storage is the same
-    // mount as the temp output dir.
-    if (nfcDownloadedDisks.length > 0) {
-      for (const p of nfcDownloadedDisks) {
-        await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(p)}`).catch(() => {})
+      if (pinnedRoot) {
+        await appendLog(jobId, `Converting the root filesystem pinned in the migration options: ${pinnedRoot}`)
       }
-      await appendLog(jobId, `Cleaned up ${nfcDownloadedDisks.length} NFC source VMDK(s) from ${tempDir}`, "info")
-      // Clear the array so the finally-block doesn't try to rm them again.
-      nfcDownloadedDisks = []
-    }
-    // Same treatment for our synthesized input XML in multi-disk mode: Phase 5
-    // does `cat ${outputDir}/*.xml` and would concat our input XML with the
-    // output domain XML that virt-v2v wrote — leading to a duplicated disk list
-    // and garbled VM metadata. Remove the input XML now that virt-v2v no longer
-    // needs it.
-    if (libvirtXmlPath) {
-      await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(libvirtXmlPath)}`).catch(() => {})
-    }
 
-    if (isCancelled(jobId)) throw new Error("Migration cancelled")
+      const v2vCommand = buildV2vCommand(
+        jobId,
+        config,
+        username,
+        host,
+        supportsBlockDriver,
+        // When NFC export ran, virt-v2v consumes the local VMDK files instead of
+        // talking to vCenter. Empty array (the default) keeps the legacy vpx://
+        // path for non-vSAN vCenter VMs and for hyperv/nutanix sources.
+        nfcDownloadedDisks.length > 0 ? nfcDownloadedDisks : undefined,
+        libvirtXmlPath,
+        pinnedRoot || undefined,
+        directWriteDir || undefined,
+      )
+      await appendLog(jobId, `Running virt-v2v on ${config.targetNode}...`)
 
-    // ── PHASE 4.5: Inject virtio-win-guest-tools for Windows VMs ──
-    // Detect Windows from virt-v2v output (looks for "Windows" in inspection output)
-    const isWindowsVm = v2vResult.output && /windows/i.test(v2vResult.output)
+      // virt-v2v is launched in the background via runVirtV2vWithProgress so we
+      // don't hit the 30s SSH timeout and get live progress updates parsed from
+      // --machine-readable events. Any arbitrary timeout we'd pick here (1h? 4h?)
+      // would be wrong for some real-world VM size/link combination; background
+      // execution with an exit marker removes the cap entirely.
+      const v2vProgressOffset = hasDownloadPhase ? 50 : 0
+      const v2vProgressScale = hasDownloadPhase ? 50 : 100
+      let v2vResult = await runVirtV2vWithProgress(
+        jobId,
+        config,
+        nodeIp,
+        v2vCommand,
+        v2vProgressOffset,
+        v2vProgressScale,
+        directWriteDir || undefined,
+      )
 
-    if (isWindowsVm) {
-      await appendLog(jobId, "Windows VM detected, checking for guest tools injection...")
+      // Parse progress from output
+      if (v2vResult.output) {
+        await processV2vOutput(jobId, v2vResult.output, hasDownloadPhase ? 50 : 0, hasDownloadPhase ? 50 : 100)
+      }
 
-      // Find the converted disk (the main -sda file)
-      const findDiskResult = await executeSSH(config.targetConnectionId, nodeIp,
-        `find ${shellEscape(outputDir)} -name "*-sda" -type f | head -1`)
-      const convertedDisk = findDiskResult.output?.trim()
-
-      if (convertedDisk) {
-        // Check virt-customize + virtio-win ISO availability
-        const toolsCheck = await executeSSH(config.targetConnectionId, nodeIp,
-          `which virt-customize && test -f /usr/share/virtio-win/virtio-win.iso && echo ok`)
-
-        if (toolsCheck.success && toolsCheck.output?.trim().endsWith("ok")) {
-          await appendLog(jobId, "Injecting virtio-win-guest-tools.exe for firstboot installation...")
-
-          // Mount ISO, extract guest tools, inject with virt-customize
-          const mountDir = `${tempBase}/virtio-mount-${jobId}`
-          const injectCmd = [
-            `mkdir -p ${shellEscape(mountDir)}`,
-            `mount -o loop,ro /usr/share/virtio-win/virtio-win.iso ${shellEscape(mountDir)}`,
-            // Check if guest tools exe exists on the ISO
-            `test -f ${shellEscape(mountDir)}/virtio-win-guest-tools.exe`,
-            // Inject the exe into the disk and schedule silent install at firstboot
-            `virt-customize -a ${shellEscape(convertedDisk)}` +
-              ` --copy-in ${shellEscape(mountDir)}/virtio-win-guest-tools.exe:/Windows/Temp/` +
-              String.raw` --firstboot-command 'C:\Windows\Temp\virtio-win-guest-tools.exe /S /v"/qn REBOOT=ReallySuppress"'`,
-            `umount ${shellEscape(mountDir)}`,
-            `rmdir ${shellEscape(mountDir)}`,
-          ].join(" && ")
-
-          const injectResult = await executeSSH(config.targetConnectionId, nodeIp, injectCmd)
-          if (injectResult.success) {
-            await appendLog(jobId, "Guest tools injected (will install silently on first boot)", "success")
-          } else {
-            // Non-blocking: clean up mount and continue
-            await executeSSH(config.targetConnectionId, nodeIp, `umount ${shellEscape(mountDir)} 2>/dev/null; rmdir ${shellEscape(mountDir)} 2>/dev/null`).catch(() => {})
-            await appendLog(jobId, `Guest tools injection failed (non-blocking): ${injectResult.error || injectResult.output?.substring(0, 200)}`, "warn")
+      // ── Multi-boot recovery (#738) ──
+      // virt-v2v's default is `--root ask`: when guest inspection finds more than
+      // one bootable root it prints a numbered list and waits on stdin, so a
+      // detached run dies with `exception: End_of_file` right after inspection.
+      // Every SLES/openSUSE guest using btrfs snapper snapshots hits this without
+      // being multi-boot at all, because each snapshot subvolume inspects as its
+      // own operating system.
+      //
+      // Two outcomes, both ending in a single retry with an explicit `--root`:
+      // either the list leaves exactly one plausible system and we pick it
+      // ourselves, or several remain and the job parks until an operator chooses.
+      // Cheap on every input path: the prompt comes during inspection, before any
+      // data is copied, and on the NFC path the source VMDKs are already on the
+      // node so nothing is ever downloaded twice.
+      let multiBootHint = ""
+      {
+        const rootPlan = planV2vRootRetry({
+          failed: !v2vResult.success,
+          output: v2vResult.output || "",
+          pinnedRoot,
+        })
+        if (rootPlan.action !== "none") {
+          for (const line of rootPlan.logs) {
+            await appendLog(jobId, line, "warn")
           }
-        } else {
-          await appendLog(jobId, "virt-customize or virtio-win ISO not available, skipping guest tools injection", "warn")
+        }
+        let retryRoot: string | null = null
+        if (rootPlan.action === "retry") {
+          retryRoot = rootPlan.device
+        } else if (rootPlan.action === "hint") {
+          // Several plausible systems: converting the wrong one would produce a VM
+          // that does not boot, so the operator decides. Kept as the error hint too,
+          // in case nobody answers before the gate expires.
+          multiBootHint = rootPlan.hint
+          retryRoot = await awaitOperatorRootChoice(jobId, rootPlan.candidates)
+        }
+        if (retryRoot) {
+          // Drop the partial converted disks of the failed attempt: Phase 6 lists
+          // everything in outputDir that is not a .xml/.vmdk and would otherwise
+          // attach a truncated leftover as an extra disk. Since #292 the NFC
+          // source VMDKs and the synthesized vm.xml live in the temp directory,
+          // but the narrow `*-sd?` pattern (virt-v2v's -o local naming) is kept:
+          // in non-direct-write mode outputDir IS the temp directory and those
+          // inputs must survive the retry.
+          await executeSSH(
+            config.targetConnectionId,
+            nodeIp,
+            `find ${shellEscape(outputDir)} -maxdepth 1 -name '*-sd?' -type f -delete`,
+          ).catch(() => {})
+          const retryCommand = buildV2vCommand(
+            jobId,
+            config,
+            username,
+            host,
+            supportsBlockDriver,
+            nfcDownloadedDisks.length > 0 ? nfcDownloadedDisks : undefined,
+            libvirtXmlPath,
+            retryRoot,
+            directWriteDir || undefined,
+          )
+          v2vResult = await runVirtV2vWithProgress(
+            jobId,
+            config,
+            nodeIp,
+            retryCommand,
+            v2vProgressOffset,
+            v2vProgressScale,
+            directWriteDir || undefined,
+          )
+          if (v2vResult.output) {
+            await processV2vOutput(jobId, v2vResult.output, v2vProgressOffset, v2vProgressScale)
+          }
         }
       }
 
-      // Windows Server keeps the data disks offline on their new controller,
-      // and virt-v2v's own first-boot script misses vioscsi disks
-      // (windows-online-disks.ts). The script's files stay out of outputDir:
-      // Phase 6 attaches whatever it finds there.
-      const listed = await executeSSH(config.targetConnectionId, nodeIp,
-        `find ${shellEscape(outputDir)} -maxdepth 1 -type f -name "*-sd*" | sort`)
-      const converted = (listed.output || "").split("\n").map(f => f.trim()).filter(Boolean)
-      const bootDisk = converted.find(f => f.endsWith("-sda"))
-      if (bootDisk && converted.length > 1) {
-        const ps1 = `${tempBase}/online-disks-${jobId}.ps1`
-        const log = `${tempBase}/online-disks-${jobId}.log`
-        const r = await executeSSH(config.targetConnectionId, nodeIp,
-          `${windowsOnlineDisksCommand({ disk: shellEscape(bootDisk), disks: converted.length, localPath: shellEscape(ps1), logPath: shellEscape(log) })}\n`
-            + `RC=$?; tail -n 3 ${shellEscape(log)}; rm -f ${shellEscape(ps1)} ${shellEscape(log)}; exit $RC`,
-          V2V_CUSTOMIZE_TIMEOUT_MS)
-        if (r.success) await appendLog(jobId, windowsOnlineDisksScheduled(converted.length - 1), "success")
-        else await appendLog(jobId, windowsOnlineDisksFailed((r.output || r.error || "").replaceAll(/\s+/g, " ").trim().substring(0, 200)), "warn")
+      // NTFS dirty-flag detection is kept only for the error-hint logic below:
+      // if virt-v2v fails with this pattern, we enrich the thrown error with a
+      // clear actionable message. We intentionally do NOT try to preprocess the
+      // disk (ntfsfix / qemu-nbd / ntfs-3g force mount chain) here anymore:
+      // libguestfs refuses dirty-NTFS RW mounts by design (safety against data
+      // loss) and our pre-processing attempts proved unreliable across different
+      // guest Windows versions and tool stacks. The correct fix lives on the
+      // source side: a clean Windows shutdown (powercfg /h off + shutdown /s /f)
+      // for the Offline path, or running VMware Tools in the guest so VSS can
+      // quiesce the snapshot for the Live path.
+      const isNtfsError = !v2vResult.success && v2vResult.output &&
+        /read.only|not cleanly unmounted|ntfs.*dirty|mounted read.only|windows hibernat|Fast Restart/i.test(v2vResult.output)
+
+      // Clean up password file regardless of result
+      if (needsCredentials) {
+        await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(pwFile)}`).catch(() => {})
+      }
+
+      // EL10 on a CPU type below x86-64-v3 does not boot (#1000): the inspection
+      // names the guest's version, whatever the source hypervisor said.
+      const el10Warning = v2vResult.success ? el10InspectionWarning(v2vResult.output || "", config.cpuType) : null
+      if (el10Warning) await appendLog(jobId, el10Warning, "warn")
+      if (!v2vResult.success) {
+        const rawError = v2vResult.error || v2vResult.output?.substring(0, 500) || ""
+        const fullOutput = v2vResult.output || ""
+        // Source-VM errors virt-v2v cannot work around: the package database is
+        // corrupted (typically because the guest filesystem is mounted read-only
+        // or crashed mid-install). virt-v2v needs dpkg/rpm to inject virtio
+        // drivers and update initramfs, so it fails hard. No retry possible on
+        // our side: the user has to repair the source guest first.
+        const hasDpkgCorruption = /dpkg:\s+unrecoverable fatal error/i.test(fullOutput)
+        const hasRpmCorruption = /rpm:\s+error:\s+rpmdb|error:\s+rpmdbNextIterator/i.test(fullOutput)
+        let hint = ""
+        if (hasDpkgCorruption || hasRpmCorruption) {
+          hint = "\n\nHint: the source VM's package database appears corrupted (often caused by a read-only root filesystem or a crash during a package install). Boot the VM at the source, repair the dpkg/rpm state (e.g. fsck the root FS, fix any truncated files under /var/lib/dpkg/info/, or run 'rpm --rebuilddb'), then retry the migration."
+        } else if (isNtfsError) {
+          // Two distinct root causes, with distinct fixes. Tell the user both
+          // and let them pick based on whether they used Live or Offline.
+          hint = "\n\nHint: Windows NTFS was captured with the 'dirty' flag set (\"not cleanly unmounted\" / \"Fast Restart\" / \"Windows Hibernation\"). virt-v2v needs to mount the filesystem read-write to inject virtio drivers, and libguestfs refuses a dirty NTFS by design to avoid data corruption. Two root causes and fixes:\n" +
+            "  • OFFLINE migration: Windows was shut down with Fast Startup enabled (default on Windows 10/11/Server 2022+), which is really a hybrid hibernation. Inside the guest run `powercfg /h off` then `shutdown /s /f /t 0` for a full cold shutdown, then retry.\n" +
+            "  • LIVE migration: VSS quiesce did not actually run in the guest (VMware Tools absent, stopped, or VSS writers broken), so the snapshot is crash-consistent with Windows mid-write. Install / repair VMware Tools in the guest (Tools must be in the guestToolsRunning state) and retry, or fall back to Offline with the clean shutdown above."
+        } else if (multiBootHint) {
+          // Guest inspection found several plausible systems and the automatic
+          // selection refused to guess. The hint lists the exact values to use.
+          hint = multiBootHint
+        } else if (/Enter a number between 1 and \d+/.test(fullOutput)) {
+          // virt-v2v asked again even though we pinned a root (or retried with
+          // one): the pinned value does not match any inspected root.
+          hint = "\n\nHint: virt-v2v stopped to ask which root filesystem to convert, which means " +
+            "the root filesystem it was given does not match any root found by guest inspection. " +
+            "Use one of the values listed just above the question in this log, exactly as printed, " +
+            "in the \"Root filesystem (advanced)\" field of the migration dialog."
+        }
+        throw new Error(`virt-v2v failed: ${rawError}${hint}`)
+      }
+      await appendLog(jobId, "virt-v2v conversion completed", "success")
+
+      // Cleanup the NFC-downloaded source VMDKs now that virt-v2v has produced
+      // its converted outputs (named <basename>-sda, -sdb, ... under outputDir).
+      // Leaving them around would cause Phase 6 ("Listing converted disk files")
+      // to pick them up and attach them as extra disks on the Proxmox VM (seen
+      // in real migrations as a duplicate scsi1 alongside the correct scsi0).
+      // We also free the temp-storage space here, not in the finally block, so
+      // subsequent phases have room to breathe if Proxmox storage is the same
+      // mount as the temp output dir.
+      if (nfcDownloadedDisks.length > 0) {
+        for (const p of nfcDownloadedDisks) {
+          await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(p)}`).catch(() => {})
+        }
+        await appendLog(jobId, `Cleaned up ${nfcDownloadedDisks.length} NFC source VMDK(s) from ${tempDir}`, "info")
+        // Clear the array so the finally-block doesn't try to rm them again.
+        nfcDownloadedDisks = []
+      }
+      // Same treatment for our synthesized input XML in multi-disk mode: Phase 5
+      // does `cat ${outputDir}/*.xml` and would concat our input XML with the
+      // output domain XML that virt-v2v wrote — leading to a duplicated disk list
+      // and garbled VM metadata. Remove the input XML now that virt-v2v no longer
+      // needs it.
+      if (libvirtXmlPath) {
+        await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(libvirtXmlPath)}`).catch(() => {})
+      }
+
+      if (isCancelled(jobId)) throw new Error("Migration cancelled")
+
+      // ── PHASE 4.5: Inject virtio-win-guest-tools for Windows VMs ──
+      // Detect Windows from virt-v2v output (looks for "Windows" in inspection output)
+      isWindowsVm = !!v2vResult.output && /windows/i.test(v2vResult.output)
+
+      if (isWindowsVm) {
+        await appendLog(jobId, "Windows VM detected, checking for guest tools injection...")
+
+        // Find the converted disk (the main -sda file)
+        const findDiskResult = await executeSSH(config.targetConnectionId, nodeIp,
+          `find ${shellEscape(outputDir)} -name "*-sda" -type f | head -1`)
+        const convertedDisk = findDiskResult.output?.trim()
+
+        if (convertedDisk) {
+          // Check virt-customize + virtio-win ISO availability
+          const toolsCheck = await executeSSH(config.targetConnectionId, nodeIp,
+            `which virt-customize && test -f /usr/share/virtio-win/virtio-win.iso && echo ok`)
+
+          if (toolsCheck.success && toolsCheck.output?.trim().endsWith("ok")) {
+            await appendLog(jobId, "Injecting virtio-win-guest-tools.exe for firstboot installation...")
+
+            // Mount ISO, extract guest tools, inject with virt-customize
+            const mountDir = `${tempBase}/virtio-mount-${jobId}`
+            const injectCmd = [
+              `mkdir -p ${shellEscape(mountDir)}`,
+              `mount -o loop,ro /usr/share/virtio-win/virtio-win.iso ${shellEscape(mountDir)}`,
+              // Check if guest tools exe exists on the ISO
+              `test -f ${shellEscape(mountDir)}/virtio-win-guest-tools.exe`,
+              // Inject the exe into the disk and schedule silent install at firstboot
+              `virt-customize -a ${shellEscape(convertedDisk)}` +
+                ` --copy-in ${shellEscape(mountDir)}/virtio-win-guest-tools.exe:/Windows/Temp/` +
+                String.raw` --firstboot-command 'C:\Windows\Temp\virtio-win-guest-tools.exe /S /v"/qn REBOOT=ReallySuppress"'`,
+              `umount ${shellEscape(mountDir)}`,
+              `rmdir ${shellEscape(mountDir)}`,
+            ].join(" && ")
+
+            const injectResult = await executeSSH(config.targetConnectionId, nodeIp, injectCmd)
+            if (injectResult.success) {
+              await appendLog(jobId, "Guest tools injected (will install silently on first boot)", "success")
+            } else {
+              // Non-blocking: clean up mount and continue
+              await executeSSH(config.targetConnectionId, nodeIp, `umount ${shellEscape(mountDir)} 2>/dev/null; rmdir ${shellEscape(mountDir)} 2>/dev/null`).catch(() => {})
+              await appendLog(jobId, `Guest tools injection failed (non-blocking): ${injectResult.error || injectResult.output?.substring(0, 200)}`, "warn")
+            }
+          } else {
+            await appendLog(jobId, "virt-customize or virtio-win ISO not available, skipping guest tools injection", "warn")
+          }
+        }
+
+        // Windows Server keeps the data disks offline on their new controller,
+        // and virt-v2v's own first-boot script misses vioscsi disks
+        // (windows-online-disks.ts). The script's files stay out of outputDir:
+        // Phase 6 attaches whatever it finds there.
+        const listed = await executeSSH(config.targetConnectionId, nodeIp,
+          `find ${shellEscape(outputDir)} -maxdepth 1 -type f -name "*-sd*" | sort`)
+        const converted = (listed.output || "").split("\n").map(f => f.trim()).filter(Boolean)
+        const bootDisk = converted.find(f => f.endsWith("-sda"))
+        if (bootDisk && converted.length > 1) {
+          const ps1 = `${tempBase}/online-disks-${jobId}.ps1`
+          const log = `${tempBase}/online-disks-${jobId}.log`
+          const r = await executeSSH(config.targetConnectionId, nodeIp,
+            `${windowsOnlineDisksCommand({ disk: shellEscape(bootDisk), disks: converted.length, localPath: shellEscape(ps1), logPath: shellEscape(log) })}\n`
+              + `RC=$?; tail -n 3 ${shellEscape(log)}; rm -f ${shellEscape(ps1)} ${shellEscape(log)}; exit $RC`,
+            V2V_CUSTOMIZE_TIMEOUT_MS)
+          if (r.success) await appendLog(jobId, windowsOnlineDisksScheduled(converted.length - 1), "success")
+          else await appendLog(jobId, windowsOnlineDisksFailed((r.output || r.error || "").replaceAll(/\s+/g, " ").trim().substring(0, 200)), "warn")
+        }
       }
     }
 
@@ -2440,16 +2491,19 @@ export async function runV2vMigrationPipeline(
 
     // ── PHASE 5: Configure VM from XML ──
     await updateJob(jobId, "configuring")
-    await appendLog(jobId, "Reading virt-v2v output XML for VM configuration...")
+    // Guest conversion off (#1575): there is no virt-v2v XML, the vCenter
+    // inspection describes the VM and the source merge below completes it.
+    const unconvertedConfig = !convertGuest && sourceVmwareConfig ? unconvertedVmConfig(config.sourceVmName, sourceVmwareConfig) : null
+    await appendLog(jobId, unconvertedConfig ? "Taking the VM configuration from the vCenter source..." : "Reading virt-v2v output XML for VM configuration...")
 
-    let vmConfig: V2vVmConfig | null = null
+    let vmConfig: V2vVmConfig | null = unconvertedConfig
 
-    const xmlResult = await executeSSH(
+    const xmlResult = unconvertedConfig ? null : await executeSSH(
       config.targetConnectionId, nodeIp,
       `cat ${shellEscape(outputDir)}/*.xml 2>/dev/null`
     )
 
-    if (xmlResult.success && xmlResult.output?.trim() && xmlResult.output.includes("<domain")) {
+    if (xmlResult?.success && xmlResult.output?.trim() && xmlResult.output.includes("<domain")) {
       try {
         vmConfig = parseV2vXml(xmlResult.output)
         await appendLog(jobId,
@@ -2460,7 +2514,7 @@ export async function runV2vMigrationPipeline(
       } catch (parseErr: any) {
         await appendLog(jobId, `Failed to parse XML: ${parseErr.message}. Using fallback config.`, "warn")
       }
-    } else {
+    } else if (xmlResult) {
       await appendLog(jobId, "No XML output found from virt-v2v. Using fallback config.", "warn")
     }
 
@@ -2472,7 +2526,11 @@ export async function runV2vMigrationPipeline(
     // Result: the VM boots straight to PXE. Fix: mount the ESP on each
     // converted disk and copy bootmgfw.efi to the fallback location. This is
     // the same workaround most commercial migration tools apply.
-    if (vmConfig && vmConfig.firmware === "efi" && vmConfig.ostype.startsWith("win")) {
+    // Guest conversion off (#1575): nothing is written into the guest, this
+    // fix included. Windows Setup normally installs the fallback loader too.
+    if (!convertGuest && vmConfig?.firmware === "efi" && vmConfig.ostype.startsWith("win")) {
+      await appendLog(jobId, String.raw`UEFI Windows guest imported unchanged: no boot loader is copied. If the VM does not find one at first boot, pick \EFI\Microsoft\Boot\bootmgfw.efi once in the firmware (Boot Maintenance Manager > Boot From File).`, "info")
+    } else if (vmConfig && vmConfig.firmware === "efi" && vmConfig.ostype.startsWith("win")) {
       await appendLog(jobId, "Windows UEFI guest detected: applying EFI boot fallback fix on converted disks...")
       // Check guestfish availability once upfront; skip quietly if unavailable
       // (virt-customize is pulled in by virt-v2v's deps but guestfish may be
@@ -2569,7 +2627,10 @@ export async function runV2vMigrationPipeline(
       // them in so the Proxmox VM matches the source. Without this, every vSAN
       // migration would land on PVE with wrong sizing and require manual fixup.
       if (sourceVmwareConfig) {
-        const realCpu = sourceVmwareConfig.numCPU || vmConfig.cores
+        // Proxmox counts cores PER SOCKET (vCPUs = cores x sockets), vSphere's
+        // numCPU is the total: copying numCPU next to the socket count doubled
+        // a 2-socket VM's vCPUs (lab 15/12, #1575). Same rule as configMapper.
+        const realCpu = sourceVmwareConfig.numCoresPerSocket || sourceVmwareConfig.numCPU || vmConfig.cores
         const realSockets = sourceVmwareConfig.sockets || vmConfig.sockets
         const realMemMB = sourceVmwareConfig.memoryMB || vmConfig.memory
         const realFirmware: 'bios' | 'efi' = sourceVmwareConfig.firmware === "efi" ? "efi" : "bios"
@@ -2591,7 +2652,7 @@ export async function runV2vMigrationPipeline(
 
         await appendLog(
           jobId,
-          `Overriding virt-v2v defaults with vCenter source values: ` +
+          `Overriding ${convertGuest ? "virt-v2v defaults" : "the defaults"} with vCenter source values: ` +
           `cores ${vmConfig.cores}->${realCpu}, sockets ${vmConfig.sockets}->${realSockets}, ` +
           `memory ${vmConfig.memory}MB->${realMemMB}MB, firmware ${vmConfig.firmware}->${realFirmware}, ` +
           `ostype ${vmConfig.ostype}->${realOstype}, ` +
@@ -2611,9 +2672,12 @@ export async function runV2vMigrationPipeline(
         // NIC to a virtio device on the chosen Proxmox bridge; complex bridge-to-
         // network mapping is a future improvement (would need vSphere network ->
         // PVE bridge configuration in the connection).
+        // Guest conversion off (#1575): no VirtIO driver was installed, so a
+        // Windows guest gets the e1000 its in-box driver handles.
+        const nicModel = convertGuest ? "virtio" : unconvertedNicModel(sourceVmwareConfig)
         if (sourceVmwareConfig.nics.length > 0) {
           vmConfig.nics = sourceVmwareConfig.nics.map(n => ({
-            model: "virtio",
+            model: nicModel,
             mac: n.macAddress || undefined,
             network: n.network || undefined,
           }))
@@ -2735,7 +2799,7 @@ export async function runV2vMigrationPipeline(
     if (isCancelled(jobId)) throw new Error("Migration cancelled")
 
     // ── PHASE 6: Import disks ──
-    await appendLog(jobId, "Listing converted disk files...")
+    await appendLog(jobId, convertGuest ? "Listing converted disk files..." : "Listing the disk files to import...")
 
     // Grep excludes:
     //   - .xml   : virt-v2v's libvirt domain descriptor (parsed separately above)

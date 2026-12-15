@@ -82,6 +82,8 @@ export function v2vConfigFromJobConfig(
     ...(config.v2vRoot !== undefined && { v2vRoot: config.v2vRoot }),
     ...(typeof config.cpuType === "string" && { cpuType: config.cpuType }),
     ...(Number.isInteger(config.nfcConcurrency) && { nfcConcurrency: config.nfcConcurrency }),
+    // Guest conversion switched off (#1575), honoured on the vCenter source only.
+    ...(sourceType === "vcenter" && config.convertGuest === false && { convertGuest: false }),
     // Review-step overrides (#317), validated by the create route before they
     // were persisted: a retry rebuilds the same hardware, NIC layout and disk placement.
     ...(config.hardware && typeof config.hardware === "object" && { hardware: config.hardware }),

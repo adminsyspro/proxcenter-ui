@@ -5,6 +5,8 @@
 // `hint` code into a sentence from `settings.connectionCheck.hints` with
 // `params` interpolated, so nothing here is user-facing text.
 
+import type { TlsTransport, TlsTrust } from '@/lib/proxmox/tlsTrust'
+
 export type CheckStatus = 'ok' | 'warn' | 'fail' | 'skip'
 
 export type CheckProbe = 'api' | 'tls' | 'privileges' | 'version' | 'clock' | 'quorum' | 'ssh'
@@ -61,7 +63,7 @@ export interface SshSettings {
 export interface CheckContext {
   connectionId: string
   /** The client options the rest of the app uses (`pveFetch`). */
-  conn: { id: string; baseUrl: string; apiToken: string; insecureDev: boolean; behindProxy: boolean }
+  conn: { id: string; baseUrl: string; apiToken: string; insecureDev: boolean; behindProxy: boolean; tls?: TlsTrust | null }
   fallbackHosts: FallbackHost[]
   /** SHA256 fingerprint pinned on the connection (`AA:BB:...`), if any. */
   pinnedFingerprint: string | null
@@ -103,7 +105,8 @@ export interface CheckDeps {
   directGet: (baseUrl: string, path: string, timeoutMs: number) => Promise<DirectGetResult>
   /** GET through the regular client (failover included), returns `data`. */
   pveGet: <T>(path: string, timeoutMs?: number) => Promise<T>
-  readCertificate: (baseUrl: string, timeoutMs: number) => Promise<CertificateInfo>
+  /** `authorized` is judged against the connection's own trust (system authorities, or its confirmed anchor). */
+  readCertificate: (baseUrl: string, timeoutMs: number, transport?: TlsTransport) => Promise<CertificateInfo>
   resolveSshEndpoint: (node: string) => Promise<{ host: string; port: number }>
   sshExec: (opts: { host: string; port: number; command: string; timeoutMs: number }) => Promise<SshExecResult>
   now: () => number

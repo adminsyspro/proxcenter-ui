@@ -27,6 +27,8 @@ export async function POST(req: Request) {
     pvePort: s.pvePort,
     apiToken: s.apiToken,
     insecure: s.insecure,
+    // The confirmed certificate trust (roadmap#226): ws-proxy verifies the PVE hop with it.
+    tls: s.tls ?? null,
     node: s.node,
     port: s.port,
     ticket: s.ticket,

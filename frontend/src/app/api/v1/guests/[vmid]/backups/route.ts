@@ -15,6 +15,7 @@ import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { formatBytes } from "@/utils/format"
 import { getDateLocale } from "@/lib/i18n/date"
 import { guardSessionGuest, isVmid } from "@/lib/vdc/guestGuard"
+import { TLS_TRUST_SELECT, tlsTrustFromRow } from '@/lib/proxmox/tlsTrust'
 
 export const runtime = "nodejs"
 
@@ -139,6 +140,7 @@ export async function GET(
         name: true,
         baseUrl: true,
         insecureTLS: true,
+        ...TLS_TRUST_SELECT,
         apiTokenEnc: true,
         fingerprint: true,
       }
@@ -208,6 +210,7 @@ export async function GET(
         baseUrl: pbs.baseUrl,
         apiToken: decryptSecret(pbs.apiTokenEnc),
         insecureDev: !!pbs.insecureTLS,
+        tls: tlsTrustFromRow(pbs),
       }
 
       // An iaas tenant reaches a provider-owned PBS that also holds other

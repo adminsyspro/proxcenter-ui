@@ -23,6 +23,9 @@ import { connectionUsage, isBlocked } from "@/lib/connections/connectionUsage"
 import { pveFetch } from "@/lib/proxmox/client"
 import { clearNodeIpCache } from "@/lib/ceph/exporter"
 import { discoverNodeIps } from "@/lib/proxmox/discoverNodeIps"
+import { TLS_TRUST_SELECT, tlsTrustColumns, tlsTrustFromRow, type TlsTrust } from "@/lib/proxmox/tlsTrust"
+import { TlsProbeError, connectionOrigin } from "@/lib/proxmox/tlsCapture"
+import { TlsConfirmationRequired, confirmationResponseBody, confirmingActor, establishTrust } from "@/lib/connections/tlsTrustService"
 import { xcpngSubTypeOf } from "@/lib/xcpng/source"
 import { normalizeXapiBaseUrl } from "@/lib/xcpng/xapi-client"
 import { hasServerFeature } from "@/lib/auth/requireEnterprise"
@@ -80,7 +83,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       return NextResponse.json({ data: iaasConnectionView(connection as any) })
     }
 
-    const { sshKeyEnc, sshPassEnc, apiTokenEnc, ...rest } = connection as any
+    const { sshKeyEnc, sshPassEnc, apiTokenEnc, tlsTrustPem: _tlsTrustPem, ...rest } = connection as any
     // Ceph is a whole-cluster object: for an IaaS tenant (vDC slice of a
     // provider cluster) the connection reads as having no Ceph at all.
     if (!cephVisibleTo(infra)) {
@@ -282,6 +285,60 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
       }
     }
 
+    // Certificate trust of a PVE/PBS connection (roadmap#226). The stored
+    // token is bound to the address it was confirmed for: a new address, or
+    // turning verification off, never sends it unverified (F53). A verified
+    // connection that moves needs the new certificate confirmed; one that
+    // stays or becomes unverified needs the token typed again.
+    let tlsTrust: TlsTrust | null = null
+    const tlsRow = await prisma.connection.findUnique({
+      where: { id },
+      select: { type: true, baseUrl: true, insecureTLS: true, apiTokenEnc: true, ...TLS_TRUST_SELECT },
+    })
+    if (tlsRow && (tlsRow.type === 'pve' || tlsRow.type === 'pbs') && typeof tlsRow.baseUrl === 'string') {
+      tlsTrust = tlsTrustFromRow(tlsRow)
+      const nextBaseUrl = data.baseUrl ?? tlsRow.baseUrl
+      const nextInsecure = data.insecureTLS ?? tlsRow.insecureTLS
+      const addressChanged = connectionOrigin(nextBaseUrl) !== connectionOrigin(tlsRow.baseUrl)
+      const newToken = !!body.apiToken
+      if (nextInsecure) {
+        const turningInsecure = !tlsRow.insecureTLS
+        if ((addressChanged || turningInsecure) && !newToken) {
+          return NextResponse.json({
+            code: 'tls_token_required',
+            error: addressChanged
+              ? 'The address changed: type the API token again, or turn certificate verification on, so the stored token is not sent to an unverified server'
+              : 'Turning certificate verification off needs the API token typed again',
+          }, { status: 400 })
+        }
+        if (addressChanged || turningInsecure) {
+          Object.assign(data, tlsTrustColumns(null, null))
+          tlsTrust = null
+        }
+      } else if (addressChanged || tlsRow.insecureTLS || body.tlsConfirmFingerprint) {
+        const apiToken = body.apiToken || decryptSecret(tlsRow.apiTokenEnc!)
+        try {
+          tlsTrust = await establishTrust({
+            type: tlsRow.type,
+            baseUrl: nextBaseUrl,
+            apiToken,
+            confirmFingerprint: body.tlsConfirmFingerprint,
+            // Same address, unverified until now: the token already reaches
+            // this server, the window can show the cluster authority.
+            tokenAlreadyInUse: !addressChanged && tlsRow.insecureTLS,
+            previousFingerprint: tlsRow.tlsTrustFingerprint,
+          })
+        } catch (e) {
+          if (e instanceof TlsConfirmationRequired) return NextResponse.json(confirmationResponseBody(e), { status: 409 })
+          if (e instanceof TlsProbeError) return NextResponse.json({ error: e.message }, { status: 400 })
+          throw e
+        }
+        data.insecureTLS = false
+        Object.assign(data, tlsTrustColumns(tlsTrust, tlsTrust ? await confirmingActor() : null))
+        if (tlsRow.type === 'pbs' && tlsTrust?.kind === 'certificate') data.fingerprint = tlsTrust.fingerprint
+      }
+    }
+
     // Re-detect Ceph when connection details change (baseUrl, apiToken, insecureTLS)
     if (data.baseUrl !== undefined || data.apiTokenEnc !== undefined || data.insecureTLS !== undefined) {
       const existing = await prisma.connection.findUnique({
@@ -295,12 +352,12 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
         const insecureTLS = data.insecureTLS ?? existing.insecureTLS
 
         try {
-          const nodes = await pveFetch<any[]>({ baseUrl, apiToken, insecureDev: insecureTLS }, "/nodes")
+          const nodes = await pveFetch<any[]>({ baseUrl, apiToken, insecureDev: insecureTLS, tls: tlsTrust }, "/nodes")
           const onlineNode = nodes?.find((n: any) => n.status === 'online') || nodes?.[0]
 
           if (onlineNode) {
             const cephStatus = await pveFetch<any>(
-              { baseUrl, apiToken, insecureDev: insecureTLS },
+              { baseUrl, apiToken, insecureDev: insecureTLS, tls: tlsTrust },
               `/nodes/${encodeURIComponent(onlineNode.node)}/ceph/status`
             ).catch(() => null)
 
@@ -312,7 +369,7 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
 
         // Re-discover node IPs for failover (non-blocking)
         discoverNodeIps(
-          { baseUrl, apiToken, insecureDev: insecureTLS, id },
+          { baseUrl, apiToken, insecureDev: insecureTLS, tls: tlsTrust, id },
           id
         ).catch(() => {})
       }
@@ -339,6 +396,9 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
       delete changes.apiTokenEnc
     }
 
+    // The trust anchor goes to the journal as its fingerprint, not its PEM.
+    if (changes.tlsTrustPem !== undefined) delete changes.tlsTrustPem
+
     if (changes.sshKeyEnc) {
       changes.sshKeyChanged = true
       delete changes.sshKeyEnc
@@ -363,7 +423,7 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
     orchestratorFetch('/connections/reload', { method: 'POST' }).catch(() => {})
 
     // Retourner sans les secrets
-    const { sshKeyEnc, sshPassEnc, apiTokenEnc, ...rest } = updated as any
+    const { sshKeyEnc, sshPassEnc, apiTokenEnc, tlsTrustPem: _tlsTrustPem, ...rest } = updated as any
 
     return NextResponse.json({
       data: {

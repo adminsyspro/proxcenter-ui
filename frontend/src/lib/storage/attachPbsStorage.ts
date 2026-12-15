@@ -17,6 +17,7 @@ import {
   deletePbsStorage,
   pbsStorageExists,
 } from '@/lib/proxmox/pvePbsStorage'
+import type { TlsTrust } from '@/lib/proxmox/tlsTrust'
 
 /**
  * Attaching a Proxmox Backup Server datastore to a PVE cluster as a `pbs:`
@@ -404,7 +405,7 @@ export async function detachPbsStorage(args: DetachPbsStorageArgs): Promise<Deta
 async function findPbsConnectionForHost(
   pbsConnectionIds: string[],
   server: string,
-): Promise<{ conn: { baseUrl: string; apiToken: string; insecureDev: boolean }; rootUser: string } | null> {
+): Promise<{ conn: { baseUrl: string; apiToken: string; insecureDev: boolean; tls?: TlsTrust | null }; rootUser: string } | null> {
   const host = server.trim().toLowerCase()
 
   if (!host) return null

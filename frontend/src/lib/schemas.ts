@@ -47,6 +47,9 @@ export const createConnectionSchema = z.object({
   baseUrl: z.string().min(1, 'baseUrl is required').transform(s => s.trim().replace(/(?<!\/)\/+$/, '')),
   behindProxy: z.boolean().default(false),
   insecureTLS: z.boolean().default(false),
+  // PVE/PBS (roadmap#226): the certificate fingerprint the operator confirmed
+  // in the window the first, refused attempt returned (code tls_confirmation_required).
+  tlsConfirmFingerprint: z.string().regex(/^[0-9A-Fa-f:]{64,95}$/).optional(),
   hasCeph: z.boolean().default(false),
   cephExporterPort: z.number().int().min(1).max(65535).default(9926),
   latitude: z.number().min(-90).max(90).nullable().optional(),
@@ -164,6 +167,7 @@ export const updateConnectionSchema = z.object({
   baseUrl: z.string().min(1).transform(s => s.trim().replace(/(?<!\/)\/+$/, '')).optional(),
   behindProxy: z.boolean().optional(),
   insecureTLS: z.boolean().optional(),
+  tlsConfirmFingerprint: z.string().regex(/^[0-9A-Fa-f:]{64,95}$/).optional(),
   hasCeph: z.boolean().optional(),
   cephExporterPort: z.number().int().min(1).max(65535).optional(),
   latitude: z.number().min(-90).max(90).nullable().optional(),

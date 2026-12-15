@@ -58,7 +58,7 @@ describe('countVdcBackups', () => {
   it('counts the backups of the pool guests across every PBS binding', async () => {
     expect(await countVdcBackups('vdc-1', VMIDS)).toEqual({ count: 5, complete: true })
     expect(pbsFetchMock).toHaveBeenCalledWith(
-      { baseUrl: 'https://pbs', apiToken: 'plain-enc', insecureDev: false },
+      { baseUrl: 'https://pbs', apiToken: 'plain-enc', insecureDev: false, tls: null },
       '/admin/datastore/ds1/snapshots?ns=tenant-a',
     )
   })

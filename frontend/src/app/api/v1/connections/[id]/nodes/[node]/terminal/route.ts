@@ -7,6 +7,7 @@ import { putSingleUse, takeSingleUse } from "@/lib/console/session"
 import { withAudit } from "@/lib/audit/withAudit"
 import { denyIaasTenant } from "@/lib/tenant/iaasGuard"
 import { createConsoleGrant, type ConsoleGrant } from "@/lib/console/rightsCheck"
+import { tlsSessionFields, type TlsTrust } from "@/lib/proxmox/tlsTrust"
 
 export const runtime = "nodejs"
 
@@ -28,6 +29,9 @@ type TerminalSession = {
   // whether to enable certificate verification on the PVE WebSocket
   // hop. False means strict TLS (matches H7 backend behaviour).
   insecure: boolean
+  // The confirmed certificate trust of the connection (roadmap#226), rebuilt
+  // into TLS options by ws-proxy (tlsOptionsForSession).
+  tls: TlsTrust | null
   node: string
   port: number
   ticket: string
@@ -116,7 +120,7 @@ async function handlePost(
       host,
       pvePort,
       apiToken: conn.apiToken,
-      insecure: conn.insecureDev,
+      ...tlsSessionFields(conn),
       node,
       port: Number(termproxy.port),
       ticket: termproxy.ticket,

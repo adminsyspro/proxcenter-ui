@@ -6,6 +6,7 @@ import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { denyIaasTenantCeph } from "@/lib/ceph/tenantGuard"
 import { pveFetch } from "@/lib/proxmox/client"
 import { withAudit } from "@/lib/audit/withAudit"
+import { TLS_TRUST_SELECT, tlsTrustFromRow } from '@/lib/proxmox/tlsTrust'
 
 export const runtime = "nodejs"
 
@@ -27,22 +28,23 @@ async function handlePost(_req: Request, ctx: { params: Promise<{ id: string }> 
     const prisma = await getSessionPrisma()
     const conn = await prisma.connection.findUnique({
       where: { id },
-      select: { type: true, baseUrl: true, apiTokenEnc: true, insecureTLS: true, hasCeph: true },
+      select: { type: true, baseUrl: true, apiTokenEnc: true, insecureTLS: true, ...TLS_TRUST_SELECT, hasCeph: true },
     })
 
     if (!conn) return NextResponse.json({ error: "Connection not found" }, { status: 404 })
     if (conn.type !== 'pve') return NextResponse.json({ error: "Only PVE connections support Ceph" }, { status: 400 })
 
     const apiToken = decryptSecret(conn.apiTokenEnc!)
+    const transport = { baseUrl: conn.baseUrl, apiToken, insecureDev: conn.insecureTLS, tls: tlsTrustFromRow(conn) }
     let hasCeph = false
 
     try {
-      const nodes = await pveFetch<any[]>({ baseUrl: conn.baseUrl, apiToken, insecureDev: conn.insecureTLS }, "/nodes")
+      const nodes = await pveFetch<any[]>(transport, "/nodes")
       const onlineNode = nodes?.find((n: any) => n.status === 'online') || nodes?.[0]
 
       if (onlineNode) {
         const cephStatus = await pveFetch<any>(
-          { baseUrl: conn.baseUrl, apiToken, insecureDev: conn.insecureTLS },
+          transport,
           `/nodes/${encodeURIComponent(onlineNode.node)}/ceph/status`
         ).catch(() => null)
 

@@ -196,7 +196,7 @@ export function sourceRequest(src: ResolvedSource, item: Pick<GuestRestoreItem, 
   return {
     url: `${base}/api2/json/admin/datastore/${encodeURIComponent(src.datastore)}/pxar-file-download?${params}`,
     headers: { Authorization: `PBSAPIToken=${src.conn.apiToken}` },
-    dispatcher: getPbsAgent(src.conn.insecureDev),
+    dispatcher: getPbsAgent(src.conn),
     tar: item.directory,
     proxied: false,
   }

@@ -96,6 +96,7 @@ export async function POST(
         apiToken: conn.apiToken,
         insecureDev: conn.insecureDev,
         behindProxy: conn.behindProxy,
+        tls: conn.tls,
       },
       fallbackHosts: managedHosts
         .filter(h => h.enabled && h.ip)

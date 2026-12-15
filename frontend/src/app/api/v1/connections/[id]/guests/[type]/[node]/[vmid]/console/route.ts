@@ -9,6 +9,7 @@ import { guardSessionGuest } from "@/lib/vdc/guestGuard"
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { createConsoleGrant } from "@/lib/console/rightsCheck"
+import { tlsSessionFields } from "@/lib/proxmox/tlsTrust"
 
 export const runtime = "nodejs"
 
@@ -92,7 +93,7 @@ async function handlePost(
   const sessionId = putSingleUse({
     baseUrl: responseBaseUrl,
     apiToken: conn.apiToken,
-    insecure: conn.insecureDev,
+    ...tlsSessionFields(conn),
     node,
     type,
     vmid,

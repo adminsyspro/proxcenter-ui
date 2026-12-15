@@ -3,12 +3,12 @@ import { NextResponse } from "next/server"
 import { request } from "undici"
 
 import { getConnectionById } from "@/lib/connections/getConnection"
-import { getInsecureAgent } from "@/lib/proxmox/client"
+import { undiciAgentFor } from "@/lib/proxmox/tlsTrust"
 import { authorizeFileRestore, fileRestoreDenied, pickFileRestoreNode } from "@/lib/vdc/fileRestoreScope"
 
 export interface FileRestoreTarget {
   conn: Awaited<ReturnType<typeof getConnectionById>>
-  dispatcher: ReturnType<typeof getInsecureAgent> | undefined
+  dispatcher: ReturnType<typeof undiciAgentFor>
   nodeName: string
   volumeId: string
 }
@@ -28,9 +28,7 @@ export async function resolveFileRestoreTarget(
 
   const conn = await getConnectionById(connId)
 
-  const dispatcher = conn.insecureDev
-    ? getInsecureAgent()
-    : undefined
+  const dispatcher = undiciAgentFor(conn)
 
   // Un node qui a accès au storage (important pour PBS avec encryption key)
   const resourcesUrl = `${conn.baseUrl.replace(/\/$/, "")}/api2/json/cluster/resources`

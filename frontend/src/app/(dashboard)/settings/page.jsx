@@ -146,6 +146,7 @@ const DiagnosticModal = dynamic(() => import('@/components/settings/DiagnosticMo
   ssr: false
 })
 
+const ConnectionTlsLock = dynamic(() => import('@/components/settings/ConnectionTlsLock'), { ssr: false })
 const ConnectionCheckDialog = dynamic(() => import('@/components/settings/ConnectionCheckDialog'), {
   ssr: false
 })
@@ -539,6 +540,9 @@ function ConnectionsTab() {
       baseUrl: formData.baseUrl.trim(),
       behindProxy: isExtHypervisor ? false : !!formData.behindProxy,
       insecureTLS: !!formData.insecureTLS,
+      // The certificate fingerprint the operator confirmed after a first,
+      // refused save (roadmap#226).
+      ...(formData.tlsConfirmFingerprint && { tlsConfirmFingerprint: formData.tlsConfirmFingerprint }),
       ...(addConnType === 'pve' && { cephExporterPort: formData.cephExporterPort }),
       // Location fields
       latitude: formData.latitude !== '' && !Number.isNaN(Number.parseFloat(formData.latitude)) ? Number.parseFloat(formData.latitude) : null,
@@ -651,7 +655,7 @@ function ConnectionsTab() {
     })
 
     setAddConnOpen(false)
-    setAddConn({ name: '', baseUrl: '', behindProxy: false, insecureTLS: true, apiToken: '' })
+    setAddConn({ name: '', baseUrl: '', behindProxy: false, insecureTLS: false, apiToken: '' })
 
     if (addConnType === 'pve') {
       await loadPveConnections()
@@ -839,6 +843,7 @@ function ConnectionsTab() {
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
             <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt='' width={18} height={18} style={{ opacity: 0.8 }} />
             <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.value}</Typography>
+            <ConnectionTlsLock connection={params.row} onChanged={loadPveConnections} />
           </Box>
         )
       },
@@ -1072,6 +1077,7 @@ function ConnectionsTab() {
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
             <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt='' width={18} height={18} style={{ opacity: 0.8 }} />
             <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.value}</Typography>
+            <ConnectionTlsLock connection={params.row} onChanged={loadPbsConnections} />
           </Box>
         )
       },
@@ -1159,7 +1165,7 @@ function ConnectionsTab() {
         )
       }
     ],
-    [t, theme, tenantNameMap, vdcsByConnection]
+    [t, theme, tenantNameMap, vdcsByConnection, loadPbsConnections]
   )
 
   // VMware columns

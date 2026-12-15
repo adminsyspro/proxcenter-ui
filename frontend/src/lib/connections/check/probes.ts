@@ -194,7 +194,7 @@ export async function probeTls(ctx: CheckContext, deps: CheckDeps): Promise<Chec
 
   let cert
   try {
-    cert = await deps.readCertificate(ctx.conn.baseUrl, TLS_TIMEOUT_MS)
+    cert = await deps.readCertificate(ctx.conn.baseUrl, TLS_TIMEOUT_MS, ctx.conn)
   } catch (err) {
     return [
       item('tls.certificate', 'fail', 'tls.unreachable', { host, error: classifyTransportError(err).reason }),

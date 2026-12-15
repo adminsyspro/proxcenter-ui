@@ -5,6 +5,7 @@ import { pveFetch } from "@/lib/proxmox/client"
 import { decryptSecret } from "@/lib/crypto/secret"
 import { pbsIdentityOf, samePbsServer } from "@/lib/guestFileRestore/pbsPveStorages"
 import { checkPermission, filterVisibleConnections, getCurrentRbacInfraScope, PERMISSIONS } from "@/lib/rbac"
+import { TLS_TRUST_SELECT, tlsTrustFromRow } from '@/lib/proxmox/tlsTrust'
 
 export const runtime = "nodejs"
 
@@ -47,6 +48,7 @@ export async function GET() {
         type: true,
         baseUrl: true,
         insecureTLS: true,
+        ...TLS_TRUST_SELECT,
         apiTokenEnc: true,
         fingerprint: true,
       }
@@ -76,6 +78,7 @@ export async function GET() {
         baseUrl: pve.baseUrl,
         apiToken: decryptSecret(pve.apiTokenEnc),
         insecureDev: !!pve.insecureTLS,
+        tls: tlsTrustFromRow(pve),
       }
 
       try {

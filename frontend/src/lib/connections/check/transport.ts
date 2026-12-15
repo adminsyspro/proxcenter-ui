@@ -11,8 +11,9 @@ import tls from 'tls'
 
 import { request } from 'undici'
 
-import { getDefaultAgent, getInsecureAgent, pveFetch } from '@/lib/proxmox/client'
+import { pveFetch } from '@/lib/proxmox/client'
 import { formatFingerprint } from '@/lib/proxmox/pbsFingerprint'
+import { tlsOptionsFor, undiciAgentFor, type TlsTransport } from '@/lib/proxmox/tlsTrust'
 import { executeSSHDirect } from '@/lib/ssh/exec'
 import { normalizeSshAddress, pickNodeSshEndpoint } from '@/lib/ssh/node-endpoint-core'
 import { getNodeIp } from '@/lib/ssh/node-ip'
@@ -29,7 +30,7 @@ export async function directGet(ctx: CheckContext, baseUrl: string, path: string
   const res = await request(url, {
     method: 'GET',
     headers: { Authorization: `PVEAPIToken=${ctx.conn.apiToken}` },
-    dispatcher: ctx.conn.insecureDev ? getInsecureAgent() : getDefaultAgent(),
+    dispatcher: undiciAgentFor(ctx.conn),
     signal: AbortSignal.timeout(timeoutMs),
   })
   const text = await res.body.text()
@@ -45,14 +46,15 @@ export async function directGet(ctx: CheckContext, baseUrl: string, path: string
 /**
  * Reads the leaf certificate the host presents, accepting any chain so the
  * expiry and fingerprint of an untrusted certificate can still be reported.
- * `authorized` carries what Node's trust store thought of it.
+ * `authorized` carries the verdict of the connection's own trust: the
+ * system authorities, or the anchor confirmed for it (roadmap#226).
  */
-export function readCertificate(baseUrl: string, timeoutMs: number): Promise<CertificateInfo> {
+export function readCertificate(baseUrl: string, timeoutMs: number, transport: TlsTransport = {}): Promise<CertificateInfo> {
   const { host, port } = parseHostPort(baseUrl)
   // SNI takes a hostname only; Node throws on an IP literal (see pbsFingerprint).
   const sni = net.isIP(host) === 0 ? { servername: host } : {}
   return new Promise<CertificateInfo>((resolve, reject) => {
-    const socket = tls.connect({ host, port, ...sni, rejectUnauthorized: false, timeout: timeoutMs }, () => {
+    const socket = tls.connect({ host, port, ...sni, ...tlsOptionsFor({ tls: transport.tls }), rejectUnauthorized: false, timeout: timeoutMs }, () => {
       try {
         const cert = socket.getPeerCertificate(false)
         if (!cert || !cert.raw) {

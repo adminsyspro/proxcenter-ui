@@ -3,6 +3,7 @@ import { decryptSecret } from "@/lib/crypto/secret"
 import { getCurrentTenantId } from "@/lib/tenant"
 import { backgroundTenantId } from "@/lib/tenant/background"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
+import { TLS_TRUST_SELECT, tlsTrustFromRow, type TlsTrust } from "@/lib/proxmox/tlsTrust"
 
 export type PveConn = {
   id: string
@@ -10,6 +11,8 @@ export type PveConn = {
   baseUrl: string
   apiToken: string
   insecureDev: boolean
+  /** Confirmed certificate trust (roadmap#226), read by every PVE client. */
+  tls?: TlsTrust | null
   behindProxy: boolean
   /** Owning tenant of the connection row (set by getConnectionById). */
   tenantId?: string
@@ -21,6 +24,8 @@ export type PbsConn = {
   baseUrl: string
   apiToken: string
   insecureDev: boolean
+  /** Confirmed certificate trust (roadmap#226), read by every PBS client. */
+  tls?: TlsTrust | null
   /** Owning tenant of the connection row (set by getPbsConnectionById). */
   tenantId?: string
 }
@@ -137,6 +142,7 @@ export async function getConnectionById(id: string, tenantId?: string): Promise<
       baseUrl: true,
       behindProxy: true,
       insecureTLS: true,
+      ...TLS_TRUST_SELECT,
       apiTokenEnc: true,
       tenantId: true,
     },
@@ -174,6 +180,7 @@ export async function getConnectionById(id: string, tenantId?: string): Promise<
     baseUrl: c.baseUrl,
     apiToken: decryptSecret(c.apiTokenEnc),
     insecureDev: !!c.insecureTLS,
+    tls: tlsTrustFromRow(c),
     behindProxy: !!c.behindProxy,
     tenantId: c.tenantId,
   }
@@ -229,6 +236,7 @@ export async function getPbsConnectionByIdUnscoped(id: string): Promise<PbsConn>
       type: true,
       baseUrl: true,
       insecureTLS: true,
+      ...TLS_TRUST_SELECT,
       apiTokenEnc: true,
     },
   })
@@ -244,6 +252,7 @@ export async function getPbsConnectionByIdUnscoped(id: string): Promise<PbsConn>
     baseUrl: c.baseUrl,
     apiToken: decryptSecret(c.apiTokenEnc),
     insecureDev: !!c.insecureTLS,
+    tls: tlsTrustFromRow(c),
   }
 
   connectionCache.set(cacheKey, { data: result, expiry: Date.now() + CACHE_TTL })
@@ -277,6 +286,7 @@ export async function getPbsConnectionById(id: string, tenantId?: string): Promi
       type: true,
       baseUrl: true,
       insecureTLS: true,
+      ...TLS_TRUST_SELECT,
       apiTokenEnc: true,
       tenantId: true,
     },
@@ -312,6 +322,7 @@ export async function getPbsConnectionById(id: string, tenantId?: string): Promi
     baseUrl: c.baseUrl,
     apiToken: decryptSecret(c.apiTokenEnc),
     insecureDev: !!c.insecureTLS,
+    tls: tlsTrustFromRow(c),
     tenantId: c.tenantId,
   }
 

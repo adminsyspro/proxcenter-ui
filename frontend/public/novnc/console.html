@@ -197,6 +197,9 @@ node bundle-novnc.js
     const hideHost = params.get('nohost') === '1';
     // Framed by the dashboard (task bar consoles): talk to it, see src/lib/console/embed.ts.
     const embed = ConsoleUI.createEmbedBridge(window);
+    // A console closed because its rights were withdrawn (code 4012): noVNC
+    // reports the close without its code, the wrapped WebSocket keeps it.
+    const consoleSockets = ConsoleUI.watchConsoleSockets(window);
     
     let rfb = null;
     let vmStatus = 'unknown';  // running, stopped, paused
@@ -560,6 +563,18 @@ node bundle-novnc.js
             loading.style.display = 'block';
             loadingText.textContent = 'Disconnected';
             loadingSubtext.textContent = 'Click Reconnect to resume';
+            return;
+          }
+
+          // Rights withdrawn: say why, and no reconnection loop, a new
+          // session would be refused.
+          const revoked = consoleSockets.takeRevokedReason();
+          if (revoked) {
+            embed.post({ type: 'failed' });
+            setStatus('error', 'Access withdrawn');
+            loading.style.display = 'block';
+            loadingText.textContent = 'Access withdrawn';
+            loadingSubtext.textContent = ConsoleUI.accessRevokedDetail(revoked);
             return;
           }
 

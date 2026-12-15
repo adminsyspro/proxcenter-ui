@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { PinnedEndpoint } from './endpoint'
 import type { PodTarget, Shell } from './target'
+import type { ConsoleGrant } from '@/lib/console/rightsCheck'
 
 // A terminal session, from the route that opens it to ws-proxy that carries
 // it. The browser holds only the id of a single-use entry (30 s); ws-proxy
@@ -21,6 +22,8 @@ export interface ExecConnection {
   userKey: string
   /** Key of the opened session, sent back with the end report. */
   auditKey: string
+  /** Who opened it, on what: ws-proxy has it checked again while it stays open (roadmap#298). */
+  grant: ConsoleGrant
 }
 
 export interface OpenSession {

@@ -24,6 +24,12 @@ vi.mock('@/lib/rbac', () => ({
 
 import { POST, consumeTerminalSession } from './route'
 
+// The grant of the console (roadmap#298) is built from the request's session: lib/console/rightsCheck.test.ts covers it.
+const grantMock = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/console/rightsCheck', () => ({ createConsoleGrant: (...a: unknown[]) => grantMock(...a) }))
+const GRANT = { id: 'grant-1', userId: 'u1', sid: 's1', tenantId: 'default', target: { kind: 'node' }, openedAt: 1 }
+beforeEach(() => { grantMock.mockReset(); grantMock.mockResolvedValue(GRANT) })
+
 function makeCtx(id: string, node: string) {
   return { params: Promise.resolve({ id, node }) }
 }
@@ -190,5 +196,26 @@ describe('consumeTerminalSession', () => {
     } finally {
       Date.now = realNow
     }
+  })
+})
+
+describe('the grant of the node shell (roadmap#298)', () => {
+  it('keeps who opened the shell, on what, with the upstream session', async () => {
+    getConnectionByIdMock.mockResolvedValueOnce({ baseUrl: 'https://pve.example:8006', apiToken: 't' })
+    pveFetchMock.mockResolvedValueOnce({ ticket: 'PVE:ticket', port: 5900, user: 'root@pam', upid: 'UPID:1' })
+    const req = new Request('http://localhost')
+    const res = await POST(req, makeCtx('c1', 'pve1'))
+    const body = await res.json()
+    expect(grantMock).toHaveBeenCalledWith(req, { kind: 'node', connectionId: 'c1', node: 'pve1' })
+    expect(consumeTerminalSession(body.data.sessionId)?.grant).toEqual(GRANT)
+    expect(body.data).not.toHaveProperty('grant')
+  })
+
+  it('opens no shell for a caller without a server-side session', async () => {
+    getConnectionByIdMock.mockResolvedValueOnce({ baseUrl: 'https://pve.example:8006', apiToken: 't' })
+    grantMock.mockResolvedValueOnce(null)
+    const res = await POST(new Request('http://localhost'), makeCtx('c1', 'pve1'))
+    expect(res.status).toBe(401)
+    expect(pveFetchMock).not.toHaveBeenCalled()
   })
 })

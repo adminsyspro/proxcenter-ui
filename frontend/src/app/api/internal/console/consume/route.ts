@@ -30,5 +30,6 @@ export async function POST(req: Request) {
     node: s.node,
     type: s.type,
     vmid: s.vmid,
+    grant: s.grant,
   })
 }

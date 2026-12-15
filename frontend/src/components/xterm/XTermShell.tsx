@@ -5,6 +5,7 @@ import { Box, CircularProgress, Typography, Chip, Button, IconButton, Tooltip } 
 import { useTranslations } from 'next-intl'
 
 import { fullscreenSupported, isFullscreen, toggleFullscreen } from '@/lib/console/viewport'
+import { accessRevokedDetail, accessRevokedReason } from '@/lib/console/accessRevoked'
 
 interface XTermShellProps {
   sessionId: string
@@ -50,6 +51,8 @@ export default function XTermShell({ sessionId, connId, node, host, onDisconnect
   const initialUsedRef = useRef(false)
   const [status, setStatus] = useState<'connecting' | 'connected' | 'disconnected' | 'error'>('connecting')
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  /** Why ws-proxy closed the session for withdrawn rights (code 4012), else null. */
+  const [revoked, setRevoked] = useState<string | null>(null)
   const [fullscreen, setFullscreen] = useState(false)
   const [canFullscreen, setCanFullscreen] = useState(false)
 
@@ -89,6 +92,7 @@ export default function XTermShell({ sessionId, connId, node, host, onDisconnect
 
     setStatus('connecting')
     setErrorMsg(null)
+    setRevoked(null)
 
     try {
       // Import dynamique de xterm (client-side only)
@@ -212,6 +216,11 @@ export default function XTermShell({ sessionId, connId, node, host, onDisconnect
         // banner from the obsolete socket forever.
         if (wsRef.current !== ws) return
         setStatus('disconnected')
+        const withdrawn = accessRevokedReason(event)
+        if (withdrawn) {
+          setRevoked(withdrawn)
+          return
+        }
         // 1000 = normal, 1005 = no status (browser close() without args).
         // Either is a clean shutdown from our side, not an error.
         if (event.code !== 1000 && event.code !== 1005) {
@@ -451,10 +460,15 @@ export default function XTermShell({ sessionId, connId, node, host, onDisconnect
             zIndex: 10
           }}>
             <Box sx={{ textAlign: 'center' }}>
-              <i className="ri-wifi-off-line" style={{ fontSize: 48, color: '#666' }} />
+              <i className={revoked ? 'ri-shield-keyhole-line' : 'ri-wifi-off-line'} style={{ fontSize: 48, color: '#666' }} />
               <Typography sx={{ mt: 2, color: '#888', fontSize: 13 }}>
-                Disconnected
+                {revoked ? t('console.accessRevoked') : 'Disconnected'}
               </Typography>
+              {revoked && (
+                <Typography sx={{ mt: 0.5, color: '#aaa', fontSize: 12 }}>
+                  {accessRevokedDetail(revoked)}
+                </Typography>
+              )}
               <Button 
                 variant="contained" 
                 size="small" 

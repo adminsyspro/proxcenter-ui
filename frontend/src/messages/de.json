@@ -8324,7 +8324,8 @@
     "urlNotAvailable": "Console URL nicht verfügbar",
     "loadingConsole": "laden console...",
     "serialConsole": "Serielle Konsole",
-    "noGraphicalPreview": "Keine grafische Vorschau"
+    "noGraphicalPreview": "Keine grafische Vorschau",
+    "accessRevoked": "Zugriff entzogen"
   },
   "consoleWindows": {
     "bar": "Geöffnete Konsolen",

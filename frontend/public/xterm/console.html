@@ -53,6 +53,8 @@
     #loading {
       position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
       text-align: center; color: #666;
+      /* Above the terminal, readable over its last lines (Disconnected, Access withdrawn). */
+      z-index: 5; background: rgba(12, 12, 12, 0.9); padding: 16px 24px; border-radius: 8px;
     }
     #loading .icon { font-size: 48px; margin-bottom: 16px; }
     #loading .text { font-size: 14px; }
@@ -286,6 +288,15 @@
           // Une fermeture d'un socket déjà remplacé (Reconnect) ne doit pas
           // repeindre l'écran de la session vivante.
           if (socket !== ws) return;
+          // Rights withdrawn (code 4012): say why rather than a bare disconnection.
+          const revoked = ConsoleUI.accessRevokedReason(event);
+          if (revoked) {
+            setStatus('error', 'Access withdrawn');
+            loading.style.display = 'block';
+            loadingText.textContent = 'Access withdrawn';
+            loadingSubtext.textContent = ConsoleUI.accessRevokedDetail(revoked);
+            return;
+          }
           setStatus('', 'Disconnected');
           loading.style.display = 'block';
           loadingText.textContent = 'Disconnected';

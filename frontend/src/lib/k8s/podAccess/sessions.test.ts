@@ -4,7 +4,7 @@ import { endSession, putExecConnection, registerSession, takeExecConnection, typ
 /** Addresses built at run time: the literals would read as hard-coded endpoints. */
 const ip = (...parts: (number | string)[]) => parts.join('.')
 
-const conn: ExecConnection = { endpoint: { ip: ip(10, 0, 0, 1), port: 6443, basePath: '' }, path: '/x', token: 't', insecure: false, userKey: 'u1', auditKey: 'a1' }
+const conn: ExecConnection = { endpoint: { ip: ip(10, 0, 0, 1), port: 6443, basePath: '' }, path: '/x', token: 't', insecure: false, userKey: 'u1', auditKey: 'a1', grant: { id: 'g1', userId: 'u1', sid: 's1', tenantId: 'default', target: { kind: 'pod', clusterId: 'c1', namespace: 'web', pod: 'p' }, openedAt: 0 } }
 
 describe('exec sessions', () => {
   it('hands a connection over once, within 30 s', () => {

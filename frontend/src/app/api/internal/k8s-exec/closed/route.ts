@@ -5,7 +5,9 @@ import { audit } from '@/lib/audit'
 
 export const runtime = 'nodejs'
 
-const REASONS = new Set(['client', 'cluster', 'idle', 'max_duration', 'refused', 'error'])
+const REASONS = new Set(['client', 'cluster', 'idle', 'max_duration', 'refused', 'error', 'revoked'])
+/** Why the rights of a terminal closed as `revoked` were withdrawn (roadmap#298). */
+const CAUSES = new Set(['account_disabled', 'tenant_changed', 'session_ended', 'enrollment_required', 'permission_removed', 'namespace_out_of_scope', 'pod_access_disabled', 'cluster_removed', 'invalid'])
 
 function count(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : 0
@@ -39,6 +41,7 @@ export async function POST(req: Request) {
       bytesIn: count(body.bytesIn),
       bytesOut: count(body.bytesOut),
       reason: REASONS.has(body.reason) ? body.reason : 'error',
+      ...(body.reason === 'revoked' && CAUSES.has(body.cause) ? { cause: body.cause } : {}),
     },
   })
   return NextResponse.json({ ok: true })

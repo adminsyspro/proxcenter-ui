@@ -57,6 +57,18 @@ describe('internal k8s-exec closed', () => {
     await callRoute(POST, { body: { auditKey: 'k1', reason: 'whatever' } })
     expect(auditMock.mock.calls[1][0].details.reason).toBe('error')
   })
+  it('a terminal closed for withdrawn rights keeps its cause (roadmap#298), an unknown cause is dropped', async () => {
+    const { POST } = await import('./closed/route')
+    endMock.mockReturnValueOnce(session)
+    await callRoute(POST, { body: { auditKey: 'k1', reason: 'revoked', cause: 'namespace_out_of_scope' } })
+    expect(auditMock.mock.calls[0][0]).toMatchObject({ status: 'success', details: { reason: 'revoked', cause: 'namespace_out_of_scope' } })
+    endMock.mockReturnValueOnce(session)
+    await callRoute(POST, { body: { auditKey: 'k1', reason: 'revoked', cause: '<script>' } })
+    expect(auditMock.mock.calls[1][0].details.cause).toBeUndefined()
+    endMock.mockReturnValueOnce(session)
+    await callRoute(POST, { body: { auditKey: 'k1', reason: 'idle', cause: 'permission_removed' } })
+    expect(auditMock.mock.calls[2][0].details.cause).toBeUndefined()
+  })
   it('404 on an unknown session, 403 without the secret', async () => {
     const { POST } = await import('./closed/route')
     endMock.mockReturnValueOnce(null)

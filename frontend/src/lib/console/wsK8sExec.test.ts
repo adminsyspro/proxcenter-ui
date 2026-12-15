@@ -178,3 +178,31 @@ describe('handleK8sExec', () => {
     expect(s.client.closed).toEqual({ code: 4011, reason: 'Closed after 8 hours' })
   })
 })
+
+describe('handleK8sExec and the rights check (roadmap#298)', () => {
+  it('has the grant watched, closes with 4012 when the rights go, and reports the cause', async () => {
+    const client = new FakeSocket()
+    const upstream = new FakeSocket()
+    const report = vi.fn().mockResolvedValue(undefined)
+    let close: ((cause: string, message: string) => void) | undefined
+    const unwatch = vi.fn()
+    const watch = vi.fn((_grant: unknown, fn: typeof close) => { close = fn; return unwatch })
+    const grant = { id: 'g1', userId: 'u1' }
+    await relay.handleK8sExec(client, 'sess', { consume: async () => ({ ...conn(), grant }), report, connect: () => upstream, watch, log: { error: () => {} } })
+    expect(watch).toHaveBeenCalledWith(grant, expect.any(Function))
+    close?.('pod_access_disabled', 'Access withdrawn: the pod terminal was turned off')
+    expect(client.closed).toEqual({ code: 4012, reason: 'Access withdrawn: the pod terminal was turned off' })
+    expect(upstream.terminated).toBe(true)
+    expect(unwatch).toHaveBeenCalledTimes(1)
+    expect(report).toHaveBeenCalledTimes(1)
+    expect(report.mock.calls[0][1]).toMatchObject({ reason: 'revoked', cause: 'pod_access_disabled' })
+  })
+
+  it('stops watching when the terminal ends by itself', async () => {
+    const client = new FakeSocket()
+    const unwatch = vi.fn()
+    await relay.handleK8sExec(client, 'sess', { consume: async () => conn(), report: vi.fn().mockResolvedValue(undefined), connect: () => new FakeSocket(), watch: () => unwatch, log: { error: () => {} } })
+    client.emit('close')
+    expect(unwatch).toHaveBeenCalledTimes(1)
+  })
+})

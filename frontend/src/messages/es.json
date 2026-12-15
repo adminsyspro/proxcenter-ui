@@ -8330,7 +8330,8 @@
     "urlNotAvailable": "URL de consola no disponible",
     "loadingConsole": "Cargando consola...",
     "serialConsole": "Consola serie",
-    "noGraphicalPreview": "Sin vista previa gráfica"
+    "noGraphicalPreview": "Sin vista previa gráfica",
+    "accessRevoked": "Acceso retirado"
   },
   "consoleWindows": {
     "bar": "Consolas abiertas",

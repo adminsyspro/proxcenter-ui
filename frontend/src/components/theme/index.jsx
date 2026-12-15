@@ -29,9 +29,11 @@ import { getThemeSignature } from '@configs/globalThemeSignatures'
 // Hook Imports
 import { useSettings } from '@core/hooks/useSettings'
 import { useBranding } from '@/contexts/BrandingContext'
+import { useLocale } from '@/contexts/LocaleContext'
 import { resolveHexColor } from '@/lib/theme/hexColor'
 import { buildGlobalThemeOverrides } from '@/lib/theme/globalThemePalette'
 import { buildSignatureTypography } from '@/lib/theme/globalThemeTypography'
+import { muiLocaleTheme } from '@/lib/i18n/muiLocale'
 
 // Core Theme Imports
 import defaultCoreTheme from '@core/theme'
@@ -669,6 +671,7 @@ const CustomThemeProvider = props => {
   // Hooks
   const { settings } = useSettings()
   const { branding } = useBranding()
+  const { locale } = useLocale()
   const isDark = useMedia('(prefers-color-scheme: dark)', systemMode === 'dark')
 
   if (isServer) {
@@ -959,9 +962,11 @@ const CustomThemeProvider = props => {
       themeSignature ? buildSignatureTypography(themeSignature) : {}
     ].reduce((acc, part) => deepmerge(acc, part), defaultCoreTheme(settings, currentMode, direction))
 
-    return createTheme(coreTheme)
+    // MUI's own texts (pagination, autocomplete, data grid) in the UI language;
+    // the app's overrides are merged last and keep precedence.
+    return createTheme(deepmerge(muiLocaleTheme(locale), coreTheme))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.primaryColor, branding.primaryColor, settings.skin, settings.globalTheme, settings.lightBackground, settings.customBorderRadius, settings.blurIntensity, settings.density, currentMode, lightBg])
+  }, [settings.primaryColor, branding.primaryColor, settings.skin, settings.globalTheme, settings.lightBackground, settings.customBorderRadius, settings.blurIntensity, settings.density, currentMode, lightBg, locale])
 
   return (
     <AppRouterCacheProvider

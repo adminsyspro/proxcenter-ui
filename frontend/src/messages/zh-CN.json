@@ -11669,7 +11669,9 @@
       "nodeRestrictionSource": {
         "flags": "API server 选项",
         "probe": "主动测试"
-      }
+      },
+      "enforced": "由 Kyverno 强制",
+      "enforcedHelp": "Enforce 模式的 Kyverno 规则会拒绝未通过此检查的新资源；已在运行的仍会计入。"
     },
     "proxmoxGroup": "Proxmox VE 连接"
   },
@@ -19873,11 +19875,13 @@
       "title": "基础设施",
       "brick": {
         "csi": "Proxmox CSI 驱动",
-        "metallb": "MetalLB"
+        "metallb": "MetalLB",
+        "kyverno": "Kyverno"
       },
       "desc": {
         "csi": "在所选存储上以 Proxmox 磁盘形式提供持久卷。",
-        "metallb": "从预留范围为 LoadBalancer 服务分配地址。"
+        "metallb": "从预留范围为 LoadBalancer 服务分配地址。",
+        "kyverno": "准入策略：“策略”视图的规则及其报告。"
       },
       "status": {
         "absent": "未安装",
@@ -19932,7 +19936,8 @@
         "connection_manage_required": "创建驱动的 Proxmox 身份需要管理此连接的权限：请粘贴手动创建的令牌，或联系管理员。",
         "pve_error": "Proxmox 返回错误：{detail}",
         "invalid_storage": "这些存储在集群的 Proxmox 节点上不存放虚拟机磁盘：{storages}。",
-        "uninstall_failed": "卸载未完成：保留驱动及其身份。"
+        "uninstall_failed": "卸载未完成：保留驱动及其身份。",
+        "gatekeeper": "OPA Gatekeeper 已在判断此集群的请求。"
       },
       "dialog": {
         "titleCsi": "安装 Proxmox CSI 驱动",
@@ -19956,7 +19961,17 @@
         "grant": "使用以下命令为令牌授予权限：",
         "cidrPlaceholder": "10.42.0.0/24",
         "gatewayPlaceholder": "10.42.0.1",
-        "partial": "已在 Proxmox 中创建：{items}。"
+        "partial": "已在 Proxmox 中创建：{items}。",
+        "titleKyverno": "安装 Kyverno",
+        "kyvernoIntro": "使用 ProxCenter 内置 chart 的 Kyverno 1.20：ProxCenter 不下载任何内容，由集群拉取镜像。",
+        "replicas": "准入控制器副本数",
+        "replicasHelp": "3 个副本可在节点重启时保持规则响应，并允许拒绝 Kyverno 无法判断的请求。",
+        "mirror": "镜像仓库镜像",
+        "mirrorHelp": "可选：存有下列镜像副本的仓库，适用于无法访问互联网的集群。",
+        "mirrorInvalid": "仓库主机名，必要时带端口和路径，不含 https://。",
+        "images": "集群拉取的镜像",
+        "excluded": "Kyverno 永不处理的命名空间",
+        "excludedHelp": "已列出 Kubernetes 和 ProxCenter 自己的命名空间；kube-system 始终排除。"
       },
       "uninstall": {
         "title": "卸载 {brick}？",
@@ -19964,11 +19979,14 @@
         "metallb": "LoadBalancer 类型的服务将失去地址。",
         "volumes": "请先删除这些卷：",
         "confirm": "卸载",
-        "leftovers": "Proxmox 中的残留，使用以下命令删除："
+        "leftovers": "Proxmox 中的残留，使用以下命令删除：",
+        "kyverno": "先移除 ProxCenter 的规则，再移除 Kyverno 及其策略类型；不会留下任何 webhook。"
       },
       "driftLabels": "某个节点的虚拟机已迁移到另一个 Proxmox 节点：需要更新其区域。",
       "syncUnresolved": "暂时无法将部分节点与其虚拟机对应（{nodes}）：保留其权限。",
-      "syncCommands": "请在 Proxmox 节点上运行以下命令，为驱动授予权限："
+      "syncCommands": "请在 Proxmox 节点上运行以下命令，为驱动授予权限：",
+      "gatekeeper": "此集群运行着 OPA Gatekeeper：ProxCenter 不管理它，也不在其旁边提供 Kyverno。",
+      "kyvernoForeign": "在 ProxCenter 之外安装：会显示其报告，但不会在此升级或卸载。"
     },
     "namespaces": {
       "create": "新建命名空间",
@@ -20231,7 +20249,7 @@
         }
       },
       "exposure": {
-        "button": "允许成员使用的 Service 暴露方式",
+        "button": "允许项目成员使用的 Service 暴露方式",
         "title": "允许项目成员使用的 Service 暴露方式",
         "intro": "此集群的项目成员通过表单部署应用或导入 YAML 时可以请求的内容。仅在集群内部访问的 ClusterIP Service 始终允许。",
         "loadBalancer": {
@@ -20242,10 +20260,13 @@
           "label": "NodePort",
           "help": "每个 Service 在集群的每个节点上开放一个端口。也适用于声明自有地址（externalIPs）的 Service。"
         },
-        "scope": "此设置只限制经由 ProxCenter 表单和 YAML 导入的内容。kubectl 控制台和 Helm 以成员身份在集群中操作，使用 Kubernetes 的 edit 角色：它们不受此设置约束。",
+        "scope": "此设置限制通过 ProxCenter 表单和 YAML 导入进行的操作。kubectl 控制台和 Helm 以成员身份、使用 Kubernetes 的 edit 角色在集群中操作：若要同样约束它们，请启用 Kyverno 规则“项目的 Service 暴露”（策略视图）。",
         "error": "无法保存设置。",
         "cancel": "取消",
-        "save": "保存"
+        "save": "保存",
+        "scopeAudit": "Kyverno 规则“项目的 Service 暴露”处于 Audit：kubectl 或 Helm 违反此设置创建的内容会在“策略”中报告，而不会被拒绝。",
+        "scopeEnforce": "Kyverno 规则“项目的 Service 暴露”处于 Enforce：只要 Kyverno 有响应，集群通过 kubectl 和 Helm 也对成员实施此设置。",
+        "syncFailed": "未保存：无法用此设置写入 Kyverno 规则，集群保留之前的设置。请确认集群可响应后再次保存。"
       }
     },
     "userAccess": {
@@ -21067,6 +21088,149 @@
       "kubeconfigNone": "您还没有此集群的 kubeconfig。",
       "kubeconfigGet": "获取我的 kubeconfig",
       "how": "需要在您的工作站上安装 kubectl，并将 ProxCenter 签发的 kubeconfig 以命令中给出的文件名保存。命令运行期间端口保持开启。ProxCenter 在集群中以您的身份操作：每次调用都会检查您的权限，会话会显示在 kubectl 会话中。"
+    },
+    "policies": {
+      "title": "策略",
+      "engine": "Kyverno，chart {version}",
+      "tab": {
+        "rules": "规则",
+        "violations": "违规"
+      },
+      "rulesIntro": "ProxCenter 以 Kyverno 策略写入的规则。Audit 模式下报告违规；Enforce 模式下集群拒绝违规，无论经由 kubectl、Helm 还是 ProxCenter。",
+      "rulesIntroReadOnly": "ProxCenter 在此集群中以 Kyverno 策略写入的规则及其模式。",
+      "foreign": "Kyverno 是在 ProxCenter 之外安装的：会显示其报告，ProxCenter 不向其写入规则。",
+      "col": {
+        "rule": "规则",
+        "mode": "模式",
+        "violations": "违规中",
+        "state": "状态",
+        "resource": "资源",
+        "namespace": "命名空间",
+        "policy": "策略",
+        "message": "消息",
+        "result": "结果"
+      },
+      "mode": {
+        "off": "关闭",
+        "Audit": "Audit",
+        "Enforce": "Enforce"
+      },
+      "state": {
+        "ready": "就绪",
+        "pending": "等待中",
+        "error": "错误"
+      },
+      "showViolations": "查看 {count} 个违规资源",
+      "edit": "设置",
+      "external": {
+        "title": "在 ProxCenter 之外编写的策略",
+        "help": "只读显示：请通过其 YAML 修改。",
+        "badge": "外部"
+      },
+      "rule": {
+        "allowed-registries": {
+          "name": "允许的镜像仓库",
+          "desc": "镜像只能来自列出的仓库；会建议组织的仓库。"
+        },
+        "disallow-latest": {
+          "name": "禁止 latest 标签",
+          "desc": "每个镜像须指定版本或摘要：无标签或使用 latest 的镜像违反此规则。"
+        },
+        "require-resources": {
+          "name": "Requests 与 limits",
+          "desc": "每个容器须设置 CPU 和内存 requests 以及内存 limit，需要时还须设置 CPU limit。"
+        },
+        "service-exposure": {
+          "name": "项目的 Service 暴露",
+          "desc": "在项目命名空间中，NodePort、externalIPs 和 LoadBalancer 遵循成员暴露设置，通过 kubectl 和 Helm 也一样。ProxCenter 自身的写入不受限制。"
+        },
+        "disallow-default-namespace": {
+          "name": "default 中禁止工作负载",
+          "desc": "Pod 及其控制器须放在自己的命名空间中，而不是 default。"
+        },
+        "required-labels": {
+          "name": "必需标签",
+          "desc": "Pod 须带有列出的标签。"
+        },
+        "pod-security": {
+          "name": "Pod Security，整个集群",
+          "desc": "在所有命名空间（包括项目之外的）中实施 Pod Security Standards 级别：baseline 或 restricted。"
+        },
+        "protect-proxcenter-objects": {
+          "name": "保护 ProxCenter 的对象",
+          "desc": "ProxCenter 设置的配额、默认 requests 和隔离策略只能由 ProxCenter 修改或删除。"
+        }
+      },
+      "param": {
+        "registries": "允许的镜像仓库",
+        "cpuLimit": "同时要求 CPU limit",
+        "labels": "必需标签",
+        "level": "级别",
+        "excluded": "排除的命名空间"
+      },
+      "level": {
+        "baseline": "Baseline",
+        "restricted": "Restricted"
+      },
+      "exposure": {
+        "allowed": "允许成员使用",
+        "refused": "拒绝成员使用",
+        "where": "在“项目”中的“允许项目成员使用的 Service 暴露方式”设置，此规则遵循该设置。"
+      },
+      "incomplete": {
+        "registries": "请至少填写一个镜像仓库。",
+        "labels": "请至少填写一个标签。"
+      },
+      "cancel": "取消",
+      "save": "保存",
+      "close": "关闭",
+      "saveError": {
+        "incomplete": "某条规则需要一个尚未填写的列表。",
+        "identity_unknown": "ProxCenter 无法确定自己在集群中的身份：此规则会阻止其自身的写入。",
+        "fail_closed_needs_replicas": "拒绝 Kyverno 无法判断的请求需要 3 个准入副本。",
+        "cluster": "集群拒绝了策略或无法连接。",
+        "kyverno_not_installed": "需要由 ProxCenter 安装的 Kyverno。",
+        "invalid_request": "规则无效。",
+        "generic": "无法保存规则。"
+      },
+      "readError": {
+        "forbidden": "ProxCenter 无权读取此集群的策略。",
+        "unreachable": "无法连接集群。",
+        "auth_failed": "集群拒绝了 ProxCenter 的凭据。",
+        "not_found": "未提供 Kyverno 的策略类型。"
+      },
+      "enforce": {
+        "title": "将“{rule}”切换为 Enforce？",
+        "what": "集群将拒绝任何违反此规则的新对象或修改，无论经由 kubectl、Helm 还是 ProxCenter。",
+        "count": "{count, plural, other {目前有 # 个资源违反此规则}}：它们继续运行，但其修改或新的 Pod 将被拒绝。",
+        "none": "目前没有资源违反此规则。",
+        "unknown": "尚不清楚：规则处于关闭状态。请先切换到 Audit 查看会拒绝什么。",
+        "existing": "已在运行的不会被停止。",
+        "confirm": "切换为 Enforce"
+      },
+      "failure": {
+        "button": "Kyverno 无响应时",
+        "title": "Kyverno 无响应时",
+        "intro": "如果准入控制器停止或过慢，规则本应判断的请求将：",
+        "ignore": "放行（推荐）：集群继续运行，规则等待",
+        "fail": "拒绝：不会有未经检查的请求通过，Kyverno 停止期间任何请求都无法通过",
+        "needsReplicas": "拒绝需要 3 个准入副本（Kyverno 的安装设置，基础设施卡片）。"
+      },
+      "groupBy": {
+        "policy": "按策略",
+        "namespace": "按命名空间"
+      },
+      "search": "搜索资源或消息",
+      "truncated": "报告数量超过 ProxCenter 单次读取的上限：列表不完整。",
+      "scopeProjects": "仅您项目的命名空间。",
+      "noViolations": "没有报告违规。",
+      "result": {
+        "fail": "失败",
+        "warn": "警告",
+        "error": "错误"
+      },
+      "openResource": "打开资源",
+      "clusterScope": "集群"
     }
   },
   "demoMode": {

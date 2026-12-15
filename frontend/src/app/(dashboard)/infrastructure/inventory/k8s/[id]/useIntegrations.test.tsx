@@ -10,7 +10,7 @@ describe('useIntegrations', () => {
     const f = vi.fn(async (_url: string) => ({ ok: true, json: async () => ({ trivy: true, hubble: true }) }))
     vi.stubGlobal('fetch', f)
     const { result } = renderHook(() => useIntegrations('c1'))
-    await waitFor(() => expect(result.current).toEqual({ trivy: true, opencost: false, hubble: true, istio: false, traffic: true }))
+    await waitFor(() => expect(result.current).toEqual({ trivy: true, opencost: false, hubble: true, istio: false, kyverno: false, traffic: true }))
     expect(String(f.mock.calls[0][0])).toBe('/api/v1/k8s/clusters/c1/integrations')
   })
 
@@ -21,12 +21,12 @@ describe('useIntegrations', () => {
     expect(result.current.traffic).toBe(false)
   })
 
-  it('does not call the route without a right on the whole cluster', async () => {
+  it('does not call the route while it is not enabled', async () => {
     const f = vi.fn()
     vi.stubGlobal('fetch', f)
     const { result } = renderHook(() => useIntegrations('c1', 0, false))
     await new Promise(r => setTimeout(r, 20))
     expect(f).not.toHaveBeenCalled()
-    expect(result.current).toEqual({ trivy: false, opencost: false, hubble: false, istio: false, traffic: false })
+    expect(result.current).toEqual({ trivy: false, opencost: false, hubble: false, istio: false, kyverno: false, traffic: false })
   })
 })

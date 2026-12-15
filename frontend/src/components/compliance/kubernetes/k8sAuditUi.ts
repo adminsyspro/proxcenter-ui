@@ -33,6 +33,8 @@ export interface AuditView {
   frameworks: { id: string; name: string; satisfied: number; partial: number; failed: number; assessed: number }[]
   truncated: string[]
   collectedAt: string
+  /** Checks a Kyverno rule in Enforce guards: check id to rule id. */
+  enforcedBy?: Record<string, string>
 }
 
 export const CATEGORIES = ['workloads', 'rbac', 'network', 'cluster'] as const

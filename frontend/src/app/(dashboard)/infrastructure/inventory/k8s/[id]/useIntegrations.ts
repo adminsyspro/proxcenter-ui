@@ -6,16 +6,18 @@ export interface ClusterIntegrations {
   opencost: boolean
   hubble: boolean
   istio: boolean
+  /** Kyverno's policies are served: the Policies view. */
+  kyverno: boolean
   /** The Traffic view has a source: Hubble, Istio, or both. */
   traffic: boolean
 }
 
-const NONE: ClusterIntegrations = { trivy: false, opencost: false, hubble: false, istio: false, traffic: false }
+const NONE: ClusterIntegrations = { trivy: false, opencost: false, hubble: false, istio: false, kyverno: false, traffic: false }
 
 /**
  * The optional components the cluster runs; none while unknown or unreadable.
- * `enabled` false (no right on the whole cluster, as for a project member):
- * the route is not called, and none is reported.
+ * A project member is told only about Kyverno (its Policies view). `enabled`
+ * false: the route is not called, and none is reported.
  */
 export function useIntegrations(clusterId: string, refreshTick = 0, enabled = true): ClusterIntegrations {
   const [value, setValue] = useState<ClusterIntegrations>(NONE)
@@ -27,7 +29,7 @@ export function useIntegrations(clusterId: string, refreshTick = 0, enabled = tr
         const body = res.ok ? await res.json().catch(() => null) : null
         const hubble = body?.hubble === true
         const istio = body?.istio === true
-        setValue({ trivy: body?.trivy === true, opencost: body?.opencost === true, hubble, istio, traffic: hubble || istio })
+        setValue({ trivy: body?.trivy === true, opencost: body?.opencost === true, hubble, istio, kyverno: body?.kyverno === true, traffic: hubble || istio })
       })
       .catch(() => { /* the explorer shows its core views only */ })
     return () => ac.abort()

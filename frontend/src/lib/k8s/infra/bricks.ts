@@ -1,13 +1,13 @@
-// The infrastructure bricks of a cluster (lot 5): the Proxmox CSI driver and
-// MetalLB. Pure rules: names, the Proxmox role, the chart values and the
+// The infrastructure bricks of a cluster (lot 5): the Proxmox CSI driver,
+// MetalLB and Kyverno (admission policies, lot E). Pure rules: names, the Proxmox role, the chart values and the
 // MetalLB range, checked before anything reaches the cluster or Proxmox.
 
-export type BrickId = 'csi' | 'metallb'
-export const BRICKS: BrickId[] = ['csi', 'metallb']
+export type BrickId = 'csi' | 'metallb' | 'kyverno'
+export const BRICKS: BrickId[] = ['csi', 'metallb', 'kyverno']
 /** The orchestrator's names for the embedded charts. */
-export const ORCHESTRATOR_BRICK: Record<BrickId, string> = { csi: 'proxmox-csi', metallb: 'metallb' }
-export const BRICK_NAMESPACE: Record<BrickId, string> = { csi: 'csi-proxmox', metallb: 'metallb-system' }
-export const BRICK_RELEASE: Record<BrickId, string> = { csi: 'proxmox-csi-plugin', metallb: 'metallb' }
+export const ORCHESTRATOR_BRICK: Record<BrickId, string> = { csi: 'proxmox-csi', metallb: 'metallb', kyverno: 'kyverno' }
+export const BRICK_NAMESPACE: Record<BrickId, string> = { csi: 'csi-proxmox', metallb: 'metallb-system', kyverno: 'kyverno' }
+export const BRICK_RELEASE: Record<BrickId, string> = { csi: 'proxmox-csi-plugin', metallb: 'metallb', kyverno: 'kyverno' }
 
 export const CSI_DRIVER = 'csi.proxmox.sinextra.dev'
 export const PXC_CSI_ROLE = 'PxcCsi'

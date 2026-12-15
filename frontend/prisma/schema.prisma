@@ -2242,6 +2242,7 @@ model KubernetesCluster {
   memberLoadBalancer    Boolean  @default(true) @map("member_load_balancer")
   etcdSettings          KubernetesEtcdSettings?
   veleroSettings        KubernetesVeleroSettings?
+  policySettings        KubernetesPolicySettings?
 
   @@unique([tenantId, name])
   @@index([tenantId])
@@ -2539,6 +2540,24 @@ model KubernetesVeleroSettings {
   @@index([tenantId])
   @@index([targetId])
   @@map("k8s_velero_settings")
+}
+
+/// The admission rules ProxCenter writes as Kyverno policies in a cluster:
+/// per rule whether it is on, its mode (Audit or Enforce), its parameters
+/// and the namespaces it leaves alone. Kyverno itself is a brick
+/// (k8s_infra_bricks, brick "kyverno").
+model KubernetesPolicySettings {
+  clusterId  String            @id @map("cluster_id")
+  cluster    KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  tenantId   String            @map("tenant_id")
+  rules      Json              @default("{}")
+  /// Refuse what Kyverno could not judge (failurePolicy Fail); 3 admission replicas only.
+  failClosed Boolean           @default(false) @map("fail_closed")
+  updatedBy  String?           @map("updated_by")
+  updatedAt  DateTime          @updatedAt @map("updated_at")
+
+  @@index([tenantId])
+  @@map("k8s_policy_settings")
 }
 
 /// A kubectl token of the relay (`pxck_…`): ProxCenter checks it on each

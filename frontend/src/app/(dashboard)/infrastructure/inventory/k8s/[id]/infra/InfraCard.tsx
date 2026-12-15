@@ -31,7 +31,7 @@ interface BrickRow { brick: BrickId; status: string; version: string | null; err
 interface Volume { pv: string; namespace: string; claim: string; size: string; storage: string; volume: string }
 interface Info {
   bricks: BrickRow[]
-  detection: { csi: Presence; metallb: Presence; defaultClass: string | null; serviceLb?: boolean; otherLb?: string | null } | null
+  detection: { csi: Presence; metallb: Presence; kyverno?: Presence; gatekeeper?: boolean; defaultClass: string | null; serviceLb?: boolean; otherLb?: string | null } | null
   detectionError?: string
   identity: { managed: boolean; pveUser: string } | null
   eligibility: { vdcTenant: boolean; connectionId: string | null; unlinked: string[]; severalConnections: boolean }
@@ -40,8 +40,8 @@ interface Info {
   subnetHint: string | null
 }
 
-const ICON: Record<BrickId, string> = { csi: 'ri-hard-drive-3-line', metallb: 'ri-route-line' }
-const KNOWN_ERRORS = new Set(['connection_manage_required', 'pve_error', 'invalid_storage', 'uninstall_failed', 'vdc_tenant', 'present_foreign', 'namespace_in_project', 'nodes_unlinked', 'no_nodes', 'several_connections', 'no_storages', 'pve_rights', 'servicelb', 'other_lb', 'invalid_range', 'range_conflict', 'outside_vdc', 'unreachable', 'orchestrator_unavailable', 'release_busy', 'helm_busy', 'operation_lost'])
+const ICON: Record<BrickId, string> = { csi: 'ri-hard-drive-3-line', metallb: 'ri-route-line', kyverno: 'ri-shield-keyhole-line' }
+const KNOWN_ERRORS = new Set(['gatekeeper', 'connection_manage_required', 'pve_error', 'invalid_storage', 'uninstall_failed', 'vdc_tenant', 'present_foreign', 'namespace_in_project', 'nodes_unlinked', 'no_nodes', 'several_connections', 'no_storages', 'pve_rights', 'servicelb', 'other_lb', 'invalid_range', 'range_conflict', 'outside_vdc', 'unreachable', 'orchestrator_unavailable', 'release_busy', 'helm_busy', 'operation_lost'])
 const POLL_MS = 5000
 
 /** Why MetalLB cannot go in: the cluster already balances its loads (k3s's ServiceLB, another balancer). */
@@ -58,7 +58,7 @@ function statusOf(row: BrickRow | undefined, presence: Presence | undefined): st
 }
 
 /**
- * The cluster's infrastructure bricks (Proxmox CSI, MetalLB): their state,
+ * The cluster's infrastructure bricks (Proxmox CSI, MetalLB, Kyverno): their state,
  * what the cluster already holds, the limits of the CSI token, and the
  * actions a manager may take. Polls while an install runs.
  */
@@ -136,7 +136,9 @@ export function InfraCard({ clusterId, canManage = false }: { clusterId: string;
         const vdcBlocked = brick === 'csi' && info.eligibility.vdcTenant
         const newer = row?.version && info.versions[brick] && info.versions[brick] !== row.version ? info.versions[brick] : null
         const lbBlocked = brick === 'metallb' && (status === 'absent' || status === 'pending') ? lbBlocker(info.detection) : null
-        const manage = canManage && !vdcBlocked && !lbBlocked && status !== 'foreign'
+        // Gatekeeper already judges the requests: a second admission controller is not offered next to it.
+        const gatekeeperBlocked = brick === 'kyverno' && !!info.detection?.gatekeeper && status === 'absent'
+        const manage = canManage && !vdcBlocked && !lbBlocked && !gatekeeperBlocked && status !== 'foreign'
         return (
           <Box key={brick} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, py: 1, borderTop: '1px solid', borderColor: 'divider', '&:first-of-type': { borderTop: 'none' } }}>
             <Box component="i" className={ICON[brick]} sx={{ fontSize: 20, color: 'text.secondary', mt: 0.25 }} />
@@ -158,6 +160,12 @@ export function InfraCard({ clusterId, canManage = false }: { clusterId: string;
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                   {t(`error.${lbBlocked.code}`, { missing: '', nodes: '', lb: lbBlocked.lb, address: '', detail: '', storages: '' })}
                 </Typography>
+              )}
+              {brick === 'kyverno' && info.detection?.gatekeeper && (
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('gatekeeper')}</Typography>
+              )}
+              {brick === 'kyverno' && status === 'foreign' && (
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('kyvernoForeign')}</Typography>
               )}
               {brick === 'csi' && (vdcBlocked ? (
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('vdcCsi')}</Typography>
@@ -213,6 +221,7 @@ export function InfraCard({ clusterId, canManage = false }: { clusterId: string;
           subnetHint={(info.bricks.find(b => b.brick === 'metallb')?.options?.cidr as string | undefined) ?? info.subnetHint}
           initialStorages={(info.bricks.find(b => b.brick === 'csi')?.options?.storages as string[] | undefined) ?? []}
           initialGateway={(info.bricks.find(b => b.brick === 'metallb')?.options?.gateway as string | undefined) ?? ''}
+          initialKyverno={info.bricks.find(b => b.brick === 'kyverno')?.options}
           onClose={() => setInstalling(null)}
           onDone={reload}
         />

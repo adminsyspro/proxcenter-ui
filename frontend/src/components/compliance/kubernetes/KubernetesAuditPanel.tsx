@@ -2,7 +2,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Alert, Box, Card, CardContent, Chip, Collapse, IconButton, LinearProgress,
-  Table, TableBody, TableCell, TableHead, TableRow, Typography,
+  Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import RiskAcceptanceDialog, { type RiskAcceptanceTarget } from '../RiskAcceptanceDialog'
@@ -156,7 +156,14 @@ export default function KubernetesAuditPanel({ clusterId, scanTick = 0, onBusyCh
                           <i className={STATUS_ICON[check.status]} style={{ fontSize: 17 }} />
                         </TableCell>
                         <TableCell>
-                          <Typography variant="body2" fontWeight={500}>{t(`checks.${check.id}.name`)}</Typography>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Typography variant="body2" fontWeight={500}>{t(`checks.${check.id}.name`)}</Typography>
+                            {view.enforcedBy?.[check.id] && (
+                              <Tooltip title={t('enforcedHelp')}>
+                                <Chip size="small" variant="outlined" icon={<i className="ri-shield-keyhole-line" />} label={t('enforced')} data-testid={`enforced-${check.id}`} />
+                              </Tooltip>
+                            )}
+                          </Box>
                         </TableCell>
                         <TableCell>
                           <Chip size="small" variant="outlined" icon={<i className={CATEGORY_ICON[check.category]} />} label={t(`categories.${check.category}`)} />

@@ -22,6 +22,9 @@ vi.mock('@/lib/k8s/server/nodeVms', () => ({ resolveNodeVms: (...a: unknown[]) =
 vi.mock('@/lib/k8s/helm/actions', () => ({ listHelmBricks: (...a: unknown[]) => m.versions(...a), startHelmUninstall: (...a: unknown[]) => m.uninstall(...a), getHelmOperation: (...a: unknown[]) => m.op(...a) }))
 vi.mock('@/lib/k8s/infra/uninstall', () => ({ finishUninstall: (...a: unknown[]) => m.finish(...a) }))
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: (...a: unknown[]) => m.conn(...a) }))
+const pol = vi.hoisted(() => ({ remove: vi.fn(), restore: vi.fn() }))
+vi.mock('@/lib/k8s/policies/cluster', () => ({ removeOurPolicies: (...a: unknown[]) => pol.remove(...a) }))
+vi.mock('@/lib/k8s/policies/settings', () => ({ restorePolicies: (...a: unknown[]) => pol.restore(...a) }))
 
 import { DELETE, GET, POST } from './route'
 import { POST as SYNC } from './sync/route'
@@ -111,7 +114,7 @@ describe('DELETE infra', () => {
     const body: any = await readJson(await call(DELETE, 'DELETE', undefined, { brick: 'csi' }))
     expect(m.uninstall.mock.calls[0].slice(2)).toEqual(['csi-proxmox', 'proxmox-csi-plugin', false])
     expect(m.op).toHaveBeenCalledWith('op9')
-    expect(m.finish).toHaveBeenCalledWith('default', 'c1', 'csi')
+    expect(m.finish).toHaveBeenCalledWith('default', 'c1', 'csi', expect.objectContaining({ clusterId: 'c1' }))
     expect(body).toEqual({ ok: true, operationId: 'op9', leftovers: { items: [], commands: [] } })
     m.getBricks.mockResolvedValue([])
     expect((await call(DELETE, 'DELETE', undefined, { brick: 'metallb' })).status).toBe(404)
@@ -235,5 +238,39 @@ describe('sync and volumes', () => {
   it('lists the volumes of the driver for the deletion window', async () => {
     m.detect.mockResolvedValue({ ...detection, csiVolumes: [{ pv: 'p', claim: 'db' }] })
     expect(await readJson(await call(VOLUMES))).toEqual({ volumes: [{ pv: 'p', claim: 'db' }] })
+  })
+})
+
+describe('Kyverno brick', () => {
+  beforeEach(() => {
+    pol.remove.mockReset().mockResolvedValue({ ok: true, value: ['disallow-latest'] })
+    pol.restore.mockReset().mockResolvedValue('restored')
+    m.getBricks.mockResolvedValue([{ brick: 'kyverno', status: 'installed', options: { replicas: 1 } }])
+  })
+
+  it('installs with checked options only', async () => {
+    m.start.mockResolvedValue({ ok: true, operationId: 'op1' })
+    const ok = await call(POST, 'POST', { brick: 'kyverno', options: { replicas: 3, excluded: ['kube-system', 'velero', 'velero'], mirror: 'harbor.lab/kv' } })
+    expect(ok.status).toBe(202)
+    expect(m.start.mock.calls[0].slice(1)).toEqual(['kyverno', { replicas: 3, excluded: ['kube-system', 'velero'], mirror: 'harbor.lab/kv' }])
+    for (const options of [{ replicas: 2, excluded: [] }, { replicas: 1, excluded: ['Bad_NS'] }, { replicas: 1, excluded: [], mirror: 'https://x' }, { replicas: 1 }]) {
+      expect((await call(POST, 'POST', { brick: 'kyverno', options })).status).toBe(400)
+    }
+  })
+
+  it('removes ProxCenter\'s policies before the chart, and stops when it cannot', async () => {
+    await call(DELETE, 'DELETE', undefined, { brick: 'kyverno' })
+    expect(pol.remove).toHaveBeenCalled()
+    expect(m.uninstall.mock.calls[0].slice(2)).toEqual(['kyverno', 'kyverno', false])
+    m.uninstall.mockClear()
+    pol.remove.mockResolvedValue({ ok: false, errorCode: 'unreachable' })
+    expect((await call(DELETE, 'DELETE', undefined, { brick: 'kyverno' })).status).toBe(502)
+    expect(m.uninstall).not.toHaveBeenCalled()
+  })
+
+  it('writes the rules back when the uninstall fails', async () => {
+    m.op.mockResolvedValue({ ok: true, value: { id: 'op9', status: 'failed', error: 'boom' } })
+    expect((await call(DELETE, 'DELETE', undefined, { brick: 'kyverno' })).status).toBe(502)
+    expect(pol.restore).toHaveBeenCalledWith('default', 'c1', expect.objectContaining({ clusterId: 'c1' }))
   })
 })

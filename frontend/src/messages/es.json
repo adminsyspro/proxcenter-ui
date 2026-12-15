@@ -11669,7 +11669,9 @@
       "nodeRestrictionSource": {
         "flags": "Opciones del API server",
         "probe": "Prueba activa"
-      }
+      },
+      "enforced": "Aplicado por Kyverno",
+      "enforcedHelp": "Una regla de Kyverno en Enforce rechaza los recursos nuevos que fallan este control; los que ya funcionan siguen contándose."
     },
     "proxmoxGroup": "Conexiones Proxmox VE"
   },
@@ -19872,11 +19874,13 @@
       "title": "Infraestructura",
       "brick": {
         "csi": "Controlador CSI de Proxmox",
-        "metallb": "MetalLB"
+        "metallb": "MetalLB",
+        "kyverno": "Kyverno"
       },
       "desc": {
         "csi": "Volúmenes persistentes como discos de Proxmox en los almacenamientos elegidos.",
-        "metallb": "Direcciones para Services LoadBalancer, de un rango reservado."
+        "metallb": "Direcciones para Services LoadBalancer, de un rango reservado.",
+        "kyverno": "Políticas de admisión: las reglas de la vista Políticas y sus informes."
       },
       "status": {
         "absent": "No instalado",
@@ -19931,7 +19935,8 @@
         "connection_manage_required": "Crear la identidad Proxmox del controlador requiere el derecho de gestionar esta conexión: pegue un token creado a mano o pida ayuda a un administrador.",
         "pve_error": "Proxmox respondió con un error: {detail}",
         "invalid_storage": "Estos almacenamientos no contienen discos de VM en los nodos Proxmox del clúster: {storages}.",
-        "uninstall_failed": "La desinstalación no terminó: se conservan el controlador y su identidad."
+        "uninstall_failed": "La desinstalación no terminó: se conservan el controlador y su identidad.",
+        "gatekeeper": "OPA Gatekeeper ya juzga las solicitudes de este clúster."
       },
       "dialog": {
         "titleCsi": "Instalar el controlador CSI de Proxmox",
@@ -19955,7 +19960,17 @@
         "grant": "Dé sus permisos al token con estos comandos:",
         "cidrPlaceholder": "10.42.0.0/24",
         "gatewayPlaceholder": "10.42.0.1",
-        "partial": "Ya creado en Proxmox: {items}."
+        "partial": "Ya creado en Proxmox: {items}.",
+        "titleKyverno": "Instalar Kyverno",
+        "kyvernoIntro": "Kyverno 1.20 desde el chart incluido en ProxCenter: ProxCenter no descarga nada, el clúster descarga las imágenes.",
+        "replicas": "Réplicas del controlador de admisión",
+        "replicasHelp": "Con 3, las reglas siguen respondiendo mientras un nodo se reinicia, y se puede rechazar lo que Kyverno no puede juzgar.",
+        "mirror": "Registro espejo",
+        "mirrorHelp": "Opcional: un registro con una copia de las imágenes de abajo, para un clúster sin acceso a Internet.",
+        "mirrorInvalid": "Un host de registro, con puerto y ruta si hace falta, sin https://.",
+        "images": "Imágenes que descarga el clúster",
+        "excluded": "Namespaces que Kyverno nunca ve",
+        "excludedHelp": "Se listan los de Kubernetes y ProxCenter; kube-system siempre queda excluido."
       },
       "uninstall": {
         "title": "¿Desinstalar {brick}?",
@@ -19963,11 +19978,14 @@
         "metallb": "Los Services de tipo LoadBalancer pierden su dirección.",
         "volumes": "Elimine primero estos volúmenes:",
         "confirm": "Desinstalar",
-        "leftovers": "Queda en Proxmox, eliminar con:"
+        "leftovers": "Queda en Proxmox, eliminar con:",
+        "kyverno": "Primero se quitan las reglas de ProxCenter, luego Kyverno y sus tipos de política; no queda ninguno de sus webhooks."
       },
       "driftLabels": "La VM de un nodo se movió a otro nodo Proxmox: su zona debe actualizarse.",
       "syncUnresolved": "Algunos nodos no se pudieron asociar a su VM por ahora ({nodes}): se conservan sus derechos.",
-      "syncCommands": "Ejecute estos comandos en un nodo Proxmox para dar sus derechos al controlador:"
+      "syncCommands": "Ejecute estos comandos en un nodo Proxmox para dar sus derechos al controlador:",
+      "gatekeeper": "OPA Gatekeeper funciona en este clúster: ProxCenter no lo gestiona y no propone Kyverno a su lado.",
+      "kyvernoForeign": "Instalado fuera de ProxCenter: se muestran sus informes, nunca se actualiza ni se desinstala aquí."
     },
     "namespaces": {
       "create": "Nuevo namespace",
@@ -20230,8 +20248,8 @@
         }
       },
       "exposure": {
-        "button": "Exposición de Services permitida a los miembros",
-        "title": "Exposición de Services permitida a los miembros de proyecto",
+        "button": "Exposición de Services permitida a los miembros de los proyectos",
+        "title": "Exposición de Services permitida a los miembros de los proyectos",
         "intro": "Lo que los miembros de los proyectos de este clúster pueden pedir cuando despliegan una aplicación con el formulario o importan YAML. Un Service ClusterIP, accesible solo desde dentro del clúster, siempre está permitido.",
         "loadBalancer": {
           "label": "LoadBalancer",
@@ -20241,10 +20259,13 @@
           "label": "NodePort",
           "help": "Cada Service abre un puerto en cada nodo del clúster. Vale también para un Service que reclama direcciones propias (externalIPs)."
         },
-        "scope": "Este ajuste limita lo que pasa por el formulario y la importación de YAML de ProxCenter. La consola kubectl y Helm actúan en el clúster en nombre del miembro, con el rol edit de Kubernetes: no están sujetos a él.",
+        "scope": "Este ajuste limita lo que pasa por el formulario y la importación YAML de ProxCenter. La consola kubectl y Helm actúan en el clúster como el miembro, con el rol edit de Kubernetes: para someterlos también, active la regla de Kyverno « Exposición de Services de los proyectos » (vista Políticas).",
         "error": "No se pudo guardar el ajuste.",
         "cancel": "Cancelar",
-        "save": "Guardar"
+        "save": "Guardar",
+        "scopeAudit": "La regla de Kyverno « Exposición de Services de los proyectos » está en Audit: lo que kubectl o Helm crea contra este ajuste se informa en Políticas, no se rechaza.",
+        "scopeEnforce": "La regla de Kyverno « Exposición de Services de los proyectos » está en Enforce: el clúster aplica este ajuste a los miembros también por kubectl y Helm, mientras Kyverno responda.",
+        "syncFailed": "No guardado: la regla de Kyverno no se pudo escribir con este ajuste, el clúster mantiene el anterior. Compruebe que el clúster responde y vuelva a guardar."
       }
     },
     "userAccess": {
@@ -21066,6 +21087,149 @@
       "kubeconfigNone": "Aún no tiene un kubeconfig para este clúster.",
       "kubeconfigGet": "Obtener mi kubeconfig",
       "how": "Requiere kubectl en su equipo y el kubeconfig emitido por ProxCenter, guardado con el nombre que indica el comando. El puerto permanece abierto mientras el comando se ejecuta. ProxCenter actúa en su nombre en el clúster: sus derechos se comprueban en cada llamada y la sesión aparece en las sesiones kubectl."
+    },
+    "policies": {
+      "title": "Políticas",
+      "engine": "Kyverno, chart {version}",
+      "tab": {
+        "rules": "Reglas",
+        "violations": "Infracciones"
+      },
+      "rulesIntro": "Reglas que ProxCenter escribe como políticas de Kyverno. En Audit, una regla informa de lo que la incumple; en Enforce, el clúster lo rechaza, sea cual sea la vía: kubectl, Helm o ProxCenter.",
+      "rulesIntroReadOnly": "Las reglas que ProxCenter escribe como políticas de Kyverno en este clúster, y su modo.",
+      "foreign": "Kyverno se instaló fuera de ProxCenter: se muestran sus informes, ProxCenter no escribe ninguna regla en él.",
+      "col": {
+        "rule": "Regla",
+        "mode": "Modo",
+        "violations": "En infracción",
+        "state": "Estado",
+        "resource": "Recurso",
+        "namespace": "Namespace",
+        "policy": "Política",
+        "message": "Mensaje",
+        "result": "Resultado"
+      },
+      "mode": {
+        "off": "Desactivada",
+        "Audit": "Audit",
+        "Enforce": "Enforce"
+      },
+      "state": {
+        "ready": "Lista",
+        "pending": "Pendiente",
+        "error": "Error"
+      },
+      "showViolations": "Ver los {count} recursos en infracción",
+      "edit": "Ajustes",
+      "external": {
+        "title": "Políticas escritas fuera de ProxCenter",
+        "help": "Solo lectura: modifíquelas con su YAML.",
+        "badge": "Externa"
+      },
+      "rule": {
+        "allowed-registries": {
+          "name": "Registros permitidos",
+          "desc": "Las imágenes solo vienen de los registros indicados; se proponen los de la organización."
+        },
+        "disallow-latest": {
+          "name": "Sin etiqueta latest",
+          "desc": "Cada imagen indica una versión o un digest: una imagen sin etiqueta, o con latest, la incumple."
+        },
+        "require-resources": {
+          "name": "Requests y limits",
+          "desc": "Cada contenedor fija requests de CPU y memoria y un límite de memoria, y un límite de CPU si se pide."
+        },
+        "service-exposure": {
+          "name": "Exposición de Services de los proyectos",
+          "desc": "En los namespaces de proyecto, NodePort, externalIPs y LoadBalancer siguen el ajuste de exposición de los miembros, también por kubectl y Helm. Las escrituras de ProxCenter no se bloquean."
+        },
+        "disallow-default-namespace": {
+          "name": "Ninguna carga en default",
+          "desc": "Los pods y sus controladores van a un namespace propio, nunca a default."
+        },
+        "required-labels": {
+          "name": "Labels obligatorios",
+          "desc": "Los pods llevan los labels indicados."
+        },
+        "pod-security": {
+          "name": "Pod Security, todo el clúster",
+          "desc": "El nivel de Pod Security Standards, baseline o restricted, en todos los namespaces, incluidos los que no son de proyectos."
+        },
+        "protect-proxcenter-objects": {
+          "name": "Proteger los objetos de ProxCenter",
+          "desc": "Las cuotas, requests por defecto y políticas de aislamiento de ProxCenter solo puede cambiarlas o quitarlas ProxCenter."
+        }
+      },
+      "param": {
+        "registries": "Registros permitidos",
+        "cpuLimit": "También límite de CPU",
+        "labels": "Labels obligatorios",
+        "level": "Nivel",
+        "excluded": "Namespaces excluidos"
+      },
+      "level": {
+        "baseline": "Baseline",
+        "restricted": "Restricted"
+      },
+      "exposure": {
+        "allowed": "Permitido a los miembros",
+        "refused": "Denegado a los miembros",
+        "where": "Se ajusta en Proyectos, « Exposición de Services permitida a los miembros de los proyectos »: esta regla lo sigue."
+      },
+      "incomplete": {
+        "registries": "Indique al menos un registro.",
+        "labels": "Indique al menos un label."
+      },
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "close": "Cerrar",
+      "saveError": {
+        "incomplete": "Una regla necesita una lista que aún no tiene.",
+        "identity_unknown": "ProxCenter no pudo determinar su propia identidad en el clúster: esta regla bloquearía sus propias escrituras.",
+        "fail_closed_needs_replicas": "Rechazar lo que Kyverno no puede juzgar requiere 3 réplicas de admisión.",
+        "cluster": "El clúster rechazó las políticas o no se pudo contactar.",
+        "kyverno_not_installed": "Hace falta el Kyverno instalado por ProxCenter.",
+        "invalid_request": "Las reglas no son válidas.",
+        "generic": "No se pudieron guardar las reglas."
+      },
+      "readError": {
+        "forbidden": "ProxCenter no puede leer las políticas de este clúster.",
+        "unreachable": "No se pudo contactar con el clúster.",
+        "auth_failed": "El clúster rechazó la credencial de ProxCenter.",
+        "not_found": "Los tipos de política de Kyverno no se sirven."
+      },
+      "enforce": {
+        "title": "¿Pasar « {rule} » a Enforce?",
+        "what": "El clúster rechazará todo objeto nuevo o cambio que incumpla esta regla, por kubectl, Helm o ProxCenter.",
+        "count": "{count, plural, one {# recurso la incumple hoy} other {# recursos la incumplen hoy}}: siguen funcionando, pero se rechazarán sus cambios o un nuevo pod.",
+        "none": "Ningún recurso la incumple hoy.",
+        "unknown": "Aún no se sabe: la regla está desactivada. Póngala primero en Audit para ver qué rechazaría.",
+        "existing": "Lo que ya funciona no se detiene.",
+        "confirm": "Pasar a Enforce"
+      },
+      "failure": {
+        "button": "Si Kyverno no responde",
+        "title": "Si Kyverno no responde",
+        "intro": "Si el controlador de admisión está detenido o es demasiado lento, una solicitud que las reglas juzgarían es:",
+        "ignore": "Dejada pasar (recomendado): el clúster sigue funcionando, las reglas esperan",
+        "fail": "Rechazada: nada pasa sin control, y nada pasa mientras Kyverno esté detenido",
+        "needsReplicas": "Rechazar requiere 3 réplicas de admisión (ajuste de instalación de Kyverno, tarjeta Infraestructura)."
+      },
+      "groupBy": {
+        "policy": "Por política",
+        "namespace": "Por namespace"
+      },
+      "search": "Buscar un recurso o un mensaje",
+      "truncated": "Hay más informes de los que ProxCenter lee de una vez: la lista está incompleta.",
+      "scopeProjects": "Solo los namespaces de sus proyectos.",
+      "noViolations": "No se ha informado ninguna infracción.",
+      "result": {
+        "fail": "Fallo",
+        "warn": "Aviso",
+        "error": "Error"
+      },
+      "openResource": "Abrir el recurso",
+      "clusterScope": "clúster"
     }
   },
   "demoMode": {

@@ -4,6 +4,10 @@ const m = vi.hoisted(() => ({ getId: vi.fn(), delId: vi.fn(), delBrick: vi.fn(),
 vi.mock('./repo', () => ({ getCsiIdentity: (...a: unknown[]) => m.getId(...a), deleteCsiIdentity: (...a: unknown[]) => m.delId(...a), deleteBrick: (...a: unknown[]) => m.delBrick(...a) }))
 vi.mock('./pveIdentity', async o => ({ ...(await o<typeof import('./pveIdentity')>()), removeCsiIdentity: (...a: unknown[]) => m.remove(...a) }))
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: (...a: unknown[]) => m.conn(...a) }))
+const k = vi.hoisted(() => ({ hooks: vi.fn(), kinds: vi.fn(), settings: vi.fn(), discovery: vi.fn() }))
+vi.mock('@/lib/k8s/policies/cluster', () => ({ removeKyvernoWebhooks: (...a: unknown[]) => k.hooks(...a), removeKyvernoKinds: (...a: unknown[]) => k.kinds(...a) }))
+vi.mock('@/lib/k8s/policies/settings', () => ({ deletePolicySettings: (...a: unknown[]) => k.settings(...a) }))
+vi.mock('@/lib/k8s/server/discovery', () => ({ clearDiscoveryCache: () => k.discovery() }))
 
 import { finishUninstall } from './uninstall'
 
@@ -43,5 +47,34 @@ describe('finishUninstall', () => {
     expect(await finishUninstall('t', 'c', 'metallb')).toEqual({ items: [], commands: [] })
     expect(m.getId).not.toHaveBeenCalled()
     expect(m.delBrick).toHaveBeenCalledWith('t', 'c', 'metallb')
+  })
+})
+
+describe('finishUninstall of Kyverno', () => {
+  const input = { clusterId: 'c', credentialVersion: 1 } as any
+  beforeEach(() => { for (const f of Object.values(k)) f.mockReset(); k.hooks.mockResolvedValue([]); k.kinds.mockResolvedValue([]) })
+
+  it('removes the webhooks and the kinds left behind, forgets the rules and the brick, and reads the API groups again', async () => {
+    expect(await finishUninstall('t', 'c', 'kyverno', input)).toEqual({ items: [], commands: [] })
+    expect(k.hooks).toHaveBeenCalledWith(input)
+    expect(k.kinds).toHaveBeenCalledWith(input)
+    expect(k.settings).toHaveBeenCalledWith('t', 'c')
+    expect(k.discovery).toHaveBeenCalled()
+    expect(m.delBrick).toHaveBeenCalledWith('t', 'c', 'kyverno')
+    expect(m.getId).not.toHaveBeenCalled()
+  })
+
+  it('says what it could not remove, with the command', async () => {
+    k.hooks.mockResolvedValue(['validatingwebhookconfigurations/kyverno-x', 'mutatingwebhookconfigurations'])
+    k.kinds.mockResolvedValue(['customresourcedefinitions/policies.kyverno.io'])
+    expect(await finishUninstall('t', 'c', 'kyverno', input)).toEqual({
+      items: ['validatingwebhookconfigurations/kyverno-x', 'mutatingwebhookconfigurations', 'customresourcedefinitions/policies.kyverno.io'],
+      commands: [
+        'kubectl delete validatingwebhookconfigurations/kyverno-x',
+        'kubectl delete validatingwebhookconfigurations,mutatingwebhookconfigurations -l webhook.kyverno.io/managed-by=kyverno',
+        'kubectl delete customresourcedefinitions/policies.kyverno.io',
+      ],
+    })
+    expect(await finishUninstall('t', 'c', 'kyverno')).toMatchObject({ items: ['unreachable'] })
   })
 })

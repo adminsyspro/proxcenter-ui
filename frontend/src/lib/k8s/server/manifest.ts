@@ -339,8 +339,10 @@ export function claimsExternalIPs(o: KubernetesObject): boolean {
  */
 export function opensNodePorts(o: KubernetesObject): boolean {
   if (serviceExposure(o) !== 'LoadBalancer') return false
-  const spec = (o as { spec?: { allocateLoadBalancerNodePorts?: unknown; ports?: unknown } }).spec ?? {}
+  const spec = (o as { spec?: { allocateLoadBalancerNodePorts?: unknown; ports?: unknown; externalTrafficPolicy?: unknown; healthCheckNodePort?: unknown } }).spec ?? {}
   if (spec.allocateLoadBalancerNodePorts !== false) return true
+  // With externalTrafficPolicy Local, Kubernetes opens a health check port on every node.
+  if (spec.externalTrafficPolicy === 'Local' || (spec.healthCheckNodePort !== undefined && spec.healthCheckNodePort !== null && spec.healthCheckNodePort !== 0)) return true
   if (spec.ports === undefined || spec.ports === null) return false
   if (!Array.isArray(spec.ports)) return true
   return spec.ports.some(p => (p as { nodePort?: unknown } | null)?.nodePort !== undefined && (p as { nodePort?: unknown }).nodePort !== null)

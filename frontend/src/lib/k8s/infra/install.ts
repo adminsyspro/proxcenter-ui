@@ -21,6 +21,9 @@ import { csiIdentityCommands, ensureCsiIdentity, removeCsiIdentity } from './pve
 import { finishUninstall } from './uninstall'
 import { getBricks, getCsiIdentity, putBrick, saveCsiIdentity, setBrickStatus, type BrickRow, type CsiIdentity } from './repo'
 import { projectOfNamespace } from '@/lib/k8s/projects/repository'
+import { kyvernoValues, type KyvernoOptions } from '@/lib/k8s/policies/engine'
+import { clearDiscoveryCache } from '@/lib/k8s/server/discovery'
+import { restorePolicies } from '@/lib/k8s/policies/settings'
 
 export interface InstallContext {
   tenantId: string
@@ -251,10 +254,22 @@ async function launch(ctx: InstallContext, brick: BrickId, values: Record<string
   return { ok: true, operationId: started.value.id, ...(commands ? { commands } : {}) }
 }
 
+/**
+ * Kyverno: the chart only, nothing on the Proxmox side. A Kyverno installed
+ * by someone else is never upgraded nor taken over, and neither is one next
+ * to Gatekeeper (two admission controllers judging the same requests).
+ */
+function installKyverno(ctx: InstallContext, options: KyvernoOptions, found: InfraDetection): Promise<InstallResult> {
+  if (found.gatekeeper) return Promise.resolve(refuse(409, 'gatekeeper'))
+  const stored = { replicas: options.replicas, excluded: options.excluded, ...(options.mirror ? { mirror: options.mirror } : {}) }
+  return launch(ctx, 'kyverno', kyvernoValues(options), [], stored)
+}
+
 /** Installs a brick: eligibility, Proxmox side, then the orchestrator's operation. */
 export async function startBrickInstall(ctx: InstallContext, brick: 'csi', options: CsiOptions): Promise<InstallResult>
 export async function startBrickInstall(ctx: InstallContext, brick: 'metallb', options: MetallbOptions): Promise<InstallResult>
-export async function startBrickInstall(ctx: InstallContext, brick: BrickId, options: CsiOptions | MetallbOptions): Promise<InstallResult> {
+export async function startBrickInstall(ctx: InstallContext, brick: 'kyverno', options: KyvernoOptions): Promise<InstallResult>
+export async function startBrickInstall(ctx: InstallContext, brick: BrickId, options: CsiOptions | MetallbOptions | KyvernoOptions): Promise<InstallResult> {
   if (brick === 'csi') {
     const scope = await getTenantInfrastructureScope(ctx.tenantId)
     if (scope.kind === 'iaas') return refuse(403, 'vdc_tenant')
@@ -269,26 +284,33 @@ export async function startBrickInstall(ctx: InstallContext, brick: BrickId, opt
   }
   const rows = await getBricks(ctx.tenantId, ctx.clusterId)
   const found = await detectInfra(ctx.input, rows)
-  if ((brick === 'csi' ? found.csi : found.metallb) === 'foreign') return refuse(409, 'present_foreign')
+  if (found[brick] === 'foreign') return refuse(409, 'present_foreign')
+  if (brick === 'kyverno') return installKyverno(ctx, options as KyvernoOptions, found)
   return brick === 'csi' ? installCsi(ctx, options as CsiOptions, found) : installMetallb(ctx, options as MetallbOptions, found, rows)
 }
 
 /** Follows an uninstall left running: gone once the chart is (null), back to installed when it failed. */
-async function refreshUninstall(tenantId: string, clusterId: string, row: BrickRow & { operationId: string }): Promise<BrickRow | null> {
+async function refreshUninstall(tenantId: string, clusterId: string, row: BrickRow & { operationId: string }, input?: BuildKubeClientInput): Promise<BrickRow | null> {
   const op = await getHelmOperation(row.operationId)
   const status = op.ok ? op.value.status : op.status === 404 ? 'failed' : 'running'
   if (status === 'succeeded') {
-    await finishUninstall(tenantId, clusterId, row.brick)
+    await finishUninstall(tenantId, clusterId, row.brick, input)
     return null
   }
   if (status !== 'failed') return row
   await setBrickStatus(tenantId, clusterId, row.brick, { status: 'installed', error: 'uninstall_failed', operationId: null })
+  // Kyverno stayed: its rules, removed before the chart, are written back.
+  if (row.brick === 'kyverno' && input) await restorePolicies(tenantId, clusterId, input).catch(() => 'failed')
   return { ...row, status: 'installed', error: 'uninstall_failed', operationId: null }
 }
 
-/** Follows an install or an uninstall in progress: the orchestrator's operation decides; null = the brick is gone. */
-export async function refreshBrickStatus(tenantId: string, clusterId: string, row: BrickRow): Promise<BrickRow | null> {
-  if (row.status === 'uninstalling' && row.operationId) return refreshUninstall(tenantId, clusterId, { ...row, operationId: row.operationId })
+/**
+ * Follows an install or an uninstall in progress: the orchestrator's operation
+ * decides; null = the brick is gone. `input` reaches the cluster for what an
+ * uninstall leaves to clean (Kyverno's webhooks).
+ */
+export async function refreshBrickStatus(tenantId: string, clusterId: string, row: BrickRow, input?: BuildKubeClientInput): Promise<BrickRow | null> {
+  if (row.status === 'uninstalling' && row.operationId) return refreshUninstall(tenantId, clusterId, { ...row, operationId: row.operationId }, input)
   if (row.status !== 'installing' || !row.operationId) return row
   const op = await getHelmOperation(row.operationId)
   let next: Pick<BrickRow, 'status' | 'error' | 'version'>
@@ -297,5 +319,7 @@ export async function refreshBrickStatus(tenantId: string, clusterId: string, ro
   else if (op.value.status === 'failed') next = { status: 'failed', error: op.value.error ?? 'failed', version: row.version }
   else return row
   if (next.status !== row.status) await setBrickStatus(tenantId, clusterId, row.brick, { status: next.status, error: next.error ?? null, version: next.version ?? null })
+  // Kyverno in place: the explorer reads the API groups again to offer its Policies view now.
+  if (row.brick === 'kyverno' && next.status === 'installed') clearDiscoveryCache()
   return { ...row, ...next }
 }

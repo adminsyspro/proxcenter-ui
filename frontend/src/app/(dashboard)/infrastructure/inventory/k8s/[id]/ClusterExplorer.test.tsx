@@ -14,14 +14,17 @@ const mocked = vi.hoisted(() => ({
   refresh: () => {},
   // The last `enabled` each whole-cluster hook got.
   enabled: { integrations: undefined as boolean | undefined, workers: undefined as boolean | undefined },
+  // What useIntegrations answers.
+  integrations: {} as Record<string, boolean>,
 }))
 vi.mock('@/lib/k8s/useK8sResource', () => ({
   useK8sResource: () => ({ ...mocked.resource, truncated: false, refresh: mocked.refresh }),
 }))
 vi.mock('./useIntegrations', () => ({
-  useIntegrations: (_id: string, _tick?: number, enabled?: boolean) => { mocked.enabled.integrations = enabled; return {} },
+  useIntegrations: (_id: string, _tick?: number, enabled?: boolean) => { mocked.enabled.integrations = enabled; return mocked.integrations },
 }))
 vi.mock('./ClusterOverview', () => ({ ClusterOverview: () => <div>overview</div> }))
+vi.mock('./policies/PoliciesView', () => ({ PoliciesView: (p: { clusterWide: boolean }) => <div>{`policies view ${p.clusterWide ? 'cluster' : 'projects'}`}</div> }))
 vi.mock('./K8sTopologyView', () => ({ K8sTopologyView: () => null }))
 vi.mock('./traffic/TrafficView', () => ({ TrafficView: () => null }))
 vi.mock('./podAccess/PodTerminalDialog', () => ({ PodTerminalDialog: () => null }))
@@ -177,8 +180,10 @@ describe('ClusterExplorer for a project member', () => {
       expect(b.disabled).toBe(true)
       expect(b.parentElement?.getAttribute('aria-label')).toMatch(/Read only: deploying and applying YAML takes the cluster's kubectl relay on/)
     }
-    // Nor the routes of the whole cluster: its workers and integrations are not read.
-    expect(mocked.enabled).toEqual({ integrations: false, workers: false })
+    // Nor the routes of the whole cluster: its workers are not read; the integrations route
+    // tells a member only whether Kyverno runs (its Policies view).
+    expect(mocked.enabled).toEqual({ integrations: true, workers: false })
+    expect(screen.queryByText('Policies')).toBeNull()
   })
 
   it('offers the kubectl console when the cluster lets it act as itself', async () => {
@@ -217,6 +222,33 @@ describe('ClusterExplorer for a project member', () => {
     renderWithProviders(<ClusterExplorer clusterId="c1" />)
     fireEvent.click(screen.getByText('Backups'))
     expect(await screen.findByText('backups view')).toBeTruthy()
+  })
+
+  it('offers its Policies view when Kyverno runs: the violations of its namespaces', async () => {
+    rbac.clusterWide = false
+    mocked.integrations = { kyverno: true }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
+      ok: true, status: 200,
+      json: async () => (String(url).endsWith('/projects') ? { projects, access } : {}),
+    })))
+    renderWithProviders(<ClusterExplorer clusterId="c1" />)
+    expect(await screen.findByTestId('project-web')).toBeTruthy()
+    fireEvent.click(screen.getByText('Policies'))
+    expect(await screen.findByText('policies view projects')).toBeTruthy()
+    mocked.integrations = {}
+  })
+
+  it('offers the Policies view to whoever sees the whole cluster, only when Kyverno runs', async () => {
+    rbac.clusterWide = true
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) })))
+    renderWithProviders(<ClusterExplorer clusterId="c1" />)
+    expect(screen.queryByText('Policies')).toBeNull()
+    cleanup()
+    mocked.integrations = { kyverno: true }
+    renderWithProviders(<ClusterExplorer clusterId="c1" />)
+    fireEvent.click(screen.getByText('Policies'))
+    expect(await screen.findByText('policies view cluster')).toBeTruthy()
+    mocked.integrations = {}
   })
 
   it('reads the workers and integrations with a right on the whole cluster', () => {

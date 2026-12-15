@@ -5,7 +5,7 @@ import { InfraCard } from './InfraCard'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-const detection = { csi: 'proxcenter', metallb: 'absent', otherLb: null, serviceLb: false, defaultClass: 'proxmox-zfs-pool', csiVolumes: [], lbServices: 0, nodes: [{ name: 'cp', internalIP: '10.42.0.85' }] }
+const detection = { csi: 'proxcenter', metallb: 'absent', kyverno: 'absent', gatekeeper: false, otherLb: null, serviceLb: false, defaultClass: 'proxmox-zfs-pool', csiVolumes: [], lbServices: 0, nodes: [{ name: 'cp', internalIP: '10.42.0.85' }] }
 const info = (o: any = {}) => ({
   bricks: [{ brick: 'csi', status: 'installed', version: '0.5.17', error: null, options: { storages: ['ZFS-Pool'] }, updatedBy: 'a', updatedAt: '' }],
   detection, identity: { managed: true, pveUser: 'pxc-csi-lab@pve', tokenId: 'pxc-csi-lab@pve!csi', storages: ['ZFS-Pool'], vmids: [101] },
@@ -25,8 +25,10 @@ describe('InfraCard', () => {
     renderWithProviders(<InfraCard clusterId="c1" canManage />)
     expect(await screen.findByText('Installed')).toBeTruthy()
     expect(screen.getByText('chart 0.5.17')).toBeTruthy()
-    expect(screen.getByText('Not installed')).toBeTruthy()
+    // MetalLB and Kyverno.
+    expect(screen.getAllByText('Not installed')).toHaveLength(2)
     expect(screen.getByRole('button', { name: /Install MetalLB/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Install Kyverno/ })).toBeTruthy()
     expect(screen.getByText(/about 90 times an hour/)).toBeTruthy()
     expect(screen.getByText(/can delete any disk of the chosen storages/)).toBeTruthy()
   })
@@ -51,11 +53,41 @@ describe('InfraCard', () => {
   })
 
   it('leaves what was installed by hand alone, and refuses the driver to a vDC cluster', async () => {
-    stub(info({ bricks: [], detection: { ...detection, csi: 'absent', metallb: 'foreign' }, identity: null, eligibility: { vdcTenant: true, connectionId: 'k', unlinked: [], severalConnections: false }, drift: null }))
+    stub(info({ bricks: [], detection: { ...detection, csi: 'absent', metallb: 'foreign', kyverno: 'foreign' }, identity: null, eligibility: { vdcTenant: true, connectionId: 'k', unlinked: [], severalConnections: false }, drift: null }))
     renderWithProviders(<InfraCard clusterId="c1" canManage />)
-    expect(await screen.findByText('Installed outside ProxCenter')).toBeTruthy()
+    // MetalLB and Kyverno.
+    expect(await screen.findAllByText('Installed outside ProxCenter')).toHaveLength(2)
     expect(screen.getByText(/Not offered on a vDC cluster/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Install/ })).toBeNull()
+    // A Kyverno installed by hand: its reports are read, it is never upgraded nor removed here.
+    expect(screen.getByText(/its reports are shown, it is never upgraded nor removed here/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Uninstall Kyverno/ })).toBeNull()
+  })
+
+  it('does not offer Kyverno next to Gatekeeper, and says why', async () => {
+    stub(info({ detection: { ...detection, gatekeeper: true } }))
+    renderWithProviders(<InfraCard clusterId="c1" canManage />)
+    expect(await screen.findByText(/OPA Gatekeeper runs on this cluster/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Install Kyverno/ })).toBeNull()
+  })
+
+  it('installs Kyverno with its replicas, a mirror for every image and the namespaces it never sees', async () => {
+    const f = stub(info(), (url, init) => (init?.method === 'POST' ? { ok: true, status: 202, json: async () => ({ operationId: 'op1' }) } : null))
+    renderWithProviders(<InfraCard clusterId="c1" canManage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Install Kyverno' }))
+    expect(await screen.findByText('Install Kyverno')).toBeTruthy()
+    expect(screen.getByText('reg.kyverno.io/kyverno/kyverno:v1.20.0')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Registry mirror'), { target: { value: 'https://bad' } })
+    expect(screen.getByText(/without https/)).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Install' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Registry mirror'), { target: { value: 'harbor.lab/kv' } })
+    expect(screen.getByText('harbor.lab/kv/kyverno/kyverno:v1.20.0')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }))
+    await waitFor(() => expect(f.mock.calls.some(c => c[1]?.method === 'POST')).toBe(true))
+    const body = JSON.parse(String(f.mock.calls.find(c => c[1]?.method === 'POST')![1]!.body))
+    expect(body).toMatchObject({ brick: 'kyverno', options: { replicas: 1, mirror: 'harbor.lab/kv' } })
+    expect(body.options.excluded).toEqual(expect.arrayContaining(['kube-system', 'kyverno', 'velero']))
+    expect(body.options.excluded).not.toContain('default')
   })
 
   it('offers to update the rights when the node VMs changed', async () => {

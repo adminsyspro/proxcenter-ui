@@ -84,6 +84,14 @@ describe('KubernetesAuditPanel', () => {
     expect(onBusy.mock.calls.map(c => c[0])).toEqual([true, false])
   })
 
+  it('says which checks a Kyverno rule in Enforce guards, and only those', async () => {
+    stub({ 'GET /api/v1/compliance/kubernetes/c1': { body: { ...view, enforcedBy: { k8s_resource_limits: 'require-resources' } } } })
+    renderWithProviders(<KubernetesAuditPanel clusterId="c1" />)
+    const chip = await screen.findByTestId('enforced-k8s_resource_limits')
+    expect(chip.textContent).toBe('Enforced by Kyverno')
+    expect(screen.queryByTestId('enforced-k8s_privileged_containers')).toBeNull()
+  })
+
   it('says when the audit cannot be read', async () => {
     stub({ 'GET /api/v1/compliance/kubernetes/c1': { status: 403, body: { error: 'forbidden' } } })
     renderWithProviders(<KubernetesAuditPanel clusterId="c1" />)

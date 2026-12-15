@@ -1,9 +1,10 @@
-// The start of a rolling-update relay request, shared by the launch and the
-// preflight routes: the caller's right, the connection, and the refusal of
-// free-form commands (roadmap#107) before any credential is read.
+// What the rolling-update launch and preflight routes share: the caller's
+// right, the connection, the refusal of free-form commands (roadmap#107)
+// before any credential is read, then the SSH access sent to the orchestrator.
 
 import { NextResponse } from 'next/server'
 
+import { loadOrchestratorSshAccess, type OrchestratorSshAccess } from '@/lib/orchestrator/sshCredentials'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 
 import { asksForFreeCommands, FREE_COMMANDS_REFUSED } from './freeCommands'
@@ -25,4 +26,25 @@ export async function readRollingRelayRequest(req: Request): Promise<RollingRela
   }
 
   return { body, connectionId }
+}
+
+type PrismaLike = Parameters<typeof loadOrchestratorSshAccess>[0]
+
+/**
+ * The connection's SSH credentials and per-node overrides for the
+ * orchestrator, or the answer to give: 404 for an unknown connection, 500
+ * when a stored key cannot be decrypted (an update must not start half-armed).
+ */
+export async function loadRelaySshAccess(prisma: PrismaLike, connectionId: string): Promise<{ response: Response } | { access: OrchestratorSshAccess }> {
+  let access: OrchestratorSshAccess | null
+
+  try {
+    access = await loadOrchestratorSshAccess(prisma, connectionId)
+  } catch (e) {
+    console.error('Failed to decrypt SSH key:', (e as Error)?.message)
+
+    return { response: NextResponse.json({ error: 'Failed to decrypt SSH credentials' }, { status: 500 }) }
+  }
+
+  return access ? { access } : { response: NextResponse.json({ error: 'Connection not found' }, { status: 404 }) }
 }

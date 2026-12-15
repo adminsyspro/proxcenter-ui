@@ -2,14 +2,12 @@ import { NextResponse } from "next/server"
 
 import { getCurrentTenantId, getSessionPrisma, getTenantConnectionIds } from "@/lib/tenant"
 import { getTenantInfrastructureScope, maskingScope } from "@/lib/tenant/infraScope"
-import { decryptSecret } from "@/lib/crypto/secret"
-import { buildOrchestratorSshOverrides } from "@/lib/ssh/node-endpoint-core"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { withAudit } from "@/lib/audit/withAudit"
 import { publicRollingUpdates } from "@/lib/rollingUpdate/publicRollingUpdate"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
-import { readRollingRelayRequest } from "@/lib/rolling/relayRequest"
+import { loadRelaySshAccess, readRollingRelayRequest } from "@/lib/rolling/relayRequest"
 
 export const runtime = "nodejs"
 
@@ -85,79 +83,21 @@ async function handlePost(req: Request) {
     const { body, connectionId } = read
     const prisma = await getSessionPrisma()
 
-    // Get SSH credentials from database
-    const connection = await prisma.connection.findUnique({
-      where: { id: connectionId },
-      select: {
-        sshEnabled: true,
-        sshPort: true,
-        sshUser: true,
-        sshAuthMethod: true,
-        sshKeyEnc: true,
-        sshPassEnc: true,
-      },
-    })
+    // SSH credentials and per-node overrides, secrets decrypted here
+    // (lib/orchestrator/sshCredentials).
+    const loaded = await loadRelaySshAccess(prisma, connectionId)
+    if ("response" in loaded) return loaded.response
+    const { access } = loaded
 
-    if (!connection) {
-      return NextResponse.json(
-        { error: "Connection not found" },
-        { status: 404 }
-      )
-    }
-
-    if (!connection.sshEnabled) {
+    if (!access.sshEnabled) {
       return NextResponse.json(
         { error: "SSH is not enabled for this connection. Rolling update requires SSH access." },
         { status: 400 }
       )
     }
 
-    // Per-node SSH address and port overrides from ManagedHost, in the object
-    // form { node: { address, port } } (empty address = Proxmox-reported one,
-    // omitted port = connection port).
-    const managedHosts = await prisma.managedHost.findMany({
-      where: { connectionId },
-      select: { node: true, sshAddress: true, sshPort: true },
-    })
-
-    const sshOverrides = buildOrchestratorSshOverrides(managedHosts)
-
-    // Build SSH credentials object with decrypted secrets
-    const sshCredentials: any = {
-      sshEnabled: connection.sshEnabled,
-      sshPort: connection.sshPort || 22,
-      sshUser: connection.sshUser || "root",
-      sshAuthMethod: connection.sshAuthMethod,
-    }
-
-    if (connection.sshKeyEnc) {
-      try {
-        sshCredentials.sshKey = decryptSecret(connection.sshKeyEnc)
-      } catch (e: any) {
-        if ((e as any)?.code !== 'ORCHESTRATOR_UNAVAILABLE') {
-          console.error("Failed to decrypt SSH key:", e)
-        }
-        return NextResponse.json(
-          { error: "Failed to decrypt SSH credentials" },
-          { status: 500 }
-        )
-      }
-    }
-
-    if (connection.sshPassEnc) {
-      try {
-        const decrypted = decryptSecret(connection.sshPassEnc)
-        if (connection.sshAuthMethod === "key") {
-          sshCredentials.sshPassphrase = decrypted
-        } else {
-          sshCredentials.sshPassword = decrypted
-        }
-      } catch (e: any) {
-        if ((e as any)?.code !== 'ORCHESTRATOR_UNAVAILABLE') {
-          console.error("Failed to decrypt SSH passphrase/password:", e)
-        }
-      }
-    }
+    const sshCredentials = access.credentials
+    const sshOverrides = access.overrides
 
     // Add SSH credentials and overrides to the config
     const payload = {

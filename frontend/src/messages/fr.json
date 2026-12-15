@@ -17398,7 +17398,8 @@
         "upstream_error": "Erreur de console",
         "lost": "Perdue",
         "replaced": "Reprise sur une autre connexion",
-        "disconnected": "Déconnectée"
+        "disconnected": "Déconnectée",
+        "logged_off": "Session Windows fermée"
       },
       "portal": "Portail",
       "detail": {

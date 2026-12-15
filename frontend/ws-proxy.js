@@ -139,16 +139,19 @@ function createBoundedQueue(maxBytes) {
  * process dies the heartbeat stops and the reconciler closes them as lost.
  *
  * One console per desktop (lot 1a): the broker ends a session replaced (a new
- * connect) or disconnected (the portal's "Disconnect") and asks for its
- * streams to be closed with code 4409, every socket of it, browser and PVE
- * side. In this process it calls closeVdiStreams through the global registry
+ * connect), disconnected (the portal's "Disconnect") or logged_off (the
+ * user signed out of Windows) and asks for its streams to be closed, every
+ * socket of it, browser and PVE side: with code 4409 for replaced and
+ * disconnected, 4410 for logged_off. In this process it calls closeVdiStreams through the global registry
  * below; a stream held by another replica is closed when the heartbeat answer
  * lists its session in `ended` (60 s at most). The portal reads 4409 as "taken
- * over elsewhere" and does not reconnect, so a session ended for any other
+ * over elsewhere" and 4410 as "signed out of Windows", and reconnects on
+ * neither, so a session ended for any other
  * reason (lost while Next was unreachable, ...) is closed in 1012 (service
  * restart) instead: the portal reconnects and gets a new ticket.
  */
 const VDI_CLOSE_CODE = 4409
+const VDI_SIGNED_OUT_CODE = 4410
 const VDI_RECONNECT_CODE = 1012
 const VDI_TAKEOVER_REASONS = new Set(['replaced', 'disconnected'])
 const VDI_STREAMS_KEY = Symbol.for('proxcenter.vdi.streams')
@@ -179,9 +182,15 @@ function createVdiTracker({ post, heartbeatMs }) {
     return closed
   }
 
-  /** Close every socket of `id` in 4409 (taken over or disconnected). */
+  /** Close code of a session ended for `reason`: 4410 signed out, 4409 taken over, else 1012. */
+  function closeCodeFor(reason) {
+    if (reason === 'logged_off') return VDI_SIGNED_OUT_CODE
+    return VDI_TAKEOVER_REASONS.has(reason) ? VDI_CLOSE_CODE : VDI_RECONNECT_CODE
+  }
+
+  /** Close every socket of `id`: 4410 for logged_off, else 4409 (taken over or disconnected). */
   function closeVdiStreams(id, reason) {
-    return closeStreams(id, VDI_CLOSE_CODE, reason)
+    return closeStreams(id, reason === 'logged_off' ? VDI_SIGNED_OUT_CODE : VDI_CLOSE_CODE, reason)
   }
 
   let timer = null
@@ -193,7 +202,7 @@ function createVdiTracker({ post, heartbeatMs }) {
         for (const e of ended) {
           if (!e || typeof e.id !== 'string' || typeof e.reason !== 'string') continue
           const reason = e.reason.slice(0, 64)
-          closeStreams(e.id, VDI_TAKEOVER_REASONS.has(reason) ? VDI_CLOSE_CODE : VDI_RECONNECT_CODE, reason)
+          closeStreams(e.id, closeCodeFor(reason), reason)
         }
       })
     }, heartbeatMs)

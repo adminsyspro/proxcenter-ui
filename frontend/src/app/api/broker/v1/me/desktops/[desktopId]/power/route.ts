@@ -1,7 +1,7 @@
 // POST /broker/v1/me/desktops/{desktopId}/power (roadmap#285): power on or
 // reboot or hard-reset the portal user's own desktop, or sign its Windows user
 // out (logoff, through the QEMU guest agent: the desktop stays on and assigned,
-// its open sessions end with 4409). A desktop PVE finds stopped when asked to
+// its open sessions end logged_off, their streams in 4410). A desktop PVE finds stopped when asked to
 // reboot is started; a stopped desktop asked to reset or to log off is a 409
 // desktop_off (nothing to act on, PVE is not called). Logoff on a desktop that
 // is not Windows is a 409 logoff_unsupported, and 409 agent_unavailable when the
@@ -70,10 +70,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ desktopId: str
       logVdiFailure(`logoff of desktop ${desktop.id} (VMID ${desktop.vmid}) failed`, e)
       return brokerError('power_failed', 502)
     }
-    // The user is signed out: their consoles on this desktop end like a disconnect.
+    // The user is signed out: their consoles on this desktop end logged_off (4410).
     const open = await prisma.vdiSession.findMany({ where: { desktopId: desktop.id, endedAt: null }, select: { id: true } })
     for (const { id } of open) {
-      if (await endVdiSession(id, 'disconnected', { call, vdiUser })) closeVdiStreams(id, 'disconnected')
+      if (await endVdiSession(id, 'logged_off', { call, vdiUser })) closeVdiStreams(id, 'logged_off')
     }
     await auditVdiPortal({
       action: 'vdi.desktop.power', resourceType: 'vdi_desktop', resourceId: desktop.id, resourceName: desktop.name,

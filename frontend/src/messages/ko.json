@@ -17384,7 +17384,8 @@
         "upstream_error": "콘솔 오류",
         "lost": "유실됨",
         "replaced": "다른 연결로 대체됨",
-        "disconnected": "연결 해제됨"
+        "disconnected": "연결 해제됨",
+        "logged_off": "Windows 로그오프됨"
       },
       "portal": "포털",
       "detail": {

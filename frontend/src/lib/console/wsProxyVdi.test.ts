@@ -87,6 +87,19 @@ describe('closing the streams of a VDI session (one console per desktop)', () =>
     expect(t.closeVdiStreams('unknown', 'disconnected')).toBe(0)
   })
 
+  it('closes in 4410 with reason logged_off every socket of a session ended by a Windows sign-out', () => {
+    const post = vi.fn(async () => ({}))
+    const t = proxy.createVdiTracker({ post, heartbeatMs: 0 })
+    const [a, b, c] = [fakeSocket(), fakeSocket(), fakeSocket()]
+    t.open('vs-1', (code: number, reason: string) => a.close(code, reason))
+    t.open('vs-1', (code: number, reason: string) => b.close(code, reason))
+    t.open('vs-2', (code: number, reason: string) => c.close(code, reason))
+    expect(t.closeVdiStreams('vs-1', 'logged_off')).toBe(2)
+    expect(a.closed).toEqual({ code: 4410, reason: 'logged_off' })
+    expect(b.closed).toEqual({ code: 4410, reason: 'logged_off' })
+    expect(c.closed).toBeNull()
+  })
+
   it('still counts a closed socket once: its release ends the session once', () => {
     const post = vi.fn(async () => ({}))
     const t = proxy.createVdiTracker({ post, heartbeatMs: 0 })
@@ -116,10 +129,11 @@ describe('closing the streams of a VDI session (one console per desktop)', () =>
     vi.useRealTimers()
   })
 
-  it('closes in 4409 with reason disconnected, and in 1012 every other end (lost, closed, upstream_error), so the portal reconnects', async () => {
+  it('closes in 4409 with reason disconnected, in 4410 with reason logged_off, and in 1012 every other end (lost, closed, upstream_error), so the portal reconnects', async () => {
     vi.useFakeTimers()
     const ended = [
       { id: 'vs-disc', reason: 'disconnected' },
+      { id: 'vs-out', reason: 'logged_off' },
       { id: 'vs-lost', reason: 'lost' },
       { id: 'vs-closed', reason: 'closed' },
       { id: 'vs-up', reason: 'upstream_error' },
@@ -134,6 +148,7 @@ describe('closing the streams of a VDI session (one console per desktop)', () =>
     }
     await vi.advanceTimersByTimeAsync(60_000)
     expect(socks['vs-disc'].closed).toEqual({ code: 4409, reason: 'disconnected' })
+    expect(socks['vs-out'].closed).toEqual({ code: 4410, reason: 'logged_off' })
     expect(socks['vs-lost'].closed).toEqual({ code: 1012, reason: 'lost' })
     expect(socks['vs-closed'].closed).toEqual({ code: 1012, reason: 'closed' })
     expect(socks['vs-up'].closed).toEqual({ code: 1012, reason: 'upstream_error' })

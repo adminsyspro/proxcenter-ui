@@ -16968,7 +16968,8 @@
         "upstream_error": "Konsolenfehler",
         "lost": "Verloren",
         "replaced": "Durch eine andere Verbindung ersetzt",
-        "disconnected": "Getrennt"
+        "disconnected": "Getrennt",
+        "logged_off": "Windows-Sitzung abgemeldet"
       },
       "portal": "Portal",
       "detail": {

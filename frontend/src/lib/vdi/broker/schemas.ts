@@ -119,7 +119,7 @@ export const ConnectResponse = z.strictObject({ data: ConsoleTicketData }).meta(
 
 // ---- me/desktops/{desktopId}/power and screenshot ------------------------------------
 
-export const PowerRequest = z.strictObject({ action: PowerAction }).meta({ description: 'POST /broker/v1/me/desktops/{desktopId}/power. A reboot of a stopped desktop becomes a start. reset (hard reset) of a stopped desktop is 409 desktop_off. logoff signs the Windows user out (QEMU guest agent), the desktop stays on and assigned; its open sessions end (4409). 409 logoff_unsupported on a desktop that is not Windows, 409 desktop_off when it is off, 409 agent_unavailable when the guest agent does not answer.' })
+export const PowerRequest = z.strictObject({ action: PowerAction }).meta({ description: 'POST /broker/v1/me/desktops/{desktopId}/power. A reboot of a stopped desktop becomes a start. reset (hard reset) of a stopped desktop is 409 desktop_off. logoff signs the Windows user out (QEMU guest agent), the desktop stays on and assigned; its open sessions end (4410, closeReason logged_off). 409 logoff_unsupported on a desktop that is not Windows, 409 desktop_off when it is off, 409 agent_unavailable when the guest agent does not answer.' })
 
 export const PowerResponse = z.strictObject({
   data: z.strictObject({ action: PowerAction, upid: z.string().max(256).nullable() }),

@@ -1,6 +1,7 @@
 /**
  * Close the console streams of a VDI session (roadmap#285, one console per
- * desktop): every socket of it, browser and PVE side, with code 4409.
+ * desktop): every socket of it, browser and PVE side, with code 4409 (replaced,
+ * disconnected) or 4410 (logged_off, a Windows sign-out).
  *
  * ws-proxy runs in the same process as Next (start.js) and leaves its tracker
  * in a global registry. A stream held by another replica, or a ws-proxy run
@@ -9,7 +10,7 @@
  */
 import { logVdiFailure } from './log'
 
-export type VdiStreamCloseReason = 'replaced' | 'disconnected'
+export type VdiStreamCloseReason = 'replaced' | 'disconnected' | 'logged_off'
 
 type Registry = { closeVdiStreams: (vdiSessionId: string, reason: string) => number }
 

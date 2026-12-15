@@ -17397,7 +17397,8 @@
         "upstream_error": "Console error",
         "lost": "Lost",
         "replaced": "Replaced by another connection",
-        "disconnected": "Disconnected"
+        "disconnected": "Disconnected",
+        "logged_off": "Signed out of Windows"
       },
       "portal": "Portal",
       "detail": {

@@ -17384,7 +17384,8 @@
         "upstream_error": "控制台错误",
         "lost": "丢失",
         "replaced": "已被另一连接取代",
-        "disconnected": "已断开"
+        "disconnected": "已断开",
+        "logged_off": "已注销 Windows"
       },
       "portal": "门户",
       "detail": {

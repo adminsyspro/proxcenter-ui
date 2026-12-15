@@ -122,7 +122,9 @@ code_to_scancode["BrowserHome"]               = 0xE0 | (0x32 << 8);
 code_to_scancode["NumpadDivide"]              = 0xE0 | (0x35 << 8);
 code_to_scancode["PrintScreen"]               = 0xE0 | (0x37 << 8);
 code_to_scancode["AltRight"]                  = 0xE0 | (0x38 << 8);
-code_to_scancode["NumLock"]                   = 0xE0 | (0x45 << 8);
+// ProxCenter local change: Num Lock is 0x45, not extended. QEMU maps no key
+// to 0xE0 0x45, so the Num Lock key of the console never reached the desktop.
+code_to_scancode["NumLock"]                   = 0x45;
 code_to_scancode["Pause"]                     = 0xE0 | (0x46 << 8);
 code_to_scancode["Home"]                      = 0xE0 | (0x47 << 8);
 code_to_scancode["ArrowUp"]                   = 0xE0 | (0x48 << 8);

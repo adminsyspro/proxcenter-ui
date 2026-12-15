@@ -3,7 +3,9 @@
  * Bundle spice-html5 into a single browser file exposing window.SpiceMainConn.
  * Vendored from https://gitlab.freedesktop.org/spice/spice-html5 @ fea5c028b0e9ec2d2845fb766e8f91e40df94a47.
  * Local change: vendor/spice-html5/inputs.js sendCtrlAltDel releases Delete with its break code and
- * releases Ctrl and Alt unless the user holds them (each change marked "ProxCenter local change").
+ * releases Ctrl and Alt unless the user holds them; Num Lock and Caps Lock follow the browser, as in
+ * noVNC; and vendor/spice-html5/code_to_scancode.js sends Num Lock as 0x45, not 0xE0 0x45 (each change
+ * marked "ProxCenter local change").
  * Usage: node bundle-spice.js
  */
 const path = require('path')

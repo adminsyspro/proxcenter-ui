@@ -3838,7 +3838,7 @@ var SpiceHtml5 = (() => {
   code_to_scancode["NumpadDivide"] = 224 | 53 << 8;
   code_to_scancode["PrintScreen"] = 224 | 55 << 8;
   code_to_scancode["AltRight"] = 224 | 56 << 8;
-  code_to_scancode["NumLock"] = 224 | 69 << 8;
+  code_to_scancode["NumLock"] = 69;
   code_to_scancode["Pause"] = 224 | 70 << 8;
   code_to_scancode["Home"] = 224 | 71 << 8;
   code_to_scancode["ArrowUp"] = 224 | 72 << 8;
@@ -6564,12 +6564,14 @@ var SpiceHtml5 = (() => {
     if (msg.type == Constants.SPICE_MSG_INPUTS_INIT) {
       var inputs_init = new SpiceMsgInputsInit(msg.data);
       this.keyboard_modifiers = inputs_init.keyboard_modifiers;
+      this.lock_pending = { num: false, caps: false };
       DEBUG > 1 && console.log("MsgInputsInit - modifier " + this.keyboard_modifiers);
       return true;
     }
     if (msg.type == Constants.SPICE_MSG_INPUTS_KEY_MODIFIERS) {
       var key = new SpiceMsgInputsKeyModifiers(msg.data);
       this.keyboard_modifiers = key.keyboard_modifiers;
+      this.lock_pending = { num: false, caps: false };
       DEBUG > 1 && console.log("MsgInputsKeyModifiers - modifier " + this.keyboard_modifiers);
       return true;
     }
@@ -6643,9 +6645,45 @@ var SpiceHtml5 = (() => {
       this.sc.inputs.send_msg(msg);
     e.preventDefault();
   }
+  var LOCKS = [
+    { name: "num", flag: 2, scancode: 69, browser: "NumLock" },
+    // SPICE_KEYBOARD_MODIFIER_FLAGS_NUM_LOCK
+    { name: "caps", flag: 4, scancode: 58, browser: "CapsLock" }
+    // SPICE_KEYBOARD_MODIFIER_FLAGS_CAPS_LOCK
+  ];
+  function sync_lock_keys(e, code, inputs) {
+    if (!inputs || inputs.state !== "ready" || typeof inputs.keyboard_modifiers !== "number" || typeof e.getModifierState !== "function")
+      return;
+    if (!inputs.lock_pending)
+      inputs.lock_pending = { num: false, caps: false };
+    var apple = /mac|ipad|iphone|ipod/i.test(navigator.platform || "");
+    for (var i2 = 0; i2 < LOCKS.length; i2++) {
+      var lock = LOCKS[i2];
+      if (code === lock.scancode) {
+        inputs.lock_pending[lock.name] = true;
+        continue;
+      }
+      if (inputs.lock_pending[lock.name] || lock.name === "num" && apple)
+        continue;
+      var desktop = (inputs.keyboard_modifiers & lock.flag) !== 0;
+      if (desktop === e.getModifierState(lock.browser))
+        continue;
+      var down = new SpiceMsgcKeyDown();
+      var up = new SpiceMsgcKeyUp();
+      var msg = new SpiceMiniData();
+      down.code = lock.scancode;
+      up.code = 128 | lock.scancode;
+      msg.build_msg(Constants.SPICE_MSGC_INPUTS_KEY_DOWN, down);
+      inputs.send_msg(msg);
+      msg.build_msg(Constants.SPICE_MSGC_INPUTS_KEY_UP, up);
+      inputs.send_msg(msg);
+      inputs.lock_pending[lock.name] = true;
+    }
+  }
   function handle_keydown(e) {
     var key = new SpiceMsgcKeyDown(e);
     var msg = new SpiceMiniData();
+    sync_lock_keys(e, key.code, this.sc && this.sc.inputs);
     check_and_update_modifiers(e, key.code, this.sc);
     msg.build_msg(Constants.SPICE_MSGC_INPUTS_KEY_DOWN, key);
     if (this.sc && this.sc.inputs && this.sc.inputs.state === "ready")

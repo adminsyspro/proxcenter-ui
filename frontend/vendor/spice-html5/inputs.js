@@ -55,6 +55,8 @@ SpiceInputsConn.prototype.process_channel_message = function(msg)
     {
         var inputs_init = new Messages.SpiceMsgInputsInit(msg.data);
         this.keyboard_modifiers = inputs_init.keyboard_modifiers;
+        // ProxCenter local change: the desktop's lock state is known again.
+        this.lock_pending = { num: false, caps: false };
         DEBUG > 1 && console.log("MsgInputsInit - modifier " + this.keyboard_modifiers);
         // FIXME - We don't do anything with the keyboard modifiers...
         return true;
@@ -63,6 +65,8 @@ SpiceInputsConn.prototype.process_channel_message = function(msg)
     {
         var key = new Messages.SpiceMsgInputsKeyModifiers(msg.data);
         this.keyboard_modifiers = key.keyboard_modifiers;
+        // ProxCenter local change: the desktop's lock state is known again.
+        this.lock_pending = { num: false, caps: false };
         DEBUG > 1 && console.log("MsgInputsKeyModifiers - modifier " + this.keyboard_modifiers);
         // FIXME - We don't do anything with the keyboard modifiers...
         return true;
@@ -166,10 +170,57 @@ function handle_mousewheel(e)
     e.preventDefault();
 }
 
+// ProxCenter local change: Num Lock and Caps Lock follow the browser, as
+// in noVNC. The desktop reports its lock state (keyboard_modifiers, from
+// SPICE_MSG_INPUTS_INIT and SPICE_MSG_INPUTS_KEY_MODIFIERS); a key typed while
+// it differs from the browser's first presses and releases the lock key on the
+// desktop. A lock toggled here, or pressed by the user, is left alone until the
+// desktop reports its new state. The browser of a Mac always reports Num Lock
+// off: Num Lock is left alone there. Windows turns Num Lock off at every
+// sign-in screen, so the keypad typed nothing after a new sign-in.
+var LOCKS = [
+    { name: 'num', flag: 2, scancode: 0x45, browser: 'NumLock' },   // SPICE_KEYBOARD_MODIFIER_FLAGS_NUM_LOCK
+    { name: 'caps', flag: 4, scancode: 0x3A, browser: 'CapsLock' }, // SPICE_KEYBOARD_MODIFIER_FLAGS_CAPS_LOCK
+];
+
+function sync_lock_keys(e, code, inputs)
+{
+    if (!inputs || inputs.state !== "ready" || typeof inputs.keyboard_modifiers !== "number" || typeof e.getModifierState !== "function")
+        return;
+    if (!inputs.lock_pending)
+        inputs.lock_pending = { num: false, caps: false };
+    var apple = /mac|ipad|iphone|ipod/i.test(navigator.platform || "");
+    for (var i = 0; i < LOCKS.length; i++)
+    {
+        var lock = LOCKS[i];
+        if (code === lock.scancode)
+        {
+            inputs.lock_pending[lock.name] = true;
+            continue;
+        }
+        if (inputs.lock_pending[lock.name] || (lock.name === 'num' && apple))
+            continue;
+        var desktop = (inputs.keyboard_modifiers & lock.flag) !== 0;
+        if (desktop === e.getModifierState(lock.browser))
+            continue;
+        var down = new Messages.SpiceMsgcKeyDown();
+        var up = new Messages.SpiceMsgcKeyUp();
+        var msg = new Messages.SpiceMiniData();
+        down.code = lock.scancode;
+        up.code = 0x80 | lock.scancode;
+        msg.build_msg(Constants.SPICE_MSGC_INPUTS_KEY_DOWN, down);
+        inputs.send_msg(msg);
+        msg.build_msg(Constants.SPICE_MSGC_INPUTS_KEY_UP, up);
+        inputs.send_msg(msg);
+        inputs.lock_pending[lock.name] = true;
+    }
+}
+
 function handle_keydown(e)
 {
     var key = new Messages.SpiceMsgcKeyDown(e)
     var msg = new Messages.SpiceMiniData();
+    sync_lock_keys(e, key.code, this.sc && this.sc.inputs);
     check_and_update_modifiers(e, key.code, this.sc);
     msg.build_msg(Constants.SPICE_MSGC_INPUTS_KEY_DOWN, key);
     if (this.sc && this.sc.inputs && this.sc.inputs.state === "ready")

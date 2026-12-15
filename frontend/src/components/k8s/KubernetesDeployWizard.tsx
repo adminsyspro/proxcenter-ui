@@ -53,7 +53,8 @@ import { combineHostChoices, pickBridge, type BridgeChoice, type HostReading } f
 import { applyPlacement, autoPlace, diskShortfalls, placementWarnings } from '@/lib/k8s/provision/placement'
 import { fillVmids, nextFreeVmid } from '@/lib/k8s/provision/vmids'
 import { useK8sNodeQuota } from '@/components/k8s/license/useK8sNodeQuota'
-import { nodeQuotaErrorText, precheckRefusal, quotaRefusalText } from '@/components/k8s/license/quotaText'
+import { precheckRefusal, quotaRefusalText } from '@/components/k8s/license/quotaText'
+import { startDeployment } from '@/components/k8s/provision/startDeployment'
 
 interface KubernetesDeployWizardProps {
   open: boolean
@@ -444,48 +445,25 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
   const handleNext = useCallback(() => setActiveStep(s => Math.min(s + 1, STEP_REVIEW)), [])
   const handleBack = useCallback(() => setActiveStep(s => Math.max(s - 1, STEP_TARGET)), [])
 
-  // The text of a refused deployment: the route answers with a code; a
-  // validation refusal also carries the orchestrator's sentence.
-  const deployErrorText = useCallback((body: { error?: unknown; message?: unknown; vmids?: unknown } | null): string => {
-    // The K8S add-on: its node quota, or a node count the orchestrator cannot read.
-    const quotaText = nodeQuotaErrorText(t, body)
-    if (quotaText) return quotaText
-    const code = typeof body?.error === 'string' ? body.error : ''
-    if (code === 'invalid_request' && typeof body?.message === 'string') {
-      return t('kubernetes.provision.error.invalid_request', { message: body.message })
-    }
-    if (code === 'vmid_taken' && Array.isArray(body?.vmids)) {
-      return t('kubernetes.provision.error.vmid_taken', { vmids: body.vmids.join(', ') })
-    }
-    const key = `kubernetes.provision.error.${code}`
-    return code && t.has(key) ? t(key) : t('kubernetes.provision.error.generic')
-  }, [t])
-
   const handleDeploy = useCallback(async () => {
     setDeploying(true)
     setDeployError(null)
     try {
-      const req = buildProvisionRequest(placed)
-      const idem = crypto.randomUUID()
-      const res = await fetch('/api/v1/k8s/clusters/provision', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': idem },
-        body: JSON.stringify(req),
-      })
-      const body = await res.json().catch(() => ({}))
-      if (res.status === 202 && body?.runId) {
-        setRunId(body.runId)
+      const outcome = await startDeployment(t, buildProvisionRequest(placed))
+      if (outcome.runId) {
+        setRunId(outcome.runId)
         setActiveStep(STEP_PROGRESS)
       } else {
-        setDeployError(deployErrorText(body))
+        setDeployError(outcome.error ?? t('kubernetes.provision.error.generic'))
       }
-    } catch {
-      // Network failure or an unreadable answer: nothing more precise to say.
+    } catch (e) {
+      // A fault of the wizard itself, not of the network: kept for the console.
+      console.error('[k8s deploy]', e)
       setDeployError(t('kubernetes.provision.error.generic'))
     } finally {
       setDeploying(false)
     }
-  }, [placed, t, deployErrorText])
+  }, [placed, t])
 
   const validationErrors = useMemo(() => validateProvision(placed), [placed])
 

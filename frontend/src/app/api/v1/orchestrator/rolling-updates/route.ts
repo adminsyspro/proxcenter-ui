@@ -9,6 +9,7 @@ import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { withAudit } from "@/lib/audit/withAudit"
 import { publicRollingUpdates } from "@/lib/rollingUpdate/publicRollingUpdate"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
+import { asksForFreeCommands, FREE_COMMANDS_REFUSED } from "@/lib/rolling/freeCommands"
 
 export const runtime = "nodejs"
 
@@ -92,6 +93,10 @@ async function handlePost(req: Request) {
         { error: "connection_id is required" },
         { status: 400 }
       )
+    }
+
+    if (asksForFreeCommands(body?.config)) {
+      return NextResponse.json({ error: FREE_COMMANDS_REFUSED }, { status: 400 })
     }
 
     // Get SSH credentials from database

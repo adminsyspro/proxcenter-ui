@@ -6,6 +6,7 @@ import { buildOrchestratorSshOverrides } from "@/lib/ssh/node-endpoint-core"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
+import { asksForFreeCommands, FREE_COMMANDS_REFUSED } from "@/lib/rolling/freeCommands"
 
 export const runtime = "nodejs"
 
@@ -25,6 +26,10 @@ export async function POST(req: Request) {
         { error: "connection_id is required" },
         { status: 400 }
       )
+    }
+
+    if (asksForFreeCommands(body?.config)) {
+      return NextResponse.json({ error: FREE_COMMANDS_REFUSED }, { status: 400 })
     }
 
     // Get SSH credentials from database

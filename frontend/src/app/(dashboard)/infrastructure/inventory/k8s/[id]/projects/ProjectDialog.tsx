@@ -10,14 +10,18 @@ import { MAX_PROJECT_DESCRIPTION, type ProjectSummary } from '@/lib/k8s/projects
 import { FormRow, LABEL_WIDTH } from '../../registries/FormRow'
 import { QuotaSliders } from '../namespaces/QuotaSliders'
 
-const ERRORS = ['invalid_name', 'invalid_description', 'invalid_quota', 'conflict', 'forbidden', 'project_not_found'] as const
+const ERRORS = ['invalid_name', 'invalid_description', 'invalid_quota', 'invalid_network_isolation', 'conflict', 'forbidden', 'project_not_found'] as const
 
-/** Creates a project, or changes one: its name, description, and the quota of the namespaces created in it. */
+/**
+ * Creates a project, or changes one: its name, description, the quota of the
+ * namespaces created in it, and its network isolation (on for a new project).
+ * `onSaved` gets the namespaces whose isolation the cluster refused.
+ */
 export function ProjectDialog({ clusterId, initial, onClose, onSaved }: {
   clusterId: string
   initial?: ProjectSummary
   onClose: () => void
-  onSaved: () => void
+  onSaved: (networkErrors: string[]) => void
 }) {
   const t = useTranslations('kubernetes.projects.form')
   const editing = !!initial
@@ -29,6 +33,7 @@ export function ProjectDialog({ clusterId, initial, onClose, onSaved }: {
     memoryMiB: memoryToMiB(initial?.quota?.memory) ?? QUOTA_DEFAULTS.memoryMiB,
     pods: initial?.quota?.pods ?? QUOTA_DEFAULTS.pods,
   }))
+  const [isolation, setIsolation] = useState(initial?.networkIsolation ?? true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const nameOk = validNamespaceName(name)
@@ -40,6 +45,7 @@ export function ProjectDialog({ clusterId, initial, onClose, onSaved }: {
       name,
       description: description.trim() || null,
       quota: quotaOn ? { cpu: String(quota.cores), memory: `${quota.memoryMiB}Mi`, pods: quota.pods } : null,
+      networkIsolation: isolation,
     }
     const url = editing
       ? `/api/v1/k8s/clusters/${clusterId}/projects/${encodeURIComponent(initial!.id)}`
@@ -47,7 +53,7 @@ export function ProjectDialog({ clusterId, initial, onClose, onSaved }: {
     const res = await fetch(url, { method: editing ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null)
     const answer = await res?.json().catch(() => null)
     setBusy(false)
-    if (res?.ok) { onSaved(); return }
+    if (res?.ok) { onSaved(Array.isArray(answer?.networkErrors) ? answer.networkErrors.map((e: { namespace: string }) => e.namespace) : []); return }
     setError(t(`error.${(ERRORS as readonly string[]).includes(answer?.error) ? answer.error : 'generic'}`))
   }
 
@@ -80,6 +86,17 @@ export function ProjectDialog({ clusterId, initial, onClose, onSaved }: {
             />
             {quotaOn && <QuotaSliders value={quota} onChange={setQuota} testId='project-quota' />}
             <Typography variant='caption' color='text.secondary' component='div' sx={{ mt: 0.5 }}>{t('quotaHelp')}</Typography>
+          </FormRow>
+          <FormRow icon='ri-shield-flash-line' label={t('isolation')} top>
+            <FormControlLabel
+              control={<Checkbox size='small' checked={isolation} onChange={e => setIsolation(e.target.checked)} />}
+              label={<Typography variant='body2'>{t('isolationOn')}</Typography>}
+            />
+            <Typography variant='caption' color='text.secondary' component='div' sx={{ mt: 0.5 }}>
+              {editing && initial!.networkIsolation !== isolation && initial!.namespaces.length > 0
+                ? t(isolation ? 'isolationApplyNow' : 'isolationRemoveNow', { count: initial!.namespaces.length })
+                : t('isolationHelp')}
+            </Typography>
           </FormRow>
         </Box>
         {error && <Alert severity='error' sx={{ mt: 1.5 }}>{error}</Alert>}

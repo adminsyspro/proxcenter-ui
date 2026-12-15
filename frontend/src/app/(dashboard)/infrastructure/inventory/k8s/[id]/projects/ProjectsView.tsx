@@ -48,6 +48,8 @@ export function ProjectsView({ clusterId, state, namespaces, canAdmin, canAssign
   const [pick, setPick] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Namespaces whose isolation the cluster refused, after the last change.
+  const [refused, setRefused] = useState<string[]>([])
   const { projects, loading } = state
 
   const inProjects = new Set(projects.flatMap(p => p.namespaces))
@@ -59,7 +61,11 @@ export function ProjectsView({ clusterId, state, namespaces, canAdmin, canAssign
     const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }).catch(() => null)
     const answer = await res?.json().catch(() => null)
     setBusy(false)
-    if (res?.ok) { state.reload(); return true }
+    if (res?.ok) {
+      setRefused(Array.isArray(answer?.networkErrors) ? answer.networkErrors.map((e: { namespace: string }) => e.namespace) : [])
+      state.reload()
+      return true
+    }
     setError(t(`error.${(NAMESPACE_ERRORS as readonly string[]).includes(answer?.error) ? answer.error : 'generic'}`))
     return false
   }
@@ -83,6 +89,7 @@ export function ProjectsView({ clusterId, state, namespaces, canAdmin, canAssign
         )}
       </Box>
       {error && <Alert severity='error' onClose={() => setError(null)}>{error}</Alert>}
+      {refused.length > 0 && <Alert severity='warning' onClose={() => setRefused([])}>{t('isolation.refused', { namespaces: refused.join(', ') })}</Alert>}
       {state.error && <Alert severity='error'>{t('error.load')}</Alert>}
       {!state.error && projects.length === 0 && (
         <Paper variant='outlined' sx={{ p: 3, textAlign: 'center' }}>
@@ -94,7 +101,14 @@ export function ProjectsView({ clusterId, state, namespaces, canAdmin, canAssign
           <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
             <i className='ri-folders-line' style={{ fontSize: 20, marginTop: 2, opacity: 0.8 }} />
             <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Typography variant='subtitle1' sx={{ fontWeight: 600, lineHeight: 1.3 }}>{p.name}</Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography variant='subtitle1' sx={{ fontWeight: 600, lineHeight: 1.3 }}>{p.name}</Typography>
+                {p.networkIsolation && (
+                  <Tooltip title={t('isolation.help')}>
+                    <Chip size='small' variant='outlined' label={t('isolation.badge')} icon={<i className='ri-shield-flash-line' style={{ fontSize: 13 }} />} sx={{ height: 20, '& .MuiChip-label': { px: 0.75, fontSize: '0.7rem' } }} />
+                  </Tooltip>
+                )}
+              </Box>
               {p.description && <Typography variant='body2' color='text.secondary'>{p.description}</Typography>}
               <Typography variant='caption' color='text.secondary' component='div' sx={{ mt: 0.25 }}>
                 {quotaText(t, p)}{p.members !== null ? ` · ${t('memberCount', { count: p.members })}` : ''}
@@ -137,7 +151,7 @@ export function ProjectsView({ clusterId, state, namespaces, canAdmin, canAssign
       {editing && (
         <ProjectDialog
           clusterId={clusterId} initial={editing === 'new' ? undefined : editing}
-          onClose={() => setEditing(null)} onSaved={() => { setEditing(null); state.reload() }}
+          onClose={() => setEditing(null)} onSaved={errs => { setEditing(null); setRefused(errs); state.reload() }}
         />
       )}
       {exposureOpen && state.memberExposure && (
@@ -157,6 +171,7 @@ export function ProjectsView({ clusterId, state, namespaces, canAdmin, canAssign
               </Select>
             )}
             <Typography variant='caption' color='text.secondary' component='div' sx={{ mt: 1 }}>{t('addNamespaceHelp')}</Typography>
+            {adding.networkIsolation && <Typography variant='caption' color='text.secondary' component='div' sx={{ mt: 0.5 }}>{t('isolation.addNamespace')}</Typography>}
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setAdding(null)} disabled={busy}>{t('cancel')}</Button>

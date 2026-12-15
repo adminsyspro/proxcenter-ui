@@ -10,6 +10,8 @@ const scopeMock = vi.fn()
 const getProjectMock = vi.fn()
 const addNsMock = vi.fn()
 const forgetMock = vi.fn()
+const resyncMock = vi.fn(async (..._a: any[]) => [] as unknown[])
+vi.mock('@/lib/k8s/projects/network', () => ({ resyncProject: (...a: any[]) => resyncMock(...a) }))
 
 vi.mock('@/lib/api-tokens/routeGuard', () => ({ withPublicApiGuard: (_id: string, handler: any) => handler }))
 vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: any[]) => permMock(...a), requireK8sClusterPermission: (p: unknown) => permMock(p), requireK8sTenantPermission: (...a: any[]) => permMock(...a), requireK8sSharedPermission: (...a: any[]) => permMock(...a), k8sClusterPerimeter: async () => ({ all: true }), inPerimeter: () => true }))
@@ -46,7 +48,7 @@ describe('POST namespaces', () => {
   it('creates the namespace with k8s.manage, and audits it', async () => {
     const res = await post({ name: 'shop', labels: { team: 'web' }, podSecurity: 'baseline', quota: { cpu: '2', memory: '4Gi', pods: 20 } })
     expect(res.status).toBe(201)
-    expect(await readJson(res)).toEqual({ name: 'shop', quotaError: null })
+    expect(await readJson(res)).toEqual({ name: 'shop', quotaError: null, networkErrors: [] })
     expect(permMock).toHaveBeenCalledWith('k8s.manage')
     expect(createMock).toHaveBeenCalledWith({ clusterId: 'c1' }, { name: 'shop', labels: { team: 'web' }, annotations: {}, podSecurity: 'baseline', quota: { cpu: '2', memory: '4Gi', pods: 20 } }, {})
     // A namespace just created belongs to no project: a row left by one deleted outside ProxCenter goes.
@@ -82,7 +84,11 @@ describe('POST namespaces', () => {
     expect(getProjectMock).toHaveBeenCalledWith('t1', 'c1', 'p1')
     expect(createMock).toHaveBeenLastCalledWith({ clusterId: 'c1' }, expect.objectContaining({ quota: { cpu: '4', memory: '8Gi', pods: 50 } }), { project: 'web' })
     expect(addNsMock).toHaveBeenCalledWith('p1', 'c1', 'shop')
-    await post({ name: 'shop2', project: 'p1', quota: { cpu: '1', memory: '1Gi', pods: 5 } })
+    // Isolated at once when the project is, the others letting it in.
+    expect(resyncMock).toHaveBeenCalledWith('t1', 'c1', 'p1', { clusterId: 'c1' }, { membershipChanged: true })
+    resyncMock.mockResolvedValueOnce([{ namespace: 'shop2', error: 'forbidden' }])
+    const refused = await post({ name: 'shop2', project: 'p1', quota: { cpu: '1', memory: '1Gi', pods: 5 } })
+    expect((await readJson(refused) as { networkErrors: unknown[] }).networkErrors).toEqual([{ namespace: 'shop2', error: 'forbidden' }])
     expect(createMock).toHaveBeenLastCalledWith({ clusterId: 'c1' }, expect.objectContaining({ quota: { cpu: '1', memory: '1Gi', pods: 5 } }), { project: 'web' })
     getProjectMock.mockResolvedValue(null)
     expect((await post({ name: 'shop3', project: 'gone' })).status).toBe(404)

@@ -20219,8 +20219,14 @@
           "conflict": "클러스터에 같은 이름의 프로젝트가 이미 있습니다.",
           "forbidden": "권한이 없습니다.",
           "project_not_found": "이 프로젝트는 더 이상 존재하지 않습니다.",
-          "generic": "프로젝트를 저장할 수 없습니다. 다시 시도하세요."
-        }
+          "generic": "프로젝트를 저장할 수 없습니다. 다시 시도하세요.",
+          "invalid_network_isolation": "네트워크 격리 설정이 올바르지 않습니다."
+        },
+        "isolation": "네트워크 격리",
+        "isolationOn": "프로젝트의 네임스페이스에서 오는 인바운드 트래픽만 허용",
+        "isolationHelp": "kube-system과 감지된 인그레스 및 모니터링 네임스페이스도 들어옵니다. 아웃바운드 트래픽은 필터링하지 않습니다. 이미 열린 연결은 닫힐 때까지 유지됩니다.",
+        "isolationApplyNow": "{count, plural, other {저장하는 즉시 네임스페이스 #개에 적용되며, 다른 곳에서 오는 트래픽이 차단됩니다.}}",
+        "isolationRemoveNow": "{count, plural, other {저장하는 즉시 네임스페이스 #개에서 제거되며, 다시 모든 트래픽을 받아들입니다.}}"
       },
       "members": {
         "title": "{name} 멤버",
@@ -20268,6 +20274,12 @@
         "scopeAudit": "Kyverno 규칙 « 프로젝트의 Service 노출 »이 Audit 상태입니다. kubectl이나 Helm이 이 설정에 반해 만든 것은 거부되지 않고 정책에 보고됩니다.",
         "scopeEnforce": "Kyverno 규칙 « 프로젝트의 Service 노출 »이 Enforce 상태입니다. Kyverno가 응답하는 동안 클러스터는 kubectl과 Helm을 통해서도 멤버에게 이 설정을 적용합니다.",
         "syncFailed": "저장되지 않음: 이 설정으로 Kyverno 규칙을 쓸 수 없어 클러스터는 이전 설정을 유지합니다. 클러스터가 응답하는지 확인한 뒤 다시 저장하세요."
+      },
+      "isolation": {
+        "badge": "네트워크 격리",
+        "help": "네임스페이스는 프로젝트, kube-system, 인그레스, 모니터링에서 오는 인바운드 트래픽만 받아들입니다.",
+        "refused": "클러스터가 다음에서 네트워크 격리를 거부했습니다: {namespaces}. 정책의 네트워크 탭에서 다시 적용하세요.",
+        "addNamespace": "프로젝트의 네트워크 격리가 즉시 적용되어 프로젝트 밖 네임스페이스의 트래픽은 거부됩니다."
       }
     },
     "userAccess": {
@@ -21119,7 +21131,8 @@
       "engine": "Kyverno, 차트 {version}",
       "tab": {
         "rules": "규칙",
-        "violations": "위반"
+        "violations": "위반",
+        "network": "네트워크"
       },
       "rulesIntro": "ProxCenter가 Kyverno 정책으로 작성하는 규칙입니다. Audit에서는 규칙 위반을 보고하고, Enforce에서는 kubectl, Helm, ProxCenter 어떤 경로든 클러스터가 거부합니다.",
       "rulesIntroReadOnly": "ProxCenter가 이 클러스터에 Kyverno 정책으로 작성하는 규칙과 그 모드입니다.",
@@ -21255,7 +21268,143 @@
         "error": "오류"
       },
       "openResource": "리소스 열기",
-      "clusterScope": "클러스터"
+      "clusterScope": "클러스터",
+      "network": {
+        "mode": {
+          "namespaces": "네임스페이스",
+          "matrix": "매트릭스"
+        },
+        "search": "네임스페이스 필터",
+        "intro": "NetworkPolicy에서 읽은 인바운드 트래픽입니다. 네트워크 격리가 켜진 프로젝트는 자신의 네임스페이스와 {system}만 받아들입니다.",
+        "guard": {
+          "kyverno": "Kyverno 규칙 \"ProxCenter 객체 보호\"가 다른 사람이 격리를 변경하지 못하게 합니다.",
+          "none": "Kyverno가 없으면 클러스터에서 변경되거나 제거된 격리가 여기에 표시됩니다."
+        },
+        "truncated": "클러스터에 ProxCenter가 읽는 것보다 많은 정책 또는 네임스페이스가 있어 일부만 표시됩니다.",
+        "driftSummary": "{count, plural, other {네임스페이스 #개의 프로젝트 격리가 ProxCenter가 작성한 상태와 다릅니다.}}",
+        "empty": "네임스페이스가 없습니다.",
+        "col": {
+          "namespace": "네임스페이스",
+          "project": "프로젝트",
+          "inbound": "인바운드",
+          "isolation": "프로젝트 격리",
+          "apps": "보호된 애플리케이션",
+          "appsHelp": "하나 이상의 정책이 인바운드를 필터링하는 Pod를 가진 Deployment, StatefulSet, DaemonSet입니다.",
+          "policies": "정책"
+        },
+        "state": {
+          "open": "열림",
+          "isolated": "격리됨",
+          "partial": "일부 격리됨"
+        },
+        "isolation": {
+          "off": "꺼짐",
+          "ok": "활성",
+          "missing": "없음",
+          "changed": "변경됨",
+          "foreign": "외부 정책"
+        },
+        "close": "닫기",
+        "inProject": "프로젝트 {project}",
+        "apps": "보호된 애플리케이션: {text}",
+        "reapply": "다시 적용",
+        "drift": {
+          "missing": "프로젝트 격리 정책이 이 네임스페이스에서 제거되어 다른 네임스페이스의 트래픽을 다시 받아들입니다.",
+          "changed": "프로젝트 격리 정책이 클러스터에서 변경되었거나 이후 프로젝트의 네임스페이스가 바뀌어 더 이상 프로젝트와 일치하지 않습니다.",
+          "foreign": "ProxCenter 밖에서 작성된 같은 이름의 정책이 격리 자리를 차지하고 있어 ProxCenter가 교체하지 않습니다. 이름을 바꾸거나 삭제한 뒤 다시 적용하세요."
+        },
+        "isolationActive": "프로젝트 네트워크 격리가 활성 상태입니다. 자신의 네임스페이스와 {system}만 들어옵니다.",
+        "policies": "네임스페이스의 정책",
+        "add": "규칙 추가",
+        "noPolicy": "정책 없음: 모든 트래픽이 들어옵니다.",
+        "notEditable": {
+          "protected": "Kubernetes 또는 ProxCenter가 설치한 구성 요소의 네임스페이스입니다. 클러스터나 해당 구성 요소가 끊기지 않도록 여기에는 규칙을 작성하지 않습니다.",
+          "rights": "권한이 없어 이 네임스페이스에 규칙을 작성할 수 없습니다."
+        },
+        "origin": {
+          "isolation": "프로젝트 격리",
+          "proxcenter": "ProxCenter",
+          "external": "외부",
+          "cilium": "Cilium"
+        },
+        "direction": {
+          "ingress": "인바운드",
+          "egress": "아웃바운드"
+        },
+        "openYaml": "YAML 열기",
+        "remove": "제거",
+        "removeTitle": "규칙 제거",
+        "removeBody": "규칙 {name}이(가) 네임스페이스 {namespace}에서 제거됩니다. 이 규칙이 허용하던 트래픽은 다른 정책이 해당 Pod를 계속 격리하면 거부되고, 그렇지 않으면 허용됩니다.",
+        "cancel": "취소",
+        "addTitle": "{namespace}의 인바운드 규칙",
+        "preset": {
+          "label": "규칙",
+          "deny-all": {
+            "name": "모두 거부",
+            "desc": "다른 규칙이 허용하는 것 외에는 네임스페이스의 Pod로 트래픽이 들어오지 않습니다."
+          },
+          "same-namespace": {
+            "name": "같은 네임스페이스",
+            "desc": "네임스페이스의 Pod끼리 서로 통신합니다."
+          },
+          "same-project": {
+            "name": "같은 프로젝트",
+            "desc": "프로젝트의 네임스페이스가 이 네임스페이스에 접근합니다. 목록은 프로젝트에 추가되거나 제거되는 네임스페이스를 따릅니다."
+          },
+          "from-ingress": {
+            "name": "인그레스에서",
+            "desc": "감지된 인그레스 컨트롤러의 Pod가 네임스페이스의 Pod에 접근하므로 Ingress가 동작합니다."
+          },
+          "cidr": {
+            "name": "주소와 포트",
+            "desc": "주소 네트워크가 지정한 포트 또는 모든 포트로 네임스페이스의 Pod에 접근합니다."
+          }
+        },
+        "cidr": "네트워크 (CIDR)",
+        "ports": "포트",
+        "portsHelp": "비우면 모든 포트. 기본은 TCP, UDP는 /UDP.",
+        "isolatesHelp": "어떤 규칙이든 네임스페이스를 인바운드로 격리합니다. 이후 규칙이 허용하는 것만 들어옵니다. 아웃바운드 트래픽은 필터링하지 않습니다. 이미 열린 연결은 닫힐 때까지 유지됩니다.",
+        "coveredByIsolation": "프로젝트 격리가 이미 이 네임스페이스, 프로젝트의 다른 네임스페이스, 그리고 인그레스를 포함한 시스템 네임스페이스를 허용합니다. 규칙은 합산되며 어떤 규칙도 다른 규칙이 허용한 것을 막지 않습니다. 격리가 켜져 있는 동안 이 규칙은 아무것도 바꾸지 않습니다. 격리를 해제해야만 적용됩니다.",
+        "write": "규칙 작성",
+        "writeError": {
+          "invalid_cidr": "이 네트워크는 IPv4 또는 IPv6 CIDR이 아닙니다.",
+          "invalid_ports": "유효하지 않은 포트가 있습니다 (1~65535, TCP 또는 UDP, 최대 10개).",
+          "not_in_project": "이 네임스페이스는 어떤 프로젝트에도 속하지 않습니다.",
+          "no_ingress_controller": "클러스터에서 인그레스 컨트롤러가 감지되지 않았습니다.",
+          "foreign_policy": "같은 이름의 정책이 ProxCenter 밖에서 작성되어 교체하거나 제거하지 않습니다.",
+          "protected": "Kubernetes와 ProxCenter의 네임스페이스는 여기서 변경하지 않습니다.",
+          "forbidden": "이 네임스페이스에 쓸 권한이 없습니다.",
+          "not_found": "이 규칙은 더 이상 존재하지 않습니다.",
+          "isolation_off": "이 프로젝트의 네트워크 격리가 꺼져 있습니다.",
+          "generic": "클러스터가 변경을 받아들이지 않았습니다."
+        },
+        "matrix": {
+          "intro": "행: 출발 네임스페이스. 열: 도착 네임스페이스. 트래픽을 관찰하지 않고 정책만으로 계산합니다. 셀을 클릭하면 상세 정보를, 이름을 클릭하면 해당 네임스페이스를 엽니다.",
+          "range": "{label} {from}-{to} / {total}",
+          "previous": "이전 {label}",
+          "next": "다음 {label}",
+          "sources": "출발",
+          "destinations": "도착",
+          "corner": "출발 ↓ / 도착 →",
+          "cellTitle": "{from}에서 {to}로: {state}",
+          "cell": {
+            "allowed": "허용",
+            "partial": "일부",
+            "denied": "거부",
+            "unfiltered": "필터링 안 됨",
+            "unknown": "평가 안 됨 (Cilium)"
+          },
+          "noProject": "프로젝트 없음"
+        },
+        "reason": {
+          "title": "{from}에서",
+          "partly": "(일부)",
+          "unfiltered": "이 네임스페이스의 인바운드를 필터링하는 정책이 없어 모든 트래픽이 들어옵니다.",
+          "filtering": "인바운드 필터링 정책",
+          "allowing": "허용하는 정책",
+          "noneAllows": "이 정책들 중 이 네임스페이스를 허용하는 것은 없습니다"
+        }
+      }
     }
   },
   "demoMode": {

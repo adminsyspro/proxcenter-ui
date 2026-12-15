@@ -77,7 +77,7 @@ function useCanAuditCluster(): boolean {
 }
 
 /** The handler that opens a pod's terminal or files, none without k8s.exec. */
-/** The views a project member may open: its projects, Helm (read-only), the policy violations of its namespaces, the namespaces and the namespaced kinds. */
+/** The views a project member may open: its projects, Helm (read-only), the policies of its namespaces (violations, network), the namespaces and the namespaced kinds. */
 function memberView(view: string): boolean {
   return view === 'projects' || view === 'helm' || view === 'policies' || view === 'namespace' || kindByApiKind(view)?.scope === 'namespaced'
 }
@@ -212,7 +212,7 @@ export function ClusterExplorer({
   const [overviewTick, setOverviewTick] = useState(0)
   // Optional components (Trivy Operator, OpenCost): their views appear only when installed.
   // Both read the whole cluster: never called for a project member, nor before the rights are known.
-  // A project member is told only whether Kyverno runs (its Policies view).
+  // A project member is told only whether Kyverno runs (the Violations tab of its Policies view).
   const integrations = useIntegrations(clusterId, overviewTick, !rbacLoading)
   // Bumped to reload the usage and pod counts of the Nodes/Pods tables: on a
   // timer, and when a node joins or leaves (its first sample comes later).
@@ -725,7 +725,7 @@ export function ClusterExplorer({
           top={memberMode ? [
             { id: 'projects', label: tProjects('title'), icon: <i className={PROJECTS_ICON} style={{ fontSize: 17 }} /> },
             { id: 'helm', label: tHelm('title'), icon: <i className={HELM_ICON} style={{ fontSize: 16 }} /> },
-            ...(integrations.kyverno ? [{ id: 'policies', label: tPolicies('title'), icon: <i className={POLICIES_ICON} style={{ fontSize: 17 }} /> }] : []),
+            { id: 'policies', label: tPolicies('title'), icon: <i className={POLICIES_ICON} style={{ fontSize: 17 }} /> },
           ] : [
             { id: 'overview', label: t('overview.title'), icon: <i className={OVERVIEW_ICON} style={{ fontSize: 17 }} /> },
             { id: 'applications', label: tApps('title'), icon: <i className={APPLICATIONS_ICON} style={{ fontSize: 17 }} /> },
@@ -738,7 +738,7 @@ export function ClusterExplorer({
             { id: 'helm', label: tHelm('title'), icon: <i className={HELM_ICON} style={{ fontSize: 16 }} /> },
             { id: 'gitops', label: tGitOps('title'), icon: <i className={GITOPS_ICON} style={{ fontSize: 17 }} /> },
             ...(integrations.trivy ? [{ id: 'vulnerabilities', label: tVuln('title'), icon: <i className={VULN_ICON} style={{ fontSize: 17 }} /> }] : []),
-            ...(integrations.kyverno ? [{ id: 'policies', label: tPolicies('title'), icon: <i className={POLICIES_ICON} style={{ fontSize: 17 }} /> }] : []),
+            { id: 'policies', label: tPolicies('title'), icon: <i className={POLICIES_ICON} style={{ fontSize: 17 }} /> },
             ...(integrations.traffic ? [{ id: 'traffic', label: tTraffic('title'), icon: <i className={TRAFFIC_ICON} style={{ fontSize: 17 }} /> }] : []),
             ...(integrations.opencost ? [{ id: 'costs', label: tCosts('title'), icon: <i className={COSTS_ICON} style={{ fontSize: 17 }} /> }] : []),
             ...(canAudit ? [{ id: 'audit', label: tExplorerAudit('nav'), icon: <i className="ri-shield-check-line" style={{ fontSize: 17 }} />, href: `/security/compliance?cluster=${encodeURIComponent(clusterId)}` }] : []),
@@ -829,11 +829,12 @@ export function ClusterExplorer({
             <VulnerabilitiesView clusterId={clusterId} namespace={namespace} refreshTick={overviewTick} />
           )}
 
-          {view === 'policies' && integrations.kyverno && (
+          {view === 'policies' && (
             <PoliciesView
               clusterId={clusterId}
               namespace={namespace}
               clusterWide={clusterWide}
+              kyverno={!!integrations.kyverno}
               namespaces={namespaces}
               refreshTick={overviewTick}
               onOpenResource={(k, item) => { setView(k); setSelected(item) }}

@@ -2421,6 +2421,10 @@ model KubernetesProject {
   quotaCpu    String?                      @map("quota_cpu")
   quotaMemory String?                      @map("quota_memory")
   quotaPods   Int?                         @map("quota_pods")
+  /// Each namespace of the project holds ProxCenter's NetworkPolicy
+  /// `proxcenter-project-isolation`: inbound traffic only from the project's
+  /// namespaces, kube-system and the detected ingress and monitoring ones.
+  networkIsolation Boolean                 @default(false) @map("network_isolation")
   createdBy   String?                      @map("created_by")
   createdAt   DateTime                     @default(now()) @map("created_at")
   updatedAt   DateTime                     @updatedAt @map("updated_at")

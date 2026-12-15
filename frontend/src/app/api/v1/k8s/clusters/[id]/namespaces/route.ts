@@ -15,6 +15,7 @@ import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 import { clusterProjectsChanged } from '@/lib/k8s/userAccess/hooks'
+import { resyncProject } from '@/lib/k8s/projects/network'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -41,7 +42,8 @@ async function creator(id: string, projectId: string | null): Promise<{ ownerOnl
  * quota (plus default requests for the containers that set none). A quota the
  * cluster refuses leaves the namespace created: `quotaError` says why. With
  * `project`, the namespace is created in that project of the cluster: its
- * label, its quota unless one is given (always for a project owner).
+ * label, its quota unless one is given (always for a project owner), and the
+ * project's network isolation (`networkErrors`: the namespaces the cluster refused).
  */
 async function handlePost(req: Request, ctx: Ctx) {
   const { id } = await ctx.params
@@ -70,8 +72,9 @@ async function handlePost(req: Request, ctx: Ctx) {
 
   const cluster = await getClusterWithCredential(tenant.tenantId, id)
   if (!cluster) return NextResponse.json({ error: 'Cluster not found' }, { status: 404 })
+  const input = credToInput({ clusterId: id, credentialVersion: cluster.row.credentialVersion, cred: cluster.credential })
   const r = await createNamespace(
-    credToInput({ clusterId: id, credentialVersion: cluster.row.credentialVersion, cred: cluster.credential }),
+    input,
     spec,
     project ? { project: project.name } : {},
   )
@@ -83,13 +86,15 @@ async function handlePost(req: Request, ctx: Ctx) {
   }
   // The namespace did not exist: a row naming it is left from one deleted outside ProxCenter.
   await forgetNamespace(id, spec.name)
+  let networkErrors: Awaited<ReturnType<typeof resyncProject>> = []
   if (project) {
     await addProjectNamespace(project.id, id, spec.name)
     // The members' personal kubectl accesses reach the new namespace too.
     await clusterProjectsChanged(id)
+    networkErrors = await resyncProject(tenant.tenantId, id, project.id, input, { membershipChanged: true })
   }
-  await audit({ ...auditBase, status: 'success', details: { ...details, quotaError: r.value.quotaError } })
-  return NextResponse.json({ name: spec.name, quotaError: r.value.quotaError }, { status: 201 })
+  await audit({ ...auditBase, status: 'success', details: { ...details, quotaError: r.value.quotaError, networkErrors } })
+  return NextResponse.json({ name: spec.name, quotaError: r.value.quotaError, networkErrors }, { status: 201 })
 }
 
 export const POST = withAudit({ category: 'k8s', resourceType: 'kubernetesNamespace', resourceNameBodyField: 'name' }, withPublicApiGuard("k8s-cluster-namespace-create", handlePost))

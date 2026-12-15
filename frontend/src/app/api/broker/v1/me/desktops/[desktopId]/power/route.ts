@@ -1,11 +1,12 @@
 // POST /broker/v1/me/desktops/{desktopId}/power (roadmap#285): power on or
 // reboot or hard-reset the portal user's own desktop, or sign its Windows user
 // out (logoff, through the QEMU guest agent: the desktop stays on and assigned,
-// its open sessions end logged_off, their streams in 4410). A desktop PVE finds stopped when asked to
-// reboot is started; a stopped desktop asked to reset or to log off is a 409
-// desktop_off (nothing to act on, PVE is not called). Logoff on a desktop that
-// is not Windows is a 409 logoff_unsupported, and 409 agent_unavailable when the
-// guest agent does not answer. Any other desktop is a bare 404.
+// its open sessions end logged_off, their streams in 4410). A desktop PVE finds
+// stopped when asked to reboot is started; a stopped desktop asked to reset or
+// to log off is a 409 desktop_off (nothing to act on, PVE is not called).
+// Logoff on a desktop that is not Windows is a 409 logoff_unsupported, and 409
+// agent_unavailable when the guest agent does not answer. Any other desktop is
+// a bare 404.
 import { setCachedGuestStatus } from '@/lib/cache/inventoryCache'
 import { prisma } from '@/lib/db/prisma'
 import { getConnectionById } from '@/lib/connections/getConnection'

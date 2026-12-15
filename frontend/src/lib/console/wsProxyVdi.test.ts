@@ -100,6 +100,15 @@ describe('closing the streams of a VDI session (one console per desktop)', () =>
     expect(c.closed).toBeNull()
   })
 
+  it('closes in 1012 a session ended for any other reason, like the heartbeat does', () => {
+    const post = vi.fn(async () => ({}))
+    const t = proxy.createVdiTracker({ post, heartbeatMs: 0 })
+    const a = fakeSocket()
+    t.open('vs-x', (code: number, reason: string) => a.close(code, reason))
+    expect(t.closeVdiStreams('vs-x', 'lost')).toBe(1)
+    expect(a.closed).toEqual({ code: 1012, reason: 'lost' })
+  })
+
   it('still counts a closed socket once: its release ends the session once', () => {
     const post = vi.fn(async () => ({}))
     const t = proxy.createVdiTracker({ post, heartbeatMs: 0 })

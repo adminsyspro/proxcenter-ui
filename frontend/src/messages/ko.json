@@ -17385,7 +17385,7 @@
         "lost": "유실됨",
         "replaced": "다른 연결로 대체됨",
         "disconnected": "연결 해제됨",
-        "logged_off": "Windows 로그오프됨"
+        "logged_off": "Windows 세션 닫힘"
       },
       "portal": "포털",
       "detail": {

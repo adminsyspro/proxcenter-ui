@@ -17385,7 +17385,7 @@
         "lost": "丢失",
         "replaced": "已被另一连接取代",
         "disconnected": "已断开",
-        "logged_off": "已注销 Windows"
+        "logged_off": "Windows 会话已注销"
       },
       "portal": "门户",
       "detail": {

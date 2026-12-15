@@ -64,6 +64,9 @@ const auditRoute = await import('../audit/route')
 const prefs = await import('../me/preferences/route')
 const sessions = await import('../me/sessions/route')
 const disconnect = await import('../me/sessions/[sessionId]/disconnect/route')
+const heartbeat = await import('../me/sessions/[sessionId]/heartbeat/route')
+const endRoute = await import('../me/sessions/[sessionId]/end/route')
+const hostKey = await import('../me/sessions/[sessionId]/host-key/route')
 
 // ProxCenter's own schema, which schema.test.ts holds equal to the portal's contract.
 const SCHEMA = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/lib/vdi/broker/broker-v1.schema.json'), 'utf8'))
@@ -1284,5 +1287,155 @@ describe('POST /broker/v1/audit', () => {
     expect(res.status).toBe(429)
     expect(res.headers.get('retry-after')).toMatch(/^\d+$/)
     expect((await send(ev, { portalId: 'portal-b' })).status).toBe(200)
+  })
+})
+
+describe('relayed sessions: heartbeat, end and host key', () => {
+  const FP1 = 'SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8'
+  const FP2 = 'SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+  const long = new Date('2026-12-01T10:00:00Z')
+  const open = async (id: string, vdiUserId: string, over: Record<string, unknown> = {}) => {
+    await prismaTest.vdiSession.create({ data: { id, desktopId: vdiUserId === 'bob' ? 'd2' : 'd1', vdiUserId, portalId: 'portal-a', protocol: 'ssh', startedAt: long, lastSeenAt: long, ...over } as any })
+  }
+  const call = (h: any, id: string, body?: any, o: Opts = {}) => brokerCall(h.POST, { params: { sessionId: id }, method: 'POST', body, ...o })
+
+  beforeEach(async () => {
+    await desktop('d1', 28601, 'in_use', { assignedVdiUserId: 'alice' })
+    await desktop('d2', 28602, 'in_use', { assignedVdiUserId: 'bob' })
+  })
+
+  describe('heartbeat', () => {
+    it('refreshes lastSeenAt of an open session of the caller: 204', async () => {
+      await open('s1', 'alice')
+      const res = await call(heartbeat, 's1')
+      expect(res.status).toBe(204)
+      const row = await prismaTest.vdiSession.findUnique({ where: { id: 's1' } })
+      expect(row!.lastSeenAt.getTime()).toBeGreaterThan(Date.now() - 60_000)
+      expect(row!.endedAt).toBeNull()
+    })
+
+    it('answers 409 session_elsewhere for a session of the caller ended replaced', async () => {
+      await open('s1', 'alice', { endedAt: new Date(), closeReason: 'replaced' })
+      const res = await call(heartbeat, 's1')
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: 'session_elsewhere' })
+    })
+
+    it('answers a bare 404 for another user, unknown, or ended otherwise, even replaced (no existence leak)', async () => {
+      await open('s-bob', 'bob')
+      await open('s-bob-rep', 'bob', { endedAt: new Date(), closeReason: 'replaced' })
+      await open('s-done', 'alice', { endedAt: new Date(), closeReason: 'exit' })
+      for (const id of ['s-bob', 's-bob-rep', 's-done', 'nope']) {
+        const res = await call(heartbeat, id)
+        expect(res.status).toBe(404)
+        expect(await res.json()).toEqual({ error: 'not_found' })
+      }
+      expect((await prismaTest.vdiSession.findUnique({ where: { id: 's-bob' } }))!.lastSeenAt).toEqual(long)
+    })
+
+    it('needs a verified user', async () => {
+      await open('s1', 'alice')
+      expect((await call(heartbeat, 's1', undefined, { usr: null })).status).toBe(401)
+    })
+  })
+
+  describe('end', () => {
+    it('ends the own session with the reported reason, frees the desktop, audits: 204', async () => {
+      await open('s1', 'alice')
+      const res = await call(endRoute, 's1', { reason: 'exit' }, { portalId: 'portal-b' })
+      expect(res.status).toBe(204)
+      expect(await prismaTest.vdiSession.findUnique({ where: { id: 's1' } })).toMatchObject({ closeReason: 'exit', endedAt: expect.any(Date) })
+      expect(await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } })).toMatchObject({ state: 'assigned' })
+      const rows = await auditRows('vdi.session.end')
+      expect(rows).toHaveLength(1)
+      expectActor(rows[0], { portalId: 'portal-b' })
+      expect(rows[0].details).toMatchObject({ sessionId: 's1', reason: 'exit' })
+    })
+
+    it('is 204 again for a session already ended, and keeps the first reason', async () => {
+      await open('s1', 'alice', { endedAt: new Date(), closeReason: 'replaced' })
+      const res = await call(endRoute, 's1', { reason: 'closed' })
+      expect(res.status).toBe(204)
+      expect((await prismaTest.vdiSession.findUnique({ where: { id: 's1' } }))!.closeReason).toBe('replaced')
+    })
+
+    it('answers 400 invalid_input for a reason outside the contract or an extra field', async () => {
+      await open('s1', 'alice')
+      for (const body of [{ reason: 'lost' }, { reason: 'exit', x: 1 }, {}, undefined]) {
+        const res = await call(endRoute, 's1', body)
+        expect(res.status).toBe(400)
+        expect(await res.json()).toEqual({ error: 'invalid_input' })
+      }
+      expect((await prismaTest.vdiSession.findUnique({ where: { id: 's1' } }))!.endedAt).toBeNull()
+    })
+
+    it('answers a bare 404 for a session of another user or an unknown one', async () => {
+      await open('s-bob', 'bob')
+      for (const id of ['s-bob', 'nope']) {
+        const res = await call(endRoute, id, { reason: 'exit' })
+        expect(res.status).toBe(404)
+        expect(await res.json()).toEqual({ error: 'not_found' })
+      }
+      expect((await prismaTest.vdiSession.findUnique({ where: { id: 's-bob' } }))!.endedAt).toBeNull()
+    })
+  })
+
+  describe('host-key', () => {
+    const pinned = async () => (await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } }))!.sshHostKey
+
+    it('pins the first fingerprint and audits it: 204', async () => {
+      await open('s1', 'alice')
+      const res = await call(hostKey, 's1', { fingerprint: FP1 }, { portalId: 'portal-b' })
+      expect(res.status).toBe(204)
+      expect(await pinned()).toBe(FP1)
+      const rows = await auditRows('vdi.desktop.host_key_pin')
+      expect(rows).toHaveLength(1)
+      expectActor(rows[0], { portalId: 'portal-b' })
+      expect(rows[0].details).toMatchObject({ desktopId: 'd1', fingerprint: FP1 })
+    })
+
+    it('is 204 for the same fingerprint again, with no second audit line', async () => {
+      await open('s1', 'alice')
+      await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { sshHostKey: FP1 } })
+      expect((await call(hostKey, 's1', { fingerprint: FP1 })).status).toBe(204)
+      expect(await pinned()).toBe(FP1)
+      expect(await auditRows('vdi.desktop.host_key_pin')).toHaveLength(0)
+    })
+
+    it('answers 409 host_key_pinned for another fingerprint: pin unchanged, warning audit', async () => {
+      await open('s1', 'alice')
+      await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { sshHostKey: FP1 } })
+      const res = await call(hostKey, 's1', { fingerprint: FP2 })
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: 'host_key_pinned' })
+      expect(await pinned()).toBe(FP1)
+      const rows = await auditRows('vdi.desktop.host_key_mismatch')
+      expect(rows).toHaveLength(1)
+      expect(rows[0].status).toBe('warning')
+      expect(rows[0].details).toMatchObject({ desktopId: 'd1', fingerprint: FP2 })
+    })
+
+    it('answers 400 invalid_input for a malformed fingerprint', async () => {
+      await open('s1', 'alice')
+      for (const body of [{ fingerprint: 'SHA256:short' }, { fingerprint: 'MD5:aa' }, {}, undefined]) {
+        const res = await call(hostKey, 's1', body)
+        expect(res.status).toBe(400)
+        expect(await res.json()).toEqual({ error: 'invalid_input' })
+      }
+      expect(await pinned()).toBeNull()
+    })
+
+    it('answers a bare 404 for another user, an ended session, a non ssh session or an unknown one', async () => {
+      await open('s-bob', 'bob')
+      await open('s-done', 'alice', { endedAt: new Date(), closeReason: 'exit' })
+      await open('s-vnc', 'alice', { protocol: 'novnc' })
+      for (const id of ['s-bob', 's-done', 's-vnc', 'nope']) {
+        const res = await call(hostKey, id, { fingerprint: FP1 })
+        expect(res.status).toBe(404)
+        expect(await res.json()).toEqual({ error: 'not_found' })
+      }
+      expect(await pinned()).toBeNull()
+      expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd2' } }))!.sshHostKey).toBeNull()
+    })
   })
 })

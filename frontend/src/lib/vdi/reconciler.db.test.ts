@@ -310,6 +310,31 @@ describe('runVdiPass', () => {
     expect(await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } })).toMatchObject({ state: 'assigned', lastSessionEndAt: NOW })
   })
 
+  it('ends an ssh session 91 s without heartbeat as lost and frees its desktop, but keeps a novnc one of that age', async () => {
+    await seed({ minSize: 2, spareCount: 0 })
+    const { deps, guests } = fakes()
+    guests.set(28601, { node: 'pve1', status: 'running', template: false, name: 'vdi-sales-1' })
+    guests.set(28602, { node: 'pve1', status: 'running', template: false, name: 'vdi-sales-2' })
+    await desktop('d1', 28601, 'in_use', { assignedVdiUserId: 'u1' })
+    await desktop('d2', 28602, 'in_use', { assignedVdiUserId: 'u1' })
+    const stale = new Date(NOW.getTime() - 91_000)
+    const fresh = new Date(NOW.getTime() - 89_000)
+    await prismaTest.vdiSession.create({ data: { id: 's-ssh', desktopId: 'd1', vdiUserId: 'u1', protocol: 'ssh', startedAt: OLD, lastSeenAt: stale } })
+    await prismaTest.vdiSession.create({ data: { id: 's-novnc', desktopId: 'd2', vdiUserId: 'u1', protocol: 'novnc', startedAt: OLD, lastSeenAt: stale } })
+    const r = await runVdiPass(deps)
+    expect(r.closedLost).toBe(1)
+    expect(await prismaTest.vdiSession.findUnique({ where: { id: 's-ssh' } })).toMatchObject({ closeReason: 'lost', endedAt: NOW })
+    expect(await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } })).toMatchObject({ state: 'assigned' })
+    expect(await prismaTest.vdiSession.findUnique({ where: { id: 's-novnc' } })).toMatchObject({ endedAt: null })
+    expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd2' } }))?.state).toBe('in_use')
+    // An rdp session follows the same rule, and a heartbeat 89 s old keeps an ssh one.
+    await prismaTest.vdiSession.update({ where: { id: 's-novnc' }, data: { protocol: 'rdp' } })
+    await prismaTest.vdiSession.create({ data: { id: 's-ssh2', desktopId: 'd1', vdiUserId: 'u1', protocol: 'ssh', startedAt: OLD, lastSeenAt: fresh } })
+    await runVdiPass(deps)
+    expect(await prismaTest.vdiSession.findUnique({ where: { id: 's-novnc' } })).toMatchObject({ closeReason: 'lost' })
+    expect(await prismaTest.vdiSession.findUnique({ where: { id: 's-ssh2' } })).toMatchObject({ endedAt: null })
+  })
+
   describe('deleting desktop missing from the inventory cache', () => {
     const vm = { node: 'pve2', status: 'stopped', template: false, name: 'vdi-sales-1' }
     const setup = async (live: { node: string; name: string } | null | Error) => {

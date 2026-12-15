@@ -239,6 +239,8 @@ export type AuditAction =
   | "vdi.desktop.retry"
   | "vdi.desktop.delete"
   | "vdi.desktop.power"
+  | "vdi.desktop.host_key_pin"
+  | "vdi.desktop.host_key_mismatch"
   | "vdi.desktop.provision"
   | "vdi.session.start"
   | "vdi.session.end"

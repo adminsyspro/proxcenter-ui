@@ -35,6 +35,9 @@ export const VDI_RECONCILER_INITIAL_DELAY_MS = 20_000
 export const VDI_RECONCILER_LEASE_TTL_MS = 3 * 60_000
 /** A session ws-proxy has not reported for this long is closed as lost. */
 export const VDI_SESSION_LOST_AFTER_MS = 3 * 60_000
+/** A session the portal relays itself (ssh, rdp) is kept alive by its heartbeat, every 30 s: lost after this. */
+export const VDI_RELAYED_SESSION_LOST_AFTER_MS = 90_000
+export const VDI_RELAYED_PROTOCOLS: readonly string[] = ["ssh", "rdp"]
 /** PVE writes scheduled per node and per pass. */
 export const MAX_JOBS_PER_NODE = 20
 /** A refused pool is not tried again before this, unless its settings change. */
@@ -133,7 +136,13 @@ const isOurs = (d: Pick<VdiDesktop, "vmid" | "name">, guests: Guests) => guests.
 async function closeLostSessions(pass: Pass): Promise<number> {
   const { now } = pass
   const lost = await prisma.vdiSession.findMany({
-    where: { endedAt: null, lastSeenAt: { lt: new Date(now.getTime() - VDI_SESSION_LOST_AFTER_MS) } },
+    where: {
+      endedAt: null,
+      OR: [
+        { protocol: { in: [...VDI_RELAYED_PROTOCOLS] }, lastSeenAt: { lt: new Date(now.getTime() - VDI_RELAYED_SESSION_LOST_AFTER_MS) } },
+        { protocol: { notIn: [...VDI_RELAYED_PROTOCOLS] }, lastSeenAt: { lt: new Date(now.getTime() - VDI_SESSION_LOST_AFTER_MS) } },
+      ],
+    },
     include: { desktop: { include: { pool: { select: { tenantId: true } } } } },
   })
   let closed = 0

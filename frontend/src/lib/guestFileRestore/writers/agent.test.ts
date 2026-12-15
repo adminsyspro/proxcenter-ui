@@ -100,6 +100,46 @@ describe('agentExec', () => {
     expect(calls()[1].path).toBe('/nodes/pve1/qemu/9990/agent/exec-status?pid=42')
   })
 
+  it('polls again when the agent is too busy to answer exec-status in time (a Windows sign-out)', async () => {
+    let polls = 0
+    pveFetchMock.mockImplementation(async (_c: any, path: string) => {
+      if (path.endsWith('/agent/exec')) return { pid: 5372 }
+      polls += 1
+      if (polls === 1) throw new Error(`PVE 500 /nodes/pve1/qemu/9990/agent/exec-status?pid=5372: {"message":"VM 9990 qga command 'guest-exec-status' failed - got timeout\\n","data":null}`)
+      return { exited: 1, exitcode: 0, 'out-data': '1\r\n' }
+    })
+    const res = await agentExec(target, ['powershell.exe'], undefined, new AbortController().signal)
+    expect(res).toEqual({ exitcode: 0, out: '1\r\n', err: '', truncated: false })
+    expect(polls).toBe(2)
+  })
+
+  it('gives up on a busy agent at the deadline, with the agent\'s own error', async () => {
+    let now = 1_000_000
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    _impl.sleep = async (ms: number) => { now += ms }
+    pveFetchMock.mockImplementation(async (_c: any, path: string) => {
+      if (path.endsWith('/agent/exec')) return { pid: 7 }
+      now += 3000
+      throw new Error("PVE 500 /agent/exec-status?pid=7: VM 9990 qga command 'guest-exec-status' failed - got timeout")
+    })
+    try {
+      await expect(agentExec(target, ['true'], undefined, new AbortController().signal, 10_000)).rejects.toMatchObject({ message: expect.stringContaining('got timeout'), fatal: true })
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('still fails at once when the agent stops while the command runs', async () => {
+    let polls = 0
+    pveFetchMock.mockImplementation(async (_c: any, path: string) => {
+      if (path.endsWith('/agent/exec')) return { pid: 8 }
+      polls += 1
+      throw new Error('PVE 500 /agent/exec-status?pid=8: QEMU guest agent is not running')
+    })
+    await expect(agentExec(target, ['true'], undefined, new AbortController().signal)).rejects.toMatchObject({ fatal: true })
+    expect(polls).toBe(1)
+  })
+
   it('reports a stopped agent as fatal', async () => {
     pveFetchMock.mockRejectedValue(new Error('PVE 500 /agent/exec: QEMU guest agent is not running'))
     await expect(agentExec(target, ['true'], undefined, new AbortController().signal)).rejects.toMatchObject({ fatal: true })

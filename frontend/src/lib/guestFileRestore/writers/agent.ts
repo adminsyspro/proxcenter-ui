@@ -55,6 +55,9 @@ function agentPath(t: AgentTarget, cmd: string): string {
 
 const FATAL_RE = /guest agent is not running|not running|no qemu guest agent|timed out|timeout|econn|ehostunreach|enotfound|aborted|cancel/i
 
+/** QEMU's answer when the guest agent did not reply in time: the agent is there, only slow. */
+const BUSY_AGENT_RE = /qga command '[\w-]+' failed - got timeout/i
+
 function classify(err: unknown): GuestWriterError {
   if (err instanceof GuestWriterError) return err
   const msg = errorMessage(err)
@@ -92,7 +95,13 @@ export async function agentExec(
     try {
       status = await pveFetch<any>(target.conn, agentPath(target, `exec-status?pid=${pid}`), { signal })
     } catch (err) {
-      throw classify(err)
+      // The command runs: an agent too busy to answer in time (QEMU's "got
+      // timeout", as during a Windows sign-out) is asked again until the
+      // deadline. Any other failure, such as a stopped agent, ends it at once.
+      if (!BUSY_AGENT_RE.test(errorMessage(err)) || Date.now() > deadline) throw classify(err)
+      await _impl.sleep(delay, signal)
+      delay = Math.min(1000, delay * 2)
+      continue
     }
     if (status?.exited) {
       return {

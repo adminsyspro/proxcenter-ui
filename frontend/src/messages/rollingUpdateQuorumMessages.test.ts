@@ -6,8 +6,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 // The codes the orchestrator sends and the wizard translates. A code the
 // wizard claims to know but a locale does not declare renders as the key
@@ -19,7 +20,7 @@ const FINDING_PLACEHOLDERS: Record<string, string[]> = {
   qdevice_offline: [],
 }
 
-describe('rolling update quorum pre-flight i18n parity across the 6 served locales', () => {
+describe('rolling update quorum pre-flight i18n parity across the 7 served locales', () => {
   for (const [locale, messages] of Object.entries(locales)) {
     for (const [code, placeholders] of Object.entries(FINDING_PLACEHOLDERS)) {
       it(`${locale} declares updates.finding.${code} with its values`, () => {

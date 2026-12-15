@@ -6,6 +6,7 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
 /*
    roadmap#188: the action cards and plans of the assistant widget, in the six
@@ -13,7 +14,7 @@ import zhCN from './zh-CN.json'
    shows its raw path on the card.
 */
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 const PLACEHOLDERS: Record<string, string[]> = {
   confirmTitle: ['{action}'],
@@ -34,7 +35,7 @@ const flatten = (block: Record<string, unknown>, prefix = ''): Record<string, un
 
 const reference = Object.keys(flatten(en.ai.actions)).sort()
 
-describe('AI actions (roadmap#188) i18n parity across the 6 served locales', () => {
+describe('AI actions (roadmap#188) i18n parity across the 7 served locales', () => {
   it('names a title for every kind and an effect for every disruptive one', () => {
     for (const key of [
       'title.snapshot', 'title.start', 'title.shutdown', 'title.reboot', 'title.migrate', 'title.drsApply',

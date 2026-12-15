@@ -281,7 +281,9 @@
     "moveUp": "위로 이동",
     "moveDown": "아래로 이동",
     "jumpToLatest": "최신 로그로 이동",
-    "displayedRows": "{count}개 중 {from}-{to}"
+    "displayedRows": "{count}개 중 {from}-{to}",
+    "clear": "지우기",
+    "group": "그룹"
   },
   "whatsNew": {
     "title": "새로운 기능",
@@ -2620,7 +2622,8 @@
       }
     },
     "pbsUpdatesUpgradeSshHint": "ProxCenter에서 업데이트를 설치하려면 이 연결에 SSH를 활성화하세요(설정 > 연결).",
-    "storageSnippetsHint": "Proxmox API로는 snippet을 보낼 수 없습니다. 노드에서 이 스토리지의 snippets 폴더에 파일을 두세요 (local의 경우: /var/lib/vz/snippets)."
+    "storageSnippetsHint": "Proxmox API로는 snippet을 보낼 수 없습니다. 노드에서 이 스토리지의 snippets 폴더에 파일을 두세요 (local의 경우: /var/lib/vz/snippets).",
+    "comment": "설명"
   },
   "inventoryPage": {
     "newTag": "새 태그...",
@@ -2984,6 +2987,19 @@
       "copyProbeFailed": "{node}에서 {device} {address}(호스트 {host})를 확인할 수 없습니다: {error}",
       "copyNoNode": "{vm}의 복사 네트워크에 연결할 수 있는 대상 노드가 없습니다: {device} {address}(호스트 {host})",
       "copyVcenterUnreachable": "{node}에서 vCenter {host}의 포트 443에 연결할 수 없습니다. 노드의 VDDK가 이 포트로 로그인합니다. 노드에서 vCenter로 가는 경로와 방화벽을 여십시오.",
+      "coldSourceChecking": "{node}이(가) 원본 디스크를 다운로드하는 주소에 연결되는지 확인하는 중…",
+      "coldSourceOk": "{node}이(가) 원본 디스크를 다운로드하는 주소({endpoints})에 연결됩니다.",
+      "coldSourceBlocked": "{node}이(가) 원본 디스크를 다운로드하는 {endpoints}에 연결할 수 없습니다. 다운로드는 ProxCenter가 아니라 Proxmox 노드에서 실행됩니다. vCenter 쪽(호스팅된 vCenter의 경우 허용 IP 목록)과 그 사이의 모든 방화벽에서 노드의 IP를 허용하세요.",
+      "coldSourceUnresolved": "{host} (노드에서 이름을 확인할 수 없음)",
+      "coldSourceError": "{node}에서 원본 디스크를 다운로드하는 주소를 테스트할 수 없습니다: {error}. 마이그레이션이 다운로드 전에 다시 테스트합니다.",
+      "coldSourceBatchChecking": "대상 노드가 원본 디스크를 다운로드하는 주소에 연결되는지 확인하는 중…",
+      "coldSourceBatchBlocked": "{node}이(가) {vms}의 디스크를 다운로드하는 {endpoints}에 연결할 수 없습니다. 다운로드는 ProxCenter가 아니라 Proxmox 노드에서 실행됩니다. vCenter 쪽(호스팅된 vCenter의 경우 허용 IP 목록)과 그 사이의 모든 방화벽에서 노드의 IP를 허용하세요.",
+      "copyHostedCloudHint": "노드가 vCenter에는 연결되지만 ESXi 호스트에는 연결되지 않습니다. 외부에서 호스트에 접근할 수 없는 호스팅된 vCenter와 같은 경우입니다. vCenter를 통해 다운로드하는 오프라인 마이그레이션을 사용하세요.",
+      "warmPrereqCopy": "원본 네트워크",
+      "warmPrereqCopyReady": "{address} 포트 {ports}에서 연결 가능",
+      "warmPrereqTitleBlocked": "{node}에서 이 웜 마이그레이션을 실행할 수 없습니다",
+      "warmPrereqCopyUnreachable": "노드에서 연결할 수 없음: {items}",
+      "warmPrereqCopyProbeFailed": "확인할 수 없음: {error}",
       "copyVcenterUnresolved": "{node}에서 vCenter 이름 {host}을(를) 확인할 수 없습니다. 노드의 VDDK가 이 vCenter에 로그인합니다. 노드의 DNS 또는 /etc/hosts에 추가하십시오.",
       "copyNoNodeVcenterUnreachable": "{vm} 복사에 필요한 vCenter {host}의 포트 443에 연결할 수 있는 대상 노드가 없습니다",
       "copyNoNodeVcenterUnresolved": "{vm} 복사에 필요한 vCenter 이름 {host}을(를) 확인할 수 있는 대상 노드가 없습니다",
@@ -8376,7 +8392,8 @@
     "notFound": "찾을 수 없음",
     "pageNotFound": "페이지를 찾을 수 없음",
     "httpError": "오류 {status}",
-    "connectionLicenseExcluded": "이 클러스터는 라이선스 범위 밖에 있습니다. ProxCenter는 이 클러스터의 모든 변경을 거부합니다."
+    "connectionLicenseExcluded": "이 클러스터는 라이선스 범위 밖에 있습니다. ProxCenter는 이 클러스터의 모든 변경을 거부합니다.",
+    "genericError": "오류가 발생했습니다"
   },
   "errorPages": {
     "401": {
@@ -12100,6 +12117,7 @@
     "groupByZone": "영역"
   },
   "vdc": {
+    "standardStorage": "표준 스토리지",
     "catalogGrantTitle": "카탈로그",
     "catalogGrantHint": "공급자의 사용자 지정 이미지와 블루프린트를 이 vDC에 부여합니다. 테넌트는 카탈로그에서 이를 보고 이 vDC에서만 배포할 수 있습니다. 모든 테넌트에 공유된 항목은 참고용으로 표시됩니다.",
     "catalogGrantImages": "사용자 지정 이미지",
@@ -12703,7 +12721,7 @@
     "subnetReadOnly": "CIDR과 게이트웨이는 생성 후 변경할 수 없습니다",
     "fwOn": "켜짐",
     "fwOff": "꺼짐",
-    "errorInvalidName": "잘못된 이름입니다. ^[a-z][a-z0-9]{0,14}$ 패턴과 일치해야 합니다 (예: prodlan, dmz, app1).",
+    "errorInvalidName": "잘못된 이름입니다. 영문 소문자, 숫자, 하이픈만 사용하고 문자로 시작해야 하며 최대 20자입니다 (예: prodlan, dmz, app1).",
     "deleteVnetTitle": "VNet 삭제",
     "deleteVnetConfirm": "VNet \"{name}\"을(를) 삭제하시겠습니까?",
     "deleteVnetHint": "VNet에 연결된 NIC가 없어야 합니다. VM이 아직 사용 중이면 삭제가 거부됩니다.",

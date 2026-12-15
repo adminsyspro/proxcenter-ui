@@ -12,7 +12,7 @@ import type { NextRequest } from "next/server"
 
 import { getToken } from "next-auth/jwt"
 
-import { defaultLocale, locales } from "@/i18n/config"
+import { defaultLocale, locales, matchAcceptLanguage } from "@/i18n/config"
 import { allowHeaderForPath, matchPublicApiPath } from "@/lib/api-tokens/allowlist"
 import { sessionCookieName } from "@/lib/auth/cookies"
 import { isPastAbsoluteCap } from "@/lib/auth/durations"
@@ -207,29 +207,7 @@ const STATIC_FILE_EXT =
 
 // Detect locale from Accept-Language header
 function getLocaleFromHeader(request: NextRequest): string {
-  const acceptLanguage = request.headers.get('accept-language')
-
-  if (!acceptLanguage) return defaultLocale
-
-  // Parse Accept-Language header
-  const browserLocales = acceptLanguage
-    .split(',')
-    .map(l => l.split(';')[0].trim())
-
-  for (const bl of browserLocales) {
-    // Try exact match first (e.g. zh-CN)
-    const exact = locales.find(loc => loc.toLowerCase() === bl.toLowerCase())
-
-    if (exact) return exact
-
-    // Fallback to 2-letter prefix match (e.g. fr-FR -> fr)
-    const prefix = bl.substring(0, 2).toLowerCase()
-    const prefixMatch = locales.find(loc => loc.toLowerCase() === prefix)
-
-    if (prefixMatch) return prefixMatch
-  }
-
-  return defaultLocale
+  return matchAcceptLanguage(request.headers.get('accept-language')) ?? defaultLocale
 }
 
 // Get locale from cookie or header

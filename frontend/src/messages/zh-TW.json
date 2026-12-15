@@ -281,7 +281,9 @@
     "moveUp": "上移",
     "moveDown": "下移",
     "jumpToLatest": "跳至最新記錄",
-    "displayedRows": "{from}-{to}，共 {count} 列"
+    "displayedRows": "{from}-{to}，共 {count} 列",
+    "clear": "清除",
+    "group": "群組"
   },
   "whatsNew": {
     "title": "最新功能",
@@ -2620,7 +2622,8 @@
       }
     },
     "pbsUpdatesUpgradeSshHint": "在此連線上啟用 SSH（設定 > 連線），即可從 ProxCenter 安裝更新。",
-    "storageSnippetsHint": "Snippets 無法透過 Proxmox API 傳送：請將檔案放在節點上此儲存的 snippets 資料夾中（local 為：/var/lib/vz/snippets）。"
+    "storageSnippetsHint": "Snippets 無法透過 Proxmox API 傳送：請將檔案放在節點上此儲存的 snippets 資料夾中（local 為：/var/lib/vz/snippets）。",
+    "comment": "備註"
   },
   "inventoryPage": {
     "newTag": "新標籤...",
@@ -8389,7 +8392,8 @@
     "notFound": "找不到",
     "pageNotFound": "找不到頁面",
     "httpError": "錯誤 {status}",
-    "connectionLicenseExcluded": "此叢集不在授權範圍內：ProxCenter 拒絕對其做任何變更。"
+    "connectionLicenseExcluded": "此叢集不在授權範圍內：ProxCenter 拒絕對其做任何變更。",
+    "genericError": "發生錯誤"
   },
   "errorPages": {
     "401": {

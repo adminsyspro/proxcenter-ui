@@ -281,7 +281,9 @@
     "moveUp": "上移",
     "moveDown": "下移",
     "jumpToLatest": "跳到最新",
-    "displayedRows": "第 {from}-{to} 条，共 {count} 条"
+    "displayedRows": "第 {from}-{to} 条，共 {count} 条",
+    "clear": "清除",
+    "group": "组"
   },
   "whatsNew": {
     "title": "最新动态",
@@ -758,8 +760,6 @@
       "storagePools": "存储",
       "cephStatus": "Ceph 状态",
       "storageLatency": "存储延迟",
-      "zerotrustScore": "零信任概览",
-      "zerotrustSecuritygroups": "安全组",
       "vmStatusWaffle": "客户机状态（华夫图）",
       "resourceTrends": "资源趋势",
       "infraGlobalChart": "基础设施 CPU/RAM",
@@ -797,8 +797,6 @@
       "storagePools": "PVE 存储列表",
       "cephStatus": "Ceph 集群状态",
       "storageLatency": "按存储统计的虚拟机磁盘延迟，最慢的优先 (Enterprise)",
-      "zerotrustScore": "按集群的安全评分（防火墙 + 策略）",
-      "zerotrustSecuritygroups": "按集群的安全组列表",
       "vmStatusWaffle": "按集群和状态的客户机华夫图",
       "resourceTrends": "1小时、24小时或7天的 CPU/RAM 变化趋势",
       "infraGlobalChart": "所有基础设施中每个节点的 CPU/RAM",
@@ -2624,7 +2622,8 @@
       }
     },
     "pbsUpdatesUpgradeSshHint": "在此连接上启用 SSH（设置 > 连接），即可从 ProxCenter 安装更新。",
-    "storageSnippetsHint": "无法通过 Proxmox API 上传 snippet：请将文件放到节点上该存储的 snippets 文件夹中（local 为 /var/lib/vz/snippets）。"
+    "storageSnippetsHint": "无法通过 Proxmox API 上传 snippet：请将文件放到节点上该存储的 snippets 文件夹中（local 为 /var/lib/vz/snippets）。",
+    "comment": "备注"
   },
   "inventoryPage": {
     "newTag": "新标签...",
@@ -2987,6 +2986,23 @@
       "copyUnreachable": "{node} 无法通过端口 {ports} 访问 {device} {address}（主机 {host}）",
       "copyProbeFailed": "{node} 无法探测 {device} {address}（主机 {host}）：{error}",
       "copyNoNode": "没有目标节点能访问 {vm} 的复制网络：{device} {address}（主机 {host}）",
+      "copyVcenterUnreachable": "{node} 无法通过 443 端口访问 vCenter {host}，节点上的 VDDK 需要登录该 vCenter。请打通从节点到 vCenter 的路由和防火墙。",
+      "coldSourceChecking": "正在检查 {node} 能否访问下载源磁盘的地址…",
+      "coldSourceOk": "{node} 可以访问下载源磁盘的地址（{endpoints}）。",
+      "coldSourceBlocked": "{node} 无法访问下载源磁盘的 {endpoints}。下载在 Proxmox 节点上运行，而不是在 ProxCenter 上：请在 vCenter 一侧（托管的 vCenter 则为其允许的 IP）以及中间的每个防火墙上放行该节点的 IP。",
+      "coldSourceUnresolved": "{host}（节点上无法解析该名称）",
+      "coldSourceError": "无法从 {node} 测试下载源磁盘的地址：{error}。迁移会在下载前再次测试。",
+      "coldSourceBatchChecking": "正在检查目标节点能否访问下载源磁盘的地址…",
+      "coldSourceBatchBlocked": "{node} 无法访问下载 {vms} 磁盘的 {endpoints}。下载在 Proxmox 节点上运行，而不是在 ProxCenter 上：请在 vCenter 一侧（托管的 vCenter 则为其允许的 IP）以及中间的每个防火墙上放行该节点的 IP。",
+      "copyHostedCloudHint": "节点可以访问 vCenter，但无法访问其 ESXi 主机，例如主机无法从外部访问的托管 vCenter：请使用离线迁移，它通过 vCenter 下载。",
+      "warmPrereqCopy": "源网络",
+      "warmPrereqCopyReady": "{address} 的 {ports} 端口可访问",
+      "warmPrereqTitleBlocked": "{node} 无法执行此热迁移",
+      "warmPrereqCopyUnreachable": "节点无法访问：{items}",
+      "warmPrereqCopyProbeFailed": "无法探测：{error}",
+      "copyVcenterUnresolved": "{node} 无法解析 vCenter 名称 {host}，节点上的 VDDK 需要登录该 vCenter。请将其添加到节点的 DNS 或 /etc/hosts。",
+      "copyNoNodeVcenterUnreachable": "没有目标节点能通过 443 端口访问 vCenter {host}，复制 {vm} 需要此访问",
+      "copyNoNodeVcenterUnresolved": "没有目标节点能解析 vCenter 名称 {host}，复制 {vm} 需要此解析",
       "copyOnlyNodes": "{vm} → 仅 {nodes}（{excluded} 无法访问其复制网络）",
       "liveThroughput": "吞吐量",
       "liveThroughputRange": "时间范围",
@@ -8376,7 +8392,8 @@
     "notFound": "未找到",
     "pageNotFound": "页面未找到",
     "httpError": "错误 {status}",
-    "connectionLicenseExcluded": "此集群不在许可范围内：ProxCenter 拒绝对其进行任何更改。"
+    "connectionLicenseExcluded": "此集群不在许可范围内：ProxCenter 拒绝对其进行任何更改。",
+    "genericError": "发生错误"
   },
   "errorPages": {
     "401": {
@@ -12207,7 +12224,7 @@
     "subnetReadOnly": "创建后无法修改 CIDR 和网关",
     "fwOn": "开",
     "fwOff": "关",
-    "errorInvalidName": "名称无效。必须匹配 ^[a-z][a-z0-9]{0,14}$（例如 prodlan、dmz、app1）。",
+    "errorInvalidName": "名称无效。只能使用小写字母、数字和连字符，以字母开头，最多 20 个字符（例如 prodlan、dmz、app1）。",
     "deleteVnetTitle": "删除 VNet",
     "deleteVnetConfirm": "确定要删除 VNet \"{name}\" 吗？",
     "deleteVnetHint": "VNet 不能连接任何 NIC。如果仍有 VM 使用它，删除将被拒绝。",

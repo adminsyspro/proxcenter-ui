@@ -9,11 +9,12 @@ import es from '@/messages/es.json'
 import fr from '@/messages/fr.json'
 import ko from '@/messages/ko.json'
 import zhCN from '@/messages/zh-CN.json'
+import zhTW from '@/messages/zh-TW.json'
 
 import { CLUSTER_DRIFT_KINDS, DRIFT_KINDS, canIgnoreDrift, clusterDriftSubject, driftKey, driftLabel } from './driftLabels'
 import { KIND_CHIP } from './DriftRow'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 const translator = (locale: string) =>
   createTranslator({ locale, messages: locales[locale], namespace: 'microsegPilot.drifts.kind' }) as unknown as (k: string, v?: Record<string, string | number>) => string
@@ -59,7 +60,7 @@ const SAMPLES: MicrosegDrift[] = [
 ]
 
 describe('driftLabel', () => {
-  it('labels every drift kind with a title and a detail, in the 6 locales', () => {
+  it('labels every drift kind with a title and a detail, in the 7 locales', () => {
     expect(new Set(SAMPLES.map(s => s.kind))).toEqual(new Set(DRIFT_KINDS))
     for (const locale of Object.keys(locales)) {
       const t = translator(locale)
@@ -74,7 +75,7 @@ describe('driftLabel', () => {
     }
   })
 
-  it('has a group header label for every drift kind, in the 6 locales, without an em-dash in French', () => {
+  it('has a group header label for every drift kind, in the 7 locales, without an em-dash in French', () => {
     for (const locale of Object.keys(locales)) {
       const groups = locales[locale].microsegPilot.drifts.groups as Record<string, string>
       for (const kind of DRIFT_KINDS) {
@@ -169,7 +170,7 @@ describe('IP filter drifts', () => {
   const t = translator('en')
   const by = (kind: string) => SAMPLES.filter(d => d.kind === kind)
 
-  it('knows the six kinds, each with its chip in the 6 locales', () => {
+  it('knows the six kinds, each with its chip in the 7 locales', () => {
     for (const kind of ['ipfilter_off', 'ipfilter_list_changed', 'ipfilter_no_address', 'ipfilter_address_held', 'ipfilter_manual', 'unzoned_same_network', 'self_rule_skipped']) {
       expect(DRIFT_KINDS as readonly string[]).toContain(kind)
       expect(KIND_CHIP[kind], kind).toBeTruthy()
@@ -211,7 +212,7 @@ describe('IP filter drifts', () => {
     expect(label.fix).toBe('assign')
   })
 
-  it('says ProxCenter\'s own VM matches an assignment rule and is not placed, in the 6 locales, with a fix that opens the rules', () => {
+  it('says ProxCenter\'s own VM matches an assignment rule and is not placed, in the 7 locales, with a fix that opens the rules', () => {
     const d = by('self_rule_skipped')[0]
     const label = driftLabel(d, t)
     expect(label.title).toBe('ProxCenter VM matches an assignment rule')
@@ -328,7 +329,7 @@ describe('drifts of the clusters of a shared policy', () => {
     expect(driftLabel(SAMPLES[4], t).note).toBeNull()
   })
 
-  it('labels both kinds in the 6 locales, with their group header and chip', () => {
+  it('labels both kinds in the 7 locales, with their group header and chip', () => {
     for (const locale of Object.keys(locales)) {
       const tl = translator(locale)
       for (const drift of [peer, held, { ...peer, object: 'c9' }]) {
@@ -383,7 +384,7 @@ describe('drifts about a firewall that filters nothing', () => {
     expect(CLUSTER_DRIFT_KINDS).toContain('firewall_service_stopped')
   })
 
-  it('is labelled in the 6 locales without a placeholder left', () => {
+  it('is labelled in the 7 locales without a placeholder left', () => {
     for (const locale of Object.keys(locales)) {
       const tl = translator(locale)
       for (const drift of [off, service, { ...off, object: 'c9' }]) {

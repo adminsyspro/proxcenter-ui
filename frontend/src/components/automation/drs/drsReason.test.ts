@@ -7,10 +7,11 @@ import es from '@/messages/es.json'
 import fr from '@/messages/fr.json'
 import ko from '@/messages/ko.json'
 import zhCN from '@/messages/zh-CN.json'
+import zhTW from '@/messages/zh-TW.json'
 
 import { drsReasonText, pinnedReasonText } from './drsReason'
 
-const LOCALES = { en, fr, de, es, ko, 'zh-CN': zhCN } as Record<string, any>
+const LOCALES = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW } as Record<string, any>
 
 const translator = (locale: string) => createTranslator({ locale, messages: LOCALES[locale] }) as unknown as
   (key: string, values?: Record<string, string | number>) => string

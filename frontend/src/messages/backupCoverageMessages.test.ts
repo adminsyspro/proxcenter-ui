@@ -6,8 +6,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 const REASONS = ['no_job', 'not_selected', 'excluded', 'other_node', 'disabled_job']
 
@@ -64,7 +65,7 @@ const PLACEHOLDERS: Record<string, string[]> = {
 
 const REFUSALS: Record<string, string[]> = { pool: ['{pool}'], other_node: ['{node}'], already: [], no_selection: [] }
 
-describe('Backup coverage (roadmap#48) i18n parity across the 6 served locales', () => {
+describe('Backup coverage (roadmap#48) i18n parity across the 7 served locales', () => {
   for (const [locale, messages] of Object.entries(locales)) {
     const coverage = messages?.backups?.coverage
 

@@ -134,6 +134,20 @@ describe('getRequestLocale', () => {
     await expect(getRequestLocale()).resolves.toBe('zh-TW')
   })
 
+  it('routes Hong Kong and Hant browsers to Traditional Chinese, bare zh to Simplified', async () => {
+    acceptLanguage = 'zh-HK,zh;q=0.9'
+
+    await expect(getRequestLocale()).resolves.toBe('zh-TW')
+
+    acceptLanguage = 'zh-Hant-TW'
+
+    await expect(getRequestLocale()).resolves.toBe('zh-TW')
+
+    acceptLanguage = 'zh'
+
+    await expect(getRequestLocale()).resolves.toBe('zh-CN')
+  })
+
   it('skips languages ProxCenter does not ship', async () => {
     acceptLanguage = 'it-IT,it;q=0.9,fr;q=0.7'
 

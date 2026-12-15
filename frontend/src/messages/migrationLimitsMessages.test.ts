@@ -6,9 +6,10 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
 // ui#1332: the bulk migration limits of a connection and the caption of the bulk dialog.
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 const settingsKeys = [
   'migrationLimits', 'migrationLimitsTargetInfo', 'migrationLimitsSourceInfo', 'migrationMaxParallel',
   'migrationMaxPerNode', 'migrationMaxPerSourceHost', 'migrationLimitsTargetCaption', 'migrationLimitsSourceCaption',

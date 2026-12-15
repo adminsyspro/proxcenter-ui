@@ -1,7 +1,7 @@
 /**
  * The Emergency DR tab became one table with a summary line per plan, which it
  * opens and folds, and a menu for the plan actions. Every string those controls
- * render must exist in the 6 served locales, or the panic screen falls back to
+ * render must exist in the 7 served locales, or the panic screen falls back to
  * raw key paths in the middle of a disaster.
  */
 
@@ -13,8 +13,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 const requiredKeys = [
   'siteRecovery.emergencyDR.colGuest',
@@ -31,7 +32,7 @@ function get(messages: any, path: string): unknown {
   return path.split('.').reduce((node, key) => (node ? node[key] : undefined), messages)
 }
 
-describe('Emergency DR single-table layout i18n parity across the 6 served locales', () => {
+describe('Emergency DR single-table layout i18n parity across the 7 served locales', () => {
   for (const [locale, messages] of Object.entries(locales)) {
     it(`${locale} declares every key of the plan summary line and its menu`, () => {
       for (const key of requiredKeys) {

@@ -39,3 +39,44 @@ export const localeCountryCodes: Record<Locale, string> = {
   ko: 'KR',
   es: 'ES',
 }
+
+// Chinese has two shipped locales, so a bare "zh" or a region the UI has no
+// file for must be routed by script: Traditional for Hant and for Taiwan,
+// Hong Kong and Macau, Simplified for everything else.
+const traditionalChineseRegions = new Set(['tw', 'hk', 'mo'])
+
+function chineseLocale(subtags: string[]): Locale {
+  if (subtags.includes('hans')) return 'zh-CN'
+  if (subtags.includes('hant')) return 'zh-TW'
+
+  return subtags.some(tag => traditionalChineseRegions.has(tag)) ? 'zh-TW' : 'zh-CN'
+}
+
+/**
+ * First locale of an Accept-Language header that ProxCenter ships, or
+ * undefined when none matches. Exact tag first, then Chinese by script or
+ * region, then the two-letter language ("fr-FR" -> "fr"). Single source for
+ * the proxy, the next-intl request config and the AI routes, so the UI and
+ * an AI answer never resolve the same browser to two languages.
+ */
+export function matchAcceptLanguage(header: string | null | undefined): Locale | undefined {
+  if (!header) return undefined
+
+  for (const entry of header.split(',').map(part => part.split(';')[0].trim().toLowerCase())) {
+    if (!entry || entry === '*') continue
+
+    const exact = locales.find(loc => loc.toLowerCase() === entry)
+
+    if (exact) return exact
+
+    const subtags = entry.split(/[-_]/)
+
+    if (subtags[0] === 'zh') return chineseLocale(subtags.slice(1))
+
+    const prefixMatch = locales.find(loc => loc.toLowerCase() === subtags[0])
+
+    if (prefixMatch) return prefixMatch
+  }
+
+  return undefined
+}

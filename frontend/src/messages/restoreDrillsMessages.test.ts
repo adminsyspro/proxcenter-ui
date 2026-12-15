@@ -8,8 +8,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 /** Every leaf of an object, as dotted paths. */
 function leaves(obj: Record<string, unknown>, prefix = ''): string[] {
@@ -52,7 +53,7 @@ const PLACEHOLDERS: Record<string, string[]> = {
 
 const reference = leaves(en.backups.restoreDrills)
 
-describe('Restore drills (roadmap#35) i18n parity across the 6 served locales', () => {
+describe('Restore drills (roadmap#35) i18n parity across the 7 served locales', () => {
   it('names every preflight check, stage and stage status in English', () => {
     for (const key of PREFLIGHT_CHECK_KEYS) expect(reference).toContain(`checks.${key}`)
     for (const key of DRILL_STAGE_KEYS) expect(reference).toContain(`stages.${key}`)

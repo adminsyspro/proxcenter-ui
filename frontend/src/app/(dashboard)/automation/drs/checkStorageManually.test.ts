@@ -14,8 +14,9 @@ import es from '@/messages/es.json'
 import fr from '@/messages/fr.json'
 import ko from '@/messages/ko.json'
 import zhCN from '@/messages/zh-CN.json'
+import zhTW from '@/messages/zh-TW.json'
 
-const LOCALES = { en, fr, de, es, ko, 'zh-CN': zhCN } as Record<string, any>
+const LOCALES = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW } as Record<string, any>
 const KEY = 'drsPage.checkStorageManually'
 const HOSTILE_NODE = '<img src=x onerror=alert(1)>'
 

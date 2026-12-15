@@ -4,6 +4,7 @@ import en from './en.json'
 import fr from './fr.json'
 import de from './de.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 import ko from './ko.json'
 import es from './es.json'
 
@@ -21,7 +22,7 @@ const locales: Array<[string, Messages]> = [
   ['en', en as Messages],
   ['fr', fr as Messages],
   ['de', de as Messages],
-  ['zh-CN', zhCN as Messages],
+  ['zh-CN', zhCN as Messages], ['zh-TW', zhTW as Messages],
   ['ko', ko as Messages],
   ['es', es as Messages],
 ]
@@ -76,6 +77,7 @@ describe('vzdump backup message keys', () => {
       es: '3 archivos',
       ko: '아카이브 3개',
       'zh-CN': '3 个归档',
+      'zh-TW': '3 個封存檔',
     }
 
     for (const [name, messages] of locales) {

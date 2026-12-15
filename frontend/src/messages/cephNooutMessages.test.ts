@@ -6,13 +6,14 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
 /*
-   ui#1164: the per-host Ceph noout strings, in the six served locales. de.json
+   ui#1164: the per-host Ceph noout strings, in the seven served locales. de.json
    has no English fallback, so a key missing there shows its raw path.
 */
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 const PLACEHOLDERS: Record<string, string[]> = {
   setOption: ['{count}'],
@@ -35,7 +36,7 @@ const PLACEHOLDERS: Record<string, string[]> = {
 
 const reference = Object.keys(en.cephNoout).sort()
 
-describe('Ceph noout (ui#1164) i18n parity across the 6 served locales', () => {
+describe('Ceph noout (ui#1164) i18n parity across the 7 served locales', () => {
   it('names every string the option, the chip and the flags card use', () => {
     for (const key of [
       'setOption', 'setHelp', 'removeOption', 'removeHelp', 'globalAlreadySet', 'healthNotOk', 'otherHosts',
@@ -92,7 +93,7 @@ const CEPH_FLAG_VIEW_KEYS: Record<string, string[]> = {
   healthDetailMore: ['{count}'],
 }
 
-describe('Ceph flag views (ui#1164) i18n parity across the 6 served locales', () => {
+describe('Ceph flag views (ui#1164) i18n parity across the 7 served locales', () => {
   for (const [locale, messages] of Object.entries(locales)) {
     it(`${locale} declares every flag view string, filled, without an em-dash, placeholders kept`, () => {
       for (const [key, placeholders] of Object.entries(CEPH_FLAG_VIEW_KEYS)) {

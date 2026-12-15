@@ -281,7 +281,9 @@
     "moveUp": "Subir",
     "moveDown": "Bajar",
     "jumpToLatest": "Ir a lo más reciente",
-    "displayedRows": "{from}-{to} de {count}"
+    "displayedRows": "{from}-{to} de {count}",
+    "clear": "Borrar",
+    "group": "Grupo"
   },
   "whatsNew": {
     "title": "Novedades",
@@ -2620,7 +2622,8 @@
       }
     },
     "pbsUpdatesUpgradeSshHint": "Active SSH en esta conexión (Ajustes > Conexiones) para instalar las actualizaciones desde ProxCenter.",
-    "storageSnippetsHint": "Proxmox no acepta snippets a través de su API: coloque el archivo en la carpeta snippets de este almacenamiento en el nodo (para local: /var/lib/vz/snippets)."
+    "storageSnippetsHint": "Proxmox no acepta snippets a través de su API: coloque el archivo en la carpeta snippets de este almacenamiento en el nodo (para local: /var/lib/vz/snippets).",
+    "comment": "Comentario"
   },
   "inventoryPage": {
     "newTag": "Nueva etiqueta...",
@@ -2984,6 +2987,19 @@
       "copyProbeFailed": "{node} no pudo sondear {device} {address} (host {host}): {error}",
       "copyNoNode": "Ningún nodo de destino alcanza la red de copia de {vm}: {device} {address} (host {host})",
       "copyVcenterUnreachable": "{node} no alcanza el vCenter {host} en el puerto 443, donde el VDDK del nodo inicia sesión. Abra la ruta y el cortafuegos del nodo hacia el vCenter.",
+      "coldSourceChecking": "Comprobando que {node} alcanza la dirección desde la que se descargan los discos de origen…",
+      "coldSourceOk": "{node} alcanza la dirección desde la que se descargan los discos de origen ({endpoints}).",
+      "coldSourceBlocked": "{node} no puede alcanzar {endpoints}, desde donde se descargan los discos de origen. La descarga se ejecuta en el nodo Proxmox, no en ProxCenter: autorice la IP del nodo en el lado del vCenter (para un vCenter alojado, sus IP autorizadas) y en cada firewall intermedio.",
+      "coldSourceUnresolved": "{host} (nombre no resuelto en el nodo)",
+      "coldSourceError": "No se pudo probar desde {node} la dirección desde la que se descargan los discos de origen: {error}. La migración la vuelve a probar antes de descargar.",
+      "coldSourceBatchChecking": "Comprobando que los nodos de destino alcanzan la dirección desde la que se descargan los discos de origen…",
+      "coldSourceBatchBlocked": "{node} no puede alcanzar {endpoints}, desde donde se descargan los discos de {vms}. La descarga se ejecuta en el nodo Proxmox, no en ProxCenter: autorice la IP del nodo en el lado del vCenter (para un vCenter alojado, sus IP autorizadas) y en cada firewall intermedio.",
+      "copyHostedCloudHint": "El nodo alcanza el vCenter pero no sus hosts ESXi, como en un vCenter alojado cuyos hosts no son accesibles desde fuera: use una migración en frío, que descarga a través del vCenter.",
+      "warmPrereqCopy": "Red de origen",
+      "warmPrereqCopyReady": "{address} accesible en el puerto {ports}",
+      "warmPrereqTitleBlocked": "{node} no puede ejecutar esta migración en caliente",
+      "warmPrereqCopyUnreachable": "no accesible desde el nodo: {items}",
+      "warmPrereqCopyProbeFailed": "no se pudo comprobar: {error}",
       "copyVcenterUnresolved": "{node} no resuelve el nombre del vCenter {host}, al que se conecta el VDDK del nodo. Añádalo al DNS del nodo o a su /etc/hosts.",
       "copyNoNodeVcenterUnreachable": "Ningún nodo de destino alcanza el vCenter {host} en el puerto 443, necesario para copiar {vm}",
       "copyNoNodeVcenterUnresolved": "Ningún nodo de destino resuelve el nombre del vCenter {host}, necesario para copiar {vm}",
@@ -8376,7 +8392,8 @@
     "notFound": "No encontrado",
     "pageNotFound": "Página no encontrada",
     "httpError": "Error {status}",
-    "connectionLicenseExcluded": "Este clúster está fuera de la licencia: ProxCenter rechaza cualquier cambio en él."
+    "connectionLicenseExcluded": "Este clúster está fuera de la licencia: ProxCenter rechaza cualquier cambio en él.",
+    "genericError": "Se ha producido un error"
   },
   "errorPages": {
     "401": {
@@ -12100,6 +12117,7 @@
     "groupByZone": "Zona"
   },
   "vdc": {
+    "standardStorage": "Almacenamiento estándar",
     "catalogGrantTitle": "Catálogo",
     "catalogGrantHint": "Conceder imágenes personalizadas y blueprints del proveedor a este vDC. El tenant los ve en su catálogo y solo puede desplegarlos en este vDC; las entradas compartidas con todos los tenants se listan a título informativo.",
     "catalogGrantImages": "Imágenes personalizadas",
@@ -12703,7 +12721,7 @@
     "subnetReadOnly": "CIDR y gateway no se pueden cambiar después de la creación",
     "fwOn": "Activado",
     "fwOff": "Desactivado",
-    "errorInvalidName": "Nombre no válido. Debe coincidir con ^[a-z][a-z0-9]{0,14}$ (p. ej., prodlan, dmz, app1).",
+    "errorInvalidName": "Nombre no válido. Letras minúsculas, dígitos y guiones, empezando por una letra, máx. 20 caracteres (p. ej., prodlan, dmz, app1).",
     "deleteVnetTitle": "Eliminar VNet",
     "deleteVnetConfirm": "¿Seguro que quieres eliminar la VNet \"{name}\"?",
     "deleteVnetHint": "La VNet no debe tener ninguna NIC conectada. Si todavía la usan VMs, se rechazará la eliminación.",

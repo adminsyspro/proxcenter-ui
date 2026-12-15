@@ -9,7 +9,7 @@
 
 import { cookies, headers } from 'next/headers'
 
-import { defaultLocale, locales, type Locale } from '@/i18n/config'
+import { defaultLocale, locales, matchAcceptLanguage, type Locale } from '@/i18n/config'
 
 // English name of the language we ask the model to answer in, per UI locale.
 // English names on purpose: models follow "answer in Simplified Chinese"
@@ -61,29 +61,6 @@ export function jsonLanguageInstruction(locale?: string | null): string {
 }
 
 /**
- * First locale of an Accept-Language header that ProxCenter ships, exact
- * match first then two-letter prefix ("fr-FR" -> "fr"). Mirrors the
- * resolution order of src/i18n/request.ts, which is what actually decides
- * the language of the UI the answer will be displayed in.
- */
-function localeFromAcceptLanguage(header: string | null): Locale | undefined {
-  if (!header) return undefined
-
-  for (const entry of header.split(',').map(part => part.split(';')[0].trim())) {
-    const exact = locales.find(loc => loc.toLowerCase() === entry.toLowerCase())
-
-    if (exact) return exact
-
-    const prefix = entry.slice(0, 2).toLowerCase()
-    const prefixMatch = locales.find(loc => loc.toLowerCase() === prefix)
-
-    if (prefixMatch) return prefixMatch
-  }
-
-  return undefined
-}
-
-/**
  * UI locale of the current request, for AI routes whose client sends no
  * locale in its body. Resolved exactly like src/i18n/request.ts does for
  * the UI itself: NEXT_LOCALE cookie first, then Accept-Language.
@@ -106,7 +83,7 @@ export async function getRequestLocale(): Promise<Locale> {
 
     const headerStore = await headers()
 
-    return localeFromAcceptLanguage(headerStore.get('accept-language')) ?? defaultLocale
+    return matchAcceptLanguage(headerStore.get('accept-language')) ?? defaultLocale
   } catch {
     return defaultLocale
   }

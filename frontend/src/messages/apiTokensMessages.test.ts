@@ -6,6 +6,7 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
 type Messages = Record<string, any>
 
@@ -19,7 +20,7 @@ function keyPaths(node: Messages, prefix = ''): string[] {
 
 const reference = keyPaths((en as Messages).settings.apiTokens).sort()
 
-describe('settings.apiTokens i18n parity across the 6 served locales', () => {
+describe('settings.apiTokens i18n parity across the 7 served locales', () => {
   it('declares the required keys in en.json', () => {
     for (const key of [
       'tabLabel', 'title', 'subtitle', 'newToken', 'referenceButton', 'reference.title',
@@ -55,7 +56,7 @@ describe('settings.apiTokens i18n parity across the 6 served locales', () => {
     expect(reference).not.toContain('dialog.writeWarning')
   })
 
-  it.each([['en', en], ['fr', fr], ['de', de], ['zh-CN', zhCN], ['ko', ko], ['es', es]])(
+  it.each([['en', en], ['fr', fr], ['de', de], ['zh-CN', zhCN], ['zh-TW', zhTW], ['ko', ko], ['es', es]])(
     '%s no longer calls the API or its tokens read-only, and uses no dash punctuation',
     (_locale, messages) => {
       const tokens = (messages as Messages).settings.apiTokens
@@ -69,7 +70,7 @@ describe('settings.apiTokens i18n parity across the 6 served locales', () => {
     },
   )
 
-  it.each([['fr', fr], ['de', de], ['zh-CN', zhCN], ['ko', ko], ['es', es]])(
+  it.each([['fr', fr], ['de', de], ['zh-CN', zhCN], ['zh-TW', zhTW], ['ko', ko], ['es', es]])(
     '%s has exactly the same key paths as en',
     (_locale, messages) => {
       expect(keyPaths((messages as Messages).settings.apiTokens).sort()).toEqual(reference)

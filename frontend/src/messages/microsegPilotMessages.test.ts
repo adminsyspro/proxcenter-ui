@@ -15,8 +15,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 // Every code the client maps to a message of its own, and the fallback.
 const ERROR_CODES = [...KNOWN_CODES, 'generic']
@@ -34,7 +35,7 @@ const placeholders = (s: string) => [...new Set([...s.matchAll(/\{(\w+)\s*[,}]/g
 
 const reference = flatten(en.microsegPilot)
 
-describe('microsegPilot i18n parity across the 6 served locales', () => {
+describe('microsegPilot i18n parity across the 7 served locales', () => {
   it('declares the namespace in English', () => {
     expect(Object.keys(reference).length).toBeGreaterThan(40)
   })

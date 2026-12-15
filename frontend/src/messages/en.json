@@ -281,7 +281,9 @@
     "moveUp": "Move up",
     "moveDown": "Move down",
     "jumpToLatest": "Jump to latest",
-    "displayedRows": "{from}-{to} of {count}"
+    "displayedRows": "{from}-{to} of {count}",
+    "clear": "Clear",
+    "group": "Group"
   },
   "whatsNew": {
     "title": "What's New",
@@ -2620,7 +2622,8 @@
       }
     },
     "pbsUpdatesUpgradeSshHint": "Enable SSH on this connection (Settings > Connections) to install the updates from ProxCenter.",
-    "storageSnippetsHint": "Snippets cannot be sent through the Proxmox API: place the file in the snippets folder of this storage on the node (for local: /var/lib/vz/snippets)."
+    "storageSnippetsHint": "Snippets cannot be sent through the Proxmox API: place the file in the snippets folder of this storage on the node (for local: /var/lib/vz/snippets).",
+    "comment": "Comment"
   },
   "inventoryPage": {
     "newTag": "New tag...",
@@ -8389,7 +8392,8 @@
     "notFound": "Not found",
     "pageNotFound": "Page not found",
     "httpError": "Error {status}",
-    "connectionLicenseExcluded": "This cluster is outside the license: ProxCenter refuses any change on it."
+    "connectionLicenseExcluded": "This cluster is outside the license: ProxCenter refuses any change on it.",
+    "genericError": "An error occurred"
   },
   "errorPages": {
     "401": {
@@ -12717,7 +12721,7 @@
     "subnetReadOnly": "CIDR and gateway can't be changed after creation",
     "fwOn": "On",
     "fwOff": "Off",
-    "errorInvalidName": "Invalid name. Must match ^[a-z][a-z0-9]{0,14}$ (e.g. prodlan, dmz, app1).",
+    "errorInvalidName": "Invalid name. Use lowercase letters, digits and dashes, starting with a letter, max 20 characters (e.g. prodlan, dmz, app1).",
     "deleteVnetTitle": "Delete VNet",
     "deleteVnetConfirm": "Are you sure you want to delete VNet \"{name}\"?",
     "deleteVnetHint": "The VNet must have no NIC attached. If VMs are still using it, the delete will be rejected.",

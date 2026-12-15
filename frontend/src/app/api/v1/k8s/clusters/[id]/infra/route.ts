@@ -1,5 +1,5 @@
 // /api/v1/k8s/clusters/[id]/infra
-// The infrastructure bricks of a cluster (Proxmox CSI, MetalLB): GET (k8s.view)
+// The infrastructure bricks of a cluster (Proxmox CSI, MetalLB, Kyverno): GET (k8s.view)
 // reads their state, what the cluster already has, the CSI identity without
 // its token and whether its ACLs follow the node VMs; POST installs a brick,
 // DELETE removes one (k8s.manage, audited). The chart installs in the
@@ -19,6 +19,10 @@ import { refreshBrickStatus, startBrickInstall, type CsiOptions, type MetallbOpt
 import { getBricks, getCsiIdentity, setBrickStatus } from '@/lib/k8s/infra/repo'
 import { finishUninstall } from '@/lib/k8s/infra/uninstall'
 import { PVE_STORAGE, PVE_TOKEN_ID } from '@/lib/k8s/infra/pveWords'
+import { isNamespaceName, isRegistry } from '@/lib/k8s/policies/catalog'
+import { removeOurPolicies } from '@/lib/k8s/policies/cluster'
+import { restorePolicies } from '@/lib/k8s/policies/settings'
+import type { KyvernoOptions } from '@/lib/k8s/policies/engine'
 import { actorName, contextOf, identityView } from './shared'
 
 type Ctx = { params: Promise<{ id: string }> }
@@ -48,7 +52,7 @@ async function handleGet(_req: Request, ctx: Ctx) {
   const { id } = await ctx.params
   const access = await requireHelmCluster(id, PERMISSIONS.K8S_VIEW)
   if (!access.ok) return access.response
-  const rows = (await Promise.all((await getBricks(access.tenantId, id)).map(r => refreshBrickStatus(access.tenantId, id, r)))).filter((r): r is NonNullable<typeof r> => r !== null)
+  const rows = (await Promise.all((await getBricks(access.tenantId, id)).map(r => refreshBrickStatus(access.tenantId, id, r, access.input)))).filter((r): r is NonNullable<typeof r> => r !== null)
   let detection: InfraDetection | null = null
   let detectionError: string | undefined
   try {
@@ -100,14 +104,24 @@ function metallbOptions(o: any): MetallbOptions | null {
   return { range: o.range, cidr: o.cidr, ...(o.gateway ? { gateway: o.gateway } : {}) }
 }
 
-const OPTION_PARSERS: Record<'csi' | 'metallb', (o: any) => CsiOptions | MetallbOptions | null> = { csi: csiOptions, metallb: metallbOptions }
+const MAX_EXCLUDED = 50
+
+function kyvernoOptions(o: any): KyvernoOptions | null {
+  if (o?.replicas !== 1 && o?.replicas !== 3) return null
+  if (o.mirror !== undefined && (typeof o.mirror !== 'string' || (o.mirror !== '' && !isRegistry(o.mirror)))) return null
+  if (!Array.isArray(o.excluded) || o.excluded.length > MAX_EXCLUDED || !o.excluded.every((n: unknown) => typeof n === 'string' && isNamespaceName(n))) return null
+  return { replicas: o.replicas, excluded: [...new Set<string>(o.excluded)], ...(o.mirror ? { mirror: o.mirror } : {}) }
+}
+
+type Parsed = CsiOptions | MetallbOptions | KyvernoOptions
+const OPTION_PARSERS: Record<BrickId, (o: any) => Parsed | null> = { csi: csiOptions, metallb: metallbOptions, kyverno: kyvernoOptions }
+const isBrick = (b: unknown): b is BrickId => typeof b === 'string' && (BRICKS as string[]).includes(b)
 
 async function handlePost(req: Request, ctx: Ctx) {
   const { id } = await ctx.params
   const body = await req.json().catch(() => null)
   const brick = body?.brick
-  const parse = brick === 'csi' || brick === 'metallb' ? OPTION_PARSERS[brick as 'csi' | 'metallb'] : null
-  const options = parse ? parse(body?.options) : null
+  const options = isBrick(brick) ? OPTION_PARSERS[brick](body?.options) : null
   if (!options) return NextResponse.json({ error: 'invalid_request' }, { status: 400 })
   const access = await requireHelmCluster(id, PERMISSIONS.K8S_MANAGE)
   if (!access.ok) return access.response
@@ -115,7 +129,9 @@ async function handlePost(req: Request, ctx: Ctx) {
   const c = { ...contextOf(access, await actorName()), mayCreateIdentity: async (connectionId: string) => !(await checkPermission(PERMISSIONS.CONNECTION_MANAGE, 'connection', connectionId)) }
   let r: Awaited<ReturnType<typeof startBrickInstall>>
   try {
-    r = brick === 'csi' ? await startBrickInstall(c, 'csi', options as CsiOptions) : await startBrickInstall(c, 'metallb', options as MetallbOptions)
+    if (brick === 'csi') r = await startBrickInstall(c, 'csi', options as CsiOptions)
+    else if (brick === 'metallb') r = await startBrickInstall(c, 'metallb', options as MetallbOptions)
+    else r = await startBrickInstall(c, 'kyverno', options as KyvernoOptions)
   } catch {
     return NextResponse.json({ error: 'unreachable' }, { status: 502 })
   }
@@ -128,8 +144,8 @@ async function handlePost(req: Request, ctx: Ctx) {
 
 async function handleDelete(req: Request, ctx: Ctx) {
   const { id } = await ctx.params
-  const brick = new URL(req.url).searchParams.get('brick') as BrickId | null
-  if (brick !== 'csi' && brick !== 'metallb') return NextResponse.json({ error: 'invalid_request' }, { status: 400 })
+  const brick = new URL(req.url).searchParams.get('brick')
+  if (!isBrick(brick)) return NextResponse.json({ error: 'invalid_request' }, { status: 400 })
   const access = await requireHelmCluster(id, PERMISSIONS.K8S_MANAGE)
   if (!access.ok) return access.response
   const rows = await getBricks(access.tenantId, id)
@@ -144,16 +160,25 @@ async function handleDelete(req: Request, ctx: Ctx) {
     }
     if (detection.csiVolumes.length) return NextResponse.json({ error: 'volumes_exist', volumes: detection.csiVolumes }, { status: 409 })
   }
+  // ProxCenter's policies go first, while Kyverno still runs to let them go.
+  if (brick === 'kyverno') {
+    const removed = await removeOurPolicies(access.input)
+    if (!removed.ok) return NextResponse.json({ error: 'unreachable' }, { status: 502 })
+  }
   const started = await startHelmUninstall(id, access.credential, BRICK_NAMESPACE[brick], BRICK_RELEASE[brick], false)
   if (!started.ok) return NextResponse.json({ error: started.code }, { status: started.status })
   // The identity goes only once the chart is gone: a failed uninstall keeps the driver, and its token.
   const op = await settled(started.value.id)
-  if (op === 'failed') return NextResponse.json({ error: 'uninstall_failed' }, { status: 502 })
+  if (op === 'failed') {
+    // Kyverno stayed: its rules, removed before the chart, are written back.
+    if (brick === 'kyverno') await restorePolicies(access.tenantId, id, access.input).catch(() => 'failed')
+    return NextResponse.json({ error: 'uninstall_failed' }, { status: 502 })
+  }
   if (op === 'running') {
     await setBrickStatus(access.tenantId, id, brick, { status: 'uninstalling', operationId: started.value.id, error: null })
     return NextResponse.json({ ok: true, pending: true, operationId: started.value.id }, { status: 202 })
   }
-  const leftovers = await finishUninstall(access.tenantId, id, brick)
+  const leftovers = await finishUninstall(access.tenantId, id, brick, access.input)
   return NextResponse.json({ ok: true, operationId: started.value.id, leftovers })
 }
 

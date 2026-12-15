@@ -16,6 +16,8 @@ vi.mock('@/lib/k8s/audit/service', () => ({
   frameworkAssessments: (...a: any[]) => fwMock(...a),
 }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_s: unknown, h: any) => h }))
+const enforcedMock = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => ['disallow-latest', 'pod-security']))
+vi.mock('@/lib/k8s/policies/settings', () => ({ enforcedRules: (...a: any[]) => enforcedMock(...a) }))
 
 beforeEach(() => {
   featureMock.mockReset().mockResolvedValue(null)
@@ -51,7 +53,9 @@ describe('GET /compliance/kubernetes/[clusterId]', () => {
   it('serves the view of the audit with the cluster acceptances', async () => {
     const { GET } = await import('./[clusterId]/route')
     const res = await callRoute(GET, { params: { clusterId: 'c1' }, url: 'http://localhost/x?refresh=1' })
-    expect(await readJson(res)).toEqual({ cluster: { id: 'c1', name: 'lab' }, checks: [], summary: { score: 80 } })
+    // The checks a Kyverno rule in Enforce guards: a rule without a check (pod-security) names none.
+    expect(await readJson(res)).toEqual({ cluster: { id: 'c1', name: 'lab' }, checks: [], summary: { score: 80 }, enforcedBy: { k8s_image_tags: 'disallow-latest' } })
+    expect(enforcedMock).toHaveBeenCalledWith('t1', 'c1')
     expect(auditMock).toHaveBeenCalledWith('t1', { clusterId: 'c1', credentialVersion: 3 }, true)
     expect(listAccMock).toHaveBeenCalledWith('t1', 'c1')
   })

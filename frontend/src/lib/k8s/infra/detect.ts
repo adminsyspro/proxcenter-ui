@@ -1,5 +1,6 @@
 // What the cluster already has, read before installing a brick: the Proxmox
-// CSI driver and MetalLB (installed by ProxCenter or by hand), another load
+// CSI driver, MetalLB and Kyverno (installed by ProxCenter or by hand),
+// Gatekeeper (shown, never driven), another load
 // balancer, k3s's own ServiceLB, the default StorageClass, the driver's
 // volumes and the exposed Services. Each list is bounded; reads run side by
 // side under the usual per-call deadline.
@@ -18,6 +19,9 @@ export interface CsiVolume { pv: string; namespace: string; claim: string; size:
 export interface InfraDetection {
   csi: Presence
   metallb: Presence
+  kyverno: Presence
+  /** OPA Gatekeeper runs: ProxCenter says so and drives none of it. */
+  gatekeeper: boolean
   otherLb: 'cilium' | 'kube-vip' | null
   serviceLb: boolean
   defaultClass: string | null
@@ -31,6 +35,9 @@ export interface InfraDetection {
 
 const DEFAULT_CLASS = 'storageclass.kubernetes.io/is-default-class'
 const LIMIT = 500
+/** The kind of policy ProxCenter writes: served by Kyverno 1.14 and later. */
+export const KYVERNO_CRD = 'validatingpolicies.policies.kyverno.io'
+export const GATEKEEPER_CRD = 'constrainttemplates.templates.gatekeeper.sh'
 
 /** Present and recorded by ProxCenter (whatever its state but pending), or present without a record. */
 function presence(found: boolean, brick: BrickId, rows: Pick<BrickRow, 'brick' | 'status'>[]): Presence {
@@ -129,6 +136,8 @@ export async function detectInfra(input: BuildKubeClientInput, rows: Pick<BrickR
   return {
     csi: presence((drivers?.items ?? []).some((d: any) => d?.metadata?.name === CSI_DRIVER), 'csi', rows),
     metallb: presence(crdNames.has('ipaddresspools.metallb.io'), 'metallb', rows),
+    kyverno: presence(crdNames.has(KYVERNO_CRD), 'kyverno', rows),
+    gatekeeper: crdNames.has(GATEKEEPER_CRD),
     otherLb,
     serviceLb: (nodes?.items ?? []).some(k3sServiceLb),
     defaultClass: defaultSc?.metadata?.name ?? null,

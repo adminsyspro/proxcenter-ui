@@ -11682,7 +11682,9 @@
       "nodeRestrictionSource": {
         "flags": "API server options",
         "probe": "Active test"
-      }
+      },
+      "enforced": "Enforced by Kyverno",
+      "enforcedHelp": "A Kyverno rule in Enforce refuses new resources that fail this check; those already running are still counted."
     },
     "proxmoxGroup": "Proxmox VE connections"
   },
@@ -19877,11 +19879,13 @@
       "title": "Infrastructure",
       "brick": {
         "csi": "Proxmox CSI driver",
-        "metallb": "MetalLB"
+        "metallb": "MetalLB",
+        "kyverno": "Kyverno"
       },
       "desc": {
         "csi": "Persistent volumes as Proxmox disks on the chosen storages.",
-        "metallb": "Addresses for LoadBalancer Services, from a reserved range."
+        "metallb": "Addresses for LoadBalancer Services, from a reserved range.",
+        "kyverno": "Admission policies: the rules of the Policies view, and their reports."
       },
       "status": {
         "absent": "Not installed",
@@ -19936,7 +19940,8 @@
         "connection_manage_required": "Making the driver's Proxmox identity takes the right to manage this connection: paste a token made by hand, or ask an administrator.",
         "pve_error": "Proxmox answered with an error: {detail}",
         "invalid_storage": "These storages do not hold VM disks on the cluster's Proxmox nodes: {storages}.",
-        "uninstall_failed": "The uninstall did not finish: the driver and its identity are kept."
+        "uninstall_failed": "The uninstall did not finish: the driver and its identity are kept.",
+        "gatekeeper": "OPA Gatekeeper already judges the requests of this cluster."
       },
       "dialog": {
         "titleCsi": "Install the Proxmox CSI driver",
@@ -19960,7 +19965,17 @@
         "grant": "Give the token its rights with these commands:",
         "cidrPlaceholder": "10.42.0.0/24",
         "gatewayPlaceholder": "10.42.0.1",
-        "partial": "Already made in Proxmox: {items}."
+        "partial": "Already made in Proxmox: {items}.",
+        "titleKyverno": "Install Kyverno",
+        "kyvernoIntro": "Kyverno 1.20 from the chart embedded in ProxCenter: ProxCenter downloads nothing, the cluster pulls the images.",
+        "replicas": "Admission controller replicas",
+        "replicasHelp": "3 keeps the rules answering while a node restarts, and lets them refuse what Kyverno cannot judge.",
+        "mirror": "Registry mirror",
+        "mirrorHelp": "Optional: a registry holding a copy of the images below, for a cluster without Internet access.",
+        "mirrorInvalid": "A registry host, with a port and a path if needed, without https://.",
+        "images": "Images the cluster pulls",
+        "excluded": "Namespaces Kyverno never sees",
+        "excludedHelp": "Kubernetes' and ProxCenter's own are listed; kube-system always stays out."
       },
       "uninstall": {
         "title": "Uninstall {brick}?",
@@ -19968,11 +19983,14 @@
         "metallb": "Services of type LoadBalancer lose their address.",
         "volumes": "Delete these volumes first:",
         "confirm": "Uninstall",
-        "leftovers": "Left in Proxmox, remove with:"
+        "leftovers": "Left in Proxmox, remove with:",
+        "kyverno": "ProxCenter's rules are removed first, then Kyverno and its policy kinds; no webhook of it is left behind."
       },
       "driftLabels": "A node VM moved to another Proxmox node: its zone needs an update.",
       "syncUnresolved": "Some nodes could not be matched to their VM now ({nodes}): their rights are kept.",
-      "syncCommands": "Run these commands on a Proxmox node to give the driver its rights:"
+      "syncCommands": "Run these commands on a Proxmox node to give the driver its rights:",
+      "gatekeeper": "OPA Gatekeeper runs on this cluster: ProxCenter does not drive it, and does not offer Kyverno next to it.",
+      "kyvernoForeign": "Installed outside ProxCenter: its reports are shown, it is never upgraded nor removed here."
     },
     "namespaces": {
       "create": "New namespace",
@@ -20235,7 +20253,7 @@
         }
       },
       "exposure": {
-        "button": "Service exposure allowed to members",
+        "button": "Service exposure allowed to project members",
         "title": "Service exposure allowed to project members",
         "intro": "What the members of this cluster's projects may ask for when they deploy an application with the form or import YAML. A ClusterIP Service, reached from inside the cluster only, is always allowed.",
         "loadBalancer": {
@@ -20246,10 +20264,13 @@
           "label": "NodePort",
           "help": "Each Service opens a port on every node of the cluster. Also covers a Service that claims addresses of its own (externalIPs)."
         },
-        "scope": "This setting bounds what goes through ProxCenter's form and YAML import. The kubectl console and Helm act as the member in the cluster, with Kubernetes' edit role: they are not held to it.",
+        "scope": "This setting bounds what goes through ProxCenter's form and YAML import. The kubectl console and Helm act as the member in the cluster, with Kubernetes' edit role: to hold them to it too, turn on the Kyverno rule « Service exposure of projects » (Policies view).",
         "error": "The setting could not be saved.",
         "cancel": "Cancel",
-        "save": "Save"
+        "save": "Save",
+        "scopeAudit": "The Kyverno rule « Service exposure of projects » is in Audit: what kubectl or Helm creates against this setting is reported in Policies, not refused.",
+        "scopeEnforce": "The Kyverno rule « Service exposure of projects » is in Enforce: the cluster holds the members to this setting through kubectl and Helm too, as long as Kyverno answers.",
+        "syncFailed": "Not saved: the Kyverno rule could not be written with this setting, the cluster keeps the previous one. Check that the cluster answers, then save again."
       }
     },
     "userAccess": {
@@ -21071,6 +21092,149 @@
       "kubeconfigNone": "You hold no kubeconfig for this cluster yet.",
       "kubeconfigGet": "Get my kubeconfig",
       "how": "Needs kubectl on your workstation and the kubeconfig ProxCenter issued to you, saved under the name the command gives. The port stays open while the command runs. ProxCenter acts as you in the cluster: your rights are checked at every call, and the session shows in the kubectl sessions."
+    },
+    "policies": {
+      "title": "Policies",
+      "engine": "Kyverno, chart {version}",
+      "tab": {
+        "rules": "Rules",
+        "violations": "Violations"
+      },
+      "rulesIntro": "Rules ProxCenter writes as Kyverno policies. In Audit a rule reports what breaks it; in Enforce the cluster refuses it, whatever the way in: kubectl, Helm or ProxCenter.",
+      "rulesIntroReadOnly": "The rules ProxCenter writes as Kyverno policies on this cluster, and their mode.",
+      "foreign": "Kyverno was installed outside ProxCenter: its reports are shown, ProxCenter writes no rule to it.",
+      "col": {
+        "rule": "Rule",
+        "mode": "Mode",
+        "violations": "In violation",
+        "state": "State",
+        "resource": "Resource",
+        "namespace": "Namespace",
+        "policy": "Policy",
+        "message": "Message",
+        "result": "Result"
+      },
+      "mode": {
+        "off": "Off",
+        "Audit": "Audit",
+        "Enforce": "Enforce"
+      },
+      "state": {
+        "ready": "Ready",
+        "pending": "Pending",
+        "error": "Error"
+      },
+      "showViolations": "Show the {count} resources in violation",
+      "edit": "Settings",
+      "external": {
+        "title": "Policies written outside ProxCenter",
+        "help": "Shown read only: change them through their YAML.",
+        "badge": "External"
+      },
+      "rule": {
+        "allowed-registries": {
+          "name": "Allowed registries",
+          "desc": "Images come only from the registries listed; the organization's registries are offered."
+        },
+        "disallow-latest": {
+          "name": "No latest tag",
+          "desc": "Every image names a version or a digest: an image without a tag, or tagged latest, breaks it."
+        },
+        "require-resources": {
+          "name": "Requests and limits",
+          "desc": "Every container sets CPU and memory requests and a memory limit, and a CPU limit when asked."
+        },
+        "service-exposure": {
+          "name": "Service exposure of projects",
+          "desc": "In project namespaces, NodePort, externalIPs and LoadBalancer follow the members' exposure setting, through kubectl and Helm too. ProxCenter's own writes are not held back."
+        },
+        "disallow-default-namespace": {
+          "name": "No workload in default",
+          "desc": "Pods and their controllers go to a namespace of their own, never to default."
+        },
+        "required-labels": {
+          "name": "Required labels",
+          "desc": "Pods carry the labels listed."
+        },
+        "pod-security": {
+          "name": "Pod Security, whole cluster",
+          "desc": "The Pod Security Standards level, baseline or restricted, in every namespace, those outside projects included."
+        },
+        "protect-proxcenter-objects": {
+          "name": "Protect ProxCenter's objects",
+          "desc": "The quotas, default requests and isolation policies ProxCenter sets can be changed or removed by ProxCenter only."
+        }
+      },
+      "param": {
+        "registries": "Allowed registries",
+        "cpuLimit": "CPU limit too",
+        "labels": "Required labels",
+        "level": "Level",
+        "excluded": "Namespaces left out"
+      },
+      "level": {
+        "baseline": "Baseline",
+        "restricted": "Restricted"
+      },
+      "exposure": {
+        "allowed": "Allowed to members",
+        "refused": "Refused to members",
+        "where": "Set in Projects, « Service exposure allowed to project members »: this rule follows it."
+      },
+      "incomplete": {
+        "registries": "Name at least one registry.",
+        "labels": "Name at least one label."
+      },
+      "cancel": "Cancel",
+      "save": "Save",
+      "close": "Close",
+      "saveError": {
+        "incomplete": "A rule needs a list it does not have yet.",
+        "identity_unknown": "ProxCenter could not tell its own identity in the cluster: this rule would hold back its own writes.",
+        "fail_closed_needs_replicas": "Refusing what Kyverno cannot judge takes 3 admission replicas.",
+        "cluster": "The cluster refused the policies or could not be reached.",
+        "kyverno_not_installed": "This takes the Kyverno ProxCenter installed.",
+        "invalid_request": "The rules are not valid.",
+        "generic": "The rules could not be saved."
+      },
+      "readError": {
+        "forbidden": "ProxCenter may not read the policies of this cluster.",
+        "unreachable": "The cluster could not be reached.",
+        "auth_failed": "The cluster refused ProxCenter’s credential.",
+        "not_found": "Kyverno’s policy kinds are not served."
+      },
+      "enforce": {
+        "title": "Enforce « {rule} »?",
+        "what": "The cluster will refuse every new object or change that breaks this rule, through kubectl, Helm or ProxCenter.",
+        "count": "{count, plural, one {# resource breaks it today} other {# resources break it today}}: they keep running, but a change of theirs, or a new pod, will be refused.",
+        "none": "No resource breaks it today.",
+        "unknown": "Not known yet: the rule is off. Put it in Audit first to see what it would refuse.",
+        "existing": "What already runs is not stopped.",
+        "confirm": "Enforce"
+      },
+      "failure": {
+        "button": "When Kyverno does not answer",
+        "title": "When Kyverno does not answer",
+        "intro": "If the admission controller is down or too slow, a request the rules would judge is:",
+        "ignore": "Let through (recommended): the cluster keeps working, the rules wait",
+        "fail": "Refused: nothing passes unchecked, nothing passes at all while Kyverno is down",
+        "needsReplicas": "Refusing takes 3 admission replicas (an install setting of Kyverno, Infrastructure card)."
+      },
+      "groupBy": {
+        "policy": "By policy",
+        "namespace": "By namespace"
+      },
+      "search": "Search a resource or a message",
+      "truncated": "There are more reports than ProxCenter reads at once: the list is incomplete.",
+      "scopeProjects": "The namespaces of your projects only.",
+      "noViolations": "No violation reported.",
+      "result": {
+        "fail": "Fail",
+        "warn": "Warning",
+        "error": "Error"
+      },
+      "openResource": "Open the resource",
+      "clusterScope": "cluster"
     }
   },
   "demoMode": {

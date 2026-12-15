@@ -34,7 +34,7 @@ describe('namespace spec', () => {
     expect(isProtectedNamespace('monitoring')).toBe(false)
     // Where ProxCenter installs Velero and its bricks, with their credentials: never a project's, never created by hand.
     expect([VELERO_NAMESPACE, ...Object.values(BRICK_NAMESPACE)].every(isProtectedNamespace)).toBe(true)
-    expect(['velero', 'csi-proxmox', 'metallb-system'].every(isProtectedNamespace)).toBe(true)
+    expect(['velero', 'csi-proxmox', 'metallb-system', 'kyverno'].every(isProtectedNamespace)).toBe(true)
   })
 
   it('takes a full namespace to create', () => {

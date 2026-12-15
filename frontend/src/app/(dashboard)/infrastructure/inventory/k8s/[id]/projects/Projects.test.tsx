@@ -17,7 +17,7 @@ const web: ProjectSummary = {
   id: 'p1', name: 'web', description: 'Shop team', quota: { cpu: '4', memory: '8Gi', pods: 50 },
   namespaces: ['web-prod'], members: 2, createdAt: '2026-12-09T10:00:00.000Z',
 }
-const state = (over: Partial<ProjectsState> = {}): ProjectsState => ({ projects: [web], access: null, memberExposure: { nodePort: false, loadBalancer: true }, loading: false, error: false, reload: vi.fn(), ...over })
+const state = (over: Partial<ProjectsState> = {}): ProjectsState => ({ projects: [web], access: null, memberExposure: { nodePort: false, loadBalancer: true }, exposurePolicy: 'off', loading: false, error: false, reload: vi.fn(), ...over })
 
 type Reply = { status: number; body: unknown }
 function stub(routes: Record<string, Reply | ((init?: RequestInit) => Reply)>) {
@@ -45,7 +45,7 @@ describe('Service exposure allowed to project members', () => {
   it('an administrator of the cluster opens the setting, changes it and saves: the projects are read again', async () => {
     const f = stub({ 'PATCH /api/v1/k8s/clusters/c1/projects/exposure': { status: 200, body: { memberExposure: { nodePort: true, loadBalancer: true } } } })
     const s = view()
-    fireEvent.click(screen.getByRole('button', { name: 'Service exposure allowed to members' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Service exposure allowed to project members' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Service exposure allowed to project members')).toBeTruthy()
     const nodePort = within(dialog).getByRole('checkbox', { name: 'NodePort' }) as HTMLInputElement
@@ -62,10 +62,35 @@ describe('Service exposure allowed to project members', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
+  it('says when the cluster holds the members to it too, through its Kyverno rule', async () => {
+    stub({})
+    view({ exposurePolicy: 'Enforce' })
+    fireEvent.click(screen.getByRole('button', { name: 'Service exposure allowed to project members' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/is in Enforce: the cluster holds the members to this setting through kubectl and Helm too/)).toBeTruthy()
+    expect(within(dialog).queryByText(/The kubectl console and Helm act as the member/)).toBeNull()
+    cleanup()
+    view({ exposurePolicy: 'Audit' })
+    fireEvent.click(screen.getByRole('button', { name: 'Service exposure allowed to project members' }))
+    expect(within(await screen.findByRole('dialog')).getByText(/is in Audit: what kubectl or Helm creates against this setting is reported/)).toBeTruthy()
+  })
+
+  it('not saved when the Kyverno rule could not be written: says so and stays open', async () => {
+    stub({ 'PATCH /api/v1/k8s/clusters/c1/projects/exposure': { status: 502, body: { error: 'policy_sync_failed' } } })
+    const s = view({ exposurePolicy: 'Enforce' })
+    fireEvent.click(screen.getByRole('button', { name: 'Service exposure allowed to project members' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'NodePort' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(await within(dialog).findByText(/Not saved: the Kyverno rule could not be written with this setting/)).toBeTruthy()
+    expect(s.reload).not.toHaveBeenCalled()
+    expect(within(dialog).queryByText('The setting could not be saved.')).toBeNull()
+  })
+
   it('says when it could not be saved, and stays open', async () => {
     stub({ 'PATCH /api/v1/k8s/clusters/c1/projects/exposure': { status: 403, body: { error: 'Permission denied: k8s.manage' } } })
     const s = view()
-    fireEvent.click(screen.getByRole('button', { name: 'Service exposure allowed to members' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Service exposure allowed to project members' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'LoadBalancer' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
@@ -77,10 +102,10 @@ describe('Service exposure allowed to project members', () => {
 
   it('is not offered to a project member, nor before the setting is read', () => {
     view({}, false)
-    expect(screen.queryByRole('button', { name: 'Service exposure allowed to members' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Service exposure allowed to project members' })).toBeNull()
     cleanup()
     view({ memberExposure: null })
-    expect(screen.queryByRole('button', { name: 'Service exposure allowed to members' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Service exposure allowed to project members' })).toBeNull()
   })
 })
 

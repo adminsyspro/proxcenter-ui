@@ -16,6 +16,9 @@ vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: (...a: un
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: (...a: unknown[]) => m.pve(...a), PveApplicationError: class extends Error {} }))
 vi.mock('@/lib/tenant/infraScope', () => ({ getTenantInfrastructureScope: (...a: unknown[]) => m.scope(...a) }))
 vi.mock('@/lib/k8s/helm/actions', () => ({ startHelmInstall: (...a: unknown[]) => m.helm(...a), getHelmOperation: (...a: unknown[]) => m.op(...a) }))
+const pol = vi.hoisted(() => ({ restore: vi.fn(), discovery: vi.fn() }))
+vi.mock('@/lib/k8s/policies/settings', () => ({ restorePolicies: (...a: unknown[]) => pol.restore(...a) }))
+vi.mock('@/lib/k8s/server/discovery', () => ({ clearDiscoveryCache: () => pol.discovery() }))
 vi.mock('@/lib/k8s/server/client', () => ({ buildKubeClient: () => ({ ok: true, makeApiClient: () => ({ patchStorageClass: m.patchSc }) }) }))
 
 import { refreshBrickStatus, startBrickInstall } from './install'
@@ -243,7 +246,7 @@ describe('refreshBrickStatus', () => {
     m.op.mockResolvedValue({ ok: true, value: { status: 'succeeded' } })
     m.finish.mockResolvedValue({ items: [], commands: [] })
     expect(await refreshBrickStatus('default', 'c1', row)).toBeNull()
-    expect(m.finish).toHaveBeenCalledWith('default', 'c1', 'csi')
+    expect(m.finish).toHaveBeenCalledWith('default', 'c1', 'csi', undefined)
     m.op.mockResolvedValue({ ok: true, value: { status: 'failed', error: 'boom' } })
     expect(await refreshBrickStatus('default', 'c1', row)).toMatchObject({ status: 'installed', error: 'uninstall_failed' })
     expect(m.setStatus).toHaveBeenLastCalledWith('default', 'c1', 'csi', expect.objectContaining({ status: 'installed', error: 'uninstall_failed' }))
@@ -258,5 +261,46 @@ describe('refreshBrickStatus', () => {
     m.op.mockResolvedValue({ ok: false, status: 404, code: 'not_found' })
     expect(await refreshBrickStatus('default', 'c1', row)).toMatchObject({ status: 'failed', error: 'operation_lost' })
     expect((await refreshBrickStatus('default', 'c1', { ...row, status: 'installed' }))?.status).toBe('installed')
+  })
+})
+
+describe('startBrickInstall, Kyverno', () => {
+  const options = { replicas: 3 as const, excluded: ['kube-system', 'velero'], mirror: 'harbor.lab/kv' }
+
+  it('installs the chart with its values and keeps the options', async () => {
+    expect(await startBrickInstall(ctx, 'kyverno', options)).toEqual({ ok: true, operationId: 'op1' })
+    const [, , brick, values, manifests] = m.helm.mock.calls[0]
+    expect(brick).toBe('kyverno')
+    expect(values).toMatchObject({ global: { image: { registry: 'harbor.lab/kv' } }, admissionController: { replicas: 3 } })
+    expect(manifests).toEqual([])
+    expect(m.putBrick).toHaveBeenCalledWith('default', 'c1', 'kyverno', expect.objectContaining({ status: 'installing', options }), 'a@b')
+  })
+
+  it('never takes over a Kyverno installed by hand, nor goes next to Gatekeeper, nor into a project\'s namespace', async () => {
+    m.detect.mockResolvedValue({ ...empty, kyverno: 'foreign' })
+    expect(await startBrickInstall(ctx, 'kyverno', options)).toMatchObject({ ok: false, status: 409, code: 'present_foreign' })
+    m.detect.mockResolvedValue({ ...empty, kyverno: 'absent', gatekeeper: true })
+    expect(await startBrickInstall(ctx, 'kyverno', options)).toMatchObject({ ok: false, status: 409, code: 'gatekeeper' })
+    projectOf.mockResolvedValue({ id: 'p1' })
+    expect(await startBrickInstall(ctx, 'kyverno', options)).toMatchObject({ ok: false, code: 'namespace_in_project' })
+    expect(m.helm).not.toHaveBeenCalled()
+  })
+})
+
+describe('refreshBrickStatus, Kyverno', () => {
+  beforeEach(() => { pol.restore.mockReset().mockResolvedValue('restored'); pol.discovery.mockReset() })
+
+  it('reads the API groups again once installed, so the explorer offers the Policies view', async () => {
+    m.op.mockResolvedValue({ ok: true, value: { status: 'succeeded', version: '3.10.0' } })
+    const row = { brick: 'kyverno', status: 'installing', operationId: 'op1', options: {}, version: null, updatedBy: 'a', updatedAt: '' } as any
+    expect(await refreshBrickStatus('default', 'c1', row)).toMatchObject({ status: 'installed', version: '3.10.0' })
+    expect(pol.discovery).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes the rules back when the uninstall failed: Kyverno stayed, its policies went first', async () => {
+    m.op.mockResolvedValue({ ok: true, value: { status: 'failed', error: 'boom' } })
+    const row = { brick: 'kyverno', status: 'uninstalling', operationId: 'op9', options: {}, version: '3.10.0', updatedBy: 'a', updatedAt: '' } as any
+    expect(await refreshBrickStatus('default', 'c1', row, ctx.input)).toMatchObject({ status: 'installed', error: 'uninstall_failed' })
+    expect(pol.restore).toHaveBeenCalledWith('default', 'c1', ctx.input)
   })
 })

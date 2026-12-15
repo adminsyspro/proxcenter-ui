@@ -300,6 +300,10 @@ describe('applyManifest for a project member', () => {
     expect((await applyManifest(input, lb('  ports: [{port: 80}]\n'), { mode: 'import', dryRun: true })).ok).toBe(true)
     expect(opensNodePorts({ apiVersion: 'v1', kind: 'Service', spec: { type: 'ClusterIP' } } as any)).toBe(false)
     expect(opensNodePorts({ apiVersion: 'v1', kind: 'Service', spec: { type: 'NodePort' } } as any)).toBe(false)
+    // externalTrafficPolicy Local opens a health check port on every node, a port the Service may even name.
+    expect(opensNodePorts({ apiVersion: 'v1', kind: 'Service', spec: { type: 'LoadBalancer', allocateLoadBalancerNodePorts: false, externalTrafficPolicy: 'Local' } } as any)).toBe(true)
+    expect(opensNodePorts({ apiVersion: 'v1', kind: 'Service', spec: { type: 'LoadBalancer', allocateLoadBalancerNodePorts: false, healthCheckNodePort: 31000 } } as any)).toBe(true)
+    expect(opensNodePorts({ apiVersion: 'v1', kind: 'Service', spec: { type: 'LoadBalancer', allocateLoadBalancerNodePorts: false, externalTrafficPolicy: 'Cluster' } } as any)).toBe(false)
   })
 
   it('serviceExposure reads the type of a core Service only', () => {

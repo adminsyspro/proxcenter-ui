@@ -16,6 +16,7 @@ import { projectNamespaceNames } from '@/lib/k8s/projects/repository'
 export const INTEGRATION_GROUPS = {
   trivy: 'aquasecurity.github.io',
   istio: 'networking.istio.io',
+  kyverno: 'policies.kyverno.io',
 } as const
 
 export const OPENCOST_SELECTOR = 'app.kubernetes.io/name=opencost'
@@ -28,7 +29,7 @@ const PER_CALL_TIMEOUT_MS = 10_000
 /** Prometheus as the common installs label it: Istio's addon and the community chart, then kube-prometheus-stack. */
 export const PROMETHEUS_SELECTORS = ['app.kubernetes.io/name=prometheus', 'app=prometheus', 'operated-prometheus=true'] as const
 
-export interface Integrations { trivy: boolean; opencost: boolean; hubble: boolean; istio: boolean }
+export interface Integrations { trivy: boolean; opencost: boolean; hubble: boolean; istio: boolean; kyverno: boolean }
 
 const services = new Map<string, { target: ProxyTarget | null; expiresAt: number }>()
 const relays = new Map<string, { relay: RelayService | null; expiresAt: number }>()
@@ -156,7 +157,24 @@ export async function detectIntegrations(input: BuildKubeClientInput): Promise<{
       // Istio's traffic is read from Prometheus: without one, the mesh has nothing to show.
       istioServed ? findPrometheus(input, core).then(t => t !== null, () => false) : Promise.resolve(false),
     ])
-    return { ok: true, value: { trivy: versions.has(INTEGRATION_GROUPS.trivy), opencost, hubble, istio } }
+    return { ok: true, value: { trivy: versions.has(INTEGRATION_GROUPS.trivy), opencost, hubble, istio, kyverno: versions.has(INTEGRATION_GROUPS.kyverno) } }
+  } catch (e) {
+    return { ok: false, errorCode: classifyK8sError(e) }
+  }
+}
+
+/**
+ * What a project member's explorer may know of the integrations: whether
+ * Kyverno's policies are served (its Policies view shows the reports of the
+ * member's namespaces), from the cached discovery alone. Nothing else is
+ * looked for on its behalf.
+ */
+export async function detectProjectIntegrations(input: BuildKubeClientInput): Promise<{ ok: boolean; errorCode?: K8sErrorCode; value?: Integrations }> {
+  const built = buildKubeClient(input)
+  if (!built.ok || !built.makeApiClient) return { ok: false, errorCode: 'config' }
+  try {
+    const versions = await groupVersions(input, built.makeApiClient(ApisApi))
+    return { ok: true, value: { trivy: false, opencost: false, hubble: false, istio: false, kyverno: versions.has(INTEGRATION_GROUPS.kyverno) } }
   } catch (e) {
     return { ok: false, errorCode: classifyK8sError(e) }
   }

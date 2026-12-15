@@ -38,6 +38,8 @@ vi.mock('@/lib/k8s/projects/repository', () => ({
 }))
 vi.mock('@/lib/k8s/server/namespaceOps', () => ({ setProjectLabel: (...a: unknown[]) => m.label(...a), holdToProjectPodSecurity: (...a: unknown[]) => m.hold(...a) }))
 vi.mock('@/lib/k8s/projects/access', () => ({ projectAccess: (...a: unknown[]) => m.access(...a) }))
+const ruleState = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => 'Enforce'))
+vi.mock('@/lib/k8s/policies/settings', () => ({ exposureRuleState: (...a: unknown[]) => ruleState(...a) }))
 vi.mock('@/lib/k8s/projects/exposure', () => ({ getMemberExposure: async (tenantId: string, clusterId: string) => (tenantId === 't1' && clusterId === 'c1' ? { nodePort: false, loadBalancer: true } : null) }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: unknown[]) => m.audit(...a) }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_s: unknown, h: unknown) => h }))
@@ -75,15 +77,21 @@ describe('GET the projects of a cluster', () => {
       projects: [project], access: { all: true, view: null, manage: null, exec: null, namespaceProjects: null },
       // How the cluster lets its project members expose a Service: read by the form and by the projects view.
       memberExposure: { nodePort: false, loadBalancer: true },
+      // Whether the cluster holds the members to it too (Kyverno rule 4): for whoever sees the whole cluster.
+      exposurePolicy: 'Enforce',
     })
+    expect(ruleState).toHaveBeenCalledWith('t1', 'c1')
     expect(m.view).toHaveBeenCalledWith('c1', { projects: true })
     expect(m.list).toHaveBeenCalledWith('t1', 'c1', { withMembers: true })
   })
 
   it("lists a project member's own only, without counting members", async () => {
     m.view.mockResolvedValue({ ok: true, tenantId: 't1', scope: member })
-    await callRoute(GET, { params })
+    ruleState.mockClear()
+    const body = await readJson(await callRoute(GET, { params })) as Record<string, unknown>
     expect(m.list).toHaveBeenCalledWith('t1', 'c1', { only: ['p1'] })
+    expect(body.exposurePolicy).toBeUndefined()
+    expect(ruleState).not.toHaveBeenCalled()
   })
 
   it('stops at the refusal', async () => {

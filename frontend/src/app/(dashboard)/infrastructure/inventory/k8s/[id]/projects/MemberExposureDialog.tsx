@@ -4,6 +4,7 @@ import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, 
 import { useTranslations } from 'next-intl'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 import type { MemberExposure } from '@/lib/k8s/projects/exposure'
+import type { ExposurePolicy } from './useProjects'
 import { FormRow, LABEL_WIDTH } from '../../registries/FormRow'
 
 const KINDS = [
@@ -13,11 +14,14 @@ const KINDS = [
 
 /**
  * Which Service exposures the members of the cluster's projects may ask for
- * when they deploy through ProxCenter. An administrator of the cluster only.
+ * when they deploy through ProxCenter, and through kubectl and Helm too once
+ * the Kyverno rule that follows it is on (`policy`). An administrator of the
+ * cluster only.
  */
-export function MemberExposureDialog({ clusterId, value, onClose, onSaved }: {
+export function MemberExposureDialog({ clusterId, value, policy = 'off', onClose, onSaved }: {
   clusterId: string
   value: MemberExposure
+  policy?: ExposurePolicy
   onClose: () => void
   onSaved: () => void
 }) {
@@ -25,6 +29,7 @@ export function MemberExposureDialog({ clusterId, value, onClose, onSaved }: {
   const [draft, setDraft] = useState<MemberExposure>(value)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
+  const [syncFailed, setSyncFailed] = useState(false)
   const unchanged = draft.nodePort === value.nodePort && draft.loadBalancer === value.loadBalancer
 
   const save = async () => {
@@ -32,7 +37,10 @@ export function MemberExposureDialog({ clusterId, value, onClose, onSaved }: {
     setError(false)
     const res = await fetch(`/api/v1/k8s/clusters/${clusterId}/projects/exposure`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft) }).catch(() => null)
     setBusy(false)
-    if (res?.ok) onSaved()
+    if (res?.ok) return onSaved()
+    // The cluster's rule could not be written: nothing was saved, and it is said why.
+    const body = await res?.json().catch(() => null)
+    if (body?.error === 'policy_sync_failed') setSyncFailed(true)
     else setError(true)
   }
 
@@ -50,8 +58,9 @@ export function MemberExposureDialog({ clusterId, value, onClose, onSaved }: {
               <Typography variant='caption' color='text.secondary' component='div' sx={{ pl: `${LABEL_WIDTH}px`, ml: 2 }}>{t(`${k.key}.help`)}</Typography>
             </Box>
           ))}
-          <Alert severity='info'>{t('scope')}</Alert>
+          <Alert severity='info'>{t(policy === 'off' ? 'scope' : `scope${policy}`)}</Alert>
           {error && <Alert severity='error'>{t('error')}</Alert>}
+          {syncFailed && <Alert severity='warning'>{t('syncFailed')}</Alert>}
         </Box>
       </DialogContent>
       <DialogActions>

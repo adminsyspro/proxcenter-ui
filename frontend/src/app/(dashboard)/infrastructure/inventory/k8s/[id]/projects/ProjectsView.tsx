@@ -141,7 +141,7 @@ export function ProjectsView({ clusterId, state, namespaces, canAdmin, canAssign
         />
       )}
       {exposureOpen && state.memberExposure && (
-        <MemberExposureDialog clusterId={clusterId} value={state.memberExposure} onClose={() => setExposureOpen(false)} onSaved={() => { setExposureOpen(false); state.reload() }} />
+        <MemberExposureDialog clusterId={clusterId} value={state.memberExposure} policy={state.exposurePolicy ?? 'off'} onClose={() => setExposureOpen(false)} onSaved={() => { setExposureOpen(false); state.reload() }} />
       )}
       {members && <ProjectMembersDialog project={members} onClose={() => setMembers(null)} onChanged={state.reload} />}
       {adding && (

@@ -312,23 +312,26 @@ export async function validateMigrationRequest(
       : "Warm migration is only available for VMware and XCP-ng sources.")
   }
 
-  // Guest conversion at cutover (#1000) belongs to the warm engines (VMware
-  // and XCP-ng), the per-disk bus to the VMware one, the only engines that
-  // apply them: refused elsewhere rather than silently ignored.
+  // Guest conversion: at cutover on the warm engines (VMware and XCP-ng,
+  // #1000), and on an offline migration from VMware (#1575), where switching
+  // it off imports the disks as they are, without virt-v2v. The per-disk bus
+  // belongs to the VMware warm engine. Refused elsewhere rather than silently
+  // ignored.
   const vmwareWarm = migrationType === "warm" && isVmwareSource
   const warm = migrationType === "warm" && warmAllowed
+  const vmwareCold = migrationType === "cold" && isVmwareSource
   if (body.convertGuest !== undefined && body.convertGuest !== null && typeof body.convertGuest !== "boolean") {
     return bad("convertGuest must be a boolean")
   }
-  if (body.convertGuest === true && !warm) {
-    return bad("convertGuest is only available for warm migrations")
+  if (typeof body.convertGuest === "boolean" && !warm && !vmwareCold) {
+    return bad("convertGuest is only available for warm migrations and offline migrations from VMware")
   }
   if (disks?.some(d => d.bus) && !vmwareWarm) {
     return bad("disks[].bus is only available for warm migrations from VMware")
   }
   // Absent means on, the product default; persisted explicitly so the
   // "Cutover now" dialog shows it and a retry replays it.
-  const convertGuest = warm ? body.convertGuest !== false : undefined
+  const convertGuest = warm || vmwareCold ? body.convertGuest !== false : undefined
 
   // A custom MAC must not already be on a guest of the target cluster
   // (ui#1330): two guests with one MAC on a bridge break both. One grep on

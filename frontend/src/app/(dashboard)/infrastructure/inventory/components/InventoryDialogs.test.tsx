@@ -1697,6 +1697,37 @@ describe('migration dialog options', () => {
     expect(screen.queryByText(/Insufficient space/)).not.toBeInTheDocument()
   })
 
+  // #1575: an offline migration from vCenter offers the guest conversion; off,
+  // virt-v2v never runs, so its packages stop being asked for.
+  it('offers the guest conversion on a cold vCenter migration and drops the virt-v2v packages when it is off', () => {
+    const missingV2v = { ...PREFLIGHT_TEMP_TOO_SMALL, virtV2vInstalled: false }
+    const props = (migConvertGuest: boolean) => makeProps({
+      esxiMigrateVm: VCENTER_VM, migType: 'cold', migConvertGuest, migTempStorage: '/tmp', vcenterPreflight: missingV2v,
+    })
+    const { unmount } = renderWithProviders(<InventoryDialogs {...props(true)} />)
+    expect(screen.getByText('Convert the guest')).toBeInTheDocument()
+    expect(screen.getByTestId('mig-convert-guest').querySelector('input')).toBeChecked()
+    expect(screen.getByText('virt-v2v')).toBeInTheDocument()
+    unmount()
+
+    renderWithProviders(<InventoryDialogs {...props(false)} />)
+    expect(screen.getByTestId('mig-convert-guest').querySelector('input')).not.toBeChecked()
+    expect(screen.queryByText('virt-v2v')).not.toBeInTheDocument()
+    // the disks are still downloaded there, so the temporary storage stays
+    expect(screen.getAllByText('Temporary Storage').length).toBeGreaterThan(0)
+  })
+
+  it('offers the cold switch on a direct ESXi host for a Windows guest only', () => {
+    const { unmount } = renderWithProviders(<InventoryDialogs {...makeProps({ esxiMigrateVm: ESXI_VM, migType: 'cold' })} />)
+    expect(screen.queryByTestId('mig-convert-guest')).not.toBeInTheDocument()
+    unmount()
+
+    renderWithProviders(<InventoryDialogs {...makeProps({
+      esxiMigrateVm: { ...ESXI_VM, hostType: 'vmware', guestOS: 'Microsoft Windows Server 2022 (64-bit)' }, migType: 'cold',
+    })} />)
+    expect(screen.getByText('Convert the guest')).toBeInTheDocument()
+  })
+
   it('forwards convertDisksToQcow2=true in the single-VM migration request', async () => {
     const bodies: any[] = []
     server.use(

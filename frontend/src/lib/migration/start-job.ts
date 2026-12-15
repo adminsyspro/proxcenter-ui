@@ -162,7 +162,9 @@ export async function startMigrationJob(job: StartableJob, tenantId: string, sou
       return
     default: {
       const cold = coldConfigFromJobConfig(config)
-      const v2vRoute = config.migrationType === "cold"
+      // Guest conversion switched off (#1575): a Windows guest stays on the
+      // in-house pipeline too, which copies the disks as they are.
+      const v2vRoute = config.migrationType === "cold" && config.convertGuest !== false
         ? await resolveEsxiV2vRoute(job.sourceConnectionId, job.sourceVmId, tenantId)
         : null
       if (v2vRoute) {

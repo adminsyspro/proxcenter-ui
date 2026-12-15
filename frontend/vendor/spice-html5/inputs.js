@@ -202,11 +202,19 @@ function sendCtrlAltDel(sc)
         key.code = KeyNames.KEY_KP_Decimal;
         msg.build_msg(Constants.SPICE_MSGC_INPUTS_KEY_DOWN, key);
         sc.inputs.send_msg(msg);
+        // ProxCenter local change: Delete is released with its break code
+        // (0x80 | code), as keycode_to_end_scan does; it was sent pressed twice.
+        key.code = 0x80 | KeyNames.KEY_KP_Decimal;
         msg.build_msg(Constants.SPICE_MSGC_INPUTS_KEY_UP, key);
         sc.inputs.send_msg(msg);
 
-        if(Ctrl_state == false) update_modifier(false, KeyNames.KEY_LCtrl, sc);
-        if(Alt_state == false) update_modifier(false, KeyNames.KEY_Alt, sc);
+        // ProxCenter local change: Ctrl and Alt are released unless the user
+        // holds them. The state is -1 (unknown) until the first key typed in the
+        // console, and -1 == false is false: pressed first, as on a Windows lock
+        // screen, the button left Ctrl+Alt held (AltGr on a French keyboard), so
+        // the letters typed next never reached the desktop.
+        if(Ctrl_state !== true) update_modifier(false, KeyNames.KEY_LCtrl, sc);
+        if(Alt_state !== true) update_modifier(false, KeyNames.KEY_Alt, sc);
     }
 }
 

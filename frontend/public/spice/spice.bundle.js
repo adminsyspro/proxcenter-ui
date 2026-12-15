@@ -6670,10 +6670,11 @@ var SpiceHtml5 = (() => {
       key.code = KeyNames.KEY_KP_Decimal;
       msg.build_msg(Constants.SPICE_MSGC_INPUTS_KEY_DOWN, key);
       sc.inputs.send_msg(msg);
+      key.code = 128 | KeyNames.KEY_KP_Decimal;
       msg.build_msg(Constants.SPICE_MSGC_INPUTS_KEY_UP, key);
       sc.inputs.send_msg(msg);
-      if (Ctrl_state == false) update_modifier(false, KeyNames.KEY_LCtrl, sc);
-      if (Alt_state == false) update_modifier(false, KeyNames.KEY_Alt, sc);
+      if (Ctrl_state !== true) update_modifier(false, KeyNames.KEY_LCtrl, sc);
+      if (Alt_state !== true) update_modifier(false, KeyNames.KEY_Alt, sc);
     }
   }
   function update_modifier(state, code, sc) {

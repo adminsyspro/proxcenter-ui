@@ -2,6 +2,8 @@
 /**
  * Bundle spice-html5 into a single browser file exposing window.SpiceMainConn.
  * Vendored from https://gitlab.freedesktop.org/spice/spice-html5 @ fea5c028b0e9ec2d2845fb766e8f91e40df94a47.
+ * Local change: vendor/spice-html5/inputs.js sendCtrlAltDel releases Delete with its break code and
+ * releases Ctrl and Alt unless the user holds them (each change marked "ProxCenter local change").
  * Usage: node bundle-spice.js
  */
 const path = require('path')

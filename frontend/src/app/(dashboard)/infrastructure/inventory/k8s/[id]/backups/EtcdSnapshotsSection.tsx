@@ -6,6 +6,7 @@ import K8sLoading from '@/components/k8s/K8sLoading'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 import type { EtcdSnapshot } from '@/lib/k8s/server/etcdOps'
 import type { EtcdSettingsView } from '@/lib/k8s/etcd/settings'
+import type { RebuildNode } from '@/lib/k8s/etcd/rebuild'
 import { relativeTime } from '@/lib/platform/display'
 import { formatBytes } from '@/lib/k8s/metrics'
 import { EtcdSettingsDialog } from './EtcdSettingsDialog'
@@ -16,6 +17,8 @@ import { kindByApiKind } from '@/lib/k8s/resourceKinds'
 import { KindIcon } from '../KindIcon'
 
 export interface EtcdState {
+  /** The cluster's registered name. */
+  name?: string
   supported: boolean
   reason?: 'imported' | 'distro'
   distro: string
@@ -30,6 +33,11 @@ export interface EtcdState {
   firstServer?: string | null
   snapshots?: EtcdSnapshot[] | null
   snapshotsError?: string | null
+  /** The cluster did not answer: its S3 copies, read from the bucket itself. */
+  s3Snapshots?: EtcdSnapshot[] | null
+  s3Error?: string | null
+  /** A rebuild onto new nodes: whether the caller may start one, and the VMs it replaces. */
+  rebuild?: { allowed: boolean; nodes: RebuildNode[] }
 }
 
 type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; data: EtcdState; now: number }
@@ -58,7 +66,7 @@ export function EtcdSnapshotsSection({ clusterId, clusterName, refreshTick = 0 }
   const pending = useRef<{ where: 'local' | 's3'; at: number } | null>(null)
   const [notice, setNotice] = useState<{ severity: 'success' | 'error'; text: string } | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [restoring, setRestoring] = useState<EtcdSnapshot | null>(null)
+  const [restoring, setRestoring] = useState<{ snapshot: EtcdSnapshot; mode: 'in-place' | 'new-nodes' } | null>(null)
   const [deleting, setDeleting] = useState<EtcdSnapshot | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const reload = useCallback(() => setTick(n => n + 1), [])
@@ -118,6 +126,10 @@ export function EtcdSnapshotsSection({ clusterId, clusterName, refreshTick = 0 }
     ? t('summary', { schedule, retention: s.retention, target: s.target ? s.target.name : t('noTarget') })
     : t('summaryDefault')
   const op = d.operation
+  // Without the cluster, the S3 copies read from the bucket are what is left: restored onto new nodes only.
+  const offline = !d.snapshots && !!d.s3Snapshots
+  const rows = d.snapshots ?? d.s3Snapshots ?? null
+  const canRebuild = !!d.rebuild?.allowed
   const when = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
 
   return (
@@ -141,9 +153,10 @@ export function EtcdSnapshotsSection({ clusterId, clusterName, refreshTick = 0 }
       )}
       {!op?.running && op?.error && <Alert severity='error' data-testid='etcd-operation-error'>{t(`failed.${op.phase}`)} {op.error}</Alert>}
       {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
-      {d.snapshotsError && <Alert severity='warning'>{t('error.list')}</Alert>}
-      {d.snapshots && d.snapshots.length === 0 && <Typography variant='body2' color='text.secondary'>{t('empty')}</Typography>}
-      {d.snapshots && d.snapshots.length > 0 && (
+      {d.snapshotsError && <Alert severity='warning'>{t('error.list')}{offline ? ` ${t(canRebuild ? 'offlineRebuild' : 'offlineList')}` : ''}</Alert>}
+      {d.s3Error && <Alert severity='warning' data-testid='etcd-s3-error'>{t('error.s3list')}</Alert>}
+      {rows && rows.length === 0 && <Typography variant='body2' color='text.secondary'>{t('empty')}</Typography>}
+      {rows && rows.length > 0 && (
         <Box sx={{ overflowX: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 'var(--proxcenter-card-radius)' }}>
           <Table size='small' data-testid='etcd-snapshots' sx={{ '& td, & th': { px: 1.25 } }}>
             <TableHead>
@@ -153,11 +166,11 @@ export function EtcdSnapshotsSection({ clusterId, clusterName, refreshTick = 0 }
                 <TableCell>{t('col.date')}</TableCell>
                 <TableCell>{t('col.size')}</TableCell>
                 <TableCell>{t('col.location')}</TableCell>
-                {(d.canRestore || d.canDelete) && <TableCell align='right' />}
+                {(d.canRestore || d.canDelete || canRebuild) && <TableCell align='right' />}
               </TableRow>
             </TableHead>
             <TableBody>
-              {d.snapshots.map(snap => {
+              {rows.map(snap => {
                 const restorable = snap.ready && (snap.location === 's3' ? !!s?.target : snap.node === d.firstServer)
                 const why = !snap.ready ? t('notReady') : snap.location === 's3' ? t('noTargetForS3') : t('notOnFirstServer', { node: d.firstServer ?? '' })
                 return (
@@ -176,18 +189,27 @@ export function EtcdSnapshotsSection({ clusterId, clusterName, refreshTick = 0 }
                       <Chip size='small' variant='outlined' icon={<i className={LOCATION_ICON[snap.location] ?? 'ri-hard-drive-3-line'} style={{ fontSize: 13 }} />} label={t(`location.${snap.location}`)} sx={{ ...CHIP_SX, '& .MuiChip-icon': { ml: 0.75, mr: -0.25 } }} />
                       {snap.error && <Tooltip title={snap.error}><Chip size='small' color='error' variant='outlined' label={t('failedSnapshot')} sx={{ ...CHIP_SX, ml: 0.5 }} /></Tooltip>}
                     </TableCell>
-                    {(d.canRestore || d.canDelete) && (
+                    {(d.canRestore || d.canDelete || canRebuild) && (
                       <TableCell align='right' sx={{ whiteSpace: 'nowrap', py: 0 }}>
-                        {d.canRestore && (
+                        {canRebuild && snap.location === 's3' && (
+                          <Tooltip title={t('rebuild')}>
+                            <span>
+                              <IconButton size='small' aria-label={t('rebuild')} disabled={!snap.ready || d.busy} onClick={() => setRestoring({ snapshot: snap, mode: 'new-nodes' })}>
+                                <i className='ri-server-line' style={{ fontSize: 17 }} />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                        )}
+                        {d.canRestore && !offline && (
                           <Tooltip title={restorable ? t('restore') : why}>
                             <span>
-                              <IconButton size='small' aria-label={t('restore')} disabled={!restorable || d.busy} onClick={() => setRestoring(snap)}>
+                              <IconButton size='small' aria-label={t('restore')} disabled={!restorable || d.busy} onClick={() => setRestoring({ snapshot: snap, mode: 'in-place' })}>
                                 <i className='ri-history-line' style={{ fontSize: 17 }} />
                               </IconButton>
                             </span>
                           </Tooltip>
                         )}
-                        {d.canDelete && (
+                        {d.canDelete && !offline && (
                           <Tooltip title={t('delete')}>
                             <span>
                               <IconButton size='small' aria-label={t('delete')} disabled={d.busy} onClick={() => setDeleting(snap)}>
@@ -248,8 +270,10 @@ export function EtcdSnapshotsSection({ clusterId, clusterName, refreshTick = 0 }
       {restoring && (
         <EtcdRestoreDialog
           clusterId={clusterId}
-          clusterName={clusterName}
-          snapshot={restoring}
+          clusterName={d.name || clusterName}
+          snapshot={restoring.snapshot}
+          mode={restoring.mode}
+          nodes={d.rebuild?.nodes ?? []}
           onClose={() => setRestoring(null)}
           onStarted={() => { setRestoring(null); reload() }}
         />

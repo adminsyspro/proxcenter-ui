@@ -20070,12 +20070,14 @@
       "operation": {
         "etcd-snapshot": "Snapshot läuft: Er erscheint in der Liste, sobald er gespeichert ist, nach seiner Kopie nach S3, falls gewünscht.",
         "etcd-settings": "Einstellungen werden angewendet: Die Server starten nacheinander neu.",
-        "etcd-restore": "Wiederherstellung läuft: Der Cluster ist bis zum Ende gestoppt."
+        "etcd-restore": "Wiederherstellung läuft: Der Cluster ist bis zum Ende gestoppt.",
+        "etcd-rebuild": "Neuaufbau auf neuen Knoten: Die VMs werden neu erstellt, dann wird der Snapshot wiederhergestellt."
       },
       "failed": {
         "etcd-snapshot": "Der Snapshot ist fehlgeschlagen:",
         "etcd-settings": "Das Anwenden der Einstellungen ist fehlgeschlagen:",
-        "etcd-restore": "Die Wiederherstellung ist fehlgeschlagen, alle Knoten wurden wieder gestartet:"
+        "etcd-restore": "Die Wiederherstellung ist fehlgeschlagen, alle Knoten wurden wieder gestartet:",
+        "etcd-rebuild": "Der Neuaufbau auf neuen Knoten ist fehlgeschlagen:"
       },
       "col": {
         "name": "Snapshot",
@@ -20105,7 +20107,8 @@
         "invalid_etcd": "Die Anfrage wurde abgelehnt.",
         "invalid_request": "Die Anfrage wurde abgelehnt.",
         "delete": "Der Snapshot konnte nicht gelöscht werden.",
-        "no_target": "Dieser Cluster hat kein S3-Ziel: Fügen Sie eines in den Einstellungen hinzu."
+        "no_target": "Dieser Cluster hat kein S3-Ziel: Fügen Sie eines in den Einstellungen hinzu.",
+        "s3list": "Die Kopien auf S3 konnten ebenfalls nicht gelesen werden."
       },
       "settingsTitle": "Einstellungen der etcd-Snapshots",
       "field": {
@@ -20191,8 +20194,26 @@
           "connection_busy": "Auf dieser Proxmox-Verbindung läuft bereits ein anderer Vorgang.",
           "unavailable": "Der Orchestrator hat nicht geantwortet.",
           "session_required": "Eine Wiederherstellung wird von einer angemeldeten Person gestartet.",
-          "generic": "Die Wiederherstellung konnte nicht gestartet werden."
-        }
+          "generic": "Die Wiederherstellung konnte nicht gestartet werden.",
+          "cluster_layout_unavailable": "Die Knoten des Clusters konnten nicht aus seiner Bereitstellung gelesen werden.",
+          "workers_not_changeable": "Dieser Cluster wurde bereitgestellt, bevor seine Join-Tokens aufbewahrt wurden: Er kann nicht neu aufgebaut werden.",
+          "connection_rights_required": "Das Recht, VMs auf der Proxmox-Verbindung dieses Clusters zu erstellen und zu löschen, ist erforderlich.",
+          "s3_unreachable": "Das S3-Ziel hat nicht geantwortet.",
+          "ssh_access_required": "Die Proxmox-Verbindung benötigt SSH-Zugriff, um die VMs zu erstellen."
+        },
+        "rebuildTitle": "{name} auf neuen Knoten wiederherstellen",
+        "fromNoNode": "Erstellt {date}, {location}",
+        "rebuildEffect": {
+          "vms": "{count, plural, one {Die VM des Clusters wird gelöscht und} other {Die # VMs des Clusters werden gelöscht und}} aus seiner Vorlage neu erstellt, mit denselben Namen, Adressen und VMIDs.",
+          "disks": "Die auf den eigenen Datenträgern der Knoten gespeicherten Daten gehen verloren.",
+          "settings": "Die Snapshot-Einstellungen werden auf den neuen Servern erneut geschrieben."
+        },
+        "rebuildVm": "VM {vmid} {name} ({role})",
+        "role": {
+          "server": "Server",
+          "agent": "Agent"
+        },
+        "rebuildConfirm": "Neu aufbauen"
       },
       "delete": "Löschen",
       "deleteTitle": "Diesen Snapshot löschen",
@@ -20201,7 +20222,10 @@
         "s3": "Die Kopie auf S3 wird gelöscht; die auf dem Server, falls vorhanden, bleibt."
       },
       "deleteFinal": "Er kann danach nicht mehr wiederhergestellt werden.",
-      "deleted": "Snapshot gelöscht."
+      "deleted": "Snapshot gelöscht.",
+      "rebuild": "Auf neuen Knoten wiederherstellen",
+      "offlineRebuild": "Seine Kopien auf S3 sind unten aufgeführt: Der Cluster kann aus einer davon auf neuen Knoten neu aufgebaut werden.",
+      "offlineList": "Seine Kopien auf S3 sind unten aufgeführt."
     },
     "backupTabs": {
       "backups": "Sicherungen",

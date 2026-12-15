@@ -207,4 +207,55 @@ describe('EtcdSnapshotsSection', () => {
     await screen.findAllByTestId('etcd-snapshot-row')
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
   })
+
+  const rebuild = { allowed: true, nodes: [{ name: 'srv-1', vmid: 101, role: 'server' }, { name: 'agt-1', vmid: 201, role: 'agent' }] }
+  const s3Only = [{ id: 's3obj-etcd-snapshot-srv-1-1764', name: 'etcd-snapshot-srv-1-1764', node: 'srv-1', location: 's3', size: 4_400_000, createdAt: hour(3), ready: true, error: null }]
+
+  it('lists the S3 copies when the cluster does not answer, and offers only a rebuild onto new nodes', async () => {
+    stub(state({ name: 'helm-recette', snapshots: null, snapshotsError: 'unreachable', s3Snapshots: s3Only, rebuild }))
+    renderWithProviders(<EtcdSnapshotsSection clusterId='c1' clusterName='' />)
+    const rows = await screen.findAllByTestId('etcd-snapshot-row')
+    expect(rows).toHaveLength(1)
+    expect(screen.getByText(/the cluster can be rebuilt on new nodes from one of them/)).toBeTruthy()
+    // Neither the restore in place nor a delete: both go through the cluster.
+    expect(within(rows[0]).queryByRole('button', { name: 'Restore' })).toBeNull()
+    expect(within(rows[0]).queryByRole('button', { name: 'Delete' })).toBeNull()
+    fireEvent.click(within(rows[0]).getByRole('button', { name: 'Restore on new nodes' }))
+    // The registered name, even though the cluster gave none.
+    expect(await screen.findByText('Restore helm-recette on new nodes')).toBeTruthy()
+  })
+
+  it('rebuilds onto new nodes from an S3 copy, the VMs replaced listed, after the name typed again and both factors', async () => {
+    const f = stub(state({ rebuild }), { [`POST ${BASE}/rebuild`]: { status: 202, body: { status: 'scaling' } } })
+    show()
+    const rows = await screen.findAllByTestId('etcd-snapshot-row')
+    // Only an S3 copy can be: a local one is gone with the nodes.
+    expect(within(rows[0]).queryByRole('button', { name: 'Restore on new nodes' })).toBeNull()
+    fireEvent.click(within(rows[2]).getByRole('button', { name: 'Restore on new nodes' }))
+    expect((await screen.findByTestId('restore-effects')).textContent).toMatch(/The cluster's 2 VMs are destroyed and created again from its template/)
+    expect(screen.getByTestId('rebuild-vms').textContent).toBe('VM 101 srv-1 (server)VM 201 agt-1 (agent)')
+    fireEvent.change(screen.getByLabelText('Type helm-recette to confirm'), { target: { value: 'helm-recette' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Rebuild' }))
+    fireEvent.click(screen.getByText('confirm both factors'))
+    await waitFor(() => expect(calls(f, 'POST', `${BASE}/rebuild`)).toEqual([{ snapshot: 'etcd-snapshot-srv-1-1764', confirm: 'helm-recette', password: 'pw', totpCode: '123456' }]))
+    expect(calls(f, 'POST', `${BASE}/restore`)).toEqual([])
+  })
+
+  it('says why a rebuild was refused', async () => {
+    stub(state({ rebuild }), { [`POST ${BASE}/rebuild`]: { status: 409, body: { error: 'workers_not_changeable' } } })
+    show()
+    const rows = await screen.findAllByTestId('etcd-snapshot-row')
+    fireEvent.click(within(rows[2]).getByRole('button', { name: 'Restore on new nodes' }))
+    fireEvent.change(await screen.findByLabelText('Type helm-recette to confirm'), { target: { value: 'helm-recette' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Rebuild' }))
+    fireEvent.click(screen.getByText('confirm both factors'))
+    expect(await screen.findByText(/deployed before its join tokens were kept/)).toBeTruthy()
+  })
+
+  it('offers no rebuild without the right, and says when the S3 copies could not be read either', async () => {
+    stub(state({ snapshots: null, snapshotsError: 'unreachable', s3Snapshots: null, s3Error: 'auth_failed', rebuild: { allowed: false, nodes: [] } }))
+    show()
+    expect(await screen.findByTestId('etcd-s3-error')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Restore on new nodes' })).toBeNull()
+  })
 })

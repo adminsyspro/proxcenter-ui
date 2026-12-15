@@ -333,6 +333,24 @@ export async function restoreEtcd(runId: string, snapshot: string, s3: EtcdResto
   }
 }
 
+/** The snapshot settings a rebuilt cluster's new servers are given again. */
+export interface EtcdRebuildSettings { scheduleCron: string; retention: number; s3: boolean }
+
+/**
+ * Puts the cluster back on new nodes, in the background (phase "etcd-rebuild"): every VM of
+ * its run is created again, then the S3 snapshot is restored onto them. The S3 keys are only
+ * ever in this request's body.
+ */
+export async function rebuildEtcd(runId: string, snapshot: string, s3: EtcdRestoreS3, settings: EtcdRebuildSettings | null): Promise<{ ok: boolean; error?: string; value?: { runId: string; status: string } }> {
+  try {
+    const value = await orchestratorFetch<{ runId: string; status: string }>(orchestratorPath`/k8s/provision/${runId}/etcd/rebuild`, { method: 'POST', body: settings ? { snapshot, s3, settings } : { snapshot, s3 } })
+    return { ok: true, value }
+  } catch (e: any) {
+    // The orchestrator's answer never holds the keys; the error is its code only.
+    return { ok: false, error: e?.message ?? 'provisioning request failed' }
+  }
+}
+
 /** Deletes one local etcd snapshot file on the server that holds it; its S3 copy, if any, stays. */
 export async function etcdDeleteSnapshot(runId: string, node: string, name: string): Promise<{ ok: boolean; error?: string }> {
   try {

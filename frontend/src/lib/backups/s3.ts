@@ -105,7 +105,10 @@ const TLS_CODES = /CERT|SELF_SIGNED|TLS|SSL/
 /** Addresses refused on top of the SSRF policy (a tenant's target: the provider's infrastructure). */
 export interface S3Guard { blockAlso?: (ip: string) => boolean }
 
-function s3Request(t: S3Target, method: 'GET' | 'DELETE', path: string, query: Record<string, string>, now: Date, guard: S3Guard = {}): Promise<{ status: number } | { code: S3CheckCode }> {
+/** The most of a response body read (a ListObjectsV2 page of 1 000 keys is about 300 KiB). */
+const MAX_BODY_BYTES = 2 * 1024 * 1024
+
+function s3Request(t: S3Target, method: 'GET' | 'DELETE', path: string, query: Record<string, string>, now: Date, guard: S3Guard = {}, readBody = false): Promise<{ status: number; body?: string } | { code: S3CheckCode }> {
   const amzDate = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
   const region = t.region || 'us-east-1'
   const authorization = signV4({ method, host: t.endpoint, path, query, region, accessKey: t.accessKey, secretKey: t.secretKey, amzDate, payloadHash: EMPTY_SHA256 })
@@ -118,8 +121,19 @@ function s3Request(t: S3Target, method: 'GET' | 'DELETE', path: string, query: R
       method, hostname, port: port ? Number(port) : undefined, path: uriEncode(path, true) + (search ? `?${search}` : ''), agent, timeout: TIMEOUT_MS,
       headers: { Host: t.endpoint, 'x-amz-date': amzDate, 'x-amz-content-sha256': EMPTY_SHA256, Authorization: authorization, 'User-Agent': 'ProxCenter' },
     }, res => {
-      res.resume()
-      res.on('end', () => resolve({ status: res.statusCode ?? 0 }))
+      if (!readBody) {
+        res.resume()
+        res.on('end', () => resolve({ status: res.statusCode ?? 0 }))
+        return
+      }
+      const chunks: Buffer[] = []
+      let size = 0
+      res.on('data', (c: Buffer) => {
+        size += c.length
+        if (size > MAX_BODY_BYTES) { req.destroy(); resolve({ code: 'bad_response' }); return }
+        chunks.push(c)
+      })
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }))
     })
     req.on('timeout', () => { req.destroy(); resolve({ code: 'timeout' }) })
     req.on('error', (e: NodeJS.ErrnoException) => {
@@ -148,9 +162,41 @@ export async function checkS3Target(t: S3Target, now: Date = new Date(), guard: 
 }
 
 /** Deletes one object of a target (`key` inside the bucket). An object already gone counts as deleted. */
-export async function deleteS3Object(t: S3Target, key: string, now: Date = new Date()): Promise<S3CheckResult> {
+export async function deleteS3Object(t: S3Target, key: string, now: Date = new Date(), guard: S3Guard = {}): Promise<S3CheckResult> {
   if (!key || key.split('/').some(p => p === '' || p === '.' || p === '..')) return { ok: false, code: 'bad_response' }
-  const r = await s3Request(t, 'DELETE', `/${t.bucket}/${key}`, {}, now)
+  const r = await s3Request(t, 'DELETE', `/${t.bucket}/${key}`, {}, now, guard)
   if ('code' in r) return { ok: false, code: r.code }
   return (r.status >= 200 && r.status < 300) || r.status === 404 ? { ok: true } : failureOf(r.status)
+}
+
+/** One object of a bucket, as ListObjectsV2 gives it. */
+export interface S3Object { key: string; size: number; lastModified: string | null }
+
+const XML_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+const xmlText = (v: string) => v.replace(/&(amp|lt|gt|quot|apos);/g, (_, e: string) => XML_ENTITIES[e])
+const tag = (xml: string, name: string) => {
+  const m = new RegExp(`<${name}>([^<]*)</${name}>`).exec(xml)
+  return m ? xmlText(m[1]) : null
+}
+
+/** The objects whose key starts with prefix: one ListObjectsV2 page of at most maxKeys (truncated says more exist). */
+export async function listS3Objects(t: S3Target, prefix: string, now: Date = new Date(), guard: S3Guard = {}, maxKeys = 1000): Promise<{ ok: true; objects: S3Object[]; truncated: boolean } | { ok: false; code: S3CheckCode; status?: number }> {
+  const query: Record<string, string> = { 'list-type': '2', 'max-keys': String(maxKeys), prefix }
+  const r = await s3Request(t, 'GET', `/${t.bucket}`, query, now, guard, true)
+  if ('code' in r) return { ok: false, code: r.code }
+  if (r.status < 200 || r.status >= 300) return failureOf(r.status) as { ok: false; code: S3CheckCode; status?: number }
+  return { ok: true, ...parseListObjects(r.body ?? '') }
+}
+
+/** The objects of a ListObjectsV2 answer, and whether more exist. */
+export function parseListObjects(body: string): { objects: S3Object[]; truncated: boolean } {
+  const objects: S3Object[] = []
+  for (const chunk of body.split('<Contents>').slice(1)) {
+    const entry = chunk.split('</Contents>')[0]
+    const key = tag(entry, 'Key')
+    if (!key) continue
+    const size = Number(tag(entry, 'Size'))
+    objects.push({ key, size: Number.isFinite(size) ? size : 0, lastModified: tag(entry, 'LastModified') })
+  }
+  return { objects, truncated: tag(body, 'IsTruncated') === 'true' }
 }

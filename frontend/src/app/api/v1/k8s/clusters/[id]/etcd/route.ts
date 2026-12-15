@@ -12,6 +12,8 @@ import { orchestratorFailure, failureBody } from '@/lib/k8s/provision/orchestrat
 import { deleteEtcdS3Secret, listEtcdSnapshots, writeEtcdS3Secret } from '@/lib/k8s/server/etcdOps'
 import { DEFAULT_ETCD_SETTINGS, ETCD_DISTROS, ETCD_SCHEDULES, getEtcdSettings, saveEtcdSettings, validCron, validRetention } from '@/lib/k8s/etcd/settings'
 import { getTargetWithSecret } from '@/lib/backups/targets'
+import { listEtcdS3Snapshots } from '@/lib/k8s/etcd/s3Snapshots'
+import { rebuildDenied, rebuildNodes } from '@/lib/k8s/etcd/rebuild'
 import { clusterFolder } from '@/lib/backups/s3'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
@@ -46,7 +48,8 @@ async function handleGet(_req: Request, ctx: Ctx) {
     checkPermission(PERMISSIONS.BACKUP_DELETE).then(d => d === null),
   ])
   const reason = unsupported(found.row)
-  const base = { distro: found.row.distro, defaults: DEFAULT_ETCD_SETTINGS, schedules: ETCD_SCHEDULES, canManage, canRestore: canManage && canRestore, canDelete: canManage && canDelete }
+  // The registered name: what a restore asks to type again, known even when the cluster does not answer.
+  const base = { name: found.row.name, distro: found.row.distro, defaults: DEFAULT_ETCD_SETTINGS, schedules: ETCD_SCHEDULES, canManage, canRestore: canManage && canRestore, canDelete: canManage && canDelete }
   if (reason) return NextResponse.json({ ...base, supported: false, reason }, { headers: NO_STORE })
 
   const input = credToInput({ clusterId: id, credentialVersion: found.row.credentialVersion, cred: found.credential })
@@ -60,11 +63,21 @@ async function handleGet(_req: Request, ctx: Ctx) {
   const operation = r && phase.startsWith('etcd-')
     ? { phase, running: r.status === 'scaling', progress: r.progress ?? 0, error: canManage && r.status !== 'scaling' ? (r.error || null) : null }
     : null
+  const nodes = rebuildNodes(r?.layout)
+  // The cluster does not answer: its S3 copies are read from the bucket itself, the only ones left to restore.
+  const fromS3 = !list.ok && settings?.target
+    ? await listEtcdS3Snapshots(tenant.tenantId, { id, name: found.row.name }, settings.target.id, nodes.map(n => n.name))
+    : null
+  // A rebuild replaces the cluster's VMs: its join tokens must have been kept, and the caller may create and delete VMs there.
+  const canRebuild = base.canRestore && !!settings?.target && !!r?.layout?.changeable && nodes.length > 0
+    && (await rebuildDenied(tenant.tenantId, r?.layout?.connectionId)) === null
   return NextResponse.json({
     ...base, supported: true, settings, operation, busy: r ? r.status !== 'completed' : false,
     // A local snapshot is restored from the first server's own directory: only its snapshots can be.
     firstServer: r?.layout?.controlPlane?.[0]?.name ?? null,
     snapshots: list.ok ? list.value!.snapshots : null, snapshotsError: list.ok ? null : list.errorCode,
+    s3Snapshots: fromS3 && 'snapshots' in fromS3 ? fromS3.snapshots : null, s3Error: fromS3 && 'code' in fromS3 ? fromS3.code : null,
+    rebuild: { allowed: canRebuild, nodes },
   }, { headers: NO_STORE })
 }
 

@@ -7,6 +7,7 @@ vi.mock('@/lib/orchestrator/client', () => ({
 }))
 
 import {
+  rebuildEtcd,
   startProvision,
   getProvisionRun,
   getProvisionLogs,
@@ -184,5 +185,29 @@ describe('upgradeCluster', () => {
   it('returns the error of a refused upgrade', async () => {
     orchestratorFetchMock.mockRejectedValueOnce(new Error('Orchestrator 409: busy'))
     expect(await upgradeCluster('run-1', 'v1.37.2+k3s1')).toEqual({ ok: false, error: 'Orchestrator 409: busy' })
+  })
+})
+
+describe('rebuildEtcd', () => {
+  const s3 = { endpoint: 'minio.lab:9000', bucket: 'k8s-backups', folder: 'proxcenter/c1', region: '', accessKey: 'AK', secretKey: 'SK', insecure: true, skipTlsVerify: false }
+
+  it('posts the snapshot, the target and the settings the new servers are given again', async () => {
+    orchestratorFetchMock.mockResolvedValueOnce({ runId: 'run-1', status: 'scaling' })
+    const settings = { scheduleCron: '0 */12 * * *', retention: 5, s3: true }
+    expect(await rebuildEtcd('run-1', 'snap-a', s3, settings)).toEqual({ ok: true, value: { runId: 'run-1', status: 'scaling' } })
+    expect(orchestratorFetchMock).toHaveBeenCalledWith('/k8s/provision/run-1/etcd/rebuild', { method: 'POST', body: { snapshot: 'snap-a', s3, settings } })
+  })
+
+  it('sends no settings when the cluster has none', async () => {
+    orchestratorFetchMock.mockResolvedValueOnce({ runId: 'run-1', status: 'scaling' })
+    await rebuildEtcd('run-1', 'snap-a', s3, null)
+    expect(orchestratorFetchMock).toHaveBeenCalledWith('/k8s/provision/run-1/etcd/rebuild', { method: 'POST', body: { snapshot: 'snap-a', s3 } })
+  })
+
+  it('returns the orchestrator error, never the keys', async () => {
+    orchestratorFetchMock.mockRejectedValueOnce(new Error('Orchestrator 409: the cluster has no join tokens'))
+    expect(await rebuildEtcd('run-1', 'snap-a', s3, null)).toEqual({ ok: false, error: 'Orchestrator 409: the cluster has no join tokens' })
+    orchestratorFetchMock.mockRejectedValueOnce({})
+    expect(await rebuildEtcd('run-1', 'snap-a', s3, null)).toEqual({ ok: false, error: 'provisioning request failed' })
   })
 })

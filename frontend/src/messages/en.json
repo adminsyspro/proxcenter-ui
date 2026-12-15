@@ -20499,12 +20499,14 @@
       "operation": {
         "etcd-snapshot": "Taking the snapshot: it shows in the list once saved, after its copy to S3 if asked.",
         "etcd-settings": "Applying the snapshot settings: the servers restart one by one.",
-        "etcd-restore": "Restoring: the cluster is stopped until it is done."
+        "etcd-restore": "Restoring: the cluster is stopped until it is done.",
+        "etcd-rebuild": "Rebuilding on new nodes: the VMs are created again, then the snapshot is restored."
       },
       "failed": {
         "etcd-snapshot": "The snapshot failed:",
         "etcd-settings": "Applying the settings failed:",
-        "etcd-restore": "The restore failed, every node was started again:"
+        "etcd-restore": "The restore failed, every node was started again:",
+        "etcd-rebuild": "The rebuild on new nodes failed:"
       },
       "col": {
         "name": "Snapshot",
@@ -20534,7 +20536,8 @@
         "invalid_etcd": "The request was refused.",
         "invalid_request": "The request was refused.",
         "delete": "The snapshot could not be deleted.",
-        "no_target": "This cluster has no S3 target: add one in the settings."
+        "no_target": "This cluster has no S3 target: add one in the settings.",
+        "s3list": "The copies on S3 could not be read either."
       },
       "settingsTitle": "etcd snapshot settings",
       "field": {
@@ -20620,8 +20623,26 @@
           "connection_busy": "Another operation is running on this Proxmox connection.",
           "unavailable": "The orchestrator did not answer.",
           "session_required": "A restore is started by a signed-in person.",
-          "generic": "The restore could not be started."
-        }
+          "generic": "The restore could not be started.",
+          "cluster_layout_unavailable": "The cluster's nodes could not be read from its deployment.",
+          "workers_not_changeable": "This cluster was deployed before its join tokens were kept: it cannot be rebuilt.",
+          "connection_rights_required": "Creating and deleting VMs on this cluster's Proxmox connection is needed.",
+          "s3_unreachable": "The S3 target did not answer.",
+          "ssh_access_required": "The Proxmox connection needs SSH access to create the VMs."
+        },
+        "rebuildTitle": "Restore {name} on new nodes",
+        "fromNoNode": "Taken {date}, {location}",
+        "rebuildEffect": {
+          "vms": "{count, plural, one {The cluster's VM is} other {The cluster's # VMs are}} destroyed and created again from its template, with the same names, addresses and VMIDs.",
+          "disks": "The data kept on the nodes' own disks is lost.",
+          "settings": "The snapshot settings are written again on the new servers."
+        },
+        "rebuildVm": "VM {vmid} {name} ({role})",
+        "role": {
+          "server": "server",
+          "agent": "agent"
+        },
+        "rebuildConfirm": "Rebuild"
       },
       "delete": "Delete",
       "deleteTitle": "Delete this snapshot",
@@ -20630,7 +20651,10 @@
         "s3": "The copy on S3 is deleted; the one on the server, if any, stays."
       },
       "deleteFinal": "It can no longer be restored.",
-      "deleted": "Snapshot deleted."
+      "deleted": "Snapshot deleted.",
+      "rebuild": "Restore on new nodes",
+      "offlineRebuild": "Its copies on S3 are listed below: the cluster can be rebuilt on new nodes from one of them.",
+      "offlineList": "Its copies on S3 are listed below."
     },
     "backupTabs": {
       "backups": "Backups",

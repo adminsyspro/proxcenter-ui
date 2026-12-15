@@ -338,7 +338,7 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
 
   it('answers 400 invalid_input for a malformed body or replaces', async () => {
     await desktop('d1', 28601, 'ready')
-    for (const body of [{ protocol: 'rdp', start: true }, { protocol: 'novnc', start: 'yes' }, { protocol: 'novnc', start: true, replaces: 'bad id/..' }, { protocol: 'novnc', start: true, x: 1 }]) {
+    for (const body of [{ protocol: 'vnc', start: true }, { protocol: 'novnc', start: 'yes' }, { protocol: 'novnc', start: true, replaces: 'bad id/..' }, { protocol: 'novnc', start: true, x: 1 }]) {
       const res = await go(body)
       expect(res.status).toBe(400)
       expect(await res.json()).toEqual({ error: 'invalid_input' })
@@ -943,7 +943,7 @@ describe('me/preferences', () => {
   it('PUT refuses a value out of the contract with 400 invalid_input, storing nothing', async () => {
     const bad: any[] = [
       { ...good, view: 'list' }, { ...good, version: 2 }, { ...good, theme: 'blue' }, { ...good, locale: 'it' },
-      { ...good, defaultProtocol: 'rdp' }, { ...good, favorites: ['p1', 'p1'] }, { ...good, favorites: ['a/b'] },
+      { ...good, defaultProtocol: 'vnc' }, { ...good, favorites: ['p1', 'p1'] }, { ...good, favorites: ['a/b'] },
       { ...good, highResolution: 'yes' }, { version: 1 }, [], null,
     ]
     for (const body of bad) {

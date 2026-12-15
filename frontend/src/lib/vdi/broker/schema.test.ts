@@ -17,7 +17,7 @@ const COMMITTED = path.join(process.cwd(), 'src/lib/vdi/broker/broker-v1.schema.
 const CONTRACT = process.env.PXC_VDI_CONTRACT ?? '/opt/projects/proxcenter-vdi/contract/broker-v1.schema.json'
 const committed = JSON.parse(fs.readFileSync(COMMITTED, 'utf8'))
 
-/** Routes of this pass; 7b added preferences and sessions. SSH is not served (lot 1a). */
+/** Routes of this contract: 7b added preferences and sessions, applications lot 1 the sessions a portal relays (ssh, rdp). */
 const SERVED = [
   'GET /broker/v1/status',
   'POST /broker/v1/me/resolve',
@@ -30,6 +30,10 @@ const SERVED = [
   'PUT /broker/v1/me/preferences',
   'GET /broker/v1/me/sessions',
   'POST /broker/v1/me/sessions/{sessionId}/disconnect',
+  'POST /broker/v1/me/sessions/{sessionId}/heartbeat',
+  'POST /broker/v1/me/sessions/{sessionId}/end',
+  'POST /broker/v1/me/sessions/{sessionId}/host-key',
+  'POST /broker/v1/me/sessions/{sessionId}/credentials',
   'GET /broker/v1/ws/console/{sessionId}',
   'GET /broker/v1/ws/spice/{sessionId}',
   'any error',
@@ -82,7 +86,7 @@ const sortUnion = (xs: Json[]) => [...xs].sort((a, b) => canonical(a).localeComp
  * Where ProxCenter knowingly differs from the contract, by message and path:
  * it accepts more than a conforming portal sends (start optional, as the
  * plan's brief says; more than 500 groups or duplicates, trimmed to 500), and
- * it never answers SSH.
+ * it trims what it stores.
  */
 function knownDifferences(def: string, ours: Json, theirs: Json): [Json, Json] {
   const a = structuredClone(ours)
@@ -92,7 +96,6 @@ function knownDifferences(def: string, ours: Json, theirs: Json): [Json, Json] {
     delete b.properties.groups.maxItems
     delete b.properties.groups.uniqueItems
   }
-  if (def === 'ConnectResponse') b.properties.data = b.properties.data.anyOf.find((d: Json) => d.properties.protocol.const !== 'ssh')
   return [a, b]
 }
 
@@ -103,9 +106,10 @@ describe('broker-v1.schema.json', () => {
     expect(fs.readFileSync(COMMITTED, 'utf8')).toBe(`${JSON.stringify(generated, null, 2)}\n`)
   })
 
-  it('lists the routes this pass serves, and no SSH route', () => {
+  it('lists the routes of this contract, relayed sessions and RDP included', () => {
     expect(Object.keys(committed['x-routes'])).toEqual(SERVED)
-    expect(JSON.stringify(committed)).not.toMatch(/heartbeat|host-key|\/end"|SshTicketData|HostKeyRequest|EndRequest/)
+    for (const def of ['SshTicketData', 'RdpTicketData', 'EndRequest', 'HostKeyRequest', 'CredentialsResponse']) expect(committed.$defs[def], def).toBeDefined()
+    expect(committed.$defs.Protocol.enum).toEqual(['novnc', 'spice', 'ssh', 'rdp'])
   })
 
   it.skipIf(!fs.existsSync(CONTRACT))('says what the portal contract says for every message of these routes', () => {

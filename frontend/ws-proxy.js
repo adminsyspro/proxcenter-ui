@@ -32,6 +32,40 @@ const { WebSocket } = require('ws')
 const net = require('node:net')
 const tls = require('node:tls')
 
+/**
+ * TLS options toward a PVE node for a console or shell session, the same rules
+ * as src/lib/proxmox/tlsTrust.ts (tlsOptionsFor), rebuilt from the plain
+ * `insecure` / `tls` fields the session carries (roadmap#226):
+ *   insecure !== false          no verification (also a session that predates the field)
+ *   no tls anchor               the system authorities and the host name
+ *   tls.kind === 'cluster_ca'   the cluster authority only, name checked unless checkName is false
+ *   tls.kind === 'certificate'  this exact certificate, by SHA-256
+ */
+function normalizeFingerprint(fp) {
+  const hex = String(fp || '').replace(/[^0-9a-f]/gi, '').toUpperCase()
+  return (hex.match(/.{2}/g) || []).join(':')
+}
+function tlsOptionsForSession(session) {
+  if (session.insecure !== false) return { rejectUnauthorized: false }
+  const t = session.tls
+  if (!t || !t.pem) return { rejectUnauthorized: true }
+  if (t.kind === 'cluster_ca') {
+    return t.checkName === false
+      ? { rejectUnauthorized: true, ca: t.pem, checkServerIdentity: () => undefined }
+      : { rejectUnauthorized: true, ca: t.pem }
+  }
+  const expected = normalizeFingerprint(t.fingerprint)
+  return {
+    rejectUnauthorized: true,
+    ca: t.pem,
+    allowPartialTrustChain: true,
+    checkServerIdentity: (_host, cert) => {
+      const got = normalizeFingerprint(cert && cert.fingerprint256)
+      return got === expected ? undefined : new Error(`The server certificate changed (expected SHA-256 ${expected}, got ${got})`)
+    },
+  }
+}
+
 // Always use localhost for internal API calls (ws-proxy runs in same container as frontend)
 const APP_PORT = process.env.PORT || 3000
 const INTERNAL_API_URL = `http://localhost:${APP_PORT}`
@@ -284,7 +318,7 @@ async function handleWsConnection(clientWs, req) {
       return
     }
 
-    const { host, pvePort, port, ticket, node, user, apiToken, insecure } = session
+    const { host, pvePort, port, ticket, node, user, apiToken } = session
     if (!host || !port || !ticket || !node) {
       console.error('[WS] Invalid shell session data:', redactSession(session))
       clientWs.close(4002, 'Invalid session data')
@@ -295,11 +329,11 @@ async function handleWsConnection(clientWs, req) {
       return
     }
 
-    // Mirror the connection's insecureTLS flag instead of accepting
-    // every certificate unconditionally. Default missing/undefined to
-    // the legacy permissive behaviour so an in-flight rolling deploy
-    // where an old session predates the field does not lock anyone out.
-    const rejectUnauthorized = insecure === false
+    // The connection's own certificate trust (tlsOptionsForSession). A
+    // session that predates the fields keeps the legacy permissive
+    // behaviour so an in-flight rolling deploy does not lock anyone out.
+    const tlsOptions = tlsOptionsForSession(session)
+    const rejectUnauthorized = tlsOptions.rejectUnauthorized
 
     console.log(`[WS] Shell connection to ${host}:${pvePort} (VNC port: ${port}, user: ${user}, tls_verify: ${rejectUnauthorized})`)
 
@@ -317,7 +351,7 @@ async function handleWsConnection(clientWs, req) {
       }
 
       const pveWs = new WebSocket(pveWsUrl, ['binary'], {
-        rejectUnauthorized,
+        ...tlsOptions,
         headers: wsHeaders
       })
 
@@ -588,7 +622,7 @@ async function handleWsConnection(clientWs, req) {
       }
 
       const session = await sessionRes.json()
-      const { baseUrl, port, ticket, node, apiToken, insecure } = session
+      const { baseUrl, port, ticket, node, apiToken } = session
 
       if (!baseUrl || !port || !ticket) {
         console.error('[WS] Invalid session data:', redactSession(session))
@@ -605,11 +639,10 @@ async function handleWsConnection(clientWs, req) {
       const wsProtocol = pveUrl.protocol === 'https:' ? 'wss:' : 'ws:'
       const pveWsUrl = `${wsProtocol}//${pveUrl.host}/api2/json/nodes/${encodeURIComponent(node)}/${session.type}/${session.vmid}/vncwebsocket?port=${port}&vncticket=${encodeURIComponent(ticket)}`
 
-      // Mirror the connection's insecureTLS flag rather than blanket-
-      // accepting every cert. False means strict TLS verification.
-      // Default to permissive on missing field to survive rolling
-      // deploys where the consume route predates the change.
-      const rejectUnauthorized = insecure === false
+      // The connection's own certificate trust (tlsOptionsForSession),
+      // permissive on a session that predates the fields (rolling deploy).
+      const tlsOptions = tlsOptionsForSession(session)
+      const rejectUnauthorized = tlsOptions.rejectUnauthorized
 
       console.log(`[WS] Connecting to Proxmox: ${pveWsUrl.replace(/vncticket=[^&]+/, 'vncticket=***')} (tls_verify: ${rejectUnauthorized})`)
 
@@ -625,7 +658,7 @@ async function handleWsConnection(clientWs, req) {
 
       // Se connecter à Proxmox
       const pveWs = new WebSocket(pveWsUrl, ['binary'], {
-        rejectUnauthorized,
+        ...tlsOptions,
         headers: wsHeaders
       })
 
@@ -725,6 +758,7 @@ module.exports = {
   createBoundedQueue,
   wsOriginAllowed,
   refuseForeignWsOrigin,
+  tlsOptionsForSession,
 }
 
 // Standalone mode (for debugging): node ws-proxy.js

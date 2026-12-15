@@ -54,6 +54,8 @@ import { sudoProfilesFor, type SudoCheck } from '@/lib/ssh/sudo'
 import SudoCheckLines, { NotDeployedLine, profilesAbsentEverywhere, uniformSudoCheck } from './SudoCheckLines'
 import { useLicense, Features } from '@/contexts/LicenseContext'
 import LogCollectionTab from './connection/LogCollectionTab'
+import TlsTrustDialog from './TlsTrustDialog'
+import type { TlsConfirmationView } from '@/lib/connections/tlsTrustService'
 import { isZeroRateLimitValid, ZERO_RATE_LIMIT_MAX_MBPS } from '@/lib/migration/warm/zero-rate'
 import ZeroRateSlider from '@/components/migration/ZeroRateSlider'
 import CopyRateLimitField from '@/components/migration/CopyRateLimitField'
@@ -66,6 +68,8 @@ export type ConnectionFormData = {
   baseUrl: string
   behindProxy: boolean
   insecureTLS: boolean
+  /** PVE/PBS: the certificate fingerprint confirmed in TlsTrustDialog (roadmap#226). */
+  tlsConfirmFingerprint?: string
   hasCeph: boolean
   /** TCP port of the ceph-exporter on the nodes of this PVE cluster (per-OSD I/O in the Ceph cockpit). */
   cephExporterPort: number
@@ -239,6 +243,8 @@ export default function ConnectionDialog({
   const [mspTenants, setMspTenants] = useState<{ id: string; name: string }[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // A save the server refused until the certificate is confirmed (roadmap#226).
+  const [tlsPrompt, setTlsPrompt] = useState<{ view: TlsConfirmationView; form: ConnectionFormData; error: string | null } | null>(null)
   const [showSshKey, setShowSshKey] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [tokenId, setTokenId] = useState('')
@@ -341,6 +347,9 @@ export default function ConnectionDialog({
       } else {
         setForm({
           ...defaultFormData,
+          // A new PVE or PBS connection verifies the server certificate
+          // (roadmap#226); the other hypervisors keep their former default.
+          insecureTLS: type !== 'pve' && type !== 'pbs',
           // A new XCP-ng connection targets the pool directly (XAPI): it is the
           // only mode warm migration can use. XO stays available for edits and
           // for anyone who prefers going through Xen Orchestra.
@@ -660,7 +669,30 @@ export default function ConnectionDialog({
       await onSave(finalForm)
       onClose()
     } catch (e: any) {
-      setError(e.message || 'Error saving connection')
+      if (e?.body?.code === 'tls_confirmation_required' && e.body.tls) {
+        setTlsPrompt({ view: e.body.tls, form: finalForm, error: null })
+      } else {
+        setError(e.message || 'Error saving connection')
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const confirmTls = async (fingerprint: string | null) => {
+    if (!tlsPrompt || !fingerprint) return
+    setSaving(true)
+    try {
+      await onSave({ ...tlsPrompt.form, tlsConfirmFingerprint: fingerprint })
+      setTlsPrompt(null)
+      onClose()
+    } catch (e: any) {
+      if (e?.body?.code === 'tls_confirmation_required' && e.body.tls) {
+        // The certificate changed between the two attempts: show the new one.
+        setTlsPrompt({ view: e.body.tls, form: tlsPrompt.form, error: t('connectionTls.changedMeanwhile') })
+      } else {
+        setTlsPrompt({ ...tlsPrompt, error: e?.message || 'Error saving connection' })
+      }
     } finally {
       setSaving(false)
     }
@@ -1851,6 +1883,19 @@ export default function ConnectionDialog({
           {t('common.save')}
         </Button>
       </DialogActions>
+      {tlsPrompt && (
+        <TlsTrustDialog
+          open
+          subject={tlsPrompt.form.baseUrl}
+          kind={isPbs ? 'pbs' : 'pve'}
+          isNew={!tlsPrompt.view.authority}
+          state={{ status: 'confirm', view: tlsPrompt.view }}
+          busy={saving}
+          error={tlsPrompt.error}
+          onConfirm={confirmTls}
+          onClose={() => setTlsPrompt(null)}
+        />
+      )}
     </Dialog>
   )
 }

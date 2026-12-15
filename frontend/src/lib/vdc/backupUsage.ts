@@ -13,17 +13,18 @@ import { pbsFetch } from '@/lib/proxmox/pbs-client'
 import { resolveVdcForTenant } from './quota'
 import { QuotaUnverifiableError } from './quotaErrors'
 import { quotaUnverifiableResponse } from './quotaHttp'
+import { TLS_TRUST_SELECT, tlsTrustFromRow, type TlsTrust } from '@/lib/proxmox/tlsTrust'
 
-type PbsCreds = { baseUrl: string; apiToken: string; insecureDev: boolean }
+type PbsCreds = { baseUrl: string; apiToken: string; insecureDev: boolean; tls: TlsTrust | null }
 
 async function pbsCredentials(pbsId: string): Promise<PbsCreds | null> {
   const row = await prisma.connection.findUnique({
     where: { id: pbsId },
-    select: { baseUrl: true, apiTokenEnc: true, insecureTLS: true },
+    select: { baseUrl: true, apiTokenEnc: true, insecureTLS: true, ...TLS_TRUST_SELECT },
   })
   if (!row?.apiTokenEnc || !row?.baseUrl) return null
 
-  return { baseUrl: row.baseUrl, apiToken: decryptSecret(row.apiTokenEnc), insecureDev: !!row.insecureTLS }
+  return { baseUrl: row.baseUrl, apiToken: decryptSecret(row.apiTokenEnc), insecureDev: !!row.insecureTLS, tls: tlsTrustFromRow(row) }
 }
 
 async function countLocation(creds: PbsCreds, datastore: string, namespace: string, vmids: ReadonlySet<string>): Promise<number> {

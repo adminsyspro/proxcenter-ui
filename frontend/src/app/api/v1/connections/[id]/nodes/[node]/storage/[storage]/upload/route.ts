@@ -12,6 +12,7 @@ import { UPLOAD_CHUNK_SIZE } from "@/lib/storage/uploadClient"
 import { licenseExcludedResponse } from "@/lib/api/response"
 import { isConnectionLicenseExcluded, licenseExcludedError } from "@/lib/license/exclusions"
 import { withAudit } from "@/lib/audit/withAudit"
+import { httpsAgentFor } from '@/lib/proxmox/tlsTrust'
 
 export const runtime = "nodejs"
 
@@ -291,9 +292,7 @@ async function handleChunk(
 
       const isHttps = targetUrl.protocol === "https:"
       const transport = isHttps ? https : http
-      const agent = isHttps && conn.insecureDev
-        ? new https.Agent({ rejectUnauthorized: false })
-        : undefined
+      const agent = isHttps ? httpsAgentFor(conn) : undefined
 
       // Stamp the owner on the entry the first chunk creates: the progress
       // route hands the counters back to that user and to nobody else (#699).

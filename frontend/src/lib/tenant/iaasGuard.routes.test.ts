@@ -136,6 +136,8 @@ const DENIED_FILES = [
   "[id]/log-collection/check/route.ts",
   "[id]/log-collection/nodes/[node]/retry/route.ts",
   "[id]/test-ssh/route.ts",
+  // Certificate trust of the connection (roadmap#226): sends the provider token to read the authority.
+  "[id]/tls/route.ts",
   "[id]/version/route.ts",
 ]
 

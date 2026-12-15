@@ -66,7 +66,7 @@ describe('GET /api/v1/pbs/[id]/backups/[backupId]/download', () => {
   it('goes through the PBS agent, which bounds the handshake', async () => {
     await call()
 
-    expect(requestMock.mock.calls[0][1].dispatcher).toBe(getPbsAgent(true))
+    expect(requestMock.mock.calls[0][1].dispatcher).toBe(getPbsAgent({ insecureDev: true }))
   })
 
   it('passes a PBS refusal through with its status', async () => {

@@ -1,10 +1,13 @@
 // src/lib/proxmox/client.ts
-import { Agent, request } from "undici"
+import { type Agent, request } from "undici"
 
 import { extractHostFromUrl, extractPortFromUrl, replaceHostInUrl } from "./urlUtils"
 import { getNodeIps, setNodeIps, getFailoverLock, setFailoverLock, incrementFailures, resetFailures, getFailureCount, FAILURE_THRESHOLD } from "../cache/nodeIpCache"
 import { isConnectionLicenseExcluded, licenseExcludedError, PveLicenseExcludedError } from "../license/exclusions"
 import { safeLog } from "../log/sanitize"
+import { undiciAgentFor, type TlsTrust } from "./tlsTrust"
+
+export { undiciAgentFor }
 import { readTimeoutEnv } from "../http/timeoutEnv"
 
 export { PveLicenseExcludedError }
@@ -32,28 +35,21 @@ export const PVE_SLOW_READ_TIMEOUT_MS = readTimeoutEnv("PVE_SLOW_READ_TIMEOUT_MS
 /** Short budget for liveness probes: primary recovery and failover candidates. */
 const PVE_PROBE_TIMEOUT_MS = 5_000
 
-// `allowH2: false` on every Agent: undici 8 enables HTTP/2 via ALPN by default,
-// pveproxy and the other hypervisor APIs were only ever exercised over HTTP/1.1.
-let defaultAgent: Agent | null = null
+/**
+ * The dispatcher of a connection checked against the system authorities, the
+ * one pveFetch uses when no trust anchor was confirmed (tlsTrust.ts builds
+ * every PVE dispatcher, `allowH2: false` included).
+ */
 export function getDefaultAgent(): Agent {
-  if (!defaultAgent) {
-    defaultAgent = new Agent({ connect: { timeout: CONNECT_TIMEOUT }, allowH2: false })
-  }
-  return defaultAgent
-}
-
-let insecureAgent: Agent | null = null
-export function getInsecureAgent(): Agent {
-  if (!insecureAgent) {
-    insecureAgent = new Agent({ connect: { rejectUnauthorized: false, timeout: CONNECT_TIMEOUT }, allowH2: false })
-  }
-  return insecureAgent
+  return undiciAgentFor({}, CONNECT_TIMEOUT)
 }
 
 export type ProxmoxClientOptions = {
   baseUrl: string
   apiToken: string
   insecureDev?: boolean
+  /** Confirmed certificate trust of the connection (roadmap#226), tlsTrust.ts. */
+  tls?: TlsTrust | null
   behindProxy?: boolean
   id?: string
 }
@@ -375,9 +371,9 @@ export async function pveFetch<T>(
   const isUnreachableEvidence = (err: unknown) =>
     isFailoverWorthy(classifyPveError(err), hasLongBudget, replaySafe)
 
-  const dispatcher = opts.insecureDev
-    ? getInsecureAgent()
-    : getDefaultAgent()
+  // The same dispatcher serves the failover nodes: a cluster authority vouches
+  // for every node, and each node certificate names its own address.
+  const dispatcher = undiciAgentFor(opts, CONNECT_TIMEOUT)
 
   // Headers
   const headers: Record<string, string> = {

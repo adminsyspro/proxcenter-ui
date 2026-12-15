@@ -145,6 +145,7 @@ export async function waitForPbsTokenReady(
     baseUrl: rootConn.baseUrl,
     apiToken: `${tokenId}:${secret}`,
     insecureDev: rootConn.insecureDev,
+    tls: rootConn.tls,
   }
   const deadline = Date.now() + timeoutMs
   let lastErr: any = null

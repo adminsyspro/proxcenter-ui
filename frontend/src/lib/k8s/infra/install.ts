@@ -195,7 +195,11 @@ async function installCsi(ctx: InstallContext, options: CsiOptions, found: Infra
   const becomeDefault = !!ours && (options.makeDefault || found.defaultClass === null || found.defaultClass === ours)
   const values = csiValues({
     url: `${withoutTrailingSlash(target.conn.baseUrl)}/api2/json`,
-    insecure: target.conn.insecureDev,
+    // The Proxmox CSI plugin runs inside the Kubernetes cluster and takes no
+    // private authority: it verifies only against public ones, so a cluster
+    // that ProxCenter trusts through its own authority (roadmap#226) keeps it
+    // off as before.
+    insecure: target.conn.insecureDev || !!target.conn.tls,
     tokenId: identity.tokenId,
     secret: identity.secret ?? '',
     region,

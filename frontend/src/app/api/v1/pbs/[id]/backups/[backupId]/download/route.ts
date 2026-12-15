@@ -86,7 +86,7 @@ export async function GET(
     if (ns) qs.set('ns', ns)
 
     const upstreamUrl = `${conn.baseUrl.replace(/\/$/, '')}/api2/json/admin/datastore/${encodeURIComponent(datastore)}/download-decoded?${qs.toString()}`
-    const dispatcher = getPbsAgent(conn.insecureDev)
+    const dispatcher = getPbsAgent(conn)
 
     const upstream = await request(upstreamUrl, {
       method: 'GET',

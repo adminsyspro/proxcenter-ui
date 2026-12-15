@@ -6,6 +6,7 @@
 // run against plain fakes in tests.
 
 import { isHostKeyMismatch } from '@/components/settings/hostKeyMismatch'
+import { trustVouchesForPem } from '@/lib/proxmox/tlsCapture'
 import { extractHostFromUrl, replaceHostInUrl } from '@/lib/proxmox/urlUtils'
 
 import {
@@ -214,7 +215,7 @@ export async function probeTls(ctx: CheckContext, deps: CheckDeps): Promise<Chec
     items.push(item('tls.certificate', 'fail', 'tls.notYetValid', { host, validFrom: isoDate(validFrom) }))
   } else if (Number.isFinite(days) && days <= CERT_EXPIRY_WARN_DAYS) {
     items.push(item('tls.certificate', 'warn', 'tls.expiringSoon', { host, days, validTo: isoDate(validTo) }))
-  } else if (cert.authorized) {
+  } else if (ctx.conn.tls && !ctx.conn.insecureDev ? trustVouchesForPem(ctx.conn.tls, cert.pem, host) : cert.authorized) {
     items.push(item('tls.certificate', 'ok', 'tls.ok', { host, days, validTo: isoDate(validTo) }))
   } else if (ctx.conn.insecureDev) {
     items.push(item('tls.certificate', 'ok', 'tls.okUntrusted', { host, days, validTo: isoDate(validTo) }))

@@ -33,6 +33,19 @@ model Connection {
   country          String? // ISO-3166-1 alpha-2 (e.g. "FR", "DE"). Optional, set in /settings?tab=connections.
   apiTokenEnc      String
   fingerprint      String? // SHA256 cert fingerprint; populated for PBS connections
+  // Certificate trust of a PVE/PBS connection (roadmap#226), confirmed by an
+  // operator. kind "cluster_ca" = the cluster's own authority (pve-root-ca.pem),
+  // "certificate" = this exact certificate (PBS self-signed). Null = the system
+  // authorities, or no verification at all when insecureTLS is set.
+  tlsTrustKind        String?   @map("tls_trust_kind")
+  tlsTrustPem         String?   @map("tls_trust_pem")
+  tlsTrustFingerprint String?   @map("tls_trust_fingerprint")
+  // False only with a cluster authority, when the address is absent from the
+  // node certificates (NAT, alias, virtual address): any certificate that
+  // authority signed is accepted, the name is not checked.
+  tlsCheckName        Boolean   @default(true) @map("tls_check_name")
+  tlsConfirmedBy      String?   @map("tls_confirmed_by")
+  tlsConfirmedAt      DateTime? @map("tls_confirmed_at")
   // v1.5: connection access profile, enforced at the HTTP-client boundary in
   // a later step. Defaults to today's behavior (full_admin) so existing
   // connections are unchanged.

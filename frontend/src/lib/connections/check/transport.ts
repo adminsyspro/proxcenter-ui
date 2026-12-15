@@ -5,13 +5,13 @@
 // certificate, pveFetch for everything the app reads the usual way, and the
 // existing ssh2 helper for the SSH attempt.
 
-import { createHash } from 'crypto'
+import { createHash, X509Certificate } from 'crypto'
 import net from 'net'
 import tls from 'tls'
 
 import { request } from 'undici'
 
-import { getDefaultAgent, getInsecureAgent, pveFetch } from '@/lib/proxmox/client'
+import { pveFetch, undiciAgentFor } from '@/lib/proxmox/client'
 import { formatFingerprint } from '@/lib/proxmox/pbsFingerprint'
 import { executeSSHDirect } from '@/lib/ssh/exec'
 import { normalizeSshAddress, pickNodeSshEndpoint } from '@/lib/ssh/node-endpoint-core'
@@ -29,7 +29,7 @@ export async function directGet(ctx: CheckContext, baseUrl: string, path: string
   const res = await request(url, {
     method: 'GET',
     headers: { Authorization: `PVEAPIToken=${ctx.conn.apiToken}` },
-    dispatcher: ctx.conn.insecureDev ? getInsecureAgent() : getDefaultAgent(),
+    dispatcher: undiciAgentFor(ctx.conn),
     signal: AbortSignal.timeout(timeoutMs),
   })
   const text = await res.body.text()
@@ -65,6 +65,7 @@ export function readCertificate(baseUrl: string, timeoutMs: number): Promise<Cer
           fingerprint: formatFingerprint(createHash('sha256').update(cert.raw).digest('hex')),
           authorized: socket.authorized,
           authorizationError: socket.authorizationError ? String(socket.authorizationError) : undefined,
+          pem: new X509Certificate(cert.raw).toString(),
         }
         socket.end()
         resolve(info)

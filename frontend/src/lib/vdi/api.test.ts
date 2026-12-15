@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/db/prisma', () => ({ prisma: {} }))
 
-import { desktopView } from './api'
+import { desktopView, poolCreateSchema, poolPatchSchema } from './api'
 
 const GIB = 1024 ** 3
 const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, error: null, createdAt: new Date(0) }
@@ -29,5 +29,31 @@ describe('desktopView', () => {
     const users = new Map([['u1', { email: 'c@x', displayName: null, realmName: 'Keycloak banc', realmKind: 'oidc' as const }]])
     expect(desktopView({ ...row, assignedVdiUserId: 'u1' }, null, users).assignedVdiUser).toMatchObject({ realmName: 'Keycloak banc', realmKind: 'oidc' })
     expect(desktopView({ ...row, assignedVdiUserId: 'u1' }, null, new Map([['u1', { email: 'c@x', displayName: null }]])).assignedVdiUser).toMatchObject({ realmKind: null })
+  })
+})
+
+describe('pool schemas and SSH', () => {
+  const base = {
+    name: 'ssh-pool', connectionId: 'c1', templateVmid: 100, templateNode: 'pve1', namePattern: 'vdi-{n}',
+    minSize: 0, maxSize: 3, spareCount: 1, enabled: true,
+  }
+
+  it('accepts ssh next to noVNC with its own port', () => {
+    const r = poolCreateSchema.safeParse({ ...base, protocols: ['novnc', 'ssh'], sshPort: 2222 })
+    expect(r.success).toBe(true)
+    expect(r.success && r.data.sshPort).toBe(2222)
+  })
+
+  it('accepts the three protocols and defaults the port to 22', () => {
+    const r = poolCreateSchema.safeParse({ ...base, protocols: ['novnc', 'spice', 'ssh'] })
+    expect(r.success && r.data.sshPort).toBe(22)
+  })
+
+  it('rejects a port outside 1..65535, on create and on update', () => {
+    for (const sshPort of [0, 70000, -1, 22.5]) {
+      expect(poolCreateSchema.safeParse({ ...base, protocols: ['ssh'], sshPort }).success).toBe(false)
+      expect(poolPatchSchema.safeParse({ sshPort }).success).toBe(false)
+    }
+    expect(poolPatchSchema.safeParse({ sshPort: 65535, protocols: ['ssh'] }).success).toBe(true)
   })
 })

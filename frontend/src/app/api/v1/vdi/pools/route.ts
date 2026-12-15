@@ -61,6 +61,7 @@ async function handlePost(req: Request) {
         spareCount: input.spareCount,
         maxConcurrentPerNode: input.maxConcurrentPerNode,
         protocols: input.protocols,
+        sshPort: input.sshPort,
         enabled: input.enabled,
       },
     })

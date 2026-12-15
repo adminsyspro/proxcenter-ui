@@ -1,0 +1,34 @@
+/** roadmap#285: the ends of portal-relayed sessions and the SSH protocol are named in every locale. */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { describe, expect, it } from 'vitest'
+
+import { VDI_SESSION_CLOSE_REASONS } from './sessions'
+
+const LOCALES = ['en', 'fr', 'de', 'es', 'ko', 'zh-CN']
+const NEW_REASONS = ['exit', 'auth_failed', 'unreachable', 'host_key_changed', 'logout', 'shutdown']
+const load = (l: string) => JSON.parse(readFileSync(join(__dirname, '../../messages', `${l}.json`), 'utf8'))
+
+describe('SSH labels', () => {
+  it('accepts the new close reasons', () => {
+    for (const r of NEW_REASONS) expect(VDI_SESSION_CLOSE_REASONS).toContain(r)
+  })
+
+  for (const l of LOCALES) {
+    it(`${l} names every close reason, the SSH protocol and the SSH port`, () => {
+      const vdi = load(l).vdi
+      for (const r of VDI_SESSION_CLOSE_REASONS) expect(typeof vdi.sessions.reasons[r], `${l} reason ${r}`).toBe('string')
+      expect(typeof vdi.protocols.ssh).toBe('string')
+      expect(typeof vdi.dialog.sshPort).toBe('string')
+    })
+  }
+
+  it('names the reasons in French as agreed', () => {
+    const r = load('fr').vdi.sessions.reasons
+    expect(r).toMatchObject({
+      exit: 'Terminée sur le poste', auth_failed: "Échec d'authentification", unreachable: 'Poste injoignable',
+      host_key_changed: "Clé d'hôte changée", logout: 'Déconnexion du portail', shutdown: 'Arrêt du portail',
+    })
+  })
+})

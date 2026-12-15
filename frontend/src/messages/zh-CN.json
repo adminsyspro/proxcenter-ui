@@ -17324,11 +17324,13 @@
         "agentValue": "spice-guest-tools (Windows) / spice-vdagent (Linux)",
         "agentHelp": "调整大小和剪贴板；在 Windows 上，请确认该服务随桌面启动",
         "copy": "复制配置"
-      }
+      },
+      "sshPort": "SSH 端口"
     },
     "protocols": {
       "novnc": "noVNC",
-      "spice": "SPICE"
+      "spice": "SPICE",
+      "ssh": "SSH"
     },
     "desktops": {
       "empty": "此池中暂无桌面",
@@ -17385,7 +17387,13 @@
         "lost": "丢失",
         "replaced": "已被另一连接取代",
         "disconnected": "已断开",
-        "logged_off": "Windows 会话已注销"
+        "logged_off": "Windows 会话已注销",
+        "exit": "在桌面上结束",
+        "auth_failed": "认证失败",
+        "unreachable": "桌面无法访问",
+        "host_key_changed": "主机密钥已更改",
+        "logout": "门户注销",
+        "shutdown": "门户关闭"
       },
       "portal": "门户",
       "detail": {

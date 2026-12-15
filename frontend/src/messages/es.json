@@ -17324,11 +17324,13 @@
         "agentValue": "spice-guest-tools (Windows) / spice-vdagent (Linux)",
         "agentHelp": "cambio de tamaño y portapapeles; en Windows, compruebe que el servicio arranca con el escritorio",
         "copy": "Copiar la configuración"
-      }
+      },
+      "sshPort": "Puerto SSH"
     },
     "protocols": {
       "novnc": "noVNC",
-      "spice": "SPICE"
+      "spice": "SPICE",
+      "ssh": "SSH"
     },
     "desktops": {
       "empty": "Aún no hay escritorios en este pool",
@@ -17385,7 +17387,13 @@
         "lost": "Perdida",
         "replaced": "Sustituida por otra conexión",
         "disconnected": "Desconectada",
-        "logged_off": "Sesión de Windows cerrada"
+        "logged_off": "Sesión de Windows cerrada",
+        "exit": "Terminada en el escritorio",
+        "auth_failed": "Fallo de autenticación",
+        "unreachable": "Escritorio inaccesible",
+        "host_key_changed": "Clave de host cambiada",
+        "logout": "Cierre de sesión del portal",
+        "shutdown": "Apagado del portal"
       },
       "portal": "Portal",
       "detail": {

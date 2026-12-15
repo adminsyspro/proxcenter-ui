@@ -2145,6 +2145,8 @@ model VdiPool {
   name                 String
   type                 String     @default("persistent")
   protocols            String[]   @default(["novnc", "spice"])
+  // Port of the SSH daemon of the desktops, when the pool offers ssh.
+  sshPort              Int        @default(22) @map("ssh_port")
   templateVmid         Int        @map("template_vmid")
   templateNode         String     @map("template_node")
   // `{n}` is replaced by the desktop number: vdi-sales-{n} -> vdi-sales-3.
@@ -2186,6 +2188,8 @@ model VdiDesktop {
   assignedVdiUserId String?   @map("assigned_vdi_user_id")
   assignedVdiUser   VdiUser?  @relation(fields: [assignedVdiUserId], references: [id], onDelete: SetNull)
   lastSessionEndAt  DateTime? @map("last_session_end_at")
+  // SSH host key the portal pinned on the first connection (trust on first use).
+  sshHostKey        String?   @map("ssh_host_key")
   error             String?
   attempts          Int       @default(0)
   createdAt         DateTime  @default(now()) @map("created_at")

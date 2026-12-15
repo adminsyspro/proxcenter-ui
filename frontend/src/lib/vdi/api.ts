@@ -16,7 +16,7 @@ import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 import type { VdiUser } from "./guard"
 import type { ReconcilerGuest } from "./reconciler"
 
-export const VDI_PROTOCOLS = ["novnc", "spice"] as const
+export const VDI_PROTOCOLS = ["novnc", "spice", "ssh"] as const
 
 /** A VM name PVE accepts once `{n}` is replaced: letters, digits, dashes, dots. */
 const namePattern = z.string().trim().min(4).max(56)
@@ -30,6 +30,9 @@ const sizes = {
   maxConcurrentPerNode: z.number().int().min(1).max(4),
 }
 
+/** Port of the SSH daemon of the desktops of a pool. */
+const sshPort = z.number().int().min(1).max(65535)
+
 export const poolCreateSchema = z.object({
   name: z.string().trim().min(1).max(64),
   connectionId: z.string().min(1),
@@ -39,7 +42,8 @@ export const poolCreateSchema = z.object({
   namePattern,
   ...sizes,
   maxConcurrentPerNode: sizes.maxConcurrentPerNode.default(2),
-  protocols: z.array(z.enum(VDI_PROTOCOLS)).min(1).max(2),
+  protocols: z.array(z.enum(VDI_PROTOCOLS)).min(1).max(3),
+  sshPort: sshPort.default(22),
   enabled: z.boolean().default(true),
 }).strict().refine(v => v.minSize <= v.maxSize, { message: "minSize must not exceed maxSize", path: ["minSize"] })
 
@@ -51,7 +55,8 @@ export const poolPatchSchema = z.object({
   name: z.string().trim().min(1).max(64),
   namePattern,
   ...sizes,
-  protocols: z.array(z.enum(VDI_PROTOCOLS)).min(1).max(2),
+  protocols: z.array(z.enum(VDI_PROTOCOLS)).min(1).max(3),
+  sshPort,
   enabled: z.boolean(),
 }).partial().strict()
 

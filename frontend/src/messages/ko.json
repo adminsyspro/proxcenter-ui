@@ -17324,11 +17324,13 @@
         "agentValue": "spice-guest-tools (Windows) / spice-vdagent (Linux)",
         "agentHelp": "화면 크기 조정 및 클립보드. Windows에서는 서비스가 데스크톱과 함께 시작되는지 확인하세요",
         "copy": "구성 복사"
-      }
+      },
+      "sshPort": "SSH 포트"
     },
     "protocols": {
       "novnc": "noVNC",
-      "spice": "SPICE"
+      "spice": "SPICE",
+      "ssh": "SSH"
     },
     "desktops": {
       "empty": "이 풀에 데스크톱이 없습니다",
@@ -17385,7 +17387,13 @@
         "lost": "유실됨",
         "replaced": "다른 연결로 대체됨",
         "disconnected": "연결 해제됨",
-        "logged_off": "Windows 세션 닫힘"
+        "logged_off": "Windows 세션 닫힘",
+        "exit": "데스크톱에서 종료됨",
+        "auth_failed": "인증 실패",
+        "unreachable": "데스크톱에 연결할 수 없음",
+        "host_key_changed": "호스트 키 변경됨",
+        "logout": "포털 로그아웃",
+        "shutdown": "포털 종료"
       },
       "portal": "포털",
       "detail": {

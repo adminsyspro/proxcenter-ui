@@ -39,7 +39,7 @@ const OPTIONS = {
 
 const POOL = {
   id: 'p1', name: 'sales', connectionId: 'c1', vdcId: null, templateVmid: 28600, templateNode: 'pve1', namePattern: 'vdi-sales-{n}',
-  minSize: 2, maxSize: 5, spareCount: 1, maxConcurrentPerNode: 2, targetNode: null, protocols: ['novnc', 'spice'], enabled: true,
+  minSize: 2, maxSize: 5, spareCount: 1, maxConcurrentPerNode: 2, targetNode: null, protocols: ['novnc', 'spice'], sshPort: 22, enabled: true,
   lastError: null, deletingAt: null, counts: { total: 3, ready: 1, assigned: 2, inUse: 1, provisioning: 0, error: 0, deleting: 0 },
 }
 
@@ -102,6 +102,22 @@ describe('PoolDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ minSize: 8, maxSize: 8 })
+  })
+
+  it('shows the SSH port only when SSH is checked and submits it', async () => {
+    const onSubmit = vi.fn(async (_body: unknown) => null)
+    renderWithProviders(<PoolDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={onSubmit} />)
+    expect(screen.queryByLabelText('SSH port')).toBeNull()
+    fireEvent.click(screen.getByLabelText('SSH'))
+    const port = screen.getByLabelText('SSH port') as HTMLInputElement
+    expect(port.value).toBe('22')
+    fireEvent.change(port, { target: { value: '2222' } })
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ protocols: ['novnc', 'spice', 'ssh'], sshPort: 2222 })
+    fireEvent.click(screen.getByLabelText('SSH'))
+    expect(screen.queryByLabelText('SSH port')).toBeNull()
   })
 
   it('keeps the minimum of an existing pool when the switch is not touched', async () => {

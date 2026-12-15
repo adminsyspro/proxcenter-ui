@@ -23,6 +23,7 @@ export interface PoolBody {
   spareCount: number
   maxConcurrentPerNode: number
   protocols: string[]
+  sshPort: number
   enabled: boolean
 }
 
@@ -36,7 +37,7 @@ interface Props {
   onSubmit: (body: PoolBody) => Promise<string | null>
 }
 
-const PROTOCOLS = ['novnc', 'spice'] as const
+const PROTOCOLS = ['novnc', 'spice', 'ssh'] as const
 
 /**
  * Create or edit a VDI pool (roadmap#285). One setting per line. A vDC tenant
@@ -59,6 +60,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const [spareCount, setSpareCount] = useState(1)
   const [cap, setCap] = useState(2)
   const [protocols, setProtocols] = useState<string[]>(['novnc', 'spice'])
+  const [sshPort, setSshPort] = useState(22)
   const [enabled, setEnabled] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -87,6 +89,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
       setSpareCount(pool.spareCount)
       setCap(pool.maxConcurrentPerNode)
       setProtocols(pool.protocols)
+      setSshPort(pool.sshPort ?? 22)
       setEnabled(pool.enabled)
     } else {
       setName('')
@@ -99,6 +102,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
       setSpareCount(1)
       setCap(2)
       setProtocols(['novnc', 'spice'])
+      setSshPort(22)
       setEnabled(true)
     }
   }, [open, pool, locations, options, vdcMode])
@@ -109,13 +113,15 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   }, [open, editing, templates, template])
 
   const spice = protocols.includes('spice')
-  const valid = name.trim() !== '' && protocols.length > 0 && namePattern.includes('{n}') && (editing || (location !== '' && template !== ''))
+  const ssh = protocols.includes('ssh')
+  const sshPortValid = Number.isInteger(sshPort) && sshPort >= 1 && sshPort <= 65535
+  const valid = name.trim() !== '' && protocols.length > 0 && namePattern.includes('{n}') && (!ssh || sshPortValid) && (editing || (location !== '' && template !== ''))
 
   const submit = async () => {
     const tpl = templates.find(x => `${x.vmid}` === template)
     // An untouched switch keeps the pool's own minimum (capped by the maximum).
     const minSize = provisionAll ? maxSize : switchTouched || !pool ? 0 : Math.min(pool.minSize, maxSize)
-    const body: PoolBody = { name: name.trim(), namePattern, minSize, maxSize, spareCount, maxConcurrentPerNode: cap, protocols, enabled }
+    const body: PoolBody = { name: name.trim(), namePattern, minSize, maxSize, spareCount, maxConcurrentPerNode: cap, protocols, sshPort, enabled }
     if (!editing && tpl) {
       Object.assign(body, {
         connectionId: tpl.connectionId,
@@ -218,6 +224,13 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
             ))}
             <FormControlLabel sx={{ ml: 'auto' }} control={<Switch size='small' checked={enabled} onChange={e => setEnabled(e.target.checked)} />} label={t('dialog.enabled')} />
           </Box>
+
+          {ssh && (
+            <TextField
+              size='small' type='number' label={t('dialog.sshPort')} value={sshPort} onChange={e => setSshPort(Number(e.target.value))}
+              error={!sshPortValid} slotProps={{ htmlInput: { min: 1, max: 65535 } }}
+            />
+          )}
 
           {spice && <SpiceReadiness display={templates.find(x => `${x.vmid}` === template)?.display} />}
         </Stack>

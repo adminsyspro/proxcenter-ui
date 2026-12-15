@@ -1,5 +1,5 @@
 // Shapes of the VDI API (roadmap#285) as the screens read them.
-export type VdiProtocol = 'novnc' | 'spice'
+export type VdiProtocol = 'novnc' | 'spice' | 'ssh'
 
 /** `vga` and `audio0` of a template's PVE config; null when it could not be read. */
 export interface VdiTemplateDisplay { vga: string | null; audio0: string | null }
@@ -18,6 +18,7 @@ export interface VdiPoolRow {
   maxConcurrentPerNode: number
   targetNode: string | null
   protocols: string[]
+  sshPort: number
   enabled: boolean
   lastError: string | null
   deletingAt: string | null

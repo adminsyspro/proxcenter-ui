@@ -17337,11 +17337,13 @@
         "agentValue": "spice-guest-tools (Windows) / spice-vdagent (Linux)",
         "agentHelp": "resizing and clipboard; on Windows, check that the service starts with the desktop",
         "copy": "Copy the configuration"
-      }
+      },
+      "sshPort": "SSH port"
     },
     "protocols": {
       "novnc": "noVNC",
-      "spice": "SPICE"
+      "spice": "SPICE",
+      "ssh": "SSH"
     },
     "desktops": {
       "empty": "No desktop in this pool yet",
@@ -17398,7 +17400,13 @@
         "lost": "Lost",
         "replaced": "Replaced by another connection",
         "disconnected": "Disconnected",
-        "logged_off": "Signed out of Windows"
+        "logged_off": "Signed out of Windows",
+        "exit": "Ended on the desktop",
+        "auth_failed": "Authentication failed",
+        "unreachable": "Desktop unreachable",
+        "host_key_changed": "Host key changed",
+        "logout": "Portal sign-out",
+        "shutdown": "Portal shutdown"
       },
       "portal": "Portal",
       "detail": {

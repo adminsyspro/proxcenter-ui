@@ -17338,11 +17338,13 @@
         "agentValue": "spice-guest-tools (Windows) / spice-vdagent (Linux)",
         "agentHelp": "redimensionnement et presse-papiers ; sous Windows, vérifiez que le service démarre avec le poste",
         "copy": "Copier la configuration"
-      }
+      },
+      "sshPort": "Port SSH"
     },
     "protocols": {
       "novnc": "noVNC",
-      "spice": "SPICE"
+      "spice": "SPICE",
+      "ssh": "SSH"
     },
     "desktops": {
       "empty": "Aucun poste dans ce pool",
@@ -17399,7 +17401,13 @@
         "lost": "Perdue",
         "replaced": "Reprise sur une autre connexion",
         "disconnected": "Déconnectée",
-        "logged_off": "Session Windows fermée"
+        "logged_off": "Session Windows fermée",
+        "exit": "Terminée sur le poste",
+        "auth_failed": "Échec d'authentification",
+        "unreachable": "Poste injoignable",
+        "host_key_changed": "Clé d'hôte changée",
+        "logout": "Déconnexion du portail",
+        "shutdown": "Arrêt du portail"
       },
       "portal": "Portail",
       "detail": {

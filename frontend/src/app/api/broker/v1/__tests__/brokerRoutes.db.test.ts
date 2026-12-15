@@ -73,7 +73,7 @@ function expectContract(def: string, body: unknown) {
 }
 
 type Usr = { realm: string; sub: string } | null
-type Opts = { params?: Record<string, string>; body?: any; method?: 'GET' | 'POST' | 'PUT'; usr?: Usr; portalId?: string; ip?: string; ua?: string }
+type Opts = { params?: Record<string, string>; body?: any; method?: 'GET' | 'POST' | 'PUT'; usr?: Usr; portalId?: string; ip?: string; ua?: string; signal?: AbortSignal }
 function brokerCall(handler: any, o: Opts = {}) {
   const identity = {
     portalId: o.portalId ?? 'portal-a',
@@ -82,6 +82,7 @@ function brokerCall(handler: any, o: Opts = {}) {
     ua: o.ua ?? 'Mozilla/5.0 (portal user)',
   }
   return callRoute(handler, {
+    signal: o.signal,
     params: o.params,
     body: o.body,
     method: o.method,
@@ -366,7 +367,7 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
       expect(body.data.expiresAt).toBeLessThanOrEqual(Date.now() + 30_000)
       expect(session).toMatchObject({ protocol: 'ssh', endedAt: null })
       expect(m.openVnc).not.toHaveBeenCalled()
-      expect(m.pveFetch).toHaveBeenCalledWith(expect.anything(), '/nodes/pve1/qemu/28601/agent/network-get-interfaces')
+      expect(m.pveFetch).toHaveBeenCalledWith(expect.anything(), '/nodes/pve1/qemu/28601/agent/network-get-interfaces', { signal: expect.any(AbortSignal) })
     })
 
     it('answers the pinned host key', async () => {
@@ -387,9 +388,14 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
     })
 
     describe('a desktop the request has to start', () => {
+      // A fake clock: sleeping and slow reads move it, nothing really waits.
+      let clock = 0
       const sleep = vi.spyOn(addressModule._impl, 'sleep')
+      const now = vi.spyOn(addressModule._impl, 'now')
       beforeEach(() => {
-        sleep.mockReset().mockResolvedValue(undefined)
+        clock = 0
+        now.mockReset().mockImplementation(() => clock)
+        sleep.mockReset().mockImplementation(async (ms: number) => { clock += ms })
         guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
       })
       const agentReads = () => m.pveFetch.mock.calls.filter(c => String(c[1]).endsWith('/agent/network-get-interfaces')).length
@@ -405,7 +411,7 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
         expect((await res.json()).data.host).toBe('10.0.20.31')
         expect(agentReads()).toBe(3)
         expect(sleep).toHaveBeenCalledTimes(2)
-        expect(sleep).toHaveBeenCalledWith(2_000)
+        expect(sleep).toHaveBeenCalledWith(2_000, expect.anything())
       })
 
       it('gives up after the limit: 409 desktop_unavailable and the session ended unreachable', async () => {
@@ -418,6 +424,36 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
         expect(await res.json()).toEqual({ error: 'desktop_unavailable' })
         expect(sleep.mock.calls.length * 2_000).toBe(24_000)
         expect(await prismaTest.vdiSession.findFirstOrThrow({ where: { desktopId: 'd1' } })).toMatchObject({ closeReason: 'unreachable' })
+      })
+
+      it('stops at the route deadline when the reads are slow: 409 and the session ended unreachable', async () => {
+        // The start takes 30 s, each agent read 8 s: the 50 s deadline comes before the 25 s poll limit would.
+        m.waitForTask.mockImplementation(async () => { clock += 30_000 })
+        m.pveFetch.mockImplementation(async (_c: any, path: string, init?: any) => {
+          if (!path.endsWith('/agent/network-get-interfaces')) return 'UPID:pve1:start'
+          expect(init?.signal).toBeInstanceOf(AbortSignal)
+          clock += 8_000
+          throw new Error('PVE agent timeout')
+        })
+        const res = await go({ protocol: 'ssh', start: true })
+        expect(res.status).toBe(409)
+        expect(await res.json()).toEqual({ error: 'desktop_unavailable' })
+        expect(clock).toBeLessThanOrEqual(50_000)
+        expect(agentReads()).toBe(2)
+        expect(await prismaTest.vdiSession.findFirstOrThrow({ where: { desktopId: 'd1' } })).toMatchObject({ closeReason: 'unreachable', endedAt: expect.any(Date) })
+      })
+
+      it('a client leaving during the wait ends the session closed and stops reading', async () => {
+        const ctl = new AbortController()
+        m.pveFetch.mockImplementation(async (_c: any, path: string) => {
+          if (!path.endsWith('/agent/network-get-interfaces')) return 'UPID:pve1:start'
+          if (agentReads() === 2) ctl.abort()
+          throw new Error('PVE 500 QEMU guest agent is not running')
+        })
+        await go({ protocol: 'ssh', start: true }, { signal: ctl.signal })
+        expect(agentReads()).toBe(2)
+        expect(await prismaTest.vdiSession.findFirstOrThrow({ where: { desktopId: 'd1' } })).toMatchObject({ closeReason: 'closed', endedAt: expect.any(Date) })
+        expect(await openSessions()).toHaveLength(0)
       })
 
       it('reads once on a desktop that was already running', async () => {

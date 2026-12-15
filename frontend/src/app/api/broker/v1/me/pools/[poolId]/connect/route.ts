@@ -24,7 +24,7 @@ import { auditVdiPortal } from '@/lib/vdi/broker/audit'
 import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError, readBody } from '@/lib/vdi/broker/http'
 import { ConnectRequest } from '@/lib/vdi/broker/schemas'
-import { waitForDesktopAddress } from '@/lib/vdi/desktopAddress'
+import { _impl as addressClock, waitForDesktopAddress } from '@/lib/vdi/desktopAddress'
 import { entitledPools } from '@/lib/vdi/entitlements'
 import { logVdiFailure } from '@/lib/vdi/log'
 import { readGuests } from '@/lib/vdi/reconcilerRuntime'
@@ -41,6 +41,7 @@ const SPICE_TICKET_MS = 30_000
 const SSH_TICKET_MS = 30_000
 
 export async function POST(req: Request, ctx: { params: Promise<{ poolId: string }> }) {
+  const routeStart = addressClock.now()
   const res = await requireBrokerCall(req, { user: true, limit: 'connect' })
   if (!isUserGranted(res)) return res.denied ?? brokerError('internal_error', 500)
   const { call, principal, vdiUser } = res
@@ -108,9 +109,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   try {
     if (protocol === 'ssh') {
       // The portal dials the desktop itself: only say where.
-      const host = await waitForDesktopAddress(conn, node, desktop.vmid, startedNow)
-      if (!host) {
-        await endVdiSession(session.id, 'unreachable', actor)
+      const host = await waitForDesktopAddress(conn, node, desktop.vmid, { justStarted: startedNow, routeStart, signal: req.signal })
+      if (!host || req.signal.aborted) {
+        // The client left (closed) or no address in time (unreachable): no session stays open.
+        await endVdiSession(session.id, req.signal.aborted ? 'closed' : 'unreachable', actor)
         return brokerError('desktop_unavailable', 409)
       }
       return brokerData({

@@ -14,7 +14,7 @@ describe('desktopAddress', () => {
   it('returns the first routable IPv4 of the guest agent answer', async () => {
     m.pveFetch.mockResolvedValue({ result: [iface('lo', '127.0.0.1'), iface('eth0', 'fe80::1', '10.0.20.31', 'fd00::1f')] })
     expect(await desktopAddress(conn, 'pve1', 28601)).toBe('10.0.20.31')
-    expect(m.pveFetch).toHaveBeenCalledWith(conn, '/nodes/pve1/qemu/28601/agent/network-get-interfaces')
+    expect(m.pveFetch).toHaveBeenCalledWith(conn, '/nodes/pve1/qemu/28601/agent/network-get-interfaces', {})
   })
 
   it('returns the first routable IPv6 when no IPv4 is routable', async () => {

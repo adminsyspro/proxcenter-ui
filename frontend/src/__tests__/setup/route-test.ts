@@ -33,6 +33,9 @@ export interface CallRouteOptions {
 
   /** URL path used to construct the Request. Default: 'http://test.local/_'. */
   url?: string
+
+  /** Abort signal of the request (the client leaving). */
+  signal?: AbortSignal
 }
 
 /**
@@ -65,6 +68,7 @@ export async function callRoute(
     headers: extraHeaders = {},
     method,
     url = 'http://test.local/_',
+    signal,
   } = opts
 
   const headers = new Headers(extraHeaders)
@@ -97,6 +101,7 @@ export async function callRoute(
     method: finalMethod,
     headers,
     body: serialisedBody,
+    signal,
   })
 
   return handler(req, { params: Promise.resolve(params) })

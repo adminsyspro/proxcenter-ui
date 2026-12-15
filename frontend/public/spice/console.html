@@ -115,6 +115,12 @@
     const hideHost = params.get('nohost') === '1';
     // Framed by the dashboard (task bar consoles): talk to it, see src/lib/console/embed.ts.
     const embed = ConsoleUI.createEmbedBridge(window);
+    // A console closed because its rights were withdrawn (code 4012):
+    // spice-html5 reports an error without the close code, the wrapped
+    // WebSocket keeps it.
+    const consoleSockets = ConsoleUI.watchConsoleSockets(window);
+    // Every channel of the console errors out: the reason stays for this attempt.
+    let revokedReason = null;
     const toolbar = document.getElementById('toolbar');
     const dot = document.getElementById('dot');
     const status = document.getElementById('status');
@@ -405,6 +411,7 @@
 
     async function connect() {
       if (!connId || !type || !node || !vmid) return fail('Missing parameters');
+      revokedReason = null;
       messageBox.classList.remove('visible');
       setStatus('connecting', 'Creating session...');
       fetchVmStatus();
@@ -435,8 +442,18 @@
           uri,
           screen_id: 'spice-area',
           password,
-          onerror: (e) => fail('SPICE connection failed',
-            'Check that ProxCenter can reach the node on TCP 3128, or use the noVNC console.'),
+          onerror: (e) => {
+            // Drop the last frame: the message lives in the same area and the
+            // frozen screen would hide it.
+            disconnect();
+            revokedReason = consoleSockets.takeRevokedReason() || revokedReason;
+            if (revokedReason) {
+              fail('Access withdrawn', ConsoleUI.accessRevokedDetail(revokedReason));
+              return setStatus('error', 'Access withdrawn');
+            }
+            fail('SPICE connection failed',
+              'Check that ProxCenter can reach the node on TCP 3128, or use the noVNC console.');
+          },
           onsuccess: () => {
             setStatus('connected', 'Connected');
             embed.post({ type: 'connected' });

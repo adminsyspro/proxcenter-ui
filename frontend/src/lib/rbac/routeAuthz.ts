@@ -44,6 +44,7 @@ export const ROUTES_WITHOUT_PERMISSION_CHECK: Readonly<Record<string, string>> =
   health: 'Public: readiness probe',
   'health/live': 'Public: liveness probe',
   'internal/alert-config': 'Internal: authenticated by the orchestrator API key, compared in constant time',
+  'internal/console-sessions/check': 'Internal: ws-proxy asks whether the open consoles may stay open; authenticated by APP_SECRET, compared in constant time; the openers\' rights are read inside',
   'internal/k8s-exec/closed': 'Internal: ws-proxy reports the end of a pod terminal; authenticated by APP_SECRET, compared in constant time',
   'internal/k8s-exec/consume': 'Internal: ws-proxy trades a pod terminal session id; authenticated by APP_SECRET, compared in constant time',
   'internal/k8s-relay/authorize': 'Internal: start.js trades a kubectl relay token for a signed identity; authenticated by APP_SECRET, compared in constant time; the user rights are read inside',

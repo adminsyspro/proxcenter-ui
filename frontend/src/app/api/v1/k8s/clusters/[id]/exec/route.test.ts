@@ -20,6 +20,11 @@ vi.mock('@/lib/k8s/server/client', () => ({
 vi.mock('@/lib/auth/principal', () => ({ getPrincipal: async () => ({ principal: { userId: 'u1', userEmail: 'a@b.c' } }) }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: any[]) => auditMock(...a) }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_s: unknown, h: any) => h }))
+// The grant of the terminal (roadmap#298) is built from the request's session: lib/console/rightsCheck.test.ts covers it.
+const grantMock = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/console/rightsCheck', () => ({ createConsoleGrant: (...a: unknown[]) => grantMock(...a) }))
+const GRANT = { id: 'grant-1', userId: 'u1', sid: 's1', tenantId: 't1', target: { kind: 'pod' }, openedAt: 1 }
+beforeEach(() => { grantMock.mockReset(); grantMock.mockResolvedValue(GRANT) })
 
 /** Built at run time: a literal would read as a hard-coded endpoint. */
 const LAB = [10, 42, 0, 85].join('.')
@@ -108,5 +113,21 @@ describe('POST exec', () => {
     pinMock.mockResolvedValueOnce({ ok: false, error: 'unresolved' })
     expect((await post(body)).status).toBe(502)
     expect(auditMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('the grant of the pod terminal (roadmap#298)', () => {
+  it('hands ws-proxy who opened the terminal, on what', async () => {
+    await post(body)
+    expect(grantMock).toHaveBeenCalledWith(expect.any(Request), { kind: 'pod', clusterId: 'c1', namespace: 'web', pod: 'shop-1' })
+    expect(putMock.mock.calls[0][0].grant).toEqual(GRANT)
+  })
+
+  it('opens no terminal for a caller without a server-side session', async () => {
+    grantMock.mockResolvedValueOnce(null)
+    const res = await post(body)
+    expect(res.status).toBe(401)
+    expect(putMock).not.toHaveBeenCalled()
+    expect(registerMock).not.toHaveBeenCalled()
   })
 })

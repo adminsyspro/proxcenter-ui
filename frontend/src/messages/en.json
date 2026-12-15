@@ -8343,7 +8343,8 @@
     "urlNotAvailable": "Console URL not available",
     "loadingConsole": "Loading console...",
     "serialConsole": "Serial console",
-    "noGraphicalPreview": "No graphical preview"
+    "noGraphicalPreview": "No graphical preview",
+    "accessRevoked": "Access withdrawn"
   },
   "consoleWindows": {
     "bar": "Open consoles",

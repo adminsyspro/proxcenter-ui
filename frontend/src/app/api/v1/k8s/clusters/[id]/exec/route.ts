@@ -13,6 +13,7 @@ import { buildKubeClient, splitCertKeyPem } from '@/lib/k8s/server/client'
 import { classifyK8sError } from '@/lib/k8s/server/errors'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
+import { createConsoleGrant } from '@/lib/console/rightsCheck'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -61,6 +62,10 @@ async function handlePost(req: Request, ctx: Ctx) {
   }
   const pinned = await pinApiServer(cred.apiServerUrl, cred.tlsServerName)
   if (!pinned.ok) return NextResponse.json({ error: pinned.error }, { status: pinned.error === 'blocked' ? 403 : 502 })
+  // The rights are read again while the terminal stays open (roadmap#298): a
+  // caller with no server-side session to check them against gets none.
+  const grant = await createConsoleGrant(req, { kind: 'pod', clusterId: id, namespace: target.namespace, pod: target.pod })
+  if (!grant) return NextResponse.json({ error: 'session_not_valid' }, { status: 401 })
 
   const principal = (await getPrincipal()).principal
   const auditKey = randomUUID()
@@ -73,6 +78,7 @@ async function handlePost(req: Request, ctx: Ctx) {
     insecure: !!cred.insecureSkipTlsVerify,
     userKey: principal?.userId ?? 'anonymous',
     auditKey,
+    grant,
   })
   const session = {
     tenantId: access.tenantId,

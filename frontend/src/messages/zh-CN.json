@@ -8330,7 +8330,8 @@
     "urlNotAvailable": "控制台 URL 不可用",
     "loadingConsole": "正在加载控制台...",
     "serialConsole": "串行控制台",
-    "noGraphicalPreview": "无图形预览"
+    "noGraphicalPreview": "无图形预览",
+    "accessRevoked": "访问权限已撤销"
   },
   "consoleWindows": {
     "bar": "已打开的控制台",

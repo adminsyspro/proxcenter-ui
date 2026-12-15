@@ -6,6 +6,7 @@
 export const READ_ONLY_MUTATION_ROUTES: Readonly<Record<string, string>> = {
   'v1/connections/[id]/nodes/[node]/ceph/osd/[osdid]/ok-to-stop': 'Read-only precheck (ceph osd ok-to-stop), changes nothing',
   'internal/console/consume': 'One-time console ticket redeemed by the WebSocket proxy; opening the console is audited',
+  'internal/console-sessions/check': 'The WebSocket proxy asks whether the open consoles may stay open; changes nothing, and a console closed for its rights is audited inside under its opener',
   'internal/k8s-exec/closed': 'The WebSocket proxy reports the end of a pod terminal; the route itself writes the closing audit row under the opener',
   'internal/k8s-relay/authorize': 'The kubectl relay of start.js trades a relay token for the identity the orchestrator acts under; refused known tokens are audited inside, the calls by the orchestrator',
   'internal/k8s-exec/consume': 'One-time pod terminal ticket redeemed by the WebSocket proxy; opening the terminal is audited',

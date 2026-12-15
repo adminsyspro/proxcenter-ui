@@ -22,6 +22,12 @@ vi.mock('@/lib/rbac', () => ({
 
 import { POST, consumeSpiceSession } from './route'
 
+// The grant of the console (roadmap#298) is built from the request's session: lib/console/rightsCheck.test.ts covers it.
+const grantMock = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/console/rightsCheck', () => ({ createConsoleGrant: (...a: unknown[]) => grantMock(...a) }))
+const GRANT = { id: 'grant-1', userId: 'u1', sid: 's1', tenantId: 'default', target: { kind: 'node' }, openedAt: 1 }
+beforeEach(() => { grantMock.mockReset(); grantMock.mockResolvedValue(GRANT) })
+
 function makeCtx(id: string, type: string, node: string, vmid: string) {
   return { params: Promise.resolve({ id, type, node, vmid }) }
 }
@@ -95,5 +101,25 @@ describe('POST .../spice', () => {
       insecure: true,
     })
     expect(stored.ca).toContain('\n')
+  })
+})
+
+describe('the grant of the SPICE console (roadmap#298)', () => {
+  it('keeps one grant for every channel of the console', async () => {
+    getConnectionByIdMock.mockResolvedValueOnce({ baseUrl: 'https://pve1:8006', apiToken: 'tok', insecureDev: true })
+    pveFetchMock.mockResolvedValueOnce(SPICE_CFG)
+    const body = await (await POST(new Request('http://localhost'), makeCtx('c1', 'qemu', 'pve1', '100'))).json()
+    expect(consumeSpiceSession(body.data.sessionId)?.grant).toEqual(GRANT)
+    expect(consumeSpiceSession(body.data.sessionId)?.grant).toEqual(GRANT)
+    expect(body.data).not.toHaveProperty('grant')
+  })
+
+  it('opens no console for a caller without a server-side session', async () => {
+    getConnectionByIdMock.mockResolvedValueOnce({ id: 'c1', baseUrl: 'https://pve.example:8006', apiToken: 't' })
+    grantMock.mockResolvedValueOnce(null)
+    const res = await POST(new Request('http://localhost'), { params: Promise.resolve({ id: 'c1', type: 'qemu', node: 'pve1', vmid: '100' }) })
+    expect(res.status).toBe(401)
+    expect(pveFetchMock).not.toHaveBeenCalled()
+    expect(grantMock).toHaveBeenCalledWith(expect.any(Request), { kind: 'guest', connectionId: 'c1', node: 'pve1', type: 'qemu', vmid: '100' })
   })
 })

@@ -9,11 +9,12 @@ import { putMultiUse, readMultiUse } from "@/lib/console/session"
 import { parseSpiceConfig } from "@/lib/console/spiceConfig"
 import { guardSessionGuest } from "@/lib/vdc/guestGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { createConsoleGrant } from "@/lib/console/rightsCheck"
 
 export const runtime = "nodejs"
 
 async function handlePost(
-  _req: Request,
+  req: Request,
   ctx: { params: Promise<{ id: string; type: string; node: string; vmid: string }> }
 ) {
   const { id, type, node, vmid } = await ctx.params
@@ -39,6 +40,11 @@ async function handlePost(
   const scopeDenied = await guardSessionGuest({ connectionId: id, conn, type, node, vmid })
   if (scopeDenied) return scopeDenied
 
+  // One grant for every channel of the console, read again while it stays
+  // open (roadmap#298); no server-side session to check it against, no console.
+  const grant = await createConsoleGrant(req, { kind: "guest", connectionId: id, node, type: "qemu", vmid })
+  if (!grant) return NextResponse.json({ error: "Session not valid" }, { status: 401 })
+
   try {
     // Proxmox: POST .../spiceproxy -> remote-viewer config. We omit the
     // `proxy` param so Proxmox fills it with the node address it serves
@@ -62,6 +68,7 @@ async function handlePost(
       insecure: conn.insecureDev,
       node,
       vmid,
+      grant,
     })
 
     return NextResponse.json({

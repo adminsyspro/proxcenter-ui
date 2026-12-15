@@ -58,7 +58,9 @@ vi.mock('@/lib/ssh/node-ip', () => ({
   getNodeIp: (...args: any[]) => getNodeIpMock(...args),
 }))
 
-vi.mock('@/lib/ssh/exec', () => ({
+// The real executeSSHWithCredentials (barrier, orchestrator, ssh2): only ssh2 is stubbed.
+vi.mock('@/lib/ssh/exec', async importActual => ({
+  ...(await importActual<typeof import('@/lib/ssh/exec')>()),
   executeSSHDirect: (...args: any[]) => executeSSHDirectMock(...args),
   shellEscape: (...args: any[]) => shellEscapeMock(...args),
 }))
@@ -71,6 +73,7 @@ vi.mock('@/lib/log/sanitize', () => ({
 vi.mock('@/lib/orchestrator/url', () => ({
   ORCHESTRATOR_URL: 'http://orchestrator.test:8080',
   orchestratorUrl: () => 'http://orchestrator.test:8080',
+  hasOrchestrator: () => true,
 }))
 vi.mock('@/lib/orchestrator/headers', () => ({
   orchestratorHeaders: (...args: any[]) => orchestratorHeadersMock(...args),

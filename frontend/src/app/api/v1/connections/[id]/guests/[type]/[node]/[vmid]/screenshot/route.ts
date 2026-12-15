@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { asRoot } from "@/lib/ssh/sudo"
+import { screenshotCommand } from "@/lib/ssh/nodeCommands"
 
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { ppmToJpeg } from "@/lib/console/ppm"
@@ -67,7 +67,7 @@ async function captureOnLocatedNode(conn: Connection, id: string, type: string, 
   if (!located || located.node === first.node) return first
   if (!(await consoleCovers(id, located.node, type, vmid))) return null
   const nodeIp = await resolveNodeSshEndpoint(conn, located.node)
-  return { ssh: await executeSSH(conn.id, nodeIp, cmd, undefined, { readOnly: true }), node: located.node, movedTo: located.node }
+  return { ssh: await executeSSH(conn.id, nodeIp, cmd, undefined, { op: "guest.screenshot", readOnly: true }), node: located.node, movedTo: located.node }
 }
 
 // Serve an encoded frame as a binary image/jpeg response. Returning a real
@@ -174,18 +174,15 @@ export async function GET(
   }
 
   try {
-    const tmpFile = `/tmp/pxc-screen-${safeVmid}.ppm`
     // The monitor command is an argument of pvesh, not stdin of `qm monitor`:
     // a sudoers rule can pin an argument, and the here-string `<<<` did not
     // exist in the /bin/sh (dash) that `sudo sh -c` runs, so no screenshot
-    // ever came back for a sudo account. QEMU writes the file as root, so its
-    // reading and removal are privileged too (0640 root:root); the EXIT trap
-    // removes it on every outcome.
-    const cmd = `trap '${asRoot(`rm -f ${tmpFile}`)}' EXIT; ${asRoot(`pvesh create /nodes/localhost/qemu/${safeVmid}/monitor --command 'screendump ${tmpFile}'`)} > /dev/null 2>&1 && ${asRoot(`base64 -w0 ${tmpFile}`)}`
+    // ever came back for a sudo account (screenshotCommand, lib/ssh/nodeCommands).
+    const cmd = screenshotCommand(safeVmid)
     // The screendump only reads the guest's framebuffer, through a scratch
     // file the same command removes: a cluster outside the license stays
     // visible, pictures included (roadmap#58).
-    const readOnly = { readOnly: true }
+    const readOnly = { op: "guest.screenshot", readOnly: true } as const
 
     // Try the originally-requested node first, then the node the VM runs on.
     let capture: Capture | null = { ssh: await executeSSH(conn.id, await resolveNodeSshEndpoint(conn, node), cmd, undefined, readOnly), node, movedTo: null }

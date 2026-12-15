@@ -25,7 +25,7 @@ export async function checkGuestConversionNode(connectionId: string, node: strin
   try {
     const conn = await getConnectionById(connectionId)
     const nodeIp = await getNodeSshEndpointForMigration(prisma, connectionId, node, conn.baseUrl)
-    const res = await executeSSH(connectionId, nodeIp, conversionPreflightCommand(), undefined, { readOnly: true })
+    const res = await executeSSH(connectionId, nodeIp, conversionPreflightCommand(), undefined, { op: 'migration.warm', readOnly: true })
     if (!res.success) return { linux: [], windows: [], error: res.error || "probe failed" }
     const out = res.output || ""
     return { linux: missingConversionPrereqs(out, false), windows: missingConversionPrereqs(out, true), virtV2v: virtV2vSupportOf(out) }

@@ -128,10 +128,10 @@ export async function applyExtentsWithProgress(a: {
     // disk takes longer than the former fixed 12 h (copy-rate.ts).
     if (isCancelled(jobId)) throw new Error("Migration cancelled")
     // A cancellation stops the running dd instead of waiting for the end of the command.
-    const watch = watchCancel({ cancelled: () => isCancelled(jobId), stop: () => executeSSH(connectionId, nodeIp, buildStopCopyCmd([nbdDev])) })
+    const watch = watchCancel({ cancelled: () => isCancelled(jobId), stop: () => executeSSH(connectionId, nodeIp, buildStopCopyCmd([nbdDev]), undefined, { op: 'migration.warm' }) })
     let res: Awaited<ReturnType<typeof executeSSH>>
     try {
-      res = await executeSSH(connectionId, nodeIp, script, applyTimeoutMs(bytes), { inactivityMs: APPLY_INACTIVITY_MS, onData })
+      res = await executeSSH(connectionId, nodeIp, script, applyTimeoutMs(bytes), { op: 'migration.warm', inactivityMs: APPLY_INACTIVITY_MS, onData })
     } finally {
       watch.done()
     }

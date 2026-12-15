@@ -1,6 +1,7 @@
 import { executeSSH } from "@/lib/ssh/exec"
 import { extractHostname, isPrivateIp } from "@/lib/net/ip"
 import { formatSshEndpoint, sshTargetHost, type SshTarget } from "@/lib/ssh/node-endpoint-core"
+import { SHORT_HOSTNAME_COMMAND } from "@/lib/ssh/nodeCommands"
 
 // Flat result shape rather than a discriminated union: this project compiles
 // with strictNullChecks off, where narrowing a boolean-discriminant union via
@@ -57,7 +58,7 @@ export async function verifyNodeTarget(
   if (!resolvedViaConnHost) return { ok: true }
 
   // Only reads: the identity of a cluster outside the license can still be checked.
-  const probe = await executeSSH(connId, target, "hostname -s", undefined, { readOnly: true, asAccount: true })
+  const probe = await executeSSH(connId, target, SHORT_HOSTNAME_COMMAND, undefined, { op: "connection.test", readOnly: true, asAccount: true })
   if (!probe.success) {
     return { ok: false, status: 502, error: sshTargetError(node, target, probe.error) }
   }

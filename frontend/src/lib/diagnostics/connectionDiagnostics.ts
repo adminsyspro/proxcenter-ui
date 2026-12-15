@@ -8,6 +8,7 @@ import net from 'net'
 
 import { pveFetch, type ProxmoxClientOptions } from "@/lib/proxmox/client"
 import { pbsFetch, type PbsClientOptions } from "@/lib/proxmox/pbs-client"
+import { HOSTNAME_COMMAND } from '@/lib/ssh/nodeCommands'
 
 export type DiagnosticStatus = 'ok' | 'warn' | 'error' | 'skip'
 
@@ -334,14 +335,14 @@ async function pveSsh(meta: DiagnosticMeta): Promise<DiagnosticCheck> {
 
     // Import executeSSHDirect lazily to keep this module light in unit tests.
     const { executeSSHDirect } = await import('@/lib/ssh/exec')
-    const result = await executeSSHDirect({
+    const result = await executeSSHDirect({ op: 'connection.test',
       host: meta.sshHost,
       port: meta.sshPort ?? 22,
       user: meta.sshUser ?? 'root',
       key: meta.sshKey,
       password: meta.sshPassword,
       passphrase: meta.sshPassphrase,
-      command: 'hostname',
+      command: HOSTNAME_COMMAND,
       timeoutMs: 8000,
     })
 

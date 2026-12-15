@@ -76,7 +76,7 @@ describe("POST .../remote-migrate/shared-storage", () => {
 
     expect(status).toBe(200)
     expect(json).toMatchObject({ eligible: true, relevant: true, reasons: [], storages: [{ storage: "CephStoragePool", ok: true, target: "XC-ProdCeph" }] })
-    expect(m.executeSSH).toHaveBeenCalledWith("conn-src", { host: "ip-pve1", port: 22 }, "cat '/etc/pve/nodes/pve1/qemu-server/100.conf'", 30_000, {})
+    expect(m.executeSSH).toHaveBeenCalledWith("conn-src", { host: "ip-pve1", port: 22 }, "cat '/etc/pve/nodes/pve1/qemu-server/100.conf'", 30_000, { op: "migration.common" })
     expect(m.prove.mock.calls[0][0]).toMatchObject({ vmid: "100", type: "qemu", volumes: [{ storage: "CephStoragePool", volid: "CephStoragePool:vm-100-disk-0" }] })
   })
 

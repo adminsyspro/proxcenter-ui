@@ -530,7 +530,7 @@ interface ConversionMode extends ConversionScriptOptions {
 }
 
 async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode): Promise<GuestConversionResult> {
-  const ssh = (cmd: string, timeoutMs?: number) => executeSSH(a.connectionId, a.nodeIp, cmd, timeoutMs)
+  const ssh = (cmd: string, timeoutMs?: number) => executeSSH(a.connectionId, a.nodeIp, cmd, timeoutMs, { op: 'migration.warm' })
   const dir = conversionDir(mode.workId)
   const q = shellEscape
   const pollMs = a.pollMs ?? POLL_MS

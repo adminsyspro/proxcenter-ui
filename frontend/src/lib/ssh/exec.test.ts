@@ -73,6 +73,10 @@ vi.mock("@/lib/license/exclusions", async (importOriginal) => ({
   isConnectionLicenseExcluded: lic.excluded,
 }))
 
+// A refusal of the barrier goes to the audit log.
+const bar = vi.hoisted(() => ({ audit: vi.fn(async (_e: any) => "id") }))
+vi.mock("@/lib/audit", () => ({ audit: bar.audit }))
+
 import {
   buildConnectConfig, isOrchestratorTimeoutError, isOrchestratorNotReachedError, createInactivityTimer, clampTimerMs, MAX_TIMER_MS,
   executeSSH, executeSSHDirect,
@@ -170,7 +174,7 @@ describe("executeSSHDirect (ssh2 wiring)", () => {
 
   it("applies keepalive to the connect config and resolves success with trimmed output, streaming chunks to onData", async () => {
     const chunks: string[] = []
-    const p = executeSSHDirect({ host: "10.0.0.9", port: 22, user: "root", password: "pw", command: "dd …", onData: (c) => chunks.push(c) })
+    const p = executeSSHDirect({ op: "migration.common", host: "10.0.0.9", port: 22, user: "root", password: "pw", command: "dd …", onData: (c) => chunks.push(c) })
     await flush()
     const c = h.clients.at(-1)!
     expect((c._cfg.keepaliveInterval as number)).toBeGreaterThan(0)
@@ -185,7 +189,7 @@ describe("executeSSHDirect (ssh2 wiring)", () => {
   })
 
   it("reports a non-zero exit as failure while preserving stdout (2>&1 diagnostics)", async () => {
-    const p = executeSSHDirect({ host: "h", port: 22, user: "root", password: "pw", command: "x" })
+    const p = executeSSHDirect({ op: "migration.common", host: "h", port: 22, user: "root", password: "pw", command: "x" })
     await flush()
     const c = h.clients.at(-1)!
     c._stream!.emit("data", Buffer.from("No space left on device"))
@@ -197,7 +201,7 @@ describe("executeSSHDirect (ssh2 wiring)", () => {
   })
 
   it("fails fast with an inactivity error when output stops, instead of hanging to the absolute cap (#445)", async () => {
-    const p = executeSSHDirect({ host: "h", port: 22, user: "root", password: "pw", command: "x", timeoutMs: 60_000, inactivityMs: 120 })
+    const p = executeSSHDirect({ op: "migration.common", host: "h", port: 22, user: "root", password: "pw", command: "x", timeoutMs: 60_000, inactivityMs: 120 })
     await flush()
     const r = await p
     expect(r.success).toBe(false)
@@ -207,7 +211,7 @@ describe("executeSSHDirect (ssh2 wiring)", () => {
   it("holds a budget past the 32-bit timer limit instead of cutting the command off at once (3 TiB copy)", async () => {
     const warn = vi.spyOn(process, "emitWarning")
     // applyTimeoutMs(3 TiB): 12 h plus one second per MiB.
-    const p = executeSSHDirect({ host: "h", port: 22, user: "root", password: "pw", command: "dd …", timeoutMs: 3_188_928_000, inactivityMs: 3_188_928_000 })
+    const p = executeSSHDirect({ op: "migration.common", host: "h", port: 22, user: "root", password: "pw", command: "dd …", timeoutMs: 3_188_928_000, inactivityMs: 3_188_928_000 })
     await flush()
     await new Promise(r => setTimeout(r, 30))
     const c = h.clients.at(-1)!
@@ -219,7 +223,7 @@ describe("executeSSHDirect (ssh2 wiring)", () => {
   })
 
   it("replaces ssh2's opaque handshake error with the host-key refusal and hands the key over", async () => {
-    const p = executeSSHDirect({ host: "h", port: 22, user: "root", key: "KEY", command: "x" })
+    const p = executeSSHDirect({ op: "migration.common", host: "h", port: 22, user: "root", key: "KEY", command: "x" })
     await flush()
     const refusal = { endpoint: "h:22", keyType: "ssh-ed25519", fingerprint: "SHA256:abc", state: "unconfirmed" }
     const message = "SSH host key of h:22 is not confirmed: it presented ssh-ed25519 SHA256:abc."
@@ -230,7 +234,7 @@ describe("executeSSHDirect (ssh2 wiring)", () => {
 
   it("offers only the host key algorithms of the trusted keys", async () => {
     hk.algorithms = ["ecdsa-sha2-nistp256"]
-    const p = executeSSHDirect({ host: "h", port: 22, user: "root", key: "KEY", command: "x" })
+    const p = executeSSHDirect({ op: "migration.common", host: "h", port: 22, user: "root", key: "KEY", command: "x" })
     await flush()
     expect((h.clients.at(-1)!._cfg.algorithms as any).serverHostKey).toEqual(["ecdsa-sha2-nistp256"])
     h.clients.at(-1)!.emit("error", new Error("x"))
@@ -239,7 +243,7 @@ describe("executeSSHDirect (ssh2 wiring)", () => {
   })
 
   it("resolves with the error when ssh2 emits a connection error", async () => {
-    const p = executeSSHDirect({ host: "h", port: 22, user: "root", key: "K", command: "x" })
+    const p = executeSSHDirect({ op: "migration.common", host: "h", port: 22, user: "root", key: "K", command: "x" })
     await flush()
     h.clients.at(-1)!.emit("error", new Error("ECONNRESET"))
     const r = await p
@@ -248,7 +252,7 @@ describe("executeSSHDirect (ssh2 wiring)", () => {
   })
 
   it("falls back to the absolute cap when neither close nor inactivity fires", async () => {
-    const p = executeSSHDirect({ host: "h", port: 22, user: "root", password: "pw", command: "x", timeoutMs: 100 })
+    const p = executeSSHDirect({ op: "migration.common", host: "h", port: 22, user: "root", password: "pw", command: "x", timeoutMs: 100 })
     await flush()
     // never emit data or close → only the absolute cap can settle it
     const r = await p
@@ -258,7 +262,7 @@ describe("executeSSHDirect (ssh2 wiring)", () => {
 
   it("resolves with the exec error when the channel cannot be opened", async () => {
     h.state.failExec = true
-    const p = executeSSHDirect({ host: "h", port: 22, user: "root", password: "pw", command: "x" })
+    const p = executeSSHDirect({ op: "migration.common", host: "h", port: 22, user: "root", password: "pw", command: "x" })
     await flush()
     const r = await p
     expect(r.success).toBe(false)
@@ -266,7 +270,7 @@ describe("executeSSHDirect (ssh2 wiring)", () => {
   })
 
   it("answers keyboard-interactive auth with the password (ESXi-style hosts)", async () => {
-    const p = executeSSHDirect({ host: "h", port: 22, user: "root", password: "sekret", command: "x" })
+    const p = executeSSHDirect({ op: "migration.common", host: "h", port: 22, user: "root", password: "sekret", command: "x" })
     await flush()
     const c = h.clients.at(-1)!
     const answer = vi.fn()
@@ -277,7 +281,7 @@ describe("executeSSHDirect (ssh2 wiring)", () => {
   })
 
   it("answers keyboard-interactive with no responses when there is no password", async () => {
-    const p = executeSSHDirect({ host: "h", port: 22, user: "root", key: "KEY", command: "x" })
+    const p = executeSSHDirect({ op: "migration.common", host: "h", port: 22, user: "root", key: "KEY", command: "x" })
     await flush()
     const c = h.clients.at(-1)!
     const answer = vi.fn()
@@ -317,14 +321,14 @@ describe("executeSSH (orchestrator first, ssh2 fallback)", () => {
   it("returns the orchestrator's answer when it responds", async () => {
     stub()
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ success: true, output: "ok" }), { status: 200 }))
-    await expect(executeSSH("c1", "10.0.0.9", "uptime")).resolves.toEqual({ success: true, output: "ok", error: undefined })
+    await expect(executeSSH("c1", "10.0.0.9", "uptime", undefined, { op: "migration.common" })).resolves.toEqual({ success: true, output: "ok", error: undefined })
     expect(h.clients).toHaveLength(0)
   })
 
   it("does not start the command again over ssh2 when the response is lost after the request went out (#1076)", async () => {
     stub()
     fetchMock.mockRejectedValue(fetchFailed("UND_ERR_HEADERS_TIMEOUT"))
-    const r = await executeSSH("c1", "10.0.0.9", "dd if=/dev/nbd0 of=/dev/vg/vm-1-disk-0", 60_000)
+    const r = await executeSSH("c1", "10.0.0.9", "dd if=/dev/nbd0 of=/dev/vg/vm-1-disk-0", 60_000, { op: "migration.common" })
     expect(r.success).toBe(false)
     expect(r.error).toMatch(/may still be running/)
     expect(h.clients).toHaveLength(0)
@@ -333,7 +337,7 @@ describe("executeSSH (orchestrator first, ssh2 fallback)", () => {
   it("falls back to ssh2 when the orchestrator was never reached", async () => {
     stub()
     fetchMock.mockRejectedValue(fetchFailed("ECONNREFUSED"))
-    const p = executeSSH("c1", "10.0.0.9", "uptime")
+    const p = executeSSH("c1", "10.0.0.9", "uptime", undefined, { op: "migration.common" })
     await flush(); await flush()
     const c = h.clients.at(-1)!
     c._stream!.emit("data", Buffer.from("up 3 days"))
@@ -347,7 +351,7 @@ describe("executeSSH (orchestrator first, ssh2 fallback)", () => {
     stub()
     orch.configured = false
     try {
-      const p = executeSSH("c1", "10.0.0.9", "hostname -s", 30_000, { readOnly: true, asAccount: true })
+      const p = executeSSH("c1", "10.0.0.9", "hostname -s", 30_000, { op: "connection.test", readOnly: true, asAccount: true })
       await flush(); await flush()
       expect(fetchMock).not.toHaveBeenCalled()
       const c = h.clients.at(-1)!
@@ -362,7 +366,7 @@ describe("executeSSH (orchestrator first, ssh2 fallback)", () => {
   it("sends a streaming call straight to ssh2, since the orchestrator answers only once at the end", async () => {
     stub()
     const chunks: string[] = []
-    const p = executeSSH("c1", "10.0.0.9", "dd status=progress", 60_000, { inactivityMs: 30_000, onData: (x) => chunks.push(x) })
+    const p = executeSSH("c1", "10.0.0.9", "dd status=progress", 60_000, { op: "migration.common", inactivityMs: 30_000, onData: (x) => chunks.push(x) })
     await flush(); await flush()
     expect(fetchMock).not.toHaveBeenCalled()
     const c = h.clients.at(-1)!
@@ -396,7 +400,7 @@ describe("executeSSH on a connection outside the license (roadmap#58)", () => {
 
   it("refuses a command before any orchestrator or ssh2 call", async () => {
     lic.excluded.mockResolvedValue(true)
-    const err = await executeSSH("excluded-1", "10.0.0.9", "qm unlock 100").then(() => null, (e: unknown) => e) as PveLicenseExcludedError
+    const err = await executeSSH("excluded-1", "10.0.0.9", "qm unlock 100", undefined, { op: "guest.unlock" }).then(() => null, (e: unknown) => e) as PveLicenseExcludedError
     expect(err).toBeInstanceOf(PveLicenseExcludedError)
     expect(err.statusCode).toBe(403)
     expect(err.code).toBe("CONNECTION_LICENSE_EXCLUDED")
@@ -407,7 +411,7 @@ describe("executeSSH on a connection outside the license (roadmap#58)", () => {
 
   it("refuses a streaming command too, which would otherwise go straight to ssh2", async () => {
     lic.excluded.mockResolvedValue(true)
-    await expect(executeSSH("excluded-1", "10.0.0.9", "dd status=progress", 60_000, { onData: () => {} }))
+    await expect(executeSSH("excluded-1", "10.0.0.9", "dd status=progress", 60_000, { op: "migration.common", onData: () => {} }))
       .rejects.toBeInstanceOf(PveLicenseExcludedError)
     expect(fetchMock).not.toHaveBeenCalled()
     expect(h.clients).toHaveLength(0)
@@ -415,13 +419,13 @@ describe("executeSSH on a connection outside the license (roadmap#58)", () => {
 
   it("lets a command through when its caller vouches that it only reads", async () => {
     lic.excluded.mockResolvedValue(true)
-    await expect(executeSSH("excluded-1", "10.0.0.9", "hostname -s", 30_000, { readOnly: true }))
+    await expect(executeSSH("excluded-1", "10.0.0.9", "hostname -s", 30_000, { op: "connection.test", readOnly: true }))
       .resolves.toEqual({ success: true, output: "ok", error: undefined })
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it("names the connection to the orchestrator, which keeps its own exclusion guard", async () => {
-    await executeSSH("conn-1", "10.0.0.9", "qm unlock 100")
+    await executeSSH("conn-1", "10.0.0.9", "qm unlock 100", undefined, { op: "guest.unlock" })
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).connectionId).toBe("conn-1")
   })
 
@@ -429,14 +433,75 @@ describe("executeSSH on a connection outside the license (roadmap#58)", () => {
     // The frontend lookup can lag (30 s cache, fail-open on a database error):
     // the orchestrator's refusal then has the last word, it is not a whitelist miss.
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ success: false, error: "excluded", code: "CONNECTION_LICENSE_EXCLUDED" }), { status: 403 }))
-    await expect(executeSSH("conn-1", "10.0.0.9", "qm unlock 100")).rejects.toBeInstanceOf(PveLicenseExcludedError)
+    await expect(executeSSH("conn-1", "10.0.0.9", "qm unlock 100", undefined, { op: "guest.unlock" })).rejects.toBeInstanceOf(PveLicenseExcludedError)
     expect(h.clients).toHaveLength(0)
   })
 
   it("lets every command through to a connection inside the license", async () => {
-    await expect(executeSSH("licensed-1", "10.0.0.9", "qm unlock 100"))
+    await expect(executeSSH("licensed-1", "10.0.0.9", "qm unlock 100", undefined, { op: "guest.unlock" }))
       .resolves.toEqual({ success: true, output: "ok", error: undefined })
     expect(lic.excluded).toHaveBeenCalledWith("licensed-1")
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("the SSH command barrier on every path (roadmap#107)", () => {
+  const fetchMock = vi.fn()
+
+  beforeEach(() => { bar.audit.mockClear(); vi.stubGlobal("fetch", fetchMock) })
+  afterEach(() => { fetchMock.mockReset(); vi.unstubAllGlobals(); h.clients.length = 0; orch.configured = true })
+
+  const refused = { success: false, code: "SSH_COMMAND_REFUSED" }
+
+  it("refuses a command without an operation before any orchestrator or ssh2 call, and records it", async () => {
+    const r = await executeSSH("c1", "10.0.0.9", "id", undefined, {} as any)
+    expect(r).toMatchObject(refused)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(h.clients).toHaveLength(0)
+    expect(bar.audit).toHaveBeenCalledWith(expect.objectContaining({
+      action: "ssh_command_refused", category: "security", resourceId: "c1",
+      details: expect.objectContaining({ operation: null, reason: "no-operation", host: "10.0.0.9" }),
+    }))
+    // The record never holds the command itself: it may carry a secret.
+    expect(JSON.stringify(bar.audit.mock.calls[0][0])).not.toContain("\"id\"")
+  })
+
+  it("refuses a command that is not a shape of its operation", async () => {
+    const r = await executeSSH("c1", "10.0.0.9", "qm unlock 100; reboot", undefined, { op: "guest.unlock" })
+    expect(r).toMatchObject(refused)
+    expect(r.error).toMatch(/guest\.unlock/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("refuses on the ssh2 path too: a stream, stdin, Community without orchestrator, executeSSHDirect", async () => {
+    await expect(executeSSH("c1", "h", "id", 60_000, { op: "node.sensors", onData: () => {} })).resolves.toMatchObject(refused)
+    await expect(executeSSH("c1", "h", "id", 60_000, { op: "node.sensors", stdin: "x" })).resolves.toMatchObject(refused)
+    orch.configured = false
+    await expect(executeSSH("c1", "h", "id", undefined, { op: "node.sensors" })).resolves.toMatchObject(refused)
+    await expect(executeSSHDirect({ op: "connection.test", host: "h", port: 22, user: "root", password: "pw", command: "hostname; id" })).resolves.toMatchObject(refused)
+    expect(h.clients).toHaveLength(0)
+  })
+
+  it("does not run over ssh2 a command of the catalog the orchestrator refused", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: "Command not allowed." }), { status: 403 }))
+    const r = await executeSSH("c1", "10.0.0.9", "qm unlock 100", undefined, { op: "guest.unlock" })
+    expect(r).toMatchObject(refused)
+    expect(r.error).toMatch(/two catalogs differ/)
+    expect(h.clients).toHaveLength(0)
+  })
+
+  it("names the operation to the orchestrator", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ success: true, output: "" }), { status: 200 }))
+    await executeSSH("c1", "10.0.0.9", "qm unlock 100", undefined, { op: "guest.unlock" })
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ op: "guest.unlock", command: "qm unlock 100" })
+  })
+
+  it("still runs a transitional migration command over ssh2 when the orchestrator refused it", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: "Command not allowed." }), { status: 403 }))
+    const p = executeSSH("c1", "10.0.0.9", "cat > '/tmp/x' << 'EOF'", undefined, { op: "migration.vmware" })
+    await flush(); await flush(); await flush()
+    const c = h.clients.at(-1)!
+    c._stream!.emit("close", 0)
+    await expect(p).resolves.toMatchObject({ success: true })
   })
 })

@@ -166,7 +166,7 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid] — source-VM cleanup (
     const res = await GET(req, { params })
 
     expect(res.status).toBe(200)
-    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('qm unlock 100'))
+    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('qm unlock 100'), undefined, { op: 'guest.unlock' })
     expect(sawSourceVmDelete()).toBe(false)
   })
 
@@ -182,7 +182,7 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid] — source-VM cleanup (
 
     expect(res.status).toBe(200)
     expect(pveFetchMock).toHaveBeenCalledWith(CONN, '/nodes/pve1/lxc/100/config')
-    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('pct unlock 100'))
+    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('pct unlock 100'), undefined, { op: 'guest.unlock' })
     expect(sawSourceVmDelete()).toBe(false)
   })
 
@@ -285,7 +285,7 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid] — source-VM cleanup (
     const res = await GET(req, { params })
 
     expect(res.status).toBe(200)
-    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('qm unlock 100'))
+    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('qm unlock 100'), undefined, { op: 'guest.unlock' })
     expect(sawSourceVmDelete()).toBe(false)
   })
 })
@@ -882,7 +882,7 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid]: connection and vDC per
   it('a token with vms:migrate releases it, as a session does', async () => {
     configResult = { name: 'vm100', lock: 'migrate' }
     expect((await tokenGet(UPID, { ...token, scopes: ['vms:migrate'] })).status).toBe(200)
-    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('qm unlock 100'))
+    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('qm unlock 100'), undefined, { op: 'guest.unlock' })
   })
 })
 

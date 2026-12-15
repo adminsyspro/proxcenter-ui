@@ -118,7 +118,7 @@ export function parseEndpointProbe(output: string | undefined, endpoints: NfcEnd
 export async function probeNfcEndpoints(connectionId: string, nodeIp: SshTarget, endpoints: NfcEndpoint[]): Promise<{ endpoints: NfcEndpointReach[] } | { error: string }> {
   if (endpoints.length === 0) return { endpoints: [] }
   const cmd = buildEndpointProbeCmd(endpoints)
-  const res = await executeSSH(connectionId, nodeIp, cmd, (PROBE_TIMEOUT_SEC * 2 * endpoints.length + 10) * 1000)
+  const res = await executeSSH(connectionId, nodeIp, cmd, (PROBE_TIMEOUT_SEC * 2 * endpoints.length + 10) * 1000, { op: 'migration.common' })
   if (!/^ep-\d+=/m.test(res.output ?? "")) return { error: res.error || res.output || "probe failed" }
   return { endpoints: parseEndpointProbe(res.output, endpoints) }
 }

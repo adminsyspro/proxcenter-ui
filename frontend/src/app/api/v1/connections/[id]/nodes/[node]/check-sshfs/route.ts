@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { resolveNodeSshEndpoint } from "@/lib/ssh/node-endpoint"
 import { executeSSH } from "@/lib/ssh/exec"
+import { SSHFS_CHECK_COMMAND } from "@/lib/ssh/nodeCommands"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { denyIaasTenant } from "@/lib/tenant/iaasGuard"
 
@@ -31,7 +32,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   try {
     const nodeIp = await resolveNodeSshEndpoint(conn, node)
     // Only reads: still answers on a cluster outside the license (roadmap#58).
-    const result = await executeSSH(id, nodeIp, "which sshfs", undefined, { readOnly: true })
+    const result = await executeSSH(id, nodeIp, SSHFS_CHECK_COMMAND, undefined, { op: "node.tool-check", readOnly: true })
     console.log("[check-sshfs]", node, "result:", JSON.stringify({ success: result.success, output: result.output?.trim(), error: result.error }))
     // "which sshfs" returns the path (e.g. /usr/bin/sshfs) on success, empty/error on failure
     const installed = result.success && !!result.output?.trim() && result.output.includes("sshfs")

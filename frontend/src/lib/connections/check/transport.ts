@@ -93,13 +93,14 @@ export function buildCheckDeps(ctx: CheckContext): CheckDeps {
       return { host: endpoint.host, port: endpoint.port }
     },
     sshExec: opts =>
-      executeSSHDirect({
+      executeSSHDirect({ op: 'connection.test',
         host: opts.host,
         port: opts.port,
         user: ctx.ssh.user,
         key: ctx.ssh.key,
         password: ctx.ssh.password,
         passphrase: ctx.ssh.passphrase,
+        // The probes of the connection check only ask the node its name.
         command: opts.command,
         timeoutMs: opts.timeoutMs,
       }),

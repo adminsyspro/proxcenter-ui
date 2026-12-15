@@ -100,7 +100,7 @@ export async function adoptFileVolume(args: AdoptFileVolumeArgs): Promise<Adopte
     `[ ! -e ${shellEscape(volumePath)} ] && ` +
     `mv -n ${shellEscape(sourcePath)} ${shellEscape(volumePath)} && echo ADOPT_OK`
 
-  const moved = await executeSSH(connectionId, nodeIp, `${cmd} 2>&1`, ADOPT_TIMEOUT_MS)
+  const moved = await executeSSH(connectionId, nodeIp, `${cmd} 2>&1`, ADOPT_TIMEOUT_MS, { op: 'migration.common' })
 
   if (!moved.success || !(moved.output || "").includes("ADOPT_OK")) {
     const reason = (moved.output || moved.error || "no output").trim()
@@ -162,7 +162,7 @@ export async function importOrAdoptFileVolume(args: ImportOrAdoptArgs): Promise<
   const imported = await executeSSH(
     connectionId, nodeIp,
     `qm disk import ${targetVmid} ${shellEscape(sourcePath)} ${shellEscape(targetStorage)} --format ${format} 2>&1`,
-    IMPORT_TIMEOUT_MS,
+    IMPORT_TIMEOUT_MS, { op: 'migration.common' },
   )
 
   if (!imported.success) {
@@ -176,7 +176,7 @@ export async function importOrAdoptFileVolume(args: ImportOrAdoptArgs): Promise<
 
   // The image is inside the storage now, so the staging copy is dead weight: on a
   // file-based target it is sitting on the very storage the VM will run from.
-  await executeSSH(connectionId, nodeIp, `rm -f ${shellEscape(sourcePath)}`)
+  await executeSSH(connectionId, nodeIp, `rm -f ${shellEscape(sourcePath)}`, undefined, { op: 'migration.common' })
 
   const output = imported.output || ""
   for (const pattern of IMPORT_VOLID_PATTERNS) {

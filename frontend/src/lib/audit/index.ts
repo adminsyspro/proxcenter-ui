@@ -92,6 +92,9 @@ export type AuditAction =
   | "rollback"
   | "workers"
 
+  // SSH command catalog (roadmap#107)
+  | "ssh_command_refused"
+
   // RBAC
   | "rbac_role_created"
   | "rbac_role_updated"

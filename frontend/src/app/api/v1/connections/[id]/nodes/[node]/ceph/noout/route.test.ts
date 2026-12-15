@@ -207,7 +207,7 @@ describe('GET /api/v1/connections/[id]/nodes/[node]/ceph/noout', () => {
       expect.objectContaining({ host: '10.42.0.103' }),
       asRoot('ceph osd ok-to-stop 2 5 -f json') + ' 2>/dev/null; true',
       30_000,
-      { readOnly: true },
+      { op: 'ceph.ok-to-stop', readOnly: true },
     )
   })
 
@@ -259,7 +259,7 @@ describe('POST /api/v1/connections/[id]/nodes/[node]/ceph/noout', () => {
     expect(await readJson<any>(res)).toEqual({ success: true, crushHost: 'pve3', osds: [2, 5], output: '', forced: false })
     expect(sshCalls()).toEqual(['ceph osd ok-to-stop 2 5 -f json 2>/dev/null; true', 'ceph osd set-group noout pve3'])
     // The write is not read-only: it must be refused on a cluster outside the license.
-    expect(executeSSHMock.mock.calls[1]).toHaveLength(3)
+    expect(executeSSHMock.mock.calls[1][4]).toEqual({ op: 'ceph.group-flag' })
     expect(checkPermissionMock).toHaveBeenCalledWith('node.manage', 'node', `${CONN_ID}:${NODE}`)
   })
 
@@ -359,7 +359,7 @@ describe('DELETE /api/v1/connections/[id]/nodes/[node]/ceph/noout', () => {
     const res = await callRoute(DELETE, { params, method: 'DELETE', searchParams: { force: '1' } })
     expect(res.status).toBe(200)
     expect(await readJson<any>(res)).toMatchObject({ success: true, forced: true, osdsDown: [5] })
-    expect(executeSSHMock).toHaveBeenCalledWith(CONN_ID, expect.objectContaining({ host: '10.42.0.101' }), asRoot('ceph osd unset-group noout pve3'))
+    expect(executeSSHMock).toHaveBeenCalledWith(CONN_ID, expect.objectContaining({ host: '10.42.0.101' }), asRoot('ceph osd unset-group noout pve3'), undefined, { op: 'ceph.group-flag' })
   })
 
   it('409 no_osds without a CRUSH host, 500 with a hint when unset-group fails', async () => {

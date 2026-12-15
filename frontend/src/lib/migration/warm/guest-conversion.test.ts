@@ -374,8 +374,8 @@ describe("convertGuestAtCutover", () => {
     node()
     const read = ssh.getMockImplementation()!
     let n = 0
-    ssh.mockImplementation(async (c: string, nd: any, cmd: string) =>
-      cmd.startsWith("nohup bash") && ++n === 2 ? { success: false, output: "", error: "Connection reset" } : read(c, nd, cmd))
+    ssh.mockImplementation(async (c: string, nd: any, cmd: string, t?: number, o?: any) =>
+      cmd.startsWith("nohup bash") && ++n === 2 ? { success: false, output: "", error: "Connection reset" } : read(c, nd, cmd, t, o))
     expect(await convertGuestAtCutover(base)).toEqual({ converted: false, reason: "the converted disks could not be written back: Connection reset" })
   })
 
@@ -454,8 +454,8 @@ describe("convertGuestAtCutover", () => {
   it("pins a Linux guest's interfaces and logs it once the conversion is committed (#1000 follow-up)", async () => {
     node()
     const read = ssh.getMockImplementation()!
-    ssh.mockImplementation(async (c: string, n: any, cmd: string) =>
-      cmd.startsWith("cat ") && cmd.includes("netpin.txt") ? ok("pinned ens33 00:50:56:9c:c0:8f\n") : read(c, n, cmd))
+    ssh.mockImplementation(async (c: string, n: any, cmd: string, t?: number, o?: any) =>
+      cmd.startsWith("cat ") && cmd.includes("netpin.txt") ? ok("pinned ens33 00:50:56:9c:c0:8f\n") : read(c, n, cmd, t, o))
     const r = await convertGuestAtCutover({ ...base, nics: [{ mac: "00:50:56:9c:c0:8f", names: ["ens33"] }] })
     expect(r.converted).toBe(true)
     expect(commands().find(c => c.startsWith("nohup"))).toContain("guestfish")
@@ -465,8 +465,8 @@ describe("convertGuestAtCutover", () => {
   it("says so when the pinning left no report", async () => {
     node()
     const read = ssh.getMockImplementation()!
-    ssh.mockImplementation(async (c: string, n: any, cmd: string) =>
-      cmd.startsWith("cat ") && cmd.includes("netpin.txt") ? ok("FAILED\nguestfish: no operating system was found") : read(c, n, cmd))
+    ssh.mockImplementation(async (c: string, n: any, cmd: string, t?: number, o?: any) =>
+      cmd.startsWith("cat ") && cmd.includes("netpin.txt") ? ok("FAILED\nguestfish: no operating system was found") : read(c, n, cmd, t, o))
     const r = await convertGuestAtCutover({ ...base, nics: [{ mac: "00:50:56:9c:c0:8f", names: [] }] })
     expect(r.notes).toEqual([{ msg: "Guest network: the interface names could not be pinned (guestfish: no operating system was found); check the network settings after the first boot", level: "warn" }])
   })

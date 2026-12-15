@@ -40,7 +40,7 @@ describe('sudoAllows', () => {
     expect(target).toBe('pve1')
     expect(command).toContain("sudo -n -l '/usr/bin/pveceph' 'osd' 'create' '/dev/sdb'")
     expect(command).toContain('"$(id -u)" = 0')
-    expect(opts).toEqual({ readOnly: true, asAccount: true })
+    expect(opts).toEqual({ op: 'ceph.provision', readOnly: true, asAccount: true })
   })
 
   it('tells a connection without SSH from an unreachable node', async () => {
@@ -145,7 +145,7 @@ describe('followDetachedTask', () => {
     sshMock.mockResolvedValue({ success: true, output: 'x\nPXC_EXIT:1\n' })
     await followDetachedTask(conn, 'c1', 'pve1', 'pve1', opts)
     expect(sshMock.mock.calls[0][2]).toContain('"$HOME/.cache/proxcenter/ceph-osd-create-sdb.log"')
-    expect(sshMock.mock.calls[0][4]).toEqual({ readOnly: true, asAccount: true })
+    expect(sshMock.mock.calls[0][4]).toEqual({ op: 'ceph.provision', readOnly: true, asAccount: true })
   })
 
   it('stays pending when the budget runs out', async () => {
@@ -170,7 +170,7 @@ describe('installRunning', () => {
     sshMock.mockResolvedValue({ success: true, output: 'PXC_RUNNING\n' })
     expect(await installRunning('c1', 'pve1')).toBe(true)
     expect(sshMock.mock.calls[0][2]).toContain('pveceph [i]nstall')
-    expect(sshMock.mock.calls[0][4]).toEqual({ readOnly: true, asAccount: true })
+    expect(sshMock.mock.calls[0][4]).toEqual({ op: 'ceph.provision', readOnly: true, asAccount: true })
     sshMock.mockResolvedValue({ success: true, output: 'PXC_IDLE\n' })
     expect(await installRunning('c1', 'pve1')).toBe(false)
   })

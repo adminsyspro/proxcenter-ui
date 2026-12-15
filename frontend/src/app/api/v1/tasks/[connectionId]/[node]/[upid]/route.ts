@@ -50,7 +50,6 @@ async function handleSourceVmCleanupAfterMigration(args: {
   guestType: 'qemu' | 'lxc'
 }): Promise<void> {
   const { connection, connectionId, node, vmid, guestType } = args
-  const unlockTool = guestType === 'lxc' ? 'pct' : 'qm'
   // vmid comes from the PVE task status `id`; re-derive it before it can reach
   // the `qm/pct unlock ${vmid}` shell command below (defence-in-depth against a
   // crafted upstream task id).
@@ -81,8 +80,8 @@ async function handleSourceVmCleanupAfterMigration(args: {
       const { executeSSH } = await import('@/lib/ssh/exec')
       const { resolveNodeSshEndpoint } = await import('@/lib/ssh/node-endpoint')
       const nodeIp = await resolveNodeSshEndpoint(connection, node)
-      const { asRoot } = await import('@/lib/ssh/sudo')
-      const result = await executeSSH(connectionId, nodeIp, asRoot(`${unlockTool} unlock ${safeVmid}`))
+      const { guestUnlockCommand } = await import('@/lib/ssh/nodeCommands')
+      const result = await executeSSH(connectionId, nodeIp, guestUnlockCommand(guestType, safeVmid), undefined, { op: 'guest.unlock' })
       if (result.success) {
         console.log(`[task-api] Auto-unlocked ${guestType === 'lxc' ? 'container' : 'VM'} ${vmid} on ${node} after cross-cluster migration`)
       } else {

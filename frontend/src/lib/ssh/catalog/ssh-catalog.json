@@ -1,0 +1,765 @@
+{
+ "version": 1,
+ "ops": {
+  "node.sensors": {
+   "shapes": [
+    {
+     "name": "hwmon",
+     "pattern": "grep -H \\. \\/sys\\/class\\/hwmon\\/hwmon\\*\\/name \\/sys\\/class\\/hwmon\\/hwmon\\*\\/temp\\*_label \\/sys\\/class\\/hwmon\\/hwmon\\*\\/temp\\*_input 2>\\/dev\\/null \\|\\| true"
+    }
+   ]
+  },
+  "node.tool-check": {
+   "shapes": [
+    {
+     "name": "which-sshfs",
+     "pattern": "which sshfs"
+    }
+   ]
+  },
+  "node.ha-maintenance": {
+   "shapes": [
+    {
+     "name": "enable",
+     "pattern": "(?:sudo -n )?ha-manager crm-command node-maintenance enable (?:[a-zA-Z0-9][a-zA-Z0-9._-]{0,62})"
+    },
+    {
+     "name": "disable",
+     "pattern": "(?:sudo -n )?ha-manager crm-command node-maintenance disable (?:[a-zA-Z0-9][a-zA-Z0-9._-]{0,62})"
+    }
+   ]
+  },
+  "node.upgrade": {
+   "shapes": [
+    {
+     "name": "auto-reboot",
+     "pattern": "echo RUNNING \\| (?:sudo -n )?tee \\/var\\/log\\/proxcenter-upgrade\\.status > \\/dev\\/null; (?:sudo -n )?rm -f \\/var\\/log\\/proxcenter-upgrade\\.log; nohup bash -c '\nset -o pipefail; export DEBIAN_FRONTEND=noninteractive\n\\((?:sudo -n )?apt-get update 2>&1 && (?:sudo -n )?env DEBIAN_FRONTEND=noninteractive \\/usr\\/bin\\/apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade 2>&1\\) 2>&1 \\| (?:sudo -n )?tee -a \\/var\\/log\\/proxcenter-upgrade\\.log > \\/dev\\/null\nif \\[ \\$\\? -eq 0 \\]; then if \\{ test -f \\/var\\/run\\/reboot-required \\|\\| \\{ L=\\$\\(ls \\/boot\\/vmlinuz-\\* 2>\\/dev\\/null \\| sed \"s\\|\\^\\/boot\\/vmlinuz-\\|\\|\" \\| sort -V \\| tail -n 1\\); \\[ -n \"\\$L\" \\] && \\[ \"\\$L\" != \"\\$\\(uname -r\\)\" \\]; \\}; \\}; then echo REBOOTING \\| (?:sudo -n )?tee \\/var\\/log\\/proxcenter-upgrade\\.status > \\/dev\\/null; sleep 2; (?:sudo -n )?reboot \\|\\| echo COMPLETED \\| (?:sudo -n )?tee \\/var\\/log\\/proxcenter-upgrade\\.status > \\/dev\\/null; else echo COMPLETED \\| (?:sudo -n )?tee \\/var\\/log\\/proxcenter-upgrade\\.status > \\/dev\\/null; fi; else echo FAILED \\| (?:sudo -n )?tee \\/var\\/log\\/proxcenter-upgrade\\.status > \\/dev\\/null; fi\n' > \\/dev\\/null 2>&1 &"
+    },
+    {
+     "name": "no-reboot",
+     "pattern": "echo RUNNING \\| (?:sudo -n )?tee \\/var\\/log\\/proxcenter-upgrade\\.status > \\/dev\\/null; (?:sudo -n )?rm -f \\/var\\/log\\/proxcenter-upgrade\\.log; nohup bash -c '\nset -o pipefail; export DEBIAN_FRONTEND=noninteractive\n\\((?:sudo -n )?apt-get update 2>&1 && (?:sudo -n )?env DEBIAN_FRONTEND=noninteractive \\/usr\\/bin\\/apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade 2>&1\\) 2>&1 \\| (?:sudo -n )?tee -a \\/var\\/log\\/proxcenter-upgrade\\.log > \\/dev\\/null\nif \\[ \\$\\? -eq 0 \\]; then echo COMPLETED \\| (?:sudo -n )?tee \\/var\\/log\\/proxcenter-upgrade\\.status > \\/dev\\/null; else echo FAILED \\| (?:sudo -n )?tee \\/var\\/log\\/proxcenter-upgrade\\.status > \\/dev\\/null; fi\n' > \\/dev\\/null 2>&1 &"
+    }
+   ]
+  },
+  "node.upgrade-status": {
+   "shapes": [
+    {
+     "name": "status",
+     "pattern": "S=\\$\\(cat \\/var\\/log\\/proxcenter-upgrade\\.status 2>\\/dev\\/null \\|\\| echo UNKNOWN\\); if \\[ \"\\$S\" = REBOOTING \\] && \\[ \\$\\(\\( \\$\\(date \\+%s\\) - \\$\\(stat -c %Y \\/var\\/log\\/proxcenter-upgrade\\.status\\) \\)\\) -gt \\$\\(cut -d\\. -f1 \\/proc\\/uptime\\) \\]; then S=COMPLETED; fi; echo \"\\$S\"; echo '---SEPARATOR---'; cat \\/var\\/log\\/proxcenter-upgrade\\.log 2>\\/dev\\/null; echo '---SEPARATOR---'; if \\{ test -f \\/var\\/run\\/reboot-required \\|\\| \\{ L=\\$\\(ls \\/boot\\/vmlinuz-\\* 2>\\/dev\\/null \\| sed \"s\\|\\^\\/boot\\/vmlinuz-\\|\\|\" \\| sort -V \\| tail -n 1\\); \\[ -n \"\\$L\" \\] && \\[ \"\\$L\" != \"\\$\\(uname -r\\)\" \\]; \\}; \\}; then echo YES; else echo NO; fi"
+    }
+   ]
+  },
+  "node.reboot": {
+   "shapes": [
+    {
+     "name": "reboot",
+     "pattern": "nohup bash -c 'sleep 1 && (?:sudo -n )?reboot' > \\/dev\\/null 2>&1 &"
+    }
+   ]
+  },
+  "guest.screenshot": {
+   "shapes": [
+    {
+     "name": "screendump",
+     "pattern": "trap '(?:sudo -n )?rm -f \\/tmp\\/pxc-screen-(?:[1-9][0-9]{0,8})\\.ppm' EXIT; (?:sudo -n )?pvesh create \\/nodes\\/localhost\\/qemu\\/(?:[1-9][0-9]{0,8})\\/monitor --command 'screendump \\/tmp\\/pxc-screen-(?:[1-9][0-9]{0,8})\\.ppm' > \\/dev\\/null 2>&1 && (?:sudo -n )?base64 -w0 \\/tmp\\/pxc-screen-(?:[1-9][0-9]{0,8})\\.ppm"
+    }
+   ]
+  },
+  "guest.unlock": {
+   "shapes": [
+    {
+     "name": "qemu",
+     "pattern": "(?:sudo -n )?qm unlock (?:[1-9][0-9]{0,8})"
+    },
+    {
+     "name": "lxc",
+     "pattern": "(?:sudo -n )?pct unlock (?:[1-9][0-9]{0,8})"
+    }
+   ]
+  },
+  "guest.macs": {
+   "shapes": [
+    {
+     "name": "guest-macs",
+     "pattern": "(?:sudo -n )?grep -H \"\\^net\" \\/etc\\/pve\\/nodes\\/\\*\\/qemu-server\\/\\*\\.conf \\/etc\\/pve\\/nodes\\/\\*\\/lxc\\/\\*\\.conf 2>\\/dev\\/null \\|\\| true"
+    }
+   ]
+  },
+  "ceph.group-flag": {
+   "shapes": [
+    {
+     "name": "set-noup",
+     "pattern": "(?:sudo -n )?ceph osd set-group noup (?:[a-zA-Z0-9][a-zA-Z0-9._-]{0,62})"
+    },
+    {
+     "name": "unset-noup",
+     "pattern": "(?:sudo -n )?ceph osd unset-group noup (?:[a-zA-Z0-9][a-zA-Z0-9._-]{0,62})"
+    },
+    {
+     "name": "set-nodown",
+     "pattern": "(?:sudo -n )?ceph osd set-group nodown (?:[a-zA-Z0-9][a-zA-Z0-9._-]{0,62})"
+    },
+    {
+     "name": "unset-nodown",
+     "pattern": "(?:sudo -n )?ceph osd unset-group nodown (?:[a-zA-Z0-9][a-zA-Z0-9._-]{0,62})"
+    },
+    {
+     "name": "set-noin",
+     "pattern": "(?:sudo -n )?ceph osd set-group noin (?:[a-zA-Z0-9][a-zA-Z0-9._-]{0,62})"
+    },
+    {
+     "name": "unset-noin",
+     "pattern": "(?:sudo -n )?ceph osd unset-group noin (?:[a-zA-Z0-9][a-zA-Z0-9._-]{0,62})"
+    },
+    {
+     "name": "set-noout",
+     "pattern": "(?:sudo -n )?ceph osd set-group noout (?:[a-zA-Z0-9][a-zA-Z0-9._-]{0,62})"
+    },
+    {
+     "name": "unset-noout",
+     "pattern": "(?:sudo -n )?ceph osd unset-group noout (?:[a-zA-Z0-9][a-zA-Z0-9._-]{0,62})"
+    }
+   ]
+  },
+  "ceph.ok-to-stop": {
+   "shapes": [
+    {
+     "name": "ok-to-stop",
+     "pattern": "(?:sudo -n )?ceph osd ok-to-stop (?:[0-9]+(?: [0-9]+)*) -f json 2>\\/dev\\/null; true"
+    }
+   ]
+  },
+  "ceph.provision": {
+   "shapes": [
+    {
+     "name": "install-running",
+     "pattern": "if pgrep -f \"pveceph \\[i\\]nstall\" >\\/dev\\/null 2>&1; then echo PXC_RUNNING; else echo PXC_IDLE; fi"
+    },
+    {
+     "name": "read-log",
+     "pattern": "if \\[ -f \"\\$HOME\\/\\.cache\\/proxcenter\\/(?:[a-z0-9-]{1,64})\\.log\" \\]; then tail -n 200 \"\\$HOME\\/\\.cache\\/proxcenter\\/(?:[a-z0-9-]{1,64})\\.log\"; else echo PXC_NO_LOG; fi"
+    },
+    {
+     "name": "sudo-check-install-tentacle-enterprise",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'install' '--version' 'tentacle' '--repository' 'enterprise' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-install-tentacle-enterprise",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''install'\\\\'' '\\\\''--version'\\\\'' '\\\\''tentacle'\\\\'' '\\\\''--repository'\\\\'' '\\\\''enterprise'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-install-tentacle-enterprise-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''install'\\\\'' '\\\\''--version'\\\\'' '\\\\''tentacle'\\\\'' '\\\\''--repository'\\\\'' '\\\\''enterprise'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-install-tentacle-no-subscription",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'install' '--version' 'tentacle' '--repository' 'no-subscription' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-install-tentacle-no-subscription",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''install'\\\\'' '\\\\''--version'\\\\'' '\\\\''tentacle'\\\\'' '\\\\''--repository'\\\\'' '\\\\''no-subscription'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-install-tentacle-no-subscription-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''install'\\\\'' '\\\\''--version'\\\\'' '\\\\''tentacle'\\\\'' '\\\\''--repository'\\\\'' '\\\\''no-subscription'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-install-tentacle-manual",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'install' '--version' 'tentacle' '--repository' 'manual' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-install-tentacle-manual",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''install'\\\\'' '\\\\''--version'\\\\'' '\\\\''tentacle'\\\\'' '\\\\''--repository'\\\\'' '\\\\''manual'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-install-tentacle-manual-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''install'\\\\'' '\\\\''--version'\\\\'' '\\\\''tentacle'\\\\'' '\\\\''--repository'\\\\'' '\\\\''manual'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-install-squid-enterprise",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'install' '--version' 'squid' '--repository' 'enterprise' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-install-squid-enterprise",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''install'\\\\'' '\\\\''--version'\\\\'' '\\\\''squid'\\\\'' '\\\\''--repository'\\\\'' '\\\\''enterprise'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-install-squid-enterprise-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''install'\\\\'' '\\\\''--version'\\\\'' '\\\\''squid'\\\\'' '\\\\''--repository'\\\\'' '\\\\''enterprise'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-install-squid-no-subscription",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'install' '--version' 'squid' '--repository' 'no-subscription' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-install-squid-no-subscription",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''install'\\\\'' '\\\\''--version'\\\\'' '\\\\''squid'\\\\'' '\\\\''--repository'\\\\'' '\\\\''no-subscription'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-install-squid-no-subscription-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''install'\\\\'' '\\\\''--version'\\\\'' '\\\\''squid'\\\\'' '\\\\''--repository'\\\\'' '\\\\''no-subscription'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-install-squid-manual",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'install' '--version' 'squid' '--repository' 'manual' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-install-squid-manual",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''install'\\\\'' '\\\\''--version'\\\\'' '\\\\''squid'\\\\'' '\\\\''--repository'\\\\'' '\\\\''manual'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-install-squid-manual-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''install'\\\\'' '\\\\''--version'\\\\'' '\\\\''squid'\\\\'' '\\\\''--repository'\\\\'' '\\\\''manual'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db0-wal0",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db0-wal0",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db0-wal0-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db0-wal0-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db0-wal0-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db0-wal0-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db0-wal0-enc",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--encrypted' '1' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db0-wal0-enc",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db0-wal0-enc-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db0-wal0-enc-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--encrypted' '1' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db0-wal0-enc-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db0-wal0-enc-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db0-wal1",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db0-wal1",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db0-wal1-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db0-wal1-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db0-wal1-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db0-wal1-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db0-wal1-enc",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--encrypted' '1' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db0-wal1-enc",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db0-wal1-enc-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db0-wal1-enc-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--encrypted' '1' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db0-wal1-enc-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db0-wal1-enc-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db0-wal2",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev_size' '(?:[1-9][0-9]*)' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db0-wal2",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db0-wal2-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db0-wal2-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev_size' '(?:[1-9][0-9]*)' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db0-wal2-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db0-wal2-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db0-wal2-enc",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev_size' '(?:[1-9][0-9]*)' '--encrypted' '1' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db0-wal2-enc",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db0-wal2-enc-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db0-wal2-enc-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev_size' '(?:[1-9][0-9]*)' '--encrypted' '1' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db0-wal2-enc-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db0-wal2-enc-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db1-wal0",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db1-wal0",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db1-wal0-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db1-wal0-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db1-wal0-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db1-wal0-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db1-wal0-enc",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--encrypted' '1' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db1-wal0-enc",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db1-wal0-enc-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db1-wal0-enc-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--encrypted' '1' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db1-wal0-enc-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db1-wal0-enc-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db1-wal1",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db1-wal1",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db1-wal1-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db1-wal1-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db1-wal1-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db1-wal1-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db1-wal1-enc",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--encrypted' '1' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db1-wal1-enc",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db1-wal1-enc-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db1-wal1-enc-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--encrypted' '1' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db1-wal1-enc-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db1-wal1-enc-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db1-wal2",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev_size' '(?:[1-9][0-9]*)' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db1-wal2",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db1-wal2-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db1-wal2-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev_size' '(?:[1-9][0-9]*)' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db1-wal2-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db1-wal2-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db1-wal2-enc",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev_size' '(?:[1-9][0-9]*)' '--encrypted' '1' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db1-wal2-enc",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db1-wal2-enc-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db1-wal2-enc-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev_size' '(?:[1-9][0-9]*)' '--encrypted' '1' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db1-wal2-enc-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db1-wal2-enc-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db2-wal0",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev_size' '(?:[1-9][0-9]*)' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db2-wal0",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db2-wal0-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db2-wal0-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev_size' '(?:[1-9][0-9]*)' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db2-wal0-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db2-wal0-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db2-wal0-enc",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev_size' '(?:[1-9][0-9]*)' '--encrypted' '1' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db2-wal0-enc",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db2-wal0-enc-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db2-wal0-enc-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev_size' '(?:[1-9][0-9]*)' '--encrypted' '1' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db2-wal0-enc-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db2-wal0-enc-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db2-wal1",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev_size' '(?:[1-9][0-9]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db2-wal1",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db2-wal1-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db2-wal1-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev_size' '(?:[1-9][0-9]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db2-wal1-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db2-wal1-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db2-wal1-enc",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev_size' '(?:[1-9][0-9]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--encrypted' '1' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db2-wal1-enc",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db2-wal1-enc-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db2-wal1-enc-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev_size' '(?:[1-9][0-9]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--encrypted' '1' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db2-wal1-enc-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db2-wal1-enc-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db2-wal2",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev_size' '(?:[1-9][0-9]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev_size' '(?:[1-9][0-9]*)' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db2-wal2",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db2-wal2-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db2-wal2-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev_size' '(?:[1-9][0-9]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev_size' '(?:[1-9][0-9]*)' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db2-wal2-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db2-wal2-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db2-wal2-enc",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev_size' '(?:[1-9][0-9]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev_size' '(?:[1-9][0-9]*)' '--encrypted' '1' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db2-wal2-enc",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db2-wal2-enc-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-create-db2-wal2-enc-class",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'create' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--db_dev_size' '(?:[1-9][0-9]*)' '--wal_dev' '(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)' '--wal_dev_size' '(?:[1-9][0-9]*)' '--encrypted' '1' '--crush-device-class' '(?:[a-z0-9_-]{1,32})' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-create-db2-wal2-enc-class",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-create-db2-wal2-enc-class-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''create'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--db_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--wal_dev'\\\\'' '\\\\''(?:/dev/[A-Za-z0-9][A-Za-z0-9/_-]*)'\\\\'' '\\\\''--wal_dev_size'\\\\'' '\\\\''(?:[1-9][0-9]*)'\\\\'' '\\\\''--encrypted'\\\\'' '\\\\''1'\\\\'' '\\\\''--crush-device-class'\\\\'' '\\\\''(?:[a-z0-9_-]{1,32})'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-destroy",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'destroy' '(?:[0-9]+)' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-destroy",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''destroy'\\\\'' '\\\\''(?:[0-9]+)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-destroy-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''destroy'\\\\'' '\\\\''(?:[0-9]+)'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "sudo-check-osd-destroy-cleanup",
+     "pattern": "if \\[ \"\\$\\(id -u\\)\" = 0 \\]; then echo PXC_OK; elif command -v sudo >\\/dev\\/null 2>&1 && sudo -n -l '\\/usr\\/bin\\/pveceph' 'osd' 'destroy' '(?:[0-9]+)' '--cleanup' '1' >\\/dev\\/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi"
+    },
+    {
+     "name": "run-osd-destroy-cleanup",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c '(?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''destroy'\\\\'' '\\\\''(?:[0-9]+)'\\\\'' '\\\\''--cleanup'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    },
+    {
+     "name": "run-osd-destroy-cleanup-yes",
+     "pattern": "D=\"\\$HOME\\/\\.cache\\/proxcenter\"\nmkdir -p \"\\$D\" && chmod 700 \"\\$D\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nL=\"\\$D\\/(?:[a-z0-9-]{1,64})\\.log\"\nrm -f \"\\$L\" && : > \"\\$L\" \\|\\| \\{ echo PXC_NO_LOGDIR; exit 1; \\}\nnohup sh -c 'yes \\| (?:sudo -n )?'\\\\''\\/usr\\/bin\\/pveceph'\\\\'' '\\\\''osd'\\\\'' '\\\\''destroy'\\\\'' '\\\\''(?:[0-9]+)'\\\\'' '\\\\''--cleanup'\\\\'' '\\\\''1'\\\\'' > \"\\$1\" 2>&1; echo \"PXC_EXIT:\\$\\?\" >> \"\\$1\"' pxc \"\\$L\" > \\/dev\\/null 2>&1 &\necho PXC_STARTED"
+    }
+   ]
+  },
+  "sflow.probe": {
+   "shapes": [
+    {
+     "name": "list-bridges",
+     "pattern": "(?:sudo -n )?ovs-vsctl list-br 2>\\/dev\\/null \\|\\| true"
+    },
+    {
+     "name": "which-and-list",
+     "pattern": "which ovs-vsctl 2>\\/dev\\/null && (?:sudo -n )?ovs-vsctl list-br"
+    },
+    {
+     "name": "version",
+     "pattern": "(?:sudo -n )?ovs-vsctl --version 2>\\/dev\\/null \\| head -1 \\|\\| true"
+    },
+    {
+     "name": "sflow-settings",
+     "pattern": "(?:sudo -n )?ovs-vsctl list sflow 2>\\/dev\\/null \\| grep -E 'targets\\|agent\\|sampling\\|polling' \\|\\| true"
+    },
+    {
+     "name": "links",
+     "pattern": "ip -o link 2>\\/dev\\/null"
+    },
+    {
+     "name": "collector-count",
+     "pattern": "(?:sudo -n )?ovs-vsctl list sflow 2>\\/dev\\/null \\| grep -c targets \\|\\| true"
+    }
+   ]
+  },
+  "sflow.configure": {
+   "shapes": [
+    {
+     "name": "configure-name",
+     "pattern": "for br in \\$\\((?:sudo -n )?ovs-vsctl list-br\\); do (?:sudo -n )?ovs-vsctl -- --id=@s create sflow target='\"(?:[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252}):(?:[0-9]+)\"' header=128 sampling=(?:[0-9]+) polling=(?:[0-9]+) -- set Bridge \\$br sflow=@s && echo \"SFLOW_OK:\\$br\" \\|\\| echo \"SFLOW_FAILED:\\$br\"; done; addr=\\$\\(getent ahosts '(?:[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252})' \\| awk 'NR==1\\{print \\$1\\}'\\); if \\[ -z \"\\$addr\" \\]; then echo \"SFLOW_UNRESOLVED\"; else echo \"SFLOW_ROUTE:\\$\\(ip route get \"\\$addr\" 2>\\/dev\\/null \\| sed -n 's\\/\\.\\* src \\\\\\(\\[\\^ \\]\\*\\\\\\)\\.\\*\\/\\\\1\\/p' \\| head -1\\)\"; fi"
+    },
+    {
+     "name": "configure-name-agent4",
+     "pattern": "for br in \\$\\((?:sudo -n )?ovs-vsctl list-br\\); do (?:sudo -n )?ovs-vsctl -- --id=@s create sflow target='\"(?:[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252}):(?:[0-9]+)\"' agent='\"(?:[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252})\"' header=128 sampling=(?:[0-9]+) polling=(?:[0-9]+) -- set Bridge \\$br sflow=@s && echo \"SFLOW_OK:\\$br\" \\|\\| echo \"SFLOW_FAILED:\\$br\"; done; addr=\\$\\(getent ahosts '(?:[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252})' \\| awk 'NR==1\\{print \\$1\\}'\\); if \\[ -z \"\\$addr\" \\]; then echo \"SFLOW_UNRESOLVED\"; else echo \"SFLOW_ROUTE:\\$\\(ip route get \"\\$addr\" 2>\\/dev\\/null \\| sed -n 's\\/\\.\\* src \\\\\\(\\[\\^ \\]\\*\\\\\\)\\.\\*\\/\\\\1\\/p' \\| head -1\\)\"; fi"
+    },
+    {
+     "name": "configure-name-agent6",
+     "pattern": "for br in \\$\\((?:sudo -n )?ovs-vsctl list-br\\); do (?:sudo -n )?ovs-vsctl -- --id=@s create sflow target='\"(?:[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252}):(?:[0-9]+)\"' agent='\"(?:[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252})\"' header=128 sampling=(?:[0-9]+) polling=(?:[0-9]+) -- set Bridge \\$br sflow=@s && echo \"SFLOW_OK:\\$br\" \\|\\| echo \"SFLOW_FAILED:\\$br\"; done; addr=\\$\\(getent ahosts '(?:[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252})' \\| awk 'NR==1\\{print \\$1\\}'\\); if \\[ -z \"\\$addr\" \\]; then echo \"SFLOW_UNRESOLVED\"; else echo \"SFLOW_ROUTE:\\$\\(ip route get \"\\$addr\" 2>\\/dev\\/null \\| sed -n 's\\/\\.\\* src \\\\\\(\\[\\^ \\]\\*\\\\\\)\\.\\*\\/\\\\1\\/p' \\| head -1\\)\"; fi"
+    },
+    {
+     "name": "configure-ipv6",
+     "pattern": "for br in \\$\\((?:sudo -n )?ovs-vsctl list-br\\); do (?:sudo -n )?ovs-vsctl -- --id=@s create sflow target='\"\\[(?:[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252})\\]:(?:[0-9]+)\"' header=128 sampling=(?:[0-9]+) polling=(?:[0-9]+) -- set Bridge \\$br sflow=@s && echo \"SFLOW_OK:\\$br\" \\|\\| echo \"SFLOW_FAILED:\\$br\"; done; addr=\\$\\(getent ahosts '(?:[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252})' \\| awk 'NR==1\\{print \\$1\\}'\\); if \\[ -z \"\\$addr\" \\]; then echo \"SFLOW_UNRESOLVED\"; else echo \"SFLOW_ROUTE:\\$\\(ip route get \"\\$addr\" 2>\\/dev\\/null \\| sed -n 's\\/\\.\\* src \\\\\\(\\[\\^ \\]\\*\\\\\\)\\.\\*\\/\\\\1\\/p' \\| head -1\\)\"; fi"
+    },
+    {
+     "name": "configure-ipv6-agent4",
+     "pattern": "for br in \\$\\((?:sudo -n )?ovs-vsctl list-br\\); do (?:sudo -n )?ovs-vsctl -- --id=@s create sflow target='\"\\[(?:[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252})\\]:(?:[0-9]+)\"' agent='\"(?:[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252})\"' header=128 sampling=(?:[0-9]+) polling=(?:[0-9]+) -- set Bridge \\$br sflow=@s && echo \"SFLOW_OK:\\$br\" \\|\\| echo \"SFLOW_FAILED:\\$br\"; done; addr=\\$\\(getent ahosts '(?:[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252})' \\| awk 'NR==1\\{print \\$1\\}'\\); if \\[ -z \"\\$addr\" \\]; then echo \"SFLOW_UNRESOLVED\"; else echo \"SFLOW_ROUTE:\\$\\(ip route get \"\\$addr\" 2>\\/dev\\/null \\| sed -n 's\\/\\.\\* src \\\\\\(\\[\\^ \\]\\*\\\\\\)\\.\\*\\/\\\\1\\/p' \\| head -1\\)\"; fi"
+    },
+    {
+     "name": "configure-ipv6-agent6",
+     "pattern": "for br in \\$\\((?:sudo -n )?ovs-vsctl list-br\\); do (?:sudo -n )?ovs-vsctl -- --id=@s create sflow target='\"\\[(?:[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252})\\]:(?:[0-9]+)\"' agent='\"(?:[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252})\"' header=128 sampling=(?:[0-9]+) polling=(?:[0-9]+) -- set Bridge \\$br sflow=@s && echo \"SFLOW_OK:\\$br\" \\|\\| echo \"SFLOW_FAILED:\\$br\"; done; addr=\\$\\(getent ahosts '(?:[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252})' \\| awk 'NR==1\\{print \\$1\\}'\\); if \\[ -z \"\\$addr\" \\]; then echo \"SFLOW_UNRESOLVED\"; else echo \"SFLOW_ROUTE:\\$\\(ip route get \"\\$addr\" 2>\\/dev\\/null \\| sed -n 's\\/\\.\\* src \\\\\\(\\[\\^ \\]\\*\\\\\\)\\.\\*\\/\\\\1\\/p' \\| head -1\\)\"; fi"
+    }
+   ]
+  },
+  "connection.test": {
+   "shapes": [
+    {
+     "name": "hostname",
+     "pattern": "hostname"
+    },
+    {
+     "name": "short-hostname",
+     "pattern": "hostname -s"
+    }
+   ]
+  },
+  "connection.sudo-check": {
+   "shapes": [
+    {
+     "name": "sudo-check",
+     "pattern": "command -v sudo >\\/dev\\/null 2>&1 \\|\\| \\{ echo PXC_SUDO_VERSION:none; exit 0; \\}\necho \"PXC_SUDO_VERSION:\\$\\(sudo -V 2>\\/dev\\/null \\| head -n1\\)\"\nsudo -n -l >\\/dev\\/null 2>&1 \\|\\| \\{ echo PXC_SUDO_NORIGHTS; exit 0; \\}\nsudo -n -l 2>\\/dev\\/null \\| grep -q 'env_keep\\.\\*DEBIAN_FRONTEND' && echo PXC_OPEN:pxc-env-keep\npxc_r\\(\\) \\{ pxc_id=\\$1; shift; if \\[ ! -x \"\\$1\" \\]; then echo \"PXC_RULE:\\$pxc_id:na\"; elif sudo -n -l \"\\$@\" >\\/dev\\/null 2>&1; then echo \"PXC_RULE:\\$pxc_id:yes\"; else echo \"PXC_RULE:\\$pxc_id:no\"; fi; \\}\npxc_n\\(\\) \\{ pxc_id=\\$1; shift; if \\[ -x \"\\$1\" \\] && sudo -n -l \"\\$@\" >\\/dev\\/null 2>&1; then echo \"PXC_OPEN:\\$pxc_id\"; fi; \\}(?:\\npxc_[rn](?: '(?:[^']|'\\\\'')*')+)*\\npxc_r pxc-migrations '\\/bin\\/sh' '-c' 'true'"
+    }
+   ]
+  },
+  "compliance.audit": {
+   "shapes": [
+    {
+     "name": "cis-audit",
+     "pattern": "echo \"###CIS_SECTION:kernel_modules###\"\nPATH=\"\\$\\{PATH:\\+\\$PATH:\\}\\/usr\\/local\\/sbin:\\/usr\\/sbin:\\/sbin\"\nfor m in cramfs freevxfs hfs hfsplus jffs2 usb_storage; do\n  lsmod 2>\\/dev\\/null \\| grep -q \"\\^\\$m \" && echo \"LOADED:\\$m\" \\|\\| echo \"OK:\\$m\"\ndone\nfor m in cramfs freevxfs hfs hfsplus jffs2 usb-storage; do\n  \\[ -f \"\\/etc\\/modprobe\\.d\\/\\$m\\.conf\" \\] && grep -q \"install \\$m \\/bin\\/true\\\\\\|install \\$m \\/bin\\/false\\\\\\|blacklist \\$m\" \"\\/etc\\/modprobe\\.d\\/\\$m\\.conf\" 2>\\/dev\\/null && echo \"BLACKLISTED:\\$m\" \\|\\| echo \"NOT_BLACKLISTED:\\$m\"\ndone\necho \"###CIS_SECTION:coredumps###\"\ngrep -E \"\\^Storage=\" \\/etc\\/systemd\\/coredump\\.conf 2>\\/dev\\/null \\|\\| echo \"COREDUMP_CONF_MISSING\"\ngrep -E \"\\^\\\\\\*\\.\\*hard\\.\\*core\\.\\*0\" \\/etc\\/security\\/limits\\.conf \\/etc\\/security\\/limits\\.d\\/\\*\\.conf 2>\\/dev\\/null \\|\\| echo \"LIMITS_CORE_NOT_SET\"\nsysctl -n fs\\.suid_dumpable 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\necho \"###CIS_SECTION:mount_options###\"\nfindmnt -n -o OPTIONS \\/dev\\/shm 2>\\/dev\\/null \\|\\| echo \"NOT_MOUNTED\"\nfindmnt -n -o OPTIONS \\/tmp 2>\\/dev\\/null \\|\\| echo \"NOT_MOUNTED\"\necho \"###CIS_SECTION:auto_updates###\"\ndpkg -l unattended-upgrades 2>\\/dev\\/null \\| grep -q \"\\^ii\" && echo \"INSTALLED\" \\|\\| echo \"NOT_INSTALLED\"\nsystemctl is-enabled unattended-upgrades 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\n\\[ -f \\/etc\\/apt\\/apt\\.conf\\.d\\/20auto-upgrades \\] && cat \\/etc\\/apt\\/apt\\.conf\\.d\\/20auto-upgrades 2>\\/dev\\/null \\|\\| echo \"NO_CONFIG\"\necho \"###CIS_SECTION:cpu_microcode###\"\ndpkg -l intel-microcode 2>\\/dev\\/null \\| grep -q \"\\^ii\" && echo \"INTEL_INSTALLED\" \\|\\| echo \"INTEL_MISSING\"\ndpkg -l amd64-microcode 2>\\/dev\\/null \\| grep -q \"\\^ii\" && echo \"AMD_INSTALLED\" \\|\\| echo \"AMD_MISSING\"\ngrep -m1 \"model name\" \\/proc\\/cpuinfo 2>\\/dev\\/null \\|\\| echo \"UNKNOWN_CPU\"\necho \"###CIS_SECTION:disk_encryption###\"\nlsblk -o NAME,FSTYPE,TYPE 2>\\/dev\\/null \\| grep -iE \"crypt\\|luks\" \\|\\| echo \"NO_LUKS\"\nzpool list -o name,feature@encryption 2>\\/dev\\/null \\| grep -v \"\\^NAME\" \\|\\| echo \"NO_ZFS_POOL\"\nzfs get encryption -t filesystem -H 2>\\/dev\\/null \\| grep -v \"off\" \\| head -5 \\|\\| echo \"NO_ZFS_ENC\"\necho \"###CIS_SECTION:sshd_config###\"\n(?:sudo -n )?sshd -T 2>\\/dev\\/null \\|\\| cat \\/etc\\/ssh\\/sshd_config 2>\\/dev\\/null \\|\\| echo \"SSHD_NOT_FOUND\"\necho \"###CIS_SECTION:sysctl_net###\"\nsysctl -n net\\.ipv4\\.ip_forward 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsysctl -n net\\.ipv4\\.conf\\.all\\.accept_redirects 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsysctl -n net\\.ipv4\\.conf\\.default\\.accept_redirects 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsysctl -n net\\.ipv6\\.conf\\.all\\.accept_redirects 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsysctl -n net\\.ipv4\\.conf\\.all\\.accept_source_route 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsysctl -n net\\.ipv4\\.conf\\.default\\.accept_source_route 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsysctl -n net\\.ipv4\\.tcp_syncookies 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsysctl -n net\\.ipv4\\.conf\\.all\\.rp_filter 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsysctl -n net\\.ipv4\\.conf\\.default\\.rp_filter 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsysctl -n net\\.ipv4\\.conf\\.all\\.send_redirects 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsysctl -n net\\.ipv4\\.conf\\.default\\.send_redirects 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\necho \"###CIS_SECTION:sysctl_security###\"\nsysctl -n kernel\\.dmesg_restrict 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsysctl -n kernel\\.kptr_restrict 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsysctl -n kernel\\.sysrq 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsysctl -n kernel\\.yama\\.ptrace_scope 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsysctl -n kernel\\.randomize_va_space 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsysctl -n fs\\.suid_dumpable 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsysctl -n fs\\.protected_hardlinks 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsysctl -n fs\\.protected_symlinks 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\necho \"###CIS_SECTION:services###\"\nfor svc in bluetooth cups avahi-daemon; do\n  systemctl is-active \"\\$svc\" 2>\\/dev\\/null \\|\\| echo \"inactive\"\n  echo \"---\\$svc---\"\ndone\necho \"###CIS_SECTION:apparmor###\"\nsystemctl is-active apparmor 2>\\/dev\\/null \\|\\| echo \"inactive\"\n(?:sudo -n )?aa-status --json 2>\\/dev\\/null \\|\\| echo \"AA_NOT_AVAILABLE\"\necho \"###CIS_SECTION:auditd###\"\ndpkg -l auditd 2>\\/dev\\/null \\| grep -q \"\\^ii\" && echo \"INSTALLED\" \\|\\| echo \"NOT_INSTALLED\"\nsystemctl is-active auditd 2>\\/dev\\/null \\|\\| echo \"inactive\"\necho \"###CIS_SECTION:ntp###\"\ntimedatectl show --property=NTPSynchronized 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nsystemctl is-active chrony 2>\\/dev\\/null; systemctl is-active systemd-timesyncd 2>\\/dev\\/null; systemctl is-active ntp 2>\\/dev\\/null\necho \"###CIS_SECTION:fail2ban###\"\ndpkg -l fail2ban 2>\\/dev\\/null \\| grep -q \"\\^ii\" && echo \"INSTALLED\" \\|\\| echo \"NOT_INSTALLED\"\nsystemctl is-active fail2ban 2>\\/dev\\/null \\|\\| echo \"inactive\"\n(?:sudo -n )?fail2ban-client status 2>\\/dev\\/null \\| head -5 \\|\\| echo \"NO_STATUS\"\necho \"###CIS_SECTION:file_perms###\"\nstat -c \"%a %U %G\" \\/etc\\/passwd 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nstat -c \"%a %U %G\" \\/etc\\/shadow 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nstat -c \"%a %U %G\" \\/etc\\/group 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nstat -c \"%a %U %G\" \\/etc\\/gshadow 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\necho \"###CIS_SECTION:suid_files###\"\n(?:sudo -n )?find \\/ -xdev -type f \\\\\\( -perm -4000 -o -perm -2000 \\\\\\) -print 2>\\/dev\\/null \\| head -100 \\| wc -l; echo \"---\"; (?:sudo -n )?find \\/ -xdev -type f \\\\\\( -perm -4000 -o -perm -2000 \\\\\\) -print 2>\\/dev\\/null \\| head -10\necho \"###CIS_SECTION:world_writable###\"\n(?:sudo -n )?find \\/ -xdev -type f -perm -0002 ! -path \"\\/proc\\/\\*\" ! -path \"\\/sys\\/\\*\" ! -path \"\\/tmp\\/\\*\" ! -path \"\\/var\\/tmp\\/\\*\" -print 2>\\/dev\\/null \\| head -50 \\| wc -l; echo \"---\"; (?:sudo -n )?find \\/ -xdev -type f -perm -0002 ! -path \"\\/proc\\/\\*\" ! -path \"\\/sys\\/\\*\" ! -path \"\\/tmp\\/\\*\" ! -path \"\\/var\\/tmp\\/\\*\" -print 2>\\/dev\\/null \\| head -5\necho \"###CIS_SECTION:integrity###\"\ndpkg -l aide 2>\\/dev\\/null \\| grep -q \"\\^ii\" && echo \"AIDE_INSTALLED\" \\|\\| echo \"AIDE_MISSING\"\ndpkg -l debsums 2>\\/dev\\/null \\| grep -q \"\\^ii\" && echo \"DEBSUMS_INSTALLED\" \\|\\| echo \"DEBSUMS_MISSING\"\necho \"###CIS_SECTION:journald###\"\ngrep -E \"\\^Storage=\" \\/etc\\/systemd\\/journald\\.conf 2>\\/dev\\/null \\|\\| echo \"NOT_SET\"\ngrep -E \"\\^Compress=\" \\/etc\\/systemd\\/journald\\.conf 2>\\/dev\\/null \\|\\| echo \"NOT_SET\"\necho \"###CIS_SECTION:syslog_forwarding###\"\ngrep -E \"\\^\\[\\^#\\]\\*@@\\?\" \\/etc\\/rsyslog\\.conf \\/etc\\/rsyslog\\.d\\/\\*\\.conf 2>\\/dev\\/null \\| head -5 \\| grep \\. \\|\\| echo \"NO_FORWARDING\"\necho \"###CIS_SECTION:log_perms###\"\nstat -c \"%a\" \\/var\\/log 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nfind \\/var\\/log -maxdepth 1 -type f -perm -o\\+r 2>\\/dev\\/null \\| head -10 \\| wc -l\necho \"###CIS_SECTION:pam_faillock###\"\ngrep -rE \"pam_faillock\\|pam_tally2\" \\/etc\\/pam\\.d\\/ 2>\\/dev\\/null \\| head -5 \\| grep \\. \\|\\| echo \"NOT_CONFIGURED\"\necho \"###CIS_SECTION:password_aging###\"\ngrep -E \"\\^PASS_MAX_DAYS\" \\/etc\\/login\\.defs 2>\\/dev\\/null \\|\\| echo \"NOT_SET\"\ngrep -E \"\\^PASS_MIN_DAYS\" \\/etc\\/login\\.defs 2>\\/dev\\/null \\|\\| echo \"NOT_SET\"\ngrep -E \"\\^PASS_MIN_LEN\" \\/etc\\/login\\.defs 2>\\/dev\\/null \\|\\| echo \"NOT_SET\"\ngrep -E \"\\^PASS_WARN_AGE\" \\/etc\\/login\\.defs 2>\\/dev\\/null \\|\\| echo \"NOT_SET\"\necho \"###CIS_SECTION:pw_quality###\"\ndpkg -l libpam-pwquality 2>\\/dev\\/null \\| grep -q \"\\^ii\" && echo \"INSTALLED\" \\|\\| echo \"NOT_INSTALLED\"\ngrep -rE \"pam_pwquality\\|pam_cracklib\" \\/etc\\/pam\\.d\\/ 2>\\/dev\\/null \\| head -3 \\| grep \\. \\|\\| echo \"NOT_CONFIGURED\"\necho \"###CIS_SECTION:shell_timeout###\"\ngrep -rE \"\\^\\(readonly \\)\\?TMOUT=\" \\/etc\\/profile \\/etc\\/profile\\.d\\/\\*\\.sh \\/etc\\/bash\\.bashrc 2>\\/dev\\/null \\| head -3 \\| grep \\. \\|\\| echo \"NOT_SET\"\necho \"###CIS_SECTION:login_banner###\"\ncat \\/etc\\/issue 2>\\/dev\\/null \\|\\| echo \"EMPTY\"\ncat \\/etc\\/issue\\.net 2>\\/dev\\/null \\|\\| echo \"EMPTY\"\necho \"###CIS_SECTION:ssh_perms###\"\nstat -c \"%a\" \\/etc\\/ssh\\/sshd_config 2>\\/dev\\/null \\|\\| echo \"UNKNOWN\"\nfind \\/etc\\/ssh -name \"ssh_host_\\*_key\" -exec stat -c \"%a %n\" \\{\\} \\\\; 2>\\/dev\\/null \\|\\| echo \"NO_KEYS\""
+    }
+   ]
+  },
+  "vdc.reachability": {
+   "shapes": [
+    {
+     "name": "ping",
+     "pattern": "for p in (?:'[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252}'(?: '[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252}')*); do if ping -c 1 -W 1 -q \"\\$p\" >\\/dev\\/null 2>&1; then echo \"\\$p ok\"; else echo \"\\$p ko\"; fi; done"
+    }
+   ]
+  }
+ }
+}

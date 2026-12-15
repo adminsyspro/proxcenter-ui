@@ -13,7 +13,7 @@ import { z } from 'zod'
 // ---- Shared ----------------------------------------------------------------
 
 export const Id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).meta({ description: 'Opaque identifier (UUID today). Safe as a single path segment.' })
-/** ssh is read (contract enum) but no pool of lot 1a offers it. */
+/** A pool offers novnc, spice and ssh; rdp is declared for the farm lots, no pool offers it yet. */
 export const Protocol = z.enum(['novnc', 'spice', 'ssh', 'rdp'])
 export const PowerAction = z.enum(['start', 'reboot', 'reset', 'logoff'])
 export const ErrorCode = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).meta({ description: 'Bare error code, never a name outside the caller\'s tenant.' })

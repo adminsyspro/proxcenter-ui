@@ -1,7 +1,8 @@
 // POST /broker/v1/me/pools/{poolId}/connect (roadmap#285): a console ticket
 // on the portal user's desktop of a pool. The first connection assigns a
 // ready desktop for good, a stopped desktop is powered on (bounded, 30 s),
-// then a noVNC or SPICE session opens through the console path with the
+// then a noVNC or SPICE session opens (or, for ssh, the address the portal
+// dials itself, from the guest agent) through the console path with the
 // VdiSession id ws-proxy reports the end of.
 //
 // One console per desktop, like Horizon: before opening, every other open
@@ -23,6 +24,7 @@ import { auditVdiPortal } from '@/lib/vdi/broker/audit'
 import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError, readBody } from '@/lib/vdi/broker/http'
 import { ConnectRequest } from '@/lib/vdi/broker/schemas'
+import { desktopAddress } from '@/lib/vdi/desktopAddress'
 import { entitledPools } from '@/lib/vdi/entitlements'
 import { logVdiFailure } from '@/lib/vdi/log'
 import { readGuests } from '@/lib/vdi/reconcilerRuntime'
@@ -35,6 +37,8 @@ export const runtime = 'nodejs'
 const START_TIMEOUT_MS = 30_000
 // What the console store keeps a SPICE ticket for (lib/console/session).
 const SPICE_TICKET_MS = 30_000
+// How long the portal has to dial the SSH address it was given.
+const SSH_TICKET_MS = 30_000
 
 export async function POST(req: Request, ctx: { params: Promise<{ poolId: string }> }) {
   const res = await requireBrokerCall(req, { user: true, limit: 'connect' })
@@ -48,7 +52,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   const body = await readBody(req, ConnectRequest)
   if (!body) return brokerError('invalid_input', 400)
   const { protocol, start, takeover, replaces } = body
-  if (protocol === 'ssh' || !pool.protocols.includes(protocol)) return brokerError('protocol_not_allowed', 400)
+  if (!pool.protocols.includes(protocol)) return brokerError('protocol_not_allowed', 400)
 
   const assigned = await assignDesktop(principal, pool.id)
   if (assigned.ok === false) {
@@ -100,6 +104,23 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
 
   const session = await startVdiSession({ desktopId: desktop.id, vdiUserId: vdiUser.id, portalId: call.portalId, protocol, clientIp: call.ip || null }, actor)
   try {
+    if (protocol === 'ssh') {
+      // The portal dials the desktop itself: only say where.
+      const host = await desktopAddress(conn, node, desktop.vmid)
+      if (!host) {
+        await endVdiSession(session.id, 'unreachable', actor)
+        return brokerError('desktop_unavailable', 409)
+      }
+      return brokerData({
+        protocol: 'ssh' as const,
+        vdiSessionId: session.id,
+        host,
+        port: pool.sshPort,
+        hostKey: desktop.sshHostKey,
+        expiresAt: Date.now() + SSH_TICKET_MS,
+        desktop: { id: desktop.id, name: desktop.name },
+      })
+    }
     const vmid = String(desktop.vmid)
     if (protocol === 'spice') {
       const expiresAt = Date.now() + SPICE_TICKET_MS

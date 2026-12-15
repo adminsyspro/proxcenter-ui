@@ -3,34 +3,19 @@ import { NextResponse } from "next/server"
 import { getSessionPrisma } from "@/lib/tenant"
 import { decryptSecret } from "@/lib/crypto/secret"
 import { buildOrchestratorSshOverrides } from "@/lib/ssh/node-endpoint-core"
-import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
-import { asksForFreeCommands, FREE_COMMANDS_REFUSED } from "@/lib/rolling/freeCommands"
+import { readRollingRelayRequest } from "@/lib/rolling/relayRequest"
 
 export const runtime = "nodejs"
 
 
 export async function POST(req: Request) {
   try {
-    const denied = await checkPermission(PERMISSIONS.AUTOMATION_EXECUTE)
-    if (denied) return denied
-
+    const read = await readRollingRelayRequest(req)
+    if ("response" in read) return read.response
+    const { body, connectionId } = read
     const prisma = await getSessionPrisma()
-    const body = await req.json()
-
-    const connectionId = body.connection_id
-
-    if (!connectionId) {
-      return NextResponse.json(
-        { error: "connection_id is required" },
-        { status: 400 }
-      )
-    }
-
-    if (asksForFreeCommands(body?.config)) {
-      return NextResponse.json({ error: FREE_COMMANDS_REFUSED }, { status: 400 })
-    }
 
     // Get SSH credentials from database
     const connection = await prisma.connection.findUnique({

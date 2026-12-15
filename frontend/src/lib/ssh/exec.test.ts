@@ -462,8 +462,9 @@ describe("the SSH command barrier on every path (roadmap#107)", () => {
       action: "ssh_command_refused", category: "security", resourceId: "c1",
       details: expect.objectContaining({ operation: null, reason: "no-operation", host: "10.0.0.9" }),
     }))
-    // The record never holds the command itself: it may carry a secret.
+    // Nothing derived from the command is kept, not even a hash: it may carry a password.
     expect(JSON.stringify(bar.audit.mock.calls[0][0])).not.toContain("\"id\"")
+    expect(Object.keys(bar.audit.mock.calls[0][0].details).sort()).toEqual(["host", "length", "operation", "reason"])
   })
 
   it("refuses a command that is not a shape of its operation", async () => {

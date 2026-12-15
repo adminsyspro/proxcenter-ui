@@ -10,8 +10,6 @@
 // yet) passes, as it did before the catalog. A command without an operation
 // never passes. A refused command is recorded in the audit log (Security).
 
-import { createHash } from 'node:crypto'
-
 import catalog from './catalog/ssh-catalog.json'
 import { isExactOp, isTransitionalOp } from './catalog/ops'
 import { resolveSudo } from './sudo'
@@ -73,22 +71,21 @@ const REASON_TEXT: Record<RefusalReason, string> = {
 const RECORD_WINDOW_MS = 10 * 60_000
 const recorded = new Map<string, number>()
 
-/** A fingerprint of the line: enough to tell two commands apart, never the text (it may hold secrets). */
-function fingerprint(line: string): string {
-  return createHash('sha256').update(line).digest('hex').slice(0, 16)
-}
-
-/** Record a command the barrier refused. */
+/**
+ * Record a command the barrier refused. Nothing derived from the command
+ * text is kept, not even a hash: it may carry a password (an ESXi, vCenter
+ * or SMB credential of a migration), and a short hash of a weak one can be
+ * guessed offline. The operation, the reason and the node say enough.
+ */
 export async function recordRefusal(
   verdict: { op: string | null; line: string; reason: RefusalReason },
   ctx: { connectionId?: string; host: string },
 ): Promise<void> {
-  const fp = fingerprint(verdict.line)
-  const key = `${verdict.op}|${verdict.reason}|${ctx.host}|${fp}`
+  const key = `${verdict.op}|${verdict.reason}|${ctx.host}`
   const now = Date.now()
   const last = recorded.get(key)
 
-  console.warn(`[ssh] refused: operation ${verdict.op ?? '(none)'} on ${ctx.host}: ${REASON_TEXT[verdict.reason]} [${fp}]`)
+  console.warn(`[ssh] refused: operation ${verdict.op ?? '(none)'} on ${ctx.host}: ${REASON_TEXT[verdict.reason]}`)
   if (last !== undefined && now - last < RECORD_WINDOW_MS) return
   recorded.set(key, now)
   if (recorded.size > 1000) recorded.clear()
@@ -101,7 +98,7 @@ export async function recordRefusal(
       category: 'security',
       resourceType: 'connection',
       resourceId: ctx.connectionId,
-      details: { operation: verdict.op, reason: verdict.reason, host: ctx.host, length: verdict.line.length, fingerprint: fp },
+      details: { operation: verdict.op, reason: verdict.reason, host: ctx.host, length: verdict.line.length },
       status: 'failure',
       errorMessage: REASON_TEXT[verdict.reason],
     })

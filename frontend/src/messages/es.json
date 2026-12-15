@@ -20485,12 +20485,14 @@
       "operation": {
         "etcd-snapshot": "Snapshot en curso: aparecerá en la lista una vez guardado, tras su copia a S3 si se ha pedido.",
         "etcd-settings": "Aplicando los ajustes: los servidores se reinician uno a uno.",
-        "etcd-restore": "Restauración en curso: el clúster está detenido hasta el final."
+        "etcd-restore": "Restauración en curso: el clúster está detenido hasta el final.",
+        "etcd-rebuild": "Reconstruyendo en nodos nuevos: las VM se crean de nuevo y luego se restaura el snapshot."
       },
       "failed": {
         "etcd-snapshot": "El snapshot ha fallado:",
         "etcd-settings": "La aplicación de los ajustes falló:",
-        "etcd-restore": "La restauración falló, todos los nodos se volvieron a iniciar:"
+        "etcd-restore": "La restauración falló, todos los nodos se volvieron a iniciar:",
+        "etcd-rebuild": "La reconstrucción en nodos nuevos falló:"
       },
       "col": {
         "name": "Snapshot",
@@ -20520,7 +20522,8 @@
         "invalid_etcd": "La solicitud fue rechazada.",
         "invalid_request": "La solicitud fue rechazada.",
         "delete": "No se pudo eliminar el snapshot.",
-        "no_target": "Este clúster no tiene destino S3: añada uno en los ajustes."
+        "no_target": "Este clúster no tiene destino S3: añada uno en los ajustes.",
+        "s3list": "Las copias en S3 tampoco pudieron leerse."
       },
       "settingsTitle": "Ajustes de los snapshots de etcd",
       "field": {
@@ -20606,8 +20609,26 @@
           "connection_busy": "Hay otra operación en curso en esta conexión Proxmox.",
           "unavailable": "El orquestador no respondió.",
           "session_required": "Una restauración la inicia una persona conectada.",
-          "generic": "No se pudo iniciar la restauración."
-        }
+          "generic": "No se pudo iniciar la restauración.",
+          "cluster_layout_unavailable": "Los nodos del clúster no pudieron leerse desde su despliegue.",
+          "workers_not_changeable": "Este clúster se desplegó antes de que se guardaran sus tokens de unión: no puede reconstruirse.",
+          "connection_rights_required": "Se necesita el derecho de crear y eliminar VM en la conexión Proxmox de este clúster.",
+          "s3_unreachable": "El destino S3 no respondió.",
+          "ssh_access_required": "La conexión Proxmox necesita acceso SSH para crear las VM."
+        },
+        "rebuildTitle": "Restaurar {name} en nodos nuevos",
+        "fromNoNode": "Tomado {date}, {location}",
+        "rebuildEffect": {
+          "vms": "{count, plural, one {La VM del clúster se destruye y se crea} other {Las # VM del clúster se destruyen y se crean}} de nuevo desde su plantilla, con los mismos nombres, direcciones y VMID.",
+          "disks": "Los datos guardados en los discos propios de los nodos se pierden.",
+          "settings": "Los ajustes de los snapshots se escriben de nuevo en los servidores nuevos."
+        },
+        "rebuildVm": "VM {vmid} {name} ({role})",
+        "role": {
+          "server": "servidor",
+          "agent": "agente"
+        },
+        "rebuildConfirm": "Reconstruir"
       },
       "delete": "Eliminar",
       "deleteTitle": "Eliminar este snapshot",
@@ -20616,7 +20637,10 @@
         "s3": "Se elimina la copia en S3; la del servidor, si existe, se conserva."
       },
       "deleteFinal": "Ya no se podrá restaurar.",
-      "deleted": "Snapshot eliminado."
+      "deleted": "Snapshot eliminado.",
+      "rebuild": "Restaurar en nodos nuevos",
+      "offlineRebuild": "Sus copias en S3 se listan abajo: el clúster puede reconstruirse en nodos nuevos a partir de una de ellas.",
+      "offlineList": "Sus copias en S3 se listan abajo."
     },
     "backupTabs": {
       "backups": "Copias de seguridad",

@@ -12,6 +12,7 @@ import { orchestratorFailure, failureBody } from '@/lib/k8s/provision/orchestrat
 import { ETCD_DISTROS, getEtcdSettings } from '@/lib/k8s/etcd/settings'
 import { getTargetWithSecret } from '@/lib/backups/targets'
 import { clusterFolder, deleteS3Object } from '@/lib/backups/s3'
+import { s3TargetGuard } from '@/lib/k8s/etcd/s3Snapshots'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 
@@ -86,7 +87,10 @@ async function handleDelete(req: Request, ctx: Ctx) {
     const settings = await getEtcdSettings(id)
     const target = settings?.target ? await getTargetWithSecret(tenant.tenantId, settings.target.id) : null
     if (!target) return NextResponse.json({ error: 'target_not_found' }, { status: 409 })
-    const removed = await deleteS3Object(target, `${clusterFolder(target.folder, found.row.name, id)}/${snapshot.name}`)
+    const { guard, blocked } = await s3TargetGuard(target.endpoint)
+    const removed = blocked
+      ? { ok: false, code: 'blocked' }
+      : await deleteS3Object(target, `${clusterFolder(target.folder, found.row.name, id)}/${snapshot.name}`, new Date(), guard)
     if (!removed.ok) failed = `s3_${(removed as { code?: string }).code ?? "error"}`
   }
   // The distribution drops the record of a file it deleted; an S3 record is ours to drop.

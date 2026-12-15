@@ -20485,12 +20485,14 @@
       "operation": {
         "etcd-snapshot": "스냅샷을 만드는 중입니다. 저장되면 목록에 표시되며, 요청한 경우 S3 복사가 끝난 뒤 표시됩니다.",
         "etcd-settings": "설정 적용 중: 서버가 하나씩 다시 시작됩니다.",
-        "etcd-restore": "복원 중: 완료될 때까지 클러스터가 중지됩니다."
+        "etcd-restore": "복원 중: 완료될 때까지 클러스터가 중지됩니다.",
+        "etcd-rebuild": "새 노드에 다시 구축하는 중: VM을 다시 만든 다음 스냅샷을 복원합니다."
       },
       "failed": {
         "etcd-snapshot": "스냅샷에 실패했습니다:",
         "etcd-settings": "설정 적용에 실패했습니다:",
-        "etcd-restore": "복원에 실패했으며 모든 노드를 다시 시작했습니다:"
+        "etcd-restore": "복원에 실패했으며 모든 노드를 다시 시작했습니다:",
+        "etcd-rebuild": "새 노드에 다시 구축하지 못했습니다:"
       },
       "col": {
         "name": "스냅샷",
@@ -20520,7 +20522,8 @@
         "invalid_etcd": "요청이 거부되었습니다.",
         "invalid_request": "요청이 거부되었습니다.",
         "delete": "스냅샷을 삭제하지 못했습니다.",
-        "no_target": "이 클러스터에는 S3 대상이 없습니다. 설정에서 추가하세요."
+        "no_target": "이 클러스터에는 S3 대상이 없습니다. 설정에서 추가하세요.",
+        "s3list": "S3의 사본도 읽을 수 없었습니다."
       },
       "settingsTitle": "etcd 스냅샷 설정",
       "field": {
@@ -20606,8 +20609,26 @@
           "connection_busy": "이 Proxmox 연결에서 다른 작업이 진행 중입니다.",
           "unavailable": "오케스트레이터가 응답하지 않았습니다.",
           "session_required": "복원은 로그인한 사용자가 시작해야 합니다.",
-          "generic": "복원을 시작하지 못했습니다."
-        }
+          "generic": "복원을 시작하지 못했습니다.",
+          "cluster_layout_unavailable": "배포 정보에서 클러스터의 노드를 읽을 수 없습니다.",
+          "workers_not_changeable": "이 클러스터는 조인 토큰을 보관하기 전에 배포되어 다시 구축할 수 없습니다.",
+          "connection_rights_required": "이 클러스터의 Proxmox 연결에서 VM을 생성하고 삭제할 권한이 필요합니다.",
+          "s3_unreachable": "S3 대상이 응답하지 않았습니다.",
+          "ssh_access_required": "VM을 만들려면 Proxmox 연결에 SSH 접근이 필요합니다."
+        },
+        "rebuildTitle": "{name}을(를) 새 노드에 복원",
+        "fromNoNode": "{date}에 생성, {location}",
+        "rebuildEffect": {
+          "vms": "클러스터의 VM {count}개가 삭제된 후 템플릿에서 같은 이름, 주소, VMID로 다시 생성됩니다.",
+          "disks": "노드 자체 디스크에 보관된 데이터는 사라집니다.",
+          "settings": "스냅샷 설정이 새 서버에 다시 기록됩니다."
+        },
+        "rebuildVm": "VM {vmid} {name} ({role})",
+        "role": {
+          "server": "서버",
+          "agent": "에이전트"
+        },
+        "rebuildConfirm": "다시 구축"
       },
       "delete": "삭제",
       "deleteTitle": "이 스냅샷 삭제",
@@ -20616,7 +20637,10 @@
         "s3": "S3의 사본이 삭제되며, 서버의 사본이 있으면 그대로 남습니다."
       },
       "deleteFinal": "더 이상 복원할 수 없습니다.",
-      "deleted": "스냅샷을 삭제했습니다."
+      "deleted": "스냅샷을 삭제했습니다.",
+      "rebuild": "새 노드에 복원",
+      "offlineRebuild": "S3의 사본이 아래에 나열되어 있습니다. 그중 하나로 클러스터를 새 노드에 다시 구축할 수 있습니다.",
+      "offlineList": "S3의 사본이 아래에 나열되어 있습니다."
     },
     "backupTabs": {
       "backups": "백업",

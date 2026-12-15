@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkS3Target, clusterFolder, deleteS3Object, signV4, targetFieldError } from './s3'
+import { checkS3Target, clusterFolder, deleteS3Object, listS3Objects, parseListObjects, signV4, targetFieldError } from './s3'
 
 const target = { name: 'Lab MinIO', endpoint: 'minio.lab:9000', bucket: 'k8s-backups', region: '', folder: 'proxcenter', insecure: true, skipTlsVerify: false, accessKey: 'AK', secretKey: 'SK' }
 
@@ -49,5 +49,28 @@ describe('checkS3Target', () => {
   it('never deletes a key that climbs out of its folder', async () => {
     for (const key of ['', '../x', 'a//b', 'a/./b']) expect(await deleteS3Object(target, key)).toEqual({ ok: false, code: 'bad_response' })
     expect(await deleteS3Object({ ...target, endpoint: '127.0.0.1:9000' }, 'proxcenter/a')).toEqual({ ok: false, code: 'blocked' })
+  })
+})
+
+describe('listS3Objects', () => {
+  it('reads the keys, sizes and dates of a ListObjectsV2 answer', () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><Name>k8s-backups</Name><IsTruncated>false</IsTruncated>
+      <Contents><Key>proxcenter/c-1/snap-a</Key><LastModified>2026-12-13T21:19:39.000Z</LastModified><Size>9089056</Size></Contents>
+      <Contents><Key>proxcenter/c-1/a&amp;b</Key><Size>oops</Size></Contents>
+      <Contents><Size>1</Size></Contents></ListBucketResult>`
+    expect(parseListObjects(xml)).toEqual({
+      truncated: false,
+      objects: [
+        { key: 'proxcenter/c-1/snap-a', size: 9089056, lastModified: '2026-12-13T21:19:39.000Z' },
+        { key: 'proxcenter/c-1/a&b', size: 0, lastModified: null },
+      ],
+    })
+    expect(parseListObjects('<ListBucketResult><IsTruncated>true</IsTruncated></ListBucketResult>')).toEqual({ objects: [], truncated: true })
+    expect(parseListObjects('')).toEqual({ objects: [], truncated: false })
+  })
+
+  it('refuses to list loopback or the cloud metadata address', async () => {
+    expect(await listS3Objects({ ...target, endpoint: '127.0.0.1:9000' }, 'proxcenter/')).toEqual({ ok: false, code: 'blocked' })
+    expect(await listS3Objects({ ...target, endpoint: '169.254.169.254', insecure: false }, 'proxcenter/')).toEqual({ ok: false, code: 'blocked' })
   })
 })

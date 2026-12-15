@@ -20500,12 +20500,14 @@
       "operation": {
         "etcd-snapshot": "Snapshot en cours : il apparaîtra dans la liste une fois enregistré, après sa copie vers S3 si elle est demandée.",
         "etcd-settings": "Application des réglages : les serveurs redémarrent un par un.",
-        "etcd-restore": "Restauration en cours : le cluster est arrêté jusqu'à la fin."
+        "etcd-restore": "Restauration en cours : le cluster est arrêté jusqu'à la fin.",
+        "etcd-rebuild": "Reconstruction sur des nœuds neufs : les VM sont recréées, puis le snapshot est restauré."
       },
       "failed": {
         "etcd-snapshot": "Le snapshot a échoué :",
         "etcd-settings": "L'application des réglages a échoué :",
-        "etcd-restore": "La restauration a échoué, tous les nœuds ont été redémarrés :"
+        "etcd-restore": "La restauration a échoué, tous les nœuds ont été redémarrés :",
+        "etcd-rebuild": "La reconstruction sur des nœuds neufs a échoué :"
       },
       "col": {
         "name": "Snapshot",
@@ -20535,7 +20537,8 @@
         "invalid_etcd": "La demande a été refusée.",
         "invalid_request": "La demande a été refusée.",
         "delete": "Le snapshot n'a pas pu être supprimé.",
-        "no_target": "Ce cluster n'a pas de cible S3 : ajoutez-en une dans les réglages."
+        "no_target": "Ce cluster n'a pas de cible S3 : ajoutez-en une dans les réglages.",
+        "s3list": "Les copies sur S3 n'ont pas pu être lues non plus."
       },
       "settingsTitle": "Réglages des snapshots etcd",
       "field": {
@@ -20621,8 +20624,26 @@
           "connection_busy": "Une autre opération est en cours sur cette connexion Proxmox.",
           "unavailable": "L'orchestrateur n'a pas répondu.",
           "session_required": "Une restauration est lancée par une personne connectée.",
-          "generic": "La restauration n'a pas pu être lancée."
-        }
+          "generic": "La restauration n'a pas pu être lancée.",
+          "cluster_layout_unavailable": "Les nœuds du cluster n'ont pas pu être lus depuis son déploiement.",
+          "workers_not_changeable": "Ce cluster a été déployé avant que ses jetons d'adhésion soient gardés : il ne peut pas être reconstruit.",
+          "connection_rights_required": "Il faut le droit de créer et de supprimer des VM sur la connexion Proxmox de ce cluster.",
+          "s3_unreachable": "La cible S3 n'a pas répondu.",
+          "ssh_access_required": "La connexion Proxmox doit avoir un accès SSH pour créer les VM."
+        },
+        "rebuildTitle": "Restaurer {name} sur des nœuds neufs",
+        "fromNoNode": "Pris le {date}, {location}",
+        "rebuildEffect": {
+          "vms": "{count, plural, one {La VM du cluster est détruite puis recréée} other {Les # VM du cluster sont détruites puis recréées}} depuis son modèle, avec les mêmes noms, adresses et VMID.",
+          "disks": "Les données gardées sur les disques propres des nœuds sont perdues.",
+          "settings": "Les réglages des snapshots sont réécrits sur les nouveaux serveurs."
+        },
+        "rebuildVm": "VM {vmid} {name} ({role})",
+        "role": {
+          "server": "serveur",
+          "agent": "agent"
+        },
+        "rebuildConfirm": "Reconstruire"
       },
       "delete": "Supprimer",
       "deleteTitle": "Supprimer ce snapshot",
@@ -20631,7 +20652,10 @@
         "s3": "La copie sur S3 est supprimée ; celle du serveur, s'il y en a une, reste."
       },
       "deleteFinal": "Il ne pourra plus être restauré.",
-      "deleted": "Snapshot supprimé."
+      "deleted": "Snapshot supprimé.",
+      "rebuild": "Restaurer sur des nœuds neufs",
+      "offlineRebuild": "Ses copies sur S3 sont listées ci-dessous : le cluster peut être reconstruit sur des nœuds neufs depuis l'une d'elles.",
+      "offlineList": "Ses copies sur S3 sont listées ci-dessous."
     },
     "backupTabs": {
       "backups": "Sauvegardes",

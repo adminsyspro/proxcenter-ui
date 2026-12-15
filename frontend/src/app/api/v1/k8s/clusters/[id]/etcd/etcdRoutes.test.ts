@@ -5,6 +5,7 @@ const m = vi.hoisted(() => ({
   clusterPerm: vi.fn(), tenantPerm: vi.fn(), perm: vi.fn(), cluster: vi.fn(), principal: vi.fn(), user: vi.fn(), reauth: vi.fn(),
   run: vi.fn(), apply: vi.fn(), snapshot: vi.fn(), restore: vi.fn(), list: vi.fn(), write: vi.fn(), del: vi.fn(),
   settings: vi.fn(), save: vi.fn(), target: vi.fn(), audit: vi.fn(), remove: vi.fn(), localDelete: vi.fn(), s3Delete: vi.fn(),
+  rebuild: vi.fn(), s3list: vi.fn(), provision: vi.fn(), s3guard: vi.fn(),
 }))
 vi.mock('@/lib/rbac', () => ({
   PERMISSIONS: { K8S_VIEW: 'k8s.view', K8S_MANAGE: 'k8s.manage', BACKUP_VIEW: 'backup.view', BACKUP_RESTORE: 'backup.restore', BACKUP_DELETE: 'backup.delete' },
@@ -20,6 +21,7 @@ vi.mock('@/lib/db/prisma', () => ({ prisma: { user: { findUnique: (...a: unknown
 vi.mock('@/lib/k8s/provisionOrchestrator', () => ({
   getProvisionRun: (...a: unknown[]) => m.run(...a), applyEtcdSettings: (...a: unknown[]) => m.apply(...a),
   etcdSnapshot: (...a: unknown[]) => m.snapshot(...a), etcdDeleteSnapshot: (...a: unknown[]) => m.localDelete(...a), restoreEtcd: (...a: unknown[]) => m.restore(...a),
+  rebuildEtcd: (...a: unknown[]) => m.rebuild(...a),
 }))
 vi.mock('@/lib/k8s/server/etcdOps', () => ({
   listEtcdSnapshots: (...a: unknown[]) => m.list(...a), deleteEtcdSnapshot: (...a: unknown[]) => m.remove(...a), writeEtcdS3Secret: (...a: unknown[]) => m.write(...a), deleteEtcdS3Secret: (...a: unknown[]) => m.del(...a),
@@ -32,10 +34,13 @@ vi.mock('@/lib/backups/targets', () => ({ getTargetWithSecret: (...a: unknown[])
 vi.mock('@/lib/audit', () => ({ audit: (...a: unknown[]) => m.audit(...a) }))
 vi.mock('@/lib/backups/s3', async (orig) => ({ ...(await orig<typeof import('@/lib/backups/s3')>()), deleteS3Object: (...a: unknown[]) => m.s3Delete(...a) }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_s: unknown, h: unknown) => h }))
+vi.mock('@/lib/k8s/etcd/s3Snapshots', () => ({ listEtcdS3Snapshots: (...a: unknown[]) => m.s3list(...a), s3TargetGuard: (...a: unknown[]) => m.s3guard(...a) }))
+vi.mock('@/lib/k8s/provisionAccess', () => ({ requireProvisionTarget: (...a: unknown[]) => m.provision(...a) }))
 
 import { GET, PUT } from './route'
 import { DELETE as DELETE_SNAPSHOT, POST as SNAPSHOT } from './snapshot/route'
 import { POST as RESTORE } from './restore/route'
+import { POST as REBUILD } from './rebuild/route'
 
 const params = { id: 'c1' }
 const row = (over: Record<string, unknown> = {}) => ({ row: { id: 'c1', name: 'helm-recette', distro: 'k3s', source: 'deployed', provisioningRunId: 'run-1', credentialVersion: 1, ...over }, credential: {} })
@@ -44,6 +49,9 @@ const snaps = [
   { id: 'local-1', name: 'pxc-manual-srv-1-1765', node: 'srv-1', location: 'local', size: 4, createdAt: '2026-12-10T10:00:00Z', ready: true, error: null },
   { id: 's3-1', name: 'etcd-snapshot-srv-1-1764', node: 'srv-1', location: 's3', size: 4, createdAt: '2026-12-10T09:00:00Z', ready: true, error: null },
 ]
+const s3Snaps = [{ id: 's3obj-etcd-snapshot-srv-1-1764', name: 'etcd-snapshot-srv-1-1764', node: 'srv-1', location: 's3', size: 4, createdAt: '2026-12-10T09:00:00Z', ready: true, error: null }]
+const layout = { controlPlane: [{ name: 'srv-1', vmid: 101 }, { name: 'srv-2', vmid: 102 }], workers: [{ name: 'agt-1', vmid: 201 }], changeable: true, connectionId: 'pve-1' }
+const settingsView = { scheduleCron: '0 */6 * * *', retention: 5, s3Retention: 10, target: { id: 'b1', name: 'Lab MinIO' } }
 const settingsBody = { scheduleCron: '0 */6 * * *', retention: 5, s3Retention: 10, targetId: 'b1' }
 
 beforeEach(() => {
@@ -68,6 +76,10 @@ beforeEach(() => {
   m.remove.mockResolvedValue({ ok: true, value: { deleted: true } })
   m.localDelete.mockResolvedValue({ ok: true })
   m.s3Delete.mockResolvedValue({ ok: true })
+  m.s3guard.mockResolvedValue({ guard: {}, blocked: false })
+  m.rebuild.mockResolvedValue({ ok: true, value: { runId: 'run-1', status: 'scaling' } })
+  m.s3list.mockResolvedValue({ ok: true, truncated: false, snapshots: s3Snaps })
+  m.provision.mockResolvedValue(null)
 })
 
 describe('GET etcd', () => {
@@ -224,10 +236,25 @@ describe('DELETE snapshot', () => {
   it('deletes an S3 object under the cluster\'s folder, leaving the file on the server, and audits it', async () => {
     m.settings.mockResolvedValue({ target: { id: 'b1' } })
     expect((await del('s3-1')).status).toBe(200)
-    expect(m.s3Delete).toHaveBeenCalledWith(expect.objectContaining({ endpoint: '10.42.0.150:9000' }), 'proxcenter/helm-recette-c1/etcd-snapshot-srv-1-1764')
+    expect(m.s3Delete).toHaveBeenCalledWith(expect.objectContaining({ endpoint: '10.42.0.150:9000' }), 'proxcenter/helm-recette-c1/etcd-snapshot-srv-1-1764', expect.any(Date), {})
+    expect(m.s3guard).toHaveBeenCalledWith('10.42.0.150:9000')
     expect(m.localDelete).not.toHaveBeenCalled()
     expect(m.remove).toHaveBeenCalledWith({ clusterId: 'c1' }, 's3-1')
     expect(m.audit.mock.calls[0][0]).toMatchObject({ action: 'delete', status: 'success', details: { snapshot: 'etcd-snapshot-srv-1-1764', location: 's3' } })
+  })
+
+  it('never sends the DELETE to an endpoint the tenant guard refuses, and passes the guard on', async () => {
+    m.settings.mockResolvedValue({ target: { id: 'b1' } })
+    m.s3guard.mockResolvedValueOnce({ guard: {}, blocked: true })
+    const r = await del('s3-1')
+    expect(r.status).toBe(502)
+    expect(await readJson(r)).toEqual({ error: 'delete_failed', code: 's3_blocked' })
+    expect(m.s3Delete).not.toHaveBeenCalled()
+    expect(m.remove).not.toHaveBeenCalled()
+    const blockAlso = () => true
+    m.s3guard.mockResolvedValueOnce({ guard: { blockAlso }, blocked: false })
+    await del('s3-1')
+    expect(m.s3Delete.mock.calls[0][3]).toEqual({ blockAlso })
   })
 
   it('keeps the record when the copy could not be deleted', async () => {
@@ -245,5 +272,111 @@ describe('DELETE snapshot', () => {
     expect((await del('s3-1')).status).toBe(403)
     expect(m.perm).toHaveBeenCalledWith('backup.delete')
     expect(m.remove).not.toHaveBeenCalled()
+  })
+})
+
+describe('GET etcd: a cluster that does not answer', () => {
+  it('lists its S3 copies from the bucket and offers a rebuild onto its VMs', async () => {
+    m.list.mockResolvedValue({ ok: false, errorCode: 'unreachable' })
+    m.settings.mockResolvedValue(settingsView)
+    m.run.mockResolvedValue({ ok: true, value: { run: { status: 'completed', phase: 'etcd-snapshot', progress: 100, layout } } })
+    const body = await readJson(await callRoute(GET, { params }))
+    expect(body).toMatchObject({
+      name: 'helm-recette', snapshots: null, snapshotsError: 'unreachable', s3Snapshots: s3Snaps, s3Error: null,
+      rebuild: { allowed: true, nodes: [{ name: 'srv-1', vmid: 101, role: 'server' }, { name: 'srv-2', vmid: 102, role: 'server' }, { name: 'agt-1', vmid: 201, role: 'agent' }] },
+    })
+    expect(m.s3list).toHaveBeenCalledWith('t1', { id: 'c1', name: 'helm-recette' }, 'b1', ['srv-1', 'srv-2', 'agt-1'])
+    // Both rights on the connection: the VMs are destroyed and created again.
+    expect(m.provision.mock.calls).toEqual([['t1', 'pve-1', 'create'], ['t1', 'pve-1', 'delete']])
+  })
+
+  it('reads S3 only when the cluster does not answer, and says why the copies could not be read', async () => {
+    m.settings.mockResolvedValue(settingsView)
+    m.run.mockResolvedValue({ ok: true, value: { run: { status: 'completed', phase: '', progress: 100, layout } } })
+    expect(await readJson(await callRoute(GET, { params }))).toMatchObject({ s3Snapshots: null, s3Error: null })
+    expect(m.s3list).not.toHaveBeenCalled()
+    m.list.mockResolvedValue({ ok: false, errorCode: 'unreachable' })
+    m.s3list.mockResolvedValue({ ok: false, code: 'auth_failed' })
+    expect(await readJson(await callRoute(GET, { params }))).toMatchObject({ s3Snapshots: null, s3Error: 'auth_failed' })
+  })
+
+  const rebuildAllowed = async () => ((await readJson(await callRoute(GET, { params }))) as { rebuild: { allowed: boolean } }).rebuild.allowed
+
+  it('offers no rebuild without the tokens, the S3 target, the restore right or the connection rights', async () => {
+    m.settings.mockResolvedValue(settingsView)
+    m.run.mockResolvedValue({ ok: true, value: { run: { status: 'completed', phase: '', progress: 100, layout: { ...layout, changeable: false } } } })
+    expect((await rebuildAllowed())).toBe(false)
+    m.run.mockResolvedValue({ ok: true, value: { run: { status: 'completed', phase: '', progress: 100, layout } } })
+    m.provision.mockImplementation(async (_t: string, _c: string, action: string) => (action === 'delete' ? new Response(null, { status: 403 }) : null))
+    expect((await rebuildAllowed())).toBe(false)
+    m.provision.mockResolvedValue(null)
+    m.perm.mockImplementation(async (p: string) => (p === 'backup.restore' ? new Response(null, { status: 403 }) : null))
+    expect((await rebuildAllowed())).toBe(false)
+    m.perm.mockResolvedValue(null)
+    m.settings.mockResolvedValue({ ...settingsView, target: null })
+    expect((await rebuildAllowed())).toBe(false)
+  })
+})
+
+describe('POST rebuild', () => {
+  const call = (body: Record<string, unknown>) => callRoute(REBUILD, { params, method: 'POST', body: { snapshot: 'etcd-snapshot-srv-1-1764', confirm: 'helm-recette', password: 'pw', totpCode: '123456', ...body } })
+  beforeEach(() => {
+    m.settings.mockResolvedValue(settingsView)
+    m.run.mockResolvedValue({ ok: true, value: { run: { status: 'completed', phase: '', progress: 100, layout } } })
+  })
+
+  it('rebuilds from an S3 snapshot the bucket lists, with the target under the cluster folder and the settings, after both factors', async () => {
+    const res = await call({})
+    expect(res.status).toBe(202)
+    expect(m.rebuild).toHaveBeenCalledWith('run-1', 'etcd-snapshot-srv-1-1764',
+      { endpoint: '10.42.0.150:9000', bucket: 'k8s-backups', folder: 'proxcenter/helm-recette-c1', region: '', accessKey: 'AK', secretKey: 'SK', insecure: true, skipTlsVerify: false },
+      { scheduleCron: '0 */6 * * *', retention: 5, s3: true })
+    expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'restore', status: 'success', details: { snapshot: 'etcd-snapshot-srv-1-1764', mode: 'new-nodes', vms: [101, 102, 201] } }))
+    // Neither the keys nor the cluster: only the bucket names the snapshot.
+    expect(JSON.stringify(m.audit.mock.calls)).not.toContain('SK')
+    expect(m.list).not.toHaveBeenCalled()
+  })
+
+  it('refuses without the name typed again, two-factor, the right code, the tokens, the connection rights, the target, or a snapshot the bucket lists', async () => {
+    const refused = async (body: Record<string, unknown>, status: number, error: string) => {
+      const res = await call(body)
+      expect(res.status).toBe(status)
+      expect(await readJson(res)).toEqual({ error })
+    }
+    await refused({ confirm: 'other' }, 400, 'confirm_mismatch')
+    m.user.mockResolvedValueOnce({ password: 'hash', totpEnabled: false })
+    await refused({}, 403, 'two_factor_required')
+    m.reauth.mockResolvedValueOnce(false)
+    await refused({}, 401, 'reauth_failed')
+    m.run.mockResolvedValueOnce({ ok: true, value: { run: { status: 'completed', layout: { ...layout, changeable: false } } } })
+    await refused({}, 409, 'workers_not_changeable')
+    m.run.mockResolvedValueOnce({ ok: false })
+    await refused({}, 409, 'cluster_layout_unavailable')
+    m.provision.mockResolvedValueOnce(new Response(null, { status: 403 }))
+    await refused({}, 403, 'connection_rights_required')
+    m.settings.mockResolvedValueOnce(null)
+    await refused({}, 409, 'target_not_found')
+    m.s3list.mockResolvedValueOnce({ ok: false, code: 'timeout' })
+    await refused({}, 502, 's3_unreachable')
+    await refused({ snapshot: '../../etc/shadow' }, 404, 'snapshot_not_found')
+    expect(m.rebuild).not.toHaveBeenCalled()
+    expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ status: 'failure', details: expect.objectContaining({ mode: 'new-nodes', error: 'confirm_mismatch' }) }))
+  })
+
+  it('needs k8s.manage on the cluster and backup.restore, and a deployed k3s or RKE2 cluster', async () => {
+    m.clusterPerm.mockResolvedValueOnce(new Response(null, { status: 403 }))
+    expect((await call({})).status).toBe(403)
+    m.perm.mockResolvedValueOnce(new Response(null, { status: 403 }))
+    expect((await call({})).status).toBe(403)
+    m.cluster.mockResolvedValueOnce(row({ distro: 'talos' }))
+    expect((await call({})).status).toBe(409)
+    expect(m.rebuild).not.toHaveBeenCalled()
+  })
+
+  it('passes on the orchestrator\'s refusal code', async () => {
+    m.rebuild.mockResolvedValueOnce({ ok: false, error: 'Orchestrator 409: {"error":"busy","code":"connection_busy"}' })
+    const res = await call({})
+    expect(res.status).toBe(409)
+    expect(await readJson(res)).toEqual({ error: 'connection_busy' })
   })
 })

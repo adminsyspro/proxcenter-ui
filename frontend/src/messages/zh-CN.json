@@ -20486,12 +20486,14 @@
       "operation": {
         "etcd-snapshot": "正在创建快照：保存后（如需复制到 S3，则在复制完成后）将显示在列表中。",
         "etcd-settings": "正在应用设置：服务器将逐台重启。",
-        "etcd-restore": "正在恢复：集群将停止直到完成。"
+        "etcd-restore": "正在恢复：集群将停止直到完成。",
+        "etcd-rebuild": "正在新节点上重建：先重新创建虚拟机，然后恢复快照。"
       },
       "failed": {
         "etcd-snapshot": "快照失败：",
         "etcd-settings": "应用设置失败：",
-        "etcd-restore": "恢复失败，所有节点已重新启动："
+        "etcd-restore": "恢复失败，所有节点已重新启动：",
+        "etcd-rebuild": "在新节点上重建失败："
       },
       "col": {
         "name": "快照",
@@ -20521,7 +20523,8 @@
         "invalid_etcd": "请求被拒绝。",
         "invalid_request": "请求被拒绝。",
         "delete": "无法删除快照。",
-        "no_target": "此集群没有 S3 目标：请在设置中添加。"
+        "no_target": "此集群没有 S3 目标：请在设置中添加。",
+        "s3list": "S3 上的副本也无法读取。"
       },
       "settingsTitle": "etcd 快照设置",
       "field": {
@@ -20607,8 +20610,26 @@
           "connection_busy": "此 Proxmox 连接上正在进行另一项操作。",
           "unavailable": "编排器未响应。",
           "session_required": "恢复必须由已登录的用户发起。",
-          "generic": "无法启动恢复。"
-        }
+          "generic": "无法启动恢复。",
+          "cluster_layout_unavailable": "无法从部署记录中读取集群的节点。",
+          "workers_not_changeable": "此集群部署于保存加入令牌之前：无法重建。",
+          "connection_rights_required": "需要在此集群的 Proxmox 连接上创建和删除虚拟机的权限。",
+          "s3_unreachable": "S3 目标没有响应。",
+          "ssh_access_required": "Proxmox 连接需要 SSH 访问权限才能创建虚拟机。"
+        },
+        "rebuildTitle": "在新节点上恢复 {name}",
+        "fromNoNode": "创建于 {date}，{location}",
+        "rebuildEffect": {
+          "vms": "集群的 {count} 台虚拟机将被删除，并按其模板以相同的名称、地址和 VMID 重新创建。",
+          "disks": "保存在节点自身磁盘上的数据将丢失。",
+          "settings": "快照设置会重新写入新的服务器。"
+        },
+        "rebuildVm": "虚拟机 {vmid} {name}（{role}）",
+        "role": {
+          "server": "服务器",
+          "agent": "代理"
+        },
+        "rebuildConfirm": "重建"
       },
       "delete": "删除",
       "deleteTitle": "删除此快照",
@@ -20617,7 +20638,10 @@
         "s3": "将删除 S3 上的副本；服务器上的副本（如有）会保留。"
       },
       "deleteFinal": "之后将无法再恢复。",
-      "deleted": "快照已删除。"
+      "deleted": "快照已删除。",
+      "rebuild": "在新节点上恢复",
+      "offlineRebuild": "其在 S3 上的副本列在下方：可以从其中一个在新节点上重建集群。",
+      "offlineList": "其在 S3 上的副本列在下方。"
     },
     "backupTabs": {
       "backups": "备份",

@@ -60,6 +60,133 @@ function open(props: Partial<Parameters<typeof DeployAppDialog>[0]> = {}) {
   return handlers
 }
 
+describe('DeployAppDialog: the diagram', () => {
+  const box = (id: string) => screen.getByTestId(`diagram-${id}`)
+
+  it('draws the parts as they are typed, and a click on one opens its tab', async () => {
+    stub()
+    open()
+    await screen.findByTestId('deploy-form')
+    // A new application: the Deployment, the other parts dashed and to be added.
+    expect(['ingress', 'service', 'deployment', 'volume'].map(id => box(id).dataset.present)).toEqual(['false', 'false', 'true', 'false'])
+    expect(box('ingress').textContent).toBe('Ingress')
+    expect(within(box('deployment')).getByText('name and image to type')).toBeTruthy()
+    // The namespace the application goes in, and one pod drawn.
+    expect(screen.getByTestId('diagram-namespace').textContent).toBe('shop')
+    expect(screen.getAllByTestId('diagram-pod')).toHaveLength(1)
+    // The open tab's box is drawn selected.
+    expect(box('deployment').getAttribute('aria-pressed')).toBe('true')
+    expect(box('service').getAttribute('aria-pressed')).toBe('false')
+    type('Name', 'web')
+    type('Image', 'nginx:1.29')
+    expect(within(box('deployment')).getByText('web · nginx:1.29')).toBeTruthy()
+    expect(within(box('deployment')).getByText('1 replica')).toBeTruthy()
+    expect(within(box('deployment')).getByText('no requests')).toBeTruthy()
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Replicas' }), { target: { value: '7' } })
+    // Up to five pods drawn: four, and the count of the others.
+    expect(screen.getAllByTestId('diagram-pod')).toHaveLength(4)
+    expect(within(screen.getByTestId('diagram-pods')).getByText('+3')).toBeTruthy()
+    // A click on the Service box opens the Network tab, where it is set.
+    fireEvent.click(screen.getByRole('button', { name: 'Service: not set. Open the Network tab' }))
+    expect(screen.getByTestId('deploy-tab-network')).toBeTruthy()
+    expect(box('service').getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(button('Add a port'))
+    type('Port 1: number', '8080')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Create a Service in front of these ports' }))
+    await pick('Service type', /LoadBalancer/)
+    type('Port 1: Service port', '80')
+    expect(box('service').dataset.present).toBe('true')
+    expect(within(box('service')).getByText('LoadBalancer')).toBeTruthy()
+    expect(within(box('service')).getByText('port 80 · pool address')).toBeTruthy()
+    // What goes along each link: the Service's port to the Ingress, the container's to the pods.
+    expect(screen.getByText(':8080')).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: /Create an Ingress/ }))
+    type('Host', 'web.lab.test')
+    expect(within(box('ingress')).getByText('web.lab.test')).toBeTruthy()
+    expect(within(box('ingress')).getByText('traefik')).toBeTruthy()
+    expect(screen.getByText(':80')).toBeTruthy()
+    fireEvent.click(box('volume'))
+    expect(screen.getByTestId('deploy-tab-storage')).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Add a persistent volume' }))
+    // No class picked: the volume takes the cluster's default, and says so.
+    expect(within(box('volume')).getByText('1Gi')).toBeTruthy()
+    // No class picked: the cluster's default, the Proxmox one.
+    expect(within(box('volume')).getByText('proxmox-ceph')).toBeTruthy()
+    expect(within(box('volume')).getByText('Proxmox')).toBeTruthy()
+    await pick('StorageClass', 'local-path')
+    expect(within(box('volume')).getByText('local-path')).toBeTruthy()
+    expect(within(box('volume')).queryByText('Proxmox')).toBeNull()
+  })
+
+  it('lists what the Deployment reads, and marks the part in error once the form is sent', async () => {
+    stub()
+    open()
+    await screen.findByTestId('deploy-form')
+    openTab('Environment')
+    fireEvent.click(button('Add a variable'))
+    type('Variable 1: name', 'DB_PASSWORD')
+    await pick('Variable 1: source', 'Secret key')
+    await pick('Variable 1: Secret', 'db')
+    expect(screen.getAllByTestId('diagram-ref').map(c => c.textContent)).toEqual(['db'])
+    // The quota of the namespace, when it has one, is not there: OPTIONS holds none.
+    expect(screen.queryByTestId('diagram-quota')).toBeNull()
+    openTab('Network')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Create a Service in front of these ports' }))
+    fireEvent.click(button('Check'))
+    // A Service without a port, the name and image left empty: both parts are drawn in error.
+    expect(box('service').dataset.error).toBe('true')
+    expect(box('deployment').dataset.error).toBe('true')
+    expect(box('ingress').dataset.error).toBeUndefined()
+  })
+
+  it('shows in the review what applying does to each part, and is no longer a way to the tabs', async () => {
+    stub({ posts: [{ status: 200, body: { results: [
+      { apiVersion: 'v1', kind: 'Secret', namespace: 'shop', name: 'web-env', action: 'create', before: '', after: 'x' },
+      { apiVersion: 'apps/v1', kind: 'Deployment', namespace: 'shop', name: 'web', action: 'create', before: '', after: 'x' },
+      { apiVersion: 'v1', kind: 'Service', namespace: 'shop', name: 'web', action: 'failed', error: 'forbidden', message: 'no' },
+    ] } }] })
+    open()
+    await screen.findByTestId('deploy-form')
+    type('Name', 'web')
+    type('Image', 'nginx')
+    openTab('Network')
+    fireEvent.click(button('Add a port'))
+    type('Port 1: number', '80')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Create a Service in front of these ports' }))
+    openTab('Environment')
+    fireEvent.click(button('Add a variable'))
+    type('Variable 1: name', 'TOKEN')
+    await pick('Variable 1: source', 'New Secret')
+    fireEvent.change(screen.getByLabelText('Variable 1: value'), { target: { value: 's3cr3t' } })
+    fireEvent.click(button('Check'))
+    await screen.findAllByTestId('apply-result')
+    expect(within(box('deployment')).getByText('To create')).toBeTruthy()
+    expect(within(box('service')).getByText('Refused')).toBeTruthy()
+    expect(within(screen.getByTestId('diagram-refs')).getByText('to create')).toBeTruthy()
+    expect(box('deployment').tagName).not.toBe('BUTTON')
+    expect(screen.queryByRole('button', { name: /Open the .* tab/ })).toBeNull()
+  })
+
+  it('an edit draws the Deployment and its volume only', async () => {
+    const withClaim = JSON.parse(JSON.stringify(LIVE))
+    withClaim.spec.template.spec.volumes = [{ name: 'data', persistentVolumeClaim: { claimName: 'api-data' } }]
+    withClaim.spec.template.spec.containers[0].volumeMounts = [{ name: 'data', mountPath: '/data' }]
+    stub(editOf(withClaim))
+    open({ edit: TARGET })
+    await screen.findByTestId('deploy-form')
+    expect(screen.queryByTestId('diagram-ingress')).toBeNull()
+    expect(screen.queryByTestId('diagram-service')).toBeNull()
+    expect(within(box('deployment')).getByText('api · ghcr.io/acme/api:1.4.2')).toBeTruthy()
+    expect(within(box('volume')).getByText('api-data')).toBeTruthy()
+    expect(within(box('volume')).getByText('/data')).toBeTruthy()
+    cleanup()
+    stub(editOf(LIVE))
+    open({ edit: TARGET })
+    await screen.findByTestId('deploy-form')
+    expect(screen.queryByTestId('diagram-volume')).toBeNull()
+  })
+})
+
 describe('DeployAppDialog: a new application', () => {
   it('writes the Deployment and its Service, shows the dry run, then applies it: the form is the source', async () => {
     const f = stub({ posts: [

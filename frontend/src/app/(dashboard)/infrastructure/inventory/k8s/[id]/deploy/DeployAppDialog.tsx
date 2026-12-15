@@ -11,7 +11,9 @@ import {
 } from '@/lib/k8s/forms/deployment'
 import { ApplyReview, type ApplyResult } from '../yaml/ApplyReview'
 import { applyErrorKey } from '../yaml/applyErrors'
+import { actionsOf, buildDiagram, refAction } from '@/lib/k8s/forms/diagram'
 import { useDeployOptions } from './useDeployOptions'
+import { DeployDiagram } from './DeployDiagram'
 import { GeneralTab } from './GeneralTab'
 import { NetworkTab } from './NetworkTab'
 import { EnvironmentTab } from './EnvironmentTab'
@@ -134,8 +136,11 @@ export function DeployAppDialog({ clusterId, namespaces, namespace, edit, member
     if (!code || (LATE.has(code) && !attempted)) return null
     return t(`error.${code}`)
   }
-  const tabsWithError = new Set(Object.entries(errors).filter(([, code]) => attempted || !LATE.has(code)).map(([path]) => tabOf(path)))
+  const shownErrors = Object.entries(errors).filter(([, code]) => attempted || !LATE.has(code)).map(([path]) => path)
+  const tabsWithError = new Set(shownErrors.map(tabOf))
   if (shortfall.length) tabsWithError.add('resources')
+  // A few objects read from the form: cheaper to draw again than to keep.
+  const diagram = buildDiagram({ form, options, errorPaths: shownErrors, edit: editing, claim: read?.claim ?? null, shortfall: shortfall.length > 0 })
 
   /** The YAML the form stands for, or null (and the first tab to fix shown) while something in it is wrong. */
   const written = (): string | null => {
@@ -190,6 +195,7 @@ export function DeployAppDialog({ clusterId, namespaces, namespace, edit, member
           <Box data-testid='deploy-form'>
             {read?.managedBy && <Alert severity='warning' sx={{ mb: 1.5 }} data-testid='deploy-managed'>{t(`managed.${read.managedBy}`)}</Alert>}
             {optionsError && <Alert severity='warning' sx={{ mb: 1.5 }}>{t(optionsError === 'out_of_project' ? 'optionsOutOfProject' : 'optionsError')}</Alert>}
+            <DeployDiagram diagram={diagram} edit={editing} currentTab={tab} onOpen={setTab} />
             <Tabs value={tab} onChange={(_e, v: FormTab) => setTab(v)} variant='scrollable' scrollButtons='auto' sx={{ borderBottom: 1, borderColor: 'divider', minHeight: 40 }}>
               {TABS.map(x => (
                 <Tab
@@ -208,8 +214,12 @@ export function DeployAppDialog({ clusterId, namespaces, namespace, edit, member
           </Box>
         )}
         {(step === 'review' || step === 'done') && results && (
-          <Box sx={{ pt: 1.5 }}>
-            <ApplyReview results={results} done={step === 'done'} />
+          <Box>
+            <DeployDiagram
+              diagram={diagram} edit={editing} done={step === 'done'}
+              actions={actionsOf(diagram, results)} refActions={diagram.refs.map(r => refAction(r, results))}
+            />
+            <Box sx={{ pt: 1 }}><ApplyReview results={results} done={step === 'done'} /></Box>
           </Box>
         )}
         {error && <Alert severity='error' sx={{ mt: 1.5 }}>{error}</Alert>}

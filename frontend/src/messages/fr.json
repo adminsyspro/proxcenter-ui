@@ -21011,6 +21011,51 @@
         "probeCommand": "Une commande, guillemets fermés.",
         "seconds": "Des secondes entières.",
         "tooMany": "50 lignes au plus."
+      },
+      "diagram": {
+        "label": "Schéma de l'application",
+        "namespace": "namespace",
+        "quota": {
+          "cpu": "quota CPU {used} / {hard}",
+          "memory": "mémoire {used} / {hard}",
+          "pods": "pods {used} / {hard}"
+        },
+        "part": {
+          "ingress": "Ingress",
+          "service": "Service",
+          "deployment": "Deployment",
+          "volume": "Volume"
+        },
+        "absent": "non configuré",
+        "open": "{part} : {state}. Ouvrir l'onglet {tab}",
+        "anyHost": "tous les hôtes",
+        "path": "chemin {path}",
+        "tlsPath": "TLS · chemin {path}",
+        "reach": {
+          "ClusterIP": "port {port} · dans le cluster",
+          "NodePort": "port {port} · sur chaque nœud",
+          "LoadBalancer": "port {port} · IP du pool"
+        },
+        "noPort": "aucun port encore",
+        "unsetDeployment": "nom et image à saisir",
+        "replicas": "{count, plural, one {# réplica} other {# réplicas}}",
+        "noRequests": "sans requêtes",
+        "limits": "max {value}",
+        "morePods": "+{count}",
+        "noPods": "arrêté (0 réplica)",
+        "probes": "Disponibilité : {readiness} · Vitalité : {liveness}",
+        "probeNone": "aucune",
+        "unsetSize": "taille à choisir",
+        "defaultClass": "classe par défaut",
+        "proxmox": "Proxmox",
+        "new": "nouveau",
+        "pull": "pull",
+        "more": "+{count} autres",
+        "ref": {
+          "configmap": "ConfigMap lu par les variables",
+          "secret": "Secret existant lu par le Deployment",
+          "secretCreated": "Secret créé avec l'application, qui porte les valeurs saisies"
+        }
       }
     },
     "portAccess": {

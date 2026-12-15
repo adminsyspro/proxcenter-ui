@@ -21010,6 +21010,51 @@
         "probeCommand": "A command, its quotes closed.",
         "seconds": "Whole seconds.",
         "tooMany": "50 lines at most."
+      },
+      "diagram": {
+        "label": "Diagram of the application",
+        "namespace": "namespace",
+        "quota": {
+          "cpu": "CPU {used} / {hard}",
+          "memory": "memory {used} / {hard}",
+          "pods": "pods {used} / {hard}"
+        },
+        "part": {
+          "ingress": "Ingress",
+          "service": "Service",
+          "deployment": "Deployment",
+          "volume": "Volume"
+        },
+        "absent": "not set",
+        "open": "{part}: {state}. Open the {tab} tab",
+        "anyHost": "every host",
+        "path": "path {path}",
+        "tlsPath": "TLS · path {path}",
+        "reach": {
+          "ClusterIP": "port {port} · in the cluster",
+          "NodePort": "port {port} · on each node",
+          "LoadBalancer": "port {port} · pool address"
+        },
+        "noPort": "no port yet",
+        "unsetDeployment": "name and image to type",
+        "replicas": "{count, plural, one {# replica} other {# replicas}}",
+        "noRequests": "no requests",
+        "limits": "max {value}",
+        "morePods": "+{count}",
+        "noPods": "stopped (0 replicas)",
+        "probes": "Readiness: {readiness} · Liveness: {liveness}",
+        "probeNone": "none",
+        "unsetSize": "size to choose",
+        "defaultClass": "default class",
+        "proxmox": "Proxmox",
+        "new": "new",
+        "pull": "pull",
+        "more": "+{count} more",
+        "ref": {
+          "configmap": "ConfigMap read by the variables",
+          "secret": "Existing Secret read by the Deployment",
+          "secretCreated": "Secret created with the application, holding the values typed"
+        }
       }
     },
     "portAccess": {

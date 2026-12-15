@@ -120,6 +120,35 @@ describe('PoolDialog', () => {
     expect(screen.queryByLabelText('SSH port')).toBeNull()
   })
 
+  it('says under the SSH port that the template must regenerate its host keys', () => {
+    renderWithProviders(<PoolDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn()} />)
+    const help = 'The template must regenerate its SSH host keys on first boot, otherwise every desktop of the pool shares the same one.'
+    expect(screen.queryByText(help)).toBeNull()
+    fireEvent.click(screen.getByLabelText('SSH'))
+    expect(screen.getByText(help)).toBeTruthy()
+  })
+
+  it('sends no SSH port when SSH is unchecked, even after the field was cleared', async () => {
+    const onSubmit = vi.fn(async (_body: unknown) => null)
+    renderWithProviders(<PoolDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={onSubmit} />)
+    fireEvent.click(screen.getByLabelText('SSH'))
+    fireEvent.change(screen.getByLabelText('SSH port'), { target: { value: '' } })
+    fireEvent.click(screen.getByLabelText('SSH'))
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ protocols: ['novnc', 'spice'] })
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('sshPort')
+  })
+
+  it('sends no SSH port when an existing pool without SSH is saved', async () => {
+    const onSubmit = vi.fn(async (_body: unknown) => null)
+    renderWithProviders(<PoolDialog open pool={POOL} options={OPTIONS} onClose={vi.fn()} onSubmit={onSubmit} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('sshPort')
+  })
+
   it('keeps the minimum of an existing pool when the switch is not touched', async () => {
     const onSubmit = vi.fn(async (_body: unknown) => null)
     renderWithProviders(<PoolDialog open pool={{ ...POOL, minSize: 3, maxSize: 4 }} options={OPTIONS} onClose={vi.fn()} onSubmit={onSubmit} />)

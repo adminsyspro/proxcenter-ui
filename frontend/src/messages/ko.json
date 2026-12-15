@@ -17325,7 +17325,8 @@
         "agentHelp": "화면 크기 조정 및 클립보드. Windows에서는 서비스가 데스크톱과 함께 시작되는지 확인하세요",
         "copy": "구성 복사"
       },
-      "sshPort": "SSH 포트"
+      "sshPort": "SSH 포트",
+      "sshPortHelp": "템플릿은 첫 부팅 시 SSH 호스트 키를 다시 생성해야 합니다. 그렇지 않으면 풀의 모든 데스크톱이 같은 키를 공유합니다."
     },
     "protocols": {
       "novnc": "noVNC",

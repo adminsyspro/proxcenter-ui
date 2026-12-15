@@ -17338,7 +17338,8 @@
         "agentHelp": "resizing and clipboard; on Windows, check that the service starts with the desktop",
         "copy": "Copy the configuration"
       },
-      "sshPort": "SSH port"
+      "sshPort": "SSH port",
+      "sshPortHelp": "The template must regenerate its SSH host keys on first boot, otherwise every desktop of the pool shares the same one."
     },
     "protocols": {
       "novnc": "noVNC",

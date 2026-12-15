@@ -1,8 +1,10 @@
 // POST /broker/v1/me/sessions/{sessionId}/host-key (applications lot 1): the
 // portal saw the SSH host key of the desktop on a first connection; the broker
 // pins its fingerprint on the desktop. The pin is never replaced: another
-// fingerprint is 409 host_key_pinned and a warning in the audit. A session of
-// another VdiUser, unknown, ended or not ssh is a bare 404.
+// fingerprint is 409 host_key_pinned and a warning in the audit. A fingerprint
+// another desktop of the pool has pinned too (clones of a template that kept
+// its host keys) is pinned all the same, with a warning in the audit. A
+// session of another VdiUser, unknown, ended or not ssh is a bare 404.
 import { prisma } from '@/lib/db/prisma'
 import { auditVdiPortal } from '@/lib/vdi/broker/audit'
 import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
@@ -35,6 +37,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ sessionId: str
   if (count > 0) {
     await auditVdiPortal({ ...entry, action: 'vdi.desktop.host_key_pin', details: { desktopId: desktop.id, poolId: desktop.poolId, sessionId, fingerprint } }, call, vdiUser)
       .catch(e => logVdiFailure(`audit vdi.desktop.host_key_pin of desktop ${desktop.id} not written`, e))
+    // Clones of a template that kept its host keys share them: the pin cannot
+    // tell them apart. Refusing would lock out every clone, so the pin stays
+    // and the audit says so.
+    const other = await prisma.vdiDesktop.findFirst({ where: { poolId: desktop.poolId, id: { not: desktop.id }, sshHostKey: fingerprint }, select: { id: true }, orderBy: { id: 'asc' } })
+    if (other) {
+      await auditVdiPortal({ ...entry, action: 'vdi.desktop.host_key_shared', status: 'warning', details: { desktopId: desktop.id, otherDesktopId: other.id, poolId: desktop.poolId, sessionId, fingerprint } }, call, vdiUser)
+        .catch(e => logVdiFailure(`audit vdi.desktop.host_key_shared of desktop ${desktop.id} not written`, e))
+    }
     return new Response(null, { status: 204 })
   }
 

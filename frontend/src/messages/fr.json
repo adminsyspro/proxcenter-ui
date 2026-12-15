@@ -17339,7 +17339,8 @@
         "agentHelp": "redimensionnement et presse-papiers ; sous Windows, vérifiez que le service démarre avec le poste",
         "copy": "Copier la configuration"
       },
-      "sshPort": "Port SSH"
+      "sshPort": "Port SSH",
+      "sshPortHelp": "Le modèle doit régénérer ses clés d'hôte SSH au premier démarrage, sinon tous les postes du pool partagent la même."
     },
     "protocols": {
       "novnc": "noVNC",

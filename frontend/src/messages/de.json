@@ -16909,7 +16909,8 @@
         "agentHelp": "Größenanpassung und Zwischenablage; unter Windows prüfen, ob der Dienst mit dem Desktop startet",
         "copy": "Konfiguration kopieren"
       },
-      "sshPort": "SSH-Port"
+      "sshPort": "SSH-Port",
+      "sshPortHelp": "Die Vorlage muss ihre SSH-Hostschlüssel beim ersten Start neu erzeugen, sonst teilen sich alle Desktops des Pools denselben."
     },
     "protocols": {
       "novnc": "noVNC",

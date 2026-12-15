@@ -7,7 +7,8 @@
 //
 // One console per desktop, like Horizon: before opening, every other open
 // session of the desktop is ended `replaced` and its streams closed (4409),
-// whichever device or portal holds it. takeover: false (a console
+// whichever device or portal holds it (for ssh on a running desktop, only once
+// its address is known). takeover: false (a console
 // reconnecting on its own) does not steal: 409 session_elsewhere while
 // another session is open. replaces names the session the reconnecting
 // console held: it is the caller's to close and never counts as elsewhere.
@@ -99,17 +100,26 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     setCachedGuestStatus(pool.connectionId, 'qemu', desktop.vmid, 'running')
   }
 
+  // ssh on a desktop that was already running: its address is read before
+  // anything is taken over, so a desktop whose agent is down ends no one's
+  // session. A desktop just started is read after, within the bounded wait.
+  let host: string | null = null
+  if (protocol === 'ssh' && !startedNow) host = await waitForDesktopAddress(conn, node, desktop.vmid, { justStarted: false, routeStart, signal: req.signal })
+  const unavailable = protocol === 'ssh' && !startedNow && (!host || req.signal.aborted)
+
   // Take the desktop over: end the others first, then close their streams.
-  for (const s of open) {
-    await endVdiSession(s.id, 'replaced', actor)
-    closeVdiStreams(s.id, 'replaced')
+  if (!unavailable) {
+    for (const s of open) {
+      await endVdiSession(s.id, 'replaced', actor)
+      closeVdiStreams(s.id, 'replaced')
+    }
   }
 
   const session = await startVdiSession({ desktopId: desktop.id, vdiUserId: vdiUser.id, portalId: call.portalId, protocol, clientIp: call.ip || null }, actor)
   try {
     if (protocol === 'ssh') {
       // The portal dials the desktop itself: only say where.
-      const host = await waitForDesktopAddress(conn, node, desktop.vmid, { justStarted: startedNow, routeStart, signal: req.signal })
+      if (startedNow) host = await waitForDesktopAddress(conn, node, desktop.vmid, { justStarted: true, routeStart, signal: req.signal })
       if (!host || req.signal.aborted) {
         // The client left (closed) or no address in time (unreachable): no session stays open.
         await endVdiSession(session.id, req.signal.aborted ? 'closed' : 'unreachable', actor)

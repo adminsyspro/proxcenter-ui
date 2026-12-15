@@ -17325,7 +17325,8 @@
         "agentHelp": "调整大小和剪贴板；在 Windows 上，请确认该服务随桌面启动",
         "copy": "复制配置"
       },
-      "sshPort": "SSH 端口"
+      "sshPort": "SSH 端口",
+      "sshPortHelp": "模板必须在首次启动时重新生成其 SSH 主机密钥，否则池中的所有桌面将共用同一个密钥。"
     },
     "protocols": {
       "novnc": "noVNC",

@@ -241,6 +241,7 @@ export type AuditAction =
   | "vdi.desktop.power"
   | "vdi.desktop.host_key_pin"
   | "vdi.desktop.host_key_mismatch"
+  | "vdi.desktop.host_key_shared"
   | "vdi.desktop.provision"
   | "vdi.session.start"
   | "vdi.session.end"

@@ -28,6 +28,9 @@ import type { BrokerCall } from "./broker/guard"
 export const VDI_SESSION_CLOSE_REASONS = ["closed", "upstream_error", "lost", "disconnected", "replaced", "logged_off", "exit", "auth_failed", "unreachable", "host_key_changed", "logout", "shutdown"] as const
 export type VdiSessionCloseReason = (typeof VDI_SESSION_CLOSE_REASONS)[number]
 
+/** The protocols a portal relays itself, and reports the heartbeat and end of. */
+export const RELAYED_PROTOCOLS = ["ssh", "rdp"] as const
+
 /** The broker call that starts or ends a session, and its VdiUser. */
 export type VdiSessionActor = { call: BrokerCall; vdiUser: VdiUser }
 

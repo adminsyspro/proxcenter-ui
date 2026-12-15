@@ -86,6 +86,7 @@ const requiredKeys = [
   'vdi.dialog.spice.agentValue',
   'vdi.dialog.spice.agentHelp',
   'vdi.dialog.spice.copy',
+  'vdi.dialog.sshPortHelp',
 ]
 
 function get(messages: any, path: string): unknown {
@@ -100,6 +101,11 @@ describe('VDI messages', () => {
   it.each(Object.keys(locales))('%s has every VDI key', (locale) => {
     const missing = requiredKeys.filter(k => typeof get(locales[locale], k) !== 'string' || !(get(locales[locale], k) as string).trim())
     expect(missing).toEqual([])
+  })
+
+  it('tells under the SSH port that the template must regenerate its host keys', () => {
+    expect(fr.vdi.dialog.sshPortHelp).toBe("Le modèle doit régénérer ses clés d'hôte SSH au premier démarrage, sinon tous les postes du pool partagent la même.")
+    expect(en.vdi.dialog.sshPortHelp).toBe('The template must regenerate its SSH host keys on first boot, otherwise every desktop of the pool shares the same one.')
   })
 
   it.each(Object.keys(locales))('%s has no em dash or en dash in the VDI screens', (locale) => {

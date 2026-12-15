@@ -23,7 +23,8 @@ export interface PoolBody {
   spareCount: number
   maxConcurrentPerNode: number
   protocols: string[]
-  sshPort: number
+  /** Sent only with SSH: otherwise the server keeps the pool's port (or its default). */
+  sshPort?: number
   enabled: boolean
 }
 
@@ -121,7 +122,8 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
     const tpl = templates.find(x => `${x.vmid}` === template)
     // An untouched switch keeps the pool's own minimum (capped by the maximum).
     const minSize = provisionAll ? maxSize : switchTouched || !pool ? 0 : Math.min(pool.minSize, maxSize)
-    const body: PoolBody = { name: name.trim(), namePattern, minSize, maxSize, spareCount, maxConcurrentPerNode: cap, protocols, sshPort, enabled }
+    const body: PoolBody = { name: name.trim(), namePattern, minSize, maxSize, spareCount, maxConcurrentPerNode: cap, protocols, enabled }
+    if (ssh) body.sshPort = sshPort
     if (!editing && tpl) {
       Object.assign(body, {
         connectionId: tpl.connectionId,
@@ -228,7 +230,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
           {ssh && (
             <TextField
               size='small' type='number' label={t('dialog.sshPort')} value={sshPort} onChange={e => setSshPort(Number(e.target.value))}
-              error={!sshPortValid} slotProps={{ htmlInput: { min: 1, max: 65535 } }}
+              error={!sshPortValid} helperText={t('dialog.sshPortHelp')} slotProps={{ htmlInput: { min: 1, max: 65535 } }}
             />
           )}
 

@@ -26,8 +26,12 @@ export async function desktopAddress(conn: PveConn, node: string, vmid: number, 
 /** Between two reads of a desktop that has just been started, and how long to keep reading. */
 export const ADDRESS_POLL_INTERVAL_MS = 2_000
 export const ADDRESS_POLL_LIMIT_MS = 25_000
-/** Wall clock of the whole connect request, from its first line: well under the 60 s of the reverse proxy. */
-export const ROUTE_DEADLINE_MS = 50_000
+/**
+ * Wall clock of the whole connect request, from its first line: under the 40 s
+ * the portal waits for the answer, so it always gets the ticket or
+ * desktop_unavailable (and well under the 60 s of the reverse proxy).
+ */
+export const ROUTE_DEADLINE_MS = 35_000
 
 /** Indirection for tests (a fake clock, no real waiting). */
 export const _impl = {

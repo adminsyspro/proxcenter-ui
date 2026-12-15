@@ -430,18 +430,19 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
       })
 
       it('stops at the route deadline when the reads are slow: 409 and the session ended unreachable', async () => {
-        // The start takes 30 s, each agent read 8 s: the 50 s deadline comes before the 25 s poll limit would.
-        m.waitForTask.mockImplementation(async () => { clock += 30_000 })
+        // The start takes 20 s, each agent read 6 s: the 35 s deadline (under the
+        // portal's 40 s) comes before the 25 s poll limit after the start would.
+        m.waitForTask.mockImplementation(async () => { clock += 20_000 })
         m.pveFetch.mockImplementation(async (_c: any, path: string, init?: any) => {
           if (!path.endsWith('/agent/network-get-interfaces')) return 'UPID:pve1:start'
           expect(init?.signal).toBeInstanceOf(AbortSignal)
-          clock += 8_000
+          clock += 6_000
           throw new Error('PVE agent timeout')
         })
         const res = await go({ protocol: 'ssh', start: true })
         expect(res.status).toBe(409)
         expect(await res.json()).toEqual({ error: 'desktop_unavailable' })
-        expect(clock).toBeLessThanOrEqual(50_000)
+        expect(clock).toBeLessThanOrEqual(35_000)
         expect(agentReads()).toBe(2)
         expect(await prismaTest.vdiSession.findFirstOrThrow({ where: { desktopId: 'd1' } })).toMatchObject({ closeReason: 'unreachable', endedAt: expect.any(Date) })
       })
@@ -467,6 +468,17 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
         expect(agentReads()).toBe(1)
         expect(sleep).not.toHaveBeenCalled()
       })
+    })
+
+    it('a running desktop without an address: 409 desktop_unavailable and the other open session is not ended', async () => {
+      const first = (await (await go({ protocol: 'novnc', start: true })).json()).data.vdiSessionId
+      m.pveFetch.mockRejectedValue(new Error('PVE 500 QEMU guest agent is not running'))
+      const res = await go({ protocol: 'ssh', start: true }, { portalId: 'portal-b' })
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: 'desktop_unavailable' })
+      expect(await prismaTest.vdiSession.findUnique({ where: { id: first } })).toMatchObject({ endedAt: null, closeReason: null })
+      expect(m.closeStreams).not.toHaveBeenCalled()
+      expect((await openSessions()).map(s => s.id)).toEqual([first])
     })
 
     it('a takeover ends the other open session replaced', async () => {
@@ -1333,6 +1345,23 @@ describe('relayed sessions: heartbeat, end and host key', () => {
       expect((await prismaTest.vdiSession.findUnique({ where: { id: 's-bob' } }))!.lastSeenAt).toEqual(long)
     })
 
+    it('refreshes an open rdp session too', async () => {
+      await open('s-rdp', 'alice', { protocol: 'rdp' })
+      expect((await call(heartbeat, 's-rdp')).status).toBe(204)
+    })
+
+    it('answers a bare 404 for a session of the caller that is not relayed (novnc, spice), even replaced, and leaves it alone', async () => {
+      await open('s-vnc', 'alice', { protocol: 'novnc' })
+      await open('s-spice', 'alice', { protocol: 'spice' })
+      await open('s-vnc-rep', 'alice', { protocol: 'novnc', endedAt: new Date(), closeReason: 'replaced' })
+      for (const id of ['s-vnc', 's-spice', 's-vnc-rep']) {
+        const res = await call(heartbeat, id)
+        expect(res.status).toBe(404)
+        expect(await res.json()).toEqual({ error: 'not_found' })
+      }
+      expect((await prismaTest.vdiSession.findUnique({ where: { id: 's-vnc' } }))!.lastSeenAt).toEqual(long)
+    })
+
     it('needs a verified user', async () => {
       await open('s1', 'alice')
       expect((await call(heartbeat, 's1', undefined, { usr: null })).status).toBe(401)
@@ -1378,6 +1407,24 @@ describe('relayed sessions: heartbeat, end and host key', () => {
       }
       expect((await prismaTest.vdiSession.findUnique({ where: { id: 's-bob' } }))!.endedAt).toBeNull()
     })
+
+    it('ends an rdp session of the caller', async () => {
+      await open('s-rdp', 'alice', { protocol: 'rdp' })
+      expect((await call(endRoute, 's-rdp', { reason: 'auth_failed' })).status).toBe(204)
+      expect(await prismaTest.vdiSession.findUnique({ where: { id: 's-rdp' } })).toMatchObject({ closeReason: 'auth_failed', endedAt: expect.any(Date) })
+    })
+
+    it('answers a bare 404 for a session of the caller that is not relayed (novnc, spice) and leaves it open', async () => {
+      await open('s-vnc', 'alice', { protocol: 'novnc' })
+      await open('s-spice', 'alice', { protocol: 'spice' })
+      for (const id of ['s-vnc', 's-spice']) {
+        const res = await call(endRoute, id, { reason: 'exit' })
+        expect(res.status).toBe(404)
+        expect(await res.json()).toEqual({ error: 'not_found' })
+        expect((await prismaTest.vdiSession.findUnique({ where: { id } }))!.endedAt).toBeNull()
+      }
+      expect(await auditRows('vdi.session.end')).toHaveLength(0)
+    })
   })
 
   describe('host-key', () => {
@@ -1413,6 +1460,31 @@ describe('relayed sessions: heartbeat, end and host key', () => {
       expect(rows).toHaveLength(1)
       expect(rows[0].status).toBe('warning')
       expect(rows[0].details).toMatchObject({ desktopId: 'd1', fingerprint: FP2 })
+    })
+
+    it('still pins a fingerprint another desktop of the pool has pinned, with one warning audit', async () => {
+      await prismaTest.vdiDesktop.update({ where: { id: 'd2' }, data: { sshHostKey: FP1 } })
+      await open('s1', 'alice')
+      const res = await call(hostKey, 's1', { fingerprint: FP1 }, { portalId: 'portal-b' })
+      expect(res.status).toBe(204)
+      expect(await pinned()).toBe(FP1)
+      expect(await auditRows('vdi.desktop.host_key_pin')).toHaveLength(1)
+      const rows = await auditRows('vdi.desktop.host_key_shared')
+      expect(rows).toHaveLength(1)
+      expect(rows[0].status).toBe('warning')
+      expectActor(rows[0], { portalId: 'portal-b' })
+      expect(rows[0].details).toMatchObject({ desktopId: 'd1', otherDesktopId: 'd2', fingerprint: FP1 })
+      // The same fingerprint again pins nothing: no second warning.
+      expect((await call(hostKey, 's1', { fingerprint: FP1 })).status).toBe(204)
+      expect(await auditRows('vdi.desktop.host_key_shared')).toHaveLength(1)
+    })
+
+    it('writes no shared warning when the same fingerprint is pinned only in another pool', async () => {
+      await pool({ id: 'p2', name: 'other', namePattern: 'vdi-other-{n}' })
+      await prismaTest.vdiDesktop.create({ data: { id: 'd9', poolId: 'p2', vmid: 28699, node: 'pve1', name: 'vdi-other-1', state: 'ready', sshHostKey: FP1 } as any })
+      await open('s1', 'alice')
+      expect((await call(hostKey, 's1', { fingerprint: FP1 })).status).toBe(204)
+      expect(await auditRows('vdi.desktop.host_key_shared')).toHaveLength(0)
     })
 
     it('answers 400 invalid_input for a malformed fingerprint', async () => {

@@ -69,7 +69,7 @@ export interface OriginMatchOptions {
 function originMatchesHost(origin: URL, hostHeader: string, options: OriginMatchOptions): boolean {
   const host = parseHost(hostHeader)
 
-  if (!host || host.hostname !== origin.hostname.toLowerCase()) return false
+  if (host?.hostname !== origin.hostname.toLowerCase()) return false
   if (host.port === null) return options.portlessHostAnyPort === true || origin.port === ''
   const defaultPort = origin.protocol === 'https:' ? '443' : '80'
 

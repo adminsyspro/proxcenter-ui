@@ -99,9 +99,16 @@ const PLAIN_WORD = /^[A-Za-z0-9._-]+$/
  * "_" and "-" are kept, so the name needs no quoting in any shell.
  */
 export function relayKubeconfigFileName(clusterName: string): string {
-  const plain = clusterName.replaceAll(/[^A-Za-z0-9._-]+/g, '-').replaceAll(/^[-.]+|[-.]+$/g, '')
+  const kept = clusterName.replaceAll(/[^A-Za-z0-9._-]+/g, '-')
+  // Without a leading or trailing "-" or ".": not an option to kubectl, not a hidden file.
+  const edge = (i: number) => kept[i] === '-' || kept[i] === '.'
+  let start = 0
+  let end = kept.length
 
-  return `${plain || 'cluster'}-proxcenter.kubeconfig`
+  while (start < end && edge(start)) start++
+  while (end > start && edge(end - 1)) end--
+
+  return `${kept.slice(start, end) || 'cluster'}-proxcenter.kubeconfig`
 }
 
 /**

@@ -330,6 +330,9 @@ export const createCustomImageSchema = z.object({
   sourceType: z.enum(['url', 'volume']),
   downloadUrl: z.string().url().nullable().optional(),
   checksumUrl: z.string().url().nullable().optional(),
+  // Only for an internal server with a self-signed certificate: the node then
+  // downloads the image without verifying who answers.
+  insecureTls: z.boolean().default(false),
   volumeId: z.string().max(200).nullable().optional(),
   sourceConnectionId: z.string().min(1).max(200).nullable().optional(),
   sourceNode: z.string().min(1).max(200).nullable().optional(),
@@ -373,6 +376,7 @@ export const updateCustomImageSchema = z.object({
   sourceType: z.enum(['url', 'volume']).optional(),
   downloadUrl: z.string().url().nullable().optional(),
   checksumUrl: z.string().url().nullable().optional(),
+  insecureTls: z.boolean().optional(),
   volumeId: z.string().max(200).nullable().optional(),
   sourceConnectionId: z.string().min(1).max(200).nullable().optional(),
   sourceNode: z.string().min(1).max(200).nullable().optional(),

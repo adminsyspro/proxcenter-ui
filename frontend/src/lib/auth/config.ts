@@ -286,7 +286,7 @@ export const authOptions: NextAuthOptions = {
           }
           const { verifyTotpOrRecovery } = await import("@/lib/auth/verify-second-factor")
           // The floor in totpThrottle refuses the code outright after too many
-          // wrong ones, whatever the (default off) lockout policy says. Both
+          // wrong ones, whatever the lockout policy says. Both
           // outcomes get the wrong-code answer and count against the policy.
           const outcome = await withTotpThrottle(user.id, "login", () =>
             verifyTotpOrRecovery(user.id, credentials.totpCode, null),

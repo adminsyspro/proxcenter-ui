@@ -211,6 +211,9 @@ model CustomImage {
   sourceType        String   @default("url") @map("source_type") // "url" or "volume"
   downloadUrl       String?  @map("download_url")
   checksumUrl       String?  @map("checksum_url")
+  // The node downloads this image without verifying the server certificate.
+  // Off unless the administrator asks for it (self-signed internal mirror).
+  insecureTls       Boolean  @default(false) @map("insecure_tls")
   volumeId          String?  @map("volume_id") // e.g. "local:import/golden-ubuntu.qcow2"
   sourceConnectionId String? @map("source_connection_id")
   sourceNode        String?  @map("source_node")
@@ -1688,7 +1691,9 @@ model SecurityPolicy {
   passwordRequireSpecial      Boolean  @default(false) @map("password_require_special")
   sessionTimeoutMinutes       Int      @default(43200) @map("session_timeout_minutes")
   sessionMaxConcurrent        Int      @default(0) @map("session_max_concurrent")
-  loginMaxFailedAttempts      Int      @default(0) @map("login_max_failed_attempts")
+  // On by default: 5 wrong passwords lock the account for the lockout
+  // duration. 0 turns the account lockout off.
+  loginMaxFailedAttempts      Int      @default(5) @map("login_max_failed_attempts")
   loginLockoutDurationMinutes Int      @default(15) @map("login_lockout_duration_minutes")
   // Per source IP threshold, 0 = no IP lockout. The client IP is read from
   // X-Forwarded-For, trusting the last loginTrustedProxies hops only.

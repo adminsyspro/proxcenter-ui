@@ -5,8 +5,10 @@ import { useLocale, useTranslations } from 'next-intl'
 import {
   Box,
   Button,
-  TextField,
+  FormControlLabel,
   InputAdornment,
+  Switch,
+  TextField,
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,
@@ -214,6 +216,28 @@ export default function ImageCatalogTab({ onDeploy }: ImageCatalogTabProps) {
     }
   }
 
+  // Provider setting: nodes that sit behind a proxy re-signing TLS cannot
+  // verify the image servers. The switch is optimistic and rolls back when
+  // the save fails.
+  const handleNodeTlsVerify = async (verify: boolean) => {
+    const previous = meta
+    setMeta(m => (m ? { ...m, nodeTlsVerify: verify } : m))
+    try {
+      const res = await fetch('/api/v1/templates/catalog/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nodeTlsVerify: verify }),
+      })
+      if (!res.ok) {
+        const json = await res.json().catch(() => null)
+        throw new Error(json?.error || `HTTP ${res.status}`)
+      }
+    } catch (e: any) {
+      setMeta(previous)
+      showToast(t('templates.catalog.nodeTlsVerifyFailed', { error: e?.message || String(e) }), 'error')
+    }
+  }
+
   const formatCheckedAt = (iso: string) => {
     const d = new Date(iso)
     return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(locale)
@@ -324,6 +348,22 @@ export default function ImageCatalogTab({ onDeploy }: ImageCatalogTabProps) {
             <Typography variant="caption" color="text.secondary" component="span">
               {statusText}
             </Typography>
+          )}
+          {canRefresh && meta && (
+            <Tooltip title={t('templates.catalog.nodeTlsVerifyHelp')}>
+              <FormControlLabel
+                sx={{ mr: 0 }}
+                control={
+                  <Switch
+                    size="small"
+                    color={meta.nodeTlsVerify === false ? 'warning' : 'primary'}
+                    checked={meta.nodeTlsVerify !== false}
+                    onChange={e => handleNodeTlsVerify(e.target.checked)}
+                  />
+                }
+                label={<Typography variant="caption">{t('templates.catalog.nodeTlsVerify')}</Typography>}
+              />
+            </Tooltip>
           )}
           {canRefresh && (
             // describeChild keeps the button's accessible name on its label;

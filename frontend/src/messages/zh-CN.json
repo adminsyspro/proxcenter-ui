@@ -8077,6 +8077,11 @@
       "vendorLabel": "供应商",
       "downloadUrl": "下载 URL",
       "checksumUrl": "校验和 URL（可选）",
+      "insecureTls": "不验证服务器证书",
+      "insecureTlsHelp": "仅用于使用自签名证书的内部服务器。此时节点下载镜像时不会核实应答方的身份。",
+      "nodeTlsVerify": "节点验证镜像服务器",
+      "nodeTlsVerifyHelp": "关闭：节点下载目录镜像时不验证服务器证书，适用于代理会重新签发 TLS 的站点。仍然要求供应商发布的校验和。",
+      "nodeTlsVerifyFailed": "无法保存设置：{error}",
       "volumeIdLabel": "卷 ID",
       "volumeIdHelp": "PVE 卷 ID（例如 local:import/my-image.qcow2）",
       "noVolumes": "此存储上未找到镜像文件。",
@@ -20769,5 +20774,22 @@
   "demoMode": {
     "banner": "演示模式：显示的数据为模拟数据，操作为只读。",
     "actionDisabled": "此操作在演示模式下已禁用"
+  },
+  "signInProtection": {
+    "button": "登录保护",
+    "title": "登录保护",
+    "intro": "密码输错次数过多后，账户会被暂时锁定。用户看到的提示与密码错误时相同。",
+    "maxAttempts": "锁定前的失败次数",
+    "maxAttemptsHelp": "0 表示关闭锁定",
+    "duration": "锁定时长（分钟）",
+    "durationHelp": "超过该时间后账户自动解锁",
+    "offWarning": "锁定已关闭：密码可以无限次尝试。",
+    "saved": "登录保护已保存",
+    "saveFailed": "无法保存：{error}",
+    "loadFailed": "无法读取当前设置：{error}",
+    "lockedUntil": "锁定至 {time}",
+    "unlock": "解锁",
+    "unlocked": "{account} 可以重新登录",
+    "unlockFailed": "无法解锁：{error}"
   }
 }

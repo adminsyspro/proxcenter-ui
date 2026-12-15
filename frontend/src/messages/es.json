@@ -8077,6 +8077,11 @@
       "vendorLabel": "Proveedor",
       "downloadUrl": "URL de descarga",
       "checksumUrl": "URL de checksum (opcional)",
+      "insecureTls": "No verificar el certificado del servidor",
+      "insecureTlsHelp": "Solo para un servidor interno con certificado autofirmado. El nodo descarga entonces la imagen sin comprobar quién responde.",
+      "nodeTlsVerify": "Los nodos verifican los servidores de imágenes",
+      "nodeTlsVerifyHelp": "Desactivado: los nodos descargan las imágenes del catálogo sin verificar el certificado del servidor, para un sitio cuyo proxy vuelve a firmar el TLS. La suma de comprobación publicada por el proveedor se sigue exigiendo.",
+      "nodeTlsVerifyFailed": "No se pudo guardar el ajuste: {error}",
       "volumeIdLabel": "ID de volumen",
       "volumeIdHelp": "ID de volumen PVE (p. ej., local:import/my-image.qcow2)",
       "noVolumes": "No se han encontrado archivos de imagen en este almacenamiento.",
@@ -20768,5 +20773,22 @@
   "demoMode": {
     "banner": "Modo demo: los datos mostrados son simulados y las acciones son de solo lectura.",
     "actionDisabled": "Esta acción está desactivada en modo demo"
+  },
+  "signInProtection": {
+    "button": "Protección de inicio de sesión",
+    "title": "Protección de inicio de sesión",
+    "intro": "Tras demasiadas contraseñas incorrectas, la cuenta se bloquea un tiempo. La persona ve el mismo mensaje que con una contraseña incorrecta.",
+    "maxAttempts": "Intentos fallidos antes del bloqueo",
+    "maxAttemptsHelp": "0 desactiva el bloqueo",
+    "duration": "Duración del bloqueo (minutos)",
+    "durationHelp": "La cuenta se desbloquea sola pasado este tiempo",
+    "offWarning": "El bloqueo está desactivado: se pueden probar contraseñas sin límite.",
+    "saved": "Protección de inicio de sesión guardada",
+    "saveFailed": "No se pudo guardar: {error}",
+    "loadFailed": "No se pudieron leer los ajustes: {error}",
+    "lockedUntil": "Bloqueada hasta las {time}",
+    "unlock": "Desbloquear",
+    "unlocked": "{account} puede volver a iniciar sesión",
+    "unlockFailed": "No se pudo desbloquear: {error}"
   }
 }

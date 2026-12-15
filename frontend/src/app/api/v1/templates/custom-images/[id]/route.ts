@@ -72,7 +72,7 @@ async function handlePut(req: Request, ctx: Ctx) {
     } else {
       // Setting or changing the URL a node will fetch: refused to a vDC tenant
       // like at creation. A metadata edit of an existing URL image goes through.
-      const urlTouched = ['sourceType', 'downloadUrl'].some(key => (body as Record<string, unknown>)[key] !== undefined)
+      const urlTouched = ['sourceType', 'downloadUrl', 'insecureTls'].some(key => (body as Record<string, unknown>)[key] !== undefined)
       if (urlTouched && await isNodeUrlFetchRefused(tenantId)) {
         return NextResponse.json({ error: URL_IMAGE_REFUSED }, { status: 403 })
       }

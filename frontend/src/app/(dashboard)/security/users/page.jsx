@@ -49,6 +49,7 @@ import RevokeSingleSessionDialog from '@/components/security/RevokeSingleSession
 import RevokeEverySessionDialog from '@/components/security/RevokeEverySessionDialog'
 import { tooltipSlotProps } from '@/components/settings/ha/tooltipSlotProps'
 import { redirectToLoginOnce } from '@/hooks/useSWRFetch'
+import { AccountLockCell, SignInProtectionButton, useAccountLocks } from '@/components/security/SignInProtection'
 import { assignmentOrigin, summarizeUserRoles } from '@/lib/rbac/userRoleSummary'
 
 /* --------------------------------
@@ -1264,7 +1265,7 @@ function AdminSessionsTab({ t }) {
                 caller's own — mark it the way the profile card marks its current
                 session, so a revoke click here is never a surprise. */}
             {params.row.current && (
-              <Chip label={t('sessions.currentChip')} size='small' color='success' />
+              <Chip label={t('sessions.currentChip')} size='small' color='success' variant='outlined' sx={{ height: 20, fontSize: 11 }} />
             )}
           </Box>
         ),
@@ -1397,8 +1398,8 @@ function AdminSessionsTab({ t }) {
             loading={isLoading}
             pageSizeOptions={[10, 25, 50]}
             disableRowSelectionOnClick
-            rowHeight={52}
-            columnHeaderHeight={40}
+            rowHeight={36}
+            columnHeaderHeight={36}
             sx={{
               border: 'none',
               '& .MuiDataGrid-cell': {
@@ -1449,7 +1450,11 @@ export default function UsersPage() {
   const { data: session } = useSession()
   const t = useTranslations()
   const { hasFeature } = useLicense()
-  const { isAdmin } = useRBAC()
+  const { isAdmin, hasPermission } = useRBAC()
+  // The lock of an account and the lockout thresholds live in the security
+  // policies: the same right as the Compliance page, in every edition.
+  const canManageLockout = hasPermission('admin.compliance')
+  const { locks: accountLocks, refresh: refreshAccountLocks } = useAccountLocks(canManageLockout)
   const showRbac = hasFeature(Features.RBAC)
   const showTenants = hasFeature(Features.MULTI_TENANCY)
   // Cross-tenant management (list every user, edit memberships from the
@@ -1733,15 +1738,22 @@ return () => setPageInfo('', '', '')
       {
         field: 'enabled',
         headerName: t('common.status'),
-        width: 100,
-        renderCell: params => (
-          <Chip
-            size='small'
-            label={params.row.enabled ? t('common.active') : t('common.inactive')}
-            color={params.row.enabled ? 'success' : 'default'}
-            variant='outlined'
-          />
-        ),
+        // Wider only while an account is locked: the lock and its button
+        // replace the status chip on that row.
+        width: accountLocks.size > 0 ? 230 : 100,
+        renderCell: params => {
+          const lock = accountLocks.get(String(params.row.email || '').toLowerCase())
+          if (lock) return <AccountLockCell lock={lock} onUnlocked={() => refreshAccountLocks()} />
+
+          return (
+            <Chip
+              size='small'
+              label={params.row.enabled ? t('common.active') : t('common.inactive')}
+              color={params.row.enabled ? 'success' : 'default'}
+              variant='outlined'
+            />
+          )
+        },
       },
       {
         field: 'last_login_at',
@@ -1841,18 +1853,27 @@ return () => setPageInfo('', '', '')
         ),
       },
     ],
-    [t, showRbac, showTenants, session?.user?.id, handleDisable2FA, handleRequire2FA, handleClearRequire2FA]
+    [t, showRbac, showTenants, session?.user?.id, handleDisable2FA, handleRequire2FA, handleClearRequire2FA, accountLocks, refreshAccountLocks]
   )
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1 }}>
       <Card variant='outlined' sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-        <Tabs value={effectiveTab} onChange={(e, v) => setActiveTab(v)} sx={{ borderBottom: 1, borderColor: 'divider' }}>
-          <Tab label={t('navigation.users')} icon={<i className='ri-user-line' />} iconPosition='start' />
-          {isAdmin && (
-            <Tab label={t('sessions.adminAllTab')} icon={<i className='ri-device-line' />} iconPosition='start' />
+        <Box sx={{ display: 'flex', alignItems: 'center', borderBottom: 1, borderColor: 'divider' }}>
+          <Tabs value={effectiveTab} onChange={(e, v) => setActiveTab(v)} sx={{ flex: 1 }}>
+            <Tab label={t('navigation.users')} icon={<i className='ri-user-line' />} iconPosition='start' />
+            {isAdmin && (
+              <Tab label={t('sessions.adminAllTab')} icon={<i className='ri-device-line' />} iconPosition='start' />
+            )}
+          </Tabs>
+          {/* Sign-in protection: the thresholds are one row for the whole
+              installation, so the icon only shows in the provider view. */}
+          {canManageLockout && isInDefaultTenant && (
+            <Box sx={{ pr: 1.5 }}>
+              <SignInProtectionButton />
+            </Box>
           )}
-        </Tabs>
+        </Box>
 
         <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
           {effectiveTab === 0 && (

@@ -98,6 +98,8 @@ export interface CatalogMeta {
   /** Mirror URL, null for a tenant: it can carry a token or internal topology. */
   url: string | null
   autoUpdate: boolean
+  /** False when the provider let the nodes download catalog images without verifying the server certificate. */
+  nodeTlsVerify: boolean
 }
 
 export interface CatalogDiff {

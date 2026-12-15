@@ -8071,6 +8071,11 @@
       "vendorLabel": "Hersteller",
       "downloadUrl": "herunterladen URL",
       "checksumUrl": "Prüfsummen-URL (optional)",
+      "insecureTls": "Serverzertifikat nicht prüfen",
+      "insecureTlsHelp": "Nur für einen internen Server mit selbstsigniertem Zertifikat. Der Knoten lädt das Image dann herunter, ohne zu prüfen, wer antwortet.",
+      "nodeTlsVerify": "Knoten prüfen die Image-Server",
+      "nodeTlsVerifyHelp": "Aus: Die Knoten laden Katalog-Images herunter, ohne das Serverzertifikat zu prüfen, für Standorte, deren Proxy TLS neu signiert. Die vom Hersteller veröffentlichte Prüfsumme wird weiterhin verlangt.",
+      "nodeTlsVerifyFailed": "Einstellung konnte nicht gespeichert werden: {error}",
       "volumeIdLabel": "Volume-ID",
       "volumeIdHelp": "PVE volume ID (e.g. Lokal:import/my-image.qcow2)",
       "noVolumes": "Keine Image-Dateien auf diesem Storage gefunden.",
@@ -20353,5 +20358,22 @@
   "demoMode": {
     "banner": "Demo-Modus: Die angezeigten Daten sind simuliert, Aktionen sind schreibgeschützt.",
     "actionDisabled": "Diese Aktion ist im Demo-Modus deaktiviert"
+  },
+  "signInProtection": {
+    "button": "Anmeldeschutz",
+    "title": "Anmeldeschutz",
+    "intro": "Nach zu vielen falschen Passwörtern wird ein Konto vorübergehend gesperrt. Die Person sieht dieselbe Meldung wie bei einem falschen Passwort.",
+    "maxAttempts": "Fehlversuche bis zur Sperre",
+    "maxAttemptsHelp": "0 schaltet die Sperre aus",
+    "duration": "Dauer der Sperre (Minuten)",
+    "durationHelp": "Das Konto wird nach dieser Zeit von selbst entsperrt",
+    "offWarning": "Die Sperre ist aus: Passwörter können unbegrenzt ausprobiert werden.",
+    "saved": "Anmeldeschutz gespeichert",
+    "saveFailed": "Speichern nicht möglich: {error}",
+    "loadFailed": "Einstellungen konnten nicht gelesen werden: {error}",
+    "lockedUntil": "Gesperrt bis {time}",
+    "unlock": "Entsperren",
+    "unlocked": "{account} kann sich wieder anmelden",
+    "unlockFailed": "Entsperren nicht möglich: {error}"
   }
 }

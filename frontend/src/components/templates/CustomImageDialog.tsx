@@ -6,12 +6,15 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   FormControl,
+  FormControlLabel,
+  FormHelperText,
   IconButton,
   InputLabel,
   MenuItem,
@@ -50,6 +53,7 @@ export default function CustomImageDialog({ open, onClose, editData }: CustomIma
   const [sourceType, setSourceType] = useState<'url' | 'volume'>('url')
   const [downloadUrl, setDownloadUrl] = useState('')
   const [checksumUrl, setChecksumUrl] = useState('')
+  const [insecureTls, setInsecureTls] = useState(false)
   const [source, setSource] = useState<VolumeLocation>({ connectionId: '', node: '', volumeId: '' })
   // Copies of the same image on other clusters (#44), deployable there too.
   const [extraLocations, setExtraLocations] = useState<VolumeLocation[]>([])
@@ -92,6 +96,7 @@ export default function CustomImageDialog({ open, onClose, editData }: CustomIma
       setSourceType(editData.sourceType || 'url')
       setDownloadUrl(editData.downloadUrl || '')
       setChecksumUrl(editData.checksumUrl || '')
+      setInsecureTls(!!editData.insecureTls)
       setDefaultDiskSize(editData.defaultDiskSize || '20G')
       setMinMemory(editData.minMemory || 512)
       setRecommendedMemory(editData.recommendedMemory || 2048)
@@ -110,6 +115,7 @@ export default function CustomImageDialog({ open, onClose, editData }: CustomIma
       setSourceType('url')
       setDownloadUrl('')
       setChecksumUrl('')
+      setInsecureTls(false)
       setDefaultDiskSize('20G')
       setMinMemory(512)
       setRecommendedMemory(2048)
@@ -143,6 +149,7 @@ export default function CustomImageDialog({ open, onClose, editData }: CustomIma
       name, vendor, version, arch, format, sourceType,
       downloadUrl: sourceType === 'url' ? downloadUrl : null,
       checksumUrl: sourceType === 'url' && checksumUrl ? checksumUrl : null,
+      insecureTls: sourceType === 'url' && /^https:/i.test(downloadUrl) && insecureTls,
       volumeId: sourceType === 'volume' ? source.volumeId : null,
       sourceConnectionId: sourceType === 'volume' ? source.connectionId : null,
       sourceNode: sourceType === 'volume' ? source.node : null,
@@ -175,7 +182,7 @@ export default function CustomImageDialog({ open, onClose, editData }: CustomIma
       setSaving(false)
     }
   }, [
-    name, vendor, version, arch, format, sourceType, downloadUrl, checksumUrl,
+    name, vendor, version, arch, format, sourceType, downloadUrl, checksumUrl, insecureTls,
     source, extraLocations, defaultDiskSize, minMemory, recommendedMemory, minCores,
     recommendedCores, ostype, tags, isEdit, editData, onClose, isShared, grantTenantIds, isProviderTenant,
   ])
@@ -270,6 +277,15 @@ export default function CustomImageDialog({ open, onClose, editData }: CustomIma
                 fullWidth
                 placeholder="https://example.com/images/SHA256SUMS"
               />
+              {/^https:/i.test(downloadUrl) && (
+                <Box>
+                  <FormControlLabel
+                    control={<Checkbox size="small" checked={insecureTls} onChange={e => setInsecureTls(e.target.checked)} />}
+                    label={t('templates.catalog.insecureTls')}
+                  />
+                  <FormHelperText sx={{ mt: 0, ml: 3.75 }}>{t('templates.catalog.insecureTlsHelp')}</FormHelperText>
+                </Box>
+              )}
             </Stack>
           )}
 

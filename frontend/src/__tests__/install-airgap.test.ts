@@ -326,8 +326,11 @@ describe('install', () => {
     expect(env.REGISTRY).toBeUndefined()
 
     const yaml = readFileSync(join(sb.installDir, 'config', 'orchestrator.yaml'), 'utf8')
-    expect(yaml).toContain(`app_secret: "${env.APP_SECRET}"`)
-    expect(yaml).toContain('key: ""')
+    // No secret in a file every user of the host can read: the compose file
+    // passes them to the orchestrator from .env.
+    for (const k of ['APP_SECRET', 'NEXTAUTH_SECRET', 'ORCHESTRATOR_API_KEY', 'POSTGRES_PASSWORD']) expect(yaml, k).not.toContain(env[k])
+    expect(yaml).not.toMatch(/^\s*(app_secret|dsn|key):/m)
+    expect(yaml).toContain('driver: postgres')
     const mode = (statSync(join(sb.installDir, 'config', 'orchestrator.yaml')).mode & 0o777).toString(8)
     expect(mode).toBe('644')
     expect((statSync(join(sb.installDir, '.env')).mode & 0o777).toString(8)).toBe('600')
@@ -379,7 +382,7 @@ describe('install', () => {
     const env = readEnvFile(join(sb.installDir, '.env'))
     expect(env.LICENSE_KEY).toBe('')
     const yaml = readFileSync(join(sb.installDir, 'config', 'orchestrator.yaml'), 'utf8')
-    expect(yaml).toContain('key: ""')
+    expect(yaml).not.toMatch(/^\s*key:/m)
 
     expect(r.stdout).toMatch(new RegExp(`License file copied from.*${keyPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*imports it at its first start`))
     // The invoked arguments are on record (the path, never the key's content).
@@ -654,6 +657,66 @@ describe('upgrade', () => {
     const stripChanging = (s: string) => s.split('\n').filter(l => l !== '' &&
       !/^(VERSION=|ORCHESTRATOR_API_KEY=|PROXCENTER_OFFLINE=|TEMPLATE_CATALOG_AUTO_UPDATE=|PROXCENTER_HOST_IPS=|# (Orchestrator|Postgres|Air-gapped site))/.test(l))
     expect(stripChanging(readFileSync(join(sb.installDir, '.env'), 'utf8'))).toEqual(stripChanging(beforeRaw))
+  })
+
+  describe('orchestrator.yaml left by an earlier installer', () => {
+    const yamlPath = () => join(sb.installDir, 'config', 'orchestrator.yaml')
+    function oldYaml(appSecret: string) {
+      mkdirSync(join(sb.installDir, 'config'), { recursive: true })
+      writeFileSync(yamlPath(), [
+        'api:', '  address: ":8080"', '',
+        'database:', '  driver: postgres',
+        `  dsn: "postgres://proxcenter:${'c'.repeat(48)}@postgres:5432/proxcenter?sslmode=disable"`, '',
+        'proxmox:', '  # Must match APP_SECRET from .env', `  app_secret: "${appSecret}"`, '  shared_data_path: /app/shared_data', '',
+        'license:', '  portal:', '    url: "https://portal.example"', '',
+      ].join('\n'), { mode: 0o644 })
+    }
+    const upgrade = () => {
+      const bdir = makeFakeBundle(sb, { edition: 'enterprise', version: '1.4.10' })
+      return runAirgap(sb, ['upgrade', '--install-dir', sb.installDir, '--health-timeout', '5'], bdir)
+    }
+
+    it('loses its APP_SECRET and its Postgres password, and keeps every other line', () => {
+      installedEnv('ORCHESTRATOR_API_KEY=' + 'd'.repeat(64))
+      oldYaml('a'.repeat(64))
+      const r = upgrade()
+      expect(r.status, r.stdout + r.stderr).toBe(0)
+      const yaml = readFileSync(yamlPath(), 'utf8')
+      expect(yaml).not.toContain('a'.repeat(64))
+      expect(yaml).not.toContain('c'.repeat(48))
+      expect(yaml).not.toMatch(/^\s*(app_secret|dsn):/m)
+      expect(yaml).not.toContain('Must match APP_SECRET')
+      expect(yaml).toContain('driver: postgres')
+      expect(yaml).toContain('shared_data_path: /app/shared_data')
+      expect(yaml).toContain('url: "https://portal.example"')
+      expect(r.stdout).toContain('Removed APP_SECRET from config/orchestrator.yaml')
+      // .env still holds them, untouched.
+      const env = readEnvFile(join(sb.installDir, '.env'))
+      expect(env.APP_SECRET).toBe('a'.repeat(64))
+      expect(env.POSTGRES_PASSWORD).toBe('c'.repeat(48))
+    })
+
+    it('keeps an app_secret that differs from .env and says so', () => {
+      installedEnv('ORCHESTRATOR_API_KEY=' + 'd'.repeat(64))
+      oldYaml('e'.repeat(64))
+      const r = upgrade()
+      expect(r.status, r.stdout + r.stderr).toBe(0)
+      const yaml = readFileSync(yamlPath(), 'utf8')
+      expect(yaml).toContain(`app_secret: "${'e'.repeat(64)}"`)
+      expect(r.stdout).toContain('differs from APP_SECRET in .env')
+      expect(yaml).not.toContain('c'.repeat(48))
+    })
+
+    it('leaves a file without secrets byte-identical', () => {
+      installedEnv('ORCHESTRATOR_API_KEY=' + 'd'.repeat(64))
+      mkdirSync(join(sb.installDir, 'config'), { recursive: true })
+      const clean = 'api:\n  address: ":8080"\ndatabase:\n  driver: postgres\nproxmox:\n  shared_data_path: /app/shared_data\n'
+      writeFileSync(yamlPath(), clean)
+      const r = upgrade()
+      expect(r.status, r.stdout + r.stderr).toBe(0)
+      expect(readFileSync(yamlPath(), 'utf8')).toBe(clean)
+      expect(r.stdout).not.toContain('config/orchestrator.yaml')
+    })
   })
 
   it('refuses on a converted HA node (docker-compose.ha.yml present), before touching anything', () => {

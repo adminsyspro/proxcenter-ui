@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-06",
+  "updatedAt": "2026-12-14",
   "vendors": [
     {
       "id": "ubuntu",
@@ -373,8 +373,8 @@
       "version": "16.1",
       "arch": "x86_64",
       "format": "qcow2",
-      "downloadUrl": "https://download.opensuse.org/distribution/leap/16.1/appliances/Leap-16.1-Minimal-VM.x86_64-Cloud-Build2.16.qcow2",
-      "checksumUrl": "https://download.opensuse.org/distribution/leap/16.1/appliances/Leap-16.1-Minimal-VM.x86_64-Cloud-Build2.16.qcow2.sha256",
+      "downloadUrl": "https://download.opensuse.org/distribution/leap/16.1/appliances/Leap-16.1-Minimal-VM.x86_64-Cloud.qcow2",
+      "checksumUrl": "https://download.opensuse.org/distribution/leap/16.1/appliances/Leap-16.1-Minimal-VM.x86_64-Cloud.qcow2.sha256",
       "defaultDiskSize": "20G",
       "minMemory": 1024,
       "recommendedMemory": 2048,
@@ -386,7 +386,7 @@
         "enterprise"
       ],
       "logoIcon": "ri-suse-fill",
-      "notes": "Leap 16 dropped the openSUSE- prefix and the stable alias: the file name carries a build number (Build2.16) that changes on every republish, so this URL has to be bumped. The directory listing is JavaScript only, read it with ?jsontable."
+      "notes": "Leap 16 dropped the openSUSE- prefix. The stable alias (no build number) is back since Build3: it follows every republish, and its .sha256 lists the alias name. The directory listing is JavaScript only, read it with ?jsontable."
     },
     {
       "slug": "opensuse-leap-156",
@@ -396,7 +396,7 @@
       "arch": "x86_64",
       "format": "qcow2",
       "downloadUrl": "https://download.opensuse.org/distribution/leap/15.6/appliances/openSUSE-Leap-15.6-Minimal-VM.x86_64-Cloud.qcow2",
-      "checksumUrl": null,
+      "checksumUrl": "https://download.opensuse.org/distribution/leap/15.6/appliances/openSUSE-Leap-15.6-Minimal-VM.x86_64-Cloud.qcow2.sha256",
       "defaultDiskSize": "20G",
       "minMemory": 1024,
       "recommendedMemory": 2048,
@@ -439,7 +439,7 @@
       "arch": "x86_64",
       "format": "qcow2",
       "downloadUrl": "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/cloud/nocloud_alpine-3.21.0-x86_64-bios-cloudinit-r0.qcow2",
-      "checksumUrl": null,
+      "checksumUrl": "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/cloud/nocloud_alpine-3.21.0-x86_64-bios-cloudinit-r0.qcow2.sha512",
       "defaultDiskSize": "5G",
       "minMemory": 256,
       "recommendedMemory": 512,

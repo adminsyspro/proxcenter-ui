@@ -195,7 +195,7 @@ export default function SessionsCard() {
                           </Typography>
                         </Tooltip>
                         {row.current && (
-                          <Chip label={t('sessions.currentChip')} size='small' color='success' />
+                          <Chip label={t('sessions.currentChip')} size='small' color='success' variant='outlined' sx={{ height: 20, fontSize: 11 }} />
                         )}
                       </Box>
                       <Typography variant='caption' color='text.secondary' display='block'>

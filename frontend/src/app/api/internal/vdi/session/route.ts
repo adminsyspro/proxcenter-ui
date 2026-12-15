@@ -5,8 +5,9 @@
 // The heartbeat answer names the reported sessions already ended, with their
 // end reason (`ended: [{ id, reason }]`): ws-proxy closes a stream it still
 // holds at its next heartbeat (60 s at most), in 4409 when the session was
-// replaced or disconnected (through another replica, HA), in 1012 otherwise
-// (e.g. lost while Next was unreachable: the portal reconnects).
+// replaced or disconnected (through another replica, HA), in 4410 when it was
+// signed out of Windows (`logged_off`), in 1012 otherwise (e.g. lost while
+// Next was unreachable: the portal reconnects). See closeCodeFor in ws-proxy.js.
 import { NextResponse } from "next/server"
 import { z } from "zod"
 

@@ -24,7 +24,7 @@ import { auditVdiPortal } from '@/lib/vdi/broker/audit'
 import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError, readBody } from '@/lib/vdi/broker/http'
 import { ConnectRequest } from '@/lib/vdi/broker/schemas'
-import { desktopAddress } from '@/lib/vdi/desktopAddress'
+import { waitForDesktopAddress } from '@/lib/vdi/desktopAddress'
 import { entitledPools } from '@/lib/vdi/entitlements'
 import { logVdiFailure } from '@/lib/vdi/log'
 import { readGuests } from '@/lib/vdi/reconcilerRuntime'
@@ -77,9 +77,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   const node = guest?.node ?? desktop.node
   if (node !== desktop.node) await prisma.vdiDesktop.update({ where: { id: desktop.id }, data: { node } })
 
+  let startedNow = false
   if (guest?.status !== 'running') {
     // start: false is a console reconnecting: a desktop shut down from inside stays off.
     if (!start) return brokerError('desktop_off', 409)
+    startedNow = true
     try {
       const upid = await pveFetch<string>(conn, `/nodes/${encodeURIComponent(node)}/qemu/${desktop.vmid}/status/start`, {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: '',
@@ -106,7 +108,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   try {
     if (protocol === 'ssh') {
       // The portal dials the desktop itself: only say where.
-      const host = await desktopAddress(conn, node, desktop.vmid)
+      const host = await waitForDesktopAddress(conn, node, desktop.vmid, startedNow)
       if (!host) {
         await endVdiSession(session.id, 'unreachable', actor)
         return brokerError('desktop_unavailable', 409)

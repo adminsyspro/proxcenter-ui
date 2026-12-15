@@ -27,6 +27,16 @@ describe('desktopAddress', () => {
     expect(await desktopAddress(conn, 'pve1', 28601)).toBeNull()
   })
 
+  it('reads an IPv4-mapped IPv6 address as the IPv4 host', async () => {
+    m.pveFetch.mockResolvedValue({ result: [iface('eth0', '::ffff:10.0.0.1')] })
+    expect(await desktopAddress(conn, 'pve1', 28601)).toBe('10.0.0.1')
+  })
+
+  it('drops a scoped link-local address', async () => {
+    m.pveFetch.mockResolvedValue({ result: [iface('eth0', 'fe80::1%eth0')] })
+    expect(await desktopAddress(conn, 'pve1', 28601)).toBeNull()
+  })
+
   it('returns null on a PVE error', async () => {
     m.pveFetch.mockRejectedValue(new Error('PVE 500 agent not running'))
     expect(await desktopAddress(conn, 'pve1', 28601)).toBeNull()

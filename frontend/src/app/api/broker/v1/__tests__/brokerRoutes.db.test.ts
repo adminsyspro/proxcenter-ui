@@ -56,6 +56,7 @@ const { _resetPreviewBudget } = await import('@/lib/vdi/broker/previewBudget')
 const status = await import('../status/route')
 const resolve = await import('../me/resolve/route')
 const desktops = await import('../me/desktops/route')
+const addressModule = await import('@/lib/vdi/desktopAddress')
 const connect = await import('../me/pools/[poolId]/connect/route')
 const power = await import('../me/desktops/[desktopId]/power/route')
 const screenshot = await import('../me/desktops/[desktopId]/screenshot/route')
@@ -383,6 +384,50 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
       const sessions = await prismaTest.vdiSession.findMany({ where: { desktopId: 'd1' } })
       expect(sessions).toHaveLength(1)
       expect(sessions[0]).toMatchObject({ closeReason: 'unreachable', endedAt: expect.any(Date) })
+    })
+
+    describe('a desktop the request has to start', () => {
+      const sleep = vi.spyOn(addressModule._impl, 'sleep')
+      beforeEach(() => {
+        sleep.mockReset().mockResolvedValue(undefined)
+        guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
+      })
+      const agentReads = () => m.pveFetch.mock.calls.filter(c => String(c[1]).endsWith('/agent/network-get-interfaces')).length
+
+      it('polls the guest agent until it answers: the ticket on the third read', async () => {
+        m.pveFetch.mockImplementation(async (_c: any, path: string) => {
+          if (!path.endsWith('/agent/network-get-interfaces')) return 'UPID:pve1:start'
+          if (agentReads() < 3) throw new Error('PVE 500 QEMU guest agent is not running')
+          return agent('10.0.20.31')
+        })
+        const res = await go({ protocol: 'ssh', start: true })
+        expect(res.status).toBe(200)
+        expect((await res.json()).data.host).toBe('10.0.20.31')
+        expect(agentReads()).toBe(3)
+        expect(sleep).toHaveBeenCalledTimes(2)
+        expect(sleep).toHaveBeenCalledWith(2_000)
+      })
+
+      it('gives up after the limit: 409 desktop_unavailable and the session ended unreachable', async () => {
+        m.pveFetch.mockImplementation(async (_c: any, path: string) => {
+          if (!path.endsWith('/agent/network-get-interfaces')) return 'UPID:pve1:start'
+          throw new Error('PVE 500 QEMU guest agent is not running')
+        })
+        const res = await go({ protocol: 'ssh', start: true })
+        expect(res.status).toBe(409)
+        expect(await res.json()).toEqual({ error: 'desktop_unavailable' })
+        expect(sleep.mock.calls.length * 2_000).toBe(24_000)
+        expect(await prismaTest.vdiSession.findFirstOrThrow({ where: { desktopId: 'd1' } })).toMatchObject({ closeReason: 'unreachable' })
+      })
+
+      it('reads once on a desktop that was already running', async () => {
+        running()
+        m.pveFetch.mockRejectedValue(new Error('PVE 500 QEMU guest agent is not running'))
+        const res = await go({ protocol: 'ssh', start: true })
+        expect(res.status).toBe(409)
+        expect(agentReads()).toBe(1)
+        expect(sleep).not.toHaveBeenCalled()
+      })
     })
 
     it('a takeover ends the other open session replaced', async () => {

@@ -22,3 +22,25 @@ export async function desktopAddress(conn: PveConn, node: string, vmid: number):
     return null
   }
 }
+
+/** Between two reads of a desktop that has just been started, and how long to keep reading. */
+export const ADDRESS_POLL_INTERVAL_MS = 2_000
+export const ADDRESS_POLL_LIMIT_MS = 25_000
+
+/** Indirection for tests. */
+export const _impl = { sleep: (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)) }
+
+/**
+ * A desktop just powered on has no guest agent yet: read every
+ * ADDRESS_POLL_INTERVAL_MS until an address shows or ADDRESS_POLL_LIMIT_MS
+ * have passed. Otherwise one read.
+ */
+export async function waitForDesktopAddress(conn: PveConn, node: string, vmid: number, justStarted: boolean): Promise<string | null> {
+  let host = await desktopAddress(conn, node, vmid)
+  if (!justStarted) return host
+  for (let waited = 0; !host && waited + ADDRESS_POLL_INTERVAL_MS <= ADDRESS_POLL_LIMIT_MS; waited += ADDRESS_POLL_INTERVAL_MS) {
+    await _impl.sleep(ADDRESS_POLL_INTERVAL_MS)
+    host = await desktopAddress(conn, node, vmid)
+  }
+  return host
+}

@@ -20768,6 +20768,21 @@
         "load": "세션을 읽을 수 없습니다.",
         "end": "세션을 종료할 수 없습니다."
       }
+    },
+    "portAccess": {
+      "action": "포트 포워딩",
+      "relayOff": "이 클러스터에서 kubectl 릴레이가 꺼져 있으며 포트 포워딩은 릴레이를 통해 이루어집니다. 클러스터 관리자가 kubectl 액세스에서 켤 수 있습니다.",
+      "title": "{name} 포트 포워딩",
+      "remotePort": "{kind, select, service {Service} other {파드}} 포트",
+      "localPort": "로컬 포트",
+      "localPortHint": "내 워크스테이션의 localhost:{port}에서 접속",
+      "localPortInvalid": "1에서 65535 사이의 포트 번호를 입력하세요.",
+      "command": "워크스테이션에서 실행할 명령",
+      "copyCommand": "명령 복사",
+      "kubeconfig": "내 kubeconfig",
+      "kubeconfigNone": "이 클러스터에 대한 kubeconfig가 아직 없습니다.",
+      "kubeconfigGet": "내 kubeconfig 받기",
+      "how": "워크스테이션에 kubectl이 있어야 하며, ProxCenter가 발급한 kubeconfig를 명령에 표시된 이름으로 저장해야 합니다. 명령이 실행되는 동안 포트가 열려 있습니다. ProxCenter가 클러스터에서 사용자로 동작합니다. 모든 호출에서 권한을 확인하며 세션은 kubectl 세션에 표시됩니다."
     }
   },
   "demoMode": {

@@ -28,6 +28,20 @@ import { YamlApplyDialog } from './yaml/YamlApplyDialog'
 import { SubjectList } from './drawer/SubjectList'
 import { MetricsTab } from './metrics/MetricsTab'
 import type { WorkloadKind } from '@/lib/k8s/metrics/promql'
+import { forwardablePorts, isForwardableTarget, isForwardKind } from '@/lib/k8s/portForward'
+import { PortForwardDialog } from './portForward/PortForwardDialog'
+
+/**
+ * Port-forward, offered on a pod and on a Service: the cluster's name (the
+ * kubeconfig file the command names), whether its kubectl relay is on (the
+ * action is greyed, and says why, when it is off), and how to open the
+ * kubectl access where the kubeconfig is issued.
+ */
+export interface PortForwardOffer {
+  clusterName: string
+  relayEnabled: boolean
+  onOpenUserAccess: () => void
+}
 
 /** Kinds whose CPU and memory the Metrics tab can draw. */
 const METRIC_KINDS = new Set(['pod', 'deployment', 'statefulset', 'daemonset', 'job', 'cronjob'])
@@ -302,6 +316,7 @@ export function ResourceDrawer({
   onNamespaceChanged,
   onNamespaceDeleted,
   canDeleteNamespace,
+  portForward,
 }: {
   clusterId: string
   kind: KindDef
@@ -336,6 +351,8 @@ export function ResourceDrawer({
   /** A namespace was changed or deleted from its drawer. */
   onNamespaceChanged?: () => void
   onNamespaceDeleted?: () => void
+  /** Offers the port-forward command of a pod's or a Service's port (absent: not offered). */
+  portForward?: PortForwardOffer
 }) {
   const t = useTranslations('kubernetes.explorer')
   const tOps = useTranslations('kubernetes.node.ops')
@@ -343,10 +360,12 @@ export function ResourceDrawer({
   const tDrawer = useTranslations('kubernetes.explorer.drawer')
   const tWorkload = useTranslations('kubernetes.workload')
   const tMetrics = useTranslations('kubernetes.metrics')
+  const tPort = useTranslations('kubernetes.portAccess')
   const theme = useTheme()
   const [tab, setTab] = useState(0)
   const [compareOpen, setCompareOpen] = useState(false)
   const [yamlEditOpen, setYamlEditOpen] = useState(false)
+  const [portForwardOpen, setPortForwardOpen] = useState(false)
   const [detail, setDetail] = useState<GetResourceResult | null>(null)
   const [events, setEvents] = useState<EventsResult | null>(null)
   // Bumped after a node op so the detail refetches without resetting the tab.
@@ -358,6 +377,7 @@ export function ResourceDrawer({
 
   useEffect(() => {
     setTab(0)
+    setPortForwardOpen(false)
     setUnsched(item?.summary?.['unschedulable'] === 'true')
   }, [item])
 
@@ -449,6 +469,11 @@ export function ResourceDrawer({
     })
     : []
   const actions = canManage && onWorkloadAction ? actionsFor(kind.apiKind) : []
+  // The TCP ports kubectl can forward: a running pod's, a Service's (whose names the command can carry).
+  const forwardKind = isForwardKind(kind.apiKind) ? kind.apiKind : null
+  const forwardPorts = portForward && item && isForwardableTarget(item.namespace, item.name) && (forwardKind === 'service' || (forwardKind === 'pod' && podIsRunning({ ...item, summary })))
+    ? forwardablePorts(kind.apiKind, { containers, sections: d?.sections, summary })
+    : []
   const openRelated = (k: K8sResourceKind, name: string, namespace: string | undefined, uid = '', seed: Record<string, string> = {}) => {
     setTab(0)
     onOpenRelated?.(k, { kind: k, name, namespace: k === 'node' ? undefined : namespace, uid, createdAt: '', summary: seed })
@@ -510,7 +535,7 @@ export function ResourceDrawer({
             <Typography variant="caption" color="text.secondary">{item.namespace}</Typography>
           )}
 
-          {(isPod || actions.length > 0) && (
+          {(isPod || actions.length > 0 || forwardPorts.length > 0) && (
             <Box data-actions sx={{ ...SIDE_PANEL_ACTIONS, mt: 1 }}>
               {isPod && onPodAccess && podIsRunning({ ...item, summary }) && (
                 <>
@@ -532,6 +557,15 @@ export function ResourceDrawer({
                 <Button size="small" variant="outlined" color="inherit" startIcon={<i className="ri-file-list-3-line" />} onClick={() => setTab(3)}>
                   {t('tab.logs')}
                 </Button>
+              )}
+              {portForward && forwardPorts.length > 0 && (
+                <Tooltip title={portForward.relayEnabled ? '' : tPort('relayOff')}>
+                  <Box component="span" sx={{ flex: '1 1 0', minWidth: 'max-content', display: 'flex' }}>
+                    <Button size="small" variant="outlined" color="inherit" fullWidth disabled={!portForward.relayEnabled} startIcon={<i className="ri-plug-line" />} onClick={() => setPortForwardOpen(true)}>
+                      {tPort('action')}
+                    </Button>
+                  </Box>
+                </Tooltip>
               )}
               {actions.map((a) => (
                 <Button
@@ -558,6 +592,19 @@ export function ResourceDrawer({
               onUnschedulable={setUnsched}
               onMutated={handleNodeMutated}
               onOpenDrainDialog={onOpenDrainDialog!}
+            />
+          )}
+
+          {portForwardOpen && portForward && forwardKind && item.namespace && forwardPorts.length > 0 && (
+            <PortForwardDialog
+              clusterId={clusterId}
+              clusterName={portForward.clusterName}
+              kind={forwardKind}
+              namespace={item.namespace}
+              name={item.name}
+              ports={forwardPorts}
+              onClose={() => setPortForwardOpen(false)}
+              onOpenUserAccess={portForward.onOpenUserAccess}
             />
           )}
 

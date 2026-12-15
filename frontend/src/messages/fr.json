@@ -20783,6 +20783,21 @@
         "load": "Les sessions n'ont pas pu être lues.",
         "end": "La session n'a pas pu être terminée."
       }
+    },
+    "portAccess": {
+      "action": "Accéder au port",
+      "relayOff": "Le relais kubectl est désactivé pour ce cluster, et la redirection de port passe par lui. Un administrateur du cluster l'active dans l'accès kubectl.",
+      "title": "Accéder à un port de {name}",
+      "remotePort": "Port du {kind, select, service {Service} other {pod}}",
+      "localPort": "Port local",
+      "localPortHint": "Joignable sur votre poste à l'adresse localhost:{port}",
+      "localPortInvalid": "Un numéro de port de 1 à 65535.",
+      "command": "Commande à lancer sur votre poste",
+      "copyCommand": "Copier la commande",
+      "kubeconfig": "Votre kubeconfig",
+      "kubeconfigNone": "Vous n'avez pas encore de kubeconfig pour ce cluster.",
+      "kubeconfigGet": "Obtenir mon kubeconfig",
+      "how": "Il faut kubectl sur votre poste et le kubeconfig délivré par ProxCenter, enregistré sous le nom que donne la commande. Le port reste ouvert tant que la commande tourne. ProxCenter agit en votre nom dans le cluster : vos droits sont vérifiés à chaque appel et la session apparaît dans les sessions kubectl."
     }
   },
   "demoMode": {

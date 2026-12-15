@@ -76,6 +76,90 @@ const WS_MAX_PAYLOAD_BYTES = 1024 * 1024
  */
 const SPICE_PREAUTH_BUFFER_MAX_BYTES = 64 * 1024
 
+// ── Where a console WebSocket comes from ──────────────────────────────────
+// A browser names the page that opens a WebSocket in Origin, and sends the
+// session cookie along whatever that page is: only ProxCenter's own pages may
+// open a console socket. Same rule as the writes to /api (src/proxy.ts); this
+// file is CommonJS outside the Next bundle, so the comparison below mirrors
+// originIsOwn of src/lib/http/crossOrigin.ts by hand, and
+// src/lib/console/wsOriginGuard.test.ts runs both against the same cases.
+
+/** scheme://host[:port] of an http(s) URL, or null. */
+function httpOrigin(value) {
+  if (!value) return null
+  try {
+    const url = new URL(String(value).trim())
+
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : null
+  } catch {
+    return null
+  }
+}
+
+/** The origins that are ProxCenter's own whatever Host says: its public URL (NEXTAUTH_URL, APP_URL). */
+function trustedOrigins(env) {
+  const out = new Set()
+
+  for (const value of [env.NEXTAUTH_URL, env.APP_URL]) {
+    const origin = httpOrigin(value)
+
+    if (origin) out.add(origin)
+  }
+
+  return out
+}
+
+/** Whether an origin is the host of a Host header; a Host without a port matches on the name alone. */
+function originMatchesHost(origin, hostHeader, anyPort) {
+  const m = /^(\[[0-9a-f:.]+\]|[^\s:/[\]@]+)(?::(\d{1,5}))?$/i.exec(String(hostHeader).trim())
+
+  if (!m || m[1].toLowerCase() !== origin.hostname.toLowerCase()) return false
+  if (anyPort || m[2] === undefined) return true
+  const defaultPort = origin.protocol === 'https:' ? '443' : '80'
+
+  return Number(m[2]) === Number(origin.port || defaultPort)
+}
+
+/**
+ * Whether a WebSocket handshake may go on: it names no Origin (not a
+ * browser), or its Origin is ProxCenter's own (a trusted origin, the host the
+ * request reached, the public host a reverse proxy names). Where the browser
+ * says itself how the page relates to this server (Sec-Fetch-Site: Firefox
+ * does on a WebSocket, Chromium does not), its word alone decides. A Host
+ * without a port matches any port of that name here (unlike a write): a
+ * console authenticates by its one-time session, never by the cookie.
+ * `anyPort` compares the name alone and leaves Sec-Fetch-Site aside: the
+ * standalone proxy listens on a port of its own, another origin by design.
+ */
+function wsOriginAllowed(headers, env = process.env, { anyPort = false } = {}) {
+  const raw = headers.origin
+
+  if (raw === undefined || raw === '') return true
+  const site = String(headers['sec-fetch-site'] || '').trim().toLowerCase()
+
+  if (site && !anyPort) return site === 'same-origin' || site === 'none'
+  const normalized = httpOrigin(raw)
+
+  if (!normalized) return false
+  if (trustedOrigins(env).has(normalized)) return true
+  const origin = new URL(normalized)
+  const hosts = [headers.host || '', ...String(headers['x-forwarded-host'] || '').split(',')]
+
+  return hosts.some((h) => String(h).trim() !== '' && originMatchesHost(origin, h, anyPort))
+}
+
+/** Answers 403 and closes the socket of an upgrade asked by a page of another origin. True when it refused. */
+function refuseForeignWsOrigin(req, socket, env = process.env) {
+  if (wsOriginAllowed(req.headers, env)) return false
+  // The route without its last segment (the session id), one bounded line whatever was sent.
+  const route = `${String(req.url || '').split('?')[0].split('/').slice(0, -1).join('/').slice(0, 200)}/…`
+
+  console.warn(`[WS] upgrade from another origin refused: ${JSON.stringify(route)} origin=${JSON.stringify(String(req.headers.origin).slice(0, 200))}`)
+  socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
+
+  return true
+}
+
 // Session fields that are credentials (PVE API token, VNC/termproxy ticket,
 // spiceproxy ticket) or bulky (CA bundle). Logged sessions go through
 // redactSession so a malformed consume answer never prints them.
@@ -639,6 +723,8 @@ module.exports = {
   redactSession,
   frameByteLength,
   createBoundedQueue,
+  wsOriginAllowed,
+  refuseForeignWsOrigin,
 }
 
 // Standalone mode (for debugging): node ws-proxy.js
@@ -653,7 +739,13 @@ if (require.main === module) {
     res.end('WebSocket Proxy for noVNC/xterm.js (standalone debug mode)\n')
   })
 
-  const wss = new WebSocketServer({ server, maxPayload: WS_MAX_PAYLOAD_BYTES })
+  // This proxy listens on a port of its own (the page is served on PORT):
+  // the page's origin is compared on its name alone.
+  const wss = new WebSocketServer({
+    server,
+    maxPayload: WS_MAX_PAYLOAD_BYTES,
+    verifyClient: (info, done) => done(wsOriginAllowed(info.req.headers, process.env, { anyPort: true }), 403, 'Forbidden'),
+  })
   wss.on('connection', handleWsConnection)
 
   server.listen(PORT, () => {

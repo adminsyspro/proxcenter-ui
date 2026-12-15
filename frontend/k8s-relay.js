@@ -60,6 +60,12 @@ const RELAYED_ANSWER_HEADERS = new Map([
   'X-Content-Type-Options', 'X-Kubernetes-PF-FlowSchema-UID', 'X-Kubernetes-PF-PriorityLevel-UID',
 ].map((name) => [name.toLowerCase(), name]))
 const SET_COOKIE_LINE = /^set-cookie2?\s*:/i
+// Set on every plain answer, the relay's own refusals included. The relay
+// serves what a cluster answers (a Service's pages through services/proxy)
+// on ProxCenter's origin: a browser brought to such an answer renders it in
+// an opaque origin, without scripts, and never guesses its type. kubectl
+// ignores both headers.
+const ISOLATION_HEADERS = { 'Content-Security-Policy': 'sandbox', 'X-Content-Type-Options': 'nosniff' }
 
 /** The head of an upgrade answer without the cookies it would set on ProxCenter's origin. */
 function upgradeAnswerHead(head) {
@@ -277,7 +283,7 @@ function createK8sRelay(opts) {
   async function handleRequest(req, res) {
     const verdict = await admit(req)
     if (!verdict.identity) {
-      res.writeHead(verdict.code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      res.writeHead(verdict.code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...ISOLATION_HEADERS })
       res.end(statusBody(verdict.code, verdict.reason, verdict.message))
       req.resume()
       return
@@ -296,6 +302,7 @@ function createK8sRelay(opts) {
       for (const [lower, name] of RELAYED_ANSWER_HEADERS) {
         if (up.headers[lower] !== undefined) res.setHeader(name, up.headers[lower])
       }
+      for (const [name, value] of Object.entries(ISOLATION_HEADERS)) res.setHeader(name, value)
       res.statusCode = up.statusCode || 502
       // Streams (watch, logs -f) reach kubectl as they come.
       res.flushHeaders()
@@ -304,7 +311,7 @@ function createK8sRelay(opts) {
     })
     out.on('error', () => {
       if (!res.headersSent) {
-        res.writeHead(502, { 'Content-Type': 'application/json' })
+        res.writeHead(502, { 'Content-Type': 'application/json', ...ISOLATION_HEADERS })
         res.end(statusBody(502, 'BadGateway', 'the ProxCenter orchestrator did not answer'))
       } else {
         res.destroy()

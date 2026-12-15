@@ -21,6 +21,7 @@ import { MAX_REQUEST_BODY_BYTES } from '@/lib/http/requestBodyLimit'
 
 function makeRequest(url: string, host: string) {
   return {
+    method: 'GET',
     nextUrl: new URL(url),
     headers: new Map([['host', host]]),
     url,

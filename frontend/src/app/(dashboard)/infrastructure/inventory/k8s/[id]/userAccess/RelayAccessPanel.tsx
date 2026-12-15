@@ -8,6 +8,7 @@ import K8sSpinner from '@/components/k8s/K8sSpinner'
 import TwoFactorReauthDialog, { type ReauthCredential } from '@/components/profile/TwoFactorReauthDialog'
 import type { AccessGrants, AccessLimit } from '@/lib/k8s/userAccess/plan'
 import type { RelayTokenRecord } from '@/lib/k8s/relay/tokens'
+import { relayKubeconfigFileName } from '@/lib/k8s/portForward'
 import { UserAccessLimits } from './UserAccessLimits'
 import { CONTROL_WIDTH, Dot, downloadText, GrantLines, Section, SettingRow, TTL_CHOICES } from './parts'
 
@@ -138,7 +139,7 @@ export function RelayAccessPanel({ clusterId, clusterName, onClose, onBusy, onOp
                     <Alert severity='success' data-testid='relay-issued'>
                       <Typography variant='body2' sx={{ mb: 1 }}>{t('issued', { date: when(issued.expiresAt) })}</Typography>
                       <Box sx={{ display: 'flex', gap: 1 }}>
-                        <Button size='small' variant='contained' startIcon={<i className='ri-download-line' />} onClick={() => downloadText(`${clusterName}-proxcenter.kubeconfig`, issued.kubeconfig)}>{t('download')}</Button>
+                        <Button size='small' variant='contained' startIcon={<i className='ri-download-line' />} onClick={() => downloadText(relayKubeconfigFileName(clusterName), issued.kubeconfig)}>{t('download')}</Button>
                         <Button
                           size='small' variant='outlined' startIcon={<i className={copied ? 'ri-check-line' : 'ri-file-copy-line'} />}
                           onClick={() => { void navigator.clipboard?.writeText(issued.kubeconfig).then(() => setCopied(true)) }}

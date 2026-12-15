@@ -15,6 +15,7 @@ import { getToken } from "next-auth/jwt"
 import { allowHeaderForPath, matchPublicApiPath } from "@/lib/api-tokens/allowlist"
 import { sessionCookieName } from "@/lib/auth/cookies"
 import { isPastAbsoluteCap } from "@/lib/auth/durations"
+import { trustedOriginsFromEnv, writeOriginRefusal } from "@/lib/http/crossOrigin"
 import { declaresBodyOver } from "@/lib/http/requestBodyLimit"
 
 const AUTH_SECRET = process.env.NEXTAUTH_SECRET || ""
@@ -87,6 +88,56 @@ function buildRedirectExemptHosts(): Set<string> {
   }
 
   return hosts
+}
+
+// Origins that are ProxCenter's own whatever a request's Host says: its public
+// URL (NEXTAUTH_URL, APP_URL). Parsed ONCE at boot, like the flags above.
+const TRUSTED_ORIGINS = trustedOriginsFromEnv(process.env)
+
+// NextAuth's own routes are left to it: each of its POSTs carries its CSRF
+// token, and an identity provider posts its answer there from its own site.
+const NEXTAUTH_PREFIX = "/api/auth"
+
+// A header value in a log line: one line, bounded, whatever the client sent.
+function logValue(value: string | null): string {
+  return value === null ? "-" : JSON.stringify(value.slice(0, 200))
+}
+
+// === WRITES FROM ANOTHER ORIGIN ===
+// The session cookie is SameSite=Lax: the browser sends it with a POST made
+// by a page of another origin of the same site (a sibling sub-domain, another
+// port of the host), which needs no answer to have written. Every write to
+// /api therefore says where it comes from (lib/http/crossOrigin.ts), in every
+// mode and before anything else reads the request. Two callers are not
+// checked: NextAuth's routes, and an API token on a route of the public API,
+// which gesture 3 below never lets fall back on the cookie (it stamps the
+// request or answers 405) and which a page cannot attach from another origin.
+function crossOriginWriteRefusal(request: NextRequest, pathname: string): NextResponse | null {
+  if (!pathname.startsWith("/api/")) return null
+  if (pathname === NEXTAUTH_PREFIX || pathname.startsWith(`${NEXTAUTH_PREFIX}/`)) return null
+
+  const origin = request.headers.get("origin")
+  const secFetchSite = request.headers.get("sec-fetch-site")
+  const reason = writeOriginRefusal({
+    method: request.method,
+    secFetchSite,
+    origin,
+    host: request.headers.get("host"),
+    forwardedHost: request.headers.get("x-forwarded-host"),
+    trustedOrigins: TRUSTED_ORIGINS,
+  })
+
+  if (!reason) return null
+  if ((request.headers.get("authorization") || "").startsWith("Bearer pxc_") && allowHeaderForPath(pathname)) return null
+
+  // What an administrator needs when it is ProxCenter's own page that is refused, behind a reverse proxy.
+  const hint = reason === "foreign_origin" ? " (the Origin is neither the request's Host, its X-Forwarded-Host, NEXTAUTH_URL nor APP_URL)" : ""
+
+  console.warn(
+    `[proxy] write from another origin refused (${reason}): ${request.method} ${logValue(pathname)} origin=${logValue(origin)} sec-fetch-site=${logValue(secFetchSite)}${hint}`,
+  )
+
+  return NextResponse.json({ error: "Cross-origin request refused", code: "CROSS_ORIGIN_REQUEST" }, { status: 403 })
 }
 
 // i18n configuration
@@ -205,6 +256,10 @@ export async function proxy(request: NextRequest) {
   }
 
   const { pathname } = request.nextUrl
+
+  const refused = crossOriginWriteRefusal(request, pathname)
+  if (refused) return refused
+
   const isDemoMode = process.env.DEMO_MODE === 'true'
 
   // === DEMO MODE: bypass auth, mock API routes ===

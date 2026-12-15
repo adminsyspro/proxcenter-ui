@@ -41,6 +41,7 @@ const { getRequestHandlers } = require('next/dist/server/lib/start-server')
 
 // Import ws-proxy handler and its frame size cap
 const { handleWsConnection, WS_MAX_PAYLOAD_BYTES } = require('./ws-proxy')
+const { refuseForeignWsOrigin } = require('./ws-proxy')
 const { createK8sRelay, isRelayPath, statusBody } = require('./k8s-relay')
 
 async function main() {
@@ -249,11 +250,13 @@ async function main() {
       return
     }
 
-    // Route WebSocket paths to our ws-proxy
+    // Route WebSocket paths to our ws-proxy: the consoles, opened by
+    // ProxCenter's own pages only (a page of another origin is answered 403).
     if (
       pathname.startsWith('/ws/') ||
       pathname.startsWith('/api/internal/ws/')
     ) {
+      if (refuseForeignWsOrigin(req, socket)) return
       wss.handleUpgrade(req, socket, head, (clientWs) => {
         wss.emit('connection', clientWs, req)
       })

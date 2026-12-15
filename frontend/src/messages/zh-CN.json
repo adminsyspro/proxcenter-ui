@@ -20998,6 +20998,21 @@
         "seconds": "整数秒。",
         "tooMany": "最多 50 行。"
       }
+    },
+    "portAccess": {
+      "action": "端口转发",
+      "relayOff": "此集群的 kubectl 中继已关闭，而端口转发需要经过它。集群管理员可在 kubectl 访问中开启。",
+      "title": "转发 {name} 的端口",
+      "remotePort": "{kind, select, service {Service} other {Pod}} 的端口",
+      "localPort": "本地端口",
+      "localPortHint": "在您的工作站上通过 localhost:{port} 访问",
+      "localPortInvalid": "请输入 1 到 65535 之间的端口号。",
+      "command": "在您的工作站上运行的命令",
+      "copyCommand": "复制命令",
+      "kubeconfig": "您的 kubeconfig",
+      "kubeconfigNone": "您还没有此集群的 kubeconfig。",
+      "kubeconfigGet": "获取我的 kubeconfig",
+      "how": "需要在您的工作站上安装 kubectl，并将 ProxCenter 签发的 kubeconfig 以命令中给出的文件名保存。命令运行期间端口保持开启。ProxCenter 在集群中以您的身份操作：每次调用都会检查您的权限，会话会显示在 kubectl 会话中。"
     }
   },
   "demoMode": {

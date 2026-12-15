@@ -57,6 +57,7 @@ import { PROJECTS_ICON, ProjectsView } from './projects/ProjectsView'
 import { BACKUPS_ICON, BackupsView } from './backups/BackupsView'
 import { useProjects } from './projects/useProjects'
 import { UserAccessDialog } from './userAccess/UserAccessDialog'
+import { useRelayEnabled } from './portForward/useRelayEnabled'
 import { CUSTOM_ICON, CustomResourcesView } from './CustomResourcesView'
 import { YamlApplyDialog } from './yaml/YamlApplyDialog'
 import { DeployAppDialog, type DeployTarget } from './deploy/DeployAppDialog'
@@ -184,6 +185,8 @@ export function ClusterExplorer({
   // YAML the deployment form handed over to the YAML dialog (its way out).
   const [formYaml, setFormYaml] = useState<{ text: string; loaded?: string; edit?: DeployTarget } | null>(null)
   const [userAccessOpen, setUserAccessOpen] = useState(false)
+  // Read again when the kubectl access dialog closes: the relay is turned on and off there.
+  const relayEnabled = useRelayEnabled(clusterId, userAccessOpen)
   const openConsole = useOpenConsole()
   const [namespaceNotice, setNamespaceNotice] = useState<{ severity: 'success' | 'warning'; text: string } | null>(null)
   useEffect(() => { setWorkloadNotice(null) }, [view])
@@ -981,6 +984,7 @@ export function ClusterExplorer({
                 onOpenAccess={key => { setSelected(null); setAccessSubject(key); setView('access') }}
                 onOpenHelm={() => { setSelected(null); setView('helm') }}
                 onOpenView={(v, ns) => { setNamespace(ns); setSelected(null); setView(v) }}
+                portForward={displayName && relayEnabled !== null ? { clusterName: displayName, relayEnabled, onOpenUserAccess: () => setUserAccessOpen(true) } : undefined}
                 onNamespaceChanged={refresh}
                 onNamespaceDeleted={() => {
                   if (selected) setNamespaceNotice({ severity: 'success', text: tNamespaces('deleted', { name: selected.name }) })

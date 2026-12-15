@@ -19,8 +19,8 @@ async function writeClipboard(value: string): Promise<boolean> {
   return ok
 }
 
-/** A small button that copies `value` and says so. */
-export function CopyButton({ value }: { value: string }) {
+/** A small button that copies `value` and says so; `label` names what it copies when the value is too long to show. */
+export function CopyButton({ value, label: what }: { value: string; label?: string }) {
   const t = useTranslations('kubernetes.explorer.drawer')
   const [copied, setCopied] = useState(false)
   useEffect(() => {
@@ -28,7 +28,7 @@ export function CopyButton({ value }: { value: string }) {
     const timer = setTimeout(() => setCopied(false), 1500)
     return () => clearTimeout(timer)
   }, [copied])
-  const label = copied ? t('copied') : t('copy', { value })
+  const label = copied ? t('copied') : what ?? t('copy', { value })
   return (
     <Tooltip title={label}>
       <IconButton

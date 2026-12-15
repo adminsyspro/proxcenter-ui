@@ -21011,6 +21011,21 @@
         "seconds": "Whole seconds.",
         "tooMany": "50 lines at most."
       }
+    },
+    "portAccess": {
+      "action": "Port-forward",
+      "relayOff": "The kubectl relay is off for this cluster, and port-forward goes through it. An administrator of the cluster turns it on in the kubectl access.",
+      "title": "Port-forward to {name}",
+      "remotePort": "Port of the {kind, select, service {Service} other {pod}}",
+      "localPort": "Local port",
+      "localPortHint": "Reached on your workstation at localhost:{port}",
+      "localPortInvalid": "A port number from 1 to 65535.",
+      "command": "Command to run on your workstation",
+      "copyCommand": "Copy the command",
+      "kubeconfig": "Your kubeconfig",
+      "kubeconfigNone": "You hold no kubeconfig for this cluster yet.",
+      "kubeconfigGet": "Get my kubeconfig",
+      "how": "Needs kubectl on your workstation and the kubeconfig ProxCenter issued to you, saved under the name the command gives. The port stays open while the command runs. ProxCenter acts as you in the cluster: your rights are checked at every call, and the session shows in the kubectl sessions."
     }
   },
   "demoMode": {

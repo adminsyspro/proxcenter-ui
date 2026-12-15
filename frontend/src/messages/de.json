@@ -20582,6 +20582,21 @@
         "seconds": "Ganze Sekunden.",
         "tooMany": "Höchstens 50 Zeilen."
       }
+    },
+    "portAccess": {
+      "action": "Port-Weiterleitung",
+      "relayOff": "Das kubectl-Relay ist für diesen Cluster deaktiviert, und die Port-Weiterleitung läuft darüber. Ein Administrator des Clusters aktiviert es im kubectl-Zugang.",
+      "title": "Port-Weiterleitung zu {name}",
+      "remotePort": "Port des {kind, select, service {Service} other {Pods}}",
+      "localPort": "Lokaler Port",
+      "localPortHint": "Auf Ihrem Arbeitsplatz erreichbar unter localhost:{port}",
+      "localPortInvalid": "Eine Portnummer von 1 bis 65535.",
+      "command": "Befehl für Ihren Arbeitsplatz",
+      "copyCommand": "Befehl kopieren",
+      "kubeconfig": "Ihre kubeconfig",
+      "kubeconfigNone": "Sie haben noch keine kubeconfig für diesen Cluster.",
+      "kubeconfigGet": "Meine kubeconfig abrufen",
+      "how": "Erfordert kubectl auf Ihrem Arbeitsplatz und die von ProxCenter ausgestellte kubeconfig, gespeichert unter dem Namen, den der Befehl nennt. Der Port bleibt offen, solange der Befehl läuft. ProxCenter handelt in Ihrem Namen im Cluster: Ihre Rechte werden bei jedem Aufruf geprüft, und die Sitzung erscheint in den kubectl-Sitzungen."
     }
   },
   "demoMode": {

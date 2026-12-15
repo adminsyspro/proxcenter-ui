@@ -20997,6 +20997,21 @@
         "seconds": "Segundos enteros.",
         "tooMany": "50 líneas como máximo."
       }
+    },
+    "portAccess": {
+      "action": "Redirigir puerto",
+      "relayOff": "El relé kubectl está desactivado para este clúster, y la redirección de puertos pasa por él. Un administrador del clúster lo activa en el acceso kubectl.",
+      "title": "Redirigir un puerto de {name}",
+      "remotePort": "Puerto del {kind, select, service {Service} other {pod}}",
+      "localPort": "Puerto local",
+      "localPortHint": "Accesible en su equipo en localhost:{port}",
+      "localPortInvalid": "Un número de puerto de 1 a 65535.",
+      "command": "Comando para ejecutar en su equipo",
+      "copyCommand": "Copiar el comando",
+      "kubeconfig": "Su kubeconfig",
+      "kubeconfigNone": "Aún no tiene un kubeconfig para este clúster.",
+      "kubeconfigGet": "Obtener mi kubeconfig",
+      "how": "Requiere kubectl en su equipo y el kubeconfig emitido por ProxCenter, guardado con el nombre que indica el comando. El puerto permanece abierto mientras el comando se ejecuta. ProxCenter actúa en su nombre en el clúster: sus derechos se comprueban en cada llamada y la sesión aparece en las sesiones kubectl."
     }
   },
   "demoMode": {

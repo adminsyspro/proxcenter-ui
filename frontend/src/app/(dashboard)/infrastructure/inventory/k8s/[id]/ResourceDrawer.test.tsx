@@ -270,6 +270,83 @@ describe('ResourceDrawer', () => {
     expect(onOpenAccess).toHaveBeenCalledWith('sa:shop/ci')
   })
 
+  describe('port-forward', () => {
+    const SERVICE_DETAIL: ResourceDetail = {
+      ref: { kind: 'service', namespace: 'shop', name: 'web', uid: 's1' } as never,
+      createdAt: '', labels: {}, annotations: {}, summary: {}, yaml: '',
+      sections: [{ title: 'ports', table: { columns: ['name', 'port', 'targetPort', 'protocol', 'nodePort'], rows: [['http', '8080', '80', 'TCP', '0'], ['dns', '53', '53', 'UDP', '0']] } }],
+    }
+
+    function open(kind: 'pod' | 'service', offer?: { relayEnabled: boolean }, name = kind === 'pod' ? 'web-7d4b9c-x2k' : 'web') {
+      const onOpenUserAccess = vi.fn()
+
+      renderWithProviders(
+        <ResourceDrawer
+          clusterId="c1"
+          kind={kindByApiKind(kind)!}
+          item={item(kind, name)}
+          onClose={vi.fn()}
+          portForward={offer ? { clusterName: 'lab-rke2', onOpenUserAccess, ...offer } : undefined}
+        />,
+      )
+
+      return { onOpenUserAccess }
+    }
+
+    it('offers the command of a Service port, through the cluster kubectl relay', async () => {
+      // The detail and the events of the drawer, and the relay access its dialog reads.
+      const answer = (url: string): unknown => {
+        if (url.endsWith('/relay')) return { enabled: true, https: true, token: null }
+
+        return url.includes('/events') ? { items: [] } : { detail: SERVICE_DETAIL }
+      }
+
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => answer(url) })))
+      open('service', { relayEnabled: true })
+      fireEvent.click(await screen.findByRole('button', { name: 'Port-forward' }))
+      const dialog = within(await screen.findByRole('dialog'))
+
+      expect((await dialog.findByTestId('pf-command')).textContent).toBe('kubectl --kubeconfig lab-rke2-proxcenter.kubeconfig -n shop port-forward svc/web 8080:8080')
+      // The UDP port is not one kubectl forwards: a single port, no list.
+      expect(dialog.queryByRole('combobox')).toBeNull()
+    })
+
+    it('offers it on a running pod with a TCP port', async () => {
+      stub(POD_DETAIL)
+      open('pod', { relayEnabled: true })
+      expect(await screen.findByRole('button', { name: 'Port-forward' })).toBeEnabled()
+    })
+
+    it('greys it and says why when the relay of the cluster is off', async () => {
+      stub(SERVICE_DETAIL)
+      open('service', { relayEnabled: false })
+      const button = await screen.findByRole('button', { name: 'Port-forward' })
+
+      expect(button).toBeDisabled()
+      fireEvent.mouseOver(button.parentElement!)
+      expect(await screen.findByText(/The kubectl relay is off for this cluster, and port-forward goes through it\./)).toBeInTheDocument()
+    })
+
+    it('does not offer it where the explorer does not, on a pod that is not running, or without a TCP port', async () => {
+      stub(SERVICE_DETAIL)
+      open('service')
+      await screen.findByText('8080')
+      expect(screen.queryByRole('button', { name: 'Port-forward' })).toBeNull()
+      cleanup()
+
+      stub({ ...POD_DETAIL, summary: { phase: 'Pending' } })
+      open('pod', { relayEnabled: true })
+      await screen.findByText('8080/TCP')
+      expect(screen.queryByRole('button', { name: 'Port-forward' })).toBeNull()
+      cleanup()
+
+      stub({ ...SERVICE_DETAIL, sections: [{ title: 'ports', table: { columns: ['name', 'port', 'targetPort', 'protocol', 'nodePort'], rows: [['dns', '53', '53', 'UDP', '0']] } }] })
+      open('service', { relayEnabled: true })
+      await screen.findAllByText('53')
+      expect(screen.queryByRole('button', { name: 'Port-forward' })).toBeNull()
+    })
+  })
+
   it('a Deployment is edited by the form or in its YAML; a member who only reads sees both greyed, with the reason', async () => {
     const mount = (props: Partial<Parameters<typeof ResourceDrawer>[0]>) => {
       const onEditForm = vi.fn()

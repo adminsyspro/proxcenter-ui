@@ -43,7 +43,7 @@ beforeEach(async () => {
         res.write('{"type":"ADDED"}\n')
         return
       }
-      res.writeHead(200, { 'Content-Type': 'application/json', 'X-Upstream': 'yes', 'audit-id': 'a-1', Warning: '299 - "deprecated"', 'Set-Cookie': 'pc=1' })
+      res.writeHead(200, { 'Content-Type': 'application/json', 'X-Upstream': 'yes', 'audit-id': 'a-1', Warning: '299 - "deprecated"', 'Set-Cookie': 'pc=1', 'Content-Security-Policy': "default-src 'self'" })
       res.end('{"kind":"PodList"}')
     })
   })
@@ -127,6 +127,23 @@ describe('k8s-relay.js: plain calls', () => {
     expect(values(got.raw, 'X-API-Key')).toEqual(['orch-key'])
     for (const h of ['Authorization', 'Impersonate-User', 'Impersonate-Group', 'X-Forwarded-For', 'Cookie']) expect(values(got.raw, h)).toEqual([])
     expect(values(got.raw, 'Accept')).toEqual(['application/json'])
+  })
+
+  it('sandboxes every answer: what a cluster serves through the relay never runs as a page of ProxCenter', async () => {
+    const relayed = await call('/k8s-relay/c1/api/v1/namespaces/n/services/web/proxy/', { Authorization: `Bearer ${TOKEN}` })
+    expect(relayed.status).toBe(200)
+    // The relay's own policy, not the one the cluster sent.
+    expect(relayed.headers['content-security-policy']).toBe('sandbox')
+    expect(relayed.headers['x-content-type-options']).toBe('nosniff')
+
+    const noToken = await call('/k8s-relay/c1/api/v1/pods')
+    expect(noToken.status).toBe(401)
+    expect(noToken.headers['content-security-policy']).toBe('sandbox')
+    expect(noToken.headers['x-content-type-options']).toBe('nosniff')
+
+    const outside = await call('/k8s-relay/c1/metrics', { Authorization: `Bearer ${TOKEN}` })
+    expect(outside.status).toBe(404)
+    expect(outside.headers['content-security-policy']).toBe('sandbox')
   })
 
   it('streams the body both ways (apply, watch)', async () => {

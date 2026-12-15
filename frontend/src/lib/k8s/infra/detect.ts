@@ -6,6 +6,7 @@
 import { ApiextensionsV1Api, AppsV1Api, CoreV1Api, CustomObjectsApi, StorageV1Api } from '@kubernetes/client-node'
 import { buildKubeClient, type BuildKubeClientInput } from '@/lib/k8s/server/client'
 import { withDeadline } from '@/lib/k8s/server/integrations'
+import { classifyK8sError } from '@/lib/k8s/server/errors'
 import { CSI_DRIVER, ZONE_LABEL, type BrickId } from './bricks'
 import type { BrickRow } from './repo'
 import { isPveVolume } from './pveWords'
@@ -68,6 +69,31 @@ async function ciliumHandsOutAddresses(custom: CustomObjectsApi, crd: any): Prom
 
 function kubeVipServices(ds: any): boolean {
   return (ds?.spec?.template?.spec?.containers ?? []).some((c: any) => (c?.env ?? []).some((e: any) => e?.name === 'svc_enable' && e?.value === 'true'))
+}
+
+/**
+ * Whether something in the cluster gives a LoadBalancer Service its address:
+ * MetalLB, Cilium's pools, kube-vip or k3s's own ServiceLB. Four bounded
+ * reads, without the volumes and Services detectInfra lists: enough to offer
+ * the Service type in the deployment form or not.
+ */
+export async function loadBalancerPresent(input: BuildKubeClientInput): Promise<boolean> {
+  const built = buildKubeClient(input)
+  if (!built.ok || !built.makeApiClient) throw new Error('cluster credentials unusable')
+  const ext = built.makeApiClient(ApiextensionsV1Api)
+  // A CRD the cluster does not have is an answer (404), not a failure.
+  const crd = (name: string) => withDeadline(ext.readCustomResourceDefinition({ name })).catch((err: unknown) => {
+    if (classifyK8sError(err) === 'not_found') return null
+    throw err
+  })
+  const [nodes, metallb, cilium, daemonsets]: any[] = await Promise.all([
+    withDeadline(built.makeApiClient(CoreV1Api).listNode({ limit: LIMIT })),
+    crd('ipaddresspools.metallb.io'),
+    crd(CILIUM_POOLS),
+    withDeadline(built.makeApiClient(AppsV1Api).listNamespacedDaemonSet({ namespace: 'kube-system', limit: LIMIT })),
+  ])
+  if (metallb || (nodes?.items ?? []).some(k3sServiceLb) || (daemonsets?.items ?? []).some(kubeVipServices)) return true
+  return ciliumHandsOutAddresses(built.makeApiClient(CustomObjectsApi), cilium)
 }
 
 export async function detectInfra(input: BuildKubeClientInput, rows: Pick<BrickRow, 'brick' | 'status'>[]): Promise<InfraDetection> {

@@ -238,4 +238,17 @@ describe('Kubernetes demo', () => {
     expect(await get(C(EDGE, '/relay'))).toMatchObject({ enabled: false, token: null, tokens: [] })
     expect((await get(C(EDGE, '/relay/sessions'))).sessions).toEqual([])
   })
+
+  it('the deployment form opens on a demo cluster: its classes, and objects to pick from in a namespace', async () => {
+    const cluster = await get(C(PROD, '/deploy-options'))
+    expect(cluster).toMatchObject({ loadBalancer: true, serviceTypes: ['ClusterIP', 'NodePort', 'LoadBalancer'], namespace: null })
+    expect(cluster.storageClasses[0]).toMatchObject({ isDefault: true, proxmox: true })
+    expect(cluster.ingressClasses).toHaveLength(1)
+    const ns = (await get(C(PROD, '/deploy-options?namespace=shop'))).namespace
+    expect(ns).toMatchObject({ name: 'shop', truncated: false, quotas: [] })
+    expect(ns.configMaps[0].keys.length).toBeGreaterThan(0)
+    expect(ns.secrets[0].keys.length).toBeGreaterThan(0)
+    // The projects view reads how members may expose a Service.
+    expect((await get(C(PROD, '/projects'))).memberExposure).toEqual({ nodePort: false, loadBalancer: true })
+  })
 })

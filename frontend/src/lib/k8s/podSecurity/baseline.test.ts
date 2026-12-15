@@ -42,4 +42,17 @@ describe('baselineBreach', () => {
       expect(baselineBreach({ apiVersion, kind, spec }), kind).toBe('privileged container c')
     }
   })
+
+  it('refuses what it cannot read as a list: nothing passes because it was not looked at', () => {
+    // A YAML !!set parses to a Set, which the Kubernetes client still sends as a list.
+    const hidden = new Set([{ name: 'c', image: 'x', securityContext: { privileged: true } }])
+    expect(baselineBreach({ kind: 'Pod', spec: { containers: hidden } })).toBe('unreadable containers')
+    expect(baselineBreach({ kind: 'Pod', spec: { containers: [], initContainers: hidden } })).toBe('unreadable initContainers')
+    expect(baselineBreach({ kind: 'Pod', spec: { containers: [], ephemeralContainers: { 0: {} } } })).toBe('unreadable ephemeralContainers')
+    expect(baselineBreach({ kind: 'Deployment', spec: { template: { spec: { containers: [], volumes: new Set([{ name: 'root', hostPath: { path: '/' } }]) } } } })).toBe('unreadable volumes')
+    expect(baselineBreach({ kind: 'Pod', spec: { containers: [{ name: 'c', securityContext: { capabilities: { add: new Set(['SYS_ADMIN']) } } }] } })).toBe('unreadable capabilities on container c')
+    expect(baselineBreach({ kind: 'Pod', spec: { containers: [{ name: 'c', ports: new Set([{ hostPort: 80 }]) }] } })).toBe('unreadable ports on container c')
+    // Absent or null lists are what they say: nothing.
+    expect(baselineBreach({ kind: 'Pod', spec: { containers: [{ name: 'c', ports: null, securityContext: { capabilities: { add: null } } }], volumes: null, initContainers: undefined } })).toBeNull()
+  })
 })

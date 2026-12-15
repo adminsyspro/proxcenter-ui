@@ -269,4 +269,43 @@ describe('ResourceDrawer', () => {
     fireEvent.click(screen.getByRole('button', { name: /view rights/i }))
     expect(onOpenAccess).toHaveBeenCalledWith('sa:shop/ci')
   })
+
+  it('a Deployment is edited by the form or in its YAML; a member who only reads sees both greyed, with the reason', async () => {
+    const mount = (props: Partial<Parameters<typeof ResourceDrawer>[0]>) => {
+      const onEditForm = vi.fn()
+      stub(DEPLOY_DETAIL)
+      renderWithProviders(<ResourceDrawer clusterId="c1" kind={kindByApiKind('deployment')!} item={item('deployment', 'web')} canManage onClose={vi.fn()} onWorkloadAction={vi.fn()} onEditForm={onEditForm} {...props} />)
+      return onEditForm
+    }
+    const onEditForm = mount({})
+    const edit = await screen.findByRole('button', { name: 'Edit' }) as HTMLButtonElement
+    expect(edit.disabled).toBe(false)
+    // In the row of the workload's actions, as wide as its neighbours.
+    expect(edit.closest('[data-actions]')).not.toBeNull()
+    fireEvent.click(edit)
+    expect(onEditForm).toHaveBeenCalledWith(expect.objectContaining({ name: 'web', namespace: 'shop' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'YAML' }))
+    expect((screen.getByRole('button', { name: 'Edit YAML' }) as HTMLButtonElement).disabled).toBe(false)
+
+    cleanup()
+    const blocked = mount({ canApply: false })
+    const greyed = await screen.findByRole('button', { name: 'Edit' }) as HTMLButtonElement
+    expect(greyed.disabled).toBe(true)
+    expect(greyed.parentElement?.getAttribute('aria-label')).toMatch(/Read only: changing this takes the cluster's kubectl relay on/)
+    fireEvent.click(screen.getByRole('tab', { name: 'YAML' }))
+    expect((screen.getByRole('button', { name: 'Edit YAML' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(blocked).not.toHaveBeenCalled()
+
+    // Not a Deployment, or no right to manage: no form.
+    cleanup()
+    stub(POD_DETAIL)
+    renderWithProviders(<ResourceDrawer clusterId="c1" kind={kindByApiKind('pod')!} item={item('pod', 'web-7d4b9c-x2k')} canManage onClose={vi.fn()} onWorkloadAction={vi.fn()} onEditForm={vi.fn()} />)
+    await screen.findByRole('button', { name: 'Delete' })
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+    cleanup()
+    stub(DEPLOY_DETAIL)
+    renderWithProviders(<ResourceDrawer clusterId="c1" kind={kindByApiKind('deployment')!} item={item('deployment', 'web')} canManage={false} onClose={vi.fn()} onEditForm={vi.fn()} />)
+    await screen.findByText('web-1')
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  })
 })

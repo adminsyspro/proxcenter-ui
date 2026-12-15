@@ -38,6 +38,7 @@ vi.mock('@/lib/k8s/projects/repository', () => ({
 }))
 vi.mock('@/lib/k8s/server/namespaceOps', () => ({ setProjectLabel: (...a: unknown[]) => m.label(...a), holdToProjectPodSecurity: (...a: unknown[]) => m.hold(...a) }))
 vi.mock('@/lib/k8s/projects/access', () => ({ projectAccess: (...a: unknown[]) => m.access(...a) }))
+vi.mock('@/lib/k8s/projects/exposure', () => ({ getMemberExposure: async (tenantId: string, clusterId: string) => (tenantId === 't1' && clusterId === 'c1' ? { nodePort: false, loadBalancer: true } : null) }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: unknown[]) => m.audit(...a) }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_s: unknown, h: unknown) => h }))
 
@@ -70,7 +71,11 @@ describe('GET the projects of a cluster', () => {
   it('lists them all, with members, for a caller who views the whole cluster', async () => {
     const res = await callRoute(GET, { params })
     expect(res.status).toBe(200)
-    expect(await readJson(res)).toEqual({ projects: [project], access: { all: true, view: null, manage: null, exec: null, namespaceProjects: null } })
+    expect(await readJson(res)).toEqual({
+      projects: [project], access: { all: true, view: null, manage: null, exec: null, namespaceProjects: null },
+      // How the cluster lets its project members expose a Service: read by the form and by the projects view.
+      memberExposure: { nodePort: false, loadBalancer: true },
+    })
     expect(m.view).toHaveBeenCalledWith('c1', { projects: true })
     expect(m.list).toHaveBeenCalledWith('t1', 'c1', { withMembers: true })
   })

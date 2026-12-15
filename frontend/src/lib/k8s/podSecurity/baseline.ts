@@ -25,17 +25,24 @@ function podSpecOf(o: Obj): Obj | null {
   return spec.template?.spec ?? null
 }
 
+const CONTAINER_LISTS = ['containers', 'initContainers', 'ephemeralContainers'] as const
+
 function containersOf(spec: Obj): Obj[] {
-  return [spec.containers, spec.initContainers, spec.ephemeralContainers]
+  return CONTAINER_LISTS.map(key => spec[key])
     .flatMap(list => (Array.isArray(list) ? list : []))
     .filter((c): c is Obj => !!c && typeof c === 'object')
 }
+
+/** A field that holds a list, or nothing: anything else there cannot be read here, and is refused rather than passed. */
+const notAList = (v: unknown) => v !== undefined && v !== null && !Array.isArray(v)
 
 function containerBreach(c: Obj): string | null {
   const name = String(c.name ?? '?')
   const sc = c.securityContext ?? {}
   if (sc.privileged === true) return `privileged container ${name}`
   if (sc.windowsOptions?.hostProcess === true) return 'Windows host process'
+  if (notAList(sc.capabilities?.add)) return `unreadable capabilities on container ${name}`
+  if (notAList(c.ports)) return `unreadable ports on container ${name}`
   const added = Array.isArray(sc.capabilities?.add) ? sc.capabilities.add : []
   const extra = added.map(String).find((cap: string) => !BASELINE_CAPABILITIES.has(cap.replace(/^CAP_/, '')))
   if (extra) return `capability ${extra} on container ${name}`
@@ -57,6 +64,9 @@ export function baselineBreach(o: Obj): string | null {
   if (!spec) return null
   for (const host of ['hostNetwork', 'hostPID', 'hostIPC'] as const) {
     if (spec[host] === true) return host
+  }
+  for (const key of [...CONTAINER_LISTS, 'volumes'] as const) {
+    if (notAList(spec[key])) return `unreadable ${key}`
   }
   const psc = spec.securityContext ?? {}
   if (psc.windowsOptions?.hostProcess === true) return 'Windows host process'

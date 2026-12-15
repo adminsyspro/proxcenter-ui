@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
-import { fireEvent, renderWithProviders, screen } from '@/__tests__/setup/renderWithProviders'
+import { fireEvent, renderWithProviders, screen, waitFor } from '@/__tests__/setup/renderWithProviders'
 import type { ResourceListItem } from '@/lib/k8s/types'
 
 const rbac = vi.hoisted(() => ({ clusterWide: true }))
@@ -35,13 +35,32 @@ vi.mock('./WorkerChange', () => ({
   },
 }))
 vi.mock('./ResourceDrawer', () => ({
-  ResourceDrawer: ({ item, kind, onOpenAccess }: { item: ResourceListItem | null; kind: { apiKind: string } | null; onOpenAccess?: (key: string) => void }) =>
+  ResourceDrawer: ({ item, kind, onOpenAccess, onEditForm, canApply }: {
+    item: ResourceListItem | null; kind: { apiKind: string } | null; onOpenAccess?: (key: string) => void
+    onEditForm?: (item: ResourceListItem) => void; canApply?: boolean
+  }) =>
     (item ? (
       <div>
         drawer {kind?.apiKind} {item.namespace}/{item.name}
         {onOpenAccess && <button onClick={() => onOpenAccess('sa:ci/deployer')}>open rights</button>}
+        {onEditForm && <button onClick={() => onEditForm(item)}>edit by form</button>}
+        <span data-testid="drawer-can-apply">{String(canApply)}</span>
       </div>
     ) : null),
+}))
+// The two dialogs are tested on their own: here, what the explorer hands them.
+vi.mock('./deploy/DeployAppDialog', () => ({
+  DeployAppDialog: (p: { namespaces: string[]; namespace?: string; edit?: { namespace: string; name: string }; memberLimited?: boolean; onOpenYaml: (yaml: string, loaded?: string) => void; onClose: () => void }) => (
+    <div data-testid="deploy-dialog" data-namespaces={p.namespaces.join(',')} data-namespace={p.namespace ?? ''} data-edit={p.edit ? `${p.edit.namespace}/${p.edit.name}` : ''} data-member={String(!!p.memberLimited)}>
+      <button onClick={() => p.onOpenYaml('kind: Deployment\n', p.edit ? 'kind: Deployment # read\n' : undefined)}>to yaml</button>
+      <button onClick={p.onClose}>close form</button>
+    </div>
+  ),
+}))
+vi.mock('./yaml/YamlApplyDialog', () => ({
+  YamlApplyDialog: (p: { namespace?: string; edit?: { kind: string; namespace?: string; name: string }; initial?: { text: string; loaded?: string } }) => (
+    <div data-testid="yaml-dialog" data-namespace={p.namespace ?? ''} data-edit={p.edit ? `${p.edit.kind}:${p.edit.namespace}/${p.edit.name}` : ''} data-text={p.initial?.text ?? ''} data-loaded={p.initial?.loaded ?? ''} />
+  ),
 }))
 vi.mock('./backups/BackupsView', () => ({ BACKUPS_ICON: 'ri-file-copy-line', BackupsView: () => <div>backups view</div> }))
 vi.mock('./access/AccessView', () => ({
@@ -152,7 +171,12 @@ describe('ClusterExplorer for a project member', () => {
     expect(screen.queryByText('Backups')).toBeNull()
     // No kubectl console while the cluster does not let it act as itself.
     expect(screen.queryByRole('button', { name: 'kubectl console' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Import YAML' })).toBeTruthy()
+    // And it only reads: importing YAML and deploying show greyed, the tooltip saying why.
+    for (const name of ['Import YAML', 'Deploy an application']) {
+      const b = screen.getByRole('button', { name }) as HTMLButtonElement
+      expect(b.disabled).toBe(true)
+      expect(b.parentElement?.getAttribute('aria-label')).toMatch(/Read only: deploying and applying YAML takes the cluster's kubectl relay on/)
+    }
     // Nor the routes of the whole cluster: its workers and integrations are not read.
     expect(mocked.enabled).toEqual({ integrations: false, workers: false })
   })
@@ -167,6 +191,27 @@ describe('ClusterExplorer for a project member', () => {
     expect(await screen.findByRole('button', { name: 'kubectl console' })).toBeTruthy()
   })
 
+  it('deploys and imports in the namespaces where it writes as itself, and nowhere else', async () => {
+    rbac.clusterWide = false
+    const member = { ...access, manage: ['web-prod', 'web-staging'], asSelf: { console: true, helmWrite: ['web-prod', 'not-managed'] } }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
+      ok: true, status: 200,
+      json: async () => (String(url).endsWith('/projects') ? { projects, access: member } : {}),
+    })))
+    renderWithProviders(<ClusterExplorer clusterId="c1" />)
+    const deploy = await screen.findByRole('button', { name: 'Deploy an application' }) as HTMLButtonElement
+    await waitFor(() => expect(deploy.disabled).toBe(false))
+    expect((screen.getByRole('button', { name: 'Import YAML' }) as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.click(deploy)
+    const dialog = screen.getByTestId('deploy-dialog')
+    // Where its role writes AND it holds k8s.manage: not web-staging (read only), not a namespace it does not manage.
+    expect(dialog.dataset.namespaces).toBe('web-prod')
+    expect(dialog.dataset.member).toBe('true')
+    fireEvent.click(screen.getByText('to yaml'))
+    expect(screen.queryByTestId('deploy-dialog')).toBeNull()
+    expect(screen.getByTestId('yaml-dialog').dataset).toMatchObject({ namespace: 'web-prod', text: 'kind: Deployment\n', edit: '' })
+  })
+
   it('opens the backups of the cluster from the menu, for whoever sees the whole cluster', async () => {
     stubFetch()
     renderWithProviders(<ClusterExplorer clusterId="c1" />)
@@ -179,5 +224,55 @@ describe('ClusterExplorer for a project member', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) })))
     renderWithProviders(<ClusterExplorer clusterId="c1" initialView="node" />)
     expect(mocked.enabled).toEqual({ integrations: true, workers: true })
+  })
+})
+
+describe('ClusterExplorer: the deployment form', () => {
+  const deployment: ResourceListItem = { kind: 'deployment', name: 'web', namespace: 'shop', uid: 'd1', createdAt: '', summary: {} }
+  const withNamespaces = () => vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
+    ok: true, status: 200,
+    json: async () => (String(url).includes('kind=namespace') ? { items: [{ name: 'shop' }, { name: 'default' }] } : {}),
+  })))
+
+  it('a manager of the cluster deploys in any namespace, from the toolbar and from the Deployments view', async () => {
+    withNamespaces()
+    renderWithProviders(<ClusterExplorer clusterId="c1" initialView="deployment" />)
+    // In the Deployments view, one labelled button stands for the toolbar's icon.
+    const labelled = await screen.findByRole('button', { name: 'Deploy an application' })
+    expect(labelled.textContent).toBe('Deploy an application')
+    await waitFor(() => { fireEvent.click(labelled); expect(screen.getByTestId('deploy-dialog').dataset.namespaces).toBe('default,shop') })
+    expect(screen.getByTestId('deploy-dialog').dataset).toMatchObject({ member: 'false', edit: '' })
+    fireEvent.click(screen.getByText('close form'))
+    expect(screen.queryByTestId('deploy-dialog')).toBeNull()
+    cleanup()
+    withNamespaces()
+    renderWithProviders(<ClusterExplorer clusterId="c1" initialView="pod" />)
+    // Elsewhere, the icon alone.
+    expect((await screen.findByRole('button', { name: 'Deploy an application' })).textContent).toBe('')
+  })
+
+  it('edits a Deployment from its drawer, and hands the changed YAML over with the one read', async () => {
+    withNamespaces()
+    renderWithProviders(<ClusterExplorer clusterId="c1" initialView="deployment" initialItem={deployment} />)
+    expect((await screen.findByTestId('drawer-can-apply')).textContent).toBe('true')
+    fireEvent.click(screen.getByText('edit by form'))
+    expect(screen.getByTestId('deploy-dialog').dataset.edit).toBe('shop/web')
+    fireEvent.click(screen.getByText('to yaml'))
+    expect(screen.getByTestId('yaml-dialog').dataset).toMatchObject({ edit: 'deployment:shop/web', text: 'kind: Deployment\n', loaded: 'kind: Deployment # read\n' })
+  })
+
+  it('tells the drawer of a member where it may apply: its write namespaces only', async () => {
+    rbac.clusterWide = false
+    const access = { all: false, view: ['shop', 'other'], manage: ['shop', 'other'], exec: [], namespaceProjects: [], asSelf: { console: true, helmWrite: ['shop'] } }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => (String(url).endsWith('/projects') ? { projects: [], access } : {}) })))
+    renderWithProviders(<ClusterExplorer clusterId="c1" initialView="deployment" initialItem={deployment} />)
+    await waitFor(() => expect(screen.getByTestId('drawer-can-apply').textContent).toBe('true'))
+    cleanup()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => (String(url).endsWith('/projects') ? { projects: [], access } : {}) })))
+    renderWithProviders(<ClusterExplorer clusterId="c1" initialView="deployment" initialItem={{ ...deployment, namespace: 'other' }} />)
+    await screen.findByText('drawer deployment other/web')
+    // Its access is read (it may deploy, in shop): this Deployment is in a namespace where it only reads.
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Deploy an application' }).some(b => !(b as HTMLButtonElement).disabled)).toBe(true))
+    expect(screen.getByTestId('drawer-can-apply').textContent).toBe('false')
   })
 })

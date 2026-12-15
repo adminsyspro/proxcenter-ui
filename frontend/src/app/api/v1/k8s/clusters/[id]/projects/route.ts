@@ -10,6 +10,7 @@ import { getClusterWithCredential } from '@/lib/k8s/repository'
 import { parseProjectInput } from '@/lib/k8s/projects/spec'
 import { createProject, listProjects } from '@/lib/k8s/projects/repository'
 import { projectAccess } from '@/lib/k8s/projects/access'
+import { getMemberExposure } from '@/lib/k8s/projects/exposure'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 
@@ -18,7 +19,8 @@ type Ctx = { params: Promise<{ id: string }> }
 /**
  * The projects of a cluster: all of them, with their member counts, for a
  * caller who views the whole cluster; only its own for a project member.
- * `access` says what the caller may do, namespace by namespace.
+ * `access` says what the caller may do, namespace by namespace;
+ * `memberExposure`, how the cluster lets project members expose a Service.
  */
 async function handleGet(_req: Request, ctx: Ctx) {
   const { id } = await ctx.params
@@ -29,8 +31,8 @@ async function handleGet(_req: Request, ctx: Ctx) {
   const projects = v.scope.all
     ? await listProjects(v.tenantId, id, { withMembers: true })
     : await listProjects(v.tenantId, id, { only: v.scope.projects.map(p => p.id) })
-  const access = await projectAccess(principal.principal, id, v.scope)
-  return NextResponse.json({ projects, access })
+  const [access, memberExposure] = await Promise.all([projectAccess(principal.principal, id, v.scope), getMemberExposure(v.tenantId, id)])
+  return NextResponse.json({ projects, access, memberExposure })
 }
 
 export const GET = handleGet

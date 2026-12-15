@@ -18020,7 +18020,9 @@
           "Group": "组",
           "ServiceAccount": "服务账户"
         },
-        "editYaml": "编辑 YAML"
+        "editYaml": "编辑 YAML",
+        "editForm": "编辑",
+        "memberApplyOff": "只读：修改需要开启集群的 kubectl 中继，并在您的项目中拥有写入角色（管理和 Exec，且已开启 Pod 终端）。"
       },
       "nav": {
         "collapse": "收起菜单",
@@ -18046,7 +18048,9 @@
       "importYaml": "导入 YAML",
       "kubectlConsole": "kubectl 控制台",
       "userAccess": "我的 kubectl 访问",
-      "kubectlSessions": "kubectl 会话"
+      "kubectlSessions": "kubectl 会话",
+      "deployApp": "部署应用",
+      "memberApplyOff": "只读：部署和应用 YAML 需要开启集群的 kubectl 中继，并在您的项目中拥有写入角色（管理和 Exec，且已开启 Pod 终端）。"
     },
     "topology": {
       "title": "拓扑",
@@ -20112,7 +20116,14 @@
         "invalid_request": "请求无效。",
         "generic": "操作失败。",
         "out_of_project": "未应用任何内容：每个对象都必须属于您项目的某个命名空间。被拒绝：",
-        "pod_security": "未应用任何内容：此 YAML 中的 Pod 超出了项目命名空间的 Pod Security baseline 级别。被拒绝："
+        "pod_security": "未应用任何内容：此 YAML 中的 Pod 超出了项目命名空间的 Pod Security baseline 级别。被拒绝：",
+        "impersonation_off": "未应用任何内容：此集群不允许用户以自己的身份操作，因此您在这里只有只读权限。管理员可在其 kubectl 访问设置中开启 kubectl 中继。",
+        "member_read_only": "未应用任何内容：您在此集群上的角色为只读。写入需要在您的项目中拥有管理和 Exec 权限，并开启 Pod 终端。",
+        "read_only_namespace": "未应用任何内容：您的角色在其中一个对象的命名空间中只能读取。已拒绝：",
+        "service_type": "未应用任何内容：此集群不允许其项目成员以这种方式暴露 Service。已拒绝：",
+        "no_rights": "未应用任何内容：您在此集群上没有任何权限。",
+        "too_many_namespaces": "未应用任何内容：您的项目涵盖的命名空间过多，无法在此集群上以自己的身份操作。",
+        "bindings_failed": "未应用任何内容：ProxCenter 无法在集群中准备您的访问权限。请重试。"
       },
       "pendingNamespace": "将在此 YAML 创建的命名空间 {namespace} 存在后检查。",
       "showChanges": "显示变更",
@@ -20208,6 +20219,23 @@
           "add": "无法添加成员。",
           "remove": "无法移除成员。"
         }
+      },
+      "exposure": {
+        "button": "允许成员使用的 Service 暴露方式",
+        "title": "允许项目成员使用的 Service 暴露方式",
+        "intro": "此集群的项目成员通过表单部署应用或导入 YAML 时可以请求的内容。仅在集群内部访问的 ClusterIP Service 始终允许。",
+        "loadBalancer": {
+          "label": "LoadBalancer",
+          "help": "每个 Service 占用集群负载均衡器地址池中的一个地址。NodePort 关闭时，它不得在节点上开放端口（allocateLoadBalancerNodePorts: false）：表单会如此写入。"
+        },
+        "nodePort": {
+          "label": "NodePort",
+          "help": "每个 Service 在集群的每个节点上开放一个端口。也适用于声明自有地址（externalIPs）的 Service。"
+        },
+        "scope": "此设置只限制经由 ProxCenter 表单和 YAML 导入的内容。kubectl 控制台和 Helm 以成员身份在集群中操作，使用 Kubernetes 的 edit 角色：它们不受此设置约束。",
+        "error": "无法保存设置。",
+        "cancel": "取消",
+        "save": "保存"
       }
     },
     "userAccess": {
@@ -20768,6 +20796,206 @@
       "error": {
         "load": "无法读取会话。",
         "end": "无法结束会话。"
+      }
+    },
+    "deployForm": {
+      "title": "部署应用",
+      "editTitle": "编辑 {name}",
+      "viewYaml": "查看 YAML",
+      "editYaml": "编辑 YAML",
+      "check": "检查",
+      "back": "返回表单",
+      "optionsError": "无法读取集群的列表（类、ConfigMap、Secret、配额）：仍可手动输入名称。",
+      "optionsOutOfProject": "此命名空间不属于您的项目。",
+      "tab": {
+        "general": "常规",
+        "network": "网络",
+        "environment": "环境",
+        "storage": "存储",
+        "resources": "资源",
+        "health": "健康"
+      },
+      "name": "名称",
+      "nameHelp": "小写字母、数字和连字符，以字母开头。Service、卷和 Secret 都以它命名。",
+      "namespace": "命名空间",
+      "image": "镜像",
+      "imageHelp": "带标签的容器镜像：nginx:1.29、ghcr.io/org/app:2.1",
+      "pullSecret": "拉取密钥",
+      "pullSecretNone": "无（公开镜像）",
+      "pullSecretHelp": "此命名空间中的镜像仓库凭据，用于私有镜像。",
+      "replicas": "副本数",
+      "replicasHelp": "同时运行的应用副本数，最多 {max} 个。",
+      "replicasOne": "单副本：已为其挂载持久卷（见“存储”）。",
+      "network": {
+        "ports": "容器端口",
+        "portsHelp": "应用监听的端口。",
+        "portNumber": "端口",
+        "portNumberOf": "端口 {n}：端口号",
+        "protocolOf": "端口 {n}：协议",
+        "portName": "名称（可选）",
+        "portNameOf": "端口 {n}：名称",
+        "servicePort": "Service 端口",
+        "servicePortOf": "端口 {n}：Service 端口",
+        "removePort": "移除端口 {n}",
+        "addPort": "添加端口",
+        "editNote": "现有应用的 Service 和 Ingress 不在此处修改：请编辑它们各自的 YAML，或通过导入 YAML 添加。",
+        "service": "在这些端口前创建 Service",
+        "serviceType": "Service 类型",
+        "type": {
+          "ClusterIP": "ClusterIP（集群内部）",
+          "NodePort": "NodePort（每个节点上的端口）",
+          "LoadBalancer": "LoadBalancer（地址池中的地址）"
+        },
+        "typeHelp": {
+          "ClusterIP": "只能在集群内部通过名称访问。",
+          "NodePort": "在集群的每个节点上开放同一端口。",
+          "LoadBalancer": "占用集群负载均衡器地址池中的一个地址。"
+        },
+        "noLoadBalancer": "未提供 LoadBalancer：此集群上没有分配地址的组件（MetalLB 或其他负载均衡器）。",
+        "memberTypes": "提供的类型是此集群允许其项目成员使用的类型。",
+        "ingress": "创建 Ingress（按主机名的 HTTP 访问）",
+        "ingressNeedsService": "Ingress 需要 Service。",
+        "noIngressClass": "此集群没有 Ingress 类：没有 Ingress 控制器，Ingress 不起作用。",
+        "ingressClass": "Ingress 类",
+        "ingressClassDefault": "集群默认（{name}）",
+        "ingressClassNone": "集群默认",
+        "host": "主机",
+        "hostHelp": "应用响应的名称。留空：所有主机。",
+        "path": "路径",
+        "pathHelpFirstPort": "Ingress 转发到 Service 的第一个端口。",
+        "tlsSecret": "TLS Secret",
+        "tlsNone": "无（HTTP）",
+        "tlsHelp": "此命名空间中已有的证书 Secret。"
+      },
+      "env": {
+        "intro": "容器的变量。从 ConfigMap 或 Secret 读取的值不会显示在这里。",
+        "name": "名称",
+        "nameOf": "变量 {n}：名称",
+        "sourceOf": "变量 {n}：来源",
+        "source": {
+          "value": "值",
+          "configMap": "ConfigMap 键",
+          "secret": "Secret 键",
+          "newSecret": "新建 Secret"
+        },
+        "value": "值",
+        "valueOf": "变量 {n}：值",
+        "secretValue": "机密值",
+        "object": {
+          "configMap": "ConfigMap",
+          "secret": "Secret"
+        },
+        "objectOf": {
+          "configMap": "变量 {n}：ConfigMap",
+          "secret": "变量 {n}：Secret"
+        },
+        "key": "键",
+        "keyOf": "变量 {n}：键",
+        "remove": "移除变量 {n}",
+        "add": "添加变量",
+        "newSecretNote": "这些值将存入随应用一起创建的新 Secret {name}。审阅时只显示其键，从不显示其值。",
+        "appName": "application"
+      },
+      "storage": {
+        "enable": "添加持久卷",
+        "noClass": "此集群没有 StorageClass：请安装存储驱动（Proxmox CSI 组件）以提供卷。",
+        "class": "StorageClass",
+        "classProxmox": "{name}（Proxmox 存储）",
+        "classDefault": "集群默认（{name}）",
+        "classClusterDefault": "集群默认",
+        "size": "大小",
+        "sizeHelp": "带单位：500Mi、1Gi、20Gi。",
+        "mountPath": "挂载路径",
+        "singleProxmox": "Proxmox 卷一次只能挂载到一个节点：应用以单副本运行，每次变更时先停止再启动（Recreate 策略）。",
+        "single": "ReadWriteOnce 卷一次只能挂载到一个节点：应用以单副本运行，每次变更时先停止再启动（Recreate 策略）。",
+        "mounted": "卷声明 {claim}，挂载于 {path}。",
+        "none": "没有持久卷。",
+        "editNote": "现有应用的卷不在此处修改。"
+      },
+      "resources": {
+        "intro": "容器向节点请求的资源（请求）以及最多可使用的资源（限制）。留空：无请求、无限制。",
+        "introQuota": "此命名空间对请求设有配额：容器必须说明其请求量。",
+        "cpuRequest": "CPU 请求",
+        "memoryRequest": "内存请求",
+        "cpuLimit": "CPU 限制",
+        "memoryLimit": "内存限制"
+      },
+      "quota": {
+        "title": "命名空间配额",
+        "used": "已用 {used}，共 {hard}",
+        "resource": {
+          "cpu": "CPU",
+          "memory": "内存",
+          "pods": "Pod"
+        },
+        "shortfall": "此应用请求的资源超过命名空间配额的剩余量（{list}）：请减少副本数或请求量。不会应用任何内容。"
+      },
+      "health": {
+        "label": "{probe}：{field}",
+        "readiness": "就绪（readiness）",
+        "readinessHelp": "探测失败期间，应用不接收流量。",
+        "liveness": "存活（liveness）",
+        "livenessHelp": "探测失败时，Kubernetes 会重启容器。",
+        "type": "检查方式",
+        "path": "路径",
+        "port": "端口",
+        "command": "命令",
+        "initialDelay": "首次检查延迟（秒）",
+        "period": "间隔（秒）",
+        "kind": {
+          "none": "无",
+          "http": "HTTP 请求",
+          "tcp": "TCP 连接",
+          "exec": "容器内命令"
+        },
+        "portHelp": "端口号，或容器端口的名称。",
+        "commandHelp": "命令以 0 退出即为成功。引号可将带空格的参数保持为一个整体。",
+        "initialDelayHelp": "容器启动后的秒数。留空：立即。",
+        "periodHelp": "两次检查之间的秒数。留空：10。"
+      },
+      "lock": {
+        "containers": "此 Deployment 有多个容器或初始化容器：表单编辑第一个容器，其余保持不变。",
+        "pullSecret": "有多个拉取密钥：请在 YAML 中编辑。",
+        "network": "这些端口无法在此显示（主机端口，或 TCP 和 UDP 以外的协议）：请在 YAML 中编辑。",
+        "env": "部分变量无法在此显示（envFrom、字段或资源引用）：请在 YAML 中编辑。",
+        "health": "有探针无法在此显示（gRPC，或同时有多种检查）：请在 YAML 中编辑探针。",
+        "volumes": "此 Deployment 的卷不是表单所写的那个单一声明：请在 YAML 中编辑。"
+      },
+      "managed": {
+        "helm": "此 Deployment 由 Helm 发布管理：该发布下次升级时会还原此处的更改。",
+        "flux": "此 Deployment 由 Flux 管理：其下次协调时会还原此处的更改。请在 Git 中修改。",
+        "argocd": "此 Deployment 由 Argo CD 管理：其下次同步时会还原此处的更改。请在 Git 中修改。"
+      },
+      "error": {
+        "required": "必填。",
+        "name": "小写字母、数字和连字符，以字母开头，以字母或数字结尾。",
+        "nameTooLong": "最多 58 个字符。",
+        "namespace": "不是命名空间名称。",
+        "image": "不是镜像引用。",
+        "replicas": "0 到 100 的整数。",
+        "port": "1 到 65535 的端口。",
+        "portDuplicate": "此协议下已列出该端口。",
+        "portName": "最多 15 个字符：小写字母、数字和连字符，且至少包含一个字母。",
+        "portNameDuplicate": "此名称已被另一个端口使用。",
+        "serviceNeedsPort": "Service 至少需要一个容器端口。",
+        "serviceType": "此集群不提供这种 Service 类型。",
+        "ingressNeedsService": "Ingress 需要 Service。",
+        "host": "不是主机名。",
+        "path": "以 / 开头。",
+        "tlsNeedsHost": "证书需要其对应的主机。",
+        "objectName": "不是对象名称。",
+        "envName": "字母、数字、下划线、点和连字符。",
+        "envDuplicate": "此变量已列出。",
+        "size": "带单位的大小，例如 1Gi。",
+        "mountPath": "绝对路径，且不能是 /。",
+        "cpu": "CPU 数量，例如 250m 或 1。",
+        "memory": "内存数量，例如 128Mi 或 1Gi。",
+        "limitBelowRequest": "限制低于请求。",
+        "requestsRequired": "必填：此命名空间对请求设有配额。",
+        "probePort": "1 到 65535 的端口，或容器端口的名称。",
+        "probeCommand": "需要一条命令，且引号成对。",
+        "seconds": "整数秒。",
+        "tooMany": "最多 50 行。"
       }
     }
   },

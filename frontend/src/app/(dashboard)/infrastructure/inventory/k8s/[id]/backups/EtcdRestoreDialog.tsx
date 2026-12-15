@@ -18,7 +18,7 @@ const KNOWN = new Set([
  * own nodes stop and are reset; onto new nodes, every VM of the cluster
  * (listed) is destroyed and created again from its template first.
  */
-export function EtcdRestoreDialog({ clusterId, clusterName, snapshot, mode = 'in-place', nodes = [], onClose, onStarted }: {
+export function EtcdRestoreDialog({ clusterId, clusterName, snapshot, mode = 'in-place', nodes = [], onClose, onStarted }: Readonly<{
   clusterId: string
   clusterName: string
   snapshot: EtcdSnapshot
@@ -26,7 +26,7 @@ export function EtcdRestoreDialog({ clusterId, clusterName, snapshot, mode = 'in
   nodes?: RebuildNode[]
   onClose: () => void
   onStarted: () => void
-}) {
+}>) {
   const rebuild = mode === 'new-nodes'
   const t = useTranslations('kubernetes.etcd.restoreDialog')
   const locale = useLocale()

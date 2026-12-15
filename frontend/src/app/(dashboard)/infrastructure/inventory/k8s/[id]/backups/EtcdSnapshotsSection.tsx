@@ -130,6 +130,9 @@ export function EtcdSnapshotsSection({ clusterId, clusterName, refreshTick = 0 }
   const offline = !d.snapshots && !!d.s3Snapshots
   const rows = d.snapshots ?? d.s3Snapshots ?? null
   const canRebuild = !!d.rebuild?.allowed
+  // The cluster does not answer but its S3 copies do: say what is left to do with them.
+  const offlineKey = canRebuild ? 'offlineRebuild' : 'offlineList'
+  const offlineHint = offline ? ` ${t(offlineKey)}` : ''
   const when = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
 
   return (
@@ -153,9 +156,9 @@ export function EtcdSnapshotsSection({ clusterId, clusterName, refreshTick = 0 }
       )}
       {!op?.running && op?.error && <Alert severity='error' data-testid='etcd-operation-error'>{t(`failed.${op.phase}`)} {op.error}</Alert>}
       {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
-      {d.snapshotsError && <Alert severity='warning'>{t('error.list')}{offline ? ` ${t(canRebuild ? 'offlineRebuild' : 'offlineList')}` : ''}</Alert>}
+      {d.snapshotsError && <Alert severity='warning'>{t('error.list')}{offlineHint}</Alert>}
       {d.s3Error && <Alert severity='warning' data-testid='etcd-s3-error'>{t('error.s3list')}</Alert>}
-      {rows && rows.length === 0 && <Typography variant='body2' color='text.secondary'>{t('empty')}</Typography>}
+      {rows?.length === 0 && <Typography variant='body2' color='text.secondary'>{t('empty')}</Typography>}
       {rows && rows.length > 0 && (
         <Box sx={{ overflowX: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 'var(--proxcenter-card-radius)' }}>
           <Table size='small' data-testid='etcd-snapshots' sx={{ '& td, & th': { px: 1.25 } }}>

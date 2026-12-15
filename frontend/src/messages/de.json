@@ -20581,6 +20581,51 @@
         "probeCommand": "Ein Befehl mit geschlossenen Anführungszeichen.",
         "seconds": "Ganze Sekunden.",
         "tooMany": "Höchstens 50 Zeilen."
+      },
+      "diagram": {
+        "label": "Schema der Anwendung",
+        "namespace": "Namespace",
+        "quota": {
+          "cpu": "Kontingent CPU {used} / {hard}",
+          "memory": "Speicher {used} / {hard}",
+          "pods": "Pods {used} / {hard}"
+        },
+        "part": {
+          "ingress": "Ingress",
+          "service": "Service",
+          "deployment": "Deployment",
+          "volume": "Volume"
+        },
+        "absent": "nicht eingerichtet",
+        "open": "{part}: {state}. Registerkarte {tab} öffnen",
+        "anyHost": "jeder Host",
+        "path": "Pfad {path}",
+        "tlsPath": "TLS · Pfad {path}",
+        "reach": {
+          "ClusterIP": "Port {port} · im Cluster",
+          "NodePort": "Port {port} · auf jedem Knoten",
+          "LoadBalancer": "Port {port} · Pool-Adresse"
+        },
+        "noPort": "noch kein Port",
+        "unsetDeployment": "Name und Image eingeben",
+        "replicas": "{count, plural, one {# Replikat} other {# Replikate}}",
+        "noRequests": "keine Requests",
+        "limits": "max. {value}",
+        "morePods": "+{count}",
+        "noPods": "gestoppt (0 Replikate)",
+        "probes": "Bereitschaft: {readiness} · Lebendigkeit: {liveness}",
+        "probeNone": "keine",
+        "unsetSize": "Größe wählen",
+        "defaultClass": "Standardklasse",
+        "proxmox": "Proxmox",
+        "new": "neu",
+        "pull": "Pull",
+        "more": "+{count} weitere",
+        "ref": {
+          "configmap": "Von den Variablen gelesene ConfigMap",
+          "secret": "Vorhandenes, vom Deployment gelesenes Secret",
+          "secretCreated": "Mit der Anwendung erstelltes Secret mit den eingegebenen Werten"
+        }
       }
     },
     "portAccess": {

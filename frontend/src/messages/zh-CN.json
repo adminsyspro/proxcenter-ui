@@ -20997,6 +20997,51 @@
         "probeCommand": "需要一条命令，且引号成对。",
         "seconds": "整数秒。",
         "tooMany": "最多 50 行。"
+      },
+      "diagram": {
+        "label": "应用结构图",
+        "namespace": "命名空间",
+        "quota": {
+          "cpu": "CPU 配额 {used} / {hard}",
+          "memory": "内存 {used} / {hard}",
+          "pods": "Pod {used} / {hard}"
+        },
+        "part": {
+          "ingress": "Ingress",
+          "service": "Service",
+          "deployment": "Deployment",
+          "volume": "卷"
+        },
+        "absent": "未配置",
+        "open": "{part}：{state}。打开“{tab}”选项卡",
+        "anyHost": "所有主机",
+        "path": "路径 {path}",
+        "tlsPath": "TLS · 路径 {path}",
+        "reach": {
+          "ClusterIP": "端口 {port} · 集群内部",
+          "NodePort": "端口 {port} · 每个节点",
+          "LoadBalancer": "端口 {port} · 地址池 IP"
+        },
+        "noPort": "尚无端口",
+        "unsetDeployment": "待输入名称和镜像",
+        "replicas": "{count, plural, other {# 个副本}}",
+        "noRequests": "无请求",
+        "limits": "上限 {value}",
+        "morePods": "+{count}",
+        "noPods": "已停止（0 个副本）",
+        "probes": "就绪：{readiness} · 存活：{liveness}",
+        "probeNone": "无",
+        "unsetSize": "待选择大小",
+        "defaultClass": "默认类",
+        "proxmox": "Proxmox",
+        "new": "新建",
+        "pull": "拉取",
+        "more": "另外 {count} 个",
+        "ref": {
+          "configmap": "变量读取的 ConfigMap",
+          "secret": "Deployment 读取的现有 Secret",
+          "secretCreated": "随应用创建的 Secret，保存输入的值"
+        }
       }
     },
     "portAccess": {

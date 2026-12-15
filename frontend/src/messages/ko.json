@@ -20996,6 +20996,51 @@
         "probeCommand": "따옴표가 닫힌 명령이어야 합니다.",
         "seconds": "초 단위 정수입니다.",
         "tooMany": "최대 50줄입니다."
+      },
+      "diagram": {
+        "label": "애플리케이션 구성도",
+        "namespace": "네임스페이스",
+        "quota": {
+          "cpu": "CPU 쿼터 {used} / {hard}",
+          "memory": "메모리 {used} / {hard}",
+          "pods": "파드 {used} / {hard}"
+        },
+        "part": {
+          "ingress": "Ingress",
+          "service": "Service",
+          "deployment": "Deployment",
+          "volume": "볼륨"
+        },
+        "absent": "설정 안 됨",
+        "open": "{part}: {state}. {tab} 탭 열기",
+        "anyHost": "모든 호스트",
+        "path": "경로 {path}",
+        "tlsPath": "TLS · 경로 {path}",
+        "reach": {
+          "ClusterIP": "포트 {port} · 클러스터 내부",
+          "NodePort": "포트 {port} · 모든 노드",
+          "LoadBalancer": "포트 {port} · 풀 주소"
+        },
+        "noPort": "아직 포트 없음",
+        "unsetDeployment": "이름과 이미지 입력 필요",
+        "replicas": "{count, plural, other {레플리카 #개}}",
+        "noRequests": "요청 없음",
+        "limits": "최대 {value}",
+        "morePods": "+{count}",
+        "noPods": "중지됨(레플리카 0개)",
+        "probes": "준비 상태: {readiness} · 활성 상태: {liveness}",
+        "probeNone": "없음",
+        "unsetSize": "크기 선택 필요",
+        "defaultClass": "기본 클래스",
+        "proxmox": "Proxmox",
+        "new": "새로 생성",
+        "pull": "풀",
+        "more": "+{count}개 더",
+        "ref": {
+          "configmap": "변수가 읽는 ConfigMap",
+          "secret": "Deployment가 읽는 기존 Secret",
+          "secretCreated": "입력한 값을 담아 애플리케이션과 함께 생성되는 Secret"
+        }
       }
     },
     "portAccess": {

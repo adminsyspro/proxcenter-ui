@@ -2332,7 +2332,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         if (vmStatus?.status !== "running") {
           // Check QEMU logs for error
           const logResult = await executeSSH(config.targetConnectionId, nodeIp,
-            `tail -20 /var/log/pve/qemu-server/${targetVmid}.log 2>/dev/null | grep -i 'error\\|failed\\|abort' | tail -3`, undefined, { op: 'migration.vmware' })
+            String.raw`tail -20 /var/log/pve/qemu-server/${targetVmid}.log 2>/dev/null | grep -i 'error\|failed\|abort' | tail -3`, undefined, { op: 'migration.vmware' })
           const qemuLog = logResult.output?.trim() || "(no error in logs)"
           await appendLog(jobId, `VM failed to start (status: ${vmStatus?.status}). QEMU log: ${qemuLog}`, "error")
 

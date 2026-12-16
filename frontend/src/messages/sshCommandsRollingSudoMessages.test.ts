@@ -23,7 +23,7 @@ describe('SSH commands page: sudo profiles, i18n parity across the 7 served loca
         expect(sc?.profiles?.[p]?.features, `${locale}: ${p}.features`).toBeTypeOf('string')
       }
       expect(sc?.recs?.migrationsWarning, `${locale}: migrationsWarning`).toContain('proxcenter ALL=(ALL) NOPASSWD: ALL')
-      for (const k of ['rootEquivalentWarning', 'sensitiveWarning', 'orchestratorRulesMissing']) expect(sc?.recs?.[k], `${locale}: ${k}`).toBeTypeOf('string')
+      for (const k of ['rootEquivalentBadge', 'profileDetails', 'migrationsLine', 'orchestratorRulesMissing']) expect(sc?.recs?.[k], `${locale}: ${k}`).toBeTypeOf('string')
       expect(sc?.recs?.sflowPinned, `${locale}: sflowPinned`).toContain('{target}')
       expect(messages?.networkFlows?.collectorFirewallHint, `${locale}: collectorFirewallHint`).toContain('6343')
       expect(sc?.recs?.rollingUpdateWarning, `${locale}: the rolling update no longer needs a full grant`).toBeUndefined()

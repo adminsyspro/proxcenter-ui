@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest'
 
 import { FRONTEND_SUDO_RULES, SUDO_PROFILES, SUDO_PROFILE_I18N, sudoProfilesFor, type SudoRule } from '@/lib/ssh/sudo'
 
-import { buildInstallCommand, buildProfileSudoersTemplate, profileRules, SETUP_BASH } from './sudoersTemplate'
+import de from '@/messages/de.json'
+import en from '@/messages/en.json'
+import es from '@/messages/es.json'
+import fr from '@/messages/fr.json'
+import ko from '@/messages/ko.json'
+import zhCN from '@/messages/zh-CN.json'
+import zhTW from '@/messages/zh-TW.json'
+
+import { buildInstallCommand, buildProfileSudoersTemplate, MIGRATIONS_CAMPAIGN_BASH, profileRules, ruleWhyKey, SETUP_BASH } from './sudoersTemplate'
 
 const orchestratorRules: SudoRule[] = [
   { id: 'apt-update', profile: 'node-ops', path: '/usr/bin/apt-get', args: '^update -qq$', usedBy: '' },
@@ -136,5 +144,37 @@ describe('the ceph-provisioning profile', () => {
   it('has its label', () => {
     expect(SUDO_PROFILES).toContain('ceph-provisioning')
     expect(SUDO_PROFILE_I18N['ceph-provisioning']).toBe('cephProvisioning')
+  })
+})
+
+describe('rule explanations in the user language', () => {
+  const locales = { de, en, es, fr, ko, zhCN, zhTW } as Record<string, any>
+  // The orchestrator rules carrying a reason, as it serves them.
+  const orchestratorIds = ['logfwd-install', 'logfwd-keygen', 'logfwd-remove', 'logfwd-remove-dirs', 'logfwd-systemctl', 'logfwd-verify', 'sr-conf-cp', 'sr-conf-tee', 'sr-ssh-hop']
+
+  it('translates the reason of every rule that carries one, in every locale', () => {
+    const ids = [...FRONTEND_SUDO_RULES.filter(r => r.why).map(r => r.id), ...orchestratorIds]
+
+    for (const id of ids) {
+      const key = ruleWhyKey(id)
+
+      expect(key, id).toBeTruthy()
+      for (const [name, messages] of Object.entries(locales)) {
+        expect(messages.settings.sshCommands.ruleWhy[key!], `${name} ${id}`).toBeTruthy()
+      }
+    }
+  })
+
+  it('leaves a rule it does not know to its own reason', () => {
+    expect(ruleWhyKey('some-future-rule')).toBeUndefined()
+  })
+})
+
+describe('migration campaign', () => {
+  it('grants the migrations profile in its own file and takes that file away', () => {
+    expect(MIGRATIONS_CAMPAIGN_BASH).toContain("echo 'proxcenter ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/proxcenter-migrations")
+    expect(MIGRATIONS_CAMPAIGN_BASH).toContain('visudo -c -f /etc/sudoers.d/proxcenter-migrations')
+    expect(MIGRATIONS_CAMPAIGN_BASH.trim().endsWith('rm -f /etc/sudoers.d/proxcenter-migrations')).toBe(true)
+    expect(MIGRATIONS_CAMPAIGN_BASH).not.toContain('/etc/sudoers.d/proxcenter\n')
   })
 })

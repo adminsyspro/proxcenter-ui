@@ -13,6 +13,8 @@ import { Server, utils } from 'ssh2'
 import type { Attributes, SFTPWrapper } from 'ssh2'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { ed25519HostKey } from '@/lib/ssh/hostKey.test-helpers'
+
 import { SFTP_WRITE_CHUNK, SshWriter, classifySshError, probeSsh, sshExec } from './ssh'
 import { GuestWriterError } from './writer'
 
@@ -193,8 +195,7 @@ function execAnswer(command: string): { code: number; out: string; err?: string 
 }
 
 beforeAll(async () => {
-  const { private: privateKey } = utils.generateKeyPairSync('ed25519')
-  server = new Server({ hostKeys: [privateKey] }, client => {
+  server = new Server({ hostKeys: [ed25519HostKey()] }, client => {
     client.on('authentication', ctx => {
       if (ctx.method === 'password' && ctx.password === 'ok') ctx.accept()
       else if (ctx.method === 'keyboard-interactive') ctx.reject()

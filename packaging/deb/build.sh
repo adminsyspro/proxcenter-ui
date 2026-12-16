@@ -26,6 +26,7 @@ mkdir -p "$STAGE"
 echo "== frontend"
 cd "$UI/frontend"
 npm ci --legacy-peer-deps --ignore-scripts
+node scripts/ssh2-pqc/apply.mjs
 npm run build:icons
 npx prisma generate
 NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production NEXT_PUBLIC_APP_VERSION="$VERSION" \

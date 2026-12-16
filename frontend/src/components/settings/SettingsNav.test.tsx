@@ -9,6 +9,7 @@ import es from '@/messages/es.json'
 import fr from '@/messages/fr.json'
 import ko from '@/messages/ko.json'
 import zhCN from '@/messages/zh-CN.json'
+import zhTW from '@/messages/zh-TW.json'
 
 import SettingsNav, { SETTINGS_NAV_GROUPS, groupSettingsTabs } from './SettingsNav'
 
@@ -72,7 +73,7 @@ describe('SettingsNav', () => {
 })
 
 describe('settings nav messages', () => {
-  it.each(Object.entries({ en, fr, de, es, ko, 'zh-CN': zhCN }))('%s names every group', (_, messages) => {
+  it.each(Object.entries({ en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }))('%s names every group', (_, messages) => {
     const settings = (messages as { settings: { navGroups: Record<string, string>; navAriaLabel: string } }).settings
 
     for (const key of SETTINGS_NAV_GROUPS) expect(settings.navGroups[key]).toBeTruthy()

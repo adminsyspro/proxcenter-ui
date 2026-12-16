@@ -6,10 +6,11 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
 // The certificate window of a PVE/PBS connection (roadmap#226): every locale
 // carries every key, with the same placeholders as English.
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort()
 
 describe('connectionTls messages', () => {

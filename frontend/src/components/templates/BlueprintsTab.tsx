@@ -72,7 +72,7 @@ export default function BlueprintsTab({ onDeploy }: BlueprintsTabProps) {
       showToast(t('templates.blueprints.deleted'), 'success')
       fetchBlueprints()
     } catch {
-      showToast(t('errors.generic'), 'error')
+      showToast(t('errors.genericError'), 'error')
     }
   }, [fetchBlueprints, showToast, t])
 

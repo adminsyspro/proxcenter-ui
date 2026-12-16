@@ -6,8 +6,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 // Keys Site Recovery needs once containers are replicated like VMs
 // (roadmap#9), plus the ones whose wording moved from "VM" to "guest".

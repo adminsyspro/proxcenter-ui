@@ -6,8 +6,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 // roadmap#47: the channels card renders every key below, and next-intl has no
 // English fallback, so a missing key would show up as its path on screen.
@@ -19,7 +20,7 @@ function leaves(o: any, prefix = ''): string[] {
 
 const reference = leaves(en.notifications.channels).sort()
 
-describe('notification channels i18n parity across the 6 served locales', () => {
+describe('notification channels i18n parity across the 7 served locales', () => {
   for (const [locale, messages] of Object.entries(locales)) {
     it(`${locale} declares every notifications.channels key of en`, () => {
       expect(leaves(messages?.notifications?.channels ?? {}).sort(), locale).toEqual(reference)

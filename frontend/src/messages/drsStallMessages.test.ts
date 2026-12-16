@@ -6,8 +6,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 // Every reason code the cluster card can render (clusterBalance.ts) is an
 // ICU plural on the guest count.
@@ -33,7 +34,7 @@ const interpolated: Record<string, string[]> = {
   loadSpreadTooltipDomains: ['{spread}', '{threshold}', '{domains}']
 }
 
-describe('DRS load spread and stall i18n across the 6 served locales', () => {
+describe('DRS load spread and stall i18n across the 7 served locales', () => {
   it('spells every stall reason as an ICU plural on count', () => {
     for (const [locale, messages] of Object.entries(locales)) {
       for (const key of reasonKeys) {

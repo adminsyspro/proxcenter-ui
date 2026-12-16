@@ -89,7 +89,7 @@ export default function DeploymentsTab({ onRetry }: DeploymentsTabProps) {
       if (!res.ok) throw new Error()
       fetchDeployments()
     } catch {
-      showToast(t('errors.generic'), 'error')
+      showToast(t('errors.genericError'), 'error')
     }
   }, [fetchDeployments, showToast, t])
 

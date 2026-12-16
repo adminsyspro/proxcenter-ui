@@ -7,15 +7,16 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
 /*
-   The Ceph cockpit strings (`cephCockpit`), in the six served locales. de.json
+   The Ceph cockpit strings (`cephCockpit`), in the seven served locales. de.json
    has no English fallback, so a key missing there shows its raw path. Later
    cockpit views add keys to the same namespace: the parity checks below walk
    the whole block, so they cover them without a list to maintain.
 */
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 type Tree = { [key: string]: string | Tree }
 
@@ -73,7 +74,7 @@ describe('icuArguments', () => {
   })
 })
 
-describe('Ceph cockpit i18n parity across the 6 served locales', () => {
+describe('Ceph cockpit i18n parity across the 7 served locales', () => {
   it('names every string the shell uses', () => {
     for (const key of [
       'tabs.overview', 'tabs.osd', 'tabs.pools', 'tabs.crush', 'tabs.services', 'tabs.perf',

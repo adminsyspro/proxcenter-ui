@@ -30,7 +30,7 @@ beforeEach(() => {
 
 describe('normalizeLocale', () => {
   it('keeps every supported locale as-is', () => {
-    for (const loc of ['fr', 'en', 'de', 'zh-CN', 'ko', 'es']) {
+    for (const loc of ['fr', 'en', 'de', 'zh-CN', 'zh-TW', 'ko', 'es']) {
       expect(normalizeLocale(loc)).toBe(loc)
     }
   })
@@ -46,11 +46,12 @@ describe('normalizeLocale', () => {
 })
 
 describe('localeToLanguageName', () => {
-  it('maps all six supported locales to an English language name', () => {
+  it('maps all seven supported locales to an English language name', () => {
     expect(localeToLanguageName('fr')).toBe('French')
     expect(localeToLanguageName('en')).toBe('English')
     expect(localeToLanguageName('de')).toBe('German')
     expect(localeToLanguageName('zh-CN')).toBe('Simplified Chinese')
+    expect(localeToLanguageName('zh-TW')).toBe('Traditional Chinese')
     expect(localeToLanguageName('ko')).toBe('Korean')
     expect(localeToLanguageName('es')).toBe('Spanish')
   })
@@ -74,7 +75,7 @@ describe('languageInstruction', () => {
   })
 
   it('is itself written in English for every locale', () => {
-    for (const loc of ['fr', 'en', 'de', 'zh-CN', 'ko', 'es', 'it']) {
+    for (const loc of ['fr', 'en', 'de', 'zh-CN', 'zh-TW', 'ko', 'es', 'it']) {
       expect(languageInstruction(loc)).toMatch(/^LANGUAGE: your entire answer MUST be written in /)
     }
   })
@@ -125,6 +126,24 @@ describe('getRequestLocale', () => {
 
   it('matches a regional tag exactly before trying its prefix', async () => {
     acceptLanguage = 'zh-CN,zh;q=0.9'
+
+    await expect(getRequestLocale()).resolves.toBe('zh-CN')
+
+    acceptLanguage = 'zh-TW,zh;q=0.9'
+
+    await expect(getRequestLocale()).resolves.toBe('zh-TW')
+  })
+
+  it('routes Hong Kong and Hant browsers to Traditional Chinese, bare zh to Simplified', async () => {
+    acceptLanguage = 'zh-HK,zh;q=0.9'
+
+    await expect(getRequestLocale()).resolves.toBe('zh-TW')
+
+    acceptLanguage = 'zh-Hant-TW'
+
+    await expect(getRequestLocale()).resolves.toBe('zh-TW')
+
+    acceptLanguage = 'zh'
 
     await expect(getRequestLocale()).resolves.toBe('zh-CN')
   })

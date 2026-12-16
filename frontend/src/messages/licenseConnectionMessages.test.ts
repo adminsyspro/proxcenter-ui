@@ -7,8 +7,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 // Connection strings the License tab still reads outside settings.licenseTab,
 // and the navbar bell items.
@@ -38,11 +39,11 @@ function placeholders(value: string): string[] {
 
 // How each locale names the reseller partner in the pairing hint, shown
 // before the instance knows whether it has one.
-const PARTNER_WORD: Record<string, string> = { en: 'reseller partner', fr: 'partenaire revendeur', de: 'Vertriebspartner', es: 'socio distribuidor', ko: '리셀러 파트너', 'zh-CN': '经销合作伙伴' }
+const PARTNER_WORD: Record<string, string> = { en: 'reseller partner', fr: 'partenaire revendeur', de: 'Vertriebspartner', es: 'socio distribuidor', ko: '리셀러 파트너', 'zh-CN': '经销合作伙伴', 'zh-TW': '經銷合作夥伴' }
 
 const tabKeys = leaves(en.settings.licenseTab, 'settings.licenseTab')
 
-describe('license tab i18n parity across the 6 served locales', () => {
+describe('license tab i18n parity across the 7 served locales', () => {
   for (const [locale, messages] of Object.entries(locales)) {
     it(`${locale} declares every key, non-empty, with the same placeholders as en`, () => {
       for (const key of [...requiredKeys, ...tabKeys]) {

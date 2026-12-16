@@ -6,6 +6,7 @@ import es from '@/messages/es.json'
 import fr from '@/messages/fr.json'
 import ko from '@/messages/ko.json'
 import zhCN from '@/messages/zh-CN.json'
+import zhTW from '@/messages/zh-TW.json'
 
 import { isNodeReachable, nodeStatusMeta } from './nodeStatusMeta'
 
@@ -27,7 +28,7 @@ describe('nodeStatusMeta', () => {
   })
 
   it('every served locale names the three states', () => {
-    for (const [locale, messages] of Object.entries({ en, fr, de, es, ko, 'zh-CN': zhCN })) {
+    for (const [locale, messages] of Object.entries({ en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW })) {
       for (const key of ['online', 'maintenance', 'offline']) {
         expect((messages as any).updates?.[key], `${locale}: updates.${key}`).toBeTypeOf('string')
       }

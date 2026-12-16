@@ -276,7 +276,7 @@ export default function CreateBlueprintDialog({ open, onClose, blueprint }: Crea
       )
       onClose(true)
     } catch (err: any) {
-      showToast(err.message || t('errors.generic'), 'error')
+      showToast(err.message || t('errors.genericError'), 'error')
     } finally {
       setSaving(false)
     }

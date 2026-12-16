@@ -11,8 +11,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 function get(messages: any, path: string): unknown {
   return path.split('.').reduce((node, key) => (node ? node[key] : undefined), messages)
@@ -51,7 +52,7 @@ const roots = [
 
 const keys = roots.flatMap(root => leaves(get(en, root), root))
 
-describe('Firewall log collection i18n parity across the 6 served locales', () => {
+describe('Firewall log collection i18n parity across the 7 served locales', () => {
   it('has labels to compare', () => {
     expect(keys.length).toBeGreaterThan(100)
   })

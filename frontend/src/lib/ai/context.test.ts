@@ -80,6 +80,7 @@ describe('answer language (#686)', () => {
     ['es', 'Spanish'],
     ['ko', 'Korean'],
     ['zh-CN', 'Simplified Chinese'],
+    ['zh-TW', 'Traditional Chinese'],
   ])('asks for the answer in the caller language (%s) on the English body', (locale, language) => {
     const prompt = render({}, locale)
 

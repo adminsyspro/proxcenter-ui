@@ -281,7 +281,9 @@
     "moveUp": "Monter",
     "moveDown": "Descendre",
     "jumpToLatest": "Aller aux dernières lignes",
-    "displayedRows": "{from}-{to} sur {count}"
+    "displayedRows": "{from}-{to} sur {count}",
+    "clear": "Effacer",
+    "group": "Groupe"
   },
   "whatsNew": {
     "title": "Nouveautés",
@@ -2620,7 +2622,8 @@
       }
     },
     "pbsUpdatesUpgradeSshHint": "Activez SSH sur cette connexion (Paramètres > Connexions) pour installer les mises à jour depuis ProxCenter.",
-    "storageSnippetsHint": "Proxmox n’accepte pas l’envoi de snippets par son API : déposez le fichier dans le dossier snippets de ce stockage sur le nœud (pour local : /var/lib/vz/snippets)."
+    "storageSnippetsHint": "Proxmox n’accepte pas l’envoi de snippets par son API : déposez le fichier dans le dossier snippets de ce stockage sur le nœud (pour local : /var/lib/vz/snippets).",
+    "comment": "Commentaire"
   },
   "inventoryPage": {
     "newTag": "Nouveau tag...",
@@ -8389,7 +8392,8 @@
     "notFound": "Non trouvé",
     "pageNotFound": "Page non trouvée",
     "httpError": "Erreur {status}",
-    "connectionLicenseExcluded": "Ce cluster est hors licence : ProxCenter refuse toute modification dessus."
+    "connectionLicenseExcluded": "Ce cluster est hors licence : ProxCenter refuse toute modification dessus.",
+    "genericError": "Une erreur est survenue"
   },
   "errorPages": {
     "401": {
@@ -10562,7 +10566,6 @@
   },
   "updates": {
     "rollingUpdate": "Mise à jour progressive",
-    "rollingUpdateTitle": "Rolling Update",
     "availableUpdates": "Mises à jour disponibles",
     "morePackages": "paquets supplémentaires",
     "upgrade": "Mettre à jour",
@@ -11978,6 +11981,7 @@
     "en": "Anglais",
     "de": "Allemand",
     "zh-CN": "Chinois (simplifié)",
+    "zh-TW": "Chinois (traditionnel)",
     "ko": "Coréen",
     "es": "Espagnol"
   },
@@ -12717,7 +12721,7 @@
     "subnetReadOnly": "Le CIDR et la passerelle ne sont pas modifiables après création",
     "fwOn": "Actif",
     "fwOff": "Inactif",
-    "errorInvalidName": "Nom invalide. Doit matcher ^[a-z][a-z0-9]{0,14}$ (ex: prodlan, dmz, app1).",
+    "errorInvalidName": "Nom invalide. Lettres minuscules, chiffres et tirets, commençant par une lettre, 20 caractères max (ex. prodlan, dmz, app1).",
     "deleteVnetTitle": "Supprimer le VNet",
     "deleteVnetConfirm": "Êtes-vous sûr de vouloir supprimer le VNet « {name} » ?",
     "deleteVnetHint": "Le VNet ne doit plus avoir de NIC attachée. Si des VMs l'utilisent encore, la suppression sera rejetée.",

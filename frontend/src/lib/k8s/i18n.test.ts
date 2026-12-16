@@ -3,6 +3,7 @@ import en from '@/messages/en.json'
 import fr from '@/messages/fr.json'
 import de from '@/messages/de.json'
 import zh from '@/messages/zh-CN.json'
+import zhTW from '@/messages/zh-TW.json'
 import es from '@/messages/es.json'
 import ko from '@/messages/ko.json'
 
@@ -63,7 +64,7 @@ const required = [
 function get(obj: any, path: string) { return path.split('.').reduce((o, k) => o?.[k], obj) }
 
 describe('kubernetes i18n parity', () => {
-  for (const locale of [['en', en], ['fr', fr], ['de', de], ['zh-CN', zh], ['es', es], ['ko', ko]] as const) {
+  for (const locale of [['en', en], ['fr', fr], ['de', de], ['zh-CN', zh], ['zh-TW', zhTW], ['es', es], ['ko', ko]] as const) {
     for (const key of required) {
       it(`${locale[0]} has ${key}`, () => {
         const v = get(locale[1], key)
@@ -84,7 +85,7 @@ describe('kubernetes registries i18n parity', () => {
   it('has the registry messages', () => {
     expect(keys.length).toBeGreaterThan(100)
   })
-  for (const [name, messages] of [['fr', fr], ['de', de], ['zh-CN', zh], ['es', es], ['ko', ko]] as const) {
+  for (const [name, messages] of [['fr', fr], ['de', de], ['zh-CN', zh], ['zh-TW', zhTW], ['es', es], ['ko', ko]] as const) {
     it(`${name} has every registry message, without em-dash`, () => {
       expect(leaves((messages as any).kubernetes.registries, 'kubernetes.registries').sort()).toEqual([...keys].sort())
       for (const key of keys) expect(get(messages, key)).not.toContain(String.fromCharCode(0x2014))
@@ -97,7 +98,7 @@ describe('kubernetes helm i18n parity', () => {
   it('has the helm messages', () => {
     expect(keys.length).toBeGreaterThan(60)
   })
-  for (const [name, messages] of [['fr', fr], ['de', de], ['zh-CN', zh], ['es', es], ['ko', ko]] as const) {
+  for (const [name, messages] of [['fr', fr], ['de', de], ['zh-CN', zh], ['zh-TW', zhTW], ['es', es], ['ko', ko]] as const) {
     it(`${name} has every helm message, without em-dash`, () => {
       expect(leaves((messages as any).kubernetes.helm, 'kubernetes.helm').sort()).toEqual([...keys].sort())
       for (const key of keys) expect(get(messages, key)).not.toContain(String.fromCharCode(0x2014))
@@ -114,7 +115,7 @@ describe('kubernetes pod access i18n parity', () => {
   it('has the pod access messages', () => {
     expect(keys.length).toBeGreaterThan(40)
   })
-  for (const [name, messages] of [['fr', fr], ['de', de], ['zh-CN', zh], ['es', es], ['ko', ko]] as const) {
+  for (const [name, messages] of [['fr', fr], ['de', de], ['zh-CN', zh], ['zh-TW', zhTW], ['es', es], ['ko', ko]] as const) {
     it(`${name} has every pod access message, without em-dash`, () => {
       for (const key of keys) {
         expect(typeof get(messages, key), key).toBe('string')
@@ -133,7 +134,7 @@ describe('kubernetes audit i18n parity', () => {
       for (const leaf of ['name', 'description', 'remediation']) expect(keys).toContain(`compliance.kubernetes.checks.${id}.${leaf}`)
     }
   })
-  for (const [name, messages] of [['fr', fr], ['de', de], ['zh-CN', zh], ['es', es], ['ko', ko]] as const) {
+  for (const [name, messages] of [['fr', fr], ['de', de], ['zh-CN', zh], ['zh-TW', zhTW], ['es', es], ['ko', ko]] as const) {
     it(`${name} has every audit message, without em-dash`, () => {
       expect(leaves((messages as any).compliance.kubernetes, 'compliance.kubernetes').sort()).toEqual([...keys].sort())
       for (const key of keys) expect(get(messages, key)).not.toContain(String.fromCharCode(0x2014))
@@ -154,7 +155,7 @@ describe('kubernetes access and quotas i18n (lot 7)', () => {
     ...leaves((en as any).kubernetes.access, 'kubernetes.access'),
     ...leaves((en as any).settings.kubernetes.audit, 'settings.kubernetes.audit'),
   ]
-  for (const [name, messages] of [['en', en], ['fr', fr], ['de', de], ['zh-CN', zh], ['es', es], ['ko', ko]] as const) {
+  for (const [name, messages] of [['en', en], ['fr', fr], ['de', de], ['zh-CN', zh], ['zh-TW', zhTW], ['es', es], ['ko', ko]] as const) {
     it(`${name} has every message of the lot, without em-dash`, () => {
       for (const key of keys) {
         expect(typeof get(messages, key), key).toBe('string')

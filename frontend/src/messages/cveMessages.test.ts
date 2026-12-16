@@ -6,8 +6,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 // The scan status codes the orchestrator sends (internal/cve/service.go). A
 // code with no message throws at render time, so the tab would break exactly
@@ -23,7 +24,7 @@ const statusCodes = [
 
 const flatKeys = ['scanFailed', 'partialScan', 'coverage', 'noFix', 'noFixFilter'] as const
 
-describe('CVE scanner i18n parity across the 6 served locales', () => {
+describe('CVE scanner i18n parity across the 7 served locales', () => {
   for (const [locale, messages] of Object.entries(locales)) {
     const cve = messages.cve as Record<string, any>
 

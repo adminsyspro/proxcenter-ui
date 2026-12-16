@@ -68,6 +68,10 @@ jobs:
         working-directory: frontend
         run: npm ci --legacy-peer-deps --ignore-scripts
 
+      - name: Add the ML-KEM key exchange to ssh2
+        working-directory: frontend
+        run: node scripts/ssh2-pqc/apply.mjs
+
       - name: Generate Prisma client
         working-directory: frontend
         env:

@@ -287,7 +287,9 @@ export function pveArgsWord(word: string): string {
   if (/[\u0000-\u001f\u007f]/.test(word)) throw new Error("A QEMU argument cannot contain a control character")
   if (/^[\w.,:=/@+%-]+$/.test(word)) return word
 
-  return `"${word.replace(/[\\"]/g, String.raw`\$&`)}"`
+  const escaped = word.replace(/[\\"]/g, String.raw`\$&`)
+
+  return '"' + escaped + '"'
 }
 
 /**
@@ -301,7 +303,9 @@ export function removeEmptyJobDirCommand(dir: string): string {
 
 /** Appends the `args:` line made of these QEMU arguments to a VM config file. */
 export function appendArgsLineCommand(confPath: string, words: readonly string[]): string {
-  return `printf '%s\\n' ${q(`args: ${words.map(pveArgsWord).join(" ")}`)} >> ${q(confPath)}`
+  const line = "args: " + words.map(pveArgsWord).join(" ")
+
+  return String.raw`printf '%s\n' ` + `${q(line)} >> ${q(confPath)}`
 }
 
 /**

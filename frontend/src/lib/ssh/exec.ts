@@ -351,11 +351,10 @@ export async function executeSSHWithCredentials(
   // the rest runs as the account: it never needs the `sudo sh -c` wrapping,
   // which only the migrations profile grants.
   const perProgram = execOpts.asAccount === true || hasSudoMark(line) || isExactOp(execOpts.op ?? null)
-  const finalCommand = perProgram
-    ? resolveSudo(line, needsSudo)
-    : needsSudo ? `sudo sh -c ${shellEscape(line)}` : line
-
   const wrapped = !perProgram && needsSudo
+  let finalCommand = line
+  if (perProgram) finalCommand = resolveSudo(line, needsSudo)
+  else if (wrapped) finalCommand = `sudo sh -c ${shellEscape(line)}`
 
   // The barrier judges the line as it reaches the node: marks resolved, before
   // the `sudo sh -c` wrapping a restricted account adds around a whole script.

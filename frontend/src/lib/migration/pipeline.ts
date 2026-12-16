@@ -32,7 +32,7 @@ import { describeOverrides, diskDriveOptions, planDiskTargets, describeDiskPlan,
 import { coldStorageTarget, coldStorages, localVolumeKinds, describeStorageSpace, storageSpaceShortfall, type ColdStorageTarget } from "./cold-disk-targets"
 import type { SoapSession, EsxiDiskInfo } from "@/lib/vmware/soap"
 import { executeSSHWithTimeout } from "./ssh-long-exec"
-import { esxiHostKeyFailure, esxiHostKeyProbeCommand, esxiSshHost, esxiStrictSshfsOptions, esxiStrictSshOptions, loadEsxiHostTrust, qemuHostKeyCheck, qemuHostKeyCheckOption, stageEsxiKnownHosts, type EsxiHostTrust } from "./esxi-host-trust"
+import { esxiHostKeyFailure, esxiHostKeyProbeCommand, esxiSshHost, esxiStrictSshfsOptions, esxiStrictSshOptions, loadEsxiHostTrust, stageEsxiKnownHosts, type EsxiHostTrust } from "./esxi-host-trust"
 import {
   allocateAndMapBlockVolume, nextFreeDiskName, volumesToFree,
   PVESM_FREE_TIMEOUT_MS, type AllocatedVolume,
@@ -49,10 +49,10 @@ import { capturePipelineStatus, writePipelineExit } from "./pipe-exit"
 import { interpretPollExit, MAX_CONSECUTIVE_POLL_FAILURES } from "./poll-exit"
 import { assertAbsPath } from "@/lib/ssh/validate"
 import {
-  authorizedKeysDeployCommand, authorizedKeysRevokeCommand, ddCopyScript, ddReadCommand, esxiKeyLoginProbeCommand,
+  ddCopyScript, ddReadCommand,
   esxiSshCommand, fileExistsCommand, fileSizeCommand, listDirCommand, parseBackgroundPid, qemuImgConvertScript,
-  qemuImgInfoCommand, qemuImgSshProbeCommand, qemuNbdServeCommand, qemuOptionValue, readlinkCommand, sshfsMountCommand,
-  sshpassEsxiCommand, esxiPasswordStdin, vmfsPath, vmkfstoolsCloneCommand, vmkfstoolsDeleteCommand, writeScriptCommand,
+  qemuImgInfoCommand, qemuNbdServeCommand, qemuOptionValue, readlinkCommand, sshfsMountCommand,
+  vmfsPath, appendArgsLineCommand, vmkfstoolsCloneCommand, vmkfstoolsDeleteCommand, writeScriptCommand,
   detachedScriptCommand, esxiStopCloneWorkersCommand, pvesmFreeVerifiedCommand, stopProcessGroupCommand,
 } from "./remote-commands"
 import { verifyDiskIntegrity, faultInjectionFromEnv, type RegionSource } from "./integrity"
@@ -2078,72 +2078,11 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
 
       await appendLog(jobId, "=== SSHFS BOOT: Near-zero downtime migration ===", "info")
 
-      // ── Phase 1: Deploy temp SSH key to ESXi (QEMU libssh requires key auth) ──
-      const esxiHost = esxiSshHost(esxiUrl)
-      const esxiSshPort = esxiConn.sshPort || 22
-      const esxiSshUser = esxiConn.sshUser || "root"
-      const esxiPass = esxiConn.sshPassEnc ? decryptSecret(esxiConn.sshPassEnc) : ""
-      const esxiKeyRaw = (esxiConn.sshAuthMethod === "key" && esxiConn.sshKeyEnc) ? decryptSecret(esxiConn.sshKeyEnc) : ""
-      // QEMU's ssh driver and the key deployment below check the ESXi host key.
-      const bootTrust = await ensureEsxiHostTrust()
-
-      const tmpKeyPath = `/tmp/proxcenter-sshfsboot-${jobId}-key`
-      let qemuSshKeyPath = ""
+      // Proxmox's QEMU has no ssh block driver: the VM boots from the SSHFS
+      // mount, or from qemu-nbd serving it.
       let ndbSocketPaths: string[] = []
 
-      if (esxiKeyRaw) {
-        // Already have a key - just write it to PVE node
-        await executeSSH(config.targetConnectionId, nodeIp,
-          `umask 077; cat > ${shellEscape(tmpKeyPath)}`, 30_000, { op: 'migration.vmware', stdin: withTrailingNewline(esxiKeyRaw) })
-        qemuSshKeyPath = tmpKeyPath
-        await appendLog(jobId, "Using existing SSH key for QEMU SSH driver", "info")
-      } else if (esxiPass) {
-        // Generate a temp key and deploy to ESXi
-        await appendLog(jobId, "Deploying temporary SSH key to ESXi...", "info")
-
-        // Generate RSA key on PVE node (best ESXi compatibility)
-        const genResult = await executeSSH(config.targetConnectionId, nodeIp,
-          `ssh-keygen -t rsa -b 4096 -f "${tmpKeyPath}" -N '' -q -C 'proxcenter-sshfsboot-${jobId}' 2>&1 && echo KEYGEN_OK`, undefined, { op: 'migration.vmware' })
-        if (!genResult.success || !genResult.output?.includes("KEYGEN_OK")) {
-          throw new Error(`Failed to generate SSH key: ${genResult.error || genResult.output}`)
-        }
-
-        // Read public key
-        const pubKeyResult = await executeSSH(config.targetConnectionId, nodeIp, `cat "${tmpKeyPath}.pub"`, undefined, { op: 'migration.vmware' })
-        const pubKey = pubKeyResult.output?.trim()
-        if (!pubKey) throw new Error("Failed to read generated SSH public key")
-
-        // Deploy to ESXi via nested SSH (using sshpass for password auth)
-        // ESXi stores keys in /etc/ssh/keys-<user>/authorized_keys
-        const esxiSshOpts = `${esxiStrictSshOptions(esxiKnownHostsFile)} -o LogLevel=ERROR -o ConnectTimeout=15 -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PreferredAuthentications=keyboard-interactive,password`
-
-        const deployCmd = sshpassEsxiCommand(esxiSshOpts, esxiSshPort, esxiSshUser, esxiHost, authorizedKeysDeployCommand(esxiSshUser, pubKey, "etc"))
-        const deployResult = await executeSSH(config.targetConnectionId, nodeIp, deployCmd, undefined, { op: 'migration.vmware', stdin: esxiPasswordStdin(esxiPass) })
-
-        if (!deployResult.output?.includes("DEPLOYED")) {
-          // Fallback: try ~/.ssh/authorized_keys
-          const deployCmd2 = sshpassEsxiCommand(esxiSshOpts, esxiSshPort, esxiSshUser, esxiHost, authorizedKeysDeployCommand(esxiSshUser, pubKey, "home"))
-          const deployResult2 = await executeSSH(config.targetConnectionId, nodeIp, deployCmd2, undefined, { op: 'migration.vmware', stdin: esxiPasswordStdin(esxiPass) })
-
-          if (!deployResult2.output?.includes("DEPLOYED")) {
-            await appendLog(jobId, "SSH key deployment to ESXi failed - will use SSHFS/FUSE fallback for boot", "warn")
-          }
-        }
-
-        // Verify key-based login works
-        const verifyResult = await executeSSH(config.targetConnectionId, nodeIp,
-          esxiKeyLoginProbeCommand(tmpKeyPath, `${esxiStrictSshOptions(esxiKnownHostsFile)} -o BatchMode=yes -o ConnectTimeout=10 -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PubkeyAcceptedAlgorithms=+ssh-rsa,ssh-ed25519`, esxiSshPort, esxiSshUser, esxiHost), undefined, { op: 'migration.vmware' })
-
-        if (verifyResult.output?.includes("KEYOK")) {
-          qemuSshKeyPath = tmpKeyPath
-          await appendLog(jobId, "SSH key deployed and verified", "success")
-        } else {
-          await appendLog(jobId, "SSH key verification failed - will use SSHFS/FUSE fallback for boot", "warn")
-        }
-      }
-
-      // ── Phase 2: Test QEMU SSH driver connectivity ──
-      let bootMethod: "qemu-ssh" | "sshfs" | "nbd" | null = null
+      let bootMethod: "sshfs" | "nbd" | null = null
       const diskBus = vmConfig.disks[0]?.controllerType?.toLowerCase()?.includes("scsi") ? "scsi" : "sata"
       const firstDisk = vmConfig.disks[0]
 
@@ -2171,23 +2110,9 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       // Resolve disk path and format based on vSAN detection
       const bootDiskFile = useVmdkFormat ? firstDescriptorPath : firstFlatPath
       const bootDiskFormat = useVmdkFormat ? "vmdk" : "raw"
-      const firstEsxiPath = `/vmfs/volumes/${firstDisk.datastoreName}/${bootDiskFile}`
 
-      if (qemuSshKeyPath) {
-        await appendLog(jobId, "Testing QEMU SSH driver connectivity...", "info")
-        const qemuTestResult = await executeSSH(config.targetConnectionId, nodeIp,
-          qemuImgSshProbeCommand({ host: esxiHost, port: esxiSshPort, path: firstEsxiPath, user: esxiSshUser, identityFile: qemuSshKeyPath, hostKeyCheck: qemuHostKeyCheck(bootTrust) }), undefined, { op: 'migration.vmware' })
-
-        if (qemuTestResult.output?.includes("virtual size") || qemuTestResult.output?.includes("file format")) {
-          bootMethod = "qemu-ssh"
-          await appendLog(jobId, `QEMU SSH driver: connection OK (format=${bootDiskFormat})`, "success")
-        } else {
-          await appendLog(jobId, `QEMU SSH driver test failed: ${qemuTestResult.output?.substring(0, 200)}`, "warn")
-        }
-      }
-
-      // Fallback: SSHFS/FUSE - QEMU reads from local FUSE mount path
-      if (!bootMethod) {
+      // SSHFS/FUSE: QEMU reads from the local mount path
+      {
         await appendLog(jobId, "Trying SSHFS/FUSE boot (QEMU reads from SSHFS mount)...", "info")
         const firstMountPath = sshfsMountedDatastores.get(firstDisk.datastoreName) || sshfsMountPath
         const firstFusePath = `${firstMountPath}/${bootDiskFile}`
@@ -2252,8 +2177,6 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       if (!bootMethod) {
         // All boot methods failed - fall back to regular SSHFS offline copy
         await appendLog(jobId, "All remote boot methods failed - falling back to offline SSHFS copy", "warn")
-        // Clean up temp key
-        await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpKeyPath}" "${tmpKeyPath}.pub"`, undefined, { op: 'migration.vmware' })
         // Re-use the SSHFS offline transfer code path
         for (let i = 0; i < vmConfig.disks.length; i++) {
           await updateJob(jobId, "transferring", { currentDisk: i, progress: Math.round((i / vmConfig.disks.length) * 100) })
@@ -2324,10 +2247,9 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         // ── Phase 4: Write QEMU args to VM config ──
         // Build -drive and -device args for each disk pointing to the remote source
         const confPath = `/etc/pve/qemu-server/${targetVmid}.conf`
-        const sshKeyOpt = qemuSshKeyPath ? `,file.identity-file=${qemuSshKeyPath}` : ""
 
         // Determine SCSI controller if needed
-        let scsiControllerArgs = ""
+        let scsiControllerWords: string[] = []
         if (diskBus === "scsi") {
           // Read scsihw from VM config
           const scsihwResult = await executeSSH(config.targetConnectionId, nodeIp,
@@ -2341,7 +2263,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             "lsi53c810": "lsi53c810",
             "megasas": "megasas",
           }
-          scsiControllerArgs = `-device ${scsiDeviceMap[scsihwType] || "virtio-scsi-pci"},id=scsihw0 `
+          scsiControllerWords = ["-device", `${scsiDeviceMap[scsihwType] || "virtio-scsi-pci"},id=scsihw0`]
         }
 
         const argsParts: string[] = []
@@ -2351,11 +2273,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           const driveId = `sshfs-disk${di}`
 
           let driveSpec = ""
-          if (bootMethod === "qemu-ssh") {
-            const esxiPath = `/vmfs/volumes/${disk.datastoreName}/${diskFile}`
-            // A comma in a datastore name would otherwise start another QEMU option.
-            driveSpec = `file.driver=ssh,file.host=${esxiHost},file.port=${esxiSshPort},file.path=${qemuOptionValue(esxiPath)},file.user=${esxiSshUser},${qemuHostKeyCheckOption(bootTrust)}${sshKeyOpt},format=${bootDiskFormat},if=none,id=${driveId},cache=writeback,aio=threads`
-          } else if (bootMethod === "sshfs") {
+          if (bootMethod === "sshfs") {
             const mp = sshfsMountedDatastores.get(disk.datastoreName) || sshfsMountPath
             const fusePath = `${mp}/${diskFile}`
             driveSpec = `file=${qemuOptionValue(fusePath)},format=${bootDiskFormat},if=none,id=${driveId},cache=writeback,aio=threads,detect-zeroes=on`
@@ -2375,11 +2293,10 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             deviceSpec = `ide-hd,drive=${driveId},bus=ide.${Math.floor(di / 2)},unit=${di % 2},bootindex=${di}`
           }
 
-          argsParts.push(`-drive ${driveSpec}`)
-          argsParts.push(`-device ${deviceSpec}`)
+          argsParts.push("-drive", driveSpec, "-device", deviceSpec)
         }
 
-        const fullArgs = scsiControllerArgs + argsParts.join(" ")
+        const fullArgs = [...scsiControllerWords, ...argsParts]
 
         // Remove existing disk lines and add custom args
         for (let di = 0; di < vmConfig.disks.length; di++) {
@@ -2389,15 +2306,9 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         await executeSSH(config.targetConnectionId, nodeIp,
           `sed -i '/^args:/d; /^boot:/d' "${confPath}"`, undefined, { op: 'migration.vmware' })
 
-        // Write args line (escape single quotes)
-        const escapedArgs = fullArgs.replaceAll("'", String.raw`'\''`)
+        // Each argument quoted for Proxmox: a source path may hold a space or a quote
         await executeSSH(config.targetConnectionId, nodeIp,
-          `echo 'args: ${escapedArgs}' >> "${confPath}"`, undefined, { op: 'migration.vmware' })
-
-        // Ensure key is readable by QEMU process
-        if (qemuSshKeyPath) {
-          await executeSSH(config.targetConnectionId, nodeIp, `chmod 644 "${qemuSshKeyPath}" 2>/dev/null`, undefined, { op: 'migration.vmware' })
-        }
+          appendArgsLineCommand(confPath, fullArgs), undefined, { op: 'migration.vmware' })
 
         await appendLog(jobId, `VM config written with ${bootMethod} drive args`, "success")
 
@@ -2453,8 +2364,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
                 const deviceSpec = diskBus === "scsi" && !(di === 0 && pveParams.bootDiskSlot === "sata0")
                   ? `scsi-hd,bus=scsihw0.0,scsi-id=${di},lun=0,drive=${driveId},bootindex=${di}`
                   : `ide-hd,drive=${driveId},bus=ide.${Math.floor(di / 2)},unit=${di % 2},bootindex=${di}`
-                nbdFallbackParts.push(`-drive ${driveSpec}`)
-                nbdFallbackParts.push(`-device ${deviceSpec}`)
+                nbdFallbackParts.push("-drive", driveSpec, "-device", deviceSpec)
               } else {
                 nbdFallbackOk = false
                 break
@@ -2462,10 +2372,8 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             }
 
             if (nbdFallbackOk && nbdFallbackParts.length > 0) {
-              const nbdArgs = scsiControllerArgs + nbdFallbackParts.join(" ")
-              const nbdEscaped = nbdArgs.replaceAll("'", String.raw`'\''`)
               await executeSSH(config.targetConnectionId, nodeIp,
-                `sed -i '/^args:/d' "${confPath}" && echo 'args: ${nbdEscaped}' >> "${confPath}"`, undefined, { op: 'migration.vmware' })
+                `sed -i '/^args:/d' "${confPath}" && ${appendArgsLineCommand(confPath, [...scsiControllerWords, ...nbdFallbackParts])}`, undefined, { op: 'migration.vmware' })
               bootMethod = "nbd"
               await pveFetch<any>(pveConn,
                 `/nodes/${encodeURIComponent(config.targetNode)}/qemu/${targetVmid}/status/start`,
@@ -2842,21 +2750,6 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         await appendLog(jobId, "VM restarted on local storage", "success")
 
         // ── Phase 9: Cleanup ──
-        // Remove deployed SSH key from ESXi
-        if (qemuSshKeyPath && !esxiKeyRaw && esxiPass) {
-          const pubKeyResult = await executeSSH(config.targetConnectionId, nodeIp, `cat "${tmpKeyPath}.pub" 2>/dev/null`, undefined, { op: 'migration.vmware' })
-          const pubKey = pubKeyResult.output?.trim()
-          if (pubKey) {
-            // The first 40 characters of the key body: unique enough to match only this key.
-            const keyMaterial = pubKey.split(/\s+/)[1]?.substring(0, 40) || ""
-            const esxiSshOpts2 = `${esxiStrictSshOptions(esxiKnownHostsFile)} -o LogLevel=ERROR -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PreferredAuthentications=keyboard-interactive,password`
-            if (keyMaterial) await executeSSH(config.targetConnectionId, nodeIp,
-              sshpassEsxiCommand(esxiSshOpts2, esxiSshPort, esxiSshUser, esxiHost, authorizedKeysRevokeCommand(esxiSshUser, keyMaterial, "CLEANED")),
-              undefined, { op: 'migration.vmware', stdin: esxiPasswordStdin(esxiPass) })
-          }
-        }
-        // Remove temp key from PVE node
-        await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpKeyPath}" "${tmpKeyPath}.pub"`, undefined, { op: 'migration.vmware' })
         // Kill NBD servers
         for (const sockPath of ndbSocketPaths) {
           await executeSSH(config.targetConnectionId, nodeIp, `fuser -k "${sockPath}" 2>/dev/null; rm -f "${sockPath}"`, undefined, { op: 'migration.vmware' })

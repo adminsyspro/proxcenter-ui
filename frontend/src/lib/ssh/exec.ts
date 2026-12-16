@@ -10,7 +10,7 @@ import { resolveSshTargetPort, sshTargetHost, type SshTarget } from "@/lib/ssh/n
 import { hasSudoMark, resolveSudo } from "@/lib/ssh/sudo"
 import { hasOrchestrator, ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 import { isRefusal, judgeNodeCommand, recordRefusal, refusalResult, type Verdict } from "@/lib/ssh/barrier"
-import type { SshOp } from "@/lib/ssh/catalog/ops"
+import { isExactOp, type SshOp } from "@/lib/ssh/catalog/ops"
 
 export type { SshOp } from "@/lib/ssh/catalog/ops"
 
@@ -77,7 +77,8 @@ export interface SSHExecOpts {
   readOnly?: boolean
   /** The command runs as the SSH account: only the programs it marks with
    *  asRoot() (lib/ssh/sudo) escalate, as `sudo -n <program>`. Implied by a
-   *  command carrying a mark. Without it, an unmarked command keeps the
+   *  command carrying a mark, and by any catalog operation that is not a
+   *  migration. Without it, an unmarked command keeps the
    *  historical `sudo sh -c '<command>'` wrapping, which only a full sudoers
    *  grant satisfies (migrations). */
   asAccount?: boolean
@@ -346,7 +347,10 @@ export async function executeSSHWithCredentials(
   const { host: nodeIp, port, user, key, password, passphrase } = access
   const needsSudo = access.useSudo && user !== 'root'
   const line = command
-  const perProgram = execOpts.asAccount === true || hasSudoMark(line)
+  // A catalog operation marks with asRoot() each program that needs root, so
+  // the rest runs as the account: it never needs the `sudo sh -c` wrapping,
+  // which only the migrations profile grants.
+  const perProgram = execOpts.asAccount === true || hasSudoMark(line) || isExactOp(execOpts.op ?? null)
   const finalCommand = perProgram
     ? resolveSudo(line, needsSudo)
     : needsSudo ? `sudo sh -c ${shellEscape(line)}` : line

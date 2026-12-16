@@ -1232,6 +1232,12 @@ export async function runV2vMigrationPipeline(
     const nodeIp = await resolveNodeSshEndpoint(pveConn, config.targetNode)
     await appendLog(jobId, `Target node: ${config.targetNode} (${formatSshEndpoint(nodeIp)})`)
 
+    // The first command on the node, as in the other pipelines: an account
+    // without the migrations sudo profile is told so here, not later as a
+    // missing tool.
+    const sshTest = await executeSSH(config.targetConnectionId, nodeIp, "echo ok", undefined, { op: 'migration.v2v' })
+    if (!sshTest.success) throw new Error(`SSH to Proxmox node failed: ${sshTest.error}`)
+
     // Guest conversion off (#1575, vCenter only): virt-v2v never runs, so the
     // node does not need it, and Phase 6 keeps the boot disk of a Windows
     // guest on SATA (supportsBlockDriver only matters to converted guests).

@@ -26,7 +26,7 @@ import { releaseVmids } from "./vmid-reservation"
 import { isFileBasedStorage } from "@/lib/proxmox/storage"
 import { executeSSH, shellEscape } from "@/lib/ssh/exec"
 import { assertAbsPath } from "@/lib/ssh/validate"
-import { backgroundBashCommand, parseBackgroundPid } from "./remote-commands"
+import { backgroundBashCommand, parseBackgroundPid, removeEmptyJobDirCommand } from "./remote-commands"
 import { executeSSHWithTimeout } from "./ssh-long-exec"
 import { formatSshEndpoint } from "@/lib/ssh/node-endpoint-core"
 import { getNodeSshEndpointForMigration } from "./pve-tasks"
@@ -190,6 +190,9 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
    */
   let vmCreated = false
   let storageTempDir = ''
+  // The per-job directory created under an operator-chosen temp storage: it
+  // goes away with the job, its files having been removed first.
+  let ownTempDir: { nodeIp: Awaited<ReturnType<typeof getNodeSshEndpointForMigration>>; dir: string } | null = null
   // Kept open for the whole job: cold downloads run for hours and an XAPI export
   // URL is only valid while its session is.
   let source: XcpngSource | null = null
@@ -368,6 +371,7 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
       storageTempDir = `/var/lib/vz/tmp`
     }
     await executeSSH(config.targetConnectionId, nodeIp, `mkdir -p ${shellEscape(storageTempDir)}`, undefined, { op: 'migration.xcpng' })
+    if (userTempStorage) ownTempDir = { nodeIp, dir: storageTempDir }
     await appendLog(jobId, `Temp directory: ${storageTempDir}`)
     // Free space of the temp directory, read once: a download that stops after
     // writing about all of it is reported as the full directory it is
@@ -789,6 +793,9 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
       }
     }
   } finally {
+    if (ownTempDir) {
+      await executeSSH(config.targetConnectionId, ownTempDir.nodeIp, removeEmptyJobDirCommand(ownTempDir.dir), undefined, { op: 'migration.xcpng' }).catch(() => undefined)
+    }
     // The VMID reserved for this job is either created on the cluster or unused now.
     releaseVmids(jobId)
     stopSourceKeepAlive()

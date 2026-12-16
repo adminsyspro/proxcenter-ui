@@ -46,12 +46,13 @@ vi.mock("@/lib/ssh/host-key-store", () => ({
 
 // executeSSH reads the connection's SSH settings; a password connection with
 // sudo off keeps the command unchanged so the tests can compare it verbatim.
+const conn = vi.hoisted(() => ({ account: { sshUser: "root", sshUseSudo: false } }))
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
     connection: {
       findUnique: async () => ({
-        sshEnabled: true, sshPort: 22, sshUser: "root", sshAuthMethod: "password",
-        sshKeyEnc: null, sshPassEnc: "enc", sshUseSudo: false,
+        sshEnabled: true, sshPort: 22, sshAuthMethod: "password",
+        sshKeyEnc: null, sshPassEnc: "enc", ...conn.account,
       }),
     },
   },
@@ -374,6 +375,35 @@ describe("executeSSH (orchestrator first, ssh2 fallback)", () => {
     c._stream!.emit("close", 0)
     await expect(p).resolves.toMatchObject({ success: true })
     expect(chunks).toEqual(["1 GB copied"])
+  })
+})
+
+// A non-root account with sudo: only a full grant (the migrations profile)
+// satisfies the `sudo sh -c` wrapping, so a catalog operation must not get it.
+describe("executeSSH on a restricted sudo account", () => {
+  const fetchMock = vi.fn()
+
+  beforeEach(() => {
+    conn.account = { sshUser: "proxcenter", sshUseSudo: true }
+    vi.stubGlobal("fetch", fetchMock)
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ success: true, output: "/usr/bin/sshfs" }), { status: 200 }))
+  })
+  afterEach(() => {
+    conn.account = { sshUser: "root", sshUseSudo: false }
+    fetchMock.mockReset()
+    vi.unstubAllGlobals()
+  })
+
+  const sent = () => JSON.parse(fetchMock.mock.calls[0][1].body).command
+
+  it("runs an unmarked catalog command as the account", async () => {
+    await executeSSH("c1", "10.0.0.9", "which sshfs", undefined, { op: "node.tool-check", readOnly: true })
+    expect(sent()).toBe("which sshfs")
+  })
+
+  it("keeps the sudo sh -c wrapping for a migration command", async () => {
+    await executeSSH("c1", "10.0.0.9", "uptime", undefined, { op: "migration.common" })
+    expect(sent()).toBe("sudo sh -c 'uptime'")
   })
 })
 

@@ -20238,8 +20238,14 @@
           "conflict": "The cluster already has a project with this name.",
           "forbidden": "You may not do this.",
           "project_not_found": "This project no longer exists.",
-          "generic": "The project could not be saved. Try again."
-        }
+          "generic": "The project could not be saved. Try again.",
+          "invalid_network_isolation": "Invalid network isolation setting."
+        },
+        "isolation": "Network isolation",
+        "isolationOn": "Accept inbound traffic from the project's namespaces only",
+        "isolationHelp": "kube-system and the detected ingress and monitoring namespaces get in too. Outbound traffic is not filtered. Connections already open stay until they close.",
+        "isolationApplyNow": "{count, plural, one {Applied to its namespace as soon as you save: traffic from elsewhere is cut there.} other {Applied to its # namespaces as soon as you save: traffic from elsewhere is cut there.}}",
+        "isolationRemoveNow": "{count, plural, one {Removed from its namespace as soon as you save: it accepts all traffic again.} other {Removed from its # namespaces as soon as you save: they accept all traffic again.}}"
       },
       "members": {
         "title": "Members of {name}",
@@ -20287,6 +20293,12 @@
         "scopeAudit": "The Kyverno rule « Service exposure of projects » is in Audit: what kubectl or Helm creates against this setting is reported in Policies, not refused.",
         "scopeEnforce": "The Kyverno rule « Service exposure of projects » is in Enforce: the cluster holds the members to this setting through kubectl and Helm too, as long as Kyverno answers.",
         "syncFailed": "Not saved: the Kyverno rule could not be written with this setting, the cluster keeps the previous one. Check that the cluster answers, then save again."
+      },
+      "isolation": {
+        "badge": "Network isolation",
+        "help": "Its namespaces accept inbound traffic only from the project's own, kube-system, the ingress and monitoring.",
+        "refused": "The cluster refused the network isolation in: {namespaces}. Reapply it from Policies, Network tab.",
+        "addNamespace": "The project's network isolation applies there at once: traffic from namespaces outside the project will be refused."
       }
     },
     "userAccess": {
@@ -21138,7 +21150,8 @@
       "engine": "Kyverno, chart {version}",
       "tab": {
         "rules": "Rules",
-        "violations": "Violations"
+        "violations": "Violations",
+        "network": "Network"
       },
       "rulesIntro": "Rules ProxCenter writes as Kyverno policies. In Audit a rule reports what breaks it; in Enforce the cluster refuses it, whatever the way in: kubectl, Helm or ProxCenter.",
       "rulesIntroReadOnly": "The rules ProxCenter writes as Kyverno policies on this cluster, and their mode.",
@@ -21274,7 +21287,143 @@
         "error": "Error"
       },
       "openResource": "Open the resource",
-      "clusterScope": "cluster"
+      "clusterScope": "cluster",
+      "network": {
+        "mode": {
+          "namespaces": "Namespaces",
+          "matrix": "Matrix"
+        },
+        "search": "Filter namespaces",
+        "intro": "Inbound traffic, read from the NetworkPolicies. A project with network isolation accepts only its own namespaces and {system}.",
+        "guard": {
+          "kyverno": "The Kyverno rule \"Protect ProxCenter's objects\" keeps anyone else from changing an isolation.",
+          "none": "Without Kyverno, an isolation changed or removed in the cluster is reported here."
+        },
+        "truncated": "The cluster holds more policies or namespaces than ProxCenter reads: the view is partial.",
+        "driftSummary": "{count, plural, one {# namespace no longer has its project's isolation as ProxCenter wrote it.} other {# namespaces no longer have their project's isolation as ProxCenter wrote it.}}",
+        "empty": "No namespace.",
+        "col": {
+          "namespace": "Namespace",
+          "project": "Project",
+          "inbound": "Inbound",
+          "isolation": "Project isolation",
+          "apps": "Protected applications",
+          "appsHelp": "Deployments, StatefulSets and DaemonSets whose pods at least one policy filters on ingress.",
+          "policies": "Policies"
+        },
+        "state": {
+          "open": "Open",
+          "isolated": "Isolated",
+          "partial": "Partly isolated"
+        },
+        "isolation": {
+          "off": "Off",
+          "ok": "Active",
+          "missing": "Missing",
+          "changed": "Changed",
+          "foreign": "Foreign policy"
+        },
+        "close": "Close",
+        "inProject": "Project {project}",
+        "apps": "Protected applications: {text}",
+        "reapply": "Reapply",
+        "drift": {
+          "missing": "The project's isolation policy was removed from this namespace: it accepts traffic from other namespaces again.",
+          "changed": "The project's isolation policy was changed in the cluster, or the project's namespaces changed since: it no longer matches the project.",
+          "foreign": "A policy of the same name, written outside ProxCenter, stands where the isolation goes: ProxCenter does not replace it. Rename or delete it, then reapply."
+        },
+        "isolationActive": "The project's network isolation is active: only its namespaces and {system} get in.",
+        "policies": "Policies of the namespace",
+        "add": "Add a rule",
+        "noPolicy": "No policy: all traffic gets in.",
+        "notEditable": {
+          "protected": "A namespace of Kubernetes or of a component ProxCenter installs: no rule is written here, so as to cut off neither the cluster nor that component.",
+          "rights": "Your rights do not allow writing a rule in this namespace."
+        },
+        "origin": {
+          "isolation": "Project isolation",
+          "proxcenter": "ProxCenter",
+          "external": "External",
+          "cilium": "Cilium"
+        },
+        "direction": {
+          "ingress": "Ingress",
+          "egress": "Egress"
+        },
+        "openYaml": "Open its YAML",
+        "remove": "Remove",
+        "removeTitle": "Remove the rule",
+        "removeBody": "Rule {name} is removed from namespace {namespace}. The traffic it let in is refused if another policy still isolates those pods, accepted otherwise.",
+        "cancel": "Cancel",
+        "addTitle": "Inbound rule in {namespace}",
+        "preset": {
+          "label": "Rule",
+          "deny-all": {
+            "name": "Deny all",
+            "desc": "No traffic gets into the namespace's pods, except what another rule allows."
+          },
+          "same-namespace": {
+            "name": "Same namespace",
+            "desc": "The namespace's pods reach one another."
+          },
+          "same-project": {
+            "name": "Same project",
+            "desc": "The project's namespaces reach this one; the list follows the namespaces added to or removed from the project."
+          },
+          "from-ingress": {
+            "name": "From the ingress",
+            "desc": "The pods of the detected ingress controller reach the namespace's pods: its Ingresses work."
+          },
+          "cidr": {
+            "name": "Addresses and ports",
+            "desc": "A network of addresses reaches the namespace's pods, on the given ports or on all of them."
+          }
+        },
+        "cidr": "Network (CIDR)",
+        "ports": "Ports",
+        "portsHelp": "Empty: all ports. TCP by default, /UDP for UDP.",
+        "isolatesHelp": "Any rule isolates the namespace on ingress: only what a rule allows then gets in. Outbound traffic is not filtered. Connections already open stay until they close.",
+        "coveredByIsolation": "The project isolation already lets in this namespace, the other namespaces of the project and the system namespaces, the ingress among them. Rules add up and none takes away what another allows: while the isolation is on, this rule changes nothing. It only counts if the isolation is unchecked.",
+        "write": "Write the rule",
+        "writeError": {
+          "invalid_cidr": "This network is not an IPv4 or IPv6 CIDR.",
+          "invalid_ports": "A port is not valid (1 to 65535, TCP or UDP, 10 at most).",
+          "not_in_project": "This namespace is in no project.",
+          "no_ingress_controller": "No ingress controller was detected in the cluster.",
+          "foreign_policy": "A policy of the same name was written outside ProxCenter: it is neither replaced nor removed.",
+          "protected": "Kubernetes' and ProxCenter's own namespaces are not changed here.",
+          "forbidden": "Your rights do not allow writing in this namespace.",
+          "not_found": "This rule no longer exists.",
+          "isolation_off": "This project's network isolation is off.",
+          "generic": "The cluster did not accept the change."
+        },
+        "matrix": {
+          "intro": "Row: source namespace. Column: destination namespace. Computed from the policies alone, without observing any flow. Click a cell for the detail, a name for its namespace.",
+          "range": "{label} {from}-{to} of {total}",
+          "previous": "Previous {label}",
+          "next": "Next {label}",
+          "sources": "Sources",
+          "destinations": "Destinations",
+          "corner": "Source ↓ / Destination →",
+          "cellTitle": "{from} to {to}: {state}",
+          "cell": {
+            "allowed": "Allowed",
+            "partial": "Partly",
+            "denied": "Denied",
+            "unfiltered": "Not filtered",
+            "unknown": "Not evaluated (Cilium)"
+          },
+          "noProject": "No project"
+        },
+        "reason": {
+          "title": "From {from}",
+          "partly": "(partly)",
+          "unfiltered": "No policy filters what comes into this namespace: everything gets in.",
+          "filtering": "Filtered on ingress by",
+          "allowing": "Let in by",
+          "noneAllows": "None of these policies lets this namespace in"
+        }
+      }
     }
   },
   "demoMode": {

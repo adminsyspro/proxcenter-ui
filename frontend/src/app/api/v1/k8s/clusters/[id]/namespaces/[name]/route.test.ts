@@ -12,6 +12,8 @@ const auditMock = vi.fn()
 const scopeMock = vi.fn()
 const projectOfMock = vi.fn()
 const forgetMock = vi.fn()
+const resyncMock = vi.fn(async (..._a: any[]) => [] as unknown[])
+vi.mock('@/lib/k8s/projects/network', () => ({ resyncProject: (...a: any[]) => resyncMock(...a) }))
 
 vi.mock('@/lib/api-tokens/routeGuard', () => ({ withPublicApiGuard: (_id: string, handler: any) => handler }))
 vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: any[]) => permMock(...a), requireK8sClusterPermission: (p: unknown) => permMock(p), requireK8sTenantPermission: (...a: any[]) => permMock(...a), requireK8sSharedPermission: (...a: any[]) => permMock(...a), k8sClusterPerimeter: async () => ({ all: true }), inPerimeter: () => true }))
@@ -106,6 +108,14 @@ describe('DELETE a namespace', () => {
     // Out of its project with it.
     expect(forgetMock).toHaveBeenCalledWith('c1', 'shop')
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'delete', resourceId: 'c1/shop', status: 'success' }))
+  })
+
+  it('has the other namespaces of its project stop letting it in', async () => {
+    projectOfMock.mockResolvedValue({ id: 'p1', name: 'web' })
+    resyncMock.mockResolvedValueOnce([{ namespace: 'web-prod', error: 'forbidden' }])
+    expect((await call('DELETE', 'shop')).status).toBe(200)
+    expect(resyncMock).toHaveBeenCalledWith('t1', 'c1', 'p1', { clusterId: 'c1' }, { membershipChanged: true })
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ details: expect.objectContaining({ networkErrors: [{ namespace: 'web-prod', error: 'forbidden' }] }) }))
   })
 
   it('409 protected for Kubernetes\' own namespaces, without calling the cluster', async () => {

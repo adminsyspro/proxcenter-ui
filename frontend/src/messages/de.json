@@ -20238,8 +20238,14 @@
           "conflict": "Der Cluster hat bereits ein Projekt mit diesem Namen.",
           "forbidden": "Das dürfen Sie nicht.",
           "project_not_found": "Dieses Projekt existiert nicht mehr.",
-          "generic": "Das Projekt konnte nicht gespeichert werden. Versuchen Sie es erneut."
-        }
+          "generic": "Das Projekt konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+          "invalid_network_isolation": "Ungültige Einstellung der Netzwerkisolation."
+        },
+        "isolation": "Netzwerkisolation",
+        "isolationOn": "Eingehenden Verkehr nur aus den Namespaces des Projekts annehmen",
+        "isolationHelp": "kube-system und die erkannten Ingress- und Monitoring-Namespaces kommen ebenfalls herein. Ausgehender Verkehr wird nicht gefiltert. Bereits offene Verbindungen bleiben bestehen, bis sie geschlossen werden.",
+        "isolationApplyNow": "{count, plural, one {Wird beim Speichern auf seinen Namespace angewendet: Verkehr von anderswo wird dort unterbrochen.} other {Wird beim Speichern auf seine # Namespaces angewendet: Verkehr von anderswo wird dort unterbrochen.}}",
+        "isolationRemoveNow": "{count, plural, one {Wird beim Speichern aus seinem Namespace entfernt: Er nimmt wieder jeden Verkehr an.} other {Wird beim Speichern aus seinen # Namespaces entfernt: Sie nehmen wieder jeden Verkehr an.}}"
       },
       "members": {
         "title": "Mitglieder von {name}",
@@ -20287,6 +20293,12 @@
         "scopeAudit": "Die Kyverno-Regel « Service-Freigabe der Projekte » steht auf Audit: was kubectl oder Helm gegen diese Einstellung anlegt, wird unter Richtlinien gemeldet, nicht abgelehnt.",
         "scopeEnforce": "Die Kyverno-Regel « Service-Freigabe der Projekte » steht auf Enforce: der Cluster bindet die Mitglieder auch über kubectl und Helm an diese Einstellung, solange Kyverno antwortet.",
         "syncFailed": "Nicht gespeichert: die Kyverno-Regel konnte mit dieser Einstellung nicht geschrieben werden, der Cluster behält die vorherige. Prüfen, ob der Cluster antwortet, dann erneut speichern."
+      },
+      "isolation": {
+        "badge": "Netzwerkisolation",
+        "help": "Seine Namespaces nehmen eingehend nur Verkehr aus dem Projekt, kube-system, dem Ingress und dem Monitoring an.",
+        "refused": "Der Cluster hat die Netzwerkisolation abgelehnt in: {namespaces}. Wenden Sie sie unter Richtlinien, Reiter Netzwerk, erneut an.",
+        "addNamespace": "Die Netzwerkisolation des Projekts gilt dort sofort: Verkehr aus Namespaces außerhalb des Projekts wird abgewiesen."
       }
     },
     "userAccess": {
@@ -21138,7 +21150,8 @@
       "engine": "Kyverno, Chart {version}",
       "tab": {
         "rules": "Regeln",
-        "violations": "Verstöße"
+        "violations": "Verstöße",
+        "network": "Netzwerk"
       },
       "rulesIntro": "Regeln, die ProxCenter als Kyverno-Richtlinien schreibt. Im Audit meldet eine Regel, was gegen sie verstößt; im Enforce lehnt der Cluster es ab, auf jedem Weg: kubectl, Helm oder ProxCenter.",
       "rulesIntroReadOnly": "Die Regeln, die ProxCenter als Kyverno-Richtlinien in diesem Cluster schreibt, und ihr Modus.",
@@ -21274,7 +21287,143 @@
         "error": "Fehler"
       },
       "openResource": "Ressource öffnen",
-      "clusterScope": "Cluster"
+      "clusterScope": "Cluster",
+      "network": {
+        "mode": {
+          "namespaces": "Namespaces",
+          "matrix": "Matrix"
+        },
+        "search": "Namespaces filtern",
+        "intro": "Eingehender Verkehr, gelesen aus den NetworkPolicies. Ein Projekt mit Netzwerkisolation nimmt nur seine Namespaces und {system} an.",
+        "guard": {
+          "kyverno": "Die Kyverno-Regel „ProxCenter-Objekte schützen“ verhindert, dass jemand anderes eine Isolation ändert.",
+          "none": "Ohne Kyverno wird eine im Cluster geänderte oder entfernte Isolation hier gemeldet."
+        },
+        "truncated": "Der Cluster enthält mehr Richtlinien oder Namespaces, als ProxCenter liest: Die Ansicht ist unvollständig.",
+        "driftSummary": "{count, plural, one {# Namespace hat die Isolation seines Projekts nicht mehr so, wie ProxCenter sie geschrieben hat.} other {# Namespaces haben die Isolation ihres Projekts nicht mehr so, wie ProxCenter sie geschrieben hat.}}",
+        "empty": "Kein Namespace.",
+        "col": {
+          "namespace": "Namespace",
+          "project": "Projekt",
+          "inbound": "Eingehend",
+          "isolation": "Projektisolation",
+          "apps": "Geschützte Anwendungen",
+          "appsHelp": "Deployments, StatefulSets und DaemonSets, deren Pods mindestens eine Richtlinie eingehend filtert.",
+          "policies": "Richtlinien"
+        },
+        "state": {
+          "open": "Offen",
+          "isolated": "Isoliert",
+          "partial": "Teilweise isoliert"
+        },
+        "isolation": {
+          "off": "Aus",
+          "ok": "Aktiv",
+          "missing": "Fehlt",
+          "changed": "Geändert",
+          "foreign": "Fremde Richtlinie"
+        },
+        "close": "Schließen",
+        "inProject": "Projekt {project}",
+        "apps": "Geschützte Anwendungen: {text}",
+        "reapply": "Erneut anwenden",
+        "drift": {
+          "missing": "Die Isolationsrichtlinie des Projekts wurde aus diesem Namespace entfernt: Er nimmt wieder Verkehr aus anderen Namespaces an.",
+          "changed": "Die Isolationsrichtlinie des Projekts wurde im Cluster geändert, oder die Namespaces des Projekts haben sich seitdem geändert: Sie passt nicht mehr zum Projekt.",
+          "foreign": "Eine gleichnamige, außerhalb von ProxCenter geschriebene Richtlinie belegt den Platz der Isolation: ProxCenter ersetzt sie nicht. Benennen Sie sie um oder löschen Sie sie, dann erneut anwenden."
+        },
+        "isolationActive": "Die Netzwerkisolation des Projekts ist aktiv: Nur seine Namespaces und {system} kommen herein.",
+        "policies": "Richtlinien des Namespace",
+        "add": "Regel hinzufügen",
+        "noPolicy": "Keine Richtlinie: Jeder Verkehr kommt herein.",
+        "notEditable": {
+          "protected": "Ein Namespace von Kubernetes oder einer von ProxCenter installierten Komponente: Hier wird keine Regel geschrieben, damit weder der Cluster noch die Komponente abgeschnitten wird.",
+          "rights": "Ihre Rechte erlauben es nicht, in diesem Namespace eine Regel zu schreiben."
+        },
+        "origin": {
+          "isolation": "Projektisolation",
+          "proxcenter": "ProxCenter",
+          "external": "Extern",
+          "cilium": "Cilium"
+        },
+        "direction": {
+          "ingress": "Eingehend",
+          "egress": "Ausgehend"
+        },
+        "openYaml": "YAML öffnen",
+        "remove": "Entfernen",
+        "removeTitle": "Regel entfernen",
+        "removeBody": "Die Regel {name} wird aus dem Namespace {namespace} entfernt. Der Verkehr, den sie zuließ, wird abgewiesen, wenn eine andere Richtlinie diese Pods noch isoliert, sonst angenommen.",
+        "cancel": "Abbrechen",
+        "addTitle": "Eingangsregel in {namespace}",
+        "preset": {
+          "label": "Regel",
+          "deny-all": {
+            "name": "Alles ablehnen",
+            "desc": "Kein Verkehr erreicht die Pods des Namespace, außer was eine andere Regel erlaubt."
+          },
+          "same-namespace": {
+            "name": "Gleicher Namespace",
+            "desc": "Die Pods des Namespace erreichen sich gegenseitig."
+          },
+          "same-project": {
+            "name": "Gleiches Projekt",
+            "desc": "Die Namespaces des Projekts erreichen diesen; die Liste folgt den Namespaces, die dem Projekt hinzugefügt oder entnommen werden."
+          },
+          "from-ingress": {
+            "name": "Vom Ingress",
+            "desc": "Die Pods des erkannten Ingress-Controllers erreichen die Pods des Namespace: Seine Ingresses funktionieren."
+          },
+          "cidr": {
+            "name": "Adressen und Ports",
+            "desc": "Ein Adressnetz erreicht die Pods des Namespace, auf den angegebenen Ports oder auf allen."
+          }
+        },
+        "cidr": "Netz (CIDR)",
+        "ports": "Ports",
+        "portsHelp": "Leer: alle Ports. Standardmäßig TCP, /UDP für UDP.",
+        "isolatesHelp": "Jede Regel isoliert den Namespace eingehend: Dann kommt nur herein, was eine Regel erlaubt. Ausgehender Verkehr wird nicht gefiltert. Bereits offene Verbindungen bleiben bestehen, bis sie geschlossen werden.",
+        "coveredByIsolation": "Die Projektisolierung lässt diesen Namespace, die anderen Namespaces des Projekts und die System-Namespaces, darunter den Ingress, bereits herein. Regeln addieren sich, keine nimmt weg, was eine andere erlaubt: Solange die Isolierung aktiv ist, ändert diese Regel nichts. Sie zählt erst, wenn die Isolierung abgewählt wird.",
+        "write": "Regel schreiben",
+        "writeError": {
+          "invalid_cidr": "Dieses Netz ist kein IPv4- oder IPv6-CIDR.",
+          "invalid_ports": "Ein Port ist ungültig (1 bis 65535, TCP oder UDP, höchstens 10).",
+          "not_in_project": "Dieser Namespace gehört zu keinem Projekt.",
+          "no_ingress_controller": "Im Cluster wurde kein Ingress-Controller erkannt.",
+          "foreign_policy": "Eine gleichnamige Richtlinie wurde außerhalb von ProxCenter geschrieben: Sie wird weder ersetzt noch entfernt.",
+          "protected": "Die Namespaces von Kubernetes und ProxCenter werden hier nicht geändert.",
+          "forbidden": "Ihre Rechte erlauben kein Schreiben in diesem Namespace.",
+          "not_found": "Diese Regel existiert nicht mehr.",
+          "isolation_off": "Die Netzwerkisolation dieses Projekts ist ausgeschaltet.",
+          "generic": "Der Cluster hat die Änderung nicht angenommen."
+        },
+        "matrix": {
+          "intro": "Zeile: Quell-Namespace. Spalte: Ziel-Namespace. Allein aus den Richtlinien berechnet, ohne Verkehr zu beobachten. Klicken Sie auf eine Zelle für Details, auf einen Namen für seinen Namespace.",
+          "range": "{label} {from}-{to} von {total}",
+          "previous": "Vorherige {label}",
+          "next": "Nächste {label}",
+          "sources": "Quellen",
+          "destinations": "Ziele",
+          "corner": "Quelle ↓ / Ziel →",
+          "cellTitle": "{from} nach {to}: {state}",
+          "cell": {
+            "allowed": "Erlaubt",
+            "partial": "Teilweise",
+            "denied": "Abgelehnt",
+            "unfiltered": "Nicht gefiltert",
+            "unknown": "Nicht ausgewertet (Cilium)"
+          },
+          "noProject": "Ohne Projekt"
+        },
+        "reason": {
+          "title": "Von {from}",
+          "partly": "(teilweise)",
+          "unfiltered": "Keine Richtlinie filtert den Eingang dieses Namespace: Alles kommt herein.",
+          "filtering": "Eingehend gefiltert durch",
+          "allowing": "Zugelassen durch",
+          "noneAllows": "Keine dieser Richtlinien lässt diesen Namespace herein"
+        }
+      }
     }
   },
   "demoMode": {

@@ -42,7 +42,7 @@ async function handleGet(_req: Request, ctx: Ctx) {
 
 export const GET = handleGet
 
-/** Creates a project on a cluster: a name, a description, the quota of the namespaces created in it. */
+/** Creates a project on a cluster: a name, a description, the quota of the namespaces created in it, its network isolation (on unless said otherwise). */
 async function handlePost(req: Request, ctx: Ctx) {
   const { id } = await ctx.params
   const denied = await requireK8sClusterPermission(PERMISSIONS.K8S_MANAGE, id)
@@ -57,7 +57,7 @@ async function handlePost(req: Request, ctx: Ctx) {
   const createdBy = principal.ok ? principal.principal?.userId ?? null : null
   const r = await createProject(tenant.tenantId, id, parsed.value, createdBy)
   const auditBase = { action: 'create' as const, category: 'k8s' as const, resourceType: 'kubernetesProject', resourceName: parsed.value.name }
-  const details = { cluster: cluster.row.name, quota: parsed.value.quota }
+  const details = { cluster: cluster.row.name, quota: parsed.value.quota, networkIsolation: parsed.value.networkIsolation ?? true }
   if ('error' in r) {
     await audit({ ...auditBase, resourceId: `${id}/${parsed.value.name}`, status: 'failure', details: { ...details, error: r.error } })
     return NextResponse.json({ error: r.error }, { status: 409 })

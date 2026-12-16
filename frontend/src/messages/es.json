@@ -20238,8 +20238,14 @@
           "conflict": "El clúster ya tiene un proyecto con este nombre.",
           "forbidden": "No tiene permiso para hacerlo.",
           "project_not_found": "Este proyecto ya no existe.",
-          "generic": "No se pudo guardar el proyecto. Inténtelo de nuevo."
-        }
+          "generic": "No se pudo guardar el proyecto. Inténtelo de nuevo.",
+          "invalid_network_isolation": "Ajuste de aislamiento de red no válido."
+        },
+        "isolation": "Aislamiento de red",
+        "isolationOn": "Aceptar en entrada solo los namespaces del proyecto",
+        "isolationHelp": "kube-system y los namespaces de ingress y de supervisión detectados también entran. El tráfico saliente no se filtra. Las conexiones ya abiertas siguen hasta que se cierran.",
+        "isolationApplyNow": "{count, plural, one {Se aplica a su namespace al guardar: el tráfico de otros lugares se corta allí.} other {Se aplica a sus # namespaces al guardar: el tráfico de otros lugares se corta allí.}}",
+        "isolationRemoveNow": "{count, plural, one {Se retira de su namespace al guardar: vuelve a aceptar todo el tráfico.} other {Se retira de sus # namespaces al guardar: vuelven a aceptar todo el tráfico.}}"
       },
       "members": {
         "title": "Miembros de {name}",
@@ -20287,6 +20293,12 @@
         "scopeAudit": "La regla de Kyverno « Exposición de Services de los proyectos » está en Audit: lo que kubectl o Helm crea contra este ajuste se informa en Políticas, no se rechaza.",
         "scopeEnforce": "La regla de Kyverno « Exposición de Services de los proyectos » está en Enforce: el clúster aplica este ajuste a los miembros también por kubectl y Helm, mientras Kyverno responda.",
         "syncFailed": "No guardado: la regla de Kyverno no se pudo escribir con este ajuste, el clúster mantiene el anterior. Compruebe que el clúster responde y vuelva a guardar."
+      },
+      "isolation": {
+        "badge": "Aislamiento de red",
+        "help": "Sus namespaces solo aceptan en entrada los del proyecto, kube-system, el ingress y la supervisión.",
+        "refused": "El clúster rechazó el aislamiento de red en: {namespaces}. Vuelva a aplicarlo desde Políticas, pestaña Red.",
+        "addNamespace": "El aislamiento de red del proyecto se aplica allí de inmediato: se rechazará el tráfico de namespaces ajenos al proyecto."
       }
     },
     "userAccess": {
@@ -21138,7 +21150,8 @@
       "engine": "Kyverno, chart {version}",
       "tab": {
         "rules": "Reglas",
-        "violations": "Infracciones"
+        "violations": "Infracciones",
+        "network": "Red"
       },
       "rulesIntro": "Reglas que ProxCenter escribe como políticas de Kyverno. En Audit, una regla informa de lo que la incumple; en Enforce, el clúster lo rechaza, sea cual sea la vía: kubectl, Helm o ProxCenter.",
       "rulesIntroReadOnly": "Las reglas que ProxCenter escribe como políticas de Kyverno en este clúster, y su modo.",
@@ -21274,7 +21287,143 @@
         "error": "Error"
       },
       "openResource": "Abrir el recurso",
-      "clusterScope": "clúster"
+      "clusterScope": "clúster",
+      "network": {
+        "mode": {
+          "namespaces": "Namespaces",
+          "matrix": "Matriz"
+        },
+        "search": "Filtrar namespaces",
+        "intro": "Tráfico entrante, leído de las NetworkPolicies. Un proyecto con aislamiento de red solo acepta sus namespaces y {system}.",
+        "guard": {
+          "kyverno": "La regla de Kyverno «Proteger los objetos de ProxCenter» impide que otro modifique un aislamiento.",
+          "none": "Sin Kyverno, un aislamiento modificado o retirado en el clúster se señala aquí."
+        },
+        "truncated": "El clúster contiene más políticas o namespaces de los que ProxCenter lee: la vista es parcial.",
+        "driftSummary": "{count, plural, one {# namespace ya no tiene el aislamiento de su proyecto tal como ProxCenter lo escribió.} other {# namespaces ya no tienen el aislamiento de su proyecto tal como ProxCenter lo escribió.}}",
+        "empty": "Ningún namespace.",
+        "col": {
+          "namespace": "Namespace",
+          "project": "Proyecto",
+          "inbound": "Entrada",
+          "isolation": "Aislamiento del proyecto",
+          "apps": "Aplicaciones protegidas",
+          "appsHelp": "Deployments, StatefulSets y DaemonSets cuyos pods filtra en entrada al menos una política.",
+          "policies": "Políticas"
+        },
+        "state": {
+          "open": "Abierto",
+          "isolated": "Aislado",
+          "partial": "Aislado en parte"
+        },
+        "isolation": {
+          "off": "Desactivado",
+          "ok": "Activo",
+          "missing": "Ausente",
+          "changed": "Modificado",
+          "foreign": "Política ajena"
+        },
+        "close": "Cerrar",
+        "inProject": "Proyecto {project}",
+        "apps": "Aplicaciones protegidas: {text}",
+        "reapply": "Volver a aplicar",
+        "drift": {
+          "missing": "La política de aislamiento del proyecto se retiró de este namespace: vuelve a aceptar el tráfico de otros namespaces.",
+          "changed": "La política de aislamiento del proyecto se modificó en el clúster, o los namespaces del proyecto cambiaron desde entonces: ya no corresponde al proyecto.",
+          "foreign": "Una política con el mismo nombre, escrita fuera de ProxCenter, ocupa el lugar del aislamiento: ProxCenter no la reemplaza. Renómbrela o elimínela y vuelva a aplicar."
+        },
+        "isolationActive": "El aislamiento de red del proyecto está activo: solo entran sus namespaces y {system}.",
+        "policies": "Políticas del namespace",
+        "add": "Añadir una regla",
+        "noPolicy": "Ninguna política: entra todo el tráfico.",
+        "notEditable": {
+          "protected": "Namespace de Kubernetes o de un componente que instala ProxCenter: aquí no se escribe ninguna regla, para no cortar ni el clúster ni ese componente.",
+          "rights": "Sus permisos no permiten escribir una regla en este namespace."
+        },
+        "origin": {
+          "isolation": "Aislamiento de proyecto",
+          "proxcenter": "ProxCenter",
+          "external": "Externa",
+          "cilium": "Cilium"
+        },
+        "direction": {
+          "ingress": "Entrada",
+          "egress": "Salida"
+        },
+        "openYaml": "Abrir su YAML",
+        "remove": "Retirar",
+        "removeTitle": "Retirar la regla",
+        "removeBody": "La regla {name} se retira del namespace {namespace}. El tráfico que dejaba entrar se rechaza si otra política sigue aislando esos pods, si no se acepta.",
+        "cancel": "Cancelar",
+        "addTitle": "Regla de entrada en {namespace}",
+        "preset": {
+          "label": "Regla",
+          "deny-all": {
+            "name": "Rechazar todo",
+            "desc": "Ningún tráfico entra en los pods del namespace, salvo lo que otra regla permita."
+          },
+          "same-namespace": {
+            "name": "Mismo namespace",
+            "desc": "Los pods del namespace se alcanzan entre sí."
+          },
+          "same-project": {
+            "name": "Mismo proyecto",
+            "desc": "Los namespaces del proyecto alcanzan este; la lista sigue a los namespaces añadidos o retirados del proyecto."
+          },
+          "from-ingress": {
+            "name": "Desde el ingress",
+            "desc": "Los pods del controlador de ingress detectado alcanzan los del namespace: sus Ingress funcionan."
+          },
+          "cidr": {
+            "name": "Direcciones y puertos",
+            "desc": "Una red de direcciones alcanza los pods del namespace, en los puertos indicados o en todos."
+          }
+        },
+        "cidr": "Red (CIDR)",
+        "ports": "Puertos",
+        "portsHelp": "Vacío: todos los puertos. TCP por defecto, /UDP para UDP.",
+        "isolatesHelp": "Toda regla aísla el namespace en entrada: entonces solo entra lo que una regla permite. El tráfico saliente no se filtra. Las conexiones ya abiertas siguen hasta que se cierran.",
+        "coveredByIsolation": "El aislamiento del proyecto ya deja entrar este namespace, los demás namespaces del proyecto y los namespaces del sistema, entre ellos el ingress. Las reglas se suman y ninguna quita lo que otra permite: mientras el aislamiento esté activo, esta regla no cambia nada. Solo cuenta si se desmarca el aislamiento.",
+        "write": "Escribir la regla",
+        "writeError": {
+          "invalid_cidr": "Esta red no es un CIDR IPv4 ni IPv6.",
+          "invalid_ports": "Un puerto no es válido (1 a 65535, TCP o UDP, 10 como máximo).",
+          "not_in_project": "Este namespace no está en ningún proyecto.",
+          "no_ingress_controller": "No se detectó ningún controlador de ingress en el clúster.",
+          "foreign_policy": "Una política con el mismo nombre se escribió fuera de ProxCenter: no se reemplaza ni se retira.",
+          "protected": "Los namespaces de Kubernetes y de ProxCenter no se modifican aquí.",
+          "forbidden": "Sus derechos no permiten escribir en este namespace.",
+          "not_found": "Esta regla ya no existe.",
+          "isolation_off": "El aislamiento de red de este proyecto está desactivado.",
+          "generic": "El clúster no aceptó el cambio."
+        },
+        "matrix": {
+          "intro": "Fila: namespace de origen. Columna: namespace de destino. Calculada solo a partir de las políticas, sin observar flujos. Haga clic en una celda para el detalle, en un nombre para su namespace.",
+          "range": "{label} {from}-{to} de {total}",
+          "previous": "{label} anteriores",
+          "next": "{label} siguientes",
+          "sources": "Orígenes",
+          "destinations": "Destinos",
+          "corner": "Origen ↓ / Destino →",
+          "cellTitle": "De {from} a {to}: {state}",
+          "cell": {
+            "allowed": "Permitido",
+            "partial": "En parte",
+            "denied": "Rechazado",
+            "unfiltered": "Sin filtrar",
+            "unknown": "No evaluado (Cilium)"
+          },
+          "noProject": "Sin proyecto"
+        },
+        "reason": {
+          "title": "Desde {from}",
+          "partly": "(en parte)",
+          "unfiltered": "Ninguna política filtra la entrada de este namespace: todo entra.",
+          "filtering": "Filtrado en entrada por",
+          "allowing": "Dejado pasar por",
+          "noneAllows": "Ninguna de estas políticas deja pasar este namespace"
+        }
+      }
     }
   },
   "demoMode": {

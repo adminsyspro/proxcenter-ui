@@ -41,7 +41,7 @@ const puts = (f: ReturnType<typeof stub>) => f.mock.calls.filter(c => c[1]?.meth
 describe('PoliciesView, rules', () => {
   it('lists the eight rules with their mode, the resources in violation and their state, then the external policies', async () => {
     stub()
-    renderWithProviders(<PoliciesView clusterId="c1" namespace="" clusterWide namespaces={[]} />)
+    renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="" clusterWide namespaces={[]} />)
     expect(await screen.findByText('No latest tag')).toBeTruthy()
     expect(screen.getAllByTestId(/^rule-/)).toHaveLength(8)
     const row = screen.getByTestId('rule-disallow-latest')
@@ -54,7 +54,7 @@ describe('PoliciesView, rules', () => {
 
   it('confirms Enforce with the count of resources that break the rule today, then writes it', async () => {
     const f = stub()
-    renderWithProviders(<PoliciesView clusterId="c1" namespace="" clusterWide namespaces={[]} />)
+    renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="" clusterWide namespaces={[]} />)
     fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Mode No latest tag' }))
     fireEvent.click(await screen.findByRole('option', { name: 'Enforce' }))
     expect(await screen.findByText('Enforce « No latest tag »?')).toBeTruthy()
@@ -67,7 +67,7 @@ describe('PoliciesView, rules', () => {
 
   it('opens the parameters of a rule that needs a list before turning it on, the organization\'s registries filled in', async () => {
     const f = stub()
-    renderWithProviders(<PoliciesView clusterId="c1" namespace="" clusterWide namespaces={['team-a']} />)
+    renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="" clusterWide namespaces={['team-a']} />)
     fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Mode Allowed registries' }))
     fireEvent.click(await screen.findByRole('option', { name: 'Audit' }))
     const dialog = await screen.findByRole('dialog')
@@ -80,7 +80,7 @@ describe('PoliciesView, rules', () => {
 
   it('says why the cluster refused the rules', async () => {
     stub(info(), () => ({ status: 409, body: { error: 'identity_unknown', rule: 'service-exposure' } }))
-    renderWithProviders(<PoliciesView clusterId="c1" namespace="" clusterWide namespaces={[]} />)
+    renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="" clusterWide namespaces={[]} />)
     fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Mode Service exposure of projects' }))
     fireEvent.click(await screen.findByRole('option', { name: 'Audit' }))
     expect(await screen.findByText(/could not tell its own identity/)).toBeTruthy()
@@ -88,7 +88,7 @@ describe('PoliciesView, rules', () => {
 
   it('offers to refuse what Kyverno cannot judge only with 3 replicas', async () => {
     stub()
-    renderWithProviders(<PoliciesView clusterId="c1" namespace="" clusterWide namespaces={[]} />)
+    renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="" clusterWide namespaces={[]} />)
     fireEvent.click(await screen.findByRole('button', { name: 'When Kyverno does not answer' }))
     const dialog = await screen.findByRole('dialog')
     expect((within(dialog).getByRole('radio', { name: /Refused/ }) as HTMLInputElement).disabled).toBe(true)
@@ -97,7 +97,7 @@ describe('PoliciesView, rules', () => {
 
   it('shows the rules read only to a reader, and of a Kyverno installed elsewhere', async () => {
     stub(info({ canManage: false, presence: 'foreign' }))
-    renderWithProviders(<PoliciesView clusterId="c1" namespace="" clusterWide namespaces={[]} />)
+    renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="" clusterWide namespaces={[]} />)
     expect(await screen.findByText(/installed outside ProxCenter: its reports are shown/)).toBeTruthy()
     expect(screen.queryByRole('combobox', { name: /^Mode / })).toBeNull()
     expect(screen.queryByRole('button', { name: 'When Kyverno does not answer' })).toBeNull()
@@ -112,7 +112,7 @@ describe('PoliciesView, rule settings', () => {
 
   it('takes the required labels and the namespaces left out, entry by entry', async () => {
     const f = stub()
-    renderWithProviders(<PoliciesView clusterId="c1" namespace="" clusterWide namespaces={['team-a']} />)
+    renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="" clusterWide namespaces={['team-a']} />)
     const dialog = await open('Required labels')
     const labels = within(dialog).getByRole('combobox', { name: 'Required labels' })
     fireEvent.change(labels, { target: { value: 'team' } })
@@ -129,7 +129,7 @@ describe('PoliciesView, rule settings', () => {
 
   it('asks a CPU limit when told, and the restricted level', async () => {
     const f = stub()
-    renderWithProviders(<PoliciesView clusterId="c1" namespace="" clusterWide namespaces={[]} />)
+    renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="" clusterWide namespaces={[]} />)
     let dialog = await open('Requests and limits')
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'CPU limit too' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
@@ -146,7 +146,7 @@ describe('PoliciesView, rule settings', () => {
 
   it('shows the exposure rule\'s values as set in Projects, and keeps a refused save open with its reason', async () => {
     stub(info(), () => ({ status: 502, body: { error: 'cluster' } }))
-    renderWithProviders(<PoliciesView clusterId="c1" namespace="" clusterWide namespaces={[]} />)
+    renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="" clusterWide namespaces={[]} />)
     const dialog = await open('Service exposure of projects')
     expect(within(dialog).getByText('Refused to members')).toBeTruthy()
     expect(within(dialog).getByText('Allowed to members')).toBeTruthy()
@@ -159,7 +159,7 @@ describe('PoliciesView, rule settings', () => {
   it('turns a rule off, and names a policy Kyverno would not take', async () => {
     const body = info({ policies: { ours: { 'disallow-latest': { name: 'pxc-disallow-latest', ready: false, message: 'compile error', actions: ['Audit'] } }, external: [], truncated: false } })
     const f = stub(body)
-    renderWithProviders(<PoliciesView clusterId="c1" namespace="" clusterWide namespaces={[]} />)
+    renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="" clusterWide namespaces={[]} />)
     expect(await within(await screen.findByTestId('rule-disallow-latest')).findByText('Error')).toBeTruthy()
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Mode No latest tag' }))
     fireEvent.click(await screen.findByRole('option', { name: 'Off' }))
@@ -169,7 +169,7 @@ describe('PoliciesView, rule settings', () => {
 
   it('says what Enforce would refuse is not known yet for a rule that is off', async () => {
     stub()
-    renderWithProviders(<PoliciesView clusterId="c1" namespace="" clusterWide namespaces={[]} />)
+    renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="" clusterWide namespaces={[]} />)
     fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Mode Pod Security, whole cluster' }))
     fireEvent.click(await screen.findByRole('option', { name: 'Enforce' }))
     expect(await screen.findByText(/Not known yet: the rule is off/)).toBeTruthy()
@@ -178,7 +178,7 @@ describe('PoliciesView, rule settings', () => {
 
   it('refuses what Kyverno cannot judge with 3 replicas', async () => {
     const f = stub(info({ brick: { status: 'installed', version: '3.10.0', replicas: 3, mirror: null } }))
-    renderWithProviders(<PoliciesView clusterId="c1" namespace="" clusterWide namespaces={[]} />)
+    renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="" clusterWide namespaces={[]} />)
     fireEvent.click(await screen.findByRole('button', { name: 'When Kyverno does not answer' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('radio', { name: /Refused/ }))
@@ -192,7 +192,7 @@ describe('PoliciesView, violations', () => {
   it('groups by policy, a group filtering the list, and opens a resource in its drawer then in the explorer', async () => {
     stub()
     const open = vi.fn()
-    renderWithProviders(<PoliciesView clusterId="c1" namespace="" clusterWide namespaces={[]} onOpenResource={open} />)
+    renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="" clusterWide namespaces={[]} onOpenResource={open} />)
     fireEvent.click(await screen.findByRole('tab', { name: /Violations/ }))
     const groups = await screen.findByTestId('violation-groups')
     expect(within(groups).getByText('No latest tag · 2')).toBeTruthy()
@@ -207,7 +207,7 @@ describe('PoliciesView, violations', () => {
 
   it('groups by namespace, and keeps to the namespace the explorer is on', async () => {
     stub()
-    renderWithProviders(<PoliciesView clusterId="c1" namespace="team-a" clusterWide namespaces={[]} />)
+    renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="team-a" clusterWide namespaces={[]} />)
     fireEvent.click(await screen.findByRole('tab', { name: /Violations/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'By namespace' }))
     const groups = screen.getByTestId('violation-groups')
@@ -217,24 +217,25 @@ describe('PoliciesView, violations', () => {
 
   it('jumps from a rule\'s count to its violations', async () => {
     stub()
-    renderWithProviders(<PoliciesView clusterId="c1" namespace="" clusterWide namespaces={[]} />)
+    renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="" clusterWide namespaces={[]} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Show the 2 resources in violation' }))
     expect(await screen.findByText('web-1')).toBeTruthy()
     expect(screen.queryByText('db')).toBeNull()
   })
 
-  it('shows a project member its violations only, never the rules', async () => {
+  it('shows a project member its violations and its network, never the rules', async () => {
     const f = stub()
-    renderWithProviders(<PoliciesView clusterId="c1" namespace="" clusterWide={false} namespaces={[]} />)
+    renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="" clusterWide={false} namespaces={[]} />)
     expect(await screen.findByText('web')).toBeTruthy()
     expect(screen.queryByRole('tab', { name: 'Rules' })).toBeNull()
-    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(screen.getByRole('tab', { name: 'Network' })).toBeTruthy()
+    // The network is read when its tab opens only.
     expect(f.mock.calls.map(c => String(c[0]))).toEqual(['/api/v1/k8s/clusters/c1/policies/violations'])
   })
 
   it('says when the reports cannot be read', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 502, json: async () => ({ error: 'unreachable' }) })))
-    renderWithProviders(<PoliciesView clusterId="c1" namespace="" clusterWide={false} namespaces={[]} />)
+    renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="" clusterWide={false} namespaces={[]} />)
     expect(await screen.findByText('The cluster could not be reached.')).toBeTruthy()
   })
 })

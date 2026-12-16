@@ -18,6 +18,8 @@ const m = vi.hoisted(() => ({
   hold: vi.fn(),
   access: vi.fn(),
   audit: vi.fn(),
+  sync: vi.fn(),
+  resync: vi.fn(),
 }))
 
 vi.mock('@/lib/rbac', () => ({ PERMISSIONS: { K8S_VIEW: 'k8s.view', K8S_MANAGE: 'k8s.manage' } }))
@@ -42,13 +44,15 @@ const ruleState = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => 'Enforce'))
 vi.mock('@/lib/k8s/policies/settings', () => ({ exposureRuleState: (...a: unknown[]) => ruleState(...a) }))
 vi.mock('@/lib/k8s/projects/exposure', () => ({ getMemberExposure: async (tenantId: string, clusterId: string) => (tenantId === 't1' && clusterId === 'c1' ? { nodePort: false, loadBalancer: true } : null) }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: unknown[]) => m.audit(...a) }))
+vi.mock('@/lib/k8s/server/networkIsolation', () => ({ syncProjectNetwork: (...a: unknown[]) => m.sync(...a) }))
+vi.mock('@/lib/k8s/projects/network', () => ({ resyncProject: (...a: unknown[]) => m.resync(...a) }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_s: unknown, h: unknown) => h }))
 
 import { GET, POST } from './route'
 import { DELETE as DELETE_PROJECT, PATCH } from './[projectId]/route'
 import { DELETE as DELETE_NS, POST as ADD_NS } from './[projectId]/namespaces/route'
 
-const project = { id: 'p1', name: 'web', description: null, quota: null, namespaces: ['web-prod'], members: null, createdAt: '2026-12-09T00:00:00.000Z' }
+const project = { id: 'p1', name: 'web', description: null, quota: null, networkIsolation: false, namespaces: ['web-prod'], members: null, createdAt: '2026-12-09T00:00:00.000Z' }
 const member = { all: false, namespaces: new Set(['web-prod']), projects: [{ id: 'p1', name: 'web' }] }
 const denied = new Response(null, { status: 403 })
 const params = { id: 'c1' }
@@ -67,6 +71,8 @@ beforeEach(() => {
   m.label.mockResolvedValue({ ok: true, value: { labelled: true } })
   m.hold.mockResolvedValue({ ok: true, value: { level: 'baseline', raised: false } })
   m.audit.mockResolvedValue('a1')
+  m.sync.mockResolvedValue({ errors: [] })
+  m.resync.mockResolvedValue([])
 })
 
 describe('GET the projects of a cluster', () => {
@@ -110,6 +116,19 @@ describe('POST a project', () => {
     expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'create', resourceType: 'kubernetesProject', resourceId: 'p1', status: 'success' }))
   })
 
+  it('isolates it on the network unless told otherwise, and refuses a setting that is not a boolean', async () => {
+    m.create.mockResolvedValue({ ok: true, project })
+    await callRoute(POST, { params, body: { name: 'web' } })
+    expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ details: expect.objectContaining({ networkIsolation: true }) }))
+    await callRoute(POST, { params, body: { name: 'open', networkIsolation: false } })
+    expect(m.create).toHaveBeenLastCalledWith('t1', 'c1', { name: 'open', description: null, quota: null, networkIsolation: false }, 'u1')
+    const bad = await callRoute(POST, { params, body: { name: 'web', networkIsolation: 'yes' } })
+    expect(bad.status).toBe(400)
+    expect(await readJson(bad)).toEqual({ error: 'invalid_network_isolation' })
+    // A new project has no namespace yet: nothing to write in the cluster.
+    expect(m.sync).not.toHaveBeenCalled()
+  })
+
   it('refuses a bad name, a taken one, a missing permission, a cluster of another tenant', async () => {
     expect((await callRoute(POST, { params, body: { name: 'Web' } })).status).toBe(400)
     m.create.mockResolvedValue({ ok: false, error: 'conflict' })
@@ -131,6 +150,24 @@ describe('PATCH and DELETE a project', () => {
     expect(((await readJson(res)) as { labelErrors: string[] }).labelErrors).toEqual([])
   })
 
+  it('writes or removes the isolation in its namespaces when switched, or renamed while on, and names those the cluster refused', async () => {
+    const on = { ...project, networkIsolation: true }
+    m.update.mockResolvedValue({ ok: true, project: on, renamedFrom: null, isolationChanged: true })
+    m.resync.mockResolvedValue([{ namespace: 'web-prod', error: 'forbidden' }])
+    const res = await callRoute(PATCH, { params: pParams, body: { name: 'web', networkIsolation: true } })
+    expect(m.update).toHaveBeenCalledWith('t1', 'c1', 'p1', { name: 'web', description: null, quota: null, networkIsolation: true })
+    expect(m.resync).toHaveBeenCalledWith('t1', 'c1', 'p1', { clusterId: 'c1' }, { force: true })
+    expect(((await readJson(res)) as { networkErrors: unknown[] }).networkErrors).toEqual([{ namespace: 'web-prod', error: 'forbidden' }])
+    m.resync.mockClear()
+    m.update.mockResolvedValue({ ok: true, project: { ...on, name: 'shop' }, renamedFrom: 'web', isolationChanged: false })
+    await callRoute(PATCH, { params: pParams, body: { name: 'shop' } })
+    expect(m.resync).toHaveBeenCalledTimes(1)
+    m.resync.mockClear()
+    m.update.mockResolvedValue({ ok: true, project, renamedFrom: 'x', isolationChanged: false })
+    await callRoute(PATCH, { params: pParams, body: { name: 'web' } })
+    expect(m.resync).not.toHaveBeenCalled()
+  })
+
   it('the same name touches no label; a conflict is 409; an unknown project 404', async () => {
     m.update.mockResolvedValue({ ok: true, project, renamedFrom: null })
     expect((await callRoute(PATCH, { params: pParams, body: { name: 'web', description: 'x' } })).status).toBe(200)
@@ -146,8 +183,10 @@ describe('PATCH and DELETE a project', () => {
     m.label.mockImplementation(async (_i: unknown, ns: string) => (ns === 'web-dev' ? { ok: false, errorCode: 'forbidden' } : { ok: true }))
     const res = await callRoute(DELETE_PROJECT, { params: pParams })
     expect(res.status).toBe(200)
-    expect(await readJson(res)).toEqual({ deleted: true, labelErrors: ['web-dev'] })
+    expect(await readJson(res)).toEqual({ deleted: true, labelErrors: ['web-dev'], networkErrors: [] })
     expect(m.remove).toHaveBeenCalledWith('t1', 'c1', 'p1')
+    // Its isolation and "same project" rules go with it.
+    expect(m.sync).toHaveBeenCalledWith({ clusterId: 'c1' }, { name: 'web', namespaces: [], networkIsolation: false }, { removed: ['web-prod', 'web-dev'] })
     expect(m.label).toHaveBeenCalledWith({ clusterId: 'c1' }, 'web-prod', null)
   })
 
@@ -189,6 +228,18 @@ describe('the namespaces of a project', () => {
     expect((await callRoute(ADD_NS, { params: pParams, body: { namespace: 'locked' } })).status).toBe(403)
     expect(m.label).not.toHaveBeenCalled()
     expect(m.removeNs).toHaveBeenCalledWith('p1', 'c1', 'locked')
+  })
+
+  it('keeps the project\'s network in step as a namespace joins or leaves, naming the namespaces the cluster refused', async () => {
+    m.addNs.mockResolvedValue({ ok: true })
+    m.resync.mockResolvedValue([{ namespace: 'web-dev', error: 'forbidden' }])
+    const added = await callRoute(ADD_NS, { params: pParams, body: { namespace: 'web-dev' } })
+    expect(await readJson(added)).toEqual({ added: 'web-dev', networkErrors: [{ namespace: 'web-dev', error: 'forbidden' }] })
+    expect(m.resync).toHaveBeenCalledWith('t1', 'c1', 'p1', { clusterId: 'c1' }, { membershipChanged: true })
+    m.removeNs.mockResolvedValue(true)
+    m.resync.mockResolvedValue([])
+    await callRoute(DELETE_NS, { params: pParams, body: { namespace: 'web-prod' } })
+    expect(m.resync).toHaveBeenLastCalledWith('t1', 'c1', 'p1', { clusterId: 'c1' }, { membershipChanged: true, removed: ['web-prod'] })
   })
 
   it('takes one out, unlabelled', async () => {

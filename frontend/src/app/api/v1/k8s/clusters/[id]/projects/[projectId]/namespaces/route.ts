@@ -8,6 +8,7 @@ import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { projectTarget, type ProjectCtx } from '../target'
 import { clusterProjectsChanged } from '@/lib/k8s/userAccess/hooks'
+import { resyncProject } from '@/lib/k8s/projects/network'
 
 const STATUS_BY_ERROR: Record<string, number> = { forbidden: 403, not_found: 404, auth_failed: 502, unreachable: 502, config: 502 }
 
@@ -20,7 +21,9 @@ async function namespaceOf(req: Request): Promise<string | null> {
  * Puts an existing namespace in the project: its members reach it. Kubernetes'
  * own namespaces never go in a project, nor one already in another project
  * (409 `in_other_project`). The label is written first: a namespace the
- * cluster does not have is not recorded.
+ * cluster does not have is not recorded. With the project's isolation on, the
+ * namespace is isolated at once and the others let it in (`networkErrors`:
+ * the namespaces the cluster refused).
  */
 async function handlePost(req: Request, ctx: ProjectCtx) {
   const t = await projectTarget(ctx)
@@ -47,14 +50,19 @@ async function handlePost(req: Request, ctx: ProjectCtx) {
   }
   // The members' personal kubectl accesses reach the namespace too.
   await clusterProjectsChanged(t.id)
+  const networkErrors = await resyncProject(t.tenantId, t.id, t.project.id, t.input, { membershipChanged: true })
   const raised = held.ok && held.value?.raised ? { podSecurityRaised: held.value.level } : {}
-  await audit({ ...auditBase, status: 'success', details: { cluster: t.clusterName, addNamespace: namespace, ...raised } })
-  return NextResponse.json({ added: namespace }, { status: 201 })
+  await audit({ ...auditBase, status: 'success', details: { cluster: t.clusterName, addNamespace: namespace, ...raised, networkErrors } })
+  return NextResponse.json({ added: namespace, networkErrors }, { status: 201 })
 }
 
 export const POST = withAudit({ category: 'k8s', resourceType: 'kubernetesProject', resourceParam: 'projectId' }, handlePost)
 
-/** Takes a namespace out of the project: it stays in the cluster, its members no longer reach it. */
+/**
+ * Takes a namespace out of the project: it stays in the cluster, its members
+ * no longer reach it, and it loses the project's isolation and "same project"
+ * rules while the others stop letting it in (`networkErrors`).
+ */
 async function handleDelete(req: Request, ctx: ProjectCtx) {
   const t = await projectTarget(ctx)
   if ('response' in t) return t.response
@@ -65,12 +73,13 @@ async function handleDelete(req: Request, ctx: ProjectCtx) {
   const unlabelled = await setProjectLabel(t.input, namespace, null)
   // The members' personal kubectl accesses lose the namespace at once.
   await clusterProjectsChanged(t.id)
+  const networkErrors = await resyncProject(t.tenantId, t.id, t.project.id, t.input, { membershipChanged: true, removed: [namespace] })
   const labelError = unlabelled.ok || unlabelled.errorCode === 'not_found' ? null : unlabelled.errorCode ?? null
   await audit({
     action: 'update', category: 'k8s', resourceType: 'kubernetesProject', resourceId: t.project.id, resourceName: t.project.name,
-    status: 'success', details: { cluster: t.clusterName, removeNamespace: namespace, labelError },
+    status: 'success', details: { cluster: t.clusterName, removeNamespace: namespace, labelError, networkErrors },
   })
-  return NextResponse.json({ removed: namespace, labelError })
+  return NextResponse.json({ removed: namespace, labelError, networkErrors })
 }
 
 export const DELETE = withAudit({ category: 'k8s', resourceType: 'kubernetesProject', resourceParam: 'projectId' }, handleDelete)

@@ -15,12 +15,13 @@ type ProjectRow = {
   quotaCpu: string | null
   quotaMemory: string | null
   quotaPods: number | null
+  networkIsolation: boolean
   createdAt: Date
   namespaces: { namespace: string }[]
 }
 
 const SELECT = {
-  id: true, name: true, description: true, quotaCpu: true, quotaMemory: true, quotaPods: true, createdAt: true,
+  id: true, name: true, description: true, quotaCpu: true, quotaMemory: true, quotaPods: true, networkIsolation: true, createdAt: true,
   namespaces: { select: { namespace: true }, orderBy: { namespace: 'asc' as const } },
 } as const
 
@@ -37,6 +38,7 @@ function summary(p: ProjectRow, members: Map<string, number> | null): ProjectSum
     name: p.name,
     description: p.description,
     quota: quotaOfProject(p),
+    networkIsolation: p.networkIsolation,
     namespaces: p.namespaces.map(n => n.namespace),
     members: members ? (members.get(p.id) ?? 0) : null,
     createdAt: p.createdAt.toISOString(),
@@ -86,6 +88,17 @@ export async function projectOfNamespace(clusterId: string, namespace: string): 
   return row?.project ?? null
 }
 
+/** The project of a namespace with what its network needs: its namespaces and its isolation; null when in none. */
+export async function projectNetworkOfNamespace(clusterId: string, namespace: string): Promise<{ id: string; name: string; networkIsolation: boolean; namespaces: string[] } | null> {
+  const row = await prisma.kubernetesProjectNamespace.findUnique({
+    where: { clusterId_namespace: { clusterId, namespace } },
+    select: { project: { select: { id: true, name: true, networkIsolation: true, namespaces: { select: { namespace: true }, orderBy: { namespace: 'asc' as const } } } } },
+  })
+  if (!row) return null
+  const p = row.project
+  return { id: p.id, name: p.name, networkIsolation: p.networkIsolation, namespaces: p.namespaces.map(n => n.namespace) }
+}
+
 /** The namespaces of a cluster that a project holds: its members may write in them. */
 export async function projectNamespaceNames(clusterId: string): Promise<Set<string>> {
   const rows: { namespace: string }[] = await prisma.kubernetesProjectNamespace.findMany({ where: { clusterId }, select: { namespace: true } })
@@ -101,7 +114,10 @@ export async function createProject(
 ): Promise<{ ok: true; project: ProjectSummary } | { ok: false; error: 'conflict' }> {
   try {
     const row = await prisma.kubernetesProject.create({
-      data: { tenantId, clusterId, name: input.name, description: input.description, ...quotaColumns(input.quota), createdBy },
+      data: {
+        tenantId, clusterId, name: input.name, description: input.description, ...quotaColumns(input.quota),
+        networkIsolation: input.networkIsolation ?? true, createdBy,
+      },
       select: SELECT,
     })
     return { ok: true, project: summary(row, null) }
@@ -111,22 +127,28 @@ export async function createProject(
   }
 }
 
-/** Changes a project's name, description and quota; the quota applies to the namespaces created afterwards. */
+/** Changes a project's name, description, quota and network isolation; the quota applies to the namespaces created afterwards. */
 export async function updateProject(
   tenantId: string,
   clusterId: string,
   projectId: string,
   input: ProjectInput,
-): Promise<{ ok: true; project: ProjectSummary; renamedFrom: string | null } | { ok: false; error: 'not_found' | 'conflict' }> {
-  const current = await prisma.kubernetesProject.findFirst({ where: { id: projectId, tenantId, clusterId }, select: { name: true } })
+): Promise<{ ok: true; project: ProjectSummary; renamedFrom: string | null; isolationChanged: boolean } | { ok: false; error: 'not_found' | 'conflict' }> {
+  const current = await prisma.kubernetesProject.findFirst({ where: { id: projectId, tenantId, clusterId }, select: { name: true, networkIsolation: true } })
   if (!current) return { ok: false, error: 'not_found' }
   try {
     const row = await prisma.kubernetesProject.update({
       where: { id: projectId },
-      data: { name: input.name, description: input.description, ...quotaColumns(input.quota) },
+      data: {
+        name: input.name, description: input.description, ...quotaColumns(input.quota),
+        ...(input.networkIsolation === undefined ? {} : { networkIsolation: input.networkIsolation }),
+      },
       select: SELECT,
     })
-    return { ok: true, project: summary(row, null), renamedFrom: current.name === input.name ? null : current.name }
+    return {
+      ok: true, project: summary(row, null), renamedFrom: current.name === input.name ? null : current.name,
+      isolationChanged: row.networkIsolation !== current.networkIsolation,
+    }
   } catch (e) {
     if (isUniqueViolation(e)) return { ok: false, error: 'conflict' }
     throw e
@@ -138,7 +160,7 @@ export async function updateProject(
  * to it): they would otherwise stand there, naming nothing. Its namespaces
  * stay in the cluster. Returns them, for their label to be removed.
  */
-export async function deleteProject(tenantId: string, clusterId: string, projectId: string): Promise<{ namespaces: string[]; name: string } | null> {
+export async function deleteProject(tenantId: string, clusterId: string, projectId: string): Promise<{ namespaces: string[]; name: string; networkIsolation: boolean } | null> {
   const row = await prisma.kubernetesProject.findFirst({ where: { id: projectId, tenantId, clusterId }, select: SELECT })
   if (!row) return null
   const scoped = { tenantId, scopeType: K8S_PROJECT_SCOPE, scopeTarget: projectId }
@@ -147,7 +169,7 @@ export async function deleteProject(tenantId: string, clusterId: string, project
     prisma.rbacUserPermission.deleteMany({ where: scoped }),
     prisma.kubernetesProject.delete({ where: { id: projectId } }),
   ])
-  return { namespaces: row.namespaces.map(n => n.namespace), name: row.name }
+  return { namespaces: row.namespaces.map(n => n.namespace), name: row.name, networkIsolation: row.networkIsolation }
 }
 
 /** Puts a namespace in a project; `conflict` when it is already in another one. */

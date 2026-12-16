@@ -20238,8 +20238,14 @@
           "conflict": "集群中已有同名项目。",
           "forbidden": "您无权执行此操作。",
           "project_not_found": "该项目已不存在。",
-          "generic": "无法保存项目，请重试。"
-        }
+          "generic": "无法保存项目，请重试。",
+          "invalid_network_isolation": "网络隔离设置无效。"
+        },
+        "isolation": "网络隔离",
+        "isolationOn": "只接受来自项目命名空间的入站流量",
+        "isolationHelp": "kube-system 以及检测到的 Ingress 和监控命名空间也可以进入。出站流量不过滤。已建立的连接会保持到其关闭为止。",
+        "isolationApplyNow": "{count, plural, other {保存后立即应用到其 # 个命名空间：来自其他地方的流量将被切断。}}",
+        "isolationRemoveNow": "{count, plural, other {保存后立即从其 # 个命名空间移除：它们重新接受所有流量。}}"
       },
       "members": {
         "title": "{name} 的成员",
@@ -20287,6 +20293,12 @@
         "scopeAudit": "Kyverno 规则“项目的 Service 暴露”处于 Audit：kubectl 或 Helm 违反此设置创建的内容会在“策略”中报告，而不会被拒绝。",
         "scopeEnforce": "Kyverno 规则“项目的 Service 暴露”处于 Enforce：只要 Kyverno 有响应，集群通过 kubectl 和 Helm 也对成员实施此设置。",
         "syncFailed": "未保存：无法用此设置写入 Kyverno 规则，集群保留之前的设置。请确认集群可响应后再次保存。"
+      },
+      "isolation": {
+        "badge": "网络隔离",
+        "help": "其命名空间只接受来自项目、kube-system、Ingress 和监控的入站流量。",
+        "refused": "集群在以下命名空间拒绝了网络隔离：{namespaces}。请在“策略”的“网络”选项卡中重新应用。",
+        "addNamespace": "项目的网络隔离会立即生效：来自项目外命名空间的流量将被拒绝。"
       }
     },
     "userAccess": {
@@ -21138,7 +21150,8 @@
       "engine": "Kyverno，chart {version}",
       "tab": {
         "rules": "规则",
-        "violations": "违规"
+        "violations": "违规",
+        "network": "网络"
       },
       "rulesIntro": "ProxCenter 以 Kyverno 策略写入的规则。Audit 模式下报告违规；Enforce 模式下集群拒绝违规，无论经由 kubectl、Helm 还是 ProxCenter。",
       "rulesIntroReadOnly": "ProxCenter 在此集群中以 Kyverno 策略写入的规则及其模式。",
@@ -21274,7 +21287,143 @@
         "error": "错误"
       },
       "openResource": "打开资源",
-      "clusterScope": "集群"
+      "clusterScope": "集群",
+      "network": {
+        "mode": {
+          "namespaces": "命名空间",
+          "matrix": "矩阵"
+        },
+        "search": "筛选命名空间",
+        "intro": "从 NetworkPolicy 读取的入站流量。启用网络隔离的项目只接受其自身的命名空间和 {system}。",
+        "guard": {
+          "kyverno": "Kyverno 规则“保护 ProxCenter 的对象”阻止其他人修改隔离。",
+          "none": "没有 Kyverno 时，集群中被修改或删除的隔离会在此提示。"
+        },
+        "truncated": "集群中的策略或命名空间多于 ProxCenter 读取的数量：视图不完整。",
+        "driftSummary": "{count, plural, other {# 个命名空间的项目隔离已与 ProxCenter 写入的不一致。}}",
+        "empty": "没有命名空间。",
+        "col": {
+          "namespace": "命名空间",
+          "project": "项目",
+          "inbound": "入站",
+          "isolation": "项目隔离",
+          "apps": "受保护的应用",
+          "appsHelp": "其 Pod 至少被一条策略过滤入站流量的 Deployment、StatefulSet 和 DaemonSet。",
+          "policies": "策略"
+        },
+        "state": {
+          "open": "开放",
+          "isolated": "已隔离",
+          "partial": "部分隔离"
+        },
+        "isolation": {
+          "off": "关闭",
+          "ok": "生效",
+          "missing": "缺失",
+          "changed": "已修改",
+          "foreign": "外部策略"
+        },
+        "close": "关闭",
+        "inProject": "项目 {project}",
+        "apps": "受保护的应用：{text}",
+        "reapply": "重新应用",
+        "drift": {
+          "missing": "项目的隔离策略已从此命名空间删除：它重新接受来自其他命名空间的流量。",
+          "changed": "项目的隔离策略已在集群中被修改，或此后项目的命名空间已变化：它不再与项目一致。",
+          "foreign": "一条在 ProxCenter 之外写入的同名策略占据了隔离的位置：ProxCenter 不会替换它。请重命名或删除它，然后重新应用。"
+        },
+        "isolationActive": "项目网络隔离已生效：只有其命名空间和 {system} 可以进入。",
+        "policies": "命名空间的策略",
+        "add": "添加规则",
+        "noPolicy": "没有策略：所有流量均可进入。",
+        "notEditable": {
+          "protected": "这是 Kubernetes 或 ProxCenter 安装的组件所用的命名空间：为避免切断集群或该组件，此处不写入规则。",
+          "rights": "您的权限不允许在此命名空间中写入规则。"
+        },
+        "origin": {
+          "isolation": "项目隔离",
+          "proxcenter": "ProxCenter",
+          "external": "外部",
+          "cilium": "Cilium"
+        },
+        "direction": {
+          "ingress": "入站",
+          "egress": "出站"
+        },
+        "openYaml": "打开其 YAML",
+        "remove": "移除",
+        "removeTitle": "移除规则",
+        "removeBody": "规则 {name} 将从命名空间 {namespace} 移除。若仍有其他策略隔离这些 Pod，它原先放行的流量将被拒绝，否则将被接受。",
+        "cancel": "取消",
+        "addTitle": "{namespace} 的入站规则",
+        "preset": {
+          "label": "规则",
+          "deny-all": {
+            "name": "全部拒绝",
+            "desc": "除其他规则允许的流量外，任何流量都不能进入命名空间的 Pod。"
+          },
+          "same-namespace": {
+            "name": "同一命名空间",
+            "desc": "命名空间内的 Pod 可以互相访问。"
+          },
+          "same-project": {
+            "name": "同一项目",
+            "desc": "项目的命名空间可以访问此命名空间；列表随项目增删的命名空间更新。"
+          },
+          "from-ingress": {
+            "name": "来自 Ingress",
+            "desc": "检测到的 Ingress 控制器的 Pod 可以访问命名空间的 Pod：其 Ingress 可正常工作。"
+          },
+          "cidr": {
+            "name": "地址和端口",
+            "desc": "一个地址网段可以通过指定端口（或全部端口）访问命名空间的 Pod。"
+          }
+        },
+        "cidr": "网段 (CIDR)",
+        "ports": "端口",
+        "portsHelp": "留空表示全部端口。默认 TCP，UDP 请写 /UDP。",
+        "isolatesHelp": "任何规则都会对命名空间进行入站隔离：之后只有规则允许的流量才能进入。出站流量不过滤。已建立的连接会保持到其关闭为止。",
+        "coveredByIsolation": "项目隔离已允许此命名空间、项目中的其他命名空间以及系统命名空间（包括 Ingress）进入。规则是叠加的，任何规则都不会撤销其他规则允许的流量：只要隔离处于启用状态，此规则不会改变任何内容。只有取消勾选隔离后它才会生效。",
+        "write": "写入规则",
+        "writeError": {
+          "invalid_cidr": "该网段不是 IPv4 或 IPv6 CIDR。",
+          "invalid_ports": "有端口无效（1 到 65535，TCP 或 UDP，最多 10 个）。",
+          "not_in_project": "此命名空间不属于任何项目。",
+          "no_ingress_controller": "集群中未检测到 Ingress 控制器。",
+          "foreign_policy": "一条同名策略是在 ProxCenter 之外写入的：不会被替换或移除。",
+          "protected": "Kubernetes 和 ProxCenter 自身的命名空间不能在此修改。",
+          "forbidden": "您的权限不允许写入此命名空间。",
+          "not_found": "此规则已不存在。",
+          "isolation_off": "此项目的网络隔离已关闭。",
+          "generic": "集群未接受此更改。"
+        },
+        "matrix": {
+          "intro": "行：源命名空间。列：目标命名空间。仅根据策略计算，不观察任何流量。点击单元格查看详情，点击名称打开其命名空间。",
+          "range": "{label} {from}-{to}，共 {total}",
+          "previous": "上一页{label}",
+          "next": "下一页{label}",
+          "sources": "源",
+          "destinations": "目标",
+          "corner": "源 ↓ / 目标 →",
+          "cellTitle": "{from} 到 {to}：{state}",
+          "cell": {
+            "allowed": "允许",
+            "partial": "部分",
+            "denied": "拒绝",
+            "unfiltered": "未过滤",
+            "unknown": "未评估 (Cilium)"
+          },
+          "noProject": "无项目"
+        },
+        "reason": {
+          "title": "来自 {from}",
+          "partly": "（部分）",
+          "unfiltered": "没有策略过滤此命名空间的入站流量：全部可以进入。",
+          "filtering": "入站过滤策略",
+          "allowing": "放行的策略",
+          "noneAllows": "这些策略都不放行该命名空间"
+        }
+      }
     }
   },
   "demoMode": {

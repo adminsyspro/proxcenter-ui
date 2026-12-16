@@ -77,3 +77,31 @@ describe('network policies', () => {
     expect(isolationOf('shop', labelMap(['k8s:app=web']), policies)).toEqual({ ingress: ['shop/db-helm'], egress: [] })
   })
 })
+
+describe('ingress rules of a NetworkPolicy', () => {
+  const np = (ingress: unknown, extra: Record<string, unknown> = {}) => isolatingPolicies({ networkPolicies: [{ metadata: { name: 'p', namespace: 'shop' }, spec: { podSelector: {}, policyTypes: ['Ingress'], ingress, ...extra } }] })[0]
+
+  it('reads the peers, under `from` or the client\'s `_from`, and whether ports narrow a rule', () => {
+    expect(np([{ from: [{ namespaceSelector: { matchLabels: { team: 'a' } }, podSelector: { matchLabels: { app: 'web' } } }], ports: [{ port: 80 }] }]).ingressRules).toEqual([
+      { from: [{ namespaces: { matchLabels: { team: 'a' }, matchExpressions: [] }, pods: { matchLabels: { app: 'web' }, matchExpressions: [] } }], ports: true },
+    ])
+    expect(np([{ _from: [{ podSelector: {} }] }]).ingressRules).toEqual([{ from: [{ namespaces: null, pods: { matchLabels: {}, matchExpressions: [] } }], ports: false }])
+    expect(np([{ from: [{ ipBlock: { cidr: '10.0.0.0/8' } }] }]).ingressRules).toEqual([{ from: [{ namespaces: null, pods: null, cidr: '10.0.0.0/8' }], ports: false }])
+  })
+
+  it('reads a rule without peers as open to all, no rule as nothing let in', () => {
+    expect(np([{}]).ingressRules).toEqual([{ from: null, ports: false }])
+    expect(np([{ from: [] }]).ingressRules).toEqual([{ from: null, ports: false }])
+    expect(np(undefined).ingressRules).toEqual([])
+  })
+
+  it('leaves the rules out when one is malformed, and for an egress-only policy', () => {
+    expect(np('x').ingressRules).toBeUndefined()
+    expect(np([{ from: 'x' }]).ingressRules).toBeUndefined()
+    expect(np([{ from: [null] }]).ingressRules).toBeUndefined()
+    expect(np([{ from: [{ ipBlock: {} }] }]).ingressRules).toBeUndefined()
+    expect(np([{ from: [{ namespaceSelector: 'x' }] }]).ingressRules).toBeUndefined()
+    expect(np([{ from: [{ podSelector: 'x' }] }]).ingressRules).toBeUndefined()
+    expect(np([], { policyTypes: ['Egress'], egress: [{}] }).ingressRules).toBeUndefined()
+  })
+})

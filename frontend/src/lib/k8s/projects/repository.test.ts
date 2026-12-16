@@ -13,11 +13,11 @@ vi.mock('@/lib/db/prisma', () => ({ prisma: m.prisma }))
 
 import {
   addProjectNamespace, createProject, deleteClusterAssignments, deleteProject, forgetNamespace, getProject, listProjects,
-  listTenantProjects, projectOfNamespace, quotaOfProject, removeProjectNamespace, updateProject,
+  listTenantProjects, projectNetworkOfNamespace, projectOfNamespace, quotaOfProject, removeProjectNamespace, updateProject,
 } from './repository'
 
 const row = {
-  id: 'p1', name: 'web', description: null, quotaCpu: '4', quotaMemory: '8Gi', quotaPods: 50,
+  id: 'p1', name: 'web', description: null, quotaCpu: '4', quotaMemory: '8Gi', quotaPods: 50, networkIsolation: false,
   createdAt: new Date('2026-12-09T10:00:00Z'), namespaces: [{ namespace: 'web-dev' }, { namespace: 'web-prod' }],
 }
 const unique = Object.assign(new Error('unique'), { code: 'P2002' })
@@ -33,7 +33,7 @@ describe('projects in the database', () => {
     m.prisma.rbacUserRole.groupBy.mockResolvedValue([{ scopeTarget: 'p1', _count: { _all: 3 } }])
     const [p] = await listProjects('t1', 'c1', { withMembers: true })
     expect(p).toEqual({
-      id: 'p1', name: 'web', description: null, quota: { cpu: '4', memory: '8Gi', pods: 50 },
+      id: 'p1', name: 'web', description: null, quota: { cpu: '4', memory: '8Gi', pods: 50 }, networkIsolation: false,
       namespaces: ['web-dev', 'web-prod'], members: 3, createdAt: '2026-12-09T10:00:00.000Z',
     })
     expect(m.prisma.rbacUserRole.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { tenantId: 't1', scopeType: 'k8s_project', scopeTarget: { in: ['p1'] } } }))
@@ -52,20 +52,32 @@ describe('projects in the database', () => {
     expect(await projectOfNamespace('c1', 'web-prod')).toEqual({ id: 'p1', name: 'web' })
     m.prisma.kubernetesProjectNamespace.findUnique.mockResolvedValue(null)
     expect(await projectOfNamespace('c1', 'other')).toBeNull()
+    m.prisma.kubernetesProjectNamespace.findUnique.mockResolvedValue({ project: { id: 'p1', name: 'web', networkIsolation: true, namespaces: [{ namespace: 'web-dev' }, { namespace: 'web-prod' }] } })
+    expect(await projectNetworkOfNamespace('c1', 'web-prod')).toEqual({ id: 'p1', name: 'web', networkIsolation: true, namespaces: ['web-dev', 'web-prod'] })
+    m.prisma.kubernetesProjectNamespace.findUnique.mockResolvedValue(null)
+    expect(await projectNetworkOfNamespace('c1', 'other')).toBeNull()
   })
 
   it('creates and changes one, a taken name being a conflict', async () => {
     m.prisma.kubernetesProject.create.mockResolvedValue(row)
     expect((await createProject('t1', 'c1', { name: 'web', description: null, quota: null }, 'u1')).ok).toBe(true)
     expect(m.prisma.kubernetesProject.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: { tenantId: 't1', clusterId: 'c1', name: 'web', description: null, quotaCpu: null, quotaMemory: null, quotaPods: null, createdBy: 'u1' },
+      // A new project is isolated on the network unless told otherwise.
+      data: { tenantId: 't1', clusterId: 'c1', name: 'web', description: null, quotaCpu: null, quotaMemory: null, quotaPods: null, networkIsolation: true, createdBy: 'u1' },
     }))
     m.prisma.kubernetesProject.create.mockRejectedValue(unique)
     expect(await createProject('t1', 'c1', { name: 'web', description: null, quota: null }, null)).toEqual({ ok: false, error: 'conflict' })
-    m.prisma.kubernetesProject.findFirst.mockResolvedValue({ name: 'web' })
+    await createProject('t1', 'c1', { name: 'open', description: null, quota: null, networkIsolation: false }, null).catch(() => null)
+    expect(m.prisma.kubernetesProject.create).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ networkIsolation: false }) }))
+    m.prisma.kubernetesProject.findFirst.mockResolvedValue({ name: 'web', networkIsolation: false })
     m.prisma.kubernetesProject.update.mockResolvedValue({ ...row, name: 'shop' })
     const r = await updateProject('t1', 'c1', 'p1', { name: 'shop', description: 'x', quota: null })
-    expect(r).toMatchObject({ ok: true, renamedFrom: 'web' })
+    expect(r).toMatchObject({ ok: true, renamedFrom: 'web', isolationChanged: false })
+    // The isolation kept as it is unless given.
+    expect(m.prisma.kubernetesProject.update.mock.calls[0][0].data.networkIsolation).toBeUndefined()
+    m.prisma.kubernetesProject.update.mockResolvedValue({ ...row, networkIsolation: true })
+    expect(await updateProject('t1', 'c1', 'p1', { name: 'web', description: null, quota: null, networkIsolation: true })).toMatchObject({ ok: true, renamedFrom: null, isolationChanged: true })
+    expect(m.prisma.kubernetesProject.update.mock.calls[1][0].data.networkIsolation).toBe(true)
     m.prisma.kubernetesProject.update.mockRejectedValue(unique)
     expect(await updateProject('t1', 'c1', 'p1', { name: 'other', description: null, quota: null })).toEqual({ ok: false, error: 'conflict' })
     m.prisma.kubernetesProject.findFirst.mockResolvedValue(null)
@@ -74,7 +86,7 @@ describe('projects in the database', () => {
 
   it('deletes one with its members\' assignments', async () => {
     m.prisma.kubernetesProject.findFirst.mockResolvedValue(row)
-    expect(await deleteProject('t1', 'c1', 'p1')).toEqual({ namespaces: ['web-dev', 'web-prod'], name: 'web' })
+    expect(await deleteProject('t1', 'c1', 'p1')).toEqual({ namespaces: ['web-dev', 'web-prod'], name: 'web', networkIsolation: false })
     const scoped = { where: { tenantId: 't1', scopeType: 'k8s_project', scopeTarget: 'p1' } }
     expect(m.prisma.rbacUserRole.deleteMany).toHaveBeenCalledWith(scoped)
     expect(m.prisma.rbacUserPermission.deleteMany).toHaveBeenCalledWith(scoped)

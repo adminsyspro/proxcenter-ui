@@ -23,6 +23,24 @@ export interface LabelSelector {
   matchExpressions: Requirement[]
 }
 
+/** A source an ingress rule lets in. */
+export interface PolicyPeer {
+  /** The namespaces it names; null for the policy's own namespace. */
+  namespaces: LabelSelector | null
+  /** The pods of those namespaces; null for all of them. */
+  pods: LabelSelector | null
+  /** An ipBlock: addresses, never a namespace. */
+  cidr?: string
+}
+
+/** One ingress rule of a NetworkPolicy. */
+export interface IngressRule {
+  /** Null: from anywhere. An empty list lets nothing in. */
+  from: PolicyPeer[] | null
+  /** The rule names ports: only some of the traffic passes. */
+  ports: boolean
+}
+
 export interface IsolatingPolicy {
   kind: PolicyKind
   name: string
@@ -33,6 +51,8 @@ export interface IsolatingPolicy {
   egress: boolean
   /** A NetworkPolicy ProxCenter wrote (its label says so). */
   managed?: boolean
+  /** A NetworkPolicy's ingress rules; absent when not read (a Cilium policy, or a malformed rule). */
+  ingressRules?: IngressRule[]
 }
 
 export interface Isolation {
@@ -89,11 +109,43 @@ function meets(r: Requirement, labels: Map<string, string>): boolean {
   return !has || !r.values.includes(value)
 }
 
+/** A selector that selects everything (`{}`). */
+export const selectsAll = (sel: LabelSelector) => Object.keys(sel.matchLabels).length === 0 && sel.matchExpressions.length === 0
+
 export function matches(sel: LabelSelector, labels: Map<string, string>): boolean {
   return Object.entries(sel.matchLabels).every(([k, v]) => labels.get(k) === v) && sel.matchExpressions.every(r => meets(r, labels))
 }
 
 const NAMESPACE_LABEL = 'io.kubernetes.pod.namespace'
+
+function peer(raw: any): PolicyPeer | null {
+  if (!raw || typeof raw !== 'object') return null
+  if (raw.ipBlock) return typeof raw.ipBlock.cidr === 'string' ? { namespaces: null, pods: null, cidr: raw.ipBlock.cidr } : null
+  const namespaces = raw.namespaceSelector === undefined ? null : parseSelector(raw.namespaceSelector)
+  const pods = raw.podSelector === undefined ? null : parseSelector(raw.podSelector)
+  if ((raw.namespaceSelector !== undefined && !namespaces) || (raw.podSelector !== undefined && !pods)) return null
+  return { namespaces, pods }
+}
+
+/**
+ * A NetworkPolicy's ingress rules; undefined when one is malformed. The client
+ * library reads a rule's peers as `_from` (`from` is reserved), the API as `from`.
+ */
+function ingressRules(raw: unknown): IngressRule[] | undefined {
+  if (raw === undefined || raw === null) return []
+  if (!Array.isArray(raw)) return undefined
+  const out: IngressRule[] = []
+  for (const rule of raw) {
+    const list = rule?.from ?? rule?._from
+    const ports = Array.isArray(rule?.ports) && rule.ports.length > 0
+    if (list === undefined || list === null || (Array.isArray(list) && list.length === 0)) { out.push({ from: null, ports }); continue }
+    if (!Array.isArray(list)) return undefined
+    const peers = list.map(peer)
+    if (peers.some(p => p === null)) return undefined
+    out.push({ from: peers as PolicyPeer[], ports })
+  }
+  return out
+}
 
 function networkPolicy(item: any): IsolatingPolicy | null {
   const name = item?.metadata?.name
@@ -104,7 +156,12 @@ function networkPolicy(item: any): IsolatingPolicy | null {
   // Without policyTypes, a NetworkPolicy is for ingress, and for egress too when it has egress rules.
   const types: unknown[] = Array.isArray(spec.policyTypes) ? spec.policyTypes : ['Ingress', ...(spec.egress ? ['Egress'] : [])]
   const managed = item?.metadata?.labels?.[POLICY_LABEL] === MANAGED_BY
-  return { kind: 'NetworkPolicy', name, namespace, selector, ingress: types.includes('Ingress'), egress: types.includes('Egress'), ...(managed ? { managed } : {}) }
+  const ingress = types.includes('Ingress')
+  const rules = ingress ? ingressRules(spec.ingress) : undefined
+  return {
+    kind: 'NetworkPolicy', name, namespace, selector, ingress, egress: types.includes('Egress'),
+    ...(managed ? { managed } : {}), ...(rules ? { ingressRules: rules } : {}),
+  }
 }
 
 /** A Cilium policy holds one rule in `spec` or several in `specs`: each with an endpoint selector. */

@@ -15,7 +15,7 @@ afterEach(() => {
 
 const web: ProjectSummary = {
   id: 'p1', name: 'web', description: 'Shop team', quota: { cpu: '4', memory: '8Gi', pods: 50 },
-  namespaces: ['web-prod'], members: 2, createdAt: '2026-12-09T10:00:00.000Z',
+  networkIsolation: false, namespaces: ['web-prod'], members: 2, createdAt: '2026-12-09T10:00:00.000Z',
 }
 const state = (over: Partial<ProjectsState> = {}): ProjectsState => ({ projects: [web], access: null, memberExposure: { nodePort: false, loadBalancer: true }, exposurePolicy: 'off', loading: false, error: false, reload: vi.fn(), ...over })
 
@@ -158,6 +158,19 @@ describe('ProjectsView', () => {
     await waitFor(() => expect(f.mock.calls.some(([u, i]) => u === '/api/v1/k8s/clusters/c1/projects/p1' && (i as RequestInit)?.method === 'DELETE')).toBe(true))
   })
 
+  it('marks an isolated project, tells the namespace added will be isolated, and says where the cluster refused it', async () => {
+    const s = state({ projects: [{ ...web, networkIsolation: true }] })
+    stub({ 'POST /api/v1/k8s/clusters/c1/projects/p1/namespaces': { status: 201, body: { added: 'api', networkErrors: [{ namespace: 'api', error: 'forbidden' }] } } })
+    renderWithProviders(<ProjectsView clusterId='c1' state={s} namespaces={['web-prod', 'api']} canAdmin canAssign={false} onOpenNamespace={vi.fn()} />)
+    expect(within(screen.getByTestId('project-web')).getByText('Network isolation')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Add a namespace' }))
+    expect(screen.getByText(/network isolation applies there at once/)).toBeTruthy()
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Namespace' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'api' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(await screen.findByText(/The cluster refused the network isolation in: api/)).toBeTruthy()
+  })
+
   it('invites to create the first one, and shows its loader in the middle', () => {
     renderWithProviders(<ProjectsView clusterId='c1' state={state({ projects: [] })} namespaces={[]} canAdmin canAssign={false} onOpenNamespace={vi.fn()} />)
     expect(screen.getByText(/No project yet/)).toBeTruthy()
@@ -177,10 +190,40 @@ describe('ProjectDialog', () => {
     expect(create.disabled).toBe(true)
     fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'web' } })
     fireEvent.change(screen.getByRole('textbox', { name: 'Description' }), { target: { value: 'Shop team' } })
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Give each of its namespaces a quota' }))
+    // A new project is isolated on the network unless unticked.
+    expect((screen.getByRole('checkbox', { name: "Accept inbound traffic from the project's namespaces only" }) as HTMLInputElement).checked).toBe(true)
     fireEvent.click(create)
-    await waitFor(() => expect(onSaved).toHaveBeenCalled())
-    expect(bodyOf(f, 'POST').body).toEqual({ name: 'web', description: 'Shop team', quota: { cpu: '4', memory: '8192Mi', pods: 50 } })
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith([]))
+    expect(bodyOf(f, 'POST').body).toEqual({ name: 'web', description: 'Shop team', quota: { cpu: '4', memory: '8192Mi', pods: 50 }, networkIsolation: true })
+  })
+
+  it('creates one without network isolation when unticked', async () => {
+    const f = stub({ 'POST /api/v1/k8s/clusters/c1/projects': { status: 201, body: {} } })
+    renderWithProviders(<ProjectDialog clusterId='c1' onClose={vi.fn()} onSaved={vi.fn()} />)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'open' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: "Accept inbound traffic from the project's namespaces only" }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(bodyOf(f, 'POST').body.networkIsolation).toBe(false))
+  })
+
+  it('switches an existing project to isolation, says it applies at once, and passes on the namespaces the cluster refused', async () => {
+    const f = stub({ 'PATCH /api/v1/k8s/clusters/c1/projects/p1': { status: 200, body: { project: web, networkErrors: [{ namespace: 'web-prod', error: 'forbidden' }] } } })
+    const onSaved = vi.fn()
+    renderWithProviders(<ProjectDialog clusterId='c1' initial={web} onClose={vi.fn()} onSaved={onSaved} />)
+    const box = screen.getByRole('checkbox', { name: "Accept inbound traffic from the project's namespaces only" }) as HTMLInputElement
+    expect(box.checked).toBe(false)
+    fireEvent.click(box)
+    expect(screen.getByText(/Applied to its namespace as soon as you save/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(['web-prod']))
+    expect(bodyOf(f, 'PATCH').body.networkIsolation).toBe(true)
+  })
+
+  it('says it is removed at once when switched off', () => {
+    renderWithProviders(<ProjectDialog clusterId='c1' initial={{ ...web, networkIsolation: true }} onClose={vi.fn()} onSaved={vi.fn()} />)
+    fireEvent.click(screen.getByRole('checkbox', { name: "Accept inbound traffic from the project's namespaces only" }))
+    expect(screen.getByText(/Removed from its namespace as soon as you save/)).toBeTruthy()
   })
 
   it('changes one, and says why it was refused', async () => {
@@ -189,7 +232,7 @@ describe('ProjectDialog', () => {
     expect(screen.getByText('Change the project web')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByText('The cluster already has a project with this name.')).toBeTruthy()
-    expect(bodyOf(f, 'PATCH').body).toEqual({ name: 'web', description: 'Shop team', quota: { cpu: '4', memory: '8192Mi', pods: 50 } })
+    expect(bodyOf(f, 'PATCH').body).toEqual({ name: 'web', description: 'Shop team', quota: { cpu: '4', memory: '8192Mi', pods: 50 }, networkIsolation: false })
   })
 })
 

@@ -12,6 +12,7 @@ import { BRICK_NAMESPACE, type BrickId } from '@/lib/k8s/infra/bricks'
 import { isProtectedNamespace, parseNamespaceSettings, validNamespaceName } from '@/lib/k8s/namespaces/spec'
 import { deleteNamespace, readNamespaceState, updateNamespace } from '@/lib/k8s/server/namespaceOps'
 import { forgetNamespace, projectOfNamespace } from '@/lib/k8s/projects/repository'
+import { resyncProject } from '@/lib/k8s/projects/network'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
@@ -94,9 +95,9 @@ async function handlePatch(req: Request, ctx: Ctx) {
 export const PATCH = withAudit({ category: 'k8s', resourceType: 'kubernetesNamespace', resourceParam: 'name' }, withPublicApiGuard("k8s-cluster-namespace-update", handlePatch))
 
 /**
- * Deletes a namespace and everything in it, and takes it out of its project.
- * Kubernetes' own namespaces are 409 `protected`. A project owner deletes the
- * namespaces of its project.
+ * Deletes a namespace and everything in it, and takes it out of its project
+ * (whose other namespaces stop letting it in). Kubernetes' own namespaces are
+ * 409 `protected`. A project owner deletes the namespaces of its project.
  */
 async function handleDelete(_req: Request, ctx: Ctx) {
   const t = await target(ctx, PERMISSIONS.K8S_MANAGE, PERMISSIONS.K8S_NAMESPACES)
@@ -108,8 +109,10 @@ async function handleDelete(_req: Request, ctx: Ctx) {
     await audit({ ...auditBase, status: 'failure', details: { cluster: t.cluster.row.name, error: r.errorCode } })
     return failure(r.errorCode)
   }
+  const project = await projectOfNamespace(t.id, t.name)
   await forgetNamespace(t.id, t.name)
-  await audit({ ...auditBase, status: 'success', details: { cluster: t.cluster.row.name } })
+  const networkErrors = project ? await resyncProject(t.tenantId, t.id, project.id, t.input, { membershipChanged: true }) : []
+  await audit({ ...auditBase, status: 'success', details: { cluster: t.cluster.row.name, ...(networkErrors.length ? { networkErrors } : {}) } })
   return NextResponse.json({ deleted: true })
 }
 

@@ -86,6 +86,33 @@ export function buildInstallCommand(body: string): string {
   return `cat > /etc/sudoers.d/proxcenter <<'EOF'\n${body}\nEOF\nchmod 440 /etc/sudoers.d/proxcenter\nvisudo -c -f /etc/sudoers.d/proxcenter`
 }
 
+// Why a rule is root-equivalent or sensitive, in the user's language. The
+// rules (frontend and orchestrator) carry the reason in English: a rule with
+// no translation here keeps it.
+const WHY_KEYS: Record<string, string> = {
+  'sr-conf-cp': 'guestConfigWrite',
+  'sr-conf-tee': 'guestConfigWrite',
+  'sr-ssh-hop': 'zfsRecvHop',
+  'ui-sflow-configure': 'sflowOpen',
+  'ui-ceph-install': 'cephInstall',
+  'ui-ceph-osd-create': 'cephOsdCreate',
+  'ui-ceph-osd-destroy': 'cephOsdDestroy',
+}
+
+export function ruleWhyKey(id: string): string | undefined {
+  return id.startsWith('logfwd-') ? 'logForwarder' : WHY_KEYS[id]
+}
+
+// MIGRATIONS_CAMPAIGN_BASH grants the migrations profile for the length of a
+// migration campaign, in a file of its own, so taking it back away never
+// touches the restricted rules of /etc/sudoers.d/proxcenter.
+export const MIGRATIONS_CAMPAIGN_BASH = `# Before the migrations, on the nodes that receive them
+echo 'proxcenter ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/proxcenter-migrations
+chmod 440 /etc/sudoers.d/proxcenter-migrations
+visudo -c -f /etc/sudoers.d/proxcenter-migrations
+# Once the migrations are done
+rm -f /etc/sudoers.d/proxcenter-migrations`
+
 // SETUP_BASH creates the dedicated proxcenter SSH user on a PVE node.
 export const SETUP_BASH = `# Run on every PVE node (adapt the public key to yours)
 # sudo is not part of a stock PVE install

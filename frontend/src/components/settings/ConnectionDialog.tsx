@@ -3,6 +3,7 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
+import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { useTheme } from '@mui/material/styles'
 
@@ -40,6 +41,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
+import MuiLink from '@mui/material/Link'
 
 import { COUNTRIES, findCountry } from '@/lib/utils/countries'
 import { CountryFlag } from '@/components/ui/CountryFlag'
@@ -1348,6 +1350,12 @@ export default function ConnectionDialog({
                 placeholder="root"
               />
             </Box>
+            {(type === 'pve' || type === 'pbs') && (form.sshUser || 'root').trim() === 'root' && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
+                {t('settings.sshRootRecommendRestricted')}{' '}
+                <MuiLink component={Link} href="/settings?tab=ssh-commands" underline="hover">{t('settings.sshRootRecommendRestrictedLink')}</MuiLink>
+              </Typography>
+            )}
 
             <FormControl fullWidth sx={{ mt: 2 }}>
               <InputLabel>{t('settings.sshAuthMethod')}</InputLabel>

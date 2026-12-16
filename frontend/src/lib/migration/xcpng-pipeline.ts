@@ -26,7 +26,7 @@ import { releaseVmids } from "./vmid-reservation"
 import { isFileBasedStorage } from "@/lib/proxmox/storage"
 import { executeSSH, shellEscape } from "@/lib/ssh/exec"
 import { assertAbsPath } from "@/lib/ssh/validate"
-import { backgroundBashCommand, parseBackgroundPid } from "./remote-commands"
+import { backgroundBashCommand, parseBackgroundPid, removeEmptyJobDirCommand } from "./remote-commands"
 import { executeSSHWithTimeout } from "./ssh-long-exec"
 import { formatSshEndpoint } from "@/lib/ssh/node-endpoint-core"
 import { getNodeSshEndpointForMigration } from "./pve-tasks"
@@ -190,6 +190,9 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
    */
   let vmCreated = false
   let storageTempDir = ''
+  // The per-job directory created under an operator-chosen temp storage: it
+  // goes away with the job, its files having been removed first.
+  let ownTempDir: { nodeIp: Awaited<ReturnType<typeof getNodeSshEndpointForMigration>>; dir: string } | null = null
   // Kept open for the whole job: cold downloads run for hours and an XAPI export
   // URL is only valid while its session is.
   let source: XcpngSource | null = null
@@ -368,6 +371,7 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
       storageTempDir = `/var/lib/vz/tmp`
     }
     await executeSSH(config.targetConnectionId, nodeIp, `mkdir -p ${shellEscape(storageTempDir)}`, undefined, { op: 'migration.xcpng' })
+    if (userTempStorage) ownTempDir = { nodeIp, dir: storageTempDir }
     await appendLog(jobId, `Temp directory: ${storageTempDir}`)
     // Free space of the temp directory, read once: a download that stops after
     // writing about all of it is reported as the full directory it is
@@ -436,16 +440,17 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
     // Convert VHD directly to a pre-allocated block device (no qm disk import needed)
     async function convertToBlockDevice(i: number, devicePath: string) {
       const tmpFile = `${storageTempDir}/proxcenter-mig-${jobId}-disk${i}`
+      const vhdFile = `${tmpFile}.vhd`
       await appendLog(jobId, `[Disk ${i + 1}/${vmConfig.disks.length}] Converting VHD directly to block device...`)
       await updateJob(jobId, "transferring", { currentStep: `converting_disk_${i + 1}` })
 
       const convertResult = await executeSSHWithTimeout(
         prisma, config.targetConnectionId, nodeIp,
-        `qemu-img convert -f vpc -O raw ${shellEscape(`${tmpFile}.vhd`)} ${shellEscape(devicePath)} 2>&1 && echo CONVERT_OK`,
+        `qemu-img convert -f vpc -O raw ${shellEscape(vhdFile)} ${shellEscape(devicePath)} 2>&1 && echo CONVERT_OK`,
         14400000, 'migration.xcpng'
       )
       // Clean up VHD regardless of result
-      await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(`${tmpFile}.vhd`)}`, undefined, { op: 'migration.xcpng' })
+      await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(vhdFile)}`, undefined, { op: 'migration.xcpng' })
 
       if (!convertResult.success || !convertResult.output?.includes("CONVERT_OK")) {
         throw new Error(`Conversion to block device failed: ${convertResult.error || convertResult.output}`)
@@ -468,11 +473,13 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
       const diskSizeGB = (disk.sizeBytes / 1073741824).toFixed(1)
       const dl = await src.diskDownload(disk, "vhd")
       const tmpFile = `${storageTempDir}/proxcenter-mig-${jobId}-disk${i}`
+      const vhdFile = `${tmpFile}.vhd`
       const pidFile = `${tmpFile}.pid`
+      const pidExitFile = `${pidFile}.exit`
       const statsFile = `${tmpFile}.stats`
       const curlrcFile = `${tmpFile}.curlrc`
       const cleanup = () =>
-        executeSSH(config.targetConnectionId, nodeIp, `rm -f ${[`${tmpFile}.vhd`, pidFile, `${pidFile}.exit`, statsFile, curlrcFile].map(shellEscape).join(" ")}`, undefined, { op: 'migration.xcpng' }).catch(() => {})
+        executeSSH(config.targetConnectionId, nodeIp, `rm -f ${[vhdFile, pidFile, pidExitFile, statsFile, curlrcFile].map(shellEscape).join(" ")}`, undefined, { op: 'migration.xcpng' }).catch(() => {})
 
       // Watch one curl run to completion. An unreadable poll (orchestrator timeout,
       // dropped SSH session) is NOT a curl failure: the remote download keeps going,
@@ -495,7 +502,7 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
 
           await new Promise(r => setTimeout(r, 3000))
 
-          const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat ${shellEscape(`${pidFile}.exit`)} 2>/dev/null || echo RUNNING`, undefined, { op: 'migration.xcpng' })
+          const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat ${shellEscape(pidExitFile)} 2>/dev/null || echo RUNNING`, undefined, { op: 'migration.xcpng' })
           const poll = interpretPollExit(exitCheck)
           if (poll.state === "unknown") {
             pollFailures++
@@ -516,7 +523,7 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
           }
           pollFailures = 0
 
-          const sizeResult = await executeSSH(config.targetConnectionId, nodeIp, `stat -c %s ${shellEscape(`${tmpFile}.vhd`)} 2>/dev/null || echo 0`, undefined, { op: 'migration.xcpng' })
+          const sizeResult = await executeSSH(config.targetConnectionId, nodeIp, `stat -c %s ${shellEscape(vhdFile)} 2>/dev/null || echo 0`, undefined, { op: 'migration.xcpng' })
           const currentSize = Number.parseInt(sizeResult.output?.trim() || "0", 10) || 0
           lastSize = Math.max(lastSize, currentSize)
 
@@ -562,7 +569,7 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
           }
 
           // Validate that the downloaded file is not empty
-          const fileSizeCheck = await executeSSH(config.targetConnectionId, nodeIp, `stat -c %s ${shellEscape(`${tmpFile}.vhd`)} 2>/dev/null || echo 0`, undefined, { op: 'migration.xcpng' })
+          const fileSizeCheck = await executeSSH(config.targetConnectionId, nodeIp, `stat -c %s ${shellEscape(vhdFile)} 2>/dev/null || echo 0`, undefined, { op: 'migration.xcpng' })
           const actualFileSize = Number.parseInt(fileSizeCheck.output?.trim() || "0", 10) || 0
           if (actualFileSize === 0) {
             return { state: "failed", message: `Downloaded VHD is empty (0 bytes)${httpInfo}; the XO REST API may have returned an error or the VDI is not accessible` }
@@ -588,12 +595,12 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
         // argument to the inner bash: a temp directory with shell characters in
         // its name must stay a directory name at both levels.
         const curlInner =
-          `curl -sS --fail -K ${shellEscape(curlrcFile)} -o ${shellEscape(`${tmpFile}.vhd`)} ` +
+          `curl -sS --fail -K ${shellEscape(curlrcFile)} -o ${shellEscape(vhdFile)} ` +
           `-w ${shellEscape('{"speed":%{speed_download},"size":%{size_download},"time":%{time_total},"http_code":%{http_code}}')} ` +
-          `> ${shellEscape(statsFile)} 2>&1; echo $? > ${shellEscape(`${pidFile}.exit`)}`
+          `> ${shellEscape(statsFile)} 2>&1; echo $? > ${shellEscape(pidExitFile)}`
         const startDl = await executeSSH(
           config.targetConnectionId, nodeIp,
-          `rm -f ${shellEscape(`${pidFile}.exit`)} ${shellEscape(statsFile)}; (umask 077; printf '%s\\n' ${shellEscape(dl.curlConfig)} > ${shellEscape(curlrcFile)}); ${backgroundBashCommand(curlInner)}`, undefined, { op: 'migration.xcpng' }
+          String.raw`rm -f ${shellEscape(pidExitFile)} ${shellEscape(statsFile)}; (umask 077; printf '%s\n' ${shellEscape(dl.curlConfig)} > ${shellEscape(curlrcFile)}); ${backgroundBashCommand(curlInner)}`, undefined, { op: 'migration.xcpng' }
         )
         // The pid lands in `kill ${curlPid}`: anything but digits is a failed launch, not a pid.
         const curlPid = parseBackgroundPid(startDl.output)
@@ -604,7 +611,7 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
 
         const outcome = await monitorDownload(curlPid)
         if (outcome.state === "done") {
-          await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${[pidFile, `${pidFile}.exit`, statsFile, curlrcFile].map(shellEscape).join(" ")}`, undefined, { op: 'migration.xcpng' })
+          await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${[pidFile, pidExitFile, statsFile, curlrcFile].map(shellEscape).join(" ")}`, undefined, { op: 'migration.xcpng' })
           await updateJob(jobId, "transferring", {
             bytesTransferred: BigInt(outcome.bytes),
             transferSpeed: outcome.speed,
@@ -626,6 +633,8 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
     // Helper: convert + import + attach a single disk
     async function convertAndImportDisk(i: number) {
       const tmpFile = `${storageTempDir}/proxcenter-mig-${jobId}-disk${i}`
+      const vhdFile = `${tmpFile}.vhd`
+      const convertedFile = `${tmpFile}.${importFormat}`
       // sata0 for Windows/EFI boot disks (#653), SCSI for data disks.
       const scsiSlot = pveParams.diskSlots[i] ?? (i === 0 ? pveParams.bootDiskSlot : `scsi${i}`)
 
@@ -634,21 +643,21 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
 
       const convertResult = await executeSSHWithTimeout(
         prisma, config.targetConnectionId, nodeIp,
-        `qemu-img convert -f vpc -O ${importFormat} ${shellEscape(`${tmpFile}.vhd`)} ${shellEscape(`${tmpFile}.${importFormat}`)} 2>&1 && echo CONVERT_OK`,
+        `qemu-img convert -f vpc -O ${importFormat} ${shellEscape(vhdFile)} ${shellEscape(convertedFile)} 2>&1 && echo CONVERT_OK`,
         14400000, 'migration.xcpng'
       )
       if (!convertResult.success || !convertResult.output?.includes("CONVERT_OK")) {
-        await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(`${tmpFile}.vhd`)} ${shellEscape(`${tmpFile}.${importFormat}`)}`, undefined, { op: 'migration.xcpng' })
+        await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(vhdFile)} ${shellEscape(convertedFile)}`, undefined, { op: 'migration.xcpng' })
         throw new Error(`Conversion failed: ${convertResult.error || convertResult.output}`)
       }
       await appendLog(jobId, `Conversion to ${importFormat} complete`, "success")
-      await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(`${tmpFile}.vhd`)}`, undefined, { op: 'migration.xcpng' })
-      await neutralizeBootDisk(i, `${tmpFile}.${importFormat}`, importFormat)
+      await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(vhdFile)}`, undefined, { op: 'migration.xcpng' })
+      await neutralizeBootDisk(i, convertedFile, importFormat)
 
       if (isCancelled(jobId)) throw new Error("Migration cancelled")
 
       // Import disk into Proxmox storage
-      const importFile = `${tmpFile}.${importFormat}`
+      const importFile = convertedFile
       await appendLog(jobId, `Adding disk to storage "${config.targetStorage}"...`)
       await updateJob(jobId, "transferring", { currentStep: `importing_disk_${i + 1}` })
 
@@ -789,6 +798,9 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
       }
     }
   } finally {
+    if (ownTempDir) {
+      await executeSSH(config.targetConnectionId, ownTempDir.nodeIp, removeEmptyJobDirCommand(ownTempDir.dir), undefined, { op: 'migration.xcpng' }).catch(() => undefined)
+    }
     // The VMID reserved for this job is either created on the cluster or unused now.
     releaseVmids(jobId)
     stopSourceKeepAlive()

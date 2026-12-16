@@ -1232,6 +1232,12 @@ export async function runV2vMigrationPipeline(
     const nodeIp = await resolveNodeSshEndpoint(pveConn, config.targetNode)
     await appendLog(jobId, `Target node: ${config.targetNode} (${formatSshEndpoint(nodeIp)})`)
 
+    // The first command on the node, as in the other pipelines: an account
+    // without the migrations sudo profile is told so here, not later as a
+    // missing tool.
+    const sshTest = await executeSSH(config.targetConnectionId, nodeIp, "echo ok", undefined, { op: 'migration.v2v' })
+    if (!sshTest.success) throw new Error(`SSH to Proxmox node failed: ${sshTest.error}`)
+
     // Guest conversion off (#1575, vCenter only): virt-v2v never runs, so the
     // node does not need it, and Phase 6 keeps the boot disk of a Windows
     // guest on SATA (supportsBlockDriver only matters to converted guests).
@@ -1593,11 +1599,12 @@ export async function runV2vMigrationPipeline(
       } else {
         // Path B: only password auth stored → generate a one-shot keypair on the PVE
         // node, deploy the pubkey to ESXi via sshpass, then point virt-v2v at the
-        // private key. Matches the SSHFS Boot bootstrap in pipeline.ts so admins who
+        // private key. Admins who
         // configured password SSH don't need to switch to key auth just for v2v.
         await appendLog(jobId, "No SSH key stored — generating a one-shot keypair and deploying to ESXi...", "info")
+        const keyComment = `proxcenter-v2v-${jobId}`
         const genResult = await executeSSH(config.targetConnectionId, nodeIp,
-          `ssh-keygen -t rsa -b 4096 -f ${shellEscape(keyPath)} -N '' -q -C ${shellEscape(`proxcenter-v2v-${jobId}`)} 2>&1 && echo KEYGEN_OK`, undefined, { op: 'migration.v2v' })
+          `ssh-keygen -t rsa -b 4096 -f ${shellEscape(keyPath)} -N '' -q -C ${shellEscape(keyComment)} 2>&1 && echo KEYGEN_OK`, undefined, { op: 'migration.v2v' })
         if (!genResult.success || !genResult.output?.includes("KEYGEN_OK")) {
           throw new Error(`Failed to generate temp SSH key: ${genResult.error || genResult.output}`)
         }
@@ -2810,7 +2817,7 @@ export async function runV2vMigrationPipeline(
     //              same defensive reason, the helper removes them on both paths.
     const lsResult = await executeSSH(
       config.targetConnectionId, nodeIp,
-      `ls -1 ${shellEscape(outputDir)} | grep -vE '\\.(xml|vmdk|pid|exit|err|curlcfg)$' | sort`, undefined, { op: 'migration.v2v' }
+      String.raw`ls -1 ${shellEscape(outputDir)} | grep -vE '\.(xml|vmdk|pid|exit|err|curlcfg)$' | sort`, undefined, { op: 'migration.v2v' }
     )
 
     const diskFiles = (lsResult.output || "")

@@ -134,30 +134,6 @@ export function sshfsMountCommand(spec: SshfsMountSpec): string {
   return `mkdir -p ${q(spec.mountPath)} && sshfs -o ${q(spec.options)} ${q(`${spec.user}@${spec.host}:${spec.remotePath}`)} ${q(spec.mountPath)} 2>&1`
 }
 
-export interface QemuSshProbeSpec {
-  host: string
-  port: number | string
-  path: string
-  user: string
-  identityFile: string
-  /** `file.host-key-check.*` options (qemuHostKeyCheck): the confirmed key. */
-  hostKeyCheck: Record<string, string>
-}
-
-/** `qemu-img info` through QEMU's ssh block driver; the JSON is one argument. */
-export function qemuImgSshProbeCommand(spec: QemuSshProbeSpec): string {
-  const json = JSON.stringify({
-    "file.driver": "ssh",
-    "file.host": spec.host,
-    "file.port": tcpPort(spec.port),
-    "file.path": spec.path,
-    "file.user": spec.user,
-    ...spec.hostKeyCheck,
-    "file.identity-file": spec.identityFile,
-  })
-  return `timeout 15 qemu-img info ${q(`json:${json}`)} 2>&1`
-}
-
 export type ImageFormat = "raw" | "vmdk" | "qcow2"
 
 export function qemuImgInfoCommand(path: string, format?: ImageFormat): string {
@@ -297,6 +273,39 @@ export function pvesmFreeVerifiedCommand(volumeId: string, vmid: number, waitSec
  */
 export function qemuOptionValue(value: string): string {
   return value.replaceAll(",", ",,")
+}
+
+/**
+ * One word of a VM's `args:` line. Proxmox splits that line with Perl's
+ * Text::ParseWords::shellwords (PVE::Tools::split_args), so a word holding a
+ * path from the source inventory ("s117a O'Brien/...") is quoted to stay one
+ * QEMU argument. Double quotes, where shellwords drops the backslash before
+ * any character: single quotes cannot hold a quote there. A control character
+ * is refused: a line break would start another line of the VM config.
+ */
+export function pveArgsWord(word: string): string {
+  if (/[\u0000-\u001f\u007f]/.test(word)) throw new Error("A QEMU argument cannot contain a control character")
+  if (/^[\w.,:=/@+%-]+$/.test(word)) return word
+
+  const escaped = word.replace(/[\\"]/g, String.raw`\$&`)
+
+  return '"' + escaped + '"'
+}
+
+/**
+ * Removes a job's scratch directory and its parent once both are empty.
+ * rmdir leaves a directory that still holds anything, so a file the job did
+ * not create, or another job's directory, stays.
+ */
+export function removeEmptyJobDirCommand(dir: string): string {
+  return `rmdir ${q(dir)} ${q(dir.slice(0, dir.lastIndexOf("/")))} 2>/dev/null; true`
+}
+
+/** Appends the `args:` line made of these QEMU arguments to a VM config file. */
+export function appendArgsLineCommand(confPath: string, words: readonly string[]): string {
+  const line = "args: " + words.map(pveArgsWord).join(" ")
+
+  return String.raw`printf '%s\n' ` + `${q(line)} >> ${q(confPath)}`
 }
 
 /**

@@ -20238,8 +20238,14 @@
           "conflict": "叢集已有同名專案。",
           "forbidden": "您無權執行此操作。",
           "project_not_found": "此專案已不存在。",
-          "generic": "無法儲存專案。請再試一次。"
-        }
+          "generic": "無法儲存專案。請再試一次。",
+          "invalid_network_isolation": "此網路隔離設定無效。"
+        },
+        "isolation": "網路隔離",
+        "isolationOn": "只接受來自專案命名空間的傳入流量",
+        "isolationHelp": "kube-system 以及偵測到的 Ingress 與監控命名空間也可以進入。傳出流量不受篩選。已建立的連線會維持到關閉為止。",
+        "isolationApplyNow": "{count, plural, other {儲存後會立即套用至其 # 個命名空間：來自其他地方的流量將被切斷。}}",
+        "isolationRemoveNow": "{count, plural, other {儲存後會立即從其 # 個命名空間移除：它們會重新接受所有流量。}}"
       },
       "members": {
         "title": "{name} 的成員",
@@ -20287,6 +20293,12 @@
         "scopeAudit": "Kyverno 規則「專案的 Service 公開方式」處於 Audit 模式：透過 kubectl 或 Helm 建立且違反此設定的項目會回報於「原則」中，但不會遭到拒絕。",
         "scopeEnforce": "Kyverno 規則「專案的 Service 公開方式」處於 Enforce 模式：只要 Kyverno 正常回應，成員透過 kubectl 與 Helm 操作時，叢集也會強制套用此設定。",
         "syncFailed": "尚未儲存：無法將此設定寫入 Kyverno 規則，叢集將保留先前的設定。請確認叢集有回應後再重新儲存。"
+      },
+      "isolation": {
+        "badge": "網路隔離",
+        "help": "其命名空間只接受來自專案、kube-system、Ingress 與監控的傳入流量。",
+        "refused": "叢集在以下命名空間拒絕了網路隔離：{namespaces}。請在「原則」的「網路」分頁中重新套用。",
+        "addNamespace": "專案的網路隔離會立即生效：來自專案外命名空間的流量將被拒絕。"
       }
     },
     "userAccess": {
@@ -21138,7 +21150,8 @@
       "engine": "Kyverno，Chart {version}",
       "tab": {
         "rules": "規則",
-        "violations": "違規記錄"
+        "violations": "違規記錄",
+        "network": "網路"
       },
       "rulesIntro": "由 ProxCenter 寫入為 Kyverno 原則的規則。在 Audit 模式下，規則會回報違規項目；在 Enforce 模式下，無論透過 kubectl、Helm 或 ProxCenter，叢集都會拒絕違規項目。",
       "rulesIntroReadOnly": "ProxCenter 在此叢集上寫入為 Kyverno 原則的規則及其模式。",
@@ -21274,7 +21287,143 @@
         "error": "錯誤"
       },
       "openResource": "開啟資源",
-      "clusterScope": "叢集範圍"
+      "clusterScope": "叢集範圍",
+      "network": {
+        "mode": {
+          "namespaces": "命名空間",
+          "matrix": "矩陣"
+        },
+        "search": "篩選命名空間",
+        "intro": "從 NetworkPolicy 讀取的傳入流量。啟用網路隔離的專案只接受其自身的命名空間與 {system}。",
+        "guard": {
+          "kyverno": "Kyverno 規則「保護 ProxCenter 物件」會阻止其他人變更隔離。",
+          "none": "沒有 Kyverno 時，在叢集中被變更或刪除的隔離會在此顯示。"
+        },
+        "truncated": "叢集中的原則或命名空間多於 ProxCenter 讀取的數量：此檢視並不完整。",
+        "driftSummary": "{count, plural, other {# 個命名空間的專案隔離已與 ProxCenter 寫入的內容不一致。}}",
+        "empty": "沒有命名空間。",
+        "col": {
+          "namespace": "命名空間",
+          "project": "專案",
+          "inbound": "傳入",
+          "isolation": "專案隔離",
+          "apps": "受保護的應用程式",
+          "appsHelp": "其 Pod 的傳入流量至少受一條原則篩選的 Deployment、StatefulSet 與 DaemonSet。",
+          "policies": "原則"
+        },
+        "state": {
+          "open": "開放",
+          "isolated": "已隔離",
+          "partial": "部分隔離"
+        },
+        "isolation": {
+          "off": "關閉",
+          "ok": "生效中",
+          "missing": "缺少",
+          "changed": "已變更",
+          "foreign": "外部原則"
+        },
+        "close": "關閉",
+        "inProject": "專案 {project}",
+        "apps": "受保護的應用程式：{text}",
+        "reapply": "重新套用",
+        "drift": {
+          "missing": "專案的隔離原則已從此命名空間刪除：它會重新接受來自其他命名空間的流量。",
+          "changed": "專案的隔離原則已在叢集中被變更，或專案的命名空間在此之後有所變動：它已不再與專案一致。",
+          "foreign": "一條在 ProxCenter 之外撰寫的同名原則佔據了隔離的位置：ProxCenter 不會取代它。請將其重新命名或刪除，然後重新套用。"
+        },
+        "isolationActive": "專案網路隔離已生效：只有其命名空間與 {system} 可以進入。",
+        "policies": "命名空間的原則",
+        "add": "新增規則",
+        "noPolicy": "沒有原則：所有流量都可以進入。",
+        "notEditable": {
+          "protected": "這是 Kubernetes 或 ProxCenter 安裝之元件的命名空間：為避免切斷叢集或該元件，此處不寫入規則。",
+          "rights": "您的權限不允許在此命名空間中寫入規則。"
+        },
+        "origin": {
+          "isolation": "專案隔離",
+          "proxcenter": "ProxCenter",
+          "external": "外部",
+          "cilium": "Cilium"
+        },
+        "direction": {
+          "ingress": "傳入",
+          "egress": "傳出"
+        },
+        "openYaml": "開啟其 YAML",
+        "remove": "移除",
+        "removeTitle": "移除規則",
+        "removeBody": "規則 {name} 將從命名空間 {namespace} 移除。若仍有其他原則隔離這些 Pod，它原本放行的流量將被拒絕，否則將被接受。",
+        "cancel": "取消",
+        "addTitle": "{namespace} 的傳入規則",
+        "preset": {
+          "label": "規則",
+          "deny-all": {
+            "name": "全部拒絕",
+            "desc": "除其他規則允許的流量外，任何流量都無法進入命名空間的 Pod。"
+          },
+          "same-namespace": {
+            "name": "同一命名空間",
+            "desc": "命名空間內的 Pod 可以互相存取。"
+          },
+          "same-project": {
+            "name": "同一專案",
+            "desc": "專案的命名空間可以存取此命名空間；清單會隨專案新增或移除的命名空間更新。"
+          },
+          "from-ingress": {
+            "name": "來自 Ingress",
+            "desc": "偵測到的 Ingress 控制器的 Pod 可以存取命名空間的 Pod：其 Ingress 可正常運作。"
+          },
+          "cidr": {
+            "name": "位址與連接埠",
+            "desc": "一個位址網段可以透過指定的連接埠（或所有連接埠）存取命名空間的 Pod。"
+          }
+        },
+        "cidr": "網段 (CIDR)",
+        "ports": "連接埠",
+        "portsHelp": "留空表示所有連接埠。預設為 TCP，UDP 請寫 /UDP。",
+        "isolatesHelp": "任何規則都會隔離命名空間的傳入流量：之後只有規則允許的流量才能進入。傳出流量不受篩選。已建立的連線會維持到關閉為止。",
+        "coveredByIsolation": "專案隔離已允許此命名空間、專案中的其他命名空間以及系統命名空間（包括 Ingress）進入。規則是疊加的，任何規則都不會撤銷其他規則允許的流量：只要隔離處於啟用狀態，此規則不會改變任何事。只有在取消勾選隔離後它才會生效。",
+        "write": "寫入規則",
+        "writeError": {
+          "invalid_cidr": "此網段不是 IPv4 或 IPv6 CIDR。",
+          "invalid_ports": "有連接埠無效（1 到 65535，TCP 或 UDP，最多 10 個）。",
+          "not_in_project": "此命名空間不屬於任何專案。",
+          "no_ingress_controller": "叢集中未偵測到 Ingress 控制器。",
+          "foreign_policy": "一條同名原則是在 ProxCenter 之外撰寫的：它不會被取代或移除。",
+          "protected": "Kubernetes 與 ProxCenter 本身的命名空間無法在此變更。",
+          "forbidden": "您的權限不允許寫入此命名空間。",
+          "not_found": "此規則已不存在。",
+          "isolation_off": "此專案的網路隔離已關閉。",
+          "generic": "叢集未接受此變更。"
+        },
+        "matrix": {
+          "intro": "列：來源命名空間。欄：目的地命名空間。僅根據原則計算，不觀察任何流量。點選儲存格查看詳細資訊，點選名稱開啟其命名空間。",
+          "range": "{label} {from}-{to}，共 {total}",
+          "previous": "上一頁{label}",
+          "next": "下一頁{label}",
+          "sources": "來源",
+          "destinations": "目的地",
+          "corner": "來源 ↓ / 目的地 →",
+          "cellTitle": "{from} 到 {to}：{state}",
+          "cell": {
+            "allowed": "允許",
+            "partial": "部分",
+            "denied": "拒絕",
+            "unfiltered": "未篩選",
+            "unknown": "未評估 (Cilium)"
+          },
+          "noProject": "無專案"
+        },
+        "reason": {
+          "title": "來自 {from}",
+          "partly": "（部分）",
+          "unfiltered": "沒有原則篩選此命名空間的傳入流量：全部都可以進入。",
+          "filtering": "篩選傳入流量的原則",
+          "allowing": "放行的原則",
+          "noneAllows": "這些原則都不放行該命名空間"
+        }
+      }
     }
   },
   "demoMode": {

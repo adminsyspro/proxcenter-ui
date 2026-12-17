@@ -575,7 +575,7 @@ jobs:
             docker tag "$src" "$dst"
             docker push "$dst"
           }
-          mirror "quay.io/coreos/etcd:v3.5.36" "ghcr.io/${OWNER}/etcd:v3.5.36"
+          mirror "quay.io/coreos/etcd:v3.5.37" "ghcr.io/${OWNER}/etcd:v3.5.37"
           mirror "haproxy:3.4.9-alpine" "ghcr.io/${OWNER}/haproxy:3.4.9-alpine"
 
   # ========================================

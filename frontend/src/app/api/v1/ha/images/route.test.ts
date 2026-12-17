@@ -33,7 +33,7 @@ beforeEach(() => {
 describe('GET /api/v1/ha/images', () => {
   it('returns the image status of the nodes', async () => {
     const status = {
-      etcd: 'v3.5.36', haproxy: '3.4.9-alpine', outdated: true, checkedAt: '2026-11-25T12:00:00Z',
+      etcd: 'v3.5.37', haproxy: '3.4.9-alpine', outdated: true, checkedAt: '2026-11-25T12:00:00Z',
       nodes: [{ node: 'proxcenter-1', etcd: 'v3.5.17', haproxy: '2.9-alpine', outdated: true }],
     }
     fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => status })

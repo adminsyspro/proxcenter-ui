@@ -18,7 +18,7 @@ const BASE: HaConfig = {
 }
 
 const OUTDATED: HaImageStatus = {
-  etcd: 'v3.5.36', haproxy: '3.4.9-alpine', outdated: true, checkedAt: '2026-11-25T12:00:00Z',
+  etcd: 'v3.5.37', haproxy: '3.4.9-alpine', outdated: true, checkedAt: '2026-11-25T12:00:00Z',
   nodes: [{ node: 'proxcenter-1', etcd: 'v3.5.17', haproxy: '2.9-alpine', outdated: true }],
 }
 const CURRENT: HaImageStatus = { ...OUTDATED, outdated: false, nodes: [] }
@@ -46,7 +46,7 @@ describe('HaImageUpdate', () => {
     withImages(OUTDATED)
     renderWithProviders(<HaImageUpdate config={BASE} onChange={vi.fn()} />)
     expect(screen.getByRole('button', { name: 'Update the images' })).toBeInTheDocument()
-    expect(screen.getByText(/etcd v3\.5\.36, HAProxy 3\.4\.9-alpine/)).toBeInTheDocument()
+    expect(screen.getByText(/etcd v3\.5\.37, HAProxy 3\.4\.9-alpine/)).toBeInTheDocument()
     expect(useHaImagesMock).toHaveBeenLastCalledWith(true)
 
     cleanup()

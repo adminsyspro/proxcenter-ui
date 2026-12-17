@@ -12909,7 +12909,8 @@
       "storage": "스토리지",
       "rse": "ESG"
     },
-    "storageTiersTitle": "스토리지 티어",
+    "storageTiersTitle": "스토리지별 사용량",
+    "primaryStorageUsage": "기본 스토리지 \"{storage}\"",
     "storageTierUsage": "\"{policy}\" 티어 사용량",
     "insights": {
       "computeTitle": "VM별 사용량",
@@ -13515,7 +13516,7 @@
     "storageRates": "스토리지별 디스크 가격",
     "storage": "스토리지",
     "addStorageRate": "스토리지 가격 추가",
-    "storageRatesHelp": "vDC 스토리지 정책이 적용된 스토리지만 별도로 측정되며 자체 가격을 가질 수 있습니다. 나머지 디스크에는 기본 가격이 적용됩니다.",
+    "storageRatesHelp": "자체 가격이 있는 스토리지는 vDC의 기본 스토리지이든 스토리지 정책의 스토리지이든 vDC마다 별도로 측정되어 그 가격이 적용됩니다. 나머지 디스크에는 기본 가격이 적용됩니다.",
     "vdcRates": "vDC별 가격",
     "addVdcRate": "vDC 가격 추가",
     "vdcRatesHelp": "vDC 하나에 대한 협상 가격: 빈 필드는 기본 가격을 유지합니다. 스토리지별로 가격이 정해진 디스크는 해당 스토리지 가격을 유지합니다."

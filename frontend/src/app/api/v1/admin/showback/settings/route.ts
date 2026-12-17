@@ -17,10 +17,14 @@ export async function GET() {
   const denied = await requireShowbackSettings()
   if (denied) return denied
   const [settings, vdcs] = await Promise.all([loadShowbackSettings(), listVdcs()])
-  // Only a storage under a vDC storage policy is measured apart in the usage
-  // history: a price on any other storage would never match a sample.
-  const storages = [...new Set(vdcs.flatMap(v => (v.storagePolicies ?? []).map((sp: { storageId: string }) => sp.storageId)))]
-    .filter(Boolean).sort((a, b) => a.localeCompare(b))
+  // The usage history measures apart the storages a vDC puts disks on: its
+  // primary storage and its storage policies' (roadmap#309). A price on any
+  // other storage would never match a sample.
+  const storages = [...new Set(vdcs.flatMap(v => [
+    v.primaryStorage,
+    ...(v.storagePolicies ?? []).map((sp: { storageId: string }) => sp.storageId),
+  ]))]
+    .filter((s): s is string => Boolean(s)).sort((a, b) => a.localeCompare(b))
   return NextResponse.json({
     data: {
       settings,

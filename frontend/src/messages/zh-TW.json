@@ -12909,7 +12909,8 @@
       "storage": "儲存空間",
       "rse": "CSR"
     },
-    "storageTiersTitle": "儲存層級",
+    "storageTiersTitle": "依儲存空間劃分的使用量",
+    "primaryStorageUsage": "主要儲存空間「{storage}」",
     "storageTierUsage": "「{policy}」層級使用量",
     "insights": {
       "computeTitle": "每台 VM 的使用量",
@@ -13515,7 +13516,7 @@
     "storageRates": "依儲存空間的磁碟價格",
     "storage": "儲存空間",
     "addStorageRate": "新增儲存空間價格",
-    "storageRatesHelp": "只有受 vDC 儲存原則管理的儲存空間才會分開測量，並可擁有自己的價格。其餘磁碟採用預設價格。",
+    "storageRatesHelp": "設有自己價格的儲存空間會依每個 vDC 分開測量，無論它是 vDC 的主要儲存空間還是某個儲存原則的儲存空間，並採用該價格。其餘磁碟採用預設價格。",
     "vdcRates": "vDC 價格",
     "addVdcRate": "新增 vDC 價格",
     "vdcRatesHelp": "單一 vDC 的議定價格：欄位留空則保留預設價格。依儲存空間定價的磁碟保留其儲存空間價格。"

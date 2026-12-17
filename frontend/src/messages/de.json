@@ -12412,7 +12412,8 @@
       "storage": "Speicher",
       "rse": "CSR"
     },
-    "storageTiersTitle": "Speicher-Tiers",
+    "storageTiersTitle": "Belegung je Speicher",
+    "primaryStorageUsage": "Hauptspeicher „{storage}“",
     "storageTierUsage": "Nutzung des Tiers „{policy}“",
     "insights": {
       "computeTitle": "Verbrauch pro VM",
@@ -13515,7 +13516,7 @@
     "storageRates": "Datenträgerpreis pro Speicher",
     "storage": "Speicher",
     "addStorageRate": "Speicherpreis hinzufügen",
-    "storageRatesHelp": "Nur ein Speicher unter einer vDC-Speicherrichtlinie wird getrennt gemessen und kann einen eigenen Preis haben. Der übrige Datenträger erhält den Standardpreis.",
+    "storageRatesHelp": "Ein Speicher mit eigenem Preis wird für jede vDC getrennt gemessen, ob er der Hauptspeicher der vDC oder der Speicher einer Speicherrichtlinie ist, und erhält diesen Preis. Der übrige Datenträger erhält den Standardpreis.",
     "vdcRates": "Preise eines vDC",
     "addVdcRate": "vDC-Preis hinzufügen",
     "vdcRatesHelp": "Ein ausgehandelter Preis für ein vDC: ein leeres Feld behält den Standardpreis. Ein pro Speicher bepreister Datenträger behält den Preis seines Speichers."

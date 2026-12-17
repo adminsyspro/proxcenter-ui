@@ -69,6 +69,15 @@ describe('VdcSummaryCard', () => {
     expect(ram.parentElement?.textContent).toContain('5.4 GB · vdc.quotaUnlimited')
   })
 
+  it('counts the storages of the storage policies with the others, each storage once', () => {
+    render(<VdcSummaryCard vdc={vdc({
+      storages: ['lvm-main'],
+      storagePolicies: [{ storageId: 'lvm-gold' }, { storageId: 'lvm-main' }],
+    })} isContext={false} onOpen={() => {}} />)
+
+    expect(screen.getByText('myVdc.grid.storages:2')).toBeTruthy()
+  })
+
   it('opens the vDC on click', async () => {
     const onOpen = vi.fn()
     render(<VdcSummaryCard vdc={vdc()} isContext={false} onOpen={onOpen} />)

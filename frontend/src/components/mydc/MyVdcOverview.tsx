@@ -47,6 +47,21 @@ export default function MyVdcOverview({ vdc, onRefresh, refreshing = false }: Pr
   const unlimitedLabel = t('vdc.quotaUnlimited')
   const formatMbAsGb = (mb: number) => `${(mb / 1024).toFixed(1)} GB`
 
+  // Every storage the vDC can put disks on: its primary storage, then its
+  // storage policies. A policy on the primary storage stands for it.
+  const policies: any[] = Array.isArray(vdc.storagePolicies) ? vdc.storagePolicies : []
+  const storageRows: Array<{ key: string; storageId: string; label: string; quotaMb: number | null }> = [
+    ...(vdc.primaryStorage && !policies.some(sp => sp.storageId === vdc.primaryStorage)
+      ? [{ key: `primary:${vdc.primaryStorage}`, storageId: vdc.primaryStorage, label: t('myVdc.primaryStorageUsage', { storage: vdc.primaryStorage }), quotaMb: null }]
+      : []),
+    ...policies.map(sp => ({
+      key: `policy:${sp.policyId}`,
+      storageId: sp.storageId,
+      label: t('myVdc.storageTierUsage', { policy: sp.name }),
+      quotaMb: sp.quotaMb ?? null,
+    })),
+  ]
+
   const [tab, setTab] = useState<MyVdcTab>(readTab)
   const selectTab = (next: MyVdcTab) => {
     setTab(next)
@@ -203,16 +218,17 @@ export default function MyVdcOverview({ vdc, onRefresh, refreshing = false }: Pr
               />
             </Box>
 
-            {/* Per-tier storage usage: one bar per storage policy attached to
-                this vDC that carries its own quota (quotaMb != null). Policies
-                without a quota share the global storage donut above and get no
-                bar here; usedStorageByStorage is keyed by storageId and can be
-                absent for a tier with no usage yet, hence the ?? 0. */}
-            {vdc.storagePolicies?.some((sp: any) => sp.quotaMb != null) && (
+            {/* Usage of each storage of the vDC (roadmap#309): the primary
+                storage first, then each storage policy, with or without a
+                quota. usedStorageByStorage is keyed by storageId and only
+                counts the vDC's own volumes; a storage not metered yet reads
+                0. A quota adds a bar; without one the figure stands alone. */}
+            {storageRows.length > 0 && (
               <>
-                {/* Visible separator: the tiers are a sub-section of the quota
-                    card, not an eighth donut. Accent-tinted like the card's own
-                    border so it reads on the glass gradient in both themes. */}
+                {/* Visible separator: the storages are a sub-section of the
+                    quota card, not an eighth donut. Accent-tinted like the
+                    card's own border so it reads on the glass gradient in
+                    both themes. */}
                 <Divider sx={{ mt: 2.5, mb: 2, borderColor: alpha(accent, 0.25) }} />
                 <Box>
                   <Typography
@@ -222,48 +238,49 @@ export default function MyVdcOverview({ vdc, onRefresh, refreshing = false }: Pr
                     <Box component="i" className="ri-hard-drive-2-line" sx={{ fontSize: 16, color: 'primary.main' }} />
                     {t('myVdc.storageTiersTitle')}
                   </Typography>
-                  {vdc.storagePolicies
-                    .filter((sp: any) => sp.quotaMb != null)
-                    .map((sp: any) => {
-                      const usedMb = usage.usedStorageByStorage?.[sp.storageId] ?? 0
-                      const pct = Math.min(100, Math.round((usedMb / sp.quotaMb) * 100))
-                      // The bar clamps at 100 %, so a tier already over its
-                      // quota is indistinguishable from one exactly at it:
-                      // the alert icon carries that difference. Decorative,
-                      // the used/quota figures next to it already say it.
-                      const over = usedMb > sp.quotaMb
+                  {storageRows.map(row => {
+                    const usedMb = usage.usedStorageByStorage?.[row.storageId] ?? 0
+                    const quotaMb = row.quotaMb
+                    const pct = quotaMb == null ? 0 : Math.min(100, Math.round((usedMb / quotaMb) * 100))
+                    // The bar clamps at 100 %, so a tier already over its
+                    // quota is indistinguishable from one exactly at it:
+                    // the alert icon carries that difference. Decorative,
+                    // the used/quota figures next to it already say it.
+                    const over = quotaMb != null && usedMb > quotaMb
 
-                      return (
-                        <Box key={sp.policyId} sx={{ mt: 1.5 }}>
-                          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
+                    return (
+                      <Box key={row.key} sx={{ mt: 1.5 }}>
+                        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: quotaMb == null ? 0 : 0.5 }}>
+                          <Box
+                            component="i"
+                            className="ri-database-2-line"
+                            sx={{ fontSize: 14, color: 'text.secondary' }}
+                          />
+                          <Typography variant="caption">{row.label}</Typography>
+                          <Box sx={{ flexGrow: 1 }} />
+                          {over && (
                             <Box
+                              aria-hidden
                               component="i"
-                              className="ri-database-2-line"
-                              sx={{ fontSize: 14, color: 'text.secondary' }}
+                              className="ri-alarm-warning-line"
+                              sx={{ fontSize: 14, color: 'error.main' }}
                             />
-                            <Typography variant="caption">{t('myVdc.storageTierUsage', { policy: sp.name })}</Typography>
-                            <Box sx={{ flexGrow: 1 }} />
-                            {over && (
-                              <Box
-                                aria-hidden
-                                component="i"
-                                className="ri-alarm-warning-line"
-                                sx={{ fontSize: 14, color: 'error.main' }}
-                              />
-                            )}
-                            <Typography variant="caption" color={over ? 'error.main' : 'text.secondary'}>
-                              {formatMbAsGb(usedMb)} / {formatMbAsGb(sp.quotaMb)}
-                            </Typography>
-                          </Stack>
+                          )}
+                          <Typography variant="caption" color={over ? 'error.main' : 'text.secondary'}>
+                            {quotaMb == null ? formatMbAsGb(usedMb) : `${formatMbAsGb(usedMb)} / ${formatMbAsGb(quotaMb)}`}
+                          </Typography>
+                        </Stack>
+                        {quotaMb != null && (
                           <LinearProgress
                             variant="determinate"
                             value={pct}
                             color={pct >= 90 ? 'error' : 'primary'}
                             sx={{ height: 6, borderRadius: 1 }}
                           />
-                        </Box>
-                      )
-                    })}
+                        )}
+                      </Box>
+                    )
+                  })}
                 </Box>
               </>
             )}

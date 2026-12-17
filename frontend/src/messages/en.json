@@ -12909,7 +12909,8 @@
       "storage": "Storage",
       "rse": "CSR"
     },
-    "storageTiersTitle": "Storage tiers",
+    "storageTiersTitle": "Usage by storage",
+    "primaryStorageUsage": "Primary storage \"{storage}\"",
     "storageTierUsage": "\"{policy}\" tier usage",
     "insights": {
       "computeTitle": "Usage per VM",
@@ -13515,7 +13516,7 @@
     "storageRates": "Disk price per storage",
     "storage": "Storage",
     "addStorageRate": "Add a storage price",
-    "storageRatesHelp": "Only a storage under a vDC storage policy is measured apart and can have its own price. The rest of the disk takes the default price.",
+    "storageRatesHelp": "A storage with its own price is measured apart for each vDC, whether it is the vDC's primary storage or a storage policy's, and takes that price. The rest of the disk takes the default price.",
     "vdcRates": "Prices of a vDC",
     "addVdcRate": "Add a vDC price",
     "vdcRatesHelp": "A negotiated price for one vDC: an empty field keeps the default price. A disk priced per storage keeps its storage price."

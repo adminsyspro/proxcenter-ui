@@ -8433,7 +8433,8 @@
                       ],
                       "additionalProperties": {
                         "type": "integer"
-                      }
+                      },
+                      "description": "MB used by the vDC's own volumes on each of its storages (primary storage and storage policies), keyed by storage ID"
                     },
                     "lastSyncedAt": {
                       "type": [
@@ -8697,7 +8698,8 @@
                     ],
                     "additionalProperties": {
                       "type": "integer"
-                    }
+                    },
+                    "description": "MB used by the vDC's own volumes on each of its storages (primary storage and storage policies), keyed by storage ID"
                   },
                   "lastSyncedAt": {
                     "type": [
@@ -10526,7 +10528,8 @@
                     ],
                     "additionalProperties": {
                       "type": "integer"
-                    }
+                    },
+                    "description": "MB used by the vDC's own volumes on each of its storages (primary storage and storage policies), keyed by storage ID"
                   },
                   "lastSyncedAt": {
                     "type": [
@@ -44171,7 +44174,8 @@
                                 ],
                                 "additionalProperties": {
                                   "type": "integer"
-                                }
+                                },
+                                "description": "MB used by the vDC's own volumes on each of its storages (primary storage and storage policies), keyed by storage ID"
                               },
                               "lastSyncedAt": {
                                 "type": [
@@ -44540,7 +44544,8 @@
                                 ],
                                 "additionalProperties": {
                                   "type": "integer"
-                                }
+                                },
+                                "description": "MB used by the vDC's own volumes on each of its storages (primary storage and storage policies), keyed by storage ID"
                               },
                               "lastSyncedAt": {
                                 "type": [
@@ -45074,7 +45079,8 @@
                               ],
                               "additionalProperties": {
                                 "type": "integer"
-                              }
+                              },
+                              "description": "MB used by the vDC's own volumes on each of its storages (primary storage and storage policies), keyed by storage ID"
                             },
                             "lastSyncedAt": {
                               "type": [
@@ -45449,7 +45455,8 @@
                               ],
                               "additionalProperties": {
                                 "type": "integer"
-                              }
+                              },
+                              "description": "MB used by the vDC's own volumes on each of its storages (primary storage and storage policies), keyed by storage ID"
                             },
                             "lastSyncedAt": {
                               "type": [
@@ -45971,7 +45978,8 @@
                               ],
                               "additionalProperties": {
                                 "type": "integer"
-                              }
+                              },
+                              "description": "MB used by the vDC's own volumes on each of its storages (primary storage and storage policies), keyed by storage ID"
                             },
                             "lastSyncedAt": {
                               "type": [

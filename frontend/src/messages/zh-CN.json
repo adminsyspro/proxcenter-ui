@@ -12412,7 +12412,8 @@
       "storage": "存储",
       "rse": "社会责任"
     },
-    "storageTiersTitle": "存储层级",
+    "storageTiersTitle": "按存储划分的使用量",
+    "primaryStorageUsage": "主存储「{storage}」",
     "storageTierUsage": "「{policy}」层级使用量",
     "insights": {
       "computeTitle": "每台虚拟机的用量",
@@ -13515,7 +13516,7 @@
     "storageRates": "按存储的磁盘价格",
     "storage": "存储",
     "addStorageRate": "添加存储价格",
-    "storageRatesHelp": "只有受 vDC 存储策略管理的存储才会单独计量并可设置自己的价格。其余磁盘使用默认价格。",
+    "storageRatesHelp": "设有自己价格的存储会按每个 vDC 单独计量，无论它是 vDC 的主存储还是某个存储策略的存储，并按该价格计费。其余磁盘使用默认价格。",
     "vdcRates": "vDC 价格",
     "addVdcRate": "添加 vDC 价格",
     "vdcRatesHelp": "为某个 vDC 协商的价格：留空则使用默认价格。按存储计价的磁盘保持其存储的价格。"

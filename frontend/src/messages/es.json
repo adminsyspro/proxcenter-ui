@@ -12909,7 +12909,8 @@
       "storage": "Almacenamiento",
       "rse": "RSC"
     },
-    "storageTiersTitle": "Niveles de almacenamiento",
+    "storageTiersTitle": "Uso por almacenamiento",
+    "primaryStorageUsage": "Almacenamiento principal «{storage}»",
     "storageTierUsage": "Uso del nivel «{policy}»",
     "insights": {
       "computeTitle": "Consumo por VM",
@@ -13515,7 +13516,7 @@
     "storageRates": "Precio del disco por almacenamiento",
     "storage": "Almacenamiento",
     "addStorageRate": "Añadir un precio de almacenamiento",
-    "storageRatesHelp": "Solo un almacenamiento bajo una política de almacenamiento de vDC se mide aparte y puede tener su propio precio. El resto del disco toma el precio por defecto.",
+    "storageRatesHelp": "Un almacenamiento con su propio precio se mide aparte para cada vDC, sea el almacenamiento principal del vDC o el de una política de almacenamiento, y toma ese precio. El resto del disco toma el precio predeterminado.",
     "vdcRates": "Precios de un vDC",
     "addVdcRate": "Añadir un precio de vDC",
     "vdcRatesHelp": "Un precio negociado para un vDC: un campo vacío mantiene el precio por defecto. Un disco valorado por almacenamiento mantiene el precio de su almacenamiento."

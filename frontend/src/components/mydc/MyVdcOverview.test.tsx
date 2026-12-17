@@ -136,7 +136,7 @@ describe('MyVdcOverview, usage of each storage', () => {
       usage: { usedStorageByStorage: { 'lvm-main': 1024 * 5, 'ceph-gold': 1024 * 50, 'nfs-slow': 1024 * 7 } },
     })} />)
 
-    const captions = screen.getAllByText(/^Primary storage|tier usage$/).map(el => el.textContent)
+    const captions = screen.getAllByText(/^(?:Primary storage ".*"|".*" tier usage)$/).map(el => el.textContent)
     expect(captions).toEqual(['Primary storage "lvm-main"', '"Gold" tier usage', '"Bronze" tier usage'])
     expect(screen.getByText('5.0 GB')).toBeInTheDocument()
     expect(screen.getByText('50.0 GB / 100.0 GB')).toBeInTheDocument()

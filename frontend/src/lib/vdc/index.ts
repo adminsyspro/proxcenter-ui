@@ -1187,19 +1187,26 @@ export async function refreshVdcUsage(vdcId: string, options: RefreshVdcUsageOpt
     usedStorageMb += Math.round(diskBytes[i] / 1048576)
   })
 
-  // Per-tier usage for display (spec §7): same content-listing meter as the
-  // enforcement path, stored as JSON on the usage cache row.
+  // Usage of each storage of the vDC (spec §7), its primary storage included
+  // (roadmap#309): same content-listing meter as the enforcement path, stored
+  // as JSON on the usage cache row. Only the vDC's own volumes are counted,
+  // so a shared storage reveals nothing of the other tenants. A storage that
+  // is both the primary and a policy's is listed once.
   const usedStorageByStorage: Record<string, number> = {}
   const policyRows = await prisma.vdcStoragePolicy.findMany({
     where: { vdcId },
     select: { policy: { select: { storageId: true } } },
   })
-  if (policyRows.length > 0 && vmMembers.length > 0) {
+  const meteredStorages = [...new Set([
+    ...(vdc.primaryStorage ? [vdc.primaryStorage] : []),
+    ...policyRows.map(pr => pr.policy.storageId),
+  ])]
+  if (meteredStorages.length > 0 && vmMembers.length > 0) {
     const meterNode = vmMembers[0].node
     const vmids = new Set(vmMembers.map((vm: any) => Number(vm.vmid)))
-    for (const pr of policyRows) {
-      const usedMb = await getVdcStorageUsedMb(conn, meterNode, pr.policy.storageId, vmids)
-      if (usedMb !== null) usedStorageByStorage[pr.policy.storageId] = usedMb
+    for (const storageId of meteredStorages) {
+      const usedMb = await getVdcStorageUsedMb(conn, meterNode, storageId, vmids)
+      if (usedMb !== null) usedStorageByStorage[storageId] = usedMb
     }
   }
 

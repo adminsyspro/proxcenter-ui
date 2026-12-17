@@ -118,7 +118,7 @@ describe('VdcShowbackSection storage prices', () => {
     renderWithProviders(<VdcShowbackSection />)
 
     expect(await screen.findByRole('button', { name: 'Add a storage price' })).toBeDisabled()
-    expect(screen.getByText(/Only a storage under a vDC storage policy/)).toBeInTheDocument()
+    expect(screen.getByText(/whether it is the vDC's primary storage or a storage policy's/)).toBeInTheDocument()
   })
 })
 

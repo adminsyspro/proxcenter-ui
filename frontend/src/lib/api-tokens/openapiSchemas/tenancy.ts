@@ -81,7 +81,7 @@ const USAGE = {
     usedVms: { type: "integer" },
     usedSnapshots: { type: "integer" },
     usedBackups: { type: "integer" },
-    usedStorageByStorage: { type: ["object", "null"], additionalProperties: { type: "integer" } },
+    usedStorageByStorage: { type: ["object", "null"], additionalProperties: { type: "integer" }, description: "MB used by the vDC's own volumes on each of its storages (primary storage and storage policies), keyed by storage ID" },
     lastSyncedAt: NULLABLE_DATE,
   },
 }

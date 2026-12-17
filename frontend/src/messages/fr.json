@@ -12909,7 +12909,8 @@
       "storage": "Stockage",
       "rse": "RSE"
     },
-    "storageTiersTitle": "Niveaux de stockage",
+    "storageTiersTitle": "Occupation par stockage",
+    "primaryStorageUsage": "Stockage principal « {storage} »",
     "storageTierUsage": "Usage du niveau « {policy} »",
     "insights": {
       "computeTitle": "Consommation par VM",
@@ -13515,7 +13516,7 @@
     "storageRates": "Prix du disque par stockage",
     "storage": "Stockage",
     "addStorageRate": "Ajouter un prix de stockage",
-    "storageRatesHelp": "Seul un stockage sous politique de stockage vDC est mesuré à part et peut avoir son propre prix. Le reste du disque prend le prix par défaut.",
+    "storageRatesHelp": "Un stockage qui a son propre prix est mesuré à part pour chaque vDC, qu'il soit le stockage principal du vDC ou celui d'une politique de stockage, et prend ce prix. Le reste du disque prend le prix par défaut.",
     "vdcRates": "Prix d'un vDC",
     "addVdcRate": "Ajouter un prix de vDC",
     "vdcRatesHelp": "Un prix négocié pour un vDC : un champ vide garde le prix par défaut. Un disque valorisé par stockage garde le prix de son stockage."

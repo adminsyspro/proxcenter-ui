@@ -112,8 +112,15 @@ export default function VdcSummaryCard({ vdc, isContext, onOpen }: Props) {
   ]
   const health = vdcHealth(rows.map(r => quotaTone(r.used, r.max)))
 
+  // `storages` holds the primary storage and the backup storages; the
+  // storages of the storage policies count too, each storage once (roadmap#309).
+  const storageCount = new Set<string>([
+    ...(vdc.storages || []),
+    ...(vdc.storagePolicies || []).map((sp: any) => sp.storageId).filter(Boolean),
+  ]).size
+
   const facts = [
-    { icon: 'ri-database-2-line', text: t('myVdc.grid.storages', { count: (vdc.storages || []).length }) },
+    { icon: 'ri-database-2-line', text: t('myVdc.grid.storages', { count: storageCount }) },
     { icon: 'ri-git-branch-line', text: t('myVdc.grid.networks', { count: (vdc.vnets || []).length }) },
     { icon: 'ri-archive-line', text: t('myVdc.grid.backups', { count: usage.usedBackups || 0 }) },
   ]

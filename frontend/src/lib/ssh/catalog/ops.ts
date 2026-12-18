@@ -28,6 +28,7 @@ export const EXACT_OPS = [
   'connection.sudo-check',
   'compliance.audit',
   'vdc.reachability',
+  'changes.config-stamps',
 ] as const
 
 export const TRANSITIONAL_OPS = [

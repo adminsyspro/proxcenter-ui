@@ -9,6 +9,7 @@
 import { CEPH_RELEASES, CEPH_REPOSITORIES, installArgv, osdCreateArgv, osdDestroyArgv, type OsdCreateInput } from '@/lib/ceph/pvecephCommands'
 import { detachedLogCommand, detachedRunCommand, INSTALL_RUNNING_COMMAND, sudoCheckCommand } from '@/lib/ceph/detachedPveceph'
 import { CEPH_GROUP_FLAGS, groupFlagCommand, okToStopCommand } from '@/lib/ceph/nodeNoout'
+import { CONFIG_STAMPS_COMMAND } from '@/lib/changes/configStamps'
 import { buildSSHAuditCommand } from '@/lib/compliance/ssh-checks'
 import { buildSFlowConfigureCommand, SFLOW_PROBE_COMMAND } from '@/lib/sflow/configure'
 import { GUEST_MACS_COMMAND } from '@/lib/sflow/guestMacs'
@@ -146,6 +147,7 @@ export function exactSpecs(): Record<ExactOp, Shape[]> {
     'connection.sudo-check': [sudoCheck()],
     'compliance.audit': [shape('cis-audit', fromSample(buildSSHAuditCommand()))],
     'vdc.reachability': [shape('ping', fromSample(buildPingCommand(['pxcpeerslot']), { "'pxcpeerslot'": { raw: `'${SLOTS.addr}'(?: '${SLOTS.addr}')*` } }))],
+    'changes.config-stamps': [shape('find-guest-configs', literal(CONFIG_STAMPS_COMMAND))],
   }
 }
 

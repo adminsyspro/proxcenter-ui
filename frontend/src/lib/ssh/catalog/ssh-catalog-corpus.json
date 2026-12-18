@@ -280,6 +280,16 @@
   "ok": true
  },
  {
+  "op": "changes.config-stamps",
+  "command": "find /etc/pve/nodes -mindepth 2 -maxdepth 3 -name priv -prune -o -name '*.conf' \\( -path '*/qemu-server/*' -o -path '*/lxc/*' \\) -printf '%T@ %s %p\\n'",
+  "ok": true
+ },
+ {
+  "op": "changes.config-stamps",
+  "command": "find /etc/pve/nodes -mindepth 2 -maxdepth 3 -name priv -prune -o -name '*.conf' \\( -path '*/qemu-server/*' -o -path '*/lxc/*' \\) -printf '%T@ %s %p\\n'",
+  "ok": true
+ },
+ {
   "op": "guest.unlock",
   "command": "qm unlock 100; reboot",
   "ok": false
@@ -477,6 +487,36 @@
  {
   "op": "connection.test",
   "command": "hostname; id",
+  "ok": false
+ },
+ {
+  "op": "changes.config-stamps",
+  "command": "find /etc/pve/nodes -mindepth 2 -maxdepth 3 -name priv -prune -o -name '*.conf' \\( -path '*/qemu-server/*' -o -path '*/lxc/*' \\) -printf '%T@ %s %p\\n'; id",
+  "ok": false
+ },
+ {
+  "op": "changes.config-stamps",
+  "command": "find /etc/pve/nodes -mindepth 2 -maxdepth 3 -name priv -prune -o -name '*.conf' \\( -path '*/qemu-server/*' -o -path '*/lxc/*' \\) -printf '%T@ %s %p\\n'; id",
+  "ok": false
+ },
+ {
+  "op": "changes.config-stamps",
+  "command": "find /etc/pve/priv -mindepth 2 -maxdepth 3 -name priv -prune -o -name '*.conf' \\( -path '*/qemu-server/*' -o -path '*/lxc/*' \\) -printf '%T@ %s %p\\n'",
+  "ok": false
+ },
+ {
+  "op": "changes.config-stamps",
+  "command": "find /etc/pve/priv -mindepth 2 -maxdepth 3 -name priv -prune -o -name '*.conf' \\( -path '*/qemu-server/*' -o -path '*/lxc/*' \\) -printf '%T@ %s %p\\n'",
+  "ok": false
+ },
+ {
+  "op": "changes.config-stamps",
+  "command": "find /etc/pve/nodes -mindepth 2 -maxdepth 3 -name priv -prune -o -name '*.conf' \\( -path '*/qemu-server/*' -o -path '*/lxc/*' \\) -delete",
+  "ok": false
+ },
+ {
+  "op": "changes.config-stamps",
+  "command": "find /etc/pve/nodes -mindepth 2 -maxdepth 3 -name priv -prune -o -name '*.conf' \\( -path '*/qemu-server/*' -o -path '*/lxc/*' \\) -delete",
   "ok": false
  },
  {

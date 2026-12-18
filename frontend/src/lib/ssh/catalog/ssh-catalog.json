@@ -760,6 +760,14 @@
      "pattern": "for p in (?:'[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252}'(?: '[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252}')*); do if ping -c 1 -W 1 -q \"\\$p\" >\\/dev\\/null 2>&1; then echo \"\\$p ok\"; else echo \"\\$p ko\"; fi; done"
     }
    ]
+  },
+  "changes.config-stamps": {
+   "shapes": [
+    {
+     "name": "find-guest-configs",
+     "pattern": "find \\/etc\\/pve\\/nodes -mindepth 2 -maxdepth 3 -name priv -prune -o -name '\\*\\.conf' \\\\\\( -path '\\*\\/qemu-server\\/\\*' -o -path '\\*\\/lxc\\/\\*' \\\\\\) -printf '%T@ %s %p\\\\n'"
+    }
+   ]
   }
  }
 }

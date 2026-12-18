@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { detachedLogCommand, detachedRunCommand, INSTALL_RUNNING_COMMAND, sudoCheckCommand } from '@/lib/ceph/detachedPveceph'
 import { groupFlagCommand, okToStopCommand } from '@/lib/ceph/nodeNoout'
 import { installArgv, osdCreateArgv, osdDestroyArgv } from '@/lib/ceph/pvecephCommands'
+import { CONFIG_STAMPS_COMMAND } from '@/lib/changes/configStamps'
 import { buildSSHAuditCommand } from '@/lib/compliance/ssh-checks'
 import { buildSFlowConfigureCommand } from '@/lib/sflow/configure'
 import { judgeNodeCommand } from '@/lib/ssh/barrier'
@@ -99,6 +100,7 @@ const ACCEPTED: [SshOp, string][] = [
   ['compliance.audit', buildSSHAuditCommand()],
   ['vdc.reachability', buildPingCommand(['10.0.0.1'])],
   ['vdc.reachability', buildPingCommand(['10.0.0.1', 'fd00::1', 'host-b.lab'])],
+  ['changes.config-stamps', CONFIG_STAMPS_COMMAND],
 ]
 
 describe('exact operations accept what their builders send', () => {
@@ -129,6 +131,9 @@ const REFUSED: [SshOp, string][] = [
   ['vdc.reachability', buildPingCommand(["10.0.0.1'; id; '"])],
   ['node.sensors', 'cat /etc/shadow'],
   ['connection.test', 'hostname; id'],
+  ['changes.config-stamps', `${CONFIG_STAMPS_COMMAND}; id`],
+  ['changes.config-stamps', CONFIG_STAMPS_COMMAND.replace('/etc/pve/nodes', '/etc/pve/priv')],
+  ['changes.config-stamps', CONFIG_STAMPS_COMMAND.replace("-printf '%T@ %s %p\\n'", '-delete')],
   // An operation's command under another operation's name.
   ['connection.test', guestUnlockCommand('qemu', '100')],
   ['guest.unlock', REBOOT_COMMAND],

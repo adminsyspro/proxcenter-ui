@@ -230,7 +230,7 @@ async function resolvePrincipal(options: GetPrincipalOptions): Promise<Principal
   if (entry.requiredScopes.length > 0 && !entry.requiredScopes.some(s => scopes.includes(s))) {
     return refuse({
       status: 403,
-      body: { error: "Route not available to API tokens", route: path },
+      body: { error: "Token holds none of the required scopes", requiredScopes: entry.requiredScopes, route: path },
     }, tenant.id)
   }
 

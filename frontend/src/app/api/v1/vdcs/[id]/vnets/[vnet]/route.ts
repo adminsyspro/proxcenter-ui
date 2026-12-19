@@ -4,36 +4,37 @@ import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import type { Principal } from "@/lib/auth/principal"
 import { prisma } from "@/lib/db/prisma"
 import { updateVnetForTenant, deleteVnetForTenant } from "@/lib/vdc/vnets"
+import { pickVnetByRef, vnetRefFilter } from "@/lib/vdc/vnetRef"
 import { checkVnetPermission, isTenantVnetCaller, resolveVnetTenant } from "@/lib/vdc/vnetPermission"
 import { PERMISSIONS } from "@/lib/rbac"
 import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
-// The dynamic segment is named [pveName] for historical reasons. Its actual
-// value is the VNet's user-facing display_name (scoped to the vDC). We keep
-// the folder name to avoid breaking existing redirects/bookmarks.
+// The [vnet] segment names the VNet of the vDC by its display name, its
+// Proxmox name or its id (lib/vdc/vnetRef).
 type RouteContext = {
-  params: Promise<{ id: string; pveName: string }> | { id: string; pveName: string }
+  params: Promise<{ id: string; vnet: string }> | { id: string; vnet: string }
   principal?: Principal
 }
 
-// GET /api/v1/vdcs/{id}/vnets/{displayName}
+// GET /api/v1/vdcs/{id}/vnets/{vnet}
 async function getHandler(_req: Request, ctx: RouteContext) {
   try {
     const params = await Promise.resolve(ctx.params)
     const vdcId = (params as any)?.id
-    const displayName = (params as any)?.pveName
-    if (!vdcId || !displayName) return NextResponse.json({ error: "Missing params" }, { status: 400 })
+    const ref = (params as any)?.vnet
+    if (!vdcId || !ref) return NextResponse.json({ error: "Missing params" }, { status: 400 })
 
     const denied = await checkVnetPermission(ctx.principal, vdcId, PERMISSIONS.SDN_VNET_VIEW)
     if (denied) return denied
 
     const tenantId = await resolveVnetTenant(vdcId)
-    const row = await prisma.vdcVnet.findFirst({
-      where: { vdcId, displayName, vdc: { tenantId } },
+    const rows = await prisma.vdcVnet.findMany({
+      where: { vdcId, vdc: { tenantId }, ...vnetRefFilter(ref) },
       include: { subnet: true },
     })
+    const row = pickVnetByRef(rows, ref)
 
     if (!row) return NextResponse.json({ error: "VNet not found" }, { status: 404 })
 
@@ -74,13 +75,13 @@ async function getHandler(_req: Request, ctx: RouteContext) {
   }
 }
 
-// PUT /api/v1/vdcs/{id}/vnets/{displayName}
+// PUT /api/v1/vdcs/{id}/vnets/{vnet}
 async function putHandler(req: Request, ctx: RouteContext) {
   try {
     const params = await Promise.resolve(ctx.params)
     const vdcId = (params as any)?.id
-    const displayName = (params as any)?.pveName
-    if (!vdcId || !displayName) return NextResponse.json({ error: "Missing params" }, { status: 400 })
+    const ref = (params as any)?.vnet
+    if (!vdcId || !ref) return NextResponse.json({ error: "Missing params" }, { status: 400 })
 
     const denied = await checkVnetPermission(ctx.principal, vdcId, PERMISSIONS.SDN_VNET_EDIT)
     if (denied) return denied
@@ -109,7 +110,7 @@ async function putHandler(req: Request, ctx: RouteContext) {
     const tenantId = await resolveVnetTenant(vdcId)
 
     try {
-      const vnet = await updateVnetForTenant(vdcId, tenantId, displayName, patch)
+      const vnet = await updateVnetForTenant(vdcId, tenantId, ref, patch)
       return NextResponse.json({ data: vnet })
     } catch (err: any) {
       const msg = err?.message || String(err)
@@ -127,13 +128,13 @@ async function putHandler(req: Request, ctx: RouteContext) {
   }
 }
 
-// DELETE /api/v1/vdcs/{id}/vnets/{displayName}
+// DELETE /api/v1/vdcs/{id}/vnets/{vnet}
 async function deleteHandler(_req: Request, ctx: RouteContext) {
   try {
     const params = await Promise.resolve(ctx.params)
     const vdcId = (params as any)?.id
-    const displayName = (params as any)?.pveName
-    if (!vdcId || !displayName) return NextResponse.json({ error: "Missing params" }, { status: 400 })
+    const ref = (params as any)?.vnet
+    if (!vdcId || !ref) return NextResponse.json({ error: "Missing params" }, { status: 400 })
 
     const denied = await checkVnetPermission(ctx.principal, vdcId, PERMISSIONS.SDN_VNET_DELETE)
     if (denied) return denied
@@ -141,7 +142,7 @@ async function deleteHandler(_req: Request, ctx: RouteContext) {
     const tenantId = await resolveVnetTenant(vdcId)
 
     try {
-      const result = await deleteVnetForTenant(vdcId, tenantId, displayName)
+      const result = await deleteVnetForTenant(vdcId, tenantId, ref)
       if (result.deleted === false) {
         const count = result.attachmentCount
         return NextResponse.json(
@@ -165,5 +166,5 @@ async function deleteHandler(_req: Request, ctx: RouteContext) {
 }
 
 export const GET = withPublicApiGuard("vdc-vnet-get", getHandler)
-export const PUT = withAudit({ category: "sdn", resourceType: "vnet", resourceParam: "pveName" }, withPublicApiGuard("vdc-vnet-update", putHandler))
-export const DELETE = withAudit({ category: "sdn", resourceType: "vnet", resourceParam: "pveName" }, withPublicApiGuard("vdc-vnet-delete", deleteHandler))
+export const PUT = withAudit({ category: "sdn", resourceType: "vnet", resourceParam: "vnet" }, withPublicApiGuard("vdc-vnet-update", putHandler))
+export const DELETE = withAudit({ category: "sdn", resourceType: "vnet", resourceParam: "vnet" }, withPublicApiGuard("vdc-vnet-delete", deleteHandler))

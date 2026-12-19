@@ -1,7 +1,7 @@
 // src/app/api/v1/templates/deploy/route.ts
 import { NextResponse, after } from "next/server"
 
-import { getSessionPrisma, getCurrentTenantId } from "@/lib/tenant"
+import { DEFAULT_TENANT_ID, getSessionPrisma, getCurrentTenantId } from "@/lib/tenant"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { sensitiveNicPermissions, NicConfigError } from "@/lib/rbac/nicPermissions"
 import { getActingUser } from "@/lib/auth/actingUser"
@@ -29,13 +29,12 @@ import { validateCpuAgainstPolicy, isPolicyRestrictive, resolveAllowedCpuModels,
 import { getAllowedNetworksForTenant, validateNetAgainstScope, resolveSubnetForBridge } from "@/lib/vdc/vnets"
 import { withNicFirewall } from "@/lib/vdc/nicFirewall"
 import { generatePveMacAddress } from "@/lib/vdc/sdn"
-import { allocateIp, allocateIpTracked, releaseIp, IpamExhaustedError } from "@/lib/vdc/ipam"
-import { scanUsedIpsForSubnet, scannedToIntSet } from "@/lib/vdc/ipamScan"
+import { allocateIp, allocateIpTracked, releaseIp, IpamExhaustedError, IpamHintUnavailableError } from "@/lib/vdc/ipam"
+import { parseIpconfigLine, scanUsedIpsForSubnet, scannedToIntSet } from "@/lib/vdc/ipamScan"
 import { parseCidr } from "@/lib/vdc/network"
 import { waitForTask } from "@/lib/proxmox/tasks"
 import { getVdcScope, writableStoragesFor, stagingStoragesFor, readOnlyLibraryError } from "@/lib/vdc/scope"
 import { policyQosSuffix } from "@/lib/vdc/drives"
-import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { checkVmidAgainstTenantRange } from "@/lib/tenant/vmidRange"
 import { resolveProviderVdcTarget, type ProviderVdcTarget } from "@/lib/vdc/providerTarget"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -676,6 +675,14 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
 
         const subnet = await resolveSubnetForBridge(body.connectionId, hw.networkBridge)
         if (subnet) {
+          // A static address the caller passes in cloud-init is the one the
+          // guest will use: reserve that one, not the first free address,
+          // or the IPAM records an address the guest never takes and leaves
+          // the one it does take free for the next VM.
+          const callerIpconfig0 = (body.cloudInit?.ipconfig0 || '').trim()
+          const callerStaticIp = callerIpconfig0 && callerIpconfig0 !== 'ip=dhcp'
+            ? parseIpconfigLine(callerIpconfig0).ip
+            : null
           const mac = generatePveMacAddress()
           // Pin the MAC into the model token so PVE doesn't roll its own
           // and our IPAM record stays in sync across rebuilds.
@@ -706,6 +713,7 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
               vmid: body.vmid,
               hostname: body.vmName || `vm-${body.vmid}`,
               externalIps,
+              ...(callerStaticIp ? { hint: callerStaticIp } : {}),
             })
             ipamAllocation = { subnetId: subnet.subnetId, ip: allocated.ip }
             const cidrInfo = parseCidr(subnet.cidr)
@@ -716,9 +724,11 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
             ].join(',')
             ipamDns = subnet.dnsServers
           } catch (err: any) {
-            const msg = err instanceof IpamExhaustedError
-              ? `Subnet ${subnet.cidr} is full — no free IP available`
-              : `IPAM allocation failed: ${err?.message ?? String(err)}`
+            let msg = `IPAM allocation failed: ${err?.message ?? String(err)}`
+            if (err instanceof IpamExhaustedError) msg = `Subnet ${subnet.cidr} is full — no free IP available`
+            if (err instanceof IpamHintUnavailableError) {
+              msg = `IP ${err.hint} passed in cloud-init ipconfig0 cannot be reserved in subnet ${subnet.cidr}: outside the subnet, the gateway, or already in use`
+            }
             // The outer catch persists the original IPAM message in Deployment.error.
             throw new Error(msg)
           }

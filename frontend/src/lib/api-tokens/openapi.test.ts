@@ -84,7 +84,7 @@ describe('buildOpenApiDocument', () => {
       error: 'Rate limit exceeded', retryAfter: 42,
     })
     expect(responses['403'].content['application/json'].example).toEqual({
-      error: 'Route not available to API tokens', route: '/api/v1/vms',
+      error: 'Token holds none of the required scopes', requiredScopes: ['vms:read'], route: '/api/v1/vms',
     })
   })
 
@@ -153,7 +153,7 @@ describe('buildOpenApiDocument', () => {
       const ex = wdoc.paths[post.pattern].post.responses['403'].content['application/json'].examples
       expect(ex.perimeter.value).toEqual({ error: 'Connection not in token scope', connection: 'conn-1' })
       expect(ex.guestScope.value).toEqual({ error: 'Guest outside your vDC scope' })
-      expect(ex.scope.value).toEqual({ error: 'Route not available to API tokens', route: post.pattern })
+      expect(ex.scope.value).toEqual({ error: 'Token holds none of the required scopes', requiredScopes: post.requiredScopes, route: post.pattern })
       expect(ex.clusterObject).toBeUndefined()
     })
 

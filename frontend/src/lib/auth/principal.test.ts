@@ -408,7 +408,8 @@ describe('getPrincipal, quota and scopes (steps 9-10)', () => {
     const result = await getPrincipal()
     expect(result.rejection?.status).toBe(403)
     expect(result.rejection?.body).toEqual({
-      error: 'Route not available to API tokens',
+      error: 'Token holds none of the required scopes',
+      requiredScopes: ['vms:read'],
       route: '/api/v1/vms',
     })
   })
@@ -454,7 +455,8 @@ describe('getPrincipal, quota and scopes (steps 9-10)', () => {
     expect(result.ok).toBe(false)
     expect(result.rejection?.status).toBe(403)
     expect(result.rejection?.body).toEqual({
-      error: 'Route not available to API tokens',
+      error: 'Token holds none of the required scopes',
+      requiredScopes: ['nodes:read', 'vms:read', 'backups:read'],
       route: '/api/v1/public/metrics',
     })
   })

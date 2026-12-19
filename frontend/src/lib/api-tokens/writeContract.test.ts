@@ -351,7 +351,7 @@ describe('write contract: a read-only token is refused every write (getPrincipal
       expect(result.ok, entry.id).toBe(false)
       expect(result.rejection, entry.id).toMatchObject({
         status: 403,
-        body: { error: 'Route not available to API tokens', route: sample },
+        body: { error: 'Token holds none of the required scopes', requiredScopes: entry.requiredScopes, route: sample },
       })
     }
   })

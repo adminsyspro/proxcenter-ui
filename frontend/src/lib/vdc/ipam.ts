@@ -215,7 +215,13 @@ async function reserveHint(
   if (hintInt < low || hintInt > high || taken.has(hintInt)) {
     throw new IpamHintUnavailableError(hint)
   }
-  return insertAllocation(input, hint, hintInt)
+  try {
+    return await insertAllocation(input, hint, hintInt)
+  } catch (err: any) {
+    // UNIQUE (subnet_id, ip): another MAC already holds the address.
+    if (err?.code === 'P2002') throw new IpamHintUnavailableError(hint)
+    throw err
+  }
 }
 
 /**

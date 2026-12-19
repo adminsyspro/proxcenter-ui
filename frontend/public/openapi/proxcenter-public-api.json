@@ -7501,7 +7501,7 @@
                 },
                 "displayName": {
                   "type": "string",
-                  "description": "Name shown to the tenant, unique in the vDC; the {pveName} path segment"
+                  "description": "Name shown to the tenant, unique in the vDC; the tenant can change it"
                 },
                 "description": {
                   "type": [
@@ -7632,7 +7632,7 @@
               },
               "displayName": {
                 "type": "string",
-                "description": "Name shown to the tenant, unique in the vDC; the {pveName} path segment"
+                "description": "Name shown to the tenant, unique in the vDC; the tenant can change it"
               },
               "description": {
                 "type": [
@@ -15611,7 +15611,10 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "vms:read"
+                  ],
                   "route": "/api/v1/vms"
                 }
               }
@@ -15750,7 +15753,10 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "nodes:read"
+                  ],
                   "route": "/api/v1/inventory"
                 }
               }
@@ -15859,7 +15865,10 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "storage:read"
+                  ],
                   "route": "/api/v1/storage"
                 }
               }
@@ -16034,7 +16043,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:read"
+                      ],
                       "route": "/api/v1/pbs/{id}/backups"
                     }
                   },
@@ -16229,7 +16241,10 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "backups:read"
+                  ],
                   "route": "/api/v1/public/backups"
                 }
               }
@@ -16327,7 +16342,12 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "nodes:read",
+                    "vms:read",
+                    "backups:read"
+                  ],
                   "route": "/api/v1/public/metrics"
                 }
               }
@@ -16463,7 +16483,8 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [],
                   "route": "/api/v1/public/health"
                 }
               }
@@ -16663,7 +16684,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:write"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}"
                     }
                   },
@@ -16850,7 +16874,15 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:read",
+                        "vms:power",
+                        "vms:write",
+                        "vms:snapshot",
+                        "vms:migrate",
+                        "vms:delete"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/config"
                     }
                   },
@@ -17053,7 +17085,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:write"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/config"
                     }
                   },
@@ -17255,7 +17290,15 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:read",
+                        "vms:power",
+                        "vms:write",
+                        "vms:snapshot",
+                        "vms:migrate",
+                        "vms:delete"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/status"
                     }
                   },
@@ -17449,7 +17492,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:power"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/{action}"
                     }
                   },
@@ -17615,7 +17661,15 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:read",
+                        "vms:power",
+                        "vms:write",
+                        "vms:snapshot",
+                        "vms:migrate",
+                        "vms:delete"
+                      ],
                       "route": "/api/v1/connections/{id}/cluster/nextid"
                     }
                   },
@@ -17828,7 +17882,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:write"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/clone"
                     }
                   },
@@ -17998,7 +18055,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:write"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/template"
                     }
                   },
@@ -18197,7 +18257,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:write"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/disk/resize"
                     }
                   },
@@ -18403,7 +18466,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:write"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/disk/move"
                     }
                   },
@@ -18581,7 +18647,15 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:read",
+                        "vms:power",
+                        "vms:write",
+                        "vms:snapshot",
+                        "vms:migrate",
+                        "vms:delete"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/unlock"
                     }
                   },
@@ -18767,7 +18841,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:write"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/unlock"
                     }
                   },
@@ -18970,7 +19047,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:migrate"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/migrate"
                     }
                   },
@@ -19337,7 +19417,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:migrate"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/remote-migrate"
                     }
                   },
@@ -19598,7 +19681,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:migrate"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/remote-migrate/check"
                     }
                   },
@@ -19852,7 +19938,15 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:read",
+                        "vms:power",
+                        "vms:write",
+                        "vms:snapshot",
+                        "vms:migrate",
+                        "vms:delete"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/remote-migrate/prepare"
                     }
                   },
@@ -20166,7 +20260,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:migrate"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/remote-migrate/prepare"
                     }
                   },
@@ -20419,7 +20516,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:migrate"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/remote-migrate/shared-storage"
                     }
                   },
@@ -20664,7 +20764,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:migrate"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/remote-migrate/handover"
                     }
                   },
@@ -20866,7 +20969,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:delete"
+                      ],
                       "route": "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}"
                     }
                   },
@@ -21011,7 +21117,15 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:read",
+                        "vms:power",
+                        "vms:write",
+                        "vms:snapshot",
+                        "vms:migrate",
+                        "vms:delete"
+                      ],
                       "route": "/api/v1/guests/{vmid}/notes"
                     }
                   },
@@ -21170,7 +21284,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:write"
+                      ],
                       "route": "/api/v1/guests/{vmid}/notes"
                     }
                   },
@@ -21345,7 +21462,15 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:read",
+                        "vms:power",
+                        "vms:write",
+                        "vms:snapshot",
+                        "vms:migrate",
+                        "vms:delete"
+                      ],
                       "route": "/api/v1/guests/{vmid}/snapshots"
                     }
                   },
@@ -21516,7 +21641,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:snapshot"
+                      ],
                       "route": "/api/v1/guests/{vmid}/snapshots"
                     }
                   },
@@ -21679,7 +21807,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:snapshot"
+                      ],
                       "route": "/api/v1/guests/{vmid}/snapshots"
                     }
                   },
@@ -21835,7 +21966,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:snapshot"
+                      ],
                       "route": "/api/v1/guests/{vmid}/snapshots/{snapname}"
                     }
                   },
@@ -22000,7 +22134,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:snapshot"
+                      ],
                       "route": "/api/v1/guests/{vmid}/snapshots/{snapname}"
                     }
                   },
@@ -22201,7 +22338,15 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:read",
+                        "vms:power",
+                        "vms:write",
+                        "vms:snapshot",
+                        "vms:migrate",
+                        "vms:delete"
+                      ],
                       "route": "/api/v1/guests/{vmid}/tasks"
                     }
                   },
@@ -22478,7 +22623,30 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:power",
+                        "vms:write",
+                        "vms:snapshot",
+                        "vms:migrate",
+                        "vms:delete",
+                        "vms:nic",
+                        "backups:write",
+                        "backups:restore",
+                        "backups:delete",
+                        "storage:write",
+                        "ha:write",
+                        "pools:write",
+                        "network:write",
+                        "firewall:write",
+                        "vdcs:write",
+                        "tenants:write",
+                        "users:write",
+                        "rbac:write",
+                        "identity:write",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/tasks/{connectionId}/{node}/{upid}"
                     }
                   },
@@ -22639,7 +22807,13 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:read",
+                        "backups:write",
+                        "backups:restore",
+                        "backups:delete"
+                      ],
                       "route": "/api/v1/connections/{id}/backup-jobs"
                     }
                   },
@@ -22924,7 +23098,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/connections/{id}/backup-jobs"
                     }
                   },
@@ -23058,7 +23235,13 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:read",
+                        "backups:write",
+                        "backups:restore",
+                        "backups:delete"
+                      ],
                       "route": "/api/v1/connections/{id}/backup-jobs/{jobId}"
                     }
                   },
@@ -23349,7 +23532,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/connections/{id}/backup-jobs/{jobId}"
                     }
                   },
@@ -23476,7 +23662,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/connections/{id}/backup-jobs/{jobId}"
                     }
                   },
@@ -23654,7 +23843,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/connections/{id}/backup-jobs/{jobId}"
                     }
                   },
@@ -23817,7 +24009,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/connections/{id}/backup-jobs/{jobId}/guests"
                     }
                   },
@@ -24001,7 +24196,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/vzdump"
                     }
                   },
@@ -24271,7 +24469,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:restore"
+                      ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/restore"
                     }
                   },
@@ -24409,7 +24610,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:delete"
+                      ],
                       "route": "/api/v1/pbs/{id}/backups/{backupId}"
                     }
                   },
@@ -24554,7 +24758,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/pbs/{id}/backups/{backupId}/verify"
                     }
                   },
@@ -24733,7 +24940,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/pbs/{id}/jobs/prune"
                     }
                   },
@@ -24919,7 +25129,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/pbs/{id}/jobs/prune/{jobId}"
                     }
                   },
@@ -25051,7 +25264,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/pbs/{id}/jobs/prune/{jobId}"
                     }
                   },
@@ -25227,7 +25443,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/pbs/{id}/jobs/sync"
                     }
                   },
@@ -25407,7 +25626,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/pbs/{id}/jobs/sync/{jobId}"
                     }
                   },
@@ -25539,7 +25761,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/pbs/{id}/jobs/sync/{jobId}"
                     }
                   },
@@ -25707,7 +25932,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/pbs/{id}/jobs/verify"
                     }
                   },
@@ -25881,7 +26109,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/pbs/{id}/jobs/verify/{jobId}"
                     }
                   },
@@ -26013,7 +26244,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/pbs/{id}/jobs/verify/{jobId}"
                     }
                   },
@@ -26195,7 +26429,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/pbs/{id}/jobs/tape"
                     }
                   },
@@ -26378,7 +26615,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/pbs/{id}/jobs/tape/{jobId}"
                     }
                   },
@@ -26510,7 +26750,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/pbs/{id}/jobs/tape/{jobId}"
                     }
                   },
@@ -26651,7 +26894,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/pbs/{id}/jobs/sync/{jobId}/run"
                     }
                   },
@@ -26792,7 +27038,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/pbs/{id}/jobs/verify/{jobId}/run"
                     }
                   },
@@ -26933,7 +27182,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/pbs/{id}/jobs/tape/{jobId}/run"
                     }
                   },
@@ -27074,7 +27326,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:write"
+                      ],
                       "route": "/api/v1/pbs/{id}/jobs/gc/{jobId}/run"
                     }
                   },
@@ -27306,7 +27561,10 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "backups:restore"
+                  ],
                   "route": "/api/v1/guest-file-restore/probe"
                 }
               }
@@ -27589,7 +27847,13 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "backups:read",
+                        "backups:write",
+                        "backups:restore",
+                        "backups:delete"
+                      ],
                       "route": "/api/v1/guest-file-restore/jobs"
                     }
                   },
@@ -27925,7 +28189,10 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "backups:restore"
+                  ],
                   "route": "/api/v1/guest-file-restore/jobs"
                 }
               }
@@ -28182,7 +28449,10 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "backups:restore"
+                  ],
                   "route": "/api/v1/guest-file-restore/jobs/{id}/cancel"
                 }
               }
@@ -28357,7 +28627,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "storage:read",
+                        "storage:write"
+                      ],
                       "route": "/api/v1/connections/{id}/storage"
                     }
                   },
@@ -28610,7 +28884,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "storage:write"
+                      ],
                       "route": "/api/v1/connections/{id}/storage"
                     }
                   },
@@ -28782,7 +29059,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "storage:write"
+                      ],
                       "route": "/api/v1/connections/{id}/storage/{storage}"
                     }
                   },
@@ -28917,7 +29197,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "storage:read",
+                        "storage:write"
+                      ],
                       "route": "/api/v1/connections/{id}/storage/{storage}"
                     }
                   },
@@ -29135,7 +29419,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "storage:write"
+                      ],
                       "route": "/api/v1/connections/{id}/storage/{storage}"
                     }
                   },
@@ -29328,7 +29615,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "storage:write"
+                      ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/storage-scan"
                     }
                   },
@@ -29501,7 +29791,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "storage:read",
+                        "storage:write"
+                      ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/san-luns"
                     }
                   },
@@ -29653,7 +29947,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "storage:write"
+                      ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/storage/{storage}/content/{volid}"
                     }
                   },
@@ -29846,7 +30143,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "storage:write"
+                      ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/storage/{storage}/download-url"
                     }
                   },
@@ -29981,7 +30281,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "storage:read",
+                        "storage:write"
+                      ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/aplinfo"
                     }
                   },
@@ -30140,7 +30444,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "storage:write"
+                      ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/aplinfo"
                     }
                   },
@@ -30280,7 +30587,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "nodes:read",
+                        "ha:write"
+                      ],
                       "route": "/api/v1/connections/{id}/ha/{sid}"
                     }
                   },
@@ -30453,7 +30764,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "ha:write"
+                      ],
                       "route": "/api/v1/connections/{id}/ha/{sid}"
                     }
                   },
@@ -30586,7 +30900,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "ha:write"
+                      ],
                       "route": "/api/v1/connections/{id}/ha/{sid}"
                     }
                   },
@@ -30717,7 +31034,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "nodes:read",
+                        "ha:write"
+                      ],
                       "route": "/api/v1/connections/{id}/ha/groups"
                     }
                   },
@@ -30873,7 +31194,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "ha:write"
+                      ],
                       "route": "/api/v1/connections/{id}/ha/groups"
                     }
                   },
@@ -31010,7 +31334,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "nodes:read",
+                        "ha:write"
+                      ],
                       "route": "/api/v1/connections/{id}/ha/groups/{groupId}"
                     }
                   },
@@ -31172,7 +31500,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "ha:write"
+                      ],
                       "route": "/api/v1/connections/{id}/ha/groups/{groupId}"
                     }
                   },
@@ -31305,7 +31636,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "ha:write"
+                      ],
                       "route": "/api/v1/connections/{id}/ha/groups/{groupId}"
                     }
                   },
@@ -31440,7 +31774,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "nodes:read",
+                        "ha:write"
+                      ],
                       "route": "/api/v1/connections/{id}/ha/affinity-rules"
                     }
                   },
@@ -31617,7 +31955,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "ha:write"
+                      ],
                       "route": "/api/v1/connections/{id}/ha/affinity-rules"
                     }
                   },
@@ -31754,7 +32095,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "nodes:read",
+                        "ha:write"
+                      ],
                       "route": "/api/v1/connections/{id}/ha/affinity-rules/{ruleId}"
                     }
                   },
@@ -31938,7 +32283,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "ha:write"
+                      ],
                       "route": "/api/v1/connections/{id}/ha/affinity-rules/{ruleId}"
                     }
                   },
@@ -32071,7 +32419,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "ha:write"
+                      ],
                       "route": "/api/v1/connections/{id}/ha/affinity-rules/{ruleId}"
                     }
                   },
@@ -32228,7 +32579,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "nodes:read",
+                        "ha:write"
+                      ],
                       "route": "/api/v1/connections/{id}/ha/auto-ha"
                     }
                   },
@@ -32423,7 +32778,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "ha:write"
+                      ],
                       "route": "/api/v1/connections/{id}/ha/auto-ha"
                     }
                   },
@@ -32564,7 +32922,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "ha:write"
+                      ],
                       "route": "/api/v1/connections/{id}/ha/auto-ha/sync"
                     }
                   },
@@ -32798,7 +33159,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "nodes:read",
+                        "pools:write"
+                      ],
                       "route": "/api/v1/connections/{id}/pools"
                     }
                   },
@@ -32981,7 +33346,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "pools:write"
+                      ],
                       "route": "/api/v1/connections/{id}/pools"
                     }
                   },
@@ -33187,7 +33555,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "pools:write"
+                      ],
                       "route": "/api/v1/connections/{id}/pools"
                     }
                   },
@@ -33324,7 +33695,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "pools:write"
+                      ],
                       "route": "/api/v1/connections/{id}/pools"
                     }
                   },
@@ -33368,11 +33742,11 @@
         }
       }
     },
-    "/api/v1/vdcs/{id}/vnets/{pveName}/ipam": {
+    "/api/v1/vdcs/{id}/vnets/{vnet}/ipam": {
       "get": {
         "operationId": "vdc-vnet-ipam",
         "summary": "IPAM allocations of a vDC network",
-        "description": "Every address allocated in the subnet of the VNet whose display name is {pveName}, with a usage summary; each allocation carries, best effort, the live name, node and status of its guest (one Proxmox /cluster/resources read). 404 when the vDC has no such VNet. Needs sdn.vnet.view (scope ipam:read, vdcs:read or network:write). The VNet is looked up among the vDCs of the token's tenant: a provider token reads the provider's own vDCs only, as the provider session does. The vDC must belong to the token's tenant (404 otherwise, as for a session of another tenant) and sit on a connection inside the token perimeter.\n\nRequired scope: `ipam:read` or `vdcs:read` or `network:write`",
+        "description": "Every address allocated in the subnet of the VNet {vnet}, with a usage summary; each allocation carries, best effort, the live name, node and status of its guest (one Proxmox /cluster/resources read). 404 when the vDC has no such VNet. Needs sdn.vnet.view (scope ipam:read, vdcs:read or network:write). The VNet is looked up among the vDCs of the token's tenant: a provider token reads the provider's own vDCs only, as the provider session does. The vDC must belong to the token's tenant (404 otherwise, as for a session of another tenant) and sit on a connection inside the token perimeter.\n\nRequired scope: `ipam:read` or `vdcs:read` or `network:write`",
         "tags": [
           "Network"
         ],
@@ -33392,13 +33766,13 @@
             "description": "Path parameter."
           },
           {
-            "name": "pveName",
+            "name": "vnet",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string"
             },
-            "description": "Path parameter."
+            "description": "VNet of the vDC: its Proxmox name (pveName), its id or its display name. The Proxmox name and the id are stable keys; the display name is the tenant's and can change."
           }
         ],
         "responses": {
@@ -33536,8 +33910,13 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
-                  "route": "/api/v1/vdcs/{id}/vnets/{pveName}/ipam"
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "ipam:read",
+                    "vdcs:read",
+                    "network:write"
+                  ],
+                  "route": "/api/v1/vdcs/{id}/vnets/{vnet}/ipam"
                 }
               }
             }
@@ -33567,11 +33946,11 @@
         }
       }
     },
-    "/api/v1/vdcs/{id}/vnets/{pveName}/ipam/next-free": {
+    "/api/v1/vdcs/{id}/vnets/{vnet}/ipam/next-free": {
       "get": {
         "operationId": "vdc-vnet-ipam-next-free",
         "summary": "Next free address of a vDC network",
-        "description": "The lowest free address of the VNet {pveName}, skipping the gateway, the IPAM allocations and the addresses the guests of the vDC pool already use (read from Proxmox, cached 60 seconds per subnet), with a suggested MAC address; nothing is reserved by this call. A full subnet answers 409. Needs sdn.vnet.view (scope ipam:read, vdcs:read or network:write). The VNet is looked up among the vDCs of the token's tenant: a provider token reads the provider's own vDCs only, as the provider session does. The vDC must belong to the token's tenant (404 otherwise, as for a session of another tenant) and sit on a connection inside the token perimeter.\n\nRequired scope: `ipam:read` or `vdcs:read` or `network:write`",
+        "description": "The lowest free address of the VNet {vnet}, skipping the gateway, the IPAM allocations and the addresses the guests of the vDC pool already use (read from Proxmox, cached 60 seconds per subnet), with a suggested MAC address; nothing is reserved by this call. A full subnet answers 409. Needs sdn.vnet.view (scope ipam:read, vdcs:read or network:write). The VNet is looked up among the vDCs of the token's tenant: a provider token reads the provider's own vDCs only, as the provider session does. The vDC must belong to the token's tenant (404 otherwise, as for a session of another tenant) and sit on a connection inside the token perimeter.\n\nRequired scope: `ipam:read` or `vdcs:read` or `network:write`",
         "tags": [
           "Network"
         ],
@@ -33591,13 +33970,13 @@
             "description": "Path parameter."
           },
           {
-            "name": "pveName",
+            "name": "vnet",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string"
             },
-            "description": "Path parameter."
+            "description": "VNet of the vDC: its Proxmox name (pveName), its id or its display name. The Proxmox name and the id are stable keys; the display name is the tenant's and can change."
           }
         ],
         "responses": {
@@ -33681,8 +34060,13 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
-                  "route": "/api/v1/vdcs/{id}/vnets/{pveName}/ipam/next-free"
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "ipam:read",
+                    "vdcs:read",
+                    "network:write"
+                  ],
+                  "route": "/api/v1/vdcs/{id}/vnets/{vnet}/ipam/next-free"
                 }
               }
             }
@@ -33808,7 +34192,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "nodes:read",
+                        "network:write"
+                      ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/network"
                     }
                   },
@@ -34054,7 +34442,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "network:write"
+                      ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/network"
                     }
                   },
@@ -34186,7 +34577,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "network:write"
+                      ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/network"
                     }
                   },
@@ -34318,7 +34712,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "network:write"
+                      ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/network"
                     }
                   },
@@ -34464,7 +34861,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "nodes:read",
+                        "network:write"
+                      ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/network/{iface}"
                     }
                   },
@@ -34711,7 +35112,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "network:write"
+                      ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/network/{iface}"
                     }
                   },
@@ -34852,7 +35256,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "network:write"
+                      ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/network/{iface}"
                     }
                   },
@@ -34986,7 +35393,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "network:write"
+                      ],
                       "route": "/api/v1/connections/{id}/sdn/apply"
                     }
                   },
@@ -35106,7 +35516,7 @@
                           },
                           "displayName": {
                             "type": "string",
-                            "description": "Name shown to the tenant, unique in the vDC; the {pveName} path segment"
+                            "description": "Name shown to the tenant, unique in the vDC; the tenant can change it"
                           },
                           "description": {
                             "type": [
@@ -35237,7 +35647,13 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "nodes:read",
+                    "network:write",
+                    "vdcs:read",
+                    "ipam:read"
+                  ],
                   "route": "/api/v1/vdcs/{id}/vnets"
                 }
               }
@@ -35422,7 +35838,7 @@
                         },
                         "displayName": {
                           "type": "string",
-                          "description": "Name shown to the tenant, unique in the vDC; the {pveName} path segment"
+                          "description": "Name shown to the tenant, unique in the vDC; the tenant can change it"
                         },
                         "description": {
                           "type": [
@@ -35541,7 +35957,10 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "network:write"
+                  ],
                   "route": "/api/v1/vdcs/{id}/vnets"
                 }
               }
@@ -35572,11 +35991,11 @@
         }
       }
     },
-    "/api/v1/vdcs/{id}/vnets/{pveName}": {
+    "/api/v1/vdcs/{id}/vnets/{vnet}": {
       "get": {
         "operationId": "vdc-vnet-get",
         "summary": "Network of a vDC",
-        "description": "The VNet whose display name is {pveName}; 404 when the vDC has none. Needs sdn.vnet.view (scope network:write). The vDC must belong to the token's tenant (404 otherwise, as for a session of another tenant) and sit on a connection inside the token perimeter.\n\nRequired scope: `nodes:read` or `network:write` or `vdcs:read` or `ipam:read`",
+        "description": "The VNet {vnet}; 404 when the vDC has none. Needs sdn.vnet.view (scope network:write). The vDC must belong to the token's tenant (404 otherwise, as for a session of another tenant) and sit on a connection inside the token perimeter.\n\nRequired scope: `nodes:read` or `network:write` or `vdcs:read` or `ipam:read`",
         "tags": [
           "Network"
         ],
@@ -35597,13 +36016,13 @@
             "description": "Path parameter."
           },
           {
-            "name": "pveName",
+            "name": "vnet",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string"
             },
-            "description": "Path parameter."
+            "description": "VNet of the vDC: its Proxmox name (pveName), its id or its display name. The Proxmox name and the id are stable keys; the display name is the tenant's and can change."
           }
         ],
         "responses": {
@@ -35655,7 +36074,7 @@
                         },
                         "displayName": {
                           "type": "string",
-                          "description": "Name shown to the tenant, unique in the vDC; the {pveName} path segment"
+                          "description": "Name shown to the tenant, unique in the vDC; the tenant can change it"
                         },
                         "description": {
                           "type": [
@@ -35774,8 +36193,14 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
-                  "route": "/api/v1/vdcs/{id}/vnets/{pveName}"
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "nodes:read",
+                    "network:write",
+                    "vdcs:read",
+                    "ipam:read"
+                  ],
+                  "route": "/api/v1/vdcs/{id}/vnets/{vnet}"
                 }
               }
             }
@@ -35807,7 +36232,7 @@
       "put": {
         "operationId": "vdc-vnet-update",
         "summary": "Update a network of a vDC",
-        "description": "Changes the description, the firewall flag or the DNS servers of the VNet {pveName} (its display name). A VNet of a stretched tenant network is the provider's: 403. The vDC must belong to the token's tenant (404 otherwise, as for a session of another tenant) and sit on a connection inside the token perimeter.\n\nRequired scope: `network:write`",
+        "description": "Changes the description, the firewall flag or the DNS servers of the VNet {vnet}. A VNet of a stretched tenant network is the provider's: 403. The vDC must belong to the token's tenant (404 otherwise, as for a session of another tenant) and sit on a connection inside the token perimeter.\n\nRequired scope: `network:write`",
         "tags": [
           "Network"
         ],
@@ -35825,13 +36250,13 @@
             "description": "Path parameter."
           },
           {
-            "name": "pveName",
+            "name": "vnet",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string"
             },
-            "description": "Path parameter."
+            "description": "VNet of the vDC: its Proxmox name (pveName), its id or its display name. The Proxmox name and the id are stable keys; the display name is the tenant's and can change."
           }
         ],
         "requestBody": {
@@ -35922,7 +36347,7 @@
                         },
                         "displayName": {
                           "type": "string",
-                          "description": "Name shown to the tenant, unique in the vDC; the {pveName} path segment"
+                          "description": "Name shown to the tenant, unique in the vDC; the tenant can change it"
                         },
                         "description": {
                           "type": [
@@ -36041,8 +36466,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
-                  "route": "/api/v1/vdcs/{id}/vnets/{pveName}"
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "network:write"
+                  ],
+                  "route": "/api/v1/vdcs/{id}/vnets/{vnet}"
                 }
               }
             }
@@ -36074,7 +36502,7 @@
       "delete": {
         "operationId": "vdc-vnet-delete",
         "summary": "Delete a network of a vDC",
-        "description": "Deletes the VNet {pveName} (its display name) and applies the SDN configuration. 409 while guest NICs still use it (`attachmentCount`); a VNet of a stretched tenant network is the provider's: 403. The vDC must belong to the token's tenant (404 otherwise, as for a session of another tenant) and sit on a connection inside the token perimeter.\n\nRequired scope: `network:write`",
+        "description": "Deletes the VNet {vnet} and applies the SDN configuration. 409 while guest NICs still use it (`attachmentCount`); a VNet of a stretched tenant network is the provider's: 403. The vDC must belong to the token's tenant (404 otherwise, as for a session of another tenant) and sit on a connection inside the token perimeter.\n\nRequired scope: `network:write`",
         "tags": [
           "Network"
         ],
@@ -36092,13 +36520,13 @@
             "description": "Path parameter."
           },
           {
-            "name": "pveName",
+            "name": "vnet",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string"
             },
-            "description": "Path parameter."
+            "description": "VNet of the vDC: its Proxmox name (pveName), its id or its display name. The Proxmox name and the id are stable keys; the display name is the tenant's and can change."
           }
         ],
         "responses": {
@@ -36158,8 +36586,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
-                  "route": "/api/v1/vdcs/{id}/vnets/{pveName}"
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "network:write"
+                  ],
+                  "route": "/api/v1/vdcs/{id}/vnets/{vnet}"
                 }
               }
             }
@@ -36283,7 +36714,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "nodes:read",
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/aliases/{connectionId}"
                     }
                   },
@@ -36437,7 +36872,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/aliases/{connectionId}"
                     }
                   },
@@ -36598,7 +37036,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/aliases/{connectionId}/{name}"
                     }
                   },
@@ -36730,7 +37171,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/aliases/{connectionId}/{name}"
                     }
                   },
@@ -36999,7 +37443,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "nodes:read",
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/cluster/{connectionId}"
                     }
                   },
@@ -37191,7 +37639,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/cluster/{connectionId}"
                     }
                   },
@@ -37408,7 +37859,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/cluster/{connectionId}"
                     }
                   },
@@ -37627,7 +38081,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/cluster/{connectionId}/rules"
                     }
                   },
@@ -37848,7 +38305,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/cluster/{connectionId}/rules/{pos}"
                     }
                   },
@@ -37985,7 +38445,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/cluster/{connectionId}/rules/{pos}"
                     }
                   },
@@ -38199,7 +38662,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "nodes:read",
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/groups/{connectionId}"
                     }
                   },
@@ -38348,7 +38815,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/groups/{connectionId}"
                     }
                   },
@@ -38482,7 +38952,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/groups/{connectionId}/{groupName}"
                     }
                   },
@@ -38710,7 +39183,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/groups/{connectionId}/{groupName}/rules"
                     }
                   },
@@ -38935,7 +39411,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/groups/{connectionId}/{groupName}/rules/{pos}"
                     }
                   },
@@ -39076,7 +39555,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/groups/{connectionId}/{groupName}/rules/{pos}"
                     }
                   },
@@ -39228,7 +39710,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "nodes:read",
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/ipsets/{connectionId}"
                     }
                   },
@@ -39377,7 +39863,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/ipsets/{connectionId}"
                     }
                   },
@@ -39511,7 +40000,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/ipsets/{connectionId}/{ipsetName}"
                     }
                   },
@@ -39676,7 +40168,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/ipsets/{connectionId}/{ipsetName}/entries"
                     }
                   },
@@ -39819,7 +40314,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/ipsets/{connectionId}/{ipsetName}/entries/{cidr}"
                     }
                   },
@@ -40097,7 +40595,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "nodes:read",
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/nodes/{connectionId}/{node}"
                     }
                   },
@@ -40298,7 +40800,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/nodes/{connectionId}/{node}"
                     }
                   },
@@ -40524,7 +41029,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/nodes/{connectionId}/{node}"
                     }
                   },
@@ -40752,7 +41260,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/nodes/{connectionId}/{node}/rules"
                     }
                   },
@@ -40982,7 +41493,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/nodes/{connectionId}/{node}/rules/{pos}"
                     }
                   },
@@ -41128,7 +41642,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/nodes/{connectionId}/{node}/rules/{pos}"
                     }
                   },
@@ -41424,7 +41941,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "nodes:read",
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/vms/{connectionId}/{node}/{vmType}/{vmid}"
                     }
                   },
@@ -41678,7 +42199,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/vms/{connectionId}/{node}/{vmType}/{vmid}"
                     }
                   },
@@ -41907,7 +42431,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/vms/{connectionId}/{node}/{vmType}/{vmid}"
                     }
                   },
@@ -42165,7 +42692,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/vms/{connectionId}/{node}/{vmType}/{vmid}/rules/{pos}"
                     }
                   },
@@ -42339,7 +42869,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/vms/{connectionId}/{node}/{vmType}/{vmid}/rules/{pos}"
                     }
                   },
@@ -42524,7 +43057,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "firewall:write"
+                      ],
                       "route": "/api/v1/firewall/vms/{connectionId}/{node}/{vmType}/{vmid}/nic-firewall"
                     }
                   },
@@ -42721,7 +43257,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "tenants:read",
+                    "tenants:write"
+                  ],
                   "route": "/api/v1/tenants"
                 }
               }
@@ -42949,7 +43489,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "tenants:write"
+                      ],
                       "route": "/api/v1/tenants"
                     }
                   },
@@ -43137,7 +43680,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "tenants:read",
+                    "tenants:write"
+                  ],
                   "route": "/api/v1/tenants/{id}"
                 }
               }
@@ -43367,7 +43914,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "tenants:write"
+                      ],
                       "route": "/api/v1/tenants/{id}"
                     }
                   },
@@ -43484,7 +44034,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "tenants:write"
+                      ],
                       "route": "/api/v1/tenants/{id}"
                     }
                   },
@@ -43654,7 +44207,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "tenants:read",
+                    "tenants:write"
+                  ],
                   "route": "/api/v1/tenants/{id}/users"
                 }
               }
@@ -43790,7 +44347,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "tenants:write"
+                      ],
                       "route": "/api/v1/tenants/{id}/users"
                     }
                   },
@@ -43916,7 +44476,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "tenants:write"
+                      ],
                       "route": "/api/v1/tenants/{id}/users"
                     }
                   },
@@ -44283,7 +44846,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "vms:read",
+                    "vdcs:read"
+                  ],
                   "route": "/api/v1/vdcs"
                 }
               }
@@ -44653,7 +45220,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "vdcs:read",
+                    "vdcs:write"
+                  ],
                   "route": "/api/v1/admin/vdcs"
                 }
               }
@@ -45189,7 +45760,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vdcs:write"
+                      ],
                       "route": "/api/v1/admin/vdcs"
                     }
                   },
@@ -45563,7 +46137,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "vdcs:read",
+                    "vdcs:write"
+                  ],
                   "route": "/api/v1/admin/vdcs/{id}"
                 }
               }
@@ -46088,7 +46666,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vdcs:write"
+                      ],
                       "route": "/api/v1/admin/vdcs/{id}"
                     }
                   },
@@ -46210,7 +46791,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vdcs:write"
+                      ],
                       "route": "/api/v1/admin/vdcs/{id}"
                     }
                   },
@@ -46372,7 +46956,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "vdcs:read",
+                    "network:write"
+                  ],
                   "route": "/api/v1/vdcs/{id}/evpn-networks"
                 }
               }
@@ -46549,7 +47137,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "vdcs:read",
+                    "vdcs:write"
+                  ],
                   "route": "/api/v1/admin/evpn-zones"
                 }
               }
@@ -46832,7 +47424,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vdcs:write"
+                      ],
                       "route": "/api/v1/admin/evpn-zones"
                     }
                   },
@@ -47059,7 +47654,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "vdcs:read",
+                    "vdcs:write"
+                  ],
                   "route": "/api/v1/admin/evpn-zones/{id}"
                 }
               }
@@ -47285,7 +47884,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vdcs:write"
+                      ],
                       "route": "/api/v1/admin/evpn-zones/{id}"
                     }
                   },
@@ -47422,7 +48024,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vdcs:write"
+                      ],
                       "route": "/api/v1/admin/evpn-zones/{id}"
                     }
                   },
@@ -47601,7 +48206,11 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vdcs:read",
+                        "vdcs:write"
+                      ],
                       "route": "/api/v1/admin/connections/{id}/storage-policies"
                     }
                   },
@@ -47833,7 +48442,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vdcs:write"
+                      ],
                       "route": "/api/v1/admin/connections/{id}/storage-policies"
                     }
                   },
@@ -48060,7 +48672,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "vms:read",
+                    "vdcs:read"
+                  ],
                   "route": "/api/v1/vdc/moves"
                 }
               }
@@ -48266,7 +48882,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "vms:read",
+                    "vdcs:read"
+                  ],
                   "route": "/api/v1/vdc/moves/{moveId}"
                 }
               }
@@ -48478,7 +49098,10 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "reports:read"
+                  ],
                   "route": "/api/v1/admin/showback"
                 }
               }
@@ -48611,7 +49234,10 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "reports:read"
+                  ],
                   "route": "/api/v1/admin/showback/export"
                 }
               }
@@ -48829,7 +49455,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "rbac:read",
+                    "rbac:write"
+                  ],
                   "route": "/api/v1/rbac/roles"
                 }
               }
@@ -49050,7 +49680,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "rbac:read",
+                    "rbac:write"
+                  ],
                   "route": "/api/v1/rbac/roles/{id}"
                 }
               }
@@ -49222,7 +49856,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "rbac:read",
+                    "rbac:write"
+                  ],
                   "route": "/api/v1/rbac/permissions"
                 }
               }
@@ -49419,7 +50057,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "rbac:read",
+                    "rbac:write"
+                  ],
                   "route": "/api/v1/rbac/assignments"
                 }
               }
@@ -49598,7 +50240,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "rbac:write"
+                      ],
                       "route": "/api/v1/rbac/assignments"
                     }
                   },
@@ -49780,7 +50425,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "rbac:read",
+                    "rbac:write"
+                  ],
                   "route": "/api/v1/rbac/assignments/{id}"
                 }
               }
@@ -49971,7 +50620,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "rbac:write"
+                      ],
                       "route": "/api/v1/rbac/assignments/{id}"
                     }
                   },
@@ -50088,7 +50740,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "rbac:write"
+                      ],
                       "route": "/api/v1/rbac/assignments/{id}"
                     }
                   },
@@ -50283,7 +50938,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "users:read",
+                    "users:write"
+                  ],
                   "route": "/api/v1/users"
                 }
               }
@@ -50473,7 +51132,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "users:write"
+                      ],
                       "route": "/api/v1/users"
                     }
                   },
@@ -50634,7 +51296,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "users:read",
+                    "users:write"
+                  ],
                   "route": "/api/v1/users/{id}"
                 }
               }
@@ -50836,7 +51502,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "users:write"
+                      ],
                       "route": "/api/v1/users/{id}"
                     }
                   },
@@ -50965,7 +51634,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "users:write"
+                      ],
                       "route": "/api/v1/users/{id}"
                     }
                   },
@@ -51198,7 +51870,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vdcs:write"
+                      ],
                       "route": "/api/v1/vdcs/{id}/gpu/quota"
                     }
                   },
@@ -51376,7 +52051,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "vdcs:read",
+                    "vdcs:write"
+                  ],
                   "route": "/api/v1/vdcs/{id}/gpu/quota"
                 }
               }
@@ -51606,7 +52285,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vdcs:write"
+                      ],
                       "route": "/api/v1/admin/connections/{id}/storage-policies/{policyId}"
                     }
                   },
@@ -51743,7 +52425,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vdcs:write"
+                      ],
                       "route": "/api/v1/admin/connections/{id}/storage-policies/{policyId}"
                     }
                   },
@@ -52011,7 +52696,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vdcs:write"
+                      ],
                       "route": "/api/v1/admin/evpn-zones/{id}/members"
                     }
                   },
@@ -52225,7 +52913,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vdcs:write"
+                      ],
                       "route": "/api/v1/admin/evpn-zones/{id}/members"
                     }
                   },
@@ -52381,7 +53072,10 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "network:write"
+                  ],
                   "route": "/api/v1/vdcs/{id}/evpn-networks/{networkId}"
                 }
               }
@@ -52557,7 +53251,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "identity:read",
+                    "identity:write"
+                  ],
                   "route": "/api/v1/service-accounts"
                 }
               }
@@ -52757,7 +53455,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "identity:write"
+                      ],
                       "route": "/api/v1/service-accounts"
                     }
                   },
@@ -52947,7 +53648,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "identity:read",
+                    "identity:write"
+                  ],
                   "route": "/api/v1/service-accounts/{id}"
                 }
               }
@@ -53157,7 +53862,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "identity:write"
+                      ],
                       "route": "/api/v1/service-accounts/{id}"
                     }
                   },
@@ -53282,7 +53990,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "identity:write"
+                      ],
                       "route": "/api/v1/service-accounts/{id}"
                     }
                   },
@@ -53469,7 +54180,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "identity:read",
+                    "identity:write"
+                  ],
                   "route": "/api/v1/service-accounts/{id}/tokens"
                 }
               }
@@ -53706,7 +54421,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "identity:write"
+                      ],
                       "route": "/api/v1/service-accounts/{id}/tokens"
                     }
                   },
@@ -53842,7 +54560,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "identity:write"
+                      ],
                       "route": "/api/v1/service-accounts/{id}/tokens/{tokenId}"
                     }
                   },
@@ -54045,7 +54766,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "identity:write"
+                      ],
                       "route": "/api/v1/service-accounts/{id}/tokens/{tokenId}/rotate"
                     }
                   },
@@ -54267,7 +54991,11 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "identity:read",
+                    "identity:write"
+                  ],
                   "route": "/api/v1/auth/oidc/connections/{tenantId}"
                 }
               }
@@ -54499,7 +55227,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "identity:write"
+                      ],
                       "route": "/api/v1/auth/oidc/connections/{tenantId}"
                     }
                   },
@@ -54616,7 +55347,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "identity:write"
+                      ],
                       "route": "/api/v1/auth/oidc/connections/{tenantId}"
                     }
                   },
@@ -54787,7 +55521,15 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "vms:read",
+                    "vms:power",
+                    "vms:write",
+                    "vms:snapshot",
+                    "vms:migrate",
+                    "vms:delete"
+                  ],
                   "route": "/api/v1/templates/catalog"
                 }
               }
@@ -54957,7 +55699,15 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "vms:read",
+                    "vms:power",
+                    "vms:write",
+                    "vms:snapshot",
+                    "vms:migrate",
+                    "vms:delete"
+                  ],
                   "route": "/api/v1/templates/blueprints"
                 }
               }
@@ -55134,7 +55884,15 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "vms:read",
+                    "vms:power",
+                    "vms:write",
+                    "vms:snapshot",
+                    "vms:migrate",
+                    "vms:delete"
+                  ],
                   "route": "/api/v1/templates/blueprints/{id}"
                 }
               }
@@ -55404,7 +56162,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "vms:write"
+                      ],
                       "route": "/api/v1/templates/deploy"
                     }
                   },
@@ -55586,7 +56347,15 @@
             "content": {
               "application/json": {
                 "example": {
-                  "error": "Route not available to API tokens",
+                  "error": "Token holds none of the required scopes",
+                  "requiredScopes": [
+                    "vms:read",
+                    "vms:power",
+                    "vms:write",
+                    "vms:snapshot",
+                    "vms:migrate",
+                    "vms:delete"
+                  ],
                   "route": "/api/v1/templates/deployments/{id}"
                 }
               }
@@ -55747,7 +56516,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters"
                     }
                   },
@@ -55956,7 +56730,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}"
                     }
                   },
@@ -56087,7 +56866,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}"
                     }
                   },
@@ -56275,7 +57057,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/resources"
                     }
                   },
@@ -56436,7 +57223,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/events"
                     }
                   },
@@ -56787,7 +57579,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/workers"
                     }
                   },
@@ -56959,7 +57756,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/workers"
                     }
                   },
@@ -57115,7 +57915,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/upgrade"
                     }
                   },
@@ -57253,7 +58058,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/upgrade"
                     }
                   },
@@ -57421,7 +58229,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/actions"
                     }
                   },
@@ -57564,7 +58375,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/nodes/{node}/cordon"
                     }
                   },
@@ -57742,7 +58556,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/nodes/{node}/drain"
                     }
                   },
@@ -57926,7 +58743,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/custom-resources"
                     }
                   },
@@ -58135,7 +58957,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/manifest"
                     }
                   },
@@ -58330,7 +59155,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/namespaces"
                     }
                   },
@@ -58581,7 +59409,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/namespaces/{name}"
                     }
                   },
@@ -58771,7 +59604,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/namespaces/{name}"
                     }
                   },
@@ -58893,7 +59729,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/namespaces/{name}"
                     }
                   },
@@ -59046,7 +59885,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/pull-secrets"
                     }
                   },
@@ -59185,7 +60027,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/pull-secrets"
                     }
                   },
@@ -59359,7 +60204,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/helm/releases"
                     }
                   },
@@ -59589,7 +60439,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/helm/releases"
                     }
                   },
@@ -59770,7 +60623,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/helm/releases/{namespace}/{name}"
                     }
                   },
@@ -59990,7 +60848,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/helm/releases/{namespace}/{name}/revisions/{revision}"
                     }
                   },
@@ -60198,7 +61061,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/helm/releases/{namespace}/{name}/rollback"
                     }
                   },
@@ -60403,7 +61269,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/helm/releases/{namespace}/{name}/uninstall"
                     }
                   },
@@ -60643,7 +61512,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/helm/releases/{namespace}/{name}/upgrade"
                     }
                   },
@@ -60802,7 +61674,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/helm/releases/{namespace}/{name}/source"
                     }
                   },
@@ -61003,7 +61880,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/helm/releases/{namespace}/{name}/proxmox"
                     }
                   },
@@ -61229,7 +62111,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/helm/releases/{namespace}/{name}/progress"
                     }
                   },
@@ -61410,7 +62297,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/helm/operations/{opId}"
                     }
                   },
@@ -61651,7 +62543,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/helm/catalog/search"
                     }
                   },
@@ -61905,7 +62802,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/helm/catalog/package"
                     }
                   },
@@ -62103,7 +63005,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/helm/chart/inspect"
                     }
                   },
@@ -62356,7 +63261,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/gitops"
                     }
                   },
@@ -62694,7 +63604,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/gitops/{kind}/{namespace}/{name}"
                     }
                   },
@@ -62863,7 +63778,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/gitops/{kind}/{namespace}/{name}"
                     }
                   },
@@ -62997,7 +63915,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/integrations"
                     }
                   },
@@ -63164,7 +64087,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/node-vms"
                     }
                   },
@@ -63312,7 +64240,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/certificates"
                     }
                   },
@@ -63623,7 +64556,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/applications"
                     }
                   },
@@ -63794,7 +64732,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/vulnerabilities"
                     }
                   },
@@ -64020,7 +64963,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/vulnerabilities/{namespace}/{name}"
                     }
                   },
@@ -64255,7 +65203,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/costs"
                     }
                   },
@@ -64638,7 +65591,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/traffic"
                     }
                   },
@@ -64845,7 +65803,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/traffic/policy"
                     }
                   },
@@ -64991,7 +65954,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/traffic/policy"
                     }
                   },
@@ -65126,7 +66092,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/traffic/policy"
                     }
                   },
@@ -65316,7 +66285,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/costs/rates"
                     }
                   },
@@ -65562,7 +66536,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/costs/rates"
                     }
                   },
@@ -65679,7 +66656,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/clusters/{id}/costs/rates"
                     }
                   },
@@ -65866,7 +66846,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/registries"
                     }
                   },
@@ -66111,7 +67096,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/registries"
                     }
                   },
@@ -66368,7 +67356,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/registries/{id}"
                     }
                   },
@@ -66481,7 +67472,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/registries/{id}"
                     }
                   },
@@ -66673,7 +67667,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:write"
+                      ],
                       "route": "/api/v1/k8s/registries/{id}/check"
                     }
                   },
@@ -66817,7 +67814,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/registries/{id}/repositories"
                     }
                   },
@@ -66968,7 +67970,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/registries/{id}/tags"
                     }
                   },
@@ -67145,7 +68152,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/registries/{id}/pull-secrets"
                     }
                   },
@@ -67345,7 +68357,12 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:read",
+                        "k8s:write",
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/registries/{id}/usage"
                     }
                   },
@@ -67631,7 +68648,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/provision"
                     }
                   },
@@ -67931,7 +68951,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/provision/{runId}"
                     }
                   },
@@ -68074,7 +69097,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/provision/{runId}/logs"
                     }
                   },
@@ -68196,7 +69222,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "k8s:provision"
+                      ],
                       "route": "/api/v1/k8s/clusters/provision/{runId}/register"
                     }
                   },

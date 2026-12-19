@@ -228,11 +228,11 @@ describe('withPublicApiGuard', () => {
     const guarded = withPublicApiGuard('vms-list', okHandler)
     const res = await guarded(new Request('http://t/_'), {})
     expect(res.status).toBe(403)
-    expect(await res.json()).toEqual({ error: 'Route not available to API tokens', route: '/api/v1/vms' })
+    expect(await res.json()).toEqual({ error: 'Token holds none of the required scopes', requiredScopes: ['vms:read'], route: '/api/v1/vms' })
     const rows = await prismaTest.auditLog.findMany({ where: { action: 'apitoken.denied' } })
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ apiTokenId: id, tenantId: 'tenant-msp', userId: null })
-    expect((rows[0].details as any).reason).toBe('Route not available to API tokens')
+    expect((rows[0].details as any).reason).toBe('Token holds none of the required scopes')
   })
 
   it('an invalid token stays unattributed in the denial audit', async () => {

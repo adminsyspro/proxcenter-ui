@@ -3298,6 +3298,46 @@
       "inactiveAfterAdd": "El almacenamiento se añadió, pero Proxmox lo indica inactivo en: {nodes}.",
       "inactiveLvmMultipath": "Un LVM sobre un LUN alcanzado por varias rutas queda inactivo mientras multipath no funcione en los nodos.",
       "unverifiedAfterAdd": "El almacenamiento se añadió; no se pudo leer su estado en: {nodes}."
+    },
+    "ociPull": {
+      "open": "Obtener de un registro OCI",
+      "title": "Obtener de un registro OCI",
+      "reference": "Referencia",
+      "referenceHelp": "Repositorio de la imagen, por ejemplo nginx, docker.io/library/alpine o registry.example.com:5000/equipo/app",
+      "invalidReference": "Introduzca un repositorio sin su etiqueta, como nginx o registry.example.com/equipo/app",
+      "queryTags": "Consultar etiquetas",
+      "tag": "Etiqueta",
+      "tagPlaceholder": "por ejemplo latest",
+      "tagHelp": "Escriba una etiqueta o consulte las etiquetas del repositorio",
+      "tagsFound": "{count, plural, one {# etiqueta encontrada} other {# etiquetas encontradas}}",
+      "noTags": "No se encontró ninguna etiqueta para este repositorio",
+      "invalidTag": "Introduzca una etiqueta válida",
+      "filename": "Nombre de archivo",
+      "filenameHelp": "Por defecto, el nombre de la imagen y su etiqueta; Proxmox normaliza el nombre",
+      "invalidFilename": "Solo letras, dígitos, puntos, guiones, signos más y guiones bajos",
+      "target": "El nodo {node} obtiene la imagen en el almacenamiento {storage}",
+      "pull": "Obtener",
+      "started": "Obteniendo la imagen en el nodo {node}. Puede cerrar esta ventana: la obtención continúa, sígala en la barra de tareas.",
+      "done": "Imagen obtenida: la plantilla ya está en este almacenamiento.",
+      "failed": "La obtención falló: {reason}"
+    },
+    "detail": {
+      "contentTypes": "Tipos de contenido",
+      "pool": "Pool",
+      "monitorHost": "Hosts monitor",
+      "downloadTemplate": "Descargar una plantilla del repositorio",
+      "sortBySize": "Ordenar por tamaño",
+      "search": "Buscar...",
+      "upload": "Subir",
+      "noResults": "Sin resultados",
+      "delete": "Eliminar",
+      "deleteTitle": "Eliminar archivo",
+      "deleteConfirm": "¿Seguro que desea eliminar <strong>{name}</strong>?",
+      "deleteSize": "Tamaño: {size}",
+      "deleteAttached": "Este volumen puede estar conectado a una VM o a un contenedor. Eliminarlo podría causar pérdida de datos.",
+      "deleteAttachedGuest": "Este volumen puede estar conectado a una VM o a un contenedor ({vmid}). Eliminarlo podría causar pérdida de datos.",
+      "cancel": "Cancelar",
+      "deleting": "Eliminando..."
     }
   },
   "backups": {
@@ -6966,7 +7006,8 @@
       "aptupdate": "Actualización APT",
       "startall": "Iniciar todo",
       "stopall": "Detener todo",
-      "migrateall": "Migrar todo"
+      "migrateall": "Migrar todo",
+      "ociregistrypull": "Obtención de imagen OCI"
     },
     "detail": {
       "node": "Nodo",

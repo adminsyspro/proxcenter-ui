@@ -3298,6 +3298,46 @@
       "inactiveAfterAdd": "Der Speicher wurde hinzugefügt, aber Proxmox meldet ihn als inaktiv auf: {nodes}.",
       "inactiveLvmMultipath": "Ein LVM auf einer über mehrere Pfade erreichten LUN bleibt inaktiv, bis Multipath auf den Knoten läuft.",
       "unverifiedAfterAdd": "Der Speicher wurde hinzugefügt; sein Zustand konnte nicht gelesen werden auf: {nodes}."
+    },
+    "ociPull": {
+      "open": "Aus OCI-Registry abrufen",
+      "title": "Aus OCI-Registry abrufen",
+      "reference": "Referenz",
+      "referenceHelp": "Image-Repository, z. B. nginx, docker.io/library/alpine oder registry.example.com:5000/team/app",
+      "invalidReference": "Geben Sie ein Repository ohne Tag ein, z. B. nginx oder registry.example.com/team/app",
+      "queryTags": "Tags abfragen",
+      "tag": "Tag",
+      "tagPlaceholder": "zum Beispiel latest",
+      "tagHelp": "Geben Sie einen Tag ein oder fragen Sie die Tags des Repositorys ab",
+      "tagsFound": "{count, plural, one {# Tag gefunden} other {# Tags gefunden}}",
+      "noTags": "Kein Tag für dieses Repository gefunden",
+      "invalidTag": "Geben Sie einen gültigen Tag ein",
+      "filename": "Dateiname",
+      "filenameHelp": "Standardmäßig der Image-Name und sein Tag; Proxmox normalisiert den Namen",
+      "invalidFilename": "Nur Buchstaben, Ziffern, Punkte, Bindestriche, Pluszeichen und Unterstriche",
+      "target": "Knoten {node} lädt das Image in den Speicher {storage}",
+      "pull": "Abrufen",
+      "started": "Das Image wird auf Knoten {node} abgerufen. Sie können dieses Fenster schließen: der Abruf läuft weiter, verfolgen Sie ihn in der Aufgabenleiste.",
+      "done": "Image abgerufen: die Vorlage liegt jetzt in diesem Speicher.",
+      "failed": "Der Abruf ist fehlgeschlagen: {reason}"
+    },
+    "detail": {
+      "contentTypes": "Inhaltstypen",
+      "pool": "Pool",
+      "monitorHost": "Monitor-Hosts",
+      "downloadTemplate": "Vorlage aus dem Repository herunterladen",
+      "sortBySize": "Nach Größe sortieren",
+      "search": "Suchen...",
+      "upload": "Hochladen",
+      "noResults": "Keine Ergebnisse",
+      "delete": "Löschen",
+      "deleteTitle": "Datei löschen",
+      "deleteConfirm": "Möchten Sie <strong>{name}</strong> wirklich löschen?",
+      "deleteSize": "Größe: {size}",
+      "deleteAttached": "Dieses Volume ist möglicherweise an eine VM oder einen Container angehängt. Das Löschen kann zu Datenverlust führen.",
+      "deleteAttachedGuest": "Dieses Volume ist möglicherweise an eine VM oder einen Container angehängt ({vmid}). Das Löschen kann zu Datenverlust führen.",
+      "cancel": "Abbrechen",
+      "deleting": "Wird gelöscht..."
     }
   },
   "backups": {
@@ -6966,7 +7006,8 @@
       "aptupdate": "APT aktualisieren",
       "startall": "Alle starten",
       "stopall": "Alle stoppen",
-      "migrateall": "Alle migrieren"
+      "migrateall": "Alle migrieren",
+      "ociregistrypull": "OCI-Image abrufen"
     },
     "detail": {
       "node": "Node",

@@ -3298,6 +3298,46 @@
       "inactiveAfterAdd": "스토리지가 추가되었지만 Proxmox가 다음 노드에서 비활성으로 보고합니다: {nodes}.",
       "inactiveLvmMultipath": "여러 경로로 연결된 LUN 위의 LVM은 노드에서 멀티패스가 실행될 때까지 비활성 상태로 남습니다.",
       "unverifiedAfterAdd": "스토리지가 추가되었지만 다음 노드에서 상태를 읽을 수 없습니다: {nodes}."
+    },
+    "ociPull": {
+      "open": "OCI 레지스트리에서 가져오기",
+      "title": "OCI 레지스트리에서 가져오기",
+      "reference": "참조",
+      "referenceHelp": "이미지 저장소, 예: nginx, docker.io/library/alpine 또는 registry.example.com:5000/team/app",
+      "invalidReference": "태그 없이 저장소를 입력하세요. 예: nginx 또는 registry.example.com/team/app",
+      "queryTags": "태그 조회",
+      "tag": "태그",
+      "tagPlaceholder": "예: latest",
+      "tagHelp": "태그를 입력하거나 저장소의 태그를 조회하세요",
+      "tagsFound": "{count}개의 태그를 찾았습니다",
+      "noTags": "이 저장소에서 태그를 찾지 못했습니다",
+      "invalidTag": "유효한 태그를 입력하세요",
+      "filename": "파일 이름",
+      "filenameHelp": "기본값은 이미지 이름과 태그이며 Proxmox가 이름을 정규화합니다",
+      "invalidFilename": "문자, 숫자, 점, 하이픈, 더하기 기호, 밑줄만 사용하세요",
+      "target": "노드 {node}이(가) 이미지를 스토리지 {storage}(으)로 가져옵니다",
+      "pull": "가져오기",
+      "started": "노드 {node}에서 이미지를 가져오는 중입니다. 이 창을 닫아도 가져오기는 계속되며 작업 표시줄에서 확인할 수 있습니다.",
+      "done": "이미지를 가져왔습니다. 템플릿이 이제 이 스토리지에 있습니다.",
+      "failed": "가져오기에 실패했습니다: {reason}"
+    },
+    "detail": {
+      "contentTypes": "콘텐츠 유형",
+      "pool": "풀",
+      "monitorHost": "모니터 호스트",
+      "downloadTemplate": "저장소에서 템플릿 다운로드",
+      "sortBySize": "크기순 정렬",
+      "search": "검색...",
+      "upload": "업로드",
+      "noResults": "결과 없음",
+      "delete": "삭제",
+      "deleteTitle": "파일 삭제",
+      "deleteConfirm": "<strong>{name}</strong>을(를) 삭제하시겠습니까?",
+      "deleteSize": "크기: {size}",
+      "deleteAttached": "이 볼륨은 VM 또는 컨테이너에 연결되어 있을 수 있습니다. 삭제하면 데이터가 손실될 수 있습니다.",
+      "deleteAttachedGuest": "이 볼륨은 VM 또는 컨테이너({vmid})에 연결되어 있을 수 있습니다. 삭제하면 데이터가 손실될 수 있습니다.",
+      "cancel": "취소",
+      "deleting": "삭제 중..."
     }
   },
   "backups": {
@@ -6966,7 +7006,8 @@
       "aptupdate": "APT 업데이트",
       "startall": "전체 시작",
       "stopall": "전체 중지",
-      "migrateall": "전체 마이그레이션"
+      "migrateall": "전체 마이그레이션",
+      "ociregistrypull": "OCI 이미지 가져오기"
     },
     "detail": {
       "node": "노드",

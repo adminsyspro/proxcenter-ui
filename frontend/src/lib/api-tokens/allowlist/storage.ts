@@ -128,6 +128,30 @@ export const STORAGE_ENTRIES: AllowlistEntry[] = [
     responseSchemaRef: "StorageTaskResponse",
   }),
   storageEntry({
+    id: "storage-oci-tags",
+    method: "GET",
+    file: `${NODE_STORAGE_FILE}/oci-tags`,
+    pattern: `${NODE_STORAGE}/oci-tags`,
+    requiredScopes: ["storage:write"],
+    queryParams: [{ name: "reference", description: "OCI repository without a tag, e.g. nginx or registry.example.com:5000/team/app", required: true }],
+    summary: "Tags of an OCI repository",
+    description:
+      "The tags of the OCI repository `reference`, read by {node} from the registry, to choose the image to pull into {storage}. Needs storage.upload on the storage, Proxmox VE 9.1 or later on the node (else 501) and Sys.AccessNetwork on the node for the Proxmox token of the connection. Not available to a vDC tenant token: the node would reach the registry from the provider network.",
+    responseSchemaRef: "OciTagsResponse",
+  }),
+  storageEntry({
+    id: "storage-oci-pull",
+    method: "POST",
+    file: `${NODE_STORAGE_FILE}/oci-pull`,
+    pattern: `${NODE_STORAGE}/oci-pull`,
+    requiredScopes: ["storage:write"],
+    summary: "Pull an OCI image into a storage",
+    description:
+      "Has {node} pull the OCI image `reference` (`repository:tag`) into {storage} as a container template, from which a container is then created. Needs storage.upload on the storage and Proxmox VE 9.1 or later on the node (else 501). The Proxmox token of the connection needs Datastore.AllocateTemplate on the storage and Sys.AccessNetwork on the node. Not available to a vDC tenant token: the node would reach the registry from the provider network.",
+    requestSchemaRef: "OciPullRequest",
+    responseSchemaRef: "StorageTaskResponse",
+  }),
+  storageEntry({
     id: "aplinfo-list",
     method: "GET",
     file: "connections/[id]/nodes/[node]/aplinfo",

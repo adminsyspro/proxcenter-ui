@@ -121,6 +121,9 @@ const DENIED_FILES = [
   "[id]/nodes/[node]/replication/[jobId]/route.ts",
   "[id]/nodes/[node]/replication/[jobId]/schedule_now/route.ts",
   "[id]/nodes/[node]/report/route.ts",
+  // OCI registry (Proxmox VE 9.1): the node reaches any registry host from the provider network.
+  "[id]/nodes/[node]/storage/[storage]/oci-pull/route.ts",
+  "[id]/nodes/[node]/storage/[storage]/oci-tags/route.ts",
   "[id]/nodes/[node]/sensors/route.ts",
   "[id]/nodes/[node]/subscription/route.ts",
   "[id]/nodes/[node]/syslog/route.ts",

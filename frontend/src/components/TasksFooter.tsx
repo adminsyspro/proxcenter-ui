@@ -137,6 +137,7 @@ const TASK_TYPE_KEYS: Record<string, string> = {
   spiceshell: 'tasks.types.spiceshell',
   imgcopy: 'tasks.types.imgcopy',
   download: 'tasks.types.download',
+  ociregistrypull: 'tasks.types.ociregistrypull',
   aptupdate: 'tasks.types.aptupdate',
   startall: 'tasks.types.startall',
   stopall: 'tasks.types.stopall',

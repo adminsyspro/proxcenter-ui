@@ -6,11 +6,14 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  IconButton,
+  InputAdornment,
   MenuItem,
   Select,
   Table,
@@ -19,8 +22,13 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TextField,
   Typography,
 } from '@mui/material'
+
+import GuestOsLogo from '@/components/ui/GuestOsLogo'
+import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
+import { getGuestOsLogo } from '@/lib/utils/osIcons'
 
 type AplTemplate = {
   template: string
@@ -44,21 +52,6 @@ type TemplateDownloadDialogProps = {
   node: string
   storage: string
   onDownloaded: () => void
-}
-
-const osIcon = (os: string) => {
-  const l = (os || '').toLowerCase()
-  if (l.includes('debian') || l.includes('devuan')) return '/images/os/debian.svg'
-  if (l.includes('ubuntu')) return '/images/os/ubuntu.svg'
-  if (l.includes('alpine')) return '/images/os/alpine.svg'
-  if (l.includes('centos') || l.includes('rocky') || l.includes('alma')) return '/images/os/centos.svg'
-  if (l.includes('fedora')) return '/images/os/fedora.svg'
-  if (l.includes('arch')) return '/images/os/arch.svg'
-  if (l.includes('gentoo')) return '/images/os/linux.svg'
-  if (l.includes('opensuse') || l.includes('suse')) return '/images/os/suse.svg'
-  if (l.includes('redhat') || l.includes('rhel')) return '/images/os/redhat.svg'
-  if (l.includes('freebsd')) return '/images/os/freebsd.svg'
-  return null
 }
 
 export default function TemplateDownloadDialog({ open, onClose, connId, node, storage, onDownloaded }: TemplateDownloadDialogProps) {
@@ -138,38 +131,35 @@ export default function TemplateDownloadDialog({ open, onClose, connId, node, st
       <DialogContent sx={{ p: 0 }}>
         {/* Filters bar */}
         <Box sx={{ px: 2, py: 1.5, display: 'flex', gap: 1.5, alignItems: 'center', borderBottom: '1px solid', borderColor: 'divider' }}>
-          <Box sx={{
-            display: 'flex', alignItems: 'center', gap: 0.5, flex: 1,
-            border: '1px solid', borderColor: 'divider', borderRadius: 1, px: 1.5, py: 0.5,
-          }}>
-            <i className="ri-search-line" style={{ fontSize: 14, opacity: 0.4 }} />
-            <input
-              type="text"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Search templates..."
-              style={{
-                border: 'none', outline: 'none', background: 'transparent',
-                fontSize: 13, width: '100%', color: 'inherit',
-                fontFamily: 'Inter, sans-serif',
-              }}
-            />
-            {search && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => setSearch('')}
-                style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 0, display: 'inline-flex', color: 'inherit' }}
-              >
-                <i className="ri-close-line" style={{ fontSize: 14, opacity: 0.4 }} />
-              </button>
-            )}
-          </Box>
+          <TextField
+            size="small"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Search templates..."
+            sx={{ flex: 1 }}
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <i className="ri-search-line" style={{ fontSize: 16, opacity: 0.5 }} />
+                  </InputAdornment>
+                ),
+                endAdornment: search ? (
+                  <InputAdornment position="end">
+                    <IconButton size="small" aria-label="Clear search" onClick={() => setSearch('')} edge="end">
+                      <i className="ri-close-line" style={{ fontSize: 16 }} />
+                    </IconButton>
+                  </InputAdornment>
+                ) : undefined,
+              },
+            }}
+          />
           <Select
             size="small"
             value={sectionFilter}
             onChange={e => setSectionFilter(e.target.value)}
-            sx={{ minWidth: 140, fontSize: 13 }}
+            // A small Select is 2 px taller than a small field: same height as the search.
+            sx={{ minWidth: 160, ...SMALL_SELECT_SX }}
           >
             <MenuItem value="all">All sections</MenuItem>
             {sections.map(s => (
@@ -203,18 +193,24 @@ export default function TemplateDownloadDialog({ open, onClose, connId, node, st
               </TableHead>
               <TableBody>
                 {filtered.map(tpl => {
-                  const icon = osIcon(tpl.os)
                   const isDownloading = downloading === tpl.template
                   return (
                     <TableRow key={tpl.template} hover sx={{ '&:last-child td': { border: 0 } }}>
                       <TableCell sx={{ pr: 0 }}>
-                        {icon
-                          ? <img src={icon} alt="" width={20} height={20} style={{ display: 'block' }} />
+                        {/* Brand logos in colour, the monochrome ones tinted for the theme. */}
+                        {getGuestOsLogo(tpl.os)
+                          ? <GuestOsLogo guestOs={tpl.os} size={20} />
                           : <i className="ri-terminal-box-line" style={{ fontSize: 18, opacity: 0.4 }} />
                         }
                       </TableCell>
                       <TableCell>
-                        <Typography variant="body2" fontWeight={600} sx={{ fontSize: 13 }}>{tpl.package}</Typography>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                          <Typography variant="body2" fontWeight={600} sx={{ fontSize: 13 }}>{tpl.package}</Typography>
+                          {/* The repository lists a package once per architecture (amd64, arm64). */}
+                          {tpl.architecture && (
+                            <Chip label={tpl.architecture} size="small" variant="outlined" sx={{ height: 18, fontSize: 10, '& .MuiChip-label': { px: 0.75 } }} />
+                          )}
+                        </Box>
                         <Typography variant="caption" sx={{ opacity: 0.5, fontSize: 10 }}>{tpl.os}</Typography>
                       </TableCell>
                       <TableCell>
@@ -223,7 +219,7 @@ export default function TemplateDownloadDialog({ open, onClose, connId, node, st
                         </Typography>
                       </TableCell>
                       <TableCell>
-                        <Typography variant="caption" sx={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 11 }}>
+                        <Typography variant="caption" sx={{ fontSize: 11 }}>
                           {tpl.version}
                         </Typography>
                       </TableCell>

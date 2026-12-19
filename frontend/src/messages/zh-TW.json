@@ -3298,6 +3298,46 @@
       "inactiveAfterAdd": "已新增儲存空間，但 Proxmox 回報其在以下節點上未處於作用中狀態：{nodes}。",
       "inactiveLvmMultipath": "建置於透過多條路徑存取之 LUN 上的 LVM，在節點上執行 Multipath 之前將保持非作用中狀態。",
       "unverifiedAfterAdd": "已新增儲存空間；無法讀取其在以下節點上的狀態：{nodes}。"
+    },
+    "ociPull": {
+      "open": "從 OCI 映像倉庫拉取",
+      "title": "從 OCI 映像倉庫拉取",
+      "reference": "參照",
+      "referenceHelp": "映像倉庫，例如 nginx、docker.io/library/alpine 或 registry.example.com:5000/team/app",
+      "invalidReference": "請輸入不含標籤的倉庫，例如 nginx 或 registry.example.com/team/app",
+      "queryTags": "查詢標籤",
+      "tag": "標籤",
+      "tagPlaceholder": "例如 latest",
+      "tagHelp": "輸入標籤或查詢倉庫的標籤",
+      "tagsFound": "找到 {count} 個標籤",
+      "noTags": "此倉庫找不到標籤",
+      "invalidTag": "請輸入有效的標籤",
+      "filename": "檔案名稱",
+      "filenameHelp": "預設為映像名稱和標籤，Proxmox 會正規化名稱",
+      "invalidFilename": "只能使用字母、數字、點、連字號、加號和底線",
+      "target": "節點 {node} 將映像拉取到儲存區 {storage}",
+      "pull": "拉取",
+      "started": "正在節點 {node} 上拉取映像。可以關閉此視窗：拉取會繼續，可在工作列中追蹤。",
+      "done": "映像已拉取：範本現在位於此儲存區。",
+      "failed": "拉取失敗：{reason}"
+    },
+    "detail": {
+      "contentTypes": "內容類型",
+      "pool": "集區",
+      "monitorHost": "監視器主機",
+      "downloadTemplate": "從倉庫下載範本",
+      "sortBySize": "依大小排序",
+      "search": "搜尋...",
+      "upload": "上傳",
+      "noResults": "沒有結果",
+      "delete": "刪除",
+      "deleteTitle": "刪除檔案",
+      "deleteConfirm": "確定要刪除 <strong>{name}</strong> 嗎？",
+      "deleteSize": "大小：{size}",
+      "deleteAttached": "此磁碟區可能已掛載到虛擬機或容器。刪除它可能導致資料遺失。",
+      "deleteAttachedGuest": "此磁碟區可能已掛載到虛擬機或容器（{vmid}）。刪除它可能導致資料遺失。",
+      "cancel": "取消",
+      "deleting": "正在刪除..."
     }
   },
   "backups": {
@@ -6966,7 +7006,8 @@
       "aptupdate": "APT 更新",
       "startall": "全部啟動",
       "stopall": "全部停止",
-      "migrateall": "全部移轉"
+      "migrateall": "全部移轉",
+      "ociregistrypull": "拉取 OCI 映像"
     },
     "detail": {
       "node": "節點",

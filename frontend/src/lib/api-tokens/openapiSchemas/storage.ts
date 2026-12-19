@@ -83,6 +83,14 @@ export const STORAGE_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = 
       checksumAlgorithm: { type: "string", enum: ["sha256", "sha384", "sha512"], description: "Algorithm of checksum" },
     },
   },
+  OciPullRequest: {
+    type: "object",
+    required: ["reference"],
+    properties: {
+      reference: { type: "string", description: "Image to pull with its tag: `repository:tag`, e.g. nginx:latest or registry.example.com:5000/team/app:1.2" },
+      filename: { type: "string", description: "Target file name on the storage; Proxmox derives one from the reference when absent and normalizes it" },
+    },
+  },
   AplinfoDownloadRequest: {
     type: "object",
     required: ["storage", "template"],
@@ -216,6 +224,10 @@ export const STORAGE_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> =
     },
   },
   StorageTaskResponse: taskStarted({ success: { type: "boolean" } }),
+  OciTagsResponse: {
+    type: "object",
+    properties: { data: { ...STRINGS, description: "Tags of the repository, as the registry lists them" } },
+  },
   AplinfoResponse: {
     type: "object",
     properties: { data: { type: "array", items: { type: "object", description: "Proxmox template entry (template, package, os, version, headline...)", additionalProperties: true } } },

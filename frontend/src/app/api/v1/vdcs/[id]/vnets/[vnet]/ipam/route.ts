@@ -4,6 +4,7 @@ import { PERMISSIONS } from "@/lib/rbac"
 import type { Principal } from "@/lib/auth/principal"
 import { checkVnetReadForCaller, resolveVnetTenant } from "@/lib/vdc/vnetPermission"
 import { prisma } from "@/lib/db/prisma"
+import { pickVnetByRef, vnetRefFilter } from "@/lib/vdc/vnetRef"
 import { listAllocationsForSubnet } from "@/lib/vdc/ipam"
 import { parseCidr } from "@/lib/vdc/network"
 import { getConnectionById } from "@/lib/connections/getConnection"
@@ -12,20 +13,20 @@ import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 
 export const runtime = "nodejs"
 
-// GET /api/v1/vdcs/{id}/vnets/{displayName}/ipam
+// GET /api/v1/vdcs/{id}/vnets/{vnet}/ipam
 //
 // Lists every IPAM allocation tied to the VNet's subnet, plus a small
 // usage summary so the panel can show "X / Y allocated" without a second
 // round-trip. Tenant-scoped (the JOIN on tenant_id keeps tenants from
 // peeking at other vDCs).
-type RouteContext = { params: Promise<{ id: string; pveName: string }> | { id: string; pveName: string }; principal?: Principal }
+type RouteContext = { params: Promise<{ id: string; vnet: string }> | { id: string; vnet: string }; principal?: Principal }
 
 async function handleGet(_req: Request, ctx: RouteContext) {
   try {
     const params = await Promise.resolve(ctx.params)
     const vdcId = (params as any)?.id
-    const displayName = (params as any)?.pveName
-    if (!vdcId || !displayName) {
+    const ref = (params as any)?.vnet
+    if (!vdcId || !ref) {
       return NextResponse.json({ error: "Missing params" }, { status: 400 })
     }
 
@@ -36,14 +37,18 @@ async function handleGet(_req: Request, ctx: RouteContext) {
 
     // Resolve the VNet → subnet, scoped to the tenant the caller acts in. We pull
     // both rows in one query so we can fail-fast on a missing/foreign vDC.
-    const vnetRow = await prisma.vdcVnet.findFirst({
-      where: { vdcId, displayName, vdc: { tenantId } },
+    const vnetRows = await prisma.vdcVnet.findMany({
+      where: { vdcId, vdc: { tenantId }, ...vnetRefFilter(ref) },
       select: {
+        id: true,
+        displayName: true,
+        pveName: true,
         subnet: { select: { id: true, cidr: true, gateway: true } },
         vdc: { select: { connectionId: true } },
         tenantNetworkMember: { select: { tenantNetwork: { select: { subnet: { select: { id: true } } } } } },
       },
     })
+    const vnetRow = pickVnetByRef(vnetRows, ref)
     if (!vnetRow || !vnetRow.subnet) return NextResponse.json({ error: "VNet not found" }, { status: 404 })
 
     const row = {

@@ -15,19 +15,20 @@ import { generatePveMacAddress } from "@/lib/vdc/sdn"
 import { parseCidr, ipToInt, intToIp } from "@/lib/vdc/network"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { prisma } from "@/lib/db/prisma"
+import { pickVnetByRef, vnetRefFilter } from "@/lib/vdc/vnetRef"
 import { resolveScopeTenant } from "@/lib/vdc/providerTarget"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 
 export const runtime = "nodejs"
 
-type RouteContext = { params: Promise<{ id: string; pveName: string }> | { id: string; pveName: string }; principal?: Principal }
+type RouteContext = { params: Promise<{ id: string; vnet: string }> | { id: string; vnet: string }; principal?: Principal }
 
 async function handleGet(req: Request, ctx: RouteContext) {
   try {
     const params = await Promise.resolve(ctx.params)
     const vdcId = (params as any)?.id
-    const displayName = (params as any)?.pveName
-    if (!vdcId || !displayName) {
+    const ref = (params as any)?.vnet
+    if (!vdcId || !ref) {
       return NextResponse.json({ error: "Missing params" }, { status: 400 })
     }
 
@@ -42,16 +43,20 @@ async function handleGet(req: Request, ctx: RouteContext) {
       return NextResponse.json({ error: "VNet not found" }, { status: 404 })
     }
     const tenantId = scopeTenant.tenantId
+    if (!tenantId) return NextResponse.json({ error: "VNet not found" }, { status: 404 })
 
-    const vnetRow = await prisma.vdcVnet.findFirst({
-      where: { vdcId, displayName, vdc: { tenantId } },
+    const vnetRows = await prisma.vdcVnet.findMany({
+      where: { vdcId, vdc: { tenantId }, ...vnetRefFilter(ref) },
       select: {
+        id: true,
+        displayName: true,
         pveName: true,
         subnet: { select: { id: true, cidr: true, gateway: true, dnsServers: true } },
         vdc: { select: { connectionId: true, pvePoolName: true } },
         tenantNetworkMember: { select: { tenantNetwork: { select: { subnet: { select: { id: true } } } } } },
       },
     })
+    const vnetRow = pickVnetByRef(vnetRows, ref)
     if (!vnetRow || !vnetRow.subnet) return NextResponse.json({ error: "VNet not found" }, { status: 404 })
 
     const row = {

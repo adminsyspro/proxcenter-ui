@@ -219,6 +219,18 @@ describe('createVnetForTenant (VXLAN)', () => {
     expect(await prismaTest.sdnVlanZone.count()).toBe(0)
   })
 
+  it("refuses a display name equal to another VNet's Proxmox name, which would shadow it in the {vnet} routes", async () => {
+    await seedVdc({ tenantId: 'tenant-a', sdnZoneName: 'zacme' })
+    const lan = await createVnetForTenant({ vdcId: 'vdc-1', tenantId: 'tenant-a', displayName: 'lan', subnet: SUBNET, createdBy: null })
+
+    await expect(createVnetForTenant({
+      vdcId: 'vdc-1', tenantId: 'tenant-a', displayName: lan.pveName,
+      subnet: { ...SUBNET, cidr: '10.43.0.0/24', gateway: '10.43.0.1' }, createdBy: null,
+    })).rejects.toThrow(`VNet "${lan.pveName}" already exists in this vDC`)
+
+    expect(pveCalls('POST', '/cluster/sdn/vnets')).toHaveLength(1)
+  })
+
   it('refuses a VXLAN VNet on a vDC without an SDN zone', async () => {
     await seedVdc({ tenantId: 'tenant-a', sdnZoneName: null })
 

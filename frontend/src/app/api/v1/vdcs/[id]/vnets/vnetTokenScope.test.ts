@@ -19,7 +19,7 @@ const h = vi.hoisted(() => ({
   creator: vi.fn<(...a: any[]) => Promise<boolean>>(),
   audit: vi.fn<(...a: any[]) => Promise<string>>(),
   vdcFindUnique: vi.fn<(...a: any[]) => Promise<any>>(),
-  vnetFindFirst: vi.fn<(...a: any[]) => Promise<any>>(),
+  vnetFindMany: vi.fn<(...a: any[]) => Promise<any>>(),
   listVnets: vi.fn<(...a: any[]) => Promise<any[]>>(),
   createVnet: vi.fn<(...a: any[]) => Promise<any>>(),
   updateVnet: vi.fn<(...a: any[]) => Promise<any>>(),
@@ -45,7 +45,7 @@ vi.mock('@/lib/tenant', () => ({
 vi.mock('@/lib/db/prisma', () => ({
   prisma: {
     vdc: { findUnique: (...a: any[]) => h.vdcFindUnique(...a) },
-    vdcVnet: { findFirst: (...a: any[]) => h.vnetFindFirst(...a) },
+    vdcVnet: { findMany: (...a: any[]) => h.vnetFindMany(...a) },
   },
 }))
 vi.mock('@/lib/rbac', () => ({
@@ -62,7 +62,7 @@ vi.mock('@/lib/vdc/ipam', () => ({ getSubnetUsage: async () => ({ used: 0, usabl
 vi.mock('@/lib/audit', () => ({ audit: (...a: any[]) => h.audit(...a) }))
 
 import { GET as LIST, POST as CREATE } from './route'
-import { DELETE, GET, PUT } from './[pveName]/route'
+import { DELETE, GET, PUT } from './[vnet]/route'
 
 const TOKEN_A = {
   kind: 'token', tokenId: 'tok-a', tenantId: 'tenant-a', creatorUserId: 'u-a', connectionIds: null,
@@ -92,7 +92,7 @@ function tokenRequest(method: Method, vdcId: string, item: boolean) {
 }
 
 const listParams = (id: string) => ({ params: Promise.resolve({ id }) })
-const itemParams = (id: string) => ({ params: Promise.resolve({ id, pveName: 'lan' }) })
+const itemParams = (id: string) => ({ params: Promise.resolve({ id, vnet: 'lan' }) })
 
 const CALLS = [
   ['GET list', (vdc: string) => LIST(tokenRequest('GET', vdc, false), listParams(vdc))],
@@ -112,7 +112,7 @@ beforeEach(() => {
   h.checkPermission.mockResolvedValue(null)
   h.audit.mockResolvedValue('audit-1')
   h.vdcFindUnique.mockImplementation(async ({ where }: any) => [VDC_A, VDC_B].find(v => v.id === where.id) ?? null)
-  h.vnetFindFirst.mockResolvedValue(null)
+  h.vnetFindMany.mockResolvedValue([])
   h.listVnets.mockResolvedValue([])
   h.createVnet.mockResolvedValue({ id: 'vnet-1' })
   h.updateVnet.mockResolvedValue({ id: 'vnet-1' })
@@ -126,7 +126,7 @@ describe('vDC VNets with an API token of tenant A', () => {
     expect(res.status).toBe(404)
     expect(await res.json()).toEqual({ error: 'vDC not found' })
     expect(h.checkPermission).not.toHaveBeenCalled()
-    for (const lib of [h.listVnets, h.createVnet, h.updateVnet, h.deleteVnet, h.vnetFindFirst]) expect(lib).not.toHaveBeenCalled()
+    for (const lib of [h.listVnets, h.createVnet, h.updateVnet, h.deleteVnet, h.vnetFindMany]) expect(lib).not.toHaveBeenCalled()
   })
 
   it.each(CALLS)('%s when the vDC lookup fails: 503 with a generic message, nothing read or written', async (_name, call) => {
@@ -173,7 +173,7 @@ describe('vDC VNets with an API token of tenant A', () => {
 
     expect(res.status).toBeGreaterThanOrEqual(400)
     expect(h.checkPermission).not.toHaveBeenCalled()
-    for (const lib of [h.listVnets, h.createVnet, h.updateVnet, h.deleteVnet, h.vnetFindFirst]) expect(lib).not.toHaveBeenCalled()
+    for (const lib of [h.listVnets, h.createVnet, h.updateVnet, h.deleteVnet, h.vnetFindMany]) expect(lib).not.toHaveBeenCalled()
   })
 
   it('creates on its own vDC, judged on the vDC connection, with no creating user', async () => {
@@ -225,7 +225,7 @@ describe('vDC VNets of a tenant vDC, reached by a provider token (#1404)', () =>
   it('GET looks the VNet up in the tenant that owns the vDC', async () => {
     await GET(tokenRequest('GET', 'vdc-b', true), itemParams('vdc-b'))
 
-    expect(h.vnetFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { vdcId: 'vdc-b', displayName: 'lan', vdc: { tenantId: 'tenant-b' } } }))
+    expect(h.vnetFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { vdcId: 'vdc-b', vdc: { tenantId: 'tenant-b' }, OR: [{ displayName: 'lan' }, { pveName: 'lan' }, { id: 'lan' }] } }))
   })
 
   it('stays inside its connection perimeter: a tenant vDC on another connection is refused', async () => {
@@ -278,7 +278,7 @@ describe('vDC VNets with a session', () => {
     expect(await foreign.json()).toEqual({ error: 'vDC not found' })
     expect(missing.status).toBe(404)
     expect(await missing.json()).toEqual({ error: 'vDC not found' })
-    for (const lib of [h.listVnets, h.createVnet, h.updateVnet, h.deleteVnet, h.vnetFindFirst]) expect(lib).not.toHaveBeenCalled()
+    for (const lib of [h.listVnets, h.createVnet, h.updateVnet, h.deleteVnet, h.vnetFindMany]) expect(lib).not.toHaveBeenCalled()
   })
 
   it.each(SESSION_CALLS)('%s without the permission: 403 before any vDC lookup', async (_name, call) => {
@@ -296,7 +296,7 @@ describe('vDC VNets with a session', () => {
 
     expect(res.status).toBe(503)
     expect(await res.json()).toEqual({ error: 'Unable to verify vDC access' })
-    for (const lib of [h.listVnets, h.createVnet, h.updateVnet, h.deleteVnet, h.vnetFindFirst]) expect(lib).not.toHaveBeenCalled()
+    for (const lib of [h.listVnets, h.createVnet, h.updateVnet, h.deleteVnet, h.vnetFindMany]) expect(lib).not.toHaveBeenCalled()
     errSpy.mockRestore()
   })
 
@@ -348,7 +348,7 @@ describe('vDC VNets with a session', () => {
 
     expect(res.status).toBe(503)
     expect(await res.json()).toEqual({ error: 'Unable to verify vDC access' })
-    for (const lib of [h.listVnets, h.createVnet, h.updateVnet, h.deleteVnet, h.vnetFindFirst, h.vdcFindUnique]) expect(lib).not.toHaveBeenCalled()
+    for (const lib of [h.listVnets, h.createVnet, h.updateVnet, h.deleteVnet, h.vnetFindMany, h.vdcFindUnique]) expect(lib).not.toHaveBeenCalled()
     errSpy.mockRestore()
   })
 })

@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const { prismaMock, sdnMock, getConnectionByIdMock } = vi.hoisted(() => ({
   prismaMock: {
     vdc: { findFirst: vi.fn() },
-    vdcVnet: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
+    vdcVnet: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
     vdcSubnet: { update: vi.fn() },
     connection: { findUnique: vi.fn() },
   } as any,
@@ -47,6 +47,7 @@ beforeEach(() => {
   prismaMock.vdc.findFirst.mockResolvedValue({ id: 'v1', tenantId: 't1', connectionId: 'c1', sdnZoneName: 'zacme', enabled: true })
   prismaMock.connection.findUnique.mockResolvedValue({ tenantId: 'default' })
   prismaMock.vdcVnet.findFirst.mockResolvedValue(memberRow)
+  prismaMock.vdcVnet.findMany.mockResolvedValue([memberRow])
   prismaMock.vdcVnet.findUnique.mockResolvedValue(memberRow)
   sdnMock.countVnetAttachments.mockResolvedValue(0)
 })
@@ -67,9 +68,20 @@ describe('a VNet created by a stretched tenant network', () => {
     expect(prismaMock.vdcVnet.delete).not.toHaveBeenCalled()
   })
 
+  it('is found by its Proxmox name as well', async () => {
+    const plain = { ...memberRow, id: 'vn2', displayName: 'lan', pveName: 'v6bc065f', tenantNetworkMember: null }
+    prismaMock.vdcVnet.findMany.mockResolvedValue([plain])
+    prismaMock.vdcVnet.findUnique.mockResolvedValue(plain)
+
+    await expect(deleteVnetForTenant('v1', 't1', 'v6bc065f')).resolves.toEqual({ deleted: true })
+    expect(prismaMock.vdcVnet.findMany.mock.calls[0]?.[0].where).toEqual({ vdcId: 'v1', OR: [{ displayName: 'v6bc065f' }, { pveName: 'v6bc065f' }, { id: 'v6bc065f' }] })
+    expect(prismaMock.vdcVnet.delete).toHaveBeenCalledWith({ where: { id: 'vn2' } })
+  })
+
   it('leaves an ordinary VNet of the same vDC editable and deletable', async () => {
     const plain = { ...memberRow, id: 'vn2', displayName: 'lan', pveName: 'v6bc065f', tenantNetworkMember: null }
     prismaMock.vdcVnet.findFirst.mockResolvedValue(plain)
+    prismaMock.vdcVnet.findMany.mockResolvedValue([plain])
     prismaMock.vdcVnet.findUnique.mockResolvedValue(plain)
 
     await expect(updateVnetForTenant('v1', 't1', 'lan', { firewall: false })).resolves.toMatchObject({ displayName: 'lan', tenantNetwork: null })

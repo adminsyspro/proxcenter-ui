@@ -5,6 +5,7 @@
 import type { EsxiVmConfig, EsxiDiskInfo } from "@/lib/vmware/soap"
 import { vmwareToolsState } from "@/lib/vmware/soap"
 import { MIGRATION_CPU_TYPE_DEFAULT } from "./cpu-type"
+import { toPveVmName } from "./pveVmName"
 import { applyHardwareOverrides, buildNetValue, resolveNicTarget, targetNicMac, type MigrationDiskBus, type MigrationTargetOverrides } from "./target-overrides"
 import { tpmstate0Param } from "./vtpm"
 import { stripTrailing } from "@/utils/string"
@@ -276,7 +277,7 @@ export function mapEsxiToPveConfig(
 
   const params: PveVmCreateParams = applyHardwareOverrides({
     vmid: targetVmid,
-    name: esxiConfig.name.replace(/[^a-zA-Z0-9-]/g, "-").replace(/^-+|(?<!-)-+$/g, '').substring(0, 63) || 'vm',
+    name: toPveVmName(esxiConfig.name),
     ostype: mapOsType(esxiConfig.guestId, esxiConfig.guestOS),
     cores: esxiConfig.numCoresPerSocket || esxiConfig.numCPU,
     sockets: esxiConfig.sockets,

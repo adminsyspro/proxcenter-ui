@@ -1072,6 +1072,24 @@ describe("runV2vMigrationPipeline with the guest conversion off (#1575)", () => 
     return makeConfig({ sourceType: "vcenter", diskPaths: undefined, migrationType: "cold", convertGuest: false, ...overrides })
   }
 
+  it("keeps the dots of the source name on the VM it creates (ui#1601)", { timeout: 15000 }, async () => {
+    prisma.connection.findUnique.mockResolvedValue(VCENTER_CONN as any)
+    vi.mocked(parseVmConfig).mockReturnValue(source("linux", "bios") as any)
+    diskListing = "disk-000.qcow2\n"
+
+    await runPipelineToEnd("v2v-it-fqdn-unconverted", unconverted({ sourceVmName: "web_.example.local" }))
+
+    expect(prisma.row.status).toBe("completed")
+    // the label edge hyphen PVE refuses ("web-.example.local") is gone, the dots stay
+    expect(createBody().get("name")).toBe("web.example.local")
+  })
+
+  it("names the fallback VM after the source the same way when virt-v2v wrote no domain XML (ui#1601)", { timeout: 15000 }, async () => {
+    await runPipelineToEnd("v2v-it-fqdn-fallback", makeConfig({ sourceVmName: "-db.prod.example.local." }))
+
+    expect(createBody().get("name")).toBe("db.prod.example.local")
+  })
+
   it("imports a dirty Windows as it is: no virt-v2v, SATA boot disk, e1000 NIC, nothing written into the guest", { timeout: 15000 }, async () => {
     prisma.connection.findUnique.mockResolvedValue(VCENTER_CONN as any)
     vi.mocked(parseVmConfig).mockReturnValue(source("windows", "bios", 2) as any)

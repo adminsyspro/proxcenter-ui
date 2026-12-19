@@ -30,6 +30,8 @@ describe("mapEsxiToPveConfig — VM name sanitising", () => {
     ["a--b---", "a--b"],
     ["***", "vm"],
     ["plain", "plain"],
+    ["server01.example.local", "server01.example.local"],
+    ["SRV_01.corp..local.", "SRV-01.corp.local"],
   ])("maps %j to %j", (name, expected) => {
     expect(mapEsxiToPveConfig(makeConfig({ name }), 100, "local-lvm", "vmbr0").name).toBe(expected)
   })

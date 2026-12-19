@@ -109,6 +109,8 @@ describe('the map', () => {
     expect(endpointFamily('/nodes/{x}/status')).toBe('node')
     expect(endpointFamily('/nodes/{x}/qemu/{x}/status/start')).toBe('guest/power')
     expect(endpointFamily('/nodes/{x}/storage/{x}/download-url')).toBe('storage/download')
+    expect(endpointFamily('/nodes/{x}/storage/{x}/oci-registry-pull')).toBe('storage/download')
+    expect(endpointFamily('/nodes/{x}/query-oci-repo-tags')).toBe('storage/download')
     expect(endpointFamily('/nodes/{x}/ceph/osd')).toBe('ceph')
     expect(endpointFamily('/cluster/config/join')).toBe('cluster/status')
     expect(endpointFamily('/pools/{x}')).toBe('pools')

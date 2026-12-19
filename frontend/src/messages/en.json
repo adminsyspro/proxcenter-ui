@@ -3298,6 +3298,46 @@
       "inactiveAfterAdd": "The storage was added, but Proxmox reports it as not active on: {nodes}.",
       "inactiveLvmMultipath": "An LVM on a LUN reached through several paths stays inactive until multipath runs on the nodes.",
       "unverifiedAfterAdd": "The storage was added; its state could not be read on: {nodes}."
+    },
+    "ociPull": {
+      "open": "Pull from OCI registry",
+      "title": "Pull from OCI registry",
+      "reference": "Reference",
+      "referenceHelp": "Image repository, e.g. nginx, docker.io/library/alpine or registry.example.com:5000/team/app",
+      "invalidReference": "Enter a repository without its tag, such as nginx or registry.example.com/team/app",
+      "queryTags": "Query tags",
+      "tag": "Tag",
+      "tagPlaceholder": "for example latest",
+      "tagHelp": "Type a tag or query the tags of the repository",
+      "tagsFound": "{count, plural, one {# tag} other {# tags}} found",
+      "noTags": "No tag found for this repository",
+      "invalidTag": "Enter a valid tag",
+      "filename": "File name",
+      "filenameHelp": "By default, the image name and its tag; Proxmox normalizes the name",
+      "invalidFilename": "Use only letters, digits, dots, dashes, plus signs and underscores",
+      "target": "Node {node} pulls the image into storage {storage}",
+      "pull": "Pull",
+      "started": "Pulling the image on node {node}. You can close this window: the pull goes on, follow it in the task bar.",
+      "done": "Image pulled: the template is now in this storage.",
+      "failed": "The pull failed: {reason}"
+    },
+    "detail": {
+      "contentTypes": "Content types",
+      "pool": "Pool",
+      "monitorHost": "Monitor hosts",
+      "downloadTemplate": "Download a template from the repository",
+      "sortBySize": "Sort by size",
+      "search": "Search...",
+      "upload": "Upload",
+      "noResults": "No results",
+      "delete": "Delete",
+      "deleteTitle": "Delete file",
+      "deleteConfirm": "Are you sure you want to delete <strong>{name}</strong>?",
+      "deleteSize": "Size: {size}",
+      "deleteAttached": "This volume may be attached to a VM or a container. Deleting it could cause data loss.",
+      "deleteAttachedGuest": "This volume may be attached to a VM or a container ({vmid}). Deleting it could cause data loss.",
+      "cancel": "Cancel",
+      "deleting": "Deleting..."
     }
   },
   "backups": {
@@ -6966,7 +7006,8 @@
       "aptupdate": "APT Update",
       "startall": "Start All",
       "stopall": "Stop All",
-      "migrateall": "Migrate All"
+      "migrateall": "Migrate All",
+      "ociregistrypull": "OCI image pull"
     },
     "detail": {
       "node": "Node",

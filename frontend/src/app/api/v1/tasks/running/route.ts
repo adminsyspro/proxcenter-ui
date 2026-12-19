@@ -72,6 +72,7 @@ function formatTaskType(type: string): string {
     'aptupdate': 'APT Update',
     'imgcopy': 'Image Copy',
     'download': 'Download',
+    'ociregistrypull': 'OCI Image Pull',
     'srvreload': 'Reload Service',
     'srvrestart': 'Restart Service',
     'cephcreateosd': 'Create Ceph OSD',

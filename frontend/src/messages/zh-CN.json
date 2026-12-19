@@ -3298,6 +3298,46 @@
       "inactiveAfterAdd": "存储已添加，但 Proxmox 报告其在以下节点上未激活：{nodes}。",
       "inactiveLvmMultipath": "在通过多条路径访问的 LUN 上的 LVM，在节点运行多路径之前将保持非活动状态。",
       "unverifiedAfterAdd": "存储已添加；无法读取其在以下节点上的状态：{nodes}。"
+    },
+    "ociPull": {
+      "open": "从 OCI 镜像仓库拉取",
+      "title": "从 OCI 镜像仓库拉取",
+      "reference": "引用",
+      "referenceHelp": "镜像仓库，例如 nginx、docker.io/library/alpine 或 registry.example.com:5000/team/app",
+      "invalidReference": "请输入不带标签的仓库，例如 nginx 或 registry.example.com/team/app",
+      "queryTags": "查询标签",
+      "tag": "标签",
+      "tagPlaceholder": "例如 latest",
+      "tagHelp": "输入标签或查询仓库的标签",
+      "tagsFound": "找到 {count} 个标签",
+      "noTags": "此仓库没有找到标签",
+      "invalidTag": "请输入有效的标签",
+      "filename": "文件名",
+      "filenameHelp": "默认为镜像名称和标签，Proxmox 会规范化名称",
+      "invalidFilename": "只能使用字母、数字、点、短横线、加号和下划线",
+      "target": "节点 {node} 将镜像拉取到存储 {storage}",
+      "pull": "拉取",
+      "started": "正在节点 {node} 上拉取镜像。可以关闭此窗口：拉取会继续，可在任务栏中跟踪。",
+      "done": "镜像已拉取：模板现在位于此存储中。",
+      "failed": "拉取失败：{reason}"
+    },
+    "detail": {
+      "contentTypes": "内容类型",
+      "pool": "池",
+      "monitorHost": "监视器主机",
+      "downloadTemplate": "从仓库下载模板",
+      "sortBySize": "按大小排序",
+      "search": "搜索...",
+      "upload": "上传",
+      "noResults": "无结果",
+      "delete": "删除",
+      "deleteTitle": "删除文件",
+      "deleteConfirm": "确定要删除 <strong>{name}</strong> 吗？",
+      "deleteSize": "大小：{size}",
+      "deleteAttached": "此卷可能已挂载到虚拟机或容器。删除它可能导致数据丢失。",
+      "deleteAttachedGuest": "此卷可能已挂载到虚拟机或容器（{vmid}）。删除它可能导致数据丢失。",
+      "cancel": "取消",
+      "deleting": "正在删除..."
     }
   },
   "backups": {
@@ -6966,7 +7006,8 @@
       "aptupdate": "APT 更新",
       "startall": "全部启动",
       "stopall": "全部停止",
-      "migrateall": "全部迁移"
+      "migrateall": "全部迁移",
+      "ociregistrypull": "拉取 OCI 镜像"
     },
     "detail": {
       "node": "节点",

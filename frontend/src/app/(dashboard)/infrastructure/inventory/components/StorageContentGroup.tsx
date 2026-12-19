@@ -1,5 +1,7 @@
 import React from 'react'
 
+import { useTranslations } from 'next-intl'
+
 import {
   Alert,
   Box,
@@ -16,16 +18,20 @@ import {
   Typography,
 } from '@mui/material'
 
-function StorageContentGroup({ group, formatBytes: fmt, onUpload, onDelete, onDownloadTemplate, vmNames, hint }: {
+function StorageContentGroup({ group, formatBytes: fmt, onUpload, onDelete, onDownloadTemplate, onPullOci, pullOciLabel, vmNames, hint }: {
   group: { label: string; icon: string; items: any[]; contentType?: string }
   formatBytes: (n: number) => string
   onUpload?: () => void
   onDelete?: (volid: string) => Promise<void>
   onDownloadTemplate?: () => void
+  /** Pull an OCI image into the storage as a container template (PVE 9.1). */
+  onPullOci?: () => void
+  pullOciLabel?: string
   vmNames?: Record<string, string>
   /** A line under the header, e.g. how a file of this type gets onto the storage. */
   hint?: string
 }) {
+  const t = useTranslations('storage.detail')
   const [search, setSearch] = React.useState('')
   const [sortDir, setSortDir] = React.useState<'asc' | 'desc' | null>(null)
   const [deleteTarget, setDeleteTarget] = React.useState<any>(null)
@@ -66,7 +72,7 @@ function StorageContentGroup({ group, formatBytes: fmt, onUpload, onDelete, onDo
       )
     }
     return items
-  }, [group.items, search, sortDir])
+  }, [group.items, search, sortDir, vmNames])
 
   const getFileName = (volid: string) => {
     const parts = String(volid || '').split(':')
@@ -76,7 +82,8 @@ function StorageContentGroup({ group, formatBytes: fmt, onUpload, onDelete, onDo
 
   return (
     <>
-    <Card variant="outlined" sx={{ borderRadius: 2 }}>
+    {/* Keeps its height in the scrolling column of the storage panel (never cropped). */}
+    <Card variant="outlined" sx={{ borderRadius: 2, flexShrink: 0 }}>
       <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
         <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 1 }}>
           <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
@@ -88,9 +95,21 @@ function StorageContentGroup({ group, formatBytes: fmt, onUpload, onDelete, onDo
               size="small"
               onClick={onDownloadTemplate}
               sx={{ p: 0.5, opacity: 0.6, '&:hover': { opacity: 1 } }}
-              title="Download template from repository"
+              title={t('downloadTemplate')}
+              aria-label={t('downloadTemplate')}
             >
               <i className="ri-download-cloud-2-line" style={{ fontSize: 16 }} />
+            </IconButton>
+          )}
+          {onPullOci && (
+            <IconButton
+              size="small"
+              onClick={onPullOci}
+              sx={{ p: 0.5, opacity: 0.6, '&:hover': { opacity: 1 } }}
+              title={pullOciLabel}
+              aria-label={pullOciLabel}
+            >
+              <i className="ri-ship-line" style={{ fontSize: 16 }} />
             </IconButton>
           )}
           <Box sx={{ flex: 1 }} />
@@ -98,7 +117,8 @@ function StorageContentGroup({ group, formatBytes: fmt, onUpload, onDelete, onDo
             size="small"
             onClick={() => setSortDir(prev => prev === 'asc' ? 'desc' : prev === 'desc' ? null : 'asc')}
             sx={{ opacity: sortDir ? 1 : 0.4, p: 0.5 }}
-            title="Sort by size"
+            title={t('sortBySize')}
+            aria-label={t('sortBySize')}
           >
             <i className={sortDir === 'asc' ? 'ri-sort-asc' : sortDir === 'desc' ? 'ri-sort-desc' : 'ri-arrow-up-down-line'} style={{ fontSize: 16 }} />
           </IconButton>
@@ -112,7 +132,7 @@ function StorageContentGroup({ group, formatBytes: fmt, onUpload, onDelete, onDo
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search..."
+              placeholder={t('search')}
               style={{
                 border: 'none', outline: 'none', background: 'transparent',
                 fontSize: 12, width: '100%', color: 'inherit',
@@ -135,7 +155,8 @@ function StorageContentGroup({ group, formatBytes: fmt, onUpload, onDelete, onDo
               size="small"
               onClick={onUpload}
               sx={{ p: 0.5, opacity: 0.6, '&:hover': { opacity: 1 } }}
-              title="Upload"
+              title={t('upload')}
+              aria-label={t('upload')}
             >
               <i className="ri-upload-2-line" style={{ fontSize: 16 }} />
             </IconButton>
@@ -149,7 +170,7 @@ function StorageContentGroup({ group, formatBytes: fmt, onUpload, onDelete, onDo
         <Box sx={{ maxHeight: 600, overflow: 'auto' }}>
           {filtered.length === 0 ? (
             <Box sx={{ px: 2, py: 2, textAlign: 'center' }}>
-              <Typography variant="caption" sx={{ opacity: 0.4 }}>No results</Typography>
+              <Typography variant="caption" sx={{ opacity: 0.4 }}>{t('noResults')}</Typography>
             </Box>
           ) : filtered.map((item: any, idx: number) => {
             const fileName = getFileName(item.volid)
@@ -166,7 +187,7 @@ function StorageContentGroup({ group, formatBytes: fmt, onUpload, onDelete, onDo
                 }}
               >
                 <i className={group.icon} style={{ fontSize: 12, opacity: 0.4, flexShrink: 0 }} />
-                <Typography variant="body2" sx={{ flex: 1, minWidth: 0, fontSize: 12, fontFamily: 'JetBrains Mono, monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <Typography variant="body2" sx={{ flex: 1, minWidth: 0, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {fileName}
                 </Typography>
                 {item.vmid && (
@@ -174,10 +195,10 @@ function StorageContentGroup({ group, formatBytes: fmt, onUpload, onDelete, onDo
                     VM {item.vmid}{vmNames?.[String(item.vmid)] ? ` (${vmNames[String(item.vmid)]})` : ''}
                   </Typography>
                 )}
-                <Typography variant="caption" sx={{ opacity: 0.4, flexShrink: 0, fontFamily: 'JetBrains Mono, monospace', fontSize: 10 }}>
+                <Typography variant="caption" sx={{ opacity: 0.4, flexShrink: 0, fontSize: 10 }}>
                   {item.format || ''}
                 </Typography>
-                <Typography variant="body2" sx={{ opacity: 0.6, flexShrink: 0, fontFamily: 'JetBrains Mono, monospace', fontSize: 11 }}>
+                <Typography variant="body2" sx={{ opacity: 0.6, flexShrink: 0, fontSize: 11 }}>
                   {item.size ? fmt(item.size) : ''}
                 </Typography>
                 {canDelete && (
@@ -185,7 +206,8 @@ function StorageContentGroup({ group, formatBytes: fmt, onUpload, onDelete, onDo
                     size="small"
                     onClick={() => { setDeleteTarget(item); setDeleteError(null) }}
                     sx={{ opacity: 0.3, '&:hover': { opacity: 1, color: 'error.main' }, p: 0.25 }}
-                    title="Delete"
+                    title={t('delete')}
+                    aria-label={t('delete')}
                   >
                     <i className="ri-delete-bin-line" style={{ fontSize: 14 }} />
                   </IconButton>
@@ -199,22 +221,22 @@ function StorageContentGroup({ group, formatBytes: fmt, onUpload, onDelete, onDo
 
     {/* Delete confirmation dialog */}
     <Dialog open={!!deleteTarget} onClose={() => !deleting && setDeleteTarget(null)} maxWidth="xs" fullWidth>
-      <DialogTitle sx={{ fontWeight: 800 }}>Delete file</DialogTitle>
+      <DialogTitle sx={{ fontWeight: 800 }}>{t('deleteTitle')}</DialogTitle>
       <DialogContent>
         <DialogContentText>
-          Are you sure you want to delete{' '}
-          <strong style={{ fontFamily: 'JetBrains Mono, monospace' }}>
-            {deleteTarget ? getFileName(deleteTarget.volid) : ''}
-          </strong>?
+          {t.rich('deleteConfirm', {
+            name: deleteTarget ? getFileName(deleteTarget.volid) : '',
+            strong: chunks => <strong>{chunks}</strong>,
+          })}
         </DialogContentText>
         {deleteTarget?.size && (
           <Typography variant="caption" sx={{ opacity: 0.6, mt: 1, display: 'block' }}>
-            Size: {fmt(deleteTarget.size)}
+            {t('deleteSize', { size: fmt(deleteTarget.size) })}
           </Typography>
         )}
         {isAttachedType && (
           <Alert severity="warning" sx={{ mt: 2 }}>
-            This volume may be attached to a VM/CT{deleteTarget?.vmid ? ` (${deleteTarget.vmid})` : ''}. Deleting it could cause data loss.
+            {deleteTarget?.vmid ? t('deleteAttachedGuest', { vmid: String(deleteTarget.vmid) }) : t('deleteAttached')}
           </Alert>
         )}
         {deleteError && (
@@ -222,11 +244,11 @@ function StorageContentGroup({ group, formatBytes: fmt, onUpload, onDelete, onDo
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={() => setDeleteTarget(null)} disabled={deleting}>Cancel</Button>
+        <Button onClick={() => setDeleteTarget(null)} disabled={deleting}>{t('cancel')}</Button>
         <Button onClick={handleDelete} color="error" variant="contained" disabled={deleting}
           startIcon={deleting ? <CircularProgress size={16} /> : <i className="ri-delete-bin-line" />}
         >
-          {deleting ? 'Deleting...' : 'Delete'}
+          {deleting ? t('deleting') : t('delete')}
         </Button>
       </DialogActions>
     </Dialog>

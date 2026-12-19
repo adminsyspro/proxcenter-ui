@@ -784,6 +784,9 @@ export const resolveNodesMock: DemoMockResolver = (method, cleanPath, url) => {
 
   if (content) return storageContent(ctx, decodeURIComponent(content[1]), url)
 
+  // OciPullDialog: the tags a registry would list for any repository.
+  if (/^storage\/[^/]+\/oci-tags$/.test(rest)) return { data: ['latest', 'stable', '1.27', '1.27-alpine', '1.26'] }
+
   // No job exists (see replication above): an unknown job has an empty log.
   if (/^replication\/[^/]+$/.test(rest)) return { data: [] }
 

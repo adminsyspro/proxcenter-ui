@@ -234,6 +234,8 @@ describe('shared canonical matcher', () => {
       'storage-san-luns': '/api/v1/connections/c1/nodes/pve1/san-luns',
       'storage-content-delete': '/api/v1/connections/c1/nodes/pve1/storage/local/content/local%3Aiso%2Fdebian.iso',
       'storage-download-url': '/api/v1/connections/c1/nodes/pve1/storage/local/download-url',
+      'storage-oci-tags': '/api/v1/connections/c1/nodes/pve1/storage/local/oci-tags',
+      'storage-oci-pull': '/api/v1/connections/c1/nodes/pve1/storage/local/oci-pull',
       'aplinfo-list': '/api/v1/connections/c1/nodes/pve1/aplinfo',
       'aplinfo-download': '/api/v1/connections/c1/nodes/pve1/aplinfo',
       'ha-resource-get': '/api/v1/connections/c1/ha/vm:100',

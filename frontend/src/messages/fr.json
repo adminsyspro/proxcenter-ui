@@ -3298,6 +3298,46 @@
       "inactiveAfterAdd": "Le stockage a été ajouté, mais Proxmox le signale inactif sur : {nodes}.",
       "inactiveLvmMultipath": "Un LVM sur un LUN joint par plusieurs chemins reste inactif tant que le multipath ne tourne pas sur les nœuds.",
       "unverifiedAfterAdd": "Le stockage a été ajouté ; son état n’a pas pu être lu sur : {nodes}."
+    },
+    "ociPull": {
+      "open": "Récupérer depuis un registre OCI",
+      "title": "Récupérer depuis un registre OCI",
+      "reference": "Référence",
+      "referenceHelp": "Dépôt de l'image, par exemple nginx, docker.io/library/alpine ou registry.example.com:5000/equipe/app",
+      "invalidReference": "Saisissez un dépôt sans son tag, par exemple nginx ou registry.example.com/equipe/app",
+      "queryTags": "Lister les tags",
+      "tag": "Tag",
+      "tagPlaceholder": "par exemple latest",
+      "tagHelp": "Saisissez un tag ou listez les tags du dépôt",
+      "tagsFound": "{count, plural, one {# tag trouvé} other {# tags trouvés}}",
+      "noTags": "Aucun tag trouvé pour ce dépôt",
+      "invalidTag": "Saisissez un tag valide",
+      "filename": "Nom du fichier",
+      "filenameHelp": "Par défaut, le nom de l'image et son tag ; Proxmox normalise le nom",
+      "invalidFilename": "Lettres, chiffres, points, tirets, signes plus et soulignés uniquement",
+      "target": "Le nœud {node} récupère l'image dans le stockage {storage}",
+      "pull": "Récupérer",
+      "started": "Récupération de l'image sur le nœud {node}. Vous pouvez fermer cette fenêtre : la récupération continue, suivez-la dans la barre des tâches.",
+      "done": "Image récupérée : le modèle est maintenant dans ce stockage.",
+      "failed": "La récupération a échoué : {reason}"
+    },
+    "detail": {
+      "contentTypes": "Types de contenu",
+      "pool": "Pool",
+      "monitorHost": "Moniteurs",
+      "downloadTemplate": "Télécharger un modèle depuis le dépôt",
+      "sortBySize": "Trier par taille",
+      "search": "Rechercher...",
+      "upload": "Envoyer",
+      "noResults": "Aucun résultat",
+      "delete": "Supprimer",
+      "deleteTitle": "Supprimer le fichier",
+      "deleteConfirm": "Voulez-vous vraiment supprimer <strong>{name}</strong> ?",
+      "deleteSize": "Taille : {size}",
+      "deleteAttached": "Ce volume est peut-être rattaché à une VM ou à un conteneur. Le supprimer peut entraîner une perte de données.",
+      "deleteAttachedGuest": "Ce volume est peut-être rattaché à une VM ou à un conteneur ({vmid}). Le supprimer peut entraîner une perte de données.",
+      "cancel": "Annuler",
+      "deleting": "Suppression..."
     }
   },
   "backups": {
@@ -6966,7 +7006,8 @@
       "aptupdate": "Mise à jour APT",
       "startall": "Démarrage global",
       "stopall": "Arrêt global",
-      "migrateall": "Migration globale"
+      "migrateall": "Migration globale",
+      "ociregistrypull": "Récupération d'image OCI"
     },
     "detail": {
       "node": "Nœud",

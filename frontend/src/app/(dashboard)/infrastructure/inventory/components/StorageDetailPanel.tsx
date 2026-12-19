@@ -27,6 +27,7 @@ import ExpandableChart from './ExpandableChart'
 import StorageContentGroup from './StorageContentGroup'
 import { UploadDialog } from '@/components/storage/StorageContentBrowser'
 import TemplateDownloadDialog from '@/components/storage/TemplateDownloadDialog'
+import OciPullDialog from '@/components/storage/OciPullDialog'
 import StorageTypeIcon, { isCephStorage } from '@/components/storage/StorageTypeIcon'
 import DeleteBackupDialog, { type BackupDeleteTarget } from '@/components/backups/DeleteBackupDialog'
 import type { PbsServerPanelHandle } from './PbsServerPanel'
@@ -111,6 +112,8 @@ export default function StorageDetailPanel({
   const [storageUploadType, setStorageUploadType] = React.useState<string | undefined>()
   // PBS snapshot whose delete confirmation is open (issue #1495).
   const [deleteBackupTarget, setDeleteBackupTarget] = React.useState<BackupDeleteTarget | null>(null)
+  // Pull from an OCI registry (Proxmox VE 9.1) into a container template storage.
+  const [ociPullOpen, setOciPullOpen] = React.useState(false)
   // Write controls follow the rights their routes enforce (#920), judged on
   // THIS storage: a storage-scoped grant opens the storages it names and no
   // other (#921).
@@ -282,7 +285,7 @@ export default function StorageDetailPanel({
                                     <Box key={String(entry.dataKey)} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.25 }}>
                                       <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: entry.color, flexShrink: 0 }} />
                                       <Typography variant="caption" sx={{ flex: 1 }}>Usage</Typography>
-                                      <Typography variant="caption" sx={{ fontWeight: 600, fontFamily: '"JetBrains Mono", monospace' }}>{Number(entry.value).toFixed(1)}%</Typography>
+                                      <Typography variant="caption" sx={{ fontWeight: 600 }}>{Number(entry.value).toFixed(1)}%</Typography>
                                     </Box>
                                   ))}
                                 </Box>
@@ -344,7 +347,7 @@ export default function StorageDetailPanel({
                                       <Box key={String(entry.dataKey)} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.25 }}>
                                         <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: entry.color, flexShrink: 0 }} />
                                         <Typography variant="caption" sx={{ flex: 1 }}>{entry.name === 'read_bytes_sec' ? 'Read' : 'Write'}</Typography>
-                                        <Typography variant="caption" sx={{ fontWeight: 600, fontFamily: '"JetBrains Mono", monospace' }}>{formatBps(Number(entry.value))}</Typography>
+                                        <Typography variant="caption" sx={{ fontWeight: 600 }}>{formatBps(Number(entry.value))}</Typography>
                                       </Box>
                                     ))}
                                   </Box>
@@ -394,7 +397,7 @@ export default function StorageDetailPanel({
                                       <Box key={String(entry.dataKey)} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.25 }}>
                                         <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: entry.color, flexShrink: 0 }} />
                                         <Typography variant="caption" sx={{ flex: 1 }}>{entry.name === 'read_op_per_sec' ? 'Read' : 'Write'}</Typography>
-                                        <Typography variant="caption" sx={{ fontWeight: 600, fontFamily: '"JetBrains Mono", monospace' }}>{Number(entry.value).toLocaleString()} IOPS</Typography>
+                                        <Typography variant="caption" sx={{ fontWeight: 600 }}>{Number(entry.value).toLocaleString()} IOPS</Typography>
                                       </Box>
                                     ))}
                                   </Box>
@@ -416,10 +419,11 @@ export default function StorageDetailPanel({
         </Card>
       )}
 
-      {/* Scrollable rest */}
+      {/* Scrollable rest: its cards keep their height (flexShrink: 0) and the
+          column scrolls; a shrinking card would crop its own rows instead. */}
       <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
       {/* Properties card */}
-      <Card variant="outlined" sx={{ borderRadius: 2 }}>
+      <Card variant="outlined" sx={{ borderRadius: 2, flexShrink: 0 }}>
         <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
           <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
             <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -429,20 +433,20 @@ export default function StorageDetailPanel({
           </Box>
           <Box>
             {[
-              { k: 'Type', v: typeLabels[si.type] || si.type },
-              { k: 'Shared', v: si.shared ? 'Yes' : 'No' },
-              { k: 'Status', v: si.enabled ? 'Enabled' : 'Disabled' },
-              { k: 'Content types', v: si.content.join(', ') || '-' },
-              ...(si.node && !si.shared ? [{ k: 'Node', v: si.node }] : []),
-              ...(si.nodes && si.nodes.length > 1 ? [{ k: 'Nodes', v: si.nodes.join(', ') }] : []),
-              ...(si.path ? [{ k: 'Path', v: si.path }] : []),
-              ...(si.server ? [{ k: 'Server', v: si.server }] : []),
-              ...(si.pool ? [{ k: 'Pool', v: si.pool }] : []),
-              ...(si.monhost ? [{ k: 'Monitor Host', v: si.monhost }] : []),
+              { k: t('common.type'), v: typeLabels[si.type] || si.type },
+              { k: t('storage.shared'), v: si.shared ? t('common.yes') : t('common.no') },
+              { k: t('common.status'), v: si.enabled ? t('common.enabled') : t('common.disabled') },
+              { k: t('storage.detail.contentTypes'), v: si.content.join(', ') || '-' },
+              ...(si.node && !si.shared ? [{ k: t('common.node'), v: si.node }] : []),
+              ...(si.nodes && si.nodes.length > 1 ? [{ k: t('common.nodes'), v: si.nodes.join(', ') }] : []),
+              ...(si.path ? [{ k: t('storage.path'), v: si.path }] : []),
+              ...(si.server ? [{ k: t('storage.server'), v: si.server }] : []),
+              ...(si.pool ? [{ k: t('storage.detail.pool'), v: si.pool }] : []),
+              ...(si.monhost ? [{ k: t('storage.detail.monitorHost'), v: si.monhost }] : []),
             ].map(({ k, v }) => (
               <Box key={k} sx={{ display: 'flex', px: 2, py: 1, borderBottom: '1px solid', borderColor: 'divider', '&:last-child': { borderBottom: 'none' } }}>
                 <Typography variant="body2" sx={{ opacity: 0.5, width: 130, flexShrink: 0, fontSize: 13 }}>{k}</Typography>
-                <Typography variant="body2" sx={{ fontSize: 13, fontFamily: 'JetBrains Mono, monospace' }}>{v}</Typography>
+                <Typography variant="body2" sx={{ fontSize: 13 }}>{v}</Typography>
               </Box>
             ))}
           </Box>
@@ -577,7 +581,7 @@ export default function StorageDetailPanel({
                           <Typography variant="caption" sx={{ opacity: 0.7, fontSize: 11 }}>
                             {groupItems.length} snapshot{groupItems.length > 1 ? 's' : ''}
                           </Typography>
-                          <Typography variant="caption" sx={{ opacity: 0.6, minWidth: 60, textAlign: 'right', fontFamily: 'JetBrains Mono, monospace', fontSize: 10 }}>
+                          <Typography variant="caption" sx={{ opacity: 0.6, minWidth: 60, textAlign: 'right', fontSize: 10 }}>
                             {formatBytes(totalSize)}
                           </Typography>
                           {verifiedCount === groupItems.length ? (
@@ -641,11 +645,11 @@ export default function StorageDetailPanel({
                               >
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                                   <i className="ri-time-line" style={{ fontSize: 12, opacity: 0.5 }} />
-                                  <Typography variant="body2" noWrap sx={{ fontSize: 11, fontFamily: 'JetBrains Mono, monospace' }}>
+                                  <Typography variant="body2" noWrap sx={{ fontSize: 11 }}>
                                     {dateStr}
                                   </Typography>
                                 </Box>
-                                <Typography variant="body2" sx={{ fontSize: 11, fontFamily: 'JetBrains Mono, monospace', opacity: 0.7 }}>
+                                <Typography variant="body2" sx={{ fontSize: 11, opacity: 0.7 }}>
                                   {item.size ? formatBytes(item.size) : '-'}
                                 </Typography>
                                 <Box sx={{ textAlign: 'center' }}>
@@ -713,7 +717,7 @@ export default function StorageDetailPanel({
 
       {/* Content listing refused: say so rather than show an empty storage */}
       {si.contentDenied && (
-        <Card variant="outlined" sx={{ borderRadius: 2 }}>
+        <Card variant="outlined" sx={{ borderRadius: 2, flexShrink: 0 }}>
           <CardContent sx={{ p: 3, textAlign: 'center' }}>
             <i className="ri-lock-line" style={{ fontSize: 36, opacity: 0.3 }} />
             <Typography variant="body2" sx={{ opacity: 0.7, mt: 1 }}>
@@ -737,6 +741,8 @@ export default function StorageDetailPanel({
               // Proxmox accepts no snippet through its API (roadmap#289): say where the file goes.
               hint={contentType === 'snippets' ? t('inventory.storageSnippetsHint') : undefined}
               onDownloadTemplate={canUpload && contentType === 'vztmpl' ? () => setTemplateDialogOpen(true) : undefined}
+              onPullOci={canUpload && contentType === 'vztmpl' ? () => setOciPullOpen(true) : undefined}
+              pullOciLabel={t('storage.ociPull.open')}
               onDelete={canDelete ? async (volid: string) => {
                 const res = await fetch(
                   `/api/v1/connections/${encodeURIComponent(si.connId)}/nodes/${encodeURIComponent(si.node)}/storage/${encodeURIComponent(si.storage)}/content/${encodeURIComponent(volid)}`,
@@ -751,7 +757,7 @@ export default function StorageDetailPanel({
               } : undefined}
             />
           )) : (si.contentItems || []).length === 0 && (
-          <Card variant="outlined" sx={{ borderRadius: 2 }}>
+          <Card variant="outlined" sx={{ borderRadius: 2, flexShrink: 0 }}>
             <CardContent sx={{ p: 3, textAlign: 'center' }}>
               <i className="ri-folder-open-line" style={{ fontSize: 36, opacity: 0.2 }} />
               <Typography variant="body2" sx={{ opacity: 0.5, mt: 1 }}>
@@ -799,6 +805,20 @@ export default function StorageDetailPanel({
           onDownloaded={() => {
             setTemplateDialogOpen(false)
             if (selection) void fetchDetails(selection).then(setData)
+          }}
+        />
+      )}
+
+      {/* OCI registry pull dialog */}
+      {canUpload && (si.content || []).includes('vztmpl') && (
+        <OciPullDialog
+          open={ociPullOpen}
+          onClose={() => setOciPullOpen(false)}
+          connId={si.connId}
+          node={si.node}
+          storage={si.storage}
+          onPulled={() => {
+            if (selection) void fetchDetails(selection).then(d => { if (d) setData(d) })
           }}
         />
       )}

@@ -112,9 +112,19 @@ vi.mock('@/lib/vdc/vnets', async (io) => {
   }
 })
 vi.mock('@/lib/vdc/sdn', () => ({ generatePveMacAddress: () => 'BC:24:11:00:00:01' }))
-vi.mock('@/lib/vdc/ipam', () => ({ allocateIp: vi.fn(), allocateIpTracked: vi.fn(), releaseIp: vi.fn(), IpamExhaustedError: class extends Error {} }))
-vi.mock('@/lib/vdc/ipamScan', () => ({ scanUsedIpsForSubnet: vi.fn(), scannedToIntSet: vi.fn(() => new Set()) }))
-vi.mock('@/lib/vdc/network', () => ({ parseCidr: () => null }))
+vi.mock('@/lib/vdc/ipam', () => ({
+  allocateIp: vi.fn(),
+  allocateIpTracked: vi.fn(),
+  releaseIp: vi.fn(),
+  IpamExhaustedError: class extends Error {},
+  IpamHintUnavailableError: class extends Error { constructor(public hint: string) { super(`IP ${hint} is not available`) } },
+}))
+vi.mock('@/lib/vdc/ipamScan', async (io) => ({
+  parseIpconfigLine: (await io<typeof import('@/lib/vdc/ipamScan')>()).parseIpconfigLine,
+  scanUsedIpsForSubnet: vi.fn(),
+  scannedToIntSet: vi.fn(() => new Set()),
+}))
+vi.mock('@/lib/vdc/network', async (io) => ({ ...(await io<typeof import('@/lib/vdc/network')>()), parseCidr: () => null }))
 vi.mock('@/lib/proxmox/tasks', () => ({ waitForTask: vi.fn() }))
 const getVdcScopeMock = vi.fn<(...args: any[]) => Promise<any>>()
 // Spread the real module: the route also imports the pure helpers
@@ -848,6 +858,56 @@ describe('template download regressions (#967)', () => {
     await deploy()
     expect(finalUpdate()).toMatchObject({ status: 'failed', error: expect.stringContaining('Subnet 10.1.0.0/30 is full'), completedAt: expect.any(Date) })
     expect(deploymentUpdateMock.mock.calls.every(([update]) => !('errorMessage' in update.data))).toBe(true)
+    expect(qemuCreateParams()).toBeUndefined()
+  })
+})
+
+describe('POST templates/deploy: a static cloud-init IP is the address the IPAM reserves', () => {
+  const subnet = { vdcId: 'vdc-1', vnetId: 'vnet-1', subnetId: 'subnet-1', cidr: '10.1.0.0/24', dnsServers: [], gateway: '10.1.0.254', pveName: 'vnet1', pvePoolName: 'pool' }
+
+  beforeEach(async () => {
+    getCurrentTenantIdMock.mockResolvedValue('default')
+    getImageBySlugMock.mockReturnValue({ slug: 'debian-12', format: 'qcow2', downloadUrl: 'https://image.test/debian.qcow2' })
+    stubPveFetchForDeploy()
+    const { resolveSubnetForBridge } = await import('@/lib/vdc/vnets')
+    const { allocateIp } = await import('@/lib/vdc/ipam')
+    vi.mocked(resolveSubnetForBridge).mockResolvedValue(subnet as any)
+    vi.mocked(allocateIp).mockReset().mockImplementation(async (input: any) => ({ ip: input.hint ?? '10.1.0.3' }) as any)
+  })
+
+  async function deploy(ipconfig0: string) {
+    const response = await callRoute(await loadPost(), { body: { ...baseBody, cloudInit: { ciuser: 'ops', ipconfig0 } } })
+    expect(response.status).toBe(200)
+    await runAfters()
+  }
+  const finalUpdate = () => deploymentUpdateMock.mock.calls.at(-1)?.[0].data
+  const cloudInitBody = () => String(pveFetchMock.mock.calls.find(([, path, opts]: any) => path === '/nodes/pve1/qemu/190/config' && opts?.method === 'PUT')?.[2]?.body ?? '')
+
+  it('reserves the static IP passed in ipconfig0 and keeps that ipconfig0', async () => {
+    const { allocateIp } = await import('@/lib/vdc/ipam')
+
+    await deploy('ip=10.1.0.50/24,gw=10.1.0.254')
+
+    expect(vi.mocked(allocateIp).mock.calls[0]?.[0]).toMatchObject({ subnetId: 'subnet-1', hint: '10.1.0.50' })
+    expect(decodeURIComponent(cloudInitBody())).toContain('ipconfig0=ip=10.1.0.50/24,gw=10.1.0.254')
+  })
+
+  it('still picks the first free address for the DHCP default and writes it in ipconfig0', async () => {
+    const { allocateIp } = await import('@/lib/vdc/ipam')
+
+    await deploy('ip=dhcp')
+
+    expect(vi.mocked(allocateIp).mock.calls[0]?.[0]).not.toHaveProperty('hint')
+    expect(decodeURIComponent(cloudInitBody())).toContain('ipconfig0=ip=10.1.0.3,gw=10.1.0.254')
+  })
+
+  it('fails the deployment before any VM is created when the static IP cannot be reserved', async () => {
+    const { allocateIp, IpamHintUnavailableError } = await import('@/lib/vdc/ipam')
+    vi.mocked(allocateIp).mockRejectedValue(new (IpamHintUnavailableError as any)('10.1.0.2'))
+
+    await deploy('ip=10.1.0.2/24,gw=10.1.0.254')
+
+    expect(finalUpdate()).toMatchObject({ status: 'failed', error: expect.stringContaining('IP 10.1.0.2 passed in cloud-init ipconfig0 cannot be reserved in subnet 10.1.0.0/24') })
     expect(qemuCreateParams()).toBeUndefined()
   })
 })

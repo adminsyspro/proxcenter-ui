@@ -16,7 +16,8 @@ import { validateCpuAgainstPolicy, pickPolicyDefaultModel } from "@/lib/vdc/comp
 import { getAllowedNetworksForTenant, validateNetAgainstScope, resolveSubnetForBridge, parseBridgeFromNet } from "@/lib/vdc/vnets"
 import { generatePveMacAddress } from "@/lib/vdc/sdn"
 import { pinVdcNicFirewall } from "@/lib/vdc/nicFirewall"
-import { allocateIpTracked, releaseIp, IpamExhaustedError } from "@/lib/vdc/ipam"
+import { allocateIpTracked, releaseIp, IpamExhaustedError, IpamHintUnavailableError } from "@/lib/vdc/ipam"
+import { parseIpconfigLine, scanUsedIpsForSubnet, scannedToIntSet } from "@/lib/vdc/ipamScan"
 import { parseCidr } from "@/lib/vdc/network"
 import { checkVmidAgainstTenantRange } from "@/lib/tenant/vmidRange"
 import { enforceTenantDrives, meterImportRefs, DriveScopeError } from "@/lib/vdc/driveGuard"
@@ -339,10 +340,12 @@ async function handler(
         if (!m) continue
         const idx = m[1]
         const ipconfigKey = `ipconfig${idx}`
-        if (typeof body[ipconfigKey] === 'string' && body[ipconfigKey].trim()) {
-          // User-provided ipconfigN — respect their choice (manual IP, dhcp, …).
-          continue
-        }
+        // A caller-provided ipconfigN is kept as is. Its static IPv4 is the
+        // address the guest takes: reserve that one in the IPAM. DHCP or a
+        // value without an IPv4 address reserves nothing.
+        const callerIpconfig = typeof body[ipconfigKey] === 'string' ? body[ipconfigKey].trim() : ''
+        const callerStaticIp = callerIpconfig ? parseIpconfigLine(callerIpconfig).ip : null
+        if (callerIpconfig && !callerStaticIp) continue
         const netStr = String(body[key] || '')
         const bridge = parseBridgeFromNet(netStr)
         if (!bridge) continue
@@ -369,6 +372,16 @@ async function handler(
 
         try {
           const vmidNum = body.vmid != null ? Number(body.vmid) : null
+          // Addresses the guests of the vDC pool already use without an IPAM
+          // row (created outside ProxCenter, restored): never hand one out
+          // again. Same scan as the template deploy, cached 60 s per subnet.
+          const externalIps = scannedToIntSet(await scanUsedIpsForSubnet({
+            conn,
+            vdcPoolName: subnet.pvePoolName,
+            vnetPveName: subnet.pveName,
+            subnetId: subnet.subnetId,
+            connectionId: id,
+          }))
           const { allocation: allocated, created } = await allocateIpTracked({
             vdcId: subnet.vdcId,
             subnetId: subnet.subnetId,
@@ -377,14 +390,17 @@ async function handler(
             mac,
             vmid: Number.isFinite(vmidNum) ? vmidNum : null,
             hostname: body.name || `vm-${body.vmid}`,
+            externalIps,
+            ...(callerStaticIp ? { hint: callerStaticIp } : {}),
           })
-          const cidrInfo = parseCidr(subnet.cidr)
-          const prefix = cidrInfo?.prefix
-          const ipconfig = [
-            `ip=${allocated.ip}${prefix !== undefined ? `/${prefix}` : ''}`,
-            `gw=${subnet.gateway}`,
-          ].join(',')
-          body[ipconfigKey] = ipconfig
+          if (!callerStaticIp) {
+            const cidrInfo = parseCidr(subnet.cidr)
+            const prefix = cidrInfo?.prefix
+            body[ipconfigKey] = [
+              `ip=${allocated.ip}${prefix !== undefined ? `/${prefix}` : ''}`,
+              `gw=${subnet.gateway}`,
+            ].join(',')
+          }
           // Only what this request inserted is rolled back on failure: a MAC
           // the caller pinned may already hold its reservation (re-create of
           // the same guest), and releasing that row would drop it.
@@ -401,6 +417,12 @@ async function handler(
           // so we don't leave dangling reservations on a partial failure.
           for (const a of allocations) {
             try { await releaseIp({ subnetId: a.subnetId, ip: a.ip }) } catch { /* tolerate */ }
+          }
+          if (e instanceof IpamHintUnavailableError) {
+            return NextResponse.json(
+              { error: `IP ${e.hint} of ${ipconfigKey} cannot be reserved in subnet ${subnet.cidr}: outside the subnet, the gateway, or already in use` },
+              { status: 409 },
+            )
           }
           const msg = e instanceof IpamExhaustedError
             ? `Subnet ${subnet.cidr} is full — no free IP available`

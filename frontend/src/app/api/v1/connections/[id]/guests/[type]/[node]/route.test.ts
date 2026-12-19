@@ -42,8 +42,19 @@ vi.mock('@/lib/vdc/vnets', async (io) => {
   }
 })
 vi.mock('@/lib/vdc/sdn', () => ({ generatePveMacAddress: () => 'BC:24:11:00:00:01' }))
-vi.mock('@/lib/vdc/ipam', () => ({ allocateIp: vi.fn(), allocateIpTracked: vi.fn(), releaseIp: vi.fn(), IpamExhaustedError: class extends Error {} }))
-vi.mock('@/lib/vdc/network', () => ({ parseCidr: () => null }))
+vi.mock('@/lib/vdc/ipam', () => ({
+  allocateIp: vi.fn(),
+  allocateIpTracked: vi.fn(),
+  releaseIp: vi.fn(),
+  IpamExhaustedError: class extends Error {},
+  IpamHintUnavailableError: class extends Error { constructor(public hint: string) { super(`IP ${hint} is not available`) } },
+}))
+const { scanUsedIpsMock } = vi.hoisted(() => ({ scanUsedIpsMock: vi.fn() }))
+vi.mock('@/lib/vdc/ipamScan', async (io) => {
+  const actual = await io<typeof import('@/lib/vdc/ipamScan')>()
+  return { parseIpconfigLine: actual.parseIpconfigLine, scannedToIntSet: actual.scannedToIntSet, scanUsedIpsForSubnet: (...a: any[]) => scanUsedIpsMock(...a) }
+})
+vi.mock('@/lib/vdc/network', async (io) => ({ ...(await io<typeof import('@/lib/vdc/network')>()), parseCidr: () => null }))
 const enforceGuestTagAccessMock = vi.fn<(...args: any[]) => Promise<Response | null>>()
 vi.mock('@/lib/proxmox/tagAccessServer', () => ({ enforceGuestTagAccess: enforceGuestTagAccessMock }))
 const { checkVmidAgainstTenantRangeMock } = vi.hoisted(() => ({ checkVmidAgainstTenantRangeMock: vi.fn() }))
@@ -66,6 +77,7 @@ beforeEach(() => {
   getAllowedNetworksForTenantMock.mockReset().mockResolvedValue(null)
   getTenantInfrastructureScopeMock.mockReset().mockResolvedValue({ kind: 'provider' })
   enforceGuestTagAccessMock.mockReset().mockResolvedValue(null)
+  scanUsedIpsMock.mockReset().mockResolvedValue([])
 })
 
 describe('POST guests create — MSP VMID range enforcement', () => {
@@ -281,6 +293,79 @@ describe('POST guests create: IPAM rollback on a failed PVE create', () => {
     const { res, releaseIp } = await failCreate(true)
     expect(res.status).toBe(500)
     expect(releaseIp).toHaveBeenCalledWith({ subnetId: 'subnet-1', ip: '10.42.0.7' })
+  })
+})
+
+describe('POST guests create: a static ipconfigN is the address the IPAM reserves', () => {
+  const subnet = { vdcId: 'vdc-1', vnetId: 'vnet-1', subnetId: 'subnet-1', cidr: '10.42.0.0/24', gateway: '10.42.0.254', dnsServers: [], pveName: 'vlan1', pvePoolName: 'vdc-pool' }
+
+  async function create(body: Record<string, unknown>) {
+    const { resolveSubnetForBridge } = await import('@/lib/vdc/vnets')
+    vi.mocked(resolveSubnetForBridge).mockImplementation(async (_c: string, bridge: string) => (bridge === 'tenantA' ? subnet : null) as any)
+    const res = await callRoute(await loadPost(), { params: baseParams, body: { vmid: 190, net0: 'virtio,bridge=tenantA', ...body } })
+    vi.mocked(resolveSubnetForBridge).mockImplementation(async () => null)
+    return res
+  }
+
+  function pveBody(): Record<string, unknown> {
+    return JSON.parse(String(pveFetchMock.mock.calls[0]?.[2]?.body ?? '{}'))
+  }
+
+  beforeEach(async () => {
+    const { allocateIpTracked } = await import('@/lib/vdc/ipam')
+    vi.mocked(allocateIpTracked).mockReset().mockImplementation(async (input: any) => ({ allocation: { ip: input.hint ?? '10.42.0.3' } as any, created: true }))
+  })
+
+  it('reserves the static IP of the caller and sends its ipconfig0 unchanged', async () => {
+    const { allocateIpTracked } = await import('@/lib/vdc/ipam')
+
+    const res = await create({ ipconfig0: 'ip=10.42.0.51/24,gw=10.42.0.254' })
+
+    expect(res.status).toBe(200)
+    expect(vi.mocked(allocateIpTracked).mock.calls[0]?.[0]).toMatchObject({ subnetId: 'subnet-1', hint: '10.42.0.51' })
+    expect(pveBody().ipconfig0).toBe('ip=10.42.0.51/24,gw=10.42.0.254')
+    expect(await readJson(res)).toMatchObject({ allocatedIps: ['10.42.0.51'] })
+  })
+
+  it('reserves nothing for a DHCP ipconfig0', async () => {
+    const { allocateIpTracked } = await import('@/lib/vdc/ipam')
+
+    const res = await create({ ipconfig0: 'ip=dhcp' })
+
+    expect(res.status).toBe(200)
+    expect(allocateIpTracked).not.toHaveBeenCalled()
+    expect(pveBody().ipconfig0).toBe('ip=dhcp')
+  })
+
+  it('409 when the static IP cannot be reserved, nothing created in Proxmox', async () => {
+    const { allocateIpTracked, IpamHintUnavailableError } = await import('@/lib/vdc/ipam')
+    vi.mocked(allocateIpTracked).mockRejectedValue(new (IpamHintUnavailableError as any)('10.42.0.2'))
+
+    const res = await create({ ipconfig0: 'ip=10.42.0.2/24,gw=10.42.0.254' })
+
+    expect(res.status).toBe(409)
+    expect(((await readJson(res)) as { error: string }).error).toContain('10.42.0.2')
+    expect(pveFetchMock).not.toHaveBeenCalled()
+  })
+
+  it('never hands out an address a guest of the vDC pool already uses without an IPAM row', async () => {
+    const { allocateIpTracked } = await import('@/lib/vdc/ipam')
+    scanUsedIpsMock.mockResolvedValue([{ ip: '10.42.0.1', vmid: 106, mac: null }])
+
+    await create({})
+
+    expect(scanUsedIpsMock).toHaveBeenCalledWith(expect.objectContaining({ vdcPoolName: 'vdc-pool', vnetPveName: 'vlan1', subnetId: 'subnet-1', connectionId: 'conn-1' }))
+    expect([...vi.mocked(allocateIpTracked).mock.calls[0]?.[0].externalIps ?? []]).toEqual([0x0a2a0001])
+  })
+
+  it('still picks the first free address and writes ipconfig0 when the caller sends none', async () => {
+    const { allocateIpTracked } = await import('@/lib/vdc/ipam')
+
+    const res = await create({})
+
+    expect(res.status).toBe(200)
+    expect(vi.mocked(allocateIpTracked).mock.calls[0]?.[0]).not.toHaveProperty('hint')
+    expect(pveBody().ipconfig0).toBe('ip=10.42.0.3,gw=10.42.0.254')
   })
 })
 

@@ -30325,7 +30325,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "storage:write"
+                      ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/storage/{storage}/oci-tags"
                     }
                   },
@@ -30494,7 +30497,10 @@
                 "examples": {
                   "scope": {
                     "value": {
-                      "error": "Route not available to API tokens",
+                      "error": "Token holds none of the required scopes",
+                      "requiredScopes": [
+                        "storage:write"
+                      ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/storage/{storage}/oci-pull"
                     }
                   },

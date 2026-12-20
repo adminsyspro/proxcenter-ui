@@ -28,6 +28,13 @@ import { fromSample, literal, SLOTS } from './pattern'
 export interface Shape {
   name: string
   pattern: string
+  /**
+   * The command modifies nothing on the node or the cluster, so it may run on
+   * a connection kept outside the licence (roadmap#58). The orchestrator reads
+   * this flag to judge read-only commands, and the frontend lets a caller's
+   * readOnly claim stand only for a shape that carries it.
+   */
+  readOnly?: true
 }
 
 // Sample values: each one is found nowhere else in the commands it is used in.
@@ -44,6 +51,11 @@ const CLS = 'pxcclassslot'
 
 function shape(name: string, pattern: string): Shape {
   return { name, pattern }
+}
+
+/** A shape that only reads (see Shape.readOnly). */
+function read(name: string, pattern: string): Shape {
+  return { name, pattern, readOnly: true }
 }
 
 /** Every combination of the options of `pveceph osd create`, in the order the builder writes them. */
@@ -79,12 +91,13 @@ function pvecephArgvs(): { name: string; argv: string[]; samples: Record<string,
 
 function cephProvision(): Shape[] {
   const shapes: Shape[] = [
-    shape('install-running', literal(INSTALL_RUNNING_COMMAND)),
-    shape('read-log', fromSample(detachedLogCommand(TAG), { [TAG]: 'tag' })),
+    read('install-running', literal(INSTALL_RUNNING_COMMAND)),
+    read('read-log', fromSample(detachedLogCommand(TAG), { [TAG]: 'tag' })),
   ]
 
   for (const { name, argv, samples } of pvecephArgvs()) {
-    shapes.push(shape(`sudo-check-${name}`, fromSample(sudoCheckCommand(argv), samples)))
+    // sudo -n -l lists a right and runs nothing.
+    shapes.push(read(`sudo-check-${name}`, fromSample(sudoCheckCommand(argv), samples)))
     for (const answerYes of [false, true]) {
       shapes.push(shape(`run-${name}${answerYes ? '-yes' : ''}`, fromSample(detachedRunCommand(argv, TAG, { answerYes }), { ...samples, [TAG]: 'tag' })))
     }
@@ -122,33 +135,34 @@ function sudoCheck(): Shape {
 
 export function exactSpecs(): Record<ExactOp, Shape[]> {
   return {
-    'node.sensors': [shape('hwmon', literal(HWMON_COMMAND))],
-    'node.power': [shape('rapl', fromSample(RAPL_COMMAND))],
-    'node.tool-check': [shape('which-sshfs', literal(SSHFS_CHECK_COMMAND))],
+    'node.sensors': [read('hwmon', literal(HWMON_COMMAND))],
+    'node.power': [read('rapl', fromSample(RAPL_COMMAND))],
+    'node.tool-check': [read('which-sshfs', literal(SSHFS_CHECK_COMMAND))],
     'node.ha-maintenance': [true, false].map(e => shape(e ? 'enable' : 'disable', fromSample(haMaintenanceCommand(e, NODE), { [NODE]: 'node' }))),
     'node.upgrade': [true, false].map(r => shape(r ? 'auto-reboot' : 'no-reboot', fromSample(upgradeStartCommand(r)))),
-    'node.upgrade-status': [shape('status', fromSample(upgradeStatusCommand()))],
+    'node.upgrade-status': [read('status', fromSample(upgradeStatusCommand()))],
     'node.reboot': [shape('reboot', fromSample(REBOOT_COMMAND))],
-    'guest.screenshot': [shape('screendump', fromSample(screenshotCommand(VMID), { [VMID]: 'vmid' }))],
+    // Writes the frame to a file of /tmp it removes on exit: nothing of the guest or the cluster changes.
+    'guest.screenshot': [read('screendump', fromSample(screenshotCommand(VMID), { [VMID]: 'vmid' }))],
     'guest.unlock': (['qemu', 'lxc'] as const).map(k => shape(k, fromSample(guestUnlockCommand(k, VMID), { [VMID]: 'vmid' }))),
-    'guest.macs': [shape('guest-macs', fromSample(GUEST_MACS_COMMAND))],
+    'guest.macs': [read('guest-macs', fromSample(GUEST_MACS_COMMAND))],
     'ceph.group-flag': CEPH_GROUP_FLAGS.flatMap(f => [true, false].map(e =>
       shape(`${e ? 'set' : 'unset'}-${f}`, fromSample(asRoot(groupFlagCommand(f, NODE, e)), { [NODE]: 'node' })))),
-    'ceph.ok-to-stop': [shape('ok-to-stop', fromSample(okToStopCommand([Number(OSD)]), { [OSD]: 'osds' }))],
+    'ceph.ok-to-stop': [read('ok-to-stop', fromSample(okToStopCommand([Number(OSD)]), { [OSD]: 'osds' }))],
     'ceph.provision': cephProvision(),
     'sflow.probe': [
-      shape('list-bridges', fromSample(OVS_LIST_BRIDGES)),
-      shape('which-and-list', fromSample(OVS_WHICH_AND_LIST)),
-      shape('version', fromSample(OVS_VERSION)),
-      shape('sflow-settings', fromSample(OVS_SFLOW_SETTINGS)),
-      shape('links', literal(IP_LINK_LIST)),
-      shape('collector-count', fromSample(SFLOW_PROBE_COMMAND)),
+      read('list-bridges', fromSample(OVS_LIST_BRIDGES)),
+      read('which-and-list', fromSample(OVS_WHICH_AND_LIST)),
+      read('version', fromSample(OVS_VERSION)),
+      read('sflow-settings', fromSample(OVS_SFLOW_SETTINGS)),
+      read('links', literal(IP_LINK_LIST)),
+      read('collector-count', fromSample(SFLOW_PROBE_COMMAND)),
     ],
     'sflow.configure': sflowConfigure(),
     'connection.test': [shape('hostname', literal(HOSTNAME_COMMAND)), shape('short-hostname', literal(SHORT_HOSTNAME_COMMAND))],
     'connection.sudo-check': [sudoCheck()],
-    'compliance.audit': [shape('cis-audit', fromSample(buildSSHAuditCommand()))],
-    'vdc.reachability': [shape('ping', fromSample(buildPingCommand(['pxcpeerslot']), { "'pxcpeerslot'": { raw: `'${SLOTS.addr}'(?: '${SLOTS.addr}')*` } }))],
+    'compliance.audit': [read('cis-audit', fromSample(buildSSHAuditCommand()))],
+    'vdc.reachability': [read('ping', fromSample(buildPingCommand(['pxcpeerslot']), { "'pxcpeerslot'": { raw: `'${SLOTS.addr}'(?: '${SLOTS.addr}')*` } }))],
     'changes.config-stamps': [shape('find-guest-configs', literal(CONFIG_STAMPS_COMMAND))],
   }
 }

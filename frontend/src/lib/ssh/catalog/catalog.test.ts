@@ -9,9 +9,11 @@ import { installArgv, osdCreateArgv, osdDestroyArgv } from '@/lib/ceph/pvecephCo
 import { CONFIG_STAMPS_COMMAND } from '@/lib/changes/configStamps'
 import { buildSSHAuditCommand } from '@/lib/compliance/ssh-checks'
 import { RAPL_COMMAND } from '@/lib/green/rapl'
-import { buildSFlowConfigureCommand } from '@/lib/sflow/configure'
+import { buildSFlowConfigureCommand, SFLOW_PROBE_COMMAND } from '@/lib/sflow/configure'
+import { GUEST_MACS_COMMAND } from '@/lib/sflow/guestMacs'
+import { IP_LINK_LIST, OVS_LIST_BRIDGES, OVS_SFLOW_SETTINGS, OVS_VERSION, OVS_WHICH_AND_LIST } from '@/lib/sflow/probeCommands'
 import { judgeNodeCommand } from '@/lib/ssh/barrier'
-import { guestUnlockCommand, haMaintenanceCommand, REBOOT_COMMAND, screenshotCommand, upgradeStartCommand, upgradeStatusCommand } from '@/lib/ssh/nodeCommands'
+import { guestUnlockCommand, haMaintenanceCommand, HOSTNAME_COMMAND, HWMON_COMMAND, REBOOT_COMMAND, screenshotCommand, SSHFS_CHECK_COMMAND, upgradeStartCommand, upgradeStatusCommand } from '@/lib/ssh/nodeCommands'
 import { asRoot, buildSudoCheckCommand, FRONTEND_SUDO_RULES, resolveSudo } from '@/lib/ssh/sudo'
 import { buildPingCommand } from '@/lib/vdc/tenantNetworkReachability'
 
@@ -150,6 +152,46 @@ describe('exact operations refuse anything else', () => {
   })
 })
 
+// Every command a caller sends with readOnly: true, and commands that must
+// never pass for reads on a connection outside the licence (roadmap#58).
+const READ_ONLY: [SshOp, string, boolean][] = [
+  ['node.sensors', HWMON_COMMAND, true],
+  ['node.power', RAPL_COMMAND, true],
+  ['node.tool-check', SSHFS_CHECK_COMMAND, true],
+  ['node.upgrade-status', upgradeStatusCommand(), true],
+  ['guest.screenshot', screenshotCommand('101'), true],
+  ['guest.macs', GUEST_MACS_COMMAND, true],
+  ['ceph.ok-to-stop', okToStopCommand([1, 2]), true],
+  ['ceph.provision', sudoCheckCommand(installArgv('tentacle', 'no-subscription')), true],
+  ['ceph.provision', INSTALL_RUNNING_COMMAND, true],
+  ['ceph.provision', detachedLogCommand('osd-create-1'), true],
+  ['compliance.audit', buildSSHAuditCommand(), true],
+  ['vdc.reachability', buildPingCommand(['10.0.0.1']), true],
+  ['sflow.probe', OVS_LIST_BRIDGES, true],
+  ['sflow.probe', OVS_WHICH_AND_LIST, true],
+  ['sflow.probe', OVS_VERSION, true],
+  ['sflow.probe', OVS_SFLOW_SETTINGS, true],
+  ['sflow.probe', IP_LINK_LIST, true],
+  ['sflow.probe', SFLOW_PROBE_COMMAND, true],
+  ['ceph.provision', detachedRunCommand(osdCreateArgv({ dev: '/dev/sdb' }), 'osd-create-1', {}), false],
+  ['ceph.group-flag', asRoot(groupFlagCommand('noout', 'pve2', true)), false],
+  ['guest.unlock', guestUnlockCommand('qemu', '100'), false],
+  ['node.upgrade', upgradeStartCommand(false), false],
+  ['node.reboot', REBOOT_COMMAND, false],
+  ['node.ha-maintenance', haMaintenanceCommand(true, 'pve1'), false],
+  ['connection.test', HOSTNAME_COMMAND, false],
+]
+
+describe('read-only shapes', () => {
+  it.each(READ_ONLY)('%s %# reads only: %s', (op, line, readOnly) => {
+    for (const sudo of [false, true]) {
+      const verdict = judgeNodeCommand(op, line, resolveSudo(line, sudo))
+
+      expect(verdict.ok && verdict.kind === 'exact' && verdict.readOnly, `${op} sudo=${sudo}`).toBe(readOnly)
+    }
+  })
+})
+
 describe('commands without a known operation', () => {
   it('refuses a command sent without its operation', () => {
     expect(judgeNodeCommand(undefined, 'hostname')).toMatchObject({ ok: false, reason: 'no-operation' })
@@ -167,7 +209,13 @@ describe('commands without a known operation', () => {
 describe('ssh-catalog-corpus.json', () => {
   it('holds every verdict above, in both forms, for the orchestrator to replay', () => {
     const entries = [...ACCEPTED.map(([op, line]) => ({ op, line, ok: true })), ...REFUSED.map(([op, line]) => ({ op, line, ok: false }))]
-      .flatMap(e => [false, true].map(sudo => ({ op: e.op, command: resolveSudo(e.line, sudo), ok: e.ok })))
+      .flatMap(e => [false, true].map(sudo => {
+        const command = resolveSudo(e.line, sudo)
+        const verdict = judgeNodeCommand(e.op, e.line, command)
+
+        // The orchestrator replays readOnly too: it judges license-excluded connections by it.
+        return e.ok ? { op: e.op, command, ok: true, readOnly: verdict.ok && verdict.kind === 'exact' && verdict.readOnly } : { op: e.op, command, ok: false }
+      }))
     const text = `${JSON.stringify(entries, null, 1)}\n`
 
     if (process.env.UPDATE_SSH_CATALOG === '1') writeFileSync(CORPUS, text)

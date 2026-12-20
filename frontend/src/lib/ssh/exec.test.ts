@@ -449,9 +449,27 @@ describe("executeSSH on a connection outside the license (roadmap#58)", () => {
 
   it("lets a command through when its caller vouches that it only reads", async () => {
     lic.excluded.mockResolvedValue(true)
-    await expect(executeSSH("excluded-1", "10.0.0.9", "hostname -s", 30_000, { op: "connection.test", readOnly: true }))
+    await expect(executeSSH("excluded-1", "10.0.0.9", "which sshfs", 30_000, { op: "node.tool-check", readOnly: true }))
       .resolves.toEqual({ success: true, output: "ok", error: undefined })
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("refuses a claimed read whose catalog shape is not marked read-only, before any call", async () => {
+    // The orchestrator judges reads by the catalog flag: a claim it would
+    // refuse is refused here, with the license message.
+    lic.excluded.mockResolvedValue(true)
+    await expect(executeSSH("excluded-1", "10.0.0.9", "hostname -s", 30_000, { op: "connection.test", readOnly: true }))
+      .rejects.toBeInstanceOf(PveLicenseExcludedError)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(h.clients).toHaveLength(0)
+  })
+
+  it("says the license refused a read the orchestrator does not count as one, not that the catalogs differ", async () => {
+    // An older orchestrator, without the read-only flags of the catalog.
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ success: false, error: "cluster lab: excluded from the license", code: "CONNECTION_LICENSE_EXCLUDED" }), { status: 403 }))
+    await expect(executeSSH("conn-1", "10.0.0.9", "which sshfs", undefined, { op: "node.tool-check", readOnly: true }))
+      .resolves.toEqual({ success: false, error: "cluster lab: excluded from the license" })
+    expect(h.clients).toHaveLength(0)
   })
 
   it("names the connection to the orchestrator, which keeps its own exclusion guard", async () => {

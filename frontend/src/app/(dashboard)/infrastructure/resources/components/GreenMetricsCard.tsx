@@ -90,7 +90,11 @@ export default function GreenMetricsCard({ green, greenConfigured = true, loadin
             <Box sx={{ p: 1, borderRadius: 2, bgcolor: alpha(greenColor, 0.1), color: greenColor, display: 'flex' }}><EnergySavingsLeafIcon /></Box>
             <Box>
               <Typography variant="h6" fontWeight={700}>{t('resources.environmentalImpact')}</Typography>
-              <Typography variant="caption" color="text.secondary">{t('resources.estimationsBasedOnInfra')}</Typography>
+              <Typography variant="caption" color="text.secondary">
+                {green.power.measuredNodes
+                  ? t('resources.greenMeasuredNodes', { measured: green.power.measuredNodes, total: green.power.totalNodes ?? green.power.measuredNodes })
+                  : t('resources.estimationsBasedOnInfra')}
+              </Typography>
             </Box>
           </Stack>
           <Stack direction="row" alignItems="center" spacing={1}>

@@ -1,5 +1,7 @@
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
+import { addMeasuredNodes, applyMeasuredPower, emptyMeasuredPower, type MeasuredPower } from "@/lib/green/measuredPower"
+import { readNodesPower, type NodePower } from "@/lib/green/nodePower"
 import { prisma } from "@/lib/db/prisma"
 import { calculateImprovedPredictions } from "@/app/(dashboard)/infrastructure/resources/algorithms/improvedPrediction"
 import { calculateHealthScoreWithDetails } from "@/app/(dashboard)/infrastructure/resources/algorithms/healthScore"
@@ -407,12 +409,15 @@ function calculateGreenMetrics(data: {
   runningVms: number
   totalVms: number
   efficiency: number
-}, greenConfig?: typeof DEFAULT_GREEN_CONFIG): {
+}, greenConfig?: typeof DEFAULT_GREEN_CONFIG, measured?: MeasuredPower): {
   power: {
     current: number      // Watts actuels
     max: number          // Watts max théorique
     monthly: number      // kWh/mois
     yearly: number       // kWh/an
+    // Online nodes whose CPU and RAM power was measured (RAPL), out of all online nodes (ui#1607)
+    measuredNodes: number
+    totalNodes: number
   }
   co2: {
     hourly: number       // kg CO₂/heure
@@ -454,15 +459,17 @@ function calculateGreenMetrics(data: {
   // Overhead (disques, réseau, etc.)
   const overheadWatts = config.overheadPerNode * estimatedNodes
   
-  // Consommation IT totale
-  const itWatts = cpuWatts + ramWatts + overheadWatts
+  // Consommation IT totale. CPU et RAM mesurés (RAPL) remplacent l'estimation
+  // des nodes qui ont pu être lus ; l'overhead reste estimé (ui#1607).
+  const itWatts = applyMeasuredPower(cpuWatts + ramWatts, measured) + overheadWatts
   
   // Avec PUE (inclut refroidissement, etc.)
   const totalWatts = itWatts * config.pue
   
   // Consommation max théorique (100% CPU)
   const maxCpuWatts = config.tdpPerCore * totalCpuCapacity
-  const maxWatts = (maxCpuWatts + ramWatts + overheadWatts) * config.pue
+  // A measured node may draw more than the TDP estimate: the ceiling never sits below the reading.
+  const maxWatts = Math.max(totalWatts, (maxCpuWatts + ramWatts + overheadWatts) * config.pue)
   
   // Conversions temporelles
   const wattsToKwhMonth = (w: number) => (w * 24 * 30) / 1000
@@ -527,6 +534,8 @@ function calculateGreenMetrics(data: {
       max: Math.round(maxWatts),
       monthly: Math.round(monthlyKwh),
       yearly: Math.round(yearlyKwh),
+      measuredNodes: measured?.nodes ?? 0,
+      totalNodes: measured?.totalNodes ?? 0,
     },
     co2: {
       hourly: Math.round(hourlyCo2 * 1000) / 1000,
@@ -865,6 +874,9 @@ async function buildResourcesOverview({ prisma, tenantId, filterConnectionId, da
     let runningVms = 0
     let stoppedVms = 0
     
+    // Puissance mesurée (RAPL) des nodes, lue seulement quand le Green IT est configuré (ui#1607)
+    const measuredPower = emptyMeasuredPower()
+
     // Pour les données RRD agrégées par node
     const allNodesRrdData = new Map<string, Map<string, { cpu: number[], ram: number[] }>>()
     const nodeCapacities = new Map<string, { maxCpu: number, maxMem: number }>()
@@ -941,6 +953,11 @@ async function buildResourcesOverview({ prisma, tenantId, filterConnectionId, da
             nodeCapacities.set(nodeKey, { maxCpu: nodeMaxCpu, maxMem: nodeMaxMem })
           }
 
+          // Measured node power over SSH, alongside the RRD reads below rather than after them.
+          const powerRead: Promise<Map<string, NodePower>> = greenSettings
+            ? readNodesPower(connData, onlineNodes.map(node => node.node))
+            : Promise.resolve(new Map())
+
           // Récupérer les données RRD de tous les nodes en parallèle
           const rrdTimeout = { timeoutMs: 10000 }
 
@@ -967,6 +984,8 @@ async function buildResourcesOverview({ prisma, tenantId, filterConnectionId, da
               )
             ),
           ])
+
+          addMeasuredNodes(measuredPower, onlineNodes, await powerRead, greenConfig)
 
           // Traiter les résultats RRD des nodes (year — CPU/RAM)
           for (let i = 0; i < onlineNodes.length; i++) {
@@ -1482,7 +1501,7 @@ async function buildResourcesOverview({ prisma, tenantId, filterConnectionId, da
           runningVms,
           totalVms,
           efficiency
-        }, greenConfig) : null,
+        }, greenConfig, measuredPower) : null,
         greenConfigured: !!greenSettings,
 
         // F5: Storage per pool (shared once per cluster, local once per node)

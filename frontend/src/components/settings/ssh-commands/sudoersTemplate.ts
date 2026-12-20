@@ -97,6 +97,7 @@ const WHY_KEYS: Record<string, string> = {
   'ui-ceph-install': 'cephInstall',
   'ui-ceph-osd-create': 'cephOsdCreate',
   'ui-ceph-osd-destroy': 'cephOsdDestroy',
+  'ui-green-rapl': 'greenRapl',
 }
 
 export function ruleWhyKey(id: string): string | undefined {

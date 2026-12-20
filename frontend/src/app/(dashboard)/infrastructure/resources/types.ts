@@ -54,6 +54,9 @@ export type GreenMetrics = {
     max: number
     monthly: number
     yearly: number
+    /** Online nodes whose CPU and RAM power was measured (RAPL, ui#1607). Absent from an older server. */
+    measuredNodes?: number
+    totalNodes?: number
   }
   co2: {
     hourly: number

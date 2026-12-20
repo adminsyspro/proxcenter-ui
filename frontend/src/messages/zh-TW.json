@@ -5485,6 +5485,7 @@
         "sflowOpen": "網路流量中尚未儲存 sFlow 收集器，因此此規則允許任何位址：取樣的客體封包前 128 位元組可能流出叢集。請先設定一次 sFlow，再重新產生此檔案以固定收集器。",
         "cephInstall": "從 Proxmox 套件庫安裝 Ceph 套件並寫入其 apt 來源：被竊的金鑰可能將它們安裝到不應執行 Ceph 的節點上。",
         "cephOsdCreate": "建立 OSD 會清除指定的磁碟：被竊的金鑰可能清除節點上任何未使用的磁碟。",
+        "greenRapl": "以 root 讀取 CPU 能耗計數器，自 CVE-2020-8694 (PLATYPUS) 起核心僅允許 root 讀取：金鑰遭竊後可藉此取樣節點功耗以攻擊其加密。不加此規則，Green IT 數據維持估算。",
         "cephOsdDestroy": "銷毀 OSD 會將它連同資料從叢集中移除：被竊的金鑰可能移除 OSD，當剩餘副本少於 min_size 時會導致資料遺失。"
       },
       "allowlist": {
@@ -7132,6 +7133,7 @@
     "basicAnalysis": "基本分析",
     "stopped": "已停止",
     "estimationsBasedOnInfra": "根據您的基礎架構估算",
+    "greenMeasuredNodes": "已在 {measured}/{total} 個節點上實測 CPU 與記憶體 (RAPL)，其餘皆為估算",
     "energyCost": "能源成本",
     "optimizeScore": "透過整合使用率偏低的 VM 來最佳化您的分數",
     "greenNotConfiguredTitle": "設定您的綠色 IT 指標",

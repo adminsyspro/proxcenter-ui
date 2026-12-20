@@ -5485,6 +5485,7 @@
         "sflowOpen": "In Netzwerk-Flows ist noch kein sFlow-Collector gespeichert, daher lässt die Regel jede Adresse zu: Die ersten 128 Bytes der abgetasteten Gastpakete könnten den Cluster verlassen. Konfigurieren Sie sFlow einmal und erzeugen Sie diese Datei dann neu, um den Collector festzulegen.",
         "cephInstall": "Installiert die Ceph-Pakete aus einem Proxmox-Repository und schreibt dessen apt-Quelle: Ein gestohlener Schlüssel könnte sie auf einem Knoten installieren, der kein Ceph betreiben soll.",
         "cephOsdCreate": "Das Anlegen eines OSD löscht den übergebenen Datenträger: Ein gestohlener Schlüssel könnte jeden ungenutzten Datenträger des Knotens löschen.",
+        "greenRapl": "Liest die Energiezähler der CPU als root, die der Kernel seit CVE-2020-8694 (PLATYPUS) anderen Konten vorenthält: Ein gestohlener Schlüssel könnte die Leistungsaufnahme des Knotens abtasten, um seine Kryptografie anzugreifen. Ohne diese Regel bleiben die Green-IT-Werte geschätzt.",
         "cephOsdDestroy": "Das Entfernen eines OSD nimmt es samt Daten aus dem Cluster: Ein gestohlener Schlüssel könnte OSDs entfernen, bis zum Datenverlust, sobald weniger Kopien als min_size übrig sind."
       },
       "allowlist": {
@@ -7132,6 +7133,7 @@
     "basicAnalysis": "Grundlegend analysis",
     "stopped": "Gestoppt",
     "estimationsBasedOnInfra": "Estimations based on your Infrastruktur",
+    "greenMeasuredNodes": "CPU und Arbeitsspeicher auf {measured}/{total} Knoten gemessen (RAPL), alles andere geschätzt",
     "energyCost": "Energiekosten",
     "optimizeScore": "Optimieren Sie Ihren Score durch Konsolidierung unterausgelasteter VMs",
     "greenNotConfiguredTitle": "Konfigurieren Sie Ihre Green-IT-Metriken",

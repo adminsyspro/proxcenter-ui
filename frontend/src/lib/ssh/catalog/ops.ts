@@ -11,6 +11,7 @@
 
 export const EXACT_OPS = [
   'node.sensors',
+  'node.power',
   'node.tool-check',
   'node.ha-maintenance',
   'node.upgrade',

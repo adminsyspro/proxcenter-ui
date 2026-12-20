@@ -133,6 +133,7 @@ export type AuditAction =
   | "encryption.rotate_dek"
   | "encryption.retire_dek"
   | "encryption.change_kek"
+  | "encryption.recovery_key"
 
   // Proxmox resource pools
   | "pool.create"

@@ -5,13 +5,14 @@
 
 import { NextResponse } from 'next/server'
 
+import { withAudit } from '@/lib/audit/withAudit'
 import { RotationInProgressError, rotateDek } from '@/lib/crypto/keyring/rotate'
 import { requireTlsAdmin } from '@/lib/tls/guard'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-export async function POST() {
+async function handlePost() {
   const guard = await requireTlsAdmin()
   if (guard.denied) return guard.denied
   try {
@@ -22,3 +23,6 @@ export async function POST() {
     throw err
   }
 }
+
+// rotateDek writes the audit row itself (key id); withAudit covers a failure.
+export const POST = withAudit({ category: 'security', action: 'encryption.rotate_dek', resourceType: 'encryption_key' }, handlePost)

@@ -1,0 +1,185 @@
+// Recovery key (roadmap#311). With a remote key-encrypting key, losing the
+// KMS would lose every stored secret. The recovery key escrows the keys of the
+// install: a hybrid X25519 + ML-KEM-1024 key pair whose public half stays in
+// the database and seals every data key and the pepper as they are created,
+// and whose private half is shown once, never stored. The escrow sits in the
+// database for years, so it must hold against a future quantum computer (the
+// ML-KEM part) and against a flaw in ML-KEM (the X25519 part). With the
+// recovery key an administrator moves the keys to a new key-encrypting key.
+//
+// Escrow format: ephemeral X25519 public key "." ML-KEM-1024 ciphertext "."
+// AES-256-GCM payload (iv.tag.data) under HKDF(X25519 secret || ML-KEM
+// secret), base64. Public key: X25519 raw (32) || ML-KEM raw (1568), base64.
+// Recovery key: X25519 private (32) || ML-KEM seed (64) in RFC 4648 base32,
+// in groups of four.
+
+import { createPrivateKey, createPublicKey, decapsulate, diffieHellman, encapsulate, generateKeyPairSync, hkdfSync, type KeyObject } from 'node:crypto'
+
+import { audit } from '@/lib/audit'
+import { prisma } from '@/lib/db/prisma'
+
+import { openPayload, sealPayload } from './aead'
+import { resolveKekProviders } from './kek'
+import type { Actor } from './rotate'
+
+export const RECOVERY_REF = 'recovery:v1'
+export const RECOVERY_PUBLIC_KID = 'recovery-public'
+const RECOVERY_INFO = 'proxcenter/recovery/v1'
+const LOCK = 'pxc-keyring'
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+
+// X25519 raw keys inside fixed DER prefixes (RFC 8410).
+const SPKI_PREFIX = Buffer.from('302a300506032b656e032100', 'hex')
+const PKCS8_PREFIX = Buffer.from('302e020100300506032b656e04220420', 'hex')
+
+export class RecoveryKeyExistsError extends Error {
+  constructor() {
+    super('a recovery key already exists')
+  }
+}
+
+export class InvalidRecoveryKeyError extends Error {
+  constructor() {
+    super('this recovery key opens none of the escrowed keys')
+  }
+}
+
+function base32(raw: Buffer): string {
+  let bits = 0
+  let value = 0
+  let out = ''
+  for (const byte of raw) {
+    value = (value << 8) | byte
+    bits += 8
+    while (bits >= 5) {
+      out += B32[(value >>> (bits - 5)) & 31]
+      bits -= 5
+    }
+  }
+  if (bits > 0) out += B32[(value << (5 - bits)) & 31]
+  return out.match(/.{1,4}/g)!.join('-')
+}
+
+function fromBase32(text: string): Buffer {
+  const clean = text.toUpperCase().replace(/[^A-Z2-7]/g, '')
+  let bits = 0
+  let value = 0
+  const out: number[] = []
+  for (const ch of clean) {
+    value = (value << 5) | B32.indexOf(ch)
+    bits += 5
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 255)
+      bits -= 8
+    }
+  }
+  return Buffer.from(out)
+}
+
+const X_PUB = 32
+const X_PRIV = 32
+const MLKEM = 'ml-kem-1024'
+
+const rawPublic = (k: KeyObject) => k.export({ format: 'der', type: 'spki' }).subarray(SPKI_PREFIX.length)
+const publicFromRaw = (raw: Buffer) => createPublicKey({ key: Buffer.concat([SPKI_PREFIX, raw]), format: 'der', type: 'spki' })
+const privateFromRaw = (raw: Buffer) => createPrivateKey({ key: Buffer.concat([PKCS8_PREFIX, raw]), format: 'der', type: 'pkcs8' })
+
+function hybridKey(xShared: Buffer, kemShared: Buffer): Buffer {
+  return Buffer.from(hkdfSync('sha256', Buffer.concat([xShared, kemShared]), Buffer.alloc(0), RECOVERY_INFO, 32))
+}
+
+/** A new recovery key pair: the public half (base64) and the private half (raw). */
+function newRecoveryPair(): { publicKey: string; privateRaw: Buffer } {
+  const x = generateKeyPairSync('x25519')
+  const kem = generateKeyPairSync(MLKEM)
+  return {
+    publicKey: Buffer.concat([rawPublic(x.publicKey), kem.publicKey.export({ format: 'raw-public' })]).toString('base64'),
+    privateRaw: Buffer.concat([x.privateKey.export({ format: 'der', type: 'pkcs8' }).subarray(PKCS8_PREFIX.length), kem.privateKey.export({ format: 'raw-seed' })]),
+  }
+}
+
+/** Seals a key under the recovery public key (base64). */
+export function escrow(recoveryPublic: string, clear: Buffer): string {
+  const pub = Buffer.from(recoveryPublic, 'base64')
+  const eph = generateKeyPairSync('x25519')
+  const xShared = diffieHellman({ privateKey: eph.privateKey, publicKey: publicFromRaw(pub.subarray(0, X_PUB)) })
+  const kemPublic = createPublicKey({ key: pub.subarray(X_PUB), format: 'raw-public', asymmetricKeyType: MLKEM })
+  const { sharedKey, ciphertext } = encapsulate(kemPublic)
+  const key = hybridKey(xShared, sharedKey)
+  return `${rawPublic(eph.publicKey).toString('base64')}.${ciphertext.toString('base64')}.${sealPayload(key, clear)}`
+}
+
+function unescrow(privateRaw: Buffer, sealed: string): Buffer {
+  const [ephB64, kemB64, ...payload] = sealed.split('.')
+  const xShared = diffieHellman({ privateKey: privateFromRaw(privateRaw.subarray(0, X_PRIV)), publicKey: publicFromRaw(Buffer.from(ephB64, 'base64')) })
+  const kemPrivate = createPrivateKey({ key: privateRaw.subarray(X_PRIV), format: 'raw-seed', asymmetricKeyType: MLKEM })
+  const kemShared = decapsulate(kemPrivate, Buffer.from(kemB64, 'base64'))
+  return openPayload(hybridKey(xShared, kemShared), payload.join('.'))
+}
+
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0]
+
+/** The recovery public key, if one was set. */
+export async function recoveryPublic(tx: Tx | typeof prisma = prisma): Promise<string | null> {
+  return (await tx.encryptionKey.findUnique({ where: { kid: RECOVERY_PUBLIC_KID } }))?.wrapped ?? null
+}
+
+/** Escrows one key under the recovery key, when one is set. */
+export async function escrowKey(tx: Tx, kid: string, clear: Buffer): Promise<void> {
+  const pub = await recoveryPublic(tx)
+  if (!pub) return
+  // State escrow: these rows are no active key (one active key per purpose).
+  const data = { purpose: 'recovery', wrapped: escrow(pub, clear), kekRef: RECOVERY_REF, state: 'escrow' }
+  await tx.encryptionKey.upsert({ where: { kid: `rec-${kid}` }, create: { kid: `rec-${kid}`, ...data }, update: data })
+}
+
+/**
+ * Creates the recovery key and escrows every key of the install under it.
+ * Returns the recovery key, which is never stored: shown once.
+ */
+export async function createRecoveryKey(actor: Actor): Promise<string> {
+  const { all } = resolveKekProviders()
+  const byRef = new Map(all.map(p => [p.ref, p]))
+  const { publicKey: pub, privateRaw } = newRecoveryPair()
+  await prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`
+    if (await recoveryPublic(tx)) throw new RecoveryKeyExistsError()
+    await tx.encryptionKey.create({ data: { kid: RECOVERY_PUBLIC_KID, purpose: 'recovery-public', wrapped: pub, kekRef: RECOVERY_REF, state: 'escrow', createdBy: actor.userId ?? null } })
+    for (const row of await tx.encryptionKey.findMany({ where: { purpose: { in: ['dek', 'pepper'] }, state: { not: 'retired' } } })) {
+      const provider = byRef.get(row.kekRef)
+      if (!provider) throw new Error(`key ${row.kid} is wrapped by ${row.kekRef}, which this process is not configured for`)
+      await escrowKey(tx, row.kid, await provider.unwrap(row.wrapped))
+    }
+  }, { timeout: 30_000 })
+  await audit({ action: 'encryption.recovery_key', category: 'security', resourceType: 'encryption_key', userId: actor.userId, userEmail: actor.userEmail ?? undefined, details: { created: true } })
+  return base32(privateRaw)
+}
+
+/**
+ * Moves every escrowed key to the current key-encrypting key with the
+ * recovery key, after the previous one was lost. Returns how many moved.
+ */
+export async function recoverWithKey(recoveryKey: string, actor: Actor): Promise<number> {
+  const raw = fromBase32(recoveryKey)
+  if (raw.length !== X_PRIV + 64) throw new InvalidRecoveryKeyError()
+  const { current } = resolveKekProviders()
+  const moved = await prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`
+    const escrowed = await tx.encryptionKey.findMany({ where: { purpose: 'recovery' } })
+    let count = 0
+    for (const row of escrowed) {
+      let clear: Buffer
+      try {
+        clear = unescrow(raw, row.wrapped)
+      } catch {
+        throw new InvalidRecoveryKeyError()
+      }
+      const kid = row.kid.slice('rec-'.length)
+      const updated = await tx.encryptionKey.updateMany({ where: { kid }, data: { wrapped: await current.wrap(clear), kekRef: current.ref } })
+      count += updated.count
+    }
+    return count
+  }, { timeout: 30_000 })
+  await audit({ action: 'encryption.recovery_key', category: 'security', resourceType: 'encryption_key', userId: actor.userId, userEmail: actor.userEmail ?? undefined, details: { recovered: moved, to: current.ref } })
+  return moved
+}

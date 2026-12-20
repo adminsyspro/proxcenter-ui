@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const m = vi.hoisted(() => ({ guard: vi.fn(), status: vi.fn(), rotate: vi.fn() }))
 vi.mock('@/lib/tls/guard', () => ({ requireTlsAdmin: m.guard }))
+vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, handler: unknown) => handler }))
 vi.mock('@/lib/crypto/keyring/rotate', async () => {
   class RotationInProgressError extends Error {}
   return { keyringStatus: m.status, rotateDek: m.rotate, RotationInProgressError }

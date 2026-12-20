@@ -113,23 +113,36 @@ function reseal(value: string, target: Target, active: string, budget: { left: n
   return { next, moved }
 }
 
-async function migrateTarget(tx: Tx, target: Target, active: string, budget: { left: number }, tally: Tally): Promise<number> {
-  const table = quote(target.table)
-  const column = quote(target.column)
-  const rows = target.sealPlaintext
-    ? await tx.$queryRawUnsafe<{ id: string; v: string }[]>(
-      `SELECT ctid::text AS id, ${column}::text AS v FROM ${table} WHERE ${column} IS NOT NULL AND ${column}::text NOT LIKE $1`, `v2:${active}:%`)
-    : await tx.$queryRawUnsafe<{ id: string; v: string }[]>(
-      `SELECT ctid::text AS id, ${column}::text AS v FROM ${table} WHERE ${column}::text ~ $1`, PG_CANDIDATE)
+/** One query per table: every row where one of its columns holds a candidate. */
+async function migrateTable(tx: Tx, table: string, cols: Target[], active: string, budget: { left: number }, tally: Tally): Promise<number> {
+  const qt = quote(table)
+  // Only the parameters the query uses: Postgres refuses an unused one.
+  const params: string[] = []
+  const param = (value: string) => {
+    if (!params.includes(value)) params.push(value)
+    return '$' + String(params.indexOf(value) + 1)
+  }
+  const activePattern = 'v2:' + active + ':%'
+  const where = cols.map(c => (c.sealPlaintext
+    ? `(${quote(c.column)} IS NOT NULL AND ${quote(c.column)}::text NOT LIKE ${param(activePattern)})`
+    : `${quote(c.column)}::text ~ ${param(PG_CANDIDATE)}`)).join(' OR ')
+  const select = cols.map((c, i) => `${quote(c.column)}::text AS c${i}`).join(', ')
+  const rows = await tx.$queryRawUnsafe<Record<string, string | null>[]>(
+    `SELECT ctid::text AS id, ${select} FROM ${qt} WHERE ${where}`, ...params)
 
   let resealed = 0
   for (const row of rows) {
-    const { next, moved } = reseal(row.v, target, active, budget, tally)
-    if (moved.length === 0) continue
-    const updated = await tx.$executeRawUnsafe(
-      `UPDATE ${table} SET ${column} = $1::${target.type} WHERE ctid = $2::tid AND ${column}::text = $3`, next, row.id, row.v)
-    if (updated === 1) resealed += moved.length
-    else for (const from of moved) tally.add(from) // changed meanwhile: the next run takes it
+    for (const [i, target] of cols.entries()) {
+      const value = row[`c${i}`]
+      if (value === null || value === undefined) continue
+      const { next, moved } = reseal(value, target, active, budget, tally)
+      if (moved.length === 0) continue
+      const column = quote(target.column)
+      const updated = await tx.$executeRawUnsafe(
+        `UPDATE ${qt} SET ${column} = $1::${target.type} WHERE ctid = $2::tid AND ${column}::text = $3`, next, row.id, value)
+      if (updated === 1) resealed += moved.length
+      else for (const from of moved) tally.add(from) // changed meanwhile: the next pass takes it
+    }
   }
   return resealed
 }
@@ -157,10 +170,12 @@ export async function migrateOnce(limit = 200, schema = databaseSchema): Promise
   const budget = { left: limit }
   const tally = new Tally()
   // Raw queries run on the connection's search_path, not the adapter's
-  // schema: pin it, one short transaction per column (lib/config-backup).
+  // schema: pin it, one short transaction per table (lib/config-backup).
   const list = await inSchema(prisma, schema, tx => targets(tx))
+  const byTable = new Map<string, Target[]>()
+  for (const t of list) byTable.set(t.table, [...(byTable.get(t.table) ?? []), t])
   let resealed = 0
-  for (const target of list) resealed += await inSchema(prisma, schema, tx => migrateTarget(tx, target, active, budget, tally))
+  for (const [table, cols] of byTable) resealed += await inSchema(prisma, schema, tx => migrateTable(tx, table, cols, active, budget, tally))
 
   const remaining: Record<string, number> = { [LEGACY]: 0, [UNREADABLE]: 0 }
   for (const kid of heldKids()) if (kid !== active) remaining[kid] = 0

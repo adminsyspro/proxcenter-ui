@@ -1,0 +1,84 @@
+/**
+ * Recovery key (roadmap#311): escrows every key of the install, those created
+ * later included, and moves them to a new key-encrypting key once the
+ * previous one is lost.
+ */
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { prismaTest, testSchema, truncate } from '../../../__tests__/setup/prisma-test'
+
+const { auditMock } = vi.hoisted(() => ({ auditMock: vi.fn(async () => 'a1') }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
+vi.mock('@/lib/audit', () => ({ audit: auditMock }))
+
+const vectors = (await import('./testdata/kek-vectors.json')).default
+const { createRecoveryKey, recoverWithKey, RecoveryKeyExistsError, InvalidRecoveryKeyError } = await import('./recovery')
+const { ensureKeys, promotePending } = await import('./bootstrap')
+const { rotateDek } = await import('./rotate')
+const { loadKeyring } = await import('./keyring')
+const { activeKid, pepper } = await import('./state')
+
+const ACTOR = { userId: 'admin-1', userEmail: 'admin@test.local' }
+
+async function activeInstall(): Promise<string> {
+  await ensureKeys()
+  const kid = (await prismaTest.encryptionKey.findFirstOrThrow({ where: { purpose: 'dek' } })).kid
+  await prismaTest.encryptionKeyHolder.create({ data: { processId: 'frontend:a:1', role: 'frontend', node: 'n', kids: [kid], kekRefs: [vectors.appsecretKekRef], writesV2: true, seenAt: new Date() } })
+  await promotePending()
+  return kid
+}
+
+beforeEach(async () => {
+  vi.stubEnv('APP_SECRET', vectors.appSecret)
+  auditMock.mockClear()
+  await truncate(['encryption_keys', 'encryption_key_holders', 'encryption_key_usage'])
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+describe('recovery key', () => {
+  it('is shown once, in groups of four, and only one can exist', async () => {
+    await activeInstall()
+    const key = await createRecoveryKey(ACTOR)
+    expect(key).toMatch(/^([A-Z2-7]{4}-)+[A-Z2-7]{1,4}$/)
+    expect(JSON.stringify(await prismaTest.encryptionKey.findMany())).not.toContain(key.replace(/-/g, ''))
+    await expect(createRecoveryKey(ACTOR)).rejects.toBeInstanceOf(RecoveryKeyExistsError)
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'encryption.recovery_key' }))
+  })
+
+  it('escrows the keys created after it, and brings every key back under a new key-encrypting key', async () => {
+    const first = await activeInstall()
+    const key = await createRecoveryKey(ACTOR)
+    const { kid: second } = await rotateDek(ACTOR)
+    expect(await prismaTest.encryptionKey.count({ where: { purpose: 'recovery' } })).toBe(3) // first, pepper, second
+
+    // APP_SECRET is lost; the install moves to a key file with the recovery key.
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'kek-')), 'kek')
+    writeFileSync(file, vectors.fileKekHex, { mode: 0o600 })
+    vi.unstubAllEnvs()
+    vi.stubEnv('PROXCENTER_KEK_PROVIDER', 'file')
+    vi.stubEnv('PROXCENTER_KEK_FILE', file)
+    expect(await recoverWithKey(key.toLowerCase(), ACTOR)).toBe(3)
+
+    await loadKeyring()
+    expect(activeKid()).toBe(first)
+    expect(pepper()).toBe(vectors.appSecret)
+    const rows = await prismaTest.encryptionKey.findMany({ where: { kid: { in: [first, second, 'pepper'] } } })
+    expect(rows.every(r => r.kekRef === vectors.fileKekRef)).toBe(true)
+  })
+
+  it('refuses a key that opens nothing, changing nothing', async () => {
+    await activeInstall()
+    await createRecoveryKey(ACTOR)
+    const before = await prismaTest.encryptionKey.findMany({ orderBy: { kid: 'asc' } })
+    await expect(recoverWithKey('AAAA-BBBB', ACTOR)).rejects.toBeInstanceOf(InvalidRecoveryKeyError)
+    await expect(recoverWithKey('A'.repeat(154), ACTOR)).rejects.toBeInstanceOf(InvalidRecoveryKeyError)
+    expect(await prismaTest.encryptionKey.findMany({ orderBy: { kid: 'asc' } })).toEqual(before)
+  })
+})

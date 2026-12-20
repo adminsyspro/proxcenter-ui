@@ -106,4 +106,13 @@ describe('frontend keyring', () => {
     expect(activeKid()).toBe(pending.kid)
     expect(pepper()).toBe(vectors.appSecret)
   })
+
+  it('is unavailable when keys are stored but none opens', async () => {
+    await prismaTest.encryptionKey.create({ data: { ...DEK_ROW, wrapped: 'AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA==.AAAA' } })
+    await expect(loadKeyring()).rejects.toThrow('no stored key could be unwrapped')
+    expect(keyringUnavailable()).toBe(true)
+    await prismaTest.encryptionKey.update({ where: { kid: vectors.kid }, data: { wrapped: vectors.wrappedDek } })
+    await loadKeyring()
+    expect(keyringUnavailable()).toBe(false)
+  })
 })

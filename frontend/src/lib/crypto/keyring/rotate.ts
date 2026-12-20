@@ -68,6 +68,7 @@ export async function retireIfUnused(): Promise<string[]> {
       })
       if (!done) continue
       await tx.encryptionKey.update({ where: { kid: key.kid }, data: { state: 'retired', retiredAt: new Date() } })
+      await tx.encryptionKey.deleteMany({ where: { kid: `rec-${key.kid}` } }) // its recovery escrow
       out.push(key.kid)
     }
     return out
@@ -88,7 +89,7 @@ export async function rewrapIfReady(actor: Actor = {}): Promise<number> {
   const byRef = new Map(all.map(p => [p.ref, p]))
   const moved = await prisma.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`
-    const stale = await tx.encryptionKey.findMany({ where: { state: { not: 'retired' }, kekRef: { not: current.ref } } })
+    const stale = await tx.encryptionKey.findMany({ where: { purpose: { in: ['dek', 'pepper'] }, state: { not: 'retired' }, kekRef: { not: current.ref } } })
     if (stale.length === 0) return []
     const live = await tx.encryptionKeyHolder.findMany({ where: { seenAt: { gte: new Date(Date.now() - LIVE_MS) } } })
     if (live.length === 0 || live.some(h => !h.kekRefs.includes(current.ref))) return []
@@ -103,7 +104,7 @@ export async function rewrapIfReady(actor: Actor = {}): Promise<number> {
     return [...from]
   }, { timeout: 30_000 })
   if (moved.length === 0) return 0
-  const count = await prisma.encryptionKey.count({ where: { state: { not: 'retired' }, kekRef: current.ref } })
+  const count = await prisma.encryptionKey.count({ where: { purpose: { in: ['dek', 'pepper'] }, state: { not: 'retired' }, kekRef: current.ref } })
   await audit({
     action: 'encryption.change_kek', category: 'security', resourceType: 'encryption_key',
     userId: actor.userId, userEmail: actor.userEmail ?? undefined, details: { from: moved, to: current.ref },

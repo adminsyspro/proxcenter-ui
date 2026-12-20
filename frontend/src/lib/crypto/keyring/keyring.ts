@@ -41,15 +41,20 @@ async function loadKeys(): Promise<void> {
   const keys = new Map<string, Buffer>()
   let active: string | undefined
   let pepperValue: string | undefined
+  let attempted = 0
+  let opened = 0
   for (const row of rows) {
+    if (row.purpose !== 'dek' && row.purpose !== 'pepper') continue // recovery escrow
     const provider = byRef.get(row.kekRef)
     if (!provider) {
       console.warn(`[keyring] key ${row.kid} is wrapped by ${row.kekRef}, which this process is not configured for: skipped`)
       continue
     }
     let clear: Buffer
+    attempted++
     try {
       clear = await provider.unwrap(row.wrapped)
+      opened++
     } catch {
       console.error(`[keyring] key ${row.kid} cannot be unwrapped by ${provider.ref}: skipped`)
       continue
@@ -60,6 +65,9 @@ async function loadKeys(): Promise<void> {
       if (row.state === 'active') active = row.kid
     }
   }
+  // Keys are stored for this process's key-encrypting keys but none opened
+  // (KMS unreachable, wrong key file): the application cannot read its secrets.
+  if (attempted > 0 && opened === 0) throw new Error('no stored key could be unwrapped with the configured key-encrypting key')
   setKeyring(keys, active, pepperValue)
 }
 

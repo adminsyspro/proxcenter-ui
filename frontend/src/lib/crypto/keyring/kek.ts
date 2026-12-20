@@ -3,6 +3,9 @@
 // database. Settings come from the environment (PROXCENTER_KEK_*).
 import { appSecretProvider } from './providers/appsecret'
 import { fileProvider } from './providers/file'
+import { ovhProvider } from './providers/ovh'
+import { scalewayProvider } from './providers/scaleway'
+import { vaultProvider } from './providers/vault'
 
 export interface KekProvider {
   /** Names the KEK in encryption_keys.kek_ref, never the key itself. */
@@ -26,6 +29,13 @@ export function resolveKekProvider(env: Env = process.env): KekProvider {
       if (!p) throw new Error('PROXCENTER_KEK_FILE is required by the file KEK provider')
       return fileProvider(p)
     }
+    case 'vault':
+    case 'openbao':
+      return vaultProvider(env)
+    case 'ovh':
+      return ovhProvider(env)
+    case 'scaleway':
+      return scalewayProvider(env)
     default:
       throw new Error(`unknown KEK provider ${kind}`)
   }

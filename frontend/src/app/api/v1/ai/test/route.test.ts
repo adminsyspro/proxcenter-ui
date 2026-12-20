@@ -79,7 +79,7 @@ function ollamaReply(content: string, timing: { eval_count?: number; eval_durati
 function sentPrompt(callIndex = 0): string {
   const body = JSON.parse(probeCalls()[callIndex][1].body as string)
 
-  return body.prompt ?? body.messages[0].content
+  return body.prompt ?? body.input ?? body.messages[0].content
 }
 
 async function importHandler() {
@@ -336,9 +336,9 @@ describe('POST /api/v1/ai/test', () => {
   })
 
   describe('openai provider', () => {
-    it('calls /chat/completions on the default base URL with a Bearer token', async () => {
+    it('calls the Responses API on the OpenAI platform with a Bearer token (#1606)', async () => {
       fetchMock.mockResolvedValueOnce(
-        jsonOk({ choices: [{ message: { content: 'Yes, I am functional.' } }] }),
+        jsonOk({ output: [{ type: 'reasoning', summary: [] }, { type: 'message', content: [{ type: 'output_text', text: 'Yes, I am functional.' }] }] }),
       )
 
       const handler = await importHandler()
@@ -356,8 +356,13 @@ describe('POST /api/v1/ai/test', () => {
 
       const [calledUrl, init] = fetchMock.mock.calls[0]
 
-      expect(calledUrl).toBe('https://api.openai.com/v1/chat/completions')
+      expect(calledUrl).toBe('https://api.openai.com/v1/responses')
       expect((init.headers as Record<string, string>).Authorization).toBe('Bearer sk-test')
+      // Chat Completions no longer serves OpenAI's current models; reasoning
+      // counts toward the cap, and nothing is kept at OpenAI.
+      const body = JSON.parse(init.body as string)
+      expect(body).toMatchObject({ model: 'gpt-4.1-nano', store: false, max_output_tokens: 4096 })
+      expect(body).not.toHaveProperty('max_tokens')
     })
 
     it('honours a custom openaiBaseUrl', async () => {
@@ -377,6 +382,8 @@ describe('POST /api/v1/ai/test', () => {
       })
 
       expect(fetchMock.mock.calls[0][0]).toBe('https://openai.proxy.lan/v1/chat/completions')
+      // An OpenAI-compatible server keeps the field it has always read (#1606).
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({ max_tokens: 150 })
     })
 
     it('surfaces a structured OpenAI error message when the upstream call fails', async () => {
@@ -399,9 +406,26 @@ describe('POST /api/v1/ai/test', () => {
   })
 
   describe('anthropic provider', () => {
+    it('reads the text blocks behind a thinking block (#1606)', async () => {
+      fetchMock.mockResolvedValueOnce(
+        jsonOk({ content: [{ type: 'thinking', thinking: 'A one-line check.' }, { type: 'text', text: 'Yes, ' }, { type: 'text', text: 'I am functional.' }] }),
+      )
+
+      const handler = await importHandler()
+
+      const res = await callRoute(handler, {
+        body: { provider: 'anthropic', anthropicKey: 'sk-ant-test', anthropicModel: 'claude-haiku-5-5' },
+      })
+
+      expect(res.status).toBe(200)
+      expect(await readJson<any>(res)).toMatchObject({ success: true, response: 'Yes, I am functional.', model: 'claude-haiku-5-5' })
+      // Thinking counts toward the cap: never below 4096 on Anthropic.
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body as string).max_tokens).toBe(4096)
+    })
+
     it('calls /v1/messages with the x-api-key header', async () => {
       fetchMock.mockResolvedValueOnce(
-        jsonOk({ content: [{ text: 'Yes, I am functional.' }] }),
+        jsonOk({ content: [{ type: 'text', text: 'Yes, I am functional.' }] }),
       )
 
       const handler = await importHandler()
@@ -443,8 +467,8 @@ describe('POST /api/v1/ai/test', () => {
   describe('probe prompt language (#686)', () => {
     const providers: Array<[string, Record<string, unknown>, unknown]> = [
       ['ollama', { provider: 'ollama', ollamaUrl: 'http://localhost:11434', ollamaModel: 'mistral:7b' }, { message: { content: 'ok' } }],
-      ['openai', { provider: 'openai', openaiKey: 'sk-test', openaiModel: 'gpt-4.1-nano' }, { choices: [{ message: { content: 'ok' } }] }],
-      ['anthropic', { provider: 'anthropic', anthropicKey: 'sk-ant-test', anthropicModel: 'claude-opus-4-7' }, { content: [{ text: 'ok' }] }],
+      ['openai', { provider: 'openai', openaiKey: 'sk-test', openaiModel: 'gpt-4.1-nano' }, { output: [{ type: 'message', content: [{ type: 'output_text', text: 'ok' }] }] }],
+      ['anthropic', { provider: 'anthropic', anthropicKey: 'sk-ant-test', anthropicModel: 'claude-opus-4-7' }, { content: [{ type: 'text', text: 'ok' }] }],
     ]
 
     it.each(providers)('sends the same English probe for %s, never the old French one', async (_name, body, upstream) => {
@@ -500,7 +524,7 @@ describe('POST /api/v1/ai/test', () => {
 describe('POST /api/v1/ai/test (stored key)', () => {
   it('probes the provider with the stored key when the form sends the mask back', async () => {
     resolveMaskedAiSecretsMock.mockImplementationOnce(async (b: Record<string, unknown>) => ({ ...b, anthropicKey: 'sk-ant-stored' }))
-    fetchMock.mockResolvedValueOnce(jsonOk({ content: [{ text: 'ok' }] }))
+    fetchMock.mockResolvedValueOnce(jsonOk({ content: [{ type: 'text', text: 'ok' }] }))
 
     const handler = await importHandler()
     const res = await callRoute(handler, {

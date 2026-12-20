@@ -5098,6 +5098,8 @@
     "preflightNoneFits": "이 서버의 GPU 메모리에 맞는 것으로 확인된 검증 모델이 없습니다.",
     "preflightTimeout": "모델이 45초 안에 응답하지 않았습니다. 아직 로드 중일 수 있으니 1분 후 다시 시도하세요.",
     "modelNoToolCalling": "도구 호출 불가",
+    "modelNotOffered": "더 이상 제공되지 않음",
+    "modelNotOfferedHelp": "공급자가 더 이상 이 모델을 제공하지 않아 요청이 실패합니다. 다른 모델을 선택하고 저장하세요.",
     "testNoToolCalling": "연결되었지만 이 모델은 도구를 호출할 수 없습니다. 어시스턴트는 실시간 스냅샷만 볼 수 있으며 하드웨어, 스토리지 또는 Ceph 세부 정보를 조회할 수 없습니다.",
     "modelLabel": "모델",
     "testingConnection": "테스트 중...",
@@ -5216,15 +5218,14 @@
       "multiTenant": "멀티 테넌트"
     },
     "openaiModels": {
-      "gpt41Nano": "GPT-4.1 Nano (빠르고 경제적)",
-      "gpt41Mini": "GPT-4.1 Mini (균형)",
-      "gpt41": "GPT-4.1 (강력)",
-      "o3Mini": "o3-mini (추론)"
+      "gpt6Luna": "GPT-6 Luna (빠르고 경제적)",
+      "gpt61Terra": "GPT-6.1 Terra (균형)",
+      "gpt62Sol": "GPT-6.2 Sol (강력)"
     },
     "anthropicModels": {
-      "haiku": "Claude Haiku 4.5 (빠름)",
-      "sonnet": "Claude Sonnet 4.6 (균형)",
-      "opus": "Claude Opus 4.6 (강력)"
+      "haiku": "Claude Haiku 5.5 (빠름)",
+      "sonnet": "Claude Sonnet 5.5 (균형)",
+      "opus": "Claude Opus 5.5 (강력)"
     },
     "storageTypes": {
       "hdd": "HDD (6W/TB)",

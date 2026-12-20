@@ -5098,6 +5098,8 @@
     "preflightNoneFits": "Für kein qualifiziertes Modell ist bekannt, dass es in den GPU-Speicher dieses Servers passt.",
     "preflightTimeout": "Das Modell hat nicht innerhalb von 45 Sekunden geantwortet. Es wird möglicherweise noch geladen: Versuchen Sie es in einer Minute erneut.",
     "modelNoToolCalling": "kein Tool-Calling",
+    "modelNotOffered": "nicht mehr angeboten",
+    "modelNotOfferedHelp": "Der Anbieter führt dieses Modell nicht mehr, Anfragen daran schlagen fehl. Wählen Sie ein anderes Modell und speichern Sie.",
     "testNoToolCalling": "Verbunden, aber dieses Modell kann keine Werkzeuge aufrufen: Der Assistent sieht nur den Live-Snapshot und kann keine Details zu Hardware, Speicher oder Ceph nachschlagen.",
     "modelLabel": "Modell",
     "testingConnection": "Testen...",
@@ -5216,15 +5218,14 @@
       "multiTenant": "Multi-Tenant"
     },
     "openaiModels": {
-      "gpt41Nano": "GPT-4.1 Nano (schnell, wirtschaftlich)",
-      "gpt41Mini": "GPT-4.1 Mini (ausgewogen)",
-      "gpt41": "GPT-4.1 (leistungsstark)",
-      "o3Mini": "o3-mini (Reasoning)"
+      "gpt6Luna": "GPT-6 Luna (schnell, wirtschaftlich)",
+      "gpt61Terra": "GPT-6.1 Terra (ausgewogen)",
+      "gpt62Sol": "GPT-6.2 Sol (leistungsstark)"
     },
     "anthropicModels": {
-      "haiku": "Claude Haiku 4.5 (schnell)",
-      "sonnet": "Claude Sonnet 4.6 (ausgewogen)",
-      "opus": "Claude Opus 4.6 (leistungsstark)"
+      "haiku": "Claude Haiku 5.5 (schnell)",
+      "sonnet": "Claude Sonnet 5.5 (ausgewogen)",
+      "opus": "Claude Opus 5.5 (leistungsstark)"
     },
     "storageTypes": {
       "hdd": "HDD (6W/TB)",

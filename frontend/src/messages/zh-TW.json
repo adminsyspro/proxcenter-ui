@@ -5098,6 +5098,8 @@
     "preflightNoneFits": "已知沒有合格模型能放入此伺服器的 GPU 記憶體。",
     "preflightTimeout": "模型在 45 秒內沒有回應。它可能仍在載入：請在一分鐘後再試。",
     "modelNoToolCalling": "不支援工具呼叫",
+    "modelNotOffered": "已不再提供",
+    "modelNotOfferedHelp": "供應商已不再提供此模型，對它的請求會失敗。請選擇其他模型並儲存。",
     "testNoToolCalling": "已連線，但此模型無法呼叫工具：助理只能看到即時快照，無法查詢硬體、儲存或 Ceph 詳細資料。",
     "modelLabel": "模型",
     "testingConnection": "正在測試…",
@@ -5216,15 +5218,14 @@
       "multiTenant": "多租用戶"
     },
     "openaiModels": {
-      "gpt41Nano": "GPT-4.1 Nano（快速、經濟）",
-      "gpt41Mini": "GPT-4.1 Mini（平衡）",
-      "gpt41": "GPT-4.1（強大）",
-      "o3Mini": "o3-mini（推理）"
+      "gpt6Luna": "GPT-6 Luna（快速、經濟）",
+      "gpt61Terra": "GPT-6.1 Terra（平衡）",
+      "gpt62Sol": "GPT-6.2 Sol（強大）"
     },
     "anthropicModels": {
-      "haiku": "Claude Haiku 4.5（快速）",
-      "sonnet": "Claude Sonnet 4.6（平衡）",
-      "opus": "Claude Opus 4.6（強大）"
+      "haiku": "Claude Haiku 5.5（快速）",
+      "sonnet": "Claude Sonnet 5.5（平衡）",
+      "opus": "Claude Opus 5.5（強大）"
     },
     "storageTypes": {
       "hdd": "HDD（6W/TB）",

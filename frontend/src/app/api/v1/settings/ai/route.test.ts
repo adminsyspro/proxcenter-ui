@@ -114,6 +114,8 @@ describe("GET /api/v1/settings/ai", () => {
     const { GET } = await import("./route")
     const data = (await readJson<any>(await callRoute(GET as any, { method: "GET" }))).data
     expect(data).toMatchObject({ provider: "ollama", openaiKey: "", openaiKeySet: false, anthropicKeySet: false })
+    // #1606: gpt-4.1-nano was shut down on 23 Oct 2026; the defaults follow the shared constants.
+    expect(data).toMatchObject({ openaiModel: "gpt-6-luna", anthropicModel: "claude-haiku-5-5" })
   })
 
   it("returns the RBAC refusal untouched", async () => {

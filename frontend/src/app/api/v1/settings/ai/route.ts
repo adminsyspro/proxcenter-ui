@@ -8,6 +8,7 @@ import { AI_SECRET_FIELDS, maskAiSecrets, mergeAiSecretUpdate } from '@/lib/ai/s
 import { AI_SETTINGS_KEY, getOwnAiSettings } from '@/lib/ai/storedSecrets'
 import { withAudit } from '@/lib/audit/withAudit'
 import { DEFAULT_OLLAMA_MODEL } from '@/lib/ai/qualifiedModels'
+import { DEFAULT_ANTHROPIC_MODEL, DEFAULT_OPENAI_MODEL } from '@/lib/ai/providerModels'
 import { requireFeature } from '@/lib/auth/requireEnterprise'
 import { Features } from '@/lib/license/features'
 import { denyIaasTenant } from "@/lib/tenant/iaasGuard"
@@ -20,9 +21,9 @@ const DEFAULT_AI_SETTINGS = {
   // actually call tools; see lib/ai/qualifiedModels for how it was chosen.
   ollamaModel: DEFAULT_OLLAMA_MODEL,
   openaiKey: '',
-  openaiModel: 'gpt-4.1-nano',
+  openaiModel: DEFAULT_OPENAI_MODEL,
   anthropicKey: '',
-  anthropicModel: 'claude-haiku-4-5-20251001',
+  anthropicModel: DEFAULT_ANTHROPIC_MODEL,
 }
 
 // Tenant-scoped on purpose (not provider-only): each tenant may run its own

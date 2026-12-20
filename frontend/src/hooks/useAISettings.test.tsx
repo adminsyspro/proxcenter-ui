@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { renderHook, waitFor, cleanup } from '@testing-library/react'
+import { act, renderHook, waitFor, cleanup } from '@testing-library/react'
 
 import { useAISettings } from './useAISettings'
 
@@ -45,6 +45,26 @@ describe('useAISettings', () => {
     expect(JSON.parse((modelsCall[1] as any).body)).toMatchObject({ provider: 'ollama', ollamaUrl: 'http://10.42.0.50:11434' })
     expect(result.current.loadingModels).toBe(false)
     expect(result.current.modelToolCalling).toEqual({ 'mistral:7b': false, 'llama3.1:8b': true })
+    // The picker reads the list only for the provider it came from (#1606).
+    expect(result.current.modelsProvider).toBe('ollama')
+  })
+
+  it('starts the OpenAI and Anthropic models on current ones (#1606)', () => {
+    const { result } = renderHook(() => useAISettings())
+
+    expect(result.current.settings.openaiModel).toBe('gpt-6-luna')
+    expect(result.current.settings.anthropicModel).toBe('claude-haiku-5-5')
+    expect(result.current.modelsProvider).toBeNull()
+  })
+
+  it('forgets which provider the list belongs to once the provider has no key', async () => {
+    const { result } = renderHook(() => useAISettings())
+
+    await waitFor(() => expect(result.current.modelsProvider).toBe('ollama'), { timeout: 3000 })
+    act(() => result.current.setSettings(s => ({ ...s, provider: 'openai', openaiKey: '' })))
+
+    await waitFor(() => expect(result.current.modelsProvider).toBeNull())
+    expect(result.current.availableModels).toEqual([])
   })
 
   // #459: "Test connection" carries the preflight verdict, and a probe that

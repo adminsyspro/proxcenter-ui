@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 
+import { DEFAULT_ANTHROPIC_MODEL, DEFAULT_OPENAI_MODEL } from '@/lib/ai/providerModels'
 import { DEFAULT_OLLAMA_MODEL, type PreflightVerdict } from '@/lib/ai/qualifiedModels'
 
 async function fetchJson(url: string, init?: RequestInit) {
@@ -35,7 +36,9 @@ const defaultSettings: AISettingsState = {
   ollamaModel: DEFAULT_OLLAMA_MODEL,
   openaiKey: '',
   openaiBaseUrl: '',
-  openaiModel: 'gpt-4.1-nano',
+  openaiModel: DEFAULT_OPENAI_MODEL,
+  anthropicKey: '',
+  anthropicModel: DEFAULT_ANTHROPIC_MODEL,
 }
 
 export function useAISettings() {
@@ -44,6 +47,11 @@ export function useAISettings() {
   const [testResult, setTestResult] = useState<{ type: string; message: string; details?: string[] } | null>(null)
   const [saving, setSaving] = useState(false)
   const [availableModels, setAvailableModels] = useState<string[]>([])
+
+  // The provider whose list `availableModels` holds: right after a switch the
+  // previous provider's list is still there, and the picker must not flag the
+  // saved model as missing from it (#1606).
+  const [modelsProvider, setModelsProvider] = useState<string | null>(null)
 
   // Per Ollama model: true / false when the server reports capabilities, null
   // when unknown (#459). A model without tool calling still works, but the
@@ -137,6 +145,7 @@ export function useAISettings() {
 
       if (json?.models?.length > 0) {
         setAvailableModels(json.models)
+        setModelsProvider(provider)
         setModelToolCalling(json.toolCalling ?? {})
       }
     } catch (e) {
@@ -162,6 +171,7 @@ export function useAISettings() {
       (provider === 'anthropic' && !anthropicKey)
     ) {
       setAvailableModels([])
+      setModelsProvider(null)
       setModelToolCalling({})
 
       return
@@ -186,6 +196,7 @@ export function useAISettings() {
     setTestResult,
     saving,
     availableModels,
+    modelsProvider,
     modelToolCalling,
     loadingModels,
     loadSettings,

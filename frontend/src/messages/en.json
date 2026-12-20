@@ -5098,6 +5098,8 @@
     "preflightNoneFits": "No qualified model is known to fit the GPU memory of this server.",
     "preflightTimeout": "The model did not answer within 45 seconds. It may still be loading: try again in a minute.",
     "modelNoToolCalling": "no tool calling",
+    "modelNotOffered": "no longer offered",
+    "modelNotOfferedHelp": "The provider no longer lists this model, so requests to it fail. Pick another model and save.",
     "testNoToolCalling": "Connected, but this model cannot call tools: the assistant will only see the live snapshot and cannot look up hardware, storage or Ceph details.",
     "modelLabel": "Model",
     "testingConnection": "Testing...",
@@ -5216,15 +5218,14 @@
       "multiTenant": "Multi-tenant"
     },
     "openaiModels": {
-      "gpt41Nano": "GPT-4.1 Nano (fast, economical)",
-      "gpt41Mini": "GPT-4.1 Mini (balanced)",
-      "gpt41": "GPT-4.1 (powerful)",
-      "o3Mini": "o3-mini (reasoning)"
+      "gpt6Luna": "GPT-6 Luna (fast, economical)",
+      "gpt61Terra": "GPT-6.1 Terra (balanced)",
+      "gpt62Sol": "GPT-6.2 Sol (powerful)"
     },
     "anthropicModels": {
-      "haiku": "Claude Haiku 4.5 (fast)",
-      "sonnet": "Claude Sonnet 4.6 (balanced)",
-      "opus": "Claude Opus 4.6 (powerful)"
+      "haiku": "Claude Haiku 5.5 (fast)",
+      "sonnet": "Claude Sonnet 5.5 (balanced)",
+      "opus": "Claude Opus 5.5 (powerful)"
     },
     "storageTypes": {
       "hdd": "HDD (6W/TB)",

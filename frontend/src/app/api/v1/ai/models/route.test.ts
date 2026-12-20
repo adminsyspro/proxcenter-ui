@@ -237,6 +237,16 @@ describe('POST /api/v1/ai/models', () => {
       expect(init.headers).toEqual({ Authorization: 'Bearer sk-test' })
     })
 
+    it('leaves out the image, transcription and live voice models (#1606)', async () => {
+      fetchMock.mockResolvedValue(jsonOk({
+        data: [{ id: 'gpt-6-luna' }, { id: 'gpt-image-2.6-flare' }, { id: 'gpt-transcribe' }, { id: 'gpt-live-1.2' }, { id: 'gpt-live-transcribe' }, { id: 'gpt-realtime-2.1' }],
+      }))
+      const POST = await importHandler()
+      const res = await callRoute(POST, { body: { provider: 'openai', openaiKey: 'sk-test' } })
+
+      expect(await readJson<any>(res)).toEqual({ models: ['gpt-6-luna'] })
+    })
+
     it('strips a single trailing slash', async () => {
       const POST = await importHandler()
 

@@ -14,6 +14,7 @@ import { describe, it, expect } from 'vitest'
 
 import {
   assistantTurnFor,
+  assistantTurnsFor,
   coerceToolArgs,
   extractTextToolCall,
   isToolsUnsupportedError,
@@ -21,6 +22,7 @@ import {
   parseToolCalls,
   toAnthropicTools,
   toOpenAiStyleTools,
+  toResponsesTools,
   toolResultTurns,
   toolsForProvider,
   type ToolCallRequest,
@@ -466,5 +468,49 @@ describe('recovering a tool call written as text', () => {
 
   it('returns null when no tool is exposed, whatever the content says', () => {
     expect(extractTextToolCall('{"name": "get_ceph_status"}', [])).toBeNull()
+  })
+})
+
+// #1606: OpenAI's own platform speaks the Responses API, whose tools, calls,
+// replies and tool results all have their own shape.
+describe('Responses API wire (#1606)', () => {
+  const call = { type: 'function_call', id: 'fc_1', call_id: 'call_1', name: 'list_nodes', arguments: '{"cluster":"prod"}' }
+  const reasoning = { type: 'reasoning', id: 'rs_1', encrypted_content: 'opaque', summary: [] }
+
+  it('declares the tools flat, without strict mode', () => {
+    expect(toResponsesTools([listNodes])).toEqual([
+      { type: 'function', name: 'list_nodes', description: listNodes.description, parameters: nodeParams, strict: false },
+    ])
+    expect(toolsForProvider('openai-responses', [listNodes])).toEqual(toResponsesTools([listNodes]))
+  })
+
+  it('reads the function_call items, threaded by call_id', () => {
+    expect(parseToolCalls('openai-responses', { output: [reasoning, call, { type: 'function_call' }] })).toEqual([
+      { id: 'call_1', name: 'list_nodes', args: { cluster: 'prod' } },
+    ])
+    expect(parseToolCalls('openai-responses', {})).toEqual([])
+  })
+
+  it('reads the text of the message items', () => {
+    expect(parseAssistantText('openai-responses', { output: [reasoning, { type: 'message', content: [{ type: 'output_text', text: 'prod is fine' }] }] })).toBe('prod is fine')
+  })
+
+  it('echoes every output item, reasoning included, before the results', () => {
+    expect(assistantTurnsFor('openai-responses', { output: [reasoning, call] })).toEqual([reasoning, call])
+    expect(assistantTurnsFor('openai-responses', {})).toEqual([])
+  })
+
+  it('keeps the single assistant turn of the other wires', () => {
+    const json = { message: { role: 'assistant', content: 'x' } }
+
+    expect(assistantTurnsFor('ollama', json)).toEqual([assistantTurnFor('ollama', json)])
+  })
+
+  it('answers each call with a function_call_output', () => {
+    const results = [{ call: { id: 'call_1', name: 'list_nodes', args: {} } as ToolCallRequest, content: '{"nodes":[]}' }]
+
+    expect(toolResultTurns('openai-responses', results)).toEqual([
+      { type: 'function_call_output', call_id: 'call_1', output: '{"nodes":[]}' },
+    ])
   })
 })

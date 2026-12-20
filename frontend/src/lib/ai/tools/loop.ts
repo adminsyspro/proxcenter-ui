@@ -9,14 +9,14 @@
  */
 
 import {
-  assistantTurnFor,
+  assistantTurnsFor,
   extractTextToolCall,
   isToolsUnsupportedError,
   parseAssistantText,
   parseToolCalls,
   toolResultTurns,
-  type AiProvider,
   type ToolCallRequest,
+  type ToolWire,
 } from '@/lib/ai/tools/adapters'
 import { cardsFromToolResult, collectActionCards, type ActionCardsPayload } from '@/lib/ai/actions/cards'
 import { chartFromToolResult, type AiChart } from '@/lib/ai/charts'
@@ -334,7 +334,8 @@ export async function executeToolCalls(
  * still produces a conclusion instead of a truncated thread.
  */
 export async function runToolRounds(opts: {
-  provider: AiProvider
+  /** The wire format of the turns, see `ToolWire`. */
+  provider: ToolWire
   tools: CatalogTool[]
   ctx: ToolContext
   messages: any[]
@@ -441,7 +442,7 @@ export async function runToolRounds(opts: {
 
     onToolCalls?.(calls)
 
-    messages.push(assistantTurnFor(provider, json))
+    messages.push(...assistantTurnsFor(provider, json))
 
     const { results, trace: roundTrace } = await executeToolCalls(calls, tools, ctx, { userText })
 

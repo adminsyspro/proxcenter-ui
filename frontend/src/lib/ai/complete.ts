@@ -7,6 +7,7 @@ import { getTenantInfrastructureScope } from '@/lib/tenant/infraScope'
 import { openAiSecrets } from './settingsSecrets'
 import { validateAIUrl } from './url-guard'
 import { ollamaOptions } from './ollama'
+import { OPENAI_DEFAULT_BASE_URL, openAiUsesResponses, reasoningOutputCap, responsesOutputText } from './providerModels'
 import type { AiProvider } from './tools/adapters'
 
 /** Where a one-shot completion goes: the provider configured for the tenant. */
@@ -73,7 +74,7 @@ export async function resolveAiTarget(tenantId: string): Promise<AiTarget | null
     const settings = openAiSecrets(stored)
 
     if (settings.provider === 'openai') {
-      const baseUrl = settings.openaiBaseUrl ? await validateAIUrl(settings.openaiBaseUrl) : 'https://api.openai.com/v1'
+      const baseUrl = settings.openaiBaseUrl ? await validateAIUrl(settings.openaiBaseUrl) : OPENAI_DEFAULT_BASE_URL
 
       return settings.openaiKey && settings.openaiModel
         ? { provider: 'openai', model: settings.openaiModel, baseUrl: stripTrailingSlashes(baseUrl), apiKey: settings.openaiKey }
@@ -137,7 +138,29 @@ export async function completeText(target: AiTarget, request: CompletionRequest)
     return json?.message?.content ?? ''
   }
 
+  if (target.provider === 'openai' && openAiUsesResponses(target.baseUrl)) {
+    // OpenAI's own platform: the Responses API, the one that serves its
+    // current models (lib/ai/providerModels). Nothing kept on OpenAI's side.
+    const response = await fetch(`${target.baseUrl}/responses`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${target.apiKey}` },
+      signal,
+      body: JSON.stringify({
+        model: target.model,
+        ...(request.system && { instructions: request.system }),
+        input: request.user,
+        store: false,
+        max_output_tokens: reasoningOutputCap(request.maxTokens),
+      }),
+    })
+
+    if (!response.ok) throw new Error(`OpenAI error ${response.status}`)
+
+    return responsesOutputText(await response.json())
+  }
+
   if (target.provider === 'openai') {
+    // An OpenAI-compatible server behind a custom base URL keeps Chat Completions.
     const response = await fetch(`${target.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${target.apiKey}` },
@@ -163,7 +186,7 @@ export async function completeText(target: AiTarget, request: CompletionRequest)
       model: target.model,
       ...(request.system && { system: request.system }),
       messages: [{ role: 'user', content: request.user }],
-      max_tokens: request.maxTokens,
+      max_tokens: reasoningOutputCap(request.maxTokens),
     }),
   })
 

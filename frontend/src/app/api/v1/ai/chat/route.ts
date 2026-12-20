@@ -12,9 +12,10 @@ import { collectTargetChoices, consultedOk } from '@/lib/ai/choices'
 import { buildAiSystemPrompt } from '@/lib/ai/context'
 import { buildToolContext } from '@/lib/tools/catalog'
 import { cephAllowedForCaller } from '@/lib/ceph/tenantGuard'
-import { toolsForProvider, type AiProvider } from '@/lib/ai/tools/adapters'
+import { toolsForProvider, type AiProvider, type ToolWire } from '@/lib/ai/tools/adapters'
 import { runToolRounds, userTextOf, type SendTurn, type ToolMode } from '@/lib/ai/tools/loop'
 import { openChatRequest } from '@/lib/ai/chatRequest'
+import { OPENAI_DEFAULT_BASE_URL, openAiErrorMessage, openAiUsesResponses, reasoningOutputCap } from '@/lib/ai/providerModels'
 
 function stripTrailingSlashes(value: string): string {
   let end = value.length
@@ -62,7 +63,13 @@ export async function POST(request: Request) {
       cephVisible: await cephAllowedForCaller(),
       ...(assistant.actions ? { actions: assistant.actions } : {}),
     }
-    const wireTools = toolsForProvider(provider, assistant.tools)
+    // The SSRF guard's own contract requires every AI route that fetches an
+    // operator-supplied base URL to go through it.
+    const openaiBase = provider === 'openai'
+      ? stripTrailingSlashes(settings.openaiBaseUrl ? await validateAIUrl(settings.openaiBaseUrl) : OPENAI_DEFAULT_BASE_URL)
+      : ''
+    const wire: ToolWire = provider === 'openai' && openAiUsesResponses(openaiBase) ? 'openai-responses' : provider
+    const wireTools = toolsForProvider(wire, assistant.tools)
 
     let send: SendTurn
     let initialMessages: any[]
@@ -121,11 +128,41 @@ export async function POST(request: Request) {
 
         return response.json()
       }
-    } else if (provider === 'openai') {
-      const openaiBase = stripTrailingSlashes(settings.openaiBaseUrl
-        ? await validateAIUrl(settings.openaiBaseUrl)
-        : 'https://api.openai.com/v1')
+    } else if (wire === 'openai-responses') {
+      // OpenAI's own platform: the Responses API, the only one that still
+      // serves its current models with tools (lib/ai/providerModels). Nothing
+      // is kept on OpenAI's side (store: false): every turn sends the whole
+      // thread, the reasoning items the model returned included.
+      model = settings.openaiModel
+      initialMessages = messages.map((m: any) => ({
+        role: m.role === 'assistant' ? 'assistant' : 'user',
+        content: m.content,
+      }))
 
+      send = async (msgs, mode) => {
+        const response = await fetch(`${openaiBase}/responses`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${settings.openaiKey}`
+          },
+          body: JSON.stringify({
+            model: settings.openaiModel,
+            instructions: systemPrompt,
+            input: msgs,
+            store: false,
+            max_output_tokens: reasoningOutputCap(1000),
+            ...toolFields(mode),
+          })
+        })
+
+        if (!response.ok) throw new Error(await openAiErrorMessage(response))
+
+        return response.json()
+      }
+    } else if (provider === 'openai') {
+      // An OpenAI-compatible server (vLLM, LiteLLM, Ollama's /v1) behind a
+      // custom base URL keeps the Chat Completions it implements.
       model = settings.openaiModel
       initialMessages = [
         { role: 'system', content: systemPrompt },
@@ -147,11 +184,7 @@ export async function POST(request: Request) {
           })
         })
 
-        if (!response.ok) {
-          const json = await response.json().catch(() => ({}))
-
-          throw new Error(json?.error?.message || `OpenAI error: ${response.status}`)
-        }
+        if (!response.ok) throw new Error(await openAiErrorMessage(response))
 
         return response.json()
       }
@@ -177,7 +210,7 @@ export async function POST(request: Request) {
             model: settings.anthropicModel,
             system: systemPrompt,
             messages: msgs,
-            max_tokens: 1000,
+            max_tokens: reasoningOutputCap(1000),
             ...toolFields(mode),
           })
         })
@@ -193,7 +226,7 @@ export async function POST(request: Request) {
     }
 
     const outcome = await runToolRounds({
-      provider,
+      provider: wire,
       tools: assistant.tools,
       ctx: toolCtx,
       userText: userTextOf(messages),

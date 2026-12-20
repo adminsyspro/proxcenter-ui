@@ -550,15 +550,81 @@ describe('POST /api/v1/ai/chat', () => {
       await ask()
 
       expect(fetchMock.mock.calls[0][0]).toBe('http://10.0.0.5:8000/v1/chat/completions')
+      // An OpenAI-compatible server keeps the field it has always read (#1606).
+      const body = JSON.parse(fetchMock.mock.calls[0][1].body as string)
+      expect(body.max_tokens).toBe(1000)
+      expect(body).not.toHaveProperty('max_completion_tokens')
     })
 
-    it('uses the public OpenAI endpoint when no base URL is configured', async () => {
-      aiSettings = { enabled: true, provider: 'openai', openaiKey: 'k', openaiModel: 'm' }
-      fetchMock.mockResolvedValueOnce(openaiReply())
+  })
 
-      await ask()
+  describe('OpenAI platform, Responses API (#1606)', () => {
+    function responsesReply(output: unknown[]): Response {
+      return new Response(JSON.stringify({ status: 'completed', output }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    const sent = (i = 0) => JSON.parse(fetchMock.mock.calls[i][1].body as string)
 
-      expect(fetchMock.mock.calls[0][0]).toBe('https://api.openai.com/v1/chat/completions')
+    beforeEach(() => {
+      aiSettings = { enabled: true, provider: 'openai', openaiKey: 'k', openaiModel: 'gpt-6-luna' }
+    })
+
+    it('asks the Responses API with nothing stored at OpenAI and room for reasoning', async () => {
+      fetchMock.mockResolvedValueOnce(responsesReply([{ type: 'message', content: [{ type: 'output_text', text: 'hi' }] }]))
+
+      const body = await readJson<any>(await ask())
+      const request = sent()
+
+      expect(fetchMock.mock.calls[0][0]).toBe('https://api.openai.com/v1/responses')
+      expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer k')
+      expect(request).toMatchObject({ model: 'gpt-6-luna', store: false, max_output_tokens: 4096 })
+      expect(typeof request.instructions).toBe('string')
+      expect(request.input).toEqual([{ role: 'user', content: 'How many VMs are running?' }])
+      expect(request).not.toHaveProperty('max_tokens')
+      expect(request).not.toHaveProperty('messages')
+      expect(request.tools[0]).toMatchObject({ type: 'function', name: 'rank_guest_hardware', strict: false })
+      expect(body).toMatchObject({ response: 'hi', provider: 'openai', model: 'gpt-6-luna' })
+    })
+
+    it('runs the function call and sends the reasoning, the call and its output back', async () => {
+      const reasoning = { type: 'reasoning', id: 'rs_1', encrypted_content: 'opaque', summary: [] }
+      const call = { type: 'function_call', id: 'fc_1', call_id: 'call_1', name: 'rank_guest_hardware', arguments: '{"metric":"vcpus"}' }
+      fetchMock
+        .mockResolvedValueOnce(responsesReply([reasoning, call]))
+        .mockResolvedValueOnce(responsesReply([{ type: 'message', content: [{ type: 'output_text', text: 'db-01 has the most vCPUs, 16.' }] }]))
+
+      const body = await readJson<any>(await ask())
+
+      expect(rankToolExecute.mock.calls[0][0]).toEqual({ metric: 'vcpus' })
+      expect(body.response).toBe('db-01 has the most vCPUs, 16.')
+      const input = sent(1).input
+      expect(input.slice(1, 3)).toEqual([reasoning, call])
+      expect(input[3]).toMatchObject({ type: 'function_call_output', call_id: 'call_1' })
+      expect(input[3].output).toContain('db-01')
+    })
+
+    it('surfaces the error OpenAI wrote', async () => {
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: 'The model `gpt-4.1-nano` has been deprecated' } }), { status: 404 }))
+
+      const res = await ask()
+
+      expect(res.status).toBe(500)
+      expect((await readJson<any>(res)).error).toBe('The model `gpt-4.1-nano` has been deprecated')
+    })
+  })
+
+  describe('Anthropic (#1606)', () => {
+    it('leaves room for thinking and answers with the text behind the thinking block', async () => {
+      aiSettings = { enabled: true, provider: 'anthropic', anthropicKey: 'sk-ant', anthropicModel: 'claude-haiku-5-5' }
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+        content: [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'text', text: 'pve3 has the most room.' }],
+        stop_reason: 'end_turn',
+      }), { status: 200, headers: { 'content-type': 'application/json' } }))
+
+      const body = await readJson<{ response?: string; provider?: string; model?: string }>(await ask())
+
+      expect(fetchMock.mock.calls[0][0]).toBe('https://api.anthropic.com/v1/messages')
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body as string).max_tokens).toBe(4096)
+      expect(body).toMatchObject({ response: 'pve3 has the most room.', provider: 'anthropic', model: 'claude-haiku-5-5' })
     })
   })
 })

@@ -53,7 +53,7 @@ import { findCountry } from '@/lib/utils/countries'
 
 
 import LicenseTab from '@/components/settings/license/LicenseTab'
-import LlmModelLabel from '@/components/settings/LlmModelLabel'
+import AiModelSelect from '@/components/settings/AiModelSelect'
 import SettingsNav from '@/components/settings/SettingsNav'
 import { useSettings } from '@core/hooks/useSettings'
 import { getThemeTokens } from '@configs/globalThemeTokens'
@@ -61,6 +61,7 @@ import SshSudoCell, { sudoMode } from '@/components/settings/SshSudoCell'
 import { useConnectionsManagement } from '@/hooks/useConnectionsManagement'
 import { useAISettings } from '@/hooks/useAISettings'
 import { isQualifiedOllamaModel, QUALIFIED_OLLAMA_MODELS } from '@/lib/ai/qualifiedModels'
+import { ANTHROPIC_FALLBACK_MODELS, DEFAULT_ANTHROPIC_MODEL, OPENAI_FALLBACK_MODELS } from '@/lib/ai/providerModels'
 import { useGreenSettings } from '@/hooks/useGreenSettings'
 
 // Import dynamique pour éviter les erreurs SSR
@@ -1951,12 +1952,23 @@ function AIModelSettings() {
     setTestResult,
     saving,
     availableModels,
+    modelsProvider,
     modelToolCalling,
     loadingModels,
     saveSettings: hookSaveSettings,
     testConnection: hookTestConnection,
     loadModels,
   } = useAISettings()
+
+  // Right after a provider switch the list still holds the previous
+  // provider's models: offer none of them (#1606).
+  const listedModels = modelsProvider === settings.provider ? availableModels : []
+
+  const modelSelectText = {
+    label: t('settings.modelLabel'),
+    notOfferedLabel: t('settings.modelNotOffered'),
+    notOfferedHelp: t('settings.modelNotOfferedHelp'),
+  }
 
   const saveSettings = async () => {
     const result = await hookSaveSettings()
@@ -2134,31 +2146,15 @@ function AIModelSettings() {
                     }}
                   />
 
-                  <FormControl fullWidth sx={{ mb: 2 }}>
-                    <InputLabel>{t('settings.modelLabel')}</InputLabel>
-                    <Select
-                      value={settings.ollamaModel}
-                      label={t('settings.modelLabel')}
-                      onChange={e => setSettings(s => ({ ...s, ollamaModel: e.target.value }))}
-                    >
-                      {availableModels.length > 0
-                        ? availableModels.map(m => (
-                          <MenuItem key={m} value={m}>
-                            <LlmModelLabel model={m}>
-                              {m}
-                              {isQualifiedOllamaModel(m) ? ` (${t('settings.recommended')})` : ''}
-                              {modelToolCalling[m] === false ? ` (${t('settings.modelNoToolCalling')})` : ''}
-                            </LlmModelLabel>
-                          </MenuItem>
-                        ))
-                        : QUALIFIED_OLLAMA_MODELS.map(q => (
-                          <MenuItem key={q.model} value={q.model}>
-                            <LlmModelLabel model={q.model}>{q.model} ({t('settings.recommended')})</LlmModelLabel>
-                          </MenuItem>
-                        ))}
-                    </Select>
-                    <FormHelperText>{t('settings.ollamaToolModelHelp')}</FormHelperText>
-                  </FormControl>
+                  <AiModelSelect
+                    {...modelSelectText}
+                    value={settings.ollamaModel}
+                    onChange={model => setSettings(s => ({ ...s, ollamaModel: model }))}
+                    listed={listedModels}
+                    fallback={QUALIFIED_OLLAMA_MODELS.map(q => [q.model, `${q.model} (${t('settings.recommended')})`])}
+                    listedLabel={m => `${m}${isQualifiedOllamaModel(m) ? ` (${t('settings.recommended')})` : ''}${modelToolCalling[m] === false ? ` (${t('settings.modelNoToolCalling')})` : ''}`}
+                    helperText={t('settings.ollamaToolModelHelp')}
+                  />
 
                   {loadingModels && <LinearProgress sx={{ mb: 2 }} />}
 
@@ -2202,31 +2198,13 @@ function AIModelSettings() {
                     sx={{ mb: 2 }}
                   />
 
-                  <FormControl fullWidth sx={{ mb: 2 }}>
-                    <InputLabel>{t('settings.modelLabel')}</InputLabel>
-                    <Select
-                      value={settings.openaiModel}
-                      label={t('settings.modelLabel')}
-                      onChange={e => setSettings(s => ({ ...s, openaiModel: e.target.value }))}
-                    >
-                      {availableModels.length > 0 ? (
-                        availableModels.map(m => (
-                          <MenuItem key={m} value={m}><LlmModelLabel model={m} /></MenuItem>
-                        ))
-                      ) : (
-                        [
-                          ['gpt-4.1-nano', 'gpt41Nano'],
-                          ['gpt-4.1-mini', 'gpt41Mini'],
-                          ['gpt-4.1', 'gpt41'],
-                          ['o3-mini', 'o3Mini'],
-                        ].map(([model, key]) => (
-                          <MenuItem key={model} value={model}>
-                            <LlmModelLabel model={model}>{t(`settings.openaiModels.${key}`)}</LlmModelLabel>
-                          </MenuItem>
-                        ))
-                      )}
-                    </Select>
-                  </FormControl>
+                  <AiModelSelect
+                    {...modelSelectText}
+                    value={settings.openaiModel}
+                    onChange={model => setSettings(s => ({ ...s, openaiModel: model }))}
+                    listed={listedModels}
+                    fallback={OPENAI_FALLBACK_MODELS.map(([model, key]) => [model, t(`settings.openaiModels.${key}`)])}
+                  />
 
                   {loadingModels && <LinearProgress sx={{ mb: 2 }} />}
 
@@ -2260,30 +2238,13 @@ function AIModelSettings() {
                     sx={{ mb: 2 }}
                   />
 
-                  <FormControl fullWidth sx={{ mb: 2 }}>
-                    <InputLabel>{t('settings.modelLabel')}</InputLabel>
-                    <Select
-                      value={settings.anthropicModel || 'claude-haiku-4-5-20251001'}
-                      label={t('settings.modelLabel')}
-                      onChange={e => setSettings(s => ({ ...s, anthropicModel: e.target.value }))}
-                    >
-                      {availableModels.length > 0 ? (
-                        availableModels.map(m => (
-                          <MenuItem key={m} value={m}><LlmModelLabel model={m} /></MenuItem>
-                        ))
-                      ) : (
-                        [
-                          ['claude-haiku-4-5-20251001', 'haiku'],
-                          ['claude-sonnet-4-6-20250514', 'sonnet'],
-                          ['claude-opus-4-6-20250918', 'opus'],
-                        ].map(([model, key]) => (
-                          <MenuItem key={model} value={model}>
-                            <LlmModelLabel model={model}>{t(`settings.anthropicModels.${key}`)}</LlmModelLabel>
-                          </MenuItem>
-                        ))
-                      )}
-                    </Select>
-                  </FormControl>
+                  <AiModelSelect
+                    {...modelSelectText}
+                    value={settings.anthropicModel || DEFAULT_ANTHROPIC_MODEL}
+                    onChange={model => setSettings(s => ({ ...s, anthropicModel: model }))}
+                    listed={listedModels}
+                    fallback={ANTHROPIC_FALLBACK_MODELS.map(([model, key]) => [model, t(`settings.anthropicModels.${key}`)])}
+                  />
 
                   {loadingModels && <LinearProgress sx={{ mb: 2 }} />}
 

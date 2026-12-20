@@ -1,0 +1,45 @@
+# Local Git hooks run by prek (https://prek.j178.dev), a single binary that
+# reads pre-commit configs. They catch before the push what the CI would
+# reject after it. The CI stays the reference: a hook only shortens the loop.
+#
+# Set up once per clone (the hooks then serve every worktree):
+#   prek install --force --allow-missing-config
+# --force writes the hooks to .git/hooks even when a global core.hooksPath is
+# set, whose hook can then hand over to them. --allow-missing-config lets a
+# commit through on a branch older than this file.
+# Run by hand:
+#   prek run                       staged files, pre-commit hooks
+#   prek run --stage pre-push --all-files
+# Skip once: git commit --no-verify, or SKIP=<hook id> git commit
+#
+# frontend/prek.toml is a nested project: its hooks run inside frontend/ on
+# the paths below it.
+
+default_install_hook_types = ["pre-commit", "pre-push"]
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "actionlint"
+name = "actionlint (workflows)"
+language = "system"
+entry = "actionlint"
+files = '^\.github/workflows/.*\.ya?ml$'
+stages = ["pre-commit"]
+
+# Same Semgrep as the backend CI (1.140.0, p/default), in a Python env that
+# prek builds on the first run. Only the findings a commit adds fail it, the
+# repository's existing ones are measured against HEAD and left out. The
+# rules come from the Semgrep registry, so the hook needs the network.
+# pydantic is pinned to the image's version: the newest one breaks the mcp
+# package semgrep imports.
+[[repos.hooks]]
+id = "semgrep"
+name = "Semgrep (new findings only)"
+language = "python"
+language_version = "3.12"
+additional_dependencies = ["semgrep==1.140.0", "pydantic==2.12.2"]
+entry = "semgrep scan --config p/default --metrics=off --error --quiet --baseline-commit HEAD"
+types_or = ["javascript", "jsx", "ts", "tsx", "python", "yaml", "dockerfile", "shell"]
+stages = ["pre-commit"]

@@ -24,6 +24,17 @@ export function requiredSettings(env: Env, names: string[]): Record<string, stri
   return out
 }
 
+/**
+ * A credential given in a variable (NAME), or read from its file (NAME_FILE)
+ * at each call, so a renewed one is picked up.
+ */
+export function credential(env: Env, name: string): () => string {
+  const plain = env[name]?.trim()
+  const file = env[`${name}_FILE`]?.trim()
+  if (!plain && !file) throw new Error(`${name} or ${name}_FILE is required`)
+  return () => plain || readSecretFile(`${name}_FILE`, file!)
+}
+
 /** A credential read from its file at each call, so a renewed one is picked up. */
 export function readSecretFile(name: string, path: string): string {
   let value: string

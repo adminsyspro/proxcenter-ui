@@ -108,6 +108,19 @@ describe('OVHcloud KMS', () => {
   })
 })
 
+describe('credentials in a variable', () => {
+  it('takes PROXCENTER_KEK_OVH_TOKEN when no file is given', async () => {
+    const url = await serve((req, body, res) => (req.headers.authorization === 'Bearer pat-plain' ? json(res, 200, { ciphertext: rev(body.plaintext) }) : json(res, 403, {})))
+    const p = resolveKekProvider({ PROXCENTER_KEK_PROVIDER: 'ovh', PROXCENTER_KEK_OVH_ENDPOINT: url, PROXCENTER_KEK_OVH_OKMS_ID: 'o', PROXCENTER_KEK_OVH_KEY_ID: 'k', PROXCENTER_KEK_OVH_TOKEN: 'pat-plain' })
+    await expect(p.wrap(DEK)).resolves.toBeTruthy()
+  })
+
+  it('needs the variable or its file', () => {
+    expect(() => resolveKekProvider({ PROXCENTER_KEK_PROVIDER: 'scaleway', PROXCENTER_KEK_SCALEWAY_REGION: 'fr-par', PROXCENTER_KEK_SCALEWAY_KEY_ID: 'k' }))
+      .toThrow('PROXCENTER_KEK_SCALEWAY_SECRET_KEY or PROXCENTER_KEK_SCALEWAY_SECRET_KEY_FILE is required')
+  })
+})
+
 describe('Scaleway Key Manager', () => {
   it('wraps and unwraps with the secret key and the associated data', async () => {
     const assoc = Buffer.from(KMS_CONTEXT).toString('base64')

@@ -136,6 +136,12 @@ services:
     image: ${REGISTRY:-ghcr.io/adminsyspro}/proxcenter-frontend:${VERSION:-latest}
     network_mode: host
     restart: unless-stopped
+    # Key-encrypting key of the stored secrets: the PROXCENTER_KEK_* settings,
+    # KMS credentials included, kept in kek.env (0600) beside this file; absent
+    # keeps the default, derived from APP_SECRET. Needs Docker Compose 2.24+.
+    env_file:
+      - path: ./kek.env
+        required: false
     volumes:
       # Branding / white-label / login-background uploads. Legacy on-disk
       # assets are imported into Postgres at boot (instrumentation hook);
@@ -157,12 +163,6 @@ services:
       APP_URL: ${APP_URL:-${NEXTAUTH_URL:-http://${VIP}:3000}}
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
       APP_SECRET: ${APP_SECRET}
-      # Key-encrypting key of the stored secrets (roadmap#311); empty keeps
-      # the default, derived from APP_SECRET. Twin of internal/ha/templates.go.
-      PROXCENTER_KEK_PROVIDER: ${PROXCENTER_KEK_PROVIDER:-}
-      PROXCENTER_KEK_FILE: ${PROXCENTER_KEK_FILE:-}
-      PROXCENTER_KEK_PREVIOUS_PROVIDER: ${PROXCENTER_KEK_PREVIOUS_PROVIDER:-}
-      PROXCENTER_KEK_PREVIOUS_FILE: ${PROXCENTER_KEK_PREVIOUS_FILE:-}
       # Built-in HTTPS. With network_mode: host there is no ports: mapping to
       # parametrize (unlike docker-compose.community.yml / .enterprise.yml):
       # whatever the app listens on inside the container is already the port
@@ -238,6 +238,12 @@ services:
     image: ${REGISTRY:-ghcr.io/adminsyspro}/proxcenter-orchestrator:${VERSION:-latest}
     network_mode: host
     restart: unless-stopped
+    # Key-encrypting key of the stored secrets: the PROXCENTER_KEK_* settings,
+    # KMS credentials included, kept in kek.env (0600) beside this file; absent
+    # keeps the default, derived from APP_SECRET. Needs Docker Compose 2.24+.
+    env_file:
+      - path: ./kek.env
+        required: false
     volumes:
       - orchestrator_data:/app/data
       - proxcenter_data:/app/shared_data:ro
@@ -250,10 +256,6 @@ services:
       # through HAProxy on NODE_IP:8080, in mutual TLS (config/ha/haproxy.cfg).
       PROXCENTER_API_ADDRESS: 127.0.0.1:8080
       PROXCENTER_PROXMOX_APP_SECRET: ${APP_SECRET}
-      PROXCENTER_KEK_PROVIDER: ${PROXCENTER_KEK_PROVIDER:-}
-      PROXCENTER_KEK_FILE: ${PROXCENTER_KEK_FILE:-}
-      PROXCENTER_KEK_PREVIOUS_PROVIDER: ${PROXCENTER_KEK_PREVIOUS_PROVIDER:-}
-      PROXCENTER_KEK_PREVIOUS_FILE: ${PROXCENTER_KEK_PREVIOUS_FILE:-}
       PROXCENTER_REPORTING_URL: http://127.0.0.1:5000
       # CVE scanner sources. Empty keeps the public Debian hosts; an
       # air-gapped site points both at internal mirrors (see the air-gapped

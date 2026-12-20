@@ -3,15 +3,16 @@
 // {plaintext}; header Authorization: Bearer <personal access token>. The data
 // key travels base64-encoded in the plaintext field (the API takes a string).
 import type { KekProvider } from '../kek'
-import { dispatcherFor, KMS_CONTEXT, postJson, readSecretFile, requiredSettings } from './remote'
+import { credential, dispatcherFor, KMS_CONTEXT, postJson, requiredSettings } from './remote'
 
 type Env = Record<string, string | undefined>
 
 export function ovhProvider(env: Env): KekProvider {
-  const s = requiredSettings(env, ['PROXCENTER_KEK_OVH_ENDPOINT', 'PROXCENTER_KEK_OVH_OKMS_ID', 'PROXCENTER_KEK_OVH_KEY_ID', 'PROXCENTER_KEK_OVH_TOKEN_FILE'])
+  const s = requiredSettings(env, ['PROXCENTER_KEK_OVH_ENDPOINT', 'PROXCENTER_KEK_OVH_OKMS_ID', 'PROXCENTER_KEK_OVH_KEY_ID'])
+  const token = credential(env, 'PROXCENTER_KEK_OVH_TOKEN')
   const base = `${s.PROXCENTER_KEK_OVH_ENDPOINT.replace(/\/+$/, '')}/api/${encodeURIComponent(s.PROXCENTER_KEK_OVH_OKMS_ID)}/v1/servicekey/${encodeURIComponent(s.PROXCENTER_KEK_OVH_KEY_ID)}`
   const dispatcher = dispatcherFor()
-  const headers = () => ({ Authorization: `Bearer ${readSecretFile('PROXCENTER_KEK_OVH_TOKEN_FILE', s.PROXCENTER_KEK_OVH_TOKEN_FILE)}` })
+  const headers = () => ({ Authorization: `Bearer ${token()}` })
 
   return {
     ref: `ovh:${s.PROXCENTER_KEK_OVH_OKMS_ID}/${s.PROXCENTER_KEK_OVH_KEY_ID}`,

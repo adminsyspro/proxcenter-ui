@@ -3,16 +3,17 @@
 // {plaintext, associated_data} (base64) -> {ciphertext (base64)}; .../decrypt
 // {ciphertext, associated_data} -> {plaintext (base64)}; header X-Auth-Token.
 import type { KekProvider } from '../kek'
-import { dispatcherFor, KMS_CONTEXT, postJson, readSecretFile, requiredSettings } from './remote'
+import { credential, dispatcherFor, KMS_CONTEXT, postJson, requiredSettings } from './remote'
 
 type Env = Record<string, string | undefined>
 
 export function scalewayProvider(env: Env): KekProvider {
-  const s = requiredSettings(env, ['PROXCENTER_KEK_SCALEWAY_KEY_ID', 'PROXCENTER_KEK_SCALEWAY_REGION', 'PROXCENTER_KEK_SCALEWAY_SECRET_KEY_FILE'])
+  const s = requiredSettings(env, ['PROXCENTER_KEK_SCALEWAY_KEY_ID', 'PROXCENTER_KEK_SCALEWAY_REGION'])
+  const secretKey = credential(env, 'PROXCENTER_KEK_SCALEWAY_SECRET_KEY')
   const api = (env.PROXCENTER_KEK_SCALEWAY_API?.trim() || 'https://api.scaleway.com').replace(/\/+$/, '')
   const base = `${api}/key-manager/v1alpha1/regions/${encodeURIComponent(s.PROXCENTER_KEK_SCALEWAY_REGION)}/keys/${encodeURIComponent(s.PROXCENTER_KEK_SCALEWAY_KEY_ID)}`
   const dispatcher = dispatcherFor()
-  const headers = () => ({ 'X-Auth-Token': readSecretFile('PROXCENTER_KEK_SCALEWAY_SECRET_KEY_FILE', s.PROXCENTER_KEK_SCALEWAY_SECRET_KEY_FILE) })
+  const headers = () => ({ 'X-Auth-Token': secretKey() })
   const associated = Buffer.from(KMS_CONTEXT, 'utf8').toString('base64')
 
   return {

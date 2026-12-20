@@ -37,6 +37,7 @@ import { readNodeDownloadProxy } from "./node-download-proxy"
 import { resolveNodeSshEndpoint } from "@/lib/ssh/node-endpoint"
 import { parseV2vLine, calculateOverallProgress } from "./v2v-progress"
 import { parseV2vXml, buildPveCreateParams } from "./v2vConfigMapper"
+import { toPveVmName } from "./pveVmName"
 import { describeOverrides, diskDriveOptions, buildNetValue, resolveNicTarget, targetNicMac, applyHardwareOverrides, planDiskTargets, planStorages, describeDiskPlan, type MigrationDiskMapping, type MigrationHardwareOverrides, type MigrationNicMapping, type MigrationNetworkMapEntry, type MigrationDiskOptions } from "./target-overrides"
 import { planV2vImports, v2vDiskSlot } from "./v2v-disk-targets"
 import type { V2vVmConfig } from "./v2vConfigMapper"
@@ -2626,7 +2627,7 @@ export async function runV2vMigrationPipeline(
 
     if (vmConfig) {
       // Override name from source VM (virt-v2v may use disk filename as name in -i disk mode)
-      vmConfig.name = config.sourceVmName.replaceAll(/[^a-zA-Z0-9.\-]/g, "-").replaceAll(/-{2,}/g, "-").replaceAll(/^-|-$/g, "").substring(0, 63) || vmConfig.name
+      vmConfig.name = toPveVmName(config.sourceVmName, vmConfig.name)
 
       // NFC transport path (vSAN): virt-v2v -i disk doesn't see the source VMX/OVF
       // so its generated XML carries placeholder defaults (1 vCPU, 1 GB RAM, no NICs).
@@ -2702,7 +2703,7 @@ export async function runV2vMigrationPipeline(
       const fallbackNic = resolveNicTarget(0, overrides.nics, { bridge: config.networkBridge, vlanTag: config.vlanTag })
       createParams = applyHardwareOverrides({
         vmid: targetVmid,
-        name: config.sourceVmName.replaceAll(/[^a-zA-Z0-9.\-]/g, "-").substring(0, 63) || "vm",
+        name: toPveVmName(config.sourceVmName),
         ostype: "l26",
         cores: 2,
         sockets: 1,

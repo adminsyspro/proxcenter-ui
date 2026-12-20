@@ -60,8 +60,12 @@ describe("mapXoToPveConfig — CPU type (roadmap#24)", () => {
 
 describe("mapXoToPveConfig — name sanitising", () => {
   it("folds invalid characters and trims edge hyphens", () => {
-    expect(mapXoToPveConfig(makeConfig({ name: "--my vm (copy)--" }), 100, "local-lvm", "vmbr0").name).toBe("my-vm--copy")
+    expect(mapXoToPveConfig(makeConfig({ name: "--my vm (copy)--" }), 100, "local-lvm", "vmbr0").name).toBe("my-vm-copy")
     expect(mapXoToPveConfig(makeConfig({ name: "---" }), 100, "local-lvm", "vmbr0").name).toBe("vm")
+  })
+
+  it("keeps the dots of an FQDN name (ui#1601)", () => {
+    expect(mapXoToPveConfig(makeConfig({ name: "server01.example.local" }), 100, "local-lvm", "vmbr0").name).toBe("server01.example.local")
   })
 })
 

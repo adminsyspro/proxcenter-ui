@@ -1,0 +1,24 @@
+// POST /api/v1/settings/encryption/rotate: starts a rotation of the data key
+// (roadmap#311). The new key becomes active once every running process holds
+// it, the stored secrets then move to it in the background, and the old key
+// retires once nothing is left under it. Audited.
+
+import { NextResponse } from 'next/server'
+
+import { RotationInProgressError, rotateDek } from '@/lib/crypto/keyring/rotate'
+import { requireTlsAdmin } from '@/lib/tls/guard'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+export async function POST() {
+  const guard = await requireTlsAdmin()
+  if (guard.denied) return guard.denied
+  try {
+    const { kid } = await rotateDek({ userId: guard.userId, userEmail: guard.userEmail })
+    return NextResponse.json({ data: { kid } }, { status: 202 })
+  } catch (err) {
+    if (err instanceof RotationInProgressError) return NextResponse.json({ error: 'rotation_in_progress' }, { status: 409 })
+    throw err
+  }
+}

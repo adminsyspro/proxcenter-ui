@@ -30,3 +30,27 @@ export function resolveKekProvider(env: Env = process.env): KekProvider {
       throw new Error(`unknown KEK provider ${kind}`)
   }
 }
+
+export interface KekProviders {
+  /** The provider new wrappings use. */
+  current: KekProvider
+  /** Every provider this process can unwrap with: the current one, and the previous one during a change. */
+  all: KekProvider[]
+}
+
+/**
+ * The current provider, plus the previous one while the key-encrypting key
+ * changes (PROXCENTER_KEK_PREVIOUS_PROVIDER, PROXCENTER_KEK_PREVIOUS_FILE):
+ * every process configured with both reads the keys whichever wraps them,
+ * and the keys move to the new one once every live process can use it.
+ */
+export function resolveKekProviders(env: Env = process.env): KekProviders {
+  const current = resolveKekProvider(env)
+  const all = [current]
+  const previousKind = env.PROXCENTER_KEK_PREVIOUS_PROVIDER?.trim()
+  if (previousKind) {
+    const previous = resolveKekProvider({ ...env, PROXCENTER_KEK_PROVIDER: previousKind, PROXCENTER_KEK_FILE: env.PROXCENTER_KEK_PREVIOUS_FILE })
+    if (previous.ref !== current.ref) all.push(previous)
+  }
+  return { current, all }
+}

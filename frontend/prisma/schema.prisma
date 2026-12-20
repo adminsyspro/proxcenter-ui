@@ -2719,6 +2719,8 @@ model EncryptionKeyHolder {
   role      String
   node      String
   kids      String[]
+  // The key-encrypting keys (kek_ref) this process can unwrap with.
+  kekRefs   String[] @default([]) @map("kek_refs")
   writesV2  Boolean  @default(false) @map("writes_v2")
   seenAt    DateTime @map("seen_at")
 

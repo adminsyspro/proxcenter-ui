@@ -129,6 +129,11 @@ export type AuditAction =
   | "dr.guest_failback_cutover"
   | "dr.guest_failback_cancel"
 
+  // Encryption keys of the stored secrets (roadmap#311)
+  | "encryption.rotate_dek"
+  | "encryption.retire_dek"
+  | "encryption.change_kek"
+
   // Proxmox resource pools
   | "pool.create"
   | "pool.update"

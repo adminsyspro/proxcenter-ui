@@ -8,7 +8,8 @@ import os from 'node:os'
 import { prisma } from '@/lib/db/prisma'
 
 import { ensureKeys, promotePending } from './bootstrap'
-import { resolveKekProvider } from './kek'
+import { resolveKekProviders } from './kek'
+import { retireIfUnused, rewrapIfReady } from './rotate'
 import { activeKid, heldKids, requestRefresh, setKeyring, setKeyringUnavailable, setRefresher } from './state'
 
 export { activeKid, keyringKey, pepper, requestRefresh } from './state'
@@ -34,14 +35,16 @@ export async function loadKeyring(): Promise<void> {
 }
 
 async function loadKeys(): Promise<void> {
-  const provider = resolveKekProvider()
+  const { all } = resolveKekProviders()
+  const byRef = new Map(all.map(p => [p.ref, p]))
   const rows = await prisma.encryptionKey.findMany({ where: { state: { not: 'retired' } } })
   const keys = new Map<string, Buffer>()
   let active: string | undefined
   let pepperValue: string | undefined
   for (const row of rows) {
-    if (row.kekRef !== provider.ref) {
-      console.warn(`[keyring] key ${row.kid} is wrapped by ${row.kekRef}, not by the configured ${provider.ref}: skipped`)
+    const provider = byRef.get(row.kekRef)
+    if (!provider) {
+      console.warn(`[keyring] key ${row.kid} is wrapped by ${row.kekRef}, which this process is not configured for: skipped`)
       continue
     }
     let clear: Buffer
@@ -62,21 +65,26 @@ async function loadKeys(): Promise<void> {
 
 export async function writeHeartbeat(): Promise<void> {
   const now = new Date()
-  const data = { role: 'frontend', node: os.hostname(), kids: heldKids(), writesV2: activeKid() !== undefined, seenAt: now }
+  const kekRefs = resolveKekProviders().all.map(p => p.ref)
+  const data = { role: 'frontend', node: os.hostname(), kids: heldKids(), kekRefs, writesV2: activeKid() !== undefined, seenAt: now }
   await prisma.encryptionKeyHolder.upsert({ where: { processId: keyringProcessId() }, create: { processId: keyringProcessId(), ...data }, update: data })
   await prisma.encryptionKeyHolder.deleteMany({ where: { seenAt: { lt: new Date(now.getTime() - HOLDER_FORGET_MS) } } })
 }
 
 /**
  * One beat: reload the keys, say which ones this process holds, create the
- * keys a new install lacks, and use a waiting data key once every live
- * process holds it.
+ * keys a new install lacks, use a waiting data key once every live process
+ * holds it, move the keys to a new key-encrypting key once every live
+ * process can use it, and retire the data keys nothing is left under.
  */
 export async function keyringTick(): Promise<void> {
   await requestRefresh()
   await writeHeartbeat()
   await ensureKeys()
-  if (await promotePending()) await requestRefresh()
+  const promoted = await promotePending()
+  const rewrapped = await rewrapIfReady()
+  await retireIfUnused()
+  if (promoted || rewrapped > 0) await requestRefresh()
 }
 
 export function startKeyringHeartbeat(): void {

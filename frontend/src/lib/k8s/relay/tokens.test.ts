@@ -121,3 +121,15 @@ describe('getRelayToken', () => {
     expect(await getRelayToken('c1', 'u1')).toBeNull()
   })
 })
+
+describe('hashRelayToken pepper (roadmap#311)', () => {
+  it('uses the stored pepper, and APP_SECRET while none is stored', async () => {
+    const { createHmac } = await import('node:crypto')
+    const { setKeyring } = await import('@/lib/crypto/keyring/state')
+    vi.stubEnv('APP_SECRET', 'app-secret-pepper')
+    setKeyring(new Map(), undefined, 'stored-pepper')
+    expect(hashRelayToken('pxck_abc')).toBe(createHmac('sha256', 'stored-pepper').update('k8s-relay-token:pxck_abc', 'utf8').digest('hex'))
+    setKeyring(new Map(), undefined, undefined)
+    vi.unstubAllEnvs()
+  })
+})

@@ -10,7 +10,7 @@ import { prismaTest, truncate } from '../../../__tests__/setup/prisma-test'
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
 
 const vectors = (await import('./testdata/kek-vectors.json')).default
-const { loadKeyring, requestRefresh, activeKid, pepper, writeHeartbeat, keyringProcessId } = await import('./keyring')
+const { loadKeyring, requestRefresh, activeKid, pepper, writeHeartbeat, keyringProcessId, keyringTick } = await import('./keyring')
 const { keyringUnavailable } = await import('./state')
 const { decryptSecret } = await import('../secret')
 
@@ -93,5 +93,17 @@ describe('frontend keyring', () => {
     vi.stubEnv('PROXCENTER_KEK_PROVIDER', 'appsecret')
     await loadKeyring()
     expect(keyringUnavailable()).toBe(false)
+  })
+
+  it('creates the keys of a new install, then uses the data key once it holds it', async () => {
+    await loadKeyring()
+    await keyringTick()
+    expect(await prismaTest.encryptionKey.count({ where: { purpose: 'pepper' } })).toBe(1)
+    const pending = await prismaTest.encryptionKey.findFirstOrThrow({ where: { purpose: 'dek' } })
+    expect(pending.state).toBe('pending')
+    await keyringTick()
+    expect((await prismaTest.encryptionKey.findUniqueOrThrow({ where: { kid: pending.kid } })).state).toBe('active')
+    expect(activeKid()).toBe(pending.kid)
+    expect(pepper()).toBe(vectors.appSecret)
   })
 })

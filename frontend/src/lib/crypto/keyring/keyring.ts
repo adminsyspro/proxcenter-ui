@@ -7,6 +7,7 @@ import os from 'node:os'
 
 import { prisma } from '@/lib/db/prisma'
 
+import { ensureKeys, promotePending } from './bootstrap'
 import { resolveKekProvider } from './kek'
 import { heldKids, requestRefresh, setKeyring, setKeyringUnavailable, setRefresher } from './state'
 
@@ -66,11 +67,22 @@ export async function writeHeartbeat(): Promise<void> {
   await prisma.encryptionKeyHolder.deleteMany({ where: { seenAt: { lt: new Date(now.getTime() - HOLDER_FORGET_MS) } } })
 }
 
+/**
+ * One beat: reload the keys, say which ones this process holds, create the
+ * keys a new install lacks, and use a waiting data key once every live
+ * process holds it.
+ */
+export async function keyringTick(): Promise<void> {
+  await requestRefresh()
+  await writeHeartbeat()
+  await ensureKeys()
+  if (await promotePending()) await requestRefresh()
+}
+
 export function startKeyringHeartbeat(): void {
   const beat = async () => {
     try {
-      await requestRefresh()
-      await writeHeartbeat()
+      await keyringTick()
     } catch (err) {
       console.error('[keyring] refresh failed:', (err as Error).message)
     }

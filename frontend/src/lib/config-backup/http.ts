@@ -5,6 +5,7 @@ import { createHmac } from 'node:crypto'
 import { NextResponse } from 'next/server'
 
 import { requireSuperAdminCaller } from '@/lib/auth/totp-admin'
+import { pepper } from '@/lib/crypto/keyring/state'
 import { prisma } from '@/lib/db/prisma'
 import { requireProviderTenant } from '@/lib/tenant'
 
@@ -42,7 +43,7 @@ export async function requireBackupOperator(): Promise<Response | null> {
  * without the token, so a restore onto another key must say they are dead.
  */
 export function installKeyCheck(): string {
-  return createHmac('sha256', process.env.APP_SECRET ?? '').update('proxcenter-config-backup/key-check').digest('hex').slice(0, 16)
+  return createHmac('sha256', pepper()).update('proxcenter-config-backup/key-check').digest('hex').slice(0, 16)
 }
 
 /**

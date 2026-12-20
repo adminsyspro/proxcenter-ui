@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest'
+import { describe, expect, it, beforeEach, vi } from 'vitest'
 
 import { generateApiToken, extractTokenPrefix, hashApiToken, verifyTokenHash } from './tokenCrypto'
 
@@ -43,5 +43,21 @@ describe('tokenCrypto', () => {
   it('throws when APP_SECRET is unset (fail-closed)', () => {
     delete process.env.APP_SECRET
     expect(() => hashApiToken('pxc_x')).toThrow(/APP_SECRET/)
+  })
+})
+
+// roadmap#311: the pepper is the stored one, which never rotates; an install
+// that has none yet keeps APP_SECRET, so existing hashes stay valid.
+describe('hashApiToken pepper', () => {
+  it('uses the stored pepper, and APP_SECRET while none is stored', async () => {
+    const { createHmac } = await import('node:crypto')
+    const { setKeyring } = await import('@/lib/crypto/keyring/state')
+    vi.stubEnv('APP_SECRET', 'app-secret-pepper')
+    setKeyring(new Map(), undefined, undefined)
+    expect(hashApiToken('pxc_abc')).toBe(createHmac('sha256', 'app-secret-pepper').update('pxc_abc').digest('hex'))
+    setKeyring(new Map(), undefined, 'stored-pepper')
+    expect(hashApiToken('pxc_abc')).toBe(createHmac('sha256', 'stored-pepper').update('pxc_abc').digest('hex'))
+    setKeyring(new Map(), undefined, undefined)
+    vi.unstubAllEnvs()
   })
 })

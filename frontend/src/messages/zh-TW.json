@@ -21755,6 +21755,7 @@
   "keyUnavailable": {
     "title": "加密金鑰無法使用",
     "body": "ProxCenter 無法載入保護其所存憑證的金鑰。管理員需要檢查金鑰提供者設定與服務記錄，然後重新啟動 ProxCenter。",
-    "retry": "重試"
+    "retry": "重試",
+    "recover": "使用復原金鑰復原"
   }
 }

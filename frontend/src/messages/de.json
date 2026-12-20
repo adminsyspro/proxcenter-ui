@@ -21755,6 +21755,7 @@
   "keyUnavailable": {
     "title": "Verschlüsselungsschlüssel nicht verfügbar",
     "body": "ProxCenter kann den Schlüssel nicht laden, der die gespeicherten Zugangsdaten schützt. Ein Administrator muss die Einstellungen des Schlüsselanbieters und das Dienstprotokoll prüfen und ProxCenter danach neu starten.",
-    "retry": "Erneut versuchen"
+    "retry": "Erneut versuchen",
+    "recover": "Mit dem Wiederherstellungsschlüssel wiederherstellen"
   }
 }

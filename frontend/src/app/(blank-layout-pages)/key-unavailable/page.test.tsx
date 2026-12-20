@@ -29,6 +29,8 @@ describe('key unavailable page', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: en.keyUnavailable.retry }))
     expect(assign).toHaveBeenCalledWith('/home')
+    fireEvent.click(screen.getByRole('button', { name: en.keyUnavailable.recover }))
+    expect(assign).toHaveBeenCalledWith('/settings?tab=tls')
     vi.unstubAllGlobals()
   })
 })

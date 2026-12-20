@@ -30,9 +30,14 @@ export default function KeyUnavailablePage() {
       <Typography variant='body1' sx={{ opacity: 0.8, maxWidth: 560 }}>
         {t('body')}
       </Typography>
-      <Button variant='outlined' size='small' onClick={() => window.location.assign('/home')}>
-        {t('retry')}
-      </Button>
+      <Box sx={{ display: 'flex', gap: 1 }}>
+        <Button variant='outlined' size='small' onClick={() => window.location.assign('/home')}>
+          {t('retry')}
+        </Button>
+        <Button size='small' onClick={() => window.location.assign('/settings?tab=tls')}>
+          {t('recover')}
+        </Button>
+      </Box>
     </Box>
   )
 }

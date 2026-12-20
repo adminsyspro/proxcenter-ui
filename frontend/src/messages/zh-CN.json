@@ -21755,6 +21755,7 @@
   "keyUnavailable": {
     "title": "加密密钥不可用",
     "body": "ProxCenter 无法加载保护其所存凭据的密钥。管理员需要检查密钥提供方设置和服务日志，然后重新启动 ProxCenter。",
-    "retry": "重试"
+    "retry": "重试",
+    "recover": "使用恢复密钥恢复"
   }
 }

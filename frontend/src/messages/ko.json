@@ -21755,6 +21755,7 @@
   "keyUnavailable": {
     "title": "암호화 키를 사용할 수 없음",
     "body": "ProxCenter가 저장된 자격 증명을 보호하는 키를 불러올 수 없습니다. 관리자가 키 공급자 설정과 서비스 로그를 확인한 뒤 ProxCenter를 다시 시작해야 합니다.",
-    "retry": "다시 시도"
+    "retry": "다시 시도",
+    "recover": "복구 키로 복구"
   }
 }

@@ -21755,6 +21755,7 @@
   "keyUnavailable": {
     "title": "Claves de cifrado no disponibles",
     "body": "ProxCenter no puede cargar la clave que protege las credenciales que almacena. Un administrador debe revisar la configuración del proveedor de claves y el registro del servicio, y después reiniciar ProxCenter.",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "recover": "Recuperar con la clave de recuperación"
   }
 }

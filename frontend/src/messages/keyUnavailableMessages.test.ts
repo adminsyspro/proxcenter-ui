@@ -14,7 +14,7 @@ const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW
 describe('key unavailable page i18n across the 7 served locales', () => {
   for (const [locale, messages] of Object.entries(locales)) {
     it(`${locale} has the title, the body and the retry button`, () => {
-      for (const key of ['title', 'body', 'retry']) {
+      for (const key of ['title', 'body', 'retry', 'recover']) {
         const value = messages.keyUnavailable?.[key]
         expect(value, `${locale}: keyUnavailable.${key}`).toBeTypeOf('string')
         expect((value as string).length).toBeGreaterThan(0)

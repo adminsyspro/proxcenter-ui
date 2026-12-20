@@ -21755,6 +21755,7 @@
   "keyUnavailable": {
     "title": "Encryption keys unavailable",
     "body": "ProxCenter cannot load the key that protects its stored credentials. An administrator must check the key provider settings and the service log, then restart ProxCenter.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "recover": "Recover with the recovery key"
   }
 }

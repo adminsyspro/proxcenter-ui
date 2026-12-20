@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
+// The encryption card has its own tests and its own fetch.
+vi.mock('@/components/settings/encryption/EncryptionCard', () => ({ default: () => null }))
 
 import TlsTab from '@/components/settings/TlsTab'
 import { validityTone } from '@/components/settings/tls/CertificateStatusCard'

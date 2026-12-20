@@ -6253,7 +6253,57 @@
       "samplingRate": "采样率（每 N 个数据包取 1 个）",
       "samplingLoad": "节点负载"
     },
-    "sshInfoPbs": "通过 SSH 访问，ProxCenter 可以安装此备份服务器的更新并在需要时重启它，而 Proxmox Backup Server 的 API 无法做到。"
+    "sshInfoPbs": "通过 SSH 访问，ProxCenter 可以安装此备份服务器的更新并在需要时重启它，而 Proxmox Backup Server 的 API 无法做到。",
+    "encryption": {
+      "title": "已存储机密的加密",
+      "desc": "封存 ProxCenter 所存凭据的密钥：数据库中的数据密钥，由保存在数据库之外的密钥加密密钥包裹。",
+      "provider": "密钥加密密钥",
+      "providerHint": "在安装配置中设置（PROXCENTER_KEK_PROVIDER）。如需使用密钥文件或 KMS，请参阅密钥管理文档。",
+      "activeKey": "当前数据密钥",
+      "activeKeySince": "自 {date} 起",
+      "noActiveKey": "暂无：正在等待每个进程持有新密钥",
+      "secrets": "已存储的机密",
+      "toMove": "{count, plural, other {# 个已存储机密待迁移到当前密钥}}",
+      "allMoved": "所有已存储的机密都在当前密钥之下",
+      "unreadable": "{count, plural, other {# 个已存储的值无法用本安装的任何密钥打开}}",
+      "processes": "持有密钥的进程",
+      "processesHint": "最近两分钟内出现的前端和编排器。新的数据密钥在它们全部持有后才会使用。",
+      "recoveryKey": "恢复密钥",
+      "recoverySet": "已创建",
+      "recoveryMissing": "未创建",
+      "rotate": "轮换数据密钥",
+      "rotateTitle": "要轮换数据密钥吗？",
+      "rotateBody": "将创建新的数据密钥。每个运行中的进程都持有它后，它开始封存新的机密；已存储的机密随后在后台迁移到它之下，旧密钥在不再被使用时退役。期间不会中断任何功能。",
+      "rotateConfirm": "轮换",
+      "cancel": "取消",
+      "rotateStarted": "已开始轮换：新密钥将在一分钟内生效",
+      "recoveryCreate": "创建恢复密钥",
+      "recoveryTitle": "恢复密钥",
+      "recoveryBody": "请将此密钥保存在 ProxCenter 之外的安全位置。它只在此时显示：丢失密钥加密密钥或 KMS 后，管理员可用它找回所有已存储的密钥。",
+      "recoveryCopy": "复制",
+      "recoveryCopied": "已复制",
+      "recoveryDownload": "下载",
+      "recoverySaved": "我已保存",
+      "recover": "使用恢复密钥恢复",
+      "recoverTitle": "恢复密钥",
+      "recoverBody": "在丢失密钥加密密钥后使用：所有已存储的密钥都会转到当前配置的密钥加密密钥之下。",
+      "recoverField": "恢复密钥",
+      "recoverConfirm": "恢复",
+      "recovered": "{count, plural, other {# 个密钥已转到配置的密钥加密密钥之下}}",
+      "providers": {
+        "appsecret": "由 APP_SECRET 派生",
+        "file": "密钥文件",
+        "vault": "Vault / OpenBao",
+        "ovh": "OVHcloud KMS",
+        "scaleway": "Scaleway Key Manager"
+      },
+      "errors": {
+        "rotation_in_progress": "已有一次轮换在等待每个进程持有新密钥。",
+        "recovery_key_exists": "恢复密钥已存在。",
+        "invalid_recovery_key": "此恢复密钥无法打开任何已存储的密钥。",
+        "generic": "请求失败。请查看服务器日志。"
+      }
+    }
   },
   "green": {
     "score": {

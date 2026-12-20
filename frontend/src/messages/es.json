@@ -6253,7 +6253,57 @@
       "samplingRate": "Muestreo (1 paquete de cada N)",
       "samplingLoad": "Carga en los nodos"
     },
-    "sshInfoPbs": "El acceso SSH permite a ProxCenter instalar las actualizaciones de este servidor de copias y reiniciarlo si es necesario, algo que la API de Proxmox Backup Server no permite."
+    "sshInfoPbs": "El acceso SSH permite a ProxCenter instalar las actualizaciones de este servidor de copias y reiniciarlo si es necesario, algo que la API de Proxmox Backup Server no permite.",
+    "encryption": {
+      "title": "Cifrado de los secretos almacenados",
+      "desc": "Las claves que sellan las credenciales que guarda ProxCenter: claves de datos en la base de datos, envueltas por una clave maestra guardada fuera de ella.",
+      "provider": "Clave maestra",
+      "providerHint": "Definida en la configuración de la instalación (PROXCENTER_KEK_PROVIDER). Consulte la documentación de gestión de claves para usar un archivo de clave o un KMS.",
+      "activeKey": "Clave de datos activa",
+      "activeKeySince": "desde el {date}",
+      "noActiveKey": "Ninguna por ahora: esperando a que cada proceso tenga la nueva clave",
+      "secrets": "Secretos almacenados",
+      "toMove": "{count, plural, one {# secreto almacenado por pasar a la clave activa} other {# secretos almacenados por pasar a la clave activa}}",
+      "allMoved": "Todos los secretos almacenados están bajo la clave activa",
+      "unreadable": "{count, plural, one {# valor almacenado no se puede abrir con ninguna clave de esta instalación} other {# valores almacenados no se pueden abrir con ninguna clave de esta instalación}}",
+      "processes": "Procesos que tienen las claves",
+      "processesHint": "Los frontends y orquestadores vistos en los dos últimos minutos. Una nueva clave de datos se usa en cuanto todos la tienen.",
+      "recoveryKey": "Clave de recuperación",
+      "recoverySet": "Creada",
+      "recoveryMissing": "No creada",
+      "rotate": "Rotar la clave de datos",
+      "rotateTitle": "¿Rotar la clave de datos?",
+      "rotateBody": "Se crea una nueva clave de datos. Sella los nuevos secretos en cuanto cada proceso en marcha la tiene; los secretos almacenados pasan luego a ella en segundo plano y la clave antigua se retira cuando ya nada depende de ella. Nada se detiene mientras tanto.",
+      "rotateConfirm": "Rotar",
+      "cancel": "Cancelar",
+      "rotateStarted": "Rotación iniciada: la nueva clave pasa a estar activa en menos de un minuto",
+      "recoveryCreate": "Crear una clave de recuperación",
+      "recoveryTitle": "Clave de recuperación",
+      "recoveryBody": "Guarde esta clave en un lugar seguro, fuera de ProxCenter. Solo se muestra ahora: con ella, un administrador recupera todas las claves almacenadas tras perder la clave maestra o el KMS.",
+      "recoveryCopy": "Copiar",
+      "recoveryCopied": "Copiada",
+      "recoveryDownload": "Descargar",
+      "recoverySaved": "La he guardado",
+      "recover": "Recuperar con la clave de recuperación",
+      "recoverTitle": "Recuperar las claves",
+      "recoverBody": "Úsela tras perder la clave maestra: todas las claves almacenadas pasan bajo la clave maestra configurada ahora.",
+      "recoverField": "Clave de recuperación",
+      "recoverConfirm": "Recuperar",
+      "recovered": "{count, plural, one {# clave pasada bajo la clave maestra configurada} other {# claves pasadas bajo la clave maestra configurada}}",
+      "providers": {
+        "appsecret": "Derivada de APP_SECRET",
+        "file": "Archivo de clave",
+        "vault": "Vault / OpenBao",
+        "ovh": "OVHcloud KMS",
+        "scaleway": "Scaleway Key Manager"
+      },
+      "errors": {
+        "rotation_in_progress": "Ya hay una rotación esperando a que cada proceso tenga la nueva clave.",
+        "recovery_key_exists": "Ya existe una clave de recuperación.",
+        "invalid_recovery_key": "Esta clave de recuperación no abre ninguna de las claves almacenadas.",
+        "generic": "La solicitud ha fallado. Consulte el registro del servidor."
+      }
+    }
   },
   "green": {
     "score": {

@@ -6253,7 +6253,57 @@
       "samplingRate": "取樣率（每 N 個封包取 1 個）",
       "samplingLoad": "節點負載"
     },
-    "sshInfoPbs": "SSH 存取讓 ProxCenter 能安裝此備份伺服器的更新，並在需要時將其重新開機，這是 Proxmox Backup Server API 無法做到的。"
+    "sshInfoPbs": "SSH 存取讓 ProxCenter 能安裝此備份伺服器的更新，並在需要時將其重新開機，這是 Proxmox Backup Server API 無法做到的。",
+    "encryption": {
+      "title": "已儲存機密的加密",
+      "desc": "封存 ProxCenter 所存憑證的金鑰：資料庫中的資料金鑰，由保存在資料庫之外的金鑰加密金鑰包裹。",
+      "provider": "金鑰加密金鑰",
+      "providerHint": "在安裝設定中設定（PROXCENTER_KEK_PROVIDER）。如需使用金鑰檔案或 KMS，請參閱金鑰管理文件。",
+      "activeKey": "目前的資料金鑰",
+      "activeKeySince": "自 {date} 起",
+      "noActiveKey": "尚無：正在等待每個程序持有新金鑰",
+      "secrets": "已儲存的機密",
+      "toMove": "{count, plural, other {# 個已儲存機密待移到目前的金鑰}}",
+      "allMoved": "所有已儲存的機密都在目前的金鑰之下",
+      "unreadable": "{count, plural, other {# 個已儲存的值無法以本安裝的任何金鑰開啟}}",
+      "processes": "持有金鑰的程序",
+      "processesHint": "最近兩分鐘內出現的前端與協調器。新的資料金鑰在它們全部持有後才會使用。",
+      "recoveryKey": "復原金鑰",
+      "recoverySet": "已建立",
+      "recoveryMissing": "未建立",
+      "rotate": "輪替資料金鑰",
+      "rotateTitle": "要輪替資料金鑰嗎？",
+      "rotateBody": "將建立新的資料金鑰。每個執行中的程序都持有它之後，它開始封存新的機密；已儲存的機密隨後在背景移到它之下，舊金鑰在不再被使用時退役。期間不會中斷任何功能。",
+      "rotateConfirm": "輪替",
+      "cancel": "取消",
+      "rotateStarted": "已開始輪替：新金鑰將在一分鐘內生效",
+      "recoveryCreate": "建立復原金鑰",
+      "recoveryTitle": "復原金鑰",
+      "recoveryBody": "請將此金鑰保存在 ProxCenter 之外的安全位置。它只在此時顯示：遺失金鑰加密金鑰或 KMS 後，管理員可用它找回所有已儲存的金鑰。",
+      "recoveryCopy": "複製",
+      "recoveryCopied": "已複製",
+      "recoveryDownload": "下載",
+      "recoverySaved": "我已儲存",
+      "recover": "使用復原金鑰復原",
+      "recoverTitle": "復原金鑰",
+      "recoverBody": "在遺失金鑰加密金鑰後使用：所有已儲存的金鑰都會移到目前設定的金鑰加密金鑰之下。",
+      "recoverField": "復原金鑰",
+      "recoverConfirm": "復原",
+      "recovered": "{count, plural, other {# 個金鑰已移到設定的金鑰加密金鑰之下}}",
+      "providers": {
+        "appsecret": "由 APP_SECRET 衍生",
+        "file": "金鑰檔案",
+        "vault": "Vault / OpenBao",
+        "ovh": "OVHcloud KMS",
+        "scaleway": "Scaleway Key Manager"
+      },
+      "errors": {
+        "rotation_in_progress": "已有一次輪替在等待每個程序持有新金鑰。",
+        "recovery_key_exists": "復原金鑰已存在。",
+        "invalid_recovery_key": "此復原金鑰無法開啟任何已儲存的金鑰。",
+        "generic": "要求失敗。請查看伺服器記錄。"
+      }
+    }
   },
   "green": {
     "score": {

@@ -6253,7 +6253,57 @@
       "samplingRate": "Sampling rate (1 packet in N)",
       "samplingLoad": "Load on the nodes"
     },
-    "sshInfoPbs": "SSH access lets ProxCenter install the updates of this backup server and reboot it when needed, which the Proxmox Backup Server API cannot do."
+    "sshInfoPbs": "SSH access lets ProxCenter install the updates of this backup server and reboot it when needed, which the Proxmox Backup Server API cannot do.",
+    "encryption": {
+      "title": "Encryption of stored secrets",
+      "desc": "The keys that seal the credentials ProxCenter stores: data keys in the database, wrapped by a key-encrypting key kept outside it.",
+      "provider": "Key-encrypting key",
+      "providerHint": "Set in the installation's configuration (PROXCENTER_KEK_PROVIDER). See the key management documentation to use a key file or a KMS.",
+      "activeKey": "Active data key",
+      "activeKeySince": "since {date}",
+      "noActiveKey": "None yet: waiting for every process to hold the new key",
+      "secrets": "Stored secrets",
+      "toMove": "{count, plural, one {# stored secret to move to the active key} other {# stored secrets to move to the active key}}",
+      "allMoved": "All stored secrets are under the active key",
+      "unreadable": "{count, plural, one {# stored value cannot be opened by any key of this install} other {# stored values cannot be opened by any key of this install}}",
+      "processes": "Processes holding the keys",
+      "processesHint": "The frontends and orchestrators seen in the last two minutes. A new data key is used once every one of them holds it.",
+      "recoveryKey": "Recovery key",
+      "recoverySet": "Created",
+      "recoveryMissing": "Not created",
+      "rotate": "Rotate the data key",
+      "rotateTitle": "Rotate the data key?",
+      "rotateBody": "A new data key is created. It seals new secrets once every running process holds it, the stored secrets then move to it in the background, and the old key retires once nothing is left under it. Nothing stops meanwhile.",
+      "rotateConfirm": "Rotate",
+      "cancel": "Cancel",
+      "rotateStarted": "Rotation started: the new key becomes active within a minute",
+      "recoveryCreate": "Create a recovery key",
+      "recoveryTitle": "Recovery key",
+      "recoveryBody": "Keep this key somewhere safe, outside ProxCenter. It is shown only now: with it, an administrator brings every stored key back after losing the key-encrypting key or the KMS.",
+      "recoveryCopy": "Copy",
+      "recoveryCopied": "Copied",
+      "recoveryDownload": "Download",
+      "recoverySaved": "I have saved it",
+      "recover": "Recover with the recovery key",
+      "recoverTitle": "Recover the keys",
+      "recoverBody": "Use this after losing the key-encrypting key: every stored key moves under the key-encrypting key now configured.",
+      "recoverField": "Recovery key",
+      "recoverConfirm": "Recover",
+      "recovered": "{count, plural, one {# key moved under the configured key-encrypting key} other {# keys moved under the configured key-encrypting key}}",
+      "providers": {
+        "appsecret": "Derived from APP_SECRET",
+        "file": "Key file",
+        "vault": "Vault / OpenBao",
+        "ovh": "OVHcloud KMS",
+        "scaleway": "Scaleway Key Manager"
+      },
+      "errors": {
+        "rotation_in_progress": "A rotation already waits for every process to hold the new key.",
+        "recovery_key_exists": "A recovery key already exists.",
+        "invalid_recovery_key": "This recovery key opens none of the stored keys.",
+        "generic": "The request failed. See the server log."
+      }
+    }
   },
   "green": {
     "score": {

@@ -6253,7 +6253,57 @@
       "samplingRate": "Stichprobenrate (1 Paket von N)",
       "samplingLoad": "Last auf den Nodes"
     },
-    "sshInfoPbs": "Über SSH kann ProxCenter die Updates dieses Backup-Servers installieren und ihn bei Bedarf neu starten, was die API von Proxmox Backup Server nicht erlaubt."
+    "sshInfoPbs": "Über SSH kann ProxCenter die Updates dieses Backup-Servers installieren und ihn bei Bedarf neu starten, was die API von Proxmox Backup Server nicht erlaubt.",
+    "encryption": {
+      "title": "Verschlüsselung gespeicherter Geheimnisse",
+      "desc": "Die Schlüssel, die die von ProxCenter gespeicherten Zugangsdaten versiegeln: Datenschlüssel in der Datenbank, umhüllt von einem Hauptschlüssel außerhalb der Datenbank.",
+      "provider": "Hauptschlüssel",
+      "providerHint": "In der Konfiguration der Installation festgelegt (PROXCENTER_KEK_PROVIDER). Siehe die Dokumentation zur Schlüsselverwaltung, um eine Schlüsseldatei oder ein KMS zu verwenden.",
+      "activeKey": "Aktiver Datenschlüssel",
+      "activeKeySince": "seit {date}",
+      "noActiveKey": "Noch keiner: Warten, bis jeder Prozess den neuen Schlüssel hält",
+      "secrets": "Gespeicherte Geheimnisse",
+      "toMove": "{count, plural, one {# gespeichertes Geheimnis zum aktiven Schlüssel zu verschieben} other {# gespeicherte Geheimnisse zum aktiven Schlüssel zu verschieben}}",
+      "allMoved": "Alle gespeicherten Geheimnisse liegen unter dem aktiven Schlüssel",
+      "unreadable": "{count, plural, one {# gespeicherter Wert kann von keinem Schlüssel dieser Installation geöffnet werden} other {# gespeicherte Werte können von keinem Schlüssel dieser Installation geöffnet werden}}",
+      "processes": "Prozesse mit den Schlüsseln",
+      "processesHint": "Die in den letzten zwei Minuten gesehenen Frontends und Orchestratoren. Ein neuer Datenschlüssel wird verwendet, sobald jeder von ihnen ihn hält.",
+      "recoveryKey": "Wiederherstellungsschlüssel",
+      "recoverySet": "Erstellt",
+      "recoveryMissing": "Nicht erstellt",
+      "rotate": "Datenschlüssel rotieren",
+      "rotateTitle": "Datenschlüssel rotieren?",
+      "rotateBody": "Ein neuer Datenschlüssel wird erstellt. Er versiegelt neue Geheimnisse, sobald jeder laufende Prozess ihn hält; die gespeicherten Geheimnisse wechseln danach im Hintergrund zu ihm, und der alte Schlüssel wird stillgelegt, sobald nichts mehr unter ihm liegt. Nichts hält in der Zwischenzeit an.",
+      "rotateConfirm": "Rotieren",
+      "cancel": "Abbrechen",
+      "rotateStarted": "Rotation gestartet: Der neue Schlüssel wird innerhalb einer Minute aktiv",
+      "recoveryCreate": "Wiederherstellungsschlüssel erstellen",
+      "recoveryTitle": "Wiederherstellungsschlüssel",
+      "recoveryBody": "Bewahren Sie diesen Schlüssel sicher außerhalb von ProxCenter auf. Er wird nur jetzt angezeigt: Mit ihm stellt ein Administrator alle gespeicherten Schlüssel nach dem Verlust des Hauptschlüssels oder des KMS wieder her.",
+      "recoveryCopy": "Kopieren",
+      "recoveryCopied": "Kopiert",
+      "recoveryDownload": "Herunterladen",
+      "recoverySaved": "Ich habe ihn gespeichert",
+      "recover": "Mit dem Wiederherstellungsschlüssel wiederherstellen",
+      "recoverTitle": "Schlüssel wiederherstellen",
+      "recoverBody": "Nach dem Verlust des Hauptschlüssels verwenden: Alle gespeicherten Schlüssel wechseln unter den jetzt konfigurierten Hauptschlüssel.",
+      "recoverField": "Wiederherstellungsschlüssel",
+      "recoverConfirm": "Wiederherstellen",
+      "recovered": "{count, plural, one {# Schlüssel unter den konfigurierten Hauptschlüssel verschoben} other {# Schlüssel unter den konfigurierten Hauptschlüssel verschoben}}",
+      "providers": {
+        "appsecret": "Aus APP_SECRET abgeleitet",
+        "file": "Schlüsseldatei",
+        "vault": "Vault / OpenBao",
+        "ovh": "OVHcloud KMS",
+        "scaleway": "Scaleway Key Manager"
+      },
+      "errors": {
+        "rotation_in_progress": "Eine Rotation wartet bereits darauf, dass jeder Prozess den neuen Schlüssel hält.",
+        "recovery_key_exists": "Ein Wiederherstellungsschlüssel existiert bereits.",
+        "invalid_recovery_key": "Dieser Wiederherstellungsschlüssel öffnet keinen der gespeicherten Schlüssel.",
+        "generic": "Die Anfrage ist fehlgeschlagen. Siehe das Serverprotokoll."
+      }
+    }
   },
   "green": {
     "score": {

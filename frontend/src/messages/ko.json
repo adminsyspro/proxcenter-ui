@@ -6253,7 +6253,57 @@
       "samplingRate": "샘플링 비율 (N개 중 1개 패킷)",
       "samplingLoad": "노드 부하"
     },
-    "sshInfoPbs": "SSH 액세스를 통해 ProxCenter가 이 백업 서버의 업데이트를 설치하고 필요하면 재부팅할 수 있습니다. Proxmox Backup Server API로는 할 수 없는 작업입니다."
+    "sshInfoPbs": "SSH 액세스를 통해 ProxCenter가 이 백업 서버의 업데이트를 설치하고 필요하면 재부팅할 수 있습니다. Proxmox Backup Server API로는 할 수 없는 작업입니다.",
+    "encryption": {
+      "title": "저장된 비밀의 암호화",
+      "desc": "ProxCenter가 저장하는 자격 증명을 봉인하는 키: 데이터베이스의 데이터 키와, 데이터베이스 밖에 보관된 키 암호화 키로 감싼 것입니다.",
+      "provider": "키 암호화 키",
+      "providerHint": "설치 구성에서 설정됩니다(PROXCENTER_KEK_PROVIDER). 키 파일이나 KMS를 사용하려면 키 관리 문서를 참고하세요.",
+      "activeKey": "활성 데이터 키",
+      "activeKeySince": "{date}부터",
+      "noActiveKey": "아직 없음: 모든 프로세스가 새 키를 가질 때까지 대기 중",
+      "secrets": "저장된 비밀",
+      "toMove": "{count, plural, other {활성 키로 옮길 저장된 비밀 #개}}",
+      "allMoved": "저장된 모든 비밀이 활성 키 아래에 있습니다",
+      "unreadable": "{count, plural, other {이 설치의 어떤 키로도 열 수 없는 저장된 값 #개}}",
+      "processes": "키를 가진 프로세스",
+      "processesHint": "최근 2분 동안 확인된 프런트엔드와 오케스트레이터입니다. 새 데이터 키는 이들 모두가 가진 뒤에 사용됩니다.",
+      "recoveryKey": "복구 키",
+      "recoverySet": "생성됨",
+      "recoveryMissing": "생성되지 않음",
+      "rotate": "데이터 키 교체",
+      "rotateTitle": "데이터 키를 교체할까요?",
+      "rotateBody": "새 데이터 키가 만들어집니다. 실행 중인 모든 프로세스가 이 키를 가지면 새 비밀을 봉인하고, 저장된 비밀은 백그라운드에서 이 키로 옮겨지며, 이전 키는 더 이상 쓰이지 않을 때 폐기됩니다. 그동안 중단되는 것은 없습니다.",
+      "rotateConfirm": "교체",
+      "cancel": "취소",
+      "rotateStarted": "교체 시작: 새 키가 1분 안에 활성화됩니다",
+      "recoveryCreate": "복구 키 만들기",
+      "recoveryTitle": "복구 키",
+      "recoveryBody": "이 키를 ProxCenter 밖의 안전한 곳에 보관하세요. 지금만 표시됩니다. 키 암호화 키나 KMS를 잃은 뒤 관리자가 이 키로 저장된 모든 키를 되살립니다.",
+      "recoveryCopy": "복사",
+      "recoveryCopied": "복사됨",
+      "recoveryDownload": "다운로드",
+      "recoverySaved": "저장했습니다",
+      "recover": "복구 키로 복구",
+      "recoverTitle": "키 복구",
+      "recoverBody": "키 암호화 키를 잃은 뒤 사용하세요. 저장된 모든 키가 지금 구성된 키 암호화 키 아래로 옮겨집니다.",
+      "recoverField": "복구 키",
+      "recoverConfirm": "복구",
+      "recovered": "{count, plural, other {구성된 키 암호화 키 아래로 옮긴 키 #개}}",
+      "providers": {
+        "appsecret": "APP_SECRET에서 파생",
+        "file": "키 파일",
+        "vault": "Vault / OpenBao",
+        "ovh": "OVHcloud KMS",
+        "scaleway": "Scaleway Key Manager"
+      },
+      "errors": {
+        "rotation_in_progress": "모든 프로세스가 새 키를 가질 때까지 기다리는 교체가 이미 있습니다.",
+        "recovery_key_exists": "복구 키가 이미 있습니다.",
+        "invalid_recovery_key": "이 복구 키로는 저장된 키를 하나도 열 수 없습니다.",
+        "generic": "요청이 실패했습니다. 서버 로그를 확인하세요."
+      }
+    }
   },
   "green": {
     "score": {

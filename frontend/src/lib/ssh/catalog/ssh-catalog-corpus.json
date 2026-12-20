@@ -2,302 +2,362 @@
  {
   "op": "node.power",
   "command": "grep -H . /proc/uptime /sys/class/powercap/intel-rapl:*/name /sys/class/powercap/intel-rapl:*/energy_uj /sys/class/powercap/intel-rapl:*/max_energy_range_uj 2>/dev/null; sleep 1; grep -H . /proc/uptime /sys/class/powercap/intel-rapl:*/name /sys/class/powercap/intel-rapl:*/energy_uj /sys/class/powercap/intel-rapl:*/max_energy_range_uj 2>/dev/null; true",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "node.power",
   "command": "sudo -n grep -H . /proc/uptime /sys/class/powercap/intel-rapl:*/name /sys/class/powercap/intel-rapl:*/energy_uj /sys/class/powercap/intel-rapl:*/max_energy_range_uj 2>/dev/null; sleep 1; sudo -n grep -H . /proc/uptime /sys/class/powercap/intel-rapl:*/name /sys/class/powercap/intel-rapl:*/energy_uj /sys/class/powercap/intel-rapl:*/max_energy_range_uj 2>/dev/null; true",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "guest.unlock",
   "command": "qm unlock 100",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "guest.unlock",
   "command": "sudo -n qm unlock 100",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "guest.unlock",
   "command": "pct unlock 999999999",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "guest.unlock",
   "command": "sudo -n pct unlock 999999999",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "guest.screenshot",
   "command": "trap 'rm -f /tmp/pxc-screen-4321.ppm' EXIT; pvesh create /nodes/localhost/qemu/4321/monitor --command 'screendump /tmp/pxc-screen-4321.ppm' > /dev/null 2>&1 && base64 -w0 /tmp/pxc-screen-4321.ppm",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "guest.screenshot",
   "command": "trap 'sudo -n rm -f /tmp/pxc-screen-4321.ppm' EXIT; sudo -n pvesh create /nodes/localhost/qemu/4321/monitor --command 'screendump /tmp/pxc-screen-4321.ppm' > /dev/null 2>&1 && sudo -n base64 -w0 /tmp/pxc-screen-4321.ppm",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "node.ha-maintenance",
   "command": "ha-manager crm-command node-maintenance enable pve1-dr",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "node.ha-maintenance",
   "command": "sudo -n ha-manager crm-command node-maintenance enable pve1-dr",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "node.ha-maintenance",
   "command": "ha-manager crm-command node-maintenance disable node.example.com",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "node.ha-maintenance",
   "command": "sudo -n ha-manager crm-command node-maintenance disable node.example.com",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "node.upgrade",
   "command": "echo RUNNING | tee /var/log/proxcenter-upgrade.status > /dev/null; rm -f /var/log/proxcenter-upgrade.log; nohup bash -c '\nset -o pipefail; export DEBIAN_FRONTEND=noninteractive\n(apt-get update 2>&1 && env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade 2>&1) 2>&1 | tee -a /var/log/proxcenter-upgrade.log > /dev/null\nif [ $? -eq 0 ]; then if { test -f /var/run/reboot-required || { L=$(ls /boot/vmlinuz-* 2>/dev/null | sed \"s|^/boot/vmlinuz-||\" | sort -V | tail -n 1); [ -n \"$L\" ] && [ \"$L\" != \"$(uname -r)\" ]; }; }; then echo REBOOTING | tee /var/log/proxcenter-upgrade.status > /dev/null; sleep 2; reboot || echo COMPLETED | tee /var/log/proxcenter-upgrade.status > /dev/null; else echo COMPLETED | tee /var/log/proxcenter-upgrade.status > /dev/null; fi; else echo FAILED | tee /var/log/proxcenter-upgrade.status > /dev/null; fi\n' > /dev/null 2>&1 &",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "node.upgrade",
   "command": "echo RUNNING | sudo -n tee /var/log/proxcenter-upgrade.status > /dev/null; sudo -n rm -f /var/log/proxcenter-upgrade.log; nohup bash -c '\nset -o pipefail; export DEBIAN_FRONTEND=noninteractive\n(sudo -n apt-get update 2>&1 && sudo -n env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade 2>&1) 2>&1 | sudo -n tee -a /var/log/proxcenter-upgrade.log > /dev/null\nif [ $? -eq 0 ]; then if { test -f /var/run/reboot-required || { L=$(ls /boot/vmlinuz-* 2>/dev/null | sed \"s|^/boot/vmlinuz-||\" | sort -V | tail -n 1); [ -n \"$L\" ] && [ \"$L\" != \"$(uname -r)\" ]; }; }; then echo REBOOTING | sudo -n tee /var/log/proxcenter-upgrade.status > /dev/null; sleep 2; sudo -n reboot || echo COMPLETED | sudo -n tee /var/log/proxcenter-upgrade.status > /dev/null; else echo COMPLETED | sudo -n tee /var/log/proxcenter-upgrade.status > /dev/null; fi; else echo FAILED | sudo -n tee /var/log/proxcenter-upgrade.status > /dev/null; fi\n' > /dev/null 2>&1 &",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "node.upgrade",
   "command": "echo RUNNING | tee /var/log/proxcenter-upgrade.status > /dev/null; rm -f /var/log/proxcenter-upgrade.log; nohup bash -c '\nset -o pipefail; export DEBIAN_FRONTEND=noninteractive\n(apt-get update 2>&1 && env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade 2>&1) 2>&1 | tee -a /var/log/proxcenter-upgrade.log > /dev/null\nif [ $? -eq 0 ]; then echo COMPLETED | tee /var/log/proxcenter-upgrade.status > /dev/null; else echo FAILED | tee /var/log/proxcenter-upgrade.status > /dev/null; fi\n' > /dev/null 2>&1 &",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "node.upgrade",
   "command": "echo RUNNING | sudo -n tee /var/log/proxcenter-upgrade.status > /dev/null; sudo -n rm -f /var/log/proxcenter-upgrade.log; nohup bash -c '\nset -o pipefail; export DEBIAN_FRONTEND=noninteractive\n(sudo -n apt-get update 2>&1 && sudo -n env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade 2>&1) 2>&1 | sudo -n tee -a /var/log/proxcenter-upgrade.log > /dev/null\nif [ $? -eq 0 ]; then echo COMPLETED | sudo -n tee /var/log/proxcenter-upgrade.status > /dev/null; else echo FAILED | sudo -n tee /var/log/proxcenter-upgrade.status > /dev/null; fi\n' > /dev/null 2>&1 &",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "node.upgrade-status",
   "command": "S=$(cat /var/log/proxcenter-upgrade.status 2>/dev/null || echo UNKNOWN); if [ \"$S\" = REBOOTING ] && [ $(( $(date +%s) - $(stat -c %Y /var/log/proxcenter-upgrade.status) )) -gt $(cut -d. -f1 /proc/uptime) ]; then S=COMPLETED; fi; echo \"$S\"; echo '---SEPARATOR---'; cat /var/log/proxcenter-upgrade.log 2>/dev/null; echo '---SEPARATOR---'; if { test -f /var/run/reboot-required || { L=$(ls /boot/vmlinuz-* 2>/dev/null | sed \"s|^/boot/vmlinuz-||\" | sort -V | tail -n 1); [ -n \"$L\" ] && [ \"$L\" != \"$(uname -r)\" ]; }; }; then echo YES; else echo NO; fi",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "node.upgrade-status",
   "command": "S=$(cat /var/log/proxcenter-upgrade.status 2>/dev/null || echo UNKNOWN); if [ \"$S\" = REBOOTING ] && [ $(( $(date +%s) - $(stat -c %Y /var/log/proxcenter-upgrade.status) )) -gt $(cut -d. -f1 /proc/uptime) ]; then S=COMPLETED; fi; echo \"$S\"; echo '---SEPARATOR---'; cat /var/log/proxcenter-upgrade.log 2>/dev/null; echo '---SEPARATOR---'; if { test -f /var/run/reboot-required || { L=$(ls /boot/vmlinuz-* 2>/dev/null | sed \"s|^/boot/vmlinuz-||\" | sort -V | tail -n 1); [ -n \"$L\" ] && [ \"$L\" != \"$(uname -r)\" ]; }; }; then echo YES; else echo NO; fi",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "node.reboot",
   "command": "nohup bash -c 'sleep 1 && reboot' > /dev/null 2>&1 &",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "node.reboot",
   "command": "nohup bash -c 'sleep 1 && sudo -n reboot' > /dev/null 2>&1 &",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "ceph.group-flag",
   "command": "ceph osd set-group noout pve2",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "ceph.group-flag",
   "command": "sudo -n ceph osd set-group noout pve2",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "ceph.group-flag",
   "command": "ceph osd unset-group noup pve-3.lab",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "ceph.group-flag",
   "command": "sudo -n ceph osd unset-group noup pve-3.lab",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "ceph.ok-to-stop",
   "command": "ceph osd ok-to-stop 0 -f json 2>/dev/null; true",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "ceph.ok-to-stop",
   "command": "sudo -n ceph osd ok-to-stop 0 -f json 2>/dev/null; true",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "ceph.ok-to-stop",
   "command": "ceph osd ok-to-stop 3 14 159 -f json 2>/dev/null; true",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "ceph.ok-to-stop",
   "command": "sudo -n ceph osd ok-to-stop 3 14 159 -f json 2>/dev/null; true",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "ceph.provision",
   "command": "if [ \"$(id -u)\" = 0 ]; then echo PXC_OK; elif command -v sudo >/dev/null 2>&1 && sudo -n -l '/usr/bin/pveceph' 'install' '--version' 'tentacle' '--repository' 'no-subscription' >/dev/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "ceph.provision",
   "command": "if [ \"$(id -u)\" = 0 ]; then echo PXC_OK; elif command -v sudo >/dev/null 2>&1 && sudo -n -l '/usr/bin/pveceph' 'install' '--version' 'tentacle' '--repository' 'no-subscription' >/dev/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "ceph.provision",
   "command": "if [ \"$(id -u)\" = 0 ]; then echo PXC_OK; elif command -v sudo >/dev/null 2>&1 && sudo -n -l '/usr/bin/pveceph' 'osd' 'create' '/dev/sdb' >/dev/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "ceph.provision",
   "command": "if [ \"$(id -u)\" = 0 ]; then echo PXC_OK; elif command -v sudo >/dev/null 2>&1 && sudo -n -l '/usr/bin/pveceph' 'osd' 'create' '/dev/sdb' >/dev/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "ceph.provision",
   "command": "D=\"$HOME/.cache/proxcenter\"\nmkdir -p \"$D\" && chmod 700 \"$D\" || { echo PXC_NO_LOGDIR; exit 1; }\nL=\"$D/ceph-install.log\"\nrm -f \"$L\" && : > \"$L\" || { echo PXC_NO_LOGDIR; exit 1; }\nnohup sh -c 'yes | '\\''/usr/bin/pveceph'\\'' '\\''install'\\'' '\\''--version'\\'' '\\''squid'\\'' '\\''--repository'\\'' '\\''enterprise'\\'' > \"$1\" 2>&1; echo \"PXC_EXIT:$?\" >> \"$1\"' pxc \"$L\" > /dev/null 2>&1 &\necho PXC_STARTED",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "ceph.provision",
   "command": "D=\"$HOME/.cache/proxcenter\"\nmkdir -p \"$D\" && chmod 700 \"$D\" || { echo PXC_NO_LOGDIR; exit 1; }\nL=\"$D/ceph-install.log\"\nrm -f \"$L\" && : > \"$L\" || { echo PXC_NO_LOGDIR; exit 1; }\nnohup sh -c 'yes | sudo -n '\\''/usr/bin/pveceph'\\'' '\\''install'\\'' '\\''--version'\\'' '\\''squid'\\'' '\\''--repository'\\'' '\\''enterprise'\\'' > \"$1\" 2>&1; echo \"PXC_EXIT:$?\" >> \"$1\"' pxc \"$L\" > /dev/null 2>&1 &\necho PXC_STARTED",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "ceph.provision",
   "command": "D=\"$HOME/.cache/proxcenter\"\nmkdir -p \"$D\" && chmod 700 \"$D\" || { echo PXC_NO_LOGDIR; exit 1; }\nL=\"$D/osd-create-1.log\"\nrm -f \"$L\" && : > \"$L\" || { echo PXC_NO_LOGDIR; exit 1; }\nnohup sh -c ''\\''/usr/bin/pveceph'\\'' '\\''osd'\\'' '\\''create'\\'' '\\''/dev/disk/by-id/nvme-X_1'\\'' '\\''--db_dev'\\'' '\\''/dev/nvme0n1'\\'' '\\''--db_dev_size'\\'' '\\''30'\\'' '\\''--encrypted'\\'' '\\''1'\\'' '\\''--crush-device-class'\\'' '\\''ssd'\\'' > \"$1\" 2>&1; echo \"PXC_EXIT:$?\" >> \"$1\"' pxc \"$L\" > /dev/null 2>&1 &\necho PXC_STARTED",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "ceph.provision",
   "command": "D=\"$HOME/.cache/proxcenter\"\nmkdir -p \"$D\" && chmod 700 \"$D\" || { echo PXC_NO_LOGDIR; exit 1; }\nL=\"$D/osd-create-1.log\"\nrm -f \"$L\" && : > \"$L\" || { echo PXC_NO_LOGDIR; exit 1; }\nnohup sh -c 'sudo -n '\\''/usr/bin/pveceph'\\'' '\\''osd'\\'' '\\''create'\\'' '\\''/dev/disk/by-id/nvme-X_1'\\'' '\\''--db_dev'\\'' '\\''/dev/nvme0n1'\\'' '\\''--db_dev_size'\\'' '\\''30'\\'' '\\''--encrypted'\\'' '\\''1'\\'' '\\''--crush-device-class'\\'' '\\''ssd'\\'' > \"$1\" 2>&1; echo \"PXC_EXIT:$?\" >> \"$1\"' pxc \"$L\" > /dev/null 2>&1 &\necho PXC_STARTED",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "ceph.provision",
   "command": "D=\"$HOME/.cache/proxcenter\"\nmkdir -p \"$D\" && chmod 700 \"$D\" || { echo PXC_NO_LOGDIR; exit 1; }\nL=\"$D/osd-destroy-12.log\"\nrm -f \"$L\" && : > \"$L\" || { echo PXC_NO_LOGDIR; exit 1; }\nnohup sh -c ''\\''/usr/bin/pveceph'\\'' '\\''osd'\\'' '\\''destroy'\\'' '\\''12'\\'' '\\''--cleanup'\\'' '\\''1'\\'' > \"$1\" 2>&1; echo \"PXC_EXIT:$?\" >> \"$1\"' pxc \"$L\" > /dev/null 2>&1 &\necho PXC_STARTED",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "ceph.provision",
   "command": "D=\"$HOME/.cache/proxcenter\"\nmkdir -p \"$D\" && chmod 700 \"$D\" || { echo PXC_NO_LOGDIR; exit 1; }\nL=\"$D/osd-destroy-12.log\"\nrm -f \"$L\" && : > \"$L\" || { echo PXC_NO_LOGDIR; exit 1; }\nnohup sh -c 'sudo -n '\\''/usr/bin/pveceph'\\'' '\\''osd'\\'' '\\''destroy'\\'' '\\''12'\\'' '\\''--cleanup'\\'' '\\''1'\\'' > \"$1\" 2>&1; echo \"PXC_EXIT:$?\" >> \"$1\"' pxc \"$L\" > /dev/null 2>&1 &\necho PXC_STARTED",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "ceph.provision",
   "command": "if pgrep -f \"pveceph [i]nstall\" >/dev/null 2>&1; then echo PXC_RUNNING; else echo PXC_IDLE; fi",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "ceph.provision",
   "command": "if pgrep -f \"pveceph [i]nstall\" >/dev/null 2>&1; then echo PXC_RUNNING; else echo PXC_IDLE; fi",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "ceph.provision",
   "command": "if [ -f \"$HOME/.cache/proxcenter/osd-create-1.log\" ]; then tail -n 200 \"$HOME/.cache/proxcenter/osd-create-1.log\"; else echo PXC_NO_LOG; fi",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "ceph.provision",
   "command": "if [ -f \"$HOME/.cache/proxcenter/osd-create-1.log\" ]; then tail -n 200 \"$HOME/.cache/proxcenter/osd-create-1.log\"; else echo PXC_NO_LOG; fi",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "sflow.configure",
   "command": "for br in $(ovs-vsctl list-br); do ovs-vsctl -- --id=@s create sflow target='\"10.42.0.5:6343\"' agent='\"10.42.0.111\"' header=128 sampling=512 polling=30 -- set Bridge $br sflow=@s && echo \"SFLOW_OK:$br\" || echo \"SFLOW_FAILED:$br\"; done; addr=$(getent ahosts '10.42.0.5' | awk 'NR==1{print $1}'); if [ -z \"$addr\" ]; then echo \"SFLOW_UNRESOLVED\"; else echo \"SFLOW_ROUTE:$(ip route get \"$addr\" 2>/dev/null | sed -n 's/.* src \\([^ ]*\\).*/\\1/p' | head -1)\"; fi",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "sflow.configure",
   "command": "for br in $(sudo -n ovs-vsctl list-br); do sudo -n ovs-vsctl -- --id=@s create sflow target='\"10.42.0.5:6343\"' agent='\"10.42.0.111\"' header=128 sampling=512 polling=30 -- set Bridge $br sflow=@s && echo \"SFLOW_OK:$br\" || echo \"SFLOW_FAILED:$br\"; done; addr=$(getent ahosts '10.42.0.5' | awk 'NR==1{print $1}'); if [ -z \"$addr\" ]; then echo \"SFLOW_UNRESOLVED\"; else echo \"SFLOW_ROUTE:$(ip route get \"$addr\" 2>/dev/null | sed -n 's/.* src \\([^ ]*\\).*/\\1/p' | head -1)\"; fi",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "sflow.configure",
   "command": "for br in $(ovs-vsctl list-br); do ovs-vsctl -- --id=@s create sflow target='\"[2001:db8::5]:6343\"' header=128 sampling=64 polling=20 -- set Bridge $br sflow=@s && echo \"SFLOW_OK:$br\" || echo \"SFLOW_FAILED:$br\"; done; addr=$(getent ahosts '2001:db8::5' | awk 'NR==1{print $1}'); if [ -z \"$addr\" ]; then echo \"SFLOW_UNRESOLVED\"; else echo \"SFLOW_ROUTE:$(ip route get \"$addr\" 2>/dev/null | sed -n 's/.* src \\([^ ]*\\).*/\\1/p' | head -1)\"; fi",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "sflow.configure",
   "command": "for br in $(sudo -n ovs-vsctl list-br); do sudo -n ovs-vsctl -- --id=@s create sflow target='\"[2001:db8::5]:6343\"' header=128 sampling=64 polling=20 -- set Bridge $br sflow=@s && echo \"SFLOW_OK:$br\" || echo \"SFLOW_FAILED:$br\"; done; addr=$(getent ahosts '2001:db8::5' | awk 'NR==1{print $1}'); if [ -z \"$addr\" ]; then echo \"SFLOW_UNRESOLVED\"; else echo \"SFLOW_ROUTE:$(ip route get \"$addr\" 2>/dev/null | sed -n 's/.* src \\([^ ]*\\).*/\\1/p' | head -1)\"; fi",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "sflow.configure",
   "command": "for br in $(ovs-vsctl list-br); do ovs-vsctl -- --id=@s create sflow target='\"collector.lab:6343\"' agent='\"2001:db8::9\"' header=128 sampling=64 polling=20 -- set Bridge $br sflow=@s && echo \"SFLOW_OK:$br\" || echo \"SFLOW_FAILED:$br\"; done; addr=$(getent ahosts 'collector.lab' | awk 'NR==1{print $1}'); if [ -z \"$addr\" ]; then echo \"SFLOW_UNRESOLVED\"; else echo \"SFLOW_ROUTE:$(ip route get \"$addr\" 2>/dev/null | sed -n 's/.* src \\([^ ]*\\).*/\\1/p' | head -1)\"; fi",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "sflow.configure",
   "command": "for br in $(sudo -n ovs-vsctl list-br); do sudo -n ovs-vsctl -- --id=@s create sflow target='\"collector.lab:6343\"' agent='\"2001:db8::9\"' header=128 sampling=64 polling=20 -- set Bridge $br sflow=@s && echo \"SFLOW_OK:$br\" || echo \"SFLOW_FAILED:$br\"; done; addr=$(getent ahosts 'collector.lab' | awk 'NR==1{print $1}'); if [ -z \"$addr\" ]; then echo \"SFLOW_UNRESOLVED\"; else echo \"SFLOW_ROUTE:$(ip route get \"$addr\" 2>/dev/null | sed -n 's/.* src \\([^ ]*\\).*/\\1/p' | head -1)\"; fi",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "connection.sudo-check",
   "command": "command -v sudo >/dev/null 2>&1 || { echo PXC_SUDO_VERSION:none; exit 0; }\necho \"PXC_SUDO_VERSION:$(sudo -V 2>/dev/null | head -n1)\"\nsudo -n -l >/dev/null 2>&1 || { echo PXC_SUDO_NORIGHTS; exit 0; }\nsudo -n -l 2>/dev/null | grep -q 'env_keep.*DEBIAN_FRONTEND' && echo PXC_OPEN:pxc-env-keep\npxc_r() { pxc_id=$1; shift; if [ ! -x \"$1\" ]; then echo \"PXC_RULE:$pxc_id:na\"; elif sudo -n -l \"$@\" >/dev/null 2>&1; then echo \"PXC_RULE:$pxc_id:yes\"; else echo \"PXC_RULE:$pxc_id:no\"; fi; }\npxc_n() { pxc_id=$1; shift; if [ -x \"$1\" ] && sudo -n -l \"$@\" >/dev/null 2>&1; then echo \"PXC_OPEN:$pxc_id\"; fi; }\npxc_r 'ui-guest-unlock' '/usr/sbin/qm' 'unlock' '100'\npxc_r 'ui-ct-unlock' '/usr/sbin/pct' 'unlock' '100'\npxc_r 'ui-console-thumbnail' '/usr/bin/pvesh' 'create' '/nodes/localhost/qemu/100/monitor' '--command' 'screendump' '/tmp/pxc-screen-100.ppm'\npxc_r 'ui-console-thumbnail-read' '/usr/bin/base64' '-w0' '/tmp/pxc-screen-100.ppm'\npxc_r 'ui-console-thumbnail-cleanup' '/usr/bin/rm' '-f' '/tmp/pxc-screen-100.ppm'\npxc_r 'ui-ha-node-maintenance' '/usr/sbin/ha-manager' 'crm-command' 'node-maintenance' 'enable' 'probe'\npxc_r 'ui-ceph-host-flag' '/usr/bin/ceph' 'osd' 'set-group' 'noout' 'probe'\npxc_r 'ui-ceph-ok-to-stop' '/usr/bin/ceph' 'osd' 'ok-to-stop' '0' '-f' 'json'\npxc_r 'ui-node-reboot' '/usr/sbin/reboot'\npxc_r 'ui-node-apt-update' '/usr/bin/apt-get' 'update'\npxc_r 'ui-node-apt-upgrade' '/usr/bin/env' 'DEBIAN_FRONTEND=noninteractive' '/usr/bin/apt-get' '-y' '-o' 'Dpkg::Options::=--force-confdef' '-o' 'Dpkg::Options::=--force-confold' 'dist-upgrade'\npxc_r 'ui-node-upgrade-files' '/usr/bin/tee' '-a' '/var/log/proxcenter-upgrade.log'\npxc_r 'ui-node-upgrade-log-reset' '/usr/bin/rm' '-f' '/var/log/proxcenter-upgrade.log'\npxc_r 'ui-sflow-guest-macs' '/usr/bin/grep' '-H' '^net' '/etc/pve/nodes/probe/qemu-server/100.conf'\npxc_r 'ui-green-rapl' '/usr/bin/grep' '-H' '.' '/proc/uptime' '/sys/class/powercap/intel-rapl:0/name' '/sys/class/powercap/intel-rapl:0/energy_uj' '/sys/class/powercap/intel-rapl:0/max_energy_range_uj'\npxc_r 'ui-sflow-read' '/usr/bin/ovs-vsctl' 'list-br'\npxc_r 'ui-sflow-configure' '/usr/bin/ovs-vsctl' '--' '--id=@s' 'create' 'sflow' 'target=\"10.0.0.1:6343\"' 'header=128' 'sampling=512' 'polling=30' '--' 'set' 'Bridge' 'vmbr0' 'sflow=@s'\npxc_r 'ui-cis-sshd' '/usr/sbin/sshd' '-T'\npxc_r 'ui-cis-apparmor' '/usr/sbin/aa-status' '--json'\npxc_r 'ui-cis-fail2ban' '/usr/bin/fail2ban-client' 'status'\npxc_r 'ui-ceph-install' '/usr/bin/pveceph' 'install' '--version' 'tentacle' '--repository' 'no-subscription'\npxc_r 'ui-ceph-osd-create' '/usr/bin/pveceph' 'osd' 'create' '/dev/sdb'\npxc_r 'ui-ceph-osd-destroy' '/usr/bin/pveceph' 'osd' 'destroy' '3' '--cleanup' '1'\npxc_r 'ui-cis-find' '/usr/bin/find' '/' '-xdev' '-type' 'f' '(' '-perm' '-4000' '-o' '-perm' '-2000' ')' '-print'\npxc_r pxc-migrations '/bin/sh' '-c' 'true'",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "connection.sudo-check",
   "command": "command -v sudo >/dev/null 2>&1 || { echo PXC_SUDO_VERSION:none; exit 0; }\necho \"PXC_SUDO_VERSION:$(sudo -V 2>/dev/null | head -n1)\"\nsudo -n -l >/dev/null 2>&1 || { echo PXC_SUDO_NORIGHTS; exit 0; }\nsudo -n -l 2>/dev/null | grep -q 'env_keep.*DEBIAN_FRONTEND' && echo PXC_OPEN:pxc-env-keep\npxc_r() { pxc_id=$1; shift; if [ ! -x \"$1\" ]; then echo \"PXC_RULE:$pxc_id:na\"; elif sudo -n -l \"$@\" >/dev/null 2>&1; then echo \"PXC_RULE:$pxc_id:yes\"; else echo \"PXC_RULE:$pxc_id:no\"; fi; }\npxc_n() { pxc_id=$1; shift; if [ -x \"$1\" ] && sudo -n -l \"$@\" >/dev/null 2>&1; then echo \"PXC_OPEN:$pxc_id\"; fi; }\npxc_r 'ui-guest-unlock' '/usr/sbin/qm' 'unlock' '100'\npxc_r 'ui-ct-unlock' '/usr/sbin/pct' 'unlock' '100'\npxc_r 'ui-console-thumbnail' '/usr/bin/pvesh' 'create' '/nodes/localhost/qemu/100/monitor' '--command' 'screendump' '/tmp/pxc-screen-100.ppm'\npxc_r 'ui-console-thumbnail-read' '/usr/bin/base64' '-w0' '/tmp/pxc-screen-100.ppm'\npxc_r 'ui-console-thumbnail-cleanup' '/usr/bin/rm' '-f' '/tmp/pxc-screen-100.ppm'\npxc_r 'ui-ha-node-maintenance' '/usr/sbin/ha-manager' 'crm-command' 'node-maintenance' 'enable' 'probe'\npxc_r 'ui-ceph-host-flag' '/usr/bin/ceph' 'osd' 'set-group' 'noout' 'probe'\npxc_r 'ui-ceph-ok-to-stop' '/usr/bin/ceph' 'osd' 'ok-to-stop' '0' '-f' 'json'\npxc_r 'ui-node-reboot' '/usr/sbin/reboot'\npxc_r 'ui-node-apt-update' '/usr/bin/apt-get' 'update'\npxc_r 'ui-node-apt-upgrade' '/usr/bin/env' 'DEBIAN_FRONTEND=noninteractive' '/usr/bin/apt-get' '-y' '-o' 'Dpkg::Options::=--force-confdef' '-o' 'Dpkg::Options::=--force-confold' 'dist-upgrade'\npxc_r 'ui-node-upgrade-files' '/usr/bin/tee' '-a' '/var/log/proxcenter-upgrade.log'\npxc_r 'ui-node-upgrade-log-reset' '/usr/bin/rm' '-f' '/var/log/proxcenter-upgrade.log'\npxc_r 'ui-sflow-guest-macs' '/usr/bin/grep' '-H' '^net' '/etc/pve/nodes/probe/qemu-server/100.conf'\npxc_r 'ui-green-rapl' '/usr/bin/grep' '-H' '.' '/proc/uptime' '/sys/class/powercap/intel-rapl:0/name' '/sys/class/powercap/intel-rapl:0/energy_uj' '/sys/class/powercap/intel-rapl:0/max_energy_range_uj'\npxc_r 'ui-sflow-read' '/usr/bin/ovs-vsctl' 'list-br'\npxc_r 'ui-sflow-configure' '/usr/bin/ovs-vsctl' '--' '--id=@s' 'create' 'sflow' 'target=\"10.0.0.1:6343\"' 'header=128' 'sampling=512' 'polling=30' '--' 'set' 'Bridge' 'vmbr0' 'sflow=@s'\npxc_r 'ui-cis-sshd' '/usr/sbin/sshd' '-T'\npxc_r 'ui-cis-apparmor' '/usr/sbin/aa-status' '--json'\npxc_r 'ui-cis-fail2ban' '/usr/bin/fail2ban-client' 'status'\npxc_r 'ui-ceph-install' '/usr/bin/pveceph' 'install' '--version' 'tentacle' '--repository' 'no-subscription'\npxc_r 'ui-ceph-osd-create' '/usr/bin/pveceph' 'osd' 'create' '/dev/sdb'\npxc_r 'ui-ceph-osd-destroy' '/usr/bin/pveceph' 'osd' 'destroy' '3' '--cleanup' '1'\npxc_r 'ui-cis-find' '/usr/bin/find' '/' '-xdev' '-type' 'f' '(' '-perm' '-4000' '-o' '-perm' '-2000' ')' '-print'\npxc_r pxc-migrations '/bin/sh' '-c' 'true'",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "connection.sudo-check",
   "command": "command -v sudo >/dev/null 2>&1 || { echo PXC_SUDO_VERSION:none; exit 0; }\necho \"PXC_SUDO_VERSION:$(sudo -V 2>/dev/null | head -n1)\"\nsudo -n -l >/dev/null 2>&1 || { echo PXC_SUDO_NORIGHTS; exit 0; }\nsudo -n -l 2>/dev/null | grep -q 'env_keep.*DEBIAN_FRONTEND' && echo PXC_OPEN:pxc-env-keep\npxc_r() { pxc_id=$1; shift; if [ ! -x \"$1\" ]; then echo \"PXC_RULE:$pxc_id:na\"; elif sudo -n -l \"$@\" >/dev/null 2>&1; then echo \"PXC_RULE:$pxc_id:yes\"; else echo \"PXC_RULE:$pxc_id:no\"; fi; }\npxc_n() { pxc_id=$1; shift; if [ -x \"$1\" ] && sudo -n -l \"$@\" >/dev/null 2>&1; then echo \"PXC_OPEN:$pxc_id\"; fi; }\npxc_r pxc-migrations '/bin/sh' '-c' 'true'",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "connection.sudo-check",
   "command": "command -v sudo >/dev/null 2>&1 || { echo PXC_SUDO_VERSION:none; exit 0; }\necho \"PXC_SUDO_VERSION:$(sudo -V 2>/dev/null | head -n1)\"\nsudo -n -l >/dev/null 2>&1 || { echo PXC_SUDO_NORIGHTS; exit 0; }\nsudo -n -l 2>/dev/null | grep -q 'env_keep.*DEBIAN_FRONTEND' && echo PXC_OPEN:pxc-env-keep\npxc_r() { pxc_id=$1; shift; if [ ! -x \"$1\" ]; then echo \"PXC_RULE:$pxc_id:na\"; elif sudo -n -l \"$@\" >/dev/null 2>&1; then echo \"PXC_RULE:$pxc_id:yes\"; else echo \"PXC_RULE:$pxc_id:no\"; fi; }\npxc_n() { pxc_id=$1; shift; if [ -x \"$1\" ] && sudo -n -l \"$@\" >/dev/null 2>&1; then echo \"PXC_OPEN:$pxc_id\"; fi; }\npxc_r pxc-migrations '/bin/sh' '-c' 'true'",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "compliance.audit",
   "command": "echo \"###CIS_SECTION:kernel_modules###\"\nPATH=\"${PATH:+$PATH:}/usr/local/sbin:/usr/sbin:/sbin\"\nfor m in cramfs freevxfs hfs hfsplus jffs2 usb_storage; do\n  lsmod 2>/dev/null | grep -q \"^$m \" && echo \"LOADED:$m\" || echo \"OK:$m\"\ndone\nfor m in cramfs freevxfs hfs hfsplus jffs2 usb-storage; do\n  [ -f \"/etc/modprobe.d/$m.conf\" ] && grep -q \"install $m /bin/true\\|install $m /bin/false\\|blacklist $m\" \"/etc/modprobe.d/$m.conf\" 2>/dev/null && echo \"BLACKLISTED:$m\" || echo \"NOT_BLACKLISTED:$m\"\ndone\necho \"###CIS_SECTION:coredumps###\"\ngrep -E \"^Storage=\" /etc/systemd/coredump.conf 2>/dev/null || echo \"COREDUMP_CONF_MISSING\"\ngrep -E \"^\\*.*hard.*core.*0\" /etc/security/limits.conf /etc/security/limits.d/*.conf 2>/dev/null || echo \"LIMITS_CORE_NOT_SET\"\nsysctl -n fs.suid_dumpable 2>/dev/null || echo \"UNKNOWN\"\necho \"###CIS_SECTION:mount_options###\"\nfindmnt -n -o OPTIONS /dev/shm 2>/dev/null || echo \"NOT_MOUNTED\"\nfindmnt -n -o OPTIONS /tmp 2>/dev/null || echo \"NOT_MOUNTED\"\necho \"###CIS_SECTION:auto_updates###\"\ndpkg -l unattended-upgrades 2>/dev/null | grep -q \"^ii\" && echo \"INSTALLED\" || echo \"NOT_INSTALLED\"\nsystemctl is-enabled unattended-upgrades 2>/dev/null || echo \"UNKNOWN\"\n[ -f /etc/apt/apt.conf.d/20auto-upgrades ] && cat /etc/apt/apt.conf.d/20auto-upgrades 2>/dev/null || echo \"NO_CONFIG\"\necho \"###CIS_SECTION:cpu_microcode###\"\ndpkg -l intel-microcode 2>/dev/null | grep -q \"^ii\" && echo \"INTEL_INSTALLED\" || echo \"INTEL_MISSING\"\ndpkg -l amd64-microcode 2>/dev/null | grep -q \"^ii\" && echo \"AMD_INSTALLED\" || echo \"AMD_MISSING\"\ngrep -m1 \"model name\" /proc/cpuinfo 2>/dev/null || echo \"UNKNOWN_CPU\"\necho \"###CIS_SECTION:disk_encryption###\"\nlsblk -o NAME,FSTYPE,TYPE 2>/dev/null | grep -iE \"crypt|luks\" || echo \"NO_LUKS\"\nzpool list -o name,feature@encryption 2>/dev/null | grep -v \"^NAME\" || echo \"NO_ZFS_POOL\"\nzfs get encryption -t filesystem -H 2>/dev/null | grep -v \"off\" | head -5 || echo \"NO_ZFS_ENC\"\necho \"###CIS_SECTION:sshd_config###\"\nsshd -T 2>/dev/null || cat /etc/ssh/sshd_config 2>/dev/null || echo \"SSHD_NOT_FOUND\"\necho \"###CIS_SECTION:sysctl_net###\"\nsysctl -n net.ipv4.ip_forward 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.conf.all.accept_redirects 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.conf.default.accept_redirects 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv6.conf.all.accept_redirects 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.conf.all.accept_source_route 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.conf.default.accept_source_route 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.tcp_syncookies 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.conf.all.rp_filter 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.conf.default.rp_filter 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.conf.all.send_redirects 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.conf.default.send_redirects 2>/dev/null || echo \"UNKNOWN\"\necho \"###CIS_SECTION:sysctl_security###\"\nsysctl -n kernel.dmesg_restrict 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n kernel.kptr_restrict 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n kernel.sysrq 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n kernel.yama.ptrace_scope 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n kernel.randomize_va_space 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n fs.suid_dumpable 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n fs.protected_hardlinks 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n fs.protected_symlinks 2>/dev/null || echo \"UNKNOWN\"\necho \"###CIS_SECTION:services###\"\nfor svc in bluetooth cups avahi-daemon; do\n  systemctl is-active \"$svc\" 2>/dev/null || echo \"inactive\"\n  echo \"---$svc---\"\ndone\necho \"###CIS_SECTION:apparmor###\"\nsystemctl is-active apparmor 2>/dev/null || echo \"inactive\"\naa-status --json 2>/dev/null || echo \"AA_NOT_AVAILABLE\"\necho \"###CIS_SECTION:auditd###\"\ndpkg -l auditd 2>/dev/null | grep -q \"^ii\" && echo \"INSTALLED\" || echo \"NOT_INSTALLED\"\nsystemctl is-active auditd 2>/dev/null || echo \"inactive\"\necho \"###CIS_SECTION:ntp###\"\ntimedatectl show --property=NTPSynchronized 2>/dev/null || echo \"UNKNOWN\"\nsystemctl is-active chrony 2>/dev/null; systemctl is-active systemd-timesyncd 2>/dev/null; systemctl is-active ntp 2>/dev/null\necho \"###CIS_SECTION:fail2ban###\"\ndpkg -l fail2ban 2>/dev/null | grep -q \"^ii\" && echo \"INSTALLED\" || echo \"NOT_INSTALLED\"\nsystemctl is-active fail2ban 2>/dev/null || echo \"inactive\"\nfail2ban-client status 2>/dev/null | head -5 || echo \"NO_STATUS\"\necho \"###CIS_SECTION:file_perms###\"\nstat -c \"%a %U %G\" /etc/passwd 2>/dev/null || echo \"UNKNOWN\"\nstat -c \"%a %U %G\" /etc/shadow 2>/dev/null || echo \"UNKNOWN\"\nstat -c \"%a %U %G\" /etc/group 2>/dev/null || echo \"UNKNOWN\"\nstat -c \"%a %U %G\" /etc/gshadow 2>/dev/null || echo \"UNKNOWN\"\necho \"###CIS_SECTION:suid_files###\"\nfind / -xdev -type f \\( -perm -4000 -o -perm -2000 \\) -print 2>/dev/null | head -100 | wc -l; echo \"---\"; find / -xdev -type f \\( -perm -4000 -o -perm -2000 \\) -print 2>/dev/null | head -10\necho \"###CIS_SECTION:world_writable###\"\nfind / -xdev -type f -perm -0002 ! -path \"/proc/*\" ! -path \"/sys/*\" ! -path \"/tmp/*\" ! -path \"/var/tmp/*\" -print 2>/dev/null | head -50 | wc -l; echo \"---\"; find / -xdev -type f -perm -0002 ! -path \"/proc/*\" ! -path \"/sys/*\" ! -path \"/tmp/*\" ! -path \"/var/tmp/*\" -print 2>/dev/null | head -5\necho \"###CIS_SECTION:integrity###\"\ndpkg -l aide 2>/dev/null | grep -q \"^ii\" && echo \"AIDE_INSTALLED\" || echo \"AIDE_MISSING\"\ndpkg -l debsums 2>/dev/null | grep -q \"^ii\" && echo \"DEBSUMS_INSTALLED\" || echo \"DEBSUMS_MISSING\"\necho \"###CIS_SECTION:journald###\"\ngrep -E \"^Storage=\" /etc/systemd/journald.conf 2>/dev/null || echo \"NOT_SET\"\ngrep -E \"^Compress=\" /etc/systemd/journald.conf 2>/dev/null || echo \"NOT_SET\"\necho \"###CIS_SECTION:syslog_forwarding###\"\ngrep -E \"^[^#]*@@?\" /etc/rsyslog.conf /etc/rsyslog.d/*.conf 2>/dev/null | head -5 | grep . || echo \"NO_FORWARDING\"\necho \"###CIS_SECTION:log_perms###\"\nstat -c \"%a\" /var/log 2>/dev/null || echo \"UNKNOWN\"\nfind /var/log -maxdepth 1 -type f -perm -o+r 2>/dev/null | head -10 | wc -l\necho \"###CIS_SECTION:pam_faillock###\"\ngrep -rE \"pam_faillock|pam_tally2\" /etc/pam.d/ 2>/dev/null | head -5 | grep . || echo \"NOT_CONFIGURED\"\necho \"###CIS_SECTION:password_aging###\"\ngrep -E \"^PASS_MAX_DAYS\" /etc/login.defs 2>/dev/null || echo \"NOT_SET\"\ngrep -E \"^PASS_MIN_DAYS\" /etc/login.defs 2>/dev/null || echo \"NOT_SET\"\ngrep -E \"^PASS_MIN_LEN\" /etc/login.defs 2>/dev/null || echo \"NOT_SET\"\ngrep -E \"^PASS_WARN_AGE\" /etc/login.defs 2>/dev/null || echo \"NOT_SET\"\necho \"###CIS_SECTION:pw_quality###\"\ndpkg -l libpam-pwquality 2>/dev/null | grep -q \"^ii\" && echo \"INSTALLED\" || echo \"NOT_INSTALLED\"\ngrep -rE \"pam_pwquality|pam_cracklib\" /etc/pam.d/ 2>/dev/null | head -3 | grep . || echo \"NOT_CONFIGURED\"\necho \"###CIS_SECTION:shell_timeout###\"\ngrep -rE \"^(readonly )?TMOUT=\" /etc/profile /etc/profile.d/*.sh /etc/bash.bashrc 2>/dev/null | head -3 | grep . || echo \"NOT_SET\"\necho \"###CIS_SECTION:login_banner###\"\ncat /etc/issue 2>/dev/null || echo \"EMPTY\"\ncat /etc/issue.net 2>/dev/null || echo \"EMPTY\"\necho \"###CIS_SECTION:ssh_perms###\"\nstat -c \"%a\" /etc/ssh/sshd_config 2>/dev/null || echo \"UNKNOWN\"\nfind /etc/ssh -name \"ssh_host_*_key\" -exec stat -c \"%a %n\" {} \\; 2>/dev/null || echo \"NO_KEYS\"",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "compliance.audit",
   "command": "echo \"###CIS_SECTION:kernel_modules###\"\nPATH=\"${PATH:+$PATH:}/usr/local/sbin:/usr/sbin:/sbin\"\nfor m in cramfs freevxfs hfs hfsplus jffs2 usb_storage; do\n  lsmod 2>/dev/null | grep -q \"^$m \" && echo \"LOADED:$m\" || echo \"OK:$m\"\ndone\nfor m in cramfs freevxfs hfs hfsplus jffs2 usb-storage; do\n  [ -f \"/etc/modprobe.d/$m.conf\" ] && grep -q \"install $m /bin/true\\|install $m /bin/false\\|blacklist $m\" \"/etc/modprobe.d/$m.conf\" 2>/dev/null && echo \"BLACKLISTED:$m\" || echo \"NOT_BLACKLISTED:$m\"\ndone\necho \"###CIS_SECTION:coredumps###\"\ngrep -E \"^Storage=\" /etc/systemd/coredump.conf 2>/dev/null || echo \"COREDUMP_CONF_MISSING\"\ngrep -E \"^\\*.*hard.*core.*0\" /etc/security/limits.conf /etc/security/limits.d/*.conf 2>/dev/null || echo \"LIMITS_CORE_NOT_SET\"\nsysctl -n fs.suid_dumpable 2>/dev/null || echo \"UNKNOWN\"\necho \"###CIS_SECTION:mount_options###\"\nfindmnt -n -o OPTIONS /dev/shm 2>/dev/null || echo \"NOT_MOUNTED\"\nfindmnt -n -o OPTIONS /tmp 2>/dev/null || echo \"NOT_MOUNTED\"\necho \"###CIS_SECTION:auto_updates###\"\ndpkg -l unattended-upgrades 2>/dev/null | grep -q \"^ii\" && echo \"INSTALLED\" || echo \"NOT_INSTALLED\"\nsystemctl is-enabled unattended-upgrades 2>/dev/null || echo \"UNKNOWN\"\n[ -f /etc/apt/apt.conf.d/20auto-upgrades ] && cat /etc/apt/apt.conf.d/20auto-upgrades 2>/dev/null || echo \"NO_CONFIG\"\necho \"###CIS_SECTION:cpu_microcode###\"\ndpkg -l intel-microcode 2>/dev/null | grep -q \"^ii\" && echo \"INTEL_INSTALLED\" || echo \"INTEL_MISSING\"\ndpkg -l amd64-microcode 2>/dev/null | grep -q \"^ii\" && echo \"AMD_INSTALLED\" || echo \"AMD_MISSING\"\ngrep -m1 \"model name\" /proc/cpuinfo 2>/dev/null || echo \"UNKNOWN_CPU\"\necho \"###CIS_SECTION:disk_encryption###\"\nlsblk -o NAME,FSTYPE,TYPE 2>/dev/null | grep -iE \"crypt|luks\" || echo \"NO_LUKS\"\nzpool list -o name,feature@encryption 2>/dev/null | grep -v \"^NAME\" || echo \"NO_ZFS_POOL\"\nzfs get encryption -t filesystem -H 2>/dev/null | grep -v \"off\" | head -5 || echo \"NO_ZFS_ENC\"\necho \"###CIS_SECTION:sshd_config###\"\nsudo -n sshd -T 2>/dev/null || cat /etc/ssh/sshd_config 2>/dev/null || echo \"SSHD_NOT_FOUND\"\necho \"###CIS_SECTION:sysctl_net###\"\nsysctl -n net.ipv4.ip_forward 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.conf.all.accept_redirects 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.conf.default.accept_redirects 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv6.conf.all.accept_redirects 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.conf.all.accept_source_route 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.conf.default.accept_source_route 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.tcp_syncookies 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.conf.all.rp_filter 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.conf.default.rp_filter 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.conf.all.send_redirects 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n net.ipv4.conf.default.send_redirects 2>/dev/null || echo \"UNKNOWN\"\necho \"###CIS_SECTION:sysctl_security###\"\nsysctl -n kernel.dmesg_restrict 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n kernel.kptr_restrict 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n kernel.sysrq 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n kernel.yama.ptrace_scope 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n kernel.randomize_va_space 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n fs.suid_dumpable 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n fs.protected_hardlinks 2>/dev/null || echo \"UNKNOWN\"\nsysctl -n fs.protected_symlinks 2>/dev/null || echo \"UNKNOWN\"\necho \"###CIS_SECTION:services###\"\nfor svc in bluetooth cups avahi-daemon; do\n  systemctl is-active \"$svc\" 2>/dev/null || echo \"inactive\"\n  echo \"---$svc---\"\ndone\necho \"###CIS_SECTION:apparmor###\"\nsystemctl is-active apparmor 2>/dev/null || echo \"inactive\"\nsudo -n aa-status --json 2>/dev/null || echo \"AA_NOT_AVAILABLE\"\necho \"###CIS_SECTION:auditd###\"\ndpkg -l auditd 2>/dev/null | grep -q \"^ii\" && echo \"INSTALLED\" || echo \"NOT_INSTALLED\"\nsystemctl is-active auditd 2>/dev/null || echo \"inactive\"\necho \"###CIS_SECTION:ntp###\"\ntimedatectl show --property=NTPSynchronized 2>/dev/null || echo \"UNKNOWN\"\nsystemctl is-active chrony 2>/dev/null; systemctl is-active systemd-timesyncd 2>/dev/null; systemctl is-active ntp 2>/dev/null\necho \"###CIS_SECTION:fail2ban###\"\ndpkg -l fail2ban 2>/dev/null | grep -q \"^ii\" && echo \"INSTALLED\" || echo \"NOT_INSTALLED\"\nsystemctl is-active fail2ban 2>/dev/null || echo \"inactive\"\nsudo -n fail2ban-client status 2>/dev/null | head -5 || echo \"NO_STATUS\"\necho \"###CIS_SECTION:file_perms###\"\nstat -c \"%a %U %G\" /etc/passwd 2>/dev/null || echo \"UNKNOWN\"\nstat -c \"%a %U %G\" /etc/shadow 2>/dev/null || echo \"UNKNOWN\"\nstat -c \"%a %U %G\" /etc/group 2>/dev/null || echo \"UNKNOWN\"\nstat -c \"%a %U %G\" /etc/gshadow 2>/dev/null || echo \"UNKNOWN\"\necho \"###CIS_SECTION:suid_files###\"\nsudo -n find / -xdev -type f \\( -perm -4000 -o -perm -2000 \\) -print 2>/dev/null | head -100 | wc -l; echo \"---\"; sudo -n find / -xdev -type f \\( -perm -4000 -o -perm -2000 \\) -print 2>/dev/null | head -10\necho \"###CIS_SECTION:world_writable###\"\nsudo -n find / -xdev -type f -perm -0002 ! -path \"/proc/*\" ! -path \"/sys/*\" ! -path \"/tmp/*\" ! -path \"/var/tmp/*\" -print 2>/dev/null | head -50 | wc -l; echo \"---\"; sudo -n find / -xdev -type f -perm -0002 ! -path \"/proc/*\" ! -path \"/sys/*\" ! -path \"/tmp/*\" ! -path \"/var/tmp/*\" -print 2>/dev/null | head -5\necho \"###CIS_SECTION:integrity###\"\ndpkg -l aide 2>/dev/null | grep -q \"^ii\" && echo \"AIDE_INSTALLED\" || echo \"AIDE_MISSING\"\ndpkg -l debsums 2>/dev/null | grep -q \"^ii\" && echo \"DEBSUMS_INSTALLED\" || echo \"DEBSUMS_MISSING\"\necho \"###CIS_SECTION:journald###\"\ngrep -E \"^Storage=\" /etc/systemd/journald.conf 2>/dev/null || echo \"NOT_SET\"\ngrep -E \"^Compress=\" /etc/systemd/journald.conf 2>/dev/null || echo \"NOT_SET\"\necho \"###CIS_SECTION:syslog_forwarding###\"\ngrep -E \"^[^#]*@@?\" /etc/rsyslog.conf /etc/rsyslog.d/*.conf 2>/dev/null | head -5 | grep . || echo \"NO_FORWARDING\"\necho \"###CIS_SECTION:log_perms###\"\nstat -c \"%a\" /var/log 2>/dev/null || echo \"UNKNOWN\"\nfind /var/log -maxdepth 1 -type f -perm -o+r 2>/dev/null | head -10 | wc -l\necho \"###CIS_SECTION:pam_faillock###\"\ngrep -rE \"pam_faillock|pam_tally2\" /etc/pam.d/ 2>/dev/null | head -5 | grep . || echo \"NOT_CONFIGURED\"\necho \"###CIS_SECTION:password_aging###\"\ngrep -E \"^PASS_MAX_DAYS\" /etc/login.defs 2>/dev/null || echo \"NOT_SET\"\ngrep -E \"^PASS_MIN_DAYS\" /etc/login.defs 2>/dev/null || echo \"NOT_SET\"\ngrep -E \"^PASS_MIN_LEN\" /etc/login.defs 2>/dev/null || echo \"NOT_SET\"\ngrep -E \"^PASS_WARN_AGE\" /etc/login.defs 2>/dev/null || echo \"NOT_SET\"\necho \"###CIS_SECTION:pw_quality###\"\ndpkg -l libpam-pwquality 2>/dev/null | grep -q \"^ii\" && echo \"INSTALLED\" || echo \"NOT_INSTALLED\"\ngrep -rE \"pam_pwquality|pam_cracklib\" /etc/pam.d/ 2>/dev/null | head -3 | grep . || echo \"NOT_CONFIGURED\"\necho \"###CIS_SECTION:shell_timeout###\"\ngrep -rE \"^(readonly )?TMOUT=\" /etc/profile /etc/profile.d/*.sh /etc/bash.bashrc 2>/dev/null | head -3 | grep . || echo \"NOT_SET\"\necho \"###CIS_SECTION:login_banner###\"\ncat /etc/issue 2>/dev/null || echo \"EMPTY\"\ncat /etc/issue.net 2>/dev/null || echo \"EMPTY\"\necho \"###CIS_SECTION:ssh_perms###\"\nstat -c \"%a\" /etc/ssh/sshd_config 2>/dev/null || echo \"UNKNOWN\"\nfind /etc/ssh -name \"ssh_host_*_key\" -exec stat -c \"%a %n\" {} \\; 2>/dev/null || echo \"NO_KEYS\"",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "vdc.reachability",
   "command": "for p in '10.0.0.1'; do if ping -c 1 -W 1 -q \"$p\" >/dev/null 2>&1; then echo \"$p ok\"; else echo \"$p ko\"; fi; done",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "vdc.reachability",
   "command": "for p in '10.0.0.1'; do if ping -c 1 -W 1 -q \"$p\" >/dev/null 2>&1; then echo \"$p ok\"; else echo \"$p ko\"; fi; done",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "vdc.reachability",
   "command": "for p in '10.0.0.1' 'fd00::1' 'host-b.lab'; do if ping -c 1 -W 1 -q \"$p\" >/dev/null 2>&1; then echo \"$p ok\"; else echo \"$p ko\"; fi; done",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "vdc.reachability",
   "command": "for p in '10.0.0.1' 'fd00::1' 'host-b.lab'; do if ping -c 1 -W 1 -q \"$p\" >/dev/null 2>&1; then echo \"$p ok\"; else echo \"$p ko\"; fi; done",
-  "ok": true
+  "ok": true,
+  "readOnly": true
  },
  {
   "op": "changes.config-stamps",
   "command": "find /etc/pve/nodes -mindepth 2 -maxdepth 3 -name priv -prune -o -name '*.conf' \\( -path '*/qemu-server/*' -o -path '*/lxc/*' \\) -printf '%T@ %s %p\\n'",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "changes.config-stamps",
   "command": "find /etc/pve/nodes -mindepth 2 -maxdepth 3 -name priv -prune -o -name '*.conf' \\( -path '*/qemu-server/*' -o -path '*/lxc/*' \\) -printf '%T@ %s %p\\n'",
-  "ok": true
+  "ok": true,
+  "readOnly": false
  },
  {
   "op": "guest.unlock",

@@ -19,7 +19,7 @@ export const SSH_COMMAND_REFUSED = 'SSH_COMMAND_REFUSED'
 export type RefusalReason = 'no-operation' | 'unknown-operation' | 'shape' | 'orchestrator'
 
 export type Verdict =
-  | { ok: true; op: string; line: string; kind: 'exact'; shape: string }
+  | { ok: true; op: string; line: string; kind: 'exact'; shape: string; readOnly: boolean }
   | { ok: true; op: string; line: string; kind: 'transitional' }
   | { ok: false; op: string | null; line: string; reason: RefusalReason }
 
@@ -32,13 +32,13 @@ export function isRefusal(verdict: Verdict): verdict is Refusal {
 
 interface CatalogFile {
   version: number
-  ops: Record<string, { shapes: { name: string; pattern: string }[] }>
+  ops: Record<string, { shapes: { name: string; pattern: string; readOnly?: boolean }[] }>
 }
 
-const SHAPES: Map<string, { name: string; re: RegExp }[]> = new Map(
+const SHAPES: Map<string, { name: string; re: RegExp; readOnly: boolean }[]> = new Map(
   Object.entries((catalog as CatalogFile).ops).map(([op, spec]) => [
     op,
-    spec.shapes.map(s => ({ name: s.name, re: new RegExp(`^(?:${s.pattern})$`) })),
+    spec.shapes.map(s => ({ name: s.name, re: new RegExp(`^(?:${s.pattern})$`), readOnly: s.readOnly === true })),
   ]),
 )
 
@@ -55,7 +55,7 @@ export function judgeNodeCommand(op: string | null | undefined, line: string, se
   const text = sent ?? resolveSudo(line, false)
   const shape = SHAPES.get(op)?.find(s => s.re.test(text))
 
-  return shape ? { ok: true, op, line, kind: 'exact', shape: shape.name } : { ok: false, op, line, reason: 'shape' }
+  return shape ? { ok: true, op, line, kind: 'exact', shape: shape.name, readOnly: shape.readOnly } : { ok: false, op, line, reason: 'shape' }
 }
 
 // ---------------------------------------------------------------- record

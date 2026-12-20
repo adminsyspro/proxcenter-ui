@@ -73,7 +73,9 @@ export interface SSHExecOpts {
   /** The command only reads (a probe, a sysfs or log read, a screendump), so
    *  it may run on a connection outside the license, where every other
    *  command is refused (roadmap#58). A caller vouches for its own command;
-   *  in doubt, leave it unset and the command is refused there. */
+   *  in doubt, leave it unset and the command is refused there. The claim
+   *  stands for a catalog command only when its shape is marked readOnly in
+   *  the catalog, the very flag the orchestrator judges by (readOnlyClaim). */
   readOnly?: boolean
   /** The command runs as the SSH account: only the programs it marks with
    *  asRoot() (lib/ssh/sudo) escalate, as `sudo -n <program>`. Implied by a
@@ -228,9 +230,11 @@ export async function executeSSH(
 ): Promise<SSHResult> {
   const timeoutMs = clampTimerMs(requestedTimeoutMs ?? 30_000)
   // A connection outside the license is read-only for ProxCenter
-  // (roadmap#58): only a command its caller vouches for as read-only may run
-  // there. Decided first, before any credential is read or any call is made.
-  if (!execOpts.readOnly && await isConnectionLicenseExcluded(connectionId)) {
+  // (roadmap#58): only a command its caller vouches for as read-only, and
+  // that the catalog reads the same way, may run there. Decided first,
+  // before any credential is read or any call is made.
+  const readOnly = readOnlyClaim(execOpts, command)
+  if (!readOnly && await isConnectionLicenseExcluded(connectionId)) {
     throw await licenseExcludedError(connectionId)
   }
 
@@ -316,8 +320,24 @@ export async function executeSSH(
   return executeSSHWithCredentials(
     connectionId,
     { host: nodeIp, port, user, key, password, passphrase, useSudo: !!connection.sshUseSudo },
-    command, timeoutMs, execOpts,
+    command, timeoutMs, { ...execOpts, readOnly },
   )
+}
+
+/**
+ * Whether a caller's readOnly claim stands. A command of an exact operation
+ * is read-only only when the shape it matches is marked readOnly in the
+ * catalog: the orchestrator judges by that flag, so a claim it would refuse
+ * is refused here first, with the license message rather than a catalog
+ * disagreement. A transitional migration command keeps its caller's word,
+ * the orchestrator's allowlist not knowing it yet.
+ */
+export function readOnlyClaim(execOpts: SSHExecOpts, command: string): boolean {
+  if (execOpts.readOnly !== true) return false
+  const verdict = judgeNodeCommand(execOpts.op, command)
+  if (isRefusal(verdict)) return false
+
+  return verdict.kind === 'transitional' || verdict.readOnly
 }
 
 /** The decrypted SSH access of a connection, for one node. */
@@ -429,8 +449,11 @@ async function orchestratorRefusal(c: RelayContext, res: Response): Promise<SSHR
   const errMsg = err?.error || res.statusText
   // The orchestrator's license refusal is not a whitelist miss: re-running a
   // write over ssh2 would bypass it. A read the caller vouched for may go on.
-  if (err?.code === "CONNECTION_LICENSE_EXCLUDED" && !c.execOpts.readOnly) {
-    throw await licenseExcludedError(c.connectionId)
+  if (err?.code === "CONNECTION_LICENSE_EXCLUDED") {
+    if (!c.execOpts.readOnly) throw await licenseExcludedError(c.connectionId)
+    // A read the orchestrator does not count as one (an older orchestrator):
+    // say why, rather than report the catalogs as disagreeing.
+    return { success: false, error: errMsg }
   }
   if (!(errMsg.includes('not allowed') || errMsg.includes('not permitted') || res.status === 403)) {
     return { success: false, error: errMsg }

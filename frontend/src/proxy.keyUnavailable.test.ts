@@ -37,12 +37,17 @@ describe('proxy while the keyring is unavailable', () => {
     expect(res.headers.get('location')).toBe('http://test.local/key-unavailable')
   })
 
-  // The recovery key is used exactly then: signing in and the encryption
-  // settings (super admin only) stay reachable.
-  it.each(['/api/health', '/api/health/live', '/key-unavailable', '/login', '/api/auth/session', '/api/v1/settings/encryption', '/api/v1/settings/encryption/recover', '/settings'])('lets %s through', async path => {
+  // The recovery key is used exactly then, on the state page: signing in and
+  // the encryption routes (super admin only) stay reachable.
+  it.each(['/api/health', '/api/health/live', '/key-unavailable', '/login', '/api/auth/session', '/api/v1/settings/encryption', '/api/v1/settings/encryption/recover'])('lets %s through', async path => {
     const res = await get(path)
     expect(res.status).not.toBe(503)
     expect(res.headers.get('location')).toBeNull()
+  })
+
+  it.each(['/settings', '/api/v1/settings/encryptionx'])('still gates %s', async path => {
+    const res = await get(path)
+    expect(res.status === 503 || res.headers.get('location') === 'http://test.local/key-unavailable').toBe(true)
   })
 
   it('never names the cause to the client', async () => {

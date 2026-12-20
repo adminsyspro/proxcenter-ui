@@ -6284,12 +6284,6 @@
       "recoveryCopied": "Copiada",
       "recoveryDownload": "Descargar",
       "recoverySaved": "La he guardado",
-      "recover": "Recuperar con la clave de recuperación",
-      "recoverTitle": "Recuperar las claves",
-      "recoverBody": "Úsela tras perder la clave maestra: todas las claves almacenadas pasan bajo la clave maestra configurada ahora.",
-      "recoverField": "Clave de recuperación",
-      "recoverConfirm": "Recuperar",
-      "recovered": "{count, plural, one {# clave pasada bajo la clave maestra configurada} other {# claves pasadas bajo la clave maestra configurada}}",
       "providers": {
         "appsecret": "Derivada de APP_SECRET",
         "file": "Archivo de clave",
@@ -6300,7 +6294,6 @@
       "errors": {
         "rotation_in_progress": "Ya hay una rotación esperando a que cada proceso tenga la nueva clave.",
         "recovery_key_exists": "Ya existe una clave de recuperación.",
-        "invalid_recovery_key": "Esta clave de recuperación no abre ninguna de las claves almacenadas.",
         "generic": "La solicitud ha fallado. Consulte el registro del servidor."
       }
     }
@@ -21754,8 +21747,15 @@
   },
   "keyUnavailable": {
     "title": "Claves de cifrado no disponibles",
-    "body": "ProxCenter no puede cargar la clave que protege las credenciales que almacena. Un administrador debe revisar la configuración del proveedor de claves y el registro del servicio, y después reiniciar ProxCenter.",
+    "body": "ProxCenter no puede cargar las claves que protegen sus credenciales almacenadas. Un administrador revisa la configuración de la clave maestra y el registro del servicio. Si esa clave se ha perdido, un superadministrador recupera las claves almacenadas con la clave de recuperación.",
     "retry": "Reintentar",
-    "recover": "Recuperar con la clave de recuperación"
+    "recover": "Recuperar con la clave de recuperación",
+    "recoverField": "Clave de recuperación",
+    "recoverConfirm": "Recuperar",
+    "recovered": "Las claves vuelven a estar bajo la clave maestra configurada. ProxCenter vuelve a funcionar en menos de un minuto.",
+    "signIn": "Inicie sesión como superadministrador para usar la clave de recuperación.",
+    "signInLink": "Iniciar sesión",
+    "invalid": "Esta clave de recuperación no abre ninguna de las claves almacenadas.",
+    "failed": "La recuperación ha fallado. Consulte el registro del servidor."
   }
 }

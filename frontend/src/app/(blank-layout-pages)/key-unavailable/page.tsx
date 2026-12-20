@@ -1,14 +1,45 @@
 'use client'
 
+import { useState } from 'react'
+
 import { useTranslations } from 'next-intl'
 
-import { Box, Button, Typography } from '@mui/material'
+import { Alert, Box, Button, Link, Stack, TextField, Typography } from '@mui/material'
 
 // Shown by proxy.ts while the data keys cannot be loaded (roadmap#311): the
 // key-encrypting key is missing or its provider cannot be reached. The cause
-// is in the server log, never on this page.
+// is in the server log, never on this page. The recovery key is entered here:
+// without the keys the settings pages cannot load.
+
+type Outcome = 'recovered' | 'signIn' | 'invalid' | 'failed'
+
+const RECOVER_URL = '/api/v1/settings/encryption/recover'
+const SIGN_IN_URL = `/login?callbackUrl=${encodeURIComponent('/key-unavailable')}`
+
+async function recover(recoveryKey: string): Promise<Outcome> {
+  try {
+    const res = await fetch(RECOVER_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recoveryKey }) })
+    if (res.ok) return 'recovered'
+    if (res.status === 401 || res.status === 403) return 'signIn'
+    if (res.status === 400) return 'invalid'
+    return 'failed'
+  } catch {
+    return 'failed'
+  }
+}
+
 export default function KeyUnavailablePage() {
   const t = useTranslations('keyUnavailable')
+  const [open, setOpen] = useState(false)
+  const [value, setValue] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
+
+  async function submit() {
+    setBusy(true)
+    setOutcome(await recover(value.trim()))
+    setBusy(false)
+  }
 
   return (
     <Box
@@ -31,13 +62,37 @@ export default function KeyUnavailablePage() {
         {t('body')}
       </Typography>
       <Box sx={{ display: 'flex', gap: 1 }}>
+        {/* A full load, not a client navigation: the proxy decides again whether the keys are back. */}
+        {/* eslint-disable-next-line @next/next/no-location-assign-relative-destination */}
         <Button variant='outlined' size='small' onClick={() => window.location.assign('/home')}>
           {t('retry')}
         </Button>
-        <Button size='small' onClick={() => window.location.assign('/settings?tab=tls')}>
-          {t('recover')}
-        </Button>
+        {!open && (
+          <Button size='small' onClick={() => setOpen(true)}>
+            {t('recover')}
+          </Button>
+        )}
       </Box>
+      {open && outcome !== 'recovered' && (
+        <Stack direction='row' spacing={1} sx={{ width: '100%', maxWidth: 560, alignItems: 'stretch' }}>
+          <TextField
+            label={t('recoverField')} value={value} onChange={e => setValue(e.target.value)}
+            size='small' fullWidth autoComplete='off' type='password'
+            slotProps={{ htmlInput: { spellCheck: false, style: { fontFamily: 'monospace' } } }}
+          />
+          <Button variant='contained' size='small' disabled={busy || !value.trim()} onClick={() => void submit()}>
+            {t('recoverConfirm')}
+          </Button>
+        </Stack>
+      )}
+      {outcome === 'recovered' && <Alert severity='success' sx={{ maxWidth: 560 }}>{t('recovered')}</Alert>}
+      {outcome === 'signIn' && (
+        <Alert severity='warning' sx={{ maxWidth: 560 }}>
+          {t('signIn')} <Link href={SIGN_IN_URL}>{t('signInLink')}</Link>
+        </Alert>
+      )}
+      {outcome === 'invalid' && <Alert severity='error' sx={{ maxWidth: 560 }}>{t('invalid')}</Alert>}
+      {outcome === 'failed' && <Alert severity='error' sx={{ maxWidth: 560 }}>{t('failed')}</Alert>}
     </Box>
   )
 }

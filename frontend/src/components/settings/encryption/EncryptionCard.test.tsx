@@ -88,14 +88,12 @@ describe('EncryptionCard', () => {
     await waitFor(() => expect(screen.queryByText('ABCD-EFGH-IJKL')).toBeNull())
   })
 
-  it('says why a recovery failed', async () => {
-    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
-      init?.method === 'POST' ? reply(400, { error: 'invalid_recovery_key' }) : reply(200, { data: { ...STATUS, recoveryKey: true } }))
+  // Recovering is done on the key-unavailable page: when the keys are lost
+  // this card cannot be reached (roadmap#311).
+  it('offers no recovery here', async () => {
+    fetchMock.mockImplementation(() => reply(200, { data: { ...STATUS, recoveryKey: true } }))
     renderCard()
-    fireEvent.click(await screen.findByRole('button', { name: e.recover }))
-    const dialog = await screen.findByRole('dialog')
-    fireEvent.change(within(dialog).getByLabelText(e.recoverField), { target: { value: 'WRONG' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: e.recoverConfirm }))
-    expect(await within(dialog).findByText(e.errors.invalid_recovery_key)).toBeTruthy()
+    expect(await screen.findByText(e.recoverySet)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Recover with the recovery key' })).toBeNull()
   })
 })

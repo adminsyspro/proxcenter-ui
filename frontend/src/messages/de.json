@@ -6284,12 +6284,6 @@
       "recoveryCopied": "Kopiert",
       "recoveryDownload": "Herunterladen",
       "recoverySaved": "Ich habe ihn gespeichert",
-      "recover": "Mit dem Wiederherstellungsschlüssel wiederherstellen",
-      "recoverTitle": "Schlüssel wiederherstellen",
-      "recoverBody": "Nach dem Verlust des Hauptschlüssels verwenden: Alle gespeicherten Schlüssel wechseln unter den jetzt konfigurierten Hauptschlüssel.",
-      "recoverField": "Wiederherstellungsschlüssel",
-      "recoverConfirm": "Wiederherstellen",
-      "recovered": "{count, plural, one {# Schlüssel unter den konfigurierten Hauptschlüssel verschoben} other {# Schlüssel unter den konfigurierten Hauptschlüssel verschoben}}",
       "providers": {
         "appsecret": "Aus APP_SECRET abgeleitet",
         "file": "Schlüsseldatei",
@@ -6300,7 +6294,6 @@
       "errors": {
         "rotation_in_progress": "Eine Rotation wartet bereits darauf, dass jeder Prozess den neuen Schlüssel hält.",
         "recovery_key_exists": "Ein Wiederherstellungsschlüssel existiert bereits.",
-        "invalid_recovery_key": "Dieser Wiederherstellungsschlüssel öffnet keinen der gespeicherten Schlüssel.",
         "generic": "Die Anfrage ist fehlgeschlagen. Siehe das Serverprotokoll."
       }
     }
@@ -21754,8 +21747,15 @@
   },
   "keyUnavailable": {
     "title": "Verschlüsselungsschlüssel nicht verfügbar",
-    "body": "ProxCenter kann den Schlüssel nicht laden, der die gespeicherten Zugangsdaten schützt. Ein Administrator muss die Einstellungen des Schlüsselanbieters und das Dienstprotokoll prüfen und ProxCenter danach neu starten.",
+    "body": "ProxCenter kann die Schlüssel, die seine gespeicherten Zugangsdaten schützen, nicht laden. Ein Administrator prüft die Einstellungen des Hauptschlüssels und das Dienstprotokoll. Ist dieser Schlüssel verloren, stellt ein Super-Administrator die gespeicherten Schlüssel mit dem Wiederherstellungsschlüssel wieder her.",
     "retry": "Erneut versuchen",
-    "recover": "Mit dem Wiederherstellungsschlüssel wiederherstellen"
+    "recover": "Mit dem Wiederherstellungsschlüssel wiederherstellen",
+    "recoverField": "Wiederherstellungsschlüssel",
+    "recoverConfirm": "Wiederherstellen",
+    "recovered": "Die Schlüssel liegen wieder unter dem jetzt konfigurierten Hauptschlüssel. ProxCenter ist innerhalb einer Minute wieder verfügbar.",
+    "signIn": "Melden Sie sich als Super-Administrator an, um den Wiederherstellungsschlüssel zu verwenden.",
+    "signInLink": "Anmelden",
+    "invalid": "Dieser Wiederherstellungsschlüssel öffnet keinen der gespeicherten Schlüssel.",
+    "failed": "Die Wiederherstellung ist fehlgeschlagen. Siehe das Serverprotokoll."
   }
 }

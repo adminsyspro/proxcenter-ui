@@ -6284,12 +6284,6 @@
       "recoveryCopied": "Copiée",
       "recoveryDownload": "Télécharger",
       "recoverySaved": "Je l'ai enregistrée",
-      "recover": "Récupérer avec la clé de secours",
-      "recoverTitle": "Récupérer les clés",
-      "recoverBody": "À utiliser après la perte de la clé maîtresse : toutes les clés stockées passent sous la clé maîtresse configurée maintenant.",
-      "recoverField": "Clé de secours",
-      "recoverConfirm": "Récupérer",
-      "recovered": "{count, plural, one {# clé passée sous la clé maîtresse configurée} other {# clés passées sous la clé maîtresse configurée}}",
       "providers": {
         "appsecret": "Dérivée d'APP_SECRET",
         "file": "Fichier de clé",
@@ -6300,7 +6294,6 @@
       "errors": {
         "rotation_in_progress": "Une rotation attend déjà que chaque processus détienne la nouvelle clé.",
         "recovery_key_exists": "Une clé de secours existe déjà.",
-        "invalid_recovery_key": "Cette clé de secours n'ouvre aucune des clés stockées.",
         "generic": "La demande a échoué. Voir le journal du serveur."
       }
     }
@@ -21754,8 +21747,15 @@
   },
   "keyUnavailable": {
     "title": "Clés de chiffrement indisponibles",
-    "body": "ProxCenter ne peut pas charger la clé qui protège les identifiants qu'il conserve. Un administrateur doit vérifier les réglages du fournisseur de clé et le journal du service, puis redémarrer ProxCenter.",
+    "body": "ProxCenter ne peut pas charger les clés qui protègent ses identifiants stockés. Un administrateur vérifie les réglages de la clé maîtresse et le journal du service. Si cette clé est perdue, un super administrateur récupère les clés stockées avec la clé de secours.",
     "retry": "Réessayer",
-    "recover": "Récupérer avec la clé de secours"
+    "recover": "Récupérer avec la clé de secours",
+    "recoverField": "Clé de secours",
+    "recoverConfirm": "Récupérer",
+    "recovered": "Les clés sont de nouveau sous la clé maîtresse configurée. ProxCenter sert de nouveau dans la minute.",
+    "signIn": "Connectez-vous en super administrateur pour utiliser la clé de secours.",
+    "signInLink": "Se connecter",
+    "invalid": "Cette clé de secours n'ouvre aucune des clés stockées.",
+    "failed": "La récupération a échoué. Voir le journal du serveur."
   }
 }

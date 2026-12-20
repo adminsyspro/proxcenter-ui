@@ -1,36 +1,86 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 
 import en from '@/messages/en.json'
 
 import KeyUnavailablePage from './page'
 
-afterEach(cleanup)
+const k = en.keyUnavailable
+const fetchMock = vi.fn()
+
+beforeEach(() => {
+  fetchMock.mockReset()
+  vi.stubGlobal('fetch', fetchMock)
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+function renderPage() {
+  render(
+    <NextIntlClientProvider locale='en' messages={en as Record<string, unknown>}>
+      <KeyUnavailablePage />
+    </NextIntlClientProvider>,
+  )
+}
+
+const reply = (status: number, body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
+
+function submit(key: string) {
+  fireEvent.click(screen.getByRole('button', { name: k.recover }))
+  fireEvent.change(screen.getByLabelText(k.recoverField), { target: { value: key } })
+  fireEvent.click(screen.getByRole('button', { name: k.recoverConfirm }))
+}
 
 describe('key unavailable page', () => {
-  it('says the stored credentials cannot be opened and what the administrator checks', () => {
-    render(
-      <NextIntlClientProvider locale='en' messages={en as Record<string, unknown>}>
-        <KeyUnavailablePage />
-      </NextIntlClientProvider>,
-    )
-    expect(screen.getByRole('heading', { name: en.keyUnavailable.title })).toBeTruthy()
-    expect(screen.getByText(en.keyUnavailable.body)).toBeTruthy()
+  it('says the stored credentials cannot be opened and what the administrator does', () => {
+    renderPage()
+    expect(screen.getByRole('heading', { name: k.title })).toBeTruthy()
+    expect(screen.getByText(k.body)).toBeTruthy()
   })
 
   it('tries the home page again', () => {
     const assign = vi.fn()
     vi.stubGlobal('location', { ...window.location, assign })
-    render(
-      <NextIntlClientProvider locale='en' messages={en as Record<string, unknown>}>
-        <KeyUnavailablePage />
-      </NextIntlClientProvider>,
-    )
-    fireEvent.click(screen.getByRole('button', { name: en.keyUnavailable.retry }))
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: k.retry }))
     expect(assign).toHaveBeenCalledWith('/home')
-    fireEvent.click(screen.getByRole('button', { name: en.keyUnavailable.recover }))
-    expect(assign).toHaveBeenCalledWith('/settings?tab=tls')
-    vi.unstubAllGlobals()
+  })
+
+  // Settings cannot load without the keys: the recovery is entered here.
+  it('recovers the keys with the recovery key', async () => {
+    fetchMock.mockImplementation(() => reply(200, { data: { moved: 2 } }))
+    renderPage()
+    submit(' ABCD-EFGH ')
+    expect(await screen.findByText(k.recovered)).toBeTruthy()
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('/api/v1/settings/encryption/recover')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(String(init.body))).toEqual({ recoveryKey: 'ABCD-EFGH' })
+  })
+
+  it.each([401, 403])('asks a super administrator to sign in first (%i)', async status => {
+    fetchMock.mockImplementation(() => reply(status, { error: 'Not authenticated' }))
+    renderPage()
+    submit('ABCD')
+    expect(await screen.findByText(k.signIn)).toBeTruthy()
+    expect(screen.getByRole('link', { name: k.signInLink }).getAttribute('href')).toBe('/login?callbackUrl=%2Fkey-unavailable')
+  })
+
+  it('says when the recovery key opens nothing', async () => {
+    fetchMock.mockImplementation(() => reply(400, { error: 'invalid_recovery_key' }))
+    renderPage()
+    submit('WRONG')
+    expect(await screen.findByText(k.invalid)).toBeTruthy()
+  })
+
+  it('says when the recovery failed otherwise', async () => {
+    fetchMock.mockImplementation(() => Promise.reject(new Error('offline')))
+    renderPage()
+    submit('ABCD')
+    await waitFor(() => expect(screen.getByText(k.failed)).toBeTruthy())
   })
 })

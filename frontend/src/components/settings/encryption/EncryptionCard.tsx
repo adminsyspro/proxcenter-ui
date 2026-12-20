@@ -1,15 +1,16 @@
 'use client'
 
 // State of the keys that seal the stored secrets (roadmap#311), with the data
-// key rotation and the recovery key. One value per line; the rare actions
-// (recovery) behind an icon with a tooltip. The key-encrypting key itself is
-// set in the installation's configuration, never here.
+// key rotation and the recovery key. One value per line. The key-encrypting
+// key itself is set in the installation's configuration, never here; the
+// recovery key is used on the key-unavailable page, the only one reachable
+// when the keys are lost.
 
 import { useCallback, useEffect, useState } from 'react'
 
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Snackbar,
-  Stack, TextField, Tooltip, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Snackbar,
+  Stack, Tooltip, Typography,
 } from '@mui/material'
 import { useFormatter, useTranslations } from 'next-intl'
 
@@ -24,7 +25,7 @@ interface Status {
   recoveryKey: boolean
 }
 
-const ERRORS = new Set(['rotation_in_progress', 'recovery_key_exists', 'invalid_recovery_key'])
+const ERRORS = new Set(['rotation_in_progress', 'recovery_key_exists'])
 
 function Line({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -39,9 +40,8 @@ export default function EncryptionCard() {
   const t = useTranslations('settings.encryption')
   const format = useFormatter()
   const [status, setStatus] = useState<Status | null>(null)
-  const [dialog, setDialog] = useState<'rotate' | 'recovery' | 'recover' | null>(null)
+  const [dialog, setDialog] = useState<'rotate' | 'recovery' | null>(null)
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null)
-  const [recoverInput, setRecoverInput] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -61,7 +61,6 @@ export default function EncryptionCard() {
   const close = () => {
     setDialog(null)
     setRecoveryKey(null)
-    setRecoverInput('')
     setError(null)
   }
 
@@ -93,15 +92,6 @@ export default function EncryptionCard() {
     setDialog('recovery')
     const data = await post('/api/v1/settings/encryption/recovery-key')
     if (data?.recoveryKey) setRecoveryKey(data.recoveryKey)
-  }
-
-  async function recover() {
-    const data = await post('/api/v1/settings/encryption/recover', { recoveryKey: recoverInput })
-    if (data) {
-      close()
-      setToast(t('recovered', { count: data.moved ?? 0 }))
-      void load()
-    }
   }
 
   if (!status) return null
@@ -163,13 +153,6 @@ export default function EncryptionCard() {
 
           <Line label={t('recoveryKey')}>
             <Chip size='small' variant='outlined' color={status.recoveryKey ? 'success' : 'default'} label={status.recoveryKey ? t('recoverySet') : t('recoveryMissing')} />
-            {status.recoveryKey && (
-              <Tooltip title={t('recover')}>
-                <IconButton size='small' aria-label={t('recover')} onClick={() => setDialog('recover')}>
-                  <i className='ri-key-line' style={{ fontSize: 16 }} />
-                </IconButton>
-              </Tooltip>
-            )}
           </Line>
 
           <Stack direction='row' spacing={1} sx={{ pt: 1 }}>
@@ -208,22 +191,6 @@ export default function EncryptionCard() {
               <Button variant='contained' onClick={() => { close(); void load() }}>{t('recoverySaved')}</Button>
             </>
           ) : <Button onClick={close}>{t('cancel')}</Button>}
-        </DialogActions>
-      </Dialog>
-
-      <Dialog open={dialog === 'recover'} onClose={close} maxWidth='sm' fullWidth>
-        <DialogTitle>{t('recoverTitle')}</DialogTitle>
-        <DialogContent>
-          <Typography variant='body2' sx={{ mb: 2 }}>{t('recoverBody')}</Typography>
-          <TextField
-            label={t('recoverField')} value={recoverInput} onChange={e => setRecoverInput(e.target.value)}
-            fullWidth size='small' multiline minRows={2} autoComplete='off' slotProps={{ htmlInput: { spellCheck: false, style: { fontFamily: 'monospace' } } }}
-          />
-          {error && <Alert severity='error' sx={{ mt: 2 }}>{t(`errors.${error}` as 'errors.generic')}</Alert>}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant='contained' disabled={busy || !recoverInput.trim()} onClick={() => void recover()}>{t('recoverConfirm')}</Button>
         </DialogActions>
       </Dialog>
 

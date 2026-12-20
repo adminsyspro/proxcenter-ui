@@ -226,8 +226,8 @@ function getLocale(request: NextRequest): string {
 }
 
 const KEY_UNAVAILABLE_PAGE = '/key-unavailable'
-/** Still reachable while the keys cannot be loaded: signing in, and the encryption settings where the recovery key is used. */
-const KEY_RECOVERY_PATHS = ['/login', '/api/auth/', '/api/v1/settings/encryption', '/settings']
+/** Still reachable while the keys cannot be loaded: signing in, and the routes the key-unavailable page uses to recover the keys. */
+const KEY_RECOVERY_PATHS = ['/login', '/api/auth/', '/api/v1/settings/encryption']
 
 /**
  * While the data keys cannot be loaded (key-encrypting key missing or

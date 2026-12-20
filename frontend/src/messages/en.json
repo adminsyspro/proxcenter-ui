@@ -6284,12 +6284,6 @@
       "recoveryCopied": "Copied",
       "recoveryDownload": "Download",
       "recoverySaved": "I have saved it",
-      "recover": "Recover with the recovery key",
-      "recoverTitle": "Recover the keys",
-      "recoverBody": "Use this after losing the key-encrypting key: every stored key moves under the key-encrypting key now configured.",
-      "recoverField": "Recovery key",
-      "recoverConfirm": "Recover",
-      "recovered": "{count, plural, one {# key moved under the configured key-encrypting key} other {# keys moved under the configured key-encrypting key}}",
       "providers": {
         "appsecret": "Derived from APP_SECRET",
         "file": "Key file",
@@ -6300,7 +6294,6 @@
       "errors": {
         "rotation_in_progress": "A rotation already waits for every process to hold the new key.",
         "recovery_key_exists": "A recovery key already exists.",
-        "invalid_recovery_key": "This recovery key opens none of the stored keys.",
         "generic": "The request failed. See the server log."
       }
     }
@@ -21754,8 +21747,15 @@
   },
   "keyUnavailable": {
     "title": "Encryption keys unavailable",
-    "body": "ProxCenter cannot load the key that protects its stored credentials. An administrator must check the key provider settings and the service log, then restart ProxCenter.",
+    "body": "ProxCenter cannot load the keys that protect its stored credentials. An administrator checks the key-encrypting key settings and the service log. If that key is lost, a super administrator recovers the stored keys with the recovery key.",
     "retry": "Try again",
-    "recover": "Recover with the recovery key"
+    "recover": "Recover with the recovery key",
+    "recoverField": "Recovery key",
+    "recoverConfirm": "Recover",
+    "recovered": "The keys are back under the key-encrypting key now configured. ProxCenter serves again within a minute.",
+    "signIn": "Sign in as a super administrator to use the recovery key.",
+    "signInLink": "Sign in",
+    "invalid": "This recovery key opens none of the stored keys.",
+    "failed": "The recovery failed. See the server log."
   }
 }

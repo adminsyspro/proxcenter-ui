@@ -6284,12 +6284,6 @@
       "recoveryCopied": "已复制",
       "recoveryDownload": "下载",
       "recoverySaved": "我已保存",
-      "recover": "使用恢复密钥恢复",
-      "recoverTitle": "恢复密钥",
-      "recoverBody": "在丢失密钥加密密钥后使用：所有已存储的密钥都会转到当前配置的密钥加密密钥之下。",
-      "recoverField": "恢复密钥",
-      "recoverConfirm": "恢复",
-      "recovered": "{count, plural, other {# 个密钥已转到配置的密钥加密密钥之下}}",
       "providers": {
         "appsecret": "由 APP_SECRET 派生",
         "file": "密钥文件",
@@ -6300,7 +6294,6 @@
       "errors": {
         "rotation_in_progress": "已有一次轮换在等待每个进程持有新密钥。",
         "recovery_key_exists": "恢复密钥已存在。",
-        "invalid_recovery_key": "此恢复密钥无法打开任何已存储的密钥。",
         "generic": "请求失败。请查看服务器日志。"
       }
     }
@@ -21754,8 +21747,15 @@
   },
   "keyUnavailable": {
     "title": "加密密钥不可用",
-    "body": "ProxCenter 无法加载保护其所存凭据的密钥。管理员需要检查密钥提供方设置和服务日志，然后重新启动 ProxCenter。",
+    "body": "ProxCenter 无法加载保护其已存储凭据的密钥。管理员需检查密钥加密密钥的设置和服务日志。如果该密钥已丢失，超级管理员可使用恢复密钥找回已存储的密钥。",
     "retry": "重试",
-    "recover": "使用恢复密钥恢复"
+    "recover": "使用恢复密钥恢复",
+    "recoverField": "恢复密钥",
+    "recoverConfirm": "恢复",
+    "recovered": "密钥已回到当前配置的密钥加密密钥之下。ProxCenter 将在一分钟内恢复服务。",
+    "signIn": "请以超级管理员身份登录以使用恢复密钥。",
+    "signInLink": "登录",
+    "invalid": "此恢复密钥无法打开任何已存储的密钥。",
+    "failed": "恢复失败。请查看服务器日志。"
   }
 }

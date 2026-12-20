@@ -6284,12 +6284,6 @@
       "recoveryCopied": "已複製",
       "recoveryDownload": "下載",
       "recoverySaved": "我已儲存",
-      "recover": "使用復原金鑰復原",
-      "recoverTitle": "復原金鑰",
-      "recoverBody": "在遺失金鑰加密金鑰後使用：所有已儲存的金鑰都會移到目前設定的金鑰加密金鑰之下。",
-      "recoverField": "復原金鑰",
-      "recoverConfirm": "復原",
-      "recovered": "{count, plural, other {# 個金鑰已移到設定的金鑰加密金鑰之下}}",
       "providers": {
         "appsecret": "由 APP_SECRET 衍生",
         "file": "金鑰檔案",
@@ -6300,7 +6294,6 @@
       "errors": {
         "rotation_in_progress": "已有一次輪替在等待每個程序持有新金鑰。",
         "recovery_key_exists": "復原金鑰已存在。",
-        "invalid_recovery_key": "此復原金鑰無法開啟任何已儲存的金鑰。",
         "generic": "要求失敗。請查看伺服器記錄。"
       }
     }
@@ -21754,8 +21747,15 @@
   },
   "keyUnavailable": {
     "title": "加密金鑰無法使用",
-    "body": "ProxCenter 無法載入保護其所存憑證的金鑰。管理員需要檢查金鑰提供者設定與服務記錄，然後重新啟動 ProxCenter。",
+    "body": "ProxCenter 無法載入保護其已儲存憑證的金鑰。管理員需檢查金鑰加密金鑰的設定與服務記錄。如果該金鑰已遺失，超級管理員可使用復原金鑰找回已儲存的金鑰。",
     "retry": "重試",
-    "recover": "使用復原金鑰復原"
+    "recover": "使用復原金鑰復原",
+    "recoverField": "復原金鑰",
+    "recoverConfirm": "復原",
+    "recovered": "金鑰已回到目前設定的金鑰加密金鑰之下。ProxCenter 將在一分鐘內恢復服務。",
+    "signIn": "請以超級管理員身分登入以使用復原金鑰。",
+    "signInLink": "登入",
+    "invalid": "此復原金鑰無法開啟任何已儲存的金鑰。",
+    "failed": "復原失敗。請查看伺服器記錄。"
   }
 }

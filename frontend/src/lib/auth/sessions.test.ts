@@ -166,11 +166,16 @@ describe('aliveWhere and isDeadPredicate agree with evaluateSession at the exact
 })
 
 describe('createSession', () => {
-  it('stores the OIDC id_token on the session row for sign-out', async () => {
+  it('stores the OIDC id_token on the session row for sign-out, sealed (roadmap#311)', async () => {
+    vi.stubEnv('APP_SECRET', 'sessions-test-secret')
     createMock.mockResolvedValue({})
     const idToken = 'header.' + 'x'.repeat(8000) + '.signature'
     await createSession({ userId: 'u1', idToken })
-    expect(createMock).toHaveBeenCalledWith({ data: expect.objectContaining({ userId: 'u1', idToken }) })
+    const stored = createMock.mock.calls[0][0].data.idToken as string
+    expect(stored).not.toContain('x'.repeat(100))
+    const { decryptSecret } = await import('@/lib/crypto/secret')
+    expect(decryptSecret(stored)).toBe(idToken)
+    vi.unstubAllEnvs()
   })
 
   it.each([undefined, null])('stores null when no id_token is supplied (%s)', async (idToken) => {

@@ -30,6 +30,7 @@ import { isCatalogAutoUpdateEnabled } from '@/lib/templates/catalogStore'
 import { startVdcUsageSampler } from '@/lib/vdc/usageHistory/sampler'
 import { startGpuUsageSampler } from '@/lib/gpu/billing/sampler'
 import { loadKeyring, startKeyringHeartbeat } from '@/lib/crypto/keyring/keyring'
+import { startKeyMigration } from '@/lib/crypto/keyring/migrationScheduler'
 import { startTlsListener } from '@/lib/tls/bootstrap'
 import { startTlsReconciler } from '@/lib/tls/reconciler'
 
@@ -53,6 +54,8 @@ export async function registerNode(): Promise<void> {
     console.error('[startup] keyring load failed:', (err as Error).message)
   }
   startKeyringHeartbeat()
+  // Moves the stored secrets to the active data key, a minute at a time.
+  startKeyMigration()
 
   try {
     const root = path.join(process.cwd(), 'data', 'uploads')

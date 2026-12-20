@@ -13,6 +13,8 @@ const loadKeyringMock = vi.fn(async () => {})
 const startKeyringHeartbeatMock = vi.fn()
 
 vi.mock('@/lib/crypto/keyring/keyring', () => ({ loadKeyring: loadKeyringMock, startKeyringHeartbeat: startKeyringHeartbeatMock }))
+const startKeyMigrationMock = vi.fn()
+vi.mock('@/lib/crypto/keyring/migrationScheduler', () => ({ startKeyMigration: startKeyMigrationMock }))
 
 vi.mock('@/lib/branding/importDiskAssets', () => ({
   importDiskAssets: importDiskAssetsMock,
@@ -176,6 +178,7 @@ describe('instrumentation register (keyring)', () => {
     expect(loadKeyringMock).toHaveBeenCalledTimes(1)
     expect(loadKeyringMock.mock.invocationCallOrder[0]).toBeLessThan(sealPbsSecretsMock.mock.invocationCallOrder[0])
     expect(startKeyringHeartbeatMock).toHaveBeenCalledTimes(1)
+    expect(startKeyMigrationMock).toHaveBeenCalled()
   })
 
   it('keeps booting when the keyring cannot load, and retries through the heartbeat', async () => {

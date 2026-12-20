@@ -157,6 +157,12 @@ services:
       APP_URL: ${APP_URL:-${NEXTAUTH_URL:-http://${VIP}:3000}}
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
       APP_SECRET: ${APP_SECRET}
+      # Key-encrypting key of the stored secrets (roadmap#311); empty keeps
+      # the default, derived from APP_SECRET. Twin of internal/ha/templates.go.
+      PROXCENTER_KEK_PROVIDER: ${PROXCENTER_KEK_PROVIDER:-}
+      PROXCENTER_KEK_FILE: ${PROXCENTER_KEK_FILE:-}
+      PROXCENTER_KEK_PREVIOUS_PROVIDER: ${PROXCENTER_KEK_PREVIOUS_PROVIDER:-}
+      PROXCENTER_KEK_PREVIOUS_FILE: ${PROXCENTER_KEK_PREVIOUS_FILE:-}
       # Built-in HTTPS. With network_mode: host there is no ports: mapping to
       # parametrize (unlike docker-compose.community.yml / .enterprise.yml):
       # whatever the app listens on inside the container is already the port
@@ -244,6 +250,10 @@ services:
       # through HAProxy on NODE_IP:8080, in mutual TLS (config/ha/haproxy.cfg).
       PROXCENTER_API_ADDRESS: 127.0.0.1:8080
       PROXCENTER_PROXMOX_APP_SECRET: ${APP_SECRET}
+      PROXCENTER_KEK_PROVIDER: ${PROXCENTER_KEK_PROVIDER:-}
+      PROXCENTER_KEK_FILE: ${PROXCENTER_KEK_FILE:-}
+      PROXCENTER_KEK_PREVIOUS_PROVIDER: ${PROXCENTER_KEK_PREVIOUS_PROVIDER:-}
+      PROXCENTER_KEK_PREVIOUS_FILE: ${PROXCENTER_KEK_PREVIOUS_FILE:-}
       PROXCENTER_REPORTING_URL: http://127.0.0.1:5000
       # CVE scanner sources. Empty keeps the public Debian hosts; an
       # air-gapped site points both at internal mirrors (see the air-gapped

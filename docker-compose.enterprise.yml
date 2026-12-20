@@ -31,6 +31,13 @@ services:
       # bundled `postgres` service below holds every table.
       - DATABASE_URL=postgresql://${POSTGRES_USER:-proxcenter}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-proxcenter}?schema=public
       - APP_SECRET=${APP_SECRET}
+      # Key-encrypting key of the stored secrets: empty keeps the default,
+      # derived from APP_SECRET (file, Vault/OpenBao, OVHcloud, Scaleway: see
+      # the key management documentation).
+      - PROXCENTER_KEK_PROVIDER=${PROXCENTER_KEK_PROVIDER:-}
+      - PROXCENTER_KEK_FILE=${PROXCENTER_KEK_FILE:-}
+      - PROXCENTER_KEK_PREVIOUS_PROVIDER=${PROXCENTER_KEK_PREVIOUS_PROVIDER:-}
+      - PROXCENTER_KEK_PREVIOUS_FILE=${PROXCENTER_KEK_PREVIOUS_FILE:-}
       - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
       - NEXTAUTH_URL=${NEXTAUTH_URL:-http://localhost:3000}
       - APP_URL=${APP_URL:-http://localhost:3000}
@@ -166,6 +173,13 @@ services:
       - "6344:6344"
     environment:
       - APP_SECRET=${APP_SECRET}
+      # Key-encrypting key of the stored secrets: empty keeps the default,
+      # derived from APP_SECRET (file, Vault/OpenBao, OVHcloud, Scaleway: see
+      # the key management documentation).
+      - PROXCENTER_KEK_PROVIDER=${PROXCENTER_KEK_PROVIDER:-}
+      - PROXCENTER_KEK_FILE=${PROXCENTER_KEK_FILE:-}
+      - PROXCENTER_KEK_PREVIOUS_PROVIDER=${PROXCENTER_KEK_PREVIOUS_PROVIDER:-}
+      - PROXCENTER_KEK_PREVIOUS_FILE=${PROXCENTER_KEK_PREVIOUS_FILE:-}
       - LICENSE_KEY=${LICENSE_KEY:-}
       - PROXCENTER_API_API_KEY=${ORCHESTRATOR_API_KEY:-}
       - LOG_LEVEL=info

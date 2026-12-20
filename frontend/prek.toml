@@ -1,0 +1,33 @@
+# Frontend hooks, run by prek from this directory on paths relative to it.
+# Each one mirrors a step of .github/workflows/lint.yml. The fast checks run
+# on the staged files at commit time, the whole-program ones at push time.
+# They need the installed node_modules (npm ci, then npx prisma generate and
+# npm run build:icons, as in the Lint workflow).
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "eslint"
+name = "ESLint"
+language = "system"
+entry = "npx --no-install eslint --no-warn-ignored"
+files = '\.(c|m)?[jt]sx?$'
+stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "stylelint"
+name = "Stylelint"
+language = "system"
+entry = "npx --no-install stylelint --allow-empty-input"
+files = '^src/.*\.(css|jsx?|tsx?)$'
+stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "typecheck-strict"
+name = "Strict type check"
+language = "system"
+entry = "npm run --silent typecheck:strict"
+files = '(\.(c|m)?[jt]sx?|^\.strict-debt\.json)$'
+pass_filenames = false
+stages = ["pre-push"]

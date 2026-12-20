@@ -34,7 +34,9 @@ export function decryptSecret(payload: string) {
   const tag = Buffer.from(tagB64, "base64")
   const data = Buffer.from(dataB64, "base64")
 
-  const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv)
+  // GCM tags are 16 bytes; fixing the length refuses a truncated tag, which
+  // Node 24 would otherwise check on its shorter prefix only.
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 16 })
 
   decipher.setAuthTag(tag)
 

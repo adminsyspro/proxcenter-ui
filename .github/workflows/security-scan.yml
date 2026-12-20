@@ -340,6 +340,36 @@ jobs:
           category: 'trivy-filesystem'
 
   # ========================================
+  # Semgrep: source code
+  # ========================================
+  semgrep:
+    name: Code (Semgrep)
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep:1.140.0@sha256:4372a1de903521f9f10f877b6caf15d150d17e1ca592582682c8d02b77cbd4f6
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Pushes and pull requests fail only on findings they introduce, measured
+      # against the commit they build on. The weekly run lists every finding
+      # without failing, as an inventory of the existing ones. The local
+      # pre-commit hook (prek.toml) runs the same version and rules.
+      - name: Scan the code
+        env:
+          BASELINE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          if [ -n "$BASELINE" ] && [ "$BASELINE" != "0000000000000000000000000000000000000000" ]; then
+            semgrep scan --config p/default --metrics=off --error --baseline-commit "$BASELINE"
+          else
+            semgrep scan --config p/default --metrics=off
+          fi
+
+  # ========================================
   # zizmor: GitHub Actions workflows
   # ========================================
   zizmor:

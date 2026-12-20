@@ -53,7 +53,7 @@ export const VM_ENTRIES: AllowlistEntry[] = [
     requiredScopes: VM_READ_SCOPES,
     summary: "Guest configuration",
     description:
-      "The effective Proxmox configuration of the guest, with `pending` listing the changes that wait for a reboot. When the guest has moved to another node of the cluster since the URL was built, the configuration is read from its current node and `movedTo` names it.",
+      "The effective Proxmox configuration of the guest, with `pending` listing the changes that wait for a reboot. When the guest has moved to another node of the cluster since the URL was built, the configuration is read from its current node and `movedTo` names it. The `description` comes without the encrypted secure notes block if the guest carries one.",
     responseSchemaRef: "VmConfigResponse",
   }, { ...GUEST_SCOPE, allowMovedNode: true }),
   guestEntry({
@@ -282,7 +282,7 @@ export const VM_ENTRIES: AllowlistEntry[] = [
     pattern: `${VM_KEY}/notes`,
     requiredScopes: VM_READ_SCOPES,
     summary: "Guest notes",
-    description: "The guest description (notes). {vmid} is the composite key connId:type:node:vmid.",
+    description: "The guest description (notes), without the encrypted secure notes block if it carries one. {vmid} is the composite key connId:type:node:vmid.",
     responseSchemaRef: "VmNotesResponse",
   }),
   vmKeyEntry({
@@ -293,7 +293,7 @@ export const VM_ENTRIES: AllowlistEntry[] = [
     pattern: `${VM_KEY}/notes`,
     requiredScopes: ["vms:write"],
     summary: "Update the guest notes",
-    description: "Replaces the guest description (notes). {vmid} is the composite key connId:type:node:vmid.",
+    description: "Replaces the public notes of the guest; an encrypted secure notes block already there is kept. A write made on a config that changed meanwhile answers 409. {vmid} is the composite key connId:type:node:vmid.",
     requestSchemaRef: "VmNotesUpdateRequest",
     responseSchemaRef: "VmNotesUpdateResponse",
   }),

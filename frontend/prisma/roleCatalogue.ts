@@ -37,6 +37,7 @@ export const ALL_PERMISSIONS: Permission[] = [
   { id: "vm.config.nic.vlan", name: "vm.config.nic.vlan", category: "vm", description: "Explicitly allow tenant NIC VLAN tag and trunk changes", isDangerous: true },
   { id: "vm.config.hardware", name: "vm.config.hardware", category: "vm", description: "Modify CPU, memory, disks, PCI and USB devices", isDangerous: true },
   { id: "vm.config.boot", name: "vm.config.boot", category: "vm", description: "Change boot order, BIOS and machine type" },
+  { id: "vm.notes.secure", name: "vm.notes.secure", category: "vm", description: "Read and write the encrypted secure notes of a VM (the tenant passphrase is still required)" },
   { id: "vm.delete", name: "vm.delete", category: "vm", description: "Delete a VM", isDangerous: true },
   { id: "vm.create", name: "vm.create", category: "vm", description: "Create a new VM", isDangerous: true },
 
@@ -165,6 +166,8 @@ export const ROLES: RoleSeed[] = [
     permissions: [
       "vm.view", "vm.console", "vm.start", "vm.stop", "vm.restart", "vm.suspend",
       "vm.snapshot", "vm.backup", "vm.clone", "vm.migrate", "vm.config", "vm.delete", "vm.create",
+      // #1596: secure notes, encrypted in the browser with the tenant passphrase.
+      "vm.notes.secure",
       "storage.view", "storage.content", "storage.upload", "storage.delete",
       "node.view", "node.console", "node.manage", "connection.view",
       // backup.delete: PBS snapshot delete was reachable through backup.view
@@ -214,6 +217,8 @@ export const ROLES: RoleSeed[] = [
       "vm.snapshot", "vm.backup", "vm.clone", "vm.migrate", "vm.config", "vm.delete", "vm.create",
       // #1335: move a VM between the tenant's own vDCs, quotas checked on the target.
       "vm.move_vdc",
+      // #1596: secure notes, encrypted in the browser with the tenant passphrase.
+      "vm.notes.secure",
       "node.view", "connection.view",
       // issue #920: the vDC ISO library is the tenant's own, guarded to its
       // storages by guardTenantStorageWrite.

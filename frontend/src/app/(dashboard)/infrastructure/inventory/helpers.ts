@@ -5,6 +5,7 @@ import type { RrdRangeMeta, RrdWindow } from '@/lib/metrics/rrdRange'
 import { RRD_BATCH_MAX_PATHS } from '@/lib/metrics/rrdBatchLimit'
 
 import type { InventorySelection, DetailsPayload, SeriesPoint, RrdTimeframe, Status } from './types'
+import { splitSecureBlock } from '@/lib/secureNotes/block'
 
 /* ------------------------------------------------------------------ */
 /* Tag colors (stable "random")                                       */
@@ -1542,7 +1543,8 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
 
         // A container has no `name`: PVE keeps its display name in `hostname` (#566).
         name = config.name || config.hostname || name
-        description = config.description || ''
+        // #1596: the secure notes block is the Notes tab's; the config route keeps it on save.
+        description = splitSecureBlock(config.description || '').content
 
         const pending = config.pending || {}
         pendingKeys = Object.keys(pending).filter(k => k !== 'delete')

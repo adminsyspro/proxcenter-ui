@@ -30,8 +30,11 @@ vi.mock('@/lib/rbac', () => ({
     VM_CONFIG_NIC: 'vm.config.nic',
     VM_CONFIG_HARDWARE: 'vm.config.hardware',
     VM_CONFIG_BOOT: 'vm.config.boot',
+    VM_NOTES_SECURE: 'vm.notes.secure',
   },
 }))
+const principalMock = vi.fn()
+vi.mock('@/lib/auth/principal', () => ({ getPrincipal: () => principalMock() }))
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: getConnectionByIdMock }))
 // Spread the real module: the config write path also reads
 // PVE_DEFAULT_TIMEOUT_MS from it, and a factory listing only pveFetch breaks
@@ -42,6 +45,12 @@ vi.mock('@/lib/proxmox/client', async io => {
   return { ...actual, pveFetch: pveFetchMock }
 })
 vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: async () => 'tenant-1' }))
+// Secure notes (#1596): whether a block is sealed with the tenant's current key (currentKey.test.ts).
+const currentKeyMock = vi.fn(async (_block: string) => true)
+vi.mock('@/lib/secureNotes/currentKey', async io => ({
+  ...(await io<typeof import('@/lib/secureNotes/currentKey')>()),
+  sealedWithCurrentKey: (block: string) => currentKeyMock(block),
+}))
 vi.mock('@/lib/vdc/quota', () => ({
   resolveVdcForTenant: resolveVdcForTenantMock,
   checkVdcQuota: checkVdcQuotaMock,
@@ -104,6 +113,7 @@ function configWriteMethod() {
 }
 
 beforeEach(() => {
+  principalMock.mockReset().mockResolvedValue({ ok: true, principal: { kind: 'session', userId: 'u1', tenantId: 'tenant-1' } })
   checkPermissionMock.mockReset().mockResolvedValue(null)
   enforceGuestTagAccessMock.mockReset().mockResolvedValue(null)
   checkPermissionsMock.mockReset().mockResolvedValue(null)
@@ -371,6 +381,132 @@ describe('PUT config: keys the Options tab edits (#566)', () => {
 
     expect(res.status).toBe(200)
     expect(configWriteBody()?.get('startup')).toBe('order=1,up=30')
+  })
+})
+
+describe('PUT config: the secure notes block survives description writes (#1596)', () => {
+  const BLOCK = '<!-- pxc-secure:v1:0123456789abcdef:AAAAAAAAAAAAAAAAAAAAAA:210000:BBBBBBBBBBBBBBBB:Q2lwaGVydGV4dA -->'
+  const BLOCK2 = '<!-- pxc-secure:v1:0123456789abcdef:AAAAAAAAAAAAAAAAAAAAAA:210000:CCCCCCCCCCCCCCCC:bmV3Y2lwaGVy -->'
+
+  function guestDescription(description: string) {
+    pveFetchMock.mockImplementation(async (_conn, _path, opts?: any) => {
+      if (opts?.method === 'POST' || opts?.method === 'PUT') return null
+      return { description }
+    })
+  }
+
+  it('re-attaches the block to a description written without it', async () => {
+    guestDescription(`Old\n\n${BLOCK}`)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { description: 'New' } })
+    expect(res.status).toBe(200)
+    expect(configWriteBody()?.get('description')).toBe(`New\n\n${BLOCK}`)
+  })
+
+  it('keeps the block alone when the description is deleted', async () => {
+    guestDescription(`Old\n\n${BLOCK}`)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { delete: 'description' } })
+    expect(res.status).toBe(200)
+    expect(configWriteBody()?.get('description')).toBe(BLOCK)
+    expect(configWriteBody()?.get('delete')).toBeNull()
+  })
+
+  it('asks for vm.notes.secure to write another block, and stops a user without it', async () => {
+    guestDescription(`Old\n\n${BLOCK}`)
+    checkPermissionMock.mockImplementation(async (p: string) =>
+      p === 'vm.notes.secure' ? new Response('{}', { status: 403 }) : null)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { description: BLOCK2 } })
+    expect(res.status).toBe(403)
+    expect(checkPermissionMock).toHaveBeenCalledWith('vm.notes.secure', 'vm', 'res')
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('writes another block sealed with the current key of the tenant', async () => {
+    guestDescription(`Old\n\n${BLOCK}`)
+    currentKeyMock.mockResolvedValue(true)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { description: `New\n\n${BLOCK2}` } })
+    expect(res.status).toBe(200)
+    expect(currentKeyMock).toHaveBeenCalledWith(BLOCK2)
+    expect(configWriteBody()?.get('description')).toBe(`New\n\n${BLOCK2}`)
+  })
+
+  it('409 key_changed on another block sealed with a key the tenant no longer uses', async () => {
+    guestDescription(`Old\n\n${BLOCK}`)
+    currentKeyMock.mockResolvedValue(false)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { description: BLOCK2 } })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'key_changed' })
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('does not look at the tenant key when the block is left as it is', async () => {
+    guestDescription(`Old\n\n${BLOCK}`)
+    currentKeyMock.mockClear()
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { description: `New\n\n${BLOCK}` } })
+    expect(res.status).toBe(200)
+    expect(currentKeyMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a list', [BLOCK2]],
+    ['a list without a block', ['anything']],
+    ['a number', 0],
+    ['a boolean', true],
+    ['an object', { text: 'x' }],
+  ])('400 on a description sent as %s: what is checked is what would be written', async (_label, description) => {
+    guestDescription(`Old\n\n${BLOCK}`)
+    checkPermissionMock.mockImplementation(async (p: string) =>
+      p === 'vm.notes.secure' ? new Response('{}', { status: 403 }) : null)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { description } as any })
+    expect(res.status).toBe(400)
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('400 on a description carrying a lookalike of a block', async () => {
+    guestDescription(`Old\n\n${BLOCK}`)
+    const decoy = '<!-- pxc-secure:v1:0000000000000000:AAAAAAAAAAAAAAAAAAAAAA:000001:AAAAAAAAAAAAAAAA:AA -->'
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { description: decoy } })
+    expect(res.status).toBe(400)
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('GET: gives the description without the block to a caller without vm.notes.secure', async () => {
+    guestDescription(`Public\n\n${BLOCK}`)
+    checkPermissionMock.mockImplementation(async (p: string) =>
+      p === 'vm.notes.secure' ? new Response('{}', { status: 403 }) : null)
+    const res = await callRoute((await import('./route')).GET as any, { method: 'GET', params: baseParams })
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(JSON.parse(text).data.description).toBe('Public')
+    expect(text).not.toContain('pxc-secure')
+  })
+
+  it('GET: gives the description without the block to an API token', async () => {
+    guestDescription(`Public\n\n${BLOCK}`)
+    principalMock.mockResolvedValue({ ok: true, principal: { kind: 'token', tenantId: 'tenant-1' } })
+    const res = await callRoute((await import('./route')).GET as any, { method: 'GET', params: baseParams })
+    expect(await res.text()).not.toContain('pxc-secure')
+  })
+
+  it('GET: keeps the block for a session holding vm.notes.secure on the guest', async () => {
+    guestDescription(`Public\n\n${BLOCK}`)
+    const res = await callRoute((await import('./route')).GET as any, { method: 'GET', params: baseParams })
+    expect((await res.json()).data.description).toBe(`Public\n\n${BLOCK}`)
+    expect(checkPermissionMock).toHaveBeenCalledWith('vm.notes.secure', 'vm', 'res')
+  })
+
+  it('GET: asks nothing about vm.notes.secure for a guest without a block', async () => {
+    guestDescription('Public only')
+    const res = await callRoute((await import('./route')).GET as any, { method: 'GET', params: baseParams })
+    expect((await res.json()).data.description).toBe('Public only')
+    expect(checkPermissionMock).not.toHaveBeenCalledWith('vm.notes.secure', 'vm', 'res')
+  })
+
+  it('stops an API token from writing a block', async () => {
+    guestDescription('Old')
+    principalMock.mockResolvedValue({ ok: true, principal: { kind: 'token', tenantId: 'tenant-1' } })
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { description: BLOCK2 } })
+    expect(res.status).toBe(403)
+    expect(configWriteBody()).toBeNull()
   })
 })
 

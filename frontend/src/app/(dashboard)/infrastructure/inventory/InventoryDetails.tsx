@@ -1617,7 +1617,7 @@ export default function InventoryDetails({
   // ==================== NOTES ====================
   const {
     vmNotes, setVmNotes, notesLoading, notesSaving, notesError,
-    notesEditing, setNotesEditing, loadNotes, saveNotes, resetNotes,
+    notesEditing, setNotesEditing, loadNotes, saveNotes, resetNotes, secureNotes,
   } = useNotes({ selection, detailTab, t })
 
   // ==================== HIGH AVAILABILITY (HA) ====================
@@ -3926,7 +3926,7 @@ return vm?.isCluster ?? false
                 selectedDisk, setSelectedDisk, setEditDiskInitialTab, editDiskInitialTab, handleDetachDisk, setSelectedNetwork, setSelectedPveStorage, setShowCreateSnapshot, setTasksLoaded,
                 setTf, onRrdRangeChange, onRrdWindowSelect, rrdWindow, rrdMeta, setVmNotes, showCreateSnapshot, snapshotActionBusy, snapshotFeatureAvailable, snapshotRowTasks, snapshots,
                 snapshotsError, snapshotsLoading, snapshotTaskBusy, sourceCephAvailable, tags,
-                refreshData, tasks, tasksError, tasksLoading, tf, vmNotes, guestPool, onRefresh}}
+                refreshData, tasks, tasksError, tasksLoading, tf, vmNotes, secureNotes, guestPool, onRefresh}}
             />
           )}
 

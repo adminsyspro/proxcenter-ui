@@ -545,7 +545,8 @@
         ],
         "properties": {
           "content": {
-            "type": "string"
+            "type": "string",
+            "description": "The public notes. An encrypted secure notes block already on the guest is kept; the whole description may not exceed the 8192 characters Proxmox allows"
           }
         }
       },
@@ -6034,7 +6035,23 @@
             "type": "object",
             "properties": {
               "content": {
-                "type": "string"
+                "type": "string",
+                "description": "The public notes. An encrypted secure notes block (#1596) is never part of it"
+              },
+              "hasSecret": {
+                "type": "boolean",
+                "description": "The description also carries an encrypted secure notes block"
+              },
+              "secret": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Always null for an API token: secure notes are read in a browser session with the tenant passphrase"
+              },
+              "secureAllowed": {
+                "type": "boolean",
+                "description": "Always false for an API token"
               }
             }
           }
@@ -16758,7 +16775,7 @@
       "get": {
         "operationId": "vm-config-get",
         "summary": "Guest configuration",
-        "description": "The effective Proxmox configuration of the guest, with `pending` listing the changes that wait for a reboot. When the guest has moved to another node of the cluster since the URL was built, the configuration is read from its current node and `movedTo` names it.\n\nRequired scope: `vms:read` or `vms:power` or `vms:write` or `vms:snapshot` or `vms:migrate` or `vms:delete`",
+        "description": "The effective Proxmox configuration of the guest, with `pending` listing the changes that wait for a reboot. When the guest has moved to another node of the cluster since the URL was built, the configuration is read from its current node and `movedTo` names it. The `description` comes without the encrypted secure notes block if the guest carries one.\n\nRequired scope: `vms:read` or `vms:power` or `vms:write` or `vms:snapshot` or `vms:migrate` or `vms:delete`",
         "tags": [
           "VMs"
         ],
@@ -21058,7 +21075,7 @@
       "get": {
         "operationId": "vm-notes-get",
         "summary": "Guest notes",
-        "description": "The guest description (notes). {vmid} is the composite key connId:type:node:vmid.\n\nRequired scope: `vms:read` or `vms:power` or `vms:write` or `vms:snapshot` or `vms:migrate` or `vms:delete`",
+        "description": "The guest description (notes), without the encrypted secure notes block if it carries one. {vmid} is the composite key connId:type:node:vmid.\n\nRequired scope: `vms:read` or `vms:power` or `vms:write` or `vms:snapshot` or `vms:migrate` or `vms:delete`",
         "tags": [
           "VMs"
         ],
@@ -21119,7 +21136,23 @@
                       "type": "object",
                       "properties": {
                         "content": {
-                          "type": "string"
+                          "type": "string",
+                          "description": "The public notes. An encrypted secure notes block (#1596) is never part of it"
+                        },
+                        "hasSecret": {
+                          "type": "boolean",
+                          "description": "The description also carries an encrypted secure notes block"
+                        },
+                        "secret": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Always null for an API token: secure notes are read in a browser session with the tenant passphrase"
+                        },
+                        "secureAllowed": {
+                          "type": "boolean",
+                          "description": "Always false for an API token"
                         }
                       }
                     }
@@ -21209,7 +21242,7 @@
       "put": {
         "operationId": "vm-notes-update",
         "summary": "Update the guest notes",
-        "description": "Replaces the guest description (notes). {vmid} is the composite key connId:type:node:vmid.\n\nRequired scope: `vms:write`",
+        "description": "Replaces the public notes of the guest; an encrypted secure notes block already there is kept. A write made on a config that changed meanwhile answers 409. {vmid} is the composite key connId:type:node:vmid.\n\nRequired scope: `vms:write`",
         "tags": [
           "VMs"
         ],
@@ -21238,7 +21271,8 @@
                 ],
                 "properties": {
                   "content": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "The public notes. An encrypted secure notes block already on the guest is kept; the whole description may not exceed the 8192 characters Proxmox allows"
                   }
                 }
               }

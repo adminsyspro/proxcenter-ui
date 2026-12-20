@@ -8,6 +8,7 @@ import ExpandableChart from '../components/ExpandableChart'
 import ChartSeriesToggles, { useHiddenSeries } from '../components/ChartSeriesToggles'
 import IoPressureChart from '../components/IoPressureChart'
 import CpuFlagsSelector from '../components/CpuFlagsSelector'
+import SecureNotesPanel from '../components/SecureNotesPanel'
 import MetricsRangeSelector from '@/components/metrics/MetricsRangeSelector'
 import useChartDragRange from '@/components/metrics/useChartDragRange'
 
@@ -394,6 +395,7 @@ export default function VmDetailTabs(props: any) {
     tasksLoading,
     tf,
     vmNotes,
+    secureNotes,
   } = props
   // A container has cores and a CPU limit, no sockets, CPU model, NUMA or
   // CPU flags: the config route drops those keys for it (roadmap#201 recette).
@@ -4031,6 +4033,21 @@ return (
                       )}
                     </CardContent>
                   </Card>
+
+                  {/* #1596: encrypted notes, for a session holding vm.notes.secure */}
+                  {secureNotes?.secureAllowed && !notesLoading && !notesError && props.selection?.id && (() => {
+                    const { connId, type, node, vmid } = parseVmId(props.selection.id)
+
+                    return (
+                      <SecureNotesPanel
+                        key={props.selection.id}
+                        vmKey={`${connId}:${type}:${node}:${vmid}`}
+                        secret={secureNotes.secret}
+                        canEdit={canConfig}
+                        onSaved={loadNotes}
+                      />
+                    )
+                  })()}
                 </Box>
               )}
 

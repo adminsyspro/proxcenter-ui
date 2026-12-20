@@ -1,4 +1,8 @@
 import { NextResponse } from "next/server"
+import { secureNotesAllowed, secureNotesDenied } from "@/lib/secureNotes/access"
+import { splitSecureBlock } from "@/lib/secureNotes/block"
+import { descriptionProblem, keepSecureBlock } from "@/lib/secureNotes/configBody"
+import { keyChangedResponse, sealedWithCurrentKey } from "@/lib/secureNotes/currentKey"
 import { licenseExcludedResponse } from "@/lib/api/response"
 
 import { pveFetch } from "@/lib/proxmox/client"
@@ -177,6 +181,21 @@ async function getHandler(
       { method: "GET" }
     ).catch(() => null)
 
+    // Secure notes (#1596): the encrypted block of the description goes only
+    // to a session holding vm.notes.secure on the guest, as on the notes
+    // route. Asked only when the guest has a block.
+    const configs = [configEffective, configCurrent].filter(c => typeof c?.description === 'string')
+    if (
+      configs.some(c => splitSecureBlock(c.description).block !== null) &&
+      !(await secureNotesAllowed(buildVmResourceId(id, resolvedNode, type, vmid)))
+    ) {
+      for (const config of configs) {
+        const { content } = splitSecureBlock(config.description)
+        if (content) config.description = content
+        else delete config.description
+      }
+    }
+
     // Calculer les pending changes (différence entre effective et current)
     // = changements qui nécessitent un reboot pour prendre effet
     const pending: Record<string, any> = {}
@@ -255,6 +274,18 @@ async function putHandler(
     // delete/revert in the one spelling every check below reads (#1539).
     const listError = normalizeConfigIdLists(body)
     if (listError) return NextResponse.json({ error: listError }, { status: 400 })
+    // Secure notes (#1596): the description checked below is the one written.
+    const descriptionError = descriptionProblem(body)
+    if (descriptionError) return NextResponse.json({ error: descriptionError }, { status: 400 })
+
+    // Secure notes (#1596): a description written without the guest's
+    // encrypted block keeps it; bringing another block takes vm.notes.secure,
+    // in a session (an API token has no passphrase), and a block sealed with
+    // the tenant's current key.
+    if (keepSecureBlock(body, typeof currentConfig?.description === 'string' ? currentConfig.description : '').changesBlock) {
+      if (!(await secureNotesAllowed(resourceId))) return secureNotesDenied()
+      if (!(await sealedWithCurrentKey(splitSecureBlock(body.description).block ?? ''))) return keyChangedResponse()
+    }
 
     // ── Fine-grained RBAC ──
     // Classify every body key into its sub-right (vm.config.media, .nic,

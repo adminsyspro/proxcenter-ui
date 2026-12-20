@@ -690,6 +690,7 @@ export const PERMISSIONS = {
   VM_CONFIG_NIC_VLAN: "vm.config.nic.vlan",
   VM_CONFIG_HARDWARE: "vm.config.hardware",
   VM_CONFIG_BOOT: "vm.config.boot",
+  VM_NOTES_SECURE: "vm.notes.secure",
   VM_DELETE: "vm.delete",
   VM_CREATE: "vm.create",
 

@@ -239,16 +239,29 @@ export function classifyPveError(err: unknown): PveErrorClass {
  * Circuit breaker states:
  *  - CLOSED: no cached failover, normal operation (try primary)
  *  - OPEN: cached failover exists, age < HALF_OPEN_INTERVAL_MS (use failover directly)
- *  - HALF_OPEN: cached failover exists, age >= HALF_OPEN_INTERVAL_MS (probe primary first)
+ *  - HALF_OPEN: cached failover exists, its probe delay elapsed (probe primary first)
+ *
+ * The primary is taken back only after RECOVERY_PROBES successful probes in a
+ * row, CONFIRM_PROBE_INTERVAL_MS apart, and the wait doubles after each failed
+ * probe up to MAX_PROBE_INTERVAL_MS. A saturated node answers now and then:
+ * returning to it on the first answer moved the whole connection back and
+ * forth between two nodes (roadmap#310). The orchestrator has the same rule.
  */
 type FailoverEntry = {
   url: string
-  cachedAt: number  // Date.now() when failover was cached
+  cachedAt: number  // Date.now() when failover was cached or last probed
   probing?: boolean
+  probeDelayMs?: number  // wait after cachedAt before the next probe
+  probeOk?: number       // successful probes in a row
+  probeFails?: number    // failed probes in a row, for the backoff
 }
 
 const FAILOVER_CACHE_KEY = "__proxcenter_failover_url_cache__" as const
 const HALF_OPEN_INTERVAL_MS = 60_000  // 60 seconds before retrying primary
+const MAX_PROBE_INTERVAL_MS = 8 * 60_000
+const MAX_PROBE_DOUBLINGS = 4
+export const RECOVERY_PROBES = 3
+const CONFIRM_PROBE_INTERVAL_MS = 30_000
 
 function getFailoverStore(): Map<string, FailoverEntry> {
   if (!(globalThis as any)[FAILOVER_CACHE_KEY]) {
@@ -265,7 +278,28 @@ function getFailoverUrl(connId: string): string | null {
 function isHalfOpen(connId: string): boolean {
   const entry = getFailoverStore().get(connId)
   if (!entry) return false
-  return (Date.now() - entry.cachedAt) >= HALF_OPEN_INTERVAL_MS
+  return (Date.now() - entry.cachedAt) >= (entry.probeDelayMs ?? HALF_OPEN_INTERVAL_MS)
+}
+
+/**
+ * Records the outcome of a recovery probe on the entry and reports whether the
+ * primary may be taken back. A failure restarts the count and doubles the wait.
+ */
+export function noteRecoveryProbe(entry: FailoverEntry, ok: boolean): boolean {
+  entry.cachedAt = Date.now()
+  if (!ok) {
+    entry.probeOk = 0
+    entry.probeFails = Math.min((entry.probeFails ?? 0) + 1, MAX_PROBE_DOUBLINGS)
+    entry.probeDelayMs = Math.min(HALF_OPEN_INTERVAL_MS * 2 ** entry.probeFails, MAX_PROBE_INTERVAL_MS)
+    return false
+  }
+  entry.probeFails = 0
+  entry.probeOk = (entry.probeOk ?? 0) + 1
+  if (entry.probeOk < RECOVERY_PROBES) {
+    entry.probeDelayMs = CONFIRM_PROBE_INTERVAL_MS
+    return false
+  }
+  return true
 }
 
 function setFailoverUrl(connId: string, url: string): void {
@@ -500,13 +534,11 @@ export async function pveFetch<T>(
         // A liveness check must not execute a caller's write. Concurrent
         // requests keep using the fallback while this single probe runs.
         await doRequest(opts.baseUrl, PVE_PROBE_TIMEOUT_MS, true, true)
-        recovered = getFailoverStore().get(opts.id) === entry
+        recovered = noteRecoveryProbe(entry, true) && getFailoverStore().get(opts.id) === entry
       } catch (probeErr) {
-        // Primary still down, reset timer and use failover
-        entry.cachedAt = Date.now()
+        noteRecoveryProbe(entry, false)
         console.log(`[failover] Primary still down for connection ${safeLog(opts.id)}, staying on failover`)
       } finally {
-        entry.cachedAt = Date.now()
         entry.probing = false
       }
       if (recovered) {

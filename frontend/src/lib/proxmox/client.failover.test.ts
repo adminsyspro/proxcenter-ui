@@ -1,7 +1,7 @@
 import { createServer, type Server, type ServerResponse, type RequestListener } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { pveFetch } from './client'
+import { pveFetch, RECOVERY_PROBES, noteRecoveryProbe } from './client'
 import { setNodeIps, incrementFailures, getFailureCount } from '../cache/nodeIpCache'
 
 vi.mock('../connections/getConnection', () => ({ invalidateConnectionCache: vi.fn() }))
@@ -45,8 +45,17 @@ function connection(port: number) {
   incrementFailures(conn.id)
   return conn
 }
+function failoverEntry(connId: string) {
+  return (globalThis as any).__proxcenter_failover_url_cache__.get(connId)
+}
+/** Makes the next request the recovery probe, whatever the current backoff. */
 function expire(connId: string) {
-  ;(globalThis as any).__proxcenter_failover_url_cache__.get(connId).cachedAt = Date.now() - 61_000
+  failoverEntry(connId).cachedAt = Date.now() - 10 * 60_000
+}
+/** Makes the next probe the last one the primary needs to be taken back. */
+function lastProbeDue(connId: string) {
+  failoverEntry(connId).probeOk = RECOVERY_PROBES - 1
+  expire(connId)
 }
 
 beforeEach(() => {
@@ -121,7 +130,7 @@ describe('primary recovery probe', () => {
     await pveFetch(conn, '/version')
     const primaryHits: string[] = []
     await listen('127.0.0.2', (req, res) => { primaryHits.push(`${req.method} ${req.url}`); answer(res) }, port)
-    expire(conn.id)
+    lastProbeDue(conn.id)
     let endpoint: string | undefined
     await pveFetch(conn, '/nodes/pve2/termproxy', { method: 'POST' }, { onResponse: url => { endpoint = url } })
     expect(primaryHits).toEqual(['GET /api2/json/version', 'POST /api2/json/nodes/pve2/termproxy'])
@@ -137,7 +146,7 @@ it('keeps serving reads from fallback if the primary fails immediately after its
     if (req.url === '/api2/json/version') answer(res)
     else req.socket.resetAndDestroy()
   }, port)
-  expire(conn.id)
+  lastProbeDue(conn.id)
   let endpoint: string | undefined
   await expect(pveFetch(conn, '/nodes', {}, { onResponse: url => { endpoint = url } })).resolves.toBeDefined()
   expect(endpoint).toBe(`http://127.0.0.1:${port}`)
@@ -157,7 +166,7 @@ it('does not replay a failed write after a successful primary probe', async () =
     if (req.url === '/api2/json/version') answer(res)
     else req.socket.resetAndDestroy()
   }, port)
-  expire(conn.id)
+  lastProbeDue(conn.id)
   await expect(pveFetch(conn, '/nodes/pve2/termproxy', { method: 'POST' })).rejects.toThrow()
   expect(primaryHits).toEqual(['GET /api2/json/version', 'POST /api2/json/nodes/pve2/termproxy'])
   expect(fallbackHits).toEqual([])
@@ -300,4 +309,64 @@ it('probes failover candidates with a read, so the scan sends a write only once'
   const conn = connection(port)
   await pveFetch(conn, '/nodes/pve2/qemu', { method: 'POST' })
   expect(hits).toEqual(['GET /api2/json/version', 'POST /api2/json/nodes/pve2/qemu'])
+})
+
+describe('primary recovery hysteresis (roadmap#310)', () => {
+  it('takes the primary back only after several probes in a row', async () => {
+    const fallbackHits: string[] = []
+    const port = await listen('127.0.0.1', (req, res) => { fallbackHits.push(req.url!); answer(res) })
+    const conn = connection(port)
+    await pveFetch(conn, '/version')
+    const primaryHits: string[] = []
+    await listen('127.0.0.2', (req, res) => { primaryHits.push(req.url!); answer(res) }, port)
+
+    for (let i = 1; i < RECOVERY_PROBES; i++) {
+      fallbackHits.length = 0
+      expire(conn.id)
+      await pveFetch(conn, '/nodes')
+      // The probe reached the primary, the read itself stayed on the fallback.
+      expect(primaryHits).toHaveLength(i)
+      expect(fallbackHits).toEqual(['/api2/json/nodes'])
+      expect(failoverEntry(conn.id)).toMatchObject({ probeOk: i, probeDelayMs: 30_000 })
+    }
+
+    expire(conn.id)
+    let endpoint: string | undefined
+    await pveFetch(conn, '/nodes', {}, { onResponse: url => { endpoint = url } })
+    expect(endpoint).toBe(conn.baseUrl)
+    expect(failoverEntry(conn.id)).toBeUndefined()
+  })
+
+  it('restarts the count and doubles the wait after a failed probe', async () => {
+    const port = await listen('127.0.0.1', (_req, res) => answer(res))
+    const conn = connection(port)
+    await pveFetch(conn, '/version')
+    let up = true
+    await listen('127.0.0.2', (req, res) => {
+      if (up) answer(res)
+      else req.socket.resetAndDestroy()
+    }, port)
+
+    expire(conn.id)
+    await pveFetch(conn, '/nodes')
+    expect(failoverEntry(conn.id).probeOk).toBe(1)
+
+    up = false
+    const delays: number[] = []
+    for (let i = 0; i < 5; i++) {
+      expire(conn.id)
+      await pveFetch(conn, '/nodes')
+      delays.push(failoverEntry(conn.id).probeDelayMs)
+      expect(failoverEntry(conn.id).probeOk).toBe(0)
+    }
+    expect(delays).toEqual([120_000, 240_000, 480_000, 480_000, 480_000])
+  })
+
+  it('counts the probes on the entry itself', () => {
+    const entry = { url: 'http://127.0.0.1:1', cachedAt: 0 }
+    expect(noteRecoveryProbe(entry, true)).toBe(false)
+    expect(noteRecoveryProbe(entry, true)).toBe(false)
+    expect(noteRecoveryProbe(entry, true)).toBe(true)
+    expect(entry.cachedAt).toBeGreaterThan(0)
+  })
 })

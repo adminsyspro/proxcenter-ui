@@ -516,7 +516,6 @@ export interface ClusterSummary {
 export interface DRSSettings {
   enabled: boolean
   mode: 'manual' | 'partial' | 'automatic'
-  evaluation_interval: number
   cpu_threshold: number
   memory_threshold: number
   imbalance_threshold: number

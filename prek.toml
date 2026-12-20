@@ -3,10 +3,12 @@
 # reject after it. The CI stays the reference: a hook only shortens the loop.
 #
 # Set up once per clone (the hooks then serve every worktree):
-#   prek install --force --allow-missing-config
-# --force writes the hooks to .git/hooks even when a global core.hooksPath is
-# set, whose hook can then hand over to them. --allow-missing-config lets a
-# commit through on a branch older than this file.
+#   prek install --scope repo --force --allow-missing-config
+# --scope repo installs for every worktree, also from a linked one (Git older
+# than 2.54 has no per-worktree hooks). --force writes the hooks to .git/hooks
+# even when a global core.hooksPath is set, whose hook can then hand over to
+# them. --allow-missing-config lets a commit through on a branch older than
+# this file.
 # Run by hand:
 #   prek run                       staged files, pre-commit hooks
 #   prek run --stage pre-push --all-files

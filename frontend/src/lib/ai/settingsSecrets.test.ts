@@ -108,3 +108,13 @@ describe("mergeAiSecretUpdate", () => {
     expect(JSON.stringify(out)).not.toContain(AI_SECRET_MASK)
   })
 })
+
+describe("AI keys sealed under a data key (roadmap#311)", () => {
+  it("opens enc: followed by a v2 value", async () => {
+    const { setKeyring } = await import("@/lib/crypto/keyring/state")
+    const vectors = (await import("@/lib/crypto/keyring/testdata/kek-vectors.json")).default
+    setKeyring(new Map([[vectors.kid, Buffer.from(vectors.dekHex, "hex")]]), vectors.kid, undefined)
+    expect(openAiSecret(`enc:${vectors.v2Ciphertext}`)).toBe(vectors.plaintext)
+    setKeyring(new Map(), undefined, undefined)
+  })
+})

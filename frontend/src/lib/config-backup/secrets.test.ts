@@ -58,3 +58,22 @@ describe('openSecrets / sealSecrets', () => {
     expect(opened.value).toEqual(rows)
   })
 })
+
+describe('data-key values (roadmap#311)', () => {
+  const V2 = 'v2:0a1b2c3d:AwMDAwMDAwMDAwMD.D9ejYK2h00dZPz8yFU03TQ==.JF33dFrTFeVHSRQLXNwyKcmY8elF'
+
+  it('hands the whole v2 value to decrypt, prefix included, as a column or inside a JSON text', () => {
+    const seen: string[] = []
+    const decrypt = (s: string) => { seen.push(s); return 'pve-token-secret-1234' }
+    const { value, count } = openSecrets({ col: V2, doc: JSON.stringify({ secret: V2 }) }, decrypt)
+    expect(count).toBe(2)
+    expect(seen).toEqual([V2, V2])
+    expect(JSON.stringify(value)).not.toContain('v2:0a1b2c3d')
+  })
+
+  it('reseals with whatever format the local encrypt writes', () => {
+    const opened = openSecrets({ col: V2 }, () => 'pve-token-secret-1234').value
+    const { value } = sealSecrets(opened, plain => `v2:0f0f0f0f:sealed(${plain})`)
+    expect(value).toEqual({ col: 'v2:0f0f0f0f:sealed(pve-token-secret-1234)' })
+  })
+})

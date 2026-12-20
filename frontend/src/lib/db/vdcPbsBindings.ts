@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto'
 
+import { isSealedSecret } from '@/lib/crypto/keyring/format'
 import { decryptSecret, encryptSecret } from '@/lib/crypto/secret'
 
 import { prisma } from './prisma'
@@ -14,23 +15,13 @@ export type PbsBindingMode = 'auto' | 'manual'
 // through unchanged; the legacy rows are encrypted in place when the server
 // starts (sealLegacyPbsTokenSecrets).
 
-const GCM_IV_BYTES = 12
-const GCM_TAG_BYTES = 16
-
-function isBase64(part: string): boolean {
-  return /^[A-Za-z0-9+/]+={0,2}$/.test(part) && part.length % 4 === 0
-}
-
 /**
- * True when `stored` has the exact shape encryptSecret produces: three base64
- * parts, a 12-byte IV and a 16-byte GCM tag. A PBS token secret is a UUID, so
- * a plaintext row can never match this by accident.
+ * True when `stored` is sealed (legacy iv.tag.data with a 12-byte IV and a
+ * 16-byte tag, or v2:<kid>:iv.tag.data). A PBS token secret is a UUID, so a
+ * plaintext row can never match this by accident.
  */
 export function isEncryptedPbsTokenSecret(stored: string): boolean {
-  const parts = stored.split('.')
-  if (parts.length !== 3 || !parts.every(p => p.length > 0 && isBase64(p))) return false
-  return Buffer.from(parts[0], 'base64').length === GCM_IV_BYTES
-    && Buffer.from(parts[1], 'base64').length === GCM_TAG_BYTES
+  return isSealedSecret(stored)
 }
 
 /** What goes into the column: the secret encrypted, null kept as null. */

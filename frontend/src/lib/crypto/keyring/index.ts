@@ -1,4 +1,4 @@
-export { formatV2, isValidKid, parseSealed } from './format'
+export { formatV2, isSealedSecret, isValidKid, parseSealed, SEALED_VALUE_SOURCE } from './format'
 export type { Sealed } from './format'
 export type { KekProvider } from './kek'
 export { resolveKekProvider } from './kek'

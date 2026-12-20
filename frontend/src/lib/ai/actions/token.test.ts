@@ -73,6 +73,17 @@ describe('action card token', () => {
     expect(verifyCard(c, bind)).toEqual({ ok: false, reason: 'bad-signature' })
   })
 
+  // roadmap#311: the card key comes from the stored pepper, which never
+  // rotates; APP_SECRET only stands in while no pepper is stored.
+  it('signs and verifies with the stored pepper, whatever APP_SECRET says', async () => {
+    const { setKeyring } = await import('@/lib/crypto/keyring/state')
+    setKeyring(new Map(), undefined, 'stored-pepper')
+    const c = signCard(body(), bind)
+    process.env.APP_SECRET = 'test-secret-two'
+    expect(verifyCard(c, bind)).toEqual({ ok: true })
+    setKeyring(new Map(), undefined, undefined)
+  })
+
   it('never throws on malformed cards', () => {
     const bad = ['', null, undefined, 42, 'x'.repeat(5)]
     for (const token of bad) {

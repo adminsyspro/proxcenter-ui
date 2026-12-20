@@ -9,7 +9,7 @@ import { prisma } from '@/lib/db/prisma'
 
 import { ensureKeys, promotePending } from './bootstrap'
 import { resolveKekProvider } from './kek'
-import { heldKids, requestRefresh, setKeyring, setKeyringUnavailable, setRefresher } from './state'
+import { activeKid, heldKids, requestRefresh, setKeyring, setKeyringUnavailable, setRefresher } from './state'
 
 export { activeKid, keyringKey, pepper, requestRefresh } from './state'
 
@@ -62,7 +62,7 @@ async function loadKeys(): Promise<void> {
 
 export async function writeHeartbeat(): Promise<void> {
   const now = new Date()
-  const data = { role: 'frontend', node: os.hostname(), kids: heldKids(), writesV2: false, seenAt: now }
+  const data = { role: 'frontend', node: os.hostname(), kids: heldKids(), writesV2: activeKid() !== undefined, seenAt: now }
   await prisma.encryptionKeyHolder.upsert({ where: { processId: keyringProcessId() }, create: { processId: keyringProcessId(), ...data }, update: data })
   await prisma.encryptionKeyHolder.deleteMany({ where: { seenAt: { lt: new Date(now.getTime() - HOLDER_FORGET_MS) } } })
 }

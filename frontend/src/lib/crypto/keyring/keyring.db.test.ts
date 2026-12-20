@@ -68,12 +68,12 @@ describe('frontend keyring', () => {
     expect(pepper()).toBe(vectors.pepper)
   })
 
-  it('says which keys it holds, and that it does not write the new format yet', async () => {
+  it('says which keys it holds, and that it writes the new format once a key is active', async () => {
     await prismaTest.encryptionKey.create({ data: DEK_ROW })
     await loadKeyring()
     await writeHeartbeat()
     const row = await prismaTest.encryptionKeyHolder.findUnique({ where: { processId: keyringProcessId() } })
-    expect(row).toMatchObject({ role: 'frontend', kids: [vectors.kid], writesV2: false })
+    expect(row).toMatchObject({ role: 'frontend', kids: [vectors.kid], writesV2: true })
   })
 
   it('forgets processes not seen for a day', async () => {

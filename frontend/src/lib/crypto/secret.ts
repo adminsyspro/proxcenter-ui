@@ -1,8 +1,8 @@
 import crypto from "crypto"
 
 import { openPayload, sealPayload } from "./keyring/aead"
-import { parseSealed } from "./keyring/format"
-import { keyringKey, requestRefresh } from "./keyring/state"
+import { formatV2, parseSealed } from "./keyring/format"
+import { activeKid, keyringKey, requestRefresh } from "./keyring/state"
 
 function getKey() {
   const secret = process.env.APP_SECRET
@@ -14,10 +14,16 @@ function getKey() {
 }
 
 /**
- * AES-256-GCM
- * Format: iv.tag.data (base64)
+ * AES-256-GCM under the active data key: v2:<kid>:iv.tag.data (base64).
+ * While no data key is active yet (first start, before every process holds
+ * it), the legacy iv.tag.data under sha256(APP_SECRET).
  */
 export function encryptSecret(plain: string) {
+  const kid = activeKid()
+  const key = kid ? keyringKey(kid) : undefined
+
+  if (kid && key) return formatV2(kid, sealPayload(key, Buffer.from(plain, "utf8")))
+
   return sealPayload(getKey(), Buffer.from(plain, "utf8"))
 }
 

@@ -56,6 +56,18 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs())
 
+describe('authorizeRelayCall identity key (roadmap#311)', () => {
+  it('signs with a key derived from the stored pepper', async () => {
+    const { setKeyring } = await import('@/lib/crypto/keyring/state')
+    setKeyring(new Map(), undefined, 'stored-pepper')
+    const res = await ask()
+    setKeyring(new Map(), undefined, undefined)
+    expect(res.ok).toBe(true)
+    const [, payload, mac] = (res as { identity: string }).identity.split('.')
+    expect(mac).toBe(createHmac('sha256', deriveIdentityKey('stored-pepper')).update(`v1.${payload}`).digest('base64url'))
+  })
+})
+
 describe('authorizeRelayCall', () => {
   it('signs who the user is in the cluster: its name, the groups of its rights, the token and the client', async () => {
     const r = await ask()

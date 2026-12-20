@@ -88,3 +88,16 @@ describe('decryptSecret on the data-key format', () => {
     expect(() => decryptSecret(sealed)).toThrow('unknown key 0a1b2c3d')
   })
 })
+
+describe('encryptSecret under the active data key (roadmap#311)', () => {
+  it('seals under the active key, and legacy while there is none', async () => {
+    const { setKeyring } = await import('./keyring/state')
+    const key = Buffer.alloc(32, 7)
+    setKeyring(new Map([['0c0c0c0c', key]]), '0c0c0c0c', undefined)
+    const sealed = encryptSecret('pve-token')
+    expect(sealed.startsWith('v2:0c0c0c0c:')).toBe(true)
+    expect(decryptSecret(sealed)).toBe('pve-token')
+    setKeyring(new Map(), undefined, undefined)
+    expect(encryptSecret('pve-token').startsWith('v2:')).toBe(false)
+  })
+})

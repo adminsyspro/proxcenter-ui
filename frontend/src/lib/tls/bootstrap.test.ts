@@ -18,6 +18,14 @@ const { store, settings } = vi.hoisted(() => ({
 vi.mock('@/lib/tls/store', () => store)
 vi.mock('@/lib/tls/settings', () => settings)
 
+const keyring = vi.hoisted(() => {
+  const k = { listener: undefined as (() => void) | undefined, keyringUnavailable: vi.fn(() => false), onKeyringAvailable: vi.fn() }
+  // Registered once per process: keep it past clearAllMocks.
+  k.onKeyringAvailable.mockImplementation((fn: () => void) => { k.listener = fn })
+  return k
+})
+vi.mock('@/lib/crypto/keyring/state', () => keyring)
+
 import { DEFAULT_TLS_SETTINGS } from '@/lib/tls/schema'
 import { applyActiveCertificate, startTlsListener } from '@/lib/tls/bootstrap'
 
@@ -53,6 +61,7 @@ beforeEach(() => {
   store.countCertificates.mockResolvedValue(1)
   settings.loadTlsSettings.mockResolvedValue({ ...DEFAULT_TLS_SETTINGS, enabled: true })
   store.loadActiveMaterial.mockResolvedValue({ id: 'c1', fingerprint: 'AA', certPem: 'c', chainPem: null, keyPem: 'k' })
+  keyring.keyringUnavailable.mockReturnValue(false)
 })
 
 describe('startTlsListener', () => {
@@ -261,5 +270,47 @@ describe('reconciliation covers everything that decides the served configuration
     await expect(applyActiveCertificate()).resolves.toBe('unchanged')
     expect(controller.reload).not.toHaveBeenCalled()
     expect(controller.stop).not.toHaveBeenCalled()
+  })
+})
+
+// The stored certificate key is sealed with the encryption keys: while they
+// cannot be loaded (KMS lost), HTTPS must still answer so that the recovery
+// key can be entered over TLS, never in clear (roadmap#311).
+describe('while the encryption keys are unavailable', () => {
+  beforeEach(() => {
+    controller.state.mockReturnValue(DOWN)
+  })
+
+  it('serves a temporary self-signed certificate, without opening the stored one', async () => {
+    keyring.keyringUnavailable.mockReturnValue(true)
+
+    await expect(applyActiveCertificate()).resolves.toBe('started')
+
+    expect(store.loadActiveMaterial).not.toHaveBeenCalled()
+    const served = (controller.start.mock.calls[0] as any)[0]
+    expect(served.certPem).toContain('BEGIN CERTIFICATE')
+    expect(served.keyPem).toContain('PRIVATE KEY')
+    expect(served.keyPem).not.toBe('k')
+  })
+
+  it('swaps it for the stored certificate once the keys are back', async () => {
+    keyring.keyringUnavailable.mockReturnValue(true)
+    await applyActiveCertificate()
+    const temporary = (controller.start.mock.calls[0] as any)[0]
+
+    keyring.keyringUnavailable.mockReturnValue(false)
+    controller.state.mockReturnValue({ ...UP, fingerprint: temporary.fingerprint, servedFingerprint: temporary.servedFingerprint })
+
+    await expect(applyActiveCertificate()).resolves.toBe('reloaded')
+    expect(controller.reload).toHaveBeenCalledWith(expect.objectContaining({ fingerprint: 'AA', keyPem: 'k' }))
+  })
+
+  it('applies the stored certificate as soon as the keys become available again', async () => {
+    await startTlsListener()
+    expect(keyring.listener).toBeTypeOf('function')
+    controller.start.mockClear()
+
+    keyring.listener?.()
+    await vi.waitFor(() => expect(controller.start).toHaveBeenCalledWith(expect.objectContaining({ fingerprint: 'AA' })))
   })
 })

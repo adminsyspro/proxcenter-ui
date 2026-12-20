@@ -12,7 +12,7 @@ const { GET } = await import('./route')
 const { POST } = await import('./rotate/route')
 const { RotationInProgressError } = await import('@/lib/crypto/keyring/rotate')
 
-const post = () => POST(new Request('http://x/api/v1/settings/encryption/rotate', { method: 'POST' }) as any)
+const post = () => POST()
 
 beforeEach(() => {
   for (const f of Object.values(m)) f.mockReset()

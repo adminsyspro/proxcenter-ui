@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 
 import { withAudit } from '@/lib/audit/withAudit'
 import { InvalidRecoveryKeyError, recoverWithKey } from '@/lib/crypto/keyring/recovery'
+import { requestRefresh } from '@/lib/crypto/keyring/state'
 import { requireTlsAdmin } from '@/lib/tls/guard'
 
 export const runtime = 'nodejs'
@@ -18,6 +19,9 @@ async function handlePost(req: Request) {
   if (typeof body?.recoveryKey !== 'string' || !body.recoveryKey.trim()) return NextResponse.json({ error: 'invalid_recovery_key' }, { status: 400 })
   try {
     const moved = await recoverWithKey(body.recoveryKey, { userId: guard.userId, userEmail: guard.userEmail })
+    // This process serves again at once; the others pick the keys up at
+    // their next refresh. A failed reload is retried by that refresh too.
+    await requestRefresh().catch((err: Error) => console.error('[keyring] reload after recovery failed:', err.message))
     return NextResponse.json({ data: { moved } })
   } catch (err) {
     if (err instanceof InvalidRecoveryKeyError) return NextResponse.json({ error: 'invalid_recovery_key' }, { status: 400 })

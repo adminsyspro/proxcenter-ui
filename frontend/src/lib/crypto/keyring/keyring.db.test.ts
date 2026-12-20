@@ -11,13 +11,17 @@ vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
 
 const vectors = (await import('./testdata/kek-vectors.json')).default
 const { loadKeyring, requestRefresh, activeKid, pepper, writeHeartbeat, keyringProcessId, keyringTick } = await import('./keyring')
-const { keyringUnavailable } = await import('./state')
+const { keyringUnavailable, setKeyring, onKeyringAvailable } = await import('./state')
 const { decryptSecret } = await import('../secret')
 
 const DEK_ROW = { kid: vectors.kid, purpose: 'dek', wrapped: vectors.wrappedDek, kekRef: vectors.appsecretKekRef, state: 'active' }
+const PEPPER_ROW = { kid: 'pepper', purpose: 'pepper', wrapped: vectors.wrappedPepper, kekRef: vectors.appsecretKekRef, state: 'active' }
+/** A wrap no key-encrypting key opens: what a KMS that stopped answering looks like. */
+const UNOPENABLE = 'AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA==.AAAA'
 
 beforeEach(async () => {
   vi.stubEnv('APP_SECRET', vectors.appSecret)
+  setKeyring(new Map(), undefined, undefined) // a process that holds no key yet
   await truncate(['encryption_keys', 'encryption_key_holders'])
 })
 
@@ -108,11 +112,49 @@ describe('frontend keyring', () => {
   })
 
   it('is unavailable when keys are stored but none opens', async () => {
-    await prismaTest.encryptionKey.create({ data: { ...DEK_ROW, wrapped: 'AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA==.AAAA' } })
-    await expect(loadKeyring()).rejects.toThrow('no stored key could be unwrapped')
+    await prismaTest.encryptionKey.create({ data: { ...DEK_ROW, wrapped: UNOPENABLE } })
+    await expect(loadKeyring()).rejects.toThrow(`active encryption keys cannot be unwrapped with the configured key-encrypting key: ${vectors.kid}`)
     expect(keyringUnavailable()).toBe(true)
     await prismaTest.encryptionKey.update({ where: { kid: vectors.kid }, data: { wrapped: vectors.wrappedDek } })
     await loadKeyring()
     expect(keyringUnavailable()).toBe(false)
+  })
+
+  it('keeps the keys it holds when the key-encrypting key stops answering', async () => {
+    await prismaTest.encryptionKey.create({ data: DEK_ROW })
+    await prismaTest.encryptionKey.create({ data: PEPPER_ROW })
+    await loadKeyring()
+    await prismaTest.encryptionKey.updateMany({ data: { wrapped: UNOPENABLE } })
+    await loadKeyring()
+    expect(keyringUnavailable()).toBe(false)
+    expect(decryptSecret(vectors.v2Ciphertext)).toBe(vectors.plaintext)
+    expect(pepper()).toBe(vectors.pepper)
+  })
+
+  it('is unavailable when the active key is wrapped by a key-encrypting key it is not configured for', async () => {
+    await prismaTest.encryptionKey.create({ data: { ...DEK_ROW, kekRef: 'vault:transit/gone' } })
+    await expect(loadKeyring()).rejects.toThrow(`active encryption keys cannot be unwrapped with the configured key-encrypting key: ${vectors.kid}`)
+    expect(keyringUnavailable()).toBe(true)
+  })
+
+  it('is unavailable when the pepper cannot be opened, even with the data key', async () => {
+    await prismaTest.encryptionKey.create({ data: DEK_ROW })
+    await prismaTest.encryptionKey.create({ data: { ...PEPPER_ROW, wrapped: UNOPENABLE } })
+    await expect(loadKeyring()).rejects.toThrow('pepper')
+    expect(keyringUnavailable()).toBe(true)
+  })
+
+  it('tells its listeners when the keys become available again', async () => {
+    const listener = vi.fn()
+    onKeyringAvailable(listener)
+    await prismaTest.encryptionKey.create({ data: { ...DEK_ROW, wrapped: UNOPENABLE } })
+    await expect(loadKeyring()).rejects.toThrow()
+    await loadKeyring().catch(() => undefined) // still unavailable: no call
+    expect(listener).not.toHaveBeenCalled()
+    await prismaTest.encryptionKey.update({ where: { kid: vectors.kid }, data: { wrapped: vectors.wrappedDek } })
+    await loadKeyring()
+    expect(listener).toHaveBeenCalledTimes(1)
+    await loadKeyring() // available already: no second call
+    expect(listener).toHaveBeenCalledTimes(1)
   })
 })

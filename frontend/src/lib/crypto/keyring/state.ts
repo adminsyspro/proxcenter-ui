@@ -9,10 +9,11 @@ interface KeyringState {
   pending?: Promise<void>
   /** Why the keys could not be loaded; set only while they cannot. */
   unavailable?: string
+  /** Called once each time the keys become available again. */
+  onAvailable?: Array<() => void>
 }
 
 declare global {
-  // eslint-disable-next-line no-var
   var __pxcKeyring: KeyringState | undefined
 }
 
@@ -30,6 +31,11 @@ export function setKeyring(keys: Map<string, Buffer>, active: string | undefined
 
 export function keyringKey(kid: string): Buffer | undefined {
   return state().keys.get(kid)
+}
+
+/** The pepper this process holds, if any (pepper() falls back to APP_SECRET). */
+export function heldPepper(): string | undefined {
+  return state().pepper
 }
 
 export function heldKids(): string[] {
@@ -59,7 +65,23 @@ export function requestRefresh(): Promise<void> {
 
 /** Records why the keys cannot be loaded, or clears it (undefined). */
 export function setKeyringUnavailable(reason: string | undefined): void {
-  state().unavailable = reason
+  const s = state()
+  const recovered = s.unavailable !== undefined && reason === undefined
+  s.unavailable = reason
+  if (!recovered) return
+  for (const fn of s.onAvailable ?? []) {
+    try {
+      fn()
+    } catch (err) {
+      console.error('[keyring] listener failed:', (err as Error).message)
+    }
+  }
+}
+
+/** Runs fn each time the keys become available again (after a recovery). */
+export function onKeyringAvailable(fn: () => void): void {
+  const s = state()
+  s.onAvailable = [...(s.onAvailable ?? []), fn]
 }
 
 /** True while the keys cannot be loaded (KEK missing or unreachable). */

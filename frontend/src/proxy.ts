@@ -320,7 +320,9 @@ export async function proxy(request: NextRequest) {
   // === HA VIP REDIRECT ===
   // Loop guard: the VIP host itself and every exempt host pass through, so
   // a redirected request can never be redirected again (Ch2 regression I1).
-  if (HA_ENABLED && !HA_REDIRECT_DISABLED && VIP) {
+  // Not while the keys are unavailable: every orchestrator then stops, the
+  // VIP goes with them, and a node address serves the recovery itself.
+  if (HA_ENABLED && !HA_REDIRECT_DISABLED && VIP && !keyringUnavailable()) {
     const rawHost = request.headers.get('host') || ''
     const host = rawHost.replace(/:\d+$/, '').toLowerCase()
 

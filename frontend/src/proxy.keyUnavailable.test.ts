@@ -61,3 +61,37 @@ describe('proxy while the keyring is unavailable', () => {
     expect(res.status).not.toBe(503)
   })
 })
+
+// In HA the virtual IP follows a healthy orchestrator, and every orchestrator
+// stops while the keys are unavailable: the VIP is gone, so a node address
+// must serve the recovery itself instead of sending it to the VIP.
+describe('in HA, while the keyring is unavailable', () => {
+  const nodeGet = async (path: string) => {
+    vi.resetModules()
+    vi.stubEnv('HA_ENABLED', 'true')
+    vi.stubEnv('VIP', '192.0.2.100')
+    vi.stubEnv('NEXTAUTH_SECRET', 'test-secret')
+    const { proxy: haProxy } = await import('./proxy')
+    return haProxy(new NextRequest(`https://192.0.2.101${path}`, { headers: { host: '192.0.2.101' } }))
+  }
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it.each(['/key-unavailable', '/login', '/api/auth/session', '/api/v1/settings/encryption/recover'])('serves %s on the node address', async path => {
+    const res = await nodeGet(path)
+    expect(res.headers.get('location') ?? '').not.toContain('192.0.2.100')
+  })
+
+  it('sends a page to the state page of the same node', async () => {
+    const res = await nodeGet('/home')
+    expect(res.headers.get('location')).toBe('https://192.0.2.101/key-unavailable')
+  })
+
+  it('control: once the keys are back, the node sends pages to the VIP again', async () => {
+    setKeyringUnavailable(undefined)
+    const res = await nodeGet('/home')
+    expect(res.headers.get('location')).toContain('192.0.2.100')
+  })
+})

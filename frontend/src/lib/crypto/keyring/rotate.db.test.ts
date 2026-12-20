@@ -145,7 +145,7 @@ describe('keyringStatus', () => {
     const kid = await activeInstall()
     await usage('frontend', 'legacy', 4)
     const status = await keyringStatus()
-    expect(status).toMatchObject({ provider: { kind: 'appsecret', ref: vectors.appsecretKekRef }, activeKid: kid, remaining: { legacy: 4 } })
+    expect(status).toMatchObject({ provider: { kind: 'appsecret', ref: vectors.appsecretKekRef }, activeKid: kid, remaining: { legacy: 4 }, recoveryKey: false })
     expect(status.keys.map(k => k.kid)).toEqual([kid])
     expect(JSON.stringify(status)).not.toMatch(/wrapped|AQEB/)
   })

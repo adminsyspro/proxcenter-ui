@@ -118,15 +118,18 @@ export interface KeyringStatus {
   keys: { kid: string; state: string; createdAt: Date; activatedAt: Date | null; createdBy: string | null }[]
   remaining: Record<string, number>
   holders: { role: string; node: string; seenAt: Date; kids: string[]; writesV2: boolean }[]
+  /** A recovery key escrows the keys (its private half is never stored). */
+  recoveryKey: boolean
 }
 
 /** What the status card shows: no wrapped value, no key material. */
 export async function keyringStatus(): Promise<KeyringStatus> {
   const { current } = resolveKekProviders()
-  const [keys, usage, holders] = await Promise.all([
+  const [keys, usage, holders, recovery] = await Promise.all([
     prisma.encryptionKey.findMany({ where: { purpose: 'dek', state: { not: 'retired' } }, orderBy: { createdAt: 'asc' } }),
     prisma.encryptionKeyUsage.findMany(),
     prisma.encryptionKeyHolder.findMany({ where: { seenAt: { gte: new Date(Date.now() - LIVE_MS) } }, orderBy: [{ role: 'asc' }, { node: 'asc' }] }),
+    prisma.encryptionKey.count({ where: { purpose: 'recovery-public' } }),
   ])
   const remaining: Record<string, number> = {}
   for (const u of usage) remaining[u.kid] = (remaining[u.kid] ?? 0) + u.remaining
@@ -136,5 +139,6 @@ export async function keyringStatus(): Promise<KeyringStatus> {
     keys: keys.map(k => ({ kid: k.kid, state: k.state, createdAt: k.createdAt, activatedAt: k.activatedAt, createdBy: k.createdBy })),
     remaining,
     holders: holders.map(h => ({ role: h.role, node: h.node, seenAt: h.seenAt, kids: h.kids, writesV2: h.writesV2 })),
+    recoveryKey: recovery > 0,
   }
 }

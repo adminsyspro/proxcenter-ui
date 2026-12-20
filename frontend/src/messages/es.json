@@ -5530,6 +5530,7 @@
         "sflowOpen": "Aún no hay ningún colector sFlow guardado en Flujos de red, así que la regla admite cualquier dirección: los primeros 128 bytes de los paquetes muestreados de los invitados podrían salir del clúster. Configure sFlow una vez y luego regenere este archivo para fijar el colector.",
         "cephInstall": "Instala los paquetes de Ceph desde un repositorio de Proxmox y escribe su fuente de apt: una clave robada podría instalarlos en un nodo que no debe ejecutar Ceph.",
         "cephOsdCreate": "Crear un OSD borra el disco que se le indica: una clave robada podría borrar cualquier disco sin uso del nodo.",
+        "greenRapl": "Lee como root los contadores de energía de la CPU, que el kernel reserva a root desde CVE-2020-8694 (PLATYPUS): una clave robada podría muestrear el consumo del nodo para atacar su criptografía. Sin esta regla, las cifras de Green IT siguen siendo estimadas.",
         "cephOsdDestroy": "Destruir un OSD lo retira del clúster con sus datos: una clave robada podría retirar OSD, hasta perder datos cuando quedan menos copias que min_size."
       },
       "allowlist": {
@@ -7177,6 +7178,7 @@
     "basicAnalysis": "Análisis básico",
     "stopped": "detenidas",
     "estimationsBasedOnInfra": "Estimaciones basadas en tu infraestructura",
+    "greenMeasuredNodes": "CPU y memoria medidas en {measured}/{total} nodos (RAPL), todo lo demás estimado",
     "energyCost": "Coste energético",
     "optimizeScore": "Optimiza tu puntuación consolidando VMs infrautilizadas",
     "greenNotConfiguredTitle": "Configura tus métricas Green IT",

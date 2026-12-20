@@ -8,6 +8,7 @@ import { groupFlagCommand, okToStopCommand } from '@/lib/ceph/nodeNoout'
 import { installArgv, osdCreateArgv, osdDestroyArgv } from '@/lib/ceph/pvecephCommands'
 import { CONFIG_STAMPS_COMMAND } from '@/lib/changes/configStamps'
 import { buildSSHAuditCommand } from '@/lib/compliance/ssh-checks'
+import { RAPL_COMMAND } from '@/lib/green/rapl'
 import { buildSFlowConfigureCommand } from '@/lib/sflow/configure'
 import { judgeNodeCommand } from '@/lib/ssh/barrier'
 import { guestUnlockCommand, haMaintenanceCommand, REBOOT_COMMAND, screenshotCommand, upgradeStartCommand, upgradeStatusCommand } from '@/lib/ssh/nodeCommands'
@@ -72,6 +73,7 @@ function passes(op: SshOp, line: string): boolean {
 }
 
 const ACCEPTED: [SshOp, string][] = [
+  ['node.power', RAPL_COMMAND],
   ['guest.unlock', guestUnlockCommand('qemu', '100')],
   ['guest.unlock', guestUnlockCommand('lxc', '999999999')],
   ['guest.screenshot', screenshotCommand('4321')],
@@ -130,6 +132,9 @@ const REFUSED: [SshOp, string][] = [
   ['connection.sudo-check', buildSudoCheckCommand([]).replace('\npxc_r', "\npxc_r 'a' ; id ; \npxc_r")],
   ['vdc.reachability', buildPingCommand(["10.0.0.1'; id; '"])],
   ['node.sensors', 'cat /etc/shadow'],
+  ['node.power', `${RAPL_COMMAND}; id`],
+  ['node.power', RAPL_COMMAND.replaceAll('/proc/uptime', '/etc/shadow')],
+  ['node.power', RAPL_COMMAND.replace('intel-rapl:*', 'intel-rapl:*/../../../../etc')],
   ['connection.test', 'hostname; id'],
   ['changes.config-stamps', `${CONFIG_STAMPS_COMMAND}; id`],
   ['changes.config-stamps', CONFIG_STAMPS_COMMAND.replace('/etc/pve/nodes', '/etc/pve/priv')],

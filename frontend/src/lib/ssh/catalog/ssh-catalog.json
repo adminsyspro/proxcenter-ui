@@ -9,6 +9,14 @@
     }
    ]
   },
+  "node.power": {
+   "shapes": [
+    {
+     "name": "rapl",
+     "pattern": "(?:sudo -n )?grep -H \\. \\/proc\\/uptime \\/sys\\/class\\/powercap\\/intel-rapl:\\*\\/name \\/sys\\/class\\/powercap\\/intel-rapl:\\*\\/energy_uj \\/sys\\/class\\/powercap\\/intel-rapl:\\*\\/max_energy_range_uj 2>\\/dev\\/null; sleep 1; (?:sudo -n )?grep -H \\. \\/proc\\/uptime \\/sys\\/class\\/powercap\\/intel-rapl:\\*\\/name \\/sys\\/class\\/powercap\\/intel-rapl:\\*\\/energy_uj \\/sys\\/class\\/powercap\\/intel-rapl:\\*\\/max_energy_range_uj 2>\\/dev\\/null; true"
+    }
+   ]
+  },
   "node.tool-check": {
    "shapes": [
     {

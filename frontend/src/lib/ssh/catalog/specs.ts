@@ -11,6 +11,7 @@ import { detachedLogCommand, detachedRunCommand, INSTALL_RUNNING_COMMAND, sudoCh
 import { CEPH_GROUP_FLAGS, groupFlagCommand, okToStopCommand } from '@/lib/ceph/nodeNoout'
 import { CONFIG_STAMPS_COMMAND } from '@/lib/changes/configStamps'
 import { buildSSHAuditCommand } from '@/lib/compliance/ssh-checks'
+import { RAPL_COMMAND } from '@/lib/green/rapl'
 import { buildSFlowConfigureCommand, SFLOW_PROBE_COMMAND } from '@/lib/sflow/configure'
 import { GUEST_MACS_COMMAND } from '@/lib/sflow/guestMacs'
 import { IP_LINK_LIST, OVS_LIST_BRIDGES, OVS_SFLOW_SETTINGS, OVS_VERSION, OVS_WHICH_AND_LIST } from '@/lib/sflow/probeCommands'
@@ -122,6 +123,7 @@ function sudoCheck(): Shape {
 export function exactSpecs(): Record<ExactOp, Shape[]> {
   return {
     'node.sensors': [shape('hwmon', literal(HWMON_COMMAND))],
+    'node.power': [shape('rapl', fromSample(RAPL_COMMAND))],
     'node.tool-check': [shape('which-sshfs', literal(SSHFS_CHECK_COMMAND))],
     'node.ha-maintenance': [true, false].map(e => shape(e ? 'enable' : 'disable', fromSample(haMaintenanceCommand(e, NODE), { [NODE]: 'node' }))),
     'node.upgrade': [true, false].map(r => shape(r ? 'auto-reboot' : 'no-reboot', fromSample(upgradeStartCommand(r)))),

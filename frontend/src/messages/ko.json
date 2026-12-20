@@ -5530,6 +5530,7 @@
         "sflowOpen": "네트워크 플로우에 저장된 sFlow 수집기가 아직 없어 규칙이 모든 주소를 허용합니다. 샘플링된 게스트 패킷의 처음 128바이트가 클러스터 밖으로 나갈 수 있습니다. sFlow를 한 번 구성한 뒤 이 파일을 다시 생성하여 수집기를 고정하십시오.",
         "cephInstall": "Proxmox 저장소에서 Ceph 패키지를 설치하고 apt 소스를 기록합니다. 도난된 키로 Ceph를 실행하면 안 되는 노드에 설치할 수 있습니다.",
         "cephOsdCreate": "OSD를 만들면 지정한 디스크가 지워집니다. 도난된 키로 노드의 사용하지 않는 디스크를 모두 지울 수 있습니다.",
+        "greenRapl": "CVE-2020-8694(PLATYPUS) 이후 커널이 root 외 계정에 막아 둔 CPU 에너지 카운터를 root로 읽습니다. 키가 탈취되면 노드의 전력을 샘플링해 암호화를 공격할 수 있습니다. 이 규칙을 빼면 Green IT 수치는 추정치로 유지됩니다.",
         "cephOsdDestroy": "OSD를 삭제하면 데이터와 함께 클러스터에서 제거됩니다. 도난된 키로 OSD를 제거할 수 있으며, 남은 복제본이 min_size보다 적어지면 데이터가 손실됩니다."
       },
       "allowlist": {
@@ -7177,6 +7178,7 @@
     "basicAnalysis": "기본 분석",
     "stopped": "중지됨",
     "estimationsBasedOnInfra": "인프라를 기반으로 한 추정치",
+    "greenMeasuredNodes": "{measured}/{total}개 노드에서 CPU와 메모리를 측정(RAPL), 나머지는 모두 추정치",
     "energyCost": "에너지 비용",
     "optimizeScore": "활용도가 낮은 VM을 통합하여 점수를 최적화하세요",
     "greenNotConfiguredTitle": "Green IT 지표를 구성하세요",

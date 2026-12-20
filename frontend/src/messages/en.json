@@ -5530,6 +5530,7 @@
         "sflowOpen": "No sFlow collector is saved in Network Flows yet, so the rule admits any address: the first 128 bytes of the sampled guest packets could leave the cluster. Configure sFlow once, then regenerate this file to pin the collector.",
         "cephInstall": "Installs the Ceph packages from a Proxmox repository and writes its apt source: a stolen key could install them on a node that should not run Ceph.",
         "cephOsdCreate": "Creating an OSD wipes the disk it is given: a stolen key could erase any unused disk of the node.",
+        "greenRapl": "Reads the CPU energy counters as root, which the kernel keeps from other accounts since CVE-2020-8694 (PLATYPUS): a stolen key could sample the power of the node to attack its cryptography. Leave the rule out to keep the Green IT figures estimated.",
         "cephOsdDestroy": "Destroying an OSD removes it and its data from the cluster: a stolen key could take OSDs away, down to data loss once fewer copies remain than min_size."
       },
       "allowlist": {
@@ -7177,6 +7178,7 @@
     "basicAnalysis": "Basic analysis",
     "stopped": "stopped",
     "estimationsBasedOnInfra": "Estimations based on your infrastructure",
+    "greenMeasuredNodes": "CPU and memory measured on {measured}/{total} nodes (RAPL), everything else estimated",
     "energyCost": "Energy Cost",
     "optimizeScore": "Optimize your score by consolidating underutilized VMs",
     "greenNotConfiguredTitle": "Configure your Green IT metrics",

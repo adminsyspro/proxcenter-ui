@@ -8,6 +8,15 @@ import { useSelectionGuard } from '@/hooks/useSelectionGuard'
 /* Types                                                               */
 /* ------------------------------------------------------------------ */
 
+/** #1596: the encrypted part of the notes, as the notes route gives it. */
+export interface SecureNotesState {
+  hasSecret: boolean
+  secret: string | null
+  secureAllowed: boolean
+}
+
+const NO_SECURE_NOTES: SecureNotesState = { hasSecret: false, secret: null, secureAllowed: false }
+
 interface UseNotesParams {
   selection: InventorySelection | null
   detailTab: number
@@ -25,6 +34,7 @@ export function useNotes({ selection, detailTab, t }: UseNotesParams) {
   const [notesError, setNotesError] = useState<string | null>(null)
   const [notesEditing, setNotesEditing] = useState(false)
   const [notesLoaded, setNotesLoaded] = useState(false)
+  const [secureNotes, setSecureNotes] = useState<SecureNotesState>(NO_SECURE_NOTES)
 
   // Requests are bound to the guest they were started for (see resetNotes).
   const guard = useSelectionGuard(selection?.id)
@@ -56,6 +66,11 @@ export function useNotes({ selection, detailTab, t }: UseNotesParams) {
         setNotesError(json.error)
       } else {
         setVmNotes(json.data?.content || '')
+        setSecureNotes({
+          hasSecret: json.data?.hasSecret === true,
+          secret: typeof json.data?.secret === 'string' ? json.data.secret : null,
+          secureAllowed: json.data?.secureAllowed === true,
+        })
         setNotesLoaded(true)
       }
     } catch (e: any) {
@@ -114,6 +129,7 @@ export function useNotes({ selection, detailTab, t }: UseNotesParams) {
   const resetNotes = useCallback(() => {
     setNotesLoaded(false)
     setVmNotes('')
+    setSecureNotes(NO_SECURE_NOTES)
     setNotesError(null)
     setNotesEditing(false)
     // The previous guest's load (if any) is abandoned by the guard and never
@@ -134,5 +150,6 @@ export function useNotes({ selection, detailTab, t }: UseNotesParams) {
     loadNotes,
     saveNotes,
     resetNotes,
+    secureNotes,
   }
 }

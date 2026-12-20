@@ -10,6 +10,7 @@ const { signOutMock } = vi.hoisted(() => ({ signOutMock: vi.fn() }))
 vi.mock('next-auth/react', () => ({ signOut: signOutMock }))
 
 import { federatedSignOut } from './federatedSignOut'
+import { keyFor, rememberKey } from '@/lib/secureNotes/session'
 
 function stubLocation() {
   const location = { href: '' }
@@ -26,6 +27,17 @@ beforeEach(() => {
 })
 
 describe('federatedSignOut', () => {
+  // #1596: the next person on this tab must not find the secure notes unlocked.
+  it('forgets the secure notes keys unlocked in this tab', async () => {
+    stubLocation()
+    vi.stubGlobal('fetch', respond({ url: null }))
+    rememberKey({ fingerprint: 'aaaaaaaaaaaaaaaa', key: {} as CryptoKey, proofHash: '', salt: '', iterations: 0 })
+
+    await federatedSignOut('/login')
+
+    expect(keyFor('aaaaaaaaaaaaaaaa')).toBeNull()
+  })
+
   it('clears the cookie then hands the browser to the provider', async () => {
     // redirect:false, otherwise NextAuth navigates away before we reach the IdP
     // and the provider session survives — the bug this helper exists to fix.

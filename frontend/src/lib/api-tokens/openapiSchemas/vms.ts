@@ -188,7 +188,12 @@ export const VM_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
   VmNotesUpdateRequest: {
     type: "object",
     required: ["content"],
-    properties: { content: { type: "string" } },
+    properties: {
+      content: {
+        type: "string",
+        description: "The public notes. An encrypted secure notes block already on the guest is kept; the whole description may not exceed the 8192 characters Proxmox allows",
+      },
+    },
   },
   VmSnapshotCreateRequest: {
     type: "object",
@@ -409,7 +414,12 @@ export const VM_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
       warnings: STRINGS,
     },
   },
-  VmNotesResponse: dataObject({ content: { type: "string" } }),
+  VmNotesResponse: dataObject({
+    content: { type: "string", description: "The public notes. An encrypted secure notes block (#1596) is never part of it" },
+    hasSecret: { type: "boolean", description: "The description also carries an encrypted secure notes block" },
+    secret: { type: ["string", "null"], description: "Always null for an API token: secure notes are read in a browser session with the tenant passphrase" },
+    secureAllowed: { type: "boolean", description: "Always false for an API token" },
+  }),
   VmNotesUpdateResponse: dataObject({ success: { type: "boolean" }, content: { type: "string" } }),
   VmSnapshotsResponse: dataObject({
     snapshots: {

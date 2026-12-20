@@ -1175,6 +1175,17 @@ describe('fetchDetails: disk format on the Hardware tab', () => {
     vi.unstubAllGlobals()
   })
 
+  // #1596: the Options tab shows and edits the public notes only; the
+  // config route puts the encrypted block back on save.
+  it('leaves the secure notes block out of the description', async () => {
+    const block = '<!-- pxc-secure:v1:0123456789abcdef:AAAAAAAAAAAAAAAAAAAAAA:210000:BBBBBBBBBBBBBBBB:Q2lwaGVydGV4dA -->'
+    stubFetch({ name: 'vm500', description: `Public notes\n\n${block}` })
+
+    const payload = await fetchDetails({ type: 'vm', id: 'conn1:pve1:qemu:500' } as any)
+
+    expect(payload?.description).toBe('Public notes')
+  })
+
   it('labels a qcow2 volume qcow2, not raw', async () => {
     stubFetch({ name: 'vm500', scsi0: 'FC-LAB01:vm-500-disk-0.qcow2,size=10G' })
 

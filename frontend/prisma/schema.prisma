@@ -797,9 +797,30 @@ model Tenant {
   catalogGrants  CatalogGrant[]
   rolePublications RbacRolePublication[]
   oidcConnection OidcConfig?
+  secureNotesKey SecureNotesKey?
 
   @@index([slug])
   @@map("tenants")
+}
+
+// Secure notes (issue #1596): the tenant's passphrase never reaches the
+// server. The browser derives the key; this row only lets it check a typed
+// passphrase (SHA-256 of the derived proof) and reuse the tenant's salt.
+// The notes themselves live in each guest's Proxmox description.
+// previousKeys: the keys in use before each passphrase change, each wrapped
+// by the browser with the current key ([{ fingerprint, wrappedKey }]), so
+// the current passphrase still opens the notes written under an earlier one.
+model SecureNotesKey {
+  tenantId     String   @id @map("tenant_id")
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  salt         String
+  iterations   Int
+  proofHash    String   @map("proof_hash")
+  previousKeys Json     @default("[]") @map("previous_keys")
+  createdBy    String?  @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("secure_notes_keys")
 }
 
 model UserTenant {

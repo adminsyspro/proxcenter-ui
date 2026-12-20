@@ -1,0 +1,17 @@
+{
+  "description": "Envelope encryption vectors (roadmap#311). Canonical copy in the ui repo; the backend keeps an identical copy checked by sha256.",
+  "appSecret": "proxcenter-test-app-secret",
+  "kekInfo": "proxcenter/kek/appsecret/v1",
+  "derivedKekHex": "96313c4145212e4f3948bced788e15c8617d953834e1324ed859a9beb697f5fe",
+  "appsecretKekRef": "appsecret:v1",
+  "dekHex": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+  "wrappedDek": "AQEBAQEBAQEBAQEB.a9Y/UEec4h2COX2fT/FAGg==.taPhTb8Jh0LAiJiGdumQFyW/4cSdyCXFzXr1KzJodnk=",
+  "pepper": "pepper-value-of-the-test-install",
+  "wrappedPepper": "AgICAgICAgICAgIC.4rkmjIR+Wrsnq8bkmNSPGQ==.9hUMRSdyX2RSVJ++kamrT4RDKTrUzv1dGAhM5J8BdEw=",
+  "kid": "0a1b2c3d",
+  "plaintext": "pve-token-secret-1234",
+  "v2Ciphertext": "v2:0a1b2c3d:AwMDAwMDAwMDAwMD.D9ejYK2h00dZPz8yFU03TQ==.JF33dFrTFeVHSRQLXNwyKcmY8elF",
+  "legacyCiphertext": "BAQEBAQEBAQEBAQE.8oDuIuv29w2pCMGuqeLIpw==.v3lDS1IV4vD5ENbLTunoOrNh7j2u",
+  "fileKekHex": "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100",
+  "fileKekRef": "file:5df404c2"
+}

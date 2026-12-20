@@ -81,3 +81,10 @@ describe('encryptSecret / decryptSecret', () => {
     expect(() => decryptSecret(parts.join('.'))).toThrow()
   })
 })
+
+describe('decryptSecret on the data-key format', () => {
+  it('names the key it does not hold, never the value', () => {
+    const sealed = 'v2:0a1b2c3d:AwMDAwMDAwMDAwMD.D9ejYK2h00dZPz8yFU03TQ==.JF33dFrTFeVHSRQLXNwyKcmY8elF'
+    expect(() => decryptSecret(sealed)).toThrow('unknown key 0a1b2c3d')
+  })
+})

@@ -1,0 +1,70 @@
+// Loads the keyring of the frontend from encryption_keys (roadmap#311):
+// every key that is not retired, unwrapped with the install's KEK. Runs at
+// startup before anything decrypts, then every 30 s, which also tells the
+// other processes which keys this one holds.
+import { randomUUID } from 'node:crypto'
+import os from 'node:os'
+
+import { prisma } from '@/lib/db/prisma'
+
+import { resolveKekProvider } from './kek'
+import { heldKids, requestRefresh, setKeyring, setRefresher } from './state'
+
+export { activeKid, keyringKey, pepper, requestRefresh } from './state'
+
+const HEARTBEAT_MS = 30_000
+/** A holder row not refreshed for this long belongs to a process that is gone. */
+const HOLDER_FORGET_MS = 24 * 60 * 60 * 1000
+const BOOT_ID = randomUUID()
+
+export function keyringProcessId(): string {
+  return `frontend:${os.hostname()}:${BOOT_ID}`
+}
+
+export async function loadKeyring(): Promise<void> {
+  setRefresher(loadKeyring)
+  const provider = resolveKekProvider()
+  const rows = await prisma.encryptionKey.findMany({ where: { state: { not: 'retired' } } })
+  const keys = new Map<string, Buffer>()
+  let active: string | undefined
+  let pepperValue: string | undefined
+  for (const row of rows) {
+    if (row.kekRef !== provider.ref) {
+      console.warn(`[keyring] key ${row.kid} is wrapped by ${row.kekRef}, not by the configured ${provider.ref}: skipped`)
+      continue
+    }
+    let clear: Buffer
+    try {
+      clear = await provider.unwrap(row.wrapped)
+    } catch {
+      console.error(`[keyring] key ${row.kid} cannot be unwrapped by ${provider.ref}: skipped`)
+      continue
+    }
+    if (row.purpose === 'pepper') pepperValue = clear.toString('utf8')
+    else if (row.purpose === 'dek') {
+      keys.set(row.kid, clear)
+      if (row.state === 'active') active = row.kid
+    }
+  }
+  setKeyring(keys, active, pepperValue)
+}
+
+export async function writeHeartbeat(): Promise<void> {
+  const now = new Date()
+  const data = { role: 'frontend', node: os.hostname(), kids: heldKids(), writesV2: false, seenAt: now }
+  await prisma.encryptionKeyHolder.upsert({ where: { processId: keyringProcessId() }, create: { processId: keyringProcessId(), ...data }, update: data })
+  await prisma.encryptionKeyHolder.deleteMany({ where: { seenAt: { lt: new Date(now.getTime() - HOLDER_FORGET_MS) } } })
+}
+
+export function startKeyringHeartbeat(): void {
+  const beat = async () => {
+    try {
+      await requestRefresh()
+      await writeHeartbeat()
+    } catch (err) {
+      console.error('[keyring] refresh failed:', (err as Error).message)
+    }
+  }
+  void beat()
+  setInterval(beat, HEARTBEAT_MS).unref()
+}

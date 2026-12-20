@@ -29,6 +29,7 @@ import { startCatalogRefresher } from '@/lib/templates/catalogRefresher'
 import { isCatalogAutoUpdateEnabled } from '@/lib/templates/catalogStore'
 import { startVdcUsageSampler } from '@/lib/vdc/usageHistory/sampler'
 import { startGpuUsageSampler } from '@/lib/gpu/billing/sampler'
+import { loadKeyring, startKeyringHeartbeat } from '@/lib/crypto/keyring/keyring'
 import { startTlsListener } from '@/lib/tls/bootstrap'
 import { startTlsReconciler } from '@/lib/tls/reconciler'
 
@@ -42,6 +43,16 @@ export async function registerNode(): Promise<void> {
   globalThis.__proxcenterTrustedProxies = getTrustedProxies
 
   if (process.env.DEMO_MODE === 'true') return
+
+  // The data keys must be in memory before anything decrypts (the PBS
+  // secret sealing below, the TLS key, every connection). A failure keeps
+  // the boot going on the legacy key; the heartbeat retries every 30 s.
+  try {
+    await loadKeyring()
+  } catch (err) {
+    console.error('[startup] keyring load failed:', (err as Error).message)
+  }
+  startKeyringHeartbeat()
 
   try {
     const root = path.join(process.cwd(), 'data', 'uploads')

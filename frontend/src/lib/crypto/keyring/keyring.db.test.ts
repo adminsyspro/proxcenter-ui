@@ -1,0 +1,86 @@
+/**
+ * The frontend keyring against the migrated schema: unwraps the stored keys
+ * with the install's KEK, serves them to decryptSecret, refreshes on a key it
+ * does not know yet, and says which keys it holds.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { prismaTest, truncate } from '../../../__tests__/setup/prisma-test'
+
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+
+const vectors = (await import('./testdata/kek-vectors.json')).default
+const { loadKeyring, requestRefresh, activeKid, pepper, writeHeartbeat, keyringProcessId } = await import('./keyring')
+const { decryptSecret } = await import('../secret')
+
+const DEK_ROW = { kid: vectors.kid, purpose: 'dek', wrapped: vectors.wrappedDek, kekRef: vectors.appsecretKekRef, state: 'active' }
+
+beforeEach(async () => {
+  vi.stubEnv('APP_SECRET', vectors.appSecret)
+  await truncate(['encryption_keys', 'encryption_key_holders'])
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+describe('frontend keyring', () => {
+  it('reads a value sealed under a stored data key', async () => {
+    await prismaTest.encryptionKey.create({ data: DEK_ROW })
+    await loadKeyring()
+    expect(activeKid()).toBe(vectors.kid)
+    expect(decryptSecret(vectors.v2Ciphertext)).toBe(vectors.plaintext)
+  })
+
+  it('still reads legacy values with APP_SECRET', async () => {
+    await loadKeyring()
+    expect(decryptSecret(vectors.legacyCiphertext)).toBe(vectors.plaintext)
+  })
+
+  it('ignores retired keys', async () => {
+    await prismaTest.encryptionKey.create({ data: { ...DEK_ROW, state: 'retired' } })
+    await loadKeyring()
+    expect(activeKid()).toBeUndefined()
+    expect(() => decryptSecret(vectors.v2Ciphertext)).toThrow(`unknown key ${vectors.kid}`)
+  })
+
+  it('refreshes on a key it does not know, then reads it', async () => {
+    await loadKeyring()
+    await prismaTest.encryptionKey.create({ data: DEK_ROW })
+    expect(() => decryptSecret(vectors.v2Ciphertext)).toThrow(`unknown key ${vectors.kid}`)
+    await requestRefresh()
+    expect(decryptSecret(vectors.v2Ciphertext)).toBe(vectors.plaintext)
+  })
+
+  it('skips a key wrapped by another KEK without failing the others', async () => {
+    await prismaTest.encryptionKey.create({ data: DEK_ROW })
+    await prismaTest.encryptionKey.create({ data: { ...DEK_ROW, kid: '0f0f0f0f', state: 'retiring', kekRef: 'file:deadbeef' } })
+    await loadKeyring()
+    expect(decryptSecret(vectors.v2Ciphertext)).toBe(vectors.plaintext)
+  })
+
+  it('takes the stored pepper, else APP_SECRET', async () => {
+    await loadKeyring()
+    expect(pepper()).toBe(vectors.appSecret)
+    await prismaTest.encryptionKey.create({ data: { kid: 'pepper', purpose: 'pepper', wrapped: vectors.wrappedPepper, kekRef: vectors.appsecretKekRef, state: 'active' } })
+    await loadKeyring()
+    expect(pepper()).toBe(vectors.pepper)
+  })
+
+  it('says which keys it holds, and that it does not write the new format yet', async () => {
+    await prismaTest.encryptionKey.create({ data: DEK_ROW })
+    await loadKeyring()
+    await writeHeartbeat()
+    const row = await prismaTest.encryptionKeyHolder.findUnique({ where: { processId: keyringProcessId() } })
+    expect(row).toMatchObject({ role: 'frontend', kids: [vectors.kid], writesV2: false })
+  })
+
+  it('forgets processes not seen for a day', async () => {
+    await prismaTest.encryptionKeyHolder.create({
+      data: { processId: 'frontend:gone:boot', role: 'frontend', node: 'gone', kids: [], writesV2: false, seenAt: new Date(Date.now() - 25 * 3600_000) },
+    })
+    await loadKeyring()
+    await writeHeartbeat()
+    expect(await prismaTest.encryptionKeyHolder.count({ where: { processId: 'frontend:gone:boot' } })).toBe(0)
+  })
+})

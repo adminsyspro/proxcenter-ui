@@ -14,7 +14,7 @@ import { databaseSchema, prisma } from '@/lib/db/prisma'
 import { decryptSecret, encryptSecret } from '../secret'
 import { isSealedSecret, parseSealed, SEALED_VALUE_SOURCE } from './format'
 import { EXTRA_SEALED_COLUMNS, scannedTables, type SealedColumn } from './registry'
-import { activeKid, heldKids } from './state'
+import { activeKid, heldKids, keyringKey } from './state'
 
 const SIDE = 'frontend'
 export const LEGACY = 'legacy'
@@ -103,6 +103,11 @@ function reseal(value: string, target: Target, active: string, budget: { left: n
   const next = value.replace(new RegExp(SEALED_VALUE_SOURCE, 'g'), match => {
     const sealed = parseSealed(match)
     if (sealed?.version === 'v2' && sealed.kid === active) return match
+    if (sealed?.version === 'v2' && !keyringKey(sealed.kid)) {
+      // No key of this install opens it, now or later.
+      tally.add(UNREADABLE)
+      return match
+    }
     return move(match, sealed?.version === 'v2' ? sealed.kid : LEGACY)
   })
   return { next, moved }

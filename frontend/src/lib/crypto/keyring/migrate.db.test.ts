@@ -94,6 +94,7 @@ describe('migrateOnce', () => {
     const result = await migrateOnce()
     expect(result.resealed).toBe(0)
     expect(result.remaining.unreadable).toBe(1)
+    expect((await migrateOnce(0)).remaining).toMatchObject({ unreadable: 1 })
     expect((await prismaTest.connection.findUniqueOrThrow({ where: { id: 'c-foreign' } })).apiTokenEnc).toBe(foreign)
   })
 

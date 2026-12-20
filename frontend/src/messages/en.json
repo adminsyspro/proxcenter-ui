@@ -21701,5 +21701,10 @@
     "lockTooltipAuthority": "Certificate verified: cluster authority",
     "lockTooltipCertificate": "Certificate verified: exact certificate",
     "lockTooltipSystem": "Certificate verified with the system authorities"
+  },
+  "keyUnavailable": {
+    "title": "Encryption keys unavailable",
+    "body": "ProxCenter cannot load the key that protects its stored credentials. An administrator must check the key provider settings and the service log, then restart ProxCenter.",
+    "retry": "Try again"
   }
 }

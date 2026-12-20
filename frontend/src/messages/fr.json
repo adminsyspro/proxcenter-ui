@@ -21701,5 +21701,10 @@
     "lockTooltipAuthority": "Certificat vérifié : autorité du cluster",
     "lockTooltipCertificate": "Certificat vérifié : certificat exact",
     "lockTooltipSystem": "Certificat vérifié avec les autorités du système"
+  },
+  "keyUnavailable": {
+    "title": "Clés de chiffrement indisponibles",
+    "body": "ProxCenter ne peut pas charger la clé qui protège les identifiants qu'il conserve. Un administrateur doit vérifier les réglages du fournisseur de clé et le journal du service, puis redémarrer ProxCenter.",
+    "retry": "Réessayer"
   }
 }

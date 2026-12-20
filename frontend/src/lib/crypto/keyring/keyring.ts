@@ -8,7 +8,7 @@ import os from 'node:os'
 import { prisma } from '@/lib/db/prisma'
 
 import { resolveKekProvider } from './kek'
-import { heldKids, requestRefresh, setKeyring, setRefresher } from './state'
+import { heldKids, requestRefresh, setKeyring, setKeyringUnavailable, setRefresher } from './state'
 
 export { activeKid, keyringKey, pepper, requestRefresh } from './state'
 
@@ -23,6 +23,16 @@ export function keyringProcessId(): string {
 
 export async function loadKeyring(): Promise<void> {
   setRefresher(loadKeyring)
+  try {
+    await loadKeys()
+    setKeyringUnavailable(undefined)
+  } catch (err) {
+    setKeyringUnavailable((err as Error).message)
+    throw err
+  }
+}
+
+async function loadKeys(): Promise<void> {
   const provider = resolveKekProvider()
   const rows = await prisma.encryptionKey.findMany({ where: { state: { not: 'retired' } } })
   const keys = new Map<string, Buffer>()

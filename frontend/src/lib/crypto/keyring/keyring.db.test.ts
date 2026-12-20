@@ -11,6 +11,7 @@ vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
 
 const vectors = (await import('./testdata/kek-vectors.json')).default
 const { loadKeyring, requestRefresh, activeKid, pepper, writeHeartbeat, keyringProcessId } = await import('./keyring')
+const { keyringUnavailable } = await import('./state')
 const { decryptSecret } = await import('../secret')
 
 const DEK_ROW = { kid: vectors.kid, purpose: 'dek', wrapped: vectors.wrappedDek, kekRef: vectors.appsecretKekRef, state: 'active' }
@@ -82,5 +83,15 @@ describe('frontend keyring', () => {
     await loadKeyring()
     await writeHeartbeat()
     expect(await prismaTest.encryptionKeyHolder.count({ where: { processId: 'frontend:gone:boot' } })).toBe(0)
+  })
+
+  it('marks the keyring unavailable when the KEK cannot be read, and clears it once it can', async () => {
+    vi.stubEnv('PROXCENTER_KEK_PROVIDER', 'file')
+    vi.stubEnv('PROXCENTER_KEK_FILE', '/nonexistent/kek')
+    await expect(loadKeyring()).rejects.toThrow()
+    expect(keyringUnavailable()).toBe(true)
+    vi.stubEnv('PROXCENTER_KEK_PROVIDER', 'appsecret')
+    await loadKeyring()
+    expect(keyringUnavailable()).toBe(false)
   })
 })

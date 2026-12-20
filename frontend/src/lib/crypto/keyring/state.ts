@@ -7,6 +7,8 @@ interface KeyringState {
   pepper?: string
   refresh?: () => Promise<void>
   pending?: Promise<void>
+  /** Why the keys could not be loaded; set only while they cannot. */
+  unavailable?: string
 }
 
 declare global {
@@ -53,4 +55,14 @@ export function requestRefresh(): Promise<void> {
   if (!s.refresh) return Promise.resolve()
   s.pending ??= s.refresh().finally(() => { s.pending = undefined })
   return s.pending
+}
+
+/** Records why the keys cannot be loaded, or clears it (undefined). */
+export function setKeyringUnavailable(reason: string | undefined): void {
+  state().unavailable = reason
+}
+
+/** True while the keys cannot be loaded (KEK missing or unreachable). */
+export function keyringUnavailable(): boolean {
+  return state().unavailable !== undefined
 }

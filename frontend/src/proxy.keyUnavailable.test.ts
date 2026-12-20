@@ -1,0 +1,56 @@
+// roadmap#311: when the data keys cannot be loaded (key-encrypting key
+// missing or unreachable), every page shows one explicit state page and
+// every API answers 503, instead of failing on each secret it touches.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { getTokenMock } = vi.hoisted(() => ({ getTokenMock: vi.fn<() => Promise<any>>() }))
+
+vi.mock('next-auth/jwt', () => ({ getToken: getTokenMock }))
+
+import { NextRequest } from 'next/server'
+
+import { setKeyringUnavailable } from '@/lib/crypto/keyring/state'
+
+import { proxy } from './proxy'
+
+const get = (path: string) => proxy(new NextRequest(`http://test.local${path}`))
+
+beforeEach(() => {
+  getTokenMock.mockResolvedValue({ sub: 'u1', id: 'u1' })
+  setKeyringUnavailable('PROXCENTER_KEK_FILE cannot be read')
+})
+
+afterEach(() => {
+  setKeyringUnavailable(undefined)
+})
+
+describe('proxy while the keyring is unavailable', () => {
+  it('answers 503 key_unavailable on an API', async () => {
+    const res = await get('/api/v1/connections')
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({ error: 'key_unavailable' })
+  })
+
+  it('sends pages to the state page', async () => {
+    const res = await get('/home')
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toBe('http://test.local/key-unavailable')
+  })
+
+  it.each(['/api/health', '/api/health/live', '/key-unavailable'])('lets %s through', async path => {
+    const res = await get(path)
+    expect(res.status).not.toBe(503)
+    expect(res.headers.get('location')).toBeNull()
+  })
+
+  it('never names the cause to the client', async () => {
+    const res = await get('/api/v1/connections')
+    expect(JSON.stringify(await res.json())).not.toContain('PROXCENTER_KEK_FILE')
+  })
+
+  it('goes back to normal once the keyring loads', async () => {
+    setKeyringUnavailable(undefined)
+    const res = await get('/api/v1/connections')
+    expect(res.status).not.toBe(503)
+  })
+})

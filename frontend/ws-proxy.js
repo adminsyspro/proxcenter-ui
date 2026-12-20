@@ -71,10 +71,10 @@ const APP_PORT = process.env.PORT || 3000
 const INTERNAL_API_URL = `http://localhost:${APP_PORT}`
 
 // Shared secret used to authenticate ws-proxy against the Next.js
-// /api/internal/* routes. process.env.APP_SECRET is set by the same
-// .env that backs the rest of the app; without it the consume routes
-// return 500 and no proxy session can be established.
-const INTERNAL_SECRET = process.env.APP_SECRET || ''
+// /api/internal/* routes: drawn by start.js at each start (same process).
+// APP_SECRET stands in only when ws-proxy runs on its own in development
+// (lib/internal-auth.ts accepts it only outside production).
+const INTERNAL_SECRET = globalThis.__pxcInternalSecret || process.env.APP_SECRET || ''
 const INTERNAL_HEADERS = {
   'Content-Type': 'application/json',
   'X-Internal-Caller': 'proxcenter-ws-proxy',

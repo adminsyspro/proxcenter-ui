@@ -21701,5 +21701,10 @@
     "lockTooltipAuthority": "Certificado verificado: autoridad del clúster",
     "lockTooltipCertificate": "Certificado verificado: certificado exacto",
     "lockTooltipSystem": "Certificado verificado con las autoridades del sistema"
+  },
+  "keyUnavailable": {
+    "title": "Claves de cifrado no disponibles",
+    "body": "ProxCenter no puede cargar la clave que protege las credenciales que almacena. Un administrador debe revisar la configuración del proveedor de claves y el registro del servicio, y después reiniciar ProxCenter.",
+    "retry": "Reintentar"
   }
 }

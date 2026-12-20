@@ -16,6 +16,7 @@ import { defaultLocale, locales, matchAcceptLanguage } from "@/i18n/config"
 import { allowHeaderForPath, matchPublicApiPath } from "@/lib/api-tokens/allowlist"
 import { sessionCookieName } from "@/lib/auth/cookies"
 import { isPastAbsoluteCap } from "@/lib/auth/durations"
+import { keyringUnavailable } from "@/lib/crypto/keyring/state"
 import { trustedOriginsFromEnv, writeOriginRefusal } from "@/lib/http/crossOrigin"
 import { declaresBodyOver } from "@/lib/http/requestBodyLimit"
 
@@ -151,6 +152,7 @@ const publicRoutes = [
   "/forgot-password",
   "/reset-password",
   "/.well-known/acme-challenge", // a certificate authority fetches this unauthenticated, from the public internet, to validate HTTP-01
+  "/key-unavailable", // shown before any login while the data keys cannot be loaded (roadmap#311)
 ]
 
 // Routes that bypass the 2FA enrollment redirect entirely, even when the
@@ -223,6 +225,22 @@ function getLocale(request: NextRequest): string {
   return getLocaleFromHeader(request)
 }
 
+const KEY_UNAVAILABLE_PAGE = '/key-unavailable'
+
+/**
+ * While the data keys cannot be loaded (key-encrypting key missing or
+ * unreachable, roadmap#311), every page shows one state page and every API
+ * answers 503, instead of failing on each secret it touches. The cause stays
+ * in the server log. Health checks and assets go through.
+ */
+function keyUnavailableResponse(request: NextRequest, pathname: string): NextResponse | null {
+  if (!keyringUnavailable()) return null
+  if (pathname === '/api/health' || pathname.startsWith('/api/health/') || pathname === KEY_UNAVAILABLE_PAGE) return null
+  if (pathname.startsWith('/_next/') || STATIC_FILE_EXT.test(pathname)) return null
+  if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'key_unavailable' }, { status: 503 })
+  return NextResponse.redirect(new URL(KEY_UNAVAILABLE_PAGE, request.url))
+}
+
 export async function proxy(request: NextRequest) {
   // Past proxyClientMaxBodySize the route would get a truncated body without
   // an error: refuse a body declared larger than that up front.
@@ -234,6 +252,9 @@ export async function proxy(request: NextRequest) {
 
   const refused = crossOriginWriteRefusal(request, pathname)
   if (refused) return refused
+
+  const keyGate = keyUnavailableResponse(request, pathname)
+  if (keyGate) return keyGate
 
   const isDemoMode = process.env.DEMO_MODE === 'true'
 

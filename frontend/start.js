@@ -40,6 +40,11 @@ require('next')
 const { getRequestHandlers } = require('next/dist/server/lib/start-server')
 
 // Import ws-proxy handler and its frame size cap
+// The secret ws-proxy, the kubectl relay and the Next routes share for the
+// /api/internal/* calls they make to one another on localhost: drawn at each
+// start, kept in this process, never written (lib/internal-auth.ts). Set
+// before ws-proxy is required, which reads it once.
+globalThis.__pxcInternalSecret = require('crypto').randomBytes(32).toString('hex')
 const { handleWsConnection, WS_MAX_PAYLOAD_BYTES } = require('./ws-proxy')
 const { refuseForeignWsOrigin } = require('./ws-proxy')
 const { createK8sRelay, isRelayPath, statusBody } = require('./k8s-relay')
@@ -174,7 +179,7 @@ async function main() {
     internalApiUrl: `http://localhost:${PORT}`,
     internalHeaders: {
       'X-Internal-Caller': 'proxcenter-ws-proxy',
-      ...(process.env.APP_SECRET ? { 'X-Internal-Secret': process.env.APP_SECRET } : {}),
+      'X-Internal-Secret': globalThis.__pxcInternalSecret,
     },
     orchestratorUrl: process.env.ORCHESTRATOR_URL || '',
     apiKey: process.env.ORCHESTRATOR_API_KEY || '',

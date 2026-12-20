@@ -21701,5 +21701,10 @@
     "lockTooltipAuthority": "Zertifikat geprüft: Zertifizierungsstelle des Clusters",
     "lockTooltipCertificate": "Zertifikat geprüft: genau dieses Zertifikat",
     "lockTooltipSystem": "Zertifikat mit den Zertifizierungsstellen des Systems geprüft"
+  },
+  "keyUnavailable": {
+    "title": "Verschlüsselungsschlüssel nicht verfügbar",
+    "body": "ProxCenter kann den Schlüssel nicht laden, der die gespeicherten Zugangsdaten schützt. Ein Administrator muss die Einstellungen des Schlüsselanbieters und das Dienstprotokoll prüfen und ProxCenter danach neu starten.",
+    "retry": "Erneut versuchen"
   }
 }

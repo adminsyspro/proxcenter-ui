@@ -13,5 +13,6 @@
   "v2Ciphertext": "v2:0a1b2c3d:AwMDAwMDAwMDAwMD.D9ejYK2h00dZPz8yFU03TQ==.JF33dFrTFeVHSRQLXNwyKcmY8elF",
   "legacyCiphertext": "BAQEBAQEBAQEBAQE.8oDuIuv29w2pCMGuqeLIpw==.v3lDS1IV4vD5ENbLTunoOrNh7j2u",
   "fileKekHex": "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100",
-  "fileKekRef": "file:5df404c2"
+  "fileKekRef": "file:5df404c2",
+  "goV2Ciphertext": "v2:0a1b2c3d:SpyiyUjk594Z75aH.bYecORsuK9ZpqQpiEq7OyA==.lMv1YsBkl8Ek2EBaKyyRBieFup2u"
 }

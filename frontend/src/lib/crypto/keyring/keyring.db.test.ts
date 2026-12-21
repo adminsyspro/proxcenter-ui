@@ -173,4 +173,17 @@ describe('frontend keyring', () => {
     expect(unwrap).toHaveBeenCalledTimes(2)
     unwrap.mockRestore()
   })
+
+  // A retired key no configured KEK opens (retired before a KEK was lost) is
+  // no problem to report every 30 s.
+  it('stays quiet about a retired key it cannot open', async () => {
+    await prismaTest.encryptionKey.create({ data: DEK_ROW })
+    await prismaTest.encryptionKey.create({ data: { ...DEK_ROW, kid: '0f0f0f0f', state: 'retired', kekRef: 'vault:transit/gone' } })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await loadKeyring()
+    expect([...warn.mock.calls, ...error.mock.calls].flat().join(' ')).not.toContain('0f0f0f0f')
+    warn.mockRestore()
+    error.mockRestore()
+  })
 })

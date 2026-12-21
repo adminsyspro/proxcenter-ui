@@ -55,7 +55,7 @@ async function loadKeys(): Promise<void> {
     const heldClear = row.purpose === 'pepper' ? held(heldPepper()) : keyringKey(row.kid)
     let clear = openedFrom(row.kid) === from ? heldClear : undefined
     if (!clear) {
-      clear = await openKey(row, byRef.get(row.kekRef))
+      clear = await openKey(row, byRef.get(row.kekRef), row.state !== 'retired')
       if (clear) opened.set(row.kid, from)
       else clear = heldClear
     } else opened.set(row.kid, from)
@@ -76,17 +76,19 @@ async function loadKeys(): Promise<void> {
 }
 
 type KeyRow = { kid: string; wrapped: string; kekRef: string }
+// A retired key no configured KEK opens (retired before a KEK was lost) is not
+// reported: nothing is sealed under it any more.
 type Provider = ReturnType<typeof resolveKekProviders>['all'][number]
 
-async function openKey(row: KeyRow, provider: Provider | undefined): Promise<Buffer | undefined> {
+async function openKey(row: KeyRow, provider: Provider | undefined, report: boolean): Promise<Buffer | undefined> {
   if (!provider) {
-    console.warn(`[keyring] key ${row.kid} is wrapped by ${row.kekRef}, which this process is not configured for`)
+    if (report) console.warn(`[keyring] key ${row.kid} is wrapped by ${row.kekRef}, which this process is not configured for`)
     return undefined
   }
   try {
     return await provider.unwrap(row.wrapped)
   } catch {
-    console.error(`[keyring] key ${row.kid} cannot be unwrapped by ${provider.ref}`)
+    if (report) console.error(`[keyring] key ${row.kid} cannot be unwrapped by ${provider.ref}`)
     return undefined
   }
 }

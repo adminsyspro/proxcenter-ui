@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const m = vi.hoisted(() => ({ guard: vi.fn(), create: vi.fn(), recover: vi.fn(), refresh: vi.fn(), unavailable: vi.fn(() => false) }))
 vi.mock('@/lib/crypto/keyring/state', () => ({ requestRefresh: m.refresh, keyringUnavailable: m.unavailable }))
 vi.mock('@/lib/tls/guard', () => ({ requireTlsAdmin: m.guard }))
+// The address as the audit resolves it (trusted proxies policy): here, the header as is.
+vi.mock('@/lib/net/clientIp', () => ({ clientIpFromHeaders: async (h: Headers) => h.get('x-forwarded-for') }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, handler: unknown) => handler }))
 vi.mock('@/lib/crypto/keyring/recovery', async () => {
   class RecoveryKeyExistsError extends Error {}

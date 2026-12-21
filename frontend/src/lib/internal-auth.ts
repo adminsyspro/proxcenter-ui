@@ -18,7 +18,6 @@ import { constantTimeStringEqual } from "@/lib/crypto/constantTime"
 // in. Any caller without the secret gets 403 with no further information.
 
 declare global {
-  // eslint-disable-next-line no-var
   var __pxcInternalSecret: string | undefined
 }
 

@@ -6262,6 +6262,8 @@
       "activeKey": "Aktiver Datenschlüssel",
       "activeKeySince": "seit {date}",
       "noActiveKey": "Noch keiner: Warten, bis jeder Prozess den neuen Schlüssel hält",
+      "pendingKey": "Neuer Schlüssel {kid} wartet, bis jeder Prozess ihn hält",
+      "retiringKey": "Vorheriger Schlüssel {kid} wird stillgelegt, sobald nichts mehr unter ihm liegt",
       "secrets": "Gespeicherte Geheimnisse",
       "toMove": "{count, plural, one {# gespeichertes Geheimnis zum aktiven Schlüssel zu verschieben} other {# gespeicherte Geheimnisse zum aktiven Schlüssel zu verschieben}}",
       "allMoved": "Alle gespeicherten Geheimnisse liegen unter dem aktiven Schlüssel",

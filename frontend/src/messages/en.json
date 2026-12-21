@@ -6262,6 +6262,8 @@
       "activeKey": "Active data key",
       "activeKeySince": "since {date}",
       "noActiveKey": "None yet: waiting for every process to hold the new key",
+      "pendingKey": "New key {kid} waiting until every process holds it",
+      "retiringKey": "Previous key {kid} retires once nothing is left under it",
       "secrets": "Stored secrets",
       "toMove": "{count, plural, one {# stored secret to move to the active key} other {# stored secrets to move to the active key}}",
       "allMoved": "All stored secrets are under the active key",

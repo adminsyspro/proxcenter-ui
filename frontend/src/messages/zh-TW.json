@@ -6262,6 +6262,8 @@
       "activeKey": "目前的資料金鑰",
       "activeKeySince": "自 {date} 起",
       "noActiveKey": "尚無：正在等待每個程序持有新金鑰",
+      "pendingKey": "新金鑰 {kid} 等待所有程序持有",
+      "retiringKey": "舊金鑰 {kid} 在無資料依賴後停用",
       "secrets": "已儲存的機密",
       "toMove": "{count, plural, other {# 個已儲存機密待移到目前的金鑰}}",
       "allMoved": "所有已儲存的機密都在目前的金鑰之下",

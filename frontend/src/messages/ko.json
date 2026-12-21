@@ -6262,6 +6262,8 @@
       "activeKey": "활성 데이터 키",
       "activeKeySince": "{date}부터",
       "noActiveKey": "아직 없음: 모든 프로세스가 새 키를 가질 때까지 대기 중",
+      "pendingKey": "새 키 {kid}: 모든 프로세스가 보유할 때까지 대기 중",
+      "retiringKey": "이전 키 {kid}: 남은 항목이 없으면 폐기됩니다",
       "secrets": "저장된 비밀",
       "toMove": "{count, plural, other {활성 키로 옮길 저장된 비밀 #개}}",
       "allMoved": "저장된 모든 비밀이 활성 키 아래에 있습니다",

@@ -6262,6 +6262,8 @@
       "activeKey": "当前数据密钥",
       "activeKeySince": "自 {date} 起",
       "noActiveKey": "暂无：正在等待每个进程持有新密钥",
+      "pendingKey": "新密钥 {kid} 等待所有进程持有",
+      "retiringKey": "旧密钥 {kid} 在无数据依赖后停用",
       "secrets": "已存储的机密",
       "toMove": "{count, plural, other {# 个已存储机密待迁移到当前密钥}}",
       "allMoved": "所有已存储的机密都在当前密钥之下",

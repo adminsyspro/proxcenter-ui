@@ -6262,6 +6262,8 @@
       "activeKey": "Clé de données active",
       "activeKeySince": "depuis le {date}",
       "noActiveKey": "Aucune pour l'instant : en attente que chaque processus détienne la nouvelle clé",
+      "pendingKey": "Nouvelle clé {kid} en attente que chaque processus la détienne",
+      "retiringKey": "Ancienne clé {kid} retirée dès que plus rien ne dépend d'elle",
       "secrets": "Secrets stockés",
       "toMove": "{count, plural, one {# secret stocké à déplacer vers la clé active} other {# secrets stockés à déplacer vers la clé active}}",
       "allMoved": "Tous les secrets stockés sont sous la clé active",

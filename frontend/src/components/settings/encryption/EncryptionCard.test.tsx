@@ -60,7 +60,7 @@ describe('EncryptionCard', () => {
   })
 
   it('rotates the data key after a confirmation, then reloads', async () => {
-    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) =>
       init?.method === 'POST' ? reply(202, { data: { kid: 'bbbbbbbb' } }) : reply(200, { data: STATUS }))
     renderCard()
     fireEvent.click(await screen.findByRole('button', { name: e.rotate }))
@@ -77,8 +77,40 @@ describe('EncryptionCard', () => {
     expect((await screen.findByRole('button', { name: e.rotate }) as HTMLButtonElement).disabled).toBe(true)
   })
 
+  it('names the new key while it waits for every process', async () => {
+    const waiting = { ...STATUS, keys: [...STATUS.keys, { kid: 'bbbbbbbb', state: 'pending', createdAt: '2027-01-03T10:00:00.000Z', activatedAt: null, createdBy: 'admin-1' }] }
+    fetchMock.mockImplementation(() => reply(200, { data: waiting }))
+    renderCard()
+    expect(await screen.findByText('New key bbbbbbbb waiting until every process holds it')).toBeTruthy()
+  })
+
+  it('names the previous key while it retires', async () => {
+    const retiring = { ...STATUS, keys: [{ kid: 'cccccccc', state: 'retiring', createdAt: '2027-01-01T10:00:00.000Z', activatedAt: '2027-01-01T10:01:00.000Z', createdBy: null }, ...STATUS.keys] }
+    fetchMock.mockImplementation(() => reply(200, { data: retiring }))
+    renderCard()
+    expect(await screen.findByText('Previous key cccccccc retires once nothing is left under it')).toBeTruthy()
+  })
+
+  it('follows a rotation until no key waits or retires, then stops reloading', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const pending = { ...STATUS, keys: [...STATUS.keys, { kid: 'bbbbbbbb', state: 'pending', createdAt: '2027-01-03T10:00:00.000Z', activatedAt: null, createdBy: 'admin-1' }] }
+      const answers = [pending, STATUS]
+      fetchMock.mockImplementation(() => reply(200, { data: answers.shift() ?? STATUS }))
+      renderCard()
+      expect(await screen.findByText('New key bbbbbbbb waiting until every process holds it')).toBeTruthy()
+      await vi.advanceTimersByTimeAsync(5_000)
+      await waitFor(() => expect(screen.queryByText('New key bbbbbbbb waiting until every process holds it')).toBeNull())
+      const calls = fetchMock.mock.calls.length
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(fetchMock.mock.calls.length).toBe(calls)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('shows the recovery key once, with copy and download, then forgets it', async () => {
-    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) =>
       init?.method === 'POST' ? reply(201, { data: { recoveryKey: 'ABCD-EFGH-IJKL' } }) : reply(200, { data: STATUS }))
     renderCard()
     fireEvent.click(await screen.findByRole('button', { name: e.recoveryCreate }))
@@ -103,7 +135,7 @@ describe('EncryptionCard', () => {
   // roadmap#311 review I9: a recovery key that leaked is replaced, after a
   // confirmation; the new one is shown once.
   it('replaces the recovery key after a confirmation', async () => {
-    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) =>
       init?.method === 'POST' ? reply(201, { data: { recoveryKey: 'NEW1-NEW2' } }) : reply(200, { data: { ...STATUS, recoveryKey: true } }))
     renderCard()
     fireEvent.click(await screen.findByRole('button', { name: e.recoveryReplace }))

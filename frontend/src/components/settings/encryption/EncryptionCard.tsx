@@ -28,6 +28,10 @@ interface Status {
 
 const ERRORS = new Set(['rotation_in_progress', 'recovery_key_exists'])
 
+// While a rotation is under way the card follows it: the new key becomes
+// active within a minute, the previous one retires a minute or two later.
+const FOLLOW_MS = 5_000
+
 function Line({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '220px 1fr' }, columnGap: 2, alignItems: 'center', minHeight: 32 }}>
@@ -58,6 +62,14 @@ export default function EncryptionCard() {
   useEffect(() => {
     void load()
   }, [load])
+
+  const inFlight = Boolean(status?.keys.some(k => k.state === 'pending' || k.state === 'retiring'))
+
+  useEffect(() => {
+    if (!inFlight) return
+    const timer = setInterval(() => void load(), FOLLOW_MS)
+    return () => clearInterval(timer)
+  }, [inFlight, load])
 
   const close = () => {
     setDialog(null)
@@ -98,7 +110,9 @@ export default function EncryptionCard() {
   if (!status) return null
 
   const active = status.keys.find(k => k.kid === status.activeKid)
-  const waiting = status.keys.some(k => k.state === 'pending')
+  const pending = status.keys.find(k => k.state === 'pending')
+  const retiring = status.keys.filter(k => k.state === 'retiring')
+  const waiting = Boolean(pending)
   const unreadable = status.remaining.unreadable ?? 0
   const toMove = Object.entries(status.remaining).filter(([kid]) => kid !== 'unreadable' && kid !== status.activeKid).reduce((sum, [, n]) => sum + n, 0)
   const providerLabel = (t.has(`providers.${status.provider.kind}`) ? t(`providers.${status.provider.kind}` as 'providers.appsecret') : status.provider.kind)
@@ -140,6 +154,16 @@ export default function EncryptionCard() {
               </>
             ) : <Typography variant='body2' color='text.secondary'>{t('noActiveKey')}</Typography>}
           </Line>
+          {pending && (
+            <Line label=''>
+              <Typography variant='caption' color='text.secondary'>{t('pendingKey', { kid: pending.kid })}</Typography>
+            </Line>
+          )}
+          {retiring.map(k => (
+            <Line key={k.kid} label=''>
+              <Typography variant='caption' color='text.secondary'>{t('retiringKey', { kid: k.kid })}</Typography>
+            </Line>
+          ))}
 
           <Line label={t('secrets')}>
             <Typography variant='body2'>{toMove > 0 ? t('toMove', { count: toMove }) : t('allMoved')}</Typography>

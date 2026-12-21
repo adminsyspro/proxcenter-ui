@@ -36,12 +36,16 @@ stages = ["pre-commit"]
 # rules come from the Semgrep registry, so the hook needs the network.
 # pydantic is pinned to the image's version: the newest one breaks the mcp
 # package semgrep imports.
+# GIT_INDEX_FILE is dropped: git exports it to the hook, and when the commit
+# touches a file that already has a finding, semgrep checks HEAD out in a git
+# worktree to measure the baseline; with the variable inherited, that checkout
+# writes HEAD into the commit's index and unstages everything (ui#1602).
 [[repos.hooks]]
 id = "semgrep"
 name = "Semgrep (new findings only)"
 language = "python"
 language_version = "3.12"
 additional_dependencies = ["semgrep==1.140.0", "pydantic==2.12.2"]
-entry = "semgrep scan --config p/default --metrics=off --error --quiet --baseline-commit HEAD"
+entry = "env -u GIT_INDEX_FILE semgrep scan --config p/default --metrics=off --error --quiet --baseline-commit HEAD"
 types_or = ["javascript", "jsx", "ts", "tsx", "python", "yaml", "dockerfile", "shell"]
 stages = ["pre-commit"]

@@ -82,6 +82,7 @@ describe('EncryptionCard', () => {
     fetchMock.mockImplementation(() => reply(200, { data: waiting }))
     renderCard()
     expect(await screen.findByText('New key bbbbbbbb waiting until every process holds it')).toBeTruthy()
+    expect(screen.getByRole('progressbar')).toBeTruthy()
   })
 
   it('names the previous key while it retires', async () => {
@@ -89,6 +90,14 @@ describe('EncryptionCard', () => {
     fetchMock.mockImplementation(() => reply(200, { data: retiring }))
     renderCard()
     expect(await screen.findByText('Previous key cccccccc retires once nothing is left under it')).toBeTruthy()
+    expect(screen.getByRole('progressbar')).toBeTruthy()
+  })
+
+  it('shows no progress when no key waits or retires', async () => {
+    fetchMock.mockImplementation(() => reply(200, { data: STATUS }))
+    renderCard()
+    expect(await screen.findByText('0a1b2c3d')).toBeTruthy()
+    expect(screen.queryByRole('progressbar')).toBeNull()
   })
 
   it('follows a rotation until no key waits or retires, then stops reloading', async () => {

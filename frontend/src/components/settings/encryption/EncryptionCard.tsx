@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Snackbar,
+  Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Snackbar,
   Stack, Tooltip, Typography,
 } from '@mui/material'
 import { useFormatter, useTranslations } from 'next-intl'
@@ -156,11 +156,13 @@ export default function EncryptionCard() {
           </Line>
           {pending && (
             <Line label=''>
+              <CircularProgress size={12} thickness={5} aria-label={t('pendingKey', { kid: pending.kid })} />
               <Typography variant='caption' color='text.secondary'>{t('pendingKey', { kid: pending.kid })}</Typography>
             </Line>
           )}
           {retiring.map(k => (
             <Line key={k.kid} label=''>
+              <CircularProgress size={12} thickness={5} aria-label={t('retiringKey', { kid: k.kid })} />
               <Typography variant='caption' color='text.secondary'>{t('retiringKey', { kid: k.kid })}</Typography>
             </Line>
           ))}

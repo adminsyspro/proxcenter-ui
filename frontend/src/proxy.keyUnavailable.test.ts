@@ -51,6 +51,24 @@ describe('proxy while the keyring is unavailable', () => {
     expect(res.status === 503 || res.headers.get('location') === 'http://test.local/key-unavailable').toBe(true)
   })
 
+  // roadmap#311 review I4, found at the lab: without the keys, signing in
+  // may need sealed secrets; the recovery route is reached without a session
+  // (it checks the recovery key itself), never with forged x-pxc-* headers.
+  it('lets a request without a session reach the recovery route, without x-pxc-* headers', async () => {
+    getTokenMock.mockResolvedValue(null)
+    const res = await proxy(new NextRequest('http://test.local/api/v1/settings/encryption/recover', { method: 'POST', headers: { host: 'test.local', origin: 'http://test.local', 'x-pxc-principal': 'forged' } }))
+    expect(res.status).not.toBe(401)
+    expect(res.headers.get('x-middleware-next')).toBe('1')
+    expect(res.headers.get('x-middleware-request-x-pxc-principal')).toBeNull()
+  })
+
+  it('control: with the keys back, the recovery route needs a session again', async () => {
+    setKeyringUnavailable(undefined)
+    getTokenMock.mockResolvedValue(null)
+    const res = await proxy(new NextRequest('http://test.local/api/v1/settings/encryption/recover', { method: 'POST', headers: { host: 'test.local', origin: 'http://test.local' } }))
+    expect(res.status).toBe(401)
+  })
+
   it('never names the cause to the client', async () => {
     const res = await get('/api/v1/connections')
     expect(JSON.stringify(await res.json())).not.toContain('PROXCENTER_KEK_FILE')

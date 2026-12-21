@@ -227,7 +227,8 @@ function getLocale(request: NextRequest): string {
 
 const KEY_UNAVAILABLE_PAGE = '/key-unavailable'
 /** Still reachable while the keys cannot be loaded: signing in, and the route the key-unavailable page uses to recover the keys. */
-const KEY_RECOVERY_PATHS = ['/login', '/api/auth/', '/api/v1/settings/encryption/recover']
+const KEY_RECOVER_ROUTE = '/api/v1/settings/encryption/recover'
+const KEY_RECOVERY_PATHS = ['/login', '/api/auth/', KEY_RECOVER_ROUTE]
 
 /**
  * While the data keys cannot be loaded (key-encrypting key missing or
@@ -370,7 +371,11 @@ export async function proxy(request: NextRequest) {
 
   // Vérifier si c'est une route publique
   const isPublicRoute = publicRoutes.some(route => pathname.startsWith(route))
+  // While the keys are unavailable, signing in may itself need sealed secrets
+  // (TOTP seed, LDAP or OIDC secret): the recovery route checks the recovery
+  // key itself, so it is reached without a session (roadmap#311).
   const isPublicApiRoute = publicApiRoutes.some(route => pathname.startsWith(route))
+    || (pathname === KEY_RECOVER_ROUTE && keyringUnavailable())
 
   // Assets et fichiers statiques.
   //

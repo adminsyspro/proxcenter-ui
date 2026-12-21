@@ -18,6 +18,7 @@ const vectors = (await import('./testdata/kek-vectors.json')).default
 const { rotateDek, retireIfUnused, rewrapIfReady, keyringStatus, RotationInProgressError } = await import('./rotate')
 const { ensureKeys, promotePending } = await import('./bootstrap')
 const { loadKeyring } = await import('./keyring')
+const { resolveKekProviders } = await import('./kek')
 const { activeKid, pepper } = await import('./state')
 
 const ACTOR = { userId: 'admin-1', userEmail: 'admin@test.local' }
@@ -96,6 +97,20 @@ describe('retireIfUnused', () => {
     expect(await retireIfUnused()).toEqual([])
   })
 
+  // roadmap#311 review C1: a process that has not refreshed yet may still
+  // seal under the old key after it retires. The key stays stored and
+  // escrowed, read-only, so such a value still opens and moves on.
+  it('keeps the retired key and its recovery escrow', async () => {
+    const { old } = await rotated()
+    await prismaTest.encryptionKey.create({ data: { kid: `rec-${old}`, purpose: 'recovery', wrapped: 'escrowed', kekRef: 'recovery:v1', state: 'escrow' } })
+    await usage('frontend', old, 0)
+    expect(await retireIfUnused()).toEqual([old])
+    const row = await prismaTest.encryptionKey.findUniqueOrThrow({ where: { kid: old } })
+    expect(row.state).toBe('retired')
+    expect(row.wrapped.length).toBeGreaterThan(0)
+    expect(await prismaTest.encryptionKey.count({ where: { kid: `rec-${old}` } })).toBe(1)
+  })
+
   it('does not wait for an orchestrator that an install without one never runs', async () => {
     const { old } = await rotated()
     await usage('frontend', old, 0)
@@ -137,6 +152,69 @@ describe('rewrapIfReady', () => {
     await loadKeyring()
     expect(activeKid()).toBe(kid)
     expect(pepper()).toBe(vectors.appSecret)
+  })
+})
+
+// roadmap#311 review I5: the keys move only under a key-encrypting key that
+// gives them back, and under a KMS only once a recovery key escrows them.
+describe('rewrapIfReady safeguards', () => {
+  /** A Vault KEK whose calls are simulated: wrap reverses, unwrap reverses back. */
+  function useVaultWithPrevious() {
+    vi.stubEnv('PROXCENTER_KEK_PROVIDER', 'vault')
+    vi.stubEnv('PROXCENTER_KEK_VAULT_ADDR', 'http://127.0.0.1:9')
+    vi.stubEnv('PROXCENTER_KEK_VAULT_KEY', 'pxc-kek')
+    vi.stubEnv('PROXCENTER_KEK_VAULT_ROLE_ID', 'role-1')
+    vi.stubEnv('PROXCENTER_KEK_VAULT_SECRET_ID', 'secret-1')
+    vi.stubEnv('PROXCENTER_KEK_PREVIOUS_PROVIDER', 'appsecret')
+    const { current } = resolveKekProviders()
+    const rev = (b: Buffer) => Buffer.from([...b].reverse())
+    vi.spyOn(current, 'wrap').mockImplementation(async plain => `vault:v1:${rev(plain).toString('base64')}`)
+    vi.spyOn(current, 'unwrap').mockImplementation(async wrapped => rev(Buffer.from(wrapped.slice(9), 'base64')))
+    return current
+  }
+
+  it('waits for a recovery key before moving the keys under a KMS', async () => {
+    const kid = await activeInstall()
+    const current = useVaultWithPrevious()
+    await prismaTest.encryptionKeyHolder.deleteMany()
+    await holder('frontend:a:1', [kid], [current.ref, vectors.appsecretKekRef])
+    expect(await rewrapIfReady(ACTOR)).toBe(0)
+    expect((await keyringStatus()).rewrapBlocked).toBe('recovery_key_required')
+    await prismaTest.encryptionKey.create({ data: { kid: 'recovery-public', purpose: 'recovery-public', wrapped: 'pub', kekRef: 'recovery:v1', state: 'escrow' } })
+    expect(await rewrapIfReady(ACTOR)).toBe(2)
+    expect((await keyringStatus()).rewrapBlocked).toBeNull()
+  })
+
+  it('never moves the keys under a key-encrypting key that does not give them back', async () => {
+    const kid = await activeInstall()
+    const current = useVaultWithPrevious()
+    vi.mocked(current.unwrap).mockResolvedValue(Buffer.alloc(32)) // an encrypt-only policy, a wrong format
+    await prismaTest.encryptionKey.create({ data: { kid: 'recovery-public', purpose: 'recovery-public', wrapped: 'pub', kekRef: 'recovery:v1', state: 'escrow' } })
+    await prismaTest.encryptionKeyHolder.deleteMany()
+    await holder('frontend:a:1', [kid], [current.ref, vectors.appsecretKekRef])
+    expect(await rewrapIfReady(ACTOR)).toBe(0)
+    const rows = await prismaTest.encryptionKey.findMany({ where: { purpose: { in: ['dek', 'pepper'] } } })
+    expect(rows.every(r => r.kekRef === vectors.appsecretKekRef)).toBe(true)
+  })
+})
+
+describe('rewrapIfReady with a retired key', () => {
+  it('moves the retired keys too, so a late value under one still opens after the change', async () => {
+    const old = await activeInstall()
+    const { kid: next } = await rotateDek(ACTOR)
+    await holder('frontend:a:1', [old, next], [vectors.appsecretKekRef])
+    await promotePending()
+    await usage('frontend', old, 0)
+    await retireIfUnused()
+    const p = path.join(mkdtempSync(path.join(tmpdir(), 'kek-')), 'kek')
+    writeFileSync(p, vectors.fileKekHex, { mode: 0o600 })
+    vi.stubEnv('PROXCENTER_KEK_PROVIDER', 'file')
+    vi.stubEnv('PROXCENTER_KEK_FILE', p)
+    vi.stubEnv('PROXCENTER_KEK_PREVIOUS_PROVIDER', 'appsecret')
+    await prismaTest.encryptionKeyHolder.deleteMany()
+    await holder('frontend:a:1', [], [vectors.fileKekRef, vectors.appsecretKekRef])
+    expect(await rewrapIfReady(ACTOR)).toBe(3) // retired and active data keys, and the pepper
+    expect((await prismaTest.encryptionKey.findUniqueOrThrow({ where: { kid: old } })).kekRef).toBe(vectors.fileKekRef)
   })
 })
 

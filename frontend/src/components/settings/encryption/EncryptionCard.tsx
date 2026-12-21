@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Snackbar,
+  Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Snackbar,
   Stack, Tooltip, Typography,
 } from '@mui/material'
 import { useFormatter, useTranslations } from 'next-intl'
@@ -23,6 +23,7 @@ interface Status {
   remaining: Record<string, number>
   holders: Holder[]
   recoveryKey: boolean
+  rewrapBlocked: 'recovery_key_required' | null
 }
 
 const ERRORS = new Set(['rotation_in_progress', 'recovery_key_exists'])
@@ -40,7 +41,7 @@ export default function EncryptionCard() {
   const t = useTranslations('settings.encryption')
   const format = useFormatter()
   const [status, setStatus] = useState<Status | null>(null)
-  const [dialog, setDialog] = useState<'rotate' | 'recovery' | null>(null)
+  const [dialog, setDialog] = useState<'rotate' | 'recovery' | 'replace' | null>(null)
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -88,9 +89,9 @@ export default function EncryptionCard() {
     }
   }
 
-  async function createRecovery() {
+  async function createRecovery(replace = false) {
     setDialog('recovery')
-    const data = await post('/api/v1/settings/encryption/recovery-key')
+    const data = await post('/api/v1/settings/encryption/recovery-key', replace ? { replace: true } : undefined)
     if (data?.recoveryKey) setRecoveryKey(data.recoveryKey)
   }
 
@@ -101,7 +102,11 @@ export default function EncryptionCard() {
   const unreadable = status.remaining.unreadable ?? 0
   const toMove = Object.entries(status.remaining).filter(([kid]) => kid !== 'unreadable' && kid !== status.activeKid).reduce((sum, [, n]) => sum + n, 0)
   const providerLabel = (t.has(`providers.${status.provider.kind}`) ? t(`providers.${status.provider.kind}` as 'providers.appsecret') : status.provider.kind)
-  const download = recoveryKey ? `data:text/plain;charset=utf-8,${encodeURIComponent(`ProxCenter recovery key\n${recoveryKey}\n`)}` : undefined
+  // The file names the install and the day: a recovery key opens only its own install.
+  const host = typeof window === 'undefined' ? 'proxcenter' : window.location.host
+  const day = new Date().toISOString().slice(0, 10)
+  const download = recoveryKey ? `data:text/plain;charset=utf-8,${encodeURIComponent(`ProxCenter recovery key\nInstall: ${host}\nCreated: ${day}\n${recoveryKey}\n`)}` : undefined
+  const downloadName = `proxcenter-recovery-key-${host.replace(/[^\w.-]+/g, '-')}-${day}.txt`
 
   return (
     <Card variant='outlined'>
@@ -121,6 +126,7 @@ export default function EncryptionCard() {
               <i className='ri-information-line' aria-label={t('providerHint')} style={{ fontSize: 16, opacity: 0.6 }} />
             </Tooltip>
           </Line>
+          {status.rewrapBlocked === 'recovery_key_required' && <Alert severity='warning'>{t('rewrapBlocked')}</Alert>}
 
           <Line label={t('activeKey')}>
             {active ? (
@@ -153,6 +159,13 @@ export default function EncryptionCard() {
 
           <Line label={t('recoveryKey')}>
             <Chip size='small' variant='outlined' color={status.recoveryKey ? 'success' : 'default'} label={status.recoveryKey ? t('recoverySet') : t('recoveryMissing')} />
+            {status.recoveryKey && (
+              <Tooltip title={t('recoveryReplace')}>
+                <IconButton size='small' aria-label={t('recoveryReplace')} onClick={() => setDialog('replace')}>
+                  <i className='ri-refresh-line' style={{ fontSize: 16 }} />
+                </IconButton>
+              </Tooltip>
+            )}
           </Line>
 
           <Stack direction='row' spacing={1} sx={{ pt: 1 }}>
@@ -174,6 +187,17 @@ export default function EncryptionCard() {
         </DialogActions>
       </Dialog>
 
+      <Dialog open={dialog === 'replace'} onClose={close} maxWidth='sm' fullWidth>
+        <DialogTitle>{t('recoveryReplaceTitle')}</DialogTitle>
+        <DialogContent>
+          <Typography variant='body2'>{t('recoveryReplaceBody')}</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={close}>{t('cancel')}</Button>
+          <Button variant='contained' color='warning' onClick={() => void createRecovery(true)}>{t('recoveryReplaceConfirm')}</Button>
+        </DialogActions>
+      </Dialog>
+
       <Dialog open={dialog === 'recovery'} onClose={recoveryKey ? undefined : close} maxWidth='sm' fullWidth>
         <DialogTitle>{t('recoveryTitle')}</DialogTitle>
         <DialogContent>
@@ -187,7 +211,7 @@ export default function EncryptionCard() {
           {recoveryKey ? (
             <>
               <Button onClick={() => { void navigator.clipboard?.writeText(recoveryKey); setToast(t('recoveryCopied')) }}>{t('recoveryCopy')}</Button>
-              <Button component='a' href={download} download='proxcenter-recovery-key.txt'>{t('recoveryDownload')}</Button>
+              <Button component='a' href={download} download={downloadName}>{t('recoveryDownload')}</Button>
               <Button variant='contained' onClick={() => { close(); void load() }}>{t('recoverySaved')}</Button>
             </>
           ) : <Button onClick={close}>{t('cancel')}</Button>}

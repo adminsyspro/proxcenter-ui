@@ -8,8 +8,9 @@
 import { audit } from '@/lib/audit'
 import { prisma } from '@/lib/db/prisma'
 
-import { createPendingDek } from './bootstrap'
+import { insertPendingDek, prepareDek } from './bootstrap'
 import { resolveKekProviders } from './kek'
+import { recoveryPublic } from './recovery'
 
 const LOCK = 'pxc-keyring'
 /** A process not seen for this long is gone and is not waited for. */
@@ -20,6 +21,8 @@ const ORCHESTRATOR_GONE_MS = 24 * 60 * 60 * 1000
 export interface Actor {
   userId?: string
   userEmail?: string | null
+  /** The address of a request made without a session (the key recovery). */
+  ip?: string
 }
 
 export class RotationInProgressError extends Error {
@@ -30,10 +33,12 @@ export class RotationInProgressError extends Error {
 
 /** Creates a waiting data key; the heartbeat activates it. */
 export async function rotateDek(actor: Actor): Promise<{ kid: string }> {
+  if (await prisma.encryptionKey.count({ where: { purpose: 'dek', state: 'pending' } })) throw new RotationInProgressError()
+  const prepared = await prepareDek() // the KMS call, before the transaction
   const kid = await prisma.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`
     if (await tx.encryptionKey.count({ where: { purpose: 'dek', state: 'pending' } })) throw new RotationInProgressError()
-    return createPendingDek(tx, undefined, actor.userId ?? null)
+    return insertPendingDek(tx, prepared, actor.userId ?? null)
   })
   await audit({
     action: 'encryption.rotate_dek', category: 'security', resourceType: 'encryption_key', resourceId: kid,
@@ -46,7 +51,7 @@ export async function rotateDek(actor: Actor): Promise<{ kid: string }> {
  * Retires the retiring data keys nothing is left under: zero on the frontend
  * side, and on the orchestrator side unless no orchestrator was seen for a
  * day (an install without one), each count taken after the key stopped
- * being the active one.
+ * being the active one. A retired key seals nothing more but stays readable.
  */
 export async function retireIfUnused(): Promise<string[]> {
   const retired = await prisma.$transaction(async tx => {
@@ -67,8 +72,10 @@ export async function retireIfUnused(): Promise<string[]> {
         return c !== undefined && c.remaining === 0 && c.checkedAt >= since
       })
       if (!done) continue
+      // Kept wrapped and escrowed, read-only: a process that had not
+      // refreshed yet may still have sealed a value under it, which then
+      // opens and moves to the active key.
       await tx.encryptionKey.update({ where: { kid: key.kid }, data: { state: 'retired', retiredAt: new Date() } })
-      await tx.encryptionKey.deleteMany({ where: { kid: `rec-${key.kid}` } }) // its recovery escrow
       out.push(key.kid)
     }
     return out
@@ -79,32 +86,57 @@ export async function retireIfUnused(): Promise<string[]> {
   return retired
 }
 
+/** A key-encrypting key held by a KMS: losing it loses every key under it. */
+export function isRemoteKekRef(ref: string): boolean {
+  return ['vault', 'ovh', 'scaleway'].includes(ref.split(':')[0])
+}
+
+let warnedRecoveryKey = false
+
 /**
- * Moves every key (data keys, pepper) still wrapped by another
- * key-encrypting key to the current one, once every live process can use
- * the current one. Returns how many keys moved.
+ * Moves every key (data keys, retired ones included, and the pepper) still
+ * wrapped by another key-encrypting key to the current one, once every live
+ * process can use the current one. Each new wrapping is proven by a round
+ * trip first (a policy allowing encrypt only, a wrong format), and nothing
+ * moves under a KMS before a recovery key escrows the keys (roadmap#311).
+ * The KMS calls run outside the transaction. Returns how many keys moved.
  */
 export async function rewrapIfReady(actor: Actor = {}): Promise<number> {
   const { current, all } = resolveKekProviders()
   const byRef = new Map(all.map(p => [p.ref, p]))
+  const stale = await prisma.encryptionKey.findMany({ where: { purpose: { in: ['dek', 'pepper'] }, kekRef: { not: current.ref } } })
+  if (stale.length === 0) return 0
+  const live = await prisma.encryptionKeyHolder.findMany({ where: { seenAt: { gte: new Date(Date.now() - LIVE_MS) } } })
+  if (live.length === 0 || live.some(h => !h.kekRefs.includes(current.ref))) return 0
+  if (isRemoteKekRef(current.ref) && !(await recoveryPublic())) {
+    if (!warnedRecoveryKey) console.warn(`[keyring] the keys wait for a recovery key before moving under ${current.ref}: create one in Settings > HTTPS / Certificates`)
+    warnedRecoveryKey = true
+    return 0
+  }
+  const prepared: { kid: string; old: string; oldRef: string; wrapped: string }[] = []
+  for (const row of stale) {
+    const provider = byRef.get(row.kekRef)
+    if (!provider) continue // wrapped by a key this process cannot use: left for one that can
+    const clear = await provider.unwrap(row.wrapped)
+    const wrapped = await current.wrap(clear)
+    if (!(await current.unwrap(wrapped)).equals(clear)) {
+      console.error(`[keyring] the key-encrypting key ${current.ref} does not give key ${row.kid} back: the keys stay where they are`)
+      return 0
+    }
+    prepared.push({ kid: row.kid, old: row.wrapped, oldRef: row.kekRef, wrapped })
+  }
   const moved = await prisma.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`
-    const stale = await tx.encryptionKey.findMany({ where: { purpose: { in: ['dek', 'pepper'] }, state: { not: 'retired' }, kekRef: { not: current.ref } } })
-    if (stale.length === 0) return []
-    const live = await tx.encryptionKeyHolder.findMany({ where: { seenAt: { gte: new Date(Date.now() - LIVE_MS) } } })
-    if (live.length === 0 || live.some(h => !h.kekRefs.includes(current.ref))) return []
     const from = new Set<string>()
-    for (const row of stale) {
-      const provider = byRef.get(row.kekRef)
-      if (!provider) continue // wrapped by a key this process cannot use: left for one that can
-      const wrapped = await current.wrap(await provider.unwrap(row.wrapped))
-      await tx.encryptionKey.update({ where: { kid: row.kid }, data: { wrapped, kekRef: current.ref } })
-      from.add(row.kekRef)
+    for (const p of prepared) {
+      // Unchanged since it was read: another process may have moved it first.
+      const r = await tx.encryptionKey.updateMany({ where: { kid: p.kid, wrapped: p.old, kekRef: p.oldRef }, data: { wrapped: p.wrapped, kekRef: current.ref } })
+      if (r.count > 0) from.add(p.oldRef)
     }
     return [...from]
-  }, { timeout: 30_000 })
+  })
   if (moved.length === 0) return 0
-  const count = await prisma.encryptionKey.count({ where: { purpose: { in: ['dek', 'pepper'] }, state: { not: 'retired' }, kekRef: current.ref } })
+  const count = await prisma.encryptionKey.count({ where: { purpose: { in: ['dek', 'pepper'] }, kekRef: current.ref } })
   await audit({
     action: 'encryption.change_kek', category: 'security', resourceType: 'encryption_key',
     userId: actor.userId, userEmail: actor.userEmail ?? undefined, details: { from: moved, to: current.ref },
@@ -120,16 +152,19 @@ export interface KeyringStatus {
   holders: { role: string; node: string; seenAt: Date; kids: string[]; writesV2: boolean }[]
   /** A recovery key escrows the keys (its private half is never stored). */
   recoveryKey: boolean
+  /** Why the keys wait before moving to the configured key-encrypting key. */
+  rewrapBlocked: 'recovery_key_required' | null
 }
 
 /** What the status card shows: no wrapped value, no key material. */
 export async function keyringStatus(): Promise<KeyringStatus> {
   const { current } = resolveKekProviders()
-  const [keys, usage, holders, recovery] = await Promise.all([
+  const [keys, usage, holders, recovery, stale] = await Promise.all([
     prisma.encryptionKey.findMany({ where: { purpose: 'dek', state: { not: 'retired' } }, orderBy: { createdAt: 'asc' } }),
     prisma.encryptionKeyUsage.findMany(),
     prisma.encryptionKeyHolder.findMany({ where: { seenAt: { gte: new Date(Date.now() - LIVE_MS) } }, orderBy: [{ role: 'asc' }, { node: 'asc' }] }),
     prisma.encryptionKey.count({ where: { purpose: 'recovery-public' } }),
+    prisma.encryptionKey.count({ where: { purpose: { in: ['dek', 'pepper'] }, kekRef: { not: current.ref } } }),
   ])
   const remaining: Record<string, number> = {}
   for (const u of usage) remaining[u.kid] = (remaining[u.kid] ?? 0) + u.remaining
@@ -140,5 +175,6 @@ export async function keyringStatus(): Promise<KeyringStatus> {
     remaining,
     holders: holders.map(h => ({ role: h.role, node: h.node, seenAt: h.seenAt, kids: h.kids, writesV2: h.writesV2 })),
     recoveryKey: recovery > 0,
+    rewrapBlocked: stale > 0 && recovery === 0 && isRemoteKekRef(current.ref) ? 'recovery_key_required' : null,
   }
 }

@@ -418,12 +418,29 @@ print_summary() {
 # Main
 # ============================================
 
+# Docker Compose 2.24 or later: the compose file reads the optional kek.env
+# (roadmap#311) through env_file with required: false, which an older Compose
+# refuses to parse. Checked before any compose file is fetched or written.
+require_compose_2_24() {
+    local version
+    version=$(docker compose version --short 2>/dev/null | sed 's/^v//')
+    if [ -z "$version" ]; then
+        log_error "The Docker Compose plugin (docker compose) is missing: install docker-compose-plugin, then run this again."
+        exit 1
+    fi
+    if [ "$(printf '%s\n%s\n' 2.24.0 "${version%%-*}" | sort -V | head -1)" != "2.24.0" ]; then
+        log_error "Docker Compose $version is too old: ProxCenter needs 2.24 or later. Update docker-compose-plugin, then run this again."
+        exit 1
+    fi
+}
+
 main() {
     print_banner
     preflight_checks
 
     $PKG_UPDATE > /dev/null 2>&1 || true
     install_docker
+    require_compose_2_24
     setup_proxcenter
     pull_and_init
     start_and_wait

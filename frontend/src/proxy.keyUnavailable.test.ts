@@ -39,13 +39,14 @@ describe('proxy while the keyring is unavailable', () => {
 
   // The recovery key is used exactly then, on the state page: signing in and
   // the encryption routes (super admin only) stay reachable.
-  it.each(['/api/health', '/api/health/live', '/key-unavailable', '/login', '/api/auth/session', '/api/v1/settings/encryption', '/api/v1/settings/encryption/recover'])('lets %s through', async path => {
+  it.each(['/api/health', '/api/health/live', '/key-unavailable', '/login', '/api/auth/session', '/api/v1/settings/encryption/recover'])('lets %s through', async path => {
     const res = await get(path)
     expect(res.status).not.toBe(503)
     expect(res.headers.get('location')).toBeNull()
   })
 
-  it.each(['/settings', '/api/v1/settings/encryptionx'])('still gates %s', async path => {
+  // roadmap#311 review M3: only the recovery route of the encryption API.
+  it.each(['/settings', '/api/v1/settings/encryptionx', '/api/v1/settings/encryption', '/api/v1/settings/encryption/rotate', '/api/v1/settings/encryption/recovery-key'])('still gates %s', async path => {
     const res = await get(path)
     expect(res.status === 503 || res.headers.get('location') === 'http://test.local/key-unavailable').toBe(true)
   })
@@ -59,6 +60,13 @@ describe('proxy while the keyring is unavailable', () => {
     setKeyringUnavailable(undefined)
     const res = await get('/api/v1/connections')
     expect(res.status).not.toBe(503)
+  })
+
+  // roadmap#311 review M8: the state page is no form to leave reachable.
+  it('sends the state page home once the keys are back', async () => {
+    setKeyringUnavailable(undefined)
+    const res = await get('/key-unavailable')
+    expect(res.headers.get('location')).toBe('http://test.local/home')
   })
 })
 

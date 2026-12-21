@@ -6295,7 +6295,12 @@
         "rotation_in_progress": "Ya hay una rotación esperando a que cada proceso tenga la nueva clave.",
         "recovery_key_exists": "Ya existe una clave de recuperación.",
         "generic": "La solicitud ha fallado. Consulte el registro del servidor."
-      }
+      },
+      "rewrapBlocked": "Las claves permanecen bajo la clave maestra anterior hasta que exista una clave de recuperación: cree una para pasarlas al KMS.",
+      "recoveryReplace": "Reemplazar la clave de recuperación",
+      "recoveryReplaceTitle": "¿Reemplazar la clave de recuperación?",
+      "recoveryReplaceBody": "Se crea una nueva clave de recuperación y la actual deja de funcionar de inmediato. Guarde la nueva en un lugar seguro, fuera de ProxCenter.",
+      "recoveryReplaceConfirm": "Reemplazar"
     }
   },
   "green": {
@@ -21747,7 +21752,7 @@
   },
   "keyUnavailable": {
     "title": "Claves de cifrado no disponibles",
-    "body": "ProxCenter no puede cargar las claves que protegen sus credenciales almacenadas. Un administrador revisa la configuración de la clave maestra y el registro del servicio. Si esa clave se ha perdido, un superadministrador recupera las claves almacenadas con la clave de recuperación.",
+    "body": "ProxCenter no puede cargar las claves que protegen sus credenciales almacenadas. Un administrador revisa la configuración de la clave maestra y el registro del servicio. Si esa clave se ha perdido, recupere las claves almacenadas con la clave de recuperación.",
     "retry": "Reintentar",
     "recover": "Recuperar con la clave de recuperación",
     "recoverField": "Clave de recuperación",
@@ -21756,6 +21761,8 @@
     "signIn": "Inicie sesión como superadministrador para usar la clave de recuperación.",
     "signInLink": "Iniciar sesión",
     "invalid": "Esta clave de recuperación no abre ninguna de las claves almacenadas.",
-    "failed": "La recuperación ha fallado. Consulte el registro del servidor."
+    "failed": "La recuperación ha fallado. Consulte el registro del servidor.",
+    "recoveredPending": "Las claves han pasado bajo la clave maestra configurada, pero este servidor aún no puede cargarlas: revise su configuración de clave maestra y el registro del servicio.",
+    "tooMany": "Demasiados intentos. Espere un minuto y vuelva a intentarlo."
   }
 }

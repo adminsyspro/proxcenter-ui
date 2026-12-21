@@ -13,6 +13,7 @@ const STATUS = {
   remaining: { legacy: 4, unreadable: 0 },
   holders: [{ role: 'frontend', node: 'pxc-ha1', seenAt: '2027-01-02T10:02:00.000Z', kids: ['0a1b2c3d'], writesV2: true }],
   recoveryKey: false,
+  rewrapBlocked: null,
 }
 
 const fetchMock = vi.fn()
@@ -83,9 +84,35 @@ describe('EncryptionCard', () => {
     fireEvent.click(await screen.findByRole('button', { name: e.recoveryCreate }))
     const dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findByText('ABCD-EFGH-IJKL')).toBeTruthy()
-    expect(within(dialog).getByRole('link', { name: e.recoveryDownload }).getAttribute('download')).toBe('proxcenter-recovery-key.txt')
+    // roadmap#311 review M11: the file says which install and when.
+    const link = within(dialog).getByRole('link', { name: e.recoveryDownload })
+    expect(link.getAttribute('download')).toMatch(/^proxcenter-recovery-key-[\w.-]+-\d{4}-\d{2}-\d{2}\.txt$/)
+    expect(decodeURIComponent(link.getAttribute('href') ?? '')).toContain(window.location.host)
     fireEvent.click(within(dialog).getByRole('button', { name: e.recoverySaved }))
     await waitFor(() => expect(screen.queryByText('ABCD-EFGH-IJKL')).toBeNull())
+  })
+
+  // roadmap#311 review I5: the keys wait for a recovery key before moving
+  // under a KMS; the card says so.
+  it('says the keys wait for a recovery key before moving under the KMS', async () => {
+    fetchMock.mockImplementation(() => reply(200, { data: { ...STATUS, provider: { kind: 'vault', ref: 'vault:transit/k' }, rewrapBlocked: 'recovery_key_required' } }))
+    renderCard()
+    expect(await screen.findByText(e.rewrapBlocked)).toBeTruthy()
+  })
+
+  // roadmap#311 review I9: a recovery key that leaked is replaced, after a
+  // confirmation; the new one is shown once.
+  it('replaces the recovery key after a confirmation', async () => {
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === 'POST' ? reply(201, { data: { recoveryKey: 'NEW1-NEW2' } }) : reply(200, { data: { ...STATUS, recoveryKey: true } }))
+    renderCard()
+    fireEvent.click(await screen.findByRole('button', { name: e.recoveryReplace }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(e.recoveryReplaceBody)).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: e.recoveryReplaceConfirm }))
+    expect(await screen.findByText('NEW1-NEW2')).toBeTruthy() // shown once, in the recovery key dialog
+    const post = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'POST')!
+    expect(JSON.parse(String((post[1] as RequestInit).body))).toEqual({ replace: true })
   })
 
   // Recovering is done on the key-unavailable page: when the keys are lost

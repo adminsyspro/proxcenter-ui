@@ -6295,7 +6295,12 @@
         "rotation_in_progress": "Une rotation attend déjà que chaque processus détienne la nouvelle clé.",
         "recovery_key_exists": "Une clé de secours existe déjà.",
         "generic": "La demande a échoué. Voir le journal du serveur."
-      }
+      },
+      "rewrapBlocked": "Les clés restent sous la clé maîtresse précédente tant qu'aucune clé de secours n'existe : créez-en une pour les passer sous le KMS.",
+      "recoveryReplace": "Remplacer la clé de secours",
+      "recoveryReplaceTitle": "Remplacer la clé de secours ?",
+      "recoveryReplaceBody": "Une nouvelle clé de secours est créée et l'actuelle cesse aussitôt de fonctionner. Conservez la nouvelle en lieu sûr, hors de ProxCenter.",
+      "recoveryReplaceConfirm": "Remplacer"
     }
   },
   "green": {
@@ -21747,7 +21752,7 @@
   },
   "keyUnavailable": {
     "title": "Clés de chiffrement indisponibles",
-    "body": "ProxCenter ne peut pas charger les clés qui protègent ses identifiants stockés. Un administrateur vérifie les réglages de la clé maîtresse et le journal du service. Si cette clé est perdue, un super administrateur récupère les clés stockées avec la clé de secours.",
+    "body": "ProxCenter ne peut pas charger les clés qui protègent ses identifiants stockés. Un administrateur vérifie les réglages de la clé maîtresse et le journal du service. Si cette clé est perdue, récupérez les clés stockées avec la clé de secours.",
     "retry": "Réessayer",
     "recover": "Récupérer avec la clé de secours",
     "recoverField": "Clé de secours",
@@ -21756,6 +21761,8 @@
     "signIn": "Connectez-vous en super administrateur pour utiliser la clé de secours.",
     "signInLink": "Se connecter",
     "invalid": "Cette clé de secours n'ouvre aucune des clés stockées.",
-    "failed": "La récupération a échoué. Voir le journal du serveur."
+    "failed": "La récupération a échoué. Voir le journal du serveur.",
+    "recoveredPending": "Les clés sont passées sous la clé maîtresse configurée, mais ce serveur ne peut pas encore les charger : vérifiez ses réglages de clé maîtresse et le journal du service.",
+    "tooMany": "Trop d'essais. Attendez une minute, puis réessayez."
   }
 }

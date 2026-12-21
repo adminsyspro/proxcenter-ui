@@ -10,7 +10,7 @@ import { prisma } from '@/lib/db/prisma'
 import { ensureKeys, promotePending } from './bootstrap'
 import { resolveKekProviders } from './kek'
 import { retireIfUnused, rewrapIfReady } from './rotate'
-import { activeKid, heldKids, heldPepper, keyringKey, requestRefresh, setKeyring, setKeyringUnavailable, setRefresher } from './state'
+import { activeKid, heldKids, heldPepper, keyringKey, openedFrom, requestRefresh, setKeyring, setKeyringUnavailable, setRefresher } from './state'
 
 export { activeKid, keyringKey, pepper, requestRefresh } from './state'
 
@@ -37,17 +37,28 @@ export async function loadKeyring(): Promise<void> {
 async function loadKeys(): Promise<void> {
   const { all } = resolveKekProviders()
   const byRef = new Map(all.map(p => [p.ref, p]))
-  const rows = await prisma.encryptionKey.findMany({ where: { state: { not: 'retired' } } })
+  // Retired data keys too, read-only: a process that had not refreshed may
+  // still have sealed a value under one (roadmap#311).
+  const rows = await prisma.encryptionKey.findMany()
   const keys = new Map<string, Buffer>()
+  const opened = new Map<string, string>()
   let active: string | undefined
   let pepperValue: string | undefined
   const missing: string[] = []
   for (const row of rows) {
     if (row.purpose !== 'dek' && row.purpose !== 'pepper') continue // recovery escrow
-    // A key this process already holds stays usable when its key-encrypting
-    // key stops answering (KMS outage): only a process that never held it
-    // cannot read the secrets.
-    const clear = (await openKey(row, byRef.get(row.kekRef))) ?? (row.purpose === 'pepper' ? held(heldPepper()) : keyringKey(row.kid))
+    // A key held from the same stored wrapping needs no KEK call: the KMS is
+    // asked only for new or rewrapped keys. A key this process already holds
+    // stays usable when its key-encrypting key stops answering (KMS outage):
+    // only a process that never held it cannot read the secrets.
+    const from = `${row.kekRef}\u0000${row.wrapped}`
+    const heldClear = row.purpose === 'pepper' ? held(heldPepper()) : keyringKey(row.kid)
+    let clear = openedFrom(row.kid) === from ? heldClear : undefined
+    if (!clear) {
+      clear = await openKey(row, byRef.get(row.kekRef))
+      if (clear) opened.set(row.kid, from)
+      else clear = heldClear
+    } else opened.set(row.kid, from)
     if (!clear) {
       if (row.state === 'active') missing.push(row.kid)
       continue
@@ -61,7 +72,7 @@ async function loadKeys(): Promise<void> {
   // The active data key or the pepper cannot be held (KMS unreachable, wrong
   // key file, key-encrypting key not configured): the secrets are unreadable.
   if (missing.length > 0) throw new Error(`the active encryption keys cannot be unwrapped with the configured key-encrypting key: ${missing.join(', ')}`)
-  setKeyring(keys, active, pepperValue)
+  setKeyring(keys, active, pepperValue, opened)
 }
 
 type KeyRow = { kid: string; wrapped: string; kekRef: string }

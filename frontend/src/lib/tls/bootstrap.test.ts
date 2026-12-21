@@ -47,12 +47,20 @@ const UP = {
   minVersion: 'TLSv1.2',
 } as const
 
+interface ListenerState {
+  listening: boolean
+  port: number | null
+  fingerprint: string | null
+  servedFingerprint: string | null
+  minVersion: string | null
+}
+
 const controller = {
-  start: vi.fn(async () => {}),
+  start: vi.fn(async (_options: Record<string, unknown>) => {}),
   reload: vi.fn(),
   stop: vi.fn(async () => {}),
   setHttpPolicy: vi.fn(),
-  state: vi.fn(() => ({ listening: false, port: null, fingerprint: null, servedFingerprint: null, minVersion: null })),
+  state: vi.fn((): ListenerState => ({ listening: false, port: null, fingerprint: null, servedFingerprint: null, minVersion: null })),
 }
 
 beforeEach(() => {
@@ -287,16 +295,27 @@ describe('while the encryption keys are unavailable', () => {
     await expect(applyActiveCertificate()).resolves.toBe('started')
 
     expect(store.loadActiveMaterial).not.toHaveBeenCalled()
-    const served = (controller.start.mock.calls[0] as any)[0]
+    const served = controller.start.mock.calls[0][0] as { certPem: string; keyPem: string }
     expect(served.certPem).toContain('BEGIN CERTIFICATE')
     expect(served.keyPem).toContain('PRIVATE KEY')
     expect(served.keyPem).not.toBe('k')
   })
 
+  // roadmap#311 review M4: the administrator can check the certificate
+  // before typing the recovery key over it.
+  it('logs the SHA-256 fingerprint of the temporary certificate', async () => {
+    keyring.keyringUnavailable.mockReturnValue(true)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await applyActiveCertificate()
+    const served = controller.start.mock.calls[0][0] as { fingerprint: string }
+    expect(warn.mock.calls.flat().join(' ')).toContain(served.fingerprint)
+    warn.mockRestore()
+  })
+
   it('swaps it for the stored certificate once the keys are back', async () => {
     keyring.keyringUnavailable.mockReturnValue(true)
     await applyActiveCertificate()
-    const temporary = (controller.start.mock.calls[0] as any)[0]
+    const temporary = controller.start.mock.calls[0][0] as { fingerprint: string; servedFingerprint: string }
 
     keyring.keyringUnavailable.mockReturnValue(false)
     controller.state.mockReturnValue({ ...UP, fingerprint: temporary.fingerprint, servedFingerprint: temporary.servedFingerprint })

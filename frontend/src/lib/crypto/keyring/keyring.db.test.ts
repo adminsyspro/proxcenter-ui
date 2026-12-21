@@ -13,6 +13,7 @@ const vectors = (await import('./testdata/kek-vectors.json')).default
 const { loadKeyring, requestRefresh, activeKid, pepper, writeHeartbeat, keyringProcessId, keyringTick } = await import('./keyring')
 const { keyringUnavailable, setKeyring, onKeyringAvailable } = await import('./state')
 const { decryptSecret } = await import('../secret')
+const { resolveKekProviders } = await import('./kek')
 
 const DEK_ROW = { kid: vectors.kid, purpose: 'dek', wrapped: vectors.wrappedDek, kekRef: vectors.appsecretKekRef, state: 'active' }
 const PEPPER_ROW = { kid: 'pepper', purpose: 'pepper', wrapped: vectors.wrappedPepper, kekRef: vectors.appsecretKekRef, state: 'active' }
@@ -42,11 +43,13 @@ describe('frontend keyring', () => {
     expect(decryptSecret(vectors.legacyCiphertext)).toBe(vectors.plaintext)
   })
 
-  it('ignores retired keys', async () => {
+  // roadmap#311 review C1: a value sealed late under a retired key (a process
+  // that had not refreshed yet) still opens; nothing seals with that key.
+  it('reads a retired key, never seals with it', async () => {
     await prismaTest.encryptionKey.create({ data: { ...DEK_ROW, state: 'retired' } })
     await loadKeyring()
     expect(activeKid()).toBeUndefined()
-    expect(() => decryptSecret(vectors.v2Ciphertext)).toThrow(`unknown key ${vectors.kid}`)
+    expect(decryptSecret(vectors.v2Ciphertext)).toBe(vectors.plaintext)
   })
 
   it('refreshes on a key it does not know, then reads it', async () => {
@@ -156,5 +159,18 @@ describe('frontend keyring', () => {
     expect(listener).toHaveBeenCalledTimes(1)
     await loadKeyring() // available already: no second call
     expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  // roadmap#311 review I3: a refresh every 30 s asks the KMS only for keys
+  // it does not hold from the same wrapping.
+  it('asks the key-encrypting key only for keys it does not hold yet', async () => {
+    await prismaTest.encryptionKey.create({ data: DEK_ROW })
+    await prismaTest.encryptionKey.create({ data: PEPPER_ROW })
+    const unwrap = vi.spyOn(resolveKekProviders().current, 'unwrap')
+    await loadKeyring()
+    await loadKeyring()
+    await loadKeyring()
+    expect(unwrap).toHaveBeenCalledTimes(2)
+    unwrap.mockRestore()
   })
 })

@@ -226,8 +226,8 @@ function getLocale(request: NextRequest): string {
 }
 
 const KEY_UNAVAILABLE_PAGE = '/key-unavailable'
-/** Still reachable while the keys cannot be loaded: signing in, and the routes the key-unavailable page uses to recover the keys. */
-const KEY_RECOVERY_PATHS = ['/login', '/api/auth/', '/api/v1/settings/encryption']
+/** Still reachable while the keys cannot be loaded: signing in, and the route the key-unavailable page uses to recover the keys. */
+const KEY_RECOVERY_PATHS = ['/login', '/api/auth/', '/api/v1/settings/encryption/recover']
 
 /**
  * While the data keys cannot be loaded (key-encrypting key missing or
@@ -236,7 +236,7 @@ const KEY_RECOVERY_PATHS = ['/login', '/api/auth/', '/api/v1/settings/encryption
  * in the server log. Health checks and assets go through.
  */
 function keyUnavailableResponse(request: NextRequest, pathname: string): NextResponse | null {
-  if (!keyringUnavailable()) return null
+  if (!keyringUnavailable()) return pathname === KEY_UNAVAILABLE_PAGE ? NextResponse.redirect(new URL('/home', request.url)) : null
   if (pathname === '/api/health' || pathname.startsWith('/api/health/') || pathname === KEY_UNAVAILABLE_PAGE) return null
   if (KEY_RECOVERY_PATHS.some(p => pathname === p || pathname.startsWith(p.endsWith('/') ? p : `${p}/`))) return null
   if (pathname.startsWith('/_next/') || STATIC_FILE_EXT.test(pathname)) return null

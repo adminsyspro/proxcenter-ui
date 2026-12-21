@@ -134,52 +134,67 @@ export async function escrowKey(tx: Tx, kid: string, clear: Buffer): Promise<voi
 }
 
 /**
- * Creates the recovery key and escrows every key of the install under it.
- * Returns the recovery key, which is never stored: shown once.
+ * Creates the recovery key and escrows every key of the install under it;
+ * with replace, a new one takes the place of the existing one, which then
+ * opens nothing (a key that leaked). Returns the recovery key, which is never
+ * stored: shown once. The keys are unwrapped before the transaction (a KMS
+ * call can take seconds).
  */
-export async function createRecoveryKey(actor: Actor): Promise<string> {
+export async function createRecoveryKey(actor: Actor, options: { replace?: boolean } = {}): Promise<string> {
+  if (!options.replace && (await recoveryPublic())) throw new RecoveryKeyExistsError()
   const { all } = resolveKekProviders()
   const byRef = new Map(all.map(p => [p.ref, p]))
+  const rows = await prisma.encryptionKey.findMany({ where: { purpose: { in: ['dek', 'pepper'] } } })
+  const clears: { kid: string; clear: Buffer }[] = []
+  for (const row of rows) {
+    const provider = byRef.get(row.kekRef)
+    if (!provider) throw new Error(`key ${row.kid} is wrapped by ${row.kekRef}, which this process is not configured for`)
+    clears.push({ kid: row.kid, clear: await provider.unwrap(row.wrapped) })
+  }
   const { publicKey: pub, privateRaw } = newRecoveryPair()
   await prisma.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`
-    if (await recoveryPublic(tx)) throw new RecoveryKeyExistsError()
-    await tx.encryptionKey.create({ data: { kid: RECOVERY_PUBLIC_KID, purpose: 'recovery-public', wrapped: pub, kekRef: RECOVERY_REF, state: 'escrow', createdBy: actor.userId ?? null } })
-    for (const row of await tx.encryptionKey.findMany({ where: { purpose: { in: ['dek', 'pepper'] }, state: { not: 'retired' } } })) {
-      const provider = byRef.get(row.kekRef)
-      if (!provider) throw new Error(`key ${row.kid} is wrapped by ${row.kekRef}, which this process is not configured for`)
-      await escrowKey(tx, row.kid, await provider.unwrap(row.wrapped))
+    if (await recoveryPublic(tx)) {
+      if (!options.replace) throw new RecoveryKeyExistsError()
+      await tx.encryptionKey.deleteMany({ where: { purpose: { in: ['recovery', 'recovery-public'] } } })
     }
-  }, { timeout: 30_000 })
-  await audit({ action: 'encryption.recovery_key', category: 'security', resourceType: 'encryption_key', userId: actor.userId, userEmail: actor.userEmail ?? undefined, details: { created: true } })
+    // A key created since they were read would be left out: try again.
+    if ((await tx.encryptionKey.count({ where: { purpose: { in: ['dek', 'pepper'] } } })) !== clears.length) throw new Error('the keys changed while the recovery key was created: try again')
+    await tx.encryptionKey.create({ data: { kid: RECOVERY_PUBLIC_KID, purpose: 'recovery-public', wrapped: pub, kekRef: RECOVERY_REF, state: 'escrow', createdBy: actor.userId ?? null } })
+    for (const { kid, clear } of clears) await escrowKey(tx, kid, clear)
+  })
+  await audit({ action: 'encryption.recovery_key', category: 'security', resourceType: 'encryption_key', userId: actor.userId, userEmail: actor.userEmail ?? undefined, details: options.replace ? { replaced: true } : { created: true } })
   return base32(privateRaw)
 }
 
 /**
  * Moves every escrowed key to the current key-encrypting key with the
- * recovery key, after the previous one was lost. Returns how many moved.
+ * recovery key, after the previous one was lost. Each new wrapping is proven
+ * by a round trip and made before the transaction. Returns how many moved.
  */
 export async function recoverWithKey(recoveryKey: string, actor: Actor): Promise<number> {
   const raw = fromBase32(recoveryKey)
   if (raw.length !== X_PRIV + 64) throw new InvalidRecoveryKeyError()
   const { current } = resolveKekProviders()
+  const escrowed = await prisma.encryptionKey.findMany({ where: { purpose: 'recovery' } })
+  const prepared: { kid: string; wrapped: string }[] = []
+  for (const row of escrowed) {
+    let clear: Buffer
+    try {
+      clear = unescrow(raw, row.wrapped)
+    } catch {
+      throw new InvalidRecoveryKeyError()
+    }
+    const wrapped = await current.wrap(clear)
+    if (!(await current.unwrap(wrapped)).equals(clear)) throw new Error(`the key-encrypting key ${current.ref} does not give the keys back: check its settings`)
+    prepared.push({ kid: row.kid.slice('rec-'.length), wrapped })
+  }
   const moved = await prisma.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`
-    const escrowed = await tx.encryptionKey.findMany({ where: { purpose: 'recovery' } })
     let count = 0
-    for (const row of escrowed) {
-      let clear: Buffer
-      try {
-        clear = unescrow(raw, row.wrapped)
-      } catch {
-        throw new InvalidRecoveryKeyError()
-      }
-      const kid = row.kid.slice('rec-'.length)
-      const updated = await tx.encryptionKey.updateMany({ where: { kid }, data: { wrapped: await current.wrap(clear), kekRef: current.ref } })
-      count += updated.count
-    }
+    for (const p of prepared) count += (await tx.encryptionKey.updateMany({ where: { kid: p.kid }, data: { wrapped: p.wrapped, kekRef: current.ref } })).count
     return count
-  }, { timeout: 30_000 })
-  await audit({ action: 'encryption.recovery_key', category: 'security', resourceType: 'encryption_key', userId: actor.userId, userEmail: actor.userEmail ?? undefined, details: { recovered: moved, to: current.ref } })
+  })
+  await audit({ action: 'encryption.recovery_key', category: 'security', resourceType: 'encryption_key', userId: actor.userId, userEmail: actor.userEmail ?? undefined, details: { recovered: moved, to: current.ref, ...(actor.ip ? { ip: actor.ip } : {}) } })
   return moved
 }

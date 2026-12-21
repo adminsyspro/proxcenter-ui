@@ -6295,7 +6295,12 @@
         "rotation_in_progress": "A rotation already waits for every process to hold the new key.",
         "recovery_key_exists": "A recovery key already exists.",
         "generic": "The request failed. See the server log."
-      }
+      },
+      "rewrapBlocked": "The keys stay under the previous key-encrypting key until a recovery key exists: create one to move them under the KMS.",
+      "recoveryReplace": "Replace the recovery key",
+      "recoveryReplaceTitle": "Replace the recovery key?",
+      "recoveryReplaceBody": "A new recovery key is created and the current one stops working at once. Keep the new one somewhere safe, outside ProxCenter.",
+      "recoveryReplaceConfirm": "Replace"
     }
   },
   "green": {
@@ -21747,7 +21752,7 @@
   },
   "keyUnavailable": {
     "title": "Encryption keys unavailable",
-    "body": "ProxCenter cannot load the keys that protect its stored credentials. An administrator checks the key-encrypting key settings and the service log. If that key is lost, a super administrator recovers the stored keys with the recovery key.",
+    "body": "ProxCenter cannot load the keys that protect its stored credentials. An administrator checks the key-encrypting key settings and the service log. If that key is lost, recover the stored keys with the recovery key.",
     "retry": "Try again",
     "recover": "Recover with the recovery key",
     "recoverField": "Recovery key",
@@ -21756,6 +21761,8 @@
     "signIn": "Sign in as a super administrator to use the recovery key.",
     "signInLink": "Sign in",
     "invalid": "This recovery key opens none of the stored keys.",
-    "failed": "The recovery failed. See the server log."
+    "failed": "The recovery failed. See the server log.",
+    "recoveredPending": "The keys moved under the configured key-encrypting key, but this server cannot load them yet: check its key-encrypting key settings and the service log.",
+    "tooMany": "Too many tries. Wait a minute, then try again."
   }
 }

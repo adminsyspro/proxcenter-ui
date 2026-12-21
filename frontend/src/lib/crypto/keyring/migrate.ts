@@ -90,7 +90,7 @@ function reseal(value: string, target: Target, active: string, budget: { left: n
     }
   }
 
-  if (target.sealPlaintext && !isSealedSecret(value)) {
+  if (target.sealPlaintext && value !== '' && !isSealedSecret(value)) {
     if (budget.left <= 0) {
       tally.add(LEGACY)
       return { next: value, moved }

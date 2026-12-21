@@ -71,6 +71,17 @@ describe('Vault / OpenBao Transit', () => {
     expect(await p.unwrap(wrapped)).toEqual(DEK)
   })
 
+  // roadmap#311 review I3: one AppRole login serves the calls until its
+  // token nears expiry, instead of a new token per call.
+  it('logs in once for several calls', async () => {
+    const { env } = await vault()
+    const p = resolveKekProvider(env)
+    const wrapped = await p.wrap(DEK)
+    await p.unwrap(wrapped)
+    await p.unwrap(wrapped)
+    expect(seen.filter(s => s.path === '/v1/auth/approle/login')).toHaveLength(1)
+  })
+
   it('names the provider and the status on a refusal, never the secret', async () => {
     const { env } = await vault()
     const p = resolveKekProvider({ ...env, PROXCENTER_KEK_VAULT_SECRET_ID_FILE: secretFile('wrong-secret') })

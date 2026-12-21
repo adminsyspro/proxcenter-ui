@@ -6295,7 +6295,12 @@
         "rotation_in_progress": "Eine Rotation wartet bereits darauf, dass jeder Prozess den neuen Schlüssel hält.",
         "recovery_key_exists": "Ein Wiederherstellungsschlüssel existiert bereits.",
         "generic": "Die Anfrage ist fehlgeschlagen. Siehe das Serverprotokoll."
-      }
+      },
+      "rewrapBlocked": "Die Schlüssel bleiben unter dem bisherigen Hauptschlüssel, bis ein Wiederherstellungsschlüssel existiert: Erstellen Sie einen, um sie unter das KMS zu verschieben.",
+      "recoveryReplace": "Wiederherstellungsschlüssel ersetzen",
+      "recoveryReplaceTitle": "Wiederherstellungsschlüssel ersetzen?",
+      "recoveryReplaceBody": "Ein neuer Wiederherstellungsschlüssel wird erstellt, und der aktuelle funktioniert sofort nicht mehr. Bewahren Sie den neuen sicher außerhalb von ProxCenter auf.",
+      "recoveryReplaceConfirm": "Ersetzen"
     }
   },
   "green": {
@@ -21747,7 +21752,7 @@
   },
   "keyUnavailable": {
     "title": "Verschlüsselungsschlüssel nicht verfügbar",
-    "body": "ProxCenter kann die Schlüssel, die seine gespeicherten Zugangsdaten schützen, nicht laden. Ein Administrator prüft die Einstellungen des Hauptschlüssels und das Dienstprotokoll. Ist dieser Schlüssel verloren, stellt ein Super-Administrator die gespeicherten Schlüssel mit dem Wiederherstellungsschlüssel wieder her.",
+    "body": "ProxCenter kann die Schlüssel, die seine gespeicherten Zugangsdaten schützen, nicht laden. Ein Administrator prüft die Einstellungen des Hauptschlüssels und das Dienstprotokoll. Ist dieser Schlüssel verloren, stellen Sie die gespeicherten Schlüssel mit dem Wiederherstellungsschlüssel wieder her.",
     "retry": "Erneut versuchen",
     "recover": "Mit dem Wiederherstellungsschlüssel wiederherstellen",
     "recoverField": "Wiederherstellungsschlüssel",
@@ -21756,6 +21761,8 @@
     "signIn": "Melden Sie sich als Super-Administrator an, um den Wiederherstellungsschlüssel zu verwenden.",
     "signInLink": "Anmelden",
     "invalid": "Dieser Wiederherstellungsschlüssel öffnet keinen der gespeicherten Schlüssel.",
-    "failed": "Die Wiederherstellung ist fehlgeschlagen. Siehe das Serverprotokoll."
+    "failed": "Die Wiederherstellung ist fehlgeschlagen. Siehe das Serverprotokoll.",
+    "recoveredPending": "Die Schlüssel liegen jetzt unter dem konfigurierten Hauptschlüssel, aber dieser Server kann sie noch nicht laden: Prüfen Sie seine Hauptschlüssel-Einstellungen und das Dienstprotokoll.",
+    "tooMany": "Zu viele Versuche. Warten Sie eine Minute und versuchen Sie es dann erneut."
   }
 }

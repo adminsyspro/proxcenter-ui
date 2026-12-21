@@ -53,10 +53,13 @@ async function servableMaterial(): Promise<Material | null> {
   }
   temporary ??= (async () => {
     const { certPem, keyPem } = await generateSelfSigned({ ...defaultSelfSignedNames(), days: 30 })
-    console.warn('[tls] the encryption keys are unavailable: serving a temporary self-signed certificate until they are back')
     return { id: 'temporary', fingerprint: parseCertificate(certPem).fingerprint, certPem, chainPem: null, keyPem }
   })()
-  return temporary
+  const material = await temporary
+  // At each apply (boot, hourly): the administrator checks this fingerprint
+  // before typing the recovery key over the temporary certificate.
+  console.warn(`[tls] the encryption keys are unavailable: serving a temporary self-signed certificate until they are back, SHA-256 fingerprint ${material.fingerprint}`)
+  return material
 }
 
 /**

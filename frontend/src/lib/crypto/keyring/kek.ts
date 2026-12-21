@@ -1,6 +1,8 @@
 // Key-encrypting key (KEK) providers (roadmap#311). The KEK wraps the data
 // keys and the pepper stored in encryption_keys; it never reaches the
 // database. Settings come from the environment (PROXCENTER_KEK_*).
+import { createHash } from 'node:crypto'
+
 import { appSecretProvider } from './providers/appsecret'
 import { fileProvider } from './providers/file'
 import { ovhProvider } from './providers/ovh'
@@ -55,6 +57,25 @@ export interface KekProviders {
  * and the keys move to the new one once every live process can use it.
  */
 export function resolveKekProviders(env: Env = process.env): KekProviders {
+  // Resolved once while the settings stay the same: a running process keeps
+  // its KEK when a key file it read at start disappears (a tmpfs file), and
+  // a remote provider keeps its login token (roadmap#311).
+  const key = settingsKey(env)
+  if (resolved?.key === key) return resolved.value
+  const value = resolveUncached(env)
+  resolved = { key, value }
+  return value
+}
+
+let resolved: { key: string; value: KekProviders } | undefined
+
+function settingsKey(env: Env): string {
+  const settings = Object.entries(env).filter(([name]) => name.startsWith('PROXCENTER_KEK_')).sort(([a], [b]) => a.localeCompare(b))
+  const secret = createHash('sha256').update(env.APP_SECRET ?? '').digest('hex')
+  return JSON.stringify([settings, secret])
+}
+
+function resolveUncached(env: Env): KekProviders {
   const current = resolveKekProvider(env)
   const all = [current]
   const previousKind = env.PROXCENTER_KEK_PREVIOUS_PROVIDER?.trim()

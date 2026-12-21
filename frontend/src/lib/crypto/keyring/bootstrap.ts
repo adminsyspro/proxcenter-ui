@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto'
 
 import { prisma } from '@/lib/db/prisma'
 
-import { resolveKekProvider } from './kek'
+import { resolveKekProviders } from './kek'
 import { escrowKey } from './recovery'
 
 const LOCK = 'pxc-keyring'
@@ -23,31 +23,49 @@ function newKid(): string {
 }
 
 export async function ensureKeys(createdBy: string | null = null): Promise<void> {
-  const provider = resolveKekProvider()
+  const provider = resolveKekProviders().current
+  const needPepper = !(await prisma.encryptionKey.findUnique({ where: { kid: PEPPER_KID } }))
+  const needDek = (await prisma.encryptionKey.count({ where: { purpose: 'dek', state: { in: ['active', 'pending'] } } })) === 0
+  if (!needPepper && !needDek) return
+  // Wrapped before the transaction: a KMS call can take seconds.
+  const pepperValue = needPepper ? Buffer.from(process.env.APP_SECRET || randomBytes(32).toString('hex'), 'utf8') : undefined
+  const pepperWrapped = pepperValue ? await provider.wrap(pepperValue) : undefined
+  const dek = needDek ? await prepareDek(provider) : undefined
   await prisma.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`
-    if (!(await tx.encryptionKey.findUnique({ where: { kid: PEPPER_KID } }))) {
-      const value = Buffer.from(process.env.APP_SECRET || randomBytes(32).toString('hex'), 'utf8')
+    if (pepperValue && pepperWrapped && !(await tx.encryptionKey.findUnique({ where: { kid: PEPPER_KID } }))) {
       await tx.encryptionKey.create({
-        data: { kid: PEPPER_KID, purpose: 'pepper', wrapped: await provider.wrap(value), kekRef: provider.ref, state: 'active', activatedAt: new Date(), createdBy },
+        data: { kid: PEPPER_KID, purpose: 'pepper', wrapped: pepperWrapped, kekRef: provider.ref, state: 'active', activatedAt: new Date(), createdBy },
       })
-      await escrowKey(tx, PEPPER_KID, value)
+      await escrowKey(tx, PEPPER_KID, pepperValue)
     }
-    const waiting = await tx.encryptionKey.count({ where: { purpose: 'dek', state: { in: ['active', 'pending'] } } })
-    if (waiting === 0) await createPendingDek(tx, provider, createdBy)
+    if (dek && (await tx.encryptionKey.count({ where: { purpose: 'dek', state: { in: ['active', 'pending'] } } })) === 0) {
+      await insertPendingDek(tx, dek, createdBy)
+    }
   })
 }
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0]
 
-export async function createPendingDek(tx: Tx, provider = resolveKekProvider(), createdBy: string | null = null): Promise<string> {
-  const kid = newKid()
+/** A new data key, wrapped: done before a transaction, since a KMS call can take seconds. */
+export interface PreparedDek {
+  kid: string
+  dek: Buffer
+  wrapped: string
+  kekRef: string
+}
+
+export async function prepareDek(provider = resolveKekProviders().current): Promise<PreparedDek> {
   const dek = randomBytes(32)
+  return { kid: newKid(), dek, wrapped: await provider.wrap(dek), kekRef: provider.ref }
+}
+
+export async function insertPendingDek(tx: Tx, p: PreparedDek, createdBy: string | null = null): Promise<string> {
   await tx.encryptionKey.create({
-    data: { kid, purpose: 'dek', wrapped: await provider.wrap(dek), kekRef: provider.ref, state: 'pending', createdBy },
+    data: { kid: p.kid, purpose: 'dek', wrapped: p.wrapped, kekRef: p.kekRef, state: 'pending', createdBy },
   })
-  await escrowKey(tx, kid, dek)
-  return kid
+  await escrowKey(tx, p.kid, p.dek)
+  return p.kid
 }
 
 /** Activates the waiting data key when every live process holds it. */

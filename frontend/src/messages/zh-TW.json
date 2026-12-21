@@ -6295,7 +6295,12 @@
         "rotation_in_progress": "已有一次輪替在等待每個程序持有新金鑰。",
         "recovery_key_exists": "復原金鑰已存在。",
         "generic": "要求失敗。請查看伺服器記錄。"
-      }
+      },
+      "rewrapBlocked": "在復原金鑰存在之前，金鑰仍留在先前的金鑰加密金鑰之下：請建立復原金鑰以將其移到 KMS 之下。",
+      "recoveryReplace": "取代復原金鑰",
+      "recoveryReplaceTitle": "要取代復原金鑰嗎？",
+      "recoveryReplaceBody": "將建立新的復原金鑰，目前的復原金鑰立即失效。請將新的金鑰保存在 ProxCenter 之外的安全位置。",
+      "recoveryReplaceConfirm": "取代"
     }
   },
   "green": {
@@ -21747,7 +21752,7 @@
   },
   "keyUnavailable": {
     "title": "加密金鑰無法使用",
-    "body": "ProxCenter 無法載入保護其已儲存憑證的金鑰。管理員需檢查金鑰加密金鑰的設定與服務記錄。如果該金鑰已遺失，超級管理員可使用復原金鑰找回已儲存的金鑰。",
+    "body": "ProxCenter 無法載入保護其已儲存憑證的金鑰。管理員需檢查金鑰加密金鑰的設定與服務記錄。如果該金鑰已遺失，請使用復原金鑰找回已儲存的金鑰。",
     "retry": "重試",
     "recover": "使用復原金鑰復原",
     "recoverField": "復原金鑰",
@@ -21756,6 +21761,8 @@
     "signIn": "請以超級管理員身分登入以使用復原金鑰。",
     "signInLink": "登入",
     "invalid": "此復原金鑰無法開啟任何已儲存的金鑰。",
-    "failed": "復原失敗。請查看伺服器記錄。"
+    "failed": "復原失敗。請查看伺服器記錄。",
+    "recoveredPending": "金鑰已移到設定的金鑰加密金鑰之下，但此伺服器尚無法載入它們：請檢查其金鑰加密金鑰設定與服務記錄。",
+    "tooMany": "嘗試次數過多。請等待一分鐘後再試。"
   }
 }

@@ -4,25 +4,48 @@
 
 import { NextResponse } from 'next/server'
 
+import { consumeRateLimit } from '@/lib/api-tokens/rateLimit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { InvalidRecoveryKeyError, recoverWithKey } from '@/lib/crypto/keyring/recovery'
-import { requestRefresh } from '@/lib/crypto/keyring/state'
+import type { Actor } from '@/lib/crypto/keyring/rotate'
+import { keyringUnavailable, requestRefresh } from '@/lib/crypto/keyring/state'
 import { requireTlsAdmin } from '@/lib/tls/guard'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+/** Tries per minute without a session: from one address, and in all. */
+const PER_ADDRESS = 10
+const IN_ALL = 60
+
+function clientAddress(req: Request): string {
+  const forwarded = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+  return forwarded || req.headers.get('x-real-ip')?.trim() || 'unknown'
+}
+
 async function handlePost(req: Request) {
   const guard = await requireTlsAdmin()
-  if (guard.denied) return guard.denied
+  let actor: Actor
+  if (!guard.denied) actor = { userId: guard.userId, userEmail: guard.userEmail }
+  else if (keyringUnavailable()) {
+    // The keys are lost: signing in may itself need sealed secrets (a TOTP
+    // seed, an LDAP bind password, an OIDC client secret). The recovery key,
+    // 96 random bytes, is then the credential; the tries are limited, and it
+    // only moves the keys under the key-encrypting key already configured.
+    const ip = clientAddress(req)
+    if (!consumeRateLimit(`key-recovery:${ip}`, PER_ADDRESS).allowed || !consumeRateLimit('key-recovery', IN_ALL).allowed) {
+      return NextResponse.json({ error: 'too_many_attempts' }, { status: 429, headers: { 'Retry-After': '60' } })
+    }
+    actor = { ip }
+  } else return guard.denied
   const body = await req.json().catch(() => null) as { recoveryKey?: unknown } | null
   if (typeof body?.recoveryKey !== 'string' || !body.recoveryKey.trim()) return NextResponse.json({ error: 'invalid_recovery_key' }, { status: 400 })
   try {
-    const moved = await recoverWithKey(body.recoveryKey, { userId: guard.userId, userEmail: guard.userEmail })
+    const moved = await recoverWithKey(body.recoveryKey, actor)
     // This process serves again at once; the others pick the keys up at
     // their next refresh. A failed reload is retried by that refresh too.
     await requestRefresh().catch((err: Error) => console.error('[keyring] reload after recovery failed:', err.message))
-    return NextResponse.json({ data: { moved } })
+    return NextResponse.json({ data: { moved, available: !keyringUnavailable() } })
   } catch (err) {
     if (err instanceof InvalidRecoveryKeyError) return NextResponse.json({ error: 'invalid_recovery_key' }, { status: 400 })
     throw err

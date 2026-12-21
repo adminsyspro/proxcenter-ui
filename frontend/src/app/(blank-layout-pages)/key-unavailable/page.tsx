@@ -9,9 +9,11 @@ import { Alert, Box, Button, Link, Stack, TextField, Typography } from '@mui/mat
 // Shown by proxy.ts while the data keys cannot be loaded (roadmap#311): the
 // key-encrypting key is missing or its provider cannot be reached. The cause
 // is in the server log, never on this page. The recovery key is entered here:
-// without the keys the settings pages cannot load.
+// without the keys the settings pages cannot load, and signing in may need
+// sealed secrets itself, so the route takes the recovery key without a
+// session while the keys are unavailable.
 
-type Outcome = 'recovered' | 'signIn' | 'invalid' | 'failed'
+type Outcome = 'recovered' | 'recoveredPending' | 'signIn' | 'invalid' | 'tooMany' | 'failed'
 
 const RECOVER_URL = '/api/v1/settings/encryption/recover'
 const SIGN_IN_URL = `/login?callbackUrl=${encodeURIComponent('/key-unavailable')}`
@@ -19,9 +21,13 @@ const SIGN_IN_URL = `/login?callbackUrl=${encodeURIComponent('/key-unavailable')
 async function recover(recoveryKey: string): Promise<Outcome> {
   try {
     const res = await fetch(RECOVER_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recoveryKey }) })
-    if (res.ok) return 'recovered'
+    if (res.ok) {
+      const body = await res.json().catch(() => null) as { data?: { available?: boolean } } | null
+      return body?.data?.available === false ? 'recoveredPending' : 'recovered'
+    }
     if (res.status === 401 || res.status === 403) return 'signIn'
     if (res.status === 400) return 'invalid'
+    if (res.status === 429) return 'tooMany'
     return 'failed'
   } catch {
     return 'failed'
@@ -73,7 +79,7 @@ export default function KeyUnavailablePage() {
           </Button>
         )}
       </Box>
-      {open && outcome !== 'recovered' && (
+      {open && outcome !== 'recovered' && outcome !== 'recoveredPending' && (
         <Stack direction='row' spacing={1} sx={{ width: '100%', maxWidth: 560, alignItems: 'stretch' }}>
           <TextField
             label={t('recoverField')} value={value} onChange={e => setValue(e.target.value)}
@@ -86,6 +92,8 @@ export default function KeyUnavailablePage() {
         </Stack>
       )}
       {outcome === 'recovered' && <Alert severity='success' sx={{ maxWidth: 560 }}>{t('recovered')}</Alert>}
+      {outcome === 'recoveredPending' && <Alert severity='warning' sx={{ maxWidth: 560 }}>{t('recoveredPending')}</Alert>}
+      {outcome === 'tooMany' && <Alert severity='error' sx={{ maxWidth: 560 }}>{t('tooMany')}</Alert>}
       {outcome === 'signIn' && (
         <Alert severity='warning' sx={{ maxWidth: 560 }}>
           {t('signIn')} <Link href={SIGN_IN_URL}>{t('signInLink')}</Link>

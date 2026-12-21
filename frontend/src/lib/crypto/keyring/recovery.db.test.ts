@@ -17,6 +17,7 @@ vi.mock('@/lib/audit', () => ({ audit: auditMock }))
 
 const vectors = (await import('./testdata/kek-vectors.json')).default
 const { createRecoveryKey, recoverWithKey, RecoveryKeyExistsError, InvalidRecoveryKeyError } = await import('./recovery')
+const { resolveKekProviders } = await import('./kek')
 const { ensureKeys, promotePending } = await import('./bootstrap')
 const { rotateDek } = await import('./rotate')
 const { loadKeyring } = await import('./keyring')
@@ -79,6 +80,31 @@ describe('recovery key', () => {
     const before = await prismaTest.encryptionKey.findMany({ orderBy: { kid: 'asc' } })
     await expect(recoverWithKey('AAAA-BBBB', ACTOR)).rejects.toBeInstanceOf(InvalidRecoveryKeyError)
     await expect(recoverWithKey('A'.repeat(154), ACTOR)).rejects.toBeInstanceOf(InvalidRecoveryKeyError)
+    expect(await prismaTest.encryptionKey.findMany({ orderBy: { kid: 'asc' } })).toEqual(before)
+  })
+
+  // roadmap#311 review I9: a recovery key that leaked is replaced; the old
+  // one then opens nothing.
+  it('replaces the recovery key: the previous one stops working, the new one brings the keys back', async () => {
+    await activeInstall()
+    const old = await createRecoveryKey(ACTOR)
+    const fresh = await createRecoveryKey(ACTOR, { replace: true })
+    expect(fresh).not.toBe(old)
+    expect(await prismaTest.encryptionKey.count({ where: { purpose: 'recovery' } })).toBe(2) // the data key and the pepper
+    await expect(recoverWithKey(old, ACTOR)).rejects.toBeInstanceOf(InvalidRecoveryKeyError)
+    expect(await recoverWithKey(fresh, ACTOR)).toBe(2)
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'encryption.recovery_key', details: { replaced: true } }))
+  })
+
+  // roadmap#311 review I5: the keys never move under a key-encrypting key
+  // that does not give them back.
+  it('refuses to move the keys under a key-encrypting key that does not give them back', async () => {
+    await activeInstall()
+    const key = await createRecoveryKey(ACTOR)
+    const before = await prismaTest.encryptionKey.findMany({ orderBy: { kid: 'asc' } })
+    const unwrap = vi.spyOn(resolveKekProviders().current, 'unwrap').mockResolvedValue(Buffer.alloc(32))
+    await expect(recoverWithKey(key, ACTOR)).rejects.toThrow('does not give the keys back')
+    unwrap.mockRestore()
     expect(await prismaTest.encryptionKey.findMany({ orderBy: { kid: 'asc' } })).toEqual(before)
   })
 })

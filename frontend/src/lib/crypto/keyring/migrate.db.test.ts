@@ -120,6 +120,16 @@ describe('migrateOnce', { timeout: 30_000 }, () => {
     expect(await sessionIdToken('s1')).toBe('eyJhbGciOi.payload.sig')
   })
 
+  // roadmap#311 review M5: an empty value is no secret; sealed, it would
+  // never parse back and come out as a literal "v2:..." string.
+  it('leaves an empty id_token as it is', async () => {
+    const now = new Date()
+    await prismaTest.user.create({ data: { id: 'u1', email: 'u1@test.local', createdAt: now, updatedAt: now } })
+    await prismaTest.session.create({ data: { id: 's-empty', userId: 'u1', createdAt: now, lastSeenAt: now, idToken: '' } })
+    await migrateOnce()
+    expect((await prismaTest.session.findUniqueOrThrow({ where: { id: 's-empty' } })).idToken).toBe('')
+  })
+
   it('does nothing while no data key is active', async () => {
     await connection('c-legacy', legacy('token-legacy'))
     setKeyring(new Map(), undefined, undefined)

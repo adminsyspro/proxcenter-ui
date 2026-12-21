@@ -17,10 +17,28 @@ export function vaultProvider(env: Env): KekProvider {
   const dispatcher = dispatcherFor(env.PROXCENTER_KEK_VAULT_CA_FILE?.trim() || undefined)
   const headers = (token?: string) => ({ ...(token ? { 'X-Vault-Token': token } : {}), ...(namespace ? { 'X-Vault-Namespace': namespace } : {}) })
 
-  async function token(): Promise<string> {
-    const login = await postJson<{ auth?: { client_token?: string } }>('vault login', dispatcher, `${addr}/v1/auth/approle/login`, headers(), { role_id: s.PROXCENTER_KEK_VAULT_ROLE_ID, secret_id: secretId() })
+  // One AppRole login serves the calls until its token nears expiry
+  // (roadmap#311): a login per call left thousands of live tokens a day.
+  let cached: { token: string; until: number } | undefined
+
+  async function token(): Promise<{ token: string; reused: boolean }> {
+    if (cached && Date.now() < cached.until) return { token: cached.token, reused: true }
+    const login = await postJson<{ auth?: { client_token?: string; lease_duration?: number } }>('vault login', dispatcher, `${addr}/v1/auth/approle/login`, headers(), { role_id: s.PROXCENTER_KEK_VAULT_ROLE_ID, secret_id: secretId() })
     if (!login.auth?.client_token) throw new Error('vault login: no token in the answer')
-    return login.auth.client_token
+    cached = { token: login.auth.client_token, until: Date.now() + tokenReuseMs(login.auth.lease_duration) }
+    return { token: cached.token, reused: false }
+  }
+
+  /** Runs call with a token; a reused one may have been revoked: one fresh login, once. */
+  async function withToken<T>(call: (token: string) => Promise<T>): Promise<T> {
+    const first = await token()
+    try {
+      return await call(first.token)
+    } catch (err) {
+      if (!first.reused) throw err
+      cached = undefined
+      return call((await token()).token)
+    }
   }
 
   const path = (op: 'encrypt' | 'decrypt') => `${addr}/v1/${mount}/${op}/${encodeURIComponent(key)}`
@@ -28,14 +46,20 @@ export function vaultProvider(env: Env): KekProvider {
   return {
     ref: `vault:${mount}/${key}`,
     async wrap(plain) {
-      const out = await postJson<{ data?: { ciphertext?: string } }>('vault', dispatcher, path('encrypt'), headers(await token()), { plaintext: plain.toString('base64') })
+      const out = await withToken(t => postJson<{ data?: { ciphertext?: string } }>('vault', dispatcher, path('encrypt'), headers(t), { plaintext: plain.toString('base64') }))
       if (!out.data?.ciphertext) throw new Error('vault: no ciphertext in the answer')
       return out.data.ciphertext
     },
     async unwrap(wrapped) {
-      const out = await postJson<{ data?: { plaintext?: string } }>('vault', dispatcher, path('decrypt'), headers(await token()), { ciphertext: wrapped })
+      const out = await withToken(t => postJson<{ data?: { plaintext?: string } }>('vault', dispatcher, path('decrypt'), headers(t), { ciphertext: wrapped }))
       if (!out.data?.plaintext) throw new Error('vault: no plaintext in the answer')
       return Buffer.from(out.data.plaintext, 'base64')
     },
   }
+}
+
+/** How long a token is reused: most of its lease, at most an hour. */
+export function tokenReuseMs(leaseSeconds: number | undefined): number {
+  const lease = (leaseSeconds ?? 0) * 1000
+  return lease <= 0 || lease > 3_600_000 ? 3_600_000 : Math.floor(lease * 0.8)
 }

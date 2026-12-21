@@ -52,7 +52,7 @@ describe('key unavailable page', () => {
 
   // Settings cannot load without the keys: the recovery is entered here.
   it('recovers the keys with the recovery key', async () => {
-    fetchMock.mockImplementation(() => reply(200, { data: { moved: 2 } }))
+    fetchMock.mockImplementation(() => reply(200, { data: { moved: 2, available: true } }))
     renderPage()
     submit(' ABCD-EFGH ')
     expect(await screen.findByText(k.recovered)).toBeTruthy()
@@ -68,6 +68,22 @@ describe('key unavailable page', () => {
     submit('ABCD')
     expect(await screen.findByText(k.signIn)).toBeTruthy()
     expect(screen.getByRole('link', { name: k.signInLink }).getAttribute('href')).toBe('/login?callbackUrl=%2Fkey-unavailable')
+  })
+
+  // roadmap#311 review M6: the keys moved, but this server still cannot
+  // load them (its key-encrypting key settings): it says so.
+  it('says when this server still cannot load the keys after the recovery', async () => {
+    fetchMock.mockImplementation(() => reply(200, { data: { moved: 2, available: false } }))
+    renderPage()
+    submit('ABCD')
+    expect(await screen.findByText(k.recoveredPending)).toBeTruthy()
+  })
+
+  it('says when there were too many tries', async () => {
+    fetchMock.mockImplementation(() => reply(429, { error: 'too_many_attempts' }))
+    renderPage()
+    submit('ABCD')
+    expect(await screen.findByText(k.tooMany)).toBeTruthy()
   })
 
   it('says when the recovery key opens nothing', async () => {

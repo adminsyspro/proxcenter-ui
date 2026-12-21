@@ -3,6 +3,8 @@
 
 interface KeyringState {
   keys: Map<string, Buffer>
+  /** The stored wrapping (kek_ref and value) each held key came from. */
+  opened?: Map<string, string>
   active?: string
   pepper?: string
   refresh?: () => Promise<void>
@@ -22,15 +24,21 @@ function state(): KeyringState {
   return globalThis.__pxcKeyring
 }
 
-export function setKeyring(keys: Map<string, Buffer>, active: string | undefined, pepper: string | undefined): void {
+export function setKeyring(keys: Map<string, Buffer>, active: string | undefined, pepper: string | undefined, opened = new Map<string, string>()): void {
   const s = state()
   s.keys = keys
+  s.opened = opened
   s.active = active
   s.pepper = pepper
 }
 
 export function keyringKey(kid: string): Buffer | undefined {
   return state().keys.get(kid)
+}
+
+/** The stored wrapping a held key came from, if this process holds it. */
+export function openedFrom(kid: string): string | undefined {
+  return state().opened?.get(kid)
 }
 
 /** The pepper this process holds, if any (pepper() falls back to APP_SECRET). */

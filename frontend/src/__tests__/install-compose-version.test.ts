@@ -27,7 +27,8 @@ function run(script: string, version: string): { code: number; out: string } {
   chmodSync(docker, 0o755)
   const program = `log_error() { echo "ERR: $1"; }\n${functionBody(script, 'require_compose_2_24')}\nrequire_compose_2_24 && echo OK`
   try {
-    const out = execFileSync('bash', ['-c', program], { env: { PATH: `${dir}:/usr/bin:/bin` }, encoding: 'utf8' })
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:/usr/bin:/bin` }
+    const out = execFileSync('bash', ['-c', program], { env, encoding: 'utf8' })
     return { code: 0, out }
   } catch (err) {
     const e = err as { status: number; stdout: string }

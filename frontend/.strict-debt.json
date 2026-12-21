@@ -210,7 +210,6 @@
     "src/lib/theme/onPrimary.test.ts": 1,
     "src/lib/tls/__tests__/fakeAcmeCa.ts": 1,
     "src/lib/tls/acme.test.ts": 1,
-    "src/lib/tls/bootstrap.test.ts": 10,
     "src/lib/tls/dns/providers/rfc2136.test.ts": 1,
     "src/lib/vdc/guestGuard.test.ts": 11,
     "src/lib/vdc/index.allowBlankVms.test.ts": 2,

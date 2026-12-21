@@ -23,7 +23,7 @@ import { checkMetallbRange, parseMetallbRange } from '@/lib/k8s/infra/bricks'
 
 const DNS_1123_LABEL_RE = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/
 
-function isValidIPv4(value: string): boolean {
+export function isValidIPv4(value: string): boolean {
   const parts = value.split('.')
   if (parts.length !== 4) return false
   return parts.every(part => {
@@ -32,6 +32,14 @@ function isValidIPv4(value: string): boolean {
     const n = Number(part)
     return n >= 0 && n <= 255
   })
+}
+
+/**
+ * The DNS servers typed in the wizard's one field: separated by commas,
+ * spaces or both, blanks dropped (ui#1618).
+ */
+export function parseDnsServers(text: string): string[] {
+  return text.split(/[\s,]+/).filter(Boolean)
 }
 
 function isValidClusterName(name: string): boolean {
@@ -97,8 +105,16 @@ export function validateProvision(state: WizardState): ValidationIssue[] {
   if (!state.imageDatastore) errors.push(issue('imageDatastoreRequired'))
   if (!state.vmDatastore) errors.push(issue('vmDatastoreRequired'))
   if (!state.bridge) errors.push(issue('bridgeRequired'))
+  // The orchestrator refuses a gateway or a DNS server that is not an IPv4
+  // address (validate_common.go): said here, before the deployment is sent.
   if (!state.gateway) errors.push(issue('gatewayRequired'))
-  if (!state.dns || state.dns.length === 0) errors.push(issue('dnsRequired'))
+  else if (!isValidIPv4(state.gateway)) errors.push(issue('gatewayInvalid'))
+  if (!state.dns || state.dns.length === 0) {
+    errors.push(issue('dnsRequired'))
+  } else {
+    const invalid = state.dns.filter(d => !isValidIPv4(d))
+    if (invalid.length > 0) errors.push(issue('dnsInvalid', { servers: invalid.join(', ') }))
+  }
   // Distro dispatch on a plain string (never a discriminated union; the
   // repo tsconfig has strict:false where union narrowing is unreliable).
   if (state.distro === 'talos') {

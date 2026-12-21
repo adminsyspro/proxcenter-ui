@@ -6294,7 +6294,7 @@
         "scaleway": "Scaleway Key Manager"
       },
       "errors": {
-        "rotation_in_progress": "A rotation already waits for every process to hold the new key.",
+        "rotation_in_progress": "A rotation is still under way: the new key waits for every process, or the previous key has not retired yet.",
         "recovery_key_exists": "A recovery key already exists.",
         "generic": "The request failed. See the server log."
       },

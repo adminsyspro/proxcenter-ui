@@ -66,6 +66,15 @@ describe('rotateDek', () => {
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'encryption.rotate_dek', resourceId: kid, userId: ACTOR.userId }))
     await expect(rotateDek(ACTOR)).rejects.toBeInstanceOf(RotationInProgressError)
   })
+
+  it('refuses a new rotation while the previous key still retires', async () => {
+    const old = await activeInstall()
+    const { kid: next } = await rotateDek(ACTOR)
+    await holder('frontend:a:1', [old, next], [vectors.appsecretKekRef])
+    await promotePending()
+    expect((await prismaTest.encryptionKey.findUniqueOrThrow({ where: { kid: old } })).state).toBe('retiring')
+    await expect(rotateDek(ACTOR)).rejects.toBeInstanceOf(RotationInProgressError)
+  })
 })
 
 describe('retireIfUnused', () => {

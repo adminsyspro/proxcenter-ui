@@ -27,17 +27,22 @@ export interface Actor {
 
 export class RotationInProgressError extends Error {
   constructor() {
-    super('a data key rotation is already waiting for every process to hold the new key')
+    super('a data key rotation is still under way: a new key waits or the previous one retires')
   }
 }
 
+// One rotation at a time, until the previous key has retired: chaining them
+// leaves several keys retiring at once and adds nothing (a key leaked is left
+// behind by the first rotation already).
+const IN_FLIGHT = { purpose: 'dek', state: { in: ['pending', 'retiring'] } }
+
 /** Creates a waiting data key; the heartbeat activates it. */
 export async function rotateDek(actor: Actor): Promise<{ kid: string }> {
-  if (await prisma.encryptionKey.count({ where: { purpose: 'dek', state: 'pending' } })) throw new RotationInProgressError()
+  if (await prisma.encryptionKey.count({ where: IN_FLIGHT })) throw new RotationInProgressError()
   const prepared = await prepareDek() // the KMS call, before the transaction
   const kid = await prisma.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`
-    if (await tx.encryptionKey.count({ where: { purpose: 'dek', state: 'pending' } })) throw new RotationInProgressError()
+    if (await tx.encryptionKey.count({ where: IN_FLIGHT })) throw new RotationInProgressError()
     return insertPendingDek(tx, prepared, actor.userId ?? null)
   })
   await audit({

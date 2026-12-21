@@ -6294,7 +6294,7 @@
         "scaleway": "Scaleway Key Manager"
       },
       "errors": {
-        "rotation_in_progress": "모든 프로세스가 새 키를 가질 때까지 기다리는 교체가 이미 있습니다.",
+        "rotation_in_progress": "회전이 아직 진행 중입니다: 새 키가 모든 프로세스를 기다리거나 이전 키가 아직 폐기되지 않았습니다.",
         "recovery_key_exists": "복구 키가 이미 있습니다.",
         "generic": "요청이 실패했습니다. 서버 로그를 확인하세요."
       },

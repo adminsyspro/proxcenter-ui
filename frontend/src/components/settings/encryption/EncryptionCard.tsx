@@ -112,7 +112,9 @@ export default function EncryptionCard() {
   const active = status.keys.find(k => k.kid === status.activeKid)
   const pending = status.keys.find(k => k.state === 'pending')
   const retiring = status.keys.filter(k => k.state === 'retiring')
-  const waiting = Boolean(pending)
+  let inProgress: string | null = null
+  if (pending) inProgress = t('pendingKey', { kid: pending.kid })
+  else if (retiring.length > 0) inProgress = t('retiringKey', { kid: retiring.map(k => k.kid).join(', ') })
   const unreadable = status.remaining.unreadable ?? 0
   const toMove = Object.entries(status.remaining).filter(([kid]) => kid !== 'unreadable' && kid !== status.activeKid).reduce((sum, [, n]) => sum + n, 0)
   const providerLabel = (t.has(`providers.${status.provider.kind}`) ? t(`providers.${status.provider.kind}` as 'providers.appsecret') : status.provider.kind)
@@ -153,19 +155,13 @@ export default function EncryptionCard() {
                 )}
               </>
             ) : <Typography variant='body2' color='text.secondary'>{t('noActiveKey')}</Typography>}
+            {inProgress && (
+              <Box sx={{ flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 1 }}>
+                <CircularProgress size={12} thickness={5} aria-label={inProgress} />
+                <Typography variant='caption' color='text.secondary'>{inProgress}</Typography>
+              </Box>
+            )}
           </Line>
-          {pending && (
-            <Line label=''>
-              <CircularProgress size={12} thickness={5} aria-label={t('pendingKey', { kid: pending.kid })} />
-              <Typography variant='caption' color='text.secondary'>{t('pendingKey', { kid: pending.kid })}</Typography>
-            </Line>
-          )}
-          {retiring.map(k => (
-            <Line key={k.kid} label=''>
-              <CircularProgress size={12} thickness={5} aria-label={t('retiringKey', { kid: k.kid })} />
-              <Typography variant='caption' color='text.secondary'>{t('retiringKey', { kid: k.kid })}</Typography>
-            </Line>
-          ))}
 
           <Line label={t('secrets')}>
             <Typography variant='body2'>{toMove > 0 ? t('toMove', { count: toMove }) : t('allMoved')}</Typography>
@@ -195,7 +191,7 @@ export default function EncryptionCard() {
           </Line>
 
           <Stack direction='row' spacing={1} sx={{ pt: 1 }}>
-            <Button variant='outlined' size='small' disabled={waiting} onClick={() => setDialog('rotate')}>{t('rotate')}</Button>
+            <Button variant='outlined' size='small' disabled={Boolean(inProgress)} onClick={() => setDialog('rotate')}>{t('rotate')}</Button>
             {!status.recoveryKey && <Button variant='outlined' size='small' onClick={() => void createRecovery()}>{t('recoveryCreate')}</Button>}
           </Stack>
         </Stack>

@@ -85,6 +85,13 @@ describe('EncryptionCard', () => {
     expect(screen.getByRole('progressbar')).toBeTruthy()
   })
 
+  it('disables the rotation until the previous key has retired', async () => {
+    const retiring = { ...STATUS, keys: [{ kid: 'cccccccc', state: 'retiring', createdAt: '2027-01-01T10:00:00.000Z', activatedAt: '2027-01-01T10:01:00.000Z', createdBy: null }, ...STATUS.keys] }
+    fetchMock.mockImplementation(() => reply(200, { data: retiring }))
+    renderCard()
+    expect((await screen.findByRole('button', { name: e.rotate }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
   it('names the previous key while it retires', async () => {
     const retiring = { ...STATUS, keys: [{ kid: 'cccccccc', state: 'retiring', createdAt: '2027-01-01T10:00:00.000Z', activatedAt: '2027-01-01T10:01:00.000Z', createdBy: null }, ...STATUS.keys] }
     fetchMock.mockImplementation(() => reply(200, { data: retiring }))

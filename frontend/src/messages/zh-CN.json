@@ -6294,7 +6294,7 @@
         "scaleway": "Scaleway Key Manager"
       },
       "errors": {
-        "rotation_in_progress": "已有一次轮换在等待每个进程持有新密钥。",
+        "rotation_in_progress": "轮换仍在进行中：新密钥正在等待所有进程，或旧密钥尚未停用。",
         "recovery_key_exists": "恢复密钥已存在。",
         "generic": "请求失败。请查看服务器日志。"
       },

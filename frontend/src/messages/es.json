@@ -6294,7 +6294,7 @@
         "scaleway": "Scaleway Key Manager"
       },
       "errors": {
-        "rotation_in_progress": "Ya hay una rotación esperando a que cada proceso tenga la nueva clave.",
+        "rotation_in_progress": "Una rotación sigue en curso: la nueva clave espera a cada proceso o la anterior aún no se ha retirado.",
         "recovery_key_exists": "Ya existe una clave de recuperación.",
         "generic": "La solicitud ha fallado. Consulte el registro del servidor."
       },

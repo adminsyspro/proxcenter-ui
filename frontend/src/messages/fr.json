@@ -6294,7 +6294,7 @@
         "scaleway": "Scaleway Key Manager"
       },
       "errors": {
-        "rotation_in_progress": "Une rotation attend déjà que chaque processus détienne la nouvelle clé.",
+        "rotation_in_progress": "Une rotation est encore en cours : la nouvelle clé attend chaque processus, ou l'ancienne n'est pas encore retirée.",
         "recovery_key_exists": "Une clé de secours existe déjà.",
         "generic": "La demande a échoué. Voir le journal du serveur."
       },

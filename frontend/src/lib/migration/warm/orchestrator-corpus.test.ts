@@ -128,8 +128,8 @@ const V2V_OK = [
 ].join("\n")
 
 /** The node of a conversion that goes well, as guest-conversion.test.ts answers it. */
-function conversionNode(o: { prereqs?: string; commit?: string } = {}): Answer {
-  const exits = ["RUNNING", "0"]
+function conversionNode(o: { prereqs?: string; commit?: string; exit?: string; log?: string } = {}): Answer {
+  const exits = ["RUNNING", o.exit ?? "0"]
 
   return cmd => {
     if (cmd.startsWith("test -x")) return ok(o.prereqs ?? "v2v-in-place\nvirtio-win\nsrvany\nnbd-chain\nv2v-version=2.6.0\nv2v-probed\nv2v-knows=2k25\n")
@@ -137,8 +137,9 @@ function conversionNode(o: { prereqs?: string; commit?: string } = {}): Answer {
     if (cmd.startsWith("cat ") && cmd.includes("/exit")) return ok(exits.length > 1 ? exits.shift() : exits[0])
     if (cmd.startsWith("cat ") && cmd.includes("/commit-exit")) return ok(o.commit ?? "ok")
     if (cmd.startsWith("cat ") && cmd.includes("/nbd-fallback")) return ok("RUNNING")
-    if (cmd.startsWith("cat ") && cmd.includes("v2v.log")) return ok(V2V_OK)
+    if (cmd.startsWith("cat ") && cmd.includes("v2v.log")) return ok(o.log ?? V2V_OK)
     if (cmd.startsWith("cat ") && cmd.includes("online-disks.exit")) return ok("0\n\n")
+    if (cmd.startsWith("cat ") && cmd.includes("inspect-probe.txt")) return ok("fs /dev/sda1\nend\n")
 
     return undefined
   }
@@ -238,6 +239,9 @@ async function build() {
   await record("conversion", `${WARM}guest-conversion.ts`, () => convertGuestAtCutover({ ...conversion, nics: [{ mac: "BC:24:11:00:00:01", names: ["ens192"] }] }), conversionNode())
   await record("conversion-windows", `${WARM}guest-conversion.ts`, () => convertGuestAtCutover({ ...conversion, isWindows: true, guestOs: "Microsoft Windows Server 2022 (64-bit)", devices: [VOL, VOL2] }), conversionNode())
   await record("conversion-commit-failed", `${WARM}guest-conversion.ts`, () => convertGuestAtCutover(conversion), conversionNode({ commit: "failed 0" }))
+  // No operating system found: the report of the read-only probe is read back (#1602).
+  await record("conversion-no-root", `${WARM}guest-conversion.ts`, () => convertGuestAtCutover({ ...conversion, isWindows: true }),
+    conversionNode({ exit: "1", log: msg("error", "inspection could not detect the source guest (or physical machine). No root device found in this operating system image.") }))
   let polls = 0
 
   await record("conversion-cancelled", `${WARM}guest-conversion.ts`, () => convertGuestAtCutover({ ...conversion, isCancelled: () => ++polls > 1 }), conversionNode())

@@ -152,6 +152,14 @@ const PLAIN_FAILURE_LOG = `[   3.8] Inspecting the source
 virt-v2v: error: inspection could not detect the source guest (or physical machine).
 `
 
+// What the read-only probe reports for a C: with etc, bin and share at its root (#1602, lab 19/12).
+const LOOKALIKE_PROBE = [
+  "fs /dev/sda2", "root /dev/sda2 Windows/bin/etc/share/", "dir /dev/sda2 /etc", "dir /dev/sda2 /bin", "dir /dev/sda2 /share",
+  "path /dev/sda2 /windows /Windows dir", "path /dev/sda2 /windows/system32 /Windows/System32 dir",
+  "path /dev/sda2 /windows/system32/config /Windows/System32/config dir", "path /dev/sda2 /windows/system32/cmd.exe /Windows/System32/cmd.exe file", "end",
+].join("\n")
+const LOOKALIKE_DIAGNOSIS = "Guest inspection found no operating system: on /dev/sda2, the root of C: holds the folders etc, bin and share, which libguestfs takes for a Linux /usr/local, so it never looks for Windows there. Rename or move them in the source guest, then migrate again"
+
 // ── SSH command router ──
 
 interface ScriptedRun {
@@ -178,6 +186,9 @@ let onlineDisksAnswer: string | null
  * `qm disk import`, which is what every pre-#292 test exercised.
  */
 let adoptAnswer: string
+/** Report of the read-only probe of a failed inspection (#1602), and its launches. */
+let probeReport: string
+let probeLaunches: string[]
 
 function queueV2vRuns(runs: ScriptedRun[]) {
   scriptedRuns.push(...runs)
@@ -199,6 +210,9 @@ function unescapeSingleQuoted(s: string): string {
 const NODE_SSH = { host: "203.0.113.10", port: 2202, source: "override" as const }
 
 async function sshRouter(_connId: string, _host: string, command: string) {
+  if (command.startsWith("mkdir -p ") && command.includes("inspect-probe.done")) { probeLaunches.push(command); return ok("") }
+  if (command.startsWith("cat ") && command.includes("/inspect-probe.done")) return ok("done")
+  if (command.startsWith("cat ") && command.includes("/inspect-probe.txt")) return ok(probeReport)
   if (command.startsWith("nohup bash -c ")) {
     const tail = " > /dev/null 2>&1 & echo $!"
     let inner = unescapeSingleQuoted(command.slice("nohup bash -c ".length, command.lastIndexOf(tail)))
@@ -341,6 +355,8 @@ beforeEach(() => {
   diskListing = "testvm-sda\n"
   onlineDisksAnswer = ""
   adoptAnswer = ""
+  probeReport = ""
+  probeLaunches = []
   prisma = makeFakePrisma()
   vi.mocked(getTenantPrisma).mockImplementation(() => prisma as any)
   vi.mocked(getConnectionById).mockResolvedValue(PVE_CONN as any)
@@ -466,6 +482,34 @@ describe("runV2vMigrationPipeline target node SSH endpoint", () => {
     expect(targets.length).toBeGreaterThan(0)
     expect(targets.every(t => t === NODE_SSH)).toBe(true)
     expect(messages().some(m => m.includes("(203.0.113.10:2202)"))).toBe(true)
+  })
+})
+
+describe("runV2vMigrationPipeline guest inspection without a system (#1602)", () => {
+  it("examines the Hyper-V disks read-only and puts the cause in the log and the error", { timeout: 15000 }, async () => {
+    queueV2vRuns([{ exit: 1, log: PLAIN_FAILURE_LOG }])
+    probeReport = LOOKALIKE_PROBE
+
+    await runPipelineToEnd("v2v-it-noroot-hyperv", makeConfig())
+
+    expect(prisma.row.status).toBe("failed")
+    expect(probeLaunches).toHaveLength(1)
+    expect(probeLaunches[0]).toContain("-a '\\''/mnt/hyperv/vm.vhdx'\\''")
+    expect(messages()).toContain(LOOKALIKE_DIAGNOSIS)
+    expect(String(prisma.row.error)).toContain(`Hint: ${LOOKALIKE_DIAGNOSIS}`)
+    expect(v2vLaunches).toHaveLength(1)
+  })
+
+  it("says when the probe stopped early, and never probes another failure", { timeout: 15000 }, async () => {
+    queueV2vRuns([{ exit: 1, log: PLAIN_FAILURE_LOG }])
+    probeReport = ""
+    await runPipelineToEnd("v2v-it-noroot-silent", makeConfig())
+    expect(String(prisma.row.error)).toContain("Guest inspection found no operating system, and the examination of the disks stopped before it could say why")
+
+    probeLaunches = []
+    queueV2vRuns([{ exit: 1, log: "virt-v2v: error: libguestfs error: could not create appliance\n" }])
+    await runPipelineToEnd("v2v-it-other-failure", makeConfig())
+    expect(probeLaunches).toHaveLength(0)
   })
 })
 
@@ -821,6 +865,40 @@ describe("runV2vMigrationPipeline per-disk target storage (#317, lot 2)", () => 
     expect(JSON.stringify(prisma.row)).toMatch(/SSH host key of the ESXi host esxi\.local:22 is not confirmed/)
     const commands = vi.mocked(executeSSH).mock.calls.map(c => String(c[2]))
     expect(commands.some(c => c.includes("sshpass") || c.includes("ssh-keygen -t rsa") || c.includes("/.ssh/known_hosts"))).toBe(false)
+  })
+
+  it("says why no operating system was found, from the disks downloaded over NFC (#1602)", { timeout: 15000 }, async () => {
+    queueV2vRuns([{ exit: 1, log: PLAIN_FAILURE_LOG }])
+    probeReport = LOOKALIKE_PROBE
+    prisma.connection.findUnique.mockResolvedValue(VCENTER_CONN as any)
+    vi.mocked(parseVmConfig).mockReturnValue(vmwareSource(1) as any)
+
+    await runPipelineToEnd("v2v-it-noroot-nfc", vcenterConfig())
+
+    expect(prisma.row.status).toBe("failed")
+    expect(probeLaunches).toHaveLength(1)
+    expect(probeLaunches[0]).toContain("guestfish --listen --ro -a ")
+    expect(probeLaunches[0]).toContain("/v2v-v2v-it-noroot-nfc/disk-0.vmdk")
+    expect(messages()).toContain(LOOKALIKE_DIAGNOSIS)
+    expect(String(prisma.row.error)).toContain(`Hint: ${LOOKALIKE_DIAGNOSIS}`)
+  })
+
+  it("only points to the warm path when virt-v2v read the disks from the source (#1602)", { timeout: 15000 }, async () => {
+    queueV2vRuns([{ exit: 1, log: PLAIN_FAILURE_LOG }])
+    prisma.connection.findUnique.mockResolvedValue({
+      baseUrl: "https://esxi.local", apiTokenEnc: "enc", insecureTLS: true, hypervShareName: null,
+      sshEnabled: true, sshUser: "root", sshPort: 22, sshKeyEnc: "enc-key", sshPassEnc: null, sshAuthMethod: "key",
+    } as any)
+    vi.mocked(parseVmConfig).mockReturnValue(vmwareSource(1) as any)
+
+    await runPipelineToEnd("v2v-it-noroot-esxi", makeConfig({
+      sourceType: "esxi-direct", diskPaths: undefined, migrationType: "cold",
+      vmxPath: "/vmfs/volumes/ds1/testvm/testvm.vmx", esxiHost: "esxi.local",
+    }))
+
+    expect(prisma.row.status).toBe("failed")
+    expect(probeLaunches).toHaveLength(0)
+    expect(String(prisma.row.error)).toContain("ProxCenter only examines disks copied to the node")
   })
 })
 

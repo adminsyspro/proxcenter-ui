@@ -37,6 +37,7 @@
  */
 
 import { executeSSH, shellEscape } from "@/lib/ssh/exec"
+import { INSPECTION_FAILURE_PATTERN, describeInspectionProbe, inspectionProbeScript, isInspectionFailure } from "../inspection-probe"
 import type { SshTarget } from "@/lib/ssh/node-endpoint-core"
 import { NBD_RELEASE_HOLDERS_FN, nbdReleaseHoldersCall } from "../nbd-holders"
 import type { GuestStaticIpv4 } from "@/lib/vmware/soap"
@@ -242,6 +243,11 @@ export function buildConversionScript(jobId: string, devices: string[], xml: str
     `LIBGUESTFS_BACKEND=direct stdbuf -oL virt-v2v-in-place -i libvirtxml "$D/guest.xml" --block-driver virtio-scsi${extraArgs.map(x => ` ${q(x)}`).join("")} --machine-readable < /dev/null > "$D/v2v.log" 2>&1`,
     "RC=$?",
     ...(fileXml ? ["nbd_chain_down"] : []),
+    // No operating system found: say why while the overlays are still there,
+    // read-only, once the NBD chains are down (#1602).
+    `if [ "$RC" != 0 ] && grep -qiE ${q(INSPECTION_FAILURE_PATTERN)} "$D/v2v.log"; then`,
+    `${inspectionProbeScript(devices.map((_, i) => `${dir}/disk${i}.qcow2`), "qcow2")} > "$D/inspect-probe.txt" 2>&1`,
+    "fi",
     ...(opts.onlineDisks ? [
       'if [ "$RC" = 0 ]; then',
       windowsOnlineDisksCommand({ disk: '"$D/disk0.qcow2"', disks: devices.length, localPath: '"$D/online-disks.ps1"', logPath: '"$D/online-disks.log"', format: "qcow2" }),
@@ -609,6 +615,10 @@ async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode)
     const outcome = parseConversionOutcome(logOut?.output || "", exitCode, virtV2v)
     // The warning that became the reason is said once, in the caller's line.
     for (const w of outcome.warnings.filter(w => w !== outcome.reason)) await a.log(`Guest conversion: virt-v2v warning: ${w}`, "warn")
+    if (!outcome.ok && isInspectionFailure(logOut?.output || "")) {
+      const probe = await ssh(`cat ${q(`${dir}/inspect-probe.txt`)} 2>/dev/null || true`).catch(() => null)
+      if (probe?.output?.trim()) await a.log(describeInspectionProbe(probe.output, "Guest conversion: the inspection"), "warn")
+    }
     if (!outcome.ok) return { converted: false, reason: outcome.reason || "conversion failed" }
     if (!mode.commit) {
       const notes = netpin ? await readNetworkPin(ssh, dir) : describeWindowsStaticIps(winIps, targetMacs)

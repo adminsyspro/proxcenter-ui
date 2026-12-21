@@ -81,6 +81,7 @@ import { esxiHostKeyFailure, esxiHostKeyProbeCommand, esxiStrictSshConfigLines, 
 import { windowsOnlineDisksCommand, windowsOnlineDisksFailed, windowsOnlineDisksScheduled } from "./windows-online-disks"
 import { stageUnconvertedDisks, unconvertedNicModel, unconvertedVmConfig } from "./unconverted-import"
 import { efiDiskValue, isWindowsVm as isWindowsSource } from "./configMapper"
+import { isInspectionFailure, runInspectionProbe } from "./inspection-probe"
 
 type MigrationStatus = "pending" | "preflight" | "creating_vm" | "transferring" | "configuring" | "converting_disks" | "completed" | "failed" | "cancelled"
 
@@ -2394,6 +2395,22 @@ export async function runV2vMigrationPipeline(
             "the root filesystem it was given does not match any root found by guest inspection. " +
             "Use one of the values listed just above the question in this log, exactly as printed, " +
             "in the \"Root filesystem (advanced)\" field of the migration dialog."
+        }
+        // No operating system found (#1602): say why when virt-v2v read disks
+        // that are on the node, read-only and only now that it has failed.
+        if (!hint && isInspectionFailure(fullOutput)) {
+          const localDisks = nfcDownloadedDisks.length > 0
+            ? nfcDownloadedDisks
+            : (config.sourceType === "hyperv" || config.sourceType === "nutanix") ? config.diskPaths ?? [] : []
+          const diagnosis = localDisks.length > 0
+            ? await runInspectionProbe(cmd => executeSSH(config.targetConnectionId, nodeIp, cmd, undefined, { op: 'migration.v2v' }), tempDir, localDisks)
+            : null
+          if (diagnosis) {
+            await appendLog(jobId, diagnosis, "warn")
+            hint = `\n\nHint: ${diagnosis}`
+          } else if (localDisks.length === 0) {
+            hint = "\n\nHint: guest inspection found no operating system on the disks virt-v2v read from the source, and ProxCenter only examines disks copied to the node. A warm migration with guest conversion, or its migration test, says why without touching the source."
+          }
         }
         throw new Error(`virt-v2v failed: ${rawError}${hint}`)
       }

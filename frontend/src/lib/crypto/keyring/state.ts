@@ -47,7 +47,7 @@ export function heldPepper(): string | undefined {
 }
 
 export function heldKids(): string[] {
-  return [...state().keys.keys()].sort()
+  return [...state().keys.keys()].sort((a, b) => a.localeCompare(b))
 }
 
 export function activeKid(): string | undefined {

@@ -130,5 +130,5 @@ export function startKeyringHeartbeat(): void {
     }
   }
   void beat()
-  setInterval(beat, HEARTBEAT_MS).unref()
+  setInterval(() => void beat(), HEARTBEAT_MS).unref()
 }

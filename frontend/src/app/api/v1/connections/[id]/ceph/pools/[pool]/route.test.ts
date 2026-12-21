@@ -74,6 +74,25 @@ describe('DELETE /api/v1/connections/[id]/ceph/pools/[pool]', () => {
     expect(guestsMock).toHaveBeenCalledWith({ id: 'c1' }, 'pve1', 'vm-pool')
   })
 
+  it('edits and deletes through a node with ceph-mon, the next one when PVE refuses there (ui#1617)', async () => {
+    pveFetchMock.mockImplementation(async (_c: any, path: string, opts?: any) => {
+      if (path === '/cluster/status') return [{ type: 'node', name: 'edge01', online: 1 }, { type: 'node', name: 'pve1', online: 1 }, { type: 'node', name: 'pve2', online: 1 }]
+      if (path === '/cluster/ceph/metadata?scope=versions') return { node: { pve1: {}, pve2: {} } }
+      if (path.startsWith('/nodes/pve1/ceph/pool')) throw new Error(`PVE 500 ${path}: binary not installed: /usr/bin/ceph-mon`)
+      if (opts?.method) return UPID
+      throw new Error(`unexpected ${path}`)
+    })
+    const del = await callRoute(DELETE, { params, method: 'DELETE' })
+    expect((await readJson<any>(del)).data.node).toBe('pve2')
+    expect(writes().map(([path]: unknown[]) => path)).toEqual(['/nodes/pve1/ceph/pool/vm-pool', '/nodes/pve2/ceph/pool/vm-pool'])
+    expect(guestsMock).toHaveBeenCalledWith({ id: 'c1' }, 'pve1', 'vm-pool')
+
+    pveFetchMock.mockClear()
+    const put = await callRoute(PUT, { params, method: 'PUT', body: { size: 3, minSize: 2 } })
+    expect((await readJson<any>(put)).data.node).toBe('pve2')
+    expect(writes().some(([path]: unknown[]) => path === '/nodes/edge01/ceph/pool/vm-pool')).toBe(false)
+  })
+
   it('keeps the storages when asked', async () => {
     await callRoute(DELETE, { params, method: 'DELETE' })
     expect(writes()).toEqual([['/nodes/pve1/ceph/pool/vm-pool', 'DELETE', undefined]])

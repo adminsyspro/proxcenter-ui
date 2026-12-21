@@ -76,3 +76,32 @@ describe("GET /api/v1/connections/[id]/ceph/status", () => {
     expect(json).toEqual({ data: null, message: "Ceph not configured" })
   })
 })
+
+describe("GET /api/v1/connections/[id]/ceph/status — a Ceph client node (ui#1617)", () => {
+  it("reads the status and the OSDs on a node with ceph-mon, not on the client node listed first", async () => {
+    pveFetch.mockImplementation(async (_conn: unknown, path: string) => {
+      if (path === "/nodes") return [{ node: "edge01", status: "online" }, { node: "pve1", status: "online" }]
+      if (path === "/cluster/ceph/metadata?scope=versions") return { node: { pve1: {} } }
+      if (path.startsWith("/nodes/edge01/")) throw new Error("PVE 500: binary not installed: /usr/bin/ceph-mon")
+      if (path === "/nodes/pve1/ceph/status") return STATUS
+      return []
+    })
+    const res = await callRoute(GET, { params: { id: "c1" } })
+    expect(res.status).toBe(200)
+    expect((await readJson<any>(res)).data.health.status).toBe("HEALTH_WARN")
+    expect(pveFetch.mock.calls.map(([, p]) => p)).toEqual(expect.arrayContaining(["/nodes/pve1/ceph/status", "/nodes/pve1/ceph/osd", "/nodes/pve1/ceph/mds"]))
+    expect(pveFetch.mock.calls.some(([, p]) => String(p).startsWith("/nodes/edge01/"))).toBe(false)
+  })
+
+  it("404 without any node, and Ceph not configured when every node refuses", async () => {
+    pveFetch.mockImplementation(async (_conn: unknown, path: string) => (path === "/nodes" ? [] : null))
+    expect((await callRoute(GET, { params: { id: "c1" } })).status).toBe(404)
+
+    pveFetch.mockImplementation(async (_conn: unknown, path: string) => {
+      if (path === "/nodes") return [{ node: "edge01", status: "online" }]
+      throw new Error("PVE 500: binary not installed: /usr/bin/ceph-mon")
+    })
+    expect(await readJson<any>(await callRoute(GET, { params: { id: "c1" } }))).toEqual({ data: null, message: "Ceph not configured" })
+  })
+})
+

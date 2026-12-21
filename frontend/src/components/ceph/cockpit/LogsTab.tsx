@@ -52,7 +52,7 @@ export default function LogsTab({ conn }: Readonly<{ conn: string }>) {
   const [node, setNode] = useState<string | null>(null)
   const [level, setLevel] = useState<LevelFilter>('all')
   const [search, setSearch] = useState('')
-  const { read, error, loading } = useCephLog(conn, node)
+  const { read, node: shownNode, nodes, error, loading } = useCephLog(conn, node)
 
   const columns = useMemo<GridColDef<CephLogEntry>[]>(() => [
     { field: 'time', headerName: t('columns.time'), width: 170, sortable: false, valueGetter: (_v, row) => shownTime(row.time) },
@@ -91,13 +91,13 @@ export default function LogsTab({ conn }: Readonly<{ conn: string }>) {
           <TextField
             select
             size='small'
-            value={read?.node ?? ''}
-            disabled={!read}
+            value={shownNode ?? ''}
+            disabled={nodes.length === 0}
             onChange={e => setNode(e.target.value)}
             slotProps={{ select: { SelectDisplayProps: { 'aria-label': t('node') } as object } }}
             sx={{ width: 200, ...SMALL_SELECT_SX }}
           >
-            {(read?.nodes ?? []).map(n => (
+            {nodes.map(n => (
               <MenuItem key={n} value={n}>
                 <Box component='span' sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}><PveGlyph status='online' />{n}</Box>
               </MenuItem>
@@ -132,7 +132,7 @@ export default function LogsTab({ conn }: Readonly<{ conn: string }>) {
               rows={shown}
               columns={columns}
               getRowId={row => row.n}
-              loading={loading && !read}
+              loading={loading && !error}
               density='compact'
               disableVirtualization
               disableColumnMenu

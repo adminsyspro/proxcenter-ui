@@ -6,6 +6,7 @@ import { getSessionPrisma, getCurrentTenantId } from "@/lib/tenant"
 import { getTenantInfrastructureScope, inventoryConnectionPlan, maskingScope } from '@/lib/tenant/infraScope'
 import { prisma as globalPrisma } from '@/lib/db/prisma'
 import { pveFetch } from "@/lib/proxmox/client"
+import { monitorNodes } from "@/lib/ceph/cephNode"
 import { attachGuestDiskTotals, onlineNodeSet } from "@/lib/inventory/guestDiskTotals"
 import { pbsFetch } from "@/lib/proxmox/pbs-client"
 import { listSnapshotsInNamespace } from "@/lib/proxmox/pbsNamespace"
@@ -229,8 +230,12 @@ export async function GET(req: Request) {
           const cephStatus = cephResult.status === 'fulfilled' ? cephResult.value : null
           // Per-OSD up/in flags for the dashboard OSD grid, read from one online
           // node (the OSD tree is cluster-wide); the grid falls back to the
-          // health details when this read fails.
-          const cephNode = cephStatus ? nodes.find((n: any) => n?.status === 'online')?.node : undefined
+          // health details when this read fails. A node that carries a monitor,
+          // named in the status just read: a Ceph client node refuses every Ceph
+          // read (ui#1617).
+          const cephNode = cephStatus
+            ? monitorNodes(cephStatus, nodes)[0] ?? nodes.find((n: any) => n?.status === 'online')?.node
+            : undefined
           const cephOsds = cephNode
             ? osdUpInList(await pveFetch<any>(connData, `/nodes/${encodeURIComponent(cephNode)}/ceph/osd`, {}, pveTimeout).catch(() => null))
             : []

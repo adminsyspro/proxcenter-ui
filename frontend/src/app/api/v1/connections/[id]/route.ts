@@ -20,7 +20,7 @@ import { evictGroupUsage } from "@/lib/firewall/groupUsage"
 import { updateConnectionSchema } from "@/lib/schemas"
 import { orchestratorFetch } from "@/lib/orchestrator/client"
 import { connectionUsage, isBlocked } from "@/lib/connections/connectionUsage"
-import { pveFetch } from "@/lib/proxmox/client"
+import { detectCeph } from "@/lib/ceph/cephNode"
 import { clearNodeIpCache } from "@/lib/ceph/exporter"
 import { discoverNodeIps } from "@/lib/proxmox/discoverNodeIps"
 import { TLS_TRUST_SELECT, tlsTrustColumns, tlsTrustFromRow, type TlsTrust } from "@/lib/proxmox/tlsTrust"
@@ -351,21 +351,11 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
         const apiToken = data.apiTokenEnc ? decryptSecret(data.apiTokenEnc) : decryptSecret(existing.apiTokenEnc!)
         const insecureTLS = data.insecureTLS ?? existing.insecureTLS
 
-        try {
-          const nodes = await pveFetch<any[]>({ baseUrl, apiToken, insecureDev: insecureTLS, tls: tlsTrust }, "/nodes")
-          const onlineNode = nodes?.find((n: any) => n.status === 'online') || nodes?.[0]
+        // On a node that has ceph-mon, not on a Ceph client node (ui#1617). If the
+        // nodes cannot be listed, or none can be asked, don't change hasCeph.
+        const ceph = await detectCeph({ baseUrl, apiToken, insecureDev: insecureTLS, tls: tlsTrust })
 
-          if (onlineNode) {
-            const cephStatus = await pveFetch<any>(
-              { baseUrl, apiToken, insecureDev: insecureTLS, tls: tlsTrust },
-              `/nodes/${encodeURIComponent(onlineNode.node)}/ceph/status`
-            ).catch(() => null)
-
-            data.hasCeph = !!(cephStatus?.health)
-          }
-        } catch {
-          // If probe fails, don't change hasCeph
-        }
+        if (ceph?.node) data.hasCeph = ceph.hasCeph
 
         // Re-discover node IPs for failover (non-blocking)
         discoverNodeIps(

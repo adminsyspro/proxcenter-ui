@@ -167,6 +167,7 @@ describe('POST /api/v1/connections/[id]/nodes/[node]/ceph/service', () => {
     expect(res.status).toBe(200)
     expect(pveCalls()).toEqual([
       ['/cluster/status', 'GET', undefined],
+      ['/cluster/ceph/metadata?scope=versions', 'GET', undefined],
       [safeUrl('pve2', 0), 'GET', undefined],
       ['/nodes/pve1/ceph/stop', 'POST', 'service=osd.0'],
     ])

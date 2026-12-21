@@ -193,3 +193,54 @@ describe('Ceph tools over several clusters', () => {
     ])
   })
 })
+
+describe('Ceph tools on a cluster with a Ceph client node (ui#1617)', () => {
+  /** prod, its client node edge01 listed first, then pve1 and pve2 that carry Ceph. */
+  function ctxClientFirst(): ToolContext {
+    const ctx = ctxWith([prod])
+    ctx.snapshot.nodes = ['edge01', 'pve1', 'pve2'].map(name => ({ ...ctx.snapshot.nodes[0], name }))
+
+    return ctx
+  }
+  const STATUS = { health: { status: 'HEALTH_OK', checks: {} }, pgmap: {}, monmap: { mons: [] }, quorum: [], mgrmap: {} }
+  const refusal = (path: string) => new Error(`PVE 500 ${path}: binary not installed: /usr/bin/ceph-mon`)
+
+  beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}))
+
+  it('reads Ceph through a node with ceph-mon, never through the client node', async () => {
+    const { getCephStatusTool } = await import('./ceph')
+
+    pveFetch.mockReset().mockImplementation(async (_conn: unknown, path: string) => {
+      if (path === '/cluster/ceph/metadata?scope=versions') return { node: { pve1: {}, pve2: {} } }
+      if (path.startsWith('/nodes/edge01/')) throw refusal(path)
+      if (path.endsWith('/ceph/status')) return STATUS
+
+      return []
+    })
+
+    const res = await getCephStatusTool.execute({}, ctxClientFirst()) as any
+
+    expect(res.hasCeph).toBe(true)
+    expect(res.nodeQueried).toBe('pve1')
+    expect(pveFetch.mock.calls.some(([, p]) => String(p).startsWith('/nodes/edge01/'))).toBe(false)
+  })
+
+  it('moves to the next node with ceph-mon when one refuses, and answers no Ceph when all do', async () => {
+    const { getCephStatusTool } = await import('./ceph')
+
+    pveFetch.mockReset().mockImplementation(async (_conn: unknown, path: string) => {
+      if (path === '/cluster/ceph/metadata?scope=versions') return { node: { pve1: {}, pve2: {} } }
+      if (path.startsWith('/nodes/pve1/')) throw refusal(path)
+      if (path.endsWith('/ceph/status')) return STATUS
+
+      return []
+    })
+    expect((await getCephStatusTool.execute({}, ctxClientFirst()) as any).nodeQueried).toBe('pve2')
+
+    pveFetch.mockReset().mockImplementation(async (_conn: unknown, path: string) => {
+      if (path === '/cluster/ceph/metadata?scope=versions') throw new Error('PVE 400')
+      throw refusal(path)
+    })
+    expect(await getCephStatusTool.execute({}, ctxClientFirst())).toEqual({ hasCeph: false, cluster: 'prod' })
+  })
+})

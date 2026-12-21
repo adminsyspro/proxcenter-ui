@@ -55,6 +55,7 @@ import { fillVmids, nextFreeVmid } from '@/lib/k8s/provision/vmids'
 import { useK8sNodeQuota } from '@/components/k8s/license/useK8sNodeQuota'
 import { precheckRefusal, quotaRefusalText } from '@/components/k8s/license/quotaText'
 import { startDeployment } from '@/components/k8s/provision/startDeployment'
+import { DnsServersField } from '@/components/k8s/provision/DnsServersField'
 
 interface KubernetesDeployWizardProps {
   open: boolean
@@ -495,6 +496,12 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
     return t('kubernetes.provision.error.cidrOverlapEach')
   }
 
+  // A gateway or DNS server that is not an IPv4 address, shown under its field (ui#1618).
+  const addressErrorText = (key: 'gatewayInvalid' | 'dnsInvalid'): string | undefined => {
+    const e = validationErrors.find(i => i.key === key)
+    return e ? t(`kubernetes.provision.validation.${key}`, e.values) : undefined
+  }
+
   // kubeadm always serves its API on the VIP; the others need one once there are several servers.
   const needsVip = state.distro === 'kubeadm' || state.controlPlane.length >= 2
   const canProceed = useMemo(() => {
@@ -537,6 +544,7 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
       case STEP_NETWORK: {
         if (needsVip && !state.controlPlaneVip) return false
         if (!state.gateway || state.dns.length === 0) return false
+        if (validationErrors.some(i => i.key === 'gatewayInvalid' || i.key === 'dnsInvalid')) return false
         if (networkRangeErrors.length > 0) return false
         const allNodes = [...state.controlPlane, ...state.workers]
         if (allNodes.length === 0) return false
@@ -1097,6 +1105,8 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
           value={state.gateway}
           onChange={e => setField('gateway', e.target.value.trim())}
           placeholder="10.0.0.1"
+          error={!!addressErrorText('gatewayInvalid')}
+          helperText={addressErrorText('gatewayInvalid')}
         />
       </Box>
       {rangesConfigurable(state.distro) ? (
@@ -1144,22 +1154,12 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
         placeholder={t('kubernetes.provision.network.vipPlaceholder')}
         helperText={state.distro === 'kubeadm' ? t('kubernetes.provision.network.vipHelp') : t('kubernetes.provision.bricks.vipNeeded')}
       />
-      <TextField
-        size="small"
-        fullWidth
+      <DnsServersField
         label={t('kubernetes.provision.network.dns')}
-        value={state.dns.join(', ')}
-        onChange={e =>
-          setField(
-            'dns',
-            e.target.value
-              .split(/[\s,]+/)
-              .map(v => v.trim())
-              .filter(Boolean),
-          )
-        }
-        placeholder="1.1.1.1, 8.8.8.8"
-        helperText={t('kubernetes.provision.network.dnsHelp')}
+        help={t('kubernetes.provision.network.dnsHelp')}
+        error={addressErrorText('dnsInvalid')}
+        value={state.dns}
+        onChange={servers => setField('dns', servers)}
       />
 
       <Divider />

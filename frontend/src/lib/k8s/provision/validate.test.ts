@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { createTranslator } from 'next-intl'
 import en from '@/messages/en.json'
-import { validateProvision as validateIssues } from './validate'
+import { parseDnsServers, validateProvision as validateIssues } from './validate'
 
 // The wizard shows each issue through the English messages; the assertions
 // below read the same text.
@@ -123,6 +123,42 @@ describe('validateProvision: required fields', () => {
   it('rejects an empty dns list', () => {
     const errors = validateProvision(validState({ dns: [] }))
     expect(errors.some(e => /dns/i.test(e))).toBe(true)
+  })
+})
+
+// ui#1618: the orchestrator refuses a gateway or a DNS server that is not an
+// IPv4 address; the wizard says so before the deployment is sent.
+describe('validateProvision: gateway and DNS servers', () => {
+  it('accepts several DNS servers', () => {
+    expect(validateProvision(validState({ dns: ['1.1.1.1', '8.8.8.8', '9.9.9.9'] }))).toEqual([])
+  })
+
+  it('names the DNS servers that are not IPv4 addresses', () => {
+    const errors = validateProvision(validState({ dns: ['1.1.1.1', '1.1.1.18.8.8.8', 'dns.local'] }))
+    expect(errors).toContain('DNS servers must be IPv4 addresses: 1.1.1.18.8.8.8, dns.local')
+  })
+
+  it.each(['10.0.0', '10.0.0.256', 'gw.local'])('rejects the gateway %s', bad => {
+    expect(validateProvision(validState({ gateway: bad }))).toContain('Gateway must be a valid IPv4 address')
+  })
+
+  it('reports an empty gateway as missing, not as invalid', () => {
+    const errors = validateProvision(validState({ gateway: '' }))
+    expect(errors).toContain('Gateway is required')
+    expect(errors).not.toContain('Gateway must be a valid IPv4 address')
+  })
+})
+
+describe('parseDnsServers', () => {
+  it.each([
+    ['1.1.1.1, 8.8.8.8', ['1.1.1.1', '8.8.8.8']],
+    ['1.1.1.1 8.8.8.8', ['1.1.1.1', '8.8.8.8']],
+    ['1.1.1.1,8.8.8.8,', ['1.1.1.1', '8.8.8.8']],
+    ['  1.1.1.1 ,\t 8.8.8.8  ', ['1.1.1.1', '8.8.8.8']],
+    ['', []],
+    [' , ', []],
+  ])('reads %j as %j', (text, expected) => {
+    expect(parseDnsServers(text)).toEqual(expected)
   })
 })
 

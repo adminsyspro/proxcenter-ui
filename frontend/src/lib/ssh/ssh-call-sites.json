@@ -26,7 +26,7 @@
     "lib/migration/pipeline.ts": 151,
     "lib/migration/pvesm-alloc.ts": 5,
     "lib/migration/sharedHandover/server.ts": 1,
-    "lib/migration/v2v-pipeline.ts": 81,
+    "lib/migration/v2v-pipeline.ts": 82,
     "lib/migration/v2v-preflight.ts": 7,
     "lib/migration/warm/apply.ts": 2,
     "lib/migration/warm/checksum-detector.ts": 2,

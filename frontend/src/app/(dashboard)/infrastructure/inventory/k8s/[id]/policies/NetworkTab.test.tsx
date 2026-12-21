@@ -93,7 +93,8 @@ describe('Network tab: namespaces', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
     expect(calls(f, 'DELETE')).toEqual([{ url: '/api/v1/k8s/clusters/c1/policies/network', body: { namespace: 'a1', name: 'proxcenter-deny-all' } }])
-    fireEvent.click(within(drawer).getByRole('button', { name: 'Open its YAML team-policy' }))
+    // The confirmation's exit transition keeps the drawer aria-hidden for a moment after the DELETE.
+    fireEvent.click(await within(drawer).findByRole('button', { name: 'Open its YAML team-policy' }))
     expect(onOpen).toHaveBeenCalledWith('networkpolicy', expect.objectContaining({ name: 'team-policy', namespace: 'a1' }))
   })
 

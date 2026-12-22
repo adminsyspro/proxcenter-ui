@@ -347,3 +347,50 @@ describe("GET /api/v1/connections/[id]/ceph, generic error", () => {
     expect(json?.data.health.checks.map(c => c.name)).toEqual(["NEW"])
   })
 })
+
+describe("GET /api/v1/connections/[id]/ceph — a Ceph client node (ui#1617)", () => {
+  const REFUSAL = (path: string) => new Error(`PVE 500 ${path}: {"message":"binary not installed: /usr/bin/ceph-mon\\n","data":null}`)
+  const STATUS = { health: { status: "HEALTH_OK", checks: {} }, mgrmap: { active_name: "pve1", standbys: [] }, pgmap: {}, osdmap: {}, monmap: {} }
+
+  /** edge01 is online and listed first, but only consumes Ceph: PVE refuses every Ceph read there. */
+  function clientFirst(withMon: string[] | null, clients = ["edge01"]) {
+    pveFetch.mockImplementation(async (_conn: unknown, path: string) => {
+      if (path === "/nodes") return [{ node: "edge01", status: "online" }, { node: "pve1", status: "online" }, { node: "pve2", status: "online" }]
+      if (path === "/cluster/ceph/metadata?scope=versions") {
+        if (!withMon) throw new Error("PVE 400 unknown parameter scope")
+        return { node: Object.fromEntries(withMon.map(n => [n, {}])) }
+      }
+      const node = /^\/nodes\/([^/]+)\//.exec(path)?.[1]
+      if (node && clients.includes(node) && path.includes("/ceph/")) throw REFUSAL(path)
+      if (path.endsWith("/ceph/status")) return STATUS
+      return []
+    })
+  }
+  const asked = () => pveFetch.mock.calls.map(([, p]) => p as string)
+
+  it("reads the inventory on a node with ceph-mon, never on the client node", async () => {
+    clientFirst(["pve1", "pve2"])
+    const res = await callRoute(GET, { params: { id: "c1" } })
+    expect(res.status).toBe(200)
+    const json = await readJson<any>(res)
+    expect(json.data.nodeName).toBe("pve1")
+    expect(json.data.pveNodes).toEqual(["edge01", "pve1", "pve2"])
+    expect(asked().some(p => p.startsWith("/nodes/edge01/ceph/"))).toBe(false)
+  })
+
+  it("hands the batch to the next node with ceph-mon when the first one refuses", async () => {
+    clientFirst(["pve1", "pve2"], ["edge01", "pve1"])
+    const json = await readJson<any>(await callRoute(GET, { params: { id: "c1" } }))
+    expect(json.data.nodeName).toBe("pve2")
+  })
+
+  it("answers a cluster without Ceph when every node refuses, and stops at the first node without the list", async () => {
+    clientFirst(null, ["edge01", "pve1", "pve2"])
+    const res = await callRoute(GET, { params: { id: "c1" } })
+    expect(res.status).toBe(404)
+    expect(await readJson<any>(res)).toEqual({ error: "Ceph not available on this cluster", hasCeph: false })
+    // No list of the nodes with ceph-mon: the first online node alone, as before.
+    expect(asked().filter(p => p.endsWith("/ceph/status"))).toEqual(["/nodes/edge01/ceph/status"])
+  })
+})
+

@@ -165,6 +165,10 @@ describe("pickOnlineNode", () => {
     expect(pickOnlineNode(status, "pve2")).toBe("pve1")
     expect(pickOnlineNode([], "pve2")).toBeNull()
     expect(pickOnlineNode(undefined, "pve2")).toBeNull()
+    // ui#1617: with the nodes that have ceph-mon, the fallback is one of them, not a Ceph client node.
+    expect(pickOnlineNode(status, "pve2", new Set(["pve3"]))).toBe("pve3")
+    expect(pickOnlineNode(status, "pve2", new Set(["pve2"]))).toBe("pve1")
+    expect(pickOnlineNode(status, "pve3", new Set(["pve1"]))).toBe("pve3")
   })
 })
 

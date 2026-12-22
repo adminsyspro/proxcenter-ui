@@ -42,14 +42,40 @@ beforeEach(() => {
 })
 
 describe('GET /api/v1/connections/[id]/ceph/crush', () => {
-  it('parses the map read from an online node (2 PVE calls)', async () => {
+  it('parses the map read from an online node (3 PVE calls)', async () => {
     const res = await get()
     expect(res.status).toBe(200)
     const { data } = await readJson<any>(res)
     expect(data.buckets.length).toBeGreaterThan(0)
     expect(data.rules.length).toBeGreaterThan(0)
     expect(data.types).toContain('host')
-    expect(pveFetchMock.mock.calls.map((c: any[]) => c[1])).toEqual(['/cluster/status', '/nodes/pve2/ceph/crush'])
+    expect(pveFetchMock.mock.calls.map((c: any[]) => c[1])).toEqual(['/cluster/status', '/cluster/ceph/metadata?scope=versions', '/nodes/pve2/ceph/crush'])
+  })
+
+  it('moves to the next node with ceph-mon when one refuses, and 404 when no node is online', async () => {
+    pveFetchMock.mockImplementation(async (_c: any, path: string) => {
+      if (path === '/cluster/status') return [{ type: 'node', name: 'pve1', online: 1 }, { type: 'node', name: 'pve2', online: 1 }]
+      if (path === '/cluster/ceph/metadata?scope=versions') return { node: { pve1: {}, pve2: {} } }
+      if (path === '/nodes/pve1/ceph/crush') throw new Error('PVE 500 /nodes/pve1/ceph/crush: binary not installed: /usr/bin/ceph-mon')
+      if (path === '/nodes/pve2/ceph/crush') return CRUSH
+      throw new Error(`unexpected ${path}`)
+    })
+    expect((await get()).status).toBe(200)
+
+    pveFetchMock.mockImplementation(async (_c: any, path: string) => (path === '/cluster/status' ? [{ type: 'node', name: 'pve1', online: 0 }] : CRUSH))
+    expect((await get()).status).toBe(404)
+  })
+
+  it('reads the map on an online node with ceph-mon, never on the Ceph client node listed first (ui#1617)', async () => {
+    pveFetchMock.mockImplementation(async (_c: any, path: string) => {
+      if (path === '/cluster/status') return [{ type: 'node', name: 'edge01', online: 1 }, { type: 'node', name: 'pve2', online: 1 }]
+      if (path === '/cluster/ceph/metadata?scope=versions') return { node: { pve2: {} } }
+      if (path === '/nodes/pve2/ceph/crush') return CRUSH
+      throw new Error(`unexpected ${path}`)
+    })
+    const res = await get()
+    expect(res.status).toBe(200)
+    expect(pveFetchMock.mock.calls.map((c: any[]) => c[1])).not.toContain('/nodes/edge01/ceph/crush')
   })
 
   it('404 hasCeph:false when the cluster has no Ceph', async () => {

@@ -4,7 +4,7 @@ import { getSessionPrisma } from "@/lib/tenant"
 import { decryptSecret } from "@/lib/crypto/secret"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { denyIaasTenantCeph } from "@/lib/ceph/tenantGuard"
-import { pveFetch } from "@/lib/proxmox/client"
+import { detectCeph } from "@/lib/ceph/cephNode"
 import { withAudit } from "@/lib/audit/withAudit"
 import { TLS_TRUST_SELECT, tlsTrustFromRow } from '@/lib/proxmox/tlsTrust'
 
@@ -36,23 +36,8 @@ async function handlePost(_req: Request, ctx: { params: Promise<{ id: string }> 
 
     const apiToken = decryptSecret(conn.apiTokenEnc!)
     const transport = { baseUrl: conn.baseUrl, apiToken, insecureDev: conn.insecureTLS, tls: tlsTrustFromRow(conn) }
-    let hasCeph = false
-
-    try {
-      const nodes = await pveFetch<any[]>(transport, "/nodes")
-      const onlineNode = nodes?.find((n: any) => n.status === 'online') || nodes?.[0]
-
-      if (onlineNode) {
-        const cephStatus = await pveFetch<any>(
-          transport,
-          `/nodes/${encodeURIComponent(onlineNode.node)}/ceph/status`
-        ).catch(() => null)
-
-        hasCeph = !!(cephStatus?.health)
-      }
-    } catch {
-      hasCeph = false
-    }
+    // Asked on a node that has ceph-mon, not on a Ceph client node (ui#1617).
+    const hasCeph = (await detectCeph(transport))?.hasCeph ?? false
 
     // Update only if changed
     if (hasCeph !== conn.hasCeph) {

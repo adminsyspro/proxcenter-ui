@@ -10,7 +10,8 @@ import { executeSSH } from "@/lib/ssh/exec"
 import { assertNodeName } from "@/lib/ssh/validate"
 import { safeLog } from "@/lib/log/sanitize"
 import { formatSshEndpoint, resolveNodeSshEndpoint } from "@/lib/ssh/node-endpoint"
-import { groupFlagCommand, isCephGroupFlag, parseOsdFlagsDetail, pickOnlineNode } from "@/lib/ceph/nodeNoout"
+import { groupFlagCommand, isCephGroupFlag, parseOsdFlagsDetail } from "@/lib/ceph/nodeNoout"
+import { pickCephNode } from "@/lib/ceph/cephNode"
 
 export const runtime = "nodejs"
 
@@ -75,7 +76,7 @@ async function setHostFlag(id: string, conn: any, flag: string, host: unknown, v
   }
 
   const clusterStatus = await pveFetch<any[]>(conn, '/cluster/status').catch(() => null)
-  const viaNode = pickOnlineNode(clusterStatus, safeHost) ?? safeHost
+  const viaNode = (await pickCephNode(conn, clusterStatus, safeHost)) ?? safeHost
   const endpoint = await resolveNodeSshEndpoint(conn, viaNode)
   const command = groupFlagCommand(flag, safeHost, value)
   console.log(`[ceph/flags] executing via SSH on ${safeLog(formatSshEndpoint(endpoint))}: ${safeLog(command)}`)

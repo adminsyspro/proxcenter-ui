@@ -15,6 +15,7 @@
 
 import { getConnectionById, type PveConn } from '@/lib/connections/getConnection'
 import { pveFetch } from '@/lib/proxmox/client'
+import { cephNodeOrder, isNoCephMonError, onCephNode } from '@/lib/ceph/cephNode'
 import {
   buildCrushTopology,
   type CephTopology,
@@ -297,6 +298,9 @@ async function gatherCephPayload(conn: PveConn, nodeName: string): Promise<CephP
     pveFetch<AnyRec[]>(conn, `${base}/fs`),
   ])
 
+  // A Ceph client node refuses every Ceph read: the caller asks the next node (ui#1617).
+  if (statusR.status === 'rejected' && isNoCephMonError(statusR.reason)) throw statusR.reason
+
   const status = settled<AnyRec | null>(statusR, null)
 
   if (!status) return null
@@ -468,18 +472,20 @@ async function gatherCephPayload(conn: PveConn, nodeName: string): Promise<CephP
 /* ------------------------------------------------------------------ */
 
 /**
- * The node Ceph is queried through: the first ONLINE member of the resolved
- * cluster, as the connection-level ceph route picks it. Never `nodes[0]`
- * blindly, a cluster whose first node is down must still answer.
+ * The members of the resolved cluster visible to the caller: the only nodes
+ * Ceph may be queried through. `cephNodeOrder` then keeps the online ones
+ * with ceph-mon, as the connection-level ceph route does (a Ceph client node
+ * refuses every Ceph read, ui#1617). Never `nodes[0]` blindly, a cluster
+ * whose first node is down must still answer.
  */
-function pickQueryNode(ctx: ToolContext, connId: string): string {
+function visibleNodes(ctx: ToolContext, connId: string): { node: string; status: string }[] {
   const nodes = ctx.snapshot.nodes.filter(n => n.connId === connId)
 
   if (nodes.length === 0) {
     throw new ToolScopeError('No Proxmox host is visible to you in this cluster.')
   }
 
-  return (nodes.find(n => n.status === 'online') ?? nodes[0]).name
+  return nodes.map(n => ({ node: n.name, status: n.status }))
 }
 
 type LoadedCeph = { nodeQueried: string; payload: CephPayload; topology: CephTopology }
@@ -490,11 +496,19 @@ async function loadCeph(ctx: ToolContext, connection: ResolvedConnection): Promi
   // without Ceph, which confirms nothing, and Proxmox is never asked.
   if (ctx.cephVisible !== true) return null
 
-  const nodeQueried = pickQueryNode(ctx, connection.id)
+  const nodes = visibleNodes(ctx, connection.id)
   const conn = await getConnectionById(connection.id, ctx.tenantId)
-  const payload = await gatherCephPayload(conn, nodeQueried)
+  const versions = await pveFetch<unknown>(conn, '/cluster/ceph/metadata?scope=versions').catch(() => null)
+  const order = cephNodeOrder(nodes, versions)
+  const read = await onCephNode(order, node => gatherCephPayload(conn, node)).catch((e: unknown) => {
+    // No node could answer: what a cluster without Ceph answers.
+    if (isNoCephMonError(e)) return null
+    throw e
+  })
 
-  if (!payload) return null
+  if (!read?.value) return null
+
+  const { node: nodeQueried, value: payload } = read
 
   let topology = buildCrushTopology(payload)
 

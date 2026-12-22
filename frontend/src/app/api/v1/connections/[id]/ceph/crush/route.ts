@@ -7,7 +7,7 @@ import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { denyIaasTenantCeph } from "@/lib/ceph/tenantGuard"
 import { isCephAbsentError } from "@/lib/ceph/cephAbsent"
 import { parseCrushMap } from "@/lib/ceph/crushRules"
-import { pickOnlineNode } from "@/lib/ceph/nodeNoout"
+import { cephNodeOrderOf, onCephNode } from "@/lib/ceph/cephNode"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -30,10 +30,11 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
 
     const conn = await getConnectionById(id)
     const clusterStatus = await pveFetch<any[]>(conn, "/cluster/status")
-    const node = pickOnlineNode(clusterStatus, "")
-    if (!node) return NextResponse.json({ error: "No online node found" }, { status: 404 })
+    // An online node with ceph-mon, the next one when PVE refuses there (ui#1617).
+    const nodes = await cephNodeOrderOf(conn, clusterStatus)
+    if (nodes.length === 0) return NextResponse.json({ error: "No online node found" }, { status: 404 })
 
-    const text = await pveFetch<string>(conn, `/nodes/${encodeURIComponent(node)}/ceph/crush`)
+    const { value: text } = await onCephNode(nodes, n => pveFetch<string>(conn, `/nodes/${encodeURIComponent(n)}/ceph/crush`))
 
     return NextResponse.json({ data: parseCrushMap(typeof text === "string" ? text : "") })
   } catch (e: any) {

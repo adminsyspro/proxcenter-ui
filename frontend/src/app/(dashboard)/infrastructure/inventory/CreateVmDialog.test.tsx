@@ -1314,6 +1314,31 @@ describe('CreateVmDialog - default node and cluster selection', () => {
     await waitFor(() => expect(nextidCalls).toBe(2))
     await waitFor(() => expect(bridgeNodes).toContain('pve2'))
   })
+
+  it('leaves out a shared storage the cluster restricts to other nodes', async () => {
+    const shared = (name: string, on: string[]) =>
+      ({ storage: name, node: on[0], nodes: on, shared: true, type: 'rbd', content: ['images', 'rootdir', 'iso'] })
+    server.use(http.get(`*/api/v1/connections/${CONN_ID}/storage`, () =>
+      HttpResponse.json({ data: [shared('ceph-pve1', ['pve1']), shared('ceph-all', ['pve1', 'pve2'])] })))
+    renderWithProviders(<CreateVmDialog {...makeProps({ defaultConnId: CONN_ID, defaultNode: 'pve2' })} />)
+    await waitFor(() => expect(nodeSelect().textContent).toContain('pve2'))
+
+    for (const tab of ['OS', 'Disks']) {
+      fireEvent.click(screen.getByRole('tab', { name: tab }))
+      const select = await waitFor(() => {
+        const found = screen.getAllByRole('combobox').find(c => c.textContent?.includes('ceph-all'))
+        expect(found).toBeDefined()
+
+        return found!
+      })
+      fireEvent.mouseDown(select)
+      const names = within(await screen.findByRole('listbox')).getAllByRole('option').map(o => o.textContent)
+      expect(names.some(n => n?.includes('ceph-all'))).toBe(true)
+      expect(names.some(n => n?.includes('ceph-pve1'))).toBe(false)
+      fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
+    }
+  })
 })
 
 describe('CreateVmDialog - loads left behind', () => {

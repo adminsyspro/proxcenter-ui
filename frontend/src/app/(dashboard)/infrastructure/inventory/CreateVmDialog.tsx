@@ -50,6 +50,7 @@ import { IsoUploadControls } from '@/components/hardware/IsoUploadControls'
 import BridgePicker from '@/components/hardware/BridgePicker'
 import NicFirewallControl from '@/components/hardware/NicFirewallControl'
 import { sortNetworkChoices, typedBridgeOption } from '@/components/hardware/bridgeChoices'
+import { isStorageOnNode } from '@/components/hardware/storageChoices'
 import { SMALL_SELECT_SX } from '@/components/settings/destinations/DestinationDialogParts'
 import { readVdcContextCookie } from '@/lib/vdc/contextCookie'
 import { blankVmVdcs } from '@/lib/vdc/blankVms'
@@ -1028,12 +1029,12 @@ return
       if (signal?.aborted) return
       setStorages(allStorages)
 
-      // Auto-select defaults from filtered storages (only shared + local for resolvedNode)
+      // Auto-select defaults from filtered storages (those resolvedNode has)
       const filteredIso = allStorages.filter((s: any) =>
-        s.content?.includes('iso') && (s.shared || s.node === resolvedNode)
+        s.content?.includes('iso') && isStorageOnNode(s, resolvedNode)
       )
       const filteredDisk = allStorages.filter((s: any) =>
-        !s.isoOnly && (s.content?.includes('images') || s.content?.includes('rootdir')) && (s.shared || s.node === resolvedNode)
+        !s.isoOnly && (s.content?.includes('images') || s.content?.includes('rootdir')) && isStorageOnNode(s, resolvedNode)
       )
 
       if (filteredIso.length > 0 && !isoStorage) {
@@ -1241,11 +1242,11 @@ return
   
   // Filtrer les storages selon leur contenu ET le node sélectionné
   const isoStoragesList = useMemo(() =>
-    storages.filter(s => s.content?.includes('iso') && (s.shared || s.node === resolvedNode)),
+    storages.filter(s => s.content?.includes('iso') && isStorageOnNode(s, resolvedNode)),
     [storages, resolvedNode]
   )
   const diskStoragesList = useMemo(() =>
-    storages.filter(s => !s.isoOnly && (s.content?.includes('images') || s.content?.includes('rootdir')) && (s.shared || s.node === resolvedNode)),
+    storages.filter(s => !s.isoOnly && (s.content?.includes('images') || s.content?.includes('rootdir')) && isStorageOnNode(s, resolvedNode)),
     [storages, resolvedNode]
   )
   // A disk storage as the caller reads it: a vDC tenant sees its policy name

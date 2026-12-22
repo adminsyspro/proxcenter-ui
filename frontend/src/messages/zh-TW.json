@@ -4941,6 +4941,71 @@
           "read": "讀取",
           "write": "寫入"
         },
+        "pickRights": "逐項選擇權限",
+        "pickRightsOf": "選擇{domain}的權限",
+        "rightsOf": "寫入權限：{domain}",
+        "rightsCount": "{count}/{total}",
+        "rights": {
+          "vms": {
+            "power": "電源",
+            "write": "建立與編輯",
+            "snapshot": "快照",
+            "migrate": "遷移",
+            "nic": "VLAN/MAC",
+            "delete": "刪除"
+          },
+          "backups": {
+            "write": "備份工作",
+            "restore": "還原",
+            "delete": "刪除"
+          },
+          "storage": {
+            "upload": "下載檔案",
+            "config": "設定",
+            "delete": "刪除內容"
+          },
+          "ha": {
+            "write": "HA"
+          },
+          "pools": {
+            "write": "資源池"
+          },
+          "network": {
+            "write": "網路"
+          },
+          "firewall": {
+            "write": "防火牆"
+          },
+          "tenants": {
+            "manage": "建立與編輯",
+            "members": "成員",
+            "delete": "刪除"
+          },
+          "vdcs": {
+            "manage": "vDC 與 GPU 配額",
+            "evpn": "EVPN 區域",
+            "policies": "儲存政策",
+            "delete": "刪除 vDC"
+          },
+          "rbac": {
+            "assign": "指派",
+            "revoke": "撤銷"
+          },
+          "users": {
+            "create": "建立",
+            "update": "編輯",
+            "delete": "刪除"
+          },
+          "identity": {
+            "accounts": "服務帳戶",
+            "tokens": "權杖",
+            "idp": "IdP 連線"
+          },
+          "k8s": {
+            "write": "節點與工作負載",
+            "provision": "部署叢集"
+          }
+        },
         "domains": {
           "vms": "VM 與容器",
           "backups": "備份",

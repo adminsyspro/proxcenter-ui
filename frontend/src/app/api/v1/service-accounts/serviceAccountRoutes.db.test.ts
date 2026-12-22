@@ -221,6 +221,31 @@ describe('API token', () => {
       .toMatchObject({ serviceAccountId: sa.id, createdByUserId: 'admin' })
   })
 
+  // Issue #1637: the whole scope stands for its parts, never the other way round.
+  it('hands out a part of a whole scope it carries, but never the whole or another part from a part', async () => {
+    const sa = await createAccount('default', 'automation')
+    await grant(sa.id, 'r_identity', 'default')
+    const path = `/api/v1/service-accounts/${sa.id}/tokens`
+    const mint = async (secret: string, scope: string) => {
+      asToken(secret, 'service-account-token-create', path, 'POST')
+      return json(await tokens.POST(req('POST', { name: 'x', scopes: [scope] }), p({ id: sa.id })))
+    }
+
+    const whole = await seedApiToken({ scopes: ['identity:write'], createdByUserId: 'admin' })
+    expect((await mint(whole.secret, 'identity:tokens')).status).toBe(201)
+
+    const part = await seedApiToken({ scopes: ['identity:tokens'], createdByUserId: 'admin' })
+    expect((await mint(part.secret, 'identity:tokens')).status).toBe(201)
+    for (const scope of ['identity:write', 'identity:accounts']) {
+      const refused = await mint(part.secret, scope)
+      expect(refused.status, scope).toBe(403)
+      expect(refused.body, scope).toEqual({ error: 'An API token cannot grant a scope it does not carry', scope })
+    }
+
+    asToken(part.secret, 'service-account-create', '/api/v1/service-accounts', 'POST')
+    expect((await list.POST(req('POST', { name: 'y' }), {} as any)).status).toBe(403)
+  })
+
   it('a token without an identity scope cannot reach the routes', async () => {
     const { secret } = await seedApiToken({ scopes: ['vms:read'], createdByUserId: 'admin' })
     asToken(secret, 'service-accounts-list', '/api/v1/service-accounts', 'GET')

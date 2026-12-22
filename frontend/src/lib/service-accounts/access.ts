@@ -8,6 +8,7 @@ import { NextResponse } from "next/server"
 import { getPrincipal, type Principal } from "@/lib/auth/principal"
 import { requireFeature } from "@/lib/auth/requireEnterprise"
 import { firstUngrantableScope, holdsScope } from "@/lib/api-tokens/grantable"
+import { carriesScope } from "@/lib/api-tokens/scopes"
 import { apiSelfServiceRefusal } from "@/lib/api-tokens/selfService"
 import { Features } from "@/lib/license/features"
 import { checkPermission, isUserSuperAdmin, PERMISSIONS } from "@/lib/rbac"
@@ -106,8 +107,8 @@ export async function mintRefusal(
   connectionIds: string[] | null,
 ): Promise<Response | null> {
   if (caller.principal?.kind === "token") {
-    const carried = new Set(caller.principal.scopes ?? [])
-    const wider = scopes.find(s => !carried.has(s))
+    const carried = caller.principal.scopes ?? []
+    const wider = scopes.find(s => !carriesScope(carried, s))
     if (wider) return NextResponse.json({ error: "An API token cannot grant a scope it does not carry", scope: wider }, { status: 403 })
   }
   try {

@@ -50,6 +50,33 @@ export const READ_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
  */
 export const CREATOR_CHECKED_READ_SCOPE_IDS: readonly string[] = ["tenants:read", "vdcs:read", "ipam:read", "rbac:read", "users:read", "identity:read", "k8s:read", "reports:read"]
 
+/** Parts that hold the same permissions: what tells them apart is the routes each one opens. */
+function partsHolding(permissions: readonly string[], ...ids: string[]): Record<string, readonly string[]> {
+  return Object.fromEntries(ids.map(id => [id, permissions]))
+}
+
+/**
+ * The parts of the write scopes that open a whole domain on their own (issue
+ * #1637): one narrower scope per kind of operation, so a token can hold one
+ * without the others. The whole scope keeps its meaning and opens every route
+ * of its parts; a part never carries a permission its whole does not.
+ */
+export const SCOPE_PARTS: Record<string, Record<string, readonly string[]>> = {
+  "storage:write": {
+    "storage:upload": ["storage.view", "storage.content", "storage.upload", "connection.view"],
+    "storage:config": ["storage.view", "storage.content", "connection.view", "connection.manage", "backup.view"],
+    "storage:delete": ["storage.view", "storage.content", "storage.delete", "connection.view"],
+  },
+  "vdcs:write": partsHolding(["admin.settings.view", "admin.settings.vdcs"], "vdcs:manage", "vdcs:evpn", "vdcs:policies", "vdcs:delete"),
+  "tenants:write": partsHolding(["admin.tenants.view", "admin.tenants"], "tenants:manage", "tenants:members", "tenants:delete"),
+  "users:write": partsHolding(["admin.users.view", "admin.users"], "users:create", "users:update", "users:delete"),
+  "rbac:write": partsHolding(["admin.rbac.view", "admin.rbac"], "rbac:assign", "rbac:revoke"),
+  "identity:write": {
+    ...partsHolding(["admin.apitokens.view", "admin.apitokens"], "identity:accounts", "identity:tokens"),
+    ...partsHolding(["admin.settings.view", "admin.settings.identity"], "identity:idp"),
+  },
+}
+
 export const WRITE_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
   "vms:power": ["vm.view", "connection.view", "vm.start", "vm.stop", "vm.restart", "vm.suspend"],
   "vms:write": ["vm.view", "connection.view", "vm.create", "vm.clone", "vm.config"],
@@ -94,7 +121,7 @@ export const WRITE_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
     "sdn.vnet.delete",
   ],
   "firewall:write": ["node.view", "connection.view", "node.manage"],
-  // Provider administration (issue #1360): the only write scope with admin
+  // Provider administration (issue #1360): a write scope with admin
   // keys, both narrow children of admin.settings that need a global grant,
   // on routes that answer the provider tenant only.
   "vdcs:write": ["admin.settings.view", "admin.settings.vdcs", "vm.view", "sdn.vnet.view"],
@@ -115,6 +142,7 @@ export const WRITE_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
   // destruction, which create and destroy VMs.
   "k8s:write": ["k8s.view", "k8s.manage", "k8s.namespaces"],
   "k8s:provision": ["k8s.view", "k8s.provision"],
+  ...Object.assign({}, ...Object.values(SCOPE_PARTS)),
 }
 
 export const SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
@@ -126,11 +154,26 @@ export const READ_SCOPE_IDS = Object.keys(READ_SCOPE_DEFINITIONS)
 export const WRITE_SCOPE_IDS = Object.keys(WRITE_SCOPE_DEFINITIONS)
 export const ALL_SCOPE_IDS = Object.keys(SCOPE_DEFINITIONS)
 
+/** The part ids of a whole write scope; empty for any other scope. */
+export function partsOfScope(id: string): string[] {
+  return Object.hasOwn(SCOPE_PARTS, id) ? Object.keys(SCOPE_PARTS[id]) : []
+}
+
+/** The scopes with, after them, the parts of every whole write scope among them. */
+export function withScopeParts(ids: readonly string[]): string[] {
+  return [...new Set([...ids, ...ids.flatMap(partsOfScope)])]
+}
+
+/** Whether a token carrying `carried` holds `id`, by itself or through the whole scope it is a part of. */
+export function carriesScope(carried: readonly string[], id: string): boolean {
+  return withScopeParts(carried).includes(id)
+}
+
 /**
  * Write scopes carrying an admin right, which only counts when granted
  * globally. They read back what they manage.
  */
-export const ADMIN_WRITE_SCOPE_IDS: readonly string[] = ["vdcs:write", "tenants:write", "users:write", "rbac:write", "identity:write"]
+export const ADMIN_WRITE_SCOPE_IDS: readonly string[] = withScopeParts(["vdcs:write", "tenants:write", "users:write", "rbac:write", "identity:write"])
 
 /**
  * Kubernetes scopes: a cluster belongs to a tenant, not to a connection (an
@@ -151,10 +194,13 @@ export const FLEET_SCOPE_IDS: readonly string[] = [...ADMIN_WRITE_SCOPE_IDS, ...
  * Scopes whose every route answers the provider tenant only: a customer
  * tenant's token is never minted with them (issue #1404).
  */
-export const PROVIDER_ONLY_SCOPE_IDS: readonly string[] = ["tenants:read", "tenants:write", "vdcs:write"]
+export const PROVIDER_ONLY_SCOPE_IDS: readonly string[] = withScopeParts(["tenants:read", "tenants:write", "vdcs:write"])
 
 /** Scopes that let a token destroy data; the UI asks for extra confirmation. */
-export const DESTRUCTIVE_SCOPE_IDS: readonly string[] = ["vms:delete", "backups:delete", "k8s:provision"]
+export const DESTRUCTIVE_SCOPE_IDS: readonly string[] = [
+  "vms:delete", "backups:delete", "k8s:provision",
+  "storage:delete", "vdcs:delete", "tenants:delete", "users:delete",
+]
 
 export function isWriteScope(id: string): boolean {
   return Object.hasOwn(WRITE_SCOPE_DEFINITIONS, id)

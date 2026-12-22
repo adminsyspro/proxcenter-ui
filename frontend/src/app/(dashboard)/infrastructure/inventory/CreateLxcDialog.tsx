@@ -43,6 +43,7 @@ import BridgePicker from '@/components/hardware/BridgePicker'
 import NicFirewallControl from '@/components/hardware/NicFirewallControl'
 import { startEffectLoad } from '@/lib/effectLoad'
 import { FALLBACK_BRIDGES, bridgeEntryOption, toBridgeEntries, type BridgeEntry } from '@/components/hardware/bridgeChoices'
+import { isStorageOnNode, mergeStoragesByName } from '@/components/hardware/storageChoices'
 import { AllVmItem } from './InventoryTree'
 import { isPlacementUnavailable } from '@/lib/vdc/placementCode'
 
@@ -83,7 +84,9 @@ function CreateLxcDialog({
   // Données dynamiques
   const [connections, setConnections] = useState<any[]>([])
   const [nodes, setNodes] = useState<any[]>([])
-  const [storages, setStorages] = useState<any[]>([])
+  // Kept with the connection they were read on: until the storages of a newly
+  // chosen cluster arrive, those of the previous one must not be used for it.
+  const [loadedStorages, setLoadedStorages] = useState<{ connId: string; rows: any[] }>({ connId: '', rows: [] })
   const [templates, setTemplates] = useState<any[]>([])
   const [loadingTemplates, setLoadingTemplates] = useState(false)
   const [pools, setPools] = useState<any[]>([])
@@ -133,12 +136,36 @@ function CreateLxcDialog({
   const [startOnBoot, setStartOnBoot] = useState(false)
 
   // Formulaire - Template
-  const [templateStorage, setTemplateStorage] = useState('')
+  const [chosenTemplateStorage, setChosenTemplateStorage] = useState('')
   const [template, setTemplate] = useState('')
 
   // Formulaire - Disks
-  const [rootStorage, setRootStorage] = useState('')
+  const [chosenRootStorage, setChosenRootStorage] = useState('')
   const [rootSize, setRootSize] = useState(8)
+
+  const storages = useMemo(
+    () => (loadedStorages.connId === selectedConnection ? loadedStorages.rows : []),
+    [loadedStorages, selectedConnection],
+  )
+  // One entry per storage name, whatever its nodes: picking a template moves
+  // the container to a node that has it. Until the user chooses, a storage of
+  // the target node.
+  const templateStoragesList = useMemo(
+    () => mergeStoragesByName(storages.filter(s => s.content?.includes('vztmpl'))),
+    [storages],
+  )
+  const templateStorage = (
+    templateStoragesList.find(s => s.storage === chosenTemplateStorage)
+    ?? templateStoragesList.find(s => isStorageOnNode(s, resolvedNode))
+    ?? templateStoragesList[0]
+  )?.storage ?? ''
+  // The rootfs is created on the target node, on a storage that takes
+  // containers: a choice the current node does not have gives way to one it has.
+  const diskStoragesList = useMemo(
+    () => storages.filter(s => s.content?.includes('rootdir') && isStorageOnNode(s, resolvedNode)),
+    [storages, resolvedNode],
+  )
+  const rootStorage = (diskStoragesList.find(s => s.storage === chosenRootStorage) ?? diskStoragesList[0])?.storage ?? ''
 
   // Formulaire - CPU
   const [cpuCores, setCpuCores] = useState(1)
@@ -492,6 +519,12 @@ return
     }
   }, [pendingClusterSelect, groupedNodes])
 
+  // A template the newly chosen node does not have cannot be used there.
+  const dropTemplateMissingOn = (node: string) => {
+    const picked = templates.find(tmpl => tmpl.filename === template)
+    if (picked && !picked.availableOn.includes(node)) setTemplate('')
+  }
+
   // Quand on sélectionne un node ou cluster
   const handleNodeChange = (value: string) => {
     setSelectedNodeValue(value)
@@ -499,10 +532,12 @@ return
       const connId = value.replaceAll('cluster:', '')
       const bestNode = findBestNode(connId)
       if (bestNode) {
+        dropTemplateMissingOn(bestNode)
         setResolvedNode(bestNode)
         setSelectedConnection(connId)
       }
     } else {
+      dropTemplateMissingOn(value)
       setResolvedNode(value)
       const nodeData = nodes.find(n => n.node === value)
       if (nodeData) {
@@ -517,21 +552,7 @@ return
       const storagesJson = await storagesRes.json()
       if (signal?.aborted) return
 
-      setStorages(storagesJson.data || [])
-
-      const templateStorages = (storagesJson.data || []).filter((s: any) => s.content?.includes('vztmpl'))
-
-      const diskStorages = (storagesJson.data || []).filter((s: any) =>
-        s.content?.includes('rootdir') || s.content?.includes('images')
-      )
-
-      if (templateStorages.length > 0 && !templateStorage) {
-        setTemplateStorage(templateStorages[0].storage)
-      }
-
-      if (diskStorages.length > 0 && !rootStorage) {
-        setRootStorage(diskStorages[0].storage)
-      }
+      setLoadedStorages({ connId, rows: storagesJson.data || [] })
     } catch (e) {
       if (!signal?.aborted) console.error('Error loading storages:', e)
     }
@@ -740,9 +761,6 @@ return
     t('inventory.createLxc.tabs.dns'),
     t('inventory.createLxc.tabs.confirm'),
   ]
-
-  const templateStoragesList = storages.filter(s => s.content?.includes('vztmpl'))
-  const diskStoragesList = storages.filter(s => s.content?.includes('rootdir') || s.content?.includes('images'))
 
   const formatGib = (mib: number) => mib >= 1024 ? `${(mib / 1024).toFixed(mib % 1024 === 0 ? 0 : 1)} GiB` : `${mib} MiB`
 
@@ -1020,7 +1038,7 @@ return
               <Stack spacing={1.5}>
                 <FormControl fullWidth size="small">
                   <InputLabel>{t('inventory.createLxc.storage')}</InputLabel>
-                  <Select value={templateStorage} onChange={(e) => { setTemplateStorage(e.target.value); setTemplate('') }} label={t('inventory.createLxc.storage')}>
+                  <Select value={templateStorage} onChange={(e) => { setChosenTemplateStorage(e.target.value); setTemplate('') }} label={t('inventory.createLxc.storage')}>
                     {templateStoragesList.map(s => (
                       <MenuItem key={s.storage} value={s.storage}>
                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 1 }}>
@@ -1028,7 +1046,7 @@ return
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, opacity: 0.5 }}>
                             <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={12} height={12} />
                             <Typography variant="caption">
-                              {s.node || (s.nodes?.join(', '))}
+                              {s.nodes.join(', ')}
                             </Typography>
                           </Box>
                         </Box>
@@ -1043,6 +1061,9 @@ return
                     onChange={(e) => {
                       const filename = e.target.value
                       setTemplate(filename)
+                      // The storage it was picked on stays, even when the
+                      // container moves to another node below.
+                      setChosenTemplateStorage(templateStorage)
                       // For non-shared storages (e.g. `local`), the template
                       // only exists on the nodes listed in `availableOn`. If
                       // resolvedNode (picked earlier by findBestNode) isn't
@@ -1053,6 +1074,7 @@ return
                       if (tmpl && Array.isArray(tmpl.availableOn) && tmpl.availableOn.length > 0
                         && !tmpl.availableOn.includes(resolvedNode)) {
                         setResolvedNode(tmpl.availableOn[0])
+                        if (!selectedNodeValue.startsWith('cluster:')) setSelectedNodeValue(tmpl.availableOn[0])
                       }
                     }}
                     label={t('inventory.createLxc.template')}
@@ -1103,7 +1125,7 @@ return
               <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
                 <FormControl fullWidth size="small">
                   <InputLabel>{t('inventory.createLxc.storage')}</InputLabel>
-                  <Select value={rootStorage} onChange={(e) => setRootStorage(e.target.value)} label={t('inventory.createLxc.storage')}>
+                  <Select value={rootStorage} onChange={(e) => setChosenRootStorage(e.target.value)} label={t('inventory.createLxc.storage')}>
                     {diskStoragesList.map(s => (
                       <MenuItem key={s.storage} value={s.storage}>{s.storage} ({s.type})</MenuItem>
                     ))}

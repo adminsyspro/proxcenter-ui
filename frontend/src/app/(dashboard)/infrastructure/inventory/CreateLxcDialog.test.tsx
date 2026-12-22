@@ -1127,3 +1127,156 @@ describe('CreateLxcDialog - vDC tenant placement', () => {
     expect(bridgeNodes.filter(Boolean)).toEqual([])
   })
 })
+
+// ------------------------------------------------------------------ //
+// Storages offered on a cluster: GET /storage has one row per node for a
+// local storage, one row with `nodes` for a shared one.
+// ------------------------------------------------------------------ //
+
+describe('CreateLxcDialog - storages of a cluster', () => {
+  const OTHER_CONN = 'conn-2'
+  const clusterNode = (node: string) => ({ ...nodes[0], node })
+  const local = (storageName: string, node: string, content: string[]) =>
+    ({ storage: storageName, node, nodes: [node], shared: false, type: 'dir', content })
+  const CLUSTER_STORAGE = [
+    { storage: 'ceph-restricted', node: 'pve1', nodes: ['pve1'], shared: true, type: 'rbd', content: ['images', 'rootdir'] },
+    { storage: 'ceph', node: 'pve1', nodes: ['pve1', 'pve2'], shared: true, type: 'rbd', content: ['images', 'rootdir'] },
+    local('iso', 'pve1', ['iso', 'vztmpl']),
+    local('local', 'pve2', ['vztmpl']),
+    local('local', 'pve1', ['vztmpl']),
+    local('local-lvm', 'pve1', ['images', 'rootdir']),
+    local('local-lvm', 'pve2', ['images', 'rootdir']),
+    local('thin-pve1', 'pve1', ['images', 'rootdir']),
+    local('vm-images', 'pve2', ['images']),
+  ]
+  const TEMPLATES_BY_NODE: Record<string, string[]> = { pve1: ['debian.tar.zst'], pve2: ['alpine.tar.xz'] }
+  let contentReads: string[]
+  let created: { node: string; body: any }[]
+
+  beforeEach(() => {
+    contentReads = []
+    created = []
+    seedAllHandlers()
+    server.use(
+      http.get(`*/api/v1/connections/${CONN_ID}/nodes`, () => HttpResponse.json({ data: [clusterNode('pve1'), clusterNode('pve2')] })),
+      http.get(`*/api/v1/connections/${CONN_ID}/storage`, () => HttpResponse.json({ data: CLUSTER_STORAGE })),
+      http.get('*/api/v1/connections/:conn/nodes/:node/storage/:storage/content', ({ params }) => {
+        contentReads.push(`${params.conn}/${params.node}/${params.storage}`)
+        const files = params.storage === 'local' ? TEMPLATES_BY_NODE[String(params.node)] ?? [] : []
+
+        return HttpResponse.json({ data: files.map(f => ({ volid: `local:vztmpl/${f}`, size: 1024 * 1024 })) })
+      }),
+      http.post(`*/api/v1/connections/${CONN_ID}/guests/lxc/:node`, async ({ params, request }) => {
+        created.push({ node: String(params.node), body: await request.json() })
+
+        return HttpResponse.json({ data: 'UPID' })
+      }),
+    )
+  })
+
+  const openTab = (name: string) => fireEvent.click(screen.getByRole('tab', { name }))
+  const combo = (index = 0) => screen.getAllByRole('combobox')[index]
+  const choose = async (index: number, name: RegExp) => {
+    fireEvent.mouseDown(combo(index))
+    fireEvent.click(await screen.findByRole('option', { name }))
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
+  }
+  const optionsOf = async (index: number) => {
+    fireEvent.mouseDown(combo(index))
+    const texts = within(await screen.findByRole('listbox')).getAllByRole('option').map(o => o.textContent)
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
+
+    return texts
+  }
+  const openOn = async (node: string) => {
+    renderWithProviders(<CreateLxcDialog {...makeProps({ defaultConnId: CONN_ID, defaultNode: node })} />)
+    await waitFor(() => expect(combo().textContent).toContain(node))
+  }
+
+  it('lists a template storage once, with every node that has it, starting on one the target node has', async () => {
+    await openOn('pve2')
+    openTab('Template')
+
+    await waitFor(() => expect(combo().textContent).toBe('localpve1, pve2'))
+    expect(await optionsOf(0)).toEqual(['isopve1', 'localpve1, pve2'])
+  })
+
+  it('offers for the rootfs only the storages of the target node that take containers', async () => {
+    await openOn('pve2')
+    openTab('Disks')
+
+    await waitFor(() => expect(combo().textContent).toBe('ceph (rbd)'))
+    expect(await optionsOf(0)).toEqual(['ceph (rbd)', 'local-lvm (dir)'])
+  })
+
+  it('leaves a rootfs storage the new node does not have, and keeps one it has', async () => {
+    await openOn('pve1')
+    openTab('Disks')
+    await waitFor(() => expect(combo().textContent).toBe('ceph-restricted (rbd)'))
+    await choose(0, /thin-pve1/)
+    openTab('General')
+    await choose(0, /pve2/)
+    openTab('Disks')
+    await waitFor(() => expect(combo().textContent).toBe('ceph (rbd)'))
+
+    await choose(0, /local-lvm/)
+    openTab('General')
+    await choose(0, /pve1/)
+    openTab('Disks')
+    expect(combo().textContent).toBe('local-lvm (dir)')
+  })
+
+  it('creates on the node that has the picked template, with a rootfs storage of that node', async () => {
+    await openOn('pve1')
+    openTab('Disks')
+    await waitFor(() => expect(combo().textContent).toBe('ceph-restricted (rbd)'))
+    openTab('Template')
+    await choose(0, /^local/)
+    await waitFor(() => expect(combo(1)).not.toHaveAttribute('aria-disabled'))
+    await choose(1, /alpine/)
+    expect(combo().textContent).toBe('localpve1, pve2')
+
+    // The Node field says where the container goes.
+    openTab('General')
+    await waitFor(() => expect(combo().textContent).toContain('pve2'))
+
+    openTab('Confirm')
+    fireEvent.click(await screen.findByRole('button', { name: /create/i }))
+    await waitFor(() => expect(created).toHaveLength(1))
+    expect(created[0].node).toBe('pve2')
+    expect(created[0].body).toMatchObject({ rootfs: 'ceph:8', ostemplate: 'local:vztmpl/alpine.tar.xz' })
+  })
+
+  it('drops a picked template the newly chosen node does not have', async () => {
+    await openOn('pve1')
+    openTab('Template')
+    await choose(0, /^local/)
+    await waitFor(() => expect(combo(1)).not.toHaveAttribute('aria-disabled'))
+    await choose(1, /debian/)
+    openTab('Confirm')
+    expect(await screen.findByText('local:vztmpl/debian.tar.zst')).toBeInTheDocument()
+
+    openTab('General')
+    await choose(0, /pve2/)
+    openTab('Confirm')
+    expect(screen.queryByText('local:vztmpl/debian.tar.zst')).not.toBeInTheDocument()
+  })
+
+  it('never reads the templates of one cluster through another', async () => {
+    server.use(
+      http.get('*/api/v1/connections', () => HttpResponse.json({ data: [...connections, { id: OTHER_CONN, name: 'pve-cluster-2' }] })),
+      http.get(`*/api/v1/connections/${OTHER_CONN}/nodes`, () => HttpResponse.json({ data: [clusterNode('other1')] })),
+      http.get(`*/api/v1/connections/${OTHER_CONN}/storage`, () => HttpResponse.json({ data: [local('local', 'other1', ['vztmpl', 'rootdir'])] })),
+      http.get(`*/api/v1/connections/${OTHER_CONN}/pools`, () => HttpResponse.json({ data: [] })),
+      http.get(`*/api/v1/connections/${OTHER_CONN}/network-choices`, () => HttpResponse.json({ data: networkChoices })),
+      http.get(`*/api/v1/connections/${OTHER_CONN}/cluster/nextid`, () => HttpResponse.json({ data: NEXT_CTID })),
+    )
+    await openOn('pve2')
+    await waitFor(() => expect(contentReads).toContain(`${CONN_ID}/pve2/local`))
+    await choose(0, /other1/)
+    await waitFor(() => expect(contentReads).toContain(`${OTHER_CONN}/other1/local`))
+
+    expect(contentReads.filter(r => r.startsWith(`${OTHER_CONN}/pve`))).toEqual([])
+  })
+})

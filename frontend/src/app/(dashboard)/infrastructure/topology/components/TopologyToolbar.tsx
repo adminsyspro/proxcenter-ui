@@ -16,7 +16,7 @@ import {
   Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
-import { useReactFlow, getNodesBounds, getViewportForBounds } from '@xyflow/react'
+import { useReactFlow, getViewportForBounds } from '@xyflow/react'
 
 import type { TopologyFilters, InventoryCluster } from '../types'
 
@@ -28,7 +28,7 @@ interface TopologyToolbarProps {
 
 export default function TopologyToolbar({ filters, onChange, connections }: TopologyToolbarProps) {
   const t = useTranslations('topology')
-  const { fitView, getNodes } = useReactFlow()
+  const { fitView, getNodes, getNodesBounds } = useReactFlow()
 
   const isNetworkView = filters.viewMode === 'network'
   const isGeoView = filters.viewMode === 'geo'
@@ -261,7 +261,7 @@ export default function TopologyToolbar({ filters, onChange, connections }: Topo
             <Tooltip title={t('fitView')}>
               <IconButton
                 size='small'
-                onClick={() => fitView({ padding: 0.2, duration: 300 })}
+                onClick={() => fitView({ padding: '8.33%', duration: 300 })}
                 sx={{
                   bgcolor: 'action.hover',
                   '&:hover': { bgcolor: 'action.selected' },

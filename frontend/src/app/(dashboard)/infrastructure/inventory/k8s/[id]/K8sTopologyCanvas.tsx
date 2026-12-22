@@ -14,6 +14,7 @@ import {
 import { Box, useTheme } from '@mui/material'
 import '@xyflow/react/dist/style.css'
 import { buildK8sTopologyGraph, type BuildGraphOptions } from '@/lib/k8s/buildK8sTopologyGraph'
+import { flowTheme, moveDuration } from '@/lib/flow/canvas'
 import type { K8sTopologyData, DetailRef } from '@/lib/k8s/topologyTypes'
 import { AppGroupBox } from './topologyNodes/AppGroupBox'
 import { ProxmoxHostBox } from './topologyNodes/ProxmoxHostBox'
@@ -120,7 +121,7 @@ function CanvasInner({ data, onDetailRef, buildOptions, highlight, fitKey, troub
     if (!frame) return
     const t = setTimeout(() => {
       const zoom = Math.max(getViewport().zoom, READABLE_ZOOM)
-      void setViewport({ x: FRAME_MARGIN - frame.position.x * zoom, y: FRAME_MARGIN - frame.position.y * zoom, zoom }, { duration: 300 })
+      void setViewport({ x: FRAME_MARGIN - frame.position.x * zoom, y: FRAME_MARGIN - frame.position.y * zoom, zoom }, { duration: moveDuration(box.current, 300) })
     }, 60)
     return () => clearTimeout(t)
   }, [baseNodes, getViewport, setViewport])
@@ -168,11 +169,11 @@ function CanvasInner({ data, onDetailRef, buildOptions, highlight, fitKey, troub
       const el = box.current
       const fits = !el || (el.clientWidth / bounds.width >= READABLE_ZOOM && el.clientHeight / bounds.height >= READABLE_ZOOM)
       if (fits) {
-        void fitView({ nodes: target.map(n => ({ id: n.id })), padding: 0.1, duration: 300, maxZoom: 1 })
+        void fitView({ nodes: target.map(n => ({ id: n.id })), padding: '4.55%', duration: moveDuration(el, 300), maxZoom: 1 })
         return
       }
       // Too large to read at once: start at the top left of what needs a look, at a readable zoom.
-      void setViewport({ x: FRAME_MARGIN - bounds.x * READABLE_ZOOM, y: FRAME_MARGIN - bounds.y * READABLE_ZOOM, zoom: READABLE_ZOOM }, { duration: 300 })
+      void setViewport({ x: FRAME_MARGIN - bounds.x * READABLE_ZOOM, y: FRAME_MARGIN - bounds.y * READABLE_ZOOM, zoom: READABLE_ZOOM }, { duration: moveDuration(el, 300) })
     }, 120)
     return () => clearTimeout(t)
   }, [fitKey, hasNodes, fitView, getNodes, setViewport])
@@ -180,7 +181,7 @@ function CanvasInner({ data, onDetailRef, buildOptions, highlight, fitKey, troub
   useEffect(() => {
     if (!highlight || highlight.size === 0) return
     const t = setTimeout(() => {
-      void fitView({ nodes: [...highlight].map(id => ({ id })), padding: 0.4, duration: 300, maxZoom: 1 })
+      void fitView({ nodes: [...highlight].map(id => ({ id })), padding: '14.29%', duration: moveDuration(box.current, 300), maxZoom: 1 })
     }, 150)
     return () => clearTimeout(t)
   }, [highlight, fitView])
@@ -215,6 +216,7 @@ function CanvasInner({ data, onDetailRef, buildOptions, highlight, fitKey, troub
         '& .react-flow__controls-button': {
           bgcolor: 'background.paper', color: 'text.primary', borderBottom: '1px solid', borderColor: 'divider',
           '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
+          '&:last-child': { borderBottom: 'none' },
           '& svg': { fill: 'currentColor' },
         },
       }}
@@ -230,6 +232,8 @@ function CanvasInner({ data, onDetailRef, buildOptions, highlight, fitKey, troub
       minZoom={0.05}
       maxZoom={3}
       proOptions={{ hideAttribution: true }}
+      elevateEdgesOnSelect={false}
+      {...flowTheme(theme.palette.mode)}
     >
       <Background gap={20} size={0} />
       <Controls showInteractive={false} />

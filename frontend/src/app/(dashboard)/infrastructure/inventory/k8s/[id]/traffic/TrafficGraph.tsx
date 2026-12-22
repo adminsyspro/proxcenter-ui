@@ -7,6 +7,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import { Box, IconButton, Tooltip, Typography, useTheme } from '@mui/material'
 import { useTranslations } from 'next-intl'
+import { flowTheme } from '@/lib/flow/canvas'
 import { volumeOf, type TrafficNode } from '@/lib/k8s/traffic/model'
 import { KindIcon } from '../KindIcon'
 import { CARD_H, CARD_W, HEADER_H, facingSides, placeTraffic, sidesOf, type Placed, type Rendering, type Side, type ViewEdge, type ViewNode } from './trafficLayout'
@@ -238,7 +239,7 @@ function GraphInner(props: TrafficGraphProps) {
     let timer: ReturnType<typeof setTimeout> | undefined
     const fit = () => {
       clearTimeout(timer)
-      timer = setTimeout(() => fitView({ padding: 0.08, duration: 250, maxZoom: 1.2 }), 80)
+      timer = setTimeout(() => fitView({ padding: '3.7%', duration: 250, maxZoom: 1.2 }), 80)
     }
     fit()
     const el = box.current
@@ -254,7 +255,7 @@ function GraphInner(props: TrafficGraphProps) {
 
   return (
     <Ctx.Provider value={ctx}>
-      <Box ref={box} sx={{ position: 'absolute', inset: 0, '& .react-flow': { '--xy-background-color': 'transparent', '--xy-background-color-default': 'transparent' } }}>
+      <Box ref={box} sx={{ position: 'absolute', inset: 0 }}>
       <ReactFlow
         nodes={flowNodes}
         edges={flowEdges}
@@ -269,11 +270,12 @@ function GraphInner(props: TrafficGraphProps) {
         onPaneClick={() => onSelect(null)}
         nodesConnectable={false}
         fitView
-        fitViewOptions={{ padding: 0.1, maxZoom: 1.2 }}
+        fitViewOptions={{ padding: '4.55%', maxZoom: 1.2 }}
         minZoom={0.1}
         maxZoom={2}
         proOptions={{ hideAttribution: true }}
-        colorMode={theme.palette.mode}
+        elevateEdgesOnSelect={false}
+        {...flowTheme(theme.palette.mode)}
       >
         <Background gap={20} size={0} />
         <Controls showInteractive={false} />

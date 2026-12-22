@@ -150,3 +150,25 @@ describe('other hypervisors', () => {
     expect(establishMock).not.toHaveBeenCalled()
   })
 })
+
+describe('Ceph re-detection when the connection details change (ui#1617)', () => {
+  it('asks a node with ceph-mon, not the Ceph client node listed first', async () => {
+    findUniqueMock.mockResolvedValue(row())
+    pveFetchMock.mockImplementation(async (_c: unknown, path: string) => {
+      if (path === '/nodes') return [{ node: 'edge01', status: 'online' }, { node: 'pve1', status: 'online' }]
+      if (path === '/cluster/ceph/metadata?scope=versions') return { node: { pve1: {} } }
+      if (path === '/nodes/edge01/ceph/status') throw new Error('PVE 500: binary not installed: /usr/bin/ceph-mon')
+      if (path === '/nodes/pve1/ceph/status') return { health: { status: 'HEALTH_OK' } }
+      return []
+    })
+    expect((await patch({ insecureTLS: true, apiToken: 'root@pam!t=new' })).status).toBe(200)
+    expect(updateMock.mock.calls[0][0].data).toMatchObject({ hasCeph: true })
+  })
+
+  it('leaves hasCeph alone when the nodes cannot be listed', async () => {
+    findUniqueMock.mockResolvedValue(row())
+    pveFetchMock.mockRejectedValue(new Error('fetch failed'))
+    expect((await patch({ insecureTLS: true, apiToken: 'root@pam!t=new' })).status).toBe(200)
+    expect(updateMock.mock.calls[0][0].data).not.toHaveProperty('hasCeph')
+  })
+})

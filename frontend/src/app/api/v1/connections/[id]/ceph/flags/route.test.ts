@@ -85,7 +85,8 @@ describe("Per-host flag set/unset (ui#1164)", () => {
     expect(await readJson(res)).toEqual({ success: true, flag: "noout", host: "pve3", value: false })
     // pve3 is offline in the cluster status: the command goes through pve1.
     expect(executeSSH).toHaveBeenCalledWith("c1", expect.objectContaining({ host: "ip-of-pve1" }), asRoot("ceph osd unset-group noout pve3"), undefined, { op: "ceph.group-flag" })
-    expect(pveFetch.mock.calls.map(c => c[1])).toEqual(["/cluster/status"])
+    // The host is down: one read of the nodes with ceph-mon picks the node the command goes through.
+    expect(pveFetch.mock.calls.map(c => c[1])).toEqual(["/cluster/status", "/cluster/ceph/metadata?scope=versions"])
   })
 
   it("PUT with a host runs set-group", async () => {

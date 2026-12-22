@@ -16,11 +16,11 @@ import {
   groupFlagCommand,
   hostFlagsOf,
   parseOsdFlagsDetail,
-  pickOnlineNode,
   summarizeCephHealth,
   type CephHealthSummary,
   type NodeOsd,
 } from "@/lib/ceph/nodeNoout"
+import { pickCephNode } from "@/lib/ceph/cephNode"
 import { runOkToStop as runOkToStopOver, type OkToStopResult } from "@/lib/ceph/okToStopSsh"
 import { clientOkToStopPayload, OK_TO_STOP_UNAVAILABLE } from "@/lib/ceph/okToStopClient"
 
@@ -81,7 +81,7 @@ function nooutError(label: string, e: any, fallback: string): NextResponse {
  */
 async function loadNodeCeph(conn: any, node: string): Promise<NodeCeph> {
   const clusterStatus = await pveFetch<any[]>(conn, "/cluster/status").catch(() => null)
-  const viaNode = pickOnlineNode(clusterStatus, node) ?? node
+  const viaNode = (await pickCephNode(conn, clusterStatus, node)) ?? node
 
   let tree: unknown
   try {

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { licenseExcludedResponse } from '@/lib/api/response'
-import { pickOnlineNode } from '@/lib/ceph/nodeNoout'
+import { cephNodeOrderOf } from '@/lib/ceph/cephNode'
 import { getConnectionById, isConnectionNotFoundError } from '@/lib/connections/getConnection'
 import { pveFetch } from '@/lib/proxmox/client'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
@@ -31,10 +31,14 @@ export async function cephConnection(connectionId: string): Promise<CephConnecti
   return { ok: true, conn }
 }
 
-/** An online node of the cluster, `preferred` when it is online; null when none is. */
-export async function onlineCephNode(conn: any, preferred = ''): Promise<string | null> {
+/**
+ * The online nodes a cluster-wide write may go through, in the order to try
+ * them with `onCephNode`: those that have ceph-mon, a Ceph client node
+ * refusing every Ceph call (ui#1617). Empty when no node is online.
+ */
+export async function onlineCephNodes(conn: any): Promise<string[]> {
   const status = await pveFetch<any[]>(conn, '/cluster/status').catch(() => null)
-  return pickOnlineNode(status, preferred)
+  return cephNodeOrderOf(conn, status)
 }
 
 export const NO_ONLINE_NODE = () => NextResponse.json({ error: 'No node of the cluster is online' }, { status: 503 })

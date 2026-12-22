@@ -8,7 +8,8 @@ import { getConnectionById, isConnectionNotFoundError } from "@/lib/connections/
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { denyIaasTenantCeph } from "@/lib/ceph/tenantGuard"
 import { assertNodeName } from "@/lib/ssh/validate"
-import { findNodeOsds, pickOnlineNode } from "@/lib/ceph/nodeNoout"
+import { findNodeOsds } from "@/lib/ceph/nodeNoout"
+import { pickCephNode } from "@/lib/ceph/cephNode"
 import { runOkToStopApi } from "@/lib/ceph/okToStopApi"
 import { clientOkToStopPayload, OK_TO_STOP_UNAVAILABLE } from "@/lib/ceph/okToStopClient"
 import { cephConnection, checkCephWrite, prepareCephSsh, provisionError, pvecephTag, runPvecephTask } from "@/lib/ceph/provisionRoute"
@@ -99,7 +100,7 @@ async function handlePost(req: Request, ctx: Ctx) {
 
     if (action === "out" && !force) {
       const clusterStatus = await pveFetch<any[]>(conn, "/cluster/status").catch(() => null)
-      const viaNode = pickOnlineNode(clusterStatus, safeNode) ?? safeNode
+      const viaNode = (await pickCephNode(conn, clusterStatus, safeNode)) ?? safeNode
       const check = await runOkToStopApi(conn, viaNode, osd, "ceph/osd")
       if (!check.verdict?.ok) {
         const okToStop = clientOkToStopPayload(check, [osd], "ceph/osd")
@@ -180,7 +181,7 @@ async function handleDelete(req: Request, ctx: Ctx) {
     }
 
     const clusterStatus = await pveFetch<any[]>(conn, "/cluster/status").catch(() => null)
-    const viaNode = pickOnlineNode(clusterStatus, safeNode) ?? safeNode
+    const viaNode = (await pickCephNode(conn, clusterStatus, safeNode)) ?? safeNode
     const safety = await runOkToStopApi(conn, viaNode, osd, "ceph/osd", "destroy")
     if (!safety.verdict?.ok) {
       return NextResponse.json({

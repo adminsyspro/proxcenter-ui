@@ -70,6 +70,21 @@ describe('POST /api/v1/connections/[id]/ceph/pools', () => {
     expect(writes()[0][0]).toBe('/nodes/pve2/ceph/pool')
   })
 
+  it('creates the pool through a node with ceph-mon, never through the Ceph client node listed first (ui#1617)', async () => {
+    pveFetchMock.mockImplementation(async (_c: any, path: string, opts?: any) => {
+      if (path === '/cluster/status') return [{ type: 'node', name: 'edge01', online: 1 }, { type: 'node', name: 'pve1', online: 1 }, { type: 'node', name: 'pve2', online: 1 }]
+      if (path === '/cluster/ceph/metadata?scope=versions') return { node: { pve1: {}, pve2: {} } }
+      if (path === '/nodes/pve1/ceph/pool') throw new Error('PVE 500 /nodes/pve1/ceph/pool: binary not installed: /usr/bin/ceph-mon')
+      if (opts?.method === 'POST') return UPID
+      throw new Error(`unexpected ${path}`)
+    })
+    const res = await post()
+    expect(res.status).toBe(200)
+    // pve1 lost ceph-mon but is still listed: refused before doing anything, the write goes to pve2.
+    expect(writes().map(([path]: unknown[]) => path)).toEqual(['/nodes/pve1/ceph/pool', '/nodes/pve2/ceph/pool'])
+    expect((await readJson<any>(res)).data.node).toBe('pve2')
+  })
+
   it('answers 503 when no node is online', async () => {
     pveFetchMock.mockImplementation(async (_c: any, path: string) => (path === '/cluster/status' ? [{ type: 'node', name: 'pve1', online: 0 }] : UPID))
     const res = await post()

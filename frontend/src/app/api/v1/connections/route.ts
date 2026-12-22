@@ -14,6 +14,7 @@ import { createConnectionSchema } from "@/lib/schemas"
 import { tenantBaseUrlRefusal } from "@/lib/net/base-url-guard"
 import { pbsFetch } from "@/lib/proxmox/pbs-client"
 import { pveFetch } from "@/lib/proxmox/client"
+import { detectCeph } from "@/lib/ceph/cephNode"
 import { orchestratorFetch } from "@/lib/orchestrator/client"
 import { discoverNodeIps } from "@/lib/proxmox/discoverNodeIps"
 import { captureFingerprint } from "@/lib/proxmox/pbsFingerprint"
@@ -448,29 +449,19 @@ async function handlePost(req: Request) {
         )
       }
 
-      // Auto-detect Ceph: probe the first online node
-      try {
-        const nodes = await pveFetch<any[]>(transport, "/nodes")
-        const onlineNode = nodes?.find((n: any) => n.status === 'online') || nodes?.[0]
+      // Auto-detect Ceph, on a node that has ceph-mon, not on a Ceph client node (ui#1617)
+      const ceph = await detectCeph(transport)
 
-        if (onlineNode) {
-          const cephStatus = await pveFetch<any>(
-            transport,
-            `/nodes/${encodeURIComponent(onlineNode.node)}/ceph/status`
-          ).catch((e: any) => {
-            console.log(`[ceph-detect] Ceph probe failed on ${onlineNode.node}: ${e?.message || 'unknown error'}`)
-            return null
-          })
-
-          data.hasCeph = !!(cephStatus?.health)
-          console.log(`[ceph-detect] Ceph detection result: ${data.hasCeph} (node: ${onlineNode.node})`)
-        } else {
-          console.log('[ceph-detect] No online node found for Ceph probe')
-        }
-      } catch (e: any) {
-        // If probe fails, leave hasCeph as false
-        console.log(`[ceph-detect] Ceph detection failed: ${e?.message || 'unknown error'}`)
+      if (!ceph) {
+        // If the nodes cannot be listed, leave hasCeph as false
+        console.log('[ceph-detect] Ceph detection failed: the nodes could not be listed')
         data.hasCeph = false
+      } else if (ceph.node) {
+        if (ceph.error) console.log(`[ceph-detect] Ceph probe failed on ${ceph.node}: ${ceph.error}`)
+        data.hasCeph = ceph.hasCeph
+        console.log(`[ceph-detect] Ceph detection result: ${data.hasCeph} (node: ${ceph.node})`)
+      } else {
+        console.log('[ceph-detect] No online node found for Ceph probe')
       }
     }
 

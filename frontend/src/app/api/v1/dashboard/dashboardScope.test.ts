@@ -557,7 +557,7 @@ describe("orchestrator alerts (#1012)", () => {
 
 describe("Ceph of a shared cluster (IaaS tenant)", () => {
   const conn = { id: "p1", name: "PVE 1", type: "pve", hasCeph: true, tenantId: "default" }
-  const cephStatus = {
+  const cephStatus: Record<string, unknown> = {
     health: { status: "HEALTH_WARN", checks: { OSD_DOWN: {} } },
     pgmap: { num_pgs: 128, bytes_total: 1000, bytes_used: 500, read_bytes_sec: 10, write_bytes_sec: 20 },
     osdmap: { num_osds: 3, num_up_osds: 2, num_in_osds: 3 },
@@ -640,6 +640,20 @@ describe("Ceph of a shared cluster (IaaS tenant)", () => {
     expect(body.data.cephClusters).toHaveLength(1)
     expect(body.data.clusters[0].cephHealth).toBe("HEALTH_WARN")
     expect(baseAlerts.filter((a: any) => a.sourceType === "ceph")).toHaveLength(1)
+  })
+
+  it("reads the OSD grid on a node that carries a monitor, not on the Ceph client node listed first (ui#1617)", async () => {
+    getInfraMock.mockResolvedValue({ kind: "provider" })
+    globalFindMany.mockResolvedValue([conn])
+    // n1 is online and listed first, but the monmap names n2 only.
+    cephStatus.monmap = { mons: [{ name: "n2" }] }
+    try {
+      const { cephPaths } = await run()
+      expect(cephPaths).toContain("/nodes/n2/ceph/osd")
+      expect(cephPaths).not.toContain("/nodes/n1/ceph/osd")
+    } finally {
+      delete cephStatus.monmap
+    }
   })
 
   it("msp: its own cluster keeps its Ceph block", async () => {

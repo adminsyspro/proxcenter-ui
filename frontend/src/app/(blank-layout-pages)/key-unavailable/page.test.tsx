@@ -62,6 +62,35 @@ describe('key unavailable page', () => {
     expect(JSON.parse(String(init.body))).toEqual({ recoveryKey: 'ABCD-EFGH' })
   })
 
+  // Found in the lab test of roadmap#311: after the recovery the page kept its
+  // "unavailable" heading and its retry button, and the browser then met the
+  // stored certificate again without a word.
+  it('says the keys are back and opens ProxCenter, once recovered', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    fetchMock.mockImplementation(() => reply(200, { data: { moved: 2, available: true } }))
+    renderPage()
+    submit('ABCD-EFGH')
+    expect(await screen.findByRole('heading', { name: k.recoveredTitle })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: k.title })).toBeNull()
+    expect(screen.queryByText(k.body)).toBeNull()
+    expect(screen.queryByRole('button', { name: k.retry })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: k.open }))
+    expect(assign).toHaveBeenCalledWith('/home')
+  })
+
+  // Found in the lab test of roadmap#311: nothing happened until a reload.
+  it('opens ProxCenter by itself a few seconds after the recovery', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    fetchMock.mockImplementation(() => reply(200, { data: { moved: 2, available: true } }))
+    renderPage()
+    submit('ABCD-EFGH')
+    await screen.findByRole('heading', { name: k.recoveredTitle })
+    expect(assign).not.toHaveBeenCalled()
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/home'), { timeout: 6_000 })
+  }, 10_000)
+
   it.each([401, 403])('asks a super administrator to sign in first (%i)', async status => {
     fetchMock.mockImplementation(() => reply(status, { error: 'Not authenticated' }))
     renderPage()

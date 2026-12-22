@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 
@@ -15,6 +15,7 @@ import { Alert, Box, Button, Link, Stack, TextField, Typography } from '@mui/mat
 
 type Outcome = 'recovered' | 'recoveredPending' | 'signIn' | 'invalid' | 'tooMany' | 'failed'
 
+const OPEN_AFTER_MS = 4_000
 const RECOVER_URL = '/api/v1/settings/encryption/recover'
 const SIGN_IN_URL = `/login?callbackUrl=${encodeURIComponent('/key-unavailable')}`
 
@@ -41,6 +42,19 @@ export default function KeyUnavailablePage() {
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
 
+  // The keys are back on this server: the page says so and opens ProxCenter
+  // (the stored certificate comes back with them).
+  const back = outcome === 'recovered'
+
+  // A full load a few seconds later, the button going there at once.
+  useEffect(() => {
+    if (!back) return
+    // A full load, not a client navigation: the proxy decides again whether the keys are back.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    const timer = setTimeout(() => window.location.assign('/home'), OPEN_AFTER_MS)
+    return () => clearTimeout(timer)
+  }, [back])
+
   async function submit() {
     setBusy(true)
     setOutcome(await recover(value.trim()))
@@ -60,20 +74,23 @@ export default function KeyUnavailablePage() {
         textAlign: 'center',
       }}
     >
-      <i className='ri-lock-2-line' style={{ fontSize: 40, opacity: 0.7 }} />
+      <i className={back ? 'ri-lock-unlock-line' : 'ri-lock-2-line'} style={{ fontSize: 40, opacity: 0.7 }} />
       <Typography variant='h5' component='h1'>
-        {t('title')}
+        {back ? t('recoveredTitle') : t('title')}
       </Typography>
-      <Typography variant='body1' sx={{ opacity: 0.8, maxWidth: 560 }}>
-        {t('body')}
-      </Typography>
+      {!back && (
+        <Typography variant='body1' sx={{ opacity: 0.8, maxWidth: 560 }}>
+          {t('body')}
+        </Typography>
+      )}
+      {back && <Alert severity='success' sx={{ maxWidth: 560 }}>{t('recovered')}</Alert>}
       <Box sx={{ display: 'flex', gap: 1 }}>
         {/* A full load, not a client navigation: the proxy decides again whether the keys are back. */}
         {/* eslint-disable-next-line @next/next/no-location-assign-relative-destination */}
-        <Button variant='outlined' size='small' onClick={() => window.location.assign('/home')}>
-          {t('retry')}
+        <Button variant={back ? 'contained' : 'outlined'} size='small' onClick={() => window.location.assign('/home')}>
+          {back ? t('open') : t('retry')}
         </Button>
-        {!open && (
+        {!open && !back && (
           <Button size='small' onClick={() => setOpen(true)}>
             {t('recover')}
           </Button>
@@ -91,7 +108,6 @@ export default function KeyUnavailablePage() {
           </Button>
         </Stack>
       )}
-      {outcome === 'recovered' && <Alert severity='success' sx={{ maxWidth: 560 }}>{t('recovered')}</Alert>}
       {outcome === 'recoveredPending' && <Alert severity='warning' sx={{ maxWidth: 560 }}>{t('recoveredPending')}</Alert>}
       {outcome === 'tooMany' && <Alert severity='error' sx={{ maxWidth: 560 }}>{t('tooMany')}</Alert>}
       {outcome === 'signIn' && (

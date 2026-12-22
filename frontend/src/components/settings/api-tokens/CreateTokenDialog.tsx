@@ -1,18 +1,22 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel,
+  IconButton, MenuItem,
   Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 import { useTranslations } from 'next-intl'
 
+import {
+  SCOPE_DOMAINS, accessLevelOf, scopesOfDomain, selectedRights, withRights, type AccessLevel, type ScopeDomain,
+} from './scopeDomains'
 import TokenSecretReveal from './TokenSecretReveal'
 import { tooltipSlotProps } from '@/components/settings/ha/tooltipSlotProps'
 import NumericTextField from '@/components/ui/NumericTextField'
-import { ALL_SCOPE_IDS, FLEET_SCOPE_IDS, isCreatorCheckedScope, isWriteScope } from '@/lib/api-tokens/scopes'
+import { ALL_SCOPE_IDS, DESTRUCTIVE_SCOPE_IDS, FLEET_SCOPE_IDS, isCreatorCheckedScope, isWriteScope } from '@/lib/api-tokens/scopes'
 import { sortTenantsProviderFirst } from '@/lib/storage/tenantFacets'
 
 /** The service account a token is minted for (issue #1404): its tenant is fixed. */
@@ -42,54 +46,6 @@ type ConnectionOption = { id: string; tenantId: string; name: string }
 export function filterToVisibleConnectionIds(selectedIds: string[], visible: ConnectionOption[]): string[] {
   const visibleIds = new Set(visible.map(c => c.id))
   return selectedIds.filter(id => visibleIds.has(id))
-}
-
-// The scope picker groups the scopes of scopes.ts by domain: one read scope
-// each, and the write scopes that act on the same objects. A row is set to
-// None, Read or Write; Write grants every write scope of the domain the
-// creator may grant, all or nothing (roadmap#265), and always carries the
-// domain's read scope too (a write API is unusable without listing what it
-// acts on). The icons reuse
-// the app's vocabulary for each domain (inventory tabs, automation and
-// alert settings, compliance pages). SCOPE_DOMAINS.test pins that every
-// scope id of scopes.ts sits in exactly one domain.
-type ScopeDomain = { id: string; icon: string; read: string; write: readonly string[] }
-
-export const SCOPE_DOMAINS: readonly ScopeDomain[] = [
-  {
-    id: 'vms',
-    icon: 'ri-computer-line',
-    read: 'vms:read',
-    write: ['vms:power', 'vms:write', 'vms:snapshot', 'vms:migrate', 'vms:nic', 'vms:delete'],
-  },
-  { id: 'backups', icon: 'ri-save-line', read: 'backups:read', write: ['backups:write', 'backups:restore', 'backups:delete'] },
-  { id: 'storage', icon: 'ri-hard-drive-2-line', read: 'storage:read', write: ['storage:write'] },
-  {
-    id: 'nodes',
-    icon: 'ri-server-line',
-    read: 'nodes:read',
-    write: ['ha:write', 'pools:write', 'network:write', 'firewall:write'],
-  },
-  { id: 'automation', icon: 'ri-robot-line', read: 'automation:read', write: [] },
-  { id: 'alerts', icon: 'ri-alarm-warning-line', read: 'alerts:read', write: [] },
-  { id: 'reports', icon: 'ri-file-list-3-line', read: 'reports:read', write: [] },
-  // Multi-tenant layer (issue #1360).
-  { id: 'tenants', icon: 'ri-building-line', read: 'tenants:read', write: ['tenants:write'] },
-  { id: 'vdcs', icon: 'ri-cloud-line', read: 'vdcs:read', write: ['vdcs:write'] },
-  { id: 'ipam', icon: 'ri-router-line', read: 'ipam:read', write: [] },
-  { id: 'rbac', icon: 'ri-lock-2-line', read: 'rbac:read', write: ['rbac:write'] },
-  { id: 'users', icon: 'ri-user-line', read: 'users:read', write: ['users:write'] },
-  // Service accounts, their tokens, tenant IdP connections (issue #1404).
-  { id: 'identity', icon: 'ri-shield-user-line', read: 'identity:read', write: ['identity:write'] },
-  // Kubernetes clusters: day-2 operations, and deploying clusters onto Proxmox.
-  { id: 'kubernetes', icon: 'ri-ship-2-line', read: 'k8s:read', write: ['k8s:write', 'k8s:provision'] },
-]
-
-type AccessLevel = 'none' | 'read' | 'write'
-
-function accessLevelOf(domain: ScopeDomain, scopes: string[]): AccessLevel {
-  if (domain.write.some(scope => scopes.includes(scope))) return 'write'
-  return scopes.includes(domain.read) ? 'read' : 'none'
 }
 
 // Spec values: a write token gets its own per-minute bucket (60 by default),
@@ -311,24 +267,29 @@ export default function CreateTokenDialog({ open, onClose, onCreated, serviceAcc
     return domain.write.some(scope => grantableResult.list.includes(scope)) ? '' : t('dialog.domainNotGrantable')
   }
 
-  // Write grants every write scope of the domain the creator may grant;
-  // Write is disabled when there is none, so the row never carries zero.
-  function grantableWriteScopes(domain: ScopeDomain): string[] {
-    return domain.write.filter(scope => !writeScopeBlocker(scope))
+  const grantable = (scope: string) => !writeScopeBlocker(scope)
+
+  // Going back to Read or None later does not revert the expiry.
+  function setDomainRights(domain: ScopeDomain, rights: string[]) {
+    setScopes(withRights(domain, scopes, rights, grantable, !domainReadBlocker(domain)))
+    if (rights.length > 0 && !expirationTouched) setExpiration(WRITE_TOKEN_EXPIRATION)
   }
 
+  // Write grants every write right of the domain the creator may grant;
+  // Write is disabled when there is none, so the row never carries zero.
   function setDomainLevel(domain: ScopeDomain, level: AccessLevel) {
-    const own = new Set([domain.read, ...domain.write])
-    const others = scopes.filter(scope => !own.has(scope))
     if (level === 'none') {
-      setScopes(others)
-    } else if (level === 'read') {
-      setScopes([...others, domain.read])
+      const own = scopesOfDomain(domain)
+      setScopes(scopes.filter(scope => !own.includes(scope)))
     } else {
-      setScopes([...others, domain.read, ...grantableWriteScopes(domain)])
-      // Going back to Read or None later does not revert the expiry.
-      if (!expirationTouched) setExpiration(WRITE_TOKEN_EXPIRATION)
+      setDomainRights(domain, level === 'write' ? domain.write.filter(grantable) : [])
     }
+  }
+
+  // Unselecting the last right leaves the row on Read, or None when Read is not grantable.
+  function toggleRight(domain: ScopeDomain, scope: string) {
+    const selected = selectedRights(domain, scopes)
+    setDomainRights(domain, domain.write.filter(right => (right === scope) !== selected.includes(right)))
   }
 
   const hasWriteScope = scopes.some(isWriteScope)
@@ -415,9 +376,12 @@ export default function CreateTokenDialog({ open, onClose, onCreated, serviceAcc
                     domain={domain}
                     label={t(`dialog.domains.${domain.id}`)}
                     level={accessLevelOf(domain, scopes)}
+                    rights={selectedRights(domain, scopes)}
                     readBlocker={domainReadBlocker(domain)}
                     writeBlocker={domainWriteBlocker(domain)}
+                    rightBlocker={writeScopeBlocker}
                     onLevel={level => setDomainLevel(domain, level)}
+                    onToggleRight={scope => toggleRight(domain, scope)}
                   />
                 ))}
               </Box>
@@ -527,16 +491,28 @@ type ScopeDomainRowProps = {
   domain: ScopeDomain
   label: string
   level: AccessLevel
+  /** The write rights selected on this domain. */
+  rights: string[]
   readBlocker: string
   writeBlocker: string
+  rightBlocker: (scope: string) => string
   onLevel: (level: AccessLevel) => void
+  onToggleRight: (scope: string) => void
 }
 
 // One domain on one line (icon, label, None | Read | Write). The raw scope
-// ids sit in the label tooltip, to match the API reference.
-function ScopeDomainRow({ domain, label, level, readBlocker, writeBlocker, onLevel }: ScopeDomainRowProps) {
+// ids sit in the label tooltip, to match the API reference. The write rights
+// stay folded: a button opens them as checkboxes (issue #1637), and a count
+// tells a partial choice while they are folded.
+function ScopeDomainRow({
+  domain, label, level, rights, readBlocker, writeBlocker, rightBlocker, onLevel, onToggleRight,
+}: ScopeDomainRowProps) {
   const t = useTranslations('settings.apiTokens')
+  const [open, setOpen] = useState(false)
   const labelId = `api-token-domain-${domain.id}`
+  const rightsId = useId()
+  const splittable = domain.write.length > 1
+  const partial = rights.length > 0 && rights.length < domain.write.length
 
   return (
     <Box
@@ -550,6 +526,26 @@ function ScopeDomainRow({ domain, label, level, readBlocker, writeBlocker, onLev
             {label}
           </Typography>
         </Tooltip>
+        {partial && (
+          <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>
+            {t('dialog.rightsCount', { count: rights.length, total: domain.write.length })}
+          </Typography>
+        )}
+        {splittable && (
+          <Tooltip title={t('dialog.pickRights')} slotProps={tooltipSlotProps}>
+            <IconButton
+              size='small'
+              color={open ? 'primary' : 'default'}
+              aria-label={t('dialog.pickRightsOf', { domain: label })}
+              aria-expanded={open}
+              aria-controls={open ? rightsId : undefined}
+              onClick={() => setOpen(prev => !prev)}
+              sx={{ flexShrink: 0 }}
+            >
+              <i className='ri-equalizer-line' style={{ fontSize: 16 }} />
+            </IconButton>
+          </Tooltip>
+        )}
         <ToggleButtonGroup
           exclusive
           size='small'
@@ -573,6 +569,43 @@ function ScopeDomainRow({ domain, label, level, readBlocker, writeBlocker, onLev
           </Tooltip>
         </ToggleButtonGroup>
       </Stack>
+      {splittable && open && (
+        <Box
+          id={rightsId}
+          role='group'
+          aria-label={t('dialog.rightsOf', { domain: label })}
+          sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', columnGap: 2, pl: 7, pt: 0.5 }}
+        >
+          {domain.write.map(scope => {
+            const blocker = rightBlocker(scope)
+            const [area, right] = scope.split(':')
+            return (
+              <Tooltip key={scope} describeChild title={<RightTitle scope={scope} blocker={blocker} />} placement='top-start' slotProps={tooltipSlotProps}>
+                <FormControlLabel
+                  disabled={!!blocker}
+                  control={<Checkbox size='small' checked={rights.includes(scope)} onChange={() => onToggleRight(scope)} />}
+                  label={t(`dialog.rights.${area}.${right}`)}
+                  slotProps={{ typography: { variant: 'body2' } }}
+                  // The theme colours the label itself, so the red of a destructive right has to target it.
+                  sx={{
+                    mr: 0,
+                    ...(DESTRUCTIVE_SCOPE_IDS.includes(scope) && !blocker ? { '&& .MuiFormControlLabel-label': { color: 'error.main' } } : {}),
+                  }}
+                />
+              </Tooltip>
+            )
+          })}
+        </Box>
+      )}
+    </Box>
+  )
+}
+
+function RightTitle({ scope, blocker }: { scope: string; blocker: string }) {
+  return (
+    <Box component='span' sx={{ display: 'block', typography: 'caption' }}>
+      <Box component='span' sx={{ display: 'block', fontFamily: 'monospace' }}>{scope}</Box>
+      {blocker && <Box component='span' sx={{ display: 'block' }}>{blocker}</Box>}
     </Box>
   )
 }
@@ -586,7 +619,7 @@ function ScopeIdsTitle({ domain }: { domain: ScopeDomain }) {
       </Box>
       {domain.write.length > 0 && (
         <Box component='span' sx={{ display: 'block' }}>
-          {t('dialog.access.write')}: <Box component='span' sx={{ fontFamily: 'monospace' }}>{domain.write.join(', ')}</Box>
+          {t('dialog.access.write')}: <Box component='span' sx={{ fontFamily: 'monospace' }}>{[...(domain.whole ? [domain.whole] : []), ...domain.write].join(', ')}</Box>
         </Box>
       )}
     </Box>

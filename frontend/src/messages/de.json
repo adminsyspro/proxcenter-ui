@@ -4941,6 +4941,71 @@
           "read": "Lesen",
           "write": "Schreiben"
         },
+        "pickRights": "Rechte einzeln auswählen",
+        "pickRightsOf": "Rechte für {domain} auswählen",
+        "rightsOf": "Schreibrechte: {domain}",
+        "rightsCount": "{count} von {total}",
+        "rights": {
+          "vms": {
+            "power": "Ein/Aus",
+            "write": "Erstellen und bearbeiten",
+            "snapshot": "Snapshots",
+            "migrate": "Migrieren",
+            "nic": "VLAN/MAC",
+            "delete": "Löschen"
+          },
+          "backups": {
+            "write": "Backup-Jobs",
+            "restore": "Wiederherstellen",
+            "delete": "Löschen"
+          },
+          "storage": {
+            "upload": "Dateien herunterladen",
+            "config": "Konfigurieren",
+            "delete": "Inhalte löschen"
+          },
+          "ha": {
+            "write": "HA"
+          },
+          "pools": {
+            "write": "Pools"
+          },
+          "network": {
+            "write": "Netzwerk"
+          },
+          "firewall": {
+            "write": "Firewall"
+          },
+          "tenants": {
+            "manage": "Erstellen und bearbeiten",
+            "members": "Mitglieder",
+            "delete": "Löschen"
+          },
+          "vdcs": {
+            "manage": "vDCs und GPU-Quoten",
+            "evpn": "EVPN-Zonen",
+            "policies": "Speicherrichtlinien",
+            "delete": "vDCs löschen"
+          },
+          "rbac": {
+            "assign": "Zuweisen",
+            "revoke": "Entziehen"
+          },
+          "users": {
+            "create": "Erstellen",
+            "update": "Bearbeiten",
+            "delete": "Löschen"
+          },
+          "identity": {
+            "accounts": "Dienstkonten",
+            "tokens": "Token",
+            "idp": "IdP-Verbindung"
+          },
+          "k8s": {
+            "write": "Knoten und Workloads",
+            "provision": "Cluster bereitstellen"
+          }
+        },
         "domains": {
           "vms": "VMs und Container",
           "backups": "Backups",

@@ -450,6 +450,17 @@ describe('runTokenEntryGuards', () => {
   })
 
   describe('(6) live creator check', () => {
+    // Issue #1637: the creator answers for the part the token holds, not for the whole scope.
+    it.each([
+      [['storage:upload'], ['storage:upload']],
+      [['storage:write'], ['storage:write']],
+      [['storage:write', 'storage:upload'], ['storage:write', 'storage:upload']],
+    ])('a token carrying %j has %j checked on a route of the part', async (scopes, checked) => {
+      const e = entry({ requiredScopes: ['storage:write', 'storage:upload'] })
+      expect(await runTokenEntryGuards(e, { ...principal, scopes }, post({}), { id: 'conn-a' })).toBeNull()
+      expect(creatorMock.mock.calls.map(call => call[1])).toEqual(checked)
+    })
+
     it('403 naming the scope when the creator no longer holds it', async () => {
       creatorMock.mockResolvedValue(false)
       const res = await runTokenEntryGuards(entry(), principal, post({}), { id: 'conn-a' })

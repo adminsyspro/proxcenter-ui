@@ -4941,6 +4941,71 @@
           "read": "읽기",
           "write": "쓰기"
         },
+        "pickRights": "권한을 하나씩 선택",
+        "pickRightsOf": "{domain} 권한 선택",
+        "rightsOf": "쓰기 권한: {domain}",
+        "rightsCount": "{total}개 중 {count}개",
+        "rights": {
+          "vms": {
+            "power": "전원",
+            "write": "생성 및 편집",
+            "snapshot": "스냅샷",
+            "migrate": "마이그레이션",
+            "nic": "VLAN/MAC",
+            "delete": "삭제"
+          },
+          "backups": {
+            "write": "백업 작업",
+            "restore": "복원",
+            "delete": "삭제"
+          },
+          "storage": {
+            "upload": "파일 다운로드",
+            "config": "구성",
+            "delete": "콘텐츠 삭제"
+          },
+          "ha": {
+            "write": "HA"
+          },
+          "pools": {
+            "write": "풀"
+          },
+          "network": {
+            "write": "네트워크"
+          },
+          "firewall": {
+            "write": "방화벽"
+          },
+          "tenants": {
+            "manage": "생성 및 편집",
+            "members": "구성원",
+            "delete": "삭제"
+          },
+          "vdcs": {
+            "manage": "vDC 및 GPU 할당량",
+            "evpn": "EVPN 영역",
+            "policies": "스토리지 정책",
+            "delete": "vDC 삭제"
+          },
+          "rbac": {
+            "assign": "할당",
+            "revoke": "회수"
+          },
+          "users": {
+            "create": "생성",
+            "update": "편집",
+            "delete": "삭제"
+          },
+          "identity": {
+            "accounts": "서비스 계정",
+            "tokens": "토큰",
+            "idp": "IdP 연결"
+          },
+          "k8s": {
+            "write": "노드 및 워크로드",
+            "provision": "클러스터 배포"
+          }
+        },
         "domains": {
           "vms": "VM 및 컨테이너",
           "backups": "백업",

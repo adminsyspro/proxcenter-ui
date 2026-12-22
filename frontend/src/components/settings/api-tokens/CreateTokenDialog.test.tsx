@@ -5,7 +5,8 @@ import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/__tests__/setup/renderWithProviders'
 import { ALL_SCOPE_IDS, isCreatorCheckedScope, READ_SCOPE_IDS, WRITE_SCOPE_IDS } from '@/lib/api-tokens/scopes'
 import en from '@/messages/en.json'
-import CreateTokenDialog, { SCOPE_DOMAINS, filterToVisibleConnectionIds } from './CreateTokenDialog'
+import CreateTokenDialog, { filterToVisibleConnectionIds } from './CreateTokenDialog'
+import { SCOPE_DOMAINS, scopesOfDomain } from './scopeDomains'
 
 // Fix round 3, finding 1: no UI sequence has been shown to submit a stale
 // connection id (the tenant-change effect clears the selection before the
@@ -40,12 +41,22 @@ describe('filterToVisibleConnectionIds', () => {
 
 describe('SCOPE_DOMAINS', () => {
   it('places every scope id in exactly one domain, one read scope per domain', () => {
-    const placed = SCOPE_DOMAINS.flatMap(domain => [domain.read, ...domain.write])
+    const placed = SCOPE_DOMAINS.flatMap(scopesOfDomain)
     expect([...placed].sort()).toEqual([...READ_SCOPE_IDS, ...WRITE_SCOPE_IDS].sort())
     expect(new Set(placed).size).toBe(placed.length)
     for (const domain of SCOPE_DOMAINS) expect(READ_SCOPE_IDS, domain.id).toContain(domain.read)
   })
 
+  it('offers every write domain at least two rights to pick, each with a label (issue #1637)', () => {
+    const rights = (en as any).settings.apiTokens.dialog.rights
+    for (const domain of SCOPE_DOMAINS) {
+      expect(domain.write.length, domain.id).not.toBe(1)
+      for (const scope of domain.write) {
+        const [area, right] = scope.split(':')
+        expect(rights[area]?.[right], scope).toBeTruthy()
+      }
+    }
+  })
 })
 
 describe('CreateTokenDialog scope picker', () => {
@@ -119,6 +130,21 @@ describe('CreateTokenDialog scope picker', () => {
     await userEvent.type(within(dialog).getByLabelText(new RegExp(`^${dialogT.name}`)), 'ci')
   }
 
+  function rightsButton(dialog: HTMLElement, domain: string) {
+    return within(rowOf(dialog, domain)).queryByRole('button', { name: dialogT.pickRightsOf.replace('{domain}', dialogT.domains[domain]) })
+  }
+
+  async function openRights(dialog: HTMLElement, domain: string) {
+    await userEvent.click(rightsButton(dialog, domain)!)
+  }
+
+  function rightBox(dialog: HTMLElement, scope: string) {
+    const [area, right] = scope.split(':')
+    const domain = SCOPE_DOMAINS.find(d => d.write.includes(scope))!
+    const group = within(dialog).getByRole('group', { name: dialogT.rightsOf.replace('{domain}', dialogT.domains[domain.id]) })
+    return within(group).getByRole('checkbox', { name: dialogT.rights[area][right] })
+  }
+
   function createButton(dialog: HTMLElement) {
     return within(dialog).getByRole('button', { name: new RegExp(`^${dialogT.create}$`) })
   }
@@ -189,13 +215,15 @@ describe('CreateTokenDialog scope picker', () => {
     expect(createButton(dialog)).toBeDisabled()
   })
 
-  it('grants every write scope of the domain on Write, Delete included, with no sub-scope toggle (roadmap#265)', async () => {
+  it('grants every write scope of the domain on Write, Delete included, with the rights folded (roadmap#265)', async () => {
     const dialog = await openDialog()
     await grantableSettled(dialog)
     await userEvent.click(levelButton(dialog, 'vms', 'write'))
     expect(levelButton(dialog, 'vms', 'write')).toHaveAttribute('aria-pressed', 'true')
-    // The row holds its three level buttons and nothing else.
-    expect(within(rowOf(dialog, 'vms')).getAllByRole('button')).toHaveLength(3)
+    // The rights stay folded until asked for, and a full Write shows no count.
+    expect(within(rowOf(dialog, 'vms')).queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(rightsButton(dialog, 'vms')).toHaveAttribute('aria-expanded', 'false')
+    expect(within(rowOf(dialog, 'vms')).queryByText('6 of 6')).not.toBeInTheDocument()
     // No banner on Write: the level says it already (roadmap#265).
     expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
     expect(within(dialog).getByLabelText(dialogT.writeRateLimit)).toBeInTheDocument()
@@ -213,7 +241,6 @@ describe('CreateTokenDialog scope picker', () => {
     await typeName(dialog)
     await userEvent.click(levelButton(dialog, 'backups', 'write'))
     await userEvent.click(levelButton(dialog, 'nodes', 'write'))
-    for (const domain of ['backups', 'nodes']) expect(within(rowOf(dialog, domain)).getAllByRole('button')).toHaveLength(3)
     await userEvent.click(createButton(dialog))
     await waitFor(() => expect(postBody().scopes).toEqual(
       ALL_SCOPE_IDS.filter(scope => ['backups:read', 'backups:write', 'backups:restore', 'backups:delete', 'nodes:read', 'ha:write', 'pools:write', 'network:write', 'firewall:write'].includes(scope)),
@@ -227,6 +254,84 @@ describe('CreateTokenDialog scope picker', () => {
     await userEvent.click(levelButton(dialog, 'storage', 'write'))
     await userEvent.click(createButton(dialog))
     await waitFor(() => expect(postBody().scopes).toEqual(['storage:read', 'storage:write']))
+  })
+
+  it('picks one VM right: the reporter\'s snapshot token carries vms:read and vms:snapshot only (issue #1637)', async () => {
+    const dialog = await openDialog()
+    await grantableSettled(dialog)
+    await typeName(dialog)
+    await openRights(dialog, 'vms')
+    await userEvent.click(rightBox(dialog, 'vms:snapshot'))
+    expect(levelButton(dialog, 'vms', 'write')).toHaveAttribute('aria-pressed', 'true')
+    expect(within(rowOf(dialog, 'vms')).getByText('1 of 6')).toBeInTheDocument()
+    await userEvent.click(createButton(dialog))
+    await waitFor(() => expect(postBody().scopes).toEqual(['vms:read', 'vms:snapshot']))
+    expect(postBody()).toMatchObject({ expiresInDays: 90, writeRateLimitPerMin: 60 })
+  })
+
+  it('takes one part out of a whole scope, and sends the whole again once every part is back (issue #1637)', async () => {
+    const dialog = await openDialog()
+    await grantableSettled(dialog)
+    await typeName(dialog)
+    await userEvent.click(levelButton(dialog, 'storage', 'write'))
+    await openRights(dialog, 'storage')
+    for (const scope of ['storage:upload', 'storage:config', 'storage:delete']) expect(rightBox(dialog, scope)).toBeChecked()
+
+    await userEvent.click(rightBox(dialog, 'storage:delete'))
+    expect(within(rowOf(dialog, 'storage')).getByText('2 of 3')).toBeInTheDocument()
+    await userEvent.click(createButton(dialog))
+    await waitFor(() => expect(postBody().scopes).toEqual(['storage:read', 'storage:upload', 'storage:config']))
+  })
+
+  it('checking every part one by one equals Write, and unchecking the last leaves Read', async () => {
+    const dialog = await openDialog()
+    await grantableSettled(dialog)
+    await typeName(dialog)
+    await openRights(dialog, 'rbac')
+    await userEvent.click(rightBox(dialog, 'rbac:assign'))
+    await userEvent.click(rightBox(dialog, 'rbac:assign'))
+    expect(levelButton(dialog, 'rbac', 'read')).toHaveAttribute('aria-pressed', 'true')
+
+    await userEvent.click(rightBox(dialog, 'rbac:assign'))
+    await userEvent.click(rightBox(dialog, 'rbac:revoke'))
+    await userEvent.click(createButton(dialog))
+    await waitFor(() => expect(postBody().scopes).toEqual(['rbac:read', 'rbac:write']))
+  })
+
+  it('offers the rights on every domain that writes, and on no read only one', async () => {
+    const dialog = await openDialog()
+    for (const domain of SCOPE_DOMAINS) {
+      if (domain.write.length > 0) expect(rightsButton(dialog, domain.id), domain.id).toBeInTheDocument()
+      else expect(rightsButton(dialog, domain.id), domain.id).not.toBeInTheDocument()
+    }
+  })
+
+  it('disables a right the caller cannot grant, and Write then grants the other parts only', async () => {
+    grantableFor = () => [...READ_GRANTABLE, 'vms:power', 'storage:upload', 'storage:config']
+    const dialog = await openDialog()
+    await grantableSettled(dialog)
+    await typeName(dialog)
+    await openRights(dialog, 'storage')
+    expect(rightBox(dialog, 'storage:delete')).toBeDisabled()
+    await userEvent.hover(rightBox(dialog, 'storage:delete').closest('label') as HTMLElement)
+    const tooltip = (await screen.findByText('storage:delete')).closest('[role="tooltip"]')
+    expect(tooltip).toHaveTextContent(dialogT.scopeNotGrantable)
+
+    await userEvent.click(levelButton(dialog, 'storage', 'write'))
+    await userEvent.click(createButton(dialog))
+    await waitFor(() => expect(postBody().scopes).toEqual(['storage:read', 'storage:upload', 'storage:config']))
+  })
+
+  it('leaves the read scope out when the caller cannot grant it: the rights read what they manage', async () => {
+    grantableFor = () => [...READ_GRANTABLE.filter(id => id !== 'identity:read'), 'vms:power', 'identity:accounts', 'identity:tokens']
+    const dialog = await openDialog()
+    await grantableSettled(dialog)
+    await typeName(dialog)
+    expect(levelButton(dialog, 'identity', 'read')).toBeDisabled()
+    await openRights(dialog, 'identity')
+    await userEvent.click(rightBox(dialog, 'identity:tokens'))
+    await userEvent.click(createButton(dialog))
+    await waitFor(() => expect(postBody().scopes).toEqual(['identity:tokens']))
   })
 
   it('leaves out of Write the write scopes the caller cannot grant', async () => {

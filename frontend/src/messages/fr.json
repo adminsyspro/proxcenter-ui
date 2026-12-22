@@ -4941,6 +4941,71 @@
           "read": "Lecture",
           "write": "Écriture"
         },
+        "pickRights": "Choisir les droits un par un",
+        "pickRightsOf": "Choisir les droits de {domain}",
+        "rightsOf": "Droits d'écriture : {domain}",
+        "rightsCount": "{count} sur {total}",
+        "rights": {
+          "vms": {
+            "power": "Alimentation",
+            "write": "Création et modification",
+            "snapshot": "Snapshots",
+            "migrate": "Migration",
+            "nic": "VLAN/MAC",
+            "delete": "Suppression"
+          },
+          "backups": {
+            "write": "Tâches de sauvegarde",
+            "restore": "Restauration",
+            "delete": "Suppression"
+          },
+          "storage": {
+            "upload": "Téléchargement",
+            "config": "Configuration",
+            "delete": "Suppression de contenu"
+          },
+          "ha": {
+            "write": "HA"
+          },
+          "pools": {
+            "write": "Pools"
+          },
+          "network": {
+            "write": "Réseau"
+          },
+          "firewall": {
+            "write": "Pare-feu"
+          },
+          "tenants": {
+            "manage": "Création et modification",
+            "members": "Membres",
+            "delete": "Suppression"
+          },
+          "vdcs": {
+            "manage": "vDC et quotas GPU",
+            "evpn": "Zones EVPN",
+            "policies": "Politiques de stockage",
+            "delete": "Suppression de vDC"
+          },
+          "rbac": {
+            "assign": "Attribution",
+            "revoke": "Retrait"
+          },
+          "users": {
+            "create": "Création",
+            "update": "Modification",
+            "delete": "Suppression"
+          },
+          "identity": {
+            "accounts": "Comptes de service",
+            "tokens": "Jetons",
+            "idp": "Connexion IdP"
+          },
+          "k8s": {
+            "write": "Nœuds et workloads",
+            "provision": "Déploiement de clusters"
+          }
+        },
         "domains": {
           "vms": "VM et conteneurs",
           "backups": "Sauvegardes",

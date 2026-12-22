@@ -36,11 +36,11 @@ function scopedEntries(domain: string, tag: ApiTag, routes: ScopedRoute[]): Allo
 
 export const TENANT_ENTRIES: AllowlistEntry[] = scopedEntries("tenants", "Tenants", [
   ["tenants-list", "tenants", "Tenants", "TenantListResponse",
-    `Every tenant with its operating model, VMID range and settings. Needs admin.tenants.view (scope tenants:read or tenants:write). ${PROVIDER_NOTE}`],
+    `Every tenant with its operating model, VMID range and settings. Needs admin.tenants.view. ${PROVIDER_NOTE}`],
   ["tenant-get", "tenants/[id]", "Tenant", "TenantResponse",
-    `The tenant {id}; 404 when it does not exist. Needs admin.tenants.view (scope tenants:read or tenants:write). ${PROVIDER_NOTE}`],
+    `The tenant {id}; 404 when it does not exist. Needs admin.tenants.view. ${PROVIDER_NOTE}`],
   ["tenant-users-list", "tenants/[id]/users", "Members of a tenant", "TenantUsersResponse",
-    `The users who belong to the tenant {id}. Needs admin.tenants.view (scope tenants:read or tenants:write). ${PROVIDER_NOTE}`],
+    `The users who belong to the tenant {id}. Needs admin.tenants.view. ${PROVIDER_NOTE}`],
 ])
 
 export const VDC_ENTRIES: AllowlistEntry[] = [
@@ -65,7 +65,7 @@ export const VDC_ENTRIES: AllowlistEntry[] = [
     tag: "vDCs",
     summary: "Every vDC",
     description:
-      `The vDCs of every tenant, or of one with \`tenantId\`: pool, nodes, storages, bridges, quotas and usage. Needs admin.settings.view (scope vdcs:read or vdcs:write). ${PROVIDER_NOTE} ${PERIMETER_NOTE}`,
+      `The vDCs of every tenant, or of one with \`tenantId\`: pool, nodes, storages, bridges, quotas and usage. Needs admin.settings.view. ${PROVIDER_NOTE} ${PERIMETER_NOTE}`,
     queryParams: [{ name: "tenantId", description: "Only the vDCs of this tenant", required: false }],
     responseSchemaRef: "VdcListResponse",
   }),
@@ -77,7 +77,7 @@ export const VDC_ENTRIES: AllowlistEntry[] = [
     perimeter: "handler",
     tag: "vDCs",
     summary: "vDC",
-    description: `The vDC {id}; 404 when it does not exist. Needs admin.settings.view (scope vdcs:read or vdcs:write). ${PROVIDER_NOTE} ${PERIMETER_NOTE}`,
+    description: `The vDC {id}; 404 when it does not exist. Needs admin.settings.view. ${PROVIDER_NOTE} ${PERIMETER_NOTE}`,
     responseSchemaRef: "VdcResponse",
   }),
   getEntry({
@@ -101,7 +101,7 @@ export const VDC_ENTRIES: AllowlistEntry[] = [
     tag: "vDCs",
     summary: "Shared EVPN zones",
     description:
-      `The EVPN zones shared between clusters, with their member clusters. Needs admin.settings.view (scope vdcs:read or vdcs:write). ${PROVIDER_NOTE} A token restricted to some connections only sees the zones whose every member cluster is inside its perimeter.`,
+      `The EVPN zones shared between clusters, with their member clusters. Needs admin.settings.view. ${PROVIDER_NOTE} A token restricted to some connections only sees the zones whose every member cluster is inside its perimeter.`,
     responseSchemaRef: "EvpnZoneListResponse",
   }),
   getEntry({
@@ -114,7 +114,7 @@ export const VDC_ENTRIES: AllowlistEntry[] = [
     tag: "vDCs",
     summary: "Shared EVPN zone",
     description:
-      `The EVPN zone {id} and how each member cluster runs it (read from Proxmox, three reads per member cluster). Needs admin.settings.view (scope vdcs:read or vdcs:write). ${PROVIDER_NOTE} A zone with a member cluster outside the token perimeter answers 404.`,
+      `The EVPN zone {id} and how each member cluster runs it (read from Proxmox, three reads per member cluster). Needs admin.settings.view. ${PROVIDER_NOTE} A zone with a member cluster outside the token perimeter answers 404.`,
     responseSchemaRef: "EvpnZoneResponse",
   }),
   getEntry({
@@ -126,7 +126,7 @@ export const VDC_ENTRIES: AllowlistEntry[] = [
     clusterObject: true,
     tag: "vDCs",
     summary: "Storage policies of a connection",
-    description: `The storage policies the vDCs of the connection {id} can be given. Needs admin.settings.view (scope vdcs:read or vdcs:write). ${PROVIDER_NOTE}`,
+    description: `The storage policies the vDCs of the connection {id} can be given. Needs admin.settings.view. ${PROVIDER_NOTE}`,
     responseSchemaRef: "StoragePolicyListResponse",
   }),
   getEntry({
@@ -190,8 +190,8 @@ export const VDC_ENTRIES: AllowlistEntry[] = [
   }),
 ]
 
-const RBAC_NOTE = "Needs admin.rbac.view (scope rbac:read or rbac:write). Scoped to the token's tenant; provider-level roles and their holders stay hidden from a token."
-const USERS_NOTE = "Needs admin.users.view (scope users:read or users:write). The provider tenant lists every user, another tenant its own members; provider operators stay hidden from a token."
+const RBAC_NOTE = "Needs admin.rbac.view. Scoped to the token's tenant; provider-level roles and their holders stay hidden from a token."
+const USERS_NOTE = "Needs admin.users.view. The provider tenant lists every user, another tenant its own members; provider operators stay hidden from a token."
 
 export const ACCESS_ENTRIES: AllowlistEntry[] = [
   ...scopedEntries("rbac", "RBAC", [
@@ -200,7 +200,7 @@ export const ACCESS_ENTRIES: AllowlistEntry[] = [
     ["rbac-role-get", "rbac/roles/[id]", "Role", "RbacRoleResponse",
       `The role {id} with its permissions; 404 when the token's tenant cannot see it. ${RBAC_NOTE}`],
     ["rbac-permissions-list", "rbac/permissions", "Permissions", "RbacPermissionListResponse",
-      "Every permission a role can carry, flat and grouped by category. Needs admin.rbac.view (scope rbac:read or rbac:write)."],
+      "Every permission a role can carry, flat and grouped by category. Needs admin.rbac.view."],
     ["rbac-assignments-list", "rbac/assignments", "Role assignments", "RbacAssignmentListResponse",
       `Who holds which role, on which scope, until when. ${RBAC_NOTE}`],
     ["rbac-assignment-get", "rbac/assignments/[id]", "Role assignment", "RbacAssignmentResponse",

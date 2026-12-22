@@ -4941,6 +4941,71 @@
           "read": "读取",
           "write": "写入"
         },
+        "pickRights": "逐项选择权限",
+        "pickRightsOf": "选择{domain}的权限",
+        "rightsOf": "写入权限：{domain}",
+        "rightsCount": "{count}/{total}",
+        "rights": {
+          "vms": {
+            "power": "电源",
+            "write": "创建和编辑",
+            "snapshot": "快照",
+            "migrate": "迁移",
+            "nic": "VLAN/MAC",
+            "delete": "删除"
+          },
+          "backups": {
+            "write": "备份任务",
+            "restore": "恢复",
+            "delete": "删除"
+          },
+          "storage": {
+            "upload": "下载文件",
+            "config": "配置",
+            "delete": "删除内容"
+          },
+          "ha": {
+            "write": "HA"
+          },
+          "pools": {
+            "write": "资源池"
+          },
+          "network": {
+            "write": "网络"
+          },
+          "firewall": {
+            "write": "防火墙"
+          },
+          "tenants": {
+            "manage": "创建和编辑",
+            "members": "成员",
+            "delete": "删除"
+          },
+          "vdcs": {
+            "manage": "vDC 和 GPU 配额",
+            "evpn": "EVPN 区域",
+            "policies": "存储策略",
+            "delete": "删除 vDC"
+          },
+          "rbac": {
+            "assign": "分配",
+            "revoke": "撤销"
+          },
+          "users": {
+            "create": "创建",
+            "update": "编辑",
+            "delete": "删除"
+          },
+          "identity": {
+            "accounts": "服务账户",
+            "tokens": "令牌",
+            "idp": "IdP 连接"
+          },
+          "k8s": {
+            "write": "节点和工作负载",
+            "provision": "部署集群"
+          }
+        },
         "domains": {
           "vms": "虚拟机和容器",
           "backups": "备份",

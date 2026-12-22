@@ -22,7 +22,7 @@ import {
 } from './allowlist'
 import { _resetLicenseVerdictCache } from './licenseGate'
 import { _resetRateLimitCounters } from './rateLimit'
-import { READ_SCOPE_IDS, WRITE_SCOPE_IDS, expandScopes, isWriteScope } from './scopes'
+import { READ_SCOPE_IDS, SCOPE_PARTS, WRITE_SCOPE_IDS, expandScopes, isWriteScope, partsOfScope } from './scopes'
 
 /** Write entry ids, per domain task. A missing or an undeclared write entry fails. */
 const EXPECTED_WRITE_IDS: Record<string, string[]> = {
@@ -165,10 +165,55 @@ describe('write contract: declared entries', () => {
     )
   })
 
-  it.each(writeEntries.map(e => [e.id, e] as const))('(b, c) %s needs one write scope and declares its perimeter', (_id, entry) => {
-    expect(entry.requiredScopes).toHaveLength(1)
-    expect(isWriteScope(entry.requiredScopes[0])).toBe(true)
+  it.each(writeEntries.map(e => [e.id, e] as const))('(b, c) %s needs one write scope, or a whole one and its part, and declares its perimeter', (_id, entry) => {
+    const [scope, ...parts] = entry.requiredScopes
+    expect(isWriteScope(scope)).toBe(true)
+    // A whole scope split into parts (issue #1637) names exactly the part that covers the route.
+    expect(parts).toHaveLength(partsOfScope(scope).length > 0 ? 1 : 0)
+    for (const part of parts) expect(partsOfScope(scope)).toContain(part)
     expect(!!(entry.connectionSegment || entry.vmKeySegment || entry.connectionField || entry.perimeter === 'handler' || entry.perimeter === 'fleet')).toBe(true)
+  })
+
+  it('every part of a write scope opens exactly its own routes (issue #1637)', () => {
+    const opened = Object.fromEntries(Object.keys(SCOPE_PARTS).flatMap(partsOfScope).map(part => [
+      part, writeEntries.filter(e => e.requiredScopes.includes(part)).map(e => e.id).sort(),
+    ]))
+    expect(opened).toEqual({
+      'storage:upload': ['aplinfo-download', 'storage-download-url', 'storage-oci-pull'],
+      'storage:config': ['storage-attach-pbs', 'storage-detach', 'storage-scan', 'storage-update'],
+      'storage:delete': ['storage-content-delete'],
+      'vdcs:manage': ['admin-vdc-create', 'admin-vdc-update', 'vdc-gpu-quota-update'],
+      'vdcs:evpn': ['evpn-zone-create', 'evpn-zone-delete', 'evpn-zone-member-add', 'evpn-zone-member-remove', 'evpn-zone-update'],
+      'vdcs:policies': ['storage-policy-create', 'storage-policy-delete', 'storage-policy-update'],
+      'vdcs:delete': ['admin-vdc-delete'],
+      'tenants:manage': ['tenant-create', 'tenant-update'],
+      'tenants:members': ['tenant-user-add', 'tenant-user-remove'],
+      'tenants:delete': ['tenant-delete'],
+      'users:create': ['user-create'],
+      'users:update': ['user-update'],
+      'users:delete': ['user-delete'],
+      'rbac:assign': ['rbac-assignment-create', 'rbac-assignment-update'],
+      'rbac:revoke': ['rbac-assignment-delete'],
+      'identity:accounts': ['service-account-create', 'service-account-delete', 'service-account-update'],
+      'identity:tokens': ['service-account-token-create', 'service-account-token-delete', 'service-account-token-rotate'],
+      'identity:idp': ['tenant-oidc-connection-delete', 'tenant-oidc-connection-update'],
+    })
+  })
+
+  it('the parts read back what they manage, and the OCI tags open only to the part that pulls', () => {
+    expect(getAllowlistEntryById('tenants-list')?.requiredScopes).toEqual(['tenants:read', 'tenants:write', 'tenants:manage', 'tenants:members', 'tenants:delete'])
+    expect(getAllowlistEntryById('storage-oci-tags')?.requiredScopes).toEqual(['storage:write', 'storage:upload'])
+  })
+
+  it('a part opens a read of its domain only when it carries the right that read checks', () => {
+    const scopesOf = (id: string) => getAllowlistEntryById(id)?.requiredScopes
+    // admin.settings.view: the IdP part alone holds it, the others would borrow it from another scope of the token.
+    expect(scopesOf('tenant-oidc-connection-get')).toEqual(['identity:read', 'identity:write', 'identity:idp'])
+    for (const id of ['service-accounts-list', 'service-account-get', 'service-account-tokens-list']) {
+      expect(scopesOf(id), id).toEqual(['identity:read', 'identity:write', 'identity:accounts', 'identity:tokens'])
+    }
+    // connection.manage: the configuration part alone holds it.
+    for (const id of ['storage-config-read', 'storage-san-luns']) expect(scopesOf(id), id).toEqual(['storage:read', 'storage:write', 'storage:config'])
   })
 
   it('(c) perimeter "handler" is reserved to HANDLER_PERIMETER_IDS', () => {
@@ -353,6 +398,21 @@ describe('write contract: a read-only token is refused every write (getPrincipal
         status: 403,
         body: { error: 'Token holds none of the required scopes', requiredScopes: entry.requiredScopes, route: sample },
       })
+    }
+  })
+
+  it('a token holding one part, or one VM right, gets 403 on the other writes of its domain (issue #1637)', async () => {
+    const cases = Object.keys(SCOPE_PARTS).flatMap(whole => partsOfScope(whole).map(scope => ({
+      scope, entries: writeEntries.filter(e => e.requiredScopes.includes(whole)),
+    })))
+    cases.push({ scope: 'vms:snapshot', entries: writeEntries.filter(e => e.requiredScopes[0].startsWith('vms:')) })
+    for (const { scope, entries } of cases) {
+      const { secret } = await seedApiToken({ scopes: [scope] })
+      for (const entry of entries) {
+        headersMock.mockResolvedValue(tokenHeaders(secret, entry.id, samplePath(entry), entry.method))
+        const result = await getPrincipal()
+        expect(result.ok, `${scope} on ${entry.id}`).toBe(entry.requiredScopes.includes(scope))
+      }
     }
   })
 

@@ -4941,6 +4941,71 @@
           "read": "Lectura",
           "write": "Escritura"
         },
+        "pickRights": "Elegir los permisos uno a uno",
+        "pickRightsOf": "Elegir los permisos de {domain}",
+        "rightsOf": "Permisos de escritura: {domain}",
+        "rightsCount": "{count} de {total}",
+        "rights": {
+          "vms": {
+            "power": "Encendido",
+            "write": "Creación y edición",
+            "snapshot": "Snapshots",
+            "migrate": "Migración",
+            "nic": "VLAN/MAC",
+            "delete": "Eliminación"
+          },
+          "backups": {
+            "write": "Trabajos de copia",
+            "restore": "Restauración",
+            "delete": "Eliminación"
+          },
+          "storage": {
+            "upload": "Descarga de archivos",
+            "config": "Configuración",
+            "delete": "Eliminación de contenido"
+          },
+          "ha": {
+            "write": "HA"
+          },
+          "pools": {
+            "write": "Pools"
+          },
+          "network": {
+            "write": "Red"
+          },
+          "firewall": {
+            "write": "Firewall"
+          },
+          "tenants": {
+            "manage": "Creación y edición",
+            "members": "Miembros",
+            "delete": "Eliminación"
+          },
+          "vdcs": {
+            "manage": "vDC y cuotas de GPU",
+            "evpn": "Zonas EVPN",
+            "policies": "Políticas de disco",
+            "delete": "Eliminación de vDC"
+          },
+          "rbac": {
+            "assign": "Asignación",
+            "revoke": "Revocación"
+          },
+          "users": {
+            "create": "Creación",
+            "update": "Edición",
+            "delete": "Eliminación"
+          },
+          "identity": {
+            "accounts": "Cuentas de servicio",
+            "tokens": "Tokens",
+            "idp": "Conexión IdP"
+          },
+          "k8s": {
+            "write": "Nodos y cargas de trabajo",
+            "provision": "Despliegue de clústeres"
+          }
+        },
         "domains": {
           "vms": "VM y contenedores",
           "backups": "Copias de seguridad",

@@ -15429,6 +15429,85 @@
       "k8s:provision": [
         "k8s.view",
         "k8s.provision"
+      ],
+      "storage:upload": [
+        "storage.view",
+        "storage.content",
+        "storage.upload",
+        "connection.view"
+      ],
+      "storage:config": [
+        "storage.view",
+        "storage.content",
+        "connection.view",
+        "connection.manage",
+        "backup.view"
+      ],
+      "storage:delete": [
+        "storage.view",
+        "storage.content",
+        "storage.delete",
+        "connection.view"
+      ],
+      "vdcs:manage": [
+        "admin.settings.view",
+        "admin.settings.vdcs"
+      ],
+      "vdcs:evpn": [
+        "admin.settings.view",
+        "admin.settings.vdcs"
+      ],
+      "vdcs:policies": [
+        "admin.settings.view",
+        "admin.settings.vdcs"
+      ],
+      "vdcs:delete": [
+        "admin.settings.view",
+        "admin.settings.vdcs"
+      ],
+      "tenants:manage": [
+        "admin.tenants.view",
+        "admin.tenants"
+      ],
+      "tenants:members": [
+        "admin.tenants.view",
+        "admin.tenants"
+      ],
+      "tenants:delete": [
+        "admin.tenants.view",
+        "admin.tenants"
+      ],
+      "users:create": [
+        "admin.users.view",
+        "admin.users"
+      ],
+      "users:update": [
+        "admin.users.view",
+        "admin.users"
+      ],
+      "users:delete": [
+        "admin.users.view",
+        "admin.users"
+      ],
+      "rbac:assign": [
+        "admin.rbac.view",
+        "admin.rbac"
+      ],
+      "rbac:revoke": [
+        "admin.rbac.view",
+        "admin.rbac"
+      ],
+      "identity:accounts": [
+        "admin.apitokens.view",
+        "admin.apitokens"
+      ],
+      "identity:tokens": [
+        "admin.apitokens.view",
+        "admin.apitokens"
+      ],
+      "identity:idp": [
+        "admin.settings.view",
+        "admin.settings.identity"
       ]
     }
   },
@@ -22488,7 +22567,7 @@
       "get": {
         "operationId": "task-status",
         "summary": "Status of a Proxmox task",
-        "description": "Status, progress and log of the task {upid} started on {node}, as returned by every write that answers with a UPID. Poll it until `status` is `stopped`, then read `exitstatus` (`OK` on success) and `failureReason`. Any write scope opens it. A vDC tenant token only reads the tasks of its own guests.\n\nRequired scope: `vms:power` or `vms:write` or `vms:snapshot` or `vms:migrate` or `vms:delete` or `vms:nic` or `backups:write` or `backups:restore` or `backups:delete` or `storage:write` or `ha:write` or `pools:write` or `network:write` or `firewall:write` or `vdcs:write` or `tenants:write` or `users:write` or `rbac:write` or `identity:write` or `k8s:write` or `k8s:provision`",
+        "description": "Status, progress and log of the task {upid} started on {node}, as returned by every write that answers with a UPID. Poll it until `status` is `stopped`, then read `exitstatus` (`OK` on success) and `failureReason`. Any write scope opens it. A vDC tenant token only reads the tasks of its own guests.\n\nRequired scope: `vms:power` or `vms:write` or `vms:snapshot` or `vms:migrate` or `vms:delete` or `vms:nic` or `backups:write` or `backups:restore` or `backups:delete` or `storage:write` or `ha:write` or `pools:write` or `network:write` or `firewall:write` or `vdcs:write` or `tenants:write` or `users:write` or `rbac:write` or `identity:write` or `k8s:write` or `k8s:provision` or `storage:upload` or `storage:config` or `storage:delete` or `vdcs:manage` or `vdcs:evpn` or `vdcs:policies` or `vdcs:delete` or `tenants:manage` or `tenants:members` or `tenants:delete` or `users:create` or `users:update` or `users:delete` or `rbac:assign` or `rbac:revoke` or `identity:accounts` or `identity:tokens` or `identity:idp`",
         "tags": [
           "Tasks"
         ],
@@ -22513,7 +22592,25 @@
           "rbac:write",
           "identity:write",
           "k8s:write",
-          "k8s:provision"
+          "k8s:provision",
+          "storage:upload",
+          "storage:config",
+          "storage:delete",
+          "vdcs:manage",
+          "vdcs:evpn",
+          "vdcs:policies",
+          "vdcs:delete",
+          "tenants:manage",
+          "tenants:members",
+          "tenants:delete",
+          "users:create",
+          "users:update",
+          "users:delete",
+          "rbac:assign",
+          "rbac:revoke",
+          "identity:accounts",
+          "identity:tokens",
+          "identity:idp"
         ],
         "parameters": [
           {
@@ -22729,7 +22826,25 @@
                         "rbac:write",
                         "identity:write",
                         "k8s:write",
-                        "k8s:provision"
+                        "k8s:provision",
+                        "storage:upload",
+                        "storage:config",
+                        "storage:delete",
+                        "vdcs:manage",
+                        "vdcs:evpn",
+                        "vdcs:policies",
+                        "vdcs:delete",
+                        "tenants:manage",
+                        "tenants:members",
+                        "tenants:delete",
+                        "users:create",
+                        "users:update",
+                        "users:delete",
+                        "rbac:assign",
+                        "rbac:revoke",
+                        "identity:accounts",
+                        "identity:tokens",
+                        "identity:idp"
                       ],
                       "route": "/api/v1/tasks/{connectionId}/{node}/{upid}"
                     }
@@ -28571,13 +28686,16 @@
       "get": {
         "operationId": "storage-connection-list",
         "summary": "Storages of a cluster",
-        "description": "The storages of the cluster with their capacity and configuration; a shared storage is one row listing every node that mounts it. Needs connection.view on the cluster (scope storage:write or nodes:read). A vDC tenant only sees the storages of its vDC.\n\nRequired scope: `storage:read` or `storage:write`",
+        "description": "The storages of the cluster with their capacity and configuration; a shared storage is one row listing every node that mounts it. Needs connection.view on the cluster (a storage write scope or nodes:read). A vDC tenant only sees the storages of its vDC.\n\nRequired scope: `storage:read` or `storage:write` or `storage:upload` or `storage:config` or `storage:delete`",
         "tags": [
           "Storage"
         ],
         "x-required-scopes": [
           "storage:read",
-          "storage:write"
+          "storage:write",
+          "storage:upload",
+          "storage:config",
+          "storage:delete"
         ],
         "parameters": [
           {
@@ -28714,7 +28832,10 @@
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
                         "storage:read",
-                        "storage:write"
+                        "storage:write",
+                        "storage:upload",
+                        "storage:config",
+                        "storage:delete"
                       ],
                       "route": "/api/v1/connections/{id}/storage"
                     }
@@ -28756,12 +28877,13 @@
       "post": {
         "operationId": "storage-attach-pbs",
         "summary": "Add a storage to a cluster",
-        "description": "With `type: pbs` (the default), adds a `pbs:` storage pointing at a datastore of the PBS connection `pbsConnectionId`, which must also be inside the token perimeter; ProxCenter mints a PBS token scoped to that datastore for the cluster. With nfs, cifs, iscsi, lvm, rbd (external Ceph), cephfs, zfs (ZFS over iSCSI) or dir, adds that storage with its fields, contents, nodes and bandwidth limits; secrets are never returned. Answers 201. Not available to a vDC tenant token.\n\nRequired scope: `storage:write`",
+        "description": "With `type: pbs` (the default), adds a `pbs:` storage pointing at a datastore of the PBS connection `pbsConnectionId`, which must also be inside the token perimeter; ProxCenter mints a PBS token scoped to that datastore for the cluster. With nfs, cifs, iscsi, lvm, rbd (external Ceph), cephfs, zfs (ZFS over iSCSI) or dir, adds that storage with its fields, contents, nodes and bandwidth limits; secrets are never returned. Answers 201. Not available to a vDC tenant token.\n\nRequired scope: `storage:write` or `storage:config`",
         "tags": [
           "Storage"
         ],
         "x-required-scopes": [
-          "storage:write"
+          "storage:write",
+          "storage:config"
         ],
         "parameters": [
           {
@@ -28970,7 +29092,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "storage:write"
+                        "storage:write",
+                        "storage:config"
                       ],
                       "route": "/api/v1/connections/{id}/storage"
                     }
@@ -29019,12 +29142,13 @@
       "delete": {
         "operationId": "storage-detach",
         "summary": "Remove a storage from a cluster",
-        "description": "A `pbs:` storage is detached and the PBS token ProxCenter minted for it revoked, unless another cluster still uses that token (`data.token` says which); the backups stay on the PBS. Any other storage is removed from storage.cfg, its data left in place: refused with 409 `STORAGE_IN_USE` while a guest volume sits on it, a backup job writes to it or another storage is built on it, and with 409 `STORAGE_USAGE_UNVERIFIED` when a node could not be read, unless `force=1`. Not available to a vDC tenant token.\n\nRequired scope: `storage:write`",
+        "description": "A `pbs:` storage is detached and the PBS token ProxCenter minted for it revoked, unless another cluster still uses that token (`data.token` says which); the backups stay on the PBS. Any other storage is removed from storage.cfg, its data left in place: refused with 409 `STORAGE_IN_USE` while a guest volume sits on it, a backup job writes to it or another storage is built on it, and with 409 `STORAGE_USAGE_UNVERIFIED` when a node could not be read, unless `force=1`. Not available to a vDC tenant token.\n\nRequired scope: `storage:write` or `storage:config`",
         "tags": [
           "Storage"
         ],
         "x-required-scopes": [
-          "storage:write"
+          "storage:write",
+          "storage:config"
         ],
         "parameters": [
           {
@@ -29145,7 +29269,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "storage:write"
+                        "storage:write",
+                        "storage:config"
                       ],
                       "route": "/api/v1/connections/{id}/storage/{storage}"
                     }
@@ -29192,13 +29317,14 @@
       "get": {
         "operationId": "storage-config-read",
         "summary": "Configuration of a cluster storage",
-        "description": "The storage.cfg entry of {storage}, without its secrets (password, keyring). Needs connection.manage. Not available to a vDC tenant token.\n\nRequired scope: `storage:read` or `storage:write`",
+        "description": "The storage.cfg entry of {storage}, without its secrets (password, keyring). Needs connection.manage. Not available to a vDC tenant token.\n\nRequired scope: `storage:read` or `storage:write` or `storage:config`",
         "tags": [
           "Storage"
         ],
         "x-required-scopes": [
           "storage:read",
-          "storage:write"
+          "storage:write",
+          "storage:config"
         ],
         "parameters": [
           {
@@ -29284,7 +29410,8 @@
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
                         "storage:read",
-                        "storage:write"
+                        "storage:write",
+                        "storage:config"
                       ],
                       "route": "/api/v1/connections/{id}/storage/{storage}"
                     }
@@ -29331,12 +29458,13 @@
       "put": {
         "operationId": "storage-update",
         "summary": "Edit a cluster storage",
-        "description": "Changes the contents, nodes, enabled flag, bandwidth limits and the editable fields of an nfs, cifs, iscsi, lvm, rbd, cephfs, zfs or dir storage; the fields Proxmox fixes at creation are ignored and a blank secret keeps the stored one. Not available to a vDC tenant token.\n\nRequired scope: `storage:write`",
+        "description": "Changes the contents, nodes, enabled flag, bandwidth limits and the editable fields of an nfs, cifs, iscsi, lvm, rbd, cephfs, zfs or dir storage; the fields Proxmox fixes at creation are ignored and a blank secret keeps the stored one. Not available to a vDC tenant token.\n\nRequired scope: `storage:write` or `storage:config`",
         "tags": [
           "Storage"
         ],
         "x-required-scopes": [
-          "storage:write"
+          "storage:write",
+          "storage:config"
         ],
         "parameters": [
           {
@@ -29505,7 +29633,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "storage:write"
+                        "storage:write",
+                        "storage:config"
                       ],
                       "route": "/api/v1/connections/{id}/storage/{storage}"
                     }
@@ -29554,12 +29683,13 @@
       "post": {
         "operationId": "storage-scan",
         "summary": "Test a storage target from a node",
-        "description": "Runs one Proxmox scan from {node}: NFS exports, CIFS shares (wrong credentials are reported), iSCSI targets, or the node's LVM volume groups. One scan at a time per node: 409 `SCAN_BUSY` while one runs, 504 `SCAN_TIMEOUT` after 20 s (the node may still be working on it). Not available to a vDC tenant token.\n\nRequired scope: `storage:write`",
+        "description": "Runs one Proxmox scan from {node}: NFS exports, CIFS shares (wrong credentials are reported), iSCSI targets, or the node's LVM volume groups. One scan at a time per node: 409 `SCAN_BUSY` while one runs, 504 `SCAN_TIMEOUT` after 20 s (the node may still be working on it). Not available to a vDC tenant token.\n\nRequired scope: `storage:write` or `storage:config`",
         "tags": [
           "Storage"
         ],
         "x-required-scopes": [
-          "storage:write"
+          "storage:write",
+          "storage:config"
         ],
         "parameters": [
           {
@@ -29701,7 +29831,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "storage:write"
+                        "storage:write",
+                        "storage:config"
                       ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/storage-scan"
                     }
@@ -29750,13 +29881,14 @@
       "get": {
         "operationId": "storage-san-luns",
         "summary": "SAN LUNs of an iSCSI storage seen from a node",
-        "description": "The LUNs {node} reaches through the target of the iSCSI storage `?storage=`, with their WWID, path health (`state`, `pathsActive`, `pathsTotal`) and what they already hold (`usage`: unused, lvm, partitions, other). Read from the SAN view of Proxmox VE 9.3; `data` is null on an older release. Needs connection.manage. Not available to a vDC tenant token.\n\nRequired scope: `storage:read` or `storage:write`",
+        "description": "The LUNs {node} reaches through the target of the iSCSI storage `?storage=`, with their WWID, path health (`state`, `pathsActive`, `pathsTotal`) and what they already hold (`usage`: unused, lvm, partitions, other). Read from the SAN view of Proxmox VE 9.3; `data` is null on an older release. Needs connection.manage. Not available to a vDC tenant token.\n\nRequired scope: `storage:read` or `storage:write` or `storage:config`",
         "tags": [
           "Storage"
         ],
         "x-required-scopes": [
           "storage:read",
-          "storage:write"
+          "storage:write",
+          "storage:config"
         ],
         "parameters": [
           {
@@ -29878,7 +30010,8 @@
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
                         "storage:read",
-                        "storage:write"
+                        "storage:write",
+                        "storage:config"
                       ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/san-luns"
                     }
@@ -29927,12 +30060,13 @@
       "delete": {
         "operationId": "storage-content-delete",
         "summary": "Delete a storage volume",
-        "description": "Deletes the volume {volid} (e.g. `local:iso/debian.iso`) from {storage} on {node}, URL-encoded as a single segment (`/` as %2F). A vDC tenant token only deletes the ISO and import files of its own tenant on its writable storages. Waits up to 20 s for the Proxmox deletion task: a failed task is returned as an error; a task still running then answers `pending: true` with its `upid`. Irreversible.\n\nRequired scope: `storage:write`",
+        "description": "Deletes the volume {volid} (e.g. `local:iso/debian.iso`) from {storage} on {node}, URL-encoded as a single segment (`/` as %2F). A vDC tenant token only deletes the ISO and import files of its own tenant on its writable storages. Waits up to 20 s for the Proxmox deletion task: a failed task is returned as an error; a task still running then answers `pending: true` with its `upid`. Irreversible.\n\nRequired scope: `storage:write` or `storage:delete`",
         "tags": [
           "Storage"
         ],
         "x-required-scopes": [
-          "storage:write"
+          "storage:write",
+          "storage:delete"
         ],
         "parameters": [
           {
@@ -30033,7 +30167,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "storage:write"
+                        "storage:write",
+                        "storage:delete"
                       ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/storage/{storage}/content/{volid}"
                     }
@@ -30077,12 +30212,13 @@
       "post": {
         "operationId": "storage-download-url",
         "summary": "Download a file from a URL to a storage",
-        "description": "Has {node} fetch `url` into {storage} as `filename` (an ISO, a container template, an import image). The Proxmox token of the connection needs Datastore.AllocateTemplate on the storage and Sys.AccessNetwork on the node. A token may only name an http or https URL (else 403). Not available to a vDC tenant token: the node would fetch the URL from the provider network.\n\nRequired scope: `storage:write`",
+        "description": "Has {node} fetch `url` into {storage} as `filename` (an ISO, a container template, an import image). The Proxmox token of the connection needs Datastore.AllocateTemplate on the storage and Sys.AccessNetwork on the node. A token may only name an http or https URL (else 403). Not available to a vDC tenant token: the node would fetch the URL from the provider network.\n\nRequired scope: `storage:write` or `storage:upload`",
         "tags": [
           "Storage"
         ],
         "x-required-scopes": [
-          "storage:write"
+          "storage:write",
+          "storage:upload"
         ],
         "parameters": [
           {
@@ -30229,7 +30365,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "storage:write"
+                        "storage:write",
+                        "storage:upload"
                       ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/storage/{storage}/download-url"
                     }
@@ -30273,12 +30410,13 @@
       "get": {
         "operationId": "storage-oci-tags",
         "summary": "Tags of an OCI repository",
-        "description": "The tags of the OCI repository `reference`, read by {node} from the registry, to choose the image to pull into {storage}. Needs storage.upload on the storage, Proxmox VE 9.1 or later on the node (else 501) and Sys.AccessNetwork on the node for the Proxmox token of the connection. Not available to a vDC tenant token: the node would reach the registry from the provider network.\n\nRequired scope: `storage:write`",
+        "description": "The tags of the OCI repository `reference`, read by {node} from the registry, to choose the image to pull into {storage}. Needs storage.upload on the storage, Proxmox VE 9.1 or later on the node (else 501) and Sys.AccessNetwork on the node for the Proxmox token of the connection. Not available to a vDC tenant token: the node would reach the registry from the provider network.\n\nRequired scope: `storage:write` or `storage:upload`",
         "tags": [
           "Storage"
         ],
         "x-required-scopes": [
-          "storage:write"
+          "storage:write",
+          "storage:upload"
         ],
         "parameters": [
           {
@@ -30383,7 +30521,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "storage:write"
+                        "storage:write",
+                        "storage:upload"
                       ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/storage/{storage}/oci-tags"
                     }
@@ -30427,12 +30566,13 @@
       "post": {
         "operationId": "storage-oci-pull",
         "summary": "Pull an OCI image into a storage",
-        "description": "Has {node} pull the OCI image `reference` (`repository:tag`) into {storage} as a container template, from which a container is then created. Needs storage.upload on the storage and Proxmox VE 9.1 or later on the node (else 501). The Proxmox token of the connection needs Datastore.AllocateTemplate on the storage and Sys.AccessNetwork on the node. Not available to a vDC tenant token: the node would reach the registry from the provider network.\n\nRequired scope: `storage:write`",
+        "description": "Has {node} pull the OCI image `reference` (`repository:tag`) into {storage} as a container template, from which a container is then created. Needs storage.upload on the storage and Proxmox VE 9.1 or later on the node (else 501). The Proxmox token of the connection needs Datastore.AllocateTemplate on the storage and Sys.AccessNetwork on the node. Not available to a vDC tenant token: the node would reach the registry from the provider network.\n\nRequired scope: `storage:write` or `storage:upload`",
         "tags": [
           "Storage"
         ],
         "x-required-scopes": [
-          "storage:write"
+          "storage:write",
+          "storage:upload"
         ],
         "parameters": [
           {
@@ -30555,7 +30695,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "storage:write"
+                        "storage:write",
+                        "storage:upload"
                       ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/storage/{storage}/oci-pull"
                     }
@@ -30599,13 +30740,16 @@
       "get": {
         "operationId": "aplinfo-list",
         "summary": "Container templates available for download",
-        "description": "The container templates of the Proxmox online repository, as seen by {node}. Needs vm.view on the cluster (scope vms:read).\n\nRequired scope: `storage:read` or `storage:write`",
+        "description": "The container templates of the Proxmox online repository, as seen by {node}. Needs vm.view on the cluster (scope vms:read).\n\nRequired scope: `storage:read` or `storage:write` or `storage:upload` or `storage:config` or `storage:delete`",
         "tags": [
           "Storage"
         ],
         "x-required-scopes": [
           "storage:read",
-          "storage:write"
+          "storage:write",
+          "storage:upload",
+          "storage:config",
+          "storage:delete"
         ],
         "parameters": [
           {
@@ -30694,7 +30838,10 @@
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
                         "storage:read",
-                        "storage:write"
+                        "storage:write",
+                        "storage:upload",
+                        "storage:config",
+                        "storage:delete"
                       ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/aplinfo"
                     }
@@ -30736,12 +30883,13 @@
       "post": {
         "operationId": "aplinfo-download",
         "summary": "Download a container template",
-        "description": "Has {node} download the repository template `template` into `storage`. Not available to a vDC tenant token.\n\nRequired scope: `storage:write`",
+        "description": "Has {node} download the repository template `template` into `storage`. Not available to a vDC tenant token.\n\nRequired scope: `storage:write` or `storage:upload`",
         "tags": [
           "Storage"
         ],
         "x-required-scopes": [
-          "storage:write"
+          "storage:write",
+          "storage:upload"
         ],
         "parameters": [
           {
@@ -30856,7 +31004,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "storage:write"
+                        "storage:write",
+                        "storage:upload"
                       ],
                       "route": "/api/v1/connections/{id}/nodes/{node}/aplinfo"
                     }
@@ -43528,13 +43677,16 @@
       "get": {
         "operationId": "tenants-list",
         "summary": "Tenants",
-        "description": "Every tenant with its operating model, VMID range and settings. Needs admin.tenants.view (scope tenants:read or tenants:write). Provider tenant only: another tenant's token gets 403.\n\nRequired scope: `tenants:read` or `tenants:write`",
+        "description": "Every tenant with its operating model, VMID range and settings. Needs admin.tenants.view. Provider tenant only: another tenant's token gets 403.\n\nRequired scope: `tenants:read` or `tenants:write` or `tenants:manage` or `tenants:members` or `tenants:delete`",
         "tags": [
           "Tenants"
         ],
         "x-required-scopes": [
           "tenants:read",
-          "tenants:write"
+          "tenants:write",
+          "tenants:manage",
+          "tenants:members",
+          "tenants:delete"
         ],
         "parameters": [],
         "responses": {
@@ -43670,7 +43822,10 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "tenants:read",
-                    "tenants:write"
+                    "tenants:write",
+                    "tenants:manage",
+                    "tenants:members",
+                    "tenants:delete"
                   ],
                   "route": "/api/v1/tenants"
                 }
@@ -43704,12 +43859,13 @@
       "post": {
         "operationId": "tenant-create",
         "summary": "Create a tenant",
-        "description": "Creates a tenant, with an optional VMID range that must not overlap another tenant's (409). Answers 201; 409 when the slug is taken. Needs admin.tenants (scope tenants:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `tenants:write`",
+        "description": "Creates a tenant, with an optional VMID range that must not overlap another tenant's (409). Answers 201; 409 when the slug is taken. Needs admin.tenants. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `tenants:write` or `tenants:manage`",
         "tags": [
           "Tenants"
         ],
         "x-required-scopes": [
-          "tenants:write"
+          "tenants:write",
+          "tenants:manage"
         ],
         "parameters": [],
         "requestBody": {
@@ -43901,7 +44057,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "tenants:write"
+                        "tenants:write",
+                        "tenants:manage"
                       ],
                       "route": "/api/v1/tenants"
                     }
@@ -43944,13 +44101,16 @@
       "get": {
         "operationId": "tenant-get",
         "summary": "Tenant",
-        "description": "The tenant {id}; 404 when it does not exist. Needs admin.tenants.view (scope tenants:read or tenants:write). Provider tenant only: another tenant's token gets 403.\n\nRequired scope: `tenants:read` or `tenants:write`",
+        "description": "The tenant {id}; 404 when it does not exist. Needs admin.tenants.view. Provider tenant only: another tenant's token gets 403.\n\nRequired scope: `tenants:read` or `tenants:write` or `tenants:manage` or `tenants:members` or `tenants:delete`",
         "tags": [
           "Tenants"
         ],
         "x-required-scopes": [
           "tenants:read",
-          "tenants:write"
+          "tenants:write",
+          "tenants:manage",
+          "tenants:members",
+          "tenants:delete"
         ],
         "parameters": [
           {
@@ -44093,7 +44253,10 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "tenants:read",
-                    "tenants:write"
+                    "tenants:write",
+                    "tenants:manage",
+                    "tenants:members",
+                    "tenants:delete"
                   ],
                   "route": "/api/v1/tenants/{id}"
                 }
@@ -44127,12 +44290,13 @@
       "put": {
         "operationId": "tenant-update",
         "summary": "Update a tenant",
-        "description": "Changes the given fields of the tenant {id}. Disabling a tenant signs its users out; the provider tenant cannot be disabled. Needs admin.tenants (scope tenants:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `tenants:write`",
+        "description": "Changes the given fields of the tenant {id}. Disabling a tenant signs its users out; the provider tenant cannot be disabled. Needs admin.tenants. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `tenants:write` or `tenants:manage`",
         "tags": [
           "Tenants"
         ],
         "x-required-scopes": [
-          "tenants:write"
+          "tenants:write",
+          "tenants:manage"
         ],
         "parameters": [
           {
@@ -44326,7 +44490,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "tenants:write"
+                        "tenants:write",
+                        "tenants:manage"
                       ],
                       "route": "/api/v1/tenants/{id}"
                     }
@@ -44367,12 +44532,13 @@
       "delete": {
         "operationId": "tenant-delete",
         "summary": "Delete a tenant",
-        "description": "Deletes the tenant {id} with its memberships and role assignments. 409 (TENANT_HAS_VDCS) while it still has vDCs; the provider tenant cannot be deleted. Needs admin.tenants (scope tenants:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `tenants:write`",
+        "description": "Deletes the tenant {id} with its memberships and role assignments. 409 (TENANT_HAS_VDCS) while it still has vDCs; the provider tenant cannot be deleted. Needs admin.tenants. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `tenants:write` or `tenants:delete`",
         "tags": [
           "Tenants"
         ],
         "x-required-scopes": [
-          "tenants:write"
+          "tenants:write",
+          "tenants:delete"
         ],
         "parameters": [
           {
@@ -44446,7 +44612,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "tenants:write"
+                        "tenants:write",
+                        "tenants:delete"
                       ],
                       "route": "/api/v1/tenants/{id}"
                     }
@@ -44489,13 +44656,16 @@
       "get": {
         "operationId": "tenant-users-list",
         "summary": "Members of a tenant",
-        "description": "The users who belong to the tenant {id}. Needs admin.tenants.view (scope tenants:read or tenants:write). Provider tenant only: another tenant's token gets 403.\n\nRequired scope: `tenants:read` or `tenants:write`",
+        "description": "The users who belong to the tenant {id}. Needs admin.tenants.view. Provider tenant only: another tenant's token gets 403.\n\nRequired scope: `tenants:read` or `tenants:write` or `tenants:manage` or `tenants:members` or `tenants:delete`",
         "tags": [
           "Tenants"
         ],
         "x-required-scopes": [
           "tenants:read",
-          "tenants:write"
+          "tenants:write",
+          "tenants:manage",
+          "tenants:members",
+          "tenants:delete"
         ],
         "parameters": [
           {
@@ -44620,7 +44790,10 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "tenants:read",
-                    "tenants:write"
+                    "tenants:write",
+                    "tenants:manage",
+                    "tenants:members",
+                    "tenants:delete"
                   ],
                   "route": "/api/v1/tenants/{id}/users"
                 }
@@ -44654,12 +44827,13 @@
       "post": {
         "operationId": "tenant-user-add",
         "summary": "Add a user to a tenant",
-        "description": "Makes the user `userId` a member of the tenant {id} and, when they hold no role there yet, grants `roleId` (the viewer role by default) under the rules of every role assignment. Needs admin.tenants (scope tenants:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `tenants:write`",
+        "description": "Makes the user `userId` a member of the tenant {id} and, when they hold no role there yet, grants `roleId` (the viewer role by default) under the rules of every role assignment. Needs admin.tenants. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `tenants:write` or `tenants:members`",
         "tags": [
           "Tenants"
         ],
         "x-required-scopes": [
-          "tenants:write"
+          "tenants:write",
+          "tenants:members"
         ],
         "parameters": [
           {
@@ -44759,7 +44933,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "tenants:write"
+                        "tenants:write",
+                        "tenants:members"
                       ],
                       "route": "/api/v1/tenants/{id}/users"
                     }
@@ -44800,12 +44975,13 @@
       "delete": {
         "operationId": "tenant-user-remove",
         "summary": "Remove a user from a tenant",
-        "description": "Removes the user `userId` from the tenant {id}. 409 (LAST_TENANT) when it is their only tenant, 404 when they are not a member. Needs admin.tenants (scope tenants:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `tenants:write`",
+        "description": "Removes the user `userId` from the tenant {id}. 409 (LAST_TENANT) when it is their only tenant, 404 when they are not a member. Needs admin.tenants. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `tenants:write` or `tenants:members`",
         "tags": [
           "Tenants"
         ],
         "x-required-scopes": [
-          "tenants:write"
+          "tenants:write",
+          "tenants:members"
         ],
         "parameters": [
           {
@@ -44888,7 +45064,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "tenants:write"
+                        "tenants:write",
+                        "tenants:members"
                       ],
                       "route": "/api/v1/tenants/{id}/users"
                     }
@@ -45295,13 +45472,17 @@
       "get": {
         "operationId": "admin-vdcs-list",
         "summary": "Every vDC",
-        "description": "The vDCs of every tenant, or of one with `tenantId`: pool, nodes, storages, bridges, quotas and usage. Needs admin.settings.view (scope vdcs:read or vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections only sees the vDCs on those connections (404 for another one).\n\nRequired scope: `vdcs:read` or `vdcs:write`",
+        "description": "The vDCs of every tenant, or of one with `tenantId`: pool, nodes, storages, bridges, quotas and usage. Needs admin.settings.view. Provider tenant only: another tenant's token gets 403. A token restricted to some connections only sees the vDCs on those connections (404 for another one).\n\nRequired scope: `vdcs:read` or `vdcs:write` or `vdcs:manage` or `vdcs:evpn` or `vdcs:policies` or `vdcs:delete`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
           "vdcs:read",
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:manage",
+          "vdcs:evpn",
+          "vdcs:policies",
+          "vdcs:delete"
         ],
         "parameters": [
           {
@@ -45633,7 +45814,11 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "vdcs:read",
-                    "vdcs:write"
+                    "vdcs:write",
+                    "vdcs:manage",
+                    "vdcs:evpn",
+                    "vdcs:policies",
+                    "vdcs:delete"
                   ],
                   "route": "/api/v1/admin/vdcs"
                 }
@@ -45667,12 +45852,13 @@
       "post": {
         "operationId": "admin-vdc-create",
         "summary": "Create a vDC",
-        "description": "Creates the vDC of a tenant on a provider cluster: its Proxmox pool, its own VXLAN zone unless it joins a shared EVPN zone (`evpnZoneId` with `ownVxlanZone: false`), and applies the SDN configuration. Synchronous; answers 201. Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
+        "description": "Creates the vDC of a tenant on a provider cluster: its Proxmox pool, its own VXLAN zone unless it joins a shared EVPN zone (`evpnZoneId` with `ownVxlanZone: false`), and applies the SDN configuration. Synchronous; answers 201. Needs admin.settings.vdcs. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write` or `vdcs:manage`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:manage"
         ],
         "parameters": [],
         "requestBody": {
@@ -46172,7 +46358,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "vdcs:write"
+                        "vdcs:write",
+                        "vdcs:manage"
                       ],
                       "route": "/api/v1/admin/vdcs"
                     }
@@ -46215,13 +46402,17 @@
       "get": {
         "operationId": "admin-vdc-get",
         "summary": "vDC",
-        "description": "The vDC {id}; 404 when it does not exist. Needs admin.settings.view (scope vdcs:read or vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections only sees the vDCs on those connections (404 for another one).\n\nRequired scope: `vdcs:read` or `vdcs:write`",
+        "description": "The vDC {id}; 404 when it does not exist. Needs admin.settings.view. Provider tenant only: another tenant's token gets 403. A token restricted to some connections only sees the vDCs on those connections (404 for another one).\n\nRequired scope: `vdcs:read` or `vdcs:write` or `vdcs:manage` or `vdcs:evpn` or `vdcs:policies` or `vdcs:delete`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
           "vdcs:read",
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:manage",
+          "vdcs:evpn",
+          "vdcs:policies",
+          "vdcs:delete"
         ],
         "parameters": [
           {
@@ -46550,7 +46741,11 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "vdcs:read",
-                    "vdcs:write"
+                    "vdcs:write",
+                    "vdcs:manage",
+                    "vdcs:evpn",
+                    "vdcs:policies",
+                    "vdcs:delete"
                   ],
                   "route": "/api/v1/admin/vdcs/{id}"
                 }
@@ -46584,12 +46779,13 @@
       "put": {
         "operationId": "admin-vdc-update",
         "summary": "Update a vDC",
-        "description": "Changes the given fields of the vDC {id}: nodes, storages, bridges, quotas, transport, EVPN zone. The node list follows the cluster: nodes that join it are added automatically, and a subset is not kept. A transport change re-applies the SDN configuration and re-syncs the networks the vDC stretches to other clusters. 404 when it does not exist. Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
+        "description": "Changes the given fields of the vDC {id}: nodes, storages, bridges, quotas, transport, EVPN zone. The node list follows the cluster: nodes that join it are added automatically, and a subset is not kept. A transport change re-applies the SDN configuration and re-syncs the networks the vDC stretches to other clusters. 404 when it does not exist. Needs admin.settings.vdcs. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write` or `vdcs:manage`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:manage"
         ],
         "parameters": [
           {
@@ -47078,7 +47274,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "vdcs:write"
+                        "vdcs:write",
+                        "vdcs:manage"
                       ],
                       "route": "/api/v1/admin/vdcs/{id}"
                     }
@@ -47119,12 +47316,13 @@
       "delete": {
         "operationId": "admin-vdc-delete",
         "summary": "Delete a vDC",
-        "description": "Deletes the vDC {id}: its VNets, its zone and its Proxmox pool, after unbinding its PBS storages (the PBS namespace and its backups are kept). 409 while the pool still holds guests. Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
+        "description": "Deletes the vDC {id}: its VNets, its zone and its Proxmox pool, after unbinding its PBS storages (the PBS namespace and its backups are kept). 409 while the pool still holds guests. Needs admin.settings.vdcs. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write` or `vdcs:delete`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:delete"
         ],
         "parameters": [
           {
@@ -47203,7 +47401,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "vdcs:write"
+                        "vdcs:write",
+                        "vdcs:delete"
                       ],
                       "route": "/api/v1/admin/vdcs/{id}"
                     }
@@ -47405,13 +47604,17 @@
       "get": {
         "operationId": "evpn-zones-list",
         "summary": "Shared EVPN zones",
-        "description": "The EVPN zones shared between clusters, with their member clusters. Needs admin.settings.view (scope vdcs:read or vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections only sees the zones whose every member cluster is inside its perimeter.\n\nRequired scope: `vdcs:read` or `vdcs:write`",
+        "description": "The EVPN zones shared between clusters, with their member clusters. Needs admin.settings.view. Provider tenant only: another tenant's token gets 403. A token restricted to some connections only sees the zones whose every member cluster is inside its perimeter.\n\nRequired scope: `vdcs:read` or `vdcs:write` or `vdcs:manage` or `vdcs:evpn` or `vdcs:policies` or `vdcs:delete`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
           "vdcs:read",
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:manage",
+          "vdcs:evpn",
+          "vdcs:policies",
+          "vdcs:delete"
         ],
         "parameters": [],
         "responses": {
@@ -47550,7 +47753,11 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "vdcs:read",
-                    "vdcs:write"
+                    "vdcs:write",
+                    "vdcs:manage",
+                    "vdcs:evpn",
+                    "vdcs:policies",
+                    "vdcs:delete"
                   ],
                   "route": "/api/v1/admin/evpn-zones"
                 }
@@ -47584,12 +47791,13 @@
       "post": {
         "operationId": "evpn-zone-create",
         "summary": "Create a shared EVPN zone",
-        "description": "Declares an EVPN zone on its member clusters: created, or adopted where Proxmox already runs it, with an EVPN controller chosen or created per cluster, then applies the SDN configuration on each. The VNI range is checked against every cluster. `applyErrors` lists the clusters where the apply failed. Answers 201. Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
+        "description": "Declares an EVPN zone on its member clusters: created, or adopted where Proxmox already runs it, with an EVPN controller chosen or created per cluster, then applies the SDN configuration on each. The VNI range is checked against every cluster. `applyErrors` lists the clusters where the apply failed. Answers 201. Needs admin.settings.vdcs. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write` or `vdcs:evpn`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:evpn"
         ],
         "parameters": [],
         "requestBody": {
@@ -47836,7 +48044,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "vdcs:write"
+                        "vdcs:write",
+                        "vdcs:evpn"
                       ],
                       "route": "/api/v1/admin/evpn-zones"
                     }
@@ -47879,13 +48088,17 @@
       "get": {
         "operationId": "evpn-zone-get",
         "summary": "Shared EVPN zone",
-        "description": "The EVPN zone {id} and how each member cluster runs it (read from Proxmox, three reads per member cluster). Needs admin.settings.view (scope vdcs:read or vdcs:write). Provider tenant only: another tenant's token gets 403. A zone with a member cluster outside the token perimeter answers 404.\n\nRequired scope: `vdcs:read` or `vdcs:write`",
+        "description": "The EVPN zone {id} and how each member cluster runs it (read from Proxmox, three reads per member cluster). Needs admin.settings.view. Provider tenant only: another tenant's token gets 403. A zone with a member cluster outside the token perimeter answers 404.\n\nRequired scope: `vdcs:read` or `vdcs:write` or `vdcs:manage` or `vdcs:evpn` or `vdcs:policies` or `vdcs:delete`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
           "vdcs:read",
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:manage",
+          "vdcs:evpn",
+          "vdcs:policies",
+          "vdcs:delete"
         ],
         "parameters": [
           {
@@ -48067,7 +48280,11 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "vdcs:read",
-                    "vdcs:write"
+                    "vdcs:write",
+                    "vdcs:manage",
+                    "vdcs:evpn",
+                    "vdcs:policies",
+                    "vdcs:delete"
                   ],
                   "route": "/api/v1/admin/evpn-zones/{id}"
                 }
@@ -48101,12 +48318,13 @@
       "put": {
         "operationId": "evpn-zone-update",
         "summary": "Update a shared EVPN zone",
-        "description": "Changes the name, description or VNI range of the zone {id}. A VNI range that moves is checked against every cluster; an unchanged one is not. Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
+        "description": "Changes the name, description or VNI range of the zone {id}. A VNI range that moves is checked against every cluster; an unchanged one is not. Needs admin.settings.vdcs. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write` or `vdcs:evpn`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:evpn"
         ],
         "parameters": [
           {
@@ -48296,7 +48514,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "vdcs:write"
+                        "vdcs:write",
+                        "vdcs:evpn"
                       ],
                       "route": "/api/v1/admin/evpn-zones/{id}"
                     }
@@ -48337,12 +48556,13 @@
       "delete": {
         "operationId": "evpn-zone-delete",
         "summary": "Delete a shared EVPN zone",
-        "description": "Removes the zone {id} from every cluster where ProxCenter created it, then applies the SDN configuration there. Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
+        "description": "Removes the zone {id} from every cluster where ProxCenter created it, then applies the SDN configuration there. Needs admin.settings.vdcs. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write` or `vdcs:evpn`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:evpn"
         ],
         "parameters": [
           {
@@ -48436,7 +48656,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "vdcs:write"
+                        "vdcs:write",
+                        "vdcs:evpn"
                       ],
                       "route": "/api/v1/admin/evpn-zones/{id}"
                     }
@@ -48479,13 +48700,17 @@
       "get": {
         "operationId": "storage-policies-list",
         "summary": "Storage policies of a connection",
-        "description": "The storage policies the vDCs of the connection {id} can be given. Needs admin.settings.view (scope vdcs:read or vdcs:write). Provider tenant only: another tenant's token gets 403.\n\nRequired scope: `vdcs:read` or `vdcs:write`",
+        "description": "The storage policies the vDCs of the connection {id} can be given. Needs admin.settings.view. Provider tenant only: another tenant's token gets 403.\n\nRequired scope: `vdcs:read` or `vdcs:write` or `vdcs:manage` or `vdcs:evpn` or `vdcs:policies` or `vdcs:delete`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
           "vdcs:read",
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:manage",
+          "vdcs:evpn",
+          "vdcs:policies",
+          "vdcs:delete"
         ],
         "parameters": [
           {
@@ -48619,7 +48844,11 @@
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
                         "vdcs:read",
-                        "vdcs:write"
+                        "vdcs:write",
+                        "vdcs:manage",
+                        "vdcs:evpn",
+                        "vdcs:policies",
+                        "vdcs:delete"
                       ],
                       "route": "/api/v1/admin/connections/{id}/storage-policies"
                     }
@@ -48666,12 +48895,13 @@
       "post": {
         "operationId": "storage-policy-create",
         "summary": "Create a storage policy",
-        "description": "Creates a storage policy on the connection {id}: a shared storage and optional IOPS and bandwidth limits the vDCs of that cluster can be given. Answers 201. Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
+        "description": "Creates a storage policy on the connection {id}: a shared storage and optional IOPS and bandwidth limits the vDCs of that cluster can be given. Answers 201. Needs admin.settings.vdcs. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write` or `vdcs:policies`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:policies"
         ],
         "parameters": [
           {
@@ -48854,7 +49084,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "vdcs:write"
+                        "vdcs:write",
+                        "vdcs:policies"
                       ],
                       "route": "/api/v1/admin/connections/{id}/storage-policies"
                     }
@@ -49682,13 +49913,15 @@
       "get": {
         "operationId": "rbac-roles-list",
         "summary": "Roles",
-        "description": "The system roles, the tenant's custom roles and, outside the provider tenant, the catalogue roles published to it, each with its permissions and audience. Needs admin.rbac.view (scope rbac:read or rbac:write). Scoped to the token's tenant; provider-level roles and their holders stay hidden from a token.\n\nRequired scope: `rbac:read` or `rbac:write`",
+        "description": "The system roles, the tenant's custom roles and, outside the provider tenant, the catalogue roles published to it, each with its permissions and audience. Needs admin.rbac.view. Scoped to the token's tenant; provider-level roles and their holders stay hidden from a token.\n\nRequired scope: `rbac:read` or `rbac:write` or `rbac:assign` or `rbac:revoke`",
         "tags": [
           "RBAC"
         ],
         "x-required-scopes": [
           "rbac:read",
-          "rbac:write"
+          "rbac:write",
+          "rbac:assign",
+          "rbac:revoke"
         ],
         "parameters": [],
         "responses": {
@@ -49868,7 +50101,9 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "rbac:read",
-                    "rbac:write"
+                    "rbac:write",
+                    "rbac:assign",
+                    "rbac:revoke"
                   ],
                   "route": "/api/v1/rbac/roles"
                 }
@@ -49904,13 +50139,15 @@
       "get": {
         "operationId": "rbac-role-get",
         "summary": "Role",
-        "description": "The role {id} with its permissions; 404 when the token's tenant cannot see it. Needs admin.rbac.view (scope rbac:read or rbac:write). Scoped to the token's tenant; provider-level roles and their holders stay hidden from a token.\n\nRequired scope: `rbac:read` or `rbac:write`",
+        "description": "The role {id} with its permissions; 404 when the token's tenant cannot see it. Needs admin.rbac.view. Scoped to the token's tenant; provider-level roles and their holders stay hidden from a token.\n\nRequired scope: `rbac:read` or `rbac:write` or `rbac:assign` or `rbac:revoke`",
         "tags": [
           "RBAC"
         ],
         "x-required-scopes": [
           "rbac:read",
-          "rbac:write"
+          "rbac:write",
+          "rbac:assign",
+          "rbac:revoke"
         ],
         "parameters": [
           {
@@ -50093,7 +50330,9 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "rbac:read",
-                    "rbac:write"
+                    "rbac:write",
+                    "rbac:assign",
+                    "rbac:revoke"
                   ],
                   "route": "/api/v1/rbac/roles/{id}"
                 }
@@ -50129,13 +50368,15 @@
       "get": {
         "operationId": "rbac-permissions-list",
         "summary": "Permissions",
-        "description": "Every permission a role can carry, flat and grouped by category. Needs admin.rbac.view (scope rbac:read or rbac:write).\n\nRequired scope: `rbac:read` or `rbac:write`",
+        "description": "Every permission a role can carry, flat and grouped by category. Needs admin.rbac.view.\n\nRequired scope: `rbac:read` or `rbac:write` or `rbac:assign` or `rbac:revoke`",
         "tags": [
           "RBAC"
         ],
         "x-required-scopes": [
           "rbac:read",
-          "rbac:write"
+          "rbac:write",
+          "rbac:assign",
+          "rbac:revoke"
         ],
         "parameters": [],
         "responses": {
@@ -50269,7 +50510,9 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "rbac:read",
-                    "rbac:write"
+                    "rbac:write",
+                    "rbac:assign",
+                    "rbac:revoke"
                   ],
                   "route": "/api/v1/rbac/permissions"
                 }
@@ -50305,13 +50548,15 @@
       "get": {
         "operationId": "rbac-assignments-list",
         "summary": "Role assignments",
-        "description": "Who holds which role, on which scope, until when. Needs admin.rbac.view (scope rbac:read or rbac:write). Scoped to the token's tenant; provider-level roles and their holders stay hidden from a token.\n\nRequired scope: `rbac:read` or `rbac:write`",
+        "description": "Who holds which role, on which scope, until when. Needs admin.rbac.view. Scoped to the token's tenant; provider-level roles and their holders stay hidden from a token.\n\nRequired scope: `rbac:read` or `rbac:write` or `rbac:assign` or `rbac:revoke`",
         "tags": [
           "RBAC"
         ],
         "x-required-scopes": [
           "rbac:read",
-          "rbac:write"
+          "rbac:write",
+          "rbac:assign",
+          "rbac:revoke"
         ],
         "parameters": [],
         "responses": {
@@ -50470,7 +50715,9 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "rbac:read",
-                    "rbac:write"
+                    "rbac:write",
+                    "rbac:assign",
+                    "rbac:revoke"
                   ],
                   "route": "/api/v1/rbac/assignments"
                 }
@@ -50504,12 +50751,13 @@
       "post": {
         "operationId": "rbac-assignment-create",
         "summary": "Assign a role",
-        "description": "Grants the role `role_id` to the user `user_id`, who must be a member of the target tenant, on the role's default scope unless one is given. Answers 201; 400 when the same grant exists. Needs admin.rbac (scope rbac:write). Scoped to the token's tenant (the provider tenant may name another one). Protected roles, their holders, NIC identity rights and the token's creator are out of reach; roles themselves are not managed through the API. A token restricted to some connections gets 403.\n\nRequired scope: `rbac:write`",
+        "description": "Grants the role `role_id` to the user `user_id`, who must be a member of the target tenant, on the role's default scope unless one is given. Answers 201; 400 when the same grant exists. Needs admin.rbac. Scoped to the token's tenant (the provider tenant may name another one). Protected roles, their holders, NIC identity rights and the token's creator are out of reach; roles themselves are not managed through the API. A token restricted to some connections gets 403.\n\nRequired scope: `rbac:write` or `rbac:assign`",
         "tags": [
           "RBAC"
         ],
         "x-required-scopes": [
-          "rbac:write"
+          "rbac:write",
+          "rbac:assign"
         ],
         "parameters": [],
         "requestBody": {
@@ -50652,7 +50900,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "rbac:write"
+                        "rbac:write",
+                        "rbac:assign"
                       ],
                       "route": "/api/v1/rbac/assignments"
                     }
@@ -50695,13 +50944,15 @@
       "get": {
         "operationId": "rbac-assignment-get",
         "summary": "Role assignment",
-        "description": "The assignment {id}; 404 when the token's tenant cannot see it. Needs admin.rbac.view (scope rbac:read or rbac:write). Scoped to the token's tenant; provider-level roles and their holders stay hidden from a token.\n\nRequired scope: `rbac:read` or `rbac:write`",
+        "description": "The assignment {id}; 404 when the token's tenant cannot see it. Needs admin.rbac.view. Scoped to the token's tenant; provider-level roles and their holders stay hidden from a token.\n\nRequired scope: `rbac:read` or `rbac:write` or `rbac:assign` or `rbac:revoke`",
         "tags": [
           "RBAC"
         ],
         "x-required-scopes": [
           "rbac:read",
-          "rbac:write"
+          "rbac:write",
+          "rbac:assign",
+          "rbac:revoke"
         ],
         "parameters": [
           {
@@ -50838,7 +51089,9 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "rbac:read",
-                    "rbac:write"
+                    "rbac:write",
+                    "rbac:assign",
+                    "rbac:revoke"
                   ],
                   "route": "/api/v1/rbac/assignments/{id}"
                 }
@@ -50872,12 +51125,13 @@
       "patch": {
         "operationId": "rbac-assignment-update",
         "summary": "Update a role assignment",
-        "description": "Changes the role, the scope or the expiry of the assignment {id}; 404 when the token's tenant cannot see it. Needs admin.rbac (scope rbac:write). Scoped to the token's tenant (the provider tenant may name another one). Protected roles, their holders, NIC identity rights and the token's creator are out of reach; roles themselves are not managed through the API. A token restricted to some connections gets 403.\n\nRequired scope: `rbac:write`",
+        "description": "Changes the role, the scope or the expiry of the assignment {id}; 404 when the token's tenant cannot see it. Needs admin.rbac. Scoped to the token's tenant (the provider tenant may name another one). Protected roles, their holders, NIC identity rights and the token's creator are out of reach; roles themselves are not managed through the API. A token restricted to some connections gets 403.\n\nRequired scope: `rbac:write` or `rbac:assign`",
         "tags": [
           "RBAC"
         ],
         "x-required-scopes": [
-          "rbac:write"
+          "rbac:write",
+          "rbac:assign"
         ],
         "parameters": [
           {
@@ -51032,7 +51286,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "rbac:write"
+                        "rbac:write",
+                        "rbac:assign"
                       ],
                       "route": "/api/v1/rbac/assignments/{id}"
                     }
@@ -51073,12 +51328,13 @@
       "delete": {
         "operationId": "rbac-assignment-delete",
         "summary": "Revoke a role assignment",
-        "description": "Revokes the assignment {id}; 409 (SERVICE_DESK_MANAGED) for one that follows a service desk assignment. Needs admin.rbac (scope rbac:write). Scoped to the token's tenant (the provider tenant may name another one). Protected roles, their holders, NIC identity rights and the token's creator are out of reach; roles themselves are not managed through the API. A token restricted to some connections gets 403.\n\nRequired scope: `rbac:write`",
+        "description": "Revokes the assignment {id}; 409 (SERVICE_DESK_MANAGED) for one that follows a service desk assignment. Needs admin.rbac. Scoped to the token's tenant (the provider tenant may name another one). Protected roles, their holders, NIC identity rights and the token's creator are out of reach; roles themselves are not managed through the API. A token restricted to some connections gets 403.\n\nRequired scope: `rbac:write` or `rbac:revoke`",
         "tags": [
           "RBAC"
         ],
         "x-required-scopes": [
-          "rbac:write"
+          "rbac:write",
+          "rbac:revoke"
         ],
         "parameters": [
           {
@@ -51152,7 +51408,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "rbac:write"
+                        "rbac:write",
+                        "rbac:revoke"
                       ],
                       "route": "/api/v1/rbac/assignments/{id}"
                     }
@@ -51195,13 +51452,16 @@
       "get": {
         "operationId": "users-list",
         "summary": "Users",
-        "description": "The users with their authentication source, state and tenant memberships. Needs admin.users.view (scope users:read or users:write). The provider tenant lists every user, another tenant its own members; provider operators stay hidden from a token.\n\nRequired scope: `users:read` or `users:write`",
+        "description": "The users with their authentication source, state and tenant memberships. Needs admin.users.view. The provider tenant lists every user, another tenant its own members; provider operators stay hidden from a token.\n\nRequired scope: `users:read` or `users:write` or `users:create` or `users:update` or `users:delete`",
         "tags": [
           "Users"
         ],
         "x-required-scopes": [
           "users:read",
-          "users:write"
+          "users:write",
+          "users:create",
+          "users:update",
+          "users:delete"
         ],
         "parameters": [],
         "responses": {
@@ -51351,7 +51611,10 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "users:read",
-                    "users:write"
+                    "users:write",
+                    "users:create",
+                    "users:update",
+                    "users:delete"
                   ],
                   "route": "/api/v1/users"
                 }
@@ -51385,12 +51648,13 @@
       "post": {
         "operationId": "user-create",
         "summary": "Create a user",
-        "description": "Creates a local account with its first password. From the provider tenant, `tenantIds` lists its tenants (the first is its default); otherwise the account joins the token's tenant. It holds no role until one is assigned. Needs admin.users (scope users:write). The provider tenant reaches every user, another tenant its own members; provider operators and the token's creator are out of reach. A token restricted to some connections gets 403.\n\nRequired scope: `users:write`",
+        "description": "Creates a local account with its first password. From the provider tenant, `tenantIds` lists its tenants (the first is its default); otherwise the account joins the token's tenant. It holds no role until one is assigned. Needs admin.users. The provider tenant reaches every user, another tenant its own members; provider operators and the token's creator are out of reach. A token restricted to some connections gets 403.\n\nRequired scope: `users:write` or `users:create`",
         "tags": [
           "Users"
         ],
         "x-required-scopes": [
-          "users:write"
+          "users:write",
+          "users:create"
         ],
         "parameters": [],
         "requestBody": {
@@ -51544,7 +51808,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "users:write"
+                        "users:write",
+                        "users:create"
                       ],
                       "route": "/api/v1/users"
                     }
@@ -51587,13 +51852,16 @@
       "get": {
         "operationId": "user-get",
         "summary": "User",
-        "description": "The user {id}; 404 when the token's tenant cannot see it. Needs admin.users.view (scope users:read or users:write). The provider tenant lists every user, another tenant its own members; provider operators stay hidden from a token.\n\nRequired scope: `users:read` or `users:write`",
+        "description": "The user {id}; 404 when the token's tenant cannot see it. Needs admin.users.view. The provider tenant lists every user, another tenant its own members; provider operators stay hidden from a token.\n\nRequired scope: `users:read` or `users:write` or `users:create` or `users:update` or `users:delete`",
         "tags": [
           "Users"
         ],
         "x-required-scopes": [
           "users:read",
-          "users:write"
+          "users:write",
+          "users:create",
+          "users:update",
+          "users:delete"
         ],
         "parameters": [
           {
@@ -51709,7 +51977,10 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "users:read",
-                    "users:write"
+                    "users:write",
+                    "users:create",
+                    "users:update",
+                    "users:delete"
                   ],
                   "route": "/api/v1/users/{id}"
                 }
@@ -51743,12 +52014,13 @@
       "patch": {
         "operationId": "user-update",
         "summary": "Update a user",
-        "description": "Changes the name or the enabled state of the user {id}; from the provider tenant also their tenants (`tenantIds`) and one role applied in each of them (`roleId`). Disabling signs the user out. A token cannot set a password or emergency access (403). Needs admin.users (scope users:write). The provider tenant reaches every user, another tenant its own members; provider operators and the token's creator are out of reach. A token restricted to some connections gets 403.\n\nRequired scope: `users:write`",
+        "description": "Changes the name or the enabled state of the user {id}; from the provider tenant also their tenants (`tenantIds`) and one role applied in each of them (`roleId`). Disabling signs the user out. A token cannot set a password or emergency access (403). Needs admin.users. The provider tenant reaches every user, another tenant its own members; provider operators and the token's creator are out of reach. A token restricted to some connections gets 403.\n\nRequired scope: `users:write` or `users:update`",
         "tags": [
           "Users"
         ],
         "x-required-scopes": [
-          "users:write"
+          "users:write",
+          "users:update"
         ],
         "parameters": [
           {
@@ -51914,7 +52186,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "users:write"
+                        "users:write",
+                        "users:update"
                       ],
                       "route": "/api/v1/users/{id}"
                     }
@@ -51955,12 +52228,13 @@
       "delete": {
         "operationId": "user-delete",
         "summary": "Delete a user",
-        "description": "From the provider tenant, deletes the account everywhere; from another tenant, removes its membership and deletes the account once it has no tenant left. `deleteApiTokens=true` also deletes the API tokens the user created, which otherwise keep working. Needs admin.users (scope users:write). The provider tenant reaches every user, another tenant its own members; provider operators and the token's creator are out of reach. A token restricted to some connections gets 403.\n\nRequired scope: `users:write`",
+        "description": "From the provider tenant, deletes the account everywhere; from another tenant, removes its membership and deletes the account once it has no tenant left. `deleteApiTokens=true` also deletes the API tokens the user created, which otherwise keep working. Needs admin.users. The provider tenant reaches every user, another tenant its own members; provider operators and the token's creator are out of reach. A token restricted to some connections gets 403.\n\nRequired scope: `users:write` or `users:delete`",
         "tags": [
           "Users"
         ],
         "x-required-scopes": [
-          "users:write"
+          "users:write",
+          "users:delete"
         ],
         "parameters": [
           {
@@ -52046,7 +52320,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "users:write"
+                        "users:write",
+                        "users:delete"
                       ],
                       "route": "/api/v1/users/{id}"
                     }
@@ -52089,12 +52364,13 @@
       "put": {
         "operationId": "vdc-gpu-quota-update",
         "summary": "Replace the GPU quota of a vDC",
-        "description": "Replaces the whole GPU contingent of the vDC {id}, per card model and vGPU profile. A line lowered under what the vDC holds is kept and flagged overCommitted: nothing is detached. Needs the GPU management feature (Enterprise). Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
+        "description": "Replaces the whole GPU contingent of the vDC {id}, per card model and vGPU profile. A line lowered under what the vDC holds is kept and flagged overCommitted: nothing is detached. Needs the GPU management feature (Enterprise). Needs admin.settings.vdcs. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write` or `vdcs:manage`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:manage"
         ],
         "parameters": [
           {
@@ -52282,7 +52558,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "vdcs:write"
+                        "vdcs:write",
+                        "vdcs:manage"
                       ],
                       "route": "/api/v1/vdcs/{id}/gpu/quota"
                     }
@@ -52323,13 +52600,17 @@
       "get": {
         "operationId": "vdc-gpu-quota-get",
         "summary": "GPU quota of a vDC",
-        "description": "The GPU contingent of the vDC {id}, per card model and vGPU profile, with what its guests hold and what the cluster can offer (from a 60-second snapshot of the cluster). Needs admin.settings.view (scope vdcs:read or vdcs:write) and the GPU management feature (Enterprise). Provider tenant only: another tenant's token gets 404. A vDC on a connection outside the token perimeter answers 404.\n\nRequired scope: `vdcs:read` or `vdcs:write`",
+        "description": "The GPU contingent of the vDC {id}, per card model and vGPU profile, with what its guests hold and what the cluster can offer (from a 60-second snapshot of the cluster). Needs admin.settings.view and the GPU management feature (Enterprise). Provider tenant only: another tenant's token gets 404. A vDC on a connection outside the token perimeter answers 404.\n\nRequired scope: `vdcs:read` or `vdcs:write` or `vdcs:manage` or `vdcs:evpn` or `vdcs:policies` or `vdcs:delete`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
           "vdcs:read",
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:manage",
+          "vdcs:evpn",
+          "vdcs:policies",
+          "vdcs:delete"
         ],
         "parameters": [
           {
@@ -52464,7 +52745,11 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "vdcs:read",
-                    "vdcs:write"
+                    "vdcs:write",
+                    "vdcs:manage",
+                    "vdcs:evpn",
+                    "vdcs:policies",
+                    "vdcs:delete"
                   ],
                   "route": "/api/v1/vdcs/{id}/gpu/quota"
                 }
@@ -52500,12 +52785,13 @@
       "put": {
         "operationId": "storage-policy-update",
         "summary": "Update a storage policy",
-        "description": "Replaces the storage policy {policyId} of the connection {id}; 404 when it belongs to another connection. Disks already placed are not moved. Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
+        "description": "Replaces the storage policy {policyId} of the connection {id}; 404 when it belongs to another connection. Disks already placed are not moved. Needs admin.settings.vdcs. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write` or `vdcs:policies`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:policies"
         ],
         "parameters": [
           {
@@ -52697,7 +52983,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "vdcs:write"
+                        "vdcs:write",
+                        "vdcs:policies"
                       ],
                       "route": "/api/v1/admin/connections/{id}/storage-policies/{policyId}"
                     }
@@ -52749,12 +53036,13 @@
       "delete": {
         "operationId": "storage-policy-delete",
         "summary": "Delete a storage policy",
-        "description": "Deletes the storage policy {policyId} of the connection {id}; 404 when it belongs to another connection. Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
+        "description": "Deletes the storage policy {policyId} of the connection {id}; 404 when it belongs to another connection. Needs admin.settings.vdcs. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write` or `vdcs:policies`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:policies"
         ],
         "parameters": [
           {
@@ -52837,7 +53125,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "vdcs:write"
+                        "vdcs:write",
+                        "vdcs:policies"
                       ],
                       "route": "/api/v1/admin/connections/{id}/storage-policies/{policyId}"
                     }
@@ -52891,12 +53180,13 @@
       "post": {
         "operationId": "evpn-zone-member-add",
         "summary": "Extend a shared EVPN zone to a cluster",
-        "description": "Adds the cluster `connectionId` to the zone {id}, with its EVPN controller, and applies the SDN configuration there. Answers 201. Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
+        "description": "Adds the cluster `connectionId` to the zone {id}, with its EVPN controller, and applies the SDN configuration there. Answers 201. Needs admin.settings.vdcs. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write` or `vdcs:evpn`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:evpn"
         ],
         "parameters": [
           {
@@ -53108,7 +53398,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "vdcs:write"
+                        "vdcs:write",
+                        "vdcs:evpn"
                       ],
                       "route": "/api/v1/admin/evpn-zones/{id}/members"
                     }
@@ -53149,12 +53440,13 @@
       "delete": {
         "operationId": "evpn-zone-member-remove",
         "summary": "Detach a cluster from a shared EVPN zone",
-        "description": "Removes the cluster `connectionId` from the zone {id}; refused while the zone still holds networks there. Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
+        "description": "Removes the cluster `connectionId` from the zone {id}; refused while the zone still holds networks there. Needs admin.settings.vdcs. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write` or `vdcs:evpn`",
         "tags": [
           "vDCs"
         ],
         "x-required-scopes": [
-          "vdcs:write"
+          "vdcs:write",
+          "vdcs:evpn"
         ],
         "parameters": [
           {
@@ -53325,7 +53617,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "vdcs:write"
+                        "vdcs:write",
+                        "vdcs:evpn"
                       ],
                       "route": "/api/v1/admin/evpn-zones/{id}/members"
                     }
@@ -53520,13 +53813,15 @@
       "get": {
         "operationId": "service-accounts-list",
         "summary": "Service accounts",
-        "description": "The service accounts with their tenant, roles, number of tokens and last use. Needs admin.apitokens.view (scope identity:read or identity:write). The provider tenant reaches every tenant's service accounts, another tenant its own; another tenant's account answers 404.\n\nRequired scope: `identity:read` or `identity:write`",
+        "description": "The service accounts with their tenant, roles, number of tokens and last use. Needs admin.apitokens.view. The provider tenant reaches every tenant's service accounts, another tenant its own; another tenant's account answers 404.\n\nRequired scope: `identity:read` or `identity:write` or `identity:accounts` or `identity:tokens`",
         "tags": [
           "Identity"
         ],
         "x-required-scopes": [
           "identity:read",
-          "identity:write"
+          "identity:write",
+          "identity:accounts",
+          "identity:tokens"
         ],
         "parameters": [],
         "responses": {
@@ -53664,7 +53959,9 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "identity:read",
-                    "identity:write"
+                    "identity:write",
+                    "identity:accounts",
+                    "identity:tokens"
                   ],
                   "route": "/api/v1/service-accounts"
                 }
@@ -53698,12 +53995,13 @@
       "post": {
         "operationId": "service-account-create",
         "summary": "Create a service account",
-        "description": "Creates a service account: an identity with no password and no interactive login that only authenticates with its API tokens. It holds no role until one is assigned (POST /api/v1/rbac/assignments with its id as `user_id`, scope rbac:write). Answers 201; 409 when the name is taken in the tenant. Needs admin.apitokens (scope identity:write). The provider tenant reaches every tenant's service accounts, another tenant its own. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write`",
+        "description": "Creates a service account: an identity with no password and no interactive login that only authenticates with its API tokens. It holds no role until one is assigned (POST /api/v1/rbac/assignments with its id as `user_id`, scope rbac:assign). Answers 201; 409 when the name is taken in the tenant. Needs admin.apitokens. The provider tenant reaches every tenant's service accounts, another tenant its own. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write` or `identity:accounts`",
         "tags": [
           "Identity"
         ],
         "x-required-scopes": [
-          "identity:write"
+          "identity:write",
+          "identity:accounts"
         ],
         "parameters": [],
         "requestBody": {
@@ -53867,7 +54165,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "identity:write"
+                        "identity:write",
+                        "identity:accounts"
                       ],
                       "route": "/api/v1/service-accounts"
                     }
@@ -53910,13 +54209,15 @@
       "get": {
         "operationId": "service-account-get",
         "summary": "Service account",
-        "description": "The service account {id}. Needs admin.apitokens.view (scope identity:read or identity:write). The provider tenant reaches every tenant's service accounts, another tenant its own; another tenant's account answers 404.\n\nRequired scope: `identity:read` or `identity:write`",
+        "description": "The service account {id}. Needs admin.apitokens.view. The provider tenant reaches every tenant's service accounts, another tenant its own; another tenant's account answers 404.\n\nRequired scope: `identity:read` or `identity:write` or `identity:accounts` or `identity:tokens`",
         "tags": [
           "Identity"
         ],
         "x-required-scopes": [
           "identity:read",
-          "identity:write"
+          "identity:write",
+          "identity:accounts",
+          "identity:tokens"
         ],
         "parameters": [
           {
@@ -54061,7 +54362,9 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "identity:read",
-                    "identity:write"
+                    "identity:write",
+                    "identity:accounts",
+                    "identity:tokens"
                   ],
                   "route": "/api/v1/service-accounts/{id}"
                 }
@@ -54095,12 +54398,13 @@
       "patch": {
         "operationId": "service-account-update",
         "summary": "Update a service account",
-        "description": "Changes the name, the description or the enabled state of the service account {id}. A disabled account's tokens are refused at once. A token cannot change the account it acts as (403). Needs admin.apitokens (scope identity:write). The provider tenant reaches every tenant's service accounts, another tenant its own. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write`",
+        "description": "Changes the name, the description or the enabled state of the service account {id}. A disabled account's tokens are refused at once. A token cannot change the account it acts as (403). Needs admin.apitokens. The provider tenant reaches every tenant's service accounts, another tenant its own. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write` or `identity:accounts`",
         "tags": [
           "Identity"
         ],
         "x-required-scopes": [
-          "identity:write"
+          "identity:write",
+          "identity:accounts"
         ],
         "parameters": [
           {
@@ -54274,7 +54578,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "identity:write"
+                        "identity:write",
+                        "identity:accounts"
                       ],
                       "route": "/api/v1/service-accounts/{id}"
                     }
@@ -54315,12 +54620,13 @@
       "delete": {
         "operationId": "service-account-delete",
         "summary": "Delete a service account",
-        "description": "Deletes the service account {id} with its tokens and role assignments. A token cannot delete the account it acts as (403). Needs admin.apitokens (scope identity:write). The provider tenant reaches every tenant's service accounts, another tenant its own. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write`",
+        "description": "Deletes the service account {id} with its tokens and role assignments. A token cannot delete the account it acts as (403). Needs admin.apitokens. The provider tenant reaches every tenant's service accounts, another tenant its own. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write` or `identity:accounts`",
         "tags": [
           "Identity"
         ],
         "x-required-scopes": [
-          "identity:write"
+          "identity:write",
+          "identity:accounts"
         ],
         "parameters": [
           {
@@ -54402,7 +54708,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "identity:write"
+                        "identity:write",
+                        "identity:accounts"
                       ],
                       "route": "/api/v1/service-accounts/{id}"
                     }
@@ -54445,13 +54752,15 @@
       "get": {
         "operationId": "service-account-tokens-list",
         "summary": "Tokens of a service account",
-        "description": "The API tokens of the service account {id}, never their secret. Needs admin.apitokens.view (scope identity:read or identity:write). The provider tenant reaches every tenant's service accounts, another tenant its own; another tenant's account answers 404.\n\nRequired scope: `identity:read` or `identity:write`",
+        "description": "The API tokens of the service account {id}, never their secret. Needs admin.apitokens.view. The provider tenant reaches every tenant's service accounts, another tenant its own; another tenant's account answers 404.\n\nRequired scope: `identity:read` or `identity:write` or `identity:accounts` or `identity:tokens`",
         "tags": [
           "Identity"
         ],
         "x-required-scopes": [
           "identity:read",
-          "identity:write"
+          "identity:write",
+          "identity:accounts",
+          "identity:tokens"
         ],
         "parameters": [
           {
@@ -54593,7 +54902,9 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "identity:read",
-                    "identity:write"
+                    "identity:write",
+                    "identity:accounts",
+                    "identity:tokens"
                   ],
                   "route": "/api/v1/service-accounts/{id}/tokens"
                 }
@@ -54627,12 +54938,13 @@
       "post": {
         "operationId": "service-account-token-create",
         "summary": "Create a token for a service account",
-        "description": "Creates an API token acting as the service account {id}: on every call it is bound by the account's roles, never by its creator's, and it stops when the account is disabled or deleted. The secret is returned once. Refused when the account is disabled (409), when it does not hold one of the scopes (400), when the caller could not grant one (403), and, for a token, when it does not carry one itself (403). Needs admin.apitokens (scope identity:write). The provider tenant reaches every tenant's service accounts, another tenant its own. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write`",
+        "description": "Creates an API token acting as the service account {id}: on every call it is bound by the account's roles, never by its creator's, and it stops when the account is disabled or deleted. The secret is returned once. Refused when the account is disabled (409), when it does not hold one of the scopes (400), when the caller could not grant one (403), and, for a token, when it does not carry one itself (403). Needs admin.apitokens. The provider tenant reaches every tenant's service accounts, another tenant its own. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write` or `identity:tokens`",
         "tags": [
           "Identity"
         ],
         "x-required-scopes": [
-          "identity:write"
+          "identity:write",
+          "identity:tokens"
         ],
         "parameters": [
           {
@@ -54833,7 +55145,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "identity:write"
+                        "identity:write",
+                        "identity:tokens"
                       ],
                       "route": "/api/v1/service-accounts/{id}/tokens"
                     }
@@ -54876,12 +55189,13 @@
       "delete": {
         "operationId": "service-account-token-delete",
         "summary": "Revoke a token of a service account",
-        "description": "Deletes the token {tokenId} of the service account {id}; 404 when it belongs to another account. Needs admin.apitokens (scope identity:write). The provider tenant reaches every tenant's service accounts, another tenant its own. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write`",
+        "description": "Deletes the token {tokenId} of the service account {id}; 404 when it belongs to another account. Needs admin.apitokens. The provider tenant reaches every tenant's service accounts, another tenant its own. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write` or `identity:tokens`",
         "tags": [
           "Identity"
         ],
         "x-required-scopes": [
-          "identity:write"
+          "identity:write",
+          "identity:tokens"
         ],
         "parameters": [
           {
@@ -54972,7 +55286,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "identity:write"
+                        "identity:write",
+                        "identity:tokens"
                       ],
                       "route": "/api/v1/service-accounts/{id}/tokens/{tokenId}"
                     }
@@ -55015,12 +55330,13 @@
       "post": {
         "operationId": "service-account-token-rotate",
         "summary": "Rotate a token of a service account",
-        "description": "Gives the token {tokenId} of the service account {id} a new secret, returned once: its id, name, scopes, connections, expiry and rate limits stay, and the old secret stops authenticating at once. Follows the rules of creation: refused when the account is disabled (409), when it no longer holds one of the token's scopes (400), when the caller could not grant one (403), and, for a token, when it does not carry one itself (403). A token may rotate itself. Needs admin.apitokens (scope identity:write). The provider tenant reaches every tenant's service accounts, another tenant its own. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write`",
+        "description": "Gives the token {tokenId} of the service account {id} a new secret, returned once: its id, name, scopes, connections, expiry and rate limits stay, and the old secret stops authenticating at once. Follows the rules of creation: refused when the account is disabled (409), when it no longer holds one of the token's scopes (400), when the caller could not grant one (403), and, for a token, when it does not carry one itself (403). A token may rotate itself. Needs admin.apitokens. The provider tenant reaches every tenant's service accounts, another tenant its own. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write` or `identity:tokens`",
         "tags": [
           "Identity"
         ],
         "x-required-scopes": [
-          "identity:write"
+          "identity:write",
+          "identity:tokens"
         ],
         "parameters": [
           {
@@ -55178,7 +55494,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "identity:write"
+                        "identity:write",
+                        "identity:tokens"
                       ],
                       "route": "/api/v1/service-accounts/{id}/tokens/{tokenId}/rotate"
                     }
@@ -55221,13 +55538,14 @@
       "get": {
         "operationId": "tenant-oidc-connection-get",
         "summary": "OIDC connection of a tenant",
-        "description": "The OIDC connection of the customer tenant {tenantId}: issuer, client id, scopes, claims, default role, allowed domains and group mapping; `has_client_secret` says whether a secret is stored, never the secret. Needs admin.settings.view (scope identity:read or identity:write). Provider tenant only: another tenant's token gets 403; `default` (the provider IdP) answers 400.\n\nRequired scope: `identity:read` or `identity:write`",
+        "description": "The OIDC connection of the customer tenant {tenantId}: issuer, client id, scopes, claims, default role, allowed domains and group mapping; `has_client_secret` says whether a secret is stored, never the secret. Needs admin.settings.view. Provider tenant only: another tenant's token gets 403; `default` (the provider IdP) answers 400.\n\nRequired scope: `identity:read` or `identity:write` or `identity:idp`",
         "tags": [
           "Identity"
         ],
         "x-required-scopes": [
           "identity:read",
-          "identity:write"
+          "identity:write",
+          "identity:idp"
         ],
         "parameters": [
           {
@@ -55404,7 +55722,8 @@
                   "error": "Token holds none of the required scopes",
                   "requiredScopes": [
                     "identity:read",
-                    "identity:write"
+                    "identity:write",
+                    "identity:idp"
                   ],
                   "route": "/api/v1/auth/oidc/connections/{tenantId}"
                 }
@@ -55438,12 +55757,13 @@
       "put": {
         "operationId": "tenant-oidc-connection-update",
         "summary": "Configure the OIDC connection of a tenant",
-        "description": "Creates or replaces the OIDC connection of the customer tenant {tenantId}. An omitted `client_secret` keeps the stored one. The issuer is checked against private and internal addresses unless the provider trusts the tenant's endpoints. Needs admin.settings.identity (scope identity:write). Provider tenant only: another tenant's token gets 403; `default` (the provider IdP) answers 400. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write`",
+        "description": "Creates or replaces the OIDC connection of the customer tenant {tenantId}. An omitted `client_secret` keeps the stored one. The issuer is checked against private and internal addresses unless the provider trusts the tenant's endpoints. Needs admin.settings.identity. Provider tenant only: another tenant's token gets 403; `default` (the provider IdP) answers 400. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write` or `identity:idp`",
         "tags": [
           "Identity"
         ],
         "x-required-scopes": [
-          "identity:write"
+          "identity:write",
+          "identity:idp"
         ],
         "parameters": [
           {
@@ -55639,7 +55959,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "identity:write"
+                        "identity:write",
+                        "identity:idp"
                       ],
                       "route": "/api/v1/auth/oidc/connections/{tenantId}"
                     }
@@ -55680,12 +56001,13 @@
       "delete": {
         "operationId": "tenant-oidc-connection-delete",
         "summary": "Remove the OIDC connection of a tenant",
-        "description": "Removes the OIDC connection of the customer tenant {tenantId}; its users keep their accounts. Needs admin.settings.identity (scope identity:write). Provider tenant only: another tenant's token gets 403; `default` (the provider IdP) answers 400. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write`",
+        "description": "Removes the OIDC connection of the customer tenant {tenantId}; its users keep their accounts. Needs admin.settings.identity. Provider tenant only: another tenant's token gets 403; `default` (the provider IdP) answers 400. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write` or `identity:idp`",
         "tags": [
           "Identity"
         ],
         "x-required-scopes": [
-          "identity:write"
+          "identity:write",
+          "identity:idp"
         ],
         "parameters": [
           {
@@ -55759,7 +56081,8 @@
                     "value": {
                       "error": "Token holds none of the required scopes",
                       "requiredScopes": [
-                        "identity:write"
+                        "identity:write",
+                        "identity:idp"
                       ],
                       "route": "/api/v1/auth/oidc/connections/{tenantId}"
                     }

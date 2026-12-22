@@ -4941,6 +4941,71 @@
           "read": "Read",
           "write": "Write"
         },
+        "pickRights": "Pick the rights one by one",
+        "pickRightsOf": "Pick the rights of {domain}",
+        "rightsOf": "Write rights: {domain}",
+        "rightsCount": "{count} of {total}",
+        "rights": {
+          "vms": {
+            "power": "Power",
+            "write": "Create and edit",
+            "snapshot": "Snapshots",
+            "migrate": "Migrate",
+            "nic": "VLAN/MAC",
+            "delete": "Delete"
+          },
+          "backups": {
+            "write": "Backup jobs",
+            "restore": "Restore",
+            "delete": "Delete"
+          },
+          "storage": {
+            "upload": "Download files",
+            "config": "Configure",
+            "delete": "Delete content"
+          },
+          "ha": {
+            "write": "HA"
+          },
+          "pools": {
+            "write": "Pools"
+          },
+          "network": {
+            "write": "Network"
+          },
+          "firewall": {
+            "write": "Firewall"
+          },
+          "tenants": {
+            "manage": "Create and edit",
+            "members": "Members",
+            "delete": "Delete"
+          },
+          "vdcs": {
+            "manage": "vDCs and GPU quotas",
+            "evpn": "EVPN zones",
+            "policies": "Storage policies",
+            "delete": "Delete vDCs"
+          },
+          "rbac": {
+            "assign": "Assign",
+            "revoke": "Revoke"
+          },
+          "users": {
+            "create": "Create",
+            "update": "Edit",
+            "delete": "Delete"
+          },
+          "identity": {
+            "accounts": "Service accounts",
+            "tokens": "Tokens",
+            "idp": "IdP connection"
+          },
+          "k8s": {
+            "write": "Nodes and workloads",
+            "provision": "Deploy clusters"
+          }
+        },
         "domains": {
           "vms": "VMs and containers",
           "backups": "Backups",

@@ -5,6 +5,7 @@
 // CommonJS outside the bundle and has neither.
 
 import { createHash } from 'node:crypto'
+import { networkInterfaces } from 'node:os'
 
 import { keyringUnavailable, onKeyringAvailable } from '@/lib/crypto/keyring/state'
 import { parseCertificate } from '@/lib/tls/pem'
@@ -40,6 +41,16 @@ type Material = NonNullable<Awaited<ReturnType<typeof loadActiveMaterial>>>
 let temporary: Promise<Material> | undefined
 
 /**
+ * The addresses of this host, link-local ones aside: in high availability the
+ * recovery key is entered on a node address while the virtual IP is down.
+ */
+function hostAddresses(): string[] {
+  return Object.values(networkInterfaces()).flat()
+    .filter(i => i && !i.internal && !(i.family === 'IPv6' && /^fe80:/i.test(i.address)))
+    .map(i => i!.address)
+}
+
+/**
  * What the listener can serve. The stored certificate key is sealed with the
  * encryption keys: while they cannot be loaded (key-encrypting key lost or
  * unreachable), a temporary self-signed certificate, kept in memory only,
@@ -52,7 +63,8 @@ async function servableMaterial(): Promise<Material | null> {
     return loadActiveMaterial()
   }
   temporary ??= (async () => {
-    const { certPem, keyPem } = await generateSelfSigned({ ...defaultSelfSignedNames(), days: 30 })
+    const names = defaultSelfSignedNames()
+    const { certPem, keyPem } = await generateSelfSigned({ ...names, sanNames: [...names.sanNames, ...hostAddresses()], days: 30 })
     return { id: 'temporary', fingerprint: parseCertificate(certPem).fingerprint, certPem, chainPem: null, keyPem }
   })()
   const material = await temporary

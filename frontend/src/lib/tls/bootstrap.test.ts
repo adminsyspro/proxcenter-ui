@@ -26,6 +26,14 @@ const keyring = vi.hoisted(() => {
 })
 vi.mock('@/lib/crypto/keyring/state', () => keyring)
 
+// The interfaces of the host (network_mode: host in high availability).
+const IFACES = vi.hoisted(() => ({
+  lo: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
+  eth0: [{ address: '10.42.0.41', family: 'IPv4', internal: false }, { address: 'fe80::1', family: 'IPv6', internal: false, scopeid: 2 }, { address: '2001:db8::41', family: 'IPv6', internal: false, scopeid: 0 }],
+}))
+vi.mock('node:os', async importOriginal => ({ ...(await importOriginal<typeof import('node:os')>()), networkInterfaces: () => IFACES }))
+
+import { parseCertificate } from '@/lib/tls/pem'
 import { DEFAULT_TLS_SETTINGS } from '@/lib/tls/schema'
 import { applyActiveCertificate, startTlsListener } from '@/lib/tls/bootstrap'
 
@@ -310,6 +318,17 @@ describe('while the encryption keys are unavailable', () => {
     const served = controller.start.mock.calls[0][0] as { fingerprint: string }
     expect(warn.mock.calls.flat().join(' ')).toContain(served.fingerprint)
     warn.mockRestore()
+  })
+
+  // Found in the lab test of roadmap#311: in high availability the recovery
+  // key is entered on a node address, which the certificate did not name.
+  it('names the addresses of this host, link-local ones aside', async () => {
+    keyring.keyringUnavailable.mockReturnValue(true)
+    await applyActiveCertificate()
+    const served = controller.start.mock.calls[0][0] as { certPem: string }
+    const { sanNames } = parseCertificate(served.certPem)
+    expect(sanNames).toEqual(expect.arrayContaining(['10.42.0.41', '2001:DB8:0:0:0:0:0:41', 'localhost']))
+    expect(sanNames.join(' ')).not.toMatch(/fe80/i)
   })
 
   it('swaps it for the stored certificate once the keys are back', async () => {

@@ -1,47 +1,40 @@
-// TRANSPORT BACKEND NOTE (Task 1 spike finding, pinned for the whole k8s effort):
+// TRANSPORT BACKEND NOTE
 //
-// The pinned client @kubernetes/client-node@1.4.0 is NODE-FETCH (v2) based, not
-// undici / native fetch. Its dependencies include "node-fetch": "^2.7.0", and
-// every request module (config.js, health.js, log.js, metrics.js, watch.js)
-// does `import fetch from 'node-fetch'`. For HTTPS clusters the client builds a
-// Node `https.Agent` (config.js -> createAgent) carrying ca/cert/key/servername/
-// rejectUnauthorized, and passes it to node-fetch as the `agent` request option.
+// @kubernetes/client-node 2.x sends through two transports, and the guard has
+// to sit on both:
+//   - UNDICI `fetch` with a Dispatcher: the generated API clients,
+//     KubernetesObjectApi, Metrics, Watch, Log and Health. A Node https.Agent
+//     is ignored there, and a request without a dispatcher goes out through
+//     the process-wide one, which has no guard. -> buildGuardedDispatcher
+//   - Node `https` with an https.Agent: whatever goes through
+//     KubeConfig.applyToHTTPSOptions (serviceProxy.ts, nodeProbe.ts, and the
+//     library's own WebSocket handler for exec, attach and port-forward), plus
+//     our own `ws` and `https` callers. -> buildGuardedTransport
 //
-// THEREFORE the correct injection mechanism is a Node `https.Agent` carrying the
-// TLS options (cluster CA / client cert / servername / rejectUnauthorized) PLUS
-// two SSRF chokepoints on the SAME real dial:
-//   - a custom `lookup` that resolves the host, rejects blocked IPs, and pins
-//     the validated address (fires for HOSTNAME targets), and
-//   - a custom `createConnection` that validates LITERAL-IP targets, because
+// Both apply one policy, on the real dial:
+//   - a `lookup` that resolves the host, rejects blocked IPs, and hands back
+//     the addresses it validated (fires for HOSTNAME targets), and
+//   - a check of the target before the socket is made (dialRefusal), because
 //     node bypasses `lookup` entirely when the host is already an IP (a very
-//     common k8s API server form, e.g. https://10.0.0.1:6443). This gap was
-//     caught by the HARD GATE block test: a lookup-only guard let literal IPs
-//     dial straight through.
-// We return `{ agent }`. (Were the backend undici/native fetch, a Node https.Agent would
-// be ignored and we would instead return `{ dispatcher }` built from an
-// undici.Agent with a guarded `connect`; that branch is intentionally absent
-// because the pinned client does not use it. Re-verify this note if the client
-// is upgraded past 1.4.0.)
+//     common k8s API server form, e.g. https://10.0.0.1:6443).
 //
-// RE-VERIFY ON UPGRADE: in addition to the fetch/dispatcher question above, also
-// re-verify the createAgent private-method injection point in client.ts. That
-// file monkey-patches `(kc as any).createAgent = () => agent` on each KubeConfig
-// instance so our guarded agent is returned instead of a vanilla https.Agent.
-// If a future version of @kubernetes/client-node renames, removes, or restructures
-// this method, the hasAgentSeam() guard in client.ts will catch it (returning
-// { ok: false } instead of building a client), but the injection approach may
-// need a replacement. Search client.ts for "createAgent" when bumping the dep.
+// RE-VERIFY ON UPGRADE: that no other transport appeared, and that the seams
+// client.ts overrides (createAgent, createDispatcher) are still the ones the
+// requests go through. 1.x -> 2.x kept createAgent while moving the API calls
+// off it: a seam that still exists proves nothing by itself, which is why
+// client.ts also checks what each request was handed.
 //
-// ENCODING: buildGuardedTransport takes caData/certData/keyData as RAW PEM and
-// hands them straight to the https.Agent (Node TLS accepts raw PEM). Note for
-// Task 6: the client's own KubeConfig loader (bufferFromFileOrString) decodes
-// Cluster.caData / User.certData / User.keyData as BASE64, so anything fed
-// through KubeConfig.loadFromOptions must be base64, not raw PEM.
+// ENCODING: both builders take caData/certData/keyData as RAW PEM and hand
+// them straight to Node TLS. The client's own KubeConfig loader
+// (bufferFromFileOrString) decodes Cluster.caData / User.certData /
+// User.keyData as BASE64, so anything fed through KubeConfig.loadFromOptions
+// must be base64, not raw PEM.
 
 import * as http from 'node:http'
 import * as https from 'node:https'
 import * as dns from 'node:dns'
 import * as net from 'node:net'
+import { Agent, buildConnector, type Dispatcher } from 'undici'
 
 // --- SSRF IP policy -----------------------------------------------------------
 
@@ -176,11 +169,44 @@ export interface GuardedTransportOptions {
 }
 
 export interface GuardedTransport {
-  dispatcher?: unknown
   agent?: unknown
 }
 
-// Build the guarded DNS lookup forwarded to the https.Agent socket connect.
+/** TEST-ONLY flag, read through a cast so that it does not appear on the production type. */
+const loopbackAllowed = (opts: GuardedTransportOptions): boolean | undefined =>
+  (opts as { allowLoopbackForTest?: boolean }).allowLoopbackForTest
+
+/**
+ * Why a target must not be dialed, or null. Runs before any socket is made:
+ * node bypasses the `lookup` hook for literal IPs, so without this a blocked
+ * literal IP (https://127.0.0.1:.../ or a metadata endpoint) would dial
+ * straight through.
+ */
+function dialRefusal(opts: GuardedTransportOptions, target: { host?: string; port?: number | string | null }): string | null {
+  const host = target.host ?? ''
+  if (opts.pin && (host.toLowerCase() !== opts.pin.host.toLowerCase() || Number(target.port || 443) !== opts.pin.port)) {
+    return 'SSRF guard: refusing to dial another server than the cluster\'s own'
+  }
+  if (net.isIP(host) !== 0 && ((!loopbackAllowed(opts) && isBlockedIp(normalizeIp(host))) || opts.blockAlso?.(normalizeIp(host)))) {
+    return `SSRF guard: refusing to dial blocked IP ${host}`
+  }
+  return null
+}
+
+/** The guarded lookup and the TLS options both transports dial with. */
+function guardedTlsOptions(opts: GuardedTransportOptions): https.AgentOptions {
+  return {
+    lookup: makeGuardedLookup(loopbackAllowed(opts), opts.blockAlso),
+    // TLS verification is on; only insecure mode turns it off.
+    rejectUnauthorized: !opts.insecure,
+    ...(opts.caData ? { ca: opts.caData } : {}),
+    ...(opts.certData ? { cert: opts.certData } : {}),
+    ...(opts.keyData ? { key: opts.keyData } : {}),
+    ...(opts.serverName ? { servername: opts.serverName } : {}),
+  }
+}
+
+// Build the guarded DNS lookup both transports connect with.
 // It resolves the host, blocks any resolved IP that the policy rejects, and
 // pins the first allowed address so the TLS dial targets exactly what we
 // validated. servername is still the original host, so SNI / cert verification
@@ -230,57 +256,61 @@ function makeGuardedLookup(allowLoopbackForTest?: boolean, blockAlso?: (ip: stri
 }
 
 export function buildGuardedTransport(opts: GuardedTransportOptions): GuardedTransport {
-  // TEST-ONLY flag: read via internal cast so it does not appear on the
-  // production type. Production callers cannot set it; test code widens the
-  // type explicitly before passing it.
-  const allowLoopbackForTest = (opts as { allowLoopbackForTest?: boolean }).allowLoopbackForTest
-  const agentOptions: https.AgentOptions = {
-    // The guarded lookup fires for HOSTNAME targets: it resolves, blocks any
-    // rejected IP, and pins the validated address. node SKIPS lookup when the
-    // host is already a literal IP (a very common k8s API server form, e.g.
-    // https://10.0.0.1:6443), so literal IPs are guarded in createConnection
-    // below. Together they cover both cases on the real dial.
-    lookup: makeGuardedLookup(allowLoopbackForTest, opts.blockAlso),
-    // rejectUnauthorized defaults to true (TLS verification on); only insecure
-    // mode turns it off.
-    rejectUnauthorized: opts.insecure ? false : true,
-  }
-  if (opts.caData) agentOptions.ca = opts.caData
-  if (opts.certData) agentOptions.cert = opts.certData
-  if (opts.keyData) agentOptions.key = opts.keyData
-  if (opts.serverName) agentOptions.servername = opts.serverName
+  const agent = new https.Agent(guardedTlsOptions(opts))
 
-  const agent = new https.Agent(agentOptions)
-
-  // Fail-close literal-IP targets before the socket is created. node bypasses
-  // the `lookup` hook for literal IPs, so without this a blocked literal IP
-  // (e.g. https://127.0.0.1:.../ or a metadata endpoint) would dial straight
-  // through. We validate, then delegate to the stock https.Agent connector so
-  // TLS options (ca/cert/key/servername/rejectUnauthorized) still apply.
+  // Validate, then delegate to the stock https.Agent connector so TLS options
+  // (ca/cert/key/servername/rejectUnauthorized) still apply.
   const baseCreateConnection = (agent as any).createConnection?.bind(agent)
   ;(agent as any).createConnection = function guardedCreateConnection(
     options: any,
     cb: (err: Error | null, socket?: net.Socket) => void,
   ) {
-    const host: string = options?.host ?? options?.hostname ?? ''
-    const refuse = (message: string) => {
-      const err = new Error(message)
+    const refusal = dialRefusal(opts, { host: options?.host ?? options?.hostname, port: options?.port })
+    if (refusal) {
+      const err = new Error(refusal)
       if (typeof cb === 'function') {
         cb(err)
         return undefined
       }
       throw err
     }
-    if (opts.pin && (host.toLowerCase() !== opts.pin.host.toLowerCase() || Number(options?.port ?? 443) !== opts.pin.port)) {
-      return refuse('SSRF guard: refusing to dial another server than the cluster\'s own')
-    }
-    if (net.isIP(host) !== 0 && ((!allowLoopbackForTest && isBlockedIp(normalizeIp(host))) || opts.blockAlso?.(normalizeIp(host)))) {
-      return refuse(`SSRF guard: refusing to dial blocked IP ${host}`)
-    }
     return baseCreateConnection(options, cb)
   }
 
   return { agent }
+}
+
+/**
+ * The undici twin of buildGuardedTransport, for what the client library sends
+ * through `fetch`: the same policy and TLS options, on undici's own dial.
+ * undici wraps a refusal in `TypeError: fetch failed`; the guard's message is
+ * its `cause`.
+ */
+export function buildGuardedDispatcher(opts: GuardedTransportOptions): Dispatcher {
+  const connect = buildConnector({
+    ...(guardedTlsOptions(opts) as buildConnector.BuildOptions),
+    // undici 8 negotiates HTTP/2 through ALPN by default; the API servers were
+    // only ever spoken to over HTTP/1.1 (see lib/http/insecure-fetch.ts).
+    allowH2: false,
+    // The client library's own value: 60s, undici's default, races with the
+    // idle timeout of cloud load balancers.
+    keepAliveInitialDelay: 30_000,
+  })
+  return new Agent({
+    allowH2: false,
+    connect: (target, callback) => {
+      const refusal = target.protocol === 'https:'
+        ? dialRefusal(opts, { host: target.hostname.replace(/^\[|\]$/g, ''), port: target.port })
+        // https.Agent refuses a redirect to http by itself; undici would follow it in the clear.
+        : 'SSRF guard: refusing to dial without TLS'
+      if (refusal) {
+        queueMicrotask(() => callback(new Error(refusal), null))
+        return
+      }
+      // undici names the URL's host here, which would win over the cluster's tls-server-name.
+      connect(opts.serverName ? { ...target, servername: opts.serverName } : target, callback)
+    },
+  })
 }
 
 /**

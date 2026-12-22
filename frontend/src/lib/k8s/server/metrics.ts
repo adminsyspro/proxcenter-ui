@@ -1,12 +1,13 @@
-// Step 1: How to call metrics.k8s.io with @kubernetes/client-node@1.x
+// Step 1: How to call metrics.k8s.io with @kubernetes/client-node@2.x
 //
 // The library ships a `Metrics` class (dist/metrics.js) that wraps the
 // raw aggregated-API endpoint: GET /apis/metrics.k8s.io/v1beta1/nodes.
-// It accepts the KubeConfig instance and calls config.applyToFetchOptions()
-// internally, which in turn calls this.createAgent() - the very same method
-// we monkey-patch in buildKubeClient to inject our guarded SSRF-blocking
-// transport. So passing `built.kc` to `new Metrics(built.kc)` is sufficient;
-// no separate agent injection is needed.
+// It accepts the KubeConfig instance and calls
+// config.applySecurityAuthentication() internally, which in turn calls
+// this.createDispatcher() - the very same method we override in
+// buildKubeClient to inject our guarded SSRF-blocking transport. So passing
+// `built.kc` to `new Metrics(built.kc)` is sufficient; no separate transport
+// injection is needed.
 //
 // `Metrics.getNodeMetrics()` returns a NodeMetricsList where each item has:
 //   item.metadata.name      - node name
@@ -19,8 +20,7 @@
 // numbers are whole cores (multiply by 1000). Memory strings use SI/IEC
 // suffixes (Ki, Mi, Gi, Ti, Pi, Ei, k, M, G, T, P, E).
 
-import { Metrics } from '@kubernetes/client-node'
-import { CoreV1Api } from '@kubernetes/client-node'
+import { CoreV1Api, Metrics } from '@kubernetes/client-node'
 import type { NodeMetricsResult, NodeUtilization, PodMetricsResult, PodUtilization } from '../types'
 import { pct } from '../metrics'
 import type { K8sErrorCode } from './errors'

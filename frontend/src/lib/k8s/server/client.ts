@@ -333,11 +333,13 @@ export function buildImpersonatingKubeClient(input: BuildKubeClientInput, as: Im
   return guardedKubeConfig(input, ({ agent, dispatcher }) => {
     const addRequest = (agent as { addRequest?: unknown } | null)?.addRequest
     if (typeof addRequest !== 'function') return 'k8s client impersonation seam unavailable'
-    ;(agent as unknown as { addRequest: unknown }).addRequest = function impersonatedAddRequest(this: unknown, req: ClientRequest, ...rest: unknown[]) {
-      req.setHeader('Impersonate-User', user)
-      req.setHeader('Impersonate-Group', groups)
-      return addRequest.call(this, req, ...rest)
-    }
+    Object.assign(agent, {
+      addRequest(this: unknown, req: ClientRequest, ...rest: unknown[]) {
+        req.setHeader('Impersonate-User', user)
+        req.setHeader('Impersonate-Group', groups)
+        return addRequest.call(this, req, ...rest)
+      },
+    })
     const impersonate: Dispatcher.DispatcherComposeInterceptor = dispatch => (opts, handler) =>
       dispatch({ ...opts, headers: impersonatedHeaders(opts.headers, user, groups) }, handler)
     return { agent, dispatcher: dispatcher.compose(impersonate) }

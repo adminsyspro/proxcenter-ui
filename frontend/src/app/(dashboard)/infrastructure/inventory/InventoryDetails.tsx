@@ -816,7 +816,7 @@ export default function InventoryDetails({
     setEditOptionSaving(true)
 
     try {
-      const body = optionSaveBody(editOptionDialog.key, editOptionValue)
+      const body = optionSaveBody(editOptionDialog.key, editOptionValue, editOptionDialog.value)
       
       const res = await fetch(
         `/api/v1/connections/${encodeURIComponent(connId)}/guests/${type}/${encodeURIComponent(node)}/${encodeURIComponent(vmid)}/config`,
@@ -837,6 +837,10 @@ export default function InventoryDetails({
       const payload = await fetchDetails(selection)
 
       setData(payload)
+      if (editOptionDialog.key === 'tags') {
+        setLocalTags(payload?.tags || [])
+        onVmTagsChange?.(connId, vmid, payload?.tags || [])
+      }
       setEditOptionDialog(null)
     } catch (e: any) {
       console.error('Error saving option:', e)
@@ -845,7 +849,7 @@ export default function InventoryDetails({
     } finally {
       setEditOptionSaving(false)
     }
-  }, [editOptionDialog, editOptionValue, selection])
+  }, [editOptionDialog, editOptionValue, selection, onVmTagsChange])
 
   const { favorites, toggleFavorite } = useFavorites({ propFavorites, propToggleFavorite })
 

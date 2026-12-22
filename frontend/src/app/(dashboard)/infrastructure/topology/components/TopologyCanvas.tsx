@@ -11,9 +11,10 @@ import {
   type NodeMouseHandler,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { Box, CircularProgress, Typography } from '@mui/material'
+import { Box, CircularProgress, Typography, useTheme } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
+import { flowTheme } from '@/lib/flow/canvas'
 import { ClusterNode } from './nodes/ClusterNode'
 import { HostNode } from './nodes/HostNode'
 import { VmNode } from './nodes/VmNode'
@@ -46,13 +47,14 @@ interface TopologyCanvasProps {
 
 export default function TopologyCanvas({ nodes, edges, isLoading, onNodeSelect }: TopologyCanvasProps) {
   const t = useTranslations('topology')
+  const theme = useTheme()
   const { fitView } = useReactFlow()
 
   // Fit view when nodes change — zoom to a comfortable level for large infras
   useEffect(() => {
     if (nodes.length > 0) {
       const timer = setTimeout(() => {
-        void fitView({ padding: 0.15, duration: 300, maxZoom: 1 })
+        void fitView({ padding: '6.52%', duration: 300, maxZoom: 1 })
       }, 100)
 
       return () => clearTimeout(timer)
@@ -121,10 +123,12 @@ export default function TopologyCanvas({ nodes, edges, isLoading, onNodeSelect }
       onPaneClick={onPaneClick}
       defaultEdgeOptions={defaultEdgeOptions}
       fitView
-      fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
+      fitViewOptions={{ padding: '6.52%', maxZoom: 1 }}
       minZoom={0.05}
       maxZoom={2}
       proOptions={{ hideAttribution: true }}
+      elevateEdgesOnSelect={false}
+      {...flowTheme(theme.palette.mode)}
     >
       <Background gap={20} size={0} />
     </ReactFlow>

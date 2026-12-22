@@ -9,6 +9,7 @@ import { pveFetch } from "@/lib/proxmox/client"
 import { invalidateGuestDiskTotal } from "@/lib/inventory/guestDiskTotals"
 import { writeGuestConfig, type GuestConfigWriteResult } from "@/lib/proxmox/guestConfigWrite"
 import { mergeMemoryProperty } from "@/lib/proxmox/memoryProperty"
+import { mergeTagChange } from "@/lib/proxmox/tagAccess"
 import { enforceGuestTagAccess } from "@/lib/proxmox/tagAccessServer"
 import { isVmConfigNotFoundError, locateVmOrMissing, type GuestType } from "@/lib/proxmox/locateVm"
 import { getConnectionById } from "@/lib/connections/getConnection"
@@ -253,6 +254,7 @@ async function putHandler(
     }
 
     const requestedDigest = body.digest
+    const baseTags = body.baseTags
     const conn = await getConnectionById(id)
     const tenantId = await getCurrentTenantId()
     const scopeDenied = await checkTenantGuestScope(tenantId, conn, id, type, node, vmid)
@@ -274,6 +276,23 @@ async function putHandler(
     // delete/revert in the one spelling every check below reads (#1539).
     const listError = normalizeConfigIdLists(body)
     if (listError) return NextResponse.json({ error: listError }, { status: 400 })
+    // Tags sent with the list the editor was showing: apply what the user
+    // changed to the tags the guest has now, not the whole list (#1630).
+    let mergedTags: string[] | undefined
+    if (baseTags !== undefined) {
+      const deleted = typeof body.delete === 'string' ? body.delete.split(',') : []
+      if (typeof baseTags !== 'string' || typeof body.tags !== 'string' || deleted.includes('tags')) {
+        return NextResponse.json({ error: 'baseTags must be a tag list sent with tags' }, { status: 400 })
+      }
+      mergedTags = mergeTagChange(currentConfig?.tags, baseTags, body.tags)
+      if (mergedTags.length > 0) {
+        body.tags = mergedTags.join(';')
+      } else {
+        // PVE ignores an empty string: the last tag goes by deleting the key.
+        delete body.tags
+        body.delete = [...deleted, 'tags'].join(',')
+      }
+    }
     // Secure notes (#1596): the description checked below is the one written.
     const descriptionError = descriptionProblem(body)
     if (descriptionError) return NextResponse.json({ error: descriptionError }, { status: 400 })
@@ -500,7 +519,7 @@ async function putHandler(
     // Construire les données à envoyer à Proxmox
     const formData = new URLSearchParams()
     // Bind the authorization comparison to the exact PVE config generation.
-    if (hasNicMutation(body) && currentConfig.digest) formData.set('digest', String(currentConfig.digest))
+    if ((hasNicMutation(body) || mergedTags) && currentConfig?.digest) formData.set('digest', String(currentConfig.digest))
     
     for (const [key, value] of Object.entries(body)) {
       // body was already prefiltered to isForwardedConfigKey above; this
@@ -582,6 +601,11 @@ async function putHandler(
       if (ipamRollback) {
         try { await ipamRollback() } catch { /* tolerate */ }
       }
+      // The config moved between our read and the write (the digest sent with
+      // merged tags): nothing was written, the caller can try again.
+      if (mergedTags && /checksum mismatch/i.test(err instanceof Error ? err.message : String(err))) {
+        return NextResponse.json({ error: 'VM configuration changed; reload before saving' }, { status: 409 })
+      }
       throw err
     }
 
@@ -604,12 +628,12 @@ async function putHandler(
     // the UPID so it keeps following it instead of reporting a failed save.
     if (write.state === "running") {
       return NextResponse.json(
-        { data: write.upid, success: true, pending: true, upid: write.upid, node: write.node },
+        { data: write.upid, success: true, pending: true, upid: write.upid, node: write.node, tags: mergedTags },
         { status: 202 },
       )
     }
 
-    return NextResponse.json({ data: write.upid, success: true })
+    return NextResponse.json({ data: write.upid, success: true, tags: mergedTags })
   } catch (e: any) {
     if (e instanceof NicConfigError) return NextResponse.json({ error: e.message }, { status: 400 })
     const excluded = licenseExcludedResponse(e)

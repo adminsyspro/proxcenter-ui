@@ -180,7 +180,11 @@ export function passthroughLabel(kind: 'USB' | 'PCI', value: string): string {
  * clearing every toggle of a container is expressed by deleting the key,
  * as the PVE UI does (#566).
  */
-export function optionSaveBody(key: string, value: unknown): Record<string, unknown> {
+export function optionSaveBody(key: string, value: unknown, initial?: unknown): Record<string, unknown> {
+  // The list the dialog opened on goes along, so the route applies the edit to
+  // the tags the guest has now (#1630).
+  if (key === 'tags') return { tags: value ?? '', baseTags: initial ?? '' }
+
   // An emptied value clears the key: PVE then falls back to its default.
   if ((key === 'features' || key === 'vmstatestorage') && !value) return { delete: key }
 
@@ -239,14 +243,14 @@ return TAG_PALETTE[idx]
  * Proxmox accepts tags matching `[A-Za-z0-9_][A-Za-z0-9_+.-]*`, so we keep
  * '.' and '+' (alongside '-' and '_'). That lets users store values such as
  * IP addresses (e.g. "192.168.1.50") as tags, matching what PDM allows.
- * We lowercase because PVE's default tag-style is case-insensitive.
+ * We lowercase because PVE's default tag-style is case-insensitive;
+ * `keepCase` is for a datacenter whose tag-style is case-sensitive.
  */
-export function sanitizeTag(raw: string): string {
-  const cleaned = raw
+export function sanitizeTag(raw: string, keepCase = false): string {
+  const cleaned = (keepCase ? raw : raw.toLowerCase())
     .trim()
-    .toLowerCase()
     .replace(/\s+/g, '-')
-    .replace(/[^a-z0-9_+.-]/g, '')
+    .replace(/[^A-Za-z0-9_+.-]/g, '')
     .replace(/-{2,}/g, '-')
 
   // Trim leading/trailing '.' and '-' so the tag starts/ends on an
@@ -268,8 +272,8 @@ export function sanitizeTag(raw: string): string {
  * it keeps whitespace (hyphenated only on save) but rejects characters that
  * are not valid in a Proxmox tag.
  */
-export function filterTagInput(raw: string): string {
-  return raw.toLowerCase().replace(/[^a-z0-9_+.\s-]/g, '')
+export function filterTagInput(raw: string, keepCase = false): string {
+  return (keepCase ? raw : raw.toLowerCase()).replace(/[^A-Za-z0-9_+.\s-]/g, '')
 }
 
 /* ------------------------------------------------------------------ */

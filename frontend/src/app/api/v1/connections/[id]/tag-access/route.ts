@@ -34,6 +34,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
         // Registered tags matter to the UI only on guests it shows, so only
         // those already on a visible guest are named.
         lockedTags: policy.privileged ? [] : sorted([...policy.guestTags].filter(t => policy.registered.has(t))),
+        caseSensitive: policy.caseSensitive,
       },
     })
   } catch (e: any) {

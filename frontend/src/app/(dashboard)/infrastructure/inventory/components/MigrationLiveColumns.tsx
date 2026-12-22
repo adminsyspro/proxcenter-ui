@@ -126,7 +126,7 @@ function ThroughputPanel({ sessionKey, jobs }: Readonly<{ sessionKey: string; jo
         >
           {(Object.keys(THROUGHPUT_RANGES) as ThroughputRange[]).map(r => <ToggleButton key={r} value={r}>{r}</ToggleButton>)}
         </ToggleButtonGroup>
-        <Typography sx={{ ...captionSx, fontVariantNumeric: 'tabular-nums' }} color="text.secondary" data-testid="migration-live-throughput-figures">
+        <Typography sx={{ color: 'text.secondary', ...captionSx, fontVariantNumeric: 'tabular-nums' }} data-testid="migration-live-throughput-figures">
           {t('liveThroughputCurrent', { value: formatMBps(chart.currentBps) })}
           {' · '}
           {t('liveThroughputPeak', { value: formatMBps(chart.peakBps) })}
@@ -134,7 +134,7 @@ function ThroughputPanel({ sessionKey, jobs }: Readonly<{ sessionKey: string; jo
       </Box>
       {chart.rows.length < 2 ? (
         <Box sx={{ flex: 1, minHeight: 140, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <Typography sx={captionSx} color="text.secondary">{t('liveThroughputWaiting')}</Typography>
+          <Typography sx={{ color: 'text.secondary', ...captionSx }}>{t('liveThroughputWaiting')}</Typography>
         </Box>
       ) : (
         // The chart takes whatever height the column leaves it (at least 140 px);
@@ -195,7 +195,7 @@ function LiveBar({ label, ratio, value, testId }: Readonly<{ label: string; rati
   const width = Math.max(0, Math.min(1, ratio)) * 100
   return (
     <>
-      <Typography sx={captionSx} color="text.secondary">{label}</Typography>
+      <Typography sx={{ color: 'text.secondary', ...captionSx }}>{label}</Typography>
       <Box sx={{ height: 5, borderRadius: 2.5, bgcolor: 'action.hover', overflow: 'hidden' }} data-testid={testId}>
         <Box sx={{ width: `${width}%`, height: '100%', bgcolor: liveLoadColor(ratio), transition: 'width 0.3s' }} />
       </Box>
@@ -216,7 +216,7 @@ function NodeCard({ node, status, m, counts }: Readonly<{ node: string; status?:
         <NodeGlyph status={status ?? (m ? 'online' : undefined)} dark={theme.palette.mode === 'dark'} dotBorder={theme.palette.background.paper} />
         <Typography sx={{ fontSize: 12, fontWeight: 600 }} noWrap>{node}</Typography>
         <Box sx={{ flex: 1 }} />
-        <Typography sx={captionSx} color="text.secondary" noWrap data-testid={`migration-live-node-jobs-${node}`}>
+        <Typography sx={{ color: 'text.secondary', ...captionSx }} noWrap data-testid={`migration-live-node-jobs-${node}`}>
           {t('liveNodeJobs', counts)}
         </Typography>
       </Box>
@@ -232,7 +232,7 @@ function NodeCard({ node, status, m, counts }: Readonly<{ node: string; status?:
           <LiveBar label={t('liveNodeIoDelay')} ratio={m.iowait} value={pct(m.iowait)} testId={`migration-live-node-io-${node}`} />
         </Box>
       ) : (
-        <Typography sx={captionSx} color="text.secondary">{t('liveNodeUnavailable')}</Typography>
+        <Typography sx={{ color: 'text.secondary', ...captionSx }}>{t('liveNodeUnavailable')}</Typography>
       )}
     </Box>
   )
@@ -250,7 +250,7 @@ function TargetNodesPanel({ jobs, connectionId, nodeStatus, active }: Readonly<{
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.75 }}>
         <i className="ri-server-line" style={{ fontSize: 15, opacity: 0.7 }} />
         <Typography sx={titleSx}>{t('liveTargetNodes')}</Typography>
-        {!loaded && <Typography sx={captionSx} color="text.secondary">{t('liveNodesLoading')}</Typography>}
+        {!loaded && <Typography sx={{ color: 'text.secondary', ...captionSx }}>{t('liveNodesLoading')}</Typography>}
       </Box>
       <Stack spacing={0.75}>
         {nodes.map(n => (

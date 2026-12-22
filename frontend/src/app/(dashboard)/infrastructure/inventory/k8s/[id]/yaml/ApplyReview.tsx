@@ -41,9 +41,9 @@ function Row({ r, done, open: openFirst }: { r: ApplyResult; done: boolean; open
     <Box data-testid="apply-result" data-action={r.action} sx={{ borderTop: 1, borderColor: 'divider' }}>
       <Box sx={{ display: 'grid', gridTemplateColumns: COLUMNS, alignItems: 'center', columnGap: 1.5, px: 1.5, minHeight: 40 }}>
         <Box component="i" className={look.icon} aria-hidden sx={{ color: look.color, fontSize: 18, lineHeight: 1 }} />
-        <Typography variant="body2" color="text.secondary" noWrap>{r.kind}</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap>{r.kind}</Typography>
         <Typography variant="body2" noWrap sx={{ fontWeight: 600 }} title={r.name}>{r.name}</Typography>
-        <Typography variant="body2" color="text.secondary" noWrap title={r.namespace}>{r.namespace ?? ''}</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap title={r.namespace}>{r.namespace ?? ''}</Typography>
         <Box>
           {diff && (
             <ButtonBase
@@ -104,7 +104,7 @@ export function ApplyReview({ results, done }: { results: ApplyResult[]; done: b
             <Box key={a} data-testid={`apply-count-${a}`} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
               <Box component="i" className={LOOK[a].icon} aria-hidden sx={{ color: LOOK[a].color, fontSize: 16 }} />
               <Typography variant="body2" sx={{ fontWeight: 600 }}>{count(a)}</Typography>
-              <Typography variant="body2" color="text.secondary">{t(`${done ? 'done' : 'will'}.${a}`)}</Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t(`${done ? 'done' : 'will'}.${a}`)}</Typography>
             </Box>
           ))}
         </Box>
@@ -112,11 +112,11 @@ export function ApplyReview({ results, done }: { results: ApplyResult[]; done: b
       <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
         <Box sx={{ display: 'grid', gridTemplateColumns: COLUMNS, columnGap: 1.5, px: 1.5, py: 0.75, bgcolor: 'action.hover' }}>
           <span />
-          <Typography variant="caption" color="text.secondary">{t('column.kind')}</Typography>
-          <Typography variant="caption" color="text.secondary">{t('column.name')}</Typography>
-          <Typography variant="caption" color="text.secondary">{t('column.namespace')}</Typography>
-          <Typography variant="caption" color="text.secondary">{t('column.changes')}</Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'right' }}>{t('column.state')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('column.kind')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('column.name')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('column.namespace')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('column.changes')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary', textAlign: 'right' }}>{t('column.state')}</Typography>
         </Box>
         <Box sx={{ maxHeight: '60vh', overflow: 'auto', '& > :first-of-type': { borderTop: 1, borderColor: 'divider' } }}>
           {results.map((r, i) => <Row key={`${r.kind}/${r.namespace ?? ''}/${r.name}/${i}`} r={r} done={done} open={results.length === 1} />)}

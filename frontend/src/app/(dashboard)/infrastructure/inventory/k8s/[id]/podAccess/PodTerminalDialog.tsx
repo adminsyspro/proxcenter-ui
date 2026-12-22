@@ -15,7 +15,7 @@ function Line({ icon, label, children }: { icon: string; label: string; children
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minHeight: 40 }}>
       <i className={icon} style={{ fontSize: 16, opacity: 0.75, width: 18 }} />
-      <Typography variant="body2" sx={{ width: LABEL_WIDTH, flexShrink: 0 }} color="text.secondary">{label}</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary', width: LABEL_WIDTH, flexShrink: 0 }}>{label}</Typography>
       <Box sx={{ flex: 1, minWidth: 0 }}>{children}</Box>
     </Box>
   )
@@ -61,7 +61,7 @@ export function PodTerminalDialog({ clusterId, pod, shells, onClose }: { cluster
   }
 
   return (
-    <Dialog open onClose={onClose} maxWidth={session ? 'lg' : 'sm'} fullWidth PaperProps={{ sx: { height: session ? '80vh' : 'auto' } }}>
+    <Dialog open onClose={onClose} maxWidth={session ? 'lg' : 'sm'} fullWidth slotProps={{ paper: { sx: { height: session ? '80vh' : 'auto' } } }}>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <i className="ri-terminal-box-line" />
         {t('terminal.title', { name: pod.name })}

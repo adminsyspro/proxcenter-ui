@@ -86,7 +86,7 @@ function RecoveryBanner({ live, onShowPerf, t }: { live: CephLive; onShowPerf: (
       </Box>
       <Box sx={{ flex: '1 1 260px', minWidth: 0 }}>
         <Typography sx={{ fontSize: 13.5, fontWeight: 700 }}>{active ? t('overview.recovery.title') : t('overview.recovery.waiting')}</Typography>
-        <Typography variant='body2' color='text.secondary' sx={TABULAR}>{figures.join(t('ui.separator'))}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary', ...TABULAR }}>{figures.join(t('ui.separator'))}</Typography>
       </Box>
       <Link component='button' type='button' underline='hover' onClick={onShowPerf} sx={{ fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap' }}>
         {t('overview.recovery.showPerf')}
@@ -202,7 +202,7 @@ export default function OverviewTab({ conn, live, inventory, url, enterprise, ra
             {trendState !== 'live' && (
               <Box sx={{ mt: 1 }}>
                 {slot(trend !== null, (
-                  <Typography data-testid='raw-trend' component='div' variant='caption' color='text.secondary' sx={{ ...TABULAR, display: 'flex', alignItems: 'center', height: 28 }}>
+                  <Typography data-testid='raw-trend' component='div' variant='caption' sx={{ color: 'text.secondary', ...TABULAR, display: 'flex', alignItems: 'center', height: 28 }}>
                     {trend !== null && t('overview.tiles.trend', {
                       delta: format.number(trend, { maximumFractionDigits: 1, minimumFractionDigits: 1, signDisplay: 'exceptZero' }),
                       period,

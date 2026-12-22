@@ -227,7 +227,7 @@ describe('AttachPbsStorageDialog', () => {
     await choose('Datastore', /S3manu/)
 
     const warning = screen.getByText(/This backup server has no captured certificate fingerprint/)
-    expect(warning.closest('[role="alert"]')).toHaveClass('MuiAlert-standardWarning')
+    expect(warning.closest('[role="alert"]')).toHaveClass('MuiAlert-standard MuiAlert-colorWarning')
     expect(screen.getByRole('textbox', { name: 'Storage name' })).toHaveValue('pbs-s3manu')
     expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled()
 
@@ -287,7 +287,7 @@ describe('AttachPbsStorageDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
 
     const error = await screen.findByText('Storage was attached by another operator.')
-    expect(error.closest('[role="alert"]')).toHaveClass('MuiAlert-standardError')
+    expect(error.closest('[role="alert"]')).toHaveClass('MuiAlert-standard MuiAlert-colorError')
     expect(post).toHaveBeenCalledTimes(1)
     expect(props.onAttached).not.toHaveBeenCalled()
     expect(props.onClose).not.toHaveBeenCalled()

@@ -430,7 +430,7 @@ export default function StoragePoliciesSection({ connections }: Props) {
   return (
     <Box sx={{ mb: 3 }}>
       <Typography variant="h6">{t('vdc.storagePoliciesTitle')}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
         {t('vdc.storagePoliciesHint')}
       </Typography>
 
@@ -448,7 +448,7 @@ export default function StoragePoliciesSection({ connections }: Props) {
           return (
             <Card key={conn.id} variant="outlined">
               <CardContent>
-                <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
+                <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <i className="ri-server-line" style={{ fontSize: 18, opacity: 0.8 }} />
                     <Typography variant="subtitle2">{conn.name}</Typography>
@@ -494,13 +494,13 @@ export default function StoragePoliciesSection({ connections }: Props) {
                                 </IconButton>
                               </TableCell>
                               <TableCell>
-                                <Stack direction="row" alignItems="center" spacing={0.75}>
+                                <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}>
                                   <i className="ri-database-2-line" style={{ fontSize: 16, opacity: 0.7 }} />
                                   <span>{p.name}</span>
                                 </Stack>
                               </TableCell>
                               <TableCell>
-                                <Stack direction="row" alignItems="center" spacing={0.75}>
+                                <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}>
                                   <Typography variant="body2">{p.storageId}</Typography>
                                   {type && <Chip size="small" label={type} sx={{ height: 18, fontSize: 10 }} />}
                                 </Stack>
@@ -534,22 +534,22 @@ export default function StoragePoliciesSection({ connections }: Props) {
                                 <Collapse in={isExpanded} unmountOnExit>
                                   <Box sx={{ py: 1.5, px: 2 }}>
                                     {disksState?.loading ? (
-                                      <Typography variant="caption" color="text.secondary">{t('common.loading')}</Typography>
+                                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('common.loading')}</Typography>
                                     ) : !disksState || disksState.vms.length === 0 ? (
-                                      <Typography variant="caption" color="text.secondary">{t('vdc.storagePolicyNoDisks')}</Typography>
+                                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('vdc.storagePolicyNoDisks')}</Typography>
                                     ) : (
                                       <Stack spacing={1}>
                                         {disksState.vms.map((vm) => (
                                           <Stack
                                             key={vm.vmid}
                                             direction="row"
-                                            alignItems="center"
+                                            sx={{ alignItems: 'center' }}
                                             spacing={1.5}
                                           >
-                                            <Stack direction="row" alignItems="center" spacing={0.75} sx={{ minWidth: 220, flexShrink: 0 }}>
+                                            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 220, flexShrink: 0 }}>
                                               <StatusIcon type="vm" vmType="qemu" status={vm.vmstatus} size={15} />
                                               <Typography variant="body2" noWrap>{`${vm.name} (${vm.vmid})`}</Typography>
-                                              <Typography variant="caption" color="text.secondary" noWrap>{vm.node}</Typography>
+                                              <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>{vm.node}</Typography>
                                             </Stack>
                                             {vm.error ? (
                                               <Typography variant="caption" color="error" sx={{ alignSelf: 'center' }}>
@@ -606,7 +606,7 @@ export default function StoragePoliciesSection({ connections }: Props) {
                 variant="determinate"
                 value={applyState.total > 0 ? (applyState.current / applyState.total) * 100 : 100}
               />
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                 {t('vdc.storagePolicyApplyRunning', { current: applyState.current, total: applyState.total })}
               </Typography>
 
@@ -621,26 +621,26 @@ export default function StoragePoliciesSection({ connections }: Props) {
                 }}
               >
                 {applyState.log.map((line, i) => (
-                  <Stack key={i} direction="row" alignItems="center" spacing={1} sx={{ py: 0.25 }}>
+                  <Stack key={i} direction="row" spacing={1} sx={{ alignItems: 'center', py: 0.25 }}>
                     {line.vmName ? (
                       <StatusIcon type="vm" vmType="qemu" status={line.vmStatus} size={15} />
                     ) : (
                       <i className="ri-error-warning-line" style={{ fontSize: 15, color: 'var(--mui-palette-error-main)' }} />
                     )}
                     {line.vmName ? (
-                      <Typography variant="caption" component="span" color={line.isError ? 'error' : 'text.primary'}>
+                      <Typography variant="caption" component="span" sx={{ color: line.isError ? 'error.main' : 'text.primary' }}>
                         {`${line.vmName} (${line.vmid})`}
                       </Typography>
                     ) : null}
                     {line.disks && line.disks.length > 0 ? (
-                      <Stack direction="row" alignItems="center" spacing={0.5} sx={{ minWidth: 0 }}>
+                      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0 }}>
                         <i className="ri-hard-drive-2-line" style={{ fontSize: 13, opacity: 0.6 }} />
-                        <Typography variant="caption" color="text.secondary" noWrap>
+                        <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>
                           {line.disks.join(', ')}
                         </Typography>
                       </Stack>
                     ) : (
-                      <Typography variant="caption" color={line.isError ? 'error' : 'text.secondary'} noWrap>
+                      <Typography variant="caption" sx={{ color: line.isError ? 'error.main' : 'text.secondary' }} noWrap>
                         {line.text}
                       </Typography>
                     )}
@@ -697,12 +697,12 @@ export default function StoragePoliciesSection({ connections }: Props) {
 
               return (
                 <MenuItem key={s.id} value={s.id} disabled={!!owner}>
-                  <Stack direction="row" alignItems="center" spacing={1}>
+                  <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
                     <Box component="i" className="ri-hard-drive-2-line" sx={{ fontSize: 14, opacity: 0.7 }} />
                     <Typography variant="body2">{s.id}</Typography>
                     <Chip size="small" label={s.type} sx={{ height: 18, fontSize: 10 }} />
                     {owner && (
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                         {t('vdc.storagePolicyStorageTaken', { policy: owner })}
                       </Typography>
                     )}

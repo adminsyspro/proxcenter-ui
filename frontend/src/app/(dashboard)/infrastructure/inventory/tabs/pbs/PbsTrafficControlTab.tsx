@@ -128,7 +128,7 @@ export default function PbsTrafficControlTab({ pbsId }: PbsTrafficControlTabProp
           flexWrap: 'wrap',
         }}
       >
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Button
             variant="outlined"
             size="small"
@@ -148,7 +148,7 @@ export default function PbsTrafficControlTab({ pbsId }: PbsTrafficControlTabProp
         </Box>
       ) : forbidden ? (
         <Alert severity="warning" icon={<i className="ri-lock-line" style={{ fontSize: 20 }} />}>
-          <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+          <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
             {t('inventory.pbsTcForbidden')}
           </Typography>
           {forbidden.requiredPriv && (
@@ -221,7 +221,7 @@ export default function PbsTrafficControlTab({ pbsId }: PbsTrafficControlTabProp
                           —
                         </Typography>
                       ) : (
-                        <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                        <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap' }} useFlexGap>
                           {networks.map(n => (
                             <Chip
                               key={n}
@@ -244,7 +244,7 @@ export default function PbsTrafficControlTab({ pbsId }: PbsTrafficControlTabProp
                           —
                         </Typography>
                       ) : (
-                        <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                        <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap' }} useFlexGap>
                           {timeframes.map(tf => (
                             <Chip
                               key={tf}

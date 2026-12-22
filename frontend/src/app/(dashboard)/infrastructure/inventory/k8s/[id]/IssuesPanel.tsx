@@ -41,19 +41,19 @@ export function IssuesPanel({
           {t('title')}
         </Typography>
         {!loading && issues.length > 0 && (
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
             {t('counts', { critical, warning: issues.length - critical })}
           </Typography>
         )}
       </Box>
 
       {!loading && issues.length === 0 && unread && (
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{tStatus('notRead')}</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>{tStatus('notRead')}</Typography>
       )}
       {!loading && issues.length === 0 && !unread && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
           <Box component="i" className="ri-checkbox-circle-fill" sx={{ color: 'success.main', fontSize: 18 }} />
-          <Typography variant="body2" color="text.secondary">{t('empty')}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('empty')}</Typography>
         </Box>
       )}
       {loading && <Box sx={{ mt: 1 }}><SkeletonRows /></Box>}
@@ -81,7 +81,7 @@ export function IssuesPanel({
               {issue.item.name}
             </Typography>
             {issue.item.namespace && (
-              <Typography noWrap variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{issue.item.namespace}</Typography>
+              <Typography noWrap variant="caption" sx={{ color: 'text.secondary', flexShrink: 0 }}>{issue.item.namespace}</Typography>
             )}
             <Typography noWrap variant="body2" sx={{ flex: 1, minWidth: 0, color: 'text.secondary' }}>
               {t(`reason.${issue.reason}`, { detail: issue.detail ?? '' })}

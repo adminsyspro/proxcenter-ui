@@ -100,9 +100,9 @@ type Props = {
 /** Compact stat: icon + short text; optional coloured icon for state/perf. */
 function MiniStat({ icon, text, color }: { icon: string; text: string; color?: string }) {
   return (
-    <Stack direction="row" spacing={0.5} alignItems="center" sx={{ flexShrink: 0 }}>
+    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
       <i className={icon} style={{ fontSize: 14, opacity: color ? 0.95 : 0.55, color }} />
-      <Typography variant="caption" color="text.secondary">{text}</Typography>
+      <Typography variant="caption" sx={{ color: 'text.secondary' }}>{text}</Typography>
     </Stack>
   )
 }
@@ -114,10 +114,10 @@ function MiniStat({ icon, text, color }: { icon: string; text: string; color?: s
  */
 function MiniMeter({ icon, value }: { icon: string; value: number }) {
   return (
-    <Stack direction="row" spacing={0.75} alignItems="center" sx={{ flexShrink: 0 }}>
+    <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexShrink: 0 }}>
       <i className={icon} style={{ fontSize: 14, opacity: 0.55 }} />
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25, width: 44 }}>
-        <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
           {value}%
         </Typography>
         <Box sx={{ height: 4, borderRadius: 2, bgcolor: 'action.hover', overflow: 'hidden' }}>
@@ -183,7 +183,7 @@ export default function ClusterCard({ cluster, onClick, util, pods, onDelete, on
       <Box sx={{ display: 'flex', alignItems: 'center' }}>
       <CardActionArea onClick={onClick} sx={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
         <CardContent sx={{ py: 1.25, '&:last-child': { pb: 1.25 } }}>
-          <Stack direction="row" alignItems="center" spacing={1.5} sx={{ minWidth: 0 }}>
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
             {/* While its first health check runs, the cluster's own logo turns. */}
             {isIntegrating(cluster) ? (
               <K8sSpinner size={18} label={t('kubernetes.health.integrating')} />
@@ -204,13 +204,13 @@ export default function ClusterCard({ cluster, onClick, util, pods, onDelete, on
               {cluster.name}
             </Typography>
             {cluster.apiServerUrl && (
-              <Typography variant="body2" color="text.secondary" noWrap sx={{ flex: 1, minWidth: 40 }}>
+              <Typography variant="body2" noWrap sx={{ color: 'text.secondary', flex: 1, minWidth: 40 }}>
                 {cluster.apiServerUrl}
               </Typography>
             )}
             <Col col="distro">
               {distroVersion && (
-                <Stack direction="row" alignItems="center" spacing={0.5} sx={{ minWidth: 0 }} title={distroVersion}>
+                <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0 }} title={distroVersion}>
                   {cluster.distro && (
                     <img
                       src={distroLogo(cluster.distro)}
@@ -220,7 +220,7 @@ export default function ClusterCard({ cluster, onClick, util, pods, onDelete, on
                       style={{ display: 'block', flexShrink: 0, borderRadius: 2, objectFit: 'contain' }}
                     />
                   )}
-                  <Typography variant="caption" color="text.secondary" noWrap>
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>
                     {distroVersion}
                   </Typography>
                 </Stack>
@@ -268,9 +268,9 @@ export default function ClusterCard({ cluster, onClick, util, pods, onDelete, on
             </Col>
             <Col col="health">
               {rechecking || isIntegrating(cluster) ? (
-                <Stack direction="row" spacing={0.75} alignItems="center" sx={{ minWidth: 0 }}>
+                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
                   {rechecking && <K8sSpinner size={14} />}
-                  <Typography variant="caption" color="text.secondary" noWrap>
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>
                     {t(`kubernetes.health.${rechecking ? 'checking' : 'integrating'}`)}
                   </Typography>
                 </Stack>
@@ -288,9 +288,8 @@ export default function ClusterCard({ cluster, onClick, util, pods, onDelete, on
               {checked && !rechecking && (
                 <Typography
                   variant="caption"
-                  color="text.secondary"
                   title={t('kubernetes.health.lastChecked', { ago: checked })}
-                  sx={{ opacity: 0.8 }}
+                  sx={{ color: 'text.secondary', opacity: 0.8 }}
                 >
                   {checked}
                 </Typography>

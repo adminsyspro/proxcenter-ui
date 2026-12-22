@@ -224,7 +224,7 @@ function PlanBody({ connectionId, policy, reloadPolicy, startRun, onClose, clust
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={onClose}>{t('close')}</Button>
         {blockReason && (
-          <Typography id='microseg-plan-apply-blocked' variant='body2' color='text.secondary' sx={{ flex: '1 1 auto', minWidth: 0, textAlign: 'right' }}>
+          <Typography id='microseg-plan-apply-blocked' variant='body2' sx={{ color: 'text.secondary', flex: '1 1 auto', minWidth: 0, textAlign: 'right' }}>
             {t(`applyBlocked.${blockReason}`)}
           </Typography>
         )}

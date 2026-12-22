@@ -39,9 +39,9 @@ function ZoneBoxNodeComponent({ id, data, selected }: NodeProps) {
         <Handles />
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
           <ZoneShield color={zone.color || 'currentColor'} state={state} />
-          <Typography noWrap fontWeight={600} sx={{ flex: '1 1 0', minWidth: 0, fontSize: '1rem' }}>{zone.name}</Typography>
+          <Typography noWrap sx={{ fontWeight: 600, flex: '1 1 0', minWidth: 0, fontSize: '1rem' }}>{zone.name}</Typography>
         </Box>
-        <Typography noWrap variant='caption' color='text.secondary' sx={{ pl: 3, fontSize: '0.8rem' }}>
+        <Typography noWrap variant='caption' sx={{ color: 'text.secondary', pl: 3, fontSize: '0.8rem' }}>
           {`${stateText} · ${d.members === null ? '-' : members}`}
         </Typography>
       </Box>
@@ -73,7 +73,7 @@ function IpNodeComponent({ data }: NodeProps) {
       >
         <Handles />
         <i className={boxIcon} style={{ fontSize: 16, flexShrink: 0 }} />
-        <Typography noWrap fontWeight={600} sx={{ flex: '1 1 0', minWidth: 0, fontSize: '0.85rem' }}>{boxLabel}</Typography>
+        <Typography noWrap sx={{ fontWeight: 600, flex: '1 1 0', minWidth: 0, fontSize: '0.85rem' }}>{boxLabel}</Typography>
       </Box>
     </Tooltip>
   )

@@ -68,17 +68,15 @@ export default function MyDatacentersMapCard({ vdcId }: Props) {
     <Paper variant="outlined" sx={{ p: 2 }}>
       <Stack
         direction="row"
-        alignItems="center"
-        justifyContent="space-between"
-        sx={{ mb: 1.5 }}
+        sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}
       >
-        <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
           <i className="ri-shield-check-line" />
-          <Typography variant="subtitle1" fontWeight={600}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
             {t('myVdc.cockpit.mapTitle')}
           </Typography>
         </Stack>
-        <Stack direction="row" spacing={0.75} alignItems="center">
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
           {!loading && datacenters.length > 0 && (
             <>
               {statusCounts.online > 0 && (
@@ -122,7 +120,7 @@ export default function MyDatacentersMapCard({ vdcId }: Props) {
       ) : datacenters.length === 0 ? (
         <Box sx={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 1, opacity: 0.6 }}>
           <i className="ri-map-pin-line" style={{ fontSize: 32 }} />
-          <Typography variant="caption" color="text.secondary">{t('myVdc.cockpit.mapEmpty')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('myVdc.cockpit.mapEmpty')}</Typography>
         </Box>
       ) : (
         <MyDatacentersMapInner datacenters={datacenters} />

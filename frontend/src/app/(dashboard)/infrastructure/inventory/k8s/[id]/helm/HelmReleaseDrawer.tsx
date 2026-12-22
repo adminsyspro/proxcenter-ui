@@ -93,12 +93,12 @@ function ReleaseDetail({ clusterId, release, canManage, onClose, onChanged, onOp
         <Box sx={{ flex: 1 }} />
         <IconButton size="small" onClick={onClose} aria-label={t('close')}><i className="ri-close-line" /></IconButton>
       </Box>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{ color: 'text.secondary' }}>
         {[chartLabel(release), release.appVersion ? t('appVersion', { version: release.appVersion }) : ''].filter(Boolean).join(' · ')}
       </Typography>
       {isBrickRelease(release.namespace) && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-          <Typography variant="body2" color="text.secondary">{t('release.brick')}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('release.brick')}</Typography>
           {onOpenInfra && <Button size="small" variant="text" onClick={onOpenInfra}>{t('release.openInfra')}</Button>}
         </Box>
       )}

@@ -66,7 +66,7 @@ export function NetworkRuleDialog({ clusterId, namespace, inProject, hasIngress,
               {PRESETS.map(p => <MenuItem key={p} value={p} disabled={unavailable(p)}>{t(`preset.${p}.name`)}</MenuItem>)}
             </Select>
           </FormRow>
-          <Typography variant='caption' color='text.secondary' component='div'>{t(`preset.${preset}.desc`)}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }} component='div'>{t(`preset.${preset}.desc`)}</Typography>
           {preset === 'cidr' && (
             <>
               <FormRow icon='ri-global-line' label={t('cidr')}>
@@ -85,7 +85,7 @@ export function NetworkRuleDialog({ clusterId, namespace, inProject, hasIngress,
           )}
           {covered
             ? <Alert severity='info' data-testid='rule-covered'>{t('coveredByIsolation')}</Alert>
-            : <Typography variant='caption' color='text.secondary' component='div'>{t('isolatesHelp')}</Typography>}
+            : <Typography variant='caption' sx={{ color: 'text.secondary' }} component='div'>{t('isolatesHelp')}</Typography>}
         </Box>
         {error && <Alert severity='error' sx={{ mt: 1.5 }}>{error}</Alert>}
       </DialogContent>

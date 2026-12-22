@@ -81,7 +81,7 @@ function DriftGroupBody({ group, render, rowKey, selectedKeys, onSelectAll }: Gr
               <i className={open ? 'ri-arrow-down-s-line' : 'ri-arrow-right-s-line'} />
             </IconButton>
             <KindChip kind={group.kind} />
-            <Typography noWrap fontWeight={600} data-testid={`drift-group-${group.kind}`}>{title}</Typography>
+            <Typography noWrap sx={{ fontWeight: 600 }} data-testid={`drift-group-${group.kind}`}>{title}</Typography>
           </Box>
         </TableCell>
       </TableRow>
@@ -221,7 +221,7 @@ export default function DriftsPanel({ connectionId, policy, reloadPolicy, onOpen
     return (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 3 }}>
         <CircularProgress size={20} />
-        <Typography color='text.secondary'>{loading ? t('loading') : ''}</Typography>
+        <Typography sx={{ color: 'text.secondary' }}>{loading ? t('loading') : ''}</Typography>
       </Box>
     )
   }
@@ -262,7 +262,7 @@ export default function DriftsPanel({ connectionId, policy, reloadPolicy, onOpen
       {!shared && !!error && <MicrosegErrorAlert error={error} onRetry={reload} />}
       <ClusterUnreadLines errors={failed} tabConnection={connectionId} clusterName={clusterName} />
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 36, mb: 1 }}>
-        <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: 1, minWidth: 0 }}>{asOf}</Typography>
+        <Typography noWrap variant='body2' sx={{ color: 'text.secondary', flex: 1, minWidth: 0 }}>{asOf}</Typography>
         {filterZone && (
           <Chip
             size='small'
@@ -314,7 +314,7 @@ export default function DriftsPanel({ connectionId, policy, reloadPolicy, onOpen
           </Box>
           {chosen.length > 0 && (
             <Box data-testid='drift-bulk' sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 40, px: 1.5, mt: 1, flexShrink: 0, borderRadius: 1, bgcolor: 'action.selected' }}>
-              <Typography variant='body2' fontWeight={600} sx={{ flex: 1, minWidth: 0 }} noWrap>{t('bulkSelected', { count: chosen.length })}</Typography>
+              <Typography variant='body2' sx={{ fontWeight: 600, flex: 1, minWidth: 0 }} noWrap>{t('bulkSelected', { count: chosen.length })}</Typography>
               {chosenGuests.length > 0 && (
                 <WriteTip allowed={canWrite} title={policy.zones.length ? '' : t('noZone')}>
                   <Button

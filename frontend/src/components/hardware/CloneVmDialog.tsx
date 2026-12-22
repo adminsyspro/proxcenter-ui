@@ -422,7 +422,7 @@ return currentScore > bestScore ? current : best
                 onChange={(e) => setSnapname(e.target.value)}
                 label="Clone from"
                 disabled={snapshotsLoading}
-                MenuProps={{ PaperProps: { sx: { maxHeight: 320 } } }}
+                MenuProps={{ slotProps: { paper: { sx: { maxHeight: 320 } } } }}
               >
                 <MenuItem value="">
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -438,9 +438,9 @@ return currentScore > bestScore ? current : best
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                       <i className="ri-camera-line" style={{ fontSize: 14, opacity: 0.7 }} />
                       <Box>
-                        <Typography variant="body2" fontWeight={500}>{s.name}</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 500 }}>{s.name}</Typography>
                         {s.snaptime ? (
-                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.65rem' }}>
+                          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', fontSize: '0.65rem' }}>
                             {formatDateTime(s.snaptime * 1000, locale)}
                           </Typography>
                         ) : null}
@@ -483,7 +483,7 @@ return currentScore > bestScore ? current : best
               onChange={(e) => setTargetNode(e.target.value)}
               label="Target node"
               disabled={nodesLoading}
-              MenuProps={{ PaperProps: { sx: { maxHeight: 300 } } }}
+              MenuProps={{ slotProps: { paper: { sx: { maxHeight: 300 } } } }}
             >
               {nodes.map((node) => {
                 const cpuPercent = (node.cpu || 0) * 100
@@ -499,7 +499,7 @@ return currentScore > bestScore ? current : best
                             <img src={isDark ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={14} height={14} style={{ opacity: 0.8 }} />
                             <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 7, height: 7, borderRadius: '50%', bgcolor: 'success.main', border: '1.5px solid', borderColor: 'background.paper' }} />
                           </Box>
-                          <Typography variant="body2" fontWeight={500}>{node.node}</Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 500 }}>{node.node}</Typography>
                           {isRecommended && (
                             <Chip label="★" size="small" color="success" sx={{ height: 16, fontSize: '0.6rem', minWidth: 20, '& .MuiChip-label': { px: 0.5 } }} />
                           )}
@@ -537,7 +537,7 @@ return currentScore > bestScore ? current : best
               onChange={(e) => setTargetStorage(e.target.value)}
               label="Target Storage"
               disabled={storagesLoading}
-              MenuProps={{ PaperProps: { sx: { maxHeight: 350 } } }}
+              MenuProps={{ slotProps: { paper: { sx: { maxHeight: 350 } } } }}
             >
               <MenuItem value="">
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -557,7 +557,7 @@ return currentScore > bestScore ? current : best
                       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                           <i className="ri-hard-drive-2-line" style={{ fontSize: 14, opacity: 0.7 }} />
-                          <Typography variant="body2" fontWeight={500}>{s.storage}</Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 500 }}>{s.storage}</Typography>
                         </Box>
                         <Chip
                           label={s.type}
@@ -594,12 +594,7 @@ return currentScore > bestScore ? current : best
             type="number"
             value={newVmid}
             onChange={(e) => { userEditedVmidRef.current = true; setNewVmid(e.target.value === '' ? '' : (Number.parseInt(e.target.value) || 0)) }}
-            inputProps={{ min: 100, max: 999999999 }}
-            placeholder={t('hardware.vmIdPlaceholder')}
-            required
-            error={newVmid !== '' && !!vmidError}
-            helperText={newVmid !== '' ? vmidError : undefined}
-            InputProps={{
+            slotProps={{ htmlInput: { min: 100, max: 999999999 }, input: {
               endAdornment: (
                 <InputAdornment position="end">
                   <Tooltip title={t('hardware.generateVmId')}>
@@ -609,7 +604,11 @@ return currentScore > bestScore ? current : best
                   </Tooltip>
                 </InputAdornment>
               )
-            }}
+            } }}
+            placeholder={t('hardware.vmIdPlaceholder')}
+            required
+            error={newVmid !== '' && !!vmidError}
+            helperText={newVmid !== '' ? vmidError : undefined}
           />
 
           {/* Format */}
@@ -652,7 +651,7 @@ return currentScore > bestScore ? current : best
                     <Box>
                       <Typography variant="body2">{p.poolid}</Typography>
                       {p.comment && (
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.65rem' }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', fontSize: '0.65rem' }}>
                           {p.comment}
                         </Typography>
                       )}
@@ -682,7 +681,7 @@ return currentScore > bestScore ? current : best
             label={
               <Box>
                 <Typography variant="body2">Full Clone</Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   {fullClone
                     ? t('hardware.fullCopyDescription')
                     : t('hardware.linkedCloneDescription')}
@@ -708,7 +707,7 @@ return currentScore > bestScore ? current : best
             label={
               <Box>
                 <Typography variant="body2">{t('hardware.cloneHa')}</Typography>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                   {haTargetLocal ? t('hardware.cloneHaLocal') : t('hardware.cloneHaHelp')}
                 </Typography>
               </Box>

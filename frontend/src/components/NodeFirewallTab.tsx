@@ -129,7 +129,7 @@ export default function NodeFirewallTab({ connectionId, node }: Props) {
                 Firewall
               </Typography>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                   {fw.options.enable === 1 ? t('common.active') : t('common.inactive')}
                 </Typography>
                 <Switch
@@ -150,7 +150,7 @@ export default function NodeFirewallTab({ connectionId, node }: Props) {
             <Grid container spacing={2}>
               <Grid size={{ xs: 6, sm: 3 }}>
                 <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.background.default, 0.5), textAlign: 'center' }}>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
                     Policy IN
                   </Typography>
                   <PolicyChip policy={clusterPolicy.policy_in || PVE_DEFAULT_POLICY_IN} />
@@ -158,7 +158,7 @@ export default function NodeFirewallTab({ connectionId, node }: Props) {
               </Grid>
               <Grid size={{ xs: 6, sm: 3 }}>
                 <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.background.default, 0.5), textAlign: 'center' }}>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
                     Policy OUT
                   </Typography>
                   <PolicyChip policy={clusterPolicy.policy_out || PVE_DEFAULT_POLICY_OUT} />
@@ -166,7 +166,7 @@ export default function NodeFirewallTab({ connectionId, node }: Props) {
               </Grid>
               <Grid size={{ xs: 6, sm: 3 }}>
                 <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.background.default, 0.5), textAlign: 'center' }}>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
                     NF Conntrack
                   </Typography>
                   <Chip
@@ -178,7 +178,7 @@ export default function NodeFirewallTab({ connectionId, node }: Props) {
               </Grid>
               <Grid size={{ xs: 6, sm: 3 }}>
                 <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.background.default, 0.5), textAlign: 'center' }}>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
                     TCP Flags
                   </Typography>
                   <Chip

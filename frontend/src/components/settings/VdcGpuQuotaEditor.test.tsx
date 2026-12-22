@@ -66,7 +66,7 @@ async function save(id = 'v1') {
   return ok
 }
 
-const gpuSwitch = () => screen.getByRole('checkbox', { name: 'GPU / vGPU' }) as HTMLInputElement
+const gpuSwitch = () => screen.getByRole('switch', { name: 'GPU / vGPU' }) as HTMLInputElement
 
 const lines = () => screen.queryAllByTestId('gpu-quota-row')
 
@@ -97,12 +97,12 @@ describe('VdcGpuQuotaEditor', () => {
     renderEditor()
     await waitFor(() => expect(lines()).toHaveLength(2))
     const [first, second] = lines()
-    expect(within(first).getByRole('checkbox', { name: 'GPU / vGPU' })).toBeTruthy()
+    expect(within(first).getByRole('switch', { name: 'GPU / vGPU' })).toBeTruthy()
     expect(within(first).getByText('Enabled')).toBeTruthy()
     expect(within(first).getByText('RTXA5000-12Q')).toBeTruthy()
     expect((within(first).getByRole('spinbutton') as HTMLInputElement).value).toBe('4')
     expect(within(first).getByText('Held 2 · 12 GB')).toBeTruthy()
-    expect(within(second).queryByRole('checkbox')).toBeNull()
+    expect(within(second).queryByRole('switch')).toBeNull()
     // An invisible copy of the label and switch keeps the next lines in the same columns.
     expect(second.querySelector('[aria-hidden="true"] .MuiSwitch-root')).toBeTruthy()
     expect(within(second).getByText('RTX A5000 · Whole card')).toBeTruthy()
@@ -414,7 +414,7 @@ describe('VdcGpuQuotaEditor', () => {
     expect(lines()).toHaveLength(1)
     const [row] = lines()
     expect(within(row).getByText(/cannot be read/i)).toBeTruthy()
-    expect(within(row).getByRole('checkbox', { name: 'GPU / vGPU' })).toBeTruthy()
+    expect(within(row).getByRole('switch', { name: 'GPU / vGPU' })).toBeTruthy()
     const options = await openPicker(row)
     expect(options).toHaveLength(1)
     expect(options[0].textContent).toBe('No profile available')

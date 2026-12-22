@@ -691,7 +691,7 @@ export default function NodeTabs(props: any) {
                 {nodeTab === 0 && canShowRrd && (
                   <Box sx={{ p: 2 }}>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5, flexWrap: 'wrap', gap: 1 }}>
-                      <Typography fontWeight={700} fontSize={14}>{t('inventory.performances')}</Typography>
+                      <Typography sx={{ fontWeight: 700, fontSize: 14 }}>{t('inventory.performances')}</Typography>
                       <MetricsRangeSelector
                         timeframe={tf}
                         window={rrdWindow}
@@ -1054,7 +1054,7 @@ export default function NodeTabs(props: any) {
                 {nodeTab === 1 && (
                   <Box sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column' }}>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                      <Typography variant="subtitle2" fontWeight={700}>{t('inventory.nodeNotes')}</Typography>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{t('inventory.nodeNotes')}</Typography>
                       {!nodeNotesEditing ? (
                         <Button 
                           size="small" 
@@ -1355,7 +1355,7 @@ export default function NodeTabs(props: any) {
                             <Card variant="outlined">
                               <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                                 <Box sx={{ px: 2, py: 1, borderBottom: 1, borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                  <Typography variant="subtitle2" fontWeight={700}>{t('inventory.physicalDisks')}</Typography>
+                                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{t('inventory.physicalDisks')}</Typography>
                                   <Box sx={{ display: 'flex', gap: 1 }}>
                                     <Button size="small" variant="outlined" startIcon={<i className="ri-refresh-line" style={{ fontSize: 14 }} />}
                                       onClick={async () => {
@@ -1505,7 +1505,7 @@ export default function NodeTabs(props: any) {
                             <Card variant="outlined">
                               <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                                 <Box sx={{ px: 2, py: 1, borderBottom: 1, borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                  <Typography variant="subtitle2" fontWeight={700}>LVM Volume Groups</Typography>
+                                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>LVM Volume Groups</Typography>
                                   <Box sx={{ display: 'flex', gap: 1 }}>
                                     <Button size="small" variant="outlined" startIcon={<i className="ri-refresh-line" style={{ fontSize: 14 }} />}>Reload</Button>
                                     <Button size="small" variant="outlined" disabled startIcon={<i className="ri-add-line" style={{ fontSize: 14 }} />}>Create: Volume Group</Button>
@@ -1555,7 +1555,7 @@ export default function NodeTabs(props: any) {
                             <Card variant="outlined">
                               <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                                 <Box sx={{ px: 2, py: 1, borderBottom: 1, borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                  <Typography variant="subtitle2" fontWeight={700}>LVM Thin Pools</Typography>
+                                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>LVM Thin Pools</Typography>
                                   <Box sx={{ display: 'flex', gap: 1 }}>
                                     <Button size="small" variant="outlined" startIcon={<i className="ri-refresh-line" style={{ fontSize: 14 }} />}>Reload</Button>
                                     <Button size="small" variant="outlined" disabled startIcon={<i className="ri-add-line" style={{ fontSize: 14 }} />}>Create: Thinpool</Button>
@@ -1611,7 +1611,7 @@ export default function NodeTabs(props: any) {
                             <Card variant="outlined">
                               <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                                 <Box sx={{ px: 2, py: 1, borderBottom: 1, borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                  <Typography variant="subtitle2" fontWeight={700}>Directory Storage</Typography>
+                                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Directory Storage</Typography>
                                   <Box sx={{ display: 'flex', gap: 1 }}>
                                     <Button size="small" variant="outlined" startIcon={<i className="ri-refresh-line" style={{ fontSize: 14 }} />}>Reload</Button>
                                     <Button size="small" variant="outlined" disabled startIcon={<i className="ri-add-line" style={{ fontSize: 14 }} />}>Create: Directory</Button>
@@ -1655,7 +1655,7 @@ export default function NodeTabs(props: any) {
                             <Card variant="outlined">
                               <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                                 <Box sx={{ px: 2, py: 1, borderBottom: 1, borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                  <Typography variant="subtitle2" fontWeight={700}>ZFS Pools</Typography>
+                                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>ZFS Pools</Typography>
                                   <Box sx={{ display: 'flex', gap: 1 }}>
                                     <Button size="small" variant="outlined" startIcon={<i className="ri-refresh-line" style={{ fontSize: 14 }} />}
                                       onClick={async () => {
@@ -1812,7 +1812,7 @@ export default function NodeTabs(props: any) {
                             <Card variant="outlined">
                               <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                                 <Box sx={{ px: 2, py: 1, borderBottom: 1, borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                  <Typography variant="subtitle2" fontWeight={700}>Network Interfaces</Typography>
+                                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Network Interfaces</Typography>
                                   <Box sx={{ display: 'flex', gap: 1 }}>
                                     <Button
                                       size="small"
@@ -1963,7 +1963,7 @@ export default function NodeTabs(props: any) {
                             <Card variant="outlined">
                               <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                                 <Box sx={{ px: 2, py: 1, borderBottom: 1, borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                  <Typography variant="subtitle2" fontWeight={700}>SSL Certificates</Typography>
+                                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>SSL Certificates</Typography>
                                   <Box sx={{ display: 'flex', gap: 1 }}>
                                     <Button size="small" variant="outlined" disabled startIcon={<i className="ri-upload-line" style={{ fontSize: 14 }} />}>Upload Custom</Button>
                                     <Button size="small" variant="outlined" disabled startIcon={<i className="ri-refresh-line" style={{ fontSize: 14 }} />}>Renew</Button>
@@ -2023,7 +2023,7 @@ export default function NodeTabs(props: any) {
                             <Card variant="outlined">
                               <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                                 <Box sx={{ px: 2, py: 1, borderBottom: 1, borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                  <Typography variant="subtitle2" fontWeight={700}>DNS Configuration</Typography>
+                                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>DNS Configuration</Typography>
                                   <Button 
                                     size="small" 
                                     variant="outlined" 
@@ -2072,7 +2072,7 @@ export default function NodeTabs(props: any) {
                             <Card variant="outlined">
                               <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                                 <Box sx={{ px: 2, py: 1, borderBottom: 1, borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                  <Typography variant="subtitle2" fontWeight={700}>/etc/hosts</Typography>
+                                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>/etc/hosts</Typography>
                                   <Button 
                                     size="small" 
                                     variant="outlined" 
@@ -2112,7 +2112,7 @@ export default function NodeTabs(props: any) {
                             <Card variant="outlined">
                               <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                                 <Box sx={{ px: 2, py: 1, borderBottom: 1, borderColor: 'divider' }}>
-                                  <Typography variant="subtitle2" fontWeight={700}>Node Options</Typography>
+                                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Node Options</Typography>
                                 </Box>
                                 <TableContainer>
                                   <Table size="small">
@@ -2145,7 +2145,7 @@ export default function NodeTabs(props: any) {
                             <Card variant="outlined">
                               <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                                 <Box sx={{ px: 2, py: 1, borderBottom: 1, borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                  <Typography variant="subtitle2" fontWeight={700}>Time Configuration</Typography>
+                                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Time Configuration</Typography>
                                   <Button 
                                     size="small" 
                                     variant="outlined" 
@@ -2198,7 +2198,7 @@ export default function NodeTabs(props: any) {
                             <Card variant="outlined">
                               <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                                 <Box sx={{ px: 2, py: 1, borderBottom: 1, borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                  <Typography variant="subtitle2" fontWeight={700}>System Log</Typography>
+                                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>System Log</Typography>
                                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                                     {nodeSyslogLive && (
                                       <Chip 
@@ -2480,7 +2480,7 @@ export default function NodeTabs(props: any) {
                         }}>
                           <i className="ri-database-2-line" style={{ fontSize: 40, opacity: 0.5 }} />
                         </Box>
-                        <Typography variant="h6" fontWeight={700} sx={{ mb: 1 }}>
+                        <Typography variant="h6" sx={{ fontWeight: 700, mb: 1 }}>
                           Ceph not installed
                         </Typography>
                         <Typography variant="body2" sx={{ opacity: 0.7, mb: 3, maxWidth: 400, mx: 'auto' }}>
@@ -2529,7 +2529,7 @@ export default function NodeTabs(props: any) {
                                 {/* Configuration globale */}
                                 <Card variant="outlined">
                                   <CardContent>
-                                    <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2 }}>Configuration</Typography>
+                                    <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2 }}>Configuration</Typography>
                                     <CephConfigurationBlock config={nodeCephData.config} />
                                   </CardContent>
                                 </Card>
@@ -2537,7 +2537,7 @@ export default function NodeTabs(props: any) {
                                 {/* Configuration Database */}
                                 <Card variant="outlined">
                                   <CardContent>
-                                    <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2 }}>Configuration Database</Typography>
+                                    <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2 }}>Configuration Database</Typography>
                                     {nodeCephData.config?.database?.length > 0 ? (
                                       <TableContainer sx={{ maxHeight: 250 }}>
                                         <Table size="small" stickyHeader>
@@ -2569,7 +2569,7 @@ export default function NodeTabs(props: any) {
                               {/* Crush Map */}
                               <Card variant="outlined">
                                 <CardContent>
-                                  <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2 }}>Crush Map</Typography>
+                                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2 }}>Crush Map</Typography>
                                   <Box sx={{ 
                                     bgcolor: 'grey.900', 
                                     borderRadius: 1, 
@@ -2599,7 +2599,7 @@ export default function NodeTabs(props: any) {
                               <Card variant="outlined">
                                 <CardContent>
                                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-                                    <Typography variant="subtitle2" fontWeight={700}>Monitor</Typography>
+                                    <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Monitor</Typography>
                                     <CephCardHeaderActions
                                       onRefresh={() => void refreshNodeCeph()}
                                       refreshing={nodeCephRefreshing}
@@ -2667,7 +2667,7 @@ export default function NodeTabs(props: any) {
                               <Card variant="outlined">
                                 <CardContent>
                                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-                                    <Typography variant="subtitle2" fontWeight={700}>Manager</Typography>
+                                    <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Manager</Typography>
                                     <CephCardHeaderActions
                                       onRefresh={() => void refreshNodeCeph()}
                                       refreshing={nodeCephRefreshing}
@@ -2757,7 +2757,7 @@ export default function NodeTabs(props: any) {
                               <CardContent>
                                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, mb: 2 }}>
                                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.5, minWidth: 0, flexWrap: 'wrap' }}>
-                                    <Typography variant="subtitle2" fontWeight={700}>OSD (Object Storage Daemon)</Typography>
+                                    <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>OSD (Object Storage Daemon)</Typography>
                                     {/* Cluster-wide flags apply to every OSD alike: once here, not on each row (ui#1164) */}
                                     <CephScopedFlagChips globalFlags={nodeOsdFlags.flags} hostFlags={{}} osdFlags={{}} />
                                   </Box>
@@ -2876,7 +2876,7 @@ export default function NodeTabs(props: any) {
                               <Card variant="outlined">
                                 <CardContent>
                                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-                                    <Typography variant="subtitle2" fontWeight={700}>CephFS</Typography>
+                                    <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>CephFS</Typography>
                                     <Button size="small" variant="contained" startIcon={<i className="ri-add-line" style={{ fontSize: 14 }} />} disabled>Create CephFS</Button>
                                   </Box>
                                   {(Array.isArray(nodeCephData.cephfs) ? nodeCephData.cephfs : []).length > 0 ? (
@@ -2909,7 +2909,7 @@ export default function NodeTabs(props: any) {
                               <Card variant="outlined">
                                 <CardContent>
                                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-                                    <Typography variant="subtitle2" fontWeight={700}>Metadata Servers</Typography>
+                                    <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Metadata Servers</Typography>
                                     <Box sx={{ display: 'flex', gap: 1 }}>
                                       <Button size="small" variant="outlined" startIcon={<i className="ri-play-line" style={{ fontSize: 14 }} />} disabled>Start</Button>
                                       <Button size="small" variant="outlined" startIcon={<i className="ri-stop-line" style={{ fontSize: 14 }} />} disabled>Stop</Button>
@@ -2962,7 +2962,7 @@ export default function NodeTabs(props: any) {
                             <Card variant="outlined">
                               <CardContent>
                                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-                                  <Typography variant="subtitle2" fontWeight={700}>Pools</Typography>
+                                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Pools</Typography>
                                   <Box sx={{ display: 'flex', gap: 1 }}>
                                     <Button size="small" variant="outlined">Edit</Button>
                                     <Button size="small" variant="outlined" color="error">Destroy</Button>
@@ -3043,7 +3043,7 @@ export default function NodeTabs(props: any) {
                               <CardContent>
                                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
                                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                    <Typography variant="subtitle2" fontWeight={700}>Ceph Log</Typography>
+                                    <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Ceph Log</Typography>
                                     {nodeCephLogLive && (
                                       <Chip 
                                         size="small" 
@@ -3180,7 +3180,7 @@ export default function NodeTabs(props: any) {
                       <Stack spacing={3}>
                         {/* Header avec boutons */}
                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <Typography variant="subtitle1" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          <Typography variant="subtitle1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
                             <i className="ri-information-line" style={{ fontSize: 20 }} />{' '}
                             Cluster Information
                           </Typography>
@@ -3197,7 +3197,7 @@ export default function NodeTabs(props: any) {
                               <Typography variant="caption" sx={{ opacity: 0.6 }}>
                                 Create a new cluster or join an existing one
                               </Typography>
-                              <Stack direction="row" spacing={2} justifyContent="center" sx={{ mt: 3 }}>
+                              <Stack direction="row" spacing={2} sx={{ justifyContent: 'center', mt: 3 }}>
                                 <Button
                                   variant="contained"
                                   startIcon={<i className="ri-add-circle-line" />}
@@ -3227,7 +3227,7 @@ export default function NodeTabs(props: any) {
                         <Card variant="outlined">
                           <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                             <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-                              <Typography fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <Typography sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
                                 <i className="ri-server-line" style={{ fontSize: 18 }} />{' '}
                                 Cluster Nodes
                               </Typography>
@@ -3542,7 +3542,7 @@ export default function NodeTabs(props: any) {
                       <Stack spacing={3}>
                         {/* Header */}
                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <Typography variant="subtitle1" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          <Typography variant="subtitle1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
                             <i className="ri-download-cloud-line" style={{ fontSize: 20 }} />
                             {t('updates.availableUpdates')}
                           </Typography>
@@ -3583,7 +3583,7 @@ export default function NodeTabs(props: any) {
                           <>
                             {/* Permission error - show only this alert */}
                             <Alert severity="warning" icon={<i className="ri-shield-keyhole-line" />}>
-                              <Typography variant="body2" fontWeight={600}>
+                              <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                 {t('updates.permissionError')}
                               </Typography>
                               <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }}>
@@ -3596,7 +3596,7 @@ export default function NodeTabs(props: any) {
                             {/* Version card */}
                             <Card variant="outlined">
                               <CardContent>
-                                <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+                                <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
                                   <i className="ri-server-line" style={{ fontSize: 18 }} />
                                   {nodeName}
                                 </Typography>
@@ -3654,9 +3654,9 @@ export default function NodeTabs(props: any) {
                                       top: 0,
                                       zIndex: 2
                                     }}>
-                                      <Typography variant="caption" fontWeight={600}>{t('updates.package')}</Typography>
-                                      <Typography variant="caption" fontWeight={600}>{t('updates.currentVersion')}</Typography>
-                                      <Typography variant="caption" fontWeight={600}>{t('updates.newVersion')}</Typography>
+                                      <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('updates.package')}</Typography>
+                                      <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('updates.currentVersion')}</Typography>
+                                      <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('updates.newVersion')}</Typography>
                                     </Box>
                                     {/* Rows */}
                                     {nodeUpdate.updates.map((upd: any, idx: number) => {
@@ -3703,7 +3703,7 @@ export default function NodeTabs(props: any) {
                             {/* Summary alert */}
                             {pkgCount === 0 ? (
                               <Alert severity="success" icon={<i className="ri-checkbox-circle-line" />}>
-                                <Typography variant="body2" fontWeight={600}>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                   {t('updates.upToDate')}
                                 </Typography>
                               </Alert>
@@ -3713,7 +3713,7 @@ export default function NodeTabs(props: any) {
                                 icon={<i className="ri-error-warning-line" />}
                               >
                                 <Box>
-                                  <Typography variant="body2" fontWeight={600}>
+                                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                     {t('updates.summaryUpdates', { count: pkgCount, nodes: 1 })}
                                   </Typography>
                                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 0.5, flexWrap: 'wrap' }}>
@@ -3746,7 +3746,7 @@ export default function NodeTabs(props: any) {
                               return (
                                 <Card variant="outlined" sx={{ borderRadius: 2 }}>
                                   <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                                    <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+                                    <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
                                       <i className="ri-shield-check-line" style={{ fontSize: 18 }} />
                                       {t('updates.preflightChecks')}
                                     </Typography>
@@ -4035,7 +4035,7 @@ export default function NodeTabs(props: any) {
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                                 <i className="ri-error-warning-line" style={{ fontSize: 24 }} />
                                 <Box>
-                                  <Typography variant="body2" fontWeight={600}>No valid subscription</Typography>
+                                  <Typography variant="body2" sx={{ fontWeight: 600 }}>No valid subscription</Typography>
                                   <Typography variant="caption">
                                     You do not have a valid subscription for this server. Please visit{' '}
                                     <a href="https://www.proxmox.com/proxmox-ve/pricing" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'underline' }}>
@@ -4067,9 +4067,9 @@ export default function NodeTabs(props: any) {
                               onChange={(e) => setSubscriptionKeyInput(e.target.value)}
                               variant="outlined"
                               size="small"
-                              InputProps={{
+                              slotProps={{ input: {
                                 sx: { fontFamily: 'monospace' }
-                              }}
+                              } }}
                             />
                           </DialogContent>
                           <DialogActions>

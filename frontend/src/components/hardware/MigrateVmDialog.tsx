@@ -546,7 +546,7 @@ return
               sx={{ py: 1 }}
             >
               <Box>
-                <Typography variant="body2" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
                   VM CPU Type: <code style={{
                     backgroundColor: 'rgba(0,0,0,0.1)',
                     padding: '2px 6px',
@@ -579,7 +579,7 @@ return
           {/* Avertissement pour cpu: host - seulement si CPUs différents */}
           {vmCpuType === 'host' && onlineMigration && !allNodesSameCpu && (
             <Alert severity="error" icon={<i className="ri-error-warning-fill" />}>
-              <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+              <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                 {t('hardware.cpuHostMigrationWarning')}
               </Typography>
               <Typography variant="caption">
@@ -597,7 +597,7 @@ return
                 '& .MuiAlert-message': { width: '100%' }
               }}
             >
-              <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+              <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                 {t('hardware.localDiskMigration')}
               </Typography>
               {vmDisks.filter(d => d.isLocal).map((disk, idx) => (
@@ -650,7 +650,7 @@ return
                         <img src={isDark ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={16} height={16} style={{ opacity: 0.8 }} />
                         <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 8, height: 8, borderRadius: '50%', bgcolor: node.status === 'online' ? 'success.main' : 'error.main', border: '1.5px solid', borderColor: 'background.paper' }} />
                       </Box>
-                      <Typography variant="body2" fontWeight={600} sx={{ fontSize: 13 }}>{node.node}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{node.node}</Typography>
                       {recommended && (
                         <Chip label="★" size="small" color="success" sx={{ height: 14, fontSize: '0.5rem', minWidth: 16, '& .MuiChip-label': { px: 0.3 } }} />
                       )}
@@ -717,7 +717,7 @@ return
               {storagesLoading ? (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1 }}>
                   <CircularProgress size={16} />
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                     {t('hardware.loadingStorages')}
                   </Typography>
                 </Box>
@@ -727,8 +727,8 @@ return
                     value={selectedStorage}
                     onChange={(e) => setSelectedStorage(e.target.value)}
                     MenuProps={{
-                      PaperProps: {
-                        sx: { maxHeight: 300 }
+                      slotProps: {
+                        paper: { sx: { maxHeight: 300 } }
                       }
                     }}
                   >
@@ -797,7 +797,7 @@ return
               )}
 
               {hasLocalDisks && selectedStorage === '__current__' && (
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
                   💡 {t('hardware.selectSharedStorageTip')}
                 </Typography>
               )}
@@ -820,7 +820,7 @@ return
                 label={
                   <Box>
                     <Typography variant="body2">{t('hardware.onlineMigration')}</Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                       {isVmRunning
                         ? t('hardware.vmWillStayActive')
                         : t('hardware.onlineOnlyFeature')}

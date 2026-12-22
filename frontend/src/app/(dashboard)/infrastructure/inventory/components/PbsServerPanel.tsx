@@ -572,25 +572,25 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
                   {/* Stats en haut */}
                   <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 2 }}>
                     <Box sx={{ textAlign: 'center', p: 2, bgcolor: 'action.hover', borderRadius: 1 }}>
-                      <Typography variant="h4" fontWeight={700} color="primary.main">
+                      <Typography variant="h4" sx={{ fontWeight: 700, color: 'primary.main' }}>
                         {data.datastoreInfo.stats?.vmCount || 0}
                       </Typography>
                       <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('inventory.pbsVms')}</Typography>
                     </Box>
                     <Box sx={{ textAlign: 'center', p: 2, bgcolor: 'action.hover', borderRadius: 1 }}>
-                      <Typography variant="h4" fontWeight={700} color="secondary.main">
+                      <Typography variant="h4" sx={{ fontWeight: 700, color: 'secondary.main' }}>
                         {data.datastoreInfo.stats?.ctCount || 0}
                       </Typography>
                       <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('inventory.pbsContainers')}</Typography>
                     </Box>
                     <Box sx={{ textAlign: 'center', p: 2, bgcolor: 'action.hover', borderRadius: 1 }}>
-                      <Typography variant="h4" fontWeight={700}>
+                      <Typography variant="h4" sx={{ fontWeight: 700 }}>
                         {data.datastoreInfo.stats?.total || 0}
                       </Typography>
                       <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('inventory.pbsTotalSnapshots')}</Typography>
                     </Box>
                     <Box sx={{ textAlign: 'center', p: 2, bgcolor: 'action.hover', borderRadius: 1 }}>
-                      <Typography variant="h4" fontWeight={700} color="success.main">
+                      <Typography variant="h4" sx={{ fontWeight: 700, color: 'success.main' }}>
                         {data.datastoreInfo.stats?.verifiedCount || 0}
                       </Typography>
                       <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('inventory.pbsVerified')}</Typography>
@@ -599,7 +599,7 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
 
                   {/* Graphique de stockage style Proxmox */}
                   <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-                    <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
                       <i className="ri-hard-drive-2-line" style={{ fontSize: 18 }} />
                       {t('inventory.pbsStorageUsage')}
                     </Typography>
@@ -637,19 +637,19 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
                     {/* Détails en dessous */}
                     <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 2, textAlign: 'center' }}>
                       <Box>
-                        <Typography variant="body2" fontWeight={600} color="primary.main">
+                        <Typography variant="body2" sx={{ fontWeight: 600, color: 'primary.main' }}>
                           {formatBytes(data.datastoreInfo.used || 0)}
                         </Typography>
                         <Typography variant="caption" sx={{ opacity: 0.6 }}>{t('common.used')}</Typography>
                       </Box>
                       <Box>
-                        <Typography variant="body2" fontWeight={600} color="success.main">
+                        <Typography variant="body2" sx={{ fontWeight: 600, color: 'success.main' }}>
                           {formatBytes(data.datastoreInfo.available || 0)}
                         </Typography>
                         <Typography variant="caption" sx={{ opacity: 0.6 }}>{t('common.available')}</Typography>
                       </Box>
                       <Box>
-                        <Typography variant="body2" fontWeight={600}>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
                           {formatBytes(data.datastoreInfo.total || 0)}
                         </Typography>
                         <Typography variant="caption" sx={{ opacity: 0.6 }}>{t('common.total')}</Typography>
@@ -663,7 +663,7 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
                     return dsRrdData.length > 0 && (
                     <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-                        <Typography variant="subtitle2" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Typography variant="subtitle2" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
                           <i className="ri-line-chart-line" style={{ fontSize: 18 }} />
                           {t('inventory.pbsDatastoreStatistics')}
                         </Typography>
@@ -697,7 +697,7 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
                       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
                         {/* 1. Storage Usage (bytes) */}
                         <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
-                          <Typography variant="caption" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
+                          <Typography variant="caption" sx={{ fontWeight: 600, mb: 1, display: 'block' }}>
                             {t('inventory.pbsStorageUsageBytes')}
                           </Typography>
                           <Box sx={{ height: 180 }}>
@@ -738,7 +738,7 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
 
                         {/* 2. Transfer Rate (bytes/second) */}
                         <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
-                          <Typography variant="caption" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
+                          <Typography variant="caption" sx={{ fontWeight: 600, mb: 1, display: 'block' }}>
                             {t('inventory.pbsTransferRate')}
                           </Typography>
                           <Box sx={{ height: 180 }}>
@@ -779,7 +779,7 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
 
                         {/* 3. Input/Output Operations per Second (IOPS) */}
                         <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
-                          <Typography variant="caption" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
+                          <Typography variant="caption" sx={{ fontWeight: 600, mb: 1, display: 'block' }}>
                             {t('inventory.pbsIops')}
                           </Typography>
                           <Box sx={{ height: 180 }}>
@@ -826,7 +826,7 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
                   <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
                     {/* GC Status */}
                     <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-                      <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
                         <i className="ri-recycle-line" style={{ fontSize: 18 }} />
                         {t('inventory.pbsGarbageCollection')}
                       </Typography>
@@ -843,7 +843,7 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
 
                     {/* Verify Status */}
                     <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-                      <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
                         <i className="ri-checkbox-circle-line" style={{ fontSize: 18 }} />
                         {t('inventory.pbsVerification')}
                       </Typography>
@@ -879,7 +879,7 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
                     placeholder={t('common.search') + '...'}
                     value={pbsBackupSearch}
                     onChange={(e) => { setPbsBackupSearch(e.target.value); setPbsBackupPage(0) }}
-                    InputProps={{
+                    slotProps={{ input: {
                       startAdornment: (
                         <InputAdornment position="start">
                           <i className="ri-search-line" style={{ fontSize: 18, opacity: 0.5 }} />
@@ -892,7 +892,7 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
                           </IconButton>
                         </InputAdornment>
                       ),
-                    }}
+                    } }}
                     sx={{ '& .MuiOutlinedInput-root': { bgcolor: 'background.paper' } }}
                   />
                 </Box>
@@ -980,7 +980,7 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
                               className={isVm ? 'ri-computer-line' : isCt ? 'ri-instance-line' : 'ri-server-line'}
                               style={{ fontSize: 14, opacity: 0.7 }}
                             />
-                            <Typography variant="body2" fontWeight={600} noWrap sx={{ fontSize: 11, flex: 1, minWidth: 0 }}>
+                            <Typography variant="body2" noWrap sx={{ fontWeight: 600, fontSize: 11, flex: 1, minWidth: 0 }}>
                               {latestBackup.vmName || groupId} <Typography component="span" sx={{ opacity: 0.4, fontSize: 9 }}>({groupId})</Typography>
                             </Typography>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -1017,14 +1017,14 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
                                 borderBottom: '1px solid', borderColor: 'divider',
                                 bgcolor: 'background.paper'
                               }}>
-                                <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10 }}>{t('common.name')}</Typography>
-                                <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10 }}>{t('common.notes')}</Typography>
-                                <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10 }}>{t('inventory.pbsDateTime')}</Typography>
-                                <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10 }}>{t('common.format')}</Typography>
-                                <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10 }}>{t('inventory.pbsSize')}</Typography>
-                                <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10, textAlign: 'center' }}><i className="ri-lock-line" style={{ fontSize: 10 }} /></Typography>
-                                <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10, textAlign: 'center' }}>{t('common.actions')}</Typography>
-                                <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10, textAlign: 'center' }}><i className="ri-checkbox-circle-line" style={{ fontSize: 10 }} /></Typography>
+                                <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.6, fontSize: 10 }}>{t('common.name')}</Typography>
+                                <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.6, fontSize: 10 }}>{t('common.notes')}</Typography>
+                                <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.6, fontSize: 10 }}>{t('inventory.pbsDateTime')}</Typography>
+                                <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.6, fontSize: 10 }}>{t('common.format')}</Typography>
+                                <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.6, fontSize: 10 }}>{t('inventory.pbsSize')}</Typography>
+                                <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.6, fontSize: 10, textAlign: 'center' }}><i className="ri-lock-line" style={{ fontSize: 10 }} /></Typography>
+                                <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.6, fontSize: 10, textAlign: 'center' }}>{t('common.actions')}</Typography>
+                                <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.6, fontSize: 10, textAlign: 'center' }}><i className="ri-checkbox-circle-line" style={{ fontSize: 10 }} /></Typography>
                               </Box>
                               {groupBackups.map((backup: any, idx: number) => {
                                 const snapName = buildPbsSnapshotName(backup.backupType, backup.backupId, backup.backupTime)
@@ -1273,7 +1273,7 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
                             ? <i className="ri-server-fill" style={{ fontSize: 14, opacity: 0.8 }} />
                             : <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={14} height={14} style={{ opacity: 0.8 }} />
                           }
-                          <Typography variant="caption" fontWeight={700}>{c.name || c.id}</Typography>
+                          <Typography variant="caption" sx={{ fontWeight: 700 }}>{c.name || c.id}</Typography>
                         </Box>
                       </MenuItem>,
                       ...connNodes.map((n: any) => (
@@ -1368,7 +1368,7 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
               sx={{ borderRadius: '8px !important', '&:before': { display: 'none' } }}
             >
               <AccordionSummary expandIcon={<i className="ri-subtract-line" style={{ fontSize: 14, opacity: 0.5 }} />}>
-                <Typography variant="body2" fontWeight={600}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
                   <i className="ri-settings-3-line" style={{ marginRight: 8 }} />
                   {t('inventory.pbsRestoreOverride')}
                 </Typography>

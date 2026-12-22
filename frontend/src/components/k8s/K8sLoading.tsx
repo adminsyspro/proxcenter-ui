@@ -17,7 +17,7 @@ export default function K8sLoading({ label, size = 28, minHeight = 160 }: Readon
       sx={{ flex: 1, width: '100%', minHeight, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1, py: 2 }}
     >
       <K8sSpinner size={size} label={label} />
-      {label && <Typography variant="body2" color="text.secondary">{label}</Typography>}
+      {label && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{label}</Typography>}
     </Box>
   )
 }

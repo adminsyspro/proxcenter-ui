@@ -104,12 +104,12 @@ export default function IncidentAlerts({ view, canManage, run, outOfSla = [] }: 
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minWidth: 0 }}>
                   {started && (
                     <Tooltip title={fmt.dateTime(started)}>
-                      <Typography variant='body2' color='text.secondary' sx={{ fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{when(started)}</Typography>
+                      <Typography variant='body2' sx={{ color: 'text.secondary', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{when(started)}</Typography>
                     </Tooltip>
                   )}
                   <GlyphIcon icon={alertGlyph(a.type)} />
                   <Typography variant='body2' sx={{ fontWeight: 500, flexShrink: 0 }}>{text(a.resource_name) || text(a.resource) || t('alerts.unknown')}</Typography>
-                  <Typography variant='body2' color='text.secondary' noWrap sx={{ minWidth: 0 }}>{text(a.message)}</Typography>
+                  <Typography variant='body2' noWrap sx={{ color: 'text.secondary', minWidth: 0 }}>{text(a.message)}</Typography>
                   <Box sx={{ flex: 1 }} />
                   {canDetach && (
                     <Tooltip title={t('alerts.detach')}>
@@ -120,14 +120,14 @@ export default function IncidentAlerts({ view, canManage, run, outOfSla = [] }: 
                   )}
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-                  <Typography variant='caption' color={a.resolved_at ? 'text.secondary' : 'error.main'}>
+                  <Typography variant='caption' sx={{ color: a.resolved_at ? 'text.secondary' : 'error.main' }}>
                     {a.resolved_at
                       ? t('alerts.resolvedAt', { time: when(a.resolved_at), duration: lasted })
                       : t('alerts.activeFor', { duration: lasted })}
                   </Typography>
                   {outOfSla.includes(a.id) && (
                     <Tooltip title={t('alerts.outOfSla')}>
-                      <Typography variant='caption' color='warning.main' sx={{ display: 'flex', alignItems: 'center', gap: 0.5, cursor: 'help' }}>
+                      <Typography variant='caption' sx={{ color: 'warning.main', display: 'flex', alignItems: 'center', gap: 0.5, cursor: 'help' }}>
                         <i className='ri-eye-off-line' aria-hidden='true' />
                         {t('alerts.outOfSlaShort')}
                       </Typography>
@@ -150,7 +150,7 @@ export default function IncidentAlerts({ view, canManage, run, outOfSla = [] }: 
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, p: 3, borderRadius: 1, bgcolor: 'action.hover' }}>
           <Box>
             <Typography variant='subtitle2'>{t('alerts.sameOutage')}</Typography>
-            <Typography variant='caption' color='text.secondary'>{t('alerts.sameOutageHint')}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('alerts.sameOutageHint')}</Typography>
           </Box>
           <CheckboxGroup
             title={t('alerts.sameOutage')}

@@ -107,7 +107,7 @@ export function VeleroTab({ clusterId }: { clusterId: string }) {
   const ours = d.present === 'proxcenter'
   const header = (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-      <Typography variant='body2' color='text.secondary'>{t('intro')}</Typography>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('intro')}</Typography>
       {ours && d.canManage && (
         <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
           {d.canChooseStorage && <Button size='small' variant='outlined' startIcon={<i className='ri-database-2-line' />} disabled={s?.status === 'installing'} onClick={() => { setNotice(null); setInstalling(s?.target ?? null) }}>{t('storage')}</Button>}
@@ -146,7 +146,7 @@ export function VeleroTab({ clusterId }: { clusterId: string }) {
           )}
 
           <Typography variant='subtitle2'>{t('schedules')}</Typography>
-          {(d.schedules ?? []).length === 0 ? <Typography variant='body2' color='text.secondary'>{t('noSchedule')}</Typography> : (
+          {(d.schedules ?? []).length === 0 ? <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('noSchedule')}</Typography> : (
             <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 'var(--proxcenter-card-radius)', overflow: 'hidden' }}>
               <Table size='small' sx={{ '& td, & th': { px: 1.25 } }}>
                 <TableHead><TableRow>
@@ -178,7 +178,7 @@ export function VeleroTab({ clusterId }: { clusterId: string }) {
           )}
 
           <Typography variant='subtitle2'>{t('backups')}</Typography>
-          {(d.backups ?? []).length === 0 ? <Typography variant='body2' color='text.secondary'>{t('noBackup')}</Typography> : (
+          {(d.backups ?? []).length === 0 ? <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('noBackup')}</Typography> : (
             <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 'var(--proxcenter-card-radius)', overflow: 'hidden' }}>
               <Table size='small' sx={{ '& td, & th': { px: 1.25 } }}>
                 <TableHead><TableRow>
@@ -272,7 +272,7 @@ export function VeleroTab({ clusterId }: { clusterId: string }) {
           </DialogTitle>
           <DialogContent dividers sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 1 }} data-testid='velero-delete'>
             <Typography variant='body2' sx={{ fontWeight: 600 }}>{deleting.name}</Typography>
-            <Typography variant='body2' color='text.secondary'>{t(deleting.kind === 'backup' ? 'deleteWhat' : 'deleteScheduleWhat')}</Typography>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t(deleting.kind === 'backup' ? 'deleteWhat' : 'deleteScheduleWhat')}</Typography>
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setDeleting(null)} disabled={busy}>{t('cancel')}</Button>

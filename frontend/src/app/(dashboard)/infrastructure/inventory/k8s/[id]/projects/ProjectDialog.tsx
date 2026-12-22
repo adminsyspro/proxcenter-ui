@@ -69,7 +69,7 @@ export function ProjectDialog({ clusterId, initial, onClose, onSaved }: {
                 error={!!name && !nameOk} slotProps={{ htmlInput: { 'aria-label': t('name'), maxLength: 63 } }}
               />
             </FormRow>
-            <Typography variant='caption' color={name && !nameOk ? 'error' : 'text.secondary'} component='div' sx={{ pl: `${LABEL_WIDTH}px`, ml: 2, mt: 0.5 }}>
+            <Typography variant='caption' component='div' sx={{ color: name && !nameOk ? 'error.main' : 'text.secondary', pl: `${LABEL_WIDTH}px`, ml: 2, mt: 0.5 }}>
               {t('nameHelp')}
             </Typography>
           </Box>
@@ -85,14 +85,14 @@ export function ProjectDialog({ clusterId, initial, onClose, onSaved }: {
               label={<Typography variant='body2'>{t('quotaOn')}</Typography>}
             />
             {quotaOn && <QuotaSliders value={quota} onChange={setQuota} testId='project-quota' />}
-            <Typography variant='caption' color='text.secondary' component='div' sx={{ mt: 0.5 }}>{t('quotaHelp')}</Typography>
+            <Typography variant='caption' component='div' sx={{ color: 'text.secondary', mt: 0.5 }}>{t('quotaHelp')}</Typography>
           </FormRow>
           <FormRow icon='ri-shield-flash-line' label={t('isolation')} top>
             <FormControlLabel
               control={<Checkbox size='small' checked={isolation} onChange={e => setIsolation(e.target.checked)} />}
               label={<Typography variant='body2'>{t('isolationOn')}</Typography>}
             />
-            <Typography variant='caption' color='text.secondary' component='div' sx={{ mt: 0.5 }}>
+            <Typography variant='caption' component='div' sx={{ color: 'text.secondary', mt: 0.5 }}>
               {editing && initial!.networkIsolation !== isolation && initial!.namespaces.length > 0
                 ? t(isolation ? 'isolationApplyNow' : 'isolationRemoveNow', { count: initial!.namespaces.length })
                 : t('isolationHelp')}

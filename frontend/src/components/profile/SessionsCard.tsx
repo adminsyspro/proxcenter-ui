@@ -86,7 +86,7 @@ export default function SessionsCard() {
       <Card variant='outlined'>
         <CardContent sx={{ p: 3, display: 'flex', alignItems: 'center', gap: 2 }}>
           <CircularProgress size={20} />
-          <Typography variant='body2' color='text.secondary'>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>
             {t('sessions.cardTitle')}
           </Typography>
         </CardContent>
@@ -175,7 +175,7 @@ export default function SessionsCard() {
           )}
 
           {sessions.length === 0 ? (
-            <Typography variant='body2' color='text.secondary'>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>
               {t('sessions.empty')}
             </Typography>
           ) : (
@@ -198,10 +198,10 @@ export default function SessionsCard() {
                           <Chip label={t('sessions.currentChip')} size='small' color='success' variant='outlined' sx={{ height: 20, fontSize: 11 }} />
                         )}
                       </Box>
-                      <Typography variant='caption' color='text.secondary' display='block'>
+                      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
                         {t('sessions.ipLabel')}: {row.ipAddress || t('common.unknown')}
                       </Typography>
-                      <Typography variant='caption' color='text.secondary' display='block'>
+                      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
                         {t('sessions.lastActiveLabel')}: {row.lastSeenAt ? new Date(row.lastSeenAt).toLocaleString() : t('common.unknown')}
                         {' · '}
                         {t('sessions.signedInLabel')}: {row.createdAt ? new Date(row.createdAt).toLocaleDateString() : t('common.unknown')}

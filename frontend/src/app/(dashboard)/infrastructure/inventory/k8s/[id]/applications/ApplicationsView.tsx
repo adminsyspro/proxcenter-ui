@@ -41,7 +41,7 @@ function Counter({ label, value, color }: { label: string; value: number; color?
   return (
     <Box role="group" aria-label={label} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, px: 1.25, py: 0.5, minWidth: 84 }}>
       <Typography sx={{ fontSize: '1.1rem', fontWeight: 800, lineHeight: 1.2, color }}>{value}</Typography>
-      <Typography variant="caption" color="text.secondary" noWrap>{label}</Typography>
+      <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>{label}</Typography>
     </Box>
   )
 }
@@ -76,7 +76,7 @@ function FacetOption({ label, count, checked, onToggle, lead }: { label: string;
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
           {lead}
           <Typography variant="body2" noWrap sx={{ flex: 1 }}>{label}</Typography>
-          <Typography variant="caption" color="text.secondary">{count}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{count}</Typography>
         </Box>
       )}
     />
@@ -148,7 +148,7 @@ export function ApplicationsView({ clusterId, namespace, refreshTick = 0, onOpen
             <Box component="i" className={APPLICATIONS_ICON} sx={{ fontSize: 20 }} />
             <Typography variant="h6">{t('title')}</Typography>
           </Box>
-          <Typography variant="body2" color="text.secondary">{t('subtitle')}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('subtitle')}</Typography>
         </Box>
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
           <Counter label={t('total')} value={countable.length} />
@@ -210,7 +210,7 @@ export function ApplicationsView({ clusterId, namespace, refreshTick = 0, onOpen
                 </TableHead>
                 <TableBody>
                   {shown.length === 0 && (
-                    <TableRow><TableCell colSpan={columns.length + 1}><Typography variant="body2" color="text.secondary">{t('empty')}</Typography></TableCell></TableRow>
+                    <TableRow><TableCell colSpan={columns.length + 1}><Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('empty')}</Typography></TableCell></TableRow>
                   )}
                   {shown.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(a => (
                     <TableRow
@@ -250,7 +250,7 @@ export function ApplicationsView({ clusterId, namespace, refreshTick = 0, onOpen
                             />
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>{a.ready}/{a.desired}</Typography>
                           </Box>
-                        ) : <Typography variant="body2" color="text.secondary">-</Typography>}
+                        ) : <Typography variant="body2" sx={{ color: 'text.secondary' }}>-</Typography>}
                       </TableCell>
                       <TableCell><Typography variant="body2" noWrap title={a.versions.join(', ')}>{a.versions.length > 1 ? t('versions', { count: a.versions.length }) : (a.versions[0] ?? '-')}</Typography></TableCell>
                       <TableCell>

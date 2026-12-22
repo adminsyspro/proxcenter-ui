@@ -164,7 +164,7 @@ function BannerBody({ state, onDismissError, onDetails }: { state: WorkerChangeS
           <Typography variant="body2" sx={{ fontWeight: 600 }}>{upgrade ? tUpgrade('running') : t('changing')}</Typography>
           <Box sx={{ flex: 1 }} />
           {upgrade && state.upgrade && <UpgradeDetailsLink onOpen={onDetails} />}
-          <Typography variant="body2" color="text.secondary">{state.progress}%</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{state.progress}%</Typography>
         </Box>
         <LinearProgress variant="determinate" value={state.progress} sx={{ mt: 1, height: 4, borderRadius: 2 }} />
       </Box>
@@ -370,7 +370,7 @@ export function AddWorkersDialog({
           <SizeSlider labelWidth={LABEL_WIDTH} label={t('sizeCores')} value={size.cores} min={MIN_CORES} marks={CORES_MARKS} unit="vCPU" onChange={v => setSize(p => ({ ...p, cores: v }))} formatValue={formatCores} />
           <SizeSlider labelWidth={LABEL_WIDTH} label={t('sizeMemory')} value={size.memory} min={MIN_MEMORY} marks={MEMORY_MARKS} unit="MB" onChange={v => setSize(p => ({ ...p, memory: v }))} formatValue={formatMemory} />
           <SizeSlider labelWidth={LABEL_WIDTH} label={t('sizeDisk')} value={size.disk} min={MIN_DISK} marks={DISK_MARKS} unit="GB" onChange={v => setSize(p => ({ ...p, disk: v }))} formatValue={formatDisk} />
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('addHelp')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{t('addHelp')}</Typography>
           {placedRows.map((r, i) => (
             <Box key={names[i]} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <Divider sx={{ mt: 0.5 }} />

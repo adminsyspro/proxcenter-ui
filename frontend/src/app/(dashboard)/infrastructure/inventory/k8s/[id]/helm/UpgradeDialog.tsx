@@ -109,13 +109,13 @@ export function UpgradeDialog({ clusterId, release, open, onClose, onChanged, fl
     }
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-        <Typography color="text.secondary">{t('upgrade.unknown')}</Typography>
+        <Typography sx={{ color: 'text.secondary' }}>{t('upgrade.unknown')}</Typography>
         {(!candidates || candidates.state === 'loading') && <K8sLoading />}
         {candidates?.state === 'error' && <Alert severity="error">{t(`catalog.error.${catalogErrorKey(candidates.code)}`)}</Alert>}
         {candidates?.state === 'ready' && exact.length === 0 && (
-          <Typography color="text.secondary">{t('upgrade.none')}</Typography>
+          <Typography sx={{ color: 'text.secondary' }}>{t('upgrade.none')}</Typography>
         )}
-        <Typography id="upgrade-exact" variant="caption" color="text.secondary" sx={{ display: exact.length ? 'block' : 'none' }}>{t('upgrade.exact')}</Typography>
+        <Typography id="upgrade-exact" variant="caption" sx={{ color: 'text.secondary', display: exact.length ? 'block' : 'none' }}>{t('upgrade.exact')}</Typography>
         <CandidateList label="upgrade-exact" packages={exact} onPick={p => setPicked({ type: 'artifacthub', repo: p.repo.name, chart: p.name })} />
       </Box>
     )
@@ -143,11 +143,11 @@ function CandidateList({ label, packages, onPick }: { label: string; packages: C
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
               <Typography sx={{ fontWeight: 600 }}>{p.name}</Typography>
-              <Typography variant="caption" color="text.secondary">{p.repo?.displayName || p.repo?.organization || p.repo?.name}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{p.repo?.displayName || p.repo?.organization || p.repo?.name}</Typography>
               {p.official && <Chip size="small" variant="outlined" label={t('catalog.official')} />}
               <PublisherBadges verified={p.repo?.verifiedPublisher} signed={p.signed} />
             </Box>
-            {p.description && <Typography variant="body2" color="text.secondary" noWrap>{p.description}</Typography>}
+            {p.description && <Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap>{p.description}</Typography>}
           </Box>
           <Typography variant="body2">{p.version}</Typography>
         </ListItemButton>

@@ -92,9 +92,9 @@ export function TimelineLanes({ groups, slots, gridLines, onOpen }: {
               <Box role="listitem" key={`g:${ns}`} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, py: 0.5, mt: 0.5, borderBottom: '1px solid', borderColor: 'divider' }}>
                 <ButtonBase onClick={() => toggle(ns)} aria-expanded={open} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, borderRadius: 1, px: 0.5, '&:hover': { color: 'primary.main' } }}>
                   <Box component="i" className={open ? 'ri-arrow-down-s-line' : 'ri-arrow-right-s-line'} sx={{ fontSize: 16 }} />
-                  <Typography variant="body2" fontWeight={600}>{ns || t('clusterWide')}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{ns || t('clusterWide')}</Typography>
                 </ButtonBase>
-                <Typography variant="caption" color="text.secondary">{t('groupCount', { count: row.group.lanes.length })}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('groupCount', { count: row.group.lanes.length })}</Typography>
               </Box>
             )
           }
@@ -110,10 +110,10 @@ export function TimelineLanes({ groups, slots, gridLines, onOpen }: {
                 </Box>
                 {kd && onOpen
                   ? <ButtonBase onClick={() => onOpen(lane)} title={name} sx={{ minWidth: 0, flexShrink: 1, justifyContent: 'flex-start', borderRadius: 1, '&:hover': { color: 'primary.main' } }}>
-                      <Typography noWrap variant="body2" fontWeight={600}>{name}</Typography>
+                      <Typography noWrap variant="body2" sx={{ fontWeight: 600 }}>{name}</Typography>
                     </ButtonBase>
-                  : <Typography noWrap variant="body2" fontWeight={600} title={name} sx={{ minWidth: 0, flexShrink: 1 }}>{name}</Typography>}
-                {lane.kind !== 'cluster' && <Typography noWrap variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{kindLabel}</Typography>}
+                  : <Typography noWrap variant="body2" title={name} sx={{ fontWeight: 600, minWidth: 0, flexShrink: 1 }}>{name}</Typography>}
+                {lane.kind !== 'cluster' && <Typography noWrap variant="caption" sx={{ color: 'text.secondary', flexShrink: 0 }}>{kindLabel}</Typography>}
               </Box>
               <Box sx={{ flex: 1, position: 'relative', alignSelf: 'stretch', backgroundImage: grid }}>
                 {lane.runs.map(r => (

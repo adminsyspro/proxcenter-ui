@@ -114,7 +114,7 @@ export default function GpuLineChart({ title, unit, data, domain, threshold, wit
           {data.series.map(s => (
             <Box component='li' key={s.key} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
               <Box sx={{ width: 12, height: 3, borderRadius: 2, bgcolor: colorOf(s.colorIndex), flexShrink: 0 }} />
-              <Typography variant='caption' color='text.secondary' sx={{ whiteSpace: 'nowrap' }}>{s.label}</Typography>
+              <Typography variant='caption' sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>{s.label}</Typography>
             </Box>
           ))}
         </Box>

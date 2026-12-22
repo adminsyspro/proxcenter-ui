@@ -89,7 +89,7 @@ export default function RegistryPullSecrets({ registry, canManage }: { registry:
 
   return (
     <Box data-testid='registry-pull-secrets' sx={{ mt: 2 }}>
-      <Stack direction='row' alignItems='center' spacing={1} sx={{ mb: 0.5 }}>
+      <Stack direction='row' spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
         <i className='ri-key-2-line' style={{ fontSize: 16, opacity: 0.75 }} aria-hidden />
         <Typography variant='subtitle2' component='h4' sx={{ fontWeight: 600 }}>
           {t('title', { count: listing?.items.length ?? 0 })}
@@ -97,7 +97,7 @@ export default function RegistryPullSecrets({ registry, canManage }: { registry:
       </Stack>
       {failed && <Alert severity='warning'>{t('readError')}</Alert>}
       {listing && listing.items.length === 0 && (
-        <Typography variant='body2' color='text.secondary'>{t('none')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('none')}</Typography>
       )}
       {listing && listing.items.length > 0 && (
         <Table size='small' sx={ROWS_SX}>
@@ -123,9 +123,9 @@ export default function RegistryPullSecrets({ registry, canManage }: { registry:
                   <TableCell><Text>{row.serviceAccounts.length ? row.serviceAccounts.join(', ') : '—'}</Text></TableCell>
                   <TableCell>
                     <Tooltip title={row.current ? '' : t('staleHint')} slotProps={tooltipSlotProps}>
-                      <Stack direction='row' alignItems='center' spacing={0.75} data-testid='pull-secret-state' data-current={row.current}>
+                      <Stack direction='row' sx={{ alignItems: 'center' }} spacing={0.75} data-testid='pull-secret-state' data-current={row.current}>
                         <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: row.current ? 'success.main' : 'warning.main' }} />
-                        <Typography variant='body2' component='span' color={row.current ? 'success.main' : 'warning.main'}>{t(row.current ? 'current' : 'stale')}</Typography>
+                        <Typography variant='body2' component='span' sx={{ color: row.current ? 'success.main' : 'warning.main' }}>{t(row.current ? 'current' : 'stale')}</Typography>
                       </Stack>
                     </Tooltip>
                   </TableCell>
@@ -157,8 +157,8 @@ export default function RegistryPullSecrets({ registry, canManage }: { registry:
           </TableBody>
         </Table>
       )}
-      {unread.length > 0 && <Typography variant='caption' color='warning.main' component='div' sx={{ mt: 0.5 }}>{t('unread', { clusters: unread.join(', ') })}</Typography>}
-      {partial && <Typography variant='caption' color='text.secondary' component='div' sx={{ mt: 0.5 }}>{t('partial')}</Typography>}
+      {unread.length > 0 && <Typography variant='caption' component='div' sx={{ color: 'warning.main', mt: 0.5 }}>{t('unread', { clusters: unread.join(', ') })}</Typography>}
+      {partial && <Typography variant='caption' component='div' sx={{ color: 'text.secondary', mt: 0.5 }}>{t('partial')}</Typography>}
       {notice && <Alert severity={notice.severity} sx={{ mt: 1 }} onClose={() => setNotice(null)}>{notice.text}</Alert>}
 
       <Dialog open={!!removing} onClose={() => { if (busy === null) setRemoving(null) }} maxWidth='xs' fullWidth>

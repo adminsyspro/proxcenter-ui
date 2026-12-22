@@ -31,7 +31,7 @@ function Count({ name, value }: { name: string; value: number | null }) {
 export function ZoneLineHeader({ uncovered }: { uncovered: boolean }) {
   const t = useTranslations('microsegPilot.policy.zone')
   const tp = useTranslations('microsegPilot.policy')
-  const head = (text: string) => <Typography variant='caption' fontWeight={600} color='text.secondary' noWrap>{text}</Typography>
+  const head = (text: string) => <Typography variant='caption' sx={{ fontWeight: 600, color: 'text.secondary' }} noWrap>{text}</Typography>
   return (
     <Box aria-hidden sx={{ ...LINE_SX, py: 0.75, borderBottom: 1, borderColor: 'divider' }}>
       {head(tp('zonesTitle'))}
@@ -106,7 +106,7 @@ export function RemovedZoneLine({ zone }: { zone: MicrosegZone }) {
     <Box role='listitem' aria-label={zone.name} data-removed sx={{ ...LINE_SX, py: 0.5, minHeight: 44, borderBottom: 1, borderColor: 'divider', borderLeft: 3, borderLeftColor: zone.color || 'divider', opacity: 0.7 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
         <ZoneGlyph zone={zone} label={t(`state.${zone.state}`)} />
-        <Typography noWrap fontWeight={600} sx={{ minWidth: 0, textDecoration: 'line-through' }}>{zone.name}</Typography>
+        <Typography noWrap sx={{ fontWeight: 600, minWidth: 0, textDecoration: 'line-through' }}>{zone.name}</Typography>
       </Box>
       <Box><DiffChip kind='removed' /></Box>
     </Box>

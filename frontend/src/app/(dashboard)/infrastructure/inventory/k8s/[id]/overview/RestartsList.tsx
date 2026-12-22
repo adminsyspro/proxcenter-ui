@@ -32,10 +32,10 @@ export function RestartsList({ pods, loading = false, onOpen }: {
   const kd = kindByApiKind('pod')
 
   return (
-    <Panel title={t('restartsTitle')} aside={rows.length > 0 ? <Typography variant="caption" color="text.secondary">({rows.length})</Typography> : undefined}>
+    <Panel title={t('restartsTitle')} aside={rows.length > 0 ? <Typography variant="caption" sx={{ color: 'text.secondary' }}>({rows.length})</Typography> : undefined}>
       {loading && <SkeletonRows />}
-      {!loading && !pods && <Typography variant="body2" color="text.secondary">{tStatus('notRead')}</Typography>}
-      {!loading && pods && rows.length === 0 && <Typography variant="body2" color="text.secondary">{t('noRestarts')}</Typography>}
+      {!loading && !pods && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{tStatus('notRead')}</Typography>}
+      {!loading && pods && rows.length === 0 && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('noRestarts')}</Typography>}
       {rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(r => {
         const item = byKey.get(`${r.namespace}/${r.name}`)
         const open = () => { if (item) onOpen('pod', item) }
@@ -51,7 +51,7 @@ export function RestartsList({ pods, loading = false, onOpen }: {
           >
             <Box sx={{ display: 'flex', flexShrink: 0, color: 'text.secondary' }}><KindIcon icon={kd?.icon ?? 'ri-box-3-line'} iconImg={kd?.iconImg} size={15} /></Box>
             <Typography noWrap variant="body2" sx={{ fontWeight: 600, minWidth: 0 }} title={r.name}>{r.name}</Typography>
-            <Typography noWrap variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>{r.namespace}</Typography>
+            <Typography noWrap variant="caption" sx={{ color: 'text.secondary', flex: 1, minWidth: 0 }}>{r.namespace}</Typography>
             <Typography variant="body2" sx={{ fontWeight: 700, color: r.restarts >= RESTART_THRESHOLD ? 'error.main' : 'text.primary', flexShrink: 0 }}>
               {r.restarts}
             </Typography>

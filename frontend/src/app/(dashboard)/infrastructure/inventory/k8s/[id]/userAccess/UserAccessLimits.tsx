@@ -68,7 +68,7 @@ export function UserAccessLimits({ base, onChanged }: { base: string; onChanged:
 
   return (
     <Box data-testid='access-limits' sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-      <Typography variant='caption' color='text.secondary' component='div'>{t('help')}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary' }} component='div'>{t('help')}</Typography>
       {limits === null ? <K8sLoading minHeight={60} /> : limits.map(l => (
         <Box key={l.userId} sx={ROW_SX} data-testid='limit-row'>
           <i className='ri-user-line' style={{ fontSize: 16, opacity: 0.8 }} />
@@ -94,7 +94,7 @@ export function UserAccessLimits({ base, onChanged }: { base: string; onChanged:
           <Autocomplete
             size='small' options={options} value={user} onChange={(_, v) => setUser(v)} disabled={busy} sx={{ flex: 1, minWidth: 0 }}
             getOptionLabel={(u: Candidate) => label(u)} isOptionEqualToValue={(a: Candidate, b: Candidate) => a.id === b.id} noOptionsText={t('noCandidate')}
-            renderInput={params => <TextField {...params} placeholder={t('user')} slotProps={{ htmlInput: { ...params.inputProps, 'aria-label': t('user') } }} />}
+            renderInput={params => <TextField {...params} placeholder={t('user')} slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': t('user') } }} />}
           />
           <Select
             size='small' value={limit} disabled={busy} sx={{ ...SMALL_SELECT_SX, width: 130 }}

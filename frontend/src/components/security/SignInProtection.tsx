@@ -166,7 +166,7 @@ export function SignInProtectionButton() {
           ) : (
             // The theme's spacing unit is 0.25rem: 5 is 20px between the fields.
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5, pt: 1 }}>
-              <Typography variant='body2' color='text.secondary' sx={{ mb: 1 }}>{t('intro')}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary', mb: 1 }}>{t('intro')}</Typography>
               <NumericTextField
                 type='number'
                 size='small'
@@ -177,7 +177,7 @@ export function SignInProtectionButton() {
                 onChange={setMaxAttempts}
                 fallback={0}
                 min={0}
-                inputProps={{ min: 0 }}
+                slotProps={{ htmlInput: { min: 0 } }}
               />
               <NumericTextField
                 type='number'
@@ -189,7 +189,7 @@ export function SignInProtectionButton() {
                 onChange={setMinutes}
                 fallback={15}
                 min={0}
-                inputProps={{ min: 0 }}
+                slotProps={{ htmlInput: { min: 0 } }}
               />
               {off && <Alert severity='warning'>{t('offWarning')}</Alert>}
               {error && <Alert severity='error'>{error}</Alert>}

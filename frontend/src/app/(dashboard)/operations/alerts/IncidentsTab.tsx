@@ -96,7 +96,7 @@ export default function IncidentsTab({ onOpen }: Readonly<Props>) {
     <Box sx={{ p: 2, overflow: 'auto' }}>
       <Card variant='outlined'>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, p: 2, borderBottom: 1, borderColor: 'divider', flexWrap: 'wrap' }}>
-          <Typography variant='body2' color='text.secondary' sx={{ flex: 1 }}>{t('list.intro')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary', flex: 1 }}>{t('list.intro')}</Typography>
           <ToggleButtonGroup
             size='small'
             exclusive

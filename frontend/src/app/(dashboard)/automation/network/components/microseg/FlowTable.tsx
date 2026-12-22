@@ -54,7 +54,7 @@ const STATE_CHIP: Record<Exclude<FlowState, 'unknown'>, { color: 'default' | 'su
 /** The state of a flow; its colour is the diff's (added green, changed amber, removed red). */
 export function FlowStateChip({ state }: { state: FlowState }) {
   const t = useTranslations('microsegPilot.policy.table.state')
-  if (state === 'unknown') return <Tooltip title={t('unknownHint')}><Typography variant='body2' color='text.disabled'>-</Typography></Tooltip>
+  if (state === 'unknown') return <Tooltip title={t('unknownHint')}><Typography variant='body2' sx={{ color: 'text.disabled' }}>-</Typography></Tooltip>
   const { color, icon } = STATE_CHIP[state]
   return (
     <Tooltip title={t(`${state}Hint`)}>
@@ -161,9 +161,9 @@ function GroupRows({ group, open, onToggle, zonesById, uncovered, previousName, 
             {outside && <i className='ri-global-line' style={{ opacity: 0.7, flexShrink: 0 }} />}
             {ofGroups && <i className='ri-focus-3-line' aria-hidden style={{ opacity: 0.7, flexShrink: 0 }} />}
             {!outside && !ofGroups && <Box component='span' sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: group.zone?.color || 'text.disabled', flexShrink: 0 }} />}
-            <Typography noWrap fontWeight={600} sx={group.zoneRemoved ? STRUCK : undefined}>{name}</Typography>
+            <Typography noWrap sx={{ fontWeight: 600, ...(group.zoneRemoved ? STRUCK : undefined) }}>{name}</Typography>
             {group.zoneRemoved && <DiffChip kind='removed' />}
-            <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: 1 }}>{t('table.groupCount', { count: group.rows.length })}</Typography>
+            <Typography noWrap variant='body2' sx={{ color: 'text.secondary', flex: 1 }}>{t('table.groupCount', { count: group.rows.length })}</Typography>
             {uncoveredHits !== null && zoneId && (
               <UncoveredChip count={uncoveredHits} onOpen={onOpenObservation ? () => onOpenObservation(zoneId) : undefined} />
             )}
@@ -179,7 +179,7 @@ function GroupRows({ group, open, onToggle, zonesById, uncovered, previousName, 
       </TableRow>
       {open && paged.count === 0 && (
         <TableRow>
-          <TableCell colSpan={COLUMNS}><Typography variant='body2' color='text.secondary'>{t('table.noFlowInto')}</Typography></TableCell>
+          <TableCell colSpan={COLUMNS}><Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('table.noFlowInto')}</Typography></TableCell>
         </TableRow>
       )}
       {open && paged.rows.map(row => <FlowTableRow key={`${row.removed ? 'removed' : 'draft'}-${row.flow.id}`} row={row} zonesById={zonesById} onEdit={onEdit} onDelete={onDelete} />)}
@@ -220,7 +220,7 @@ export default function FlowTable({ flows, zones, diff, uncovered, onOpenObserva
   return (
     <Box component='section' aria-label={t('flowsTitle')}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-        <Typography variant='subtitle1' fontWeight={600} sx={{ flex: 1 }}>{t('flowsTitle')}</Typography>
+        <Typography variant='subtitle1' sx={{ fontWeight: 600, flex: 1 }}>{t('flowsTitle')}</Typography>
         {/* A disabled button fires no hover: the tooltip sits on a wrapper. */}
         <SlotActions order={3}>
           <WriteTip title={zones.length === 0 ? t('addFlowNeedsZone') : ''}>
@@ -233,7 +233,7 @@ export default function FlowTable({ flows, zones, diff, uncovered, onOpenObserva
       {anyFlow ? (
         <>
           {groups.length === 0 ? (
-            <Typography color='text.secondary' sx={{ py: 2 }}>{t('table.noMatch')}</Typography>
+            <Typography sx={{ color: 'text.secondary', py: 2 }}>{t('table.noMatch')}</Typography>
           ) : (
             <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
               <Table size='small' aria-label={t('flowsTitle')} sx={{ minWidth: 720 }}>
@@ -267,7 +267,7 @@ export default function FlowTable({ flows, zones, diff, uncovered, onOpenObserva
           )}
         </>
       ) : (
-        <Typography color='text.secondary' sx={{ py: 2 }}>{t('flowsEmpty')}</Typography>
+        <Typography sx={{ color: 'text.secondary', py: 2 }}>{t('flowsEmpty')}</Typography>
       )}
     </Box>
   )

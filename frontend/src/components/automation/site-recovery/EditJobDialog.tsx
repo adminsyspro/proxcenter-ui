@@ -243,7 +243,7 @@ export default function EditJobDialog({ open, job, onClose, onSubmit, connection
               fullWidth
               placeholder={t('siteRecovery.createJob.namePlaceholder')}
               helperText={t('siteRecovery.createJob.nameHelp')}
-              InputProps={{ startAdornment: <InputAdornment position='start'><i className='ri-bookmark-line' style={{ opacity: 0.5 }} /></InputAdornment> }}
+              slotProps={{ input: { startAdornment: <InputAdornment position='start'><i className='ri-bookmark-line' style={{ opacity: 0.5 }} /></InputAdornment> } }}
             />
           </Box>
 
@@ -260,7 +260,7 @@ export default function EditJobDialog({ open, job, onClose, onSubmit, connection
                     <Chip key={tag} label={tag} size='small' onDelete={() => setTags(prev => prev.filter(x => x !== tag))} />
                   ))}
                   {tags.length === 0 && (
-                    <Typography variant='body2' color='text.secondary'>{t('siteRecovery.editJob.noTag')}</Typography>
+                    <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('siteRecovery.editJob.noTag')}</Typography>
                   )}
                 </Box>
                 <Select
@@ -286,16 +286,16 @@ export default function EditJobDialog({ open, job, onClose, onSubmit, connection
                   placeholder={t('siteRecovery.editJob.searchGuest')}
                   value={guestSearch}
                   onChange={e => setGuestSearch(e.target.value)}
-                  InputProps={{ startAdornment: <InputAdornment position='start'><i className='ri-search-line' /></InputAdornment> }}
+                  slotProps={{ input: { startAdornment: <InputAdornment position='start'><i className='ri-search-line' /></InputAdornment> } }}
                 />
                 <Box sx={{ maxHeight: 200, overflowY: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 0.5 }}>
                   {replicableLoading && (
-                    <Typography variant='body2' color='text.secondary' sx={{ p: 1 }}>
+                    <Typography variant='body2' sx={{ color: 'text.secondary', p: 1 }}>
                       {t('siteRecovery.editJob.loadingGuests')}
                     </Typography>
                   )}
                   {!replicableLoading && selectableGuests.length === 0 && (
-                    <Typography variant='body2' color='text.secondary' sx={{ p: 1 }}>
+                    <Typography variant='body2' sx={{ color: 'text.secondary', p: 1 }}>
                       {t('siteRecovery.editJob.noGuestFound')}
                     </Typography>
                   )}
@@ -334,7 +334,7 @@ export default function EditJobDialog({ open, job, onClose, onSubmit, connection
                           checked={checked}
                           disabled={disabled}
                           readOnly
-                          inputProps={{ 'aria-label': guest.name }}
+                          slotProps={{ input: { 'aria-label': guest.name } }}
                           sx={{ p: 0.5, pointerEvents: 'none' }}
                         />
                         <GuestGlyph type={guest.type} status={guest.status} dotBorder={theme.palette.background.paper} />
@@ -349,7 +349,7 @@ export default function EditJobDialog({ open, job, onClose, onSubmit, connection
                     )
                   })}
                 </Box>
-                <Typography variant='caption' color='text.secondary'>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>
                   {t('siteRecovery.editJob.guestsHelp')}
                 </Typography>
               </Stack>

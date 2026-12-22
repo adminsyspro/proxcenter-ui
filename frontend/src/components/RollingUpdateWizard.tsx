@@ -131,7 +131,7 @@ const richTooltipSlotProps = {
 function EstimateBreakdownTable({ rows, t }: { rows: NodeEstimate[]; t: ReturnType<typeof useTranslations> }) {
   return (
     <Box sx={{ p: 0.5 }}>
-      <Typography variant="caption" fontWeight={700} color="text.primary" sx={{ display: 'block', mb: 0.75 }}>
+      <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.primary', display: 'block', mb: 0.75 }}>
         {t('updates.estimateBreakdownTitle')}
       </Typography>
       {rows.length > 0 && (
@@ -170,7 +170,7 @@ function EstimateBreakdownTable({ rows, t }: { rows: NodeEstimate[]; t: ReturnTy
           </tbody>
         </Box>
       )}
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75, whiteSpace: 'normal' }}>
+      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.75, whiteSpace: 'normal' }}>
         {t('updates.estimateBreakdownNote')}
       </Typography>
     </Box>
@@ -715,7 +715,7 @@ export default function RollingUpdateWizard({
       onClose={handleClose}
       maxWidth="md"
       fullWidth
-      PaperProps={{ sx: { minHeight: '70vh' } }}
+      slotProps={{ paper: { sx: { minHeight: '70vh' } } }}
     >
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <i className="ri-refresh-line" style={{ fontSize: 24 }} />
@@ -754,10 +754,10 @@ export default function RollingUpdateWizard({
                 severity="error"
                 icon={<i className="ri-terminal-box-line" style={{ fontSize: 20 }} />}
               >
-                <Typography variant="body2" fontWeight={600}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
                   {t('updates.sshNotConfiguredTitle')}
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   {t('updates.sshNotConfiguredDescription')}
                 </Typography>
               </Alert>
@@ -766,11 +766,11 @@ export default function RollingUpdateWizard({
             {/* Node selection */}
             <Card variant="outlined">
               <CardContent>
-                <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                   <i className="ri-server-line" style={{ marginRight: 8 }} />
                   {t('updates.nodeOrder')}
                 </Typography>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 2 }}>
                   {t('updates.nodeOrderDescription')}
                 </Typography>
                 
@@ -867,11 +867,11 @@ export default function RollingUpdateWizard({
             {!sshNotConfigured && nodeOrder.length > 0 && (
               <Card variant="outlined">
                 <CardContent>
-                  <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                     <i className="ri-ssh-line" style={{ marginRight: 8 }} />
                     {t('updates.sshAddresses')}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 2 }}>
                     {t('settings.sshNodeEndpoints.description')}
                   </Typography>
 
@@ -887,7 +887,7 @@ export default function RollingUpdateWizard({
             {/* Basic options */}
             <Card variant="outlined">
               <CardContent>
-                <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                   <i className="ri-settings-3-line" style={{ marginRight: 8 }} />
                   {t('updates.mainOptions')}
                 </Typography>
@@ -963,7 +963,7 @@ export default function RollingUpdateWizard({
                   <CardContent>
                     <Stack spacing={3}>
                       <Box>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                           <HintLabel label={t('updates.maxParallelMigrations')} hint={t('updates.maxParallelMigrationsHint')} />
                         </Typography>
                         <Slider
@@ -985,7 +985,7 @@ export default function RollingUpdateWizard({
                         fallback={600}
                         min={60}
                         max={3600}
-                        InputProps={{ inputProps: { min: 60, max: 3600 }, endAdornment: hintAdornment(t('updates.migrationTimeoutHint')) }}
+                        slotProps={{ input: { inputProps: { min: 60, max: 3600 }, endAdornment: hintAdornment(t('updates.migrationTimeoutHint')) } }}
                       />
 
                       <NumericTextField
@@ -997,7 +997,7 @@ export default function RollingUpdateWizard({
                         fallback={300}
                         min={60}
                         max={1800}
-                        InputProps={{ inputProps: { min: 60, max: 1800 }, endAdornment: hintAdornment(t('updates.rebootTimeoutHint')) }}
+                        slotProps={{ input: { inputProps: { min: 60, max: 1800 }, endAdornment: hintAdornment(t('updates.rebootTimeoutHint')) } }}
                       />
 
                       <NumericTextField
@@ -1009,7 +1009,7 @@ export default function RollingUpdateWizard({
                         fallback={1}
                         min={1}
                         max={10}
-                        InputProps={{ inputProps: { min: 1, max: 10 }, endAdornment: hintAdornment(t('updates.minHealthyNodesHint')) }}
+                        slotProps={{ input: { inputProps: { min: 1, max: 10 }, endAdornment: hintAdornment(t('updates.minHealthyNodesHint')) } }}
                         helperText={t('updates.minHealthyNodesHelper')}
                       />
                       
@@ -1050,7 +1050,7 @@ export default function RollingUpdateWizard({
               severity={preflightResult.can_proceed ? 'success' : 'error'}
               icon={preflightResult.can_proceed ? <CheckCircleIcon /> : <ErrorIcon />}
             >
-              <Typography variant="body2" fontWeight={600}>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
                 {preflightResult.can_proceed
                   ? t('updates.allChecksOk')
                   : t('updates.checksBlockingIssues')}
@@ -1077,7 +1077,7 @@ export default function RollingUpdateWizard({
               return errors.length > 0 && (
                 <Card variant="outlined" sx={{ borderColor: 'error.main' }}>
                   <CardContent>
-                    <Typography variant="subtitle2" color="error" fontWeight={700} gutterBottom>
+                    <Typography variant="subtitle2" color="error" sx={{ fontWeight: 700 }} gutterBottom>
                       <ErrorIcon sx={{ fontSize: 18, mr: 1, verticalAlign: 'text-bottom' }} />
                       {t('updates.errorsCount', { count: errors.length })}
                     </Typography>
@@ -1097,14 +1097,14 @@ export default function RollingUpdateWizard({
             {preflightResult.repo_issues && preflightResult.repo_issues.length > 0 && (
               <Card variant="outlined" sx={{ borderColor: 'error.main' }}>
                 <CardContent>
-                  <Typography variant="subtitle2" color="error" fontWeight={700} gutterBottom>
+                  <Typography variant="subtitle2" color="error" sx={{ fontWeight: 700 }} gutterBottom>
                     <i className="ri-archive-line" style={{ fontSize: 18, marginRight: 8, verticalAlign: 'text-bottom' }} />
                     {t('updates.repoIssuesTitle', { count: preflightResult.repo_issues.length })}
                   </Typography>
                   {(Object.keys(REPO_ISSUE_DESCRIPTION_KEY) as RepoIssueKind[])
                     .filter(kind => preflightResult.repo_issues.some(issue => preflightRepoIssueKind(issue) === kind))
                     .map(kind => (
-                      <Typography key={kind} variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                      <Typography key={kind} variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
                         {t(REPO_ISSUE_DESCRIPTION_KEY[kind])}
                       </Typography>
                     ))}
@@ -1117,7 +1117,7 @@ export default function RollingUpdateWizard({
                         <ListItemText
                           primary={issue.node}
                           secondary={issue.message}
-                          primaryTypographyProps={{ variant: 'body2', fontWeight: 600 }}
+                          slotProps={{ primary: { variant: 'body2', sx: { fontWeight: 600 } } }}
                         />
                       </ListItem>
                     ))}
@@ -1133,7 +1133,7 @@ export default function RollingUpdateWizard({
               return warnings.length > 0 && (
                 <Card variant="outlined" sx={{ borderColor: 'warning.main' }}>
                   <CardContent>
-                    <Typography variant="subtitle2" color="warning.main" fontWeight={700} gutterBottom>
+                    <Typography variant="subtitle2" sx={{ color: 'warning.main', fontWeight: 700 }} gutterBottom>
                       <WarningIcon sx={{ fontSize: 18, mr: 1, verticalAlign: 'text-bottom' }} />
                       {t('updates.warningsCount', { count: warnings.length })}
                     </Typography>
@@ -1153,7 +1153,7 @@ export default function RollingUpdateWizard({
             {preflightResult.cluster_health && (
               <Card variant="outlined">
                 <CardContent>
-                  <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                     <i className="ri-heart-pulse-line" style={{ marginRight: 8 }} />
                     {t('updates.clusterHealth')}
                   </Typography>
@@ -1224,8 +1224,8 @@ export default function RollingUpdateWizard({
                               <i className={tile.icon} style={{ fontSize: 20 }} />
                             </Box>
                             <Box sx={{ minWidth: 0 }}>
-                              <Typography variant="subtitle1" fontWeight={700} lineHeight={1.2} noWrap>{tile.value}</Typography>
-                              <Typography variant="caption" color="text.secondary">{tile.label}</Typography>
+                              <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.2 }} noWrap>{tile.value}</Typography>
+                              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{tile.label}</Typography>
                             </Box>
                           </Box>
                         ))}
@@ -1250,7 +1250,7 @@ export default function RollingUpdateWizard({
                             sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 0.75, borderBottom: '1px solid', borderColor: 'divider', '&:last-of-type': { borderBottom: 0 } }}
                           >
                             <NodeIcon status={nh.online ? 'online' : 'offline'} size={18} />
-                            <Typography variant="body2" fontWeight={600} sx={{ flexGrow: 1 }}>{nh.node}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 600, flexGrow: 1 }}>{nh.node}</Typography>
                             {nh.online ? (
                               <Box sx={{ display: 'flex', gap: 0.5 }}>
                                 {checks.map(c => (
@@ -1269,7 +1269,7 @@ export default function RollingUpdateWizard({
                                 ))}
                               </Box>
                             ) : (
-                              <Typography variant="caption" color="error.main">{t('updates.nodeHealthOffline')}</Typography>
+                              <Typography variant="caption" sx={{ color: 'error.main' }}>{t('updates.nodeHealthOffline')}</Typography>
                             )}
                           </Box>
                         )
@@ -1284,7 +1284,7 @@ export default function RollingUpdateWizard({
             {preflightResult.updates_available && preflightResult.updates_available.length > 0 && (
               <Card variant="outlined">
                 <CardContent>
-                  <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                     <i className="ri-download-cloud-line" style={{ marginRight: 8 }} />
                     {t('updates.availableUpdatesTitle')}
                   </Typography>
@@ -1303,7 +1303,7 @@ export default function RollingUpdateWizard({
                       >
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                           <NodeIcon status={preflightResult.nodes_health?.find(nh => nh.node === u.node)?.online === false ? 'offline' : 'online'} size={18} />
-                          <Typography variant="body2" fontWeight={600}>{u.node}</Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>{u.node}</Typography>
                         </Box>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                           <Chip
@@ -1333,20 +1333,20 @@ export default function RollingUpdateWizard({
                 <Stack spacing={1}>
                   {kernelNodes.length > 0 && (
                     <Alert severity="warning" icon={<i className="ri-restart-line" />}>
-                      <Typography variant="body2" fontWeight={600}>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
                         {t('updates.rebootPrediction', { count: kernelNodes.length, total: preflightResult.updates_available.length })}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                         {kernelNodes.map(n => n.node).join(', ')}
                       </Typography>
                     </Alert>
                   )}
                   {noUpdateNodes.length > 0 && (
                     <Alert severity="info" icon={<i className="ri-skip-forward-line" />}>
-                      <Typography variant="body2" fontWeight={600}>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
                         {t('updates.nodesSkipped', { count: noUpdateNodes.length })}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                         {noUpdateNodes.map(n => n.node).join(', ')}
                       </Typography>
                     </Alert>
@@ -1359,11 +1359,11 @@ export default function RollingUpdateWizard({
             {preflightResult.migration_plan && preflightResult.migration_plan.vms_to_migrate > 0 && (
               <Card variant="outlined">
                 <CardContent>
-                  <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                     <i className="ri-shuffle-line" style={{ marginRight: 8 }} />
                     {t('updates.migrationPlan')}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                     {t('updates.vmsMigrated', { count: preflightResult.migration_plan.vms_to_migrate })}
                     {preflightResult.migration_plan.vms_to_shutdown > 0 &&
                       t('updates.vmsShutdown', { count: preflightResult.migration_plan.vms_to_shutdown })}
@@ -1395,7 +1395,7 @@ export default function RollingUpdateWizard({
                     <Typography variant="body2">
                       {t('updates.progressNodes', { completed: rollingUpdate.completed_nodes, total: rollingUpdate.total_nodes })}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                       {rollingUpdate.current_node && t('updates.inProgressNode', { node: rollingUpdate.current_node })}
                       {pkg && ` • ${t(pkg.key as any, pkg.values)}`}
                     </Typography>
@@ -1420,7 +1420,7 @@ export default function RollingUpdateWizard({
             {rollingUpdate.node_statuses && rollingUpdate.node_statuses.length > 0 && (
               <Card variant="outlined">
                 <CardContent>
-                  <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                     {t('updates.nodeStatuses')}
                   </Typography>
                   <List dense>
@@ -1468,7 +1468,7 @@ export default function RollingUpdateWizard({
             {rollingUpdate.logs && rollingUpdate.logs.length > 0 && (
               <Card variant="outlined">
                 <CardContent>
-                  <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                     {t('updates.logs')}
                   </Typography>
                   <Box 
@@ -1514,7 +1514,7 @@ export default function RollingUpdateWizard({
               severity={rollingUpdate.status === 'completed' ? 'success' : 'error'}
               icon={rollingUpdate.status === 'completed' ? <CheckCircleIcon /> : <ErrorIcon />}
             >
-              <Typography variant="body2" fontWeight={600}>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
                 {rollingUpdate.status === 'completed'
                   ? t('updates.rollingUpdateCompletedSuccess', { completed: rollingUpdate.completed_nodes, total: rollingUpdate.total_nodes })
                   : rollingUpdate.status === 'cancelled'
@@ -1533,7 +1533,7 @@ export default function RollingUpdateWizard({
             {rollingUpdate.node_statuses && rollingUpdate.node_statuses.length > 0 && (
               <Card variant="outlined">
                 <CardContent>
-                  <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                     {t('updates.nodeSummary')}
                   </Typography>
                   <List dense>

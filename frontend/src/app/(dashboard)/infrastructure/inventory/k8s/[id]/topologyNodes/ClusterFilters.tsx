@@ -37,14 +37,14 @@ export function ClusterFilters({
   return (
     <Box sx={{ width: 240, flexShrink: 0, borderRight: '1px solid', borderColor: 'divider', p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5, overflowY: 'auto' }}>
       <Box>
-        <Typography id={viewLabel} variant="caption" color="text.secondary">{t('view.label')}</Typography>
+        <Typography id={viewLabel} variant="caption" sx={{ color: 'text.secondary' }}>{t('view.label')}</Typography>
         <ToggleButtonGroup aria-labelledby={viewLabel} size="small" exclusive fullWidth value={flow ? 'flow' : 'resources'} onChange={(_, v) => { if (v) onFlow(v === 'flow') }}>
           <ToggleButton value="resources" sx={{ textTransform: 'none' }}>{t('view.resources')}</ToggleButton>
           <ToggleButton value="flow" sx={{ textTransform: 'none' }}>{t('view.flow')}</ToggleButton>
         </ToggleButtonGroup>
       </Box>
       <Box>
-        <Typography id={groupLabel} variant="caption" color="text.secondary">{t('groupBy.label')}</Typography>
+        <Typography id={groupLabel} variant="caption" sx={{ color: 'text.secondary' }}>{t('groupBy.label')}</Typography>
         <ToggleButtonGroup aria-labelledby={groupLabel} size="small" exclusive fullWidth value={grouping} onChange={(_, v) => { if (v) onGrouping(v) }}>
           {(['namespace', 'app', 'none'] as const).map(m => (
             <ToggleButton key={m} value={m} sx={{ textTransform: 'none', px: 0.5 }}>{t(`groupBy.${m}`)}</ToggleButton>
@@ -61,13 +61,13 @@ export function ClusterFilters({
           input: { startAdornment: <InputAdornment position="start"><Box component="i" className="ri-search-line" sx={{ fontSize: 16 }} /></InputAdornment> },
         }}
       />
-      {noMatch && <Typography variant="caption" color="text.secondary">{t('searchNone')}</Typography>}
+      {noMatch && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('searchNone')}</Typography>}
       <Box sx={{ display: 'flex', gap: 1 }}>
         <Button size="small" onClick={onFoldAll} sx={{ textTransform: 'none', flex: 1 }}>{t('foldAll')}</Button>
         <Button size="small" onClick={onUnfoldAll} sx={{ textTransform: 'none', flex: 1 }}>{t('unfoldAll')}</Button>
       </Box>
       <Box role="group" aria-label={t('kinds')}>
-        <Typography variant="caption" color="text.secondary">{t('kinds')}</Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('kinds')}</Typography>
         {[...kindCounts].sort(([a], [b]) => kindLabel(a).localeCompare(kindLabel(b))).map(([kind, count]) => (
           <FormControlLabel
             key={kind}

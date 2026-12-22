@@ -81,8 +81,8 @@ export function NamespacePanel({ clusterId, name, canManage, canDelete = canMana
       {notice && <Alert severity='warning' sx={{ mt: 1 }} onClose={() => setNotice(null)}>{notice}</Alert>}
 
       <DrawerSection title={t('content.title')} icon='ri-inbox-line'>
-        {!ns.contents && <Typography variant='body2' color='text.secondary'>{t('content.unknown')}</Typography>}
-        {ns.contents && parts.length === 0 && <Typography variant='body2' color='text.secondary'>{t('content.empty')}</Typography>}
+        {!ns.contents && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('content.unknown')}</Typography>}
+        {ns.contents && parts.length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('content.empty')}</Typography>}
         {parts.length > 0 && (
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
             {parts.map(p => (
@@ -98,7 +98,7 @@ export function NamespacePanel({ clusterId, name, canManage, canDelete = canMana
             ))}
           </Box>
         )}
-        {ns.contents?.truncated && <Typography variant='caption' color='text.secondary' component='div' sx={{ mt: 0.5 }}>{t('content.truncated')}</Typography>}
+        {ns.contents?.truncated && <Typography variant='caption' component='div' sx={{ color: 'text.secondary', mt: 0.5 }}>{t('content.truncated')}</Typography>}
       </DrawerSection>
 
       <DrawerSection title={t('security.title')} icon='ri-shield-check-line'>

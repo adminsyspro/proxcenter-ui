@@ -148,6 +148,6 @@ export function UninstallNotice({ u, target }: { u: UninstallControl; target: Ta
     )
   }
   if (ownership.kind === 'taken') return <Alert severity="warning" sx={{ flexShrink: 0 }}>{t('deploy.nameTaken')}</Alert>
-  if (ownership.kind === 'unread') return <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{t(ownership.key)}</Typography>
+  if (ownership.kind === 'unread') return <Typography variant="caption" sx={{ color: 'text.secondary', flexShrink: 0 }}>{t(ownership.key)}</Typography>
   return null
 }

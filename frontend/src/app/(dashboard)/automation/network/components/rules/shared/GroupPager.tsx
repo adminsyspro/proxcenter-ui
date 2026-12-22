@@ -59,7 +59,7 @@ export default function GroupPager({ count, page, size, onPage, onSize, label }:
       aria-label={t('navigation', { group: label })}
       sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1, flexWrap: 'wrap', py: 0.5 }}
     >
-      <Typography variant='caption' color='text.secondary' noWrap>{t('perPage')}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary' }} noWrap>{t('perPage')}</Typography>
       <Select
         size='small'
         value={size}
@@ -69,7 +69,7 @@ export default function GroupPager({ count, page, size, onPage, onSize, label }:
       >
         {GROUP_PAGE_SIZES.map(n => <MenuItem key={n} value={n}>{n}</MenuItem>)}
       </Select>
-      <Typography variant='body2' color='text.secondary' noWrap sx={{ ml: 1 }}>
+      <Typography variant='body2' noWrap sx={{ color: 'text.secondary', ml: 1 }}>
         {t('page', { page: page + 1, pages })}
       </Typography>
       <IconButton size='small' aria-label={t('previous')} disabled={page === 0} onClick={() => onPage(page - 1)}>

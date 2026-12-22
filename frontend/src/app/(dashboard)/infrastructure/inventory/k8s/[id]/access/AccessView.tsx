@@ -36,7 +36,7 @@ function Counter({ label, value, color }: { label: string; value: number; color?
   return (
     <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75, border: '1px solid', borderColor: 'divider', borderRadius: 1, px: 1.25, height: 38, boxSizing: 'border-box', pt: '7px', whiteSpace: 'nowrap' }}>
       <Typography variant="body1" sx={{ fontWeight: 700, color }}>{value}</Typography>
-      <Typography variant="caption" color="text.secondary">{label}</Typography>
+      <Typography variant="caption" sx={{ color: 'text.secondary' }}>{label}</Typography>
     </Box>
   )
 }
@@ -165,7 +165,7 @@ export function AccessView({ clusterId, initialSubject, refreshTick, onOpenRole 
               </TableHead>
               <TableBody>
                 {shown.length === 0 && (
-                  <TableRow><TableCell colSpan={5}><Typography variant="body2" color="text.secondary">{t('empty')}</Typography></TableCell></TableRow>
+                  <TableRow><TableCell colSpan={5}><Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('empty')}</Typography></TableCell></TableRow>
                 )}
                 {shown.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(s => (
                   <TableRow
@@ -185,7 +185,7 @@ export function AccessView({ clusterId, initialSubject, refreshTick, onOpenRole 
                       </Box>
                     </TableCell>
                     <TableCell><Typography variant="body2" noWrap>{t(`kind.${s.kind}`)}</Typography></TableCell>
-                    <TableCell><Typography variant="body2" noWrap color={s.bindings ? 'text.primary' : 'text.secondary'}>{t('bindings', { count: s.bindings })}</Typography></TableCell>
+                    <TableCell><Typography variant="body2" noWrap sx={{ color: s.bindings ? 'text.primary' : 'text.secondary' }}>{t('bindings', { count: s.bindings })}</Typography></TableCell>
                     <TableCell>
                       <Box sx={{ display: 'flex', gap: 0.5 }}>
                         {s.clusterAdmin && <Chip size="small" color="error" variant="outlined" label={t('clusterAdmin')} sx={{ height: 20 }} />}

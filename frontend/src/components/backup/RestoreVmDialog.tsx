@@ -526,7 +526,7 @@ export default function RestoreVmDialog({
         {restoreLabel}
       </AppDialogTitle>
       <DialogContent>
-        <Stack spacing={2} mt={1}>
+        <Stack spacing={2} sx={{ mt: 1 }}>
           <Alert severity="info" variant="outlined" sx={{ fontSize: '0.8rem' }} icon={<i className="ri-information-line" style={{ fontSize: 16 }} />}>
             {(() => {
               const label = type === 'lxc' ? 'CT' : 'VM'

@@ -27,7 +27,7 @@ function Fact({ label, children, hint }: Readonly<{ label: string; children: Rea
 
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{label}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{label}</Typography>
       {hint ? <Tooltip title={hint}><Box component='span' sx={{ display: 'inline-block', cursor: 'help' }}>{value}</Box></Tooltip> : value}
     </Box>
   )

@@ -358,10 +358,10 @@ export default function ProvisionProgress({ runId, clusterName, connectionId, on
             <Typography variant="subtitle1" sx={{ fontWeight: 600 }} noWrap>
               {t(`phase.${phaseKeyFor(status, phase)}`)}
             </Typography>
-            <Typography variant="body2" color="text.secondary" noWrap>{clusterName}</Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap>{clusterName}</Typography>
             <Box sx={{ flex: 1 }} />
             {!isTerminal && (
-              <Typography variant="body2" color="text.secondary">{Math.round(progressValue)}%</Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>{Math.round(progressValue)}%</Typography>
             )}
           </Box>
           <LinearProgress
@@ -420,13 +420,13 @@ export default function ProvisionProgress({ runId, clusterName, connectionId, on
             {clusterId && (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                 {integrating && <K8sSpinner size={11} />}
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   {integrating ? tHealth('integrating') : t('integrated')}
                 </Typography>
               </Box>
             )}
             {clusterId && bricks && (
-              <Typography variant="caption" color={bricks.failed.length ? 'warning.main' : 'text.secondary'} sx={{ display: 'block' }}>
+              <Typography variant="caption" sx={{ color: bricks.failed.length ? 'warning.main' : 'text.secondary', display: 'block' }}>
                 {t('bricks', { started: bricks.started.length, failed: bricks.failed.length })}
               </Typography>
             )}

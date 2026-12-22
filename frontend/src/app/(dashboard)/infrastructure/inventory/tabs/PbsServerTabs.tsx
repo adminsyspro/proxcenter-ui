@@ -168,7 +168,7 @@ export default function PbsServerTabs({
                     justifyContent: 'space-between',
                   }}
                 >
-                  <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1 }}>
                     <i className="ri-database-2-line" style={{ fontSize: 18, opacity: 0.7 }} />
                     Datastores ({pbsInfo.datastores.length})
                   </Typography>
@@ -191,7 +191,7 @@ export default function PbsServerTabs({
                       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                           <i className="ri-hard-drive-2-line" style={{ fontSize: 16, opacity: 0.7 }} />
-                          <Typography variant="body2" fontWeight={600}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {ds.name}
                           </Typography>
                           {ds.comment && (
@@ -239,7 +239,7 @@ export default function PbsServerTabs({
               <Card variant="outlined" sx={{ width: '100%', borderRadius: 2 }}>
                 <CardContent sx={{ p: 2 }}>
                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-                    <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1 }}>
                       <i className="ri-line-chart-line" style={{ fontSize: 18 }} /> Server Statistics
                     </Typography>
                     <Box sx={{ display: 'flex', gap: 0.5 }}>
@@ -271,7 +271,7 @@ export default function PbsServerTabs({
                   <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
                     {/* 1. CPU Usage (cpu + iowait) */}
                     <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
-                      <Typography variant="caption" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
+                      <Typography variant="caption" sx={{ fontWeight: 600, mb: 1, display: 'block' }}>
                         CPU Usage
                       </Typography>
                       <Box sx={{ height: 160 }}>
@@ -317,7 +317,7 @@ export default function PbsServerTabs({
 
                     {/* 2. Server Load (loadavg) */}
                     <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
-                      <Typography variant="caption" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
+                      <Typography variant="caption" sx={{ fontWeight: 600, mb: 1, display: 'block' }}>
                         Server Load
                       </Typography>
                       <Box sx={{ height: 160 }}>
@@ -362,7 +362,7 @@ export default function PbsServerTabs({
 
                     {/* 3. Memory Usage (memused + memtotal) */}
                     <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
-                      <Typography variant="caption" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
+                      <Typography variant="caption" sx={{ fontWeight: 600, mb: 1, display: 'block' }}>
                         Memory Usage
                       </Typography>
                       <Box sx={{ height: 160 }}>
@@ -408,7 +408,7 @@ export default function PbsServerTabs({
 
                     {/* 4. Swap Usage (swapused + swaptotal) */}
                     <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
-                      <Typography variant="caption" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
+                      <Typography variant="caption" sx={{ fontWeight: 600, mb: 1, display: 'block' }}>
                         Swap Usage
                       </Typography>
                       <Box sx={{ height: 160 }}>
@@ -454,7 +454,7 @@ export default function PbsServerTabs({
 
                     {/* 5. Network Traffic (netin + netout) */}
                     <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
-                      <Typography variant="caption" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
+                      <Typography variant="caption" sx={{ fontWeight: 600, mb: 1, display: 'block' }}>
                         Network Traffic
                       </Typography>
                       <Box sx={{ height: 160 }}>
@@ -500,7 +500,7 @@ export default function PbsServerTabs({
 
                     {/* 6. Root Disk Usage (rootused + roottotal) */}
                     <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
-                      <Typography variant="caption" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
+                      <Typography variant="caption" sx={{ fontWeight: 600, mb: 1, display: 'block' }}>
                         Root Disk Usage
                       </Typography>
                       <Box sx={{ height: 160 }}>

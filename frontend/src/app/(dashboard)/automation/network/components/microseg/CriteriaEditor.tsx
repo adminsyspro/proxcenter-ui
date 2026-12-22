@@ -72,7 +72,7 @@ function ValueField({ criterion, index, error, disabled, onChange }: { criterion
           {...params}
           placeholder={t('editor.valuePlaceholder')}
           error={error}
-          inputProps={{ ...params.inputProps, ...input }}
+          slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, ...input } }}
         />
       )}
     />

@@ -200,13 +200,13 @@ function TimelineRowItem({ row, to, live = true, onExpand }: Readonly<Props>) {
       </Popover>
       {bars.length > 0 && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 1 }}>
-          <Typography variant='body2' color='text.secondary' noWrap>{past ? short(bars[0].start) : ago(bars[0].start, bars[bars.length - 1].end)}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }} noWrap>{past ? short(bars[0].start) : ago(bars[0].start, bars[bars.length - 1].end)}</Typography>
           <Box sx={{ flex: 1, borderTop: 1, borderColor: 'divider' }} />
-          <Typography variant='body2' color='text.secondary' noWrap>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }} noWrap>
             {result.availability === null ? t('connection.notMeasured') : t('timeline.barRate', { availability: rate(result.availability) })}
           </Typography>
           <Box sx={{ flex: 1, borderTop: 1, borderColor: 'divider' }} />
-          <Typography variant='body2' color='text.secondary' noWrap>{past ? short(bars[bars.length - 1].end) : t('timeline.now')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }} noWrap>{past ? short(bars[bars.length - 1].end) : t('timeline.now')}</Typography>
         </Box>
       )}
     </Box>

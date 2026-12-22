@@ -67,7 +67,7 @@ const ManualStep = ({ manual, t }: { manual: { text: string; href: string }; t: 
       <Typography variant='body2' sx={{ fontWeight: 600, lineHeight: 1.45 }}>
         {t('ai.actions.manualStep')}
       </Typography>
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block', lineHeight: 1.6 }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', lineHeight: 1.6 }}>
         {manual.text}
       </Typography>
       {/* The decoder already empties a link that leaves the app; checked again
@@ -135,7 +135,7 @@ export default function AIActionPlan({ plan, runs, busy, onExecute, t }: Shared 
         <Typography variant='body2' noWrap sx={{ flex: 1, minWidth: 0, fontWeight: 600 }}>
           {plan.title}
         </Typography>
-        <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>
           {t('ai.actions.planProgress', { done: String(doneCount), total: String(cards.length) })}
         </Typography>
       </Box>

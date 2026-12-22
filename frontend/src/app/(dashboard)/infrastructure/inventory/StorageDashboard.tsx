@@ -137,9 +137,9 @@ export default function StorageDashboard({ clusterStorages, onStorageClick }: St
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, p: 1 }}>
       {/* Header */}
-      <Stack direction="row" alignItems="center" spacing={1}>
+      <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
         <i className="ri-database-2-fill" style={{ fontSize: 20, color: theme.palette.primary.main }} />
-        <Typography variant="h6" fontWeight={700}>
+        <Typography variant="h6" sx={{ fontWeight: 700 }}>
           Storage Overview
         </Typography>
         <Chip
@@ -164,7 +164,7 @@ export default function StorageDashboard({ clusterStorages, onStorageClick }: St
           }}
         >
           <CardContent sx={{ py: 1, px: 2, '&:last-child': { pb: 1 } }}>
-            <Stack direction="row" alignItems="center" spacing={0.75} sx={{ mb: 0.5 }}>
+            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mb: 0.5 }}>
               <i className="ri-pie-chart-2-line" style={{ fontSize: 14, opacity: 0.6 }} />
               <Typography variant="caption" sx={{ opacity: 0.6, fontWeight: 600 }}>
                 Usage
@@ -228,7 +228,7 @@ export default function StorageDashboard({ clusterStorages, onStorageClick }: St
             }}
           >
             <CardContent sx={{ py: 1, px: 2, '&:last-child': { pb: 1 } }}>
-              <Stack direction="row" alignItems="center" spacing={0.75} sx={{ mb: 0.5 }}>
+              <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mb: 0.5 }}>
                 <i className="ri-donut-chart-line" style={{ fontSize: 14, opacity: 0.6 }} />
                 <Typography variant="caption" sx={{ opacity: 0.6, fontWeight: 600 }}>
                   By Type
@@ -293,7 +293,7 @@ export default function StorageDashboard({ clusterStorages, onStorageClick }: St
           }}
         >
           <CardContent sx={{ py: 1.5, px: 2, '&:last-child': { pb: 1.5 } }}>
-            <Stack direction="row" alignItems="center" spacing={0.75} sx={{ mb: 1.5 }}>
+            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mb: 1.5 }}>
               <i className="ri-list-check" style={{ fontSize: 14, opacity: 0.6 }} />
               <Typography variant="caption" sx={{ opacity: 0.6, fontWeight: 600 }}>
                 Storage List
@@ -356,8 +356,8 @@ export default function StorageDashboard({ clusterStorages, onStorageClick }: St
                       {/* Name */}
                       <Typography
                         variant="body2"
-                        fontWeight={700}
                         sx={{
+                          fontWeight: 700,
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap',

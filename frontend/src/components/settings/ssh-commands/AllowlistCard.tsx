@@ -72,7 +72,7 @@ export default function AllowlistCard() {
   return (
     <Card variant='outlined'>
       <CardContent>
-        <Typography variant='subtitle1' fontWeight={600} gutterBottom>
+        <Typography variant='subtitle1' sx={{ fontWeight: 600 }} gutterBottom>
           {t('settings.sshCommands.allowlist.heading')}
         </Typography>
 
@@ -89,13 +89,13 @@ export default function AllowlistCard() {
           value={query}
           onChange={e => setQuery(e.target.value)}
           sx={{ mb: 2 }}
-          InputProps={{
+          slotProps={{ input: {
             startAdornment: (
               <InputAdornment position='start'>
                 <i className='ri-search-line' />
               </InputAdornment>
             )
-          }}
+          } }}
         />
 
         {isLoading && (
@@ -107,7 +107,7 @@ export default function AllowlistCard() {
         )}
 
         {!isLoading && !error && categories.length === 0 && (
-          <Typography variant='body2' color='text.secondary'>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>
             {t('settings.sshCommands.allowlist.noResults')}
           </Typography>
         )}
@@ -121,13 +121,13 @@ export default function AllowlistCard() {
             sx={{ mb: 1 }}
           >
             <AccordionSummary expandIcon={<i className='ri-arrow-down-s-line' />}>
-              <Stack direction='row' alignItems='center' spacing={1.5} sx={{ width: '100%' }}>
-                <Typography variant='body1' fontWeight={600}>
+              <Stack direction='row' spacing={1.5} sx={{ alignItems: 'center', width: '100%' }}>
+                <Typography variant='body1' sx={{ fontWeight: 600 }}>
                   {cat.label}
                 </Typography>
                 <Chip size='small' label={t('settings.sshCommands.allowlist.categoryCount', { count: cat.commands.length })} />
                 {cat.description && (
-                  <Typography variant='caption' color='text.secondary' sx={{ ml: 'auto', display: { xs: 'none', md: 'block' } }}>
+                  <Typography variant='caption' sx={{ color: 'text.secondary', ml: 'auto', display: { xs: 'none', md: 'block' } }}>
                     {cat.description}
                   </Typography>
                 )}
@@ -152,7 +152,7 @@ export default function AllowlistCard() {
                       </TableCell>
                       <TableCell>{c.description}</TableCell>
                       <TableCell>
-                        <Typography variant='caption' color='text.secondary'>{c.usedBy}</Typography>
+                        <Typography variant='caption' sx={{ color: 'text.secondary' }}>{c.usedBy}</Typography>
                       </TableCell>
                     </TableRow>
                   ))}

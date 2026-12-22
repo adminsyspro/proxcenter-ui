@@ -338,12 +338,12 @@ function CheckRow({
         <CircularProgress size={14} sx={{ flexShrink: 0 }} />
       )}
       {label && (
-        <Typography variant="body2" fontWeight={600} sx={{ flexShrink: 0 }}>
+        <Typography variant="body2" sx={{ fontWeight: 600, flexShrink: 0 }}>
           {label}
         </Typography>
       )}
       <Tooltip title={tooltip && tooltip !== detail ? tooltip : ''} placement="top">
-        <Typography variant="caption" color="text.secondary" noWrap sx={{ flex: 1, minWidth: 0 }}>
+        <Typography variant="caption" noWrap sx={{ color: 'text.secondary', flex: 1, minWidth: 0 }}>
           {detail}
         </Typography>
       </Tooltip>
@@ -397,10 +397,10 @@ function SwitchRow({
       {/* Label above its caption, both free to wrap: a long caption (German,
           a container restart) must never be cut off. */}
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography variant="body2" fontWeight={600} sx={{ lineHeight: 1.4 }}>
+        <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.4 }}>
           {label}
         </Typography>
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ lineHeight: 1.4 }}>
+        <Typography variant="caption" component="div" sx={{ color: 'text.secondary', lineHeight: 1.4 }}>
           {caption}
         </Typography>
       </Box>
@@ -1732,7 +1732,7 @@ export function MigrateVmDialog({
           /* Standalone: only cross-cluster migration available */
           <Box sx={{ py: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className="ri-global-line" style={{ fontSize: 18 }} />
-            <Typography variant="subtitle2" fontWeight={600}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
               {t('hardware.crossCluster.tabLabel')}
             </Typography>
             {!crossClusterAvailable && (
@@ -1764,13 +1764,13 @@ export function MigrateVmDialog({
                 <img src={isDark ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={14} height={14} style={{ opacity: 0.8 }} />
                 <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 7, height: 7, borderRadius: '50%', bgcolor: 'success.main', border: '1.5px solid', borderColor: 'background.paper' }} />
               </Box>
-              <Typography variant="body2" fontWeight={600}>{currentNode}</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>{currentNode}</Typography>
             </Box>
             
             {/* Warning for local disks */}
             {hasLocalDisks && (
               <Alert severity="warning" icon={<i className="ri-alert-line" />}>
-                <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                   {t('hardware.localDiskMigration')}
                 </Typography>
                 {localDisks.map((disk, idx) => (
@@ -1784,7 +1784,7 @@ export function MigrateVmDialog({
             {/* roadmap#193: a migration never moves a disk off shared storage */}
             {sharedDisks.length > 0 && (
               <Alert severity="info" icon={<i className="ri-database-2-line" />} data-testid="migrate-shared-disks">
-                <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                   {t('hardware.sharedDisksStay')}
                 </Typography>
                 {sharedDisks.map(disk => (
@@ -1836,7 +1836,7 @@ export function MigrateVmDialog({
                         <img src={isDark ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={16} height={16} style={{ opacity: 0.8 }} />
                         <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 8, height: 8, borderRadius: '50%', bgcolor: node.status === 'online' ? 'success.main' : 'error.main', border: '1.5px solid', borderColor: 'background.paper' }} />
                       </Box>
-                      <Typography variant="body2" fontWeight={600} sx={{ fontSize: 13, minWidth: 80, flexShrink: 0 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13, minWidth: 80, flexShrink: 0 }}>
                         {node.node}
                       </Typography>
                       {recommended && (
@@ -1887,7 +1887,7 @@ export function MigrateVmDialog({
                 severity={selectedNodeBlocked ? 'error' : 'warning'}
                 icon={<i className="ri-shield-cross-line" />}
               >
-                <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                   {t('hardware.haAffinity.conflictTitle')}
                 </Typography>
                 {selectedNodeConflicts.map((peer) => (
@@ -1915,7 +1915,7 @@ export function MigrateVmDialog({
                   <Typography variant="subtitle2">
                     {t('hardware.targetStorageLabel')}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary" noWrap>
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>
                     {t('hardware.targetStorageLocalOnly')}
                   </Typography>
                 </Box>
@@ -1923,7 +1923,7 @@ export function MigrateVmDialog({
                 {storagesLoading ? (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1 }}>
                     <CircularProgress size={16} />
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                       {t('hardware.loadingStorages')}
                     </Typography>
                   </Box>
@@ -1994,7 +1994,7 @@ export function MigrateVmDialog({
             {/* #1402: PVE drops the target storage for an HA-managed guest and for replicated volumes */}
             {storagePlan?.kind === 'move-first' && effectiveTargetStorage && (
               <Alert severity="info" icon={<i className="ri-shield-check-line" />} data-testid="migrate-storage-move-first">
-                <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                   {t('hardware.targetStoragePlan.moveFirst', { storage: effectiveTargetStorage })}
                 </Typography>
                 {storagePlan.disks.map(disk => (
@@ -2009,7 +2009,7 @@ export function MigrateVmDialog({
             )}
             {storagePlan?.kind === 'blocked' && effectiveTargetStorage && (
               <Alert severity="error" data-testid="migrate-storage-blocked">
-                <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                   {t(`hardware.targetStoragePlan.blocked.${storagePlan.reason}`, { storage: effectiveTargetStorage })}
                 </Typography>
                 {storagePlan.volids.map(volid => (
@@ -2035,7 +2035,7 @@ export function MigrateVmDialog({
                 severity="error"
                 message={
                   <>
-                    <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                       {t('hardware.snapshotMigration.title')}
                     </Typography>
                     {snapshotBlockers.map(b => (
@@ -2078,7 +2078,7 @@ export function MigrateVmDialog({
             {/* Warning: SSH not enabled on source, a kept source stays locked */}
             {sourceSSHEnabled === false && !handover && !deleteSourceAfter && (
               <Alert severity="info" icon={<i className="ri-information-line" />}>
-                <Typography variant="body2" fontWeight={500} sx={{ mb: 0.5 }}>
+                <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5 }}>
                   {t('hardware.crossCluster.sshNotEnabled')}
                 </Typography>
                 <Typography variant="caption" sx={{ display: 'block' }}>
@@ -2112,7 +2112,7 @@ export function MigrateVmDialog({
                   className={vmType === 'lxc' ? 'ri-instance-line' : 'ri-computer-line'}
                   sx={{ fontSize: 18, flexShrink: 0, color: 'text.secondary' }}
                 />
-                <Typography variant="body2" fontWeight={600} noWrap>{vmName}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>{vmName}</Typography>
                 {isHaManaged && (
                   <Chip
                     icon={<i className="ri-shield-check-line" style={{ fontSize: 12 }} />}
@@ -2159,7 +2159,7 @@ export function MigrateVmDialog({
               {remoteConnectionsLoading ? (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 2 }}>
                   <CircularProgress size={20} />
-                  <Typography variant="body2" color="text.secondary">{t('hardware.crossCluster.loadingConnections')}</Typography>
+                  <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('hardware.crossCluster.loadingConnections')}</Typography>
                 </Box>
               ) : remoteConnections.length === 0 ? (
                 <Alert severity="warning">
@@ -2188,7 +2188,7 @@ export function MigrateVmDialog({
                             }
                             <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 7, height: 7, borderRadius: '50%', bgcolor: conn.status === 'offline' ? 'error.main' : 'success.main', border: '1.5px solid', borderColor: 'background.paper' }} />
                           </Box>
-                          <Typography variant="body2" fontWeight={500}>{conn.name}</Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 500 }}>{conn.name}</Typography>
                           <Typography variant="caption" sx={{ opacity: 0.6, ml: 'auto' }}>{conn.host}</Typography>
                         </Box>
                       </MenuItem>
@@ -2209,7 +2209,7 @@ export function MigrateVmDialog({
                 {remoteNodesLoading ? (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1 }}>
                     <CircularProgress size={16} />
-                    <Typography variant="caption" color="text.secondary">{t('hardware.crossCluster.loadingNodes')}</Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('hardware.crossCluster.loadingNodes')}</Typography>
                   </Box>
                 ) : remoteNodes.length === 0 ? (
                   <Alert severity="warning" sx={{ py: 0.5 }}>
@@ -2237,7 +2237,7 @@ export function MigrateVmDialog({
                               <img src={isDark ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={14} height={14} style={{ opacity: 0.8 }} />
                               <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 7, height: 7, borderRadius: '50%', bgcolor: node.status === 'online' ? 'success.main' : 'error.main', border: '1.5px solid', borderColor: 'background.paper' }} />
                             </Box>
-                            <Typography variant="body2" fontWeight={500}>{node.node}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 500 }}>{node.node}</Typography>
                             <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 1.5 }}>
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                 <Typography variant="caption" sx={{ fontSize: '0.6rem', opacity: 0.6 }}>CPU</Typography>
@@ -2464,22 +2464,22 @@ export function MigrateVmDialog({
                               label={t('hardware.crossCluster.prereq.restoreReplicationRate')}
                               value={restoreReplRate}
                               onChange={e => setRestoreReplRate(e.target.value === '' ? '' : Number(e.target.value))}
-                              inputProps={{ min: 0 }}
+                              slotProps={{ htmlInput: { min: 0 } }}
                             />
                           </Box>
-                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>
                             {t('hardware.crossCluster.prereq.restoreReplicationFullSync')}
                           </Typography>
                         </>
                       ) : (
-                        <Typography variant="caption" color="warning.main" sx={{ display: 'block', mt: 1 }}>
+                        <Typography variant="caption" sx={{ color: 'warning.main', display: 'block', mt: 1 }}>
                           {!storageSupportsReplication(selectedRemoteStorageType)
                             ? t('hardware.crossCluster.prereq.restoreReplicationUnavailableStorage', { storage: selectedRemoteStorage })
                             : t('hardware.crossCluster.prereq.restoreReplicationUnavailableNodes')}
                         </Typography>
                       )
                     )}
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>
                       {t('hardware.crossCluster.prereq.rollbackNote')}
                     </Typography>
                   </Box>
@@ -2503,7 +2503,7 @@ export function MigrateVmDialog({
                   }}
                 >
                   <i className={showAdvanced ? 'ri-arrow-down-s-line' : 'ri-arrow-right-s-line'} />
-                  <Typography variant="body2" fontWeight={500}>{t('hardware.crossCluster.advancedOptions')}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 500 }}>{t('hardware.crossCluster.advancedOptions')}</Typography>
                 </Box>
                 
                 <Collapse in={showAdvanced}>
@@ -2515,7 +2515,7 @@ export function MigrateVmDialog({
                       value={targetVmid}
                       onChange={(e) => setTargetVmid(e.target.value ? Number.parseInt(e.target.value) : '')}
                       helperText={t('hardware.crossCluster.targetVmIdHelp')}
-                      inputProps={{ min: 100, max: 999999999 }}
+                      slotProps={{ htmlInput: { min: 100, max: 999999999 } }}
                     />
                     
                     <TextField
@@ -2525,9 +2525,9 @@ export function MigrateVmDialog({
                       value={bwLimit}
                       onChange={(e) => setBwLimit(e.target.value ? Number.parseInt(e.target.value) : '')}
                       helperText={t('hardware.crossCluster.bandwidthLimitHelp')}
-                      InputProps={{
+                      slotProps={{ input: {
                         endAdornment: <InputAdornment position="end">KiB/s</InputAdornment>
-                      }}
+                      } }}
                     />
                     
                     <FormControlLabel
@@ -2543,7 +2543,7 @@ export function MigrateVmDialog({
                           <Typography variant="body2">
                             {t('hardware.crossCluster.deleteSourceVm')}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                             {sourceSSHEnabled === false
                               ? t('hardware.crossCluster.deleteSourceByTask')
                               : t('hardware.crossCluster.deleteSourceVmDesc')

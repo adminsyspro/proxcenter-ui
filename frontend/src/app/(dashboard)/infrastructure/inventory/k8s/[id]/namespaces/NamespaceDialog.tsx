@@ -150,7 +150,7 @@ export function NamespaceDialog({ clusterId, initial, projects = [], ownerOnly =
                 />
               </FormRow>
               {/* Under the field, not inside it: the label stays level with the field. */}
-              <Typography variant='caption' color={name && !nameOk ? 'error' : 'text.secondary'} component='div' sx={{ pl: `${LABEL_WIDTH}px`, ml: 2, mt: 0.5 }}>
+              <Typography variant='caption' component='div' sx={{ color: name && !nameOk ? 'error.main' : 'text.secondary', pl: `${LABEL_WIDTH}px`, ml: 2, mt: 0.5 }}>
                 {t('nameHelp')}
               </Typography>
             </Box>
@@ -173,7 +173,7 @@ export function NamespaceDialog({ clusterId, initial, projects = [], ownerOnly =
             <KeyValueRows rows={annotations} onChange={setAnnotations} value={v => v.length <= MAX_ANNOTATION_LENGTH} testId='ns-annotations' />
           </FormRow>
           {reservedCount > 0 && (
-            <Typography variant='caption' color='text.secondary'>{t('reservedKept', { count: reservedCount })}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('reservedKept', { count: reservedCount })}</Typography>
           )}
           <FormRow icon='ri-shield-check-line' label={t('podSecurity')}>
             <Select
@@ -193,7 +193,7 @@ export function NamespaceDialog({ clusterId, initial, projects = [], ownerOnly =
             )}
             {quotaOn && !ownerOnly && <QuotaSliders value={quota} onChange={setQuota} testId='ns-quota' />}
             {quotaFromProject && (
-              <Typography variant='body2' color='text.secondary' sx={{ mt: ownerOnly ? 0.75 : 0 }} data-testid='ns-project-quota'>
+              <Typography variant='body2' sx={{ color: 'text.secondary', mt: ownerOnly ? 0.75 : 0 }} data-testid='ns-project-quota'>
                 {chosenProject!.quota
                   ? t('projectQuota', { cpu: chosenProject!.quota.cpu ?? '-', memory: chosenProject!.quota.memory ?? '-', pods: chosenProject!.quota.pods ?? '-' })
                   : t('projectNoQuota')}

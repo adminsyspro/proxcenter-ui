@@ -88,6 +88,17 @@ export function typedServiceCandidates(text: string): string[] {
   return ports && validPorts(ports) ? [`tcp/${ports}`, `udp/${ports}`] : []
 }
 
+/**
+ * The services after Enter on a typed text: it stands for the first one the list proposes for it, which the list
+ * highlights (a free field hands over the bare text, whatever is highlighted). A proposal picked already is dropped,
+ * as by a click on it. Without a proposal the text goes on as typed, to be checked by the caller.
+ */
+export function servicesAfterEnter(picked: string[], text: string, proposals: string[]): string[] {
+  const choice = proposals[0] ?? text
+
+  return proposals.length > 0 && picked.includes(choice) ? picked.filter(s => s !== choice) : [...picked, choice]
+}
+
 /** The canonical text of a typed service ("TCP / 8443" is "tcp/8443"), null when it is not one. */
 export function typedServiceText(text: string): string | null {
   const s = parseTypedService(text)

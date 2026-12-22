@@ -60,7 +60,7 @@ export function NotDeployedLine({ profiles }: { profiles: SudoProfile[] }) {
   if (profiles.length === 0) return null
 
   return (
-    <Typography variant='caption' color='text.secondary' sx={SUMMARY_SX}>
+    <Typography variant='caption' sx={{ color: 'text.secondary', ...SUMMARY_SX }}>
       {t('settings.sshSudoCheck.notDeployed', {
         features: profiles.map(p => t(`settings.sshCommands.profiles.${SUDO_PROFILE_I18N[p]}.features`)).join(' ; '),
       })}
@@ -79,7 +79,7 @@ export default function SudoCheckLines({ check, user, absentEverywhere = [], sum
 
   if (check.status === 'missing' || check.status === 'no-rights') {
     return (
-      <Typography variant='caption' color='warning.main' sx={sx}>
+      <Typography variant='caption' sx={{ color: 'warning.main', ...sx }}>
         {check.status === 'missing' ? t('settings.sshSudoCheck.notInstalled') : t('settings.sshSudoCheck.noRights', { user })}
       </Typography>
     )
@@ -108,27 +108,27 @@ export default function SudoCheckLines({ check, user, absentEverywhere = [], sum
   return (
     <>
       {check.status === 'too-old' && (
-        <Typography variant='caption' color='warning.main' sx={sx}>
+        <Typography variant='caption' sx={{ color: 'warning.main', ...sx }}>
           {t('settings.sshSudoCheck.tooOld', { version: check.version ?? '', min: SUDO_MIN_VERSION.join('.') })}
         </Typography>
       )}
-      <Typography variant='caption' color='text.secondary' sx={sx}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', ...sx }}>
         {summaryCount
           ? t('settings.sshSudoCheck.profilesAllNodes', { count: summaryCount, profiles })
           : t('settings.sshSudoProfiles', { profiles })}
       </Typography>
       {showNotDeployed && notDeployed.length > 0 && (
-        <Typography variant='caption' color='text.secondary' sx={sx}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', ...sx }}>
           {t('settings.sshSudoCheck.notDeployed', { features: features(notDeployed) })}
         </Typography>
       )}
       {absentHere.length > 0 && (
-        <Typography variant='caption' color='warning.main' sx={sx}>
+        <Typography variant='caption' sx={{ color: 'warning.main', ...sx }}>
           {t('settings.sshSudoMissing', { features: features(absentHere) })}
         </Typography>
       )}
       {check.tooOpen && check.tooOpen.length > 0 && (
-        <Typography variant='caption' color='warning.main' sx={sx}>
+        <Typography variant='caption' sx={{ color: 'warning.main', ...sx }}>
           {t('settings.sshSudoCheck.tooOpen', { uses: [...new Set(check.tooOpen.map(r => r.usedBy))].join(' ; ') })}
         </Typography>
       )}
@@ -136,7 +136,7 @@ export default function SudoCheckLines({ check, user, absentEverywhere = [], sum
         const missing = check.profiles[p]!.missing
 
         return (
-          <Typography key={p} variant='caption' color='warning.main' sx={sx}>
+          <Typography key={p} variant='caption' sx={{ color: 'warning.main', ...sx }}>
             {t('settings.sshSudoCheck.incomplete', {
               profile: label(p),
               count: missing.length,

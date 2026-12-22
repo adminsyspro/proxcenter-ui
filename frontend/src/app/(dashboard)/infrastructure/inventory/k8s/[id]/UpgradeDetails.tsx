@@ -32,11 +32,11 @@ function NodeRow({ node, target }: { node: UpgradeNodeProgress; target: string }
     >
       <StepIcon step={node.step} />
       <Typography variant='body2' noWrap sx={{ fontWeight: active ? 600 : 400 }}>{node.name}</Typography>
-      <Typography variant='body2' color='text.secondary' noWrap>{t(`role.${node.role}`)}</Typography>
-      <Typography variant='body2' color={node.step === 'failed' ? 'error.main' : node.step === 'waiting' ? 'text.secondary' : 'text.primary'} noWrap>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }} noWrap>{t(`role.${node.role}`)}</Typography>
+      <Typography variant='body2' sx={{ color: node.step === 'failed' ? 'error.main' : node.step === 'waiting' ? 'text.secondary' : 'text.primary' }} noWrap>
         {t(`step.${node.step}`, { version: target })}
       </Typography>
-      <Typography variant='caption' color='text.secondary' sx={{ fontVariantNumeric: 'tabular-nums' }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>
         {node.at ? (active ? t('since', { time: time(node.at) }) : time(node.at)) : ''}
       </Typography>
     </Box>
@@ -54,11 +54,11 @@ export function UpgradeDetailsDialog({ upgrade, onClose }: { upgrade: UpgradePro
       <DialogTitle sx={{ display: 'flex', alignItems: 'baseline', gap: 2 }}>
         <Box component='span' sx={{ flex: 1 }}>{t('title', { from: upgrade.from ?? '?', target })}</Box>
         {upgrade.nodes.length > 0 && (
-          <Typography component='span' variant='body2' color='text.secondary'>{t('count', { done: passed, total: upgrade.nodes.length })}</Typography>
+          <Typography component='span' variant='body2' sx={{ color: 'text.secondary' }}>{t('count', { done: passed, total: upgrade.nodes.length })}</Typography>
         )}
       </DialogTitle>
       <DialogContent>
-        <Typography variant='caption' color='text.secondary' component='div' sx={{ mb: 1 }}>
+        <Typography variant='caption' component='div' sx={{ color: 'text.secondary', mb: 1 }}>
           {upgrade.endedAt ? t('ran', { start: time(upgrade.startedAt), end: time(upgrade.endedAt) }) : t('started', { start: time(upgrade.startedAt) })}
         </Typography>
         {upgrade.nodes.length > 0 && (
@@ -79,8 +79,8 @@ export function UpgradeDetailsDialog({ upgrade, onClose }: { upgrade: UpgradePro
           >
             {upgrade.lines.map((l, i) => (
               <Box key={`${l.createdAt}-${i}`} sx={{ display: 'flex', gap: 1.5, py: 0.25 }}>
-                <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{time(l.createdAt)}</Typography>
-                <Typography variant='caption' color={l.level === 'error' ? 'error.main' : l.level === 'warn' ? 'warning.main' : 'text.primary'} sx={{ wordBreak: 'break-word' }}>
+                <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{time(l.createdAt)}</Typography>
+                <Typography variant='caption' sx={{ color: l.level === 'error' ? 'error.main' : l.level === 'warn' ? 'warning.main' : 'text.primary', wordBreak: 'break-word' }}>
                   {l.message}
                 </Typography>
               </Box>

@@ -571,7 +571,7 @@ export default function BulkRestoreWizard({
       renderCell: params => {
         const live = liveGuests[params.row.vmid]
         return (
-          <Stack direction='row' spacing={0.75} alignItems='center' sx={{ height: '100%' }}>
+          <Stack direction='row' spacing={0.75} sx={{ alignItems: 'center', height: '100%' }}>
             <Tooltip title={live ? `${live.status} · ${live.cluster}` : t('backups.bulkRestore.guestGone')}>
               <span style={{ display: 'inline-flex' }}>
                 <GuestGlyph type={params.row.backupType} status={live?.status} />
@@ -655,7 +655,7 @@ export default function BulkRestoreWizard({
           placeholder={t('common.search')}
           value={search}
           onChange={e => setSearch(e.target.value)}
-          InputProps={{ startAdornment: <InputAdornment position='start'><i className='ri-search-line' /></InputAdornment> }}
+          slotProps={{ input: { startAdornment: <InputAdornment position='start'><i className='ri-search-line' /></InputAdornment> } }}
           sx={{ flex: '2 1 200px' }}
         />
         {datastores.length > 1 && (
@@ -928,7 +928,7 @@ export default function BulkRestoreWizard({
 
   const renderReviewStep = () => (
     <Stack spacing={2}>
-      <Stack direction='row' spacing={2} alignItems='center' flexWrap='wrap' useFlexGap>
+      <Stack direction='row' spacing={2} sx={{ alignItems: 'center', flexWrap: 'wrap' }} useFlexGap>
         <FormControl size='small' sx={{ minWidth: 200, ...SMALL_SELECT_SX }} disabled={started}>
           <InputLabel>{t('backups.bulkRestore.concurrency')}</InputLabel>
           <Select value={concurrency} label={t('backups.bulkRestore.concurrency')} onChange={e => setConcurrency(Number(e.target.value))}>
@@ -937,7 +937,7 @@ export default function BulkRestoreWizard({
         </FormControl>
         <Box sx={{ flex: 1 }} />
         {started && (
-          <Stack direction='row' spacing={1} alignItems='center'>
+          <Stack direction='row' spacing={1} sx={{ alignItems: 'center' }}>
             <Chip size='small' color='info' variant='tonal' label={t('backups.bulkRestore.jobsActive', { count: summary.active })} />
             <Chip size='small' color='success' variant='tonal' label={t('backups.bulkRestore.jobsDone', { count: summary.done })} />
             {summary.failed > 0 && <Chip size='small' color='error' variant='tonal' label={t('backups.bulkRestore.jobsFailed', { count: summary.failed })} />}
@@ -972,7 +972,7 @@ export default function BulkRestoreWizard({
               return (
                 <TableRow key={entry.key}>
                   <TableCell>
-                    <Stack direction='row' spacing={0.75} alignItems='center'>
+                    <Stack direction='row' spacing={0.75} sx={{ alignItems: 'center' }}>
                       <GuestGlyph type={entry.guest.backupType} status={liveGuests[entry.guest.vmid]?.status} />
                       <span>{entry.guest.vmid}</span>
                     </Stack>
@@ -985,7 +985,7 @@ export default function BulkRestoreWizard({
                       <Chip size='small' color='error' variant='tonal' label={t(`backups.bulkRestore.issue.${entry.issue}`)} />
                     ) : job ? (
                       <Stack spacing={0.5}>
-                        <Stack direction='row' spacing={0.75} alignItems='center'>
+                        <Stack direction='row' spacing={0.75} sx={{ alignItems: 'center' }}>
                           <Chip size='small' color={STATUS_COLORS[job.status]} variant='tonal' label={t(`backups.bulkRestore.status.${job.status}`)} />
                           {job.error && (
                             <Tooltip title={job.error}>

@@ -45,11 +45,9 @@ export default function TruncatedText({ text, title, variant, fontWeight, color,
           noWrap
           component={component}
           variant={variant}
-          fontWeight={fontWeight}
-          color={color}
           tabIndex={tabIndex}
           data-testid={rest['data-testid']}
-          sx={{ display: 'inline-block', maxWidth: '100%', verticalAlign: 'bottom', ...(struck ? { textDecoration: 'line-through', opacity: 0.7 } : {}) }}
+          sx={{ fontWeight, color, display: 'inline-block', maxWidth: '100%', verticalAlign: 'bottom', ...(struck ? { textDecoration: 'line-through', opacity: 0.7 } : {}) }}
         >
           {text}
         </Typography>

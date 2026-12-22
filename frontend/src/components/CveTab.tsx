@@ -200,7 +200,7 @@ export default function CveTab({ connectionId, node, available }: CveTabProps) {
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', py: 8, opacity: 0.5 }}>
         <i className="ri-shield-cross-line" style={{ fontSize: 48, marginBottom: 16 }} />
-        <Typography variant="body1" fontWeight={600}>
+        <Typography variant="body1" sx={{ fontWeight: 600 }}>
           {t('title')}
         </Typography>
         <Typography variant="body2" sx={{ mt: 1 }}>
@@ -260,7 +260,7 @@ export default function CveTab({ connectionId, node, available }: CveTabProps) {
         <Box sx={{ color: 'error.main', mb: 2, display: 'flex' }}>
           <i className="ri-error-warning-line" style={{ fontSize: 48 }} />
         </Box>
-        <Typography variant="body1" fontWeight={600}>
+        <Typography variant="body1" sx={{ fontWeight: 600 }}>
           {t('scanFailed')}
         </Typography>
         <Typography variant="body2" sx={{ mt: 1, opacity: 0.7, maxWidth: 560, textAlign: 'center' }}>
@@ -278,7 +278,7 @@ export default function CveTab({ connectionId, node, available }: CveTabProps) {
         <Box sx={{ color: partial ? 'warning.main' : 'success.main', mb: 2, display: 'flex' }}>
           <i className={partial ? 'ri-shield-keyhole-line' : 'ri-checkbox-circle-line'} style={{ fontSize: 48 }} />
         </Box>
-        <Typography variant="body1" fontWeight={600}>
+        <Typography variant="body1" sx={{ fontWeight: 600 }}>
           {partial ? t('partialScan') : t('noVulnerabilities')}
         </Typography>
         {coverage.known && (

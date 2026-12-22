@@ -131,7 +131,7 @@ describe('PoliciesView, rule settings', () => {
     const f = stub()
     renderWithProviders(<PoliciesView kyverno clusterId="c1" namespace="" clusterWide namespaces={[]} />)
     let dialog = await open('Requests and limits')
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'CPU limit too' }))
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'CPU limit too' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(puts(f)).toHaveLength(1))
     expect(puts(f)[0].rules['require-resources'].params).toEqual({ cpuLimit: true })

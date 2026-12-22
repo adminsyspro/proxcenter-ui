@@ -94,7 +94,7 @@ export default function VdcMoveSettings() {
                   slotProps={{ input: { 'aria-label': t('selfService') } }}
                 />
               </Box>
-              <Typography variant="caption" color="text.secondary" noWrap title={t('selfServiceHint')}>{t('selfServiceHint')}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap title={t('selfServiceHint')}>{t('selfServiceHint')}</Typography>
             </Box>
             <Box sx={ROW_SX}>
               <Typography variant="body2" noWrap sx={{ width: LABEL_WIDTH, flexShrink: 0 }}>{t('maxConcurrent')}</Typography>
@@ -121,9 +121,9 @@ export default function VdcMoveSettings() {
                 onBlur={() => { if (!bwInvalid && bw !== settings.bwlimitMiBps) void save(formValue(settings)) }}
                 slotProps={{ htmlInput: { min: 0, max: 100000, step: 1, 'aria-label': t('bwlimit') } }}
               />
-              <Typography variant="caption" color="text.secondary" noWrap>{t('bwlimitHint')}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>{t('bwlimitHint')}</Typography>
             </Box>
-            {saved && <Typography variant="caption" color="success.main">{t('saved')}</Typography>}
+            {saved && <Typography variant="caption" sx={{ color: 'success.main' }}>{t('saved')}</Typography>}
           </Stack>
         )}
       </CardContent>

@@ -25,8 +25,8 @@ const KNOWN_ERRORS = new Set(['forbidden', 'auth_failed', 'unreachable', 'config
 function Counter({ value, label, color }: { value: number; label: string; color?: string }) {
   return (
     <Box sx={{ textAlign: 'center', minWidth: 80 }}>
-      <Typography variant="h5" fontWeight={700} sx={{ color }}>{value}</Typography>
-      <Typography variant="caption" color="text.secondary">{label}</Typography>
+      <Typography variant="h5" sx={{ fontWeight: 700, color }}>{value}</Typography>
+      <Typography variant="caption" sx={{ color: 'text.secondary' }}>{label}</Typography>
     </Box>
   )
 }
@@ -79,7 +79,7 @@ export default function KubernetesAuditPanel({ clusterId, scanTick = 0, onBusyCh
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-      {view && <Typography variant="caption" color="text.secondary">{t('collectedAt', { time: new Date(view.collectedAt).toLocaleString() })}</Typography>}
+      {view && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('collectedAt', { time: new Date(view.collectedAt).toLocaleString() })}</Typography>}
 
       {error && <Alert severity="error">{t(`error.${error}`)}</Alert>}
       {view && view.truncated.length > 0 && <Alert severity="warning">{t('truncated', { lists: view.truncated.join(', ') })}</Alert>}
@@ -90,10 +90,10 @@ export default function KubernetesAuditPanel({ clusterId, scanTick = 0, onBusyCh
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
             <Card variant="outlined">
               <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                <Typography variant="subtitle2" color="text.secondary">{t('score')}</Typography>
+                <Typography variant="subtitle2" sx={{ color: 'text.secondary' }}>{t('score')}</Typography>
                 <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
-                  <Typography variant="h3" fontWeight={700} color={`${scoreColor(view.summary.score)}.main`}>{view.summary.score}%</Typography>
-                  <Typography variant="body2" color="text.secondary">{view.cluster.name}</Typography>
+                  <Typography variant="h3" sx={{ fontWeight: 700, color: `${scoreColor(view.summary.score)}.main` }}>{view.summary.score}%</Typography>
+                  <Typography variant="body2" sx={{ color: 'text.secondary' }}>{view.cluster.name}</Typography>
                 </Box>
                 <LinearProgress variant="determinate" value={view.summary.score} color={scoreColor(view.summary.score)} sx={{ height: 6, borderRadius: 3 }} />
                 <Box sx={{ display: 'flex', justifyContent: 'space-around', pt: 1 }}>
@@ -107,7 +107,7 @@ export default function KubernetesAuditPanel({ clusterId, scanTick = 0, onBusyCh
             </Card>
             <Card variant="outlined">
               <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                <Typography variant="subtitle2" color="text.secondary">{t('frameworks')}</Typography>
+                <Typography variant="subtitle2" sx={{ color: 'text.secondary' }}>{t('frameworks')}</Typography>
                 {view.frameworks.map(f => (
                   <Box key={f.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 28 }}>
                     <i className="ri-government-line" style={{ fontSize: 15, opacity: 0.7 }} />
@@ -117,7 +117,7 @@ export default function KubernetesAuditPanel({ clusterId, scanTick = 0, onBusyCh
                     {f.failed > 0 && <Chip size="small" color="error" variant="outlined" label={t('controlsFailed', { count: f.failed })} />}
                   </Box>
                 ))}
-                <Typography variant="caption" color="text.secondary">{t('frameworksHint')}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('frameworksHint')}</Typography>
               </CardContent>
             </Card>
           </Box>
@@ -157,7 +157,7 @@ export default function KubernetesAuditPanel({ clusterId, scanTick = 0, onBusyCh
                         </TableCell>
                         <TableCell>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                            <Typography variant="body2" fontWeight={500}>{t(`checks.${check.id}.name`)}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 500 }}>{t(`checks.${check.id}.name`)}</Typography>
                             {view.enforcedBy?.[check.id] && (
                               <Tooltip title={t('enforcedHelp')}>
                                 <Chip size="small" variant="outlined" icon={<i className="ri-shield-keyhole-line" />} label={t('enforced')} data-testid={`enforced-${check.id}`} />

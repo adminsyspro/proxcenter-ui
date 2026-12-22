@@ -40,7 +40,7 @@ export function validityTone(notAfter: string, now = Date.now()): 'error' | 'war
 function Fact({ label, value }: { label: string; value: string }) {
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Typography component='dt' variant='caption' color='text.secondary' sx={{ display: 'block' }}>{label}</Typography>
+      <Typography component='dt' variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{label}</Typography>
       <Typography component='dd' variant='body2' sx={{ display: 'block', m: 0, overflowWrap: 'anywhere' }}>{value}</Typography>
     </Box>
   )
@@ -55,8 +55,8 @@ export default function CertificateStatusCard({ certificate }: { certificate: Ac
     return (
       <Card variant='outlined'>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={600} sx={{ mb: 2 }}>{t('settings.tls.activeTitle')}</Typography>
-          <Typography variant='body2' color='text.secondary'>{t('settings.tls.noCertificate')}</Typography>
+          <Typography variant='subtitle1' sx={{ fontWeight: 600, mb: 2 }}>{t('settings.tls.activeTitle')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('settings.tls.noCertificate')}</Typography>
         </CardContent>
       </Card>
     )
@@ -82,28 +82,28 @@ export default function CertificateStatusCard({ certificate }: { certificate: Ac
           }}
         >
           <CardContent sx={{ py: 2, '&:last-child': { pb: 2 } }}>
-            <Stack direction='row' alignItems='center' spacing={{ xs: 1, sm: 2 }}>
+            <Stack direction='row' sx={{ alignItems: 'center' }} spacing={{ xs: 1, sm: 2 }}>
               <i className='ri-lock-line' aria-hidden='true' style={{ fontSize: 20, opacity: 0.7 }} />
               <Typography
-                component='span' variant='body2' color='text.secondary'
-                sx={{ display: { xs: 'none', md: 'inline' }, flexShrink: 0 }}
+                component='span' variant='body2'
+                sx={{ color: 'text.secondary', display: { xs: 'none', md: 'inline' }, flexShrink: 0 }}
               >
                 {t('settings.tls.activeTitle')}
               </Typography>
               <Typography
-                component='span' variant='body2' fontWeight={600} noWrap
-                title={certificate.commonName} sx={{ flex: 1, minWidth: 0 }}
+                component='span' variant='body2' noWrap
+                title={certificate.commonName} sx={{ fontWeight: 600, flex: 1, minWidth: 0 }}
               >
                 {certificate.commonName}
               </Typography>
               <Chip component='span' size='small' color={tone} label={label} sx={{ flexShrink: 0 }} />
               <Stack
-                component='span' direction='row' alignItems='center' spacing={1}
+                component='span' direction='row' spacing={1}
                 title={`${t('settings.tls.validUntil')}: ${expiry}`}
-                sx={{ color: 'text.secondary', flexShrink: 0 }}
+                sx={{ alignItems: 'center', color: 'text.secondary', flexShrink: 0 }}
               >
                 <i className='ri-time-line' aria-hidden='true' style={{ fontSize: 16 }} />
-                <Typography component='time' dateTime={certificate.notAfter} variant='body2' color='text.secondary'>
+                <Typography component='time' dateTime={certificate.notAfter} variant='body2' sx={{ color: 'text.secondary' }}>
                   {expiry}
                 </Typography>
               </Stack>
@@ -117,7 +117,7 @@ export default function CertificateStatusCard({ certificate }: { certificate: Ac
         <DialogTitle id={`${titleId}-header`} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, pb: 1 }}>
           <Box component='span' sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-lock-line' aria-hidden='true' style={{ fontSize: 20 }} />
-            <Typography id={titleId} component='span' variant='subtitle1' fontWeight={700}>{t('settings.tls.activeTitle')}</Typography>
+            <Typography id={titleId} component='span' variant='subtitle1' sx={{ fontWeight: 700 }}>{t('settings.tls.activeTitle')}</Typography>
           </Box>
           <IconButton size='small' onClick={closeDetails} aria-label={t('common.close')} sx={{ opacity: 0.6 }}>
             <i className='ri-close-line' aria-hidden='true' style={{ fontSize: 18 }} />
@@ -126,8 +126,8 @@ export default function CertificateStatusCard({ certificate }: { certificate: Ac
         <Divider />
         <DialogContent sx={{ pt: 2, pb: 2 }}>
           <Stack spacing={2}>
-            <Stack direction='row' alignItems='center' spacing={2}>
-              <Typography variant='body1' fontWeight={600} sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+            <Stack direction='row' sx={{ alignItems: 'center' }} spacing={2}>
+              <Typography variant='body1' sx={{ fontWeight: 600, flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
                 {certificate.commonName}
               </Typography>
               <Chip size='small' color={tone} label={label} sx={{ flexShrink: 0 }} />
@@ -145,7 +145,7 @@ export default function CertificateStatusCard({ certificate }: { certificate: Ac
               <Box sx={{ minWidth: 0 }}>
                 <Box component='dt' sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary', mb: 1 }}>
                   <i className='ri-fingerprint-line' aria-hidden='true' style={{ fontSize: 16 }} />
-                  <Typography component='span' variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+                  <Typography component='span' variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
                     {t('settings.tls.fingerprint')}
                   </Typography>
                 </Box>

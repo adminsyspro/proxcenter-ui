@@ -143,7 +143,7 @@ function ApiTokensPanel() {
       // Leading key icon marks every row's identity cell; the prefix text
       // itself stays plain, selectable text (no wrapper blocks selection).
       renderCell: params => (
-        <Stack direction='row' alignItems='center' spacing={1}>
+        <Stack direction='row' sx={{ alignItems: 'center' }} spacing={1}>
           <i className='ri-key-2-line' />
           <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>{params.value}</Typography>
         </Stack>
@@ -256,7 +256,7 @@ function ApiTokensPanel() {
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
             <Box>
               <Typography variant='h6'>{t('title')}</Typography>
-              <Typography variant='body2' color='text.secondary'>{t('subtitle')}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('subtitle')}</Typography>
             </Box>
             <Stack direction='row' spacing={1}>
               {/* Documentation of what a token can call, rendered in-product

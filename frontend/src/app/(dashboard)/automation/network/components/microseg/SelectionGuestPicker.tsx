@@ -92,7 +92,7 @@ export default function SelectionGuestPicker({ connectionId, clusterIds, cluster
           </li>
         )
       }}
-      renderInput={params => <TextField {...params} placeholder={value.length === 0 ? placeholder : undefined} slotProps={{ htmlInput: { ...params.inputProps, 'aria-label': label } }} />}
+      renderInput={params => <TextField {...params} placeholder={value.length === 0 ? placeholder : undefined} slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': label } }} />}
     />
   )
 }

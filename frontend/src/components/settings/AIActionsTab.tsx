@@ -129,7 +129,7 @@ export default function AIActionsTab() {
                 }
                 label={t('enabled')}
               />
-              <Typography variant='body2' color='text.secondary'>{t('enabledHelper')}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('enabledHelper')}</Typography>
             </CardContent>
           </Card>
 
@@ -148,7 +148,7 @@ export default function AIActionsTab() {
                       className={tier === 'safe' ? 'ri-shield-check-line' : 'ri-alert-line'}
                       sx={{ fontSize: 20, color: tier === 'safe' ? 'primary.main' : 'warning.main' }}
                     />
-                    <Typography variant='subtitle1' fontWeight={600}>
+                    <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>
                       {t(tier === 'safe' ? 'groupSafe' : 'groupDisruptive')}
                     </Typography>
                   </Box>

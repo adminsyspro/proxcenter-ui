@@ -773,7 +773,7 @@ export default function TreeDialogs(props: TreeDialogsProps) {
             {bulkActionDialog.action === 'start-all' && t('bulkActions.confirmStartAll')}
             {bulkActionDialog.action === 'shutdown-all' && t('bulkActions.confirmShutdownAll')}
           </DialogContentText>
-          <Typography variant="body2" fontWeight={600} sx={{ mt: 1.5 }}>
+          <Typography variant="body2" sx={{ fontWeight: 600, mt: 1.5 }}>
             {t('inventory.node')}: {bulkActionDialog.node}
           </Typography>
           {bulkActionDialog.action === 'start-all' && (
@@ -842,7 +842,7 @@ export default function TreeDialogs(props: TreeDialogsProps) {
           {templateTarget && (
             <Box sx={{ p: 2, bgcolor: 'action.hover', borderRadius: 2 }}>
               <Typography variant="body2" sx={{ opacity: 0.7 }}>VM:</Typography>
-              <Typography variant="subtitle1" fontWeight={700}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                 {templateTarget.name} <Typography component="span" variant="body2" sx={{ opacity: 0.6 }}>(ID: {templateTarget.vmid})</Typography>
               </Typography>
             </Box>
@@ -1130,7 +1130,7 @@ export default function TreeDialogs(props: TreeDialogsProps) {
                 fontFamily: 'monospace',
                 fontSize: 14
               }}>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
                   {t('inventory.unlockHint')}
                 </Typography>
                 <code style={{
@@ -1158,11 +1158,11 @@ export default function TreeDialogs(props: TreeDialogsProps) {
         onClose={() => setShellDialog({ open: false, connId: '', node: '', loading: false, data: null, error: null })}
         maxWidth="lg"
         fullWidth
-        PaperProps={{ sx: { height: '80vh', bgcolor: 'background.default' } }}
+        slotProps={{ paper: { sx: { height: '80vh', bgcolor: 'background.default' } } }}
       >
         <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1.5, bgcolor: 'background.paper', color: 'text.primary', py: 1.5 }}>
           <i className="ri-terminal-box-line" style={{ fontSize: 20 }} />
-          <Typography variant="subtitle1" fontWeight={700} sx={{ flex: 1 }}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700, flex: 1 }}>
             {t('inventory.tabShell')} — {shellDialog.node}
           </Typography>
           <IconButton size="small" onClick={() => setShellDialog({ open: false, connId: '', node: '', loading: false, data: null, error: null })} sx={{ color: 'text.secondary' }}>
@@ -1211,7 +1211,7 @@ export default function TreeDialogs(props: TreeDialogsProps) {
             ) : (
               <NodeIcon status={tagDialog?.nodeStatus} maintenance={tagDialog?.nodeMaintenance} size={18} />
             )}
-            <Typography variant="subtitle1" fontWeight={700}>{tagDialog?.name}</Typography>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{tagDialog?.name}</Typography>
             <Typography variant="caption" sx={{ opacity: 0.4, ml: 'auto' }}>
               {tagDialog?.type === 'connection' ? 'Cluster' : 'Node'}
             </Typography>

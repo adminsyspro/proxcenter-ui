@@ -41,7 +41,7 @@ export function QuotaBars({ bars }: { bars: DetailBar[] }) {
           <Box component="li" key={b.label} data-testid="quota-bar">
             <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
               <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0, fontSize: '0.8rem' }} title={b.resource ?? b.label}>{label}</Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{`${value(b.used)} / ${value(b.hard)}`}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary', flexShrink: 0 }}>{`${value(b.used)} / ${value(b.hard)}`}</Typography>
             </Box>
             {b.ratio !== null && (
               <LinearProgress

@@ -120,7 +120,7 @@ export function RelaySessionsView({ clusterId }: Readonly<{ clusterId: string }>
       {body && !body.enabled && <Alert severity='info'>{t('off')}</Alert>}
       {!body && !error && <K8sLoading minHeight={200} />}
       {body && body.sessions.length === 0 && (
-        <Typography color='text.secondary' sx={{ py: 2 }}>{state === 'active' ? t('emptyActive') : t('emptyPast', { days: body.retentionDays })}</Typography>
+        <Typography sx={{ color: 'text.secondary', py: 2 }}>{state === 'active' ? t('emptyActive') : t('emptyPast', { days: body.retentionDays })}</Typography>
       )}
 
       {body && body.sessions.length > 0 && (

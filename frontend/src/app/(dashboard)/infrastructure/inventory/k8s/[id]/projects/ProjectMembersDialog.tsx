@@ -90,7 +90,7 @@ export function ProjectMembersDialog({ project, onClose, onChanged }: {
         {members === null ? (
           <K8sLoading minHeight={120} />
         ) : members.length === 0 ? (
-          <Typography variant='body2' color='text.secondary' sx={{ py: 1 }}>{t('empty')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary', py: 1 }}>{t('empty')}</Typography>
         ) : (
           <List dense disablePadding data-testid='project-members'>
             {members.map(m => (
@@ -124,14 +124,14 @@ export function ProjectMembersDialog({ project, onClose, onChanged }: {
             size='small' options={users} value={user} onChange={(_, v) => setUser(v)}
             getOptionLabel={u => (u.name ? `${u.name} (${u.email})` : u.email)}
             isOptionEqualToValue={(a, b) => a.id === b.id}
-            renderInput={params => <TextField {...params} placeholder={t('user')} slotProps={{ htmlInput: { ...params.inputProps, 'aria-label': t('user') } }} />}
+            renderInput={params => <TextField {...params} placeholder={t('user')} slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': t('user') } }} />}
           />
           <Select size='small' value={role} onChange={e => setRole(e.target.value as K8sProjectRole)} sx={SMALL_SELECT_SX} inputProps={{ 'aria-label': t('roleLabel') }}>
             {K8S_PROJECT_ROLES.map(r => (
               <MenuItem key={r} value={r}>
                 <Box>
                   <Typography variant='body2'>{t(`role.${r}`)}</Typography>
-                  <Typography variant='caption' color='text.secondary'>{t(`roleHelp.${r}`)}</Typography>
+                  <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t(`roleHelp.${r}`)}</Typography>
                 </Box>
               </MenuItem>
             ))}

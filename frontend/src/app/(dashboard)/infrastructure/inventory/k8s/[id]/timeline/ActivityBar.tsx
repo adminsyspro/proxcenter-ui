@@ -93,7 +93,7 @@ export function ActivityBar({ slots, since, bucketMs, picked, onPick, format, ti
       </Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 0.5 }}>
         {Array.from({ length: ticks + 1 }, (_, i) => since + (i / ticks) * slots.length * bucketMs).map(ms => (
-          <Typography key={ms} variant="caption" color="text.secondary">{format(ms)}</Typography>
+          <Typography key={ms} variant="caption" sx={{ color: 'text.secondary' }}>{format(ms)}</Typography>
         ))}
       </Box>
     </Box>

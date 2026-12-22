@@ -120,7 +120,7 @@ export default function LogsTab({ conn }: Readonly<{ conn: string }>) {
             sx={{ width: 260 }}
           />
           {read && (
-            <Typography variant='caption' color='text.secondary' sx={{ ml: 'auto' }}>
+            <Typography variant='caption' sx={{ color: 'text.secondary', ml: 'auto' }}>
               {t('count', { shown: shown.length, read: read.entries.length, total: read.total })}
             </Typography>
           )}

@@ -416,7 +416,7 @@ describe('VdcTab: GPU contingent saved by the dialog (#672)', () => {
 
   it('writes an empty contingent after the vDC once the switch is turned off', async () => {
     const scope = await openEditQuotas()
-    fireEvent.click(scope.getByRole('checkbox', { name: 'GPU / vGPU' }))
+    fireEvent.click(scope.getByRole('switch', { name: 'GPU / vGPU' }))
     expect(scope.getByTestId('gpu-quota-notice').textContent).toMatch(/already attached stay in place/i)
     await clickUpdate(scope)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -443,7 +443,7 @@ describe('VdcTab: GPU contingent saved by the dialog (#672)', () => {
   it('keeps the dialog open on the Quotas tab with the error when the contingent write fails', async () => {
     gpuPutStatus = 500
     const scope = await openEditQuotas()
-    fireEvent.click(scope.getByRole('checkbox', { name: 'GPU / vGPU' }))
+    fireEvent.click(scope.getByRole('switch', { name: 'GPU / vGPU' }))
     fireEvent.click(scope.getByRole('tab', { name: /general/i }))
     await clickUpdate(scope)
     await waitFor(() => expect(gpuPuts).toHaveLength(1))
@@ -464,7 +464,7 @@ describe('VdcTab: GPU contingent saved by the dialog (#672)', () => {
     await pickCluster(scope, 'frankfurt')
 
     fireEvent.click(scope.getByRole('tab', { name: /quotas/i }))
-    fireEvent.click(scope.getByRole('checkbox', { name: 'GPU / vGPU' }))
+    fireEvent.click(scope.getByRole('switch', { name: 'GPU / vGPU' }))
     expect(scope.getByTestId('gpu-quota-notice').textContent).toMatch(/once the vDC is saved/i)
 
     await submitCreate(scope)

@@ -18,7 +18,7 @@ export default function NodeAccessHelp({ subject }: { subject: K8sSubject | null
       <Stack spacing={1}>
         <Typography variant="body2">{t('nodesForbidden')}</Typography>
         <CommandsBlock commands={[nodeReaderRbacYaml(subject)]} />
-        {!subject && <Typography variant="caption" color="text.secondary">{t('nodesForbiddenPlaceholder')}</Typography>}
+        {!subject && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('nodesForbiddenPlaceholder')}</Typography>}
       </Stack>
     </Alert>
   )

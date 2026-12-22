@@ -36,7 +36,7 @@ const FACT_OF_ALERT: Partial<Record<string, FactKey>> = {
 function Fact({ label, children, color, inline = false }: { label: string; children: ReactNode; color?: string; inline?: boolean }) {
   return (
     <Box sx={{ minWidth: 0, ...(inline && { display: 'flex', alignItems: 'baseline', gap: 1 }) }}>
-      <Typography variant='caption' color='text.secondary' display='block' sx={{ mb: inline ? 0 : 0.5, whiteSpace: 'nowrap' }}>{label}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: inline ? 0 : 0.5, whiteSpace: 'nowrap' }}>{label}</Typography>
       <Box sx={{ color: color ? `${color}.main` : 'text.primary', minWidth: 0 }}>{children}</Box>
     </Box>
   )
@@ -45,9 +45,9 @@ function Fact({ label, children, color, inline = false }: { label: string; child
 // extra: inline content on the same text line, so it shares its baseline.
 function Value({ main, sub, extra }: { main: ReactNode; sub?: ReactNode; extra?: ReactNode }) {
   return (
-    <Typography variant='body1' fontWeight={600} color='inherit'>
+    <Typography variant='body1' sx={{ fontWeight: 600, color: 'inherit' }}>
       {main}
-      {sub && <Typography component='span' variant='body2' color='text.secondary' sx={{ fontWeight: 400, ml: 0.75 }}>{sub}</Typography>}
+      {sub && <Typography component='span' variant='body2' sx={{ color: 'text.secondary', fontWeight: 400, ml: 0.75 }}>{sub}</Typography>}
       {extra}
     </Typography>
   )
@@ -92,7 +92,7 @@ function PartnerTitle({ source, t, locale }: { source: PortalSource & { partner:
   return (
     <Tooltip title={`${t('settings.licenseTab.summary.viaPortal')} · ${synced}`}>
       <Box component='span' sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, ml: 1, fontWeight: 600, cursor: 'default' }}>
-        <Typography component='span' variant='h6' color='text.secondary' sx={{ fontWeight: 400 }}>{t('settings.licenseTab.summary.viaPartner')}</Typography>
+        <Typography component='span' variant='h6' sx={{ color: 'text.secondary', fontWeight: 400 }}>{t('settings.licenseTab.summary.viaPartner')}</Typography>
         <PartnerSource key={source.partner.logoUrl || 'none'} partner={source.partner} logoHeight={32} logoMaxWidth={160} />
       </Box>
     </Tooltip>
@@ -128,7 +128,7 @@ function SourceFact({ source, syncAlert, color, t, locale }: { source: SummarySo
               }),
               syncAlert.values.until ? t('settings.licenseTab.summary.syncFailingUntil', { until: formatDate(syncAlert.values.until, locale) }) : null,
             ].filter(Boolean).join(' ')}>
-              <Typography component='span' variant='body2' color='warning.main' sx={{ fontWeight: 400, ml: 1, cursor: 'help' }}>
+              <Typography component='span' variant='body2' sx={{ color: 'warning.main', fontWeight: 400, ml: 1, cursor: 'help' }}>
                 <i className='ri-error-warning-line' aria-hidden='true' style={{ fontSize: '0.8125rem', verticalAlign: '-1px', marginRight: 3 }} />
                 {t('settings.licenseTab.summary.syncFailingShort', { failures: syncAlert.values.failures })}
               </Typography>
@@ -191,11 +191,11 @@ export default function LicenseSummaryCard({ summary, alerts, t, locale, busy, c
             <LogoIcon size={30} />
           </Box>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant='h6' fontWeight={700} sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+            <Typography variant='h6' sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
               {t(awaiting ? 'settings.licenseTab.summary.awaiting' : community ? 'settings.licenseTab.summary.community' : 'settings.licenseTab.summary.enterprise')}
               {partnerInTitle && <PartnerTitle source={source} t={t} locale={locale} />}
             </Typography>
-            <Typography variant='body2' color='text.secondary' noWrap>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }} noWrap>
               {awaiting
                 ? summary.customer || t('settings.licenseTab.summary.awaitingDesc')
                 : community
@@ -214,7 +214,7 @@ export default function LicenseSummaryCard({ summary, alerts, t, locale, busy, c
           </Box>
         ) : community ? (
           <>
-            <Typography variant='body2' color='text.secondary' sx={{ mt: 2 }}>{t('settings.licenseTab.summary.communityPitch')}</Typography>
+            <Typography variant='body2' sx={{ color: 'text.secondary', mt: 2 }}>{t('settings.licenseTab.summary.communityPitch')}</Typography>
             <Box sx={{ display: 'flex', gap: 1.5, mt: 2, flexWrap: 'wrap', alignItems: 'center' }}>
               {canConnect && (
                 <Button variant='contained' size='small' onClick={onConnect} disabled={busy} startIcon={<i className='ri-plug-line' />}>

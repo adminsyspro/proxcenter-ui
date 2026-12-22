@@ -37,16 +37,16 @@ const snackbar = (skin: Skin): ThemeComponents => ({
         },
         '& .MuiAlert-standard, & .MuiAlert-filled': {
           backgroundImage: 'none',
-          '&.MuiAlert-standardSuccess, &.MuiAlert-filledSuccess': {
+          '&.MuiAlert-colorSuccess': {
             backgroundColor: theme.palette.mode === 'light' ? '#2e7d32' : 'var(--mui-palette-success-main)',
           },
-          '&.MuiAlert-standardError, &.MuiAlert-filledError': {
+          '&.MuiAlert-colorError': {
             backgroundColor: theme.palette.mode === 'light' ? '#c62828' : 'var(--mui-palette-error-main)',
           },
-          '&.MuiAlert-standardWarning, &.MuiAlert-filledWarning': {
+          '&.MuiAlert-colorWarning': {
             backgroundColor: theme.palette.mode === 'light' ? '#e65100' : 'var(--mui-palette-warning-main)',
           },
-          '&.MuiAlert-standardInfo, &.MuiAlert-filledInfo': {
+          '&.MuiAlert-colorInfo': {
             backgroundColor: theme.palette.mode === 'light' ? '#1565c0' : 'var(--mui-palette-info-main)',
           }
         }

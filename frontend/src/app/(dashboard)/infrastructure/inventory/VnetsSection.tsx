@@ -199,9 +199,9 @@ export default function VnetsSection({ connectionIds }: Props) {
     <>
       <Card variant="outlined" sx={{ mt: 3, borderRadius: 2, border: `1px solid ${alpha(theme.palette.divider, 0.8)}` }}>
         <CardContent sx={{ pb: '16px !important' }}>
-          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
             <i className="ri-git-branch-line" style={{ opacity: 0.6, fontSize: 16 }} />
-            <Typography variant="subtitle2" fontWeight={700}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
               {t('myVdc.vnetsTitle')}
             </Typography>
             <Chip label={rows.length} size="small" sx={{ height: 20, fontSize: 11, ml: 0.5, bgcolor: alpha(theme.palette.primary.main, 0.1) }} />
@@ -223,12 +223,12 @@ export default function VnetsSection({ connectionIds }: Props) {
 
           {stretched.length > 0 && (
             <Stack spacing={0.5} sx={{ mb: 2 }}>
-              <Typography variant="caption" color="text.secondary" fontWeight={700}>{t('myVdc.stretchedNetworksTitle')}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700 }}>{t('myVdc.stretchedNetworksTitle')}</Typography>
               {stretched.map((n) => (
-                <Stack key={n.id} direction="row" spacing={1} alignItems="center">
+                <Stack key={n.id} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                   <i className="ri-links-line" style={{ opacity: 0.6, fontSize: 14 }} />
-                  <Typography variant="body2" fontWeight={600} sx={{ fontSize: 12 }}>{n.name}</Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 12 }}>{n.name}</Typography>
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                     {t('myVdc.stretchedNetworkReaches', { count: n.vdcs.length, list: n.vdcs.join(', ') })}
                   </Typography>
                 </Stack>
@@ -240,11 +240,11 @@ export default function VnetsSection({ connectionIds }: Props) {
               we have rows, keep showing them during background refreshes
               so the section doesn't flicker on every inventory poll. */}
           {loading && rows.length === 0 ? (
-            <Stack alignItems="center" sx={{ py: 4 }}>
+            <Stack sx={{ alignItems: 'center', py: 4 }}>
               <CircularProgress size={20} />
             </Stack>
           ) : rows.length === 0 ? (
-            <Stack alignItems="center" sx={{ py: 3, opacity: 0.55, gap: 0.5 }}>
+            <Stack sx={{ alignItems: 'center', py: 3, opacity: 0.55, gap: 0.5 }}>
               <i className="ri-git-branch-line" style={{ fontSize: 28 }} />
               <Typography variant="body2">{t('myVdc.vnetsEmpty')}</Typography>
             </Stack>
@@ -276,9 +276,9 @@ export default function VnetsSection({ connectionIds }: Props) {
                       sx={{ '&:last-child td': { border: 0 }, cursor: 'pointer' }}
                     >
                       <TableCell sx={{ py: 1 }}>
-                        <Stack direction="row" spacing={1} alignItems="center">
+                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                           <Tooltip title={`PVE ID: ${r.pveName} · vDC: ${r.vdcName}${r.tag ? ` · ${r.type === 'vlan' ? 'VLAN' : 'VNI'} ${r.tag}` : ''}`} arrow placement="top">
-                            <Typography variant="body2" fontWeight={600} sx={{ fontSize: 12, whiteSpace: 'nowrap' }}>{r.displayName}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 12, whiteSpace: 'nowrap' }}>{r.displayName}</Typography>
                           </Tooltip>
                           {r.tenantNetwork && (
                             <Tooltip title={t(r.tenantNetwork.shared ? 'myVdc.vnetSharedTooltip' : 'myVdc.vnetStretchedTooltip', { network: r.tenantNetwork.name })} arrow placement="top">
@@ -326,7 +326,7 @@ export default function VnetsSection({ connectionIds }: Props) {
                               : theme.palette.success.main
                           return (
                             <Tooltip title={t('myVdc.subnetUsageTooltip', { used, usable })} arrow placement="top">
-                              <Stack spacing={0.5} alignItems="flex-end" sx={{ minWidth: 64, display: 'inline-flex' }}>
+                              <Stack spacing={0.5} sx={{ alignItems: 'flex-end', minWidth: 64, display: 'inline-flex' }}>
                                 <Typography variant="caption" sx={{ fontSize: 11, fontFamily: 'JetBrains Mono, monospace', lineHeight: 1.2 }}>
                                   {used} / {usable}
                                 </Typography>
@@ -349,7 +349,7 @@ export default function VnetsSection({ connectionIds }: Props) {
                       </TableCell>
                       <TableCell align="right" sx={{ py: 0.5 }}>
                         <Tooltip title={r.tenantNetwork && !r.tenantNetwork.shared ? t('myVdc.vnetStretchedManaged') : ''} arrow placement="left">
-                          <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                          <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
                             {r.tenantNetwork?.shared && (
                               <Tooltip title={t('myVdc.vnetSharedManage')} arrow placement="top">
                                 <IconButton

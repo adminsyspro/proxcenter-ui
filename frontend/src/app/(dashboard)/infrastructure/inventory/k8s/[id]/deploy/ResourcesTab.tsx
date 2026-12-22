@@ -23,7 +23,7 @@ function QuotaLines({ quotas }: { quotas: QuotaUse[] }) {
     <Box data-testid='deploy-quota' sx={{ border: 1, borderColor: 'divider', borderRadius: 1, px: 1.5, py: 1 }}>
       <Typography variant='body2' sx={{ fontWeight: 600, mb: 0.5 }}>{t('quota.title')}</Typography>
       {lines.map(l => (
-        <Typography key={`${l.quota}/${l.resource}`} variant='body2' color='text.secondary'>
+        <Typography key={`${l.quota}/${l.resource}`} variant='body2' sx={{ color: 'text.secondary' }}>
           {t(`quota.resource.${roomKey(l.resource)}`)} : {t('quota.used', { used: quotaQuantityText(l.resource, l.used), hard: quotaQuantityText(l.resource, l.hard) })}
         </Typography>
       ))}
@@ -40,7 +40,7 @@ export function ResourcesTab({ form, set, err, options, shortfall }: TabProps & 
   )
   return (
     <TabPanel testId='deploy-tab-resources'>
-      <Typography variant='body2' color='text.secondary'>{quotaCountsRequests(quotas) ? t('resources.introQuota') : t('resources.intro')}</Typography>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }}>{quotaCountsRequests(quotas) ? t('resources.introQuota') : t('resources.intro')}</Typography>
       {field('cpuRequest', 'ri-cpu-line', '100m')}
       {field('memoryRequest', 'ri-database-2-line', '128Mi')}
       {field('cpuLimit', 'ri-cpu-line', '500m')}

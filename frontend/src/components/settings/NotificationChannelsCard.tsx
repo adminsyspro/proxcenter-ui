@@ -179,9 +179,9 @@ export default function NotificationChannelsCard() {
   return (
     <Card variant='outlined' sx={{ mb: 3 }}>
       <CardContent>
-        <Stack direction='row' alignItems='flex-start' spacing={2} sx={{ mb: 2 }}>
+        <Stack direction='row' spacing={2} sx={{ alignItems: 'flex-start', mb: 2 }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant='subtitle1' fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant='subtitle1' sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
               <i className='ri-webhook-line' style={{ color: '#6366f1' }} />
               {t('title')}
             </Typography>
@@ -232,9 +232,9 @@ export default function NotificationChannelsCard() {
                       <HealthDot health={health} title={activityText(ch)} />
                     </TableCell>
                     <TableCell sx={{ maxWidth: 260 }}>
-                      <Stack direction='row' spacing={1} alignItems='center' sx={{ minWidth: 0 }}>
+                      <Stack direction='row' spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
                         <ChannelGlyph type={ch.type} />
-                        <Typography variant='body2' fontWeight={500} noWrap>
+                        <Typography variant='body2' sx={{ fontWeight: 500 }} noWrap>
                           {ch.name}
                         </Typography>
                         <Chip size='small' variant='outlined' label={typeLabel(ch.type)} />
@@ -384,7 +384,7 @@ function ChannelDialog({ channel, initial, saving, onCancel, onSave }: DialogPro
               <Select labelId='channel-type-label' value={form.type} label={t('fields.type')} onChange={e => patch({ type: e.target.value as ChannelType })}>
                 {CHANNEL_TYPES.map(type => (
                   <MenuItem key={type} value={type}>
-                    <Stack direction='row' spacing={1} alignItems='center'>
+                    <Stack direction='row' spacing={1} sx={{ alignItems: 'center' }}>
                       <ChannelGlyph type={type} />
                       <span>{typeLabel(type)}</span>
                     </Stack>

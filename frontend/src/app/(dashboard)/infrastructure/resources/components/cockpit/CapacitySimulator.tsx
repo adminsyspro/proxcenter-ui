@@ -37,26 +37,26 @@ function ResultColumn({ title, result, thresholds, highlight }: { title: string;
 
   return (
     <Box sx={{ p: 2, borderRadius: 2, border: '1px solid', borderColor: highlight ? alpha(color, 0.5) : 'divider', bgcolor: highlight ? alpha(color, 0.04) : 'transparent', height: '100%' }}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1.5 }}>
-        <Typography variant="subtitle2" fontWeight={700}>{title}</Typography>
+      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{title}</Typography>
         <Chip size="small" label={ok ? t('resources.cockpit.simFits') : t('resources.cockpit.simOver')} sx={{ fontWeight: 700, bgcolor: alpha(color, 0.12), color }} />
       </Stack>
       <Stack spacing={1.25}>
         <Box>
-          <Typography variant="caption" color="text.secondary">RAM</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>RAM</Typography>
           <UsageBar pct={result.ramPct} warning={thresholds.ram.warning} critical={thresholds.ram.critical} />
         </Box>
         <Box>
-          <Typography variant="caption" color="text.secondary">CPU</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>CPU</Typography>
           <UsageBar pct={result.cpuPct} warning={thresholds.cpu.warning} critical={thresholds.cpu.critical} />
         </Box>
-        <Stack direction="row" justifyContent="space-between">
-          <Typography variant="body2" color="text.secondary">vCPU:pCPU</Typography>
-          <Typography variant="body2" fontWeight={700}>{result.vcpuRatio.toFixed(1)}:1</Typography>
+        <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>vCPU:pCPU</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>{result.vcpuRatio.toFixed(1)}:1</Typography>
         </Stack>
-        <Stack direction="row" justifyContent="space-between">
-          <Typography variant="body2" color="text.secondary">{t('resources.cockpit.simHeadroom')}</Typography>
-          <Typography variant="body2" fontWeight={700}>{result.headroom.count}</Typography>
+        <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('resources.cockpit.simHeadroom')}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>{result.headroom.count}</Typography>
         </Stack>
       </Stack>
     </Box>
@@ -93,7 +93,7 @@ export default function CapacitySimulator({ clusters, nodes, thresholds, assumpt
               {clusters.map(c => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
             </TextField>
 
-            <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1 }}>{t('resources.cockpit.simTemplate')}</Typography>
+            <Typography variant="overline" sx={{ color: 'text.secondary', lineHeight: 1 }}>{t('resources.cockpit.simTemplate')}</Typography>
             <TextField
               select size="small" label={t('resources.cockpit.simTemplateSize')} value={preset} sx={SMALL_SELECT_SX} fullWidth
               onChange={e => {
@@ -126,7 +126,7 @@ export default function CapacitySimulator({ clusters, nodes, thresholds, assumpt
               onChange={v => onAssumptionsChange({ ...assumptions, maxVcpuRatio: Math.min(64, Math.max(1, v)) })}
             />
 
-            <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1 }}>{t('resources.cockpit.simScenario')}</Typography>
+            <Typography variant="overline" sx={{ color: 'text.secondary', lineHeight: 1 }}>{t('resources.cockpit.simScenario')}</Typography>
             <Stack direction="row" spacing={2}>
               <NumericTextField
                 type="number" size="small" label={t('resources.cockpit.simAddVms')} fullWidth
@@ -150,7 +150,7 @@ export default function CapacitySimulator({ clusters, nodes, thresholds, assumpt
             <Grid size={{ xs: 12, sm: 6 }}><ResultColumn title={t('resources.cockpit.simToday')} result={today} thresholds={thresholds} /></Grid>
             <Grid size={{ xs: 12, sm: 6 }}><ResultColumn title={t('resources.cockpit.simAfter')} result={after} thresholds={thresholds} highlight /></Grid>
           </Grid>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2 }}>{t('resources.cockpit.simMethod')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 2 }}>{t('resources.cockpit.simMethod')}</Typography>
         </Grid>
       </Grid>
     </SectionCard>

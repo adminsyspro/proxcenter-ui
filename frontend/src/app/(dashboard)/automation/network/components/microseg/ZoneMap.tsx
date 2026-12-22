@@ -476,7 +476,7 @@ export default function ZoneMap({ connectionId, policy, reloadPolicy, goToSubTab
   if (zones.length === 0) {
     return (
       <Box sx={{ px: 3, pb: 3 }}>
-        <Typography color='text.secondary' sx={{ mb: 1.5 }}>{t('empty')}</Typography>
+        <Typography sx={{ color: 'text.secondary', mb: 1.5 }}>{t('empty')}</Typography>
         <Button variant='contained' size='small' startIcon={<i className='ri-add-line' />} onClick={() => goToSubTab('policy')}>{t('createZone')}</Button>
       </Box>
     )
@@ -533,12 +533,12 @@ export default function ZoneMap({ connectionId, policy, reloadPolicy, goToSubTab
         <Box sx={{ mb: 1, minWidth: 0 }}><GroupGuestsUnread errors={guestErrors} clusterName={clusterName} /></Box>
       )}
       {hiddenClusters > 0 && (
-        <Typography noWrap variant='body2' color='text.secondary' data-testid='map-hidden-clusters' sx={{ mb: 1, minWidth: 0 }}>
+        <Typography noWrap variant='body2' data-testid='map-hidden-clusters' sx={{ color: 'text.secondary', mb: 1, minWidth: 0 }}>
           {t('hiddenClusters', { count: hiddenClusters })}
         </Typography>
       )}
       {hiddenGroupFlows > 0 && (
-        <Typography noWrap variant='body2' color='text.secondary' data-testid='map-hidden-group-flows' sx={{ mb: 1, minWidth: 0 }}>
+        <Typography noWrap variant='body2' data-testid='map-hidden-group-flows' sx={{ color: 'text.secondary', mb: 1, minWidth: 0 }}>
           {t('hiddenGroupFlows', { count: hiddenGroupFlows })}
         </Typography>
       )}
@@ -626,12 +626,12 @@ export default function ZoneMap({ connectionId, policy, reloadPolicy, goToSubTab
               </Tooltip>
             )}
             {filterEmpty && (
-              <Typography data-testid='map-filter-empty' color='text.secondary' sx={{ position: 'absolute', inset: 0, zIndex: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 2, textAlign: 'center', pointerEvents: 'none' }}>
+              <Typography data-testid='map-filter-empty' sx={{ color: 'text.secondary', position: 'absolute', inset: 0, zIndex: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 2, textAlign: 'center', pointerEvents: 'none' }}>
                 {t('target.empty')}
               </Typography>
             )}
             {nodesNote && (
-              <Typography color='text.secondary' sx={{ position: 'absolute', inset: 0, zIndex: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 2, textAlign: 'center', pointerEvents: 'none' }}>
+              <Typography sx={{ color: 'text.secondary', position: 'absolute', inset: 0, zIndex: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 2, textAlign: 'center', pointerEvents: 'none' }}>
                 {t(`pve.${nodesNote}`)}
               </Typography>
             )}

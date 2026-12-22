@@ -255,7 +255,7 @@ export default function CreatePlanDialog({ open, onClose, onSubmit, connections,
                             '&:hover': pairDisabled ? {} : { bgcolor: 'action.hover' }
                           }}
                         >
-                          <Checkbox inputProps={{ 'aria-label': `${vm.vm_name} (${vm.vm_id}) · ${vm.job_name}` }} size='small' checked={selected} disabled={pairDisabled} sx={{ p: 0.5 }} />
+                          <Checkbox slotProps={{ input: { 'aria-label': `${vm.vm_name} (${vm.vm_id}) · ${vm.job_name}` } }} size='small' checked={selected} disabled={pairDisabled} sx={{ p: 0.5 }} />
                           <EngineGlyph engine={vm.storage_engine} size={16} />
                           <Box component='span' sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: vm.job_status === 'error' ? 'error.main' : vm.job_status === 'syncing' ? 'primary.main' : vm.job_status === 'synced' ? 'success.main' : 'text.disabled' }} />
                           <Box sx={{ minWidth: 0 }}>
@@ -268,7 +268,7 @@ export default function CreatePlanDialog({ open, onClose, onSubmit, connections,
                               </Typography>
                             </Box>
                             {otherPlans && (
-                              <Typography variant='caption' color='text.secondary' noWrap sx={{ display: 'block' }}>
+                              <Typography variant='caption' noWrap sx={{ color: 'text.secondary', display: 'block' }}>
                                 {t('siteRecovery.createPlan.vmInOtherPlans', { plans: otherPlans.join(', ') })}
                               </Typography>
                             )}

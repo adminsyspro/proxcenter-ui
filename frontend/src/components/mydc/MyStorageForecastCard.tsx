@@ -102,7 +102,7 @@ export default function MyStorageForecastCard({ vdcId, quotaMb, usedMb }: Props)
             {headline}
           </Typography>
           {pct != null && (
-            <Stack direction="row" alignItems="center" spacing={1.5}>
+            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1.5}>
               <Box sx={{ flex: 1 }}>
                 <LinearProgress
                   variant="determinate"
@@ -111,12 +111,12 @@ export default function MyStorageForecastCard({ vdcId, quotaMb, usedMb }: Props)
                   sx={{ height: 6, borderRadius: 1 }}
                 />
               </Box>
-              <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>
                 {t('forecast.usage', { used: gb(current), quota: gb(quotaMb!), pct })}
               </Typography>
             </Stack>
           )}
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
             {[detail, t('forecast.basis')].filter(Boolean).join(' · ')}
           </Typography>
         </Stack>

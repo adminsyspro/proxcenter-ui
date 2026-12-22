@@ -121,7 +121,7 @@ export default function DnsChallengeForm({
       {provider && (
         <>
           {/* Next to the provider on a wide screen: it explains what that pick needs. */}
-          <Typography variant='body2' color='text.secondary' sx={{ alignSelf: 'center' }}>
+          <Typography variant='body2' sx={{ color: 'text.secondary', alignSelf: 'center' }}>
             {t(`settings.tls.dns.help.${provider.id}`)}{' '}
             <Link href={provider.docsUrl} target='_blank' rel='noopener noreferrer'>{t('settings.tls.dns.docs')}</Link>
           </Typography>

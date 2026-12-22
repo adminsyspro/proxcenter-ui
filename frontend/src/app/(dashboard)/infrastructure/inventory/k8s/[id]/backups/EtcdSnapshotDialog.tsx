@@ -51,8 +51,8 @@ export function EtcdSnapshotDialog({ clusterId, server, target, onClose, onStart
           <FormControlLabel value='local' disabled={saving} control={<Radio size='small' />} label={t('snapshotDialog.local', { node })} />
           <FormControlLabel value='s3' disabled={saving || !target} control={<Radio size='small' />} label={target ? t('snapshotDialog.s3', { node, target }) : t('snapshotDialog.s3None')} />
         </RadioGroup>
-        {!target && <Typography variant='caption' color='text.secondary'>{t('snapshotDialog.noTarget')}</Typography>}
-        <Typography variant='body2' color='text.secondary' sx={{ mt: 1 }}>{t('snapshotDialog.kept')}</Typography>
+        {!target && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('snapshotDialog.noTarget')}</Typography>}
+        <Typography variant='body2' sx={{ color: 'text.secondary', mt: 1 }}>{t('snapshotDialog.kept')}</Typography>
         {error && <Alert severity='error'>{error}</Alert>}
       </DialogContent>
       <DialogActions>

@@ -795,7 +795,7 @@ export default function NodeUpdateDialog({
     if (cephFlagsLoading) return (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1 }}>
         <CircularProgress size={16} />
-        <Typography variant="caption" color="text.secondary">Loading...</Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>Loading...</Typography>
       </Box>
     )
     if (cephFlagsError) return (
@@ -843,7 +843,7 @@ export default function NodeUpdateDialog({
       onClose={handleClose}
       maxWidth="sm"
       fullWidth
-      PaperProps={{ sx: { minHeight: '50vh' } }}
+      slotProps={{ paper: { sx: { minHeight: '50vh' } } }}
     >
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <i className="ri-download-cloud-line" style={{ fontSize: 22 }} />
@@ -870,7 +870,7 @@ export default function NodeUpdateDialog({
             {/* Maintenance mode card */}
             <Card variant="outlined">
               <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                   <i className="ri-shield-check-line" style={{ marginRight: 8, fontSize: 16 }} />
                   {t('updates.maintenanceModeCard')}
                 </Typography>
@@ -878,7 +878,7 @@ export default function NodeUpdateDialog({
                 {maintenanceLoading ? (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1 }}>
                     <CircularProgress size={16} />
-                    <Typography variant="caption" color="text.secondary">Loading...</Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>Loading...</Typography>
                   </Box>
                 ) : maintenanceStatus === 'maintenance' ? (
                   <Alert severity="success" sx={{ mb: 1 }}>
@@ -908,7 +908,7 @@ export default function NodeUpdateDialog({
             {hasCeph && (
               <Card variant="outlined">
                 <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                  <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                     <i className="ri-database-2-line" style={{ marginRight: 8, fontSize: 16 }} />
                     {t('updates.cephFlagsCard')}
                   </Typography>
@@ -922,12 +922,12 @@ export default function NodeUpdateDialog({
             {runningVms.length > 0 && !vmsLoading && (
               <Card variant="outlined">
                 <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                  <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                     <i className="ri-swap-box-line" style={{ marginRight: 8, fontSize: 16 }} />
                     {t('updates.vmMigrationCard')}
                   </Typography>
 
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
                     {t('updates.vmMigrationSummary', {
                       total: runningVms.length,
                       shared: sharedVms.length,
@@ -938,7 +938,7 @@ export default function NodeUpdateDialog({
                   {/* Shared storage section */}
                   {sharedVms.length > 0 && (
                     <Box sx={{ mb: localVms.length > 0 ? 2 : 0 }}>
-                      <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ display: 'block', mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                      <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', display: 'block', mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                         {t('updates.sharedStorageSection')}
                       </Typography>
                       <FormControlLabel
@@ -956,7 +956,7 @@ export default function NodeUpdateDialog({
                         <Box sx={{ ml: 4, mt: 1 }}>
                           {clusterNodes.length > 0 ? (
                             <Box>
-                              <Typography variant="caption" fontWeight={600} sx={{ display: 'block', mb: 1 }}>
+                              <Typography variant="caption" sx={{ fontWeight: 600, display: 'block', mb: 1 }}>
                                 {t('updates.distributionSummary')}
                               </Typography>
                               {clusterNodes.map(node => {
@@ -977,7 +977,7 @@ export default function NodeUpdateDialog({
                                       <Typography variant="caption" sx={{ fontFamily: 'monospace', fontWeight: 700, minWidth: 60 }}>
                                         {node.node}
                                       </Typography>
-                                      <Typography variant="caption" color="text.secondary" sx={{ minWidth: 100 }}>
+                                      <Typography variant="caption" sx={{ color: 'text.secondary', minWidth: 100 }}>
                                         {nodeVms.length} VM{nodeVms.length > 1 ? 's' : ''} · {formatMemory(totalRam)}
                                       </Typography>
                                       <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -1007,7 +1007,7 @@ export default function NodeUpdateDialog({
                               <Typography variant="caption">{t('updates.noTargetNodes')}</Typography>
                             </Alert>
                           )}
-                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
                             {t('updates.migrateSharedVmsHint')}
                           </Typography>
                           {/* #926: preflight for changes waiting for a restart */}
@@ -1025,11 +1025,11 @@ export default function NodeUpdateDialog({
                   {/* Local storage section */}
                   {localVms.length > 0 && (
                     <Box>
-                      <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ display: 'block', mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                      <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', display: 'block', mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                         {t('updates.localStorageSection')}
                       </Typography>
                       <Alert severity="warning" sx={{ mb: 1, py: 0.5 }}>
-                        <Typography variant="caption" fontWeight={600}>{t('updates.localStorageVmsWarning')}</Typography>
+                        <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('updates.localStorageVmsWarning')}</Typography>
                         {localVms.map(vm => (
                           <Typography key={vm.vmid} variant="caption" sx={{ display: 'block', ml: 1 }}>
                             &bull; {vm.type === 'qemu' ? 'VM' : 'CT'} {vm.vmid} ({vm.name})
@@ -1049,7 +1049,7 @@ export default function NodeUpdateDialog({
                         label={<Typography variant="body2">{t('updates.shutdownLocalVmsSwitch')}</Typography>}
                       />
                       {shutdownLocalVms && (
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 4 }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', ml: 4 }}>
                           {t('updates.shutdownLocalVmsHint')}
                         </Typography>
                       )}
@@ -1061,7 +1061,7 @@ export default function NodeUpdateDialog({
                     <Box sx={{ mt: 2 }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                         <CircularProgress size={14} />
-                        <Typography variant="caption" fontWeight={600}>
+                        <Typography variant="caption" sx={{ fontWeight: 600 }}>
                           {t('updates.migratingVms', {
                             done: vmActionResults.filter(r => r.status === 'success' || r.status === 'failed').length,
                             total: vmActionResults.length,
@@ -1089,7 +1089,7 @@ export default function NodeUpdateDialog({
             {vmsLoading && (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1 }}>
                 <CircularProgress size={16} />
-                <Typography variant="caption" color="text.secondary">Loading VMs...</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>Loading VMs...</Typography>
               </Box>
             )}
 
@@ -1103,7 +1103,7 @@ export default function NodeUpdateDialog({
             {/* #926: guests the pre-flight could not move are still on the node */}
             {vmActionResults.some(r => r.status === 'failed') && (
               <Alert severity="error" icon={<i className="ri-error-warning-line" style={{ fontSize: 20 }} />}>
-                <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                   {t('updates.vmActionsFailedTitle', { count: vmActionResults.filter(r => r.status === 'failed').length })}
                 </Typography>
                 {vmActionResults.filter(r => r.status === 'failed').map(r => (
@@ -1117,10 +1117,10 @@ export default function NodeUpdateDialog({
                 severity="error"
                 icon={<i className="ri-terminal-box-line" style={{ fontSize: 20 }} />}
               >
-                <Typography variant="body2" fontWeight={600}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
                   {t('updates.sshNotConfiguredTitle')}
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   {t('updates.sshNotConfiguredDescription')}
                 </Typography>
               </Alert>
@@ -1131,21 +1131,21 @@ export default function NodeUpdateDialog({
                 severity="error"
                 icon={<i className="ri-archive-line" style={{ fontSize: 20 }} />}
               >
-                <Typography variant="body2" fontWeight={600}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
                   {t('updates.repoIssuesTitle', { count: repoIssues.length })}
                 </Typography>
                 {repoIssues.some(i => i.kind === 'enterprise') && (
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
                     {t('updates.repoIssuesDescription')}
                   </Typography>
                 )}
                 {repoIssues.some(i => i.kind === 'parse') && (
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
                     {t('updates.repoParseErrorsDescription')}
                   </Typography>
                 )}
                 {repoIssues.some(i => i.kind === 'unreadable') && (
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
                     {t('updates.repoUnreadableDescription')}
                   </Typography>
                 )}
@@ -1167,7 +1167,7 @@ export default function NodeUpdateDialog({
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <i className="ri-download-cloud-line" style={{ fontSize: 18 }} />
-                    <Typography variant="subtitle2" fontWeight={700}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                       {pkgCount} {t('updates.packages').toLowerCase()}
                     </Typography>
                   </Box>
@@ -1217,7 +1217,7 @@ export default function NodeUpdateDialog({
                 severity="warning"
                 icon={<i className="ri-computer-line" style={{ fontSize: 20 }} />}
               >
-                <Typography variant="body2" fontWeight={600}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
                   {t('updates.vmsRunningOnNode', { count: vmCount })}
                 </Typography>
                 <Typography variant="caption" sx={{ opacity: 0.8 }}>
@@ -1228,7 +1228,7 @@ export default function NodeUpdateDialog({
 
             <Card variant="outlined">
               <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                   <i className="ri-settings-3-line" style={{ marginRight: 8, fontSize: 16 }} />
                   {t('updates.options')}
                 </Typography>
@@ -1245,7 +1245,7 @@ export default function NodeUpdateDialog({
                     label={
                       <Box>
                         <Typography variant="body2">{t('updates.autoReboot')}</Typography>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                           {t('updates.autoRebootDescription')}
                         </Typography>
                       </Box>
@@ -1266,7 +1266,7 @@ export default function NodeUpdateDialog({
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <CircularProgress size={16} />
-                  <Typography variant="body2" fontWeight={600}>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {upgradeStatus === 'REBOOTING' ? t('updates.rebooting') : t('updates.installingPackages')}
                   </Typography>
                 </Box>
@@ -1286,7 +1286,7 @@ export default function NodeUpdateDialog({
             {logLines.length > 0 && (
               <Card variant="outlined">
                 <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-                  <Typography variant="caption" fontWeight={700} sx={{ display: 'block', mb: 1 }}>
+                  <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: 1 }}>
                     Logs
                   </Typography>
                   <Box
@@ -1329,7 +1329,7 @@ export default function NodeUpdateDialog({
                 />
               }
             >
-              <Typography variant="body2" fontWeight={600}>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
                 {upgradeStatus === 'COMPLETED'
                   ? t('updates.updateCompletedSuccess')
                   : t('updates.updateFailed', { error: 'See logs for details' })
@@ -1348,7 +1348,7 @@ export default function NodeUpdateDialog({
             {didSetCephFlags && (
               <Card variant="outlined">
                 <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                  <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                     <i className="ri-database-2-line" style={{ marginRight: 8, fontSize: 16 }} />
                     {t('updates.cephFlagsCard')}
                   </Typography>
@@ -1376,7 +1376,7 @@ export default function NodeUpdateDialog({
             {didEnableMaintenance && (
               <Card variant="outlined">
                 <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                  <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                     <i className="ri-shield-check-line" style={{ marginRight: 8, fontSize: 16 }} />
                     {t('updates.maintenanceModeCard')}
                   </Typography>
@@ -1404,7 +1404,7 @@ export default function NodeUpdateDialog({
             {didMigrateVms && migratedVms.length > 0 && (
               <Card variant="outlined">
                 <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                  <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                     <i className="ri-swap-box-line" style={{ marginRight: 8, fontSize: 16 }} />
                     {t('updates.migrateVmsBack')}
                   </Typography>
@@ -1422,7 +1422,7 @@ export default function NodeUpdateDialog({
                   )}
                   {!migrateBackDone && (
                     <>
-                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                      <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1 }}>
                         {t('updates.migrateVmsBackDescription', {
                           node: nodeName,
                           targets: [...new Set(migratedVms.map(vm => vm.target).filter(Boolean))].join(', '),
@@ -1448,7 +1448,7 @@ export default function NodeUpdateDialog({
             {didShutdownVms && shutdownVms.length > 0 && (
               <Card variant="outlined">
                 <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                  <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                     <i className="ri-play-circle-line" style={{ marginRight: 8, fontSize: 16 }} />
                     {t('updates.restartLocalVms')}
                   </Typography>
@@ -1458,7 +1458,7 @@ export default function NodeUpdateDialog({
                     </Alert>
                   ) : (
                     <>
-                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                      <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1 }}>
                         {t('updates.restartLocalVmsDescription')}
                       </Typography>
                       <Button
@@ -1480,7 +1480,7 @@ export default function NodeUpdateDialog({
             {/* Reboot status */}
             <Card variant="outlined">
               <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                   <i className="ri-server-line" style={{ marginRight: 8, fontSize: 16 }} />
                   {t('updates.resultTitle')}
                 </Typography>
@@ -1528,7 +1528,7 @@ export default function NodeUpdateDialog({
                     />
                   }
                 >
-                  <Typography variant="body2" fontWeight={600}>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {upgradeStatus === 'COMPLETED'
                       ? t('updates.updateCompletedSuccess')
                       : t('updates.updateFailed', { error: 'See logs for details' })
@@ -1543,7 +1543,7 @@ export default function NodeUpdateDialog({
 
                 <Card variant="outlined">
                   <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                    <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                       <i className="ri-server-line" style={{ marginRight: 8, fontSize: 16 }} />
                       {t('updates.resultTitle')}
                     </Typography>
@@ -1586,7 +1586,7 @@ export default function NodeUpdateDialog({
                   />
                 }
               >
-                <Typography variant="body2" fontWeight={600}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
                   {upgradeStatus === 'COMPLETED'
                     ? t('updates.updateCompletedSuccess')
                     : t('updates.updateFailed', { error: 'See logs for details' })
@@ -1598,7 +1598,7 @@ export default function NodeUpdateDialog({
             {logLines.length > 0 && (
               <Card variant="outlined">
                 <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-                  <Typography variant="caption" fontWeight={700} sx={{ display: 'block', mb: 1 }}>
+                  <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: 1 }}>
                     Logs
                   </Typography>
                   <Box

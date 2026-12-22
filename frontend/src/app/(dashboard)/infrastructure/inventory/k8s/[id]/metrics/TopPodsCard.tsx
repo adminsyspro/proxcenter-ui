@@ -20,8 +20,8 @@ function Column({ title, rows, format, onOpen }: { title: string; rows: TopPod[]
   const kd = kindByApiKind('pod')
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontWeight: 600, mb: 0.5 }}>{title}</Typography>
-      {rows.length === 0 && <Typography variant="body2" color="text.secondary">{t('top.empty')}</Typography>}
+      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', fontWeight: 600, mb: 0.5 }}>{title}</Typography>
+      {rows.length === 0 && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('top.empty')}</Typography>}
       {rows.map(p => (
         <Box
           key={`${p.namespace}/${p.pod}`}
@@ -34,7 +34,7 @@ function Column({ title, rows, format, onOpen }: { title: string; rows: TopPod[]
         >
           <Box sx={{ display: 'flex', flexShrink: 0, color: 'text.secondary' }}><KindIcon icon={kd?.icon ?? 'ri-box-3-line'} iconImg={kd?.iconImg} size={15} /></Box>
           <Typography noWrap variant="body2" sx={{ fontWeight: 600, minWidth: 0 }} title={p.pod}>{p.pod}</Typography>
-          <Typography noWrap variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>{p.namespace}</Typography>
+          <Typography noWrap variant="caption" sx={{ color: 'text.secondary', flex: 1, minWidth: 0 }}>{p.namespace}</Typography>
           <Typography variant="body2" sx={{ fontWeight: 700, flexShrink: 0 }}>{format(p.value)}</Typography>
         </Box>
       ))}
@@ -69,7 +69,7 @@ export function TopPodsCard({ clusterId, onOpen, refreshTick = 0 }: {
   const open = (p: TopPod) => onOpen('pod', { kind: 'pod', name: p.pod, namespace: p.namespace, uid: '', createdAt: '', summary: {} })
   return (
     <Panel title={t('top.title')}>
-      {error && <Typography variant="body2" color="text.secondary">{t(`error.${SHOWN_ERRORS.has(error) ? error : 'generic'}`)}</Typography>}
+      {error && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t(`error.${SHOWN_ERRORS.has(error) ? error : 'generic'}`)}</Typography>}
       {top && (
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: 2 }}>
           <Column title={t('top.cpu')} rows={top.cpu} format={formatCores} onOpen={open} />

@@ -78,7 +78,7 @@ const input: ThemeComponents = {
       },
       input: ({ theme, ownerState }) => ({
         ...(ownerState?.size === 'medium' && {
-          '&:not(.MuiInputBase-inputMultiline, .MuiInputBase-inputAdornedStart)': {
+          '*:not(.MuiInputBase-multiline, .MuiInputBase-adornedStart) > &': {
             paddingBlock: theme.spacing(4)
           },
           height: '1.5em'

@@ -41,7 +41,7 @@ function VlanGroupNodeComponent({ data }: NodeProps) {
 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
         <i className={segmentIcon(d.segmentKey, d.vnet)} style={{ fontSize: 15, color }} />
-        <Typography variant='caption' fontWeight={700} noWrap sx={{ flex: 1 }}>
+        <Typography variant='caption' noWrap sx={{ fontWeight: 700, flex: 1 }}>
           {d.segmentKey === NO_SEGMENT_KEY ? t('noVlan') : d.label}
         </Typography>
         <Typography
@@ -60,7 +60,7 @@ function VlanGroupNodeComponent({ data }: NodeProps) {
         </Typography>
       </Box>
 
-      <Typography variant='caption' color='text.secondary' sx={{ fontSize: '0.6rem', mt: 0.25 }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: '0.6rem', mt: 0.25 }}>
         {d.bridge}
       </Typography>
 

@@ -664,7 +664,7 @@ export default function VmDetailTabs(props: any) {
                     <Card variant="outlined" sx={{ width: '100%', borderRadius: 2 }}>
                       <CardContent sx={{ p: 2, '&:last-child': { pb: 1 } }}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5, flexWrap: 'wrap', gap: 1 }}>
-                          <Typography fontWeight={700} fontSize={14}>
+                          <Typography sx={{ fontWeight: 700, fontSize: 14 }}>
                             <i className="ri-line-chart-line" style={{ fontSize: 16, marginRight: 6 }} />
                             {t('inventory.performances')}
                           </Typography>
@@ -909,7 +909,7 @@ export default function VmDetailTabs(props: any) {
                                 <i className={row.icon} style={{ fontSize: 14, opacity: 0.5 }} />
                                 <Typography variant="body2" sx={{ opacity: 0.7 }}>{row.label}</Typography>
                               </Box>
-                              <Typography variant="body2" fontWeight={600}>{row.value}</Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 600 }}>{row.value}</Typography>
                             </Box>
                           ))}
                         </CardContent>
@@ -1004,7 +1004,7 @@ export default function VmDetailTabs(props: any) {
                               borderColor: 'divider',
                             }}
                           >
-                            <Typography variant="subtitle1" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
                               <i className="ri-cpu-line" style={{ fontSize: 20 }} />
                               {t('inventory.processor')}
                               <Chip label={isLxcGuest ? `${data?.cpuInfo?.cores || cpuCores}C` : `${data?.cpuInfo?.sockets || cpuSockets}S / ${data?.cpuInfo?.cores || cpuCores}C`} size="small" sx={{ height: 22, fontSize: 11 }} />
@@ -1021,7 +1021,7 @@ export default function VmDetailTabs(props: any) {
                               sx={{ mb: 2 }}
                               icon={<i className="ri-restart-line" style={{ fontSize: 20 }} />}
                             >
-                              <Typography variant="body2" fontWeight={600}>
+                              <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                 {t('inventory.pendingRestart')}
                               </Typography>
                               <Typography variant="body2" sx={{ mt: 0.5, opacity: 0.9 }}>
@@ -1043,7 +1043,7 @@ export default function VmDetailTabs(props: any) {
                               return (
                             <Box>
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                                <Typography variant="body2" fontWeight={600}>{t('inventory.sockets')}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('inventory.sockets')}</Typography>
                                 <NumericTextField
                                   disabled={!canConfigHardware}
                                   size="small"
@@ -1052,7 +1052,7 @@ export default function VmDetailTabs(props: any) {
                                   onChange={setCpuSockets}
                                   fallback={1}
                                   sx={{ width: 70 }}
-                                  inputProps={{ min: 1, max: maxSockets }}
+                                  slotProps={{ htmlInput: { min: 1, max: maxSockets } }}
                                 />
                               </Box>
                               <Slider
@@ -1071,7 +1071,7 @@ export default function VmDetailTabs(props: any) {
                             {/* Cores */}
                             <Box>
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                                <Typography variant="body2" fontWeight={600}>{isLxcGuest ? t('inventory.lxcCores') : t('inventory.coresPerSocket')}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>{isLxcGuest ? t('inventory.lxcCores') : t('inventory.coresPerSocket')}</Typography>
                                 <NumericTextField
                                   disabled={!canConfigHardware}
                                   size="small"
@@ -1080,7 +1080,7 @@ export default function VmDetailTabs(props: any) {
                                   onChange={setCpuCores}
                                   fallback={1}
                                   sx={{ width: 70 }}
-                                  inputProps={{ min: 1 }}
+                                  slotProps={{ htmlInput: { min: 1 } }}
                                 />
                               </Box>
                               {(() => {
@@ -1158,7 +1158,7 @@ export default function VmDetailTabs(props: any) {
                             {cpuLimitEnabled && (
                               <Box sx={{ mt: 2 }}>
                                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                                  <Typography variant="body2" fontWeight={600}>{t('inventory.cpuLimit')}</Typography>
+                                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('inventory.cpuLimit')}</Typography>
                                   <NumericTextField
                                     disabled={!canConfigHardware}
                                     size="small"
@@ -1168,7 +1168,7 @@ export default function VmDetailTabs(props: any) {
                                     fallback={0}
                                     parse={Number.parseFloat}
                                     sx={{ width: 100 }}
-                                    inputProps={{ min: 0, max: 128, step: 0.5 }}
+                                    slotProps={{ htmlInput: { min: 0, max: 128, step: 0.5 } }}
                                   />
                                 </Box>
                                 <Slider
@@ -1180,7 +1180,7 @@ export default function VmDetailTabs(props: any) {
                                   step={0.5}
                                   valueLabelDisplay="auto"
                                 />
-                                <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                   {t('inventory.cpuLimitHint', { max: cpuSockets * cpuCores })}
                                 </Typography>
                               </Box>
@@ -1195,10 +1195,10 @@ export default function VmDetailTabs(props: any) {
 
                           {/* Résumé */}
                           <Box sx={{ p: 2, bgcolor: 'action.hover', borderRadius: 1, mb: 2 }}>
-                            <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                            <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                               {t('inventory.totalVcpus', { count: isLxcGuest ? cpuCores : cpuSockets * cpuCores })}
                             </Typography>
-                            <Typography variant="caption" color="text.secondary">
+                            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                               {isLxcGuest
                                 ? t('inventory.lxcCpuCount', { count: cpuCores })
                                 : t('inventory.socketsCoresBreakdown', { sockets: cpuSockets, cores: cpuCores })}
@@ -1232,7 +1232,7 @@ export default function VmDetailTabs(props: any) {
                               borderColor: 'divider',
                             }}
                           >
-                            <Typography variant="subtitle1" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
                               <i className="ri-database-2-line" style={{ fontSize: 20 }} />
                               {t('inventory.memory')}
                               <Chip label={memoryChipLabel(data?.memoryInfo?.memory || memory)} size="small" sx={{ height: 22, fontSize: 11 }} />
@@ -1252,7 +1252,7 @@ export default function VmDetailTabs(props: any) {
                               sx={{ mb: 2 }}
                               icon={<i className="ri-restart-line" style={{ fontSize: 20 }} />}
                             >
-                              <Typography variant="body2" fontWeight={600}>
+                              <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                 {t('inventory.pendingRestart')}
                               </Typography>
                               <Typography variant="body2" sx={{ mt: 0.5, opacity: 0.9 }}>
@@ -1266,7 +1266,7 @@ export default function VmDetailTabs(props: any) {
                           {/* RAM Slider */}
                           <Box sx={{ mb: 3 }}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                              <Typography variant="body2" fontWeight={600}>{t('inventoryPage.memory')}</Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('inventoryPage.memory')}</Typography>
                               {/* The field shows GB, the state holds MB: format divides, parse
                                   multiplies, so `min` is expressed in MB like `memory`. parse uses
                                   parseFloat, not Number, because Number('') is 0 and would commit
@@ -1287,11 +1287,10 @@ export default function VmDetailTabs(props: any) {
                                 }}
                                 fallback={1024}
                                 min={isLxcGuest ? LXC_MIN_MEMORY_MB : 512}
-                                InputProps={{
+                                slotProps={{ input: {
                                   endAdornment: <InputAdornment position="end">GB</InputAdornment>,
-                                }}
+                                }, htmlInput: { min: 0.5 } }}
                                 sx={{ width: 170 }}
-                                inputProps={{ min: 0.5 }}
                               />
                             </Box>
                             {(() => {
@@ -1340,7 +1339,7 @@ export default function VmDetailTabs(props: any) {
                             {balloonEnabled && (
                               <Box sx={{ mt: 2 }}>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                                  <Typography variant="body2" fontWeight={600}>{t('inventory.minMemoryBalloon')}</Typography>
+                                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('inventory.minMemoryBalloon')}</Typography>
                                   {/* The field shows GB, the state holds MB: format divides, parse
                                       multiplies, so min/max are expressed in MB like `balloon`.
                                       The "never above the VM's memory" ceiling is `max` (applied on
@@ -1357,11 +1356,10 @@ export default function VmDetailTabs(props: any) {
                                     fallback={0}
                                     min={0}
                                     max={memory}
-                                    InputProps={{
+                                    slotProps={{ input: {
                                       endAdornment: <InputAdornment position="end">GB</InputAdornment>,
-                                    }}
+                                    }, htmlInput: { min: 0, max: memory / 1024 } }}
                                     sx={{ width: 170 }}
-                                    inputProps={{ min: 0, max: memory / 1024 }}
                                   />
                                 </Box>
                                 <Slider
@@ -1374,7 +1372,7 @@ export default function VmDetailTabs(props: any) {
                                   valueLabelDisplay="auto"
                                   valueLabelFormat={(v) => `${v} GB`}
                                 />
-                                <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                   {t('inventory.balloonMinHint')}
                                 </Typography>
                               </Box>
@@ -1394,7 +1392,7 @@ export default function VmDetailTabs(props: any) {
                           {data?.vmType === 'lxc' && (
                           <Box sx={{ mb: 3 }}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                              <Typography variant="body2" fontWeight={600}>
+                              <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                 <i className="ri-swap-line" style={{ marginRight: 4 }} />
                                 {t('inventory.swap')}
                               </Typography>
@@ -1406,11 +1404,10 @@ export default function VmDetailTabs(props: any) {
                                 onChange={setSwap}
                                 fallback={0}
                                 min={0}
-                                InputProps={{
+                                slotProps={{ input: {
                                   endAdornment: <InputAdornment position="end">MB</InputAdornment>,
-                                }}
+                                }, htmlInput: { min: 0 } }}
                                 sx={{ width: 170 }}
-                                inputProps={{ min: 0 }}
                               />
                             </Box>
                             <Slider
@@ -1430,7 +1427,7 @@ export default function VmDetailTabs(props: any) {
                               valueLabelDisplay="auto"
                               valueLabelFormat={(v) => `${v} MB`}
                             />
-                            <Typography variant="caption" color="text.secondary">
+                            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                               {t('inventory.swapHint')}
                             </Typography>
                           </Box>
@@ -1466,7 +1463,7 @@ export default function VmDetailTabs(props: any) {
                               borderColor: 'divider',
                             }}
                           >
-                            <Typography variant="subtitle1" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
                               <i className="ri-hard-drive-line" style={{ fontSize: 20 }} />
                               {t('inventory.disks')}
                               <Chip label={data.disksInfo?.length || 0} size="small" sx={{ height: 22, fontSize: 11 }} />
@@ -1516,7 +1513,7 @@ export default function VmDetailTabs(props: any) {
                                   <ListItemText
                                     primary={
                                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                        <Typography variant="body2" fontWeight={600} sx={disk.isUnused ? { opacity: 0.7 } : undefined}>
+                                        <Typography variant="body2" sx={{ fontWeight: 600, ...(disk.isUnused ? { opacity: 0.7 } : undefined) }}>
                                           {disk.id}
                                         </Typography>
                                         {disk.isUnused ? (
@@ -1543,7 +1540,7 @@ export default function VmDetailTabs(props: any) {
                                       </Box>
                                     }
                                     secondary={
-                                      <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+                                      <Typography variant="caption" sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}>
                                         {disk.isUnused
                                           ? disk.rawValue
                                           : disk.isCdrom
@@ -1709,7 +1706,7 @@ export default function VmDetailTabs(props: any) {
                               borderColor: 'divider',
                             }}
                           >
-                            <Typography variant="subtitle1" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
                               <i className="ri-global-line" style={{ fontSize: 20 }} />
                               {t('inventory.tabs.network')}
                               <Chip label={data.networkInfo?.length || 0} size="small" sx={{ height: 22, fontSize: 11 }} />
@@ -1772,7 +1769,7 @@ export default function VmDetailTabs(props: any) {
                                   <ListItemText
                                     primary={
                                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                        <Typography variant="body2" fontWeight={600} sx={{ opacity: net.linkDown ? 0.6 : 1 }}>
+                                        <Typography variant="body2" sx={{ fontWeight: 600, opacity: net.linkDown ? 0.6 : 1 }}>
                                           {net.id}
                                         </Typography>
                                         <Chip label={net.model || (net.name ? 'veth' : '—')} size="small" sx={{ height: 20, fontSize: 11 }} />
@@ -1797,7 +1794,7 @@ export default function VmDetailTabs(props: any) {
                                       </Box>
                                     }
                                     secondary={
-                                      <Typography variant="caption" color="text.secondary">
+                                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                         Bridge: {net.bridge}
                                         {net.tag && ` • VLAN: ${net.tag}`}
                                         {net.trunks && ` • Trunks: ${net.trunks}`}
@@ -1836,7 +1833,7 @@ export default function VmDetailTabs(props: any) {
                               borderColor: 'divider',
                             }}
                           >
-                            <Typography variant="subtitle1" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
                               <i className="ri-settings-3-line" style={{ fontSize: 20 }} />
                               {t('inventory.otherHardware')}
                               <Chip label={data.otherHardwareInfo?.length || 0} size="small" sx={{ height: 22, fontSize: 11 }} />
@@ -1908,7 +1905,7 @@ export default function VmDetailTabs(props: any) {
                                     <ListItemText
                                       primary={
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                          <Typography variant="body2" fontWeight={600}>
+                                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                             {hw.id}
                                           </Typography>
                                           <Chip label={hw.label} size="small" sx={{ height: 20, fontSize: 11 }} />
@@ -1918,7 +1915,7 @@ export default function VmDetailTabs(props: any) {
                                         </Box>
                                       }
                                       secondary={
-                                        <Typography variant="caption" color="text.secondary">
+                                        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                           {hw.rawValue}
                                         </Typography>
                                       }
@@ -1950,7 +1947,7 @@ export default function VmDetailTabs(props: any) {
                               borderColor: 'divider',
                             }}
                           >
-                            <Typography variant="subtitle1" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
                               <i className="ri-computer-line" style={{ fontSize: 20 }} />
                               {t('inventory.systemHardware')}
                             </Typography>
@@ -2920,7 +2917,7 @@ return (
                       if (backupsPbsConfigured === false && backupsVzdumpScanned) {
                         return (
                           <Alert severity="info" sx={{ mt: 2 }}>
-                            <Typography variant="body2" fontWeight={600}>
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
                               {t('backups.noBackupsAnywhereTitle')}
                             </Typography>
                             <Typography variant="body2" sx={{ mt: 0.5 }}>
@@ -2936,7 +2933,7 @@ return (
                       if (backupsPbsConfigured === false) {
                         return (
                           <Alert severity="info" sx={{ mt: 2 }}>
-                            <Typography variant="body2" fontWeight={600}>
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
                               {t('backups.noPbsConfiguredTitle')}
                             </Typography>
                             <Typography variant="body2" sx={{ mt: 0.5 }}>
@@ -3026,7 +3023,7 @@ return (
                                   <i className="ri-shield-check-line" style={{ fontSize: 16, color: primaryColor }} />
                                   <Box sx={{ flex: 1, minWidth: 0 }}>
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
-                                      <Typography variant="body2" fontWeight={600} noWrap sx={{ fontSize: 12 }}>
+                                      <Typography variant="body2" noWrap sx={{ fontWeight: 600, fontSize: 12 }}>
                                         {groupPrimary}
                                       </Typography>
                                       <Chip
@@ -3079,9 +3076,9 @@ return (
                                       borderBottom: '1px solid', borderColor: 'divider',
                                       bgcolor: 'background.paper',
                                     }}>
-                                      <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10 }}>{t('common.date')}</Typography>
-                                      <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10 }}>{t('common.size')}</Typography>
-                                      <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10, textAlign: 'center' }}>{t('backups.verified')}</Typography>
+                                      <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.6, fontSize: 10 }}>{t('common.date')}</Typography>
+                                      <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.6, fontSize: 10 }}>{t('common.size')}</Typography>
+                                      <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.6, fontSize: 10, textAlign: 'center' }}>{t('backups.verified')}</Typography>
                                       <MuiTooltip title={t('backups.protected')}>
                                         <Box sx={{ display: 'flex', justifyContent: 'center', opacity: 0.6 }}>
                                           <i className="ri-lock-line" style={{ fontSize: 11 }} />
@@ -3220,7 +3217,7 @@ return (
                               <i className="ri-folder-open-line" style={{ marginRight: 8 }} />
                               {t('inventory.backupContent')}
                             </Typography>
-                            <Stack direction="row" spacing={1} alignItems="center">
+                            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                               {selectedPveStorage && (
                                 <Chip
                                   size="small"
@@ -3405,7 +3402,7 @@ return (
                                   placeholder={t('inventory.searchFile')}
                                   value={explorerSearch}
                                   onChange={(e) => setExplorerSearch(e.target.value)}
-                                  InputProps={{
+                                  slotProps={{ input: {
                                     startAdornment: (
                                       <i className="ri-search-line" style={{ marginRight: 8, opacity: 0.5 }} />
                                     ),
@@ -3414,7 +3411,7 @@ return (
                                         <CloseIcon sx={{ fontSize: 16 }} />
                                       </IconButton>
                                     )
-                                  }}
+                                  } }}
                                   sx={{ mb: 1, width: '100%' }}
                                 />
                               )}
@@ -3571,7 +3568,7 @@ return (
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <i className="ri-camera-line" style={{ fontSize: 20, opacity: 0.7 }} />
-                        <Typography variant="subtitle1" fontWeight={600}>
+                        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
                           {t('inventory.tabs.snapshots')}
                         </Typography>
                         {snapshots.length > 0 && (
@@ -3768,7 +3765,7 @@ return (
                               <i className="ri-play-circle-fill" style={{ fontSize: 20 }} />
                             </Box>
                             <Box sx={{ flex: 1, pt: 0.5 }}>
-                              <Typography variant="body2" fontWeight={600}>
+                              <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                 {t('common.active')}
                               </Typography>
                               <Typography variant="caption" sx={{ opacity: 0.6 }}>
@@ -3837,7 +3834,7 @@ return (
                                       <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
                                         <Box sx={{ flex: 1 }}>
                                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                                            <Typography variant="body2" fontWeight={600}>
+                                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                               {snap.name}
                                             </Typography>
                                             {snap.vmstate && (
@@ -3984,7 +3981,7 @@ return (
                                 placeholder={t('inventory.notesPlaceholder')}
                                 sx={{ mb: 2 }}
                               />
-                              <Stack direction="row" spacing={1} justifyContent="flex-end">
+                              <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
                                 <Button
                                   variant="outlined"
                                   onClick={() => {
@@ -4097,7 +4094,7 @@ return (
                                     <TableCell>
                                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                         <i className="ri-server-line" style={{ fontSize: 16, opacity: 0.7 }} />
-                                        <Typography variant="body2" fontWeight={600}>{job.target}</Typography>
+                                        <Typography variant="body2" sx={{ fontWeight: 600 }}>{job.target}</Typography>
                                       </Box>
                                     </TableCell>
                                     <TableCell>
@@ -4146,7 +4143,7 @@ return (
                                       )}
                                     </TableCell>
                                     <TableCell align="center">
-                                      <Stack direction="row" spacing={0.5} justifyContent="center">
+                                      <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'center' }}>
                                         <MuiTooltip title={t('replication.viewLog')}>
                                           <IconButton
                                             size="small"
@@ -4347,7 +4344,7 @@ return (
                         <Typography variant="h6" sx={{ mt: 2, fontWeight: 600 }}>
                           {t('inventory.cloudInit.noCloudInit')}
                         </Typography>
-                        <Typography variant="body2" color="text.secondary" sx={{ mt: 1, maxWidth: 480, mx: 'auto' }}>
+                        <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1, maxWidth: 480, mx: 'auto' }}>
                           {t('inventory.cloudInit.noCloudInitDesc')}
                         </Typography>
                       </CardContent>
@@ -4449,7 +4446,7 @@ return (
                                   </td>
                                   <td style={{ padding: '3px 12px', borderBottom: '1px solid var(--mui-palette-divider)', fontSize: 12, position: 'relative' as const }}>
                                     <Typography variant="body2" sx={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 12 }}>{String(val)}</Typography>
-                                    <Typography variant="caption" color="text.secondary">{t('inventory.cloudInit.ipConfigHelp')}</Typography>
+                                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('inventory.cloudInit.ipConfigHelp')}</Typography>
                                   </td>
                                   <td style={{ padding: '3px 12px', borderBottom: '1px solid var(--mui-palette-divider)', fontSize: 12, textAlign: 'center' }}>
                                     {canConfig && (
@@ -4638,7 +4635,7 @@ return (
                                   value={haMaxRestart}
                                   onChange={setHaMaxRestart}
                                   fallback={0}
-                                  inputProps={{ min: 0, max: 10 }}
+                                  slotProps={{ htmlInput: { min: 0, max: 10 } }}
                                 />
                                 <NumericTextField
                                   label={t('cluster.maxRelocate')}
@@ -4647,7 +4644,7 @@ return (
                                   value={haMaxRelocate}
                                   onChange={setHaMaxRelocate}
                                   fallback={0}
-                                  inputProps={{ min: 0, max: 10 }}
+                                  slotProps={{ htmlInput: { min: 0, max: 10 } }}
                                 />
 
                                 <Box
@@ -4670,7 +4667,7 @@ return (
                                     }
                                     label={
                                       <Box>
-                                        <Typography variant="body2" fontWeight={600}>{t('inventory.haFailback')}</Typography>
+                                        <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('inventory.haFailback')}</Typography>
                                         <Typography variant="caption" sx={{ opacity: 0.7 }}>
                                           {t('inventory.haFailbackHelp')}
                                         </Typography>
@@ -4689,7 +4686,7 @@ return (
                                 />
                               </Box>
 
-                              <Stack direction="row" spacing={1} justifyContent="flex-end">
+                              <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
                                 <Button
                                   variant="outlined"
                                   onClick={() => {
@@ -4732,7 +4729,7 @@ return (
                                 <Typography variant="caption" sx={{ opacity: 0.7, display: 'block', mb: 0.5 }}>
                                   {t('inventory.group')}
                                 </Typography>
-                                <Typography variant="body2" fontWeight={600}>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                   {haConfig.group || <span style={{ opacity: 0.5, fontWeight: 400 }}>{t('common.none')}</span>}
                                 </Typography>
                               </Box>
@@ -4740,7 +4737,7 @@ return (
                                 <Typography variant="caption" sx={{ opacity: 0.7, display: 'block', mb: 0.5 }}>
                                   {t('cluster.maxRestart')}
                                 </Typography>
-                                <Typography variant="body2" fontWeight={600}>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                   {haConfig.max_restart ?? 1}
                                 </Typography>
                               </Box>
@@ -4748,14 +4745,14 @@ return (
                                 <Typography variant="caption" sx={{ opacity: 0.7, display: 'block', mb: 0.5 }}>
                                   {t('cluster.maxRelocate')}
                                 </Typography>
-                                <Typography variant="body2" fontWeight={600}>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                   {haConfig.max_relocate ?? 1}
                                 </Typography>
                               </Box>
                               {haConfig.failback !== undefined && (
                                 <Box sx={{ gridColumn: '1 / -1', p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                                   <Box>
-                                    <Typography variant="body2" fontWeight={600}>{t('inventory.haFailback')}</Typography>
+                                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('inventory.haFailback')}</Typography>
                                     <Typography variant="caption" sx={{ opacity: 0.7 }}>
                                       {t('inventory.haFailbackHelp')}
                                     </Typography>
@@ -4765,7 +4762,7 @@ return (
                                       className={failbackOn ? 'ri-checkbox-circle-fill' : 'ri-close-circle-fill'}
                                       style={{ fontSize: 18, color: failbackOn ? 'var(--mui-palette-success-main)' : 'var(--mui-palette-text-disabled)' }}
                                     />
-                                    <Typography variant="body2" fontWeight={600}>
+                                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                       {failbackOn ? t('common.enabled') : t('common.disabled')}
                                     </Typography>
                                   </Box>
@@ -4793,7 +4790,7 @@ return (
                               }}
                             >
                               <i className="ri-shield-cross-line" style={{ fontSize: 56, opacity: 0.3 }} />
-                              <Typography variant="subtitle1" fontWeight={600} sx={{ mt: 1.5 }}>
+                              <Typography variant="subtitle1" sx={{ fontWeight: 600, mt: 1.5 }}>
                                 {t('inventory.haNotEnabled')}
                               </Typography>
                               <Typography variant="body2" sx={{ opacity: 0.7, mt: 0.5, maxWidth: 480, mx: 'auto' }}>
@@ -4847,7 +4844,7 @@ return (
           {t('inventory.bootOrder')}
         </DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
             {t('inventory.bootOrderHint')}
           </Typography>
           <List dense sx={{ '& .MuiListItem-root': { px: 1, py: 0.5, mb: 0.5, bgcolor: 'action.hover', borderRadius: 1 } }}>
@@ -4905,7 +4902,7 @@ return (
                     />
                   }
                   label={
-                    <Typography variant="body2" fontWeight={600} sx={{ fontFamily: 'monospace', fontSize: '0.85rem' }}>
+                    <Typography variant="body2" sx={{ fontWeight: 600, fontFamily: 'monospace', fontSize: '0.85rem' }}>
                       {dev.id}
                     </Typography>
                   }

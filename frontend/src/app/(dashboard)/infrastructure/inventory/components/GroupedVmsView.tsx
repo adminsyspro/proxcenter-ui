@@ -118,11 +118,11 @@ return next
             alignItems: 'center',
             justifyContent: 'space-between',
           }}>
-            <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 13 }}>
+            <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1, fontSize: 13 }}>
               <i className={icon} style={{ fontSize: 18, opacity: 0.7 }} />
               {title} ({groups.length} {t('inventoryPage.groups')}, {allVms.length} VMs)
             </Typography>
-            <Stack direction="row" spacing={0.5} alignItems="center">
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
               {guestSelection && <GuestSelectionBar selection={guestSelection} inline />}
               {headerAction}
               <MuiTooltip title={t('inventoryPage.expandAll')}>
@@ -175,7 +175,7 @@ return next
                         bgcolor: group.color
                       }} />
                     )}
-                    <Typography fontWeight={700} sx={{ flex: group.description ? 'none' : 1, fontSize: 13 }}>
+                    <Typography sx={{ fontWeight: 700, flex: group.description ? 'none' : 1, fontSize: 13 }}>
                       {group.label}
                     </Typography>
                     {group.description && (

@@ -1592,7 +1592,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
         const coresSliderMax = 32
         return (
           <Box sx={{ gridColumn: '1 / -1', px: 1.5 }}>
-            <Stack direction="row" alignItems="baseline" spacing={1} sx={{ mb: 0.5 }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', mb: 0.5 }}>
               <Box component="i" className="ri-cpu-line" sx={{ fontSize: 15, opacity: 0.7, alignSelf: 'center', display: 'inline-flex' }} />
               <Typography variant="caption" sx={{ opacity: 0.7, fontWeight: 600 }}>
                 {t('templates.deploy.hardware.cores')}
@@ -1601,7 +1601,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
                 {cores} {cores > 1 ? 'vCPUs' : 'vCPU'}
               </Typography>
             </Stack>
-            <Stack direction="row" alignItems="center" spacing={5}>
+            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={5}>
               <Box sx={{ flex: 1, pr: 2 }}>
                 <Slider
                   size="small"
@@ -1658,7 +1658,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
         const memorySliderMax = memoryMarks[memoryMarks.length - 1]
         return (
           <Box sx={{ gridColumn: '1 / -1', px: 1.5 }}>
-            <Stack direction="row" alignItems="baseline" spacing={1} sx={{ mb: 0.5 }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', mb: 0.5 }}>
               <Box component="i" className="ri-ram-line" sx={{ fontSize: 15, opacity: 0.7, alignSelf: 'center', display: 'inline-flex' }} />
               <Typography variant="caption" sx={{ opacity: 0.7, fontWeight: 600 }}>
                 {t('templates.deploy.hardware.memory')}
@@ -1667,7 +1667,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
                 {formatMem(memory)}
               </Typography>
             </Stack>
-            <Stack direction="row" alignItems="center" spacing={5}>
+            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={5}>
               <Box sx={{ flex: 1, pr: 2 }}>
                 <Slider
                   size="small"
@@ -1734,7 +1734,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
         const diskSliderMax = diskMarks[diskMarks.length - 1]
         return (
           <Box sx={{ gridColumn: '1 / -1', px: 1.5 }}>
-            <Stack direction="row" alignItems="baseline" spacing={1} sx={{ mb: 0.5 }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', mb: 0.5 }}>
               <Box component="i" className="ri-hard-drive-3-line" sx={{ fontSize: 15, opacity: 0.7, alignSelf: 'center', display: 'inline-flex' }} />
               <Typography variant="caption" sx={{ opacity: 0.7, fontWeight: 600 }}>
                 {t('templates.deploy.hardware.diskSize')}
@@ -1743,7 +1743,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
                 {diskGiB} GB
               </Typography>
             </Stack>
-            <Stack direction="row" alignItems="center" spacing={5}>
+            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={5}>
               <Box sx={{ flex: 1, pr: 2 }}>
                 <Slider
                   size="small"
@@ -1953,7 +1953,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
           </Alert>
         )}
         {isUefiWindowsOstype(isIsoMode ? (ostypeOverride || image?.ostype) : image?.ostype) && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>
             {t('templates.deploy.firmware.windowsHint')}
           </Typography>
         )}
@@ -1980,7 +1980,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
             label={
               <Box>
                 <Typography variant="body2">{t('templates.deploy.ha.label')}</Typography>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                   {!haStorageShared
                     ? t('templates.deploy.ha.localStorage')
                     : isIsoMode ? t('templates.deploy.ha.helpIso') : t('templates.deploy.ha.help')}
@@ -2100,7 +2100,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
             size="small"
             label={t('templates.deploy.cloudInit.gateway')}
             value={subnet.gateway}
-            InputProps={{ readOnly: true }}
+            slotProps={{ input: { readOnly: true } }}
             helperText={t('templates.deploy.cloudInit.gatewayFromSubnet')}
             fullWidth
           />

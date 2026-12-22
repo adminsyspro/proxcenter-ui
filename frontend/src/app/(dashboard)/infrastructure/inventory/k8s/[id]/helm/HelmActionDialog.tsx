@@ -20,7 +20,7 @@ function Line({ icon, label, children }: { icon: string; label: string; children
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minHeight: 36 }}>
       <i className={icon} style={{ fontSize: 16, opacity: 0.75, width: 18 }} />
-      <Typography variant="body2" sx={{ width: LABEL_WIDTH, flexShrink: 0 }} color="text.secondary">{label}</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary', width: LABEL_WIDTH, flexShrink: 0 }}>{label}</Typography>
       <Box sx={{ flex: 1, minWidth: 0 }}>{children}</Box>
     </Box>
   )
@@ -106,7 +106,7 @@ export function HelmActionDialog({
         {title}
       </DialogTitle>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-        <Line icon={HELM_ICON} label={t('col.name')}><Typography variant="body2" fontWeight={600}>{release.name}</Typography></Line>
+        <Line icon={HELM_ICON} label={t('col.name')}><Typography variant="body2" sx={{ fontWeight: 600 }}>{release.name}</Typography></Line>
         <Line icon="ri-stack-line" label={t('col.namespace')}><Typography variant="body2">{release.namespace}</Typography></Line>
         {isRollback && action.from !== null && (
           <Line icon="ri-history-line" label={t('rollback.revisions')}>

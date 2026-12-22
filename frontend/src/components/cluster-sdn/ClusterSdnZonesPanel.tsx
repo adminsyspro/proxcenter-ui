@@ -113,7 +113,7 @@ export default function ClusterSdnZonesPanel({ connId, canManage = false, nodes 
       flex: 1,
       minWidth: 140,
       renderCell: ({ row }) => (
-        <Stack direction="row" alignItems="center" spacing={0.75} sx={{ height: '100%', minWidth: 0 }}>
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', height: '100%', minWidth: 0 }}>
           <i className="ri-grid-line" style={{ fontSize: 16, opacity: 0.7 }} />
           <Typography variant="body2" noWrap>{row.zone}</Typography>
           {row.raw.managedBy && (
@@ -146,7 +146,7 @@ export default function ClusterSdnZonesPanel({ connId, canManage = false, nodes 
         const ok = behindByZone.ok.get(row.zone) ?? 0
         if (behind.length === 0) {
           return (
-            <Typography variant="body2" color="text.secondary" noWrap sx={{ lineHeight: '52px' }}>
+            <Typography variant="body2" noWrap sx={{ color: 'text.secondary', lineHeight: '52px' }}>
               {ok > 0 ? t('sdn.zones.nodeStateOk', { count: ok }) : '—'}
             </Typography>
           )
@@ -154,11 +154,11 @@ export default function ClusterSdnZonesPanel({ connId, canManage = false, nodes 
         const text = behind.map(b => `${b.node} (${t(`sdn.zones.nodeStatus.${b.status === 'error' ? 'error' : 'pending'}`)})`).join(', ')
         return (
           <Tooltip title={text}>
-            <Stack direction="row" alignItems="center" spacing={1} sx={{ height: '100%', minWidth: 0, overflow: 'hidden' }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%', minWidth: 0, overflow: 'hidden' }}>
               {behind.map(b => (
-                <Stack key={b.node} direction="row" alignItems="center" spacing={0.5} sx={{ flexShrink: 0 }}>
+                <Stack key={b.node} direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
                   <NodeIcon status="online" size={14} />
-                  <Typography variant="body2" noWrap color={b.status === 'error' ? 'error.main' : 'warning.main'}>{b.node}</Typography>
+                  <Typography variant="body2" noWrap sx={{ color: b.status === 'error' ? 'error.main' : 'warning.main' }}>{b.node}</Typography>
                 </Stack>
               ))}
             </Stack>
@@ -175,7 +175,7 @@ export default function ClusterSdnZonesPanel({ connId, canManage = false, nodes 
       renderCell: ({ row }) => {
         const reason = editBlockReason(row)
         return (
-          <Stack direction="row" justifyContent="flex-end" alignItems="center" sx={{ height: '100%' }}>
+          <Stack direction="row" sx={{ justifyContent: 'flex-end', alignItems: 'center', height: '100%' }}>
             <Tooltip title={reason ?? t('common.edit')}>
               <span>
                 <IconButton size="small" disabled={!!reason} onClick={() => setDialog({ zone: row.raw })} aria-label={t('common.edit')}>
@@ -215,7 +215,7 @@ export default function ClusterSdnZonesPanel({ connId, canManage = false, nodes 
 
   return (
     <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
         <Typography variant="h6">{t('sdn.zones.title')}</Typography>
         <Stack direction="row" spacing={1}>
           {canManage && (
@@ -253,8 +253,8 @@ export default function ClusterSdnZonesPanel({ connId, canManage = false, nodes 
           initialState={{ pagination: { paginationModel: { pageSize: 10 } } }}
           slots={{
             noRowsOverlay: () => (
-              <Stack alignItems="center" justifyContent="center" sx={{ height: '100%' }}>
-                <Typography color="text.secondary">{t('sdn.zones.empty')}</Typography>
+              <Stack sx={{ alignItems: 'center', justifyContent: 'center', height: '100%' }}>
+                <Typography sx={{ color: 'text.secondary' }}>{t('sdn.zones.empty')}</Typography>
               </Stack>
             ),
           }}

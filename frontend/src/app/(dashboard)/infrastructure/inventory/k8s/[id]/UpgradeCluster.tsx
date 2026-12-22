@@ -40,7 +40,7 @@ function TargetField({ t, current, options, target, onChange }: {
   onChange: (v: string) => void
 }) {
   if (!options) return <K8sLoading minHeight={100} />
-  if (options.candidates?.length === 0) return <Typography sx={{ pt: 1 }} color="text.secondary">{t('upToDate')}</Typography>
+  if (options.candidates?.length === 0) return <Typography sx={{ color: 'text.secondary', pt: 1 }}>{t('upToDate')}</Typography>
   if (options.candidates) {
     return (
       <Select size="small" fullWidth value={target} onChange={e => onChange(e.target.value)} sx={SMALL_SELECT_SX}>
@@ -136,13 +136,13 @@ export function UpgradeDialog({
               <Typography sx={{ width: LABEL_WIDTH, flexShrink: 0 }}>{t('path')}</Typography>
               <Box>
                 <Typography>{[current, ...options.path].join(' → ')}</Typography>
-                <Typography variant="caption" color="text.secondary">{t('pathHelp')}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('pathHelp')}</Typography>
               </Box>
             </Box>
           )}
         </Box>
         {options?.talosLimit && (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>
             {t('talosLimit', { next: `1.${options.talosLimit.maxMinor + 1}`, talos: options.talosLimit.talos })}
           </Typography>
         )}

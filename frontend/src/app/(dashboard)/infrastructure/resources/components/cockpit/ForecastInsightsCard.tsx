@@ -34,12 +34,12 @@ function OutlookRow({ item, nodes, describe }: {
 
   return (
     <Box sx={{ borderBottom: '1px solid', borderColor: 'divider', '&:last-of-type': { borderBottom: 0 } }}>
-      <Stack direction="row" alignItems="center" spacing={1.5} onClick={() => setOpen(prev => !prev)} sx={{ py: 0.75, cursor: 'pointer' }}>
+      <Stack direction="row" spacing={1.5} onClick={() => setOpen(prev => !prev)} sx={{ alignItems: 'center', py: 0.75, cursor: 'pointer' }}>
         <Box sx={{ width: 20, display: 'flex', justifyContent: 'center', flexShrink: 0 }}>{icon}</Box>
-        <Typography variant="body2" fontWeight={600} noWrap sx={{ width: { xs: 'auto', md: 220 }, flex: { xs: 1, md: 'none' }, minWidth: 0 }}>{scope}</Typography>
+        <Typography variant="body2" noWrap sx={{ fontWeight: 600, width: { xs: 'auto', md: 220 }, flex: { xs: 1, md: 'none' }, minWidth: 0 }}>{scope}</Typography>
         <Chip size="small" variant="outlined" label={isNPlusOneItem(item) ? 'N+1' : t(`resources.cockpit.resource.${item.resource}`)} sx={{ width: 84, flexShrink: 0 }} />
         <Typography variant="body2" sx={{ width: 56, flexShrink: 0, textAlign: 'right', fontWeight: 600 }}>{Math.round(item.pct)}%</Typography>
-        <Typography variant="body2" color="text.secondary" noWrap sx={{ width: 110, flexShrink: 0, display: { xs: 'none', sm: 'block' } }}>{formatDays(t, item.days)}</Typography>
+        <Typography variant="body2" noWrap sx={{ color: 'text.secondary', width: 110, flexShrink: 0, display: { xs: 'none', sm: 'block' } }}>{formatDays(t, item.days)}</Typography>
         <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0, display: { xs: 'none', md: 'block' } }}>{action}</Typography>
         <Chip size="small" label={t(`resources.forecastAi.risk.${item.risk}`)} sx={{ flexShrink: 0, fontWeight: 600, bgcolor: alpha(color, 0.12), color }} />
         <IconButton size="small" aria-expanded={open} aria-label={t(open ? 'resources.cockpit.collapse' : 'resources.cockpit.expand')}>

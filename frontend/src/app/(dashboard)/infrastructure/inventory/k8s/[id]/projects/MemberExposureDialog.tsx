@@ -49,13 +49,13 @@ export function MemberExposureDialog({ clusterId, value, policy = 'off', onClose
       <DialogTitle>{t('title')}</DialogTitle>
       <DialogContent>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mt: 0.5 }}>
-          <Typography variant='body2' color='text.secondary'>{t('intro')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('intro')}</Typography>
           {KINDS.map(k => (
             <Box key={k.key}>
               <FormRow icon={k.icon} label={t(`${k.key}.label`)}>
                 <Switch size='small' checked={draft[k.key]} onChange={e => setDraft({ ...draft, [k.key]: e.target.checked })} slotProps={{ input: { 'aria-label': t(`${k.key}.label`) } }} />
               </FormRow>
-              <Typography variant='caption' color='text.secondary' component='div' sx={{ pl: `${LABEL_WIDTH}px`, ml: 2 }}>{t(`${k.key}.help`)}</Typography>
+              <Typography variant='caption' component='div' sx={{ color: 'text.secondary', pl: `${LABEL_WIDTH}px`, ml: 2 }}>{t(`${k.key}.help`)}</Typography>
             </Box>
           ))}
           <Alert severity='info'>{t(policy === 'off' ? 'scope' : `scope${policy}`)}</Alert>

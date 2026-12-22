@@ -135,7 +135,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
         {/* Header */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
           <Chip size="small" label="NETWORK" icon={<i className="ri-global-line" style={{ fontSize: 14, marginLeft: 8 }} />} />
-          <Typography variant="h6" fontWeight={900}>{connName}</Typography>
+          <Typography variant="h6" sx={{ fontWeight: 900 }}>{connName}</Typography>
         </Box>
 
         {/* KPIs */}
@@ -153,7 +153,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
                   <i className={kpi.icon} style={{ fontSize: 18, color: theme.palette.primary.main }} />
                 </Box>
                 <Box>
-                  <Typography variant="h6" fontWeight={900} sx={{ lineHeight: 1.2 }}>{kpi.value}</Typography>
+                  <Typography variant="h6" sx={{ fontWeight: 900, lineHeight: 1.2 }}>{kpi.value}</Typography>
                   <Typography variant="caption" sx={{ opacity: 0.6 }}>{kpi.label}</Typography>
                 </Box>
               </CardContent>
@@ -165,7 +165,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
         <Card variant="outlined" sx={{ borderRadius: 2 }}>
           <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
             <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-              <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1 }}>
                 <i className="ri-server-line" style={{ fontSize: 18, opacity: 0.7 }} />
                 {t('common.nodes')}
               </Typography>
@@ -191,7 +191,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
                       <TableCell>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                           <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={14} height={14} />
-                          <Typography variant="body2" fontWeight={600}>{node}</Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>{node}</Typography>
                         </Box>
                       </TableCell>
                       <TableCell align="center">
@@ -258,7 +258,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
           <i className="ri-arrow-right-s-line" style={{ opacity: 0.3 }} />
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
             <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={16} height={16} />
-            <Typography variant="h6" fontWeight={900}>{nodeName}</Typography>
+            <Typography variant="h6" sx={{ fontWeight: 900 }}>{nodeName}</Typography>
           </Box>
         </Box>
 
@@ -276,7 +276,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
                   <i className={kpi.icon} style={{ fontSize: 18, color: theme.palette.primary.main }} />
                 </Box>
                 <Box>
-                  <Typography variant="h6" fontWeight={900} sx={{ lineHeight: 1.2 }}>{kpi.value}</Typography>
+                  <Typography variant="h6" sx={{ fontWeight: 900, lineHeight: 1.2 }}>{kpi.value}</Typography>
                   <Typography variant="caption" sx={{ opacity: 0.6 }}>{kpi.label}</Typography>
                 </Box>
               </CardContent>
@@ -289,7 +289,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
           <Card variant="outlined" sx={{ borderRadius: 2, mb: 2 }}>
             <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
               <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-                <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1 }}>
                   <i className="ri-share-line" style={{ fontSize: 18, opacity: 0.7 }} />Bridges
                 </Typography>
               </Box>
@@ -313,7 +313,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
                         <TableCell>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                             <i className="ri-share-line" style={{ fontSize: 14, opacity: 0.6 }} />
-                            <Typography variant="body2" fontWeight={600} sx={{ fontSize: 12 }}>{bridgeLabel(vnetAliases, b.iface)}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 12 }}>{bridgeLabel(vnetAliases, b.iface)}</Typography>
                           </Box>
                         </TableCell>
                         <TableCell>
@@ -336,7 +336,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
           <Card variant="outlined" sx={{ borderRadius: 2, mb: 2 }}>
             <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
               <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-                <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1 }}>
                   <i className="ri-git-branch-line" style={{ fontSize: 18, opacity: 0.7 }} />VNets
                 </Typography>
               </Box>
@@ -360,7 +360,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
                         <TableCell>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                             <i className="ri-git-branch-line" style={{ fontSize: 14, opacity: 0.6 }} />
-                            <Typography variant="body2" fontWeight={600} sx={{ fontSize: 12 }}>{vnet?.alias || id}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 12 }}>{vnet?.alias || id}</Typography>
                           </Box>
                         </TableCell>
                         <TableCell>
@@ -390,7 +390,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
               <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                 <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 1 }}>
                   <i className={tag === 'untagged' ? 'ri-link-unlink' : 'ri-wifi-line'} style={{ fontSize: 16, opacity: 0.7 }} />
-                  <Typography fontWeight={800} sx={{ fontSize: 14 }}>
+                  <Typography sx={{ fontWeight: 800, fontSize: 14 }}>
                     {tag === 'untagged' ? 'Untagged' : `VLAN ${tag}`}
                   </Typography>
                   <Box sx={{ flex: 1 }} />
@@ -466,7 +466,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
             {nodeName}
           </Typography>
           <i className="ri-arrow-right-s-line" style={{ opacity: 0.3 }} />
-          <Typography variant="h6" fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+          <Typography variant="h6" sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 0.75 }}>
             <i className={isUntagged ? 'ri-link-unlink' : 'ri-wifi-line'} style={{ fontSize: 18, opacity: 0.7 }} />
             {isUntagged ? 'Untagged' : `VLAN ${vlanTag}`}
           </Typography>
@@ -485,7 +485,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
                   <i className={kpi.icon} style={{ fontSize: 18, color: theme.palette.primary.main }} />
                 </Box>
                 <Box>
-                  <Typography variant="h6" fontWeight={900} sx={{ lineHeight: 1.2 }}>{kpi.value}</Typography>
+                  <Typography variant="h6" sx={{ fontWeight: 900, lineHeight: 1.2 }}>{kpi.value}</Typography>
                   <Typography variant="caption" sx={{ opacity: 0.6 }}>{kpi.label}</Typography>
                 </Box>
               </CardContent>
@@ -507,7 +507,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
           <Card variant="outlined" sx={{ borderRadius: 2, mb: 2 }}>
             <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
               <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-                <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1 }}>
                   <i className="ri-router-line" style={{ fontSize: 18, opacity: 0.7 }} />Host interface
                 </Typography>
               </Box>
@@ -526,7 +526,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
                         <TableCell>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                             <i className="ri-wifi-line" style={{ fontSize: 14, opacity: 0.6 }} />
-                            <Typography variant="body2" fontWeight={600} sx={{ fontSize: 12 }}>{v.iface}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 12 }}>{v.iface}</Typography>
                           </Box>
                         </TableCell>
                         <TableCell>
@@ -548,7 +548,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
         <Card variant="outlined" sx={{ borderRadius: 2 }}>
           <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
             <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-              <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1 }}>
                 <i className="ri-computer-line" style={{ fontSize: 18, opacity: 0.7 }} />{' '}
                 Virtual Machines
               </Typography>
@@ -594,7 +594,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
                       </TableCell>
                       <TableCell>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                          <Typography variant="body2" fontWeight={600} sx={{ fontSize: 12 }}>{vm.name}</Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 12 }}>{vm.name}</Typography>
                         </Box>
                       </TableCell>
                       <TableCell>
@@ -652,7 +652,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
             {nodeName}
           </Typography>
           <i className="ri-arrow-right-s-line" style={{ opacity: 0.3 }} />
-          <Typography variant="h6" fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+          <Typography variant="h6" sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 0.75 }}>
             <i className="ri-git-branch-line" style={{ fontSize: 18, opacity: 0.7 }} />
             {vnet?.alias || vnetId}
           </Typography>
@@ -670,7 +670,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
                   <i className={kpi.icon} style={{ fontSize: 18, color: theme.palette.primary.main }} />
                 </Box>
                 <Box>
-                  <Typography variant="h6" fontWeight={900} sx={{ lineHeight: 1.2 }}>{kpi.value}</Typography>
+                  <Typography variant="h6" sx={{ fontWeight: 900, lineHeight: 1.2 }}>{kpi.value}</Typography>
                   <Typography variant="caption" sx={{ opacity: 0.6 }}>{kpi.label}</Typography>
                 </Box>
               </CardContent>
@@ -682,7 +682,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
           <Card variant="outlined" sx={{ borderRadius: 2, mb: 2 }}>
             <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
               <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-                <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1 }}>
                   <i className="ri-stack-line" style={{ fontSize: 18, opacity: 0.7 }} /> Zone
                 </Typography>
               </Box>
@@ -703,7 +703,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
         <Card variant="outlined" sx={{ borderRadius: 2 }}>
           <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
             <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-              <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1 }}>
                 <i className="ri-computer-line" style={{ fontSize: 18, opacity: 0.7 }} /> Virtual Machines
               </Typography>
             </Box>
@@ -727,7 +727,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
                   {vnetVms.map(({ vm, net }, idx) => (
                     <TableRow key={`${vm.vmid}-${net.id}-${idx}`} hover sx={{ cursor: 'pointer' }} onClick={() => onSelect?.({ type: 'vm', id: `${vm.connId || connId}:${vm.node}:${vm.type}:${vm.vmid}` })}>
                       <TableCell><StatusIcon status={vm.status} type="vm" vmType={vm.type} size={16} /></TableCell>
-                      <TableCell><Typography variant="body2" fontWeight={600} sx={{ fontSize: 12 }}>{vm.name}</Typography></TableCell>
+                      <TableCell><Typography variant="body2" sx={{ fontWeight: 600, fontSize: 12 }}>{vm.name}</Typography></TableCell>
                       <TableCell><Typography variant="body2" sx={{ fontSize: 12, opacity: 0.6 }}>{vm.vmid}</Typography></TableCell>
                       <TableCell><Typography variant="body2" sx={{ fontSize: 12 }}>{net.id}</Typography></TableCell>
                       <TableCell><Typography variant="body2" sx={{ fontSize: 11, opacity: 0.6 }}>{net.macaddr || '—'}</Typography></TableCell>
@@ -778,7 +778,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
             {bridgeNode}
           </Typography>
           <i className="ri-arrow-right-s-line" style={{ opacity: 0.3 }} />
-          <Typography variant="h6" fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+          <Typography variant="h6" sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 0.75 }}>
             <i className="ri-share-line" style={{ fontSize: 18, opacity: 0.7 }} />
             {bridgeLabel(vnetAliases, bridgeIface)}
           </Typography>
@@ -788,7 +788,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
         <Card variant="outlined" sx={{ borderRadius: 2, mb: 2 }}>
           <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
             <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-              <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1 }}>
                 <i className="ri-share-line" style={{ fontSize: 18, opacity: 0.7 }} />Bridge Details
               </Typography>
             </Box>
@@ -826,7 +826,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
         <Card variant="outlined" sx={{ borderRadius: 2 }}>
           <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
             <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-              <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1 }}>
                 <i className="ri-computer-line" style={{ fontSize: 18, opacity: 0.7 }} />{' '}
                 Virtual Machines
               </Typography>
@@ -865,7 +865,7 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
                         </TableCell>
                         <TableCell>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                            <Typography variant="body2" fontWeight={600} sx={{ fontSize: 12 }}>{vm.name}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 12 }}>{vm.name}</Typography>
                           </Box>
                         </TableCell>
                         <TableCell>

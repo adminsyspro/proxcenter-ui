@@ -117,7 +117,7 @@ export default function PoliciesTab({ onConfigure }: Readonly<Props>) {
     <Box>
       <Card variant='outlined'>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, p: 2, borderBottom: 1, borderColor: 'divider' }}>
-          <Typography variant='body2' color='text.secondary' sx={{ flex: 1 }}>{t('policies.intro')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary', flex: 1 }}>{t('policies.intro')}</Typography>
           {canManage && (
             <Button variant='contained' size='small' startIcon={<i className='ri-add-line' />} onClick={create} disabled={!data}>
               {t('policies.new')}

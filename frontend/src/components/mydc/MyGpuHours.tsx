@@ -91,7 +91,7 @@ export default function MyGpuHours({ vdcId, tick, vmStatus = {} }: Props) {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
         <i className="ri-time-line" />
         <Typography variant="subtitle2" noWrap sx={{ fontWeight: 600, flex: 1, minWidth: 0 }}>{t('myVdc.gpu.hoursTitle')}</Typography>
         <Select
@@ -116,7 +116,7 @@ export default function MyGpuHours({ vdcId, tick, vmStatus = {} }: Props) {
                 variant="outlined"
                 sx={{ flex: 1, p: 1.5, bgcolor: alpha(tile.color, 0.05), borderColor: alpha(tile.color, 0.25) }}
               >
-                <Stack direction="row" alignItems="center" spacing={0.75} sx={{ mb: 0.5 }}>
+                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mb: 0.5 }}>
                   <i className={tile.icon} style={{ fontSize: 16, color: tile.color }} />
                   <OneLine variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>{tile.label}</OneLine>
                 </Stack>
@@ -126,7 +126,7 @@ export default function MyGpuHours({ vdcId, tick, vmStatus = {} }: Props) {
           </Stack>
 
           {shown.byVm.length === 0 ? (
-            <Typography variant="caption" color="text.secondary">{t('myVdc.gpu.hoursEmpty')}</Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('myVdc.gpu.hoursEmpty')}</Typography>
           ) : (
             <>
               <Table size="small">
@@ -142,7 +142,7 @@ export default function MyGpuHours({ vdcId, tick, vmStatus = {} }: Props) {
                   {rows.map((r) => (
                     <TableRow key={`${r.vmid}|${r.label}`} hover>
                       <TableCell sx={{ py: 0.75, maxWidth: 220 }}>
-                        <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
                           {/* The glyph of the card's VM rows, with its state dot. */}
                           <StatusIcon type="vm" status={vmStatus[r.vmid] ?? 'unknown'} size={16} />
                           <OneLine>{r.vmName}</OneLine>

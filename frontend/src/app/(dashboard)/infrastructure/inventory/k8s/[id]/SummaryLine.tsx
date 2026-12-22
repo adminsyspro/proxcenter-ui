@@ -8,7 +8,7 @@ export function Line({ icon, label, children, labelWidth = LABEL_WIDTH }: { icon
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minHeight: 32 }}>
       <i className={icon} style={{ fontSize: 16, opacity: 0.75, width: 18 }} />
-      <Typography variant="body2" sx={{ width: labelWidth, flexShrink: 0 }} color="text.secondary">{label}</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary', width: labelWidth, flexShrink: 0 }}>{label}</Typography>
       <Box sx={{ flex: 1, minWidth: 0 }}>{children}</Box>
     </Box>
   )

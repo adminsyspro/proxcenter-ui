@@ -85,7 +85,7 @@ function GuestHeader({ guest, inventory }: { guest: GuestRef; inventory: PolicyG
         ? <StatusIcon type='vm' vmType={inventory.type} status={inventory.status} />
         : <i className='ri-question-line' style={{ opacity: 0.6 }} />}
       <TruncatedText text={name} fontWeight={600} sx={{ flex: '0 1 auto' }} />
-      <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }}>{`${guest.vmid} · ${guest.node}`}</Typography>
+      <Typography noWrap variant='body2' sx={{ color: 'text.secondary', flex: '1 1 0', minWidth: 0 }}>{`${guest.vmid} · ${guest.node}`}</Typography>
     </>
   )
 }
@@ -112,7 +112,7 @@ export default function PlanSteps({ steps, guests, states }: Props) {
         {cluster.length > 0 && (
           <StepGroup
             label={t('clusterGroup')}
-            header={<><i className='ri-server-line' /><Typography noWrap fontWeight={600}>{t('clusterGroup')}</Typography></>}
+            header={<><i className='ri-server-line' /><Typography noWrap sx={{ fontWeight: 600 }}>{t('clusterGroup')}</Typography></>}
             count={cluster.length}
             steps={cluster}
             defaultOpen

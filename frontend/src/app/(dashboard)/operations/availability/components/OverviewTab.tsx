@@ -67,7 +67,7 @@ function UnmeasuredNote({ count, none, onConfigure }: Readonly<{ count: number; 
   }
 
   return (
-    <Typography variant='body2' color='text.secondary' sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+    <Typography variant='body2' sx={{ color: 'text.secondary', display: 'flex', alignItems: 'center', gap: 1 }}>
       <i className='ri-eye-off-line' aria-hidden='true' />
       {t('connection.unmeasured', { count })}
       {onConfigure
@@ -164,9 +164,9 @@ export default function OverviewTab({ onConfigure }: Readonly<Props>) {
           {data.connections.length === 0 && (data.unmeasured ?? 0) > 0 ? (
             <UnmeasuredNote count={data.unmeasured ?? 0} none onConfigure={data.canConfigure ? onConfigure : undefined} />
           ) : data.connections.length === 0 ? (
-            <Typography color='text.secondary'>{t('connection.empty')}</Typography>
+            <Typography sx={{ color: 'text.secondary' }}>{t('connection.empty')}</Typography>
           ) : shown.length === 0 ? (
-            <Typography color='text.secondary'>{t('connection.noMatch')}</Typography>
+            <Typography sx={{ color: 'text.secondary' }}>{t('connection.noMatch')}</Typography>
           ) : (
             shown.map(c => (
               <ConnectionAvailabilityCard key={c.id} connection={c} to={data.to} status={worst(states.get(c.id)?.values() ?? [])} collectedAt={data.current.collectedAt[c.id]} live={typeof period === 'string'} expanded={expanded.has(c.id)} onToggle={toggle} />

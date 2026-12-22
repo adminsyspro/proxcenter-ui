@@ -591,13 +591,13 @@ return () => clearTimeout(timer)
               value={search}
               onChange={e => setSearch(e.target.value)}
               sx={{ minWidth: 220 }}
-              InputProps={{
+              slotProps={{ input: {
                 startAdornment: (
                   <InputAdornment position='start'>
                     <i className='ri-search-line' />
                   </InputAdornment>
                 ),
-              }}
+              } }}
             />
 
             <FormControl size='small' sx={{ minWidth: 150 }}>

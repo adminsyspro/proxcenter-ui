@@ -76,13 +76,13 @@ export function CompareDialog({
           />
         </Box>
 
-        {others.length === 0 && <Typography color="text.secondary">{t('noOther')}</Typography>}
+        {others.length === 0 && <Typography sx={{ color: 'text.secondary' }}>{t('noOther')}</Typography>}
         {error && <Alert severity="error">{t('error')}</Alert>}
         {others.length > 0 && !error && !diff && <K8sLoading />}
 
         {diff && (
           <>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
               {diff.changes === 0 ? t('identical') : t('changes', { count: diff.changes })}
               {diff.truncated ? ` ${t('truncated')}` : ''}
             </Typography>

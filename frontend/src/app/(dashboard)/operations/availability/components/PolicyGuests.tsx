@@ -102,14 +102,14 @@ export default function PolicyGuests({ guests, connectionNames, target, to }: Re
       )}
 
       <Box sx={{ ...GRID, px: 1 }}>
-        <Typography variant='caption' color='text.secondary'>{t('policies.guests.colGuest')}</Typography>
-        <Typography variant='caption' color='text.secondary'>{t('policies.guests.colTimeline')}</Typography>
-        <Typography variant='caption' color='text.secondary' sx={{ textAlign: 'right' }}>{t('policies.guests.colRate')}</Typography>
-        <Typography variant='caption' color='text.secondary' sx={{ textAlign: 'right' }}>{t('policies.guests.colDowntime')}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('policies.guests.colGuest')}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('policies.guests.colTimeline')}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary', textAlign: 'right' }}>{t('policies.guests.colRate')}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary', textAlign: 'right' }}>{t('policies.guests.colDowntime')}</Typography>
         <span />
       </Box>
 
-      {shown.length === 0 && <Typography variant='body2' color='text.secondary' sx={{ px: 1 }}>{t('policies.guests.none')}</Typography>}
+      {shown.length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary', px: 1 }}>{t('policies.guests.none')}</Typography>}
 
       <Box role='list' sx={{ display: 'flex', flexDirection: 'column' }}>
         {shown.map(g => {
@@ -131,7 +131,7 @@ export default function PolicyGuests({ guests, connectionNames, target, to }: Re
                   <RowGlyph kind='guest' guestType={g.type ?? undefined} state={last} />
                   <Box sx={{ minWidth: 0 }}>
                     <Typography variant='body2' noWrap sx={{ fontWeight: 500 }}>{name}</Typography>
-                    <Typography variant='caption' color='text.secondary' noWrap sx={{ display: 'block' }}>
+                    <Typography variant='caption' noWrap sx={{ color: 'text.secondary', display: 'block' }}>
                       {`${g.ref.vmid ?? ''} · ${connectionNames[g.ref.connection_id] ?? g.ref.connection_id}`}
                     </Typography>
                   </Box>
@@ -142,7 +142,7 @@ export default function PolicyGuests({ guests, connectionNames, target, to }: Re
                 <Typography variant='body2' sx={{ textAlign: 'right', fontWeight: 500, color: bad ? 'error.main' : 'text.primary' }}>
                   {g.availability === null ? '-' : rate(g.availability)}
                 </Typography>
-                <Typography variant='body2' color='text.secondary' sx={{ textAlign: 'right' }}>{span(g.down_seconds)}</Typography>
+                <Typography variant='body2' sx={{ color: 'text.secondary', textAlign: 'right' }}>{span(g.down_seconds)}</Typography>
                 <i className={open ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'} aria-hidden='true' />
               </ButtonBase>
               {open && (

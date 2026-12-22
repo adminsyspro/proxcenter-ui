@@ -193,7 +193,7 @@ export function AttachDialog({ device, onClose, onDone }: { device: GpuReportDev
                         <Radio size='small' disabled={off} checked={profile === p.type} onChange={() => setProfile(p.type)} slotProps={{ input: { 'aria-label': p.name } }} />
                         <Box sx={{ minWidth: 0 }}>
                           <Typography variant='body2' sx={{ fontWeight: 600 }}>{p.name.replace(/^.*-/, '')}{size ? ` · ${size.gib} ${unit}` : ''}</Typography>
-                          <Typography variant='caption' color='text.secondary'>{off ? t('profileFull') : t('profileAvailable')}</Typography>
+                          <Typography variant='caption' sx={{ color: 'text.secondary' }}>{off ? t('profileFull') : t('profileAvailable')}</Typography>
                         </Box>
                       </Box>
                     )
@@ -204,7 +204,7 @@ export function AttachDialog({ device, onClose, onDone }: { device: GpuReportDev
             )}
             {loadError && <Alert severity='error'>{t('candidatesError')}</Alert>}
             {!vms && !loadError && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress size={22} /></Box>}
-            {vms && vms.length === 0 && <Typography variant='body2' color='text.secondary'>{t('noCandidate')}</Typography>}
+            {vms && vms.length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('noCandidate')}</Typography>}
             {vms && vms.length > 0 && (
               <Box role='radiogroup' aria-label={t('pickVm')} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, maxHeight: 320, overflow: 'auto' }}>
                 {vms.map(v => (
@@ -217,8 +217,8 @@ export function AttachDialog({ device, onClose, onDone }: { device: GpuReportDev
                     <Radio size='small' checked={picked === v.vmid} onChange={() => setPicked(v.vmid)} slotProps={{ input: { 'aria-label': v.name } }} />
                     <GuestGlyph status={v.status} dotBorder={theme.palette.background.paper} />
                     <Typography variant='body2' sx={{ fontWeight: 600 }}>{v.name}</Typography>
-                    <Typography variant='caption' color='text.secondary'>#{v.vmid}</Typography>
-                    {v.status === 'running' && <Typography variant='caption' color='warning.main' sx={{ ml: 'auto' }}>{t('runningHint')}</Typography>}
+                    <Typography variant='caption' sx={{ color: 'text.secondary' }}>#{v.vmid}</Typography>
+                    {v.status === 'running' && <Typography variant='caption' sx={{ color: 'warning.main', ml: 'auto' }}>{t('runningHint')}</Typography>}
                   </Box>
                 ))}
               </Box>
@@ -361,7 +361,7 @@ export function MoveDialog({ vm, report, onClose, onDone }: { vm: MoveVm | null;
                   <Radio size='small' checked={target === tg.node} onChange={() => setTarget(tg.node)} slotProps={{ input: { 'aria-label': tg.node } }} />
                   <i className='ri-server-line' style={{ fontSize: '0.9286rem', opacity: 0.8 }} />
                   <Typography variant='body2' sx={{ fontWeight: 600 }}>{tg.node}</Typography>
-                  <Typography variant='caption' color='text.secondary'>{t('moveFree', { count: tg.freeGpus, models: tg.models.join(', ') })}</Typography>
+                  <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('moveFree', { count: tg.freeGpus, models: tg.models.join(', ') })}</Typography>
                 </Box>
               ))}
             </Box>

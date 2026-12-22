@@ -728,7 +728,7 @@ export default function ProtectionTab({
               placeholder={t('siteRecovery.protection.searchPlaceholder')}
               size='small'
               sx={{ flex: 1, minWidth: 200 }}
-              InputProps={{ startAdornment: <InputAdornment position='start'><i className='ri-search-line' style={{ opacity: 0.5 }} /></InputAdornment> }}
+              slotProps={{ input: { startAdornment: <InputAdornment position='start'><i className='ri-search-line' style={{ opacity: 0.5 }} /></InputAdornment> } }}
             />
             <Select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(0) }} size='small' sx={{ minWidth: 140 }}>
               <MenuItem value='all'>{t('siteRecovery.status.all')}</MenuItem>
@@ -813,7 +813,7 @@ export default function ProtectionTab({
         onClose={closeDrawer}
         fullWidth
         maxWidth='lg'
-        PaperProps={{
+        slotProps={{ paper: {
           sx: {
             m: { xs: 0, sm: 4 },
             width: { xs: '100%', sm: 'auto' },
@@ -822,7 +822,7 @@ export default function ProtectionTab({
             maxHeight: { sm: '90vh' },
             borderRadius: { xs: 0, sm: 1 }
           }
-        }}
+        } }}
       >
         {!selected ? (
           <Box sx={{ p: 2.5 }}>

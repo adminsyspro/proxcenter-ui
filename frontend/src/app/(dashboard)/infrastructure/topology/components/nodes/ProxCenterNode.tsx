@@ -55,21 +55,21 @@ function ProxCenterNodeComponent({ data }: NodeProps) {
       <LogoIcon size={44} accentColor={primaryColor} />
 
       <Box sx={{ flex: 1 }}>
-        <Typography variant='body1' fontWeight={800} sx={{ fontSize: '1rem' }}>
+        <Typography variant='body1' sx={{ fontWeight: 800, fontSize: '1rem' }}>
           {d.label}
         </Typography>
         <Box sx={{ display: 'flex', gap: 2, mt: 0.5 }}>
-          <Typography variant='caption' color='text.secondary' sx={{ fontSize: '0.7rem' }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
             {d.clusterCount} clusters
           </Typography>
-          <Typography variant='caption' color='text.secondary' sx={{ fontSize: '0.7rem' }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
             {d.totalNodes} nodes
           </Typography>
-          <Typography variant='caption' color='text.secondary' sx={{ fontSize: '0.7rem' }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
             {d.totalVms} VMs
           </Typography>
           {(d.pbsCount ?? 0) > 0 && (
-            <Typography variant='caption' color='text.secondary' sx={{ fontSize: '0.7rem' }}>
+            <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
               {d.pbsCount} PBS
             </Typography>
           )}

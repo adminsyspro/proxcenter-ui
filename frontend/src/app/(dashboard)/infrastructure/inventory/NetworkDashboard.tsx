@@ -94,11 +94,11 @@ function KpiCard({ label, value, icon }: { label: string; value: number | string
       }}
     >
       <CardContent sx={{ py: 1.5, px: 2, '&:last-child': { pb: 1.5 } }}>
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
           <i className={icon} style={{ fontSize: 16, opacity: 0.55, color: theme.palette.primary.main }} />
           <Typography variant="caption" sx={{ opacity: 0.6 }}>{label}</Typography>
         </Stack>
-        <Typography variant="h5" fontWeight={700}>{value}</Typography>
+        <Typography variant="h5" sx={{ fontWeight: 700 }}>{value}</Typography>
       </CardContent>
     </Card>
   )
@@ -152,7 +152,7 @@ function NetworkKpi({
       }}
     >
       <CardContent sx={{ py: 1.75, px: 2, '&:last-child': { pb: 1.75 } }}>
-        <Stack direction="row" alignItems="center" spacing={1.5}>
+        <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1.5}>
           <Box sx={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
             <svg aria-hidden="true" width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
               <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={alpha(accent, 0.15)} strokeWidth={strokeWidth} />
@@ -202,7 +202,7 @@ function VlanVmsList({ vlans, aliases, nodeStatus, onOpen }: Readonly<{
   return (
     <Card variant="outlined" sx={{ mb: 3, borderRadius: 2, border: `1px solid ${alpha(theme.palette.divider, 0.8)}` }}>
       <CardContent sx={{ pb: '16px !important' }}>
-        <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
           <i className="ri-git-branch-line" style={{ opacity: 0.6 }} />
           VMs by VLAN
           <Chip label={vlans.length} size="small" sx={{ height: 20, fontSize: 11, ml: 0.5, bgcolor: alpha(theme.palette.primary.main, 0.1) }} />
@@ -385,7 +385,7 @@ export default function NetworkDashboard({ connectionIds, connectionNames, hosts
   return (
     <Box>
       {/* Header */}
-      <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 3 }}>
+      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 3 }}>
         <Box
           sx={{
             width: 36, height: 36, borderRadius: 1.5,
@@ -396,7 +396,7 @@ export default function NetworkDashboard({ connectionIds, connectionNames, hosts
           <i className="ri-router-fill" style={{ fontSize: 20, color: theme.palette.primary.main }} />
         </Box>
         <Box>
-          <Typography variant="h6" fontWeight={700} lineHeight={1.2}>Network Overview</Typography>
+          <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.2 }}>Network Overview</Typography>
           <Typography variant="caption" sx={{ opacity: 0.55 }}>Bridges, VLANs and VM network assignments</Typography>
         </Box>
       </Stack>
@@ -458,7 +458,7 @@ export default function NetworkDashboard({ connectionIds, connectionNames, hosts
       {chartData.length > 0 && (
         <Card variant="outlined" sx={{ mb: 3, borderRadius: 2, border: `1px solid ${alpha(theme.palette.divider, 0.8)}` }}>
           <CardContent sx={{ pb: '16px !important' }}>
-            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
               <i className="ri-bar-chart-2-line" style={{ opacity: 0.6 }} />
               VLAN Distribution (top {chartData.length})
             </Typography>
@@ -493,7 +493,7 @@ export default function NetworkDashboard({ connectionIds, connectionNames, hosts
         <Card variant="outlined" sx={{ borderRadius: 2, mb: 2 }}>
           <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
             <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-              <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1 }}>
                 <i className="ri-git-branch-line" style={{ fontSize: 18, opacity: 0.7 }} />
                 SDN VNets ({summary.totalVnets})
               </Typography>
@@ -521,10 +521,10 @@ export default function NetworkDashboard({ connectionIds, connectionNames, hosts
                           sx={{ cursor: 'pointer', '& > td': open ? { borderBottom: 0 } : undefined }}
                         >
                           <TableCell>
-                            <Stack direction="row" alignItems="center" spacing={0.75}>
+                            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}>
                               <RowChevron open={open} visible={guests.length > 0} />
                               <i className="ri-git-branch-line" style={{ fontSize: 14, color: theme.palette.primary.main, opacity: 0.7 }} />
-                              <Typography variant="body2" fontWeight={600} sx={{ fontSize: 12 }}>{name}</Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 12 }}>{name}</Typography>
                             </Stack>
                           </TableCell>
                           <TableCell><Typography variant="body2" sx={{ fontSize: 12, opacity: 0.7 }}>{vnet.zone || '—'}{vnet.zoneType ? ` (${vnet.zoneType})` : ''}</Typography></TableCell>
@@ -556,7 +556,7 @@ export default function NetworkDashboard({ connectionIds, connectionNames, hosts
       {isFullClusterView && (
         <Card variant="outlined" sx={{ borderRadius: 2, border: `1px solid ${alpha(theme.palette.divider, 0.8)}` }}>
           <CardContent sx={{ pb: '16px !important' }}>
-            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
               <i className="ri-node-tree" style={{ opacity: 0.6 }} />
               Bridges
               <Chip label={summary.bridgeBreakdown.length} size="small" sx={{ height: 20, fontSize: 11, ml: 0.5, bgcolor: alpha(theme.palette.primary.main, 0.1) }} />
@@ -597,14 +597,14 @@ export default function NetworkDashboard({ connectionIds, connectionNames, hosts
                             }}
                           >
                             <TableCell sx={{ py: 1 }}>
-                              <Stack direction="row" alignItems="center" spacing={0.75}>
+                              <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}>
                                 <RowChevron open={open} visible={expandable} />
                                 <i className="ri-share-line" style={{ fontSize: 14, color: theme.palette.primary.main, opacity: 0.7 }} />
-                                <Typography variant="body2" fontWeight={600} sx={{ fontSize: 12 }}>{name}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 12 }}>{name}</Typography>
                               </Stack>
                             </TableCell>
                             <TableCell sx={{ py: 1 }}>
-                              <Stack direction="row" alignItems="center" spacing={0.75}>
+                              <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}>
                                 <NodeGlyph status={nodeStatus(bridge.connId, bridge.node)} dark={isDark} dotBorder={dotBorder} />
                                 <Typography variant="body2" sx={{ fontSize: 12 }}>{bridge.node}</Typography>
                               </Stack>

@@ -41,7 +41,7 @@ export function PlacementTable({ rows, hosts, edited, onHostChange, onAuto, shar
           {t('autoPlace')}
         </Button>
       </Box>
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: -1 }}>{t('placementHelp')}</Typography>
+      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: -1 }}>{t('placementHelp')}</Typography>
       {rows.map(r => (
         <Box key={r.name} sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <Typography variant="body2" noWrap title={r.name} sx={{ width: 220, flexShrink: 0 }}>{r.name}</Typography>

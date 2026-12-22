@@ -131,7 +131,7 @@ export default function HaImageUpdate({ config, onChange }: Props) {
               <Fragment key={row.key}>
                 <Box component='i' className={row.icon} sx={{ fontSize: 18, color: 'text.secondary' }} />
                 <Typography variant='body2' noWrap sx={{ fontWeight: 600 }}>{t(`imageUpdate.${row.key}Label`)}</Typography>
-                <Typography variant='body2' noWrap color='text.secondary'>{t(`imageUpdate.${row.key}`)}</Typography>
+                <Typography variant='body2' noWrap sx={{ color: 'text.secondary' }}>{t(`imageUpdate.${row.key}`)}</Typography>
               </Fragment>
             ))}
           </Box>

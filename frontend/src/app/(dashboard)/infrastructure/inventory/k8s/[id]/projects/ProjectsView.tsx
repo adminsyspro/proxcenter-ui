@@ -77,7 +77,7 @@ export function ProjectsView({ clusterId, state, namespaces, canAdmin, canAssign
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }} data-testid='projects-view'>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Typography variant='body2' color='text.secondary' sx={{ flex: 1 }}>{canAdmin ? t('intro') : t('introMember')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary', flex: 1 }}>{canAdmin ? t('intro') : t('introMember')}</Typography>
         {/* A setting changed once in a while: an icon with its tooltip, not one more labelled button in the bar. */}
         {canAdmin && state.memberExposure && (
           <Tooltip title={t('exposure.button')}>
@@ -93,7 +93,7 @@ export function ProjectsView({ clusterId, state, namespaces, canAdmin, canAssign
       {state.error && <Alert severity='error'>{t('error.load')}</Alert>}
       {!state.error && projects.length === 0 && (
         <Paper variant='outlined' sx={{ p: 3, textAlign: 'center' }}>
-          <Typography variant='body2' color='text.secondary'>{canAdmin ? t('empty') : t('emptyMember')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{canAdmin ? t('empty') : t('emptyMember')}</Typography>
         </Paper>
       )}
       {projects.map(p => (
@@ -109,8 +109,8 @@ export function ProjectsView({ clusterId, state, namespaces, canAdmin, canAssign
                   </Tooltip>
                 )}
               </Box>
-              {p.description && <Typography variant='body2' color='text.secondary'>{p.description}</Typography>}
-              <Typography variant='caption' color='text.secondary' component='div' sx={{ mt: 0.25 }}>
+              {p.description && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{p.description}</Typography>}
+              <Typography variant='caption' component='div' sx={{ color: 'text.secondary', mt: 0.25 }}>
                 {quotaText(t, p)}{p.members !== null ? ` · ${t('memberCount', { count: p.members })}` : ''}
               </Typography>
             </Box>
@@ -131,7 +131,7 @@ export function ProjectsView({ clusterId, state, namespaces, canAdmin, canAssign
             )}
           </Box>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 1.5, alignItems: 'center' }}>
-            {p.namespaces.length === 0 && <Typography variant='caption' color='text.secondary'>{t('noNamespace')}</Typography>}
+            {p.namespaces.length === 0 && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('noNamespace')}</Typography>}
             {p.namespaces.map(ns => (
               <Chip
                 key={ns} size='small' variant='outlined' label={ns}
@@ -163,15 +163,15 @@ export function ProjectsView({ clusterId, state, namespaces, canAdmin, canAssign
           <DialogTitle>{t('addNamespaceTitle', { name: adding.name })}</DialogTitle>
           <DialogContent>
             {free.length === 0 ? (
-              <Typography variant='body2' color='text.secondary'>{t('noFreeNamespace')}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('noFreeNamespace')}</Typography>
             ) : (
               <Select size='small' fullWidth displayEmpty value={pick} onChange={e => setPick(e.target.value)} sx={{ ...SMALL_SELECT_SX, mt: 1 }} inputProps={{ 'aria-label': t('namespace') }}>
                 <MenuItem value='' disabled>{t('namespace')}</MenuItem>
                 {free.map(ns => <MenuItem key={ns} value={ns}>{ns}</MenuItem>)}
               </Select>
             )}
-            <Typography variant='caption' color='text.secondary' component='div' sx={{ mt: 1 }}>{t('addNamespaceHelp')}</Typography>
-            {adding.networkIsolation && <Typography variant='caption' color='text.secondary' component='div' sx={{ mt: 0.5 }}>{t('isolation.addNamespace')}</Typography>}
+            <Typography variant='caption' component='div' sx={{ color: 'text.secondary', mt: 1 }}>{t('addNamespaceHelp')}</Typography>
+            {adding.networkIsolation && <Typography variant='caption' component='div' sx={{ color: 'text.secondary', mt: 0.5 }}>{t('isolation.addNamespace')}</Typography>}
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setAdding(null)} disabled={busy}>{t('cancel')}</Button>

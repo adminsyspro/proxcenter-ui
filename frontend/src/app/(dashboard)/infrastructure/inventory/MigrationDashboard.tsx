@@ -94,7 +94,7 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
     return (
       <Box sx={{ p: 3 }}>
         {/* Header */}
-        <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 3 }}>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 3 }}>
           <Box
             sx={{
               width: 36,
@@ -108,7 +108,7 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
           >
             <i className="ri-exchange-line" style={{ fontSize: 20, color: theme.palette.primary.main }} />
           </Box>
-          <Typography variant="h6" fontWeight={600}>
+          <Typography variant="h6" sx={{ fontWeight: 600 }}>
             Migration Overview
           </Typography>
         </Stack>
@@ -142,7 +142,7 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
           >
             <i className="ri-exchange-line" style={{ fontSize: 28, color: theme.palette.info.main }} />
           </Box>
-          <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 0.5 }}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 0.5 }}>
             No external hypervisors configured
           </Typography>
           <Typography variant="body2" sx={{ opacity: 0.6, maxWidth: 360 }}>
@@ -159,13 +159,13 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
       <Stack direction="row" spacing={2} sx={{ mb: 3 }}>
         <Card variant="outlined" sx={{ flex: 1, borderRadius: 2, bgcolor: alpha(theme.palette.primary.main, 0.04) }}>
           <CardContent sx={{ py: 1.5, px: 2, '&:last-child': { pb: 1.5 } }}>
-            <Stack direction="row" alignItems="center" spacing={1}>
+            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
               <i className="ri-server-line" style={{ fontSize: 18, color: theme.palette.primary.main }} />
               <Typography variant="caption" sx={{ opacity: 0.6 }}>
                 Hypervisors
               </Typography>
             </Stack>
-            <Typography variant="h5" fontWeight={700}>
+            <Typography variant="h5" sx={{ fontWeight: 700 }}>
               {totalHypervisors}
             </Typography>
           </CardContent>
@@ -173,13 +173,13 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
 
         <Card variant="outlined" sx={{ flex: 1, borderRadius: 2, bgcolor: alpha(theme.palette.info.main, 0.04) }}>
           <CardContent sx={{ py: 1.5, px: 2, '&:last-child': { pb: 1.5 } }}>
-            <Stack direction="row" alignItems="center" spacing={1}>
+            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
               <i className="ri-computer-line" style={{ fontSize: 18, color: theme.palette.info.main }} />
               <Typography variant="caption" sx={{ opacity: 0.6 }}>
                 VMs to Migrate
               </Typography>
             </Stack>
-            <Typography variant="h5" fontWeight={700}>
+            <Typography variant="h5" sx={{ fontWeight: 700 }}>
               {totalVms}
             </Typography>
           </CardContent>
@@ -187,13 +187,13 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
 
         <Card variant="outlined" sx={{ flex: 1, borderRadius: 2, bgcolor: alpha(theme.palette.success.main, 0.04) }}>
           <CardContent sx={{ py: 1.5, px: 2, '&:last-child': { pb: 1.5 } }}>
-            <Stack direction="row" alignItems="center" spacing={1}>
+            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
               <i className="ri-play-circle-line" style={{ fontSize: 18, color: theme.palette.success.main }} />
               <Typography variant="caption" sx={{ opacity: 0.6 }}>
                 Running
               </Typography>
             </Stack>
-            <Typography variant="h5" fontWeight={700} color="success.main">
+            <Typography variant="h5" sx={{ fontWeight: 700, color: 'success.main' }}>
               {runningVms}
             </Typography>
           </CardContent>
@@ -201,13 +201,13 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
 
         <Card variant="outlined" sx={{ flex: 1, borderRadius: 2, bgcolor: alpha(theme.palette.warning.main, 0.04) }}>
           <CardContent sx={{ py: 1.5, px: 2, '&:last-child': { pb: 1.5 } }}>
-            <Stack direction="row" alignItems="center" spacing={1}>
+            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
               <i className="ri-stop-circle-line" style={{ fontSize: 18, color: theme.palette.warning.main }} />
               <Typography variant="caption" sx={{ opacity: 0.6 }}>
                 Stopped
               </Typography>
             </Stack>
-            <Typography variant="h5" fontWeight={700} color="warning.main">
+            <Typography variant="h5" sx={{ fontWeight: 700, color: 'warning.main' }}>
               {totalVms - runningVms}
             </Typography>
           </CardContent>
@@ -225,10 +225,10 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
           }}
         >
           <CardContent sx={{ py: 2, px: 2.5 }}>
-            <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 2 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 2 }}>
               Breakdown by Type
             </Typography>
-            <Stack direction="row" alignItems="center" spacing={3}>
+            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={3}>
               {/* Donut */}
               <Box sx={{ width: 120, height: 120, flexShrink: 0 }}>
                 <ChartContainer>
@@ -256,7 +256,7 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
                 {donutData.map((entry, index) => {
                   const typeKey = Object.entries(TYPE_LABELS).find(([, v]) => v === entry.name)?.[0] || ''
                   return (
-                    <Stack key={index} direction="row" alignItems="center" spacing={1}>
+                    <Stack key={index} direction="row" sx={{ alignItems: 'center' }} spacing={1}>
                       {TYPE_LOGOS[typeKey] ? (
                         <img src={TYPE_LOGOS[typeKey]} alt="" width={16} height={16} />
                       ) : (
@@ -278,7 +278,7 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
       )}
 
       {/* Hypervisor list */}
-      <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1.5 }}>
+      <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1.5 }}>
         Hypervisors
       </Typography>
       <Stack spacing={1.5}>
@@ -307,7 +307,7 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
               }}
             >
               <CardContent sx={{ py: 1.5, px: 2, '&:last-child': { pb: 1.5 } }}>
-                <Stack direction="row" alignItems="center" spacing={1.5}>
+                <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1.5}>
                   {/* Type icon */}
                   <Box
                     sx={{
@@ -330,12 +330,11 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
 
                   {/* Name + type chip */}
                   <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.25 }}>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.25 }}>
                       <Typography
                         variant="body2"
-                        fontWeight={600}
                         noWrap
-                        sx={{ maxWidth: 200 }}
+                        sx={{ fontWeight: 600, maxWidth: 200 }}
                       >
                         {h.name}
                       </Typography>
@@ -355,7 +354,7 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
 
                     {/* VM stats */}
                     <Stack direction="row" spacing={1.5}>
-                      <Stack direction="row" alignItems="center" spacing={0.5}>
+                      <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.5}>
                         <i
                           className="ri-stack-line"
                           style={{ fontSize: 12, opacity: 0.5 }}
@@ -368,7 +367,7 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
                       {vms.length > 0 && (
                         <>
                           {running > 0 && (
-                            <Stack direction="row" alignItems="center" spacing={0.5}>
+                            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.5}>
                               <Box
                                 sx={{
                                   width: 6,
@@ -383,7 +382,7 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
                             </Stack>
                           )}
                           {stopped > 0 && (
-                            <Stack direction="row" alignItems="center" spacing={0.5}>
+                            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.5}>
                               <Box
                                 sx={{
                                   width: 6,
@@ -403,7 +402,7 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
                   </Box>
 
                   {/* Migration direction arrow + Proxmox logo */}
-                  <Stack direction="row" alignItems="center" spacing={0.75} sx={{ flexShrink: 0 }}>
+                  <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexShrink: 0 }}>
                     <i className="ri-arrow-right-line" style={{ fontSize: 14, opacity: 0.3 }} />
                     <img src="/images/proxmox-logo.svg" alt="Proxmox" width={16} height={16} style={{ opacity: 0.5 }} />
                   </Stack>
@@ -421,7 +420,7 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
                 {vms.length > 0 && (
                   <Box sx={{ mt: 1, pl: 6.5 }}>
                     {vms.slice(0, 5).map(vm => (
-                      <Stack key={vm.vmid} direction="row" alignItems="center" spacing={0.75} sx={{ py: 0.25 }}>
+                      <Stack key={vm.vmid} direction="row" spacing={0.75} sx={{ alignItems: 'center', py: 0.25 }}>
                         <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: isRunning(vm.status) ? theme.palette.success.main : theme.palette.text.disabled, flexShrink: 0 }} />
                         <Typography variant="caption" noWrap sx={{ opacity: 0.7, maxWidth: 200 }}>{vm.name}</Typography>
                       </Stack>
@@ -440,7 +439,7 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
       {/* Recent Migrations */}
       {recentJobs.length > 0 && (
         <>
-          <Typography variant="subtitle2" fontWeight={600} sx={{ mt: 3, mb: 1.5 }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 600, mt: 3, mb: 1.5 }}>
             Recent Migrations
           </Typography>
           <Stack spacing={1}>
@@ -462,11 +461,11 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
               return (
                 <Card key={job.id} variant="outlined" sx={{ borderRadius: 2, borderColor: isActive ? alpha(statusColor, 0.4) : undefined }}>
                   <CardContent sx={{ py: 1.25, px: 2, '&:last-child': { pb: 1.25 } }}>
-                    <Stack direction="row" alignItems="center" spacing={1.5}>
+                    <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1.5}>
                       <MigrationVmGlyph hostType={externalHypervisors.find(h => h.id === job.sourceConnectionId)?.type} status={job.status} size={18} />
                       <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.25 }}>
-                          <Typography variant="body2" fontWeight={600} noWrap>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.25 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
                             {job.sourceVmName || (job as any).sourceVmId || 'Unknown VM'}
                           </Typography>
                           <i className="ri-arrow-right-line" style={{ fontSize: 12, opacity: 0.3 }} />
@@ -492,7 +491,7 @@ export default function MigrationDashboard({ externalHypervisors, onHostClick }:
                           </Typography>
                         )}
                       </Box>
-                      <Stack alignItems="flex-end" sx={{ flexShrink: 0 }}>
+                      <Stack sx={{ alignItems: 'flex-end', flexShrink: 0 }}>
                         <Chip
                           label={job.status}
                           size="small"

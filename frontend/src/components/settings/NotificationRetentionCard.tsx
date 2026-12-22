@@ -73,11 +73,11 @@ export default function NotificationRetentionCard() {
   return (
     <Card variant='outlined' sx={{ mb: 3 }}>
       <CardContent>
-        <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 0.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 0.5, display: 'flex', alignItems: 'center', gap: 1 }}>
           <i className='ri-history-line' />
           {t('title')}
         </Typography>
-        <Typography variant='body2' color='text.secondary' sx={{ mb: 2 }}>
+        <Typography variant='body2' sx={{ color: 'text.secondary', mb: 2 }}>
           {t('description')}
         </Typography>
 

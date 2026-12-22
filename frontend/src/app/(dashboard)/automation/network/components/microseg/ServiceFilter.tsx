@@ -50,7 +50,7 @@ export default function ServiceFilter({ services, hidden, onHidden }: Props) {
       <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)} slotProps={{ list: { dense: true, 'aria-label': t('button') }, paper: { sx: { maxHeight: 360 } } }}>
         <MenuItem onClick={toggleAll} sx={{ minHeight: 32, gap: 0.5 }}>
           <Checkbox size='small' edge='start' tabIndex={-1} disableRipple checked={off === 0} indeterminate={off > 0 && shown > 0} sx={{ p: 0.5 }} slotProps={{ input: { 'aria-label': t('all') } }} />
-          <Typography variant='body2' fontWeight={600} noWrap>{t('all')}</Typography>
+          <Typography variant='body2' sx={{ fontWeight: 600 }} noWrap>{t('all')}</Typography>
         </MenuItem>
         {services.map(s => (
           <MenuItem key={s.token} onClick={() => toggle(s.token)} sx={{ minHeight: 32, gap: 0.5 }}>

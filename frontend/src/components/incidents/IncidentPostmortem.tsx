@@ -77,7 +77,7 @@ export default function IncidentPostmortem({ view, canManage, run, inReport }: R
       {field(t('postmortem.rootCause'), rootCause, setRootCause, 'root_cause')}
       {field(t('postmortem.impact'), impact, setImpact, 'impact')}
       <Typography variant='subtitle2'>{t('postmortem.actions')}</Typography>
-      {view.actions.length === 0 && <Typography variant='body2' color='text.secondary'>{t('postmortem.noActions')}</Typography>}
+      {view.actions.length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('postmortem.noActions')}</Typography>}
       {view.actions.map(a => (
         <Box key={a.id} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
           <FormControlLabel
@@ -123,7 +123,7 @@ export default function IncidentPostmortem({ view, canManage, run, inReport }: R
         <Alert severity='info' icon={<i className='ri-file-chart-line' aria-hidden='true' />}>{t('postmortem.slaNotice')}</Alert>
       )}
       {closed && view.postmortem_by && (
-        <Typography variant='caption' color='text.secondary'>{t('postmortem.validatedBy', { by: view.postmortem_by })}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('postmortem.validatedBy', { by: view.postmortem_by })}</Typography>
       )}
       {canManage && closed && (
         <Box>
@@ -136,7 +136,7 @@ export default function IncidentPostmortem({ view, canManage, run, inReport }: R
             {t('postmortem.validate')}
           </Button>
           {blocker && (
-            <Typography id='postmortem-blocker' variant='caption' color='text.secondary' sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: 1, minWidth: 200 }}>
+            <Typography id='postmortem-blocker' variant='caption' sx={{ color: 'text.secondary', display: 'flex', alignItems: 'center', gap: 1, flex: 1, minWidth: 200 }}>
               <i className='ri-information-line' aria-hidden='true' />
               {blocker}
             </Typography>

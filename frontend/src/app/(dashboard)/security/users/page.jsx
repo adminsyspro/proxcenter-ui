@@ -639,7 +639,7 @@ return
           required={!isEdit}
           disabled={passwordLocked}
           helperText={passwordHelper}
-          InputProps={{
+          slotProps={{ input: {
             endAdornment: passwordLocked ? undefined : (
               <InputAdornment position='end'>
                 <IconButton size='small' onClick={() => setShowPassword(!showPassword)}>
@@ -647,7 +647,7 @@ return
                 </IconButton>
               </InputAdornment>
             ),
-          }}
+          } }}
         />
 
         {showEmergencyAccess && (
@@ -908,12 +908,12 @@ return
             getOptionLabel={option => option.name}
             isOptionEqualToValue={(option, value) => option.id === value.id}
             disabled={tenantPickerDisabled}
-            renderTags={(value, getTagProps) =>
+            renderValue={(value, getItemProps) =>
               value.map((option, index) => (
                 <Chip
                   size='small'
                   label={option.name}
-                  {...getTagProps({ index })}
+                  {...getItemProps({ index })}
                   key={option.id}
                 />
               ))

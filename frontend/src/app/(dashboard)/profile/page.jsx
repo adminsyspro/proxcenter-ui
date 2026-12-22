@@ -223,7 +223,7 @@ return
       </Card>
 
       {/* Section: Account */}
-      <Typography variant='overline' color='text.secondary' sx={{ mt: 1, display: 'block' }}>
+      <Typography variant='overline' sx={{ color: 'text.secondary', mt: 1, display: 'block' }}>
         {t('profile.sectionAccount')}
       </Typography>
 
@@ -286,7 +286,7 @@ return
                   value={newPassword}
                   onChange={e => setNewPassword(e.target.value)}
                   size='small'
-                  InputProps={{
+                  slotProps={{ input: {
                     endAdornment: (
                       <InputAdornment position='end'>
                         <IconButton size='small' onClick={() => setShowNewPassword(!showNewPassword)}>
@@ -294,7 +294,7 @@ return
                         </IconButton>
                       </InputAdornment>
                     ),
-                  }}
+                  } }}
                 />
                 <TextField
                   fullWidth
@@ -335,7 +335,7 @@ return
       </Box>
 
       {/* Section: Security */}
-      <Typography variant='overline' color='text.secondary' sx={{ mt: 1, display: 'block' }}>
+      <Typography variant='overline' sx={{ color: 'text.secondary', mt: 1, display: 'block' }}>
         {t('profile.sectionSecurity')}
       </Typography>
 

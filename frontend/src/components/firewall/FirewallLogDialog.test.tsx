@@ -48,9 +48,7 @@ const bodyRows = () => screen.getAllByRole('row').filter(r => r.closest('tbody')
 
 /** Opens a TextField select by its label and picks an option. */
 function pick(label: string, option: string) {
-  const control = screen.getAllByText(label).find(el => el.tagName === 'LABEL')!.parentElement!
-
-  fireEvent.mouseDown(within(control).getByRole('combobox'))
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: label }))
   fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: option }))
 }
 

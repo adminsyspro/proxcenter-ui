@@ -204,7 +204,7 @@ function VgpuCard({
         </Box>
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Typography variant='subtitle1' sx={{ fontWeight: 700, lineHeight: 1.2 }}>{shortModel(device)}</Typography>
-          <Typography variant='caption' color='text.secondary' noWrap sx={{ display: 'block' }}>
+          <Typography variant='caption' noWrap sx={{ color: 'text.secondary', display: 'block' }}>
             {device.connectionName} · {device.node} · {device.id}
           </Typography>
         </Box>
@@ -247,7 +247,7 @@ function VgpuCard({
         />
       </Box>
       {!physical && (
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block', px: 2, mt: -0.5, mb: 1.5 }}>{t('physicalUnread')}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', px: 2, mt: -0.5, mb: 1.5 }}>{t('physicalUnread')}</Typography>
       )}
 
       {passthrough.length > 0 && (
@@ -260,19 +260,19 @@ function VgpuCard({
         {vgpuRows.length > 0 && (
           <Box sx={{ display: { xs: 'none', md: 'grid' }, gridTemplateColumns: ROW_COLUMNS, gap: 1.5, px: 2, py: 0.75, borderBottom: 1, borderColor: 'divider' }}>
             {[t('colVm'), t('colProfile'), t('colMemory')].map(h => (
-              <Typography key={h} variant='caption' color='text.secondary' sx={{ fontWeight: 600 }}>{h}</Typography>
+              <Typography key={h} variant='caption' sx={{ color: 'text.secondary', fontWeight: 600 }}>{h}</Typography>
             ))}
             <Tooltip title={t('colShareHint')} disableInteractive>
-              <Typography variant='caption' color='text.secondary' sx={{ fontWeight: 600, cursor: 'help', display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <Typography variant='caption' sx={{ color: 'text.secondary', fontWeight: 600, cursor: 'help', display: 'flex', alignItems: 'center', gap: 0.5 }}>
                 {t('colShare')} <i className='ri-information-line' aria-hidden />
               </Typography>
             </Tooltip>
-            <Typography variant='caption' color='text.secondary' sx={{ fontWeight: 600 }}>{t('colLicense')}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary', fontWeight: 600 }}>{t('colLicense')}</Typography>
             <span />
           </Box>
         )}
         {vgpuRows.length === 0 && (
-          <Typography variant='body2' color='text.secondary' sx={{ px: 2, py: 1.5 }}>{t('empty')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary', px: 2, py: 1.5 }}>{t('empty')}</Typography>
         )}
         {vgpuRows.map(a => {
           const v = a.vmid ? live.get(a.vmid) : undefined
@@ -289,18 +289,18 @@ function VgpuCard({
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
                 <GuestGlyph status={a.vmStatus} dotBorder={theme.palette.background.paper} />
                 <Typography variant='body2' sx={{ fontWeight: 600 }} noWrap>{a.vmName}</Typography>
-                <Typography variant='caption' color='text.secondary'>#{a.vmid}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>#{a.vmid}</Typography>
               </Box>
               <Typography variant='body2' noWrap>
                 {name.replace(/^.*-/, '')}
-                {size ? <Typography component='span' variant='caption' color='text.secondary'> · {gib(size)} {unit}</Typography> : null}
+                {size ? <Typography component='span' variant='caption' sx={{ color: 'text.secondary' }}> · {gib(size)} {unit}</Typography> : null}
               </Typography>
               {v ? (
                 <GaugeCell pct={v.fbTotal ? (v.fbUsed / v.fbTotal) * 100 : 0} text={`${gib(v.fbUsed)} / ${gib(v.fbTotal)} ${unit}`} label={t('memoryUsed', { used: gib(v.fbUsed), total: gib(v.fbTotal) })} />
               ) : (
-                <Typography variant='caption' color='text.secondary' noWrap>{a.vmStatus === 'running' ? t('notRead') : t('stopped')}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }} noWrap>{a.vmStatus === 'running' ? t('notRead') : t('stopped')}</Typography>
               )}
-              {v ? <GaugeCell pct={v.util} text={`${Math.round(v.util)} %`} label={t('colShare')} /> : <Typography variant='caption' color='text.secondary'>-</Typography>}
+              {v ? <GaugeCell pct={v.util} text={`${Math.round(v.util)} %`} label={t('colShare')} /> : <Typography variant='caption' sx={{ color: 'text.secondary' }}>-</Typography>}
               <Box>
                 {v && (
                   <Chip
@@ -334,7 +334,7 @@ function VgpuCard({
           )
         })}
         {hiddenVgpus > 0 && (
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block', px: 2, py: 1 }}>{t('hidden', { count: hiddenVgpus })}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', px: 2, py: 1 }}>{t('hidden', { count: hiddenVgpus })}</Typography>
         )}
       </Box>
 

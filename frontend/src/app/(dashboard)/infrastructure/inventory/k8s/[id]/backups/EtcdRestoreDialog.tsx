@@ -62,7 +62,7 @@ export function EtcdRestoreDialog({ clusterId, clusterName, snapshot, mode = 'in
       <DialogContent dividers sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
         <Box>
           <Typography variant='body2' sx={{ fontWeight: 600 }}>{snapshot.name}</Typography>
-          <Typography variant='caption' color='text.secondary'>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>
             {snapshot.node ? t('from', { date: when, node: snapshot.node, location: t(`location.${snapshot.location}`) }) : t('fromNoNode', { date: when, location: t(`location.${snapshot.location}`) })}
           </Typography>
         </Box>

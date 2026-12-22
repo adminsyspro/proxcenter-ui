@@ -56,7 +56,7 @@ function GroupHeader({ group, color, collapsed, onToggle }: { group: Observation
         >
           <i aria-hidden className={collapsed ? 'ri-arrow-right-s-line' : 'ri-arrow-down-s-line'} style={{ fontSize: 18 }} />
           <Box component='span' aria-hidden data-group-dot={color} sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: color, flexShrink: 0 }} />
-          <Typography component='span' noWrap variant='body2' fontWeight={600} sx={{ minWidth: 0 }}>
+          <Typography component='span' noWrap variant='body2' sx={{ fontWeight: 600, minWidth: 0 }}>
             {t('group', { zone: group.name, count: group.rows.length, hits: group.hits })}
           </Typography>
         </ButtonBase>
@@ -143,7 +143,7 @@ export default function ObservationTable({ rows, zones, guestName, gatewayName, 
         </Table>
       </TableContainer>
       {nextFlow !== undefined && (
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 1 }}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>
           {t('groupsContinue', { zone: nameOf(destinationKey(nextFlow), nextFlow) })}
         </Typography>
       )}

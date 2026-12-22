@@ -291,7 +291,7 @@ describe('CephCockpit', () => {
     const [query, rule] = Object.entries(TAB_ICONS_WHEN_NARROW)[0]
 
     expect(query).toBe(`@container ${TABBAR_CONTAINER} (max-width: ${TAB_ICONS_MIN_BAR_PX - 0.02}px)`)
-    expect(rule).toEqual({ '& .MuiTab-iconWrapper': { display: 'none' } })
+    expect(rule).toEqual({ '& .MuiTab-icon': { display: 'none' } })
     // The old rule tied to the screen width is gone.
     const css = Array.from(document.querySelectorAll('style')).map(n => n.textContent ?? '').join('')
 

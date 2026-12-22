@@ -134,7 +134,7 @@ function SectionHeader({ icon, title }: { icon: string; title: string }) {
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2, mt: 1 }}>
       <i className={icon} style={{ fontSize: 18, opacity: 0.7 }} />
-      <Typography variant="subtitle2" fontWeight={700} sx={{ opacity: 0.9 }}>
+      <Typography variant="subtitle2" sx={{ fontWeight: 700, opacity: 0.9 }}>
         {title}
       </Typography>
     </Box>
@@ -212,7 +212,7 @@ function SliderWithInput({
   return (
     <Box sx={{ mb: 3 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-        <Typography variant="body2" fontWeight={600}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>
           {label}
         </Typography>
         <TextField
@@ -222,11 +222,10 @@ function SliderWithInput({
           onChange={handleInputChange}
           onBlur={() => commit(raw)}
           disabled={disabled}
-          InputProps={{
+          slotProps={{ input: {
             endAdornment: unit ? <InputAdornment position="end">{unit}</InputAdornment> : undefined,
-          }}
+          }, htmlInput: { min, max, step } }}
           sx={{ width: unit ? 170 : 120 }}
-          inputProps={{ min, max, step }}
         />
       </Box>
       <Slider
@@ -246,7 +245,7 @@ function SliderWithInput({
         valueLabelFormat={(v) => `${v}${unit}`}
       />
       {helperText && (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
           {helperText}
         </Typography>
       )}
@@ -516,18 +515,18 @@ return
       onClose={onClose}
       maxWidth="md"
       fullWidth
-      PaperProps={{
+      slotProps={{ paper: {
         sx: { borderRadius: 3, maxHeight: '90vh' }
-      }}
+      } }}
     >
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 2, pb: 1 }}>
         <i className="ri-settings-3-line" style={{ fontSize: 24 }} />
         <Box sx={{ flex: 1 }}>
-          <Typography variant="h6" fontWeight={700}>
+          <Typography variant="h6" sx={{ fontWeight: 700 }}>
             Configuration {type === 'lxc' ? 'LXC' : 'VM'} {vmid}
           </Typography>
           {vmName && (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
               {vmName}
             </Typography>
           )}
@@ -660,10 +659,10 @@ return
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, p: 2, bgcolor: 'action.hover', borderRadius: 2 }}>
                   <i className="ri-cpu-line" style={{ fontSize: 24, opacity: 0.7 }} />
                   <Box>
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
                       {t('vmConfig.totalVcpus', { count: (config.cores || 1) * (config.sockets || 1) })}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                       {t('vmConfig.coresSocketsSummary', { cores: config.cores || 1, sockets: config.sockets || 1 })}
                     </Typography>
                   </Box>
@@ -797,10 +796,10 @@ return
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                         <i className="ri-hard-drive-2-line" style={{ fontSize: 20, opacity: 0.7 }} />
                         <Box sx={{ flex: 1 }}>
-                          <Typography variant="body2" fontWeight={600}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {key.toUpperCase()}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary" sx={{ wordBreak: 'break-all' }}>
+                          <Typography variant="caption" sx={{ color: 'text.secondary', wordBreak: 'break-all' }}>
                             {String(value).substring(0, 100)}...
                           </Typography>
                         </Box>
@@ -827,7 +826,7 @@ return
                   >
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
                       <i className="ri-ethernet-line" style={{ fontSize: 20 }} />
-                      <Typography variant="subtitle2" fontWeight={700}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                         {net.id.toUpperCase()}
                       </Typography>
                       <Chip label={net.model} size="small" variant="outlined" />
@@ -881,7 +880,7 @@ return
                             setNetworks(newNets)
                           }}
                           sx={{ width: 100 }}
-                          inputProps={{ min: 1, max: 4094 }}
+                          slotProps={{ htmlInput: { min: 1, max: 4094 } }}
                         />
                         
                         <TextField
@@ -896,9 +895,9 @@ return
                             setNetworks(newNets)
                           }}
                           sx={{ width: 120 }}
-                          InputProps={{
+                          slotProps={{ input: {
                             endAdornment: <InputAdornment position="end">MB/s</InputAdornment>,
-                          }}
+                          } }}
                         />
                       </Box>
                       
@@ -1018,7 +1017,7 @@ return
                   }
                   label={t('vmConfig.enableQemuAgent')}
                 />
-                <Typography variant="caption" color="text.secondary" sx={{ mt: -2 }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', mt: -2 }}>
                   {t('vmConfig.qemuAgentHelper')}
                 </Typography>
                 

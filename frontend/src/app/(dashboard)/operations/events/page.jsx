@@ -447,13 +447,13 @@ return { total, errors, warnings, running }
               value={q}
               onChange={e => setQ(e.target.value)}
               sx={{ minWidth: 200 }}
-              InputProps={{
+              slotProps={{ input: {
                 startAdornment: (
                   <InputAdornment position='start'>
                     <i className='ri-search-line' />
                   </InputAdornment>
                 )
-              }}
+              } }}
             />
 
             <FormControl size='small' sx={{ minWidth: 120 }}>

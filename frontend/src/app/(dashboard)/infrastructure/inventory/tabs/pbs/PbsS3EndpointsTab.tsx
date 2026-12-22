@@ -84,7 +84,7 @@ export default function PbsS3EndpointsTab({ pbsId }: PbsS3EndpointsTabProps) {
       <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
         <Card variant="outlined">
           <CardContent>
-            <Stack direction="row" spacing={2} alignItems="center">
+            <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
               <i className="ri-information-line" style={{ fontSize: 32, opacity: 0.7 }} />
               <Box>
                 <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
@@ -110,7 +110,7 @@ export default function PbsS3EndpointsTab({ pbsId }: PbsS3EndpointsTabProps) {
           flexWrap: 'wrap',
         }}
       >
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Button
             variant="outlined"
             size="small"

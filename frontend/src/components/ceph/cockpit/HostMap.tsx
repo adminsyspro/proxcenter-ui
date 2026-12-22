@@ -258,7 +258,7 @@ function OsdRow({ osd, ratios, ownFlags, issues, onOpen }: {
           {ownFlags.map(f => <Tag key={f} tone='info'>{f}</Tag>)}
           {issues.slice(0, 1).map(i => <Tag key={i.code} tone={i.severity}>{i.code}</Tag>)}
         </Box>
-        <Typography component='div' variant='caption' color='text.secondary' noWrap sx={{ ...TABULAR, display: 'block', mt: 0.25 }}>
+        <Typography component='div' variant='caption' noWrap sx={{ color: 'text.secondary', ...TABULAR, display: 'block', mt: 0.25 }}>
           <Box component='span' sx={cell.down ? { color: 'error.main', fontWeight: 600 } : undefined}>
             {cell.down ? t('overview.hostMap.down') : t('overview.hostMap.up')}
           </Box>
@@ -432,7 +432,7 @@ function DenseLegend({ ratios }: { ratios: Ratios }) {
       {items.map(i => (
         <Box key={i.key} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.625 }}>
           {i.swatch}
-          <Typography component='span' variant='caption' color='text.secondary' sx={TABULAR}>{i.label}</Typography>
+          <Typography component='span' variant='caption' sx={{ color: 'text.secondary', ...TABULAR }}>{i.label}</Typography>
         </Box>
       ))}
     </Box>
@@ -452,7 +452,7 @@ function SummaryBadge({ host, ratios }: { host: HostGroup; ratios: Ratios }) {
   return (
     <Box data-testid='host-summary' sx={{ flex: 'none', minWidth: 72, textAlign: 'right' }}>
       {s.tone === 'ok' ? (
-        <Typography component='span' variant='caption' color='text.secondary' sx={TABULAR}>{text}</Typography>
+        <Typography component='span' variant='caption' sx={{ color: 'text.secondary', ...TABULAR }}>{text}</Typography>
       ) : (
         <Tag tone={s.tone === 'nearfull' ? 'warning' : 'error'}>{text}</Tag>
       )}
@@ -497,7 +497,7 @@ function DenseMap({ inventory, hosts, ratios, hostFlags, osdFlags, issues, onOpe
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flex: `0 1 ${nameWidth}px`, minWidth: 0, overflow: 'hidden' }}>
               <HostGlyph host={host.name} inventory={inventory} />
               <Typography component='span' title={host.name} sx={{ fontSize: 13, fontWeight: 700, minWidth: 0, flex: '0 4 auto' }} noWrap>{host.name}</Typography>
-              <Typography component='span' variant='caption' color='text.secondary' sx={{ ...TABULAR, flex: 'none' }}>
+              <Typography component='span' variant='caption' sx={{ color: 'text.secondary', ...TABULAR, flex: 'none' }}>
                 {t('overview.hostMap.osdCount', { count: host.osds.length })}
               </Typography>
               <Box data-testid='host-tags' sx={{ display: 'flex', gap: 0.5, flex: '0 1 auto', minWidth: 0, overflow: 'hidden' }}>
@@ -591,9 +591,9 @@ export default function HostMap({ inventory, ratios, onOpenOsd, hostFlags = EMPT
         action={header}
       >
         {allHosts.length === 0 ? (
-          <Typography variant='body2' color='text.secondary'>{t('overview.hostMap.empty')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('overview.hostMap.empty')}</Typography>
         ) : hosts.length === 0 ? (
-          <Typography variant='body2' color='text.secondary' data-testid='host-map-no-problem'>{t('overview.hostMap.noProblemHost')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }} data-testid='host-map-no-problem'>{t('overview.hostMap.noProblemHost')}</Typography>
         ) : mode === 'cards' ? (
           <CardsMap {...body} />
         ) : (

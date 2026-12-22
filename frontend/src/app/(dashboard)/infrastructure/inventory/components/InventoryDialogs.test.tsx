@@ -1389,7 +1389,7 @@ describe('migration dialog options', () => {
     )
     fireEvent.click(screen.getByText('harness-open-single'))
     const panel = await screen.findByTestId('mig-warm-prereqs')
-    expect(panel.className).toContain('MuiAlert-standardSuccess')
+    expect(panel.className).toContain('MuiAlert-colorSuccess')
     expect(within(panel).getByText(/is ready for warm migration/)).toBeTruthy()
     expect(within(panel).getByTestId('mig-warm-prereq-runtime').textContent).toContain('OpenVDDK 0.7.5 found')
     expect(within(panel).getByTestId('mig-convert-guest-ready').textContent).toContain('ready')

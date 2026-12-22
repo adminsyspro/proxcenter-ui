@@ -224,7 +224,7 @@ export default function FrameworksTab() {
                               </Box>
                             </Tooltip>
                           </Box>
-                          <Typography variant="caption" display="block" color="text.secondary">
+                          <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary' }}>
                             {def.version}
                             {def.baselineLabel ? ` . ${def.baselineLabel}` : ''}
                           </Typography>
@@ -285,9 +285,7 @@ export default function FrameworksTab() {
                             {/* Legend */}
                             <Typography
                               variant="caption"
-                              display="block"
-                              color="text.secondary"
-                              sx={{ mt: 0.5 }}
+                              sx={{ display: 'block', color: 'text.secondary', mt: 0.5 }}
                             >
                               {segments[0].count} {t('satisfiedShort')}
                               {' . '}
@@ -311,10 +309,9 @@ export default function FrameworksTab() {
                       {/* Context: visible clamped to 3 lines */}
                       <Typography
                         variant="caption"
-                        display="block"
-                        color="text.secondary"
                         data-testid={`context-${a.frameworkId}`}
                         sx={{
+                          color: 'text.secondary',
                           display: '-webkit-box',
                           WebkitLineClamp: 3,
                           WebkitBoxOrient: 'vertical',
@@ -328,7 +325,7 @@ export default function FrameworksTab() {
                       {/* Footer: source link + download */}
                       <Box>
                         {def.sourceUrl && (
-                          <Typography variant="caption" display="block" sx={{ mb: 0.75 }}>
+                          <Typography variant="caption" sx={{ display: 'block', mb: 0.75 }}>
                             <Link href={def.sourceUrl} target="_blank" rel="noopener noreferrer">
                               {t('sourceLink')}
                             </Link>

@@ -108,10 +108,10 @@ export default function AvailabilitySettingsTab() {
   return (
     <Stack spacing={3}>
       <Box>
-        <Typography variant='h5' fontWeight={600}>
+        <Typography variant='h5' sx={{ fontWeight: 600 }}>
           {t('title')}
         </Typography>
-        <Typography variant='body2' color='text.secondary'>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>
           {t('description')}
         </Typography>
       </Box>

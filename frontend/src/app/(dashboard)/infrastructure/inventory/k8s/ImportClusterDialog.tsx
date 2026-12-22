@@ -200,7 +200,7 @@ export default function ImportClusterDialog({ open, onClose, onImported, replace
             fullWidth
           />
 
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <Button
               variant="outlined"
               size="small"
@@ -260,7 +260,7 @@ export default function ImportClusterDialog({ open, onClose, onImported, replace
 
           {preview?.apiServerUrl && (
             <Box>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                 {preview.apiServerUrl}
               </Typography>
               {connectivity?.state && (

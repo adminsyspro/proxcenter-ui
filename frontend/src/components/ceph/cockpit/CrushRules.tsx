@@ -120,7 +120,7 @@ export default function CrushRules({ rules, buckets, pools, onPool }: {
               <Tag>{t(`crush.rules.type.${rule.type}`)}</Tag>
               {deviceClass && <Tag>{t('crush.rules.class', { class: deviceClass })}</Tag>}
               <Box component='span' sx={{ flex: 1 }} />
-              <Typography component='span' variant='caption' color='text.secondary' sx={{ display: 'inline-flex', alignItems: 'center', columnGap: 1, flexWrap: 'wrap' }}>
+              <Typography component='span' variant='caption' sx={{ color: 'text.secondary', display: 'inline-flex', alignItems: 'center', columnGap: 1, flexWrap: 'wrap' }}>
                 {t('crush.rules.pools')}
                 {used.length === 0 ? t('crush.rules.noPool') : used.map(p => (
                   <ButtonBase

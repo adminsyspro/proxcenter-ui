@@ -48,7 +48,7 @@ function ExternalNodeCard({ node, onDetailRef }: { node: K8sTopologyK8sNode; onD
             {node.name}
           </Typography>
         </Box>
-        <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.75rem' }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
           {[node.version, node.internalIP].filter(Boolean).join(' · ')}
         </Typography>
       </CardActionArea>

@@ -64,7 +64,7 @@ export default function RemoveClusterStorageDialog({ target, onClose, onRemoved 
         {refusal?.kind === 'in-use' && (
           <Alert severity='error' sx={{ mt: 2 }}>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-              <Typography variant='body2' fontWeight={600}>{t('storage.clusterStorage.inUse', { storage: target.storage })}</Typography>
+              <Typography variant='body2' sx={{ fontWeight: 600 }}>{t('storage.clusterStorage.inUse', { storage: target.storage })}</Typography>
               {line('storage.clusterStorage.inUseGuests', refusal.vmids)}
               {line('storage.clusterStorage.inUseJobs', refusal.backupJobs)}
               {line('storage.clusterStorage.inUseStorages', refusal.storages)}

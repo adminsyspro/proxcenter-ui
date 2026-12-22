@@ -60,7 +60,7 @@ function endsOf(t: Translate, outbound: boolean, srcZone: string, dstZone: strin
 function Line({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
   return (
     <Box data-flow-line sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 2, minWidth: 0 }}>
-      <Typography variant='body2' color='text.secondary' noWrap sx={{ flexShrink: 0 }}>{label}</Typography>
+      <Typography variant='body2' noWrap sx={{ color: 'text.secondary', flexShrink: 0 }}>{label}</Typography>
       {typeof children === 'string'
         ? <TruncatedText text={children} variant='body2' fontWeight={500} sx={{ minWidth: 0, fontVariantNumeric: 'tabular-nums' }} />
         : children}
@@ -72,8 +72,8 @@ function Section({ title, aside, children }: Readonly<{ title: string; aside?: s
   return (
     <Box component='section' aria-label={title} sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, minWidth: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 2 }}>
-        <Typography variant='subtitle2' fontWeight={600} noWrap>{title}</Typography>
-        {aside && <Typography variant='body2' color='text.secondary' noWrap>{aside}</Typography>}
+        <Typography variant='subtitle2' sx={{ fontWeight: 600 }} noWrap>{title}</Typography>
+        {aside && <Typography variant='body2' sx={{ color: 'text.secondary' }} noWrap>{aside}</Typography>}
       </Box>
       {children}
     </Box>
@@ -112,10 +112,10 @@ function TrafficSection({ connectionId, clusterIds, suggestion: s, ends }: Secti
         barLabel={(i, n) => t('dialog.trafficBar', { from: hour(i), to: hour(i + 1), count: n })}
       />
       <Box sx={{ display: 'flex', justifyContent: 'space-between' }} aria-hidden>
-        <Typography variant='caption' color='text.secondary'>{traffic ? hour(0) : ''}</Typography>
-        <Typography variant='caption' color='text.secondary'>{t('dialog.now')}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>{traffic ? hour(0) : ''}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('dialog.now')}</Typography>
       </Box>
-      <Typography variant='caption' color='text.secondary'>{ends.scope}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary' }}>{ends.scope}</Typography>
     </Section>
   )
 }
@@ -138,7 +138,7 @@ function RecentSection({ connectionId, suggestion: s, ends, srcZone, dstZone, gu
       {events.error && !hasEvents && <MicrosegErrorAlert error={events.error} onRetry={events.reload} />}
       {events.loading && !hasEvents && <CircularProgress size={18} />}
       {!events.loading && !events.error && recent.length === 0 && (
-        <Typography variant='body2' color='text.secondary'>{t('dialog.recentEmpty')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('dialog.recentEmpty')}</Typography>
       )}
       {recent.length > 0 && (
         <Table size='small' aria-label={t('dialog.recentTitle')}>
@@ -205,7 +205,7 @@ export default function ObservedFlowDialog({ connectionId, clusterIds, suggestio
           <Line label={t('dialog.direction')}>
             <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
               <DirectionGlyph direction={s.direction} />
-              <Typography variant='body2' fontWeight={500}>{t(outbound ? 'direction.out' : 'direction.in')}</Typography>
+              <Typography variant='body2' sx={{ fontWeight: 500 }}>{t(outbound ? 'direction.out' : 'direction.in')}</Typography>
             </Box>
           </Line>
           <Line label={t('dialog.colDestination')}>{destination}</Line>
@@ -215,7 +215,7 @@ export default function ObservedFlowDialog({ connectionId, clusterIds, suggestio
           <Line label={t('dialog.lastSeen')}>{when(s.last_seen)}</Line>
           <Line label={t('dialog.addresses')}>{`${s.src_ip || (outbound && srcZone) || t('unknownEndpoint')} → ${s.dst_ip || t('unknownEndpoint')}`}</Line>
           {s.node && <Line label={t('dialog.node')}>{s.node}</Line>}
-          <Typography variant='caption' color='text.secondary'>{t('detail.sampleNote')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('detail.sampleNote')}</Typography>
         </Section>
 
         {ends.guestZone && <TrafficSection {...sectionProps} />}

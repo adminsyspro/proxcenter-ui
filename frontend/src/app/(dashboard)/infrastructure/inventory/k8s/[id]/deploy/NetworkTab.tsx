@@ -57,11 +57,11 @@ export function NetworkTab({ form, set, err, options, edit, locks, memberLimited
     <TabPanel testId='deploy-tab-network'>
       <Box>
         <Typography variant='body2' sx={{ fontWeight: 600 }}>{t('network.ports')}</Typography>
-        <Typography variant='caption' color='text.secondary'>{t('network.portsHelp')}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('network.portsHelp')}</Typography>
       </Box>
       <PortRows form={form} set={set} err={err} withService={!edit && form.service.enabled} />
       <Hint text={err('ports')} error indent={false} />
-      {edit && <Typography variant='body2' color='text.secondary'>{t('network.editNote')}</Typography>}
+      {edit && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('network.editNote')}</Typography>}
       {!edit && (
         <>
           <Box sx={{ borderTop: 1, borderColor: 'divider' }} />
@@ -72,8 +72,8 @@ export function NetworkTab({ form, set, err, options, edit, locks, memberLimited
           {form.service.enabled && (
             <>
               <SelectRow icon='ri-share-forward-line' label={t('network.serviceType')} value={form.service.type} onChange={v => set({ service: { ...form.service, type: v as ServiceType } })} error={err('service')} choices={typeChoices} help={t(`network.typeHelp.${form.service.type}`)} />
-              {noBalancer && <Typography variant='caption' color='text.secondary' data-testid='deploy-no-lb'>{t('network.noLoadBalancer')}</Typography>}
-              {memberLimited && <Typography variant='caption' color='text.secondary' data-testid='deploy-member-types'>{t('network.memberTypes')}</Typography>}
+              {noBalancer && <Typography variant='caption' sx={{ color: 'text.secondary' }} data-testid='deploy-no-lb'>{t('network.noLoadBalancer')}</Typography>}
+              {memberLimited && <Typography variant='caption' sx={{ color: 'text.secondary' }} data-testid='deploy-member-types'>{t('network.memberTypes')}</Typography>}
             </>
           )}
           <Box sx={{ borderTop: 1, borderColor: 'divider' }} />
@@ -81,7 +81,7 @@ export function NetworkTab({ form, set, err, options, edit, locks, memberLimited
             control={<Checkbox size='small' checked={ingress.enabled} disabled={!form.service.enabled} onChange={e => set({ ingress: { ...ingress, enabled: e.target.checked } })} />}
             label={<Typography variant='body2'>{t('network.ingress')}</Typography>}
           />
-          {!form.service.enabled && <Typography variant='caption' color='text.secondary'>{t('network.ingressNeedsService')}</Typography>}
+          {!form.service.enabled && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('network.ingressNeedsService')}</Typography>}
           {ingress.enabled && options && ingressClasses.length === 0 && <Alert severity='warning'>{t('network.noIngressClass')}</Alert>}
           {ingress.enabled && (
             <>

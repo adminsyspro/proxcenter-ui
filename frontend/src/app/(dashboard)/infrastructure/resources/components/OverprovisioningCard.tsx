@@ -78,8 +78,8 @@ export default function OverprovisioningCard({ data, loading }: { data: Overprov
       <Card variant="outlined" sx={{ height: '100%' }}>
         <CardContent sx={{ textAlign: 'center', py: 6 }}>
           <LayersIcon sx={{ fontSize: 64, color: alpha(COLORS.info, 0.2), mb: 2 }} />
-          <Typography variant="body1" fontWeight={600}>{t('resources.overprovisioningDataNotAvailable')}</Typography>
-          <Typography variant="body2" color="text.secondary">{t('resources.allocationMetricsWillBeShown')}</Typography>
+          <Typography variant="body1" sx={{ fontWeight: 600 }}>{t('resources.overprovisioningDataNotAvailable')}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('resources.allocationMetricsWillBeShown')}</Typography>
         </CardContent>
       </Card>
     )
@@ -95,12 +95,12 @@ export default function OverprovisioningCard({ data, loading }: { data: Overprov
   return (
     <Card variant="outlined" sx={{ height: '100%', background: `linear-gradient(135deg, ${alpha(COLORS.info, 0.02)} 0%, transparent 50%, ${alpha(COLORS.primary, 0.02)} 100%)` }}>
       <CardContent sx={{ p: 3 }}>
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
-          <Stack direction="row" alignItems="center" spacing={1.5}>
+        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+          <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1.5}>
             <Box sx={{ p: 1, borderRadius: 2, bgcolor: alpha(COLORS.info, 0.1), color: COLORS.info, display: 'flex' }}><LayersIcon /></Box>
             <Box>
-              <Typography variant="h6" fontWeight={700}>{t('resources.overprovisioningAnalysis')}</Typography>
-              <Typography variant="caption" color="text.secondary">{t('resources.allocationVsCapacity')}</Typography>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>{t('resources.overprovisioningAnalysis')}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('resources.allocationVsCapacity')}</Typography>
             </Box>
           </Stack>
           <Tabs value={activeTab} onChange={(_, v) => setActiveTab(v)} sx={{ minHeight: 32 }}>
@@ -113,31 +113,31 @@ export default function OverprovisioningCard({ data, loading }: { data: Overprov
           <Stack spacing={3}>
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={3}>
               <Paper sx={{ flex: 1, p: 3, bgcolor: alpha(cpuColor, 0.04), border: '1px solid', borderColor: alpha(cpuColor, 0.2), borderRadius: 2 }}>
-                <Stack direction="row" alignItems="center" spacing={3}>
+                <Stack direction="row" sx={{ alignItems: 'center' }} spacing={3}>
                   <Box sx={{ position: 'relative', display: 'inline-flex' }}>
                     <CircularProgress variant="determinate" value={100} size={120} thickness={4} sx={{ color: alpha(cpuColor, 0.15) }} />
                     <CircularProgress variant="determinate" value={Math.min(100, (data.cpu.ratio / 8) * 100)} size={120} thickness={4} sx={{ color: cpuColor, position: 'absolute', left: 0, filter: `drop-shadow(0 0 6px ${alpha(cpuColor, 0.4)})` }} />
                     <Box sx={{ top: 0, left: 0, bottom: 0, right: 0, position: 'absolute', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column' }}>
-                      <Typography variant="h4" fontWeight={800} sx={{ color: cpuColor, lineHeight: 1 }}>{data.cpu.ratio.toFixed(1)}</Typography>
-                      <Typography variant="caption" color="text.secondary">:1</Typography>
+                      <Typography variant="h4" sx={{ fontWeight: 800, color: cpuColor, lineHeight: 1 }}>{data.cpu.ratio.toFixed(1)}</Typography>
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>:1</Typography>
                     </Box>
                   </Box>
                   <Box sx={{ flex: 1 }}>
-                    <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
                       <SpeedIcon sx={{ color: COLORS.cpu, fontSize: 20 }} />
-                      <Typography variant="subtitle1" fontWeight={700}>{t('resources.cpuVcpuPcpu')}</Typography>
+                      <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('resources.cpuVcpuPcpu')}</Typography>
                       <Chip size="small" label={getRatioLabel(data.cpu.ratio, 'cpu')} sx={{ height: 20, fontSize: '0.65rem', bgcolor: alpha(cpuColor, 0.15), color: cpuColor, fontWeight: 600 }} />
                     </Stack>
                     <Stack spacing={1}>
                       <Box>
-                        <Stack direction="row" justifyContent="space-between"><Typography variant="caption" color="text.secondary">{t('resources.allocated')}</Typography><Typography variant="caption" fontWeight={600}>{data.cpu.allocated} vCPUs</Typography></Stack>
+                        <Stack direction="row" sx={{ justifyContent: 'space-between' }}><Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('resources.allocated')}</Typography><Typography variant="caption" sx={{ fontWeight: 600 }}>{data.cpu.allocated} vCPUs</Typography></Stack>
                         <LinearProgress variant="determinate" value={Math.min(100, (data.cpu.allocated / data.cpu.physical) * 100)} sx={{ height: 14, borderRadius: 0, bgcolor: alpha(COLORS.cpu, 0.1), '& .MuiLinearProgress-bar': { bgcolor: COLORS.cpu, borderRadius: 0 } }} />
                       </Box>
-                      <Stack direction="row" justifyContent="space-between"><Typography variant="caption" color="text.secondary">{t('resources.physical')}</Typography><Typography variant="caption" fontWeight={600}>{data.cpu.physical} {t('resources.cores')}</Typography></Stack>
-                      <Stack direction="row" justifyContent="space-between"><Typography variant="caption" color="text.secondary">{t('resources.usedAvg')}</Typography><Typography variant="caption" fontWeight={600}>{data.cpu.used.toFixed(1)} vCPUs</Typography></Stack>
+                      <Stack direction="row" sx={{ justifyContent: 'space-between' }}><Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('resources.physical')}</Typography><Typography variant="caption" sx={{ fontWeight: 600 }}>{data.cpu.physical} {t('resources.cores')}</Typography></Stack>
+                      <Stack direction="row" sx={{ justifyContent: 'space-between' }}><Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('resources.usedAvg')}</Typography><Typography variant="caption" sx={{ fontWeight: 600 }}>{data.cpu.used.toFixed(1)} vCPUs</Typography></Stack>
                       <Divider sx={{ my: 0.5 }} />
-                      <Stack direction="row" justifyContent="space-between" alignItems="center">
-                        <Typography variant="caption" color="text.secondary">{t('resources.efficiency')}</Typography>
+                      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('resources.efficiency')}</Typography>
                         <Chip size="small" label={`${data.cpu.efficiency.toFixed(0)}% - ${cpuEfficiency.label}`} sx={{ height: 18, fontSize: '0.6rem', bgcolor: alpha(cpuEfficiency.color, 0.15), color: cpuEfficiency.color }} />
                       </Stack>
                     </Stack>
@@ -146,31 +146,31 @@ export default function OverprovisioningCard({ data, loading }: { data: Overprov
               </Paper>
 
               <Paper sx={{ flex: 1, p: 3, bgcolor: alpha(ramColor, 0.04), border: '1px solid', borderColor: alpha(ramColor, 0.2), borderRadius: 2 }}>
-                <Stack direction="row" alignItems="center" spacing={3}>
+                <Stack direction="row" sx={{ alignItems: 'center' }} spacing={3}>
                   <Box sx={{ position: 'relative', display: 'inline-flex' }}>
                     <CircularProgress variant="determinate" value={100} size={120} thickness={4} sx={{ color: alpha(ramColor, 0.15) }} />
                     <CircularProgress variant="determinate" value={Math.min(100, (data.ram.ratio / 2) * 100)} size={120} thickness={4} sx={{ color: ramColor, position: 'absolute', left: 0, filter: `drop-shadow(0 0 6px ${alpha(ramColor, 0.4)})` }} />
                     <Box sx={{ top: 0, left: 0, bottom: 0, right: 0, position: 'absolute', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column' }}>
-                      <Typography variant="h4" fontWeight={800} sx={{ color: ramColor, lineHeight: 1 }}>{data.ram.ratio.toFixed(2)}</Typography>
-                      <Typography variant="caption" color="text.secondary">:1</Typography>
+                      <Typography variant="h4" sx={{ fontWeight: 800, color: ramColor, lineHeight: 1 }}>{data.ram.ratio.toFixed(2)}</Typography>
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>:1</Typography>
                     </Box>
                   </Box>
                   <Box sx={{ flex: 1 }}>
-                    <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
                       <MemoryIcon sx={{ color: COLORS.ram, fontSize: 20 }} />
-                      <Typography variant="subtitle1" fontWeight={700}>{t('resources.ramVramPram')}</Typography>
+                      <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('resources.ramVramPram')}</Typography>
                       <Chip size="small" label={getRatioLabel(data.ram.ratio, 'ram')} sx={{ height: 20, fontSize: '0.65rem', bgcolor: alpha(ramColor, 0.15), color: ramColor, fontWeight: 600 }} />
                     </Stack>
                     <Stack spacing={1}>
                       <Box>
-                        <Stack direction="row" justifyContent="space-between"><Typography variant="caption" color="text.secondary">{t('resources.allocated')}</Typography><Typography variant="caption" fontWeight={600}>{data.ram.allocated.toFixed(0)} GB</Typography></Stack>
+                        <Stack direction="row" sx={{ justifyContent: 'space-between' }}><Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('resources.allocated')}</Typography><Typography variant="caption" sx={{ fontWeight: 600 }}>{data.ram.allocated.toFixed(0)} GB</Typography></Stack>
                         <LinearProgress variant="determinate" value={Math.min(100, (data.ram.allocated / data.ram.physical) * 100)} sx={{ height: 14, borderRadius: 0, bgcolor: alpha(COLORS.ram, 0.1), '& .MuiLinearProgress-bar': { bgcolor: COLORS.ram, borderRadius: 0 } }} />
                       </Box>
-                      <Stack direction="row" justifyContent="space-between"><Typography variant="caption" color="text.secondary">{t('resources.physical')}</Typography><Typography variant="caption" fontWeight={600}>{data.ram.physical.toFixed(0)} GB</Typography></Stack>
-                      <Stack direction="row" justifyContent="space-between"><Typography variant="caption" color="text.secondary">{t('resources.usedLabel')}</Typography><Typography variant="caption" fontWeight={600}>{data.ram.used.toFixed(1)} GB</Typography></Stack>
+                      <Stack direction="row" sx={{ justifyContent: 'space-between' }}><Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('resources.physical')}</Typography><Typography variant="caption" sx={{ fontWeight: 600 }}>{data.ram.physical.toFixed(0)} GB</Typography></Stack>
+                      <Stack direction="row" sx={{ justifyContent: 'space-between' }}><Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('resources.usedLabel')}</Typography><Typography variant="caption" sx={{ fontWeight: 600 }}>{data.ram.used.toFixed(1)} GB</Typography></Stack>
                       <Divider sx={{ my: 0.5 }} />
-                      <Stack direction="row" justifyContent="space-between" alignItems="center">
-                        <Typography variant="caption" color="text.secondary">{t('resources.efficiency')}</Typography>
+                      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('resources.efficiency')}</Typography>
                         <Chip size="small" label={`${data.ram.efficiency.toFixed(0)}% - ${ramEfficiency.label}`} sx={{ height: 18, fontSize: '0.6rem', bgcolor: alpha(ramEfficiency.color, 0.15), color: ramEfficiency.color }} />
                       </Stack>
                     </Stack>
@@ -180,15 +180,15 @@ export default function OverprovisioningCard({ data, loading }: { data: Overprov
             </Stack>
 
             <Paper sx={{ p: 2, bgcolor: alpha(COLORS.primary, 0.03), border: '1px solid', borderColor: alpha(COLORS.primary, 0.15), borderRadius: 2 }}>
-              <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} alignItems="center">
-                <Stack direction="row" alignItems="center" spacing={1}>
+              <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} sx={{ alignItems: 'center' }}>
+                <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
                   <TipsAndUpdatesIcon sx={{ color: COLORS.warning, fontSize: 24 }} />
-                  <Typography variant="subtitle2" fontWeight={700}>{t('resources.optimizationPotential')}</Typography>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{t('resources.optimizationPotential')}</Typography>
                 </Stack>
                 <Divider orientation="vertical" flexItem sx={{ display: { xs: 'none', md: 'block' } }} />
-                {wastedCpu > 0 && <Stack direction="row" alignItems="center" spacing={1}><SpeedIcon sx={{ fontSize: 18, color: COLORS.cpu }} /><Typography variant="body2">{t('resources.recoverableVcpus', { count: wastedCpu })}</Typography></Stack>}
-                {wastedRam > 0 && <Stack direction="row" alignItems="center" spacing={1}><MemoryIcon sx={{ fontSize: 18, color: COLORS.ram }} /><Typography variant="body2">{t('resources.recoverableRam', { count: wastedRam.toFixed(0) })}</Typography></Stack>}
-                {wastedCpu === 0 && wastedRam === 0 && <Stack direction="row" alignItems="center" spacing={1}><CheckCircleIcon sx={{ fontSize: 18, color: COLORS.success }} /><Typography variant="body2" sx={{ color: COLORS.success }}>{t('resources.optimizedResources')}</Typography></Stack>}
+                {wastedCpu > 0 && <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}><SpeedIcon sx={{ fontSize: 18, color: COLORS.cpu }} /><Typography variant="body2">{t('resources.recoverableVcpus', { count: wastedCpu })}</Typography></Stack>}
+                {wastedRam > 0 && <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}><MemoryIcon sx={{ fontSize: 18, color: COLORS.ram }} /><Typography variant="body2">{t('resources.recoverableRam', { count: wastedRam.toFixed(0) })}</Typography></Stack>}
+                {wastedCpu === 0 && wastedRam === 0 && <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}><CheckCircleIcon sx={{ fontSize: 18, color: COLORS.success }} /><Typography variant="body2" sx={{ color: COLORS.success }}>{t('resources.optimizedResources')}</Typography></Stack>}
                 <Box sx={{ ml: 'auto' }}>
                   <Chip size="small" icon={<SavingsIcon sx={{ fontSize: 14 }} />} label={t('resources.vmsToRightsize', { count: data.topOverprovisioned.length })} sx={{ bgcolor: alpha(data.topOverprovisioned.length > 0 ? COLORS.warning : COLORS.success, 0.1), color: data.topOverprovisioned.length > 0 ? COLORS.warning : COLORS.success, fontWeight: 600 }} />
                 </Box>
@@ -203,35 +203,35 @@ export default function OverprovisioningCard({ data, loading }: { data: Overprov
             {data.topOverprovisioned.length === 0 ? (
               <Box sx={{ textAlign: 'center', py: 4 }}>
                 <CheckCircleIcon sx={{ fontSize: 48, color: COLORS.success, mb: 1 }} />
-                <Typography variant="body1" fontWeight={600}>{t('resources.allVmsCorrectlySized')}</Typography>
+                <Typography variant="body1" sx={{ fontWeight: 600 }}>{t('resources.allVmsCorrectlySized')}</Typography>
               </Box>
             ) : (
               data.topOverprovisioned.map((vm) => (
                 <Paper key={vm.vmid} sx={{ p: 2, border: '1px solid', borderColor: alpha(COLORS.warning, 0.3), borderRadius: 2, bgcolor: alpha(COLORS.warning, 0.02), '&:hover': { bgcolor: alpha(COLORS.warning, 0.05), transform: 'translateX(4px)' }, transition: 'all 0.2s' }}>
-                  <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }}>
+                  <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'center' } }}>
                     <Box sx={{ minWidth: 180 }}>
-                      <Typography variant="subtitle2" fontWeight={700}>{vm.name}</Typography>
-                      <Typography variant="caption" color="text.secondary">{vm.vmid} • {vm.node}</Typography>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{vm.name}</Typography>
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>{vm.vmid} • {vm.node}</Typography>
                     </Box>
                     <Divider orientation="vertical" flexItem sx={{ display: { xs: 'none', md: 'block' } }} />
                     <Box sx={{ flex: 1 }}>
-                      <Stack direction="row" alignItems="center" spacing={0.5} sx={{ mb: 0.5 }}><SpeedIcon sx={{ fontSize: 14, color: COLORS.cpu }} /><Typography variant="caption" fontWeight={600}>CPU</Typography></Stack>
-                      <Stack direction="row" alignItems="baseline" spacing={1}>
+                      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', mb: 0.5 }}><SpeedIcon sx={{ fontSize: 14, color: COLORS.cpu }} /><Typography variant="caption" sx={{ fontWeight: 600 }}>CPU</Typography></Stack>
+                      <Stack direction="row" sx={{ alignItems: 'baseline' }} spacing={1}>
                         <Typography variant="body2"><strong>{vm.cpuAllocated}</strong> → <strong style={{ color: COLORS.success }}>{vm.recommendedCpu}</strong> vCPU</Typography>
                         <Chip size="small" label={`${vm.cpuUsedPct.toFixed(0)}% ${t('resources.used')}`} sx={{ height: 16, fontSize: '0.55rem' }} />
                       </Stack>
                     </Box>
                     <Box sx={{ flex: 1 }}>
-                      <Stack direction="row" alignItems="center" spacing={0.5} sx={{ mb: 0.5 }}><MemoryIcon sx={{ fontSize: 14, color: COLORS.ram }} /><Typography variant="caption" fontWeight={600}>RAM</Typography></Stack>
-                      <Stack direction="row" alignItems="baseline" spacing={1}>
+                      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', mb: 0.5 }}><MemoryIcon sx={{ fontSize: 14, color: COLORS.ram }} /><Typography variant="caption" sx={{ fontWeight: 600 }}>RAM</Typography></Stack>
+                      <Stack direction="row" sx={{ alignItems: 'baseline' }} spacing={1}>
                         <Typography variant="body2"><strong>{vm.ramAllocatedGB.toFixed(0)}</strong> → <strong style={{ color: COLORS.success }}>{vm.recommendedRamGB.toFixed(0)}</strong> GB</Typography>
                         <Chip size="small" label={`${vm.ramUsedPct.toFixed(0)}% ${t('resources.used')}`} sx={{ height: 16, fontSize: '0.55rem' }} />
                       </Stack>
                     </Box>
                     <Divider orientation="vertical" flexItem sx={{ display: { xs: 'none', md: 'block' } }} />
                     <Box sx={{ minWidth: 120, textAlign: { xs: 'left', md: 'right' } }}>
-                      <Typography variant="caption" color="text.secondary">{t('resources.savings')}</Typography>
-                      <Stack direction="row" spacing={1} justifyContent={{ xs: 'flex-start', md: 'flex-end' }}>
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('resources.savings')}</Typography>
+                      <Stack direction="row" spacing={1} sx={{ justifyContent: { xs: 'flex-start', md: 'flex-end' } }}>
                         {vm.potentialSavings.cpu > 0 && <Chip size="small" label={`-${vm.potentialSavings.cpu} vCPU`} sx={{ height: 20, fontSize: '0.65rem', bgcolor: alpha(COLORS.success, 0.1), color: COLORS.success }} />}
                         {vm.potentialSavings.ramGB > 0 && <Chip size="small" label={`-${vm.potentialSavings.ramGB.toFixed(0)} GB`} sx={{ height: 20, fontSize: '0.65rem', bgcolor: alpha(COLORS.success, 0.1), color: COLORS.success }} />}
                       </Stack>

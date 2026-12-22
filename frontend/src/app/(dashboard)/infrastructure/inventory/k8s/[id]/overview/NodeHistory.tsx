@@ -176,7 +176,7 @@ export function NodeHistory({ clusterId, refreshTick = 0 }: { clusterId: string;
     <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 'var(--proxcenter-card-radius)', bgcolor: 'background.paper', p: 2, display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <Typography sx={{ fontSize: '0.8125rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, opacity: 0.8 }}>{t('title')}</Typography>
-        {linked.length > 0 && <Typography variant="caption" color="text.secondary">{t('nodeCount', { count: linked.length })}</Typography>}
+        {linked.length > 0 && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('nodeCount', { count: linked.length })}</Typography>}
         <NotGraphedHint items={notGraphed} />
         <Box sx={{ flex: 1 }} />
         <ToggleButtonGroup size="small" exclusive value={metric} onChange={(_, v) => v && setMetric(v)} sx={SMALL_TOGGLE}>
@@ -189,7 +189,7 @@ export function NodeHistory({ clusterId, refreshTick = 0 }: { clusterId: string;
 
       {links.state === 'loading' && <Skeleton variant="rounded" height={240} aria-busy="true" />}
       {links.state === 'error' && <Alert severity="warning">{t('error')}</Alert>}
-      {links.state === 'ready' && linked.length === 0 && <Typography variant="body2" color="text.secondary">{t('none')}</Typography>}
+      {links.state === 'ready' && linked.length === 0 && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('none')}</Typography>}
 
       {linked.length > 0 && (
         <Box sx={{ height: 240, width: '100%' }}>

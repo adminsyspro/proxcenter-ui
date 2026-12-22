@@ -57,8 +57,8 @@ function Group({ title, cells, empty, note, labelOf, tooltipOf, onOpen, wide = f
       {loading && <HoneycombSkeleton />}
       {!loading && (cells.length > 0
         ? <Honeycomb cells={cells} labelOf={labelOf} tooltipOf={tooltipOf} onOpen={onOpen} />
-        : <Typography variant="body2" color="text.secondary">{empty}</Typography>)}
-      {note && <Typography variant="caption" color="text.secondary">{note}</Typography>}
+        : <Typography variant="body2" sx={{ color: 'text.secondary' }}>{empty}</Typography>)}
+      {note && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{note}</Typography>}
     </Box>
   )
 }

@@ -88,7 +88,7 @@ export default function BulkCutoverDialog({ open, batchId, jobs, onClose, onDone
         <FormControlLabel
           sx={{ ml: 0 }}
           control={<Checkbox size="small" checked={all} indeterminate={shown.length > 0 && !all} onChange={() => setSelected(all ? new Set() : new Set(jobs.map(j => j.jobId)))} data-testid="bulk-cutover-all" />}
-          label={<Typography variant="body2" fontWeight={600}>{t('common.all')}</Typography>}
+          label={<Typography variant="body2" sx={{ fontWeight: 600 }}>{t('common.all')}</Typography>}
         />
         <Box sx={{ maxHeight: 320, overflowY: 'auto' }}>
           <PagedRows items={jobs} testId="bulk-cutover-pager">
@@ -98,7 +98,7 @@ export default function BulkCutoverDialog({ open, batchId, jobs, onClose, onDone
                 <i className="ri-computer-line" style={{ fontSize: 14, opacity: 0.7 }} />
                 <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0 }}>{job.name}</Typography>
                 {job.projectedDowntimeSec != null && (
-                  <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>
+                  <Typography variant="body2" sx={{ color: 'text.secondary', flexShrink: 0 }}>
                     {t('inventoryPage.esxiMigration.bulkCutoverProjected', { downtime: formatDowntimeBudget(job.projectedDowntimeSec) })}
                   </Typography>
                 )}

@@ -46,7 +46,7 @@ export default function MyNetworkModelCard({ platformEdge, vniPolicy }: Props) {
     <Paper variant="outlined" sx={{ p: 2 }} data-testid="vdc-network-model">
       <MyCardHeader icon="ri-router-line" title={t('networkModelTitle')} />
       <Box sx={ROW_SX}>
-        <Typography variant="body2" color="text.secondary" noWrap>{t('edgeModelLabel')}</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap>{t('edgeModelLabel')}</Typography>
         <Chip
           size="small"
           variant="outlined"
@@ -55,12 +55,12 @@ export default function MyNetworkModelCard({ platformEdge, vniPolicy }: Props) {
           label={edgeLabel}
           sx={CHIP_SX}
         />
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
           {t(platformEdge ? 'edgePlatformSupply' : 'edgeTenantSupply')}
         </Typography>
       </Box>
       <Box sx={ROW_SX}>
-        <Typography variant="body2" color="text.secondary" noWrap>{t('vniPolicyLabel')}</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap>{t('vniPolicyLabel')}</Typography>
         <Chip
           size="small"
           variant="outlined"
@@ -68,7 +68,7 @@ export default function MyNetworkModelCard({ platformEdge, vniPolicy }: Props) {
           label={transportLabel}
           sx={CHIP_SX}
         />
-        <Typography variant="body2" color="text.secondary">{vniDetail}</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>{vniDetail}</Typography>
       </Box>
     </Paper>
   )

@@ -31,7 +31,7 @@ export function RelatedPodsList({ pods, truncated, onOpen }: { pods: RelatedPod[
                 <Box sx={{ display: 'flex', color: 'text.secondary', flexShrink: 0 }}><KindIcon icon={kd?.icon ?? 'ri-box-3-line'} iconImg={kd?.iconImg} size={14} /></Box>
                 <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0, fontSize: '0.8rem' }} title={p.name}>{p.name}</Typography>
                 <Typography variant="caption" sx={{ color, fontWeight: 600, flexShrink: 0 }}>{p.reason ?? p.phase}</Typography>
-                <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0, width: 32, textAlign: 'right' }}>{p.ready}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary', flexShrink: 0, width: 32, textAlign: 'right' }}>{p.ready}</Typography>
                 <Typography variant="caption" sx={{ flexShrink: 0, width: 44, textAlign: 'right', color: p.restarts > 0 ? BAD : 'text.secondary' }} title={t('restarts')}>
                   ↻ {p.restarts}
                 </Typography>
@@ -41,7 +41,7 @@ export function RelatedPodsList({ pods, truncated, onOpen }: { pods: RelatedPod[
           )
         })}
       </Box>
-      {truncated && <Typography variant="caption" color="text.secondary">{t('podsTruncated', { cap: RELATED_PODS_CAP })}</Typography>}
+      {truncated && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('podsTruncated', { cap: RELATED_PODS_CAP })}</Typography>}
     </Box>
   )
 }

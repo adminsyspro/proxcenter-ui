@@ -14,7 +14,7 @@ function NPlusOneChip({ cluster }: { cluster: ClusterCapacity }) {
   const t = useTranslations()
   const n1 = cluster.nPlusOne
 
-  if (!n1.applicable) return <Typography variant="body2" color="text.secondary">{t('resources.cockpit.notApplicable')}</Typography>
+  if (!n1.applicable) return <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('resources.cockpit.notApplicable')}</Typography>
 
   const color = n1.ok ? COLORS.success : COLORS.error
 
@@ -69,9 +69,9 @@ export default function ClusterCapacityTable({ clusters, nodes, runways, thresho
                     return (
                       <TableRow key={`${cluster.id}:${focus?.key === cluster.id ? focus.nonce : 0}`} hover sx={focusRowSx(focus?.key === cluster.id)}>
                         <TableCell sx={{ pl: 2.5, whiteSpace: 'nowrap' }}>
-                          <Stack direction="row" alignItems="center" spacing={1}>
+                          <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
                             <ClusterIcon nodes={clusterNodes} />
-                            <Typography variant="body2" fontWeight={600} noWrap>{cluster.name}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>{cluster.name}</Typography>
                           </Stack>
                         </TableCell>
                         <TableCell>{cluster.nodesOnline}/{cluster.nodesTotal}</TableCell>

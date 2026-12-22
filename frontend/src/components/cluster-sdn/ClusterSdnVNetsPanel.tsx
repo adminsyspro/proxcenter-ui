@@ -96,7 +96,7 @@ export default function ClusterSdnVNetsPanel({ connId, canManage = false, onChan
       flex: 1,
       minWidth: 140,
       renderCell: ({ row }) => (
-        <Stack direction="row" alignItems="center" spacing={0.75} sx={{ height: '100%', minWidth: 0 }}>
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', height: '100%', minWidth: 0 }}>
           <i className="ri-share-line" style={{ fontSize: 16, opacity: 0.7 }} />
           <Typography variant="body2" noWrap>{row.vnet}</Typography>
           {row.raw.managedBy && (
@@ -128,7 +128,7 @@ export default function ClusterSdnVNetsPanel({ connId, canManage = false, onChan
         const editReason = blockReason(row, 'edit')
         const deleteReason = blockReason(row, 'delete')
         return (
-          <Stack direction="row" justifyContent="flex-end" alignItems="center" sx={{ height: '100%' }}>
+          <Stack direction="row" sx={{ justifyContent: 'flex-end', alignItems: 'center', height: '100%' }}>
             <Tooltip title={t('sdn.subnets.button')}>
               <IconButton size="small" onClick={() => setSubnetsOf(row)} aria-label={t('sdn.subnets.button')} disabled={!canManage}>
                 <i className="ri-node-tree" style={{ fontSize: 16 }} />
@@ -175,7 +175,7 @@ export default function ClusterSdnVNetsPanel({ connId, canManage = false, onChan
 
   return (
     <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
         <Typography variant="h6">{t('sdn.vnets.title')}</Typography>
         <Stack direction="row" spacing={1}>
           {canManage && (
@@ -210,8 +210,8 @@ export default function ClusterSdnVNetsPanel({ connId, canManage = false, onChan
           initialState={{ pagination: { paginationModel: { pageSize: 10 } } }}
           slots={{
             noRowsOverlay: () => (
-              <Stack alignItems="center" justifyContent="center" sx={{ height: '100%' }}>
-                <Typography color="text.secondary">{t('sdn.vnets.empty')}</Typography>
+              <Stack sx={{ alignItems: 'center', justifyContent: 'center', height: '100%' }}>
+                <Typography sx={{ color: 'text.secondary' }}>{t('sdn.vnets.empty')}</Typography>
               </Stack>
             ),
           }}

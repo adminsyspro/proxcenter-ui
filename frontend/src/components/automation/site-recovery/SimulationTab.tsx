@@ -218,7 +218,7 @@ function StatChip({ icon, label, value, color }: { icon: string; label: string; 
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
       <i className={icon} style={{ fontSize: 16, opacity: 0.5 }} />
-      <Typography variant="caption" color="text.secondary">{label}</Typography>
+      <Typography variant="caption" sx={{ color: 'text.secondary' }}>{label}</Typography>
       <Typography variant="subtitle2" sx={{ fontWeight: 700, color, fontFamily: 'JetBrains Mono, monospace' }}>
         {value}
       </Typography>
@@ -278,7 +278,7 @@ function NodeCard({ node, redistributedVMs, onToggleFail, nodeCount }: {
           <Typography variant="subtitle2" color="error" sx={{ fontWeight: 700, mt: 0.5 }}>
             {t('siteRecovery.simulation.failed')}
           </Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary', mt: 0.5 }}>
             {t('siteRecovery.simulation.clickToReactivate')}
           </Typography>
         </Box>
@@ -323,7 +323,7 @@ function NodeCard({ node, redistributedVMs, onToggleFail, nodeCount }: {
             <VMChip key={`r-${vm.vmid}`} vm={vm} isRedistributed />
           ))}
           {node.vms.length === 0 && redistributedVMs.length === 0 && (
-            <Typography variant="caption" color="text.disabled" sx={{ px: 0.5, fontStyle: 'italic' }}>
+            <Typography variant="caption" sx={{ color: 'text.disabled', px: 0.5, fontStyle: 'italic' }}>
               No VMs
             </Typography>
           )}
@@ -332,7 +332,8 @@ function NodeCard({ node, redistributedVMs, onToggleFail, nodeCount }: {
 
       {/* Click hint */}
       {!node.isFailed && (
-        <Typography variant="caption" color="text.disabled" sx={{
+        <Typography variant="caption" sx={{
+          color: 'text.disabled',
           px: 1.5, pb: 0.75, display: 'block', fontSize: '0.65rem',
         }}>
           {t('siteRecovery.simulation.clickToFail')}
@@ -496,7 +497,7 @@ function VerdictBanner({ verdict, stats, cephVerdict, simNodesAfter, selectedHas
       >
         {/* Health score with penalty chips — top block */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.5 }}>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
             {t('siteRecovery.simulation.healthScore')}:
           </Typography>
           <Typography variant="caption" sx={{
@@ -574,7 +575,7 @@ function VerdictBanner({ verdict, stats, cephVerdict, simNodesAfter, selectedHas
           {/* Right column: per-node RAM bar chart */}
           {chartData.length > 0 && (
             <Box sx={{ flex: '1 1 320px', minWidth: 0 }}>
-              <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: 'block' }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', mb: 0.5, display: 'block' }}>
                 {t('siteRecovery.simulation.perNodeRam')}
               </Typography>
               <ChartContainer height={160}>
@@ -1135,7 +1136,7 @@ export default function SimulationTab({ connections, isEnterprise }: SimulationT
               <MenuItem disabled>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                   <CircularProgress size={18} />
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                     {t('siteRecovery.simulation.loading')}
                   </Typography>
                 </Box>
@@ -1177,7 +1178,7 @@ export default function SimulationTab({ connections, isEnterprise }: SimulationT
       {!selectedClusterId && (
         <Paper sx={{ p: 6, textAlign: 'center' }}>
           <i className="ri-test-tube-line" style={{ fontSize: 48, opacity: 0.2 }} />
-          <Typography color="text.secondary" sx={{ mt: 1 }}>
+          <Typography sx={{ color: 'text.secondary', mt: 1 }}>
             {t('siteRecovery.simulation.noSimulation')}
           </Typography>
         </Paper>
@@ -1304,7 +1305,7 @@ export default function SimulationTab({ connections, isEnterprise }: SimulationT
       {/* No nodes */}
       {selectedClusterId && simNodes.length === 0 && (
         <Paper sx={{ p: 4, textAlign: 'center' }}>
-          <Typography color="text.secondary">
+          <Typography sx={{ color: 'text.secondary' }}>
             {t('siteRecovery.simulation.noNodes')}
           </Typography>
         </Paper>

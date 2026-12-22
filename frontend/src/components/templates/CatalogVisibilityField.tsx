@@ -94,8 +94,8 @@ export default function CatalogVisibilityField({ value, onChange, vdcGrantCount 
           isOptionEqualToValue={(a, b) => a.id === b.id}
           getOptionLabel={o => o.name}
           onChange={(_, next) => onChange({ isShared: false, grantTenantIds: next.map(o => o.id) })}
-          renderTags={(tagValue, getTagProps) => tagValue.map((option, index) => {
-            const { key, ...tagProps } = getTagProps({ index })
+          renderValue={(tagValue, getItemProps) => tagValue.map((option, index) => {
+            const { key, ...tagProps } = getItemProps({ index })
             return <Chip key={key} size="small" label={option.name} {...tagProps} />
           })}
           renderInput={params => (

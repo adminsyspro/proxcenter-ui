@@ -61,7 +61,7 @@ export function DeleteUnusedDiskDialog({ open, diskId, volume, onClose, onConfir
         <Typography variant="body2" sx={{ mb: 1 }}>
           {t('hardware.deleteUnusedConfirm', { volume })}
         </Typography>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
           {diskId}
         </Typography>
         {heldBySnapshots && <Box sx={{ mt: 2 }}>{renderAlert('delete')}</Box>}

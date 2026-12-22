@@ -93,7 +93,7 @@ export function GitOpsActionDialog({
         <Line icon="ri-price-tag-3-line" label={t('col.name')}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <ToolLogo tool={row.tool} />
-            <Typography variant="body2" fontWeight={600}>{row.name}</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>{row.name}</Typography>
           </Box>
         </Line>
         <Line icon="ri-shapes-line" label={t('col.kind')}><Typography variant="body2">{t(`kind.${row.kind}`)}</Typography></Line>

@@ -177,9 +177,9 @@ export default function SyslogDestinationsCard() {
   return (
     <Card variant='outlined'>
       <CardContent>
-        <Stack direction='row' alignItems='flex-start' spacing={2} sx={{ mb: 2 }}>
+        <Stack direction='row' spacing={2} sx={{ alignItems: 'flex-start', mb: 2 }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant='subtitle1' fontWeight={600}>
+            <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>
               {t('destinations')}
             </Typography>
           </Box>
@@ -231,12 +231,12 @@ export default function SyslogDestinationsCard() {
                       <HealthDot health={health} title={activityText(dest, st)} />
                     </TableCell>
                     <TableCell sx={{ maxWidth: 200 }}>
-                      <Typography variant='body2' fontWeight={500} noWrap>
+                      <Typography variant='body2' sx={{ fontWeight: 500 }} noWrap>
                         {dest.name}
                       </Typography>
                     </TableCell>
                     <TableCell>
-                      <Stack direction='row' spacing={1} alignItems='center'>
+                      <Stack direction='row' spacing={1} sx={{ alignItems: 'center' }}>
                         <Typography variant='body2' noWrap>
                           {dest.host}:{dest.port}
                         </Typography>
@@ -499,7 +499,7 @@ function DestinationDialog({ initial, saving, onCancel, onSave, categoryLabel, d
             component='fieldset'
             sx={{ m: 0, px: 1.5, pt: 0.5, pb: 1, border: 1, borderColor: touched && noCategory ? 'error.main' : 'divider', borderRadius: 1 }}
           >
-            <Typography component='legend' variant='caption' color='text.secondary' sx={{ px: 0.5 }}>
+            <Typography component='legend' variant='caption' sx={{ color: 'text.secondary', px: 0.5 }}>
               {t('fields.categories')}
             </Typography>
             <FormControlLabel
@@ -511,7 +511,7 @@ function DestinationDialog({ initial, saving, onCancel, onSave, categoryLabel, d
                   onChange={() => setPicked(allPicked ? [] : [...AUDIT_CATEGORIES])}
                 />
               }
-              label={<Typography variant='body2' fontWeight={600}>{t('allCategories')}</Typography>}
+              label={<Typography variant='body2' sx={{ fontWeight: 600 }}>{t('allCategories')}</Typography>}
             />
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(3, 1fr)' }, columnGap: 1 }}>
               {AUDIT_CATEGORIES.map(c => (

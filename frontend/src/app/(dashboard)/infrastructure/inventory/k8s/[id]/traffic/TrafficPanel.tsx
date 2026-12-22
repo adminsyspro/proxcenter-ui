@@ -119,7 +119,7 @@ function PairList({ pairs, peerOf, withinOf, ctx }: {
   const pager = usePaginationLabels()
   const locale = useLocale()
   const [page, setPage] = useState(0)
-  if (!pairs.length) return <Typography variant="body2" color="text.secondary" sx={{ py: 0.5 }}>{t('panel.none')}</Typography>
+  if (!pairs.length) return <Typography variant="body2" sx={{ color: 'text.secondary', py: 0.5 }}>{t('panel.none')}</Typography>
   return (
     <>
       <Table size="small" sx={{ tableLayout: 'fixed', '& td': { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', px: 0.75 } }}>
@@ -135,7 +135,7 @@ function PairList({ pairs, peerOf, withinOf, ctx }: {
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
                     <Name node={ctx.nodes.get(peer)} label={ctx.labelOf(ctx.nodes.get(peer), peer)} strong={false} />
                     {withinOf && (
-                      <Typography variant="caption" color="text.secondary" noWrap>
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>
                         {(withinOf(e) === e.target ? '→ ' : '← ') + ctx.labelOf(ctx.nodes.get(withinOf(e)), withinOf(e))}
                       </Typography>
                     )}

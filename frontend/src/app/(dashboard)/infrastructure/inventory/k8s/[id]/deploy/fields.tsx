@@ -7,7 +7,7 @@ import { FormRow, LABEL_WIDTH } from '../../registries/FormRow'
 export function Hint({ text, error, indent = true }: { text?: string | null; error?: boolean; indent?: boolean }) {
   if (!text) return null
   return (
-    <Typography variant='caption' color={error ? 'error' : 'text.secondary'} component='div' sx={indent ? { pl: `${LABEL_WIDTH}px`, ml: 2, mt: 0.25 } : { mt: 0.25 }}>
+    <Typography variant='caption' component='div' sx={{ color: error ? 'error.main' : 'text.secondary', ...(indent ? { pl: `${LABEL_WIDTH}px`, ml: 2, mt: 0.25 } : { mt: 0.25 }) }}>
       {text}
     </Typography>
   )

@@ -182,7 +182,7 @@ export default function ZoneSankey({ model, filters, selectedCell, selectedZone,
   )
 
   if (!layout.ribbons.length) {
-    return <Typography color='text.secondary' sx={{ p: 2 }}>{t('sankey.empty')}</Typography>
+    return <Typography sx={{ color: 'text.secondary', p: 2 }}>{t('sankey.empty')}</Typography>
   }
 
   return (

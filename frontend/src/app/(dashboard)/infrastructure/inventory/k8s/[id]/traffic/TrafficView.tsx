@@ -49,7 +49,7 @@ function NodeCell({ node, label, compact = false }: { node?: TrafficNode; label:
       <Tooltip title={node?.namespace ? `${node.namespace}/${label}` : label}>
         <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{label}</Typography>
       </Tooltip>
-      {node?.namespace && !compact && <Typography variant="caption" color="text.secondary" noWrap>{node.namespace}</Typography>}
+      {node?.namespace && !compact && <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>{node.namespace}</Typography>}
     </Box>
   )
 }
@@ -162,7 +162,7 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0, canManage =
         {report && hubble && <Chip size="small" variant="outlined" label={t('flowCount', { count: report.flows })} />}
         {report && !hubble && <Chip size="small" variant="outlined" label={t('requestCount', { count: requests })} />}
         {loading && <K8sSpinner size={16} />}
-        <Typography variant="body2" color="text.secondary" sx={{ ml: 1, whiteSpace: 'nowrap' }}>{t('flowsLabel')}</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary', ml: 1, whiteSpace: 'nowrap' }}>{t('flowsLabel')}</Typography>
         {FILTERED_KINDS.map(k => (
           <Tooltip key={k} title={t(`kind.${k}`)}>
             <FormControlLabel
@@ -172,7 +172,7 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0, canManage =
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                   <Swatch kind={k} />
                   <Typography variant="body2">{t(`kindShort.${k}`)}</Typography>
-                  {report && <Typography variant="caption" color="text.secondary">{counts[k]}</Typography>}
+                  {report && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{counts[k]}</Typography>}
                 </Box>
               )}
             />
@@ -206,7 +206,7 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0, canManage =
       {report?.failed?.map(f => <Alert key={f} severity="warning">{t(`failed.${f}`)}</Alert>)}
       {report && !report.coverage && <Alert severity="info">{t('coverageUnknown')}</Alert>}
       {report?.truncated && <Alert severity="info">{t('truncated')}</Alert>}
-      {report && rows.length === 0 && <Typography color="text.secondary">{t(report.edges.length ? 'emptyFiltered' : 'empty')}</Typography>}
+      {report && rows.length === 0 && <Typography sx={{ color: 'text.secondary' }}>{t(report.edges.length ? 'emptyFiltered' : 'empty')}</Typography>}
 
       {report && rows.length > 0 && (
         <Box sx={{ display: 'flex', gap: 1.5, flex: 1, minHeight: 0 }}>
@@ -280,7 +280,7 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0, canManage =
 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
         {report && (
-          <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary', flex: 1, minWidth: 0 }}>
             {footnote}
           </Typography>
         )}

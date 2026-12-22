@@ -337,7 +337,7 @@ export function GuestSelectionBar({ selection, sticky = false, inline = false, c
 
   const content = (
     <>
-      <Typography variant="body2" fontWeight={600} noWrap sx={compact ? { flex: 1, minWidth: 0 } : undefined}>{t('hostDrain.selectionCount', { count: selectedVms.length })}</Typography>
+      <Typography variant="body2" noWrap sx={{ fontWeight: 600, ...(compact ? { flex: 1, minWidth: 0 } : undefined) }}>{t('hostDrain.selectionCount', { count: selectedVms.length })}</Typography>
       {!compact && connName && <Chip size="small" variant="outlined" label={connName} sx={{ height: 20, fontSize: 11 }} />}
       {!compact && clusterCount > 1 && <Chip size="small" variant="outlined" label={t('bulkPower.clusters', { count: clusterCount })} sx={{ height: 20, fontSize: 11 }} />}
       {!inline && !compact && <Box sx={{ flex: 1 }} />}
@@ -380,7 +380,7 @@ export function GuestSelectionBar({ selection, sticky = false, inline = false, c
   return (
     <>
       {selectedVms.length > 0 && (inline ? (
-        <Stack data-testid="vm-selection-bar" direction="row" spacing={1} alignItems="center">{content}</Stack>
+        <Stack data-testid="vm-selection-bar" direction="row" spacing={1} sx={{ alignItems: 'center' }}>{content}</Stack>
       ) : (
         <Box
           data-testid="vm-selection-bar"

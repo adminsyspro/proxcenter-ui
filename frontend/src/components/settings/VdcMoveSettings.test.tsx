@@ -21,7 +21,7 @@ beforeEach(() => {
 describe('VdcMoveSettings', () => {
   it('saves the switch as soon as it changes', async () => {
     renderWithProviders(<VdcMoveSettings />)
-    const toggle = await screen.findByRole('checkbox', { name: 'Tenants move their VMs themselves' })
+    const toggle = await screen.findByRole('switch', { name: 'Tenants move their VMs themselves' })
     fireEvent.click(toggle)
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/v1/settings/vdc-moves', expect.objectContaining({ method: 'PUT' })))
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ tenantSelfService: false, maxConcurrentPerTenant: 1, bwlimitMiBps: 0 })

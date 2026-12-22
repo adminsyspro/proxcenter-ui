@@ -292,7 +292,7 @@ function PrepareControls({ node, setup, readiness, verdict }: Readonly<{ node: s
     <>
       {setup?.phase === 'error' && (
         <Box sx={{ mb: 0.75 }}>
-          <Typography variant="body2" color="error.main">
+          <Typography variant="body2" sx={{ color: 'error.main' }}>
             {t('warmSetupFailed', { error: setup.error || '' })}
           </Typography>
           <NodeDownloadsHint downloads={WARM_NODE_DOWNLOADS} testId={`bulk-warm-downloads-hint-${node}`} />
@@ -323,7 +323,7 @@ export default function BulkWarmReadinessAlert({ readiness }: Readonly<{ readine
       <Stack spacing={1.25}>
         {notReady.map(({ node, verdict, conversionMissing }) => (
           <Box key={node} data-testid={`bulk-warm-node-${node}`}>
-            <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
               {t('bulkWarmNodeNotReady', { node })}
             </Typography>
             {!verdict.ok && <NodeReason verdict={verdict} />}
@@ -337,7 +337,7 @@ export default function BulkWarmReadinessAlert({ readiness }: Readonly<{ readine
                   <Typography variant="caption" sx={{ display: 'block', opacity: 0.75 }}>{t('warmPrereqConversionHint')}</Typography>
                   {readiness.convByNode[node]?.error && (
                     <>
-                      <Typography variant="caption" color="error.main" sx={{ display: 'block' }}>
+                      <Typography variant="caption" sx={{ color: 'error.main', display: 'block' }}>
                         {t('convertGuestInstallFailed', { error: readiness.convByNode[node]?.error || '' })}
                       </Typography>
                       <NodeDownloadsHint downloads={COLD_NODE_DOWNLOADS} testId={`bulk-warm-conversion-downloads-hint-${node}`} />

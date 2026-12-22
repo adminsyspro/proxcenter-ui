@@ -74,7 +74,7 @@ export function PoliciesView({ clusterId, namespace, clusterWide, kyverno, names
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
         <i className={POLICIES_ICON} style={{ fontSize: 20 }} />
         <Typography variant="h6" sx={{ fontSize: '1rem' }}>{t('title')}</Typography>
-        {info.state === 'ready' && info.value.brick?.version && <Typography variant="caption" color="text.secondary">{t('engine', { version: info.value.brick.version })}</Typography>}
+        {info.state === 'ready' && info.value.brick?.version && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('engine', { version: info.value.brick.version })}</Typography>}
       </Box>
       {/* Without Kyverno, the network only: no tab bar for a single tab. */}
       {tabs.length > 1 && (

@@ -67,7 +67,7 @@ function GroupLine({ selection, summary, count, flows, open, onToggle, onEdit, o
         <Box component='i' className='ri-focus-3-line' aria-hidden sx={{ fontSize: 18, flexShrink: 0, color: 'text.secondary' }} />
         <Box component='span' data-testid='group-dot' sx={{ width: 10, height: 10, borderRadius: '50%', flexShrink: 0, bgcolor: selection.color || 'divider' }} />
         {/* The size of a zone name and of a flow group: a rule or a group is an item of the policy as they are. */}
-        <Typography noWrap variant='body1' fontWeight={600} sx={{ flex: '0 1 auto', maxWidth: 160, minWidth: 0 }}>{selection.name}</Typography>
+        <Typography noWrap variant='body1' sx={{ fontWeight: 600, flex: '0 1 auto', maxWidth: 160, minWidth: 0 }}>{selection.name}</Typography>
         <TruncatedText text={summary} variant='body1' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }} />
         <Tooltip title={count === null ? t('countUnknown') : t('countHint')}>
           <Chip size='small' variant='outlined' label={count === null ? '-' : t('count', { count })} sx={{ flexShrink: 0 }} />
@@ -87,13 +87,13 @@ function GroupLine({ selection, summary, count, flows, open, onToggle, onEdit, o
       </Box>
       {open && (
         <Box sx={{ px: 1.5, pb: 1, pl: 6, display: 'grid', gridTemplateColumns: '110px minmax(0, 1fr)', rowGap: 0.5, columnGap: 2 }}>
-          <Typography variant='body2' color='text.secondary'>{t('detailName')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('detailName')}</Typography>
           <Typography variant='body2' sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{selection.name}</Typography>
-          <Typography variant='body2' color='text.secondary'>{t('detailLabel')}</Typography>
-          <Typography variant='body2' color={selection.label ? 'text.primary' : 'text.disabled'} sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{selection.label || t('noLabel')}</Typography>
-          <Typography variant='body2' color='text.secondary'>{t('detailRules')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('detailLabel')}</Typography>
+          <Typography variant='body2' sx={{ color: selection.label ? 'text.primary' : 'text.disabled', minWidth: 0, overflowWrap: 'anywhere' }}>{selection.label || t('noLabel')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('detailRules')}</Typography>
           <Typography variant='body2' sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{selection.rules.length === 0 ? t('noRules') : summary}</Typography>
-          <Typography variant='body2' color='text.secondary'>{t('detailGuests')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('detailGuests')}</Typography>
           <Typography variant='body2' sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{selection.guests.length === 0 ? t('noGuests') : selection.guests.map(g => g.name || g.vmid).join(', ')}</Typography>
         </Box>
       )}
@@ -151,15 +151,15 @@ export default function SelectionsSection({ connectionId, policy, reloadPolicy, 
   return (
     <Box component='section' aria-label={t('title')}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-        <Typography variant='subtitle1' fontWeight={600}>{t('title')}</Typography>
+        <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>{t('title')}</Typography>
         <WriteTip title={t('add')}>
           <IconButton size='small' color='primary' aria-label={t('add')} onClick={() => setEditing({ selection: null })} disabled={!canWrite}>
             <i className='ri-add-line' />
           </IconButton>
         </WriteTip>
       </Box>
-      {selections.length === 0 && <Typography color='text.secondary' sx={{ pb: 1.5 }}>{t('empty')}</Typography>}
-      {selections.length > 0 && shown.length === 0 && <Typography color='text.secondary' sx={{ pb: 1.5 }}>{t('noMatch')}</Typography>}
+      {selections.length === 0 && <Typography sx={{ color: 'text.secondary', pb: 1.5 }}>{t('empty')}</Typography>}
+      {selections.length > 0 && shown.length === 0 && <Typography sx={{ color: 'text.secondary', pb: 1.5 }}>{t('noMatch')}</Typography>}
       {shown.length > 0 && (
         <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper', overflow: 'hidden' }}>
           <Box role='list'>

@@ -126,7 +126,7 @@ function Body({ value, kind, period, view, onOpenHelm }: { value: NonNullable<An
   )
 
   if (kind === 'pod') {
-    if (!value.cpu?.length && !value.memory?.length) return <>{notes}<Typography variant="body2" color="text.secondary">{t('empty')}</Typography></>
+    if (!value.cpu?.length && !value.memory?.length) return <>{notes}<Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('empty')}</Typography></>
     return (
       <>
         {notes}
@@ -135,7 +135,7 @@ function Body({ value, kind, period, view, onOpenHelm }: { value: NonNullable<An
           <Section key={unit} title={t(unit)}>
             {value[unit]?.length
               ? <MetricsChart series={value[unit]} unit={unit} period={period} thresholds={thresholdsOf(value.requests, value.limits, unit)} marks={marks} />
-              : <Typography variant="body2" color="text.secondary">{t('empty')}</Typography>}
+              : <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('empty')}</Typography>}
             <ContainerLines names={(value[unit] ?? []).map(s => s.name)} requests={value.requests ?? {}} limits={value.limits ?? {}} unit={unit} />
           </Section>
         ))}
@@ -144,7 +144,7 @@ function Body({ value, kind, period, view, onOpenHelm }: { value: NonNullable<An
   }
 
   const empty = !value.cpuSum?.length && !value.memSum?.length && !value.cpuByPod?.length && !value.memByPod?.length
-  if (empty) return <>{notes}<Typography variant="body2" color="text.secondary">{t('noPods')}</Typography></>
+  if (empty) return <>{notes}<Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('noPods')}</Typography></>
   const nameOf = (n: string) => (n === 'others' || n === 'total' ? t(n) : n)
   return (
     <>
@@ -155,7 +155,7 @@ function Body({ value, kind, period, view, onOpenHelm }: { value: NonNullable<An
         const series = value[SERIES_OF[view][unit]]
         return (
           <Section key={unit} title={t(unit)}>
-            {!series?.length && <Typography variant="body2" color="text.secondary">{t('empty')}</Typography>}
+            {!series?.length && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('empty')}</Typography>}
             {!!series?.length && <MetricsChart
               series={series}
               unit={unit}
@@ -165,7 +165,7 @@ function Body({ value, kind, period, view, onOpenHelm }: { value: NonNullable<An
               thresholds={view === 'total' && requested !== undefined ? [{ value: requested, tone: 'request', label: 'requested' }] : []}
             />}
             {view === 'total' && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                 {requested === undefined ? t('noRequestTotal') : t('requestedTotal', { value: formatOf(unit)(requested) })}
               </Typography>
             )}
@@ -200,7 +200,7 @@ function ContainerLines({ names, requests, limits, unit }: { names: string[]; re
         const l = limits[container]?.[unit]
         const key = lineKey(r, l)
         return (
-          <Typography key={container} variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+          <Typography key={container} variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
             {t(`line.${key}`, { container, request: r === undefined ? '' : fmt(r), limit: l === undefined ? '' : fmt(l) })}
           </Typography>
         )

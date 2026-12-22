@@ -299,7 +299,7 @@ export default function FirewallDialogs({
                   <Box sx={{ display: 'flex', flexDirection: 'column' }}>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{g.group}</Typography>
                     {g.comment && (
-                      <Typography variant="caption" color="text.secondary">{g.comment}</Typography>
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>{g.comment}</Typography>
                     )}
                   </Box>
                 </MenuItem>
@@ -335,9 +335,9 @@ export default function FirewallDialogs({
                   fullWidth
                   size="small"
                   disabled
-                  InputProps={{
+                  slotProps={{ input: {
                     startAdornment: <i className="ri-shield-check-line" style={{ marginRight: 8, color: theme.palette.primary.main }} />
-                  }}
+                  } }}
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>

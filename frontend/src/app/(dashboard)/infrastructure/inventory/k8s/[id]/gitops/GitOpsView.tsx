@@ -107,7 +107,7 @@ export function GitOpsView({
         </Alert>
       )}
       {!error && !installed && <Alert severity="info" icon={<i className={GITOPS_ICON} />}>{t('notInstalled')}</Alert>}
-      {!error && installed && rows.length === 0 && <Typography color="text.secondary">{t('empty')}</Typography>}
+      {!error && installed && rows.length === 0 && <Typography sx={{ color: 'text.secondary' }}>{t('empty')}</Typography>}
 
       {filtered.length > 0 && (
         <>

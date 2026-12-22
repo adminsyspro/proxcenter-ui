@@ -47,7 +47,7 @@ function PbsServerNodeComponent({ data }: NodeProps) {
 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
         <i className='ri-hard-drive-3-line' style={{ fontSize: 16, color: '#26a269', flexShrink: 0 }} />
-        <Typography variant='body2' fontWeight={700} noWrap sx={{ flex: 1 }}>
+        <Typography variant='body2' noWrap sx={{ fontWeight: 700, flex: 1 }}>
           {d.label}
         </Typography>
         <Box
@@ -62,17 +62,17 @@ function PbsServerNodeComponent({ data }: NodeProps) {
       </Box>
 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
-        <Typography variant='caption' color='text.secondary'>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>
           {d.datastoreCount} datastore{d.datastoreCount > 1 ? 's' : ''}
         </Typography>
-        <Typography variant='caption' color='text.secondary'>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>
           {d.backupCount} backup{d.backupCount > 1 ? 's' : ''}
         </Typography>
       </Box>
 
       <Box sx={{ mt: 0.5 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.25 }}>
-          <Typography variant='caption' color='text.secondary' sx={{ fontSize: '0.65rem' }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: '0.65rem' }}>
             Storage
           </Typography>
           <Typography variant='caption' sx={{ fontSize: '0.65rem', ml: 'auto' }}>

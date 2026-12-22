@@ -106,7 +106,7 @@ export default function MyVdcOverview({ vdc, onRefresh, refreshing = false }: Pr
           borderBottom: 1,
           borderColor: 'divider',
           '& .MuiTab-root': { textTransform: 'none', fontSize: 13, minHeight: 33, py: 0 },
-          '& .MuiTab-iconWrapper': { fontSize: 18, mr: 1 },
+          '& .MuiTab-icon': { fontSize: 18, mr: 1 },
         }}
       >
         {MY_VDC_TABS.map((id) => (
@@ -250,7 +250,7 @@ export default function MyVdcOverview({ vdc, onRefresh, refreshing = false }: Pr
 
                     return (
                       <Box key={row.key} sx={{ mt: 1.5 }}>
-                        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: quotaMb == null ? 0 : 0.5 }}>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: quotaMb == null ? 0 : 0.5 }}>
                           <Box
                             component="i"
                             className="ri-database-2-line"
@@ -266,7 +266,7 @@ export default function MyVdcOverview({ vdc, onRefresh, refreshing = false }: Pr
                               sx={{ fontSize: 14, color: 'error.main' }}
                             />
                           )}
-                          <Typography variant="caption" color={over ? 'error.main' : 'text.secondary'}>
+                          <Typography variant="caption" sx={{ color: over ? 'error.main' : 'text.secondary' }}>
                             {quotaMb == null ? formatMbAsGb(usedMb) : `${formatMbAsGb(usedMb)} / ${formatMbAsGb(quotaMb)}`}
                           </Typography>
                         </Stack>

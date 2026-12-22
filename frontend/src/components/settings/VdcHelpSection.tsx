@@ -26,11 +26,11 @@ export default function VdcHelpSection() {
   return (
     <Card>
       <CardContent>
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
           <i className="ri-question-line" style={{ opacity: 0.6, fontSize: 18 }} />
           <Typography variant="h6">{t('vdc.helpTitle')}</Typography>
         </Stack>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
           {t('vdc.helpIntro')}
         </Typography>
 

@@ -60,7 +60,7 @@ export default function ApiReferencePage() {
           flexWrap: 'wrap',
         }}
       >
-        <Typography variant='body2' color='text.secondary'>{t('hint')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('hint')}</Typography>
         <Button
           variant='outlined'
           startIcon={<i className='ri-arrow-left-line' />}

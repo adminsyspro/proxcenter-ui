@@ -581,7 +581,7 @@ return
           {t('hardware.confirmDeleteDisk', { id: disk.id })}
         </Typography>
         {disk.isCdrom && (
-          <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary', mt: 1, display: 'block' }}>
             {t('hardware.confirmDeleteCdromHint', { defaultMessage: 'The CD/DVD drive and its ISO mapping will be removed from the VM configuration.' })}
           </Typography>
         )}
@@ -615,7 +615,7 @@ return
           <RadioGroup value={cdromMode} onChange={(e) => setCdromMode(e.target.value as any)}>
             {/* Option 1: ISO image */}
             <FormControlLabel value="iso" control={<Radio />} label={
-              <Typography variant="body2" fontWeight={500}>
+              <Typography variant="body2" sx={{ fontWeight: 500 }}>
                 {t('hardware.cdrom.useIso')}
               </Typography>
             } />
@@ -661,14 +661,14 @@ return
 
             {/* Option 2: Physical drive */}
             <FormControlLabel value="physical" disabled={!canEditHardware} control={<Radio />} label={
-              <Typography variant="body2" fontWeight={500}>
+              <Typography variant="body2" sx={{ fontWeight: 500 }}>
                 {t('hardware.cdrom.usePhysical')}
               </Typography>
             } />
 
             {/* Option 3: No media */}
             <FormControlLabel value="none" control={<Radio />} label={
-              <Typography variant="body2" fontWeight={500}>
+              <Typography variant="body2" sx={{ fontWeight: 500 }}>
                 {t('hardware.cdrom.noMedia')}
               </Typography>
             } />
@@ -714,13 +714,13 @@ return
           {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
           <Box sx={{ mt: 1, mb: 2, display: 'flex', alignItems: 'baseline', gap: 1 }}>
-            <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>{t('hardware.volume')}</Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary', flexShrink: 0 }}>{t('hardware.volume')}</Typography>
             <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{disk.rawValue}</Typography>
           </Box>
 
           {heldBySnapshots && <Box sx={{ mb: 2 }}>{snapshotRefsAlert('delete')}</Box>}
 
-          <Typography variant="body2" fontWeight={600} sx={{ mb: 1.5 }}>
+          <Typography variant="body2" sx={{ fontWeight: 600, mb: 1.5 }}>
             {t('hardware.reassignTo')}
           </Typography>
 
@@ -743,10 +743,10 @@ return
               min={0}
               max={30}
               sx={{ width: 80 }}
-              inputProps={{ min: 0, max: 30 }}
+              slotProps={{ htmlInput: { min: 0, max: 30 } }}
             />
           </Box>
-          <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary', mt: 1, display: 'block' }}>
             → {reassignBus === 'virtio' ? 'virtio' : reassignBus}{reassignIndex}
           </Typography>
         </DialogContent>
@@ -809,8 +809,8 @@ return
             {controller && (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pb: 1.5 }} data-testid="edit-disk-controller">
                 <i className="ri-hard-drive-3-line" style={{ fontSize: 16, opacity: 0.7 }} />
-                <Typography variant="body2" color="text.secondary">{t('inventory.diskController')}</Typography>
-                <Typography variant="body2" fontWeight={600}>{controller} ({disk.id})</Typography>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('inventory.diskController')}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>{controller} ({disk.id})</Typography>
               </Box>
             )}
             {/* Cache & Async IO */}
@@ -932,7 +932,7 @@ return
                 type="number"
                 value={newSize}
                 onChange={(e) => setNewSize(e.target.value)}
-                inputProps={{ min: currentSizeMb / RESIZE_UNIT_MB[sizeUnit], step: 1 }}
+                slotProps={{ htmlInput: { min: currentSizeMb / RESIZE_UNIT_MB[sizeUnit], step: 1 } }}
                 helperText={newSizeMb > currentSizeMb ? t('hardware.sizeIncrease', { size: increase, unit: sizeUnit }) : t('hardware.enterLargerSize')}
                 error={newSizeMb > 0 && newSizeMb <= currentSizeMb}
               />
@@ -965,7 +965,7 @@ return
             {storagesLoading ? (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 2 }}>
                 <CircularProgress size={20} />
-                <Typography variant="body2" color="text.secondary">{t('common.loading')}</Typography>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('common.loading')}</Typography>
               </Box>
             ) : (
               <>
@@ -990,10 +990,10 @@ return
                               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.25 }}>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                   <i className="ri-hard-drive-2-line" style={{ fontSize: 16, opacity: 0.7 }} />
-                                  <Typography variant="body2" fontWeight={500}>{storageName(s)}</Typography>
+                                  <Typography variant="body2" sx={{ fontWeight: 500 }}>{storageName(s)}</Typography>
                                 </Box>
                                 {total > 0 && (
-                                  <Typography variant="caption" color="text.secondary">
+                                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                     {formatBytes(avail)} free / {formatBytes(total)}
                                   </Typography>
                                 )}
@@ -1028,7 +1028,7 @@ return
                     ))}
                   </Select>
                   {!supportsMultipleFormats && selectedTargetStorageObj && (
-                    <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', mt: 0.5 }}>
                       {t('hardware.storageOnlyRaw', { type: selectedTargetStorageObj.type })}
                     </Typography>
                   )}

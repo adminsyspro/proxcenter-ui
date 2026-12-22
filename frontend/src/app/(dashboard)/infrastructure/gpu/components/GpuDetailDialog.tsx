@@ -56,7 +56,7 @@ export function Stat({
       data-testid={testId}
       sx={{ border: 1, borderColor: tone ? `${tone}.main` : 'divider', borderRadius: 2, px: 1.5, py: 1, minWidth: 0 }}
     >
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }} noWrap>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }} noWrap>
         {label}
       </Typography>
       <Typography variant='h6' sx={{ fontWeight: 700, color: tone ? `${tone}.main` : 'text.primary' }} noWrap>
@@ -64,7 +64,7 @@ export function Stat({
       </Typography>
       {children}
       {sub && (
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }} noWrap title={sub}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }} noWrap title={sub}>
           {sub}
         </Typography>
       )}
@@ -149,7 +149,7 @@ export default function GpuDetailDialog({
           </Typography>
           <Typography
             variant='body2'
-            color='text.secondary'
+            sx={{ color: 'text.secondary' }}
             noWrap
             title={`${deviceLabel(device)} · ${device.connectionName} · ${device.node} · ${device.id}`}
           >
@@ -172,7 +172,7 @@ export default function GpuDetailDialog({
           </Typography>
           <Box sx={{ flex: 1 }} />
           {lastAt && (
-            <Typography variant='caption' color='text.secondary' noWrap sx={{ flexShrink: 0 }}>
+            <Typography variant='caption' noWrap sx={{ color: 'text.secondary', flexShrink: 0 }}>
               {t('load.lastReading', { time: lastAt.toLocaleTimeString(locale) })}
             </Typography>
           )}
@@ -192,7 +192,7 @@ export default function GpuDetailDialog({
             }}
           >
             {holders.length === 0 ? (
-              <Typography variant='body2' color='text.secondary' sx={{ px: 1.5, py: 1 }}>
+              <Typography variant='body2' sx={{ color: 'text.secondary', px: 1.5, py: 1 }}>
                 {t('tiles.noVm')}
               </Typography>
             ) : (
@@ -213,11 +213,11 @@ export default function GpuDetailDialog({
                     <Typography variant='body2' noWrap sx={{ fontWeight: 600, minWidth: 0 }}>
                       {v.vmName ?? `VM ${v.vmid}`}
                     </Typography>
-                    <Typography variant='body2' color='text.secondary' sx={{ flexShrink: 0 }}>
+                    <Typography variant='body2' sx={{ color: 'text.secondary', flexShrink: 0 }}>
                       #{v.vmid}
                     </Typography>
                     <Box sx={{ flex: 1 }} />
-                    <Typography variant='body2' color='text.secondary' noWrap sx={{ width: 160, textAlign: 'right', flexShrink: 0 }}>
+                    <Typography variant='body2' noWrap sx={{ color: 'text.secondary', width: 160, textAlign: 'right', flexShrink: 0 }}>
                       {v.mdev ? (profileName(v.mdev, device.key, catalog) ?? v.mdev) : t('workloads.wholeCard')}
                     </Typography>
                   </Box>
@@ -264,7 +264,7 @@ export default function GpuDetailDialog({
             />
           </Box>
         ) : (
-          <Typography variant='body2' color='text.secondary' data-testid='gpu-detail-unmeasured'>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }} data-testid='gpu-detail-unmeasured'>
             {t('detail.unmeasured')}
           </Typography>
         )}
@@ -326,7 +326,7 @@ export default function GpuDetailDialog({
           </Box>
         ) : (
           !history.loading && (
-            <Typography variant='body2' color='text.secondary' sx={{ py: 2, textAlign: 'center' }}>
+            <Typography variant='body2' sx={{ color: 'text.secondary', py: 2, textAlign: 'center' }}>
               {t('load.noHistory')}
             </Typography>
           )

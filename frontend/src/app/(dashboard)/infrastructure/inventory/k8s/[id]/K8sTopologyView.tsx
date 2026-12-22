@@ -143,7 +143,7 @@ export function K8sTopologyView({ clusterId, namespace, refreshTick }: K8sTopolo
       {status === 'loading' && (
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1, gap: 1.5 }}>
           <K8sSpinner size={24} />
-          <Typography variant="body2" color="text.secondary">{t('status.loading')}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('status.loading')}</Typography>
         </Box>
       )}
 
@@ -198,7 +198,7 @@ export function K8sTopologyView({ clusterId, namespace, refreshTick }: K8sTopolo
                     />
                   ) : (
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
-                      <Typography variant="body2" color="text.secondary">{t('toolbar.noResults')}</Typography>
+                      <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('toolbar.noResults')}</Typography>
                     </Box>
                   )}
                 </Box>

@@ -65,7 +65,7 @@ export function ViolationsTab({ info, namespace, initialPolicy, onOpenResource }
       </Box>
 
       {info.truncated && <Alert severity="warning">{t('truncated')}</Alert>}
-      {info.scope === 'projects' && <Typography variant="caption" color="text.secondary">{t('scopeProjects')}</Typography>}
+      {info.scope === 'projects' && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('scopeProjects')}</Typography>}
 
       {groups.length > 0 && (
         <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }} data-testid="violation-groups">
@@ -82,7 +82,7 @@ export function ViolationsTab({ info, namespace, initialPolicy, onOpenResource }
         </Box>
       )}
 
-      {info.violations.length === 0 && <Typography color="text.secondary">{t('noViolations')}</Typography>}
+      {info.violations.length === 0 && <Typography sx={{ color: 'text.secondary' }}>{t('noViolations')}</Typography>}
 
       {rows.length > 0 && (
         <>
@@ -145,7 +145,7 @@ function ResourceDrawer({ violation, all, onClose, onOpenResource }: {
             <Typography variant="h6" sx={{ fontSize: '1rem', flex: 1 }} noWrap>{violation.name}</Typography>
             <IconButton size="small" aria-label={t('close')} onClick={onClose}><i className="ri-close-line" /></IconButton>
           </Box>
-          <Typography variant="body2" color="text.secondary">{`${violation.kind} · ${violation.namespace || t('clusterScope')}`}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{`${violation.kind} · ${violation.namespace || t('clusterScope')}`}</Typography>
           {def && onOpenResource && (
             <Box>
               <Button size="small" variant="outlined" startIcon={<i className="ri-external-link-line" />} onClick={() => {

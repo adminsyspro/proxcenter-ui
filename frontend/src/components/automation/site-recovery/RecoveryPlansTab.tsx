@@ -295,7 +295,7 @@ export default function RecoveryPlansTab({
       <Stack spacing={2}>
         {[1, 2].map(i => (
           <Card key={i} variant='outlined' sx={{ borderRadius: 2, height: 120 }}>
-            <CardContent><Typography color='text.secondary'>{t('common.loading')}</Typography></CardContent>
+            <CardContent><Typography sx={{ color: 'text.secondary' }}>{t('common.loading')}</Typography></CardContent>
           </Card>
         ))}
       </Stack>
@@ -356,7 +356,7 @@ export default function RecoveryPlansTab({
         onClose={closeDrawer}
         fullWidth
         maxWidth='lg'
-        PaperProps={{
+        slotProps={{ paper: {
           sx: {
             m: { xs: 0, sm: 4 },
             width: { xs: '100%', sm: 'calc(100% - 64px)' },
@@ -365,7 +365,7 @@ export default function RecoveryPlansTab({
             maxHeight: { sm: '90vh' },
             borderRadius: { xs: 0, sm: 1 }
           }
-        }}
+        } }}
       >
         {!selected ? (
           <Box sx={{ p: 2.5 }}>
@@ -413,7 +413,7 @@ export default function RecoveryPlansTab({
 
               {/* Guests this plan shares with other plans, as "name (vmid, vmid)". */}
               {sharedWith.length > 0 && (
-                <Typography variant='caption' color='text.secondary' sx={{ display: 'block', px: 0.5, mb: 2 }}>
+                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', px: 0.5, mb: 2 }}>
                   {t('siteRecovery.plans.sharesGuestsWith', { plans: sharedWith.map(p => `${p.name} (${p.vmIds.join(', ')})`).join(', ') })}
                 </Typography>
               )}

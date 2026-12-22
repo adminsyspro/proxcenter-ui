@@ -8,8 +8,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import {
   Alert, alpha, Autocomplete, Box, Button, Card, CardContent, Checkbox, Chip,
   Collapse, Dialog, DialogActions, DialogContent, DialogTitle, Divider,
-  FormControl, IconButton, InputLabel, List, ListItem, ListItemIcon,
-  ListItemSecondaryAction, ListItemText, MenuItem, Paper, Select, Tab, Table,
+  FormControl, IconButton, InputLabel, List, ListItem, ListItemIcon, ListItemText, MenuItem, Paper, Select, Tab, Table,
   TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, Tabs,
   TextField, Tooltip, Typography
 } from '@mui/material'
@@ -326,10 +325,9 @@ return n })}>
                       const reserved = overCeiling(perm.id)
 
                       return (
-                        <ListItem key={perm.id} sx={{ pl: 6, borderBottom: '1px solid', borderColor: 'divider', opacity: reserved ? 0.5 : 1 }}>
+                        <ListItem key={perm.id} sx={{ pl: 6, borderBottom: '1px solid', borderColor: 'divider', opacity: reserved ? 0.5 : 1 }} secondaryAction={<Checkbox checked={selectedPerms.has(perm.id)} onChange={() => togglePerm(perm.id)} size='small' disabled={role?.is_system || reserved} />}>
                           <ListItemIcon sx={{ minWidth: 32 }}>{permissionIcon(perm, reserved, t)}</ListItemIcon>
                           <ListItemText primary={<code style={{ fontSize: '0.85rem' }}>{perm.name}</code>} secondary={t(`rbac.permDesc.${perm.id}`, { defaultValue: perm.description })} />
-                          <ListItemSecondaryAction><Checkbox checked={selectedPerms.has(perm.id)} onChange={() => togglePerm(perm.id)} size='small' disabled={role?.is_system || reserved} /></ListItemSecondaryAction>
                         </ListItem>
                       )
                     })}
@@ -398,10 +396,9 @@ return n })}>
                         const widgetDesc = t(`dashboard.widgetDescs.${widgetNameKey}`, { defaultValue: w.description })
 
                         return (
-                          <ListItem key={w.type} sx={{ pl: 6, borderBottom: '1px solid', borderColor: 'divider' }}>
+                          <ListItem key={w.type} sx={{ pl: 6, borderBottom: '1px solid', borderColor: 'divider' }} secondaryAction={<Checkbox checked={!hiddenWidgets.has(w.type)} onChange={() => toggleWidget(w.type)} size='small' />}>
                             <ListItemIcon sx={{ minWidth: 32 }}><i className={w.icon} style={{ fontSize: '1.1rem', opacity: 0.7 }} /></ListItemIcon>
                             <ListItemText primary={widgetName} secondary={widgetDesc} />
-                            <ListItemSecondaryAction><Checkbox checked={!hiddenWidgets.has(w.type)} onChange={() => toggleWidget(w.type)} size='small' /></ListItemSecondaryAction>
                           </ListItem>
                         )
                       })}
@@ -1025,9 +1022,9 @@ return
               value={searchFilter}
               onChange={e => setSearchFilter(e.target.value)}
               sx={{ mb: 1 }}
-              InputProps={{
+              slotProps={{ input: {
                 startAdornment: <i className='ri-search-line' style={{ marginRight: 8, opacity: 0.5 }} />
-              }}
+              } }}
             />
 
             {loadingInventory ? (
@@ -1717,7 +1714,7 @@ return (
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
-        <TextField size='small' placeholder={t('common.search')} value={filter} onChange={e => setFilter(e.target.value)} InputProps={{ startAdornment: <i className='ri-search-line' style={{ marginRight: 8, opacity: 0.5 }} /> }} sx={{ width: 250 }} />
+        <TextField size='small' placeholder={t('common.search')} value={filter} onChange={e => setFilter(e.target.value)} slotProps={{ input: { startAdornment: <i className='ri-search-line' style={{ marginRight: 8, opacity: 0.5 }} /> } }} sx={{ width: 250 }} />
         <Button variant='contained' size='small' startIcon={<i className='ri-user-add-line' />} onClick={() => setDialogOpen(true)} disabled={users.length === 0}>
           {t('common.add')}
         </Button>
@@ -2265,9 +2262,9 @@ return
               value={searchFilter}
               onChange={e => setSearchFilter(e.target.value)}
               sx={{ mb: 1 }}
-              InputProps={{
+              slotProps={{ input: {
                 startAdornment: <i className='ri-search-line' style={{ marginRight: 8, opacity: 0.5 }} />
-              }}
+              } }}
             />
             
             {loadingInventory ? (

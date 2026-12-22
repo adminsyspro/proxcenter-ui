@@ -63,13 +63,13 @@ function ServiceRowView({ row, inventory, selected, conn, canManage, onSelect, o
   const t = useTranslations('cephCockpit')
   const missing = t('overview.missing')
   const stateLabel = row.rawState ?? t(`services.state.${row.state}`)
-  let role: React.ReactNode = <Typography component='span' variant='body2' color='text.disabled'>{missing}</Typography>
+  let role: React.ReactNode = <Typography component='span' variant='body2' sx={{ color: 'text.disabled' }}>{missing}</Typography>
 
   if (row.leader) role = <Tag tone='ok'>{t('services.role.leader')}</Tag>
   // A stopped monitor holds no role (no quorum to be a peon of).
-  else if (row.kind === 'mon' && row.state !== 'stopped') role = <Typography component='span' variant='body2' color='text.secondary'>{t('services.role.peon')}</Typography>
-  else if (row.kind === 'mgr' && row.state !== 'stopped') role = row.state === 'active' ? <Tag tone='ok'>{t('services.role.active')}</Tag> : <Typography component='span' variant='body2' color='text.secondary'>{t('services.role.standby')}</Typography>
-  else if (row.rank !== null) role = <Typography component='span' variant='body2' color='text.secondary' sx={TABULAR}>{t('services.role.rank', { rank: row.rank })}</Typography>
+  else if (row.kind === 'mon' && row.state !== 'stopped') role = <Typography component='span' variant='body2' sx={{ color: 'text.secondary' }}>{t('services.role.peon')}</Typography>
+  else if (row.kind === 'mgr' && row.state !== 'stopped') role = row.state === 'active' ? <Tag tone='ok'>{t('services.role.active')}</Tag> : <Typography component='span' variant='body2' sx={{ color: 'text.secondary' }}>{t('services.role.standby')}</Typography>
+  else if (row.rank !== null) role = <Typography component='span' variant='body2' sx={{ color: 'text.secondary', ...TABULAR }}>{t('services.role.rank', { rank: row.rank })}</Typography>
 
   return (
     <TableRow
@@ -141,18 +141,18 @@ function CreatePicker({ open, mons, mgrs, onClose, onPick }: {
       <AppDialogTitle icon={<img src='/images/ceph-logo.svg' alt='' width={20} height={20} />} onClose={onClose}>{t('services.create.title')}</AppDialogTitle>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '20px !important' }}>
         <Box>
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 0.5 }}>{t('services.create.kind')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>{t('services.create.kind')}</Typography>
           <Select size='small' fullWidth sx={SMALL_SELECT_SX} value={kind} onChange={e => setKind(e.target.value as 'mon' | 'mgr')} inputProps={{ 'aria-label': t('services.create.kind') }}>
             <MenuItem value='mon'>{t('services.create.mon')}</MenuItem>
             <MenuItem value='mgr'>{t('services.create.mgr')}</MenuItem>
           </Select>
         </Box>
         <Box>
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 0.5 }}>{t('services.create.node')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>{t('services.create.node')}</Typography>
           <Select size='small' fullWidth sx={SMALL_SELECT_SX} value={node} disabled={nodes.length === 0} onChange={e => setNodePick(String(e.target.value))} inputProps={{ 'aria-label': t('services.create.node') }}>
             {nodes.map(n => <MenuItem key={n} value={n}>{n}</MenuItem>)}
           </Select>
-          {nodes.length === 0 && <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 0.5 }}>{t('services.create.noNode')}</Typography>}
+          {nodes.length === 0 && <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>{t('services.create.noNode')}</Typography>}
         </Box>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
@@ -232,7 +232,7 @@ export default function ServicesTab({ conn, inventory, url }: CockpitTabProps) {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
           <i className={KIND_ICON[kind]} style={{ fontSize: 15, opacity: 0.7 }} aria-hidden />
           <Typography component='span' sx={{ fontSize: 12.5, fontWeight: 700 }}>{t(`services.group.${kind}`)}</Typography>
-          <Typography component='span' variant='caption' color='text.secondary' sx={TABULAR}>{t('ui.separator').trim()} {groupMeta(kind)}</Typography>
+          <Typography component='span' variant='caption' sx={{ color: 'text.secondary', ...TABULAR }}>{t('ui.separator').trim()} {groupMeta(kind)}</Typography>
         </Box>
       </TableCell>
     </TableRow>
@@ -284,13 +284,13 @@ export default function ServicesTab({ conn, inventory, url }: CockpitTabProps) {
           <i className={mixed ? 'ri-error-warning-line' : 'ri-git-branch-line'} style={{ fontSize: 18, opacity: mixed ? 1 : 0.6 }} aria-hidden />
           <Box sx={{ flex: 1, minWidth: 220, display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
             <Typography component='span' sx={{ fontSize: 13, fontWeight: 700 }}>{mixed ? t('services.versions.mixed') : t('services.versions.title')}</Typography>
-            {versions.length === 0 && <Typography component='span' variant='body2' color='text.secondary'>{t('services.versions.unknown')}</Typography>}
+            {versions.length === 0 && <Typography component='span' variant='body2' sx={{ color: 'text.secondary' }}>{t('services.versions.unknown')}</Typography>}
             {versions.map((v, i) => (
               <Tag key={v.version} tone={mixed && i > 0 ? 'warning' : 'neutral'}>
                 <Box component='span' data-testid='services-version' sx={TABULAR}>{t('services.versions.item', { version: v.version, count: format.number(v.count) })}</Box>
               </Tag>
             ))}
-            {mixed && <Typography component='span' variant='caption' color='text.secondary' data-testid='services-mixed'>{t('services.versions.mixedHint')}</Typography>}
+            {mixed && <Typography component='span' variant='caption' sx={{ color: 'text.secondary' }} data-testid='services-mixed'>{t('services.versions.mixedHint')}</Typography>}
           </Box>
           <Tooltip title={createReason}>
             <span>
@@ -322,7 +322,7 @@ export default function ServicesTab({ conn, inventory, url }: CockpitTabProps) {
 
         {rows.length > SERVICES_PAGE_SIZE && (
           <Box data-testid='services-pager' sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1, px: 1.5, py: 0.75, borderTop: '1px solid', borderColor: 'divider' }}>
-            <Typography variant='caption' color='text.secondary' sx={TABULAR}>{t('osd.pager.range', { from, to, total: rows.length })}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary', ...TABULAR }}>{t('osd.pager.range', { from, to, total: rows.length })}</Typography>
             <IconButton size='small' aria-label={t('osd.pager.prev')} disabled={shownPage === 0} onClick={() => setPage(shownPage - 1)}><i className='ri-arrow-left-s-line' /></IconButton>
             <IconButton size='small' aria-label={t('osd.pager.next')} disabled={shownPage >= pageCount - 1} onClick={() => setPage(shownPage + 1)}><i className='ri-arrow-right-s-line' /></IconButton>
           </Box>

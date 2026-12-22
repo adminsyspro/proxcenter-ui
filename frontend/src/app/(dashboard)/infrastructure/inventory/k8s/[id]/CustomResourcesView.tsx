@@ -54,11 +54,11 @@ function CustomObjects({ clusterId, crd, namespace, canManage }: { clusterId: st
   return (
     <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
       <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
-        {crd.kind} <Typography component="span" variant="caption" color="text.secondary">{`${crd.group}/${crd.version}`}</Typography>
+        {crd.kind} <Typography component="span" variant="caption" sx={{ color: 'text.secondary' }}>{`${crd.group}/${crd.version}`}</Typography>
       </Typography>
       {msg && <Alert severity={msg.tone} sx={{ mb: 1 }}>{t(`msg.${msg.key}`)}</Alert>}
       {status === 'loading' && <K8sLoading />}
-      {status === 'ok' && items.length === 0 && <Typography variant="body2" color="text.secondary">{t('empty')}</Typography>}
+      {status === 'ok' && items.length === 0 && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('empty')}</Typography>}
       {status === 'ok' && items.length > 0 && <ResourceTable key={kind.apiKind} kind={kind} items={items} onRowClick={setSelected} />}
       <ResourceDrawer clusterId={clusterId} kind={kind} item={selected} canManage={canManage} onClose={() => setSelected(null)} compareCandidates={items} />
     </Box>
@@ -117,7 +117,7 @@ export function CustomResourcesView({ clusterId, namespace, canManage }: { clust
 
   if (failed) return <Alert severity="warning">{t('readError')}</Alert>
   if (!crds) return <K8sLoading />
-  if (crds.length === 0) return <Typography variant="body2" color="text.secondary">{t('none')}</Typography>
+  if (crds.length === 0) return <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('none')}</Typography>
   const noneShown = groups.length === 0
 
   return (
@@ -128,7 +128,7 @@ export function CustomResourcesView({ clusterId, namespace, canManage }: { clust
           slotProps={{ htmlInput: { 'aria-label': t('search') }, input: { startAdornment: <InputAdornment position="start"><i className="ri-search-line" style={{ fontSize: 16 }} /></InputAdornment> } }}
         />
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 0.5 }}>
-          <Typography variant="caption" color="text.secondary">{t('count', { count: crds.length })}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('count', { count: crds.length })}</Typography>
           {emptyCount > 0 && (
             <FormControlLabel
               sx={{ mr: 0 }}
@@ -137,7 +137,7 @@ export function CustomResourcesView({ clusterId, namespace, canManage }: { clust
             />
           )}
         </Box>
-        {noneShown && <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>{t(q ? 'noMatch' : 'allEmpty')}</Typography>}
+        {noneShown && <Typography variant="body2" sx={{ color: 'text.secondary', py: 1 }}>{t(q ? 'noMatch' : 'allEmpty')}</Typography>}
         {/* The explorer's own menu: same group titles, icons and spacing. */}
         <Box sx={{ flex: 1, minHeight: 0, display: 'flex', mt: 0.5 }} data-testid="crd-nav">
           <ExplorerNav
@@ -156,7 +156,7 @@ export function CustomResourcesView({ clusterId, namespace, canManage }: { clust
       </Box>
       {crd
         ? <CustomObjects key={crd.name} clusterId={clusterId} crd={crd} namespace={namespace} canManage={canManage} />
-        : <Typography variant="body2" color="text.secondary" sx={{ pt: 1 }}>{t('choose')}</Typography>}
+        : <Typography variant="body2" sx={{ color: 'text.secondary', pt: 1 }}>{t('choose')}</Typography>}
     </Box>
   )
 }

@@ -412,12 +412,12 @@ function HardeningTab() {
                       top: 0, left: 0, bottom: 0, right: 0,
                       position: 'absolute', display: 'flex', alignItems: 'center', justifyContent: 'center',
                     }}>
-                      <Typography variant="h4" fontWeight={700} color={scoreColor(score)}>
+                      <Typography variant="h4" sx={{ fontWeight: 700, color: scoreColor(score) }}>
                         {score}
                       </Typography>
                     </Box>
                   </Box>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                     {t('compliance.hardeningScore')}
                   </Typography>
                 </CardContent>
@@ -440,8 +440,8 @@ function HardeningTab() {
                     }}>
                       <i className={stat.icon} style={{ fontSize: 24, color: stat.color }} />
                     </Box>
-                    <Typography variant="h4" fontWeight={700}>{stat.value}</Typography>
-                    <Typography variant="body2" color="text.secondary" textAlign="center">{stat.label}</Typography>
+                    <Typography variant="h4" sx={{ fontWeight: 700 }}>{stat.value}</Typography>
+                    <Typography variant="body2" sx={{ color: 'text.secondary', textAlign: 'center' }}>{stat.label}</Typography>
                   </CardContent>
                 </Card>
               </Grid>
@@ -506,10 +506,10 @@ function HardeningTab() {
                             </IconButton>
                           </TableCell>
                           <TableCell>
-                            <Typography variant="body2" fontWeight={500}>{check.name}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 500 }}>{check.name}</Typography>
                           </TableCell>
                           <TableCell>
-                            <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.4 }}>
+                            <Typography variant="caption" sx={{ color: 'text.secondary', lineHeight: 1.4 }}>
                               {CHECK_DESCRIPTIONS[check.id] || '-'}
                             </Typography>
                           </TableCell>
@@ -543,7 +543,7 @@ function HardeningTab() {
                             />
                           </TableCell>
                           <TableCell align="right">
-                            <Typography variant="body2" color={check.earned === check.maxPoints ? 'success.main' : 'text.secondary'}>
+                            <Typography variant="body2" sx={{ color: check.earned === check.maxPoints ? 'success.main' : 'text.secondary' }}>
                               {hasProfile ? `${check.weightedEarned ?? check.earned}/${check.weightedMaxPoints ?? check.maxPoints}` : `${check.earned}/${check.maxPoints}`}
                             </Typography>
                           </TableCell>
@@ -592,7 +592,7 @@ function HardeningTab() {
                                     <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1 }}>
                                       <i className="ri-lightbulb-line" style={{ fontSize: 16, color: '#f59e0b', marginTop: 2, flexShrink: 0, alignSelf: 'flex-start' }} />
                                       <Box>
-                                        <Typography variant="caption" fontWeight={600} color="text.secondary" sx={{ display: 'block', mb: 0.25 }}>
+                                        <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary', display: 'block', mb: 0.25 }}>
                                           {t('compliance.recommendation')}
                                         </Typography>
                                         <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: 12, whiteSpace: 'pre-wrap' }}>
@@ -616,7 +616,7 @@ function HardeningTab() {
           </Card>
 
           {data.scannedAt && (
-            <Typography variant="caption" color="text.secondary" textAlign="right">
+            <Typography variant="caption" sx={{ color: 'text.secondary', textAlign: 'right' }}>
               {t('compliance.lastScan')}: {new Date(data.scannedAt).toLocaleString()}
             </Typography>
           )}
@@ -778,7 +778,7 @@ function ProfilesTab() {
       )}
 
       {/* Description */}
-      <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>
+      <Typography variant="body2" sx={{ color: 'text.secondary', flexShrink: 0 }}>
         {t('compliance.profilesDescription')}
       </Typography>
 
@@ -826,10 +826,10 @@ function ProfilesTab() {
                 {profiles.map((p: any) => (
                   <TableRow key={p.id} hover>
                     <TableCell>
-                      <Typography variant="body2" fontWeight={p.is_active ? 600 : 400}>{p.name}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: p.is_active ? 600 : 400 }}>{p.name}</Typography>
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                         {p.description || '-'}
                       </Typography>
                     </TableCell>
@@ -841,7 +841,7 @@ function ProfilesTab() {
                       )}
                     </TableCell>
                     <TableCell>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                         {new Date(p.created_at).toLocaleDateString()}
                       </Typography>
                     </TableCell>
@@ -899,7 +899,7 @@ function ProfilesTab() {
               <Divider />
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <Typography variant="subtitle2">{t('compliance.checks')}</Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   {editDialog.checks.filter((c: any) => c.enabled).length}/{ALL_CHECKS.length} {t('compliance.enabled').toLowerCase()}
                 </Typography>
               </Box>
@@ -931,7 +931,7 @@ function ProfilesTab() {
                           />
                         </TableCell>
                         <TableCell>
-                          <Typography variant="body2" color={check.enabled ? 'text.primary' : 'text.disabled'}>
+                          <Typography variant="body2" sx={{ color: check.enabled ? 'text.primary' : 'text.disabled' }}>
                             {checkDef?.name || check.check_id}
                           </Typography>
                         </TableCell>
@@ -1089,7 +1089,7 @@ function PoliciesTab() {
                   fallback={0}
                   max={128}
                   size="small"
-                  inputProps={{ min: 1, max: 128 }}
+                  slotProps={{ htmlInput: { min: 1, max: 128 } }}
                 />
                 <FormControlLabel
                   control={<Switch checked={form.password_require_uppercase} onChange={(e) => handleChange('password_require_uppercase', e.target.checked)} />}
@@ -1131,7 +1131,7 @@ function PoliciesTab() {
                   min={0}
                   size="small"
                   helperText={t('compliance.sessionTimeoutHelper')}
-                  inputProps={{ min: 0 }}
+                  slotProps={{ htmlInput: { min: 0 } }}
                 />
                 <NumericTextField
                   type="number"
@@ -1142,7 +1142,7 @@ function PoliciesTab() {
                   min={0}
                   size="small"
                   helperText={t('compliance.maxConcurrentHelper')}
-                  inputProps={{ min: 0 }}
+                  slotProps={{ htmlInput: { min: 0 } }}
                 />
               </Box>
             </CardContent>
@@ -1168,7 +1168,7 @@ function PoliciesTab() {
                   min={0}
                   size="small"
                   helperText={t('compliance.maxFailedHelper')}
-                  inputProps={{ min: 0 }}
+                  slotProps={{ htmlInput: { min: 0 } }}
                 />
                 <NumericTextField
                   type="number"
@@ -1179,7 +1179,7 @@ function PoliciesTab() {
                   min={0}
                   size="small"
                   helperText={t('compliance.lockoutHelper')}
-                  inputProps={{ min: 0 }}
+                  slotProps={{ htmlInput: { min: 0 } }}
                 />
                 <NumericTextField
                   type="number"
@@ -1190,7 +1190,7 @@ function PoliciesTab() {
                   min={0}
                   size="small"
                   helperText={t('compliance.ipMaxFailedHelper')}
-                  inputProps={{ min: 0 }}
+                  slotProps={{ htmlInput: { min: 0 } }}
                 />
                 <NumericTextField
                   type="number"
@@ -1202,7 +1202,7 @@ function PoliciesTab() {
                   max={10}
                   size="small"
                   helperText={t('compliance.trustedProxiesHelper')}
-                  inputProps={{ min: 0, max: 10 }}
+                  slotProps={{ htmlInput: { min: 0, max: 10 } }}
                 />
               </Box>
             </CardContent>
@@ -1231,7 +1231,7 @@ function PoliciesTab() {
                   size="small"
                   error={!!retentionMessage}
                   helperText={t('compliance.retentionHelper', { min: AUDIT_RETENTION_MIN_DAYS })}
-                  inputProps={{ min: AUDIT_RETENTION_MIN_DAYS }}
+                  slotProps={{ htmlInput: { min: AUDIT_RETENTION_MIN_DAYS } }}
                 />
                 <FormControlLabel
                   control={<Switch checked={form.audit_auto_cleanup} onChange={(e) => handleChange('audit_auto_cleanup', e.target.checked)} />}
@@ -1269,7 +1269,7 @@ function PoliciesTab() {
               }
               label={t('twoFactor.policyToggleLabel')}
             />
-            <Typography variant="caption" color="text.secondary" sx={{ pl: '42px' }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', pl: '42px' }}>
               {t('twoFactor.policyToggleHelp')}
             </Typography>
             {policy2faError && (

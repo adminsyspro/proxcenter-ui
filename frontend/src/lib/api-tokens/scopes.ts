@@ -50,6 +50,11 @@ export const READ_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
  */
 export const CREATOR_CHECKED_READ_SCOPE_IDS: readonly string[] = ["tenants:read", "vdcs:read", "ipam:read", "rbac:read", "users:read", "identity:read", "k8s:read", "reports:read"]
 
+/** Parts that hold the same permissions: what tells them apart is the routes each one opens. */
+function partsHolding(permissions: readonly string[], ...ids: string[]): Record<string, readonly string[]> {
+  return Object.fromEntries(ids.map(id => [id, permissions]))
+}
+
 /**
  * The parts of the write scopes that open a whole domain on their own (issue
  * #1637): one narrower scope per kind of operation, so a token can hold one
@@ -62,30 +67,13 @@ export const SCOPE_PARTS: Record<string, Record<string, readonly string[]>> = {
     "storage:config": ["storage.view", "storage.content", "connection.view", "connection.manage", "backup.view"],
     "storage:delete": ["storage.view", "storage.content", "storage.delete", "connection.view"],
   },
-  "vdcs:write": {
-    "vdcs:manage": ["admin.settings.view", "admin.settings.vdcs"],
-    "vdcs:evpn": ["admin.settings.view", "admin.settings.vdcs"],
-    "vdcs:policies": ["admin.settings.view", "admin.settings.vdcs"],
-    "vdcs:delete": ["admin.settings.view", "admin.settings.vdcs"],
-  },
-  "tenants:write": {
-    "tenants:manage": ["admin.tenants.view", "admin.tenants"],
-    "tenants:members": ["admin.tenants.view", "admin.tenants"],
-    "tenants:delete": ["admin.tenants.view", "admin.tenants"],
-  },
-  "users:write": {
-    "users:create": ["admin.users.view", "admin.users"],
-    "users:update": ["admin.users.view", "admin.users"],
-    "users:delete": ["admin.users.view", "admin.users"],
-  },
-  "rbac:write": {
-    "rbac:assign": ["admin.rbac.view", "admin.rbac"],
-    "rbac:revoke": ["admin.rbac.view", "admin.rbac"],
-  },
+  "vdcs:write": partsHolding(["admin.settings.view", "admin.settings.vdcs"], "vdcs:manage", "vdcs:evpn", "vdcs:policies", "vdcs:delete"),
+  "tenants:write": partsHolding(["admin.tenants.view", "admin.tenants"], "tenants:manage", "tenants:members", "tenants:delete"),
+  "users:write": partsHolding(["admin.users.view", "admin.users"], "users:create", "users:update", "users:delete"),
+  "rbac:write": partsHolding(["admin.rbac.view", "admin.rbac"], "rbac:assign", "rbac:revoke"),
   "identity:write": {
-    "identity:accounts": ["admin.apitokens.view", "admin.apitokens"],
-    "identity:tokens": ["admin.apitokens.view", "admin.apitokens"],
-    "identity:idp": ["admin.settings.view", "admin.settings.identity"],
+    ...partsHolding(["admin.apitokens.view", "admin.apitokens"], "identity:accounts", "identity:tokens"),
+    ...partsHolding(["admin.settings.view", "admin.settings.identity"], "identity:idp"),
   },
 }
 

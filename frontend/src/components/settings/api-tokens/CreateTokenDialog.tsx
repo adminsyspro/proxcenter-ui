@@ -506,7 +506,7 @@ type ScopeDomainRowProps = {
 // tells a partial choice while they are folded.
 function ScopeDomainRow({
   domain, label, level, rights, readBlocker, writeBlocker, rightBlocker, onLevel, onToggleRight,
-}: ScopeDomainRowProps) {
+}: Readonly<ScopeDomainRowProps>) {
   const t = useTranslations('settings.apiTokens')
   const [open, setOpen] = useState(false)
   const labelId = `api-token-domain-${domain.id}`
@@ -601,7 +601,7 @@ function ScopeDomainRow({
   )
 }
 
-function RightTitle({ scope, blocker }: { scope: string; blocker: string }) {
+function RightTitle({ scope, blocker }: Readonly<{ scope: string; blocker: string }>) {
   return (
     <Box component='span' sx={{ display: 'block', typography: 'caption' }}>
       <Box component='span' sx={{ display: 'block', fontFamily: 'monospace' }}>{scope}</Box>

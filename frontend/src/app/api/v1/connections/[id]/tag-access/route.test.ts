@@ -17,7 +17,7 @@ const { GET } = await import('./route')
 const params = { id: 'conn-1' }
 
 const withPolicy = (privileged: boolean, visibleGuestCount: number) => loadTagPolicyMock.mockResolvedValue({
-  policy: buildTagPolicy({ userAllow: 'existing', allowList: ['ok'], registered: ['reg', 'reg-elsewhere'] }, privileged, ['web', 'reg']),
+  policy: buildTagPolicy({ userAllow: 'existing', allowList: ['ok'], registered: ['reg', 'reg-elsewhere'], caseSensitive: true }, privileged, ['web', 'reg']),
   visibleGuestCount,
 })
 
@@ -38,6 +38,7 @@ describe('GET /api/v1/connections/[id]/tag-access', () => {
       freeform: false,
       allowedTags: ['ok', 'web'],
       lockedTags: ['reg'],
+      caseSensitive: true,
     })
     expect(loadTagPolicyMock).toHaveBeenCalledWith('conn-1', { id: 'conn-1' }, { guestTags: 'always' })
   })

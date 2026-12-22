@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-  buildTagPolicy, canChangeTag, changedTags, findTagDenial, parseTagAccessConfig, policyNeedsGuestTags, splitTags,
+  buildTagPolicy, canChangeTag, changedTags, findTagDenial, mergeTagChange, parseTagAccessConfig, policyNeedsGuestTags, splitTags,
   type TagAccessConfig,
 } from './tagAccess'
 
 const config = (over: Partial<TagAccessConfig> = {}): TagAccessConfig => ({
-  userAllow: 'free', allowList: [], registered: [], ...over,
+  userAllow: 'free', allowList: [], registered: [], caseSensitive: false, ...over,
 })
 
 describe('splitTags', () => {
@@ -29,14 +29,24 @@ describe('parseTagAccessConfig', () => {
     expect(parseTagAccessConfig({
       'user-tag-access': { 'user-allow': 'list', 'user-allow-list': ['ok-1', 'ok-2'] },
       'registered-tags': ['reg'],
-    })).toEqual({ userAllow: 'list', allowList: ['ok-1', 'ok-2'], registered: ['reg'] })
+    })).toEqual({ userAllow: 'list', allowList: ['ok-1', 'ok-2'], registered: ['reg'], caseSensitive: false })
   })
 
   it('reads the property-string form', () => {
     expect(parseTagAccessConfig({
       'user-tag-access': 'user-allow=existing,user-allow-list=a;b',
       'registered-tags': 'r1;r2',
-    })).toEqual({ userAllow: 'existing', allowList: ['a', 'b'], registered: ['r1', 'r2'] })
+    })).toEqual({ userAllow: 'existing', allowList: ['a', 'b'], registered: ['r1', 'r2'], caseSensitive: false })
+  })
+
+  it.each([
+    [{ 'case-sensitive': 1 }, true],
+    [{ 'case-sensitive': '1' }, true],
+    ['shape=full,case-sensitive=1', true],
+    [{ 'case-sensitive': 0 }, false],
+    ['shape=full', false],
+  ])('reads case-sensitive from the tag style %j (#1630)', (tagStyle, expected) => {
+    expect(parseTagAccessConfig({ 'tag-style': tagStyle }).caseSensitive).toBe(expected)
   })
 
   it('defaults to free with nothing set, like PVE', () => {
@@ -113,6 +123,51 @@ describe('canChangeTag / findTagDenial (assert_tag_permissions)', () => {
   it('a privileged user is never refused', () => {
     const p = buildTagPolicy(config({ userAllow: 'none', registered: ['reg'] }), true, [])
     expect(findTagDenial(p, '', 'reg;anything')).toBeNull()
+  })
+})
+
+// Without `case-sensitive`, PVE lowercases a tag before writing it: PROD is the
+// registered tag prod.
+describe('tag case (#1630)', () => {
+  const policy = (caseSensitive: boolean) =>
+    buildTagPolicy(config({ registered: ['prod'], caseSensitive }), false, ['web'])
+
+  it('refuses a registered tag typed in another case', () => {
+    expect(findTagDenial(policy(false), 'web', 'web;PROD')).toEqual({ tag: 'prod', reason: 'registered' })
+    expect(canChangeTag(policy(false), 'PROD')).toBe(false)
+  })
+
+  it('does not take a change of case for a change of tag', () => {
+    expect(findTagDenial(policy(false), 'prod;web', 'PROD;web')).toBeNull()
+  })
+
+  it('tells the two apart on a case-sensitive datacenter', () => {
+    expect(findTagDenial(policy(true), 'web', 'web;PROD')).toBeNull()
+    expect(findTagDenial(policy(true), 'web', 'web;prod')).toEqual({ tag: 'prod', reason: 'registered' })
+  })
+})
+
+// The editor sends the list it wants and the list it was showing; the guest may
+// have been retagged in Proxmox in between (#1630).
+describe('mergeTagChange', () => {
+  it('keeps a tag renamed in Proxmox while the editor still showed the old name', () => {
+    expect(mergeTagChange('new', 'old', 'old;extra')).toEqual(['new', 'extra'])
+  })
+
+  it('removes only the tag the user removed', () => {
+    expect(mergeTagChange('a;b;added-in-pve', 'a;b', 'a')).toEqual(['a', 'added-in-pve'])
+  })
+
+  it('writes the wanted list as is, order included, when the guest did not change', () => {
+    expect(mergeTagChange('a;b', 'b;a', 'c;b;a')).toEqual(['c', 'b', 'a'])
+  })
+
+  it('does not add twice a tag Proxmox already has', () => {
+    expect(mergeTagChange('a;x', 'a', 'a;x')).toEqual(['a', 'x'])
+  })
+
+  it('leaves nothing when the last tag is removed', () => {
+    expect(mergeTagChange('a', 'a', '')).toEqual([])
   })
 })
 

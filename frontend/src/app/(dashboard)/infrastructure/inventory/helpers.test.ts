@@ -131,6 +131,13 @@ describe('sanitizeTag', () => {
   })
 })
 
+describe('tags of a case-sensitive datacenter (#1630)', () => {
+  it('keeps the case when asked to', () => {
+    expect(sanitizeTag(' Prod Web ', true)).toBe('Prod-Web')
+    expect(filterTagInput('Web/Tier#1', true)).toBe('WebTier1')
+  })
+})
+
 describe('filterTagInput', () => {
   it('keeps dots while typing', () => {
     expect(filterTagInput('10.0.0.1')).toBe('10.0.0.1')
@@ -1407,6 +1414,11 @@ describe('optionSaveBody', () => {
   it('sends the edited key as is', () => {
     expect(optionSaveBody('hostname', 'web-01')).toEqual({ hostname: 'web-01' })
     expect(optionSaveBody('features', 'nesting=1')).toEqual({ features: 'nesting=1' })
+  })
+
+  it('sends the tags with the list the dialog opened on, so a change made in Proxmox meanwhile survives (#1630)', () => {
+    expect(optionSaveBody('tags', 'a,c', 'a,b')).toEqual({ tags: 'a,c', baseTags: 'a,b' })
+    expect(optionSaveBody('tags', '', 'a')).toEqual({ tags: '', baseTags: 'a' })
   })
 
   it('turns an emptied features string into a delete, which PVE accepts', () => {

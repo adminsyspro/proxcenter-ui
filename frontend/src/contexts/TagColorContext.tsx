@@ -1,6 +1,6 @@
 'use client'
 
-import React, { createContext, useContext, useState, useCallback, useRef } from 'react'
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react'
 
 import { SettingsContext } from '@core/contexts/settingsContext'
 import { INVENTORY_TAG_STYLES, type InventoryTagStyle } from '@configs/inventoryTagStyleConfig'
@@ -110,6 +110,9 @@ function readUserShape(stored: unknown): TagShape | null {
 
 type TagColorMap = Record<string, TagColorOverride>
 
+/** Coming back to the page fires both focus and visibilitychange: one read is enough. */
+const REFRESH_MIN_INTERVAL_MS = 5_000
+
 type TagColorContextValue = {
   /** Get PVE color override for a tag on a specific connection */
   getOverride: (connId: string, tag: string) => TagColorOverride | undefined
@@ -117,6 +120,8 @@ type TagColorContextValue = {
   getShape: (connId: string) => TagShape
   /** Load color map for a connection (idempotent, fetches once) */
   loadConnection: (connId: string) => void
+  /** Read the colours of a connection again, after a change of its datacenter options */
+  refreshConnection: (connId: string) => void
   /** Check if a connection's colors have been loaded */
   isLoaded: (connId: string) => boolean
 }
@@ -125,6 +130,7 @@ const TagColorContext = createContext<TagColorContextValue>({
   getOverride: () => undefined,
   getShape: () => 'full',
   loadConnection: () => {},
+  refreshConnection: () => {},
   isLoaded: () => false,
 })
 
@@ -137,38 +143,66 @@ export function TagColorProvider({ children }: { children: React.ReactNode }) {
 
   const [colorMaps, setColorMaps] = useState<Record<string, TagColorMap>>({})
   const [shapes, setShapes] = useState<Record<string, TagShape>>({})
-  const fetchingRef = useRef<Set<string>>(new Set())
   const loadedRef = useRef<Set<string>>(new Set())
+  // Last request of each connection: throttles the refreshes and lets a late
+  // answer be told from the current one.
+  const requestsRef = useRef<Map<string, { at: number; pending: boolean }>>(new Map())
 
-  const loadConnection = useCallback((connId: string) => {
-    if (!connId || loadedRef.current.has(connId) || fetchingRef.current.has(connId)) return
-    fetchingRef.current.add(connId)
+  const refreshConnection = useCallback((connId: string) => {
+    if (!connId) return
+    const request = { at: Date.now(), pending: true }
+
+    requestsRef.current.set(connId, request)
+    const isCurrent = () => requestsRef.current.get(connId) === request
 
     fetch(`/api/v1/connections/${encodeURIComponent(connId)}/cluster/options`, { cache: 'no-store' })
       .then(res => res.ok ? res.json() : null)
       .then(json => {
         const data = json?.data
-        if (!data) return
+        if (!data || !isCurrent()) return
 
         const tagStyle = data['tag-style']
-        const colorMapStr = extractColorMap(tagStyle)
-        const parsed = parseColorMap(colorMapStr)
+        const parsed = parseColorMap(extractColorMap(tagStyle))
         const shape = extractShape(tagStyle)
 
         loadedRef.current.add(connId)
-        setShapes(prev => ({ ...prev, [connId]: shape }))
-        if (Object.keys(parsed).length > 0) {
-          setColorMaps(prev => ({ ...prev, [connId]: parsed }))
-        }
+        // An unchanged answer keeps the state, so it re-renders nothing.
+        setShapes(prev => prev[connId] === shape ? prev : { ...prev, [connId]: shape })
+        setColorMaps(prev => JSON.stringify(prev[connId] ?? {}) === JSON.stringify(parsed) ? prev : { ...prev, [connId]: parsed })
       })
       .catch(() => {
         // Silently fail - fallback colors will be used
         loadedRef.current.add(connId)
       })
       .finally(() => {
-        fetchingRef.current.delete(connId)
+        request.pending = false
       })
   }, [])
+
+  const loadConnection = useCallback((connId: string) => {
+    if (loadedRef.current.has(connId) || requestsRef.current.get(connId)?.pending) return
+    refreshConnection(connId)
+  }, [refreshConnection])
+
+  // The colours may have been changed in Proxmox while the user was away from
+  // the page: one read per connection on the way back (#1630).
+  useEffect(() => {
+    const refreshStale = () => {
+      if (document.visibilityState === 'hidden') return
+      for (const connId of loadedRef.current) {
+        const last = requestsRef.current.get(connId)
+        if (!last?.pending && Date.now() - (last?.at ?? 0) >= REFRESH_MIN_INTERVAL_MS) refreshConnection(connId)
+      }
+    }
+
+    window.addEventListener('focus', refreshStale)
+    document.addEventListener('visibilitychange', refreshStale)
+
+    return () => {
+      window.removeEventListener('focus', refreshStale)
+      document.removeEventListener('visibilitychange', refreshStale)
+    }
+  }, [refreshConnection])
 
   const getOverride = useCallback((connId: string, tag: string): TagColorOverride | undefined => {
     return colorMaps[connId]?.[tag]
@@ -185,7 +219,7 @@ export function TagColorProvider({ children }: { children: React.ReactNode }) {
   const isLoaded = useCallback((connId: string) => loadedRef.current.has(connId), [])
 
   return (
-    <TagColorContext.Provider value={{ getOverride, getShape, loadConnection, isLoaded }}>
+    <TagColorContext.Provider value={{ getOverride, getShape, loadConnection, refreshConnection, isLoaded }}>
       {children}
     </TagColorContext.Provider>
   )
@@ -213,7 +247,7 @@ export function useTagColors(connId?: string) {
     return { bg: tagColorFallback(tag), fg: '#ffffff' }
   }, [connId, ctx])
 
-  return { getColor, getOverride: ctx.getOverride, getShape: ctx.getShape, loadConnection: ctx.loadConnection }
+  return { getColor, getOverride: ctx.getOverride, getShape: ctx.getShape, loadConnection: ctx.loadConnection, refreshConnection: ctx.refreshConnection }
 }
 
 /* ------------------------------------------------------------------ */

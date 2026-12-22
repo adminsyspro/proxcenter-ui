@@ -54,6 +54,7 @@ import ExpandableChart from '../components/ExpandableChart'
 import NodesTable, { NodeRow } from '@/components/NodesTable'
 import VmsTable, { VmRow, guestDiskBytes } from '@/components/VmsTable'
 import { useGuestSelection, GuestSelectionBar } from '@/components/GuestSelection'
+import { useWrittenGuestTags } from '@/hooks/useWrittenGuestTags'
 import ClusterFirewallTab from '@/components/ClusterFirewallTab'
 import ClusterSdnTab from '@/components/cluster-sdn/ClusterSdnTab'
 import BackupJobsPanel from '../BackupJobsPanel'
@@ -233,6 +234,9 @@ function GuestStatusRow({ icon, color, label, count }: Readonly<{ icon: string; 
   )
 }
 
+/** One empty list: a new one each time would read as rows just loaded. */
+const NO_ROWS: VmRow[] = []
+
 export default function ClusterTabs(props: any) {
   const t = useTranslations()
   const router = useRouter()
@@ -324,6 +328,8 @@ export default function ClusterTabs(props: any) {
     localVmsDialogNode,
     localVmsDialogOpen,
     migratingVmIds,
+    onVmTagsChange,
+    writtenVmTags,
     newClusterLinks,
     newClusterName,
     nodeLocalVms,
@@ -380,7 +386,9 @@ export default function ClusterTabs(props: any) {
     () => ((data?.nodesData || []) as NodeRow[]).map(n => ({ connId: clusterConnId, node: n.name, status: n.status })),
     [data?.nodesData, clusterConnId],
   )
-  const guestSelection = useGuestSelection({ vms: (data?.allVms || []) as VmRow[], nodes: selectionNodes, migratingVmIds, resetKey: clusterConnId, liveVms: allVms })
+  // The rows were read once: the tags written since show at once (#1630).
+  const guestRows = useWrittenGuestTags<VmRow>(data?.allVms ?? NO_ROWS, writtenVmTags)
+  const guestSelection = useGuestSelection({ vms: guestRows, nodes: selectionNodes, migratingVmIds, resetKey: clusterConnId, liveVms: allVms })
 
   // Several nodes in maintenance at once (roadmap#198): node.manage, on a
   // cluster the tenant owns, of three nodes at least (two leave, one stays).
@@ -1596,11 +1604,11 @@ export default function ClusterTabs(props: any) {
                 {/* Onglet VMs - Liste complète avec collapse par node - Index 2 */}
                 {clusterTab === 2 && (
                   <Box sx={{ p: 0 }}>
-                    <GuestSelectionBar selection={guestSelection} sticky />
+                    <GuestSelectionBar selection={guestSelection} sticky onTagsWritten={onVmTagsChange} />
                     {data.nodesData && data.nodesData.length > 0 ? (
                       <Box>
                         {(data.nodesData as NodeRow[]).map((node) => {
-                          const nodeVms = (data.allVms || []).filter((vm: any) => vm.node === node.name)
+                          const nodeVms = guestRows.filter(vm => vm.node === node.name)
                           const isExpanded = expandedClusterNodes.has(node.name)
                           
                           return (
@@ -1681,7 +1689,7 @@ export default function ClusterTabs(props: any) {
                                   bgcolor: 'background.default',
                                 }}>
                                   <VmsTable
-                                    vms={nodeVms as VmRow[]}
+                                    vms={nodeVms}
                                     compact
                                     showTrends
                                     maxHeight="auto"

@@ -48,6 +48,7 @@ import { formatBytes } from '@/utils/format'
 import { useCopyToClipboard } from '@/lib/clipboard'
 import VmsTable, { VmRow } from '@/components/VmsTable'
 import { useGuestSelection, GuestSelectionBar } from '@/components/GuestSelection'
+import { useWrittenGuestTags } from '@/hooks/useWrittenGuestTags'
 import BackupJobsPanel from '../BackupJobsPanel'
 import CveTab from '@/components/CveTab'
 import ChangeTrackingTab from './ChangeTrackingTab'
@@ -165,6 +166,9 @@ function CephNameCell({ icon, logoSrc, children }: Readonly<{ icon?: string; log
   )
 }
 
+/** One empty list: a new one each time would read as rows just loaded. */
+const NO_ROWS: VmRow[] = []
+
 export default function NodeTabs(props: any) {
   const t = useTranslations()
   const theme = useTheme()
@@ -196,6 +200,8 @@ export default function NodeTabs(props: any) {
     loadClusterConfig,
     loadVmTrendsBatch,
     migratingVmIds,
+    onVmTagsChange,
+    writtenVmTags,
     nodeCephData,
     nodeCephLoading,
     nodeCephLogLive,
@@ -460,8 +466,10 @@ export default function NodeTabs(props: any) {
   )
 
   // "Migrate selection" (#1218): some guests of this node, each to its own target.
+  // The rows were read once: the tags written since show at once (#1630).
+  const guestRows = useWrittenGuestTags<VmRow>(data?.vmsData ?? NO_ROWS, writtenVmTags)
   const guestSelection = useGuestSelection({
-    vms: (data?.vmsData || []) as VmRow[],
+    vms: guestRows,
     nodes: hosts || [],
     migratingVmIds,
     resetKey: selection?.id,
@@ -1251,7 +1259,7 @@ export default function NodeTabs(props: any) {
                       justifyContent: 'flex-end',
                       gap: 1
                     }}>
-                      <GuestSelectionBar selection={guestSelection} inline />
+                      <GuestSelectionBar selection={guestSelection} inline onTagsWritten={onVmTagsChange} />
                       <Button
                         size="small"
                         variant={expandedVmsTable ? 'contained' : 'outlined'}
@@ -1287,7 +1295,7 @@ export default function NodeTabs(props: any) {
                         },
                       }}>
                         <VmsTable
-                          vms={data.vmsData as VmRow[]}
+                          vms={guestRows}
                           compact={!expandedVmsTable}
                           expanded={expandedVmsTable}
                           nodeStatuses={nodeStatuses}

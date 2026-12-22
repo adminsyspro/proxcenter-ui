@@ -17280,6 +17280,15 @@
       "noMatch": "No group matches the search."
     }
   },
+  "bulkTags": {
+    "menu": "Tags",
+    "title": "Edit the tags of {count} guest(s)",
+    "kept": "Their other tags are kept.",
+    "add": "Tags to add",
+    "remove": "Tags to remove",
+    "nothingToRemove": "These guests have no tag you can remove.",
+    "running": "Updating tags"
+  },
   "bulkPower": {
     "menu": "Power",
     "action": {

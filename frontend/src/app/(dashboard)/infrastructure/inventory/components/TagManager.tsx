@@ -19,6 +19,8 @@ import {
 
 import { useTagColors } from '@/contexts/TagColorContext'
 import { useToast } from '@/contexts/ToastContext'
+import { putGuestConfig } from '@/lib/proxmox/guestConfigClient'
+import { canChangeTagWith, canCreateTagWith, fetchTagAccess, isTagReadOnly, type TagAccess } from '@/lib/proxmox/tagAccessClient'
 
 import { sanitizeTag, filterTagInput } from '../helpers'
 
@@ -34,16 +36,6 @@ type TagManagerProps = {
   onTagsChange: (newTags: string[]) => void
 }
 
-/** GET /api/v1/connections/{id}/tag-access: the datacenter User Tag Access as it applies to this user (#1208). */
-type TagAccess = {
-  userAllow: 'free' | 'list' | 'existing' | 'none'
-  privileged: boolean
-  freeform: boolean
-  allowedTags: string[]
-  lockedTags: string[]
-  caseSensitive?: boolean
-}
-
 function TagManager({ tags, connId, node, type, vmid, onTagsChange }: TagManagerProps) {
   const t = useTranslations()
   const toast = useToast()
@@ -57,27 +49,16 @@ function TagManager({ tags, connId, node, type, vmid, onTagsChange }: TagManager
   const open = Boolean(anchorEl)
 
   const loadAccess = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/tag-access`, { cache: 'no-store' })
+    const next = await fetchTagAccess(connId)
 
-      if (res.ok) setAccess((await res.json())?.data ?? null)
-    } catch (e) {
-      console.error('Failed to load tag access', e)
-    }
+    if (next) setAccess(next)
   }, [connId])
 
   useEffect(() => { void loadAccess() }, [loadAccess])
 
-  // Until the policy is known the editor stays open: the API enforces it anyway.
-  const canChange = (tag: string) => {
-    if (!access || access.privileged) return true
-    if (access.lockedTags.includes(tag)) return false
-
-    return access.freeform || access.allowedTags.includes(tag)
-  }
-
-  const canCreate = !access || access.privileged || access.freeform
-  const readOnly = !!access && !access.privileged && !access.freeform && access.allowedTags.length === 0
+  const canChange = (tag: string) => canChangeTagWith(access, tag)
+  const canCreate = canCreateTagWith(access)
+  const readOnly = isTagReadOnly(access)
 
   // Recharger les tags autorisés quand on ouvre le popover
   const handleOpenAdd = async (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -98,23 +79,9 @@ function TagManager({ tags, connId, node, type, vmid, onTagsChange }: TagManager
     setBusy(true)
 
     try {
-      const res = await fetch(
-        `/api/v1/connections/${encodeURIComponent(connId)}/guests/${type}/${encodeURIComponent(node)}/${encodeURIComponent(vmid)}/config`,
-        {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tags: newTags.join(';'), baseTags: tags.join(';') })
-        }
-      )
-      const json = await res.json().catch(() => ({}))
+      const written = await putGuestConfig(connId, type, node, vmid, { tags: newTags.join(';'), baseTags: tags.join(';') })
 
-      if (!res.ok) {
-        toast.error(`${t('common.error')}: ${json?.error || res.status}`)
-
-        return false
-      }
-
-      onTagsChange(Array.isArray(json?.tags) ? json.tags : newTags)
+      onTagsChange(written ?? newTags)
 
       return true
     } catch (e: any) {

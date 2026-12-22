@@ -9,7 +9,7 @@ import { pveFetch } from "@/lib/proxmox/client"
 import { invalidateGuestDiskTotal } from "@/lib/inventory/guestDiskTotals"
 import { writeGuestConfig, type GuestConfigWriteResult } from "@/lib/proxmox/guestConfigWrite"
 import { mergeMemoryProperty } from "@/lib/proxmox/memoryProperty"
-import { mergeTagChange } from "@/lib/proxmox/tagAccess"
+import { mergeTagChange, splitTags } from "@/lib/proxmox/tagAccess"
 import { enforceGuestTagAccess } from "@/lib/proxmox/tagAccessServer"
 import { isVmConfigNotFoundError, locateVmOrMissing, type GuestType } from "@/lib/proxmox/locateVm"
 import { getConnectionById } from "@/lib/connections/getConnection"
@@ -344,6 +344,12 @@ async function putHandler(
         connId: id, conn, oldTags: currentConfig?.tags, newTags: deletesTags ? '' : body.tags,
       })
       if (tagDenied) return tagDenied
+    }
+    // A tag change that changes nothing here (a tag added to several guests,
+    // some of which have it): no write, so Proxmox is left alone (#1630).
+    const onlyTags = Object.keys(body).every(key => key === 'tags' || (key === 'delete' && body.delete === 'tags'))
+    if (mergedTags && onlyTags && mergedTags.join(';') === splitTags(currentConfig?.tags).join(';')) {
+      return NextResponse.json({ data: null, success: true, tags: mergedTags })
     }
 
     // Only a slot that carries, or would carry, an optical drive is bound to

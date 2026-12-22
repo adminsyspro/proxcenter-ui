@@ -1,6 +1,6 @@
 'use client'
 
-import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react'
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react'
 
 import { SettingsContext } from '@core/contexts/settingsContext'
 import { INVENTORY_TAG_STYLES, type InventoryTagStyle } from '@configs/inventoryTagStyleConfig'
@@ -218,8 +218,13 @@ export function TagColorProvider({ children }: { children: React.ReactNode }) {
 
   const isLoaded = useCallback((connId: string) => loadedRef.current.has(connId), [])
 
+  const value = useMemo(
+    () => ({ getOverride, getShape, loadConnection, refreshConnection, isLoaded }),
+    [getOverride, getShape, loadConnection, refreshConnection, isLoaded],
+  )
+
   return (
-    <TagColorContext.Provider value={{ getOverride, getShape, loadConnection, refreshConnection, isLoaded }}>
+    <TagColorContext.Provider value={value}>
       {children}
     </TagColorContext.Provider>
   )

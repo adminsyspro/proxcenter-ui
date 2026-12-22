@@ -81,6 +81,7 @@ import type { MetricsRangeValue } from '@/components/metrics/MetricsRangeSelecto
 import { useTagColors } from '@/contexts/TagColorContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { useGuestSelection, GuestSelectionBar } from '@/components/GuestSelection'
+import { guestTagsKey, useNewGuestTags, type WrittenGuestTags } from '@/hooks/useWrittenGuestTags'
 import { useMyVdcs } from '@/hooks/useMyVdcs'
 import { readVdcContextCookie } from '@/lib/vdc/contextCookie'
 import { blankVmVdcs } from '@/lib/vdc/blankVms'
@@ -191,6 +192,7 @@ export default function InventoryDetails({
   onVmActionEnd,
   onOptimisticVmStatus,
   onVmTagsChange,
+  writtenVmTags,
   clusterStorages = [],
   externalHypervisors = [],
   externalDialogRequest,
@@ -223,6 +225,8 @@ export default function InventoryDetails({
   onVmActionEnd?: (connId: string, vmid: string) => void
   onOptimisticVmStatus?: (connId: string, vmid: string, status: string) => void
   onVmTagsChange?: (connId: string, vmid: string, tags: string[]) => void
+  /** The tags written from this page, for the panels read before (#1630). */
+  writtenVmTags?: WrittenGuestTags
   clusterStorages?: import('./InventoryTree').TreeClusterStorage[]
   externalHypervisors?: { id: string; name: string; type: string; vms?: { vmid: string; name: string; status: string }[] }[]
   externalDialogRequest?: { type: 'createVm' | 'createLxc'; connId: string; node: string; ts: number } | null
@@ -329,6 +333,10 @@ export default function InventoryDetails({
     refreshData,
     loadVmTrendsBatch,
   } = useDetailData(selection)
+
+  // Tags written from the selection bar while this guest is open (#1630).
+  const openVm = selection?.type === 'vm' ? parseVmId(selection.id) : null
+  useNewGuestTags(openVm ? guestTagsKey(openVm.connId, openVm.vmid) : null, writtenVmTags, setLocalTags)
 
   // The per-host Ceph noout of the selected node (ui#1164): the header chip
   // while the flag is set, and the option of the exit-maintenance dialog.
@@ -1353,7 +1361,7 @@ export default function InventoryDetails({
   // The guest selection (#1218, power actions roadmap#197) in the Guests, Nodes, Pools and Tags views:
   // the rows of every table share the ids built here.
   const selectableVms = useMemo(
-    () => displayVms.map(vm => ({ id: `${vm.connId}:${vm.node}:${vm.type}:${vm.vmid}`, connId: vm.connId, vmid: vm.vmid, template: vm.template, node: vm.node, type: vm.type, status: vm.status, name: vm.name })),
+    () => displayVms.map(vm => ({ id: `${vm.connId}:${vm.node}:${vm.type}:${vm.vmid}`, connId: vm.connId, vmid: vm.vmid, template: vm.template, node: vm.node, type: vm.type, status: vm.status, name: vm.name, tags: vm.tags })),
     [displayVms],
   )
   const rootGuestSelection = useGuestSelection({
@@ -2860,7 +2868,7 @@ return vm?.isCluster ?? false
               {t('inventory.guests')} ({displayVms.length})
             </Typography>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <GuestSelectionBar selection={rootGuestSelection} inline />
+              <GuestSelectionBar selection={rootGuestSelection} inline onTagsWritten={onVmTagsChange} />
               {canCreate && !allowLxc && (
                 <Button
                   size="small"
@@ -3117,6 +3125,7 @@ return vm?.isCluster ?? false
             vdcNameByConn={vdcNameByConn}
             nodeStatuses={nodeStatuses}
             guestSelection={rootGuestSelection}
+            onTagsWritten={onVmTagsChange}
           />
         ) : viewMode === 'pools' && pools.length > 0 ? (
           <GroupedVmsView
@@ -3154,6 +3163,7 @@ return vm?.isCluster ?? false
             vdcNameByConn={vdcNameByConn}
             nodeStatuses={nodeStatuses}
             guestSelection={rootGuestSelection}
+            onTagsWritten={onVmTagsChange}
           />
         ) : viewMode === 'tags' && tags.length > 0 ? (
           <GroupedVmsView
@@ -3178,6 +3188,7 @@ return vm?.isCluster ?? false
             vdcNameByConn={vdcNameByConn}
             nodeStatuses={nodeStatuses}
             guestSelection={rootGuestSelection}
+            onTagsWritten={onVmTagsChange}
           />
         ) : viewMode === 'templates' ? (
 
@@ -3946,7 +3957,7 @@ return vm?.isCluster ?? false
                 error, expandedClusterNodes, favorites, handleCreateCluster, handleJoinCluster, handleNodeBulkAction, loadVmTrendsBatch,
                 handleSaveClusterNotes, handleTableMigrate, handleTableVmAction, joinClusterDialogOpen, joinClusterInfo,
                 joinClusterPassword, joinInfoDialogOpen, loading, localVmsDialogNode, localVmsDialogOpen,
-                migratingVmIds, newClusterLinks, newClusterName, nodeLocalVms, nodeUpdates,
+                migratingVmIds, onVmTagsChange, writtenVmTags, newClusterLinks, newClusterName, nodeLocalVms, nodeUpdates,
                 cveAvailable, onSelect, primaryColor, rollingUpdateAvailable, rollingUpdateWizardOpen, selection,
                 setClusterActionError, setClusterCephTimeframe, setClusterNotesContent, setClusterNotesEditMode, setClusterTab,
                 setCreateClusterDialogOpen, setDeleteHaGroupDialog, setDeleteHaRuleDialog, setEditingHaGroup, setEditingHaRule,
@@ -3965,7 +3976,7 @@ return vm?.isCluster ?? false
               {...{allVms, canShowRrd, clusterConfigLoaded, clusterConfigLoading, cveAvailable, data, deleteReplicationDialogOpen, deletingReplicationJob,
                 dnsFormData, editDnsDialogOpen, editHostsDialogOpen, editTimeDialogOpen, editingReplicationJob,
                 error, expandedVmsTable, favorites, handleTableMigrate, handleTableVmAction, hosts,
-                hostsFormData, loadClusterConfig, loadVmTrendsBatch, loading, migratingVmIds,
+                hostsFormData, loadClusterConfig, loadVmTrendsBatch, loading, migratingVmIds, onVmTagsChange, writtenVmTags,
                 nodeCephData, nodeCephLoading, nodeCephLogLive, nodeCephSubTab, nodeDisksData,
                 nodeDisksLoading, nodeDisksSubTab, nodeNotesData, nodeNotesEditValue, nodeNotesEditing,
                 nodeNotesLoading, nodeNotesSaving, nodeReplicationData, nodeReplicationLoading, nodeShellData,

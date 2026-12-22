@@ -17280,6 +17280,15 @@
       "noMatch": "没有与搜索匹配的分组。"
     }
   },
+  "bulkTags": {
+    "menu": "标签",
+    "title": "编辑 {count} 个虚拟机/容器的标签",
+    "kept": "其他标签保持不变。",
+    "add": "要添加的标签",
+    "remove": "要移除的标签",
+    "nothingToRemove": "这些虚拟机/容器没有您可以移除的标签。",
+    "running": "正在更新标签"
+  },
   "bulkPower": {
     "menu": "电源",
     "action": {

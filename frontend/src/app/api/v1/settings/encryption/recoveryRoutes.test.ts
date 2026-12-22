@@ -50,6 +50,15 @@ describe('POST /api/v1/settings/encryption/recovery-key', () => {
     expect((await create(req())).status).toBe(409)
   })
 
+  // The card says "see the server log": the cause is written there.
+  it('writes an unexpected failure to the server log', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.create.mockRejectedValue(new Error('key k1 is wrapped by vault:transit/x, which this process is not configured for'))
+    await expect(create(req({ replace: true }))).rejects.toThrow('not configured')
+    expect(log).toHaveBeenCalledWith('[encryption] the recovery key could not be created:', expect.stringContaining('key k1 is wrapped by vault:transit/x'))
+    log.mockRestore()
+  })
+
   it('refuses anyone else', async () => {
     m.guard.mockResolvedValue({ denied: new Response(null, { status: 403 }) })
     expect((await create(req())).status).toBe(403)
@@ -85,6 +94,14 @@ describe('POST /api/v1/settings/encryption/recover', () => {
     const res = await recover(req({ recoveryKey: 'WRONG' }))
     expect(res.status).toBe(400)
     expect(await res.json()).toEqual({ error: 'invalid_recovery_key' })
+  })
+
+  it('writes an unexpected failure to the server log', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.recover.mockRejectedValue(new Error('vault answered 503'))
+    await expect(recover(req({ recoveryKey: 'ABCD-EFGH' }))).rejects.toThrow('503')
+    expect(log).toHaveBeenCalledWith('[encryption] the keys could not be recovered:', 'vault answered 503')
+    log.mockRestore()
   })
 
   it('refuses anyone else while the keys are available', async () => {

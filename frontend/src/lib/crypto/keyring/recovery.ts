@@ -148,6 +148,9 @@ export async function createRecoveryKey(actor: Actor, options: { replace?: boole
   const clears: { kid: string; clear: Buffer }[] = []
   for (const row of rows) {
     const provider = byRef.get(row.kekRef)
+    // A key retired before its KEK left the settings is held by no process
+    // and opens nothing any more: there is nothing to escrow.
+    if (!provider && row.state === 'retired') continue
     if (!provider) throw new Error(`key ${row.kid} is wrapped by ${row.kekRef}, which this process is not configured for`)
     clears.push({ kid: row.kid, clear: await provider.unwrap(row.wrapped) })
   }
@@ -159,7 +162,7 @@ export async function createRecoveryKey(actor: Actor, options: { replace?: boole
       await tx.encryptionKey.deleteMany({ where: { purpose: { in: ['recovery', 'recovery-public'] } } })
     }
     // A key created since they were read would be left out: try again.
-    if ((await tx.encryptionKey.count({ where: { purpose: { in: ['dek', 'pepper'] } } })) !== clears.length) throw new Error('the keys changed while the recovery key was created: try again')
+    if ((await tx.encryptionKey.count({ where: { purpose: { in: ['dek', 'pepper'] } } })) !== rows.length) throw new Error('the keys changed while the recovery key was created: try again')
     await tx.encryptionKey.create({ data: { kid: RECOVERY_PUBLIC_KID, purpose: 'recovery-public', wrapped: pub, kekRef: RECOVERY_REF, state: 'escrow', createdBy: actor.userId ?? null } })
     for (const { kid, clear } of clears) await escrowKey(tx, kid, clear)
   })

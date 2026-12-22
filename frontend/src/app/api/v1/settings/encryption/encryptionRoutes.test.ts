@@ -50,6 +50,14 @@ describe('POST /api/v1/settings/encryption/rotate', () => {
     expect(await res.json()).toEqual({ error: 'rotation_in_progress' })
   })
 
+  it('writes an unexpected failure to the server log', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.rotate.mockRejectedValue(new Error('vault answered 503'))
+    await expect(post()).rejects.toThrow('503')
+    expect(log).toHaveBeenCalledWith('[encryption] the data key could not rotate:', 'vault answered 503')
+    log.mockRestore()
+  })
+
   it('refuses anyone else', async () => {
     m.guard.mockResolvedValue({ denied: new Response(null, { status: 403 }) })
     expect((await post()).status).toBe(403)

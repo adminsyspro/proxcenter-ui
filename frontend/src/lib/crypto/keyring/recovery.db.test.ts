@@ -96,6 +96,24 @@ describe('recovery key', () => {
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'encryption.recovery_key', details: { replaced: true } }))
   })
 
+  // Found in the lab test of roadmap#311: a data key retired under a Vault
+  // KEK no longer configured made every creation or replacement fail.
+  it('leaves out a retired key no configured key-encrypting key opens', async () => {
+    const kid = await activeInstall()
+    await prismaTest.encryptionKey.create({ data: { kid: 'e2e0e2e0', purpose: 'dek', state: 'retired', wrapped: 'opaque', kekRef: 'vault:transit/gone' } })
+    const key = await createRecoveryKey(ACTOR)
+    const escrowed = (await prismaTest.encryptionKey.findMany({ where: { purpose: 'recovery' }, orderBy: { kid: 'asc' } })).map(r => r.kid)
+    expect(escrowed).toEqual([`rec-${kid}`, 'rec-pepper'])
+    expect(await recoverWithKey(key, ACTOR)).toBe(2)
+  })
+
+  it('refuses, naming the key, when a key in use cannot be opened', async () => {
+    await activeInstall()
+    await prismaTest.encryptionKey.create({ data: { kid: 'p3nd1ng0', purpose: 'dek', state: 'pending', wrapped: 'opaque', kekRef: 'vault:transit/gone' } })
+    await expect(createRecoveryKey(ACTOR)).rejects.toThrow('key p3nd1ng0 is wrapped by vault:transit/gone')
+    expect(await prismaTest.encryptionKey.count({ where: { purpose: { in: ['recovery', 'recovery-public'] } } })).toBe(0)
+  })
+
   // roadmap#311 review I5: the keys never move under a key-encrypting key
   // that does not give them back.
   it('refuses to move the keys under a key-encrypting key that does not give them back', async () => {

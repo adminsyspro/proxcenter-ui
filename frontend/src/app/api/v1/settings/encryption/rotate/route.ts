@@ -20,6 +20,9 @@ async function handlePost() {
     return NextResponse.json({ data: { kid } }, { status: 202 })
   } catch (err) {
     if (err instanceof RotationInProgressError) return NextResponse.json({ error: 'rotation_in_progress' }, { status: 409 })
+    // The card points to the server log: the cause goes there (key ids and
+    // provider names, never key material).
+    console.error('[encryption] the data key could not rotate:', err instanceof Error ? err.message : err)
     throw err
   }
 }

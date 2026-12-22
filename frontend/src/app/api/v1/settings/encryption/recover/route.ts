@@ -45,6 +45,9 @@ async function handlePost(req: Request) {
     return NextResponse.json({ data: { moved, available: !keyringUnavailable() } })
   } catch (err) {
     if (err instanceof InvalidRecoveryKeyError) return NextResponse.json({ error: 'invalid_recovery_key' }, { status: 400 })
+    // The card points to the server log: the cause goes there (key ids and
+    // provider names, never key material).
+    console.error('[encryption] the keys could not be recovered:', err instanceof Error ? err.message : err)
     throw err
   }
 }

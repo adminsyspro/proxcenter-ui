@@ -21,6 +21,9 @@ async function handlePost(req: Request) {
     return NextResponse.json({ data: { recoveryKey } }, { status: 201, headers: { 'Cache-Control': 'no-store' } })
   } catch (err) {
     if (err instanceof RecoveryKeyExistsError) return NextResponse.json({ error: 'recovery_key_exists' }, { status: 409 })
+    // The card points to the server log: the cause goes there (key ids and
+    // provider names, never key material).
+    console.error('[encryption] the recovery key could not be created:', err instanceof Error ? err.message : err)
     throw err
   }
 }

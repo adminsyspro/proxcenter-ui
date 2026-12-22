@@ -13,7 +13,7 @@ describe('DiffGrid', () => {
     )
     const grids = Array.from(container.querySelectorAll('div')).filter(d => getComputedStyle(d).display === 'grid')
     expect(grids).toHaveLength(2)
-    for (const g of grids) expect(getComputedStyle(g).gridTemplateColumns).toBe('minmax(0, 1fr) minmax(0, 1fr)')
+    for (const g of grids) expect(getComputedStyle(g).gridTemplateColumns).toBe('minmax(0px, 1fr) minmax(0px, 1fr)')
     expect(screen.getByTitle(long).textContent).toBe(long)
     expect(screen.getByText('Before')).toBeTruthy()
     expect(screen.getByText('After')).toBeTruthy()

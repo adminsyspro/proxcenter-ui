@@ -17,7 +17,7 @@ describe('K8sSpinner', () => {
     expect(spinner.getAttribute('aria-busy')).toBe('true')
     const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules].map(r => r.cssText))
     const own = rules.filter(r => [...logo!.classList].some(c => r.startsWith(`.${c}`)))
-    expect(own.some(r => /animation:\s*k8sSpinnerTurn/.test(r))).toBe(true)
+    expect(own.some(r => /animation:[^;]*\bk8sSpinnerTurn\b/.test(r))).toBe(true)
   })
 
   it('is 24 px by default and names what it waits for when told', () => {

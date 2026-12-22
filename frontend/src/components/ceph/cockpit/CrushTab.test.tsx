@@ -14,7 +14,7 @@ import type { CephInventory, CockpitTab } from '@/lib/ceph/types'
 import type { CockpitTabProps } from './CephCockpit'
 import CrushTab from './CrushTab'
 import { jsonRes } from './hooks/testHelpers'
-import { lgStyle } from './fillTestUtils'
+import { FLEX_FILL, lgStyle } from './fillTestUtils'
 
 vi.mock('@/hooks/usePageVisibility', () => ({ usePageVisible: () => true }))
 
@@ -92,9 +92,9 @@ describe('CrushTab', () => {
 
     const grid = await screen.findByTestId('crush-tab')
 
-    expect(lgStyle(grid)).toMatchObject({ flex: '1 1 auto', 'min-height': '0px', 'align-items': 'stretch' })
-    expect(lgStyle(screen.getByTestId('crush-tree-card'))).toMatchObject({ flex: '1 1 auto', display: 'flex', 'flex-direction': 'column' })
-    expect(lgStyle(screen.getByRole('tree'))).toMatchObject({ flex: '1 1 auto' })
+    expect(lgStyle(grid)).toMatchObject({ ...FLEX_FILL, 'min-height': '0px', 'align-items': 'stretch' })
+    expect(lgStyle(screen.getByTestId('crush-tree-card'))).toMatchObject({ ...FLEX_FILL, display: 'flex', 'flex-direction': 'column' })
+    expect(lgStyle(screen.getByRole('tree'))).toMatchObject(FLEX_FILL)
   })
 
   it('draws host buckets with the Proxmox logo and OSDs with the disk glyph', async () => {

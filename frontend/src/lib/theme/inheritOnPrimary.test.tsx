@@ -34,6 +34,19 @@ const theme = createTheme(
 
 const colorOf = (element: HTMLElement) => getComputedStyle(element).color.toLowerCase()
 
+/** What a palette variable of the theme on screen resolves to, as `colorOf` reads it. */
+const paletteColor = (variable: string) => {
+  const probe = document.body.appendChild(document.createElement('span'))
+
+  probe.style.color = `var(${variable})`
+  const color = colorOf(probe)
+
+  probe.remove()
+  return color
+}
+const secondary = () => paletteColor('--mui-palette-text-secondary')
+const onPrimary = () => paletteColor('--mui-palette-primary-contrastText')
+
 const renderOnPrimary = (sx: object, label: React.ReactNode) =>
   render(
     <ThemeProvider theme={theme}>
@@ -42,6 +55,13 @@ const renderOnPrimary = (sx: object, label: React.ReactNode) =>
   )
 
 describe('INHERIT_ON_PRIMARY_SX', () => {
+  it('compares two palette colours the theme does define, and that differ', () => {
+    renderOnPrimary({}, null)
+
+    // An undefined variable would leave the probe on the inherited colour.
+    expect(new Set([secondary(), onPrimary(), paletteColor('--mui-palette-undefined')]).size).toBe(3)
+  })
+
   it('reproduces the defect: without it a Typography ignores the surface colour', () => {
     // Every variant gets an explicit colour from @core/theme/overrides/
     // typography.js, so the label keeps text.secondary on a primary-filled
@@ -49,7 +69,7 @@ describe('INHERIT_ON_PRIMARY_SX', () => {
     // the plain <i> icon next to it flips correctly.
     const { getByText } = renderOnPrimary({}, <Typography variant='body2'>Dashboard</Typography>)
 
-    expect(colorOf(getByText('Dashboard'))).toContain('--mui-palette-text-secondary')
+    expect(colorOf(getByText('Dashboard'))).toBe(secondary())
   })
 
   it('makes body text follow primary.contrastText', () => {
@@ -58,7 +78,7 @@ describe('INHERIT_ON_PRIMARY_SX', () => {
       <Typography variant='body2'>Dashboard</Typography>
     )
 
-    expect(colorOf(getByText('Dashboard'))).toContain('--mui-palette-primary-contrasttext')
+    expect(colorOf(getByText('Dashboard'))).toBe(onPrimary())
   })
 
   it('also covers caption, the lowest-contrast variant', () => {
@@ -67,7 +87,7 @@ describe('INHERIT_ON_PRIMARY_SX', () => {
       <Typography variant='caption'>vmid 100</Typography>
     )
 
-    expect(colorOf(getByText('vmid 100'))).toContain('--mui-palette-primary-contrasttext')
+    expect(colorOf(getByText('vmid 100'))).toBe(onPrimary())
   })
 
   it('overrides a Typography that asks for a colour of its own', () => {
@@ -78,7 +98,7 @@ describe('INHERIT_ON_PRIMARY_SX', () => {
       </Typography>
     )
 
-    expect(colorOf(getByText('pve1'))).toContain('--mui-palette-primary-contrasttext')
+    expect(colorOf(getByText('pve1'))).toBe(onPrimary())
   })
 })
 
@@ -93,8 +113,8 @@ describe('command palette row', () => {
       </ThemeProvider>
     )
 
-    expect(colorOf(getByText('Dashboard'))).toContain('--mui-palette-text-secondary')
-    expect(colorOf(getByText('Dashboard'))).not.toContain('--mui-palette-primary-contrasttext')
+    expect(colorOf(getByText('Dashboard'))).toBe(secondary())
+    expect(colorOf(getByText('Dashboard'))).not.toBe(onPrimary())
   })
 
   it('leaves an idle row with its usual secondary label', () => {
@@ -106,6 +126,6 @@ describe('command palette row', () => {
       </ThemeProvider>
     )
 
-    expect(colorOf(getByText('Inventory'))).toContain('--mui-palette-text-secondary')
+    expect(colorOf(getByText('Inventory'))).toBe(secondary())
   })
 })

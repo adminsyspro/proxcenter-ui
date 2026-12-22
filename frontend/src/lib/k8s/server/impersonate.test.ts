@@ -11,7 +11,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
-import { CoreV1Api, KubernetesObjectApi, PatchStrategy } from '@kubernetes/client-node'
+import { CoreV1Api, HttpMethod, KubernetesObjectApi, PatchStrategy, RequestContext, setHeaderOptions } from '@kubernetes/client-node'
+import { request } from 'undici'
 import { buildImpersonatingKubeClient, buildKubeClient } from './client'
 
 function selfSigned(): { pem: string; key: string; dir: string } {
@@ -81,6 +82,31 @@ describe('buildImpersonatingKubeClient', () => {
       expect({ url: s.url, user: s.user, groups: s.groups }).toEqual({ url: s.url, user: [AS.user], groups: AS.groups })
       expect(s.authorization).toEqual(['Bearer pxc-own-token'])
     }
+  })
+
+  it('so does what goes out through https, over an identity the caller set itself', async () => {
+    const { input, seen } = await fixture()
+    const { kc } = buildImpersonatingKubeClient(input, AS)
+    const opts: https.RequestOptions = { headers: { 'Impersonate-User': 'system:admin', 'Impersonate-Group': 'system:masters' } }
+    await kc!.applyToHTTPSOptions(opts)
+    await new Promise((resolve, reject) => { https.get(`${input.server}/api/v1`, opts, res => { res.resume(); res.on('end', resolve) }).on('error', reject) })
+    expect(seen.map(s => [s.user, s.groups])).toEqual([[[AS.user], AS.groups]])
+  })
+
+  it('replaces an identity set on an API call, whatever its case', async () => {
+    const { input, seen } = await fixture()
+    const built = buildImpersonatingKubeClient(input, AS)
+    await built.makeApiClient!(CoreV1Api).listNamespacedConfigMap({ namespace: 'team' }, setHeaderOptions('impersonate-group', 'system:masters', setHeaderOptions('IMPERSONATE-USER', 'system:admin')))
+    expect(seen.map(s => [s.user, s.groups])).toEqual([[[AS.user], AS.groups]])
+  })
+
+  it('refuses headers it cannot read rather than send them', async () => {
+    const { input, seen } = await fixture()
+    const { kc } = buildImpersonatingKubeClient(input, AS)
+    const ctx = new RequestContext(`${input.server}/api/v1`, HttpMethod.GET)
+    await kc!.applySecurityAuthentication(ctx)
+    await expect(request(`${input.server}/api/v1`, { dispatcher: ctx.getDispatcher(), headers: ['Impersonate-Group', 'system:masters'] })).rejects.toThrow(/unexpected headers/)
+    expect(seen).toEqual([])
   })
 
   it('the cluster\'s shared client never impersonates, before or after', async () => {

@@ -4,9 +4,10 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
-import { CoreV1Api } from '@kubernetes/client-node'
+import { PassThrough } from 'node:stream'
+import { Attach, CoreV1Api, Exec, Health, KubeConfig, KubernetesObjectApi, Log, Metrics, PortForward, Watch } from '@kubernetes/client-node'
 import { parse as parseYaml } from 'yaml'
-import { splitCertKeyPem, buildKubeClient, buildKubeconfigYaml, invalidateClusterClients, hasAgentSeam } from './client'
+import { splitCertKeyPem, buildKubeClient, buildKubeconfigYaml, invalidateClusterClients, hasTransportSeams, injectGuardedTransports } from './client'
 import { sanitizeKubeconfig } from '../kubeconfig'
 import type { SanitizedCredential } from '../types'
 
@@ -125,51 +126,77 @@ describe('buildKubeClient - skipCache', () => {
 })
 
 // ---------------------------------------------------------------------------
-// hasAgentSeam + buildKubeClient fail-closed when the private seam is absent
+// Fail closed when the private seams are absent, or no longer used
 // ---------------------------------------------------------------------------
 
-describe('hasAgentSeam', () => {
-  it('returns true for an object with a createAgent function', () => {
-    expect(hasAgentSeam({ createAgent: () => null })).toBe(true)
+describe('hasTransportSeams', () => {
+  const seam = () => null
+  it('returns true for an object with both functions', () => {
+    expect(hasTransportSeams({ createAgent: seam, createDispatcher: seam })).toBe(true)
   })
-  it('returns false when createAgent is missing', () => {
-    expect(hasAgentSeam({})).toBe(false)
-  })
-  it('returns false when createAgent is not a function', () => {
-    expect(hasAgentSeam({ createAgent: 'notAFunction' })).toBe(false)
+  it.each([
+    ['nothing', {}], ['null', null], ['createAgent alone', { createAgent: seam }], ['createDispatcher alone', { createDispatcher: seam }],
+    ['a createAgent that is not a function', { createAgent: 'x', createDispatcher: seam }], ['a createDispatcher that is not a function', { createAgent: seam, createDispatcher: 'x' }],
+  ])('returns false with %s', (_label, kc) => {
+    expect(hasTransportSeams(kc)).toBe(false)
   })
 })
 
-describe('buildKubeClient - fail-closed when transport seam absent', () => {
-  it('returns { ok: false } when KubeConfig has no createAgent method', () => {
-    // Simulate the scenario where a future @kubernetes/client-node upgrade removes
-    // the private createAgent seam. We do this by deleting the property from the
-    // KubeConfig prototype before construction, then restoring it.
-    const { KubeConfig } = require('@kubernetes/client-node') as typeof import('@kubernetes/client-node')
+describe('buildKubeClient - fail-closed when a transport seam is absent', () => {
+  it.each(['createAgent', 'createDispatcher'])('returns { ok: false } when KubeConfig has no %s method', name => {
+    // Simulate a future @kubernetes/client-node upgrade that removes the
+    // private seam: delete it from the prototype, then restore it.
     const proto = KubeConfig.prototype as any
-    const original = proto.createAgent
-    delete proto.createAgent
+    const original = proto[name]
+    delete proto[name]
     try {
-      const r = buildKubeClient({
-        clusterId: 'seam-test',
-        credentialVersion: 1,
-        server: 'https://k.example:6443',
-        cred: { type: 'token', value: 't' },
-      })
+      const r = buildKubeClient({ clusterId: 'seam-test', credentialVersion: 1, server: 'https://k.example:6443', cred: { type: 'token', value: 't' } })
       expect(r.ok).toBe(false)
       expect(r.error).toBe('k8s client transport seam unavailable')
     } finally {
-      proto.createAgent = original
+      proto[name] = original
     }
   })
 })
 
+describe('injectGuardedTransports - a seam that exists but is no longer used', () => {
+  // 1.x -> 2.x did just that to createAgent: kept, and off the path of the API calls.
+  const transports = { agent: { mine: 'agent' }, dispatcher: { mine: 'dispatcher' } } as any
+  const kubeConfig = () => {
+    const kc = new KubeConfig()
+    kc.loadFromClusterAndUser({ name: 'c', server: 'https://k.example:6443', skipTLSVerify: false }, { name: 'u', token: 't' })
+    return kc
+  }
+  const context = () => {
+    let dispatcher: unknown
+    return { setHeaderParam: () => {}, setDispatcher: (d: unknown) => { dispatcher = d }, getDispatcher: () => dispatcher } as any
+  }
+
+  it('hands both guarded transports out', async () => {
+    const kc = kubeConfig()
+    expect(injectGuardedTransports(kc, transports)).toBe(true)
+    const ctx = context()
+    await kc.applySecurityAuthentication(ctx)
+    expect(ctx.getDispatcher()).toBe(transports.dispatcher)
+    const opts: any = {}
+    await kc.applyToHTTPSOptions(opts)
+    expect(opts.agent).toBe(transports.agent)
+  })
+
+  it('refuses a request the library gave another transport, or none', async () => {
+    const kc = kubeConfig()
+    injectGuardedTransports(kc, transports)
+    Object.assign(kc, { createDispatcher: () => undefined, createAgent: () => new https.Agent() })
+    await expect(kc.applySecurityAuthentication(context())).rejects.toThrow(/SSRF guard/)
+    await expect(kc.applyToHTTPSOptions({} as any)).rejects.toThrow(/SSRF guard/)
+  })
+})
+
 // ---------------------------------------------------------------------------
-// HARD GATE: prove the guarded agent is actually used by the @kubernetes/
-// client-node API client (not just constructed). Build a client whose server
-// resolves / IS a blocked IP, call an API method, and assert the call FAILS
-// CLOSED - the SSRF guard blocks the dial, meaning the agent IS in the request
-// path, not merely attached.
+// HARD GATE: prove the guarded transports are actually used by the
+// @kubernetes/client-node clients (not just constructed). Build a client whose
+// server IS a blocked IP, go through every way out the library has, and assert
+// the call FAILS CLOSED without a single connection reaching the server.
 // ---------------------------------------------------------------------------
 
 function makeSelfSignedPem(): { caPem: string; certPem: string; keyPem: string; dir: string } {
@@ -191,49 +218,72 @@ describe('buildKubeClient - fail-closed gate (guard is in the API client request
   const cleanups: Array<() => void> = []
   afterAll(() => cleanups.forEach((c) => c()))
 
-  it('API client call to a blocked literal-IP server fails with SSRF guard error', async () => {
-    // Stand up a real HTTPS server on loopback. Absent the guard, the dial would
-    // succeed (we verify this with a raw https.Agent call first). The guard must
-    // refuse it because 127.0.0.1 is a blocked loopback address. If the error
-    // message comes from the SSRF guard, that proves the guarded agent is wired
-    // into the k8s API client request path - not just constructed but discarded.
+  /** A real HTTPS server on loopback, that answers and accepts WebSockets' TCP. */
+  async function blockedServer() {
     const { keyPem, certPem, dir } = makeSelfSignedPem()
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
-
+    let connections = 0
     const server = https.createServer({ key: keyPem, cert: certPem }, (_req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify({ kind: 'APIVersions' }))
     })
+    server.on('connection', () => { connections++ })
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     cleanups.push(() => server.close())
-    const port = (server.address() as any).port
-    const serverUrl = `https://127.0.0.1:${port}`
+    return { certPem, port: (server.address() as { port: number }).port, connections: () => connections }
+  }
 
-    // Sanity: without the guard the server is reachable via a raw Agent with
-    // rejectUnauthorized:false, confirming it is the SSRF guard (not TLS mismatch
-    // or a down server) causing the rejection below.
-    const ungatedAgent = new https.Agent({ ca: certPem })
-    const { default: nodeFetch } = await import('node-fetch')
-    const sanity = await nodeFetch(`${serverUrl}/api`, { agent: ungatedAgent } as any)
-    expect(sanity.status).toBe(200)
+  /** The message of an error and of all its causes; a WebSocket reports an ErrorEvent. */
+  const reasons = (e: any): string => {
+    const out: string[] = []
+    for (let cur = e?.error ?? e; cur; cur = cur.cause) out.push(String(cur.message ?? cur))
+    return out.join(' <- ')
+  }
+  const rejected = (p: Promise<unknown>) => p.then(() => 'NOT REFUSED', reasons)
+  const out = () => new PassThrough()
 
-    // Build the k8s API client. The server is a blocked literal IP (127.0.0.1),
-    // so when the API client tries to dial it, the guarded agent must refuse.
-    // insecure:true isolates the SSRF check from TLS: if the call fails with the
-    // SSRF guard message, it is the guard refusing, not a cert error.
-    const result = buildKubeClient({
-      clusterId: 'gate-test',
-      credentialVersion: 99,
-      server: serverUrl,
-      cred: { type: 'token', value: 'test-token' },
-      insecure: true,
+  const REFUSED = /SSRF guard.*blocked IP 127\.0\.0\.1/
+  const WAYS_OUT: [string, (kc: KubeConfig, api: CoreV1Api) => Promise<string>, RegExp?][] = [
+    ['generated API client', (_kc, api) => rejected(api.listNode())],
+    ['KubernetesObjectApi', kc => rejected(KubernetesObjectApi.makeApiClient(kc).read({ apiVersion: 'v1', kind: 'ConfigMap', metadata: { name: 'c', namespace: 'n' } }))],
+    ['Metrics', kc => rejected(new Metrics(kc).getNodeMetrics())],
+    // Log swallows the reason of a failed request: the count of connections is what tells.
+    ['Log', kc => rejected(new Log(kc).log('n', 'p', 'c', out())), /Error occurred in log request/],
+    ['Health', kc => rejected(new Health(kc).readyz({}))],
+    ['Watch', kc => new Promise(resolve => { new Watch(kc).watch('/api/v1/pods', {}, () => {}, err => resolve(reasons(err))) })],
+    ['Exec', kc => rejected(new Exec(kc).exec('n', 'p', 'c', 'ls', out(), out(), null, false))],
+    ['Attach', kc => rejected(new Attach(kc).attach('n', 'p', 'c', out(), out(), null, false))],
+    ['PortForward', kc => rejected(new PortForward(kc, true).portForward('n', 'p', [80], out(), null, new PassThrough()))],
+    ['https with applyToHTTPSOptions', async kc => {
+      const opts: https.RequestOptions = {}
+      await kc.applyToHTTPSOptions(opts)
+      return rejected(new Promise((resolve, reject) => { https.get(`${kc.getCurrentCluster()!.server}/api`, opts, resolve).on('error', reject) }))
+    }],
+  ]
+
+  it.each(WAYS_OUT)('%s: a blocked literal-IP server is refused before any connection', async (_name, call, refused = REFUSED) => {
+    const { certPem, port, connections } = await blockedServer()
+    // Sanity: the server is reachable without the guard, so it is the guard (not
+    // a TLS mismatch or a down server) that causes the refusal below.
+    const status = await new Promise((resolve, reject) => {
+      https.get(`https://127.0.0.1:${port}/api`, { agent: new https.Agent({ ca: certPem }) }, res => { res.resume(); resolve(res.statusCode) }).on('error', reject)
     })
-    expect(result.ok).toBe(true)
-    expect(result.api).toBeDefined()
+    expect(status).toBe(200)
 
-    // listNode via makeApiClient(CoreV1Api) triggers an actual HTTP request through
-    // the k8s API client. The guarded agent must intercept the dial and throw with
-    // the SSRF message. Using makeApiClient proves the factory is the real request path.
-    await expect(result.makeApiClient!(CoreV1Api).listNode()).rejects.toThrow(/SSRF guard.*blocked IP 127\.0\.0\.1/)
+    // insecure:true isolates the SSRF check from TLS.
+    const built = buildKubeClient({
+      clusterId: 'gate-test', credentialVersion: 99, server: `https://127.0.0.1:${port}`,
+      cred: { type: 'token', value: 'test-token' }, insecure: true, skipCache: true,
+    })
+    expect(built.ok).toBe(true)
+    expect(await call(built.kc!, built.makeApiClient!(CoreV1Api))).toMatch(refused)
+    expect(connections()).toBe(1) // the sanity one
+  })
+
+  it('a hostname that resolves to a blocked IP is refused too', async () => {
+    const { port, connections } = await blockedServer()
+    const built = buildKubeClient({ clusterId: 'gate-dns', credentialVersion: 1, server: `https://localhost:${port}`, cred: { type: 'token', value: 't' }, insecure: true, skipCache: true })
+    expect(await rejected(built.api!.listNode())).toMatch(/SSRF guard.*localhost -> blocked IP/)
+    expect(connections()).toBe(0)
   })
 })

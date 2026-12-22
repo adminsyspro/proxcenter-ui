@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { cleanup, waitFor } from '@testing-library/react'
 import { renderWithProviders, screen, fireEvent } from '@/__tests__/setup/renderWithProviders'
+import { withWindowWidth } from '@/__tests__/setup/viewport'
 import VmsTable, { type VmRow } from '@/components/VmsTable'
 
 vi.mock('@/contexts/TenantContext', () => ({
@@ -35,6 +36,9 @@ const rows: VmRow[] = Array.from({ length: 25 }, (_, i) => {
 })
 
 const names = (call: VmRow[]) => call.map(vm => vm.name)
+
+// Desktop: from `lg` up, short of the `xl` the trend columns wait for.
+withWindowWidth(1280)
 
 describe('VmsTable - IP/Snap details of the displayed page', () => {
   it('asks for the rows of the page shown when Load details is clicked, not the whole list', async () => {

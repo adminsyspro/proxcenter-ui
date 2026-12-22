@@ -41,7 +41,8 @@ import { useToast } from '@/contexts/ToastContext'
 import HostDrainDialog from '@/components/HostDrainDialog'
 import CephNooutOption from '@/components/ceph/CephNooutOption'
 import { useCephNoout } from '@/hooks/useCephNoout'
-import { NodeIcon, ClusterIcon, StatusIcon } from './TreeIcons'
+import { NodeIcon, ClusterIcon } from './TreeIcons'
+import GuestContextMenu, { type GuestMenuTarget } from './GuestContextMenu'
 import { ContextMenuHeader, contextMenuPaperSx, MenuIcon } from './contextMenuParts'
 import { useTenant } from '@/contexts/TenantContext'
 
@@ -61,19 +62,7 @@ const PauseIcon = (props: any) => <RemixIcon name="ri-pause-fill" {...props} />
 
 // ----- Types used by context menus / dialogs -----
 
-type VmContextMenu = {
-  mouseX: number
-  mouseY: number
-  connId: string
-  node: string
-  type: string
-  vmid: string
-  name: string
-  status?: string
-  isCluster: boolean
-  template?: boolean
-  sshEnabled?: boolean
-} | null
+type VmContextMenu = GuestMenuTarget | null
 
 type NodeContextMenu = {
   mouseX: number
@@ -277,214 +266,33 @@ export default function TreeDialogs(props: TreeDialogsProps) {
 
   return (
     <>
-      {/* Menu contextuel VM */}
-      <Menu
-        open={contextMenu !== null}
+      <GuestContextMenu
+        target={contextMenu}
+        busy={actionBusy}
+        unlocking={unlocking}
+        migratable={!tenantLoading && isFullClusterView}
         onClose={handleCloseContextMenu}
-        anchorReference="anchorPosition"
-        anchorPosition={
-          contextMenu !== null
-            ? { top: contextMenu.mouseY, left: contextMenu.mouseX }
-            : undefined
-        }
-        slotProps={{ paper: { sx: contextMenuPaperSx } }}
-      >
-        {/* Header du menu: le VMID à droite, l'identifiant que porte l'arbre */}
-        <ContextMenuHeader
-          // Same status-dotted icon as the tree row the menu was opened from.
-          icon={contextMenu ? (
-            <StatusIcon
-              type="vm"
-              vmType={contextMenu.type}
-              template={contextMenu.template}
-              status={contextMenu.status}
-              size={16}
-            />
-          ) : null}
-          label={contextMenu?.name}
-          hint={contextMenu?.vmid}
-        />
-
-        {/* Menu pour TEMPLATE */}
-        {contextMenu?.template && (
-          <MenuItem
-            onClick={() => {
-              setCloneTarget(contextMenu)
-              setCloneDialogOpen(true)
-              handleCloseContextMenu()
-            }}
-            disabled={actionBusy}
-          >
-            <ListItemIcon>
-              <MenuIcon name="ri-file-copy-line" tone="primary.main" />
-            </ListItemIcon>
-            <ListItemText>{t('audit.actions.clone')}</ListItemText>
-          </MenuItem>
-        )}
-
-        {/* Actions de contrôle pour VM normale */}
-        {!contextMenu?.template && [
-          /* --- Power actions --- */
-          <MenuItem
-            key="start"
-            onClick={() => handleVmAction('start')}
-            disabled={actionBusy || contextMenu?.status === 'running'}
-          >
-            <ListItemIcon>
-              <MenuIcon name="ri-play-fill" tone="success.main" />
-            </ListItemIcon>
-            <ListItemText>{contextMenu?.status === 'paused' ? t('vmActions.resume') : t('audit.actions.start')}</ListItemText>
-          </MenuItem>,
-
-          <MenuItem
-            key="pause"
-            onClick={() => handleVmAction('suspend')}
-            disabled={actionBusy || contextMenu?.status !== 'running'}
-          >
-            <ListItemIcon>
-              <MenuIcon name="ri-pause-fill" tone="info.main" />
-            </ListItemIcon>
-            <ListItemText>{t('inventory.pause')}</ListItemText>
-          </MenuItem>,
-
-          <MenuItem
-            key="hibernate"
-            onClick={() => handleVmAction('hibernate')}
-            disabled={actionBusy || contextMenu?.status !== 'running'}
-          >
-            <ListItemIcon>
-              <MenuIcon name="ri-zzz-line" tone="info.main" />
-            </ListItemIcon>
-            <ListItemText>{t('inventory.hibernate')}</ListItemText>
-          </MenuItem>,
-
-          <MenuItem
-            key="shutdown"
-            onClick={() => handleVmAction('shutdown')}
-            disabled={actionBusy || contextMenu?.status !== 'running'}
-          >
-            <ListItemIcon>
-              <MenuIcon name="ri-shut-down-line" tone="warning.main" />
-            </ListItemIcon>
-            <ListItemText>{t('inventoryPage.shutdownClean')}</ListItemText>
-          </MenuItem>,
-
-          <MenuItem
-            key="stop"
-            onClick={() => handleVmAction('stop')}
-            disabled={actionBusy || contextMenu?.status !== 'running'}
-          >
-            <ListItemIcon>
-              <MenuIcon name="ri-stop-fill" tone="error.main" />
-            </ListItemIcon>
-            <ListItemText>{t('audit.actions.stop')}</ListItemText>
-          </MenuItem>,
-
-          <MenuItem
-            key="reboot"
-            onClick={() => handleVmAction('reboot')}
-            disabled={actionBusy || contextMenu?.status !== 'running'}
-          >
-            <ListItemIcon>
-              <MenuIcon name="ri-restart-line" tone="warning.main" />
-            </ListItemIcon>
-            <ListItemText>{t('inventory.reboot')}</ListItemText>
-          </MenuItem>,
-
-          <MenuItem
-            key="reset"
-            onClick={() => handleVmAction('reset')}
-            disabled={actionBusy || contextMenu?.status !== 'running'}
-          >
-            <ListItemIcon>
-              <MenuIcon name="ri-loop-left-line" tone="error.main" />
-            </ListItemIcon>
-            <ListItemText>{t('inventory.reset')}</ListItemText>
-          </MenuItem>,
-
-          <Divider key="divider1" />,
-
-          /* --- Clone / Template --- */
-          <MenuItem
-            key="clone"
-            onClick={() => {
-              setCloneTarget(contextMenu)
-              setCloneDialogOpen(true)
-              handleCloseContextMenu()
-            }}
-            disabled={actionBusy}
-          >
-            <ListItemIcon>
-              <MenuIcon name="ri-file-copy-line" />
-            </ListItemIcon>
-            <ListItemText>{t('audit.actions.clone')}</ListItemText>
-          </MenuItem>,
-
-          <MenuItem key="template" onClick={() => {
-            setTemplateTarget(contextMenu)
-            setTemplateDialogOpen(true)
-            handleCloseContextMenu()
-          }} disabled={actionBusy || contextMenu?.status === 'running'}>
-            <ListItemIcon>
-              <MenuIcon name="ri-file-copy-fill" />
-            </ListItemIcon>
-            <ListItemText>{t('templates.convertToTemplate')}</ListItemText>
-          </MenuItem>,
-
-          <Divider key="divider2" />,
-
-          /* --- Snapshot / Backup --- */
-          <MenuItem key="snapshot" onClick={handleTakeSnapshot} disabled={actionBusy}>
-            <ListItemIcon>
-              <MenuIcon name="ri-camera-line" />
-            </ListItemIcon>
-            <ListItemText>{t('inventory.takeSnapshot')}</ListItemText>
-          </MenuItem>,
-
-          <MenuItem key="backup" onClick={handleBackupNow} disabled={actionBusy}>
-            <ListItemIcon>
-              <MenuIcon name="ri-save-line" />
-            </ListItemIcon>
-            <ListItemText>{t('inventory.backupNow')}</ListItemText>
-          </MenuItem>,
-
-          <Divider key="divider3" />,
-
-          /* --- Console / Migrate / Unlock --- */
-          contextMenu?.isCluster && !tenantLoading && isFullClusterView ? (
-            <MenuItem
-              key="migrate"
-              onClick={() => {
-                setMigrateTarget(contextMenu)
-                setMigrateDialogOpen(true)
-                handleCloseContextMenu()
-              }}
-              disabled={actionBusy}
-            >
-              <ListItemIcon>
-                <MenuIcon name="ri-exchange-line" />
-              </ListItemIcon>
-              <ListItemText>{t('audit.actions.migrate')}</ListItemText>
-            </MenuItem>
-          ) : null,
-
-          <MenuItem key="console" onClick={handleOpenConsole} disabled={actionBusy}>
-            <ListItemIcon>
-              <MenuIcon name="ri-terminal-box-line" />
-            </ListItemIcon>
-            <ListItemText>{t('inventory.console')}</ListItemText>
-          </MenuItem>,
-
-          contextMenu?.sshEnabled ? (
-            <MenuItem key="unlock" onClick={handleUnlock} disabled={actionBusy || unlocking}>
-              <ListItemIcon>
-                <MenuIcon name="ri-lock-unlock-line" tone="warning.main" />
-              </ListItemIcon>
-              <ListItemText>{t('inventory.unlock')}</ListItemText>
-            </MenuItem>
-          ) : null
-        ]}
-      </Menu>
+        onPower={handleVmAction}
+        onClone={() => {
+          setCloneTarget(contextMenu)
+          setCloneDialogOpen(true)
+          handleCloseContextMenu()
+        }}
+        onTemplate={() => {
+          setTemplateTarget(contextMenu)
+          setTemplateDialogOpen(true)
+          handleCloseContextMenu()
+        }}
+        onSnapshot={handleTakeSnapshot}
+        onBackup={handleBackupNow}
+        onMigrate={() => {
+          setMigrateTarget(contextMenu)
+          setMigrateDialogOpen(true)
+          handleCloseContextMenu()
+        }}
+        onConsole={handleOpenConsole}
+        onUnlock={handleUnlock}
+      />
 
       {/* Menu contextuel Cluster */}
       <Menu

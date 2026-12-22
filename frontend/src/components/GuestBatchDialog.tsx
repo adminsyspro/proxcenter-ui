@@ -132,9 +132,11 @@ export default function GuestBatchDialog<G extends GuestBatchTarget>({
         {phase === 'confirm' ? children : (
           <Stack spacing={1.5}>
             <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }} useFlexGap data-testid={`${testId}-counts`}>
-              {(['completed', 'failed', 'active', 'queued', 'cancelled'] as const).filter(k => counts[k] > 0).map(k => (
-                <Chip key={k} size="small" variant="outlined" label={`${t(`bulkPower.count.${k}`)}: ${counts[k]}`} sx={{ height: 22, fontSize: 12 }} />
-              ))}
+              {(['completed', 'failed', 'active', 'queued', 'cancelled'] as const).filter(k => counts[k] > 0).map(k => {
+                const name = t(`bulkPower.count.${k}`)
+
+                return <Chip key={k} size="small" variant="outlined" label={`${name}: ${counts[k]}`} sx={{ height: 22, fontSize: 12 }} />
+              })}
             </Stack>
             <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, '& > :last-child': { borderBottom: 'none' } }}>
               {visible.map(row => {

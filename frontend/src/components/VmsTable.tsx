@@ -4,6 +4,7 @@ import React, { useMemo, useEffect, useLayoutEffect, useRef, useState, useCallba
 import { paletteColor } from '@/utils/paletteColor'
 import { useTranslations } from 'next-intl'
 import { useOpenConsole } from '@/components/console-windows/ConsoleWindowsProvider'
+import { useGuestActionRights } from '@/hooks/useGuestActionRights'
 import { guestType } from '@/lib/console/windows'
 import { getOsSvgIcon } from '@/lib/utils/osIcons'
 import { tagsSortValue } from '@/lib/inventory/guestSearch'
@@ -571,6 +572,7 @@ function VmsTable({
   const theme = useTheme()
   const t = useTranslations()
   const openConsole = useOpenConsole()
+  const can = useGuestActionRights()
   const { getColor, getShape, loadConnection } = useTagColors()
   const primaryColor = theme.palette.primary.main
   // Migration is allowed for provider AND MSP tenants (full-cluster view).
@@ -1660,6 +1662,8 @@ return (
           const isRunning = vm.status === 'running'
           const isStopped = vm.status === 'stopped'
           const isPaused = vm.status === 'paused'
+          const startAction = isPaused ? 'resume' : 'start'
+          const mainPower = isRunning ? 'shutdown' : startAction
           
           // Pour les templates, afficher icône Deploy + Migration si cluster
           if (vm.template) {
@@ -1667,36 +1671,42 @@ return (
               <Stack direction='row' spacing={0.25} sx={{ alignItems: 'center' }}>
                 {/* Deploy (Clone) */}
                 <Tooltip title={t('vmActions.deployFromTemplate')}>
-                  <IconButton 
-                    size='small'
-                    onClick={(e) => { 
-                      e.stopPropagation()
-                      onVmAction(vm, 'clone') 
-                    }}
-                    sx={{ 
-                      color: 'primary.main',
-                      p: 0.5,
-                      '&:hover': { bgcolor: 'primary.main', color: 'primary.contrastText' }
-                    }}
-                  >
-                    <i className='ri-file-copy-2-line' style={{ fontSize: 16 }} />
-                  </IconButton>
+                  <span>
+                    <IconButton
+                      size='small'
+                      disabled={!can('clone')}
+                      onClick={(e) => { 
+                        e.stopPropagation()
+                        onVmAction(vm, 'clone') 
+                      }}
+                      sx={{ 
+                        color: 'primary.main',
+                        p: 0.5,
+                        '&:hover': { bgcolor: 'primary.main', color: 'primary.contrastText' }
+                      }}
+                    >
+                      <i className='ri-file-copy-2-line' style={{ fontSize: 16 }} />
+                    </IconButton>
+                  </span>
                 </Tooltip>
                 
                 {/* Migrate - toujours disponible (cross-cluster pour standalone) */}
                 {effectiveOnMigrate && (
                   <Tooltip title={t('vmActions.migrate')}>
-                    <IconButton
-                      size='small'
-                      onClick={(e) => { e.stopPropagation(); effectiveOnMigrate(vm) }}
-                      sx={{
-                        color: 'text.secondary',
-                        p: 0.5,
-                        '&:hover': { bgcolor: 'secondary.main', color: 'white' }
-                      }}
-                    >
-                      <i className='ri-arrow-left-right-line' style={{ fontSize: 16 }} />
-                    </IconButton>
+                    <span>
+                      <IconButton
+                        size='small'
+                        disabled={!can('migrate')}
+                        onClick={(e) => { e.stopPropagation(); effectiveOnMigrate(vm) }}
+                        sx={{
+                          color: 'text.secondary',
+                          p: 0.5,
+                          '&:hover': { bgcolor: 'secondary.main', color: 'white' }
+                        }}
+                      >
+                        <i className='ri-arrow-left-right-line' style={{ fontSize: 16 }} />
+                      </IconButton>
+                    </span>
                   </Tooltip>
                 )}
               </Stack>
@@ -1711,9 +1721,10 @@ return (
                   <span>
                     <IconButton
                       size='small'
+                      disabled={!can(mainPower)}
                       onClick={(e) => {
                         e.stopPropagation()
-                        onVmAction(vm, isRunning ? 'shutdown' : isPaused ? 'resume' : 'start')
+                        onVmAction(vm, mainPower)
                       }}
                       sx={{ 
                         color: isRunning ? 'warning.main' : 'success.main',
@@ -1728,7 +1739,7 @@ return (
                   <span>
                     <IconButton 
                       size='small'
-                      disabled={!isRunning}
+                      disabled={!isRunning || !can('console')}
                       onClick={(e) => { e.stopPropagation(); onVmAction(vm, 'console') }}
                       sx={{ 
                         color: isRunning ? 'text.secondary' : 'action.disabled',
@@ -1750,8 +1761,8 @@ return (
                 <span>
                   <IconButton
                     size='small'
-                    disabled={isRunning}
-                    onClick={(e) => { e.stopPropagation(); onVmAction(vm, isPaused ? 'resume' : 'start') }}
+                    disabled={isRunning || !can(startAction)}
+                    onClick={(e) => { e.stopPropagation(); onVmAction(vm, startAction) }}
                     sx={{ 
                       color: (isStopped || isPaused) ? 'success.main' : 'action.disabled',
                       p: 0.5,
@@ -1768,7 +1779,7 @@ return (
                 <span>
                   <IconButton 
                     size='small'
-                    disabled={!isRunning}
+                    disabled={!isRunning || !can('shutdown')}
                     onClick={(e) => { e.stopPropagation(); onVmAction(vm, 'shutdown') }}
                     sx={{ 
                       color: isRunning ? 'warning.main' : 'action.disabled',
@@ -1787,7 +1798,7 @@ return (
                   <span>
                     <IconButton 
                       size='small'
-                      disabled={!isRunning}
+                      disabled={!isRunning || !can('stop')}
                       onClick={(e) => { e.stopPropagation(); onVmAction(vm, 'stop') }}
                       sx={{ 
                         color: isRunning ? 'error.main' : 'action.disabled',
@@ -1807,7 +1818,7 @@ return (
                   <span>
                     <IconButton
                       size='small'
-                      disabled={isStopped}
+                      disabled={isStopped || !can('suspend')}
                       onClick={(e) => { e.stopPropagation(); onVmAction(vm, isPaused ? 'resume' : 'pause') }}
                       sx={{ 
                         color: (isRunning || isPaused) ? 'info.main' : 'action.disabled',
@@ -1826,7 +1837,7 @@ return (
                 <span>
                   <IconButton 
                     size='small'
-                    disabled={!isRunning}
+                    disabled={!isRunning || !can('console')}
                     onClick={(e) => { e.stopPropagation(); onVmAction(vm, 'console') }}
                     sx={{ 
                       color: isRunning ? 'text.secondary' : 'action.disabled',
@@ -1842,17 +1853,20 @@ return (
               {/* Migrate - toujours disponible (cross-cluster pour standalone) */}
               {effectiveOnMigrate && (
                 <Tooltip title={t('vmActions.migrate')}>
-                  <IconButton
-                    size='small'
-                    onClick={(e) => { e.stopPropagation(); effectiveOnMigrate(vm) }}
-                    sx={{
-                      color: 'text.secondary',
-                      p: 0.5,
-                      '&:hover': { bgcolor: 'secondary.main', color: 'white' }
-                    }}
-                  >
-                    <i className='ri-arrow-left-right-line' style={{ fontSize: 16 }} />
-                  </IconButton>
+                  <span>
+                    <IconButton
+                      size='small'
+                      disabled={!can('migrate')}
+                      onClick={(e) => { e.stopPropagation(); effectiveOnMigrate(vm) }}
+                      sx={{
+                        color: 'text.secondary',
+                        p: 0.5,
+                        '&:hover': { bgcolor: 'secondary.main', color: 'white' }
+                      }}
+                    >
+                      <i className='ri-arrow-left-right-line' style={{ fontSize: 16 }} />
+                    </IconButton>
+                  </span>
                 </Tooltip>
               )}
               
@@ -1884,7 +1898,7 @@ return (
       // MUI re-runs flex layout on every columns-prop change and ignores width.
       return { ...col, width: saved, flex: undefined }
     })
-  }, [isCompact, expanded, showNode, nodeStatuses, showTrends, showActions, showIpSnap, onVmAction, onMigrate, canMigrate, onNodeClick, primaryColor, trendsData, trendsLoading, vms, isMobile, isTablet, isSmallDesktop, isLargeDesktop, favorites, onToggleFavorite, isColumnShown, columnWidths, showVdcColumn, diskLatency])
+  }, [isCompact, expanded, showNode, nodeStatuses, showTrends, showActions, showIpSnap, onVmAction, onMigrate, canMigrate, can, onNodeClick, primaryColor, trendsData, trendsLoading, vms, isMobile, isTablet, isSmallDesktop, isLargeDesktop, favorites, onToggleFavorite, isColumnShown, columnWidths, showVdcColumn, diskLatency])
 
   return (
     <Box sx={{
@@ -2256,7 +2270,7 @@ return [
           <MenuItem
             key="start"
             onClick={() => handleContextAction(contextMenu?.vm.status === 'paused' ? 'resume' : 'start')}
-            disabled={contextMenu?.vm.status === 'running'}
+            disabled={contextMenu?.vm.status === 'running' || !can(contextMenu?.vm.status === 'paused' ? 'resume' : 'start')}
           >
             <ListItemIcon>
               <PlayArrowIcon fontSize="small" sx={{ color: 'success.main' }} />
@@ -2267,7 +2281,7 @@ return [
           <MenuItem
             key="shutdown"
             onClick={() => handleContextAction('shutdown')}
-            disabled={contextMenu?.vm.status !== 'running'}
+            disabled={contextMenu?.vm.status !== 'running' || !can('shutdown')}
           >
             <ListItemIcon>
               <PowerSettingsNewIcon fontSize="small" sx={{ color: 'warning.main' }} />
@@ -2278,7 +2292,7 @@ return [
           <MenuItem
             key="stop"
             onClick={() => handleContextAction('stop')}
-            disabled={contextMenu?.vm.status !== 'running'}
+            disabled={contextMenu?.vm.status !== 'running' || !can('stop')}
           >
             <ListItemIcon>
               <StopIcon fontSize="small" sx={{ color: 'error.main' }} />
@@ -2289,7 +2303,7 @@ return [
           <MenuItem
             key="suspend"
             onClick={() => handleContextAction('suspend')}
-            disabled={contextMenu?.vm.status !== 'running'}
+            disabled={contextMenu?.vm.status !== 'running' || !can('suspend')}
           >
             <ListItemIcon>
               <PauseIcon fontSize="small" sx={{ color: 'info.main' }} />
@@ -2300,7 +2314,7 @@ return [
           <MenuItem
             key="reboot"
             onClick={() => handleContextAction('reboot')}
-            disabled={contextMenu?.vm.status !== 'running'}
+            disabled={contextMenu?.vm.status !== 'running' || !can('reboot')}
           >
             <ListItemIcon>
               <RestartAltIcon fontSize="small" sx={{ color: 'primary.main' }} />
@@ -2310,8 +2324,9 @@ return [
 
           <Divider key="divider1" />,
 
-          <MenuItem 
+          <MenuItem
             key="console"
+            disabled={!can('console')}
             onClick={() => {
               if (contextMenu?.vm) {
                 const { connId, node, type, vmid, name } = contextMenu.vm
@@ -2331,7 +2346,7 @@ return [
           <Divider key="divider2" />,
 
           effectiveOnMigrate && (
-            <MenuItem key="migrate" onClick={handleContextMigrate}>
+            <MenuItem key="migrate" disabled={!can('migrate')} onClick={handleContextMigrate}>
               <ListItemIcon>
                 <MoveUpIcon fontSize="small" />
               </ListItemIcon>
@@ -2341,6 +2356,7 @@ return [
 
           <MenuItem
             key="clone"
+            disabled={!can('clone')}
             onClick={() => {
               if (contextMenu?.vm) {
                 onVmAction(contextMenu.vm, 'clone')
@@ -2359,6 +2375,7 @@ return [
         {/* Actions pour Template */}
         {contextMenu?.vm.template && (
           <MenuItem
+            disabled={!can('clone')}
             onClick={() => {
               if (contextMenu?.vm) {
                 onVmAction(contextMenu.vm, 'clone')

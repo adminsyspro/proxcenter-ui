@@ -37,7 +37,7 @@ describe('useWrittenGuestTags (#1630)', () => {
 describe('useNewGuestTags (#1630)', () => {
   it('tells the open guest its tags were written elsewhere, once, and never an earlier write', () => {
     const onTags = vi.fn()
-    const { rerender } = renderHook(p => useNewGuestTags(p.key, p.written, onTags), { initialProps: { key: null as string | null, written: NONE } })
+    const { rerender } = renderHook(p => useNewGuestTags(p.key, onTags, p.written), { initialProps: { key: null as string | null, written: NONE } })
     const written = wrote(['new'])
     rerender({ key: null, written })
     // Opened after the write: its panel has just read Proxmox.

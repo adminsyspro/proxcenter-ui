@@ -21762,6 +21762,7 @@
     "recovered": "Die Schlüssel liegen wieder unter dem konfigurierten Schlüsselverschlüsselungsschlüssel. Dieser Server antwortet wieder, die anderen innerhalb einer Minute. Der Browser kann erneut eine Zertifikatswarnung zeigen: ProxCenter liefert wieder sein eigenes Zertifikat aus.",
     "recoveredTitle": "Verschlüsselungsschlüssel wiederhergestellt",
     "open": "ProxCenter öffnen",
+    "opening": "ProxCenter öffnet sich, sobald seine virtuelle IP antwortet.",
     "signIn": "Melden Sie sich als Super-Administrator an, um den Wiederherstellungsschlüssel zu verwenden.",
     "signInLink": "Anmelden",
     "invalid": "Dieser Wiederherstellungsschlüssel öffnet keinen der gespeicherten Schlüssel.",

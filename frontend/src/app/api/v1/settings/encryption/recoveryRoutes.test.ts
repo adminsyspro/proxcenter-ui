@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const m = vi.hoisted(() => ({ guard: vi.fn(), create: vi.fn(), recover: vi.fn(), refresh: vi.fn(), unavailable: vi.fn(() => false) }))
+const m = vi.hoisted(() => ({ guard: vi.fn(), create: vi.fn(), recover: vi.fn(), refresh: vi.fn(), unavailable: vi.fn(() => false), vip: vi.fn((_host: string) => false) }))
+vi.mock('@/lib/ha/vipRedirect', () => ({ vipRedirectApplies: m.vip }))
 vi.mock('@/lib/crypto/keyring/state', () => ({ requestRefresh: m.refresh, keyringUnavailable: m.unavailable }))
 vi.mock('@/lib/tls/guard', () => ({ requireTlsAdmin: m.guard }))
 // The address as the audit resolves it (trusted proxies policy): here, the header as is.
@@ -25,6 +26,7 @@ beforeEach(() => {
   m.guard.mockResolvedValue({ denied: null, ...ACTOR })
   m.refresh.mockResolvedValue(undefined)
   m.unavailable.mockReturnValue(false)
+  m.vip.mockReturnValue(false)
 })
 
 describe('POST /api/v1/settings/encryption/recovery-key', () => {
@@ -71,8 +73,17 @@ describe('POST /api/v1/settings/encryption/recover', () => {
     m.recover.mockResolvedValue(3)
     const res = await recover(req({ recoveryKey: 'ABCD-EFGH' }))
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ data: { moved: 3, available: true } })
+    expect(await res.json()).toEqual({ data: { moved: 3, available: true, opensOnVip: false } })
     expect(m.recover).toHaveBeenCalledWith('ABCD-EFGH', ACTOR)
+  })
+
+  // Found at the lab: on a node address of an HA install, ProxCenter opens on
+  // the VIP, which comes back only with the orchestrators (up to a minute).
+  it('says when ProxCenter opens on the VIP of the cluster, from the address it was reached on', async () => {
+    m.recover.mockResolvedValue(3)
+    m.vip.mockImplementation((host: string) => host === '10.42.0.41')
+    const res = await recover(new Request('http://10.42.0.41/api/v1/settings/encryption/recover', { method: 'POST', headers: { 'Content-Type': 'application/json', host: '10.42.0.41' }, body: JSON.stringify({ recoveryKey: 'ABCD' }) }) as any)
+    expect(await res.json()).toEqual({ data: { moved: 3, available: true, opensOnVip: true } })
   })
 
   it('reloads the keys at once, so this process serves again without waiting for its next refresh', async () => {
@@ -119,7 +130,7 @@ describe('POST /api/v1/settings/encryption/recover', () => {
     const res = await recover(req({ recoveryKey: 'ABCD' }, '192.0.2.7'))
     expect(res.status).toBe(200)
     expect(m.recover).toHaveBeenCalledWith('ABCD', { ip: '192.0.2.7' })
-    expect(await res.json()).toEqual({ data: { moved: 2, available: false } })
+    expect(await res.json()).toEqual({ data: { moved: 2, available: false, opensOnVip: false } })
   })
 
   it('limits the tries from one address without a session', async () => {

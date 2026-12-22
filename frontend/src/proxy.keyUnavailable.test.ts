@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const { getTokenMock } = vi.hoisted(() => ({ getTokenMock: vi.fn<() => Promise<any>>() }))
 
 vi.mock('next-auth/jwt', () => ({ getToken: getTokenMock }))
+// Something answers on the VIP (a TCP probe in the proxy).
+vi.mock('@/lib/ha/vipServing', () => ({ vipServing: async () => true }))
 
 import { NextRequest } from 'next/server'
 

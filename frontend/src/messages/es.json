@@ -21762,6 +21762,7 @@
     "recovered": "Las claves vuelven a estar bajo la clave de cifrado de claves configurada. Este servidor vuelve a responder, los demás en un minuto. El navegador puede mostrar de nuevo un aviso de certificado: ProxCenter vuelve a servir su propio certificado.",
     "recoveredTitle": "Claves de cifrado recuperadas",
     "open": "Abrir ProxCenter",
+    "opening": "ProxCenter se abre en cuanto su IP virtual responde.",
     "signIn": "Inicie sesión como superadministrador para usar la clave de recuperación.",
     "signInLink": "Iniciar sesión",
     "invalid": "Esta clave de recuperación no abre ninguna de las claves almacenadas.",

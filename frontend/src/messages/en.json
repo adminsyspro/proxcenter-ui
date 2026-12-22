@@ -21762,6 +21762,7 @@
     "recovered": "The keys are back under the configured key-encrypting key. This server serves again, the others within a minute. The browser may show a certificate warning again: ProxCenter serves its own certificate once more.",
     "recoveredTitle": "Encryption keys recovered",
     "open": "Open ProxCenter",
+    "opening": "ProxCenter opens as soon as its virtual IP answers.",
     "signIn": "Sign in as a super administrator to use the recovery key.",
     "signInLink": "Sign in",
     "invalid": "This recovery key opens none of the stored keys.",

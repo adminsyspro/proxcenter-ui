@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { getTokenMock } = vi.hoisted(() => ({
+const { getTokenMock, vipServingMock } = vi.hoisted(() => ({
   getTokenMock: vi.fn<() => Promise<any>>(),
+  vipServingMock: vi.fn<() => Promise<boolean>>(),
 }))
 
 vi.mock('next-auth/jwt', () => ({ getToken: getTokenMock }))
@@ -11,6 +12,9 @@ vi.mock('next-auth/jwt', () => ({ getToken: getTokenMock }))
 // so the request falls through to the pass-through branch that used to
 // forward client headers unsanitized.
 vi.mock('@/lib/demo/demo-api', () => ({ demoResponse: () => null }))
+
+// Whether something answers on the VIP: a TCP probe, here an answer.
+vi.mock('@/lib/ha/vipServing', () => ({ vipServing: vipServingMock }))
 
 import { NextRequest } from 'next/server'
 
@@ -41,6 +45,7 @@ const UPLOAD_PATH = '/api/v1/connections/c1/nodes/n1/storage/local/upload'
 beforeEach(() => {
   vi.clearAllMocks()
   getTokenMock.mockResolvedValue(null)
+  vipServingMock.mockResolvedValue(true)
   delete process.env.DEMO_MODE
 })
 
@@ -61,6 +66,34 @@ describe('VIP redirect', () => {
 
     expect(res.status).toBe(302)
     expect(res.headers.get('location')).toBe('http://192.0.2.100:3000/home')
+  })
+
+  // roadmap#311, found at the lab: after a key recovery the orchestrators
+  // restart and no node holds the VIP for up to a minute; the redirect sent
+  // the browser to an address nothing answered.
+  it('serves the request itself while nothing answers on the VIP', async () => {
+    vi.stubEnv('HA_ENABLED', 'true')
+    vi.stubEnv('VIP', '192.0.2.100')
+    vi.stubEnv('NEXTAUTH_SECRET', 'test-secret')
+    vipServingMock.mockResolvedValue(false)
+
+    const { proxy } = await import('./proxy')
+    const res = await proxy(makeRequest('http://192.0.2.101/login', '192.0.2.101') as any)
+
+    expect(res.status).not.toBe(302)
+    expect(res.headers.get('location')).toBeNull()
+  })
+
+  it('does not probe the VIP for a request it would not redirect anyway', async () => {
+    vi.stubEnv('HA_ENABLED', 'true')
+    vi.stubEnv('VIP', '192.0.2.100')
+    vi.stubEnv('NEXTAUTH_SECRET', 'test-secret')
+
+    const { proxy } = await import('./proxy')
+    await proxy(makeRequest('http://192.0.2.100/home', '192.0.2.100') as any)
+    await proxy(makeRequest('http://192.0.2.101/api/health', '192.0.2.101') as any)
+
+    expect(vipServingMock).not.toHaveBeenCalled()
   })
 
   // The host must stay the VIP; only the scheme and the port follow APP_URL.

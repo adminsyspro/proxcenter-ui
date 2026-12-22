@@ -21762,6 +21762,7 @@
     "recovered": "金鑰已重新由設定的金鑰加密金鑰保護。此伺服器已恢復服務，其他伺服器將在一分鐘內恢復。瀏覽器可能會再次顯示憑證警告：ProxCenter 重新使用其自身的憑證。",
     "recoveredTitle": "加密金鑰已復原",
     "open": "開啟 ProxCenter",
+    "opening": "虛擬 IP 一回應，ProxCenter 就會開啟。",
     "signIn": "請以超級管理員身分登入以使用復原金鑰。",
     "signInLink": "登入",
     "invalid": "此復原金鑰無法開啟任何已儲存的金鑰。",

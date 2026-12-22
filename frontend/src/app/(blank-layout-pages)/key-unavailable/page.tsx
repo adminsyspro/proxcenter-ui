@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 
-import { Alert, Box, Button, Link, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, CircularProgress, Link, Stack, TextField, Typography } from '@mui/material'
 
 // Shown by proxy.ts while the data keys cannot be loaded (roadmap#311): the
 // key-encrypting key is missing or its provider cannot be reached. The cause
@@ -16,24 +16,42 @@ import { Alert, Box, Button, Link, Stack, TextField, Typography } from '@mui/mat
 type Outcome = 'recovered' | 'recoveredPending' | 'signIn' | 'invalid' | 'tooMany' | 'failed'
 
 const OPEN_AFTER_MS = 4_000
+// On a node address of an HA install, /home goes to the VIP, which comes back
+// with the orchestrators (Docker restarts them within a minute).
+const VIP_POLL_MS = 2_000
+const VIP_WAIT_MAX_MS = 120_000
 const RECOVER_URL = '/api/v1/settings/encryption/recover'
 const SIGN_IN_URL = `/login?callbackUrl=${encodeURIComponent('/key-unavailable')}`
 
-async function recover(recoveryKey: string): Promise<Outcome> {
+async function recover(recoveryKey: string): Promise<{ outcome: Outcome; opensOnVip?: boolean }> {
   try {
     const res = await fetch(RECOVER_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recoveryKey }) })
     if (res.ok) {
-      const body = await res.json().catch(() => null) as { data?: { available?: boolean } } | null
-      return body?.data?.available === false ? 'recoveredPending' : 'recovered'
+      const body = await res.json().catch(() => null) as { data?: { available?: boolean; opensOnVip?: boolean } } | null
+      return { outcome: body?.data?.available === false ? 'recoveredPending' : 'recovered', opensOnVip: body?.data?.opensOnVip === true }
     }
-    if (res.status === 401 || res.status === 403) return 'signIn'
-    if (res.status === 400) return 'invalid'
-    if (res.status === 429) return 'tooMany'
-    return 'failed'
+    if (res.status === 401 || res.status === 403) return { outcome: 'signIn' }
+    if (res.status === 400) return { outcome: 'invalid' }
+    if (res.status === 429) return { outcome: 'tooMany' }
+    return { outcome: 'failed' }
   } catch {
-    return 'failed'
+    return { outcome: 'failed' }
   }
 }
+
+/** This server redirects to the VIP only once something answers there. */
+async function vipAnswers(): Promise<boolean> {
+  try {
+    const res = await fetch('/login', { redirect: 'manual', cache: 'no-store' })
+    return res.type === 'opaqueredirect'
+  } catch {
+    return false
+  }
+}
+
+// A full load, not a client navigation: the proxy decides again whether the keys are back.
+// eslint-disable-next-line @next/next/no-location-assign-relative-destination
+const openProxCenter = () => window.location.assign('/home')
 
 export default function KeyUnavailablePage() {
   const t = useTranslations('keyUnavailable')
@@ -41,23 +59,35 @@ export default function KeyUnavailablePage() {
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const [opensOnVip, setOpensOnVip] = useState(false)
 
   // The keys are back on this server: the page says so and opens ProxCenter
   // (the stored certificate comes back with them).
   const back = outcome === 'recovered'
 
-  // A full load a few seconds later, the button going there at once.
+  // Opened by itself a few seconds later, or once the VIP answers; the button goes there at once.
   useEffect(() => {
     if (!back) return
-    // A full load, not a client navigation: the proxy decides again whether the keys are back.
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    const timer = setTimeout(() => window.location.assign('/home'), OPEN_AFTER_MS)
-    return () => clearTimeout(timer)
-  }, [back])
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const deadline = Date.now() + VIP_WAIT_MAX_MS
+    const poll = async () => {
+      if (await vipAnswers() || Date.now() >= deadline) {
+        if (!stopped) openProxCenter()
+      } else if (!stopped) timer = setTimeout(() => void poll(), VIP_POLL_MS)
+    }
+    timer = opensOnVip ? setTimeout(() => void poll(), VIP_POLL_MS) : setTimeout(openProxCenter, OPEN_AFTER_MS)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [back, opensOnVip])
 
   async function submit() {
     setBusy(true)
-    setOutcome(await recover(value.trim()))
+    const result = await recover(value.trim())
+    setOpensOnVip(result.opensOnVip === true)
+    setOutcome(result.outcome)
     setBusy(false)
   }
 
@@ -84,10 +114,14 @@ export default function KeyUnavailablePage() {
         </Typography>
       )}
       {back && <Alert severity='success' sx={{ maxWidth: 560 }}>{t('recovered')}</Alert>}
+      {back && opensOnVip && (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <CircularProgress size={14} thickness={5} aria-label={t('opening')} />
+          <Typography variant='caption' color='text.secondary'>{t('opening')}</Typography>
+        </Box>
+      )}
       <Box sx={{ display: 'flex', gap: 1 }}>
-        {/* A full load, not a client navigation: the proxy decides again whether the keys are back. */}
-        {/* eslint-disable-next-line @next/next/no-location-assign-relative-destination */}
-        <Button variant={back ? 'contained' : 'outlined'} size='small' onClick={() => window.location.assign('/home')}>
+        <Button variant={back ? 'contained' : 'outlined'} size='small' onClick={openProxCenter}>
           {back ? t('open') : t('retry')}
         </Button>
         {!open && !back && (

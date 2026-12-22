@@ -10,6 +10,7 @@ import { InvalidRecoveryKeyError, recoverWithKey } from '@/lib/crypto/keyring/re
 import type { Actor } from '@/lib/crypto/keyring/rotate'
 import { keyringUnavailable, requestRefresh } from '@/lib/crypto/keyring/state'
 import { clientIpFromHeaders } from '@/lib/net/clientIp'
+import { vipRedirectApplies } from '@/lib/ha/vipRedirect'
 import { requireTlsAdmin } from '@/lib/tls/guard'
 
 export const runtime = 'nodejs'
@@ -42,7 +43,10 @@ async function handlePost(req: Request) {
     // This process serves again at once; the others pick the keys up at
     // their next refresh. A failed reload is retried by that refresh too.
     await requestRefresh().catch((err: Error) => console.error('[keyring] reload after recovery failed:', err.message))
-    return NextResponse.json({ data: { moved, available: !keyringUnavailable() } })
+    // On a node address of an HA install, ProxCenter opens on the VIP, which
+    // comes back with the orchestrators: the page waits for it.
+    const opensOnVip = vipRedirectApplies(req.headers.get('host') || new URL(req.url).host)
+    return NextResponse.json({ data: { moved, available: !keyringUnavailable(), opensOnVip } })
   } catch (err) {
     if (err instanceof InvalidRecoveryKeyError) return NextResponse.json({ error: 'invalid_recovery_key' }, { status: 400 })
     // The card points to the server log: the cause goes there (key ids and

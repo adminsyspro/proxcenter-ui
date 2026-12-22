@@ -91,6 +91,32 @@ describe('key unavailable page', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/home'), { timeout: 6_000 })
   }, 10_000)
 
+  // Found at the lab: on a node address of an HA install, /home goes to the
+  // VIP, which comes back only with the orchestrators (up to a minute): opened
+  // after 4 s, the browser met an address nothing answered.
+  it('waits for the VIP of the cluster before opening ProxCenter', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    let probes = 0
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === '/login') {
+        expect(init?.redirect).toBe('manual')
+        probes++
+        // This server redirects to the VIP once something answers there.
+        return Promise.resolve(probes < 2 ? new Response('', { status: 200 }) : { type: 'opaqueredirect', status: 0, ok: false } as Response)
+      }
+      return reply(200, { data: { moved: 2, available: true, opensOnVip: true } })
+    })
+    renderPage()
+    submit('ABCD-EFGH')
+    await screen.findByRole('heading', { name: k.recoveredTitle })
+    expect(screen.getByText(k.opening)).toBeTruthy()
+    await waitFor(() => expect(probes).toBe(1), { timeout: 4_000 })
+    expect(assign).not.toHaveBeenCalled()
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/home'), { timeout: 6_000 })
+    expect(probes).toBe(2)
+  }, 15_000)
+
   it.each([401, 403])('asks a super administrator to sign in first (%i)', async status => {
     fetchMock.mockImplementation(() => reply(status, { error: 'Not authenticated' }))
     renderPage()

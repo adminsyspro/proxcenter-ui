@@ -394,12 +394,12 @@ const CommandPalette = ({ open, onClose }) => {
       onClose={onClose}
       fullWidth
       maxWidth='sm'
-      PaperProps={{
+      slotProps={{ paper: {
         sx: {
           borderRadius: 3,
           overflow: 'hidden'
         }
-      }}
+      } }}
     >
       {/* Search input header */}
       <Box

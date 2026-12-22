@@ -60,7 +60,7 @@ export function ValuesEditor({ value, defaults, onChange, disabled = false, read
       <Collapse in={showDiff} unmountOnExit>
         {diff && (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mb: 1 }}>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               {diff.changes === 0 ? t('compare.identical') : t('compare.changes', { count: diff.changes })}
               {diff.truncated ? ` ${t('compare.truncated')}` : ''}
             </Typography>

@@ -364,7 +364,7 @@ export default function CreateBlueprintDialog({ open, onClose, blueprint }: Crea
           <Stack spacing={1.5}>
             {/* CPU cores */}
             <Box>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                 {t('templates.deploy.hardware.cores')}
               </Typography>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 0.5 }}>
@@ -393,7 +393,7 @@ export default function CreateBlueprintDialog({ open, onClose, blueprint }: Crea
 
             {/* Memory */}
             <Box>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                 {t('templates.deploy.hardware.memory')}
               </Typography>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 0.5 }}>
@@ -424,7 +424,7 @@ export default function CreateBlueprintDialog({ open, onClose, blueprint }: Crea
 
             {/* Disk size */}
             <Box>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                 {t('templates.deploy.hardware.diskSize')}
               </Typography>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 0.5 }}>
@@ -473,7 +473,7 @@ export default function CreateBlueprintDialog({ open, onClose, blueprint }: Crea
                     <Box>
                       <Typography variant="body2">{typeof o === 'string' ? o : o.displayName}</Typography>
                       {typeof o !== 'string' && o.subnet && (
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                           {o.subnet.cidr}
                         </Typography>
                       )}
@@ -497,7 +497,7 @@ export default function CreateBlueprintDialog({ open, onClose, blueprint }: Crea
             <Typography variant="subtitle2" sx={{ mb: 1 }}>
               {t('templates.blueprints.cloudInitSection')}
             </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1.5 }}>
               {t('templates.blueprints.cloudInitHelp')}
             </Typography>
             <Stack spacing={1.5}>
@@ -552,7 +552,7 @@ export default function CreateBlueprintDialog({ open, onClose, blueprint }: Crea
                         fullWidth
                       />
                     </Box>
-                    <Typography variant="caption" color="warning.main">
+                    <Typography variant="caption" sx={{ color: 'warning.main' }}>
                       {t('templates.blueprints.staticIpWarning')}
                     </Typography>
                   </>

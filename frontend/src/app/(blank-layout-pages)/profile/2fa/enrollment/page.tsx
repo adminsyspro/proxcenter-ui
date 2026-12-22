@@ -29,7 +29,7 @@ export default function ForcedEnrollmentPage() {
         <Typography variant='h5' sx={{ fontWeight: 600, mb: 1 }}>
           {t('twoFactor.forcedTitle')}
         </Typography>
-        <Typography variant='body2' color='text.secondary' sx={{ mb: 3 }}>
+        <Typography variant='body2' sx={{ color: 'text.secondary', mb: 3 }}>
           {t('twoFactor.forcedBody')}
         </Typography>
         <TwoFactorEnrollWizard

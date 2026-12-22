@@ -150,7 +150,7 @@ function ContentGroupCard({ group, connId, node, storage, canDelete, onDeleted, 
       <Card variant="outlined" sx={{ borderRadius: 2 }}>
         <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
           <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+            <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
               <i className={group.icon} style={{ fontSize: 18, opacity: 0.7 }} />
               {group.label} ({group.items.length})
             </Typography>

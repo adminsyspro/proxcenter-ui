@@ -49,7 +49,7 @@ export default function IncidentReportCard({ view }: Readonly<{ view: IncidentVi
   return (
     <IncidentSection icon='ri-file-pdf-2-line' title={t('title')} description={t('description')}>
       {view.status !== 'closed' && (
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'flex', alignItems: 'center', gap: 1 }}>
           <i className='ri-draft-line' aria-hidden='true' />
           {t('draftHint')}
         </Typography>

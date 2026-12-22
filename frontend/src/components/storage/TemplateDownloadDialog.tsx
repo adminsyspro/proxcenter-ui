@@ -205,7 +205,7 @@ export default function TemplateDownloadDialog({ open, onClose, connId, node, st
                       </TableCell>
                       <TableCell>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                          <Typography variant="body2" fontWeight={600} sx={{ fontSize: 13 }}>{tpl.package}</Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{tpl.package}</Typography>
                           {/* The repository lists a package once per architecture (amd64, arm64). */}
                           {tpl.architecture && (
                             <Chip label={tpl.architecture} size="small" variant="outlined" sx={{ height: 18, fontSize: 10, '& .MuiChip-label': { px: 0.75 } }} />

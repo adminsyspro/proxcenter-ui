@@ -248,7 +248,7 @@ export default function OsdDrawer({ conn, node, osd, inventory, ratios, issues =
           <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 1 }}>
             <Typography id={titleId} component='h2' noWrap sx={{ fontSize: 15, fontWeight: 700, flex: 'none' }}>{`osd.${osd.id}`}</Typography>
             <HostGlyph host={osd.host} inventory={inventory} />
-            <Typography variant='body2' color='text.secondary' noWrap title={subtitle} sx={{ minWidth: 0 }}>{subtitle}</Typography>
+            <Typography variant='body2' noWrap title={subtitle} sx={{ color: 'text.secondary', minWidth: 0 }}>{subtitle}</Typography>
           </Box>
           <Tooltip title={t('osd.drawer.prev')}>
             <span><IconButton size='small' aria-label={t('osd.drawer.prev')} disabled={!hasPrev} onClick={onPrev}><i className='ri-arrow-up-s-line' /></IconButton></span>
@@ -304,14 +304,14 @@ export default function OsdDrawer({ conn, node, osd, inventory, ratios, issues =
                       {t('provision.osd.destroyAction')}
                     </Button>
                   ) : (
-                    <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{t('provision.osd.destroyHint')}</Typography>
+                    <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('provision.osd.destroyHint')}</Typography>
                   )}
                 </Box>
               )}
 
               <Eyebrow>{t('osd.drawer.fill')}</Eyebrow>
               <ThresholdBar value={osd.usedPct / 100} max={1} nearfull={ratios.nearfull} full={ratios.full} />
-              <Typography variant='caption' color='text.secondary' sx={{ ...TABULAR, display: 'block' }}>
+              <Typography variant='caption' sx={{ color: 'text.secondary', ...TABULAR, display: 'block' }}>
                 {load.totalBytes > 0
                   ? t('osd.drawer.fillDetail', { used: size(load.usedBytes), total: size(load.totalBytes), free: size(Math.max(0, load.totalBytes - load.usedBytes)) })
                   : t('osd.drawer.fillPct', { pct: percent(osd.usedPct / 100, 1) })}

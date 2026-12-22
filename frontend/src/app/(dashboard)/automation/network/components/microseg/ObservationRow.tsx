@@ -155,7 +155,7 @@ export default function ObservationRow({ suggestion: s, zones, guestName, gatewa
         </TableCell>
         <TableCell sx={CELL_SX}>
           <Tooltip title={t('lastSeen', { time: when(s.last_seen) })}>
-            <Typography noWrap variant='body2' color='text.secondary'>{relative(format, s.last_seen, now)}</Typography>
+            <Typography noWrap variant='body2' sx={{ color: 'text.secondary' }}>{relative(format, s.last_seen, now)}</Typography>
           </Tooltip>
         </TableCell>
         <TableCell sx={CELL_SX}>

@@ -31,7 +31,7 @@ function Row({ label, hint, children }: { label: string; hint: string; children:
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minHeight: 40 }}>
       <Typography variant='body2' sx={{ width: LABEL_WIDTH, flexShrink: 0 }}>{label}</Typography>
       <Box sx={{ width: CONTROL_WIDTH, flexShrink: 0 }}>{children}</Box>
-      <Typography variant='caption' color='text.secondary' sx={{ minWidth: 0 }}>{hint}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary', minWidth: 0 }}>{hint}</Typography>
     </Box>
   )
 }
@@ -83,7 +83,7 @@ function PodAccessCard(props: SectionProps) {
     <Card variant='outlined'>
       <CardContent>
         <Stack spacing={1.5}>
-          <Typography variant='subtitle1' fontWeight={600}>{t('title')}</Typography>
+          <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>{t('title')}</Typography>
           {error && <Alert severity='error'>{t('error')}</Alert>}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minHeight: 40 }}>
             <Typography variant='body2' sx={{ width: LABEL_WIDTH, flexShrink: 0 }}>{t('label')}</Typography>
@@ -92,7 +92,7 @@ function PodAccessCard(props: SectionProps) {
                 ? !error && <K8sSpinner size={18} />
                 : <Switch checked={enabled} onChange={e => setEnabled(e.target.checked)} slotProps={{ input: { 'aria-label': t('label') } }} />}
             </Box>
-            <Typography variant='caption' color='text.secondary' sx={{ minWidth: 0 }}>{t('hint')}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary', minWidth: 0 }}>{t('hint')}</Typography>
           </Box>
         </Stack>
       </CardContent>
@@ -141,7 +141,7 @@ function EventHistoryCard(props: SectionProps) {
     <Card variant='outlined'>
       <CardContent>
         <Stack spacing={1.5}>
-          <Typography variant='subtitle1' fontWeight={600}>{t('title')}</Typography>
+          <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>{t('title')}</Typography>
           {error && <Alert severity='error'>{t('error')}</Alert>}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minHeight: 40 }}>
             <Typography variant='body2' sx={{ width: LABEL_WIDTH, flexShrink: 0 }}>{t('label')}</Typography>
@@ -157,7 +157,7 @@ function EventHistoryCard(props: SectionProps) {
                     }}
                   />}
             </Box>
-            <Typography variant='caption' color='text.secondary' sx={{ minWidth: 0 }}>{t('hint', { min: MIN_RETENTION, max: MAX_RETENTION })}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary', minWidth: 0 }}>{t('hint', { min: MIN_RETENTION, max: MAX_RETENTION })}</Typography>
           </Box>
         </Stack>
       </CardContent>
@@ -237,7 +237,7 @@ function MonitoringCard(props: SectionProps) {
     <Card variant='outlined'>
       <CardContent>
         <Stack spacing={1}>
-          <Typography variant='subtitle1' fontWeight={600}>{t('title')}</Typography>
+          <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>{t('title')}</Typography>
           {error && <Alert severity='error'>{t('error')}</Alert>}
           {!form ? (!error && <K8sLoading minHeight={100} />) : (
             <>
@@ -309,7 +309,7 @@ function AuditProbeCard(props: SectionProps) {
     <Card variant='outlined'>
       <CardContent>
         <Stack spacing={1.5}>
-          <Typography variant='subtitle1' fontWeight={600}>{t('title')}</Typography>
+          <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>{t('title')}</Typography>
           {error && <Alert severity='error'>{t('error')}</Alert>}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minHeight: 40 }}>
             <Typography variant='body2' sx={{ width: LABEL_WIDTH, flexShrink: 0 }}>{t('label')}</Typography>
@@ -318,7 +318,7 @@ function AuditProbeCard(props: SectionProps) {
                 ? !error && <K8sSpinner size={18} />
                 : <Switch checked={enabled} onChange={e => setEnabled(e.target.checked)} slotProps={{ input: { role: 'switch', 'aria-label': t('label') } }} />}
             </Box>
-            <Typography variant='caption' color='text.secondary' sx={{ minWidth: 0 }}>{t('hint')}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary', minWidth: 0 }}>{t('hint')}</Typography>
           </Box>
         </Stack>
       </CardContent>
@@ -390,7 +390,7 @@ function DeploymentCard(props: SectionProps) {
     <Card variant='outlined'>
       <CardContent>
         <Stack spacing={1.5}>
-          <Typography variant='subtitle1' fontWeight={600}>{t('deployment')}</Typography>
+          <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>{t('deployment')}</Typography>
           {errorCode && <Alert severity='error'>{t(`errors.${errorCode}`)}</Alert>}
           {!data || !form ? (
             !errorCode && <K8sLoading minHeight={100} />
@@ -418,7 +418,7 @@ function DeploymentCard(props: SectionProps) {
               >
                 {minutesField('destroyTimeoutMinutes')}
               </Row>
-              <Typography variant='body2' color='text.secondary' sx={{ pt: 1 }}>{t('appliesNext')}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary', pt: 1 }}>{t('appliesNext')}</Typography>
             </>
           )}
         </Stack>
@@ -463,8 +463,8 @@ export default function KubernetesSettingsTab() {
   return (
     <Stack spacing={3}>
       <Box>
-        <Typography variant='h5' fontWeight={600}>{t('title')}</Typography>
-        <Typography variant='body2' color='text.secondary'>{t('description')}</Typography>
+        <Typography variant='h5' sx={{ fontWeight: 600 }}>{t('title')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('description')}</Typography>
       </Box>
 
       <DeploymentCard {...wiring.deployment} />

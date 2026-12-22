@@ -115,7 +115,7 @@ export function WorkloadActionDialog({
               onChange={v => setReplicas(Math.min(MAX_REPLICAS, v))} formatValue={v => String(v)}
             />
             {desired !== null && (
-              <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5, pl: '130px' }}>
+              <Typography variant="caption" component="div" sx={{ color: 'text.secondary', mt: 0.5, pl: '130px' }}>
                 {t('currentReplicas', { count: desired })}
               </Typography>
             )}
@@ -143,7 +143,7 @@ export function WorkloadActionDialog({
                 <Radio size="small" checked={revision === r.revision} disabled={r.current} slotProps={{ input: { 'aria-label': t('revision', { revision: r.revision }) } }} />
                 <Typography sx={{ width: 110, flexShrink: 0 }}>{t('revision', { revision: r.revision })}</Typography>
                 <Typography noWrap sx={{ flex: 1, minWidth: 0 }} title={r.images.join(', ')}>{r.images.join(', ')}</Typography>
-                <Typography variant="caption" color="text.secondary" sx={{ width: 70, textAlign: 'right', flexShrink: 0 }} title={r.createdAt}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', width: 70, textAlign: 'right', flexShrink: 0 }} title={r.createdAt}>
                   {r.current ? t('current') : relativeAge(r.createdAt)}
                 </Typography>
               </Box>

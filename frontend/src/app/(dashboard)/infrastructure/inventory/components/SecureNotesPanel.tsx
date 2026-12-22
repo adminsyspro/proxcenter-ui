@@ -262,7 +262,7 @@ export default function SecureNotesPanel({ vmKey, secret, canEdit, onSaved }: Pr
   // The prompt is centred in the card, like every state that only asks for an action.
   const passphraseField = (label: string, onSubmit: () => void) => (
     <Box sx={{ mt: 1.5, mx: 'auto', maxWidth: 520 }}>
-      <Stack direction="row" spacing={1} alignItems="stretch">
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'stretch' }}>
         <TextField
           size="small"
           type="password"
@@ -302,7 +302,7 @@ export default function SecureNotesPanel({ vmKey, secret, canEdit, onSaved }: Pr
               </Box>
             </Tooltip>
           </Typography>
-          <Stack direction="row" spacing={0.5} alignItems="center">
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
             {canWrite && !editing && (
               <Button
                 size="small"
@@ -354,7 +354,7 @@ export default function SecureNotesPanel({ vmKey, secret, canEdit, onSaved }: Pr
         {/* A tenant without a passphrase can set one up from any guest, also from one
             that holds a block sealed elsewhere (another tenant, before a reset). */}
         {keyInfo && !keyInfo.configured && view.kind !== 'loading' && (
-          <Stack direction="row" spacing={2} alignItems="center" justifyContent="center" sx={{ mb: view.kind === 'not-configured' ? 0 : 1.5 }}>
+          <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'center', mb: view.kind === 'not-configured' ? 0 : 1.5 }}>
             <Typography variant="body2" sx={{ opacity: 0.7 }}>{t('inventory.secureNotes.notConfigured')}</Typography>
             <Button size="small" variant="outlined" onClick={() => setSetupOpen(true)}>{t('inventory.secureNotes.setUp')}</Button>
           </Stack>
@@ -389,7 +389,7 @@ export default function SecureNotesPanel({ vmKey, secret, canEdit, onSaved }: Pr
               sx={{ mb: 1 }}
             />
             {error && <Alert severity="warning" sx={{ mb: 1 }}>{error}</Alert>}
-            <Stack direction="row" spacing={1} justifyContent="flex-end">
+            <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
               <Button variant="outlined" onClick={() => { setEditing(false); setError(null) }} disabled={busy}>
                 {t('common.cancel')}
               </Button>

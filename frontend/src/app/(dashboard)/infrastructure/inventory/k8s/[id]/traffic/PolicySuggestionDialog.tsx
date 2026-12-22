@@ -46,9 +46,9 @@ function Row({ lead, icon, name, caption, detail, dimmed = false, struck = false
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
         {icon}
         <Typography variant="body2" noWrap title={name} sx={{ fontWeight: muted ? 400 : 600, textDecoration: struck ? 'line-through' : undefined }}>{name}</Typography>
-        {caption && <Typography variant="caption" color="text.secondary" noWrap>{caption}</Typography>}
+        {caption && <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>{caption}</Typography>}
       </Box>
-      <Typography variant="body2" color={muted ? 'text.secondary' : undefined} noWrap title={detail}>{detail}</Typography>
+      <Typography variant="body2" sx={{ color: muted ? 'text.secondary' : undefined }} noWrap title={detail}>{detail}</Typography>
     </Box>
   )
 }
@@ -136,7 +136,7 @@ export function PolicySuggestionDialog({ clusterId, namespace, workload, canMana
         {loaded.state === 'error' && <Alert severity="error">{t(`error.${errorKey(loaded.code)}`)}</Alert>}
         {s && (
           <>
-            <Typography variant="body2" color="text.secondary">{t('intro')}</Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('intro')}</Typography>
             <Box>
               <Line icon="ri-stack-line" label={t('namespace')} labelWidth={LABEL_WIDTH}><Typography variant="body2">{s.namespace}</Typography></Line>
               <Line icon="ri-file-shield-2-line" label={t('name')} labelWidth={LABEL_WIDTH}><Typography variant="body2">{s.name}</Typography></Line>

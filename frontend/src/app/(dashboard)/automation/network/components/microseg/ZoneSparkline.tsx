@@ -18,7 +18,7 @@ function LegendKey({ colour, label }: { colour: string; label: string }) {
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
       <Box component='span' aria-hidden sx={{ width: 8, height: 8, borderRadius: '2px', bgcolor: colour, flexShrink: 0 }} />
-      <Typography variant='caption' color='text.secondary' noWrap sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</Typography>
+      <Typography variant='caption' noWrap sx={{ color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</Typography>
     </Box>
   )
 }
@@ -73,7 +73,7 @@ function useUncoveredWords(state: ZoneState, series: number[] | null, outSeries:
 export function ZoneSparkCell({ state, series, outSeries = null, outState = 'observe' }: Readonly<Pick<Props, 'state' | 'series' | 'outSeries' | 'outState'>>) {
   const t = useTranslations('microsegPilot.policy.zone.sparkline')
   const { colour, split, total, label } = useUncoveredWords(state, series, outSeries, outState)
-  if (state === 'disabled') return <Typography data-zone-sparkline variant='caption' color='text.disabled' noWrap sx={{ display: 'block', minWidth: 0 }}>{t('disabled')}</Typography>
+  if (state === 'disabled') return <Typography data-zone-sparkline variant='caption' noWrap sx={{ color: 'text.disabled', display: 'block', minWidth: 0 }}>{t('disabled')}</Typography>
   const aria = total === null ? t('loading') : t('aria', { count: total })
   // The words have a track of their own, the same width on every row: every line is as long as the others.
   return (
@@ -82,7 +82,7 @@ export function ZoneSparkCell({ state, series, outSeries = null, outState = 'obs
         <Box sx={{ minWidth: 0 }}>
           <SparkLine series={series} colour={colour} second={split ? outSeries : null} secondColour={OUTBOUND_COLOUR} height={20} ariaLabel={aria} />
         </Box>
-        <Typography variant='caption' fontWeight={600} noWrap data-testid='zone-sparkline-total' sx={{ display: 'block', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</Typography>
+        <Typography variant='caption' noWrap data-testid='zone-sparkline-total' sx={{ fontWeight: 600, display: 'block', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</Typography>
       </Box>
     </Tooltip>
   )
@@ -97,7 +97,7 @@ export default function ZoneSparkline({ state, series, outSeries = null, outStat
   if (state === 'disabled') {
     return (
       <Box data-zone-sparkline sx={{ minWidth: 0 }}>
-        <Typography variant='caption' color='text.disabled' noWrap sx={{ display: 'block' }}>{t('disabled')}</Typography>
+        <Typography variant='caption' noWrap sx={{ color: 'text.disabled', display: 'block' }}>{t('disabled')}</Typography>
       </Box>
     )
   }
@@ -107,9 +107,9 @@ export default function ZoneSparkline({ state, series, outSeries = null, outStat
   return (
     <Box data-zone-sparkline sx={{ minWidth: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1, minWidth: 0 }}>
-        <Typography variant='caption' color='text.secondary' noWrap sx={{ flexShrink: 0 }}>{t('title')}</Typography>
+        <Typography variant='caption' noWrap sx={{ color: 'text.secondary', flexShrink: 0 }}>{t('title')}</Typography>
         <Tooltip title={total === null ? '' : t('aria', { count: total })} disableInteractive>
-          <Typography variant='caption' color='text.primary' fontWeight={600} noWrap data-testid='zone-sparkline-total' sx={{ flex: '0 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</Typography>
+          <Typography variant='caption' noWrap data-testid='zone-sparkline-total' sx={{ color: 'text.primary', fontWeight: 600, flex: '0 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</Typography>
         </Tooltip>
       </Box>
       <Box sx={{ mt: 0.25 }}>

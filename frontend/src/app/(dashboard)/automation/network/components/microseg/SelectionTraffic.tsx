@@ -214,7 +214,7 @@ export function VolumeSummaryLine({ traffic }: { traffic: SelectionTrafficState 
   const format = useFormatter()
   if (!traffic.volumeTotals) return null
   const text = t('volumeSummary', { bytes: volumeText(traffic.volumeTotals, 1), packets: format.number(traffic.volumeTotals.packets) })
-  return <Typography variant='body2' color='text.secondary' noWrap data-testid='volume-summary'>{text}</Typography>
+  return <Typography variant='body2' sx={{ color: 'text.secondary' }} noWrap data-testid='volume-summary'>{text}</Typography>
 }
 
 /** One line under the zone's chart: hits of the range, the top source and its share, would be blocked vs blocked. */
@@ -242,7 +242,7 @@ export function TrafficSummaryLine({ traffic }: { traffic: SelectionTrafficState
   const help = traffic.direction === 'out' && traffic.summary.total > 0 ? t('summaryOutBlockedHelp') : null
   return (
     <Tooltip title={help ? <>{text}<br />{help}</> : text}>
-      <Typography variant='body2' color='text.secondary' noWrap data-testid='traffic-summary' sx={{ mt: 1 }}>{text}</Typography>
+      <Typography variant='body2' noWrap data-testid='traffic-summary' sx={{ color: 'text.secondary', mt: 1 }}>{text}</Typography>
     </Tooltip>
   )
 }
@@ -260,7 +260,7 @@ export function TopSourcesList({ top, phase, mode = 'in' }: { top: TopEntry[]; p
   const format = useFormatter()
   const nameOf = useSliceName()
   if (phase !== 'ready') return null
-  if (!top.length) return <Typography variant='body2' color='text.disabled'>{t(EMPTY_KEY[mode])}</Typography>
+  if (!top.length) return <Typography variant='body2' sx={{ color: 'text.disabled' }}>{t(EMPTY_KEY[mode])}</Typography>
   const both = mode === 'both'
   return (
     <Box role='list'>
@@ -277,7 +277,7 @@ export function TopSourcesList({ top, phase, mode = 'in' }: { top: TopEntry[]; p
             <Box sx={objectDotSx(s.color)} />
             <TruncatedText text={name} title={both ? where : name} sx={{ flex: '1 1 0', minWidth: 0 }} />
             <Typography variant='body2' sx={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{format.number(s.hits)}</Typography>
-            <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0, width: 40, textAlign: 'right' }}>{`${Math.round(s.share)}%`}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0, width: 40, textAlign: 'right' }}>{`${Math.round(s.share)}%`}</Typography>
           </Box>
         )
       })}

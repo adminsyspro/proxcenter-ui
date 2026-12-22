@@ -135,11 +135,11 @@ export default function PbsNotesTab({ pbsId }: PbsNotesTabProps) {
           flexWrap: 'wrap',
         }}
       >
-        <Typography fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
           <i className="ri-file-text-line" style={{ fontSize: 18, opacity: 0.7 }} />
           {t('inventory.pbsNotesTitle')}
         </Typography>
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Button
             variant="outlined"
             size="small"
@@ -174,7 +174,7 @@ export default function PbsNotesTab({ pbsId }: PbsNotesTabProps) {
         </Box>
       ) : forbidden ? (
         <Alert severity="warning" icon={<i className="ri-lock-line" style={{ fontSize: 20 }} />}>
-          <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+          <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
             {t('inventory.pbsNotesForbidden')}
           </Typography>
           {forbidden.requiredPriv && (

@@ -54,11 +54,10 @@ export default function HostGroupBar({ connId, nodes, selectedIds, onClear }: {
       <Stack
         direction="row"
         spacing={1}
-        alignItems="center"
         data-testid="host-group-bar"
-        sx={{ px: 2, py: 1, borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'action.hover' }}
+        sx={{ alignItems: 'center', px: 2, py: 1, borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'action.hover' }}
       >
-        <Typography variant="body2" fontWeight={600} noWrap>{t('hostGroup.selectionCount', { count: selected.length })}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>{t('hostGroup.selectionCount', { count: selected.length })}</Typography>
         <Box sx={{ flex: 1 }} />
         <Button size="small" color="inherit" onClick={onClear} sx={{ textTransform: 'none' }}>{t('hostDrain.clearSelection')}</Button>
         <Tooltip title={blocker ? t(`hostGroup.cannotEnter.${blocker}`) : ''}>

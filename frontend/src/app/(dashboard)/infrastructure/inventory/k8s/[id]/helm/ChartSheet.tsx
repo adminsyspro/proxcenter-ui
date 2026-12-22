@@ -110,7 +110,7 @@ function Line({ icon, label, children }: { icon: string; label: string; children
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minHeight: 40 }}>
       <i className={icon} style={{ fontSize: 16, opacity: 0.75, width: 18 }} aria-hidden />
-      <Typography variant="body2" color="text.secondary" sx={{ width: LABEL_WIDTH, flexShrink: 0 }}>{label}</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary', width: LABEL_WIDTH, flexShrink: 0 }}>{label}</Typography>
       <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>{children}</Box>
     </Box>
   )
@@ -142,7 +142,7 @@ function ProxmoxLines({ detection, onOpenInfra }: { detection: InfraFacts; onOpe
   const state = (line: ProxmoxLine) => (
     <>
       <i className={line.ok ? 'ri-checkbox-circle-line' : 'ri-error-warning-line'} style={{ fontSize: 16 }} aria-hidden />
-      <Typography variant="body2" color={line.ok ? 'text.primary' : 'warning.main'}>{t(line.key, line.values ?? {})}</Typography>
+      <Typography variant="body2" sx={{ color: line.ok ? 'text.primary' : 'warning.main' }}>{t(line.key, line.values ?? {})}</Typography>
       {!line.ok && link}
     </>
   )
@@ -167,12 +167,12 @@ function ChangesBody({ previous, next, diff, from, to }: {
     return <K8sLoading />
   }
   if (previous.state === 'error') {
-    return <Typography variant="body2" color="text.secondary">{t('chart.changes.unavailable')}</Typography>
+    return <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('chart.changes.unavailable')}</Typography>
   }
   if (!diff) return null
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
         {diff.changes === 0 ? t('compare.identical') : t('compare.changes', { count: diff.changes })}
         {diff.truncated ? ` ${t('compare.truncated')}` : ''}
       </Typography>
@@ -221,7 +221,7 @@ function SheetHeader({ chart, detail, upgrade, busy, onBack }: {
       <Typography sx={{ fontWeight: 600 }}>{chart}</Typography>
       {detail.state === 'ready' && (
         <>
-          {publisher && <Typography variant="body2" color="text.secondary">{publisher}</Typography>}
+          {publisher && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{publisher}</Typography>}
           {detail.value.official && <Chip size="small" variant="outlined" label={t('catalog.official')} />}
           <PublisherBadges verified={repo?.verifiedPublisher} signed={detail.value.signed} />
           {detail.value.deprecated && <Chip size="small" variant="outlined" color="warning" label={t('catalog.deprecated')} />}
@@ -307,12 +307,12 @@ function ReleaseFields({ release, namespace, namespaces, fixed, restricted, isUp
           onInputChange={(_, v) => onNamespace(v)}
           disabled={fixed}
           sx={{ width: 320 }}
-          renderInput={({ inputProps, ...params }) => (
+          renderInput={params => (
             <TextField
               {...params}
               error={!namespaceOk}
               helperText={namespaceHelp}
-              slotProps={{ htmlInput: { ...inputProps, 'aria-label': t('col.namespace'), spellCheck: false } }}
+              slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': t('col.namespace'), spellCheck: false } }}
             />
           )}
         />
@@ -341,7 +341,7 @@ function ChartTabs({ tab, d, upgrade, version, previous, chart, chartLoading, ch
       {tab === 'readme' && (
         d.readme?.trim()
           ? <Box sx={README_SX}><Markdown remarkPlugins={[remarkGfm]} components={README_COMPONENTS} skipHtml>{d.readme}</Markdown></Box>
-          : <Typography color="text.secondary">{t('chart.readmeEmpty')}</Typography>
+          : <Typography sx={{ color: 'text.secondary' }}>{t('chart.readmeEmpty')}</Typography>
       )}
 
       {tab === 'images' && (
@@ -351,7 +351,7 @@ function ChartTabs({ tab, d, upgrade, version, previous, chart, chartLoading, ch
               {d.images.map(img => <Typography key={img} component="li" variant="body2" sx={{ wordBreak: 'break-all' }}>{img}</Typography>)}
             </Box>
           )
-          : <Typography color="text.secondary">{t('chart.imagesEmpty')}</Typography>
+          : <Typography sx={{ color: 'text.secondary' }}>{t('chart.imagesEmpty')}</Typography>
       )}
 
       {tab === 'values' && (
@@ -362,7 +362,7 @@ function ChartTabs({ tab, d, upgrade, version, previous, chart, chartLoading, ch
           {chartLoading && (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <K8sSpinner size={16} />
-              <Typography variant="body2" color="text.secondary">{t('chart.reading')}</Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('chart.reading')}</Typography>
             </Box>
           )}
           {!chartError && (

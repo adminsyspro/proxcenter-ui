@@ -134,7 +134,7 @@ describe('RestoreDrillSchedules', () => {
 
   it('flips a schedule with a PUT of its whole settings', async () => {
     render()
-    fireEvent.click(within(row(WEEKLY.id)).getByRole('checkbox', { name: 'Enable or disable' }))
+    fireEvent.click(within(row(WEEKLY.id)).getByRole('switch', { name: 'Enable or disable' }))
     await waitFor(() => expect(calls).toHaveLength(1))
     expect(calls[0].method).toBe('PUT')
     expect(calls[0].url).toMatch(new RegExp(`/schedules/${WEEKLY.id}$`))
@@ -149,7 +149,7 @@ describe('RestoreDrillSchedules', () => {
   it('reports a refused flip', async () => {
     server.use(http.put('*/api/v1/backups/restore-drills/schedules/:id', () => HttpResponse.json({ error: 'unsupported calendar expression' }, { status: 400 })))
     render()
-    fireEvent.click(within(row(NIGHTLY.id)).getByRole('checkbox', { name: 'Enable or disable' }))
+    fireEvent.click(within(row(NIGHTLY.id)).getByRole('switch', { name: 'Enable or disable' }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Action failed: unsupported calendar expression'))
   })
 
@@ -198,7 +198,7 @@ describe('RestoreDrillSchedules', () => {
     expect(screen.queryByRole('button', { name: 'New schedule' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Run now' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
-    expect(within(row(NIGHTLY.id)).getByRole('checkbox', { name: 'Enable or disable' })).toBeDisabled()
+    expect(within(row(NIGHTLY.id)).getByRole('switch', { name: 'Enable or disable' })).toBeDisabled()
   })
 
   it('opens the modal for a new schedule and for an edit', async () => {

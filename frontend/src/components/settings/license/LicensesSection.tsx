@@ -76,7 +76,7 @@ function StateCell({ row, held, fleetExceeded, t }: { row: LicenseSectionRow; he
     const days = leaseDaysLeft(held.grace_until)
 
     return (
-      <Typography variant='body2' color={days === null ? 'error.main' : 'warning.main'}>
+      <Typography variant='body2' sx={{ color: days === null ? 'error.main' : 'warning.main' }}>
         {days === null ? t('settings.licenseTab.licenses.movedEnded') : t('settings.licenseTab.licenses.moved', { days })}
       </Typography>
     )
@@ -85,7 +85,7 @@ function StateCell({ row, held, fleetExceeded, t }: { row: LicenseSectionRow; he
   const known = ['active', 'expired', 'invalid', 'exceeded']
   const state = known.includes(row.state) ? row.state : 'unknown'
   const label = (
-    <Typography variant='body2' color={state === 'active' ? 'text.secondary' : state === 'exceeded' ? overflowColor(fleetExceeded) : 'error.main'}>
+    <Typography variant='body2' sx={{ color: state === 'active' ? 'text.secondary' : state === 'exceeded' ? overflowColor(fleetExceeded) : 'error.main' }}>
       {t(`settings.licenseTab.licenses.state.${state}`)}
     </Typography>
   )
@@ -123,8 +123,8 @@ export default function LicensesSection({ rows, held, t, locale, connName, canIm
   return (
     <Card variant='outlined' sx={{ mb: 2 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2.5, py: 1.75 }}>
-        <Typography variant='subtitle1' fontWeight={600}>{t('settings.licenseTab.licenses.title')}</Typography>
-        <Typography variant='body2' color='text.secondary' sx={{ flex: 1 }}>
+        <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>{t('settings.licenseTab.licenses.title')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary', flex: 1 }}>
           {t('settings.licenseTab.summary.licenseCount', { count: rows.length })}
         </Typography>
         {canImport && (
@@ -160,12 +160,12 @@ export default function LicensesSection({ rows, held, t, locale, connName, canIm
                       </Box>
                       <Box sx={{ minWidth: 0 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-                          <Typography variant='body2' fontWeight={600}>{licenseName(row, h, t)}</Typography>
+                          <Typography variant='body2' sx={{ fontWeight: 600 }}>{licenseName(row, h, t)}</Typography>
                           {effectiveLicenseId && row.licenseId === effectiveLicenseId && (
                             <Chip size='small' variant='outlined' color='success' label={t('settings.licenseTab.licenses.providesEdition')} />
                           )}
                         </Box>
-                        <Typography variant='caption' color='text.secondary' title={row.licenseId}>{sub}</Typography>
+                        <Typography variant='caption' sx={{ color: 'text.secondary' }} title={row.licenseId}>{sub}</Typography>
                       </Box>
                     </Box>
                   </TableCell>
@@ -175,7 +175,7 @@ export default function LicensesSection({ rows, held, t, locale, connName, canIm
                   {msp && (
                     <TableCell>
                       {row.role === 'option' || row.heldOnly ? '—' : (row.connectionIds || []).length === 0
-                        ? <Typography variant='body2' color='text.secondary'>{t('settings.licenseTab.licenses.pool')}</Typography>
+                        ? <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('settings.licenseTab.licenses.pool')}</Typography>
                         : row.connectionIds.map(id => connName[id] || id).join(', ')}
                     </TableCell>
                   )}
@@ -206,7 +206,7 @@ export default function LicensesSection({ rows, held, t, locale, connName, canIm
 
       {perTenant.length > 0 && (
         <Box sx={{ px: 2.5, py: 1.75, borderTop: 1, borderColor: 'divider' }}>
-          <Typography variant='body2' fontWeight={600} sx={{ mb: 1 }}>{t('settings.licensePerTenantTitle')}</Typography>
+          <Typography variant='body2' sx={{ fontWeight: 600, mb: 1 }}>{t('settings.licensePerTenantTitle')}</Typography>
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
             {perTenant.map(tn => (
               <Chip key={tn.tenantId} size='small' variant='outlined'

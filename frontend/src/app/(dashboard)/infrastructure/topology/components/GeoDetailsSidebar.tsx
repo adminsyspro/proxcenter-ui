@@ -117,24 +117,24 @@ function NodeRow({ node, trends }: { node: InventoryNode; trends?: TrendPoint[] 
           width: 7, height: 7, borderRadius: '50%', flexShrink: 0,
           bgcolor: isOnline ? '#22c55e' : '#ef4444',
         }} />
-        <Typography variant='body2' fontWeight={600} sx={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        <Typography variant='body2' sx={{ fontWeight: 600, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {node.node}
         </Typography>
-        <Typography variant='caption' color='text.secondary'>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>
           {node.guests.length} VMs
         </Typography>
       </Box>
       {isOnline && (
         <Box sx={{ pl: 2 }}>
           <Box sx={{ display: 'flex', gap: 2, mb: 0.25 }}>
-            <Typography variant='caption' color='text.secondary' sx={{ fontSize: '0.65rem' }}>
+            <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: '0.65rem' }}>
               CPU <Box component='span' sx={{ fontWeight: 600, color: getUsageColor(cpuPct) }}>{cpuPct.toFixed(0)}%</Box>
             </Typography>
-            <Typography variant='caption' color='text.secondary' sx={{ fontSize: '0.65rem' }}>
+            <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: '0.65rem' }}>
               RAM <Box component='span' sx={{ fontWeight: 600, color: getUsageColor(ramPct) }}>{ramPct.toFixed(0)}%</Box>
             </Typography>
             {node.uptime != null && (
-              <Typography variant='caption' color='text.secondary' sx={{ fontSize: '0.65rem' }}>
+              <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: '0.65rem' }}>
                 Up {formatUptime(node.uptime)}
               </Typography>
             )}
@@ -326,7 +326,7 @@ export default function GeoDetailsSidebar({ cluster, onClose }: GeoDetailsSideba
             bgcolor: statusColors[cluster.status] || '#6b7280',
             boxShadow: `0 0 6px ${statusColors[cluster.status] || '#6b7280'}`,
           }} />
-          <Typography variant='subtitle2' fontWeight={700} noWrap>
+          <Typography variant='subtitle2' sx={{ fontWeight: 700 }} noWrap>
             {cluster.name}
           </Typography>
         </Box>
@@ -342,7 +342,7 @@ export default function GeoDetailsSidebar({ cluster, onClose }: GeoDetailsSideba
         {cluster.locationLabel && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1.5 }}>
             <i className='ri-map-pin-2-fill' style={{ fontSize: 14, color: statusColors[cluster.status] }} />
-            <Typography variant='body2' color='text.secondary'>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>
               {cluster.locationLabel}
             </Typography>
           </Box>
@@ -367,14 +367,14 @@ export default function GeoDetailsSidebar({ cluster, onClose }: GeoDetailsSideba
         {/* Cluster sparkline */}
         <Box sx={{ mb: 1 }}>
           <Box sx={{ display: 'flex', gap: 2, mb: 0.5 }}>
-            <Typography variant='caption' color='text.secondary'>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }}>
               CPU <Box component='span' sx={{ fontWeight: 600, color: getUsageColor(cpuPct) }}>{cpuPct.toFixed(1)}%</Box>
             </Typography>
-            <Typography variant='caption' color='text.secondary'>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }}>
               RAM <Box component='span' sx={{ fontWeight: 600, color: getUsageColor(ramPct) }}>{ramPct.toFixed(1)}%</Box>
             </Typography>
             {memTotal > 0 && (
-              <Typography variant='caption' color='text.secondary' sx={{ fontSize: '0.65rem' }}>
+              <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: '0.65rem' }}>
                 {formatBytes(memUsed)} / {formatBytes(memTotal)}
               </Typography>
             )}
@@ -389,7 +389,7 @@ export default function GeoDetailsSidebar({ cluster, onClose }: GeoDetailsSideba
         <Divider sx={{ my: 1.5 }} />
 
         {/* Nodes list */}
-        <Typography variant='caption' fontWeight={600} color='text.secondary' sx={{ mb: 0.5, display: 'block' }}>
+        <Typography variant='caption' sx={{ fontWeight: 600, color: 'text.secondary', mb: 0.5, display: 'block' }}>
           {t('nodes').toUpperCase()} ({totalNodes})
         </Typography>
         <Box sx={{ mb: 1.5 }}>
@@ -402,7 +402,7 @@ export default function GeoDetailsSidebar({ cluster, onClose }: GeoDetailsSideba
         {sortedVms.length > 0 && (
           <>
             <Divider sx={{ my: 1.5 }} />
-            <Typography variant='caption' fontWeight={600} color='text.secondary' sx={{ mb: 0.5, display: 'block' }}>
+            <Typography variant='caption' sx={{ fontWeight: 600, color: 'text.secondary', mb: 0.5, display: 'block' }}>
               VIRTUAL MACHINES ({sortedVms.length})
             </Typography>
             {sortedVms.map((vm) => {
@@ -432,15 +432,15 @@ export default function GeoDetailsSidebar({ cluster, onClose }: GeoDetailsSideba
                       style={{ fontSize: 14, color: '#8b5cf6', flexShrink: 0 }}
                     />
                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Typography variant='caption' fontWeight={600} noWrap>
+                      <Typography variant='caption' sx={{ fontWeight: 600 }} noWrap>
                         {vm.name || `${vm.type}/${vm.vmid}`}
                       </Typography>
-                      <Typography variant='caption' color='text.secondary' sx={{ display: 'block', fontSize: '0.65rem' }}>
+                      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', fontSize: '0.65rem' }}>
                         {vm.nodeName} · {String(vm.vmid)}
                       </Typography>
                     </Box>
                     {isRunning && vm.cpu != null && (
-                      <Typography variant='caption' fontWeight={600} sx={{ color: getUsageColor((vm.cpu || 0) * 100), flexShrink: 0 }}>
+                      <Typography variant='caption' sx={{ fontWeight: 600, color: getUsageColor((vm.cpu || 0) * 100), flexShrink: 0 }}>
                         {((vm.cpu || 0) * 100).toFixed(0)}%
                       </Typography>
                     )}

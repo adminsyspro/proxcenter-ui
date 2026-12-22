@@ -69,7 +69,7 @@ export function DestinationListState({ loadError, loadErrorLabel, message, onClo
       )}
 
       {!isLoading && !loadError && empty && (
-        <Typography variant='body2' color='text.secondary'>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>
           {emptyLabel}
         </Typography>
       )}
@@ -96,11 +96,10 @@ export function ActivityCaption({ health, text }: { health: DestinationHealth; t
   return (
     <Typography
       variant='caption'
-      color={health === 'error' ? 'error.main' : 'text.secondary'}
       noWrap
       component='div'
       title={text}
-      sx={{ maxWidth: 260 }}
+      sx={{ color: health === 'error' ? 'error.main' : 'text.secondary', maxWidth: 260 }}
     >
       {text}
     </Typography>

@@ -859,7 +859,7 @@ export default function ConnectionDialog({
               next-intl's t.rich() via the chunks callbacks below.
             */}
             <Alert severity="info" icon={<i className="ri-information-line" />} sx={{ mb: 2, mt: 0.5 }}>
-              <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+              <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                 {t('settings.vmwareSubtypeNoticeTitle')}
               </Typography>
               <Typography variant="body2" sx={{ mb: 0.5 }}>
@@ -1050,10 +1050,10 @@ export default function ConnectionDialog({
               min={1}
               max={65535}
               sx={{ width: 200 }}
-              InputProps={{
+              slotProps={{ input: {
                 inputProps: { min: 1, max: 65535 },
                 endAdornment: <InfoTooltip text={t('settings.cephExporterPortHelper')} />,
-              }}
+              } }}
               data-testid="connection-ceph-exporter-port"
             />
           </Box>
@@ -1152,7 +1152,7 @@ export default function ConnectionDialog({
               <Box sx={{ mt: 2, p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                   <i className="ri-fingerprint-line" style={{ fontSize: 16, opacity: 0.7 }} />
-                  <Typography variant="body2" fontWeight={600}>TLS fingerprint (SHA256)</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>TLS fingerprint (SHA256)</Typography>
                   <Tooltip
                     arrow
                     slotProps={tooltipSlotProps}
@@ -1177,7 +1177,7 @@ export default function ConnectionDialog({
                     {pbsFingerprint}
                   </Typography>
                 ) : (
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
                     Not captured yet.
                   </Typography>
                 )}
@@ -1216,7 +1216,7 @@ export default function ConnectionDialog({
               >
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <i className="ri-terminal-line" style={{ fontSize: 16, opacity: 0.7 }} />
-                  <Typography variant="body2" fontWeight={600}>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {t('settings.tokenSetupGuide')}
                   </Typography>
                 </Box>
@@ -1337,9 +1337,9 @@ export default function ConnectionDialog({
                 min={1}
                 max={65535}
                 sx={{ width: 120 }}
-                InputProps={{
+                slotProps={{ input: {
                   inputProps: { min: 1, max: 65535 }
-                }}
+                } }}
               />
               
               <TextField
@@ -1351,7 +1351,7 @@ export default function ConnectionDialog({
               />
             </Box>
             {(type === 'pve' || type === 'pbs') && (form.sshUser || 'root').trim() === 'root' && (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.75 }}>
                 {t('settings.sshRootRecommendRestricted')}{' '}
                 <MuiLink component={Link} href="/settings?tab=ssh-commands" underline="hover">{t('settings.sshRootRecommendRestrictedLink')}</MuiLink>
               </Typography>
@@ -1395,7 +1395,7 @@ export default function ConnectionDialog({
                       ? t('settings.sshKeyConfiguredHint')
                       : t('settings.sshKeyHint')
                   }
-                  InputProps={{
+                  slotProps={{ input: {
                     sx: { fontFamily: 'monospace', fontSize: '0.85rem' },
                     endAdornment: (
                       <InputAdornment position="end" sx={{ alignSelf: 'flex-start', mt: 1 }}>
@@ -1406,7 +1406,7 @@ export default function ConnectionDialog({
                         </Tooltip>
                       </InputAdornment>
                     )
-                  }}
+                  } }}
                   type={showSshKey ? 'text' : 'password'}
                 />
                 
@@ -1440,7 +1440,7 @@ export default function ConnectionDialog({
                       ? t('settings.sshPasswordConfiguredHint')
                       : undefined
                   }
-                  InputProps={{
+                  slotProps={{ input: {
                     endAdornment: (
                       <InputAdornment position="end">
                         <IconButton onClick={() => setShowPassword(!showPassword)} size="small">
@@ -1448,7 +1448,7 @@ export default function ConnectionDialog({
                         </IconButton>
                       </InputAdornment>
                     )
-                  }}
+                  } }}
                 />
               </Box>
             </Collapse>
@@ -1470,7 +1470,7 @@ export default function ConnectionDialog({
               sx={{ mt: 1, ml: 0 }}
             />
             {form.sshUseSudo && (form.sshUser || 'root').trim() === 'root' && (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 1 }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', ml: 1 }}>
                 {t('settings.sshSudoCheck.rootNoEffect')}
               </Typography>
             )}
@@ -1479,13 +1479,13 @@ export default function ConnectionDialog({
             {type === 'pve' && form.sshEnabled && (
               <Box sx={{ mt: 2 }}>
                 <Typography variant='body2' sx={{ fontWeight: 600 }}>{t('settings.sshNodeEndpoints.title')}</Typography>
-                <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 1.5 }}>
+                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 1.5 }}>
                   {t('settings.sshNodeEndpoints.description')}
                 </Typography>
                 {isEdit && initialData?.id ? (
                   <NodeSshEndpointsEditor connectionId={initialData.id} defaultPort={form.sshPort} />
                 ) : (
-                  <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+                  <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
                     {t('settings.sshNodeEndpoints.newConnectionHint')}
                   </Typography>
                 )}
@@ -1513,7 +1513,7 @@ export default function ConnectionDialog({
                           : (sshTestResult.error || t('settings.sshTestFailed'))}
                       </Typography>
                       {sshTestResult.sudoSkipped === 'root' && (
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
                           {t('settings.sshSudoCheck.rootSkipped')}
                         </Typography>
                       )}
@@ -1553,7 +1553,7 @@ export default function ConnectionDialog({
                                 </Typography>
                               )}
                               {hostKey && (
-                                <Typography variant="caption" color={hostKey.state === 'mismatch' ? 'error' : 'warning.main'}>
+                                <Typography variant="caption" sx={{ color: hostKey.state === 'mismatch' ? 'error.main' : 'warning.main' }}>
                                   - {t(hostKey.state === 'mismatch' ? 'settings.sshHostKeyChanged' : 'settings.sshHostKeyUnconfirmed')}
                                 </Typography>
                               )}
@@ -1594,7 +1594,7 @@ export default function ConnectionDialog({
                         )
                       })}
                       {sshTestResult.sudoRulesPartial && (
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>
                           {t('settings.sshSudoCheck.rulesPartial')}
                         </Typography>
                       )}
@@ -1681,7 +1681,7 @@ export default function ConnectionDialog({
                   />
                 </Box>
               ))}
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                 {t(isVmware ? 'settings.migrationLimitsSourceCaption' : 'settings.migrationLimitsTargetCaption')}
               </Typography>
             </Box>
@@ -1708,7 +1708,7 @@ export default function ConnectionDialog({
                 onChange={(_e, v) => handleChange('migrationSyncIntervalSec', SYNC_INTERVAL_STEPS_SEC[v as number])}
                 slotProps={{ input: { 'aria-label': t('settings.migrationSyncInterval'), 'data-testid': 'connection-migrationSyncIntervalSec' } as any }}
               />
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                 {t('settings.migrationSyncIntervalCaption')}
               </Typography>
             </Box>
@@ -1723,7 +1723,7 @@ export default function ConnectionDialog({
                 onChange={v => handleChange('migrationCopyRateLimitPerHostMBps', v)}
                 testId="connection-copy-rate-per-host"
               />
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
                 {t('copyRate.perHostCaption')}
               </Typography>
             </Box>
@@ -1747,7 +1747,7 @@ export default function ConnectionDialog({
                 testId="connection-warm-zero-rate-limit"
                 valueTestId="connection-warm-zero-rate-value"
               />
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                 {t('settings.warmZeroRateLimitCaption')}
               </Typography>
             </Box>
@@ -1788,7 +1788,7 @@ export default function ConnectionDialog({
                 ))}
               </Box>
             )}
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }} data-testid="connection-integrity-cost">
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }} data-testid="connection-integrity-cost">
               {form.integrityCheckEnabled
                 ? t('settings.integrityCost', { seconds: estimateIntegritySecondsPerDisk({ enabled: true, regionCount: form.integrityRegionCount, regionSizeMiB: form.integrityRegionSizeMiB }) })
                 : t('settings.integrityOff')}
@@ -1818,7 +1818,7 @@ export default function ConnectionDialog({
                 onChange={e => handleChange('latitude', e.target.value.replaceAll(',', '.'))}
                 placeholder="48.8566"
                 sx={{ flex: 1 }}
-                InputProps={{ inputProps: { min: -90, max: 90, step: 'any' } }}
+                slotProps={{ input: { inputProps: { min: -90, max: 90, step: 'any' } } }}
               />
               <TextField
                 label={t('settings.longitude')}
@@ -1826,7 +1826,7 @@ export default function ConnectionDialog({
                 onChange={e => handleChange('longitude', e.target.value.replaceAll(',', '.'))}
                 placeholder="2.3522"
                 sx={{ flex: 1 }}
-                InputProps={{ inputProps: { min: -180, max: 180, step: 'any' } }}
+                slotProps={{ input: { inputProps: { min: -180, max: 180, step: 'any' } } }}
               />
             </Box>
             <Autocomplete
@@ -1853,14 +1853,14 @@ export default function ConnectionDialog({
                   {...params}
                   label={t('settings.country')}
                   placeholder={t('settings.countryPlaceholder')}
-                  InputProps={{
-                    ...params.InputProps,
+                  slotProps={{ ...params.slotProps, input: {
+                    ...params.slotProps.input,
                     startAdornment: form.country ? (
                       <InputAdornment position="start">
                         <CountryFlag code={form.country} size={20} />
                       </InputAdornment>
                     ) : undefined,
-                  }}
+                  } }}
                 />
               )}
             />

@@ -122,10 +122,10 @@ export function TextPane({ revisions, revision, onRevision, loaded, aspect }: {
       </Box>
       <NotReady loaded={loaded} />
       {detail && aspect === 'manifest' && detail.manifest === null && <Alert severity="info">{t('manifestHidden')}</Alert>}
-      {detail && aspect !== 'notes' && <Typography variant="caption" color="text.secondary">{t('masked')}</Typography>}
-      {detail && (text ? <Box component="pre" sx={PRE_SX}>{text}</Box> : <Typography color="text.secondary">{t(`emptyAspect.${aspect}`)}</Typography>)}
+      {detail && aspect !== 'notes' && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('masked')}</Typography>}
+      {detail && (text ? <Box component="pre" sx={PRE_SX}>{text}</Box> : <Typography sx={{ color: 'text.secondary' }}>{t(`emptyAspect.${aspect}`)}</Typography>)}
       {detail && aspect === 'manifest' && detail.hooks.length > 0 && (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
           {t('hooks', { list: detail.hooks.map(h => `${h.kind}/${h.name} (${h.events.join(', ')})`).join(' · ') })}
         </Typography>
       )}
@@ -166,7 +166,7 @@ export function ComparePane({ revisions, left, right, onLeft, onRight, details }
       {a?.state === 'ready' && b?.state !== 'ready' && <NotReady loaded={b} />}
       {diff && (
         <>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
             {diff.changes === 0 ? t('compare.identical') : t('compare.changes', { count: diff.changes })}
             {diff.truncated ? ` ${t('compare.truncated')}` : ''}
           </Typography>

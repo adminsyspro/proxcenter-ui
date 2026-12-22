@@ -98,9 +98,7 @@ function lastQuery(): URLSearchParams | null {
 }
 
 function openSelect(label: string) {
-  const field = screen.getAllByText(label, { selector: 'label' })[0].parentElement!
-
-  fireEvent.mouseDown(within(field).getByRole('combobox'))
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: label }))
 
   return screen.getByRole('listbox')
 }
@@ -280,7 +278,7 @@ describe('TaskArchive for a vDC tenant: it neither chooses nor reads its hosts',
 
     expect(screen.queryByText('n1')).toBeNull()
     expect(screen.queryByText('n9')).toBeNull()
-    expect(screen.queryByText('eventsPage.archive.node', { selector: 'label' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'eventsPage.archive.node' })).toBeNull()
     expect(screen.getByText('eventsPage.archive.unavailableVdc')).toBeInTheDocument()
     expect(screen.getByLabelText('eventsPage.archive.searchVdc')).toBeInTheDocument()
     expect(screen.queryByText(/n9 \(PVE 2\)/)).toBeNull()
@@ -293,6 +291,6 @@ describe('TaskArchive for a vDC tenant: it neither chooses nor reads its hosts',
     render(<TaskArchive refreshedAt={0} />)
 
     expect(screen.getAllByText('n1').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('eventsPage.archive.node', { selector: 'label' }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('combobox', { name: 'eventsPage.archive.node' })).toBeInTheDocument()
   })
 })

@@ -345,7 +345,7 @@ export default function ImageCatalogTab({ onDeploy }: ImageCatalogTabProps) {
           {meta && !canRefresh && (
             // Without the refresh button there is no tooltip to carry the
             // status, so it stays inline for read-only users.
-            <Typography variant="caption" color="text.secondary" component="span">
+            <Typography variant="caption" sx={{ color: 'text.secondary' }} component="span">
               {statusText}
             </Typography>
           )}

@@ -45,7 +45,7 @@ function Namespaces({ options, value, onChange, disabled, label }: { options: st
     <Autocomplete
       multiple size='small' options={options} value={value} disabled={disabled} disableCloseOnSelect
       onChange={(_, v) => onChange(v)}
-      renderInput={params => <TextField {...params} label={label} slotProps={{ htmlInput: { ...params.inputProps, 'aria-label': label } }} />}
+      renderInput={params => <TextField {...params} label={label} slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': label } }} />}
     />
   )
 }
@@ -58,8 +58,8 @@ function Retention({ value, onChange, disabled }: { value: number; onChange: (v:
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <Typography variant='body2' color='text.secondary'>{t('col.retention')}</Typography>
-        <Typography variant='body2' fontWeight={600} data-testid='velero-retention-value'>{t('days', { n: value })}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('col.retention')}</Typography>
+        <Typography variant='body2' sx={{ fontWeight: 600 }} data-testid='velero-retention-value'>{t('days', { n: value })}</Typography>
       </Box>
       <Box sx={{ px: 1 }}>
         <Slider

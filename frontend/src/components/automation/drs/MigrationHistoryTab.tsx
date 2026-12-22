@@ -261,20 +261,19 @@ const MigrationHistoryTab = ({ migrations, connectionNames, vmStatus = {}, nodeS
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder={t('drsPage.historySearch')}
-              inputProps={{ 'aria-label': t('drsPage.historySearch') }}
-              sx={{ minWidth: 220, flex: 1 }}
-              InputProps={{
+              slotProps={{ htmlInput: { 'aria-label': t('drsPage.historySearch') }, input: {
                 startAdornment: (
                   <InputAdornment position='start'>
                     <i className='ri-search-line' style={{ fontSize: 18, opacity: 0.6 }} />
                   </InputAdornment>
                 )
-              }}
+              } }}
+              sx={{ minWidth: 220, flex: 1 }}
             />
           </Box>
 
           {days.length === 0 ? (
-            <Typography variant='body2' color='text.secondary' sx={{ py: 2, textAlign: 'center' }}>
+            <Typography variant='body2' sx={{ color: 'text.secondary', py: 2, textAlign: 'center' }}>
               {t('drsPage.historyNoMatch')}
             </Typography>
           ) : (

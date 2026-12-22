@@ -71,7 +71,7 @@ function RuleLine({ rule, position, zone, count, summary, open, canMoveUp, canMo
           <Box component='span' data-testid='rule-zone-dot' sx={{ width: 10, height: 10, borderRadius: '50%', flexShrink: 0, bgcolor: zone?.color || 'divider' }} />
         </Tooltip>
         {/* The size of a zone name and of a flow group: a rule or a group is an item of the policy as they are. */}
-        <Typography noWrap variant='body1' fontWeight={600} sx={{ flex: '0 1 auto', maxWidth: 160, minWidth: 0 }}>{zoneName}</Typography>
+        <Typography noWrap variant='body1' sx={{ fontWeight: 600, flex: '0 1 auto', maxWidth: 160, minWidth: 0 }}>{zoneName}</Typography>
         <TruncatedText text={summary} variant='body1' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }} />
         <Tooltip title={count === null ? t('countUnknown') : t('countHint')}>
           <Chip size='small' variant='outlined' label={count === null ? '-' : t('count', { count })} sx={{ flexShrink: 0 }} />
@@ -88,14 +88,14 @@ function RuleLine({ rule, position, zone, count, summary, open, canMoveUp, canMo
       </Box>
       {open && (
         <Box sx={{ px: 1.5, pb: 1, pl: 6, display: 'grid', gridTemplateColumns: '110px minmax(0, 1fr)', rowGap: 0.5, columnGap: 2 }}>
-          <Typography variant='body2' color='text.secondary'>{t('detailCriteria')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('detailCriteria')}</Typography>
           <Typography variant='body2' sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{summary}</Typography>
-          <Typography variant='body2' color='text.secondary'>{t('detailZone')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('detailZone')}</Typography>
           <Typography variant='body2'>{zoneName}</Typography>
-          <Typography variant='body2' color='text.secondary'>{t('detailPosition')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('detailPosition')}</Typography>
           <Typography variant='body2'>{position}</Typography>
-          <Typography variant='body2' color='text.secondary'>{t('detailComment')}</Typography>
-          <Typography variant='body2' color={rule.comment ? 'text.primary' : 'text.disabled'} sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{rule.comment || t('noComment')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('detailComment')}</Typography>
+          <Typography variant='body2' sx={{ color: rule.comment ? 'text.primary' : 'text.disabled', minWidth: 0, overflowWrap: 'anywhere' }}>{rule.comment || t('noComment')}</Typography>
         </Box>
       )}
     </Box>
@@ -159,7 +159,7 @@ export default function AssignmentRulesSection({ connectionId, policy, reloadPol
   return (
     <Box component='section' aria-label={t('title')}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-        <Typography variant='subtitle1' fontWeight={600}>{t('title')}</Typography>
+        <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>{t('title')}</Typography>
         <WriteTip title={t('add')}>
           <IconButton size='small' color='primary' aria-label={t('add')} onClick={() => setEditing({ rule: null })} disabled={!canWrite}>
             <i className='ri-add-line' />
@@ -167,8 +167,8 @@ export default function AssignmentRulesSection({ connectionId, policy, reloadPol
         </WriteTip>
       </Box>
       {mover.error && <Box sx={{ mb: 1 }}><DialogErrorLine message={mover.error} /></Box>}
-      {rules.length === 0 && <Typography color='text.secondary' sx={{ pb: 1.5 }}>{t('empty')}</Typography>}
-      {rules.length > 0 && shown.length === 0 && <Typography color='text.secondary' sx={{ pb: 1.5 }}>{t('noMatch')}</Typography>}
+      {rules.length === 0 && <Typography sx={{ color: 'text.secondary', pb: 1.5 }}>{t('empty')}</Typography>}
+      {rules.length > 0 && shown.length === 0 && <Typography sx={{ color: 'text.secondary', pb: 1.5 }}>{t('noMatch')}</Typography>}
       {shown.length > 0 && (
         <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper', overflow: 'hidden' }}>
           <Box role='list'>

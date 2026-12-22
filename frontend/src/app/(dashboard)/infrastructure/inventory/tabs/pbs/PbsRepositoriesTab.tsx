@@ -176,7 +176,7 @@ export default function PbsRepositoriesTab({ pbsId }: PbsRepositoriesTabProps) {
           flexWrap: 'wrap',
         }}
       >
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Button
             variant="outlined"
             size="small"
@@ -241,8 +241,7 @@ export default function PbsRepositoriesTab({ pbsId }: PbsRepositoriesTabProps) {
                 }}
               >
                 <Typography
-                  fontWeight={700}
-                  sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
+                  sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}
                 >
                   <i className="ri-stack-line" style={{ fontSize: 18, opacity: 0.7 }} />
                   {t('inventory.pbsReposStandard')}
@@ -343,8 +342,7 @@ export default function PbsRepositoriesTab({ pbsId }: PbsRepositoriesTabProps) {
                     }}
                   >
                     <Typography
-                      fontWeight={700}
-                      sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
+                      sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}
                     >
                       <i className="ri-file-list-3-line" style={{ fontSize: 16, opacity: 0.7 }} />
                       {t('inventory.pbsReposFileHeader', { path: file.path })}
@@ -386,7 +384,7 @@ export default function PbsRepositoriesTab({ pbsId }: PbsRepositoriesTabProps) {
                             return (
                               <TableRow key={`${file.path}-${idx}`} hover>
                                 <TableCell>
-                                  <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                                  <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap' }} useFlexGap>
                                     {types.length === 0 ? (
                                       <Typography variant="caption" sx={{ opacity: 0.6 }}>
                                         —
@@ -420,7 +418,7 @@ export default function PbsRepositoriesTab({ pbsId }: PbsRepositoriesTabProps) {
                                   </Stack>
                                 </TableCell>
                                 <TableCell sx={{ fontSize: 12 }}>
-                                  <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                                  <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap' }} useFlexGap>
                                     {suites.length === 0 ? (
                                       <Typography variant="caption" sx={{ opacity: 0.6 }}>
                                         —
@@ -439,7 +437,7 @@ export default function PbsRepositoriesTab({ pbsId }: PbsRepositoriesTabProps) {
                                   </Stack>
                                 </TableCell>
                                 <TableCell sx={{ fontSize: 12 }}>
-                                  <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                                  <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap' }} useFlexGap>
                                     {comps.length === 0 ? (
                                       <Typography variant="caption" sx={{ opacity: 0.6 }}>
                                         —
@@ -461,8 +459,7 @@ export default function PbsRepositoriesTab({ pbsId }: PbsRepositoriesTabProps) {
                                   <Stack
                                     direction="row"
                                     spacing={1}
-                                    alignItems="center"
-                                    justifyContent="flex-end"
+                                    sx={{ alignItems: 'center', justifyContent: 'flex-end' }}
                                   >
                                     {busy && <CircularProgress size={14} />}
                                     <Switch

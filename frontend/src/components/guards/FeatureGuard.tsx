@@ -116,7 +116,7 @@ export default function FeatureGuard({
             sx={{ mb: 2, fontWeight: 700 }}
           />
 
-          <Typography variant='h5' fontWeight={700} sx={{ mb: 1 }}>
+          <Typography variant='h5' sx={{ fontWeight: 700, mb: 1 }}>
             {t('license.optionRestricted')}
           </Typography>
 
@@ -177,16 +177,16 @@ function AddonPanelUpsell({ name, icon }: Readonly<{ name: string; icon?: ReactN
           sx={{ mb: 1.5, fontWeight: 600 }}
         />
 
-        <Typography variant='h6' fontWeight={700} sx={{ mb: 0.75, fontSize: '1.125rem' }}>
+        <Typography variant='h6' sx={{ fontWeight: 700, mb: 0.75, fontSize: '1.125rem' }}>
           {t('license.optionRestricted')}
         </Typography>
 
-        <Typography variant='body2' color='text.secondary' sx={{ mb: 2.5 }}>
+        <Typography variant='body2' sx={{ color: 'text.secondary', mb: 2.5 }}>
           {t('license.featureRequiresOption', { feature: name })}
         </Typography>
 
         <Box sx={{ bgcolor: 'action.hover', borderRadius: 1.5, px: 2, py: 1.5 }}>
-          <Typography variant='body2' color='text.secondary'>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>
             {t('license.optionUpgradeDescription')}
           </Typography>
         </Box>

@@ -20,7 +20,7 @@ function Probe({ which, form, set, err }: { which: 'readiness' | 'liveness' } & 
     <Box data-testid={`deploy-probe-${which}`} sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       <Box>
         <Typography variant='body2' sx={{ fontWeight: 600 }}>{t(`health.${which}`)}</Typography>
-        <Typography variant='caption' color='text.secondary'>{t(`health.${which}Help`)}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t(`health.${which}Help`)}</Typography>
       </Box>
       <SelectRow icon='ri-heart-pulse-line' {...row('type')} value={p.type} onChange={v => pick(v as ProbeType)} choices={TYPES.map(x => ({ value: x, label: t(`health.kind.${x}`) }))} width={260} />
       {p.type === 'http' && <TextRow icon='ri-route-line' {...row('path')} value={p.path} onChange={v => change({ path: v.trim() })} error={err(`${which}.path`)} placeholder='/healthz' />}

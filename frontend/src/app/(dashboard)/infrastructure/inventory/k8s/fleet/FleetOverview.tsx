@@ -42,7 +42,7 @@ function Panel({ icon, title, count, action, children, testId, sx, bodySx }: {
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1.25, borderBottom: '1px solid', borderColor: 'divider' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary', fontSize: 18 }}>{icon}</Box>
         <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{title}</Typography>
-        {count !== undefined && <Typography variant="body2" color="text.secondary">{count}</Typography>}
+        {count !== undefined && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{count}</Typography>}
         <Box sx={{ flex: 1 }} />
         {action}
       </Box>
@@ -81,10 +81,10 @@ function KeyFigure({ icon, label, value, max, center, color, detail, onClick }: 
       <Box sx={{ minWidth: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: 'text.secondary' }}>
           {icon}
-          <Typography variant="body2" color="text.secondary">{label}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{label}</Typography>
         </Box>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.25, rowGap: 0.25, mt: 0.75 }}>
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.25, rowGap: 0.25 }}>{detail}</Typography>
+          <Typography variant="caption" component="div" sx={{ color: 'text.secondary', display: 'flex', flexWrap: 'wrap', columnGap: 1.25, rowGap: 0.25 }}>{detail}</Typography>
         </Box>
       </Box>
     </ButtonBase>
@@ -173,19 +173,19 @@ function Tile({ tile: c, onOpen }: { tile: ClusterTile; onOpen: () => void }) {
         <Tooltip title={t('pods')}>
           <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
             <i className="ri-box-3-line" style={{ fontSize: 14 }} />
-            <Typography variant="caption" color="text.primary">{c.pods ?? '-'}</Typography>
+            <Typography variant="caption" sx={{ color: 'text.primary' }}>{c.pods ?? '-'}</Typography>
           </Box>
         </Tooltip>
       </Box>
 
-      {unreachable && <Typography variant="caption" color="error.main">{t('unreachableTile')}</Typography>}
+      {unreachable && <Typography variant="caption" sx={{ color: 'error.main' }}>{t('unreachableTile')}</Typography>}
       {!unreachable && c.cpuPct !== null && c.memPct !== null && (
         <Box sx={{ display: 'flex', gap: 1.5 }}>
           <Meter icon="ri-cpu-line" label="CPU" pct={c.cpuPct} />
           <Meter icon="ri-ram-line" label={t('memory')} pct={c.memPct} />
         </Box>
       )}
-      {!unreachable && (c.cpuPct === null || c.memPct === null) && <Typography variant="caption" color="text.secondary">{t('notMeasured')}</Typography>}
+      {!unreachable && (c.cpuPct === null || c.memPct === null) && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('notMeasured')}</Typography>}
     </ButtonBase>
   )
 }
@@ -293,12 +293,12 @@ export function FleetOverviewPanel({ overview: o, problemsLoaded, onTab, onOpenC
                     <i className={g.icon} style={{ fontSize: 15, opacity: 0.7 }} />
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{g.label}</Typography>
                   </Box>
-                  <Typography variant="caption" color="text.secondary">{g.detail}</Typography>
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>{g.detail}</Typography>
                 </Box>
               ))}
             </Box>
           ) : (
-            <Typography variant="body2" color="text.secondary">{t('noCapacity')}</Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('noCapacity')}</Typography>
           )}
         </Panel>
       </Box>
@@ -335,7 +335,7 @@ export function FleetOverviewPanel({ overview: o, problemsLoaded, onTab, onOpenC
                       </Box>
                       <Box sx={{ minWidth: 0 }}>
                         <Typography sx={{ fontWeight: 700, fontSize: '1.15rem', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{r.count}</Typography>
-                        <Typography variant="caption" color="text.secondary" noWrap component="div">{reasonLabel(r.reason)}</Typography>
+                        <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap component="div">{reasonLabel(r.reason)}</Typography>
                       </Box>
                     </ButtonBase>
                   )
@@ -358,14 +358,14 @@ export function FleetOverviewPanel({ overview: o, problemsLoaded, onTab, onOpenC
                     </Box>
                     <Box sx={{ minWidth: 0 }}>
                       <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{objectName(p)}</Typography>
-                      {p.namespace && <Typography variant="caption" color="text.secondary" noWrap component="div">{p.namespace}</Typography>}
+                      {p.namespace && <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap component="div">{p.namespace}</Typography>}
                     </Box>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
                       <img src="/images/kubernetes-logo.svg" alt="" width={13} height={13} />
                       <Typography variant="body2" noWrap>{p.clusterName ?? p.clusterId}</Typography>
                     </Box>
-                    <Typography variant="body2" color="text.secondary" noWrap>{mainReason(p)}</Typography>
-                    <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'right' }}>{relativeAge(p.firstSeen)}</Typography>
+                    <Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap>{mainReason(p)}</Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', textAlign: 'right' }}>{relativeAge(p.firstSeen)}</Typography>
                   </ButtonBase>
                 ))}
               </Box>

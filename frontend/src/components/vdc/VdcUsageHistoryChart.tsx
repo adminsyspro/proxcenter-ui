@@ -239,7 +239,7 @@ export default function VdcUsageHistoryChart({ historyUrl, quota, bare = false, 
 
     return (
       <Paper elevation={6} sx={{ px: 1.25, py: 1, minWidth: 170 }}>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
           {fullFormat.format(new Date(row.t))}
         </Typography>
         {[
@@ -247,14 +247,14 @@ export default function VdcUsageHistoryChart({ historyUrl, quota, bare = false, 
           ['average', row.avg],
           ['last', row.last],
         ].map(([k, v]) => (
-          <Stack key={k as string} direction="row" justifyContent="space-between" spacing={2}>
+          <Stack key={k as string} direction="row" sx={{ justifyContent: 'space-between' }} spacing={2}>
             <Typography variant="caption">{t(k as string)}</Typography>
             <Typography variant="caption" sx={{ fontWeight: 600 }}>{formatValue(v as number)}</Typography>
           </Stack>
         ))}
-        <Stack direction="row" justifyContent="space-between" spacing={2}>
-          <Typography variant="caption" color="text.secondary">{t('samples')}</Typography>
-          <Typography variant="caption" color="text.secondary">{row.samples}</Typography>
+        <Stack direction="row" sx={{ justifyContent: 'space-between' }} spacing={2}>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('samples')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{row.samples}</Typography>
         </Stack>
       </Paper>
     )
@@ -271,7 +271,7 @@ export default function VdcUsageHistoryChart({ historyUrl, quota, bare = false, 
           {t('title')}
         </Typography>
       )}
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1, flexWrap: 'wrap', rowGap: 1 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1, flexWrap: 'wrap', rowGap: 1 }}>
         <ToggleButtonGroup
           size="small"
           exclusive
@@ -379,7 +379,7 @@ export default function VdcUsageHistoryChart({ historyUrl, quota, bare = false, 
         </Box>
       )}
       {caption && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>
           {caption}
         </Typography>
       )}

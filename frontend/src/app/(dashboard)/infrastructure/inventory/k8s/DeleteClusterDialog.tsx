@@ -118,7 +118,7 @@ export default function DeleteClusterDialog({ cluster, canProvision, onClose, on
                       <Box key={v.pv} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <Box component="i" className="ri-database-2-line" sx={{ color: 'text.secondary' }} />
                         <Typography variant="body2">{`${v.namespace}/${v.claim}`}</Typography>
-                        <Typography variant="caption" color="text.secondary">{`${v.size} · ${v.storage}`}</Typography>
+                        <Typography variant="caption" sx={{ color: 'text.secondary' }}>{`${v.size} · ${v.storage}`}</Typography>
                       </Box>
                     ))}
                     <FormControlLabel

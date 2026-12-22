@@ -358,7 +358,7 @@ export default function LogCollectionTab({ connectionId, active, pollMs }: { con
               }}
               sx={{ width: 180 }}
             />
-            <Typography variant='caption' color={forwarder && invalid.includes('queue_mb') ? 'error' : 'text.secondary'}>
+            <Typography variant='caption' sx={{ color: forwarder && invalid.includes('queue_mb') ? 'error.main' : 'text.secondary' }}>
               {forwarder && invalid.includes('queue_mb')
                 ? t('settings.logCollection.invalid.queue_mb', { min: state.limits.min_queue_mb, max: state.limits.max_queue_mb })
                 : t('settings.logCollection.range', { min: state.limits.min_queue_mb, max: state.limits.max_queue_mb })}
@@ -378,7 +378,7 @@ export default function LogCollectionTab({ connectionId, active, pollMs }: { con
               }}
               sx={{ width: 180 }}
             />
-            <Typography variant='caption' color={forwarder && invalid.includes('budget_lines_per_min') ? 'error' : 'text.secondary'}>
+            <Typography variant='caption' sx={{ color: forwarder && invalid.includes('budget_lines_per_min') ? 'error.main' : 'text.secondary' }}>
               {forwarder && invalid.includes('budget_lines_per_min')
                 ? t('settings.logCollection.invalid.budget_lines_per_min', { min: state.limits.min_budget, max: state.limits.max_budget })
                 : t('settings.logCollection.range', { min: state.limits.min_budget, max: state.limits.max_budget })}

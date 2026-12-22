@@ -37,8 +37,8 @@ export function FormRow({ label, htmlFor, below, tip, labelWidth = FORM_LABEL_WI
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: `${labelWidth}px minmax(0, 1fr)` }, columnGap: 4, rowGap: 1, alignItems: 'start' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, height: { sm: FORM_ROW_HEIGHT } }}>
         {htmlFor
-          ? <Typography component='label' htmlFor={htmlFor} variant='body2' color='text.secondary' sx={{ ...nameSx, minWidth: 0 }}>{label}</Typography>
-          : <Typography component='span' variant='body2' color='text.secondary' sx={{ ...nameSx, minWidth: 0 }}>{label}</Typography>}
+          ? <Typography component='label' htmlFor={htmlFor} variant='body2' sx={{ color: 'text.secondary', ...nameSx, minWidth: 0 }}>{label}</Typography>
+          : <Typography component='span' variant='body2' sx={{ color: 'text.secondary', ...nameSx, minWidth: 0 }}>{label}</Typography>}
         {tip ? (
           <Tooltip title={tip} describeChild>
             <Box component='i' className='ri-information-line' data-testid='form-row-tip' sx={{ fontSize: 16, color: 'text.secondary', flexShrink: 0, cursor: 'help' }} />

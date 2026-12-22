@@ -209,7 +209,7 @@ export default function JobDetailDialog({ open, onClose, job: openedJob, onActio
       onClose={onClose}
       maxWidth="md"
       fullWidth
-      PaperProps={{ sx: { maxHeight: '80vh' } }}
+      slotProps={{ paper: { sx: { maxHeight: '80vh' } } }}
     >
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -236,11 +236,11 @@ export default function JobDetailDialog({ open, onClose, job: openedJob, onActio
                   : job.detail || '—'}
               </Typography>
               {isRollingUpdate && job.metadata?.currentNode ? (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                   {t('jobsPage.currentlyRunning', { node: job.metadata.currentNode })}
                 </Typography>
               ) : (
-                <Typography variant="body2" color="text.secondary">{`${job.progress || 0}%`}</Typography>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>{`${job.progress || 0}%`}</Typography>
               )}
             </Box>
             <LinearProgress
@@ -253,18 +253,18 @@ export default function JobDetailDialog({ open, onClose, job: openedJob, onActio
           {/* Info */}
           <Box sx={{ display: 'flex', gap: 4 }}>
             <Box>
-              <Typography variant="caption" color="text.secondary">{t('jobsPage.target')}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('jobsPage.target')}</Typography>
               <Typography variant="body2">{job.target || '—'}</Typography>
             </Box>
             <Box>
-              <Typography variant="caption" color="text.secondary">{t('jobsPage.started')}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('jobsPage.started')}</Typography>
               <Typography variant="body2">
                 {job.startedAt ? new Date(job.startedAt).toLocaleString() : '—'}
               </Typography>
             </Box>
             {job.endedAt && (
               <Box>
-                <Typography variant="caption" color="text.secondary">{t('jobsPage.ended')}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('jobsPage.ended')}</Typography>
                 <Typography variant="body2">
                   {new Date(job.endedAt).toLocaleString()}
                 </Typography>
@@ -331,16 +331,16 @@ export default function JobDetailDialog({ open, onClose, job: openedJob, onActio
           {confirmCancel && (
             <Card variant="outlined" sx={{ borderColor: 'error.main' }}>
               <CardContent>
-                <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                   {t('inventoryPage.esxiMigration.cancelMigrationConfirmTitle')}
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                   {t('inventoryPage.esxiMigration.cancelMigrationConfirmStop')}
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                   {t('inventoryPage.esxiMigration.cancelMigrationConfirmVolumesKept')}
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                   {t('inventoryPage.esxiMigration.cancelMigrationConfirmSourceUntouched')}
                 </Typography>
                 <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
@@ -376,7 +376,7 @@ export default function JobDetailDialog({ open, onClose, job: openedJob, onActio
             <Card variant="outlined">
               <CardContent>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography variant="subtitle2" fontWeight={700}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                     {t('jobsPage.drainGuests')}
                   </Typography>
                   {job.metadata?.maintenanceEnabled && (
@@ -429,7 +429,7 @@ export default function JobDetailDialog({ open, onClose, job: openedJob, onActio
           {nodeStatuses.length > 0 && (
             <Card variant="outlined">
               <CardContent>
-                <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700 }} gutterBottom>
                   {t('jobsPage.nodeStatuses')}
                 </Typography>
                 <List dense>
@@ -463,7 +463,7 @@ export default function JobDetailDialog({ open, onClose, job: openedJob, onActio
           <Card variant="outlined">
             <CardContent>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                <Typography variant="subtitle2" fontWeight={700}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                   {t('jobsPage.logs')}
                 </Typography>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -500,7 +500,7 @@ export default function JobDetailDialog({ open, onClose, job: openedJob, onActio
                 }}
               >
                 {logs.length === 0 ? (
-                  <Typography variant="body2" color={logError ? 'error.main' : 'text.secondary'}>
+                  <Typography variant="body2" sx={{ color: logError ? 'error.main' : 'text.secondary' }}>
                     {logError ? `${t('jobsPage.noLogs')} (${logError})` : t('jobsPage.noLogs')}
                   </Typography>
                 ) : (

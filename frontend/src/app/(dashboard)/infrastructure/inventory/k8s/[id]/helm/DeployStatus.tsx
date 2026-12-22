@@ -137,9 +137,9 @@ function Step({ state, label, aside, first }: { state: StepState; label: string;
               ? <K8sSpinner size={16} />
               : <Box component="i" className={STEP_ICON[state].icon} aria-hidden sx={{ color: STEP_ICON[state].color, fontSize: 18, lineHeight: 1 }} />}
           </Box>
-          <Typography variant="body2" color={labelColor} noWrap sx={{ fontWeight: state === 'active' || state === 'failed' ? 600 : 400 }}>{label}</Typography>
+          <Typography variant="body2" noWrap sx={{ color: labelColor, fontWeight: state === 'active' || state === 'failed' ? 600 : 400 }}>{label}</Typography>
         </Box>
-        <Typography variant="caption" color="text.secondary" sx={{ pl: '24px', minHeight: 20, fontVariantNumeric: 'tabular-nums' }}>{aside ?? ''}</Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary', pl: '24px', minHeight: 20, fontVariantNumeric: 'tabular-nums' }}>{aside ?? ''}</Typography>
       </Box>
     </Box>
   )
@@ -209,14 +209,14 @@ function ResourceRow({ testId, icon, kind, name, details, state, stateColor }: {
         <Tooltip title={name} placement="top-start">
           <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{name}</Typography>
         </Tooltip>
-        <Typography variant="caption" color="text.secondary" noWrap component="div">
+        <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap component="div">
           <span>{kind}</span>
           {details && <>{' · '}<span>{details}</span></>}
         </Typography>
       </Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, whiteSpace: 'nowrap' }}>
         <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: stateColor }} />
-        <Typography variant="body2" color={stateColor} sx={{ fontWeight: 500 }}>{state}</Typography>
+        <Typography variant="body2" sx={{ color: stateColor, fontWeight: 500 }}>{state}</Typography>
       </Box>
     </Box>
   )
@@ -225,7 +225,7 @@ function ResourceRow({ testId, icon, kind, name, details, state, stateColor }: {
 /** The pods and volumes of the release, two lines each. */
 function Resources({ pods, volumes }: { pods: ProgressPod[]; volumes: ProgressVolume[] }) {
   const t = useTranslations('kubernetes.helm.deploy')
-  const empty = (text: string) => <Typography variant="body2" color="text.secondary">{text}</Typography>
+  const empty = (text: string) => <Typography variant="body2" sx={{ color: 'text.secondary' }}>{text}</Typography>
   return (
     <Panel icon="ri-stack-line" title={t('resources')} testId="deploy-resources">
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, px: 1.5, py: 1 }}>
@@ -237,7 +237,7 @@ function Resources({ pods, volumes }: { pods: ProgressPod[]; volumes: ProgressVo
           />
         ))}
         {pods.length > PODS_SHOWN && (
-          <Typography variant="caption" color="text.secondary" data-testid="deploy-more-pods" sx={{ pl: '36px' }}>
+          <Typography variant="caption" data-testid="deploy-more-pods" sx={{ color: 'text.secondary', pl: '36px' }}>
             {t('morePods', { count: pods.length - PODS_SHOWN })}
           </Typography>
         )}
@@ -294,7 +294,7 @@ function Events({ events, clock }: { events: ProgressEvent[]; clock: (ms: number
   return (
     <Panel icon="ri-file-list-3-line" title={t('eventsCount', { count: events.length })} testId="deploy-events">
       <Box sx={{ maxHeight: 240, overflowY: 'auto', px: 1.5, py: 1, display: 'flex', flexDirection: 'column' }}>
-        {sorted.length === 0 && <Typography variant="body2" color="text.secondary">{t('noEvents')}</Typography>}
+        {sorted.length === 0 && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('noEvents')}</Typography>}
         {sorted.map((e, i) => {
           const at = parsed(e.time ?? undefined)
           const look = eventLook(e)
@@ -307,10 +307,10 @@ function Events({ events, clock }: { events: ProgressEvent[]; clock: (ms: number
               </Box>
               <Box sx={{ minWidth: 0, pb: last ? 0 : 1.25 }}>
                 <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, minHeight: 26 }}>
-                  <Typography data-testid="deploy-event-reason" variant="body2" color={look.tone === 'neutral' ? 'text.primary' : TONE_COLOR[look.tone]} sx={{ fontWeight: 600, minWidth: 0, flex: 1, wordBreak: 'break-word', lineHeight: '26px' }}>{e.reason}</Typography>
-                  <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{at === null ? '' : clock(at)}</Typography>
+                  <Typography data-testid="deploy-event-reason" variant="body2" sx={{ color: look.tone === 'neutral' ? 'text.primary' : TONE_COLOR[look.tone], fontWeight: 600, minWidth: 0, flex: 1, wordBreak: 'break-word', lineHeight: '26px' }}>{e.reason}</Typography>
+                  <Typography variant="caption" sx={{ color: 'text.secondary', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{at === null ? '' : clock(at)}</Typography>
                 </Box>
-                <Typography data-testid="deploy-event-message" variant="body2" color="text.secondary" sx={{ wordBreak: 'break-word' }}>{e.message}</Typography>
+                <Typography data-testid="deploy-event-message" variant="body2" sx={{ color: 'text.secondary', wordBreak: 'break-word' }}>{e.message}</Typography>
               </Box>
             </Box>
           )
@@ -387,7 +387,7 @@ export function DeployStatus({
           <i className={HELM_ICON} style={{ fontSize: 18 }} aria-hidden />
           <Typography sx={{ fontWeight: 600 }}>{chart}</Typography>
           <Typography variant="body2">{version}</Typography>
-          {publisher && <Typography variant="body2" color="text.secondary">{`· ${publisher}`}</Typography>}
+          {publisher && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{`· ${publisher}`}</Typography>}
           <PublisherBadges verified={verified} signed={signed} />
           <Box component="i" className="ri-arrow-right-line" aria-hidden sx={{ color: 'text.secondary', mx: 0.5 }} />
           <Typography variant="body2" data-testid="deploy-target">{`${target.namespace}/${target.release}`}</Typography>
@@ -414,9 +414,9 @@ export function DeployStatus({
                   <Events events={progress.events} clock={clock} />
                 </>
               )}
-              {failed && <Typography variant="caption" color="text.secondary">{t('deploy.readError')}</Typography>}
+              {failed && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('deploy.readError')}</Typography>}
               {!failed && unreadParts.length > 0 && (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   {t('deploy.partialRead', { lists: listFormat.format(unreadParts.map(p => t(`deploy.part.${p}`))) })}
                 </Typography>
               )}

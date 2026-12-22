@@ -63,7 +63,7 @@ export function FleetSearch({ onOpen }: { onOpen: (o: FleetObject) => void }) {
         </Select>
         <Popper open={open && !!found} anchorEl={anchor} placement="bottom-start" sx={{ zIndex: 1300 }}>
           <Paper variant="outlined" sx={{ mt: 0.5, width: 520, maxWidth: '90vw', p: 1 }}>
-            {objects.length === 0 && <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>{t('searchNone')}</Typography>}
+            {objects.length === 0 && <Typography variant="body2" sx={{ color: 'text.secondary', p: 1 }}>{t('searchNone')}</Typography>}
             {objects.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(o => {
               const kd = kindByApiKind(o.kind)
               return (
@@ -77,13 +77,13 @@ export function FleetSearch({ onOpen }: { onOpen: (o: FleetObject) => void }) {
                 >
                   <Box sx={{ display: 'flex', flexShrink: 0, color: 'text.secondary' }}><KindIcon icon={kd?.icon ?? 'ri-circle-line'} iconImg={kd?.iconImg} size={15} /></Box>
                   <Typography variant="body2" noWrap sx={{ fontWeight: 600, minWidth: 0 }}>{o.name}</Typography>
-                  <Typography variant="caption" color="text.secondary" noWrap sx={{ flex: 1, minWidth: 0 }}>{[o.namespace, kindOne(o.kind)].filter(Boolean).join(' · ')}</Typography>
+                  <Typography variant="caption" noWrap sx={{ color: 'text.secondary', flex: 1, minWidth: 0 }}>{[o.namespace, kindOne(o.kind)].filter(Boolean).join(' · ')}</Typography>
                   <Typography variant="caption" noWrap sx={{ flexShrink: 0 }}>{o.clusterName ?? o.clusterId}</Typography>
                 </Box>
               )
             })}
-            {found?.more && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', px: 1, pt: 0.5 }}>{t('searchMore')}</Typography>}
-            {!!found?.incomplete.length && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', px: 1, pt: 0.5 }}>{t('searchIncomplete', { clusters: found.incomplete.join(', ') })}</Typography>}
+            {found?.more && <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', px: 1, pt: 0.5 }}>{t('searchMore')}</Typography>}
+            {!!found?.incomplete.length && <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', px: 1, pt: 0.5 }}>{t('searchIncomplete', { clusters: found.incomplete.join(', ') })}</Typography>}
             {pages > 1 && <Box sx={{ display: 'flex', justifyContent: 'flex-end', pt: 0.5 }}><Pagination size="small" count={pages} page={page} onChange={(_, n) => setPage(n)} /></Box>}
           </Paper>
         </Popper>

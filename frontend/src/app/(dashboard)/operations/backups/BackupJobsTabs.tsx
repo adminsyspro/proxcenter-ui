@@ -1010,7 +1010,7 @@ function PveJobsTab({ pveConnections = [], isVdcTenant = false, createRequest = 
           <Tooltip title={t('backups.runs.manualBackupsHint')}>
             <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('backups.runs.manualBackups')}</Typography>
           </Tooltip>
-          <Typography variant="body2" color="text.secondary" component="div">
+          <Typography variant="body2" sx={{ color: 'text.secondary' }} component="div">
             {(() => {
               if (!runsData) return runsLoading ? <Skeleton width={100} /> : '—'
               if (!runsData.manual.lastRun) return t('backups.runs.never')
@@ -1023,7 +1023,7 @@ function PveJobsTab({ pveConnections = [], isVdcTenant = false, createRequest = 
             return <Chip size="small" color={chip.color} label={t(chip.key)} />
           })()}
           <Box sx={{ flex: 1 }} />
-          <Typography variant="caption" color="text.secondary">{runsData ? runsData.manual.runs.length : '—'}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{runsData ? runsData.manual.runs.length : '—'}</Typography>
         </Box>
       )}
 
@@ -1177,7 +1177,7 @@ function PveJobsTab({ pveConnections = [], isVdcTenant = false, createRequest = 
                 already implies "back up everything in this vDC's pool";
                 provider keeps the open all/include/exclude options. */}
             {!isVdcTenant && (
-              <Typography variant="subtitle2" fontWeight={600}>{t('backups.vmSelection')}</Typography>
+              <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('backups.vmSelection')}</Typography>
             )}
             {!isVdcTenant && (
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 2fr' }, gap: 2 }}>
@@ -1258,7 +1258,7 @@ function PveJobsTab({ pveConnections = [], isVdcTenant = false, createRequest = 
             <Divider />
 
             {/* Options */}
-            <Typography variant="subtitle2" fontWeight={600}>{t('backups.options')}</Typography>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('backups.options')}</Typography>
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr 1fr 1fr' }, gap: 2 }}>
               <TextField
                 size="small"
@@ -1319,7 +1319,7 @@ function PveJobsTab({ pveConnections = [], isVdcTenant = false, createRequest = 
       >
         {jobToDelete && (
           <>
-            <Typography variant="body2" fontWeight={600}>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>
               {jobToDelete.comment || t('backups.noComment')}
             </Typography>
             <Typography variant="caption" sx={{ opacity: 0.7 }}>
@@ -1963,7 +1963,7 @@ function PbsJobsTab({ pbsConnections = [], isVdcTenant = false }: Readonly<PbsJo
             {dialogType === 'sync' && (
               <>
                 <Divider />
-                <Typography variant="subtitle2" fontWeight={600}>{t('backups.syncConfig')}</Typography>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('backups.syncConfig')}</Typography>
                 <TextField
                   size="small"
                   label={t('backups.remote')}
@@ -1999,7 +1999,7 @@ function PbsJobsTab({ pbsConnections = [], isVdcTenant = false }: Readonly<PbsJo
             {dialogType === 'verify' && (
               <>
                 <Divider />
-                <Typography variant="subtitle2" fontWeight={600}>{t('backups.verifyConfig')}</Typography>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('backups.verifyConfig')}</Typography>
                 <FormControlLabel
                   control={
                     <Checkbox
@@ -2026,7 +2026,7 @@ function PbsJobsTab({ pbsConnections = [], isVdcTenant = false }: Readonly<PbsJo
             {dialogType === 'prune' && (
               <>
                 <Divider />
-                <Typography variant="subtitle2" fontWeight={600}>{t('backups.retentionPolicy')}</Typography>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('backups.retentionPolicy')}</Typography>
                 <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 2 }}>
                   <NumericTextField
                     size="small"
@@ -2086,7 +2086,7 @@ function PbsJobsTab({ pbsConnections = [], isVdcTenant = false }: Readonly<PbsJo
             {dialogType === 'tape' && (
               <>
                 <Divider />
-                <Typography variant="subtitle2" fontWeight={600}>{t('backups.tapeBackupConfig')}</Typography>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('backups.tapeBackupConfig')}</Typography>
                 <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
                   <TextField
                     size="small"
@@ -2159,7 +2159,7 @@ function PbsJobsTab({ pbsConnections = [], isVdcTenant = false }: Readonly<PbsJo
       >
         {jobToDelete && (
           <>
-            <Typography variant="body2" fontWeight={600}>{jobToDelete.id}</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>{jobToDelete.id}</Typography>
             <Typography variant="caption" sx={{ opacity: 0.7 }}>
               {t('common.type')}: {jobToDelete.type} • Datastore: {jobToDelete.store || jobToDelete.datastore}
             </Typography>

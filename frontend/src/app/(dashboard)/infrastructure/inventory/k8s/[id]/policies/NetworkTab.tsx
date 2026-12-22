@@ -70,7 +70,7 @@ export function NetworkTab({ clusterId, namespace, info, onChanged, onOpenResour
           />
         )}
       </Box>
-      <Typography variant='caption' color='text.secondary'>
+      <Typography variant='caption' sx={{ color: 'text.secondary' }}>
         {t('intro', { system: info.system.namespaces.join(', ') })}{' '}{info.guardedByKyverno ? t('guard.kyverno') : t('guard.none')}
       </Typography>
       {info.truncated && <Alert severity='warning'>{t('truncated')}</Alert>}
@@ -78,7 +78,7 @@ export function NetworkTab({ clusterId, namespace, info, onChanged, onOpenResour
 
       {mode === 'matrix' && <NetworkMatrix namespaces={info.namespaces} policies={info.isolating} onOpen={(name, from) => setOpen({ name, from })} />}
 
-      {mode === 'namespaces' && rows.length === 0 && <Typography color='text.secondary'>{t('empty')}</Typography>}
+      {mode === 'namespaces' && rows.length === 0 && <Typography sx={{ color: 'text.secondary' }}>{t('empty')}</Typography>}
       {mode === 'namespaces' && rows.length > 0 && (
         <>
           <Table size='small' sx={{ tableLayout: 'fixed', ...ROW_SX }}>
@@ -166,16 +166,16 @@ function CellReasonBox({ from, to, info }: { from: string; to: string; info: Net
         <Typography variant='subtitle2' sx={{ flex: 1 }}>{t('reason.title', { from })}</Typography>
         <Chip size='small' variant='outlined' color={tone ?? 'default'} label={tm(`cell.${r.cell}`)} sx={CHIP_SX} />
       </Box>
-      {r.filtering.length === 0 && <Typography variant='body2' color='text.secondary'>{t('reason.unfiltered')}</Typography>}
+      {r.filtering.length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('reason.unfiltered')}</Typography>}
       {r.filtering.length > 0 && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-          <Typography variant='caption' color='text.secondary'>{t('reason.filtering')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('reason.filtering')}</Typography>
           {r.filtering.map(p => <ReasonLine key={p} icon='ri-shield-line' text={p} />)}
         </Box>
       )}
       {r.filtering.length > 0 && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-          <Typography variant='caption' color='text.secondary'>{t('reason.allowing')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('reason.allowing')}</Typography>
           {r.allowing.length === 0 && <ReasonLine icon='ri-close-line' text={t('reason.noneAllows')} />}
           {r.allowing.map(a => <ReasonLine key={a.policy} icon={a.whole ? 'ri-check-line' : 'ri-subtract-line'} text={a.whole ? a.policy : `${a.policy} ${t('reason.partly')}`} />)}
         </Box>
@@ -233,7 +233,7 @@ function NamespaceDrawer({ clusterId, row, from, info, onClose, onChanged, onOpe
           </Box>
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
             <Chip size='small' variant='outlined' color={stateColor(row.state)} label={t(`state.${row.state}`)} sx={CHIP_SX} />
-            <Typography variant='body2' color='text.secondary'>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>
               {[row.project ? t('inProject', { project: row.project.name }) : null, t('apps', { text: appsText(row.apps) })].filter(Boolean).join(' · ')}
             </Typography>
           </Box>
@@ -242,7 +242,7 @@ function NamespaceDrawer({ clusterId, row, from, info, onClose, onChanged, onOpe
               {t(`drift.${row.isolation}`)}
             </Alert>
           )}
-          {row.isolation === 'ok' && <Typography variant='caption' color='text.secondary'>{t('isolationActive', { system: info.system.namespaces.join(', ') })}</Typography>}
+          {row.isolation === 'ok' && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('isolationActive', { system: info.system.namespaces.join(', ') })}</Typography>}
           {from && <CellReasonBox from={from} to={row.name} info={info} />}
           {error && <Alert severity='error' onClose={() => setError(null)}>{error}</Alert>}
 
@@ -251,11 +251,11 @@ function NamespaceDrawer({ clusterId, row, from, info, onClose, onChanged, onOpe
             {editable && <Button size='small' variant='outlined' startIcon={<i className='ri-add-line' />} onClick={() => setAdding(true)}>{t('add')}</Button>}
           </Box>
           {!editable && (
-            <Typography variant='caption' color='text.secondary' data-testid='not-editable'>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }} data-testid='not-editable'>
               {t(isProtectedNamespace(row.name) ? 'notEditable.protected' : 'notEditable.rights')}
             </Typography>
           )}
-          {row.policies.length === 0 && <Typography variant='body2' color='text.secondary'>{t('noPolicy')}</Typography>}
+          {row.policies.length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('noPolicy')}</Typography>}
           {row.policies.length > 0 && (
             <Table size='small' sx={{ tableLayout: 'fixed', ...ROW_SX }}>
               <TableBody>

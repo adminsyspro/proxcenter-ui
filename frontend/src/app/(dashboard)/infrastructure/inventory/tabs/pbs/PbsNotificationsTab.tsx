@@ -188,7 +188,7 @@ export default function PbsNotificationsTab({ pbsId }: PbsNotificationsTabProps)
           flexWrap: 'wrap',
         }}
       >
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Button
             variant="outlined"
             size="small"
@@ -222,7 +222,7 @@ export default function PbsNotificationsTab({ pbsId }: PbsNotificationsTabProps)
           {/* Targets */}
           <Accordion defaultExpanded disableGutters variant="outlined">
             <AccordionSummary expandIcon={<i className="ri-arrow-down-s-line" style={{ fontSize: 20 }} />}>
-              <Typography fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Typography sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
                 <i className="ri-focus-3-line" style={{ fontSize: 18, opacity: 0.7 }} />
                 {t('inventory.pbsNotifTargets')} ({targets.length})
               </Typography>
@@ -292,7 +292,7 @@ export default function PbsNotificationsTab({ pbsId }: PbsNotificationsTabProps)
           {/* Endpoints */}
           <Accordion defaultExpanded disableGutters variant="outlined">
             <AccordionSummary expandIcon={<i className="ri-arrow-down-s-line" style={{ fontSize: 20 }} />}>
-              <Typography fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Typography sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
                 <i className="ri-send-plane-line" style={{ fontSize: 18, opacity: 0.7 }} />
                 {t('inventory.pbsNotifEndpoints')} ({endpoints.length})
               </Typography>
@@ -381,7 +381,7 @@ export default function PbsNotificationsTab({ pbsId }: PbsNotificationsTabProps)
           {/* Matchers */}
           <Accordion defaultExpanded disableGutters variant="outlined">
             <AccordionSummary expandIcon={<i className="ri-arrow-down-s-line" style={{ fontSize: 20 }} />}>
-              <Typography fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Typography sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
                 <i className="ri-filter-3-line" style={{ fontSize: 18, opacity: 0.7 }} />
                 {t('inventory.pbsNotifMatchers')} ({matchers.length})
               </Typography>
@@ -452,7 +452,7 @@ export default function PbsNotificationsTab({ pbsId }: PbsNotificationsTabProps)
                                   —
                                 </Typography>
                               ) : (
-                                <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                                <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap' }} useFlexGap>
                                   {severity.map(s => (
                                     <Chip
                                       key={s}
@@ -486,7 +486,7 @@ export default function PbsNotificationsTab({ pbsId }: PbsNotificationsTabProps)
                                   —
                                 </Typography>
                               ) : (
-                                <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                                <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap' }} useFlexGap>
                                   {tgts.map(ttg => (
                                     <Chip
                                       key={ttg}

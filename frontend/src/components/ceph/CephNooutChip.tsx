@@ -89,11 +89,11 @@ export default function CephNooutChip({ state, canManage = false, inline = false
         <Tooltip title={t('cephNoout.chipTooltip', { host, osds, count: state.osds.length })}>
           <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
             <img src="/images/ceph-logo.svg" alt="" width={16} height={16} />
-            <Typography variant="body2" fontWeight={600} noWrap>Ceph</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>Ceph</Typography>
           </Box>
         </Tooltip>
         <Tooltip title={t('ceph.osdFlagOnHost', { flag: flags.join(', '), host, count: flags.length })}>
-          <Typography variant="body2" fontWeight={600} noWrap data-testid="ceph-host-flags">{flags.join(' · ')}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap data-testid="ceph-host-flags">{flags.join(' · ')}</Typography>
         </Tooltip>
         {canManage && (
           <Tooltip title={t('cephNoout.removeFlag', { flag: flags.join(', '), host })}>
@@ -118,7 +118,7 @@ export default function CephNooutChip({ state, canManage = false, inline = false
         </AppDialogTitle>
         <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           <Alert severity="warning">{t('cephNoout.osdsNotUp', { osds: osdNames(downOsds || []), count: downOsds?.length ?? 0 })}</Alert>
-          <Typography variant="body2" color="text.secondary">{t('cephNoout.forceRemoveHelp')}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('cephNoout.forceRemoveHelp')}</Typography>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setDownOsds(null)} color="inherit" disabled={busy}>{t('common.cancel')}</Button>

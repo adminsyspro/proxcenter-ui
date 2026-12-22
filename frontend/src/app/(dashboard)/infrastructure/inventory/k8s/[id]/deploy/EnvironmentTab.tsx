@@ -65,7 +65,7 @@ export function EnvironmentTab({ form, set, err, options, edit, locks, onEditYam
   const createsSecret = form.env.some(e => e.source === 'newSecret')
   return (
     <TabPanel testId='deploy-tab-environment'>
-      <Typography variant='body2' color='text.secondary'>{t('env.intro')}</Typography>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('env.intro')}</Typography>
       <Box data-testid='deploy-env' sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         {form.env.map((row, i) => (
           <Row
@@ -79,7 +79,7 @@ export function EnvironmentTab({ form, set, err, options, edit, locks, onEditYam
         </Box>
       </Box>
       <Hint text={err('env')} error indent={false} />
-      {createsSecret && <Typography variant='caption' color='text.secondary' data-testid='deploy-new-secret'>{t('env.newSecretNote', { name: objectNames(form.name.trim() || t('env.appName')).secret })}</Typography>}
+      {createsSecret && <Typography variant='caption' sx={{ color: 'text.secondary' }} data-testid='deploy-new-secret'>{t('env.newSecretNote', { name: objectNames(form.name.trim() || t('env.appName')).secret })}</Typography>}
     </TabPanel>
   )
 }

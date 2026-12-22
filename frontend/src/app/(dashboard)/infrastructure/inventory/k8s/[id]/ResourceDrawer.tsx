@@ -546,7 +546,7 @@ export function ResourceDrawer({
             <CopyButton value={item.name} />
           </Box>
           {item.namespace && (
-            <Typography variant="caption" color="text.secondary">{item.namespace}</Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>{item.namespace}</Typography>
           )}
 
           {(isPod || actions.length > 0 || forwardPorts.length > 0) && (
@@ -778,7 +778,7 @@ export function ResourceDrawer({
           {tab === 2 && (
             <Box sx={{ mt: 1 }}>
               {(events?.items || []).length === 0 ? (
-                <Typography variant="body2" color="text.secondary">{t('events.empty')}</Typography>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('events.empty')}</Typography>
               ) : (
                 (events?.items || []).map((e) => (
                   <Typography key={`${e.type}/${e.reason}/${e.firstSeen}/${e.message}`} variant="body2">

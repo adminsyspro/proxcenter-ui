@@ -35,13 +35,13 @@ export default function CrsSection({ haScheduling, rebalanceOnStart, onChange, t
       <CardContent sx={{ p: 2 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
           <i className="ri-cpu-line" style={{ fontSize: 18, color: theme.palette.primary.main }} />
-          <Typography variant="subtitle1" fontWeight={700}>{t('dcSettingsCrsTitle')}</Typography>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('dcSettingsCrsTitle')}</Typography>
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
           {t('dcSettingsCrsDesc')}
         </Typography>
 
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' } }}>
           <FormControl size="small" sx={{ minWidth: 220 }}>
             <InputLabel>{t('dcSettingsCrsHaScheduling')}</InputLabel>
             <Select

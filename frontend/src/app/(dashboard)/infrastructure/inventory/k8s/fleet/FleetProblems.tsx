@@ -75,7 +75,7 @@ export function FleetProblems({ problems, summary, error, onOpen }: {
 
   const list = () => {
     if (problems === null) return <Box aria-busy="true">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} variant="rounded" height={36} sx={{ mb: 0.75 }} />)}</Box>
-    if (shown.length === 0) return <Typography variant="body2" color="text.secondary">{t('empty')}</Typography>
+    if (shown.length === 0) return <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('empty')}</Typography>
     return (
       <TableContainer sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
             <Table size="small">
@@ -108,15 +108,15 @@ export function FleetProblems({ problems, summary, error, onOpen }: {
                         </Box>
                       </TableCell>
                       <TableCell><Typography variant="body2" noWrap>{p.clusterName ?? p.clusterId}</Typography></TableCell>
-                      <TableCell><Typography variant="body2" color="text.secondary" noWrap>{p.namespace ?? ''}</Typography></TableCell>
+                      <TableCell><Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap>{p.namespace ?? ''}</Typography></TableCell>
                       <TableCell>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                           <Typography variant="body2">{mainReason(p)}</Typography>
-                          {others.map(r => <Typography key={r} variant="caption" color="text.secondary">{t.has(`reasonShort.${r}`) ? t(`reasonShort.${r}`) : r}</Typography>)}
-                          {p.pods > 1 && <Typography variant="caption" color="text.secondary">{t('pods', { count: p.pods })}</Typography>}
+                          {others.map(r => <Typography key={r} variant="caption" sx={{ color: 'text.secondary' }}>{t.has(`reasonShort.${r}`) ? t(`reasonShort.${r}`) : r}</Typography>)}
+                          {p.pods > 1 && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('pods', { count: p.pods })}</Typography>}
                         </Box>
                       </TableCell>
-                      <TableCell><Typography variant="caption" color="text.secondary" noWrap>{relativeAge(p.firstSeen)}</Typography></TableCell>
+                      <TableCell><Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>{relativeAge(p.firstSeen)}</Typography></TableCell>
                     </TableRow>
                   )
                 })}
@@ -145,7 +145,7 @@ export function FleetProblems({ problems, summary, error, onOpen }: {
           <MenuItem value="">{t('allClusters')}</MenuItem>
           {clusters.map(([id, name]) => <MenuItem key={id} value={id}>{name}</MenuItem>)}
         </Select>
-        <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto' }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', ml: 'auto' }}>
           {caption}
         </Typography>
       </Box>

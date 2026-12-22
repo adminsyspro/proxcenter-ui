@@ -39,7 +39,7 @@ export default function GpuCapacityWidget() {
               <Box sx={{ position: 'absolute', bottom: -1, right: -2, width: 6, height: 6, borderRadius: '50%', bgcolor: GUEST_STATUS_COLORS[a.vmStatus || ''] || '#616161', border: `1px solid ${dotBorder}` }} />
             </Box>
             <Typography variant='body2' sx={{ fontWeight: 600, flexShrink: 0 }}>{a.vmName}</Typography>
-            <Typography variant='caption' color='text.secondary' sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <Typography variant='caption' sx={{ color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {deviceLabel(a)}
             </Typography>
           </Box>
@@ -65,19 +65,19 @@ export default function GpuCapacityWidget() {
         {figures.map(f => (
           <Box key={f.key} data-testid={`gpu-widget-${f.key}`} sx={{ textAlign: 'center' }}>
             <Typography variant='h6' sx={{ fontWeight: 700, color: f.color, lineHeight: 1.2 }}>{f.value}</Typography>
-            <Typography variant='caption' color='text.secondary'>{f.label}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }}>{f.label}</Typography>
           </Box>
         ))}
       </Box>
       {listed.length === 0 && (
-        <Typography variant='caption' color='text.secondary'>{t('gpu.emptyInfra')}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('gpu.emptyInfra')}</Typography>
       )}
       {listed.map(c => (
         <Box key={c.id} sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
             <i className='ri-server-line' style={{ fontSize: '0.9286rem', flexShrink: 0 }} />
             <Typography variant='body2' sx={{ fontWeight: 600, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</Typography>
-            <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>
+            <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>
               {c.error || !c.capacity ? t('gpu.connectionError') : `${c.capacity.allocated} / ${c.capacity.total}`}
             </Typography>
           </Box>
@@ -85,7 +85,7 @@ export default function GpuCapacityWidget() {
         </Box>
       ))}
       {cap.consoles > 0 && (
-        <Typography variant='caption' color='text.secondary'>{t('gpu.widgetConsoles', { count: cap.consoles })}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('gpu.widgetConsoles', { count: cap.consoles })}</Typography>
       )}
     </Box>
   )

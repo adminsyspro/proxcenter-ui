@@ -243,7 +243,7 @@ export default function DRSSettingsPanel({
           label={
             <Box>
               <Typography variant="body2" sx={{ fontWeight: 500 }}>{t('drs.drsEnabled')}</Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                 {t('drsPage.enablesAnalysisRecommendations')}
               </Typography>
             </Box>
@@ -264,7 +264,7 @@ export default function DRSSettingsPanel({
                 <i className="ri-cursor-line" style={{ fontSize: 18, opacity: 0.8 }} />
                 <Box>
                   <Typography variant="body2">{t('drsPage.modeManual')}</Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                     {t('drsPage.modeManualDesc')}
                   </Typography>
                 </Box>
@@ -275,7 +275,7 @@ export default function DRSSettingsPanel({
                 <i className="ri-contrast-2-line" style={{ fontSize: 18, opacity: 0.8 }} />
                 <Box>
                   <Typography variant="body2">{t('drsPage.modePartial')}</Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                     {t('drsPage.modePartialDesc')}
                   </Typography>
                 </Box>
@@ -286,7 +286,7 @@ export default function DRSSettingsPanel({
                 <i className="ri-flashlight-line" style={{ fontSize: 18, opacity: 0.8 }} />
                 <Box>
                   <Typography variant="body2">{t('drsPage.modeAutomatic')}</Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                     {t('drsPage.modeAutomaticDesc')}
                   </Typography>
                 </Box>
@@ -322,10 +322,10 @@ export default function DRSSettingsPanel({
                 }
               />
             )}
-            renderTags={(value, getTagProps) =>
+            renderValue={(value, getItemProps) =>
               value.map((option, index) => (
                 <Chip
-                  {...getTagProps({ index })}
+                  {...getItemProps({ index })}
                   key={option.id}
                   icon={<ClusterIcon nodes={option.nodes || []} size={14} />}
                   label={option.name}
@@ -346,7 +346,7 @@ export default function DRSSettingsPanel({
             <Typography variant="subtitle2" sx={{ mb: 0.5, fontWeight: 600 }}>
               {t('drsPage.clusterModeOverrides')}
             </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1.5 }}>
               {t('drsPage.clusterModeOverridesDesc')}
             </Typography>
             <Stack spacing={1}>
@@ -372,7 +372,7 @@ export default function DRSSettingsPanel({
                       }}
                     >
                       <MenuItem value="">
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                           {t('drsPage.clusterModeGlobalDefault', { mode: t(`drsPage.mode${settings.mode.charAt(0).toUpperCase() + settings.mode.slice(1)}`) })}
                         </Typography>
                       </MenuItem>
@@ -412,7 +412,7 @@ export default function DRSSettingsPanel({
             <Typography variant="subtitle2" sx={{ mb: 0.5, fontWeight: 600 }}>
               {t('drsPage.excludedNodesTitle')}
             </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1.5 }}>
               {t('drsPage.excludedNodesDesc')}
             </Typography>
             <Stack spacing={1.5}>
@@ -453,10 +453,10 @@ export default function DRSSettingsPanel({
                           {node}
                         </li>
                       )}
-                      renderTags={(value, getTagProps) =>
+                      renderValue={(value, getItemProps) =>
                         value.map((node, index) => (
                           <Chip
-                            {...getTagProps({ index })}
+                            {...getItemProps({ index })}
                             key={node}
                             icon={<NodeIcon status={nodeInfo.get(node)?.status} maintenance={nodeInfo.get(node)?.maintenance ? 'maintenance' : undefined} size={14} />}
                             label={node}
@@ -532,7 +532,7 @@ export default function DRSSettingsPanel({
             )}
           </Grid>
           <Grid size={{ xs: 12 }}>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               {settings.rebalance_schedule === 'interval'
                 ? t('drsPage.scheduleSummaryInterval', { interval: settings.rebalance_interval })
                 : t('drsPage.scheduleSummaryDaily', { time: settings.rebalance_time })}
@@ -660,7 +660,7 @@ export default function DRSSettingsPanel({
                 {t('drsPage.homogenizationEnabled')}
                 <HelpTip text={t('drsPage.helpHomogenization')} />
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                 {t('drsPage.homogenizationEnabledDesc')}
               </Typography>
             </Box>
@@ -798,7 +798,7 @@ export default function DRSSettingsPanel({
       <Divider sx={{ my: 2 }} />
 
       <SubsectionHeader icon="ri-scales-3-line" label={t('drsPage.resourceWeights')} help={t('drsPage.helpResourceWeights')} mb={0.5} />
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
+      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 2 }}>
         {t('drsPage.helpResourceWeightsDesc')}
       </Typography>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5}>
@@ -907,10 +907,7 @@ export default function DRSSettingsPanel({
                   </ListItemIcon>
                   <ListItemText
                     primary={sectionLabel(s.key)}
-                    primaryTypographyProps={{
-                      variant: 'body2',
-                      fontWeight: activeSection === s.key ? 600 : 400,
-                    }}
+                    slotProps={{ primary: { variant: 'body2', sx: { fontWeight: activeSection === s.key ? 600 : 400 } } }}
                   />
                 </ListItemButton>
               ))}

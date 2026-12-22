@@ -218,7 +218,7 @@ export default function PbsUpdatesTab({ pbsId }: PbsUpdatesTabProps) {
           flexWrap: 'wrap',
         }}
       >
-        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }} useFlexGap>
           <Button
             variant="outlined"
             size="small"
@@ -266,7 +266,7 @@ export default function PbsUpdatesTab({ pbsId }: PbsUpdatesTabProps) {
             {t('inventory.pbsUpdatesUpgrade')}
           </Button>
         </Stack>
-        <Stack direction="row" spacing={1.5} alignItems="center">
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
           {lastUpdated && (
             <Typography variant="caption" sx={{ opacity: 0.6 }}>
               {t('inventory.pbsUpdatesLastUpdated')}: {lastUpdated.toLocaleTimeString()}
@@ -440,7 +440,7 @@ export default function PbsUpdatesTab({ pbsId }: PbsUpdatesTabProps) {
           ) : changelogForbidden ? (
             <Box sx={{ p: 2 }}>
               <Alert severity="warning" icon={<i className="ri-lock-line" style={{ fontSize: 20 }} />}>
-                <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                   {t('inventory.pbsUpdatesChangelogForbidden')}
                 </Typography>
                 {changelogForbidden.requiredPriv && (

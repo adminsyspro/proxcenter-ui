@@ -198,7 +198,7 @@ export default function DatacenterAssignmentTree({ disabled, state, onChange, in
   }
 
   if (connections.length === 0) {
-    return <Typography variant="caption" color="text.secondary">{t('settings.green.dc.assignment.empty')}</Typography>
+    return <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('settings.green.dc.assignment.empty')}</Typography>
   }
 
   return (
@@ -218,7 +218,7 @@ export default function DatacenterAssignmentTree({ disabled, state, onChange, in
 
         return (
           <Box key={conn.id}>
-            <Stack direction="row" alignItems="center" spacing={0.5} sx={{ py: 0.5 }}>
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', py: 0.5 }}>
               <IconButton
                 size="small"
                 onClick={() => toggleExpand(conn.id)}
@@ -241,16 +241,16 @@ export default function DatacenterAssignmentTree({ disabled, state, onChange, in
                   />
                 }
                 label={
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                     <ClusterIcon nodes={nodes} size={14} />
-                    <Typography variant="body2" fontWeight={500}>{conn.name}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 500 }}>{conn.name}</Typography>
                     {clusterLockedByOther && (
-                      <Typography variant="caption" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+                      <Typography variant="caption" sx={{ color: 'text.secondary', fontStyle: 'italic' }}>
                         → {clusterOwner.datacenterName}
                       </Typography>
                     )}
                     {!clusterLockedByOther && indeterminate && (
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                         ({partialNodeNames.size} {t('settings.green.dc.assignment.partial')})
                       </Typography>
                     )}
@@ -269,7 +269,7 @@ export default function DatacenterAssignmentTree({ disabled, state, onChange, in
                 {isNodesLoading ? (
                   <CircularProgress size={14} />
                 ) : nodes.length === 0 ? (
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                     {t('settings.green.dc.assignment.noNodes')}
                   </Typography>
                 ) : (
@@ -298,11 +298,11 @@ export default function DatacenterAssignmentTree({ disabled, state, onChange, in
                           />
                         }
                         label={
-                          <Stack direction="row" spacing={0.75} alignItems="center">
+                          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                             <NodeIcon status={n.status ?? undefined} size={14} />
                             <Typography variant="caption">{n.nodeName}</Typography>
                             {lockLabel && (
-                              <Typography variant="caption" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+                              <Typography variant="caption" sx={{ color: 'text.secondary', fontStyle: 'italic' }}>
                                 → {lockLabel}
                               </Typography>
                             )}

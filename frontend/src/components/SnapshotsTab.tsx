@@ -191,7 +191,7 @@ export default function SnapshotsTab({ connectionId, node }: SnapshotsTabProps) 
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', py: 8 }}>
         <i className="ri-camera-line" style={{ fontSize: 48, opacity: 0.3, marginBottom: 16 }} />
-        <Typography variant="body1" fontWeight={600}>
+        <Typography variant="body1" sx={{ fontWeight: 600 }}>
           {t('noSnapshots')}
         </Typography>
         <Typography variant="body2" sx={{ mt: 0.5, opacity: 0.6 }}>

@@ -22,8 +22,8 @@ function WorkloadRow({ w, onOpen }: { w: AppWorkload; onOpen: (w: AppWorkload) =
     >
       <WorkloadIcon kind={w.kind} />
       <Typography variant="body2" noWrap sx={{ fontWeight: 600, minWidth: 0 }} title={w.name}>{w.name}</Typography>
-      <Typography variant="caption" color="text.secondary" noWrap sx={{ flex: 1 }}>{t(`kind.${w.kind}`)}</Typography>
-      {w.version && <Typography variant="caption" color="text.secondary" noWrap>{w.version}</Typography>}
+      <Typography variant="caption" noWrap sx={{ color: 'text.secondary', flex: 1 }}>{t(`kind.${w.kind}`)}</Typography>
+      {w.version && <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>{w.version}</Typography>}
       {w.desired > 0 && <Typography variant="body2" sx={{ fontWeight: 600 }}>{w.ready}/{w.desired}</Typography>}
       <HealthDot health={w.health} />
       <Box component="i" className="ri-arrow-right-s-line" sx={{ color: 'text.secondary', fontSize: 16 }} />

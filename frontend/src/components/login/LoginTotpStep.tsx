@@ -196,13 +196,13 @@ export default function LoginTotpStep({ account, attempt, loading, error, onSubm
             placeholder='XXXXX-XXXXX'
             disabled={loading}
             error={!!error}
-            inputProps={{
+            slotProps={{ htmlInput: {
               autoComplete: 'off',
               autoCapitalize: 'characters',
               spellCheck: false,
               maxLength: 11,
               style: { letterSpacing: '0.15em', fontVariantNumeric: 'tabular-nums' },
-            }}
+            } }}
           />
           {error && (
             <Typography role='alert' variant='body2' sx={{ color: 'error.main', mt: 1.5 }}>

@@ -184,7 +184,7 @@ export default function PoolsTab({ conn, inventory, url, ratios, onNavigate }: C
 
         {sorted.length > POOL_PAGE_SIZE && (
           <Box data-testid='pool-pager' sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1, px: 1.5, py: 0.75, borderTop: '1px solid', borderColor: 'divider' }}>
-            <Typography variant='caption' color='text.secondary' sx={TABULAR}>
+            <Typography variant='caption' sx={{ color: 'text.secondary', ...TABULAR }}>
               {t('pools.pager.range', { from: current * POOL_PAGE_SIZE + 1, to: Math.min(sorted.length, (current + 1) * POOL_PAGE_SIZE), total: sorted.length })}
             </Typography>
             <IconButton size='small' aria-label={t('pools.pager.prev')} disabled={current === 0} onClick={() => setPage(current - 1)}><i className='ri-arrow-left-s-line' /></IconButton>

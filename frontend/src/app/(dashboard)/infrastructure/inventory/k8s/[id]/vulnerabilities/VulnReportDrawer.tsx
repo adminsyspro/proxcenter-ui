@@ -149,7 +149,7 @@ function ReportDetail({ clusterId, row, onClose }: { clusterId: string; row: Vul
                     </TableCell>
                     <TableCell><Tooltip title={v.package}><span>{v.package}</span></Tooltip></TableCell>
                     <TableCell><Tooltip title={v.installed}><span>{v.installed}</span></Tooltip></TableCell>
-                    <TableCell>{v.fixed ? <Tooltip title={v.fixed}><span>{v.fixed}</span></Tooltip> : <Typography variant="body2" color="text.disabled" component="span">{t('noFix')}</Typography>}</TableCell>
+                    <TableCell>{v.fixed ? <Tooltip title={v.fixed}><span>{v.fixed}</span></Tooltip> : <Typography variant="body2" sx={{ color: 'text.disabled' }} component="span">{t('noFix')}</Typography>}</TableCell>
                     <TableCell align="right">{v.score?.toFixed(1) ?? ''}</TableCell>
                     <TableCell>
                       <Tooltip title={v.title ?? ''}><span>{v.title ?? ''}</span></Tooltip>

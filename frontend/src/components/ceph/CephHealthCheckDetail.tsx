@@ -25,12 +25,12 @@ export default function CephHealthCheckDetail({ detail, max = HEALTH_DETAIL_MAX_
   return (
     <Box data-testid='ceph-health-detail' sx={{ mt: 0.5 }}>
       {shown.map((line, index) => (
-        <Typography key={`${index}:${line}`} variant='caption' color='text.secondary' sx={{ display: 'block', lineHeight: 1.3 }}>
+        <Typography key={`${index}:${line}`} variant='caption' sx={{ color: 'text.secondary', display: 'block', lineHeight: 1.3 }}>
           {line}
         </Typography>
       ))}
       {hidden > 0 && (
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block', lineHeight: 1.3 }}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', lineHeight: 1.3 }}>
           {t('ceph.healthDetailMore', { count: hidden })}
         </Typography>
       )}

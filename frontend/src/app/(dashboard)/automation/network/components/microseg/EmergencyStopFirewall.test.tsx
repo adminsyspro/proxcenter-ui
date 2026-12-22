@@ -93,7 +93,7 @@ describe('the resume dialog', () => {
     expect(screen.getByRole('dialog')).toBe(dialog)
     expect(JSON.parse(calls('POST /emergency-stop')[0][1]!.body as string)).toEqual({ on: false })
     // The dialog keeps the refusal: the banner shows no second error.
-    expect(document.querySelectorAll('.MuiAlert-standardError')).toHaveLength(1)
+    expect(document.querySelectorAll('.MuiAlert-standard.MuiAlert-colorError')).toHaveLength(1)
     expect(within(dialog).getByRole('button', { name: 'Resume' })).toBeTruthy()
   })
 

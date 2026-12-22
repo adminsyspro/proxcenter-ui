@@ -655,7 +655,7 @@ export default function ChangeJournal({
         </Box>
 
         {filtered.length === 0 ? (
-          <Typography variant='body2' color='text.secondary' sx={{ py: 3, textAlign: 'center' }}>
+          <Typography variant='body2' sx={{ color: 'text.secondary', py: 3, textAlign: 'center' }}>
             {t('changes.noMatch')}
           </Typography>
         ) : (

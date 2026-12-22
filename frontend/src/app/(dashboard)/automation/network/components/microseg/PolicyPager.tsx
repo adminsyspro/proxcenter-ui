@@ -42,7 +42,7 @@ export function PrevNextPager({ page, hasNext, onPage }: PrevNextProps) {
   const t = useTranslations('microsegPilot')
   return (
     <>
-      <Typography noWrap variant='body2' color='text.secondary' sx={{ flexShrink: 0 }}>{t('observation.page', { page: page + 1 })}</Typography>
+      <Typography noWrap variant='body2' sx={{ color: 'text.secondary', flexShrink: 0 }}>{t('observation.page', { page: page + 1 })}</Typography>
       <IconButton size='small' aria-label={t('policy.pager.previous')} disabled={page === 0} onClick={() => onPage(page - 1)}>
         <i className='ri-arrow-left-s-line' />
       </IconButton>

@@ -22,7 +22,7 @@ export default function IncidentSection({ icon, title, description, children }: 
         </Box>
         <Box sx={{ minWidth: 0 }}>
           <Typography variant='subtitle1' sx={{ fontWeight: 600, lineHeight: 1.5 }}>{title}</Typography>
-          <Typography variant='body2' color='text.secondary'>{description}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{description}</Typography>
         </Box>
       </Box>
       {children}

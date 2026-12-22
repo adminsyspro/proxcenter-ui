@@ -212,7 +212,7 @@ function ChartCard({ spec, rows, vmIndex, loading, empty, actions }: ChartCardPr
 
   return (
     <Paper variant="outlined" sx={{ p: 2, display: 'flex', flexDirection: 'column', minHeight: 240 }}>
-      <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+      <Stack direction="row" sx={{ alignItems: 'center', mb: 1 }} spacing={1}>
         <i className={spec.icon} style={{ fontSize: 16, opacity: 0.8 }} />
         <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{spec.title}</Typography>
         <Box sx={{ flex: 1 }} />
@@ -228,7 +228,7 @@ function ChartCard({ spec, rows, vmIndex, loading, empty, actions }: ChartCardPr
           <Skeleton variant="rectangular" height="100%" sx={{ borderRadius: 1 }} />
         ) : empty ? (
           <Box sx={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Typography variant="caption" color="text.secondary">{t('myVdc.metrics.noData')}</Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('myVdc.metrics.noData')}</Typography>
           </Box>
         ) : (
           <ChartContainer height={180}>

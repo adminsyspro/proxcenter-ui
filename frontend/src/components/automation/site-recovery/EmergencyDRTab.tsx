@@ -341,7 +341,7 @@ export default function EmergencyDRTab({
   // covers a paused guest, and an operator reading "running" on a DR row in
   // the middle of an incident must not be told the replica is serving.
   const replicaChip = (state?: string) => {
-    if (!state) return <Typography variant="body2" color="text.disabled">-</Typography>
+    if (!state) return <Typography variant="body2" sx={{ color: 'text.disabled' }}>-</Typography>
 
     const started = state === 'running' || state === 'paused'
 
@@ -397,7 +397,7 @@ export default function EmergencyDRTab({
         <CardContent sx={{ textAlign: 'center', py: 6 }}>
           <i className="ri-alarm-warning-line" style={{ fontSize: 48, opacity: 0.3 }} />
           <Typography variant="h6" sx={{ mt: 2, opacity: 0.7 }}>{t('emergencyDR.noVMs')}</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
             {t('emergencyDR.noVMsDesc')}
           </Typography>
         </CardContent>
@@ -474,22 +474,22 @@ export default function EmergencyDRTab({
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 4.5 }}>
             {/* The source guest, with its power dot like every guest row of the product. */}
             <GuestGlyph type={vm.guestType} status={vmStatesByConn[vm.sourceCluster]?.[vm.vmId]} dotBorder={theme.palette.background.paper} />
-            <Typography variant="body2" fontWeight={500}>{vm.vmName}</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 500 }}>{vm.vmName}</Typography>
             {vm.tier ? <Chip size="small" label={tierLabel(vm.tier)} variant="outlined" /> : null}
           </Box>
         </TableCell>
         <TableCell>
-          <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>
             <code>{vm.vmId}</code> → <code>{vm.targetVmId}</code>
           </Typography>
         </TableCell>
         <TableCell>{statusIcon(vm.jobStatus)}</TableCell>
         <TableCell>{replicaChip(state)}</TableCell>
         <TableCell>
-          <Typography variant="body2" color="text.secondary">{formatLastSync(vm.lastSync)}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{formatLastSync(vm.lastSync)}</Typography>
         </TableCell>
         <TableCell>
-          <Typography variant="body2" color="text.secondary">{formatRpo(vm.rpoTarget)}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{formatRpo(vm.rpoTarget)}</Typography>
         </TableCell>
         <TableCell align="right">
           <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
@@ -625,9 +625,9 @@ export default function EmergencyDRTab({
               <i className={open ? 'ri-arrow-down-s-line' : 'ri-arrow-right-s-line'} style={{ fontSize: 18 }} />
             </IconButton>
             <i className={plan ? 'ri-file-shield-2-line' : 'ri-server-line'} style={{ fontSize: 18 }} />
-            <Typography variant="body2" fontWeight={600}>{plan ? plan.name : t('emergencyDR.standaloneTitle')}</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>{plan ? plan.name : t('emergencyDR.standaloneTitle')}</Typography>
             {plan && (
-              <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+              <Typography variant="body2" sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>
                 {connMap[plan.source_cluster] || plan.source_cluster} → {connMap[plan.target_cluster] || plan.target_cluster}
               </Typography>
             )}
@@ -640,17 +640,17 @@ export default function EmergencyDRTab({
           {plan && <Chip size="small" label={planStatusLabel(plan)} color={planStatusColor(plan.status)} />}
         </TableCell>
         <TableCell>
-          <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>
             {t('emergencyDR.replicasStarted', { started: group.replicasStarted, total: group.vms.length })}
           </Typography>
         </TableCell>
         <TableCell>
           <Tooltip title={plan ? t('emergencyDR.oldestSyncHint') : t('emergencyDR.oldestSyncHintStandalone')} arrow>
-            <Typography variant="body2" color="text.secondary" component="span">{formatLastSync(group.oldestSync)}</Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary' }} component="span">{formatLastSync(group.oldestSync)}</Typography>
           </Tooltip>
         </TableCell>
         <TableCell>
-          <Typography variant="body2" color="text.secondary">{formatRpo(group.shortestRpo)}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{formatRpo(group.shortestRpo)}</Typography>
         </TableCell>
         <TableCell align="right">{plan && renderPlanActions(plan)}</TableCell>
       </TableRow>,
@@ -757,10 +757,10 @@ export default function EmergencyDRTab({
           </Typography>
 
           <Box sx={{ mt: 2, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
-            <Typography variant="body2" fontWeight={500}>{t('failover.restorePoint')}</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 500 }}>{t('failover.restorePoint')}</Typography>
             {restorePoints.loading ? <CircularProgress size={18} /> : (
               (restorePoints.data?.restore_points?.length || 0) === 0 ? (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                   {restorePoints.failed || restorePoints.data?.error
                     ? t('failover.restorePointsLoadFailed')
                     : t('failover.restorePointsNone')}
@@ -837,7 +837,7 @@ export default function EmergencyDRTab({
               />
             </>
           ) : (
-            <Typography variant="body2" sx={{ mt: 1.5 }} color="text.secondary">
+            <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1.5 }}>
               {t('emergencyDR.stopVMGuestRejoins')}
             </Typography>
           )}

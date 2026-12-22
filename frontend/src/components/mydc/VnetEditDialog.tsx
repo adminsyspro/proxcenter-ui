@@ -68,7 +68,7 @@ export default function VnetEditDialog({ vnet, vdcId, onClose, onSaved }: Props)
     <Dialog open onClose={saving ? undefined : onClose} maxWidth="sm" fullWidth>
       <AppDialogTitle onClose={onClose}>{vnet.displayName ?? vnet.pveName}</AppDialogTitle>
       <DialogContent>
-        <Stack spacing={2} mt={1}>
+        <Stack spacing={2} sx={{ mt: 1 }}>
           <TextField label={t('myVdc.vnetDescription')} value={description} onChange={(e) => setDescription(e.target.value)} fullWidth multiline rows={2} />
           {!firewallLocked && (
             <FormControlLabel control={<Switch checked={firewall} onChange={(e) => setFirewall(e.target.checked)} />} label={t('myVdc.vnetFirewallToggle')} />
@@ -86,7 +86,7 @@ export default function VnetEditDialog({ vnet, vdcId, onClose, onSaved }: Props)
                   value={subnet.cidr}
                   fullWidth
                   size="small"
-                  InputProps={{ readOnly: true }}
+                  slotProps={{ input: { readOnly: true } }}
                   helperText={t('myVdc.subnetReadOnly')}
                 />
                 <TextField
@@ -94,7 +94,7 @@ export default function VnetEditDialog({ vnet, vdcId, onClose, onSaved }: Props)
                   value={subnet.gateway}
                   fullWidth
                   size="small"
-                  InputProps={{ readOnly: true }}
+                  slotProps={{ input: { readOnly: true } }}
                 />
               </Box>
               <TextField

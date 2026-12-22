@@ -52,7 +52,7 @@ export function HistoryList({ entries, page, pageSize, onPage, onOpen }: {
                 '&:hover, &:focus-visible': clickable ? { bgcolor: 'action.hover', outline: 'none' } : undefined,
               }}
             >
-              <Typography variant="caption" color="text.secondary" sx={{ width: 44, flexShrink: 0, textAlign: 'right' }} title={e.at}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', width: 44, flexShrink: 0, textAlign: 'right' }} title={e.at}>
                 {relativeAge(e.at)}
               </Typography>
               <Box component="i" className={SOURCE_ICON[e.source]} title={t(`filter.${e.source}`)} sx={{ fontSize: 16, flexShrink: 0, color: COLOR[severityOf(e)] }} />
@@ -60,7 +60,7 @@ export function HistoryList({ entries, page, pageSize, onPage, onOpen }: {
                 <KindIcon icon={kd?.icon ?? 'ri-ship-2-line'} iconImg={kd?.iconImg} size={15} />
               </Box>
               <Typography noWrap sx={{ fontWeight: 600, fontSize: '0.875rem', flexShrink: 1, minWidth: 0, maxWidth: '30%' }} title={e.name}>{e.name}</Typography>
-              {e.namespace && <Typography noWrap variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{e.namespace}</Typography>}
+              {e.namespace && <Typography noWrap variant="caption" sx={{ color: 'text.secondary', flexShrink: 0 }}>{e.namespace}</Typography>}
               <Typography noWrap variant="body2" sx={{ flex: 1, minWidth: 0, color: 'text.secondary' }} title={line}>{line}</Typography>
             </Box>
           )

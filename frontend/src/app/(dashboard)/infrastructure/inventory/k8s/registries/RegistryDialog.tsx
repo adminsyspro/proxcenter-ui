@@ -70,7 +70,7 @@ export default function RegistryDialog({ open, editing, onClose, onSaved }: Prop
             >
               {KIND_ORDER.map(k => (
                 <MenuItem key={k} value={k}>
-                  <Stack direction='row' spacing={1} alignItems='center'>
+                  <Stack direction='row' spacing={1} sx={{ alignItems: 'center' }}>
                     <i className={KIND_ICON[k]} style={{ fontSize: 16 }} />
                     <span>{t(`kinds.${k}`)}</span>
                   </Stack>
@@ -117,7 +117,7 @@ export default function RegistryDialog({ open, editing, onClose, onSaved }: Prop
               </FormRow>
             </>
           )}
-          <Typography variant='caption' color='text.secondary' sx={{ pt: 0.5 }}>{t(`dialog.hint.${form.kind}`)}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', pt: 0.5 }}>{t(`dialog.hint.${form.kind}`)}</Typography>
           {error && <Alert severity='error'>{t(`errors.${error}`)}</Alert>}
         </Stack>
       </DialogContent>

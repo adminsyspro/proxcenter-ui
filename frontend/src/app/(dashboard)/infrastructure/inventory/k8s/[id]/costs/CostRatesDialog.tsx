@@ -134,7 +134,7 @@ export function CostRatesDialog({ clusterId, onClose, onSaved }: { clusterId: st
         {!form && !error && <K8sLoading />}
         {form && (
           <>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{t('intro')}</Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1 }}>{t('intro')}</Typography>
             <Line icon="ri-equalizer-line" label={t('mode.label')} labelWidth={LABEL_WIDTH}>
               <ToggleButtonGroup size="small" exclusive value={form.mode} onChange={(_, v) => v && set('mode')(v)}>
                 <ToggleButton value="server">{t('mode.server')}</ToggleButton>
@@ -164,7 +164,7 @@ export function CostRatesDialog({ clusterId, onClose, onSaved }: { clusterId: st
                 {money('ri-hard-drive-3-line', t('storageMonthly'), 'storageMonthly', `${cur} / ${t('month')}`, true)}
                 {money('ri-database-2-line', t('storageGib'), 'storageGib', 'GiB', true)}
                 {loaded?.capacity && !loaded.saved?.basis && (
-                  <Typography variant="caption" color="text.secondary">{t('prefilled', { hosts: loaded.capacity.hosts })}</Typography>
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('prefilled', { hosts: loaded.capacity.hosts })}</Typography>
                 )}
                 <Alert severity={derived ? 'info' : 'warning'} sx={{ mt: 1 }}>
                   {derived
@@ -178,9 +178,9 @@ export function CostRatesDialog({ clusterId, onClose, onSaved }: { clusterId: st
                 </Alert>
               </>
             )}
-            <Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>{t('appliedTo')}</Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary', mt: 1 }}>{t('appliedTo')}</Typography>
             {loaded?.saved?.updatedBy && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                 {t('lastChange', { who: loaded.saved.updatedBy, when: new Date(loaded.saved.updatedAt ?? '').toLocaleString(locale) })}
               </Typography>
             )}

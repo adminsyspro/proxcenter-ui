@@ -66,7 +66,7 @@ function VmActions({
   const isRunning = vmStatus === 'running'
 
   return (
-    <Stack direction="row" spacing={0.25} alignItems="center" sx={{ ml: 'auto' }}>
+    <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center', ml: 'auto' }}>
       {/* Start (resume when the guest is paused) */}
       <MuiTooltip title={vmStatus === 'paused' ? t('vmActions.resume') : t('audit.actions.start')}>
         <span>

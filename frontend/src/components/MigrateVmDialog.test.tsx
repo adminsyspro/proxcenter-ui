@@ -1031,7 +1031,7 @@ describe('MigrateVmDialog - move without copy (shared storage)', () => {
     return all
   }
 
-  const handoverSwitch = () => within(screen.getByTestId('migrate-handover')).getByRole('checkbox')
+  const handoverSwitch = () => within(screen.getByTestId('migrate-handover')).getByRole('switch')
 
   it('offers it with the storage it reads the disks through, and moves only the configuration', async () => {
     const { checks } = seedShared()

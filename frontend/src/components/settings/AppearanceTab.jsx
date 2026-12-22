@@ -105,7 +105,7 @@ function ThemePreviewCard({ themeConfig, selected, onSelect, t }) {
             )}
           </Box>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant='body2' fontWeight={600} noWrap>{themeConfig.name}</Typography>
+            <Typography variant='body2' sx={{ fontWeight: 600 }} noWrap>{themeConfig.name}</Typography>
           </Box>
         </Box>
       </CardContent>
@@ -237,7 +237,7 @@ return globalThemesConfig.filter(t => t.category === selectedCategory)
       {/* Section: Mode d'affichage */}
       <Card variant='outlined' sx={{ mb: 3 }}>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-contrast-2-line' style={{ color: theme.palette.primary.main }} />
             {t('settings.displayMode')}
           </Typography>
@@ -248,18 +248,18 @@ return globalThemesConfig.filter(t => t.category === selectedCategory)
             <ToggleButton value='system' sx={{ px: 3 }}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><i className='ri-computer-line' /><span>{t('settings.system')}</span></Box></ToggleButton>
           </ToggleButtonGroup>
 
-          <Typography variant='caption' color='text.secondary'>{t('settings.systemModeDesc')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('settings.systemModeDesc')}</Typography>
         </CardContent>
       </Card>
 
       {/* Section: Data Refresh */}
       <Card variant='outlined' sx={{ mb: 3 }}>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 0.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 0.5, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-refresh-line' style={{ color: theme.palette.primary.main }} />
             {t('settings.dataRefresh')}
           </Typography>
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 2 }}>{t('settings.dataRefreshDescription')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 2 }}>{t('settings.dataRefreshDescription')}</Typography>
 
           <FormControl size='small' sx={{ minWidth: 200 }}>
             <InputLabel>{t('settings.dataRefresh')}</InputLabel>
@@ -285,11 +285,11 @@ return globalThemesConfig.filter(t => t.category === selectedCategory)
       {/* Section: Tags de l'inventaire */}
       <Card variant='outlined' sx={{ mb: 3 }}>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 0.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 0.5, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-price-tag-3-line' style={{ color: theme.palette.primary.main }} />
             {t('settings.inventoryTagStyle.title')}
           </Typography>
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 2 }}>{t('settings.inventoryTagStyle.desc')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 2 }}>{t('settings.inventoryTagStyle.desc')}</Typography>
 
           <ToggleButtonGroup
             value={settings.inventoryTagStyle || DEFAULT_INVENTORY_TAG_STYLE}
@@ -305,7 +305,7 @@ return globalThemesConfig.filter(t => t.category === selectedCategory)
             ))}
           </ToggleButtonGroup>
 
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 1.5 }}>{t('settings.inventoryTagStyle.autoHint')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 1.5 }}>{t('settings.inventoryTagStyle.autoHint')}</Typography>
         </CardContent>
       </Card>
 
@@ -313,12 +313,12 @@ return globalThemesConfig.filter(t => t.category === selectedCategory)
       {(settings.globalTheme || 'default') === 'default' && (
       <Card variant='outlined' sx={{ mb: 3 }}>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 0.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 0.5, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-drop-line' style={{ color: theme.palette.primary.main }} />
             {t('settings.backgroundTint')}
             <Chip label={t('settings.lightModeOnly')} size='small' sx={{ ml: 1, height: 20, fontSize: 10 }} />
           </Typography>
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 2 }}>{t('settings.backgroundTintDesc')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 2 }}>{t('settings.backgroundTintDesc')}</Typography>
 
           <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
             {lightBackgroundConfig.map((bg) => {
@@ -331,7 +331,7 @@ return (
                     <Box sx={{ position: 'absolute', inset: 0, backgroundColor: bg.preview.bg }} />
                     <Box sx={{ position: 'absolute', top: 8, left: 6, right: 6, bottom: 4, backgroundColor: bg.preview.card, borderRadius: 0.5, boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }} />
                   </Box>
-                  <Typography variant='caption' fontWeight={isSelected ? 600 : 400} color={isSelected ? 'primary.main' : 'text.secondary'} sx={{ fontSize: 11 }}>{t(bg.nameKey)}</Typography>
+                  <Typography variant='caption' sx={{ fontWeight: isSelected ? 600 : 400, color: isSelected ? 'primary.main' : 'text.secondary', fontSize: 11 }}>{t(bg.nameKey)}</Typography>
                 </Box>
               )
             })}
@@ -344,7 +344,7 @@ return (
       <Card variant='outlined' sx={{ mb: 3 }}>
         <CardContent>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2, flexWrap: 'wrap', gap: 1 }}>
-            <Typography variant='subtitle1' fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant='subtitle1' sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
               <i className='ri-palette-line' style={{ color: theme.palette.primary.main }} />
               {t('settings.visualStyle')}
             </Typography>
@@ -355,7 +355,7 @@ return (
             </Box>
           </Box>
 
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 3 }}>{t('settings.visualStyleDesc')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 3 }}>{t('settings.visualStyleDesc')}</Typography>
 
           <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
             {filteredThemes.map((themeConf) => (
@@ -371,7 +371,7 @@ return (
       <Card variant='outlined' sx={{ mb: 3 }}>
         <CardContent>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }} onClick={() => setShowAdvanced(!showAdvanced)}>
-            <Typography variant='subtitle1' fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant='subtitle1' sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
               <i className='ri-settings-4-line' style={{ color: theme.palette.primary.main }} />
               {t('settings.advancedCustomization')}
             </Typography>
@@ -382,7 +382,7 @@ return (
             <Box sx={{ mt: 3 }}>
               {/* Taille de police */}
               <Box sx={{ mb: 3 }}>
-                <Typography variant='body2' fontWeight={500} sx={{ mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography variant='body2' sx={{ fontWeight: 500, mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
                   <i className='ri-font-size' style={{ fontSize: 16 }} />
                   {t('settings.fontSize')}
                 </Typography>
@@ -404,8 +404,8 @@ return (
                   />
                 </Box>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 1 }}>
-                  <Typography variant='caption' color='text.secondary'>{t('settings.fontSizeSmall')}</Typography>
-                  <Typography variant='caption' color='text.secondary'>{t('settings.fontSizeLarge')}</Typography>
+                  <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('settings.fontSizeSmall')}</Typography>
+                  <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('settings.fontSizeLarge')}</Typography>
                 </Box>
               </Box>
 
@@ -413,7 +413,7 @@ return (
 
               {/* UI Scale */}
               <Box sx={{ mb: 3 }}>
-                <Typography variant='body2' fontWeight={500} sx={{ mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography variant='body2' sx={{ fontWeight: 500, mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
                   <i className='ri-aspect-ratio-line' style={{ fontSize: 16 }} />
                   {t('settings.uiScale')}
                 </Typography>
@@ -433,29 +433,29 @@ return (
                     valueLabelFormat={(v) => `${v}%`} 
                   />
                 </Box>
-                <Typography variant='caption' color='text.secondary'>{t('settings.uiScaleDesc')}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('settings.uiScaleDesc')}</Typography>
               </Box>
 
               <Divider sx={{ my: 2 }} />
 
               {/* Density */}
               <Box sx={{ mb: 3 }}>
-                <Typography variant='body2' fontWeight={500} sx={{ mb: 1.5 }}>{t('settings.interfaceDensity')}</Typography>
+                <Typography variant='body2' sx={{ fontWeight: 500, mb: 1.5 }}>{t('settings.interfaceDensity')}</Typography>
                 <ToggleButtonGroup value={settings.density || 'comfortable'} exclusive onChange={handleDensityChange} size='small'>
                   {Object.entries(densityConfig).map(([key, config]) => (
                     <ToggleButton key={key} value={key} sx={{ px: 2 }}>
-                      <Typography variant='caption' fontWeight={500}>{t(config.labelKey)}</Typography>
+                      <Typography variant='caption' sx={{ fontWeight: 500 }}>{t(config.labelKey)}</Typography>
                     </ToggleButton>
                   ))}
                 </ToggleButtonGroup>
-                <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 1 }}>{t(densityConfig[settings.density || 'comfortable']?.descriptionKey)}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>{t(densityConfig[settings.density || 'comfortable']?.descriptionKey)}</Typography>
               </Box>
 
               <Divider sx={{ my: 2 }} />
 
               {/* Border radius */}
               <Box sx={{ mb: 3 }}>
-                <Typography variant='body2' fontWeight={500} sx={{ mb: 1.5 }}>{t('settings.borderRadiusGlobal')}</Typography>
+                <Typography variant='body2' sx={{ fontWeight: 500, mb: 1.5 }}>{t('settings.borderRadiusGlobal')}</Typography>
                 <Box sx={{ px: 1 }}>
                   <Slider 
                     value={settings.customBorderRadius ?? currentThemeConfig.styles.card.borderRadius} 
@@ -469,8 +469,8 @@ return (
                   />
                 </Box>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 1 }}>
-                  <Typography variant='caption' color='text.secondary'>{t('settings.borderRadiusSquare')}</Typography>
-                  <Typography variant='caption' color='text.secondary'>{t('settings.borderRadiusRounded')}</Typography>
+                  <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('settings.borderRadiusSquare')}</Typography>
+                  <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('settings.borderRadiusRounded')}</Typography>
                 </Box>
               </Box>
 
@@ -483,7 +483,7 @@ return (
                         Chip's <div>. The browser closes the paragraph early and the markup
                         stops matching what the server sent, which React reports as a
                         hydration error. */}
-                    <Typography variant='body2' component='div' fontWeight={500} sx={{ mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Typography variant='body2' component='div' sx={{ fontWeight: 500, mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
                       {t('settings.blurIntensity')}
                       <Chip label='Glassmorphism' size='small' color='info' sx={{ height: 18, fontSize: 10 }} />
                     </Typography>
@@ -499,7 +499,7 @@ return (
                         valueLabelFormat={(v) => `${v}px`} 
                       />
                     </Box>
-                    <Typography variant='caption' color='text.secondary'>{t('settings.blurIntensityDesc')}</Typography>
+                    <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('settings.blurIntensityDesc')}</Typography>
                   </Box>
                 </>
               )}
@@ -511,7 +511,7 @@ return (
       {/* Section: Disposition */}
       <Card variant='outlined' sx={{ mb: 3 }}>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-layout-line' style={{ color: theme.palette.primary.main }} />
             {t('settings.layout')}
           </Typography>
@@ -525,7 +525,7 @@ return (
             </ToggleButtonGroup>
           </Box>
 
-          <FormControlLabel control={<Switch checked={settings.semiDark || false} onChange={handleSemiDarkChange} />} label={<Box><Typography variant='body2'>{t('settings.semiDarkMenu')}</Typography><Typography variant='caption' color='text.secondary'>{t('settings.semiDarkMenuDesc')}</Typography></Box>} />
+          <FormControlLabel control={<Switch checked={settings.semiDark || false} onChange={handleSemiDarkChange} />} label={<Box><Typography variant='body2'>{t('settings.semiDarkMenu')}</Typography><Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('settings.semiDarkMenuDesc')}</Typography></Box>} />
         </CardContent>
       </Card>
 
@@ -536,8 +536,8 @@ return (
       <Card variant='outlined'>
         <CardContent sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <Box>
-            <Typography variant='body2' fontWeight={500}>{t('settings.resetSettings')}</Typography>
-            <Typography variant='caption' color='text.secondary'>{t('settings.resetSettingsDesc')}</Typography>
+            <Typography variant='body2' sx={{ fontWeight: 500 }}>{t('settings.resetSettings')}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('settings.resetSettingsDesc')}</Typography>
           </Box>
           <Button variant='outlined' color='error' size='small' startIcon={<i className='ri-refresh-line' />} onClick={handleReset}>{t('common.reset')}</Button>
         </CardContent>

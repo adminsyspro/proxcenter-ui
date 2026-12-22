@@ -471,7 +471,7 @@ export default function FirewallingView(p: FirewallingViewProps) {
       const failed = lazy.failed.has(s.key)
       return (
         <WideRow testId={`dfw-reading-${s.key}`}>
-          {failed ? <Typography variant='body2' color='text.secondary'>{tg('networkPage.rulesOnDemand.readFailed')}</Typography> : <LinearProgress />}
+          {failed ? <Typography variant='body2' sx={{ color: 'text.secondary' }}>{tg('networkPage.rulesOnDemand.readFailed')}</Typography> : <LinearProgress />}
         </WideRow>
       )
     }

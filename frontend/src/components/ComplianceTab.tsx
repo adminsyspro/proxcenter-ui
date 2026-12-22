@@ -195,10 +195,10 @@ export default function ComplianceTab({ connectionId, node }: ComplianceTabProps
                     <CircularProgress variant="determinate" value={100} size={64} thickness={4} sx={{ color: 'action.hover', position: 'absolute' }} />
                     <CircularProgress variant="determinate" value={score} size={64} thickness={4} sx={{ color: scoreColor(score) }} />
                     <Box sx={{ top: 0, left: 0, bottom: 0, right: 0, position: 'absolute', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Typography variant="h5" fontWeight={700} color={scoreColor(score)}>{score}</Typography>
+                      <Typography variant="h5" sx={{ fontWeight: 700, color: scoreColor(score) }}>{score}</Typography>
                     </Box>
                   </Box>
-                  <Typography variant="caption" color="text.secondary">{t('compliance.hardeningScore')}</Typography>
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('compliance.hardeningScore')}</Typography>
                 </CardContent>
               </Card>
             </Grid>
@@ -215,8 +215,8 @@ export default function ComplianceTab({ connectionId, node }: ComplianceTabProps
                       <i className={stat.icon} style={{ fontSize: 22, color: stat.color }} />
                     </Box>
                     <Box>
-                      <Typography variant="h4" fontWeight={700}>{stat.value}</Typography>
-                      <Typography variant="body2" color="text.secondary">{stat.label}</Typography>
+                      <Typography variant="h4" sx={{ fontWeight: 700 }}>{stat.value}</Typography>
+                      <Typography variant="body2" sx={{ color: 'text.secondary' }}>{stat.label}</Typography>
                     </Box>
                   </CardContent>
                 </Card>
@@ -298,7 +298,7 @@ export default function ComplianceTab({ connectionId, node }: ComplianceTabProps
                           </IconButton>
                         </TableCell>
                         <TableCell>
-                          <Typography variant="body2" fontWeight={500} fontSize={13}>{check.name}</Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 500, fontSize: 13 }}>{check.name}</Typography>
                         </TableCell>
                         <TableCell>
                           <Chip
@@ -332,9 +332,7 @@ export default function ComplianceTab({ connectionId, node }: ComplianceTabProps
                         <TableCell align="right">
                           <Typography
                             variant="body2"
-                            fontWeight={600}
-                            fontSize={13}
-                            color={check.status === 'pass' ? 'success.main' : check.status === 'fail' ? 'error.main' : 'text.secondary'}
+                            sx={{ fontWeight: 600, fontSize: 13, color: check.status === 'pass' ? 'success.main' : check.status === 'fail' ? 'error.main' : 'text.secondary' }}
                           >
                             {check.weightedEarned ?? check.earned}/{check.weightedMaxPoints ?? check.maxPoints}
                           </Typography>
@@ -361,7 +359,7 @@ export default function ComplianceTab({ connectionId, node }: ComplianceTabProps
                                   />
                                 )}
                                 {info?.description && (
-                                  <Typography variant="body2" color="text.secondary">
+                                  <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                                     {info.description}
                                   </Typography>
                                 )}
@@ -390,7 +388,7 @@ export default function ComplianceTab({ connectionId, node }: ComplianceTabProps
                                   <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
                                     <i className="ri-lightbulb-line" style={{ fontSize: 16, color: '#f59e0b', marginTop: 2, flexShrink: 0 }} />
                                     <Box>
-                                      <Typography variant="caption" fontWeight={600} color="text.secondary" sx={{ display: 'block', mb: 0.25 }}>
+                                      <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary', display: 'block', mb: 0.25 }}>
                                         {t('compliance.recommendation')}
                                       </Typography>
                                       <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: 12, whiteSpace: 'pre-wrap' }}>

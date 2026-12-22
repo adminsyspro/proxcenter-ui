@@ -242,11 +242,10 @@ function CreateLxcDialog({
     fallbackNextCtid(connId)
   }
 
-  // Pré-remplissage du CTID, sur la connexion sélectionnée quand il y en a une
+  // Prefills the CT ID while no connection is selected; once one is, the server proposes it (loadNextCtid). The
+  // inventory refreshes allVms every few seconds: an ID already there, typed or proposed, stays.
   useEffect(() => {
-    if (allVms.length > 0) {
-      fallbackNextCtid(selectedConnection)
-    }
+    if (allVms.length > 0 && !ctid && !selectedConnection) fallbackNextCtid()
   }, [allVms])
 
   // Valider le CTID quand il change
@@ -781,7 +780,7 @@ return
                 value={selectedNodeValue}
                 onChange={(e) => handleNodeChange(e.target.value)}
                 label={t('inventory.createLxc.node')}
-                MenuProps={{ PaperProps: { sx: { maxHeight: 400 } } }}
+                MenuProps={{ slotProps: { paper: { sx: { maxHeight: 400 } } } }}
               >
                 {groupedNodes.map(group => [
                   isAdmin && group.isCluster && (
@@ -801,7 +800,7 @@ return
                           <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 8, height: 8, borderRadius: '50%', bgcolor: group.nodes.every((nn: any) => nn.status === 'online') ? 'success.main' : 'warning.main', border: '1.5px solid', borderColor: 'background.paper' }} />
                         </Box>
                         <Box sx={{ flex: 1 }}>
-                          <Typography variant="body2" fontWeight={600}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {group.connName}
                             <Typography component="span" sx={{ ml: 1, opacity: 0.6, fontSize: '0.8em' }}>
                               ({t('inventory.createLxc.auto')})
@@ -904,7 +903,7 @@ return
                         <Box>
                           <Typography variant="body2">{p.poolid}</Typography>
                           {p.comment && (
-                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.65rem' }}>
+                            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', fontSize: '0.65rem' }}>
                               {p.comment}
                             </Typography>
                           )}
@@ -926,9 +925,8 @@ return
                 size="small"
                 error={!!ctidError}
                 helperText={ctidError}
-                inputProps={{ inputMode: 'numeric', pattern: '[0-9]*' }}
                 slotProps={{
-                  input: {
+                  htmlInput: { inputMode: 'numeric', pattern: '[0-9]*' }, input: {
                     endAdornment: (
                       <InputAdornment position="end">
                         <Tooltip title={t('inventory.createLxc.generateCtId')}>
@@ -949,11 +947,11 @@ return
             <Box sx={{ display: 'flex', gap: 2 }}>
               <FormControlLabel
                 control={<Switch checked={unprivileged} onChange={(e) => setUnprivileged(e.target.checked)} size="small" />}
-                label={<Typography variant="body2" fontSize={12}>{t('inventory.createLxc.unprivilegedContainer')}</Typography>}
+                label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createLxc.unprivilegedContainer')}</Typography>}
               />
               <FormControlLabel
                 control={<Switch checked={nesting} onChange={(e) => setNesting(e.target.checked)} size="small" />}
-                label={<Typography variant="body2" fontSize={12}>{t('inventory.createLxc.nesting')}</Typography>}
+                label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createLxc.nesting')}</Typography>}
               />
             </Box>
 
@@ -965,7 +963,7 @@ return
               >
                 <i className={bootSectionExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 18, opacity: 0.5 }} />
                 <i className="ri-timer-line" style={{ fontSize: 16, opacity: 0.6 }} />
-                <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createVm.bootShutdown')}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createVm.bootShutdown')}</Typography>
                 <Box sx={{ flex: 1 }} />
                 {startOnBoot && <Chip label={t('inventory.createLxc.startAtBoot')} size="small" variant="outlined" color="success" sx={{ fontSize: 10, height: 20 }} />}
               </Box>
@@ -987,7 +985,7 @@ return
               >
                 <i className={securityExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 18, opacity: 0.5 }} />
                 <i className="ri-lock-line" style={{ fontSize: 16, opacity: 0.6 }} />
-                <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createLxc.security')}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createLxc.security')}</Typography>
                 <Box sx={{ flex: 1 }} />
                 {rootPassword && <Chip label={t('inventory.createLxc.passwordSet')} size="small" variant="outlined" sx={{ fontSize: 10, height: 20 }} />}
                 {sshKeys && <Chip label="SSH" size="small" variant="outlined" color="info" sx={{ fontSize: 10, height: 20 }} />}
@@ -1033,7 +1031,7 @@ return
             <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
                 <i className="ri-file-list-3-line" style={{ fontSize: 16, opacity: 0.6 }} />
-                <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createLxc.tabs.template')}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createLxc.tabs.template')}</Typography>
               </Box>
               <Stack spacing={1.5}>
                 <FormControl fullWidth size="small">
@@ -1118,7 +1116,7 @@ return
             <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
                 <i className="ri-hard-drive-3-line" style={{ fontSize: 16, opacity: 0.6 }} />
-                <Typography variant="body2" fontWeight={600} fontSize={13}>rootfs</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>rootfs</Typography>
                 <Box sx={{ flex: 1 }} />
                 <Chip label={`${rootSize} GiB`} size="small" color="primary" sx={{ fontSize: 11, fontWeight: 700 }} />
               </Box>
@@ -1140,7 +1138,7 @@ return
                   max={1000}
                   size="small"
                   type="number"
-                  inputProps={{ min: 1, max: 1000 }}
+                  slotProps={{ htmlInput: { min: 1, max: 1000 } }}
                 />
               </Box>
             </Box>
@@ -1154,7 +1152,7 @@ return
             <Stack spacing={2}>
               {/* Quick presets */}
               <Box>
-                <Typography variant="body2" fontWeight={600} sx={{ mb: 1 }}>{t('inventory.createLxc.cores')}: {cpuCores}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>{t('inventory.createLxc.cores')}: {cpuCores}</Typography>
                 <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
                   {cpuPresets.map(v => (
                     <Chip
@@ -1179,7 +1177,7 @@ return
                 max={128}
                 size="small"
                 type="number"
-                inputProps={{ min: 1, max: 128 }}
+                slotProps={{ htmlInput: { min: 1, max: 128 } }}
                 sx={{ maxWidth: 200 }}
               />
 
@@ -1190,7 +1188,7 @@ return
                   sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, cursor: 'pointer', '&:hover': { bgcolor: alpha(theme.palette.primary.main, 0.04) } }}
                 >
                   <i className={cpuAdvancedExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 18, opacity: 0.5 }} />
-                  <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createVm.advancedOptions')}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createVm.advancedOptions')}</Typography>
                 </Box>
                 <Collapse in={cpuAdvancedExpanded}>
                   <Box sx={{ px: 2, pb: 2, pt: 0.5, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
@@ -1206,7 +1204,7 @@ return
                       size="small"
                       type="number"
                       placeholder={t('inventory.createLxc.unlimited')}
-                      inputProps={{ min: 0, max: cpuCores, step: 0.1 }}
+                      slotProps={{ htmlInput: { min: 0, max: cpuCores, step: 0.1 } }}
                     />
                     <NumericTextField
                       label={t('inventory.createLxc.cpuUnits')}
@@ -1285,7 +1283,7 @@ return
                 min={16}
                 size="small"
                 type="number"
-                inputProps={{ min: 16, step: 32 }}
+                slotProps={{ htmlInput: { min: 16, step: 32 } }}
                 sx={{ maxWidth: 200 }}
               />
 
@@ -1319,7 +1317,7 @@ return
                 min={0}
                 size="small"
                 type="number"
-                inputProps={{ min: 0, step: 32 }}
+                slotProps={{ htmlInput: { min: 0, step: 32 } }}
                 sx={{ maxWidth: 200 }}
               />
             </Stack>
@@ -1333,8 +1331,8 @@ return
             <Box sx={{ border: '1px solid', borderColor: 'primary.main', borderRadius: 2, overflow: 'hidden' }}>
               <Box sx={{ bgcolor: alpha(theme.palette.primary.main, 0.04), px: 2, py: 1.25, display: 'flex', alignItems: 'center', gap: 1.5 }}>
                 <Chip label="net0" size="small" sx={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 11, fontWeight: 700, height: 24 }} />
-                <Typography variant="body2" fontSize={12} fontWeight={700}>{networkBridge}</Typography>
-                <Typography variant="body2" fontSize={12} sx={{ opacity: 0.6 }}>{networkName}</Typography>
+                <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700 }}>{networkBridge}</Typography>
+                <Typography variant="body2" sx={{ fontSize: 12, opacity: 0.6 }}>{networkName}</Typography>
                 <Chip label={ipConfig.toUpperCase()} size="small" variant="outlined" sx={{ fontSize: 10, height: 20 }} />
                 {firewall && <Chip label="FW" size="small" color="success" variant="outlined" sx={{ fontSize: 10, height: 20 }} />}
               </Box>
@@ -1395,8 +1393,7 @@ return
                 {/* Advanced — collapsible */}
                 <Typography
                   variant="caption"
-                  fontWeight={700}
-                  sx={{ display: 'block', opacity: 0.5, mb: 1, mt: 0.5, textTransform: 'uppercase', letterSpacing: 0.5, cursor: 'pointer' }}
+                  sx={{ fontWeight: 700, display: 'block', opacity: 0.5, mb: 1, mt: 0.5, textTransform: 'uppercase', letterSpacing: 0.5, cursor: 'pointer' }}
                   onClick={() => setNetAdvancedExpanded(v => !v)}
                 >
                   <i className={netAdvancedExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 14, verticalAlign: 'middle', marginRight: 4 }} />
@@ -1404,7 +1401,7 @@ return
                 </Typography>
                 <Collapse in={netAdvancedExpanded}>
                   <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 1.5 }}>
-                    <NicFirewallControl variant="switch" newNic checked={firewall} onChange={setFirewall} label={<Typography variant="body2" fontSize={12}>{t('inventory.createLxc.firewall')}</Typography>} />
+                    <NicFirewallControl variant="switch" newNic checked={firewall} onChange={setFirewall} label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createLxc.firewall')}</Typography>} />
                   </Box>
                   <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 1.5 }}>
                     <TextField label={t('inventory.createLxc.vlanTag')} value={vlanTag} onChange={(e) => setVlanTag(e.target.value)} size="small" placeholder={t('inventory.createLxc.noVlan')} />
@@ -1423,7 +1420,7 @@ return
             <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
                 <i className="ri-global-line" style={{ fontSize: 16, opacity: 0.6 }} />
-                <Typography variant="body2" fontWeight={600} fontSize={13}>DNS</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>DNS</Typography>
               </Box>
               <Stack spacing={1.5}>
                 <TextField
@@ -1453,7 +1450,7 @@ return
             <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 1.5 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.75 }}>
                 <i className={icon} style={{ fontSize: 16, opacity: 0.6 }} />
-                <Typography variant="body2" fontWeight={700} fontSize={12} sx={{ textTransform: 'uppercase', letterSpacing: 0.5, opacity: 0.6 }}>{title}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.5, opacity: 0.6 }}>{title}</Typography>
               </Box>
               {items}
             </Box>
@@ -1508,7 +1505,7 @@ return
                 {confirmCard('ri-global-line', t('inventory.createLxc.tabs.network'), (
                   <Box sx={{ display: 'flex', gap: 0.75, alignItems: 'center' }}>
                     <Chip label="net0" size="small" sx={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 10, fontWeight: 700, height: 22 }} />
-                    <Typography variant="body2" fontSize={12}>{networkName} on {networkBridge} ({ipConfig})</Typography>
+                    <Typography variant="body2" sx={{ fontSize: 12 }}>{networkName} on {networkBridge} ({ipConfig})</Typography>
                     {firewall && <Chip label="FW" size="small" color="success" variant="outlined" sx={{ fontSize: 10, height: 20 }} />}
                   </Box>
                 ))}

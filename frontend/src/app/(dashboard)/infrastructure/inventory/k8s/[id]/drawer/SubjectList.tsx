@@ -20,7 +20,7 @@ export function SubjectList({ subjects, onOpenAccess }: { subjects: AccessSubjec
         <Box component="li" key={s.key} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.4, px: 0.5 }}>
           <Box component="i" className={SUBJECT_ICON[s.kind]} sx={{ color: 'text.secondary', fontSize: 15, flexShrink: 0 }} aria-hidden />
           <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0, fontSize: '0.8rem' }} title={subjectLabel(s)}>{subjectLabel(s)}</Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{t(`subjectKind.${s.kind}`)}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary', flexShrink: 0 }}>{t(`subjectKind.${s.kind}`)}</Typography>
           {onOpenAccess && (
             <Button size="small" onClick={() => onOpenAccess(s.key)} aria-label={`${t('viewRights')} ${subjectLabel(s)}`} sx={{ flexShrink: 0, textTransform: 'none' }}>
               {t('viewRights')}

@@ -152,7 +152,7 @@ export default function TenantVnetDetailPanel({ selectionId }: Props) {
 
   if (error || !vnet) {
     return (
-      <Stack alignItems="center" sx={{ py: 6, opacity: 0.6, gap: 1 }}>
+      <Stack sx={{ alignItems: 'center', py: 6, opacity: 0.6, gap: 1 }}>
         <i className="ri-error-warning-line" style={{ fontSize: 36 }} />
         <Typography variant="body2">{error ?? 'VNet not found'}</Typography>
       </Stack>
@@ -165,7 +165,7 @@ export default function TenantVnetDetailPanel({ selectionId }: Props) {
     <Stack spacing={2.5}>
       {/* Header — icon + VNet name + subnet CIDR, same h6 typography.
           Edit button anchored top-right. */}
-      <Stack direction="row" alignItems="center" spacing={1.25}>
+      <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1.25}>
         <Box sx={{
           width: 36, height: 36, borderRadius: 1.5,
           bgcolor: alpha(theme.palette.primary.main, 0.12),
@@ -174,7 +174,7 @@ export default function TenantVnetDetailPanel({ selectionId }: Props) {
         }}>
           <i className="ri-git-branch-line" style={{ fontSize: 20, color: theme.palette.primary.main }} />
         </Box>
-        <Typography variant="h6" fontWeight={700} sx={{ lineHeight: 1.2, flex: 1, minWidth: 0 }}>
+        <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.2, flex: 1, minWidth: 0 }}>
           {vnet.displayName}
           {sn && <span style={{ marginLeft: 12 }}>{sn.cidr}</span>}
         </Typography>
@@ -206,8 +206,8 @@ export default function TenantVnetDetailPanel({ selectionId }: Props) {
       {sn && (
         <Card variant="outlined" sx={{ borderRadius: 2 }}>
           <CardContent sx={{ pb: '12px !important' }}>
-            <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1.25 }}>
-              <Typography variant="subtitle2" fontWeight={700} sx={{ flexShrink: 0 }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.25 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700, flexShrink: 0 }}>
                 {t('myVdc.ipamAllocationsTitle')}
               </Typography>
               {ipam && (
@@ -224,7 +224,7 @@ export default function TenantVnetDetailPanel({ selectionId }: Props) {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t('myVdc.ipamSearchPlaceholder')}
-                InputProps={{
+                slotProps={{ input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <i className="ri-search-line" style={{ fontSize: 14, opacity: 0.55 }} />
@@ -237,7 +237,7 @@ export default function TenantVnetDetailPanel({ selectionId }: Props) {
                       </IconButton>
                     </InputAdornment>
                   ) : undefined,
-                }}
+                } }}
                 sx={{ width: 220 }}
               />
             </Stack>
@@ -247,7 +247,7 @@ export default function TenantVnetDetailPanel({ selectionId }: Props) {
                 <CircularProgress size={20} />
               </Box>
             ) : !ipam ? (
-              <Stack alignItems="center" sx={{ py: 3, opacity: 0.55, gap: 0.5 }}>
+              <Stack sx={{ alignItems: 'center', py: 3, opacity: 0.55, gap: 0.5 }}>
                 <i className="ri-error-warning-line" style={{ fontSize: 24 }} />
                 <Typography variant="body2">{t('myVdc.ipamLoadFailed')}</Typography>
               </Stack>
@@ -276,12 +276,12 @@ export default function TenantVnetDetailPanel({ selectionId }: Props) {
                 </Box>
 
                 {ipam.allocations.length === 0 ? (
-                  <Stack alignItems="center" sx={{ py: 2.5, opacity: 0.55, gap: 0.5 }}>
+                  <Stack sx={{ alignItems: 'center', py: 2.5, opacity: 0.55, gap: 0.5 }}>
                     <i className="ri-inbox-line" style={{ fontSize: 22 }} />
                     <Typography variant="body2">{t('myVdc.ipamEmpty')}</Typography>
                   </Stack>
                 ) : filteredAllocations.length === 0 ? (
-                  <Stack alignItems="center" sx={{ py: 2.5, opacity: 0.55, gap: 0.5 }}>
+                  <Stack sx={{ alignItems: 'center', py: 2.5, opacity: 0.55, gap: 0.5 }}>
                     <i className="ri-search-eye-line" style={{ fontSize: 22 }} />
                     <Typography variant="body2">{t('common.noResults')}</Typography>
                   </Stack>
@@ -304,7 +304,7 @@ export default function TenantVnetDetailPanel({ selectionId }: Props) {
                           return (
                             <TableRow key={a.id} sx={{ '&:last-child td': { border: 0 } }}>
                               <TableCell sx={{ fontSize: 12, py: 0.75 }}>
-                                <Stack direction="row" alignItems="center" spacing={1}>
+                                <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
                                   {/* Reuse the inventory tree's StatusIcon so the
                                       pastille colours, icon families (qemu vs
                                       lxc, template, lock…) and sizes match

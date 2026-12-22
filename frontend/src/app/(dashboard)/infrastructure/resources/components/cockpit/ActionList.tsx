@@ -58,7 +58,7 @@ export default function ActionList({ items, onOpen }: { items: ActionItem[]; onO
               const { color, icon } = SEVERITY[item.severity]
 
               return (
-                <Stack key={item.id} direction="row" alignItems="center" spacing={1.5} sx={{ py: 0.75, borderBottom: '1px solid', borderColor: 'divider', '&:last-of-type': { borderBottom: 0 } }}>
+                <Stack key={item.id} direction="row" spacing={1.5} sx={{ alignItems: 'center', py: 0.75, borderBottom: '1px solid', borderColor: 'divider', '&:last-of-type': { borderBottom: 0 } }}>
                   <Box sx={{ width: 24, height: 24, borderRadius: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: alpha(color, 0.12), color, flexShrink: 0 }}>
                     <i className={icon} style={{ fontSize: 14 }} />
                   </Box>

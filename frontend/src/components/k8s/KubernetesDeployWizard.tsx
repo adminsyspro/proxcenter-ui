@@ -673,9 +673,9 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
                     )}
                     <Typography variant="body2" sx={{ flexShrink: 0 }}>{b.displayName || b.iface}</Typography>
                     {b.comments && (
-                      <Typography variant="caption" color="text.secondary" noWrap title={b.comments} sx={{ minWidth: 0 }}>{b.comments}</Typography>
+                      <Typography variant="caption" noWrap title={b.comments} sx={{ color: 'text.secondary', minWidth: 0 }}>{b.comments}</Typography>
                     )}
-                    <Typography variant="caption" color={b.isolated ? 'warning.main' : 'text.secondary'} sx={{ ml: 'auto', flexShrink: 0 }}>
+                    <Typography variant="caption" sx={{ color: b.isolated ? 'warning.main' : 'text.secondary', ml: 'auto', flexShrink: 0 }}>
                       {b.isolated ? t('kubernetes.provision.target.bridgeIsolated') : b.network}
                     </Typography>
                   </Box>
@@ -1135,7 +1135,7 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
               slotProps={{ inputLabel: { shrink: true } }}
             />
           </Box>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1, px: 1.75 }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 1, px: 1.75 }}>
             {t('kubernetes.provision.network.cidrHelp')}
           </Typography>
         </Box>
@@ -1283,7 +1283,7 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
           </Typography>
           {rows.map(([label, value]) => (
             <Box key={label} sx={{ display: 'flex', gap: 2, py: 0.4, borderBottom: '1px solid', borderColor: 'divider' }}>
-              <Typography variant="body2" color="text.secondary" sx={{ width: 220, flexShrink: 0 }}>{label}</Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary', width: 220, flexShrink: 0 }}>{label}</Typography>
               <Typography variant="body2" noWrap title={value} sx={{ minWidth: 0 }}>{value}</Typography>
             </Box>
           ))}
@@ -1296,9 +1296,9 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
           {nodes.map(n => (
             <Box key={n.name} sx={{ display: 'flex', gap: 2, py: 0.4, borderBottom: '1px solid', borderColor: 'divider' }}>
               <Typography variant="body2" sx={{ width: 220, flexShrink: 0 }} noWrap title={n.name}>{n.name}</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ width: 140 }}>{n.ip}</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ width: 110 }}>VMID {n.vmid}</Typography>
-              <Typography variant="body2" color="text.secondary" noWrap>{n.pveNode}</Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary', width: 140 }}>{n.ip}</Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary', width: 110 }}>VMID {n.vmid}</Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap>{n.pveNode}</Typography>
             </Box>
           ))}
         </Box>

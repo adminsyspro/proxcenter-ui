@@ -146,7 +146,7 @@ export function InstallBrickDialog({ open, brick, clusterId, connectionId, defau
   } else if (brick === 'kyverno') {
     fields = (
       <>
-        <Typography variant="body2" color="text.secondary">{t('dialog.kyvernoIntro')}</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('dialog.kyvernoIntro')}</Typography>
         <TextField select size="small" fullWidth label={t('dialog.replicas')} value={replicas} onChange={e => setReplicas(Number(e.target.value) === 3 ? 3 : 1)} sx={SMALL_SELECT_SX} helperText={t('dialog.replicasHelp')}>
           <MenuItem value={1}>1</MenuItem>
           <MenuItem value={3}>3</MenuItem>
@@ -156,7 +156,7 @@ export function InstallBrickDialog({ open, brick, clusterId, connectionId, defau
           error={mirrorInvalid} helperText={t(mirrorInvalid ? 'dialog.mirrorInvalid' : 'dialog.mirrorHelp')}
         />
         <Box>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>{t('dialog.images')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>{t('dialog.images')}</Typography>
           <CommandsBlock commands={kyvernoImages(mirror.trim() && !mirrorInvalid ? mirror.trim() : undefined)} />
         </Box>
         <Autocomplete
@@ -189,7 +189,7 @@ export function InstallBrickDialog({ open, brick, clusterId, connectionId, defau
         >
           {options.map(o => <MenuItem key={o.storage} value={o.storage}>{o.storage}</MenuItem>)}
         </TextField>
-        {localPicked && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('dialog.localNote')}</Typography>}
+        {localPicked && <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.localNote')}</Typography>}
         <TextField select size="small" fullWidth label={t('dialog.defaultStorage')} value={def} onChange={e => setDef(e.target.value)} sx={SMALL_SELECT_SX}>
           <MenuItem value="">{t('dialog.none')}</MenuItem>
           {storages.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}
@@ -199,7 +199,7 @@ export function InstallBrickDialog({ open, brick, clusterId, connectionId, defau
         )}
         {(failure?.error === 'pve_rights' || failure?.error === 'pve_error') && (
           <>
-            {!!failure.partial?.length && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('dialog.partial', { items: failure.partial.join(', ') })}</Typography>}
+            {!!failure.partial?.length && <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.partial', { items: failure.partial.join(', ') })}</Typography>}
             <Typography variant="body2">{t('dialog.commands')}</Typography>
             <CommandsBlock commands={failure.commands ?? []} />
             <FormControlLabel control={<Checkbox size="small" checked={pasted} onChange={e => setPasted(e.target.checked)} />} label={t('dialog.usePasted')} />

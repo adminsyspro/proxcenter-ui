@@ -106,7 +106,7 @@ export default function BackupDetailDialog({
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth='lg' fullScreen={fullScreen}
-      PaperProps={{ sx: { height: fullScreen ? '100%' : '85vh' } }} aria-labelledby='backup-detail-title'>
+      slotProps={{ paper: { sx: { height: fullScreen ? '100%' : '85vh' } } }} aria-labelledby='backup-detail-title'>
       <Box sx={{ px: 3, pt: 2, borderBottom: 1, borderColor: 'divider' }}>
         <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>

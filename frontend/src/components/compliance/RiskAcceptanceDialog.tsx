@@ -62,8 +62,8 @@ export default function RiskAcceptanceDialog({ connectionId, acceptancesUrl, che
       <DialogTitle>{revoking ? t('revokeTitle') : t('acceptTitle')}</DialogTitle>
       <DialogContent>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 0.5 }}>
-          <Typography variant="body2" fontWeight={600}>{check?.name}</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>{check?.name}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             {revoking ? t('revokeIntro') : t('acceptIntro')}
           </Typography>
           {!revoking && (

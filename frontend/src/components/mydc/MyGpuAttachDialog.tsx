@@ -99,8 +99,8 @@ export default function MyGpuAttachDialog({ vdcId, entries, onClose, onDone }: P
       </AppDialogTitle>
       <DialogContent>
         <Stack spacing={1.5} sx={{ mt: 1 }}>
-          <Stack direction="row" alignItems="center" spacing={1.5}>
-            <Typography variant="body2" color="text.secondary" noWrap sx={{ width: LABEL_WIDTH, flexShrink: 0 }}>
+          <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1.5}>
+            <Typography variant="body2" noWrap sx={{ color: 'text.secondary', width: LABEL_WIDTH, flexShrink: 0 }}>
               {t('myVdc.gpu.attachVm')}
             </Typography>
             <Select
@@ -124,8 +124,8 @@ export default function MyGpuAttachDialog({ vdcId, entries, onClose, onDone }: P
             </Select>
           </Stack>
 
-          <Stack direction="row" alignItems="center" spacing={1.5}>
-            <Typography variant="body2" color="text.secondary" noWrap sx={{ width: LABEL_WIDTH, flexShrink: 0 }}>
+          <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1.5}>
+            <Typography variant="body2" noWrap sx={{ color: 'text.secondary', width: LABEL_WIDTH, flexShrink: 0 }}>
               {t('myVdc.gpu.attachEntry')}
             </Typography>
             <Select

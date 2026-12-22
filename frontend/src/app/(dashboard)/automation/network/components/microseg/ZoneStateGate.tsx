@@ -24,10 +24,10 @@ export default function ZoneStateGate({ pending, count, onViewPlan, discard }: P
   return (
     <>
       {/* These lines are the reason of the refusal: they wrap rather than hide behind an ellipsis. */}
-      <Typography color='text.secondary'>{t('policy.state.immediate')}</Typography>
+      <Typography sx={{ color: 'text.secondary' }}>{t('policy.state.immediate')}</Typography>
       {pending && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flexWrap: 'wrap' }}>
-          <Typography color='warning.main' sx={{ flex: '1 1 240px', minWidth: 0 }}>
+          <Typography sx={{ color: 'warning.main', flex: '1 1 240px', minWidth: 0 }}>
             {count ? t('policy.state.pendingFirst', { count }) : t('policy.state.pendingFirstNoCount')}
           </Typography>
           {discard}

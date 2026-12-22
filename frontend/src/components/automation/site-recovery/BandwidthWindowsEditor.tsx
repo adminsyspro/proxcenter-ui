@@ -139,7 +139,7 @@ export default function BandwidthWindowsEditor({ value, onChange, staticRateMbps
                     onChange={rate_limit_mbps => updateAt(idx, { rate_limit_mbps })}
                     fallback={0}
                     min={0}
-                    InputProps={{ endAdornment: <Typography variant='caption' sx={{ color: 'text.secondary' }}>Mbps</Typography> }}
+                    slotProps={{ input: { endAdornment: <Typography variant='caption' sx={{ color: 'text.secondary' }}>Mbps</Typography> } }}
                     fullWidth
                   />
                 </Box>

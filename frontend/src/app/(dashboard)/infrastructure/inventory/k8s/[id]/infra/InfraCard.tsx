@@ -129,7 +129,7 @@ export function InfraCard({ clusterId, canManage = false }: { clusterId: string;
 
   return (
     <Panel title={t('title')}>
-      {info.detectionError && <Typography variant="body2" color="text.secondary">{t('unreachable')}</Typography>}
+      {info.detectionError && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('unreachable')}</Typography>}
       {BRICKS.map(brick => {
         const row = info.bricks.find(b => b.brick === brick)
         const status = statusOf(row, info.detection?.[brick])
@@ -147,41 +147,41 @@ export function InfraCard({ clusterId, canManage = false }: { clusterId: string;
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>{nameOf(brick)}</Typography>
                 <Chip size="small" variant="outlined" label={t(`status.${status}`)} color={status === 'failed' ? 'error' : 'default'} />
                 {(status === 'installing' || status === 'uninstalling') && <K8sSpinner size={14} />}
-                {row?.version && <Typography variant="caption" color="text.secondary">{t('version', { version: row.version })}</Typography>}
-                {newer && <Typography variant="caption" color="text.secondary">{t('newer', { version: newer })}</Typography>}
+                {row?.version && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('version', { version: row.version })}</Typography>}
+                {newer && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('newer', { version: newer })}</Typography>}
               </Box>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t(`desc.${brick}`)}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{t(`desc.${brick}`)}</Typography>
               {row?.status === 'failed' && row.error && (
-                <Typography variant="caption" color="error.main" sx={{ display: 'block' }}>
+                <Typography variant="caption" sx={{ color: 'error.main', display: 'block' }}>
                   {t(`error.${KNOWN_ERRORS.has(row.error) ? row.error : 'generic'}`, { missing: '', nodes: info.eligibility.unlinked.join(', '), lb: '', address: '', detail: '', storages: '' })}
                 </Typography>
               )}
               {lbBlocked && (
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                   {t(`error.${lbBlocked.code}`, { missing: '', nodes: '', lb: lbBlocked.lb, address: '', detail: '', storages: '' })}
                 </Typography>
               )}
               {brick === 'kyverno' && info.detection?.gatekeeper && (
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('gatekeeper')}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{t('gatekeeper')}</Typography>
               )}
               {brick === 'kyverno' && status === 'foreign' && (
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('kyvernoForeign')}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{t('kyvernoForeign')}</Typography>
               )}
               {brick === 'csi' && (vdcBlocked ? (
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('vdcCsi')}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{t('vdcCsi')}</Typography>
               ) : (
                 <>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('load')} {t('tokenLimit')}</Typography>
-                  {info.eligibility.unlinked.length > 0 && <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>{t('unlinked', { nodes: info.eligibility.unlinked.join(', ') })}</Typography>}
-                  {info.eligibility.severalConnections && <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>{t('severalConnections')}</Typography>}
-                  {info.identity && !info.identity.managed && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('manual', { user: info.identity.pveUser })}</Typography>}
-                  {info.drift?.acl && <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>{t('drift')}</Typography>}
-                  {info.drift?.labels && <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>{t('driftLabels')}</Typography>}
-                  {synced && !info.drift?.acl && !info.drift?.labels && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('synced')}</Typography>}
-                  {syncResult?.unresolved && <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>{t('syncUnresolved', { nodes: syncResult.unresolved.join(', ') })}</Typography>}
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{t('load')} {t('tokenLimit')}</Typography>
+                  {info.eligibility.unlinked.length > 0 && <Typography variant="caption" sx={{ color: 'warning.main', display: 'block' }}>{t('unlinked', { nodes: info.eligibility.unlinked.join(', ') })}</Typography>}
+                  {info.eligibility.severalConnections && <Typography variant="caption" sx={{ color: 'warning.main', display: 'block' }}>{t('severalConnections')}</Typography>}
+                  {info.identity && !info.identity.managed && <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{t('manual', { user: info.identity.pveUser })}</Typography>}
+                  {info.drift?.acl && <Typography variant="caption" sx={{ color: 'warning.main', display: 'block' }}>{t('drift')}</Typography>}
+                  {info.drift?.labels && <Typography variant="caption" sx={{ color: 'warning.main', display: 'block' }}>{t('driftLabels')}</Typography>}
+                  {synced && !info.drift?.acl && !info.drift?.labels && <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{t('synced')}</Typography>}
+                  {syncResult?.unresolved && <Typography variant="caption" sx={{ color: 'warning.main', display: 'block' }}>{t('syncUnresolved', { nodes: syncResult.unresolved.join(', ') })}</Typography>}
                   {syncResult?.commands && (
                     <Box sx={{ mt: 1 }}>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>{t('syncCommands')}</Typography>
+                      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>{t('syncCommands')}</Typography>
                       <CommandsBlock commands={syncResult.commands} />
                     </Box>
                   )}
@@ -239,7 +239,7 @@ export function InfraCard({ clusterId, canManage = false }: { clusterId: string;
                   <Typography key={v.pv} variant="body2" sx={{ display: 'flex', gap: 1 }}>
                     <Box component="i" className="ri-database-2-line" sx={{ color: 'text.secondary' }} />
                     {`${v.namespace}/${v.claim}`}
-                    <Typography component="span" variant="caption" color="text.secondary">{`${v.size} · ${v.storage}`}</Typography>
+                    <Typography component="span" variant="caption" sx={{ color: 'text.secondary' }}>{`${v.size} · ${v.storage}`}</Typography>
                   </Typography>
                 ))}
               </>

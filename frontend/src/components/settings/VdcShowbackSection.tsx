@@ -174,10 +174,10 @@ function ShowbackReport({ refreshKey }: { refreshKey: number }) {
       <CardContent>
         <Box sx={{ mb: 2 }}>
           <Typography variant="h6">{t('title')}</Typography>
-          <Typography variant="body2" color="text.secondary">{t('subtitle')}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('subtitle')}</Typography>
         </Box>
 
-        <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 2, flexWrap: 'wrap', rowGap: 1 }}>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 2, flexWrap: 'wrap', rowGap: 1 }}>
           <FormControl size="small" sx={{ minWidth: 160 }}>
             <InputLabel id="showback-month">{t('month')}</InputLabel>
             <Select labelId="showback-month" label={t('month')} value={month} onChange={e => { setReport(null); setMonth(e.target.value) }} sx={SMALL_SELECT_SX}>
@@ -200,7 +200,7 @@ function ShowbackReport({ refreshKey }: { refreshKey: number }) {
         )}
 
         {!report && !error ? <LinearProgress /> : null}
-        {report && rows.length === 0 && <Typography variant="body2" color="text.secondary">{t('empty')}</Typography>}
+        {report && rows.length === 0 && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('empty')}</Typography>}
         {report && rows.length > 0 && (
           <>
             <Table size="small">
@@ -216,7 +216,7 @@ function ShowbackReport({ refreshKey }: { refreshKey: number }) {
                 {rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(r => (
                   <TableRow key={r.vdcId} hover>
                     <TableCell>
-                      <Stack direction="row" spacing={1} alignItems="center">
+                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                         <i className="ri-cloud-line" style={{ fontSize: 16, opacity: 0.7 }} />
                         <span>{r.vdcName}</span>
                       </Stack>
@@ -244,7 +244,7 @@ function ShowbackReport({ refreshKey }: { refreshKey: number }) {
             )}
           </>
         )}
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2 }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 2 }}>
           {t('apiHint')}
         </Typography>
       </CardContent>
@@ -335,7 +335,7 @@ function ShowbackGrid({ onSaved }: { onSaved: () => void }) {
       <CardContent>
         <Box sx={{ mb: 2 }}>
           <Typography variant="h6">{t('gridTitle')}</Typography>
-          <Typography variant="body2" color="text.secondary">{t('gridSubtitle')}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('gridSubtitle')}</Typography>
         </Box>
         {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
         {saved && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setSaved(false)}>{t('saved')}</Alert>}
@@ -364,14 +364,14 @@ function ShowbackGrid({ onSaved }: { onSaved: () => void }) {
               <Stack direction="row" spacing={1.5}>
                 <RateFields value={form.rates} onChange={rates => update({ rates })} />
               </Stack>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('ratesHelp')}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>{t('ratesHelp')}</Typography>
             </Box>
 
             <Box>
               <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('storageRates')}</Typography>
               <Stack spacing={1.5}>
                 {form.storageRates.map((r, i) => (
-                  <Stack key={i} direction="row" spacing={1.5} alignItems="center">
+                  <Stack key={i} direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                     <FormControl size="small" sx={{ flex: 1 }}>
                       <InputLabel id={`showback-storage-${i}`}>{t('storage')}</InputLabel>
                       <Select
@@ -404,7 +404,7 @@ function ShowbackGrid({ onSaved }: { onSaved: () => void }) {
               <Button size="small" sx={{ mt: 1 }} startIcon={<i className="ri-add-line" />} disabled={storages.length === 0} onClick={() => update({ storageRates: [...form.storageRates, { storageId: '', gibMonth: '' }] })}>
                 {t('addStorageRate')}
               </Button>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('storageRatesHelp')}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>{t('storageRatesHelp')}</Typography>
             </Box>
 
             <Box>
@@ -414,7 +414,7 @@ function ShowbackGrid({ onSaved }: { onSaved: () => void }) {
                   const i = shownVdcPage * PAGE_SIZE + k
                   const set = (patch: Partial<Form['vdcRates'][number]>) => update({ vdcRates: form.vdcRates.map((x, j) => (j === i ? { ...x, ...patch } : x)) })
                   return (
-                    <Stack key={i} direction="row" spacing={1.5} alignItems="center">
+                    <Stack key={i} direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                       <FormControl size="small" sx={{ flex: 1.5, minWidth: 180 }}>
                         <InputLabel id={`showback-vdc-${i}`}>{t('vdc')}</InputLabel>
                         <Select labelId={`showback-vdc-${i}`} label={t('vdc')} value={r.vdcId} onChange={e => set({ vdcId: e.target.value })} sx={SMALL_SELECT_SX}>
@@ -444,7 +444,7 @@ function ShowbackGrid({ onSaved }: { onSaved: () => void }) {
               <Button size="small" sx={{ mt: 1 }} startIcon={<i className="ri-add-line" />} onClick={() => { setVdcPage(Math.floor(form.vdcRates.length / PAGE_SIZE)); update({ vdcRates: [...form.vdcRates, { vdcId: '', ...emptyRates }] }) }}>
                 {t('addVdcRate')}
               </Button>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('vdcRatesHelp')}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>{t('vdcRatesHelp')}</Typography>
             </Box>
 
             <Box>

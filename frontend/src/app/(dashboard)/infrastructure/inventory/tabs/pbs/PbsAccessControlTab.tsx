@@ -249,7 +249,7 @@ export default function PbsAccessControlTab({ pbsId }: PbsAccessControlTabProps)
           flexWrap: 'wrap',
         }}
       >
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Button
             variant="outlined"
             size="small"

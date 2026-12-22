@@ -286,7 +286,7 @@ export default function LdapConfigTab() {
             }
             label={
               <Box>
-                <Typography variant='body1' fontWeight={600}>
+                <Typography variant='body1' sx={{ fontWeight: 600 }}>
                   {t('ldap.enableLdap')}
                 </Typography>
                 <Typography variant='body2' sx={{ opacity: 0.6 }}>
@@ -301,7 +301,7 @@ export default function LdapConfigTab() {
       {/* Configuration Serveur */}
       <Card variant='outlined'>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-server-line' style={{ color: '#3b82f6' }} />
             {t('ldap.serverSection')}
           </Typography>
@@ -337,7 +337,7 @@ export default function LdapConfigTab() {
               disabled={!config.enabled}
               placeholder={hasBindPassword ? '••••••••' : t('ldap.bindPasswordPlaceholder')}
               helperText={hasBindPassword ? t('ldap.bindPasswordKeep') : ''}
-              InputProps={{
+              slotProps={{ input: {
                 endAdornment: (
                   <InputAdornment position='end'>
                     <IconButton size='small' onClick={() => setShowPassword(!showPassword)}>
@@ -345,7 +345,7 @@ export default function LdapConfigTab() {
                     </IconButton>
                   </InputAdornment>
                 ),
-              }}
+              } }}
             />
           </Box>
 
@@ -398,7 +398,7 @@ export default function LdapConfigTab() {
       {/* Configuration Recherche */}
       <Card variant='outlined'>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-search-line' style={{ color: '#10b981' }} />
             {t('ldap.userSearchSection')}
           </Typography>
@@ -441,7 +441,7 @@ export default function LdapConfigTab() {
       {/* Group → Role Mapping */}
       <Card variant='outlined'>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-team-line' style={{ color: '#8b5cf6' }} />
             {t('ldap.groupMappingSection')}
           </Typography>
@@ -479,7 +479,7 @@ export default function LdapConfigTab() {
 
           <Divider sx={{ mb: 2 }} />
 
-          <Typography variant='body2' fontWeight={600} sx={{ mb: 1.5 }}>
+          <Typography variant='body2' sx={{ fontWeight: 600, mb: 1.5 }}>
             {t('ldap.groupMapping')}
           </Typography>
           <Typography variant='body2' sx={{ opacity: 0.6, mb: 2 }}>
@@ -549,7 +549,7 @@ export default function LdapConfigTab() {
 
           <Divider sx={{ my: 2 }} />
 
-          <Typography variant='body2' fontWeight={600} sx={{ mb: 1 }}>
+          <Typography variant='body2' sx={{ fontWeight: 600, mb: 1 }}>
             {t('ldap.accessRestriction')}
           </Typography>
           <Typography variant='body2' sx={{ opacity: 0.6, mb: 2 }}>
@@ -628,7 +628,7 @@ export default function LdapConfigTab() {
       {/* Aide Active Directory */}
       <Card variant='outlined' sx={{ bgcolor: 'action.hover' }}>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-windows-line' style={{ color: '#0078d4' }} />
             {t('ldap.adConfigSection')}
           </Typography>

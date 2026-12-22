@@ -49,7 +49,7 @@ export default function AuditActorCell({ row }: { row: AuditActorRow }) {
 
   if (row.api_token_id) {
     return (
-      <Stack direction='row' alignItems='center' spacing={1} sx={{ minWidth: 0 }}>
+      <Stack direction='row' spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
         <i className={isServiceAccountRow(row) ? 'ri-robot-2-line' : 'ri-key-2-line'} />
         <Typography variant='body2' noWrap sx={{ opacity: row.api_token_name ? 1 : 0.5 }}>{text}</Typography>
       </Stack>

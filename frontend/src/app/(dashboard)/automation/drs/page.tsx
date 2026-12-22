@@ -643,7 +643,7 @@ return 'neutral'
               <Typography sx={{ fontWeight: 700, fontSize: '0.875rem', lineHeight: 1.2, color: `${healthColor}.main`, fontVariantNumeric: 'tabular-nums' }}>
                 {healthScore}
               </Typography>
-              <Typography variant="caption" fontWeight={600} color={`${healthColor}.main`} noWrap sx={{ display: { xs: 'none', md: 'block' } }}>
+              <Typography variant="caption" noWrap sx={{ fontWeight: 600, color: `${healthColor}.main`, display: { xs: 'none', md: 'block' } }}>
                 {healthLabel}
               </Typography>
             </Box>
@@ -988,7 +988,7 @@ const RecommendationRow = React.memo(({
       </Typography>
 
       {/* Priority & Score */}
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ ml: 'auto', flexShrink: 0 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', ml: 'auto', flexShrink: 0 }}>
         {rec.maintenance_evacuation && (
           <Chip label={t('drsPage.evacuation')} size="small" color="warning" variant="outlined" sx={{ height: 22, fontSize: '0.7rem' }} />
         )}
@@ -2084,7 +2084,7 @@ return next
           borderBottom: 1,
           borderColor: 'divider',
           '& .MuiTab-root': { textTransform: 'none', fontSize: 13, minHeight: 48 },
-          '& .MuiTab-iconWrapper': { fontSize: 18, mr: 1 }
+          '& .MuiTab-icon': { fontSize: 18, mr: 1 }
         }}
       >
         <Tab icon={<i className="ri-bar-chart-2-line" />} iconPosition="start" label={t('drsPage.clustersTab')} />
@@ -2135,18 +2135,18 @@ return next
               {/* Top: Title + badges + stats */}
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 2 }}>
                 <Box sx={{ minWidth: 0 }}>
-                  <Stack direction="row" alignItems="center" gap={1.5} flexWrap="wrap">
-                    <Typography variant="h6" fontWeight={600} noWrap>{t('drsPage.drsHealth')}</Typography>
+                  <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+                    <Typography variant="h6" sx={{ fontWeight: 600 }} noWrap>{t('drsPage.drsHealth')}</Typography>
                     {globalStats.recommendations > 0 && (
                       <Stack
                         direction="row"
-                        alignItems="center"
                         spacing={0.5}
                         component="button"
                         type="button"
                         title={t('drsPage.showRecommendations')}
                         onClick={() => showClusterRecommendations()}
                         sx={{
+                          alignItems: 'center',
                           bgcolor: alpha(theme.palette.warning.main, 0.1),
                           px: 1,
                           py: 0.25,
@@ -2159,21 +2159,21 @@ return next
                         }}
                       >
                         <i className="ri-alarm-warning-line" style={{ fontSize: 13, color: theme.palette.warning.main }} />
-                        <Typography variant="caption" fontWeight={600} sx={{ color: 'warning.main', fontSize: 11 }}>
+                        <Typography variant="caption" sx={{ fontWeight: 600, color: 'warning.main', fontSize: 11 }}>
                           {t('drsPage.recShort', { count: globalStats.recommendations })}
                         </Typography>
                       </Stack>
                     )}
                     {globalStats.migrations > 0 && (
-                      <Stack direction="row" alignItems="center" spacing={0.5} sx={{ bgcolor: alpha(theme.palette.info.main, 0.1), px: 1, py: 0.25, borderRadius: 1 }}>
+                      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', bgcolor: alpha(theme.palette.info.main, 0.1), px: 1, py: 0.25, borderRadius: 1 }}>
                         <i className="ri-swap-box-line" style={{ fontSize: 13, color: theme.palette.info.main }} />
-                        <Typography variant="caption" fontWeight={600} sx={{ color: 'info.main', fontSize: 11 }}>
+                        <Typography variant="caption" sx={{ fontWeight: 600, color: 'info.main', fontSize: 11 }}>
                           {t('drsPage.migShort', { count: globalStats.migrations })}
                         </Typography>
                       </Stack>
                     )}
                   </Stack>
-                  <Stack direction="row" flexWrap="wrap" gap={1.5} sx={{ mt: 0.5 }}>
+                  <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1.5, mt: 0.5 }}>
                     <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                       <i className="ri-server-line" style={{ fontSize: 13, marginRight: 4, verticalAlign: 'middle' }} />
                       {globalStats.clusters} {t('drsPage.clustersLabel')}
@@ -2188,18 +2188,18 @@ return next
                     </Typography>
                   </Stack>
                 </Box>
-                <Stack direction="row" alignItems="center" spacing={2}>
+                <Stack direction="row" sx={{ alignItems: 'center' }} spacing={2}>
                   <Stack spacing={0.75} sx={{ width: 200 }}>
                     {clusters.slice(0, 4).map((c, i) => {
                       const avgRam = c.metrics?.summary?.avg_memory_usage ?? 0
                       return (
                         <Tooltip key={c.id} title={`${c.name} · ${t('drsPage.clusterAverage')} RAM ${avgRam.toFixed(1)}%`} arrow placement="left">
-                          <Stack direction="row" alignItems="center" spacing={0.75}>
+                          <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}>
                             <Typography variant="caption" sx={{ width: 84, flexShrink: 0, color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</Typography>
                             <Box sx={{ flex: 1, height: 6, borderRadius: 3, bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)', overflow: 'hidden' }}>
                               <Box sx={{ width: `${Math.min(100, avgRam)}%`, height: '100%', bgcolor: lineColors[i % lineColors.length], borderRadius: 3 }} />
                             </Box>
-                            <Typography variant="caption" fontWeight={600} sx={{ minWidth: 32, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{avgRam.toFixed(0)}%</Typography>
+                            <Typography variant="caption" sx={{ fontWeight: 600, minWidth: 32, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{avgRam.toFixed(0)}%</Typography>
                           </Stack>
                         </Tooltip>
                       )
@@ -2246,7 +2246,7 @@ return next
                         <Box sx={{ fontWeight: 600 }}>{t('drsPage.scoreFormula')}</Box>
                       </Box>
                     ) : ''} arrow placement="right">
-                      <Stack alignItems="center" spacing={0.5} sx={{ cursor: 'help' }}>
+                      <Stack spacing={0.5} sx={{ alignItems: 'center', cursor: 'help' }}>
                         <Box sx={{ position: 'relative', width: 80, height: 80, flexShrink: 0 }}>
                           <svg aria-hidden="true" viewBox="0 0 36 36" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
                             <circle cx="18" cy="18" r="14" fill="none" stroke={theme.palette.divider} strokeWidth="2.5" opacity={0.3} />
@@ -2266,7 +2266,7 @@ return next
 
                 {/* Bar chart */}
                 <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="caption" fontWeight={600} sx={{ color: 'text.secondary', mb: 1, display: 'block' }}>
+                  <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary', mb: 1, display: 'block' }}>
                     {t('drsPage.cpuRamPerNode')}
                   </Typography>
                   {nodeBarData.length > 0 ? (
@@ -2314,7 +2314,7 @@ return next
                                 const avg = clusterAverages[d.clusterIdx]
                                 return (
                                   <Box sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, px: 1.5, py: 1, fontSize: 11, color: 'text.primary' }}>
-                                    <Stack direction="row" alignItems="center" spacing={0.5} sx={{ mb: 0.5 }}>
+                                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', mb: 0.5 }}>
                                       <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={14} height={14} style={{ opacity: 0.8 }} />
                                       <span style={{ fontWeight: 600 }}>{d.name}</span>
                                       <span style={{ color: theme.palette.text.secondary }}>· {d.clusterName}</span>
@@ -2348,18 +2348,18 @@ return next
                           </BarChart>
                         </ChartContainer>
                       </Box>
-                      <Stack direction="row" columnGap={2} rowGap={0.5} justifyContent="center" flexWrap="wrap" sx={{ mt: 1 }}>
+                      <Stack direction="row" sx={{ columnGap: 2, rowGap: 0.5, justifyContent: 'center', flexWrap: 'wrap', mt: 1 }}>
                         {clusters.length > 1 && clusters.map((c, i) => (
-                          <Stack key={c.id} direction="row" alignItems="center" spacing={0.5}>
+                          <Stack key={c.id} direction="row" sx={{ alignItems: 'center' }} spacing={0.5}>
                             <Box sx={{ width: 10, height: 10, bgcolor: lineColors[i % lineColors.length], borderRadius: 0.5 }} />
                             <Typography variant="caption" sx={{ color: 'text.secondary' }}>{c.name}</Typography>
                           </Stack>
                         ))}
-                        <Stack direction="row" alignItems="center" spacing={0.5}>
+                        <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.5}>
                           <Box sx={{ width: 10, height: 10, bgcolor: 'text.secondary', opacity: 0.4, borderRadius: 0.5 }} />
                           <Typography variant="caption" sx={{ color: 'text.secondary' }}>CPU</Typography>
                         </Stack>
-                        <Stack direction="row" alignItems="center" spacing={0.5}>
+                        <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.5}>
                           <Box sx={{ width: 10, height: 10, bgcolor: 'text.secondary', borderRadius: 0.5 }} />
                           <Typography variant="caption" sx={{ color: 'text.secondary' }}>RAM</Typography>
                         </Stack>
@@ -2482,7 +2482,7 @@ return next
                       <Box key={clusterId} id={`drs-recs-${clusterId}`} sx={{ scrollMarginTop: 80 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                           <i className="ri-server-line" style={{ fontSize: 14, color: theme.palette.text.secondary }} />
-                          <Typography variant="caption" fontWeight={700} sx={{ color: 'text.secondary' }}>
+                          <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary' }}>
                             {connectionNames[clusterId] || clusterId.slice(0, 12)}
                           </Typography>
                           <Chip size="small" label={clusterRecsGroup.length} sx={{ height: 18, fontSize: 10, fontWeight: 700 }} />
@@ -2593,7 +2593,7 @@ return next
         anchor="right"
         open={drawerOpen}
         onClose={handleCloseDrawer}
-        PaperProps={{ sx: { width: { xs: '100%', sm: 420 }, p: 3 } }}
+        slotProps={{ paper: { sx: { width: { xs: '100%', sm: 420 }, p: 3 } } }}
       >
         {selectedRec && (
           <Stack spacing={3}>
@@ -2692,7 +2692,7 @@ return next
 
               return (
                 <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.primary.main, 0.02) }} variant="outlined">
-                  <Typography variant="caption" fontWeight={600} sx={{ display: 'block', mb: 1 }}>
+                  <Typography variant="caption" sx={{ fontWeight: 600, display: 'block', mb: 1 }}>
                     {t('drsPage.clusterBalance')}
                   </Typography>
                   <ChartContainer height={140}>

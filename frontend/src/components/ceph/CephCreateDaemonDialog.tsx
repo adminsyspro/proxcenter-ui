@@ -79,7 +79,7 @@ export default function CephCreateDaemonDialog({
         {t(`cephService.create${kind === 'mon' ? 'Mon' : 'Mgr'}Title`, { node })}
       </AppDialogTitle>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '20px !important' }}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
           {t(kind === 'mon' ? 'cephService.createMonHelp' : 'cephService.createMgrHelp')}
         </Typography>
         {kind === 'mon' && (

@@ -93,7 +93,7 @@ describe('INHERIT_ON_PRIMARY_SX', () => {
   it('overrides a Typography that asks for a colour of its own', () => {
     const { getByText } = renderOnPrimary(
       INHERIT_ON_PRIMARY_SX,
-      <Typography variant='body2' color='text.secondary'>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }}>
         pve1
       </Typography>
     )

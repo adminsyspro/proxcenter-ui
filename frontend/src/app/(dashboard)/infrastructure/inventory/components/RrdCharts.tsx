@@ -32,7 +32,7 @@ function AreaPctChart({
   return (
     <Card variant="outlined" sx={{ width: '100%', borderRadius: 2 }}>
       <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-        <Typography fontWeight={700} fontSize={13} sx={{ mb: 0.5 }}>
+        <Typography sx={{ fontWeight: 700, fontSize: 13, mb: 0.5 }}>
           {title}
         </Typography>
 
@@ -117,7 +117,7 @@ function AreaBpsChart2({
   return (
     <Card variant="outlined" sx={{ width: '100%', borderRadius: 2 }}>
       <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-        <Typography fontWeight={700} fontSize={13} sx={{ mb: 0.5 }}>
+        <Typography sx={{ fontWeight: 700, fontSize: 13, mb: 0.5 }}>
           {title}
         </Typography>
 

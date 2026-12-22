@@ -32,7 +32,7 @@ export function BricksStep({ bricks, onChange, storages, vmDatastore, distro }: 
         <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0 }}>
           <Box>
             <FormControlLabel control={<Checkbox checked={bricks.csi} onChange={e => set({ csi: e.target.checked })} />} label={t('csi')} />
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('csiHelp')}</Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{t('csiHelp')}</Typography>
           </Box>
           {bricks.csi && (
             <>
@@ -66,7 +66,7 @@ export function BricksStep({ bricks, onChange, storages, vmDatastore, distro }: 
         <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0 }}>
           <Box>
             <FormControlLabel control={<Checkbox checked={bricks.metallb} onChange={e => set({ metallb: e.target.checked })} />} label={t('metallb')} />
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('metallbHelp')}</Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{t('metallbHelp')}</Typography>
           </Box>
           {bricks.metallb && (
             <TextField
@@ -83,7 +83,7 @@ export function BricksStep({ bricks, onChange, storages, vmDatastore, distro }: 
         </Stack>
       </Box>
 
-      {k3sParts && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('k3sNote')}</Typography>}
+      {k3sParts && <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{t('k3sNote')}</Typography>}
     </Stack>
   )
 }

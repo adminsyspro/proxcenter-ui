@@ -115,7 +115,7 @@ export function EtcdSnapshotsSection({ clusterId, clusterName, refreshTick = 0 }
   if (!d.supported) {
     return (
       <Section title={t('title')}>
-        <Typography variant='body2' color='text.secondary' data-testid='etcd-unsupported'>{t(`unsupported.${d.reason ?? 'distro'}`, { distro: d.distro })}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }} data-testid='etcd-unsupported'>{t(`unsupported.${d.reason ?? 'distro'}`, { distro: d.distro })}</Typography>
       </Section>
     )
   }
@@ -138,7 +138,7 @@ export function EtcdSnapshotsSection({ clusterId, clusterName, refreshTick = 0 }
   return (
     <Section
       title={t('title')}
-      aside={<Typography variant='body2' color='text.secondary' data-testid='etcd-summary'>{summary}</Typography>}
+      aside={<Typography variant='body2' sx={{ color: 'text.secondary' }} data-testid='etcd-summary'>{summary}</Typography>}
       actions={d.canManage && (
         <>
           <Button size='small' variant='outlined' startIcon={<i className='ri-settings-3-line' />} disabled={d.busy} onClick={() => setSettingsOpen(true)}>{t('settings')}</Button>
@@ -158,7 +158,7 @@ export function EtcdSnapshotsSection({ clusterId, clusterName, refreshTick = 0 }
       {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
       {d.snapshotsError && <Alert severity='warning'>{t('error.list')}{offlineHint}</Alert>}
       {d.s3Error && <Alert severity='warning' data-testid='etcd-s3-error'>{t('error.s3list')}</Alert>}
-      {rows?.length === 0 && <Typography variant='body2' color='text.secondary'>{t('empty')}</Typography>}
+      {rows?.length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('empty')}</Typography>}
       {rows && rows.length > 0 && (
         <Box sx={{ overflowX: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 'var(--proxcenter-card-radius)' }}>
           <Table size='small' data-testid='etcd-snapshots' sx={{ '& td, & th': { px: 1.25 } }}>
@@ -261,8 +261,8 @@ export function EtcdSnapshotsSection({ clusterId, clusterName, refreshTick = 0 }
           </DialogTitle>
           <DialogContent dividers sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 1 }} data-testid='delete-snapshot'>
             <Typography variant='body2' sx={{ fontWeight: 600 }}>{shortName(deleting)}</Typography>
-            <Typography variant='body2' color='text.secondary'>{t(`deleteWhere.${deleting.location}`, { node: deleting.node })}</Typography>
-            <Typography variant='body2' color='text.secondary'>{t('deleteFinal')}</Typography>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t(`deleteWhere.${deleting.location}`, { node: deleting.node })}</Typography>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('deleteFinal')}</Typography>
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setDeleting(null)} disabled={deleteBusy}>{t('cancel')}</Button>

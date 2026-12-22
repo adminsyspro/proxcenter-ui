@@ -39,7 +39,7 @@ export function ReleaseProxmoxBlock({ clusterId, namespace, release, refreshKey 
       </Typography>
       {found.volumes.length > 0 && (
         <>
-          <Typography variant="caption" color="text.secondary">{t('volumes')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('volumes')}</Typography>
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -64,7 +64,7 @@ export function ReleaseProxmoxBlock({ clusterId, namespace, release, refreshKey 
       )}
       {found.addresses.length > 0 && (
         <>
-          <Typography variant="caption" color="text.secondary">{t('addresses')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('addresses')}</Typography>
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -77,7 +77,7 @@ export function ReleaseProxmoxBlock({ clusterId, namespace, release, refreshKey 
               {found.addresses.map(a => (
                 <TableRow key={a.service}>
                   <TableCell>{a.service}</TableCell>
-                  <TableCell>{a.ip ?? <Typography variant="body2" color="text.secondary" component="span">{t('pending')}</Typography>}</TableCell>
+                  <TableCell>{a.ip ?? <Typography variant="body2" sx={{ color: 'text.secondary' }} component="span">{t('pending')}</Typography>}</TableCell>
                   <TableCell>{a.ports}</TableCell>
                 </TableRow>
               ))}

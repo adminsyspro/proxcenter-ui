@@ -130,7 +130,7 @@ function NodeRow({ node, depth, folded, ctx, onToggle, onOsd }: {
         )}
         <Typography component='span' noWrap title={node.name} sx={{ fontSize: 13, fontWeight: isOsd ? 500 : 700, flex: 'none', maxWidth: '24ch' }}>{node.name}</Typography>
         {!isOsd && (
-          <Typography component='span' variant='caption' color='text.secondary' noWrap sx={{ ...TABULAR, flex: '0 1 auto', minWidth: 0 }}>
+          <Typography component='span' variant='caption' noWrap sx={{ color: 'text.secondary', ...TABULAR, flex: '0 1 auto', minWidth: 0 }}>
             {t('crush.tree.meta', { type: domain(node.type, 1), count: node.osdTotal })}
           </Typography>
         )}
@@ -259,7 +259,7 @@ export default function CrushTab({ conn, live, inventory, url, ratios, osdFlags 
 
         {rows.length > CRUSH_PAGE_SIZE && (
           <Box data-testid='crush-pager' sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1, px: 1.5, py: 0.75, borderTop: '1px solid', borderColor: 'divider' }}>
-            <Typography variant='caption' color='text.secondary' sx={TABULAR}>
+            <Typography variant='caption' sx={{ color: 'text.secondary', ...TABULAR }}>
               {t('osd.pager.range', { from: current * CRUSH_PAGE_SIZE + 1, to: Math.min(rows.length, (current + 1) * CRUSH_PAGE_SIZE), total: rows.length })}
             </Typography>
             <IconButton size='small' aria-label={t('osd.pager.prev')} disabled={current === 0} onClick={() => setPage(current - 1)}><i className='ri-arrow-left-s-line' /></IconButton>
@@ -273,7 +273,7 @@ export default function CrushTab({ conn, live, inventory, url, ratios, osdFlags 
           <i className='ri-route-line' style={{ fontSize: 16, opacity: 0.6 }} aria-hidden />
           <Typography component='h3' sx={{ fontSize: 14, fontWeight: 700 }}>{t('crush.rules.title')}</Typography>
           <Box sx={{ flex: 1 }} />
-          <Typography variant='caption' color='text.secondary'>{t('crush.rules.source')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('crush.rules.source')}</Typography>
         </Box>
         <Box sx={{ px: 1.5, pb: 0.5, borderTop: '1px solid', borderColor: 'divider' }}>
           <CrushRules

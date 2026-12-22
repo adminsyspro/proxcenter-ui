@@ -51,7 +51,7 @@ function VlanContainerNodeComponent({ data }: NodeProps) {
         }}
       >
         <i className={segmentIcon(d.segmentKey, d.vnet)} style={{ fontSize: 15, color }} />
-        <Typography variant='caption' fontWeight={700} noWrap sx={{ flex: 1 }}>
+        <Typography variant='caption' noWrap sx={{ fontWeight: 700, flex: 1 }}>
           {d.segmentKey === NO_SEGMENT_KEY ? t('noVlan') : d.label}
         </Typography>
         <Typography
@@ -107,9 +107,8 @@ function VlanContainerNodeComponent({ data }: NodeProps) {
               </Typography>
               <Typography
                 variant='caption'
-                color='text.secondary'
                 noWrap
-                sx={{ fontSize: '0.55rem', flexShrink: 0, fontFamily: vm.ip ? 'JetBrains Mono, monospace' : undefined }}
+                sx={{ color: 'text.secondary', fontSize: '0.55rem', flexShrink: 0, fontFamily: vm.ip ? 'JetBrains Mono, monospace' : undefined }}
               >
                 {vm.ip || vm.vmid}
               </Typography>

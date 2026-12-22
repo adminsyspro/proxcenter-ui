@@ -67,18 +67,18 @@ function PackageRow({ pkg, onSelect }: { pkg: CatalogPackage; onSelect: (pkg: Ca
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
           <Typography sx={{ fontWeight: 600 }}>{pkg.name}</Typography>
-          {publisher && <Typography variant="caption" color="text.secondary">{publisher}</Typography>}
+          {publisher && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{publisher}</Typography>}
           {pkg.official && <Chip size="small" variant="outlined" label={t('catalog.official')} />}
           <PublisherBadges verified={pkg.repo?.verifiedPublisher} signed={pkg.signed} />
           {pkg.deprecated && <Chip size="small" variant="outlined" color="warning" label={t('catalog.deprecated')} />}
         </Box>
         {pkg.description && (
-          <Typography variant="body2" color="text.secondary" noWrap>{pkg.description}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap>{pkg.description}</Typography>
         )}
       </Box>
       <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', flexShrink: 0 }}>
         <Typography variant="body2">{pkg.version}</Typography>
-        {pkg.appVersion && <Typography variant="caption" color="text.secondary">{t('appVersion', { version: pkg.appVersion })}</Typography>}
+        {pkg.appVersion && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('appVersion', { version: pkg.appVersion })}</Typography>}
       </Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 56, justifyContent: 'flex-end' }} title={t('catalog.stars')}>
         <i className="ri-star-line" style={{ fontSize: 14 }} />
@@ -202,11 +202,11 @@ export function CatalogDialog({ clusterId, open, canManage, onClose, onInstalled
               />
             </Box>
 
-            {!searchable && <Typography color="text.secondary">{t('catalog.hint')}</Typography>}
+            {!searchable && <Typography sx={{ color: 'text.secondary' }}>{t('catalog.hint')}</Typography>}
             {error && <Alert severity="error">{t(`catalog.error.${error}`)}</Alert>}
             {loading && <K8sLoading />}
             {searchable && !loading && !error && result?.packages.length === 0 && (
-              <Typography color="text.secondary">{t('catalog.empty')}</Typography>
+              <Typography sx={{ color: 'text.secondary' }}>{t('catalog.empty')}</Typography>
             )}
 
             {!!result?.packages.length && (

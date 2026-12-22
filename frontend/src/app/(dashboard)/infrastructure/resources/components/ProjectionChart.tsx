@@ -62,10 +62,10 @@ export default function ProjectionChart({ data, loading, period, windowDays, ava
   return (
     <Card variant="outlined" sx={{ height: '100%' }}>
       <CardContent>
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }} flexWrap="wrap" useFlexGap spacing={1}>
-          <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', mb: 2 }} useFlexGap spacing={1}>
+          <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
             <InsightsIcon sx={{ color: COLORS.primary }} />
-            <Typography variant="h6" fontWeight={700}>
+            <Typography variant="h6" sx={{ fontWeight: 700 }}>
               {t('resources.evolutionProjections')}
               {period && period.start && (
                 <Typography component="span" variant="body2" sx={{ ml: 1, color: 'text.secondary', fontWeight: 400 }}>
@@ -74,7 +74,7 @@ export default function ProjectionChart({ data, loading, period, windowDays, ava
               )}
             </Typography>
           </Stack>
-          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap justifyContent="flex-end">
+          <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', justifyContent: 'flex-end' }} useFlexGap>
           {windowDays !== undefined && onWindowDaysChange && (
             <ToggleButtonGroup
               value={effectiveWindow(windowDays, historyDays)}
@@ -143,11 +143,11 @@ export default function ProjectionChart({ data, loading, period, windowDays, ava
           </ChartContainer>
         </Box>
 
-        <Stack direction="row" spacing={3} justifyContent="center" sx={{ mt: 2 }}>
-          {(selectedResource === 'all' || selectedResource === 'cpu') && <Stack direction="row" alignItems="center" spacing={0.75}><Box sx={{ width: 12, height: 3, bgcolor: COLORS.cpu, borderRadius: 1 }} /><Typography variant="caption">CPU</Typography></Stack>}
-          {(selectedResource === 'all' || selectedResource === 'ram') && <Stack direction="row" alignItems="center" spacing={0.75}><Box sx={{ width: 12, height: 3, bgcolor: COLORS.ram, borderRadius: 1 }} /><Typography variant="caption">RAM</Typography></Stack>}
-          {(selectedResource === 'all' || selectedResource === 'storage') && <Stack direction="row" alignItems="center" spacing={0.75}><Box sx={{ width: 12, height: 3, bgcolor: COLORS.storage, borderRadius: 1 }} /><Typography variant="caption">{t('resources.storageLabel')}</Typography></Stack>}
-          <Stack direction="row" alignItems="center" spacing={0.75}><Box sx={{ width: 12, height: 2, borderTop: '2px dashed', borderColor: 'text.secondary' }} /><Typography variant="caption" color="text.secondary">{t('resources.projection')}</Typography></Stack>
+        <Stack direction="row" spacing={3} sx={{ justifyContent: 'center', mt: 2 }}>
+          {(selectedResource === 'all' || selectedResource === 'cpu') && <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}><Box sx={{ width: 12, height: 3, bgcolor: COLORS.cpu, borderRadius: 1 }} /><Typography variant="caption">CPU</Typography></Stack>}
+          {(selectedResource === 'all' || selectedResource === 'ram') && <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}><Box sx={{ width: 12, height: 3, bgcolor: COLORS.ram, borderRadius: 1 }} /><Typography variant="caption">RAM</Typography></Stack>}
+          {(selectedResource === 'all' || selectedResource === 'storage') && <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}><Box sx={{ width: 12, height: 3, bgcolor: COLORS.storage, borderRadius: 1 }} /><Typography variant="caption">{t('resources.storageLabel')}</Typography></Stack>}
+          <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}><Box sx={{ width: 12, height: 2, borderTop: '2px dashed', borderColor: 'text.secondary' }} /><Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('resources.projection')}</Typography></Stack>
         </Stack>
       </CardContent>
     </Card>

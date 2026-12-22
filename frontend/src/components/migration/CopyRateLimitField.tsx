@@ -61,7 +61,7 @@ export default function CopyRateLimitField({ label, value, onChange, help, testI
             <i className="ri-question-line" aria-label={help} style={{ fontSize: 14, opacity: 0.6 }} />
           </Tooltip>
         )}
-        <Typography variant="body2" fontWeight={700} sx={{ ml: 'auto' }} data-testid={`${testId}-value`}>
+        <Typography variant="body2" sx={{ fontWeight: 700, ml: 'auto' }} data-testid={`${testId}-value`}>
           {value > 0 ? `${value} ${t('copyRate.unit')}` : t('copyRate.unlimited')}
         </Typography>
       </Box>

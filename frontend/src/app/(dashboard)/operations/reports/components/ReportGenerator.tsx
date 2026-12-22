@@ -166,7 +166,7 @@ export default function ReportGenerator({ reportTypes, languages, onGenerate, lo
             type="date"
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
-            InputLabelProps={{ shrink: true }}
+            slotProps={{ inputLabel: { shrink: true } }}
             fullWidth
           />
           <TextField
@@ -174,7 +174,7 @@ export default function ReportGenerator({ reportTypes, languages, onGenerate, lo
             type="date"
             value={dateTo}
             onChange={(e) => setDateTo(e.target.value)}
-            InputLabelProps={{ shrink: true }}
+            slotProps={{ inputLabel: { shrink: true } }}
             fullWidth
           />
         </Box>

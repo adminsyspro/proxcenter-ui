@@ -28,9 +28,9 @@ export default function NetworkIoCard({ metrics, loading }: { metrics: NetworkMe
   return (
     <Card variant="outlined">
       <CardContent sx={{ p: 2.5 }}>
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
           <NetworkIcon sx={{ color: COLORS.network, fontSize: 20 }} />
-          <Typography variant="h6" fontWeight={700}>{t('resources.networkIo')}</Typography>
+          <Typography variant="h6" sx={{ fontWeight: 700 }}>{t('resources.networkIo')}</Typography>
           <Chip size="small" label={`${t('resources.netIn')}: ${formatBytesPerSec(metrics.totalIn)} / ${t('resources.netOut')}: ${formatBytesPerSec(metrics.totalOut)}`} sx={{ height: 22, fontSize: '0.65rem', bgcolor: alpha(COLORS.network, 0.1), color: COLORS.network }} />
         </Stack>
 

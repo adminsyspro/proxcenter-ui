@@ -92,7 +92,7 @@ describe('Settings > Kubernetes', () => {
   it('turns the pods\' terminal and files off for the platform on Save, not on the flip', async () => {
     const fetchMock = stub()
     renderWithProviders(<KubernetesSettingsTab />)
-    const toggle = await screen.findByRole('checkbox', { name: 'Allow terminal and files' }) as HTMLInputElement
+    const toggle = await screen.findByRole('switch', { name: 'Allow terminal and files' }) as HTMLInputElement
     await waitFor(() => expect(toggle.checked).toBe(true))
     fireEvent.click(toggle)
     expect(toggle.checked).toBe(false)

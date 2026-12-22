@@ -104,7 +104,7 @@ export default function CheckboxGroup({ title, items, selected, onChange, emptyT
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           {i.glyph ?? (i.icon && <GlyphIcon icon={i.icon} />)}
           <Typography variant='body2' component='span'>{i.label}</Typography>
-          {i.secondary && <Typography variant='caption' color='text.secondary' component='span'>{i.secondary}</Typography>}
+          {i.secondary && <Typography variant='caption' sx={{ color: 'text.secondary' }} component='span'>{i.secondary}</Typography>}
         </Box>
       }
     />
@@ -126,7 +126,7 @@ export default function CheckboxGroup({ title, items, selected, onChange, emptyT
         />
       )}
       {items.length === 0 ? (
-        <Typography variant='body2' color='text.secondary'>{emptyText}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{emptyText}</Typography>
       ) : (
         <>
           <FormControlLabel
@@ -155,7 +155,7 @@ export default function CheckboxGroup({ title, items, selected, onChange, emptyT
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                           {groupIcon && <GlyphIcon icon={groupIcon} />}
                           <Typography variant='body2' component='span' sx={{ fontWeight: 600 }}>{run.group}</Typography>
-                          <Typography variant='caption' color='text.secondary' component='span'>{t('dialog.groupCount', { ticked, total: members.length })}</Typography>
+                          <Typography variant='caption' sx={{ color: 'text.secondary' }} component='span'>{t('dialog.groupCount', { ticked, total: members.length })}</Typography>
                         </Box>
                       }
                     />
@@ -166,7 +166,7 @@ export default function CheckboxGroup({ title, items, selected, onChange, emptyT
               : shown.map(renderItem)}
           </Box>
           {visible.length > shown.length && (
-            <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+            <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
               {t('dialog.more', { count: visible.length - shown.length })}
             </Typography>
           )}

@@ -70,7 +70,7 @@ function QuotaUseCell({ value, text, thresholds }: Readonly<{ value: string; tex
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }} data-testid="quota-cell">
       <Box sx={{ flex: 1, minWidth: 90 }}><ProgressCell value={value} thresholds={thresholds} /></Box>
-      <Typography variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 0 }}>{text}</Typography>
+      <Typography variant="caption" noWrap sx={{ color: 'text.secondary', flexShrink: 0 }}>{text}</Typography>
     </Box>
   )
 }

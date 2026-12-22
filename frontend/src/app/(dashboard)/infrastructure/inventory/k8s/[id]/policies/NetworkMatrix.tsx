@@ -55,7 +55,7 @@ function Pager({ label, page, count, total, onPage }: { label: string; page: num
   const to = Math.min(total, (page + 1) * MATRIX_PAGE)
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-      <Typography variant='caption' color='text.secondary'>{t('range', { label, from, to, total })}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('range', { label, from, to, total })}</Typography>
       <IconButton size='small' aria-label={t('previous', { label })} disabled={page === 0} onClick={() => onPage(page - 1)}><i className='ri-arrow-left-s-line' /></IconButton>
       <IconButton size='small' aria-label={t('next', { label })} disabled={page >= count - 1} onClick={() => onPage(page + 1)}><i className='ri-arrow-right-s-line' /></IconButton>
     </Box>
@@ -166,7 +166,7 @@ export function NetworkMatrix({ namespaces, policies, onOpen }: {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }} data-testid='network-matrix'>
-      <Typography variant='caption' color='text.secondary'>{t('intro')}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('intro')}</Typography>
       <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
         {CELLS.filter(c => present.has(c)).map(c => (
           <Box key={c} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>

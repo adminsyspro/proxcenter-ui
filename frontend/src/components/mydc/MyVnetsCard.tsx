@@ -79,7 +79,7 @@ export default function MyVnetsCard({ vdcId }: { vdcId: string }) {
       </Stack>
     )
   } else if (vnets.length === 0) {
-    body = <Typography variant="caption" color="text.secondary">{t('vnetsEmpty')}</Typography>
+    body = <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('vnetsEmpty')}</Typography>
   } else {
     body = (
       <>
@@ -106,16 +106,16 @@ export default function MyVnetsCard({ vdcId }: { vdcId: string }) {
                     <TableCell sx={CELL_SX}>{v.subnet?.gateway ?? '–'}</TableCell>
                     <TableCell sx={CELL_SX}>
                       {fill == null ? (
-                        <Typography variant="caption" color="text.secondary">{t('l2Only')}</Typography>
+                        <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('l2Only')}</Typography>
                       ) : (
-                        <Stack direction="row" alignItems="center" spacing={1}>
+                        <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
                           <LinearProgress
                             variant="determinate"
                             value={fill}
                             color={fill >= 90 ? 'error' : 'primary'}
                             sx={{ flex: 1, height: 6, borderRadius: 1 }}
                           />
-                          <Typography variant="caption" color="text.secondary" sx={{ minWidth: 64, textAlign: 'right' }}>
+                          <Typography variant="caption" sx={{ color: 'text.secondary', minWidth: 64, textAlign: 'right' }}>
                             {t('addressesUsed', { used: v.ipamUsage?.used ?? 0, usable: v.ipamUsage?.usable ?? 0 })}
                           </Typography>
                         </Stack>

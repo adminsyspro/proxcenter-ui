@@ -168,7 +168,7 @@ function DetailTabs({ detail }: { detail: GitOpsDetail }) {
   const [page, setPage] = useState(0)
   const resources = detail.resources.slice(page * RESOURCE_PAGE, (page + 1) * RESOURCE_PAGE)
   const projectList = (tab === 'repos' ? detail.sourceRepos : detail.destinations) ?? []
-  const empty = <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>{t('none')}</Typography>
+  const empty = <Typography variant="body2" sx={{ color: 'text.secondary', py: 2 }}>{t('none')}</Typography>
 
   return (
     <>

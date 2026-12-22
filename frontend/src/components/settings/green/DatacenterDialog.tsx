@@ -247,7 +247,7 @@ export default function DatacenterDialog({ open, initial, onClose, onSaved }: Pr
               onChange={e => setForm(s => ({ ...s, latitude: e.target.value === '' ? null : Number(e.target.value) }))}
               size="small"
               fullWidth
-              inputProps={{ step: 0.0001 }}
+              slotProps={{ htmlInput: { step: 0.0001 } }}
             />
             <TextField
               label={t('settings.green.dc.longitude')}
@@ -256,12 +256,12 @@ export default function DatacenterDialog({ open, initial, onClose, onSaved }: Pr
               onChange={e => setForm(s => ({ ...s, longitude: e.target.value === '' ? null : Number(e.target.value) }))}
               size="small"
               fullWidth
-              inputProps={{ step: 0.0001 }}
+              slotProps={{ htmlInput: { step: 0.0001 } }}
             />
           </Stack>
 
           <Box sx={{ pt: 1 }}>
-            <Typography variant="overline" color="text.secondary">{t('settings.green.dc.energySection')}</Typography>
+            <Typography variant="overline" sx={{ color: 'text.secondary' }}>{t('settings.green.dc.energySection')}</Typography>
           </Box>
           <Stack direction="row" spacing={2}>
             <NumericTextField
@@ -275,7 +275,7 @@ export default function DatacenterDialog({ open, initial, onClose, onSaved }: Pr
               size="small"
               fullWidth
               required
-              inputProps={{ step: 0.01, min: 1.0, max: 3.0 }}
+              slotProps={{ htmlInput: { step: 0.01, min: 1.0, max: 3.0 } }}
               helperText="1.0 = perfect; typical 1.2–1.6"
             />
             <NumericTextField
@@ -289,7 +289,7 @@ export default function DatacenterDialog({ open, initial, onClose, onSaved }: Pr
               size="small"
               fullWidth
               required
-              inputProps={{ step: 0.001, min: 0 }}
+              slotProps={{ htmlInput: { step: 0.001, min: 0 } }}
             />
             <TextField
               label={t('settings.green.dc.currency')}
@@ -304,7 +304,7 @@ export default function DatacenterDialog({ open, initial, onClose, onSaved }: Pr
           </Stack>
 
           <Box sx={{ pt: 1 }}>
-            <Typography variant="overline" color="text.secondary">{t('settings.green.dc.co2Section')}</Typography>
+            <Typography variant="overline" sx={{ color: 'text.secondary' }}>{t('settings.green.dc.co2Section')}</Typography>
           </Box>
           <Stack direction="row" spacing={2}>
             <TextField
@@ -337,12 +337,12 @@ export default function DatacenterDialog({ open, initial, onClose, onSaved }: Pr
               size="small"
               fullWidth
               required
-              inputProps={{ step: 0.001, min: 0 }}
+              slotProps={{ htmlInput: { step: 0.001, min: 0 } }}
             />
           </Stack>
 
           <Box sx={{ pt: 1 }}>
-            <Typography variant="overline" color="text.secondary">{t('settings.green.dc.serverSpecsSection')}</Typography>
+            <Typography variant="overline" sx={{ color: 'text.secondary' }}>{t('settings.green.dc.serverSpecsSection')}</Typography>
           </Box>
           <Stack direction="row" spacing={2}>
             <TextField
@@ -352,7 +352,7 @@ export default function DatacenterDialog({ open, initial, onClose, onSaved }: Pr
               onChange={e => setForm(s => ({ ...s, tdpPerCoreW: e.target.value === '' ? undefined : Number(e.target.value) }))}
               size="small"
               fullWidth
-              inputProps={{ step: 1, min: 1 }}
+              slotProps={{ htmlInput: { step: 1, min: 1 } }}
               helperText={t('settings.green.dc.tdpPerCoreHelp')}
             />
             <TextField
@@ -362,7 +362,7 @@ export default function DatacenterDialog({ open, initial, onClose, onSaved }: Pr
               onChange={e => setForm(s => ({ ...s, wattsPerGbRam: e.target.value === '' ? undefined : Number(e.target.value) }))}
               size="small"
               fullWidth
-              inputProps={{ step: 0.001, min: 0 }}
+              slotProps={{ htmlInput: { step: 0.001, min: 0 } }}
             />
             <TextField
               label={t('settings.green.dc.overheadPerNode')}
@@ -371,7 +371,7 @@ export default function DatacenterDialog({ open, initial, onClose, onSaved }: Pr
               onChange={e => setForm(s => ({ ...s, overheadPerNodeW: e.target.value === '' ? undefined : Number(e.target.value) }))}
               size="small"
               fullWidth
-              inputProps={{ step: 1, min: 0 }}
+              slotProps={{ htmlInput: { step: 1, min: 0 } }}
               helperText={t('settings.green.dc.overheadPerNodeHelp')}
             />
           </Stack>
@@ -388,10 +388,10 @@ export default function DatacenterDialog({ open, initial, onClose, onSaved }: Pr
           />
 
           <Box sx={{ pt: 1 }}>
-            <Typography variant="overline" color="text.secondary">
+            <Typography variant="overline" sx={{ color: 'text.secondary' }}>
               {t('settings.green.dc.assignment.sectionTitle')}
             </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
               {t('settings.green.dc.assignment.sectionHint')}
             </Typography>
             <DatacenterAssignmentTree

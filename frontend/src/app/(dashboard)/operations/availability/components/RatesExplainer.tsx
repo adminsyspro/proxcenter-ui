@@ -24,7 +24,7 @@ export default function RatesExplainer() {
       <Collapse in={open} unmountOnExit>
         <Box sx={{ mt: 1, pl: 3, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
           {(['availability', 'coverage', 'excluded', 'notMeasured'] as const).map(k => (
-            <Typography key={k} variant='body2' color='text.secondary'>{t(`explainer.${k}`)}</Typography>
+            <Typography key={k} variant='body2' sx={{ color: 'text.secondary' }}>{t(`explainer.${k}`)}</Typography>
           ))}
         </Box>
       </Collapse>

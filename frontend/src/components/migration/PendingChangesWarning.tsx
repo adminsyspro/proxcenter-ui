@@ -22,7 +22,7 @@ export default function PendingChangesWarning({ guests, sx }: Readonly<{ guests:
 
   return (
     <Alert severity="warning" icon={<i className="ri-time-line" style={{ fontSize: 20 }} />} sx={sx}>
-      <Typography variant="body2" fontWeight={600}>
+      <Typography variant="body2" sx={{ fontWeight: 600 }}>
         {t('migrationPreflight.pendingTitle', { count: flagged.length })}
       </Typography>
       <Typography variant="body2" sx={{ mt: 0.5, opacity: 0.85 }}>

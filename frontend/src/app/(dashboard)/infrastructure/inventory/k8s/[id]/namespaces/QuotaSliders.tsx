@@ -20,7 +20,7 @@ export function QuotaSliders({ value, onChange, testId }: { value: QuotaValue; o
       <SizeSlider labelWidth={QUOTA_LABEL_WIDTH} label={t('cpu')} value={value.cores} min={1} marks={QUOTA_CORES_MARKS} unit='vCPU' onChange={cores => onChange({ ...value, cores })} formatValue={formatCores} />
       <SizeSlider labelWidth={QUOTA_LABEL_WIDTH} label={t('memory')} value={value.memoryMiB} min={128} marks={QUOTA_MEMORY_MARKS} unit='MB' onChange={memoryMiB => onChange({ ...value, memoryMiB })} formatValue={formatMemory} />
       <SizeSlider labelWidth={QUOTA_LABEL_WIDTH} label={t('pods')} value={value.pods} min={1} marks={QUOTA_PODS_MARKS} onChange={pods => onChange({ ...value, pods })} formatValue={v => t('podsValue', { count: v })} />
-      <Typography variant='caption' color='text.secondary'>{t('quotaHelp', { cpu: DEFAULT_REQUESTS.cpu, memory: DEFAULT_REQUESTS.memory })}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('quotaHelp', { cpu: DEFAULT_REQUESTS.cpu, memory: DEFAULT_REQUESTS.memory })}</Typography>
     </Box>
   )
 }

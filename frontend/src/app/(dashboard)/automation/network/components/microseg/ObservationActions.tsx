@@ -233,7 +233,7 @@ export function BulkBar({ count, busy, noZone, noIp, outbound = false, aggregate
       aria-label={t('bulkLabel')}
       sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, px: 1, py: 0.5, borderRadius: 1, bgcolor: 'action.selected' }}
     >
-      <Typography noWrap variant='body2' fontWeight={600} sx={{ flexShrink: 0, mr: 0.5 }}>{t('selected', { count })}</Typography>
+      <Typography noWrap variant='body2' sx={{ fontWeight: 600, flexShrink: 0, mr: 0.5 }}>{t('selected', { count })}</Typography>
       <WriteTip title={bulkAcceptTipOf(t, { noZone, aggregate, outboundZone })}>
         <Button size='small' variant='outlined' aria-label={t('bulkAccept')} disabled={!canWrite || busy || noZone || aggregate} onClick={() => onResolve('accept')} sx={ACTION_SX}>
           {t('accept')}
@@ -261,7 +261,7 @@ function LegendItem({ mark, text }: { mark: ReactNode; text: string }) {
   return (
     <Box component='li' sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
       {mark}
-      <Typography noWrap variant='caption' color='text.secondary'>{text}</Typography>
+      <Typography noWrap variant='caption' sx={{ color: 'text.secondary' }}>{text}</Typography>
     </Box>
   )
 }

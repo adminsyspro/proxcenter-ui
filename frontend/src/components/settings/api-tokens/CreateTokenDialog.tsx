@@ -438,7 +438,7 @@ export default function CreateTokenDialog({ open, onClose, onCreated, serviceAcc
               <TextField select label={t('dialog.tenant')} value={tenantId} onChange={e => setTenantId(e.target.value)} fullWidth disabled={!!serviceAccount}>
                 {tenants.map(tenant => (
                   <MenuItem key={tenant.id} value={tenant.id}>
-                    <Stack direction='row' alignItems='center' spacing={1}>
+                    <Stack direction='row' sx={{ alignItems: 'center' }} spacing={1}>
                       <i className='ri-building-line' />
                       <Typography variant='body2'>{tenant.name}</Typography>
                     </Stack>
@@ -471,7 +471,7 @@ export default function CreateTokenDialog({ open, onClose, onCreated, serviceAcc
                 {visibleConnections.map(conn => (
                   <MenuItem key={conn.id} value={conn.id}>
                     <Checkbox checked={connectionIds.includes(conn.id)} size='small' />
-                    <Stack direction='row' alignItems='center' spacing={1}>
+                    <Stack direction='row' sx={{ alignItems: 'center' }} spacing={1}>
                       <img
                         src={isDark ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'}
                         alt=''
@@ -543,7 +543,7 @@ function ScopeDomainRow({ domain, label, level, readBlocker, writeBlocker, onLev
       data-domain={domain.id}
       sx={{ px: 3, py: 1, '&:not(:last-of-type)': { borderBottom: 1, borderColor: 'divider' } }}
     >
-      <Stack direction='row' alignItems='center' spacing={2.5} sx={{ minHeight: 32 }}>
+      <Stack direction='row' spacing={2.5} sx={{ alignItems: 'center', minHeight: 32 }}>
         <Box component='i' className={domain.icon} sx={{ fontSize: 18, color: 'text.secondary', flexShrink: 0 }} />
         <Tooltip title={<ScopeIdsTitle domain={domain} />} placement='top-start' slotProps={tooltipSlotProps}>
           <Typography id={labelId} variant='body2' noWrap sx={{ flex: 1, minWidth: 0, color: 'text.primary' }}>

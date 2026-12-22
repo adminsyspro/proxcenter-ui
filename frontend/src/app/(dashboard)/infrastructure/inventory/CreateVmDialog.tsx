@@ -1273,7 +1273,7 @@ return
                 value={selectedNodeValue}
                 onChange={(e) => handleNodeChange(e.target.value)}
                 label={t('inventory.createVm.node')}
-                MenuProps={{ PaperProps: { sx: { maxHeight: 400 } } }}
+                MenuProps={{ slotProps: { paper: { sx: { maxHeight: 400 } } } }}
               >
                 {groupedNodes.map(group => [
                   // Cluster header (si multi-nodes) — hidden for vDC tenant users
@@ -1294,7 +1294,7 @@ return
                           <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 8, height: 8, borderRadius: '50%', bgcolor: group.nodes.every((nn: any) => nn.status === 'online') ? 'success.main' : 'warning.main', border: '1.5px solid', borderColor: 'background.paper' }} />
                         </Box>
                         <Box sx={{ flex: 1 }}>
-                          <Typography variant="body2" fontWeight={600}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {group.connName}
                             <Typography component="span" sx={{ ml: 1, opacity: 0.6, fontSize: '0.8em' }}>
                               (auto)
@@ -1421,7 +1421,7 @@ return
                         <Box>
                           <Typography variant="body2">{p.poolid}</Typography>
                           {p.comment && (
-                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.65rem' }}>
+                            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', fontSize: '0.65rem' }}>
                               {p.comment}
                             </Typography>
                           )}
@@ -1443,9 +1443,8 @@ return
                 size="small"
                 error={!!vmidError}
                 helperText={vmidError}
-                inputProps={{ inputMode: 'numeric', pattern: '[0-9]*' }}
                 slotProps={{
-                  input: {
+                  htmlInput: { inputMode: 'numeric', pattern: '[0-9]*' }, input: {
                     endAdornment: (
                       <InputAdornment position="end">
                         <Tooltip title={t('inventory.createVm.generateVmId')}>
@@ -1469,7 +1468,7 @@ return
               >
                 <i className={bootSectionExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 18, opacity: 0.5 }} />
                 <i className="ri-timer-line" style={{ fontSize: 16, opacity: 0.6 }} />
-                <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createVm.bootShutdown')}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createVm.bootShutdown')}</Typography>
                 <Box sx={{ flex: 1 }} />
                 {startOnBoot && <Chip label={t('inventory.createVm.startAtBoot')} size="small" variant="outlined" color="success" sx={{ fontSize: 10, height: 20 }} />}
               </Box>
@@ -1495,7 +1494,7 @@ return
             <Stack spacing={2}>
               {/* Quick presets */}
               <Box>
-                <Typography variant="caption" fontWeight={700} sx={{ display: 'block', opacity: 0.5, mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', opacity: 0.5, mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                   {t('inventory.createVm.osPresets')}
                 </Typography>
                 <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1 }}>
@@ -1517,7 +1516,7 @@ return
                           ? <img src={p.svgIcon} alt="" width={20} height={20} style={{ opacity: isActive ? 1 : 0.5 }} />
                           : <i className={p.icon} style={{ fontSize: 20, opacity: isActive ? 1 : 0.5 }} />
                         }
-                        <Typography variant="body2" fontSize={12} fontWeight={isActive ? 700 : 400}>{p.label}</Typography>
+                        <Typography variant="body2" sx={{ fontSize: 12, fontWeight: isActive ? 700 : 400 }}>{p.label}</Typography>
                       </Box>
                     )
                   })}
@@ -1528,7 +1527,7 @@ return
               <Box sx={{ border: '1px solid', borderColor: osMediaType === 'iso' ? 'primary.main' : 'divider', borderRadius: 2, overflow: 'hidden', transition: 'border-color 0.2s' }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.25 }}>
                   <i className="ri-disc-line" style={{ fontSize: 16, opacity: 0.6 }} />
-                  <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createVm.installMedia')}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createVm.installMedia')}</Typography>
                   <Box sx={{ flex: 1 }} />
                   <FormControlLabel
                     control={<Switch checked={osMediaType === 'iso'} onChange={(e) => setOsMediaType(e.target.checked ? 'iso' : 'none')} size="small" />}
@@ -1585,7 +1584,7 @@ return
                 {osMediaType === 'none' && (
                   <Box sx={{ px: 2, pb: 2, display: 'flex', alignItems: 'center', gap: 1, opacity: 0.4 }}>
                     <i className="ri-close-circle-line" style={{ fontSize: 16 }} />
-                    <Typography variant="body2" fontSize={12}>{t('inventory.createVm.doNotUseMedia')}</Typography>
+                    <Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.doNotUseMedia')}</Typography>
                   </Box>
                 )}
               </Box>
@@ -1597,7 +1596,7 @@ return
                     : guestOsType === 'Windows' ? <i className="ri-windows-fill" style={{ fontSize: 16, opacity: 0.6 }} />
                     : guestOsType === 'Solaris' ? <i className="ri-sun-line" style={{ fontSize: 16, opacity: 0.6 }} />
                     : <i className="ri-question-line" style={{ fontSize: 16, opacity: 0.6 }} />}
-                  <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createVm.guestOs')}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createVm.guestOs')}</Typography>
                 </Box>
                 <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
                   <FormControl fullWidth size="small">
@@ -1641,7 +1640,7 @@ return
             <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
                 <i className="ri-cpu-line" style={{ fontSize: 16, opacity: 0.6 }} />
-                <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createVm.hardware')}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createVm.hardware')}</Typography>
               </Box>
               <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
                 <FormControl fullWidth size="small">
@@ -1658,7 +1657,7 @@ return
                     onChange={(e) => setMachineVersion(e.target.value)}
                     label={t('inventory.createVm.machineVersion')}
                     renderValue={(v) => familyMachineVersions.find(m => m.id === v)?.version ?? t('inventory.createVm.machineVersionLatest')}
-                    MenuProps={{ PaperProps: { sx: { maxHeight: 360 } } }}
+                    MenuProps={{ slotProps: { paper: { sx: { maxHeight: 360 } } } }}
                   >
                     <MenuItem value="latest">{t('inventory.createVm.machineVersionLatest')}</MenuItem>
                     {familyMachineVersions.map(m => (
@@ -1696,7 +1695,7 @@ return
                 <Box sx={{ display: 'flex', alignItems: 'center' }}>
                   <FormControlLabel
                     control={<Switch checked={qemuAgent} onChange={(e) => setQemuAgent(e.target.checked)} size="small" />}
-                    label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.qemuAgent')}</Typography>}
+                    label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.qemuAgent')}</Typography>}
                   />
                 </Box>
               </Box>
@@ -1706,7 +1705,7 @@ return
             <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
                 <i className="ri-flashlight-line" style={{ fontSize: 16, opacity: 0.6 }} />
-                <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createVm.firmware')}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createVm.firmware')}</Typography>
               </Box>
               {/* BIOS presets */}
               <Box sx={{ display: 'flex', gap: 0.75, mb: 1.5 }}>
@@ -1726,13 +1725,13 @@ return
                     }}
                   >
                     <i className={fw.icon} style={{ fontSize: 18, opacity: bios === fw.val ? 1 : 0.5 }} />
-                    <Typography variant="body2" fontSize={12} fontWeight={bios === fw.val ? 700 : 400}>{fw.label}</Typography>
+                    <Typography variant="body2" sx={{ fontSize: 12, fontWeight: bios === fw.val ? 700 : 400 }}>{fw.label}</Typography>
                   </Box>
                 ))}
               </Box>
               <FormControlLabel
                 control={<Switch checked={addTpm} onChange={(e) => setAddTpm(e.target.checked)} size="small" />}
-                label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.addTpm')}</Typography>}
+                label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.addTpm')}</Typography>}
               />
               {bios === 'ovmf' && (
                 <Typography variant="caption" sx={{ display: 'block', mt: 0.5, opacity: 0.5 }}>
@@ -1762,15 +1761,15 @@ return
                     {disk.importMode ? (
                       <>
                         <Chip label="Import" size="small" color="info" variant="outlined" sx={{ height: 20, fontSize: 10 }} />
-                        <Typography variant="body2" fontSize={12} sx={{ opacity: 0.6 }} noWrap>{disk.importVolume ? disk.importVolume.split('/').pop() : '—'}</Typography>
+                        <Typography variant="body2" sx={{ fontSize: 12, opacity: 0.6 }} noWrap>{disk.importVolume ? disk.importVolume.split('/').pop() : '—'}</Typography>
                       </>
                     ) : (
                       <>
-                        <Typography variant="body2" fontSize={12} sx={{ opacity: 0.6 }}>{disk.storage || '—'}{storageName ? ` (${storageName.type})` : ''}</Typography>
-                        <Typography variant="body2" fontSize={12} fontWeight={700}>{disk.size} GiB</Typography>
+                        <Typography variant="body2" sx={{ fontSize: 12, opacity: 0.6 }}>{disk.storage || '—'}{storageName ? ` (${storageName.type})` : ''}</Typography>
+                        <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700 }}>{disk.size} GiB</Typography>
                       </>
                     )}
-                    <Typography variant="body2" fontSize={11} sx={{ opacity: 0.4 }}>{disk.format}</Typography>
+                    <Typography variant="body2" sx={{ fontSize: 11, opacity: 0.4 }}>{disk.format}</Typography>
                     <Box sx={{ flex: 1 }} />
                     {disks.length > 1 && (
                       <Tooltip title="Remove disk">
@@ -1802,7 +1801,7 @@ return
                             }}
                           >
                             <i className={opt.icon} style={{ fontSize: 16, opacity: disk.importMode === opt.mode ? 1 : 0.5 }} />
-                            <Typography variant="body2" fontSize={12} fontWeight={disk.importMode === opt.mode ? 700 : 400}>{opt.label}</Typography>
+                            <Typography variant="body2" sx={{ fontSize: 12, fontWeight: disk.importMode === opt.mode ? 700 : 400 }}>{opt.label}</Typography>
                           </Box>
                         ))}
                       </Box>
@@ -1833,8 +1832,8 @@ return
                                   <MenuItem key={s.id || s.storage} value={s.storage}>
                                     <Box sx={{ width: '100%' }}>
                                       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.25 }}>
-                                        <Typography variant="body2" fontSize={13}>{diskStorageName(s)}</Typography>
-                                        {total > 0 && <Typography variant="caption" color="text.secondary">{formatBytes(avail)} free / {formatBytes(total)}</Typography>}
+                                        <Typography variant="body2" sx={{ fontSize: 13 }}>{diskStorageName(s)}</Typography>
+                                        {total > 0 && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{formatBytes(avail)} free / {formatBytes(total)}</Typography>}
                                       </Box>
                                       {total > 0 && <LinearProgress variant="determinate" value={usagePct} color={usageColor as any} sx={{ height: 4, borderRadius: 1 }} />}
                                     </Box>
@@ -1922,8 +1921,8 @@ return
                                     <MenuItem key={s.id || s.storage} value={s.storage}>
                                       <Box sx={{ width: '100%' }}>
                                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.25 }}>
-                                          <Typography variant="body2" fontSize={13}>{diskStorageName(s)}</Typography>
-                                          {total > 0 && <Typography variant="caption" color="text.secondary">{formatBytes(avail)} free / {formatBytes(total)}</Typography>}
+                                          <Typography variant="body2" sx={{ fontSize: 13 }}>{diskStorageName(s)}</Typography>
+                                          {total > 0 && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{formatBytes(avail)} free / {formatBytes(total)}</Typography>}
                                         </Box>
                                         {total > 0 && <LinearProgress variant="determinate" value={usagePct} color={usageColor as any} sx={{ height: 4, borderRadius: 1 }} />}
                                       </Box>
@@ -1958,7 +1957,7 @@ return
                       )}
 
                       {/* Advanced options */}
-                      <Typography variant="caption" fontWeight={700} sx={{ display: 'block', opacity: 0.5, mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                      <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', opacity: 0.5, mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                         {t('inventory.createVm.advancedOptions')}
                       </Typography>
                       <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
@@ -1975,10 +1974,10 @@ return
                         <Box />
                       </Box>
                       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1.5 }}>
-                        <FormControlLabel control={<Switch checked={disk.discard} onChange={(e) => updateDisk(diskIdx, { discard: e.target.checked })} size="small" />} label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.discard')}</Typography>} />
-                        <FormControlLabel control={<Switch checked={disk.ioThread} onChange={(e) => updateDisk(diskIdx, { ioThread: e.target.checked })} size="small" />} label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.ioThread')}</Typography>} />
-                        <FormControlLabel control={<Switch checked={disk.ssd} onChange={(e) => updateDisk(diskIdx, { ssd: e.target.checked })} size="small" />} label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.ssdEmulation')}</Typography>} />
-                        <FormControlLabel control={<Switch checked={disk.backup} onChange={(e) => updateDisk(diskIdx, { backup: e.target.checked })} size="small" />} label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.backup')}</Typography>} />
+                        <FormControlLabel control={<Switch checked={disk.discard} onChange={(e) => updateDisk(diskIdx, { discard: e.target.checked })} size="small" />} label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.discard')}</Typography>} />
+                        <FormControlLabel control={<Switch checked={disk.ioThread} onChange={(e) => updateDisk(diskIdx, { ioThread: e.target.checked })} size="small" />} label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.ioThread')}</Typography>} />
+                        <FormControlLabel control={<Switch checked={disk.ssd} onChange={(e) => updateDisk(diskIdx, { ssd: e.target.checked })} size="small" />} label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.ssdEmulation')}</Typography>} />
+                        <FormControlLabel control={<Switch checked={disk.backup} onChange={(e) => updateDisk(diskIdx, { backup: e.target.checked })} size="small" />} label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.backup')}</Typography>} />
                       </Box>
                     </Box>
                   </Collapse>
@@ -2071,7 +2070,7 @@ return
                   fallback={1}
                   size="small"
                   type="number"
-                  inputProps={{ min: 1, max: 4 }}
+                  slotProps={{ htmlInput: { min: 1, max: 4 } }}
                 />
                 <NumericTextField
                   label={t('inventory.createVm.cores')}
@@ -2080,7 +2079,7 @@ return
                   fallback={1}
                   size="small"
                   type="number"
-                  inputProps={{ min: 1, max: 128 }}
+                  slotProps={{ htmlInput: { min: 1, max: 128 } }}
                 />
                 <FormControl fullWidth size="small" sx={{ gridColumn: '1 / -1' }}>
                   <InputLabel>{t('inventory.createVm.cpuType')}</InputLabel>
@@ -2106,7 +2105,7 @@ return
                   sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, cursor: 'pointer', '&:hover': { bgcolor: alpha(theme.palette.primary.main, 0.04) } }}
                 >
                   <i className={cpuAdvancedExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 18, opacity: 0.5 }} />
-                  <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createVm.advancedOptions')}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createVm.advancedOptions')}</Typography>
                 </Box>
                 <Collapse in={cpuAdvancedExpanded}>
                   <Box sx={{ px: 2, pb: 2, pt: 0.5, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
@@ -2216,7 +2215,7 @@ return
                 fallback={512}
                 size="small"
                 type="number"
-                inputProps={{ min: 128, step: 128 }}
+                slotProps={{ htmlInput: { min: 128, step: 128 } }}
                 sx={{ maxWidth: 200 }}
               />
 
@@ -2227,7 +2226,7 @@ return
                   sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, cursor: 'pointer', '&:hover': { bgcolor: alpha(theme.palette.primary.main, 0.04) } }}
                 >
                   <i className={memAdvancedExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 18, opacity: 0.5 }} />
-                  <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createVm.advancedOptions')}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createVm.advancedOptions')}</Typography>
                   <Box sx={{ flex: 1 }} />
                   {ballooning && <Chip label={t('inventory.createVm.ballooningDevice')} size="small" variant="outlined" sx={{ fontSize: 10, height: 20 }} />}
                 </Box>
@@ -2245,7 +2244,7 @@ return
                       fallback={512}
                       size="small"
                       type="number"
-                      inputProps={{ min: 128, step: 128 }}
+                      slotProps={{ htmlInput: { min: 128, step: 128 } }}
                       disabled={!ballooning}
                     />
                     <Typography variant="body2" sx={{ opacity: 0.7, alignSelf: 'center' }}>{t('inventory.createVm.sharesDefault')}</Typography>
@@ -2280,8 +2279,8 @@ return
                   >
                     <i className={isExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 18, opacity: 0.5 }} />
                     <Chip label={`net${nicIdx}`} size="small" sx={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 11, fontWeight: 700, height: 24 }} />
-                    <Typography variant="body2" fontSize={12} fontWeight={700}>{nic.bridge}</Typography>
-                    <Typography variant="body2" fontSize={12} sx={{ opacity: 0.6 }}>{nic.model === 'virtio' ? 'VirtIO' : nic.model}</Typography>
+                    <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700 }}>{nic.bridge}</Typography>
+                    <Typography variant="body2" sx={{ fontSize: 12, opacity: 0.6 }}>{nic.model === 'virtio' ? 'VirtIO' : nic.model}</Typography>
                     {canEditVlan && nic.vlanTag && <Chip label={`VLAN ${nic.vlanTag}`} size="small" variant="outlined" sx={{ fontSize: 10, height: 20 }} />}
                     {nic.firewall && <Chip label="FW" size="small" color="success" variant="outlined" sx={{ fontSize: 10, height: 20 }} />}
                     <Box sx={{ flex: 1 }} />
@@ -2348,7 +2347,7 @@ return
                       </Box>
 
                       {/* Advanced options */}
-                      <Typography variant="caption" fontWeight={700} sx={{ display: 'block', opacity: 0.5, mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                      <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', opacity: 0.5, mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                         {t('inventory.createVm.advancedOptions')}
                       </Typography>
                       <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 1.5 }}>
@@ -2367,10 +2366,9 @@ return
                           onChange={(e) => updateNic(nicIdx, { mtu: e.target.value })}
                           size="small"
                           type="number"
-                          inputProps={{ min: 1, max: 65520 }}
                           placeholder={t('inventory.createVm.mtuBridgePlaceholder')}
                           slotProps={{
-                            inputLabel: { shrink: true },
+                            htmlInput: { min: 1, max: 65520 }, inputLabel: { shrink: true },
                             formHelperText: mtuCheck?.level === 'warning' ? { sx: { color: 'warning.main' } } : undefined,
                           }}
                           disabled={nic.model !== 'virtio'}
@@ -2383,15 +2381,14 @@ return
                           onChange={(e) => updateNic(nicIdx, { queues: e.target.value })}
                           size="small"
                           type="number"
-                          inputProps={{ min: 0, max: 64 }}
-                          slotProps={{ inputLabel: { shrink: true } }}
+                          slotProps={{ htmlInput: { min: 0, max: 64 }, inputLabel: { shrink: true } }}
                           disabled={nic.model !== 'virtio'}
                           helperText={nic.model !== 'virtio' ? t('inventory.createVm.virtioOnly') : undefined}
                         />
                       </Box>
                       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1.5 }}>
-                        <NicFirewallControl variant="switch" newNic checked={nic.firewall} onChange={(on) => updateNic(nicIdx, { firewall: on })} label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.firewall')}</Typography>} />
-                        <FormControlLabel control={<Switch checked={nic.disconnect} onChange={(e) => updateNic(nicIdx, { disconnect: e.target.checked })} size="small" />} label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.disconnect')}</Typography>} />
+                        <NicFirewallControl variant="switch" newNic checked={nic.firewall} onChange={(on) => updateNic(nicIdx, { firewall: on })} label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.firewall')}</Typography>} />
+                        <FormControlLabel control={<Switch checked={nic.disconnect} onChange={(e) => updateNic(nicIdx, { disconnect: e.target.checked })} size="small" />} label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.disconnect')}</Typography>} />
                       </Box>
                     </Box>
                   </Collapse>
@@ -2425,7 +2422,7 @@ return
               <React.Fragment>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1, ...sep }}>
                   <i className={icon} style={{ fontSize: 15, opacity: 0.6 }} />
-                  <Typography variant="caption" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.5, opacity: 0.6, whiteSpace: 'nowrap' }}>{title}</Typography>
+                  <Typography variant="caption" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, opacity: 0.6, whiteSpace: 'nowrap' }}>{title}</Typography>
                 </Box>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 3, rowGap: 0.5, py: 1, minWidth: 0, ...sep }}>
                   {rows.filter((r): r is [React.ReactNode, React.ReactNode] => !!r).map(([label, value], i) => (
@@ -2493,7 +2490,7 @@ return
                 </Alert>
               ) : (
                 <Alert severity="warning" icon={<i className="ri-error-warning-line" />} sx={{ mb: 2 }}>
-                  <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                     {t('inventory.createVm.confirmStep.blockersTitle')}
                   </Typography>
                   <ul style={{ margin: 0, paddingLeft: 18 }}>
@@ -2709,7 +2706,7 @@ return
               }}
             />
             {/* Header: state icon + title */}
-            <Stack direction="row" alignItems="center" spacing={1} mb={1.5} sx={{ position: 'relative' }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5, position: 'relative' }}>
               <Box
                 component="i"
                 className={
@@ -2769,7 +2766,7 @@ return
                 {overItems.map(item => {
                   const overAmount = item.max != null ? item.projected - item.max : 0
                   return (
-                    <Stack key={item.resource} direction="row" alignItems="center" spacing={1.5}>
+                    <Stack key={item.resource} direction="row" sx={{ alignItems: 'center' }} spacing={1.5}>
                       <Box
                         component="i"
                         className={item.icon}

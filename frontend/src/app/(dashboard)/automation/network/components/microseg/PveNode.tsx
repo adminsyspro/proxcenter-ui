@@ -58,8 +58,8 @@ function PveNodeComponent({ data }: NodeProps) {
       <Handles />
       <Box sx={circleTitleSx(r)}>
         <PveIcon status={d.status} />
-        <Typography noWrap fontWeight={600} sx={{ flexShrink: 0, fontSize: '0.85rem' }}>{d.node}</Typography>
-        <Typography noWrap variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>{guests}</Typography>
+        <Typography noWrap sx={{ fontWeight: 600, flexShrink: 0, fontSize: '0.85rem' }}>{d.node}</Typography>
+        <Typography noWrap variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>{guests}</Typography>
       </Box>
       <Box sx={{ position: 'absolute', top: 38, left: '50%', transform: 'translateX(-50%)', width: 'max-content', display: 'flex', alignItems: 'center', gap: 0.5, whiteSpace: 'nowrap' }}>
         {shown.map(s => (
@@ -69,12 +69,12 @@ function PveNodeComponent({ data }: NodeProps) {
         ))}
         {rest.length > 0 && (
           <Tooltip title={rest.map(s => s.title).join(' · ')} placement='top'>
-            <Typography variant='caption' color='text.secondary'>{`+${rest.length}`}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }}>{`+${rest.length}`}</Typography>
           </Tooltip>
         )}
         {d.inside > 0 && (
           <Tooltip title={t('insideHint')} placement='top'>
-            <Typography variant='caption' color='text.secondary' sx={{ ml: shares.length ? 0.5 : 0 }}>{t('inside', { count: d.inside })}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary', ml: shares.length ? 0.5 : 0 }}>{t('inside', { count: d.inside })}</Typography>
           </Tooltip>
         )}
       </Box>
@@ -100,7 +100,7 @@ function PveClusterComponent({ data }: NodeProps) {
     >
       <Box sx={{ position: 'absolute', top: 0, left: 16, right: 16, height: FRAME_HEAD, display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
         <ConnectionGlyph kind={kind} />
-        <Typography noWrap fontWeight={600} sx={{ minWidth: 0, fontSize: '0.9rem' }}>{d.cluster.name}</Typography>
+        <Typography noWrap sx={{ fontWeight: 600, minWidth: 0, fontSize: '0.9rem' }}>{d.cluster.name}</Typography>
       </Box>
     </Box>
   )

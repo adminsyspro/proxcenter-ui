@@ -202,7 +202,7 @@ function ClusterFilter({ clusters, selected, onChange }: ClusterFilterProps) {
       <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={() => setAnchorEl(null)} slotProps={{ paper: { sx: { maxHeight: 300 } } }}>
         <MenuItem dense onClick={() => { onChange([]); setAnchorEl(null) }}>
           <Checkbox size='small' checked={allSelected} sx={{ p: 0, mr: 1 }} />
-          <ListItemText primaryTypographyProps={{ fontSize: '0.8571rem' }}>{t('common.all')}</ListItemText>
+          <ListItemText slotProps={{ primary: { sx: { fontSize: '0.8571rem' } } }}>{t('common.all')}</ListItemText>
         </MenuItem>
         {clusters.map(c => {
           const checked = allSelected || selected.includes(c.id)
@@ -211,7 +211,7 @@ function ClusterFilter({ clusters, selected, onChange }: ClusterFilterProps) {
 return (
             <MenuItem key={c.id} dense onClick={() => handleToggle(c.id)}>
               <Checkbox size='small' checked={checked} sx={{ p: 0, mr: 1 }} />
-              <ListItemText primaryTypographyProps={{ fontSize: '0.8571rem' }}>{c.name}</ListItemText>
+              <ListItemText slotProps={{ primary: { sx: { fontSize: '0.8571rem' } } }}>{c.name}</ListItemText>
               <Typography sx={{ fontSize: '0.7143rem', opacity: 0.65, ml: 1 }}>{c.nodes}n</Typography>
             </MenuItem>
           )

@@ -502,8 +502,8 @@ export default function LicenseTab() {
         <Card variant='outlined' sx={{ mb: 2 }}>
           <CardContent sx={{ p: 3, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
             <Box sx={{ flex: 1 }}>
-              <Typography variant='subtitle1' fontWeight={600}>{t('settings.licenseTab.summary.unknownTitle')}</Typography>
-              <Typography variant='body2' color='text.secondary'>{t('settings.licenseTab.summary.unknownBody')}</Typography>
+              <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>{t('settings.licenseTab.summary.unknownTitle')}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('settings.licenseTab.summary.unknownBody')}</Typography>
             </Box>
             <Button variant='outlined' size='small' onClick={() => loadLicenseStatus()} startIcon={<i className='ri-refresh-line' />}>{t('settings.licenseTab.actions.retry')}</Button>
           </CardContent>
@@ -563,7 +563,7 @@ export default function LicenseTab() {
             placeholder={t('settings.licenseKeyPlaceholder')}
             value={licenseKey}
             onChange={e => { setLicenseKey(e.target.value); setBindingMismatch(null) }}
-            InputProps={{ sx: { fontFamily: 'JetBrains Mono, monospace', fontSize: '0.85rem' } }}
+            slotProps={{ input: { sx: { fontFamily: 'JetBrains Mono, monospace', fontSize: '0.85rem' } } }}
           />
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
@@ -595,7 +595,7 @@ export default function LicenseTab() {
           {t('settings.licenseTab.offline.title')}
         </DialogTitle>
         <DialogContent>
-          <Typography variant='body2' color='text.secondary'>{t('settings.licenseTab.offline.intro')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('settings.licenseTab.offline.intro')}</Typography>
           <Box component='ol' sx={{ pl: 2.5, mt: 1.5, mb: 0, display: 'grid', gap: 1 }}>
             {[1, 2, 3, 4].map(n => (
               <Typography key={n} component='li' variant='body2'>
@@ -701,7 +701,7 @@ export default function LicenseTab() {
         <DialogContent>
           <Typography variant='caption' sx={{ opacity: 0.7, display: 'block', mb: 1.5 }}>{t('settings.licenseTab.excluded.help')}</Typography>
           {countedConns.length === 0 ? (
-            <Typography variant='body2' color='text.secondary'>{t('settings.licenseTab.excluded.allExcluded')}</Typography>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('settings.licenseTab.excluded.allExcluded')}</Typography>
           ) : (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
               {countedConns.map(c => (

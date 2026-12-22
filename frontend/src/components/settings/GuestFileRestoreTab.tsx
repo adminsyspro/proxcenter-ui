@@ -125,7 +125,7 @@ function hintIcon(title: ReactNode) {
 function endAdornment(hint: ReactNode, unit?: string, insideSelect = false) {
   return (
     <InputAdornment position='end' sx={{ gap: 1, mr: insideSelect ? 4 : 0, pointerEvents: 'auto' }}>
-      {unit && <Typography variant='body2' color='text.secondary'>{unit}</Typography>}
+      {unit && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{unit}</Typography>}
       {hintIcon(hint)}
     </InputAdornment>
   )
@@ -144,8 +144,8 @@ function SectionCard({ icon, title, description, action, children }: {
         <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, mb: 3 }}>
           <Box component='i' className={icon} sx={{ fontSize: 20, color: 'primary.main', mt: 0.25 }} />
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant='subtitle1' fontWeight={600} lineHeight={1.4}>{title}</Typography>
-            <Typography variant='body2' color='text.secondary'>{description}</Typography>
+            <Typography variant='subtitle1' sx={{ fontWeight: 600, lineHeight: 1.4 }}>{title}</Typography>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>{description}</Typography>
           </Box>
           {action}
         </Box>
@@ -202,10 +202,10 @@ export default function GuestFileRestoreTab() {
   return (
     <Stack spacing={3}>
       <Box>
-        <Typography variant='h5' fontWeight={600}>
+        <Typography variant='h5' sx={{ fontWeight: 600 }}>
           {t('title')}
         </Typography>
-        <Typography variant='body2' color='text.secondary'>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>
           {t('description')}
         </Typography>
       </Box>

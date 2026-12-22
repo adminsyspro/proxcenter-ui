@@ -157,7 +157,7 @@ export default function PbsCertificatesTab({ pbsId }: PbsCertificatesTabProps) {
           flexWrap: 'wrap',
         }}
       >
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Button
             variant="outlined"
             size="small"
@@ -182,7 +182,7 @@ export default function PbsCertificatesTab({ pbsId }: PbsCertificatesTabProps) {
         </Box>
       ) : forbidden ? (
         <Alert severity="warning" icon={<i className="ri-lock-line" style={{ fontSize: 20 }} />}>
-          <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+          <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
             {t('inventory.pbsCertsForbidden')}
           </Typography>
           {forbidden.requiredPriv && (

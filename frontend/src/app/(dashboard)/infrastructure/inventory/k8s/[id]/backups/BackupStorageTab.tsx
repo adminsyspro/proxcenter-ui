@@ -64,13 +64,13 @@ export function BackupStorageTab() {
   return (
     <Box component='section' data-testid='backup-storage' sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-        <Typography variant='body2' color='text.secondary' sx={{ flex: 1 }}>{t('intro')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary', flex: 1 }}>{t('intro')}</Typography>
         <Button size='small' variant='contained' startIcon={<i className='ri-add-line' />} onClick={() => { setNotice(null); setEditing('new') }}>{t('add')}</Button>
       </Box>
       {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
       {load.state === 'loading' && <K8sLoading minHeight={120} />}
       {load.state === 'error' && <Alert severity='error'>{t('loadError')}</Alert>}
-      {load.state === 'ready' && load.targets.length === 0 && <Typography variant='body2' color='text.secondary'>{t('empty')}</Typography>}
+      {load.state === 'ready' && load.targets.length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('empty')}</Typography>}
       {load.state === 'ready' && load.targets.length > 0 && (
         <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 'var(--proxcenter-card-radius)', overflow: 'hidden' }}>
           <Table size='small' data-testid='backup-storage-list' sx={{ '& td, & th': { px: 1.25 } }}>
@@ -99,7 +99,7 @@ export function BackupStorageTab() {
                     <TableCell>
                       {inUse
                         ? <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{x.clusters.map(c => <Chip key={c} size='small' variant='outlined' icon={<img src='/images/kubernetes-logo.svg' alt='' width={12} height={12} />} label={c} sx={{ ...CHIP_SX, '& .MuiChip-icon': { ml: 0.75, mr: -0.25 } }} />)}</Box>
-                        : <Typography variant='body2' color='text.secondary'>{t('unused')}</Typography>}
+                        : <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('unused')}</Typography>}
                     </TableCell>
                     <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
                       <Tooltip title={t('edit')}>
@@ -130,7 +130,7 @@ export function BackupStorageTab() {
           </DialogTitle>
           <DialogContent dividers sx={{ pt: '20px !important' }}>
             {editing !== 'new' && editing.clusters.length > 0 && (
-              <Typography variant='body2' color='text.secondary' sx={{ mb: 1.5 }}>{t('editUsedBy', { clusters: editing.clusters.join(', ') })}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary', mb: 1.5 }}>{t('editUsedBy', { clusters: editing.clusters.join(', ') })}</Typography>
             )}
             <BackupTargetForm
               bare
@@ -150,7 +150,7 @@ export function BackupStorageTab() {
           </DialogTitle>
           <DialogContent dividers sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 1 }} data-testid='delete-storage'>
             <Typography variant='body2' sx={{ fontWeight: 600 }}>{deleting.name}</Typography>
-            <Typography variant='body2' color='text.secondary'>{t('deleteKeepsBucket')}</Typography>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('deleteKeepsBucket')}</Typography>
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setDeleting(null)} disabled={deleteBusy}>{t('cancel')}</Button>

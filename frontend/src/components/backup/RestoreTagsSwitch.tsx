@@ -23,12 +23,12 @@ export default function RestoreTagsSwitch({ checked, onChange, disabled, control
       <FormControlLabel
         control={
           control === 'checkbox'
-            ? <Checkbox size='small' checked={checked} onChange={(_, v) => onChange(v)} disabled={disabled} inputProps={inputProps} />
-            : <Switch checked={checked} onChange={(_, v) => onChange(v)} disabled={disabled} inputProps={inputProps} />
+            ? <Checkbox size='small' checked={checked} onChange={(_, v) => onChange(v)} disabled={disabled} slotProps={{ input: inputProps }} />
+            : <Switch checked={checked} onChange={(_, v) => onChange(v)} disabled={disabled} slotProps={{ input: inputProps }} />
         }
         label={control === 'checkbox' ? <Typography variant='body2'>{t('inventory.pbsRestoreTags')}</Typography> : t('inventory.pbsRestoreTags')}
       />
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: -0.5 }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: -0.5 }}>
         {checked ? t('inventory.pbsRestoreTagsKeepHelp') : t('inventory.pbsRestoreTagsOmitHelp')}
       </Typography>
     </Box>

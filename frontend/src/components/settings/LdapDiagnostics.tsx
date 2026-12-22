@@ -93,7 +93,7 @@ const mono = { fontFamily: 'monospace', fontSize: '0.8125rem', wordBreak: 'break
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Box sx={{ mt: 2 }}>
-      <Typography variant='body2' fontWeight={700} sx={{ mb: 0.5 }}>{title}</Typography>
+      <Typography variant='body2' sx={{ fontWeight: 700, mb: 0.5 }}>{title}</Typography>
       {children}
     </Box>
   )
@@ -141,7 +141,7 @@ export function LdapUserLookupDiagnostic({ config, groupMappings, roleLabel, dis
   return (
     <Card variant='outlined' data-testid='ldap-user-lookup'>
       <CardContent>
-        <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
           <i className='ri-user-search-line' style={{ color: '#f59e0b' }} />
           {t('ldap.diag.title')}
         </Typography>
@@ -161,7 +161,7 @@ export function LdapUserLookupDiagnostic({ config, groupMappings, roleLabel, dis
             disabled={disabled}
             helperText={t('ldap.diag.usernameHelper')}
             sx={{ flex: '1 1 320px' }}
-            inputProps={{ 'data-testid': 'ldap-diag-username', autoComplete: 'off' }}
+            slotProps={{ htmlInput: { 'data-testid': 'ldap-diag-username', autoComplete: 'off' } }}
           />
           <Button
             variant='outlined'

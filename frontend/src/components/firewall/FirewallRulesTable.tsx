@@ -111,7 +111,7 @@ export default function FirewallRulesTable({
         <Box sx={{ py: 4, textAlign: 'center', color: 'text.secondary' }}>
           <i className="ri-shield-line" style={{ fontSize: 48, opacity: 0.3 }} />
           <Typography variant="body2" sx={{ mt: 1 }}>{t('common.noData')}</Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
             {t('network.addSecurityGroupOrRule')}
           </Typography>
         </Box>
@@ -347,7 +347,7 @@ export default function FirewallRulesTable({
         </TableContainer>
       )}
 
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2 }}>
+      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 2 }}>
         {t('network.rulesEvaluatedTopBottom')}
       </Typography>
     </>

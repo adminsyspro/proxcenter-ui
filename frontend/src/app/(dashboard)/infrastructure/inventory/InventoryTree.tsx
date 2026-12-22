@@ -3376,7 +3376,7 @@ return favorites.has(vmKey)
                 py: 0.5,
               }
             }}
-            InputProps={{
+            slotProps={{ input: {
               startAdornment: (
                 <InputAdornment position='start'>
                   <SearchIcon sx={{ fontSize: 18, opacity: 0.6 }} />
@@ -3389,7 +3389,7 @@ return favorites.has(vmKey)
                   </IconButton>
                 </InputAdornment>
               ) : null
-            }}
+            } }}
           />
           {onRefresh && (
             <Tooltip title={t('common.refresh')}>

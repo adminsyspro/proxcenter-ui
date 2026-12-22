@@ -455,7 +455,7 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
               fullWidth
               placeholder={t('siteRecovery.createJob.namePlaceholder')}
               helperText={t('siteRecovery.createJob.nameHelp')}
-              InputProps={{ startAdornment: <InputAdornment position='start'><i className='ri-bookmark-line' style={{ opacity: 0.5 }} /></InputAdornment> }}
+              slotProps={{ input: { startAdornment: <InputAdornment position='start'><i className='ri-bookmark-line' style={{ opacity: 0.5 }} /></InputAdornment> } }}
             />
           </Box>
 
@@ -529,7 +529,7 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
                     size='small'
                     fullWidth
                     sx={{ mb: 1 }}
-                    InputProps={{ startAdornment: <InputAdornment position='start'><i className='ri-search-line' style={{ opacity: 0.5 }} /></InputAdornment> }}
+                    slotProps={{ input: { startAdornment: <InputAdornment position='start'><i className='ri-search-line' style={{ opacity: 0.5 }} /></InputAdornment> } }}
                   />
 
                   <Box sx={{ maxHeight: 200, overflow: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 0.5 }}>
@@ -855,7 +855,7 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
                 </MenuItem>
               ))}
             </Select>
-            <Typography variant='caption' color='text.secondary'>{t('siteRecovery.createJob.zfsNodeHint')}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('siteRecovery.createJob.zfsNodeHint')}</Typography>
           </Box>}
 
           {/* Pre-flight checks — run once source/target/pool are selected */}
@@ -934,9 +934,9 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
               fullWidth
               placeholder='0'
               helperText={t('siteRecovery.createJob.vmidPrefixHelp')}
-              InputProps={{
+              slotProps={{ input: {
                 startAdornment: <InputAdornment position='start'><i className='ri-hashtag' style={{ opacity: 0.5 }} /></InputAdornment>
-              }}
+              } }}
             />
           </Box>
 

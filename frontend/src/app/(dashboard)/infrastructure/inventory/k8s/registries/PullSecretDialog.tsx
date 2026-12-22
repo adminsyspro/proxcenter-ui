@@ -145,12 +145,12 @@ export default function PullSecretDialog({ open, registry, registries, clusters,
             />
           </FormRow>
           {current?.username && (
-            <Typography variant='body2' color='text.secondary' data-testid='pull-secret-credentials' sx={{ pt: 0.5 }}>
+            <Typography variant='body2' data-testid='pull-secret-credentials' sx={{ color: 'text.secondary', pt: 0.5 }}>
               {t('credentials', { username: current.username })}
             </Typography>
           )}
           {!result && namespace && current && (
-            <Typography variant='body2' color='text.secondary' sx={{ pt: 0.5 }}>
+            <Typography variant='body2' sx={{ color: 'text.secondary', pt: 0.5 }}>
               {serviceAccount.trim()
                 ? t('confirmWithAccount', { name, namespace, cluster: clusterName, account: serviceAccount.trim() })
                 : t('confirm', { name, namespace, cluster: clusterName })}

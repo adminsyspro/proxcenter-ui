@@ -509,7 +509,7 @@ export default function OidcConnectionForm({
                 <i className='ri-arrow-left-line' />
               </IconButton>
             )}
-            {title && <Typography variant='subtitle1' fontWeight={700}>{title}</Typography>}
+            {title && <Typography variant='subtitle1' sx={{ fontWeight: 700 }}>{title}</Typography>}
           </Box>
         )}
         <Typography variant='body2' sx={{ opacity: 0.7, mb: 1 }}>
@@ -533,18 +533,18 @@ export default function OidcConnectionForm({
           {testResult.endpoints && (
             <Box sx={{ mt: 1, '& code': { fontSize: '0.8rem', bgcolor: 'action.hover', px: 0.5, borderRadius: 0.5 } }}>
               {testResult.endpoints.authorization_endpoint && (
-                <Typography variant='caption' display='block'>Authorization: <code>{testResult.endpoints.authorization_endpoint}</code></Typography>
+                <Typography variant='caption' sx={{ display: 'block' }}>Authorization: <code>{testResult.endpoints.authorization_endpoint}</code></Typography>
               )}
               {testResult.endpoints.token_endpoint && (
-                <Typography variant='caption' display='block'>Token: <code>{testResult.endpoints.token_endpoint}</code></Typography>
+                <Typography variant='caption' sx={{ display: 'block' }}>Token: <code>{testResult.endpoints.token_endpoint}</code></Typography>
               )}
               {testResult.endpoints.userinfo_endpoint && (
-                <Typography variant='caption' display='block'>Userinfo: <code>{testResult.endpoints.userinfo_endpoint}</code></Typography>
+                <Typography variant='caption' sx={{ display: 'block' }}>Userinfo: <code>{testResult.endpoints.userinfo_endpoint}</code></Typography>
               )}
             </Box>
           )}
           {testResult.route && (
-            <Typography variant='caption' display='block' sx={{ mt: 1, opacity: 0.8 }}>
+            <Typography variant='caption' sx={{ display: 'block', mt: 1, opacity: 0.8 }}>
               {testResult.route}
             </Typography>
           )}
@@ -563,7 +563,7 @@ export default function OidcConnectionForm({
             }
             label={
               <Box>
-                <Typography variant='body1' fontWeight={600}>
+                <Typography variant='body1' sx={{ fontWeight: 600 }}>
                   {t('oidc.enableOidc')}
                 </Typography>
                 <Typography variant='body2' sx={{ opacity: 0.6 }}>
@@ -584,7 +584,7 @@ export default function OidcConnectionForm({
               }
               label={
                 <Box>
-                  <Typography variant='body1' fontWeight={600}>
+                  <Typography variant='body1' sx={{ fontWeight: 600 }}>
                     {t('oidc.tenantConnections.selfService')}
                   </Typography>
                   <Typography variant='body2' sx={{ opacity: 0.6 }}>
@@ -609,7 +609,7 @@ export default function OidcConnectionForm({
               }
               label={
                 <Box>
-                  <Typography variant='body1' fontWeight={600}>
+                  <Typography variant='body1' sx={{ fontWeight: 600 }}>
                     {t('oidc.tenantConnections.trustedEndpoints')}
                   </Typography>
                   <Typography variant='body2' sx={{ opacity: 0.6 }}>
@@ -626,7 +626,7 @@ export default function OidcConnectionForm({
       {/* Provider Configuration */}
       <Card variant='outlined'>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-shield-keyhole-line' style={{ color: '#3b82f6' }} />
             {t('oidc.providerSection')}
           </Typography>
@@ -673,7 +673,7 @@ export default function OidcConnectionForm({
               disabled={!config.enabled}
               placeholder={hasClientSecret ? '••••••••' : ''}
               helperText={hasClientSecret ? t('oidc.clientSecretKeep') : t('oidc.clientSecretHelper')}
-              InputProps={{
+              slotProps={{ input: {
                 endAdornment: (
                   <InputAdornment position='end'>
                     <IconButton size='small' onClick={() => setShowSecret(!showSecret)}>
@@ -681,7 +681,7 @@ export default function OidcConnectionForm({
                     </IconButton>
                   </InputAdornment>
                 ),
-              }}
+              } }}
             />
           </Box>
 
@@ -700,7 +700,7 @@ export default function OidcConnectionForm({
               since ProxCenter ends the IdP session on sign-out, and a provider
               rejects an unregistered one outright. */}
           <Alert severity='info' variant='outlined' sx={{ mt: 3 }}>
-            <Typography variant='body2' fontWeight={600} sx={{ mb: 1 }}>
+            <Typography variant='body2' sx={{ fontWeight: 600, mb: 1 }}>
               {t('oidc.registerUrlsTitle')}
             </Typography>
             <Typography variant='body2' sx={{ mb: 0.5 }}>
@@ -724,7 +724,7 @@ export default function OidcConnectionForm({
       {/* Login Page Behavior */}
       <Card variant='outlined'>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-login-box-line' style={{ color: '#3b82f6' }} />
             {t('oidc.loginBehaviorSection')}
           </Typography>
@@ -739,7 +739,7 @@ export default function OidcConnectionForm({
             }
             label={
               <Box>
-                <Typography variant='body1' fontWeight={600}>
+                <Typography variant='body1' sx={{ fontWeight: 600 }}>
                   {t('oidc.showLocalLogin')}
                 </Typography>
                 <Typography variant='body2' sx={{ opacity: 0.6 }}>
@@ -760,7 +760,7 @@ export default function OidcConnectionForm({
             }
             label={
               <Box>
-                <Typography variant='body1' fontWeight={600}>
+                <Typography variant='body1' sx={{ fontWeight: 600 }}>
                   {t('oidc.forceSsoRedirect')}
                 </Typography>
                 <Typography variant='body2' sx={{ opacity: 0.6 }}>
@@ -780,7 +780,7 @@ export default function OidcConnectionForm({
       {/* Advanced Endpoints (collapsed) */}
       <Accordion variant='outlined' disabled={!config.enabled}>
         <AccordionSummary expandIcon={<i className='ri-arrow-down-s-line' />}>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-settings-3-line' style={{ color: '#f59e0b' }} />
             {t('oidc.advancedSection')}
           </Typography>
@@ -822,7 +822,7 @@ export default function OidcConnectionForm({
       {showProxy && (
       <Accordion variant='outlined' disabled={!config.enabled} defaultExpanded={!!config.proxy_url}>
         <AccordionSummary expandIcon={<i className='ri-arrow-down-s-line' />}>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-route-line' style={{ color: '#0ea5e9' }} />
             {t('oidc.proxySection')}
           </Typography>
@@ -861,7 +861,7 @@ export default function OidcConnectionForm({
                 placeholder={hasProxyPassword ? '••••••••' : ''}
                 helperText={hasProxyPassword ? t('oidc.proxyPasswordKeep') : ' '}
                 autoComplete='new-password'
-                InputProps={{
+                slotProps={{ input: {
                   endAdornment: (
                     <InputAdornment position='end'>
                       <IconButton size='small' onClick={() => setShowProxyPassword(!showProxyPassword)}>
@@ -869,7 +869,7 @@ export default function OidcConnectionForm({
                       </IconButton>
                     </InputAdornment>
                   ),
-                }}
+                } }}
               />
             </Box>
             <TextField
@@ -889,7 +889,7 @@ export default function OidcConnectionForm({
       {/* Claim Mapping */}
       <Card variant='outlined'>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-exchange-line' style={{ color: '#10b981' }} />
             {t('oidc.claimSection')}
           </Typography>
@@ -929,7 +929,7 @@ export default function OidcConnectionForm({
       {/* User Provisioning */}
       <Card variant='outlined'>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-user-add-line' style={{ color: '#8b5cf6' }} />
             {t('oidc.provisionSection')}
           </Typography>
@@ -944,7 +944,7 @@ export default function OidcConnectionForm({
             }
             label={
               <Box>
-                <Typography variant='body1' fontWeight={600}>
+                <Typography variant='body1' sx={{ fontWeight: 600 }}>
                   {t('oidc.autoProvision')}
                 </Typography>
                 <Typography variant='body2' sx={{ opacity: 0.6 }}>
@@ -980,7 +980,7 @@ export default function OidcConnectionForm({
             }
             label={
               <Box>
-                <Typography variant='body1' fontWeight={600}>
+                <Typography variant='body1' sx={{ fontWeight: 600 }}>
                   {t('oidc.requireVerifiedEmail')}
                 </Typography>
                 <Typography variant='body2' sx={{ opacity: 0.6 }}>
@@ -1001,7 +1001,7 @@ export default function OidcConnectionForm({
             }
             label={
               <Box>
-                <Typography variant='body1' fontWeight={600}>
+                <Typography variant='body1' sx={{ fontWeight: 600 }}>
                   {t('oidc.idpVerifiesEmail')}
                 </Typography>
                 <Typography variant='body2' sx={{ opacity: 0.6 }}>
@@ -1024,7 +1024,7 @@ export default function OidcConnectionForm({
             }
             label={
               <Box>
-                <Typography variant='body1' fontWeight={600}>
+                <Typography variant='body1' sx={{ fontWeight: 600 }}>
                   {t('oidc.requireGroup')}
                 </Typography>
                 <Typography variant='body2' sx={{ opacity: 0.6 }}>
@@ -1052,7 +1052,7 @@ export default function OidcConnectionForm({
           </FormControl>
 
           {/* Group-to-role mapping */}
-          <Typography variant='subtitle2' fontWeight={600} sx={{ mb: 1 }}>
+          <Typography variant='subtitle2' sx={{ fontWeight: 600, mb: 1 }}>
             {t('oidc.groupMapping')}
           </Typography>
           <Typography variant='body2' sx={{ opacity: 0.6, mb: 2 }}>
@@ -1178,7 +1178,7 @@ export default function OidcConnectionForm({
       {/* Provider Presets (info card) */}
       <Card variant='outlined' sx={{ bgcolor: 'action.hover' }}>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-lightbulb-line' style={{ color: '#f59e0b' }} />
             {t('oidc.presetsSection')}
           </Typography>

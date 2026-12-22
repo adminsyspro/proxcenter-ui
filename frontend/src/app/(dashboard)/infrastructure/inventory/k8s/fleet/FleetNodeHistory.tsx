@@ -152,7 +152,7 @@ export function FleetNodeHistory({ clusters }: { clusters: { id: string; name: s
     <Box data-testid="fleet-node-usage" sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 'var(--proxcenter-card-radius)', bgcolor: 'background.paper', p: 2, display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <Typography sx={{ fontSize: '0.8125rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, opacity: 0.8 }}>{t('title')}</Typography>
-        {lines.length > 0 && <Typography variant="caption" color="text.secondary">{tf('summary', { nodes: lines.length, clusters: graphedClusters })}</Typography>}
+        {lines.length > 0 && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{tf('summary', { nodes: lines.length, clusters: graphedClusters })}</Typography>}
         <NotGraphedHint items={notGraphed} />
         <Box sx={{ flex: 1 }} />
         <ToggleButtonGroup size="small" exclusive value={metric} onChange={(_, v) => v && setMetric(v)} sx={SMALL_TOGGLE}>
@@ -164,7 +164,7 @@ export function FleetNodeHistory({ clusters }: { clusters: { id: string; name: s
       </Box>
 
       {!settled && <Skeleton variant="rounded" height={260} aria-busy="true" />}
-      {settled && lines.length === 0 && <Typography variant="body2" color="text.secondary">{tf('none')}</Typography>}
+      {settled && lines.length === 0 && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{tf('none')}</Typography>}
 
       {lines.length > 0 && (
         <Box sx={{ height: 260, width: '100%' }}>

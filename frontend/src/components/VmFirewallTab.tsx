@@ -243,7 +243,7 @@ export default function VmFirewallTab({ connectionId, node, vmType, vmid, vmName
                   </TableBody>
                 </Table>
               </TableContainer>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>
                 {t('network.enableFirewallOnNic')}
               </Typography>
             </CardContent>

@@ -62,7 +62,7 @@ describe('ApiReferencePage', () => {
     renderPage()
     const banner = screen.getByRole('alert')
     expect(banner).toHaveTextContent((en as any).settings.apiTokens.reference.writeWarning)
-    expect(banner.className).toContain('MuiAlert-standardWarning')
+    expect(banner.className).toContain('MuiAlert-colorWarning')
     expect(setPageInfoMock).toHaveBeenCalledWith('API reference', 'Interactive documentation of the public API', 'ri-book-2-line')
   })
 

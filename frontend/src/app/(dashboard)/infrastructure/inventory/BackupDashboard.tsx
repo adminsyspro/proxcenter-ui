@@ -59,7 +59,7 @@ function KpiCard({ label, value }: { label: string; value: string | number }) {
     <Card variant="outlined" sx={{ flex: 1, borderRadius: 2, bgcolor: alpha(theme.palette.primary.main, 0.04) }}>
       <CardContent sx={{ py: 1.5, px: 2, '&:last-child': { pb: 1.5 } }}>
         <Typography variant="caption" sx={{ opacity: 0.6 }}>{label}</Typography>
-        <Typography variant="h5" fontWeight={700}>{value}</Typography>
+        <Typography variant="h5" sx={{ fontWeight: 700 }}>{value}</Typography>
       </CardContent>
     </Card>
   )
@@ -125,7 +125,7 @@ function MetricGraph({
   return (
     <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 0.75, pr: 0.5 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.25 }}>
-        <Typography variant="caption" fontWeight={600} sx={{ pl: 0.5 }}>{title}</Typography>
+        <Typography variant="caption" sx={{ fontWeight: 600, pl: 0.5 }}>{title}</Typography>
         {onExpand && (
           <IconButton size="small" onClick={onExpand} sx={{ opacity: 0.4, p: 0.25, '&:hover': { opacity: 1 } }}>
             <i className="ri-expand-diagonal-line" style={{ fontSize: 14 }} />
@@ -216,7 +216,7 @@ function NetworkGraph({
   return (
     <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 0.75, pr: 0.5 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.25 }}>
-        <Typography variant="caption" fontWeight={600} sx={{ pl: 0.5 }}>Network Traffic</Typography>
+        <Typography variant="caption" sx={{ fontWeight: 600, pl: 0.5 }}>Network Traffic</Typography>
         {onExpand && (
           <IconButton size="small" onClick={onExpand} sx={{ opacity: 0.4, p: 0.25, '&:hover': { opacity: 1 } }}>
             <i className="ri-expand-diagonal-line" style={{ fontSize: 14 }} />
@@ -412,15 +412,15 @@ export default function BackupDashboard({ pbsServers, onPbsClick, onDatastoreCli
   return (
     <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 3 }}>
       {/* Header */}
-      <Stack direction="row" alignItems="center" spacing={1.5}>
+      <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1.5}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 36, height: 36, borderRadius: 1.5, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.main' }}>
           <i className="ri-hard-drive-2-fill" style={{ fontSize: 20 }} />
         </Box>
-        <Typography variant="h6" fontWeight={700}>Backup Overview</Typography>
+        <Typography variant="h6" sx={{ fontWeight: 700 }}>Backup Overview</Typography>
       </Stack>
 
       {/* KPI Row */}
-      <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
+      <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap' }} useFlexGap>
         <KpiCard label="PBS Servers" value={totalServers} />
         <KpiCard label="Total Backups" value={totalBackups} />
         <KpiCard label="Total Size" value={totalSize > 0 ? formatBytes(totalSize) : '\u2014'} />
@@ -431,7 +431,7 @@ export default function BackupDashboard({ pbsServers, onPbsClick, onDatastoreCli
       {rrdSeries.length > 0 && (
         <Box>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
-            <Typography fontWeight={600} fontSize={13}>Performances</Typography>
+            <Typography sx={{ fontWeight: 600, fontSize: 13 }}>Performances</Typography>
             <Box sx={{ display: 'flex', gap: 0.5 }}>
               {TF_OPTIONS.map(opt => (
                 <Chip
@@ -513,7 +513,7 @@ export default function BackupDashboard({ pbsServers, onPbsClick, onDatastoreCli
 
       {/* PBS Server Cards with inline datastores */}
       <Box>
-        <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1.5, opacity: 0.7 }}>PBS Servers</Typography>
+        <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1.5, opacity: 0.7 }}>PBS Servers</Typography>
         <Stack spacing={1.5}>
           {pbsServers.map(server => {
             const isOnline = server.status === 'online'
@@ -528,15 +528,15 @@ export default function BackupDashboard({ pbsServers, onPbsClick, onDatastoreCli
                     '&:last-child': { pb: 1.5 },
                   }}
                 >
-                  <Stack direction="row" alignItems="center" spacing={1.5}>
+                  <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1.5}>
                     <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: isOnline ? '#4caf50' : 'text.disabled', flexShrink: 0, boxShadow: isOnline ? '0 0 6px #4caf5099' : 'none' }} />
                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Typography variant="body2" fontWeight={600} noWrap>{server.name}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>{server.name}</Typography>
                       <Typography variant="caption" sx={{ opacity: 0.55 }}>
                         {server.datastores.length} datastore{server.datastores.length !== 1 ? 's' : ''}
                       </Typography>
                     </Box>
-                    <Stack direction="row" spacing={1} alignItems="center">
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                       <Chip
                         label={isOnline ? 'Online' : server.status}
                         size="small"
@@ -546,7 +546,7 @@ export default function BackupDashboard({ pbsServers, onPbsClick, onDatastoreCli
                           color: isOnline ? '#4caf50' : 'text.secondary', fontWeight: 600,
                         }}
                       />
-                      <Typography variant="body2" fontWeight={700}>{server.stats.backupCount}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>{server.stats.backupCount}</Typography>
                       <Typography variant="caption" sx={{ opacity: 0.5 }}>backups</Typography>
                     </Stack>
                   </Stack>
@@ -570,14 +570,14 @@ export default function BackupDashboard({ pbsServers, onPbsClick, onDatastoreCli
                             borderColor: 'divider',
                           }}
                         >
-                          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.5 }}>
-                            <Stack direction="row" alignItems="center" spacing={0.75}>
+                          <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
+                            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}>
                               <i className="ri-database-2-line" style={{ fontSize: 13, opacity: 0.5 }} />
-                              <Typography variant="body2" fontWeight={500} fontSize={12}>{ds.name}</Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 500, fontSize: 12 }}>{ds.name}</Typography>
                             </Stack>
-                            <Stack direction="row" spacing={1} alignItems="center">
+                            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                               <Typography variant="caption" sx={{ opacity: 0.6 }}>{formatBytes(ds.used)} / {formatBytes(ds.total)}</Typography>
-                              <Typography variant="caption" fontWeight={700} sx={{ color, minWidth: 36, textAlign: 'right' }}>{pct.toFixed(1)}%</Typography>
+                              <Typography variant="caption" sx={{ fontWeight: 700, color, minWidth: 36, textAlign: 'right' }}>{pct.toFixed(1)}%</Typography>
                             </Stack>
                           </Stack>
                           <LinearProgress

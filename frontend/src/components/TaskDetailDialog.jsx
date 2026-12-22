@@ -292,12 +292,12 @@ export default function TaskDetailDialog({ open, task, onClose }) {
         onClose={onClose}
         maxWidth="md"
         fullWidth
-        PaperProps={{
+        slotProps={{ paper: {
           sx: {
             bgcolor: 'background.paper',
             backgroundImage: 'none'
           }
-        }}
+        } }}
       >
         <DialogTitle sx={{
           display: 'flex',

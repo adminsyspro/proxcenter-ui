@@ -85,7 +85,7 @@ describe('ApplicationsView', () => {
     expect(within(panel).getByText('shop-dev')).toBeTruthy()
     fireEvent.click(within(panel).getAllByRole('button', { name: /^web/ })[0])
     expect(onOpenResource).toHaveBeenCalledWith('deployment', expect.objectContaining({ name: 'web', namespace: 'shop-dev', uid: 'uid-shop-dev' }))
-    fireEvent.click(screen.getByRole('button', { name: /^shop/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /^shop/ }))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Show the Helm releases of shop-dev' }))
     expect(onOpenView).toHaveBeenCalledWith('helm', 'shop-dev')
   })

@@ -417,7 +417,7 @@ return () => window.removeEventListener('focus', handleFocus)
         anchorEl={anchorEl}
         open={open}
         onClose={handleClose}
-        PaperProps={{
+        slotProps={{ paper: {
           sx: {
             width: 380,
             maxHeight: 500,
@@ -425,7 +425,7 @@ return () => window.removeEventListener('focus', handleFocus)
             display: 'flex',
             flexDirection: 'column',
           }
-        }}
+        } }}
         transformOrigin={{ horizontal: 'right', vertical: 'top' }}
         anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
       >
@@ -434,7 +434,7 @@ return () => window.removeEventListener('focus', handleFocus)
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <i className="ri-play-list-line" style={{ fontSize: 18 }} />
-              <Typography variant="subtitle1" fontWeight={600}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
                 {t('jobs.running')}
               </Typography>
               {taskCount > 0 && (
@@ -516,7 +516,7 @@ return () => window.removeEventListener('focus', handleFocus)
                   {/* Content */}
                   <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                      <Typography variant="body2" fontWeight={500} noWrap>
+                      <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap>
                         {task.typeLabel}
                       </Typography>
                       <Typography variant="caption" sx={{ opacity: 0.7, flexShrink: 0 }}>
@@ -562,7 +562,7 @@ return () => window.removeEventListener('focus', handleFocus)
           <Box>
             <Box sx={{ px: 2, py: 1, borderTop: 1, borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 1 }}>
               <i className="ri-refresh-line" style={{ fontSize: 16, opacity: 0.6, animation: 'spin 2s linear infinite' }} />
-              <Typography variant="subtitle2" fontWeight={600} sx={{ opacity: 0.8 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 600, opacity: 0.8 }}>
                 Rolling Updates
               </Typography>
               <Chip label={activeUpdates.length} size="small" color="warning" sx={{ height: 18, fontSize: '0.65rem' }} />
@@ -599,7 +599,7 @@ return () => window.removeEventListener('focus', handleFocus)
                     )}
                   </Box>
                   <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="body2" fontWeight={500}>
+                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
                       {t('updates.rollingUpdate')}
                     </Typography>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25 }}>
@@ -628,7 +628,7 @@ return () => window.removeEventListener('focus', handleFocus)
           <Box data-testid="tasks-dropdown-migrations">
             <Box sx={{ px: 2, py: 1, borderTop: 1, borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 1 }}>
               <i className="ri-arrow-left-right-line" style={{ fontSize: 16, opacity: 0.6 }} />
-              <Typography variant="subtitle2" fontWeight={600} sx={{ opacity: 0.8 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 600, opacity: 0.8 }}>
                 {t('notifications.migrations')}
               </Typography>
               <Chip label={migrations.length} size="small" color="primary" sx={{ height: 18, fontSize: '0.65rem' }} />
@@ -650,7 +650,7 @@ return () => window.removeEventListener('focus', handleFocus)
                       <i className={waiting ? 'ri-pause-line' : 'ri-arrow-left-right-line'} style={{ fontSize: 15 }} />
                       {!waiting && <CircularProgress size={28} thickness={2} sx={{ position: 'absolute', color: 'primary.light', opacity: 0.5 }} />}
                     </Box>
-                    <Typography variant="body2" fontWeight={500} noWrap sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography variant="body2" noWrap sx={{ fontWeight: 500, flex: 1, minWidth: 0 }}>
                       {m.sourceVmName || m.label}
                     </Typography>
                     <Chip label={step} size="small" color={waiting ? 'warning' : 'default'} sx={{ height: 18, fontSize: '0.65rem', maxWidth: 150 }} />
@@ -685,7 +685,7 @@ return () => window.removeEventListener('focus', handleFocus)
           <Box>
             <Box sx={{ px: 2, py: 1, borderTop: 1, borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 1 }}>
               <i className="ri-rocket-2-line" style={{ fontSize: 16, opacity: 0.6 }} />
-              <Typography variant="subtitle2" fontWeight={600} sx={{ opacity: 0.8 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 600, opacity: 0.8 }}>
                 {t('templates.deploy.title')}
               </Typography>
               <Chip label={activeDeployments.length} size="small" color="primary" sx={{ height: 18, fontSize: '0.65rem' }} />
@@ -723,7 +723,7 @@ return () => window.removeEventListener('focus', handleFocus)
                     <CircularProgress size={32} thickness={2} sx={{ position: 'absolute', color: 'primary.light', opacity: 0.5 }} />
                   </Box>
                   <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="body2" fontWeight={500} noWrap>
+                    <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap>
                       {dep.vmName || `VM ${dep.vmid}`}
                     </Typography>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25 }}>
@@ -752,7 +752,7 @@ return () => window.removeEventListener('focus', handleFocus)
           <Box>
             <Box sx={{ px: 2, py: 1, borderTop: 1, borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 1 }}>
               <i className="ri-git-commit-line" style={{ fontSize: 16, opacity: 0.6 }} />
-              <Typography variant="subtitle2" fontWeight={600} sx={{ opacity: 0.8 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 600, opacity: 0.8 }}>
                 {t('changes.recentChanges')}
               </Typography>
               <Chip label={recentChanges.length} size="small" sx={{ height: 18, fontSize: '0.65rem' }} />
@@ -784,7 +784,7 @@ return () => window.removeEventListener('focus', handleFocus)
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <i className={changeActionIcons[change.action] || 'ri-edit-line'} style={{ fontSize: 12, opacity: 0.6 }} />
-                        <Typography variant="caption" fontWeight={500} noWrap>
+                        <Typography variant="caption" sx={{ fontWeight: 500 }} noWrap>
                           {INFRA_TYPES.has(change.resourceType)
                             ? `${change.resourceType.toUpperCase()} ${change.resourceName || change.resourceId}`
                             : `${change.resourceType.toUpperCase()} ${change.resourceId}${change.resourceName ? ` "${change.resourceName}"` : ''}`}

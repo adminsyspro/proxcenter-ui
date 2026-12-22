@@ -125,7 +125,7 @@ export function PortForwardDialog({ clusterId, clusterName, kind, namespace, nam
               </Box>
             </SettingRow>
 
-            <Typography variant='caption' color='text.secondary'>{t('how')}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('how')}</Typography>
           </Box>
         )}
       </DialogContent>

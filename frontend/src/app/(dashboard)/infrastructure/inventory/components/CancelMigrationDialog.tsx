@@ -53,7 +53,7 @@ export default function CancelMigrationDialog({ open, job, busy = false, onClose
           />
         )}
         {!removes && <Alert severity="warning" sx={{ mb: 1.5 }}>{k('cancelMigrationConfirmVolumesKept')}</Alert>}
-        <Typography variant="body2" color="text.secondary">{k('cancelMigrationConfirmSourceUntouched')}</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>{k('cancelMigrationConfirmSourceUntouched')}</Typography>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={onClose} color="inherit">{k('keepMigrating')}</Button>

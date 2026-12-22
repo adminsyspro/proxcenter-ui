@@ -159,7 +159,7 @@ export default function MaintenanceDialog({ open, window: edited, onClose, onSav
       <DialogContent sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 2 }}>
         {error && <Alert severity='error'>{error}</Alert>}
         <Box>
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 0.5 }}>{t('maintenance.scope')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>{t('maintenance.scope')}</Typography>
           <ToggleButtonGroup
             exclusive
             fullWidth
@@ -224,7 +224,7 @@ export default function MaintenanceDialog({ open, window: edited, onClose, onSav
           />
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mt: -1 }}>
-          <Typography variant='caption' color='text.secondary'>{t('maintenance.quickEnd')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('maintenance.quickEnd')}</Typography>
           {QUICK_HOURS.map(h => (
             <Chip
               key={h}

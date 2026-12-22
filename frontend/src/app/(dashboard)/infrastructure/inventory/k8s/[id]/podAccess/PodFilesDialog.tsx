@@ -47,7 +47,7 @@ export function PodFilesDialog({ clusterId, pod, shells, onClose }: { clusterId:
   const visible = entries.slice(page * pageSize, (page + 1) * pageSize)
 
   return (
-    <Dialog open onClose={onClose} maxWidth="lg" fullWidth PaperProps={{ sx: { height: '80vh' } }}>
+    <Dialog open onClose={onClose} maxWidth="lg" fullWidth slotProps={{ paper: { sx: { height: '80vh' } } }}>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <i className="ri-folder-open-line" />
         {t('files.title', { name: pod.name })}
@@ -76,7 +76,7 @@ export function PodFilesDialog({ clusterId, pod, shells, onClose }: { clusterId:
             {breadcrumbs(path).map((b, i, all) => {
               const label = b.path === '/' ? <i className="ri-hard-drive-2-line" aria-label={t('files.root')} style={{ fontSize: 15, verticalAlign: 'middle' }} /> : b.name
               return i === all.length - 1
-                ? <Typography key={b.path} variant="body2" fontWeight={600}>{label}</Typography>
+                ? <Typography key={b.path} variant="body2" sx={{ fontWeight: 600 }}>{label}</Typography>
                 : <Link key={b.path} component="button" variant="body2" underline="hover" onClick={() => go(b.path)}>{label}</Link>
             })}
           </Breadcrumbs>
@@ -90,7 +90,7 @@ export function PodFilesDialog({ clusterId, pod, shells, onClose }: { clusterId:
         {listing.state === 'loading' && <K8sLoading />}
         {listing.state === 'error' && <Alert severity="error">{t(`error.${listing.code}`)}</Alert>}
         {listing.state === 'ready' && listing.truncated && <Alert severity="warning">{t('files.truncated')}</Alert>}
-        {listing.state === 'ready' && entries.length === 0 && <Typography color="text.secondary">{t('files.empty')}</Typography>}
+        {listing.state === 'ready' && entries.length === 0 && <Typography sx={{ color: 'text.secondary' }}>{t('files.empty')}</Typography>}
 
         {visible.length > 0 && (
           <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>

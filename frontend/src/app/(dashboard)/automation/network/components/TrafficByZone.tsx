@@ -141,9 +141,9 @@ function LegendRow({ slice, name, hint, active, onActive, onOpen }: { slice: Pos
         </Tooltip>
       </Box>
       <Typography variant='body2' sx={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{format.number(slice.hits)}</Typography>
-      <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0, width: 36, textAlign: 'right' }}>{`${Math.round(slice.percent)}%`}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0, width: 36, textAlign: 'right' }}>{`${Math.round(slice.percent)}%`}</Typography>
       {slice.members !== null && (
-        <Typography variant='caption' color='text.secondary' noWrap sx={{ flexShrink: 0 }} data-testid={`legend-${slice.key}-members`}>
+        <Typography variant='caption' noWrap sx={{ color: 'text.secondary', flexShrink: 0 }} data-testid={`legend-${slice.key}-members`}>
           {t('postureMembers', { count: slice.members })}
         </Typography>
       )}
@@ -199,8 +199,8 @@ export default function TrafficByZone({ phase, traffic, groupBy, onGroupBy, trun
 
   let body: React.ReactNode
   if (phase === 'loading') body = <TrafficSkeleton />
-  else if (phase === 'unavailable') body = <Typography variant='body2' color='text.secondary' data-testid='traffic-unavailable'>{t('postureTrafficUnavailable')}</Typography>
-  else if (traffic.total === 0) body = <Typography variant='body2' color='text.secondary' data-testid='traffic-empty'>{t('postureNoTraffic')}</Typography>
+  else if (phase === 'unavailable') body = <Typography variant='body2' sx={{ color: 'text.secondary' }} data-testid='traffic-unavailable'>{t('postureTrafficUnavailable')}</Typography>
+  else if (traffic.total === 0) body = <Typography variant='body2' sx={{ color: 'text.secondary' }} data-testid='traffic-empty'>{t('postureNoTraffic')}</Typography>
   else {
     const externalHint = addresses ? undefined : t('postureExternalHint')
     // A zone opens its observed flows; grouped by source, the groups in no zone open the flows of the unknown sources.

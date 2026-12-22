@@ -43,8 +43,8 @@ export function KpiHead({ icon, color, label, aside }: { icon: string; color: st
       <Box sx={{ width: 30, height: 30, borderRadius: 1.5, display: 'grid', placeItems: 'center', bgcolor: alpha(color, 0.14), color, flexShrink: 0 }}>
         <i className={icon} style={{ fontSize: 17 }} aria-hidden />
       </Box>
-      <Typography variant='caption' color='text.secondary' sx={{ fontWeight: 600, flex: 1, minWidth: 0 }} noWrap>{label}</Typography>
-      {aside && <Typography variant='caption' color='text.secondary' noWrap>{aside}</Typography>}
+      <Typography variant='caption' sx={{ color: 'text.secondary', fontWeight: 600, flex: 1, minWidth: 0 }} noWrap>{label}</Typography>
+      {aside && <Typography variant='caption' sx={{ color: 'text.secondary' }} noWrap>{aside}</Typography>}
     </Box>
   )
 }
@@ -136,7 +136,7 @@ export default function LoadKpis({ fleet, thresholds, trend, unit }: { fleet: Fl
             <KpiHead icon={c.icon} color={color} label={c.label} aside={c.aside} />
             <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75 }}>
               <Typography variant='h5' sx={{ fontWeight: 700, color: c.tone === 'ok' ? 'text.primary' : color }}>{c.hit}</Typography>
-              <Typography variant='caption' color='text.secondary'>{t('ofMeasured', { count: fleet.gpus })}</Typography>
+              <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('ofMeasured', { count: fleet.gpus })}</Typography>
             </Box>
             <Tooltip title={t('ofMeasured', { count: fleet.gpus })} disableInteractive>
               <Box sx={{ pt: 0.75, pb: 0.5 }}>

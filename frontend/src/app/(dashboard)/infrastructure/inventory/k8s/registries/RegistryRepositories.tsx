@@ -74,7 +74,7 @@ function Tags({ registry, repo, useCount }: { registry: RegistryPublic; repo: Re
   }, [tags, useCount, q])
   if (error) return <Alert severity='error' sx={{ py: 0 }}>{t(`errors.${error}`)}</Alert>
   if (!tags) return <K8sLoading minHeight={60} size={20} />
-  if (!tags.items.length) return <Typography variant='body2' color='text.secondary'>{t('repos.noTags')}</Typography>
+  if (!tags.items.length) return <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('repos.noTags')}</Typography>
   const hasDigest = tags.items.some(tag => !!tag.digest)
   const hasSize = tags.items.some(tag => tag.size !== undefined)
   const hasUpdated = tags.items.some(tag => !!tag.updatedAt)
@@ -125,7 +125,7 @@ function Tags({ registry, repo, useCount }: { registry: RegistryPublic; repo: Re
           onRowsPerPageChange={e => { setPageSize(Number(e.target.value)); setPage(0) }}
         />
       )}
-      {tags.truncated && <Typography variant='caption' color='text.secondary'>{t('repos.tagsTruncated', { count: tags.items.length })}</Typography>}
+      {tags.truncated && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('repos.tagsTruncated', { count: tags.items.length })}</Typography>}
     </Box>
   )
 }
@@ -134,7 +134,7 @@ function Uses({ uses }: { uses: ImageUse[] }) {
   const t = useTranslations('kubernetes.registries')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(PAGE_SIZES[0])
-  if (!uses.length) return <Typography variant='body2' color='text.secondary'>{t('repos.unused')}</Typography>
+  if (!uses.length) return <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('repos.unused')}</Typography>
   const shown = uses.slice(page * pageSize, (page + 1) * pageSize)
   return (
     <>
@@ -222,7 +222,7 @@ export default function RegistryRepositories({ registry }: { registry: RegistryP
 
   return (
     <Stack spacing={1}>
-      <Stack direction='row' spacing={1.5} alignItems='center'>
+      <Stack direction='row' spacing={1.5} sx={{ alignItems: 'center' }}>
         <TextField
           size='small' value={q} onChange={e => { setQ(e.target.value); setPage(0) }} placeholder={t('repos.search')}
           sx={{ width: 260 }}
@@ -231,12 +231,12 @@ export default function RegistryRepositories({ registry }: { registry: RegistryP
             input: { startAdornment: <InputAdornment position='start'><i className='ri-search-line' style={{ fontSize: 16 }} /></InputAdornment> },
           }}
         />
-        <Typography variant='body2' color='text.secondary' sx={{ flex: 1 }}>
+        <Typography variant='body2' sx={{ color: 'text.secondary', flex: 1 }}>
           {t('repos.count', { count: repos.items.length })}
           {repos.truncated ? ` ${t('repos.truncated')}` : ''}
         </Typography>
         {usage && (
-          <Typography variant='caption' color='text.secondary'>{t('repos.usageRead', { ago: formatChecked(usage.readAt) || '0s' })}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('repos.usageRead', { ago: formatChecked(usage.readAt) || '0s' })}</Typography>
         )}
         <IconButton size='small' onClick={() => { void refreshUsage() }} disabled={usageLoading} title={t('repos.refreshUsage')} aria-label={t('repos.refreshUsage')}>
           {usageLoading ? <K8sSpinner size={14} /> : <i className='ri-refresh-line' style={{ fontSize: 16 }} />}
@@ -249,7 +249,7 @@ export default function RegistryRepositories({ registry }: { registry: RegistryP
       )}
       {partial && <Alert severity='info' sx={{ py: 0 }}>{t('repos.clustersPartial')}</Alert>}
       {filtered.length === 0 ? (
-        <Typography variant='body2' color='text.secondary' sx={{ py: 1 }}>{t(repos.items.length ? 'repos.noMatch' : 'repos.empty')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary', py: 1 }}>{t(repos.items.length ? 'repos.noMatch' : 'repos.empty')}</Typography>
       ) : (
         <Table size='small'>
           <TableHead>
@@ -268,7 +268,7 @@ export default function RegistryRepositories({ registry }: { registry: RegistryP
                 <Fragment key={repo.ref}>
                   <TableRow hover onClick={() => toggle(repo.name)} sx={{ cursor: 'pointer', '& > td': { borderBottom: expanded ? 'none' : undefined } }}>
                     <TableCell>
-                      <Stack direction='row' spacing={1} alignItems='center'>
+                      <Stack direction='row' spacing={1} sx={{ alignItems: 'center' }}>
                         <i className={expanded ? 'ri-arrow-down-s-line' : 'ri-arrow-right-s-line'} style={{ fontSize: 16, opacity: 0.6 }} />
                         <i className='ri-box-3-line' style={{ fontSize: 16, opacity: 0.75 }} />
                         <Typography variant='body2' noWrap>{displayRepository(registry.registryHost, repo.name)}</Typography>
@@ -290,11 +290,11 @@ export default function RegistryRepositories({ registry }: { registry: RegistryP
                       <Collapse in={expanded} unmountOnExit>
                         <Stack spacing={1.5} sx={{ py: 1.5, pl: 4 }}>
                           <Box>
-                            <Typography variant='caption' color='text.secondary'>{t('repos.tags')}</Typography>
+                            <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('repos.tags')}</Typography>
                             <Tags registry={registry} repo={repo} useCount={tagUseCount(uses)} />
                           </Box>
                           <Box>
-                            <Typography variant='caption' color='text.secondary'>{t('repos.usedBy')}</Typography>
+                            <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('repos.usedBy')}</Typography>
                             <Uses uses={uses} />
                           </Box>
                         </Stack>

@@ -23,7 +23,7 @@ function RuleLine({ rule }: { rule: AccessRule }) {
         : <Box component="i" className="ri-checkbox-blank-circle-line" aria-hidden sx={{ color: 'text.disabled', fontSize: 9, mt: 0.75, flexShrink: 0 }} />}
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Typography variant="body2" sx={{ fontSize: '0.8rem', fontWeight: 600, wordBreak: 'break-word' }}>{what}</Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', wordBreak: 'break-word' }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', wordBreak: 'break-word' }}>
           {rule.verbs.join(', ')}{groups ? ` · ${groups}` : ''}{rule.resourceNames.length ? ` · ${rule.resourceNames.join(', ')}` : ''}
         </Typography>
       </Box>
@@ -47,7 +47,7 @@ function GrantBlock({ grant, onOpenRole }: { grant: AccessGrant; onOpenRole?: (r
         {grant.role.missing && <Chip size="small" color="warning" variant="outlined" label={t('roleMissing')} sx={{ height: 20 }} />}
         {grant.role.unknown && <Chip size="small" variant="outlined" label={t('roleUnknown')} sx={{ height: 20 }} />}
       </Box>
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
         {bindingLabel}{grant.via ? ` · ${t('via', { group: grant.via })}` : ''}
       </Typography>
       {/* The rules an attacker would want come first; a stable sort keeps the role's order otherwise. */}
@@ -92,11 +92,11 @@ export function SubjectPanel({ subject, grants, state, incomplete, onClose, onOp
             {subject.sensitive && <Chip size="small" color="warning" variant="outlined" label={t('sensitive')} />}
             <IconButton size="small" aria-label={t('panel.close')} onClick={onClose}><i className="ri-close-line" /></IconButton>
           </Box>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t(`kind.${subject.kind}`)}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{t(`kind.${subject.kind}`)}</Typography>
           {state === 'loading' && <K8sLoading />}
           {state === 'error' && <Alert severity="error">{t('panel.error')}</Alert>}
           {state === 'ready' && incomplete && <IncompleteAlerts incomplete={incomplete} />}
-          {state === 'ready' && grants.length === 0 && <Typography variant="body2" color="text.secondary">{t(partial ? 'panel.noRightsIncomplete' : 'panel.noRights')}</Typography>}
+          {state === 'ready' && grants.length === 0 && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t(partial ? 'panel.noRightsIncomplete' : 'panel.noRights')}</Typography>}
           {state === 'ready' && grants.length > 0 && (
             <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
               {grants.map(g => <GrantBlock key={`${g.binding.kind}/${g.binding.namespace ?? ''}/${g.binding.name}/${g.via ?? ''}`} grant={g} onOpenRole={onOpenRole} />)}

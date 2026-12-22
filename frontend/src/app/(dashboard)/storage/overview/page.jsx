@@ -629,13 +629,13 @@ return (
               value={q}
               onChange={e => setQ(e.target.value)}
               sx={{ minWidth: 200 }}
-              InputProps={{
+              slotProps={{ input: {
                 startAdornment: (
                   <InputAdornment position='start'>
                     <i className='ri-search-line' style={{ opacity: 0.5 }} />
                   </InputAdornment>
                 )
-              }}
+              } }}
             />
 
             {/* Type */}
@@ -773,7 +773,7 @@ return (
         anchor='right'
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        PaperProps={{ sx: { width: { xs: '100%', sm: 520 } } }}
+        slotProps={{ paper: { sx: { width: { xs: '100%', sm: 520 } } } }}
       >
         <Box sx={{ p: 3, display: 'flex', flexDirection: 'column', gap: 2, height: '100%', overflow: 'auto' }}>
           {!selected ? (

@@ -128,10 +128,10 @@ export default function RootChoiceButton({
                 sx={{ alignItems: 'flex-start', mb: 0.5 }}
                 label={
                   <Box sx={{ py: 0.25 }}>
-                    <Typography variant="body2" color="text.primary" fontWeight={600}>
+                    <Typography variant="body2" sx={{ color: 'text.primary', fontWeight: 600 }}>
                       {c.description || c.device}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                       {c.device}
                     </Typography>
                   </Box>

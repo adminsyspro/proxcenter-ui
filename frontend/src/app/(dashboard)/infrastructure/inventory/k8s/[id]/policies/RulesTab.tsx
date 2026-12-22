@@ -76,7 +76,7 @@ export function RulesTab({ clusterId, info, namespaces, onChanged, onShowViolati
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>{t(manage ? 'rulesIntro' : 'rulesIntroReadOnly')}</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary', flex: 1 }}>{t(manage ? 'rulesIntro' : 'rulesIntroReadOnly')}</Typography>
         {/* A setting changed once in a while: an icon with its tooltip. */}
         {manage && (
           <Tooltip title={t('failure.button')}>
@@ -123,7 +123,7 @@ export function RulesTab({ clusterId, info, namespaces, onChanged, onShowViolati
                 <TableCell>
                   {mode !== 'off' && (count > 0
                     ? <Chip size="small" variant="outlined" color="warning" label={count} onClick={() => onShowViolations(`pxc-${id}`)} aria-label={t('showViolations', { count })} />
-                    : <Typography variant="body2" color="text.disabled">0</Typography>)}
+                    : <Typography variant="body2" sx={{ color: 'text.disabled' }}>0</Typography>)}
                 </TableCell>
                 <TableCell>
                   {busy === id ? <K8sSpinner size={14} /> : mode !== 'off' && <StateChip status={info.policies.ours[id]} t={t} />}
@@ -144,7 +144,7 @@ export function RulesTab({ clusterId, info, namespaces, onChanged, onShowViolati
       {info.policies.external.length > 0 && (
         <Box>
           <Typography variant="subtitle2" sx={{ mb: 0.5 }}>{t('external.title')}</Typography>
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>{t('external.help')}</Typography>
+          <Typography variant="caption" component="div" sx={{ color: 'text.secondary', mb: 0.5 }}>{t('external.help')}</Typography>
           <Table size="small" sx={ROW_SX}>
             <TableBody>
               {info.policies.external.map(p => (
@@ -182,8 +182,8 @@ export function RulesTab({ clusterId, info, namespaces, onChanged, onShowViolati
               <Typography variant="body2">{t('enforce.what')}</Typography>
               {(info.counts[enforcing] ?? 0) > 0
                 ? <Alert severity="warning">{t('enforce.count', { count: info.counts[enforcing] ?? 0 })}</Alert>
-                : <Typography variant="body2" color="text.secondary">{t(modeOf(settings.rules[enforcing]) === 'off' ? 'enforce.unknown' : 'enforce.none')}</Typography>}
-              <Typography variant="body2" color="text.secondary">{t('enforce.existing')}</Typography>
+                : <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t(modeOf(settings.rules[enforcing]) === 'off' ? 'enforce.unknown' : 'enforce.none')}</Typography>}
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('enforce.existing')}</Typography>
             </Box>
           </DialogContent>
           <DialogActions>
@@ -224,12 +224,12 @@ function FailureDialog({ value, replicas, onClose, onSave }: { value: boolean; r
       <DialogTitle>{t('failure.title')}</DialogTitle>
       <DialogContent>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 0.5 }}>
-          <Typography variant="body2" color="text.secondary">{t('failure.intro')}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('failure.intro')}</Typography>
           <RadioGroup value={draft ? 'fail' : 'ignore'} onChange={e => setDraft(e.target.value === 'fail')}>
             <FormControlLabel value="ignore" control={<Radio size="small" />} label={t('failure.ignore')} />
             <FormControlLabel value="fail" control={<Radio size="small" />} label={t('failure.fail')} disabled={replicas < 3} />
           </RadioGroup>
-          {replicas < 3 && <Typography variant="caption" color="text.secondary">{t('failure.needsReplicas')}</Typography>}
+          {replicas < 3 && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('failure.needsReplicas')}</Typography>}
           {error && <Alert severity="error">{error}</Alert>}
         </Box>
       </DialogContent>

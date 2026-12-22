@@ -187,12 +187,12 @@ export default function LoggingTab({ selectedConnection, nodesList, securityGrou
           size="small"
           label={t('firewallLog.target')}
           placeholder={t('firewallLog.targetPlaceholder')}
-          InputProps={{
-            ...params.InputProps,
+          slotProps={{ ...params.slotProps, input: {
+            ...params.slotProps.input,
             startAdornment: target ? (
               <InputAdornment position="start" sx={{ ml: 0.5 }}>{glyph(target)}</InputAdornment>
             ) : undefined,
-          }}
+          } }}
         />
       )}
       sx={{ width: target ? 340 : '100%', maxWidth: 520, flexShrink: 0 }}

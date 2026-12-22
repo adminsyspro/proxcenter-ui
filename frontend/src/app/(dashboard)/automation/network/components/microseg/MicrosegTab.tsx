@@ -203,7 +203,7 @@ export default function MicrosegTab({ connectionId, connectionName, firewall, in
         ) : (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
             <CircularProgress size={20} />
-            <Typography color='text.secondary'>{loading ? t('loading') : ''}</Typography>
+            <Typography sx={{ color: 'text.secondary' }}>{loading ? t('loading') : ''}</Typography>
           </Box>
         )}
       </Box>

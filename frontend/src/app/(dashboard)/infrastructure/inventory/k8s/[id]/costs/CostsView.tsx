@@ -129,7 +129,7 @@ export function CostsView({ clusterId, namespace, refreshTick = 0, canManage = f
           {report.pricing.description ? ` (${report.pricing.description})` : ''}
         </Alert>
       )}
-      {report && rows.length === 0 && <Typography color="text.secondary">{t('empty')}</Typography>}
+      {report && rows.length === 0 && <Typography sx={{ color: 'text.secondary' }}>{t('empty')}</Typography>}
 
       {report && rows.length > 0 && (
         <>
@@ -174,7 +174,7 @@ export function CostsView({ clusterId, namespace, refreshTick = 0, canManage = f
                     </TableCell>
                     <TableCell align="right">
                       {r.totalEfficiency === undefined
-                        ? <Typography variant="body2" color="text.disabled" component="span">{t('noRequest')}</Typography>
+                        ? <Typography variant="body2" sx={{ color: 'text.disabled' }} component="span">{t('noRequest')}</Typography>
                         : (
                           <Tooltip title={t('efficiencyHint', { cpu: Math.round((r.cpuEfficiency ?? 0) * 100), ram: Math.round((r.ramEfficiency ?? 0) * 100) })}>
                             <Chip size="small" variant="outlined" color={efficiencyColor(r.totalEfficiency)} label={`${Math.round(r.totalEfficiency * 100)} %`} />
@@ -198,7 +198,7 @@ export function CostsView({ clusterId, namespace, refreshTick = 0, canManage = f
             rowsPerPageOptions={PAGE_SIZES}
             onRowsPerPageChange={e => { setPageSize(Number(e.target.value)); setPage(0) }}
           />
-          <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{t('footnote')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary', flexShrink: 0 }}>{t('footnote')}</Typography>
         </>
       )}
 

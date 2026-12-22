@@ -100,7 +100,7 @@ export function HelmView({
 
       {error && <Alert severity="error">{t(`error.${readErrorKey(error)}`)}</Alert>}
       {truncated && <Alert severity="warning">{t('truncated')}</Alert>}
-      {!error && rows.length === 0 && <Typography color="text.secondary">{t('empty')}</Typography>}
+      {!error && rows.length === 0 && <Typography sx={{ color: 'text.secondary' }}>{t('empty')}</Typography>}
 
       {filtered.length > 0 && (
         <>
@@ -124,7 +124,7 @@ export function HelmView({
                   <TableCell><i className={HELM_ICON} style={{ fontSize: 16, opacity: 0.8 }} /></TableCell>
                   <TableCell sx={{ fontWeight: 600 }}>{r.name}</TableCell>
                   <TableCell>{r.namespace}</TableCell>
-                  <TableCell>{r.pending ? <Typography variant="caption" color="text.secondary">{t('pending')}</Typography> : chartLabel(r)}</TableCell>
+                  <TableCell>{r.pending ? <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('pending')}</Typography> : chartLabel(r)}</TableCell>
                   <TableCell>{r.appVersion ?? ''}</TableCell>
                   <TableCell align="right">{r.revision}</TableCell>
                   <TableCell><Chip size="small" variant="outlined" color={statusColor(r.status)} label={t(`status.${r.status}`)} /></TableCell>

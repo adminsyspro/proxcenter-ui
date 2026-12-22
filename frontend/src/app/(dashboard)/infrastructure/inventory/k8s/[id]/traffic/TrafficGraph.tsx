@@ -83,7 +83,7 @@ const Card = memo(function Card({ id, data }: NodeProps<Node<{ view: ViewNode }>
       <KindIcon icon={icon} iconImg={iconImg} size={20} />
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Typography variant="body2" noWrap sx={{ fontWeight: 600, lineHeight: 1.3 }} title={label}>{label}</Typography>
-        {caption && <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', lineHeight: 1.2 }}>{caption}</Typography>}
+        {caption && <Typography variant="caption" noWrap sx={{ color: 'text.secondary', display: 'block', lineHeight: 1.2 }}>{caption}</Typography>}
       </Box>
       {node && <ProtectionMark node={node} />}
       {v.folded && (

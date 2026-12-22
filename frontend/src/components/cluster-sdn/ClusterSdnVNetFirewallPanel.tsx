@@ -99,7 +99,7 @@ export default function ClusterSdnVNetFirewallPanel({ connId }: Props) {
 
   return (
     <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 2 }}>
         <Typography variant="h6" sx={{ flex: 1 }}>{t('sdn.vnetFirewallPanel.title')}</Typography>
         <FormControl size="small" sx={{ minWidth: 220 }}>
           <InputLabel>{t('sdn.vnetFirewallPanel.picker')}</InputLabel>
@@ -136,8 +136,8 @@ export default function ClusterSdnVNetFirewallPanel({ connId }: Props) {
           initialState={{ pagination: { paginationModel: { pageSize: 25 } } }}
           slots={{
             noRowsOverlay: () => (
-              <Stack alignItems="center" justifyContent="center" sx={{ height: '100%' }}>
-                <Typography color="text.secondary">{t('sdn.vnetFirewallPanel.empty')}</Typography>
+              <Stack sx={{ alignItems: 'center', justifyContent: 'center', height: '100%' }}>
+                <Typography sx={{ color: 'text.secondary' }}>{t('sdn.vnetFirewallPanel.empty')}</Typography>
               </Stack>
             ),
           }}

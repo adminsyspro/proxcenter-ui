@@ -94,9 +94,9 @@ export default function RegistriesPanel({ registries, clusters, canManage, addOp
     <Box>
       {registries === null && <K8sLoading />}
       {registries?.length === 0 && (
-        <Stack alignItems='center' spacing={1.5} sx={{ py: 6, textAlign: 'center' }}>
+        <Stack spacing={1.5} sx={{ alignItems: 'center', py: 6, textAlign: 'center' }}>
           <i className='ri-archive-stack-line' style={{ fontSize: 48, opacity: 0.5 }} />
-          <Typography color='text.secondary'>{t('empty')}</Typography>
+          <Typography sx={{ color: 'text.secondary' }}>{t('empty')}</Typography>
           {canManage && (
             <Button variant='contained' startIcon={<i className='ri-add-line' />} onClick={onAdd}>{t('add')}</Button>
           )}
@@ -110,7 +110,7 @@ export default function RegistriesPanel({ registries, clusters, canManage, addOp
             const checked = formatChecked(r.lastCheckAt)
             return (
               <Card key={r.id} variant='outlined'>
-                <Stack direction='row' alignItems='center' spacing={1.5} sx={{ px: 2, py: 1.25, cursor: 'pointer' }} onClick={() => toggle(r.id)}>
+                <Stack direction='row' spacing={1.5} sx={{ alignItems: 'center', px: 2, py: 1.25, cursor: 'pointer' }} onClick={() => toggle(r.id)}>
                   <i className={open ? 'ri-arrow-down-s-line' : 'ri-arrow-right-s-line'} style={{ fontSize: 18, opacity: 0.6 }} />
                   {/* Brand marks are not square (Docker is wider): a fixed box keeps the names aligned. */}
                   <Box sx={{ position: 'relative', width: 22, height: 18, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -123,7 +123,7 @@ export default function RegistriesPanel({ registries, clusters, canManage, addOp
                     />
                   </Box>
                   <Typography variant='subtitle1' sx={{ fontWeight: 600, flexShrink: 0 }} noWrap>{r.name}</Typography>
-                  <Typography variant='body2' color='text.secondary' noWrap sx={{ flex: 1, minWidth: 40 }}>{target}</Typography>
+                  <Typography variant='body2' noWrap sx={{ color: 'text.secondary', flex: 1, minWidth: 40 }}>{target}</Typography>
                   {r.lastCheckOk === false && r.lastCheckError && (
                     <Tooltip title={t(`errors.${errorKey(r.lastCheckError)}`)} arrow slotProps={tooltipSlotProps}>
                       <Box
@@ -132,8 +132,8 @@ export default function RegistriesPanel({ registries, clusters, canManage, addOp
                       />
                     </Tooltip>
                   )}
-                  <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>{t(`kinds.${r.kind}`)}</Typography>
-                  {checked && <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>{checked}</Typography>}
+                  <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>{t(`kinds.${r.kind}`)}</Typography>
+                  {checked && <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>{checked}</Typography>}
                   {canManage && (
                     <Stack direction='row' spacing={0.25} sx={{ flexShrink: 0 }} onClick={e => e.stopPropagation()}>
                       <IconButton size='small' onClick={() => { void check(r.id) }} disabled={checking.has(r.id)} title={t('actions.check')} aria-label={t('actions.check')}>

@@ -67,7 +67,7 @@ export default function MyVmsInsightTable({ kind, insights, loading, periodLabel
       label: t('col.vm'),
       sortValue: v => v.name.toLowerCase(),
       render: v => (
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
           <StatusIcon type="vm" status={v.running ? 'running' : 'stopped'} size={16} />
           <OneLine>{v.name}</OneLine>
         </Stack>
@@ -150,7 +150,7 @@ export default function MyVmsInsightTable({ kind, insights, loading, periodLabel
       </Stack>
     )
   } else if (insights.length === 0) {
-    body = <Typography variant="caption" color="text.secondary">{t('empty')}</Typography>
+    body = <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('empty')}</Typography>
   } else {
     body = (
       <>
@@ -199,7 +199,7 @@ export default function MyVmsInsightTable({ kind, insights, loading, periodLabel
   return (
     <Paper variant="outlined" sx={{ p: 2 }} data-testid={`vm-insights-${kind}`}>
       <MyCardHeader icon={title.icon} title={t(title.key)} summary={loading ? undefined : summary} />
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: -1, mb: 1 }}>
+      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: -1, mb: 1 }}>
         {t('period', { period: periodLabel })}
         {kind === 'compute' && shortPeriod ? ` · ${t('sizingHint')}` : ''}
       </Typography>
@@ -212,11 +212,11 @@ export default function MyVmsInsightTable({ kind, insights, loading, periodLabel
 function SizingCell({ v }: { v: VmInsight }) {
   const t = useTranslations('myVdc.insights')
 
-  if (!v.running) return <Typography variant="caption" color="text.secondary">{t('stopped')}</Typography>
-  if (!v.cpuOversized && !v.ramOversized) return <Typography variant="caption" color="text.secondary">{t('sized')}</Typography>
+  if (!v.running) return <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('stopped')}</Typography>
+  if (!v.cpuOversized && !v.ramOversized) return <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('sized')}</Typography>
 
   return (
-    <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+    <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
       {v.cpuOversized && (
         <Tooltip title={t('oversizedCpuHint', { peak: fmtPct(v.cpuPeak), vcpus: v.vcpus ?? 0, limit: CPU_OVERSIZED_PCT })}>
           <Chip size="small" variant="outlined" color="warning" label={t('oversizedCpu')} sx={CHIP_SX} />

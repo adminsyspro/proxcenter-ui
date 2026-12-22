@@ -48,8 +48,8 @@ describe('Service exposure allowed to project members', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Service exposure allowed to project members' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Service exposure allowed to project members')).toBeTruthy()
-    const nodePort = within(dialog).getByRole('checkbox', { name: 'NodePort' }) as HTMLInputElement
-    const loadBalancer = within(dialog).getByRole('checkbox', { name: 'LoadBalancer' }) as HTMLInputElement
+    const nodePort = within(dialog).getByRole('switch', { name: 'NodePort' }) as HTMLInputElement
+    const loadBalancer = within(dialog).getByRole('switch', { name: 'LoadBalancer' }) as HTMLInputElement
     expect([nodePort.checked, loadBalancer.checked]).toEqual([false, true])
     // It says what it does not reach: the kubectl console and Helm act as the member.
     expect(within(dialog).getByText(/The kubectl console and Helm act as the member in the cluster/)).toBeTruthy()
@@ -80,7 +80,7 @@ describe('Service exposure allowed to project members', () => {
     const s = view({ exposurePolicy: 'Enforce' })
     fireEvent.click(screen.getByRole('button', { name: 'Service exposure allowed to project members' }))
     const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'NodePort' }))
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'NodePort' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     expect(await within(dialog).findByText(/Not saved: the Kyverno rule could not be written with this setting/)).toBeTruthy()
     expect(s.reload).not.toHaveBeenCalled()
@@ -92,7 +92,7 @@ describe('Service exposure allowed to project members', () => {
     const s = view()
     fireEvent.click(screen.getByRole('button', { name: 'Service exposure allowed to project members' }))
     const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'LoadBalancer' }))
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'LoadBalancer' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     expect(await within(dialog).findByText('The setting could not be saved.')).toBeTruthy()
     expect(s.reload).not.toHaveBeenCalled()

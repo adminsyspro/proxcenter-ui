@@ -50,7 +50,7 @@ function GuestLine({ action, guest, row }: { action: BulkPowerAction; guest: Bul
 
   return (
     <Box data-testid="bulk-power-row" sx={{ borderBottom: '1px solid', borderColor: 'divider' }}>
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ minHeight: 36, px: 1 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minHeight: 36, px: 1 }}>
         <StatusIcon type="vm" vmType={guest.type} status={shownStatus(action, row, guest.status)} size={16} />
         <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0 }}>
           {guest.name || guest.vmid}
@@ -67,7 +67,7 @@ function GuestLine({ action, guest, row }: { action: BulkPowerAction; guest: Bul
       </Stack>
       {detail && (
         <Collapse in={open}>
-          <Typography variant="caption" color={row.error ? 'error' : 'warning.main'} sx={{ display: 'block', px: 1, pb: 1, pl: 4 }}>{detail}</Typography>
+          <Typography variant="caption" sx={{ color: row.error ? 'error.main' : 'warning.main', display: 'block', px: 1, pb: 1, pl: 4 }}>{detail}</Typography>
         </Collapse>
       )}
     </Box>
@@ -145,12 +145,12 @@ export default function BulkPowerDialog({ action, guests, skipped, onClose }: {
           <Stack spacing={2}>
             <Typography variant="body2">{t('bulkPower.scope', { count: guests.length, hosts })}</Typography>
             {skipped > 0 && (
-              <Typography variant="body2" color="text.secondary">{t(`bulkPower.skipped.${action === 'start' ? 'start' : 'other'}`, { count: skipped })}</Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t(`bulkPower.skipped.${action === 'start' ? 'start' : 'other'}`, { count: skipped })}</Typography>
             )}
             {action === 'stop' && <Typography variant="body2" color="error">{t('bulkPower.stopWarning')}</Typography>}
             <Box sx={{ px: 0.5 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minHeight: 20 }}>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   {t('bulkPower.perNode')}: <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>{perNode}</Box>
                 </Typography>
                 <Tooltip title={t('bulkPower.perNodeHelp')}>
@@ -172,7 +172,7 @@ export default function BulkPowerDialog({ action, guests, skipped, onClose }: {
           </Stack>
         ) : (
           <Stack spacing={1.5}>
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap data-testid="bulk-power-counts">
+            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }} useFlexGap data-testid="bulk-power-counts">
               {(['completed', 'failed', 'active', 'queued', 'cancelled'] as const).filter(k => counts[k] > 0).map(k => (
                 <Chip key={k} size="small" variant="outlined" label={`${t(`bulkPower.count.${k}`)}: ${counts[k]}`} sx={{ height: 22, fontSize: 12 }} />
               ))}
@@ -181,7 +181,7 @@ export default function BulkPowerDialog({ action, guests, skipped, onClose }: {
               {visible.map(row => <GuestLine key={row.index} action={action} guest={guests[row.index]} row={row} />)}
             </Box>
             {pages > 1 && <Pagination size="small" count={pages} page={page} onChange={(_e, p) => setPage(p)} sx={{ alignSelf: 'center' }} />}
-            {phase === 'running' && <Typography variant="caption" color="text.secondary">{t('bulkPower.closeKeepsRunning')}</Typography>}
+            {phase === 'running' && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('bulkPower.closeKeepsRunning')}</Typography>}
           </Stack>
         )}
       </DialogContent>

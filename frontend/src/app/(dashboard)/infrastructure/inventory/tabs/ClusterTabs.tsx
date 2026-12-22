@@ -228,7 +228,7 @@ function GuestStatusRow({ icon, color, label, count }: Readonly<{ icon: string; 
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
       <Box component="i" className={icon} sx={{ fontSize: 14, color, flexShrink: 0 }} />
       <Typography variant="body2">{label}</Typography>
-      <Typography variant="body2" fontWeight={700} sx={{ ml: 'auto' }}>{count}</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 700, ml: 'auto' }}>{count}</Typography>
     </Box>
   )
 }
@@ -900,13 +900,13 @@ export default function ClusterTabs(props: any) {
                       {/* Section Health */}
                       <Card variant="outlined" sx={{ height: '100%' }}>
                         <CardContent sx={{ p: 2 }}>
-                          <Typography variant="subtitle2" color="primary" fontWeight={700} sx={{ mb: 2 }}>
+                          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 700, mb: 2 }}>
                             {t('inventory.healthLabel')}
                           </Typography>
                           <Grid container spacing={3}>
                               {/* Status */}
                               <Grid size={4} sx={{ textAlign: 'center' }}>
-                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>{t('inventory.statusLabel')}</Typography>
+                                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>{t('inventory.statusLabel')}</Typography>
                                 <Box sx={{ 
                                   width: 48, 
                                   height: 48, 
@@ -923,25 +923,25 @@ export default function ClusterTabs(props: any) {
                                 <Typography variant="caption" sx={{ display: 'block' }}>
                                   {t('inventory.tabCluster')}: {data.title}
                                 </Typography>
-                                <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                   {t('inventory.quorateYes')}
                                 </Typography>
                               </Grid>
                               {/* Nodes */}
                               <Grid size={4} sx={{ textAlign: 'center' }}>
-                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>{t('inventory.nodesLabel')}</Typography>
+                                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>{t('inventory.nodesLabel')}</Typography>
                                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
                                     <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'success.main' }} />
                                     <Typography variant="body2">{t('inventory.online')}</Typography>
-                                    <Typography variant="body2" fontWeight={700}>
+                                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
                                       {(data.nodesData as any[])?.filter((n: any) => n.status === 'online').length || 0}
                                     </Typography>
                                   </Box>
                                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
                                     <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'error.main' }} />
                                     <Typography variant="body2">{t('inventory.offline')}</Typography>
-                                    <Typography variant="body2" fontWeight={700}>
+                                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
                                       {(data.nodesData as any[])?.filter((n: any) => n.status === 'offline').length || 0}
                                     </Typography>
                                   </Box>
@@ -950,7 +950,7 @@ export default function ClusterTabs(props: any) {
                                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
                                       <Box sx={{ width: 8, height: 8, flexShrink: 0, borderRadius: '50%', bgcolor: 'warning.main' }} />
                                       <Typography variant="body2">{t('ha.node.maintenanceChip')}</Typography>
-                                      <Typography variant="body2" fontWeight={700}>
+                                      <Typography variant="body2" sx={{ fontWeight: 700 }}>
                                         {(data.nodesData as any[]).filter((n: any) => n.status === 'maintenance').length}
                                       </Typography>
                                     </Box>
@@ -959,7 +959,7 @@ export default function ClusterTabs(props: any) {
                               </Grid>
                               {/* Ceph */}
                               <Grid size={4} sx={{ textAlign: 'center' }}>
-                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>{t('inventory.cephLabel')}</Typography>
+                                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>{t('inventory.cephLabel')}</Typography>
                                 <Box sx={{
                                   width: 48,
                                   height: 48,
@@ -991,7 +991,7 @@ export default function ClusterTabs(props: any) {
                               footer of the health card rather than a card of their own */}
                           {['HEALTH_OK', 'HEALTH_WARN', 'HEALTH_ERR'].includes(data.cephHealth) && (cephOsdFlags.length > 0 || cephScopedFlagCount > 0) && (
                             <Box sx={{ mt: 2, pt: 1.5, borderTop: 1, borderColor: 'divider', display: 'flex', flexDirection: 'column', gap: 0.5 }} data-testid="cluster-health-osd-flags">
-                              <Typography variant="caption" color="text.secondary">{t('ceph.osdFlags')}</Typography>
+                              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('ceph.osdFlags')}</Typography>
                               <CephScopedFlagChips
                                 globalFlags={cephOsdFlags}
                                 hostFlags={cephHostFlags}
@@ -1009,13 +1009,13 @@ export default function ClusterTabs(props: any) {
                       {/* Section Guests */}
                       <Card variant="outlined" sx={{ height: '100%' }}>
                         <CardContent sx={{ p: 2 }}>
-                            <Typography variant="subtitle2" color="primary" fontWeight={700} sx={{ mb: 2 }}>
+                            <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 700, mb: 2 }}>
                               {t('inventory.guests')}
                             </Typography>
                             <Grid container spacing={2}>
                               {/* Virtual Machines */}
                               <Grid size={6}>
-                                <Typography variant="body2" fontWeight={600} sx={{ mb: 1 }}>{t('inventory.virtualMachines')}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>{t('inventory.virtualMachines')}</Typography>
                                 {(() => {
                                   const allVms = (data as any).allVms || []
                                   const qemuVms = allVms.filter((v: any) => v.type === 'qemu')
@@ -1035,7 +1035,7 @@ export default function ClusterTabs(props: any) {
                               </Grid>
                               {/* LXC Containers */}
                               <Grid size={6}>
-                                <Typography variant="body2" fontWeight={600} sx={{ mb: 1 }}>{t('inventory.lxcContainers')}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>{t('inventory.lxcContainers')}</Typography>
                                 {(() => {
                                   const allVms = (data as any).allVms || []
                                   const lxcVms = allVms.filter((v: any) => v.type === 'lxc')
@@ -1056,7 +1056,7 @@ export default function ClusterTabs(props: any) {
                       {/* Section Resources */}
                       <Card variant="outlined" sx={{ height: '100%' }}>
                         <CardContent sx={{ p: 2 }}>
-                          <Typography variant="subtitle2" color="primary" fontWeight={700} sx={{ mb: 2 }}>
+                          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 700, mb: 2 }}>
                             {t('inventory.resources')}
                           </Typography>
                           <Grid container spacing={3}>
@@ -1077,7 +1077,7 @@ export default function ClusterTabs(props: any) {
                                   <>
                                     {/* CPU */}
                                     <Grid size={{ xs: 12, md: 4 }} sx={{ textAlign: 'center' }}>
-                                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>CPU</Typography>
+                                      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>CPU</Typography>
                                       <Box sx={{ position: 'relative', display: 'inline-flex', mb: 1 }}>
                                         <CircularProgress
                                           variant="determinate"
@@ -1087,7 +1087,7 @@ export default function ClusterTabs(props: any) {
                                           sx={{ color: cpuPercent > 80 ? 'error.main' : cpuPercent > 60 ? 'warning.main' : 'success.main' }}
                                         />
                                         <Box sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                          <Typography variant="h6" fontWeight={700}>{cpuPercent}%</Typography>
+                                          <Typography variant="h6" sx={{ fontWeight: 700 }}>{cpuPercent}%</Typography>
                                         </Box>
                                       </Box>
                                       <Typography variant="caption" sx={{ display: 'block' }}>
@@ -1096,7 +1096,7 @@ export default function ClusterTabs(props: any) {
                                     </Grid>
                                     {/* Memory */}
                                     <Grid size={{ xs: 12, md: 4 }} sx={{ textAlign: 'center' }}>
-                                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>{t('inventory.memoryLabel')}</Typography>
+                                      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>{t('inventory.memoryLabel')}</Typography>
                                       <Box sx={{ position: 'relative', display: 'inline-flex', mb: 1 }}>
                                         <CircularProgress
                                           variant="determinate"
@@ -1106,7 +1106,7 @@ export default function ClusterTabs(props: any) {
                                           sx={{ color: memPercent > 80 ? 'error.main' : memPercent > 60 ? 'warning.main' : 'success.main' }}
                                         />
                                         <Box sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                          <Typography variant="h6" fontWeight={700}>{memPercent}%</Typography>
+                                          <Typography variant="h6" sx={{ fontWeight: 700 }}>{memPercent}%</Typography>
                                         </Box>
                                       </Box>
                                       <Typography variant="caption" sx={{ display: 'block' }}>
@@ -1115,7 +1115,7 @@ export default function ClusterTabs(props: any) {
                                     </Grid>
                                     {/* Storage */}
                                     <Grid size={{ xs: 12, md: 4 }} sx={{ textAlign: 'center' }}>
-                                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>{t('inventory.storageLabel')}</Typography>
+                                      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>{t('inventory.storageLabel')}</Typography>
                                       <Box sx={{ position: 'relative', display: 'inline-flex', mb: 1 }}>
                                         <CircularProgress
                                           variant="determinate"
@@ -1125,7 +1125,7 @@ export default function ClusterTabs(props: any) {
                                           sx={{ color: storagePercent > 80 ? 'error.main' : storagePercent > 60 ? 'warning.main' : 'success.main' }}
                                         />
                                         <Box sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                          <Typography variant="h6" fontWeight={700}>{storagePercent}%</Typography>
+                                          <Typography variant="h6" sx={{ fontWeight: 700 }}>{storagePercent}%</Typography>
                                         </Box>
                                       </Box>
                                       <Typography variant="caption" sx={{ display: 'block' }}>
@@ -1155,12 +1155,12 @@ export default function ClusterTabs(props: any) {
                                 sx={{ color: drsHealth.score >= 85 ? 'success.main' : drsHealth.score >= 60 ? 'warning.main' : 'error.main' }}
                               />
                               <Box sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <Typography variant="caption" fontWeight={700} sx={{ fontSize: 11 }}>{drsHealth.score}</Typography>
+                                <Typography variant="caption" sx={{ fontWeight: 700, fontSize: 11 }}>{drsHealth.score}</Typography>
                               </Box>
                             </Box>
                             <Box sx={{ minWidth: 100 }}>
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                <Typography variant="subtitle2" fontWeight={700}>{t('inventory.drsStatusTitle')}</Typography>
+                                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{t('inventory.drsStatusTitle')}</Typography>
                                 {(() => {
                                   const connId = selection?.type === 'cluster' ? selection.id : ''
                                   const effectiveMode = (drsSettings as any)?.cluster_modes?.[connId] || (drsSettings as any)?.mode || 'manual'
@@ -1169,7 +1169,7 @@ export default function ClusterTabs(props: any) {
                                   return <Chip size="small" label={modeLabel} color={modeColor as any} variant="outlined" />
                                 })()}
                               </Box>
-                              <Typography variant="body2" color="text.secondary" sx={{ fontSize: 11 }}>
+                              <Typography variant="body2" sx={{ color: 'text.secondary', fontSize: 11 }}>
                                 {drsHealth.score} / 100 — {drsHealth.score >= 85 ? t('drsPage.balanced') : drsHealth.score >= 60 ? t('drsPage.toOptimize') : t('drsPage.unbalanced')}
                               </Typography>
                             </Box>
@@ -1193,19 +1193,19 @@ export default function ClusterTabs(props: any) {
                                     textAlign: 'center',
                                   }}
                                 >
-                                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.2, fontSize: 10 }}>
+                                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', lineHeight: 1.2, fontSize: 10 }}>
                                     {item.label}
                                   </Typography>
                                   <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: 0.5 }}>
-                                    <Typography variant="body2" fontWeight={600} sx={{ fontSize: 12 }}>
+                                    <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 12 }}>
                                       {item.value.toFixed(1)}%
                                     </Typography>
                                     {item.penalty !== 0 ? (
-                                      <Typography variant="caption" color="error.main" fontWeight={600} sx={{ fontSize: 10 }}>
+                                      <Typography variant="caption" sx={{ color: 'error.main', fontWeight: 600, fontSize: 10 }}>
                                         {item.penalty}
                                       </Typography>
                                     ) : (
-                                      <Typography variant="caption" color="success.main" fontWeight={600} sx={{ fontSize: 10 }}>
+                                      <Typography variant="caption" sx={{ color: 'success.main', fontWeight: 600, fontSize: 10 }}>
                                         OK
                                       </Typography>
                                     )}
@@ -1243,7 +1243,7 @@ export default function ClusterTabs(props: any) {
                                     className={recsExpanded ? 'ri-subtract-line' : 'ri-add-line'}
                                     style={{ fontSize: 18, opacity: 0.6 }}
                                   />
-                                  <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                                  <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
                                     {t('inventory.drsPendingRecs', { count: clusterRecs.length })}
                                   </Typography>
                                 </Box>
@@ -1292,9 +1292,9 @@ export default function ClusterTabs(props: any) {
                                           }}
                                         >
                                           <i className={isExpanded ? 'ri-arrow-down-s-line' : 'ri-swap-line'} style={{ fontSize: 16, opacity: 0.5 }} />
-                                          <Typography variant="body2" fontWeight={600} noWrap sx={{ flex: 1, minWidth: 0, fontSize: '0.8rem' }}>
+                                          <Typography variant="body2" noWrap sx={{ fontWeight: 600, flex: 1, minWidth: 0, fontSize: '0.8rem' }}>
                                             {rec.vm_name || `VM ${rec.vmid}`}{' '}
-                                            <Typography component="span" variant="caption" color="text.secondary" sx={{ fontWeight: 400 }}>
+                                            <Typography component="span" variant="caption" sx={{ color: 'text.secondary', fontWeight: 400 }}>
                                               ({drsReasonText(rec, t)})
                                             </Typography>
                                           </Typography>
@@ -1340,7 +1340,7 @@ export default function ClusterTabs(props: any) {
                                                 </Grid>
                                               </Grid>
                                             ) : (
-                                              <Typography variant="caption" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+                                              <Typography variant="caption" sx={{ color: 'text.secondary', fontStyle: 'italic' }}>
                                                 No RRD data available
                                               </Typography>
                                             )}
@@ -1358,7 +1358,7 @@ export default function ClusterTabs(props: any) {
                               <Divider sx={{ my: 1.5 }} />
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5 }}>
                                 <i className="ri-checkbox-circle-line" style={{ fontSize: 16, color: theme.palette.success.main }} />
-                                <Typography variant="caption" color="success.main" fontWeight={500}>
+                                <Typography variant="caption" sx={{ color: 'success.main', fontWeight: 500 }}>
                                   {t('inventory.drsClusterBalanced')}
                                 </Typography>
                               </Box>
@@ -1373,7 +1373,7 @@ export default function ClusterTabs(props: any) {
                     {(clusterRrdSeries.length > 0 || clusterRrdWindow) && (
                       <>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 2, mb: 1.5 }}>
-                        <Typography fontWeight={700} fontSize={14}>{t('inventory.performances')}</Typography>
+                        <Typography sx={{ fontWeight: 700, fontSize: 14 }}>{t('inventory.performances')}</Typography>
                         <MetricsRangeSelector
                           timeframe={clusterNodeRrdTf}
                           window={clusterRrdWindow}
@@ -1638,7 +1638,7 @@ export default function ClusterTabs(props: any) {
                                     <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" style={{ width: 16, height: 16, opacity: 0.8 }} />
                                     <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 8, height: 8, borderRadius: '50%', bgcolor: nodeStatusMeta(node.status).dot, border: '1.5px solid', borderColor: 'background.paper' }} />
                                   </Box>
-                                  <Typography fontWeight={600}>{node.name}</Typography>
+                                  <Typography sx={{ fontWeight: 600 }}>{node.name}</Typography>
                                   <Chip 
                                     size="small" 
                                     label={`${nodeVms.length} VMs`} 
@@ -1733,7 +1733,7 @@ export default function ClusterTabs(props: any) {
                         {/* HA Status (quorum, master, lrm) */}
                         {clusterHaStatus && clusterHaStatus.filter((s: any) => s.type === 'quorum' || s.type === 'master' || s.type === 'lrm').length > 0 && (
                           <Box>
-                            <Typography variant="subtitle1" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
                               <i className="ri-pulse-line" style={{ fontSize: 18, opacity: 0.7 }} />
                               {t('common.status')}
                             </Typography>
@@ -1760,7 +1760,7 @@ export default function ClusterTabs(props: any) {
                                     px: 1.5, py: 0.75, borderBottom: '1px solid', borderColor: 'divider',
                                     '&:last-child': { borderBottom: 'none' }, '&:hover': { bgcolor: 'action.hover' },
                                   }}>
-                                    <Typography variant="body2" fontWeight={600} sx={{ textTransform: 'capitalize' }}>
+                                    <Typography variant="body2" sx={{ fontWeight: 600, textTransform: 'capitalize' }}>
                                       {s.type || s.id || '-'}
                                     </Typography>
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -1782,7 +1782,7 @@ export default function ClusterTabs(props: any) {
                         {/* Section Ressources HA */}
                         <Box>
                           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
-                            <Typography variant="subtitle1" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
                               <i className="ri-stack-line" style={{ fontSize: 18, opacity: 0.7 }} />
                               {t('cluster.haResources')} ({clusterHaResources.length})
                             </Typography>
@@ -1905,7 +1905,7 @@ export default function ClusterTabs(props: any) {
                         {clusterPveMajorVersion < 9 && (
                           <Box>
                             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
-                              <Typography variant="subtitle1" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <Typography variant="subtitle1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
                                 <i className="ri-group-line" style={{ fontSize: 18, opacity: 0.7 }} />
                                 {t('cluster.groups')} ({clusterHaGroups.length})
                               </Typography>
@@ -2010,7 +2010,7 @@ export default function ClusterTabs(props: any) {
                             {/* Node Affinity Rules */}
                             <Box>
                               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
-                                <Typography variant="subtitle1" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                <Typography variant="subtitle1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
                                   <i className="ri-node-tree" style={{ fontSize: 18, opacity: 0.7 }} />
                                   {t('cluster.nodeAffinityRules')} ({clusterHaRules.filter((r: any) => r.type === 'node-affinity').length})
                                 </Typography>
@@ -2125,7 +2125,7 @@ export default function ClusterTabs(props: any) {
                             {/* Resource Affinity Rules */}
                             <Box>
                               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
-                                <Typography variant="subtitle1" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                <Typography variant="subtitle1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
                                   <i className="ri-links-line" style={{ fontSize: 18, opacity: 0.7 }} />
                                   {t('cluster.resourceAffinityRules')} ({clusterHaRules.filter((r: any) => r.type === 'resource-affinity').length})
                                 </Typography>
@@ -2247,7 +2247,7 @@ export default function ClusterTabs(props: any) {
                 {clusterTab === 6 && (
                   <Box sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column' }}>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                      <Typography variant="subtitle1" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Typography variant="subtitle1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
                         <i className="ri-file-text-line" style={{ fontSize: 20 }} />
                         {t('cluster.datacenterNotes')}
                       </Typography>
@@ -2343,11 +2343,11 @@ export default function ClusterTabs(props: any) {
                           {/* Health Card - avec Summary comme Proxmox */}
                           <Card variant="outlined">
                             <CardContent>
-                              <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2 }}>{t('inventory.healthLabel')}</Typography>
+                              <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2 }}>{t('inventory.healthLabel')}</Typography>
                               <Box sx={{ display: 'flex', gap: 3 }}>
                                 {/* Status avec icône */}
                                 <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 100 }}>
-                                  <Typography variant="caption" fontWeight={600} sx={{ mb: 1 }}>{t('inventory.statusLabel')}</Typography>
+                                  <Typography variant="caption" sx={{ fontWeight: 600, mb: 1 }}>{t('inventory.statusLabel')}</Typography>
                                   <Box sx={{ 
                                     width: 56, 
                                     height: 56, 
@@ -2361,14 +2361,14 @@ export default function ClusterTabs(props: any) {
                                   }}>
                                     <i className={clusterCephData.health?.status === 'HEALTH_OK' ? 'ri-checkbox-circle-fill' : clusterCephData.health?.status === 'HEALTH_WARN' ? 'ri-alert-fill' : 'ri-close-circle-fill'} style={{ fontSize: 28, color: 'white' }} />
                                   </Box>
-                                  <Typography variant="body2" fontWeight={700}>
+                                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
                                     {clusterCephData.health?.status || t('common.unknown')}
                                   </Typography>
                                 </Box>
                                 
                                 {/* Summary - Warnings/Errors */}
                                 <Box sx={{ flex: 1, borderLeft: '1px solid', borderColor: 'divider', pl: 2 }}>
-                                  <Typography variant="caption" fontWeight={600} sx={{ mb: 1, display: 'block' }}>{t('inventory.tabSummary')}</Typography>
+                                  <Typography variant="caption" sx={{ fontWeight: 600, mb: 1, display: 'block' }}>{t('inventory.tabSummary')}</Typography>
                                   {clusterCephData._normalized?.healthChecks?.length > 0 ? (
                                     <Box sx={{ maxHeight: 120, overflow: 'auto' }}>
                                       {clusterCephData._normalized.healthChecks.map((check: any, idx: number) => (
@@ -2403,7 +2403,7 @@ export default function ClusterTabs(props: any) {
                               {clusterCephData.version && (
                                 <Box sx={{ mt: 2, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
                                   <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('cluster.cephVersion')}</Typography>
-                                  <Typography variant="body2" fontWeight={600}>{clusterCephData.version}</Typography>
+                                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{clusterCephData.version}</Typography>
                                 </Box>
                               )}
                             </CardContent>
@@ -2412,7 +2412,7 @@ export default function ClusterTabs(props: any) {
                           {/* Status Card - OSDs & PGs */}
                           <Card variant="outlined">
                             <CardContent>
-                              <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2 }}>{t('common.status')}</Typography>
+                              <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2 }}>{t('common.status')}</Typography>
                               <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
                                 {(() => {
                                   const numUp = clusterCephData._normalized?.osd?.num_up_osds || clusterCephData.osdmap?.osdmap?.num_up_osds || 0
@@ -2464,7 +2464,7 @@ export default function ClusterTabs(props: any) {
                                   return (
                                     <Box>
                                       <Typography variant="caption" sx={{ opacity: 0.7 }}>PGs</Typography>
-                                      <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                                      <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                                         {totalPgs}
                                       </Typography>
                                       {totalPgs > 0 && byState.length > 0 && (
@@ -2476,7 +2476,7 @@ export default function ClusterTabs(props: any) {
                                                   <Box key={s.state_name} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.25 }}>
                                                     <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: getPgColor(s.state_name), flexShrink: 0 }} />
                                                     <Typography variant="caption" sx={{ flex: 1 }}>{s.state_name}</Typography>
-                                                    <Typography variant="caption" fontWeight={700}>{s.count}</Typography>
+                                                    <Typography variant="caption" sx={{ fontWeight: 700 }}>{s.count}</Typography>
                                                   </Box>
                                                 ))}
                                               </Box>
@@ -2518,7 +2518,7 @@ export default function ClusterTabs(props: any) {
                         <Card variant="outlined">
                           <CardContent>
                             <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 3, rowGap: 1.5 }}>
-                            <Typography variant="subtitle2" fontWeight={700}>{t('cluster.services')}</Typography>
+                            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{t('cluster.services')}</Typography>
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 0, }}>
                                 <Typography variant="caption" sx={{ opacity: 0.7, whiteSpace: 'nowrap' }}>{t('cluster.monitors')}</Typography>
                                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
@@ -2610,7 +2610,7 @@ export default function ClusterTabs(props: any) {
                           {/* Usage */}
                           <Card variant="outlined">
                             <CardContent>
-                              <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2 }}>{t('cluster.usage')}</Typography>
+                              <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2 }}>{t('cluster.usage')}</Typography>
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
                                 <Box sx={{ position: 'relative', width: 100, height: 100 }}>
                                   <CircularProgress
@@ -2630,7 +2630,7 @@ export default function ClusterTabs(props: any) {
                                     sx={{ color: 'success.main', position: 'absolute' }}
                                   />
                                   <Box sx={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', textAlign: 'center' }}>
-                                    <Typography variant="h6" fontWeight={700}>
+                                    <Typography variant="h6" sx={{ fontWeight: 700 }}>
                                       {clusterCephData.pgmap?.bytes_used && clusterCephData.pgmap?.bytes_total 
                                         ? Math.round((clusterCephData.pgmap.bytes_used / clusterCephData.pgmap.bytes_total) * 100) 
                                         : 0}%
@@ -2639,15 +2639,15 @@ export default function ClusterTabs(props: any) {
                                 </Box>
                                 <Box>
                                   <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('common.used')}</Typography>
-                                  <Typography variant="body2" fontWeight={600}>
+                                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                     {clusterCephData.pgmap?.bytes_used ? formatBytes(clusterCephData.pgmap.bytes_used) : '—'}
                                   </Typography>
                                   <Typography variant="caption" sx={{ opacity: 0.7, display: 'block', mt: 1 }}>{t('common.total')}</Typography>
-                                  <Typography variant="body2" fontWeight={600}>
+                                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                     {clusterCephData.pgmap?.bytes_total ? formatBytes(clusterCephData.pgmap.bytes_total) : '—'}
                                   </Typography>
                                   <Typography variant="caption" sx={{ opacity: 0.7, display: 'block', mt: 1 }}>{t('dashboard.widgets.provisioned')}</Typography>
-                                  <Typography variant="body2" fontWeight={600} sx={{ color: (() => {
+                                  <Typography variant="body2" sx={{ fontWeight: 600, color: (() => {
                                     const provBytes = (allVms || []).reduce((sum: number, vm: any) => sum + guestDiskBytes(vm), 0)
                                     const totalBytes = clusterCephData.pgmap?.bytes_total || 0
                                     return totalBytes > 0 && provBytes > totalBytes ? 'warning.main' : 'text.primary'
@@ -2667,7 +2667,7 @@ export default function ClusterTabs(props: any) {
                           {/* Performance - Données en temps réel */}
                           <Card variant="outlined">
                             <CardContent>
-                              <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2 }}>
+                              <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2 }}>
                                 {t('cluster.performance')}
                                 <Typography component="span" variant="caption" sx={{ ml: 1, opacity: 0.6 }}>
                                   ({t('cluster.live')})
@@ -2676,28 +2676,28 @@ export default function ClusterTabs(props: any) {
                               <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
                                 <Box>
                                   <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('cluster.reads')}:</Typography>
-                                  <Typography variant="body1" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                  <Typography variant="body1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                     {clusterCephPerf?.read_bytes_sec ? formatBps(clusterCephPerf.read_bytes_sec) : '0 B/s'}
                                     <TrendIcon trend={cephTrends.read_bytes} />
                                   </Typography>
                                 </Box>
                                 <Box>
                                   <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('cluster.writes')}:</Typography>
-                                  <Typography variant="body1" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                  <Typography variant="body1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                     {clusterCephPerf?.write_bytes_sec ? formatBps(clusterCephPerf.write_bytes_sec) : '0 B/s'}
                                     <TrendIcon trend={cephTrends.write_bytes} />
                                   </Typography>
                                 </Box>
                                 <Box>
                                   <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('cluster.iopsReads')}:</Typography>
-                                  <Typography variant="body1" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                  <Typography variant="body1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                     {clusterCephPerf?.read_op_per_sec?.toLocaleString() || 0}
                                     <TrendIcon trend={cephTrends.read_iops} />
                                   </Typography>
                                 </Box>
                                 <Box>
                                   <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('cluster.iopsWrites')}:</Typography>
-                                  <Typography variant="body1" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                  <Typography variant="body1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                     {clusterCephPerf?.write_op_per_sec?.toLocaleString() || 0}
                                     <TrendIcon trend={cephTrends.write_iops} />
                                   </Typography>
@@ -2711,7 +2711,7 @@ export default function ClusterTabs(props: any) {
                         <Card variant="outlined">
                           <CardContent>
                             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-                              <Typography variant="subtitle2" fontWeight={700}>
+                              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                                 {t('cluster.performanceHistory')}
                               </Typography>
                               {/* Sélecteur de timeframe */}
@@ -2748,11 +2748,11 @@ export default function ClusterTabs(props: any) {
                                 height={185}
                                 header={
                                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flex: 1 }}>
-                                    <Typography variant="caption" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                    <Typography variant="caption" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                       {t('cluster.reads')}:
                                       <TrendIcon trend={cephTrends.read_bytes} />
                                     </Typography>
-                                    <Typography variant="caption" fontWeight={700}>
+                                    <Typography variant="caption" sx={{ fontWeight: 700 }}>
                                       {clusterCephPerf?.read_bytes_sec ? formatBps(clusterCephPerf.read_bytes_sec) : '0 B/s'}
                                     </Typography>
                                   </Box>
@@ -2806,11 +2806,11 @@ export default function ClusterTabs(props: any) {
                                 height={185}
                                 header={
                                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flex: 1 }}>
-                                    <Typography variant="caption" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                    <Typography variant="caption" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                       {t('cluster.writes')}:
                                       <TrendIcon trend={cephTrends.write_bytes} />
                                     </Typography>
-                                    <Typography variant="caption" fontWeight={700}>
+                                    <Typography variant="caption" sx={{ fontWeight: 700 }}>
                                       {clusterCephPerf?.write_bytes_sec ? formatBps(clusterCephPerf.write_bytes_sec) : '0 B/s'}
                                     </Typography>
                                   </Box>
@@ -2864,11 +2864,11 @@ export default function ClusterTabs(props: any) {
                                 height={185}
                                 header={
                                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flex: 1 }}>
-                                    <Typography variant="caption" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                    <Typography variant="caption" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                       {t('cluster.iopsReads')}:
                                       <TrendIcon trend={cephTrends.read_iops} />
                                     </Typography>
-                                    <Typography variant="caption" fontWeight={700}>
+                                    <Typography variant="caption" sx={{ fontWeight: 700 }}>
                                       {clusterCephPerf?.read_op_per_sec?.toLocaleString() || 0}
                                     </Typography>
                                   </Box>
@@ -2922,11 +2922,11 @@ export default function ClusterTabs(props: any) {
                                 height={185}
                                 header={
                                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flex: 1 }}>
-                                    <Typography variant="caption" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                    <Typography variant="caption" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                       {t('cluster.iopsWrites')}:
                                       <TrendIcon trend={cephTrends.write_iops} />
                                     </Typography>
-                                    <Typography variant="caption" fontWeight={700}>
+                                    <Typography variant="caption" sx={{ fontWeight: 700 }}>
                                       {clusterCephPerf?.write_op_per_sec?.toLocaleString() || 0}
                                     </Typography>
                                   </Box>
@@ -2980,7 +2980,7 @@ export default function ClusterTabs(props: any) {
                         {/* CRUSH Topology */}
                         <Card variant="outlined">
                           <CardContent>
-                            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2 }}>CRUSH Topology</Typography>
+                            <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2 }}>CRUSH Topology</Typography>
                             <CephTopology connId={connId} />
                           </CardContent>
                         </Card>
@@ -3000,7 +3000,7 @@ export default function ClusterTabs(props: any) {
                         }}>
                           <i className="ri-database-2-line" style={{ fontSize: 40, opacity: 0.5 }} />
                         </Box>
-                        <Typography variant="h6" fontWeight={700} sx={{ mb: 1 }}>
+                        <Typography variant="h6" sx={{ fontWeight: 700, mb: 1 }}>
                           {t('cluster.cephNotInstalled')}
                         </Typography>
                         <Typography variant="body2" sx={{ opacity: 0.7, mb: 3, maxWidth: 500, mx: 'auto' }}>
@@ -3043,7 +3043,7 @@ export default function ClusterTabs(props: any) {
                         que PBS viendront s'y ajouter (issue #890). Le `pt` décolle
                         la ligne de la barre d'onglets, qu'elle recouvrait sinon. */}
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pt: 1.5, pb: 1.5 }}>
-                      <Typography variant="subtitle1" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Typography variant="subtitle1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
                         <i className="ri-hard-drive-2-line" style={{ fontSize: 18, opacity: 0.7 }} />
                         {t('storage.storages')} ({clusterStorageData.length})
                       </Typography>
@@ -3222,7 +3222,7 @@ export default function ClusterTabs(props: any) {
                     <Stack spacing={3}>
                       {/* Header */}
                       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Typography variant="subtitle1" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Typography variant="subtitle1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
                           <i className="ri-refresh-line" style={{ fontSize: 20 }} />
                           {t('updates.rollingUpdate')}
                         </Typography>
@@ -3269,7 +3269,7 @@ export default function ClusterTabs(props: any) {
                         if (!agg) return null
                         return (
                           <Alert severity="warning" icon={<i className="ri-shield-keyhole-line" />}>
-                            <Typography variant="body2" fontWeight={600}>
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
                               {t('updates.permissionError')}
                             </Typography>
                             <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }}>
@@ -3306,7 +3306,7 @@ export default function ClusterTabs(props: any) {
                       {/* Statut des nœuds */}
                       <Card variant="outlined">
                         <CardContent>
-                          <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+                          <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
                             <i className="ri-server-line" style={{ fontSize: 18 }} />
                             {t('updates.nodesStatus')}
                           </Typography>
@@ -3366,7 +3366,7 @@ export default function ClusterTabs(props: any) {
                                             <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={16} height={16} style={{ opacity: 0.8 }} />
                                             <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 8, height: 8, borderRadius: '50%', bgcolor: nodeStatusMeta(node.status).dot, border: '1.5px solid', borderColor: 'background.paper' }} />
                                           </Box>
-                                          <Typography variant="body2" fontWeight={600}>{node.node}</Typography>
+                                          <Typography variant="body2" sx={{ fontWeight: 600 }}>{node.node}</Typography>
                                         </Box>
                                       </TableCell>
                                       <TableCell>
@@ -3396,7 +3396,7 @@ export default function ClusterTabs(props: any) {
                                               ) : hasBlockingVms ? (
                                                 <MuiTooltip title={
                                                   <Box>
-                                                    <Typography variant="caption" fontWeight={600} sx={{ display: 'block' }}>
+                                                    <Typography variant="caption" sx={{ fontWeight: 600, display: 'block' }}>
                                                       {t('updates.localStorageWarning')}
                                                     </Typography>
                                                     <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }}>
@@ -3432,7 +3432,7 @@ export default function ClusterTabs(props: any) {
                                               ) : localVmData && localVmData.total > 0 && localVmData.canMigrate ? (
                                                 <MuiTooltip title={
                                                   <Box>
-                                                    <Typography variant="caption" fontWeight={600} sx={{ display: 'block' }}>
+                                                    <Typography variant="caption" sx={{ fontWeight: 600, display: 'block' }}>
                                                       {localVmData.total} VM(s) {t('updates.withLocalStorage')}
                                                     </Typography>
                                                     <Typography variant="caption" sx={{ display: 'block', color: 'success.light' }}>
@@ -3592,7 +3592,7 @@ export default function ClusterTabs(props: any) {
                               icon={hasUpdates ? <i className="ri-error-warning-line" /> : <i className="ri-checkbox-circle-line" />}
                             >
                               <Box>
-                                <Typography variant="body2" fontWeight={600}>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                   {t('updates.summaryUpdates', { 
                                     count: totalUpdates,
                                     nodes: nodesWithUpdates 
@@ -3650,7 +3650,7 @@ export default function ClusterTabs(props: any) {
                         </Button>
                       ) : !activeRollingUpdateId && Object.keys(nodeUpdates).length > 0 ? (
                         <Alert severity="success" icon={<i className="ri-checkbox-circle-line" />}>
-                          <Typography variant="body2" fontWeight={600}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {t('updates.upToDate')}
                           </Typography>
                         </Alert>
@@ -3701,7 +3701,7 @@ export default function ClusterTabs(props: any) {
                                   icon={hasKernelUpdate ? <i className="ri-restart-line" style={{ fontSize: 20 }} /> : <i className="ri-information-line" style={{ fontSize: 20 }} />}
                                 >
                                   <Box>
-                                    <Typography variant="body2" fontWeight={600}>
+                                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                       {updates.length} {t('updates.packagesToUpdate')}
                                     </Typography>
                                     {hasKernelUpdate && (
@@ -3739,9 +3739,9 @@ export default function ClusterTabs(props: any) {
                                 top: 0,
                                 zIndex: 1
                               }}>
-                                <Typography variant="caption" fontWeight={600}>{t('updates.package')}</Typography>
-                                <Typography variant="caption" fontWeight={600}>{t('updates.currentVersion')}</Typography>
-                                <Typography variant="caption" fontWeight={600}>{t('updates.newVersion')}</Typography>
+                                <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('updates.package')}</Typography>
+                                <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('updates.currentVersion')}</Typography>
+                                <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('updates.newVersion')}</Typography>
                               </Box>
                               {/* Rows */}
                               {nodeUpdates[updatesDialogNode]?.updates.map((upd: any, idx: number) => {
@@ -3812,7 +3812,7 @@ export default function ClusterTabs(props: any) {
                               icon={<i className="ri-error-warning-line" style={{ fontSize: 20 }} />}
                             >
                               <Box>
-                                <Typography variant="body2" fontWeight={600}>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                   {nodeLocalVms[localVmsDialogNode]?.total} VM(s) {t('updates.withLocalStorage')}
                                 </Typography>
                                 {nodeLocalVms[localVmsDialogNode]?.blockingMigration > 0 && (
@@ -3835,7 +3835,7 @@ export default function ClusterTabs(props: any) {
                             {/* Stratégies possibles */}
                             {nodeLocalVms[localVmsDialogNode]?.blockingMigration > 0 && (
                               <Alert severity="info" sx={{ mb: 2 }} icon={<i className="ri-lightbulb-line" style={{ fontSize: 20 }} />}>
-                                <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                                <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                                   {t('updates.migrationStrategies')}
                                 </Typography>
                                 <Box component="ul" sx={{ m: 0, pl: 2, '& li': { mb: 0.25 } }}>
@@ -3869,10 +3869,10 @@ export default function ClusterTabs(props: any) {
                                 top: 0,
                                 zIndex: 1
                               }}>
-                                <Typography variant="caption" fontWeight={600}>VMID</Typography>
-                                <Typography variant="caption" fontWeight={600}>{t('updates.vmName')}</Typography>
-                                <Typography variant="caption" fontWeight={600}>{t('updates.localDisks')}</Typography>
-                                <Typography variant="caption" fontWeight={600}>{t('updates.status')}</Typography>
+                                <Typography variant="caption" sx={{ fontWeight: 600 }}>VMID</Typography>
+                                <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('updates.vmName')}</Typography>
+                                <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('updates.localDisks')}</Typography>
+                                <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('updates.status')}</Typography>
                               </Box>
                               {/* Rows */}
                               {nodeLocalVms[localVmsDialogNode]?.vms.map((vm: any) => (
@@ -3893,7 +3893,7 @@ export default function ClusterTabs(props: any) {
                                 >
                                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                     <i className={vm.type === 'qemu' ? 'ri-computer-line' : 'ri-instance-line'} style={{ fontSize: 14, opacity: 0.7 }} />
-                                    <Typography variant="body2" fontWeight={600} sx={{ fontSize: 12 }}>
+                                    <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 12 }}>
                                       {vm.vmid}
                                     </Typography>
                                   </Box>
@@ -3961,7 +3961,7 @@ export default function ClusterTabs(props: any) {
                       <Stack spacing={3}>
                         {/* Header avec boutons */}
                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <Typography variant="subtitle1" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          <Typography variant="subtitle1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
                             <i className="ri-information-line" style={{ fontSize: 20 }} />
                             {t('cluster.clusterInformation')}
                           </Typography>
@@ -3990,14 +3990,14 @@ export default function ClusterTabs(props: any) {
                                   color="success"
                                   size="small"
                                 />
-                                <Typography variant="body1" fontWeight={700}>
+                                <Typography variant="body1" sx={{ fontWeight: 700 }}>
                                   {clusterConfig?.clusterName || t('cluster.unnamedCluster')}
                                 </Typography>
                                 {clusterConfig?.clusterStatus && (
                                   <>
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                                       <Typography variant="caption" sx={{ opacity: 0.6 }}>{t('cluster.configVersion')}</Typography>
-                                      <Typography variant="body2" fontWeight={600}>{clusterConfig.clusterStatus.version || '—'}</Typography>
+                                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{clusterConfig.clusterStatus.version || '—'}</Typography>
                                     </Box>
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                                       <Typography variant="caption" sx={{ opacity: 0.6 }}>{t('cluster.quorum')}</Typography>
@@ -4010,7 +4010,7 @@ export default function ClusterTabs(props: any) {
                                     </Box>
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                                       <Typography variant="caption" sx={{ opacity: 0.6 }}>{t('inventory.nodesLabel')}</Typography>
-                                      <Typography variant="body2" fontWeight={600}>{clusterConfig.clusterStatus.nodes || clusterConfig?.nodes?.length || 0}</Typography>
+                                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{clusterConfig.clusterStatus.nodes || clusterConfig?.nodes?.length || 0}</Typography>
                                     </Box>
                                   </>
                                 )}
@@ -4024,7 +4024,7 @@ export default function ClusterTabs(props: any) {
                                 <Typography variant="caption" sx={{ opacity: 0.6 }}>
                                   {t('cluster.createOrJoin')}
                                 </Typography>
-                                <Stack direction="row" spacing={2} justifyContent="center" sx={{ mt: 3 }}>
+                                <Stack direction="row" spacing={2} sx={{ justifyContent: 'center', mt: 3 }}>
                                   <Button
                                     variant="contained"
                                     startIcon={<i className="ri-add-circle-line" />}
@@ -4050,7 +4050,7 @@ export default function ClusterTabs(props: any) {
                           <Card variant="outlined">
                             <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                               <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-                                <Typography fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                <Typography sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
                                   <i className="ri-server-line" style={{ fontSize: 18 }} />
                                   {t('cluster.clusterNodes')}
                                 </Typography>
@@ -4067,12 +4067,12 @@ export default function ClusterTabs(props: any) {
                                   borderBottom: '1px solid',
                                   borderColor: 'divider'
                                 }}>
-                                  <Typography variant="caption" fontWeight={600}>{t('cluster.nodename')}</Typography>
-                                  <Typography variant="caption" fontWeight={600}>{t('inventory.id')}</Typography>
-                                  <Typography variant="caption" fontWeight={600}>{t('common.status')}</Typography>
-                                  <Typography variant="caption" fontWeight={600}>{t('cluster.votes')}</Typography>
-                                  <Typography variant="caption" fontWeight={600}>{t('cluster.managementAddress')}</Typography>
-                                  <Typography variant="caption" fontWeight={600}>{t('cluster.corosyncLinks')}</Typography>
+                                  <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('cluster.nodename')}</Typography>
+                                  <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('inventory.id')}</Typography>
+                                  <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('common.status')}</Typography>
+                                  <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('cluster.votes')}</Typography>
+                                  <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('cluster.managementAddress')}</Typography>
+                                  <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('cluster.corosyncLinks')}</Typography>
                                 </Box>
                                 {/* Rows */}
                                 {clusterConfig.nodes.map((node: any) => (
@@ -4097,7 +4097,7 @@ export default function ClusterTabs(props: any) {
                                         <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 8, height: 8, borderRadius: '50%', bgcolor: node.maintenance ? '#ff9800' : node.online ? '#4caf50' : '#f44336', border: '1.5px solid', borderColor: 'background.paper' }} />
                                       </Box>
                                       {/* component='div': body2 renders a <p>, which cannot hold the Chip's <div> */}
-                                      <Typography variant="body2" component="div" fontWeight={node.local ? 700 : 400}>
+                                      <Typography variant="body2" component="div" sx={{ fontWeight: node.local ? 700 : 400 }}>
                                         {node.name}
                                         {node.local && <Chip size="small" label="local" sx={{ ml: 1, height: 16, fontSize: 9 }} />}
                                       </Typography>
@@ -4185,7 +4185,7 @@ export default function ClusterTabs(props: any) {
               {clusterConfig?.joinInfo && (
                 <Stack spacing={2.5}>
                   <Box>
-                    <Typography variant="caption" fontWeight={600} sx={{ color: 'text.secondary' }}>{t('cluster.ipAddress')}:</Typography>
+                    <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary' }}>{t('cluster.ipAddress')}:</Typography>
                     <Box sx={{ 
                       mt: 0.5, 
                       p: 1.5, 
@@ -4198,7 +4198,7 @@ export default function ClusterTabs(props: any) {
                     </Box>
                   </Box>
                   <Box>
-                    <Typography variant="caption" fontWeight={600} sx={{ color: 'text.secondary' }}>{t('cluster.fingerprint')}:</Typography>
+                    <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary' }}>{t('cluster.fingerprint')}:</Typography>
                     <Box sx={{ 
                       mt: 0.5, 
                       p: 1.5, 
@@ -4212,7 +4212,7 @@ export default function ClusterTabs(props: any) {
                     </Box>
                   </Box>
                   <Box>
-                    <Typography variant="caption" fontWeight={600} sx={{ color: 'text.secondary' }}>{t('cluster.joinInformation')}:</Typography>
+                    <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary' }}>{t('cluster.joinInformation')}:</Typography>
                     <Box sx={{ 
                       mt: 0.5, 
                       p: 1.5, 
@@ -4407,12 +4407,12 @@ export default function ClusterTabs(props: any) {
                 <NumericTextField
                   fullWidth size="small" type="number" label={t('cluster.maxRestart')}
                   value={addHaMaxRestart} onChange={setAddHaMaxRestart} fallback={0}
-                  inputProps={{ min: 0, max: 10 }}
+                  slotProps={{ htmlInput: { min: 0, max: 10 } }}
                 />
                 <NumericTextField
                   fullWidth size="small" type="number" label={t('cluster.maxRelocate')}
                   value={addHaMaxRelocate} onChange={setAddHaMaxRelocate} fallback={0}
-                  inputProps={{ min: 0, max: 10 }}
+                  slotProps={{ htmlInput: { min: 0, max: 10 } }}
                 />
               </Box>
               {clusterPveMajorVersion < 9 && clusterHaGroups.length > 0 && (

@@ -2041,7 +2041,7 @@ function AIModelSettings() {
             }
             label={
               <Box>
-                <Typography fontWeight={600}>{t('settings.enableAiAssistant')}</Typography>
+                <Typography sx={{ fontWeight: 600 }}>{t('settings.enableAiAssistant')}</Typography>
                 <Typography variant='caption' sx={{ opacity: 0.7 }}>
                   {t('settings.enableAiAssistantDesc')}
                 </Typography>
@@ -2058,7 +2058,7 @@ function AIModelSettings() {
           icon={<i className={settings.provider === 'ollama' ? 'ri-shield-check-line' : 'ri-error-warning-line'} />}
           sx={{ mb: 3 }}
         >
-          <Typography variant='subtitle2' fontWeight={700} sx={{ mb: 0.5 }}>
+          <Typography variant='subtitle2' sx={{ fontWeight: 700, mb: 0.5 }}>
             {t('settings.aiDataDisclosureTitle')}
           </Typography>
           {settings.provider === 'ollama' ? (
@@ -2088,7 +2088,7 @@ function AIModelSettings() {
         <>
           <Card variant='outlined' sx={{ mb: 3 }}>
             <CardContent>
-              <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 2 }}>
+              <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 2 }}>
                 <i className='ri-brain-line' style={{ marginRight: 8 }} />
                 {t('settings.llmProvider')}
               </Typography>
@@ -2137,13 +2137,13 @@ function AIModelSettings() {
                     onChange={e => setSettings(s => ({ ...s, ollamaUrl: e.target.value }))}
                     placeholder='http://localhost:11434'
                     sx={{ mb: 2 }}
-                    InputProps={{
+                    slotProps={{ input: {
                       startAdornment: (
                         <InputAdornment position='start'>
                           <i className='ri-link' style={{ opacity: 0.5 }} />
                         </InputAdornment>
                       )
-                    }}
+                    } }}
                   />
 
                   <AiModelSelect
@@ -2427,7 +2427,7 @@ function GreenTab() {
       {/* Section Affichage */}
       <Card variant='outlined' sx={{ mb: 3 }}>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-eye-line' style={{ color: '#06b6d4' }} />
             {t('settings.displayOptions')}
           </Typography>
@@ -2656,7 +2656,7 @@ export default function SettingsPage() {
           }}
           icon={<i className="ri-rocket-line" style={{ fontSize: 24 }} />}
         >
-          <Typography variant="subtitle1" fontWeight={600}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
             {t('settings.onboardingTitle')}
           </Typography>
           <Typography variant="body2">

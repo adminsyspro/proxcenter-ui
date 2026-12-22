@@ -544,9 +544,9 @@ export function ClusterExplorer({
       {/* Full-width header */}
       <Stack
         direction="row"
-        alignItems="center"
         spacing={1}
         sx={{
+          alignItems: 'center',
           flexShrink: 0,
           borderBottom: 1,
           borderColor: 'divider',
@@ -575,7 +575,7 @@ export function ClusterExplorer({
         </Typography>
 
         {(version || typeof total === 'number') && (
-          <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary', flexShrink: 0 }}>
             {[
               version,
               typeof total === 'number' ? `${ready ?? 0}/${total} nodes` : undefined,
@@ -890,7 +890,7 @@ export function ClusterExplorer({
               {status === 'loading' && <K8sLoading label={t('loading')} />}
 
               {status === 'ok' && items.length === 0 && (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                   {t('empty')}
                 </Typography>
               )}

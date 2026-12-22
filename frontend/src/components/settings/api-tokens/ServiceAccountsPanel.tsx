@@ -153,7 +153,7 @@ export default function ServiceAccountsPanel({ onTokensChanged }: Props) {
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
           <Box>
             <Typography variant='h6'>{t('title')}</Typography>
-            <Typography variant='body2' color='text.secondary'>{t('subtitle')}</Typography>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('subtitle')}</Typography>
           </Box>
           <Button
             variant='contained'
@@ -168,7 +168,7 @@ export default function ServiceAccountsPanel({ onTokensChanged }: Props) {
         {error && <Alert severity='error' sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
 
         {loading && <LinearProgress />}
-        {!loading && accounts.length === 0 && <Typography variant='body2' color='text.secondary'>{t('empty')}</Typography>}
+        {!loading && accounts.length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('empty')}</Typography>}
         {!loading && accounts.length > 0 && (
           <>
             <Table size='small'>
@@ -303,7 +303,7 @@ function AccountRow({ account, open, onToggle, onEdit, onMint, onAddRole, onEnab
         </IconButton>
       </TableCell>
       <TableCell>
-        <Stack direction='row' spacing={1} alignItems='center'>
+        <Stack direction='row' spacing={1} sx={{ alignItems: 'center' }}>
           <i className='ri-robot-2-line' />
           <Typography variant='body2' noWrap>{account.name}</Typography>
           <Chip
@@ -315,14 +315,14 @@ function AccountRow({ account, open, onToggle, onEdit, onMint, onAddRole, onEnab
         </Stack>
       </TableCell>
       <TableCell>
-        <Stack direction='row' spacing={1} alignItems='center'>
+        <Stack direction='row' spacing={1} sx={{ alignItems: 'center' }}>
           <i className='ri-building-line' />
           <Typography variant='body2' noWrap>{account.tenantName}</Typography>
         </Stack>
       </TableCell>
       <TableCell>
-        <Stack direction='row' spacing={0.5} alignItems='center' sx={{ overflow: 'hidden' }}>
-          {account.roles.length === 0 && <Typography variant='body2' color='warning.main'>{t('noRole')}</Typography>}
+        <Stack direction='row' spacing={0.5} sx={{ alignItems: 'center', overflow: 'hidden' }}>
+          {account.roles.length === 0 && <Typography variant='body2' sx={{ color: 'warning.main' }}>{t('noRole')}</Typography>}
           {shownRoles.map(role => <Chip key={role.id} size='small' label={role.roleName} />)}
           {account.roles.length > 2 && <Chip size='small' variant='outlined' label={`+${account.roles.length - 2}`} />}
         </Stack>
@@ -330,7 +330,7 @@ function AccountRow({ account, open, onToggle, onEdit, onMint, onAddRole, onEnab
       <TableCell align='right'>{account.tokenCount}</TableCell>
       <TableCell>{formatDate(account.lastUsedAt, tt('never'))}</TableCell>
       <TableCell align='right'>
-        <Stack direction='row' spacing={0.5} justifyContent='flex-end'>
+        <Stack direction='row' spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
           {action(t('newToken'), 'ri-key-2-line', onMint, !account.enabled)}
           {action(t('addRoleTitle'), 'ri-shield-user-line', onAddRole)}
           {action(t('edit'), 'ri-pencil-line', onEdit)}
@@ -396,9 +396,9 @@ function AccountDetails({ account, onChanged, onError }: { account: ServiceAccou
     <Box sx={{ py: 2, pl: 6, pr: 2, display: 'grid', gap: 3, gridTemplateColumns: { xs: '1fr', md: '1fr 2fr' } }}>
       <Box>
         <Typography variant='subtitle2' sx={{ mb: 1 }}>{t('roles')}</Typography>
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 1 }}>{t('roleHint')}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>{t('roleHint')}</Typography>
         <Stack direction='row' spacing={0.5} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
-          {account.roles.length === 0 && <Typography variant='body2' color='text.secondary'>{t('noRole')}</Typography>}
+          {account.roles.length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('noRole')}</Typography>}
           {account.roles.map(role => (
             <Chip key={role.id} size='small' label={role.roleName} onDelete={() => void removeRole(role.id)} deleteIcon={
               <Tooltip title={t('removeRole')} slotProps={tooltipSlotProps}><i className='ri-close-line' /></Tooltip>
@@ -409,17 +409,17 @@ function AccountDetails({ account, onChanged, onError }: { account: ServiceAccou
       <Box>
         <Typography variant='subtitle2' sx={{ mb: 1 }}>{t('tokens')}</Typography>
         {tokens === null && <LinearProgress />}
-        {tokens?.length === 0 && <Typography variant='body2' color='text.secondary'>{t('noToken')}</Typography>}
+        {tokens?.length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('noToken')}</Typography>}
         {!!tokens?.length && (
           <Table size='small'>
             <TableBody>
               {tokens.map(token => (
                 <TableRow key={token.id} sx={{ '& > td': { whiteSpace: 'nowrap' } }}>
                   <TableCell>
-                    <Stack direction='row' spacing={1} alignItems='center'>
+                    <Stack direction='row' spacing={1} sx={{ alignItems: 'center' }}>
                       <i className='ri-key-2-line' />
                       <Typography variant='body2'>{token.name}</Typography>
-                      <Typography variant='caption' color='text.secondary'>{token.tokenPrefix}</Typography>
+                      <Typography variant='caption' sx={{ color: 'text.secondary' }}>{token.tokenPrefix}</Typography>
                     </Stack>
                   </TableCell>
                   <TableCell>
@@ -515,7 +515,7 @@ function AddRoleDialog({ account, catalogue, onClose, onAdded }: {
       <DialogTitle>{t('addRoleDialogTitle', { name: account.name })}</DialogTitle>
       <DialogContent>
         {error && <Alert severity='error' sx={{ mb: 2 }}>{error}</Alert>}
-        <Typography variant='body2' color='text.secondary' sx={{ mt: 4, mb: 5 }}>{t('addRoleHelp')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary', mt: 4, mb: 5 }}>{t('addRoleHelp')}</Typography>
         <TextField select fullWidth label={t('role')} value={roleId} onChange={e => setRoleId(e.target.value)}>
           {offered.map(r => <MenuItem key={r.id} value={r.id}>{r.name}</MenuItem>)}
         </TextField>
@@ -589,7 +589,7 @@ function AccountDialog({ target, onClose, onSaved }: { target: ServiceAccountRow
             <TextField select label={t('dialog.tenant')} value={tenantId} onChange={e => setTenantId(e.target.value)} fullWidth>
               {tenants.map(tenant => (
                 <MenuItem key={tenant.id} value={tenant.id}>
-                  <Stack direction='row' alignItems='center' spacing={1}>
+                  <Stack direction='row' sx={{ alignItems: 'center' }} spacing={1}>
                     <i className='ri-building-line' />
                     <Typography variant='body2'>{tenant.name}</Typography>
                   </Stack>

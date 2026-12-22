@@ -135,7 +135,7 @@ function ChangelogItems({ items }: { items: ChangelogItem[] }) {
                 <i className={config.icon} style={{ fontSize: 13, color: config.color }} />
               </Box>
             </ListItemIcon>
-            <ListItemText primary={item.text} primaryTypographyProps={{ variant: 'body2', fontSize: '0.82rem' }} />
+            <ListItemText primary={item.text} slotProps={{ primary: { variant: 'body2', sx: { fontSize: '0.82rem' } } }} />
           </ListItem>
         )
       })}
@@ -157,11 +157,11 @@ function ReleaseNotes({ entry, lead = false }: { entry: ChangelogEntry; lead?: b
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
       {entry.summary.map((paragraph, i) =>
         lead && i === 0 ? (
-          <Typography key={i} variant='body2' color='text.primary' sx={{ lineHeight: 1.65 }}>
+          <Typography key={i} variant='body2' sx={{ color: 'text.primary', lineHeight: 1.65 }}>
             {paragraph}
           </Typography>
         ) : (
-          <Typography key={i} variant='body2' color='text.secondary' sx={{ lineHeight: 1.65 }}>
+          <Typography key={i} variant='body2' sx={{ color: 'text.secondary', lineHeight: 1.65 }}>
             {paragraph}
           </Typography>
         )
@@ -189,10 +189,10 @@ function UpgradeCommand({ updateInfo }: { updateInfo?: UpdateInfo | null }) {
   if (updateInfo?.error === 'offline') {
     return (
       <Box sx={{ mt: 2.5, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
-        <Typography variant='subtitle2' color='text.primary' sx={{ fontWeight: 600 }}>
+        <Typography variant='subtitle2' sx={{ color: 'text.primary', fontWeight: 600 }}>
           {t('whatsNew.upgradeTitle')}
         </Typography>
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
           {t('about.updateCheckOffline')}
         </Typography>
       </Box>
@@ -202,7 +202,7 @@ function UpgradeCommand({ updateInfo }: { updateInfo?: UpdateInfo | null }) {
   return (
     <Box sx={{ mt: 2.5, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
       <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1 }}>
-        <Typography variant='subtitle2' color={newVersion ? 'warning.main' : 'text.primary'} sx={{ fontWeight: 600 }}>
+        <Typography variant='subtitle2' sx={{ color: newVersion ? 'warning.main' : 'text.primary', fontWeight: 600 }}>
           {newVersion ? t('about.newVersionAvailable', { version: newVersion }) : t('whatsNew.upgradeTitle')}
         </Typography>
         {newVersion && updateInfo?.releaseUrl && (
@@ -211,7 +211,7 @@ function UpgradeCommand({ updateInfo }: { updateInfo?: UpdateInfo | null }) {
           </Link>
         )}
       </Box>
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 1 }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
         {t('whatsNew.upgradeHint')}
       </Typography>
       <Box
@@ -285,7 +285,7 @@ export default function WhatsNewDialog({ open, onClose, updateInfo = null, canUp
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pb: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <i className='ri-megaphone-line' style={{ fontSize: 22, color: theme.palette.primary.main }} />
-          <Typography variant='h6' fontWeight={700}>
+          <Typography variant='h6' sx={{ fontWeight: 700 }}>
             {t('whatsNew.title')}
           </Typography>
         </Box>
@@ -326,8 +326,7 @@ export default function WhatsNewDialog({ open, onClose, updateInfo = null, canUp
                   <Typography
                     component='span'
                     variant='body2'
-                    color='primary.main'
-                    sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
+                    sx={{ color: 'primary.main', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
                   >
                     {latest.version}
                   </Typography>
@@ -346,12 +345,12 @@ export default function WhatsNewDialog({ open, onClose, updateInfo = null, canUp
                     }}
                   />
                   {latest.date && (
-                    <Typography variant='caption' color='text.secondary'>
+                    <Typography variant='caption' sx={{ color: 'text.secondary' }}>
                       {formatReleaseDate(latest.date, locale)}
                     </Typography>
                   )}
                 </Box>
-                <Typography variant='subtitle1' color='text.primary' sx={{ fontSize: '0.95rem', fontWeight: 600, lineHeight: 1.45, mt: 1, mb: 1.5 }}>
+                <Typography variant='subtitle1' sx={{ color: 'text.primary', fontSize: '0.95rem', fontWeight: 600, lineHeight: 1.45, mt: 1, mb: 1.5 }}>
                   {latest.title}
                 </Typography>
                 <ReleaseNotes entry={latest} lead />
@@ -363,8 +362,7 @@ export default function WhatsNewDialog({ open, onClose, updateInfo = null, canUp
           {previous.length > 0 && (
             <Typography
               variant='subtitle2'
-              color='text.secondary'
-              sx={{ display: 'block', fontWeight: 600, pl: `${CONTENT_X}px`, mt: 3, mb: 0.5 }}
+              sx={{ color: 'text.secondary', display: 'block', fontWeight: 600, pl: `${CONTENT_X}px`, mt: 3, mb: 0.5 }}
             >
               {t('whatsNew.previousReleases')}
             </Typography>

@@ -60,7 +60,7 @@ export default function OsdDestroyDialog({ open, connId, node, osd, onClose, onD
         {t('destroyTitle', { name, node })}
       </AppDialogTitle>
       <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-        <Typography variant='body2' color='text.secondary' sx={{ mb: 0.5 }}>{t('destroyHelp')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary', mb: 0.5 }}>{t('destroyHelp')}</Typography>
         <FormRow label=''>
           <FormControlLabel
             control={<Checkbox size='small' checked={cleanup} onChange={e => setCleanup(e.target.checked)} />}

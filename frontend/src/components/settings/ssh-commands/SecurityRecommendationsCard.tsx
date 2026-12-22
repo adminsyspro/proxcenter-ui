@@ -75,7 +75,7 @@ function DetailsTip({ lines, label }: { lines: string[]; label: string }) {
       title={
         <Box sx={{ p: 0.5 }}>
           {lines.map((line, i) => (
-            <Typography key={i} variant='caption' color={i ? 'text.secondary' : 'text.primary'} sx={{ display: 'block', mt: i ? 0.75 : 0, fontWeight: i ? 400 : 500 }}>{line}</Typography>
+            <Typography key={i} variant='caption' sx={{ color: i ? 'text.secondary' : 'text.primary', display: 'block', mt: i ? 0.75 : 0, fontWeight: i ? 400 : 500 }}>{line}</Typography>
           ))}
         </Box>
       }
@@ -136,21 +136,21 @@ export default function SecurityRecommendationsCard() {
   return (
     <Card variant='outlined'>
       <CardContent>
-        <Typography variant='subtitle1' fontWeight={600} gutterBottom>
+        <Typography variant='subtitle1' sx={{ fontWeight: 600 }} gutterBottom>
           {t('settings.sshCommands.recs.heading')}
         </Typography>
-        <Typography variant='body2' color='text.secondary' sx={{ mb: 2 }}>
+        <Typography variant='body2' sx={{ color: 'text.secondary', mb: 2 }}>
           {t('settings.sshCommands.recs.intro')}
         </Typography>
 
         <Accordion disableGutters variant='outlined' sx={{ mb: 1 }}>
           <AccordionSummary expandIcon={<i className='ri-arrow-down-s-line' />}>
-            <Typography variant='body1' fontWeight={600}>
+            <Typography variant='body1' sx={{ fontWeight: 600 }}>
               1. {t('settings.sshCommands.recs.step1Title')}
             </Typography>
           </AccordionSummary>
           <AccordionDetails>
-            <Typography variant='body2' color='text.secondary'>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>
               {t('settings.sshCommands.recs.step1Hint')}
             </Typography>
             <CodeBlock text={SETUP_BASH} onCopy={() => copy('setup', SETUP_BASH)} />
@@ -159,18 +159,18 @@ export default function SecurityRecommendationsCard() {
 
         <Accordion disableGutters variant='outlined' sx={{ mb: 1 }}>
           <AccordionSummary expandIcon={<i className='ri-arrow-down-s-line' />}>
-            <Typography variant='body1' fontWeight={600}>
+            <Typography variant='body1' sx={{ fontWeight: 600 }}>
               2. {t('settings.sshCommands.recs.step2Title')}
             </Typography>
           </AccordionSummary>
           <AccordionDetails>
-            <Typography variant='body2' color='text.secondary'>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>
               {t('settings.sshCommands.recs.step2Hint')}
             </Typography>
 
             <Stack sx={{ mt: 1 }}>
               {FILE_PROFILES.map(p => (
-                <Stack key={p} direction='row' alignItems='center' spacing={1} sx={{ minHeight: 34 }}>
+                <Stack key={p} direction='row' spacing={1} sx={{ alignItems: 'center', minHeight: 34 }}>
                   <FormControlLabel
                     sx={{ mr: 0 }}
                     control={<Checkbox size='small' checked={profiles.includes(p)} onChange={e => toggleProfile(p, e.target.checked)} />}
@@ -185,7 +185,7 @@ export default function SecurityRecommendationsCard() {
             </Stack>
 
             {profiles.includes('node-ops') && data?.sflowCollector && (
-              <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 1.5 }}>
+              <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 1.5 }}>
                 {t('settings.sshCommands.recs.sflowPinned', { target: data.sflowCollector })}
               </Typography>
             )}
@@ -196,7 +196,7 @@ export default function SecurityRecommendationsCard() {
               </Alert>
             )}
 
-            <Stack direction='row' spacing={1} alignItems='center' sx={{ mt: 1.5, mb: 1, flexWrap: 'wrap' }}>
+            <Stack direction='row' spacing={1} sx={{ alignItems: 'center', mt: 1.5, mb: 1, flexWrap: 'wrap' }}>
               <Button
                 variant='contained'
                 size='small'
@@ -224,12 +224,12 @@ export default function SecurityRecommendationsCard() {
                 {t(showFile ? 'settings.sshCommands.recs.hideFile' : 'settings.sshCommands.recs.showFile')}
               </Button>
               {copied && copied !== 'error' && (
-                <Typography variant='caption' color='success.main' sx={{ alignSelf: 'center' }}>
+                <Typography variant='caption' sx={{ color: 'success.main', alignSelf: 'center' }}>
                   {t('settings.sshCommands.recs.copied')}
                 </Typography>
               )}
               {copied === 'error' && (
-                <Typography variant='caption' color='error.main' sx={{ alignSelf: 'center' }}>
+                <Typography variant='caption' sx={{ color: 'error.main', alignSelf: 'center' }}>
                   {t('settings.sshCommands.errors.clipboardFailed')}
                 </Typography>
               )}
@@ -239,7 +239,7 @@ export default function SecurityRecommendationsCard() {
               <CodeBlock text={templateBody} onCopy={() => copy('template', templateBody)} />
             </Collapse>
 
-            <Stack direction='row' alignItems='center' spacing={1} sx={{ mt: 2, flexWrap: 'wrap' }}>
+            <Stack direction='row' spacing={1} sx={{ alignItems: 'center', mt: 2, flexWrap: 'wrap' }}>
               <Typography variant='body2'>
                 <strong>{profileText('migrations', 'label')}</strong> : {t('settings.sshCommands.recs.migrationsLine')}
               </Typography>
@@ -260,12 +260,12 @@ export default function SecurityRecommendationsCard() {
 
         <Accordion disableGutters variant='outlined' sx={{ mb: 1 }}>
           <AccordionSummary expandIcon={<i className='ri-arrow-down-s-line' />}>
-            <Typography variant='body1' fontWeight={600}>
+            <Typography variant='body1' sx={{ fontWeight: 600 }}>
               3. {t('settings.sshCommands.recs.step3Title')}
             </Typography>
           </AccordionSummary>
           <AccordionDetails>
-            <Typography variant='body2' color='text.secondary'>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>
               {t('settings.sshCommands.recs.step3Hint')}
             </Typography>
           </AccordionDetails>

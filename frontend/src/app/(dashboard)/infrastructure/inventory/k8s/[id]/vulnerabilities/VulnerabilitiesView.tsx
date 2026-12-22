@@ -18,7 +18,7 @@ import K8sLoading from '@/components/k8s/K8sLoading'
 /** A count of one severity: a coloured chip when there are findings, a muted zero otherwise. */
 export function CountCell({ value, severity }: { value: number | undefined; severity: (typeof COUNT_KEYS)[number] }) {
   if (value === undefined) return null
-  if (value === 0) return <Typography variant="body2" color="text.disabled" sx={{ width: 52, textAlign: 'center' }}>0</Typography>
+  if (value === 0) return <Typography variant="body2" sx={{ color: 'text.disabled', width: 52, textAlign: 'center' }}>0</Typography>
   return <Chip size="small" variant="outlined" color={severityColor(severity)} label={value} sx={{ width: 52, '& .MuiChip-label': { px: 0.5 } }} />
 }
 
@@ -101,7 +101,7 @@ export function VulnerabilitiesView({
       {error && <Alert severity="error">{t(`error.${readErrorKey(error)}`)}</Alert>}
       {truncated && <Alert severity="warning">{t('truncated')}</Alert>}
       {pending > 0 && <Alert severity="info">{t('pendingNote', { count: pending })}</Alert>}
-      {!error && rows.length === 0 && <Typography color="text.secondary">{t('empty')}</Typography>}
+      {!error && rows.length === 0 && <Typography sx={{ color: 'text.secondary' }}>{t('empty')}</Typography>}
 
       {filtered.length > 0 && (
         <>
@@ -131,7 +131,7 @@ export function VulnerabilitiesView({
                     <TableCell><Tooltip title={r.container}><span>{r.container}</span></Tooltip></TableCell>
                     <TableCell>
                       {r.pending
-                        ? <Typography variant="caption" color="text.secondary">{t('pending')}</Typography>
+                        ? <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('pending')}</Typography>
                         : <Tooltip title={r.image ?? ''}><Typography variant="body2" noWrap>{r.image ?? ''}</Typography></Tooltip>}
                     </TableCell>
                     <TableCell><SeverityCounts row={r} label={k => t(`severity.${k.toUpperCase()}`)} /></TableCell>

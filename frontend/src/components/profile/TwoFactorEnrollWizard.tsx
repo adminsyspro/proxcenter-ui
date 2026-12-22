@@ -88,7 +88,7 @@ function StepScanQr({ onNext, onCancel, forced }: StepScanQrProps) {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <Typography variant='body2' color='text.secondary'>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }}>
         {t('twoFactor.wizardStep1Desc')}
       </Typography>
 
@@ -117,8 +117,7 @@ function StepScanQr({ onNext, onCancel, forced }: StepScanQrProps) {
             size='small'
             label={t('twoFactor.wizardSecretLabel')}
             value={enrollData.secret}
-            InputProps={{ readOnly: true }}
-            inputProps={{ style: { wordBreak: 'break-all' } }}
+            slotProps={{ input: { readOnly: true }, htmlInput: { style: { wordBreak: 'break-all' } } }}
           />
         </>
       )}
@@ -183,7 +182,7 @@ function StepVerifyCode({ enrollData, onNext, onBack, onRestart, forced }: StepV
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <Typography variant='body2' color='text.secondary'>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }}>
         {t('twoFactor.wizardStep2Desc')}
       </Typography>
 
@@ -195,7 +194,7 @@ function StepVerifyCode({ enrollData, onNext, onBack, onRestart, forced }: StepV
         label={t('twoFactor.wizardCodeLabel')}
         value={code}
         onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-        inputProps={{ inputMode: 'numeric', pattern: String.raw`\d{6}`, maxLength: 6 }}
+        slotProps={{ htmlInput: { inputMode: 'numeric', pattern: String.raw`\d{6}`, maxLength: 6 } }}
         onKeyDown={e => { if (e.key === 'Enter' && code.length === 6) void handleVerify() }}
         autoFocus
       />
@@ -246,7 +245,7 @@ function StepSaveCodes({ recoveryCodes, onDone }: { recoveryCodes: string[]; onD
         {t('twoFactor.wizardStep3Warning')}
       </Alert>
 
-      <Typography variant='body2' color='text.secondary'>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }}>
         {t('twoFactor.wizardStep3Desc')}
       </Typography>
 
@@ -329,7 +328,7 @@ function WizardBody({ onClose, onDone, forced }: WizardBodyProps) {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-      <Typography variant='overline' color='text.secondary' sx={{ lineHeight: 1.5 }}>
+      <Typography variant='overline' sx={{ color: 'text.secondary', lineHeight: 1.5 }}>
         {t('twoFactor.wizardStepOf', { current: step, total: 3 })}
       </Typography>
       <Typography variant='h6' sx={{ fontWeight: 600, mb: 1 }}>
@@ -387,7 +386,6 @@ export default function TwoFactorEnrollWizard({
       onClose={forced ? undefined : onClose}
       maxWidth='sm'
       fullWidth
-      disableEscapeKeyDown={forced}
     >
       <AppDialogTitle
         onClose={forced ? undefined : onClose}

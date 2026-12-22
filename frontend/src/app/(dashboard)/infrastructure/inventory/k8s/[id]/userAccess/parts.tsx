@@ -19,7 +19,7 @@ export function Dot({ on }: Readonly<{ on: boolean }>) {
 export function GrantLines({ grants }: Readonly<{ grants: AccessGrants }>) {
   const t = useTranslations('kubernetes.userAccess')
   const namespaces = Object.entries(grants.namespaces)
-  if (!grants.cluster && namespaces.length === 0) return <Typography variant='body2' color='text.secondary'>{t('noRights')}</Typography>
+  if (!grants.cluster && namespaces.length === 0) return <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('noRights')}</Typography>
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column' }} data-testid='access-grants'>
       {grants.cluster && (
@@ -78,7 +78,7 @@ export function SettingRow({ label, hint, children, testId }: Readonly<{ label: 
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minHeight: 38 }} data-testid={testId}>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography variant='body2'>{label}</Typography>
-        {hint && <Typography variant='caption' color='text.secondary' component='div'>{hint}</Typography>}
+        {hint && <Typography variant='caption' sx={{ color: 'text.secondary' }} component='div'>{hint}</Typography>}
       </Box>
       <Box sx={{ flexShrink: 0, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', minWidth: CONTROL_WIDTH }}>{children}</Box>
     </Box>

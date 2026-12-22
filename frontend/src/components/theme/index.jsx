@@ -153,7 +153,7 @@ const glassStyles = (isLightMode, blur, tokens) => {
     '.MuiDataGrid-columnHeaders, .MuiDataGrid-cell--pinnedLeft, .MuiDataGrid-cell--pinnedRight, .MuiDataGrid-columnHeader--pinnedLeft, .MuiDataGrid-columnHeader--pinnedRight': {
       backdropFilter: 'blur(14px)'
     },
-    '.MuiButton-containedPrimary:hover': {
+    '.MuiButton-contained.MuiButton-colorPrimary:hover': {
       filter: 'brightness(1.08)'
     }
   }
@@ -205,7 +205,7 @@ const terminalStyles = isLightMode => ({
     '.MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline': {
       boxShadow: `0 0 10px ${glow(0.3)}`
     },
-    '.MuiButton-containedPrimary:hover': {
+    '.MuiButton-contained.MuiButton-colorPrimary:hover': {
       boxShadow: `0 0 15px ${glow(0.4)} !important`
     }
   })
@@ -239,7 +239,7 @@ const cyberpunkStyles = isLightMode => {
       [NAV_HOVER]: { textShadow: `0 0 10px ${ACCENT}` },
       '.MuiTab-root.Mui-selected': { textShadow: `0 0 10px ${ACCENT}` },
       '.MuiTabs-indicator': { boxShadow: `0 0 10px ${ACCENT}` },
-      '.MuiButton-containedPrimary': {
+      '.MuiButton-contained.MuiButton-colorPrimary': {
         boxShadow: `0 0 15px ${glow(0.4)} !important`,
         '&:hover': { boxShadow: `0 0 25px ${glow(0.6)} !important` }
       },
@@ -279,7 +279,7 @@ const minimalStyles = () => ({
   [THEMED_CARD]: {
     boxShadow: 'none !important'
   },
-  '.MuiButton-containedPrimary, .MuiButton-containedPrimary:hover': {
+  '.MuiButton-contained.MuiButton-colorPrimary, .MuiButton-contained.MuiButton-colorPrimary:hover': {
     boxShadow: 'none !important'
   },
   [OVERLAYS]: {
@@ -854,7 +854,7 @@ const CustomThemeProvider = props => {
         '.MuiAlert-standard': {
           backgroundColor: `${lightBg.colors.default} !important`
         },
-        '.MuiAlert-standardInfo': {
+        '.MuiAlert-standard.MuiAlert-colorInfo': {
           backgroundColor: `${lightBg.colors.default} !important`
         },
 

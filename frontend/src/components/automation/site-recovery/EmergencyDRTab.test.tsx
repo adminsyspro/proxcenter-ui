@@ -403,7 +403,7 @@ describe('EmergencyDRTab: starting one replica on the DR site', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Start guest on DR site' }))
 
     const message = await screen.findByText('The guest is starting in the background. Its state will update in a moment.')
-    expect(message.closest('.MuiAlert-root')).toHaveClass('MuiAlert-filledInfo')
+    expect(message.closest('.MuiAlert-root')).toHaveClass('MuiAlert-filled MuiAlert-colorInfo')
     expect(screen.queryByText('web-01 (VMID 100) started on DR site')).not.toBeInTheDocument()
   })
 
@@ -821,7 +821,7 @@ describe('EmergencyDRTab: one table for every plan', () => {
 
     const failover = screen.getByRole('button', { name: 'Emergency Failover' })
 
-    expect(failover).not.toHaveClass('MuiButton-containedError')
+    expect(failover).not.toHaveClass('MuiButton-colorError')
     expect(failover).not.toHaveClass('MuiButton-colorError')
   })
 

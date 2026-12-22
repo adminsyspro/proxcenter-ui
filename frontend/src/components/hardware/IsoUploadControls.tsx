@@ -155,7 +155,7 @@ export function IsoUploadControls({
 
       {uploading && (
         <Box>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
             {transferring
               ? t('hardware.cdrom.transferringIso', { name: uploadName })
               : t('hardware.cdrom.uploadingIso', { name: uploadName, pct })}

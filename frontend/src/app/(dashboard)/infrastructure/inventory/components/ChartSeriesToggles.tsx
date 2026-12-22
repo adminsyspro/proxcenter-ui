@@ -21,7 +21,7 @@ type Props = {
 export default function ChartSeriesToggles({ title, series, hidden, onToggle }: Props) {
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flexWrap: 'wrap' }}>
-      <Typography variant="caption" fontWeight={600}>{title}</Typography>
+      <Typography variant="caption" sx={{ fontWeight: 600 }}>{title}</Typography>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
         {series.map(s => {
           const visible = !hidden.has(s.key)

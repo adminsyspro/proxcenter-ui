@@ -122,8 +122,8 @@ export default function QuotaDonut({
             </Typography>
             <Typography
               variant="caption"
-              color="text.secondary"
               sx={{
+                color: 'text.secondary',
                 fontSize: compact ? '0.6rem' : `${captionFontRem}rem`,
                 lineHeight: 1,
                 maxWidth: innerMaxWidth,
@@ -157,8 +157,8 @@ export default function QuotaDonut({
             </Typography>
             <Typography
               variant="caption"
-              color="text.secondary"
               sx={{
+                color: 'text.secondary',
                 fontSize: compact ? '0.6rem' : `${captionFontRem}rem`,
                 lineHeight: 1,
                 maxWidth: innerMaxWidth,
@@ -180,7 +180,7 @@ export default function QuotaDonut({
   if (!label) return donut
 
   return (
-    <Stack alignItems="center" spacing={1} sx={{ minWidth: 140 }}>
+    <Stack spacing={1} sx={{ alignItems: 'center', minWidth: 140 }}>
       {donut}
       <Typography variant="body2" sx={{ fontWeight: 500 }}>{label}</Typography>
     </Stack>

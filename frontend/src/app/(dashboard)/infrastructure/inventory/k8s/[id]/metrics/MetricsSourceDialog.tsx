@@ -142,7 +142,7 @@ export function MetricsSourceDialog({ open, clusterId, onClose, onSaved }: {
 
             {mode === 'service' && (
               <>
-                {loaded.candidates.length === 0 && <Typography variant="caption" color="text.secondary">{t('source.noCandidates')}</Typography>}
+                {loaded.candidates.length === 0 && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('source.noCandidates')}</Typography>}
                 <TextField select size="small" fullWidth label={t('source.service')} value={pick} onChange={e => setPick(e.target.value)} sx={SMALL_SELECT_SX}>
                   {loaded.candidates.map(c => <MenuItem key={keyOf(c)} value={keyOf(c)}>{keyOf(c)}</MenuItem>)}
                   <MenuItem value={OTHER}>{t('source.other')}</MenuItem>
@@ -183,7 +183,7 @@ export function MetricsSourceDialog({ open, clusterId, onClose, onSaved }: {
             <TextField size="small" fullWidth label={t('source.matchers')} value={matchers} onChange={e => setMatchers(e.target.value)} helperText={t('source.matchersHelp')} slotProps={{ htmlInput: { style: { fontFamily: 'monospace' } } }} />
 
             {s?.updatedBy && s.updatedAt && (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                 {t('source.updated', { by: s.updatedBy, at: new Date(s.updatedAt).toLocaleString(locale) })}
               </Typography>
             )}

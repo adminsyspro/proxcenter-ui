@@ -52,9 +52,9 @@ function QuotaRow({ icon, label, used, max, gb, unlimitedLabel }: QuotaRowProps)
 
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Stack direction="row" alignItems="baseline" spacing={1} sx={{ mb: 0.75 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', mb: 0.75 }}>
         <Box component="i" className={icon} sx={{ fontSize: 16, color: 'text.secondary', alignSelf: 'center' }} />
-        <Typography variant="body2" color="text.secondary" noWrap sx={{ flexGrow: 1 }}>{label}</Typography>
+        <Typography variant="body2" noWrap sx={{ color: 'text.secondary', flexGrow: 1 }}>{label}</Typography>
         <Typography
           variant="body2"
           noWrap
@@ -150,7 +150,7 @@ export default function VdcSummaryCard({ vdc, isContext, onOpen }: Props) {
             py: 2,
           }}
         >
-          <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0 }}>
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
             <Box
               sx={{
                 width: 44, height: 44, borderRadius: 1.5, flexShrink: 0,
@@ -161,9 +161,9 @@ export default function VdcSummaryCard({ vdc, isContext, onOpen }: Props) {
               <Box component="i" className="ri-cloud-line" sx={{ fontSize: 24 }} />
             </Box>
             <Box sx={{ minWidth: 0 }}>
-              <Typography variant="subtitle1" fontWeight={600} noWrap>{vdc.name}</Typography>
+              <Typography variant="subtitle1" sx={{ fontWeight: 600 }} noWrap>{vdc.name}</Typography>
               {vdc.description && (
-                <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>{vdc.description}</Typography>
+                <Typography variant="caption" noWrap sx={{ color: 'text.secondary', display: 'block' }}>{vdc.description}</Typography>
               )}
               <Stack direction="row" spacing={0.75} sx={{ mt: 0.75 }}>
                 <Chip
@@ -171,7 +171,7 @@ export default function VdcSummaryCard({ vdc, isContext, onOpen }: Props) {
                   variant="outlined"
                   color={HEALTH_COLOR[health]}
                   label={(
-                    <Stack direction="row" spacing={0.75} alignItems="center">
+                    <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                       <Box component="span" sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: 'currentColor' }} />
                       <span>{t(`myVdc.grid.health.${health}`)}</span>
                     </Stack>
@@ -192,13 +192,12 @@ export default function VdcSummaryCard({ vdc, isContext, onOpen }: Props) {
 
         <Stack
           direction="row"
-          alignItems="center"
-          sx={{ mt: 'auto', px: 2, py: 1.25, borderTop: 1, borderColor: 'divider', columnGap: 2, rowGap: 0.5, flexWrap: 'wrap' }}
+          sx={{ alignItems: 'center', mt: 'auto', px: 2, py: 1.25, borderTop: 1, borderColor: 'divider', columnGap: 2, rowGap: 0.5, flexWrap: 'wrap' }}
         >
           {facts.map(f => (
-            <Stack key={f.icon} direction="row" spacing={0.5} alignItems="center">
+            <Stack key={f.icon} direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
               <Box component="i" className={f.icon} sx={{ fontSize: 14, color: 'text.secondary' }} />
-              <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>{f.text}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>{f.text}</Typography>
             </Stack>
           ))}
           <Box

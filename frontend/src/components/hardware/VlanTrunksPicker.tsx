@@ -77,7 +77,7 @@ export default function VlanTrunksPicker({ value, onChange, choices = [], disabl
       renderGroup={params => (
         <li key={params.key}>
           {params.group && (
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', px: 2, pt: 1 }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', px: 2, pt: 1 }}>
               {t(`hardware.nicTrunkSource.${params.group}`)}
             </Typography>
           )}
@@ -92,7 +92,7 @@ export default function VlanTrunksPicker({ value, onChange, choices = [], disabl
             <Checkbox size="small" checked={selected} sx={{ mr: 1, p: 0.25 }} />
             <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0 }}>
               <Typography variant="body2">{option}</Typography>
-              {label && <Typography variant="caption" color="text.secondary" noWrap title={label}>{label}</Typography>}
+              {label && <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap title={label}>{label}</Typography>}
             </Box>
           </li>
         )

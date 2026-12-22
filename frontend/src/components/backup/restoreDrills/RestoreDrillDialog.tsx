@@ -221,7 +221,7 @@ export default function RestoreDrillDialog({ open, onClose, pbsId, backup, onSta
                       <Typography variant='body2' sx={{ fontWeight: 600, minWidth: 170 }}>
                         {(PREFLIGHT_CHECK_KEYS as readonly string[]).includes(check.key) ? t(labelKey) : check.key}
                       </Typography>
-                      <Typography variant='body2' color='text.secondary' sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                      <Typography variant='body2' sx={{ color: 'text.secondary', minWidth: 0, overflowWrap: 'anywhere' }}>
                         {check.detail}
                       </Typography>
                     </Box>
@@ -252,7 +252,7 @@ export default function RestoreDrillDialog({ open, onClose, pbsId, backup, onSta
 function Summary({ label, value }: { label: string; value: ReactNode }) {
   return (
     <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1.25, minWidth: 0 }}>
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{label}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{label}</Typography>
       <Box sx={{ typography: 'body2', fontWeight: 600, overflowWrap: 'anywhere' }}>{value}</Box>
     </Box>
   )

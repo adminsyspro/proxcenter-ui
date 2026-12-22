@@ -123,7 +123,7 @@ function CheckRow({ check, onNavigate }: { check: CephHealthIssue; onNavigate: (
             </IconButton>
           )}
         </Box>
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block', lineHeight: 1.4, overflowWrap: 'anywhere' }}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', lineHeight: 1.4, overflowWrap: 'anywhere' }}>
           {check.summary}
         </Typography>
         {hasDetail && (
@@ -168,7 +168,7 @@ function Fact({ label, value, state }: { label: string; value: string; state: Fa
   return (
     <Box data-testid='rail-fact' data-state={state} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5 }}>
       <Box component='span' aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', flex: 'none', bgcolor: `${STATE_COLOR[state]}.main` }} />
-      <Typography variant='body2' color='text.secondary' sx={{ flex: 1, minWidth: 0 }}>{label}</Typography>
+      <Typography variant='body2' sx={{ color: 'text.secondary', flex: 1, minWidth: 0 }}>{label}</Typography>
       <Typography variant='body2' sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{value}</Typography>
     </Box>
   )
@@ -252,11 +252,11 @@ function FlagsFoot({ flags, onEditFlags, pulse }: { flags: RailFlags; onEditFlag
       <Box sx={{ flex: 1, minWidth: 0 }}>
         {any ? (
           <>
-            <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 0.25 }}>{t('rail.flags')}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 0.25 }}>{t('rail.flags')}</Typography>
             <CephScopedFlagChips globalFlags={flags.flags} hostFlags={flags.hostFlags} osdFlags={flags.osdFlags} stacked />
           </>
         ) : (
-          <Typography variant='body2' color='text.secondary'>{t('rail.flagsNone')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('rail.flagsNone')}</Typography>
         )}
       </Box>
       <Link component='button' type='button' underline='hover' onClick={onEditFlags} sx={{ fontSize: 12, fontWeight: 600, mt: '2px' }}>

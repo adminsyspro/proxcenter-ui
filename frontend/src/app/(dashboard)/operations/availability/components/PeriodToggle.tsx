@@ -113,7 +113,7 @@ export default function PeriodToggle({ value, onChange }: Readonly<Props>) {
             onChange={e => setDraft(d => ({ ...d, to: fromInput(e.target.value) }))}
             slotProps={{ inputLabel: { shrink: true } }}
           />
-          <Typography variant='caption' color={error ? 'error.main' : 'text.secondary'}>
+          <Typography variant='caption' sx={{ color: error ? 'error.main' : 'text.secondary' }}>
             {t(error ? `periods.error.${error}` : 'periods.rangeHint')}
           </Typography>
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>

@@ -280,7 +280,7 @@ return match ? Number.parseInt(match[1]) : -1
               helperText={!canEditVlan ? t('hardware.nicVlanPermissionRequired') : undefined}
               onChange={(e) => setVlanTag(e.target.value)}
               type="number"
-              inputProps={{ min: 1, max: 4094 }}
+              slotProps={{ htmlInput: { min: 1, max: 4094 } }}
             />
             <VlanTrunksPicker
               value={canEditVlan ? vlanTrunks : ''}
@@ -400,7 +400,7 @@ return match ? Number.parseInt(match[1]) : -1
                   value={rateLimit}
                   onChange={(e) => setRateLimit(e.target.value)}
                   type="number"
-                  inputProps={{ min: 0 }}
+                  slotProps={{ htmlInput: { min: 0 } }}
                 />
                 <TextField
                   size="small"
@@ -409,7 +409,7 @@ return match ? Number.parseInt(match[1]) : -1
                   value={mtu}
                   onChange={(e) => setMtu(e.target.value)}
                   type="number"
-                  inputProps={{ min: 576, max: 65535 }}
+                  slotProps={{ htmlInput: { min: 576, max: 65535 } }}
                 />
               </Box>
               {isLxc ? (
@@ -424,7 +424,7 @@ return match ? Number.parseInt(match[1]) : -1
                   value={multiqueue}
                   onChange={(e) => setMultiqueue(e.target.value)}
                   type="number"
-                  inputProps={{ min: 0, max: 64 }}
+                  slotProps={{ htmlInput: { min: 0, max: 64 } }}
                   fullWidth
                 />
               )}

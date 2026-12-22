@@ -43,7 +43,7 @@ function CardBars({ model }: { model: ProfileModel }) {
         <Box key={c.deviceKey} data-testid='gpu-profile-card' sx={{ minWidth: 0 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, mb: 0.5 }}>
             <Typography variant='caption' sx={{ fontWeight: 600 }} noWrap>{c.connectionName} · {c.node}</Typography>
-            <Typography variant='caption' color='text.secondary' noWrap>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }} noWrap>
               {t('promised', { used: gib(c.fbPromised), total: gib(c.fbTotal) })}
             </Typography>
           </Box>
@@ -70,10 +70,10 @@ function Row({ row, cards }: { row: ProfileRow; cards: number }) {
         <Box sx={{ px: 0.75, borderRadius: 1, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.main' }}>
           <Typography variant='body2' sx={{ fontWeight: 700, color: 'inherit' }}>{parsed ? `${parsed.gib}${parsed.series}` : row.name}</Typography>
         </Box>
-        <Typography variant='caption' color='text.secondary' noWrap title={`${row.name} · nvidia-${row.typeId}`}>nvidia-{row.typeId}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }} noWrap title={`${row.name} · nvidia-${row.typeId}`}>nvidia-{row.typeId}</Typography>
       </Box>
       <Typography variant='body2'>{gib(row.fbMemory)} {t('gib')}</Typography>
-      <Typography variant='body2' color='text.secondary'>{t('max', { count: row.maxInstances })}</Typography>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('max', { count: row.maxInstances })}</Typography>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
         {row.holders.length ? (
           <>
@@ -81,7 +81,7 @@ function Row({ row, cards }: { row: ProfileRow; cards: number }) {
             <Typography variant='body2' noWrap title={holders} sx={{ minWidth: 0 }}>{holders}</Typography>
           </>
         ) : (
-          <Typography variant='body2' color='text.secondary'>-</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>-</Typography>
         )}
       </Box>
       <Tooltip title={cards > 1 ? perCard : ''} disableInteractive>
@@ -106,10 +106,10 @@ export default function ProfilesTab({ report, showAll }: { report: GpuReport; sh
   const models = useMemo(() => profileCapacity(vgpuCards(report), report.allocations, catalog), [report, catalog])
 
   if (latest.loading && !latest.data) return <LinearProgress />
-  const head = { variant: 'caption' as const, color: 'text.secondary', sx: { fontWeight: 600 } }
+  const head = { variant: 'caption' as const, sx: { color: 'text.secondary', fontWeight: 600 } }
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid='gpu-profiles-tab'>
-      <Typography variant='body2' color='text.secondary'>{t('intro')}</Typography>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('intro')}</Typography>
       {models.map(m => {
         const rows = m.rows.filter(r => showAll || isComputeProfile(r.name))
         const title = m.deviceName ? shortModel({ deviceName: m.deviceName, vendorName: m.vendorName, vendorId: m.vendorId, deviceId: null }) : m.key
@@ -121,7 +121,7 @@ export default function ProfilesTab({ report, showAll }: { report: GpuReport; sh
             right={
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <GpuVendorLogo vendor={gpuVendor(m)} size={16} />
-                <Typography variant='caption' color='text.secondary'>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>
                   {t('cards', { count: m.cards.length + m.unread.length })}
                   {m.cards[0] ? ` · ${t('perCard', { size: gib(m.cards[0].fbTotal) })}` : ''}
                 </Typography>

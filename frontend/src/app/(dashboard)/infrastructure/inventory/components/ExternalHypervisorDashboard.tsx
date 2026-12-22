@@ -85,7 +85,7 @@ export default function ExternalHypervisorDashboard({ extTypeInfo: info, onSelec
               <i className={s.icon} style={{ fontSize: 18, color: s.color }} />
             </Box>
             <Box>
-              <Typography variant="h6" fontWeight={700} fontSize={18} lineHeight={1}>{s.value}</Typography>
+              <Typography variant="h6" sx={{ fontWeight: 700, fontSize: 18, lineHeight: 1 }}>{s.value}</Typography>
               <Typography variant="caption" sx={{ opacity: 0.6, fontSize: 10 }}>{s.label}</Typography>
             </Box>
           </CardContent>
@@ -98,7 +98,7 @@ export default function ExternalHypervisorDashboard({ extTypeInfo: info, onSelec
       {/* VM Status donut */}
       <Card variant="outlined" sx={{ borderRadius: 2 }}>
         <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-          <Typography variant="body2" fontWeight={700} fontSize={12} sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 12, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className="ri-computer-line" style={{ fontSize: 16, opacity: 0.5 }} />
             {t('inventoryPage.extDashboard.vmStatus')}
           </Typography>
@@ -115,18 +115,18 @@ export default function ExternalHypervisorDashboard({ extTypeInfo: info, onSelec
             <Stack spacing={0.75} sx={{ flex: 1 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: 'success.main' }} />
-                <Typography variant="body2" fontSize={12} sx={{ flex: 1 }}>{t('inventoryPage.extDashboard.running')}</Typography>
-                <Typography variant="body2" fontSize={12} fontWeight={700}>{runningVms.length}</Typography>
+                <Typography variant="body2" sx={{ fontSize: 12, flex: 1 }}>{t('inventoryPage.extDashboard.running')}</Typography>
+                <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700 }}>{runningVms.length}</Typography>
               </Box>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: 'grey.400' }} />
-                <Typography variant="body2" fontSize={12} sx={{ flex: 1 }}>{t('inventoryPage.extDashboard.stopped')}</Typography>
-                <Typography variant="body2" fontSize={12} fontWeight={700}>{stoppedVms.length}</Typography>
+                <Typography variant="body2" sx={{ fontSize: 12, flex: 1 }}>{t('inventoryPage.extDashboard.stopped')}</Typography>
+                <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700 }}>{stoppedVms.length}</Typography>
               </Box>
               <Divider sx={{ my: 0.5 }} />
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Typography variant="body2" fontSize={12} fontWeight={700} sx={{ flex: 1 }}>Total</Typography>
-                <Typography variant="body2" fontSize={12} fontWeight={700}>{allVms.length}</Typography>
+                <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700, flex: 1 }}>Total</Typography>
+                <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700 }}>{allVms.length}</Typography>
               </Box>
             </Stack>
           </Box>
@@ -136,13 +136,13 @@ export default function ExternalHypervisorDashboard({ extTypeInfo: info, onSelec
       {/* Migration Status donut */}
       <Card variant="outlined" sx={{ borderRadius: 2 }}>
         <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-          <Typography variant="body2" fontWeight={700} fontSize={12} sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 12, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className="ri-swap-line" style={{ fontSize: 16, opacity: 0.5 }} />
             {t('inventoryPage.extDashboard.migrationStats')}
           </Typography>
           {migTotal === 0 ? (
             <Box sx={{ height: 100, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Typography variant="body2" fontSize={12} sx={{ opacity: 0.4 }}>{t('inventoryPage.extDashboard.noMigrations')}</Typography>
+              <Typography variant="body2" sx={{ fontSize: 12, opacity: 0.4 }}>{t('inventoryPage.extDashboard.noMigrations')}</Typography>
             </Box>
           ) : (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -159,28 +159,28 @@ export default function ExternalHypervisorDashboard({ extTypeInfo: info, onSelec
                 {migCompleted > 0 && (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: 'success.main' }} />
-                    <Typography variant="body2" fontSize={12} sx={{ flex: 1 }}>{t('inventoryPage.extDashboard.completed')}</Typography>
-                    <Typography variant="body2" fontSize={12} fontWeight={700}>{migCompleted}</Typography>
+                    <Typography variant="body2" sx={{ fontSize: 12, flex: 1 }}>{t('inventoryPage.extDashboard.completed')}</Typography>
+                    <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700 }}>{migCompleted}</Typography>
                   </Box>
                 )}
                 {migFailed > 0 && (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: 'error.main' }} />
-                    <Typography variant="body2" fontSize={12} sx={{ flex: 1 }}>{t('inventoryPage.extDashboard.failed')}</Typography>
-                    <Typography variant="body2" fontSize={12} fontWeight={700}>{migFailed}</Typography>
+                    <Typography variant="body2" sx={{ fontSize: 12, flex: 1 }}>{t('inventoryPage.extDashboard.failed')}</Typography>
+                    <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700 }}>{migFailed}</Typography>
                   </Box>
                 )}
                 {migRunning > 0 && (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: 'primary.main' }} />
-                    <Typography variant="body2" fontSize={12} sx={{ flex: 1 }}>{t('inventoryPage.extDashboard.inProgress')}</Typography>
-                    <Typography variant="body2" fontSize={12} fontWeight={700}>{migRunning}</Typography>
+                    <Typography variant="body2" sx={{ fontSize: 12, flex: 1 }}>{t('inventoryPage.extDashboard.inProgress')}</Typography>
+                    <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700 }}>{migRunning}</Typography>
                   </Box>
                 )}
                 <Divider sx={{ my: 0.5 }} />
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <Typography variant="body2" fontSize={12} fontWeight={700} sx={{ flex: 1 }}>{t('inventoryPage.extDashboard.dataTransferred')}</Typography>
-                  <Typography variant="body2" fontSize={12} fontWeight={700}>{totalMigratedGB.toFixed(1)} GB</Typography>
+                  <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700, flex: 1 }}>{t('inventoryPage.extDashboard.dataTransferred')}</Typography>
+                  <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700 }}>{totalMigratedGB.toFixed(1)} GB</Typography>
                 </Box>
               </Stack>
             </Box>
@@ -192,21 +192,21 @@ export default function ExternalHypervisorDashboard({ extTypeInfo: info, onSelec
     {/* Global resources summary */}
     <Card variant="outlined" sx={{ borderRadius: 2 }}>
       <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-        <Typography variant="body2" fontWeight={700} fontSize={12} sx={{ mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 12, mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
           <i className="ri-cpu-line" style={{ fontSize: 16, opacity: 0.5 }} />
           {t('inventoryPage.extDashboard.resources')}
         </Typography>
         <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 2 }}>
           <Box sx={{ textAlign: 'center' }}>
-            <Typography variant="h5" fontWeight={700}>{totalCpu}</Typography>
+            <Typography variant="h5" sx={{ fontWeight: 700 }}>{totalCpu}</Typography>
             <Typography variant="caption" sx={{ opacity: 0.6 }}>vCPU</Typography>
           </Box>
           <Box sx={{ textAlign: 'center' }}>
-            <Typography variant="h5" fontWeight={700}>{totalRamGB.toFixed(1)}</Typography>
+            <Typography variant="h5" sx={{ fontWeight: 700 }}>{totalRamGB.toFixed(1)}</Typography>
             <Typography variant="caption" sx={{ opacity: 0.6 }}>GB RAM</Typography>
           </Box>
           <Box sx={{ textAlign: 'center' }}>
-            <Typography variant="h5" fontWeight={700}>{totalDiskGB.toFixed(1)}</Typography>
+            <Typography variant="h5" sx={{ fontWeight: 700 }}>{totalDiskGB.toFixed(1)}</Typography>
             <Typography variant="caption" sx={{ opacity: 0.6 }}>GB {t('inventoryPage.extDashboard.diskUsage')}</Typography>
           </Box>
         </Box>
@@ -216,7 +216,7 @@ export default function ExternalHypervisorDashboard({ extTypeInfo: info, onSelec
     {/* Hosts list with VM counts */}
     <Card variant="outlined" sx={{ borderRadius: 2, overflow: 'visible' }}>
       <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-        <Typography variant="body2" fontWeight={700} fontSize={12} sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 12, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
           <i className="ri-server-line" style={{ fontSize: 16, opacity: 0.5 }} />
           {t('inventoryPage.extDashboard.hosts')}
         </Typography>
@@ -235,8 +235,8 @@ export default function ExternalHypervisorDashboard({ extTypeInfo: info, onSelec
                   ? <img src="/images/hyperv-logo.svg" alt="" width={16} height={16} style={{ opacity: 0.7 }} />
                   : <img src={info.hypervisorType === 'xcpng' ? '/images/xcpng-logo.svg' : info.hypervisorType === 'hyperv' ? '/images/hyperv-logo.svg' : info.hypervisorType === 'nutanix' ? '/images/nutanix-logo.svg' : '/images/esxi-logo.svg'} alt="" width={16} height={16} style={{ opacity: 0.7 }} />
                 }
-                <Typography variant="body2" fontSize={12} fontWeight={600} sx={{ flex: 1 }} noWrap>{host.connectionName}</Typography>
-                <Typography variant="caption" fontSize={10} sx={{ opacity: 0.5, whiteSpace: 'nowrap' }}>
+                <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 600, flex: 1 }} noWrap>{host.connectionName}</Typography>
+                <Typography variant="caption" sx={{ fontSize: 10, opacity: 0.5, whiteSpace: 'nowrap' }}>
                   {host.vms.length} VMs · {hostRunning} up · {hostCpu} vCPU · {hostRamGB.toFixed(1)} GB
                 </Typography>
               </Box>
@@ -250,7 +250,7 @@ export default function ExternalHypervisorDashboard({ extTypeInfo: info, onSelec
     {migrations.length > 0 && (
       <Card variant="outlined" sx={{ borderRadius: 2, overflow: 'visible' }}>
         <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-          <Typography variant="body2" fontWeight={700} fontSize={12} sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 12, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className="ri-history-line" style={{ fontSize: 16, opacity: 0.5 }} />
             {t('inventoryPage.extDashboard.recentMigrations')}
           </Typography>
@@ -258,10 +258,10 @@ export default function ExternalHypervisorDashboard({ extTypeInfo: info, onSelec
             <PagedRows items={migrations} testId="ext-type-migrations-pagination">{(mig: any) => (
               <Box key={mig.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.75, borderBottom: '1px solid', borderColor: 'divider', '&:last-child': { borderBottom: 'none' } }}>
                 <MigrationVmGlyph hostType={info.hypervisorType} status={mig.status} />
-                <Typography variant="body2" fontSize={12} fontWeight={600} noWrap sx={{ minWidth: 0, flex: 1 }}>{mig.sourceVmName || mig.sourceVmId}</Typography>
-                <Typography variant="caption" fontSize={10} sx={{ opacity: 0.5, whiteSpace: 'nowrap', flexShrink: 0 }}>{'\u2192'} {mig.targetNode}</Typography>
-                <Typography variant="caption" fontSize={10} sx={{ opacity: 0.5, whiteSpace: 'nowrap', flexShrink: 0 }}>{mig.totalBytes ? `${(Number(mig.totalBytes) / 1073741824).toFixed(1)} GB` : '--'}</Typography>
-                {mig.completedAt && <Typography variant="caption" fontSize={10} sx={{ opacity: 0.4, whiteSpace: 'nowrap', flexShrink: 0 }}>{new Date(mig.completedAt).toLocaleDateString()}</Typography>}
+                <Typography variant="body2" noWrap sx={{ fontSize: 12, fontWeight: 600, minWidth: 0, flex: 1 }}>{mig.sourceVmName || mig.sourceVmId}</Typography>
+                <Typography variant="caption" sx={{ fontSize: 10, opacity: 0.5, whiteSpace: 'nowrap', flexShrink: 0 }}>{'\u2192'} {mig.targetNode}</Typography>
+                <Typography variant="caption" sx={{ fontSize: 10, opacity: 0.5, whiteSpace: 'nowrap', flexShrink: 0 }}>{mig.totalBytes ? `${(Number(mig.totalBytes) / 1073741824).toFixed(1)} GB` : '--'}</Typography>
+                {mig.completedAt && <Typography variant="caption" sx={{ fontSize: 10, opacity: 0.4, whiteSpace: 'nowrap', flexShrink: 0 }}>{new Date(mig.completedAt).toLocaleDateString()}</Typography>}
                 <Chip size="small" label={mig.status === 'completed' ? t('inventoryPage.esxiMigration.completed') : mig.status === 'failed' ? t('inventoryPage.esxiMigration.failed') : `${mig.progress || 0}%`} sx={{ height: 20, fontSize: 10, fontWeight: 700, flexShrink: 0, bgcolor: mig.status === 'completed' ? 'success.main' : mig.status === 'failed' ? 'error.main' : 'primary.main', color: mig.status === 'completed' ? 'success.contrastText' : mig.status === 'failed' ? 'error.contrastText' : 'primary.contrastText' }} />
               </Box>
             )}</PagedRows>

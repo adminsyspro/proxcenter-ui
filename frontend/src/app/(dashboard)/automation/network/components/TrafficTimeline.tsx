@@ -276,12 +276,12 @@ export default function TrafficTimeline({ phase, timeline, verdict, onVerdict, v
   const height = fill ? Math.max(base, size?.height ?? 0) : base
 
   let body: React.ReactNode
-  if (unit === 'bytes' && volume) body = volume.total > 0 ? <Areas timeline={volume} measured={measured} unit='bytes' height={height} /> : <Typography variant='body2' color='text.secondary' data-testid='volume-empty'>{t('postureVolumeEmpty')}</Typography>
+  if (unit === 'bytes' && volume) body = volume.total > 0 ? <Areas timeline={volume} measured={measured} unit='bytes' height={height} /> : <Typography variant='body2' sx={{ color: 'text.secondary' }} data-testid='volume-empty'>{t('postureVolumeEmpty')}</Typography>
   else if (phase === 'loading') body = <Skeleton data-testid='timeline-loading' variant='rounded' height={height} />
-  else if (phase === 'unavailable') body = <Typography variant='body2' color='text.secondary' data-testid='timeline-unavailable'>{t('postureTimelineUnavailable')}</Typography>
+  else if (phase === 'unavailable') body = <Typography variant='body2' sx={{ color: 'text.secondary' }} data-testid='timeline-unavailable'>{t('postureTimelineUnavailable')}</Typography>
   else if (timeline.total === 0 && !mirror?.total) {
     body = (
-      <Typography variant='body2' color='text.secondary' data-testid='timeline-empty'>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }} data-testid='timeline-empty'>
         {emptyText ?? t(timeline.range ? 'postureTimelineEmptyRange' : 'postureTimelineEmpty')}
         {emptyAction && (
           <>
@@ -388,7 +388,7 @@ export default function TrafficTimeline({ phase, timeline, verdict, onVerdict, v
       {showRange && chips}
     </>
   )
-  const captionLine = caption && <Typography variant='caption' color='text.secondary' noWrap={compact} data-testid='timeline-caption'>{caption}</Typography>
+  const captionLine = caption && <Typography variant='caption' sx={{ color: 'text.secondary' }} noWrap={compact} data-testid='timeline-caption'>{caption}</Typography>
   const chart = <Box ref={ref} data-testid='timeline-chart' sx={{ position: 'relative', width: '100%', minWidth: 0, ...(fill && { flex: '1 1 0', minHeight: base, overflow: 'hidden' }) }}>{body}</Box>
 
   if (compact) {

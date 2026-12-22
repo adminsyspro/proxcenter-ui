@@ -962,7 +962,7 @@ return { id: vm.id, data }
   const columns: GridColDef[] = useMemo(() => {
     // Helper pour créer un header avec icône
     const headerWithIcon = (icon: string, label: string) => () => (
-      <Stack direction="row" spacing={0.5} alignItems="center">
+      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
         <i className={icon} style={{ fontSize: 14, opacity: 0.7 }} />
         <span>{label}</span>
       </Stack>
@@ -1995,9 +1995,9 @@ return (
               onClose={() => setColumnsMenuAnchor(null)}
               anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
               transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-              PaperProps={{
+              slotProps={{ paper: {
                 sx: { maxHeight: 400, minWidth: 180 }
-              }}
+              } }}
             >
               <Typography variant="caption" sx={{ px: 2, py: 1, display: 'block', fontWeight: 600, color: 'text.secondary' }}>
                 {t('vms.visibleColumns')}
@@ -2243,7 +2243,7 @@ return [
       >
         {/* Header du menu */}
         <Box sx={{ px: 2, py: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
-          <Typography variant="subtitle2" fontWeight={600}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
             {contextMenu?.vm.name}
           </Typography>
           <Typography variant="caption" sx={{ opacity: 0.6 }}>

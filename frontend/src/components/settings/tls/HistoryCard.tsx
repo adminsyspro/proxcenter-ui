@@ -87,14 +87,14 @@ export default function HistoryCard({
   return (
     <Card variant='outlined'>
       <CardContent>
-        <Typography variant='subtitle1' fontWeight={600} sx={{ mb: 2 }}>{t('settings.tls.historyTitle')}</Typography>
+        <Typography variant='subtitle1' sx={{ fontWeight: 600, mb: 2 }}>{t('settings.tls.historyTitle')}</Typography>
 
         {error && (
           <Alert severity='error' sx={{ mb: 2 }} onClose={() => setError(null)}>{error}</Alert>
         )}
 
         {certificates.length === 0 && (
-          <Typography variant='body2' color='text.secondary'>{t('settings.tls.noCertificate')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('settings.tls.noCertificate')}</Typography>
         )}
 
         {certificates.length > 0 && (
@@ -115,10 +115,10 @@ export default function HistoryCard({
                   return (
                     <TableRow key={cert.id} hover>
                       <TableCell sx={{ maxWidth: 280 }}>
-                        <Typography variant='body2' fontWeight={500} sx={{ overflowWrap: 'anywhere' }}>{cert.commonName}</Typography>
+                        <Typography variant='body2' sx={{ fontWeight: 500, overflowWrap: 'anywhere' }}>{cert.commonName}</Typography>
                         <Typography
-                          variant='caption' color='text.secondary'
-                          sx={{ display: 'block', fontFamily: 'monospace', whiteSpace: 'nowrap' }}
+                          variant='caption'
+                          sx={{ color: 'text.secondary', display: 'block', fontFamily: 'monospace', whiteSpace: 'nowrap' }}
                           title={`${t('settings.tls.fingerprint')}: ${cert.fingerprint}`}
                         >
                           {truncateFingerprint(cert.fingerprint)}

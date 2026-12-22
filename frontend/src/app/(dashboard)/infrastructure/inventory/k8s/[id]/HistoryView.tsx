@@ -167,7 +167,7 @@ export function HistoryView({
         </ToggleButtonGroup>
         <FormControlLabel control={<Switch size="small" checked={auto} onChange={e => setAuto(e.target.checked)} />} label={t('auto')} />
         <Box sx={{ flex: 1 }} />
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
           {data?.retentionDays ? t('retentionDays', { days: data.retentionDays }) : t('retention')}
         </Typography>
       </Box>
@@ -198,7 +198,7 @@ export function HistoryView({
             onDelete={() => setPicked(null)}
             deleteIcon={<Box component="i" className="ri-close-line" aria-label={t('clearSpan')} role="button" />}
           />
-        ) : data !== null && <Typography variant="caption" color="text.secondary">{t('spanHint')}</Typography>}
+        ) : data !== null && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('spanHint')}</Typography>}
       </Box>
 
       {data?.liveUnavailable && <Alert severity="warning">{t('liveUnavailable')}</Alert>}
@@ -215,7 +215,7 @@ export function HistoryView({
         />
       )}
 
-      {data !== null && !error && filtered.length === 0 && <Typography color="text.secondary">{t('empty')}</Typography>}
+      {data !== null && !error && filtered.length === 0 && <Typography sx={{ color: 'text.secondary' }}>{t('empty')}</Typography>}
 
       {data !== null && filtered.length > 0 && (mode === 'list'
         ? <HistoryList entries={filtered} page={page} pageSize={PAGE_SIZE} onPage={setPage} onOpen={onOpenResource ? e => openResource(e.kind, e.name, e.namespace) : undefined} />

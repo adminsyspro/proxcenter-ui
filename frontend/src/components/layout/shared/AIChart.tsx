@@ -105,7 +105,7 @@ const ChartTooltip = ({ active, payload, chart, seriesLabel, format }: ChartTool
         {row.label}
       </Typography>
       {row.detail && (
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
           {row.detail}
         </Typography>
       )}
@@ -180,7 +180,7 @@ export default function AIChart({ chart, t, locale }: { chart: AiChart; t: Trans
             {chart.series.map((s, i) => (
               <Box key={s} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Box sx={{ width: 8, height: 8, borderRadius: 0.5, bgcolor: seriesColors[i] }} />
-                <Typography variant='caption' color='text.secondary'>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>
                   {seriesLabel(s)}
                 </Typography>
               </Box>

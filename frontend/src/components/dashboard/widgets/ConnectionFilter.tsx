@@ -46,7 +46,7 @@ function ConnectionFilter({ connections, selected, onChange, t }: ConnectionFilt
       <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={() => setAnchorEl(null)} slotProps={{ paper: { sx: { maxHeight: 300 } } }}>
         <MenuItem dense onClick={() => { onChange([]); setAnchorEl(null) }}>
           <Checkbox size='small' checked={allSelected} sx={{ p: 0, mr: 1 }} />
-          <ListItemText primaryTypographyProps={{ fontSize: '0.8571rem' }}>{t('common.all')}</ListItemText>
+          <ListItemText slotProps={{ primary: { sx: { fontSize: '0.8571rem' } } }}>{t('common.all')}</ListItemText>
         </MenuItem>
         {connections.map(c => {
           const checked = allSelected || selected.includes(c.id)
@@ -55,7 +55,7 @@ function ConnectionFilter({ connections, selected, onChange, t }: ConnectionFilt
 return (
             <MenuItem key={c.id} dense onClick={() => handleToggle(c.id)}>
               <Checkbox size='small' checked={checked} sx={{ p: 0, mr: 1 }} />
-              <ListItemText primaryTypographyProps={{ fontSize: '0.8571rem' }}>{c.name}</ListItemText>
+              <ListItemText slotProps={{ primary: { sx: { fontSize: '0.8571rem' } } }}>{c.name}</ListItemText>
             </MenuItem>
           )
         })}

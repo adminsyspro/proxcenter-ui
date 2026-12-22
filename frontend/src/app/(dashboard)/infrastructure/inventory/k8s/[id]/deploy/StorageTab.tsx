@@ -14,8 +14,8 @@ export function StorageTab({ form, set, err, options, edit, locks, claim, onEdit
       <TabPanel testId='deploy-tab-storage'>
         {locks?.volumes && <LockedNote text={t('lock.volumes')} onEditYaml={onEditYaml} />}
         {claim && <Typography variant='body2' data-testid='deploy-claim'>{t('storage.mounted', { claim, path: v.mountPath })}</Typography>}
-        {!locks?.volumes && !claim && <Typography variant='body2' color='text.secondary'>{t('storage.none')}</Typography>}
-        <Typography variant='body2' color='text.secondary'>{t('storage.editNote')}</Typography>
+        {!locks?.volumes && !claim && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('storage.none')}</Typography>}
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('storage.editNote')}</Typography>
       </TabPanel>
     )
   }

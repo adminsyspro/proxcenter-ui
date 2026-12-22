@@ -380,7 +380,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
             height={96}
             style={{ opacity: 0.85 }}
           />
-          <Typography color="text.secondary">{t('kubernetes.empty')}</Typography>
+          <Typography sx={{ color: 'text.secondary' }}>{t('kubernetes.empty')}</Typography>
           <Stack direction="row" spacing={1.5}>
             {canManage && (
               <Button variant="contained" startIcon={<AddIcon />} onClick={() => setImportOpen(true)}>

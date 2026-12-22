@@ -175,7 +175,7 @@ export default function StorageDetailPanel({
       {si.total > 0 && (
         <Card variant="outlined" sx={{ borderRadius: 2, flexShrink: 0 }}>
           <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-            <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+            <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
               <StorageTypeIcon type={si.type} size={18} />
               {t('inventory.storageUsage')}
             </Typography>
@@ -203,23 +203,23 @@ export default function StorageDetailPanel({
                     }}
                   />
                   <Box sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column' }}>
-                    <Typography variant="h6" fontWeight={900} sx={{ lineHeight: 1 }}>{si.usedPct}%</Typography>
+                    <Typography variant="h6" sx={{ fontWeight: 900, lineHeight: 1 }}>{si.usedPct}%</Typography>
                     <Typography variant="caption" sx={{ opacity: 0.5, fontSize: 10 }}>used</Typography>
                   </Box>
                 </Box>
                 <Box sx={{ minWidth: 120 }}>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
                     <Typography variant="caption" sx={{ opacity: 0.7 }}>Used</Typography>
-                    <Typography variant="caption" fontWeight={600} sx={{ ml: 1 }}>{formatBytes(si.used)}</Typography>
+                    <Typography variant="caption" sx={{ fontWeight: 600, ml: 1 }}>{formatBytes(si.used)}</Typography>
                   </Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
                     <Typography variant="caption" sx={{ opacity: 0.7 }}>Free</Typography>
-                    <Typography variant="caption" fontWeight={600} sx={{ ml: 1 }}>{formatBytes(si.total - si.used)}</Typography>
+                    <Typography variant="caption" sx={{ fontWeight: 600, ml: 1 }}>{formatBytes(si.total - si.used)}</Typography>
                   </Box>
                   <Divider sx={{ my: 0.5 }} />
                   <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                     <Typography variant="caption" sx={{ opacity: 0.7 }}>Total</Typography>
-                    <Typography variant="caption" fontWeight={700} sx={{ ml: 1 }}>{formatBytes(si.total)}</Typography>
+                    <Typography variant="caption" sx={{ fontWeight: 700, ml: 1 }}>{formatBytes(si.total)}</Typography>
                   </Box>
                 </Box>
               </Box>
@@ -232,7 +232,7 @@ export default function StorageDetailPanel({
                     height={90}
                     header={
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flex: 1 }}>
-                        <Typography variant="caption" fontWeight={600}>{t('inventory.storageUsage')}</Typography>
+                        <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('inventory.storageUsage')}</Typography>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
                           {([
                             { value: 'hour', label: '1h' },
@@ -319,8 +319,8 @@ export default function StorageDetailPanel({
                       height={90}
                       header={
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flex: 1 }}>
-                          <Typography variant="caption" fontWeight={600}>{t('inventory.pbsTransferRate')}</Typography>
-                          <Typography variant="caption" fontWeight={700} sx={{ opacity: 0.7, fontSize: 10 }}>
+                          <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('inventory.pbsTransferRate')}</Typography>
+                          <Typography variant="caption" sx={{ fontWeight: 700, opacity: 0.7, fontSize: 10 }}>
                             {storageCephPerf ? `R: ${formatBps(storageCephPerf.read_bytes_sec)} / W: ${formatBps(storageCephPerf.write_bytes_sec)}` : '\u2014'}
                           </Typography>
                         </Box>
@@ -369,8 +369,8 @@ export default function StorageDetailPanel({
                       height={90}
                       header={
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flex: 1 }}>
-                          <Typography variant="caption" fontWeight={600}>IOPS</Typography>
-                          <Typography variant="caption" fontWeight={700} sx={{ opacity: 0.7, fontSize: 10 }}>
+                          <Typography variant="caption" sx={{ fontWeight: 600 }}>IOPS</Typography>
+                          <Typography variant="caption" sx={{ fontWeight: 700, opacity: 0.7, fontSize: 10 }}>
                             {storageCephPerf ? `R: ${storageCephPerf.read_op_per_sec?.toLocaleString() || 0} / W: ${storageCephPerf.write_op_per_sec?.toLocaleString() || 0}` : '\u2014'}
                           </Typography>
                         </Box>
@@ -426,7 +426,7 @@ export default function StorageDetailPanel({
       <Card variant="outlined" sx={{ borderRadius: 2, flexShrink: 0 }}>
         <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
           <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-            <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1 }}>
               <i className="ri-information-line" style={{ fontSize: 18, opacity: 0.7 }} />
               {t('inventory.storageProperties')}
             </Typography>
@@ -498,7 +498,7 @@ export default function StorageDetailPanel({
             <CardContent sx={{ p: 0, '&:last-child': { pb: 0 }, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
               {/* Header */}
               <Box sx={{ px: 1.5, py: 1, borderBottom: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0, fontSize: 13 }}>
+                <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0, fontSize: 13 }}>
                   <i className="ri-shield-check-line" style={{ fontSize: 16, opacity: 0.7 }} />
                   {t('inventory.pbsBackupList')} ({totalFiltered}{pbsStorageSearch ? `/${backupItems.length}` : ''})
                 </Typography>
@@ -574,7 +574,7 @@ export default function StorageDetailPanel({
                           className={isVm ? 'ri-computer-line' : isCt ? 'ri-instance-line' : 'ri-server-line'}
                           style={{ fontSize: 14, opacity: 0.7 }}
                         />
-                        <Typography variant="body2" fontWeight={600} noWrap sx={{ fontSize: 11, flex: 1, minWidth: 0 }}>
+                        <Typography variant="body2" noWrap sx={{ fontWeight: 600, fontSize: 11, flex: 1, minWidth: 0 }}>
                           {vmName} <Typography component="span" sx={{ opacity: 0.4, fontSize: 9 }}>({groupId})</Typography>
                         </Typography>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -611,11 +611,11 @@ export default function StorageDetailPanel({
                             borderBottom: '1px solid', borderColor: 'divider',
                             bgcolor: 'background.paper',
                           }}>
-                            <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10 }}>{t('inventory.pbsDateTime')}</Typography>
-                            <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10 }}>{t('inventory.pbsSize')}</Typography>
-                            <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10, textAlign: 'center' }}><i className="ri-lock-line" style={{ fontSize: 10 }} /></Typography>
-                            <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10, textAlign: 'center' }}>{t('common.actions')}</Typography>
-                            <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10, textAlign: 'center' }}><i className="ri-checkbox-circle-line" style={{ fontSize: 10 }} /></Typography>
+                            <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.6, fontSize: 10 }}>{t('inventory.pbsDateTime')}</Typography>
+                            <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.6, fontSize: 10 }}>{t('inventory.pbsSize')}</Typography>
+                            <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.6, fontSize: 10, textAlign: 'center' }}><i className="ri-lock-line" style={{ fontSize: 10 }} /></Typography>
+                            <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.6, fontSize: 10, textAlign: 'center' }}>{t('common.actions')}</Typography>
+                            <Typography variant="caption" sx={{ fontWeight: 600, opacity: 0.6, fontSize: 10, textAlign: 'center' }}><i className="ri-checkbox-circle-line" style={{ fontSize: 10 }} /></Typography>
                           </Box>
                           {groupItems.map((item: any, idx: number) => {
                             const dateStr = item.ctime

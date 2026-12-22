@@ -23,16 +23,16 @@ export default function ExcludedClustersSection({ excluded, connName, t, busyId 
     <Card variant='outlined' sx={{ mb: 2 }}>
       <Box sx={{ px: 2.5, py: 1.75 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          <Typography variant='subtitle1' fontWeight={600} sx={{ flex: 1 }}>{t('settings.licenseTab.excluded.title')}</Typography>
+          <Typography variant='subtitle1' sx={{ fontWeight: 600, flex: 1 }}>{t('settings.licenseTab.excluded.title')}</Typography>
           <Button size='small' variant='outlined' onClick={onExclude} startIcon={<i className='ri-forbid-line' />}>
             {t('settings.licenseTab.excluded.exclude')}
           </Button>
         </Box>
-        <Typography variant='body2' color='text.secondary' sx={{ mt: 0.5 }}>{t('settings.licenseTab.excluded.help')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary', mt: 0.5 }}>{t('settings.licenseTab.excluded.help')}</Typography>
       </Box>
 
       {excluded.length === 0 ? (
-        <Typography variant='body2' color='text.secondary' sx={{ px: 2.5, pb: 1.75 }}>{t('settings.licenseTab.excluded.none')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary', px: 2.5, pb: 1.75 }}>{t('settings.licenseTab.excluded.none')}</Typography>
       ) : (
         <Box sx={{ borderTop: 1, borderColor: 'divider' }}>
           {excluded.map(e => (
@@ -41,8 +41,8 @@ export default function ExcludedClustersSection({ excluded, connName, t, busyId 
                 <i className='ri-server-line' style={{ fontSize: 16 }} aria-hidden='true' />
               </Box>
               <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant='body2' fontWeight={600} noWrap>{connName[e.connection_id] || e.connection_id}</Typography>
-                <Typography variant='caption' color='text.secondary'>{t('settings.licenseTab.excluded.nodes', { count: e.nodes })}</Typography>
+                <Typography variant='body2' sx={{ fontWeight: 600 }} noWrap>{connName[e.connection_id] || e.connection_id}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('settings.licenseTab.excluded.nodes', { count: e.nodes })}</Typography>
               </Box>
               <Button size='small' variant='outlined' disabled={busyId === e.connection_id} onClick={() => onInclude(e.connection_id)}>
                 {t('settings.licenseTab.excluded.include')}

@@ -12,7 +12,7 @@ function Section({ icon, title, children }: { icon: string; title: string; child
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
         <i className={icon} style={{ fontSize: 15, opacity: 0.75 }} />
-        <Typography variant="caption" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.4 }}>{title}</Typography>
+        <Typography variant="caption" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4 }}>{title}</Typography>
       </Box>
       {children}
     </Box>
@@ -96,12 +96,12 @@ export function AuditCheckDetail({ check, refs, canAccept, onAccept }: {
             <TablePagination component="div" count={check.findings.length} page={page} rowsPerPage={FINDINGS_PAGE} rowsPerPageOptions={[FINDINGS_PAGE]} onPageChange={(_, p) => setPage(p)} />
           )}
           {check.affected > check.findings.length && (
-            <Typography variant="caption" color="text.secondary">{t('moreFindings', { count: check.affected - check.findings.length })}</Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('moreFindings', { count: check.affected - check.findings.length })}</Typography>
           )}
         </Section>
       )}
 
-      {check.incomplete && <Typography variant="caption" color="warning.main">{t('incomplete')}</Typography>}
+      {check.incomplete && <Typography variant="caption" sx={{ color: 'warning.main' }}>{t('incomplete')}</Typography>}
 
       {(check.acceptance || (failing && canAccept)) && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>

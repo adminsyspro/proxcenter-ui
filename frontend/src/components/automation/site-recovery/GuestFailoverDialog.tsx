@@ -338,14 +338,14 @@ export default function GuestFailoverDialog({
           {mode === 'failover' && !execution && (
             <>
               <Alert severity='warning'>{t('siteRecovery.guestDR.failoverDescription', { vmid: target.targetVmId })}</Alert>
-              <Typography variant='body2' color='text.secondary'>
+              <Typography variant='body2' sx={{ color: 'text.secondary' }}>
                 {t('siteRecovery.guestDR.failoverSiblings', { count: target.siblingCount })}
               </Typography>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
-                <Typography variant='body2' fontWeight={500}>{t('siteRecovery.failover.restorePoint')}</Typography>
+                <Typography variant='body2' sx={{ fontWeight: 500 }}>{t('siteRecovery.failover.restorePoint')}</Typography>
                 {restorePoints.loading ? <CircularProgress size={18} /> : (
                   (restorePoints.data?.restore_points?.length || 0) === 0 ? (
-                    <Typography variant='body2' color='text.secondary'>
+                    <Typography variant='body2' sx={{ color: 'text.secondary' }}>
                       {restorePoints.failed || restorePoints.data?.error
                         ? t('siteRecovery.failover.restorePointsLoadFailed')
                         : t('siteRecovery.failover.restorePointsNone')}
@@ -393,7 +393,7 @@ export default function GuestFailoverDialog({
                   ? t('siteRecovery.guestDR.failoverFailed', { name })
                   : t('siteRecovery.guestDR.failoverUntouched', { name })}
               </Alert>
-              {result?.error && <Typography variant='caption' color='error.main'>{result.error}</Typography>}
+              {result?.error && <Typography variant='caption' sx={{ color: 'error.main' }}>{result.error}</Typography>}
             </>
           )}
 

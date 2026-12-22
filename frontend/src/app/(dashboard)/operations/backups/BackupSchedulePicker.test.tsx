@@ -17,7 +17,7 @@ describe('BackupSchedulePicker', () => {
   it('structuredOnly hides the raw expression and keeps a structured value as is', () => {
     const onChange = vi.fn()
     renderWithProviders(<BackupSchedulePicker value='mon,fri 03:30' onChange={onChange} structuredOnly />)
-    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByRole('switch')).toBeNull()
     expect(screen.getByDisplayValue('03:30')).toBeInTheDocument()
     expect(onChange).not.toHaveBeenCalled()
   })

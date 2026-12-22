@@ -20,7 +20,7 @@ function ListField({ label, value, onChange, valid, options = [], placeholder }:
         const { key, ...rest } = getItemProps({ index: i })
         return <Chip key={key} size="small" variant="outlined" label={x} {...rest} />
       })}
-      renderInput={params => <TextField {...params} placeholder={value.length ? undefined : placeholder} slotProps={{ htmlInput: { ...params.inputProps, 'aria-label': label } }} />}
+      renderInput={params => <TextField {...params} placeholder={value.length ? undefined : placeholder} slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': label } }} />}
       sx={{ flex: 1 }}
     />
   )
@@ -75,7 +75,7 @@ export function RuleDialog({ id, value, exposure, namespaces, onClose, onSave }:
       <DialogTitle>{t(`rule.${id}.name`)}</DialogTitle>
       <DialogContent>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mt: 0.5 }}>
-          <Typography variant="body2" color="text.secondary">{t(`rule.${id}.desc`)}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t(`rule.${id}.desc`)}</Typography>
           {params.includes('registries') && (
             <FormRow icon="ri-database-2-line" label={t('param.registries')}>
               <ListField label={t('param.registries')} value={draft.params.registries ?? []} onChange={v => setParam('registries', v)} valid={isRegistry} options={orgRegistries} placeholder="registry.example.com/team" />
@@ -103,7 +103,7 @@ export function RuleDialog({ id, value, exposure, namespaces, onClose, onSave }:
             <>
               <FormRow icon="ri-door-open-line" label="NodePort"><Typography variant="body2">{t(exposure.nodePort ? 'exposure.allowed' : 'exposure.refused')}</Typography></FormRow>
               <FormRow icon="ri-share-forward-line" label="LoadBalancer"><Typography variant="body2">{t(exposure.loadBalancer ? 'exposure.allowed' : 'exposure.refused')}</Typography></FormRow>
-              <Typography variant="caption" color="text.secondary">{t('exposure.where')}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('exposure.where')}</Typography>
             </>
           )}
           {!RULE_WITHOUT_EXCLUSIONS.has(id) && (

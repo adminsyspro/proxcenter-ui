@@ -23,7 +23,7 @@ interface TestOptions {
 function Line({ id, label, children }: Readonly<{ id: string; label: string; children: ReactNode }>) {
   return (
     <Box data-testid={`test-line-${id}`} sx={{ display: 'grid', gridTemplateColumns: '170px 1fr', alignItems: 'center', gap: 2 }}>
-      <Typography variant="body2" color="text.secondary">{label}</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary' }}>{label}</Typography>
       {children}
     </Box>
   )
@@ -133,7 +133,7 @@ export default function MigrationTestDialog({ open, jobId, name, node, onClose, 
                 {options.maxSecChoices.map(sec => <MenuItem key={sec} value={sec}>{k('testStopAfterHours', { hours: sec / 3600 })}</MenuItem>)}
               </Select>
             </Line>
-            <Typography variant="body2" color="text.secondary">{info}</Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>{info}</Typography>
             {bridge && <Alert severity="warning">{k('testBridgeWarning')}</Alert>}
           </>
         )}

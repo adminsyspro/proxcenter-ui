@@ -102,7 +102,7 @@ function Section({ icon, title, action, children }: Readonly<{ icon: string; tit
       <CardContent sx={{ '&:last-child': { pb: 2 } }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
           <i className={icon} style={{ fontSize: 18 }} />
-          <Typography variant='subtitle1' fontWeight={700} sx={{ flex: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, flex: 1 }}>
             {title}
           </Typography>
           {action}
@@ -145,13 +145,13 @@ function TableScroll({ minWidth, children }: Readonly<{ minWidth: number; childr
 }
 
 const Head = ({ children, right }: Readonly<{ children?: ReactNode; right?: boolean }>) => (
-  <Typography variant='caption' fontWeight={600} sx={{ textAlign: right ? 'right' : 'left' }}>
+  <Typography variant='caption' sx={{ fontWeight: 600, textAlign: right ? 'right' : 'left' }}>
     {children}
   </Typography>
 )
 
 const Cell = ({ children, right, muted }: Readonly<{ children?: ReactNode; right?: boolean; muted?: boolean }>) => (
-  <Typography variant='body2' color={muted ? 'text.secondary' : 'text.primary'} sx={{ textAlign: right ? 'right' : 'left' }}>
+  <Typography variant='body2' sx={{ color: muted ? 'text.secondary' : 'text.primary', textAlign: right ? 'right' : 'left' }}>
     {children}
   </Typography>
 )
@@ -164,10 +164,10 @@ function Stat({ icon, label, value }: Readonly<{ icon: string; label: string; va
   return (
     <Box sx={{ flex: '1 1 0', minWidth: 'max-content', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
       <i className={icon} aria-hidden='true' style={{ fontSize: 16, opacity: 0.7 }} />
-      <Typography variant='body2' color='text.secondary'>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }}>
         {label}
       </Typography>
-      <Typography variant='body2' fontWeight={600}>
+      <Typography variant='body2' sx={{ fontWeight: 600 }}>
         {value}
       </Typography>
     </Box>
@@ -186,7 +186,7 @@ function Meter({ label, pct, severity, value }: Readonly<{ label: string; pct: n
         {label}
       </Typography>
       <LinearProgress variant='determinate' value={pct} color={severity} aria-label={label} sx={{ height: 6, borderRadius: 3 }} />
-      <Typography variant='body2' color='text.secondary' noWrap sx={{ textAlign: 'right' }}>
+      <Typography variant='body2' noWrap sx={{ color: 'text.secondary', textAlign: 'right' }}>
         {value}
       </Typography>
     </Box>
@@ -220,7 +220,7 @@ function ServicesSection({ services, node }: Readonly<{ services: ServiceSummary
         <Row key={s.id} columns={columns}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
             <Glyph icon={SERVICE_ICON[s.id]} color={STATE_COLOR[s.state]} label={t(`state.${s.state}`)} />
-            <Typography variant='body2' fontWeight={600} noWrap>
+            <Typography variant='body2' sx={{ fontWeight: 600 }} noWrap>
               {t(`services.names.${s.id}`)}
             </Typography>
           </Box>
@@ -268,7 +268,7 @@ function HostSection({ host, disks, node }: Readonly<{ host: HostInfo | null; di
   if (!host && disks.length === 0) {
     return (
       <Section icon='ri-cpu-line' title={node ? t('host.titleOn', { node }) : t('host.title')}>
-        <Typography variant='body2' color='text.secondary'>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>
           {t('host.unavailable')}
         </Typography>
       </Section>
@@ -414,7 +414,7 @@ function TaskRow({ task, nowMs, columns }: Readonly<{ task: OrchestratorTask; no
           <Typography variant='body2' color='error' sx={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
             {task.last_error}
           </Typography>
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
             {relativeTime(task.last_error_at, nowMs, locale)}
           </Typography>
         </Box>
@@ -514,7 +514,7 @@ function SupportBundleSection({ offline, ha }: Readonly<{ offline: boolean; ha: 
 
   return (
     <Section icon='ri-lifebuoy-line' title={t('supportBundle.title')}>
-      <Typography variant='body2' color='text.secondary' noWrap title={description} sx={{ mb: 1.5 }}>
+      <Typography variant='body2' noWrap title={description} sx={{ color: 'text.secondary', mb: 1.5 }}>
         {description}
       </Typography>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
@@ -600,7 +600,7 @@ export default function PlatformStatusTab() {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
         <Chip size='small' color={overallSeverity} label={t(`overall.${data.overall}`)} />
-        <Typography variant='body2' color='text.secondary' sx={{ flex: 1 }}>
+        <Typography variant='body2' sx={{ color: 'text.secondary', flex: 1 }}>
           {t('summary', {
             version: data.frontend.version,
             host: data.frontend.hostname,

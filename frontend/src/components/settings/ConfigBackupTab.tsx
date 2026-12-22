@@ -134,7 +134,7 @@ function PassphraseField({ label, value, onChange, helperText, error }: {
 
 function SectionTitle({ icon, title }: { icon: string; title: string }) {
   return (
-    <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+    <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
       <i className={icon} style={{ fontSize: 18 }} />
       {title}
     </Typography>
@@ -422,7 +422,7 @@ function ImportCard() {
 function NoteSection({ icon, title, children }: { icon: string; title: string; children: ReactNode }) {
   return (
     <Box>
-      <Typography variant='subtitle2' fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.75 }}>
+      <Typography variant='subtitle2' sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1, mb: 0.75 }}>
         <i className={icon} style={{ fontSize: 16 }} />
         {title}
       </Typography>

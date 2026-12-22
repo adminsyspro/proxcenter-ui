@@ -120,14 +120,14 @@ export function RelayAccessPanel({ clusterId, clusterName, onClose, onBusy, onOp
 
             <Section title={t('mine')} icon='ri-user-line' testId='relay-mine'>
               <Box>
-                <Typography variant='caption' color='text.secondary' component='div' sx={{ mb: 0.25 }}>{t('whatYouGet')}</Typography>
+                <Typography variant='caption' component='div' sx={{ color: 'text.secondary', mb: 0.25 }}>{t('whatYouGet')}</Typography>
                 {shutOff ? (
                   <Alert severity='info' icon={<i className='ri-lock-line' />}>{t('limitedNone')}</Alert>
                 ) : (
                   <GrantLines grants={status.grants} />
                 )}
                 {status.limit === 'read' && !nothing && (
-                  <Typography variant='caption' color='text.secondary' component='div' sx={{ mt: 0.5 }}>
+                  <Typography variant='caption' component='div' sx={{ color: 'text.secondary', mt: 0.5 }}>
                     <i className='ri-lock-line' style={{ fontSize: 13, marginRight: 4 }} />{t('limitedRead')}
                   </Typography>
                 )}
@@ -167,7 +167,7 @@ export function RelayAccessPanel({ clusterId, clusterName, onClose, onBusy, onOp
                       </Box>
                     </SettingRow>
                   )}
-                  <Typography variant='caption' color='text.secondary'>{r('how', { hours: status.ttlHours })}</Typography>
+                  <Typography variant='caption' sx={{ color: 'text.secondary' }}>{r('how', { hours: status.ttlHours })}</Typography>
                 </>
               )}
             </Section>

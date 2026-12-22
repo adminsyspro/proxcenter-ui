@@ -100,7 +100,7 @@ export default function LoadDashboard({
           />
         )}
         {lastAt && (
-          <Typography variant='caption' color='text.secondary'>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>
             {t('lastReading', { time: lastAt.toLocaleTimeString(locale) })}
           </Typography>
         )}

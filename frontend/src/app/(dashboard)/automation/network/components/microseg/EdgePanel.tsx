@@ -266,7 +266,7 @@ export default function EdgePanel({
       {partialLimit !== null && <OneLine text={tt('partial', { count: partialLimit })} />}
       {example && <OneLine text={example} />}
       {example && <OneLine text={t('flowPanel.sampleNote')} />}
-      {pending.length === 0 && <Typography variant='body2' color='text.disabled'>{te('suggestionsEmpty')}</Typography>}
+      {pending.length === 0 && <Typography variant='body2' sx={{ color: 'text.disabled' }}>{te('suggestionsEmpty')}</Typography>}
       <PagedList items={pending} size={size} render={rows => (
         <Box role='list'>
           {rows.map(s => (

@@ -171,7 +171,7 @@ export default function DeploymentProgress({ deploymentId, onComplete }: Deploym
       {status === 'failed' && error && <Alert severity="error">{error}</Alert>}
 
       {downloadStorage && (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
           {t('templates.deploy.target.imageStorage')}: {downloadStorage}
         </Typography>
       )}

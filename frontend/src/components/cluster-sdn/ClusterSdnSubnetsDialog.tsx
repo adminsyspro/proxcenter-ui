@@ -138,7 +138,7 @@ export default function ClusterSdnSubnetsDialog({ connId, vnet, canEdit, onClose
       <DialogContent>
         {loading && <CircularProgress size={20} />}
         {!loading && subnets.length === 0 && !form && (
-          <Typography color="text.secondary" sx={{ py: 1 }}>{t('sdn.subnets.empty')}</Typography>
+          <Typography sx={{ color: 'text.secondary', py: 1 }}>{t('sdn.subnets.empty')}</Typography>
         )}
         <Stack divider={<Divider flexItem />}>
           {subnets.map(s => {
@@ -153,7 +153,7 @@ export default function ClusterSdnSubnetsDialog({ connId, vnet, canEdit, onClose
               <Box key={s.subnet} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 1, minWidth: 0 }}>
                 <i className="ri-node-tree" style={{ fontSize: 16, opacity: 0.7 }} />
                 <Typography variant="body2" sx={{ fontWeight: 500, flexShrink: 0 }}>{s.cidr}</Typography>
-                <Typography variant="body2" color="text.secondary" noWrap title={details} sx={{ flex: 1, minWidth: 0 }}>
+                <Typography variant="body2" noWrap title={details} sx={{ color: 'text.secondary', flex: 1, minWidth: 0 }}>
                   {details || '—'}
                 </Typography>
                 <SdnStateChip state={s.state} />
@@ -220,7 +220,7 @@ export default function ClusterSdnSubnetsDialog({ connId, vnet, canEdit, onClose
                 onChange={(e) => setForm({ ...form, dnszoneprefix: e.target.value })}
               />
             </Box>
-            <Stack direction="row" spacing={1} justifyContent="flex-end">
+            <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
               <Button onClick={() => setForm(null)} disabled={busy}>{t('common.cancel')}</Button>
               <Button variant="contained" onClick={save} disabled={busy || !form.cidr.trim()}>
                 {form.subnet ? t('common.save') : t('common.create')}

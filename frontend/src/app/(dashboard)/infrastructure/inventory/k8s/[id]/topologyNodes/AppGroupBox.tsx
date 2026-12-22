@@ -43,10 +43,10 @@ export function AppGroupBox({ data }: { data: AppGroupBoxData }) {
         <Box component="i" className={data.collapsed ? 'ri-arrow-right-s-line' : 'ri-arrow-down-s-line'} sx={{ fontSize: 16, color: 'text.secondary' }} />
       )}
       <Box component="i" className={data.icon ?? 'ri-apps-line'} sx={{ fontSize: 14, color: 'text.secondary' }} />
-      <Typography variant="body2" fontWeight={600} noWrap sx={{ minWidth: 0 }}>{label}</Typography>
+      <Typography variant="body2" noWrap sx={{ fontWeight: 600, minWidth: 0 }}>{label}</Typography>
       <Box sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, bgcolor: dot }} />
       {typeof data.count === 'number' && (
-        <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto', flexShrink: 0 }}>{data.count}</Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary', ml: 'auto', flexShrink: 0 }}>{data.count}</Typography>
       )}
     </>
   )
@@ -83,7 +83,7 @@ export function AppGroupBox({ data }: { data: AppGroupBoxData }) {
       )}
       {data.collapsed && (
         <Box sx={{ px: 1.5, py: 1, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={kinds}>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={kinds}>
             {kinds}
           </Typography>
           {unhealthy > 0 && (

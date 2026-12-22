@@ -110,8 +110,8 @@ export default function WarmCutoverButton({
       )}
       label={(
         <Box>
-          <Typography variant="body2" fontWeight={600}>{t('inventoryPage.esxiMigration.cutoverConvertGuest')}</Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('inventoryPage.esxiMigration.cutoverConvertGuest')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
             {convertGuest
               ? t('inventoryPage.esxiMigration.cutoverConvertGuestOn', { seconds: GUEST_CONVERSION_ESTIMATE_SEC })
               : t('inventoryPage.esxiMigration.cutoverConvertGuestOff')}

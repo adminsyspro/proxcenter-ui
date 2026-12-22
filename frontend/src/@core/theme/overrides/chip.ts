@@ -175,12 +175,9 @@ const chip: ThemeComponents = {
               paddingInline: theme.spacing(4)
             })
       }),
-      iconMedium: {
-        fontSize: '1.25rem'
-      },
-      iconSmall: {
-        fontSize: '1rem'
-      }
+      icon: ({ ownerState }) => ({
+        fontSize: ownerState.size === 'small' ? '1rem' : '1.25rem'
+      })
     }
   }
 }

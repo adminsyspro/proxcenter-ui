@@ -292,7 +292,7 @@ export default function DeploymentDetailDialog({ open, deployment, onClose }: De
           )}
 
           {!isVdcTenant && typeof deployment.config === 'object' && deployment.config?.downloadStorage && (
-            <Typography variant="body2" color="text.secondary" sx={{ px: 3, py: 1 }}>
+            <Typography variant="body2" sx={{ color: 'text.secondary', px: 3, py: 1 }}>
               {t('templates.deploy.target.imageStorage')}: {deployment.config.downloadStorage}
             </Typography>
           )}

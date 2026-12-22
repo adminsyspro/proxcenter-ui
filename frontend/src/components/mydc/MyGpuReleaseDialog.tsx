@@ -67,8 +67,8 @@ export default function MyGpuReleaseDialog({ vdcId, vmid, vmName, vmStatus, gpuL
       <DialogContent>
         <Stack spacing={1} sx={{ mt: 1 }}>
           {facts.map(([label, value]) => (
-            <Stack key={label} direction="row" alignItems="center" spacing={1.5} sx={{ minWidth: 0 }}>
-              <Typography variant="body2" color="text.secondary" noWrap sx={{ width: LABEL_WIDTH, flexShrink: 0 }}>{label}</Typography>
+            <Stack key={label} direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
+              <Typography variant="body2" noWrap sx={{ color: 'text.secondary', width: LABEL_WIDTH, flexShrink: 0 }}>{label}</Typography>
               <OneLine>{value}</OneLine>
             </Stack>
           ))}

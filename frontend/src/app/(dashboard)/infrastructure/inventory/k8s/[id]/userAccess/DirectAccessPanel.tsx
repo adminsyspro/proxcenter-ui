@@ -103,14 +103,14 @@ export function DirectAccessPanel({ clusterId, clusterName, onClose, onBusy }: R
 
             <Section title={t('mine')} icon='ri-user-line'>
               <Box>
-                <Typography variant='caption' color='text.secondary' component='div' sx={{ mb: 0.25 }}>{t('whatYouGet')}</Typography>
+                <Typography variant='caption' component='div' sx={{ color: 'text.secondary', mb: 0.25 }}>{t('whatYouGet')}</Typography>
                 {shutOff ? (
                   <Alert severity='info' icon={<i className='ri-lock-line' />} data-testid='limited-none'>{t('limitedNone')}</Alert>
                 ) : (
                   <GrantLines grants={status.grants} />
                 )}
                 {status.limit === 'read' && !nothing && (
-                  <Typography variant='caption' color='text.secondary' component='div' sx={{ mt: 0.5 }} data-testid='limited-read'>
+                  <Typography variant='caption' component='div' sx={{ color: 'text.secondary', mt: 0.5 }} data-testid='limited-read'>
                     <i className='ri-lock-line' style={{ fontSize: 13, marginRight: 4 }} />{t('limitedRead')}
                   </Typography>
                 )}
@@ -154,7 +154,7 @@ export function DirectAccessPanel({ clusterId, clusterName, onClose, onBusy }: R
                       </Box>
                     </SettingRow>
                   )}
-                  <Typography variant='caption' color='text.secondary'>{t('how', { hours: status.ttlHours })}</Typography>
+                  <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('how', { hours: status.ttlHours })}</Typography>
                 </>
               )}
             </Section>
@@ -194,7 +194,7 @@ export function DirectAccessPanel({ clusterId, clusterName, onClose, onBusy }: R
                       <Box key={a.userId} sx={ROW_SX} data-testid='access-row'>
                         <i className='ri-user-line' style={{ fontSize: 16, opacity: 0.8 }} />
                         <Typography variant='body2' noWrap sx={{ flexShrink: 0, maxWidth: '45%' }}>{a.userEmail}</Typography>
-                        <Typography variant='caption' color='text.secondary' noWrap title={detail} sx={{ flex: 1, minWidth: 0 }}>{detail}</Typography>
+                        <Typography variant='caption' noWrap title={detail} sx={{ color: 'text.secondary', flex: 1, minWidth: 0 }}>{detail}</Typography>
                         {a.state !== 'active' && <Chip size='small' color='warning' variant='outlined' label={t(`state.${a.state}`)} sx={ROLE_CHIP_SX} />}
                         <Tooltip title={t('admin.revoke')}>
                           <span>

@@ -65,7 +65,7 @@ export function NodeName({ name, online }: Readonly<{ name: string; online: bool
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
       <PveGlyph status={online ? 'online' : 'offline'} />
-      <Typography component='span' variant='body2' fontWeight={600}>{name}</Typography>
+      <Typography component='span' variant='body2' sx={{ fontWeight: 600 }}>{name}</Typography>
     </Box>
   )
 }
@@ -98,9 +98,9 @@ export function PreflightStep({ preflight }: Readonly<{ preflight: Preflight }>)
                     <StateDot state={STATE_DOT[n.ceph]} size={7} />
                     <Typography variant='body2'>{t(`states.${n.ceph}`)}</Typography>
                   </Box>
-                ) : <Typography variant='body2' color='text.secondary'>{t('offline')}</Typography>}
+                ) : <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('offline')}</Typography>}
               </TableCell>
-              <TableCell><Typography variant='body2' color={n.ssh === 'ok' ? 'text.primary' : 'text.secondary'}>{n.ssh ? t(`sshStates.${n.ssh}`) : '–'}</Typography></TableCell>
+              <TableCell><Typography variant='body2' sx={{ color: n.ssh === 'ok' ? 'text.primary' : 'text.secondary' }}>{n.ssh ? t(`sshStates.${n.ssh}`) : '–'}</Typography></TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -123,7 +123,7 @@ function InstallStatus({ state }: Readonly<{ state: InstallState | undefined }>)
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
       {running ? <CircularProgress size={11} thickness={6} /> : <StateDot state={state ? INSTALL_DOT[state.status] : 'muted'} size={7} />}
-      <Typography variant='body2' color={state?.status === 'FAILED' ? 'error' : 'text.primary'}>
+      <Typography variant='body2' sx={{ color: state?.status === 'FAILED' ? 'error.main' : 'text.primary' }}>
         {state ? t(`status.${state.status}`) : t('status.waiting')}
       </Typography>
     </Box>
@@ -244,7 +244,7 @@ function NetworkRow({ label, value, networks, onChange, emptyLabel }: Readonly<{
             <Box component='span' sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
               <i className={n.type === 'bridge' ? 'ri-git-branch-line' : 'ri-router-line'} style={{ fontSize: 15, opacity: 0.7 }} aria-hidden />
               <span>{n.network}</span>
-              <Typography component='span' variant='caption' color='text.secondary' noWrap>{`${n.iface} · ${n.address}`}</Typography>
+              <Typography component='span' variant='caption' sx={{ color: 'text.secondary' }} noWrap>{`${n.iface} · ${n.address}`}</Typography>
             </Box>
           </MenuItem>
         ))}
@@ -320,7 +320,7 @@ export function MonitorsStep({ nodes, picked, onToggle, created }: Readonly<{
               label={(
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <NodeName name={n} online />
-                  {created.includes(n) && <Typography variant='caption' color='text.secondary'>{t('done')}</Typography>}
+                  {created.includes(n) && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('done')}</Typography>}
                 </Box>
               )}
             />
@@ -337,7 +337,7 @@ export function DoneStep({ cluster, children }: Readonly<{ cluster: string; chil
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
         <img src='/images/ceph-logo.svg' alt='' width={32} height={32} />
-        <Typography component='h3' variant='h5' fontWeight={600} color='text.primary'>{t('title', { cluster })}</Typography>
+        <Typography component='h3' variant='h5' sx={{ fontWeight: 600, color: 'text.primary' }}>{t('title', { cluster })}</Typography>
       </Box>
       {children}
     </Box>

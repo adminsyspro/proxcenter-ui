@@ -262,8 +262,7 @@ export default function FailoverDialog({ open, onClose, plan, type, onConfirm, o
                       max: MAX_SCREENSHOT_DELAY_SECONDS
                     })
                     : t('siteRecovery.failover.screenshotDelayHelp', { seconds: DEFAULT_SCREENSHOT_DELAY_SECONDS })}
-                  InputProps={{ endAdornment: <Typography variant='caption' sx={{ color: 'text.secondary' }}>s</Typography> }}
-                  inputProps={{ min: MIN_SCREENSHOT_DELAY_SECONDS, max: MAX_SCREENSHOT_DELAY_SECONDS, step: 5 }}
+                  slotProps={{ input: { endAdornment: <Typography variant='caption' sx={{ color: 'text.secondary' }}>s</Typography> }, htmlInput: { min: MIN_SCREENSHOT_DELAY_SECONDS, max: MAX_SCREENSHOT_DELAY_SECONDS, step: 5 } }}
                   sx={{ maxWidth: 280 }}
                 />
               </Stack>
@@ -340,7 +339,7 @@ export default function FailoverDialog({ open, onClose, plan, type, onConfirm, o
                         <Typography variant='body2' sx={{ fontWeight: 500, fontSize: '0.8rem', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {vmNameMap?.[vm.vm_id] || (vm.vm_name && !isPlaceholderName(vm.vm_name) ? vm.vm_name : guestFallbackName(guestType(vm.vm_id, res), vm.vm_id))}
                         </Typography>
-                        {res?.target_node && <Typography variant='caption' color='text.secondary'>{res.target_node}</Typography>}
+                        {res?.target_node && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{res.target_node}</Typography>}
                         {showRestoreSelector && !restorePointsError && (
                           restorePointsLoading ? (
                             <CircularProgress size={14} />

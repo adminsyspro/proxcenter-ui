@@ -81,7 +81,7 @@ export function NodeBackupsCard({ clusterId, refreshTick = 0 }: { clusterId: str
       <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, flexWrap: 'wrap' }}>
         <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>{t('title')}</Typography>
         {report && withVm.length > 0 && (
-          <Typography variant='body2' color='text.secondary'>{t('summary', { covered, total: withVm.length })}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('summary', { covered, total: withVm.length })}</Typography>
         )}
         {report && (
           <Tooltip title={scope} slotProps={{ tooltip: { sx: { maxWidth: 420 } } }}>
@@ -92,7 +92,7 @@ export function NodeBackupsCard({ clusterId, refreshTick = 0 }: { clusterId: str
 
       {data.state === 'loading' && <K8sLoading minHeight={120} />}
       {data.state === 'error' && <Alert severity='error'>{t('error')}</Alert>}
-      {report && report.nodes.length === 0 && <Typography variant='body2' color='text.secondary'>{t('noNode')}</Typography>}
+      {report && report.nodes.length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('noNode')}</Typography>}
       {report && report.nodes.length > 0 && (
         <Box sx={{ overflowX: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 'var(--proxcenter-card-radius)' }}>
           <Table size='small' data-testid='node-backups'>
@@ -129,7 +129,7 @@ export function NodeBackupsCard({ clusterId, refreshTick = 0 }: { clusterId: str
                           </Box>
                         </Tooltip>
                       ) : (
-                        <Typography variant='inherit' color='text.secondary' component='span'>{t(`unmatched.${n.unmatched ?? 'gone'}`)}</Typography>
+                        <Typography variant='inherit' sx={{ color: 'text.secondary' }} component='span'>{t(`unmatched.${n.unmatched ?? 'gone'}`)}</Typography>
                       )}
                     </TableCell>
                     <TableCell>
@@ -137,7 +137,7 @@ export function NodeBackupsCard({ clusterId, refreshTick = 0 }: { clusterId: str
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
                           <Chip size='small' variant='outlined' color={cov.tone} label={t(`state.${cov.chip}`)} sx={CHIP_SX} />
                           {cov.detail && (
-                            <Typography variant='inherit' color='text.secondary' noWrap component='span'>
+                            <Typography variant='inherit' sx={{ color: 'text.secondary' }} noWrap component='span'>
                               {t(cov.detail.key, { jobs: cov.detail.jobs, tag: report.excludeTag })}
                             </Typography>
                           )}
@@ -153,7 +153,7 @@ export function NodeBackupsCard({ clusterId, refreshTick = 0 }: { clusterId: str
                           {n.latest.verified && <Chip size='small' variant='outlined' color='success' label={t('verified')} sx={CHIP_SX} />}
                         </Box>
                       ) : (
-                        <Typography variant='inherit' color='text.secondary' component='span'>{pending ? t('latestPending') : t('noLatest')}</Typography>
+                        <Typography variant='inherit' sx={{ color: 'text.secondary' }} component='span'>{pending ? t('latestPending') : t('noLatest')}</Typography>
                       ))}
                     </TableCell>
                   </TableRow>

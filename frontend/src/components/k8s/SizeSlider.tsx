@@ -109,7 +109,7 @@ export function SizeSlider({
 
   return (
     <Box sx={{ px: 1.5 }}>
-      <Stack direction="row" alignItems="baseline" spacing={1} sx={{ mb: 0.5 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', mb: 0.5 }}>
         <Typography variant="caption" sx={{ opacity: 0.7, fontWeight: 600 }}>
           {label}
         </Typography>
@@ -117,7 +117,7 @@ export function SizeSlider({
           {formatValue(value)}
         </Typography>
       </Stack>
-      <Stack direction="row" alignItems="center" spacing={5}>
+      <Stack direction="row" sx={{ alignItems: 'center' }} spacing={5}>
         <Box sx={{ flex: 1, pr: 2 }}>{slider}</Box>
         {input}
       </Stack>

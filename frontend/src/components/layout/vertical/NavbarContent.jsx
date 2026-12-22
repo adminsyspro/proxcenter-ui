@@ -847,9 +847,9 @@ return () => window.removeEventListener('keydown', onKeyDown)
         anchorEl={notifAnchor}
         open={openNotif}
         onClose={() => setNotifAnchor(null)}
-        PaperProps={{
+        slotProps={{ paper: {
           sx: { width: 400, maxHeight: 520 }
-        }}
+        } }}
       >
         <Box sx={{ px: 2, py: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <Typography variant='subtitle2' sx={{ fontWeight: 700 }}>{t('navbar.notifications')}</Typography>

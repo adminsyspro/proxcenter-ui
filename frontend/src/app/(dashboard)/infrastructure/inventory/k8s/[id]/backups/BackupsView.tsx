@@ -42,7 +42,7 @@ export function BackupsView({ clusterId, clusterName, refreshTick = 0, canManage
           </Button>
         )}
       </Box>
-      <Tabs value={shown} onChange={(_, v: BackupsTab) => setTab(v)} sx={{ borderBottom: 1, borderColor: 'divider', minHeight: 40, '& .MuiTab-root': { minHeight: 40, gap: 0.75 }, '& .MuiTab-iconWrapper': { mr: 0 } }}>
+      <Tabs value={shown} onChange={(_, v: BackupsTab) => setTab(v)} sx={{ borderBottom: 1, borderColor: 'divider', minHeight: 40, '& .MuiTab-root': { minHeight: 40, gap: 0.75 }, '& .MuiTab-icon': { mr: 0 } }}>
         <Tab value='backups' iconPosition='start' icon={<i className={BACKUPS_ICON} style={TAB_ICON} />} label={tTabs('backups')} />
         <Tab value='snapshots' iconPosition='start' icon={<i className='ri-camera-line' style={TAB_ICON} />} label={tTabs('snapshots')} />
         <Tab value='applications' iconPosition='start' icon={<i className='ri-apps-2-line' style={TAB_ICON} />} label={tTabs('applications')} />

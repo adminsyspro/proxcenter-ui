@@ -75,10 +75,10 @@ export default function DatacentersSection() {
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
-        <Stack direction="row" alignItems="center" spacing={1}>
+      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+        <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
           <i className="ri-building-line" />
-          <Typography variant="subtitle1" fontWeight={600}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
             {t('settings.green.dc.sectionTitle')}
           </Typography>
         </Stack>
@@ -92,16 +92,16 @@ export default function DatacentersSection() {
         </Button>
       </Stack>
 
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1.5 }}>
         {t('settings.green.dc.sectionHint')}
       </Typography>
 
       {error && <Alert severity="error" sx={{ mb: 1 }} onClose={() => setError(null)}>{error}</Alert>}
 
       {loading ? (
-        <Typography variant="caption" color="text.secondary">…</Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>…</Typography>
       ) : rows.length === 0 ? (
-        <Typography variant="caption" color="text.secondary">{t('settings.green.dc.empty')}</Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('settings.green.dc.empty')}</Typography>
       ) : (
         <TableContainer>
           <Table size="small">
@@ -122,10 +122,10 @@ export default function DatacentersSection() {
               {rows.map(r => (
                 <TableRow key={r.id} hover>
                   <TableCell>
-                    <Typography variant="body2" fontWeight={500}>{r.name}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 500 }}>{r.name}</Typography>
                   </TableCell>
                   <TableCell>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                       {r.locationLabel || (r.country ? r.country : '—')}
                     </Typography>
                   </TableCell>
@@ -133,8 +133,8 @@ export default function DatacentersSection() {
                     <Tooltip title={r.comment || ''} placement="top" disableHoverListener={!r.comment}>
                       <Typography
                         variant="caption"
-                        color="text.secondary"
                         sx={{
+                          color: 'text.secondary',
                           display: '-webkit-box',
                           WebkitBoxOrient: 'vertical',
                           WebkitLineClamp: 2,
@@ -187,7 +187,7 @@ export default function DatacentersSection() {
                     )}
                   </TableCell>
                   <TableCell align="right">
-                    <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                    <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
                       <Tooltip title={t('common.edit')}>
                         <IconButton size="small" onClick={() => { setEditing(r); setDialogOpen(true) }}>
                           <i className="ri-edit-line" style={{ fontSize: 16 }} />

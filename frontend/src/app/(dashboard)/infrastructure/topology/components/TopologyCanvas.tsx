@@ -104,10 +104,10 @@ export default function TopologyCanvas({ nodes, edges, isLoading, onNodeSelect }
         }}
       >
         <i className='ri-mind-map' style={{ fontSize: 48, opacity: 0.3 }} />
-        <Typography variant='h6' color='text.secondary'>
+        <Typography variant='h6' sx={{ color: 'text.secondary' }}>
           {t('noData')}
         </Typography>
-        <Typography variant='body2' color='text.secondary'>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>
           {t('noDataDesc')}
         </Typography>
       </Box>

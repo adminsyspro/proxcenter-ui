@@ -237,7 +237,7 @@ export default function BackupSchedulePicker({ value, onChange, disabled = false
           value={time}
           onChange={(e) => { setTime(e.target.value); emit({ time: e.target.value }) }}
           disabled={disabled}
-          InputLabelProps={{ shrink: true }}
+          slotProps={{ inputLabel: { shrink: true } }}
         />
       </Box>
 
@@ -274,7 +274,7 @@ export default function BackupSchedulePicker({ value, onChange, disabled = false
           fallback={1}
           min={1}
           max={31}
-          inputProps={{ min: 1, max: 31 }}
+          slotProps={{ htmlInput: { min: 1, max: 31 } }}
           disabled={disabled}
           sx={{ maxWidth: 200 }}
           helperText={t('backups.scheduleDayOfMonthHelp')}

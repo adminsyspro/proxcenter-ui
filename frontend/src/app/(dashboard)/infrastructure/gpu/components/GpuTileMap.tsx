@@ -70,7 +70,7 @@ export default function GpuTileMap({
   if (!grouped.length) return null
 
   const head = (label: string, align: 'left' | 'right' = 'left') => (
-    <Typography variant='caption' color='text.secondary' sx={{ fontWeight: 600, textAlign: align }} noWrap>
+    <Typography variant='caption' sx={{ color: 'text.secondary', fontWeight: 600, textAlign: align }} noWrap>
       {label}
     </Typography>
   )
@@ -123,14 +123,14 @@ function GroupTitle({ cluster, node, online }: { cluster: string; node: string; 
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.5, py: 0.75, bgcolor: 'action.hover' }}>
       <i className='ri-server-line' style={{ fontSize: '0.9rem', opacity: 0.7 }} aria-hidden />
-      <Typography variant='caption' color='text.secondary' sx={{ fontWeight: 600 }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', fontWeight: 600 }}>
         {cluster}
       </Typography>
-      <Typography variant='caption' color='text.disabled'>
+      <Typography variant='caption' sx={{ color: 'text.disabled' }}>
         ·
       </Typography>
       <NodeGlyph online={online} dark={theme.palette.mode === 'dark'} dotBorder={theme.palette.background.paper} />
-      <Typography variant='caption' color='text.secondary' sx={{ fontWeight: 600 }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', fontWeight: 600 }}>
         {node}
       </Typography>
     </Box>
@@ -183,8 +183,8 @@ function Bar({
       </Box>
       <Typography
         variant='caption'
-        color={level === 'error' ? 'error.main' : level === 'warning' ? 'warning.main' : 'text.primary'}
         sx={{
+          color: level === 'error' ? 'error.main' : level === 'warning' ? 'warning.main' : 'text.primary',
           width: 76,
           textAlign: 'right',
           fontWeight: 600,
@@ -315,7 +315,7 @@ function GpuCard({
       </Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
         <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: dot, flexShrink: 0 }} />
-        <Typography variant='caption' color='text.secondary' noWrap>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }} noWrap>
           {t(`status.${status}`)}
         </Typography>
       </Box>
@@ -328,7 +328,7 @@ function GpuCard({
             {device.vgpu && <i className='ri-stack-line' style={{ fontSize: '0.9286rem', opacity: 0.8 }} aria-hidden />}
           </Box>
         )}
-        <Typography variant='body2' noWrap color={holder ? 'text.primary' : 'text.secondary'} sx={{ minWidth: 0 }}>
+        <Typography variant='body2' noWrap sx={{ color: holder ? 'text.primary' : 'text.secondary', minWidth: 0 }}>
           {holder ?? t('tiles.noVm')}
         </Typography>
       </Box>
@@ -359,9 +359,8 @@ function GpuCard({
       />
       <Typography
         variant='caption'
-        color='text.secondary'
         noWrap
-        sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
+        sx={{ color: 'text.secondary', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
       >
         {reading ? `${Math.round(reading.power)} / ${Math.round(reading.power_limit)} W` : t('tiles.notMeasured')}
       </Typography>

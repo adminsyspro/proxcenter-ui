@@ -76,7 +76,7 @@ export default function ComplianceTargetSelect({ targets, value, onChange }: {
           {...params}
           label={t('selectConnection')}
           size="small"
-          slotProps={{ input: { ...params.InputProps, startAdornment: value ? <TargetIcon kind={value.kind} /> : null } }}
+          slotProps={{ ...params.slotProps, input: { ...params.slotProps.input, startAdornment: value ? <TargetIcon kind={value.kind} /> : null } }}
         />
       )}
       sx={{ minWidth: 280 }}

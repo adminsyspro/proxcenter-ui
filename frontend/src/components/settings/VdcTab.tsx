@@ -403,16 +403,20 @@ export default function VdcTab() {
   const [providerBridges, setProviderBridges] = useState<Array<{ iface: string; nodes: string[]; type: string }>>([])
   const [selectedSharedBridges, setSelectedSharedBridges] = useState<Map<string, string>>(new Map())
 
+  // React keys of the editable rows below: they have no id until saved.
+  const lastRowId = useRef(0)
+  const nextRowId = () => ++lastRowId.current
+
   // VLAN pools (tenant-VLANs, #646): provider-dedicated ranges of VLAN IDs
   // on a bridge, which the tenant can later carve VLAN networks out of.
-  const [vlanPools, setVlanPools] = useState<Array<{ bridge: string; rangeStart: string; rangeEnd: string }>>([])
+  const [vlanPools, setVlanPools] = useState<Array<{ rowId: number; bridge: string; rangeStart: string; rangeEnd: string }>>([])
   const [poolBridges, setPoolBridges] = useState<Array<{ iface: string; vlanAware?: boolean }>>([])
 
   // Storage policy assignments (storage policies + QoS, P3): QoS-capped
   // storage policies the connection's provider defined, and the subset (with
   // a per-vDC quota override) this vDC is assigned.
   const [connPolicies, setConnPolicies] = useState<Array<{ id: string; name: string; storageId: string }>>([])
-  const [vdcPolicies, setVdcPolicies] = useState<Array<{ policyId: string; quotaGb: string }>>([])
+  const [vdcPolicies, setVdcPolicies] = useState<Array<{ rowId: number; policyId: string; quotaGb: string }>>([])
 
   // PBS bindings (inline in the edit dialog, below Nodes)
   const [pbsConnections, setPbsConnections] = useState<Array<{ id: string; name: string; fingerprint: string | null }>>([])
@@ -1068,11 +1072,11 @@ export default function VdcTab() {
     }
 
     setVlanPools((vdc.vlanPools ?? []).map((p: any) => ({
-      bridge: p.bridge, rangeStart: String(p.rangeStart), rangeEnd: String(p.rangeEnd),
+      rowId: nextRowId(), bridge: p.bridge, rangeStart: String(p.rangeStart), rangeEnd: String(p.rangeEnd),
     })))
 
     setVdcPolicies((vdc.storagePolicies ?? []).map((sp: any) => ({
-      policyId: sp.policyId, quotaGb: sp.quotaMb != null ? String(Math.round(sp.quotaMb / 1024)) : '',
+      rowId: nextRowId(), policyId: sp.policyId, quotaGb: sp.quotaMb != null ? String(Math.round(sp.quotaMb / 1024)) : '',
     })))
 
     const cp = vdc.computePolicy
@@ -2495,7 +2499,7 @@ export default function VdcTab() {
                           <IconButton
                             size="small"
                             aria-label={t('vdc.vdcPolicyAdd')}
-                            onClick={() => setVdcPolicies((prev) => [...prev, { policyId: '', quotaGb: '' }])}
+                            onClick={() => { const rowId = nextRowId(); setVdcPolicies((prev) => [...prev, { rowId, policyId: '', quotaGb: '' }]) }}
                             disabled={connPolicies.length === 0 || vdcPolicies.length >= connPolicies.length}
                           >
                             <i className="ri-add-line" />
@@ -2516,7 +2520,7 @@ export default function VdcTab() {
                         const takenByOthers = new Set(vdcPolicies.filter((_, i) => i !== idx).map((p) => p.policyId))
                         const options = connPolicies.filter((p) => !takenByOthers.has(p.id) || p.id === sp.policyId)
                         return (
-                          <Stack key={idx} direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+                          <Stack key={sp.rowId} direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
                             <TextField
                               select size="small" sx={{ flex: 1, minWidth: 200 }}
                               label={t('vdc.storagePolicyName')}
@@ -3534,7 +3538,7 @@ export default function VdcTab() {
                           <IconButton
                             size="small"
                             aria-label={t('vdc.vlanPoolAdd')}
-                            onClick={() => setVlanPools((prev) => [...prev, { bridge: poolBridges[0]?.iface ?? '', rangeStart: '', rangeEnd: '' }])}
+                            onClick={() => { const rowId = nextRowId(); setVlanPools((prev) => [...prev, { rowId, bridge: poolBridges[0]?.iface ?? '', rangeStart: '', rangeEnd: '' }]) }}
                             disabled={poolBridges.length === 0}
                           >
                             <i className="ri-add-line" />
@@ -3548,7 +3552,7 @@ export default function VdcTab() {
                       {vlanPools.map((pool, idx) => {
                         const bridgeMeta = poolBridges.find((b) => b.iface === pool.bridge)
                         return (
-                          <Stack key={idx} direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+                          <Stack key={pool.rowId} direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
                             <TextField
                               select size="small" sx={{ flex: 1, minWidth: 160, ...SMALL_SELECT_SX }}
                               label={t('vdc.vlanPoolBridge')}

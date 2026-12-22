@@ -19,6 +19,8 @@ const statusColors: Record<string, 'success' | 'error' | 'warning' | 'info' | 'd
   pass: 'success', fail: 'error', warning: 'warning', accepted: 'info', skip: 'default',
 }
 
+const pointsColors: Record<string, string> = { pass: 'success.main', fail: 'error.main' }
+
 const categoryIcons: Record<string, string> = {
   cluster: 'ri-server-line', node: 'ri-computer-line', access: 'ri-shield-user-line',
   vm: 'ri-instance-line', os: 'ri-terminal-box-line', ssh: 'ri-key-2-line',
@@ -332,7 +334,7 @@ export default function ComplianceTab({ connectionId, node }: ComplianceTabProps
                         <TableCell align="right">
                           <Typography
                             variant="body2"
-                            sx={{ fontWeight: 600, fontSize: 13, color: check.status === 'pass' ? 'success.main' : check.status === 'fail' ? 'error.main' : 'text.secondary' }}
+                            sx={{ fontWeight: 600, fontSize: 13, color: pointsColors[check.status] ?? 'text.secondary' }}
                           >
                             {check.weightedEarned ?? check.earned}/{check.weightedMaxPoints ?? check.maxPoints}
                           </Typography>

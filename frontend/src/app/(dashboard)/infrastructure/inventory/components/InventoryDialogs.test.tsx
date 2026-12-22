@@ -1063,6 +1063,15 @@ describe('InventoryDialogs', () => {
     expect(screen.getByText('Upgrade Plan')).toBeInTheDocument()
   })
 
+  it('upgradeDialog: names the source hypervisor and shows its logo', () => {
+    const props = makeProps({ upgradeDialogOpen: true, esxiMigrateVm: { vmid: 'vm1', name: 'web', connId: 'nx1', connName: 'nx', hostType: 'nutanix' } })
+    renderWithProviders(<InventoryDialogs {...props} />)
+
+    expect(screen.getByText('Nutanix → Proxmox VE')).toBeInTheDocument()
+    const dialog = screen.getByText('Enterprise Plan Required').closest('[role="dialog"]') as HTMLElement
+    expect(dialog.querySelector('img')).toHaveAttribute('src', '/images/nutanix-logo.svg')
+  })
+
   // 15. confirmAction
   it('confirmAction dialog: shows title and message; OK button fires onConfirm', () => {
     const onConfirm = vi.fn().mockResolvedValue(undefined)

@@ -200,6 +200,27 @@ describe('VdcTab — create dialog (multi-vDC)', () => {
 
     expect(posted.vlanPools).toEqual([{ bridge: 'vmbr0', rangeStart: 100, rangeEnd: 199 }])
   })
+
+  it('keeps the field of the other range when one is removed above it', async () => {
+    const scope = await openCreateDialog()
+    await pickCluster(scope, 'frankfurt')
+    fireEvent.click(scope.getByRole('tab', { name: /network/i }))
+    await scope.findByText('VLAN pools')
+
+    const addBtn = scope.getByRole('button', { name: 'Add a range' })
+    await waitFor(() => expect(addBtn.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(addBtn)
+    fireEvent.click(addBtn)
+
+    const [first, second] = scope.getAllByLabelText('First VLAN ID')
+    fireEvent.change(first, { target: { value: '100' } })
+    fireEvent.change(second, { target: { value: '300' } })
+    const row = first.closest('.MuiStack-root') as HTMLElement
+    fireEvent.click(within(row).getByRole('button'))
+
+    expect(scope.getByLabelText('First VLAN ID')).toBe(second)
+    expect(second).toHaveValue(300)
+  })
 })
 
 describe('VdcTab: edit dialog storage policy assignments', () => {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { bulkBatchInventoryUrl, bulkBatchSourceLogo, OPEN_BULK_BATCH_EVENT, requestOpenBulkBatch, type OpenBulkBatchDetail } from './bulkBatchOpen'
+import { bulkBatchInventoryUrl, bulkBatchSourceLogo, OPEN_BULK_BATCH_EVENT, requestOpenBulkBatch, sourceHypervisorName, type OpenBulkBatchDetail } from './bulkBatchOpen'
 
 // The node project has no DOM: a minimal window with an EventTarget is enough.
 const g = globalThis as any
@@ -34,6 +34,12 @@ describe('bulkBatchOpen (roadmap#53)', () => {
   it('picks the source logo like the follow-up dialog', () => {
     expect(['xcpng', 'hyperv', 'nutanix', 'vcenter', 'vmware', null].map(bulkBatchSourceLogo)).toEqual([
       '/images/xcpng-logo.svg', '/images/hyperv-logo.svg', '/images/nutanix-logo.svg', '/images/esxi-logo.svg', '/images/esxi-logo.svg', '/images/esxi-logo.svg',
+    ])
+  })
+
+  it('names the source hypervisor, VMware when nothing more precise is known', () => {
+    expect(['nutanix', 'hyperv', 'xcpng', 'vcenter', 'vmware', null].map(sourceHypervisorName)).toEqual([
+      'Nutanix', 'Hyper-V', 'XCP-ng', 'vCenter', 'VMware', 'VMware',
     ])
   })
 })

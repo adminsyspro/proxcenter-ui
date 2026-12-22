@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { cleanup } from '@testing-library/react'
 import { renderWithProviders, screen } from '@/__tests__/setup/renderWithProviders'
+import { withWindowWidth } from '@/__tests__/setup/viewport'
 import VmsTable from '@/components/VmsTable'
 import { vmRowsFixture } from '@/__tests__/fixtures/vmRows'
 import type { DiskLatencyIndex } from '@/hooks/useDiskLatency'
@@ -56,6 +57,9 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
 })
+
+// Desktop: from `lg` up, short of the `xl` the trend columns wait for.
+withWindowWidth(1280)
 
 describe('VmsTable - disk bandwidth and IO pressure columns (#1011)', () => {
   it('shows the read and write bandwidth and the IO pressure of the guests the index knows', () => {

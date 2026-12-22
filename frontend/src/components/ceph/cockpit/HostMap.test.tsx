@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
-import { ThemeProvider, alpha, createTheme } from '@mui/material/styles'
+import { ThemeProvider, alpha, createTheme, hexToRgb } from '@mui/material/styles'
 import type { ComponentProps } from 'react'
 
 import en from '@/messages/en.json'
@@ -131,7 +131,7 @@ describe('HostMap', () => {
     const cell = screen.getAllByTestId('osd-cell').find(c => c.getAttribute('data-osd') === '3')!
 
     expect(cell).toHaveAttribute('data-down', 'true')
-    expect(cell.style.boxShadow).toContain(theme.palette.error.main)
+    expect(cell.style.boxShadow).toContain(hexToRgb(theme.palette.error.main))
     expect(screen.getByTestId('host-summary')).toHaveTextContent('1 down')
   })
 
@@ -227,7 +227,7 @@ describe('HostMap', () => {
     const gauge = getComputedStyle(upCard).backgroundImage
 
     expect(gauge).toContain('linear-gradient')
-    expect(gauge).toMatch(/transparent \d+(\.\d+)?%/)
+    expect(gauge).toMatch(/rgba\(0, 0, 0, 0\) \d+(\.\d+)?%/)
     expect(getComputedStyle(downCard).backgroundImage).not.toContain('linear-gradient')
   })
 
@@ -246,7 +246,7 @@ describe('HostMap', () => {
       const image = getComputedStyle(card).backgroundImage
 
       expect(image).toContain(themeTint)
-      expect(image).toContain('transparent 60%')
+      expect(image).toContain('rgba(0, 0, 0, 0) 60%')
       expect(image).not.toContain('repeating-linear-gradient')
       expect(card.querySelectorAll('circle')[1]).toHaveAttribute('stroke-width', '4')
     })
@@ -256,7 +256,7 @@ describe('HostMap', () => {
       const style = getComputedStyle(card)
 
       expect(style.backgroundImage).toContain(warningTint)
-      expect(style.backgroundImage).toContain('transparent 88%')
+      expect(style.backgroundImage).toContain('rgba(0, 0, 0, 0) 88%')
       expect(style.backgroundImage.match(/repeating-linear-gradient/g)).toHaveLength(1)
       expect(style.backgroundSize).toBe('88% 100%, 100% 100%')
       expect(card).toHaveTextContent('88%')
@@ -268,7 +268,7 @@ describe('HostMap', () => {
       const style = getComputedStyle(card)
 
       expect(style.backgroundImage).toContain(errorTint)
-      expect(style.backgroundImage).toContain('transparent 97%')
+      expect(style.backgroundImage).toContain('rgba(0, 0, 0, 0) 97%')
       expect(style.backgroundImage.match(/repeating-linear-gradient/g)).toHaveLength(2)
       expect(style.backgroundSize).toBe('97% 100%, 97% 100%, 100% 100%')
       expect(card).toHaveTextContent('97%')

@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { cleanup } from '@testing-library/react'
 import { renderWithProviders } from '@/__tests__/setup/renderWithProviders'
+import { withWindowWidth } from '@/__tests__/setup/viewport'
 import VmsTable, { guestDiskBytes, type VmRow } from '@/components/VmsTable'
 
 vi.mock('@/contexts/TenantContext', () => ({
@@ -46,6 +47,9 @@ function diskCell(container: HTMLElement, vmid: number): string {
 
   return (cell?.textContent || '').trim()
 }
+
+// Desktop: from `lg` up, short of the `xl` the trend columns wait for.
+withWindowWidth(1280)
 
 describe('guestDiskBytes (#938)', () => {
   it('takes the sum of every disk over the boot disk', () => {

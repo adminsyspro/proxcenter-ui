@@ -191,8 +191,8 @@ export default function EncryptionCard() {
           </Line>
 
           <Stack direction='row' spacing={1} sx={{ pt: 1 }}>
-            <Button variant='outlined' size='small' disabled={Boolean(inProgress)} onClick={() => setDialog('rotate')}>{t('rotate')}</Button>
-            {!status.recoveryKey && <Button variant='outlined' size='small' onClick={() => void createRecovery()}>{t('recoveryCreate')}</Button>}
+            <Button variant='outlined' disabled={Boolean(inProgress)} onClick={() => setDialog('rotate')}>{t('rotate')}</Button>
+            {!status.recoveryKey && <Button variant='outlined' onClick={() => void createRecovery()}>{t('recoveryCreate')}</Button>}
           </Stack>
         </Stack>
       </CardContent>

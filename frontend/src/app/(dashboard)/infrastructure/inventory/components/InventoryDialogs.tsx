@@ -82,6 +82,7 @@ import { effectiveMigrationLimits } from '@/lib/migration/migration-limits'
 import { BULK_MIG_CONCURRENCY_MIN, bulkTargetNodes, bulkTempBytesRequired, bulkVmDiskBytes, clampBulkConcurrency } from '../bulkMigrationConfig'
 import { countExtVmPower, isSourcePaused, isSourcePoweredOn } from '../extVmList'
 import { bulkBatchFromPayload, bulkJobRowTone, bulkJobsAwaitingCutover, bulkJobsWithSyncInterval, bulkRowsFromBatch, countBulkJobs, fetchBulkBatch, isTerminalJobStatus, orderBulkJobs, type BulkMigBatch, type BulkMigJobRow } from '../bulkJobList'
+import { bulkBatchSourceLogo, sourceHypervisorName } from '@/lib/migration/bulkBatchOpen'
 import { pageOf } from '@/lib/paging'
 import { STICKY_PAGER_SX } from '@/components/ui/PagedRows'
 import { isNodeActionDrainOver, nodeActionDrainConfig, nodeActionDrainProgress, nodeActionDrainReason, nodeActionDrainRemaining, type NodeActionDrain } from '@/lib/tasks/nodeActionDrain'
@@ -6376,12 +6377,12 @@ return
           </Typography>
           <Box sx={{ p: 2, borderRadius: 2, bgcolor: 'action.hover', display: 'flex', alignItems: 'center', gap: 2 }}>
             <Box sx={{ display: 'flex', gap: 1.5 }}>
-              <img src={esxiMigrateVm?.hostType === 'nutanix' ? '/images/nutanix-logo.svg' : esxiMigrateVm?.hostType === 'hyperv' ? '/images/hyperv-logo.svg' : esxiMigrateVm?.hostType === 'xcpng' ? '/images/xcpng-logo.svg' : '/images/esxi-logo.svg'} alt="" width={24} height={24} />
+              <img src={bulkBatchSourceLogo(esxiMigrateVm?.hostType)} alt="" width={24} height={24} />
               <i className="ri-arrow-right-line" style={{ fontSize: 20, opacity: 0.4 }} />
               <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={24} height={24} />
             </Box>
             <Box>
-              <Typography variant="body2" sx={{ fontWeight: 700 }}>{esxiMigrateVm?.hostType === 'nutanix' ? 'Nutanix' : esxiMigrateVm?.hostType === 'hyperv' ? 'Hyper-V' : esxiMigrateVm?.hostType === 'xcpng' ? 'XCP-ng' : esxiMigrateVm?.hostType === 'vcenter' ? 'vCenter' : 'VMware'} → Proxmox VE</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>{sourceHypervisorName(esxiMigrateVm?.hostType)} → Proxmox VE</Typography>
               <Typography variant="caption" sx={{ opacity: 0.6 }}>Enterprise / Enterprise+</Typography>
             </Box>
           </Box>

@@ -148,6 +148,12 @@ export function shortModel(
 
 type Level = 'normal' | 'warning' | 'error'
 
+const LEVEL_COLORS: Record<Level, string> = {
+  normal: 'text.primary',
+  warning: 'warning.main',
+  error: 'error.main',
+}
+
 /** Under 20 points from the threshold: normal; then warning; at or past it: error. */
 export function barLevel(pct: number, threshold: number): Level {
   if (pct >= threshold) return 'error'
@@ -184,7 +190,7 @@ function Bar({
       <Typography
         variant='caption'
         sx={{
-          color: level === 'error' ? 'error.main' : level === 'warning' ? 'warning.main' : 'text.primary',
+          color: LEVEL_COLORS[level],
           width: 76,
           textAlign: 'right',
           fontWeight: 600,

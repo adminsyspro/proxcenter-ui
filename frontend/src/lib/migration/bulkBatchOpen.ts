@@ -35,3 +35,12 @@ export function bulkBatchSourceLogo(sourceType: string | null | undefined): stri
   if (sourceType === 'xcpng') return '/images/xcpng-logo.svg'
   return '/images/esxi-logo.svg'
 }
+
+/** Product name of a source hypervisor. */
+export function sourceHypervisorName(sourceType: string | null | undefined): string {
+  if (sourceType === 'nutanix') return 'Nutanix'
+  if (sourceType === 'hyperv') return 'Hyper-V'
+  if (sourceType === 'xcpng') return 'XCP-ng'
+  if (sourceType === 'vcenter') return 'vCenter'
+  return 'VMware'
+}

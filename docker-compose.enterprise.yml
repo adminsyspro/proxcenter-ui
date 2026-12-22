@@ -106,6 +106,9 @@ services:
     volumes:
       - proxcenter_data:/app/data
       - orchestrator_data:/app/orchestrator_data:ro
+      # Key file of PROXCENTER_KEK_PROVIDER=file (roadmap#311), kept in
+      # /opt/proxcenter/secrets (root:65533, 0750): PROXCENTER_KEK_FILE=/run/proxcenter/kek.key
+      - ./secrets:/run/proxcenter:ro
     # secrets:
     #   - app_secret
     #   - nextauth_secret
@@ -224,6 +227,9 @@ services:
       - orchestrator_data:/app/data
       - proxcenter_data:/app/shared_data:ro
       - ./config/orchestrator.yaml:/app/config.yaml:ro
+      # Key file of PROXCENTER_KEK_PROVIDER=file (roadmap#311), kept in
+      # /opt/proxcenter/secrets (root:65533, 0750): PROXCENTER_KEK_FILE=/run/proxcenter/kek.key
+      - ./secrets:/run/proxcenter:ro
     # secrets:
     #   - app_secret
     #   - license_key

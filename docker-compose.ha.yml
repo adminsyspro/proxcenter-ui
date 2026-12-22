@@ -148,6 +148,9 @@ services:
       # the volume stays mounted so a converted node 1 keeps serving them.
       - proxcenter_data:/app/data
       - ./config/ha/tls:/app/ha-tls:ro
+      # Key file of PROXCENTER_KEK_PROVIDER=file (roadmap#311), kept in
+      # /opt/proxcenter/secrets (root:65533, 0750): PROXCENTER_KEK_FILE=/run/proxcenter/kek.key
+      - ./secrets:/run/proxcenter:ro
     environment:
       # Application role (not the superuser), TLS verified against the
       # cluster CA. POSTGRES_PASSWORD never reaches this container.
@@ -248,6 +251,9 @@ services:
       - orchestrator_data:/app/data
       - proxcenter_data:/app/shared_data:ro
       - ./config/ha/tls:/app/ha-tls:ro
+      # Key file of PROXCENTER_KEK_PROVIDER=file (roadmap#311), kept in
+      # /opt/proxcenter/secrets (root:65533, 0750): PROXCENTER_KEK_FILE=/run/proxcenter/kek.key
+      - ./secrets:/run/proxcenter:ro
     environment:
       # Application role over TLS verified against the cluster CA.
       PROXCENTER_DATABASE_DSN: postgresql://${APP_DB_USER}:${APP_DB_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB:-proxcenter}?sslmode=verify-ca&sslrootcert=/app/ha-tls/ca.crt

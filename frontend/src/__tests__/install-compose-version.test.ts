@@ -58,3 +58,18 @@ it('every installer checks before it fetches or writes a compose file', () => {
   expect(functionBody(community, 'main')).toMatch(/install_docker\n\s+require_compose_2_24/)
   expect(functionBody(airgap, 'require_docker')).toContain('require_compose_2_24')
 })
+
+// Found in the lab test of roadmap#311: a key file mounted through
+// docker-compose.override.yml is dropped by every `docker compose -f` run (the
+// HA cluster and the update command the installers print), and the keys are
+// then unavailable. Each service that reads kek.env mounts /opt/proxcenter/secrets
+// itself, read-only, at /run/proxcenter.
+describe.each(['docker-compose.community.yml', 'docker-compose.enterprise.yml', 'docker-compose.ha.yml'])('%s', file => {
+  it('mounts the key file folder read-only in every service that reads kek.env', async () => {
+    const { parse } = await import('yaml')
+    const services = (parse(readFileSync(join(ROOT, file), 'utf8')) as { services: Record<string, { env_file?: { path: string }[]; volumes?: string[] }> }).services
+    const readers = Object.entries(services).filter(([, s]) => s.env_file?.some(e => e.path === './kek.env'))
+    expect(readers.length).toBeGreaterThan(0)
+    for (const [name, s] of readers) expect(s.volumes, name).toContain('./secrets:/run/proxcenter:ro')
+  })
+})

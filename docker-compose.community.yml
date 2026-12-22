@@ -95,6 +95,9 @@ services:
       # - NEXTAUTH_SECRET_FILE=/run/secrets/nextauth_secret
     volumes:
       - proxcenter_data:/app/data
+      # Key file of PROXCENTER_KEK_PROVIDER=file (roadmap#311), kept in
+      # /opt/proxcenter/secrets (root:65533, 0750): PROXCENTER_KEK_FILE=/run/proxcenter/kek.key
+      - ./secrets:/run/proxcenter:ro
     # secrets:
     #   - app_secret
     #   - nextauth_secret

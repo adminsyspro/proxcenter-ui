@@ -46,7 +46,7 @@
     "@fontsource/poppins": "^5.3.1",
     "@fontsource/rajdhani": "^5.3.1",
     "@fontsource/source-sans-3": "^5.3.2",
-    "@kubernetes/client-node": "1.4.0",
+    "@kubernetes/client-node": "2.0.3",
     "@mui/lab": "7.0.1-beta.25",
     "@mui/material": "7.3.9",
     "@mui/material-nextjs": "9.6.0",

@@ -1,40 +1,47 @@
-// AGENT INJECTION SEAM (Task 6):
+// TRANSPORT INJECTION SEAMS:
 //
-// @kubernetes/client-node@1.4.0 builds a fresh https.Agent on every request via
-// KubeConfig.createAgent(cluster, agentOptions), called inside
-// applySecurityAuthentication. That method then does:
-//   context.setAgent(this.createAgent(cluster, agentOptions))
-// and IsomorphicFetchHttpLibrary.send() passes request.getAgent() straight to
-// node-fetch as the `agent` option.
+// @kubernetes/client-node 2.x asks the KubeConfig for its transport on every
+// request, through two private methods:
+//   - createDispatcher(cluster, options), called by applySecurityAuthentication,
+//     gives the undici Dispatcher of everything sent with `fetch` (generated
+//     API clients, KubernetesObjectApi, Metrics, Watch, Log, Health);
+//   - createAgent(cluster, options), called by applyToHTTPSOptions, gives the
+//     https.Agent of everything sent with `https` or `ws` (serviceProxy.ts,
+//     nodeProbe.ts, the library's exec, attach and port-forward).
 //
-// We inject the guarded transport by monkey-patching createAgent on the
-// KubeConfig instance immediately after construction. Our overridden createAgent
-// ignores the vanilla agentOptions (TLS creds are already baked into the guarded
-// agent via buildGuardedTransport) and returns the pre-built guarded agent every
-// time. This means every request the API client makes goes through our agent,
-// which carries both the SSRF-blocking lookup/createConnection hooks AND the
+// We override both on the KubeConfig instance, right after construction: the
+// options they are given are ignored (TLS creds are already baked into the
+// guarded transports, see ssrf.ts) and the pre-built guarded transport comes
+// back every time. So every request carries both the SSRF guard AND the
 // cluster TLS options (ca/cert/key/rejectUnauthorized/servername).
+//
+// An override of a method the library no longer calls is silent, and a request
+// without a dispatcher goes out unguarded through the process-wide one. So the
+// two public entry points are wrapped too: a request that was not handed our
+// own transport is refused before it leaves (injectGuardedTransports).
 //
 // ENCODING: KubeConfig.bufferFromFileOrString decodes caData/certData/keyData as
 // BASE64, so anything fed via loadFromOptions must be base64-encoded PEM, not raw
 // PEM. We only use caData/certData/keyData for KubeConfig user/cluster objects;
-// buildGuardedTransport receives raw PEM directly (no base64).
+// the guarded transports receive raw PEM directly (no base64).
 //
 // CACHE: keyed "clusterId:credentialVersion", bounded to MAX_CACHE_SIZE entries,
 // TTL of CACHE_TTL_MS. invalidateClusterClients(clusterId) removes every key
 // whose prefix is "clusterId:".
 //
 // IMPERSONATION (buildImpersonatingKubeClient): a client that acts as someone
-// else in the cluster is its own KubeConfig with its own agent, never the
-// cached one, and that agent stamps the Impersonate-* headers on each request
-// it is handed. The library cannot do it: it keeps headers in a plain object
-// and node-fetch joins an array with commas, while Kubernetes reads one
-// Impersonate-Group line per group.
+// else in the cluster is its own KubeConfig with its own transports, never the
+// cached one, and those transports stamp the Impersonate-* headers on each
+// request they are handed. The library cannot do it: `fetch` joins the values
+// of a header with commas, while Kubernetes reads one Impersonate-Group line
+// per group.
 
+import type { Agent as HttpsAgent } from 'node:https'
 import type { ClientRequest } from 'node:http'
+import type { Dispatcher } from 'undici'
 import { KubeConfig, CoreV1Api } from '@kubernetes/client-node'
 import { stringify as stringifyYaml } from 'yaml'
-import { validateServerUrl, buildGuardedTransport, type GuardedTransportOptions } from './ssrf'
+import { validateServerUrl, buildGuardedDispatcher, buildGuardedTransport, type GuardedTransportOptions } from './ssrf'
 import type { SanitizedCredential } from '../types'
 
 type ApiConstructor<T> = new (...args: any[]) => T
@@ -122,12 +129,38 @@ function evictOldest(): void {
 // Public API
 // ---------------------------------------------------------------------------
 
-// hasAgentSeam: returns true when the KubeConfig instance exposes the private
-// createAgent method that we override to inject the guarded transport. Exported
-// so the unit test can simulate the seam being absent without constructing a
+// hasTransportSeams: returns true when the KubeConfig instance exposes the two
+// private methods that we override to inject the guarded transports. Exported
+// so the unit test can simulate a seam being absent without constructing a
 // full KubeConfig. Re-verify after any @kubernetes/client-node upgrade.
-export function hasAgentSeam(kc: unknown): boolean {
-  return typeof (kc as any).createAgent === 'function'
+export function hasTransportSeams(kc: unknown): boolean {
+  const k = kc as { createAgent?: unknown; createDispatcher?: unknown } | null
+  return typeof k?.createAgent === 'function' && typeof k.createDispatcher === 'function'
+}
+
+/** The two guarded transports of a cluster: what `https`/`ws` dials with, and what `fetch` does. */
+interface GuardedTransports { agent: HttpsAgent; dispatcher: Dispatcher }
+
+/**
+ * Hands the guarded transports to a KubeConfig, and refuses any request that
+ * would leave with another one. False when a seam is absent: nothing may then
+ * be sent with this KubeConfig.
+ */
+export function injectGuardedTransports(kc: KubeConfig, { agent, dispatcher }: GuardedTransports): boolean {
+  if (!hasTransportSeams(kc)) return false
+  Object.assign(kc, { createAgent: () => agent, createDispatcher: () => dispatcher })
+
+  const authenticate = kc.applySecurityAuthentication.bind(kc)
+  kc.applySecurityAuthentication = async context => {
+    await authenticate(context)
+    if (context.getDispatcher() !== dispatcher) throw new Error('SSRF guard: request without the guarded transport')
+  }
+  const applyHttps = kc.applyToHTTPSOptions.bind(kc)
+  kc.applyToHTTPSOptions = async opts => {
+    await applyHttps(opts)
+    if (opts.agent !== agent) throw new Error('SSRF guard: request without the guarded transport')
+  }
+  return true
 }
 
 export interface BuildKubeClientInput {
@@ -147,7 +180,7 @@ export interface BuildKubeClientResult {
   makeApiClient?: <T>(apiClass: ApiConstructor<T>) => T
   /** @deprecated use makeApiClient(CoreV1Api) - kept for back-compat */
   api?: CoreV1Api
-  /** The guarded KubeConfig instance (agent already injected). Pass to Metrics. */
+  /** The guarded KubeConfig instance (transports already injected). Pass to Metrics. */
   kc?: KubeConfig
 }
 
@@ -196,11 +229,11 @@ export function buildKubeClient(
 
 /**
  * The guarded KubeConfig of a cluster and its API factory, built anew (steps 3
- * to 6). `onAgent` gets the agent before anything uses it, and refuses the
- * client by returning a reason.
+ * to 6). `wrap` gets the transports before anything uses them and gives back
+ * those to use, or refuses the client by returning a reason.
  */
-function guardedKubeConfig(input: BuildKubeClientInput, onAgent?: (agent: unknown) => string | null): BuildKubeClientResult {
-  // 3. Build guarded transport (raw PEM, not base64).
+function guardedKubeConfig(input: BuildKubeClientInput, wrap?: (transports: GuardedTransports) => GuardedTransports | string): BuildKubeClientResult {
+  // 3. Build guarded transports (raw PEM, not base64).
   let certPem: string | undefined
   let keyPem: string | undefined
   if (input.cred.type === 'client_cert') {
@@ -219,9 +252,12 @@ function guardedKubeConfig(input: BuildKubeClientInput, onAgent?: (agent: unknow
     // Only ever its own API server: a redirect it answers goes nowhere else.
     ...(pinOf(input.server) ? { pin: pinOf(input.server)! } : {}),
   }
-  const { agent } = buildGuardedTransport(transportOpts)
-  const refused = onAgent?.(agent)
-  if (refused) return { ok: false, error: refused }
+  const guarded: GuardedTransports = {
+    agent: buildGuardedTransport(transportOpts).agent as HttpsAgent,
+    dispatcher: buildGuardedDispatcher(transportOpts),
+  }
+  const transports = wrap ? wrap(guarded) : guarded
+  if (typeof transports === 'string') return { ok: false, error: transports }
 
   // 4. Build KubeConfig with in-memory credentials.
   //    caData/certData/keyData inside KubeConfig objects must be BASE64-encoded
@@ -252,18 +288,12 @@ function guardedKubeConfig(input: BuildKubeClientInput, onAgent?: (agent: unknow
     currentContext: 'proxcenter-ctx',
   })
 
-  // 5. Inject guarded agent: override createAgent so it always returns our
-  //    pre-built guarded agent rather than a new vanilla https.Agent.
-  //    This is the single seam where the agent flows into RequestContext via
-  //    applySecurityAuthentication -> context.setAgent(this.createAgent(...)).
-  //    Fail CLOSED if the seam is absent (e.g. after a library upgrade that
-  //    renames or removes the private method). Without this check the assignment
-  //    would be a no-op and the library would fall back to a vanilla https.Agent
-  //    with no SSRF hooks, silently bypassing the guard.
-  if (!hasAgentSeam(kc)) {
+  // 5. Inject the guarded transports. Fail CLOSED if a seam is absent (e.g.
+  //    after a library upgrade that renames or removes a private method): the
+  //    library would otherwise build its own transport, with no SSRF hooks.
+  if (!injectGuardedTransports(kc, transports)) {
     return { ok: false, error: 'k8s client transport seam unavailable' }
   }
-  ;(kc as any).createAgent = () => agent
 
   // 6. Build a factory so any API class shares the guarded KubeConfig.
   const makeApiClient = <T>(apiClass: ApiConstructor<T>): T =>
@@ -286,8 +316,9 @@ const plainHeaderValue = (v: unknown): v is string => typeof v === 'string' && /
  * each caller and never cached: the shared client of the cluster never
  * impersonates, and an impersonating one never serves somebody else.
  *
- * The headers are set where the request meets the agent (addRequest), the one
- * place every request of this KubeConfig goes through. A request whose
+ * The headers are set where a request meets its transport, the one place every
+ * request of this KubeConfig goes through: the dispatch of the undici
+ * dispatcher, and addRequest of the https agent. There, a request whose
  * headers were already sent makes setHeader throw: it fails, it never leaves
  * under ProxCenter's own name. Fails closed when the seam is absent.
  */
@@ -299,16 +330,29 @@ export function buildImpersonatingKubeClient(input: BuildKubeClientInput, as: Im
   }
   const user = as.user
   const groups = [...as.groups]
-  return guardedKubeConfig(input, agent => {
+  return guardedKubeConfig(input, ({ agent, dispatcher }) => {
     const addRequest = (agent as { addRequest?: unknown } | null)?.addRequest
     if (typeof addRequest !== 'function') return 'k8s client impersonation seam unavailable'
-    ;(agent as { addRequest: unknown }).addRequest = function impersonatedAddRequest(this: unknown, req: ClientRequest, ...rest: unknown[]) {
+    ;(agent as unknown as { addRequest: unknown }).addRequest = function impersonatedAddRequest(this: unknown, req: ClientRequest, ...rest: unknown[]) {
       req.setHeader('Impersonate-User', user)
       req.setHeader('Impersonate-Group', groups)
       return addRequest.call(this, req, ...rest)
     }
-    return null
+    const impersonate: Dispatcher.DispatcherComposeInterceptor = dispatch => (opts, handler) =>
+      dispatch({ ...opts, headers: impersonatedHeaders(opts.headers, user, groups) }, handler)
+    return { agent, dispatcher: dispatcher.compose(impersonate) }
   })
+}
+
+/**
+ * The headers `fetch` gives its dispatcher (a plain object) with the identity
+ * set over any Impersonate-* it already had. An array value leaves as one line
+ * per item. Any other shape throws: its Impersonate-* could not be told apart.
+ */
+function impersonatedHeaders(headers: Dispatcher.DispatchOptions['headers'], user: string, groups: string[]): Record<string, string | string[] | undefined> {
+  if (headers && (Array.isArray(headers) || Symbol.iterator in headers)) throw new Error('k8s impersonation: unexpected headers')
+  const own = Object.entries((headers ?? {}) as Record<string, string | string[] | undefined>).filter(([name]) => !/^impersonate-/i.test(name))
+  return { ...Object.fromEntries(own), 'Impersonate-User': user, 'Impersonate-Group': groups }
 }
 
 export function invalidateClusterClients(clusterId: string): void {

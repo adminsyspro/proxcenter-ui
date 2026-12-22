@@ -35,7 +35,7 @@ export function useWrittenGuestTags<R extends TaggedRow>(rows: R[], written: Wri
 }
 
 /** Tells the panel of the open guest that its tags were just written from somewhere else on the page. */
-export function useNewGuestTags(key: string | null, written: WrittenGuestTags = NONE, onTags: (tags: string[]) => void): void {
+export function useNewGuestTags(key: string | null, onTags: (tags: string[]) => void, written: WrittenGuestTags = NONE): void {
   const seen = useRef(written)
 
   useEffect(() => {

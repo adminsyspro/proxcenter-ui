@@ -105,7 +105,7 @@ import NetworkDetailPanel from './components/NetworkDetailPanel'
 import TenantVnetDetailPanel from './TenantVnetDetailPanel'
 import TagManager from './components/TagManager'
 import EntityTagManager from './components/EntityTagManager'
-import VmActions from './components/VmActions'
+import VmActions, { TemplateActions } from './components/VmActions'
 import NodeActions from './components/NodeActions'
 import NodeHostBadges from './components/NodeHostBadges'
 import WarmCutoverButton, { canRequestCutover, isAwaitingOperator } from './components/WarmCutoverButton'
@@ -336,7 +336,7 @@ export default function InventoryDetails({
 
   // Tags written from the selection bar while this guest is open (#1630).
   const openVm = selection?.type === 'vm' ? parseVmId(selection.id) : null
-  useNewGuestTags(openVm ? guestTagsKey(openVm.connId, openVm.vmid) : null, writtenVmTags, setLocalTags)
+  useNewGuestTags(openVm ? guestTagsKey(openVm.connId, openVm.vmid) : null, setLocalTags, writtenVmTags)
 
   // The per-host Ceph noout of the selected node (ui#1164): the header chip
   // while the flag is set, and the option of the exit-maintenance dialog.
@@ -3474,18 +3474,7 @@ return vm?.isCluster ?? false
                       </IconButton>
                     </MuiTooltip>
                     {data.isTemplate ? (
-                      <>
-                        <MuiTooltip title={t('hardware.clone')}>
-                          <IconButton size="small" onClick={onClone} sx={{ bgcolor: 'action.hover', '&:hover': { bgcolor: 'action.selected' } }}>
-                            <i className="ri-file-copy-line" style={{ fontSize: 18 }} />
-                          </IconButton>
-                        </MuiTooltip>
-                        <MuiTooltip title={t('common.delete')}>
-                          <IconButton size="small" onClick={onDelete} color="error" sx={{ bgcolor: 'action.hover', '&:hover': { bgcolor: 'error.main', color: 'white' } }}>
-                            <i className="ri-delete-bin-line" style={{ fontSize: 18 }} />
-                          </IconButton>
-                        </MuiTooltip>
-                      </>
+                      <TemplateActions onClone={onClone} onDelete={onDelete} />
                     ) : (
                       <VmActions
                         disabled={actionBusy || unlocking}

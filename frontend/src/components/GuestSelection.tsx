@@ -355,6 +355,33 @@ function GuestTagsButton({ iconOnly, onClick }: Readonly<{ iconOnly: boolean; on
   )
 }
 
+/** The "Migrate selection" button, greyed with its reason when the selection cannot move. */
+function GuestMigrateButton({ iconOnly, blockedHelp, onClick }: Readonly<{ iconOnly: boolean; blockedHelp?: string; onClick: () => void }>) {
+  const t = useTranslations()
+  const label = t('hostDrain.migrateSelection')
+  const blocked = blockedHelp !== undefined
+
+  if (iconOnly) return <BarIcon icon="ri-arrow-left-right-line" label={label} help={blockedHelp} disabled={blocked} onClick={onClick} testId="vm-selection-migrate" />
+
+  return (
+    <Tooltip title={blockedHelp ?? ''}>
+      <span>
+        <Button
+          size="small"
+          variant="contained"
+          startIcon={<i className="ri-arrow-left-right-line" style={{ fontSize: 16 }} />}
+          onClick={onClick}
+          disabled={blocked}
+          data-testid="vm-selection-migrate"
+          sx={{ textTransform: 'none' }}
+        >
+          {label}
+        </Button>
+      </span>
+    </Tooltip>
+  )
+}
+
 function tagTargets(vms: SelectableVm[]): BulkTagsTarget[] {
   return vms
     .filter(vm => vm.node && vm.type)
@@ -364,14 +391,14 @@ function tagTargets(vms: SelectableVm[]): BulkTagsTarget[] {
 // `inline` puts the count and the buttons in a header row next to its other
 // actions; otherwise they make a bar of their own above the tables. `compact`
 // fits a narrow pane (the inventory tree): no cluster chip, icons alone.
-export function GuestSelectionBar({ selection, sticky = false, inline = false, compact = false, onTagsWritten }: {
+export function GuestSelectionBar({ selection, sticky = false, inline = false, compact = false, onTagsWritten }: Readonly<{
   selection: GuestSelection
   sticky?: boolean
   inline?: boolean
   compact?: boolean
   /** The tags each guest ends with after a tag change, for the lists on screen. */
   onTagsWritten?: GuestTagsWritten
-}) {
+}>) {
   const t = useTranslations()
   const { isEnterprise } = useLicense()
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -399,33 +426,7 @@ export function GuestSelectionBar({ selection, sticky = false, inline = false, c
       )}
       <GuestPowerButton vms={selectedVms} power={selection.power ?? NO_POWER} iconOnly={compact} />
       {selection.canTag && <GuestTagsButton iconOnly={compact} onClick={() => setTagging(tagTargets(selectedVms))} />}
-      {compact && selection.migrateAllowed !== false && (
-        <BarIcon
-          icon="ri-arrow-left-right-line"
-          label={t('hostDrain.migrateSelection')}
-          help={migrateBlocked ? migrateHelp : undefined}
-          disabled={migrateBlocked}
-          onClick={() => setDialogOpen(true)}
-          testId="vm-selection-migrate"
-        />
-      )}
-      {!compact && selection.migrateAllowed !== false && (
-        <Tooltip title={migrateBlocked ? migrateHelp : ''}>
-          <span>
-            <Button
-              size="small"
-              variant="contained"
-              startIcon={<i className="ri-arrow-left-right-line" style={{ fontSize: 16 }} />}
-              onClick={() => setDialogOpen(true)}
-              disabled={migrateBlocked}
-              data-testid="vm-selection-migrate"
-              sx={{ textTransform: 'none' }}
-            >
-              {t('hostDrain.migrateSelection')}
-            </Button>
-          </span>
-        </Tooltip>
-      )}
+      {selection.migrateAllowed !== false && <GuestMigrateButton iconOnly={compact} blockedHelp={migrateBlocked ? migrateHelp : undefined} onClick={() => setDialogOpen(true)} />}
     </>
   )
 

@@ -1,6 +1,7 @@
 'use client'
 
 import React from 'react'
+import { useGuestActionRights } from '@/hooks/useGuestActionRights'
 import { paletteColor } from '@/utils/paletteColor'
 import { useTranslations } from 'next-intl'
 
@@ -63,6 +64,7 @@ function VmActions({
   onUnlock?: () => void
 }) {
   const t = useTranslations()
+  const can = useGuestActionRights()
   const isRunning = vmStatus === 'running'
 
   return (
@@ -73,7 +75,7 @@ function VmActions({
           <IconButton
             size="small"
             onClick={onStart}
-            disabled={disabled || isRunning}
+            disabled={disabled || isRunning || !can(vmStatus === 'paused' ? 'resume' : 'start')}
             sx={{ color: '#2e7d32', '&:hover': { bgcolor: 'rgba(46,125,50,0.12)' } }}
           >
             <PlayArrowIcon fontSize="small" />
@@ -87,7 +89,7 @@ function VmActions({
           <IconButton
             size="small"
             onClick={onShutdown}
-            disabled={disabled || !isRunning}
+            disabled={disabled || !isRunning || !can('shutdown')}
             sx={{ color: '#f59e0b', '&:hover': { bgcolor: 'rgba(245,158,11,0.12)' } }}
           >
             <PowerSettingsNewIcon fontSize="small" />
@@ -101,7 +103,7 @@ function VmActions({
           <IconButton
             size="small"
             onClick={onStop}
-            disabled={disabled || !isRunning}
+            disabled={disabled || !isRunning || !can('stop')}
             sx={{ color: '#c62828', '&:hover': { bgcolor: 'rgba(198,40,40,0.12)' } }}
           >
             <StopIcon fontSize="small" />
@@ -115,7 +117,7 @@ function VmActions({
           <IconButton
             size="small"
             onClick={onPause}
-            disabled={disabled || !isRunning}
+            disabled={disabled || !isRunning || !can('suspend')}
             sx={{ color: '#1976d2', '&:hover': { bgcolor: 'rgba(25,118,210,0.12)' } }}
           >
             <PauseIcon fontSize="small" />
@@ -132,7 +134,7 @@ function VmActions({
             <IconButton
               size="small"
               onClick={onMigrate}
-              disabled={disabled}
+              disabled={disabled || !can('migrate')}
               sx={{ color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' } }}
             >
               <MoveUpIcon fontSize="small" />
@@ -163,7 +165,7 @@ function VmActions({
           <IconButton
             size="small"
             onClick={onClone}
-            disabled={disabled}
+            disabled={disabled || !can('clone')}
             sx={{ color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' } }}
           >
             <ContentCopyIcon fontSize="small" />
@@ -177,7 +179,7 @@ function VmActions({
           <IconButton
             size="small"
             onClick={onConvertTemplate}
-            disabled={disabled || isRunning}
+            disabled={disabled || isRunning || !can('template')}
             sx={{ color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' } }}
           >
             <DescriptionIcon fontSize="small" />
@@ -193,7 +195,7 @@ function VmActions({
           <IconButton
             size="small"
             onClick={onDelete}
-            disabled={disabled || isRunning}
+            disabled={disabled || isRunning || !can('delete')}
             sx={{ 
               color: isRunning ? 'text.disabled' : 'error.main', 
               '&:hover': { bgcolor: 'rgba(244,67,54,0.12)' } 
@@ -213,7 +215,7 @@ function VmActions({
               <IconButton
                 size="small"
                 onClick={onUnlock}
-                disabled={disabled}
+                disabled={disabled || !can('unlock')}
                 sx={{ 
                   color: '#f59e0b',
                   '&:hover': { bgcolor: 'rgba(245,158,11,0.12)' } 
@@ -229,5 +231,29 @@ function VmActions({
   )
 }
 
+/** The same place for a template: it can only be cloned or deleted. */
+export function TemplateActions({ onClone, onDelete }: Readonly<{ onClone: () => void; onDelete: () => void }>) {
+  const t = useTranslations()
+  const can = useGuestActionRights()
+
+  return (
+    <>
+      <MuiTooltip title={t('hardware.clone')}>
+        <span>
+          <IconButton size="small" onClick={onClone} disabled={!can('clone')} sx={{ bgcolor: 'action.hover', '&:hover': { bgcolor: 'action.selected' } }}>
+            <i className="ri-file-copy-line" style={{ fontSize: 18 }} />
+          </IconButton>
+        </span>
+      </MuiTooltip>
+      <MuiTooltip title={t('common.delete')}>
+        <span>
+          <IconButton size="small" onClick={onDelete} disabled={!can('delete')} color="error" sx={{ bgcolor: 'action.hover', '&:hover': { bgcolor: 'error.main', color: 'white' } }}>
+            <i className="ri-delete-bin-line" style={{ fontSize: 18 }} />
+          </IconButton>
+        </span>
+      </MuiTooltip>
+    </>
+  )
+}
 
 export default VmActions

@@ -22,6 +22,14 @@ import { vmRowsFixture } from '@/__tests__/fixtures/vmRows'
 // Context mocks
 // ------------------------------------------------------------------ //
 
+// The rights of the user: all of them unless a test narrows the list.
+const rbac = vi.hoisted(() => ({ rights: null as string[] | null }))
+vi.mock('@/contexts/RBACContext', () => {
+  const hasPermission = (p: string) => rbac.rights === null || rbac.rights.includes(p)
+
+  return { useRBAC: () => ({ hasPermission }) }
+})
+
 // TenantContext: VmsTable reads { loading, isFullClusterView }
 vi.mock('@/contexts/TenantContext', () => ({
   useTenant: () => ({ loading: false, isFullClusterView: true }),
@@ -49,6 +57,7 @@ vi.mock('@/contexts/TagColorContext', () => ({
 // Cleanup after each test to avoid DOM accumulation
 // ------------------------------------------------------------------ //
 afterEach(() => {
+  rbac.rights = null
   cleanup()
 })
 
@@ -723,5 +732,60 @@ describe('VmsTable - selection for Migrate selection (#1218)', () => {
     )
     fireEvent.contextMenu(row('web-01'))
     expect(onSelectionContextMenu).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('VmsTable - rights of the user', () => {
+  const row = (over: object) => ({ ...vmRowsFixture[0], ...over })
+  // The icons of the actions column that can be clicked.
+  const icons = (rights: string[], over: object) => {
+    rbac.rights = rights
+    const { container } = renderWithProviders(<VmsTable vms={[row(over)]} showActions onVmAction={vi.fn()} onMigrate={vi.fn()} />)
+    const found = [...container.querySelectorAll('[data-field="actions"] button')].filter(b => !(b as HTMLButtonElement).disabled).map(b => b.querySelector('i')!.className)
+    cleanup()
+
+    return found
+  }
+
+  it('greys the icons of the actions the server would refuse', () => {
+    expect(icons(['vm.view'], { status: 'running' })).toEqual(['ri-eye-line'])
+    expect(icons(['vm.view'], { status: 'stopped' })).toEqual(['ri-eye-line'])
+    expect(icons(['vm.start'], { status: 'stopped' })).toEqual(['ri-play-fill', 'ri-eye-line'])
+    expect(icons(['vm.start'], { status: 'paused' })).toEqual(['ri-eye-line'])
+    expect(icons(['vm.suspend'], { status: 'paused' })).toEqual(['ri-play-fill', 'ri-play-fill', 'ri-eye-line'])
+    expect(icons(['vm.stop', 'vm.console'], { status: 'running' })).toEqual(['ri-shut-down-line', 'ri-stop-fill', 'ri-terminal-box-line', 'ri-eye-line'])
+    expect(icons(['vm.migrate'], { status: 'stopped' })).toEqual(['ri-arrow-left-right-line', 'ri-eye-line'])
+  })
+
+  it('greys the clone and the move of a template', () => {
+    expect(icons(['vm.view'], { template: true, status: 'stopped' })).toEqual([])
+    expect(icons(['vm.clone'], { template: true, status: 'stopped' })).toEqual(['ri-file-copy-2-line'])
+  })
+
+  it('moves a template with the migrate right', () => {
+    rbac.rights = ['vm.migrate']
+    const onMigrate = vi.fn()
+    const { container } = renderWithProviders(<VmsTable vms={[row({ template: true, status: 'stopped' })]} showActions onVmAction={vi.fn()} onMigrate={onMigrate} />)
+    fireEvent.click(container.querySelector('[data-field="actions"] .ri-arrow-left-right-line')!)
+
+    expect(onMigrate).toHaveBeenCalledOnce()
+  })
+
+  const menu = (rights: string[], over: object) => {
+    rbac.rights = rights
+    const { container } = renderWithProviders(<VmsTable vms={[row(over)]} showActions onVmAction={vi.fn()} onMigrate={vi.fn()} />)
+    fireEvent.contextMenu(container.querySelector('.MuiDataGrid-row')!)
+    const found = screen.getAllByRole('menuitem').filter(i => i.getAttribute('aria-disabled') !== 'true').map(i => i.textContent!.trim())
+    cleanup()
+
+    return found
+  }
+
+  it('greys the same actions in the right-click menu', () => {
+    expect(menu(['vm.view'], { status: 'running' })).toEqual([])
+    expect(menu(['vm.start', 'vm.console'], { status: 'stopped' })).toEqual(['Start', 'Console'])
+    expect(menu(['vm.stop', 'vm.suspend', 'vm.restart'], { status: 'running' })).toEqual(['Shutdown', 'Stop', 'Suspend', 'Restart'])
+    expect(menu(['vm.migrate', 'vm.clone'], { status: 'stopped' })).toEqual(['Migrate', 'Clone'])
+    expect(menu(['vm.view'], { template: true, status: 'stopped' })).toEqual([])
   })
 })

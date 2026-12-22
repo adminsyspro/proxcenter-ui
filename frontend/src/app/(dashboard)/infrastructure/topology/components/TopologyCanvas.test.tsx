@@ -34,7 +34,7 @@ describe('TopologyCanvas fit view', () => {
     expect(screen.getByTestId('flow')).toHaveTextContent('cluster-1')
     expect(fitView).not.toHaveBeenCalled()
     act(() => { vi.advanceTimersByTime(100) })
-    expect(fitView).toHaveBeenCalledWith({ padding: 0.15, duration: 300, maxZoom: 1 })
+    expect(fitView).toHaveBeenCalledWith({ padding: '6.52%', duration: 300, maxZoom: 1 })
   })
 
   it('does not fit the view with no nodes', () => {

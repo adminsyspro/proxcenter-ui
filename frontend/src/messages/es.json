@@ -17280,6 +17280,15 @@
       "noMatch": "Ningún grupo coincide con la búsqueda."
     }
   },
+  "bulkTags": {
+    "menu": "Etiquetas",
+    "title": "Editar las etiquetas de {count} invitado(s)",
+    "kept": "Sus demás etiquetas se conservan.",
+    "add": "Etiquetas que añadir",
+    "remove": "Etiquetas que quitar",
+    "nothingToRemove": "Estos invitados no tienen ninguna etiqueta que pueda quitar.",
+    "running": "Modificación de etiquetas"
+  },
   "bulkPower": {
     "menu": "Encendido",
     "action": {

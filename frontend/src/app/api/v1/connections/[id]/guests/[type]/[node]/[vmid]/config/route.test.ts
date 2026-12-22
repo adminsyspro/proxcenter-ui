@@ -927,6 +927,30 @@ describe('PUT config: datacenter User Tag Access (#1208)', () => {
   })
 
   it.each([
+    ['a tag the guest already has', 'web;db', { tags: 'db', baseTags: '' }, ['web', 'db']],
+    ['a tag the guest does not have, removed', 'web', { tags: '', baseTags: 'gone' }, ['web']],
+    ['a tag removed from a guest without tags', undefined, { tags: '', baseTags: 'gone' }, []],
+  ])('writes nothing when the tags do not change: %s (#1630)', async (_label, tags, body, result) => {
+    withTags(tags as any)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body })
+
+    expect(res.status).toBe(200)
+    expect((await readJson<any>(res)).tags).toEqual(result)
+    expect(enforceGuestTagAccessMock).toHaveBeenCalled()
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it.each([
+    ['a field', { tags: 'web', baseTags: 'web', onboot: 1 }, 'onboot', '1'],
+    ['a deletion', { tags: 'web', baseTags: 'web', delete: 'description' }, 'delete', 'description'],
+  ])('still writes %s sent with tags that do not change (#1630)', async (_label, body, key, value) => {
+    withTags('web')
+    await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body })
+
+    expect(configWriteBody()?.get(key)).toBe(value)
+  })
+
+  it.each([
     ['checksum mismatch (file change by other user?)', 409, 'VM configuration changed; reload before saving'],
     ['storage is down', 500, 'PVE 500: storage is down'],
   ])('answers a refused tag write: %s (#1630)', async (reason, status, error) => {

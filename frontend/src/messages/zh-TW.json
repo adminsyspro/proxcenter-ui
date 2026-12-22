@@ -17280,6 +17280,15 @@
       "noMatch": "沒有群組符合搜尋。"
     }
   },
+  "bulkTags": {
+    "menu": "標籤",
+    "title": "編輯 {count} 個客體的標籤",
+    "kept": "其他標籤會保留。",
+    "add": "要新增的標籤",
+    "remove": "要移除的標籤",
+    "nothingToRemove": "這些客體沒有您可以移除的標籤。",
+    "running": "正在更新標籤"
+  },
   "bulkPower": {
     "menu": "電源",
     "action": {

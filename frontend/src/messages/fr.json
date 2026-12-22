@@ -17280,6 +17280,15 @@
       "noMatch": "Aucun groupe ne correspond à la recherche."
     }
   },
+  "bulkTags": {
+    "menu": "Tags",
+    "title": "Modifier les tags de {count} invité(s)",
+    "kept": "Leurs autres tags sont conservés.",
+    "add": "Tags à ajouter",
+    "remove": "Tags à retirer",
+    "nothingToRemove": "Ces invités n'ont aucun tag que vous pouvez retirer.",
+    "running": "Modification des tags"
+  },
   "bulkPower": {
     "menu": "Alimentation",
     "action": {

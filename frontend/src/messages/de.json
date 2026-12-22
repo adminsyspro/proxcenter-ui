@@ -17280,6 +17280,15 @@
       "noMatch": "Keine Gruppe entspricht der Suche."
     }
   },
+  "bulkTags": {
+    "menu": "Tags",
+    "title": "Tags von {count} Gast/Gästen bearbeiten",
+    "kept": "Ihre übrigen Tags bleiben erhalten.",
+    "add": "Hinzuzufügende Tags",
+    "remove": "Zu entfernende Tags",
+    "nothingToRemove": "Diese Gäste haben keinen Tag, den Sie entfernen können.",
+    "running": "Tags werden geändert"
+  },
   "bulkPower": {
     "menu": "Energie",
     "action": {

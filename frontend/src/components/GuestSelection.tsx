@@ -6,28 +6,31 @@ import { Box, Button, Chip, IconButton, ListItemIcon, ListItemText, Menu, MenuIt
 import { useTranslations } from 'next-intl'
 
 import BulkPowerDialog, { POWER_ACTION_LOOK, type BulkPowerTarget } from '@/components/BulkPowerDialog'
+import BulkTagsDialog, { type BulkTagsTarget } from '@/components/BulkTagsDialog'
 import HostDrainDialog from '@/components/HostDrainDialog'
 import JobDetailDialog from '@/components/tasks/JobDetailDialog'
 import type { VmRow } from '@/components/VmsTable'
 import { useLicense } from '@/contexts/LicenseContext'
 import { useRBAC } from '@/contexts/RBACContext'
 import { useTenant } from '@/contexts/TenantContext'
+import type { GuestTagsWritten } from '@/hooks/useWrittenGuestTags'
 import { BULK_POWER_ACTIONS, powerActionApplies, type BulkPowerAction } from '@/lib/inventory/bulkGuestPower'
 import { hostDrainJobRows } from '@/lib/tasks/hostDrainRows'
 import { runJobAction } from '@/lib/tasks/jobActions'
 
 // The selection shared by the guest tables (#1218, roadmap#197): guests
-// ticked in one or several VmsTable, wherever they run, for a power action or
-// the drain planner.
+// ticked in one or several VmsTable, wherever they run, for a power action,
+// their tags or the drain planner.
 // - Power actions (start, shutdown, reboot, stop) take any guests of the view,
 //   over several nodes and clusters, tenant views included: each guest goes
 //   through its own route, with the RBAC and vDC checks of a single click.
+// - Tags (#1630) take any guests of the view the same way, with vm.config.
 // - "Migrate selection" hands the guests to the drain planner, which covers
 //   one cluster: only for a tenant that owns it (the routes refuse the others),
 //   with vm.migrate, on a cluster of two online nodes at least. A user who can
-//   migrate but has no power right keeps the one-cluster selection.
+//   migrate but has neither right keeps the one-cluster selection.
 
-export type SelectableVm = Pick<VmRow, 'id' | 'connId' | 'vmid' | 'template'> & Partial<Pick<VmRow, 'node' | 'type' | 'status' | 'name'>>
+export type SelectableVm = Pick<VmRow, 'id' | 'connId' | 'vmid' | 'template'> & Partial<Pick<VmRow, 'node' | 'type' | 'status' | 'name' | 'tags'>>
 
 export type SelectionNode = { connId: string; node: string; status?: string; connName?: string }
 
@@ -52,6 +55,8 @@ export type GuestSelection = {
   migrateAllowed?: boolean
   canMigrate?: boolean
   power?: SelectionPower
+  /** The user may edit the tags of guests. */
+  canTag?: boolean
   /** Where a right click on the selection opened its power menu, or null. */
   powerMenuAt?: { top: number; left: number } | null
   closePowerMenu?: () => void
@@ -112,29 +117,32 @@ export function useGuestSelection({ vms, nodes, migratingVmIds, resetKey, liveVm
   const [powerMenuAt, setPowerMenuAt] = useState<{ top: number; left: number } | null>(null)
   const power = useGuestPowerRights()
   const powerAllowed = hasPowerRight(power)
+  const canTag = useCanTagGuests()
+  // These go guest by guest, so the selection may span clusters.
+  const anyCluster = powerAllowed || canTag
   const migrateAllowed = useMigrateAllowed(onlineByConn)
-  const enabled = powerAllowed || migrateAllowed
+  const enabled = anyCluster || migrateAllowed
   const firstConn = [...ids].map(id => byId.get(id)?.connId).find(Boolean)
 
   const isRowSelectable = useCallback(
     (vm: SelectableVm) => {
       if (vm.template || migratingVmIds?.has(`${vm.connId}:${vm.vmid}`)) return false
-      if (powerAllowed) return true
+      if (anyCluster) return true
 
       return (onlineByConn.get(vm.connId)?.length ?? 0) > 1 && (!firstConn || vm.connId === firstConn)
     },
-    [migratingVmIds, onlineByConn, firstConn, powerAllowed],
+    [migratingVmIds, onlineByConn, firstConn, anyCluster],
   )
 
-  // Without power rights a "select all" over several clusters keeps the first.
+  // For the drain planner alone a "select all" over several clusters keeps the first.
   const onSelectionChange = useCallback((next: Set<string>) => {
-    if (powerAllowed) {
+    if (anyCluster) {
       setIds(next)
       return
     }
     const keep = [...next].map(id => byId.get(id)?.connId).find(Boolean)
     setIds(new Set([...next].filter(id => byId.get(id)?.connId === keep)))
-  }, [byId, setIds, powerAllowed])
+  }, [byId, setIds, anyCluster])
 
   const liveStatus = useMemo(() => new Map((liveVms ?? []).map(v => [`${v.connId}:${v.vmid}`, v.status])), [liveVms])
 
@@ -160,6 +168,7 @@ export function useGuestSelection({ vms, nodes, migratingVmIds, resetKey, liveVm
     selectedVms: enabled ? selectedVms : [],
     ...selectionScope(selectedVms, nodes, onlineByConn, migrateAllowed),
     power: enabled ? power : NO_POWER,
+    canTag,
     powerMenuAt,
     closePowerMenu: () => setPowerMenuAt(null),
     clear: () => setIds(new Set()),
@@ -168,7 +177,7 @@ export function useGuestSelection({ vms, nodes, migratingVmIds, resetKey, liveVm
 
 /**
  * The selection bar of guests picked elsewhere than in a table (Ctrl/Cmd+click
- * in the inventory tree): same power menu, same drain planner.
+ * in the inventory tree): same power menu, same tags, same drain planner.
  */
 export function usePickedGuestSelection({ vms, nodes, menuAt, closeMenu, clear }: {
   vms: SelectableVm[]
@@ -180,12 +189,14 @@ export function usePickedGuestSelection({ vms, nodes, menuAt, closeMenu, clear }
   const onlineByConn = useMemo(() => onlineNodesByConn(nodes), [nodes])
   const migrateAllowed = useMigrateAllowed(onlineByConn)
   const power = useGuestPowerRights()
+  const canTag = useCanTagGuests()
 
   return {
     tableProps: {},
     selectedVms: vms,
     ...selectionScope(vms, nodes, onlineByConn, migrateAllowed),
     power,
+    canTag,
     powerMenuAt: menuAt,
     closePowerMenu: closeMenu,
     clear,
@@ -209,6 +220,11 @@ export function useGuestPowerRights(): SelectionPower {
     () => ({ start: hasPermission('vm.start'), stop: hasPermission('vm.stop'), restart: hasPermission('vm.restart') }),
     [hasPermission],
   )
+}
+
+/** Whether the current user may edit the tags of guests, as the config route checks it. */
+export function useCanTagGuests(): boolean {
+  return useRBAC().hasPermission('vm.config')
 }
 
 export function hasPowerRight(power: SelectionPower): boolean {
@@ -319,13 +335,48 @@ export function GuestPowerButton({ vms, power, iconOnly = false }: { vms: Select
   )
 }
 
+/** The "Tags" button of a selection. */
+function GuestTagsButton({ iconOnly, onClick }: Readonly<{ iconOnly: boolean; onClick: () => void }>) {
+  const t = useTranslations()
+
+  if (iconOnly) return <BarIcon icon="ri-price-tag-3-line" label={t('bulkTags.menu')} onClick={onClick} testId="vm-selection-tags" />
+
+  return (
+    <Button
+      size="small"
+      variant="outlined"
+      startIcon={<i className="ri-price-tag-3-line" style={{ fontSize: 16 }} />}
+      onClick={onClick}
+      data-testid="vm-selection-tags"
+      sx={{ textTransform: 'none' }}
+    >
+      {t('bulkTags.menu')}
+    </Button>
+  )
+}
+
+function tagTargets(vms: SelectableVm[]): BulkTagsTarget[] {
+  return vms
+    .filter(vm => vm.node && vm.type)
+    .map(vm => ({ connId: vm.connId, node: vm.node!, type: vm.type!, vmid: vm.vmid, name: vm.name, status: vm.status, tags: vm.tags }))
+}
+
 // `inline` puts the count and the buttons in a header row next to its other
 // actions; otherwise they make a bar of their own above the tables. `compact`
 // fits a narrow pane (the inventory tree): no cluster chip, icons alone.
-export function GuestSelectionBar({ selection, sticky = false, inline = false, compact = false }: { selection: GuestSelection; sticky?: boolean; inline?: boolean; compact?: boolean }) {
+export function GuestSelectionBar({ selection, sticky = false, inline = false, compact = false, onTagsWritten }: {
+  selection: GuestSelection
+  sticky?: boolean
+  inline?: boolean
+  compact?: boolean
+  /** The tags each guest ends with after a tag change, for the lists on screen. */
+  onTagsWritten?: GuestTagsWritten
+}) {
   const t = useTranslations()
   const { isEnterprise } = useLicense()
   const [dialogOpen, setDialogOpen] = useState(false)
+  // Frozen when picked: the list must not move while the batch runs.
+  const [tagging, setTagging] = useState<BulkTagsTarget[] | null>(null)
   // The migration just started, followed in the Task Center's own dialog.
   const [started, setStarted] = useState<any>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -347,6 +398,7 @@ export function GuestSelectionBar({ selection, sticky = false, inline = false, c
         <Button size="small" color="inherit" onClick={clear} sx={{ textTransform: 'none' }}>{t('hostDrain.clearSelection')}</Button>
       )}
       <GuestPowerButton vms={selectedVms} power={selection.power ?? NO_POWER} iconOnly={compact} />
+      {selection.canTag && <GuestTagsButton iconOnly={compact} onClick={() => setTagging(tagTargets(selectedVms))} />}
       {compact && selection.migrateAllowed !== false && (
         <BarIcon
           icon="ri-arrow-left-right-line"
@@ -394,6 +446,7 @@ export function GuestSelectionBar({ selection, sticky = false, inline = false, c
         </Box>
       ))}
       <GuestPowerMenu vms={selectedVms} power={selection.power ?? NO_POWER} anchorPosition={selection.powerMenuAt} onClose={() => selection.closePowerMenu?.()} />
+      {tagging && <BulkTagsDialog guests={tagging} onTagsWritten={onTagsWritten} onClose={() => setTagging(null)} />}
       {dialogOpen && connId && (
         <HostDrainDialog
           open

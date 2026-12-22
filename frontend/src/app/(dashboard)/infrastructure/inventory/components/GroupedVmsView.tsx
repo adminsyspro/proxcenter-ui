@@ -16,6 +16,7 @@ import {
 
 import VmsTable, { VmRow, TrendPoint } from '@/components/VmsTable'
 import { GuestSelectionBar, type GuestSelection } from '@/components/GuestSelection'
+import type { GuestTagsWritten } from '@/hooks/useWrittenGuestTags'
 import { AllVmItem } from '../InventoryTree'
 import type { InventorySelection } from '../types'
 
@@ -45,13 +46,15 @@ type GroupedVmsViewProps = {
   vdcNameByConn?: Map<string, string>
   nodeStatuses?: Map<string, string | undefined>  // #666: node column pastille, keyed `${connId}:${node}`
   guestSelection?: GuestSelection  // #1218: "Migrate selection" across the groups
+  /** The tags each guest ends with after a tag change of the selection (#1630). */
+  onTagsWritten?: GuestTagsWritten
   /** Action next to the expand/collapse buttons of the header (the Pools view's Create pool). */
   headerAction?: React.ReactNode
   /** Icon button at the end of a group row, before its count (the Pools view's Members). */
   groupAction?: { icon: string; label: string; show: (key: string) => boolean; onClick: (key: string) => void }
 }
 
-function GroupedVmsView({ title, icon, groups, allVms, onVmClick, onVmAction, onMigrate, onLoadTrendsBatch, onSelect, favorites, onToggleFavorite, migratingVmIds, showVdcColumn, vdcNameByConn, nodeStatuses, guestSelection, headerAction, groupAction }: Readonly<GroupedVmsViewProps>) {
+function GroupedVmsView({ title, icon, groups, allVms, onVmClick, onVmAction, onMigrate, onLoadTrendsBatch, onSelect, favorites, onToggleFavorite, migratingVmIds, showVdcColumn, vdcNameByConn, nodeStatuses, guestSelection, onTagsWritten, headerAction, groupAction }: Readonly<GroupedVmsViewProps>) {
   const t = useTranslations()
   // Par défaut, TOUS les groupes sont repliés
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -123,7 +126,7 @@ return next
               {title} ({groups.length} {t('inventoryPage.groups')}, {allVms.length} VMs)
             </Typography>
             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-              {guestSelection && <GuestSelectionBar selection={guestSelection} inline />}
+              {guestSelection && <GuestSelectionBar selection={guestSelection} inline onTagsWritten={onTagsWritten} />}
               {headerAction}
               <MuiTooltip title={t('inventoryPage.expandAll')}>
                 <IconButton size="small" onClick={expandAll}>

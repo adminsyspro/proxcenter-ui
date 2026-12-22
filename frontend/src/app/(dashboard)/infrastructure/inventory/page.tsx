@@ -19,6 +19,7 @@ import { extractTaskVmid } from '@/lib/tasks/scope'
 import { findDeepLinkedVm, hasDeepLinkSelection } from './deepLink'
 import { GUEST_SORT_STORAGE_KEY, GuestSortContext, parseGuestSortMode, type GuestSortMode } from './guestSort'
 import InventoryTree, { InventorySelection, ViewMode, AllVmItem, HostItem, PoolItem, PoolActions, TagItem, TreePbsServer, TreeClusterStorage } from './InventoryTree'
+import { guestTagsKey, type WrittenGuestTags } from '@/hooks/useWrittenGuestTags'
 import InventoryDetails from './InventoryDetails'
 import { InventoryLoadedContext } from './inventoryLoadedContext'
 
@@ -396,12 +397,16 @@ return () => setPageInfo('', '', '')
     treeOptimisticVmStatus?.(connId, vmid, status)
   }, [treeOptimisticVmStatus])
 
+  // The same tags for the details panels, which read their guests once (#1630).
+  const [writtenVmTags, setWrittenVmTags] = useState<WrittenGuestTags>(() => new Map())
+
   // Optimistic update: immediately reflect expected VM tags in rawVms + tree clusters
   const onVmTagsChange = useCallback((connId: string, vmid: string, tags: string[]) => {
     setRawVms(prev => prev.map(vm =>
       vm.connId === connId && String(vm.vmid) === String(vmid) ? { ...vm, tags } : vm
     ))
     treeOptimisticVmTagsRef.current?.(connId, vmid, tags)
+    setWrittenVmTags(prev => new Map(prev).set(guestTagsKey(connId, vmid), tags))
   }, [])
 
   // Derive favorites from SWR data
@@ -663,6 +668,7 @@ return () => setPageInfo('', '', '')
                 onRefreshRef={handleRefreshRef}
                 onPoolActions={setPoolActions}
                 onOptimisticVmStatusRef={handleOptimisticRef}
+                onVmTagsChange={onVmTagsChange}
                 onOptimisticVmTagsRef={(fn) => { treeOptimisticVmTagsRef.current = fn }}
                 viewMode={viewMode}
                 onViewModeChange={setViewMode}
@@ -768,6 +774,7 @@ return () => setPageInfo('', '', '')
             onVmActionEnd={onVmActionEnd}
             onOptimisticVmStatus={onOptimisticVmStatus}
             onVmTagsChange={onVmTagsChange}
+            writtenVmTags={writtenVmTags}
             clusterStorages={clusterStorages}
             externalHypervisors={externalHypervisors}
             externalDialogRequest={createDialogRequest}

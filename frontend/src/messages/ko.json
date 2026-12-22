@@ -17280,6 +17280,15 @@
       "noMatch": "검색과 일치하는 그룹이 없습니다."
     }
   },
+  "bulkTags": {
+    "menu": "태그",
+    "title": "게스트 {count}개의 태그 편집",
+    "kept": "나머지 태그는 유지됩니다.",
+    "add": "추가할 태그",
+    "remove": "제거할 태그",
+    "nothingToRemove": "이 게스트에는 제거할 수 있는 태그가 없습니다.",
+    "running": "태그 변경"
+  },
   "bulkPower": {
     "menu": "전원",
     "action": {

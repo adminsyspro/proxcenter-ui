@@ -122,3 +122,26 @@ describe('useTreeGuestPick', () => {
     expect(off.result.current.pickedVms).toEqual([])
   })
 })
+
+describe('the tags of a picked guest (#1630)', () => {
+  it('come as a list from the string the tree holds', () => {
+    const vms = [{ ...VMS[0], tags: 'web;prod' }, { ...VMS[1], tags: null }]
+    const { result } = renderHook(() => useTreeGuestPick(vms, true))
+    act(() => result.current.onClickCapture(click(flatRow('c1:pve1:qemu:101'), { ctrlKey: true })))
+    act(() => result.current.onClickCapture(click(flatRow('c1:pve1:lxc:102'), { ctrlKey: true })))
+    expect(result.current.pickedVms.map(v => v.tags)).toEqual([['web', 'prod'], []])
+  })
+})
+
+describe('the right click of a user without a power right (#1630)', () => {
+  it('keeps the menu of the guest: the power menu would be greyed all over', () => {
+    const row = flatRow('c1:pve1:qemu:101')
+    const { result } = renderHook(() => useTreeGuestPick(VMS, true, null, false))
+    act(() => result.current.onClickCapture(click(row, { ctrlKey: true })))
+    expect(result.current.pickedVms).toHaveLength(1)
+    const e = click(row)
+    act(() => result.current.onContextMenuCapture(e))
+    expect(e.preventDefault).not.toHaveBeenCalled()
+    expect(result.current.menuAt).toBeNull()
+  })
+})

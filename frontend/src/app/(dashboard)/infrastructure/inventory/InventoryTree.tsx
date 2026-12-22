@@ -9,7 +9,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { fetchConnectionsNetworks, type HostBridgeItem, type HostVlanItem, type SdnVnetItem } from '@/lib/proxmox/fetchConnectionsNetworks'
 import { guestMatchesSearch } from '@/lib/inventory/guestSearch'
 import { bulkPowerMessage, bulkPowerSeverity, readPerNodePreference, runBulkGuestPower, type BulkPowerAction } from '@/lib/inventory/bulkGuestPower'
-import { GuestSelectionBar, hasPowerRight, useGuestPowerRights, usePickedGuestSelection } from '@/components/GuestSelection'
+import { GuestSelectionBar, hasPowerRight, useCanTagGuests, useGuestPowerRights, usePickedGuestSelection } from '@/components/GuestSelection'
 import { useTreeGuestPick } from './hooks/useTreeGuestPick'
 import { bridgeLabel } from '@/lib/proxmox/hostVlanMap'
 import { sdnSegmentLabel, type SdnVnet } from '@/lib/proxmox/sdnVnetMap'
@@ -190,6 +190,8 @@ type Props = {
   /** Pool actions the details panel offers (roadmap#200); null once the tree unmounts. */
   onPoolActions?: (actions: PoolActions | null) => void
   onOptimisticVmStatusRef?: (fn: (connId: string, vmid: string, status: string) => void) => void
+  /** Tags written from the selection strip of the tree (#1630). */
+  onVmTagsChange?: (connId: string, vmid: string, tags: string[]) => void
   onOptimisticVmTagsRef?: (fn: (connId: string, vmid: string, tags: string[]) => void) => void
   viewMode?: ViewMode  // viewMode contrôlé depuis le parent
   onViewModeChange?: (mode: ViewMode) => void  // callback quand le mode change
@@ -490,7 +492,7 @@ function safeJson<T>(x: any): T {
   return (x?.data ?? x) as T
 }
 
-export default function InventoryTree({ selected, onSelect, onRefreshRef, onPoolActions, onOptimisticVmStatusRef, onOptimisticVmTagsRef, viewMode: controlledViewMode, onViewModeChange, onAllVmsChange, onHostsChange, onPoolsChange, onTagsChange, onPbsServersChange, favorites: propFavorites, onToggleFavorite, migratingVmIds, pendingActionVmIds, onRefresh, refreshLoading, onCollapse, isCollapsed, allowedViewModes, onCreateVm, onCreateLxc, onNodeAction, onStoragesChange, onExternalHypervisorsChange, showVmId, onToggleShowVmId }: Readonly<Props>) {
+export default function InventoryTree({ selected, onSelect, onRefreshRef, onPoolActions, onOptimisticVmStatusRef, onVmTagsChange, onOptimisticVmTagsRef, viewMode: controlledViewMode, onViewModeChange, onAllVmsChange, onHostsChange, onPoolsChange, onTagsChange, onPbsServersChange, favorites: propFavorites, onToggleFavorite, migratingVmIds, pendingActionVmIds, onRefresh, refreshLoading, onCollapse, isCollapsed, allowedViewModes, onCreateVm, onCreateLxc, onNodeAction, onStoragesChange, onExternalHypervisorsChange, showVmId, onToggleShowVmId }: Readonly<Props>) {
   const t = useTranslations()
   const openConsole = useOpenConsole()
   const theme = useTheme()
@@ -2538,9 +2540,10 @@ return a.pool.localeCompare(b.pool)
     node.vms.some(vm => `${vm.connId}:${vm.node}:${vm.type}:${vm.vmid}` === vmId) ||
     node.children.some(child => poolSubtreeHasVm(child, vmId))
 
-  // roadmap#197: Ctrl/Cmd+click picks guests for a power action or the drain planner.
+  // roadmap#197: Ctrl/Cmd+click picks guests for a power action, their tags or the drain planner.
   const powerRights = useGuestPowerRights()
-  const guestPick = useTreeGuestPick(allVms, hasPowerRight(powerRights) || hasPermission('vm.migrate'), selected?.type === 'vm' ? selected.id : null)
+  const canTagGuests = useCanTagGuests()
+  const guestPick = useTreeGuestPick(allVms, hasPowerRight(powerRights) || canTagGuests || hasPermission('vm.migrate'), selected?.type === 'vm' ? selected.id : null, hasPowerRight(powerRights))
   const pickNodes = useMemo(
     () => clusters.flatMap(c => c.nodes.map(n => ({ connId: c.connId, connName: c.name, node: n.node, status: n.status }))),
     [clusters],
@@ -3562,7 +3565,7 @@ return favorites.has(vmKey)
         onContextMenuCapture={guestPick.onContextMenuCapture}
         sx={{ flex: 1, minHeight: 0, overflow: 'auto', ...guestPick.rowsSx }}
       >
-      <GuestSelectionBar selection={pickSelection} sticky compact />
+      <GuestSelectionBar selection={pickSelection} sticky compact onTagsWritten={onVmTagsChange} />
 
       {error ? <Alert severity='error'>{error}</Alert> : null}
 

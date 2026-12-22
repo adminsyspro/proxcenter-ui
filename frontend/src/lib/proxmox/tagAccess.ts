@@ -32,6 +32,8 @@ export interface TagPolicy {
 
 export type TagDenial = { tag: string; reason: 'registered' | 'not-allowed' }
 
+/** A PVE boolean, as the string or the object form of a property carries it. */
+const TRUE_VALUES = new Set<unknown>([1, true, '1', 'true'])
 const USER_ALLOW_MODES = new Set<UserTagAllow>(['free', 'list', 'existing', 'none'])
 
 /** PVE's split_list: tags are separated by `;`, `,` or whitespace. */
@@ -59,13 +61,13 @@ export function parseTagAccessConfig(options: Record<string, unknown> | null | u
     userAllow: USER_ALLOW_MODES.has(mode) ? mode : 'free',
     allowList: splitTags(propertyStringField(access, 'user-allow-list')),
     registered: splitTags(options?.['registered-tags']),
-    caseSensitive: ['1', 'true'].includes(String(propertyStringField(options?.['tag-style'], 'case-sensitive'))),
+    caseSensitive: TRUE_VALUES.has(propertyStringField(options?.['tag-style'], 'case-sensitive')),
   }
 }
 
-/** The tags as PVE will write them: lowercased unless the datacenter is case-sensitive. */
-function asWritten(tags: Iterable<string>, caseSensitive: boolean): string[] {
-  return caseSensitive ? [...tags] : [...tags].map(tag => tag.toLowerCase())
+/** How PVE will write a tag: lowercased unless the datacenter is case-sensitive. */
+function tagSpelling(datacenter: { caseSensitive: boolean }): (tag: string) => string {
+  return datacenter.caseSensitive ? tag => tag : tag => tag.toLowerCase()
 }
 
 /**
@@ -73,10 +75,11 @@ function asWritten(tags: Iterable<string>, caseSensitive: boolean): string[] {
  * user can see, which PVE adds in `free` and `existing` modes.
  */
 export function buildTagPolicy(config: TagAccessConfig, privileged: boolean, visibleGuestTags: Iterable<string>): TagPolicy {
+  const spell = tagSpelling(config)
   const allowed = new Set<string>()
-  const registered = new Set(asWritten(config.registered, config.caseSensitive))
-  const guestTags = new Set(asWritten(visibleGuestTags, config.caseSensitive))
-  if (config.userAllow !== 'none' || privileged) asWritten(config.allowList, config.caseSensitive).forEach(tag => allowed.add(tag))
+  const registered = new Set(config.registered.map(spell))
+  const guestTags = new Set([...visibleGuestTags].map(spell))
+  if (config.userAllow !== 'none' || privileged) config.allowList.forEach(tag => allowed.add(spell(tag)))
   if (config.userAllow === 'free' || config.userAllow === 'existing' || privileged) {
     guestTags.forEach(tag => allowed.add(tag))
   }
@@ -91,7 +94,7 @@ export function buildTagPolicy(config: TagAccessConfig, privileged: boolean, vis
 /** True when the user may add or remove this tag (assert_tag_permissions' single-tag check). */
 export function canChangeTag(policy: TagPolicy, rawTag: string): boolean {
   if (policy.privileged) return true
-  const [tag] = asWritten([rawTag], policy.caseSensitive)
+  const tag = tagSpelling(policy)(rawTag)
   if (policy.registered.has(tag)) return false
   return policy.freeform || policy.allowed.has(tag)
 }
@@ -102,7 +105,7 @@ export function canChangeTag(policy: TagPolicy, rawTag: string): boolean {
  */
 export function findTagDenial(policy: TagPolicy, oldValue: unknown, newValue: unknown): TagDenial | null {
   if (policy.privileged) return null
-  const written = (value: unknown) => asWritten(splitTags(value), policy.caseSensitive)
+  const written = (value: unknown) => splitTags(value).map(tagSpelling(policy))
   const tag = changedTags(written(oldValue), written(newValue)).find(t => !canChangeTag(policy, t))
   if (tag === undefined) return null
   return { tag, reason: policy.registered.has(tag) ? 'registered' : 'not-allowed' }

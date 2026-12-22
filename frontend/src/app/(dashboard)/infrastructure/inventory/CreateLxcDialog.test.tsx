@@ -728,6 +728,25 @@ describe('CreateLxcDialog - CT ID generation', () => {
   })
 })
 
+describe('CreateLxcDialog - inventory refresh', () => {
+  beforeEach(() => {
+    seedAllHandlers()
+  })
+
+  it('keeps the CT ID typed when the guest list is read again', async () => {
+    server.use(http.get(`*/api/v1/connections/${CONN_ID}/cluster/nextid`, () => HttpResponse.json({ data: 150 })))
+    const guest = (vmid: string) => ({ vmid, connId: CONN_ID, node: NODE_NAME }) as any
+    const { rerender } = renderWithProviders(<CreateLxcDialog {...makeProps({ allVms: [guest('101')] })} />)
+    const ctidInput = await screen.findByLabelText('CT ID') as HTMLInputElement
+
+    await waitFor(() => expect(ctidInput.value).toBe('150'))
+    fireEvent.change(ctidInput, { target: { value: '97974' } })
+    rerender(<CreateLxcDialog {...makeProps({ allVms: [guest('101'), guest('102')] })} />)
+
+    expect(ctidInput.value).toBe('97974')
+  })
+})
+
 // ------------------------------------------------------------------ //
 // 9b. MSP tenant VMID range (#647)
 // ------------------------------------------------------------------ //

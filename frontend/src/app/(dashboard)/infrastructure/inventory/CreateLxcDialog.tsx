@@ -215,11 +215,10 @@ function CreateLxcDialog({
     fallbackNextCtid(connId)
   }
 
-  // Pré-remplissage du CTID, sur la connexion sélectionnée quand il y en a une
+  // Prefills the CT ID while no connection is selected; once one is, the server proposes it (loadNextCtid). The
+  // inventory refreshes allVms every few seconds: an ID already there, typed or proposed, stays.
   useEffect(() => {
-    if (allVms.length > 0) {
-      fallbackNextCtid(selectedConnection)
-    }
+    if (allVms.length > 0 && !ctid && !selectedConnection) fallbackNextCtid()
   }, [allVms])
 
   // Valider le CTID quand il change

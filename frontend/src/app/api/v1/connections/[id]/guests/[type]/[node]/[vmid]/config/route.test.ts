@@ -902,6 +902,56 @@ describe('PUT config: datacenter User Tag Access (#1208)', () => {
     expect(configWriteBody()?.get('tags')).toBe('web;db')
   })
 
+  it('applies the change to the tags Proxmox has now, not to the list the editor was showing (#1630)', async () => {
+    pveFetchMock.mockImplementation(async (_conn, _path, opts?: any) =>
+      opts?.method ? null : { tags: 'renamed', digest: 'd1' })
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { tags: 'old;extra', baseTags: 'old' } })
+
+    expect(res.status).toBe(200)
+    expect((await readJson<any>(res)).tags).toEqual(['renamed', 'extra'])
+    expect(configWriteBody()?.get('tags')).toBe('renamed;extra')
+    // Bound to the config the merge was made on: PVE refuses if it moved again.
+    expect(configWriteBody()?.get('digest')).toBe('d1')
+    expect(configWriteBody()?.has('baseTags')).toBe(false)
+    expect(enforceGuestTagAccessMock).toHaveBeenCalledWith(expect.objectContaining({ oldTags: 'renamed', newTags: 'renamed;extra' }))
+  })
+
+  it('deletes the key when the change leaves no tag, next to the other keys to delete', async () => {
+    withTags('web')
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { tags: '', baseTags: 'web', delete: 'description' } })
+
+    expect((await readJson<any>(res)).tags).toEqual([])
+    expect(configWriteBody()?.get('delete')).toBe('description,tags')
+    expect(configWriteBody()?.has('tags')).toBe(false)
+    expect(enforceGuestTagAccessMock).toHaveBeenCalledWith(expect.objectContaining({ oldTags: 'web', newTags: '' }))
+  })
+
+  it.each([
+    ['checksum mismatch (file change by other user?)', 409, 'VM configuration changed; reload before saving'],
+    ['storage is down', 500, 'PVE 500: storage is down'],
+  ])('answers a refused tag write: %s (#1630)', async (reason, status, error) => {
+    pveFetchMock.mockImplementation(async (_conn, _path, opts?: any) => {
+      if (opts?.method) throw new Error(`PVE 500: ${reason}`)
+      return { tags: 'web', digest: 'd1' }
+    })
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { tags: 'web;db', baseTags: 'web' } })
+
+    expect(res.status).toBe(status)
+    expect((await readJson<any>(res)).error).toBe(error)
+  })
+
+  it.each([
+    ['baseTags without tags', { baseTags: 'web', onboot: 1 }],
+    ['baseTags that is not a list of tags', { tags: 'web', baseTags: { a: 1 } }],
+    ['baseTags with tags deleted', { tags: 'web', baseTags: 'web', delete: 'tags' }],
+  ])('400: %s', async (_label, body) => {
+    withTags('web')
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body })
+
+    expect(res.status).toBe(400)
+    expect(configWriteBody()).toBeNull()
+  })
+
   it('treats delete=tags as clearing every tag', async () => {
     withTags('web')
     await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { delete: 'onboot, tags' } })

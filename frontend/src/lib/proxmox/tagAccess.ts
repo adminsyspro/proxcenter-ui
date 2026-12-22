@@ -14,6 +14,8 @@ export interface TagAccessConfig {
   userAllow: UserTagAllow
   allowList: string[]
   registered: string[]
+  /** `case-sensitive` of the tag style: PVE lowercases every tag it writes without it. */
+  caseSensitive: boolean
 }
 
 export interface TagPolicy {
@@ -21,6 +23,7 @@ export interface TagPolicy {
   privileged: boolean
   userAllow: UserTagAllow
   freeform: boolean
+  caseSensitive: boolean
   allowed: Set<string>
   registered: Set<string>
   /** Tags already on a guest the user can see. */
@@ -56,7 +59,13 @@ export function parseTagAccessConfig(options: Record<string, unknown> | null | u
     userAllow: USER_ALLOW_MODES.has(mode) ? mode : 'free',
     allowList: splitTags(propertyStringField(access, 'user-allow-list')),
     registered: splitTags(options?.['registered-tags']),
+    caseSensitive: ['1', 'true'].includes(String(propertyStringField(options?.['tag-style'], 'case-sensitive'))),
   }
+}
+
+/** The tags as PVE will write them: lowercased unless the datacenter is case-sensitive. */
+function asWritten(tags: Iterable<string>, caseSensitive: boolean): string[] {
+  return caseSensitive ? [...tags] : [...tags].map(tag => tag.toLowerCase())
 }
 
 /**
@@ -65,20 +74,24 @@ export function parseTagAccessConfig(options: Record<string, unknown> | null | u
  */
 export function buildTagPolicy(config: TagAccessConfig, privileged: boolean, visibleGuestTags: Iterable<string>): TagPolicy {
   const allowed = new Set<string>()
-  const registered = new Set(config.registered)
-  const guestTags = new Set(visibleGuestTags)
-  if (config.userAllow !== 'none' || privileged) config.allowList.forEach(tag => allowed.add(tag))
+  const registered = new Set(asWritten(config.registered, config.caseSensitive))
+  const guestTags = new Set(asWritten(visibleGuestTags, config.caseSensitive))
+  if (config.userAllow !== 'none' || privileged) asWritten(config.allowList, config.caseSensitive).forEach(tag => allowed.add(tag))
   if (config.userAllow === 'free' || config.userAllow === 'existing' || privileged) {
     guestTags.forEach(tag => allowed.add(tag))
   }
   if (privileged) registered.forEach(tag => allowed.add(tag))
   else registered.forEach(tag => allowed.delete(tag))
-  return { privileged, userAllow: config.userAllow, freeform: config.userAllow === 'free', allowed, registered, guestTags }
+  return {
+    privileged, userAllow: config.userAllow, freeform: config.userAllow === 'free',
+    caseSensitive: config.caseSensitive, allowed, registered, guestTags,
+  }
 }
 
 /** True when the user may add or remove this tag (assert_tag_permissions' single-tag check). */
-export function canChangeTag(policy: TagPolicy, tag: string): boolean {
+export function canChangeTag(policy: TagPolicy, rawTag: string): boolean {
   if (policy.privileged) return true
+  const [tag] = asWritten([rawTag], policy.caseSensitive)
   if (policy.registered.has(tag)) return false
   return policy.freeform || policy.allowed.has(tag)
 }
@@ -89,7 +102,8 @@ export function canChangeTag(policy: TagPolicy, tag: string): boolean {
  */
 export function findTagDenial(policy: TagPolicy, oldValue: unknown, newValue: unknown): TagDenial | null {
   if (policy.privileged) return null
-  const tag = changedTags(oldValue, newValue).find(t => !canChangeTag(policy, t))
+  const written = (value: unknown) => asWritten(splitTags(value), policy.caseSensitive)
+  const tag = changedTags(written(oldValue), written(newValue)).find(t => !canChangeTag(policy, t))
   if (tag === undefined) return null
   return { tag, reason: policy.registered.has(tag) ? 'registered' : 'not-allowed' }
 }
@@ -100,6 +114,24 @@ export function changedTags(oldValue: unknown, newValue: unknown): string[] {
   const before = count(splitTags(oldValue))
   const after = count(splitTags(newValue))
   return [...new Set([...before.keys(), ...after.keys()])].filter(t => (before.get(t) ?? 0) !== (after.get(t) ?? 0))
+}
+
+/**
+ * The tags to write when an editor that was showing `base` asks for `wanted`
+ * and the guest now has `current`: only what the user added or removed is
+ * applied, so a tag renamed in Proxmox meanwhile is neither lost nor brought
+ * back (#1630).
+ */
+export function mergeTagChange(current: unknown, base: unknown, wanted: unknown): string[] {
+  const now = splitTags(current)
+  const shown = new Set(splitTags(base))
+  const next = splitTags(wanted)
+  // Nothing moved in Proxmox: the wanted list as is, which keeps its order.
+  if (now.length === shown.size && now.every(tag => shown.has(tag))) return next
+
+  const kept = new Set(next)
+  const merged = now.filter(tag => kept.has(tag) || !shown.has(tag))
+  return [...new Set([...merged, ...next.filter(tag => !shown.has(tag))])]
 }
 
 /** Whether a `tags` change needs the guest tags to be decided. */

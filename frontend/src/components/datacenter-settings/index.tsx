@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslations } from 'next-intl'
 import { Box, Button, CircularProgress, Alert, Stack } from '@mui/material'
+import { useTagColors } from '@/contexts/TagColorContext'
 import { useToast } from '@/contexts/ToastContext'
 
 import TagStyleSection from './TagStyleSection'
@@ -106,6 +107,7 @@ interface Props {
 export default function DatacenterSettingsTab({ connectionId }: Props) {
   const t = useTranslations('inventory')
   const toast = useToast()
+  const { refreshConnection } = useTagColors()
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -371,6 +373,7 @@ export default function DatacenterSettingsTab({ connectionId }: Props) {
       }
 
       toast.success(t('dcSettingsSaveSuccess'))
+      refreshConnection(connectionId)
       await fetchOptions()
     } catch (e: any) {
       toast.error(t('dcSettingsSaveError') + ': ' + (e?.message || String(e)))

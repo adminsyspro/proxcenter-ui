@@ -41,6 +41,7 @@ type TagAccess = {
   freeform: boolean
   allowedTags: string[]
   lockedTags: string[]
+  caseSensitive?: boolean
 }
 
 function TagManager({ tags, connId, node, type, vmid, onTagsChange }: TagManagerProps) {
@@ -91,75 +92,49 @@ function TagManager({ tags, connId, node, type, vmid, onTagsChange }: TagManager
     setNewTagInput('')
   }
 
-  // Ajouter un tag
-  const handleAddTag = async (tagToAdd: string) => {
-    const sanitized = sanitizeTag(tagToAdd)
-
-    if (!sanitized || tags.includes(sanitized) || !canChange(sanitized)) return
-    
+  // Sends the list with the one shown here: the route applies the difference to
+  // the tags the guest has in Proxmox now, and answers the result (#1630).
+  const saveTags = async (newTags: string[]) => {
     setBusy(true)
 
     try {
-      const newTags = [...tags, sanitized]
-      const tagsString = newTags.join(';')
-      
       const res = await fetch(
         `/api/v1/connections/${encodeURIComponent(connId)}/guests/${type}/${encodeURIComponent(node)}/${encodeURIComponent(vmid)}/config`,
         {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tags: tagsString })
+          body: JSON.stringify({ tags: newTags.join(';'), baseTags: tags.join(';') })
         }
       )
-      
-      if (res.ok) {
-        onTagsChange(newTags)
-        setNewTagInput('')
-      } else {
-        const err = await res.json().catch(() => ({}))
+      const json = await res.json().catch(() => ({}))
 
-        toast.error(`${t('common.error')}: ${err?.error || res.status}`)
+      if (!res.ok) {
+        toast.error(`${t('common.error')}: ${json?.error || res.status}`)
+
+        return false
       }
+
+      onTagsChange(Array.isArray(json?.tags) ? json.tags : newTags)
+
+      return true
     } catch (e: any) {
       toast.error(`${t('common.error')}: ${e?.message || e}`)
+
+      return false
     } finally {
       setBusy(false)
     }
   }
 
-  // Supprimer un tag
-  const handleRemoveTag = async (tagToRemove: string) => {
-    setBusy(true)
-
-    try {
-      const newTags = tags.filter(t => t !== tagToRemove)
-      // Si plus aucun tag, Proxmox requiert `delete=tags` plutôt que `tags=` (chaîne vide ignorée)
-      const body = newTags.length > 0
-        ? { tags: newTags.join(';') }
-        : { delete: 'tags' }
-
-      const res = await fetch(
-        `/api/v1/connections/${encodeURIComponent(connId)}/guests/${type}/${encodeURIComponent(node)}/${encodeURIComponent(vmid)}/config`,
-        {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body)
-        }
-      )
-      
-      if (res.ok) {
-        onTagsChange(newTags)
-      } else {
-        const err = await res.json().catch(() => ({}))
-
-        toast.error(`${t('common.error')}: ${err?.error || res.status}`)
-      }
-    } catch (e: any) {
-      toast.error(`${t('common.error')}: ${e?.message || e}`)
-    } finally {
-      setBusy(false)
-    }
+  const handleAddTag = async (tag: string) => {
+    if (!tag || tags.includes(tag) || !canChange(tag)) return
+    if (await saveTags([...tags, tag])) setNewTagInput('')
   }
+
+  // Only a typed tag is normalized: one Proxmox already has is written as it is.
+  const handleAddTyped = () => handleAddTag(sanitizeTag(newTagInput, access?.caseSensitive))
+
+  const handleRemoveTag = (tagToRemove: string) => saveTags(tags.filter(t => t !== tagToRemove))
 
   // Tags autorisés mais pas encore sur cette VM
   const suggestedTags = (access?.allowedTags ?? []).filter(t => !tags.includes(t))
@@ -179,7 +154,7 @@ function TagManager({ tags, connId, node, type, vmid, onTagsChange }: TagManager
             key={tag}
             size="small"
             icon={<i className="ri-price-tag-3-fill" style={{ fontSize: 11, color: fg, marginLeft: 6 }} />}
-            label={tag.toLowerCase()}
+            label={tag}
             disabled={busy}
             onDelete={removable ? () => handleRemoveTag(tag) : undefined}
             deleteIcon={
@@ -250,10 +225,10 @@ function TagManager({ tags, connId, node, type, vmid, onTagsChange }: TagManager
                 size="small"
                 placeholder={t('inventoryPage.newTag')}
                 value={newTagInput}
-                onChange={e => setNewTagInput(filterTagInput(e.target.value))}
+                onChange={e => setNewTagInput(filterTagInput(e.target.value, access?.caseSensitive))}
                 onKeyDown={e => {
                   if (e.key === 'Enter' && newTagInput.trim()) {
-                    void handleAddTag(newTagInput)
+                    void handleAddTyped()
                   }
                 }}
                 disabled={busy}
@@ -263,7 +238,7 @@ function TagManager({ tags, connId, node, type, vmid, onTagsChange }: TagManager
                 size="small"
                 variant="contained"
                 disabled={!newTagInput.trim() || busy}
-                onClick={() => handleAddTag(newTagInput)}
+                onClick={() => handleAddTyped()}
               >
                 {t('common.add')}
               </Button>

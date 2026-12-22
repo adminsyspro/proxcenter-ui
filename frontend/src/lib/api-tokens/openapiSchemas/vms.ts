@@ -62,6 +62,7 @@ export const VM_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
     properties: {
       delete: { type: "string", description: "Comma-separated keys to remove" },
       revert: { type: "string", description: "Comma-separated pending changes to undo" },
+      baseTags: { type: "string", description: "The tags the caller read before the change, sent with `tags`: only the tags added or removed between the two lists are applied to the current ones" },
       digest: { type: "string", description: "Config digest the change was prepared on; required to stay current when an optical drive changes" },
     },
     additionalProperties: true,
@@ -253,6 +254,7 @@ export const VM_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
       pending: { type: "boolean" },
       upid: { type: "string" },
       node: { type: "string" },
+      tags: { type: "array", items: { type: "string" }, description: "The tags sent to Proxmox, when the request had `baseTags`; Proxmox lowercases them unless the datacenter is case-sensitive" },
     },
   },
   VmConfigResponse: {

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { NextIntlClientProvider } from 'next-intl'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
 
+import { withWindowWidth } from '@/__tests__/setup/viewport'
 import en from '@/messages/en.json'
 import type { CephLive } from '@/lib/ceph/types'
 
@@ -88,8 +89,8 @@ afterEach(cleanup)
 /** Wide, the health rail comes folded: open it to read its checks. */
 const unfoldRail = () => fireEvent.click(screen.getByRole('button', { name: en.cephCockpit.rail.unfold }))
 
-describe('CephCockpit', () => {
-  it('below lg: no fill style anywhere in the chain, natural flow', () => {
+describe('CephCockpit below lg', () => {
+  it('no fill style anywhere in the chain, natural flow', () => {
     renderCockpit()
 
     for (const id of ['cockpit-root', 'cockpit-main', 'cockpit-panel']) {
@@ -100,6 +101,11 @@ describe('CephCockpit', () => {
       expect(el).not.toHaveStyle({ minHeight: '0px' })
     }
   })
+})
+
+describe('CephCockpit', () => {
+  // The wide layout starts at `lg` (1200 px).
+  withWindowWidth(1280)
 
   it('wide: every node from the root to the active tab grows into the free height, the rail slot takes the row height without adding any', () => {
     renderCockpit()

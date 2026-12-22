@@ -17,8 +17,10 @@ async function boot(sessionResponder?: () => Promise<any>) {
   const fetch = vi.fn(async (url: string) => url.endsWith('/status')
     ? { ok: true, json: async () => ({ data: { status: 'running' } }) }
     : sessionResponder ? sessionResponder() : { ok: false, status: 500, text: async () => 'primary unavailable' })
-  Object.assign(w, { fetch, setTimeout, clearTimeout })
+  // jsdom finishes loading on its own timers: only the page itself runs on fake ones.
   await new Promise(resolve => w.addEventListener('load', resolve))
+  vi.useFakeTimers()
+  Object.assign(w, { fetch, setTimeout, clearTimeout })
   const script = Array.from(w.document.scripts).find(s => s.textContent?.includes('function loadNoVNC'))!.textContent!
   w.eval(script)
   await Promise.resolve(); await Promise.resolve(); await Promise.resolve()
@@ -28,7 +30,6 @@ afterEach(() => { dom?.window.close(); vi.useRealTimers() })
 
 describe('console page reconnection', () => {
   it('retries failed session creation, stops after five retries, and allows a manual restart', async () => {
-    vi.useFakeTimers()
     const { w, attempts } = await boot()
     await vi.advanceTimersByTimeAsync(0)
     expect(attempts()).toBe(1)
@@ -45,7 +46,6 @@ describe('console page reconnection', () => {
   })
 
   it('cancels retry when the user closes the console', async () => {
-    vi.useFakeTimers()
     const { w, attempts } = await boot()
     w.close = vi.fn()
     w.document.getElementById('btn-close')!.click()
@@ -57,7 +57,6 @@ describe('console page reconnection', () => {
 
 describe('console recovery races', () => {
   it('keeps retrying after an established console loses its session endpoint', async () => {
-    vi.useFakeTimers()
     let available = true
     const { w, attempts, consoles } = await boot(async () => available
       ? { ok: true, json: async () => ({ data: { wsUrl: '/ws/console/test', password: 'ticket' } }) }
@@ -80,7 +79,6 @@ describe('console recovery races', () => {
   })
 
   it('does not open a socket if the user closes while session creation is in flight', async () => {
-    vi.useFakeTimers()
     let finish!: (value: any) => void
     const { w, consoles, attempts } = await boot(() => new Promise(resolve => { finish = resolve }))
     w.close = vi.fn()
@@ -94,7 +92,6 @@ describe('console recovery races', () => {
 
 
 it('starts a fresh retry budget after starting a VM from an exhausted console', async () => {
-  vi.useFakeTimers()
   const { w, attempts, fetch } = await boot()
   await vi.advanceTimersByTimeAsync(60000)
   expect(attempts()).toBe(6)
@@ -110,7 +107,6 @@ it('starts a fresh retry budget after starting a VM from an exhausted console', 
 
 
 it('cancels pending backoff when VM start triggers a new connection', async () => {
-  vi.useFakeTimers()
   const { w, attempts, fetch, consoles } = await boot()
   // The first retry fails at t=2s and schedules another at t=6s.
   await vi.advanceTimersByTimeAsync(2000)
@@ -131,7 +127,6 @@ it('cancels pending backoff when VM start triggers a new connection', async () =
 })
 
 it('shows disconnected when the browser refuses to close the window', async () => {
-  vi.useFakeTimers()
   const { w, attempts, consoles } = await boot(async () => ({
     ok: true, json: async () => ({ data: { wsUrl: '/ws/console/test', password: 'ticket' } }),
   }))
@@ -147,7 +142,6 @@ it('shows disconnected when the browser refuses to close the window', async () =
 
 describe('console page CD/DVD menu (#1309)', () => {
   it('puts the ISO button first in the toolbar buttons without reading anything until opened', async () => {
-    vi.useFakeTimers()
     const { w, fetch } = await boot()
     const buttons = w.document.querySelector('#toolbar .buttons')!
 

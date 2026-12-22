@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '@/__tests__/setup/renderWithProviders'
+import { withWindowWidth } from '@/__tests__/setup/viewport'
 import VmsTable, { type VmRow } from '@/components/VmsTable'
 
 const { addRow } = vi.hoisted(() => ({ addRow: vi.fn() }))
@@ -67,6 +68,9 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
+
+// Desktop: from `lg` up, short of the `xl` the trend columns wait for.
+withWindowWidth(1280)
 
 describe('VmsTable Excel export (#1163)', () => {
   it('writes the guest OS, firmware, machine, agent, creation and last boot of each guest', async () => {

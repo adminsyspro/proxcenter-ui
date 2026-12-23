@@ -67,9 +67,9 @@ export default function InventoryPage() {
   // Kubernetes is the ProxCenter Kubernetes add-on: without it, a stale link
   // to a cluster (bookmark, shared URL) lands on the Kubernetes entry, its
   // upsell; in Community, where the entry is hidden, on the inventory root.
-  const { hasFeature, isEnterprise, loading: licenseLoading } = useLicense()
+  const { hasFeature, isEnterprise, isLicensed, loading: licenseLoading } = useLicense()
   const kubernetesLocked = !licenseLoading && !hasFeature(Features.KUBERNETES)
-  const kubernetesHidden = kubernetesLocked && !isEnterprise
+  const kubernetesHidden = kubernetesLocked && !(isEnterprise && isLicensed)
 
   useEffect(() => {
     if (!selection) return

@@ -28,7 +28,7 @@ export default function ApiReferencePage() {
   const router = useRouter()
   const { isAdmin, loading } = useRBAC()
   // The tokens tab is an option of the Enterprise edition, hidden in Community.
-  const { isEnterprise, loading: licenseLoading } = useLicense()
+  const { isEnterprise, isLicensed, loading: licenseLoading } = useLicense()
   const { data: session } = useSession()
   const { setPageInfo } = usePageTitle()
 
@@ -64,7 +64,7 @@ export default function ApiReferencePage() {
         }}
       >
         <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('hint')}</Typography>
-        {(isEnterprise || licenseLoading) && (
+        {((isEnterprise && isLicensed) || licenseLoading) && (
           <Button
             variant='outlined'
             startIcon={<i className='ri-arrow-left-line' />}

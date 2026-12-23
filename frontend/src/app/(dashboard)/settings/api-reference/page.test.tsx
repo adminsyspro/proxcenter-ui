@@ -45,7 +45,7 @@ beforeEach(() => {
   setPageInfoMock.mockReset()
   useRBACMock.mockReturnValue({ isAdmin: true, loading: false })
   useSessionMock.mockReturnValue(session('default'))
-  useLicenseMock.mockReturnValue({ isEnterprise: true, loading: false })
+  useLicenseMock.mockReturnValue({ isEnterprise: true, isLicensed: true, loading: false })
 })
 
 afterEach(() => cleanup())
@@ -62,9 +62,16 @@ describe('ApiReferencePage', () => {
   // The tokens tab is hidden in Community (an option of the Enterprise
   // edition): the reference stays, without a way back to a tab that is not there.
   it('keeps the reference in Community, without the way back to the hidden tokens tab', () => {
-    useLicenseMock.mockReturnValue({ isEnterprise: false, loading: false })
+    useLicenseMock.mockReturnValue({ isEnterprise: false, isLicensed: false, loading: false })
     renderPage()
     expect(screen.getByTestId('viewer')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /back to api tokens/i })).toBeNull()
+  })
+
+  // An expired Enterprise licence keeps its edition but grants nothing: shown like Community.
+  it('treats an expired Enterprise licence like Community', () => {
+    useLicenseMock.mockReturnValue({ isEnterprise: true, isLicensed: false, loading: false })
+    renderPage()
     expect(screen.queryByRole('button', { name: /back to api tokens/i })).toBeNull()
   })
 

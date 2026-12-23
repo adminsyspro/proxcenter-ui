@@ -2527,7 +2527,7 @@ export default function SettingsPage() {
   const t = useTranslations()
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { hasFeature, isEnterprise, loading: licenseLoading } = useLicense()
+  const { hasFeature, isEnterprise, isLicensed, loading: licenseLoading } = useLicense()
   const { isAdmin: isSuperAdmin, hasPermission } = useRBAC()
   const { data: session } = useSession()
   const currentTenantId = session?.user?.tenantId || 'default'
@@ -2600,7 +2600,7 @@ export default function SettingsPage() {
   // loading we keep gated tabs visible to avoid a visible→hidden flicker
   // once the response lands.
   const tabs = allTabs.filter(tab =>
-    isSettingsTabVisible(tab, { isSuperAdmin, isProviderTenant, licenseLoading, isEnterprise, hasFeature, hasPermission })
+    isSettingsTabVisible(tab, { isSuperAdmin, isProviderTenant, licenseLoading, isEnterprise: isEnterprise && isLicensed, hasFeature, hasPermission })
   )
 
   const tabNames = tabs.map(tab => tab.name)

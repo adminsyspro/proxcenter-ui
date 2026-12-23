@@ -9,13 +9,13 @@ import AlertThresholdsTab, { formatCalm, formatSeconds } from './AlertThresholds
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }))
 
 vi.mock('@/contexts/LicenseContext', () => ({
-  useLicense: vi.fn(() => ({ isEnterprise: true, loading: false })),
+  useLicense: vi.fn(() => ({ isEnterprise: true, isLicensed: true, loading: false })),
 }))
 
 const endpoint = '/api/v1/settings/alerts/thresholds'
 
 beforeEach(() => {
-  vi.mocked(useLicense).mockReturnValue({ isEnterprise: true, loading: false } as any)
+  vi.mocked(useLicense).mockReturnValue({ isEnterprise: true, isLicensed: true, loading: false } as any)
   fetchMock.mockReset().mockImplementation(async (_url: string, options?: RequestInit) => ({
     ok: true,
     json: async () => options?.method === 'PUT'
@@ -355,7 +355,7 @@ describe('AlertThresholdsTab Ceph history retention', () => {
   const retention = () => screen.findByRole('spinbutton', { name: 'days of Ceph history kept for the cockpit' })
 
   it('retention field saved with thresholds', async () => {
-    vi.mocked(useLicense).mockReturnValue({ isEnterprise: true, loading: false } as any)
+    vi.mocked(useLicense).mockReturnValue({ isEnterprise: true, isLicensed: true, loading: false } as any)
     const user = userEvent.setup()
 
     renderWithProviders(<AlertThresholdsTab />)
@@ -373,7 +373,7 @@ describe('AlertThresholdsTab Ceph history retention', () => {
   })
 
   it('caps the retention at 365 days', async () => {
-    vi.mocked(useLicense).mockReturnValue({ isEnterprise: true, loading: false } as any)
+    vi.mocked(useLicense).mockReturnValue({ isEnterprise: true, isLicensed: true, loading: false } as any)
     const user = userEvent.setup()
 
     renderWithProviders(<AlertThresholdsTab />)
@@ -395,7 +395,7 @@ describe('AlertThresholdsTab Ceph history retention', () => {
 // (Enterprise), so its sub-tabs are hidden, and a save carries them unchanged.
 describe('AlertThresholdsTab in Community', () => {
   it('shows resource usage only, without sub-tabs', async () => {
-    vi.mocked(useLicense).mockReturnValue({ isEnterprise: false, loading: false } as any)
+    vi.mocked(useLicense).mockReturnValue({ isEnterprise: false, isLicensed: false, loading: false } as any)
     renderWithProviders(<AlertThresholdsTab />)
 
     expect(await screen.findByText('CPU')).toBeInTheDocument()
@@ -403,8 +403,16 @@ describe('AlertThresholdsTab in Community', () => {
     expect(screen.queryByText('Stale Snapshots')).not.toBeInTheDocument()
   })
 
+  it('shows an expired Enterprise licence the same way', async () => {
+    vi.mocked(useLicense).mockReturnValue({ isEnterprise: true, isLicensed: false, loading: false } as any)
+    renderWithProviders(<AlertThresholdsTab />)
+
+    expect(await screen.findByText('CPU')).toBeInTheDocument()
+    expect(screen.queryAllByRole('tab')).toHaveLength(0)
+  })
+
   it('carries the other families unchanged on save, and asks the orchestrator for nothing', async () => {
-    vi.mocked(useLicense).mockReturnValue({ isEnterprise: false, loading: false } as any)
+    vi.mocked(useLicense).mockReturnValue({ isEnterprise: false, isLicensed: false, loading: false } as any)
     const user = userEvent.setup()
     renderWithProviders(<AlertThresholdsTab />)
     await screen.findByText('CPU')

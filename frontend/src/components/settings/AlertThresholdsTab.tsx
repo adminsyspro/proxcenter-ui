@@ -85,11 +85,12 @@ const SECTIONS = [
 export default function AlertThresholdsTab() {
   const t = useTranslations()
   // Fail-closed: the Ceph history exists in Enterprise only, so Community never sees its setting.
-  const { isEnterprise, loading: licenseLoading } = useLicense()
+  const { isEnterprise, isLicensed, loading: licenseLoading } = useLicense()
   const showCephRetention = !licenseLoading && isEnterprise === true
   // In Community only the dashboard reads these settings, for its own alerts
   // (CPU, memory, storage); every other family is applied by the orchestrator.
-  const communityOnly = !licenseLoading && isEnterprise !== true
+  // An expired Enterprise licence grants nothing: shown the same way.
+  const communityOnly = !licenseLoading && !(isEnterprise && isLicensed)
   const [thresholds, setThresholds] = useState<Thresholds>(DEFAULTS)
   const [section, setSection] = useState(SECTIONS[0].id)
   const [loading, setLoading] = useState(true)

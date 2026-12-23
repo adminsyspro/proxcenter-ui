@@ -18,6 +18,8 @@
 //                            the Enterprise edition, so the tab is hidden in
 //                            Community like every Enterprise tab, and shows its
 //                            upsell in Enterprise while the option is missing.
+//                            isEnterprise: the Enterprise edition with a valid
+//                            licence (an expired one grants nothing).
 
 export type GatedTab = {
   providerOnly?: boolean

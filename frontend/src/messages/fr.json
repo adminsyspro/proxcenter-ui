@@ -662,7 +662,8 @@
       "services": "services applicatifs, nœud par nœud",
       "legacy": "fermeture de l'ancien accès",
       "etcd": "etcd, nœud par nœud",
-      "haproxy": "HAProxy, nœud par nœud"
+      "haproxy": "HAProxy, nœud par nœud",
+      "keySettings": "réglages de la clé maîtresse, nœud par nœud"
     },
     "imageUpdate": {
       "banner": "Des images etcd et HAProxy plus récentes sont disponibles pour ce cluster (etcd {etcd}, HAProxy {haproxy}).",
@@ -687,7 +688,13 @@
       "orderAddress": "Un nœud à la fois",
       "outageAddress": "Aucune, les sessions ouvertes sont conservées",
       "proxyLabel": "Reverse proxy HTTP",
-      "proxy": "S'il y en a un sur une autre machine devant ces ports, passer ensuite « Reverse proxies de confiance » à 2"
+      "proxy": "S'il y en a un sur une autre machine devant ces ports, passer ensuite « Reverse proxies de confiance » à 2",
+      "bannerKeys": "Le fichier compose des nœuds ne lit pas encore kek.env : une clé maîtresse réglée dans kek.env, ou un fichier de clé, n'y serait pas prise en compte.",
+      "applyKeys": "Mettre à jour le fichier compose",
+      "orderKeys": "Un nœud à la fois",
+      "outageKeys": "Aucune, seul le fichier compose change",
+      "keysLabel": "Clé maîtresse",
+      "keys": "Le frontend et l'orchestrateur lisent kek.env à leur prochain redémarrage"
     }
   },
   "user": {

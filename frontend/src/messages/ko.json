@@ -662,7 +662,8 @@
       "services": "애플리케이션 서비스, 노드별 순차 진행",
       "legacy": "기존 액세스 종료",
       "etcd": "etcd, 노드별 순차 진행",
-      "haproxy": "HAProxy, 노드별 순차 진행"
+      "haproxy": "HAProxy, 노드별 순차 진행",
+      "keySettings": "마스터 키 설정, 노드별"
     },
     "imageUpdate": {
       "banner": "이 클러스터에 더 새로운 etcd 및 HAProxy 이미지를 사용할 수 있습니다(etcd {etcd}, HAProxy {haproxy}).",
@@ -687,7 +688,13 @@
       "orderAddress": "노드를 하나씩",
       "outageAddress": "없음, 열린 세션은 유지됨",
       "proxyLabel": "HTTP 리버스 프록시",
-      "proxy": "다른 서버의 리버스 프록시가 이 포트로 전달하는 경우, 이후 '신뢰할 리버스 프록시 수'를 2로 설정하세요"
+      "proxy": "다른 서버의 리버스 프록시가 이 포트로 전달하는 경우, 이후 '신뢰할 리버스 프록시 수'를 2로 설정하세요",
+      "bannerKeys": "노드의 compose 파일이 아직 kek.env를 읽지 않습니다. kek.env에 설정한 마스터 키나 키 파일은 무시됩니다.",
+      "applyKeys": "compose 파일 업데이트",
+      "orderKeys": "한 번에 한 노드씩",
+      "outageKeys": "없음, compose 파일만 변경됩니다",
+      "keysLabel": "마스터 키",
+      "keys": "프론트엔드와 오케스트레이터는 다음 재시작 때 kek.env를 읽습니다"
     }
   },
   "user": {

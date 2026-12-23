@@ -119,6 +119,29 @@ describe('HaImageUpdate', () => {
     expect(screen.queryByText('HTTP reverse proxy')).not.toBeInTheDocument()
   })
 
+  // roadmap#311: a cluster hardened before its application services read
+  // kek.env gets the lines added to its compose file; nothing restarts.
+  it('says what adding the key-encrypting key settings changes, alone or with the rest', async () => {
+    withImages({ ...OUTDATED, imagesOutdated: false, hidesClientAddress: false, missesKeySettings: true })
+    renderWithProviders(<HaImageUpdate config={BASE} onChange={vi.fn()} />)
+
+    expect(screen.getByText(/do not read kek\.env yet/)).toBeInTheDocument()
+    expect(screen.queryByText(/Newer etcd and HAProxy images/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Update the compose file' }))
+    expect(await screen.findByText('One node at a time')).toBeInTheDocument()
+    expect(screen.getByText('None, only the compose file changes')).toBeInTheDocument()
+    expect(screen.getByText('Key-encrypting key')).toBeInTheDocument()
+    expect(screen.queryByText('This interface')).not.toBeInTheDocument()
+
+    // With newer images: the image texts, with the key settings line.
+    cleanup()
+    withImages({ ...OUTDATED, imagesOutdated: true, missesKeySettings: true })
+    renderWithProviders(<HaImageUpdate config={BASE} onChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Update the images' }))
+    expect(await screen.findByText('This interface')).toBeInTheDocument()
+    expect(screen.getByText('Key-encrypting key')).toBeInTheDocument()
+  })
+
   it('shows the backend message on a 409', async () => {
     withImages(OUTDATED)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 409, json: async () => ({ error: 'an HA operation is in progress' }) }))
@@ -148,14 +171,14 @@ describe('HaImageUpdate', () => {
     const cfg: HaConfig = { ...BASE, imageUpdate: { v: 1, phase: 1, nodeIndex: 0, status: 'running', startedAt: '', updatedAt: '' } }
     renderWithProviders(<HaImageUpdate config={cfg} onChange={vi.fn()} />)
 
-    expect(screen.getByText(/Image update: step 2 of 3/)).toBeInTheDocument()
+    expect(screen.getByText(/Image update: step 2 of 4/)).toBeInTheDocument()
     expect(FakeEventSource.last?.url).toBe('/api/v1/ha/deploy/status')
     const send = (m: object) => act(() => { FakeEventSource.last!.onmessage!({ data: JSON.stringify(m) }) })
     send({ step: 5, totalSteps: 9, label: 'Security upgrade: recreating replica', status: 'running' })
     expect(screen.queryByText(/recreating replica/)).not.toBeInTheDocument()
-    send({ step: 3, totalSteps: 3, label: 'Image update: HAProxy, node by node', status: 'running' })
+    send({ step: 3, totalSteps: 4, label: 'Image update: HAProxy, node by node', status: 'running' })
 
-    expect(screen.getByText(/Image update: step 3 of 3: HAProxy, node by node/)).toBeInTheDocument()
+    expect(screen.getByText(/Image update: step 3 of 4: HAProxy, node by node/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Update the images' })).not.toBeInTheDocument()
   })
 

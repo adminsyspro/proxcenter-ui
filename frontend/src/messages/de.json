@@ -662,7 +662,8 @@
       "services": "Anwendungsdienste, Knoten für Knoten",
       "legacy": "Schließen des bisherigen Zugangs",
       "etcd": "etcd, Knoten für Knoten",
-      "haproxy": "HAProxy, Knoten für Knoten"
+      "haproxy": "HAProxy, Knoten für Knoten",
+      "keySettings": "Einstellungen des Hauptschlüssels, Knoten für Knoten"
     },
     "imageUpdate": {
       "banner": "Für diesen Cluster sind neuere etcd- und HAProxy-Images verfügbar (etcd {etcd}, HAProxy {haproxy}).",
@@ -687,7 +688,13 @@
       "orderAddress": "Ein Knoten nach dem anderen",
       "outageAddress": "Keine, offene Sitzungen bleiben bestehen",
       "proxyLabel": "HTTP-Reverse-Proxy",
-      "proxy": "Leitet einer auf einem anderen Rechner an diese Ports weiter, danach „Vertrauenswürdige Reverse-Proxys“ auf 2 setzen"
+      "proxy": "Leitet einer auf einem anderen Rechner an diese Ports weiter, danach „Vertrauenswürdige Reverse-Proxys“ auf 2 setzen",
+      "bannerKeys": "Die Compose-Dateien der Knoten lesen kek.env noch nicht: Ein in kek.env eingestellter Hauptschlüssel oder eine Schlüsseldatei würde dort ignoriert.",
+      "applyKeys": "Compose-Datei aktualisieren",
+      "orderKeys": "Ein Knoten nach dem anderen",
+      "outageKeys": "Keine, nur die Compose-Datei ändert sich",
+      "keysLabel": "Hauptschlüssel",
+      "keys": "Frontend und Orchestrator lesen kek.env bei ihrem nächsten Neustart"
     }
   },
   "user": {

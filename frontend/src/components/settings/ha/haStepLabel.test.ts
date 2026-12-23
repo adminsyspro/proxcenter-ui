@@ -10,6 +10,7 @@ describe('haStepLabel', () => {
   it('translates the steps the orchestrator names', () => {
     expect(haStepLabel('HAProxy, node by node', t)).toBe('HAProxy, nœud par nœud')
     expect(haStepLabel('closing the legacy access', t)).toBe("fermeture de l'ancien accès")
+    expect(haStepLabel('key-encrypting key settings, node by node', t)).toBe('réglages de la clé maîtresse, nœud par nœud')
   })
 
   it('shows a step it does not know as sent', () => {

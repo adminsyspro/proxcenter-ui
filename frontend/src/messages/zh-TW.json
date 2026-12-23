@@ -662,7 +662,8 @@
       "services": "應用程式服務，逐一節點",
       "legacy": "關閉舊有存取方式",
       "etcd": "etcd，逐一節點",
-      "haproxy": "HAProxy，逐一節點"
+      "haproxy": "HAProxy，逐一節點",
+      "keySettings": "主金鑰設定，逐節點"
     },
     "imageUpdate": {
       "banner": "此叢集有較新的 etcd 與 HAProxy 映像檔可用（etcd {etcd}、HAProxy {haproxy}）。",
@@ -687,7 +688,13 @@
       "orderAddress": "每次一個節點",
       "outageAddress": "無，已開啟的工作階段會保留",
       "proxyLabel": "HTTP 反向 Proxy",
-      "proxy": "若另一台機器上的反向 Proxy 轉送至這些連接埠，之後請將「受信任的反向 Proxy」設為 2"
+      "proxy": "若另一台機器上的反向 Proxy 轉送至這些連接埠，之後請將「受信任的反向 Proxy」設為 2",
+      "bannerKeys": "節點的 compose 檔案尚未讀取 kek.env：在 kek.env 中設定的主金鑰或金鑰檔案在那裡會被忽略。",
+      "applyKeys": "更新 compose 檔案",
+      "orderKeys": "一次一個節點",
+      "outageKeys": "無，僅 compose 檔案變更",
+      "keysLabel": "主金鑰",
+      "keys": "前端與編排器在下次重新啟動時讀取 kek.env"
     }
   },
   "user": {

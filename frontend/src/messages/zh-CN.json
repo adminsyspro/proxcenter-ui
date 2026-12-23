@@ -662,7 +662,8 @@
       "services": "应用服务，逐个节点",
       "legacy": "关闭旧的访问方式",
       "etcd": "etcd，逐个节点",
-      "haproxy": "HAProxy，逐个节点"
+      "haproxy": "HAProxy，逐个节点",
+      "keySettings": "主密钥设置，逐节点"
     },
     "imageUpdate": {
       "banner": "此集群有更新的 etcd 和 HAProxy 镜像可用（etcd {etcd}，HAProxy {haproxy}）。",
@@ -687,7 +688,13 @@
       "orderAddress": "逐个节点",
       "outageAddress": "无，已打开的会话保持不变",
       "proxyLabel": "HTTP 反向代理",
-      "proxy": "如果另一台机器上的反向代理转发到这些端口，之后请将“受信任的反向代理数”设为 2"
+      "proxy": "如果另一台机器上的反向代理转发到这些端口，之后请将“受信任的反向代理数”设为 2",
+      "bannerKeys": "节点的 compose 文件尚未读取 kek.env：在 kek.env 中设置的主密钥或密钥文件在那里会被忽略。",
+      "applyKeys": "更新 compose 文件",
+      "orderKeys": "一次一个节点",
+      "outageKeys": "无，仅 compose 文件变更",
+      "keysLabel": "主密钥",
+      "keys": "前端和编排器在下次重启时读取 kek.env"
     }
   },
   "user": {

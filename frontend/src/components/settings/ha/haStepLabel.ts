@@ -12,7 +12,8 @@ const STEP_KEYS = {
   'application services, node by node': 'services',
   'closing the legacy access': 'legacy',
   'etcd, node by node': 'etcd',
-  'HAProxy, node by node': 'haproxy'
+  'HAProxy, node by node': 'haproxy',
+  'key-encrypting key settings, node by node': 'keySettings'
 } as const
 
 type StepKey = `steps.${(typeof STEP_KEYS)[keyof typeof STEP_KEYS]}`

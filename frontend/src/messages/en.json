@@ -662,7 +662,8 @@
       "services": "application services, node by node",
       "legacy": "closing the legacy access",
       "etcd": "etcd, node by node",
-      "haproxy": "HAProxy, node by node"
+      "haproxy": "HAProxy, node by node",
+      "keySettings": "key-encrypting key settings, node by node"
     },
     "imageUpdate": {
       "banner": "Newer etcd and HAProxy images are available for this cluster (etcd {etcd}, HAProxy {haproxy}).",
@@ -687,7 +688,13 @@
       "orderAddress": "One node at a time",
       "outageAddress": "None, the open sessions are kept",
       "proxyLabel": "HTTP reverse proxy",
-      "proxy": "If one on another machine forwards to these ports, set \"Trusted reverse proxies\" to 2 afterwards"
+      "proxy": "If one on another machine forwards to these ports, set \"Trusted reverse proxies\" to 2 afterwards",
+      "bannerKeys": "The compose files of the nodes do not read kek.env yet: a key-encrypting key set in kek.env, or a key file, would be ignored there.",
+      "applyKeys": "Update the compose file",
+      "orderKeys": "One node at a time",
+      "outageKeys": "None, only the compose file changes",
+      "keysLabel": "Key-encrypting key",
+      "keys": "The frontend and the orchestrator read kek.env at their next restart"
     }
   },
   "user": {

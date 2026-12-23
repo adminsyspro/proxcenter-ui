@@ -662,7 +662,8 @@
       "services": "servicios de la aplicación, nodo por nodo",
       "legacy": "cierre del acceso anterior",
       "etcd": "etcd, nodo por nodo",
-      "haproxy": "HAProxy, nodo por nodo"
+      "haproxy": "HAProxy, nodo por nodo",
+      "keySettings": "ajustes de la clave maestra, nodo por nodo"
     },
     "imageUpdate": {
       "banner": "Hay imágenes de etcd y HAProxy más recientes disponibles para este clúster (etcd {etcd}, HAProxy {haproxy}).",
@@ -687,7 +688,13 @@
       "orderAddress": "Un nodo cada vez",
       "outageAddress": "Ninguna, las sesiones abiertas se conservan",
       "proxyLabel": "Proxy inverso HTTP",
-      "proxy": "Si hay uno en otra máquina delante de estos puertos, poner después «Proxies inversos de confianza» en 2"
+      "proxy": "Si hay uno en otra máquina delante de estos puertos, poner después «Proxies inversos de confianza» en 2",
+      "bannerKeys": "Los archivos compose de los nodos aún no leen kek.env: una clave maestra configurada en kek.env, o un archivo de clave, se ignoraría allí.",
+      "applyKeys": "Actualizar el archivo compose",
+      "orderKeys": "Un nodo cada vez",
+      "outageKeys": "Ninguna, solo cambia el archivo compose",
+      "keysLabel": "Clave maestra",
+      "keys": "El frontend y el orquestador leen kek.env en su próximo reinicio"
     }
   },
   "user": {

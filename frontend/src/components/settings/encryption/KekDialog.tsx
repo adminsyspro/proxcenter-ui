@@ -10,6 +10,9 @@ import { useState } from 'react'
 import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
+import { useLicense } from '@/contexts/LicenseContext'
+import { Features } from '@/lib/license/features'
+
 type Kind = 'config' | 'vault' | 'ovh' | 'scaleway'
 
 interface FieldSpec { name: string; key: string; required?: boolean; secret?: boolean; multiline?: boolean; placeholder?: string; hint?: boolean }
@@ -58,6 +61,10 @@ export default function KekDialog({ open, form, recoveryKey, onClose, onCreateRe
   const [values, setValues] = useState<Record<string, string>>(form?.fields ?? {})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ code: string; detail?: string } | null>(null)
+  const { hasFeature } = useLicense()
+  // Setting a KMS is Enterprise; the one already stored stays shown.
+  const kmsLicensed = hasFeature(Features.KEY_MANAGEMENT)
+  const kmsLocked = (k: Exclude<Kind, 'config'>) => !kmsLicensed && form?.kind !== k
 
   const fields = kind === 'config' ? [] : FIELDS[kind]
   // A credential already stored for this KMS may stay empty: it is kept.
@@ -100,10 +107,21 @@ export default function KekDialog({ open, form, recoveryKey, onClose, onCreateRe
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField select size='small' label={t('provider')} value={kind} onChange={e => { setKind(e.target.value as Kind); setError(null) }}>
             <MenuItem value='config'>{t('kinds.config')}</MenuItem>
-            <MenuItem value='vault'>{t('kinds.vault')}</MenuItem>
-            <MenuItem value='ovh'>{t('kinds.ovh')}</MenuItem>
-            <MenuItem value='scaleway'>{t('kinds.scaleway')}</MenuItem>
+            {(['vault', 'ovh', 'scaleway'] as const).map(k => (
+              <MenuItem key={k} value={k} disabled={kmsLocked(k)}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
+                  <span>{t(`kinds.${k}`)}</span>
+                  {kmsLocked(k) && (
+                    <Box component='span' sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 0.5, fontSize: 12 }}>
+                      <i className='ri-lock-line' style={{ fontSize: 14 }} />
+                      Enterprise
+                    </Box>
+                  )}
+                </Box>
+              </MenuItem>
+            ))}
           </TextField>
+          {!kmsLicensed && <Typography variant='body2' color='text.secondary'>{t('kmsEnterprise')}</Typography>}
           {kind === 'config' && <Typography variant='body2' color='text.secondary'>{t('configBody')}</Typography>}
           {kind !== 'config' && <Typography variant='body2' color='text.secondary'>{t(`help.${kind}`)}</Typography>}
           {fields.map(f => (

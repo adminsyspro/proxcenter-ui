@@ -1,18 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const m = vi.hoisted(() => ({ guard: vi.fn(), set: vi.fn(), refresh: vi.fn() }))
+const m = vi.hoisted(() => ({ guard: vi.fn(), set: vi.fn(), refresh: vi.fn(), feature: vi.fn(), load: vi.fn(), stored: vi.fn() }))
 vi.mock('@/lib/tls/guard', () => ({ requireTlsAdmin: m.guard }))
+vi.mock('@/lib/auth/requireEnterprise', () => ({ requireFeature: m.feature }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, handler: unknown) => handler }))
 vi.mock('@/lib/crypto/keyring/state', () => ({ requestRefresh: m.refresh }))
 vi.mock('@/lib/crypto/keyring/kekSettingsStore', async () => {
   class KekChangeInProgressError extends Error {}
   class RecoveryKeyRequiredError extends Error {}
   class KekTestFailedError extends Error {}
-  return { setKekFromCard: m.set, KekChangeInProgressError, RecoveryKeyRequiredError, KekTestFailedError }
+  return { setKekFromCard: m.set, loadStoredKek: m.load, KekChangeInProgressError, RecoveryKeyRequiredError, KekTestFailedError }
 })
 vi.mock('@/lib/crypto/keyring/kekSettings', async () => {
   class KekSettingsError extends Error {}
-  return { KekSettingsError }
+  return { KekSettingsError, storedKek: m.stored }
 })
 
 const { PUT } = await import('./route')
@@ -25,6 +26,45 @@ const ovh = { kind: 'ovh', settings: { PROXCENTER_KEK_OVH_TOKEN: 'pat-1' } }
 beforeEach(() => {
   for (const f of Object.values(m)) f.mockReset()
   m.guard.mockResolvedValue({ denied: null, userId: 'admin-1', userEmail: 'admin@test.local' })
+  m.feature.mockResolvedValue(null)
+  m.stored.mockReturnValue(undefined)
+})
+
+describe('the external KMS is Enterprise (key_management)', () => {
+  const unlicensed = () => m.feature.mockResolvedValue(new Response(JSON.stringify({ error: 'Feature not licensed' }), { status: 403 }))
+
+  it('refuses setting a KMS without the licence, and changes nothing', async () => {
+    unlicensed()
+    const res = await put(ovh)
+    expect(res.status).toBe(403)
+    expect(m.feature).toHaveBeenCalledWith('key_management')
+    expect(m.set).not.toHaveBeenCalled()
+  })
+
+  it('always lets the installation configuration back, licence or not', async () => {
+    unlicensed()
+    m.set.mockResolvedValue({ ref: 'appsecret:v1', changed: true })
+    expect((await put({ kind: 'config' })).status).toBe(200)
+    expect(m.feature).not.toHaveBeenCalled()
+  })
+
+  // A lapsed licence never strands the KMS in place: its credential can still
+  // be replaced (a leaked token), only another KMS needs the licence.
+  it('lets the KMS already in place take a new credential without the licence', async () => {
+    unlicensed()
+    m.stored.mockReturnValue({ current: { PROXCENTER_KEK_PROVIDER: 'ovh' }, previous: null })
+    m.set.mockResolvedValue({ ref: 'ovh:o/k', changed: false })
+    expect((await put(ovh)).status).toBe(200)
+    expect(m.load).toHaveBeenCalled()
+    expect(m.feature).not.toHaveBeenCalled()
+  })
+
+  it('refuses another KMS than the one in place without the licence', async () => {
+    unlicensed()
+    m.stored.mockReturnValue({ current: { PROXCENTER_KEK_PROVIDER: 'vault' }, previous: null })
+    expect((await put(ovh)).status).toBe(403)
+    expect(m.set).not.toHaveBeenCalled()
+  })
 })
 
 describe('PUT /api/v1/settings/encryption/kek', () => {

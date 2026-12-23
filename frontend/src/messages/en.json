@@ -5523,7 +5523,8 @@
       "platform_status": "Platform status",
       "backup_restore_drills": "Backup restore drills",
       "gpu_management": "GPU management",
-      "showback": "vDC showback"
+      "showback": "vDC showback",
+      "key_management": "External KMS (key-encrypting key)"
     },
     "categoryLabels": {
       "infrastructure": "Infrastructure",
@@ -6312,6 +6313,7 @@
       "kekSaved": "Key-encrypting key saved: the keys move under it within a minute",
       "kekUpdated": "Key-encrypting key settings updated",
       "kek": {
+        "kmsEnterprise": "External KMS (Vault/OpenBao, OVHcloud, Scaleway) need an Enterprise license. The key-encrypting key of the installation's configuration stays available, with rotation and the recovery key.",
         "title": "Key-encrypting key",
         "provider": "Provider",
         "kinds": {

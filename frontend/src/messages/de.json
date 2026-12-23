@@ -5523,7 +5523,8 @@
       "platform_status": "Plattformstatus",
       "backup_restore_drills": "Wiederherstellungstests für Backups",
       "gpu_management": "GPU-Verwaltung",
-      "showback": "vDC-Showback"
+      "showback": "vDC-Showback",
+      "key_management": "Externes KMS (Hauptschlüssel)"
     },
     "categoryLabels": {
       "infrastructure": "Infrastruktur",
@@ -6312,6 +6313,7 @@
       "kekSaved": "Hauptschlüssel gespeichert: die Schlüssel wechseln innerhalb einer Minute darunter",
       "kekUpdated": "Einstellungen des Hauptschlüssels aktualisiert",
       "kek": {
+        "kmsEnterprise": "Externe KMS (Vault/OpenBao, OVHcloud, Scaleway) erfordern eine Enterprise-Lizenz. Der Hauptschlüssel aus der Konfiguration der Installation bleibt verfügbar, mit Rotation und Wiederherstellungsschlüssel.",
         "title": "Hauptschlüssel",
         "provider": "Anbieter",
         "kinds": {

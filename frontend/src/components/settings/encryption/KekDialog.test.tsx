@@ -4,6 +4,11 @@ import { NextIntlClientProvider } from 'next-intl'
 
 import en from '@/messages/en.json'
 
+const licence = vi.hoisted(() => ({ kms: true }))
+vi.mock('@/contexts/LicenseContext', () => ({
+  useLicense: () => ({ hasFeature: (id: string) => id === 'key_management' && licence.kms }),
+}))
+
 import EncryptionCard from './EncryptionCard'
 import KekDialog, { type KekForm } from './KekDialog'
 
@@ -46,6 +51,7 @@ function type(label: string, value: string) {
 const saveButton = () => screen.getByRole('button', { name: k.save })
 
 beforeEach(() => {
+  licence.kms = true
   fetchMock.mockReset()
   vi.stubGlobal('fetch', fetchMock)
 })
@@ -94,6 +100,32 @@ describe('KekDialog', () => {
     expect(saveButton().hasAttribute('disabled')).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: k.createRecovery }))
     expect(onCreateRecovery).toHaveBeenCalled()
+  })
+
+  it('offers no external KMS without the licence, and says what stays available', () => {
+    licence.kms = false
+    renderDialog()
+    expect(screen.getByText(k.kmsEnterprise)).toBeInTheDocument()
+    fireEvent.mouseDown(screen.getByRole('combobox'))
+    const options = within(screen.getByRole('listbox')).getAllByRole('option')
+    const locked = options.filter(o => o.getAttribute('aria-disabled') === 'true')
+    expect(locked.map(o => o.textContent)).toEqual([`${k.kinds.vault}Enterprise`, `${k.kinds.ovh}Enterprise`, `${k.kinds.scaleway}Enterprise`])
+    expect(options.find(o => o.textContent === k.kinds.config)?.getAttribute('aria-disabled')).not.toBe('true')
+  })
+
+  it('keeps the KMS in place open without the licence, so its credential can be replaced', () => {
+    licence.kms = false
+    renderDialog({ form: { kind: 'ovh', fields: {}, secretsSet: [] } })
+    fireEvent.mouseDown(screen.getByRole('combobox'))
+    const ovh = within(screen.getByRole('listbox')).getAllByRole('option').find(o => o.textContent === k.kinds.ovh)
+    expect(ovh?.getAttribute('aria-disabled')).not.toBe('true')
+  })
+
+  it('shows every KMS and no licence note with the licence', () => {
+    renderDialog()
+    expect(screen.queryByText(k.kmsEnterprise)).toBeNull()
+    fireEvent.mouseDown(screen.getByRole('combobox'))
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').filter(o => o.getAttribute('aria-disabled') === 'true')).toHaveLength(0)
   })
 
   it('goes back to the installation configuration without any field', async () => {

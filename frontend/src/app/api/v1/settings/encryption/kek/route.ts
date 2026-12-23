@@ -4,15 +4,21 @@
 // configuration (kek.env, APP_SECRET by default). A round trip proves the new
 // key first; the keys then move to it once every running process can use it.
 // The credential never comes back in an answer. Audited.
+// An external KMS is Enterprise (key_management): another KMS than the one in
+// place needs the licence; going back to the configuration, or a new
+// credential for the KMS in place, never does (a lapsed licence never strands
+// the keys).
 
 import { NextResponse } from 'next/server'
 
 import { withAudit } from '@/lib/audit/withAudit'
-import { KekSettingsError } from '@/lib/crypto/keyring/kekSettings'
+import { requireFeature } from '@/lib/auth/requireEnterprise'
+import { KekSettingsError, storedKek } from '@/lib/crypto/keyring/kekSettings'
 import {
-  KekChangeInProgressError, KekTestFailedError, RecoveryKeyRequiredError, setKekFromCard,
+  KekChangeInProgressError, KekTestFailedError, RecoveryKeyRequiredError, loadStoredKek, setKekFromCard,
 } from '@/lib/crypto/keyring/kekSettingsStore'
 import { requestRefresh } from '@/lib/crypto/keyring/state'
+import { Features } from '@/lib/license/features'
 import { requireTlsAdmin } from '@/lib/tls/guard'
 
 export const runtime = 'nodejs'
@@ -27,6 +33,13 @@ async function handlePut(req: Request) {
   const settings = body?.settings
   if (typeof body?.kind !== 'string' || !KINDS.has(body.kind) || (settings !== undefined && (typeof settings !== 'object' || settings === null || Array.isArray(settings)))) {
     return NextResponse.json({ error: 'invalid_settings' }, { status: 400 })
+  }
+  if (body.kind !== 'config') {
+    await loadStoredKek()
+    if (storedKek()?.current?.PROXCENTER_KEK_PROVIDER !== body.kind) {
+      const unlicensed = await requireFeature(Features.KEY_MANAGEMENT)
+      if (unlicensed) return unlicensed
+    }
   }
   try {
     const result = await setKekFromCard(

@@ -5523,7 +5523,8 @@
       "platform_status": "平台状态",
       "backup_restore_drills": "备份恢复演练",
       "gpu_management": "GPU 管理",
-      "showback": "vDC 成本展示"
+      "showback": "vDC 成本展示",
+      "key_management": "外部 KMS（主密钥）"
     },
     "categoryLabels": {
       "infrastructure": "基础设施",
@@ -6312,6 +6313,7 @@
       "kekSaved": "主密钥已保存：密钥将在一分钟内移至其下",
       "kekUpdated": "主密钥设置已更新",
       "kek": {
+        "kmsEnterprise": "外部 KMS（Vault/OpenBao、OVHcloud、Scaleway）需要 Enterprise 许可证。安装配置中的主密钥仍可使用，并支持轮换和恢复密钥。",
         "title": "主密钥",
         "provider": "提供方",
         "kinds": {

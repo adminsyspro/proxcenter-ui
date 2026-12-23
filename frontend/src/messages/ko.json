@@ -5523,7 +5523,8 @@
       "platform_status": "플랫폼 상태",
       "backup_restore_drills": "백업 복원 훈련",
       "gpu_management": "GPU 관리",
-      "showback": "vDC 쇼백"
+      "showback": "vDC 쇼백",
+      "key_management": "외부 KMS (마스터 키)"
     },
     "categoryLabels": {
       "infrastructure": "인프라",
@@ -6312,6 +6313,7 @@
       "kekSaved": "마스터 키가 저장되었습니다: 1분 안에 키가 그 아래로 옮겨집니다",
       "kekUpdated": "마스터 키 설정이 업데이트되었습니다",
       "kek": {
+        "kmsEnterprise": "외부 KMS(Vault/OpenBao, OVHcloud, Scaleway)는 Enterprise 라이선스가 필요합니다. 설치 구성의 마스터 키는 순환 및 복구 키와 함께 계속 사용할 수 있습니다.",
         "title": "마스터 키",
         "provider": "공급자",
         "kinds": {

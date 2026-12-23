@@ -5523,7 +5523,8 @@
       "platform_status": "Estado de la plataforma",
       "backup_restore_drills": "Simulacros de restauración de copias",
       "gpu_management": "Gestión de GPU",
-      "showback": "Showback de vDC"
+      "showback": "Showback de vDC",
+      "key_management": "KMS externo (clave maestra)"
     },
     "categoryLabels": {
       "infrastructure": "Infraestructura",
@@ -6312,6 +6313,7 @@
       "kekSaved": "Clave maestra guardada: las claves pasan bajo ella en un minuto",
       "kekUpdated": "Ajustes de la clave maestra actualizados",
       "kek": {
+        "kmsEnterprise": "Los KMS externos (Vault/OpenBao, OVHcloud, Scaleway) requieren una licencia Enterprise. La clave maestra de la configuración de la instalación sigue disponible, con la rotación y la clave de recuperación.",
         "title": "Clave maestra",
         "provider": "Proveedor",
         "kinds": {

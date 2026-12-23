@@ -5523,7 +5523,8 @@
       "platform_status": "État de la plateforme",
       "backup_restore_drills": "Exercices de restauration",
       "gpu_management": "Pilotage des GPU",
-      "showback": "Showback des vDC"
+      "showback": "Showback des vDC",
+      "key_management": "KMS externe (clé maîtresse)"
     },
     "categoryLabels": {
       "infrastructure": "Infrastructure",
@@ -6312,6 +6313,7 @@
       "kekSaved": "Clé maîtresse enregistrée : les clés passent sous elle dans la minute",
       "kekUpdated": "Réglages de la clé maîtresse mis à jour",
       "kek": {
+        "kmsEnterprise": "Les KMS externes (Vault/OpenBao, OVHcloud, Scaleway) demandent une licence Enterprise. La clé maîtresse de la configuration de l'installation reste disponible, avec la rotation et la clé de secours.",
         "title": "Clé maîtresse",
         "provider": "Fournisseur",
         "kinds": {

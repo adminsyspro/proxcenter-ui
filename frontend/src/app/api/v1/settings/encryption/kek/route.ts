@@ -26,34 +26,49 @@ export const dynamic = 'force-dynamic'
 
 const KINDS = new Set(['vault', 'ovh', 'scaleway', 'config'])
 
+type Kind = 'vault' | 'ovh' | 'scaleway' | 'config'
+type KekBody = { kind: Kind; settings?: Record<string, unknown> }
+
+/** The body as a setting, or null: a known kind and, when present, settings as an object. */
+function readBody(body: { kind?: unknown; settings?: unknown } | null): KekBody | null {
+  if (typeof body?.kind !== 'string' || !KINDS.has(body.kind)) return null
+  const settings = body.settings
+  if (settings !== undefined && (typeof settings !== 'object' || settings === null || Array.isArray(settings))) return null
+  return { kind: body.kind as Kind, settings: settings as Record<string, unknown> | undefined }
+}
+
+/** Another KMS than the one in place needs key_management; the 403 when it is missing. */
+async function licenceDenied(kind: Kind): Promise<Response | null> {
+  if (kind === 'config') return null
+  await loadStoredKek()
+  if (storedKek()?.current?.PROXCENTER_KEK_PROVIDER === kind) return null
+  return requireFeature(Features.KEY_MANAGEMENT)
+}
+
+/** The answer for a refusal the store explains, or null for an unexpected failure. */
+function refusal(err: unknown): Response | null {
+  if (err instanceof KekSettingsError) return NextResponse.json({ error: 'invalid_settings', detail: err.message }, { status: 400 })
+  if (err instanceof KekTestFailedError) return NextResponse.json({ error: 'kek_test_failed', detail: err.message }, { status: 400 })
+  if (err instanceof RecoveryKeyRequiredError) return NextResponse.json({ error: 'recovery_key_required' }, { status: 409 })
+  if (err instanceof KekChangeInProgressError) return NextResponse.json({ error: 'kek_change_in_progress' }, { status: 409 })
+  return null
+}
+
 async function handlePut(req: Request) {
   const guard = await requireTlsAdmin()
   if (guard.denied) return guard.denied
-  const body = await req.json().catch(() => null) as { kind?: unknown; settings?: unknown } | null
-  const settings = body?.settings
-  if (typeof body?.kind !== 'string' || !KINDS.has(body.kind) || (settings !== undefined && (typeof settings !== 'object' || settings === null || Array.isArray(settings)))) {
-    return NextResponse.json({ error: 'invalid_settings' }, { status: 400 })
-  }
-  if (body.kind !== 'config') {
-    await loadStoredKek()
-    if (storedKek()?.current?.PROXCENTER_KEK_PROVIDER !== body.kind) {
-      const unlicensed = await requireFeature(Features.KEY_MANAGEMENT)
-      if (unlicensed) return unlicensed
-    }
-  }
+  const body = readBody(await req.json().catch(() => null))
+  if (!body) return NextResponse.json({ error: 'invalid_settings' }, { status: 400 })
+  const unlicensed = await licenceDenied(body.kind)
+  if (unlicensed) return unlicensed
   try {
-    const result = await setKekFromCard(
-      { kind: body.kind as 'vault' | 'ovh' | 'scaleway' | 'config', settings: settings as Record<string, unknown> | undefined },
-      { userId: guard.userId, userEmail: guard.userEmail },
-    )
+    const result = await setKekFromCard(body, { userId: guard.userId, userEmail: guard.userEmail })
     // This process says at once that it can use the new key-encrypting key.
     await requestRefresh()
     return NextResponse.json({ data: result })
   } catch (err) {
-    if (err instanceof KekSettingsError) return NextResponse.json({ error: 'invalid_settings', detail: err.message }, { status: 400 })
-    if (err instanceof KekTestFailedError) return NextResponse.json({ error: 'kek_test_failed', detail: err.message }, { status: 400 })
-    if (err instanceof RecoveryKeyRequiredError) return NextResponse.json({ error: 'recovery_key_required' }, { status: 409 })
-    if (err instanceof KekChangeInProgressError) return NextResponse.json({ error: 'kek_change_in_progress' }, { status: 409 })
+    const answer = refusal(err)
+    if (answer) return answer
     console.error('[encryption] the key-encrypting key could not be set:', err instanceof Error ? err.message : err)
     throw err
   }

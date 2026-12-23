@@ -114,7 +114,7 @@ export default function KekDialog({ open, form, recoveryKey, onClose, onCreateRe
                   {kmsLocked(k) && (
                     <Box component='span' sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 0.5, fontSize: 12 }}>
                       <i className='ri-lock-line' style={{ fontSize: 14 }} />
-                      Enterprise
+                      <span>Enterprise</span>
                     </Box>
                   )}
                 </Box>

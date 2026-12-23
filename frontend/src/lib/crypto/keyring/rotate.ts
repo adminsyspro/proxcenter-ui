@@ -103,6 +103,21 @@ export function isRemoteKekRef(ref: string): boolean {
 let warnedRecoveryKey = false
 let warnedLicense = false
 
+/** Keys wait before moving under a KMS: for a recovery key, then for the Enterprise licence. Said once in the log. */
+async function kmsWaits(ref: string): Promise<boolean> {
+  if (!(await recoveryPublic())) {
+    if (!warnedRecoveryKey) console.warn(`[keyring] the keys wait for a recovery key before moving under ${ref}: create one in Settings > HTTPS / Certificates`)
+    warnedRecoveryKey = true
+    return true
+  }
+  if (!(await hasServerFeature(Features.KEY_MANAGEMENT))) {
+    if (!warnedLicense) console.warn(`[keyring] the keys stay under the previous key-encrypting key: an external KMS (${ref}) needs the Enterprise licence`)
+    warnedLicense = true
+    return true
+  }
+  return false
+}
+
 /**
  * Moves every key (data keys, retired ones included, and the pepper) still
  * wrapped by another key-encrypting key to the current one, once every live
@@ -121,16 +136,7 @@ export async function rewrapIfReady(actor: Actor = {}): Promise<number> {
   if (stale.length === 0) return 0
   const live = await prisma.encryptionKeyHolder.findMany({ where: { seenAt: { gte: new Date(Date.now() - LIVE_MS) } } })
   if (live.length === 0 || live.some(h => !h.kekRefs.includes(current.ref))) return 0
-  if (isRemoteKekRef(current.ref) && !(await recoveryPublic())) {
-    if (!warnedRecoveryKey) console.warn(`[keyring] the keys wait for a recovery key before moving under ${current.ref}: create one in Settings > HTTPS / Certificates`)
-    warnedRecoveryKey = true
-    return 0
-  }
-  if (isRemoteKekRef(current.ref) && !(await hasServerFeature(Features.KEY_MANAGEMENT))) {
-    if (!warnedLicense) console.warn(`[keyring] the keys stay under the previous key-encrypting key: an external KMS (${current.ref}) needs the Enterprise licence`)
-    warnedLicense = true
-    return 0
-  }
+  if (isRemoteKekRef(current.ref) && (await kmsWaits(current.ref))) return 0
   const prepared: { kid: string; old: string; oldRef: string; wrapped: string }[] = []
   for (const row of stale) {
     const provider = byRef.get(row.kekRef)

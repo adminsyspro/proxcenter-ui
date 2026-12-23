@@ -73,7 +73,7 @@ async function roundTrip(settings: Record<string, string | undefined>): Promise<
   return provider.ref
 }
 
-async function keysUnder(ref: string): Promise<number> {
+function keysUnder(ref: string): Promise<number> {
   return prisma.encryptionKey.count({ where: { purpose: { in: ['dek', 'pepper'] }, kekRef: ref } })
 }
 

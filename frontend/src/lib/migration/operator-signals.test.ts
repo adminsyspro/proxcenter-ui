@@ -35,15 +35,17 @@ afterEach(() => {
 
 describe("readOperatorSignals", () => {
   it("reads each decision off the row", async () => {
+    const asked = new Date()
     const prisma = prismaWith(vi.fn(async () => row({
       status: "converting_disks",
-      cutoverRequestedAt: new Date(),
+      cutoverRequestedAt: asked,
       forcePowerOffRequestedAt: new Date(),
       rootChoice: "/dev/sda1",
     })))
     expect(await readOperatorSignals(prisma, "j1")).toEqual({
       cancelled: false,
       cutover: true,
+      cutoverRequestedAtMs: asked.getTime(),
       forcePowerOff: true,
       rootChoice: "/dev/sda1",
       test: false,

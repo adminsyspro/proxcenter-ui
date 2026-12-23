@@ -1376,6 +1376,45 @@ describe('migration dialog options', () => {
     expect(within(panel).getByTestId('mig-convert-guest-missing').textContent).toContain('turn off "Convert the guest at cutover"')
   })
 
+  it('holds the launch while the node has no room to convert the guest, and releases it once checked again', async () => {
+    const GB = 1024 ** 3
+    let freeBytes = 0
+    server.use(
+      http.post('*/api/v1/migrations/preflight', async ({ request }) => {
+        const body = await request.json() as any
+        return HttpResponse.json({
+          ok: true, missing: [], kind: 'vddk', vddkSetupAvailable: true, libdir: '/usr/lib/openvddk',
+          guestConversion: { linux: [], windows: [], space: { ok: freeBytes >= 2 * GB, dir: '/var/tmp', freeBytes, requiredBytes: 2 * GB } },
+          space: { storage: body.targetStorage, availableBytes: 100 * GB, requiredBytes: body.requiredDiskBytes, sufficient: true },
+        })
+      }),
+    )
+    renderWithProviders(
+      <OptionsHarness
+        vm={WARM_VM}
+        dialogOverrides={{
+          migType: 'warm', migConvertGuest: true, migTargetStorage: 'san-lvm', migStorages: [THICK_LVM, ZFS],
+          migTargetConn: CONN_ID, migTargetNode: NODE_NAME,
+          esxiMigrateVm: { ...WARM_VM, status: 'poweredOn' },
+          migPveConnections: [{ id: CONN_ID, name: 'pve-lab', sshEnabled: true }],
+        }}
+      />,
+    )
+    fireEvent.click(screen.getByText('harness-open-single'))
+    const row = await screen.findByTestId('mig-convert-guest-space')
+    expect(row.textContent).toContain('/var/tmp: 0.0 GB free, 2.0 GB needed')
+    expect(row.textContent).toContain('turn off "Convert the guest at cutover"')
+    expect(screen.getByTestId('mig-warm-prereqs').textContent).toContain('cannot run this warm migration')
+    expect(screen.queryByTestId('mig-convert-guest-ready')).toBeNull()
+    expect(screen.getByRole('button', { name: /^Review$/ })).toBeDisabled()
+
+    freeBytes = 9 * GB
+    fireEvent.click(within(row).getByRole('button', { name: 'Check again' }))
+    expect((await screen.findByTestId('mig-convert-guest-ready')).textContent).toContain('ready, 9.0 GB free in /var/tmp')
+    expect(screen.queryByTestId('mig-convert-guest-space')).toBeNull()
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Review$/ })).toBeEnabled())
+  })
+
   it('shows a green checklist with both checks passed when nothing is missing', async () => {
     server.use(
       http.post('*/api/v1/migrations/preflight', async ({ request }) => {

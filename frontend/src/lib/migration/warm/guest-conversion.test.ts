@@ -3,12 +3,17 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 vi.mock("@/lib/ssh/exec", async (importActual) => ({ ...(await importActual<typeof import("@/lib/ssh/exec")>()), executeSSH: vi.fn() }))
 
 import { executeSSH } from "@/lib/ssh/exec"
+import { conversionSweepCommand } from "../conversion-sweep"
 import { virtV2vBackportProbe } from "../virt-v2v-backport"
+import { conversionSpaceCommand } from "./conversion-space"
 import {
   buildCommitScript, buildConversionScript, buildConversionXml, canKeepTrimsOut, conversionDir, conversionNotAppliedMessage, conversionPreflightCommand,
   buildOverlayScript, convertGuestAtCutover, convertGuestForTest, describeWindowsStaticIps, testConversionDir, missingConversionPrereqs, nbdChainFunctions, parseConversionOutcome, virtV2vSupportOf, windowsStaticIpArgs,
   GUEST_CONVERSION_ESTIMATE_SEC,
 } from "./guest-conversion"
+
+/** The last command of every conversion: what it left running, then its directory. */
+const cleanupOf = (dir: string) => `${conversionSweepCommand(dir)}; rm -rf '${dir}'`
 
 const msg = (type: string, message: string) => JSON.stringify({ message, timestamp: "2026-10-19T08:35:37+02:00", type })
 
@@ -111,7 +116,7 @@ describe("buildConversionXml", () => {
 describe("buildConversionScript", () => {
   it("overlays every device, converts with virtio-scsi and stdin closed, and records the exit code", () => {
     const script = buildConversionScript("job-1", ["/dev/rbd3", "/dev/pve/vm-1-disk-1"], "<domain/>")
-    expect(script).toContain("D='/tmp/proxcenter-convert-job-1'")
+    expect(script).toContain("D='/var/tmp/proxcenter-convert-job-1'")
     expect(script).toContain("qemu-img create -q -f qcow2 -b '/dev/rbd3' -F raw \"$D/disk0.qcow2\"")
     expect(script).toContain("-b '/dev/pve/vm-1-disk-1' -F raw \"$D/disk1.qcow2\"")
     expect(script).toContain("echo 90 > \"$D/exit\"")
@@ -170,7 +175,7 @@ describe("buildConversionScript", () => {
   })
 
   it("keeps the job id out of the shell", () => {
-    expect(conversionDir("a;b$(c)")).toBe("/tmp/proxcenter-convert-abc")
+    expect(conversionDir("a;b$(c)")).toBe("/var/tmp/proxcenter-convert-abc")
   })
 
   it("examines the overlays read-only when the inspection found no system, before the exit code (#1602)", () => {
@@ -178,7 +183,7 @@ describe("buildConversionScript", () => {
     const lines = script.split("\n")
     const at = (re: RegExp) => lines.findIndex(l => re.test(l))
     expect(lines[at(/^if \[ "\$RC" != 0 \]/)]).toBe(`if [ "$RC" != 0 ] && grep -qiE 'No root device found in this operating system image|inspection could not detect the source guest' "$D/v2v.log"; then`)
-    expect(script).toContain("guestfish --listen --ro --format=qcow2 -a '/tmp/proxcenter-convert-job-1/disk0.qcow2' -a '/tmp/proxcenter-convert-job-1/disk1.qcow2'")
+    expect(script).toContain("guestfish --listen --ro --format=qcow2 -a '/var/tmp/proxcenter-convert-job-1/disk0.qcow2' -a '/var/tmp/proxcenter-convert-job-1/disk1.qcow2'")
     // once the NBD chains are down, before the data-disk step and the exit code
     expect(at(/^if \[ "\$RC" != 0 \]/)).toBeGreaterThan(at(/^nbd_chain_down$/))
     expect(at(/^if \[ "\$RC" != 0 \]/)).toBeLessThan(at(/^if \[ "\$RC" = 0 \]; then$/))
@@ -206,7 +211,7 @@ describe("NBD chains and commit (#1169)", () => {
 
   it("commits the overlays in order and says which one failed", () => {
     expect(buildCommitScript("j1", 2).split("\n")).toEqual([
-      "D='/tmp/proxcenter-convert-j1'",
+      "D='/var/tmp/proxcenter-convert-j1'",
       ': > "$D/commit.log"',
       `qemu-img commit -q "$D/disk0.qcow2" >> "$D/commit.log" 2>&1 || { echo 'failed 0' > "$D/commit-exit"; exit 0; }`,
       `qemu-img commit -q "$D/disk1.qcow2" >> "$D/commit.log" 2>&1 || { echo 'failed 1' > "$D/commit-exit"; exit 0; }`,
@@ -336,7 +341,7 @@ describe("convertGuestAtCutover", () => {
     expect(launches()).toHaveLength(2)
     expect(launches()[1]).toContain('qemu-img commit -q "$D/disk0.qcow2"')
     expect(commands().filter(c => c.startsWith("cat ") && c.includes("/commit-exit"))).toHaveLength(2)
-    expect(commands().at(-1)).toBe("rm -rf '/tmp/proxcenter-convert-j1'")
+    expect(commands().at(-1)).toBe(cleanupOf("/var/tmp/proxcenter-convert-j1"))
     // Both processes ended on their own: nothing to kill, no chain to take down.
     expect(commands().some(c => c.startsWith("pkill") || c.includes("nbd_chain_down"))).toBe(false)
   })
@@ -347,12 +352,12 @@ describe("convertGuestAtCutover", () => {
     expect(r.converted).toBe(true)
     const conversion = launches()[0]
     expect(conversion).toContain("nbd_chain_up 0")
-    expect(conversion).toContain(Buffer.from(buildConversionXml({ name: "r9", firmware: "efi", overlays: ["/tmp/proxcenter-convert-j1/disk0.qcow2"], viaNbd: true })).toString("base64"))
-    expect(conversion).toContain(Buffer.from(buildConversionXml({ name: "r9", firmware: "efi", overlays: ["/tmp/proxcenter-convert-j1/disk0.qcow2"] })).toString("base64"))
+    expect(conversion).toContain(Buffer.from(buildConversionXml({ name: "r9", firmware: "efi", overlays: ["/var/tmp/proxcenter-convert-j1/disk0.qcow2"], viaNbd: true })).toString("base64"))
+    expect(conversion).toContain(Buffer.from(buildConversionXml({ name: "r9", firmware: "efi", overlays: ["/var/tmp/proxcenter-convert-j1/disk0.qcow2"] })).toString("base64"))
     const down = commands().findIndex(c => c.endsWith("\nnbd_chain_down"))
     expect(down).toBeGreaterThan(-1)
-    expect(commands()[down].startsWith("D='/tmp/proxcenter-convert-j1'\n")).toBe(true)
-    expect(down).toBeLessThan(commands().indexOf("rm -rf '/tmp/proxcenter-convert-j1'"))
+    expect(commands()[down].startsWith("D='/var/tmp/proxcenter-convert-j1'\n")).toBe(true)
+    expect(down).toBeLessThan(commands().indexOf(cleanupOf("/var/tmp/proxcenter-convert-j1")))
     expect(log.mock.calls.some(c => /could not be attached through NBD/.test(String(c[0])))).toBe(false)
   })
 
@@ -454,6 +459,39 @@ describe("convertGuestAtCutover", () => {
     expect((await convertGuestAtCutover({ ...base, devices: ["/dev/rbd3", ""] })).reason).toBe("a target volume has no block device on the node")
   })
 
+  // Tokens of conversion-space.ts, as the node prints them with the prerequisites.
+  const space = (varTmp: number, tmp: number) => `v2v-in-place\nv2v-space=/var/tmp,${varTmp},/\nv2v-space=/tmp,${tmp},/tmp\n`
+  const GiB = 1024 ** 3
+
+  it("works in /tmp when only that one has the room, from the overlays to the cleanup", async () => {
+    node({ prereqs: space(2.5 * GiB, 8 * GiB) })
+    expect((await convertGuestAtCutover(base)).converted).toBe(true)
+    expect(launches()).toHaveLength(2)
+    expect(launches().every(c => c.includes("'/tmp/proxcenter-convert-j1'") || c.includes("/tmp/proxcenter-convert-j1"))).toBe(true)
+    expect(commands().some(c => c.includes("/var/tmp/proxcenter-convert-j1"))).toBe(false)
+    expect(commands().at(-1)).toBe(cleanupOf("/tmp/proxcenter-convert-j1"))
+  })
+
+  it("starts nothing when the node has no room, and says what is missing where", async () => {
+    node({ prereqs: space(300 * 1024 ** 2, 8 * GiB) })
+    expect(await convertGuestAtCutover(base)).toEqual({ converted: false, reason: "/var/tmp on the target node has 300 MB free and the guest conversion needs 5.0 GB" })
+    expect(launches()).toHaveLength(0)
+  })
+
+  it("names the directory of the node that filled up instead of virt-v2v's bare message", async () => {
+    node({ exit: ["2"], log: "virt-v2v-in-place: error: libguestfs error: write: No space left on device" })
+    const answered = ssh.getMockImplementation()!
+    ssh.mockImplementation((async (...a: any[]) => a[2] === conversionSpaceCommand() ? ok("v2v-space=/var/tmp,0,/\nv2v-space=/tmp,8589934592,/tmp\n") : (answered as any)(...a)) as any)
+    expect((await convertGuestAtCutover(base)).reason).toBe("/var/tmp on the target node is full (0 MB free). Free up space there")
+  })
+
+  it("keeps virt-v2v's message when the node has room: the guest's own disk is the full one", async () => {
+    node({ exit: ["2"], log: "virt-v2v-in-place: error: libguestfs error: write: No space left on device" })
+    const answered = ssh.getMockImplementation()!
+    ssh.mockImplementation((async (...a: any[]) => a[2] === conversionSpaceCommand() ? ok(space(8 * GiB, 8 * GiB)) : (answered as any)(...a)) as any)
+    expect((await convertGuestAtCutover(base)).reason).toBe("libguestfs error: write: No space left on device")
+  })
+
   it("reports a launch that returned no process id", async () => {
     node({ launch: "" })
     expect((await convertGuestAtCutover(base)).reason).toBe("virt-v2v-in-place could not be started: no process id")
@@ -470,8 +508,11 @@ describe("convertGuestAtCutover", () => {
   it("rethrows a cancellation after stopping the conversion", async () => {
     node({ exit: ["RUNNING"] })
     await expect(convertGuestAtCutover({ ...base, isCancelled: () => true })).rejects.toThrow("Migration cancelled")
-    expect(commands()).toContain("pkill -TERM -P 4242; kill 4242")
-    expect(commands().at(-1)).toBe("rm -rf '/tmp/proxcenter-convert-j1'")
+    // the booting appliance holds the NBD devices: it goes before they are detached
+    const stop = commands().indexOf("pkill -TERM -P 4242; kill 4242")
+    expect(stop).toBeGreaterThan(-1)
+    expect(commands()[stop + 1]).toBe(conversionSweepCommand("/var/tmp/proxcenter-convert-j1"))
+    expect(commands().at(-1)).toBe(cleanupOf("/var/tmp/proxcenter-convert-j1"))
   })
 
   it("says which disks were already written when a commit fails, and that the volumes were written", async () => {
@@ -657,8 +698,8 @@ describe("conversion on the overlays of a migration test", () => {
     expect(all).not.toContain("qemu-img commit")
     expect(all).toContain("ntfsfix")
     expect(all).toContain(paths[1])
-    const removals = ssh.mock.calls.map(c => String(c[2])).filter(c => c.startsWith("rm -rf"))
-    expect(removals).toEqual([`rm -rf '${testConversionDir("j1")}'`])
-    expect(testConversionDir("j1")).toBe("/tmp/proxcenter-convert-j1-test")
+    const removals = ssh.mock.calls.map(c => String(c[2])).filter(c => c.includes("; rm -rf "))
+    expect(removals).toEqual([cleanupOf(testConversionDir("j1"))])
+    expect(testConversionDir("j1")).toBe("/var/tmp/proxcenter-convert-j1-test")
   })
 })

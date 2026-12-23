@@ -125,7 +125,7 @@ import { bulkLoadProjection } from '../bulkLoadProjection'
 import MigrationLiveColumns, { type LiveJob } from './MigrationLiveColumns'
 import LiveLogBox from '@/components/ui/LiveLogBox'
 import BulkLoadProjectionBlock from './BulkLoadProjectionBlock'
-import BulkWarmReadinessAlert, { installGuestConversion, useBulkWarmReadiness, useWarmSetupConfirmText } from './BulkWarmReadiness'
+import BulkWarmReadinessAlert, { RecheckButton, conversionSpaceValues, installGuestConversion, useBulkWarmReadiness, useWarmSetupConfirmText } from './BulkWarmReadiness'
 import NodeDownloadsHint from './NodeDownloadsHint'
 import { COLD_NODE_DOWNLOADS, WARM_NODE_DOWNLOADS } from '@/lib/migration/node-download-catalog'
 import { scriptReasons } from '@/lib/migration/node-downloads'
@@ -1209,6 +1209,11 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
     if (!gc || warmPreflightCurrent?.loading || !migConvertGuest || migType !== 'warm' || !(isVmwareSource || esxiMigrateVm?.hostType === 'xcpng')) return []
     return /windows/i.test(sourceVmDetail?.guestOS || esxiMigrateVm?.guestOS || '') ? gc.windows : gc.linux
   })()
+  // The conversion writes on the node itself (/var/tmp, or /tmp): a node
+  // without the room would lose it at the cutover, with the source off.
+  const conversionSpace = migConvertGuest && migType === 'warm' && !warmPreflightCurrent?.loading && (isVmwareSource || esxiMigrateVm?.hostType === 'xcpng')
+    ? warmPreflightCurrent?.guestConversion?.space : undefined
+  const conversionSpaceShort = conversionSpace && !conversionSpace.ok ? conversionSpace : null
   // #1173: a Windows release the node's virt-v2v does not know (Server 2025
   // on the stock 2.6.0 of PVE 9) gets no driver, the cutover skips its conversion.
   const conversionUnsupported = (() => {
@@ -1302,8 +1307,8 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
     // The copy adapter's reachability belongs to the same go/no-go: a node
     // that cannot reach the source must not read "ready" next to the red field.
     const copyRow = pf.copy && !pf.loading ? pf.copy : null
-    const allOk = !nodeMissing && conversionMissing.length === 0 && !warmCopyUnreachable
-    // Something to install reads "Missing on"; a node complete that cannot reach the source reads "cannot run".
+    const allOk = !nodeMissing && conversionMissing.length === 0 && !conversionSpaceShort && !warmCopyUnreachable
+    // Something to install reads "Missing on"; a node complete that cannot reach the source, or has no room to convert, reads "cannot run".
     let warmPrereqTitleKey = 'inventoryPage.esxiMigration.warmPrereqTitleReady'
     if (!allOk) warmPrereqTitleKey = nodeMissing || conversionMissing.length > 0 ? 'inventoryPage.esxiMigration.warmPrereqTitle' : 'inventoryPage.esxiMigration.warmPrereqTitleBlocked'
     const libName = pf.libdir === OPENVDDK_DEFAULT_LIBDIR ? `OpenVDDK ${OPENVDDK_KIT.version}` : 'VDDK'
@@ -1359,11 +1364,13 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
               ? t('inventoryPage.esxiMigration.warmPrereqCopyReady', { address: copyRow.address, ports: Object.keys(copyRow.ports).join(', ') })
               : warmCopyRowDetail(copyRow),
           })}
-          {conversionChecked && conversionMissing.length === 0 && prereqRow({
+          {conversionChecked && conversionMissing.length === 0 && !conversionSpaceShort && prereqRow({
             testId: 'mig-convert-guest-ready',
             ok: true,
             label: t('inventoryPage.esxiMigration.warmPrereqConversion'),
-            detail: t('inventoryPage.esxiMigration.warmPrereqConversionReady'),
+            detail: conversionSpace?.ok
+              ? t('inventoryPage.esxiMigration.warmPrereqConversionReadySpace', conversionSpaceValues(conversionSpace))
+              : t('inventoryPage.esxiMigration.warmPrereqConversionReady'),
           })}
           {conversionMissing.length > 0 && prereqRow({
             testId: 'mig-convert-guest-missing',
@@ -1385,6 +1392,14 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
                 <NodeDownloadsHint downloads={COLD_NODE_DOWNLOADS} testId="mig-convert-downloads-hint" />
               </>
             ) : undefined,
+          })}
+          {conversionSpaceShort && prereqRow({
+            testId: 'mig-convert-guest-space',
+            ok: false,
+            label: t('inventoryPage.esxiMigration.warmPrereqSpace'),
+            detail: t('inventoryPage.esxiMigration.warmPrereqSpaceShort', conversionSpaceValues(conversionSpaceShort)),
+            hint: t('inventoryPage.esxiMigration.warmPrereqSpaceHint', { dir: conversionSpaceShort.dir }),
+            action: <RecheckButton onClick={() => setWarmPreflightRefresh(n => n + 1)} testId="mig-convert-guest-recheck" />,
           })}
         </Stack>
         {nodeMissing && pf.kind !== 'nbd' && (
@@ -4929,6 +4944,8 @@ return
                   // Guest conversion asked for at cutover but the node cannot do it: install
                   // what is missing or switch the conversion off, never a silent fallback.
                   if (migType === 'warm' && conversionMissing.length > 0) return true
+                  // Nor when the node has no room to convert it: free it up and check again.
+                  if (conversionSpaceShort) return true
                   // Warm: the selected storage cannot hold the source disks (or could not be read).
                   if (migType === 'warm' && warmSpaceShort) return true
                   // Review step (#317 lot 2): a kept disk on a file-based storage, or a
@@ -5761,11 +5778,10 @@ return
               </>
             )}
 
-            {bulkMigJobs.length === 0 && migType === 'warm' && <BulkWarmReadinessAlert readiness={bulkWarm} />}
-
             {/* What blocks the launch stays in view above the buttons: the
                 content scrolls, and these alerts come last in it. */}
             <Box data-testid="bulk-blocking-alerts" sx={{ position: 'sticky', bottom: 0, zIndex: 2, bgcolor: 'background.paper', pt: 3.5, display: 'flex', flexDirection: 'column', gap: 1, '&:empty': { display: 'none' } }}>
+              {bulkMigJobs.length === 0 && migType === 'warm' && <BulkWarmReadinessAlert readiness={bulkWarm} />}
               {bulkMigJobs.length === 0 && <ColdBatchReachAlert state={bulkColdReach} />}
               {bulkMigJobs.length === 0 && bulkCopy.problems.length > 0 && (
                 <Alert severity="error" data-testid="bulk-copy-error">

@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { Alert, Box, Button, CircularProgress, Link, Stack, Typography } from '@mui/material'
+import { Alert, Box, Button, CircularProgress, IconButton, Link, Stack, Tooltip, Typography } from '@mui/material'
 
 import { OPENVDDK_DEFAULT_LIBDIR, OPENVDDK_KIT } from '@/lib/migration/warm/vddk-library'
 import { COLD_NODE_DOWNLOADS, WARM_NODE_DOWNLOADS } from '@/lib/migration/node-download-catalog'
 import { scriptReasons } from '@/lib/migration/node-downloads'
+import type { ConversionSpace } from '@/lib/migration/warm/conversion-space'
 
 import NodeDownloadsHint from './NodeDownloadsHint'
 
@@ -35,7 +36,13 @@ export type BulkWarmNodeVerdict = {
   debianMajor?: number
   source?: WarmSourceVerdict
   /** What the node lacks to convert a Linux / Windows guest at cutover (#1000). */
-  guestConversion?: { linux: string[]; windows: string[] }
+  guestConversion?: { linux: string[]; windows: string[]; space?: ConversionSpace }
+}
+
+/** The figures of the conversion space for its messages, in GB as everywhere in the dialogs. */
+export function conversionSpaceValues(s: ConversionSpace): { dir: string; free: string; required: string } {
+  const gb = (bytes: number) => (bytes / 1073741824).toFixed(1)
+  return { dir: s.dir, free: gb(s.freeBytes), required: gb(s.requiredBytes) }
 }
 
 /**
@@ -96,7 +103,7 @@ async function checkNode(targetConnectionId: string, node: string, sourceConnect
       osUnsupported: !!d.osUnsupported,
       debianMajor: d.debianMajor,
       source: d.source,
-      guestConversion: d.guestConversion && Array.isArray(d.guestConversion.linux) ? { linux: d.guestConversion.linux, windows: d.guestConversion.windows || [] } : undefined,
+      guestConversion: d.guestConversion && Array.isArray(d.guestConversion.linux) ? { linux: d.guestConversion.linux, windows: d.guestConversion.windows || [], space: d.guestConversion.space } : undefined,
     }
   } catch (e) {
     // An answer the dialog cannot read blocks the launch, like the single VM check.
@@ -203,12 +210,21 @@ export function useBulkWarmReadiness({ sourceConnectionId, targetConnectionId, n
     return [...new Set([...(guests.linux ? gc.linux : []), ...(guests.windows ? gc.windows : [])])]
   }
 
+  /** A node without room to convert the guests that land on it (conversion-space.ts). */
+  const conversionSpaceShortOf = (node: string, v: BulkWarmNodeVerdict): ConversionSpace | undefined => {
+    const guests = conversion?.guestsByNode[node]
+    if (!conversion?.enabled || !(guests?.linux || guests?.windows)) return undefined
+    const space = v.guestConversion?.space
+    return space?.ok === false ? space : undefined
+  }
+
   const pending = nodes.filter(n => !(n in byNode) || byNode[n] === 'checking')
   const notReady = nodes.flatMap(n => {
     const v = byNode[n]
     if (!v || v === 'checking') return []
     const conversionMissing = conversionMissingOf(n, v)
-    return !v.ok || conversionMissing.length > 0 ? [{ node: n, verdict: v, conversionMissing }] : []
+    const spaceShort = conversionSpaceShortOf(n, v)
+    return !v.ok || conversionMissing.length > 0 || spaceShort ? [{ node: n, verdict: v, conversionMissing, spaceShort }] : []
   })
   const convByNode = convInstall.scope === scope ? convInstall.byNode : {}
 
@@ -220,6 +236,7 @@ export function useBulkWarmReadiness({ sourceConnectionId, targetConnectionId, n
     setupByNode,
     convByNode,
     installConversion,
+    recheck,
     askPrepare: (node: string) => setNodeSetup(node, { phase: 'confirm' }),
     cancelPrepare: (node: string) => setNodeSetup(node, null),
     prepare,
@@ -305,6 +322,18 @@ function PrepareControls({ node, setup, readiness, verdict }: Readonly<{ node: s
   )
 }
 
+/** Checks the node again once its space is freed up. Shared with the single VM dialog. */
+export function RecheckButton({ onClick, testId }: Readonly<{ onClick: () => void; testId?: string }>) {
+  const t = useTranslations('inventoryPage.esxiMigration')
+  return (
+    <Tooltip title={t('warmPrereqRecheck')}>
+      <IconButton size="small" color="warning" onClick={onClick} aria-label={t('warmPrereqRecheck')} data-testid={testId} sx={{ flexShrink: 0 }}>
+        <i className="ri-refresh-line" style={{ fontSize: 18 }} />
+      </IconButton>
+    </Tooltip>
+  )
+}
+
 /** What the bulk dialog shows for the nodes the check holds back. */
 export default function BulkWarmReadinessAlert({ readiness }: Readonly<{ readiness: BulkWarmReadiness }>) {
   const t = useTranslations('inventoryPage.esxiMigration')
@@ -319,9 +348,10 @@ export default function BulkWarmReadinessAlert({ readiness }: Readonly<{ readine
   }
 
   return (
-    <Alert severity="warning" sx={{ fontSize: 12, '& .MuiAlert-message': { width: '100%' } }} data-testid="bulk-warm-not-ready">
+    // Pinned above the buttons of the dialog: a batch over many nodes scrolls in here instead of covering the form.
+    <Alert severity="warning" sx={{ fontSize: 12, maxHeight: '40vh', overflowY: 'auto', '& .MuiAlert-message': { width: '100%', overflow: 'visible' } }} data-testid="bulk-warm-not-ready">
       <Stack spacing={1.25}>
-        {notReady.map(({ node, verdict, conversionMissing }) => (
+        {notReady.map(({ node, verdict, conversionMissing, spaceShort }) => (
           <Box key={node} data-testid={`bulk-warm-node-${node}`}>
             <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
               {t('bulkWarmNodeNotReady', { node })}
@@ -350,6 +380,15 @@ export default function BulkWarmReadinessAlert({ readiness }: Readonly<{ readine
                   sx={{ textTransform: 'none', fontSize: 11, whiteSpace: 'nowrap', py: 0.25, flexShrink: 0 }}>
                   {readiness.convByNode[node]?.running ? t('convertGuestInstalling') : t('warmPrereqInstall')}
                 </Button>
+              </Box>
+            )}
+            {spaceShort && (
+              <Box data-testid={`bulk-warm-space-${node}`} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5, mt: verdict.ok && conversionMissing.length === 0 ? 0 : 1 }}>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="body2"><Box component="span" sx={{ fontWeight: 600 }}>{t('warmPrereqSpace')}</Box> · {t('warmPrereqSpaceShort', conversionSpaceValues(spaceShort))}</Typography>
+                  <Typography variant="caption" sx={{ display: 'block', opacity: 0.75 }}>{t('warmPrereqSpaceHint', { dir: spaceShort.dir })}</Typography>
+                </Box>
+                <RecheckButton onClick={() => readiness.recheck(node)} />
               </Box>
             )}
           </Box>

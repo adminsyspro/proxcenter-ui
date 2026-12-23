@@ -1027,7 +1027,7 @@ describe("runV2vMigrationPipeline stops the whole virt-v2v process group (roadma
 
     const launch = sshCommands().find(c => c.startsWith("nohup bash -c "))!
     expect(launch).toMatch(/^nohup bash -c 'exec setsid bash -c /)
-    expect(v2vLaunches[0]).toMatch(/^stdbuf -oL virt-v2v /)
+    expect(v2vLaunches[0]).toMatch(/^export 'PROXCENTER_CONVERSION=[^']+'; stdbuf -oL virt-v2v /)
   })
 
   it("on cancel stops the group before the cleanup, and the job stays cancelled", { timeout: 15000 }, async () => {

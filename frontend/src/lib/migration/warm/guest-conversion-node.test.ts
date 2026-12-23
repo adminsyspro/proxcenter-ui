@@ -23,6 +23,11 @@ describe("checkGuestConversionNode (#1000)", () => {
     expect(vi.mocked(executeSSH).mock.calls[0][4]).toEqual({ op: "migration.warm", readOnly: true })
   })
 
+  it("reports the room the conversion has on the node, for the dialog to hold the launch", async () => {
+    vi.mocked(executeSSH).mockResolvedValue({ success: true, output: "v2v-in-place\nv2v-space=/var/tmp,1048576,/\nv2v-space=/tmp,8589934592,/tmp\n" })
+    expect((await checkGuestConversionNode("c1", "pve1")).space).toEqual({ ok: false, dir: "/var/tmp", freeBytes: 1048576, requiredBytes: 5368709120 })
+  })
+
   it("reports a probe that could not run instead of throwing", async () => {
     vi.mocked(executeSSH).mockResolvedValue({ success: false, output: "", error: "auth failed" })
     expect(await checkGuestConversionNode("c1", "pve1")).toEqual({ linux: [], windows: [], error: "auth failed" })

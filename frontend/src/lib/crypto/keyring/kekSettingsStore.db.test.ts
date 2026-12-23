@@ -12,6 +12,8 @@ import { prismaTest, testSchema, truncate } from '../../../__tests__/setup/prism
 const { auditMock } = vi.hoisted(() => ({ auditMock: vi.fn(async () => 'a1') }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 vi.mock('@/lib/audit', () => ({ audit: auditMock }))
+// An Enterprise install: the keys may move under an external KMS (key_management).
+vi.mock('@/lib/auth/requireEnterprise', () => ({ hasServerFeature: async () => true }))
 
 const vectors = (await import('./testdata/kek-vectors.json')).default
 const { setKekFromCard, settleKekChange, loadStoredKek, KekChangeInProgressError, RecoveryKeyRequiredError, KekTestFailedError } = await import('./kekSettingsStore')

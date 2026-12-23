@@ -6300,6 +6300,7 @@
         "generic": "要求失敗。請查看伺服器記錄。"
       },
       "rewrapBlocked": "在復原金鑰存在之前，金鑰仍留在先前的金鑰加密金鑰之下：請建立復原金鑰以將其移到 KMS 之下。",
+      "rewrapBlockedLicense": "金鑰仍留在先前的金鑰加密金鑰之下：外部 KMS 需要 Enterprise 授權。",
       "recoveryReplace": "取代復原金鑰",
       "recoveryReplaceTitle": "要取代復原金鑰嗎？",
       "recoveryReplaceBody": "將建立新的復原金鑰，目前的復原金鑰立即失效。請將新的金鑰保存在 ProxCenter 之外的安全位置。",

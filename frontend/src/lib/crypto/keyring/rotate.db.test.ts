@@ -10,9 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prismaTest, testSchema, truncate } from '../../../__tests__/setup/prisma-test'
 
-const { auditMock } = vi.hoisted(() => ({ auditMock: vi.fn(async () => 'a1') }))
+const { auditMock, licence } = vi.hoisted(() => ({ auditMock: vi.fn(async () => 'a1'), licence: { kms: true } }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 vi.mock('@/lib/audit', () => ({ audit: auditMock }))
+vi.mock('@/lib/auth/requireEnterprise', () => ({ hasServerFeature: async (id: string) => id === 'key_management' && licence.kms }))
 
 const vectors = (await import('./testdata/kek-vectors.json')).default
 const { rotateDek, retireIfUnused, rewrapIfReady, keyringStatus, RotationInProgressError } = await import('./rotate')
@@ -190,6 +191,28 @@ describe('rewrapIfReady safeguards', () => {
     expect(await rewrapIfReady(ACTOR)).toBe(0)
     expect((await keyringStatus()).rewrapBlocked).toBe('recovery_key_required')
     await prismaTest.encryptionKey.create({ data: { kid: 'recovery-public', purpose: 'recovery-public', wrapped: 'pub', kekRef: 'recovery:v1', state: 'escrow' } })
+    expect(await rewrapIfReady(ACTOR)).toBe(2)
+    expect((await keyringStatus()).rewrapBlocked).toBeNull()
+  })
+
+  // An external KMS is Enterprise (key_management), declared in kek.env or set
+  // from the card: without the licence the keys stay readable under the
+  // previous key-encrypting key, and move once the licence is there.
+  it('waits for the Enterprise licence before moving the keys under a KMS', async () => {
+    const kid = await activeInstall()
+    const current = useVaultWithPrevious()
+    await prismaTest.encryptionKey.create({ data: { kid: 'recovery-public', purpose: 'recovery-public', wrapped: 'pub', kekRef: 'recovery:v1', state: 'escrow' } })
+    await prismaTest.encryptionKeyHolder.deleteMany()
+    await holder('frontend:a:1', [kid], [current.ref, vectors.appsecretKekRef])
+    licence.kms = false
+    try {
+      expect(await rewrapIfReady(ACTOR)).toBe(0)
+      expect((await keyringStatus()).rewrapBlocked).toBe('license_required')
+      const rows = await prismaTest.encryptionKey.findMany({ where: { purpose: { in: ['dek', 'pepper'] } } })
+      expect(rows.every(r => r.kekRef === vectors.appsecretKekRef)).toBe(true)
+    } finally {
+      licence.kms = true
+    }
     expect(await rewrapIfReady(ACTOR)).toBe(2)
     expect((await keyringStatus()).rewrapBlocked).toBeNull()
   })

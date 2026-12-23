@@ -6300,6 +6300,7 @@
         "generic": "La demande a échoué. Voir le journal du serveur."
       },
       "rewrapBlocked": "Les clés restent sous la clé maîtresse précédente tant qu'aucune clé de secours n'existe : créez-en une pour les passer sous le KMS.",
+      "rewrapBlockedLicense": "Les clés restent sous la clé maîtresse précédente : un KMS externe demande une licence Enterprise.",
       "recoveryReplace": "Remplacer la clé de secours",
       "recoveryReplaceTitle": "Remplacer la clé de secours ?",
       "recoveryReplaceBody": "Une nouvelle clé de secours est créée et l'actuelle cesse aussitôt de fonctionner. Conservez la nouvelle en lieu sûr, hors de ProxCenter.",

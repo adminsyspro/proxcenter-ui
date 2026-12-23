@@ -6300,6 +6300,7 @@
         "generic": "请求失败。请查看服务器日志。"
       },
       "rewrapBlocked": "在恢复密钥存在之前，密钥仍留在之前的密钥加密密钥之下：请创建恢复密钥以将其转到 KMS 之下。",
+      "rewrapBlockedLicense": "密钥仍留在之前的密钥加密密钥之下：外部 KMS 需要 Enterprise 许可证。",
       "recoveryReplace": "替换恢复密钥",
       "recoveryReplaceTitle": "要替换恢复密钥吗？",
       "recoveryReplaceBody": "将创建新的恢复密钥，当前的恢复密钥立即失效。请将新的密钥保存在 ProxCenter 之外的安全位置。",

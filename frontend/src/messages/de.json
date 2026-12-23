@@ -6300,6 +6300,7 @@
         "generic": "Die Anfrage ist fehlgeschlagen. Siehe das Serverprotokoll."
       },
       "rewrapBlocked": "Die Schlüssel bleiben unter dem bisherigen Hauptschlüssel, bis ein Wiederherstellungsschlüssel existiert: Erstellen Sie einen, um sie unter das KMS zu verschieben.",
+      "rewrapBlockedLicense": "Die Schlüssel bleiben unter dem bisherigen Hauptschlüssel: Ein externes KMS erfordert eine Enterprise-Lizenz.",
       "recoveryReplace": "Wiederherstellungsschlüssel ersetzen",
       "recoveryReplaceTitle": "Wiederherstellungsschlüssel ersetzen?",
       "recoveryReplaceBody": "Ein neuer Wiederherstellungsschlüssel wird erstellt, und der aktuelle funktioniert sofort nicht mehr. Bewahren Sie den neuen sicher außerhalb von ProxCenter auf.",

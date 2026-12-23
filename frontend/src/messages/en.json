@@ -6300,6 +6300,7 @@
         "generic": "The request failed. See the server log."
       },
       "rewrapBlocked": "The keys stay under the previous key-encrypting key until a recovery key exists: create one to move them under the KMS.",
+      "rewrapBlockedLicense": "The keys stay under the previous key-encrypting key: an external KMS needs an Enterprise license.",
       "recoveryReplace": "Replace the recovery key",
       "recoveryReplaceTitle": "Replace the recovery key?",
       "recoveryReplaceBody": "A new recovery key is created and the current one stops working at once. Keep the new one somewhere safe, outside ProxCenter.",

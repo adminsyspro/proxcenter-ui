@@ -6,7 +6,9 @@
 // Every action is audited with key ids and provider names only.
 
 import { audit } from '@/lib/audit'
+import { hasServerFeature } from '@/lib/auth/requireEnterprise'
 import { prisma } from '@/lib/db/prisma'
+import { Features } from '@/lib/license/features'
 
 import { insertPendingDek, prepareDek } from './bootstrap'
 import { resolveKekProviders } from './kek'
@@ -99,13 +101,17 @@ export function isRemoteKekRef(ref: string): boolean {
 }
 
 let warnedRecoveryKey = false
+let warnedLicense = false
 
 /**
  * Moves every key (data keys, retired ones included, and the pepper) still
  * wrapped by another key-encrypting key to the current one, once every live
  * process can use the current one. Each new wrapping is proven by a round
  * trip first (a policy allowing encrypt only, a wrong format), and nothing
- * moves under a KMS before a recovery key escrows the keys (roadmap#311).
+ * moves under a KMS before a recovery key escrows the keys (roadmap#311),
+ * nor without the Enterprise licence (key_management), whether the KMS comes
+ * from kek.env or from the card: the keys then stay readable under the
+ * previous key-encrypting key. Moving back from a KMS never needs it.
  * The KMS calls run outside the transaction. Returns how many keys moved.
  */
 export async function rewrapIfReady(actor: Actor = {}): Promise<number> {
@@ -118,6 +124,11 @@ export async function rewrapIfReady(actor: Actor = {}): Promise<number> {
   if (isRemoteKekRef(current.ref) && !(await recoveryPublic())) {
     if (!warnedRecoveryKey) console.warn(`[keyring] the keys wait for a recovery key before moving under ${current.ref}: create one in Settings > HTTPS / Certificates`)
     warnedRecoveryKey = true
+    return 0
+  }
+  if (isRemoteKekRef(current.ref) && !(await hasServerFeature(Features.KEY_MANAGEMENT))) {
+    if (!warnedLicense) console.warn(`[keyring] the keys stay under the previous key-encrypting key: an external KMS (${current.ref}) needs the Enterprise licence`)
+    warnedLicense = true
     return 0
   }
   const prepared: { kid: string; old: string; oldRef: string; wrapped: string }[] = []
@@ -165,7 +176,7 @@ export interface KeyringStatus {
   /** A recovery key escrows the keys (its private half is never stored). */
   recoveryKey: boolean
   /** Why the keys wait before moving to the configured key-encrypting key. */
-  rewrapBlocked: 'recovery_key_required' | null
+  rewrapBlocked: 'recovery_key_required' | 'license_required' | null
 }
 
 /** What the status card shows: no wrapped value, no key material. */
@@ -182,6 +193,11 @@ export async function keyringStatus(): Promise<KeyringStatus> {
   const remaining: Record<string, number> = {}
   for (const u of usage) remaining[u.kid] = (remaining[u.kid] ?? 0) + u.remaining
   const card = storedKek()?.current ?? null
+  let rewrapBlocked: KeyringStatus['rewrapBlocked'] = null
+  if (stale > 0 && isRemoteKekRef(current.ref)) {
+    if (recovery === 0) rewrapBlocked = 'recovery_key_required'
+    else if (!(await hasServerFeature(Features.KEY_MANAGEMENT))) rewrapBlocked = 'license_required'
+  }
   return {
     provider: { kind: current.ref.split(':')[0], ref: current.ref, source: card ? 'settings' : 'config' },
     kekForm: card ? formOf(card) : null,
@@ -191,6 +207,6 @@ export async function keyringStatus(): Promise<KeyringStatus> {
     remaining,
     holders: holders.map(h => ({ role: h.role, node: h.node, seenAt: h.seenAt, kids: h.kids, writesV2: h.writesV2 })),
     recoveryKey: recovery > 0,
-    rewrapBlocked: stale > 0 && recovery === 0 && isRemoteKekRef(current.ref) ? 'recovery_key_required' : null,
+    rewrapBlocked,
   }
 }

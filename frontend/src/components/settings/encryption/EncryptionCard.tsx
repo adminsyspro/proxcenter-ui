@@ -27,7 +27,7 @@ interface Status {
   remaining: Record<string, number>
   holders: Holder[]
   recoveryKey: boolean
-  rewrapBlocked: 'recovery_key_required' | null
+  rewrapBlocked: 'recovery_key_required' | 'license_required' | null
 }
 
 const ERRORS = new Set(['rotation_in_progress', 'recovery_key_exists'])
@@ -159,12 +159,13 @@ export default function EncryptionCard() {
             </Tooltip>
             {status.kekChange && (
               <Box sx={{ flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 1 }}>
-                <CircularProgress size={12} thickness={5} aria-label={t('kekMoving', { count: status.kekChange.pending })} />
+                {!status.rewrapBlocked && <CircularProgress size={12} thickness={5} aria-label={t('kekMoving', { count: status.kekChange.pending })} />}
                 <Typography variant='caption' color='text.secondary'>{t('kekMoving', { count: status.kekChange.pending })}</Typography>
               </Box>
             )}
           </Line>
           {status.rewrapBlocked === 'recovery_key_required' && <Alert severity='warning'>{t('rewrapBlocked')}</Alert>}
+          {status.rewrapBlocked === 'license_required' && <Alert severity='warning'>{t('rewrapBlockedLicense')}</Alert>}
 
           <Line label={t('activeKey')}>
             {active ? (

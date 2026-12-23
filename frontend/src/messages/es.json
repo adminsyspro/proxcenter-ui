@@ -6300,6 +6300,7 @@
         "generic": "La solicitud ha fallado. Consulte el registro del servidor."
       },
       "rewrapBlocked": "Las claves permanecen bajo la clave maestra anterior hasta que exista una clave de recuperación: cree una para pasarlas al KMS.",
+      "rewrapBlockedLicense": "Las claves permanecen bajo la clave maestra anterior: un KMS externo requiere una licencia Enterprise.",
       "recoveryReplace": "Reemplazar la clave de recuperación",
       "recoveryReplaceTitle": "¿Reemplazar la clave de recuperación?",
       "recoveryReplaceBody": "Se crea una nueva clave de recuperación y la actual deja de funcionar de inmediato. Guarde la nueva en un lugar seguro, fuera de ProxCenter.",

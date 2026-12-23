@@ -150,6 +150,21 @@ describe('EncryptionCard', () => {
 
   // roadmap#311 review I9: a recovery key that leaked is replaced, after a
   // confirmation; the new one is shown once.
+  it('says the keys wait for the Enterprise licence before moving under the KMS', async () => {
+    fetchMock.mockImplementation(() => reply(200, { data: { ...STATUS, provider: { kind: 'vault', ref: 'vault:transit/k' }, rewrapBlocked: 'license_required' } }))
+    renderCard()
+    expect(await screen.findByText(e.rewrapBlockedLicense)).toBeTruthy()
+    expect(screen.queryByText(e.rewrapBlocked)).toBeNull()
+  })
+
+  // Keys that wait (recovery key, licence) are not moving: no spinner.
+  it('shows no progress while the keys wait', async () => {
+    fetchMock.mockImplementation(() => reply(200, { data: { ...STATUS, provider: { kind: 'vault', ref: 'vault:transit/k' }, kekChange: { pending: 2 }, rewrapBlocked: 'license_required' } }))
+    renderCard()
+    expect(await screen.findByText(e.rewrapBlockedLicense)).toBeTruthy()
+    expect(screen.queryByRole('progressbar')).toBeNull()
+  })
+
   it('replaces the recovery key after a confirmation', async () => {
     fetchMock.mockImplementation((_url: string, init?: RequestInit) =>
       init?.method === 'POST' ? reply(201, { data: { recoveryKey: 'NEW1-NEW2' } }) : reply(200, { data: { ...STATUS, recoveryKey: true } }))

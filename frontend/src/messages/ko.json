@@ -6300,6 +6300,7 @@
         "generic": "요청이 실패했습니다. 서버 로그를 확인하세요."
       },
       "rewrapBlocked": "복구 키가 생길 때까지 키는 이전 키 암호화 키 아래에 남습니다. KMS 아래로 옮기려면 복구 키를 만드세요.",
+      "rewrapBlockedLicense": "키는 이전 키 암호화 키 아래에 남습니다. 외부 KMS는 Enterprise 라이선스가 필요합니다.",
       "recoveryReplace": "복구 키 교체",
       "recoveryReplaceTitle": "복구 키를 교체할까요?",
       "recoveryReplaceBody": "새 복구 키가 만들어지고 현재 키는 즉시 쓸 수 없게 됩니다. 새 키를 ProxCenter 밖의 안전한 곳에 보관하세요.",

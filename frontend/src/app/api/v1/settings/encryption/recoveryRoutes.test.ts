@@ -70,30 +70,36 @@ describe('POST /api/v1/settings/encryption/recovery-key', () => {
 
 describe('POST /api/v1/settings/encryption/recover', () => {
   it('moves the keys with the recovery key', async () => {
-    m.recover.mockResolvedValue(3)
+    m.recover.mockResolvedValue({ moved: 3, kekReset: false })
     const res = await recover(req({ recoveryKey: 'ABCD-EFGH' }))
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ data: { moved: 3, available: true, opensOnVip: false } })
+    expect(await res.json()).toEqual({ data: { moved: 3, available: true, opensOnVip: false, kekReset: false } })
     expect(m.recover).toHaveBeenCalledWith('ABCD-EFGH', ACTOR)
+  })
+
+  it('says when the KMS set from the settings card was put aside for the installation configuration', async () => {
+    m.recover.mockResolvedValue({ moved: 2, kekReset: true })
+    const res = await recover(req({ recoveryKey: 'ABCD-EFGH' }))
+    expect((await res.json()).data.kekReset).toBe(true)
   })
 
   // Found at the lab: on a node address of an HA install, ProxCenter opens on
   // the VIP, which comes back only with the orchestrators (up to a minute).
   it('says when ProxCenter opens on the VIP of the cluster, from the address it was reached on', async () => {
-    m.recover.mockResolvedValue(3)
+    m.recover.mockResolvedValue({ moved: 3, kekReset: false })
     m.vip.mockImplementation((host: string) => host === '10.42.0.41')
     const res = await recover(new Request('http://10.42.0.41/api/v1/settings/encryption/recover', { method: 'POST', headers: { 'Content-Type': 'application/json', host: '10.42.0.41' }, body: JSON.stringify({ recoveryKey: 'ABCD' }) }) as any)
-    expect(await res.json()).toEqual({ data: { moved: 3, available: true, opensOnVip: true } })
+    expect(await res.json()).toEqual({ data: { moved: 3, available: true, opensOnVip: true, kekReset: false } })
   })
 
   it('reloads the keys at once, so this process serves again without waiting for its next refresh', async () => {
-    m.recover.mockResolvedValue(2)
+    m.recover.mockResolvedValue({ moved: 2, kekReset: false })
     await recover(req({ recoveryKey: 'ABCD-EFGH' }))
     expect(m.refresh).toHaveBeenCalledTimes(1)
   })
 
   it('still answers the moved count when the reload fails (the next refresh retries)', async () => {
-    m.recover.mockResolvedValue(2)
+    m.recover.mockResolvedValue({ moved: 2, kekReset: false })
     m.refresh.mockRejectedValue(new Error('kms down'))
     const res = await recover(req({ recoveryKey: 'ABCD-EFGH' }))
     expect(res.status).toBe(200)
@@ -126,11 +132,11 @@ describe('POST /api/v1/settings/encryption/recover', () => {
   it('takes the recovery key without a session while the keys are unavailable', async () => {
     m.unavailable.mockReturnValue(true)
     m.guard.mockResolvedValue({ denied: new Response(null, { status: 401 }) })
-    m.recover.mockResolvedValue(2)
+    m.recover.mockResolvedValue({ moved: 2, kekReset: false })
     const res = await recover(req({ recoveryKey: 'ABCD' }, '192.0.2.7'))
     expect(res.status).toBe(200)
     expect(m.recover).toHaveBeenCalledWith('ABCD', { ip: '192.0.2.7' })
-    expect(await res.json()).toEqual({ data: { moved: 2, available: false, opensOnVip: false } })
+    expect(await res.json()).toEqual({ data: { moved: 2, available: false, opensOnVip: false, kekReset: false } })
   })
 
   it('limits the tries from one address without a session', async () => {

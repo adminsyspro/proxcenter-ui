@@ -23,12 +23,12 @@ const VIP_WAIT_MAX_MS = 120_000
 const RECOVER_URL = '/api/v1/settings/encryption/recover'
 const SIGN_IN_URL = `/login?callbackUrl=${encodeURIComponent('/key-unavailable')}`
 
-async function recover(recoveryKey: string): Promise<{ outcome: Outcome; opensOnVip?: boolean }> {
+async function recover(recoveryKey: string): Promise<{ outcome: Outcome; opensOnVip?: boolean; kekReset?: boolean }> {
   try {
     const res = await fetch(RECOVER_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recoveryKey }) })
     if (res.ok) {
-      const body = await res.json().catch(() => null) as { data?: { available?: boolean; opensOnVip?: boolean } } | null
-      return { outcome: body?.data?.available === false ? 'recoveredPending' : 'recovered', opensOnVip: body?.data?.opensOnVip === true }
+      const body = await res.json().catch(() => null) as { data?: { available?: boolean; opensOnVip?: boolean; kekReset?: boolean } } | null
+      return { outcome: body?.data?.available === false ? 'recoveredPending' : 'recovered', opensOnVip: body?.data?.opensOnVip === true, kekReset: body?.data?.kekReset === true }
     }
     if (res.status === 401 || res.status === 403) return { outcome: 'signIn' }
     if (res.status === 400) return { outcome: 'invalid' }
@@ -60,6 +60,7 @@ export default function KeyUnavailablePage() {
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [opensOnVip, setOpensOnVip] = useState(false)
+  const [kekReset, setKekReset] = useState(false)
 
   // The keys are back on this server: the page says so and opens ProxCenter
   // (the stored certificate comes back with them).
@@ -87,6 +88,7 @@ export default function KeyUnavailablePage() {
     setBusy(true)
     const result = await recover(value.trim())
     setOpensOnVip(result.opensOnVip === true)
+    setKekReset(result.kekReset === true)
     setOutcome(result.outcome)
     setBusy(false)
   }
@@ -114,6 +116,7 @@ export default function KeyUnavailablePage() {
         </Typography>
       )}
       {back && <Alert severity='success' sx={{ maxWidth: 560 }}>{t('recovered')}</Alert>}
+      {kekReset && <Alert severity='info' sx={{ maxWidth: 560 }}>{t('kekReset')}</Alert>}
       {back && opensOnVip && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <CircularProgress size={14} thickness={5} aria-label={t('opening')} />

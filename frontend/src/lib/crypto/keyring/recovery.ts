@@ -19,7 +19,9 @@ import { audit } from '@/lib/audit'
 import { prisma } from '@/lib/db/prisma'
 
 import { openPayload, sealPayload } from './aead'
-import { resolveKekProviders } from './kek'
+import { resolveKekProviders, type KekProvider } from './kek'
+import { storedKek } from './kekSettings'
+import { dropCardKek } from './kekSettingsStore'
 import type { Actor } from './rotate'
 
 export const RECOVERY_REF = 'recovery:v1'
@@ -175,29 +177,52 @@ export async function createRecoveryKey(actor: Actor, options: { replace?: boole
  * recovery key, after the previous one was lost. Each new wrapping is proven
  * by a round trip and made before the transaction. Returns how many moved.
  */
-export async function recoverWithKey(recoveryKey: string, actor: Actor): Promise<number> {
+/** kekReset: the KMS set from the settings card was lost, the installation's configuration took over. */
+export async function recoverWithKey(recoveryKey: string, actor: Actor): Promise<{ moved: number; kekReset: boolean }> {
   const raw = fromBase32(recoveryKey)
   if (raw.length !== X_PRIV + 64) throw new InvalidRecoveryKeyError()
-  const { current } = resolveKekProviders()
   const escrowed = await prisma.encryptionKey.findMany({ where: { purpose: 'recovery' } })
-  const prepared: { kid: string; wrapped: string }[] = []
+  const clears: { kid: string; clear: Buffer }[] = []
   for (const row of escrowed) {
-    let clear: Buffer
     try {
-      clear = unescrow(raw, row.wrapped)
+      clears.push({ kid: row.kid.slice('rec-'.length), clear: unescrow(raw, row.wrapped) })
     } catch {
       throw new InvalidRecoveryKeyError()
     }
-    const wrapped = await current.wrap(clear)
-    if (!(await current.unwrap(wrapped)).equals(clear)) throw new Error(`the key-encrypting key ${current.ref} does not give the keys back: check its settings`)
-    prepared.push({ kid: row.kid.slice('rec-'.length), wrapped })
   }
+  let { current } = resolveKekProviders()
+  let kekReset: string | undefined
+  let prepared: { kid: string; wrapped: string }[]
+  try {
+    prepared = await wrapAll(current, clears)
+  } catch (err) {
+    // The KMS set from the settings card is lost or revoked: the keys come
+    // back under the installation's own key-encrypting key (kek.env, else
+    // APP_SECRET), and a KMS can be set again from the card.
+    if (!storedKek()?.current) throw err
+    kekReset = current.ref
+    await dropCardKek(actor)
+    current = resolveKekProviders().current
+    prepared = await wrapAll(current, clears)
+  }
+  const target = current
   const moved = await prisma.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`
     let count = 0
-    for (const p of prepared) count += (await tx.encryptionKey.updateMany({ where: { kid: p.kid }, data: { wrapped: p.wrapped, kekRef: current.ref } })).count
+    for (const p of prepared) count += (await tx.encryptionKey.updateMany({ where: { kid: p.kid }, data: { wrapped: p.wrapped, kekRef: target.ref } })).count
     return count
   })
-  await audit({ action: 'encryption.recovery_key', category: 'security', resourceType: 'encryption_key', userId: actor.userId, userEmail: actor.userEmail ?? undefined, details: { recovered: moved, to: current.ref, ...(actor.ip ? { ip: actor.ip } : {}) } })
-  return moved
+  await audit({ action: 'encryption.recovery_key', category: 'security', resourceType: 'encryption_key', userId: actor.userId, userEmail: actor.userEmail ?? undefined, details: { recovered: moved, to: target.ref, ...(kekReset ? { kekReset } : {}), ...(actor.ip ? { ip: actor.ip } : {}) } })
+  return { moved, kekReset: kekReset !== undefined }
+}
+
+/** Each key wrapped by the key-encrypting key, proven by a round trip, before any write. */
+async function wrapAll(current: KekProvider, clears: { kid: string; clear: Buffer }[]): Promise<{ kid: string; wrapped: string }[]> {
+  const out: { kid: string; wrapped: string }[] = []
+  for (const { kid, clear } of clears) {
+    const wrapped = await current.wrap(clear)
+    if (!(await current.unwrap(wrapped)).equals(clear)) throw new Error(`the key-encrypting key ${current.ref} does not give the keys back: check its settings`)
+    out.push({ kid, wrapped })
+  }
+  return out
 }

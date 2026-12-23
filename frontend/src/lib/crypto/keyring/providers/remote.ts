@@ -47,14 +47,18 @@ export function readSecretFile(name: string, path: string): string {
   return value
 }
 
-export function dispatcherFor(caFile?: string): Agent {
-  if (!caFile) return new Agent({ allowH2: false })
-  let ca: Buffer
-  try {
-    ca = readFileSync(caFile)
-  } catch {
-    throw new Error('the CA file cannot be read')
+/** TLS toward the KMS: public authorities, or the CA given as a file (kek.env) or as PEM text (settings card). */
+export function dispatcherFor(caFile?: string, caPem?: string): Agent {
+  let ca: Buffer | undefined
+  if (caPem) ca = Buffer.from(caPem, 'utf8')
+  else if (caFile) {
+    try {
+      ca = readFileSync(caFile)
+    } catch {
+      throw new Error('the CA file cannot be read')
+    }
   }
+  if (!ca) return new Agent({ allowH2: false })
   if (!ca.toString('utf8').includes('BEGIN CERTIFICATE')) throw new Error('the CA file holds no certificate')
   return new Agent({ allowH2: false, connect: { ca } })
 }

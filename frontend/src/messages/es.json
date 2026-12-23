@@ -6258,7 +6258,7 @@
       "title": "Cifrado de los secretos almacenados",
       "desc": "Las claves que sellan las credenciales que guarda ProxCenter: claves de datos en la base de datos, envueltas por una clave maestra guardada fuera de ella.",
       "provider": "Clave maestra",
-      "providerHint": "Definida en la configuración de la instalación (PROXCENTER_KEK_PROVIDER). Consulte la documentación de gestión de claves para usar un archivo de clave o un KMS.",
+      "providerHint": "Definida en la configuración de la instalación (kek.env, APP_SECRET por defecto). Un KMS también se configura aquí con el lápiz; el archivo de clave sigue en kek.env.",
       "activeKey": "Clave de datos activa",
       "activeKeySince": "desde el {date}",
       "noActiveKey": "Ninguna por ahora: esperando a que cada proceso tenga la nueva clave",
@@ -6302,7 +6302,65 @@
       "recoveryReplace": "Reemplazar la clave de recuperación",
       "recoveryReplaceTitle": "¿Reemplazar la clave de recuperación?",
       "recoveryReplaceBody": "Se crea una nueva clave de recuperación y la actual deja de funcionar de inmediato. Guarde la nueva en un lugar seguro, fuera de ProxCenter.",
-      "recoveryReplaceConfirm": "Reemplazar"
+      "recoveryReplaceConfirm": "Reemplazar",
+      "providerHintSettings": "Configurada en ProxCenter: prevalece sobre la configuración de la instalación (kek.env).",
+      "sourceSettings": "Configurada en ProxCenter",
+      "sourceConfig": "Configuración de la instalación",
+      "kekChange": "Cambiar la clave maestra",
+      "kekChangeBusy": "Hay un cambio de clave maestra en curso",
+      "kekMoving": "{count, plural, one {# clave por pasar bajo la nueva clave maestra} other {# claves por pasar bajo la nueva clave maestra}}",
+      "kekSaved": "Clave maestra guardada: las claves pasan bajo ella en un minuto",
+      "kekUpdated": "Ajustes de la clave maestra actualizados",
+      "kek": {
+        "title": "Clave maestra",
+        "provider": "Proveedor",
+        "kinds": {
+          "config": "Configuración de la instalación (kek.env, APP_SECRET por defecto)",
+          "vault": "Vault / OpenBao (motor Transit)",
+          "ovh": "OVHcloud KMS",
+          "scaleway": "Scaleway Key Manager"
+        },
+        "configBody": "Las claves vuelven bajo la clave maestra de la configuración de la instalación: APP_SECRET por defecto, o el archivo de clave declarado en kek.env.",
+        "help": {
+          "vault": "Una clave Transit y una identidad AppRole autorizada a cifrar y descifrar con ella.",
+          "ovh": "Una clave de servicio AES 256 (cifrar y descifrar) de un dominio OKMS, y el token de acceso personal de un usuario autorizado a usarla.",
+          "scaleway": "Una clave de Key Manager y una clave de API autorizada a cifrar y descifrar con ella."
+        },
+        "fields": {
+          "vaultAddr": "Dirección del servidor",
+          "vaultKey": "Nombre de la clave Transit",
+          "vaultMount": "Ruta de montaje Transit",
+          "vaultNamespace": "Namespace",
+          "vaultRoleId": "Role ID de AppRole",
+          "vaultSecretId": "Secret ID de AppRole",
+          "vaultCa": "Certificado de la autoridad (PEM)",
+          "ovhEndpoint": "Punto de acceso de la API REST",
+          "ovhOkmsId": "ID del dominio OKMS",
+          "ovhKeyId": "ID de la clave de servicio",
+          "ovhToken": "Token de acceso personal",
+          "scalewayRegion": "Región",
+          "scalewayKeyId": "ID de la clave",
+          "scalewaySecretKey": "Clave secreta de API"
+        },
+        "keptSecret": "Sin cambios (dejar vacío para conservar el actual)",
+        "createRecovery": "Crear la clave de recuperación",
+        "recoveryFirst": "Se necesita una clave de recuperación antes de confiar la clave maestra a un KMS: sin ella, perder el acceso al KMS haría perder todos los secretos.",
+        "fieldRequired": "El campo «{label}» es obligatorio.",
+        "fieldInvalid": "El campo «{label}» no es válido.",
+        "errors": {
+          "invalid_settings": "Ajuste rechazado: {detail}",
+          "kek_test_failed": "La clave maestra no devolvió la clave de prueba: {detail}. Compruebe la dirección, el ID de la clave y los permisos del acceso.",
+          "recovery_key_required": "Cree primero una clave de recuperación.",
+          "kek_change_in_progress": "Todavía hay un cambio de clave maestra en curso: espere a que todas las claves se hayan movido.",
+          "generic": "La solicitud falló. Consulte el registro del servidor."
+        },
+        "cancel": "Cancelar",
+        "save": "Probar y guardar",
+        "testing": "Probando…",
+        "hints": {
+          "vaultCa": "Solo si el certificado del servidor no está firmado por una autoridad pública."
+        }
+      }
     }
   },
   "green": {
@@ -21768,6 +21826,7 @@
     "invalid": "Esta clave de recuperación no abre ninguna de las claves almacenadas.",
     "failed": "La recuperación ha fallado. Consulte el registro del servidor.",
     "recoveredPending": "Las claves han pasado bajo la clave maestra configurada, pero este servidor aún no puede cargarlas: revise su configuración de clave maestra y el registro del servicio.",
-    "tooMany": "Demasiados intentos. Espere un minuto y vuelva a intentarlo."
+    "tooMany": "Demasiados intentos. Espere un minuto y vuelva a intentarlo.",
+    "kekReset": "El KMS configurado en ProxCenter ya no respondía: las claves han vuelto bajo la clave maestra de la configuración de la instalación. Puede configurar de nuevo un KMS en Ajustes > HTTPS."
   }
 }

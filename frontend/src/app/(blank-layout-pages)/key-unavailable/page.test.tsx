@@ -79,6 +79,14 @@ describe('key unavailable page', () => {
     expect(assign).toHaveBeenCalledWith('/home')
   })
 
+  it('says when the KMS set from the settings was put aside, the keys back under the installation configuration', async () => {
+    vi.stubGlobal('location', { ...window.location, assign: vi.fn() })
+    fetchMock.mockImplementation(() => reply(200, { data: { moved: 2, available: true, kekReset: true } }))
+    renderPage()
+    submit('ABCD-EFGH')
+    expect(await screen.findByText(k.kekReset)).toBeTruthy()
+  })
+
   // Found in the lab test of roadmap#311: nothing happened until a reload.
   it('opens ProxCenter by itself a few seconds after the recovery', async () => {
     const assign = vi.fn()

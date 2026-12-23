@@ -6258,7 +6258,7 @@
       "title": "저장된 비밀의 암호화",
       "desc": "ProxCenter가 저장하는 자격 증명을 봉인하는 키: 데이터베이스의 데이터 키와, 데이터베이스 밖에 보관된 키 암호화 키로 감싼 것입니다.",
       "provider": "키 암호화 키",
-      "providerHint": "설치 구성에서 설정됩니다(PROXCENTER_KEK_PROVIDER). 키 파일이나 KMS를 사용하려면 키 관리 문서를 참고하세요.",
+      "providerHint": "설치 구성(kek.env, 기본값 APP_SECRET)에서 설정됩니다. KMS는 연필 아이콘으로 여기서도 설정할 수 있으며, 키 파일은 kek.env에 유지됩니다.",
       "activeKey": "활성 데이터 키",
       "activeKeySince": "{date}부터",
       "noActiveKey": "아직 없음: 모든 프로세스가 새 키를 가질 때까지 대기 중",
@@ -6302,7 +6302,65 @@
       "recoveryReplace": "복구 키 교체",
       "recoveryReplaceTitle": "복구 키를 교체할까요?",
       "recoveryReplaceBody": "새 복구 키가 만들어지고 현재 키는 즉시 쓸 수 없게 됩니다. 새 키를 ProxCenter 밖의 안전한 곳에 보관하세요.",
-      "recoveryReplaceConfirm": "교체"
+      "recoveryReplaceConfirm": "교체",
+      "providerHintSettings": "ProxCenter에서 설정됨: 설치 구성(kek.env)보다 우선합니다.",
+      "sourceSettings": "ProxCenter에서 설정됨",
+      "sourceConfig": "설치 구성",
+      "kekChange": "마스터 키 변경",
+      "kekChangeBusy": "마스터 키 변경이 진행 중입니다",
+      "kekMoving": "{count, plural, other {새 마스터 키로 옮길 키 #개}}",
+      "kekSaved": "마스터 키가 저장되었습니다: 1분 안에 키가 그 아래로 옮겨집니다",
+      "kekUpdated": "마스터 키 설정이 업데이트되었습니다",
+      "kek": {
+        "title": "마스터 키",
+        "provider": "공급자",
+        "kinds": {
+          "config": "설치 구성 (kek.env, 기본값 APP_SECRET)",
+          "vault": "Vault / OpenBao (Transit 엔진)",
+          "ovh": "OVHcloud KMS",
+          "scaleway": "Scaleway Key Manager"
+        },
+        "configBody": "키가 설치 구성의 마스터 키 아래로 돌아갑니다: 기본값은 APP_SECRET이며, kek.env에 지정된 키 파일일 수도 있습니다.",
+        "help": {
+          "vault": "Transit 키와 이 키로 암호화·복호화할 수 있는 AppRole ID.",
+          "ovh": "OKMS 도메인의 AES 256 서비스 키(암호화·복호화)와 이를 사용할 수 있는 사용자의 개인 액세스 토큰.",
+          "scaleway": "Key Manager 키와 이 키로 암호화·복호화할 수 있는 API 키."
+        },
+        "fields": {
+          "vaultAddr": "서버 주소",
+          "vaultKey": "Transit 키 이름",
+          "vaultMount": "Transit 마운트 경로",
+          "vaultNamespace": "네임스페이스",
+          "vaultRoleId": "AppRole Role ID",
+          "vaultSecretId": "AppRole Secret ID",
+          "vaultCa": "인증 기관 인증서 (PEM)",
+          "ovhEndpoint": "REST API 엔드포인트",
+          "ovhOkmsId": "OKMS 도메인 ID",
+          "ovhKeyId": "서비스 키 ID",
+          "ovhToken": "개인 액세스 토큰",
+          "scalewayRegion": "리전",
+          "scalewayKeyId": "키 ID",
+          "scalewaySecretKey": "API 비밀 키"
+        },
+        "keptSecret": "변경 없음 (현재 값을 유지하려면 비워 두세요)",
+        "createRecovery": "복구 키 만들기",
+        "recoveryFirst": "마스터 키를 KMS에 맡기기 전에 복구 키가 필요합니다: 없으면 KMS 접근을 잃을 때 모든 비밀을 잃게 됩니다.",
+        "fieldRequired": "\"{label}\" 항목은 필수입니다.",
+        "fieldInvalid": "\"{label}\" 항목이 올바르지 않습니다.",
+        "errors": {
+          "invalid_settings": "설정이 거부되었습니다: {detail}",
+          "kek_test_failed": "마스터 키가 테스트 키를 돌려주지 않았습니다: {detail}. 주소, 키 ID, 접근 권한을 확인하세요.",
+          "recovery_key_required": "먼저 복구 키를 만드세요.",
+          "kek_change_in_progress": "마스터 키 변경이 아직 진행 중입니다: 모든 키가 옮겨질 때까지 기다리세요.",
+          "generic": "요청이 실패했습니다. 서버 로그를 확인하세요."
+        },
+        "cancel": "취소",
+        "save": "테스트 후 저장",
+        "testing": "테스트 중…",
+        "hints": {
+          "vaultCa": "서버 인증서가 공인 기관에서 서명되지 않은 경우에만 필요합니다."
+        }
+      }
     }
   },
   "green": {
@@ -21768,6 +21826,7 @@
     "invalid": "이 복구 키로는 저장된 키를 하나도 열 수 없습니다.",
     "failed": "복구에 실패했습니다. 서버 로그를 확인하세요.",
     "recoveredPending": "키가 구성된 키 암호화 키 아래로 옮겨졌지만 이 서버는 아직 키를 불러올 수 없습니다. 이 서버의 키 암호화 키 설정과 서비스 로그를 확인하세요.",
-    "tooMany": "시도가 너무 많습니다. 1분 후에 다시 시도하세요."
+    "tooMany": "시도가 너무 많습니다. 1분 후에 다시 시도하세요.",
+    "kekReset": "ProxCenter에서 설정한 KMS가 더 이상 응답하지 않았습니다: 키가 설치 구성의 마스터 키 아래로 돌아왔습니다. 설정 > HTTPS에서 KMS를 다시 설정할 수 있습니다."
   }
 }

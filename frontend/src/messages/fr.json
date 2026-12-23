@@ -6258,7 +6258,7 @@
       "title": "Chiffrement des secrets stockés",
       "desc": "Les clés qui scellent les identifiants conservés par ProxCenter : des clés de données en base, enveloppées par une clé maîtresse gardée hors de la base.",
       "provider": "Clé maîtresse",
-      "providerHint": "Définie dans la configuration de l'installation (PROXCENTER_KEK_PROVIDER). Voir la documentation sur la gestion des clés pour utiliser un fichier de clé ou un KMS.",
+      "providerHint": "Définie dans la configuration de l'installation (kek.env, APP_SECRET par défaut). Un KMS se règle aussi ici avec le crayon ; le fichier de clé reste dans kek.env.",
       "activeKey": "Clé de données active",
       "activeKeySince": "depuis le {date}",
       "noActiveKey": "Aucune pour l'instant : en attente que chaque processus détienne la nouvelle clé",
@@ -6302,7 +6302,65 @@
       "recoveryReplace": "Remplacer la clé de secours",
       "recoveryReplaceTitle": "Remplacer la clé de secours ?",
       "recoveryReplaceBody": "Une nouvelle clé de secours est créée et l'actuelle cesse aussitôt de fonctionner. Conservez la nouvelle en lieu sûr, hors de ProxCenter.",
-      "recoveryReplaceConfirm": "Remplacer"
+      "recoveryReplaceConfirm": "Remplacer",
+      "providerHintSettings": "Réglée dans ProxCenter : elle prime sur la configuration de l'installation (kek.env).",
+      "sourceSettings": "Réglée dans ProxCenter",
+      "sourceConfig": "Configuration de l'installation",
+      "kekChange": "Modifier la clé maîtresse",
+      "kekChangeBusy": "Un changement de clé maîtresse est en cours",
+      "kekMoving": "{count, plural, one {# clé à déplacer vers la nouvelle clé maîtresse} other {# clés à déplacer vers la nouvelle clé maîtresse}}",
+      "kekSaved": "Clé maîtresse enregistrée : les clés passent sous elle dans la minute",
+      "kekUpdated": "Réglages de la clé maîtresse mis à jour",
+      "kek": {
+        "title": "Clé maîtresse",
+        "provider": "Fournisseur",
+        "kinds": {
+          "config": "Configuration de l'installation (kek.env, APP_SECRET par défaut)",
+          "vault": "Vault / OpenBao (moteur Transit)",
+          "ovh": "OVHcloud KMS",
+          "scaleway": "Scaleway Key Manager"
+        },
+        "configBody": "Les clés repassent sous la clé maîtresse de la configuration de l'installation : APP_SECRET par défaut, ou le fichier de clé déclaré dans kek.env.",
+        "help": {
+          "vault": "Une clé Transit et une identité AppRole autorisée à chiffrer et déchiffrer avec elle.",
+          "ovh": "Une clé de service AES 256 (chiffrer et déchiffrer) d'un domaine OKMS, et le jeton d'accès personnel d'un utilisateur autorisé à l'utiliser.",
+          "scaleway": "Une clé de Key Manager et une clé d'API autorisée à chiffrer et déchiffrer avec elle."
+        },
+        "fields": {
+          "vaultAddr": "Adresse du serveur",
+          "vaultKey": "Nom de la clé Transit",
+          "vaultMount": "Point de montage Transit",
+          "vaultNamespace": "Namespace",
+          "vaultRoleId": "Role ID AppRole",
+          "vaultSecretId": "Secret ID AppRole",
+          "vaultCa": "Certificat de l'autorité (PEM)",
+          "ovhEndpoint": "Point d'accès de l'API REST",
+          "ovhOkmsId": "Identifiant du domaine OKMS",
+          "ovhKeyId": "Identifiant de la clé de service",
+          "ovhToken": "Jeton d'accès personnel",
+          "scalewayRegion": "Région",
+          "scalewayKeyId": "Identifiant de la clé",
+          "scalewaySecretKey": "Clé secrète d'API"
+        },
+        "keptSecret": "Inchangé (laisser vide pour garder l'actuel)",
+        "createRecovery": "Créer la clé de secours",
+        "recoveryFirst": "Une clé de secours est nécessaire avant de confier la clé maîtresse à un KMS : sans elle, perdre l'accès au KMS ferait perdre tous les secrets.",
+        "fieldRequired": "Le champ « {label} » est requis.",
+        "fieldInvalid": "Le champ « {label} » n'est pas valide.",
+        "errors": {
+          "invalid_settings": "Réglage refusé : {detail}",
+          "kek_test_failed": "La clé maîtresse n'a pas rendu la clé de test : {detail}. Vérifiez l'adresse, l'identifiant de la clé et les droits de l'accès.",
+          "recovery_key_required": "Créez d'abord une clé de secours.",
+          "kek_change_in_progress": "Un changement de clé maîtresse est encore en cours : attendez que toutes les clés soient déplacées.",
+          "generic": "La demande a échoué. Voir le journal du serveur."
+        },
+        "cancel": "Annuler",
+        "save": "Tester et enregistrer",
+        "testing": "Test en cours…",
+        "hints": {
+          "vaultCa": "Seulement si le certificat du serveur n'est pas signé par une autorité publique."
+        }
+      }
     }
   },
   "green": {
@@ -21768,6 +21826,7 @@
     "invalid": "Cette clé de secours n'ouvre aucune des clés stockées.",
     "failed": "La récupération a échoué. Voir le journal du serveur.",
     "recoveredPending": "Les clés sont passées sous la clé maîtresse configurée, mais ce serveur ne peut pas encore les charger : vérifiez ses réglages de clé maîtresse et le journal du service.",
-    "tooMany": "Trop d'essais. Attendez une minute, puis réessayez."
+    "tooMany": "Trop d'essais. Attendez une minute, puis réessayez.",
+    "kekReset": "Le KMS réglé dans ProxCenter ne répondait plus : les clés sont revenues sous la clé maîtresse de la configuration de l'installation. Vous pouvez régler de nouveau un KMS depuis Paramètres > HTTPS."
   }
 }

@@ -1,10 +1,10 @@
 'use client'
 
 // State of the keys that seal the stored secrets (roadmap#311), with the data
-// key rotation and the recovery key. One value per line. The key-encrypting
-// key itself is set in the installation's configuration, never here; the
-// recovery key is used on the key-unavailable page, the only one reachable
-// when the keys are lost.
+// key rotation, the key-encrypting key (a KMS set here, else the
+// installation's configuration: key file, APP_SECRET) and the recovery key.
+// One value per line. The recovery key is used on the key-unavailable page,
+// the only one reachable when the keys are lost.
 
 import { useCallback, useEffect, useState } from 'react'
 
@@ -14,10 +14,14 @@ import {
 } from '@mui/material'
 import { useFormatter, useTranslations } from 'next-intl'
 
+import KekDialog, { type KekForm } from './KekDialog'
+
 interface KeyInfo { kid: string; state: string; createdAt: string; activatedAt: string | null }
 interface Holder { role: string; node: string; seenAt: string }
 interface Status {
-  provider: { kind: string; ref: string }
+  provider: { kind: string; ref: string; source?: 'settings' | 'config' }
+  kekForm?: KekForm | null
+  kekChange?: { pending: number } | null
   activeKid: string | null
   keys: KeyInfo[]
   remaining: Record<string, number>
@@ -45,7 +49,11 @@ export default function EncryptionCard() {
   const t = useTranslations('settings.encryption')
   const format = useFormatter()
   const [status, setStatus] = useState<Status | null>(null)
-  const [dialog, setDialog] = useState<'rotate' | 'recovery' | 'replace' | null>(null)
+  const [dialog, setDialog] = useState<'rotate' | 'recovery' | 'replace' | 'kek' | null>(null)
+  // The recovery key created from the key-encrypting key dialog goes back to
+  // it, with what was typed; the pencil opens a fresh one (kekSession).
+  const [backToKek, setBackToKek] = useState(false)
+  const [kekSession, setKekSession] = useState(0)
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -63,7 +71,7 @@ export default function EncryptionCard() {
     void load()
   }, [load])
 
-  const inFlight = Boolean(status?.keys.some(k => k.state === 'pending' || k.state === 'retiring'))
+  const inFlight = Boolean(status?.keys.some(k => k.state === 'pending' || k.state === 'retiring') || status?.kekChange)
 
   useEffect(() => {
     if (!inFlight) return
@@ -138,9 +146,23 @@ export default function EncryptionCard() {
           <Line label={t('provider')}>
             <Typography variant='body2'>{providerLabel}</Typography>
             <Typography variant='caption' color='text.secondary' sx={{ fontFamily: 'monospace' }}>{status.provider.ref}</Typography>
-            <Tooltip title={t('providerHint')}>
+            <Chip size='small' variant='outlined' label={status.provider.source === 'settings' ? t('sourceSettings') : t('sourceConfig')} />
+            <Tooltip title={status.provider.source === 'settings' ? t('providerHintSettings') : t('providerHint')}>
               <i className='ri-information-line' aria-label={t('providerHint')} style={{ fontSize: 16, opacity: 0.6 }} />
             </Tooltip>
+            <Tooltip title={status.kekChange ? t('kekChangeBusy') : t('kekChange')}>
+              <span>
+                <IconButton size='small' aria-label={t('kekChange')} disabled={Boolean(status.kekChange)} onClick={() => { setKekSession(n => n + 1); setDialog('kek') }}>
+                  <i className='ri-pencil-line' style={{ fontSize: 16 }} />
+                </IconButton>
+              </span>
+            </Tooltip>
+            {status.kekChange && (
+              <Box sx={{ flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 1 }}>
+                <CircularProgress size={12} thickness={5} aria-label={t('kekMoving', { count: status.kekChange.pending })} />
+                <Typography variant='caption' color='text.secondary'>{t('kekMoving', { count: status.kekChange.pending })}</Typography>
+              </Box>
+            )}
           </Line>
           {status.rewrapBlocked === 'recovery_key_required' && <Alert severity='warning'>{t('rewrapBlocked')}</Alert>}
 
@@ -234,11 +256,35 @@ export default function EncryptionCard() {
             <>
               <Button onClick={() => { void navigator.clipboard?.writeText(recoveryKey); setToast(t('recoveryCopied')) }}>{t('recoveryCopy')}</Button>
               <Button component='a' href={download} download={downloadName}>{t('recoveryDownload')}</Button>
-              <Button variant='contained' onClick={() => { close(); void load() }}>{t('recoverySaved')}</Button>
+              <Button variant='contained' onClick={() => {
+                close()
+                void load()
+                if (backToKek) {
+                  setBackToKek(false)
+                  setDialog('kek')
+                }
+              }}>{t('recoverySaved')}</Button>
             </>
           ) : <Button onClick={close}>{t('cancel')}</Button>}
         </DialogActions>
       </Dialog>
+
+      <KekDialog
+        key={kekSession}
+        open={dialog === 'kek'}
+        form={status.kekForm ?? null}
+        recoveryKey={status.recoveryKey}
+        onClose={close}
+        onCreateRecovery={() => {
+          setBackToKek(true)
+          void createRecovery()
+        }}
+        onSaved={changed => {
+          close()
+          setToast(changed ? t('kekSaved') : t('kekUpdated'))
+          void load()
+        }}
+      />
 
       <Snackbar open={Boolean(toast)} autoHideDuration={4000} onClose={() => setToast(null)} message={toast ?? ''} />
     </Card>

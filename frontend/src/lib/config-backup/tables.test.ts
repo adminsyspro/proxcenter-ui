@@ -46,7 +46,7 @@ describe('BACKUP_TABLES', () => {
   // under the local key.
   it('never carries the encryption keys of the install', () => {
     const names = BACKUP_TABLES.map(t => t.name)
-    for (const excluded of ['encryption_keys', 'encryption_key_holders', 'encryption_key_usage']) {
+    for (const excluded of ['encryption_keys', 'encryption_key_holders', 'encryption_key_usage', 'encryption_kek_settings']) {
       expect(names).not.toContain(excluded)
     }
   })

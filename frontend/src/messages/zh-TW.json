@@ -6258,7 +6258,7 @@
       "title": "已儲存機密的加密",
       "desc": "封存 ProxCenter 所存憑證的金鑰：資料庫中的資料金鑰，由保存在資料庫之外的金鑰加密金鑰包裹。",
       "provider": "金鑰加密金鑰",
-      "providerHint": "在安裝設定中設定（PROXCENTER_KEK_PROVIDER）。如需使用金鑰檔案或 KMS，請參閱金鑰管理文件。",
+      "providerHint": "在安裝設定中設定（kek.env，預設 APP_SECRET）。也可以用鉛筆圖示在此設定 KMS；金鑰檔案仍在 kek.env 中。",
       "activeKey": "目前的資料金鑰",
       "activeKeySince": "自 {date} 起",
       "noActiveKey": "尚無：正在等待每個程序持有新金鑰",
@@ -6302,7 +6302,65 @@
       "recoveryReplace": "取代復原金鑰",
       "recoveryReplaceTitle": "要取代復原金鑰嗎？",
       "recoveryReplaceBody": "將建立新的復原金鑰，目前的復原金鑰立即失效。請將新的金鑰保存在 ProxCenter 之外的安全位置。",
-      "recoveryReplaceConfirm": "取代"
+      "recoveryReplaceConfirm": "取代",
+      "providerHintSettings": "在 ProxCenter 中設定：優先於安裝設定（kek.env）。",
+      "sourceSettings": "在 ProxCenter 中設定",
+      "sourceConfig": "安裝設定",
+      "kekChange": "變更主金鑰",
+      "kekChangeBusy": "主金鑰更換正在進行",
+      "kekMoving": "{count, plural, other {# 個金鑰待移至新的主金鑰下}}",
+      "kekSaved": "主金鑰已儲存：金鑰將在一分鐘內移至其下",
+      "kekUpdated": "主金鑰設定已更新",
+      "kek": {
+        "title": "主金鑰",
+        "provider": "提供者",
+        "kinds": {
+          "config": "安裝設定（kek.env，預設 APP_SECRET）",
+          "vault": "Vault / OpenBao（Transit 引擎）",
+          "ovh": "OVHcloud KMS",
+          "scaleway": "Scaleway Key Manager"
+        },
+        "configBody": "金鑰將回到安裝設定的主金鑰下：預設為 APP_SECRET，或 kek.env 中宣告的金鑰檔案。",
+        "help": {
+          "vault": "一個 Transit 金鑰，以及有權用它加密和解密的 AppRole 身分。",
+          "ovh": "OKMS 網域中的 AES 256 服務金鑰（加密和解密），以及有權使用它的使用者的個人存取權杖。",
+          "scaleway": "一個 Key Manager 金鑰，以及有權用它加密和解密的 API 金鑰。"
+        },
+        "fields": {
+          "vaultAddr": "伺服器位址",
+          "vaultKey": "Transit 金鑰名稱",
+          "vaultMount": "Transit 掛載路徑",
+          "vaultNamespace": "命名空間",
+          "vaultRoleId": "AppRole Role ID",
+          "vaultSecretId": "AppRole Secret ID",
+          "vaultCa": "憑證授權單位憑證（PEM）",
+          "ovhEndpoint": "REST API 端點",
+          "ovhOkmsId": "OKMS 網域 ID",
+          "ovhKeyId": "服務金鑰 ID",
+          "ovhToken": "個人存取權杖",
+          "scalewayRegion": "區域",
+          "scalewayKeyId": "金鑰 ID",
+          "scalewaySecretKey": "API 私密金鑰"
+        },
+        "keptSecret": "不變（留空以保留目前的值）",
+        "createRecovery": "建立復原金鑰",
+        "recoveryFirst": "將主金鑰交給 KMS 之前需要復原金鑰：否則一旦失去 KMS 存取權，所有機密都將遺失。",
+        "fieldRequired": "「{label}」為必填。",
+        "fieldInvalid": "「{label}」無效。",
+        "errors": {
+          "invalid_settings": "設定被拒絕：{detail}",
+          "kek_test_failed": "主金鑰未傳回測試金鑰：{detail}。請檢查位址、金鑰 ID 和存取權限。",
+          "recovery_key_required": "請先建立復原金鑰。",
+          "kek_change_in_progress": "主金鑰更換仍在進行：請等待所有金鑰移動完成。",
+          "generic": "請求失敗。請查看伺服器記錄。"
+        },
+        "cancel": "取消",
+        "save": "測試並儲存",
+        "testing": "正在測試…",
+        "hints": {
+          "vaultCa": "僅當伺服器憑證不是由公開授權單位簽署時需要。"
+        }
+      }
     }
   },
   "green": {
@@ -21768,6 +21826,7 @@
     "invalid": "此復原金鑰無法開啟任何已儲存的金鑰。",
     "failed": "復原失敗。請查看伺服器記錄。",
     "recoveredPending": "金鑰已移到設定的金鑰加密金鑰之下，但此伺服器尚無法載入它們：請檢查其金鑰加密金鑰設定與服務記錄。",
-    "tooMany": "嘗試次數過多。請等待一分鐘後再試。"
+    "tooMany": "嘗試次數過多。請等待一分鐘後再試。",
+    "kekReset": "在 ProxCenter 中設定的 KMS 已不再回應：金鑰已回到安裝設定的主金鑰下。您可以在「設定 > HTTPS」中重新設定 KMS。"
   }
 }

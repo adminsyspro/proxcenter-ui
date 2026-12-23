@@ -6258,7 +6258,7 @@
       "title": "Verschlüsselung gespeicherter Geheimnisse",
       "desc": "Die Schlüssel, die die von ProxCenter gespeicherten Zugangsdaten versiegeln: Datenschlüssel in der Datenbank, umhüllt von einem Hauptschlüssel außerhalb der Datenbank.",
       "provider": "Hauptschlüssel",
-      "providerHint": "In der Konfiguration der Installation festgelegt (PROXCENTER_KEK_PROVIDER). Siehe die Dokumentation zur Schlüsselverwaltung, um eine Schlüsseldatei oder ein KMS zu verwenden.",
+      "providerHint": "In der Konfiguration der Installation festgelegt (kek.env, standardmäßig APP_SECRET). Ein KMS lässt sich auch hier mit dem Stift festlegen; die Schlüsseldatei bleibt in kek.env.",
       "activeKey": "Aktiver Datenschlüssel",
       "activeKeySince": "seit {date}",
       "noActiveKey": "Noch keiner: Warten, bis jeder Prozess den neuen Schlüssel hält",
@@ -6302,7 +6302,65 @@
       "recoveryReplace": "Wiederherstellungsschlüssel ersetzen",
       "recoveryReplaceTitle": "Wiederherstellungsschlüssel ersetzen?",
       "recoveryReplaceBody": "Ein neuer Wiederherstellungsschlüssel wird erstellt, und der aktuelle funktioniert sofort nicht mehr. Bewahren Sie den neuen sicher außerhalb von ProxCenter auf.",
-      "recoveryReplaceConfirm": "Ersetzen"
+      "recoveryReplaceConfirm": "Ersetzen",
+      "providerHintSettings": "In ProxCenter festgelegt: hat Vorrang vor der Konfiguration der Installation (kek.env).",
+      "sourceSettings": "In ProxCenter festgelegt",
+      "sourceConfig": "Konfiguration der Installation",
+      "kekChange": "Hauptschlüssel ändern",
+      "kekChangeBusy": "Ein Wechsel des Hauptschlüssels läuft",
+      "kekMoving": "{count, plural, one {# Schlüssel unter den neuen Hauptschlüssel zu verschieben} other {# Schlüssel unter den neuen Hauptschlüssel zu verschieben}}",
+      "kekSaved": "Hauptschlüssel gespeichert: die Schlüssel wechseln innerhalb einer Minute darunter",
+      "kekUpdated": "Einstellungen des Hauptschlüssels aktualisiert",
+      "kek": {
+        "title": "Hauptschlüssel",
+        "provider": "Anbieter",
+        "kinds": {
+          "config": "Konfiguration der Installation (kek.env, standardmäßig APP_SECRET)",
+          "vault": "Vault / OpenBao (Transit-Engine)",
+          "ovh": "OVHcloud KMS",
+          "scaleway": "Scaleway Key Manager"
+        },
+        "configBody": "Die Schlüssel wechseln zurück unter den Hauptschlüssel der Installationskonfiguration: standardmäßig APP_SECRET oder die in kek.env angegebene Schlüsseldatei.",
+        "help": {
+          "vault": "Ein Transit-Schlüssel und eine AppRole-Identität, die damit ver- und entschlüsseln darf.",
+          "ovh": "Ein AES-256-Dienstschlüssel (ver- und entschlüsseln) einer OKMS-Domäne und das persönliche Zugriffstoken eines berechtigten Benutzers.",
+          "scaleway": "Ein Key-Manager-Schlüssel und ein API-Schlüssel, der damit ver- und entschlüsseln darf."
+        },
+        "fields": {
+          "vaultAddr": "Serveradresse",
+          "vaultKey": "Name des Transit-Schlüssels",
+          "vaultMount": "Transit-Mountpfad",
+          "vaultNamespace": "Namespace",
+          "vaultRoleId": "AppRole-Role-ID",
+          "vaultSecretId": "AppRole-Secret-ID",
+          "vaultCa": "Zertifikat der Zertifizierungsstelle (PEM)",
+          "ovhEndpoint": "Endpunkt der REST-API",
+          "ovhOkmsId": "ID der OKMS-Domäne",
+          "ovhKeyId": "ID des Dienstschlüssels",
+          "ovhToken": "Persönliches Zugriffstoken",
+          "scalewayRegion": "Region",
+          "scalewayKeyId": "Schlüssel-ID",
+          "scalewaySecretKey": "Geheimer API-Schlüssel"
+        },
+        "keptSecret": "Unverändert (leer lassen, um den aktuellen zu behalten)",
+        "createRecovery": "Wiederherstellungsschlüssel erstellen",
+        "recoveryFirst": "Bevor ein KMS den Hauptschlüssel hält, ist ein Wiederherstellungsschlüssel nötig: ohne ihn würde der Verlust des KMS-Zugangs alle Geheimnisse kosten.",
+        "fieldRequired": "Das Feld „{label}“ ist erforderlich.",
+        "fieldInvalid": "Das Feld „{label}“ ist ungültig.",
+        "errors": {
+          "invalid_settings": "Einstellung abgelehnt: {detail}",
+          "kek_test_failed": "Der Hauptschlüssel hat den Testschlüssel nicht zurückgegeben: {detail}. Adresse, Schlüssel-ID und Zugriffsrechte prüfen.",
+          "recovery_key_required": "Erstellen Sie zuerst einen Wiederherstellungsschlüssel.",
+          "kek_change_in_progress": "Ein Wechsel des Hauptschlüssels läuft noch: warten Sie, bis alle Schlüssel verschoben sind.",
+          "generic": "Die Anfrage ist fehlgeschlagen. Siehe Serverprotokoll."
+        },
+        "cancel": "Abbrechen",
+        "save": "Testen und speichern",
+        "testing": "Test läuft…",
+        "hints": {
+          "vaultCa": "Nur wenn das Serverzertifikat nicht von einer öffentlichen Stelle signiert ist."
+        }
+      }
     }
   },
   "green": {
@@ -21768,6 +21826,7 @@
     "invalid": "Dieser Wiederherstellungsschlüssel öffnet keinen der gespeicherten Schlüssel.",
     "failed": "Die Wiederherstellung ist fehlgeschlagen. Siehe das Serverprotokoll.",
     "recoveredPending": "Die Schlüssel liegen jetzt unter dem konfigurierten Hauptschlüssel, aber dieser Server kann sie noch nicht laden: Prüfen Sie seine Hauptschlüssel-Einstellungen und das Dienstprotokoll.",
-    "tooMany": "Zu viele Versuche. Warten Sie eine Minute und versuchen Sie es dann erneut."
+    "tooMany": "Zu viele Versuche. Warten Sie eine Minute und versuchen Sie es dann erneut.",
+    "kekReset": "Das in ProxCenter festgelegte KMS antwortete nicht mehr: die Schlüssel sind wieder unter dem Hauptschlüssel der Installationskonfiguration. Sie können unter Einstellungen > HTTPS erneut ein KMS festlegen."
   }
 }

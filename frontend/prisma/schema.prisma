@@ -2738,3 +2738,16 @@ model EncryptionKeyUsage {
   @@id([side, kid])
   @@map("encryption_key_usage")
 }
+
+// The key-encrypting key set from the settings card (roadmap#311): a KMS and
+// its credential, sealed under a key derived from APP_SECRET. One row; the
+// installation's configuration (kek.env) applies while there is none. Never
+// in a configuration backup.
+model EncryptionKekSettings {
+  id        String   @id @default("kek")
+  sealed    String
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by")
+
+  @@map("encryption_kek_settings")
+}

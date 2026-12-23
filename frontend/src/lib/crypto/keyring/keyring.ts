@@ -9,6 +9,7 @@ import { prisma } from '@/lib/db/prisma'
 
 import { ensureKeys, promotePending } from './bootstrap'
 import { resolveKekProviders } from './kek'
+import { loadStoredKek, settleKekChange } from './kekSettingsStore'
 import { retireIfUnused, rewrapIfReady } from './rotate'
 import { activeKid, heldKids, heldPepper, keyringKey, openedFrom, requestRefresh, setKeyring, setKeyringUnavailable, setRefresher } from './state'
 
@@ -35,6 +36,9 @@ export async function loadKeyring(): Promise<void> {
 }
 
 async function loadKeys(): Promise<void> {
+  // The key-encrypting key set from the settings card, if any: another
+  // process may have changed it since the last beat.
+  await loadStoredKek()
   const { all } = resolveKekProviders()
   const byRef = new Map(all.map(p => [p.ref, p]))
   // Retired data keys too, read-only: a process that had not refreshed may
@@ -109,7 +113,8 @@ export async function writeHeartbeat(): Promise<void> {
  * One beat: reload the keys, say which ones this process holds, create the
  * keys a new install lacks, use a waiting data key once every live process
  * holds it, move the keys to a new key-encrypting key once every live
- * process can use it, and retire the data keys nothing is left under.
+ * process can use it (then forget the one a change from the settings card
+ * left), and retire the data keys nothing is left under.
  */
 export async function keyringTick(): Promise<void> {
   await requestRefresh()
@@ -117,8 +122,9 @@ export async function keyringTick(): Promise<void> {
   await ensureKeys()
   const promoted = await promotePending()
   const rewrapped = await rewrapIfReady()
+  const settled = await settleKekChange()
   await retireIfUnused()
-  if (promoted || rewrapped > 0) await requestRefresh()
+  if (promoted || rewrapped > 0 || settled) await requestRefresh()
 }
 
 export function startKeyringHeartbeat(): void {

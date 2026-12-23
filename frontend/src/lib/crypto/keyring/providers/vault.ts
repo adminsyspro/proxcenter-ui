@@ -14,7 +14,7 @@ export function vaultProvider(env: Env): KekProvider {
   const mount = (env.PROXCENTER_KEK_VAULT_MOUNT ?? '').trim().replace(/^\/+|\/+$/g, '') || 'transit'
   const key = s.PROXCENTER_KEK_VAULT_KEY
   const namespace = env.PROXCENTER_KEK_VAULT_NAMESPACE?.trim()
-  const dispatcher = dispatcherFor(env.PROXCENTER_KEK_VAULT_CA_FILE?.trim() || undefined)
+  const dispatcher = dispatcherFor(env.PROXCENTER_KEK_VAULT_CA_FILE?.trim() || undefined, env.PROXCENTER_KEK_VAULT_CA_PEM?.trim() || undefined)
   const headers = (token?: string) => ({ ...(token ? { 'X-Vault-Token': token } : {}), ...(namespace ? { 'X-Vault-Namespace': namespace } : {}) })
 
   // One AppRole login serves the calls until its token nears expiry

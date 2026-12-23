@@ -22,6 +22,7 @@ const { ensureKeys, promotePending } = await import('./bootstrap')
 const { rotateDek } = await import('./rotate')
 const { loadKeyring } = await import('./keyring')
 const { activeKid, pepper } = await import('./state')
+const { sealKekSettings, setStoredKek, storedKek } = await import('./kekSettings')
 
 const ACTOR = { userId: 'admin-1', userEmail: 'admin@test.local' }
 
@@ -39,8 +40,10 @@ beforeEach(async () => {
   await truncate(['encryption_keys', 'encryption_key_holders', 'encryption_key_usage'])
 })
 
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllEnvs()
+  setStoredKek(undefined)
+  await truncate(['encryption_kek_settings'])
 })
 
 describe('recovery key', () => {
@@ -65,7 +68,7 @@ describe('recovery key', () => {
     vi.unstubAllEnvs()
     vi.stubEnv('PROXCENTER_KEK_PROVIDER', 'file')
     vi.stubEnv('PROXCENTER_KEK_FILE', file)
-    expect(await recoverWithKey(key.toLowerCase(), ACTOR)).toBe(3)
+    expect(await recoverWithKey(key.toLowerCase(), ACTOR)).toEqual({ moved: 3, kekReset: false })
 
     await loadKeyring()
     expect(activeKid()).toBe(first)
@@ -92,7 +95,7 @@ describe('recovery key', () => {
     expect(fresh).not.toBe(old)
     expect(await prismaTest.encryptionKey.count({ where: { purpose: 'recovery' } })).toBe(2) // the data key and the pepper
     await expect(recoverWithKey(old, ACTOR)).rejects.toBeInstanceOf(InvalidRecoveryKeyError)
-    expect(await recoverWithKey(fresh, ACTOR)).toBe(2)
+    expect(await recoverWithKey(fresh, ACTOR)).toEqual({ moved: 2, kekReset: false })
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'encryption.recovery_key', details: { replaced: true } }))
   })
 
@@ -104,7 +107,7 @@ describe('recovery key', () => {
     const key = await createRecoveryKey(ACTOR)
     const escrowed = (await prismaTest.encryptionKey.findMany({ where: { purpose: 'recovery' }, orderBy: { kid: 'asc' } })).map(r => r.kid)
     expect(escrowed).toEqual([`rec-${kid}`, 'rec-pepper'])
-    expect(await recoverWithKey(key, ACTOR)).toBe(2)
+    expect(await recoverWithKey(key, ACTOR)).toEqual({ moved: 2, kekReset: false })
   })
 
   it('refuses, naming the key, when a key in use cannot be opened', async () => {
@@ -116,6 +119,24 @@ describe('recovery key', () => {
 
   // roadmap#311 review I5: the keys never move under a key-encrypting key
   // that does not give them back.
+  it('goes back to the installation configuration when the KMS set from the settings card is lost', async () => {
+    await activeInstall()
+    const key = await createRecoveryKey(ACTOR)
+    // The card set a KMS that no longer answers (closed port): the keys
+    // cannot move back under it, the installation's own KEK takes over.
+    const lost = { PROXCENTER_KEK_PROVIDER: 'ovh', PROXCENTER_KEK_OVH_ENDPOINT: 'http://127.0.0.1:1', PROXCENTER_KEK_OVH_OKMS_ID: 'o', PROXCENTER_KEK_OVH_KEY_ID: 'k', PROXCENTER_KEK_OVH_TOKEN: 't' }
+    const record = { current: lost, previous: null }
+    await prismaTest.encryptionKekSettings.create({ data: { id: 'kek', sealed: sealKekSettings(vectors.appSecret, record) } })
+    setStoredKek(record)
+    await prismaTest.encryptionKey.updateMany({ where: { purpose: { in: ['dek', 'pepper'] } }, data: { kekRef: 'ovh:o/k', wrapped: 'lost' } })
+
+    expect(await recoverWithKey(key, ACTOR)).toEqual({ moved: 2, kekReset: true })
+    expect(await prismaTest.encryptionKekSettings.count()).toBe(0)
+    expect(storedKek()).toBeUndefined()
+    expect(await prismaTest.encryptionKey.count({ where: { purpose: { in: ['dek', 'pepper'] }, kekRef: vectors.appsecretKekRef } })).toBe(2)
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'encryption.recovery_key', details: expect.objectContaining({ to: vectors.appsecretKekRef, kekReset: 'ovh:o/k' }) }))
+  })
+
   it('refuses to move the keys under a key-encrypting key that does not give them back', async () => {
     await activeInstall()
     const key = await createRecoveryKey(ACTOR)

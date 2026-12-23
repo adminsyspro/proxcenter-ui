@@ -6258,7 +6258,7 @@
       "title": "已存储机密的加密",
       "desc": "封存 ProxCenter 所存凭据的密钥：数据库中的数据密钥，由保存在数据库之外的密钥加密密钥包裹。",
       "provider": "密钥加密密钥",
-      "providerHint": "在安装配置中设置（PROXCENTER_KEK_PROVIDER）。如需使用密钥文件或 KMS，请参阅密钥管理文档。",
+      "providerHint": "在安装配置中设置（kek.env，默认 APP_SECRET）。也可以用铅笔图标在此设置 KMS；密钥文件仍在 kek.env 中。",
       "activeKey": "当前数据密钥",
       "activeKeySince": "自 {date} 起",
       "noActiveKey": "暂无：正在等待每个进程持有新密钥",
@@ -6302,7 +6302,65 @@
       "recoveryReplace": "替换恢复密钥",
       "recoveryReplaceTitle": "要替换恢复密钥吗？",
       "recoveryReplaceBody": "将创建新的恢复密钥，当前的恢复密钥立即失效。请将新的密钥保存在 ProxCenter 之外的安全位置。",
-      "recoveryReplaceConfirm": "替换"
+      "recoveryReplaceConfirm": "替换",
+      "providerHintSettings": "在 ProxCenter 中设置：优先于安装配置（kek.env）。",
+      "sourceSettings": "在 ProxCenter 中设置",
+      "sourceConfig": "安装配置",
+      "kekChange": "更改主密钥",
+      "kekChangeBusy": "主密钥更换正在进行",
+      "kekMoving": "{count, plural, other {# 个密钥待移至新的主密钥下}}",
+      "kekSaved": "主密钥已保存：密钥将在一分钟内移至其下",
+      "kekUpdated": "主密钥设置已更新",
+      "kek": {
+        "title": "主密钥",
+        "provider": "提供方",
+        "kinds": {
+          "config": "安装配置（kek.env，默认 APP_SECRET）",
+          "vault": "Vault / OpenBao（Transit 引擎）",
+          "ovh": "OVHcloud KMS",
+          "scaleway": "Scaleway Key Manager"
+        },
+        "configBody": "密钥将回到安装配置的主密钥下：默认为 APP_SECRET，或 kek.env 中声明的密钥文件。",
+        "help": {
+          "vault": "一个 Transit 密钥，以及有权用它加密和解密的 AppRole 身份。",
+          "ovh": "OKMS 域中的 AES 256 服务密钥（加密和解密），以及有权使用它的用户的个人访问令牌。",
+          "scaleway": "一个 Key Manager 密钥，以及有权用它加密和解密的 API 密钥。"
+        },
+        "fields": {
+          "vaultAddr": "服务器地址",
+          "vaultKey": "Transit 密钥名称",
+          "vaultMount": "Transit 挂载路径",
+          "vaultNamespace": "命名空间",
+          "vaultRoleId": "AppRole Role ID",
+          "vaultSecretId": "AppRole Secret ID",
+          "vaultCa": "证书颁发机构证书（PEM）",
+          "ovhEndpoint": "REST API 端点",
+          "ovhOkmsId": "OKMS 域 ID",
+          "ovhKeyId": "服务密钥 ID",
+          "ovhToken": "个人访问令牌",
+          "scalewayRegion": "区域",
+          "scalewayKeyId": "密钥 ID",
+          "scalewaySecretKey": "API 私密密钥"
+        },
+        "keptSecret": "不变（留空以保留当前值）",
+        "createRecovery": "创建恢复密钥",
+        "recoveryFirst": "将主密钥交给 KMS 之前需要恢复密钥：否则一旦失去 KMS 访问权限，所有机密都将丢失。",
+        "fieldRequired": "“{label}”为必填项。",
+        "fieldInvalid": "“{label}”无效。",
+        "errors": {
+          "invalid_settings": "设置被拒绝：{detail}",
+          "kek_test_failed": "主密钥未返回测试密钥：{detail}。请检查地址、密钥 ID 和访问权限。",
+          "recovery_key_required": "请先创建恢复密钥。",
+          "kek_change_in_progress": "主密钥更换仍在进行：请等待所有密钥移动完成。",
+          "generic": "请求失败。请查看服务器日志。"
+        },
+        "cancel": "取消",
+        "save": "测试并保存",
+        "testing": "正在测试…",
+        "hints": {
+          "vaultCa": "仅当服务器证书不是由公共机构签名时需要。"
+        }
+      }
     }
   },
   "green": {
@@ -21768,6 +21826,7 @@
     "invalid": "此恢复密钥无法打开任何已存储的密钥。",
     "failed": "恢复失败。请查看服务器日志。",
     "recoveredPending": "密钥已转到配置的密钥加密密钥之下，但此服务器尚无法加载它们：请检查其密钥加密密钥设置和服务日志。",
-    "tooMany": "尝试次数过多。请等待一分钟后重试。"
+    "tooMany": "尝试次数过多。请等待一分钟后重试。",
+    "kekReset": "在 ProxCenter 中设置的 KMS 已不再响应：密钥已回到安装配置的主密钥下。您可以在“设置 > HTTPS”中重新设置 KMS。"
   }
 }

@@ -1,7 +1,10 @@
 // Key-encrypting key (KEK) providers (roadmap#311). The KEK wraps the data
 // keys and the pepper stored in encryption_keys; it never reaches the
-// database. Settings come from the environment (PROXCENTER_KEK_*).
+// database. Settings come from the settings card when a KMS is set there
+// (kekSettings.ts), else from the environment (PROXCENTER_KEK_*).
 import { createHash } from 'node:crypto'
+
+import { storedKek, storedKekVersion, type KekRecord, type KekSettings } from './kekSettings'
 
 import { appSecretProvider } from './providers/appsecret'
 import { fileProvider } from './providers/file'
@@ -56,32 +59,42 @@ export interface KekProviders {
  * every process configured with both reads the keys whichever wraps them,
  * and the keys move to the new one once every live process can use it.
  */
-export function resolveKekProviders(env: Env = process.env): KekProviders {
+export function resolveKekProviders(env: Env = process.env, stored: KekRecord | undefined = storedKek()): KekProviders {
   // Resolved once while the settings stay the same: a running process keeps
   // its KEK when a key file it read at start disappears (a tmpfs file), and
   // a remote provider keeps its login token (roadmap#311).
-  const key = settingsKey(env)
+  const key = settingsKey(env, stored)
   if (resolved?.key === key) return resolved.value
-  const value = resolveUncached(env)
+  const value = resolveUncached(env, stored)
   resolved = { key, value }
   return value
 }
 
 let resolved: { key: string; value: KekProviders } | undefined
 
-function settingsKey(env: Env): string {
+function settingsKey(env: Env, stored: KekRecord | undefined): string {
   const settings = Object.entries(env).filter(([name]) => name.startsWith('PROXCENTER_KEK_')).sort(([a], [b]) => a.localeCompare(b))
   const secret = createHash('sha256').update(env.APP_SECRET ?? '').digest('hex')
-  return JSON.stringify([settings, secret])
+  const card = stored ? createHash('sha256').update(stored === storedKek() ? storedKekVersion() : JSON.stringify(stored)).digest('hex') : ''
+  return JSON.stringify([settings, secret, card])
 }
 
-function resolveUncached(env: Env): KekProviders {
-  const current = resolveKekProvider(env)
+/** A KMS set from the card: its own settings only, with APP_SECRET. */
+function fromCard(env: Env, settings: KekSettings): KekProvider {
+  return resolveKekProvider({ APP_SECRET: env.APP_SECRET, ...settings })
+}
+
+function resolveUncached(env: Env, stored: KekRecord | undefined): KekProviders {
+  const current = stored?.current ? fromCard(env, stored.current) : resolveKekProvider(env)
   const all = [current]
-  const previousKind = env.PROXCENTER_KEK_PREVIOUS_PROVIDER?.trim()
-  if (previousKind) {
-    const previous = resolveKekProvider({ ...env, PROXCENTER_KEK_PROVIDER: previousKind, PROXCENTER_KEK_FILE: env.PROXCENTER_KEK_PREVIOUS_FILE })
-    if (previous.ref !== current.ref) all.push(previous)
+  const add = (p: KekProvider) => {
+    if (!all.some(q => q.ref === p.ref)) all.push(p)
   }
+  const previousKind = env.PROXCENTER_KEK_PREVIOUS_PROVIDER?.trim()
+  if (previousKind) add(resolveKekProvider({ ...env, PROXCENTER_KEK_PROVIDER: previousKind, PROXCENTER_KEK_FILE: env.PROXCENTER_KEK_PREVIOUS_FILE }))
+  // While the key-encrypting key changes from the card, the one it left
+  // still reads the keys not moved yet.
+  if (stored?.previous === 'base') add(resolveKekProvider(env))
+  else if (stored?.previous) add(fromCard(env, stored.previous))
   return { current, all }
 }

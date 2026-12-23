@@ -10,6 +10,8 @@ import { prisma } from '@/lib/db/prisma'
 
 import { insertPendingDek, prepareDek } from './bootstrap'
 import { resolveKekProviders } from './kek'
+import { formOf, storedKek, type KekForm } from './kekSettings'
+import { loadStoredKek } from './kekSettingsStore'
 import { recoveryPublic } from './recovery'
 
 const LOCK = 'pxc-keyring'
@@ -150,7 +152,12 @@ export async function rewrapIfReady(actor: Actor = {}): Promise<number> {
 }
 
 export interface KeyringStatus {
-  provider: { kind: string; ref: string }
+  /** source: set from the settings card, or the installation's configuration (kek.env, APP_SECRET by default). */
+  provider: { kind: string; ref: string; source: 'settings' | 'config' }
+  /** The KMS set from the card, to fill its form: never a credential. */
+  kekForm: KekForm | null
+  /** Keys not yet under the current key-encrypting key, while they move to it. */
+  kekChange: { pending: number } | null
   activeKid: string | null
   keys: { kid: string; state: string; createdAt: Date; activatedAt: Date | null; createdBy: string | null }[]
   remaining: Record<string, number>
@@ -163,6 +170,7 @@ export interface KeyringStatus {
 
 /** What the status card shows: no wrapped value, no key material. */
 export async function keyringStatus(): Promise<KeyringStatus> {
+  await loadStoredKek()
   const { current } = resolveKekProviders()
   const [keys, usage, holders, recovery, stale] = await Promise.all([
     prisma.encryptionKey.findMany({ where: { purpose: 'dek', state: { not: 'retired' } }, orderBy: { createdAt: 'asc' } }),
@@ -173,8 +181,11 @@ export async function keyringStatus(): Promise<KeyringStatus> {
   ])
   const remaining: Record<string, number> = {}
   for (const u of usage) remaining[u.kid] = (remaining[u.kid] ?? 0) + u.remaining
+  const card = storedKek()?.current ?? null
   return {
-    provider: { kind: current.ref.split(':')[0], ref: current.ref },
+    provider: { kind: current.ref.split(':')[0], ref: current.ref, source: card ? 'settings' : 'config' },
+    kekForm: card ? formOf(card) : null,
+    kekChange: stale > 0 ? { pending: stale } : null,
     activeKid: keys.find(k => k.state === 'active')?.kid ?? null,
     keys: keys.map(k => ({ kid: k.kid, state: k.state, createdAt: k.createdAt, activatedAt: k.activatedAt, createdBy: k.createdBy })),
     remaining,

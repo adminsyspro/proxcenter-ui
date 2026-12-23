@@ -3,10 +3,13 @@
 // reversed, so a test sees exactly what reached them.
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { createServer as createTlsServer } from 'node:https'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { afterEach, describe, expect, it } from 'vitest'
+
+import { generateSelfSigned } from '@/lib/tls/selfSigned'
 
 import { resolveKekProvider } from '../kek'
 import { KMS_CONTEXT } from './remote'
@@ -154,6 +157,27 @@ describe('remote provider settings', () => {
     ['scaleway', 'PROXCENTER_KEK_SCALEWAY_KEY_ID'],
   ])('%s names the first missing setting', (kind, name) => {
     expect(() => resolveKekProvider({ PROXCENTER_KEK_PROVIDER: kind })).toThrow(`${name} is required`)
+  })
+
+  it('trusts a Vault server signed by the CA given as PEM text (settings card), and only then', async () => {
+    const { certPem, keyPem } = await generateSelfSigned({ commonName: '127.0.0.1', sanNames: ['127.0.0.1'] })
+    const srv = createTlsServer({ cert: certPem, key: keyPem }, (req, res) => {
+      res.setHeader('Content-Type', 'application/json')
+      if (req.url === '/v1/auth/approle/login') return json(res, 200, { auth: { client_token: 't' } })
+      json(res, 200, { data: { ciphertext: 'vault:v1:x', plaintext: DEK.toString('base64') } })
+    })
+    await new Promise<void>(resolve => srv.listen(0, '127.0.0.1', resolve))
+    try {
+      const env = {
+        PROXCENTER_KEK_PROVIDER: 'vault', PROXCENTER_KEK_VAULT_ADDR: `https://127.0.0.1:${(srv.address() as { port: number }).port}`,
+        PROXCENTER_KEK_VAULT_KEY: 'k', PROXCENTER_KEK_VAULT_ROLE_ID: 'r', PROXCENTER_KEK_VAULT_SECRET_ID: 's',
+      }
+      expect((await resolveKekProvider({ ...env, PROXCENTER_KEK_VAULT_CA_PEM: certPem }).unwrap('vault:v1:x')).equals(DEK)).toBe(true)
+      await expect(resolveKekProvider(env).unwrap('vault:v1:x')).rejects.toThrow('vault login: request failed')
+      expect(() => resolveKekProvider({ ...env, PROXCENTER_KEK_VAULT_CA_PEM: 'not a certificate' })).toThrow('the CA file holds no certificate')
+    } finally {
+      await new Promise(r => srv.close(r))
+    }
   })
 
   it('refuses a Vault CA file without a certificate, and an unreadable credential', async () => {

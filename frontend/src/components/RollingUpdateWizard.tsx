@@ -362,7 +362,7 @@ function buildDefaultConfig(hasCeph: boolean): RollingUpdateConfig {
     max_concurrent_migrations: 2,
     migration_timeout: 600,
     auto_reboot: true,
-    reboot_timeout: 300,
+    reboot_timeout: 900,
     require_manual_approval: false,
     min_healthy_nodes: 1,
     abort_on_failure: true,
@@ -994,7 +994,7 @@ export default function RollingUpdateWizard({
                         size="small"
                         value={config.reboot_timeout}
                         onChange={(reboot_timeout) => setConfig(c => ({ ...c, reboot_timeout }))}
-                        fallback={300}
+                        fallback={900}
                         min={60}
                         max={1800}
                         slotProps={{ input: { inputProps: { min: 60, max: 1800 }, endAdornment: hintAdornment(t('updates.rebootTimeoutHint')) } }}

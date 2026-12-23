@@ -9,12 +9,13 @@ import AlertThresholdsTab, { formatCalm, formatSeconds } from './AlertThresholds
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }))
 
 vi.mock('@/contexts/LicenseContext', () => ({
-  useLicense: vi.fn(() => ({ isEnterprise: false, loading: false })),
+  useLicense: vi.fn(() => ({ isEnterprise: true, loading: false })),
 }))
 
 const endpoint = '/api/v1/settings/alerts/thresholds'
 
 beforeEach(() => {
+  vi.mocked(useLicense).mockReturnValue({ isEnterprise: true, loading: false } as any)
   fetchMock.mockReset().mockImplementation(async (_url: string, options?: RequestInit) => ({
     ok: true,
     json: async () => options?.method === 'PUT'
@@ -387,19 +388,31 @@ describe('AlertThresholdsTab Ceph history retention', () => {
     expect(savedBody()).toMatchObject({ ceph_metrics_retention_days: 365 })
   })
 
-  it('retention field hidden in community, yet carried unchanged on save', async () => {
+})
+
+// In Community only the dashboard reads these settings, for its own alerts:
+// CPU, memory and storage. Every other family is applied by the orchestrator
+// (Enterprise), so its sub-tabs are hidden, and a save carries them unchanged.
+describe('AlertThresholdsTab in Community', () => {
+  it('shows resource usage only, without sub-tabs', async () => {
+    vi.mocked(useLicense).mockReturnValue({ isEnterprise: false, loading: false } as any)
+    renderWithProviders(<AlertThresholdsTab />)
+
+    expect(await screen.findByText('CPU')).toBeInTheDocument()
+    expect(screen.queryAllByRole('tab')).toHaveLength(0)
+    expect(screen.queryByText('Stale Snapshots')).not.toBeInTheDocument()
+  })
+
+  it('carries the other families unchanged on save, and asks the orchestrator for nothing', async () => {
     vi.mocked(useLicense).mockReturnValue({ isEnterprise: false, loading: false } as any)
     const user = userEvent.setup()
-
     renderWithProviders(<AlertThresholdsTab />)
-    await openSection('Performance & replication')
-    await screen.findByText('Guest disk latency')
-
-    expect(screen.queryByRole('spinbutton', { name: 'days of Ceph history kept for the cockpit' })).not.toBeInTheDocument()
-    expect(screen.queryByText('days of Ceph history kept for the cockpit')).not.toBeInTheDocument()
+    await screen.findByText('CPU')
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(true))
-    expect(savedBody()).toMatchObject({ ceph_metrics_retention_days: 30 })
+    const put = fetchMock.mock.calls.find(([, options]) => options?.method === 'PUT')
+    expect(JSON.parse(put?.[1].body)).toMatchObject({ cpu_warning: 80, snapshot_max_age_days: 7, ceph_metrics_retention_days: 30 })
+    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/v1/orchestrator/'))).toBe(false)
   })
 })

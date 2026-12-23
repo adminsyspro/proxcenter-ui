@@ -120,7 +120,7 @@ export default function KeyUnavailablePage() {
       {back && opensOnVip && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <CircularProgress size={14} thickness={5} aria-label={t('opening')} />
-          <Typography variant='caption' color='text.secondary'>{t('opening')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('opening')}</Typography>
         </Box>
       )}
       <Box sx={{ display: 'flex', gap: 1 }}>

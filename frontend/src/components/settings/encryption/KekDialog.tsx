@@ -121,9 +121,9 @@ export default function KekDialog({ open, form, recoveryKey, onClose, onCreateRe
               </MenuItem>
             ))}
           </TextField>
-          {!kmsLicensed && <Typography variant='body2' color='text.secondary'>{t('kmsEnterprise')}</Typography>}
-          {kind === 'config' && <Typography variant='body2' color='text.secondary'>{t('configBody')}</Typography>}
-          {kind !== 'config' && <Typography variant='body2' color='text.secondary'>{t(`help.${kind}`)}</Typography>}
+          {!kmsLicensed && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('kmsEnterprise')}</Typography>}
+          {kind === 'config' && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('configBody')}</Typography>}
+          {kind !== 'config' && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t(`help.${kind}`)}</Typography>}
           {fields.map(f => (
             <TextField
               key={f.name} size='small' fullWidth label={t(`fields.${f.key}` as 'fields.ovhKeyId')} required={f.required && !kept(f)}

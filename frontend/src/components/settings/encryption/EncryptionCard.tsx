@@ -39,7 +39,7 @@ const FOLLOW_MS = 5_000
 function Line({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '220px 1fr' }, columnGap: 2, alignItems: 'center', minHeight: 32 }}>
-      <Typography variant='body2' color='text.secondary'>{label}</Typography>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }}>{label}</Typography>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', minWidth: 0 }}>{children}</Box>
     </Box>
   )
@@ -137,15 +137,15 @@ export default function EncryptionCard() {
       <CardContent>
         <Stack spacing={1.5}>
           <Box>
-            <Typography variant='subtitle1' fontWeight={600}>{t('title')}</Typography>
-            <Typography variant='body2' color='text.secondary'>{t('desc')}</Typography>
+            <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>{t('title')}</Typography>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('desc')}</Typography>
           </Box>
 
           {unreadable > 0 && <Alert severity='warning'>{t('unreadable', { count: unreadable })}</Alert>}
 
           <Line label={t('provider')}>
             <Typography variant='body2'>{providerLabel}</Typography>
-            <Typography variant='caption' color='text.secondary' sx={{ fontFamily: 'monospace' }}>{status.provider.ref}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary', fontFamily: 'monospace' }}>{status.provider.ref}</Typography>
             <Chip size='small' variant='outlined' label={status.provider.source === 'settings' ? t('sourceSettings') : t('sourceConfig')} />
             <Tooltip title={status.provider.source === 'settings' ? t('providerHintSettings') : t('providerHint')}>
               <i className='ri-information-line' aria-label={t('providerHint')} style={{ fontSize: 16, opacity: 0.6 }} />
@@ -160,7 +160,7 @@ export default function EncryptionCard() {
             {status.kekChange && (
               <Box sx={{ flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 1 }}>
                 {!status.rewrapBlocked && <CircularProgress size={12} thickness={5} aria-label={t('kekMoving', { count: status.kekChange.pending })} />}
-                <Typography variant='caption' color='text.secondary'>{t('kekMoving', { count: status.kekChange.pending })}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('kekMoving', { count: status.kekChange.pending })}</Typography>
               </Box>
             )}
           </Line>
@@ -172,16 +172,16 @@ export default function EncryptionCard() {
               <>
                 <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>{active.kid}</Typography>
                 {active.activatedAt && (
-                  <Typography variant='caption' color='text.secondary'>
+                  <Typography variant='caption' sx={{ color: 'text.secondary' }}>
                     {t('activeKeySince', { date: format.dateTime(new Date(active.activatedAt), { dateStyle: 'medium', timeStyle: 'short' }) })}
                   </Typography>
                 )}
               </>
-            ) : <Typography variant='body2' color='text.secondary'>{t('noActiveKey')}</Typography>}
+            ) : <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('noActiveKey')}</Typography>}
             {inProgress && (
               <Box sx={{ flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 1 }}>
                 <CircularProgress size={12} thickness={5} aria-label={inProgress} />
-                <Typography variant='caption' color='text.secondary'>{inProgress}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>{inProgress}</Typography>
               </Box>
             )}
           </Line>

@@ -161,6 +161,35 @@ describe('BulkWarmReadiness', () => {
     expect(screen.queryByTestId('bulk-warm-conversion-pve1')).toBeNull()
   })
 
+  const NO_ROOM = { ok: false, dir: '/tmp', freeBytes: 0, requiredBytes: 64 * 1024 ** 2 }
+
+  it('holds the launch on a node without room to convert its guests, until it is checked again', async () => {
+    const answers: Record<string, any> = { pve1: { ...READY, guestConversion: { linux: [], windows: [], space: NO_ROOM } }, pve2: READY }
+    const seen = mockPreflight(answers)
+
+    renderWithProviders(<Harness nodes={['pve1', 'pve2']} conversion={{ enabled: true, guestsByNode: { pve1: { linux: false, windows: true } } }} />)
+
+    const row = await screen.findByTestId('bulk-warm-space-pve1')
+    expect(row.textContent).toContain('/tmp: 0.0 GB free, 0.1 GB needed')
+    expect(screen.queryByTestId('bulk-warm-conversion-pve1')).toBeNull()
+    expect(screen.getByTestId('blocked').textContent).toBe('true')
+
+    answers.pve1 = { ...READY, guestConversion: { linux: [], windows: [], space: { ...NO_ROOM, ok: true, freeBytes: 4 * 1024 ** 3 } } }
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+    await waitFor(() => expect(screen.getByTestId('blocked').textContent).toBe('false'))
+    // only the short node was asked again
+    expect(seen.map(b => b.targetNode).sort()).toEqual(['pve1', 'pve1', 'pve2'])
+  })
+
+  it('does not mind the room when no guest of the batch is converted on that node', async () => {
+    mockPreflight({ pve1: { ...READY, guestConversion: { linux: [], windows: [], space: NO_ROOM } } })
+
+    renderWithProviders(<Harness nodes={['pve1']} conversion={{ enabled: false, guestsByNode: { pve1: { linux: true, windows: true } } }} />)
+
+    await waitFor(() => expect(screen.getByTestId('blocked').textContent).toBe('false'))
+    expect(screen.queryByTestId('bulk-warm-space-pve1')).toBeNull()
+  })
+
   it('offers no preparation when the server says it cannot, only the guide', async () => {
     mockPreflight({ pve1: { ...NO_VDDK, vddkSetupAvailable: false } })
 

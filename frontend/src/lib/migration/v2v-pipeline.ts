@@ -44,6 +44,7 @@ import type { V2vVmConfig } from "./v2vConfigMapper"
 import { allocateAndMapBlockVolume, nextFreeDiskName, type AllocatedVolume } from "./pvesm-alloc"
 import { adoptImportAndAttachFileVolume } from "./adopt-file-volume"
 import { convertDisksToQcow2 } from "./qcow2-convert"
+import { markConversionCommand, conversionSweepCommand } from "./conversion-sweep"
 import { startMigratedVm } from "./start-migrated-vm"
 import { runVcenterNfcExport } from "./nfc-export"
 import { resolveNfcConcurrency, serializeByKey } from "./nfc-progress"
@@ -565,7 +566,8 @@ async function runVirtV2vWithProgress(
   //    roots (`--root ask` is its default); detached like this it would
   //    otherwise depend on when the SSH channel's stdin happens to close.
   //    See ./v2v-root-select and the automatic retry in the caller.
-  const innerCmd = `stdbuf -oL ${v2vCommand} < /dev/null > ${shellEscape(logFile)} 2>&1; echo $? > ${shellEscape(exitFile)}`
+  //    virt-v2v's passt outlives it: marked before, swept after (./conversion-sweep).
+  const innerCmd = `${markConversionCommand(outputDir)}; stdbuf -oL ${v2vCommand} < /dev/null > ${shellEscape(logFile)} 2>&1; RC=$?; ${conversionSweepCommand(outputDir)}; echo $RC > ${shellEscape(exitFile)}`
   const launch = await executeSSH(config.targetConnectionId, nodeIp, detachedProcessGroupCommand(innerCmd), undefined, { op: 'migration.v2v' })
   // The pid leads virt-v2v's process group and lands in the stop command below:
   // anything but digits is a failed launch.
@@ -574,8 +576,11 @@ async function runVirtV2vWithProgress(
     return { success: false, output: "", error: `Failed to launch virt-v2v: ${launch.error || launch.output}` }
   }
   /** Stop virt-v2v and everything under it; the grace lets it remove its own temporary files. */
-  const stopV2v = () =>
-    executeSSH(config.targetConnectionId, nodeIp, stopProcessGroupCommand(pid), V2V_STOP_SSH_TIMEOUT_MS, { op: 'migration.v2v' }).catch(() => {})
+  const stopV2v = async () => {
+    await executeSSH(config.targetConnectionId, nodeIp, stopProcessGroupCommand(pid), V2V_STOP_SSH_TIMEOUT_MS, { op: 'migration.v2v' }).catch(() => {})
+    // passt runs in a session of its own, out of reach of the group's signal.
+    await executeSSH(config.targetConnectionId, nodeIp, conversionSweepCommand(outputDir), undefined, { op: 'migration.v2v' }).catch(() => {})
+  }
   await appendLog(jobId, `virt-v2v launched in background (PID ${pid}), streaming progress...`, "info")
 
   // 3. Poll loop: tail log for progress + check exit marker. We tail a small

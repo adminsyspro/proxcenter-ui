@@ -38,9 +38,11 @@
 
 import { executeSSH, shellEscape } from "@/lib/ssh/exec"
 import { INSPECTION_FAILURE_PATTERN, describeInspectionProbe, inspectionProbeScript, isInspectionFailure } from "../inspection-probe"
+import { markConversionCommand, conversionSweepCommand } from "../conversion-sweep"
 import type { SshTarget } from "@/lib/ssh/node-endpoint-core"
 import { NBD_RELEASE_HOLDERS_FN, nbdReleaseHoldersCall } from "../nbd-holders"
 import type { GuestStaticIpv4 } from "@/lib/vmware/soap"
+import { conversionSpaceCommand, conversionSpaceOf, describeSpaceShortage, fullNodeDirectory, type ConversionBaseDir } from "./conversion-space"
 import { buildNetworkPinScript, describeNetworkPinReport, NETWORK_PIN_REPORT, NETWORK_PIN_SCRIPT, parseNetworkPinReport, type GuestNic } from "./guest-network"
 import { unsupportedWindowsReason, VIRT_V2V_MARKERS, windowsUnsupportedByVirtV2v, type VirtV2vSupport } from "./virt-v2v-windows"
 import { virtV2vBackportProbe } from "../virt-v2v-backport"
@@ -57,13 +59,18 @@ const POLL_MS = 3000
 const COMMIT_POLL_MS = 1000
 /** How often a commit still running is reported in the job log. */
 const COMMIT_NOTICE_MS = 5 * 60 * 1000
+const NO_SPACE_RE = /no space left on device/i
 const VIRTIO_WIN_ISO = "/usr/share/virtio-win/virtio-win.iso"
 
 export type LogLevel = "info" | "success" | "warn" | "error"
 
-/** Working directory of a job's conversion on the node (overlays, domain XML, log). */
-export function conversionDir(jobId: string): string {
-  return `/tmp/proxcenter-convert-${jobId.replaceAll(/[^A-Za-z0-9_-]/g, "")}`
+/**
+ * Working directory of a job's conversion on the node (overlays, domain XML,
+ * log). On disk by default: /tmp is RAM on PVE 9, and only used when it is the
+ * one with room (conversion-space.ts).
+ */
+export function conversionDir(jobId: string, base: ConversionBaseDir = "/var/tmp"): string {
+  return `${base}/proxcenter-convert-${jobId.replaceAll(/[^A-Za-z0-9_-]/g, "")}`
 }
 
 function xmlEscape(value: string): string {
@@ -188,6 +195,8 @@ export interface ConversionScriptOptions {
   repairNtfs?: boolean
   /** A Windows with data disks: bring them online at first boot (see above). */
   onlineDisks?: boolean
+  /** Directory of the node the working directory is made in (conversionDir's default otherwise). */
+  base?: ConversionBaseDir
 }
 
 const parentDirs = (paths: string[]) => [...new Set(paths.map(p => p.slice(0, p.lastIndexOf("/")) || "/"))]
@@ -207,7 +216,7 @@ export function buildOverlayScript(devices: string[], overlayPaths: string[]): s
 }
 
 export function buildConversionScript(jobId: string, devices: string[], xml: string, netpin?: string, extraArgs: string[] = [], fileXml?: string, opts: ConversionScriptOptions = {}): string {
-  const dir = conversionDir(jobId)
+  const dir = conversionDir(jobId, opts.base)
   const q = shellEscape
   const b64 = (text: string) => q(Buffer.from(text).toString("base64"))
   const paths = opts.overlayPaths
@@ -215,6 +224,7 @@ export function buildConversionScript(jobId: string, devices: string[], xml: str
   const lines = [
     `D=${q(dir)}`,
     'rm -rf "$D"; mkdir -p "$D" || exit 1',
+    markConversionCommand(dir),
     `echo ${b64(xml)} | base64 -d > "$D/guest.xml"`,
     ...(paths ? parentDirs(paths).map(d => `mkdir -p ${q(d)} || { echo 90 > "$D/exit"; exit 0; }`) : []),
     ...devices.map((dev, i) => `qemu-img create -q -f qcow2 -b ${q(dev)} -F raw ${overlayArg(i)} > "$D/overlay.log" 2>&1 || { echo 90 > "$D/exit"; exit 0; }`),
@@ -264,8 +274,8 @@ export function buildConversionScript(jobId: string, devices: string[], xml: str
  * writes `ok` to `<dir>/commit-exit` when all are in, or `failed <i>` (0-based)
  * at the first that is not, with qemu-img's message in `<dir>/commit.log`.
  */
-export function buildCommitScript(jobId: string, count: number): string {
-  const lines = [`D=${shellEscape(conversionDir(jobId))}`, ': > "$D/commit.log"']
+export function buildCommitScript(jobId: string, count: number, base?: ConversionBaseDir): string {
+  const lines = [`D=${shellEscape(conversionDir(jobId, base))}`, ': > "$D/commit.log"']
   for (let i = 0; i < count; i++) {
     lines.push(`qemu-img commit -q "$D/disk${i}.qcow2" >> "$D/commit.log" 2>&1 || { echo 'failed ${i}' > "$D/commit-exit"; exit 0; }`)
   }
@@ -366,6 +376,7 @@ export function conversionPreflightCommand(): string {
     "( test -f /usr/share/virt-tools/rhsrvany.exe || test -f /usr/share/virt-tools/pvvxsvc.exe ) && echo srvany",
     "command -v qemu-nbd >/dev/null && command -v nbd-client >/dev/null && nbdkit --filter=nozero nbd --version >/dev/null 2>&1 && echo nbd-chain",
     virtV2vSupportCommand(),
+    conversionSpaceCommand(),
     "true",
   ].join("; ")
 }
@@ -537,7 +548,7 @@ interface ConversionMode extends ConversionScriptOptions {
 
 async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode): Promise<GuestConversionResult> {
   const ssh = (cmd: string, timeoutMs?: number) => executeSSH(a.connectionId, a.nodeIp, cmd, timeoutMs, { op: 'migration.warm' })
-  const dir = conversionDir(mode.workId)
+  let dir = conversionDir(mode.workId)
   const q = shellEscape
   const pollMs = a.pollMs ?? POLL_MS
   const timeoutMs = a.timeoutMs ?? GUEST_CONVERSION_TIMEOUT_MS
@@ -547,10 +558,12 @@ async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode)
   const cleanup = async () => {
     // The script's children first (virt-v2v-in-place, which tears its
     // appliance down on SIGTERM, or qemu-img commit), then the script itself,
-    // then the NBD chains it may have left up.
+    // then an appliance still booting (conversion-sweep.ts), which holds the
+    // NBD devices, then the NBD chains it may have left up.
     if (pid) await ssh(`pkill -TERM -P ${pid}; kill ${pid}`).catch(() => {})
+    if (pid) await ssh(conversionSweepCommand(dir)).catch(() => {})
     if (viaNbd) await ssh(`D=${q(dir)}\n${nbdChainFunctions()}\nnbd_chain_down`).catch(() => {})
-    await ssh(`rm -rf ${q(dir)}`).catch(() => {})
+    await ssh(`${conversionSweepCommand(dir)}; rm -rf ${q(dir)}`).catch(() => {})
   }
   /** Start a detached script on the node and keep its pid for the cleanup. */
   const launch = async (script: string): Promise<string | null> => {
@@ -577,6 +590,12 @@ async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode)
     const virtV2v = virtV2vSupportOf(pf.output || "")
     const unsupported = a.isWindows ? windowsUnsupportedByVirtV2v(a.guestOs, virtV2v) : null
     if (unsupported) return { converted: false, reason: unsupportedWindowsReason(unsupported, virtV2v.version) }
+    // Checked before the source was stopped (cutover-space.ts); it may have
+    // filled up since. Nothing is started that could only fail halfway.
+    const space = conversionSpaceOf(pf.output || "", { overlays: !mode.overlayPaths })
+    if (space && !space.ok) return { converted: false, reason: describeSpaceShortage(space) }
+    const base = space?.dir
+    dir = conversionDir(mode.workId, base)
     viaNbd = canKeepTrimsOut(pf.output || "")
 
     const overlays = a.devices.map((_, i) => `${dir}/disk${i}.qcow2`)
@@ -588,7 +607,7 @@ async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode)
     // Windows Server keeps the data disks offline on their new controller (#1173 lab).
     const onlineDisks = a.isWindows && a.devices.length > 1
     const script = buildConversionScript(mode.workId, a.devices, xml, netpin, windowsStaticIpArgs(winIps, targetMacs), viaNbd ? buildConversionXml(domain) : undefined,
-      { overlayPaths: mode.overlayPaths, repairNtfs: mode.repairNtfs, onlineDisks })
+      { overlayPaths: mode.overlayPaths, repairNtfs: mode.repairNtfs, onlineDisks, base })
     const launchError = await launch(script)
     if (launchError) return { converted: false, reason: `virt-v2v-in-place could not be started: ${launchError}` }
     await a.log(mode.commit
@@ -619,7 +638,13 @@ async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode)
       const probe = await ssh(`cat ${q(`${dir}/inspect-probe.txt`)} 2>/dev/null || true`).catch(() => null)
       if (probe?.output?.trim()) await a.log(describeInspectionProbe(probe.output, "Guest conversion: the inspection"), "warn")
     }
-    if (!outcome.ok) return { converted: false, reason: outcome.reason || "conversion failed" }
+    if (!outcome.ok) {
+      // virt-v2v says "No space left on device" without saying where: the
+      // overlays are still there, so the directory that filled up shows.
+      const full = NO_SPACE_RE.test(`${outcome.reason}\n${logOut?.output}`) || exitCode === 90
+        ? fullNodeDirectory((await ssh(conversionSpaceCommand()).catch(() => null))?.output || "") : null
+      return { converted: false, reason: full ? `${full}. Free up space there` : outcome.reason || "conversion failed" }
+    }
     if (!mode.commit) {
       const notes = netpin ? await readNetworkPin(ssh, dir) : describeWindowsStaticIps(winIps, targetMacs)
       if (onlineDisks) notes.push(await readOnlineDisks(ssh, dir, a.devices.length - 1))
@@ -630,7 +655,7 @@ async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode)
     // the one step that writes them: it runs detached, and the guest does not
     // start before it ended, however long it takes (a cancellation stops it,
     // the volumes are then dropped with the job).
-    const commitError = await launch(buildCommitScript(a.jobId, overlays.length))
+    const commitError = await launch(buildCommitScript(a.jobId, overlays.length, base))
     if (commitError) return { converted: false, reason: `the converted disks could not be written back: ${commitError}` }
     committing = true
     const c0 = Date.now()

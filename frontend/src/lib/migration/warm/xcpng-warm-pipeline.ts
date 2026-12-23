@@ -47,6 +47,7 @@ import { checkNbdNodePreflight } from "./xcpng-node-preflight"
 import { startSessionKeepAlive } from "./session-keepalive"
 import { type SshTarget } from "@/lib/ssh/node-endpoint-core"
 import { conversionNotAppliedMessage, convertGuestAtCutover, GUEST_CONVERSION_ESTIMATE_SEC } from "./guest-conversion"
+import { createCutoverSpaceGate } from "./cutover-space"
 import { guestNicsFromNets } from "./guest-network"
 import { neutralizeXenPvDrivers, xenPvLogLine } from "../xen-pv-drivers"
 import { vtpmCreatedLine, vtpmPreflightWarning } from "../vtpm"
@@ -220,6 +221,10 @@ export async function runXcpngWarmMigration(jobId: string, config: WarmMigration
       const latest = await readJobConfig(jobId).catch(() => ({} as Record<string, any>))
       return typeof latest.convertGuest === "boolean" ? latest.convertGuest : config.convertGuest !== false
     }
+    const cutoverSpace = createCutoverSpaceGate({
+      jobId, connectionId: config.targetConnectionId, nodeIp, wantsConversion,
+      syncIntervalSec: config.syncIntervalSec, sourceConnectionId: config.sourceConnectionId,
+    })
     const migrationTest: HoldTest = {
       run: async () => {
         const convert = await wantsConversion()
@@ -381,6 +386,7 @@ export async function runXcpngWarmMigration(jobId: string, config: WarmMigration
     }
 
     if (useCbt) {
+      await cutoverSpace.warnBeforeCopy()
       // ── full_copy (10 -> 80): allocated blocks of a live snapshot ──
       await updateJob(jobId, "full_copy", { progress: 10 })
       await appendStep(jobId, "full_copy", "Full copy")
@@ -406,34 +412,56 @@ export async function runXcpngWarmMigration(jobId: string, config: WarmMigration
       const cfg: ConvergenceConfig = { downtimeBudgetSec: budget, maxPasses, shutdownSec: 20, bootSec: 30, verifySec, cutoverMode }
       if (cutoverMode === "manual") await appendLog(jobId, `Manual cutover: replication will keep running, with a sync every ${await describeHoldInterval(config)}, and the migration will wait for you. Click "Cutover now" when your window opens.`, "info")
       await appendStep(jobId, "delta", "Delta sync")
+      // `pass` counts towards maxPasses; `held` counts the passes run while the node
+      // lacks room for the conversion, which only move the number shown.
       let pass = 0
+      let held = 0
       // The operator asked for the cutover (hold or gate): the copy may be an
       // interval behind, so it is brought up to date before the source stops.
       let operatorCutover = false
       let lastPassEndMs: number | undefined
       while (true) {
         if (isCancelled(jobId)) throw new Error("Migration cancelled")
-        if (isCutoverRequested(jobId)) { await appendLog(jobId, "Operator requested cutover: proceeding to final delta", "info"); operatorCutover = true; break }
+        if (isCutoverRequested(jobId) && await cutoverSpace.mayCutOver("operator")) { await appendLog(jobId, "Operator requested cutover: proceeding to final delta", "info"); operatorCutover = true; break }
         const tk = Date.now()
-        await updateJob(jobId, "delta_sync", { currentStep: `delta_${pass + 1}` })
+        await updateJob(jobId, "delta_sync", { currentStep: `delta_${pass + held + 1}` })
         const deltaWindow: PassWindow = cutoverMode === "manual"
-          ? { status: "delta_sync", currentStep: `delta_${pass + 1}`, rangeStart: 88, rangeEnd: 90 }
-          : { status: "delta_sync", currentStep: `delta_${pass + 1}`, rangeStart: 80 + (15 * pass) / maxPasses, rangeEnd: 80 + (15 * (pass + 1)) / maxPasses }
+          ? { status: "delta_sync", currentStep: `delta_${pass + held + 1}`, rangeStart: 88, rangeEnd: 90 }
+          : { status: "delta_sync", currentStep: `delta_${pass + held + 1}`, rangeStart: 80 + (15 * pass) / maxPasses, rangeEnd: 80 + (15 * (pass + 1)) / maxPasses }
         // A failed pass leaves the baseline untouched, so it is retried rather
         // than thrown away with hours of replication (#1028).
-        const r = await runDeltaPassWithRetry(jobId, `Delta pass ${pass + 1}`, () => runPass(`delta-${pass + 1}`, baseline, deltaWindow))
-        if (r === null) { await appendLog(jobId, "Operator requested cutover: proceeding to final delta", "info"); operatorCutover = true; break }
+        const r = await runDeltaPassWithRetry(jobId, `Delta pass ${pass + held + 1}`, () => runPass(`delta-${pass + held + 1}`, baseline, deltaWindow))
+        if (r === null) {
+          if (!(await cutoverSpace.mayCutOver("operator"))) continue
+          await appendLog(jobId, "Operator requested cutover: proceeding to final delta", "info")
+          operatorCutover = true
+          break
+        }
         baseline = r.snap
         copiedBytes += r.bytes
         lastPassEndMs = Date.now()
         const dsec = Math.max(1, (Date.now() - tk) / 1000)
         throughput = r.bytes > 0 ? r.bytes / dsec : throughput
-        await appendLog(jobId, `Delta pass ${pass + 1}: ${(r.bytes / 1048576).toFixed(1)} MB`)
+        await appendLog(jobId, `Delta pass ${pass + held + 1}: ${(r.bytes / 1048576).toFixed(1)} MB`)
         const decision = decideNextPass(pass, { deltaBytes: r.bytes, throughputBytesPerSec: throughput }, cfg)
-        await updateJob(jobId, "delta_sync", { currentStep: `delta_${pass + 1}`, projectedDowntimeSec: decision.projectedDowntimeSec, progress: Math.round(deltaWindow.rangeEnd) })
-        if (decision.action === "cutover") break
-        if (decision.action === "operator-gate") { await awaitOperatorCutover(jobId, decision.projectedDowntimeSec, budget, maxPasses, { floorSec: cfg.shutdownSec + cfg.bootSec }); operatorCutover = true; break }
-        if (cutoverMode === "manual" && !(await awaitNextHoldPass(jobId, config, { durationSec: dsec, deltaBytes: r.bytes, throughputBytesPerSec: copyRateBytesPerSec, budgetSec: budget, fixedDowntimeSec: cfg.shutdownSec + cfg.bootSec + verifySec }, migrationTest))) { await appendLog(jobId, "Operator requested cutover: proceeding to final delta", "info"); operatorCutover = true; break }
+        await updateJob(jobId, "delta_sync", { currentStep: `delta_${pass + held + 1}`, projectedDowntimeSec: decision.projectedDowntimeSec, progress: Math.round(deltaWindow.rangeEnd) })
+        if (decision.action === "cutover") {
+          if (await cutoverSpace.mayCutOver("engine")) break
+          held++
+          continue
+        }
+        if (decision.action === "operator-gate") {
+          await awaitOperatorCutover(jobId, decision.projectedDowntimeSec, budget, maxPasses, { floorSec: cfg.shutdownSec + cfg.bootSec })
+          if (!(await cutoverSpace.mayCutOver("operator"))) { held++; continue }
+          operatorCutover = true
+          break
+        }
+        if (cutoverMode === "manual" && !(await awaitNextHoldPass(jobId, config, { durationSec: dsec, deltaBytes: r.bytes, throughputBytesPerSec: copyRateBytesPerSec, budgetSec: budget, fixedDowntimeSec: cfg.shutdownSec + cfg.bootSec + verifySec }, migrationTest))) {
+          if (!(await cutoverSpace.mayCutOver("operator"))) { pass++; continue }
+          await appendLog(jobId, "Operator requested cutover: proceeding to final delta", "info")
+          operatorCutover = true
+          break
+        }
         pass++
       }
 
@@ -459,6 +487,9 @@ export async function runXcpngWarmMigration(jobId: string, config: WarmMigration
       // ── checksum fallback: source off for the whole copy, one block-diff pass per disk ──
       await updateJob(jobId, "full_copy", { currentStep: "source_shutdown", progress: 10 })
       await appendStep(jobId, "full_copy", "Full copy (checksum, source powered off)")
+      // The source stops first on this path: nothing is copied yet, so a node without room ends the job here.
+      const short = await cutoverSpace.shortage()
+      if (short) throw new Error(`${short}. The source VM was not stopped: free up space there and start the migration again, or migrate without the guest conversion`)
       await cleanShutdownAndConfirm(jobId, powerOps, "Checksum fallback: requesting clean guest shutdown of the source BEFORE the copy; the VM stays powered off until the migration completes (CBT unavailable)…", "full_copy")
       await updateJob(jobId, "full_copy", { progress: 10 })
       const snap = await xapiSnapshotVm(session, vmRef, `${XCPNG_SNAPSHOT_PREFIX}-checksum`)

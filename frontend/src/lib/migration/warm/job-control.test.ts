@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
-import { registerJob, unregisterJob, isCutoverRequested, isCancelled, cancelRemovesTarget, cancelWarmMigrationJob, requestCancelRemovesTarget, isForcePowerOffRequested, updateJob, updateJobFields, isTestRequested, isTestStopRequested, clearWarmTest, requestWarmTest, requestWarmTestStop, readJobTestRequest, updateJobTestFields } from "./job-control"
+import { registerJob, unregisterJob, isCutoverRequested, isCancelled, cancelRemovesTarget, cancelWarmMigrationJob, requestCancelRemovesTarget, isForcePowerOffRequested, updateJob, updateJobFields, isTestRequested, isTestStopRequested, clearWarmTest, requestWarmTest, requestWarmTestStop, readJobTestRequest, updateJobTestFields, withdrawCutoverRequest } from "./job-control"
 import { OPERATOR_SIGNAL_POLL_MS } from "@/lib/migration/operator-signals"
 
 /**
@@ -45,6 +45,27 @@ describe("warm job control, signals recorded on the row", () => {
     expect(isCutoverRequested(JOB)).toBe(false)
 
     row.cutoverRequestedAt = new Date()
+    await vi.advanceTimersByTimeAsync(OPERATOR_SIGNAL_POLL_MS)
+    expect(isCutoverRequested(JOB)).toBe(true)
+  })
+
+  it("takes a cutover request back for good, but not the next one", async () => {
+    await registerJob(JOB, prisma)
+    const asked = new Date("2026-12-23T07:00:00Z")
+    row.cutoverRequestedAt = asked
+    await vi.advanceTimersByTimeAsync(OPERATOR_SIGNAL_POLL_MS)
+    expect(isCutoverRequested(JOB)).toBe(true)
+
+    await withdrawCutoverRequest(JOB)
+    expect(isCutoverRequested(JOB)).toBe(false)
+    expect(prisma.migrationJob.updateMany).toHaveBeenLastCalledWith({ where: { id: JOB, cutoverRequestedAt: asked }, data: { cutoverRequestedAt: null } })
+
+    // A mirror read in flight across the withdrawal still carries the old request.
+    row.cutoverRequestedAt = asked
+    await vi.advanceTimersByTimeAsync(OPERATOR_SIGNAL_POLL_MS)
+    expect(isCutoverRequested(JOB)).toBe(false)
+
+    row.cutoverRequestedAt = new Date("2026-12-23T07:05:00Z")
     await vi.advanceTimersByTimeAsync(OPERATOR_SIGNAL_POLL_MS)
     expect(isCutoverRequested(JOB)).toBe(true)
   })

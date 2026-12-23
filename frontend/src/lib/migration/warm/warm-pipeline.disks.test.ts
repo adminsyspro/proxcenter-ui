@@ -65,6 +65,10 @@ vi.mock("./hold-wait", async importOriginal => {
   const actual = await importOriginal<typeof import("./hold-wait")>()
   return { ...actual, awaitNextHoldPass: vi.fn(async (_j: string, _c: unknown, _p: unknown, test?: { run: () => Promise<void> }) => { await test?.run(); return false }) }
 })
+vi.mock("./hold-slot", async importOriginal => {
+  const real = await importOriginal<typeof import("./hold-slot")>()
+  return { ...real, holdBetweenPasses: vi.fn(real.holdBetweenPasses) }
+})
 vi.mock("./migration-test", () => ({ runMigrationTest: vi.fn(async () => {}) }))
 vi.mock("@/lib/vmware/soap", async importOriginal => {
   const actual = await importOriginal<typeof import("@/lib/vmware/soap")>()
@@ -101,9 +105,11 @@ import { startVddkReader } from "./vddk-reader"
 import { applyExtentsWithProgress } from "./apply"
 import { attachDisksAndBoot, verifyWarmDiskIntegrity } from "./finish"
 import { soapLogin, parseVmConfig, soapCreateSnapshot, soapGetGuestStaticIpv4, type EsxiVmConfig } from "@/lib/vmware/soap"
-import { queryAllChangedAreas, soapGetSnapshotChangeIds } from "@/lib/vmware/cbt"
+import { cbtEligibility, queryAllChangedAreas, soapGetSnapshotChangeIds } from "@/lib/vmware/cbt"
+import { cleanShutdownAndConfirm } from "./power-off"
 import { ZERO_MODE_OFFLOAD_MARKER } from "./target-provision"
 import type { WarmMigrationConfig } from "./types"
+import { holdBetweenPasses } from "./hold-slot"
 import { runWarmMigration } from "./warm-pipeline"
 import { runMigrationTest } from "./migration-test"
 import { openCopyRateGovernor } from "./copy-rate-governor"
@@ -350,9 +356,9 @@ describe("runWarmMigration guest conversion at cutover (#1000)", () => {
     vi.mocked(executeSSH).mockImplementation(async (c: string, h: any, command: string, t?: number, opts?: SSHExecOpts) => {
       if (command.startsWith("test -x /usr/bin/virt-v2v-in-place")) { sshCommands.push(command); return { success: true, output: prereqs } }
       if (command.startsWith("nohup bash")) { sshCommands.push(command); return { success: true, output: "777\n" } }
-      if (command.startsWith("cat '/tmp/proxcenter-convert-") && command.includes("/commit-exit")) return { success: true, output: "ok\n" }
-      if (command.startsWith("cat '/tmp/proxcenter-convert-") && command.includes("/exit")) return { success: true, output: "0\n" }
-      if (command.startsWith("cat '/tmp/proxcenter-convert-")) return { success: true, output: v2vLog(drivers) }
+      if (command.startsWith("cat '/var/tmp/proxcenter-convert-") && command.includes("/commit-exit")) return { success: true, output: "ok\n" }
+      if (command.startsWith("cat '/var/tmp/proxcenter-convert-") && command.includes("/exit")) return { success: true, output: "0\n" }
+      if (command.startsWith("cat '/var/tmp/proxcenter-convert-")) return { success: true, output: v2vLog(drivers) }
       return sshRouter(c, h, command, t, opts)
     })
   }
@@ -372,7 +378,7 @@ describe("runWarmMigration guest conversion at cutover (#1000)", () => {
     expect(netpin).toContain("NICS='00:50:56:00:00:09 ens192'")
     // overlays on the three copied volumes, committed once the drivers are in
     const commit = sshCommands.find(c => c.startsWith("nohup bash") && c.includes("qemu-img commit"))!
-    expect(commit).toContain("/tmp/proxcenter-convert-warm-conv-1")
+    expect(commit).toContain("/var/tmp/proxcenter-convert-warm-conv-1")
     expect(commit.match(/qemu-img commit -q "\$D\/disk\d\.qcow2"/g)).toHaveLength(3)
     expect(messages().some(m => /^Guest converted in \d+s \(Rocky Linux 9\.8 \(Blue Onyx\)\)/.test(m))).toBe(true)
     expect(attach()).toMatchObject({ diskSlots: ["scsi0", "scsi1", "scsi2"], bootDiskSlot: "scsi0", nets: { net0: "virtio,bridge=vmbr0,macaddr=00:50:56:00:00:09" } })
@@ -391,6 +397,57 @@ describe("runWarmMigration guest conversion at cutover (#1000)", () => {
     expect(messages()).toContain("Guest conversion not applied: virt-v2v could not install the VirtIO drivers in this guest. The copied disks are unchanged and the guest keeps the hardware it boots on without new drivers (SATA disks and e1000 NICs for Windows, a SATA boot disk for UEFI guests)")
     expect(attach().bootDiskSlot).toBe("sata0")
     expect(attach()).not.toHaveProperty("nets")
+  })
+
+  it("keeps the source on when the node has no room for the conversion, then converts once it has", async () => {
+    vi.mocked(parseVmConfig).mockImplementation(() => efiVm() as any)
+    conversionNode(true)
+    const answered = vi.mocked(executeSSH).getMockImplementation()!
+    const free = [0, 0, 9 * GiB]
+    vi.mocked(executeSSH).mockImplementation(async (...a) => String(a[2]).startsWith("for d in /var/tmp /tmp")
+      ? { success: true, output: `v2v-space=/var/tmp,${free.length > 1 ? free.shift() : free[0]},/\nv2v-space=/tmp,${GiB},/tmp\n` }
+      : answered(...a))
+
+    expect(await runToEnd("warm-conv-space", makeConfig({ cutoverMode: "manual" }))).toBeNull()
+
+    const refused = messages().findIndex(m => m.startsWith("Cutover not started: /var/tmp on the target node has 0 MB free"))
+    expect(refused).toBeGreaterThan(-1)
+    expect(messages().slice(refused).some(m => m.startsWith("Delta pass 2:") || m.startsWith("Delta pass 1:"))).toBe(true)
+    expect(cleanShutdownAndConfirm).toHaveBeenCalledTimes(1)
+    expect(messages().some(m => m.startsWith("Guest converted in"))).toBe(true)
+  })
+
+  it("numbers the passes run while an automatic cutover is on hold", async () => {
+    vi.mocked(parseVmConfig).mockImplementation(() => efiVm() as any)
+    conversionNode(true)
+    const answered = vi.mocked(executeSSH).getMockImplementation()!
+    const free = [0, 0, 0, 9 * GiB]
+    vi.mocked(executeSSH).mockImplementation(async (...a) => String(a[2]).startsWith("for d in /var/tmp /tmp")
+      ? { success: true, output: `v2v-space=/var/tmp,${free.length > 1 ? free.shift() : free[0]},/\nv2v-space=/tmp,${GiB},/tmp\n` }
+      : answered(...a))
+
+    vi.mocked(holdBetweenPasses).mockResolvedValueOnce("pass").mockResolvedValueOnce("pass")
+
+    expect(await runToEnd("warm-conv-space-auto", makeConfig({ cutoverMode: "auto" }))).toBeNull()
+
+    expect(messages().filter(m => m.startsWith("Cutover on hold:"))).toHaveLength(1)
+    const passes = messages().map(m => /^Delta pass (\d+):/.exec(m)?.[1]).filter(Boolean)
+    expect(passes).toEqual(["1", "2", "3"])
+    expect(cleanShutdownAndConfirm).toHaveBeenCalledTimes(1)
+  })
+
+  it("never stops the source of a checksum copy the node could not convert", async () => {
+    vi.mocked(parseVmConfig).mockImplementation(() => efiVm() as any)
+    vi.mocked(cbtEligibility).mockReturnValueOnce({ eligible: false, reason: "test" } as any)
+    conversionNode(true)
+    const answered = vi.mocked(executeSSH).getMockImplementation()!
+    vi.mocked(executeSSH).mockImplementation(async (...a) => String(a[2]).startsWith("for d in /var/tmp /tmp")
+      ? { success: true, output: `v2v-space=/var/tmp,0,/\nv2v-space=/tmp,${GiB},/tmp\n` } : answered(...a))
+
+    const err = await runToEnd("warm-conv-space-checksum", makeConfig())
+
+    expect(err?.message).toMatch(/^\/var\/tmp on the target node has 0 MB free and the guest conversion needs 5\.0 GB\. The source VM was not stopped/)
+    expect(cleanShutdownAndConfirm).not.toHaveBeenCalled()
   })
 
   it("follows the choice made in the cutover dialog over the launch value", async () => {

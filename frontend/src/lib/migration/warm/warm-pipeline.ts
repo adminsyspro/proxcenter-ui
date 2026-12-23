@@ -60,6 +60,7 @@ import { awaitNextHoldPass, describeHoldInterval, type HoldTest } from "./hold-w
 import { runMigrationTest } from "./migration-test"
 import { catchUpBeforeCutover } from "./catch-up"
 import { conversionNotAppliedMessage, convertGuestAtCutover, GUEST_CONVERSION_ESTIMATE_SEC } from "./guest-conversion"
+import { createCutoverSpaceGate } from "./cutover-space"
 import { guestNicsFromNets } from "./guest-network"
 import { warnIfEl10OnLowCpu } from "../el10-check"
 import { type SshTarget } from "@/lib/ssh/node-endpoint-core"
@@ -688,6 +689,10 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
       const latest = await readJobConfig(jobId).catch(() => ({} as Record<string, any>))
       return typeof latest.convertGuest === "boolean" ? latest.convertGuest : config.convertGuest !== false
     }
+    const cutoverSpace = createCutoverSpaceGate({
+      jobId, connectionId: config.targetConnectionId, nodeIp, wantsConversion,
+      syncIntervalSec: config.syncIntervalSec, sourceConnectionId: config.sourceConnectionId,
+    })
     // A test of the waiting copy (migration-test.ts): the copied volumes, the
     // conversion and the hardware the cutover would use.
     const migrationTest: HoldTest = {
@@ -716,6 +721,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     }
 
     if (useCbt) {
+      await cutoverSpace.warnBeforeCopy()
       // ── full_copy: pass 0 with the "*" baseline (10→80 on the locked scale) ──
       await updateJob(jobId, "full_copy", { progress: 10 })
       await appendStep(jobId, "full_copy", "Full copy")
@@ -748,7 +754,10 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
         await appendLog(jobId, `Manual cutover: replication will keep running, with a sync every ${await describeHoldInterval(config)}, and the migration will wait for you. Click "Cutover now" when your window opens.`, "info")
       }
       await appendStep(jobId, "delta", "Delta sync")
+      // `pass` counts towards maxPasses; `held` counts the passes run while the node
+      // lacks room for the conversion, which only move the number shown.
       let pass = 0
+      let held = 0
       // The operator asked for the cutover (hold or gate), as opposed to an
       // automatic one decided right after a pass: the copy may be an interval
       // behind, so it is brought up to date before the source stops.
@@ -756,34 +765,44 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
       let lastPassEndMs: number | undefined
       while (true) {
         if (isCancelled(jobId)) throw new Error("Migration cancelled")
-        if (isCutoverRequested(jobId)) { await appendLog(jobId, "Operator requested cutover — proceeding to final delta", "info"); operatorCutover = true; break }
+        if (isCutoverRequested(jobId) && await cutoverSpace.mayCutOver("operator")) { await appendLog(jobId, "Operator requested cutover — proceeding to final delta", "info"); operatorCutover = true; break }
         const tk = Date.now()
-        await updateJob(jobId, "delta_sync", { currentStep: `delta_${pass + 1}` })
+        await updateJob(jobId, "delta_sync", { currentStep: `delta_${pass + held + 1}` })
         // Each delta pass advances through an equal slice of the 80→95 delta
         // window; a run that converges before maxPasses jumps to 95 at cutover.
         // A manual hold has no last pass to aim at, so it parks the bar at 90
         // rather than creeping to 95 and stalling there for hours.
         const deltaWindow: PassWindow = cutoverMode === "manual"
-          ? { status: "delta_sync", currentStep: `delta_${pass + 1}`, rangeStart: 88, rangeEnd: 90 }
+          ? { status: "delta_sync", currentStep: `delta_${pass + held + 1}`, rangeStart: 88, rangeEnd: 90 }
           : {
-            status: "delta_sync", currentStep: `delta_${pass + 1}`,
+            status: "delta_sync", currentStep: `delta_${pass + held + 1}`,
             rangeStart: 80 + (15 * pass) / maxPasses, rangeEnd: 80 + (15 * (pass + 1)) / maxPasses,
           }
         // A failed pass leaves the baseline untouched, so it is retried rather
         // than thrown away with hours of replication (#1028).
-        const deltaBytes = await runDeltaPassWithRetry(jobId, `Delta pass ${pass + 1}`,
-          () => runCbtPass(`delta-${pass + 1}`, dk => diskState.get(dk)!.currentChangeId || "*", deltaWindow))
-        if (deltaBytes === null) { await appendLog(jobId, "Operator requested cutover — proceeding to final delta", "info"); operatorCutover = true; break }
+        const deltaBytes = await runDeltaPassWithRetry(jobId, `Delta pass ${pass + held + 1}`,
+          () => runCbtPass(`delta-${pass + held + 1}`, dk => diskState.get(dk)!.currentChangeId || "*", deltaWindow))
+        if (deltaBytes === null) {
+          if (!(await cutoverSpace.mayCutOver("operator"))) continue
+          await appendLog(jobId, "Operator requested cutover — proceeding to final delta", "info")
+          operatorCutover = true
+          break
+        }
         copiedBytes += deltaBytes
         lastPassEndMs = Date.now()
         const dsec = Math.max(1, (Date.now() - tk) / 1000)
         throughput = deltaBytes > 0 ? deltaBytes / dsec : throughput
-        await appendLog(jobId, `Delta pass ${pass + 1}: ${(deltaBytes / 1048576).toFixed(1)} MB`)
+        await appendLog(jobId, `Delta pass ${pass + held + 1}: ${(deltaBytes / 1048576).toFixed(1)} MB`)
         const decision = decideNextPass(pass, { deltaBytes, throughputBytesPerSec: throughput }, cfg)
-        await updateJob(jobId, "delta_sync", { currentStep: `delta_${pass + 1}`, projectedDowntimeSec: decision.projectedDowntimeSec, progress: Math.round(deltaWindow.rangeEnd) })
-        if (decision.action === "cutover") break
+        await updateJob(jobId, "delta_sync", { currentStep: `delta_${pass + held + 1}`, projectedDowntimeSec: decision.projectedDowntimeSec, progress: Math.round(deltaWindow.rangeEnd) })
+        if (decision.action === "cutover") {
+          if (await cutoverSpace.mayCutOver("engine")) break
+          held++
+          continue
+        }
         if (decision.action === "operator-gate") {
           await awaitOperatorCutover(jobId, decision.projectedDowntimeSec, budget, maxPasses, { floorSec: cfg.shutdownSec + cfg.bootSec + verifySec })
+          if (!(await cutoverSpace.mayCutOver("operator"))) { held++; continue }
           operatorCutover = true
           break
         }
@@ -792,6 +811,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
         // its migration slot back while it sleeps and takes one again for the
         // next pass (hold-slot); a cutover request is picked up within a second.
         if (cutoverMode === "manual" && !(await awaitNextHoldPass(jobId, config, { durationSec: dsec, deltaBytes, throughputBytesPerSec: copyRateBytesPerSec, budgetSec: budget, fixedDowntimeSec: cfg.shutdownSec + cfg.bootSec + verifySec }, migrationTest))) {
+          if (!(await cutoverSpace.mayCutOver("operator"))) { pass++; continue }
           await appendLog(jobId, "Operator requested cutover — proceeding to final delta", "info")
           operatorCutover = true
           break
@@ -830,6 +850,9 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
       // off for the entire transfer (#587 field feedback).
       await updateJob(jobId, "full_copy", { currentStep: "source_shutdown", progress: 10 })
       await appendStep(jobId, "full_copy", "Full copy (checksum, source powered off)")
+      // The source stops first on this path: nothing is copied yet, so a node without room ends the job here.
+      const short = await cutoverSpace.shortage()
+      if (short) throw new Error(`${short}. The source VM was not stopped: free up space there and start the migration again, or migrate without the guest conversion`)
       staticIps = await readWindowsStaticIps()
       await cleanShutdownAndConfirm(jobId, powerOffOps,
         "Checksum fallback: requesting clean guest shutdown of the source BEFORE the copy — the VM stays powered off until the migration completes (CBT unavailable)…", "full_copy")

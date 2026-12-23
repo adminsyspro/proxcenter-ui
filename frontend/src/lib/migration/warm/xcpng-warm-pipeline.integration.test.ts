@@ -157,6 +157,8 @@ let readerFailsFor: string | null
 let rbdMapped: boolean
 /** UEFI shell: `qm create` already owns vm-<vmid>-disk-0 as efidisk0, data disks must number after it. */
 let shellEfidisk: boolean
+/** Free bytes of /var/tmp on the node, in order: one per question, the last one kept. Null: the node does not say. */
+let varTmpFree: number[] | null
 /** The node can convert the guest (#1000): virt-v2v-in-place succeeds and the interface pinning reports this. */
 let conversion: { netpin: string } | null
 let snapCounter: number
@@ -201,6 +203,10 @@ async function sshRouter(_connId: string, _host: string, command: string, _timeo
       String.raw`[HKEY_LOCAL_MACHINE\SYSTEM\ControlSet001\Services\xenbus]`,
       "XENPV-EXIT=0",
     ].join("\n"))
+  }
+  if (varTmpFree && command.startsWith("for d in /var/tmp /tmp")) {
+    const free = varTmpFree.length > 1 ? varTmpFree.shift()! : varTmpFree[0]
+    return ok(`v2v-space=/var/tmp,${free},/\nv2v-space=/tmp,${GiB},/tmp\n`)
   }
   if (conversion) {
     if (command.startsWith("test -x /usr/bin/virt-v2v-in-place")) return ok("v2v-in-place\n")
@@ -315,6 +321,7 @@ beforeEach(() => {
   rbdMapped = false
   shellEfidisk = false
   conversion = null
+  varTmpFree = null
   snapCounter = 0
   readerCounter = 0
   destroyed = []
@@ -524,7 +531,7 @@ describe("runXcpngWarmMigration CBT path", () => {
     const netpin = Buffer.from(/([A-Za-z0-9+/=]{20,})\W+\| base64 -d > "\$D\/netpin\.sh"/.exec(launch)![1], "base64").toString()
     expect(netpin).toContain("NICS='aa:bb:cc:dd:ee:01 eth0 enX0\naa:bb:cc:dd:ee:02 eth1 enX1'")
     const commit = sshCommands.find(c => c.startsWith("nohup bash") && c.includes("qemu-img commit"))!
-    expect(commit).toContain(`/tmp/proxcenter-convert-${jobId}`)
+    expect(commit).toContain(`/var/tmp/proxcenter-convert-${jobId}`)
     expect(commit).toContain('qemu-img commit -q "$D/disk0.qcow2"')
     expect(hasLog("Guest converted in")).toBe(true)
     expect(hasLog("Guest network: eth0 (aa:bb:cc:dd:ee:01), eth1 (aa:bb:cc:dd:ee:02) keep the name they had on the source")).toBe(true)
@@ -583,6 +590,40 @@ describe("runXcpngWarmMigration CBT path", () => {
     expect(createdSnapshots()).toBe(5) // full, delta-1, delta-2, catch-up, cutover
     expect(destroyed).toHaveLength(5)
     expect(xapiLogout).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not stop the source when the node has no room for the conversion, and cuts over on the next click", { timeout: 20000 }, async () => {
+    const jobId = "xcp-it-space"
+    conversion = { netpin: "" }
+    varTmpFree = [100 * 1024 * KiB, 100 * 1024 * KiB, 9 * GiB]
+    let stillOn: boolean | undefined
+    hooks.onLog = msg => {
+      if (msg.startsWith("Delta pass 1:")) requestWarmCutover(jobId)
+      if (msg.startsWith("Cutover not started:")) { stillOn = !guestHalted; setTimeout(() => requestWarmCutover(jobId), 90_000) }
+    }
+
+    const err = await runToEnd(jobId, makeConfig({ cutoverMode: "manual" }))
+
+    expect(err).toBeNull()
+    expect(stillOn).toBe(true)
+    expect(hasLog("Cutover not started: /var/tmp on the target node has 100 MB free and the guest conversion needs 5.0 GB")).toBe(true)
+    // the replication went on between the two clicks
+    expect(logIndex("Delta pass 2:")).toBeGreaterThan(logIndex("Cutover not started"))
+    expect(xapiCleanShutdown).toHaveBeenCalledTimes(1)
+    expect(hasLog("Guest converted in")).toBe(true)
+    expect(prisma.row.status).toBe("completed")
+  })
+
+  it("holds an automatic cutover until the node has room, then converts", { timeout: 20000 }, async () => {
+    conversion = { netpin: "" }
+    varTmpFree = [0, 0, 0, 9 * GiB]
+
+    const err = await runToEnd("xcp-it-space-auto", makeConfig())
+
+    expect(err).toBeNull()
+    expect(messages().filter(m => m.startsWith("Cutover on hold:"))).toHaveLength(1)
+    expect(logIndex("Cutover on hold:")).toBeLessThan(logIndex("Cutover: requesting clean guest shutdown"))
+    expect(hasLog("Guest converted in")).toBe(true)
   })
 
   it("runs a test asked during the hold on the copied volumes, then syncs at once and cuts over on request", { timeout: 20000 }, async () => {

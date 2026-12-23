@@ -32,11 +32,13 @@ import { executeSSH, shellEscape as q } from "@/lib/ssh/exec"
 import manifest from "@/lib/ssh/ssh-call-sites.json"
 
 import { buildFaultInjectCmd, buildQemuImgCheckCmd, buildQemuImgInfoCmd, buildRegionHashScript, verifyDiskIntegrity } from "../integrity"
+import { conversionSweepCommand } from "../conversion-sweep"
 import { buildApplyScripts } from "./block-applier"
 import { buildStopCopyCmd } from "./cancel-watch"
 import { detectChangedExtentsByChecksum, scanBlockChecksums } from "./checksum-detector"
 import { buildOverlayScript, convertGuestAtCutover, convertGuestForTest, virtV2vSupportCommand } from "./guest-conversion"
 import { checkGuestConversionNode } from "./guest-conversion-node"
+import { probeConversionSpace } from "./conversion-space"
 import { checkNfcReachability } from "./nfc-reachability"
 import { sweepOrphanReaders } from "./orphan-readers"
 import { buildRateFileWriteCmd } from "./rate-file"
@@ -159,6 +161,7 @@ async function build() {
   // ── Preflight of the node and of the copy path ──
   await record("vddk-preflight", `${WARM}vddk-preflight.ts`, () => checkVddkPreflight("c1", NODE, "/opt/openvddk"))
   await record("conversion-preflight", `${WARM}guest-conversion-node.ts`, () => checkGuestConversionNode("c1", "pve1"))
+  await record("conversion-space", `${WARM}conversion-space.ts`, () => probeConversionSpace("c1", NODE))
   inline("v2v-support-probe", "lib/migration/v2v-preflight.ts", "probe(`${virtV2vSupportCommand()}; true`)", `${virtV2vSupportCommand()}; true`)
   inline("openvddk-install", `${WARM}vddk-provision.ts`, "`bash -c ${shellEscape(buildOpenVddkInstallScript({ libdir, proxy }))}`", `bash -c ${q(buildOpenVddkInstallScript({}))}`)
   // ui#1486: the same script on a cluster that declares an HTTP proxy.
@@ -246,6 +249,9 @@ async function build() {
 
   await record("conversion-cancelled", `${WARM}guest-conversion.ts`, () => convertGuestAtCutover({ ...conversion, isCancelled: () => ++polls > 1 }), conversionNode())
 
+  // Cold virt-v2v runs leave the same helper behind: one shape for both engines.
+  inline("v2v-conversion-sweep", "lib/migration/v2v-pipeline.ts", "conversionSweepCommand(outputDir), undefined", conversionSweepCommand(`/tmp/v2v-${JOB}`))
+
   // ── Migration test (boots a copy on overlays) ──
   const overlays = ["/var/lib/vz/images/105/vm-105-test-0.qcow2", "/var/lib/vz/images/105/vm-105-test-1.qcow2"]
 
@@ -284,7 +290,7 @@ describe("warm commands offered to the orchestrator", () => {
     // A call site added to a warm file changes its count in the manifest: say
     // here which scenario records its command, or why it sends none of its own.
     const covered: Record<string, number> = {
-      "apply.ts": 2, "checksum-detector.ts": 2, "copy-rate-governor.ts": 1, "finish.ts": 2, "guest-conversion-node.ts": 1,
+      "apply.ts": 2, "checksum-detector.ts": 2, "conversion-space.ts": 1, "copy-rate-governor.ts": 1, "finish.ts": 2, "guest-conversion-node.ts": 1,
       "guest-conversion.ts": 1, "migration-test.ts": 3, "nfc-reachability.ts": 1, "orphan-cleanup.ts": 2, "orphan-readers.ts": 2,
       "target-provision.ts": 2, "vddk-preflight.ts": 1, "vddk-provision.ts": 1, "vddk-reader.ts": 7, "warm-pipeline.ts": 2,
       "xapi-reader.ts": 7, "xcpng-node-preflight.ts": 1,

@@ -593,6 +593,24 @@ describe('source reachability from the node (cold vCenter, warm hosted vCenter)'
     expect(preflights.some(b => b.action === 'cold-source-check')).toBe(false)
   })
 
+  it('keeps the reason a warm batch is held for lack of conversion space in view above the buttons', async () => {
+    server.use(http.post('*/api/v1/migrations/preflight', () => HttpResponse.json({
+      ok: true, missing: [], kind: 'vddk', vddkSetupAvailable: true,
+      guestConversion: { linux: [], windows: [], space: { ok: false, dir: '/var/tmp', freeBytes: 0, requiredBytes: 5 * 1024 ** 3 } },
+    })))
+    renderWithProviders(<Harness bulk overrides={{
+      bulkMigHostInfo: { hostType: 'vcenter', connectionId: VC_CONN, connectionName: 'vCenter', vms: [{ vmid: 'vm-8', name: 'w22', status: 'poweredOn', guest_OS: 'windows2019srvNext_64Guest' }] },
+      bulkMigSelected: new Set(['vm-8']), migType: 'warm', migConvertGuest: true,
+    }} />)
+    const alert = await screen.findByTestId('bulk-warm-not-ready')
+    expect(alert.textContent).toContain('/var/tmp: 0.0 GB free, 5.0 GB needed')
+    expect(alert.closest('[data-testid="bulk-blocking-alerts"]')).not.toBeNull()
+    // The check is an icon: its name is only in the tooltip.
+    const recheck = within(alert).getByRole('button', { name: 'Check again' })
+    expect(recheck.textContent).toBe('')
+    expect(screen.getByRole('button', { name: /migrate to proxmox/i })).toBeDisabled()
+  })
+
   it('holds a cold vCenter batch whose node cannot reach a source host, the reason kept in view above the buttons', async () => {
     const checks: any[] = []
     server.use(http.post('*/api/v1/migrations/batches/cold-source-check', async ({ request }) => {

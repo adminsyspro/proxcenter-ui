@@ -6,6 +6,9 @@ import type { WarmStatus, LogEntry, WarmLogStep } from "./types"
 // ── Job tracking (per-orchestrator, mirrors the other migration pipelines) ──
 const cancelledJobs = new Set<string>()
 const cutoverRequests = new Set<string>()
+// The request withdrawCutoverRequest took back, by its time on the row: a
+// mirror read in flight across the withdrawal must not bring it back.
+const withdrawnCutovers = new Map<string, number>()
 // Same shape as cutoverRequests: an operator decision the running pipeline polls
 // for. Set when the guest refuses to shut down and the operator chooses to stop
 // the source hard rather than wait the deadline out (#614).
@@ -33,6 +36,7 @@ const activeWarmVms = new Set<string>()
 export async function registerJob(jobId: string, prisma: any): Promise<void> {
   jobPrisma.set(jobId, prisma)
   cutoverRequests.delete(jobId)
+  withdrawnCutovers.delete(jobId)
   forcePowerOffRequests.delete(jobId)
   clearWarmTest(jobId)
   cancelRemovesTargetJobs.delete(jobId)
@@ -40,7 +44,7 @@ export async function registerJob(jobId: string, prisma: any): Promise<void> {
     // Before the cancel itself: the cleanup the cancel triggers reads it.
     if (signals.cancelRemovesTarget) cancelRemovesTargetJobs.add(jobId)
     if (signals.cancelled) cancelledJobs.add(jobId)
-    if (signals.cutover) cutoverRequests.add(jobId)
+    if (signals.cutover && signals.cutoverRequestedAtMs !== withdrawnCutovers.get(jobId)) cutoverRequests.add(jobId)
     if (signals.forcePowerOff) forcePowerOffRequests.add(jobId)
     // Both ways, unlike the one-shot signals above: the engine clears the row
     // when a test ends, and a read in flight across that clear must not keep a
@@ -59,6 +63,7 @@ export function unregisterJob(jobId: string): void {
   cancelledJobs.delete(jobId)
   cancelRemovesTargetJobs.delete(jobId)
   cutoverRequests.delete(jobId)
+  withdrawnCutovers.delete(jobId)
   forcePowerOffRequests.delete(jobId)
   clearWarmTest(jobId)
 }
@@ -82,6 +87,23 @@ export function cancelRemovesTarget(jobId: string): boolean { return cancelledJo
 
 /** Cooperative "cutover now" signal for a warm job (called by the cutover route). */
 export function requestWarmCutover(jobId: string) { cutoverRequests.add(jobId) }
+
+/**
+ * Take back a cutover request the engine could not honour (cutover-space.ts):
+ * the migration goes on waiting, and only a new click cuts it over. A request
+ * made meanwhile has another time on the row, so it is neither erased here nor
+ * ignored by the mirror.
+ */
+export async function withdrawCutoverRequest(jobId: string): Promise<void> {
+  const prisma = jobPrisma.get(jobId)
+  const row = await prisma.migrationJob.findUnique({ where: { id: jobId }, select: { cutoverRequestedAt: true } })
+  const at = row?.cutoverRequestedAt ?? null
+  if (at) {
+    withdrawnCutovers.set(jobId, new Date(at).getTime())
+    await prisma.migrationJob.updateMany({ where: { id: jobId, cutoverRequestedAt: at }, data: { cutoverRequestedAt: null } })
+  }
+  cutoverRequests.delete(jobId)
+}
 
 /** Operator asked to power the source off hard, from the awaiting_power_off wait. */
 export function requestWarmForcePowerOff(jobId: string) { forcePowerOffRequests.add(jobId) }

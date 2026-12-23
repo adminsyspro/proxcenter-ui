@@ -668,7 +668,13 @@
       "progressWithLabel": "Mise à jour des images : étape {step} sur {total} : {label}",
       "failed": "Échec de la mise à jour des images : {error}",
       "retry": "Relancer",
-      "done": "Images etcd et HAProxy mises à jour."
+      "done": "etcd et HAProxy mis à jour.",
+      "bannerAddress": "HAProxy ne transmet pas l'adresse du client : le journal d'audit affiche 127.0.0.1 pour tous ceux qui passent par les ports qu'il publie.",
+      "applyAddress": "Mettre à jour HAProxy",
+      "orderAddress": "Un nœud à la fois",
+      "outageAddress": "Aucune, les sessions ouvertes sont conservées",
+      "proxyLabel": "Reverse proxy HTTP",
+      "proxy": "S'il y en a un sur une autre machine devant ces ports, passer ensuite « Reverse proxies de confiance » à 2"
     }
   },
   "user": {
@@ -11603,7 +11609,7 @@
     "ipMaxFailedAttempts": "Tentatives max par IP source",
     "ipMaxFailedHelper": "0 = désactivé. Verrouille tous les comptes derrière cette IP : les utilisateurs derrière un même NAT ou proxy la partagent, gardez une valeur bien au-dessus de celle par compte",
     "trustedProxies": "Reverse proxies de confiance",
-    "trustedProxiesHelper": "Nombre de reverse proxies devant ProxCenter (1 = le nginx fourni, 2 = un répartiteur de charge devant lui). Détermine l'entrée X-Forwarded-For retenue comme IP du client, pour le verrouillage par IP, le journal d'audit, les sessions et les tokens API ; 0 = aucune IP client enregistrée",
+    "trustedProxiesHelper": "Nombre de reverse proxies devant ProxCenter (1 = le nginx fourni, 2 = un répartiteur de charge devant lui, ou un reverse proxy HTTP sur une autre machine devant les ports que HAProxy publie sur un cluster HA). Détermine l'entrée X-Forwarded-For retenue comme IP du client, pour le verrouillage par IP, le journal d'audit, les sessions et les tokens API ; 0 = aucune IP client enregistrée",
     "auditPolicy": "Politique d'audit",
     "retentionDays": "Rétention (jours)",
     "retentionHelper": "Nombre de jours de conservation des entrées d'audit. Au-delà, elles sont supprimées définitivement quand le nettoyage automatique est actif ; minimum {min} jours",

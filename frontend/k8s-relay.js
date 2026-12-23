@@ -19,6 +19,8 @@ const https = require('node:https')
 const net = require('node:net')
 const tls = require('node:tls')
 
+const { relayPeer } = require('./proxy-relay')
+
 const PATH_PREFIX = '/k8s-relay/'
 const IDENTITY_HEADER = 'X-Pxc-Relay-Identity'
 const TOKEN_PREFIX = 'pxck_'
@@ -154,8 +156,20 @@ function addressKey(ip) {
  * claims: X-Real-IP, which the proxy sets, or else the LAST address of
  * X-Forwarded-For, the one the proxy appended (the first ones come from the
  * client).
+ *
+ * Behind the HAProxy of an HA node (proxy-relay.js) it is the address HAProxy
+ * announced, or with more trusted proxies in front of the node the
+ * X-Forwarded-For entry the outermost of them added, as everywhere else in
+ * ProxCenter (src/lib/net/clientIp.ts).
  */
-function clientIp(req) {
+function clientIp(req, trustedProxies = 1) {
+  const peer = relayPeer(req.socket)
+  if (peer && !isLoopback(peer)) {
+    if (!(trustedProxies > 1)) return peer
+    const hops = String(req.headers['x-forwarded-for'] ?? '').split(',').map((h) => h.trim()).filter(Boolean)
+    const hop = hops[hops.length - trustedProxies]
+    return hop && net.isIP(hop) ? hop : peer
+  }
   const addr = req.socket?.remoteAddress || ''
   if (isLoopback(addr)) {
     const real = req.headers['x-real-ip']
@@ -173,6 +187,7 @@ function clientIp(req) {
  * @param {Record<string,string>} opts.internalHeaders  the internal caller's headers (APP_SECRET)
  * @param {string} opts.orchestratorUrl
  * @param {string} opts.apiKey  the orchestrator's API key
+ * @param {() => Promise<number> | undefined} [opts.trustedProxies]  the "Trusted reverse proxies" policy
  * @param {(url: string, init: object) => Promise<Response>} [opts.fetchImpl]
  * @param {() => number} [opts.now]
  */
@@ -275,7 +290,8 @@ function createK8sRelay(opts) {
     if (!upstream) return { code: 503, reason: 'ServiceUnavailable', message: 'the kubectl relay needs the ProxCenter orchestrator' }
     const token = bearer(req)
     if (!token) return { code: 401, reason: 'Unauthorized', message: 'a ProxCenter kubectl token (pxck_) is required' }
-    const verdict = await authorize(token, parsed.clusterId, clientIp(req))
+    const trustedProxies = relayPeer(req.socket) ? await opts.trustedProxies?.() : 1
+    const verdict = await authorize(token, parsed.clusterId, clientIp(req, trustedProxies))
     if (!verdict.ok) return { code: verdict.status || 502, reason: verdict.reason || 'BadGateway', message: verdict.message || 'refused' }
     return { identity: verdict.identity }
   }

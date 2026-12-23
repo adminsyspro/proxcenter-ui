@@ -17,6 +17,7 @@ import { startHostHistorySampler } from '@/lib/platform/history'
 import { backfillEmailLogos } from '@/lib/branding/emailLogo'
 import { importDiskAssets } from '@/lib/branding/importDiskAssets'
 import { prisma } from '@/lib/db/prisma'
+import { getTrustedProxies } from '@/lib/net/clientIp'
 import { sealLegacyPbsTokenSecrets } from '@/lib/db/vdcPbsBindings'
 import { startBatchPump } from '@/lib/migration/batch-scheduler'
 import { startVdcMoveReconciler } from '@/lib/vdc/move/runner'
@@ -37,6 +38,8 @@ export async function registerNode(): Promise<void> {
   // behind every `request()` without an explicit one stays on h1; the explicit
   // Agents in lib/ pin `allowH2: false` themselves (see lib/http/insecure-fetch.ts).
   setGlobalDispatcher(new Agent({ allowH2: false }))
+
+  globalThis.__proxcenterTrustedProxies = getTrustedProxies
 
   if (process.env.DEMO_MODE === 'true') return
 

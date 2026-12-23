@@ -35,4 +35,8 @@ declare global {
       minVersion: 'TLSv1.2' | 'TLSv1.3' | null
     }
   } | undefined
+
+  // The "Trusted reverse proxies" policy, for the kubectl relay of start.js.
+  // Set by instrumentation-node.ts.
+  var __proxcenterTrustedProxies: (() => Promise<number>) | undefined
 }

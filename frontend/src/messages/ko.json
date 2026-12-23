@@ -668,7 +668,13 @@
       "progressWithLabel": "이미지 업데이트: {total}단계 중 {step}단계: {label}",
       "failed": "이미지 업데이트 실패: {error}",
       "retry": "다시 시작",
-      "done": "etcd 및 HAProxy 이미지가 업데이트되었습니다."
+      "done": "etcd 및 HAProxy가 업데이트되었습니다.",
+      "bannerAddress": "HAProxy가 클라이언트 주소를 전달하지 않습니다. 게시된 포트로 접속한 모든 사용자가 감사 로그에 127.0.0.1로 표시됩니다.",
+      "applyAddress": "HAProxy 업데이트",
+      "orderAddress": "노드를 하나씩",
+      "outageAddress": "없음, 열린 세션은 유지됨",
+      "proxyLabel": "HTTP 리버스 프록시",
+      "proxy": "다른 서버의 리버스 프록시가 이 포트로 전달하는 경우, 이후 '신뢰할 리버스 프록시 수'를 2로 설정하세요"
     }
   },
   "user": {
@@ -11603,7 +11609,7 @@
     "ipMaxFailedAttempts": "출발지 IP별 최대 실패 횟수",
     "ipMaxFailedHelper": "0 = 사용 안 함. 해당 IP 뒤의 모든 계정을 잠급니다. 같은 NAT나 프록시 뒤의 사용자는 IP를 공유하므로 계정별 값보다 충분히 크게 설정하세요",
     "trustedProxies": "신뢰할 리버스 프록시 수",
-    "trustedProxiesHelper": "ProxCenter 앞단의 리버스 프록시 수 (1 = 기본 제공 nginx, 2 = 그 앞의 로드 밸런서). IP 잠금, 감사 로그, 세션, API 토큰에서 어떤 X-Forwarded-For 항목을 클라이언트 IP로 볼지 정합니다. 0 = 클라이언트 IP를 기록하지 않음",
+    "trustedProxiesHelper": "ProxCenter 앞단의 리버스 프록시 수 (1 = 기본 제공 nginx, 2 = 그 앞의 로드 밸런서, 또는 HA 클러스터에서 HAProxy가 게시한 포트 앞에 있는 다른 서버의 HTTP 리버스 프록시). IP 잠금, 감사 로그, 세션, API 토큰에서 어떤 X-Forwarded-For 항목을 클라이언트 IP로 볼지 정합니다. 0 = 클라이언트 IP를 기록하지 않음",
     "auditPolicy": "감사 정책",
     "retentionDays": "보존 기간 (일)",
     "retentionHelper": "감사 항목을 보관할 일수입니다. 자동 정리가 켜져 있으면 이보다 오래된 항목은 영구 삭제됩니다. 최소 {min}일",

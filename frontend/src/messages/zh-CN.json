@@ -651,6 +651,19 @@
       "done": "安全加固已应用。",
       "progressWithLabel": "安全加固:第 {step} 步,共 {total} 步:{label}"
     },
+    "steps": {
+      "checks": "预检查",
+      "certificates": "证书和凭据",
+      "roles": "数据库角色",
+      "postgres": "PostgreSQL TLS 和访问规则",
+      "etcdTls": "etcd 节点间 TLS",
+      "proxyChecks": "HAProxy 和 keepalived 检查",
+      "patroni": "Patroni，逐个节点",
+      "services": "应用服务，逐个节点",
+      "legacy": "关闭旧的访问方式",
+      "etcd": "etcd，逐个节点",
+      "haproxy": "HAProxy，逐个节点"
+    },
     "imageUpdate": {
       "banner": "此集群有更新的 etcd 和 HAProxy 镜像可用（etcd {etcd}，HAProxy {haproxy}）。",
       "apply": "更新镜像",
@@ -668,7 +681,13 @@
       "progressWithLabel": "镜像更新：第 {step} 步，共 {total} 步：{label}",
       "failed": "镜像更新失败：{error}",
       "retry": "重新开始",
-      "done": "etcd 和 HAProxy 镜像已更新。"
+      "done": "更新完成。",
+      "bannerAddress": "HAProxy 未传递客户端地址：通过其发布端口连接的所有用户在审计日志中均显示为 127.0.0.1。",
+      "applyAddress": "更新 HAProxy",
+      "orderAddress": "逐个节点",
+      "outageAddress": "无，已打开的会话保持不变",
+      "proxyLabel": "HTTP 反向代理",
+      "proxy": "如果另一台机器上的反向代理转发到这些端口，之后请将“受信任的反向代理数”设为 2"
     }
   },
   "user": {
@@ -11603,7 +11622,7 @@
     "ipMaxFailedAttempts": "每个来源 IP 的最大失败次数",
     "ipMaxFailedHelper": "0 = 禁用。会锁定该 IP 后的所有账户：同一 NAT 或代理后的用户共享该 IP，请设置为远高于每账户的值",
     "trustedProxies": "受信任的反向代理数",
-    "trustedProxiesHelper": "ProxCenter 前面的反向代理数量（1 = 自带的 nginx，2 = 其前面还有负载均衡器）。决定将 X-Forwarded-For 中哪一项视为客户端 IP，用于 IP 锁定、审计日志、会话和 API 令牌；0 = 不记录客户端 IP",
+    "trustedProxiesHelper": "ProxCenter 前面的反向代理数量（1 = 自带的 nginx，2 = 其前面还有负载均衡器，或另一台机器上的 HTTP 反向代理位于 HA 集群中 HAProxy 发布的端口之前）。决定将 X-Forwarded-For 中哪一项视为客户端 IP，用于 IP 锁定、审计日志、会话和 API 令牌；0 = 不记录客户端 IP",
     "auditPolicy": "审计策略",
     "retentionDays": "保留期（天）",
     "retentionHelper": "审计记录的保留天数。开启自动清理后，超过该天数的记录将被永久删除；最少 {min} 天",

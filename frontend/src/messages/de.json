@@ -651,6 +651,19 @@
       "done": "Sicherheitshärtung angewendet.",
       "progressWithLabel": "Sicherheitshärtung: Schritt {step} von {total}: {label}"
     },
+    "steps": {
+      "checks": "Vorabprüfungen",
+      "certificates": "Zertifikate und Zugangsdaten",
+      "roles": "Datenbankrollen",
+      "postgres": "PostgreSQL-TLS und Zugriffsregeln",
+      "etcdTls": "TLS zwischen den etcd-Mitgliedern",
+      "proxyChecks": "Prüfungen von HAProxy und keepalived",
+      "patroni": "Patroni, Knoten für Knoten",
+      "services": "Anwendungsdienste, Knoten für Knoten",
+      "legacy": "Schließen des bisherigen Zugangs",
+      "etcd": "etcd, Knoten für Knoten",
+      "haproxy": "HAProxy, Knoten für Knoten"
+    },
     "imageUpdate": {
       "banner": "Für diesen Cluster sind neuere etcd- und HAProxy-Images verfügbar (etcd {etcd}, HAProxy {haproxy}).",
       "apply": "Images aktualisieren",
@@ -668,7 +681,13 @@
       "progressWithLabel": "Image-Aktualisierung: Schritt {step} von {total}: {label}",
       "failed": "Image-Aktualisierung fehlgeschlagen: {error}",
       "retry": "Erneut starten",
-      "done": "etcd- und HAProxy-Images aktualisiert."
+      "done": "Aktualisierung abgeschlossen.",
+      "bannerAddress": "HAProxy gibt die Client-Adresse nicht weiter: Das Audit-Protokoll zeigt 127.0.0.1 für alle, die sich über die veröffentlichten Ports verbinden.",
+      "applyAddress": "HAProxy aktualisieren",
+      "orderAddress": "Ein Knoten nach dem anderen",
+      "outageAddress": "Keine, offene Sitzungen bleiben bestehen",
+      "proxyLabel": "HTTP-Reverse-Proxy",
+      "proxy": "Leitet einer auf einem anderen Rechner an diese Ports weiter, danach „Vertrauenswürdige Reverse-Proxys“ auf 2 setzen"
     }
   },
   "user": {
@@ -11603,7 +11622,7 @@
     "ipMaxFailedAttempts": "Max. Fehlversuche pro Quell-IP",
     "ipMaxFailedHelper": "0 = deaktiviert. Sperrt alle Konten hinter dieser IP: Benutzer hinter demselben NAT oder Proxy teilen sie, daher deutlich über dem Wert pro Konto halten",
     "trustedProxies": "Vertrauenswürdige Reverse-Proxys",
-    "trustedProxiesHelper": "Anzahl der Reverse-Proxys vor ProxCenter (1 = mitgeliefertes nginx, 2 = ein Load Balancer davor). Legt fest, welcher X-Forwarded-For-Eintrag die Client-IP ist, für die IP-Sperre, das Audit-Protokoll, Sitzungen und API-Tokens; 0 = keine Client-IP wird erfasst",
+    "trustedProxiesHelper": "Anzahl der Reverse-Proxys vor ProxCenter (1 = mitgeliefertes nginx, 2 = ein Load Balancer davor oder ein HTTP-Reverse-Proxy auf einem anderen Rechner vor den Ports, die HAProxy in einem HA-Cluster veröffentlicht). Legt fest, welcher X-Forwarded-For-Eintrag die Client-IP ist, für die IP-Sperre, das Audit-Protokoll, Sitzungen und API-Tokens; 0 = keine Client-IP wird erfasst",
     "auditPolicy": "Audit-Richtlinie",
     "retentionDays": "Aufbewahrung (Tage)",
     "retentionHelper": "Anzahl der Tage, die Audit-Einträge aufbewahrt werden. Ältere Einträge werden bei aktiver automatischer Bereinigung endgültig gelöscht; mindestens {min} Tage",

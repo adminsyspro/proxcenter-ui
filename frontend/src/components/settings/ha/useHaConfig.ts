@@ -67,6 +67,7 @@ export interface HaNodeImages {
   etcd?: string
   haproxy?: string
   outdated: boolean
+  hidesClientAddress?: boolean
   error?: string
 }
 
@@ -76,6 +77,9 @@ export interface HaImageStatus {
   haproxy: string
   nodes: HaNodeImages[]
   outdated: boolean
+  /** What the update would change: image tags, HAProxy's published ports (they hide the client address), or both. */
+  imagesOutdated?: boolean
+  hidesClientAddress?: boolean
   checkedAt: string
 }
 

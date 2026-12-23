@@ -271,6 +271,51 @@ describe('k8s-relay.js: helpers', () => {
     expect(relayModule.clientIp(req('127.0.0.1', { 'x-forwarded-for': 'junk' }))).toBe('127.0.0.1')
   })
 
+  it('behind the HAProxy of an HA node, takes the address HAProxy announced, whatever the client claims', async () => {
+    const proxyRelay = nodeRequire(path.resolve(__dirname, '../../../../proxy-relay.js'))
+    const seenIps: string[] = []
+    const policy: { proxies: number | undefined } = { proxies: 1 }
+    const relay = relayModule.createK8sRelay({
+      internalApiUrl: 'http://app.invalid', internalHeaders: {}, orchestratorUrl: 'http://127.0.0.1:1', apiKey: '',
+      trustedProxies: async () => policy.proxies,
+      fetchImpl: async (_url: string, init: { body: string }) => {
+        seenIps.push(JSON.parse(init.body).clientIp)
+        return { ok: true, json: async () => ({ ok: false, status: 401, reason: 'Unauthorized', message: 'no' }) }
+      },
+    })
+    const server = http.createServer((req, res) => { proxyRelay.stampForwardedFor(req); void relay.handleRequest(req, res) })
+    await listen(server)
+    const haproxy = await proxyRelay.openRelay(0, () => server)
+    const ask = (peer: string, headers: string) => new Promise<void>(resolve => {
+      const s = net.connect(haproxy.port, '127.0.0.1', () => {
+        s.write(Buffer.concat([
+          Buffer.from('0d0a0d0a000d0a515549540a2111000c', 'hex'), Buffer.from(peer.split('.').map(Number)), Buffer.from([10, 0, 0, 1, 1, 1, 1, 187]),
+          Buffer.from(`GET /k8s-relay/c1/api HTTP/1.1\r\nHost: x\r\nConnection: close\r\nAuthorization: Bearer ${TOKEN}\r\n${headers}\r\n`),
+        ]))
+      })
+      s.resume()
+      s.on('close', () => resolve())
+    })
+    const forged = 'X-Real-IP: 6.6.6.6\r\nX-Forwarded-For: 7.7.7.7\r\n'
+    await ask('192.0.2.7', forged)
+    await ask('192.0.2.7', '')
+    policy.proxies = undefined
+    await ask('192.0.2.7', forged)
+    policy.proxies = 0
+    await ask('192.0.2.7', forged)
+    // A reverse proxy in front of the node, counted by the policy.
+    policy.proxies = 2
+    await ask('10.0.0.9', 'X-Forwarded-For: 6.6.6.6, 198.51.100.4\r\n')
+    await ask('10.0.0.9', '')
+    await ask('10.0.0.9', 'X-Forwarded-For: junk\r\n')
+    // A reverse proxy on the node itself.
+    policy.proxies = 1
+    await ask('127.0.0.1', 'X-Real-IP: 198.51.100.4\r\n')
+    server.close()
+    await haproxy.close()
+    expect(seenIps).toEqual(['192.0.2.7', '192.0.2.7', '192.0.2.7', '192.0.2.7', '198.51.100.4', '10.0.0.9', '10.0.0.9', '198.51.100.4'])
+  })
+
   it('drops the cookies of an upgrade answer, its status line, other headers and following bytes kept', () => {
     const head = Buffer.from('HTTP/1.1 403 Forbidden\r\nset-cookie: a=1\r\nContent-Length: 2\r\nSet-Cookie2 : b=2\r\n\r\nok')
     expect(relayModule.upgradeAnswerHead(head).toString()).toBe('HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\n\r\nok')

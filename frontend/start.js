@@ -43,6 +43,11 @@ const { getRequestHandlers } = require('next/dist/server/lib/start-server')
 const { handleWsConnection, WS_MAX_PAYLOAD_BYTES } = require('./ws-proxy')
 const { refuseForeignWsOrigin } = require('./ws-proxy')
 const { createK8sRelay, isRelayPath, statusBody } = require('./k8s-relay')
+const { RELAY_HTTP_PORT, RELAY_HTTPS_PORT, openRelay, stampForwardedFor } = require('./proxy-relay')
+
+// On an HA node HAProxy publishes 80 and 443 and hands their connections to
+// the loopback listeners of proxy-relay.js, with the address of the client.
+const HA_NODE = process.env.HA_ENABLED === 'true'
 
 async function main() {
   // Get Next.js request & upgrade handlers
@@ -69,6 +74,8 @@ async function main() {
   let httpsMinVersion = null
   let loadedFingerprint = null
   let loadedServedFingerprint = null
+  let httpRelay = null
+  let httpsRelay = null
 
   // The CA must reach this path in clear HTTP to validate an HTTP-01
   // challenge, so it is exempt from the redirect. The whole /api/health
@@ -136,7 +143,9 @@ async function main() {
   // in the settings UI still feels responsive.
   const CLOSE_GRACE_MS = 3000
 
-  function closeServerBounded(srv) {
+  // relay: the proxy-relay.js listener in front of srv, if any. srv does not
+  // count the connections it got from there, so both have to be over.
+  function closeServerBounded(srv, relay) {
     return new Promise((resolve) => {
       let settled = false
       const finish = () => {
@@ -145,8 +154,10 @@ async function main() {
         resolve()
       }
 
+      const relayClosed = relay ? relay.close() : Promise.resolve()
+
       srv.closeIdleConnections()
-      srv.close(finish)
+      srv.close(() => void relayClosed.then(finish))
 
       setTimeout(() => {
         srv.closeAllConnections()
@@ -167,11 +178,15 @@ async function main() {
     },
     orchestratorUrl: process.env.ORCHESTRATOR_URL || '',
     apiKey: process.env.ORCHESTRATOR_API_KEY || '',
+    // Set by instrumentation-node.ts, which reads the security policy.
+    trustedProxies: () => globalThis.__proxcenterTrustedProxies?.(),
   })
   const RELAY_HTTPS_ONLY = 'the ProxCenter kubectl relay is served over HTTPS only'
 
   const makeRequestListener = (secure) => async (req, res) => {
     try {
+      stampForwardedFor(req)
+
       const pathname = (req.url || '/').split('?')[0]
 
       if (isRelayPath(pathname)) {
@@ -237,6 +252,8 @@ async function main() {
 
   // Route upgrade requests
   const routeUpgrade = (req, socket, head) => {
+    stampForwardedFor(req)
+
     const pathname = req.url?.split('?')[0] || ''
 
     // kubectl exec, attach and port-forward through the relay (WebSocket or SPDY).
@@ -323,6 +340,7 @@ async function main() {
       httpsPort = port
       loadedFingerprint = fingerprint
       loadedServedFingerprint = servedFingerprint ?? null
+      if (HA_NODE) httpsRelay = await openRelay(RELAY_HTTPS_PORT, () => nextServer)
       console.log(`[start] HTTPS listening on ${hostname}:${port} (${fingerprint.slice(0, 17)}…)`)
     },
 
@@ -351,14 +369,16 @@ async function main() {
       if (!httpsServer) return
 
       const closing = httpsServer
+      const closingRelay = httpsRelay
 
       httpsServer = null
+      httpsRelay = null
       httpsPort = null
       httpsMinVersion = null
       loadedFingerprint = null
       loadedServedFingerprint = null
 
-      await closeServerBounded(closing)
+      await closeServerBounded(closing, closingRelay)
     },
 
     setHttpPolicy(policy) {
@@ -377,8 +397,12 @@ async function main() {
   }
 
   // Start listening
-  server.listen(PORT, hostname, () => {
+  server.listen(PORT, hostname, async () => {
     printBanner()
+    // A TLS_PORT set to the same port wins: HAProxy then uses the regular ports.
+    if (HA_NODE && Number(process.env.TLS_PORT) !== RELAY_HTTP_PORT) {
+      httpRelay = await openRelay(RELAY_HTTP_PORT, () => server)
+    }
   })
 
   // Graceful shutdown
@@ -396,7 +420,10 @@ async function main() {
     // still running on the other socket. closeServerBounded caps each side at
     // CLOSE_GRACE_MS, so an open console still cannot hold the process.
     try {
-      await Promise.all([closeServerBounded(server), ...(httpsServer ? [closeServerBounded(httpsServer)] : [])])
+      await Promise.all([
+        closeServerBounded(server, httpRelay),
+        ...(httpsServer ? [closeServerBounded(httpsServer, httpsRelay)] : []),
+      ])
       console.log('[start] Server closed')
     } catch (err) {
       console.error('[start] error while draining listeners:', err)

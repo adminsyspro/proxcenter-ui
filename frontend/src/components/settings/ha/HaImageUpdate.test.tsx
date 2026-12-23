@@ -90,6 +90,35 @@ describe('HaImageUpdate', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Update the images' })).toBeDisabled())
   })
 
+  it('says what an update of HAProxy alone fixes, and what a reverse proxy in front needs', async () => {
+    withImages({ ...OUTDATED, imagesOutdated: false, hidesClientAddress: true })
+    renderWithProviders(<HaImageUpdate config={BASE} onChange={vi.fn()} />)
+
+    expect(screen.getByText(/the audit log shows 127\.0\.0\.1/)).toBeInTheDocument()
+    expect(screen.queryByText(/Newer etcd and HAProxy images/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Update HAProxy' }))
+    expect(await screen.findByText('One node at a time')).toBeInTheDocument()
+    expect(screen.getByText('None, the open sessions are kept')).toBeInTheDocument()
+    expect(screen.getByText(/set "Trusted reverse proxies" to 2 afterwards/)).toBeInTheDocument()
+    expect(screen.queryByText('This interface')).not.toBeInTheDocument()
+
+    // Both: the image texts, with the reverse proxy line.
+    cleanup()
+    withImages({ ...OUTDATED, imagesOutdated: true, hidesClientAddress: true })
+    renderWithProviders(<HaImageUpdate config={BASE} onChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Update the images' }))
+    expect(await screen.findByText('This interface')).toBeInTheDocument()
+    expect(screen.getByText('HTTP reverse proxy')).toBeInTheDocument()
+
+    // Images alone: nothing about a reverse proxy.
+    cleanup()
+    withImages(OUTDATED)
+    renderWithProviders(<HaImageUpdate config={BASE} onChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Update the images' }))
+    expect(await screen.findByText('This interface')).toBeInTheDocument()
+    expect(screen.queryByText('HTTP reverse proxy')).not.toBeInTheDocument()
+  })
+
   it('shows the backend message on a 409', async () => {
     withImages(OUTDATED)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 409, json: async () => ({ error: 'an HA operation is in progress' }) }))
@@ -140,7 +169,7 @@ describe('HaImageUpdate', () => {
     rerender(<HaImageUpdate config={{ ...BASE, imageUpdate: { v: 1, phase: 3, nodeIndex: 0, status: 'done', startedAt: '', updatedAt: 'later' } }} onChange={vi.fn()} />)
 
     expect(refreshImages).toHaveBeenCalled()
-    expect(screen.getByText('etcd and HAProxy images updated.')).toBeInTheDocument()
+    expect(screen.getByText('Update complete.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Update the images' })).not.toBeInTheDocument()
   })
 })

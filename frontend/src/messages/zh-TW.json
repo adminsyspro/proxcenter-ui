@@ -651,6 +651,19 @@
       "done": "已套用安全性強化。",
       "progressWithLabel": "安全性強化：第 {step} 步，共 {total} 步：{label}"
     },
+    "steps": {
+      "checks": "預先檢查",
+      "certificates": "憑證與認證資訊",
+      "roles": "資料庫角色",
+      "postgres": "PostgreSQL TLS 與存取規則",
+      "etcdTls": "etcd 節點間 TLS",
+      "proxyChecks": "HAProxy 與 keepalived 檢查",
+      "patroni": "Patroni，逐一節點",
+      "services": "應用程式服務，逐一節點",
+      "legacy": "關閉舊有存取方式",
+      "etcd": "etcd，逐一節點",
+      "haproxy": "HAProxy，逐一節點"
+    },
     "imageUpdate": {
       "banner": "此叢集有較新的 etcd 與 HAProxy 映像檔可用（etcd {etcd}、HAProxy {haproxy}）。",
       "apply": "更新映像檔",
@@ -668,7 +681,13 @@
       "progressWithLabel": "映像檔更新：第 {step} 步，共 {total} 步：{label}",
       "failed": "映像檔更新失敗：{error}",
       "retry": "重新開始",
-      "done": "etcd 與 HAProxy 映像檔已更新。"
+      "done": "更新完成。",
+      "bannerAddress": "HAProxy 未傳遞用戶端位址：透過其發佈的連接埠連線的所有使用者，在稽核記錄中皆顯示為 127.0.0.1。",
+      "applyAddress": "更新 HAProxy",
+      "orderAddress": "每次一個節點",
+      "outageAddress": "無，已開啟的工作階段會保留",
+      "proxyLabel": "HTTP 反向 Proxy",
+      "proxy": "若另一台機器上的反向 Proxy 轉送至這些連接埠，之後請將「受信任的反向 Proxy」設為 2"
     }
   },
   "user": {
@@ -11603,7 +11622,7 @@
     "ipMaxFailedAttempts": "每個來源 IP 的失敗嘗試次數上限",
     "ipMaxFailedHelper": "0 = 停用。會鎖定該 IP 後方的所有帳戶：共用 NAT 或 Proxy 的使用者會共用此限制，因此請將其設為遠高於每個帳戶的值。",
     "trustedProxies": "受信任的反向 Proxy",
-    "trustedProxiesHelper": "ProxCenter 前方的反向 Proxy 數量（1 = 內建的 nginx，2 = 其前方的負載平衡器）。此設定決定哪個 X-Forwarded-For 項目為用戶端 IP，用於 IP 鎖定、稽核記錄、工作階段與 API 權杖；0 = 不記錄用戶端 IP。",
+    "trustedProxiesHelper": "ProxCenter 前方的反向 Proxy 數量（1 = 內建的 nginx，2 = 其前方的負載平衡器，或另一台機器上的 HTTP 反向 Proxy 位於 HA 叢集中 HAProxy 發佈的連接埠前方）。此設定決定哪個 X-Forwarded-For 項目為用戶端 IP，用於 IP 鎖定、稽核記錄、工作階段與 API 權杖；0 = 不記錄用戶端 IP。",
     "auditPolicy": "稽核原則",
     "retentionDays": "保留期限（天）",
     "retentionHelper": "稽核項目保留天數。啟用自動清理時，較舊項目將被永久刪除；最少 {min} 天。",

@@ -651,6 +651,19 @@
       "done": "Refuerzo de seguridad aplicado.",
       "progressWithLabel": "Refuerzo de seguridad: paso {step} de {total}: {label}"
     },
+    "steps": {
+      "checks": "comprobaciones previas",
+      "certificates": "certificados y credenciales",
+      "roles": "roles de la base de datos",
+      "postgres": "TLS y reglas de acceso de PostgreSQL",
+      "etcdTls": "TLS entre los miembros de etcd",
+      "proxyChecks": "comprobaciones de HAProxy y keepalived",
+      "patroni": "Patroni, nodo por nodo",
+      "services": "servicios de la aplicación, nodo por nodo",
+      "legacy": "cierre del acceso anterior",
+      "etcd": "etcd, nodo por nodo",
+      "haproxy": "HAProxy, nodo por nodo"
+    },
     "imageUpdate": {
       "banner": "Hay imágenes de etcd y HAProxy más recientes disponibles para este clúster (etcd {etcd}, HAProxy {haproxy}).",
       "apply": "Actualizar las imágenes",
@@ -668,7 +681,13 @@
       "progressWithLabel": "Actualización de imágenes: paso {step} de {total}: {label}",
       "failed": "Error en la actualización de imágenes: {error}",
       "retry": "Volver a iniciar",
-      "done": "Imágenes de etcd y HAProxy actualizadas."
+      "done": "Actualización completada.",
+      "bannerAddress": "HAProxy no transmite la dirección del cliente: el registro de auditoría muestra 127.0.0.1 para todos los que se conectan por los puertos que publica.",
+      "applyAddress": "Actualizar HAProxy",
+      "orderAddress": "Un nodo cada vez",
+      "outageAddress": "Ninguna, las sesiones abiertas se conservan",
+      "proxyLabel": "Proxy inverso HTTP",
+      "proxy": "Si hay uno en otra máquina delante de estos puertos, poner después «Proxies inversos de confianza» en 2"
     }
   },
   "user": {
@@ -11603,7 +11622,7 @@
     "ipMaxFailedAttempts": "Intentos fallidos máx. por IP de origen",
     "ipMaxFailedHelper": "0 = desactivado. Bloquea todas las cuentas detrás de esa IP: los usuarios tras un mismo NAT o proxy la comparten, manténgalo muy por encima del valor por cuenta",
     "trustedProxies": "Proxies inversos de confianza",
-    "trustedProxiesHelper": "Número de proxies inversos delante de ProxCenter (1 = el nginx incluido, 2 = un balanceador delante de él). Determina qué entrada de X-Forwarded-For es la IP del cliente, para el bloqueo por IP, el registro de auditoría, las sesiones y los tokens API; 0 = no se registra la IP del cliente",
+    "trustedProxiesHelper": "Número de proxies inversos delante de ProxCenter (1 = el nginx incluido, 2 = un balanceador delante de él, o un proxy inverso HTTP en otra máquina delante de los puertos que HAProxy publica en un clúster HA). Determina qué entrada de X-Forwarded-For es la IP del cliente, para el bloqueo por IP, el registro de auditoría, las sesiones y los tokens API; 0 = no se registra la IP del cliente",
     "auditPolicy": "Política de auditoría",
     "retentionDays": "Retención (días)",
     "retentionHelper": "Número de días que se conservan las entradas de auditoría. Las más antiguas se eliminan definitivamente cuando la limpieza automática está activa; mínimo {min} días",

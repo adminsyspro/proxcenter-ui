@@ -651,6 +651,19 @@
       "done": "Security hardening applied.",
       "progressWithLabel": "Security hardening: step {step} of {total}: {label}"
     },
+    "steps": {
+      "checks": "pre-flight checks",
+      "certificates": "certificates and credentials",
+      "roles": "database roles",
+      "postgres": "PostgreSQL TLS and access rules",
+      "etcdTls": "etcd peer TLS",
+      "proxyChecks": "HAProxy and keepalived checks",
+      "patroni": "Patroni, node by node",
+      "services": "application services, node by node",
+      "legacy": "closing the legacy access",
+      "etcd": "etcd, node by node",
+      "haproxy": "HAProxy, node by node"
+    },
     "imageUpdate": {
       "banner": "Newer etcd and HAProxy images are available for this cluster (etcd {etcd}, HAProxy {haproxy}).",
       "apply": "Update the images",
@@ -668,7 +681,13 @@
       "progressWithLabel": "Image update: step {step} of {total}: {label}",
       "failed": "Image update failed: {error}",
       "retry": "Start again",
-      "done": "etcd and HAProxy images updated."
+      "done": "Update complete.",
+      "bannerAddress": "HAProxy does not pass the client address on: the audit log shows 127.0.0.1 for everyone who connects through the ports it publishes.",
+      "applyAddress": "Update HAProxy",
+      "orderAddress": "One node at a time",
+      "outageAddress": "None, the open sessions are kept",
+      "proxyLabel": "HTTP reverse proxy",
+      "proxy": "If one on another machine forwards to these ports, set \"Trusted reverse proxies\" to 2 afterwards"
     }
   },
   "user": {
@@ -11603,7 +11622,7 @@
     "ipMaxFailedAttempts": "Max failed attempts per source IP",
     "ipMaxFailedHelper": "0 = disabled. Locks every account behind that IP: users sharing a NAT or proxy share it, so keep it well above the per-account value",
     "trustedProxies": "Trusted reverse proxies",
-    "trustedProxiesHelper": "Number of reverse proxies in front of ProxCenter (1 = the bundled nginx, 2 = a load balancer in front of it). Sets which X-Forwarded-For entry is the client IP, for IP lockout, the audit log, sessions and API tokens; 0 = no client IP is recorded",
+    "trustedProxiesHelper": "Number of reverse proxies in front of ProxCenter (1 = the bundled nginx, 2 = a load balancer in front of it, or an HTTP reverse proxy on another machine in front of the ports HAProxy publishes on an HA cluster). Sets which X-Forwarded-For entry is the client IP, for IP lockout, the audit log, sessions and API tokens; 0 = no client IP is recorded",
     "auditPolicy": "Audit Policy",
     "retentionDays": "Retention (days)",
     "retentionHelper": "Days to keep audit entries. Older entries are deleted for good when automatic cleanup is on; minimum {min} days",

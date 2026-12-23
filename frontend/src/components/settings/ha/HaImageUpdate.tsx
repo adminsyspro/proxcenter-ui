@@ -5,6 +5,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
+import { haStepLabel } from './haStepLabel'
 import { isConvertedCluster, useHaImages } from './useHaConfig'
 import type { HaConfig } from './useHaConfig'
 import { useHaRollingRun } from './useHaRollingRun'
@@ -20,6 +21,14 @@ const DIALOG_ROWS = [
   { key: 'data', icon: 'ri-database-2-line' }
 ] as const
 
+// The images are current and only HAProxy's configuration changes (a reload).
+const ADDRESS_ROWS = [
+  { key: 'order', icon: 'ri-list-ordered', value: 'orderAddress' },
+  { key: 'outage', icon: 'ri-timer-line', value: 'outageAddress' }
+] as const
+
+const PROXY_ROW = { key: 'proxy', icon: 'ri-route-line' } as const
+
 interface Props {
   config: HaConfig | undefined
   onChange: () => void | Promise<unknown>
@@ -27,8 +36,9 @@ interface Props {
 
 /**
  * Rolling update of the etcd and HAProxy images of a hardened cluster whose
- * nodes still name the tags they were converted with: banner, confirmation,
- * live progress on the deploy SSE stream, restart after a failure.
+ * nodes still name the tags they were converted with, or whose HAProxy still
+ * hides the address of the clients: banner, confirmation, live progress on
+ * the deploy SSE stream, restart after a failure.
  */
 export default function HaImageUpdate({ config, onChange }: Props) {
   const t = useTranslations('ha')
@@ -45,6 +55,12 @@ export default function HaImageUpdate({ config, onChange }: Props) {
   const run = useHaRollingRun({ url: '/api/v1/ha/images/update', labelPrefix: LABEL_PREFIX, running, record: update, onChange })
   const { event, submitting, error } = run
   const finished = update?.status === 'done'
+  const addressOnly = images?.hidesClientAddress === true && images.imagesOutdated === false
+  const rows = [...(addressOnly ? ADDRESS_ROWS : DIALOG_ROWS), ...(images?.hidesClientAddress ? [PROXY_ROW] : [])]
+  const applyLabel = addressOnly ? t('imageUpdate.applyAddress') : t('imageUpdate.apply')
+  const banner = addressOnly
+    ? t('imageUpdate.bannerAddress')
+    : t('imageUpdate.banner', { etcd: images?.etcd ?? '', haproxy: images?.haproxy ?? '' })
 
   // The confirmation shows when a run seen running here ends done: state
   // adjusted while rendering, on the change of `running`.
@@ -91,7 +107,7 @@ export default function HaImageUpdate({ config, onChange }: Props) {
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
             <Typography variant='body2' noWrap>
               {event?.label
-                ? t('imageUpdate.progressWithLabel', { step, total, label: event.label })
+                ? t('imageUpdate.progressWithLabel', { step, total, label: haStepLabel(event.label, t) })
                 : t('imageUpdate.progress', { step, total })}
             </Typography>
             <LinearProgress variant='determinate' value={Math.min(100, (step / total) * 100)} sx={{ flex: 1, minWidth: 80 }} />
@@ -114,24 +130,22 @@ export default function HaImageUpdate({ config, onChange }: Props) {
         severity={failed ? 'error' : 'warning'}
         action={
           <Button color='inherit' size='small' sx={{ whiteSpace: 'nowrap' }} disabled={submitting || run.awaitingRunning} onClick={() => (failed ? start() : setDialogOpen(true))}>
-            {failed ? t('imageUpdate.retry') : t('imageUpdate.apply')}
+            {failed ? t('imageUpdate.retry') : applyLabel}
           </Button>
         }
       >
-        {failed
-          ? t('imageUpdate.failed', { error: update?.error || '' })
-          : t('imageUpdate.banner', { etcd: images?.etcd ?? '', haproxy: images?.haproxy ?? '' })}
+        {failed ? t('imageUpdate.failed', { error: update?.error || '' }) : banner}
       </Alert>
 
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth='md'>
-        <DialogTitle>{t('imageUpdate.dialogTitle')}</DialogTitle>
+        <DialogTitle>{addressOnly ? applyLabel : t('imageUpdate.dialogTitle')}</DialogTitle>
         <DialogContent sx={{ pt: '20px !important' }}>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'auto auto 1fr', columnGap: 2, rowGap: 1.5, alignItems: 'center' }}>
-            {DIALOG_ROWS.map(row => (
+            {rows.map(row => (
               <Fragment key={row.key}>
                 <Box component='i' className={row.icon} sx={{ fontSize: 18, color: 'text.secondary' }} />
                 <Typography variant='body2' noWrap sx={{ fontWeight: 600 }}>{t(`imageUpdate.${row.key}Label`)}</Typography>
-                <Typography variant='body2' noWrap sx={{ color: 'text.secondary' }}>{t(`imageUpdate.${row.key}`)}</Typography>
+                <Typography variant='body2' noWrap sx={{ color: 'text.secondary' }}>{t(`imageUpdate.${'value' in row ? row.value : row.key}`)}</Typography>
               </Fragment>
             ))}
           </Box>

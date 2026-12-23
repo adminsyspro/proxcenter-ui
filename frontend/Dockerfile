@@ -168,6 +168,7 @@ COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/ws-proxy.js ./ws-pro
 COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/ws-k8s-exec.js ./ws-k8s-exec.js
 COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/ws-console-rights.js ./ws-console-rights.js
 COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/k8s-relay.js ./k8s-relay.js
+COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/proxy-relay.js ./proxy-relay.js
 
 # Package metadata (used by the startup banner for the version label).
 COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/package.json ./package.json

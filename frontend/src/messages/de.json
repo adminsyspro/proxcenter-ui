@@ -10885,7 +10885,7 @@
     "rebootTimeoutHint": "Maximale Wartezeit nach einem Neustart, bis der Knoten wieder per SSH und Proxmox-API erreichbar ist, bevor er als fehlgeschlagen gilt. Standard 900 Sekunden.",
     "minHealthyNodesHint": "Anzahl der Knoten, die während der Aktualisierung eines Knotens online und gesund bleiben müssen. Standard 1. Ob der Cluster das Quorum behält, wird separat anhand der corosync-Stimmen und des QDevice geprüft.",
     "shutdownLocalVmsRollingHint": "VMs mit Festplatten auf lokalem Speicher können nicht migriert werden. Aktiviert werden sie vor der Aktualisierung sauber heruntergefahren; ProxCenter startet sie nicht erneut, nur die mit Beim Booten starten kommen mit dem Knoten zurück. Deaktiviert werden sie übersprungen, und ein nötiger Neustart des Knotens stoppt sie ohnehin.",
-    "waitCephHealthyHint": "Sobald ein Knoten zurück ist, wird bis zu 5 Minuten gewartet, bis Ceph HEALTH_OK meldet, bevor der nächste Knoten folgt, damit nie ein zweiter Knoten ausfällt, während sich der Cluster noch erholt. Eine Zeitüberschreitung erzeugt nur eine Warnung.",
+    "waitCephHealthyHint": "Sobald ein Knoten zurück ist, wird bis zu 5 Minuten gewartet, bis Ceph HEALTH_OK meldet, bevor der nächste Knoten folgt, damit nie ein zweiter Knoten ausfällt, während sich der Cluster noch erholt. Eine Zeitüberschreitung erzeugt nur eine Warnung. Unabhängig von dieser Einstellung wird ein Knoten nicht neu gestartet, solange Ceph ihn noch benötigt: Die Aktualisierung wartet bis zu 30 Minuten und wird dann angehalten.",
     "setCephNoout": "Ceph-noout-Flag während Wartung setzen",
     "abortOnFailure": "Bei Fehler abbrechen",
     "manualApprovalBetweenNodes": "Manuell approval between each node",

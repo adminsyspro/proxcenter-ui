@@ -10885,7 +10885,7 @@
     "rebootTimeoutHint": "Tras un reinicio, tiempo máximo de espera hasta que el nodo vuelva a ser accesible por SSH y por la API de Proxmox antes de considerarlo fallido. 900 segundos por defecto.",
     "minHealthyNodesHint": "Número de nodos que deben permanecer en línea y sanos mientras se actualiza uno. 1 por defecto. El mantenimiento del quórum se comprueba aparte, a partir de los votos de corosync y del QDevice.",
     "shutdownLocalVmsRollingHint": "Las VM con discos en almacenamiento local no pueden migrarse. Activado, se apagan limpiamente antes de la actualización; ProxCenter no las vuelve a arrancar, solo las marcadas Iniciar al arrancar vuelven con el nodo. Desactivado, se omiten y un reinicio del nodo, si hace falta, las detendrá de todos modos.",
-    "waitCephHealthyHint": "Cuando un nodo vuelve, espera hasta 5 minutos a que Ceph informe HEALTH_OK antes de pasar al siguiente, para no apagar nunca un segundo nodo mientras el clúster aún se recupera. Un tiempo de espera agotado solo registra una advertencia.",
+    "waitCephHealthyHint": "Cuando un nodo vuelve, espera hasta 5 minutos a que Ceph informe HEALTH_OK antes de pasar al siguiente, para no apagar nunca un segundo nodo mientras el clúster aún se recupera. Un tiempo de espera agotado solo registra una advertencia. Sea cual sea este ajuste, un nodo no se reinicia mientras Ceph aún lo necesite: la actualización espera hasta 30 minutos y luego se detiene.",
     "setCephNoout": "Establecer la flag Ceph noout durante el mantenimiento",
     "abortOnFailure": "Abortar en caso de fallo",
     "manualApprovalBetweenNodes": "Aprobación manual entre cada nodo",

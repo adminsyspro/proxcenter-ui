@@ -10879,7 +10879,7 @@
     "rebootTimeoutHint": "Après un redémarrage, durée maximale d'attente pour que le nœud soit de nouveau joignable en SSH et par l'API Proxmox avant de le considérer en échec. 900 secondes par défaut.",
     "minHealthyNodesHint": "Nombre de nœuds qui doivent rester en ligne et sains pendant la mise à jour d'un nœud. 1 par défaut. Le maintien du quorum est vérifié à part, à partir des voix corosync et du QDevice.",
     "shutdownLocalVmsRollingHint": "Les VM dont les disques sont sur un stockage local ne peuvent pas être migrées. Activé, elles sont arrêtées proprement avant la mise à jour ; ProxCenter ne les redémarre pas, seules celles marquées Démarrer au boot reviennent avec le nœud. Désactivé, elles sont ignorées et un redémarrage du nœud, s'il est nécessaire, les arrêtera de toute façon.",
-    "waitCephHealthyHint": "Une fois un nœud revenu, attend jusqu'à 5 minutes que Ceph annonce HEALTH_OK avant de passer au nœud suivant, pour ne jamais couper un second nœud pendant que le cluster se rétablit. Un dépassement ne produit qu'un avertissement.",
+    "waitCephHealthyHint": "Une fois un nœud revenu, attend jusqu'à 5 minutes que Ceph annonce HEALTH_OK avant de passer au nœud suivant, pour ne jamais couper un second nœud pendant que le cluster se rétablit. Un dépassement ne produit qu'un avertissement. Quel que soit ce réglage, un nœud n'est pas redémarré tant que Ceph a encore besoin de lui : la mise à jour attend jusqu'à 30 minutes, puis s'arrête.",
     "setCephNoout": "Définir le flag Ceph noout pendant la maintenance",
     "abortOnFailure": "Arrêter en cas d'erreur",
     "manualApprovalBetweenNodes": "Approbation manuelle entre chaque nœud",

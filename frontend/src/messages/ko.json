@@ -10885,7 +10885,7 @@
     "rebootTimeoutHint": "재부팅 후 노드가 SSH 와 Proxmox API 로 다시 연결될 때까지 기다리는 최대 시간이며, 초과하면 노드를 실패로 간주합니다. 기본값 900 초.",
     "minHealthyNodesHint": "한 노드를 업데이트하는 동안 온라인이고 정상 상태를 유지해야 하는 노드 수입니다. 기본값 1. 클러스터가 쿼럼을 유지하는지는 corosync 표와 QDevice를 기준으로 별도로 확인합니다.",
     "shutdownLocalVmsRollingHint": "디스크가 로컬 스토리지에 있는 VM 은 마이그레이션할 수 없습니다. 활성화하면 업데이트 전에 정상 종료하지만 ProxCenter 가 다시 시작하지는 않으며, 부팅 시 시작으로 표시된 VM 만 노드와 함께 돌아옵니다. 비활성화하면 건너뛰며, 노드 재부팅이 필요하면 어차피 중지됩니다.",
-    "waitCephHealthyHint": "노드가 돌아오면 다음 노드로 넘어가기 전에 Ceph 가 HEALTH_OK 를 보고할 때까지 최대 5 분 기다립니다. 클러스터가 복구 중일 때 두 번째 노드를 내리는 일을 막습니다. 시간 초과는 경고만 기록합니다.",
+    "waitCephHealthyHint": "노드가 돌아오면 다음 노드로 넘어가기 전에 Ceph 가 HEALTH_OK 를 보고할 때까지 최대 5 분 기다립니다. 클러스터가 복구 중일 때 두 번째 노드를 내리는 일을 막습니다. 시간 초과는 경고만 기록합니다. 이 설정과 관계없이 Ceph 에 아직 필요한 노드는 재부팅하지 않습니다. 업데이트는 최대 30 분 기다린 후 중단됩니다.",
     "setCephNoout": "유지 보수 중 Ceph noout 플래그 설정",
     "abortOnFailure": "실패 시 중단",
     "manualApprovalBetweenNodes": "각 노드 사이 수동 승인",

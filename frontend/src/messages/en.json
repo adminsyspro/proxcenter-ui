@@ -10885,7 +10885,7 @@
     "rebootTimeoutHint": "After a reboot, maximum time to wait for the node to be reachable again over SSH and the Proxmox API before the node is considered failed. Default 900 seconds.",
     "minHealthyNodesHint": "Number of nodes that must stay online and healthy while one node is being updated. Default 1. Whether the cluster keeps quorum is checked separately, from the corosync votes and the QDevice.",
     "shutdownLocalVmsRollingHint": "VMs whose disks live on local storage cannot be migrated. When enabled they are shut down cleanly before the update; ProxCenter does not start them again, only those flagged Start at boot come back with the node. When disabled they are skipped and a node reboot, if needed, will stop them anyway.",
-    "waitCephHealthyHint": "Once a node is back, waits up to 5 minutes for Ceph to report HEALTH_OK before moving to the next node, so a second node is never taken down while the cluster is still recovering. A timeout only logs a warning.",
+    "waitCephHealthyHint": "Once a node is back, waits up to 5 minutes for Ceph to report HEALTH_OK before moving to the next node, so a second node is never taken down while the cluster is still recovering. A timeout only logs a warning. Whatever this setting, a node is not rebooted while Ceph still needs it: the run waits up to 30 minutes, then stops.",
     "setCephNoout": "Set Ceph noout flag during maintenance",
     "abortOnFailure": "Abort on failure",
     "manualApprovalBetweenNodes": "Manual approval between each node",

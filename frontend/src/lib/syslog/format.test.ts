@@ -504,6 +504,17 @@ describe('redaction before leaving the box', () => {
     }
   })
 
+  // A Vault AppRole secret_id is a password whose name ends in "id": it logs in
+  // with the role_id (roadmap#311 security review).
+  it('isSensitiveKey masks a secret id despite its id suffix', () => {
+    for (const k of ['secret_id', 'secretId', 'SECRET-ID', 'PROXCENTER_KEK_VAULT_SECRET_ID']) {
+      expect(isSensitiveKey(k), k).toBe(true)
+    }
+    for (const k of ['secretName', 'token_id', 'roleId', 'clientId']) {
+      expect(isSensitiveKey(k), k).toBe(false)
+    }
+  })
+
   it('redacts inside the rendered details of every dialect', () => {
     const e = evt({ details: { sshPassEnc: 'blob', host: 'h' } })
     for (const format of ['rfc5424', 'rfc3164', 'cef'] as const) {

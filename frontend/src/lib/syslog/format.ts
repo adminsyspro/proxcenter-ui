@@ -103,8 +103,11 @@ export const REDACTED = '[redacted]'
  */
 const DOCUMENT_KEY = /^(yaml|manifest|values|values_?yaml|values_?content)$/i
 
+/** A secret whose name ends in "id": a Vault AppRole secret_id logs in with the role_id. */
+const SECRET_ID_KEY = /secret[_-]?id$/i
+
 export function isSensitiveKey(key: string): boolean {
-  if (DOCUMENT_KEY.test(key)) return true
+  if (DOCUMENT_KEY.test(key) || SECRET_ID_KEY.test(key)) return true
   if (HARMLESS_KEY_NAME.test(key)) return false
   return (SENSITIVE_KEY.test(key) || KEYRING_KEY.test(key)) && !HARMLESS_SUFFIX.test(key)
 }

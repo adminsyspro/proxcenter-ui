@@ -82,6 +82,18 @@ describe('withAudit, the row it writes', () => {
     expect(JSON.stringify(row)).not.toContain('hunter2')
   })
 
+  // A body whose credentials no key name reveals (a KMS login: role_id with
+  // its secret) never lands in the row, whatever the outcome.
+  it('keeps no request body when the spec says so', async () => {
+    const res = await withAudit({ ...SPEC, omitRequestBody: true }, ok({ error: 'x' }, 409))(jsonRequest('PUT', { settings: { ROLE_ID: 'r-1', OTHER: 'v' } }), ctx({}))
+
+    expect(res.status).toBe(409)
+    const row = entry()
+    expect(row.status).toBe('failure')
+    expect(row.details.request).toBeUndefined()
+    expect(JSON.stringify(row)).not.toContain('r-1')
+  })
+
   it('derives the action from the method and lets the spec override it', async () => {
     await withAudit(SPEC, ok())(jsonRequest('PUT', {}), ctx({}))
     await withAudit(SPEC, ok())(jsonRequest('PATCH', {}), ctx({}))

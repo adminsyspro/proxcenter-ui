@@ -60,4 +60,5 @@ async function handlePut(req: Request) {
 }
 
 // setKekFromCard writes the audit row itself (from, to); withAudit covers a failure.
-export const PUT = withAudit({ category: 'security', action: 'encryption.set_kek', resourceType: 'encryption_key' }, handlePut)
+// The body is a KMS login (a Vault role_id with its secret_id): never in the audit.
+export const PUT = withAudit({ category: 'security', action: 'encryption.set_kek', resourceType: 'encryption_key', omitRequestBody: true }, handlePut)

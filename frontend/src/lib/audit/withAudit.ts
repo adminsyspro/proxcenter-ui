@@ -32,6 +32,11 @@ export interface AuditRouteSpec {
   resourceBodyField?: string
   /** JSON body field holding a human name (e.g. 'name'). */
   resourceNameBodyField?: string
+  /**
+   * Keep no request body in the row: for a body whose credentials no key name
+   * reveals (a KMS login, a Vault role_id with its secret_id).
+   */
+  omitRequestBody?: boolean
 }
 
 // Loose on purpose: routes take NextRequest, a required ctx, and a few return synchronously.
@@ -73,7 +78,7 @@ export function withAudit<H extends RouteHandler>(spec: AuditRouteSpec, handler:
         req,
         spec,
         params: await resolveParams(ctx),
-        body: await captureJsonBody(req),
+        body: spec.omitRequestBody ? undefined : await captureJsonBody(req),
       }
 
       let res: Response

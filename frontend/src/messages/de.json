@@ -662,7 +662,8 @@
       "services": "Anwendungsdienste, Knoten für Knoten",
       "legacy": "Schließen des bisherigen Zugangs",
       "etcd": "etcd, Knoten für Knoten",
-      "haproxy": "HAProxy, Knoten für Knoten"
+      "haproxy": "HAProxy, Knoten für Knoten",
+      "keySettings": "Einstellungen des Hauptschlüssels, Knoten für Knoten"
     },
     "imageUpdate": {
       "banner": "Für diesen Cluster sind neuere etcd- und HAProxy-Images verfügbar (etcd {etcd}, HAProxy {haproxy}).",
@@ -687,7 +688,13 @@
       "orderAddress": "Ein Knoten nach dem anderen",
       "outageAddress": "Keine, offene Sitzungen bleiben bestehen",
       "proxyLabel": "HTTP-Reverse-Proxy",
-      "proxy": "Leitet einer auf einem anderen Rechner an diese Ports weiter, danach „Vertrauenswürdige Reverse-Proxys“ auf 2 setzen"
+      "proxy": "Leitet einer auf einem anderen Rechner an diese Ports weiter, danach „Vertrauenswürdige Reverse-Proxys“ auf 2 setzen",
+      "bannerKeys": "Die Compose-Dateien der Knoten lesen kek.env noch nicht: Ein in kek.env eingestellter Hauptschlüssel oder eine Schlüsseldatei würde dort ignoriert.",
+      "applyKeys": "Compose-Datei aktualisieren",
+      "orderKeys": "Ein Knoten nach dem anderen",
+      "outageKeys": "Keine, nur die Compose-Datei ändert sich",
+      "keysLabel": "Hauptschlüssel",
+      "keys": "Frontend und Orchestrator lesen kek.env bei ihrem nächsten Neustart"
     }
   },
   "user": {
@@ -5528,7 +5535,8 @@
       "platform_status": "Plattformstatus",
       "backup_restore_drills": "Wiederherstellungstests für Backups",
       "gpu_management": "GPU-Verwaltung",
-      "showback": "vDC-Showback"
+      "showback": "vDC-Showback",
+      "key_management": "Externes KMS (Hauptschlüssel)"
     },
     "categoryLabels": {
       "infrastructure": "Infrastruktur",
@@ -6258,7 +6266,117 @@
       "samplingRate": "Stichprobenrate (1 Paket von N)",
       "samplingLoad": "Last auf den Nodes"
     },
-    "sshInfoPbs": "Über SSH kann ProxCenter die Updates dieses Backup-Servers installieren und ihn bei Bedarf neu starten, was die API von Proxmox Backup Server nicht erlaubt."
+    "sshInfoPbs": "Über SSH kann ProxCenter die Updates dieses Backup-Servers installieren und ihn bei Bedarf neu starten, was die API von Proxmox Backup Server nicht erlaubt.",
+    "encryption": {
+      "title": "Verschlüsselung gespeicherter Geheimnisse",
+      "desc": "Die Schlüssel, die die von ProxCenter gespeicherten Zugangsdaten versiegeln: Datenschlüssel in der Datenbank, umhüllt von einem Hauptschlüssel außerhalb der Datenbank.",
+      "provider": "Hauptschlüssel",
+      "providerHint": "In der Konfiguration der Installation festgelegt (kek.env, standardmäßig APP_SECRET). Ein KMS lässt sich auch hier mit dem Stift festlegen; die Schlüsseldatei bleibt in kek.env.",
+      "activeKey": "Aktiver Datenschlüssel",
+      "activeKeySince": "seit {date}",
+      "noActiveKey": "Noch keiner: Warten, bis jeder Prozess den neuen Schlüssel hält",
+      "pendingKey": "Neuer Schlüssel {kid} wartet, bis jeder Prozess ihn hält",
+      "retiringKey": "Vorheriger Schlüssel {kid} wird stillgelegt, sobald nichts mehr unter ihm liegt",
+      "secrets": "Gespeicherte Geheimnisse",
+      "toMove": "{count, plural, one {# gespeichertes Geheimnis zum aktiven Schlüssel zu verschieben} other {# gespeicherte Geheimnisse zum aktiven Schlüssel zu verschieben}}",
+      "allMoved": "Alle gespeicherten Geheimnisse liegen unter dem aktiven Schlüssel",
+      "unreadable": "{count, plural, one {# gespeicherter Wert kann von keinem Schlüssel dieser Installation geöffnet werden} other {# gespeicherte Werte können von keinem Schlüssel dieser Installation geöffnet werden}}",
+      "processes": "Prozesse mit den Schlüsseln",
+      "processesHint": "Die in den letzten zwei Minuten gesehenen Frontends und Orchestratoren. Ein neuer Datenschlüssel wird verwendet, sobald jeder von ihnen ihn hält.",
+      "recoveryKey": "Wiederherstellungsschlüssel",
+      "recoverySet": "Erstellt",
+      "recoveryMissing": "Nicht erstellt",
+      "rotate": "Datenschlüssel rotieren",
+      "rotateTitle": "Datenschlüssel rotieren?",
+      "rotateBody": "Ein neuer Datenschlüssel wird erstellt. Er versiegelt neue Geheimnisse, sobald jeder laufende Prozess ihn hält; die gespeicherten Geheimnisse wechseln danach im Hintergrund zu ihm, und der alte Schlüssel wird stillgelegt, sobald nichts mehr unter ihm liegt. Nichts hält in der Zwischenzeit an.",
+      "rotateConfirm": "Rotieren",
+      "cancel": "Abbrechen",
+      "rotateStarted": "Rotation gestartet: Der neue Schlüssel wird innerhalb einer Minute aktiv",
+      "recoveryCreate": "Wiederherstellungsschlüssel erstellen",
+      "recoveryTitle": "Wiederherstellungsschlüssel",
+      "recoveryBody": "Bewahren Sie diesen Schlüssel sicher außerhalb von ProxCenter auf. Er wird nur jetzt angezeigt: Mit ihm stellt ein Administrator alle gespeicherten Schlüssel nach dem Verlust des Hauptschlüssels oder des KMS wieder her.",
+      "recoveryCopy": "Kopieren",
+      "recoveryCopied": "Kopiert",
+      "recoveryDownload": "Herunterladen",
+      "recoverySaved": "Ich habe ihn gespeichert",
+      "providers": {
+        "appsecret": "Aus APP_SECRET abgeleitet",
+        "file": "Schlüsseldatei",
+        "vault": "Vault / OpenBao",
+        "ovh": "OVHcloud KMS",
+        "scaleway": "Scaleway Key Manager"
+      },
+      "errors": {
+        "rotation_in_progress": "Eine Rotation läuft noch: Der neue Schlüssel wartet auf jeden Prozess, oder der vorherige ist noch nicht stillgelegt.",
+        "recovery_key_exists": "Ein Wiederherstellungsschlüssel existiert bereits.",
+        "generic": "Die Anfrage ist fehlgeschlagen. Siehe das Serverprotokoll."
+      },
+      "rewrapBlocked": "Die Schlüssel bleiben unter dem bisherigen Hauptschlüssel, bis ein Wiederherstellungsschlüssel existiert: Erstellen Sie einen, um sie unter das KMS zu verschieben.",
+      "rewrapBlockedLicense": "Die Schlüssel bleiben unter dem bisherigen Hauptschlüssel: Ein externes KMS erfordert eine Enterprise-Lizenz.",
+      "recoveryReplace": "Wiederherstellungsschlüssel ersetzen",
+      "recoveryReplaceTitle": "Wiederherstellungsschlüssel ersetzen?",
+      "recoveryReplaceBody": "Ein neuer Wiederherstellungsschlüssel wird erstellt, und der aktuelle funktioniert sofort nicht mehr. Bewahren Sie den neuen sicher außerhalb von ProxCenter auf.",
+      "recoveryReplaceConfirm": "Ersetzen",
+      "providerHintSettings": "In ProxCenter festgelegt: hat Vorrang vor der Konfiguration der Installation (kek.env).",
+      "sourceSettings": "In ProxCenter festgelegt",
+      "sourceConfig": "Konfiguration der Installation",
+      "kekChange": "Hauptschlüssel ändern",
+      "kekChangeBusy": "Ein Wechsel des Hauptschlüssels läuft",
+      "kekMoving": "{count, plural, one {# Schlüssel unter den neuen Hauptschlüssel zu verschieben} other {# Schlüssel unter den neuen Hauptschlüssel zu verschieben}}",
+      "kekSaved": "Hauptschlüssel gespeichert: die Schlüssel wechseln innerhalb einer Minute darunter",
+      "kekUpdated": "Einstellungen des Hauptschlüssels aktualisiert",
+      "kek": {
+        "kmsEnterprise": "Externe KMS (Vault/OpenBao, OVHcloud, Scaleway) erfordern eine Enterprise-Lizenz. Der Hauptschlüssel aus der Konfiguration der Installation bleibt verfügbar, mit Rotation und Wiederherstellungsschlüssel.",
+        "title": "Hauptschlüssel",
+        "provider": "Anbieter",
+        "kinds": {
+          "config": "Konfiguration der Installation (kek.env, standardmäßig APP_SECRET)",
+          "vault": "Vault / OpenBao (Transit-Engine)",
+          "ovh": "OVHcloud KMS",
+          "scaleway": "Scaleway Key Manager"
+        },
+        "configBody": "Die Schlüssel wechseln zurück unter den Hauptschlüssel der Installationskonfiguration: standardmäßig APP_SECRET oder die in kek.env angegebene Schlüsseldatei.",
+        "help": {
+          "vault": "Ein Transit-Schlüssel und eine AppRole-Identität, die damit ver- und entschlüsseln darf.",
+          "ovh": "Ein AES-256-Dienstschlüssel (ver- und entschlüsseln) einer OKMS-Domäne und das persönliche Zugriffstoken eines berechtigten Benutzers.",
+          "scaleway": "Ein Key-Manager-Schlüssel und ein API-Schlüssel, der damit ver- und entschlüsseln darf."
+        },
+        "fields": {
+          "vaultAddr": "Serveradresse",
+          "vaultKey": "Name des Transit-Schlüssels",
+          "vaultMount": "Transit-Mountpfad",
+          "vaultNamespace": "Namespace",
+          "vaultRoleId": "AppRole-Role-ID",
+          "vaultSecretId": "AppRole-Secret-ID",
+          "vaultCa": "Zertifikat der Zertifizierungsstelle (PEM)",
+          "ovhEndpoint": "Endpunkt der REST-API",
+          "ovhOkmsId": "ID der OKMS-Domäne",
+          "ovhKeyId": "ID des Dienstschlüssels",
+          "ovhToken": "Persönliches Zugriffstoken",
+          "scalewayRegion": "Region",
+          "scalewayKeyId": "Schlüssel-ID",
+          "scalewaySecretKey": "Geheimer API-Schlüssel"
+        },
+        "keptSecret": "Unverändert (leer lassen, um den aktuellen zu behalten)",
+        "createRecovery": "Wiederherstellungsschlüssel erstellen",
+        "recoveryFirst": "Bevor ein KMS den Hauptschlüssel hält, ist ein Wiederherstellungsschlüssel nötig: ohne ihn würde der Verlust des KMS-Zugangs alle Geheimnisse kosten.",
+        "fieldRequired": "Das Feld „{label}“ ist erforderlich.",
+        "fieldInvalid": "Das Feld „{label}“ ist ungültig.",
+        "errors": {
+          "invalid_settings": "Einstellung abgelehnt: {detail}",
+          "kek_test_failed": "Der Hauptschlüssel hat den Testschlüssel nicht zurückgegeben: {detail}. Adresse, Schlüssel-ID und Zugriffsrechte prüfen.",
+          "recovery_key_required": "Erstellen Sie zuerst einen Wiederherstellungsschlüssel.",
+          "kek_change_in_progress": "Ein Wechsel des Hauptschlüssels läuft noch: warten Sie, bis alle Schlüssel verschoben sind.",
+          "generic": "Die Anfrage ist fehlgeschlagen. Siehe Serverprotokoll."
+        },
+        "cancel": "Abbrechen",
+        "save": "Testen und speichern",
+        "testing": "Test läuft…",
+        "hints": {
+          "vaultCa": "Nur wenn das Serverzertifikat nicht von einer öffentlichen Stelle signiert ist."
+        }
+      }
+    }
   },
   "green": {
     "score": {
@@ -21706,5 +21824,24 @@
     "lockTooltipAuthority": "Zertifikat geprüft: Zertifizierungsstelle des Clusters",
     "lockTooltipCertificate": "Zertifikat geprüft: genau dieses Zertifikat",
     "lockTooltipSystem": "Zertifikat mit den Zertifizierungsstellen des Systems geprüft"
+  },
+  "keyUnavailable": {
+    "title": "Verschlüsselungsschlüssel nicht verfügbar",
+    "body": "ProxCenter kann die Schlüssel, die seine gespeicherten Zugangsdaten schützen, nicht laden. Ein Administrator prüft die Einstellungen des Hauptschlüssels und das Dienstprotokoll. Ist dieser Schlüssel verloren, stellen Sie die gespeicherten Schlüssel mit dem Wiederherstellungsschlüssel wieder her.",
+    "retry": "Erneut versuchen",
+    "recover": "Mit dem Wiederherstellungsschlüssel wiederherstellen",
+    "recoverField": "Wiederherstellungsschlüssel",
+    "recoverConfirm": "Wiederherstellen",
+    "recovered": "Die Schlüssel liegen wieder unter dem konfigurierten Schlüsselverschlüsselungsschlüssel. Dieser Server antwortet wieder, die anderen innerhalb einer Minute. Der Browser kann erneut eine Zertifikatswarnung zeigen: ProxCenter liefert wieder sein eigenes Zertifikat aus.",
+    "recoveredTitle": "Verschlüsselungsschlüssel wiederhergestellt",
+    "open": "ProxCenter öffnen",
+    "opening": "ProxCenter öffnet sich, sobald seine virtuelle IP antwortet.",
+    "signIn": "Melden Sie sich als Super-Administrator an, um den Wiederherstellungsschlüssel zu verwenden.",
+    "signInLink": "Anmelden",
+    "invalid": "Dieser Wiederherstellungsschlüssel öffnet keinen der gespeicherten Schlüssel.",
+    "failed": "Die Wiederherstellung ist fehlgeschlagen. Siehe das Serverprotokoll.",
+    "recoveredPending": "Die Schlüssel liegen jetzt unter dem konfigurierten Hauptschlüssel, aber dieser Server kann sie noch nicht laden: Prüfen Sie seine Hauptschlüssel-Einstellungen und das Dienstprotokoll.",
+    "tooMany": "Zu viele Versuche. Warten Sie eine Minute und versuchen Sie es dann erneut.",
+    "kekReset": "Das in ProxCenter festgelegte KMS antwortete nicht mehr: die Schlüssel sind wieder unter dem Hauptschlüssel der Installationskonfiguration. Sie können unter Einstellungen > HTTPS erneut ein KMS festlegen."
   }
 }

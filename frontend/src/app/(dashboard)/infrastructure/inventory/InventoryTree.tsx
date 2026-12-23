@@ -507,10 +507,10 @@ export default function InventoryTree({ selected, onSelect, onRefreshRef, onPool
   const [poolMembersDialog, setPoolMembersDialog] = useState<PoolMembersState>(null)
   const [poolMenu, setPoolMenu] = useState<{ anchor?: HTMLElement; mouseX?: number; mouseY?: number; path: string; count?: number } | null>(null)
   // Kubernetes is the ProxCenter Kubernetes add-on: without it the section
-  // stays (it opens on the add-on upsell) and reads nothing, super-admins
-  // included (the API answers 403 there too).
-  const { hasFeature, loading: licenseLoading } = useLicense()
-  const k8sAccess = k8sSectionAccess({ licensed: hasFeature(Features.KUBERNETES), licenseLoading, canView: isAdmin || hasPermission('k8s.view') })
+  // stays in Enterprise (it opens on the add-on upsell) and reads nothing,
+  // super-admins included (the API answers 403 there too); hidden in Community.
+  const { hasFeature, isEnterprise, isLicensed, loading: licenseLoading } = useLicense()
+  const k8sAccess = k8sSectionAccess({ licensed: hasFeature(Features.KUBERNETES), licenseLoading, canView: isAdmin || hasPermission('k8s.view'), enterprise: isEnterprise && isLicensed })
   const canSeeK8s = k8sAccess.readClusters
   // Tenants other than the provider get the cloud-style abstraction —
   // shared storages on a multi-tenant cluster would leak other tenants'

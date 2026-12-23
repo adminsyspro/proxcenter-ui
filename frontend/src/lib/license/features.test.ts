@@ -132,6 +132,17 @@ describe('registry and edition mapping invariants', () => {
   })
 })
 
+describe('External KMS (roadmap#311)', () => {
+  it('grants the choice of an external KMS to both enterprise tiers and not to community', () => {
+    const enterprise = { licensed: true, edition: 'enterprise' }
+    expect(Features.KEY_MANAGEMENT).toBe('key_management')
+    expect(EDITION_FEATURES.enterprise).toContain('key_management')
+    expect(EDITION_FEATURES.enterprise_plus).toContain('key_management')
+    expect(effectiveHasFeature({ licensed: true, edition: 'community' }, 'key_management')).toBe(false)
+    expect(effectiveHasFeature(enterprise, 'key_management')).toBe(true)
+  })
+})
+
 describe('Kubernetes add-on (licensed per node)', () => {
   it('kubernetes belongs to NO edition feature list', () => {
     for (const list of Object.values(EDITION_FEATURES)) expect(list).not.toContain('kubernetes')

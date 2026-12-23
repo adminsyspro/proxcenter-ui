@@ -662,7 +662,8 @@
       "services": "애플리케이션 서비스, 노드별 순차 진행",
       "legacy": "기존 액세스 종료",
       "etcd": "etcd, 노드별 순차 진행",
-      "haproxy": "HAProxy, 노드별 순차 진행"
+      "haproxy": "HAProxy, 노드별 순차 진행",
+      "keySettings": "마스터 키 설정, 노드별"
     },
     "imageUpdate": {
       "banner": "이 클러스터에 더 새로운 etcd 및 HAProxy 이미지를 사용할 수 있습니다(etcd {etcd}, HAProxy {haproxy}).",
@@ -687,7 +688,13 @@
       "orderAddress": "노드를 하나씩",
       "outageAddress": "없음, 열린 세션은 유지됨",
       "proxyLabel": "HTTP 리버스 프록시",
-      "proxy": "다른 서버의 리버스 프록시가 이 포트로 전달하는 경우, 이후 '신뢰할 리버스 프록시 수'를 2로 설정하세요"
+      "proxy": "다른 서버의 리버스 프록시가 이 포트로 전달하는 경우, 이후 '신뢰할 리버스 프록시 수'를 2로 설정하세요",
+      "bannerKeys": "노드의 compose 파일이 아직 kek.env를 읽지 않습니다. kek.env에 설정한 마스터 키나 키 파일은 무시됩니다.",
+      "applyKeys": "compose 파일 업데이트",
+      "orderKeys": "한 번에 한 노드씩",
+      "outageKeys": "없음, compose 파일만 변경됩니다",
+      "keysLabel": "마스터 키",
+      "keys": "프론트엔드와 오케스트레이터는 다음 재시작 때 kek.env를 읽습니다"
     }
   },
   "user": {
@@ -5528,7 +5535,8 @@
       "platform_status": "플랫폼 상태",
       "backup_restore_drills": "백업 복원 훈련",
       "gpu_management": "GPU 관리",
-      "showback": "vDC 쇼백"
+      "showback": "vDC 쇼백",
+      "key_management": "외부 KMS (마스터 키)"
     },
     "categoryLabels": {
       "infrastructure": "인프라",
@@ -6258,7 +6266,117 @@
       "samplingRate": "샘플링 비율 (N개 중 1개 패킷)",
       "samplingLoad": "노드 부하"
     },
-    "sshInfoPbs": "SSH 액세스를 통해 ProxCenter가 이 백업 서버의 업데이트를 설치하고 필요하면 재부팅할 수 있습니다. Proxmox Backup Server API로는 할 수 없는 작업입니다."
+    "sshInfoPbs": "SSH 액세스를 통해 ProxCenter가 이 백업 서버의 업데이트를 설치하고 필요하면 재부팅할 수 있습니다. Proxmox Backup Server API로는 할 수 없는 작업입니다.",
+    "encryption": {
+      "title": "저장된 비밀의 암호화",
+      "desc": "ProxCenter가 저장하는 자격 증명을 봉인하는 키: 데이터베이스의 데이터 키와, 데이터베이스 밖에 보관된 키 암호화 키로 감싼 것입니다.",
+      "provider": "키 암호화 키",
+      "providerHint": "설치 구성(kek.env, 기본값 APP_SECRET)에서 설정됩니다. KMS는 연필 아이콘으로 여기서도 설정할 수 있으며, 키 파일은 kek.env에 유지됩니다.",
+      "activeKey": "활성 데이터 키",
+      "activeKeySince": "{date}부터",
+      "noActiveKey": "아직 없음: 모든 프로세스가 새 키를 가질 때까지 대기 중",
+      "pendingKey": "새 키 {kid}: 모든 프로세스가 보유할 때까지 대기 중",
+      "retiringKey": "이전 키 {kid}: 남은 항목이 없으면 폐기됩니다",
+      "secrets": "저장된 비밀",
+      "toMove": "{count, plural, other {활성 키로 옮길 저장된 비밀 #개}}",
+      "allMoved": "저장된 모든 비밀이 활성 키 아래에 있습니다",
+      "unreadable": "{count, plural, other {이 설치의 어떤 키로도 열 수 없는 저장된 값 #개}}",
+      "processes": "키를 가진 프로세스",
+      "processesHint": "최근 2분 동안 확인된 프런트엔드와 오케스트레이터입니다. 새 데이터 키는 이들 모두가 가진 뒤에 사용됩니다.",
+      "recoveryKey": "복구 키",
+      "recoverySet": "생성됨",
+      "recoveryMissing": "생성되지 않음",
+      "rotate": "데이터 키 교체",
+      "rotateTitle": "데이터 키를 교체할까요?",
+      "rotateBody": "새 데이터 키가 만들어집니다. 실행 중인 모든 프로세스가 이 키를 가지면 새 비밀을 봉인하고, 저장된 비밀은 백그라운드에서 이 키로 옮겨지며, 이전 키는 더 이상 쓰이지 않을 때 폐기됩니다. 그동안 중단되는 것은 없습니다.",
+      "rotateConfirm": "교체",
+      "cancel": "취소",
+      "rotateStarted": "교체 시작: 새 키가 1분 안에 활성화됩니다",
+      "recoveryCreate": "복구 키 만들기",
+      "recoveryTitle": "복구 키",
+      "recoveryBody": "이 키를 ProxCenter 밖의 안전한 곳에 보관하세요. 지금만 표시됩니다. 키 암호화 키나 KMS를 잃은 뒤 관리자가 이 키로 저장된 모든 키를 되살립니다.",
+      "recoveryCopy": "복사",
+      "recoveryCopied": "복사됨",
+      "recoveryDownload": "다운로드",
+      "recoverySaved": "저장했습니다",
+      "providers": {
+        "appsecret": "APP_SECRET에서 파생",
+        "file": "키 파일",
+        "vault": "Vault / OpenBao",
+        "ovh": "OVHcloud KMS",
+        "scaleway": "Scaleway Key Manager"
+      },
+      "errors": {
+        "rotation_in_progress": "회전이 아직 진행 중입니다: 새 키가 모든 프로세스를 기다리거나 이전 키가 아직 폐기되지 않았습니다.",
+        "recovery_key_exists": "복구 키가 이미 있습니다.",
+        "generic": "요청이 실패했습니다. 서버 로그를 확인하세요."
+      },
+      "rewrapBlocked": "복구 키가 생길 때까지 키는 이전 키 암호화 키 아래에 남습니다. KMS 아래로 옮기려면 복구 키를 만드세요.",
+      "rewrapBlockedLicense": "키는 이전 키 암호화 키 아래에 남습니다. 외부 KMS는 Enterprise 라이선스가 필요합니다.",
+      "recoveryReplace": "복구 키 교체",
+      "recoveryReplaceTitle": "복구 키를 교체할까요?",
+      "recoveryReplaceBody": "새 복구 키가 만들어지고 현재 키는 즉시 쓸 수 없게 됩니다. 새 키를 ProxCenter 밖의 안전한 곳에 보관하세요.",
+      "recoveryReplaceConfirm": "교체",
+      "providerHintSettings": "ProxCenter에서 설정됨: 설치 구성(kek.env)보다 우선합니다.",
+      "sourceSettings": "ProxCenter에서 설정됨",
+      "sourceConfig": "설치 구성",
+      "kekChange": "마스터 키 변경",
+      "kekChangeBusy": "마스터 키 변경이 진행 중입니다",
+      "kekMoving": "{count, plural, other {새 마스터 키로 옮길 키 #개}}",
+      "kekSaved": "마스터 키가 저장되었습니다: 1분 안에 키가 그 아래로 옮겨집니다",
+      "kekUpdated": "마스터 키 설정이 업데이트되었습니다",
+      "kek": {
+        "kmsEnterprise": "외부 KMS(Vault/OpenBao, OVHcloud, Scaleway)는 Enterprise 라이선스가 필요합니다. 설치 구성의 마스터 키는 순환 및 복구 키와 함께 계속 사용할 수 있습니다.",
+        "title": "마스터 키",
+        "provider": "공급자",
+        "kinds": {
+          "config": "설치 구성 (kek.env, 기본값 APP_SECRET)",
+          "vault": "Vault / OpenBao (Transit 엔진)",
+          "ovh": "OVHcloud KMS",
+          "scaleway": "Scaleway Key Manager"
+        },
+        "configBody": "키가 설치 구성의 마스터 키 아래로 돌아갑니다: 기본값은 APP_SECRET이며, kek.env에 지정된 키 파일일 수도 있습니다.",
+        "help": {
+          "vault": "Transit 키와 이 키로 암호화·복호화할 수 있는 AppRole ID.",
+          "ovh": "OKMS 도메인의 AES 256 서비스 키(암호화·복호화)와 이를 사용할 수 있는 사용자의 개인 액세스 토큰.",
+          "scaleway": "Key Manager 키와 이 키로 암호화·복호화할 수 있는 API 키."
+        },
+        "fields": {
+          "vaultAddr": "서버 주소",
+          "vaultKey": "Transit 키 이름",
+          "vaultMount": "Transit 마운트 경로",
+          "vaultNamespace": "네임스페이스",
+          "vaultRoleId": "AppRole Role ID",
+          "vaultSecretId": "AppRole Secret ID",
+          "vaultCa": "인증 기관 인증서 (PEM)",
+          "ovhEndpoint": "REST API 엔드포인트",
+          "ovhOkmsId": "OKMS 도메인 ID",
+          "ovhKeyId": "서비스 키 ID",
+          "ovhToken": "개인 액세스 토큰",
+          "scalewayRegion": "리전",
+          "scalewayKeyId": "키 ID",
+          "scalewaySecretKey": "API 비밀 키"
+        },
+        "keptSecret": "변경 없음 (현재 값을 유지하려면 비워 두세요)",
+        "createRecovery": "복구 키 만들기",
+        "recoveryFirst": "마스터 키를 KMS에 맡기기 전에 복구 키가 필요합니다: 없으면 KMS 접근을 잃을 때 모든 비밀을 잃게 됩니다.",
+        "fieldRequired": "\"{label}\" 항목은 필수입니다.",
+        "fieldInvalid": "\"{label}\" 항목이 올바르지 않습니다.",
+        "errors": {
+          "invalid_settings": "설정이 거부되었습니다: {detail}",
+          "kek_test_failed": "마스터 키가 테스트 키를 돌려주지 않았습니다: {detail}. 주소, 키 ID, 접근 권한을 확인하세요.",
+          "recovery_key_required": "먼저 복구 키를 만드세요.",
+          "kek_change_in_progress": "마스터 키 변경이 아직 진행 중입니다: 모든 키가 옮겨질 때까지 기다리세요.",
+          "generic": "요청이 실패했습니다. 서버 로그를 확인하세요."
+        },
+        "cancel": "취소",
+        "save": "테스트 후 저장",
+        "testing": "테스트 중…",
+        "hints": {
+          "vaultCa": "서버 인증서가 공인 기관에서 서명되지 않은 경우에만 필요합니다."
+        }
+      }
+    }
   },
   "green": {
     "score": {
@@ -21706,5 +21824,24 @@
     "lockTooltipAuthority": "인증서 검증됨: 클러스터 인증 기관",
     "lockTooltipCertificate": "인증서 검증됨: 정확한 인증서",
     "lockTooltipSystem": "시스템 인증 기관으로 인증서 검증됨"
+  },
+  "keyUnavailable": {
+    "title": "암호화 키를 사용할 수 없음",
+    "body": "ProxCenter가 저장된 자격 증명을 보호하는 키를 불러올 수 없습니다. 관리자가 키 암호화 키 설정과 서비스 로그를 확인합니다. 그 키를 잃었다면 복구 키로 저장된 키를 복구하세요.",
+    "retry": "다시 시도",
+    "recover": "복구 키로 복구",
+    "recoverField": "복구 키",
+    "recoverConfirm": "복구",
+    "recovered": "키가 다시 구성된 키 암호화 키 아래에 있습니다. 이 서버는 다시 응답하며, 다른 서버는 1분 안에 따라옵니다. 브라우저에 인증서 경고가 다시 표시될 수 있습니다. ProxCenter가 다시 자체 인증서를 제공하기 때문입니다.",
+    "recoveredTitle": "암호화 키를 복구했습니다",
+    "open": "ProxCenter 열기",
+    "opening": "가상 IP가 응답하는 즉시 ProxCenter가 열립니다.",
+    "signIn": "복구 키를 사용하려면 최고 관리자로 로그인하세요.",
+    "signInLink": "로그인",
+    "invalid": "이 복구 키로는 저장된 키를 하나도 열 수 없습니다.",
+    "failed": "복구에 실패했습니다. 서버 로그를 확인하세요.",
+    "recoveredPending": "키가 구성된 키 암호화 키 아래로 옮겨졌지만 이 서버는 아직 키를 불러올 수 없습니다. 이 서버의 키 암호화 키 설정과 서비스 로그를 확인하세요.",
+    "tooMany": "시도가 너무 많습니다. 1분 후에 다시 시도하세요.",
+    "kekReset": "ProxCenter에서 설정한 KMS가 더 이상 응답하지 않았습니다: 키가 설치 구성의 마스터 키 아래로 돌아왔습니다. 설정 > HTTPS에서 KMS를 다시 설정할 수 있습니다."
   }
 }

@@ -11,7 +11,7 @@ const { useLicenseMock } = vi.hoisted(() => ({ useLicenseMock: vi.fn() }))
 
 vi.mock('@/contexts/LicenseContext', () => ({
   useLicense: () => useLicenseMock(),
-  Features: { VMWARE_MIGRATION: 'vmware_migration' },
+  Features: { VMWARE_MIGRATION: 'vmware_migration', CEPH_REPLICATION: 'ceph_replication' },
 }))
 vi.mock('@/contexts/TenantContext', () => ({
   useTenant: () => ({ isProvider: true, currentTenant: { id: 'default' }, tenants: [] }),
@@ -19,7 +19,7 @@ vi.mock('@/contexts/TenantContext', () => ({
 
 import ConnectionDialog from './ConnectionDialog'
 
-const licensed = (on: boolean) => useLicenseMock.mockReturnValue({ hasFeature: (id: string) => on && id === 'vmware_migration' })
+const licensed = (on: boolean) => useLicenseMock.mockReturnValue({ hasFeature: (id: string) => on && (id === 'vmware_migration' || id === 'ceph_replication') })
 
 const pve = { id: 'c1', name: 'PVE-PROD', type: 'pve', baseUrl: 'https://10.0.0.1:8006', warmZeroRateLimitMBps: 300 }
 
@@ -72,6 +72,15 @@ describe('ConnectionDialog warm zeroing cap (roadmap#45)', () => {
     renderWithProviders(<ConnectionDialog open onClose={vi.fn()} onSave={vi.fn()} type="pve" initialData={pve as any} mode="edit" />)
     expect(screen.getByTestId('connection-tab-siteRecovery')).toBeInTheDocument()
     expect(screen.queryByTestId('connection-tab-migrations')).toBeNull()
+  })
+
+  // Site Recovery is Enterprise (ceph_replication): hidden without it, like
+  // every Enterprise capability in Community.
+  it('hides the Site Recovery tab without the Enterprise licence', () => {
+    licensed(false)
+    renderWithProviders(<ConnectionDialog open onClose={vi.fn()} onSave={vi.fn()} type="pve" initialData={pve as any} mode="edit" />)
+    expect(screen.getByTestId('connection-tab-ssh')).toBeInTheDocument()
+    expect(screen.queryByTestId('connection-tab-siteRecovery')).toBeNull()
   })
 
   it('shows only the tabs that apply: no Migrations or Site Recovery tab for a PBS', () => {

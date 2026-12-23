@@ -7,6 +7,7 @@ import {
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
+import EncryptionCard from '@/components/settings/encryption/EncryptionCard'
 import CertificateStatusCard from '@/components/settings/tls/CertificateStatusCard'
 import AcmeForm from '@/components/settings/tls/AcmeForm'
 import HistoryCard from '@/components/settings/tls/HistoryCard'
@@ -164,6 +165,8 @@ export default function TlsTab() {
       </Card>
 
       <HistoryCard onActivated={load} reloadToken={payloadVersion} />
+
+      <EncryptionCard />
 
       <Snackbar open={Boolean(toastKey)} autoHideDuration={4000} onClose={() => setToastKey(null)} message={toastKey ? t(toastKey) : ''} />
     </Stack>

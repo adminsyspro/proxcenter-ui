@@ -7,6 +7,7 @@
 // the identity the orchestrator trusts is signed.
 
 import { audit } from '@/lib/audit'
+import { pepper } from '@/lib/crypto/keyring/state'
 import { prisma } from '@/lib/db/prisma'
 import { grantsEmpty } from '../userAccess/plan'
 import { ensureBindings } from './bindingCache'
@@ -55,8 +56,10 @@ const unauthorized = (): AuthorizeResult => ({ ok: false, status: 401, reason: '
 const forbidden = (message: string): AuthorizeResult => ({ ok: false, status: 403, reason: 'Forbidden', message })
 
 export async function authorizeRelayCall(input: { token: string; clusterId: string; clientIp: string }): Promise<AuthorizeResult> {
-  const appSecret = process.env.APP_SECRET || ''
-  if (!appSecret || !looksLikeRelayToken(input.token)) return unauthorized()
+  // The identity key comes from the stored pepper, which never rotates
+  // (roadmap#311), else APP_SECRET; the orchestrator derives the same.
+  const identitySecret = pepper()
+  if (!identitySecret || !looksLikeRelayToken(input.token)) return unauthorized()
   const row = await prisma.kubernetesRelayToken.findUnique({
     where: { tokenHash: hashRelayToken(input.token) },
     select: {
@@ -94,7 +97,7 @@ export async function authorizeRelayCall(input: { token: string; clusterId: stri
   }
 
   const exp = Math.floor(now / 1000) + IDENTITY_LIFETIME_SECONDS
-  const identity = signIdentity(deriveIdentityKey(appSecret), {
+  const identity = signIdentity(deriveIdentityKey(identitySecret), {
     tid: row.id, uid: row.userId, email: row.user.email, ten: row.tenantId, cid: input.clusterId, user, groups, ip, exp,
   })
   // Never reused past the token's own end, nor near the identity's.

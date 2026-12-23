@@ -7,11 +7,11 @@ import { useTranslations } from 'next-intl'
 
 import { haStepLabel } from './haStepLabel'
 import { isConvertedCluster, useHaImages } from './useHaConfig'
-import type { HaConfig } from './useHaConfig'
+import type { HaConfig, HaImageStatus } from './useHaConfig'
 import { useHaRollingRun } from './useHaRollingRun'
 
 const LABEL_PREFIX = 'Image update: '
-const TOTAL_STEPS = 3
+const TOTAL_STEPS = 4
 
 // What the confirmation states, one fact per line: label, then value.
 const DIALOG_ROWS = [
@@ -29,6 +29,26 @@ const ADDRESS_ROWS = [
 
 const PROXY_ROW = { key: 'proxy', icon: 'ri-route-line' } as const
 
+// Only the compose file changes: it reads kek.env at the services' next start.
+const KEYS_ROWS = [
+  { key: 'order', icon: 'ri-list-ordered', value: 'orderKeys' },
+  { key: 'outage', icon: 'ri-timer-line', value: 'outageKeys' }
+] as const
+
+const KEYS_ROW = { key: 'keys', icon: 'ri-key-2-line' } as const
+
+type UpdateMode = 'images' | 'address' | 'keys'
+
+const MODE_ROWS = { images: DIALOG_ROWS, address: ADDRESS_ROWS, keys: KEYS_ROWS } as const
+const MODE_APPLY = { images: 'apply', address: 'applyAddress', keys: 'applyKeys' } as const
+
+/** The heaviest change sets the texts: new images, then HAProxy's ports, then the compose file alone. */
+function updateMode(images: HaImageStatus | undefined): UpdateMode {
+  if (images?.imagesOutdated !== false) return 'images'
+  if (images.hidesClientAddress) return 'address'
+  return images.missesKeySettings ? 'keys' : 'images'
+}
+
 interface Props {
   config: HaConfig | undefined
   onChange: () => void | Promise<unknown>
@@ -36,9 +56,10 @@ interface Props {
 
 /**
  * Rolling update of the etcd and HAProxy images of a hardened cluster whose
- * nodes still name the tags they were converted with, or whose HAProxy still
- * hides the address of the clients: banner, confirmation, live progress on
- * the deploy SSE stream, restart after a failure.
+ * nodes still name the tags they were converted with, whose HAProxy still
+ * hides the address of the clients, or whose compose file does not read
+ * kek.env yet: banner, confirmation, live progress on the deploy SSE stream,
+ * restart after a failure.
  */
 export default function HaImageUpdate({ config, onChange }: Props) {
   const t = useTranslations('ha')
@@ -55,12 +76,14 @@ export default function HaImageUpdate({ config, onChange }: Props) {
   const run = useHaRollingRun({ url: '/api/v1/ha/images/update', labelPrefix: LABEL_PREFIX, running, record: update, onChange })
   const { event, submitting, error } = run
   const finished = update?.status === 'done'
-  const addressOnly = images?.hidesClientAddress === true && images.imagesOutdated === false
-  const rows = [...(addressOnly ? ADDRESS_ROWS : DIALOG_ROWS), ...(images?.hidesClientAddress ? [PROXY_ROW] : [])]
-  const applyLabel = addressOnly ? t('imageUpdate.applyAddress') : t('imageUpdate.apply')
-  const banner = addressOnly
-    ? t('imageUpdate.bannerAddress')
-    : t('imageUpdate.banner', { etcd: images?.etcd ?? '', haproxy: images?.haproxy ?? '' })
+  const mode = updateMode(images)
+  const rows = [...MODE_ROWS[mode], ...(images?.hidesClientAddress ? [PROXY_ROW] : []), ...(images?.missesKeySettings ? [KEYS_ROW] : [])]
+  const applyLabel = t(`imageUpdate.${MODE_APPLY[mode]}`)
+  const banner = {
+    images: () => t('imageUpdate.banner', { etcd: images?.etcd ?? '', haproxy: images?.haproxy ?? '' }),
+    address: () => t('imageUpdate.bannerAddress'),
+    keys: () => t('imageUpdate.bannerKeys'),
+  }[mode]()
 
   // The confirmation shows when a run seen running here ends done: state
   // adjusted while rendering, on the change of `running`.
@@ -138,7 +161,7 @@ export default function HaImageUpdate({ config, onChange }: Props) {
       </Alert>
 
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth='md'>
-        <DialogTitle>{addressOnly ? applyLabel : t('imageUpdate.dialogTitle')}</DialogTitle>
+        <DialogTitle>{mode === 'images' ? t('imageUpdate.dialogTitle') : applyLabel}</DialogTitle>
         <DialogContent sx={{ pt: '20px !important' }}>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'auto auto 1fr', columnGap: 2, rowGap: 1.5, alignItems: 'center' }}>
             {rows.map(row => (

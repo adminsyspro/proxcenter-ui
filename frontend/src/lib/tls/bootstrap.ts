@@ -5,7 +5,10 @@
 // CommonJS outside the bundle and has neither.
 
 import { createHash } from 'node:crypto'
+import { networkInterfaces } from 'node:os'
 
+import { keyringUnavailable, onKeyringAvailable } from '@/lib/crypto/keyring/state'
+import { parseCertificate } from '@/lib/tls/pem'
 import { buildHttpPolicy } from '@/lib/tls/policy'
 import { resolveTlsPort } from '@/lib/tls/schema'
 import { defaultSelfSignedNames, generateSelfSigned } from '@/lib/tls/selfSigned'
@@ -31,6 +34,44 @@ async function ensureCertificateExists(): Promise<void> {
 
   await saveCertificate({ source: 'self_signed', certPem, keyPem, activate: true })
   console.log(`[tls] generated a self-signed certificate for ${commonName}`)
+}
+
+type Material = NonNullable<Awaited<ReturnType<typeof loadActiveMaterial>>>
+
+let temporary: Promise<Material> | undefined
+
+/**
+ * The addresses of this host, link-local ones aside: in high availability the
+ * recovery key is entered on a node address while the virtual IP is down.
+ */
+function hostAddresses(): string[] {
+  return Object.values(networkInterfaces()).flat()
+    .filter(i => i && !i.internal && !(i.family === 'IPv6' && /^fe80:/i.test(i.address)))
+    .map(i => i!.address)
+}
+
+/**
+ * What the listener can serve. The stored certificate key is sealed with the
+ * encryption keys: while they cannot be loaded (key-encrypting key lost or
+ * unreachable), a temporary self-signed certificate, kept in memory only,
+ * keeps HTTPS up so that the recovery key is entered over TLS, never in clear
+ * (roadmap#311). The stored certificate comes back with the keys.
+ */
+async function servableMaterial(): Promise<Material | null> {
+  if (!keyringUnavailable()) {
+    temporary = undefined
+    return loadActiveMaterial()
+  }
+  temporary ??= (async () => {
+    const names = defaultSelfSignedNames()
+    const { certPem, keyPem } = await generateSelfSigned({ ...names, sanNames: [...names.sanNames, ...hostAddresses()], days: 30 })
+    return { id: 'temporary', fingerprint: parseCertificate(certPem).fingerprint, certPem, chainPem: null, keyPem }
+  })()
+  const material = await temporary
+  // At each apply (boot, hourly): the administrator checks this fingerprint
+  // before typing the recovery key over the temporary certificate.
+  console.warn(`[tls] the encryption keys are unavailable: serving a temporary self-signed certificate until they are back, SHA-256 fingerprint ${material.fingerprint}`)
+  return material
 }
 
 /**
@@ -98,7 +139,7 @@ export async function applyActiveCertificate(): Promise<
     return 'stopped'
   }
 
-  const material = await loadActiveMaterial()
+  const material = await servableMaterial()
 
   if (!material) {
     ctl.setHttpPolicy(grounded)
@@ -166,8 +207,18 @@ export async function applyActiveCertificate(): Promise<
   return 'reloaded'
 }
 
+let reapplyOnKeys = false
+
 export async function startTlsListener(): Promise<void> {
   if (process.env.DEMO_MODE === 'true') return
+
+  if (!reapplyOnKeys) {
+    reapplyOnKeys = true
+    // Back from a temporary certificate without waiting for the hourly tick.
+    onKeyringAvailable(() => {
+      applyActiveCertificate().catch(err => console.error('[tls] reapplying the stored certificate failed (non-fatal):', err))
+    })
+  }
 
   try {
     await ensureCertificateExists()

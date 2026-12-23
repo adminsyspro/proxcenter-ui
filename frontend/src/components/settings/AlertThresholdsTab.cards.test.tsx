@@ -11,7 +11,7 @@ import { renderWithProviders, screen, waitFor, within, fireEvent } from '@/__tes
 import AlertThresholdsTab from './AlertThresholdsTab'
 
 vi.mock('@/contexts/LicenseContext', () => ({
-  useLicense: () => ({ isEnterprise: true, loading: false }),
+  useLicense: () => ({ isEnterprise: true, isLicensed: true, loading: false }),
 }))
 
 const ENDPOINT = '/api/v1/settings/alerts/thresholds'

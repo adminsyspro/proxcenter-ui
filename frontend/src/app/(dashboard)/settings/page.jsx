@@ -2527,7 +2527,7 @@ export default function SettingsPage() {
   const t = useTranslations()
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { hasFeature, loading: licenseLoading } = useLicense()
+  const { hasFeature, isEnterprise, isLicensed, loading: licenseLoading } = useLicense()
   const { isAdmin: isSuperAdmin, hasPermission } = useRBAC()
   const { data: session } = useSession()
   const currentTenantId = session?.user?.tenantId || 'default'
@@ -2561,13 +2561,13 @@ export default function SettingsPage() {
     { name: 'vdc', group: 'infrastructure', label: t('vdc.title'), icon: 'ri-cloud-line', component: VdcTab, requiredFeature: Features.MULTI_TENANCY, providerOnly: true },
     { name: 'tenants', group: 'infrastructure', label: 'Tenants', icon: 'ri-building-line', component: TenantsTab, requiredFeature: Features.MULTI_TENANCY, providerOnly: true },
     { name: 'kubernetes', group: 'infrastructure', label: t('settings.kubernetes.tabLabel'), icon: 'ri-ship-2-line', component: KubernetesSettingsTab, requiredFeature: Features.KUBERNETES, providerOnly: true },
-    { name: 'ha', group: 'infrastructure', label: t('ha.tabLabel'), icon: 'ri-shield-check-line', component: HaTab, providerOnly: true },
+    { name: 'ha', group: 'infrastructure', label: t('ha.tabLabel'), icon: 'ri-shield-check-line', component: HaTab, providerOnly: true, enterpriseOnly: true },
     { name: 'ssh-commands', group: 'infrastructure', label: t('settings.sshCommands.tabLabel'), icon: 'ri-terminal-line', component: SshCommandsTab, providerOnly: true },
     { name: 'guest-file-restore', group: 'infrastructure', label: t('guestFileRestore.tabLabel'), icon: 'ri-folder-transfer-line', component: GuestFileRestoreTab, providerOnly: true },
     { name: 'ldap', group: 'access', label: 'LDAP / Active Directory', icon: 'ri-server-line', component: LdapConfigTab, requiredFeature: Features.LDAP, providerOnly: true },
     { name: 'oidc', group: 'access', label: 'OIDC / SSO', icon: 'ri-shield-keyhole-line', component: OidcConfigTab, requiredFeature: Features.OIDC, providerOnly: true },
     { name: 'identity', group: 'access', label: t('oidc.tenantConnections.tenantTabLabel'), icon: 'ri-shield-user-line', component: TenantIdentityTab, requiredFeature: Features.OIDC, customerTenantPermission: 'admin.identity' },
-    { name: 'api', group: 'access', label: t('settings.apiTokens.tabLabel'), icon: 'ri-code-box-line', component: ApiTokensTab, providerOnly: true, orCustomerTenantPermission: 'admin.apitokens' },
+    { name: 'api', group: 'access', label: t('settings.apiTokens.tabLabel'), icon: 'ri-code-box-line', component: ApiTokensTab, providerOnly: true, enterpriseOnly: true, orCustomerTenantPermission: 'admin.apitokens' },
     { name: 'tls', group: 'access', label: t('settings.tls.tabLabel'), icon: 'ri-lock-line', component: TlsTab, providerOnly: true },
     { name: 'alert-thresholds', group: 'monitoring', label: t('settings.alertThresholds.title'), icon: 'ri-alarm-warning-line', component: AlertThresholdsTab, providerOnly: true },
     { name: 'notifications', group: 'monitoring', label: t('settings.notifications'), icon: 'ri-notification-3-line', component: NotificationsTab, requiredFeature: Features.NOTIFICATIONS, providerOnly: true },
@@ -2600,7 +2600,7 @@ export default function SettingsPage() {
   // loading we keep gated tabs visible to avoid a visible→hidden flicker
   // once the response lands.
   const tabs = allTabs.filter(tab =>
-    isSettingsTabVisible(tab, { isSuperAdmin, isProviderTenant, licenseLoading, hasFeature, hasPermission })
+    isSettingsTabVisible(tab, { isSuperAdmin, isProviderTenant, licenseLoading, isEnterprise: isEnterprise && isLicensed, hasFeature, hasPermission })
   )
 
   const tabNames = tabs.map(tab => tab.name)

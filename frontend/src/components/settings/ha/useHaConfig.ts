@@ -68,6 +68,7 @@ export interface HaNodeImages {
   haproxy?: string
   outdated: boolean
   hidesClientAddress?: boolean
+  missesKeySettings?: boolean
   error?: string
 }
 
@@ -77,9 +78,14 @@ export interface HaImageStatus {
   haproxy: string
   nodes: HaNodeImages[]
   outdated: boolean
-  /** What the update would change: image tags, HAProxy's published ports (they hide the client address), or both. */
+  /**
+   * What the update would change: image tags, HAProxy's published ports (they
+   * hide the client address), the compose file that does not read kek.env yet
+   * (roadmap#311), or several.
+   */
   imagesOutdated?: boolean
   hidesClientAddress?: boolean
+  missesKeySettings?: boolean
   checkedAt: string
 }
 

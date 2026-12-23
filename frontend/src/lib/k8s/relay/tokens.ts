@@ -4,6 +4,7 @@
 // one back also ends the calls it has open in the orchestrator.
 
 import { createHmac, randomBytes } from 'node:crypto'
+import { pepper } from '@/lib/crypto/keyring/state'
 import { prisma } from '@/lib/db/prisma'
 import { ORCHESTRATOR_URL } from '@/lib/orchestrator/url'
 import { orchestratorServiceHeaders } from '@/lib/orchestrator/headers'
@@ -18,10 +19,11 @@ const REVOKE_TIMEOUT_MS = 5000
 export interface GeneratedRelayToken { secret: string; prefix: string; hash: string }
 
 export function hashRelayToken(secret: string): string {
-  const pepper = process.env.APP_SECRET || ''
-  if (!pepper) throw new Error('APP_SECRET is required to hash relay tokens')
+  // The stored pepper never rotates (roadmap#311); APP_SECRET until one is stored.
+  const key = pepper()
+  if (!key) throw new Error('APP_SECRET is required to hash relay tokens')
   // Its own domain: a relay token's hash never matches an API token's.
-  return createHmac('sha256', pepper).update(`k8s-relay-token:${secret}`, 'utf8').digest('hex')
+  return createHmac('sha256', key).update(`k8s-relay-token:${secret}`, 'utf8').digest('hex')
 }
 
 /** Whether a string has the shape of a relay token (checked before any lookup). */

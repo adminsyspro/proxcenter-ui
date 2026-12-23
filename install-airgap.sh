@@ -110,6 +110,22 @@ require_root() {
     if [ "$EUID" -ne 0 ]; then log_error "This command must be run as root (sudo)."; fi
 }
 
+# Docker Compose 2.24 or later: the compose file reads the optional kek.env
+# (roadmap#311) through env_file with required: false, which an older Compose
+# refuses to parse. Checked before any compose file is fetched or written.
+require_compose_2_24() {
+    local version
+    version=$(docker compose version --short 2>/dev/null | sed 's/^v//')
+    if [ -z "$version" ]; then
+        log_error "The Docker Compose plugin (docker compose) is missing: install docker-compose-plugin, then run this again."
+        exit 1
+    fi
+    if [ "$(printf '%s\n%s\n' 2.24.0 "${version%%-*}" | sort -V | head -1)" != "2.24.0" ]; then
+        log_error "Docker Compose $version is too old: ProxCenter needs 2.24 or later. Update docker-compose-plugin, then run this again."
+        exit 1
+    fi
+}
+
 require_docker() {
     if ! command -v docker >/dev/null 2>&1; then
         log_error "Docker is not installed. Install Docker Engine 24+ and the compose plugin from your own package mirror first (see the air-gapped installation guide)."
@@ -117,6 +133,7 @@ require_docker() {
     if ! docker compose version >/dev/null 2>&1; then
         log_error "The Docker Compose plugin (docker compose) is missing. Install docker-compose-plugin from your package mirror."
     fi
+    require_compose_2_24
     # docker/docker compose version only need the CLI: they never contact the daemon.
     if ! docker info >/dev/null 2>&1; then
         log_error "The Docker daemon is not running. Start it (systemctl start docker) and retry."

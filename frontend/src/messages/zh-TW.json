@@ -662,7 +662,8 @@
       "services": "應用程式服務，逐一節點",
       "legacy": "關閉舊有存取方式",
       "etcd": "etcd，逐一節點",
-      "haproxy": "HAProxy，逐一節點"
+      "haproxy": "HAProxy，逐一節點",
+      "keySettings": "主金鑰設定，逐節點"
     },
     "imageUpdate": {
       "banner": "此叢集有較新的 etcd 與 HAProxy 映像檔可用（etcd {etcd}、HAProxy {haproxy}）。",
@@ -687,7 +688,13 @@
       "orderAddress": "每次一個節點",
       "outageAddress": "無，已開啟的工作階段會保留",
       "proxyLabel": "HTTP 反向 Proxy",
-      "proxy": "若另一台機器上的反向 Proxy 轉送至這些連接埠，之後請將「受信任的反向 Proxy」設為 2"
+      "proxy": "若另一台機器上的反向 Proxy 轉送至這些連接埠，之後請將「受信任的反向 Proxy」設為 2",
+      "bannerKeys": "節點的 compose 檔案尚未讀取 kek.env：在 kek.env 中設定的主金鑰或金鑰檔案在那裡會被忽略。",
+      "applyKeys": "更新 compose 檔案",
+      "orderKeys": "一次一個節點",
+      "outageKeys": "無，僅 compose 檔案變更",
+      "keysLabel": "主金鑰",
+      "keys": "前端與編排器在下次重新啟動時讀取 kek.env"
     }
   },
   "user": {
@@ -5528,7 +5535,8 @@
       "platform_status": "平台狀態",
       "backup_restore_drills": "備份還原演練",
       "gpu_management": "GPU 管理",
-      "showback": "vDC 成本分攤"
+      "showback": "vDC 成本分攤",
+      "key_management": "外部 KMS（主金鑰）"
     },
     "categoryLabels": {
       "infrastructure": "基礎架構",
@@ -6258,7 +6266,117 @@
       "samplingRate": "取樣率（每 N 個封包取 1 個）",
       "samplingLoad": "節點負載"
     },
-    "sshInfoPbs": "SSH 存取讓 ProxCenter 能安裝此備份伺服器的更新，並在需要時將其重新開機，這是 Proxmox Backup Server API 無法做到的。"
+    "sshInfoPbs": "SSH 存取讓 ProxCenter 能安裝此備份伺服器的更新，並在需要時將其重新開機，這是 Proxmox Backup Server API 無法做到的。",
+    "encryption": {
+      "title": "已儲存機密的加密",
+      "desc": "封存 ProxCenter 所存憑證的金鑰：資料庫中的資料金鑰，由保存在資料庫之外的金鑰加密金鑰包裹。",
+      "provider": "金鑰加密金鑰",
+      "providerHint": "在安裝設定中設定（kek.env，預設 APP_SECRET）。也可以用鉛筆圖示在此設定 KMS；金鑰檔案仍在 kek.env 中。",
+      "activeKey": "目前的資料金鑰",
+      "activeKeySince": "自 {date} 起",
+      "noActiveKey": "尚無：正在等待每個程序持有新金鑰",
+      "pendingKey": "新金鑰 {kid} 等待所有程序持有",
+      "retiringKey": "舊金鑰 {kid} 在無資料依賴後停用",
+      "secrets": "已儲存的機密",
+      "toMove": "{count, plural, other {# 個已儲存機密待移到目前的金鑰}}",
+      "allMoved": "所有已儲存的機密都在目前的金鑰之下",
+      "unreadable": "{count, plural, other {# 個已儲存的值無法以本安裝的任何金鑰開啟}}",
+      "processes": "持有金鑰的程序",
+      "processesHint": "最近兩分鐘內出現的前端與協調器。新的資料金鑰在它們全部持有後才會使用。",
+      "recoveryKey": "復原金鑰",
+      "recoverySet": "已建立",
+      "recoveryMissing": "未建立",
+      "rotate": "輪替資料金鑰",
+      "rotateTitle": "要輪替資料金鑰嗎？",
+      "rotateBody": "將建立新的資料金鑰。每個執行中的程序都持有它之後，它開始封存新的機密；已儲存的機密隨後在背景移到它之下，舊金鑰在不再被使用時退役。期間不會中斷任何功能。",
+      "rotateConfirm": "輪替",
+      "cancel": "取消",
+      "rotateStarted": "已開始輪替：新金鑰將在一分鐘內生效",
+      "recoveryCreate": "建立復原金鑰",
+      "recoveryTitle": "復原金鑰",
+      "recoveryBody": "請將此金鑰保存在 ProxCenter 之外的安全位置。它只在此時顯示：遺失金鑰加密金鑰或 KMS 後，管理員可用它找回所有已儲存的金鑰。",
+      "recoveryCopy": "複製",
+      "recoveryCopied": "已複製",
+      "recoveryDownload": "下載",
+      "recoverySaved": "我已儲存",
+      "providers": {
+        "appsecret": "由 APP_SECRET 衍生",
+        "file": "金鑰檔案",
+        "vault": "Vault / OpenBao",
+        "ovh": "OVHcloud KMS",
+        "scaleway": "Scaleway Key Manager"
+      },
+      "errors": {
+        "rotation_in_progress": "輪換仍在進行中：新金鑰正在等待所有程序，或舊金鑰尚未停用。",
+        "recovery_key_exists": "復原金鑰已存在。",
+        "generic": "要求失敗。請查看伺服器記錄。"
+      },
+      "rewrapBlocked": "在復原金鑰存在之前，金鑰仍留在先前的金鑰加密金鑰之下：請建立復原金鑰以將其移到 KMS 之下。",
+      "rewrapBlockedLicense": "金鑰仍留在先前的金鑰加密金鑰之下：外部 KMS 需要 Enterprise 授權。",
+      "recoveryReplace": "取代復原金鑰",
+      "recoveryReplaceTitle": "要取代復原金鑰嗎？",
+      "recoveryReplaceBody": "將建立新的復原金鑰，目前的復原金鑰立即失效。請將新的金鑰保存在 ProxCenter 之外的安全位置。",
+      "recoveryReplaceConfirm": "取代",
+      "providerHintSettings": "在 ProxCenter 中設定：優先於安裝設定（kek.env）。",
+      "sourceSettings": "在 ProxCenter 中設定",
+      "sourceConfig": "安裝設定",
+      "kekChange": "變更主金鑰",
+      "kekChangeBusy": "主金鑰更換正在進行",
+      "kekMoving": "{count, plural, other {# 個金鑰待移至新的主金鑰下}}",
+      "kekSaved": "主金鑰已儲存：金鑰將在一分鐘內移至其下",
+      "kekUpdated": "主金鑰設定已更新",
+      "kek": {
+        "kmsEnterprise": "外部 KMS（Vault/OpenBao、OVHcloud、Scaleway）需要 Enterprise 授權。安裝設定中的主金鑰仍可使用，並支援輪替與復原金鑰。",
+        "title": "主金鑰",
+        "provider": "提供者",
+        "kinds": {
+          "config": "安裝設定（kek.env，預設 APP_SECRET）",
+          "vault": "Vault / OpenBao（Transit 引擎）",
+          "ovh": "OVHcloud KMS",
+          "scaleway": "Scaleway Key Manager"
+        },
+        "configBody": "金鑰將回到安裝設定的主金鑰下：預設為 APP_SECRET，或 kek.env 中宣告的金鑰檔案。",
+        "help": {
+          "vault": "一個 Transit 金鑰，以及有權用它加密和解密的 AppRole 身分。",
+          "ovh": "OKMS 網域中的 AES 256 服務金鑰（加密和解密），以及有權使用它的使用者的個人存取權杖。",
+          "scaleway": "一個 Key Manager 金鑰，以及有權用它加密和解密的 API 金鑰。"
+        },
+        "fields": {
+          "vaultAddr": "伺服器位址",
+          "vaultKey": "Transit 金鑰名稱",
+          "vaultMount": "Transit 掛載路徑",
+          "vaultNamespace": "命名空間",
+          "vaultRoleId": "AppRole Role ID",
+          "vaultSecretId": "AppRole Secret ID",
+          "vaultCa": "憑證授權單位憑證（PEM）",
+          "ovhEndpoint": "REST API 端點",
+          "ovhOkmsId": "OKMS 網域 ID",
+          "ovhKeyId": "服務金鑰 ID",
+          "ovhToken": "個人存取權杖",
+          "scalewayRegion": "區域",
+          "scalewayKeyId": "金鑰 ID",
+          "scalewaySecretKey": "API 私密金鑰"
+        },
+        "keptSecret": "不變（留空以保留目前的值）",
+        "createRecovery": "建立復原金鑰",
+        "recoveryFirst": "將主金鑰交給 KMS 之前需要復原金鑰：否則一旦失去 KMS 存取權，所有機密都將遺失。",
+        "fieldRequired": "「{label}」為必填。",
+        "fieldInvalid": "「{label}」無效。",
+        "errors": {
+          "invalid_settings": "設定被拒絕：{detail}",
+          "kek_test_failed": "主金鑰未傳回測試金鑰：{detail}。請檢查位址、金鑰 ID 和存取權限。",
+          "recovery_key_required": "請先建立復原金鑰。",
+          "kek_change_in_progress": "主金鑰更換仍在進行：請等待所有金鑰移動完成。",
+          "generic": "請求失敗。請查看伺服器記錄。"
+        },
+        "cancel": "取消",
+        "save": "測試並儲存",
+        "testing": "正在測試…",
+        "hints": {
+          "vaultCa": "僅當伺服器憑證不是由公開授權單位簽署時需要。"
+        }
+      }
+    }
   },
   "green": {
     "score": {
@@ -21706,5 +21824,24 @@
     "lockTooltipAuthority": "已驗證憑證：叢集憑證授權單位",
     "lockTooltipCertificate": "已驗證憑證：確切憑證",
     "lockTooltipSystem": "已透過系統憑證授權單位驗證憑證"
+  },
+  "keyUnavailable": {
+    "title": "加密金鑰無法使用",
+    "body": "ProxCenter 無法載入保護其已儲存憑證的金鑰。管理員需檢查金鑰加密金鑰的設定與服務記錄。如果該金鑰已遺失，請使用復原金鑰找回已儲存的金鑰。",
+    "retry": "重試",
+    "recover": "使用復原金鑰復原",
+    "recoverField": "復原金鑰",
+    "recoverConfirm": "復原",
+    "recovered": "金鑰已重新由設定的金鑰加密金鑰保護。此伺服器已恢復服務，其他伺服器將在一分鐘內恢復。瀏覽器可能會再次顯示憑證警告：ProxCenter 重新使用其自身的憑證。",
+    "recoveredTitle": "加密金鑰已復原",
+    "open": "開啟 ProxCenter",
+    "opening": "虛擬 IP 一回應，ProxCenter 就會開啟。",
+    "signIn": "請以超級管理員身分登入以使用復原金鑰。",
+    "signInLink": "登入",
+    "invalid": "此復原金鑰無法開啟任何已儲存的金鑰。",
+    "failed": "復原失敗。請查看伺服器記錄。",
+    "recoveredPending": "金鑰已移到設定的金鑰加密金鑰之下，但此伺服器尚無法載入它們：請檢查其金鑰加密金鑰設定與服務記錄。",
+    "tooMany": "嘗試次數過多。請等待一分鐘後再試。",
+    "kekReset": "在 ProxCenter 中設定的 KMS 已不再回應：金鑰已回到安裝設定的主金鑰下。您可以在「設定 > HTTPS」中重新設定 KMS。"
   }
 }

@@ -9,6 +9,8 @@
 // are already open.
 import { nanoid } from "nanoid"
 
+import { isSealedSecret } from "@/lib/crypto/keyring/format"
+import { decryptSecret, encryptSecret } from "@/lib/crypto/secret"
 import { prisma } from "@/lib/db/prisma"
 
 import { isPastAbsoluteCap, sessionDurations, type SessionDurations } from "./durations"
@@ -113,7 +115,8 @@ export async function createSession(args: {
       lastSeenAt: now,
       ipAddress: args.ipAddress ?? null,
       userAgent: args.userAgent ? args.userAgent.slice(0, USER_AGENT_MAX) : null,
-      idToken: args.idToken ?? null,
+      // Sealed (roadmap#311): personal data (email, groups) a dump would show.
+      idToken: args.idToken ? encryptSecret(args.idToken) : null,
     },
   })
 
@@ -158,7 +161,18 @@ export async function sessionIdToken(sid: string): Promise<string | null> {
     where: { id: sid, ...aliveWhere() },
     select: { idToken: true },
   })
-  return row?.idToken ?? null
+  return openIdToken(row?.idToken ?? null)
+}
+
+/** The stored id_token in clear: sealed since roadmap#311, in clear before. */
+function openIdToken(stored: string | null): string | null {
+  if (!stored || !isSealedSecret(stored)) return stored
+  try {
+    return decryptSecret(stored)
+  } catch {
+    // No key opens it: the sign-out goes on without a hint, as with none.
+    return null
+  }
 }
 
 export async function countActiveSessions(userId: string): Promise<number> {

@@ -9,6 +9,12 @@ const startBatchPumpMock = vi.fn()
 const startVdcMoveReconcilerMock = vi.fn()
 const warmCleanupMock = vi.fn(async () => {})
 const sealPbsSecretsMock = vi.fn(async () => 0)
+const loadKeyringMock = vi.fn(async () => {})
+const startKeyringHeartbeatMock = vi.fn()
+
+vi.mock('@/lib/crypto/keyring/keyring', () => ({ loadKeyring: loadKeyringMock, startKeyringHeartbeat: startKeyringHeartbeatMock }))
+const startKeyMigrationMock = vi.fn()
+vi.mock('@/lib/crypto/keyring/migrationScheduler', () => ({ startKeyMigration: startKeyMigrationMock }))
 
 vi.mock('@/lib/branding/importDiskAssets', () => ({
   importDiskAssets: importDiskAssetsMock,
@@ -150,6 +156,46 @@ describe('instrumentation register (legacy PBS token secrets)', () => {
     vi.stubEnv('DEMO_MODE', 'true')
     await register()
     expect(sealPbsSecretsMock).not.toHaveBeenCalled()
+  })
+})
+
+// roadmap#311: the data keys are in memory before anything decrypts.
+describe('instrumentation register (keyring)', () => {
+  beforeEach(() => {
+    importDiskAssetsMock.mockReset()
+    importDiskAssetsMock.mockResolvedValue({ imported: 0, skipped: 0 })
+    sweepMock.mockReset()
+    sweepMock.mockResolvedValue({ owned: 0, foreign: 0, total: 0 })
+    sealPbsSecretsMock.mockClear()
+    loadKeyringMock.mockReset()
+    startKeyringHeartbeatMock.mockReset()
+    vi.unstubAllEnvs()
+  })
+
+  it('loads the keyring before sealing the vDC PBS secrets, and keeps it fresh', async () => {
+    vi.stubEnv('NEXT_RUNTIME', 'nodejs')
+    await register()
+    expect(loadKeyringMock).toHaveBeenCalledTimes(1)
+    expect(loadKeyringMock.mock.invocationCallOrder[0]).toBeLessThan(sealPbsSecretsMock.mock.invocationCallOrder[0])
+    expect(startKeyringHeartbeatMock).toHaveBeenCalledTimes(1)
+    expect(startKeyMigrationMock).toHaveBeenCalled()
+  })
+
+  it('keeps booting when the keyring cannot load, and retries through the heartbeat', async () => {
+    vi.stubEnv('NEXT_RUNTIME', 'nodejs')
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    loadKeyringMock.mockRejectedValueOnce(new Error('KEK unavailable'))
+    await expect(register()).resolves.toBeUndefined()
+    expect(startKeyringHeartbeatMock).toHaveBeenCalledTimes(1)
+    expect(error).toHaveBeenCalledWith('[startup] keyring load failed:', 'KEK unavailable')
+    error.mockRestore()
+  })
+
+  it('does not load the keyring in demo mode', async () => {
+    vi.stubEnv('NEXT_RUNTIME', 'nodejs')
+    vi.stubEnv('DEMO_MODE', 'true')
+    await register()
+    expect(loadKeyringMock).not.toHaveBeenCalled()
   })
 })
 

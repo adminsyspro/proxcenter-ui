@@ -6,6 +6,8 @@ const { getTokenMock, demoResponseMock } = vi.hoisted(() => ({
 }))
 
 vi.mock('next-auth/jwt', () => ({ getToken: getTokenMock }))
+// Something answers on the VIP (a TCP probe in the proxy).
+vi.mock('@/lib/ha/vipServing', () => ({ vipServing: async () => true }))
 vi.mock('@/lib/demo/demo-api', () => ({ demoResponse: demoResponseMock }))
 
 import { NextRequest } from 'next/server'

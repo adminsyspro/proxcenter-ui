@@ -56,6 +56,9 @@ export const Features = {
   // grid, reported per tenant and exported as FOCUS for FinOps tools. Sub-tab
   // of the vDC settings, routes under /api/v1/admin/showback.
   SHOWBACK: 'showback',
+  // External KMS for the key-encrypting key (roadmap#311). Only setting a KMS
+  // checks it: keys already under one always open.
+  KEY_MANAGEMENT: 'key_management',
   // Option capabilities (granted by stackable add-on licenses, never by an
   // edition). NEVER add these to EDITION_FEATURES.
   // ProxCenter control-plane HA (this paid add-on): multi-node conversion of
@@ -114,6 +117,7 @@ export const EDITION_FEATURES: Record<string, readonly FeatureId[]> = {
     'incidents',
     'gpu_management',
     'showback',
+    'key_management',
   ],
   enterprise_plus: [
     'drs',
@@ -147,6 +151,7 @@ export const EDITION_FEATURES: Record<string, readonly FeatureId[]> = {
     'incidents',
     'gpu_management',
     'showback',
+    'key_management',
   ],
 }
 

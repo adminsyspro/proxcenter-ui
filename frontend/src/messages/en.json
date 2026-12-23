@@ -662,7 +662,8 @@
       "services": "application services, node by node",
       "legacy": "closing the legacy access",
       "etcd": "etcd, node by node",
-      "haproxy": "HAProxy, node by node"
+      "haproxy": "HAProxy, node by node",
+      "keySettings": "key-encrypting key settings, node by node"
     },
     "imageUpdate": {
       "banner": "Newer etcd and HAProxy images are available for this cluster (etcd {etcd}, HAProxy {haproxy}).",
@@ -687,7 +688,13 @@
       "orderAddress": "One node at a time",
       "outageAddress": "None, the open sessions are kept",
       "proxyLabel": "HTTP reverse proxy",
-      "proxy": "If one on another machine forwards to these ports, set \"Trusted reverse proxies\" to 2 afterwards"
+      "proxy": "If one on another machine forwards to these ports, set \"Trusted reverse proxies\" to 2 afterwards",
+      "bannerKeys": "The compose files of the nodes do not read kek.env yet: a key-encrypting key set in kek.env, or a key file, would be ignored there.",
+      "applyKeys": "Update the compose file",
+      "orderKeys": "One node at a time",
+      "outageKeys": "None, only the compose file changes",
+      "keysLabel": "Key-encrypting key",
+      "keys": "The frontend and the orchestrator read kek.env at their next restart"
     }
   },
   "user": {
@@ -5528,7 +5535,8 @@
       "platform_status": "Platform status",
       "backup_restore_drills": "Backup restore drills",
       "gpu_management": "GPU management",
-      "showback": "vDC showback"
+      "showback": "vDC showback",
+      "key_management": "External KMS (key-encrypting key)"
     },
     "categoryLabels": {
       "infrastructure": "Infrastructure",
@@ -6258,7 +6266,117 @@
       "samplingRate": "Sampling rate (1 packet in N)",
       "samplingLoad": "Load on the nodes"
     },
-    "sshInfoPbs": "SSH access lets ProxCenter install the updates of this backup server and reboot it when needed, which the Proxmox Backup Server API cannot do."
+    "sshInfoPbs": "SSH access lets ProxCenter install the updates of this backup server and reboot it when needed, which the Proxmox Backup Server API cannot do.",
+    "encryption": {
+      "title": "Encryption of stored secrets",
+      "desc": "The keys that seal the credentials ProxCenter stores: data keys in the database, wrapped by a key-encrypting key kept outside it.",
+      "provider": "Key-encrypting key",
+      "providerHint": "Set in the installation's configuration (kek.env, APP_SECRET by default). A KMS can also be set here with the pencil; the key file stays in kek.env.",
+      "activeKey": "Active data key",
+      "activeKeySince": "since {date}",
+      "noActiveKey": "None yet: waiting for every process to hold the new key",
+      "pendingKey": "New key {kid} waiting until every process holds it",
+      "retiringKey": "Previous key {kid} retires once nothing is left under it",
+      "secrets": "Stored secrets",
+      "toMove": "{count, plural, one {# stored secret to move to the active key} other {# stored secrets to move to the active key}}",
+      "allMoved": "All stored secrets are under the active key",
+      "unreadable": "{count, plural, one {# stored value cannot be opened by any key of this install} other {# stored values cannot be opened by any key of this install}}",
+      "processes": "Processes holding the keys",
+      "processesHint": "The frontends and orchestrators seen in the last two minutes. A new data key is used once every one of them holds it.",
+      "recoveryKey": "Recovery key",
+      "recoverySet": "Created",
+      "recoveryMissing": "Not created",
+      "rotate": "Rotate the data key",
+      "rotateTitle": "Rotate the data key?",
+      "rotateBody": "A new data key is created. It seals new secrets once every running process holds it, the stored secrets then move to it in the background, and the old key retires once nothing is left under it. Nothing stops meanwhile.",
+      "rotateConfirm": "Rotate",
+      "cancel": "Cancel",
+      "rotateStarted": "Rotation started: the new key becomes active within a minute",
+      "recoveryCreate": "Create a recovery key",
+      "recoveryTitle": "Recovery key",
+      "recoveryBody": "Keep this key somewhere safe, outside ProxCenter. It is shown only now: with it, an administrator brings every stored key back after losing the key-encrypting key or the KMS.",
+      "recoveryCopy": "Copy",
+      "recoveryCopied": "Copied",
+      "recoveryDownload": "Download",
+      "recoverySaved": "I have saved it",
+      "providers": {
+        "appsecret": "Derived from APP_SECRET",
+        "file": "Key file",
+        "vault": "Vault / OpenBao",
+        "ovh": "OVHcloud KMS",
+        "scaleway": "Scaleway Key Manager"
+      },
+      "errors": {
+        "rotation_in_progress": "A rotation is still under way: the new key waits for every process, or the previous key has not retired yet.",
+        "recovery_key_exists": "A recovery key already exists.",
+        "generic": "The request failed. See the server log."
+      },
+      "rewrapBlocked": "The keys stay under the previous key-encrypting key until a recovery key exists: create one to move them under the KMS.",
+      "rewrapBlockedLicense": "The keys stay under the previous key-encrypting key: an external KMS needs an Enterprise license.",
+      "recoveryReplace": "Replace the recovery key",
+      "recoveryReplaceTitle": "Replace the recovery key?",
+      "recoveryReplaceBody": "A new recovery key is created and the current one stops working at once. Keep the new one somewhere safe, outside ProxCenter.",
+      "recoveryReplaceConfirm": "Replace",
+      "providerHintSettings": "Set in ProxCenter: it takes precedence over the installation's configuration (kek.env).",
+      "sourceSettings": "Set in ProxCenter",
+      "sourceConfig": "Installation configuration",
+      "kekChange": "Change the key-encrypting key",
+      "kekChangeBusy": "A change of key-encrypting key is under way",
+      "kekMoving": "{count, plural, one {# key to move under the new key-encrypting key} other {# keys to move under the new key-encrypting key}}",
+      "kekSaved": "Key-encrypting key saved: the keys move under it within a minute",
+      "kekUpdated": "Key-encrypting key settings updated",
+      "kek": {
+        "kmsEnterprise": "External KMS (Vault/OpenBao, OVHcloud, Scaleway) need an Enterprise license. The key-encrypting key of the installation's configuration stays available, with rotation and the recovery key.",
+        "title": "Key-encrypting key",
+        "provider": "Provider",
+        "kinds": {
+          "config": "Installation configuration (kek.env, APP_SECRET by default)",
+          "vault": "Vault / OpenBao (Transit engine)",
+          "ovh": "OVHcloud KMS",
+          "scaleway": "Scaleway Key Manager"
+        },
+        "configBody": "The keys go back under the key-encrypting key of the installation's configuration: APP_SECRET by default, or the key file set in kek.env.",
+        "help": {
+          "vault": "A Transit key and an AppRole identity allowed to encrypt and decrypt with it.",
+          "ovh": "An AES 256 service key (encrypt and decrypt) of an OKMS domain, and the personal access token of a user allowed to use it.",
+          "scaleway": "A Key Manager key and an API key allowed to encrypt and decrypt with it."
+        },
+        "fields": {
+          "vaultAddr": "Server address",
+          "vaultKey": "Transit key name",
+          "vaultMount": "Transit mount path",
+          "vaultNamespace": "Namespace",
+          "vaultRoleId": "AppRole role ID",
+          "vaultSecretId": "AppRole secret ID",
+          "vaultCa": "Authority certificate (PEM)",
+          "ovhEndpoint": "REST API endpoint",
+          "ovhOkmsId": "OKMS domain ID",
+          "ovhKeyId": "Service key ID",
+          "ovhToken": "Personal access token",
+          "scalewayRegion": "Region",
+          "scalewayKeyId": "Key ID",
+          "scalewaySecretKey": "API secret key"
+        },
+        "keptSecret": "Unchanged (leave empty to keep the current one)",
+        "createRecovery": "Create the recovery key",
+        "recoveryFirst": "A recovery key is needed before a KMS holds the key-encrypting key: without it, losing access to the KMS would lose every secret.",
+        "fieldRequired": "The field \"{label}\" is required.",
+        "fieldInvalid": "The field \"{label}\" is not valid.",
+        "errors": {
+          "invalid_settings": "Setting refused: {detail}",
+          "kek_test_failed": "The key-encrypting key did not give the test key back: {detail}. Check the address, the key ID and the access rights.",
+          "recovery_key_required": "Create a recovery key first.",
+          "kek_change_in_progress": "A change of key-encrypting key is still under way: wait until every key has moved.",
+          "generic": "The request failed. See the server log."
+        },
+        "cancel": "Cancel",
+        "save": "Test and save",
+        "testing": "Testing…",
+        "hints": {
+          "vaultCa": "Only when the server certificate is not signed by a public authority."
+        }
+      }
+    }
   },
   "green": {
     "score": {
@@ -21706,5 +21824,24 @@
     "lockTooltipAuthority": "Certificate verified: cluster authority",
     "lockTooltipCertificate": "Certificate verified: exact certificate",
     "lockTooltipSystem": "Certificate verified with the system authorities"
+  },
+  "keyUnavailable": {
+    "title": "Encryption keys unavailable",
+    "body": "ProxCenter cannot load the keys that protect its stored credentials. An administrator checks the key-encrypting key settings and the service log. If that key is lost, recover the stored keys with the recovery key.",
+    "retry": "Try again",
+    "recover": "Recover with the recovery key",
+    "recoverField": "Recovery key",
+    "recoverConfirm": "Recover",
+    "recovered": "The keys are back under the configured key-encrypting key. This server serves again, the others within a minute. The browser may show a certificate warning again: ProxCenter serves its own certificate once more.",
+    "recoveredTitle": "Encryption keys recovered",
+    "open": "Open ProxCenter",
+    "opening": "ProxCenter opens as soon as its virtual IP answers.",
+    "signIn": "Sign in as a super administrator to use the recovery key.",
+    "signInLink": "Sign in",
+    "invalid": "This recovery key opens none of the stored keys.",
+    "failed": "The recovery failed. See the server log.",
+    "recoveredPending": "The keys moved under the configured key-encrypting key, but this server cannot load them yet: check its key-encrypting key settings and the service log.",
+    "tooMany": "Too many tries. Wait a minute, then try again.",
+    "kekReset": "The KMS set in ProxCenter no longer answered: the keys are back under the key-encrypting key of the installation's configuration. You can set a KMS again from Settings > HTTPS."
   }
 }

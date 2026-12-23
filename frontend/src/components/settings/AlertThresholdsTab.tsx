@@ -85,8 +85,12 @@ const SECTIONS = [
 export default function AlertThresholdsTab() {
   const t = useTranslations()
   // Fail-closed: the Ceph history exists in Enterprise only, so Community never sees its setting.
-  const { isEnterprise, loading: licenseLoading } = useLicense()
+  const { isEnterprise, isLicensed, loading: licenseLoading } = useLicense()
   const showCephRetention = !licenseLoading && isEnterprise === true
+  // In Community only the dashboard reads these settings, for its own alerts
+  // (CPU, memory, storage); every other family is applied by the orchestrator.
+  // An expired Enterprise licence grants nothing: shown the same way.
+  const communityOnly = !licenseLoading && !(isEnterprise && isLicensed)
   const [thresholds, setThresholds] = useState<Thresholds>(DEFAULTS)
   const [section, setSection] = useState(SECTIONS[0].id)
   const [loading, setLoading] = useState(true)
@@ -124,16 +128,19 @@ export default function AlertThresholdsTab() {
       }
       const saved = await r.json()
       setThresholds({ ...DEFAULTS, ...saved })
-      // The backup coverage toggle lives here too: run a coverage pass now
-      // rather than at the next hourly task. Best effort, only logged.
-      fetch('/api/v1/orchestrator/alerts/backup-coverage/check', { method: 'POST' })
-        .then(res => { if (!res.ok) console.warn('[backup coverage] immediate check not started:', res.status) })
-        .catch(err => console.warn('[backup coverage] immediate check not started:', err))
-      // Same for the sFlow telemetry pass (roadmap#52): a timeout or grace
-      // change takes effect now, not at the next 30 s tick.
-      fetch('/api/v1/orchestrator/sflow/health/check', { method: 'POST' })
-        .then(res => { if (!res.ok) console.warn('[sflow telemetry] immediate check not run:', res.status) })
-        .catch(err => console.warn('[sflow telemetry] immediate check not run:', err))
+      // Community has no orchestrator to run these passes.
+      if (!communityOnly) {
+        // The backup coverage toggle lives here too: run a coverage pass now
+        // rather than at the next hourly task. Best effort, only logged.
+        fetch('/api/v1/orchestrator/alerts/backup-coverage/check', { method: 'POST' })
+          .then(res => { if (!res.ok) console.warn('[backup coverage] immediate check not started:', res.status) })
+          .catch(err => console.warn('[backup coverage] immediate check not started:', err))
+        // Same for the sFlow telemetry pass (roadmap#52): a timeout or grace
+        // change takes effect now, not at the next 30 s tick.
+        fetch('/api/v1/orchestrator/sflow/health/check', { method: 'POST' })
+          .then(res => { if (!res.ok) console.warn('[sflow telemetry] immediate check not run:', res.status) })
+          .catch(err => console.warn('[sflow telemetry] immediate check not run:', err))
+      }
       setSnackbar({ open: true, severity: 'success', message: t('settings.alertThresholds.saved') })
     } catch (e) {
       setSnackbar({ open: true, severity: 'error', message: errorText(e) || t('settings.alertThresholds.saveError') })
@@ -169,6 +176,7 @@ export default function AlertThresholdsTab() {
         </Button>
       </Box>
 
+      {!communityOnly && (
       <Tabs
         value={section}
         onChange={(_, v) => setSection(v)}
@@ -187,8 +195,9 @@ export default function AlertThresholdsTab() {
           />
         ))}
       </Tabs>
+      )}
 
-      {section === 'resources' && (
+      {(communityOnly || section === 'resources') && (
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
         <ThresholdCard
           icon='ri-cpu-line'
@@ -220,7 +229,7 @@ export default function AlertThresholdsTab() {
       </Box>
       )}
 
-      {section === 'performance' && (
+      {!communityOnly && section === 'performance' && (
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr', xl: 'repeat(4, 1fr)' }, gap: 2 }}>
         <ThresholdCard
           icon='ri-speed-line'
@@ -419,7 +428,7 @@ export default function AlertThresholdsTab() {
       </Box>
       )}
 
-      {section === 'snapshots' && (
+      {!communityOnly && section === 'snapshots' && (
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
         <SingleThresholdCard
           icon='ri-camera-line'
@@ -475,7 +484,7 @@ export default function AlertThresholdsTab() {
       </Box>
       )}
 
-      {section === 'network' && (
+      {!communityOnly && section === 'network' && (
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
         <SFlowTelemetryCard
           thresholds={thresholds}
@@ -485,7 +494,7 @@ export default function AlertThresholdsTab() {
       </Box>
       )}
 
-      {section === 'collection' && (
+      {!communityOnly && section === 'collection' && (
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
         <MetricsIntervalCard
           seconds={thresholds.metrics_interval_seconds}

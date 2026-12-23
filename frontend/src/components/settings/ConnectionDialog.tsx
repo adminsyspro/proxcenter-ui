@@ -724,6 +724,9 @@ export default function ConnectionDialog({
   // no warm hold, so nothing to set here.
   const showMigrationsTab = migrationAvailable && ((type === 'pve' && migrationSourcesConfigured) || isVmware || (isXcpng && !isXcpngXo))
   const showSshTab = !isXcpng && !isHyperv && !isNutanix && !(isVmware && form.subType === 'vcenter')
+  // Site Recovery is Enterprise (ceph_replication): hidden without it; the
+  // replication network already stored is sent back unchanged.
+  const showSiteRecoveryTab = type === 'pve' && hasFeature(Features.CEPH_REPLICATION)
   // How the firewall logs of the cluster reach the micro-segmentation: a
   // setting of an existing Proxmox VE cluster (its nodes are what the
   // forwarders are installed on), under the micro-segmentation licence.
@@ -732,7 +735,7 @@ export default function ConnectionDialog({
     { id: 'general', label: t('settings.connectionTabGeneral'), icon: 'ri-settings-3-line' },
     { id: 'auth', label: t('settings.connectionTabAuth'), icon: 'ri-key-2-line' },
     ...(showSshTab ? [{ id: 'ssh' as const, label: t('settings.connectionTabSsh'), icon: 'ri-terminal-line' }] : []),
-    ...(type === 'pve' ? [{ id: 'siteRecovery' as const, label: t('settings.siteRecovery'), icon: 'ri-refresh-line' }] : []),
+    ...(showSiteRecoveryTab ? [{ id: 'siteRecovery' as const, label: t('settings.siteRecovery'), icon: 'ri-refresh-line' }] : []),
     ...(showMigrationsTab ? [{ id: 'migrations' as const, label: t('settings.connectionTabMigrations'), icon: 'ri-exchange-line' }] : []),
     ...(!isExternalHypervisor ? [{ id: 'location' as const, label: t('settings.location'), icon: 'ri-map-pin-line' }] : []),
     ...(logsConnectionId ? [{ id: 'logs' as const, label: t('settings.connectionTabLogs'), icon: 'ri-file-list-3-line' }] : []),

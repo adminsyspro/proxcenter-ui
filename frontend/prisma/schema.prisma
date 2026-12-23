@@ -2686,3 +2686,68 @@ model KubernetesCsiIdentity {
   @@index([tenantId])
   @@map("k8s_csi_identities")
 }
+
+// Envelope encryption (roadmap#311). Data keys (DEK) and the pepper of the
+// token hashes, wrapped by the key-encrypting key (KEK) of the install's
+// provider; the clear key never reaches the database. The orchestrator reads
+// these tables with raw SQL by their table and column names.
+model EncryptionKey {
+  kid         String    @id
+  // "dek" seals secrets; "pepper" keys the token hashes and never rotates;
+  // "recovery" is the same key wrapped by the one-time recovery key.
+  purpose     String
+  wrapped     String
+  // Which KEK wrapped this row: "appsecret:v1", "file:<fingerprint>",
+  // "vault:<mount>/<key>", "ovh:<keyId>", "scaleway:<region>/<keyId>".
+  kekRef      String    @map("kek_ref")
+  // pending (created, not yet used), active (seals new values), retiring
+  // (still read, values move off it), retired (nothing left under it).
+  state       String
+  createdAt   DateTime  @default(now()) @map("created_at")
+  activatedAt DateTime? @map("activated_at")
+  retiredAt   DateTime? @map("retired_at")
+  createdBy   String?   @map("created_by")
+
+  @@index([state])
+  @@map("encryption_keys")
+}
+
+// Each running frontend and orchestrator says which keys it holds, so a new
+// data key is used only once every process can read it.
+model EncryptionKeyHolder {
+  processId String   @id @map("process_id")
+  role      String
+  node      String
+  kids      String[]
+  // The key-encrypting keys (kek_ref) this process can unwrap with.
+  kekRefs   String[] @default([]) @map("kek_refs")
+  writesV2  Boolean  @default(false) @map("writes_v2")
+  seenAt    DateTime @map("seen_at")
+
+  @@map("encryption_key_holders")
+}
+
+// Values left under each key, per side (frontend tables, orchestrator
+// tables), written by the migration jobs; a key retires at zero.
+model EncryptionKeyUsage {
+  side      String
+  kid       String
+  remaining Int
+  checkedAt DateTime @map("checked_at")
+
+  @@id([side, kid])
+  @@map("encryption_key_usage")
+}
+
+// The key-encrypting key set from the settings card (roadmap#311): a KMS and
+// its credential, sealed under a key derived from APP_SECRET. One row; the
+// installation's configuration (kek.env) applies while there is none. Never
+// in a configuration backup.
+model EncryptionKekSettings {
+  id        String   @id @default("kek")
+  sealed    String
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by")
+
+  @@map("encryption_kek_settings")
+}

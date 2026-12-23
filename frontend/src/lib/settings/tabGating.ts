@@ -14,6 +14,10 @@
 //                            service accounts and API tokens, issue #1404).
 //   requiredFeature          licence gate, kept visible while the licence loads
 //                            so a slow answer never makes tabs flicker away.
+//   enterpriseOnly           an option tab (HA, API access): the option adds to
+//                            the Enterprise edition, so the tab is hidden in
+//                            Community like every Enterprise tab, and shows its
+//                            upsell in Enterprise while the option is missing.
 
 export type GatedTab = {
   providerOnly?: boolean
@@ -21,12 +25,14 @@ export type GatedTab = {
   customerTenantPermission?: string
   orCustomerTenantPermission?: string
   requiredFeature?: string
+  enterpriseOnly?: boolean
 }
 
 export type TabGateContext = {
   isSuperAdmin: boolean
   isProviderTenant: boolean
   licenseLoading: boolean
+  isEnterprise: boolean
   hasFeature: (feature: string) => boolean
   hasPermission: (permission: string) => boolean
 }
@@ -39,5 +45,6 @@ export function isSettingsTabVisible(tab: GatedTab, ctx: TabGateContext): boolea
   if (tab.superAdminOnly && !ctx.isSuperAdmin) return false
   if (tab.customerTenantPermission && (ctx.isProviderTenant || !ctx.hasPermission(tab.customerTenantPermission))) return false
   if (!ctx.licenseLoading && tab.requiredFeature && !ctx.hasFeature(tab.requiredFeature)) return false
+  if (!ctx.licenseLoading && tab.enterpriseOnly && !ctx.isEnterprise) return false
   return true
 }

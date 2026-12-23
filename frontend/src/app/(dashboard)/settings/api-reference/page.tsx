@@ -9,6 +9,7 @@ import { Alert, Box, Button, LinearProgress, Typography } from '@mui/material'
 import { useSession } from 'next-auth/react'
 import { useTranslations } from 'next-intl'
 
+import { useLicense } from '@/contexts/LicenseContext'
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import { useRBAC } from '@/contexts/RBACContext'
 
@@ -26,6 +27,8 @@ export default function ApiReferencePage() {
   const t = useTranslations('settings.apiTokens.reference')
   const router = useRouter()
   const { isAdmin, loading } = useRBAC()
+  // The tokens tab is an option of the Enterprise edition, hidden in Community.
+  const { isEnterprise, loading: licenseLoading } = useLicense()
   const { data: session } = useSession()
   const { setPageInfo } = usePageTitle()
 
@@ -61,13 +64,15 @@ export default function ApiReferencePage() {
         }}
       >
         <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('hint')}</Typography>
-        <Button
-          variant='outlined'
-          startIcon={<i className='ri-arrow-left-line' />}
-          onClick={() => router.push(API_TOKENS_TAB_HREF)}
-        >
-          {t('backToTokens')}
-        </Button>
+        {(isEnterprise || licenseLoading) && (
+          <Button
+            variant='outlined'
+            startIcon={<i className='ri-arrow-left-line' />}
+            onClick={() => router.push(API_TOKENS_TAB_HREF)}
+          >
+            {t('backToTokens')}
+          </Button>
+        )}
       </Box>
       {/* Try-it is wired to this instance (ApiReferenceViewer): a POST, PUT
           or DELETE sent from the reference is a real write. */}

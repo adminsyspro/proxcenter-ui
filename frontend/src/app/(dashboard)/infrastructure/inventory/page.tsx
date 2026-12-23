@@ -65,15 +65,17 @@ export default function InventoryPage() {
   const { defaultViewMode, allowedViewModes, loading: rbacLoading } = useRBACScopeProfile()
 
   // Kubernetes is the ProxCenter Kubernetes add-on: without it, a stale link
-  // to a cluster (bookmark, shared URL) lands on the Kubernetes entry, its upsell.
-  const { hasFeature, loading: licenseLoading } = useLicense()
+  // to a cluster (bookmark, shared URL) lands on the Kubernetes entry, its
+  // upsell; in Community, where the entry is hidden, on the inventory root.
+  const { hasFeature, isEnterprise, loading: licenseLoading } = useLicense()
   const kubernetesLocked = !licenseLoading && !hasFeature(Features.KUBERNETES)
+  const kubernetesHidden = kubernetesLocked && !isEnterprise
 
   useEffect(() => {
     if (!selection) return
-    const allowed = lockedK8sSelection(selection, kubernetesLocked)
+    const allowed = lockedK8sSelection(selection, kubernetesLocked, kubernetesHidden)
     if (allowed !== selection) setSelection(allowed)
-  }, [kubernetesLocked, selection])
+  }, [kubernetesLocked, kubernetesHidden, selection])
 
   // Mode de vue actuel et listes de données
   const [viewMode, setViewMode] = useState<ViewMode>('tree')

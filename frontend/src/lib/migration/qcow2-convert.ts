@@ -190,7 +190,8 @@ async function moveToQcow2(args: ConvertDisksToQcow2Args, disk: MigratedDataDisk
       // The lock is also taken to remove the raw volume, once the copy is
       // attached: a slot that changed volume is converted, not to be moved again.
       const conf = await pveFetch<Record<string, unknown>>(conn, `${vmPath}/config`)
-      const current = String(conf?.[disk.slot] || "").split(",")[0]
+      const entry = conf?.[disk.slot]
+      const current = typeof entry === "string" ? entry.split(",")[0] : ""
       if (current && current !== disk.volumeId) return
     }
   }

@@ -651,6 +651,19 @@
       "done": "보안 강화가 적용되었습니다.",
       "progressWithLabel": "보안 강화: {total}단계 중 {step}단계: {label}"
     },
+    "steps": {
+      "checks": "사전 점검",
+      "certificates": "인증서 및 자격 증명",
+      "roles": "데이터베이스 역할",
+      "postgres": "PostgreSQL TLS 및 액세스 규칙",
+      "etcdTls": "etcd 피어 TLS",
+      "proxyChecks": "HAProxy 및 keepalived 점검",
+      "patroni": "Patroni, 노드별 순차 진행",
+      "services": "애플리케이션 서비스, 노드별 순차 진행",
+      "legacy": "기존 액세스 종료",
+      "etcd": "etcd, 노드별 순차 진행",
+      "haproxy": "HAProxy, 노드별 순차 진행"
+    },
     "imageUpdate": {
       "banner": "이 클러스터에 더 새로운 etcd 및 HAProxy 이미지를 사용할 수 있습니다(etcd {etcd}, HAProxy {haproxy}).",
       "apply": "이미지 업데이트",
@@ -668,7 +681,7 @@
       "progressWithLabel": "이미지 업데이트: {total}단계 중 {step}단계: {label}",
       "failed": "이미지 업데이트 실패: {error}",
       "retry": "다시 시작",
-      "done": "etcd 및 HAProxy가 업데이트되었습니다.",
+      "done": "업데이트가 완료되었습니다.",
       "bannerAddress": "HAProxy가 클라이언트 주소를 전달하지 않습니다. 게시된 포트로 접속한 모든 사용자가 감사 로그에 127.0.0.1로 표시됩니다.",
       "applyAddress": "HAProxy 업데이트",
       "orderAddress": "노드를 하나씩",

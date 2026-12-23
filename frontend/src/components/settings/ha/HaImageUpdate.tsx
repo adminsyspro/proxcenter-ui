@@ -5,6 +5,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
+import { haStepLabel } from './haStepLabel'
 import { isConvertedCluster, useHaImages } from './useHaConfig'
 import type { HaConfig } from './useHaConfig'
 import { useHaRollingRun } from './useHaRollingRun'
@@ -106,7 +107,7 @@ export default function HaImageUpdate({ config, onChange }: Props) {
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
             <Typography variant='body2' noWrap>
               {event?.label
-                ? t('imageUpdate.progressWithLabel', { step, total, label: event.label })
+                ? t('imageUpdate.progressWithLabel', { step, total, label: haStepLabel(event.label, t) })
                 : t('imageUpdate.progress', { step, total })}
             </Typography>
             <LinearProgress variant='determinate' value={Math.min(100, (step / total) * 100)} sx={{ flex: 1, minWidth: 80 }} />

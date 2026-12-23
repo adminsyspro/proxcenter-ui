@@ -651,6 +651,19 @@
       "done": "Durcissement de la sécurité appliqué.",
       "progressWithLabel": "Durcissement de la sécurité : étape {step} sur {total} : {label}"
     },
+    "steps": {
+      "checks": "vérifications préalables",
+      "certificates": "certificats et identifiants",
+      "roles": "rôles de la base de données",
+      "postgres": "TLS et règles d'accès de PostgreSQL",
+      "etcdTls": "TLS entre les membres etcd",
+      "proxyChecks": "contrôles de HAProxy et keepalived",
+      "patroni": "Patroni, nœud par nœud",
+      "services": "services applicatifs, nœud par nœud",
+      "legacy": "fermeture de l'ancien accès",
+      "etcd": "etcd, nœud par nœud",
+      "haproxy": "HAProxy, nœud par nœud"
+    },
     "imageUpdate": {
       "banner": "Des images etcd et HAProxy plus récentes sont disponibles pour ce cluster (etcd {etcd}, HAProxy {haproxy}).",
       "apply": "Mettre à jour les images",
@@ -668,7 +681,7 @@
       "progressWithLabel": "Mise à jour des images : étape {step} sur {total} : {label}",
       "failed": "Échec de la mise à jour des images : {error}",
       "retry": "Relancer",
-      "done": "etcd et HAProxy mis à jour.",
+      "done": "Mise à jour terminée.",
       "bannerAddress": "HAProxy ne transmet pas l'adresse du client : le journal d'audit affiche 127.0.0.1 pour tous ceux qui passent par les ports qu'il publie.",
       "applyAddress": "Mettre à jour HAProxy",
       "orderAddress": "Un nœud à la fois",

@@ -651,6 +651,19 @@
       "done": "Sicherheitshärtung angewendet.",
       "progressWithLabel": "Sicherheitshärtung: Schritt {step} von {total}: {label}"
     },
+    "steps": {
+      "checks": "Vorabprüfungen",
+      "certificates": "Zertifikate und Zugangsdaten",
+      "roles": "Datenbankrollen",
+      "postgres": "PostgreSQL-TLS und Zugriffsregeln",
+      "etcdTls": "TLS zwischen den etcd-Mitgliedern",
+      "proxyChecks": "Prüfungen von HAProxy und keepalived",
+      "patroni": "Patroni, Knoten für Knoten",
+      "services": "Anwendungsdienste, Knoten für Knoten",
+      "legacy": "Schließen des bisherigen Zugangs",
+      "etcd": "etcd, Knoten für Knoten",
+      "haproxy": "HAProxy, Knoten für Knoten"
+    },
     "imageUpdate": {
       "banner": "Für diesen Cluster sind neuere etcd- und HAProxy-Images verfügbar (etcd {etcd}, HAProxy {haproxy}).",
       "apply": "Images aktualisieren",
@@ -668,7 +681,7 @@
       "progressWithLabel": "Image-Aktualisierung: Schritt {step} von {total}: {label}",
       "failed": "Image-Aktualisierung fehlgeschlagen: {error}",
       "retry": "Erneut starten",
-      "done": "etcd und HAProxy aktualisiert.",
+      "done": "Aktualisierung abgeschlossen.",
       "bannerAddress": "HAProxy gibt die Client-Adresse nicht weiter: Das Audit-Protokoll zeigt 127.0.0.1 für alle, die sich über die veröffentlichten Ports verbinden.",
       "applyAddress": "HAProxy aktualisieren",
       "orderAddress": "Ein Knoten nach dem anderen",

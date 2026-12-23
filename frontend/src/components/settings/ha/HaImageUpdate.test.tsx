@@ -169,7 +169,7 @@ describe('HaImageUpdate', () => {
     rerender(<HaImageUpdate config={{ ...BASE, imageUpdate: { v: 1, phase: 3, nodeIndex: 0, status: 'done', startedAt: '', updatedAt: 'later' } }} onChange={vi.fn()} />)
 
     expect(refreshImages).toHaveBeenCalled()
-    expect(screen.getByText('etcd and HAProxy updated.')).toBeInTheDocument()
+    expect(screen.getByText('Update complete.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Update the images' })).not.toBeInTheDocument()
   })
 })

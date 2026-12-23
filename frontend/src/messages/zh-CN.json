@@ -651,6 +651,19 @@
       "done": "安全加固已应用。",
       "progressWithLabel": "安全加固:第 {step} 步,共 {total} 步:{label}"
     },
+    "steps": {
+      "checks": "预检查",
+      "certificates": "证书和凭据",
+      "roles": "数据库角色",
+      "postgres": "PostgreSQL TLS 和访问规则",
+      "etcdTls": "etcd 节点间 TLS",
+      "proxyChecks": "HAProxy 和 keepalived 检查",
+      "patroni": "Patroni，逐个节点",
+      "services": "应用服务，逐个节点",
+      "legacy": "关闭旧的访问方式",
+      "etcd": "etcd，逐个节点",
+      "haproxy": "HAProxy，逐个节点"
+    },
     "imageUpdate": {
       "banner": "此集群有更新的 etcd 和 HAProxy 镜像可用（etcd {etcd}，HAProxy {haproxy}）。",
       "apply": "更新镜像",
@@ -668,7 +681,7 @@
       "progressWithLabel": "镜像更新：第 {step} 步，共 {total} 步：{label}",
       "failed": "镜像更新失败：{error}",
       "retry": "重新开始",
-      "done": "etcd 和 HAProxy 已更新。",
+      "done": "更新完成。",
       "bannerAddress": "HAProxy 未传递客户端地址：通过其发布端口连接的所有用户在审计日志中均显示为 127.0.0.1。",
       "applyAddress": "更新 HAProxy",
       "orderAddress": "逐个节点",

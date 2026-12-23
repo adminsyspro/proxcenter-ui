@@ -651,6 +651,19 @@
       "done": "已套用安全性強化。",
       "progressWithLabel": "安全性強化：第 {step} 步，共 {total} 步：{label}"
     },
+    "steps": {
+      "checks": "預先檢查",
+      "certificates": "憑證與認證資訊",
+      "roles": "資料庫角色",
+      "postgres": "PostgreSQL TLS 與存取規則",
+      "etcdTls": "etcd 節點間 TLS",
+      "proxyChecks": "HAProxy 與 keepalived 檢查",
+      "patroni": "Patroni，逐一節點",
+      "services": "應用程式服務，逐一節點",
+      "legacy": "關閉舊有存取方式",
+      "etcd": "etcd，逐一節點",
+      "haproxy": "HAProxy，逐一節點"
+    },
     "imageUpdate": {
       "banner": "此叢集有較新的 etcd 與 HAProxy 映像檔可用（etcd {etcd}、HAProxy {haproxy}）。",
       "apply": "更新映像檔",
@@ -668,7 +681,7 @@
       "progressWithLabel": "映像檔更新：第 {step} 步，共 {total} 步：{label}",
       "failed": "映像檔更新失敗：{error}",
       "retry": "重新開始",
-      "done": "etcd 與 HAProxy 已更新。",
+      "done": "更新完成。",
       "bannerAddress": "HAProxy 未傳遞用戶端位址：透過其發佈的連接埠連線的所有使用者，在稽核記錄中皆顯示為 127.0.0.1。",
       "applyAddress": "更新 HAProxy",
       "orderAddress": "每次一個節點",

@@ -651,6 +651,19 @@
       "done": "Security hardening applied.",
       "progressWithLabel": "Security hardening: step {step} of {total}: {label}"
     },
+    "steps": {
+      "checks": "pre-flight checks",
+      "certificates": "certificates and credentials",
+      "roles": "database roles",
+      "postgres": "PostgreSQL TLS and access rules",
+      "etcdTls": "etcd peer TLS",
+      "proxyChecks": "HAProxy and keepalived checks",
+      "patroni": "Patroni, node by node",
+      "services": "application services, node by node",
+      "legacy": "closing the legacy access",
+      "etcd": "etcd, node by node",
+      "haproxy": "HAProxy, node by node"
+    },
     "imageUpdate": {
       "banner": "Newer etcd and HAProxy images are available for this cluster (etcd {etcd}, HAProxy {haproxy}).",
       "apply": "Update the images",
@@ -668,7 +681,7 @@
       "progressWithLabel": "Image update: step {step} of {total}: {label}",
       "failed": "Image update failed: {error}",
       "retry": "Start again",
-      "done": "etcd and HAProxy updated.",
+      "done": "Update complete.",
       "bannerAddress": "HAProxy does not pass the client address on: the audit log shows 127.0.0.1 for everyone who connects through the ports it publishes.",
       "applyAddress": "Update HAProxy",
       "orderAddress": "One node at a time",

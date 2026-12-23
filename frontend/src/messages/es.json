@@ -651,6 +651,19 @@
       "done": "Refuerzo de seguridad aplicado.",
       "progressWithLabel": "Refuerzo de seguridad: paso {step} de {total}: {label}"
     },
+    "steps": {
+      "checks": "comprobaciones previas",
+      "certificates": "certificados y credenciales",
+      "roles": "roles de la base de datos",
+      "postgres": "TLS y reglas de acceso de PostgreSQL",
+      "etcdTls": "TLS entre los miembros de etcd",
+      "proxyChecks": "comprobaciones de HAProxy y keepalived",
+      "patroni": "Patroni, nodo por nodo",
+      "services": "servicios de la aplicación, nodo por nodo",
+      "legacy": "cierre del acceso anterior",
+      "etcd": "etcd, nodo por nodo",
+      "haproxy": "HAProxy, nodo por nodo"
+    },
     "imageUpdate": {
       "banner": "Hay imágenes de etcd y HAProxy más recientes disponibles para este clúster (etcd {etcd}, HAProxy {haproxy}).",
       "apply": "Actualizar las imágenes",
@@ -668,7 +681,7 @@
       "progressWithLabel": "Actualización de imágenes: paso {step} de {total}: {label}",
       "failed": "Error en la actualización de imágenes: {error}",
       "retry": "Volver a iniciar",
-      "done": "etcd y HAProxy actualizados.",
+      "done": "Actualización completada.",
       "bannerAddress": "HAProxy no transmite la dirección del cliente: el registro de auditoría muestra 127.0.0.1 para todos los que se conectan por los puertos que publica.",
       "applyAddress": "Actualizar HAProxy",
       "orderAddress": "Un nodo cada vez",

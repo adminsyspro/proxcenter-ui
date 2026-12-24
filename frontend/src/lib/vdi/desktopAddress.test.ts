@@ -115,13 +115,24 @@ describe('waitForDesktopAddress', () => {
     expect(m.pveFetch).toHaveBeenCalledTimes(1)
   })
 
-  it('refuses at the deadline of the request when the addresses of the infrastructure do not come', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+  it('refuses at the deadline of the request, and logs it, when the addresses of the infrastructure do not come', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     hosts.mockReturnValue(new Promise(() => {}))
     clock = ROUTE_DEADLINE_MS - 50
     m.pveFetch.mockResolvedValue(agent('10.42.0.230'))
     expect(await wait(false)).toEqual({ address: null, refused: ['10.42.0.230'] })
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('[vdi] infrastructure addresses unreadable'))
   }, 2_000)
+
+  it('refuses without a log line when the client leaves while the addresses of the infrastructure are read', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const client = new AbortController()
+    hosts.mockImplementation(() => { client.abort(); return new Promise(() => {}) })
+    m.pveFetch.mockResolvedValue(agent('10.42.0.230'))
+    const result = await waitForDesktopAddress(conn, 'pve1', 28601, { justStarted: false, routeStart: 0, networks, signal: client.signal })
+    expect(result).toEqual({ address: null, refused: ['10.42.0.230'] })
+    expect(log).not.toHaveBeenCalled()
+  })
 })
 
 describe('connect deadlines', () => {

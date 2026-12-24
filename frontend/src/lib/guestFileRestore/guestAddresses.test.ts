@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: vi.fn() }))
-vi.mock('@/lib/db/prisma', () => ({ prisma: {} }))
+const db = vi.hoisted(() => ({ connections: vi.fn<(args: any) => Promise<any[]>>(), hosts: vi.fn<(args: any) => Promise<any[]>>() }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: { connection: { findMany: db.connections }, managedHost: { findMany: db.hosts } } }))
 
 import {
   SSH_HOST_NOT_GUEST_MESSAGE,
@@ -39,6 +40,7 @@ const agentAnswer = {
 }
 
 const pveFetchMock = vi.fn()
+const readInfrastructureHosts = _impl.infrastructureHosts
 const infraHostsMock = vi.fn()
 const resolveMock = vi.fn()
 
@@ -164,6 +166,18 @@ describe('infrastructureAddresses', () => {
     infraHostsMock.mockResolvedValue(['10.42.0.101', 'pve2.lab.local', '[fd00::1]', 'unknown.invalid'])
     const set = await infrastructureAddresses()
     expect([...set].sort()).toEqual(['10.42.0.101', '10.42.0.102', '10.42.0.5', '127.0.0.1', 'fd00:0:0:0:0:0:0:1'].sort())
+  })
+
+  it('counts the SSH address of a node, alone or next to its management address', async () => {
+    _impl.infrastructureHosts = readInfrastructureHosts
+    db.connections.mockResolvedValue([{ baseUrl: 'https://10.42.0.100:8006' }])
+    db.hosts.mockResolvedValue([
+      { ip: null, sshAddress: '10.42.0.111' },
+      { ip: '10.42.0.103', sshAddress: 'pve2.lab.local' },
+      { ip: '10.42.0.104', sshAddress: null },
+    ])
+    const set = await infrastructureAddresses()
+    for (const address of ['10.42.0.100', '10.42.0.111', '10.42.0.103', '10.42.0.102', '10.42.0.104']) expect(set.has(address), address).toBe(true)
   })
 })
 

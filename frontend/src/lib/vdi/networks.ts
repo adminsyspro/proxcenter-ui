@@ -86,8 +86,8 @@ const isLoopback = (canonical: string) => canonical.startsWith("127.") || canoni
 
 /** Addresses of a tenant's own connections and of their nodes. */
 async function tenantAddresses(tenantId: string): Promise<Set<string>> {
-  const connections = await prisma.connection.findMany({ where: { tenantId }, select: { baseUrl: true, hosts: { select: { ip: true } } } })
-  return hostAddresses(connections.flatMap(c => [extractHostFromUrl(c.baseUrl), ...c.hosts.map(h => h.ip)]).filter((h): h is string => !!h))
+  const connections = await prisma.connection.findMany({ where: { tenantId }, select: { baseUrl: true, hosts: { select: { ip: true, sshAddress: true } } } })
+  return hostAddresses(connections.flatMap(c => [extractHostFromUrl(c.baseUrl), ...c.hosts.flatMap(h => [h.ip, h.sshAddress])]).filter((h): h is string => !!h))
 }
 
 /**

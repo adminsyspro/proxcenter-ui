@@ -30,11 +30,11 @@ export const SSH_HOST_NOT_GUEST_MESSAGE = "SSH host must be one of the guest's a
 /** Indirection for tests. */
 export const _impl = {
   pveFetch,
-  /** Hosts (name or IP) of every connection and managed node in the database. */
+  /** Hosts (name or IP) of every connection and managed node in the database, the SSH address set for a node included. */
   infrastructureHosts: async (): Promise<string[]> => {
     const [connections, hosts] = await Promise.all([
       prisma.connection.findMany({ select: { baseUrl: true } }),
-      prisma.managedHost.findMany({ where: { ip: { not: null } }, select: { ip: true } }),
+      prisma.managedHost.findMany({ where: { OR: [{ ip: { not: null } }, { sshAddress: { not: null } }] }, select: { ip: true, sshAddress: true } }),
     ])
     const out: string[] = []
     for (const c of connections) {
@@ -44,7 +44,7 @@ export const _impl = {
         // malformed URL: nothing to add
       }
     }
-    for (const h of hosts) if (h.ip) out.push(h.ip)
+    for (const h of hosts) for (const address of [h.ip, h.sshAddress]) if (address) out.push(address)
     for (const url of [process.env.ORCHESTRATOR_URL, process.env.DATABASE_URL]) {
       try {
         if (url) out.push(new URL(url).hostname)

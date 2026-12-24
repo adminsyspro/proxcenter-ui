@@ -38,7 +38,8 @@ export async function desktopAddress(conn: PveConn, node: string, vmid: number, 
   try {
     infrastructure = await knownInfrastructureAddresses(signal)
   } catch (e) {
-    logVdiFailure('infrastructure addresses unreadable', e)
+    // The client leaving says nothing about the infrastructure; the deadline (a TimeoutError) does.
+    if (!signal?.aborted || signal.reason?.name === 'TimeoutError') logVdiFailure('infrastructure addresses unreadable', e)
     return refuseAll
   }
   const admissible = reported.filter(a => !infrastructure.has(a) && networks.some(n => networkContains(n, a)))

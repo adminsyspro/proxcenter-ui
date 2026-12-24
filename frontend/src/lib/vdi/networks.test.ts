@@ -112,7 +112,7 @@ describe('checkPoolNetworks of a tenant with its own clusters', () => {
   beforeEach(() => {
     _impl.resolve = async name => (name === 'own-pve' ? ['10.60.0.5'] : [])
     connections.mockResolvedValue([
-      { baseUrl: 'https://own-pve:8006', hosts: [{ ip: '10.60.0.6' }, { ip: null }] },
+      { baseUrl: 'https://own-pve:8006', hosts: [{ ip: '10.60.0.6', sshAddress: '10.61.0.6' }, { ip: null, sshAddress: '10.61.0.7' }, { ip: null, sshAddress: null }] },
       { baseUrl: 'https://[2001:db8:9::5]:8006', hosts: [] },
       { baseUrl: 'https://gone.example:8006', hosts: [] },
       { baseUrl: 'not a url', hosts: [] },
@@ -120,7 +120,7 @@ describe('checkPoolNetworks of a tenant with its own clusters', () => {
   })
 
   it('refuses the addresses of its own clusters and nodes, names resolved', async () => {
-    for (const own of ['10.60.0.5/32', '10.60.0.6/32', '10.60.0.0/24', '2001:db8:9::/64']) {
+    for (const own of ['10.60.0.5/32', '10.60.0.6/32', '10.61.0.6/32', '10.61.0.7/32', '10.60.0.0/24', '2001:db8:9::/64']) {
       expect(await check(own)).toEqual({ ok: false, code: 'network_contains_infrastructure' })
     }
     expect(connections.mock.calls[0][0].where).toEqual({ tenantId: 'own' })

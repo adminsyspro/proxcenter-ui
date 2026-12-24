@@ -76,15 +76,22 @@ describe('loadSessionDetail', () => {
     expect(d!.timeline.map(e => e.action)).toEqual(['vdi.session.start', 'vdi.session.end'])
   })
 
+  it('shows the refused address of an ssh session, from the rows the connect route writes', async () => {
+    await row('r1', 'vdi.session.start', '2026-12-01T10:00:00Z', { sessionId: 's1', protocol: 'ssh', vdiUserId: 'alice' })
+    await row('r2', 'vdi.session.end', '2026-12-01T10:00:12Z', { sessionId: 's1', reason: 'unreachable', vdiUserId: 'alice' })
+    await row('r3', 'vdi.desktop.address_refused', '2026-12-01T10:00:13Z', { sessionId: 's1', desktopId: 'd1', poolId: 'p1', addresses: ['192.168.1.5'], networks: ['10.0.20.0/24'], vdiUserId: 'alice' })
+    const d = await loadSessionDetail(DEFAULT, 's1')
+    expect(d!.timeline.map(e => e.label)).toEqual(['Session opened', 'Session ended', 'Desktop address refused'])
+  })
+
   it('falls back to the same desktop and user within the session window', async () => {
     await row('b1', 'vdi.session.start', '2026-12-01T10:00:00Z', {}, { })
     await prismaTest.auditLog.update({ where: { id: 'b1' }, data: { details: { vdiUserId: 'alice' } } })
     await row('b2', 'vdi.session.end', '2026-12-01T10:00:12Z', { vdiUserId: 'alice' })
     await row('b3', 'vdi.session.end', '2026-12-01T10:00:12Z', { vdiUserId: 'bob' })
     await row('b4', 'vdi.session.end', '2026-12-01T11:00:00Z', { vdiUserId: 'alice' })
-    await row('b5', 'vdi.desktop.address_refused', '2026-12-01T10:00:13Z', { vdiUserId: 'alice' })
     const d = await loadSessionDetail(DEFAULT, 's1')
-    expect(d!.timeline.map(e => e.label)).toEqual(['Session opened', 'Session ended', 'Desktop address refused'])
+    expect(d!.timeline.map(e => e.at)).toHaveLength(2)
   })
 
   it('keeps the timeline to the tenant and to 50 rows', async () => {

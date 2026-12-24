@@ -83,6 +83,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   if (node !== desktop.node) await prisma.vdiDesktop.update({ where: { id: desktop.id }, data: { node } })
 
   let startedNow = false
+  let wasRunning = guest?.status === 'running'
   if (guest?.status !== 'running') {
     // start: false is a console reconnecting: a desktop shut down from inside stays off.
     if (!start) return brokerError('desktop_off', 409)
@@ -98,6 +99,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
         logVdiFailure(`start of desktop ${desktop.id} (VMID ${desktop.vmid}) failed`, e)
         return brokerError('desktop_start_failed', 502)
       }
+      wasRunning = true
     }
     // Started (or already running): the next read must not show the cached stop.
     setCachedGuestStatus(pool.connectionId, 'qemu', desktop.vmid, 'running')
@@ -105,12 +107,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
 
   // ssh on a desktop that was already running: its address is read before
   // anything is taken over, so a desktop whose agent is down, or whose address
-  // is refused, ends no one's session. A desktop just started is read after,
-  // within the bounded wait.
+  // is refused, ends no one's session. A desktop just started is read after.
+  // The bounded wait follows any start asked for, also one PVE answered with
+  // "already running": the desktop may have been started a moment ago.
   const readAddress = () => waitForDesktopAddress(conn, node, desktop.vmid, { justStarted: startedNow, routeStart, networks: pool.desktopNetworks, signal: req.signal })
   let found: AddressResult = { address: null, refused: [] }
-  if (protocol === 'ssh' && !startedNow) found = await readAddress()
-  const unavailable = protocol === 'ssh' && !startedNow && ('refused' in found || req.signal.aborted)
+  if (protocol === 'ssh' && wasRunning) found = await readAddress()
+  const unavailable = protocol === 'ssh' && wasRunning && ('refused' in found || req.signal.aborted)
 
   // Take the desktop over: end the others first, then close their streams.
   if (!unavailable) {
@@ -124,7 +127,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   try {
     if (protocol === 'ssh') {
       // The portal dials the desktop itself: only say where.
-      if (startedNow) found = await readAddress()
+      if (!wasRunning) found = await readAddress()
       if ('refused' in found || req.signal.aborted) {
         // The client left (closed) or no address to dial in time (unreachable): no session stays open.
         await endVdiSession(session.id, req.signal.aborted ? 'closed' : 'unreachable', actor)
@@ -132,7 +135,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
         // The addresses and networks go to the audit only, and never why one was refused: a tenant reads it too.
         await auditVdiPortal({
           action: 'vdi.desktop.address_refused', status: 'warning', resourceType: 'vdi_desktop', resourceId: desktop.id, resourceName: desktop.name,
-          details: { desktopId: desktop.id, poolId: pool.id, addresses: found.refused, networks: pool.desktopNetworks },
+          details: { desktopId: desktop.id, poolId: pool.id, sessionId: session.id, addresses: found.refused, networks: pool.desktopNetworks },
         }, call, vdiUser).catch(e => logVdiFailure(`audit vdi.desktop.address_refused of desktop ${desktop.id} not written`, e))
         return brokerError('address_not_in_pool_networks', 409)
       }

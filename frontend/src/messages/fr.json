@@ -17342,9 +17342,10 @@
         "copy": "Copier la configuration"
       },
       "sshPort": "Port SSH",
-      "sshPortHelp": "Le modèle doit contenir l'agent invité QEMU et cloud-init. Il doit régénérer ses clés d'hôte SSH au premier démarrage, sinon tous les postes du pool partagent la même.",
+      "sshPortHelp": "Le modèle doit contenir l'agent invité QEMU et cloud-init. Il doit régénérer ses clés d'hôte SSH au premier démarrage, sinon tous les postes du pool partagent la même. Changer les réglages cloud-init d'un poste existant change sa clé SSH : il faut alors reconstruire le poste.",
       "desktopNetworks": "Réseaux des postes",
       "desktopNetworksHelp": "CIDR, un par ligne. Le portail ne se connecte qu'aux postes dont l'adresse est dans ces réseaux.",
+      "desktopNetworksNoSubnet": "Ce vDC n'a aucun réseau avec un sous-réseau. Créez-en un d'abord : les postes doivent s'y trouver.",
       "desktopNetworksLimit": "{max} réseaux au plus par pool"
     },
     "protocols": {

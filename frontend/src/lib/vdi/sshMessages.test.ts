@@ -27,7 +27,7 @@ describe('SSH labels', () => {
   for (const l of LOCALES) {
     it(`${l} names the desktop networks, their refusals and their warnings`, () => {
       const vdi = load(l).vdi
-      for (const k of ['desktopNetworks', 'desktopNetworksHelp', 'desktopNetworksLimit']) expect(typeof vdi.dialog[k], `${l} dialog ${k}`).toBe('string')
+      for (const k of ['desktopNetworks', 'desktopNetworksHelp', 'desktopNetworksLimit', 'desktopNetworksNoSubnet']) expect(typeof vdi.dialog[k], `${l} dialog ${k}`).toBe('string')
       for (const k of ['networksMissing', 'overlaps_portal_sources']) expect(typeof vdi.pools[k], `${l} pools ${k}`).toBe('string')
       for (const c of ['networks_required', 'network_invalid', 'network_too_wide', 'network_outside_vdc', 'network_contains_infrastructure', 'ssh_windows_template']) {
         expect(typeof vdi.errors[c], `${l} error ${c}`).toBe('string')
@@ -45,6 +45,13 @@ describe('SSH labels', () => {
       for (const c of ['boot_failed', 'timeout', 'cloud_init', 'no_cloud_init', 'missing', 'shared', 'stop_timeout']) text(vdi.errors[`host_key_${c}`], `error ${c}`)
     })
   }
+
+  it('says in every locale that new cloud-init settings change the key of an existing desktop', () => {
+    // cloud-init is named for the template, then for its settings.
+    for (const l of LOCALES) expect(load(l).vdi.dialog.sshPortHelp.split('cloud-init').length - 1, l).toBe(2)
+    expect(load('en').vdi.dialog.sshPortHelp).toContain('Changing the cloud-init settings of an existing desktop changes its SSH key: the desktop must then be rebuilt.')
+    expect(load('fr').vdi.dialog.sshPortHelp).toContain('Changer les réglages cloud-init d\'un poste existant change sa clé SSH : il faut alors reconstruire le poste.')
+  })
 
   it('names the host key step and origins in French as agreed', () => {
     const { desktops } = load('fr').vdi

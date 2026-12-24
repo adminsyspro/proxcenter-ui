@@ -116,7 +116,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   // is refused, ends no one's session. A desktop just started is read after.
   // The bounded wait follows any start asked for, also one PVE answered with
   // "already running": the desktop may have been started a moment ago.
-  const readAddress = () => waitForDesktopAddress(conn, node, desktop.vmid, { justStarted: startedNow, routeStart, networks: pool.desktopNetworks, signal: req.signal })
+  const readAddress = () => waitForDesktopAddress(conn, node, desktop.vmid, { justStarted: startedNow, routeStart, tenantId: pool.tenantId, networks: pool.desktopNetworks, signal: req.signal })
   let found: AddressResult = { address: null, refused: [] }
   if (protocol === 'ssh' && wasRunning) found = await readAddress()
   const unavailable = protocol === 'ssh' && wasRunning && ('refused' in found || req.signal.aborted)

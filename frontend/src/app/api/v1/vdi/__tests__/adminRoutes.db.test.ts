@@ -201,13 +201,27 @@ describe('networks of a pool that offers SSH', () => {
     }
   })
 
+  it('does not hold the clusters of a tenant against a pool of the provider', async () => {
+    await prismaTest.tenant.upsert({ where: { id: 'own' }, update: {}, create: { id: 'own', name: 'Own', slug: 'own', operatingModel: 'msp', createdAt: new Date(), updatedAt: new Date() } as any })
+    await prismaTest.connection.create({ data: { id: 'c-own', tenantId: 'own', name: 'PVE-OWN', type: 'pve', baseUrl: 'https://10.42.0.230:8006', apiTokenEnc: 'x' } })
+    try {
+      expect((await create({ desktopNetworks: ['10.42.0.224/27'] })).status).toBe(201)
+    } finally {
+      await prismaTest.connection.delete({ where: { id: 'c-own' } })
+    }
+  })
+
   it('keeps a vDC pool inside the subnets of its vDC, those of a stretched network included', async () => {
     access.user = { id: 'mspadmin', tenantId: 'msp' }
     await vdcSubnets()
     const vdc = { vdcId: 'vdc-msp', templateVmid: 28700 }
-    for (const outside of ['10.42.0.224/27', '10.42.0.0/24', '10.0.0.0/8']) {
+    for (const outside of ['10.42.0.224/27', '10.42.0.0/24']) {
       expect(await create({ ...vdc, desktopNetworks: [outside] })).toEqual({ status: 400, json: { error: 'network_outside_vdc' } })
     }
+    // Whatever the subnets: the tenant creates them.
+    await prismaTest.vdcSubnet.update({ where: { id: 'sn1' }, data: { cidr: '0.0.0.0/0' } })
+    expect(await create({ ...vdc, desktopNetworks: ['0.0.0.0/0'] })).toEqual({ status: 400, json: { error: 'network_too_wide' } })
+    await prismaTest.vdcSubnet.update({ where: { id: 'sn1' }, data: { cidr: '10.7.0.0/24' } })
     const inside = await create({ ...vdc, desktopNetworks: ['10.7.0.0/25', '10.8.0.0/24'] })
     expect(inside.status).toBe(201)
     expect(inside.json.data.desktopNetworks).toEqual(['10.7.0.0/25', '10.8.0.0/24'])

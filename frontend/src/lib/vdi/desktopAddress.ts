@@ -2,8 +2,9 @@
 // QEMU guest agent reports, else the first IPv6, that is inside a network of
 // the pool and is no address of the infrastructure. A user who is root in the
 // desktop chooses what the agent reports, so anything else is refused, also
-// when the infrastructure's addresses cannot be read. Link-local, loopback and
-// the like are dropped by the shared guest address helpers.
+// when the infrastructure's addresses cannot be read. Whose infrastructure is
+// told in infrastructure.ts. Link-local, loopback and the like are dropped by
+// the shared guest address helpers.
 import { isIP } from 'node:net'
 
 import type { PveConn } from '@/lib/connections/getConnection'
@@ -23,7 +24,10 @@ const MAX_REPORTED = 256
 /** The helpers expand IPv6; the URL parser gives the compressed form back. */
 const shortForm = (address: string) => (isIP(address) === 6 ? new URL(`http://[${address}]`).hostname.slice(1, -1) : address)
 
-export async function desktopAddress(conn: PveConn, node: string, vmid: number, networks: string[], signal?: AbortSignal): Promise<AddressResult> {
+/** What the pool says of its desktops: whose it is, and the networks they live in. */
+type AddressRules = { tenantId: string; networks: string[] }
+
+export async function desktopAddress(conn: PveConn, node: string, vmid: number, { tenantId, networks }: AddressRules, signal?: AbortSignal): Promise<AddressResult> {
   let reported: string[]
   try {
     // Canonical and routable: an IPv4-mapped IPv6 address comes out as its IPv4 one.
@@ -36,7 +40,7 @@ export async function desktopAddress(conn: PveConn, node: string, vmid: number, 
   const refuseAll = { address: null, refused: reported.map(shortForm) }
   let infrastructure: Set<string>
   try {
-    infrastructure = await knownInfrastructureAddresses(signal)
+    infrastructure = await knownInfrastructureAddresses(tenantId, signal)
   } catch (e) {
     // The client leaving says nothing about the infrastructure; the deadline (a TimeoutError) does.
     if (!signal?.aborted || signal.reason?.name === 'TimeoutError') logVdiFailure('infrastructure addresses unreadable', e)
@@ -81,7 +85,7 @@ export const _impl = {
  */
 export async function waitForDesktopAddress(
   conn: PveConn, node: string, vmid: number,
-  opts: { justStarted: boolean; routeStart: number; networks: string[]; signal?: AbortSignal },
+  opts: AddressRules & { justStarted: boolean; routeStart: number; signal?: AbortSignal },
 ): Promise<AddressResult> {
   const deadline = opts.routeStart + ROUTE_DEADLINE_MS
   const end = opts.justStarted ? Math.min(_impl.now() + ADDRESS_POLL_LIMIT_MS, deadline) : deadline
@@ -89,7 +93,7 @@ export async function waitForDesktopAddress(
     const remaining = deadline - _impl.now()
     if (remaining <= 0 || opts.signal?.aborted) return { address: null, refused: [] }
     const budget = AbortSignal.timeout(remaining)
-    return desktopAddress(conn, node, vmid, opts.networks, opts.signal ? AbortSignal.any([opts.signal, budget]) : budget)
+    return desktopAddress(conn, node, vmid, opts, opts.signal ? AbortSignal.any([opts.signal, budget]) : budget)
   }
   let result = await read()
   if (!opts.justStarted) return result

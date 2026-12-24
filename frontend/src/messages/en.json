@@ -17341,9 +17341,10 @@
         "copy": "Copy the configuration"
       },
       "sshPort": "SSH port",
-      "sshPortHelp": "The template must contain the QEMU guest agent and cloud-init. It must regenerate its SSH host keys on first boot, otherwise every desktop of the pool shares the same one.",
+      "sshPortHelp": "The template must contain the QEMU guest agent and cloud-init. It must regenerate its SSH host keys on first boot, otherwise every desktop of the pool shares the same one. Changing the cloud-init settings of an existing desktop changes its SSH key: the desktop must then be rebuilt.",
       "desktopNetworks": "Desktop networks",
       "desktopNetworksHelp": "CIDR, one per line. The portal only connects to desktops whose address is in these networks.",
+      "desktopNetworksNoSubnet": "This vDC has no network with a subnet. Create one first: the desktops must be in it.",
       "desktopNetworksLimit": "At most {max} networks per pool"
     },
     "protocols": {

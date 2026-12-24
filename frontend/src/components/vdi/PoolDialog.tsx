@@ -127,10 +127,15 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const sshPortValid = Number.isInteger(sshPort) && sshPort >= 1 && sshPort <= 65535
   const chosen = templates.find(x => `${x.vmid}` === template)
   const windows = chosen?.os === 'windows'
-  const knownNetworks = pool?.desktopNetworks.length ? pool.desktopNetworks : options?.vdcs.find(v => v.id === location)?.networks ?? []
+  const vdc = options?.vdcs.find(v => v.id === location)
+  const knownNetworks = pool?.desktopNetworks.length ? pool.desktopNetworks : vdc?.networks ?? []
   const networksText = typedNetworks ?? knownNetworks.join('\n')
   const desktopNetworks = networksText.split(/[\s,]+/).filter(Boolean)
   const tooManyNetworks = desktopNetworks.length > MAX_NETWORKS
+  let networksHelp = t('dialog.desktopNetworksHelp')
+  if (tooManyNetworks) networksHelp = t('dialog.desktopNetworksLimit', { max: MAX_NETWORKS })
+  // Whatever is typed would be refused: the networks of a vDC pool are inside its subnets.
+  else if (vdc?.networks.length === 0) networksHelp = t('dialog.desktopNetworksNoSubnet')
   // An edit sends what it changes: the server checks SSH and its networks only then, so an old SSH pool without networks can still be renamed or paused.
   const protocolsChanged = !pool || protocols.length !== pool.protocols.length || protocols.some(p => !pool.protocols.includes(p))
   const networksChanged = !pool || desktopNetworks.join() !== pool.desktopNetworks.join()
@@ -259,7 +264,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
               <TextField
                 size='small' label={t('dialog.desktopNetworks')} value={networksText} onChange={e => setTypedNetworks(e.target.value)}
                 error={desktopNetworks.length === 0 || tooManyNetworks}
-                helperText={tooManyNetworks ? t('dialog.desktopNetworksLimit', { max: MAX_NETWORKS }) : t('dialog.desktopNetworksHelp')} multiline minRows={2} maxRows={5} fullWidth
+                helperText={networksHelp} multiline minRows={2} maxRows={5} fullWidth
                 slotProps={{ htmlInput: { spellCheck: false } }}
               />
               <TextField

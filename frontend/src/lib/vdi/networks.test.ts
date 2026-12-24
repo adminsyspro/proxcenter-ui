@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const vnets = vi.hoisted(() => vi.fn<(args: any) => Promise<any[]>>())
 const connections = vi.hoisted(() => vi.fn<(args: any) => Promise<any[]>>())
 vi.mock('@/lib/db/prisma', () => ({ prisma: { vdcVnet: { findMany: vnets }, connection: { findMany: connections } } }))
-const infrastructure = vi.hoisted(() => vi.fn<() => Promise<Set<string>>>())
+const infrastructure = vi.hoisted(() => vi.fn<(tenantIds?: string[]) => Promise<Set<string>>>())
 vi.mock('@/lib/guestFileRestore/guestAddresses', async (io) => ({
   ...(await io<typeof import('@/lib/guestFileRestore/guestAddresses')>()),
   infrastructureAddresses: infrastructure,
@@ -100,6 +100,11 @@ describe('checkPoolNetworks of a provider pool', () => {
     expect(await check('::/64')).toMatchObject({ ok: true })
   })
 
+  it('is compared with the provider only, not with the clusters of the tenants', async () => {
+    expect(await check('10.43.0.0/24')).toMatchObject({ ok: true })
+    expect(infrastructure).toHaveBeenCalledExactlyOnceWith(['default'])
+  })
+
   it('refuses when the addresses of the infrastructure cannot be read', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     infrastructure.mockRejectedValue(new Error('db down'))
@@ -150,7 +155,14 @@ describe('checkPoolNetworks of a vDC pool', () => {
   it('refuses a network outside or wider than the subnets', async () => {
     expect(await check('10.42.1.0/24')).toEqual({ ok: false, code: 'network_outside_vdc' })
     expect(await check('10.42.0.0/23')).toEqual({ ok: false, code: 'network_outside_vdc' })
-    expect(await check('10.0.0.0/8')).toEqual({ ok: false, code: 'network_outside_vdc' })
+  })
+
+  it('keeps the width limit whatever the subnets: a tenant creates them as wide as it likes', async () => {
+    vnets.mockResolvedValue(['0.0.0.0/0', '::/0'].map(cidr => ({ vdcId: 'v1', subnet: { cidr }, tenantNetworkMember: null })))
+    for (const wide of ['0.0.0.0/0', '10.0.0.0/8', '172.16.0.0/15', '::/0', '2001:db8::/47']) {
+      expect(await check(wide), wide).toEqual({ ok: false, code: 'network_too_wide' })
+    }
+    expect(await check('172.16.0.0/16', '2001:db8::/48')).toMatchObject({ ok: true })
   })
 
   it('never answers from the addresses of the provider: a tenant picks its subnets and could search them', async () => {

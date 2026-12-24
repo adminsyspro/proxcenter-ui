@@ -150,7 +150,7 @@ describe('PoolDialog', () => {
 
   it('says under the SSH port what the template must contain and that it must regenerate its host keys', () => {
     renderWithProviders(<PoolDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn()} />)
-    const help = 'The template must contain the QEMU guest agent and cloud-init. It must regenerate its SSH host keys on first boot, otherwise every desktop of the pool shares the same one.'
+    const help = 'The template must contain the QEMU guest agent and cloud-init. It must regenerate its SSH host keys on first boot, otherwise every desktop of the pool shares the same one. Changing the cloud-init settings of an existing desktop changes its SSH key: the desktop must then be rebuilt.'
     expect(screen.queryByText(help)).toBeNull()
     fireEvent.click(screen.getByLabelText('SSH'))
     expect(screen.getByText(help)).toBeTruthy()
@@ -276,6 +276,18 @@ describe('PoolDialog desktop networks', () => {
     fireEvent.mouseDown(screen.getByLabelText('vDC'))
     fireEvent.click(screen.getByRole('option', { name: 'vDC 2' }))
     expect(field()!.value).toBe('10.9.0.0/24')
+  })
+
+  it('says that a network with a subnet is needed when the vDC has none', () => {
+    const none = { ...VDCS, vdcs: [VDCS.vdcs[0], { ...VDCS.vdcs[1], networks: [] }] }
+    const needed = 'This vDC has no network with a subnet. Create one first: the desktops must be in it.'
+    renderWithProviders(<PoolDialog open options={none} onClose={vi.fn()} onSubmit={vi.fn()} />)
+    fireEvent.click(ssh())
+    expect(screen.queryByText(needed)).toBeNull()
+    fireEvent.mouseDown(screen.getByLabelText('vDC'))
+    fireEvent.click(screen.getByRole('option', { name: 'vDC 2' }))
+    expect(field()!.value).toBe('')
+    expect(screen.getByText(needed)).toBeTruthy()
   })
 
   it('shows the stored networks of a pool, and proposes those of its vDC when it has none', () => {

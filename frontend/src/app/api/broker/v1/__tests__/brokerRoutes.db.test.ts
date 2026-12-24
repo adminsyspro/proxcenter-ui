@@ -52,7 +52,7 @@ process.env.VDI_BROKER_INTERNAL_TOKEN = 'tok-internal'
 
 const { _impl: infra } = await import('@/lib/guestFileRestore/guestAddresses')
 const readInfrastructureHosts = infra.infrastructureHosts
-const infrastructureHosts = vi.fn<() => Promise<string[]>>()
+const infrastructureHosts = vi.fn<(tenantIds?: string[]) => Promise<string[]>>()
 infra.infrastructureHosts = infrastructureHosts
 infra.localAddresses = () => ['127.0.0.1']
 const { endUnservedSessions } = await import('@/lib/vdi/portalRealms')
@@ -722,6 +722,55 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
           infra.infrastructureHosts = infrastructureHosts
           infra.resolve = resolve
         }
+      })
+
+      describe('a tenant with its own clusters', () => {
+        const { resolve } = infra
+        const connection = (id: string, tenantId: string, baseUrl: string, hosts?: object) =>
+          prismaTest.connection.create({ data: { id, tenantId, name: id, type: 'pve', baseUrl, apiTokenEnc: 'x', ...(hosts ? { hosts: { create: hosts } } : {}) } as any })
+        beforeEach(async () => {
+          infra.infrastructureHosts = readInfrastructureHosts
+          infra.resolve = async name => (name === 'pve' ? ['10.42.0.101'] : [])
+          for (const id of ['evil', 'own']) {
+            await prismaTest.tenant.upsert({ where: { id }, update: {}, create: { id, name: id, slug: id, operatingModel: 'msp', createdAt: new Date(), updatedAt: new Date() } as any })
+          }
+          await networks(['10.42.0.0/24'])
+        })
+        afterEach(async () => {
+          infra.infrastructureHosts = infrastructureHosts
+          infra.resolve = resolve
+          await prismaTest.managedHost.deleteMany({ where: { connectionId: { in: ['c-evil', 'c-own'] } } })
+          await prismaTest.connection.deleteMany({ where: { id: { in: ['c-evil', 'c-own'] } } })
+        })
+        const ownPool = async () => {
+          await prismaTest.vdiRealm.create({ data: { id: 'r-own', tenantId: 'own', kind: 'ldap', name: 'own', portals: { create: { portalId: 'portal-a' } } } })
+          await prismaTest.vdiUser.create({ data: { id: 'ownuser', realmId: 'r-own', tenantId: 'own', subject: 'ownuser', email: 'ownuser@x.test' } })
+          await pool({ id: 'p2', tenantId: 'own', name: 'own-pool', vdcId: null, templateVmid: 28700, protocols: ['ssh'], desktopNetworks: ['10.42.0.0/24'] })
+          await prismaTest.vdiEntitlement.create({ data: { id: 'e2', poolId: 'p2', vdiUserId: 'ownuser' } })
+          await desktop('d2', 28602, 'assigned', { poolId: 'p2', assignedVdiUserId: 'ownuser' })
+          guests.set(28602, { node: 'pve1', status: 'running', template: false })
+        }
+        const goOwn = () => go({ protocol: 'ssh', start: true }, { params: { poolId: 'p2' }, usr: { realm: 'r-own', sub: 'ownuser' } })
+
+        it('cannot refuse the desktops of the others by registering their address as its own Proxmox', async () => {
+          await ownPool()
+          // The row of a node may say `default` whatever the tenant of its connection.
+          await connection('c-evil', 'evil', 'https://10.42.0.230:8006', { tenantId: 'default', node: 'pve1', ip: '10.42.0.231', sshAddress: '10.42.0.232' })
+          for (const address of ['10.42.0.230', '10.42.0.231', '10.42.0.232']) {
+            m.pveFetch.mockResolvedValue(agent(address))
+            for (const res of [await go({ protocol: 'ssh', start: true }), await goOwn()]) {
+              expect(res.status, address).toBe(200)
+              expect((await res.json()).data.host).toBe(address)
+            }
+          }
+        })
+
+        it('is still refused its own nodes, and those of the provider', async () => {
+          await ownPool()
+          await connection('c-own', 'own', 'https://10.42.0.240:8006', { tenantId: 'default', node: 'pve1', ip: '10.42.0.241' })
+          m.pveFetch.mockResolvedValue(agent('10.42.0.101', '10.42.0.240', '10.42.0.241'))
+          await expectRefused(await goOwn(), ['10.42.0.101', '10.42.0.240', '10.42.0.241'], ['10.42.0.0/24'], { poolId: 'p2', desktopId: 'd2' })
+        })
       })
 
       it('refuses the address of a node in its IPv4-mapped form, inside the networks', async () => {

@@ -16912,9 +16912,10 @@
         "copy": "Konfiguration kopieren"
       },
       "sshPort": "SSH-Port",
-      "sshPortHelp": "Die Vorlage muss den QEMU-Gastagenten und cloud-init enthalten. Sie muss ihre SSH-Hostschlüssel beim ersten Start neu erzeugen, sonst teilen sich alle Desktops des Pools denselben.",
+      "sshPortHelp": "Die Vorlage muss den QEMU-Gastagenten und cloud-init enthalten. Sie muss ihre SSH-Hostschlüssel beim ersten Start neu erzeugen, sonst teilen sich alle Desktops des Pools denselben. Werden die cloud-init-Einstellungen eines vorhandenen Desktops geändert, ändert sich sein SSH-Schlüssel: Der Desktop muss dann neu erstellt werden.",
       "desktopNetworks": "Netzwerke der Desktops",
       "desktopNetworksHelp": "CIDR, eines pro Zeile. Das Portal verbindet sich nur mit Desktops, deren Adresse in diesen Netzwerken liegt.",
+      "desktopNetworksNoSubnet": "Dieses vDC hat kein Netzwerk mit einem Subnetz. Legen Sie zuerst eines an: Die Desktops müssen darin liegen.",
       "desktopNetworksLimit": "Höchstens {max} Netzwerke pro Pool"
     },
     "protocols": {

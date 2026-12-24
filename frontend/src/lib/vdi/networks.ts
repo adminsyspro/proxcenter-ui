@@ -1,9 +1,10 @@
 /**
  * Networks a pool's desktops live in (roadmap#285). A portal dials an address
  * the guest itself reports, so that address only counts inside the networks an
- * admin declared, and what may be declared is bounded: a vDC pool stays inside
- * the subnets of its vDC, any other pool holds no address of the
- * infrastructure (Proxmox nodes, ProxCenter), or of its tenant's own clusters.
+ * admin declared, and what may be declared is bounded: never wider than a /16
+ * (IPv4) or a /48 (IPv6); a vDC pool stays inside the subnets of its vDC, any
+ * other pool holds no address of the provider's infrastructure (Proxmox nodes,
+ * ProxCenter), or of its tenant's own clusters.
  */
 import { prisma } from "@/lib/db/prisma"
 import { canonicalIp, hostAddresses, infrastructureAddresses } from "@/lib/guestFileRestore/guestAddresses"
@@ -78,7 +79,7 @@ export async function vdcNetworks(vdcIds: string[]): Promise<Map<string, string[
   return new Map([...byVdc].map(([id, set]) => [id, [...set]]))
 }
 
-/** Widest network a pool outside a vDC may declare. */
+/** Widest network a pool may declare, in a vDC too: its tenant creates subnets of any width. */
 const WIDEST_IPV4 = 16
 const WIDEST_IPV6 = 48
 
@@ -92,8 +93,8 @@ async function tenantAddresses(tenantId: string): Promise<Set<string>> {
 
 /**
  * May a pool declare these networks? The refusal is a bare code. Only the
- * provider is answered from the addresses of the whole infrastructure: a
- * tenant, trying one network after another, would find them. Its pools are
+ * provider is answered from the addresses of its infrastructure: a tenant,
+ * trying one network after another, would find them. Its pools are
  * compared with the subnets of their vDC, or with its own clusters; the
  * provider's addresses are refused at connection time.
  */
@@ -108,19 +109,19 @@ export async function checkPoolNetworks(
     if (!networks.includes(network)) networks.push(network)
   }
 
+  if (networks.some(n => Number(n.split("/")[1]) < (n.includes(":") ? WIDEST_IPV6 : WIDEST_IPV4))) {
+    return { ok: false, code: "network_too_wide" }
+  }
+
   if (input.vdcId) {
     const subnets = (await vdcNetworks([input.vdcId])).get(input.vdcId) ?? []
     const inside = networks.every(n => subnets.some(s => networkContains(s, n)))
     return inside ? { ok: true, networks } : { ok: false, code: "network_outside_vdc" }
   }
 
-  if (networks.some(n => Number(n.split("/")[1]) < (n.includes(":") ? WIDEST_IPV6 : WIDEST_IPV4))) {
-    return { ok: false, code: "network_too_wide" }
-  }
-
   let infrastructure: Set<string>
   try {
-    infrastructure = input.tenantId === DEFAULT_TENANT_ID ? await infrastructureAddresses() : await tenantAddresses(input.tenantId)
+    infrastructure = input.tenantId === DEFAULT_TENANT_ID ? await infrastructureAddresses([DEFAULT_TENANT_ID]) : await tenantAddresses(input.tenantId)
   } catch (e) {
     console.error(`[vdi] infrastructure addresses unreadable: ${e instanceof Error ? e.message : String(e)}`)
     return { ok: false, code: "inventory_unavailable" }

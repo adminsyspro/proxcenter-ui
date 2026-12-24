@@ -17328,9 +17328,10 @@
         "copy": "Copiar la configuración"
       },
       "sshPort": "Puerto SSH",
-      "sshPortHelp": "La plantilla debe contener el agente invitado de QEMU y cloud-init. Debe regenerar sus claves de host SSH en el primer arranque; si no, todos los escritorios del pool comparten las mismas.",
+      "sshPortHelp": "La plantilla debe contener el agente invitado de QEMU y cloud-init. Debe regenerar sus claves de host SSH en el primer arranque; si no, todos los escritorios del pool comparten las mismas. Cambiar los ajustes de cloud-init de un escritorio existente cambia su clave SSH: hay que reconstruir el escritorio.",
       "desktopNetworks": "Redes de los escritorios",
       "desktopNetworksHelp": "CIDR, una por línea. El portal solo se conecta a los escritorios cuya dirección está en estas redes.",
+      "desktopNetworksNoSubnet": "Este vDC no tiene ninguna red con subred. Cree una primero: los escritorios deben estar en ella.",
       "desktopNetworksLimit": "{max} redes como máximo por pool"
     },
     "protocols": {

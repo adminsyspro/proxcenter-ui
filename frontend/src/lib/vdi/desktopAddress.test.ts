@@ -11,7 +11,7 @@ const { _impl, ADDRESS_POLL_LIMIT_MS, desktopAddress, ROUTE_DEADLINE_MS, waitFor
 const iface = (name: string, ...ips: string[]) => ({ name, 'ip-addresses': ips.map(ip => ({ 'ip-address': ip, 'ip-address-type': ip.includes(':') ? 'ipv6' : 'ipv4' })) })
 const agent = (...ips: string[]) => ({ result: [iface('lo', '127.0.0.1', '::1'), iface('eth0', ...ips)] })
 const conn = { id: 'c1' } as any
-const hosts = vi.fn<() => Promise<string[]>>()
+const hosts = vi.fn<(tenantIds?: string[]) => Promise<string[]>>()
 infra.infrastructureHosts = hosts
 infra.localAddresses = () => ['127.0.0.1', '10.42.0.9']
 
@@ -25,7 +25,7 @@ afterEach(() => { vi.restoreAllMocks() })
 describe('desktopAddress', () => {
   const read = (networks: string[], ...ips: string[]) => {
     m.pveFetch.mockResolvedValue(agent(...ips))
-    return desktopAddress(conn, 'pve1', 28601, networks)
+    return desktopAddress(conn, 'pve1', 28601, { tenantId: 't1', networks })
   }
 
   it('returns the first IPv4 of the guest agent answer that is in a network of the pool', async () => {
@@ -57,6 +57,11 @@ describe('desktopAddress', () => {
     expect(await read(['2001:db8::/64'], '2001:db8:0:0::101')).toEqual({ address: null, refused: ['2001:db8::101'] })
   })
 
+  it('compares with the infrastructure of the provider and of the tenant of the pool', async () => {
+    await read(['10.42.0.0/24'], '10.42.0.230')
+    expect(hosts).toHaveBeenCalledExactlyOnceWith(['default', 't1'])
+  })
+
   it.each(['::ffff:10.42.0.101', '::ffff:a2a:65', '0:0:0:0:0:FFFF:0a2a:0065'])('refuses %s, the IPv4-mapped form of a node address, like the IPv4 one', async mapped => {
     expect(await read(['10.42.0.0/24'], mapped)).toEqual({ address: null, refused: ['10.42.0.101'] })
     expect(await read(['10.42.0.0/24', '::/0'], mapped)).toEqual({ address: null, refused: ['10.42.0.101'] })
@@ -80,14 +85,14 @@ describe('desktopAddress', () => {
 
   it('refuses nothing on a PVE error', async () => {
     m.pveFetch.mockRejectedValue(new Error('PVE 500 agent not running'))
-    expect(await desktopAddress(conn, 'pve1', 28601, ['10.0.20.0/24'])).toEqual({ address: null, refused: [] })
+    expect(await desktopAddress(conn, 'pve1', 28601, { tenantId: 't1', networks: ['10.0.20.0/24'] })).toEqual({ address: null, refused: [] })
   })
 })
 
 describe('waitForDesktopAddress', () => {
   let clock = 0
   const networks = ['10.42.0.224/27']
-  const wait = (justStarted: boolean) => waitForDesktopAddress(conn, 'pve1', 28601, { justStarted, routeStart: 0, networks })
+  const wait = (justStarted: boolean) => waitForDesktopAddress(conn, 'pve1', 28601, { justStarted, routeStart: 0, tenantId: 't1', networks })
   beforeEach(() => {
     clock = 0
     vi.spyOn(_impl, 'now').mockImplementation(() => clock)
@@ -129,7 +134,7 @@ describe('waitForDesktopAddress', () => {
     const client = new AbortController()
     hosts.mockImplementation(() => { client.abort(); return new Promise(() => {}) })
     m.pveFetch.mockResolvedValue(agent('10.42.0.230'))
-    const result = await waitForDesktopAddress(conn, 'pve1', 28601, { justStarted: false, routeStart: 0, networks, signal: client.signal })
+    const result = await waitForDesktopAddress(conn, 'pve1', 28601, { justStarted: false, routeStart: 0, tenantId: 't1', networks, signal: client.signal })
     expect(result).toEqual({ address: null, refused: ['10.42.0.230'] })
     expect(log).not.toHaveBeenCalled()
   })

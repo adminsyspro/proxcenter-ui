@@ -30,11 +30,23 @@ export const SSH_HOST_NOT_GUEST_MESSAGE = "SSH host must be one of the guest's a
 /** Indirection for tests. */
 export const _impl = {
   pveFetch,
-  /** Hosts (name or IP) of every connection and managed node in the database, the SSH address set for a node included. */
-  infrastructureHosts: async (): Promise<string[]> => {
+  /**
+   * Hosts (name or IP) of every connection and managed node in the database,
+   * the SSH address set for a node included, and of ProxCenter's own services.
+   * `tenantIds` keeps the connections of these tenants only. A node belongs to
+   * the tenant of its connection, whatever its own row says.
+   */
+  infrastructureHosts: async (tenantIds?: string[]): Promise<string[]> => {
+    const owned = tenantIds && { in: tenantIds }
     const [connections, hosts] = await Promise.all([
-      prisma.connection.findMany({ select: { baseUrl: true } }),
-      prisma.managedHost.findMany({ where: { OR: [{ ip: { not: null } }, { sshAddress: { not: null } }] }, select: { ip: true, sshAddress: true } }),
+      prisma.connection.findMany({ ...(owned && { where: { tenantId: owned } }), select: { baseUrl: true } }),
+      prisma.managedHost.findMany({
+        where: {
+          OR: [{ ip: { not: null } }, { sshAddress: { not: null } }],
+          ...(owned && { AND: { OR: [{ connection: { tenantId: owned } }, { connectionId: null, tenantId: owned }] } }),
+        },
+        select: { ip: true, sshAddress: true },
+      }),
     ])
     const out: string[] = []
     for (const c of connections) {
@@ -87,9 +99,9 @@ export async function hostAddresses(hosts: string[]): Promise<Set<string>> {
   return out
 }
 
-/** Canonical addresses of the infrastructure, host names resolved. */
-export async function infrastructureAddresses(): Promise<Set<string>> {
-  return hostAddresses([...(await _impl.infrastructureHosts()), ..._impl.localAddresses()])
+/** Canonical addresses of the infrastructure, host names resolved: of every tenant, or of `tenantIds` only. ProxCenter's own always count. */
+export async function infrastructureAddresses(tenantIds?: string[]): Promise<Set<string>> {
+  return hostAddresses([...(await _impl.infrastructureHosts(tenantIds)), ..._impl.localAddresses()])
 }
 
 function expandIpv6(ip: string): string {

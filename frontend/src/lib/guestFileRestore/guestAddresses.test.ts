@@ -181,6 +181,20 @@ describe('infrastructureAddresses', () => {
   })
 })
 
+describe('infrastructureAddresses of some tenants', () => {
+  it('asks for the connections of these tenants, and for the hosts of these connections', async () => {
+    _impl.infrastructureHosts = readInfrastructureHosts
+    db.connections.mockClear().mockResolvedValue([{ baseUrl: 'https://10.42.0.100:8006' }])
+    db.hosts.mockClear().mockResolvedValue([{ ip: '10.42.0.103', sshAddress: null }])
+    const set = await infrastructureAddresses(['default', 't1'])
+    // ProxCenter's own addresses count whoever asks.
+    for (const address of ['10.42.0.100', '10.42.0.103', '127.0.0.1']) expect(set.has(address), address).toBe(true)
+    const owned = { in: ['default', 't1'] }
+    expect(db.connections).toHaveBeenCalledWith(expect.objectContaining({ where: { tenantId: owned } }))
+    expect(db.hosts.mock.calls[0]).toEqual([expect.objectContaining({ where: expect.objectContaining({ AND: { OR: [{ connection: { tenantId: owned } }, { connectionId: null, tenantId: owned }] } }) })])
+  })
+})
+
 describe('opaqueSshErrorClass', () => {
   it('hides the network causes, keeps authentication and host key answers', () => {
     for (const c of ['unreachable', 'timeout', 'error']) expect(opaqueSshErrorClass(c)).toBe(true)

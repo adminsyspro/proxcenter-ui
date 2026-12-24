@@ -35,8 +35,9 @@ export async function POST(req: Request) {
   if (typeof vdiSessionId !== "string" || !vdiSessionId) return NextResponse.json({ owned: false })
 
   // A disabled user, a user of a disabled realm or of a realm detached from the
-  // portal opens nothing, even with a console id minted before the switch.
-  const user = await prisma.vdiUser.findFirst({ where: { realmId: realm, subject: sub, disabled: false, realm: { enabled: true, portals: { some: { portalId } } } }, select: { id: true } })
+  // portal, or a disabled portal opens nothing, even with a console id minted
+  // before the switch.
+  const user = await prisma.vdiUser.findFirst({ where: { realmId: realm, subject: sub, disabled: false, realm: { enabled: true, portals: { some: { portalId, portal: { enabled: true } } } } }, select: { id: true } })
   if (!user) return NextResponse.json({ owned: false })
 
   const session = await prisma.vdiSession.findFirst({ where: { id: vdiSessionId, vdiUserId: user.id, portalId, endedAt: null }, select: { id: true } })

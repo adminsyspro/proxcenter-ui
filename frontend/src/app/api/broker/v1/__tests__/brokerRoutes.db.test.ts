@@ -55,6 +55,7 @@ const readInfrastructureHosts = infra.infrastructureHosts
 const infrastructureHosts = vi.fn<() => Promise<string[]>>()
 infra.infrastructureHosts = infrastructureHosts
 infra.localAddresses = () => ['127.0.0.1']
+const { endUnservedSessions } = await import('@/lib/vdi/portalRealms')
 const { _resetInfrastructure } = await import('@/lib/vdi/infrastructure')
 const { _resetGuard } = await import('@/lib/vdi/broker/guard')
 const { _resetRateLimits } = await import('@/lib/vdi/broker/rateLimit')
@@ -337,6 +338,80 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
     expect(start).toHaveLength(1)
     expectActor(start[0])
     expect(start[0].details).toMatchObject({ sessionId: session.id, protocol: 'novnc', poolId: 'p1' })
+  })
+
+  describe('a realm detached from the portal while the connection opens', () => {
+    const FP = 'SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+    const agent = { result: [{ name: 'eth0', 'ip-addresses': [{ 'ip-address-type': 'ipv4', 'ip-address': '10.0.20.31' }] }] }
+    const isAgentRead = (path: string) => path.endsWith('/agent/network-get-interfaces')
+    /** The bare refusal: no address, host key, password or ticket id in it. */
+    const expectNoTicket = async (res: Response) => {
+      expect(res.status).toBe(403)
+      expect(await res.text()).toBe('{"error":"realm_not_served"}')
+    }
+    const expectEnded = async () => {
+      const rows = await prismaTest.vdiSession.findMany({ where: { portalId: 'portal-a' } })
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toMatchObject({ closeReason: 'disconnected', endedAt: expect.any(Date) })
+      const ends = await auditRows('vdi.session.end')
+      expect(ends).toHaveLength(1)
+      expect(ends[0].details).toMatchObject({ sessionId: rows[0].id, reason: 'disconnected', by: 'admin', cause: 'realm_detached' })
+      expect(await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } })).toMatchObject({ state: 'assigned', assignedVdiUserId: 'alice' })
+    }
+
+    beforeEach(async () => {
+      await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols: ['novnc', 'spice', 'ssh'], desktopNetworks: ['10.0.20.0/24'] } })
+      await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice', sshHostKey: FP })
+      running()
+      m.pveFetch.mockImplementation(async (_c: any, path: string) => (isAgentRead(path) ? agent : 'UPID:pve1:start'))
+    })
+    afterEach(() => { m.waitForTask.mockReset().mockResolvedValue(undefined) })
+
+    it.each(['novnc', 'spice', 'ssh'])('during the VM start: %s refused, no session opened, the one of another portal kept', async (protocol) => {
+      await prismaTest.vdiSession.create({ data: { id: 'other', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: 'novnc' } })
+      guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
+      m.waitForTask.mockImplementation(async () => { await detach('portal-a', 'r-default') })
+      await expectNoTicket(await go({ protocol, start: true }))
+      expect(m.waitForTask).toHaveBeenCalled()
+      expect((await openSessions()).map(s => s.id)).toEqual(['other'])
+      expect(await prismaTest.vdiSession.count()).toBe(1)
+      expect(m.closeStreams).not.toHaveBeenCalled()
+      expect(m.openVnc).not.toHaveBeenCalled()
+      expect(m.openSpice).not.toHaveBeenCalled()
+    })
+
+    it.each([['before the detach looks for sessions', false], ['once the detach ended the session', true]])('during the address wait of a desktop just started, %s', async (_name, detachEnds) => {
+      guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
+      m.pveFetch.mockImplementation(async (_c: any, path: string) => {
+        if (!isAgentRead(path)) return 'UPID:pve1:start'
+        await detach('portal-a', 'r-default')
+        if (detachEnds) await endUnservedSessions('portal-a')
+        return agent
+      })
+      await expectNoTicket(await go({ protocol: 'ssh', start: true }))
+      await expectEnded()
+    })
+
+    it('just before the session is created: nothing is opened on it', async () => {
+      const create = prismaTest.vdiSession.create.bind(prismaTest.vdiSession)
+      const spy = vi.spyOn(prismaTest.vdiSession, 'create').mockImplementationOnce((async (args: any) => { await detach('portal-a', 'r-default'); return create(args) }) as any)
+      try {
+        await expectNoTicket(await go({ protocol: 'novnc', start: true }))
+      } finally { spy.mockRestore() }
+      expect(m.openVnc).not.toHaveBeenCalled()
+      await expectEnded()
+    })
+
+    it.each(['novnc', 'spice'])('while the %s console opens: its password is not answered', async (protocol) => {
+      const open = protocol === 'spice' ? m.openSpice : m.openVnc
+      open.mockImplementationOnce(async () => {
+        await detach('portal-a', 'r-default')
+        return { sessionId: 'cs-1', wsUrl: '/x', password: 'pw', expiresAt: 1796292030000 }
+      })
+      await expectNoTicket(await go({ protocol, start: true }))
+      expect(open).toHaveBeenCalled()
+      await expectEnded()
+    })
   })
 
   it('answers a SPICE ticket on the broker SPICE path, and audits no second assignment', async () => {

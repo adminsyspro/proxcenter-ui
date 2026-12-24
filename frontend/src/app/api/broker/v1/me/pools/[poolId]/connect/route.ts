@@ -14,6 +14,11 @@
 // another session is open. replaces names the session the reconnecting
 // console held: it is the caller's to close and never counts as elsewhere.
 //
+// Starting a desktop and waiting for its address take time: the realm may be
+// detached from the portal meanwhile, long after the guard read the link. It is
+// read again before the takeover, once the session exists (from there on, a
+// detach finds the session and ends it) and just before the ticket.
+//
 // PVE cost: one ticket call, plus one start task when the desktop is off.
 import { setCachedGuestStatus } from '@/lib/cache/inventoryCache'
 import { getConnectionById } from '@/lib/connections/getConnection'
@@ -29,6 +34,7 @@ import { ConnectRequest } from '@/lib/vdi/broker/schemas'
 import { _impl as addressClock, type AddressResult, waitForDesktopAddress } from '@/lib/vdi/desktopAddress'
 import { entitledPools } from '@/lib/vdi/entitlements'
 import { logVdiFailure } from '@/lib/vdi/log'
+import { portalServesRealm, REALM_DETACHED } from '@/lib/vdi/portalRealms'
 import { readGuests } from '@/lib/vdi/reconcilerRuntime'
 import { endVdiSession, startVdiSession, type VdiSessionActor } from '@/lib/vdi/sessions'
 import { closeVdiStreams } from '@/lib/vdi/streams'
@@ -115,6 +121,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   if (protocol === 'ssh' && wasRunning) found = await readAddress()
   const unavailable = protocol === 'ssh' && wasRunning && ('refused' in found || req.signal.aborted)
 
+  const served = () => portalServesRealm(call.portalId, vdiUser.realmId)
+  if (!(await served())) return brokerError('realm_not_served', 403)
+
   // Take the desktop over: end the others first, then close their streams.
   if (!unavailable) {
     for (const s of open) {
@@ -124,7 +133,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   }
 
   const session = await startVdiSession({ desktopId: desktop.id, vdiUserId: vdiUser.id, portalId: call.portalId, protocol, clientIp: call.ip || null }, actor)
+  const notServed = async () => {
+    // False when the detach saw the session and ended it first.
+    await endVdiSession(session.id, 'disconnected', actor, REALM_DETACHED)
+    return brokerError('realm_not_served', 403)
+  }
   try {
+    if (!(await served())) return await notServed()
     if (protocol === 'ssh') {
       // The portal dials the desktop itself: only say where.
       if (!wasRunning) found = await readAddress()
@@ -139,6 +154,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
         }, call, vdiUser).catch(e => logVdiFailure(`audit vdi.desktop.address_refused of desktop ${desktop.id} not written`, e))
         return brokerError('address_not_in_pool_networks', 409)
       }
+      if (!(await served())) return await notServed()
       return brokerData({
         protocol: 'ssh' as const,
         vdiSessionId: session.id,
@@ -153,9 +169,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     if (protocol === 'spice') {
       const expiresAt = Date.now() + SPICE_TICKET_MS
       const opened = await openSpiceSession(conn, { node, vmid, vdiSessionId: session.id })
+      if (!(await served())) return await notServed()
       return brokerData(ticket('spice', opened.sessionId, session.id, opened.password, expiresAt, desktop))
     }
     const opened = await openVncSession(conn, { node, type: 'qemu', vmid, vdiSessionId: session.id })
+    if (!(await served())) return await notServed()
     return brokerData(ticket('novnc', opened.sessionId, session.id, opened.password, opened.expiresAt, desktop))
   } catch (e: unknown) {
     logVdiFailure(`${protocol} console of desktop ${desktop.id} (VMID ${desktop.vmid}) could not open`, e)

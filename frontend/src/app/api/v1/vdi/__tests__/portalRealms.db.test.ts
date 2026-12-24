@@ -147,7 +147,23 @@ describe('detaching a realm ends its sessions on that portal', () => {
     }
     for (const id of ['other-realm', 'other-portal']) expect((await session(id)).endedAt, id).toBeNull()
     expect(closedStreams).toEqual([{ id: 'novnc', code: 4409 }, ...Array(3).fill({ id: 'spice', code: 4409 })])
-    expect(auditOf('vdi.session.end').map(e => e.details.reason)).toEqual(['disconnected', 'disconnected', 'disconnected'])
+    const ends = auditOf('vdi.session.end')
+    expect(ends).toHaveLength(3)
+    for (const e of ends) expect(e.details).toMatchObject({ reason: 'disconnected', by: 'admin', cause: 'realm_detached' })
+  })
+
+  it('journals the change of realms before it ends the first session', async () => {
+    await patch({ realmIds: ['r-msp'] })
+    expect(auditMock.mock.calls.map(c => c[0].action)).toEqual(['vdi.portal.update', ...Array(3).fill('vdi.session.end')])
+  })
+
+  it('ends the sessions even when the change cannot be journaled', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    auditMock.mockRejectedValueOnce(new Error('audit down'))
+    expect((await patch({ realmIds: ['r-msp'] })).status).toBe(200)
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('vdi.portal.update'))
+    log.mockRestore()
+    expect((await session('novnc')).closeReason).toBe('disconnected')
   })
 
   it('removes the link before it ends the first session', async () => {
@@ -169,6 +185,8 @@ describe('detaching a realm ends its sessions on that portal', () => {
     await expect(patch({ realmIds: ['r-msp'] })).rejects.toThrow('database gone')
     spy.mockRestore()
     expect(await links()).toEqual(['r-msp'])
+    // The second change finds nothing to remove: this row is the only trace of the detach.
+    expect(auditOf('vdi.portal.update').map(e => e.details.realmsRemoved)).toEqual([[{ id: 'r-default', name: 'corp' }]])
     expect((await patch({ realmIds: ['r-msp'] })).status).toBe(200)
     expect((await session('novnc')).closeReason).toBe('disconnected')
     expect((await session('other-realm')).endedAt).toBeNull()

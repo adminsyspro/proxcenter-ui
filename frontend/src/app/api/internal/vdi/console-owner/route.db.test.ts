@@ -90,6 +90,11 @@ describe('POST /api/internal/vdi/console-owner', () => {
     expect(await ask({ kind: 'spice', sessionId: sp, realm: 'r1', sub: 'sub-1' })).toBe(true)
   })
 
+  it('says no for a disabled portal', async () => {
+    await prismaTest.vdiPortal.update({ where: { id: 'portal1' }, data: { enabled: false } })
+    expect(await ask({ kind: 'console', sessionId: putSingleUse({ vdiSessionId: 's1' }), realm: 'r1', sub: 'sub-1' })).toBe(false)
+  })
+
   it('rejects a malformed body, or one that names no portal', async () => {
     expect((await POST(req({ kind: 'console', sessionId: 'x', realm: 'r1', sub: 's' }))).status).toBe(400)
     expect((await POST(req({ kind: 'shell', sessionId: 'x', realm: 'r1', sub: 's', portalId: 'portal1' }))).status).toBe(400)

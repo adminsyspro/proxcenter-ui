@@ -88,8 +88,8 @@ export async function endedVdiSessions(ids: string[]): Promise<Array<{ id: strin
   return rows.map(r => ({ id: r.id, reason: r.closeReason ?? "closed" }))
 }
 
-/** End session `id`; false when it was already ended or unknown. */
-export async function endVdiSession(id: string, reason: VdiSessionCloseReason, actor?: VdiSessionActor): Promise<boolean> {
+/** End session `id`; false when it was already ended or unknown. `cause` adds to the journal who or what ended it. */
+export async function endVdiSession(id: string, reason: VdiSessionCloseReason, actor?: VdiSessionActor, cause: Record<string, string> = {}): Promise<boolean> {
   const now = new Date()
   const { count } = await prisma.vdiSession.updateMany({ where: { id, endedAt: null }, data: { endedAt: now, closeReason: reason } })
   if (count === 0) return false
@@ -101,7 +101,7 @@ export async function endVdiSession(id: string, reason: VdiSessionCloseReason, a
   }
   await journal({
     action: "vdi.session.end", resourceId: s.desktopId, resourceName: s.desktop.name, tenantId: s.desktop.pool.tenantId,
-    details: { sessionId: id, poolId: s.desktop.pool.id, protocol: s.protocol, reason, seconds: Math.round((now.getTime() - s.startedAt.getTime()) / 1000) },
+    details: { ...cause, sessionId: id, poolId: s.desktop.pool.id, protocol: s.protocol, reason, seconds: Math.round((now.getTime() - s.startedAt.getTime()) / 1000) },
   }, s, actor)
   return true
 }

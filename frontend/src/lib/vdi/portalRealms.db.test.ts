@@ -37,6 +37,15 @@ describe('vdiTicketStands', () => {
     expect(await vdiTicketStands('s1')).toBe(false)
   })
 
+  it.each([
+    ['the user is disabled', () => prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { disabled: true } })],
+    ['its realm is disabled', () => prismaTest.vdiRealm.update({ where: { id: 'r-default' }, data: { enabled: false } })],
+    ['the portal is disabled', () => prismaTest.vdiPortal.update({ where: { id: 'pa' }, data: { enabled: false } })],
+  ])('is false once %s', async (_name, change) => {
+    await change()
+    expect(await vdiTicketStands('s1')).toBe(false)
+  })
+
   it('is false for an unknown session, or one opened through no portal', async () => {
     expect(await vdiTicketStands('nope')).toBe(false)
     await prismaTest.vdiSession.update({ where: { id: 's1' }, data: { portalId: null } })

@@ -9,6 +9,7 @@ import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
+import { logVdiFailure } from "@/lib/vdi/log"
 import { portalPatchSchema, portalView, providerOnly, withRealms } from "@/lib/vdi/portalApi"
 import { endUnservedSessions } from "@/lib/vdi/portalRealms"
 
@@ -51,12 +52,14 @@ async function handlePatch(req: Request, ctx: Ctx) {
     if (e?.code === "P2003") return vdiCode("realm_not_found", 400)
     throw e
   }
-  // The links are gone: nothing reopens what this ends.
-  if (realmIds) await endUnservedSessions(portal.id)
-
   const missing = (from: typeof updated, other: typeof updated) => from.realms.map(l => l.realm).filter(r => !other.realms.some(l => l.realm.id === r.id))
   const realms = realmIds ? { realmsAdded: missing(updated, before), realmsRemoved: missing(before, updated) } : {}
+  // Before the sessions: ending them may fail, and the next change would no
+  // longer know what this one detached. They end even when the journal fails.
   await audit({ action: "vdi.portal.update", category: "vdi", resourceType: "vdi_portal", resourceId: updated.id, resourceName: updated.name, details: { changes: patch, ...realms } })
+    .catch(e => logVdiFailure(`audit vdi.portal.update of portal ${updated.id} not written`, e))
+  // The links are gone: nothing reopens what this ends.
+  if (realmIds) await endUnservedSessions(portal.id)
   return NextResponse.json({ data: portalView(updated) })
 }
 

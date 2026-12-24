@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server"
 
-import { getSessionPrisma } from "@/lib/tenant"
 import { decryptSecret } from "@/lib/crypto/secret"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { getConnectionById } from "@/lib/connections/getConnection"
+import { getConnectionOwnerPrisma } from "@/lib/connections/ownerPrisma"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getNodeIp } from "@/lib/ssh/node-ip"
 import { buildOrchestratorSshOverrides, normalizeSshAddress, pickNodeSshEndpoint } from "@/lib/ssh/node-endpoint-core"
@@ -75,7 +75,6 @@ export async function POST(
   if (iaasDenied) return iaasDenied
 
   try {
-    const prisma = await getSessionPrisma()
     const params = await Promise.resolve(ctx.params)
     const id = (params as any)?.id
 
@@ -86,6 +85,8 @@ export async function POST(
     // RBAC: Check connection.manage permission
     const denied = await checkPermission(PERMISSIONS.CONNECTION_MANAGE, "connection", id)
     if (denied) return denied
+
+    const prisma = await getConnectionOwnerPrisma(id, PERMISSIONS.CONNECTION_MANAGE)
 
     // Optional form overrides: allow testing SSH against unsaved edits in
     // the connection dialog. Missing fields fall back to the stored DB

@@ -26,6 +26,7 @@ import { discoverNodeIps } from "@/lib/proxmox/discoverNodeIps"
 import { TLS_TRUST_SELECT, tlsTrustColumns, tlsTrustFromRow, type TlsTrust } from "@/lib/proxmox/tlsTrust"
 import { TlsProbeError, connectionOrigin } from "@/lib/proxmox/tlsCapture"
 import { TlsConfirmationRequired, confirmationResponseBody, confirmingActor, establishTrust } from "@/lib/connections/tlsTrustService"
+import { getConnectionOwnerPrisma } from "@/lib/connections/ownerPrisma"
 import { xcpngSubTypeOf } from "@/lib/xcpng/source"
 import { normalizeXapiBaseUrl } from "@/lib/xcpng/xapi-client"
 import { hasServerFeature } from "@/lib/auth/requireEnterprise"
@@ -53,7 +54,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     // Read access spans the caller's own tenant connections AND any
     // provider-owned connection referenced by their vDC scope (PVE via
     // vdcs.connection_id, PBS via vdc_pbs_namespaces). Mutations stay
-    // tenant-scoped via getSessionPrisma() in PATCH/DELETE below.
+    // in the tenant that owns the connection (PATCH/DELETE below).
     // Object route (design ruling §5): full union — a deep link to another
     // vDC's resource must keep working in any view context. The scope is the
     // one of the tenant the principal carries (lib/tenant/iaasGuard).
@@ -106,7 +107,6 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
 
 async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> | { id: string } }) {
   try {
-    const prisma = await getSessionPrisma()
     const params = await Promise.resolve(ctx.params)
     const id = (params as any)?.id
 
@@ -116,6 +116,8 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
     const denied = await checkPermission(PERMISSIONS.CONNECTION_MANAGE, "connection", id)
 
     if (denied) return denied
+
+    const prisma = await getConnectionOwnerPrisma(id, PERMISSIONS.CONNECTION_MANAGE)
 
     const rawBody = await req.json().catch(() => null)
 
@@ -424,6 +426,9 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
       }
     })
   } catch (e: any) {
+    // The tenant client's answer to a write on a row it does not own.
+    if (e?.message === "Record not found") return NextResponse.json({ error: "Connection not found" }, { status: 404 })
+
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }

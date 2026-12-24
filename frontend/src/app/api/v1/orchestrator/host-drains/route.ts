@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { getCurrentTenantId, getSessionPrisma } from "@/lib/tenant"
+import { getCurrentTenantId } from "@/lib/tenant"
 import { canMigrateConnections, getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
@@ -9,6 +9,7 @@ import { drainCluster, DrainTargetDenied, filterViewableDrains, publicDrain, res
 import { loadOrchestratorSshAccess } from "@/lib/orchestrator/sshCredentials"
 import { checkScopePermission, parseDrainScope, scopeError, scopeNode, scopeNodes } from "@/lib/hostDrain/scope"
 import { isConnectionNotFoundError } from "@/lib/connections/getConnection"
+import { getConnectionOwnerPrisma } from "@/lib/connections/ownerPrisma"
 import { withAudit } from "@/lib/audit/withAudit"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
@@ -84,7 +85,7 @@ async function handlePost(req: Request) {
       return NextResponse.json({ error: "Connection not found" }, { status: 404 })
     }
 
-    const prisma = await getSessionPrisma()
+    const prisma = await getConnectionOwnerPrisma(connectionId, PERMISSIONS.CONNECTION_VIEW)
     let config: Record<string, unknown>
     try {
       const requested = sanitizeDrainConfig(body.config)

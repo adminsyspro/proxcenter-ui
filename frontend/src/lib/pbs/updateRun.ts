@@ -2,10 +2,11 @@
 // the routes under /api/v1/pbs/[id]/update send, and what they read back.
 
 import { getConnectionByIdOrNull } from '@/lib/connections/getConnection'
+import { getConnectionOwnerPrisma } from '@/lib/connections/ownerPrisma'
 import { decryptSecret } from '@/lib/crypto/secret'
 import { pbsHostOf, pbsIdentityOf, samePbsServer } from '@/lib/guestFileRestore/pbsPveStorages'
 import { pveFetch } from '@/lib/proxmox/client'
-import { getSessionPrisma } from '@/lib/tenant'
+import { PERMISSIONS } from '@/lib/rbac'
 
 import { PBS_UPCOMING_JOB_WINDOW, type PbsUpdateOptions } from './updateOptions'
 
@@ -20,7 +21,7 @@ export type PbsUpdateRequest =
  * the SSH credentials saved on the connection, decrypted for this one call.
  */
 export async function buildPbsUpdateRequest(id: string, options: PbsUpdateOptions): Promise<PbsUpdateRequest> {
-  const db = await getSessionPrisma()
+  const db = await getConnectionOwnerPrisma(id, PERMISSIONS.NODE_MANAGE, 'pbs')
   const connection = await db.connection.findUnique({
     where: { id },
     select: {
@@ -90,7 +91,7 @@ export interface PbsBackupJob {
  * preflight only; a cluster that does not answer simply lists no job.
  */
 export async function pbsBackupJobs(id: string): Promise<PbsBackupJob[]> {
-  const db = await getSessionPrisma()
+  const db = await getConnectionOwnerPrisma(id, PERMISSIONS.NODE_MANAGE, 'pbs')
   const pbs = await db.connection.findUnique({ where: { id }, select: { baseUrl: true, fingerprint: true } })
 
   if (!pbs) return []

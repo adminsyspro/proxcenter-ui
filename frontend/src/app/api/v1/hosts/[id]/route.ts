@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server"
 
+import { getConnectionOwnerPrisma } from "@/lib/connections/ownerPrisma"
+import { prisma as globalPrisma } from "@/lib/db/prisma"
 import { getSessionPrisma } from "@/lib/tenant"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { isSshAddress, normalizeSshAddress, normalizeSshPort } from "@/lib/ssh/node-endpoint-core"
@@ -10,8 +12,18 @@ export const runtime = "nodejs"
 type SessionDb = Awaited<ReturnType<typeof getSessionPrisma>>
 
 /**
- * Whether the caller may act on this host row: the row reads through the
- * session client (a row of another tenant is absent), and so does its
+ * The client this host row is written with: the one of the tenant that owns
+ * its connection, for the provider too (lib/connections/ownerPrisma).
+ */
+async function hostDb(id: string): Promise<SessionDb> {
+  const host = await globalPrisma.managedHost.findUnique({ where: { id }, select: { connectionId: true } })
+
+  return host?.connectionId ? getConnectionOwnerPrisma(host.connectionId, PERMISSIONS.CONNECTION_MANAGE) : getSessionPrisma()
+}
+
+/**
+ * Whether the caller may act on this host row: the row reads through that
+ * client (a row of another tenant is absent), and so does its
  * connection. The SSH override of a node redirects every session opened
  * with the connection's credentials, so it belongs to the connection owner
  * (roadmap#99).
@@ -28,12 +40,12 @@ async function handleDelete(_req: Request, ctx: { params: Promise<{ id: string }
     const denied = await checkPermission(PERMISSIONS.ADMIN_SETTINGS)
     if (denied) return denied
 
-    const prisma = await getSessionPrisma()
     const params = await Promise.resolve(ctx.params)
     const id = (params as any)?.id
 
     if (!id) return NextResponse.json({ error: "Missing params.id" }, { status: 400 })
 
+    const prisma = await hostDb(id)
     if (!(await hostIsReachable(prisma, id))) return NextResponse.json({ error: "Host not found" }, { status: 404 })
 
     await prisma.managedHost.delete({ where: { id } })
@@ -49,7 +61,6 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
     const denied = await checkPermission(PERMISSIONS.ADMIN_SETTINGS)
     if (denied) return denied
 
-    const prisma = await getSessionPrisma()
     const params = await Promise.resolve(ctx.params)
     const id = (params as any)?.id
 
@@ -83,6 +94,7 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
     }
     if (body.tags !== undefined) data.tags = body.tags ? String(body.tags) : null
 
+    const prisma = await hostDb(id)
     if (!(await hostIsReachable(prisma, id))) return NextResponse.json({ error: "Host not found" }, { status: 404 })
 
     const updated = await prisma.managedHost.update({

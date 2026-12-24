@@ -4,6 +4,7 @@
 
 import { NextResponse } from 'next/server'
 
+import { getConnectionOwnerPrisma } from '@/lib/connections/ownerPrisma'
 import { loadOrchestratorSshAccess, type OrchestratorSshAccess } from '@/lib/orchestrator/sshCredentials'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 
@@ -28,18 +29,18 @@ export async function readRollingRelayRequest(req: Request): Promise<RollingRela
   return { body, connectionId }
 }
 
-type PrismaLike = Parameters<typeof loadOrchestratorSshAccess>[0]
-
 /**
  * The connection's SSH credentials and per-node overrides for the
  * orchestrator, or the answer to give: 404 for an unknown connection, 500
  * when a stored key cannot be decrypted (an update must not start half-armed).
+ * On a connection an MSP tenant owns, the provider user needs the right on
+ * that connection: readRollingRelayRequest checks it without naming one.
  */
-export async function loadRelaySshAccess(prisma: PrismaLike, connectionId: string): Promise<{ response: Response } | { access: OrchestratorSshAccess }> {
+export async function loadRelaySshAccess(connectionId: string): Promise<{ response: Response } | { access: OrchestratorSshAccess }> {
   let access: OrchestratorSshAccess | null
 
   try {
-    access = await loadOrchestratorSshAccess(prisma, connectionId)
+    access = await loadOrchestratorSshAccess(await getConnectionOwnerPrisma(connectionId, PERMISSIONS.AUTOMATION_EXECUTE), connectionId)
   } catch (e) {
     console.error('Failed to decrypt SSH key:', (e as Error)?.message)
 

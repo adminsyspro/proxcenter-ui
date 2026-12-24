@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ denied: null as Response | null, load: vi.fn() }))
+const h = vi.hoisted(() => ({ denied: null as Response | null, load: vi.fn(), ownerPrisma: vi.fn(async (..._a: unknown[]) => 'owner-client') }))
 
 vi.mock('@/lib/rbac', () => ({ checkPermission: async () => h.denied, PERMISSIONS: { AUTOMATION_EXECUTE: 'automation.execute' } }))
+vi.mock('@/lib/connections/ownerPrisma', () => ({ getConnectionOwnerPrisma: (...a: unknown[]) => h.ownerPrisma(...a) }))
 vi.mock('@/lib/orchestrator/sshCredentials', () => ({ loadOrchestratorSshAccess: (...a: unknown[]) => h.load(...a) }))
 
 import { loadRelaySshAccess, readRollingRelayRequest } from './relayRequest'
 
 const request = (body: unknown) => new Request('http://x/api', { method: 'POST', body: JSON.stringify(body) })
-const prisma = {} as never
 
 beforeEach(() => { h.denied = null; h.load.mockReset() })
 
@@ -35,15 +35,18 @@ describe('loadRelaySshAccess', () => {
   it('returns the access of a known connection', async () => {
     const access = { sshEnabled: true, credentials: null, overrides: {} }
     h.load.mockResolvedValue(access)
-    expect(await loadRelaySshAccess(prisma, 'c1')).toEqual({ access })
+    expect(await loadRelaySshAccess('c1')).toEqual({ access })
+    // The right to run updates is checked on that connection before its credentials are read.
+    expect(h.ownerPrisma).toHaveBeenCalledWith('c1', 'automation.execute')
+    expect(h.load).toHaveBeenCalledWith('owner-client', 'c1')
   })
 
   it('answers 404 for an unknown connection and 500 when a key cannot be decrypted', async () => {
     h.load.mockResolvedValue(null)
-    let r = await loadRelaySshAccess(prisma, 'c1')
+    let r = await loadRelaySshAccess('c1')
     expect('response' in r && r.response.status).toBe(404)
     h.load.mockRejectedValue(new Error('bad key'))
-    r = await loadRelaySshAccess(prisma, 'c1')
+    r = await loadRelaySshAccess('c1')
     expect('response' in r && r.response.status).toBe(500)
     expect('response' in r && JSON.stringify(await r.response.json())).not.toContain('bad key')
   })

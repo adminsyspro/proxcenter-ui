@@ -8,6 +8,8 @@ const relayMock = vi.fn<(...args: any[]) => Promise<Response>>()
 const findUniqueMock = vi.fn<(...args: any[]) => Promise<{ type: string } | null>>()
 const auditSpecs: any[] = []
 
+// Whose client is picked is covered by lib/connections/ownerPrisma.routes.db.test.ts.
+vi.mock('@/lib/connections/ownerPrisma', async () => ({ getConnectionOwnerPrisma: (await import('@/lib/tenant')).getSessionPrisma }))
 vi.mock('@/lib/tenant', () => ({
   getSessionPrisma: async () => ({ connection: { findUnique: findUniqueMock } }),
 }))

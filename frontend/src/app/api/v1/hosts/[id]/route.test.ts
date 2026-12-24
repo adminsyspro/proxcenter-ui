@@ -11,6 +11,8 @@ const { updateMock, deleteMock, hostFindMock, connFindMock, checkPermissionMock 
 }))
 
 // The session client: rows of another tenant read as null.
+// Whose client is picked is covered by lib/connections/ownerPrisma.routes.db.test.ts.
+vi.mock('@/lib/connections/ownerPrisma', async () => ({ getConnectionOwnerPrisma: (await import('@/lib/tenant')).getSessionPrisma }))
 vi.mock('@/lib/tenant', () => ({
   getSessionPrisma: async () => ({
     managedHost: { update: updateMock, delete: deleteMock, findUnique: hostFindMock },

@@ -5,7 +5,7 @@ import type { CheckContext } from "@/lib/connections/check/types"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { decryptSecret } from "@/lib/crypto/secret"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
-import { getSessionPrisma } from "@/lib/tenant"
+import { getConnectionOwnerPrisma } from "@/lib/connections/ownerPrisma"
 import { denyIaasTenant } from "@/lib/tenant/iaasGuard"
 
 export const runtime = "nodejs"
@@ -27,7 +27,6 @@ export async function POST(
   if (iaasDenied) return iaasDenied
 
   try {
-    const prisma = await getSessionPrisma()
     const params = await Promise.resolve(ctx.params)
     const id = (params as { id?: string })?.id
 
@@ -39,6 +38,8 @@ export async function POST(
     // open SSH sessions, which is the manager's business, not the viewer's.
     const denied = await checkPermission(PERMISSIONS.CONNECTION_MANAGE, "connection", id)
     if (denied) return denied
+
+    const prisma = await getConnectionOwnerPrisma(id, PERMISSIONS.CONNECTION_MANAGE)
 
     const row = await prisma.connection.findUnique({
       where: { id },

@@ -24,6 +24,7 @@ import { prisma } from "@/lib/db/prisma"
 import { auditVdiPortal } from "./broker/audit"
 import { logVdiFailure } from "./log"
 import type { BrokerCall } from "./broker/guard"
+import { endSessionRow, openSessionRow } from "./sessionState"
 
 export const VDI_SESSION_CLOSE_REASONS = ["closed", "upstream_error", "lost", "disconnected", "replaced", "logged_off", "exit", "auth_failed", "unreachable", "host_key_changed", "logout", "shutdown"] as const
 export type VdiSessionCloseReason = (typeof VDI_SESSION_CLOSE_REASONS)[number]
@@ -58,11 +59,9 @@ export async function startVdiSession(
   input: { desktopId: string; vdiUserId: string; portalId: string | null; protocol: string; clientIp?: string | null },
   actor?: VdiSessionActor,
 ) {
-  const session = await prisma.vdiSession.create({
-    data: { id: crypto.randomUUID(), desktopId: input.desktopId, vdiUserId: input.vdiUserId, portalId: input.portalId, protocol: input.protocol, clientIp: input.clientIp ?? null },
-    include: { desktop: { include: { pool: { select: { id: true, tenantId: true } } } } },
+  const session = await openSessionRow({
+    id: crypto.randomUUID(), desktopId: input.desktopId, vdiUserId: input.vdiUserId, portalId: input.portalId, protocol: input.protocol, clientIp: input.clientIp ?? null,
   })
-  await prisma.vdiDesktop.updateMany({ where: { id: input.desktopId, state: "assigned" }, data: { state: "in_use" } })
   await journal({
     action: "vdi.session.start", resourceId: input.desktopId, resourceName: session.desktop.name, tenantId: session.desktop.pool.tenantId,
     details: { sessionId: session.id, poolId: session.desktop.pool.id, vmid: session.desktop.vmid, protocol: input.protocol, clientIp: input.clientIp ?? null },
@@ -91,14 +90,10 @@ export async function endedVdiSessions(ids: string[]): Promise<Array<{ id: strin
 /** End session `id`; false when it was already ended or unknown. `cause` adds to the journal who or what ended it. */
 export async function endVdiSession(id: string, reason: VdiSessionCloseReason, actor?: VdiSessionActor, cause: Record<string, string> = {}): Promise<boolean> {
   const now = new Date()
-  const { count } = await prisma.vdiSession.updateMany({ where: { id, endedAt: null }, data: { endedAt: now, closeReason: reason } })
-  if (count === 0) return false
+  if (!(await endSessionRow(id, reason, now))) return false
 
   const s = await prisma.vdiSession.findUnique({ where: { id }, include: { desktop: { include: { pool: { select: { id: true, tenantId: true } } } } } })
   if (!s) return true
-  if ((await prisma.vdiSession.count({ where: { desktopId: s.desktopId, endedAt: null } })) === 0) {
-    await prisma.vdiDesktop.updateMany({ where: { id: s.desktopId, state: "in_use" }, data: { state: "assigned", lastSessionEndAt: now } })
-  }
   await journal({
     action: "vdi.session.end", resourceId: s.desktopId, resourceName: s.desktop.name, tenantId: s.desktop.pool.tenantId,
     details: { ...cause, sessionId: id, poolId: s.desktop.pool.id, protocol: s.protocol, reason, seconds: Math.round((now.getTime() - s.startedAt.getTime()) / 1000) },

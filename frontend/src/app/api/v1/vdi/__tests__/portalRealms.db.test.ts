@@ -26,6 +26,7 @@ const portals = await import('../portals/route')
 const onePortal = await import('../portals/[portalId]/route')
 const realms = await import('../realms/route')
 const oneRealm = await import('../realms/[realmId]/route')
+const sessionState = await import('@/lib/vdi/sessionState')
 
 const { createVdiTracker } = createRequire(import.meta.url)('../../../../../../ws-proxy.js')
 const STREAMS = Symbol.for('proxcenter.vdi.streams')
@@ -194,7 +195,7 @@ describe('detaching a realm ends its sessions on that portal', () => {
 
   it('closes the console and goes on when a session cannot be written as ended', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const spy = vi.spyOn(prismaTest.vdiSession, 'updateMany').mockRejectedValueOnce(new Error('database gone'))
+    const spy = vi.spyOn(sessionState, 'endSessionRow').mockRejectedValueOnce(new Error('database gone'))
     expect((await patch({ realmIds: ['r-msp'] })).status).toBe(200)
     spy.mockRestore()
     expect(log).toHaveBeenCalled()

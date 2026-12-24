@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
+import { prismaTest, testSchema, truncate } from '@/__tests__/setup/prisma-test'
 
 const auditMock = vi.hoisted(() => vi.fn(async () => 'a'))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
@@ -75,6 +75,82 @@ describe('VDI sessions', () => {
     await endVdiSession(a.id, 'disconnected')
     expect(await endedVdiSessions([a.id, b.id, 'unknown'])).toEqual([{ id: a.id, reason: 'disconnected' }])
     expect(await endedVdiSessions([])).toEqual([])
+  })
+})
+
+describe('two changes of the sessions of a desktop at once', () => {
+  const start = (protocol: string) => startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: null, protocol })
+  const state = async () => (await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } }))?.state
+
+  /**
+   * Runs `during` while another transaction holds the row of the desktop, so
+   * that whatever wants to change it waits: `waiting(n)` resolves once n
+   * queries do. The changes then go on in the order they came.
+   */
+  async function whileDesktopIsHeld(during: (waiting: (n: number) => Promise<void>) => Promise<void>) {
+    await prismaTest.$transaction(async tx => {
+      // A foreign key to the desktop can still be written: only its columns are held.
+      const [{ pid }] = await tx.$queryRawUnsafe<{ pid: number }[]>(`SELECT pg_backend_pid() AS pid FROM "${testSchema}"."vdi_desktops" WHERE id = 'd1' FOR NO KEY UPDATE`)
+      await during(async n => {
+        for (let i = 0; i < 200; i++) {
+          const [{ waiters }] = await prismaTest.$queryRaw<{ waiters: number }[]>`
+            WITH RECURSIVE w AS (
+              SELECT pid FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))
+              UNION SELECT a.pid FROM pg_stat_activity a JOIN w ON w.pid = ANY(pg_blocking_pids(a.pid))
+            ) SELECT count(*)::int AS waiters FROM w`
+          if (waiters >= n) return
+          await new Promise(r => setTimeout(r, 10))
+        }
+        throw new Error(`no ${n} queries waiting for the desktop`)
+      })
+    }, { timeout: 10_000 })
+  }
+
+  it('shows no session to end before its desktop is in use', async () => {
+    let started!: ReturnType<typeof start>
+    await whileDesktopIsHeld(async waiting => {
+      started = start('ssh')
+      await waiting(1)
+      // What a portal, an admin or the reconciler would find and end at this very moment.
+      for (const s of await prismaTest.vdiSession.findMany()) await endVdiSession(s.id, 'closed')
+    })
+    const { id } = await started
+    expect(await state()).toBe('in_use')
+    expect(await endVdiSession(id, 'closed')).toBe(true)
+    expect(await state()).toBe('assigned')
+  })
+
+  it('leaves the desktop in use when a session starts while the last one ends', async () => {
+    const first = await start('novnc')
+    let changes!: Promise<unknown>[]
+    await whileDesktopIsHeld(async waiting => {
+      changes = [endVdiSession(first.id, 'closed')]
+      await waiting(1)
+      changes.push(start('ssh'))
+      // The start waits too, or is already done.
+      await Promise.race([waiting(2), changes[1]])
+    })
+    await Promise.all(changes)
+    expect(await prismaTest.vdiSession.count({ where: { endedAt: null } })).toBe(1)
+    expect(await state()).toBe('in_use')
+  })
+
+  it('gives the desktop back when its last two sessions end together', async () => {
+    const ids = [(await start('novnc')).id, (await start('spice')).id]
+    let ends!: Promise<boolean>[]
+    await whileDesktopIsHeld(async waiting => {
+      ends = ids.map(id => endVdiSession(id, 'closed'))
+      await waiting(1)
+    })
+    expect(await Promise.all(ends)).toEqual([true, true])
+    expect(await state()).toBe('assigned')
+  })
+
+  it('ends a session once when two ask for it together, and journals it once', async () => {
+    const { id } = await start('novnc')
+    auditMock.mockClear()
+    expect((await Promise.all([endVdiSession(id, 'closed'), endVdiSession(id, 'replaced')])).sort()).toEqual([false, true])
+    expect(auditMock).toHaveBeenCalledTimes(1)
   })
 })
 

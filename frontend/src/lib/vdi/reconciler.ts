@@ -34,6 +34,7 @@ import type { HostKeyRead } from "./hostKey"
 import { bootStep, freeOrBoot, hostKeyBlock, isHostKeyError, offersSsh, readHostKeySteps, scheduleHostKeySteps } from "./hostKeySteps"
 import { isRetryablePveError, runCapped } from "./pveQueue"
 import { holdLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
+import { endSessionRow } from "./sessionState"
 
 export const VDI_RECONCILER_LEASE = "vdi-reconciler"
 export const VDI_RECONCILER_TICK_MS = 30_000
@@ -140,20 +141,27 @@ async function closeLostSessions(pass: Pass): Promise<number> {
   let closed = 0
   for (const s of lost) {
     // ws-proxy may report the end at the same moment: keep its reason.
-    const { count } = await prisma.vdiSession.updateMany({ where: { id: s.id, endedAt: null }, data: { endedAt: now, closeReason: "lost" } })
-    if (count === 0) continue
+    if (!(await endSessionRow(s.id, "lost", now))) continue
     closed++
     await safeAudit(pass, {
       action: "vdi.session.end", category: "vdi", resourceType: "vdi_desktop", resourceId: s.desktopId, resourceName: s.desktop.name,
       tenantId: s.desktop.pool.tenantId, status: "warning", details: { sessionId: s.id, vdiUserId: s.vdiUserId, portalId: s.portalId, protocol: s.protocol, reason: "lost" },
     })
   }
-  for (const desktopId of new Set(lost.map(s => s.desktopId))) {
-    if ((await prisma.vdiSession.count({ where: { desktopId, endedAt: null } })) === 0) {
-      await prisma.vdiDesktop.updateMany({ where: { id: desktopId, state: "in_use" }, data: { state: "assigned", lastSessionEndAt: now } })
-    }
-  }
   return closed
+}
+
+/**
+ * A pool being deleted keeps no desktop: the deletion marked those it saw, a
+ * clone recorded right after it is marked here, and its VM destroyed.
+ */
+async function markDeleted(pools: PoolRow[]) {
+  for (const pool of pools) {
+    const left = pool.deletingAt ? pool.desktops.filter(d => d.state !== "deleting") : []
+    if (left.length === 0) continue
+    await prisma.vdiDesktop.updateMany({ where: { poolId: pool.id, state: { not: "deleting" } }, data: { state: "deleting" } })
+    for (const d of left) d.state = "deleting"
+  }
 }
 
 /** Mark the desktops whose VM is gone, bring back the ones whose VM returned, settle stale provisioning rows. */
@@ -271,6 +279,9 @@ function scheduleClones(pass: Pass, pool: PoolRow) {
         if (picked === null) throw new VdiRefusal("vmid_range_full")
         vmid = picked
         pass.taken.add(vmid)
+        // Deleted since the pass read it, while this clone was queued: nothing would ever destroy the new VM.
+        const current = await prisma.vdiPool.findUnique({ where: { id: pool.id }, select: { deletingAt: true } })
+        if (!current || current.deletingAt) throw new VdiRefusal("skipped")
         rowId = crypto.randomUUID()
         await prisma.vdiDesktop.create({ data: { id: rowId, poolId: pool.id, vmid, node: pool.targetNode || pool.templateNode, name, state: "provisioning" } })
         try {
@@ -355,6 +366,7 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
   report.closedLost = await closeLostSessions(pass)
 
   const pools = await prisma.vdiPool.findMany({ include: { desktops: true }, orderBy: { createdAt: "asc" } })
+  await markDeleted(pools)
   const guestsByConnection = new Map<string, Guests | null>()
   for (const pool of pools) {
     if (!guestsByConnection.has(pool.connectionId)) guestsByConnection.set(pool.connectionId, await deps.readGuests(pool.connectionId).catch(() => null))
@@ -372,7 +384,7 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
     // Destroying is safe on any real map: only a VM that still carries the
     // desktop's name is destroyed, anything else just loses its row.
     if (guests && guests.size > 0) scheduleDestroys(pass, pool, guests)
-    scheduleHostKeySteps(pass, pool, guests)
+    await scheduleHostKeySteps(pass, pool, guests)
     // A template that gives no usable key would fill the pool with desktops in error.
     const blocked = hostKeyBlock(pass, pool)
     if (blocked) {

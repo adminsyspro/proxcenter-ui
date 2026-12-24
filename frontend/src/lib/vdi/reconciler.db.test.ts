@@ -262,6 +262,62 @@ describe('runVdiPass', () => {
     expect((await prismaTest.vdiDesktop.findFirst())?.state).toBe('deleting')
   })
 
+  /** What the DELETE of the pool route does. */
+  const deletePool = async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { enabled: false, deletingAt: NOW } })
+    await prismaTest.vdiDesktop.updateMany({ where: { poolId: 'p1' }, data: { state: 'deleting' } })
+  }
+
+  it('drops the clones still queued when the pool is deleted, and destroys the one that was running', async () => {
+    await seed({ minSize: 3, spareCount: 0, maxConcurrentPerNode: 1 })
+    const { deps, guests } = fakes()
+    const clone = deps.cloneDesktop
+    deps.cloneDesktop = vi.fn(async (...args: Parameters<typeof clone>) => { await deletePool(); await clone(...args) })
+    const r = await runVdiPass(deps)
+    expect(deps.cloneDesktop).toHaveBeenCalledTimes(1)
+    expect(r).toMatchObject({ cloned: 0, failed: 0 })
+    const rows = await prismaTest.vdiDesktop.findMany()
+    expect(rows.map(d => d.state)).toEqual(['deleting'])
+    expect((await prismaTest.vdiPool.findUnique({ where: { id: 'p1' } }))?.lastError).toBeNull()
+    expect(guests.has(rows[0].vmid)).toBe(true)
+
+    await runVdiPass(deps)
+    expect(deps.destroyDesktop).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({ vmid: rows[0].vmid }))
+    expect(await prismaTest.vdiPool.count()).toBe(0)
+  })
+
+  it('creates no desktop when the pool is deleted, or gone, while its VMID is picked', async () => {
+    for (const end of [deletePool, () => prismaTest.vdiPool.delete({ where: { id: 'p1' } })]) {
+      await truncate(['vdi_pools', 'vdi_users', 'vdi_realms'])
+      await seed({ minSize: 1, spareCount: 0 })
+      const { deps } = fakes({ nextVmid: vi.fn(async () => { await end(); return 28610 }) })
+      await runVdiPass(deps)
+      expect(deps.cloneDesktop).not.toHaveBeenCalled()
+      expect(await prismaTest.vdiDesktop.count()).toBe(0)
+    }
+  })
+
+  it.each(['provisioning', 'ready', 'error'])('destroys a desktop left %s in a pool being deleted, then removes the pool', async state => {
+    await seed({ deletingAt: OLD, enabled: false, protocols: ['ssh'], desktopNetworks: ['10.42.0.0/24'] })
+    const { deps, guests } = fakes()
+    guests.set(28601, { node: 'pve1', status: 'stopped', template: false, name: 'vdi-sales-1' })
+    // Written by a clone that ended after the deletion.
+    await desktop('d1', 28601, state, { updatedAt: NOW, ...(state === 'provisioning' ? { hostKeyStep: 'boot', hostKeyStepAt: NOW } : {}) })
+    await runVdiPass(deps)
+    expect(deps.destroyDesktop).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({ vmid: 28601 }))
+    expect(deps.startDesktop).not.toHaveBeenCalled()
+    expect(await prismaTest.vdiPool.count()).toBe(0)
+  })
+
+  it('marks the desktops of a pool being deleted even while the inventory cannot be read', async () => {
+    await seed({ deletingAt: OLD, enabled: false })
+    const { deps } = fakes({ readGuests: vi.fn(async () => null) })
+    await desktop('d1', 28601, 'ready')
+    await runVdiPass(deps)
+    expect((await prisma().findUnique({ where: { id: 'd1' } }))?.state).toBe('deleting')
+    expect(await prismaTest.vdiPool.count()).toBe(1)
+  })
+
   it('finishes every result even when one of them fails to journal', async () => {
     await seed({ minSize: 3, spareCount: 0 })
     let calls = 0
@@ -988,7 +1044,7 @@ describe('SSH host key read before the first user', () => {
       expect(f.guests.get(28601)?.status).toBe('stopped')
     })
 
-    it('takes a slot like the others', async () => {
+    it('takes a slot before the others', async () => {
       await sshPool({ maxConcurrentPerNode: 1 })
       const f = setup()
       await inStep(f, 'd1', 28601, 'boot')
@@ -996,6 +1052,32 @@ describe('SSH host key read before the first user', () => {
       await runVdiPass(f.deps)
       expect(await row('d2')).toMatchObject({ hostKeyStep: 'read' })
       expect(await row('d1')).toMatchObject({ hostKeyStep: 'boot' })
+      // Its start says whether it is really on.
+      expect(vi.mocked(f.deps.startDesktop).mock.calls.map(c => c[1].vmid)).toEqual([28602])
+    })
+
+    it('is started all the same when a start is due: the inventory may be late, and the VM off', async () => {
+      await sshPool()
+      const on = new Set<number>()
+      const f = setup({
+        startDesktop: vi.fn(async (_p, d) => { on.add(d.vmid) }),
+        readHostKey: vi.fn(async (_p, d) => (on.has(d.vmid) ? { status: 'ok' as const, fingerprint: `SHA256:key-${d.vmid}` } : { status: 'pending' as const })),
+      })
+      await inStep(f, 'd1', 28601, 'boot', {}, 'running')
+      await runVdiPass(f.deps)
+      expect(f.deps.startDesktop).toHaveBeenCalledTimes(1)
+      expect(await row('d1')).toMatchObject({ hostKeyStep: 'read' })
+      await runVdiPass(f.deps)
+      expect(await row('d1')).toMatchObject({ sshHostKey: 'SHA256:key-28601' })
+    })
+
+    it('goes to the read without a start when no slot is free', async () => {
+      await sshPool({ maxConcurrentPerNode: 1 })
+      const f = setup({ readHostKey: pending() })
+      await inStep(f, 'd1', 28601, 'read')
+      await inStep(f, 'd2', 28602, 'boot', {}, 'running')
+      await runVdiPass(f.deps)
+      expect(await row('d2')).toMatchObject({ hostKeyStep: 'read' })
       expect(f.deps.startDesktop).not.toHaveBeenCalled()
     })
 

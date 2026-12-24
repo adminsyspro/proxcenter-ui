@@ -10,8 +10,10 @@
  *   the pool in `read` or `stop` per node, however long that takes), then is
  *   started. Not while the pool is paused, nor while one of its desktops has a
  *   host key error: the template would most likely fail the others the same way.
- *   A VM found already on (a start that was never recorded) goes on whatever
- *   the pool says. In a pool that stopped offering SSH the desktop is `ready`;
+ *   A VM the inventory shows on (a start that was never recorded) goes first,
+ *   and is started like the others, which a VM really on accepts: the inventory
+ *   may be late. Only when no start is due for it does it go on as it is. In a
+ *   pool that stopped offering SSH the desktop is `ready`;
  * - `read`: the key is asked for at every pass. Once stored, the VM is told to
  *   shut down; a stored key with this step is a shutdown still to be asked for;
  * - `stop`: waits for the VM to be stopped, then the desktop is `ready`.
@@ -158,17 +160,12 @@ async function sendBack(pass: Pass, pool: PoolRow, guests: Guests) {
   }
 }
 
-/** The desktops that wait for a boot they do not need: no key to read without SSH, or a VM that is already on. */
-async function settleBoots(pass: Pass, pool: PoolRow, guests: Guests) {
+/** The desktops that wait for a boot in a pool that stopped offering SSH: no key to read. */
+async function freeBoots(pool: PoolRow) {
+  if (offersSsh(pool)) return
   for (const d of steps(pool)) {
-    if (d.hostKeyStep !== "boot") continue
-    if (!offersSsh(pool)) {
-      // If SSH comes back, sendBack takes it again.
-      await advance(d, { state: "ready", hostKeyStep: null, hostKeyStepAt: null, attempts: 0, error: null })
-    } else if (isOurs(d, guests) && guests.get(d.vmid)!.status === "running") {
-      // Also in a pool that starts nothing: left there, the VM would stay on for as long as the pool is held.
-      await advance(d, { hostKeyStep: "read", hostKeyStepAt: pass.deps.now() })
-    }
+    // If SSH comes back, sendBack takes it again.
+    if (d.hostKeyStep === "boot") await advance(d, { state: "ready", hostKeyStep: null, hostKeyStepAt: null, attempts: 0, error: null })
   }
 }
 
@@ -203,7 +200,7 @@ export async function readHostKeySteps(pass: Pass, pools: { pool: PoolRow; guest
   // Last: the reads may have freed slots, or found out that the template fails.
   for (const { pool, guests } of live) {
     if (guests) await sendBack(pass, pool, guests)
-    await settleBoots(pass, pool, guests ?? NO_GUESTS)
+    await freeBoots(pool)
   }
 }
 
@@ -258,7 +255,7 @@ function fail(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, code: st
 }
 
 /** The starts and shutdowns the steps of the pool call for, through the capped queue. */
-export function scheduleHostKeySteps(pass: Pass, pool: PoolRow, guests: Guests | null) {
+export async function scheduleHostKeySteps(pass: Pass, pool: PoolRow, guests: Guests | null) {
   if (pool.deletingAt) return
   const inStep = steps(pool)
   for (const d of inStep.filter(x => x.hostKeyStep === "read" && x.sshHostKey)) {
@@ -269,12 +266,16 @@ export function scheduleHostKeySteps(pass: Pass, pool: PoolRow, guests: Guests |
   const booting = inStep.filter(d => d.hostKeyStep === "boot")
   for (const d of booting.filter(x => x.attempts >= MAX_STARTS)) fail(pass, pool, d, guests, "host_key_boot_failed")
 
-  if (!pool.enabled || hostKeyBlock(pass, pool)) return
+  const startable = pool.enabled && !hostKeyBlock(pass, pool)
   const busy = countByNode(inStep.filter(d => d.hostKeyStep !== "boot"), guests)
-  for (const d of booting) {
+  const shownOn = (d: VdiDesktop) => isOurs(d, guests) && guests.get(d.vmid)!.status === "running"
+  const waiting = booting.filter(x => x.attempts < MAX_STARTS)
+  for (const d of [...waiting.filter(shownOn), ...waiting.filter(x => !shownOn(x))]) {
     const node = nodeOf(d, guests)
     const n = busy.get(node) ?? 0
-    if (n < pool.maxConcurrentPerNode && scheduleStart(pass, pool, d, guests)) busy.set(node, n + 1)
+    if (startable && n < pool.maxConcurrentPerNode && scheduleStart(pass, pool, d, guests)) busy.set(node, n + 1)
+    // Left there, the VM would stay on for as long as the pool is held.
+    else if (shownOn(d)) await advance(d, { hostKeyStep: "read", hostKeyStepAt: pass.deps.now() })
   }
 }
 

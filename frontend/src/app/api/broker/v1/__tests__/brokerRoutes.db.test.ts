@@ -56,6 +56,7 @@ const infrastructureHosts = vi.fn<() => Promise<string[]>>()
 infra.infrastructureHosts = infrastructureHosts
 infra.localAddresses = () => ['127.0.0.1']
 const { endUnservedSessions } = await import('@/lib/vdi/portalRealms')
+const sessionState = await import('@/lib/vdi/sessionState')
 const { _resetInfrastructure } = await import('@/lib/vdi/infrastructure')
 const { _resetGuard } = await import('@/lib/vdi/broker/guard')
 const { _resetRateLimits } = await import('@/lib/vdi/broker/rateLimit')
@@ -393,8 +394,8 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
     })
 
     it('just before the session is created: nothing is opened on it', async () => {
-      const create = prismaTest.vdiSession.create.bind(prismaTest.vdiSession)
-      const spy = vi.spyOn(prismaTest.vdiSession, 'create').mockImplementationOnce((async (args: any) => { await detach('portal-a', 'r-default'); return create(args) }) as any)
+      const create = sessionState.openSessionRow
+      const spy = vi.spyOn(sessionState, 'openSessionRow').mockImplementationOnce(async data => { await detach('portal-a', 'r-default'); return create(data) })
       try {
         await expectNoTicket(await go({ protocol: 'novnc', start: true }))
       } finally { spy.mockRestore() }
@@ -823,7 +824,7 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
 
     it('a second connect (another portal) ends the first session replaced and closes its streams before opening', async () => {
       const first = (await (await go({ protocol: 'novnc', start: true })).json()).data.vdiSessionId
-      const create = vi.spyOn(prismaTest.vdiSession, 'create')
+      const create = vi.spyOn(sessionState, 'openSessionRow')
       const res = await go({ protocol: 'spice', start: true }, { portalId: 'portal-b', ip: '198.51.100.24' })
       expect(res.status).toBe(200)
       const second = (await res.json()).data.vdiSessionId

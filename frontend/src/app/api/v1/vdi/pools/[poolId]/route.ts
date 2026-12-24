@@ -7,7 +7,7 @@ import { NextResponse } from "next/server"
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
-import { poolPatchSchema } from "@/lib/vdi/api"
+import { checkPoolSsh, poolPatchSchema, poolWarnings } from "@/lib/vdi/api"
 import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { poolView } from "@/lib/vdi/poolView"
 
@@ -40,10 +40,17 @@ async function handlePatch(req: Request, ctx: Ctx) {
     return vdiCode("name_taken", 409)
   }
 
+  // The pool as it would be stored: SSH added to old networks, networks changed under SSH.
+  if (patch.desktopNetworks || patch.protocols?.includes("ssh")) {
+    const ssh = await checkPoolSsh({ ...pool!, ...patch })
+    if (ssh.ok === false) return vdiCode(ssh.code, ssh.status)
+    if (patch.desktopNetworks) patch.desktopNetworks = ssh.networks
+  }
+
   const updated = await prisma.vdiPool.update({ where: { id: pool!.id }, data: patch })
   await audit({ action: "vdi.pool.update", category: "vdi", resourceType: "vdi_pool", resourceId: updated.id, resourceName: updated.name, details: { changes: patch } })
   const desktops = await prisma.vdiDesktop.findMany({ where: { poolId: updated.id }, select: { state: true } })
-  return NextResponse.json({ data: poolView(updated, desktops) })
+  return NextResponse.json({ data: { ...poolView(updated, desktops), warnings: await poolWarnings(user, updated.desktopNetworks) } })
 }
 
 async function handleDelete(_req: Request, ctx: Ctx) {

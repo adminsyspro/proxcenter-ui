@@ -17289,7 +17289,9 @@
       "edit": "편집",
       "delete": "삭제",
       "deleteTitle": "{name} 풀 삭제",
-      "deleteConfirm": "할당된 것을 포함해 {count}개 데스크톱이 Proxmox에서 삭제됩니다. 되돌릴 수 없습니다."
+      "deleteConfirm": "할당된 것을 포함해 {count}개 데스크톱이 Proxmox에서 삭제됩니다. 되돌릴 수 없습니다.",
+      "networksMissing": "네트워크 지정 필요",
+      "overlaps_portal_sources": "풀이 저장되었지만 네트워크가 포털의 허용된 소스와 겹칩니다. 데스크톱과 포털을 서로 다른 네트워크에 두세요."
     },
     "dialog": {
       "createTitle": "새 VDI 풀",
@@ -17326,7 +17328,9 @@
         "copy": "구성 복사"
       },
       "sshPort": "SSH 포트",
-      "sshPortHelp": "템플릿은 첫 부팅 시 SSH 호스트 키를 다시 생성해야 합니다. 그렇지 않으면 풀의 모든 데스크톱이 같은 키를 공유합니다."
+      "sshPortHelp": "템플릿에는 QEMU 게스트 에이전트와 cloud-init이 있어야 합니다. 첫 부팅 시 SSH 호스트 키를 다시 생성해야 하며, 그렇지 않으면 풀의 모든 데스크톱이 같은 키를 공유합니다.",
+      "desktopNetworks": "데스크톱 네트워크",
+      "desktopNetworksHelp": "CIDR, 한 줄에 하나. 포털은 주소가 이 네트워크에 속한 데스크톱에만 연결합니다."
     },
     "protocols": {
       "novnc": "noVNC",
@@ -17447,6 +17451,12 @@
       "inventory_unavailable": "지금은 클러스터 인벤토리를 읽을 수 없습니다",
       "template_not_qemu": "템플릿은 가상 머신이어야 합니다",
       "min_above_max": "최소값이 최대값보다 큽니다",
+      "networks_required": "SSH를 제공하려면 데스크톱 네트워크를 지정하세요",
+      "network_invalid": "올바른 CIDR이 아닌 네트워크가 있습니다(예: 192.168.10.0/24)",
+      "network_too_wide": "네트워크 범위가 너무 넓습니다. IPv4는 최대 /16, IPv6는 최대 /48입니다",
+      "network_outside_vdc": "vDC의 서브넷을 벗어난 네트워크가 있습니다",
+      "network_contains_infrastructure": "네트워크에 Proxmox 노드나 다른 인프라 서버의 주소가 포함되어 있습니다. 더 좁은 범위를 지정하세요",
+      "ssh_windows_template": "Windows 템플릿에서는 SSH를 사용할 수 없습니다",
       "pool_deleting": "풀을 삭제하는 중입니다",
       "not_ready": "데스크톱이 비어 있지 않습니다",
       "not_assigned": "데스크톱이 할당되지 않았습니다",

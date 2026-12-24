@@ -103,9 +103,9 @@ describe('VDI messages', () => {
     expect(missing).toEqual([])
   })
 
-  it('tells under the SSH port that the template must regenerate its host keys', () => {
-    expect(fr.vdi.dialog.sshPortHelp).toBe("Le modèle doit régénérer ses clés d'hôte SSH au premier démarrage, sinon tous les postes du pool partagent la même.")
-    expect(en.vdi.dialog.sshPortHelp).toBe('The template must regenerate its SSH host keys on first boot, otherwise every desktop of the pool shares the same one.')
+  it('tells under the SSH port what the template must contain and that it must regenerate its host keys', () => {
+    expect(fr.vdi.dialog.sshPortHelp).toBe("Le modèle doit contenir l'agent invité QEMU et cloud-init. Il doit régénérer ses clés d'hôte SSH au premier démarrage, sinon tous les postes du pool partagent la même.")
+    expect(en.vdi.dialog.sshPortHelp).toBe('The template must contain the QEMU guest agent and cloud-init. It must regenerate its SSH host keys on first boot, otherwise every desktop of the pool shares the same one.')
   })
 
   it.each(Object.keys(locales))('%s has no em dash or en dash in the VDI screens', (locale) => {

@@ -16873,7 +16873,9 @@
       "edit": "Bearbeiten",
       "delete": "Löschen",
       "deleteTitle": "Pool {name} löschen",
-      "deleteConfirm": "Seine {count} Desktops werden in Proxmox gelöscht, auch zugewiesene. Dies kann nicht rückgängig gemacht werden."
+      "deleteConfirm": "Seine {count} Desktops werden in Proxmox gelöscht, auch zugewiesene. Dies kann nicht rückgängig gemacht werden.",
+      "networksMissing": "Netzwerke anzugeben",
+      "overlaps_portal_sources": "Der Pool ist gespeichert, aber seine Netzwerke überschneiden sich mit den erlaubten Quellen eines Portals. Halten Sie Desktops und Portale in getrennten Netzwerken."
     },
     "dialog": {
       "createTitle": "Neuer VDI-Pool",
@@ -16910,7 +16912,9 @@
         "copy": "Konfiguration kopieren"
       },
       "sshPort": "SSH-Port",
-      "sshPortHelp": "Die Vorlage muss ihre SSH-Hostschlüssel beim ersten Start neu erzeugen, sonst teilen sich alle Desktops des Pools denselben."
+      "sshPortHelp": "Die Vorlage muss den QEMU-Gastagenten und cloud-init enthalten. Sie muss ihre SSH-Hostschlüssel beim ersten Start neu erzeugen, sonst teilen sich alle Desktops des Pools denselben.",
+      "desktopNetworks": "Netzwerke der Desktops",
+      "desktopNetworksHelp": "CIDR, eines pro Zeile. Das Portal verbindet sich nur mit Desktops, deren Adresse in diesen Netzwerken liegt."
     },
     "protocols": {
       "novnc": "noVNC",
@@ -17031,6 +17035,12 @@
       "inventory_unavailable": "Das Cluster-Inventar ist derzeit nicht lesbar",
       "template_not_qemu": "Die Vorlage muss eine virtuelle Maschine sein",
       "min_above_max": "Das Minimum übersteigt das Maximum",
+      "networks_required": "Geben Sie die Netzwerke der Desktops an, um SSH anzubieten",
+      "network_invalid": "Ein Netzwerk ist kein gültiges CIDR (Beispiel: 192.168.10.0/24)",
+      "network_too_wide": "Ein Netzwerk ist zu groß: höchstens /16 bei IPv4, /48 bei IPv6",
+      "network_outside_vdc": "Ein Netzwerk liegt außerhalb der Subnetze des vDC",
+      "network_contains_infrastructure": "Ein Netzwerk enthält die Adresse eines Proxmox-Knotens oder eines anderen Servers der Infrastruktur: Geben Sie ein kleineres an",
+      "ssh_windows_template": "SSH ist mit einer Windows-Vorlage nicht verfügbar",
       "pool_deleting": "Der Pool wird gelöscht",
       "not_ready": "Der Desktop ist nicht frei",
       "not_assigned": "Der Desktop ist nicht zugewiesen",

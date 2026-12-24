@@ -17302,7 +17302,9 @@
       "edit": "Edit",
       "delete": "Delete",
       "deleteTitle": "Delete pool {name}",
-      "deleteConfirm": "Its {count} desktops will be destroyed in Proxmox, assigned ones included. This cannot be undone."
+      "deleteConfirm": "Its {count} desktops will be destroyed in Proxmox, assigned ones included. This cannot be undone.",
+      "networksMissing": "Networks to declare",
+      "overlaps_portal_sources": "The pool is saved, but its networks overlap the allowed sources of a portal. Keep desktops and portals in separate networks."
     },
     "dialog": {
       "createTitle": "New VDI pool",
@@ -17339,7 +17341,9 @@
         "copy": "Copy the configuration"
       },
       "sshPort": "SSH port",
-      "sshPortHelp": "The template must regenerate its SSH host keys on first boot, otherwise every desktop of the pool shares the same one."
+      "sshPortHelp": "The template must contain the QEMU guest agent and cloud-init. It must regenerate its SSH host keys on first boot, otherwise every desktop of the pool shares the same one.",
+      "desktopNetworks": "Desktop networks",
+      "desktopNetworksHelp": "CIDR, one per line. The portal only connects to desktops whose address is in these networks."
     },
     "protocols": {
       "novnc": "noVNC",
@@ -17460,6 +17464,12 @@
       "inventory_unavailable": "The cluster inventory cannot be read right now",
       "template_not_qemu": "The template must be a virtual machine",
       "min_above_max": "The minimum exceeds the maximum",
+      "networks_required": "Declare the networks of the desktops to offer SSH",
+      "network_invalid": "A network is not a valid CIDR (example: 192.168.10.0/24)",
+      "network_too_wide": "A network is too wide: /16 at most in IPv4, /48 in IPv6",
+      "network_outside_vdc": "A network is outside the subnets of the vDC",
+      "network_contains_infrastructure": "A network contains the address of a Proxmox node or of another infrastructure server: declare a narrower one",
+      "ssh_windows_template": "SSH is not available with a Windows template",
       "pool_deleting": "The pool is being deleted",
       "not_ready": "The desktop is not free",
       "not_assigned": "The desktop is not assigned",

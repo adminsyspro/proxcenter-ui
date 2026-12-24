@@ -25,6 +25,8 @@ export interface PoolBody {
   protocols: string[]
   /** Sent only with SSH: otherwise the server keeps the pool's port (or its default). */
   sshPort?: number
+  /** CIDR. Sent only with SSH, like the port. */
+  desktopNetworks?: string[]
   enabled: boolean
 }
 
@@ -62,6 +64,8 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const [cap, setCap] = useState(2)
   const [protocols, setProtocols] = useState<string[]>(['novnc', 'spice'])
   const [sshPort, setSshPort] = useState(22)
+  // What the admin typed; null until then: the networks of the pool, else those of its vDC.
+  const [typedNetworks, setTypedNetworks] = useState<string | null>(null)
   const [enabled, setEnabled] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -80,6 +84,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
     setError(null)
     setSaving(false)
     setSwitchTouched(false)
+    setTypedNetworks(null)
     if (pool) {
       setName(pool.name)
       setLocation(pool.vdcId ?? pool.connectionId)
@@ -116,20 +121,25 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const spice = protocols.includes('spice')
   const ssh = protocols.includes('ssh')
   const sshPortValid = Number.isInteger(sshPort) && sshPort >= 1 && sshPort <= 65535
-  const valid = name.trim() !== '' && protocols.length > 0 && namePattern.includes('{n}') && (!ssh || sshPortValid) && (editing || (location !== '' && template !== ''))
+  const chosen = templates.find(x => `${x.vmid}` === template)
+  const windows = chosen?.os === 'windows'
+  const knownNetworks = pool?.desktopNetworks.length ? pool.desktopNetworks : options?.vdcs.find(v => v.id === location)?.networks ?? []
+  const networksText = typedNetworks ?? knownNetworks.join('\n')
+  const desktopNetworks = networksText.split(/[\s,]+/).filter(Boolean)
+  const sshValid = !ssh || (sshPortValid && desktopNetworks.length > 0 && !windows)
+  const valid = name.trim() !== '' && protocols.length > 0 && namePattern.includes('{n}') && sshValid && (editing || (location !== '' && template !== ''))
 
   const submit = async () => {
-    const tpl = templates.find(x => `${x.vmid}` === template)
     // An untouched switch keeps the pool's own minimum (capped by the maximum).
     const minSize = provisionAll ? maxSize : switchTouched || !pool ? 0 : Math.min(pool.minSize, maxSize)
     const body: PoolBody = { name: name.trim(), namePattern, minSize, maxSize, spareCount, maxConcurrentPerNode: cap, protocols, enabled }
-    if (ssh) body.sshPort = sshPort
-    if (!editing && tpl) {
+    if (ssh) Object.assign(body, { sshPort, desktopNetworks })
+    if (!editing && chosen) {
       Object.assign(body, {
-        connectionId: tpl.connectionId,
+        connectionId: chosen.connectionId,
         vdcId: vdcMode ? location : null,
-        templateVmid: tpl.vmid,
-        templateNode: tpl.node,
+        templateVmid: chosen.vmid,
+        templateNode: chosen.node,
       })
     }
     setSaving(true)
@@ -154,7 +164,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
             select size='small' fullWidth disabled={editing} sx={SMALL_SELECT_SX}
             label={vdcMode ? t('dialog.vdc') : t('dialog.connection')}
             value={location}
-            onChange={e => setLocation(e.target.value)}
+            onChange={e => { setLocation(e.target.value); setTypedNetworks(null) }}
           >
             {locations.map(l => <MenuItem key={l.id} value={l.id}>{l.name}</MenuItem>)}
           </TextField>
@@ -218,6 +228,8 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
                   <Checkbox
                     size='small'
                     checked={protocols.includes(p)}
+                    // Ticked already, it can still be unticked.
+                    disabled={p === 'ssh' && windows && !ssh}
                     onChange={e => setProtocols(cur => (e.target.checked ? [...cur, p] : cur.filter(x => x !== p)))}
                   />
                 )}
@@ -227,14 +239,25 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
             <FormControlLabel sx={{ ml: 'auto' }} control={<Switch size='small' checked={enabled} onChange={e => setEnabled(e.target.checked)} />} label={t('dialog.enabled')} />
           </Box>
 
-          {ssh && (
-            <TextField
-              size='small' type='number' label={t('dialog.sshPort')} value={sshPort} onChange={e => setSshPort(Number(e.target.value))}
-              error={!sshPortValid} helperText={t('dialog.sshPortHelp')} slotProps={{ htmlInput: { min: 1, max: 65535 } }}
-            />
+          {windows && (
+            <Typography variant='caption' sx={{ color: ssh ? 'error.main' : 'text.secondary' }}>{t('errors.ssh_windows_template')}</Typography>
           )}
 
-          {spice && <SpiceReadiness display={templates.find(x => `${x.vmid}` === template)?.display} />}
+          {ssh && (
+            <>
+              <TextField
+                size='small' label={t('dialog.desktopNetworks')} value={networksText} onChange={e => setTypedNetworks(e.target.value)}
+                error={desktopNetworks.length === 0} helperText={t('dialog.desktopNetworksHelp')} multiline minRows={2} maxRows={5} fullWidth
+                slotProps={{ htmlInput: { spellCheck: false } }}
+              />
+              <TextField
+                size='small' type='number' label={t('dialog.sshPort')} value={sshPort} onChange={e => setSshPort(Number(e.target.value))}
+                error={!sshPortValid} helperText={t('dialog.sshPortHelp')} slotProps={{ htmlInput: { min: 1, max: 65535 } }}
+              />
+            </>
+          )}
+
+          {spice && <SpiceReadiness display={chosen?.display} />}
         </Stack>
       </DialogContent>
       <DialogActions>

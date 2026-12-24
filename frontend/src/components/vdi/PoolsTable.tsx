@@ -4,7 +4,7 @@ import { useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 import {
-  Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography,
+  Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 
 import { vdiErrorText, type VdiOptions, type VdiPoolRow } from './types'
@@ -61,9 +61,14 @@ export default function PoolsTable({ pools, options, onEdit, onDelete }: Props) 
                   </Typography>
                 </TableCell>
                 <TableCell>
-                  <Typography variant='body2' noWrap sx={{ color: p.lastError ? 'error.main' : p.enabled ? 'text.primary' : 'text.secondary' }}>
-                    {p.deletingAt ? t('pools.deleting') : p.lastError ? vdiErrorText(t as any, p.lastError) : p.enabled ? t('pools.enabled') : t('pools.disabled')}
-                  </Typography>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                    <Typography variant='body2' noWrap sx={{ color: p.lastError ? 'error.main' : p.enabled ? 'text.primary' : 'text.secondary' }}>
+                      {p.deletingAt ? t('pools.deleting') : p.lastError ? vdiErrorText(t as any, p.lastError) : p.enabled ? t('pools.enabled') : t('pools.disabled')}
+                    </Typography>
+                    {p.protocols.includes('ssh') && p.desktopNetworks.length === 0 && !p.deletingAt && (
+                      <Chip size='small' color='warning' variant='outlined' label={t('pools.networksMissing')} sx={{ flexShrink: 0 }} />
+                    )}
+                  </Box>
                 </TableCell>
                 <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
                   <Tooltip title={t('pools.edit')}>

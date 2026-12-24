@@ -1,0 +1,122 @@
+/**
+ * Networks a pool's desktops live in (roadmap#285). A portal dials an address
+ * the guest itself reports, so that address only counts inside the networks an
+ * admin declared, and what may be declared is bounded: a vDC pool stays inside
+ * the subnets of its vDC, any other pool holds no address of the
+ * infrastructure (Proxmox nodes, ProxCenter).
+ */
+import { prisma } from "@/lib/db/prisma"
+import { canonicalIp, infrastructureAddresses } from "@/lib/guestFileRestore/guestAddresses"
+import { isValidCidr } from "@/lib/net/cidr"
+
+/** An address as its bits ("0" and "1", 32 or 128 of them) and how many of them count. */
+type Prefix = { bits: string; length: number }
+
+function addressBits(canonical: string): string {
+  return canonical.includes(":")
+    ? canonical.split(":").map(g => Number.parseInt(g, 16).toString(2).padStart(16, "0")).join("")
+    : canonical.split(".").map(b => Number(b).toString(2).padStart(8, "0")).join("")
+}
+
+/** A CIDR, or a bare address as the network of that address alone. An IPv4-mapped IPv6 value is its IPv4 one. */
+function parsePrefix(value: string): Prefix | null {
+  const text = value.trim()
+  const [address, length] = text.split("/")
+  if (length !== undefined && !isValidCidr(text)) return null
+  const canonical = canonicalIp(address)
+  if (!canonical) return null
+  const bits = addressBits(canonical)
+  if (length === undefined) return { bits, length: bits.length }
+  const mapped = bits.length === 32 && address.includes(":")
+  // Wider than ::ffff:0:0/96, a mapped prefix is no IPv4 network.
+  const own = mapped ? Number(length) - 96 : Number(length)
+  return own < 0 ? null : { bits, length: own }
+}
+
+/** The network of a CIDR: base address masked, IPv6 compressed. Null when it is not a CIDR. */
+export function normalizeNetwork(cidr: string): string | null {
+  if (!cidr.includes("/")) return null
+  const net = parsePrefix(cidr)
+  if (!net) return null
+  const base = net.bits.slice(0, net.length).padEnd(net.bits.length, "0")
+  if (base.length === 32) {
+    return `${base.match(/.{8}/g)!.map(b => Number.parseInt(b, 2)).join(".")}/${net.length}`
+  }
+  const groups = base.match(/.{16}/g)!.map(g => Number.parseInt(g, 2).toString(16)).join(":")
+  // The URL parser writes the RFC 5952 form of an IPv6 address.
+  return `${new URL(`http://[${groups}]`).hostname.slice(1, -1)}/${net.length}`
+}
+
+/** Is this address, or this whole network, inside `network`? Never across address families. */
+export function networkContains(network: string, addressOrNetwork: string): boolean {
+  const outer = parsePrefix(network)
+  const inner = parsePrefix(addressOrNetwork)
+  if (!outer || !inner || outer.bits.length !== inner.bits.length || inner.length < outer.length) return false
+  return outer.bits.slice(0, outer.length) === inner.bits.slice(0, outer.length)
+}
+
+/** Subnets of each vDC: those of its VNets and, for a stretched network, the subnet its tenant network owns. */
+export async function vdcNetworks(vdcIds: string[]): Promise<Map<string, string[]>> {
+  const vnets = await prisma.vdcVnet.findMany({
+    where: { vdcId: { in: vdcIds } },
+    select: {
+      vdcId: true,
+      subnet: { select: { cidr: true } },
+      tenantNetworkMember: { select: { tenantNetwork: { select: { subnet: { select: { cidr: true } } } } } },
+    },
+    orderBy: { pveName: "asc" },
+  })
+  const byVdc = new Map(vdcIds.map(id => [id, new Set<string>()]))
+  for (const v of vnets) {
+    for (const subnet of [v.subnet, v.tenantNetworkMember?.tenantNetwork.subnet]) {
+      const network = subnet && normalizeNetwork(subnet.cidr)
+      if (network) byVdc.get(v.vdcId)?.add(network)
+    }
+  }
+  return new Map([...byVdc].map(([id, set]) => [id, [...set]]))
+}
+
+/** Widest network a pool outside a vDC may declare. */
+const WIDEST_IPV4 = 16
+const WIDEST_IPV6 = 48
+
+const isLoopback = (canonical: string) => canonical.startsWith("127.") || canonical === "0:0:0:0:0:0:0:1"
+
+/**
+ * May a pool declare these networks? The refusal is a bare code. A vDC pool is
+ * only compared with the subnets of its vDC: its tenant chooses those subnets,
+ * so an answer drawn from the provider's addresses would let it search them.
+ */
+export async function checkPoolNetworks(
+  input: { networks: string[]; vdcId: string | null },
+): Promise<{ ok: true; networks: string[] } | { ok: false; code: string }> {
+  if (input.networks.length === 0) return { ok: false, code: "networks_required" }
+  const networks: string[] = []
+  for (const cidr of input.networks) {
+    const network = normalizeNetwork(cidr)
+    if (!network) return { ok: false, code: "network_invalid" }
+    if (!networks.includes(network)) networks.push(network)
+  }
+
+  if (input.vdcId) {
+    const subnets = (await vdcNetworks([input.vdcId])).get(input.vdcId) ?? []
+    const inside = networks.every(n => subnets.some(s => networkContains(s, n)))
+    return inside ? { ok: true, networks } : { ok: false, code: "network_outside_vdc" }
+  }
+
+  if (networks.some(n => Number(n.split("/")[1]) < (n.includes(":") ? WIDEST_IPV6 : WIDEST_IPV4))) {
+    return { ok: false, code: "network_too_wide" }
+  }
+
+  let infrastructure: Set<string>
+  try {
+    infrastructure = await infrastructureAddresses()
+  } catch (e) {
+    console.error(`[vdi] infrastructure addresses unreadable: ${e instanceof Error ? e.message : String(e)}`)
+    return { ok: false, code: "inventory_unavailable" }
+  }
+  if ([...infrastructure].some(a => !isLoopback(a) && networks.some(n => networkContains(n, a)))) {
+    return { ok: false, code: "network_contains_infrastructure" }
+  }
+  return { ok: true, networks }
+}

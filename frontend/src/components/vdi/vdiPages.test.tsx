@@ -24,7 +24,7 @@ import VdiAdmin from './VdiAdmin'
 
 const POOL = {
   id: 'p1', name: 'sales', connectionId: 'c1', vdcId: null, templateVmid: 28600, templateNode: 'pve1', namePattern: 'vdi-sales-{n}',
-  minSize: 1, maxSize: 3, spareCount: 1, maxConcurrentPerNode: 2, targetNode: null, protocols: ['novnc'], enabled: true, lastError: null, deletingAt: null,
+  minSize: 1, maxSize: 3, spareCount: 1, maxConcurrentPerNode: 2, targetNode: null, protocols: ['novnc'], sshPort: 22, desktopNetworks: [], enabled: true, lastError: null, deletingAt: null,
   counts: { total: 1, ready: 1, assigned: 0, inUse: 0, provisioning: 0, error: 0, deleting: 0 },
 }
 
@@ -114,6 +114,21 @@ describe('VdiAdmin', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/vdi/pools', expect.objectContaining({ method: 'POST' })))
     expect(JSON.parse((fetchSpy.mock.calls[0][1] as any).body)).toMatchObject({ name: 'dev', connectionId: 'c1', templateVmid: 28600 })
+  })
+
+  it('says after a save that the networks of the pool overlap the sources of a portal, until the next save', async () => {
+    renderWithProviders(<VdiAdmin />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Pools' }))
+    const saveFrom = async (warnings: string[]) => {
+      fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ data: { id: 'p1', warnings } }), { status: 200 }))
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+    await saveFrom(['overlaps_portal_sources'])
+    expect(screen.getByText(/overlap the allowed sources of a portal/)).toBeTruthy()
+    await saveFrom([])
+    expect(screen.queryByText(/overlap the allowed sources of a portal/)).toBeNull()
   })
 
   it('walks through the desktops, entitlements and sessions tabs', async () => {

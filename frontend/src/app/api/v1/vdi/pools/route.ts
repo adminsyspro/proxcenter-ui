@@ -7,7 +7,7 @@ import { NextResponse } from "next/server"
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
-import { checkPoolScope, poolCreateSchema } from "@/lib/vdi/api"
+import { checkPoolScope, checkPoolSsh, poolCreateSchema, poolWarnings } from "@/lib/vdi/api"
 import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { poolView } from "@/lib/vdi/poolView"
 import { readGuests } from "@/lib/vdi/reconcilerRuntime"
@@ -39,6 +39,8 @@ async function handlePost(req: Request) {
   const guests = await readGuests(input.connectionId).catch(() => null)
   const scope = await checkPoolScope(user, input, guests)
   if (scope.ok === false) return vdiCode(scope.code, scope.status)
+  const ssh = await checkPoolSsh({ ...input, tenantId: user.tenantId, vdcId: scope.vdcId })
+  if (ssh.ok === false) return vdiCode(ssh.code, ssh.status)
 
   if (await prisma.vdiPool.findFirst({ where: { tenantId: user.tenantId, name: input.name }, select: { id: true } })) {
     return vdiCode("name_taken", 409)
@@ -62,6 +64,7 @@ async function handlePost(req: Request) {
         maxConcurrentPerNode: input.maxConcurrentPerNode,
         protocols: input.protocols,
         sshPort: input.sshPort,
+        desktopNetworks: ssh.networks,
         enabled: input.enabled,
       },
     })
@@ -72,9 +75,9 @@ async function handlePost(req: Request) {
 
   await audit({
     action: "vdi.pool.create", category: "vdi", resourceType: "vdi_pool", resourceId: pool.id, resourceName: pool.name,
-    details: { connectionId: pool.connectionId, vdcId: pool.vdcId, templateVmid: pool.templateVmid, minSize: pool.minSize, maxSize: pool.maxSize, spareCount: pool.spareCount, protocols: pool.protocols },
+    details: { connectionId: pool.connectionId, vdcId: pool.vdcId, templateVmid: pool.templateVmid, minSize: pool.minSize, maxSize: pool.maxSize, spareCount: pool.spareCount, protocols: pool.protocols, desktopNetworks: pool.desktopNetworks },
   })
-  return NextResponse.json({ data: poolView(pool, []) }, { status: 201 })
+  return NextResponse.json({ data: { ...poolView(pool, []), warnings: await poolWarnings(user, pool.desktopNetworks) } }, { status: 201 })
 }
 
 export const POST = withAudit({ category: "vdi", resourceType: "vdi_pool", action: "vdi.pool.create", resourceNameBodyField: "name" }, handlePost)

@@ -17289,7 +17289,9 @@
       "edit": "编辑",
       "delete": "删除",
       "deleteTitle": "删除池 {name}",
-      "deleteConfirm": "其 {count} 个桌面（含已分配的）将在 Proxmox 中销毁，且无法撤销。"
+      "deleteConfirm": "其 {count} 个桌面（含已分配的）将在 Proxmox 中销毁，且无法撤销。",
+      "networksMissing": "需声明网络",
+      "overlaps_portal_sources": "池已保存，但其网络与某个门户允许的来源重叠。请将桌面和门户放在不同的网络中。"
     },
     "dialog": {
       "createTitle": "新建 VDI 池",
@@ -17326,7 +17328,9 @@
         "copy": "复制配置"
       },
       "sshPort": "SSH 端口",
-      "sshPortHelp": "模板必须在首次启动时重新生成其 SSH 主机密钥，否则池中的所有桌面将共用同一个密钥。"
+      "sshPortHelp": "模板必须包含 QEMU 客户机代理和 cloud-init，并且必须在首次启动时重新生成其 SSH 主机密钥，否则池中的所有桌面将共用同一个密钥。",
+      "desktopNetworks": "桌面网络",
+      "desktopNetworksHelp": "CIDR，每行一个。门户只连接地址位于这些网络中的桌面。"
     },
     "protocols": {
       "novnc": "noVNC",
@@ -17447,6 +17451,12 @@
       "inventory_unavailable": "暂时无法读取集群清单",
       "template_not_qemu": "模板必须是虚拟机",
       "min_above_max": "最小值超过最大值",
+      "networks_required": "要提供 SSH，请声明桌面网络",
+      "network_invalid": "有网络不是有效的 CIDR（例如：192.168.10.0/24）",
+      "network_too_wide": "网络范围过大：IPv4 最大 /16，IPv6 最大 /48",
+      "network_outside_vdc": "有网络不在 vDC 的子网内",
+      "network_contains_infrastructure": "有网络包含 Proxmox 节点或其他基础设施服务器的地址：请声明更小的范围",
+      "ssh_windows_template": "Windows 模板不支持 SSH",
       "pool_deleting": "池正在删除中",
       "not_ready": "桌面不空闲",
       "not_assigned": "桌面未分配",

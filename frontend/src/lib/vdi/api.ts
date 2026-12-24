@@ -8,13 +8,16 @@
  * MSP tenant running its own clusters use their own connections. Every refusal
  * is a bare code: a name outside the caller's scope never leaves the server.
  */
+import type { VdiPool } from "@prisma/client"
 import { z } from "zod"
 
 import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 
 import type { VdiUser } from "./guard"
+import { checkPoolNetworks, networkContains } from "./networks"
 import type { ReconcilerGuest } from "./reconciler"
+import { templateOs } from "./templateOs"
 
 export const VDI_PROTOCOLS = ["novnc", "spice", "ssh"] as const
 
@@ -33,6 +36,9 @@ const sizes = {
 /** Port of the SSH daemon of the desktops of a pool. */
 const sshPort = z.number().int().min(1).max(65535)
 
+/** Networks the desktops of a pool live in, as typed: checkPoolSsh reads them. */
+const desktopNetworks = z.array(z.string().trim().max(64)).max(16)
+
 export const poolCreateSchema = z.object({
   name: z.string().trim().min(1).max(64),
   connectionId: z.string().min(1),
@@ -44,6 +50,7 @@ export const poolCreateSchema = z.object({
   maxConcurrentPerNode: sizes.maxConcurrentPerNode.default(2),
   protocols: z.array(z.enum(VDI_PROTOCOLS)).min(1).max(3),
   sshPort: sshPort.default(22),
+  desktopNetworks: desktopNetworks.default([]),
   enabled: z.boolean().default(true),
 }).strict().refine(v => v.minSize <= v.maxSize, { message: "minSize must not exceed maxSize", path: ["minSize"] })
 
@@ -57,6 +64,7 @@ export const poolPatchSchema = z.object({
   ...sizes,
   protocols: z.array(z.enum(VDI_PROTOCOLS)).min(1).max(3),
   sshPort,
+  desktopNetworks,
   enabled: z.boolean(),
 }).partial().strict()
 
@@ -100,6 +108,30 @@ export async function checkPoolScope(
   if (tpl.type && tpl.type !== "qemu") return { ok: false, code: "template_not_qemu", status: 400 }
 
   return { ok: true, vdcId }
+}
+
+type PoolSsh = Pick<VdiPool, "tenantId" | "vdcId" | "connectionId" | "templateVmid" | "templateNode" | "protocols" | "desktopNetworks">
+
+/**
+ * May the pool, as it would be stored, offer SSH on these networks? Without
+ * SSH, networks are optional but still checked. Returns them normalised.
+ */
+export async function checkPoolSsh(pool: PoolSsh): Promise<{ ok: true; networks: string[] } | { ok: false; code: string; status: number }> {
+  const ssh = pool.protocols.includes("ssh")
+  if (!ssh && pool.desktopNetworks.length === 0) return { ok: true, networks: [] }
+  if (ssh && (await templateOs(pool)).type === "windows") return { ok: false, code: "ssh_windows_template", status: 400 }
+  const check = await checkPoolNetworks({ networks: pool.desktopNetworks, vdcId: pool.vdcId })
+  if (check.ok === false) return { ok: false, code: check.code, status: check.code === "inventory_unavailable" ? 503 : 400 }
+  return check
+}
+
+/** What a saved pool deserves a second look for. Portals are the provider's: a tenant hears nothing of them. */
+export async function poolWarnings(user: VdiUser, networks: string[]): Promise<string[]> {
+  if (user.tenantId !== DEFAULT_TENANT_ID || networks.length === 0) return []
+  const portals = await prisma.vdiPortal.findMany({ select: { allowedCidrs: true } })
+  const sources = portals.flatMap(p => p.allowedCidrs)
+  const overlap = networks.some(n => sources.some(s => networkContains(n, s) || networkContains(s, n)))
+  return overlap ? ["overlaps_portal_sources"] : []
 }
 
 type DesktopRow = {

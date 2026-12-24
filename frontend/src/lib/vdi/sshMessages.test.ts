@@ -24,6 +24,24 @@ describe('SSH labels', () => {
     })
   }
 
+  for (const l of LOCALES) {
+    it(`${l} names the desktop networks, their refusals and their warnings`, () => {
+      const vdi = load(l).vdi
+      for (const k of ['desktopNetworks', 'desktopNetworksHelp']) expect(typeof vdi.dialog[k], `${l} dialog ${k}`).toBe('string')
+      for (const k of ['networksMissing', 'overlaps_portal_sources']) expect(typeof vdi.pools[k], `${l} pools ${k}`).toBe('string')
+      for (const c of ['networks_required', 'network_invalid', 'network_too_wide', 'network_outside_vdc', 'network_contains_infrastructure', 'ssh_windows_template']) {
+        expect(typeof vdi.errors[c], `${l} error ${c}`).toBe('string')
+      }
+    })
+  }
+
+  it('names the desktop networks in French as agreed', () => {
+    const vdi = load('fr').vdi
+    expect(vdi.dialog.desktopNetworks).toBe('Réseaux des postes')
+    expect(vdi.dialog.desktopNetworksHelp).toBe("CIDR, un par ligne. Le portail ne se connecte qu'aux postes dont l'adresse est dans ces réseaux.")
+    expect(vdi.pools.networksMissing).toBe('Réseaux à déclarer')
+  })
+
   it('names the reasons in French as agreed', () => {
     const r = load('fr').vdi.sessions.reasons
     expect(r).toMatchObject({

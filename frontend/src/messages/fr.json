@@ -17303,7 +17303,9 @@
       "edit": "Modifier",
       "delete": "Supprimer",
       "deleteTitle": "Supprimer le pool {name}",
-      "deleteConfirm": "Ses {count} postes seront détruits dans Proxmox, postes affectés compris. Action irréversible."
+      "deleteConfirm": "Ses {count} postes seront détruits dans Proxmox, postes affectés compris. Action irréversible.",
+      "networksMissing": "Réseaux à déclarer",
+      "overlaps_portal_sources": "Le pool est enregistré, mais ses réseaux chevauchent les sources autorisées d'un portail. Gardez les postes et les portails dans des réseaux séparés."
     },
     "dialog": {
       "createTitle": "Nouveau pool VDI",
@@ -17340,7 +17342,9 @@
         "copy": "Copier la configuration"
       },
       "sshPort": "Port SSH",
-      "sshPortHelp": "Le modèle doit régénérer ses clés d'hôte SSH au premier démarrage, sinon tous les postes du pool partagent la même."
+      "sshPortHelp": "Le modèle doit contenir l'agent invité QEMU et cloud-init. Il doit régénérer ses clés d'hôte SSH au premier démarrage, sinon tous les postes du pool partagent la même.",
+      "desktopNetworks": "Réseaux des postes",
+      "desktopNetworksHelp": "CIDR, un par ligne. Le portail ne se connecte qu'aux postes dont l'adresse est dans ces réseaux."
     },
     "protocols": {
       "novnc": "noVNC",
@@ -17461,6 +17465,12 @@
       "inventory_unavailable": "L'inventaire du cluster est illisible pour l'instant",
       "template_not_qemu": "Le template doit être une machine virtuelle",
       "min_above_max": "Le minimum dépasse le maximum",
+      "networks_required": "Déclarez les réseaux des postes pour proposer SSH",
+      "network_invalid": "Un réseau n'est pas un CIDR valide (exemple : 192.168.10.0/24)",
+      "network_too_wide": "Un réseau est trop large : /16 au plus en IPv4, /48 en IPv6",
+      "network_outside_vdc": "Un réseau est en dehors des sous-réseaux du vDC",
+      "network_contains_infrastructure": "Un réseau contient l'adresse d'un nœud Proxmox ou d'un autre serveur de l'infrastructure : déclarez-en un plus étroit",
+      "ssh_windows_template": "SSH n'est pas disponible avec un modèle Windows",
       "pool_deleting": "Le pool est en cours de suppression",
       "not_ready": "Le poste n'est pas libre",
       "not_assigned": "Le poste n'est pas affecté",

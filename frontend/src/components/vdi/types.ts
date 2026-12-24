@@ -19,6 +19,8 @@ export interface VdiPoolRow {
   targetNode: string | null
   protocols: string[]
   sshPort: number
+  /** CIDR of the networks the desktops live in, required to offer SSH. */
+  desktopNetworks: string[]
   enabled: boolean
   lastError: string | null
   deletingAt: string | null
@@ -27,8 +29,8 @@ export interface VdiPoolRow {
 
 export interface VdiOptions {
   connections: Array<{ id: string; name: string }>
-  vdcs: Array<{ id: string; name: string; connectionId: string }>
-  templates: Array<{ connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; display?: VdiTemplateDisplay | null }>
+  vdcs: Array<{ id: string; name: string; connectionId: string; networks: string[] }>
+  templates: Array<{ connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; display?: VdiTemplateDisplay | null; os: 'windows' | 'linux' | 'other' }>
   vdiUsers: Array<{ id: string; email: string; displayName: string | null; realmName: string; realmKind: 'ldap' | 'oidc' }>
   realms: Array<{ id: string; name: string; kind: 'ldap' | 'oidc' }>
   groupsByRealm: Record<string, string[]>

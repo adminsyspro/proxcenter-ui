@@ -17289,7 +17289,9 @@
       "edit": "Editar",
       "delete": "Eliminar",
       "deleteTitle": "Eliminar el pool {name}",
-      "deleteConfirm": "Sus {count} escritorios se destruirán en Proxmox, incluidos los asignados. No se puede deshacer."
+      "deleteConfirm": "Sus {count} escritorios se destruirán en Proxmox, incluidos los asignados. No se puede deshacer.",
+      "networksMissing": "Redes por declarar",
+      "overlaps_portal_sources": "El pool está guardado, pero sus redes se solapan con los orígenes permitidos de un portal. Mantenga los escritorios y los portales en redes separadas."
     },
     "dialog": {
       "createTitle": "Nuevo pool VDI",
@@ -17326,7 +17328,9 @@
         "copy": "Copiar la configuración"
       },
       "sshPort": "Puerto SSH",
-      "sshPortHelp": "La plantilla debe regenerar sus claves de host SSH en el primer arranque; si no, todos los escritorios del pool comparten las mismas."
+      "sshPortHelp": "La plantilla debe contener el agente invitado de QEMU y cloud-init. Debe regenerar sus claves de host SSH en el primer arranque; si no, todos los escritorios del pool comparten las mismas.",
+      "desktopNetworks": "Redes de los escritorios",
+      "desktopNetworksHelp": "CIDR, una por línea. El portal solo se conecta a los escritorios cuya dirección está en estas redes."
     },
     "protocols": {
       "novnc": "noVNC",
@@ -17447,6 +17451,12 @@
       "inventory_unavailable": "El inventario del clúster no se puede leer ahora",
       "template_not_qemu": "La plantilla debe ser una máquina virtual",
       "min_above_max": "El mínimo supera el máximo",
+      "networks_required": "Declare las redes de los escritorios para ofrecer SSH",
+      "network_invalid": "Una red no es un CIDR válido (ejemplo: 192.168.10.0/24)",
+      "network_too_wide": "Una red es demasiado amplia: /16 como máximo en IPv4, /48 en IPv6",
+      "network_outside_vdc": "Una red está fuera de las subredes del vDC",
+      "network_contains_infrastructure": "Una red contiene la dirección de un nodo Proxmox o de otro servidor de la infraestructura: declare una más pequeña",
+      "ssh_windows_template": "SSH no está disponible con una plantilla Windows",
       "pool_deleting": "El pool se está eliminando",
       "not_ready": "El escritorio no está libre",
       "not_assigned": "El escritorio no está asignado",

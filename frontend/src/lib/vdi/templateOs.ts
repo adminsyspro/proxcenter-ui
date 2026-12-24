@@ -25,7 +25,7 @@ export function osFromPveType(ostype: string | undefined): DesktopOs {
   return { type: "other", name: null }
 }
 
-export async function templateOs(pool: Pick<VdiPool, "id" | "tenantId" | "connectionId" | "templateVmid" | "templateNode">): Promise<DesktopOs> {
+export async function templateOs(pool: Pick<VdiPool, "tenantId" | "connectionId" | "templateVmid" | "templateNode">): Promise<DesktopOs> {
   const key = `${pool.connectionId}:${pool.templateVmid}`
   const hit = cache.get(key)
   if (hit && Date.now() - hit.at < TEMPLATE_OS_TTL_MS) return hit.os

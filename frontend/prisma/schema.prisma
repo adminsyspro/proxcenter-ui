@@ -2147,6 +2147,9 @@ model VdiPool {
   protocols            String[]   @default(["novnc", "spice"])
   // Port of the SSH daemon of the desktops, when the pool offers ssh.
   sshPort              Int        @default(22) @map("ssh_port")
+  // Networks (CIDR) the desktops live in: the portal is only sent to an
+  // address inside them. Required to offer ssh.
+  desktopNetworks      String[]   @default([]) @map("desktop_networks")
   templateVmid         Int        @map("template_vmid")
   templateNode         String     @map("template_node")
   // `{n}` is replaced by the desktop number: vdi-sales-{n} -> vdi-sales-3.
@@ -2188,8 +2191,14 @@ model VdiDesktop {
   assignedVdiUserId String?   @map("assigned_vdi_user_id")
   assignedVdiUser   VdiUser?  @relation(fields: [assignedVdiUserId], references: [id], onDelete: SetNull)
   lastSessionEndAt  DateTime? @map("last_session_end_at")
-  // SSH host key the portal pinned on the first connection (trust on first use).
+  // Pinned SSH host key, and where it comes from: `provisioning` (read before
+  // anyone had the desktop) or `first_use` (trusted on the first connection).
   sshHostKey        String?   @map("ssh_host_key")
+  sshHostKeySource  String?   @map("ssh_host_key_source")
+  // Step of the boot that reads the host key (`boot`, `read`, `stop`) and when
+  // it began; null outside of it.
+  hostKeyStep       String?   @map("host_key_step")
+  hostKeyStepAt     DateTime? @map("host_key_step_at")
   error             String?
   attempts          Int       @default(0)
   createdAt         DateTime  @default(now()) @map("created_at")
@@ -2260,6 +2269,7 @@ model VdiRealm {
 
   users        VdiUser[]
   entitlements VdiEntitlement[]
+  portals      VdiPortalRealm[]
 
   @@unique([tenantId, name])
   @@map("vdi_realms")
@@ -2309,7 +2319,21 @@ model VdiPortal {
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
 
+  realms VdiPortalRealm[]
+
   @@map("vdi_portals")
+}
+
+// A realm a portal may speak for.
+model VdiPortalRealm {
+  portalId String    @map("portal_id")
+  portal   VdiPortal @relation(fields: [portalId], references: [id], onDelete: Cascade)
+  realmId  String    @map("realm_id")
+  realm    VdiRealm  @relation(fields: [realmId], references: [id], onDelete: Cascade)
+
+  @@id([portalId, realmId])
+  @@index([realmId])
+  @@map("vdi_portal_realms")
 }
 
 // The broker's TLS identity (single row), pinned by the portals.

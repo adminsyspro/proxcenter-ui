@@ -56,4 +56,15 @@ describe('pool schemas and SSH', () => {
     }
     expect(poolPatchSchema.safeParse({ sshPort: 65535, protocols: ['ssh'] }).success).toBe(true)
   })
+
+  it('takes at most 16 desktop networks, none by default', () => {
+    const networks = (n: number) => Array.from({ length: n }, (_, i) => `10.42.${i}.0/24`)
+    const none = poolCreateSchema.safeParse({ ...base, protocols: ['novnc'] })
+    expect(none.success && none.data.desktopNetworks).toEqual([])
+    expect(poolCreateSchema.safeParse({ ...base, protocols: ['ssh'], desktopNetworks: networks(16) }).success).toBe(true)
+    expect(poolCreateSchema.safeParse({ ...base, protocols: ['ssh'], desktopNetworks: networks(17) }).success).toBe(false)
+    expect(poolPatchSchema.safeParse({ desktopNetworks: networks(17) }).success).toBe(false)
+    const untouched = poolPatchSchema.safeParse({ name: 'x' })
+    expect(untouched.success && untouched.data).toEqual({ name: 'x' })
+  })
 })

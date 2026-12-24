@@ -47,6 +47,8 @@ export default function VdiAdmin() {
   const { isProvider, currentTenant, availableTenants } = useTenant()
   const [tab, setTab] = useState<TabId>('overview')
   const [error, setError] = useState<string | null>(null)
+  /** What the last pool save answered besides the pool (codes named under `pools`). */
+  const [warnings, setWarnings] = useState<string[]>([])
   const [dialog, setDialog] = useState<{ open: boolean; pool: VdiPoolRow | null }>({ open: false, pool: null })
   const [poolId, setPoolId] = useState('')
   const [openOnly, setOpenOnly] = useState(false)
@@ -105,6 +107,7 @@ export default function VdiAdmin() {
       ? await vdiSend(`/api/v1/vdi/pools/${dialog.pool.id}`, 'PATCH', body)
       : await vdiSend('/api/v1/vdi/pools', 'POST', body)
     if (r.ok === false) return r.code
+    setWarnings(r.data?.warnings ?? [])
     await pools.mutate()
     return null
   }
@@ -186,6 +189,9 @@ export default function VdiAdmin() {
       </Box>
 
       {error && <Alert severity='error' onClose={() => setError(null)}>{vdiErrorText(t as any, error)}</Alert>}
+      {warnings.map(w => (
+        <Alert key={w} severity='warning' onClose={() => setWarnings(cur => cur.filter(x => x !== w))}>{t(`pools.${w}`)}</Alert>
+      ))}
 
       <Card variant='outlined'>
         <CardContent>

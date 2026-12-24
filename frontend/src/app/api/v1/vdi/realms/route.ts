@@ -1,6 +1,7 @@
 // Realms (roadmap#285): one per identity source a portal authenticates against
 // (LDAP or OIDC), in a tenant. An admin sees and creates those of the current
-// tenant; the provider may choose another with `tenantId`.
+// tenant; the provider may choose another with `tenantId`, or list those of every
+// tenant with `allTenants=1` (the realms a portal may serve).
 import { randomUUID } from "node:crypto"
 
 import { NextResponse } from "next/server"
@@ -9,7 +10,7 @@ import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
-import { isProvider, realmCreateSchema, realmView, withPortals } from "@/lib/vdi/portalApi"
+import { isProvider, providerOnly, realmCreateSchema, realmView, withPortals } from "@/lib/vdi/portalApi"
 
 export const runtime = "nodejs"
 
@@ -19,11 +20,24 @@ function chosenTenant(user: VdiUser, asked: string | null | undefined): string |
   return isProvider(user) ? asked : null
 }
 
+async function allTenants(user: VdiUser) {
+  const notProvider = providerOnly(user)
+  if (notProvider) return notProvider
+  const [rows, tenants] = await Promise.all([
+    prisma.vdiRealm.findMany({ orderBy: [{ name: "asc" }, { id: "asc" }], include: withPortals }),
+    prisma.tenant.findMany({ select: { id: true, name: true } }),
+  ])
+  const names = new Map(tenants.map(t => [t.id, t.name]))
+  return NextResponse.json({ data: rows.map(r => ({ ...realmView(user, r), tenantName: names.get(r.tenantId) ?? r.tenantId })) })
+}
+
 export async function GET(req: Request) {
   const access = await requireVdiManage()
   if (access.denied) return access.denied
   const user = access.user as VdiUser
-  const tenantId = chosenTenant(user, new URL(req.url).searchParams.get("tenantId"))
+  const search = new URL(req.url).searchParams
+  if (search.get("allTenants") === "1") return allTenants(user)
+  const tenantId = chosenTenant(user, search.get("tenantId"))
   if (!tenantId) return vdiCode("not_found", 404)
 
   const rows = await prisma.vdiRealm.findMany({ where: { tenantId }, orderBy: { name: "asc" }, include: withPortals })

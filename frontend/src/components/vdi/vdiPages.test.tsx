@@ -10,8 +10,12 @@ import { fireEvent, renderWithProviders, screen, waitFor, within } from '@/__tes
 const answers: Record<string, unknown> = {}
 const failing = new Set<string>()
 const mutate = vi.fn(async () => undefined)
+const urls = new Set<string>()
 vi.mock('@/hooks/useSWRFetch', () => ({
-  useSWRFetch: (url: string | null) => ({ data: url ? answers[url.split('?')[0]] : undefined, error: url && failing.has(url.split('?')[0]) ? new Error('boom') : undefined, mutate }),
+  useSWRFetch: (url: string | null) => {
+    if (url) urls.add(url)
+    return { data: url ? answers[url.split('?')[0]] : undefined, error: url && failing.has(url.split('?')[0]) ? new Error('boom') : undefined, mutate }
+  },
 }))
 vi.mock('@/contexts/PageTitleContext', () => ({ usePageTitle: () => ({ setPageInfo: vi.fn() }) }))
 
@@ -33,6 +37,7 @@ let fetchSpy: ReturnType<typeof vi.fn>
 beforeEach(() => {
   for (const k of Object.keys(answers)) delete answers[k]
   failing.clear()
+  urls.clear()
   mutate.mockClear()
   tenant.isProvider = true
   fetchSpy = vi.fn(async () => new Response(JSON.stringify({ data: {} }), { status: 200 }))
@@ -145,8 +150,8 @@ describe('VdiAdmin', () => {
     expect(await screen.findByText('No session yet')).toBeTruthy()
   })
 
-  it('has a Portals tab for the provider that lists the broker, the portals and the realms', async () => {
-    answers['/api/v1/vdi/portals'] = { data: [{ id: 'pa', name: 'hq', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, createdAt: '' }] }
+  it('has a Portals tab for the provider that lists the broker and the portals, and disables one', async () => {
+    answers['/api/v1/vdi/portals'] = { data: [{ id: 'pa', name: 'hq', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, createdAt: '', realms: [] }] }
     answers['/api/v1/vdi/broker'] = { data: { fingerprint: 'ff'.repeat(32), port: 11443, listener: 'inactive', lastConfigAt: null } }
     renderWithProviders(<VdiAdmin />)
     fireEvent.click(screen.getByRole('tab', { name: 'Portals' }))
@@ -157,24 +162,45 @@ describe('VdiAdmin', () => {
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/vdi/portals/pa', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ enabled: false }) })))
   })
 
-  it('pairs a portal and keeps the dialog open on the configuration block', async () => {
+  it('pairs a portal with a realm of any tenant and keeps the dialog open on the configuration block', async () => {
+    answers['/api/v1/vdi/realms'] = { data: [{ id: 'r9', tenantId: 'msp', tenantName: 'MSP', kind: 'ldap', name: 'msp-ad', enabled: true, userCount: 0, portalCount: 0, portals: [], createdAt: '' }] }
     answers['/api/v1/vdi/portals'] = { data: [] }
     answers['/api/v1/vdi/broker'] = { data: { fingerprint: 'ee'.repeat(32), port: 8643, listener: 'active', lastConfigAt: null } }
-    fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ data: { id: 'p-9', name: 'hq', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, createdAt: '' } }), { status: 201 }))
+    fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ data: { id: 'p-9', name: 'hq', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, createdAt: '', realms: [] } }), { status: 201 }))
     renderWithProviders(<VdiAdmin />)
     fireEvent.click(screen.getByRole('tab', { name: 'Portals' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Pair' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'hq' } })
     fireEvent.change(within(dialog).getByLabelText('Ed25519 public key'), { target: { value: 'KEY' } })
+    fireEvent.change(within(dialog).getByLabelText('Allowed sources'), { target: { value: '10.0.0.0/24' } })
+    expect([...urls].filter(u => u.startsWith('/api/v1/vdi/realms'))).toEqual(['/api/v1/vdi/realms?allTenants=1'])
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'msp-ad' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Pair' }))
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/vdi/portals', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ name: 'hq', publicKey: 'KEY', allowedCidrs: ['10.0.0.0/24'], realmIds: ['r9'] }),
+    })))
     expect(await within(dialog).findByText('Portal paired')).toBeTruthy()
     expect(within(dialog).getByTestId('vdi-paired-yaml').textContent).toContain('portal_id: "p-9"')
     expect(within(dialog).getByTestId('vdi-paired-yaml').textContent).toContain(`fingerprint: "${'ee'.repeat(32)}"`)
   })
 
+  it('sends the realms changed in the settings of a portal once the detach is confirmed', async () => {
+    answers['/api/v1/vdi/realms'] = { data: [] }
+    answers['/api/v1/vdi/portals'] = { data: [{ id: 'pa', name: 'hq', publicKey: 'k', allowedCidrs: ['10.0.0.0/24'], enabled: true, lastSeenAt: null, lastVersion: null, createdAt: '', realms: [{ id: 'r9', name: 'msp-ad' }] }] }
+    renderWithProviders(<VdiAdmin />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Portals' }))
+    fireEvent.click(within(await screen.findByTestId('vdi-portal-pa')).getByRole('button', { name: 'Settings' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    fireEvent.click(dialog.getByRole('checkbox', { name: 'msp-ad' }))
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Detach msp-ad' })).getByRole('button', { name: 'Detach' }))
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/vdi/portals/pa', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ realmIds: [] }) })))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
   it('has a Realms tab for the provider that creates a realm in the chosen tenant', async () => {
-    answers['/api/v1/vdi/realms'] = { data: [{ id: 'r1', tenantId: 'default', kind: 'oidc', name: 'sso', enabled: true, userCount: 3, createdAt: '' }] }
+    answers['/api/v1/vdi/realms'] = { data: [{ id: 'r1', tenantId: 'default', kind: 'oidc', name: 'sso', enabled: true, userCount: 3, portalCount: 0, portals: [], createdAt: '' }] }
     renderWithProviders(<VdiAdmin />)
     fireEvent.click(screen.getByRole('tab', { name: 'Realms' }))
     expect(await screen.findByTestId('vdi-realm-r1')).toBeTruthy()
@@ -188,7 +214,7 @@ describe('VdiAdmin', () => {
 
   it('has a Realms tab for a tenant admin (MSP) that manages its own realms, and says when a realm is in use', async () => {
     tenant.isProvider = false
-    answers['/api/v1/vdi/realms'] = { data: [{ id: 'r7', tenantId: 'msp', kind: 'ldap', name: 'msp-ad', enabled: true, userCount: 2, createdAt: '' }] }
+    answers['/api/v1/vdi/realms'] = { data: [{ id: 'r7', tenantId: 'msp', kind: 'ldap', name: 'msp-ad', enabled: true, userCount: 2, portalCount: 1, createdAt: '' }] }
     renderWithProviders(<VdiAdmin />)
     expect(screen.queryByRole('tab', { name: 'Portals' })).toBeNull()
     fireEvent.click(screen.getByRole('tab', { name: 'Realms' }))

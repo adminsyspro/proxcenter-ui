@@ -4,6 +4,7 @@
  * window.confirm.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createTheme, rgbToHex } from '@mui/material/styles'
 import { cleanup } from '@testing-library/react'
 
 import { fireEvent, renderWithProviders, screen, waitFor, within } from '@/__tests__/setup/renderWithProviders'
@@ -19,7 +20,7 @@ import PortalsTab from './PortalsTab'
 import PortalDialog from './PortalDialog'
 import RealmsList from './RealmsList'
 import VdiOverview from './VdiOverview'
-import type { VdiOverviewData } from './types'
+import type { VdiOverviewData, VdiPortalRow, VdiRealmRow } from './types'
 
 const swr = vi.hoisted(() => ({ urls: [] as (string | null)[], answer: undefined as unknown, mutate: vi.fn() }))
 vi.mock('@/hooks/useSWRFetch', () => ({
@@ -36,6 +37,15 @@ const OPTIONS = {
   realms: [{ id: 'r1', name: 'corp', kind: 'ldap' as const }, { id: 'r2', name: 'sso', kind: 'oidc' as const }],
   groupsByRealm: { r1: ['CN=VDI-Sales,OU=Groups'], r2: ['admins'] } as Record<string, string[]>,
 }
+
+/** Realms of two tenants, two of them with the same name. */
+const REALMS: VdiRealmRow[] = [
+  { id: 'r1', tenantId: 'default', tenantName: 'Provider', kind: 'ldap', name: 'corp', enabled: true, userCount: 42, portalCount: 1, createdAt: '' },
+  { id: 'r2', tenantId: 'default', tenantName: 'Provider', kind: 'oidc', name: 'sso', enabled: true, userCount: 0, portalCount: 0, createdAt: '' },
+  { id: 'r3', tenantId: 'msp', tenantName: 'MSP', kind: 'ldap', name: 'corp', enabled: true, userCount: 1, portalCount: 0, createdAt: '' },
+]
+
+const CHOICES = [{ id: 'r1', label: 'corp' }, { id: 'r2', label: 'sso' }]
 
 const POOL = {
   id: 'p1', name: 'sales', connectionId: 'c1', vdcId: null, templateVmid: 28600, templateNode: 'pve1', namePattern: 'vdi-sales-{n}',
@@ -461,24 +471,69 @@ describe('PoolDialog SPICE readiness checklist', () => {
 })
 
 describe('PortalDialog', () => {
-  it('refuses an empty key, then sends the name, the key and the sources', async () => {
+  it('refuses an empty key or no source, then sends the name, the key, the sources and the realms', async () => {
     const onSubmit = vi.fn(async (_b: unknown) => ({ ok: false as const, code: 'generic' }))
-    renderWithProviders(<PortalDialog open broker={null} onClose={vi.fn()} onSubmit={onSubmit} />)
+    renderWithProviders(<PortalDialog open realms={CHOICES} broker={null} onClose={vi.fn()} onSubmit={onSubmit} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'hq' } })
     const pair = screen.getByRole('button', { name: 'Pair' }) as HTMLButtonElement
     expect(pair.disabled).toBe(true)
     fireEvent.click(pair)
     expect(onSubmit).not.toHaveBeenCalled()
     fireEvent.change(screen.getByLabelText('Ed25519 public key'), { target: { value: '  AAAA  ' } })
+    expect(pair.disabled).toBe(true)
+    expect(screen.getByText(/At least one source is required/)).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Allowed sources'), { target: { value: '10.0.0.0/24, 192.168.1.5\n' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'sso' }))
     fireEvent.click(screen.getByRole('button', { name: 'Pair' }))
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: 'hq', publicKey: 'AAAA', allowedCidrs: ['10.0.0.0/24', '192.168.1.5'] }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: 'hq', publicKey: 'AAAA', allowedCidrs: ['10.0.0.0/24', '192.168.1.5'], realmIds: ['r2'] }))
+  })
+
+  it('pairs without realm, saying that nobody can sign in through this portal yet', async () => {
+    const onSubmit = vi.fn(async (_b: unknown) => ({ ok: false as const, code: 'realm_not_found' }))
+    renderWithProviders(<PortalDialog open realms={[]} broker={null} onClose={vi.fn()} onSubmit={onSubmit} />)
+    expect(screen.getByRole('group', { name: 'Realms served', description: 'No realm: nobody can sign in through this portal yet.' })).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'hq' } })
+    fireEvent.change(screen.getByLabelText('Ed25519 public key'), { target: { value: 'KEY' } })
+    fireEvent.change(screen.getByLabelText('Allowed sources'), { target: { value: '10.0.0.0/24' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Pair' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: 'hq', publicKey: 'KEY', allowedCidrs: ['10.0.0.0/24'], realmIds: [] }))
+    expect(await screen.findByText('Realm not found')).toBeTruthy()
+  })
+
+  it('drops the note once a realm is chosen', () => {
+    renderWithProviders(<PortalDialog open realms={CHOICES} broker={null} onClose={vi.fn()} onSubmit={vi.fn()} />)
+    expect(screen.getByText(/nobody can sign in/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'sso' }))
+    expect(screen.queryByText(/nobody can sign in/)).toBeNull()
+  })
+
+  it.each([
+    ['10.0.0.0/24 10.0.0/8', '"10.0.0/8" is neither a CIDR nor an IP address'],
+    ['10.0.0.0/33', '"10.0.0.0/33" is neither a CIDR nor an IP address'],
+    ['portal.lan', '"portal.lan" is neither a CIDR nor an IP address'],
+    ['10.0.0.0/8, 0.0.0.0/0', '"0.0.0.0/0" lets any address in: declare a narrower network'],
+    ['::/0', '"::/0" lets any address in: declare a narrower network'],
+    [Array.from({ length: 65 }, (_, i) => `10.0.0.${i}`).join('\n'), 'At most 64 sources per portal'],
+  ])('refuses the sources %j on the field, before sending', (typed, message) => {
+    const onSubmit = vi.fn()
+    renderWithProviders(<PortalDialog open realms={CHOICES} broker={null} onClose={vi.fn()} onSubmit={onSubmit} />)
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'hq' } })
+    fireEvent.change(screen.getByLabelText('Ed25519 public key'), { target: { value: 'KEY' } })
+    const field = screen.getByRole('textbox', { name: 'Allowed sources' })
+    fireEvent.change(field, { target: { value: typed } })
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByRole('textbox', { name: 'Allowed sources', description: message })).toBe(field)
+    expect((screen.getByRole('button', { name: 'Pair' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(field, { target: { value: '10.0.0.0/8\n2001:db8::/48, 2001:db8::7 192.168.1.5' } })
+    expect(field.getAttribute('aria-invalid')).toBe('false')
+    expect((screen.getByRole('button', { name: 'Pair' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('shows the server refusal of a bad key', async () => {
-    renderWithProviders(<PortalDialog open broker={null} onClose={vi.fn()} onSubmit={vi.fn(async () => ({ ok: false as const, code: 'bad_public_key' }))} />)
+    renderWithProviders(<PortalDialog open realms={CHOICES} broker={null} onClose={vi.fn()} onSubmit={vi.fn(async () => ({ ok: false as const, code: 'bad_public_key' }))} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'hq' } })
     fireEvent.change(screen.getByLabelText('Ed25519 public key'), { target: { value: 'nope' } })
+    fireEvent.change(screen.getByLabelText('Allowed sources'), { target: { value: '10.0.0.0/24' } })
     fireEvent.click(screen.getByRole('button', { name: 'Pair' }))
     expect(await screen.findByText('Not a valid Ed25519 public key')).toBeTruthy()
   })
@@ -486,11 +541,12 @@ describe('PortalDialog', () => {
   it('after pairing, shows the broker block of the portal configuration, ready to paste', async () => {
     const writeText = vi.fn(async () => undefined)
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
-    const portal = { id: '0b6f3c1e-2a4d-4f7b-9c1d-5e8a7b6c4d3e', name: 'hq', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, loginMessage: null, supportText: null, supportUrl: null, createdAt: '' }
+    const portal = { id: '0b6f3c1e-2a4d-4f7b-9c1d-5e8a7b6c4d3e', name: 'hq', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, loginMessage: null, supportText: null, supportUrl: null, createdAt: '', realms: [] as { id: string; name: string }[] }
     const onClose = vi.fn()
-    renderWithProviders(<PortalDialog open broker={{ url: 'https://pxc.example:8643', fingerprint: 'ab'.repeat(32) }} onClose={onClose} onSubmit={vi.fn(async () => ({ ok: true as const, portal }))} />)
+    renderWithProviders(<PortalDialog open realms={CHOICES} broker={{ url: 'https://pxc.example:8643', fingerprint: 'ab'.repeat(32) }} onClose={onClose} onSubmit={vi.fn(async () => ({ ok: true as const, portal }))} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'hq' } })
     fireEvent.change(screen.getByLabelText('Ed25519 public key'), { target: { value: 'KEY' } })
+    fireEvent.change(screen.getByLabelText('Allowed sources'), { target: { value: '10.0.0.0/24' } })
     fireEvent.click(screen.getByRole('button', { name: 'Pair' }))
     expect(await screen.findByText('Portal paired')).toBeTruthy()
     const yaml = `broker:\n  url: "https://pxc.example:8643"\n  fingerprint: "${'ab'.repeat(32)}"\n  portal_id: "${portal.id}"\n`
@@ -506,10 +562,11 @@ describe('PortalDialog', () => {
   })
 
   it('says the address assumes 8643 when the broker port is not set', async () => {
-    const portal = { id: 'p-1', name: 'hq', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, loginMessage: null, supportText: null, supportUrl: null, createdAt: '' }
-    renderWithProviders(<PortalDialog open broker={{ url: null, fingerprint: 'cd'.repeat(32) }} onClose={vi.fn()} onSubmit={vi.fn(async () => ({ ok: true as const, portal }))} />)
+    const portal = { id: 'p-1', name: 'hq', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, loginMessage: null, supportText: null, supportUrl: null, createdAt: '', realms: [] as { id: string; name: string }[] }
+    renderWithProviders(<PortalDialog open realms={CHOICES} broker={{ url: null, fingerprint: 'cd'.repeat(32) }} onClose={vi.fn()} onSubmit={vi.fn(async () => ({ ok: true as const, portal }))} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'hq' } })
     fireEvent.change(screen.getByLabelText('Ed25519 public key'), { target: { value: 'KEY' } })
+    fireEvent.change(screen.getByLabelText('Allowed sources'), { target: { value: '10.0.0.0/24' } })
     fireEvent.click(screen.getByRole('button', { name: 'Pair' }))
     expect(await screen.findByText(/the address assumes 8643/)).toBeTruthy()
     expect(screen.getByTestId('vdi-paired-yaml').textContent).toContain(`url: "https://${window.location.hostname}:8643"`)
@@ -517,10 +574,10 @@ describe('PortalDialog', () => {
 })
 
 describe('PortalsTab settings', () => {
-  const portal = { id: 'pa', name: 'hq', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, loginMessage: 'Hello', supportText: null, supportUrl: null, createdAt: '' }
-  const tabProps = { broker: null, portals: [portal], onPair: vi.fn(), onToggle: vi.fn(), onRevoke: vi.fn() }
+  const portal = { id: 'pa', name: 'hq', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, loginMessage: 'Hello', supportText: null, supportUrl: null, createdAt: '', realms: [] as { id: string; name: string }[] }
+  const tabProps = { broker: null, portals: [portal], realms: REALMS, onPair: vi.fn(), onToggle: vi.fn(), onRevoke: vi.fn() }
 
-  it('edits the sign-in message and the support contact of a portal and sends them', async () => {
+  it('edits the support contact of a portal without sources and sends only what changed', async () => {
     const onSettings = vi.fn(async (_p: unknown, _b: unknown) => null)
     renderWithProviders(<PortalsTab {...tabProps} onSettings={onSettings} />)
     fireEvent.click(within(screen.getByTestId('vdi-portal-pa')).getByRole('button', { name: 'Settings' }))
@@ -529,7 +586,98 @@ describe('PortalsTab settings', () => {
     fireEvent.change(within(dialog).getByLabelText('Support contact'), { target: { value: ' IT desk ' } })
     fireEvent.change(within(dialog).getByLabelText('Support link'), { target: { value: 'https://help.example.com' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(onSettings).toHaveBeenCalledWith(portal, { loginMessage: 'Hello', supportText: 'IT desk', supportUrl: 'https://help.example.com' }))
+    await waitFor(() => expect(onSettings).toHaveBeenCalledWith(portal, { supportText: 'IT desk', supportUrl: 'https://help.example.com' }))
+  })
+
+  const served = { ...portal, allowedCidrs: ['10.0.0.0/24'], realms: [{ id: 'r1', name: 'corp' }, { id: 'r2', name: 'sso' }] }
+  const openSettings = async (row: VdiPortalRow, onSettings = vi.fn(async (_p: unknown, _b: unknown) => null as string | null), realms = REALMS) => {
+    const view = renderWithProviders(<PortalsTab {...tabProps} portals={[row]} realms={realms} onSettings={onSettings} />)
+    fireEvent.click(within(screen.getByTestId('vdi-portal-pa')).getByRole('button', { name: 'Settings' }))
+    const dialog = await screen.findByRole('dialog')
+    return { ...view, onSettings, dialog: within(dialog), save: within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement }
+  }
+  const box = (dialog: ReturnType<typeof within>, name: string) => dialog.getByRole('checkbox', { name }) as HTMLInputElement
+
+  it('starts from the sources and realms of the portal, and sends nothing when nothing changed', async () => {
+    const { dialog, save, onSettings } = await openSettings(served)
+    expect((dialog.getByLabelText('Allowed sources') as HTMLTextAreaElement).value).toBe('10.0.0.0/24')
+    expect(['corp · Provider', 'sso', 'corp · MSP'].map(n => box(dialog, n).checked)).toEqual([true, true, false])
+    fireEvent.click(save)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(onSettings).not.toHaveBeenCalled()
+  })
+
+  it('edits the sources and attaches a realm without asking', async () => {
+    const { dialog, save, onSettings } = await openSettings(served)
+    fireEvent.change(dialog.getByLabelText('Allowed sources'), { target: { value: '10.0.0.0/24\n10.1.0.0/24' } })
+    fireEvent.click(box(dialog, 'corp · MSP'))
+    fireEvent.click(save)
+    await waitFor(() => expect(onSettings).toHaveBeenCalledWith(served, { allowedCidrs: ['10.0.0.0/24', '10.1.0.0/24'], realmIds: ['r1', 'r2', 'r3'] }))
+  })
+
+  it('asks before it detaches a realm, naming it and saying that its open sessions close', async () => {
+    const { dialog, save, onSettings } = await openSettings(served)
+    fireEvent.click(box(dialog, 'corp · Provider'))
+    fireEvent.click(save)
+    const confirm = within(await screen.findByRole('dialog', { name: 'Detach corp · Provider' }))
+    expect(confirm.getByText('The open sessions of this realm through this portal will be closed.')).toBeTruthy()
+    expect(onSettings).not.toHaveBeenCalled()
+    fireEvent.click(confirm.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Detach/ })).toBeNull())
+    expect(onSettings).not.toHaveBeenCalled()
+    expect(box(dialog, 'corp · Provider').checked).toBe(false)
+    fireEvent.click(box(dialog, 'sso'))
+    fireEvent.click(save)
+    const both = within(await screen.findByRole('dialog', { name: 'Detach corp · Provider, sso' }))
+    expect(both.getByText('The open sessions of these realms through this portal will be closed.')).toBeTruthy()
+    fireEvent.click(both.getByRole('button', { name: 'Detach' }))
+    await waitFor(() => expect(onSettings).toHaveBeenCalledWith(served, { realmIds: [] }))
+    expect(onSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not ask for a realm ticked then unticked, that was never attached', async () => {
+    const { dialog, save, onSettings } = await openSettings(served)
+    fireEvent.click(box(dialog, 'corp · MSP'))
+    fireEvent.click(box(dialog, 'corp · MSP'))
+    fireEvent.change(dialog.getByLabelText('Sign-in message'), { target: { value: 'Bye' } })
+    fireEvent.click(save)
+    await waitFor(() => expect(onSettings).toHaveBeenCalledWith(served, { loginMessage: 'Bye' }))
+  })
+
+  it('also names a realm attached by someone else since the dialog opened, that this change would detach', async () => {
+    const { dialog, save, onSettings, rerender } = await openSettings({ ...served, realms: [{ id: 'r1', name: 'corp' }] })
+    rerender(<PortalsTab {...tabProps} portals={[served]} onSettings={onSettings} />)
+    fireEvent.click(box(dialog, 'corp · MSP'))
+    fireEvent.click(save)
+    expect(await screen.findByRole('dialog', { name: 'Detach sso' })).toBeTruthy()
+    expect(onSettings).not.toHaveBeenCalled()
+  })
+
+  it('shows the attached realms even when the list of realms could not be read', async () => {
+    const { dialog } = await openSettings(served, undefined, [])
+    expect(['corp', 'sso'].map(n => box(dialog, n).checked)).toEqual([true, true])
+  })
+
+  it('says that a portal has no source, and refuses to empty the sources of another', async () => {
+    const { dialog, unmount } = await openSettings(portal)
+    expect(dialog.getByRole('textbox', { name: 'Allowed sources', description: 'No source: the portal is refused' }).getAttribute('aria-invalid')).toBe('true')
+    unmount()
+    const other = await openSettings(served)
+    fireEvent.change(other.dialog.getByLabelText('Allowed sources'), { target: { value: ' ' } })
+    expect(other.dialog.getByLabelText('Allowed sources').getAttribute('aria-invalid')).toBe('true')
+    expect(other.save.disabled).toBe(true)
+  })
+
+  it('leaves a stored /0 source alone, and refuses it as soon as the sources change', async () => {
+    const wide = { ...portal, allowedCidrs: ['0.0.0.0/0'] }
+    const { dialog, save, onSettings } = await openSettings(wide)
+    expect(dialog.getByText('Any address accepted')).toBeTruthy()
+    fireEvent.change(dialog.getByLabelText('Allowed sources'), { target: { value: '0.0.0.0/0 10.0.0.0/8' } })
+    expect(save.disabled).toBe(true)
+    fireEvent.change(dialog.getByLabelText('Allowed sources'), { target: { value: '0.0.0.0/0' } })
+    fireEvent.change(dialog.getByLabelText('Sign-in message'), { target: { value: 'Bye' } })
+    fireEvent.click(save)
+    await waitFor(() => expect(onSettings).toHaveBeenCalledWith(wide, { loginMessage: 'Bye' }))
   })
 
   it('refuses a support link that is not https before sending anything', async () => {
@@ -545,10 +693,10 @@ describe('PortalsTab settings', () => {
 })
 
 describe('PortalsTab settings refresh', () => {
-  const base = { id: 'pa', name: 'hq', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, loginMessage: 'Hello', supportText: null, supportUrl: null, createdAt: '' }
+  const base = { id: 'pa', name: 'hq', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, loginMessage: 'Hello', supportText: null, supportUrl: null, createdAt: '', realms: [] as { id: string; name: string }[] }
 
   it('keeps what the admin typed when the list refreshes the portal row', async () => {
-    const props = { broker: null, onPair: vi.fn(), onToggle: vi.fn(), onRevoke: vi.fn(), onSettings: vi.fn(async () => null) }
+    const props = { broker: null, realms: REALMS, onPair: vi.fn(), onToggle: vi.fn(), onRevoke: vi.fn(), onSettings: vi.fn(async () => null) }
     const { rerender } = renderWithProviders(<PortalsTab {...props} portals={[base]} />)
     fireEvent.click(within(screen.getByTestId('vdi-portal-pa')).getByRole('button', { name: 'Settings' }))
     const dialog = await screen.findByRole('dialog')
@@ -558,7 +706,7 @@ describe('PortalsTab settings refresh', () => {
   })
 
   it('flags an upper-case scheme in the support link', async () => {
-    const props = { broker: null, onPair: vi.fn(), onToggle: vi.fn(), onRevoke: vi.fn(), onSettings: vi.fn(async () => null) }
+    const props = { broker: null, realms: REALMS, onPair: vi.fn(), onToggle: vi.fn(), onRevoke: vi.fn(), onSettings: vi.fn(async () => null) }
     renderWithProviders(<PortalsTab {...props} portals={[base]} />)
     fireEvent.click(within(screen.getByTestId('vdi-portal-pa')).getByRole('button', { name: 'Settings' }))
     const dialog = await screen.findByRole('dialog')
@@ -571,11 +719,11 @@ describe('PortalsTab', () => {
   const broker = { fingerprint: 'ab12'.repeat(16), port: 11443, listener: 'active' as const, lastConfigAt: null }
   const now = Date.now()
   const portals = [
-    { id: 'pa', name: 'hq', publicKey: 'k', allowedCidrs: ['10.0.0.0/24'], enabled: true, lastSeenAt: new Date(now - 10_000).toISOString(), lastVersion: '1.2.0', loginMessage: null, supportText: null, supportUrl: null, createdAt: '' },
-    { id: 'pb', name: 'lab', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, loginMessage: null, supportText: null, supportUrl: null, createdAt: '' },
-    { id: 'pc', name: 'dr', publicKey: 'k', allowedCidrs: ['10.1.0.0/16'], enabled: true, lastSeenAt: new Date(now - 7 * 60_000).toISOString(), lastVersion: '1.1.0', loginMessage: null, supportText: null, supportUrl: null, createdAt: '' },
+    { id: 'pa', name: 'hq', publicKey: 'k', allowedCidrs: ['10.0.0.0/24'], enabled: true, lastSeenAt: new Date(now - 10_000).toISOString(), lastVersion: '1.2.0', loginMessage: null, supportText: null, supportUrl: null, createdAt: '', realms: [{ id: 'r1', name: 'corp' }, { id: 'r2', name: 'sso' }] },
+    { id: 'pb', name: 'lab', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, loginMessage: null, supportText: null, supportUrl: null, createdAt: '', realms: [] as { id: string; name: string }[] },
+    { id: 'pc', name: 'dr', publicKey: 'k', allowedCidrs: ['10.1.0.0/16'], enabled: true, lastSeenAt: new Date(now - 7 * 60_000).toISOString(), lastVersion: '1.1.0', loginMessage: null, supportText: null, supportUrl: null, createdAt: '', realms: [] as { id: string; name: string }[] },
   ]
-  const props = { broker, portals, onPair: vi.fn(async () => ({ ok: false as const, code: 'generic' })), onSettings: vi.fn(async () => null), onToggle: vi.fn(), onRevoke: vi.fn() }
+  const props = { broker, portals, realms: REALMS, onPair: vi.fn(async () => ({ ok: false as const, code: 'generic' })), onSettings: vi.fn(async () => null), onToggle: vi.fn(), onRevoke: vi.fn() }
 
   it('shows the broker address and its fingerprint, and copies the fingerprint', async () => {
     const writeText = vi.fn(async () => undefined)
@@ -589,15 +737,26 @@ describe('PortalsTab', () => {
     vi.unstubAllGlobals()
   })
 
-  it('lists the portals with their state, version and sources, an empty list meaning any source', () => {
+  it('lists the portals with their state, version, sources and realms, and says which have none', () => {
     renderWithProviders(<PortalsTab {...props} />)
     const row = (id: string) => within(screen.getByTestId(`vdi-portal-${id}`))
     expect(row('pa').getByText('Active')).toBeTruthy()
     expect(row('pa').getByText('1.2.0')).toBeTruthy()
     expect(row('pa').getByText('10.0.0.0/24')).toBeTruthy()
     expect(row('pb').getByText('Never seen')).toBeTruthy()
-    expect(row('pb').getByText('Any source')).toBeTruthy()
+    expect(row('pa').getByText('corp · Provider, sso')).toBeTruthy()
+    const { palette } = createTheme()
+    const color = (el: HTMLElement) => rgbToHex(getComputedStyle(el).color)
+    expect(color(row('pb').getByText('No source: the portal is refused'))).toBe(palette.error.dark)
+    expect(color(row('pb').getByText('No realm'))).toBe(palette.warning.dark)
     expect(row('pc').getByText('Seen 7 min ago')).toBeTruthy()
+  })
+
+  it('warns about a portal whose stored sources let any address in', () => {
+    renderWithProviders(<PortalsTab {...props} portals={[{ ...portals[0], allowedCidrs: ['10.0.0.0/8', '::/0'] }]} />)
+    const text = screen.getByText('Any address accepted')
+    expect(rgbToHex(getComputedStyle(text).color)).toBe(createTheme().palette.warning.dark)
+    expect(text.getAttribute('title')).toBe('10.0.0.0/8, ::/0')
   })
 
   it('disables a portal at once and revokes only after the confirmation', async () => {
@@ -625,6 +784,15 @@ describe('PortalsTab', () => {
     vi.unstubAllGlobals()
   })
 
+  it('offers the realms of every tenant as checkboxes, with the tenant of those that share a name', async () => {
+    renderWithProviders(<PortalsTab {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Pair' }))
+    const group = within(await screen.findByRole('group', { name: 'Realms served' }))
+    const boxes = group.getAllByRole('checkbox') as HTMLInputElement[]
+    expect(boxes.map(b => b.checked)).toEqual([false, false, false])
+    for (const name of ['corp · MSP', 'corp · Provider', 'sso']) expect(group.getByRole('checkbox', { name })).toBeTruthy()
+  })
+
   it('pairs from the modal', async () => {
     const onPair = vi.fn(async (_b: unknown) => ({ ok: true as const, portal: { ...portals[1], id: 'p-new', name: 'new' } }))
     renderWithProviders(<PortalsTab {...props} onPair={onPair} />)
@@ -632,8 +800,10 @@ describe('PortalsTab', () => {
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'new' } })
     fireEvent.change(within(dialog).getByLabelText('Ed25519 public key'), { target: { value: 'KEY' } })
+    fireEvent.change(within(dialog).getByLabelText('Allowed sources'), { target: { value: '10.0.0.0/24' } })
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'corp · MSP' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Pair' }))
-    await waitFor(() => expect(onPair).toHaveBeenCalledWith({ name: 'new', publicKey: 'KEY', allowedCidrs: [] }))
+    await waitFor(() => expect(onPair).toHaveBeenCalledWith({ name: 'new', publicKey: 'KEY', allowedCidrs: ['10.0.0.0/24'], realmIds: ['r3'] }))
     expect(await within(dialog).findByText('Portal paired')).toBeTruthy()
     expect(within(dialog).getByTestId('vdi-paired-yaml').textContent).toContain(`url: "https://${window.location.hostname}:11443"`)
     expect(within(dialog).getByTestId('vdi-paired-yaml').textContent).toContain('portal_id: "p-new"')
@@ -642,8 +812,8 @@ describe('PortalsTab', () => {
 
 describe('RealmsList', () => {
   const realms = [
-    { id: 'r1', tenantId: 'default', kind: 'ldap' as const, name: 'corp', enabled: true, userCount: 42, createdAt: '' },
-    { id: 'r2', tenantId: 'default', kind: 'oidc' as const, name: 'sso', enabled: false, userCount: 0, createdAt: '' },
+    { id: 'r1', tenantId: 'default', kind: 'ldap' as const, name: 'corp', enabled: true, userCount: 42, portalCount: 2, portals: [{ id: 'pa', name: 'hq' }, { id: 'pb', name: 'lab' }], createdAt: '' },
+    { id: 'r2', tenantId: 'default', kind: 'oidc' as const, name: 'sso', enabled: false, userCount: 0, portalCount: 0, portals: [], createdAt: '' },
   ]
   const base = () => ({
     realms, tenants: [{ id: 'default', name: 'Provider' }, { id: 'msp', name: 'MSP' }], tenantId: 'default', onTenant: vi.fn(),
@@ -664,6 +834,20 @@ describe('RealmsList', () => {
     fireEvent.click(row.getByRole('button', { name: 'Copy the realm id' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('r1'))
     vi.unstubAllGlobals()
+  })
+
+  it('shows the portals that serve each realm to the provider, and says when none does', () => {
+    renderWithProviders(<RealmsList {...base()} />)
+    expect(within(screen.getByTestId('vdi-realm-r1')).getByText('hq, lab')).toBeTruthy()
+    const none = within(screen.getByTestId('vdi-realm-r2')).getByText('Served by no portal')
+    expect(rgbToHex(getComputedStyle(none).color)).toBe(createTheme().palette.warning.dark)
+  })
+
+  it('shows a tenant how many portals serve each realm, without a name', () => {
+    renderWithProviders(<RealmsList {...base()} realms={realms.map(({ portals: _portals, ...r }) => r)} />)
+    expect(screen.getByRole('columnheader', { name: 'Portals' })).toBeTruthy()
+    expect(within(screen.getByTestId('vdi-realm-r1')).getByText('2')).toBeTruthy()
+    expect(within(screen.getByTestId('vdi-realm-r2')).getByText('Served by no portal')).toBeTruthy()
   })
 
   it('offers the tenant picker only when there is a choice', () => {

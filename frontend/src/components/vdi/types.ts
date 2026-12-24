@@ -107,6 +107,8 @@ export interface VdiPortalRow {
   supportText: string | null
   supportUrl: string | null
   createdAt: string
+  /** Realms the portal may speak for. */
+  realms: Array<{ id: string; name: string }>
 }
 
 export interface VdiBrokerState {
@@ -123,6 +125,11 @@ export interface VdiRealmRow {
   name: string
   enabled: boolean
   userCount: number
+  portalCount: number
+  /** Provider tenant only: a tenant gets the count alone. */
+  portals?: Array<{ id: string; name: string }>
+  /** Only in the list of every tenant. */
+  tenantName?: string
   createdAt: string
 }
 
@@ -156,6 +163,12 @@ export const SMALL_SELECT_SX = { '& .MuiInputBase-input.MuiSelect-select': { min
 /** A realm as shown in the admin: `name (OIDC)` or `name (LDAP)`. */
 export function realmLabel(name: string, kind: string): string {
   return `${name} (${kind === 'oidc' ? 'OIDC' : 'LDAP'})`
+}
+
+/** Each realm by its name, with its tenant when another one has the same name. */
+export function realmLabels(realms: VdiRealmRow[]): Map<string, string> {
+  const shared = (name: string) => realms.filter(r => r.name === name).length > 1
+  return new Map(realms.map(r => [r.id, shared(r.name) ? `${r.name} · ${r.tenantName ?? r.tenantId}` : r.name]))
 }
 
 /** A known VDI error code in the user's language, anything else (a PVE message) as is. */

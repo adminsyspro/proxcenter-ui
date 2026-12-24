@@ -87,6 +87,8 @@ export default function VdiAdmin() {
   const realms = useSWRFetch<{ data: VdiRealmRow[] }>(
     tab === 'realms' ? `/api/v1/vdi/realms${isProvider ? `?tenantId=${encodeURIComponent(realmTenantId)}` : ''}` : null,
   )
+  // A portal serves realms of any tenant.
+  const allRealms = useSWRFetch<{ data: VdiRealmRow[] }>(portalsOn ? '/api/v1/vdi/realms?allTenants=1' : null, { refreshInterval: 15_000 })
   const ownTenant = currentTenant ? [{ id: currentTenant.id, name: currentTenant.name }] : []
   const tenantChoices = isProvider && availableTenants.length > 0 ? availableTenants.map(x => ({ id: x.id, name: x.name })) : ownTenant
 
@@ -233,6 +235,7 @@ export default function VdiAdmin() {
             <PortalsTab
               broker={broker.data?.data ?? null}
               portals={portals.data?.data ?? []}
+              realms={allRealms.data?.data ?? []}
               onPair={pairPortal}
               onSettings={savePortalSettings}
               onToggle={togglePortal}

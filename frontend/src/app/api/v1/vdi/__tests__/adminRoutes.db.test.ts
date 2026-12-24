@@ -808,6 +808,19 @@ describe('realms', () => {
     expect((await callRoute(realms.GET as any, { searchParams: { tenantId: 'default' } })).status).toBe(404)
   })
 
+  it('lists the realms of every tenant with the name of their tenant, for the provider only', async () => {
+    // The fixtures keep the tenants other test files created, under their own name.
+    const name = async (id: string) => (await prismaTest.tenant.findUniqueOrThrow({ where: { id } })).name
+    const all = (await (await callRoute(realms.GET as any, { searchParams: { allTenants: '1' } })).json()).data
+    expect(all.map((r: any) => [r.id, r.tenantId, r.tenantName])).toEqual([['r-default', 'default', await name('default')], ['r-msp', 'msp', await name('msp')]])
+    const own = (await (await callRoute(realms.GET as any)).json()).data
+    expect(own.map((r: any) => r.id)).toEqual(['r-default'])
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    const refused = await callRoute(realms.GET as any, { searchParams: { allTenants: '1' } })
+    expect(refused.status).toBe(404)
+    expect(await refused.json()).toEqual({ error: 'not_found' })
+  })
+
   it('renames and disables a realm, never changes its kind', async () => {
     const res = await callRoute(oneRealm.PATCH as any, { params: { realmId: 'r-default' }, body: { enabled: false, name: 'corp2' } })
     expect(res.status).toBe(200)

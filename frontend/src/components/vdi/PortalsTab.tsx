@@ -12,8 +12,9 @@ import { guestStatusColor } from '@/components/ui/glyphs'
 
 import CopyButton from './CopyButton'
 import PortalDialog, { type PairResult, type PortalBody } from './PortalDialog'
+import { signalSx, storedSourcesNote } from './PortalFields'
 import PortalSettingsDialog, { type PortalSettingsBody } from './PortalSettingsDialog'
-import { formatDuration, type VdiBrokerState, type VdiPortalRow } from './types'
+import { formatDuration, realmLabels, type VdiBrokerState, type VdiPortalRow, type VdiRealmRow } from './types'
 import { usePaged } from './usePaged'
 
 /** A portal calls the broker every few seconds while someone is signed in; this long without a call it is no longer active. */
@@ -33,6 +34,8 @@ const LISTENER_COLOR = { active: 'success', inactive: 'warning', disabled: 'defa
 interface Props {
   broker: VdiBrokerState | null
   portals: VdiPortalRow[]
+  /** Realms of every tenant, that a portal may serve. */
+  realms: VdiRealmRow[]
   /** Resolves to the paired portal, or to an error code of the API. */
   onPair: (body: PortalBody) => Promise<PairResult>
   onSettings: (portal: VdiPortalRow, body: PortalSettingsBody) => Promise<string | null>
@@ -41,7 +44,7 @@ interface Props {
 }
 
 /** Provider tenant only (roadmap#285): the broker the portals call and the portals paired with it. */
-export default function PortalsTab({ broker, portals, onPair, onSettings, onToggle, onRevoke }: Props) {
+export default function PortalsTab({ broker, portals, realms, onPair, onSettings, onToggle, onRevoke }: Props) {
   const t = useTranslations('vdi')
   const theme = useTheme()
   const dot = theme.palette.background.paper
@@ -62,6 +65,10 @@ export default function PortalsTab({ broker, portals, onPair, onSettings, onTogg
     const s = portalState(p)
     return s.kind === 'active' ? guestStatusColor('running') : s.kind === 'disabled' ? guestStatusColor('stopped') : guestStatusColor('paused')
   }
+
+  const labels = realmLabels(realms)
+  const realmChoices = [...labels].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label))
+  const realmNames = (p: VdiPortalRow) => p.realms.map(r => labels.get(r.id) ?? r.name).join(', ')
 
   const brokerUrl = broker?.port ? `https://${host}:${broker.port}` : null
 
@@ -96,54 +103,63 @@ export default function PortalsTab({ broker, portals, onPair, onSettings, onTogg
             <Table size='small' sx={{ tableLayout: 'fixed' }}>
               <TableHead>
                 <TableRow>
-                  <TableCell sx={{ width: '18%' }}>{t('portals.name')}</TableCell>
-                  <TableCell sx={{ width: '24%' }}>{t('portals.portalId')}</TableCell>
-                  <TableCell sx={{ width: '16%' }}>{t('portals.status')}</TableCell>
-                  <TableCell sx={{ width: '10%' }}>{t('portals.version')}</TableCell>
+                  <TableCell sx={{ width: '15%' }}>{t('portals.name')}</TableCell>
+                  <TableCell sx={{ width: '19%' }}>{t('portals.portalId')}</TableCell>
+                  <TableCell sx={{ width: '12%' }}>{t('portals.status')}</TableCell>
+                  <TableCell sx={{ width: '8%' }}>{t('portals.version')}</TableCell>
                   <TableCell>{t('portals.source')}</TableCell>
+                  <TableCell sx={{ width: '18%' }}>{t('portals.realms')}</TableCell>
                   <TableCell sx={{ width: 128 }} />
                 </TableRow>
               </TableHead>
               <TableBody>
-                {rows.map(p => (
-                  <TableRow key={p.id} hover data-testid={`vdi-portal-${p.id}`}>
-                    <TableCell>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-                        <Box sx={{ position: 'relative', width: 16, height: 16, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <i className='ri-window-line' style={{ fontSize: '0.9286rem', opacity: 0.8 }} />
-                          <Box data-testid={`vdi-portal-dot-${p.id}`} sx={{ position: 'absolute', bottom: -1, right: -2, width: 6, height: 6, borderRadius: '50%', bgcolor: stateColor(p), border: `1px solid ${dot}` }} />
+                {rows.map(p => {
+                  const note = storedSourcesNote(t as any, p.allowedCidrs)
+                  return (
+                    <TableRow key={p.id} hover data-testid={`vdi-portal-${p.id}`}>
+                      <TableCell>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                          <Box sx={{ position: 'relative', width: 16, height: 16, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <i className='ri-window-line' style={{ fontSize: '0.9286rem', opacity: 0.8 }} />
+                            <Box data-testid={`vdi-portal-dot-${p.id}`} sx={{ position: 'absolute', bottom: -1, right: -2, width: 6, height: 6, borderRadius: '50%', bgcolor: stateColor(p), border: `1px solid ${dot}` }} />
+                          </Box>
+                          <Typography variant='body2' noWrap>{p.name}</Typography>
                         </Box>
-                        <Typography variant='body2' noWrap>{p.name}</Typography>
-                      </Box>
-                    </TableCell>
-                    <TableCell>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, minWidth: 0 }}>
-                        <Typography variant='body2' noWrap title={p.id} sx={{ fontFamily: 'monospace', fontSize: '0.75rem', minWidth: 0 }}>{p.id}</Typography>
-                        <CopyButton text={p.id} label={t('portals.copyId')} />
-                      </Box>
-                    </TableCell>
-                    <TableCell><Typography variant='body2' noWrap>{stateText(p)}</Typography></TableCell>
-                    <TableCell><Typography variant='body2' noWrap>{p.lastVersion ?? '-'}</Typography></TableCell>
-                    <TableCell>
-                      <Typography variant='body2' noWrap title={p.allowedCidrs.join(', ')} sx={{ color: p.allowedCidrs.length ? 'text.primary' : 'text.secondary' }}>
-                        {p.allowedCidrs.length ? p.allowedCidrs.join(', ') : t('portals.anySource')}
-                      </Typography>
-                    </TableCell>
-                    <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
-                      <Tooltip title={t('portals.settings')}>
-                        <IconButton size='small' aria-label={t('portals.settings')} onClick={() => setSettingsId(p.id)}><i className='ri-settings-3-line' /></IconButton>
-                      </Tooltip>
-                      <Tooltip title={t(p.enabled ? 'portals.disable' : 'portals.enable')}>
-                        <IconButton size='small' aria-label={t(p.enabled ? 'portals.disable' : 'portals.enable')} onClick={() => onToggle(p)}>
-                          <i className={p.enabled ? 'ri-pause-circle-line' : 'ri-play-circle-line'} />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title={t('portals.revoke')}>
-                        <IconButton size='small' aria-label={t('portals.revoke')} onClick={() => setRevoke(p)}><i className='ri-delete-bin-line' /></IconButton>
-                      </Tooltip>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                      </TableCell>
+                      <TableCell>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, minWidth: 0 }}>
+                          <Typography variant='body2' noWrap title={p.id} sx={{ fontFamily: 'monospace', fontSize: '0.75rem', minWidth: 0 }}>{p.id}</Typography>
+                          <CopyButton text={p.id} label={t('portals.copyId')} />
+                        </Box>
+                      </TableCell>
+                      <TableCell><Typography variant='body2' noWrap>{stateText(p)}</Typography></TableCell>
+                      <TableCell><Typography variant='body2' noWrap>{p.lastVersion ?? '-'}</Typography></TableCell>
+                      <TableCell>
+                        {note
+                          ? <Typography variant='body2' title={p.allowedCidrs.join(', ') || undefined} sx={signalSx(note.kind)}>{note.text}</Typography>
+                          : <Typography variant='body2' noWrap title={p.allowedCidrs.join(', ')}>{p.allowedCidrs.join(', ')}</Typography>}
+                      </TableCell>
+                      <TableCell>
+                        {p.realms.length
+                          ? <Typography variant='body2' noWrap title={realmNames(p)}>{realmNames(p)}</Typography>
+                          : <Typography variant='body2' sx={signalSx('warning')}>{t('portals.noRealm')}</Typography>}
+                      </TableCell>
+                      <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
+                        <Tooltip title={t('portals.settings')}>
+                          <IconButton size='small' aria-label={t('portals.settings')} onClick={() => setSettingsId(p.id)}><i className='ri-settings-3-line' /></IconButton>
+                        </Tooltip>
+                        <Tooltip title={t(p.enabled ? 'portals.disable' : 'portals.enable')}>
+                          <IconButton size='small' aria-label={t(p.enabled ? 'portals.disable' : 'portals.enable')} onClick={() => onToggle(p)}>
+                            <i className={p.enabled ? 'ri-pause-circle-line' : 'ri-play-circle-line'} />
+                          </IconButton>
+                        </Tooltip>
+                        <Tooltip title={t('portals.revoke')}>
+                          <IconButton size='small' aria-label={t('portals.revoke')} onClick={() => setRevoke(p)}><i className='ri-delete-bin-line' /></IconButton>
+                        </Tooltip>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
               </TableBody>
             </Table>
             {pager}
@@ -154,11 +170,12 @@ export default function PortalsTab({ broker, portals, onPair, onSettings, onTogg
       <PortalDialog
         open={pairOpen}
         broker={broker ? { url: brokerUrl, fingerprint: broker.fingerprint } : null}
+        realms={realmChoices}
         onClose={() => setPairOpen(false)}
         onSubmit={onPair}
       />
 
-      <PortalSettingsDialog portal={portals.find(p => p.id === settingsId) ?? null} onClose={() => setSettingsId(null)} onSubmit={onSettings} />
+      <PortalSettingsDialog portal={portals.find(p => p.id === settingsId) ?? null} realms={realmChoices} onClose={() => setSettingsId(null)} onSubmit={onSettings} />
 
       <Dialog open={!!revoke} onClose={() => setRevoke(null)} maxWidth='xs' fullWidth>
         <DialogTitle>{revoke ? t('portals.revokeTitle', { name: revoke.name }) : ''}</DialogTitle>

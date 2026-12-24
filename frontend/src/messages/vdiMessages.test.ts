@@ -1,3 +1,4 @@
+import { createTranslator } from 'next-intl'
 import { describe, expect, it } from 'vitest'
 
 import { AUDIT_CATEGORIES } from '@/lib/syslog/types'
@@ -58,7 +59,11 @@ const requiredKeys = [
   'vdi.portals.fingerprint',
   'vdi.portals.pairTitle',
   'vdi.portals.revokeConfirm',
-  'vdi.portals.anySource',
+  'vdi.portals.noSource',
+  'vdi.portals.allAddresses',
+  'vdi.portals.realms',
+  'vdi.portals.detachConfirm',
+  'vdi.realms.noPortal',
   'vdi.portals.stateSeen',
   'vdi.realms.title',
   'vdi.tabs.realms',
@@ -106,6 +111,19 @@ describe('VDI messages', () => {
   it('tells under the SSH port what the template must contain and that it must regenerate its host keys', () => {
     expect(fr.vdi.dialog.sshPortHelp).toBe("Le modèle doit contenir l'agent invité QEMU et cloud-init. Il doit régénérer ses clés d'hôte SSH au premier démarrage, sinon tous les postes du pool partagent la même.")
     expect(en.vdi.dialog.sshPortHelp).toBe('The template must contain the QEMU guest agent and cloud-init. It must regenerate its SSH host keys on first boot, otherwise every desktop of the pool shares the same one.')
+  })
+
+  it('says what a portal without sources or realms does, and what detaching a realm closes', () => {
+    expect(fr.vdi.portals.noSource).toBe('Aucune source : le portail est refusé')
+    expect(fr.vdi.portals.allAddresses).toBe('Toutes les adresses acceptées')
+    expect(fr.vdi.portals.noRealm).toBe('Aucun realm')
+    expect(fr.vdi.realms.noPortal).toBe('Servi par aucun portail')
+    expect(createTranslator({ locale: 'fr', messages: fr as any })('vdi.portals.detachConfirm', { count: 1 })).toBe('Les sessions ouvertes de ce realm par ce portail seront fermées.')
+  })
+
+  it.each(Object.keys(locales))('%s no longer says that an empty list of sources means any source', (locale) => {
+    expect(locales[locale].vdi.portals.anySource).toBeUndefined()
+    expect(locales[locale].vdi.portals.cidrsHelp).not.toMatch(/Vide :|Empty|Leer|Vacío|비워|留空/)
   })
 
   it.each(Object.keys(locales))('%s has no em dash or en dash in the VDI screens', (locale) => {

@@ -6,13 +6,16 @@ import { useTranslations } from 'next-intl'
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material'
 
 import CopyButton from './CopyButton'
+import { RealmChecks, SourcesField, sourcesProblem, splitSources, type RealmChoice } from './PortalFields'
 import { vdiErrorText, type VdiPortalRow } from './types'
 
 export interface PortalBody {
   name: string
   publicKey: string
-  /** Empty means any source. */
+  /** At least one. */
   allowedCidrs: string[]
+  /** Empty until a realm exists: nobody signs in through the portal before. */
+  realmIds: string[]
 }
 
 export type PairResult = { ok: true; portal: VdiPortalRow } | { ok: false; code: string }
@@ -26,6 +29,8 @@ export interface PairBroker {
 interface Props {
   open: boolean
   broker: PairBroker | null
+  /** Realms of every tenant. */
+  realms: RealmChoice[]
   onClose: () => void
   /** Resolves to the paired portal, or to an error code of the API. */
   onSubmit: (body: PortalBody) => Promise<PairResult>
@@ -40,15 +45,16 @@ export function portalBrokerYaml(p: { url: string; fingerprint: string; portalId
 }
 
 /**
- * Pair a portal (roadmap#285): its name, its Ed25519 public key and the sources
- * it may call from, one setting per line. Once paired, the dialog shows what
+ * Pair a portal (roadmap#285): its name, its Ed25519 public key, the sources
+ * it may call from and the realms it serves, one setting per line. Once paired, the dialog shows what
  * the portal's configuration needs, ready to paste.
  */
-export default function PortalDialog({ open, broker, onClose, onSubmit }: Props) {
+export default function PortalDialog({ open, broker, realms, onClose, onSubmit }: Props) {
   const t = useTranslations('vdi')
   const [name, setName] = useState('')
   const [publicKey, setPublicKey] = useState('')
   const [cidrs, setCidrs] = useState('')
+  const [realmIds, setRealmIds] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [paired, setPaired] = useState<VdiPortalRow | null>(null)
@@ -58,21 +64,20 @@ export default function PortalDialog({ open, broker, onClose, onSubmit }: Props)
     setName('')
     setPublicKey('')
     setCidrs('')
+    setRealmIds([])
     setError(null)
     setSaving(false)
     setPaired(null)
   }, [open])
 
-  const valid = name.trim() !== '' && publicKey.trim() !== ''
+  const sources = splitSources(cidrs)
+  const problem = sourcesProblem(t as any, sources)
+  const valid = name.trim() !== '' && publicKey.trim() !== '' && sources.length > 0 && !problem
 
   const submit = async () => {
     if (!valid) return
     setSaving(true)
-    const result = await onSubmit({
-      name: name.trim(),
-      publicKey: publicKey.trim(),
-      allowedCidrs: cidrs.split(/[\s,]+/).filter(Boolean),
-    })
+    const result = await onSubmit({ name: name.trim(), publicKey: publicKey.trim(), allowedCidrs: sources, realmIds })
     setSaving(false)
     if (result.ok) setPaired(result.portal)
     else setError((result as { code: string }).code)
@@ -139,11 +144,8 @@ export default function PortalDialog({ open, broker, onClose, onSubmit }: Props)
             onChange={e => setPublicKey(e.target.value)} multiline minRows={3} maxRows={6} fullWidth
             slotProps={{ htmlInput: { spellCheck: false, style: { fontFamily: 'monospace', fontSize: '0.8125rem' } } }}
           />
-          <TextField
-            size='small' label={t('portals.cidrs')} helperText={t('portals.cidrsHelp')} value={cidrs}
-            onChange={e => setCidrs(e.target.value)} multiline minRows={2} maxRows={5} fullWidth
-            slotProps={{ htmlInput: { spellCheck: false } }}
-          />
+          <SourcesField value={cidrs} onChange={setCidrs} problem={problem} />
+          <RealmChecks choices={realms} value={realmIds} onChange={setRealmIds} />
         </Stack>
       </DialogContent>
       <DialogActions>

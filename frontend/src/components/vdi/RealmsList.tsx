@@ -8,6 +8,7 @@ import {
 } from '@mui/material'
 
 import CopyButton from './CopyButton'
+import { signalSx } from './PortalFields'
 import RealmDialog, { type RealmCreateBody, type RealmPatchBody } from './RealmDialog'
 import { SMALL_SELECT_SX, vdiErrorText, type VdiRealmRow } from './types'
 import { usePaged } from './usePaged'
@@ -26,8 +27,8 @@ interface Props {
 
 /**
  * The realms (identity sources the portals authenticate against) of a tenant
- * (roadmap#285): their id, which a portal's configuration names, how many
- * desktop users each holds, and their creation, edition and deletion.
+ * (roadmap#285): their id, which a portal's configuration names, the portals
+ * that serve each, how many desktop users it holds, and their creation, edition and deletion.
  */
 export default function RealmsList({ realms, tenants, tenantId, onTenant, onCreate, onUpdate, onDelete }: Props) {
   const t = useTranslations('vdi')
@@ -37,6 +38,13 @@ export default function RealmsList({ realms, tenants, tenantId, onTenant, onCrea
   const [removeError, setRemoveError] = useState<string | null>(null)
   const [removing, setRemoving] = useState(false)
   const tenantName = (id: string) => tenants.find(x => x.id === id)?.name ?? id
+
+  /** The provider reads which portals serve a realm, a tenant how many. */
+  const portalsCell = (r: VdiRealmRow) => {
+    if (r.portalCount === 0) return <Typography variant='body2' sx={signalSx('warning')}>{t('realms.noPortal')}</Typography>
+    const names = r.portals?.map(p => p.name).join(', ')
+    return <Typography variant='body2' noWrap title={names}>{names ?? r.portalCount}</Typography>
+  }
 
   const save = (body: RealmCreateBody | RealmPatchBody) =>
     dialog.realm ? onUpdate(dialog.realm, body as RealmPatchBody) : onCreate(body as RealmCreateBody)
@@ -76,9 +84,10 @@ export default function RealmsList({ realms, tenants, tenantId, onTenant, onCrea
             <TableHead>
               <TableRow>
                 <TableCell>{t('realms.name')}</TableCell>
-                <TableCell sx={{ width: '28%' }}>{t('realms.id')}</TableCell>
-                <TableCell sx={{ width: '10%' }}>{t('realms.kind')}</TableCell>
-                <TableCell sx={{ width: '18%' }}>{t('realms.tenant')}</TableCell>
+                <TableCell sx={{ width: '22%' }}>{t('realms.id')}</TableCell>
+                <TableCell sx={{ width: '8%' }}>{t('realms.kind')}</TableCell>
+                <TableCell sx={{ width: '14%' }}>{t('realms.tenant')}</TableCell>
+                <TableCell sx={{ width: '18%' }}>{t('realms.portals')}</TableCell>
                 <TableCell sx={{ width: '10%' }}>{t('realms.users')}</TableCell>
                 <TableCell sx={{ width: 96 }} />
               </TableRow>
@@ -101,6 +110,7 @@ export default function RealmsList({ realms, tenants, tenantId, onTenant, onCrea
                   </TableCell>
                   <TableCell><Typography variant='body2' noWrap>{t(`realms.kinds.${r.kind}`)}</Typography></TableCell>
                   <TableCell><Typography variant='body2' noWrap>{tenantName(r.tenantId)}</Typography></TableCell>
+                  <TableCell>{portalsCell(r)}</TableCell>
                   <TableCell><Typography variant='body2' noWrap>{r.userCount}</Typography></TableCell>
                   <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
                     <Tooltip title={t('realms.edit')}>

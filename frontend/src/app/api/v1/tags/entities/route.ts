@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { getSessionPrisma } from "@/lib/tenant"
+import { getFleetPrisma } from "@/lib/connections/ownerPrisma"
 import { checkPermission, getCurrentRbacInfraScope, isConnectionVisible, PERMISSIONS } from "@/lib/rbac"
 import { isNodeInScope } from "@/lib/rbac/nodeList"
 
@@ -14,7 +14,7 @@ export async function GET() {
     const denied = await checkPermission(PERMISSIONS.CONNECTION_VIEW)
     if (denied) return denied
 
-    const prisma = await getSessionPrisma()
+    const prisma = await getFleetPrisma()
 
     const [connections, hosts] = await Promise.all([
       prisma.connection.findMany({

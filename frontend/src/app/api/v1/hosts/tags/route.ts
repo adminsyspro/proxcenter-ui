@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { getSessionPrisma } from "@/lib/tenant"
+import { getConnectionOwnerPrisma } from "@/lib/connections/ownerPrisma"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { withAudit } from "@/lib/audit/withAudit"
 
@@ -15,7 +15,6 @@ async function handlePatch(req: Request) {
     const denied = await checkPermission(PERMISSIONS.ADMIN_SETTINGS)
     if (denied) return denied
 
-    const prisma = await getSessionPrisma()
     const body = await req.json().catch(() => null)
 
     if (!body?.connectionId || !body?.node) {
@@ -23,7 +22,8 @@ async function handlePatch(req: Request) {
     }
 
     // The row this may create is the SSH override of a node: only the owner
-    // of the connection writes one (roadmap#99).
+    // of the connection writes one (roadmap#99), or the provider in its name.
+    const prisma = await getConnectionOwnerPrisma(String(body.connectionId), PERMISSIONS.CONNECTION_MANAGE)
     const connection = await prisma.connection.findUnique({ where: { id: String(body.connectionId) }, select: { id: true } })
     if (!connection) return NextResponse.json({ error: "Connection not found" }, { status: 404 })
 

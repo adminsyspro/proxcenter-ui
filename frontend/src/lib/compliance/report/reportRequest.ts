@@ -5,7 +5,8 @@ import { NextResponse } from 'next/server'
 import { getConnectionById } from '@/lib/connections/getConnection'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { requireEnterprise } from '@/lib/auth/requireEnterprise'
-import { verifyConnectionOwnership, getSessionPrisma, getCurrentTenantId } from '@/lib/tenant'
+import { getConnectionOwnerPrisma } from '@/lib/connections/ownerPrisma'
+import { verifyConnectionOwnership, getCurrentTenantId } from '@/lib/tenant'
 import { denyIaasTenant } from '@/lib/tenant/iaasGuard'
 import { FRAMEWORKS } from '@/lib/compliance/frameworks'
 import type { FrameworkId } from '@/lib/compliance/frameworks/types'
@@ -55,7 +56,7 @@ export async function resolveReportRequest(
   const conn = await getConnectionById(connectionId)
   if (!conn) return refuse(NextResponse.json({ error: 'connection not found' }, { status: 404 }))
 
-  const prisma = await getSessionPrisma()
+  const prisma = await getConnectionOwnerPrisma(connectionId, PERMISSIONS.ADMIN_COMPLIANCE)
   const connectionRecord = await prisma.connection.findUnique({
     where: { id: connectionId },
     select: { sshEnabled: true },

@@ -15,6 +15,8 @@ vi.mock('@/lib/rbac', () => ({ checkPermission: vi.fn(async () => null), PERMISS
 vi.mock('@/lib/ssh/node-endpoint', () => ({ resolveNodeSshEndpoint: vi.fn(async (_c: unknown, n: string) => `ip-${n}`) }))
 vi.mock('@/lib/ssh/verify-node-target', () => ({ verifyNodeTarget: vi.fn(async () => ({ ok: true })), sshTargetError: (_n: string, _t: unknown, f?: string) => f ?? 'unreachable' }))
 const update = vi.fn(async () => ({}))
+// Whose client is picked is covered by lib/connections/ownerPrisma.routes.db.test.ts.
+vi.mock('@/lib/connections/ownerPrisma', async () => ({ getConnectionOwnerPrisma: (await import('@/lib/tenant')).getSessionPrisma }))
 vi.mock('@/lib/tenant', () => ({ getSessionPrisma: vi.fn(async () => ({ connection: { update } })) }))
 
 import { POST } from './route'

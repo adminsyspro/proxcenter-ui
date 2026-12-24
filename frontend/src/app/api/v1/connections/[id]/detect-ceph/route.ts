@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { getSessionPrisma } from "@/lib/tenant"
+import { getConnectionOwnerPrisma } from "@/lib/connections/ownerPrisma"
 import { decryptSecret } from "@/lib/crypto/secret"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { denyIaasTenantCeph } from "@/lib/ceph/tenantGuard"
@@ -25,7 +25,7 @@ async function handlePost(_req: Request, ctx: { params: Promise<{ id: string }> 
     const cephDenied = await denyIaasTenantCeph()
     if (cephDenied) return cephDenied
 
-    const prisma = await getSessionPrisma()
+    const prisma = await getConnectionOwnerPrisma(id, PERMISSIONS.CONNECTION_MANAGE)
     const conn = await prisma.connection.findUnique({
       where: { id },
       select: { type: true, baseUrl: true, apiTokenEnc: true, insecureTLS: true, ...TLS_TRUST_SELECT, hasCeph: true },

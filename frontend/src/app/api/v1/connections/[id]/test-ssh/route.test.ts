@@ -15,6 +15,8 @@ const getConnectionByIdMock = vi.fn<(id: string) => Promise<any>>()
 const pveFetchMock = vi.fn<(...args: any[]) => Promise<any>>()
 const getNodeIpMock = vi.fn<(...args: any[]) => Promise<string>>()
 
+// Whose client is picked is covered by lib/connections/ownerPrisma.routes.db.test.ts.
+vi.mock('@/lib/connections/ownerPrisma', async () => ({ getConnectionOwnerPrisma: (await import('@/lib/tenant')).getSessionPrisma }))
 vi.mock('@/lib/tenant', () => ({
   getSessionPrisma: async () => ({
     connection: { findUnique: findUniqueMock },

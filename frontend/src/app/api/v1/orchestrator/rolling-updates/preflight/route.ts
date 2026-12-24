@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server"
 
-import { getSessionPrisma } from "@/lib/tenant"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 import { loadRelaySshAccess, readRollingRelayRequest } from "@/lib/rolling/relayRequest"
@@ -13,11 +12,10 @@ export async function POST(req: Request) {
     const read = await readRollingRelayRequest(req)
     if ("response" in read) return read.response
     const { body, connectionId } = read
-    const prisma = await getSessionPrisma()
 
     // SSH credentials (null when SSH is off) and per-node overrides, secrets
     // decrypted here (lib/orchestrator/sshCredentials).
-    const loaded = await loadRelaySshAccess(prisma, connectionId)
+    const loaded = await loadRelaySshAccess(connectionId)
     if ("response" in loaded) return loaded.response
     const { access } = loaded
 

@@ -33,6 +33,8 @@ vi.mock('@/lib/orchestrator/client', async importOriginal => ({
 }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: (...a: any[]) => m.pveFetch(...a) }))
 vi.mock('@/lib/crypto/secret', () => ({ decryptSecret: (v: string) => `plain:${v}` }))
+// Whose client is picked is covered by lib/connections/ownerPrisma.routes.db.test.ts.
+vi.mock('@/lib/connections/ownerPrisma', async () => ({ getConnectionOwnerPrisma: (await import('@/lib/tenant')).getSessionPrisma }))
 vi.mock('@/lib/tenant', () => ({
   getSessionPrisma: async () => ({ connection: { findUnique: m.connectionFindUnique, findMany: m.connectionFindMany } }),
 }))

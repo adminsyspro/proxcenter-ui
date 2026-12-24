@@ -10,6 +10,8 @@ vi.mock("@/lib/crypto/secret", () => ({ decryptSecret: (v: string) => `plain:${v
 vi.mock("@/lib/proxmox/tlsTrust", () => ({ TLS_TRUST_SELECT: {}, tlsTrustFromRow: () => null }))
 const findUnique = vi.fn()
 const update = vi.fn()
+// Whose client is picked is covered by lib/connections/ownerPrisma.routes.db.test.ts.
+vi.mock("@/lib/connections/ownerPrisma", async () => ({ getConnectionOwnerPrisma: (await import("@/lib/tenant")).getSessionPrisma }))
 vi.mock("@/lib/tenant", () => ({ getSessionPrisma: async () => ({ connection: { findUnique, update } }) }))
 const pveFetch = vi.fn()
 vi.mock("@/lib/proxmox/client", () => ({ pveFetch: (...args: unknown[]) => pveFetch(...args) }))

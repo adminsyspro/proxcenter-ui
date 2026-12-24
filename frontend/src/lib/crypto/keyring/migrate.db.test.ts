@@ -104,9 +104,11 @@ describe('migrateOnce', { timeout: 30_000 }, () => {
   it('counts a value no key opens and never rewrites it', async () => {
     const foreign = `v2:cccccccc:${seal(randomBytes(32), 'x')}`
     await connection('c-foreign', foreign)
+    // A legacy value of another secret: only trying to open it tells it is unreadable.
+    await connection('c-other-secret', seal(randomBytes(32), 'y'))
     const result = await migrateOnce()
-    expect(result.remaining.unreadable).toBeGreaterThanOrEqual(1)
-    expect((await migrateOnce(0)).remaining.unreadable).toBe(result.remaining.unreadable)
+    expect(result.remaining.unreadable).toBeGreaterThanOrEqual(2)
+    expect((await migrateOnce()).remaining.unreadable).toBe(result.remaining.unreadable)
     expect((await prismaTest.connection.findUniqueOrThrow({ where: { id: 'c-foreign' } })).apiTokenEnc).toBe(foreign)
   })
 

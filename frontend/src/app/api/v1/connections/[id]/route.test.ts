@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
   audit: vi.fn(),
 }))
 
+// Whose client is picked is covered by lib/connections/ownerPrisma.routes.db.test.ts.
+vi.mock("@/lib/connections/ownerPrisma", async () => ({ getConnectionOwnerPrisma: (await import("@/lib/tenant")).getSessionPrisma }))
 vi.mock("@/lib/tenant", () => ({
   getSessionPrisma: vi.fn(async () => ({
     connection: {

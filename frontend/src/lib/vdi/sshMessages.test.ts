@@ -27,7 +27,7 @@ describe('SSH labels', () => {
   for (const l of LOCALES) {
     it(`${l} names the desktop networks, their refusals and their warnings`, () => {
       const vdi = load(l).vdi
-      for (const k of ['desktopNetworks', 'desktopNetworksHelp']) expect(typeof vdi.dialog[k], `${l} dialog ${k}`).toBe('string')
+      for (const k of ['desktopNetworks', 'desktopNetworksHelp', 'desktopNetworksLimit']) expect(typeof vdi.dialog[k], `${l} dialog ${k}`).toBe('string')
       for (const k of ['networksMissing', 'overlaps_portal_sources']) expect(typeof vdi.pools[k], `${l} pools ${k}`).toBe('string')
       for (const c of ['networks_required', 'network_invalid', 'network_too_wide', 'network_outside_vdc', 'network_contains_infrastructure', 'ssh_windows_template']) {
         expect(typeof vdi.errors[c], `${l} error ${c}`).toBe('string')

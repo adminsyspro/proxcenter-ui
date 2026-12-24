@@ -17330,7 +17330,8 @@
       "sshPort": "SSH 포트",
       "sshPortHelp": "템플릿에는 QEMU 게스트 에이전트와 cloud-init이 있어야 합니다. 첫 부팅 시 SSH 호스트 키를 다시 생성해야 하며, 그렇지 않으면 풀의 모든 데스크톱이 같은 키를 공유합니다.",
       "desktopNetworks": "데스크톱 네트워크",
-      "desktopNetworksHelp": "CIDR, 한 줄에 하나. 포털은 주소가 이 네트워크에 속한 데스크톱에만 연결합니다."
+      "desktopNetworksHelp": "CIDR, 한 줄에 하나. 포털은 주소가 이 네트워크에 속한 데스크톱에만 연결합니다.",
+      "desktopNetworksLimit": "풀당 네트워크는 최대 {max}개입니다"
     },
     "protocols": {
       "novnc": "noVNC",

@@ -70,9 +70,8 @@ export const _impl = {
   },
 }
 
-/** Canonical addresses of the infrastructure, host names resolved. */
-export async function infrastructureAddresses(): Promise<Set<string>> {
-  const hosts = [...(await _impl.infrastructureHosts()), ..._impl.localAddresses()]
+/** Canonical addresses of these hosts, names resolved; a name that does not resolve is skipped. */
+export async function hostAddresses(hosts: string[]): Promise<Set<string>> {
   const out = new Set<string>()
   await Promise.all(hosts.map(async h => {
     const direct = canonicalIp(h)
@@ -86,6 +85,11 @@ export async function infrastructureAddresses(): Promise<Set<string>> {
     }
   }))
   return out
+}
+
+/** Canonical addresses of the infrastructure, host names resolved. */
+export async function infrastructureAddresses(): Promise<Set<string>> {
+  return hostAddresses([...(await _impl.infrastructureHosts()), ..._impl.localAddresses()])
 }
 
 function expandIpv6(ip: string): string {

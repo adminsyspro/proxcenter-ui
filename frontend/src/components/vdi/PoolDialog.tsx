@@ -22,10 +22,11 @@ export interface PoolBody {
   maxSize: number
   spareCount: number
   maxConcurrentPerNode: number
-  protocols: string[]
+  /** Left out when an edit does not change them. */
+  protocols?: string[]
   /** Sent only with SSH: otherwise the server keeps the pool's port (or its default). */
   sshPort?: number
-  /** CIDR. Sent only with SSH, like the port. */
+  /** CIDR. Sent only with SSH, and left out when an edit does not change them. */
   desktopNetworks?: string[]
   enabled: boolean
 }
@@ -41,6 +42,9 @@ interface Props {
 }
 
 const PROTOCOLS = ['novnc', 'spice', 'ssh'] as const
+
+/** Limit of the API. */
+const MAX_NETWORKS = 16
 
 /**
  * Create or edit a VDI pool (roadmap#285). One setting per line. A vDC tenant
@@ -126,14 +130,21 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const knownNetworks = pool?.desktopNetworks.length ? pool.desktopNetworks : options?.vdcs.find(v => v.id === location)?.networks ?? []
   const networksText = typedNetworks ?? knownNetworks.join('\n')
   const desktopNetworks = networksText.split(/[\s,]+/).filter(Boolean)
-  const sshValid = !ssh || (sshPortValid && desktopNetworks.length > 0 && !windows)
+  const tooManyNetworks = desktopNetworks.length > MAX_NETWORKS
+  // An edit sends what it changes: the server checks SSH and its networks only then, so an old SSH pool without networks can still be renamed or paused.
+  const protocolsChanged = !pool || protocols.length !== pool.protocols.length || protocols.some(p => !pool.protocols.includes(p))
+  const networksChanged = !pool || desktopNetworks.join() !== pool.desktopNetworks.join()
+  const networksValid = desktopNetworks.length > 0 && !tooManyNetworks && !windows
+  const sshValid = !ssh || (sshPortValid && (networksValid || !(protocolsChanged || networksChanged)))
   const valid = name.trim() !== '' && protocols.length > 0 && namePattern.includes('{n}') && sshValid && (editing || (location !== '' && template !== ''))
 
   const submit = async () => {
     // An untouched switch keeps the pool's own minimum (capped by the maximum).
     const minSize = provisionAll ? maxSize : switchTouched || !pool ? 0 : Math.min(pool.minSize, maxSize)
-    const body: PoolBody = { name: name.trim(), namePattern, minSize, maxSize, spareCount, maxConcurrentPerNode: cap, protocols, enabled }
-    if (ssh) Object.assign(body, { sshPort, desktopNetworks })
+    const body: PoolBody = { name: name.trim(), namePattern, minSize, maxSize, spareCount, maxConcurrentPerNode: cap, enabled }
+    if (protocolsChanged) body.protocols = protocols
+    if (ssh) body.sshPort = sshPort
+    if (ssh && networksChanged) body.desktopNetworks = desktopNetworks
     if (!editing && chosen) {
       Object.assign(body, {
         connectionId: chosen.connectionId,
@@ -247,7 +258,8 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
             <>
               <TextField
                 size='small' label={t('dialog.desktopNetworks')} value={networksText} onChange={e => setTypedNetworks(e.target.value)}
-                error={desktopNetworks.length === 0} helperText={t('dialog.desktopNetworksHelp')} multiline minRows={2} maxRows={5} fullWidth
+                error={desktopNetworks.length === 0 || tooManyNetworks}
+                helperText={tooManyNetworks ? t('dialog.desktopNetworksLimit', { max: MAX_NETWORKS }) : t('dialog.desktopNetworksHelp')} multiline minRows={2} maxRows={5} fullWidth
                 slotProps={{ htmlInput: { spellCheck: false } }}
               />
               <TextField

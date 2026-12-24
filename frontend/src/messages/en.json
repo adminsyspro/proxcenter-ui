@@ -17343,7 +17343,8 @@
       "sshPort": "SSH port",
       "sshPortHelp": "The template must contain the QEMU guest agent and cloud-init. It must regenerate its SSH host keys on first boot, otherwise every desktop of the pool shares the same one.",
       "desktopNetworks": "Desktop networks",
-      "desktopNetworksHelp": "CIDR, one per line. The portal only connects to desktops whose address is in these networks."
+      "desktopNetworksHelp": "CIDR, one per line. The portal only connects to desktops whose address is in these networks.",
+      "desktopNetworksLimit": "At most {max} networks per pool"
     },
     "protocols": {
       "novnc": "noVNC",

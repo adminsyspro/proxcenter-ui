@@ -33,6 +33,7 @@ vi.mock('@/lib/vdi/templateOs', () => ({
 }))
 
 const { _impl: infra } = await import('@/lib/guestFileRestore/guestAddresses')
+const { infrastructureHosts } = infra
 const pools = await import('../pools/route')
 const onePool = await import('../pools/[poolId]/route')
 const entitlements = await import('../pools/[poolId]/entitlements/route')
@@ -57,6 +58,7 @@ beforeEach(async () => {
   auditMock.mockClear()
   loadHistory.mockClear()
   oses.clear()
+  infra.infrastructureHosts = infrastructureHosts
   // The connection of the fixtures is https://pve:8006.
   infra.resolve = async name => (name === 'pve' ? ['10.42.0.101'] : [])
   infra.localAddresses = () => ['127.0.0.1', '::1']
@@ -168,8 +170,35 @@ describe('networks of a pool that offers SSH', () => {
 
   it('answers 503 when the addresses of the infrastructure cannot be read', async () => {
     vi.spyOn(console, 'error').mockImplementationOnce(() => {})
-    infra.resolve = async () => { throw new Error('down') }
+    infra.infrastructureHosts = async () => { throw new Error('db down') }
     expect(await create({ desktopNetworks: ['10.42.0.224/27'] })).toEqual({ status: 503, json: { error: 'inventory_unavailable' } })
+  })
+
+  it('skips a host name that does not resolve instead of refusing every pool', async () => {
+    infra.resolve = async () => []
+    expect((await create({ desktopNetworks: ['10.42.0.0/24'] })).status).toBe(201)
+  })
+
+  it('compares the networks of a tenant with its own clusters with those only, never with the provider', async () => {
+    await prismaTest.tenant.upsert({ where: { id: 'own' }, update: {}, create: { id: 'own', name: 'Own', slug: 'own', operatingModel: 'msp', createdAt: new Date(), updatedAt: new Date() } as any })
+    await prismaTest.connection.create({
+      data: { id: 'c-own', tenantId: 'own', name: 'PVE-OWN', type: 'pve', baseUrl: 'https://own-pve:8006', apiTokenEnc: 'x', hosts: { create: { tenantId: 'own', node: 'pve1', ip: '10.60.0.6' } } },
+    })
+    try {
+      infra.resolve = async name => (name === 'pve' ? ['10.42.0.101'] : name === 'own-pve' ? ['10.60.0.5'] : [])
+      access.user = { id: 'ownadmin', tenantId: 'own' }
+      const refused = { status: 400, json: { error: 'network_contains_infrastructure' } }
+      expect(await create({ connectionId: 'c-own', desktopNetworks: ['10.60.0.6/32'] })).toEqual(refused)
+      expect(await create({ connectionId: 'c-own', desktopNetworks: ['10.60.0.4/31'] })).toEqual(refused)
+      const provider = await create({ connectionId: 'c-own', desktopNetworks: ['10.42.0.101/32'] })
+      expect([provider.status, provider.json.data.warnings]).toEqual([201, []])
+      const change = (desktopNetworks: string[]) => callRoute(onePool.PATCH as any, { params: { poolId: provider.json.data.id }, method: 'PATCH', body: { desktopNetworks } })
+      expect((await change(['10.60.0.0/24'])).status).toBe(400)
+      expect((await change(['10.42.0.0/24'])).status).toBe(200)
+    } finally {
+      await prismaTest.managedHost.deleteMany({ where: { connectionId: 'c-own' } })
+      await prismaTest.connection.delete({ where: { id: 'c-own' } })
+    }
   })
 
   it('keeps a vDC pool inside the subnets of its vDC, those of a stretched network included', async () => {

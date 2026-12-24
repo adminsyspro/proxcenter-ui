@@ -119,8 +119,9 @@ type PoolSsh = Pick<VdiPool, "tenantId" | "vdcId" | "connectionId" | "templateVm
 export async function checkPoolSsh(pool: PoolSsh): Promise<{ ok: true; networks: string[] } | { ok: false; code: string; status: number }> {
   const ssh = pool.protocols.includes("ssh")
   if (!ssh && pool.desktopNetworks.length === 0) return { ok: true, networks: [] }
+  // Best effort: `templateOs` answers "other" when Proxmox cannot be read. The host key step catches the rest.
   if (ssh && (await templateOs(pool)).type === "windows") return { ok: false, code: "ssh_windows_template", status: 400 }
-  const check = await checkPoolNetworks({ networks: pool.desktopNetworks, vdcId: pool.vdcId })
+  const check = await checkPoolNetworks({ networks: pool.desktopNetworks, vdcId: pool.vdcId, tenantId: pool.tenantId })
   if (check.ok === false) return { ok: false, code: check.code, status: check.code === "inventory_unavailable" ? 503 : 400 }
   return check
 }

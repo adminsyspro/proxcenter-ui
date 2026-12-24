@@ -16914,7 +16914,8 @@
       "sshPort": "SSH-Port",
       "sshPortHelp": "Die Vorlage muss den QEMU-Gastagenten und cloud-init enthalten. Sie muss ihre SSH-Hostschlüssel beim ersten Start neu erzeugen, sonst teilen sich alle Desktops des Pools denselben.",
       "desktopNetworks": "Netzwerke der Desktops",
-      "desktopNetworksHelp": "CIDR, eines pro Zeile. Das Portal verbindet sich nur mit Desktops, deren Adresse in diesen Netzwerken liegt."
+      "desktopNetworksHelp": "CIDR, eines pro Zeile. Das Portal verbindet sich nur mit Desktops, deren Adresse in diesen Netzwerken liegt.",
+      "desktopNetworksLimit": "Höchstens {max} Netzwerke pro Pool"
     },
     "protocols": {
       "novnc": "noVNC",

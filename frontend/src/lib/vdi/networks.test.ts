@@ -7,17 +7,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const vnets = vi.hoisted(() => vi.fn<(args: any) => Promise<any[]>>())
-vi.mock('@/lib/db/prisma', () => ({ prisma: { vdcVnet: { findMany: vnets } } }))
+const connections = vi.hoisted(() => vi.fn<(args: any) => Promise<any[]>>())
+vi.mock('@/lib/db/prisma', () => ({ prisma: { vdcVnet: { findMany: vnets }, connection: { findMany: connections } } }))
 const infrastructure = vi.hoisted(() => vi.fn<() => Promise<Set<string>>>())
 vi.mock('@/lib/guestFileRestore/guestAddresses', async (io) => ({
   ...(await io<typeof import('@/lib/guestFileRestore/guestAddresses')>()),
   infrastructureAddresses: infrastructure,
 }))
 
+import { _impl } from '@/lib/guestFileRestore/guestAddresses'
+
 import { checkPoolNetworks, networkContains, normalizeNetwork, vdcNetworks } from './networks'
 
 beforeEach(() => {
   vnets.mockReset().mockResolvedValue([])
+  connections.mockReset().mockResolvedValue([])
   infrastructure.mockReset().mockResolvedValue(new Set(['127.0.0.1', '0:0:0:0:0:0:0:1', '10.42.0.101', '2001:db8:0:0:0:0:0:5']))
 })
 
@@ -70,8 +74,8 @@ describe('vdcNetworks', () => {
   })
 })
 
-describe('checkPoolNetworks of a pool outside a vDC', () => {
-  const check = (...networks: string[]) => checkPoolNetworks({ networks, vdcId: null })
+describe('checkPoolNetworks of a provider pool', () => {
+  const check = (...networks: string[]) => checkPoolNetworks({ networks, vdcId: null, tenantId: 'default' })
 
   it('normalises the networks and drops doubles', async () => {
     expect(await check('10.42.0.230/27', '10.42.0.224/27', '2001:db8:1::/64')).toEqual({ ok: true, networks: ['10.42.0.224/27', '2001:db8:1::/64'] })
@@ -103,8 +107,40 @@ describe('checkPoolNetworks of a pool outside a vDC', () => {
   })
 })
 
+describe('checkPoolNetworks of a tenant with its own clusters', () => {
+  const check = (...networks: string[]) => checkPoolNetworks({ networks, vdcId: null, tenantId: 'own' })
+  beforeEach(() => {
+    _impl.resolve = async name => (name === 'own-pve' ? ['10.60.0.5'] : [])
+    connections.mockResolvedValue([
+      { baseUrl: 'https://own-pve:8006', hosts: [{ ip: '10.60.0.6' }, { ip: null }] },
+      { baseUrl: 'https://[2001:db8:9::5]:8006', hosts: [] },
+      { baseUrl: 'https://gone.example:8006', hosts: [] },
+      { baseUrl: 'not a url', hosts: [] },
+    ])
+  })
+
+  it('refuses the addresses of its own clusters and nodes, names resolved', async () => {
+    for (const own of ['10.60.0.5/32', '10.60.0.6/32', '10.60.0.0/24', '2001:db8:9::/64']) {
+      expect(await check(own)).toEqual({ ok: false, code: 'network_contains_infrastructure' })
+    }
+    expect(connections.mock.calls[0][0].where).toEqual({ tenantId: 'own' })
+  })
+
+  it('never answers from the addresses of the provider', async () => {
+    expect(await check('10.42.0.101/32', '10.42.0.0/24')).toMatchObject({ ok: true })
+    expect(infrastructure).not.toHaveBeenCalled()
+  })
+
+  it('keeps the width limit, and refuses when its connections cannot be read', async () => {
+    expect(await check('10.0.0.0/8')).toEqual({ ok: false, code: 'network_too_wide' })
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    connections.mockRejectedValue(new Error('db down'))
+    expect(await check('10.61.0.0/24')).toEqual({ ok: false, code: 'inventory_unavailable' })
+  })
+})
+
 describe('checkPoolNetworks of a vDC pool', () => {
-  const check = (...networks: string[]) => checkPoolNetworks({ networks, vdcId: 'v1' })
+  const check = (...networks: string[]) => checkPoolNetworks({ networks, vdcId: 'v1', tenantId: 'msp' })
   beforeEach(() => vnets.mockResolvedValue([{ vdcId: 'v1', subnet: { cidr: '10.42.0.0/24' }, tenantNetworkMember: null }]))
 
   it('accepts a subnet of the vDC or a part of it', async () => {

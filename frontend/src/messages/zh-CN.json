@@ -17330,7 +17330,8 @@
       "sshPort": "SSH 端口",
       "sshPortHelp": "模板必须包含 QEMU 客户机代理和 cloud-init，并且必须在首次启动时重新生成其 SSH 主机密钥，否则池中的所有桌面将共用同一个密钥。",
       "desktopNetworks": "桌面网络",
-      "desktopNetworksHelp": "CIDR，每行一个。门户只连接地址位于这些网络中的桌面。"
+      "desktopNetworksHelp": "CIDR，每行一个。门户只连接地址位于这些网络中的桌面。",
+      "desktopNetworksLimit": "每个池最多 {max} 个网络"
     },
     "protocols": {
       "novnc": "noVNC",

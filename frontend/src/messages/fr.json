@@ -17344,7 +17344,8 @@
       "sshPort": "Port SSH",
       "sshPortHelp": "Le modèle doit contenir l'agent invité QEMU et cloud-init. Il doit régénérer ses clés d'hôte SSH au premier démarrage, sinon tous les postes du pool partagent la même.",
       "desktopNetworks": "Réseaux des postes",
-      "desktopNetworksHelp": "CIDR, un par ligne. Le portail ne se connecte qu'aux postes dont l'adresse est dans ces réseaux."
+      "desktopNetworksHelp": "CIDR, un par ligne. Le portail ne se connecte qu'aux postes dont l'adresse est dans ces réseaux.",
+      "desktopNetworksLimit": "{max} réseaux au plus par pool"
     },
     "protocols": {
       "novnc": "noVNC",

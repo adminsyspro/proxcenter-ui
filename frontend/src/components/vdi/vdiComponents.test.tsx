@@ -284,9 +284,78 @@ describe('PoolDialog desktop networks', () => {
     expect(screen.getByText('SSH is not available with a Windows template')).toBeTruthy()
   })
 
-  it('lets SSH be unticked, and nothing saved before, when the chosen template turns out to be Windows', () => {
+  it('refuses more than 16 networks and says so in the field', () => {
+    const list = (n: number) => Array.from({ length: n }, (_, i) => `10.42.${i}.0/24`).join('\n')
+    renderWithProviders(<PoolDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
+    fireEvent.click(ssh())
+    fireEvent.change(field()!, { target: { value: list(17) } })
+    expect(screen.getByText('At most 16 networks per pool')).toBeTruthy()
+    expect(field()!.getAttribute('aria-invalid')).toBe('true')
+    expect(save().disabled).toBe(true)
+    fireEvent.change(field()!, { target: { value: list(16) } })
+    expect(screen.queryByText('At most 16 networks per pool')).toBeNull()
+    expect(save().disabled).toBe(false)
+  })
+
+  describe('of an old SSH pool without networks', () => {
+    const OLD = { ...POOL, protocols: ['novnc', 'ssh'] }
+    const open = (pool: typeof POOL, options: React.ComponentProps<typeof PoolDialog>['options'] = OPTIONS) => {
+      const onSubmit = vi.fn(async (_body: unknown) => null)
+      renderWithProviders(<PoolDialog open pool={pool} options={options} onClose={vi.fn()} onSubmit={onSubmit} />)
+      return onSubmit
+    }
+
+    it('still saves the rest, without protocols nor networks, while the field says they are missing', async () => {
+      const onSubmit = open(OLD)
+      expect(field()!.getAttribute('aria-invalid')).toBe('true')
+      fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'renamed' } })
+      fireEvent.click(screen.getByRole('switch', { name: 'Active' }))
+      fireEvent.click(save())
+      await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+      const body = onSubmit.mock.calls[0][0]
+      expect(body).toMatchObject({ name: 'renamed', enabled: false })
+      expect(body).not.toHaveProperty('protocols')
+      expect(body).not.toHaveProperty('desktopNetworks')
+    })
+
+    it('needs networks as soon as its protocols change, and takes SSH away without any', async () => {
+      const onSubmit = open(OLD)
+      fireEvent.click(screen.getByRole('checkbox', { name: 'SPICE' }))
+      expect(save().disabled).toBe(true)
+      fireEvent.click(screen.getByRole('checkbox', { name: 'SPICE' }))
+      expect(save().disabled).toBe(false)
+      fireEvent.click(ssh())
+      fireEvent.click(save())
+      await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ protocols: ['novnc'] })
+      expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('desktopNetworks')
+    })
+
+    it('sends the networks proposed from its vDC, as shown', async () => {
+      const onSubmit = open({ ...OLD, vdcId: 'v1' } as unknown as typeof POOL, VDCS)
+      fireEvent.click(save())
+      await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ desktopNetworks: ['10.7.0.0/24', '10.8.0.0/24'] })
+      expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('protocols')
+    })
+  })
+
+  it('still needs networks when SSH is newly ticked on a pool, or when its networks are emptied', () => {
+    const { unmount } = renderWithProviders(<PoolDialog open pool={POOL} options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn()} />)
+    fireEvent.click(ssh())
+    expect(save().disabled).toBe(true)
+    unmount()
+    renderWithProviders(<PoolDialog open pool={{ ...POOL, protocols: ['ssh'], desktopNetworks: ['10.42.0.224/27'] }} options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn()} />)
+    fireEvent.change(field()!, { target: { value: '' } })
+    expect(save().disabled).toBe(true)
+  })
+
+  it('lets SSH be unticked, and no change to it saved before, when the template of a pool turns out to be Windows', () => {
     const windows = { ...OPTIONS, templates: [{ ...OPTIONS.templates[0], os: 'windows' as const }] }
     renderWithProviders(<PoolDialog open pool={{ ...POOL, protocols: ['novnc', 'ssh'], desktopNetworks: ['10.42.0.224/27'] }} options={windows} onClose={vi.fn()} onSubmit={vi.fn()} />)
+    expect(save().disabled).toBe(false)
+    fireEvent.change(field()!, { target: { value: '10.43.0.0/24' } })
     expect(save().disabled).toBe(true)
     fireEvent.click(ssh())
     expect(save().disabled).toBe(false)

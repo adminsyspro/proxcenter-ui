@@ -3,11 +3,13 @@
  * the guest itself reports, so that address only counts inside the networks an
  * admin declared, and what may be declared is bounded: a vDC pool stays inside
  * the subnets of its vDC, any other pool holds no address of the
- * infrastructure (Proxmox nodes, ProxCenter).
+ * infrastructure (Proxmox nodes, ProxCenter), or of its tenant's own clusters.
  */
 import { prisma } from "@/lib/db/prisma"
-import { canonicalIp, infrastructureAddresses } from "@/lib/guestFileRestore/guestAddresses"
+import { canonicalIp, hostAddresses, infrastructureAddresses } from "@/lib/guestFileRestore/guestAddresses"
 import { isValidCidr } from "@/lib/net/cidr"
+import { extractHostFromUrl } from "@/lib/proxmox/urlUtils"
+import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
 
 /** An address as its bits ("0" and "1", 32 or 128 of them) and how many of them count. */
 type Prefix = { bits: string; length: number }
@@ -82,13 +84,21 @@ const WIDEST_IPV6 = 48
 
 const isLoopback = (canonical: string) => canonical.startsWith("127.") || canonical === "0:0:0:0:0:0:0:1"
 
+/** Addresses of a tenant's own connections and of their nodes. */
+async function tenantAddresses(tenantId: string): Promise<Set<string>> {
+  const connections = await prisma.connection.findMany({ where: { tenantId }, select: { baseUrl: true, hosts: { select: { ip: true } } } })
+  return hostAddresses(connections.flatMap(c => [extractHostFromUrl(c.baseUrl), ...c.hosts.map(h => h.ip)]).filter((h): h is string => !!h))
+}
+
 /**
- * May a pool declare these networks? The refusal is a bare code. A vDC pool is
- * only compared with the subnets of its vDC: its tenant chooses those subnets,
- * so an answer drawn from the provider's addresses would let it search them.
+ * May a pool declare these networks? The refusal is a bare code. Only the
+ * provider is answered from the addresses of the whole infrastructure: a
+ * tenant, trying one network after another, would find them. Its pools are
+ * compared with the subnets of their vDC, or with its own clusters; the
+ * provider's addresses are refused at connection time.
  */
 export async function checkPoolNetworks(
-  input: { networks: string[]; vdcId: string | null },
+  input: { networks: string[]; vdcId: string | null; tenantId: string },
 ): Promise<{ ok: true; networks: string[] } | { ok: false; code: string }> {
   if (input.networks.length === 0) return { ok: false, code: "networks_required" }
   const networks: string[] = []
@@ -110,7 +120,7 @@ export async function checkPoolNetworks(
 
   let infrastructure: Set<string>
   try {
-    infrastructure = await infrastructureAddresses()
+    infrastructure = input.tenantId === DEFAULT_TENANT_ID ? await infrastructureAddresses() : await tenantAddresses(input.tenantId)
   } catch (e) {
     console.error(`[vdi] infrastructure addresses unreadable: ${e instanceof Error ? e.message : String(e)}`)
     return { ok: false, code: "inventory_unavailable" }

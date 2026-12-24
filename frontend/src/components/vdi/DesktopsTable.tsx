@@ -55,6 +55,8 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction }: Props) {
   const [remove, setRemove] = useState<VdiDesktopRow | null>(null)
   const [free, setFree] = useState<VdiDesktopRow | null>(null)
   const { rows, pager } = usePaged(desktops, 'vdi-desktops-pager')
+  // Only a pool that offers SSH has keys to speak of.
+  const withHostKeys = desktops.some(d => d.sshHostKeySource)
 
   if (desktops.length === 0) {
     return <Typography variant='body2' sx={{ py: 4, textAlign: 'center', color: 'text.secondary' }}>{t('desktops.empty')}</Typography>
@@ -66,6 +68,19 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction }: Props) {
     </Tooltip>
   )
 
+  const stateText = (d: VdiDesktopRow) => {
+    if (d.state === 'error' && d.error) return vdiErrorText(t as any, d.error)
+    if (d.state === 'provisioning' && d.hostKeyStep) return t('desktops.hostKeyReading')
+
+    return t(`desktops.states.${d.state}`)
+  }
+
+  const hostKeyText = (source: string | null | undefined) => {
+    if (source === 'provisioning' || source === 'first_use') return t(`desktops.hostKeySources.${source}`)
+
+    return '-'
+  }
+
   return (
     <>
       <Table size='small' sx={{ tableLayout: 'fixed' }}>
@@ -75,6 +90,7 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction }: Props) {
             <TableCell sx={{ width: '7%' }}>{t('desktops.node')}</TableCell>
             <TableCell sx={{ width: '8%' }}>{t('desktops.power')}</TableCell>
             <TableCell sx={{ width: '11%' }}>{t('desktops.state')}</TableCell>
+            {withHostKeys && <TableCell sx={{ width: '10%' }}>{t('desktops.hostKey')}</TableCell>}
             <TableCell sx={{ width: '7%' }}>{t('desktops.cpu')}</TableCell>
             <TableCell sx={{ width: '7%' }}>{t('desktops.ram')}</TableCell>
             <TableCell sx={{ minWidth: 300 }}>{t('desktops.user')}</TableCell>
@@ -102,11 +118,18 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction }: Props) {
               <TableCell data-testid={`vdi-desktop-${d.id}-state`}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, color: d.state === 'error' ? 'error.main' : 'text.primary' }}>
                   <i className={STATE_ICONS[d.state] ?? 'ri-question-line'} style={{ fontSize: 16, flexShrink: 0 }} />
-                  <Typography variant='body2' noWrap sx={{ color: 'inherit' }}>
-                    {d.state === 'error' && d.error ? vdiErrorText(t as any, d.error) : t(`desktops.states.${d.state}`)}
-                  </Typography>
+                  <Tooltip title={stateText(d)}>
+                    <Typography variant='body2' noWrap sx={{ color: 'inherit' }}>{stateText(d)}</Typography>
+                  </Tooltip>
                 </Box>
               </TableCell>
+              {withHostKeys && (
+                <TableCell data-testid={`vdi-desktop-${d.id}-host-key`}>
+                  <Tooltip title={hostKeyText(d.sshHostKeySource)}>
+                    <Typography variant='body2' noWrap>{hostKeyText(d.sshHostKeySource)}</Typography>
+                  </Tooltip>
+                </TableCell>
+              )}
               <TableCell>{gauge(d, `vdi-desktop-${d.id}-cpu`, d.cpu == null ? null : d.cpu * 100)}</TableCell>
               <TableCell>
                 {gauge(d, `vdi-desktop-${d.id}-ram`, d.mem != null && d.maxmem ? d.mem / d.maxmem * 100 : null, d.mem != null && d.maxmem ? `${formatBytes(d.mem, 1)} / ${formatBytes(d.maxmem, 1)}` : undefined)}

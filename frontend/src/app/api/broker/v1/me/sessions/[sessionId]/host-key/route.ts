@@ -32,7 +32,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ sessionId: str
   const { fingerprint } = body
 
   // Only a desktop without a pin takes one: two portals racing keep the first.
-  const { count } = await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, sshHostKey: null }, data: { sshHostKey: fingerprint } })
+  const { count } = await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, sshHostKey: null }, data: { sshHostKey: fingerprint, sshHostKeySource: 'first_use' } })
   const entry = { resourceType: 'vdi_desktop', resourceId: desktop.id, resourceName: desktop.name }
   if (count > 0) {
     await auditVdiPortal({ ...entry, action: 'vdi.desktop.host_key_pin', details: { desktopId: desktop.id, poolId: desktop.poolId, sessionId, fingerprint } }, call, vdiUser)

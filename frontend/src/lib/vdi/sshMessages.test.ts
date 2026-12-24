@@ -35,6 +35,23 @@ describe('SSH labels', () => {
     })
   }
 
+  for (const l of LOCALES) {
+    it(`${l} names the host key step, its errors and where a key comes from`, () => {
+      const vdi = load(l).vdi
+      const text = (v: unknown, what: string) => expect(typeof v === 'string' && v.trim().length > 0, `${l} ${what}`).toBe(true)
+      text(vdi.desktops.hostKeyReading, 'hostKeyReading')
+      text(vdi.desktops.hostKey, 'hostKey')
+      for (const s of ['provisioning', 'first_use']) text(vdi.desktops.hostKeySources?.[s], `source ${s}`)
+      for (const c of ['boot_failed', 'timeout', 'cloud_init', 'no_cloud_init', 'missing', 'shared', 'stop_timeout']) text(vdi.errors[`host_key_${c}`], `error ${c}`)
+    })
+  }
+
+  it('names the host key step and origins in French as agreed', () => {
+    const { desktops } = load('fr').vdi
+    expect(desktops.hostKeyReading).toBe('Lecture de la clé SSH')
+    expect(desktops.hostKeySources).toEqual({ provisioning: 'Lue à la création', first_use: 'Première connexion' })
+  })
+
   it('names the desktop networks in French as agreed', () => {
     const vdi = load('fr').vdi
     expect(vdi.dialog.desktopNetworks).toBe('Réseaux des postes')

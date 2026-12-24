@@ -451,6 +451,15 @@ describe('desktops', () => {
     expect(states).toEqual(['deleting', 'deleting'])
   })
 
+  it('hands a desktop whose host key could not be read to the reconciler for a rebuild', async () => {
+    await pool()
+    for (const [i, code] of ['host_key_boot_failed', 'host_key_timeout', 'host_key_shared', 'host_key_stop_timeout'].entries()) {
+      await desktop(`h${i}`, 28610 + i, 'error', { error: code })
+      expect((await act({ action: 'retry', desktopId: `h${i}` })).status).toBe(200)
+      expect((await prismaTest.vdiDesktop.findUnique({ where: { id: `h${i}` } }))?.state).toBe('deleting')
+    }
+  })
+
   it('answers 404 for a desktop of another pool', async () => {
     await pool()
     expect((await act({ action: 'delete', desktopId: 'nope' })).status).toBe(404)

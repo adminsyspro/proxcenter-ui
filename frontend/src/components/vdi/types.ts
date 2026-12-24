@@ -54,6 +54,10 @@ export interface VdiDesktopRow {
   /** Portal of the desktop's open session, provider tenant only. */
   portalName?: string | null
   lastSessionEndAt: string | null
+  /** Where the pinned SSH host key comes from; null without a key. */
+  sshHostKeySource?: string | null
+  /** Step of the boot that reads the key before the first user; null outside of it. */
+  hostKeyStep?: string | null
   error: string | null
   createdAt: string
 }

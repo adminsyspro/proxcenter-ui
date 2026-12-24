@@ -17357,6 +17357,12 @@
       "unassignConfirm": "桌面将被重置：其 VM 会被销毁，并按池的需要从模板重新克隆。用户在其中的文件将丢失。",
       "deleteTitle": "删除 {name}",
       "deleteConfirm": "VM 将在 Proxmox 中销毁；若池低于其大小，将克隆新桌面。",
+      "hostKey": "SSH 密钥",
+      "hostKeyReading": "正在读取 SSH 密钥",
+      "hostKeySources": {
+        "provisioning": "创建时读取",
+        "first_use": "首次连接"
+      },
       "states": {
         "provisioning": "创建中",
         "ready": "空闲",
@@ -17434,6 +17440,13 @@
       "vmid_scan_failed": "无法扫描租户集群中的空闲 VMID",
       "vm_missing": "VM 已从 Proxmox 中消失",
       "provision_interrupted": "创建已中断",
+      "host_key_boot_failed": "无法启动桌面以读取其 SSH 密钥（已尝试三次）",
+      "host_key_timeout": "启动后 5 分钟内未能读取 SSH 密钥：请检查模板是否包含 QEMU 客户机代理，以及 cloud-init 能否完成",
+      "host_key_cloud_init": "桌面上的 cloud-init 以错误结束：请修正模板",
+      "host_key_no_cloud_init": "模板中没有 cloud-init 或已将其禁用",
+      "host_key_missing": "桌面没有 SSH 主机密钥：请检查模板的 SSH 服务器",
+      "host_key_shared": "此桌面的 SSH 密钥与池中另一个桌面相同：模板必须在首次启动时重新生成其主机密钥",
+      "host_key_stop_timeout": "读取 SSH 密钥后 5 分钟内桌面未能关机",
       "name_taken": "已有同名池",
       "template_not_found": "未找到模板",
       "vdc_required": "请选择 vDC",

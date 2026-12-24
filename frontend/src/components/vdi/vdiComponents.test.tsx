@@ -784,6 +784,35 @@ describe('DesktopsTable', () => {
     expect(screen.getByTestId('vdi-desktop-d1-cpu').textContent).toBe('-')
   })
 
+  it('says a desktop being created has its SSH key read, while a step is set', () => {
+    const d = { ...desktops[0], state: 'provisioning', hostKeyStep: 'boot' }
+    renderWithProviders(<DesktopsTable desktops={[d, { ...d, id: 'd8', hostKeyStep: null }, { ...d, id: 'd9', state: 'deleting' }]} vdiUsers={OPTIONS.vdiUsers} onAction={vi.fn()} />)
+    expect(screen.getByTestId('vdi-desktop-d1-state').textContent).toBe('Reading the SSH key')
+    expect(screen.getByTestId('vdi-desktop-d8-state').textContent).toBe('Provisioning')
+    expect(screen.getByTestId('vdi-desktop-d9-state').textContent).toBe('Deleting')
+  })
+
+  it('names each host key error, readable in full on the row', () => {
+    for (const code of ['boot_failed', 'timeout', 'cloud_init', 'no_cloud_init', 'missing', 'shared', 'stop_timeout']) {
+      renderWithProviders(<DesktopsTable desktops={[{ ...desktops[1], error: `host_key_${code}` }]} vdiUsers={OPTIONS.vdiUsers} onAction={vi.fn()} />)
+      const text = screen.getByTestId('vdi-desktop-d2-state').textContent as string
+      expect(text).not.toContain('host_key')
+      expect(screen.getByLabelText(text)).toBeTruthy()
+      cleanup()
+    }
+  })
+
+  it('shows where each SSH key comes from, and no such column without any key', () => {
+    const { unmount } = renderWithProviders(<DesktopsTable desktops={desktops} vdiUsers={OPTIONS.vdiUsers} onAction={vi.fn()} />)
+    expect(screen.queryByRole('columnheader', { name: 'SSH key' })).toBeNull()
+    unmount()
+    renderWithProviders(<DesktopsTable desktops={[{ ...desktops[0], sshHostKeySource: 'provisioning' }, { ...desktops[0], id: 'd8', sshHostKeySource: 'first_use' }, desktops[1]]} vdiUsers={OPTIONS.vdiUsers} onAction={vi.fn()} />)
+    expect(screen.getByRole('columnheader', { name: 'SSH key' })).toBeTruthy()
+    expect(screen.getByTestId('vdi-desktop-d1-host-key').textContent).toBe('Read at creation')
+    expect(screen.getByTestId('vdi-desktop-d8-host-key').textContent).toBe('First connection')
+    expect(screen.getByTestId('vdi-desktop-d2-host-key').textContent).toBe('-')
+  })
+
   it('has an icon for each state', () => {
     const states = { provisioning: 'ri-loader-4-line', ready: 'ri-checkbox-circle-line', assigned: 'ri-user-line', in_use: 'ri-play-circle-line', deleting: 'ri-delete-bin-line', error: 'ri-error-warning-line' }
     renderWithProviders(<DesktopsTable desktops={Object.keys(states).map(s => ({ ...desktops[0], id: `s-${s}`, state: s }))} vdiUsers={OPTIONS.vdiUsers} onAction={vi.fn()} />)

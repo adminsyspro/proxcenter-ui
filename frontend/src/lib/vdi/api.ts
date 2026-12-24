@@ -138,6 +138,7 @@ export async function poolWarnings(user: VdiUser, networks: string[]): Promise<s
 type DesktopRow = {
   id: string; poolId: string; vmid: number; node: string; name: string; state: string
   assignedVdiUserId: string | null; lastSessionEndAt: Date | null; error: string | null; createdAt: Date
+  sshHostKeySource: string | null; hostKeyStep: string | null
 }
 
 export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> | null, vdiUsers?: Map<string, { email: string; displayName: string | null; realmName?: string; realmKind?: "ldap" | "oidc" }>) {
@@ -159,6 +160,9 @@ export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> 
     assignedVdiUserId: d.assignedVdiUserId,
     assignedVdiUser: vdiUser ? { email: vdiUser.email, name: vdiUser.displayName, realmName: vdiUser.realmName ?? null, realmKind: vdiUser.realmKind ?? null } : null,
     lastSessionEndAt: d.lastSessionEndAt,
+    // Where the pinned SSH host key comes from, and the step that is reading it: never the key itself.
+    sshHostKeySource: d.sshHostKeySource,
+    hostKeyStep: d.hostKeyStep,
     error: d.error,
     createdAt: d.createdAt,
   }

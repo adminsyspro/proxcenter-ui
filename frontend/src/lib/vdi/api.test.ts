@@ -9,7 +9,7 @@ vi.mock('@/lib/db/prisma', () => ({ prisma: {} }))
 import { desktopView, poolCreateSchema, poolPatchSchema } from './api'
 
 const GIB = 1024 ** 3
-const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, error: null, createdAt: new Date(0) }
+const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, sshHostKeySource: null, hostKeyStep: null, error: null, createdAt: new Date(0) }
 
 describe('desktopView', () => {
   it('reports the power and the figures of the guest', () => {
@@ -23,6 +23,12 @@ describe('desktopView', () => {
 
   it('has null figures when the guest is not in the inventory', () => {
     expect(desktopView(row, new Map())).toMatchObject({ power: 'unknown', cpu: null, maxcpu: null, mem: null, maxmem: null })
+  })
+
+  it('says where the SSH host key comes from and which step reads it, never the key', () => {
+    const view = desktopView({ ...row, sshHostKey: 'SHA256:x', sshHostKeySource: 'provisioning', hostKeyStep: 'stop' } as any, null)
+    expect(view).toMatchObject({ sshHostKeySource: 'provisioning', hostKeyStep: 'stop' })
+    expect(JSON.stringify(view)).not.toContain('SHA256:x')
   })
 
   it('carries the kind of the realm of the user', () => {

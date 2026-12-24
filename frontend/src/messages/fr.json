@@ -17371,6 +17371,12 @@
       "unassignConfirm": "Le poste est remis à zéro : sa VM est détruite et une nouvelle est clonée depuis le modèle selon les besoins du pool. Les fichiers de l'utilisateur sur ce poste sont perdus.",
       "deleteTitle": "Supprimer {name}",
       "deleteConfirm": "La VM est détruite dans Proxmox ; le pool clone un nouveau poste s'il passe sous sa taille.",
+      "hostKey": "Clé SSH",
+      "hostKeyReading": "Lecture de la clé SSH",
+      "hostKeySources": {
+        "provisioning": "Lue à la création",
+        "first_use": "Première connexion"
+      },
       "states": {
         "provisioning": "Création",
         "ready": "Libre",
@@ -17448,6 +17454,13 @@
       "vmid_scan_failed": "Un cluster du tenant n'a pas pu être parcouru pour trouver un VMID libre",
       "vm_missing": "La VM a disparu de Proxmox",
       "provision_interrupted": "La création a été interrompue",
+      "host_key_boot_failed": "Le poste n'a pas pu démarrer pour la lecture de sa clé SSH (trois essais)",
+      "host_key_timeout": "La clé SSH n'a pas pu être lue dans les 5 minutes suivant le démarrage : vérifiez que le modèle contient l'agent invité QEMU et que cloud-init se termine",
+      "host_key_cloud_init": "cloud-init s'est terminé en erreur sur le poste : corrigez le modèle",
+      "host_key_no_cloud_init": "cloud-init est absent du modèle ou désactivé",
+      "host_key_missing": "Le poste n'a pas de clé d'hôte SSH : vérifiez le serveur SSH du modèle",
+      "host_key_shared": "Ce poste a la même clé SSH qu'un autre poste du pool : le modèle doit régénérer ses clés d'hôte au premier démarrage",
+      "host_key_stop_timeout": "Le poste ne s'est pas arrêté dans les 5 minutes suivant la lecture de sa clé SSH",
       "name_taken": "Un pool porte déjà ce nom",
       "template_not_found": "Template introuvable",
       "vdc_required": "Choisissez un vDC",

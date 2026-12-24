@@ -16941,6 +16941,12 @@
       "unassignConfirm": "Der Desktop wird zurückgesetzt: Seine VM wird gelöscht und bei Bedarf des Pools aus der Vorlage neu geklont. Die Dateien des Benutzers darauf gehen verloren.",
       "deleteTitle": "{name} löschen",
       "deleteConfirm": "Die VM wird in Proxmox gelöscht; der Pool klont einen neuen Desktop, wenn er unter seine Größe fällt.",
+      "hostKey": "SSH-Schlüssel",
+      "hostKeyReading": "SSH-Schlüssel wird gelesen",
+      "hostKeySources": {
+        "provisioning": "Beim Erstellen gelesen",
+        "first_use": "Erste Verbindung"
+      },
       "states": {
         "provisioning": "Wird erstellt",
         "ready": "Frei",
@@ -17018,6 +17024,13 @@
       "vmid_scan_failed": "Ein Cluster des Mandanten konnte nicht nach freien VMIDs durchsucht werden",
       "vm_missing": "Die VM fehlt in Proxmox",
       "provision_interrupted": "Die Erstellung wurde unterbrochen",
+      "host_key_boot_failed": "Der Desktop konnte zum Lesen seines SSH-Schlüssels nicht starten (drei Versuche)",
+      "host_key_timeout": "Der SSH-Schlüssel konnte nicht innerhalb von 5 Minuten nach dem Start gelesen werden: Prüfen Sie, ob die Vorlage den QEMU-Gastagenten enthält und cloud-init fertig wird",
+      "host_key_cloud_init": "cloud-init endete auf dem Desktop mit einem Fehler: Korrigieren Sie die Vorlage",
+      "host_key_no_cloud_init": "cloud-init fehlt in der Vorlage oder ist deaktiviert",
+      "host_key_missing": "Der Desktop hat keinen SSH-Hostschlüssel: Prüfen Sie den SSH-Server der Vorlage",
+      "host_key_shared": "Dieser Desktop hat denselben SSH-Schlüssel wie ein anderer Desktop des Pools: Die Vorlage muss ihre Hostschlüssel beim ersten Start neu erzeugen",
+      "host_key_stop_timeout": "Der Desktop wurde nicht innerhalb von 5 Minuten nach dem Lesen seines SSH-Schlüssels heruntergefahren",
       "name_taken": "Ein Pool trägt bereits diesen Namen",
       "template_not_found": "Vorlage nicht gefunden",
       "vdc_required": "Wählen Sie ein vDC",

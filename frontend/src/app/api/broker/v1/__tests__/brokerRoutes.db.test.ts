@@ -1607,6 +1607,7 @@ describe('relayed sessions: heartbeat, end and host key', () => {
       const res = await call(hostKey, 's1', { fingerprint: FP1 }, { portalId: 'portal-b' })
       expect(res.status).toBe(204)
       expect(await pinned()).toBe(FP1)
+      expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } }))!.sshHostKeySource).toBe('first_use')
       const rows = await auditRows('vdi.desktop.host_key_pin')
       expect(rows).toHaveLength(1)
       expectActor(rows[0], { portalId: 'portal-b' })
@@ -1623,11 +1624,12 @@ describe('relayed sessions: heartbeat, end and host key', () => {
 
     it('answers 409 host_key_pinned for another fingerprint: pin unchanged, warning audit', async () => {
       await open('s1', 'alice')
-      await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { sshHostKey: FP1 } })
+      await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { sshHostKey: FP1, sshHostKeySource: 'provisioning' } })
       const res = await call(hostKey, 's1', { fingerprint: FP2 })
       expect(res.status).toBe(409)
       expect(await res.json()).toEqual({ error: 'host_key_pinned' })
       expect(await pinned()).toBe(FP1)
+      expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } }))!.sshHostKeySource).toBe('provisioning')
       const rows = await auditRows('vdi.desktop.host_key_mismatch')
       expect(rows).toHaveLength(1)
       expect(rows[0].status).toBe('warning')

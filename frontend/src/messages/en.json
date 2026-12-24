@@ -17370,6 +17370,12 @@
       "unassignConfirm": "The desktop is reset: its VM is destroyed and a new one is cloned from the template as the pool needs. The user's files on it are lost.",
       "deleteTitle": "Delete {name}",
       "deleteConfirm": "The VM is destroyed in Proxmox; the pool clones a new desktop if it is below its size.",
+      "hostKey": "SSH key",
+      "hostKeyReading": "Reading the SSH key",
+      "hostKeySources": {
+        "provisioning": "Read at creation",
+        "first_use": "First connection"
+      },
       "states": {
         "provisioning": "Provisioning",
         "ready": "Free",
@@ -17447,6 +17453,13 @@
       "vmid_scan_failed": "A cluster of the tenant could not be scanned for free VMIDs",
       "vm_missing": "The VM is gone from Proxmox",
       "provision_interrupted": "Provisioning was interrupted",
+      "host_key_boot_failed": "The desktop could not start to have its SSH key read (three attempts)",
+      "host_key_timeout": "The SSH key could not be read within 5 minutes of the boot: check that the template contains the QEMU guest agent and that cloud-init finishes",
+      "host_key_cloud_init": "cloud-init ended in error on the desktop: fix the template",
+      "host_key_no_cloud_init": "cloud-init is missing or disabled in the template",
+      "host_key_missing": "The desktop has no SSH host key: check the SSH server of the template",
+      "host_key_shared": "This desktop has the same SSH key as another desktop of the pool: the template must regenerate its host keys on first boot",
+      "host_key_stop_timeout": "The desktop did not shut down within 5 minutes of its SSH key being read",
       "name_taken": "A pool already has this name",
       "template_not_found": "Template not found",
       "vdc_required": "Choose a vDC",

@@ -17357,6 +17357,12 @@
       "unassignConfirm": "El escritorio se restablece: su VM se destruye y se clona una nueva desde la plantilla según lo necesite el pool. Los archivos del usuario en él se pierden.",
       "deleteTitle": "Eliminar {name}",
       "deleteConfirm": "La VM se destruye en Proxmox; el pool clona un nuevo escritorio si queda por debajo de su tamaño.",
+      "hostKey": "Clave SSH",
+      "hostKeyReading": "Leyendo la clave SSH",
+      "hostKeySources": {
+        "provisioning": "Leída al crearlo",
+        "first_use": "Primera conexión"
+      },
       "states": {
         "provisioning": "Creando",
         "ready": "Libre",
@@ -17434,6 +17440,13 @@
       "vmid_scan_failed": "No se pudo explorar un clúster del tenant en busca de VMID libres",
       "vm_missing": "La VM ya no está en Proxmox",
       "provision_interrupted": "La creación se interrumpió",
+      "host_key_boot_failed": "El escritorio no pudo iniciarse para leer su clave SSH (tres intentos)",
+      "host_key_timeout": "No se pudo leer la clave SSH en los 5 minutos posteriores al arranque: compruebe que la plantilla contiene el agente invitado de QEMU y que cloud-init termina",
+      "host_key_cloud_init": "cloud-init terminó con un error en el escritorio: corrija la plantilla",
+      "host_key_no_cloud_init": "cloud-init no está en la plantilla o está desactivado",
+      "host_key_missing": "El escritorio no tiene clave de host SSH: compruebe el servidor SSH de la plantilla",
+      "host_key_shared": "Este escritorio tiene la misma clave SSH que otro escritorio del pool: la plantilla debe regenerar sus claves de host en el primer arranque",
+      "host_key_stop_timeout": "El escritorio no se apagó en los 5 minutos posteriores a la lectura de su clave SSH",
       "name_taken": "Ya existe un pool con este nombre",
       "template_not_found": "Plantilla no encontrada",
       "vdc_required": "Elija un vDC",

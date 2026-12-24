@@ -11,7 +11,7 @@ import os from "node:os"
 
 import type { VdiPool } from "@prisma/client"
 
-import { forgetCachedGuest } from "@/lib/cache/inventoryCache"
+import { forgetCachedGuest, setCachedGuestStatus } from "@/lib/cache/inventoryCache"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { cloneGuestCore } from "@/lib/guests/cloneCore"
 import { pveFetch } from "@/lib/proxmox/client"
@@ -21,12 +21,17 @@ import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { runWithBackgroundTenant } from "@/lib/tenant/background"
 import { findNextFreeVmid, getUsedVmidsForTenant, noteRecentVmidAllocation, resolveTenantVmidRange } from "@/lib/tenant/vmidRange"
 
+import { readHostKey } from "./hostKey"
+import { HOST_KEY_READ_CUT_MS } from "./hostKeySteps"
 import {
   runVdiPass, VdiRefusal,
   VDI_RECONCILER_INITIAL_DELAY_MS, VDI_RECONCILER_LEASE, VDI_RECONCILER_LEASE_TTL_MS, VDI_RECONCILER_TICK_MS,
-  type ReconcilerGuest, type VdiReconcilerDeps,
+  type DesktopVm, type ReconcilerGuest, type VdiReconcilerDeps,
 } from "./reconciler"
 
+/** What Proxmox says of a start, or a stop, that has nothing left to do. */
+const ALREADY_RUNNING = /already running/i
+const NOT_RUNNING = /not running/i
 const GONE = /does not exist|no such VM|not found/i
 
 export async function readGuests(connectionId: string): Promise<Map<number, ReconcilerGuest> | null> {
@@ -156,6 +161,62 @@ async function destroyDesktop(pool: VdiPool, desktop: { vmid: number; node: stri
   })
 }
 
+/** A start or stop task is PVE's own work, a few seconds: the guest is never waited for. */
+const POWER_WAIT_MS = 30_000
+
+/** `fn` under the pool's tenant, with its connection and the API path of the desktop. */
+async function onDesktop<T>(pool: VdiPool, desktop: DesktopVm, fn: (conn: Awaited<ReturnType<typeof getConnectionById>>, base: string) => Promise<T>): Promise<T> {
+  return runWithBackgroundTenant(pool.tenantId, async () =>
+    fn(await getConnectionById(pool.connectionId), `/nodes/${encodeURIComponent(desktop.node)}/qemu/${desktop.vmid}`))
+}
+
+const post = (params: Record<string, string> = {}) =>
+  ({ method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params).toString() })
+
+async function startDesktop(pool: VdiPool, desktop: DesktopVm): Promise<void> {
+  await onDesktop(pool, desktop, async (conn, base) => {
+    try {
+      const upid = await pveFetch<string>(conn, `${base}/status/start`, post())
+      if (upid) await waitForTask(conn, desktop.node, String(upid), { timeoutMs: POWER_WAIT_MS, intervalMs: 1_000, acceptWarnings: true })
+    } catch (e) {
+      if (!ALREADY_RUNNING.test(e instanceof Error ? e.message : String(e))) throw e
+    }
+    setCachedGuestStatus(pool.connectionId, "qemu", desktop.vmid, "running")
+  })
+}
+
+async function shutdownDesktop(pool: VdiPool, desktop: DesktopVm): Promise<void> {
+  await onDesktop(pool, desktop, async (conn, base) => {
+    try {
+      await pveFetch(conn, `${base}/status/shutdown`, post({ timeout: "120", forceStop: "1" }))
+    } catch (e) {
+      if (!NOT_RUNNING.test(e instanceof Error ? e.message : String(e))) throw e
+    }
+  })
+}
+
+async function stopDesktop(pool: VdiPool, desktop: DesktopVm): Promise<void> {
+  await onDesktop(pool, desktop, async (conn, base) => {
+    try {
+      const upid = await pveFetch<string>(conn, `${base}/status/stop`, post())
+      if (upid) await waitForTask(conn, desktop.node, String(upid), { timeoutMs: POWER_WAIT_MS, intervalMs: 1_000, acceptWarnings: true })
+    } catch (e) {
+      if (!NOT_RUNNING.test(e instanceof Error ? e.message : String(e))) throw e
+    }
+    setCachedGuestStatus(pool.connectionId, "qemu", desktop.vmid, "stopped")
+  })
+}
+
+async function desktopStopped(pool: VdiPool, desktop: DesktopVm): Promise<boolean> {
+  return onDesktop(pool, desktop, async (conn, base) => {
+    const current = await pveFetch<{ status?: string } | null>(conn, `${base}/status/current`, { signal: AbortSignal.timeout(HOST_KEY_READ_CUT_MS) })
+    if (current?.status !== "stopped") return false
+    // The desktop is handed out next: a cached "running" would keep a connection from starting it.
+    setCachedGuestStatus(pool.connectionId, "qemu", desktop.vmid, "stopped")
+    return true
+  })
+}
+
 /** Ask the cluster itself (not the inventory cache) for one VMID. */
 async function guestOnPve(pool: VdiPool, vmid: number): Promise<{ node: string; name: string } | null> {
   return runWithBackgroundTenant(pool.tenantId, async () => {
@@ -181,6 +242,12 @@ export function defaultVdiDeps(holder: string): VdiReconcilerDeps {
     cloneDesktop,
     destroyDesktop,
     guestOnPve,
+    startDesktop,
+    // The reconciler stops listening at the same moment: the signal ends the requests too.
+    readHostKey: (pool, desktop) => onDesktop(pool, desktop, conn => readHostKey({ conn, node: desktop.node, vmid: desktop.vmid }, AbortSignal.timeout(HOST_KEY_READ_CUT_MS))),
+    shutdownDesktop,
+    stopDesktop,
+    desktopStopped,
     audit: async entry => (await import("@/lib/audit")).audit(entry),
     now: () => new Date(),
   }

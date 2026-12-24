@@ -22,6 +22,7 @@ const LABELS: Record<string, string> = {
   "vdi.desktop.unassign": "Desktop released",
   "vdi.desktop.retry": "Desktop rebuild requested",
   "vdi.desktop.delete": "Desktop deleted",
+  "vdi.desktop.address_refused": "Desktop address refused",
 }
 
 export type SessionTimelineEvent = { at: string; action: string; label: string }

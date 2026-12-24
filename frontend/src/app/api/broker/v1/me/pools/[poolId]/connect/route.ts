@@ -1,9 +1,10 @@
 // POST /broker/v1/me/pools/{poolId}/connect (roadmap#285): a console ticket
 // on the portal user's desktop of a pool. The first connection assigns a
 // ready desktop for good, a stopped desktop is powered on (bounded, 30 s),
-// then a noVNC or SPICE session opens (or, for ssh, the address the portal
-// dials itself, from the guest agent) through the console path with the
-// VdiSession id ws-proxy reports the end of.
+// then a noVNC or SPICE session opens through the console path with the
+// VdiSession id ws-proxy reports the end of. For ssh the portal dials the
+// desktop itself: it is given the address the guest agent reports, only when
+// that address is inside the pool's networks and not of the infrastructure.
 //
 // One console per desktop, like Horizon: before opening, every other open
 // session of the desktop is ended `replaced` and its streams closed (4409),
@@ -25,7 +26,7 @@ import { auditVdiPortal } from '@/lib/vdi/broker/audit'
 import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError, readBody } from '@/lib/vdi/broker/http'
 import { ConnectRequest } from '@/lib/vdi/broker/schemas'
-import { _impl as addressClock, waitForDesktopAddress } from '@/lib/vdi/desktopAddress'
+import { _impl as addressClock, type AddressResult, waitForDesktopAddress } from '@/lib/vdi/desktopAddress'
 import { entitledPools } from '@/lib/vdi/entitlements'
 import { logVdiFailure } from '@/lib/vdi/log'
 import { readGuests } from '@/lib/vdi/reconcilerRuntime'
@@ -55,6 +56,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   if (!body) return brokerError('invalid_input', 400)
   const { protocol, start, takeover, replaces } = body
   if (!pool.protocols.includes(protocol)) return brokerError('protocol_not_allowed', 400)
+  // A pool that offered ssh before networks were required: no address of its desktops may be dialed.
+  if (protocol === 'ssh' && pool.desktopNetworks.length === 0) return brokerError('pool_networks_missing', 409)
 
   const assigned = await assignDesktop(principal, pool.id)
   if (assigned.ok === false) {
@@ -101,11 +104,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   }
 
   // ssh on a desktop that was already running: its address is read before
-  // anything is taken over, so a desktop whose agent is down ends no one's
-  // session. A desktop just started is read after, within the bounded wait.
-  let host: string | null = null
-  if (protocol === 'ssh' && !startedNow) host = await waitForDesktopAddress(conn, node, desktop.vmid, { justStarted: false, routeStart, signal: req.signal })
-  const unavailable = protocol === 'ssh' && !startedNow && (!host || req.signal.aborted)
+  // anything is taken over, so a desktop whose agent is down, or whose address
+  // is refused, ends no one's session. A desktop just started is read after,
+  // within the bounded wait.
+  const readAddress = () => waitForDesktopAddress(conn, node, desktop.vmid, { justStarted: startedNow, routeStart, networks: pool.desktopNetworks, signal: req.signal })
+  let found: AddressResult = { address: null, refused: [] }
+  if (protocol === 'ssh' && !startedNow) found = await readAddress()
+  const unavailable = protocol === 'ssh' && !startedNow && ('refused' in found || req.signal.aborted)
 
   // Take the desktop over: end the others first, then close their streams.
   if (!unavailable) {
@@ -119,16 +124,22 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   try {
     if (protocol === 'ssh') {
       // The portal dials the desktop itself: only say where.
-      if (startedNow) host = await waitForDesktopAddress(conn, node, desktop.vmid, { justStarted: true, routeStart, signal: req.signal })
-      if (!host || req.signal.aborted) {
-        // The client left (closed) or no address in time (unreachable): no session stays open.
+      if (startedNow) found = await readAddress()
+      if ('refused' in found || req.signal.aborted) {
+        // The client left (closed) or no address to dial in time (unreachable): no session stays open.
         await endVdiSession(session.id, req.signal.aborted ? 'closed' : 'unreachable', actor)
-        return brokerError('desktop_unavailable', 409)
+        if (req.signal.aborted || !('refused' in found) || found.refused.length === 0) return brokerError('desktop_unavailable', 409)
+        // The addresses and networks go to the audit only, and never why one was refused: a tenant reads it too.
+        await auditVdiPortal({
+          action: 'vdi.desktop.address_refused', status: 'warning', resourceType: 'vdi_desktop', resourceId: desktop.id, resourceName: desktop.name,
+          details: { desktopId: desktop.id, poolId: pool.id, addresses: found.refused, networks: pool.desktopNetworks },
+        }, call, vdiUser).catch(e => logVdiFailure(`audit vdi.desktop.address_refused of desktop ${desktop.id} not written`, e))
+        return brokerError('address_not_in_pool_networks', 409)
       }
       return brokerData({
         protocol: 'ssh' as const,
         vdiSessionId: session.id,
-        host,
+        host: found.address,
         port: pool.sshPort,
         hostKey: desktop.sshHostKey,
         expiresAt: Date.now() + SSH_TICKET_MS,

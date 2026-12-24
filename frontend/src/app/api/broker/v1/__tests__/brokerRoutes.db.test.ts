@@ -50,6 +50,11 @@ vi.mock('@/lib/vdi/streams', () => ({ closeVdiStreams: m.closeStreams }))
 
 process.env.VDI_BROKER_INTERNAL_TOKEN = 'tok-internal'
 
+const { _impl: infra } = await import('@/lib/guestFileRestore/guestAddresses')
+const infrastructureHosts = vi.fn<() => Promise<string[]>>()
+infra.infrastructureHosts = infrastructureHosts
+infra.localAddresses = () => ['127.0.0.1']
+const { _resetInfrastructure } = await import('@/lib/vdi/infrastructure')
 const { _resetGuard } = await import('@/lib/vdi/broker/guard')
 const { _resetRateLimits } = await import('@/lib/vdi/broker/rateLimit')
 const { _resetPreviewBudget } = await import('@/lib/vdi/broker/previewBudget')
@@ -120,6 +125,8 @@ beforeEach(async () => {
   m.capture.mockReset()
   m.setStatus.mockReset().mockImplementation((_c, _t, vmid, status) => { const g = guests.get(Number(vmid)); if (g) guests.set(Number(vmid), { ...g, status }) })
   m.fresh.mockReset().mockReturnValue(false)
+  infrastructureHosts.mockReset().mockResolvedValue(['10.42.0.101'])
+  _resetInfrastructure()
   _resetGuard()
   _resetPreviewBudget()
   _resetRateLimits()
@@ -352,7 +359,7 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
   describe('ssh', () => {
     const agent = (...ips: string[]) => ({ result: [{ name: 'eth0', 'ip-addresses': ips.map(ip => ({ 'ip-address': ip, 'ip-address-type': 'ipv4' })) }] })
     beforeEach(async () => {
-      await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols: ['novnc', 'ssh'], sshPort: 2222 } })
+      await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols: ['novnc', 'ssh'], sshPort: 2222, desktopNetworks: ['10.0.20.0/24'] } })
       await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
       running()
       m.pveFetch.mockResolvedValue(agent('10.0.20.31'))
@@ -489,6 +496,112 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
       expect(await prismaTest.vdiSession.findUnique({ where: { id: first } })).toMatchObject({ closeReason: 'replaced' })
       expect(m.closeStreams).toHaveBeenCalledWith(first, 'replaced')
       expect((await openSessions()).map(s => s.id)).toEqual([second])
+    })
+
+    describe('the networks of the pool', () => {
+      const networks = (desktopNetworks: string[], id = 'p1') => prismaTest.vdiPool.update({ where: { id }, data: { desktopNetworks } })
+      const expectRefused = async (res: Response, addresses: string[], nets: string[], over: { poolId?: string; desktopId?: string } = {}) => {
+        expect(res.status).toBe(409)
+        expect(await res.json()).toEqual({ error: 'address_not_in_pool_networks' })
+        const rows = await auditRows('vdi.desktop.address_refused')
+        expect(rows).toHaveLength(1)
+        const desktopId = over.desktopId ?? 'd1'
+        expect(rows[0]).toMatchObject({ status: 'warning', resourceType: 'vdi_desktop', resourceId: desktopId })
+        const { vdiUserId: _u, portalId: _p, realmId: _r, ...details } = rows[0].details as Record<string, unknown>
+        expect(details).toEqual({ desktopId, poolId: over.poolId ?? 'p1', addresses, networks: nets })
+        return rows[0]
+      }
+
+      it('a pool without networks: 409 pool_networks_missing before anything is assigned, started or taken over', async () => {
+        await networks([])
+        await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { state: 'ready', assignedVdiUserId: null } })
+        guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
+        const open = await prismaTest.vdiSession.create({ data: { id: 'open-1', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: 'novnc' } })
+        const res = await go({ protocol: 'ssh', start: true })
+        expect(res.status).toBe(409)
+        expect(await res.json()).toEqual({ error: 'pool_networks_missing' })
+        expect(await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } })).toMatchObject({ state: 'ready', assignedVdiUserId: null })
+        expect(m.pveFetch).not.toHaveBeenCalled()
+        expect((await prismaTest.vdiSession.findMany()).map(s => [s.id, s.endedAt])).toEqual([[open.id, null]])
+        expect(m.closeStreams).not.toHaveBeenCalled()
+        expect(await prismaTest.auditLog.count()).toBe(0)
+      })
+
+      it('noVNC on a pool without networks opens as before', async () => {
+        await networks([])
+        expect((await go({ protocol: 'novnc', start: true })).status).toBe(200)
+        expect(infrastructureHosts).not.toHaveBeenCalled()
+      })
+
+      it('hands the reported address that is inside the networks, not the first one', async () => {
+        await networks(['10.42.0.224/27'])
+        m.pveFetch.mockResolvedValue(agent('192.168.1.5', '10.42.0.230'))
+        const res = await go({ protocol: 'ssh', start: true })
+        expect(res.status).toBe(200)
+        expect((await res.json()).data.host).toBe('10.42.0.230')
+        expect(await auditRows('vdi.desktop.address_refused')).toHaveLength(0)
+      })
+
+      it('an address outside, on a running desktop: 409, audited as a warning, and the other open session is not ended', async () => {
+        const first = (await (await go({ protocol: 'novnc', start: true })).json()).data.vdiSessionId
+        m.pveFetch.mockResolvedValue(agent('192.168.1.5', '127.0.0.1'))
+        const res = await go({ protocol: 'ssh', start: true })
+        expectActor(await expectRefused(res, ['192.168.1.5'], ['10.0.20.0/24']))
+        expect(m.closeStreams).not.toHaveBeenCalled()
+        expect((await openSessions()).map(s => s.id)).toEqual([first])
+        expect(await prismaTest.vdiSession.findFirstOrThrow({ where: { protocol: 'ssh' } })).toMatchObject({ closeReason: 'unreachable', endedAt: expect.any(Date) })
+      })
+
+      it('an address outside, on a desktop just started: 409 after the wait and the session ended unreachable', async () => {
+        let clock = 0
+        const now = vi.spyOn(addressModule._impl, 'now').mockImplementation(() => clock)
+        const sleep = vi.spyOn(addressModule._impl, 'sleep').mockImplementation(async (ms: number) => { clock += ms })
+        guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
+        m.pveFetch.mockImplementation(async (_c: any, path: string) => (path.endsWith('/agent/network-get-interfaces') ? agent('192.168.1.5') : 'UPID:pve1:start'))
+        const res = await go({ protocol: 'ssh', start: true })
+        expect(clock).toBe(24_000)
+        now.mockRestore()
+        sleep.mockRestore()
+        await expectRefused(res, ['192.168.1.5'], ['10.0.20.0/24'])
+        expect(await openSessions()).toHaveLength(0)
+        expect(await prismaTest.vdiSession.findFirstOrThrow({ where: { desktopId: 'd1' } })).toMatchObject({ closeReason: 'unreachable' })
+      })
+
+      it('refuses the address of a node in its IPv4-mapped form, inside the networks', async () => {
+        await networks(['10.42.0.0/24'])
+        m.pveFetch.mockResolvedValue(agent('::ffff:10.42.0.101'))
+        await expectRefused(await go({ protocol: 'ssh', start: true }), ['10.42.0.101'], ['10.42.0.0/24'])
+      })
+
+      it('refuses when the addresses of the infrastructure cannot be read', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+        infrastructureHosts.mockRejectedValue(new Error('db down'))
+        await expectRefused(await go({ protocol: 'ssh', start: true }), ['10.0.20.31'], ['10.0.20.0/24'])
+        log.mockRestore()
+      })
+
+      it('a client leaving before its address could be checked: the session ended closed, no refusal audited', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const ctl = new AbortController()
+        infrastructureHosts.mockImplementation(() => { ctl.abort(); return new Promise(() => {}) })
+        const res = await go({ protocol: 'ssh', start: true }, { signal: ctl.signal })
+        expect(await res.json()).toEqual({ error: 'desktop_unavailable' })
+        expect(await prismaTest.vdiSession.findFirstOrThrow({ where: { desktopId: 'd1' } })).toMatchObject({ closeReason: 'closed' })
+        expect(await auditRows('vdi.desktop.address_refused')).toHaveLength(0)
+        log.mockRestore()
+      })
+
+      it.each([['a vDC pool', 'vdc-msp'], ["a pool on the tenant's own cluster", null]])('refuses the address of a provider node on %s, without saying why', async (_name, vdcId) => {
+        await pool({ id: 'p2', tenantId: 'msp', name: 'msp-pool', vdcId, templateVmid: 28700, protocols: ['ssh'], desktopNetworks: ['10.42.0.0/24'] })
+        await prismaTest.vdiEntitlement.create({ data: { id: 'e2', poolId: 'p2', vdiUserId: 'mspuser' } })
+        await desktop('d2', 28602, 'assigned', { poolId: 'p2', assignedVdiUserId: 'mspuser' })
+        guests.set(28602, { node: 'pve1', status: 'running', template: false })
+        m.pveFetch.mockResolvedValue(agent('10.42.0.101'))
+        const res = await go({ protocol: 'ssh', start: true }, { params: { poolId: 'p2' }, usr: { realm: 'r-msp', sub: 'mspuser' } })
+        const row = await expectRefused(res, ['10.42.0.101'], ['10.42.0.0/24'], { poolId: 'p2', desktopId: 'd2' })
+        expect(row.tenantId).toBe('msp')
+        expect(row.errorMessage).toBeNull()
+      })
     })
   })
 

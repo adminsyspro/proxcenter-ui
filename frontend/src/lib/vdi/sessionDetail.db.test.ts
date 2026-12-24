@@ -82,8 +82,9 @@ describe('loadSessionDetail', () => {
     await row('b2', 'vdi.session.end', '2026-12-01T10:00:12Z', { vdiUserId: 'alice' })
     await row('b3', 'vdi.session.end', '2026-12-01T10:00:12Z', { vdiUserId: 'bob' })
     await row('b4', 'vdi.session.end', '2026-12-01T11:00:00Z', { vdiUserId: 'alice' })
+    await row('b5', 'vdi.desktop.address_refused', '2026-12-01T10:00:13Z', { vdiUserId: 'alice' })
     const d = await loadSessionDetail(DEFAULT, 's1')
-    expect(d!.timeline.map(e => e.at)).toHaveLength(2)
+    expect(d!.timeline.map(e => e.label)).toEqual(['Session opened', 'Session ended', 'Desktop address refused'])
   })
 
   it('keeps the timeline to the tenant and to 50 rows', async () => {

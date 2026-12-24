@@ -123,4 +123,11 @@ describe('broker-v1.schema.json', () => {
       expect(ours, def).toEqual(theirs)
     }
   })
+
+  it.skipIf(!fs.existsSync(CONTRACT))('answers network and realm refusals the portal contract names', () => {
+    const known = JSON.parse(fs.readFileSync(CONTRACT, 'utf8')).$defs.ErrorCode.description
+    for (const code of ['pool_networks_missing', 'address_not_in_pool_networks', 'realm_not_served', 'portal_sources_missing']) {
+      expect(known).toMatch(new RegExp(`\\b${code}\\b`))
+    }
+  })
 })

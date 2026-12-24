@@ -483,6 +483,53 @@ describe('SSH host key read before the first user', () => {
       }
     })
 
+    const several = async (f: Fakes, n: number) => {
+      for (let i = 1; i <= n; i++) {
+        f.guests.set(28600 + i, { node: 'pve1', status: 'stopped', template: false, name: `vdi-sales-${i}` })
+        await desktop(`d${i}`, 28600 + i, 'ready')
+      }
+    }
+    const count = (state: string) => prisma().count({ where: { state } })
+
+    it('goes with only as many others as there are free slots: the rest stay available', async () => {
+      await sshPool({ maxConcurrentPerNode: 2, minSize: 6, maxSize: 10 })
+      const f = setup()
+      await several(f, 5)
+      // One of the two slots of pve1 is taken by a desktop still waiting for its boot.
+      await inStep(f, 'd6', 28606, 'boot')
+      f.guests.set(28607, { node: 'pve2', status: 'stopped', template: false, name: 'vdi-sales-7' })
+      await desktop('d7', 28607, 'ready')
+      await runVdiPass(f.deps)
+      expect((await prisma().findMany({ where: { state: 'provisioning' }, orderBy: { id: 'asc' } })).map(d => d.id)).toEqual(['d1', 'd6', 'd7'])
+      // Every one of them gets there, a few at a time.
+      let least = await count('ready')
+      for (let i = 0; i < 20; i++) { await runVdiPass(f.deps); least = Math.min(least, await count('ready')) }
+      expect(least).toBeGreaterThanOrEqual(4)
+      expect(await prisma().count({ where: { state: 'ready', sshHostKey: { not: null } } })).toBe(7)
+    })
+
+    it('loses no more than the slots to a template that gives no key', async () => {
+      await sshPool({ maxConcurrentPerNode: 2, minSize: 5 })
+      const f = setup({ readHostKey: vi.fn(async () => ({ status: 'failed' as const, code: 'host_key_no_cloud_init' })) })
+      await several(f, 5)
+      for (let i = 0; i < 6; i++) await runVdiPass(f.deps)
+      expect(await count('error')).toBe(2)
+      expect(await count('ready')).toBe(3)
+      expect(f.deps.cloneDesktop).not.toHaveBeenCalled()
+    })
+
+    it('stays ready in a paused pool, or in one with a host key error', async () => {
+      await sshPool({ enabled: false })
+      const f = setup()
+      await several(f, 2)
+      await runVdiPass(f.deps)
+      expect(await count('ready')).toBe(2)
+      await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { enabled: true } })
+      await desktop('e1', 28609, 'error', { error: 'host_key_missing' })
+      await runVdiPass(f.deps)
+      expect(await count('ready')).toBe(2)
+    })
+
     it('belongs to the user who takes it at that moment', async () => {
       await sshPool()
       const f = setup()
@@ -677,15 +724,18 @@ describe('SSH host key read before the first user', () => {
       expect(await row('d1')).toMatchObject({ state: 'error', error: 'host_key_missing' })
     })
 
-    it('asks again for a shutdown PVE refused, and gives up after 5 minutes', async () => {
+    it('asks again for a shutdown PVE refused, and gives up after 15 minutes', async () => {
       await sshPool()
       const f = setup({ shutdownDesktop: vi.fn(async () => { throw new Error('busy') }) })
       await inStep(f, 'd1', 28601, 'read')
       await runVdiPass(f.deps)
       expect(await row('d1')).toMatchObject({ state: 'provisioning', hostKeyStep: 'read', sshHostKey: 'SHA256:key-28601' })
-      clock.t = at(5 * MIN)
+      clock.t = at(15 * MIN - 1)
       await runVdiPass(f.deps)
-      expect(f.deps.shutdownDesktop).toHaveBeenCalledTimes(2)
+      expect(await row('d1')).toMatchObject({ state: 'provisioning', hostKeyStep: 'read' })
+      clock.t = at(15 * MIN)
+      await runVdiPass(f.deps)
+      expect(f.deps.shutdownDesktop).toHaveBeenCalledTimes(3)
       expect(await row('d1')).toMatchObject({ state: 'error', error: 'host_key_stop_timeout' })
       expect(f.guests.get(28601)?.status).toBe('stopped')
     })
@@ -718,6 +768,20 @@ describe('SSH host key read before the first user', () => {
       await inStep(f, 'd2', 28602, 'boot')
       await runVdiPass(f.deps)
       expect(f.deps.startDesktop).not.toHaveBeenCalled()
+    })
+
+    it('leaves the VM to the destroy: neither shut down nor forced off once the desktop is deleted', async () => {
+      await sshPool()
+      // Deleted while Proxmox is asked where the VMs are, right before the writes.
+      const f = setup({ guestOnPve: vi.fn(async (_p, vmid: number) => { await deleted(); return { node: 'pve1', name: `vdi-sales-${vmid - 28600}` } }) })
+      await inStep(f, 'd1', 28601, 'read', { sshHostKey: 'SHA256:y' })
+      await inStep(f, 'd2', 28602, 'boot', { attempts: 3 })
+      f.guests.delete(28601); f.guests.delete(28602)
+      await runVdiPass(f.deps)
+      expect(f.deps.guestOnPve).toHaveBeenCalledTimes(2)
+      expect(f.deps.shutdownDesktop).not.toHaveBeenCalled()
+      expect(f.deps.stopDesktop).not.toHaveBeenCalled()
+      expect((await prisma().findMany()).map(d => [d.state, d.error])).toEqual([['deleting', null], ['deleting', null]])
     })
   })
 
@@ -808,6 +872,121 @@ describe('SSH host key read before the first user', () => {
     await runVdiPass(f.deps); await runVdiPass(f.deps)
     expect(await row('d1')).toMatchObject({ state: 'ready', sshHostKey: 'SHA256:key-28601' })
     expect(f.guests.get(28601)?.status).toBe('stopped')
+  })
+
+  describe('after a first host key error', () => {
+    const steps = async () => Object.fromEntries((await prisma().findMany({ orderBy: { id: 'asc' } })).map(d => [d.id, d.error ?? d.hostKeyStep ?? d.state]))
+
+    it('starts nothing more, finishes what runs, and goes on once the desktop is rebuilt', async () => {
+      await sshPool({ maxConcurrentPerNode: 3, minSize: 5 })
+      // The failure of d1 is found in the same pass that would have started d4 and d5.
+      const f = setup({ readHostKey: vi.fn(async (_p, d) => (d.vmid === 28601 ? { status: 'failed' as const, code: 'host_key_missing' } : { status: 'ok' as const, fingerprint: `SHA256:key-${d.vmid}` })) })
+      await inStep(f, 'd1', 28601, 'read')
+      await inStep(f, 'd2', 28602, 'read')
+      await inStep(f, 'd3', 28603, 'stop', { sshHostKey: 'SHA256:x' }, 'stopped')
+      await inStep(f, 'd4', 28604, 'boot')
+      await inStep(f, 'd5', 28605, 'boot')
+      for (let i = 0; i < 4; i++) await runVdiPass(f.deps)
+      expect(await steps()).toEqual({ d1: 'host_key_missing', d2: 'ready', d3: 'ready', d4: 'boot', d5: 'boot' })
+      expect(f.deps.startDesktop).not.toHaveBeenCalled()
+      await prisma().updateMany({ where: { id: 'd1' }, data: { state: 'deleting' } })
+      await runVdiPass(f.deps)
+      expect(await steps()).toMatchObject({ d4: 'read', d5: 'read' })
+    })
+
+    it('starts nothing more when it is the starts that fail', async () => {
+      await sshPool({ maxConcurrentPerNode: 1 })
+      const f = setup({ startDesktop: vi.fn(async () => { throw new Error('no space left') }) })
+      for (const n of [1, 2, 3, 4]) await inStep(f, `d${n}`, 28600 + n, 'boot')
+      for (let i = 0; i < 8; i++) await runVdiPass(f.deps)
+      expect(await steps()).toEqual({ d1: 'host_key_boot_failed', d2: 'boot', d3: 'boot', d4: 'boot' })
+      expect(f.deps.startDesktop).toHaveBeenCalledTimes(3)
+    })
+
+    it('does not hold back a pool that no longer offers SSH', async () => {
+      await seed({ minSize: 2, spareCount: 0, lastError: 'host_key_missing' })
+      const f = setup()
+      await desktop('d1', 28601, 'error', { error: 'host_key_missing' })
+      expect((await runVdiPass(f.deps)).cloned).toBe(2)
+      expect(await lastError()).toBeNull()
+    })
+  })
+
+  it('starts nothing in a paused pool, and finishes what runs', async () => {
+    await sshPool({ enabled: false, maxConcurrentPerNode: 4 })
+    const f = setup()
+    await inStep(f, 'd1', 28601, 'boot')
+    await inStep(f, 'd2', 28602, 'read')
+    await inStep(f, 'd3', 28603, 'stop', { sshHostKey: 'SHA256:x' }, 'stopped')
+    await runVdiPass(f.deps); await runVdiPass(f.deps)
+    expect(await row('d1')).toMatchObject({ state: 'provisioning', hostKeyStep: 'boot' })
+    for (const id of ['d2', 'd3']) expect(await row(id)).toMatchObject({ state: 'ready', sshHostKey: expect.any(String) })
+    expect(f.deps.startDesktop).not.toHaveBeenCalled()
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { enabled: true } })
+    await runVdiPass(f.deps)
+    expect(await row('d1')).toMatchObject({ hostKeyStep: 'read' })
+  })
+
+  describe('a question that got no answer', () => {
+    const down = () => vi.fn(async () => { throw new Error('connect ECONNREFUSED') })
+    const cases: [string, string, string, Record<string, unknown>, Partial<Deps>, boolean][] = [
+      ['the key', 'read', 'host_key_timeout', {}, { readHostKey: down() }, true],
+      ['the status', 'stop', 'host_key_stop_timeout', { sshHostKey: 'SHA256:x' }, { desktopStopped: down() }, true],
+      ['where the VM is', 'read', 'host_key_timeout', {}, { guestOnPve: down() }, false],
+      ['where the VM is, before the shutdown', 'read', 'host_key_stop_timeout', { sshHostKey: 'SHA256:x' }, { guestOnPve: down() }, false],
+    ]
+
+    it.each(cases)('about %s fails nothing at 5 minutes, only at 15', async (_what, step, code, extra, over, cached) => {
+      await sshPool()
+      const f = setup(over)
+      await inStep(f, 'd1', 28601, step, extra)
+      if (!cached) f.guests.delete(28601)
+      for (const t of [5 * MIN, 15 * MIN - 1]) {
+        clock.t = at(t)
+        await runVdiPass(f.deps)
+        expect(await row('d1')).toMatchObject({ state: 'provisioning', hostKeyStep: step, error: null })
+      }
+      clock.t = at(15 * MIN)
+      await runVdiPass(f.deps)
+      expect(await row('d1')).toMatchObject({ state: 'error', error: code, hostKeyStep: null })
+    })
+
+    it('does not count as a failed start', async () => {
+      await sshPool()
+      const f = setup({ guestOnPve: down() })
+      await inStep(f, 'd1', 28601, 'boot')
+      f.guests.delete(28601)
+      for (let i = 0; i < 4; i++) await runVdiPass(f.deps)
+      expect(await row('d1')).toMatchObject({ state: 'provisioning', hostKeyStep: 'boot', attempts: 0 })
+      expect(f.deps.startDesktop).not.toHaveBeenCalled()
+    })
+
+    it('because the inventory cannot be read ends at 15 minutes too', async () => {
+      await sshPool()
+      const f = setup()
+      await inStep(f, 'd1', 28601, 'read')
+      await inStep(f, 'd2', 28602, 'stop', { sshHostKey: 'SHA256:x' })
+      await inStep(f, 'd3', 28603, 'read', { sshHostKey: 'SHA256:y' })
+      await inStep(f, 'd4', 28604, 'boot')
+      f.deps.readGuests = vi.fn(async () => null)
+      clock.t = at(15 * MIN)
+      await runVdiPass(f.deps)
+      expect(f.deps.readHostKey).not.toHaveBeenCalled()
+      expect((await prisma().findMany({ orderBy: { id: 'asc' } })).map(d => d.error ?? d.hostKeyStep)).toEqual(['host_key_timeout', 'host_key_stop_timeout', 'host_key_stop_timeout', 'boot'])
+      // Proxmox itself could still say where they are.
+      for (const v of [28601, 28602, 28603]) expect(f.guests.get(v)?.status).toBe('stopped')
+    })
+  })
+
+  it('counts the 5 minutes from when the start is recorded, once the whole queue has ended', async () => {
+    await sshPool({ minSize: 2, maxConcurrentPerNode: 1 })
+    const f = setup()
+    const clone = f.deps.cloneDesktop
+    f.deps.cloneDesktop = vi.fn(async (...a: Parameters<typeof clone>) => { clock.t = at(6 * MIN); await clone(...a) })
+    await inStep(f, 'd1', 28601, 'boot')
+    await runVdiPass(f.deps)
+    expect(f.deps.cloneDesktop).toHaveBeenCalledTimes(1)
+    expect(await row('d1')).toMatchObject({ hostKeyStep: 'read', hostKeyStepAt: at(6 * MIN) })
   })
 
   it('touches no step while the inventory cannot be read', async () => {

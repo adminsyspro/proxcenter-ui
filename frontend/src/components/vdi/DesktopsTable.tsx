@@ -68,6 +68,9 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction }: Props) {
     </Tooltip>
   )
 
+  // It may wait long for its first boot: the admin can already give it up.
+  const waitsForBoot = (d: VdiDesktopRow) => d.state === 'provisioning' && d.hostKeyStep === 'boot'
+
   const stateText = (d: VdiDesktopRow) => {
     if (d.state === 'error' && d.error) return vdiErrorText(t as any, d.error)
     if (d.state === 'provisioning' && d.hostKeyStep) return t('desktops.hostKeyReading')
@@ -151,8 +154,8 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction }: Props) {
               <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
                 {d.state === 'ready' && action('assign', 'ri-user-add-line', () => { setAssignee(vdiUsers[0]?.id ?? ''); setAssign(d) })}
                 {d.state === 'assigned' && action('unassign', 'ri-user-unfollow-line', () => setFree(d))}
-                {d.state === 'error' && action('retry', 'ri-refresh-line', () => onAction(d, 'retry'))}
-                {d.state !== 'provisioning' && d.state !== 'deleting' && action('delete', 'ri-delete-bin-line', () => setRemove(d))}
+                {(d.state === 'error' || waitsForBoot(d)) && action('retry', 'ri-refresh-line', () => onAction(d, 'retry'))}
+                {((d.state !== 'provisioning' && d.state !== 'deleting') || waitsForBoot(d)) && action('delete', 'ri-delete-bin-line', () => setRemove(d))}
               </TableCell>
             </TableRow>
           ))}

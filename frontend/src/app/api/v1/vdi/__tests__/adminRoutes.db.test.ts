@@ -460,6 +460,25 @@ describe('desktops', () => {
     }
   })
 
+  it('deletes or rebuilds a desktop that waits for its first boot, not one whose key is being read', async () => {
+    await pool()
+    const state = async (id: string) => (await prismaTest.vdiDesktop.findUnique({ where: { id } }))?.state
+    let vmid = 28620
+    for (const action of ['delete', 'retry'] as const) {
+      await desktop(`${action}-boot`, vmid++, 'provisioning', { hostKeyStep: 'boot' })
+      expect((await act({ action, desktopId: `${action}-boot` })).status).toBe(200)
+      expect(await state(`${action}-boot`)).toBe('deleting')
+      for (const hostKeyStep of ['read', 'stop', null]) {
+        const id = `${action}-${hostKeyStep}`
+        await desktop(id, vmid++, 'provisioning', { hostKeyStep })
+        const res = await act({ action, desktopId: id })
+        expect(res.status, id).toBe(409)
+        expect(await res.json()).toMatchObject({ error: 'provisioning' })
+        expect(await state(id)).toBe('provisioning')
+      }
+    }
+  })
+
   it('answers 404 for a desktop of another pool', async () => {
     await pool()
     expect((await act({ action: 'delete', desktopId: 'nope' })).status).toBe(404)

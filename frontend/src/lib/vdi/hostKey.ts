@@ -23,6 +23,9 @@ const CLOUD_INIT_TIMEOUT_MS = 10_000
 const NO_SUCH_FILE = /no such file/i
 const NO_SUCH_PROGRAM = /failed to execute child process|no such file/i
 
+/** The guest, or PVE on its behalf, answered that nothing can be asked of it yet. Any other failure is a question that never reached it. */
+const AGENT_SILENT = /guest agent is not running|no qemu guest agent|qga command '[\w-]+' failed - got timeout|guest command timed out|VM \d+ (is )?not running|has been disabled/i
+
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /**
@@ -48,15 +51,18 @@ export function fingerprintOf(publicKeyLine: string): string | null {
 }
 
 /**
- * One look at a desktop that is booting; never waits for it. `pending` covers
- * everything a later look may change: no agent yet, cloud-init still working.
+ * One look at a desktop that is booting; never waits for it. `pending` is an
+ * answer a later look may change: no agent yet, cloud-init still working.
+ * Throws when there was no answer at all (Proxmox out of reach, a refusal).
  */
 export async function readHostKey(target: AgentTarget, signal: AbortSignal): Promise<HostKeyRead> {
   let out: string
   try {
     out = (await agentExec(target, ["cloud-init", "status"], undefined, signal, CLOUD_INIT_TIMEOUT_MS)).out
   } catch (e) {
-    return NO_SUCH_PROGRAM.test(text(e)) ? failed("host_key_no_cloud_init") : PENDING
+    if (NO_SUCH_PROGRAM.test(text(e))) return failed("host_key_no_cloud_init")
+    if (AGENT_SILENT.test(text(e))) return PENDING
+    throw e
   }
   // The printed status, not the exit code: recent versions exit 2 on a
   // recoverable error, with cloud-init done all the same.
@@ -72,7 +78,8 @@ export async function readHostKey(target: AgentTarget, signal: AbortSignal): Pro
       content = String((await pveFetch<{ content?: string } | null>(target.conn, path, { signal }))?.content ?? "")
     } catch (e) {
       if (NO_SUCH_FILE.test(text(e))) continue
-      return PENDING
+      if (AGENT_SILENT.test(text(e))) return PENDING
+      throw e
     }
     // The first file present is the key SSH offers first: when it holds none,
     // pinning the next one would lock every user out.

@@ -198,6 +198,13 @@ describe('the steps that read the host key', () => {
     expect(m.pveFetch.mock.calls[0][1]).toBe('/nodes/pve2/qemu/28610/status/current')
     expect(m.setCachedGuestStatus).toHaveBeenCalledWith('c1', 'qemu', 28610, 'stopped')
   })
+
+  it('does not take an answer without a status for a running VM', async () => {
+    for (const odd of [null, {}, '']) {
+      m.pveFetch.mockResolvedValue(odd)
+      await expect(defaultVdiDeps('h').desktopStopped(pool, d)).rejects.toThrow('vm_status_unreadable')
+    }
+  })
 })
 
 describe('guestOnPve', () => {

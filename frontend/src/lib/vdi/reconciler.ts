@@ -93,13 +93,13 @@ export interface VdiReconcilerDeps {
   guestOnPve: (pool: VdiPool, vmid: number) => Promise<{ node: string; name: string } | null>
   /** Power the VM on, resolved once the PVE task ended (one already running is fine); never waits for the guest. */
   startDesktop: (pool: VdiPool, desktop: DesktopVm) => Promise<void>
-  /** One look at the SSH host key through the guest agent. */
+  /** One look at the SSH host key through the guest agent; throws when nothing could be asked. */
   readHostKey: (pool: VdiPool, desktop: DesktopVm) => Promise<HostKeyRead>
   /** Ask for a clean shutdown, forced after 120 s, without waiting for it. */
   shutdownDesktop: (pool: VdiPool, desktop: DesktopVm) => Promise<void>
   /** Force the VM off (one already off is fine). */
   stopDesktop: (pool: VdiPool, desktop: DesktopVm) => Promise<void>
-  /** Is the VM off, asked to Proxmox itself. */
+  /** Is the VM off, asked to Proxmox itself; throws when it does not say. */
   desktopStopped: (pool: VdiPool, desktop: DesktopVm) => Promise<boolean>
   audit: (entry: AuditLogEntry) => Promise<unknown>
   now: () => Date
@@ -365,14 +365,14 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
     if (guests && guests.has(pool.templateVmid)) await judgeDesktops(pass, pool, guests)
   }
   const guestsOf = (pool: PoolRow) => guestsByConnection.get(pool.connectionId) ?? null
-  await readHostKeySteps(pass, pools.flatMap(pool => { const guests = guestsOf(pool); return guests ? [{ pool, guests }] : [] }))
+  await readHostKeySteps(pass, pools.map(pool => ({ pool, guests: guestsOf(pool) })))
 
   for (const pool of pools) {
     const guests = guestsOf(pool)
     // Destroying is safe on any real map: only a VM that still carries the
     // desktop's name is destroyed, anything else just loses its row.
     if (guests && guests.size > 0) scheduleDestroys(pass, pool, guests)
-    if (guests) scheduleHostKeySteps(pass, pool, guests)
+    scheduleHostKeySteps(pass, pool, guests)
     // A template that gives no usable key would fill the pool with desktops in error.
     const blocked = hostKeyBlock(pass, pool)
     if (blocked) {

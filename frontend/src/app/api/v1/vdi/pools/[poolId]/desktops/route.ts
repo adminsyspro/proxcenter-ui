@@ -1,6 +1,7 @@
 // Desktops of a VDI pool (roadmap#285): list them with their power state
 // (read from the inventory cache, never per VM), assign one or free it (which resets it), retry
-// one in error, delete one. Retry and delete go through the reconciler.
+// one in error, delete one. Retry and delete go through the reconciler, and
+// also take a desktop that still waits for its first boot (hostKeySteps.ts).
 import { NextResponse } from "next/server"
 import { z } from "zod"
 
@@ -23,6 +24,9 @@ const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("retry"), desktopId: z.string().min(1) }),
   z.object({ action: z.literal("delete"), desktopId: z.string().min(1) }),
 ])
+
+/** Cloned, its VM not started yet: nothing is under way that a deletion would cut short. */
+const WAITS_FOR_BOOT = { state: "provisioning", hostKeyStep: "boot" }
 
 export async function GET(_req: Request, ctx: Ctx) {
   const access = await requireVdiManage()
@@ -76,12 +80,12 @@ async function handlePost(req: Request, ctx: Ctx) {
     // The VM kept the previous user's files: the reconciler destroys it and clones a fresh one.
     await journal("vdi.desktop.unassign", { vdiUserId: desktop.assignedVdiUserId, reset: true })
   } else if (body.action === "retry") {
-    const { count } = await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, state: "error" }, data: { state: "deleting" } })
-    if (count !== 1) return vdiCode("not_in_error", 409)
+    const { count } = await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, OR: [{ state: "error" }, WAITS_FOR_BOOT] }, data: { state: "deleting" } })
+    if (count !== 1) return vdiCode(desktop.state === "provisioning" ? "provisioning" : "not_in_error", 409)
     await journal("vdi.desktop.retry", { error: desktop.error })
   } else {
-    if (desktop.state === "provisioning") return vdiCode("provisioning", 409)
-    await prisma.vdiDesktop.update({ where: { id: desktop.id }, data: { state: "deleting" } })
+    const { count } = await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, OR: [{ state: { not: "provisioning" } }, WAITS_FOR_BOOT] }, data: { state: "deleting" } })
+    if (count !== 1) return vdiCode("provisioning", 409)
     await journal("vdi.desktop.delete", { vdiUserId: desktop.assignedVdiUserId })
   }
 

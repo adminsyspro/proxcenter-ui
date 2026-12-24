@@ -792,6 +792,17 @@ describe('DesktopsTable', () => {
     expect(screen.getByTestId('vdi-desktop-d9-state').textContent).toBe('Deleting')
   })
 
+  it('offers to rebuild or delete a desktop that waits for its first boot, not one whose key is being read', () => {
+    const onAction = vi.fn()
+    const row = (id: string, hostKeyStep: string | null) => ({ ...desktops[0], id, state: 'provisioning', hostKeyStep })
+    renderWithProviders(<DesktopsTable desktops={[row('b', 'boot'), row('r', 'read'), row('s', 'stop'), row('n', null)]} vdiUsers={OPTIONS.vdiUsers} onAction={onAction} />)
+    const boot = within(screen.getByTestId('vdi-desktop-b'))
+    expect(boot.getByRole('button', { name: 'Delete' })).toBeTruthy()
+    fireEvent.click(boot.getByRole('button', { name: 'Rebuild' }))
+    expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }), 'retry')
+    for (const id of ['r', 's', 'n']) expect(within(screen.getByTestId(`vdi-desktop-${id}`)).queryAllByRole('button')).toEqual([])
+  })
+
   it('names each host key error, readable in full on the row', () => {
     for (const code of ['boot_failed', 'timeout', 'cloud_init', 'no_cloud_init', 'missing', 'shared', 'stop_timeout']) {
       renderWithProviders(<DesktopsTable desktops={[{ ...desktops[1], error: `host_key_${code}` }]} vdiUsers={OPTIONS.vdiUsers} onAction={vi.fn()} />)

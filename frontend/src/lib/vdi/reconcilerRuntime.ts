@@ -210,7 +210,8 @@ async function stopDesktop(pool: VdiPool, desktop: DesktopVm): Promise<void> {
 async function desktopStopped(pool: VdiPool, desktop: DesktopVm): Promise<boolean> {
   return onDesktop(pool, desktop, async (conn, base) => {
     const current = await pveFetch<{ status?: string } | null>(conn, `${base}/status/current`, { signal: AbortSignal.timeout(HOST_KEY_READ_CUT_MS) })
-    if (current?.status !== "stopped") return false
+    if (typeof current?.status !== "string") throw new Error("vm_status_unreadable")
+    if (current.status !== "stopped") return false
     // The desktop is handed out next: a cached "running" would keep a connection from starting it.
     setCachedGuestStatus(pool.connectionId, "qemu", desktop.vmid, "stopped")
     return true

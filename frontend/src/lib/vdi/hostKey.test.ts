@@ -117,9 +117,18 @@ describe('readHostKey', () => {
   })
 
   it('waits while the agent does not answer', async () => {
-    for (const msg of ['QEMU guest agent is not running', "VM 28601 qga command 'guest-exec' failed - got timeout", 'VM 28601 is not running', 'connect ECONNREFUSED']) {
-      guest(new Error(msg))
+    for (const msg of ['QEMU guest agent is not running', 'No QEMU guest agent configured', "VM 28601 qga command 'guest-exec' failed - got timeout", 'VM 28601 is not running', 'Agent error: Command guest-exec has been disabled']) {
+      guest(new Error(`PVE 500 /nodes/pve1/qemu/28601/agent/exec: ${msg}`))
       expect(await read(), msg).toEqual({ status: 'pending' })
+    }
+  })
+
+  it('throws when the question never reached the guest: that says nothing of it', async () => {
+    for (const msg of ['connect ECONNREFUSED', 'The operation was aborted due to timeout', 'PVE 595 /nodes/pve1/qemu/28601/agent/exec: No route to host', 'PVE 403 /nodes/pve1/qemu/28601/agent/exec: Permission check failed']) {
+      guest(new Error(msg))
+      await expect(read(), msg).rejects.toThrow(msg)
+      guest({ out: 'status: done' }, { [FILES[0]]: new Error(msg), [FILES[2]]: keyLine('ssh-rsa').line })
+      await expect(read(), msg).rejects.toThrow(msg)
     }
   })
 

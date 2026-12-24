@@ -15,7 +15,7 @@ const require = createRequire(import.meta.url)
 // ws ships no types and @types/ws is not a dependency: load it untyped.
 const { WebSocket } = require('ws')
 type WebSocket = any
-const { createBrokerListener, internalApi } = require('../../../../broker-listener.js')
+const { createBrokerListener, createLogMemory, internalApi } = require('../../../../broker-listener.js')
 const { BrokerConfigError } = require('../../../../broker/verify.js')
 
 const b64 = (b: Buffer | string) => Buffer.from(b).toString('base64url')
@@ -123,6 +123,16 @@ function openWs(port: number, path: string, authorization?: string) {
 const closed = (ws: WebSocket) => new Promise<number>((r) => ws.on('close', (code: number) => r(code)))
 const wsPath = (kind: string, id = 'c0ffee00-1234-4abc-8def-0123456789ab') => `/broker/v1/ws/${kind}/${id}`
 const until = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 20)) }
+
+describe('the memory of what was logged', () => {
+  it('says each key once per period, keeps a bounded number of them, and is silent when full', () => {
+    const first = createLogMemory(1_000, 3)
+    expect(['a', 'a', 'b', 'c', 'd'].map((k) => first(k, 0))).toEqual([true, false, true, true, false])
+    expect(first('a', 999)).toBe(false)
+    expect(['d', 'a', 'b'].map((k) => first(k, 1_000))).toEqual([true, true, true])
+    expect(first('c', 1_001)).toBe(false)
+  })
+})
 
 describe('broker listener, bind address', () => {
   it('binds the loopback when no host is given and VDI_BROKER_HOST is unset', async () => {
@@ -334,6 +344,41 @@ describe('broker listener, config', () => {
     t.setConfig(new Error('next is down'))
     await t.l.reload()
     expect((await signedGet(t.port(), '/broker/v1/status')).status).toBe(200)
+  })
+
+  describe('a portal calling from an address that is not declared', () => {
+    const cfg = () => baseCfg({ portals: ['portal-1', 'portal-2'].map(id => ({ id, publicKeyPem: pubPem(KP), allowedCidrs: ['10.0.0.0/8'] })) })
+    const line = (id: string) => `[broker] portal ${id}: refused from 127.0.0.1, not one of its declared sources (source_refused)`
+    const get = (port: number, kid = 'portal-1') => call(port, 'GET', '/broker/v1/status', { authorization: sign('GET', '/broker/v1/status', Buffer.alloc(0), {}, KP, kid) })
+
+    it('is logged with the address seen, over HTTP and on an upgrade, the answer staying the bare code', async () => {
+      const t = await boot({}, cfg())
+      expect(await get(t.port())).toMatchObject({ status: 401, json: { error: 'source_refused' } })
+      expect(t.log.warn.mock.calls).toEqual([[line('portal-1')]])
+      const path = wsPath('console')
+      expect(await openWs(t.port(), path, sign('GET', path, Buffer.alloc(0), {}, KP, 'portal-2'))).toMatchObject({ kind: 'refused', status: 401, json: { error: 'source_refused' } })
+      expect(t.log.warn.mock.calls).toEqual([[line('portal-1')], [line('portal-2')]])
+    })
+
+    it('is logged once per portal and address in 10 minutes', async () => {
+      let now = 1_000_000
+      const t = await boot({ rateNow: () => now }, cfg())
+      for (let i = 0; i < 3; i++) await get(t.port())
+      const path = wsPath('spice')
+      await openWs(t.port(), path, sign('GET', path))
+      now += 10 * 60_000 - 1
+      await get(t.port())
+      expect(t.log.warn).toHaveBeenCalledTimes(1)
+      now += 1
+      await get(t.port())
+      expect(t.log.warn).toHaveBeenCalledTimes(2)
+    })
+
+    it('says nothing of a portal nobody declared', async () => {
+      const t = await boot({}, cfg())
+      expect((await get(t.port(), 'nobody')).json).toEqual({ error: 'unknown_portal' })
+      expect(t.log.warn).not.toHaveBeenCalled()
+    })
   })
 
   it('refuses a portal without sources with 401, over HTTP and on an upgrade', async () => {

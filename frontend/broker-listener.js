@@ -23,7 +23,7 @@ const http = require('node:http')
 const net = require('node:net')
 const https = require('node:https')
 
-const { buildSourceMatcher, BrokerConfigError, createReplayCache, verifyBrokerRequest } = require('./broker/verify')
+const { buildSourceMatcher, BrokerConfigError, createReplayCache, normalizeIp, verifyBrokerRequest } = require('./broker/verify')
 
 const MAX_BODY = 64 * 1024
 const MAX_RESOLVE_BODY = 320 * 1024
@@ -33,6 +33,8 @@ const WS_OPENS_PER_MINUTE = 60
 const DEFAULT_WS_MAX_PAYLOAD = 1024 * 1024
 const DEFAULT_REFRESH_MS = 30_000
 const REPLAY_TTL_MS = 60_000
+const REFUSED_SOURCE_LOG_MS = 10 * 60_000
+const MAX_REFUSED_SOURCES = 1000
 
 const SEGMENT = /^[A-Za-z0-9._~-]+$/
 const WS_PATH = /^\/broker\/v1\/ws\/(console|spice)\/([A-Za-z0-9_-]{1,128})$/
@@ -72,6 +74,24 @@ function refuseUpgrade(socket, status, reason, body, headers = {}) {
     text,
   ]
   socket.end(lines.join('\r\n'))
+}
+
+/**
+ * Says whether `key` is to be logged at `now` (ms): once per period. At most
+ * `max` keys are remembered, and nothing new is logged while they all stand,
+ * so whoever makes up keys fills neither the memory nor the log.
+ */
+function createLogMemory(periodMs, max) {
+  const logged = new Map() // key -> when it was logged (ms), the oldest first
+  return (key, now) => {
+    for (const [k, at] of logged) {
+      if (now - at < periodMs) break
+      logged.delete(k)
+    }
+    if (logged.has(key) || logged.size >= max) return false
+    logged.set(key, now)
+    return true
+  }
 }
 
 function pemHash(pem) {
@@ -115,6 +135,7 @@ function createBrokerListener(deps) {
   let loading = Promise.resolve()
   const sockets = new Map() // portalId -> Set<{ ws, keyHash }>
   const opens = new Map() // `${portalId}\0${realm}\0${sub}` -> timestamps (ms)
+  const firstRefusal = createLogMemory(REFUSED_SOURCE_LOG_MS, MAX_REFUSED_SOURCES)
   let sourceless = new Set() // ids of the portals already logged as having no source
 
   // ---- config ---------------------------------------------------------------
@@ -253,10 +274,19 @@ function createBrokerListener(deps) {
     }
   }
 
+  /** The caller only hears a code: the address to declare is in the log. */
+  function logRefusedSource(portalId, remoteAddress) {
+    const ip = normalizeIp(remoteAddress)
+    if (!ip || !firstRefusal(`${portalId}\u0000${ip.addr}`, rateNow())) return
+    log.warn(`[broker] portal ${portalId}: refused from ${ip.addr}, not one of its declared sources (source_refused)`)
+  }
+
   /** verify() with the server-side fault mapped to a log line and null. */
   function verified(req, path, body) {
     try {
-      return verify(verifyInput(req, path, body))
+      const r = verify(verifyInput(req, path, body))
+      if (r.code === 'source_refused') logRefusedSource(r.portalId, req.socket.remoteAddress)
+      return r
     } catch (e) {
       if (e instanceof BrokerConfigError) log.error('[broker] verification fault:', e.message)
       else log.error('[broker] verification error:', e && e.message ? e.message : e)
@@ -517,4 +547,4 @@ if (require.main === module) {
   process.on('SIGTERM', quit)
 }
 
-module.exports = { createBrokerListener, internalApi, derivedInternalToken, cleanBrokerPath }
+module.exports = { createBrokerListener, createLogMemory, internalApi, derivedInternalToken, cleanBrokerPath }

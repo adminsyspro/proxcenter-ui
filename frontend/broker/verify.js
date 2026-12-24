@@ -212,7 +212,8 @@ function verify(input) {
   // A listener precompiles the sources at config load (matchesSource); the
   // plain list is compiled on the spot otherwise.
   const allowed = typeof portal.matchesSource === 'function' ? portal.matchesSource(input.remoteAddress) : inCidrs(input.remoteAddress, cidrs)
-  if (!allowed) return fail('source_refused')
+  // The id is named for the listener's log, not for the caller: nothing is proven yet.
+  if (!allowed) return { ...fail('source_refused'), portalId: header.kid }
 
   const sig = Buffer.from(s64, 'base64url')
   if (sig.length !== 64) return fail('bad_signature')
@@ -244,4 +245,4 @@ function verify(input) {
   return { ok: true, portalId: header.kid, claims }
 }
 
-module.exports = { buildSourceMatcher, BrokerConfigError, verifyBrokerRequest, createReplayCache, parseAuthorization }
+module.exports = { buildSourceMatcher, BrokerConfigError, verifyBrokerRequest, createReplayCache, normalizeIp, parseAuthorization }

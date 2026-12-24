@@ -25,7 +25,11 @@ const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("delete"), desktopId: z.string().min(1) }),
 ])
 
-/** Cloned, its VM not started yet: nothing is under way that a deletion would cut short. */
+/**
+ * Cloned, and as far as recorded not started yet. Its VM may be on all the same
+ * (a start in flight, or never recorded): the reconciler forces it off before
+ * it destroys it.
+ */
 const WAITS_FOR_BOOT = { state: "provisioning", hostKeyStep: "boot" }
 
 export async function GET(_req: Request, ctx: Ctx) {

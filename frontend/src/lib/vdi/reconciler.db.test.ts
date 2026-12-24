@@ -102,9 +102,31 @@ describe('runVdiPass', () => {
 
   it('never runs more clones at once on a node than the pool cap', async () => {
     await seed({ minSize: 5, maxConcurrentPerNode: 2 })
-    const { deps, live } = fakes()
+    const { deps } = fakes()
+    const clone = deps.cloneDesktop
+    let inside = 0
+    let peak = 0
+    let entered = 0
+    let vmidsAsked = 0
+    let release = () => {}
+    const pairSeen = new Promise<void>(resolve => { release = resolve })
+    deps.cloneDesktop = vi.fn(async (...args: Parameters<typeof clone>) => {
+      const turn = ++entered
+      peak = Math.max(peak, ++inside)
+      // The first clone is held until the second is in, then both stay a while: a third one would show.
+      if (turn === 1) await pairSeen
+      if (turn === 2) {
+        vmidsAsked = vi.mocked(deps.nextVmid).mock.calls.length
+        await new Promise(r => setTimeout(r, 50))
+        release()
+      }
+      await clone(...args)
+      inside--
+    })
     expect((await runVdiPass(deps)).cloned).toBe(5)
-    expect(live.peak).toBe(2)
+    expect(peak).toBe(2)
+    // A third had not even begun: a clone picks its VMID first.
+    expect(vmidsAsked).toBe(2)
   })
 
   it('never exceeds maxSize, desktops in error included', async () => {
@@ -909,6 +931,81 @@ describe('SSH host key read before the first user', () => {
       await desktop('d1', 28601, 'error', { error: 'host_key_missing' })
       expect((await runVdiPass(f.deps)).cloned).toBe(2)
       expect(await lastError()).toBeNull()
+    })
+  })
+
+  describe('a pool that no longer offers SSH', () => {
+    it.each([
+      ['active', {}, null],
+      ['with a host key error', {}, 'host_key_no_cloud_init'],
+      ['paused', { enabled: false }, null],
+      ['paused, with a host key error', { enabled: false }, 'host_key_no_cloud_init'],
+    ] as const)('frees its desktops that wait for their boot: %s', async (_what, pool, error) => {
+      await seed({ minSize: 0, spareCount: 0, ...pool })
+      const f = setup()
+      if (error) await desktop('e1', 28609, 'error', { error })
+      await inStep(f, 'd1', 28601, 'boot', { attempts: 2 })
+      await inStep(f, 'd2', 28602, 'boot')
+      await runVdiPass(f.deps)
+      for (const id of ['d1', 'd2']) expect(await row(id)).toMatchObject({ state: 'ready', hostKeyStep: null, hostKeyStepAt: null, attempts: 0, error: null, sshHostKey: null })
+      expect(f.deps.startDesktop).not.toHaveBeenCalled()
+    })
+
+    it('takes them again when it offers SSH once more', async () => {
+      await seed({ minSize: 0, spareCount: 0 })
+      const f = setup()
+      await inStep(f, 'd1', 28601, 'boot')
+      await runVdiPass(f.deps)
+      await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols: ['ssh'] } })
+      await runVdiPass(f.deps)
+      expect(await row('d1')).toMatchObject({ state: 'provisioning', hostKeyStep: 'read' })
+    })
+
+    it('leaves one deleted at that moment to its deletion', async () => {
+      await seed({ minSize: 0, spareCount: 0 })
+      const f = setup()
+      await inStep(f, 'd1', 28601, 'boot')
+      f.deps.readGuests = vi.fn(async () => { await prisma().updateMany({ data: { state: 'deleting' } }); return f.guests })
+      await runVdiPass(f.deps)
+      expect((await row('d1'))?.state).toBe('deleting')
+    })
+  })
+
+  describe('a desktop that waits for its boot with its VM already on', () => {
+    it.each([['blocked by a host key error', {}, 'host_key_missing'], ['paused', { enabled: false }, null]] as const)('goes to the read without a new start, in a pool %s', async (_what, pool, error) => {
+      await sshPool(pool)
+      const f = setup()
+      if (error) await desktop('e1', 28609, 'error', { error })
+      await inStep(f, 'd1', 28601, 'boot', {}, 'running')
+      await inStep(f, 'd2', 28602, 'boot')
+      clock.t = at(MIN)
+      await runVdiPass(f.deps)
+      expect(await row('d1')).toMatchObject({ state: 'provisioning', hostKeyStep: 'read', hostKeyStepAt: at(MIN) })
+      expect(await row('d2')).toMatchObject({ state: 'provisioning', hostKeyStep: 'boot' })
+      expect(f.deps.startDesktop).not.toHaveBeenCalled()
+      await runVdiPass(f.deps); await runVdiPass(f.deps)
+      expect(await row('d1')).toMatchObject({ state: 'ready', sshHostKey: 'SHA256:key-28601' })
+      expect(f.guests.get(28601)?.status).toBe('stopped')
+    })
+
+    it('takes a slot like the others', async () => {
+      await sshPool({ maxConcurrentPerNode: 1 })
+      const f = setup()
+      await inStep(f, 'd1', 28601, 'boot')
+      await inStep(f, 'd2', 28602, 'boot', {}, 'running')
+      await runVdiPass(f.deps)
+      expect(await row('d2')).toMatchObject({ hostKeyStep: 'read' })
+      expect(await row('d1')).toMatchObject({ hostKeyStep: 'boot' })
+      expect(f.deps.startDesktop).not.toHaveBeenCalled()
+    })
+
+    it('is not believed on when the VM is another one', async () => {
+      await sshPool({ enabled: false })
+      const f = setup()
+      await inStep(f, 'd1', 28601, 'boot', {}, 'running')
+      f.guests.get(28601)!.name = 'prod-db'
+      await runVdiPass(f.deps)
+      expect(await row('d1')).toMatchObject({ hostKeyStep: 'boot' })
     })
   })
 

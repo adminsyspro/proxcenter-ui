@@ -9,7 +9,9 @@
  * - `boot`: waits for a free slot (at most `maxConcurrentPerNode` desktops of
  *   the pool in `read` or `stop` per node, however long that takes), then is
  *   started. Not while the pool is paused, nor while one of its desktops has a
- *   host key error: the template would most likely fail the others the same way;
+ *   host key error: the template would most likely fail the others the same way.
+ *   A VM found already on (a start that was never recorded) goes on whatever
+ *   the pool says. In a pool that stopped offering SSH the desktop is `ready`;
  * - `read`: the key is asked for at every pass. Once stored, the VM is told to
  *   shut down; a stored key with this step is a shutdown still to be asked for;
  * - `stop`: waits for the VM to be stopped, then the desktop is `ready`.
@@ -53,14 +55,16 @@ export async function freeOrBoot(pass: Pass, pool: VdiPool, d: VdiDesktop) {
   return (await needsKeyRead(pool, d)) ? bootStep(pass.now) : { state: "ready", error: null }
 }
 
-/** The host key error of a desktop of the pool, from before or found in this pass: no other desktop is booted. */
-function hostKeyErrorOf(pass: Pass, pool: PoolRow): string | null {
+/**
+ * The host key error of a desktop of the pool, from before or found in this
+ * pass: its template gives desktops without a usable key, so nothing more is
+ * cloned or booted. Only matters for SSH.
+ */
+export function hostKeyBlock(pass: Pass, pool: PoolRow): string | null {
+  if (!offersSsh(pool)) return null
   const inError = pool.desktops.filter(d => d.state === "error" && isHostKeyError(d.error)).sort((a, b) => a.vmid - b.vmid)
   return inError[0]?.error ?? pass.hostKeyFailed.get(pool.id) ?? null
 }
-
-/** The reason the pool must not clone: its template gives desktops without a usable key, which only matters for SSH. */
-export const hostKeyBlock = (pass: Pass, pool: PoolRow) => (offersSsh(pool) ? hostKeyErrorOf(pass, pool) : null)
 
 export const isHostKeyError = (code: string | null) => !!code?.startsWith("host_key_")
 
@@ -137,7 +141,7 @@ function answerOf<T>(read: () => Promise<T>): Promise<T | null> {
  * or the pool is paused.
  */
 async function sendBack(pass: Pass, pool: PoolRow, guests: Guests) {
-  if (!pool.enabled || hostKeyErrorOf(pass, pool)) return
+  if (!pool.enabled || hostKeyBlock(pass, pool)) return
   const taken = countByNode(steps(pool), guests)
   for (const d of pool.desktops.toSorted((a, b) => a.vmid - b.vmid)) {
     const node = nodeOf(d, guests)
@@ -151,6 +155,20 @@ async function sendBack(pass: Pass, pool: PoolRow, guests: Guests) {
     if (count === 0) continue
     Object.assign(d, data)
     taken.set(node, (taken.get(node) ?? 0) + 1)
+  }
+}
+
+/** The desktops that wait for a boot they do not need: no key to read without SSH, or a VM that is already on. */
+async function settleBoots(pass: Pass, pool: PoolRow, guests: Guests) {
+  for (const d of steps(pool)) {
+    if (d.hostKeyStep !== "boot") continue
+    if (!offersSsh(pool)) {
+      // If SSH comes back, sendBack takes it again.
+      await advance(d, { state: "ready", hostKeyStep: null, hostKeyStepAt: null, attempts: 0, error: null })
+    } else if (isOurs(d, guests) && guests.get(d.vmid)!.status === "running") {
+      // Also in a pool that starts nothing: left there, the VM would stay on for as long as the pool is held.
+      await advance(d, { hostKeyStep: "read", hostKeyStepAt: pass.deps.now() })
+    }
   }
 }
 
@@ -183,7 +201,10 @@ export async function readHostKeySteps(pass: Pass, pools: { pool: PoolRow; guest
   // One after the other: of two desktops with the same key, the second must see the first.
   for (const apply of await Promise.all(reads)) await apply()
   // Last: the reads may have freed slots, or found out that the template fails.
-  for (const { pool, guests } of live) if (guests) await sendBack(pass, pool, guests)
+  for (const { pool, guests } of live) {
+    if (guests) await sendBack(pass, pool, guests)
+    await settleBoots(pass, pool, guests ?? NO_GUESTS)
+  }
 }
 
 async function keyAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: HostKeyRead | null) {
@@ -248,7 +269,7 @@ export function scheduleHostKeySteps(pass: Pass, pool: PoolRow, guests: Guests |
   const booting = inStep.filter(d => d.hostKeyStep === "boot")
   for (const d of booting.filter(x => x.attempts >= MAX_STARTS)) fail(pass, pool, d, guests, "host_key_boot_failed")
 
-  if (!pool.enabled || hostKeyErrorOf(pass, pool)) return
+  if (!pool.enabled || hostKeyBlock(pass, pool)) return
   const busy = countByNode(inStep.filter(d => d.hostKeyStep !== "boot"), guests)
   for (const d of booting) {
     const node = nodeOf(d, guests)

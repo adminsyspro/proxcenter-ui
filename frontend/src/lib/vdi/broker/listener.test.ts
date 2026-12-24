@@ -43,7 +43,7 @@ function sign(method: string, path: string, body: Buffer = Buffer.alloc(0), over
 type Cfg = { enabled: boolean; licensed: boolean; certPem: string; keyPem: string; fingerprint: string; portals: any[] }
 const baseCfg = (over: Partial<Cfg> = {}): Cfg => ({
   enabled: true, licensed: true, certPem: cert.certPem, keyPem: cert.keyPem, fingerprint: 'f'.repeat(64),
-  portals: [{ id: 'portal-1', publicKeyPem: pubPem(KP), allowedCidrs: [] }], ...over,
+  portals: [{ id: 'portal-1', publicKeyPem: pubPem(KP), allowedCidrs: ['127.0.0.0/8'] }], ...over,
 })
 
 const running: any[] = []
@@ -319,9 +319,9 @@ describe('broker listener, dispatch faults', () => {
 describe('broker listener, config', () => {
   it('leaves out a portal whose key does not parse, keeps the others, and logs it', async () => {
     const t = await boot({}, baseCfg({ portals: [
-      { id: 'broken', publicKeyPem: '-----BEGIN PUBLIC KEY-----\nnope\n-----END PUBLIC KEY-----', allowedCidrs: [] },
-      { id: 'rsa', publicKeyPem: generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'pem' }).toString(), allowedCidrs: [] },
-      { id: 'portal-1', publicKeyPem: pubPem(KP), allowedCidrs: [] },
+      { id: 'broken', publicKeyPem: '-----BEGIN PUBLIC KEY-----\nnope\n-----END PUBLIC KEY-----', allowedCidrs: ['127.0.0.0/8'] },
+      { id: 'rsa', publicKeyPem: generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'pem' }).toString(), allowedCidrs: ['127.0.0.0/8'] },
+      { id: 'portal-1', publicKeyPem: pubPem(KP), allowedCidrs: ['127.0.0.0/8'] },
     ] }))
     expect((await signedGet(t.port(), '/broker/v1/status')).status).toBe(200)
     const r = await call(t.port(), 'GET', '/broker/v1/status', { authorization: sign('GET', '/broker/v1/status', Buffer.alloc(0), {}, KP, 'broken') })
@@ -334,6 +334,44 @@ describe('broker listener, config', () => {
     t.setConfig(new Error('next is down'))
     await t.l.reload()
     expect((await signedGet(t.port(), '/broker/v1/status')).status).toBe(200)
+  })
+
+  it('refuses a portal without sources with 401, over HTTP and on an upgrade', async () => {
+    const t = await boot({}, baseCfg({ portals: [{ id: 'portal-1', publicKeyPem: pubPem(KP), allowedCidrs: [] }] }))
+    const r = await signedGet(t.port(), '/broker/v1/status')
+    expect(r.status).toBe(401)
+    expect(r.json).toEqual({ error: 'portal_sources_missing' })
+    expect(await openWs(t.port(), wsPath('console'), sign('GET', wsPath('console')))).toMatchObject({ kind: 'refused', status: 401, json: { error: 'portal_sources_missing' } })
+    expect(t.dispatch).not.toHaveBeenCalled()
+    expect(t.checkOwner).not.toHaveBeenCalled()
+  })
+
+  it('logs a portal without sources once, and again only after its config changed', async () => {
+    const cfg = (one: string[], two: string[]) => baseCfg({ portals: [
+      { id: 'portal-1', publicKeyPem: pubPem(KP), allowedCidrs: one },
+      { id: 'portal-2', publicKeyPem: pubPem(KP2), allowedCidrs: two },
+    ] })
+    const t = await boot({}, cfg([], ['127.0.0.0/8']))
+    const lines = () => t.log.error.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('source'))
+    expect(lines()).toEqual([expect.stringContaining('portal-1')])
+    await signedGet(t.port(), '/broker/v1/status')
+    await signedGet(t.port(), '/broker/v1/status')
+    await t.l.reload()
+    t.setConfig(new Error('next is down'))
+    await t.l.reload()
+    t.setConfig(cfg([], ['127.0.0.0/8']))
+    await t.l.reload()
+    expect(lines()).toHaveLength(1)
+    t.setConfig(cfg([], []))
+    await t.l.reload()
+    expect(lines()).toHaveLength(2)
+    expect(lines()[1]).toContain('portal-2')
+    t.setConfig(cfg(['127.0.0.0/8'], []))
+    await t.l.reload()
+    t.setConfig(cfg([], []))
+    await t.l.reload()
+    expect(lines()).toHaveLength(3)
+    expect(lines()[2]).toContain('portal-1')
   })
 
   it('refuses everything once the broker is disabled', async () => {
@@ -402,15 +440,15 @@ describe('broker listener, WebSocket', () => {
 
   it('closes the sockets of a portal a reload no longer lists with 4401, and leaves the others', async () => {
     const t = await boot({}, baseCfg({ portals: [
-      { id: 'portal-1', publicKeyPem: pubPem(KP), allowedCidrs: [] },
-      { id: 'portal-2', publicKeyPem: pubPem(KP2), allowedCidrs: [] },
+      { id: 'portal-1', publicKeyPem: pubPem(KP), allowedCidrs: ['127.0.0.0/8'] },
+      { id: 'portal-2', publicKeyPem: pubPem(KP2), allowedCidrs: ['127.0.0.0/8'] },
     ] }))
     const a = await openWs(t.port(), wsPath('console', 'aaa'), sign('GET', wsPath('console', 'aaa')))
     const b = await openWs(t.port(), wsPath('console', 'bbb'), sign('GET', wsPath('console', 'bbb'), Buffer.alloc(0), {}, KP2, 'portal-2'))
     if (a.kind !== 'open' || b.kind !== 'open') throw new Error('expected open')
     await until(() => t.wsCalls.length === 2)
     const ca = closed(a.ws)
-    t.setConfig(baseCfg({ portals: [{ id: 'portal-2', publicKeyPem: pubPem(KP2), allowedCidrs: [] }] }))
+    t.setConfig(baseCfg({ portals: [{ id: 'portal-2', publicKeyPem: pubPem(KP2), allowedCidrs: ['127.0.0.0/8'] }] }))
     await t.l.reload()
     expect(await ca).toBe(4401)
     await new Promise((r) => setTimeout(r, 100))
@@ -423,7 +461,7 @@ describe('broker listener, WebSocket', () => {
     if (a.kind !== 'open') throw new Error('expected open')
     await until(() => t.wsCalls.length === 1)
     const c = closed(a.ws)
-    t.setConfig(baseCfg({ portals: [{ id: 'portal-1', publicKeyPem: pubPem(KP2), allowedCidrs: [] }] }))
+    t.setConfig(baseCfg({ portals: [{ id: 'portal-1', publicKeyPem: pubPem(KP2), allowedCidrs: ['127.0.0.0/8'] }] }))
     await t.l.reload()
     expect(await c).toBe(4401)
   })
@@ -446,6 +484,12 @@ describe('broker listener, WebSocket', () => {
     if (o.kind !== 'open') throw new Error('expected open')
     expect(await closed(o.ws)).toBe(4403)
     expect(t.handleWs).not.toHaveBeenCalled()
+  })
+
+  it('asks the ownership check about the portal that signed, not only its user', async () => {
+    const t = await boot()
+    await openWs(t.port(), wsPath('spice', 'sp-1'), sign('GET', wsPath('spice', 'sp-1')))
+    expect(t.checkOwner).toHaveBeenCalledWith({ kind: 'spice', id: 'sp-1', usr: { realm: 'r1', sub: 's1' }, portalId: 'portal-1' })
   })
 
   it('fails closed when the ownership check throws', async () => {
@@ -480,6 +524,25 @@ describe('broker listener, internal calls to Next', () => {
     const port = (srv.address() as any).port as number
     return { port, close: () => { for (const r of held) r.destroy(); srv.closeAllConnections(); srv.close() } }
   }
+
+  it('names the portal in the ownership call', async () => {
+    const bodies: any[] = []
+    const srv = http.createServer(async (req, res) => {
+      const chunks: Buffer[] = []
+      for await (const c of req) chunks.push(c as Buffer)
+      bodies.push(JSON.parse(Buffer.concat(chunks).toString()))
+      res.end('{"owned":true}')
+    })
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()))
+    try {
+      const api = internalApi((srv.address() as any).port, 's')
+      expect(await api.checkOwner({ kind: 'console', id: 'x', usr: { realm: 'r1', sub: 's1' }, portalId: 'portal-1' })).toBe(true)
+      expect(bodies).toEqual([{ kind: 'console', sessionId: 'x', realm: 'r1', sub: 's1', portalId: 'portal-1' }])
+    } finally {
+      srv.closeAllConnections()
+      srv.close()
+    }
+  })
 
   it('gives up a hung config or ownership call after the timeout', async () => {
     const next = await stallingNext(Infinity)

@@ -35,9 +35,9 @@ beforeEach(async () => {
 describe('withAudit on POST /api/v1/vdi/portals', () => {
   it('never journals a submitted key, refused or accepted', async () => {
     const post = (body: Record<string, unknown>) => callRoute(portals.POST as any, { body, headers: { 'content-length': String(JSON.stringify(body).length) } })
-    const refused = await post({ name: 'hq', publicKey: priv, allowedCidrs: [] })
+    const refused = await post({ name: 'hq', publicKey: priv, allowedCidrs: ['10.0.0.0/24'] })
     expect(refused.status).toBe(400)
-    const ok = await post({ name: 'hq', publicKey: spki, allowedCidrs: [] })
+    const ok = await post({ name: 'hq', publicKey: spki, allowedCidrs: ['10.0.0.0/24'] })
     expect(ok.status).toBe(201)
     expect(auditMock.mock.calls.length).toBeGreaterThanOrEqual(2)
     const text = JSON.stringify(auditMock.mock.calls)

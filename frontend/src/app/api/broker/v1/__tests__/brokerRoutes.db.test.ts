@@ -99,6 +99,12 @@ function brokerCall(handler: any, o: Opts = {}) {
   })
 }
 
+const detach = (portalId: string, realmId?: string) => prismaTest.vdiPortalRealm.deleteMany({ where: { portalId, realmId } })
+async function expectNotServed(res: Response) {
+  expect(res.status).toBe(403)
+  expect(await res.json()).toEqual({ error: 'realm_not_served' })
+}
+
 async function auditRows(action: string) {
   return prismaTest.auditLog.findMany({ where: { action }, orderBy: { timestamp: 'asc' } })
 }
@@ -134,6 +140,7 @@ beforeEach(async () => {
   await resetVdi()
   await truncate(['vdi_portals', 'audit_logs'])
   await prismaTest.vdiPortal.createMany({ data: [{ id: 'portal-a', name: 'portal-a', publicKey: 'k' }, { id: 'portal-b', name: 'portal-b', publicKey: 'k' }] })
+  await prismaTest.vdiPortalRealm.createMany({ data: ['portal-a', 'portal-b'].flatMap(portalId => ['r-default', 'r-msp'].map(realmId => ({ portalId, realmId }))) })
   await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { groups: ['CN=VDI-Sales,OU=Groups'] } })
   await pool({ protocols: ['novnc', 'spice'] })
   await prismaTest.vdiEntitlement.create({ data: { id: 'e1', poolId: 'p1', realmId: 'r-default', groupRef: 'cn=vdi-sales,ou=groups' } })
@@ -172,6 +179,11 @@ describe('GET /broker/v1/status', () => {
     const body = await (await brokerCall(status.GET, { usr: null })).json()
     expect(body.data.portal).toEqual({ loginMessage: null, supportText: null, supportUrl: null })
     expectContract('StatusResponse', body)
+  })
+
+  it('still answers a portal attached to no realm', async () => {
+    await detach('portal-a')
+    expect((await brokerCall(status.GET, { usr: null })).status).toBe(200)
   })
 
   it('answers 401 unknown_portal for a portal that is not paired', async () => {
@@ -226,6 +238,17 @@ describe('POST /broker/v1/me/resolve', () => {
     const listB = (await (await brokerCall(desktops.GET, { usr: { realm: 'r-msp', sub: 'same-sub' } })).json()).data
     expect(listA.map((c: any) => c.poolId)).toEqual(['p1'])
     expect(listB.map((c: any) => c.poolId)).toEqual(['p2'])
+  })
+
+  it('refuses a realm not attached to the portal with 403 realm_not_served and writes nothing', async () => {
+    await detach('portal-a', 'r-default')
+    const before = await prismaTest.vdiUser.count()
+    await expectNotServed(await go(profile))
+    await expectNotServed(await go(profile, { realm: 'r-default', sub: 'alice' }))
+    expect(await prismaTest.vdiUser.count()).toBe(before)
+    expect((await prismaTest.vdiUser.findUnique({ where: { id: 'alice' } }))?.email).toBe('alice@x.test')
+    expect(await prismaTest.auditLog.count()).toBe(0)
+    expect((await brokerCall(resolve.POST, { body: profile, usr: { realm: 'r-default', sub: 'carol' }, portalId: 'portal-b' })).status).toBe(200)
   })
 
   it('keeps the first 500 groups of 600', async () => {
@@ -1464,6 +1487,17 @@ describe('POST /broker/v1/audit', () => {
     }
   })
 
+  it('refuses an event of a realm not attached to the portal, with or without usr, and writes nothing', async () => {
+    await detach('portal-a', 'r-msp')
+    await expectNotServed(await send({ event: 'login_failed', realm: 'r-msp' }))
+    // The claim names an attached realm, the body another one.
+    await expectNotServed(await send({ event: 'logout', realm: 'r-msp' }, { usr: { realm: 'r-default', sub: 'alice' } }))
+    await expectNotServed(await send({ event: 'logout', realm: 'r-default' }, { usr: { realm: 'r-msp', sub: 'mspuser' } }))
+    expect(await prismaTest.auditLog.count()).toBe(0)
+    expect((await send({ event: 'login_failed', realm: 'r-default' })).status).toBe(200)
+    expect((await send({ event: 'login_failed', realm: 'no-such-realm' })).status).toBe(200)
+  })
+
   it('takes 30 events per minute per portal', async () => {
     const ev = { event: 'login_failed', realm: 'r-default' }
     for (let i = 0; i < 30; i++) expect((await send(ev)).status).toBe(200)
@@ -1486,6 +1520,28 @@ describe('relayed sessions: heartbeat, end and host key', () => {
   beforeEach(async () => {
     await desktop('d1', 28601, 'in_use', { assignedVdiUserId: 'alice' })
     await desktop('d2', 28602, 'in_use', { assignedVdiUserId: 'bob' })
+  })
+
+  it('every route that acts for a user refuses a realm detached from the portal: 403 realm_not_served', async () => {
+    await open('s1', 'alice')
+    await detach('portal-a', 'r-default')
+    const calls: [any, Opts][] = [
+      [heartbeat.POST, { params: { sessionId: 's1' }, method: 'POST' }],
+      [endRoute.POST, { params: { sessionId: 's1' }, method: 'POST', body: { reason: 'exit' } }],
+      [hostKey.POST, { params: { sessionId: 's1' }, method: 'POST', body: { fingerprint: FP1 } }],
+      [disconnect.POST, { params: { sessionId: 's1' }, method: 'POST' }],
+      [sessions.GET, {}],
+      [desktops.GET, {}],
+      [prefs.GET, {}],
+      [prefs.PUT, { method: 'PUT', body: {} }],
+      [connect.POST, { params: { poolId: 'p1' }, body: { protocol: 'novnc' } }],
+      [power.POST, { params: { desktopId: 'd1' }, body: { action: 'reboot' } }],
+      [screenshot.GET, { params: { desktopId: 'd1' } }],
+    ]
+    for (const [handler, o] of calls) await expectNotServed(await brokerCall(handler, o))
+    expect(await prismaTest.vdiSession.findUnique({ where: { id: 's1' } })).toMatchObject({ endedAt: null, lastSeenAt: long })
+    expect(m.pveFetch).not.toHaveBeenCalled()
+    expect((await call(heartbeat, 's1', undefined, { portalId: 'portal-b' })).status).toBe(204)
   })
 
   describe('heartbeat', () => {

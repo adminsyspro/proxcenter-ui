@@ -60,7 +60,7 @@ beforeAll(async () => {
     handleWs: vi.fn(),
     getConfig: async () => ({
       enabled: true, licensed: true, certPem: cert.certPem, keyPem: cert.keyPem, fingerprint: 'f'.repeat(64),
-      portals: [{ id: 'portal1', publicKeyPem: KP.publicKey.export({ type: 'spki', format: 'pem' }).toString(), allowedCidrs: [] }],
+      portals: [{ id: 'portal1', publicKeyPem: KP.publicKey.export({ type: 'spki', format: 'pem' }).toString(), allowedCidrs: ['127.0.0.0/8'] }],
     }),
     // Next's side: the middleware first, then the route's guard.
     dispatch: async (req: any, res: any) => {

@@ -4,8 +4,10 @@
  * token and the identity it verified (x-pxc-broker-identity).
  *
  * Order: internal token (404), portal (401 unknown_portal), licence, fail
- * closed (403 feature_required), portal rate, then for a route that acts for a
- * user: realm and VdiUser (401 not_resolved, 403 user_disabled), user rate.
+ * closed (403 feature_required), portal rate, then for any call that names a
+ * user: its realm (401 not_resolved) attached to the portal (403
+ * realm_not_served), then for a route that acts for that user: realm and
+ * VdiUser (401 not_resolved, 403 user_disabled), user rate.
  * Errors are bare codes. Rates are per process (see rateLimit.ts).
  */
 import { timingSafeEqual } from 'node:crypto'
@@ -171,11 +173,15 @@ export async function requireBrokerCall(req: Request, options: BrokerGuardOption
   const portalRate = takeToken(`portal:${portal.id}`, PORTAL_RULE)
   if (portalRate.ok === false) return { denied: limited(portalRate.retryAfterS) }
 
+  const realm = call.usr
+    ? await prisma.vdiRealm.findUnique({ where: { id: call.usr.realm }, select: { enabled: true, portals: { where: { portalId: portal.id }, select: { portalId: true } } } })
+    : null
+  if (call.usr && !realm) return { denied: code('not_resolved', 401) }
+  if (realm && realm.portals.length === 0) return { denied: code('realm_not_served', 403) }
+
   if (!opts.user) return { denied: null, call, principal: null, vdiUser: null, licensed: isLicensed }
 
-  if (!call.usr) return { denied: code('not_resolved', 401) }
-  const realm = await prisma.vdiRealm.findUnique({ where: { id: call.usr.realm }, select: { enabled: true } })
-  if (!realm) return { denied: code('not_resolved', 401) }
+  if (!call.usr || !realm) return { denied: code('not_resolved', 401) }
   if (!realm.enabled) return { denied: code('user_disabled', 403) }
   const vdiUser = await prisma.vdiUser.findUnique({ where: { realmId_subject: { realmId: call.usr.realm, subject: call.usr.sub } } })
   if (!vdiUser) return { denied: code('not_resolved', 401) }

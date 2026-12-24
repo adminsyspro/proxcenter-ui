@@ -691,16 +691,29 @@ describe('portals', () => {
     expect(res.status).toBe(400)
   })
 
-  it('accepts an empty CIDR list (any source) on creation and on change', async () => {
-    const res = await callRoute(portals.POST as any, { body: { ...portalBody, allowedCidrs: [] } })
-    expect(res.status).toBe(201)
-    const { data } = await res.json()
-    expect(data.allowedCidrs).toEqual([])
-    expect((await prismaTest.vdiPortal.findUniqueOrThrow({ where: { id: data.id } })).allowedCidrs).toEqual([])
-    await callRoute(onePortal.PATCH as any, { params: { portalId: data.id }, body: { allowedCidrs: ['10.0.0.0/8'] } })
+  it('refuses an empty CIDR list, on creation and on change', async () => {
+    expect((await callRoute(portals.POST as any, { body: { ...portalBody, allowedCidrs: [] } })).status).toBe(400)
+    expect((await callRoute(portals.POST as any, { body: { name: 'hq', publicKey: spki } })).status).toBe(400)
+    expect(await prismaTest.vdiPortal.count()).toBe(0)
+    const { data } = await (await callRoute(portals.POST as any, { body: portalBody })).json()
     const cleared = await callRoute(onePortal.PATCH as any, { params: { portalId: data.id }, body: { allowedCidrs: [] } })
-    expect(cleared.status).toBe(200)
-    expect((await cleared.json()).data.allowedCidrs).toEqual([])
+    expect(cleared.status).toBe(400)
+    expect((await cleared.json()).error).toBe('invalid_input')
+    expect((await prismaTest.vdiPortal.findUniqueOrThrow({ where: { id: data.id } })).allowedCidrs).toEqual(portalBody.allowedCidrs)
+  })
+
+  it.each(['0.0.0.0/0', '::/0', '1.2.3.4/0', '1.2.3.4/00', '::ffff:0:0/96', '0:0:0:0:0:ffff:0:0/96', '::ffff:1.2.3.4/0'])('refuses %s, which lets any address in', async (cidr) => {
+    const res = await callRoute(portals.POST as any, { body: { ...portalBody, allowedCidrs: ['10.0.0.0/24', cidr] } })
+    expect(res.status).toBe(400)
+    await prismaTest.vdiPortal.create({ data: { id: 'portal1', name: 'old', publicKey: spki, allowedCidrs: ['10.0.0.0/24'] } })
+    expect((await callRoute(onePortal.PATCH as any, { params: { portalId: 'portal1' }, body: { allowedCidrs: [cidr] } })).status).toBe(400)
+  })
+
+  it('still changes a portal paired without sources when the change does not mention them', async () => {
+    await prismaTest.vdiPortal.create({ data: { id: 'portal1', name: 'old', publicKey: spki } })
+    const res = await callRoute(onePortal.PATCH as any, { params: { portalId: 'portal1' }, body: { name: 'older' } })
+    expect(res.status).toBe(200)
+    expect((await res.json()).data).toMatchObject({ name: 'older', allowedCidrs: [] })
   })
 
   it('refuses a private key PEM and journals no key, only the fingerprint of an accepted one', async () => {

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 
 import { consumeSpiceSession } from "@/app/api/v1/connections/[id]/guests/[type]/[node]/[vmid]/spice/route"
 import { requireInternalCaller } from "@/lib/internal-auth"
+import { vdiTicketStands } from "@/lib/vdi/portalRealms"
 
 export const runtime = "nodejs"
 
@@ -18,7 +19,9 @@ export async function POST(req: Request) {
   if (!sessionId) return NextResponse.json({ error: "Missing sessionId" }, { status: 400 })
 
   const s = consumeSpiceSession(sessionId)
-  if (!s) return NextResponse.json({ error: "Session not found/expired" }, { status: 404 })
+  if (!s || (s.vdiSessionId && !(await vdiTicketStands(s.vdiSessionId)))) {
+    return NextResponse.json({ error: "Session not found/expired" }, { status: 404 })
+  }
 
   return NextResponse.json({
     proxyticket: s.proxyticket,

@@ -9,7 +9,7 @@ import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
-import { realmPatchSchema, realmView, reach } from "@/lib/vdi/portalApi"
+import { realmPatchSchema, realmView, reach, withPortals } from "@/lib/vdi/portalApi"
 
 export const runtime = "nodejs"
 
@@ -31,13 +31,13 @@ async function handlePatch(req: Request, ctx: Ctx) {
 
   let updated
   try {
-    updated = await prisma.vdiRealm.update({ where: { id: realm.id }, data: patch })
+    updated = await prisma.vdiRealm.update({ where: { id: realm.id }, data: patch, include: withPortals })
   } catch (e: any) {
     if (e?.code === "P2002") return vdiCode("name_taken", 409)
     throw e
   }
   await audit({ action: "vdi.realm.update", category: "vdi", resourceType: "vdi_realm", resourceId: updated.id, resourceName: updated.name, details: { tenantId: updated.tenantId, changes: patch } })
-  return NextResponse.json({ data: realmView(updated, await prisma.vdiUser.count({ where: { realmId: updated.id } })) })
+  return NextResponse.json({ data: realmView(user, updated) })
 }
 
 async function handleDelete(_req: Request, ctx: Ctx) {

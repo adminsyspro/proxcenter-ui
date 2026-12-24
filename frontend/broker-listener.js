@@ -83,8 +83,9 @@ function pemHash(pem) {
  *         internalToken?, maxPayload?, verify?, rateNow?, log? }
  *
  * checkOwner({ kind, id, usr, portalId }) -> Promise<boolean>: does the VDI
- * session behind console `id` belong to the VdiUser `usr`? Without it, every
- * console is refused (fail closed).
+ * session behind console `id` belong to the VdiUser `usr`, opened through a
+ * portal that still serves its realm? Without it, every console is refused
+ * (fail closed).
  */
 function createBrokerListener(deps) {
   const {
@@ -114,6 +115,7 @@ function createBrokerListener(deps) {
   let loading = Promise.resolve()
   const sockets = new Map() // portalId -> Set<{ ws, keyHash }>
   const opens = new Map() // `${portalId}\0${realm}\0${sub}` -> timestamps (ms)
+  let sourceless = new Set() // ids of the portals already logged as having no source
 
   // ---- config ---------------------------------------------------------------
 
@@ -137,6 +139,15 @@ function createBrokerListener(deps) {
       portals.set(p.id, { publicKey, allowedCidrs, matchesSource: buildSourceMatcher(allowedCidrs), keyHash: pemHash(p.publicKeyPem) })
     }
     return portals
+  }
+
+  /** The verifier refuses a portal without sources: said once, until its config changes. */
+  function logSourceless() {
+    const now = new Set([...state.portals].filter(([, p]) => p.allowedCidrs.length === 0).map(([id]) => id))
+    for (const id of now) {
+      if (!sourceless.has(id)) log.error(`[broker] portal ${id}: no source address declared, every request refused (portal_sources_missing)`)
+    }
+    sourceless = now
   }
 
   function enforceOpenSockets() {
@@ -199,6 +210,7 @@ function createBrokerListener(deps) {
       return
     }
     state = { enabled: cfg.enabled === true, licensed: cfg.licensed === true, portals: compile(cfg), fingerprint: cfg.fingerprint ?? null }
+    logSourceless()
     enforceOpenSockets()
   }
 
@@ -461,8 +473,8 @@ function internalApi(appPort, appSecret, { timeoutMs = INTERNAL_CALL_TIMEOUT_MS 
       if (!r.ok) throw new Error(`broker-config answered ${r.status}`)
       return r.json()
     },
-    async checkOwner({ kind, id, usr }) {
-      const r = await fetch(`${base}/api/internal/vdi/console-owner`, { method: 'POST', headers, body: JSON.stringify({ kind, sessionId: id, realm: usr.realm, sub: usr.sub }), signal: AbortSignal.timeout(timeoutMs) })
+    async checkOwner({ kind, id, usr, portalId }) {
+      const r = await fetch(`${base}/api/internal/vdi/console-owner`, { method: 'POST', headers, body: JSON.stringify({ kind, sessionId: id, realm: usr.realm, sub: usr.sub, portalId }), signal: AbortSignal.timeout(timeoutMs) })
       if (!r.ok) return false
       return (await r.json()).owned === true
     },

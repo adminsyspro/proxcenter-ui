@@ -12,6 +12,9 @@ vi.mock('@/app/api/v1/connections/[id]/guests/[type]/[node]/[vmid]/spice/route',
   consumeSpiceSession: (...a: unknown[]) => consumeSpiceSessionMock(...a),
 }))
 
+const ticketStands = vi.fn(async (_: string) => true)
+vi.mock('@/lib/vdi/portalRealms', () => ({ vdiTicketStands: (id: string) => ticketStands(id) }))
+
 import { POST } from './route'
 
 function req(body: any) {
@@ -61,5 +64,18 @@ describe('POST /api/internal/spice/consume', () => {
     consumeSpiceSessionMock.mockReturnValueOnce({ proxyticket: 'pt', proxyHost: 'h', proxyPort: 3128, tlsPort: 1, node: 'n', vmid: '1', vdiSessionId: 'vs-2' })
     const res = await POST(req({ sessionId: 'abc' }))
     expect((await res.json()).vdiSessionId).toBe('vs-2')
+  })
+
+  it('refuses a VDI ticket that no longer stands like an expired one, and never asks about a plain console', async () => {
+    ticketStands.mockResolvedValueOnce(false)
+    consumeSpiceSessionMock.mockReturnValueOnce({ node: 'n', vmid: '1', vdiSessionId: 'vs-1' })
+    const res = await POST(req({ sessionId: 's' }))
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: 'Session not found/expired' })
+    expect(ticketStands).toHaveBeenLastCalledWith('vs-1')
+    ticketStands.mockClear()
+    consumeSpiceSessionMock.mockReturnValueOnce({ node: 'n', vmid: '1' })
+    expect((await POST(req({ sessionId: 's' }))).status).toBe(200)
+    expect(ticketStands).not.toHaveBeenCalled()
   })
 })

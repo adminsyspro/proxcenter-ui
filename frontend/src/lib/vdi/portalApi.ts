@@ -11,6 +11,7 @@ import { z } from "zod"
 
 import { buildSourceMatcher } from "../../../broker/verify.js"
 import { vdiCode, type VdiUser } from "./guard"
+import { normalizeNetwork } from "./networks"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 
 /** DER prefix of an Ed25519 SubjectPublicKeyInfo; the 32 raw key bytes follow. */
@@ -49,13 +50,23 @@ export function isValidCidr(cidr: string): boolean {
   return buildSourceMatcher([c])(c.split("/")[0])
 }
 
-/** An empty list means any source: the verifier only checks a non-empty list. */
-const cidrs = z.array(z.string().trim().refine(isValidCidr, "invalid CIDR")).max(64)
+/** A whole address family (0.0.0.0/0, ::/0, IPv4 written as ::ffff:0:0/96): as good as no source at all. */
+function isAnySource(cidr: string): boolean {
+  const [, length] = cidr.split("/")
+  return length !== undefined && (Number(length) === 0 || normalizeNetwork(cidr)?.endsWith("/0") === true)
+}
+
+/** At least one: the verifier refuses a portal without sources. */
+const cidrs = z.array(z.string().trim().refine(isValidCidr, "invalid CIDR").refine(c => !isAnySource(c), "a /0 network lets any address in")).min(1).max(64)
+
+/** Realms a portal serves, of any tenant. */
+const realmIds = z.array(z.string().min(1).max(64)).max(1000).transform(ids => [...new Set(ids)])
 
 export const portalCreateSchema = z.object({
   name: z.string().trim().min(1).max(64),
   publicKey: z.string().min(1).max(4096),
   allowedCidrs: cidrs,
+  realmIds: realmIds.default([]),
   enabled: z.boolean().default(true),
 }).strict()
 
@@ -82,6 +93,7 @@ const supportUrl = z.string().trim().max(SUPPORT_URL_MAX).nullable().transform((
 export const portalPatchSchema = z.object({
   name: z.string().trim().min(1).max(64),
   allowedCidrs: cidrs,
+  realmIds,
   enabled: z.boolean(),
   loginMessage: optionalText(LOGIN_MESSAGE_MAX),
   supportText: optionalText(SUPPORT_TEXT_MAX),
@@ -115,12 +127,27 @@ export function keyFingerprint(spkiPem: string): string {
   return createHash("sha256").update(createPublicKey(spkiPem).export({ type: "spki", format: "der" })).digest("hex")
 }
 
-export function portalView(p: { id: string; name: string; publicKey: string; allowedCidrs: string[]; enabled: boolean; lastSeenAt: Date | null; lastVersion: string | null; loginMessage: string | null; supportText: string | null; supportUrl: string | null; createdAt: Date }) {
+const byName = { select: { id: true, name: true } } as const
+
+/** The realms of a portal, as portalView reads them. */
+export const withRealms = { realms: { select: { realm: byName }, orderBy: { realm: { name: "asc" } } } } as const
+
+/** The users and portals of a realm, as realmView reads them. */
+export const withPortals = { _count: { select: { users: true } }, portals: { select: { portal: byName }, orderBy: { portal: { name: "asc" } } } } as const
+
+type Named = { id: string; name: string }
+
+export function portalView(p: { id: string; name: string; publicKey: string; allowedCidrs: string[]; enabled: boolean; lastSeenAt: Date | null; lastVersion: string | null; loginMessage: string | null; supportText: string | null; supportUrl: string | null; createdAt: Date; realms: { realm: Named }[] }) {
   const { id, name, publicKey, allowedCidrs, enabled, lastSeenAt, lastVersion, loginMessage, supportText, supportUrl, createdAt } = p
-  return { id, name, publicKey, allowedCidrs, enabled, lastSeenAt, lastVersion, loginMessage, supportText, supportUrl, createdAt }
+  return { id, name, publicKey, allowedCidrs, enabled, lastSeenAt, lastVersion, loginMessage, supportText, supportUrl, createdAt, realms: p.realms.map(l => l.realm) }
 }
 
-export function realmView(r: { id: string; tenantId: string; kind: string; name: string; enabled: boolean; createdAt: Date }, userCount: number) {
+/** The portals are the provider's: a tenant learns how many serve its realm, never which. */
+export function realmView(user: VdiUser, r: { id: string; tenantId: string; kind: string; name: string; enabled: boolean; createdAt: Date; _count: { users: number }; portals: { portal: Named }[] }) {
   const { id, tenantId, kind, name, enabled, createdAt } = r
-  return { id, tenantId, kind, name, enabled, userCount, createdAt }
+  return {
+    id, tenantId, kind, name, enabled, userCount: r._count.users, createdAt,
+    portalCount: r.portals.length,
+    ...(isProvider(user) ? { portals: r.portals.map(l => l.portal) } : {}),
+  }
 }

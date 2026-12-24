@@ -32,7 +32,7 @@ function input(over: Record<string, unknown> = {}, tok: string = token()) {
   return {
     authorization: 'PxcVdi ' + tok, method: 'POST', path: '/broker/v1/me/resolve', body: BODY,
     remoteAddress: '10.0.0.5',
-    portals: new Map([['portal-1', { publicKey: KP.publicKey, allowedCidrs: [] as string[] }]]),
+    portals: new Map([['portal-1', { publicKey: KP.publicKey, allowedCidrs: ['10.0.0.0/8'] }]]),
     replay: createReplayCache(60_000), nowS: NOW, ...over,
   }
 }
@@ -124,7 +124,15 @@ describe('verifyBrokerRequest', () => {
     expect(code(verifyBrokerRequest(input({ method: 'post', path: '/broker/v1/me/resolve?x=1' })))).toBe('ok')
   })
 
-  it('enforces allowedCidrs only when non-empty', () => {
+  it('refuses a portal without declared sources, before looking at the signature', () => {
+    for (const allowedCidrs of [[], undefined, null, '10.0.0.0/8']) {
+      const portals = new Map([['portal-1', { publicKey: KP.publicKey, allowedCidrs, matchesSource: () => true }]])
+      expect(code(verifyBrokerRequest(input({ portals })))).toBe('portal_sources_missing')
+      expect(code(verifyBrokerRequest(input({ portals }, token({ key: OTHER }))))).toBe('portal_sources_missing')
+    }
+  })
+
+  it('enforces allowedCidrs', () => {
     const portals = (c: string[]) => new Map([['portal-1', { publicKey: KP.publicKey, allowedCidrs: c }]])
     expect(code(verifyBrokerRequest(input({ portals: portals(['192.168.0.0/16']) })))).toBe('source_refused')
     expect(code(verifyBrokerRequest(input({ portals: portals(['10.0.0.0/24']) })))).toBe('ok')
@@ -169,7 +177,7 @@ describe('server-side faults are not attacker input', () => {
     expect(() => verifyBrokerRequest(input({ nowS: NaN }))).toThrow(BrokerConfigError)
   })
   it('throws when the stored public key is unusable, only for that portal', () => {
-    const bad = (publicKey: unknown) => new Map([['portal-1', { publicKey, allowedCidrs: [] as string[] }]])
+    const bad = (publicKey: unknown) => new Map([['portal-1', { publicKey, allowedCidrs: ['10.0.0.0/8'] }]])
     for (const k of [undefined, 'PEM text', KP.privateKey, generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey]) {
       expect(() => verifyBrokerRequest(input({ portals: bad(k) }))).toThrow(BrokerConfigError)
     }
@@ -206,7 +214,7 @@ describe('interop with the Go signer (internal/broker/jws.go)', () => {
     const tok = si + '.' + b64(edSign(null, Buffer.from(si), KP.privateKey))
     expect(bh(body)).toBe('47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU') // contract example
     const pk = createPublicKey(KP.publicKey.export({ type: 'spki', format: 'pem' }))
-    const r: any = verifyBrokerRequest(input({ method: 'GET', path: '/broker/v1/status', body, portals: new Map([['portal-1', { publicKey: pk, allowedCidrs: [] }]]) }, tok))
+    const r: any = verifyBrokerRequest(input({ method: 'GET', path: '/broker/v1/status', body, portals: new Map([['portal-1', { publicKey: pk, allowedCidrs: ['10.0.0.0/8'] }]]) }, tok))
     expect(r.ok).toBe(true)
     expect(r.claims.usr).toBeUndefined()
     expect(r.claims.ip).toBe('')

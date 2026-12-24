@@ -9,7 +9,7 @@ import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
-import { isProvider, realmCreateSchema, realmView } from "@/lib/vdi/portalApi"
+import { isProvider, realmCreateSchema, realmView, withPortals } from "@/lib/vdi/portalApi"
 
 export const runtime = "nodejs"
 
@@ -26,8 +26,8 @@ export async function GET(req: Request) {
   const tenantId = chosenTenant(user, new URL(req.url).searchParams.get("tenantId"))
   if (!tenantId) return vdiCode("not_found", 404)
 
-  const rows = await prisma.vdiRealm.findMany({ where: { tenantId }, orderBy: { name: "asc" }, include: { _count: { select: { users: true } } } })
-  return NextResponse.json({ data: rows.map(({ _count, ...r }) => realmView(r, _count.users)) })
+  const rows = await prisma.vdiRealm.findMany({ where: { tenantId }, orderBy: { name: "asc" }, include: withPortals })
+  return NextResponse.json({ data: rows.map(r => realmView(user, r)) })
 }
 
 async function handlePost(req: Request) {
@@ -46,7 +46,7 @@ async function handlePost(req: Request) {
 
   let realm
   try {
-    realm = await prisma.vdiRealm.create({ data: { id: randomUUID(), tenantId, kind: input.kind, name: input.name, enabled: input.enabled } })
+    realm = await prisma.vdiRealm.create({ data: { id: randomUUID(), tenantId, kind: input.kind, name: input.name, enabled: input.enabled }, include: withPortals })
   } catch (e: any) {
     if (e?.code === "P2002") return vdiCode("name_taken", 409)
     throw e
@@ -55,7 +55,7 @@ async function handlePost(req: Request) {
     action: "vdi.realm.create", category: "vdi", resourceType: "vdi_realm", resourceId: realm.id, resourceName: realm.name,
     details: { tenantId, kind: realm.kind, enabled: realm.enabled },
   })
-  return NextResponse.json({ data: realmView(realm, 0) }, { status: 201 })
+  return NextResponse.json({ data: realmView(user, realm) }, { status: 201 })
 }
 
 export const POST = withAudit({ category: "vdi", resourceType: "vdi_realm", action: "vdi.realm.create", resourceNameBodyField: "name" }, handlePost)

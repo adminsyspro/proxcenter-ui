@@ -45,6 +45,7 @@ beforeEach(async () => {
   await prismaTest.vdiPortal.create({ data: { id: 'portal1', name: 'p1', publicKey: 'k' } })
   await prismaTest.vdiRealm.create({ data: { id: 'r1', kind: 'ldap', name: 'corp' } })
   await prismaTest.vdiUser.create({ data: { id: 'vu1', realmId: 'r1', tenantId: 'default', subject: 'u1', email: 'a@x', groups: ['G1', 'g2'] } })
+  await prismaTest.vdiPortalRealm.create({ data: { portalId: 'portal1', realmId: 'r1' } })
 })
 
 describe('requireBrokerCall: access', () => {
@@ -153,6 +154,51 @@ describe('requireBrokerCall: access', () => {
     const res = await denied(req())
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ error: 'user_disabled' })
+  })
+})
+
+describe('requireBrokerCall: realms of the portal', () => {
+  const routes = [{ user: true }, { user: false }, { user: false, allowUnlicensed: true }] as const
+  const detach = () => prismaTest.vdiPortalRealm.deleteMany({})
+
+  it('answers 403 realm_not_served for a realm not attached to the portal, on every kind of route', async () => {
+    await prismaTest.vdiPortal.create({ data: { id: 'portal2', name: 'p2', publicKey: 'k' } })
+    for (const o of routes) {
+      const res = await denied(req({ 'x-pxc-broker-identity': identity({ portalId: 'portal2' }) }), o)
+      expect(res.status).toBe(403)
+      expect(await res.json()).toEqual({ error: 'realm_not_served' })
+      expect((await requireBrokerCall(req(), o)).denied).toBeNull()
+    }
+  })
+
+  it('says it before the state of the realm or whether the user exists', async () => {
+    await detach()
+    await prismaTest.vdiRealm.update({ where: { id: 'r1' }, data: { enabled: false } })
+    expect(await (await denied(req())).json()).toEqual({ error: 'realm_not_served' })
+    const ghost = req({ 'x-pxc-broker-identity': identity({ usr: { realm: 'r1', sub: 'ghost' } }) })
+    expect(await (await denied(ghost)).json()).toEqual({ error: 'realm_not_served' })
+  })
+
+  it('keeps 401 not_resolved for an unknown realm, on every kind of route', async () => {
+    for (const o of routes) {
+      const res = await denied(req({ 'x-pxc-broker-identity': identity({ usr: { realm: 'nope', sub: 'u1' } }) }), o)
+      expect(res.status).toBe(401)
+      expect(await res.json()).toEqual({ error: 'not_resolved' })
+    }
+  })
+
+  it('lets a call without usr through for a portal with no realm', async () => {
+    await detach()
+    const res = await granted(req({ 'x-pxc-broker-identity': identity({ usr: null }) }), { user: false, allowUnlicensed: true })
+    expect(res.call.usr).toBeNull()
+  })
+
+  it('counts the refused calls in the rate of the portal', async () => {
+    await detach()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-05T10:00:00Z'))
+    for (let i = 0; i < 100; i++) await requireBrokerCall(req(), { user: false })
+    expect((await denied(req(), { user: false })).status).toBe(429)
   })
 })
 

@@ -6,6 +6,9 @@ vi.mock('@/app/api/v1/connections/[id]/guests/[type]/[node]/[vmid]/console/route
   consumeConsoleSession: (...args: unknown[]) => consumeMock(...args),
 }))
 
+const ticketStands = vi.fn(async (_: string) => true)
+vi.mock('@/lib/vdi/portalRealms', () => ({ vdiTicketStands: (id: string) => ticketStands(id) }))
+
 import { POST } from './route'
 
 const PROXY_CALLER = 'proxcenter-ws-proxy'
@@ -124,5 +127,18 @@ describe('POST /api/internal/console/consume', () => {
     consumeMock.mockReturnValueOnce({ baseUrl: 'https://pve', port: 5900, ticket: 't', node: 'n', type: 'qemu', vmid: '1' })
     const res = await POST(makeReq({ 'X-Internal-Caller': PROXY_CALLER, 'X-Internal-Secret': 'console-test-secret' }))
     expect(await res.json()).not.toHaveProperty('vdiSessionId')
+  })
+
+  it('refuses a VDI ticket that no longer stands like an expired one, and never asks about a plain console', async () => {
+    ticketStands.mockResolvedValueOnce(false)
+    consumeMock.mockReturnValueOnce({ node: 'n', vmid: '1', vdiSessionId: 'vs-1' })
+    const res = await POST(makeReq({ 'X-Internal-Caller': PROXY_CALLER, 'X-Internal-Secret': 'console-test-secret' }))
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: 'Session not found/expired' })
+    expect(ticketStands).toHaveBeenLastCalledWith('vs-1')
+    ticketStands.mockClear()
+    consumeMock.mockReturnValueOnce({ node: 'n', vmid: '1' })
+    expect((await POST(makeReq({ 'X-Internal-Caller': PROXY_CALLER, 'X-Internal-Secret': 'console-test-secret' }))).status).toBe(200)
+    expect(ticketStands).not.toHaveBeenCalled()
   })
 })

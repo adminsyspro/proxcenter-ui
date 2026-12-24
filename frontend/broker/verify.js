@@ -206,13 +206,13 @@ function verify(input) {
   const portal = input.portals.get(header.kid)
   if (!portal) return fail('unknown_portal')
 
+  // No declared source is no source at all, never any source.
   const cidrs = Array.isArray(portal.allowedCidrs) ? portal.allowedCidrs : []
+  if (cidrs.length === 0) return fail('portal_sources_missing')
   // A listener precompiles the sources at config load (matchesSource); the
   // plain list is compiled on the spot otherwise.
-  if (cidrs.length > 0) {
-    const allowed = typeof portal.matchesSource === 'function' ? portal.matchesSource(input.remoteAddress) : inCidrs(input.remoteAddress, cidrs)
-    if (!allowed) return fail('source_refused')
-  }
+  const allowed = typeof portal.matchesSource === 'function' ? portal.matchesSource(input.remoteAddress) : inCidrs(input.remoteAddress, cidrs)
+  if (!allowed) return fail('source_refused')
 
   const sig = Buffer.from(s64, 'base64url')
   if (sig.length !== 64) return fail('bad_signature')

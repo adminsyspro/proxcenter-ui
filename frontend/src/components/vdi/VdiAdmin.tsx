@@ -235,7 +235,7 @@ export default function VdiAdmin() {
             <PortalsTab
               broker={broker.data?.data ?? null}
               portals={portals.data?.data ?? []}
-              realms={allRealms.data?.data ?? []}
+              realms={allRealms.data?.data ?? (allRealms.error ? 'error' : 'loading')}
               onPair={pairPortal}
               onSettings={savePortalSettings}
               onToggle={togglePortal}

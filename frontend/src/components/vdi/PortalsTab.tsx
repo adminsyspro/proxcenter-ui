@@ -14,7 +14,7 @@ import CopyButton from './CopyButton'
 import PortalDialog, { type PairResult, type PortalBody } from './PortalDialog'
 import { signalSx, storedSourcesNote } from './PortalFields'
 import PortalSettingsDialog, { type PortalSettingsBody } from './PortalSettingsDialog'
-import { formatDuration, realmLabels, type VdiBrokerState, type VdiPortalRow, type VdiRealmRow } from './types'
+import { formatDuration, realmLabels, type VdiBrokerState, type VdiPortalRow, type VdiRealmList } from './types'
 import { usePaged } from './usePaged'
 
 /** A portal calls the broker every few seconds while someone is signed in; this long without a call it is no longer active. */
@@ -35,7 +35,7 @@ interface Props {
   broker: VdiBrokerState | null
   portals: VdiPortalRow[]
   /** Realms of every tenant, that a portal may serve. */
-  realms: VdiRealmRow[]
+  realms: VdiRealmList
   /** Resolves to the paired portal, or to an error code of the API. */
   onPair: (body: PortalBody) => Promise<PairResult>
   onSettings: (portal: VdiPortalRow, body: PortalSettingsBody) => Promise<string | null>
@@ -66,8 +66,10 @@ export default function PortalsTab({ broker, portals, realms, onPair, onSettings
     return s.kind === 'active' ? guestStatusColor('running') : s.kind === 'disabled' ? guestStatusColor('stopped') : guestStatusColor('paused')
   }
 
-  const labels = realmLabels(realms)
-  const realmChoices = [...labels].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label))
+  const realmRows = typeof realms === 'string' ? [] : realms
+  const realmsMissing = typeof realms === 'string' ? realms : null
+  const labels = realmLabels(realmRows, portals.flatMap(p => p.realms))
+  const realmChoices = realmRows.map(r => ({ id: r.id, label: labels.get(r.id) ?? r.name })).sort((a, b) => a.label.localeCompare(b.label))
   const realmNames = (p: VdiPortalRow) => p.realms.map(r => labels.get(r.id) ?? r.name).join(', ')
 
   const brokerUrl = broker?.port ? `https://${host}:${broker.port}` : null
@@ -171,11 +173,19 @@ export default function PortalsTab({ broker, portals, realms, onPair, onSettings
         open={pairOpen}
         broker={broker ? { url: brokerUrl, fingerprint: broker.fingerprint } : null}
         realms={realmChoices}
+        realmsMissing={realmsMissing}
         onClose={() => setPairOpen(false)}
         onSubmit={onPair}
       />
 
-      <PortalSettingsDialog portal={portals.find(p => p.id === settingsId) ?? null} realms={realmChoices} onClose={() => setSettingsId(null)} onSubmit={onSettings} />
+      <PortalSettingsDialog
+        portal={portals.find(p => p.id === settingsId) ?? null}
+        realms={realmChoices}
+        realmsMissing={realmsMissing}
+        realmLabels={labels}
+        onClose={() => setSettingsId(null)}
+        onSubmit={onSettings}
+      />
 
       <Dialog open={!!revoke} onClose={() => setRevoke(null)} maxWidth='xs' fullWidth>
         <DialogTitle>{revoke ? t('portals.revokeTitle', { name: revoke.name }) : ''}</DialogTitle>

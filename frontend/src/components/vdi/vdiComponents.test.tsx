@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTheme, rgbToHex } from '@mui/material/styles'
-import { cleanup } from '@testing-library/react'
+import { act, cleanup } from '@testing-library/react'
 
 import { fireEvent, renderWithProviders, screen, waitFor, within } from '@/__tests__/setup/renderWithProviders'
 import { menuData } from '@/@menu/menuData'
@@ -473,7 +473,7 @@ describe('PoolDialog SPICE readiness checklist', () => {
 describe('PortalDialog', () => {
   it('refuses an empty key or no source, then sends the name, the key, the sources and the realms', async () => {
     const onSubmit = vi.fn(async (_b: unknown) => ({ ok: false as const, code: 'generic' }))
-    renderWithProviders(<PortalDialog open realms={CHOICES} broker={null} onClose={vi.fn()} onSubmit={onSubmit} />)
+    renderWithProviders(<PortalDialog open realmsMissing={null} realms={CHOICES} broker={null} onClose={vi.fn()} onSubmit={onSubmit} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'hq' } })
     const pair = screen.getByRole('button', { name: 'Pair' }) as HTMLButtonElement
     expect(pair.disabled).toBe(true)
@@ -490,7 +490,7 @@ describe('PortalDialog', () => {
 
   it('pairs without realm, saying that nobody can sign in through this portal yet', async () => {
     const onSubmit = vi.fn(async (_b: unknown) => ({ ok: false as const, code: 'realm_not_found' }))
-    renderWithProviders(<PortalDialog open realms={[]} broker={null} onClose={vi.fn()} onSubmit={onSubmit} />)
+    renderWithProviders(<PortalDialog open realmsMissing={null} realms={[]} broker={null} onClose={vi.fn()} onSubmit={onSubmit} />)
     expect(screen.getByRole('group', { name: 'Realms served', description: 'No realm: nobody can sign in through this portal yet.' })).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'hq' } })
     fireEvent.change(screen.getByLabelText('Ed25519 public key'), { target: { value: 'KEY' } })
@@ -500,8 +500,19 @@ describe('PortalDialog', () => {
     expect(await screen.findByText('Realm not found')).toBeTruthy()
   })
 
+  it('pairs once on a double click', () => {
+    const onSubmit = vi.fn(() => new Promise<never>(() => {}))
+    renderWithProviders(<PortalDialog open realmsMissing={null} realms={CHOICES} broker={null} onClose={vi.fn()} onSubmit={onSubmit} />)
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'hq' } })
+    fireEvent.change(screen.getByLabelText('Ed25519 public key'), { target: { value: 'KEY' } })
+    fireEvent.change(screen.getByLabelText('Allowed sources'), { target: { value: '10.0.0.0/24' } })
+    const pair = screen.getByRole('button', { name: 'Pair' })
+    act(() => { pair.click(); pair.click() })
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+  })
+
   it('drops the note once a realm is chosen', () => {
-    renderWithProviders(<PortalDialog open realms={CHOICES} broker={null} onClose={vi.fn()} onSubmit={vi.fn()} />)
+    renderWithProviders(<PortalDialog open realmsMissing={null} realms={CHOICES} broker={null} onClose={vi.fn()} onSubmit={vi.fn()} />)
     expect(screen.getByText(/nobody can sign in/)).toBeTruthy()
     fireEvent.click(screen.getByRole('checkbox', { name: 'sso' }))
     expect(screen.queryByText(/nobody can sign in/)).toBeNull()
@@ -513,10 +524,13 @@ describe('PortalDialog', () => {
     ['portal.lan', '"portal.lan" is neither a CIDR nor an IP address'],
     ['10.0.0.0/8, 0.0.0.0/0', '"0.0.0.0/0" lets any address in: declare a narrower network'],
     ['::/0', '"::/0" lets any address in: declare a narrower network'],
+    ['::ffff:10.0.0.0/104', '"::ffff:10.0.0.0/104" is an IPv4 network written in IPv6: write it in IPv4'],
+    ['::ffff:0:0/96', '"::ffff:0:0/96" is an IPv4 network written in IPv6: write it in IPv4'],
+    ['0:0:0:0:0:FFFF:a00:0/120', '"0:0:0:0:0:FFFF:a00:0/120" is an IPv4 network written in IPv6: write it in IPv4'],
     [Array.from({ length: 65 }, (_, i) => `10.0.0.${i}`).join('\n'), 'At most 64 sources per portal'],
   ])('refuses the sources %j on the field, before sending', (typed, message) => {
     const onSubmit = vi.fn()
-    renderWithProviders(<PortalDialog open realms={CHOICES} broker={null} onClose={vi.fn()} onSubmit={onSubmit} />)
+    renderWithProviders(<PortalDialog open realmsMissing={null} realms={CHOICES} broker={null} onClose={vi.fn()} onSubmit={onSubmit} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'hq' } })
     fireEvent.change(screen.getByLabelText('Ed25519 public key'), { target: { value: 'KEY' } })
     const field = screen.getByRole('textbox', { name: 'Allowed sources' })
@@ -524,13 +538,13 @@ describe('PortalDialog', () => {
     expect(field.getAttribute('aria-invalid')).toBe('true')
     expect(screen.getByRole('textbox', { name: 'Allowed sources', description: message })).toBe(field)
     expect((screen.getByRole('button', { name: 'Pair' }) as HTMLButtonElement).disabled).toBe(true)
-    fireEvent.change(field, { target: { value: '10.0.0.0/8\n2001:db8::/48, 2001:db8::7 192.168.1.5' } })
+    fireEvent.change(field, { target: { value: '10.0.0.0/8\n2001:db8::/48, 2001:db8::7 192.168.1.5 ::ffff:10.0.0.5' } })
     expect(field.getAttribute('aria-invalid')).toBe('false')
     expect((screen.getByRole('button', { name: 'Pair' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('shows the server refusal of a bad key', async () => {
-    renderWithProviders(<PortalDialog open realms={CHOICES} broker={null} onClose={vi.fn()} onSubmit={vi.fn(async () => ({ ok: false as const, code: 'bad_public_key' }))} />)
+    renderWithProviders(<PortalDialog open realmsMissing={null} realms={CHOICES} broker={null} onClose={vi.fn()} onSubmit={vi.fn(async () => ({ ok: false as const, code: 'bad_public_key' }))} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'hq' } })
     fireEvent.change(screen.getByLabelText('Ed25519 public key'), { target: { value: 'nope' } })
     fireEvent.change(screen.getByLabelText('Allowed sources'), { target: { value: '10.0.0.0/24' } })
@@ -543,7 +557,7 @@ describe('PortalDialog', () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
     const portal = { id: '0b6f3c1e-2a4d-4f7b-9c1d-5e8a7b6c4d3e', name: 'hq', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, loginMessage: null, supportText: null, supportUrl: null, createdAt: '', realms: [] as { id: string; name: string }[] }
     const onClose = vi.fn()
-    renderWithProviders(<PortalDialog open realms={CHOICES} broker={{ url: 'https://pxc.example:8643', fingerprint: 'ab'.repeat(32) }} onClose={onClose} onSubmit={vi.fn(async () => ({ ok: true as const, portal }))} />)
+    renderWithProviders(<PortalDialog open realmsMissing={null} realms={CHOICES} broker={{ url: 'https://pxc.example:8643', fingerprint: 'ab'.repeat(32) }} onClose={onClose} onSubmit={vi.fn(async () => ({ ok: true as const, portal }))} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'hq' } })
     fireEvent.change(screen.getByLabelText('Ed25519 public key'), { target: { value: 'KEY' } })
     fireEvent.change(screen.getByLabelText('Allowed sources'), { target: { value: '10.0.0.0/24' } })
@@ -563,7 +577,7 @@ describe('PortalDialog', () => {
 
   it('says the address assumes 8643 when the broker port is not set', async () => {
     const portal = { id: 'p-1', name: 'hq', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, loginMessage: null, supportText: null, supportUrl: null, createdAt: '', realms: [] as { id: string; name: string }[] }
-    renderWithProviders(<PortalDialog open realms={CHOICES} broker={{ url: null, fingerprint: 'cd'.repeat(32) }} onClose={vi.fn()} onSubmit={vi.fn(async () => ({ ok: true as const, portal }))} />)
+    renderWithProviders(<PortalDialog open realmsMissing={null} realms={CHOICES} broker={{ url: null, fingerprint: 'cd'.repeat(32) }} onClose={vi.fn()} onSubmit={vi.fn(async () => ({ ok: true as const, portal }))} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'hq' } })
     fireEvent.change(screen.getByLabelText('Ed25519 public key'), { target: { value: 'KEY' } })
     fireEvent.change(screen.getByLabelText('Allowed sources'), { target: { value: '10.0.0.0/24' } })
@@ -590,7 +604,7 @@ describe('PortalsTab settings', () => {
   })
 
   const served = { ...portal, allowedCidrs: ['10.0.0.0/24'], realms: [{ id: 'r1', name: 'corp' }, { id: 'r2', name: 'sso' }] }
-  const openSettings = async (row: VdiPortalRow, onSettings = vi.fn(async (_p: unknown, _b: unknown) => null as string | null), realms = REALMS) => {
+  const openSettings = async (row: VdiPortalRow, onSettings = vi.fn(async (_p: unknown, _b: unknown) => null as string | null), realms: VdiRealmRow[] | 'loading' | 'error' = REALMS) => {
     const view = renderWithProviders(<PortalsTab {...tabProps} portals={[row]} realms={realms} onSettings={onSettings} />)
     fireEvent.click(within(screen.getByTestId('vdi-portal-pa')).getByRole('button', { name: 'Settings' }))
     const dialog = await screen.findByRole('dialog')
@@ -644,18 +658,115 @@ describe('PortalsTab settings', () => {
     await waitFor(() => expect(onSettings).toHaveBeenCalledWith(served, { loginMessage: 'Bye' }))
   })
 
-  it('also names a realm attached by someone else since the dialog opened, that this change would detach', async () => {
+  /** A save that waits for its answer. */
+  const pending = () => {
+    let answer = (_code: string | null) => {}
+    const onSettings = vi.fn((_p: unknown, _b: unknown) => new Promise<string | null>(resolve => { answer = resolve }))
+    return { onSettings, answer: async (code: string | null) => { await act(async () => answer(code)) } }
+  }
+
+  it('keeps a realm attached by someone else while the detach of another one is being confirmed', async () => {
+    const { dialog, save, onSettings, rerender } = await openSettings({ ...served, realms: [{ id: 'r1', name: 'corp' }] })
+    fireEvent.click(box(dialog, 'corp · Provider'))
+    fireEvent.click(save)
+    const confirm = within(await screen.findByRole('dialog', { name: 'Detach corp · Provider' }))
+    rerender(<PortalsTab {...tabProps} portals={[served]} onSettings={onSettings} />)
+    fireEvent.click(confirm.getByRole('button', { name: 'Detach' }))
+    await waitFor(() => expect(onSettings).toHaveBeenCalledWith(served, { realmIds: ['r2'] }))
+  })
+
+  it('does not attach again a realm detached by someone else since the dialog opened, nor ask about it', async () => {
+    const { dialog, save, onSettings, rerender } = await openSettings(served)
+    const now = { ...served, realms: [{ id: 'r1', name: 'corp' }] }
+    rerender(<PortalsTab {...tabProps} portals={[now]} onSettings={onSettings} />)
+    fireEvent.click(box(dialog, 'corp · MSP'))
+    fireEvent.click(save)
+    await waitFor(() => expect(onSettings).toHaveBeenCalledWith(now, { realmIds: ['r1', 'r3'] }))
+  })
+
+  it('attaches a realm beside the one someone else attached meanwhile, without asking', async () => {
     const { dialog, save, onSettings, rerender } = await openSettings({ ...served, realms: [{ id: 'r1', name: 'corp' }] })
     rerender(<PortalsTab {...tabProps} portals={[served]} onSettings={onSettings} />)
     fireEvent.click(box(dialog, 'corp · MSP'))
     fireEvent.click(save)
-    expect(await screen.findByRole('dialog', { name: 'Detach sso' })).toBeTruthy()
+    await waitFor(() => expect(onSettings).toHaveBeenCalledWith(served, { realmIds: ['r1', 'r2', 'r3'] }))
+  })
+
+  it('asks and sends nothing when someone else already detached the realm', async () => {
+    const { dialog, save, onSettings, rerender } = await openSettings(served)
+    fireEvent.click(box(dialog, 'sso'))
+    rerender(<PortalsTab {...tabProps} portals={[{ ...served, realms: [{ id: 'r1', name: 'corp' }] }]} onSettings={onSettings} />)
+    fireEvent.click(save)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(onSettings).not.toHaveBeenCalled()
   })
 
-  it('shows the attached realms even when the list of realms could not be read', async () => {
-    const { dialog } = await openSettings(served, undefined, [])
+  it('sends the change once on a double click, on Detach as on Save', async () => {
+    const twice = (button: HTMLElement) => act(() => { button.click(); button.click() })
+    const first = pending()
+    const { dialog, save, unmount } = await openSettings(served, first.onSettings)
+    fireEvent.click(box(dialog, 'sso'))
+    fireEvent.click(save)
+    const detach = within(await screen.findByRole('dialog', { name: 'Detach sso' })).getByRole('button', { name: 'Detach' }) as HTMLButtonElement
+    twice(detach)
+    expect(detach.disabled).toBe(true)
+    // Refused at once, while the confirmation still fades out: that button must not send it again.
+    await first.answer('generic')
+    fireEvent.click(detach)
+    expect(first.onSettings).toHaveBeenCalledTimes(1)
+    unmount()
+    const second = pending()
+    const again = await openSettings(served, second.onSettings)
+    fireEvent.change(again.dialog.getByLabelText('Sign-in message'), { target: { value: 'Bye' } })
+    twice(again.save)
+    expect(second.onSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the names in the confirmation while it closes', async () => {
+    const { dialog, save } = await openSettings(served)
+    fireEvent.click(box(dialog, 'corp · Provider'))
+    fireEvent.click(box(dialog, 'sso'))
+    fireEvent.click(save)
+    const confirm = await screen.findByRole('dialog', { name: 'Detach corp · Provider, sso' })
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
+    expect(confirm.isConnected).toBe(true)
+    expect(within(confirm).getByText('Detach corp · Provider, sso')).toBeTruthy()
+    expect(within(confirm).getByText(/of these realms/)).toBeTruthy()
+  })
+
+  it.each([null, 'generic'])('leaves the dialog of another portal alone when the answer %j to the first one comes late', async (code) => {
+    const { onSettings, answer } = pending()
+    renderWithProviders(<PortalsTab {...tabProps} portals={[served, { ...served, id: 'pb', name: 'lab' }]} onSettings={onSettings} />)
+    const open = async (id: string) => {
+      fireEvent.click(within(screen.getByTestId(`vdi-portal-${id}`)).getByRole('button', { name: 'Settings' }))
+      return within(await screen.findByRole('dialog'))
+    }
+    const first = await open('pa')
+    fireEvent.change(first.getByLabelText('Sign-in message'), { target: { value: 'Bye' } })
+    fireEvent.click(first.getByRole('button', { name: 'Save' }))
+    fireEvent.click(first.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const other = await open('pb')
+    await answer(code)
+    expect(other.getByText('Portal settings: lab')).toBeTruthy()
+    expect(other.queryByRole('alert')).toBeNull()
+    fireEvent.change(other.getByLabelText('Sign-in message'), { target: { value: 'Hi' } })
+    fireEvent.click(other.getByRole('button', { name: 'Save' }))
+    expect(onSettings).toHaveBeenCalledTimes(2)
+    await answer(null)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('shows the attached realms even when the list of realms could not be read, and says so', async () => {
+    const { dialog } = await openSettings(served, undefined, 'error')
     expect(['corp', 'sso'].map(n => box(dialog, n).checked)).toEqual([true, true])
+    expect(dialog.getByRole('group', { name: 'Realms served', description: 'The list of realms could not be read.' })).toBeTruthy()
+  })
+
+  it('tells apart attached realms of the same name that the list does not know, by their id', async () => {
+    const { dialog } = await openSettings({ ...served, realms: [{ id: 'r1', name: 'corp' }, { id: 'r9', name: 'corp' }, { id: 'r8', name: 'sso' }] }, undefined, REALMS.slice(0, 1))
+    expect(['corp · Provider', 'corp · r9', 'sso'].map(n => box(dialog, n).checked)).toEqual([true, true, true])
+    expect(screen.getByText('corp · Provider, corp · r9, sso')).toBeTruthy()
   })
 
   it('says that a portal has no source, and refuses to empty the sources of another', async () => {

@@ -185,6 +185,25 @@ describe('VdiAdmin', () => {
     expect(within(dialog).getByTestId('vdi-paired-yaml').textContent).toContain(`fingerprint: "${'ee'.repeat(32)}"`)
   })
 
+  it('says that the realms are being read, then that they could not be, instead of showing none', async () => {
+    answers['/api/v1/vdi/portals'] = { data: [] }
+    const group = async () => {
+      fireEvent.click(screen.getByRole('tab', { name: 'Portals' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Pair' }))
+      return within(await screen.findByRole('group', { name: 'Realms served' }))
+    }
+    const { unmount } = renderWithProviders(<VdiAdmin />)
+    const loading = await group()
+    expect(loading.getByText('Reading the realms...')).toBeTruthy()
+    expect(loading.queryByText(/nobody can sign in/)).toBeNull()
+    unmount()
+    failing.add('/api/v1/vdi/realms')
+    renderWithProviders(<VdiAdmin />)
+    const failed = await group()
+    expect(failed.getByText('The list of realms could not be read.')).toBeTruthy()
+    expect(failed.getByText(/nobody can sign in/)).toBeTruthy()
+  })
+
   it('sends the realms changed in the settings of a portal once the detach is confirmed', async () => {
     answers['/api/v1/vdi/realms'] = { data: [] }
     answers['/api/v1/vdi/portals'] = { data: [{ id: 'pa', name: 'hq', publicKey: 'k', allowedCidrs: ['10.0.0.0/24'], enabled: true, lastSeenAt: null, lastVersion: null, createdAt: '', realms: [{ id: 'r9', name: 'msp-ad' }] }] }

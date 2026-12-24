@@ -18,6 +18,13 @@ export const splitSources = (text: string): string[] => text.split(/[\s,]+/).fil
 /** A bare address is the network of that address alone. */
 const isSource = (value: string) => isValidCidr(value.includes('/') ? value : `${value}/32`)
 
+/** An IPv4 network written as ::ffff:10.0.0.0/104, in any spelling: the broker sees IPv4 peers in IPv4 and would not match it. */
+function isMappedNetwork(cidr: string): boolean {
+  const [address, length] = cidr.split('/')
+  // The URL parser writes one form of an IPv6 address.
+  return length !== undefined && address.includes(':') && /^\[::ffff:[0-9a-f]+:[0-9a-f]+\]$/.test(new URL(`http://[${address}]`).hostname)
+}
+
 /** A /0: refused on a change, still accepted by the broker when stored before that rule. */
 const isAnyAddress = (cidr: string) => /\/0+$/.test(cidr)
 
@@ -25,6 +32,8 @@ const isAnyAddress = (cidr: string) => /\/0+$/.test(cidr)
 export function sourcesProblem(t: Translate, sources: string[]): string | null {
   const invalid = sources.find(s => !isSource(s))
   if (invalid !== undefined) return t('portals.cidrInvalid', { value: invalid })
+  const mapped = sources.find(isMappedNetwork)
+  if (mapped !== undefined) return t('portals.cidrMapped', { value: mapped })
   const any = sources.find(isAnyAddress)
   if (any !== undefined) return t('portals.cidrAny', { value: any })
   return sources.length > MAX_SOURCES ? t('portals.cidrsLimit', { max: MAX_SOURCES }) : null
@@ -75,18 +84,21 @@ export interface RealmChoice {
 
 interface RealmChecksProps {
   choices: RealmChoice[]
+  /** Why the choices are missing, null once the realms are read. */
+  missing: 'loading' | 'error' | null
   value: string[]
   onChange: (ids: string[]) => void
 }
 
 /** The realms a portal serves, as check boxes. None is allowed, and said: the realm may be created later. */
-export function RealmChecks({ choices, value, onChange }: RealmChecksProps) {
+export function RealmChecks({ choices, missing, value, onChange }: RealmChecksProps) {
   const t = useTranslations('vdi')
   const noteId = useId()
-  const none = value.length === 0
+  // While the list loads, nothing chosen says nothing yet.
+  const none = value.length === 0 && missing !== 'loading'
   return (
     <Box
-      component='fieldset' aria-describedby={none ? noteId : undefined}
+      component='fieldset' aria-describedby={missing || none ? noteId : undefined}
       sx={{ border: 1, borderColor: 'divider', borderRadius: 1, px: '8px', pt: 0, pb: 1, m: 0, minWidth: 0 }}
     >
       <Typography component='legend' variant='caption' sx={{ color: 'text.secondary', px: '5px' }}>{t('portals.realms')}</Typography>
@@ -102,7 +114,11 @@ export function RealmChecks({ choices, value, onChange }: RealmChecksProps) {
           />
         ))}
       </Box>
-      {none && <Typography id={noteId} variant='caption' sx={[{ display: 'block', px: '5px' }, signalSx('warning')]}>{t('portals.realmsNone')}</Typography>}
+      <Box id={noteId} aria-live='polite' sx={{ px: '5px' }}>
+        {missing === 'loading' && <Typography variant='caption' sx={{ display: 'block', color: 'text.secondary' }}>{t('portals.realmsLoading')}</Typography>}
+        {missing === 'error' && <Typography variant='caption' sx={[{ display: 'block' }, signalSx('error')]}>{t('portals.realmsError')}</Typography>}
+        {none && <Typography variant='caption' sx={[{ display: 'block' }, signalSx('warning')]}>{t('portals.realmsNone')}</Typography>}
+      </Box>
     </Box>
   )
 }

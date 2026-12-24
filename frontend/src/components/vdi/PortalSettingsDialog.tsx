@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material'
@@ -22,6 +22,10 @@ interface Props {
   portal: VdiPortalRow | null
   /** Realms of every tenant. */
   realms: RealmChoice[]
+  /** Why there are no realms to choose from, null once they are read. */
+  realmsMissing: 'loading' | 'error' | null
+  /** Label of a realm by its id, those attached to a portal included. */
+  realmLabels: Map<string, string>
   onClose: () => void
   /** Resolves to null once saved, or to an error code of the API. */
   onSubmit: (portal: VdiPortalRow, body: PortalSettingsBody) => Promise<string | null>
@@ -34,22 +38,29 @@ const TEXT_MAX = 200
  * The settings of a portal: the sources it may call from, the realms it serves,
  * and what its sign-in page shows (an admin message and a support contact).
  */
-export default function PortalSettingsDialog({ portal, realms, onClose, onSubmit }: Props) {
+export default function PortalSettingsDialog({ portal, realms, realmsMissing, realmLabels, onClose, onSubmit }: Props) {
   const t = useTranslations('vdi')
   // The portal as it was when the dialog opened: what the admin changed is told against it.
   const [opened, setOpened] = useState<VdiPortalRow | null>(null)
   const [cidrs, setCidrs] = useState('')
   const [realmIds, setRealmIds] = useState<string[]>([])
-  /** The realms a save would detach, while it waits for the confirmation. */
-  const [detach, setDetach] = useState<RealmChoice[] | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  /** Names in the confirmation. They outlive it: it still shows them while it closes. */
+  const [detachNames, setDetachNames] = useState<string[]>([])
   const [message, setMessage] = useState('')
   const [text, setText] = useState('')
   const [url, setUrl] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  /** Set at the first click, before the button shows as disabled. */
+  const busy = useRef(false)
+  /** Counts the openings: an answer that comes after another one is not for the dialog on screen. */
+  const opening = useRef(0)
 
   useEffect(() => {
-    setDetach(null)
+    opening.current += 1
+    busy.current = false
+    setConfirming(false)
     if (!portal) return
     setOpened(portal)
     setCidrs(portal.allowedCidrs.join('\n'))
@@ -71,26 +82,40 @@ export default function PortalSettingsDialog({ portal, realms, onClose, onSubmit
   const sourcesChanged = sources.join() !== stored.join()
   const problem = sourcesChanged ? sourcesProblem(t as any, sources) : null
   const emptied = sourcesChanged && sources.length === 0
-  const realmsChanged = realmIds.length !== attached.length || attached.some(r => !realmIds.includes(r.id))
+  // What this admin did, against what the dialog showed when it opened.
+  const ticked = realmIds.filter(id => !attached.some(r => r.id === id))
+  const unticked = attached.filter(r => !realmIds.includes(r.id)).map(r => r.id)
   // An attached realm stays on screen even when the list of realms could not be read.
-  const choices = [...realms, ...attached.filter(r => !realms.some(x => x.id === r.id)).map(r => ({ id: r.id, label: r.name }))]
+  const choices = [...realms, ...attached.filter(r => !realms.some(x => x.id === r.id)).map(r => ({ id: r.id, label: realmLabels.get(r.id) ?? r.name }))]
   const invalid = urlBad || !!problem || emptied
 
   const submit = async (confirmed: boolean) => {
-    if (!portal || !opened || invalid) return
+    if (!portal || !opened || invalid || busy.current || (confirmed && !confirming)) return
     const body: PortalSettingsBody = {}
     if (message.trim() !== (opened.loginMessage ?? '')) body.loginMessage = message.trim()
     if (text.trim() !== (opened.supportText ?? '')) body.supportText = text.trim()
     if (url.trim() !== (opened.supportUrl ?? '')) body.supportUrl = url.trim()
     if (sourcesChanged) body.allowedCidrs = sources
-    if (realmsChanged) body.realmIds = realmIds
+    // The API replaces the whole list: apply this admin's changes to the portal
+    // as last read, so that those of another admin stay. One made since that
+    // read (15 s at most, the refresh of the list) is still overwritten.
+    const kept = portal.realms.filter(r => !unticked.includes(r.id))
+    const added = ticked.filter(id => !portal.realms.some(r => r.id === id))
+    const detached = portal.realms.filter(r => unticked.includes(r.id))
+    if (added.length > 0 || detached.length > 0) body.realmIds = [...kept.map(r => r.id), ...added]
     if (Object.keys(body).length === 0) return onClose()
-    // Against the portal as it is now: the list sent replaces its realms, one attached meanwhile included.
-    const detached = realmsChanged ? portal.realms.filter(r => !realmIds.includes(r.id)) : []
-    if (detached.length > 0 && !confirmed) return setDetach(detached.map(r => ({ id: r.id, label: choices.find(c => c.id === r.id)?.label ?? r.name })))
-    setDetach(null)
+    if (detached.length > 0 && !confirmed) {
+      setDetachNames(detached.map(r => realmLabels.get(r.id) ?? r.name))
+      setConfirming(true)
+      return
+    }
+    setConfirming(false)
+    busy.current = true
     setSaving(true)
+    const mine = opening.current
     const code = await onSubmit(portal, body)
+    if (opening.current !== mine) return
+    busy.current = false
     setSaving(false)
     if (code === null) onClose()
     else setError(code)
@@ -103,7 +128,7 @@ export default function PortalSettingsDialog({ portal, realms, onClose, onSubmit
         <Stack spacing={2.5}>
           {error && <Alert severity='error'>{vdiErrorText(t as any, error)}</Alert>}
           <SourcesField value={cidrs} onChange={setCidrs} problem={problem} error={emptied} note={sourcesChanged ? null : storedSourcesNote(t as any, stored)} />
-          <RealmChecks choices={choices} value={realmIds} onChange={setRealmIds} />
+          <RealmChecks choices={choices} missing={realmsMissing} value={realmIds} onChange={setRealmIds} />
           <TextField
             size='small' label={t('portals.loginMessage')} helperText={t('portals.loginMessageHelp')} value={message}
             onChange={e => setMessage(e.target.value)} multiline minRows={3} maxRows={8} fullWidth
@@ -125,14 +150,14 @@ export default function PortalSettingsDialog({ portal, realms, onClose, onSubmit
         <Button variant='contained' disabled={saving || invalid} onClick={() => submit(false)}>{t('portals.settingsSave')}</Button>
       </DialogActions>
 
-      <Dialog open={!!detach} onClose={() => setDetach(null)} maxWidth='xs' fullWidth>
-        <DialogTitle sx={{ overflowWrap: 'anywhere' }}>{t('portals.detachTitle', { names: detach?.map(r => r.label).join(', ') ?? '' })}</DialogTitle>
+      <Dialog open={confirming} onClose={() => setConfirming(false)} maxWidth='xs' fullWidth>
+        <DialogTitle sx={{ overflowWrap: 'anywhere' }}>{t('portals.detachTitle', { names: detachNames.join(', ') })}</DialogTitle>
         <DialogContent sx={{ pt: '20px !important' }}>
-          <Typography variant='body2'>{t('portals.detachConfirm', { count: detach?.length ?? 1 })}</Typography>
+          <Typography variant='body2'>{t('portals.detachConfirm', { count: detachNames.length })}</Typography>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDetach(null)}>{t('common.cancel')}</Button>
-          <Button color='error' variant='contained' onClick={() => submit(true)}>{t('portals.detach')}</Button>
+          <Button onClick={() => setConfirming(false)}>{t('common.cancel')}</Button>
+          <Button color='error' variant='contained' disabled={saving || !confirming} onClick={() => submit(true)}>{t('portals.detach')}</Button>
         </DialogActions>
       </Dialog>
     </Dialog>

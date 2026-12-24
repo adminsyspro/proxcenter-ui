@@ -165,10 +165,19 @@ export function realmLabel(name: string, kind: string): string {
   return `${name} (${kind === 'oidc' ? 'OIDC' : 'LDAP'})`
 }
 
-/** Each realm by its name, with its tenant when another one has the same name. */
-export function realmLabels(realms: VdiRealmRow[]): Map<string, string> {
-  const shared = (name: string) => realms.filter(r => r.name === name).length > 1
-  return new Map(realms.map(r => [r.id, shared(r.name) ? `${r.name} · ${r.tenantName ?? r.tenantId}` : r.name]))
+/** The realms of every tenant, or why there is no list yet. */
+export type VdiRealmList = VdiRealmRow[] | 'loading' | 'error'
+
+/**
+ * Each realm by its name, with its tenant when another one has the same name.
+ * The realms attached to the portals count too: the list may not have them,
+ * and then only their id tells them apart.
+ */
+export function realmLabels(realms: VdiRealmRow[], attached: Array<{ id: string; name: string }>): Map<string, string> {
+  const byId = new Map<string, { name: string; tenantName?: string }>([...attached, ...realms].map(r => [r.id, r]))
+  const uses = new Map<string, number>()
+  for (const { name } of byId.values()) uses.set(name, (uses.get(name) ?? 0) + 1)
+  return new Map([...byId].map(([id, r]) => [id, uses.get(r.name)! > 1 ? `${r.name} · ${r.tenantName ?? id}` : r.name]))
 }
 
 /** A known VDI error code in the user's language, anything else (a PVE message) as is. */

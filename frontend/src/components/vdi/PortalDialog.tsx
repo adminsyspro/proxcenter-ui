@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material'
@@ -31,6 +31,8 @@ interface Props {
   broker: PairBroker | null
   /** Realms of every tenant. */
   realms: RealmChoice[]
+  /** Why there are no realms to choose from, null once they are read. */
+  realmsMissing: 'loading' | 'error' | null
   onClose: () => void
   /** Resolves to the paired portal, or to an error code of the API. */
   onSubmit: (body: PortalBody) => Promise<PairResult>
@@ -49,7 +51,7 @@ export function portalBrokerYaml(p: { url: string; fingerprint: string; portalId
  * it may call from and the realms it serves, one setting per line. Once paired, the dialog shows what
  * the portal's configuration needs, ready to paste.
  */
-export default function PortalDialog({ open, broker, realms, onClose, onSubmit }: Props) {
+export default function PortalDialog({ open, broker, realms, realmsMissing, onClose, onSubmit }: Props) {
   const t = useTranslations('vdi')
   const [name, setName] = useState('')
   const [publicKey, setPublicKey] = useState('')
@@ -57,6 +59,8 @@ export default function PortalDialog({ open, broker, realms, onClose, onSubmit }
   const [realmIds, setRealmIds] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  /** Set at the first click, before the button shows as disabled. */
+  const busy = useRef(false)
   const [paired, setPaired] = useState<VdiPortalRow | null>(null)
 
   useEffect(() => {
@@ -67,6 +71,7 @@ export default function PortalDialog({ open, broker, realms, onClose, onSubmit }
     setRealmIds([])
     setError(null)
     setSaving(false)
+    busy.current = false
     setPaired(null)
   }, [open])
 
@@ -75,9 +80,11 @@ export default function PortalDialog({ open, broker, realms, onClose, onSubmit }
   const valid = name.trim() !== '' && publicKey.trim() !== '' && sources.length > 0 && !problem
 
   const submit = async () => {
-    if (!valid) return
+    if (!valid || busy.current) return
+    busy.current = true
     setSaving(true)
     const result = await onSubmit({ name: name.trim(), publicKey: publicKey.trim(), allowedCidrs: sources, realmIds })
+    busy.current = false
     setSaving(false)
     if (result.ok) setPaired(result.portal)
     else setError((result as { code: string }).code)
@@ -145,7 +152,7 @@ export default function PortalDialog({ open, broker, realms, onClose, onSubmit }
             slotProps={{ htmlInput: { spellCheck: false, style: { fontFamily: 'monospace', fontSize: '0.8125rem' } } }}
           />
           <SourcesField value={cidrs} onChange={setCidrs} problem={problem} />
-          <RealmChecks choices={realms} value={realmIds} onChange={setRealmIds} />
+          <RealmChecks choices={realms} missing={realmsMissing} value={realmIds} onChange={setRealmIds} />
         </Stack>
       </DialogContent>
       <DialogActions>

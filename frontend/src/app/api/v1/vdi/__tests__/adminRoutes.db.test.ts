@@ -688,8 +688,26 @@ describe('desktops', () => {
     const del = await act({ action: 'delete', desktopId: 'd1' })
     expect([del.status, await del.json()]).toEqual([409, { error: 'provisioning' }])
     const retry = await act({ action: 'retry', desktopId: 'd1' })
-    expect([retry.status, await retry.json()]).toEqual([409, { error: 'not_in_error' }])
+    expect([retry.status, await retry.json()]).toEqual([409, { error: 'provisioning' }])
     expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } }))?.state).toBe('provisioning')
+  })
+
+  it('deletes or rebuilds a desktop that waits for its first boot, not one further in its preparation', async () => {
+    await pool()
+    const state = async (id: string) => (await prismaTest.vdiDesktop.findUnique({ where: { id } }))?.state
+    let vmid = 28620
+    for (const action of ['delete', 'retry'] as const) {
+      await desktop(`${action}-boot`, vmid++, 'provisioning', { prepStep: 'boot' })
+      expect((await act({ action, desktopId: `${action}-boot` })).status).toBe(200)
+      expect(await state(`${action}-boot`)).toBe('deleting')
+      for (const prepStep of ['configure', 'verify', 'stop']) {
+        const id = `${action}-${prepStep}`
+        await desktop(id, vmid++, 'provisioning', { prepStep })
+        const res = await act({ action, desktopId: id })
+        expect([res.status, await res.json()], id).toEqual([409, { error: 'provisioning' }])
+        expect(await state(id)).toBe('provisioning')
+      }
+    }
   })
 
   it('answers 404 for a desktop of another pool', async () => {

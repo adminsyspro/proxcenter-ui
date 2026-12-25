@@ -32,7 +32,7 @@ import { prisma } from "@/lib/db/prisma"
 
 import type { AddressResult } from "./desktopAddress"
 import { isRetryablePveError, runCapped } from "./pveQueue"
-import { bootStep, freeOrBoot, isTemplateError, offersRdp, prepBlock, readPrepSteps, schedulePrepSteps, WINDOWS_NAME, type PrepMemory } from "./rdpSteps"
+import { bootStep, freeOrBoot, isPrepError, offersRdp, prepBlock, readPrepSteps, schedulePrepSteps, WINDOWS_NAME, type PrepMemory } from "./rdpSteps"
 import { holdLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
 import { endSessionRow } from "./sessionState"
 import type { configureRdp, WindowsIdentity, WindowsState } from "./windowsGuest"
@@ -392,7 +392,7 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
   const pass: Pass = {
     deps, memory: deps.memory ?? sharedMemory, now: deps.now(), report,
     taken: new Set((await prisma.vdiDesktop.findMany({ select: { vmid: true } })).map(d => d.vmid)),
-    names: new Map(), perNode: new Map(), poolError: new Map(), refused: new Set(), prepBlocked: new Map(), jobs: [], leaseLost: false,
+    names: new Map(), perNode: new Map(), poolError: new Map(), refused: new Set(), prepFailed: new Map(), jobs: [], leaseLost: false,
   }
   report.closedLost = await closeLostSessions(pass)
 
@@ -419,13 +419,13 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
     // desktop's name is destroyed, anything else just loses its row.
     if (guests && guests.size > 0) scheduleDestroys(pass, pool, guests)
     await schedulePrepSteps(pass, pool, guests)
-    // A template unfit for RDP would fill the pool with desktops in error.
+    // A template or a network unfit for RDP would fill the pool with desktops in error.
     const blocked = prepBlock(pass, pool)
     if (blocked) {
       pass.poolError.set(pool.id, blocked)
       continue
     }
-    if (isTemplateError(pool.lastError)) pass.poolError.set(pool.id, null)
+    if (isPrepError(pool.lastError)) pass.poolError.set(pool.id, null)
     if (provisionable(pass, pool, guests)) scheduleClones(pass, pool)
   }
 

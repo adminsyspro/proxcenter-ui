@@ -24,6 +24,13 @@ const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("delete"), desktopId: z.string().min(1) }),
 ])
 
+/**
+ * Cloned, and as far as recorded not started yet. Its VM may be on all the same
+ * (a start in flight, or never recorded): the reconciler forces it off before
+ * it destroys it.
+ */
+const WAITS_FOR_BOOT = { state: "provisioning", prepStep: "boot" }
+
 /** The users the desktops are assigned to, as desktopView names them. */
 async function assignedUsers(desktops: Array<{ assignedVdiUserId: string | null }>) {
   const ids = [...new Set(desktops.map(d => d.assignedVdiUserId).filter((x): x is string => !!x))]
@@ -81,11 +88,11 @@ async function handlePost(req: Request, ctx: Ctx) {
     // The VM kept the previous user's files: the reconciler destroys it and clones a fresh one.
     await journal("vdi.desktop.unassign", { vdiUserId: desktop.assignedVdiUserId, reset: true })
   } else if (body.action === "retry") {
-    const { count } = await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, state: "error" }, data: { state: "deleting" } })
-    if (count !== 1) return vdiCode("not_in_error", 409)
+    const { count } = await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, OR: [{ state: "error" }, WAITS_FOR_BOOT] }, data: { state: "deleting" } })
+    if (count !== 1) return vdiCode(desktop.state === "provisioning" ? "provisioning" : "not_in_error", 409)
     await journal("vdi.desktop.retry", { error: desktop.error })
   } else {
-    const { count } = await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, state: { not: "provisioning" } }, data: { state: "deleting" } })
+    const { count } = await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, OR: [{ state: { not: "provisioning" } }, WAITS_FOR_BOOT] }, data: { state: "deleting" } })
     if (count !== 1) return vdiCode("provisioning", 409)
     await journal("vdi.desktop.delete", { vdiUserId: desktop.assignedVdiUserId })
   }

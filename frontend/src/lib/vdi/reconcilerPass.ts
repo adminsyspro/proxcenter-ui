@@ -29,8 +29,8 @@ export interface Pass {
   perNode: Map<string, number>
   poolError: Map<string, string | null>
   refused: Set<string>
-  /** Pools whose template this pass found unfit for RDP, and the code. */
-  prepBlocked: Map<string, string>
+  /** Desktops whose preparation this pass found to have failed, and the code. */
+  prepFailed: Map<string, string>
   jobs: Job[]
   leaseLost: boolean
 }

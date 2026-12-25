@@ -17272,7 +17272,8 @@
       "close": "关闭",
       "save": "保存",
       "pool": "池",
-      "noPool": "请先创建池"
+      "noPool": "请先创建池",
+      "loadError": "无法加载列表。"
     },
     "pools": {
       "add": "新建池",

@@ -8,6 +8,7 @@ import { GuestGlyph } from '@/components/ui/glyphs'
 import { PAGE_SIZES, STICKY_PAGER_SX } from '@/components/ui/PagedRows'
 
 import { openRowProps, sessionDuration } from './overview/shared'
+import { signalSx } from './PortalFields'
 import { closeReasonText, protocolText, vdiUserLine, type VdiSessionRow } from './types'
 
 interface Props {
@@ -35,17 +36,18 @@ export default function SessionsTable({ sessions, total, page, pageSize, onPage,
 
   return (
     <>
-      <Table size='small' sx={{ tableLayout: 'fixed' }}>
+      {/* Tight cells, and fixed widths for what has a known length: the names share the rest. */}
+      <Table size='small' sx={{ tableLayout: 'fixed', '& .MuiTableCell-root': { px: 1 } }}>
         <TableHead>
           <TableRow>
             <TableCell sx={{ width: '12%' }}>{t('desktops.name')}</TableCell>
             <TableCell sx={{ width: '8%' }}>{t('common.pool')}</TableCell>
-            <TableCell sx={{ minWidth: 300 }}>{t('desktops.user')}</TableCell>
-            <TableCell sx={{ width: '10%' }}>{t('sessions.portal')}</TableCell>
-            <TableCell sx={{ width: '7%' }}>{t('sessions.protocol')}</TableCell>
-            <TableCell sx={{ width: '9%' }}>{t('sessions.client')}</TableCell>
-            <TableCell sx={{ width: '14%' }}>{t('sessions.started')}</TableCell>
-            <TableCell sx={{ width: '10%' }}>{t('sessions.duration')}</TableCell>
+            <TableCell>{t('desktops.user')}</TableCell>
+            <TableCell sx={{ width: '7.5%' }}>{t('sessions.portal')}</TableCell>
+            <TableCell sx={{ width: 80 }}>{t('sessions.protocol')}</TableCell>
+            <TableCell sx={{ width: 124 }}>{t('sessions.client')}</TableCell>
+            <TableCell sx={{ width: 156 }}>{t('sessions.started')}</TableCell>
+            <TableCell sx={{ width: 150 }}>{t('sessions.duration')}</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
@@ -59,10 +61,10 @@ export default function SessionsTable({ sessions, total, page, pageSize, onPage,
                 <TableCell>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
                     <GuestGlyph status={s.endedAt ? undefined : 'running'} dotBorder={theme.palette.background.paper} />
-                    <Typography variant='body2' noWrap>{s.desktopName}</Typography>
+                    <Typography variant='body2' noWrap title={s.desktopName}>{s.desktopName}</Typography>
                   </Box>
                 </TableCell>
-                <TableCell><Typography variant='body2' noWrap>{s.poolName}</Typography></TableCell>
+                <TableCell><Typography variant='body2' noWrap title={s.poolName}>{s.poolName}</Typography></TableCell>
                 <TableCell>
                   <Tooltip title={s.vdiUserName ? `${s.vdiUserName} · ${line}` : line}>
                     <Typography variant='body2' noWrap>{line}</Typography>
@@ -70,16 +72,17 @@ export default function SessionsTable({ sessions, total, page, pageSize, onPage,
                 </TableCell>
                 <TableCell><Typography variant='body2' noWrap title={s.portalId ?? undefined}>{s.portalName ?? '-'}</Typography></TableCell>
                 <TableCell><Typography variant='body2' noWrap>{protocolText(t as any, s.protocol)}</Typography></TableCell>
-                <TableCell><Typography variant='body2' noWrap>{s.clientIp ?? '-'}</Typography></TableCell>
+                <TableCell><Typography variant='body2' noWrap title={s.clientIp ?? undefined}>{s.clientIp ?? '-'}</Typography></TableCell>
                 <TableCell><Typography variant='body2' noWrap>{started.toLocaleString(locale)}</Typography></TableCell>
                 <TableCell>
                   {s.endedAt ? (
-                    <Box sx={{ display: 'flex', gap: 0.5, minWidth: 0 }}>
-                      <Typography variant='body2' noWrap>{sessionDuration(t as any, seconds)}</Typography>
+                    <>
+                      <Typography variant='body2' sx={{ whiteSpace: 'nowrap' }}>{sessionDuration(t as any, seconds)}</Typography>
+                      {/* On its own line, in full: beside the duration, one of the two was cut. */}
                       {s.closeReason && s.closeReason !== 'closed' && (
-                        <Typography variant='body2' noWrap sx={{ color: 'warning.main' }}>{closeReasonText(t as any, s.closeReason)}</Typography>
+                        <Typography variant='caption' sx={[{ display: 'block', lineHeight: 1.3, overflowWrap: 'anywhere' }, signalSx('warning')]}>{closeReasonText(t as any, s.closeReason)}</Typography>
                       )}
-                    </Box>
+                    </>
                   ) : (
                     <Typography variant='body2' noWrap sx={{ color: 'success.main' }}>{t('sessions.open')}</Typography>
                   )}

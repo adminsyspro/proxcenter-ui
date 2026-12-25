@@ -7,8 +7,9 @@ import {
   Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 
+import ListState from './ListState'
 import { ErrorText, signalSx } from './PortalFields'
-import { type VdiTemplateBuildRow } from './types'
+import { type VdiList, type VdiTemplateBuildRow } from './types'
 
 /** Errors for which starting another preparation is not the next thing to do, or whose remedy already says what is. */
 const NO_RESTART = ['build_connection_gone', 'build_vdc_gone', 'build_locked_copy', 'build_stopped', 'build_interrupted', 'build_sysprep_timeout']
@@ -21,7 +22,7 @@ const COPY_MAY_STAY: Record<string, string> = {
 }
 
 /** The Windows templates being prepared (roadmap#285): their step, and why one failed. */
-export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiTemplateBuildRow[]; onDelete: (build: VdiTemplateBuildRow) => void }) {
+export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiList<VdiTemplateBuildRow>; onDelete: (build: VdiTemplateBuildRow) => void }) {
   const t = useTranslations('vdi')
   const [toDelete, setToDelete] = useState<VdiTemplateBuildRow | null>(null)
   const done = toDelete?.step === 'done'
@@ -34,7 +35,17 @@ export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiTe
   }
   const failed = (b: VdiTemplateBuildRow) => b.step === 'error' || (!!b.error && b.step !== 'deleting')
 
-  if (builds.length === 0) return null
+  // Most tenants have none, and then no heading: nothing to announce while they load.
+  if (builds === 'loading' || builds.length === 0) return null
+
+  if (builds === 'error') {
+    return (
+      <Box sx={{ mt: 3 }}>
+        <Typography variant='subtitle1' sx={{ fontWeight: 600, mb: 1 }}>{t('templates.title')}</Typography>
+        <ListState state='error' />
+      </Box>
+    )
+  }
 
   return (
     <Box sx={{ mt: 3 }}>

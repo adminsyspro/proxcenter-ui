@@ -8,12 +8,13 @@ import {
   Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 
-import { realmLabel, vdiErrorText, vdiUserLabel, type VdiEntitlementRow, type VdiOptions } from './types'
+import ListState from './ListState'
+import { realmLabel, vdiErrorText, vdiUserLabel, type VdiEntitlementRow, type VdiList, type VdiOptions } from './types'
 import { usePaged } from './usePaged'
 
 interface Props {
   poolName: string
-  entitlements: VdiEntitlementRow[]
+  entitlements: VdiList<VdiEntitlementRow>
   vdiUsers: VdiOptions['vdiUsers']
   realms: VdiOptions['realms']
   groupsByRealm: VdiOptions['groupsByRealm']
@@ -32,7 +33,7 @@ export default function EntitlementsList({ poolName, entitlements, vdiUsers, rea
   const [groupRef, setGroupRef] = useState('')
   const [error, setError] = useState<string | null>(null)
   const realm = realms.find(r => r.id === realmId)
-  const { rows, pager } = usePaged(entitlements, 'vdi-entitlements-pager')
+  const { rows, pager } = usePaged(typeof entitlements === 'string' ? [] : entitlements, 'vdi-entitlements-pager')
 
   const start = () => {
     setKind('user')
@@ -55,7 +56,7 @@ export default function EntitlementsList({ poolName, entitlements, vdiUsers, rea
         <Button size='small' variant='contained' startIcon={<i className='ri-add-line' />} onClick={start}>{t('entitlements.add')}</Button>
       </Box>
 
-      {entitlements.length === 0 ? (
+      {typeof entitlements === 'string' ? <ListState state={entitlements} /> : entitlements.length === 0 ? (
         <Typography variant='body2' sx={{ py: 4, textAlign: 'center', color: 'text.secondary' }}>{t('entitlements.empty')}</Typography>
       ) : (
         <>

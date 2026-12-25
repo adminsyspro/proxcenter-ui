@@ -11,11 +11,12 @@ import { useTheme } from '@mui/material/styles'
 import { guestStatusColor } from '@/components/ui/glyphs'
 
 import CopyButton from './CopyButton'
+import ListState from './ListState'
 import TenantNetworksCard, { type TenantNetworksResult } from './TenantNetworksCard'
 import PortalDialog, { type PairResult, type PortalBody } from './PortalDialog'
 import { signalSx, storedSourcesNote } from './PortalFields'
 import PortalSettingsDialog, { type PortalSettingsBody } from './PortalSettingsDialog'
-import { formatDuration, realmLabels, type VdiBrokerState, type VdiPortalRow, type VdiRealmList, type VdiTenantNetworksRow } from './types'
+import { formatDuration, realmLabels, type VdiBrokerState, type VdiList, type VdiPortalRow, type VdiRealmList, type VdiTenantNetworksRow } from './types'
 import { usePaged } from './usePaged'
 
 /** A portal calls the broker every few seconds while someone is signed in; this long without a call it is no longer active. */
@@ -34,15 +35,15 @@ const LISTENER_COLOR = { active: 'success', inactive: 'warning', disabled: 'defa
 
 interface Props {
   broker: VdiBrokerState | null
-  portals: VdiPortalRow[]
+  portals: VdiList<VdiPortalRow>
   /** Realms of every tenant, that a portal may serve. */
   realms: VdiRealmList
   /** Resolves to the paired portal, or to an error code of the API. */
   onPair: (body: PortalBody) => Promise<PairResult>
   onSettings: (portal: VdiPortalRow, body: PortalSettingsBody) => Promise<string | null>
   onToggle: (portal: VdiPortalRow) => void
-  /** Networks the provider allows each tenant; absent while they are not read. */
-  tenantNetworks?: VdiTenantNetworksRow[]
+  /** Networks the provider allows each tenant. */
+  tenantNetworks?: VdiList<VdiTenantNetworksRow>
   onTenantNetworks?: (tenantId: string, networks: string[]) => Promise<TenantNetworksResult>
   onRevoke: (portal: VdiPortalRow) => void
 }
@@ -56,7 +57,8 @@ export default function PortalsTab({ broker, portals, realms, onPair, onSettings
   const [revoke, setRevoke] = useState<VdiPortalRow | null>(null)
   const [settingsId, setSettingsId] = useState<string | null>(null)
   const [host, setHost] = useState('')
-  const { rows, pager } = usePaged(portals, 'vdi-portals-pager')
+  const portalRows = typeof portals === 'string' ? [] : portals
+  const { rows, pager } = usePaged(portalRows, 'vdi-portals-pager')
 
   useEffect(() => { setHost(window.location.hostname) }, [])
 
@@ -72,7 +74,7 @@ export default function PortalsTab({ broker, portals, realms, onPair, onSettings
 
   const realmRows = typeof realms === 'string' ? [] : realms
   const realmsMissing = typeof realms === 'string' ? realms : null
-  const labels = realmLabels(realmRows, portals.flatMap(p => p.realms))
+  const labels = realmLabels(realmRows, portalRows.flatMap(p => p.realms))
   const realmChoices = realmRows.map(r => ({ id: r.id, label: labels.get(r.id) ?? r.name })).sort((a, b) => a.label.localeCompare(b.label))
   const realmNames = (p: VdiPortalRow) => p.realms.map(r => labels.get(r.id) ?? r.name).join(', ')
 
@@ -102,7 +104,7 @@ export default function PortalsTab({ broker, portals, realms, onPair, onSettings
           <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>{t('portals.title')}</Typography>
           <Button size='small' variant='contained' sx={{ ml: 'auto' }} startIcon={<i className='ri-link' />} onClick={() => setPairOpen(true)}>{t('portals.pair')}</Button>
         </Box>
-        {portals.length === 0 ? (
+        {typeof portals === 'string' ? <ListState state={portals} /> : portals.length === 0 ? (
           <Typography variant='body2' sx={{ py: 3, textAlign: 'center', color: 'text.secondary' }}>{t('portals.empty')}</Typography>
         ) : (
           <>
@@ -185,7 +187,7 @@ export default function PortalsTab({ broker, portals, realms, onPair, onSettings
       />
 
       <PortalSettingsDialog
-        portal={portals.find(p => p.id === settingsId) ?? null}
+        portal={portalRows.find(p => p.id === settingsId) ?? null}
         realms={realmChoices}
         realmsMissing={realmsMissing}
         realmLabels={labels}

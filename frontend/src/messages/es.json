@@ -17272,7 +17272,8 @@
       "close": "Cerrar",
       "save": "Guardar",
       "pool": "Pool",
-      "noPool": "Cree primero un pool"
+      "noPool": "Cree primero un pool",
+      "loadError": "No se pudo cargar la lista."
     },
     "pools": {
       "add": "Nuevo pool",

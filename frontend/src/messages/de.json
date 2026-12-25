@@ -16856,7 +16856,8 @@
       "close": "Schließen",
       "save": "Speichern",
       "pool": "Pool",
-      "noPool": "Legen Sie zuerst einen Pool an"
+      "noPool": "Legen Sie zuerst einen Pool an",
+      "loadError": "Die Liste konnte nicht geladen werden."
     },
     "pools": {
       "add": "Neuer Pool",

@@ -109,6 +109,132 @@ describe('VdiAdmin', () => {
     expect(screen.queryByText('No pool yet')).toBeNull()
   })
 
+  describe('what a tab shows before the first answer', () => {
+    const LOAD_ERROR = 'The list could not be loaded.'
+    const PROVISIONED = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-sales-1', state: 'ready', power: 'stopped', lastSessionEndAt: null, error: null, createdAt: '' }
+    const LISTS = [
+      { tab: 'Pools', url: '/api/v1/vdi/pools', empty: 'No pool yet' },
+      { tab: 'Desktops', url: '/api/v1/vdi/pools/p1/desktops', empty: 'No desktop in this pool yet' },
+      { tab: 'Entitlements', url: '/api/v1/vdi/pools/p1/entitlements', empty: 'Nobody may use this pool yet' },
+      { tab: 'Sessions', url: '/api/v1/vdi/sessions', empty: 'No session yet' },
+      { tab: 'Realms', url: '/api/v1/vdi/realms', empty: 'No realm in this tenant' },
+      { tab: 'Portals', url: '/api/v1/vdi/portals', empty: 'No portal paired yet' },
+      { tab: 'Portals', url: '/api/v1/vdi/tenant-networks', empty: 'No tenant yet' },
+    ]
+
+    const openTab = (name: string) => fireEvent.click(screen.getByRole('tab', { name }))
+
+    beforeEach(() => {
+      for (const l of LISTS) answers[l.url] ??= { data: [], total: 0 }
+    })
+
+    it.each(LISTS)('$tab: waits for $url, and only then says it is empty', ({ tab, url, empty }) => {
+      const answer = url === '/api/v1/vdi/pools' ? { data: [] } : answers[url]
+      delete answers[url]
+      const { unmount } = renderWithProviders(<VdiAdmin />)
+      openTab(tab)
+      expect(screen.getAllByRole('progressbar')).toHaveLength(1)
+      expect(screen.queryByText(empty)).toBeNull()
+      expect(screen.queryByText(LOAD_ERROR)).toBeNull()
+      unmount()
+      answers[url] = { total: 0, ...(answer as object), data: [] }
+      renderWithProviders(<VdiAdmin />)
+      openTab(tab)
+      expect(screen.getByText(empty)).toBeTruthy()
+      expect(screen.queryByRole('progressbar')).toBeNull()
+    })
+
+    it.each(LISTS)('$tab: says that $url could not be loaded, not that it is empty', ({ tab, url, empty }) => {
+      delete answers[url]
+      failing.add(url)
+      renderWithProviders(<VdiAdmin />)
+      openTab(tab)
+      expect(screen.getAllByText(LOAD_ERROR)).toHaveLength(1)
+      expect(screen.queryByText(empty)).toBeNull()
+      expect(screen.queryByRole('progressbar')).toBeNull()
+    })
+
+    it.each(['Desktops', 'Entitlements'])('%s: says that the pools could not be loaded instead of spinning for ever or asking for one', name => {
+      delete answers['/api/v1/vdi/pools']
+      failing.add('/api/v1/vdi/pools')
+      renderWithProviders(<VdiAdmin />)
+      openTab(name)
+      expect(screen.getByText(LOAD_ERROR)).toBeTruthy()
+      expect(screen.queryByText('Create a pool first')).toBeNull()
+      expect(screen.queryByRole('progressbar')).toBeNull()
+    })
+
+    it('shows the sessions without waiting for the pools', () => {
+      delete answers['/api/v1/vdi/pools']
+      renderWithProviders(<VdiAdmin />)
+      openTab('Sessions')
+      expect(screen.getByText('No session yet')).toBeTruthy()
+      expect(screen.queryByRole('progressbar')).toBeNull()
+    })
+
+    it('keeps the rows it has when a later refresh fails', () => {
+      answers['/api/v1/vdi/pools/p1/desktops'] = { data: [PROVISIONED] }
+      failing.add('/api/v1/vdi/pools/p1/desktops')
+      renderWithProviders(<VdiAdmin />)
+      openTab('Desktops')
+      expect(screen.getByText('vdi-sales-1')).toBeTruthy()
+      expect(screen.queryByText(LOAD_ERROR)).toBeNull()
+    })
+
+    it('says that the Windows templates could not be loaded, under the pools', () => {
+      failing.add('/api/v1/vdi/template-builds')
+      renderWithProviders(<VdiAdmin />)
+      openTab('Pools')
+      expect(screen.getByText('sales')).toBeTruthy()
+      expect(screen.getByText('Windows template preparations')).toBeTruthy()
+      expect(screen.getByText(LOAD_ERROR)).toBeTruthy()
+    })
+
+    it('leaves the tenant choice within reach while the realms load', () => {
+      delete answers['/api/v1/vdi/realms']
+      renderWithProviders(<VdiAdmin />)
+      openTab('Realms')
+      expect(screen.getByRole('button', { name: 'New realm' })).toBeTruthy()
+    })
+
+    it('stays on the pool shown when a new one comes before it', () => {
+      const { rerender } = renderWithProviders(<VdiAdmin />)
+      openTab('Desktops')
+      answers['/api/v1/vdi/pools'] = { data: [{ ...POOL, id: 'p0', name: 'atelier' }, POOL] }
+      rerender(<VdiAdmin />)
+      expect(screen.getByRole('combobox', { name: 'Pool' }).textContent).toBe('sales')
+    })
+
+    it.each([
+      { tab: 'Desktops', path: 'desktops', former: 'vdi-sales-1', empty: 'No desktop in this pool yet', row: PROVISIONED },
+      { tab: 'Entitlements', path: 'entitlements', former: 'sales-team', empty: 'Nobody may use this pool yet', row: { id: 'e1', vdiUserId: null, vdiUserEmail: null, vdiUserName: null, groupRef: 'sales-team', realmId: 'r1', realmName: 'corp', realmKind: 'ldap' } },
+    ])('$tab: shows no row of the former pool, nor its page, when another pool is chosen', async ({ tab, path, former, empty, row }) => {
+      const many = (prefix: string) => Array.from({ length: 60 }, (_, i) => ({ ...row, id: `${prefix}${i}`, ...(path === 'desktops' ? { name: `${prefix}-${i}` } : { groupRef: `${prefix}-${i}` }) }))
+      answers['/api/v1/vdi/pools'] = { data: [POOL, { ...POOL, id: 'p2', name: 'dev' }] }
+      answers[`/api/v1/vdi/pools/p1/${path}`] = { data: [row, ...many('old')] }
+      renderWithProviders(<VdiAdmin />)
+      openTab(tab)
+      expect(screen.getByText(former)).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: /next page/i }))
+      expect(screen.queryByText(former)).toBeNull()
+      const choose = async (name: string) => {
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Pool' }))
+        fireEvent.click(within(await screen.findByRole('listbox')).getByRole('option', { name }))
+      }
+      await choose('dev')
+      expect(screen.queryByText(/^old-/)).toBeNull()
+      expect(screen.queryByText(empty)).toBeNull()
+      expect(screen.getByRole('progressbar')).toBeTruthy()
+      // An answer already in the cache: straight from one pool to the other, on its first page.
+      answers[`/api/v1/vdi/pools/p2/${path}`] = { data: many('new') }
+      await choose('sales')
+      fireEvent.click(screen.getByRole('button', { name: /next page/i }))
+      await choose('dev')
+      expect(screen.getByText('new-0')).toBeTruthy()
+      expect(screen.queryByText(/^old-/)).toBeNull()
+    })
+  })
+
   it('creates a pool from the dialog', async () => {
     renderWithProviders(<VdiAdmin />)
     fireEvent.click(screen.getByRole('tab', { name: 'Pools' }))

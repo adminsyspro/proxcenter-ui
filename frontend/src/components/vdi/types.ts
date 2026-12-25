@@ -193,8 +193,10 @@ export function realmLabel(name: string, kind: string): string {
   return `${name} (${kind === 'oidc' ? 'OIDC' : 'LDAP'})`
 }
 
-/** The realms of every tenant, or why there is no list yet. */
-export type VdiRealmList = VdiRealmRow[] | 'loading' | 'error'
+/** The rows of a table, or why there are none yet. */
+export type VdiList<T> = T[] | 'loading' | 'error'
+
+export type VdiRealmList = VdiList<VdiRealmRow>
 
 /**
  * Each realm by its name, with its tenant when another one has the same name.

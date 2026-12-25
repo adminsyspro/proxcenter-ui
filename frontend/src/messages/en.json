@@ -17285,7 +17285,8 @@
       "close": "Close",
       "save": "Save",
       "pool": "Pool",
-      "noPool": "Create a pool first"
+      "noPool": "Create a pool first",
+      "loadError": "The list could not be loaded."
     },
     "pools": {
       "add": "New pool",

@@ -1167,14 +1167,26 @@ describe('SessionsTable rows', () => {
     expect(onOpen).toHaveBeenCalledWith('s1')
   })
 
-  it('gives the user column room so the one-line user is not cut at 1600 px, like the Desktops tab', () => {
+  it('never cuts the duration, and writes the end reason whole under it', () => {
+    const lost = { ...ROW, endedAt: '2026-12-01T12:45:00Z', closeReason: 'replaced' }
+    renderWithProviders(<SessionsTable sessions={[lost]} total={1} page={1} pageSize={20} onPage={vi.fn()} onPageSize={vi.fn()} />)
+    const row = within(screen.getByTestId('vdi-session-s1'))
+    const duration = getComputedStyle(row.getByText('2 h 45 min'))
+    expect(duration.whiteSpace).toBe('nowrap')
+    expect(duration.textOverflow).not.toBe('ellipsis')
+    const reason = getComputedStyle(row.getByText('Replaced by another connection'))
+    expect(reason.display).toBe('block')
+    expect(reason.whiteSpace).not.toBe('nowrap')
+  })
+
+  it('gives the user column room so the one-line user is not cut at 1500 px, like the Desktops tab', () => {
     renderWithProviders(<SessionsTable sessions={[ROW]} total={1} page={1} pageSize={20} onPage={vi.fn()} onPageSize={vi.fn()} />)
-    const head = screen.getByText('User').closest('th') as HTMLElement
-    expect(getComputedStyle(head).minWidth).toBe('300px')
     const line = within(screen.getByTestId('vdi-session-s1')).getByText('alice.long.name@corp.example.test (OIDC) · Keycloak banc')
     expect(getComputedStyle(line).textOverflow).toBe('ellipsis')
-    const narrow = ['Pool', 'Protocol', 'Client', 'Duration'].map(l => getComputedStyle(screen.getByText(l).closest('th') as HTMLElement).width)
-    expect(narrow.reduce((a, w) => a + parseFloat(w), 0)).toBeLessThanOrEqual(40)
+    // The table is 1180 px wide in a window of 1500: the other columns leave the user 300 at least.
+    const others = screen.getAllByRole('columnheader').filter(th => th.textContent !== 'User').map(th => getComputedStyle(th).width)
+    expect(others).toHaveLength(7)
+    expect(others.reduce((a, w) => a + (w.endsWith('%') ? parseFloat(w) * 11.8 : parseFloat(w)), 0)).toBeLessThanOrEqual(880)
   })
 })
 

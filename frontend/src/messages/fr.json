@@ -17286,7 +17286,8 @@
       "close": "Fermer",
       "save": "Enregistrer",
       "pool": "Pool",
-      "noPool": "Créez d'abord un pool"
+      "noPool": "Créez d'abord un pool",
+      "loadError": "La liste n'a pas pu être chargée."
     },
     "pools": {
       "add": "Nouveau pool",

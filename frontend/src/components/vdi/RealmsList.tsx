@@ -8,13 +8,14 @@ import {
 } from '@mui/material'
 
 import CopyButton from './CopyButton'
+import ListState from './ListState'
 import { signalSx } from './PortalFields'
 import RealmDialog, { type RealmCreateBody, type RealmPatchBody } from './RealmDialog'
-import { SMALL_SELECT_SX, vdiErrorText, type VdiRealmRow } from './types'
+import { SMALL_SELECT_SX, vdiErrorText, type VdiRealmList, type VdiRealmRow } from './types'
 import { usePaged } from './usePaged'
 
 interface Props {
-  realms: VdiRealmRow[]
+  realms: VdiRealmList
   /** Tenants the caller may manage realms of: a picker shows when there is more than one (the provider). */
   tenants: Array<{ id: string; name: string }>
   tenantId: string
@@ -32,7 +33,7 @@ interface Props {
  */
 export default function RealmsList({ realms, tenants, tenantId, onTenant, onCreate, onUpdate, onDelete }: Props) {
   const t = useTranslations('vdi')
-  const { rows, pager } = usePaged(realms, 'vdi-realms-pager')
+  const { rows, pager } = usePaged(typeof realms === 'string' ? [] : realms, 'vdi-realms-pager')
   const [dialog, setDialog] = useState<{ open: boolean; realm: VdiRealmRow | null }>({ open: false, realm: null })
   const [remove, setRemove] = useState<VdiRealmRow | null>(null)
   const [removeError, setRemoveError] = useState<string | null>(null)
@@ -76,7 +77,7 @@ export default function RealmsList({ realms, tenants, tenantId, onTenant, onCrea
           <Button size='small' variant='contained' startIcon={<i className='ri-add-line' />} onClick={() => setDialog({ open: true, realm: null })}>{t('realms.add')}</Button>
         </Box>
       </Box>
-      {realms.length === 0 ? (
+      {typeof realms === 'string' ? <ListState state={realms} /> : realms.length === 0 ? (
         <Typography variant='body2' sx={{ py: 3, textAlign: 'center', color: 'text.secondary' }}>{t('realms.empty')}</Typography>
       ) : (
         <>

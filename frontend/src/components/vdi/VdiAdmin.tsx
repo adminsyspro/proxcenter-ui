@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { useTranslations } from 'next-intl'
-import { Alert, Box, Button, Card, CardContent, CircularProgress, FormControlLabel, MenuItem, Switch, Tab, Tabs, TextField } from '@mui/material'
+import { Alert, Box, Button, Card, CardContent, FormControlLabel, MenuItem, Switch, Tab, Tabs, TextField } from '@mui/material'
 
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import { useTenant } from '@/contexts/TenantContext'
@@ -12,6 +12,7 @@ import { useSWRFetch } from '@/hooks/useSWRFetch'
 import { vdiSend } from './api'
 import DesktopsTable, { type DesktopAction } from './DesktopsTable'
 import EntitlementsList from './EntitlementsList'
+import ListState, { listOf } from './ListState'
 import PoolDialog, { type PoolBody } from './PoolDialog'
 import type { PairResult, PortalBody } from './PortalDialog'
 import type { PortalSettingsBody } from './PortalSettingsDialog'
@@ -54,7 +55,7 @@ export default function VdiAdmin() {
   /** What the last pool save answered besides the pool (codes named under `pools`). */
   const [warnings, setWarnings] = useState<string[]>([])
   const [dialog, setDialog] = useState<{ open: boolean; pool: VdiPoolRow | null }>({ open: false, pool: null })
-  const [poolId, setPoolId] = useState('')
+  const [chosenPoolId, setPoolId] = useState('')
   const [openOnly, setOpenOnly] = useState(false)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
@@ -67,12 +68,12 @@ export default function VdiAdmin() {
 
   const pools = useSWRFetch<{ data: VdiPoolRow[] }>('/api/v1/vdi/pools', { refreshInterval: 15_000 })
   const options = useSWRFetch<{ data: VdiOptions }>('/api/v1/vdi/options')
-  const poolList = useMemo(() => pools.data?.data ?? [], [pools.data])
-  const pool = poolList.find(p => p.id === poolId) ?? null
+  const poolList = pools.data?.data ?? []
+  const pool = poolList.find(p => p.id === chosenPoolId) ?? poolList[0] ?? null
+  const poolId = pool?.id ?? ''
 
-  useEffect(() => {
-    if (!poolList.some(p => p.id === poolId)) setPoolId(poolList[0]?.id ?? '')
-  }, [poolList, poolId])
+  // The first pool, once shown, stays the chosen one when another comes before it.
+  if (pool && pool.id !== chosenPoolId) setPoolId(pool.id)
 
   const [preparing, setPreparing] = useState(false)
   const builds = useSWRFetch<{ data: VdiTemplateBuildRow[] }>(tab === 'pools' ? '/api/v1/vdi/template-builds' : null, { refreshInterval: 30_000 })
@@ -211,6 +212,17 @@ export default function VdiAdmin() {
     </TextField>
   )
 
+  const poolsState = listOf(pools)
+  const desktopList = listOf(desktops)
+  const sessionList = listOf(sessions)
+
+  /** A tab about the chosen pool. The key starts it afresh for another one: no row, page or dialog of the former. */
+  const ofPool = (content: (p: VdiPoolRow) => ReactNode) => {
+    if (typeof poolsState === 'string') return <ListState state={poolsState} />
+    if (!pool) return <Alert severity='info'>{t('common.noPool')}</Alert>
+    return <Fragment key={pool.id}>{content(pool)}</Fragment>
+  }
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid='vdi-admin'>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -242,57 +254,52 @@ export default function VdiAdmin() {
 
       <Card variant='outlined'>
         <CardContent>
-          {!pools.data && tab !== 'overview' && (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>
-          )}
           {tab === 'overview' && (overview.data
             ? <VdiOverview overview={overview.data.data} onNavigate={navigate} onOpenSession={setSessionId} />
             : overview.error
               ? <Alert severity='error' data-testid='vdi-overview-error'>{t('overview.loadError')}</Alert>
-              : <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>)}
-          {pools.data && tab === 'pools' && (
-            <PoolsTable pools={poolList} options={options.data?.data ?? null} onEdit={p => setDialog({ open: true, pool: p })} onDelete={deletePool} />
-          )}
-          {pools.data && tab === 'pools' && <TemplateBuildsList builds={builds.data?.data ?? []} onDelete={deleteBuild} />}
-          {pools.data && tab === 'desktops' && (pool
-            ? <DesktopsTable desktops={desktops.data?.data ?? []} vdiUsers={options.data?.data.vdiUsers ?? []} onAction={desktopAction} rdp={pool.protocols.includes('rdp')} onChanged={() => void desktops.mutate()} />
-            : <Alert severity='info'>{t('common.noPool')}</Alert>)}
-          {pools.data && tab === 'entitlements' && (pool
-            ? (
-              <EntitlementsList
-                poolName={pool.name}
-                entitlements={entitlements.data?.data ?? []}
-                vdiUsers={options.data?.data.vdiUsers ?? []}
-                realms={options.data?.data.realms ?? []}
-                groupsByRealm={options.data?.data.groupsByRealm ?? {}}
-                onAdd={async body => {
-                  const r = await vdiSend(`/api/v1/vdi/pools/${pool.id}/entitlements`, 'POST', body)
-                  await entitlements.mutate()
-                  return r.ok ? null : (r as { code: string }).code
-                }}
-                onRemove={async e => {
-                  report(await vdiSend(`/api/v1/vdi/pools/${pool.id}/entitlements?id=${encodeURIComponent(e.id)}`, 'DELETE'))
-                  await entitlements.mutate()
-                }}
-              />
-            )
-            : <Alert severity='info'>{t('common.noPool')}</Alert>)}
+              : <ListState state='loading' />)}
+          {tab === 'pools' && (typeof poolsState === 'string'
+            ? <ListState state={poolsState} />
+            : <PoolsTable pools={poolsState} options={options.data?.data ?? null} onEdit={p => setDialog({ open: true, pool: p })} onDelete={deletePool} />)}
+          {tab === 'pools' && <TemplateBuildsList builds={listOf(builds)} onDelete={deleteBuild} />}
+          {tab === 'desktops' && ofPool(p => (typeof desktopList === 'string'
+            ? <ListState state={desktopList} />
+            : <DesktopsTable desktops={desktopList} vdiUsers={options.data?.data.vdiUsers ?? []} onAction={desktopAction} rdp={p.protocols.includes('rdp')} onChanged={() => void desktops.mutate()} />))}
+          {tab === 'entitlements' && ofPool(p => (
+            <EntitlementsList
+              poolName={p.name}
+              entitlements={listOf(entitlements)}
+              vdiUsers={options.data?.data.vdiUsers ?? []}
+              realms={options.data?.data.realms ?? []}
+              groupsByRealm={options.data?.data.groupsByRealm ?? {}}
+              onAdd={async body => {
+                const r = await vdiSend(`/api/v1/vdi/pools/${p.id}/entitlements`, 'POST', body)
+                await entitlements.mutate()
+                return r.ok ? null : (r as { code: string }).code
+              }}
+              onRemove={async e => {
+                report(await vdiSend(`/api/v1/vdi/pools/${p.id}/entitlements?id=${encodeURIComponent(e.id)}`, 'DELETE'))
+                await entitlements.mutate()
+              }}
+            />
+          ))}
           {portalsOn && (
             <PortalsTab
               broker={broker.data?.data ?? null}
-              portals={portals.data?.data ?? []}
-              realms={allRealms.data?.data ?? (allRealms.error ? 'error' : 'loading')}
+              portals={listOf(portals)}
+              realms={listOf(allRealms)}
               onPair={pairPortal}
               onSettings={savePortalSettings}
               onToggle={togglePortal}
               onRevoke={revokePortal}
-              tenantNetworks={tenantNetworks.data?.data}
+              tenantNetworks={listOf(tenantNetworks)}
               onTenantNetworks={saveTenantNetworks}
             />
           )}
           {tab === 'realms' && (
             <RealmsList
-              realms={realms.data?.data ?? []}
+              realms={listOf(realms)}
               tenants={tenantChoices}
               tenantId={realmTenantId}
               onTenant={setRealmTenant}
@@ -301,9 +308,9 @@ export default function VdiAdmin() {
               onDelete={deleteRealm}
             />
           )}
-          {tab === 'sessions' && (
+          {tab === 'sessions' && (typeof sessionList === 'string' ? <ListState state={sessionList} /> : (
             <SessionsTable
-              sessions={sessions.data?.data ?? []}
+              sessions={sessionList}
               total={sessions.data?.total ?? 0}
               page={page}
               pageSize={pageSize}
@@ -311,7 +318,7 @@ export default function VdiAdmin() {
               onPageSize={s => { setPageSize(s); setPage(1) }}
               onOpen={setSessionId}
             />
-          )}
+          ))}
         </CardContent>
       </Card>
 

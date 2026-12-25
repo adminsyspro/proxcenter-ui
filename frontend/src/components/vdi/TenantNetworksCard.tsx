@@ -8,8 +8,9 @@ import {
   Tooltip, Typography,
 } from '@mui/material'
 
+import ListState from './ListState'
 import { ErrorText } from './PortalFields'
-import { type VdiTenantNetworksRow } from './types'
+import { type VdiList, type VdiTenantNetworksRow } from './types'
 import { usePaged } from './usePaged'
 
 export type TenantNetworksResult = { ok: true; outsidePools: Array<{ id: string; name: string }> } | { ok: false; code: string }
@@ -18,7 +19,7 @@ export type TenantNetworksResult = { ok: true; outsidePools: Array<{ id: string;
 const MAX_NETWORKS = 16
 
 interface Props {
-  tenants: VdiTenantNetworksRow[]
+  tenants: VdiList<VdiTenantNetworksRow>
   onSave: (tenantId: string, networks: string[]) => Promise<TenantNetworksResult>
 }
 
@@ -30,7 +31,7 @@ export default function TenantNetworksCard({ tenants, onSave }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [outside, setOutside] = useState<string | null>(null)
-  const { rows, pager } = usePaged(tenants, 'vdi-tenant-networks-pager')
+  const { rows, pager } = usePaged(typeof tenants === 'string' ? [] : tenants, 'vdi-tenant-networks-pager')
 
   const networks = text.split(/[\s,]+/).filter(Boolean)
   const tooMany = networks.length > MAX_NETWORKS
@@ -52,7 +53,7 @@ export default function TenantNetworksCard({ tenants, onSave }: Props) {
       <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>{t('tenantNetworks.title')}</Typography>
       <Typography variant='body2' sx={{ color: 'text.secondary', mb: 1 }}>{t('tenantNetworks.help')}</Typography>
       {outside && <Alert severity='warning' sx={{ mb: 1 }} onClose={() => setOutside(null)}>{t('tenantNetworks.outside', { names: outside })}</Alert>}
-      {tenants.length === 0 ? (
+      {typeof tenants === 'string' ? <ListState state={tenants} /> : tenants.length === 0 ? (
         <Typography variant='body2' sx={{ py: 3, textAlign: 'center', color: 'text.secondary' }}>{t('tenantNetworks.empty')}</Typography>
       ) : (
         <>

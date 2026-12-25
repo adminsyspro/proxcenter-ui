@@ -84,11 +84,25 @@ describe('the scripts', () => {
 })
 
 describe('an agent that does not answer', () => {
+  it('is asked for 20 s more about a script it has started', async () => {
+    prints({ ok: true, name: 'alice' })
+    for (const [name, [call]] of Object.entries(CALLS)) {
+      m.exec.mockClear()
+      await call()
+      expect(m.exec.mock.calls[0][5], name).toEqual({ silenceMs: 20_000 })
+    }
+  })
+
   it.each(SILENT)('is pending, or agent_silent for an action: %s', async message => {
     breaks(message)
     expect(await windowsState(target, signal)).toEqual({ status: 'pending' })
     expect(await readIdentity(target, signal)).toEqual({ status: 'pending' })
     expect(await sysprepFailure(target, signal)).toBeNull()
+    for (const a of ACTIONS) expect(await CALLS[a][0](), a).toEqual({ ok: false, detail: AGENT_SILENT })
+  })
+
+  it('is also what an action says when an earlier one is still at work', async () => {
+    prints({ ok: false, detail: 'lock: busy 0x80131501' })
     for (const a of ACTIONS) expect(await CALLS[a][0](), a).toEqual({ ok: false, detail: AGENT_SILENT })
   })
 
@@ -102,8 +116,8 @@ describe('what comes back', () => {
   it.each(['', 'hello', '{"ok":true}\r\n{"ok":true}', 'noise\r\n{"ok":true}', '[]', 'null', '{"ok":"true"}'])('is a failure when it is not one JSON line: %j', async out => {
     prints(out)
     for (const a of ACTIONS) expect(await CALLS[a][0](), a).toEqual({ ok: false, detail: 'unreadable_answer' })
-    expect(await windowsState(target, signal)).toEqual({ status: 'pending' })
-    expect(await readIdentity(target, signal)).toEqual({ status: 'pending' })
+    expect(await windowsState(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+    expect(await readIdentity(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
     expect(await sysprepFailure(target, signal)).toBeNull()
   })
 
@@ -142,10 +156,17 @@ describe('windowsState', () => {
     expect(await windowsState(target, signal)).toEqual({ status: 'ready', edition: 'ServerStandardEval', build: 26100, domainJoined: false, bitlocker: false })
   })
 
-  it('is pending while setup runs, or when a check failed', async () => {
-    for (const out of [{ ok: true, ready: false }, { ok: false, detail: 'start: x' }, { ...READY, edition: '' }, { ...READY, bitlocker: null }]) {
+  it('is pending while setup runs', async () => {
+    prints({ ok: true, ready: false })
+    expect(await windowsState(target, signal)).toEqual({ status: 'pending' })
+  })
+
+  it('says why it is pending when a check failed', async () => {
+    prints({ ok: false, detail: 'start: x 0x1' })
+    expect(await windowsState(target, signal)).toEqual({ status: 'pending', detail: 'start: x 0x1' })
+    for (const out of [{ ...READY, edition: '' }, { ...READY, bitlocker: null }]) {
       prints(out)
-      expect(await windowsState(target, signal)).toEqual({ status: 'pending' })
+      expect(await windowsState(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
     }
   })
 
@@ -155,12 +176,14 @@ describe('windowsState', () => {
       m.pveFetch.mockResolvedValue({ result: { id: 'debian' } })
       expect(await windowsState(target, signal)).toEqual({ status: 'not_windows' })
       expect(m.pveFetch.mock.calls[0][1]).toBe('/nodes/pve1/qemu/28641/agent/get-osinfo')
+      const refused = { status: 'pending', detail: 'agent_refused' }
       m.pveFetch.mockResolvedValue({ result: { id: 'mswindows' } })
-      expect(await windowsState(target, signal)).toEqual({ status: 'pending' })
+      expect(await windowsState(target, signal)).toEqual(refused)
+      expect(await readIdentity(target, signal)).toEqual(refused)
       m.pveFetch.mockResolvedValue({ result: {} })
-      expect(await windowsState(target, signal)).toEqual({ status: 'pending' })
+      expect(await windowsState(target, signal)).toEqual(refused)
       m.pveFetch.mockRejectedValue(new Error('PVE 500 /x: {"message":"QEMU guest agent is not running"}'))
-      expect(await windowsState(target, signal)).toEqual({ status: 'pending' })
+      expect(await windowsState(target, signal)).toEqual(refused)
       m.pveFetch.mockRejectedValue(new Error('PVE 595 /x: no route to host'))
       await expect(windowsState(target, signal)).rejects.toThrow('595')
     }
@@ -171,6 +194,11 @@ describe('configureRdp', () => {
   it('answers ok', async () => {
     prints({ ok: true })
     expect(await configureRdp(target, { computerName: 'vdi-1' }, signal)).toEqual({ ok: true })
+  })
+
+  it('passes on what it could not tidy up, done all the same', async () => {
+    prints({ ok: true, warning: 'old_key_not_deleted' })
+    expect(await configureRdp(target, { computerName: 'vdi-1' }, signal)).toEqual({ ok: true, warning: 'old_key_not_deleted' })
   })
 
   it('runs nothing for a name Windows does not take', async () => {
@@ -187,10 +215,15 @@ describe('readIdentity', () => {
     expect(await readIdentity(target, signal)).toEqual({ status: 'ok', computerName: 'VDI-1', machineSid: SID, certFingerprint: FINGERPRINT, rdpListening: true })
   })
 
+  it('says why nothing can be read', async () => {
+    prints({ ok: false, detail: 'served_certificate: not_the_bound_one 0x80131501' })
+    expect(await readIdentity(target, signal)).toEqual({ status: 'pending', detail: 'served_certificate: not_the_bound_one 0x80131501' })
+  })
+
   it('is pending without a fingerprint of the contract, a machine SID, a name', async () => {
     for (const odd of [{ certFingerprint: '' }, { certFingerprint: FINGERPRINT.toUpperCase() }, { certFingerprint: FINGERPRINT.slice(7) }, { certFingerprint: `${FINGERPRINT}:0a` }, { machineSid: '' }, { machineSid: `${SID}-500` }, { computerName: '' }, { rdpListening: 'yes' }]) {
       prints({ ...IDENTITY, ...odd })
-      expect(await readIdentity(target, signal), JSON.stringify(odd)).toEqual({ status: 'pending' })
+      expect(await readIdentity(target, signal), JSON.stringify(odd)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
     }
   })
 })

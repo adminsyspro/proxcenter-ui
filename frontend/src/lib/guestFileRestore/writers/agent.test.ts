@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream'
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { pveFetchMock } = vi.hoisted(() => ({ pveFetchMock: vi.fn() }))
 
@@ -138,6 +138,77 @@ describe('agentExec', () => {
     })
     await expect(agentExec(target, ['true'], undefined, new AbortController().signal)).rejects.toMatchObject({ fatal: true })
     expect(polls).toBe(1)
+  })
+
+  describe('told to wait through a silent agent', () => {
+    let now: number
+    const NOT_RUNNING = 'PVE 500 /agent/exec-status?pid=8: QEMU guest agent is not running'
+    /** Each poll takes 4 s, as a missed ping does; `answer` gives what the nth one says. */
+    function polled(answer: (n: number) => unknown) {
+      let n = 0
+      pveFetchMock.mockImplementation(async (_c: any, path: string) => {
+        if (path.endsWith('/agent/exec')) return { pid: 8 }
+        n += 1
+        now += 4000
+        const a = answer(n)
+        if (a instanceof Error) throw a
+        return a
+      })
+      return () => n
+    }
+    const wait = (signal = new AbortController().signal, timeoutMs = 120_000) => agentExec(target, ['x'], undefined, signal, timeoutMs, { silenceMs: 20_000 })
+
+    beforeEach(() => {
+      now = 1_000_000
+      vi.spyOn(Date, 'now').mockImplementation(() => now)
+      _impl.sleep = async (ms: number) => { now += ms }
+    })
+    afterEach(() => { vi.restoreAllMocks() })
+
+    it('keeps the command it started: one missed ping is not its end', async () => {
+      const polls = polled(n => (n < 4 ? new Error(NOT_RUNNING) : { exited: 1, exitcode: 0, 'out-data': 'done' }))
+      expect((await wait()).out).toBe('done')
+      expect(polls()).toBe(4)
+      expect(calls().filter(c => c.path.endsWith('/agent/exec'))).toHaveLength(1)
+    })
+
+    it('gives up after 20 s without any answer, with the agent\'s own error', async () => {
+      polled(() => new Error(NOT_RUNNING))
+      await expect(wait()).rejects.toMatchObject({ message: expect.stringContaining('not running'), fatal: true })
+      expect(now - 1_000_000).toBeGreaterThanOrEqual(20_000)
+      expect(now - 1_000_000).toBeLessThan(26_000)
+    })
+
+    it('counts the silence from the last answer, within the deadline', async () => {
+      polled(n => (n % 4 ? new Error(NOT_RUNNING) : { exited: 0 }))
+      await expect(wait(undefined, 60_000)).rejects.toMatchObject({ fatal: true })
+      expect(now - 1_000_000).toBeGreaterThan(55_000)
+      expect(now - 1_000_000).toBeLessThan(75_000)
+    })
+
+    it('ends at once on an abort, a VM that is off, a pid the agent forgot, a Proxmox error', async () => {
+      const stop = new AbortController()
+      const aborted = polled(() => { stop.abort(); return new Error(NOT_RUNNING) })
+      await expect(wait(stop.signal)).rejects.toThrow('Cancelled')
+      expect(aborted()).toBe(1)
+      for (const message of ['PVE 500 /x: VM 9990 is not running', 'PVE 500 /x: Agent error: PID lld does not exist', 'PVE 595 /x: no route to host']) {
+        const polls = polled(() => new Error(message))
+        await expect(wait()).rejects.toThrow(message)
+        expect(polls()).toBe(1)
+      }
+    })
+
+    it('does not start a command again when the agent was silent before it', async () => {
+      pveFetchMock.mockRejectedValue(new Error('PVE 500 /agent/exec: QEMU guest agent is not running'))
+      await expect(wait()).rejects.toThrow('not running')
+      expect(pveFetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('gives Proxmox the time to say that the agent did not answer', async () => {
+      polled(() => ({ exited: 1, exitcode: 0 }))
+      await wait()
+      for (const c of pveFetchMock.mock.calls) expect(c[3]).toEqual({ timeoutMs: 15_000 })
+    })
   })
 
   it('reports a stopped agent as fatal', async () => {

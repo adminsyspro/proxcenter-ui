@@ -20,7 +20,7 @@ export const CERTIFICATE_NAME = 'ProxCenter VDI RDP'
  * A failure is told by its step, the error's identifier and its code: Windows
  * writes its messages in its own language, with the values in them.
  */
-function script(body: string, input = false): string {
+function script(body: string, { input = false, locked = false } = {}): string {
   return String.raw`$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $WarningPreference = 'SilentlyContinue'
 function Answer($o) {
   $json = ConvertTo-Json -Compress -InputObject $o
@@ -30,9 +30,10 @@ $windows = $env:SystemRoot
 $terminal = 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server'
 $listener = $terminal + '\WinStations\RDP-Tcp'
 $answerFile = $windows + '\System32\Sysprep\proxcenter-unattend.xml'
+$administrators = 'O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)'
 $step = 'start'
 try {
-${input ? INPUT : ''}${body}
+${input ? INPUT : ''}${locked ? LOCK : ''}${body}
 } catch {
   $e = $_.Exception
   while ($e.InnerException) { $e = $e.InnerException }
@@ -47,7 +48,22 @@ const INPUT = String.raw`Add-Type -AssemblyName System.Web.Extensions
 $in = (New-Object System.Web.Script.Serialization.JavaScriptSerializer).DeserializeObject([Console]::In.ReadToEnd())
 `
 
-/** Setup over, then what decides whether this Windows can become a desktop. */
+/**
+ * One script at a time in this Windows, until its process ends. A file that only
+ * administrators can open, in a folder only they can write: a user could hold a
+ * named mutex, or a file they can read, and block their own desktop.
+ */
+const LOCK = String.raw`$step = 'lock'
+$acl = New-Object Security.AccessControl.FileSecurity
+$acl.SetSecurityDescriptorSddlForm($administrators)
+$until = [DateTime]::UtcNow.AddSeconds(20)
+while ($true) {
+  try { $lock = New-Object IO.FileStream ($windows + '\System32\proxcenter-vdi.lock'), 'OpenOrCreate', 'Write', 'None', 4096, 'None', $acl; break }
+  catch { if ([DateTime]::UtcNow -gt $until) { throw 'busy' }; Start-Sleep -Milliseconds 250 }
+}
+`
+
+/** Setup over, then what decides whether this Windows can become a desktop. A volume that does not say counts as encrypted. */
 export const WINDOWS_STATE_SCRIPT = script(String.raw`$setup = Get-ItemProperty 'HKLM:\SYSTEM\Setup'
 $image = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState
 if ([int]$setup.SystemSetupInProgress -ne 0 -or [int]$setup.OOBEInProgress -ne 0 -or $image -ne 'IMAGE_STATE_COMPLETE') {
@@ -60,7 +76,7 @@ if ([int]$setup.SystemSetupInProgress -ne 0 -or [int]$setup.OOBEInProgress -ne 0
   $encrypted = $false
   foreach ($v in $volumes) {
     $r = Invoke-CimMethod -InputObject $v -MethodName GetConversionStatus
-    if ($r.ReturnValue -eq 0 -and $r.ConversionStatus -ne 0) { $encrypted = $true }
+    if ($r.ReturnValue -ne 0 -or $r.ConversionStatus -ne 0) { $encrypted = $true }
   }
   Answer @{
     ok = $true; ready = $true
@@ -74,7 +90,12 @@ if ([int]$setup.SystemSetupInProgress -ne 0 -or [int]$setup.OOBEInProgress -ne 0
 /**
  * The new certificate is bound before the old ones go, so that the listener
  * always has one. It is always a new one: a template made from a prepared
- * desktop would otherwise give its key to every clone.
+ * desktop would otherwise give its key to every clone. A key that cannot be
+ * deleted is a warning: Sysprep leaves those of the source unusable, and
+ * Windows then deletes the certificate before it fails on the key.
+ *
+ * A local policy wins over the values of the listener: what counts is read back
+ * before the restart.
  */
 export const CONFIGURE_RDP_SCRIPT = script(String.raw`$name = [string]$in['computerName']
 $step = 'name'
@@ -100,8 +121,10 @@ $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule $netw
 $step = 'certificate_binding'
 Set-ItemProperty $listener SSLCertificateSHA1Hash $cert.GetCertHash() -Type Binary
 $step = 'old_certificates'
+$answer = @{ ok = $true }
 foreach ($old in @(Get-ChildItem 'Cert:\LocalMachine\My' | Where-Object { $_.FriendlyName -eq '${CERTIFICATE_NAME}' -and $_.Thumbprint -ne $cert.Thumbprint })) {
-  try { Remove-Item -LiteralPath $old.PSPath -DeleteKey } catch { Remove-Item -LiteralPath $old.PSPath }
+  try { Remove-Item -LiteralPath $old.PSPath -DeleteKey }
+  catch { $answer.warning = 'old_key_not_deleted'; if (Test-Path -LiteralPath $old.PSPath) { Remove-Item -LiteralPath $old.PSPath } }
 }
 $step = 'answer_files'
 foreach ($d in ($windows + '\Panther\Unattend'), ($windows + '\Panther'), ($windows + '\System32\Sysprep'), $env:SystemDrive) {
@@ -109,33 +132,66 @@ foreach ($d in ($windows + '\Panther\Unattend'), ($windows + '\Panther'), ($wind
     if (Test-Path -LiteralPath ($d + '\' + $f)) { Remove-Item -LiteralPath ($d + '\' + $f) -Force }
   }
 }
+$policy = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services' -ErrorAction SilentlyContinue
+function InForce($path, $value) { if ($null -ne $policy.$value) { [int]$policy.$value } else { [int](Get-ItemProperty $path).$value } }
+$step = 'remote_desktop_in_force'
+if ((InForce $terminal 'fDenyTSConnections') -ne 0) { throw 'refused_by_policy' }
+$step = 'nla_in_force'
+if ((InForce $listener 'UserAuthentication') -ne 1) { throw 'refused_by_policy' }
+$step = 'tls_in_force'
+if ((InForce $listener 'SecurityLayer') -ne 2) { throw 'refused_by_policy' }
 $step = 'restart'
 $null = & ($windows + '\System32\shutdown.exe') /r /t 5
 if (@(0, 1115, 1190) -notcontains $LASTEXITCODE) { throw ('exit_' + $LASTEXITCODE) }
-Answer @{ ok = $true }`, true)
+Answer $answer`, { input: true, locked: true })
 
-export const READ_IDENTITY_SCRIPT = script(String.raw`$step = 'certificate'
+/**
+ * The certificate is the one the listener serves, seen by a real TLS handshake
+ * from inside: when Windows cannot read the key of the bound certificate, it
+ * serves one of its own and says nothing. The request offers TLS and CredSSP
+ * (0x03), and stops before CredSSP.
+ */
+export const READ_IDENTITY_SCRIPT = script(String.raw`function Fingerprint($der) { 'sha256:' + [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($der)).Replace('-', ':').ToLowerInvariant() }
+$step = 'bound_certificate'
 $fingerprint = ''
 $bound = (Get-ItemProperty $listener).SSLCertificateSHA1Hash
 if ($bound) {
   $thumbprint = [BitConverter]::ToString($bound).Replace('-', '')
   $cert = @('My', 'Remote Desktop') | ForEach-Object { Get-Item -LiteralPath ('Cert:\LocalMachine\' + $_ + '\' + $thumbprint) -ErrorAction SilentlyContinue } | Select-Object -First 1
-  if ($cert) { $fingerprint = 'sha256:' + [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($cert.RawData)).Replace('-', ':').ToLowerInvariant() }
+  if ($cert) { $fingerprint = Fingerprint $cert.RawData }
 }
 $step = 'machine_sid'
 $admin = Get-LocalUser | Where-Object { $_.SID.Value -match '^S-1-5-21-.*-500$' }
 $step = 'listening'
 $ports = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | ForEach-Object { $_.Port }
+if (@($ports) -notcontains 3389) { throw 'nothing_on_3389' }
+$step = 'served_certificate'
+$tcp = New-Object Net.Sockets.TcpClient
+try {
+  $tcp.ReceiveTimeout = 5000; $tcp.SendTimeout = 5000
+  $tcp.Connect('127.0.0.1', 3389)
+  $stream = $tcp.GetStream()
+  $stream.Write([byte[]](3, 0, 0, 19, 14, 0xe0, 0, 0, 0, 0, 0, 1, 0, 8, 0, 3, 0, 0, 0), 0, 19)
+  $reply = New-Object byte[] 19
+  $got = 0
+  while ($got -lt 19) { $n = $stream.Read($reply, $got, 19 - $got); if ($n -eq 0) { break }; $got += $n }
+  if ($got -lt 19 -or $reply[11] -ne 2) { throw 'no_tls' }
+  $tls = New-Object Net.Security.SslStream $stream, $false, { $true }
+  $tls.AuthenticateAsClient('localhost')
+  $served = Fingerprint $tls.RemoteCertificate.GetRawCertData()
+} finally { $tcp.Close() }
+if (-not $fingerprint) { throw 'none_bound' }
+if ($served -ne $fingerprint) { throw 'not_the_bound_one' }
 Answer @{
   ok = $true
   computerName = [Environment]::MachineName
   machineSid = [string]$admin.SID.AccountDomainSid
-  certFingerprint = $fingerprint
-  rdpListening = @($ports) -contains 3389
+  certFingerprint = $served
+  rdpListening = $true
 }`)
 
 /**
- * One call at a time (the mutex): two at once would each create an account.
+ * One call at a time: two at once would each create an account.
  * The account is created through ADSI, which takes our 51-character marker
  * where New-LocalUser stops at 48, and which gives the marker with the account.
  * 0x10240: ordinary account, password never expires, user cannot change it.
@@ -145,10 +201,6 @@ Answer @{
 export const ENSURE_ACCOUNT_SCRIPT = script(String.raw`$marker = [string]$in['marker']
 $secret = New-Object Security.SecureString
 foreach ($c in ([string]$in['password']).ToCharArray()) { $secret.AppendChar($c) }
-$step = 'lock'
-$mutex = New-Object Threading.Mutex $false, 'Global\ProxCenterVdiAccount'
-try { $held = $mutex.WaitOne(20000) } catch [Threading.AbandonedMutexException] { $held = $true }
-if (-not $held) { throw 'busy' }
 $step = 'find'
 $all = @(Get-LocalUser)
 $user = @($all | Where-Object { $_.Description -ceq $marker })
@@ -182,19 +234,22 @@ try { Remove-LocalGroupMember -SID 'S-1-5-32-544' -Member $user.SID.Value } catc
 $step = 'settings'
 Set-LocalUser -SID $user.SID -PasswordNeverExpires $true -UserMayChangePassword $false -AccountNeverExpires
 Enable-LocalUser -SID $user.SID
-Answer @{ ok = $true; name = $user.Name }`, true)
+Answer @{ ok = $true; name = $user.Name }`, { input: true, locked: true })
 
 /**
  * The answer file is created with its final rights. The language, keyboard and
  * time zone are those of the welcome screen, which new accounts get too.
  * Chinese, Japanese and Korean are given by their tag: their input methods have
  * no layout number. UnattendCreatedUser: Windows 10 and 11 do not ask for a
- * first account. Sysprep is started through WMI, outside the agent's process
+ * first account. The first boot of a clone deletes the file: setup works from a
+ * copy of its own, in Panther, whose password it blanks after use and which
+ * configureRdp deletes. Sysprep is started through WMI, outside the agent's process
  * tree, or the agent would wait for its end. The logs of an earlier sysprep go,
  * so that an error in them is of this one.
  */
 export const START_SYSPREP_SCRIPT = script(String.raw`$step = 'running'
-if (Get-Process -Name sysprep -ErrorAction SilentlyContinue) { Answer @{ ok = $true }; exit 0 }
+$image = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState
+if ($image -like 'IMAGE_STATE_GENERALIZE_RESEAL_*' -or (Get-Process -Name sysprep -ErrorAction SilentlyContinue)) { Answer @{ ok = $true }; exit 0 }
 $step = 'locale'
 $default = 'Registry::HKEY_USERS\.DEFAULT\'
 $preload = Get-ItemProperty ($default + 'Keyboard Layout\Preload')
@@ -220,12 +275,12 @@ $password = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes([string]
 function X($s) { [Security.SecurityElement]::Escape($s) }
 $xml = '<?xml version="1.0" encoding="utf-8"?>
 <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
-<settings pass="specialize"><component name="Microsoft-Windows-Deployment" ' + $component + '><RunSynchronous><RunSynchronousCommand wcm:action="add"><Order>1</Order><Path>reg.exe add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\OOBE /v UnattendCreatedUser /t REG_DWORD /d 1 /f</Path></RunSynchronousCommand></RunSynchronous></component></settings>
+<settings pass="specialize"><component name="Microsoft-Windows-Deployment" ' + $component + '><RunSynchronous><RunSynchronousCommand wcm:action="add"><Order>1</Order><Path>reg.exe add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\OOBE /v UnattendCreatedUser /t REG_DWORD /d 1 /f</Path></RunSynchronousCommand><RunSynchronousCommand wcm:action="add"><Order>2</Order><Path>cmd.exe /c del /f /q ' + (X $answerFile) + '</Path></RunSynchronousCommand></RunSynchronous></component></settings>
 <settings pass="oobeSystem"><component name="Microsoft-Windows-International-Core" ' + $component + '><InputLocale>' + (X ($keyboards -join ';')) + '</InputLocale><SystemLocale>' + (X $system) + '</SystemLocale><UILanguage>' + (X $ui) + '</UILanguage><UserLocale>' + (X $userLocale) + '</UserLocale></component>
 <component name="Microsoft-Windows-Shell-Setup" ' + $component + '><OOBE><HideEULAPage>true</HideEULAPage><HideLocalAccountScreen>true</HideLocalAccountScreen><HideOEMRegistrationScreen>true</HideOEMRegistrationScreen><HideOnlineAccountScreens>true</HideOnlineAccountScreens><HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE><ProtectYourPC>3</ProtectYourPC></OOBE><TimeZone>' + (X ([TimeZoneInfo]::Local.Id)) + '</TimeZone><UserAccounts><AdministratorPassword><Value>' + $password + '</Value><PlainText>false</PlainText></AdministratorPassword></UserAccounts></component></settings>
 </unattend>'
 $acl = New-Object Security.AccessControl.FileSecurity
-$acl.SetSecurityDescriptorSddlForm('O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)')
+$acl.SetSecurityDescriptorSddlForm($administrators)
 if (Test-Path -LiteralPath $answerFile) { Remove-Item -LiteralPath $answerFile -Force }
 $file = New-Object IO.FileStream $answerFile, 'CreateNew', 'Write', 'None', 4096, 'None', $acl
 try { $bytes = [Text.Encoding]::UTF8.GetBytes($xml); $file.Write($bytes, 0, $bytes.Length) } finally { $file.Dispose() }
@@ -236,7 +291,7 @@ foreach ($f in 'Panther\setuperr.log', 'Panther\setupact.log', 'Sysprep_succeede
 $step = 'sysprep'
 $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $windows + '\System32\Sysprep\sysprep.exe /generalize /oobe /shutdown /quiet /unattend:' + $answerFile }
 if ($r.ReturnValue -ne 0) { throw ('exit_' + $r.ReturnValue) }
-Answer @{ ok = $true }`, true)
+Answer @{ ok = $true }`, { input: true, locked: true })
 
 /**
  * A sysprep that works also writes to its error log, so the log only counts

@@ -58,19 +58,32 @@ const FATAL_RE = /guest agent is not running|not running|no qemu guest agent|tim
 /** QEMU's answer when the guest agent did not reply in time: the agent is there, only slow. */
 const BUSY_AGENT_RE = /qga command '[\w-]+' failed - got timeout/i
 
+/** PVE got nothing from the agent this time: a missed ping reads as an agent that is not running. */
+const SILENT_AGENT_RE = /guest agent is not running|qga command '[\w-]+' failed|qga socket/i
+
+/** Budget of one request of a patient call: PVE pings the agent (3 s), then waits for its answer (5 s). */
+const PATIENT_REQUEST_MS = 15_000
+
 function classify(err: unknown): GuestWriterError {
   if (err instanceof GuestWriterError) return err
   const msg = errorMessage(err)
   return new GuestWriterError(msg, FATAL_RE.test(msg))
 }
 
+/**
+ * `silenceMs`: how long a command already started is still asked for while the
+ * agent does not answer at all. Without it, a missed ping ends the wait at once
+ * though the command runs on, and a caller that tries again runs it twice.
+ */
 export async function agentExec(
   target: AgentTarget,
   command: string[],
   inputData: string | undefined,
   signal: AbortSignal,
   timeoutMs = AGENT_EXEC_TIMEOUT_MS,
+  { silenceMs }: { silenceMs?: number } = {},
 ): Promise<AgentExecResult> {
+  const budget: [] | [{ timeoutMs: number }] = silenceMs === undefined ? [] : [{ timeoutMs: PATIENT_REQUEST_MS }]
   const body: Record<string, unknown> = { command }
   if (inputData !== undefined) body['input-data'] = inputData
 
@@ -80,7 +93,7 @@ export async function agentExec(
       method: 'POST',
       body: JSON.stringify(body),
       signal,
-    })
+    }, ...budget)
   } catch (err) {
     throw classify(err)
   }
@@ -88,17 +101,25 @@ export async function agentExec(
   if (typeof pid !== 'number') throw new GuestWriterError('Guest agent exec returned no pid', true)
 
   const deadline = Date.now() + timeoutMs
+  let lastAnswer = Date.now()
   let delay = 100
   for (;;) {
     if (signal.aborted) throw new GuestWriterError('Cancelled', true)
     let status: any
     try {
-      status = await pveFetch<any>(target.conn, agentPath(target, `exec-status?pid=${pid}`), { signal })
+      status = await pveFetch<any>(target.conn, agentPath(target, `exec-status?pid=${pid}`), { signal }, ...budget)
+      lastAnswer = Date.now()
     } catch (err) {
       // The command runs: an agent too busy to answer in time (QEMU's "got
       // timeout", as during a Windows sign-out) is asked again until the
-      // deadline. Any other failure, such as a stopped agent, ends it at once.
-      if (!BUSY_AGENT_RE.test(errorMessage(err)) || Date.now() > deadline) throw classify(err)
+      // deadline. Any other failure, such as a stopped agent, ends it at once,
+      // unless the caller waits through a silent agent.
+      const busy = BUSY_AGENT_RE.test(errorMessage(err))
+      // Busy: PVE had just reached the agent with its ping.
+      if (busy) lastAnswer = Date.now()
+      const waits = busy
+        || (silenceMs !== undefined && SILENT_AGENT_RE.test(errorMessage(err)) && Date.now() - lastAnswer < silenceMs)
+      if (!waits || Date.now() > deadline) throw classify(err)
       await _impl.sleep(delay, signal)
       delay = Math.min(1000, delay * 2)
       continue

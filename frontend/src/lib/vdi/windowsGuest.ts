@@ -18,20 +18,24 @@ import {
 } from "./windowsScripts"
 
 export type Done = { ok: true } | { ok: false; detail: string }
+/** `detail`: a script did run and failed, or may not run at all. A later look may differ; to log, and to name at the timeout. */
+export type Pending = { status: "pending"; detail?: string }
 export type WindowsState =
-  | { status: "pending" }
+  | Pending
   | { status: "ready"; edition: string; build: number; domainJoined: boolean; bitlocker: boolean }
   | { status: "not_windows" }
 export type WindowsIdentity =
-  | { status: "pending" }
+  | Pending
   | { status: "ok"; computerName: string; machineSid: string; certFingerprint: string; rdpListening: boolean }
 
-/** The `detail` of an action the agent gave no answer about. */
+/** The `detail` of an action the agent gave no answer about, or that an earlier one still holds up: look, or ask again. */
 export const AGENT_SILENT = "agent_silent"
 
 /** PowerShell alone takes several seconds to start in a Windows that has just booted. */
 const READ_TIMEOUT_MS = 60_000
 const ACTION_TIMEOUT_MS = 120_000
+/** A script already started is asked for this long while the agent does not answer: another one would run beside it. */
+const SILENCE_MS = 20_000
 const LOG_CHARS = 2048
 
 /**
@@ -64,7 +68,7 @@ function repeats(message: string, secret: string | undefined): boolean {
 async function run(target: AgentTarget, command: string[], signal: AbortSignal, timeoutMs: number, input?: object, secret?: string): Promise<Outcome> {
   let r
   try {
-    r = await agentExec(target, [...command], input && asciiJson(input), signal, timeoutMs)
+    r = await agentExec(target, [...command], input && asciiJson(input), signal, timeoutMs, { silenceMs: SILENCE_MS })
   } catch (e) {
     if (NO_ANSWER.test(text(e))) return { kind: "silent" }
     if (REFUSED.test(text(e))) return { kind: "refused" }
@@ -92,17 +96,24 @@ function oneJsonLine(out: string): Record<string, unknown> | null {
 async function act(target: AgentTarget, command: string[], input: object, secret: string | undefined, signal: AbortSignal): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; detail: string }> {
   const r = await run(target, command, signal, ACTION_TIMEOUT_MS, input, secret)
   if (r.kind === "answer") return { ok: true, value: r.value }
-  if (r.kind === "failed") return failed(r.detail)
+  // An earlier run whose answer was lost is still at work: as if this one's was lost.
+  if (r.kind === "failed") return failed(r.detail.startsWith("lock: busy") ? AGENT_SILENT : r.detail)
   return failed(r.kind === "silent" ? AGENT_SILENT : "agent_refused")
+}
+
+/** What a look that taught nothing answers. */
+function pending(r: Outcome): Pending {
+  if (r.kind === "failed") return { status: "pending", detail: r.detail }
+  return r.kind === "refused" ? { status: "pending", detail: "agent_refused" } : { status: "pending" }
 }
 
 /** Whether Windows has finished its setup, and what it is. `build` tells Server 2016 from 2019, which `edition` does not. */
 export async function windowsState(target: AgentTarget, signal: AbortSignal): Promise<WindowsState> {
   const r = await run(target, WINDOWS_STATE_COMMAND, signal, READ_TIMEOUT_MS)
-  if (r.kind === "refused") return (await isAnotherSystem(target, signal)) ? { status: "not_windows" } : { status: "pending" }
-  if (r.kind !== "answer" || r.value.ready !== true) return { status: "pending" }
+  if (r.kind === "refused") return (await isAnotherSystem(target, signal)) ? { status: "not_windows" } : pending(r)
+  if (r.kind !== "answer" || r.value.ready !== true) return pending(r)
   const { edition, build, domainJoined, bitlocker } = r.value
-  if (typeof edition !== "string" || !edition || typeof build !== "number" || typeof domainJoined !== "boolean" || typeof bitlocker !== "boolean") return { status: "pending" }
+  if (typeof edition !== "string" || !edition || typeof build !== "number" || typeof domainJoined !== "boolean" || typeof bitlocker !== "boolean") return { status: "pending", detail: "unreadable_answer" }
   return { status: "ready", edition, build, domainJoined, bitlocker }
 }
 
@@ -119,20 +130,28 @@ async function isAnotherSystem(target: AgentTarget, signal: AbortSignal): Promis
   }
 }
 
-/** Names the computer, turns Remote Desktop on with a certificate of its own, then restarts Windows 5 s after the answer. */
-export async function configureRdp(target: AgentTarget, input: { computerName: string }, signal: AbortSignal): Promise<Done> {
+/**
+ * Names the computer, turns Remote Desktop on with a certificate of its own,
+ * then restarts Windows 5 s after the answer. `warning`: done all the same.
+ */
+export async function configureRdp(target: AgentTarget, input: { computerName: string }, signal: AbortSignal): Promise<{ ok: true; warning?: string } | { ok: false; detail: string }> {
   if (!COMPUTER_NAME.test(input.computerName)) return failed("invalid_computer_name")
   const r = await act(target, CONFIGURE_RDP_COMMAND, { computerName: input.computerName }, undefined, signal)
-  return r.ok ? { ok: true } : r
+  if (r.ok === false) return r
+  return typeof r.value.warning === "string" ? { ok: true, warning: r.value.warning } : { ok: true }
 }
 
-/** The name in use (Windows writes it in capitals), the machine SID, and the certificate bound to the RDP listener. */
+/**
+ * The name in use (Windows writes it in capitals), the machine SID, and the
+ * certificate the RDP listener serves. Pending, with the reason, while nothing
+ * listens or while that certificate is not the one bound to it.
+ */
 export async function readIdentity(target: AgentTarget, signal: AbortSignal): Promise<WindowsIdentity> {
   const r = await run(target, READ_IDENTITY_COMMAND, signal, READ_TIMEOUT_MS)
-  if (r.kind !== "answer") return { status: "pending" }
+  if (r.kind !== "answer") return pending(r)
   const { computerName, machineSid, rdpListening } = r.value
   const certFingerprint = RdpTicketData.shape.certFingerprint.safeParse(r.value.certFingerprint)
-  if (typeof computerName !== "string" || !computerName || typeof machineSid !== "string" || !MACHINE_SID.test(machineSid) || typeof rdpListening !== "boolean" || !certFingerprint.success) return { status: "pending" }
+  if (typeof computerName !== "string" || !computerName || typeof machineSid !== "string" || !MACHINE_SID.test(machineSid) || typeof rdpListening !== "boolean" || !certFingerprint.success) return { status: "pending", detail: "unreadable_answer" }
   return { status: "ok", computerName, machineSid, certFingerprint: certFingerprint.data, rdpListening }
 }
 

@@ -245,7 +245,7 @@ describe("GET /api/v1/orchestrator/alerts/rules -- vDC view context filtering", 
 
     const { GET } = await import("./route")
     const res = await callRoute(GET, { method: "GET" })
-    const body = await readJson<any[]>(res)
+    const body = (await readJson(res)) as { id: string }[]
 
     expect(body.map((r) => r.id)).toEqual(["r-global", "r-c1", "r-c2"])
   })
@@ -256,7 +256,7 @@ describe("GET /api/v1/orchestrator/alerts/rules -- vDC view context filtering", 
 
     const { GET } = await import("./route")
     const res = await callRoute(GET, { method: "GET" })
-    const body = await readJson<any[]>(res)
+    const body = (await readJson(res)) as { id: string }[]
 
     expect(body.map((r) => r.id)).toEqual(["r-global", "r-c1", "r-c2"])
   })
@@ -273,7 +273,7 @@ describe("GET /api/v1/orchestrator/alerts/rules -- vDC view context filtering", 
 
     const { GET } = await import("./route")
     const res = await callRoute(GET, { method: "GET" })
-    const body = await readJson<any[]>(res)
+    const body = (await readJson(res)) as { id: string }[]
 
     const ids = body.map((r) => r.id)
     expect(ids).toContain("r-global")
@@ -299,7 +299,7 @@ describe("GET /api/v1/orchestrator/alerts/rules -- RBAC infra scope filtering", 
   it("returns every rule for an unrestricted admin", async () => {
     const { GET } = await import("./route")
     const res = await callRoute(GET, { method: "GET" })
-    const body = await readJson<any[]>(res)
+    const body = (await readJson(res)) as { id: string }[]
 
     expect(res.status).toBe(200)
     expect(body.map((rule) => rule.id)).toEqual(["r1", "r2", "r3"])
@@ -315,7 +315,7 @@ describe("GET /api/v1/orchestrator/alerts/rules -- RBAC infra scope filtering", 
 
     const { GET } = await import("./route")
     const res = await callRoute(GET, { method: "GET" })
-    const body = await readJson<any[]>(res)
+    const body = (await readJson(res)) as { id: string }[]
 
     expect(res.status).toBe(200)
     expect(body.map((rule) => rule.id)).toEqual(["r1", "r3"])
@@ -330,7 +330,7 @@ describe("GET /api/v1/orchestrator/alerts/rules -- RBAC infra scope filtering", 
 
     const { GET } = await import("./route")
     const res = await callRoute(GET, { method: "GET" })
-    const body = await readJson<any[]>(res)
+    const body = (await readJson(res)) as { id: string }[]
 
     expect(res.status).toBe(200)
     expect(body.map((rule) => rule.id)).toEqual(["r2", "r3"])

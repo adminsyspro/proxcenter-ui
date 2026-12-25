@@ -66,7 +66,7 @@ export async function GET(req: Request) {
     // is O(1). Null means unrestricted (admin or global-scope grant).
     const rbacCtx = await getRBACContext()
     const rbacScope = rbacCtx && !rbacCtx.isAdmin
-      ? await getRbacInfraScope(rbacCtx.userId, rbacCtx.tenantId)
+      ? await getRbacInfraScope(rbacCtx.userId ?? rbacCtx.principal, rbacCtx.tenantId)
       : null
 
     let prisma: typeof globalPrisma | Awaited<ReturnType<typeof getSessionPrisma>>

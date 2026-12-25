@@ -44,11 +44,13 @@ export interface CallRouteOptions {
  * every one of them: this signature accounted for roughly thirty `tsc` errors
  * across the route test suite, all of them false. Accepting the union and any
  * params shape makes the harness match what it is actually called with.
+ *
+ * Declared as a method for the same reason: its parameters then compare both
+ * ways, so a handler typed on `NextRequest` is accepted as well.
  */
-type RouteHandler = (
-  req: Request,
-  ctx: { params: Promise<any> | any },
-) => Promise<Response>
+type RouteHandler = {
+  handle(req: Request, ctx: { params: Promise<any> | any }): Promise<Response>
+}['handle']
 
 /**
  * Invoke a Next.js App Router handler with a synthetic Request + ctx.

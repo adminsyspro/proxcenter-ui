@@ -33,7 +33,7 @@ async function formProxy(body: any): Promise<{ settings: OidcProxySettings; erro
     settings.proxyPassword = body?.proxy_password ? String(body.proxy_password) : null
     if (!settings.proxyPassword) {
       const saved = await getOidcConfig()
-      if (saved?.proxyUsername === username) settings.proxyPassword = saved.proxyPassword
+      if (saved && saved.proxyUsername === username) settings.proxyPassword = saved.proxyPassword
     }
   }
   return { settings }

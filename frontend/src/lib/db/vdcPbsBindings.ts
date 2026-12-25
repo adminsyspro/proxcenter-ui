@@ -31,6 +31,8 @@ export function protectPbsTokenSecret(plain: string | null | undefined): string 
 }
 
 /** What comes out of the column, in clear: decrypted, or a legacy plaintext as is. */
+export function revealPbsTokenSecret(stored: string): string
+export function revealPbsTokenSecret(stored: string | null | undefined): string | null
 export function revealPbsTokenSecret(stored: string | null | undefined): string | null {
   if (stored === null || stored === undefined) return null
   return isEncryptedPbsTokenSecret(stored) ? decryptSecret(stored) : stored

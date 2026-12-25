@@ -233,11 +233,7 @@ export async function GET(req: Request) {
               // On pourrait ajouter /nodes/{node}/syslog mais c'est très verbeux
             }
 
-            // Same tenant scope filter for cluster logs.
-            const allowedNodesLogs = vdcScope?.nodesByConnection.get(conn.id)
-            if (allowedNodesLogs) {
-              logs = logs.filter(l => !l.node || allowedNodesLogs.has(l.node))
-            }
+            // No vDC node filter here: this branch only runs without a vDC scope.
             if (rbacScope) {
               logs = logs.filter(l => isFlatRecordVisible(rbacScope, { connId: conn.id, node: l.node }))
             }

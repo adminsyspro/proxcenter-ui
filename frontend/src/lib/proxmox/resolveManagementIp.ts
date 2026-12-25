@@ -6,7 +6,7 @@ import { isSearchableIp } from "@/lib/net/ip"
  * palette (#861): an admin who only knows a storage-network IP still finds
  * the host. `/nodes/{node}/network` carries no MAC, so hosts are IP-only.
  */
-export function collectNodeAddresses(networks: any[]): string[] {
+export function collectNodeAddresses(networks: any[] | null | undefined): string[] {
   if (!Array.isArray(networks)) return []
   const out = new Set<string>()
   for (const iface of networks) {
@@ -53,7 +53,7 @@ function isBridge(iface: any): boolean {
  * interfaces such as a VXLAN transport `vmbr0.4000`: case 4, an address that
  * is often not routed from ProxCenter (roadmap#51).
  */
-export function resolveManagementAddress(networks: any[]): ManagementAddress | undefined {
+export function resolveManagementAddress(networks: any[] | null | undefined): ManagementAddress | undefined {
   if (!Array.isArray(networks)) return undefined
 
   const active = networks.filter(
@@ -79,6 +79,6 @@ export function resolveManagementAddress(networks: any[]): ManagementAddress | u
 }
 
 /** The management address alone, best guess included; see resolveManagementAddress. */
-export function resolveManagementIp(networks: any[]): string | undefined {
+export function resolveManagementIp(networks: any[] | null | undefined): string | undefined {
   return resolveManagementAddress(networks)?.ip
 }

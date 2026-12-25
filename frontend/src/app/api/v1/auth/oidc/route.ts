@@ -360,7 +360,7 @@ async function handlePut(req: Request) {
     let proxyUrl: string | null = null
     if (rawProxyUrl) {
       const checked = checkProxyUrl(rawProxyUrl)
-      if (checked.error) return NextResponse.json({ error: checked.error }, { status: 400 })
+      if (checked.error !== undefined) return NextResponse.json({ error: checked.error }, { status: 400 })
       proxyUrl = checked.url
     }
     // Credentials only mean something with a proxy: clearing the URL clears them.

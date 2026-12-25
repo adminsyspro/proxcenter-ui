@@ -336,6 +336,9 @@ export function checkGrants(
  * (typically on the provider tenant) grants full access to all tenants.
  */
 export async function isUserSuperAdmin(userId: string): Promise<boolean> {
+  // Prisma drops an undefined filter: without this, no user id would match any super admin.
+  if (!userId) return false
+
   const row = await prisma.rbacUserRole.findFirst({
     where: { userId, roleId: "role_super_admin", ...activeGrantFilter() },
     select: { id: true },
@@ -816,7 +819,7 @@ export async function getRBACContext(): Promise<{
   userId?: string
   isAdmin: boolean
   tenantId: string
-  principal?: Principal
+  principal: Principal
 } | null> {
   const result = await getPrincipal()
   if (!result.ok || !result.principal) return null

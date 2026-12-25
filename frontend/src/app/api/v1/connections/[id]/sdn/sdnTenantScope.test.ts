@@ -136,7 +136,7 @@ describe('provider SDN reads stay unchanged', () => {
     expect(body.data).toMatchObject({ pending: false, configPending: false, nodes: [] })
   })
 
-  const listRoutes = [
+  const listRoutes: { name: string; handler: Parameters<typeof callRoute>[0]; params: Record<string, string>; key: string; payload: unknown[] }[] = [
     { name: 'IPAMs', handler: getIpams, params: { id: 'conn-1' }, key: 'ipams', payload: [{ ipam: 'pve' }] },
     {
       name: 'IPAM allocations', handler: getIpamStatus, params: { id: 'conn-1', ipam: 'pve' },
@@ -302,7 +302,7 @@ describe('vDC tenant SDN reads are confined to owned VNets', () => {
     expect(body.data.nodes).toEqual([{ node: 'pve1', status: 'ok', zones: [{ zone: 'zone-own', status: 'available' }] }])
   })
 
-  const emptyRoutes = [
+  const emptyRoutes: { name: string; handler: Parameters<typeof callRoute>[0]; params: Record<string, string>; expected: Record<string, unknown[]> }[] = [
     { name: 'IPAMs', handler: getIpams, params: { id: 'conn-1' }, expected: { ipams: [] } },
     {
       name: 'IPAM allocations', handler: getIpamStatus, params: { id: 'conn-1', ipam: 'pve' },

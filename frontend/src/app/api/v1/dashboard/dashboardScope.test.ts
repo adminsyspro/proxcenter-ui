@@ -362,13 +362,13 @@ describe("GET /api/v1/dashboard scope routing", () => {
     expect(mockListSnapshotsInNamespace).not.toHaveBeenCalled()
 
     // The bulk /snapshots endpoint must have been called for both stores
-    const snapshotCalls = mockPbsFetch.mock.calls.filter(([, p]: [any, string]) =>
+    const snapshotCalls = mockPbsFetch.mock.calls.filter(([, p]) =>
       typeof p === "string" && p.includes("/snapshots")
     )
     expect(snapshotCalls.length).toBeGreaterThanOrEqual(2)
 
     // Provider must fetch /status for each datastore and report real capacity (not zeros).
-    const statusCalls = mockPbsFetch.mock.calls.filter(([, p]: [any, string]) =>
+    const statusCalls = mockPbsFetch.mock.calls.filter(([, p]) =>
       typeof p === "string" && p.includes("/status")
     )
     expect(statusCalls.length).toBeGreaterThanOrEqual(2)
@@ -439,7 +439,7 @@ describe("GET /api/v1/dashboard scope routing", () => {
     )
 
     // The bulk /snapshots endpoint must NOT have been called (namespace path used instead)
-    const bulkSnapshotCalls = mockPbsFetch.mock.calls.filter(([, p]: [any, string]) =>
+    const bulkSnapshotCalls = mockPbsFetch.mock.calls.filter(([, p]) =>
       typeof p === "string" && p.includes("/snapshots")
     )
     expect(bulkSnapshotCalls).toHaveLength(0)
@@ -460,7 +460,7 @@ describe("GET /api/v1/dashboard scope routing", () => {
 
     // IaaS must NOT expose datastore-wide capacity (cross-tenant storage leak guard).
     // The /status endpoint must never be called for IaaS — capacity is zeroed out.
-    const statusCalls = mockPbsFetch.mock.calls.filter(([, p]: [any, string]) =>
+    const statusCalls = mockPbsFetch.mock.calls.filter(([, p]) =>
       typeof p === "string" && p.includes("/status")
     )
     expect(statusCalls).toHaveLength(0)

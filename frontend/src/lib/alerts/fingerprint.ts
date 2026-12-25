@@ -10,9 +10,9 @@ import crypto from 'crypto'
 export function generateFingerprint(alert: {
   source: string
   severity?: string
-  entityType?: string
-  entityId?: string
-  metric?: string
+  entityType?: string | null
+  entityId?: string | null
+  metric?: string | null
 }): string {
   const data = `${alert.source}|${alert.severity || ''}|${alert.entityType || ''}|${alert.entityId || ''}|${alert.metric || ''}`
 

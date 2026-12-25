@@ -81,7 +81,7 @@ export function validateAssignmentScope(
  */
 export function validateRoleDefaultScopes(
   input: unknown,
-): { ok: boolean; error?: string; scopes?: ScopeEntry[] } {
+): { ok: true; error?: undefined; scopes: ScopeEntry[] } | { ok: false; error: string; scopes?: undefined } {
   if (!Array.isArray(input)) {
     return { ok: false, error: "default_scopes must be an array" }
   }

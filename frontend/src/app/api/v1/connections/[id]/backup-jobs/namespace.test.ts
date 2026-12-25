@@ -114,6 +114,19 @@ describe('PBS namespace of backup jobs', () => {
     expect(writes).toHaveLength(0)
   })
 
+  it('update: sends every retention the form sets, and none when the job keeps everything', async () => {
+    await update({ keepLast: 1, keepHourly: 2, keepDaily: 3, keepWeekly: 4, keepMonthly: 5, keepYearly: 6 })
+    expect(writes[0].body.get('prune-backups')).toBe('keep-last=1,keep-hourly=2,keep-daily=3,keep-weekly=4,keep-monthly=5,keep-yearly=6')
+
+    writes = []
+    await update({ keepAll: true, keepLast: 1 })
+    expect(writes[0].body.has('prune-backups')).toBe(false)
+
+    writes = []
+    await update({ comment: 'nothing about retention' })
+    expect(writes[0].body.has('prune-backups')).toBe(false)
+  })
+
   it('list: the namespace column is the namespace of the job storage, not a ns= read from prune-backups', async () => {
     const { GET } = await import('./route')
     const res = await callRoute(GET as any, { params: { id: 'conn-1' } })

@@ -1181,7 +1181,7 @@ describe('POST templates/deploy: source volume authorization', () => {
       findCustomImageForTenantMock.mockResolvedValue({ ...golden, extraLocations: [] })
       const res = await callRoute(await loadPost(), { body: baseBody })
       expect(res.status).toBe(400)
-      expect((await readJson(res)).error).toMatch(/no copy on the selected cluster/)
+      expect((await readJson(res) as { error: string }).error).toMatch(/no copy on the selected cluster/)
       expect(pveFetchMock).not.toHaveBeenCalled()
       expect(afterCbs).toHaveLength(0)
     })

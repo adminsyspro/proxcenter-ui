@@ -64,13 +64,13 @@ export async function GET(request: NextRequest) {
   // Prunes events for connections (and nodes) the user has no infra grant for.
   const rbacCtx = await getRBACContext()
   const rbacScope: RbacInfraScope | null = rbacCtx && !rbacCtx.isAdmin
-    ? await getRbacInfraScope(rbacCtx.userId, rbacCtx.tenantId)
+    ? await getRbacInfraScope(rbacCtx.userId ?? rbacCtx.principal, rbacCtx.tenantId)
     : null
 
   // Guest-level predicate, loaded once: needed when the perimeter is derived
   // from tag/pool grants, which no connection or node check can answer.
-  const guestCheck: GuestVisibilityCheck | null = rbacScope?.guestDerived
-    ? await loadGuestVisibilityCheck(rbacCtx.userId, PERMISSIONS.VM_VIEW, rbacCtx.tenantId)
+  const guestCheck: GuestVisibilityCheck | null = rbacCtx && rbacScope?.guestDerived
+    ? await loadGuestVisibilityCheck(rbacCtx.userId ?? rbacCtx.principal, PERMISSIONS.VM_VIEW, rbacCtx.tenantId)
     : null
 
   const encoder = new TextEncoder()

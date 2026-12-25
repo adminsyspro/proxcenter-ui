@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+import { callRoute } from '@/__tests__/setup/route-test'
+
 const checkPermissionMock = vi.fn<(...a: any[]) => Promise<Response | null>>()
 const fetchMock = vi.fn()
 const requireProviderTenantMock = vi.fn<() => Promise<Response | null>>()
@@ -11,10 +13,10 @@ vi.mock('@/lib/orchestrator/headers', () => ({ orchestratorHeaders: (x: any) => 
 vi.mock('@/lib/audit', () => ({ audit: (...a: any[]) => auditMock(...a) }))
 
 // The handlers ignore their request, but withAudit() (#1105) reads it.
-const req = (method: string) => new Request('http://test/api/v1/license/connect', { method })
+const url = 'http://test/api/v1/license/connect'
 async function routes() {
   const mod = await import('./route')
-  return { POST: () => mod.POST(req('POST')), DELETE: () => mod.DELETE(req('DELETE')) }
+  return { POST: () => callRoute(mod.POST, { method: 'POST', url }), DELETE: () => callRoute(mod.DELETE, { method: 'DELETE', url }) }
 }
 
 beforeEach(() => {

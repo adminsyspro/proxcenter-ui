@@ -59,6 +59,9 @@ export default function PoolsTable({ pools, options, onEdit, onDelete }: Props) 
                   <Typography variant='body2' noWrap>
                     {t('pools.counts', { ready: p.counts.ready, assigned: p.counts.assigned, total: p.counts.total, max: p.maxSize })}
                   </Typography>
+                  {p.protocols.includes('rdp') && p.counts.provisioning > 0 && (
+                    <Typography variant='body2' noWrap>{t('pools.prepared', { prepared: p.counts.prepared, total: p.counts.total })}</Typography>
+                  )}
                 </TableCell>
                 <TableCell>
                   <Typography variant='body2' noWrap={!p.lastError} sx={{ color: p.lastError ? 'error.main' : p.enabled ? 'text.primary' : 'text.secondary' }}>

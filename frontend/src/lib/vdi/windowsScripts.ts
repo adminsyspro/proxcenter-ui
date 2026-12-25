@@ -13,6 +13,9 @@
 // in ASCII, since the agent and Proxmox do not agree on any other encoding.
 import { psCommand } from '@/lib/guestFileRestore/writers/agent'
 
+/** The longest name Windows gives an account. */
+export const ACCOUNT_NAME_MAX = 20
+
 /** Marks the certificates we made: the next run replaces them, and no other. */
 export const CERTIFICATE_NAME = 'ProxCenter VDI RDP'
 
@@ -360,13 +363,30 @@ Answer @{ ok = $true }`, { input: true, locked: true })
  * file is there for the first boot. Nothing is said before sysprep is gone, nor
  * without the key of START_SYSPREP_SCRIPT: what is found then may be of an
  * earlier sysprep. A sysprep that works also writes to its error log, so the
- * log only counts once Windows is not sealed.
+ * log only counts once Windows is not sealed. What sysprep wrote is on the disk
+ * before it is said: the shutdown that follows may be cut short. Windows keeps
+ * its registry in memory for a while, and .NET only writes what it changed
+ * itself, and hides a failure: RegFlushKey is called directly, through the
+ * framework's own import, since compiling one would write to the disk.
  */
 export const SYSPREP_STATE_SCRIPT = script(String.raw`$state = 'pending'
 $log = ''
 if ((Test-Path -LiteralPath ('HKLM:\' + $sysprepRun)) -and -not (Get-Process -Name sysprep -ErrorAction SilentlyContinue)) {
   $image = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState
   if ($image -eq 'IMAGE_STATE_GENERALIZE_RESEAL_TO_OOBE' -and (Test-Path -LiteralPath ($windows + '\System32\Sysprep\Sysprep_succeeded.tag')) -and (Test-Path -LiteralPath $answerFile)) {
+    $step = 'flush_registry'
+    $flush = [Microsoft.Win32.Registry].Assembly.GetType('Microsoft.Win32.Win32Native').GetMethod('RegFlushKey', [Reflection.BindingFlags]'NonPublic, Static')
+    foreach ($hive in 'SYSTEM', 'SOFTWARE', 'SAM', 'SECURITY', 'BCD00000000') {
+      # SAM is not flushed through a key opened to read.
+      $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($hive, 'ReadWriteSubTree', [Security.AccessControl.RegistryRights]'WriteKey')
+      if (-not $key -and $hive -eq 'BCD00000000') { continue }
+      try {
+        $code = $flush.Invoke($null, @($key.Handle))
+        if ($code -ne 0) { throw ('code_' + $code) }
+      } finally { if ($key) { $key.Dispose() } }
+    }
+    $step = 'flush_volume'
+    Write-VolumeCache -DriveLetter $env:SystemDrive[0]
     $state = 'sealed'
   } else {
     $state = 'failed'

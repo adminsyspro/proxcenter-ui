@@ -17282,6 +17282,7 @@
       "template": "템플릿",
       "desktops": "데스크톱",
       "counts": "여유 {ready} · 할당 {assigned} · {total}/{max}",
+      "prepared": "{total}개 중 {prepared}개 준비됨",
       "status": "상태",
       "enabled": "활성",
       "disabled": "일시 중지",
@@ -17337,6 +17338,7 @@
       "rdpNetworksHelp": "이 네트워크에서는 DHCP가 데스크톱에 주소를 할당해야 합니다.",
       "rdpAccountHelp": "Windows 계정은 자동으로 만들어집니다. 해당 데스크톱 전용이며 회사 공유 폴더에는 접근할 수 없습니다.",
       "rdpLicenceHelp": "VDI에서 Windows를 사용하려면 Microsoft 액세스 라이선스가 필요합니다. ProxCenter는 이를 확인하지 않습니다.",
+      "rdpPrepareHelp": "새 Windows 데스크톱을 준비하는 데 몇 분이 걸립니다. 아침에 사용자가 몰리는 시간에 맞춰 예비를 충분히 두거나 모든 데스크톱을 미리 생성하세요.",
       "rdpNeedsWindows": "RDP에는 Windows 템플릿이 필요합니다."
     },
     "protocols": {

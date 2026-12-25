@@ -1,10 +1,14 @@
 // Pool shape of the VDI admin routes (roadmap#285): the row and how many
-// desktops sit in each state.
-import type { VdiPool } from "@prisma/client"
+// desktops sit in each state. The certificate of a desktop only tells whether it
+// is prepared for RDP: it is not in the answer.
+import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
 
 const HELD = new Set(["assigned", "in_use"])
 
-export function poolView(pool: VdiPool, desktops: Array<{ state: string }>) {
+/** What poolView reads of a desktop. */
+export const COUNTED = { state: true, prepStep: true, rdpCertFingerprint: true } satisfies Prisma.VdiDesktopSelect
+
+export function poolView(pool: VdiPool, desktops: Array<Pick<VdiDesktop, keyof typeof COUNTED>>) {
   const count = (pred: (s: string) => boolean) => desktops.filter(d => pred(d.state)).length
   return {
     ...pool,
@@ -14,6 +18,7 @@ export function poolView(pool: VdiPool, desktops: Array<{ state: string }>) {
       assigned: count(s => HELD.has(s)),
       inUse: count(s => s === "in_use"),
       provisioning: count(s => s === "provisioning"),
+      prepared: desktops.filter(d => d.rdpCertFingerprint !== null && d.prepStep === null).length,
       error: count(s => s === "error"),
       deleting: count(s => s === "deleting"),
     },

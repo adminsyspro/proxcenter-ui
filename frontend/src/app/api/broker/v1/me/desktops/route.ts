@@ -3,7 +3,7 @@
 // inventory cache, no PVE call of its own) or how many desktops are free.
 import { prisma } from '@/lib/db/prisma'
 import { desktopView } from '@/lib/vdi/api'
-import { FREE } from '@/lib/vdi/assign'
+import { FREE, PREPARED } from '@/lib/vdi/assign'
 import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError } from '@/lib/vdi/broker/http'
 import { entitledPools } from '@/lib/vdi/entitlements'
@@ -25,7 +25,8 @@ export async function GET(req: Request) {
     if (!guestsByConnection.has(pool.connectionId)) guestsByConnection.set(pool.connectionId, await readGuests(pool.connectionId).catch(() => null))
     const [held, available] = await Promise.all([
       prisma.vdiDesktop.findFirst({ where: { poolId: pool.id, assignedVdiUserId: principal.vdiUserId, state: { in: ['assigned', 'in_use'] } } }),
-      prisma.vdiDesktop.count({ where: { ...FREE, poolId: pool.id } }),
+      // Over RDP alone an unprepared desktop is not handed out; another protocol opens it.
+      prisma.vdiDesktop.count({ where: { ...FREE, ...(pool.protocols.every(p => p === 'rdp') && PREPARED), poolId: pool.id } }),
     ])
     const inventory = guestsByConnection.get(pool.connectionId) ?? null
     // Never the figures of another VM that took the VMID.

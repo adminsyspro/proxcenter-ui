@@ -230,6 +230,26 @@ describe('connect, protocol rdp', () => {
       expect(await answer(await go())).toEqual(refusal(409, 'desktop_starting'))
     })
 
+    it('Proxmox not saying whose VM it is: desktop_starting, and nothing is started; noVNC still says that it failed', async () => {
+      m.pve.mockRejectedValue(new Error('PVE 595 /nodes/pve1/qemu/28601/status/current: no route to host'))
+      expect(await answer(await go())).toEqual(refusal(409, 'desktop_starting'))
+      expect(await answer(await go({ protocol: 'novnc' }))).toEqual(refusal(502, 'desktop_start_failed'))
+      expect(calls('/status/start')).toBe(0)
+      expect(m.ensureAccount).not.toHaveBeenCalled()
+    })
+
+    it('an address outside the networks on a desktop that has just started is not final: DHCP may be late', async () => {
+      Object.assign(vm, { status: 'stopped', addresses: ['192.168.1.5'] })
+      expect(await answer(await go())).toEqual(refusal(409, 'desktop_starting'))
+      vm.uptime = 179
+      expect(await answer(await go())).toEqual(refusal(409, 'desktop_starting'))
+      expect(await auditRows('vdi.desktop.address_refused')).toEqual([])
+      vm.uptime = 180
+      expect(await answer(await go())).toEqual(refusal(409, 'address_not_in_pool_networks'))
+      expect(await auditRows('vdi.desktop.address_refused')).toHaveLength(1)
+      expect(m.ensureAccount).not.toHaveBeenCalled()
+    })
+
     it('an address outside the networks, or of the infrastructure: address_not_in_pool_networks, audited', async () => {
       await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { desktopNetworks: ['10.42.0.0/24'] } })
       for (const address of ['192.168.1.5', '10.42.0.101']) {
@@ -399,6 +419,16 @@ describe('connect, protocol rdp', () => {
     expect(most).toBe(1)
   })
 
+  it.each([['rdp'], ['novnc']])('%s opens a desktop whose start ended with a warning: Proxmox started it', async protocol => {
+    vm.status = 'stopped'
+    const { waitForTask } = await vi.importActual<typeof import('@/lib/proxmox/tasks')>('@/lib/proxmox/tasks')
+    m.waitForTask.mockImplementation(waitForTask as any)
+    const answers = m.pve.getMockImplementation()!
+    m.pve.mockImplementation(async (p, init) => (p.includes('/tasks/') ? { status: 'stopped', exitstatus: 'WARNINGS: 1' } : answers(p, init)))
+    const res = await go({ protocol })
+    expect([res.status, (await res.json()).data?.protocol]).toEqual([200, protocol])
+  })
+
   it('leaves noVNC alone: a console ticket, no address, no account', async () => {
     const { data } = await (await go({ protocol: 'novnc' })).json()
     expect(data).toMatchObject({ protocol: 'novnc', wsPath: '/broker/v1/ws/console/cs-1' })
@@ -479,5 +509,24 @@ describe('POST /broker/v1/me/sessions/{sessionId}/credentials', () => {
       expect(text).not.toContain(given)
       expect(text).not.toContain(enc)
     }
+  })
+})
+
+describe('GET /broker/v1/me/desktops, the free desktops of a pool with RDP', () => {
+  const available = async () => (await (await brokerCall(desktops.GET, { method: 'GET' })).json()).data[0].available
+  beforeEach(async () => {
+    await prismaTest.vdiDesktop.deleteMany({})
+    await desktop('ready', 28601, 'ready', { rdpCertFingerprint: FP })
+    await desktop('old', 28602, 'ready')
+    await desktop('again', 28603, 'ready', { rdpCertFingerprint: FP, prepStep: 'boot' })
+  })
+
+  it('counts the prepared ones only when nothing else opens the others', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols: ['rdp'] } })
+    expect(await available()).toBe(1)
+  })
+
+  it('counts them all when another protocol opens them', async () => {
+    expect(await available()).toBe(3)
   })
 })

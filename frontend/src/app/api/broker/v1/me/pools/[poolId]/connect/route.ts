@@ -6,8 +6,8 @@
 // address the portal dials itself, and the certificate it must find there.
 //
 // Nothing is started nor opened before Proxmox itself says that the VMID is
-// still this desktop's (409 desktop_unavailable: another VM has it; 502
-// desktop_start_failed: no answer).
+// still this desktop's (409 desktop_unavailable: another VM has it; no answer:
+// 502 desktop_start_failed, for RDP 409 desktop_starting).
 //
 // RDP needs an address inside the pool's networks and a Windows account in the
 // desktop. All of it is ready before the takeover: a refusal leaves the user's
@@ -126,7 +126,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
 
   const conn = await getConnectionById(pool.connectionId)
   const vm = await ownVm(conn, pool.connectionId, desktop, signal)
-  if (vm.own === false) return vm.foreign ? brokerError('desktop_unavailable', 409) : brokerError('desktop_start_failed', 502)
+  if (vm.own === false) {
+    if (vm.foreign) return brokerError('desktop_unavailable', 409)
+    return answer(protocol === 'rdp' ? STARTING : refuse('desktop_start_failed', 502))
+  }
   const { node } = vm
 
   const off = vm.status !== 'running'
@@ -140,7 +143,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
       const upid = await pveFetch<string>(conn, `/nodes/${encodeURIComponent(node)}/qemu/${desktop.vmid}/status/start`, {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: '',
       })
-      if (upid) await waitForTask(conn, node, String(upid), { timeoutMs: Math.min(START_TIMEOUT_MS, Math.max(1_000, routeStart + ROUTE_DEADLINE_MS - Date.now())) })
+      // A start that ends with a warning has started the desktop.
+      if (upid) await waitForTask(conn, node, String(upid), { acceptWarnings: true, timeoutMs: Math.min(START_TIMEOUT_MS, Math.max(1_000, routeStart + ROUTE_DEADLINE_MS - Date.now())) })
     } catch (e: unknown) {
       const why = String((e as Error | undefined)?.message)
       // Already running (started by someone else since the read) is fine; anything else stops here.
@@ -212,7 +216,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     const found = await waitForDesktopAddress(conn, node, vmid, { tenantId: pool.tenantId, networks: pool.desktopNetworks, justStarted, routeStart, signal })
     // Cut short, it may have refused an address it had no time to compare.
     if (signal.aborted) return STARTING
-    if ('refused' in found) return found.refused.length > 0 ? addressRefused(found.refused) : STARTING
+    // On a desktop that has just started, DHCP may still give the right one.
+    if ('refused' in found) return found.refused.length > 0 && !justStarted ? addressRefused(found.refused) : STARTING
     const allowed = await tenantAllowsAddress(pool.tenantId, found.address).catch((e: unknown) => {
       logVdiFailure(`networks of the tenant of desktop ${id} unreadable`, e)
       return false

@@ -17282,6 +17282,7 @@
       "template": "Plantilla",
       "desktops": "Escritorios",
       "counts": "{ready, plural, one {# libre} other {# libres}} · {assigned, plural, one {# asignado} other {# asignados}} · {total}/{max}",
+      "prepared": "{prepared, plural, one {# preparado} other {# preparados}} de {total}",
       "status": "Estado",
       "enabled": "Activo",
       "disabled": "En pausa",
@@ -17337,6 +17338,7 @@
       "rdpNetworksHelp": "Un DHCP debe dar una dirección a los escritorios en estas redes.",
       "rdpAccountHelp": "La cuenta de Windows se crea automáticamente. Es propia de ese escritorio, sin acceso a los recursos compartidos de la empresa.",
       "rdpLicenceHelp": "Windows en VDI requiere licencias de acceso de Microsoft. ProxCenter no las comprueba.",
+      "rdpPrepareHelp": "Un nuevo escritorio de Windows tarda varios minutos en prepararse: mantenga una reserva suficiente para la afluencia de la mañana o cree todos los escritorios por adelantado.",
       "rdpNeedsWindows": "RDP requiere una plantilla de Windows."
     },
     "protocols": {

@@ -23,7 +23,7 @@ export interface VdiPoolRow {
   enabled: boolean
   lastError: string | null
   deletingAt: string | null
-  counts: { total: number; ready: number; assigned: number; inUse: number; provisioning: number; error: number; deleting: number }
+  counts: { total: number; ready: number; assigned: number; inUse: number; provisioning: number; prepared: number; error: number; deleting: number }
 }
 
 export interface VdiOptions {

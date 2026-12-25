@@ -57,7 +57,7 @@ describe('ensureDesktopAccount', () => {
     expect(during.windowsPasswordEnc).not.toContain(password)
     expect(decryptSecret(during.windowsPasswordEnc)).toBe(password)
     expect(await row()).toMatchObject({ windowsAccount: 'alice', windowsPasswordEnc: during.windowsPasswordEnc })
-    expect(ensureAccount.mock.calls[0].slice(0, 2)).toEqual([target, { marker: MARKER, names: expect.arrayContaining(['alice', 'alice-2', 'user']), fullName: 'ALICE', password, resetPassword: true }])
+    expect(ensureAccount.mock.calls[0].slice(0, 2)).toEqual([target, { marker: MARKER, names: expect.arrayContaining(['alice', 'alice-2', 'user']), fullName: 'ALICE', password, resetPassword: true, storedName: null }])
   })
 
   it('a stored account: one call, no new password, no reset; and a deleted one is made again with the same password', async () => {
@@ -85,6 +85,18 @@ describe('ensureDesktopAccount', () => {
     expect(windows.size).toBe(1)
     expect(r.windowsAccount).toBe('alice')
     expect(windows.get(MARKER)!.password).toBe(decryptSecret(r.windowsPasswordEnc!))
+  })
+
+  it('tells Windows which name it knows, also when a password that cannot be read is replaced', async () => {
+    await ensure()
+    ensureAccount.mockClear()
+    await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { email: 'a.martin@x.test' } })
+    expect(await ensure()).toEqual({ ok: true })
+    expect(ensureAccount.mock.calls[0][1]).toMatchObject({ storedName: 'alice', resetPassword: false })
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { windowsPasswordEnc: 'lost' } })
+    expect(await ensure()).toEqual({ ok: true })
+    expect(ensureAccount.mock.calls[1][1]).toMatchObject({ storedName: 'alice', resetPassword: true })
+    expect((await row()).windowsAccount).toBe('alice')
   })
 
   it('asks again, with the same arguments, while the agent is silent', async () => {

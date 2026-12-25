@@ -36,7 +36,7 @@ export type AssignResult =
  */
 export const FREE = { state: "ready", assignedVdiUserId: null, windowsPasswordEnc: null } satisfies Prisma.VdiDesktopWhereInput
 
-const PREPARED = { rdpCertFingerprint: { not: null }, prepStep: null } satisfies Prisma.VdiDesktopWhereInput
+export const PREPARED = { rdpCertFingerprint: { not: null }, prepStep: null } satisfies Prisma.VdiDesktopWhereInput
 
 /** Which free desktops to try, the kinds in order of preference. */
 function kindsFor(protocol: string, poolProtocols: string[]): Prisma.VdiDesktopWhereInput[] {

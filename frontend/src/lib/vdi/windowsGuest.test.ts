@@ -15,7 +15,7 @@ import * as scripts from './windowsScripts'
 const target = { conn: { id: 'c1' } as any, node: 'pve1', vmid: 28641 }
 const signal = new AbortController().signal
 const PASSWORD = 'pW9"\\é-32-characters-of-a-secret'
-const ACCOUNT = { marker: 'ProxCenter VDI d1', names: ['alice', 'alice-2'], fullName: 'Alice 소영', password: PASSWORD, resetPassword: true }
+const ACCOUNT = { marker: 'ProxCenter VDI d1', names: ['alice', 'alice-2'], fullName: 'Alice 소영', password: PASSWORD, resetPassword: true, storedName: null }
 const SID = 'S-1-5-21-2987437401-4163255809-3708955113'
 const FINGERPRINT = `sha256:${Array(32).fill('0a').join(':')}`
 const IDENTITY = { ok: true, computerName: 'VDI-1', machineSid: SID, certFingerprint: FINGERPRINT, rdpListening: true }
@@ -29,7 +29,7 @@ const CALLS: Record<string, [() => Promise<unknown>, () => Promise<unknown>]> = 
   windowsState: [() => windowsState(target, signal), () => windowsState({ ...target, vmid: 28642 }, signal)],
   configureRdp: [() => configureRdp(target, { computerName: 'vdi-1' }, signal), () => configureRdp(target, { computerName: 'vdi-2' }, signal)],
   readIdentity: [() => readIdentity(target, signal), () => readIdentity({ ...target, vmid: 28642 }, signal)],
-  ensureAccount: [() => ensureAccount(target, ACCOUNT, signal), () => ensureAccount(target, { marker: 'other', names: ['bob'], fullName: 'Bob', password: 'another-secret', resetPassword: false }, signal)],
+  ensureAccount: [() => ensureAccount(target, ACCOUNT, signal), () => ensureAccount(target, { marker: 'other', names: ['bob'], fullName: 'Bob', password: 'another-secret', resetPassword: false, storedName: 'bob' }, signal)],
   startSysprep: [() => startSysprep(target, { adminPassword: PASSWORD }, signal), () => startSysprep(target, { adminPassword: 'another-secret' }, signal)],
   sysprepState: [() => sysprepState(target, signal), () => sysprepState({ ...target, vmid: 28642 }, signal)],
 }
@@ -78,7 +78,8 @@ describe('the scripts', () => {
     const input = m.exec.mock.calls[0][2] as string
     // Proxmox encodes the input byte by byte: anything else than ASCII breaks there.
     expect(input).toMatch(/^[\x20-\x7e]+$/)
-    expect(JSON.parse(input)).toEqual(ACCOUNT)
+    const { storedName: _ours, ...sent } = ACCOUNT
+    expect(JSON.parse(input)).toEqual(sent)
   })
 
   it('get no input when they need none', async () => {
@@ -272,6 +273,20 @@ describe('ensureAccount', () => {
     expect(await ensureAccount(target, ACCOUNT, signal)).toEqual({ ok: false, detail: 'unreadable_answer' })
   })
 
+  it('takes no other name than one it proposed or the one it knows, in its own spelling', async () => {
+    const named = async (name: string, storedName: string | null = null) => {
+      prints({ ok: true, name })
+      return ensureAccount(target, { ...ACCOUNT, storedName }, signal)
+    }
+    expect(await named('ALICE-2')).toEqual({ ok: true, name: 'alice-2' })
+    expect(await named('a.martin', 'a.martin')).toEqual({ ok: true, name: 'a.martin' })
+    for (const name of ['Administrator', 'a.martin', 'alice ', 'alice\u0000', '.\\alice', 'x'.repeat(21)]) {
+      expect(await named(name), name).toEqual({ ok: false, detail: 'unexpected_name' })
+    }
+    // Longer than a Windows account name can be, whoever proposed it.
+    expect(await named('x'.repeat(21), 'x'.repeat(21))).toEqual({ ok: false, detail: 'unexpected_name' })
+  })
+
   it('runs nothing without a marker, a name or a password: an empty marker is the description of any account', async () => {
     for (const odd of [{ marker: '' }, { marker: ' ' }, { names: [] }, { names: [''] }, { password: '' }]) {
       expect(await ensureAccount(target, { ...ACCOUNT, ...odd }, signal)).toEqual({ ok: false, detail: 'invalid_input' })
@@ -298,6 +313,21 @@ describe('sysprep', () => {
     const at = (text: string) => { const i = scripts.START_SYSPREP_SCRIPT.indexOf(text); expect(i, text).toBeGreaterThan(-1); return i }
     expect(at('Get-Process -Name sysprep')).toBeLessThan(at(').ImageState'))
     expect(at('DeleteSubKey')).toBeLessThan(at("$step = 'locale'"))
+  })
+
+  it('is said sealed only once the registry, then the volume, are on the disk', () => {
+    const s = scripts.SYSPREP_STATE_SCRIPT
+    const at = (text: string) => { const i = s.indexOf(text); expect(i, text).toBeGreaterThan(-1); return i }
+    expect(at('IMAGE_STATE_GENERALIZE_RESEAL_TO_OOBE')).toBeLessThan(at("$step = 'flush_registry'"))
+    expect(at("$step = 'flush_registry'")).toBeLessThan(at('RegFlushKey'))
+    expect(at('RegFlushKey')).toBeLessThan(at("$step = 'flush_volume'"))
+    expect(at("$step = 'flush_volume'")).toBeLessThan(at('Write-VolumeCache'))
+    expect(at('Write-VolumeCache')).toBeLessThan(at("$state = 'sealed'"))
+  })
+
+  it('is pending, with the reason, while what sysprep wrote cannot be flushed', async () => {
+    prints({ ok: false, detail: 'flush_volume: AccessDenied 0x80070005' })
+    expect(await sysprepState(target, signal)).toEqual({ status: 'pending', detail: 'flush_volume: AccessDenied 0x80070005' })
   })
 
   it('is sealed when Windows says so', async () => {

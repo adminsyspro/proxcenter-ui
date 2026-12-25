@@ -13,9 +13,8 @@ import { HELD_STATES } from './assign'
 import { _impl } from './desktopAddress'
 import { logVdiFailure } from './log'
 import { AGENT_SILENT, ensureAccount } from './windowsGuest'
+import { ACCOUNT_NAME_MAX } from './windowsScripts'
 
-/** What Windows takes for a local account. */
-const NAME_MAX = 20
 const VARIANTS = [2, 3, 4, 5, 6, 7, 8, 9]
 
 /** Built-in accounts, groups and identities, in the languages met; compared in lower case, without accents. */
@@ -29,7 +28,7 @@ const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/
 
 function accountName(text: string): string {
   const plain = text.normalize('NFKD').replace(/\s+/g, '.').replace(/[^A-Za-z0-9._-]/g, '')
-  return trimmed(trimmed(plain).slice(0, NAME_MAX))
+  return trimmed(trimmed(plain).slice(0, ACCOUNT_NAME_MAX))
 }
 
 const trimmed = (name: string) => name.replace(/^[._-]+/, '').replace(/[._-]+$/, '')
@@ -45,7 +44,7 @@ export function accountNames(user: { email: string; displayName: string | null }
     const lower = base.toLowerCase()
     if (!base || RESERVED.has(lower) || DEVICE.test(lower)) continue
     // Windows does not tell apart two names that differ by their case.
-    for (const name of [base, ...VARIANTS.map(n => `${trimmed(base.slice(0, NAME_MAX - 2))}-${n}`)]) {
+    for (const name of [base, ...VARIANTS.map(n => `${trimmed(base.slice(0, ACCOUNT_NAME_MAX - 2))}-${n}`)]) {
       if (!names.has(name.toLowerCase())) names.set(name.toLowerCase(), name)
     }
   }
@@ -137,6 +136,7 @@ export async function ensureDesktopAccount(
 
     let row = await read()
     const before = row?.windowsPasswordEnc ?? null
+    const storedName = row?.windowsAccount ?? null
     if (row && (before === null || decrypted(before) === null)) {
       if (before !== null) {
         await assertKeyWorks(target.conn.id)
@@ -151,7 +151,7 @@ export async function ensureDesktopAccount(
 
     const input = {
       marker: `ProxCenter VDI ${desktop.id}`, names, fullName,
-      password: decryptSecret(row.windowsPasswordEnc), resetPassword: row.windowsAccount === null,
+      password: decryptSecret(row.windowsPasswordEnc), resetPassword: row.windowsAccount === null, storedName,
     }
     let logged = ''
     const ask = () => ensureAccount(target, input, signal).catch((e: unknown): Awaited<ReturnType<typeof ensureAccount>> => {

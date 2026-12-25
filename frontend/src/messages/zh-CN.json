@@ -17282,6 +17282,7 @@
       "template": "模板",
       "desktops": "桌面",
       "counts": "空闲 {ready} · 已分配 {assigned} · {total}/{max}",
+      "prepared": "已准备 {prepared}/{total}",
       "status": "状态",
       "enabled": "启用",
       "disabled": "已暂停",
@@ -17337,6 +17338,7 @@
       "rdpNetworksHelp": "这些网络上必须有 DHCP 为桌面分配地址。",
       "rdpAccountHelp": "Windows 账户会自动创建。它仅属于该桌面，无法访问公司共享。",
       "rdpLicenceHelp": "在 VDI 中使用 Windows 需要 Microsoft 访问许可证。ProxCenter 不会检查。",
+      "rdpPrepareHelp": "准备一个新的 Windows 桌面需要几分钟：请为早高峰保留足够的备用桌面，或提前创建所有桌面。",
       "rdpNeedsWindows": "RDP 需要 Windows 模板。"
     },
     "protocols": {

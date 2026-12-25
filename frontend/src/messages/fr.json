@@ -17296,6 +17296,7 @@
       "template": "Template",
       "desktops": "Postes",
       "counts": "{ready, plural, one {# libre} other {# libres}} · {assigned, plural, one {# affecté} other {# affectés}} · {total}/{max}",
+      "prepared": "{prepared, plural, one {# préparé} other {# préparés}} sur {total}",
       "status": "État",
       "enabled": "Actif",
       "disabled": "En pause",
@@ -17351,6 +17352,7 @@
       "rdpNetworksHelp": "Un DHCP doit donner une adresse aux postes sur ces réseaux.",
       "rdpAccountHelp": "Le compte Windows est créé automatiquement. Il est propre à ce poste, sans accès aux partages de l'entreprise.",
       "rdpLicenceHelp": "Windows en VDI demande des licences d'accès Microsoft. ProxCenter ne les vérifie pas.",
+      "rdpPrepareHelp": "Un nouveau poste Windows demande plusieurs minutes de préparation : gardez une réserve suffisante pour l'affluence du matin, ou créez tous les postes d'avance.",
       "rdpNeedsWindows": "RDP demande un modèle Windows."
     },
     "protocols": {

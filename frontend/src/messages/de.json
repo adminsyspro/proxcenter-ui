@@ -16866,6 +16866,7 @@
       "template": "Vorlage",
       "desktops": "Desktops",
       "counts": "{ready} frei · {assigned} zugewiesen · {total}/{max}",
+      "prepared": "{prepared} von {total} vorbereitet",
       "status": "Status",
       "enabled": "Aktiv",
       "disabled": "Pausiert",
@@ -16921,6 +16922,7 @@
       "rdpNetworksHelp": "Ein DHCP muss den Desktops in diesen Netzwerken eine Adresse geben.",
       "rdpAccountHelp": "Das Windows-Konto wird automatisch angelegt. Es gilt nur für diesen Desktop, ohne Zugriff auf die Freigaben des Unternehmens.",
       "rdpLicenceHelp": "Windows in VDI erfordert Zugriffslizenzen von Microsoft. ProxCenter prüft sie nicht.",
+      "rdpPrepareHelp": "Ein neuer Windows-Desktop braucht mehrere Minuten Vorbereitung: Halten Sie genug Reserve für den morgendlichen Andrang bereit oder erstellen Sie alle Desktops im Voraus.",
       "rdpNeedsWindows": "RDP erfordert eine Windows-Vorlage."
     },
     "protocols": {

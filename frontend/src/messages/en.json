@@ -17295,6 +17295,7 @@
       "template": "Template",
       "desktops": "Desktops",
       "counts": "{ready} free · {assigned} assigned · {total}/{max}",
+      "prepared": "{prepared} prepared out of {total}",
       "status": "Status",
       "enabled": "Active",
       "disabled": "Paused",
@@ -17350,6 +17351,7 @@
       "rdpNetworksHelp": "A DHCP must give the desktops an address on these networks.",
       "rdpAccountHelp": "The Windows account is created automatically. It belongs to that desktop only, with no access to company shares.",
       "rdpLicenceHelp": "Windows in VDI requires Microsoft access licences. ProxCenter does not check them.",
+      "rdpPrepareHelp": "A new Windows desktop takes several minutes to prepare: keep enough of them spare for the morning peak, or create all desktops up front.",
       "rdpNeedsWindows": "RDP needs a Windows template."
     },
     "protocols": {

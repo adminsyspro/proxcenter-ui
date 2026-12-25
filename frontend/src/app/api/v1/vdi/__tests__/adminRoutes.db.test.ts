@@ -482,6 +482,24 @@ describe('GET /api/v1/vdi/pools', () => {
     expect(data.map((p: any) => p.id)).toEqual(['p1'])
     expect(data[0].counts).toMatchObject({ total: 2, ready: 1, assigned: 1 })
   })
+
+  it('counts the desktops prepared for RDP, and shows no fingerprint', async () => {
+    await pool({ protocols: ['rdp'], desktopNetworks: ['10.42.0.0/24'] })
+    const rdpCertFingerprint = `sha256:${'ab:'.repeat(31)}ab`
+    await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice', rdpCertFingerprint })
+    await desktop('d2', 28602, 'provisioning', { prepStep: 'stop', rdpCertFingerprint })
+    await desktop('d3', 28603, 'provisioning')
+    const params = { poolId: 'p1' }
+    const answers = [
+      (await (await callRoute(pools.GET as any)).json()).data[0],
+      (await (await callRoute(onePool.GET as any, { params, method: 'GET' })).json()).data,
+      (await (await callRoute(onePool.PATCH as any, { params, method: 'PATCH', body: { spareCount: 2 } })).json()).data,
+    ]
+    for (const a of answers) {
+      expect(a.counts).toMatchObject({ total: 3, prepared: 1, provisioning: 2 })
+      expect(JSON.stringify(a)).not.toContain('sha256')
+    }
+  })
 })
 
 describe('PATCH and DELETE /api/v1/vdi/pools/[poolId]', () => {

@@ -9,7 +9,7 @@ import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { checkDesktopNetworks, checkPoolScope, checkRdpPool, poolCreateSchema, poolWarnings } from "@/lib/vdi/api"
 import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
-import { poolView } from "@/lib/vdi/poolView"
+import { COUNTED, poolView } from "@/lib/vdi/poolView"
 import { readGuests } from "@/lib/vdi/reconcilerRuntime"
 
 export const runtime = "nodejs"
@@ -21,7 +21,7 @@ export async function GET() {
 
   const pools = await prisma.vdiPool.findMany({
     where: { tenantId: user.tenantId },
-    include: { desktops: { select: { state: true } } },
+    include: { desktops: { select: COUNTED } },
     orderBy: { name: "asc" },
   })
   return NextResponse.json({ data: pools.map(({ desktops, ...p }) => poolView(p, desktops)) })

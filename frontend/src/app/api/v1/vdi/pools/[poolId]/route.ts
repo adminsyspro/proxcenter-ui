@@ -9,7 +9,7 @@ import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { checkDesktopNetworks, checkRdpPool, poolPatchSchema, poolWarnings, rdpRuleChanges } from "@/lib/vdi/api"
 import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
-import { poolView } from "@/lib/vdi/poolView"
+import { COUNTED, poolView } from "@/lib/vdi/poolView"
 
 export const runtime = "nodejs"
 
@@ -20,7 +20,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   if (access.denied) return access.denied
   const { pool, denied } = await loadManagedPool(access.user as VdiUser, (await ctx.params).poolId)
   if (denied) return denied
-  const desktops = await prisma.vdiDesktop.findMany({ where: { poolId: pool!.id }, select: { state: true } })
+  const desktops = await prisma.vdiDesktop.findMany({ where: { poolId: pool!.id }, select: COUNTED })
   return NextResponse.json({ data: poolView(pool!, desktops) })
 }
 
@@ -70,7 +70,7 @@ async function handlePatch(req: Request, ctx: Ctx) {
   }
   const updated = await prisma.vdiPool.findUniqueOrThrow({ where: { id: pool!.id } })
   await audit({ action: "vdi.pool.update", category: "vdi", resourceType: "vdi_pool", resourceId: updated.id, resourceName: updated.name, details: { changes: patch } })
-  const desktops = await prisma.vdiDesktop.findMany({ where: { poolId: updated.id }, select: { state: true } })
+  const desktops = await prisma.vdiDesktop.findMany({ where: { poolId: updated.id }, select: COUNTED })
   return NextResponse.json({ data: { ...poolView(updated, desktops), warnings: await poolWarnings(user, updated.desktopNetworks) } })
 }
 

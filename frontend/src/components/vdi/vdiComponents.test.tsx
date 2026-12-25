@@ -53,7 +53,7 @@ const CHOICES = [{ id: 'r1', label: 'corp' }, { id: 'r2', label: 'sso' }]
 const POOL = {
   id: 'p1', name: 'sales', connectionId: 'c1', vdcId: null, templateVmid: 28600, templateNode: 'pve1', namePattern: 'vdi-sales-{n}',
   minSize: 2, maxSize: 5, spareCount: 1, maxConcurrentPerNode: 2, targetNode: null, protocols: ['novnc', 'spice'], desktopNetworks: [] as string[], enabled: true,
-  lastError: null, deletingAt: null, counts: { total: 3, ready: 1, assigned: 2, inUse: 1, provisioning: 0, error: 0, deleting: 0 },
+  lastError: null, deletingAt: null, counts: { total: 3, ready: 1, assigned: 2, inUse: 1, provisioning: 0, prepared: 0, error: 0, deleting: 0 },
 }
 
 describe('menu', () => {
@@ -66,6 +66,19 @@ describe('menu', () => {
 })
 
 describe('PoolsTable', () => {
+  it('tells how many desktops of an RDP pool are prepared, only while some are not', () => {
+    const line = (over: Partial<typeof POOL>, counts: Partial<typeof POOL.counts>) => {
+      const { unmount } = renderWithProviders(<PoolsTable pools={[{ ...POOL, ...over, counts: { ...POOL.counts, ...counts } }]} options={OPTIONS} onEdit={vi.fn()} onDelete={vi.fn()} />)
+      const said = screen.queryByText(/prepared/)?.textContent ?? null
+      unmount()
+      return said
+    }
+    expect(line({ protocols: ['rdp'] }, { prepared: 1, provisioning: 2 })).toBe('1 prepared out of 3')
+    expect(line({ protocols: ['novnc', 'rdp'] }, { prepared: 0, provisioning: 3 })).toBe('0 prepared out of 3')
+    expect(line({ protocols: ['rdp'] }, { prepared: 3, provisioning: 0 })).toBeNull()
+    expect(line({ protocols: ['novnc'] }, { prepared: 0, provisioning: 2 })).toBeNull()
+  })
+
   it('shows the counts, the location, the template and why a pool is stuck', () => {
     renderWithProviders(<PoolsTable pools={[{ ...POOL, lastError: 'template_missing' }]} options={OPTIONS} onEdit={vi.fn()} onDelete={vi.fn()} />)
     expect(screen.getByText('1 free · 2 assigned · 3/5')).toBeTruthy()
@@ -1482,6 +1495,7 @@ describe('PoolDialog RDP', () => {
     expect(screen.getByText('A DHCP must give the desktops an address on these networks.')).toBeTruthy()
     expect(screen.getByText('The Windows account is created automatically. It belongs to that desktop only, with no access to company shares.')).toBeTruthy()
     expect(screen.getByText('Windows in VDI requires Microsoft access licences. ProxCenter does not check them.')).toBeTruthy()
+    expect(screen.getByText('A new Windows desktop takes several minutes to prepare: keep enough of them spare for the morning peak, or create all desktops up front.')).toBeTruthy()
     expect(saveButton().disabled).toBe(true)
     fireEvent.change(screen.getByLabelText('Desktop networks'), { target: { value: '10.1.0.0/24' } })
     fireEvent.click(saveButton())

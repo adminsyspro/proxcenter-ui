@@ -14,7 +14,7 @@ import { pveFetch } from "@/lib/proxmox/client"
 
 import { RdpTicketData } from "./broker/schemas"
 import {
-  CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, READ_IDENTITY_COMMAND, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
+  ACCOUNT_NAME_MAX, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, READ_IDENTITY_COMMAND, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
 } from "./windowsScripts"
 
 export type Done = { ok: true } | { ok: false; detail: string }
@@ -161,18 +161,23 @@ export async function readIdentity(target: AgentTarget, signal: AbortSignal): Pr
  * of `names` when there is none. An account that is not marked is never touched.
  * Without `resetPassword`, a password that is no longer the account's is put
  * back, with the warning `password_reset`; one that is right is left alone.
+ * The name is the guest's word, and ends up in the session of the user: only one
+ * of `names`, or `storedName`, the one this account had, is taken.
  */
 export async function ensureAccount(
   target: AgentTarget,
-  input: { marker: string; names: string[]; fullName: string; password: string; resetPassword: boolean },
+  input: { marker: string; names: string[]; fullName: string; password: string; resetPassword: boolean; storedName: string | null },
   signal: AbortSignal,
 ): Promise<{ ok: true; name: string; warning?: string } | { ok: false; detail: string }> {
-  const { marker, names, fullName, password, resetPassword } = input
+  const { marker, names, fullName, password, resetPassword, storedName } = input
   if (!marker.trim() || names.length === 0 || names.some(n => !n.trim()) || !password) return failed("invalid_input")
   const r = await act(target, ENSURE_ACCOUNT_COMMAND, { marker, names, fullName, password, resetPassword }, password, signal)
   if (r.ok === false) return r
-  const { name, warning } = r.value
-  if (typeof name !== "string" || !name) return failed("unreadable_answer")
+  const { name: said, warning } = r.value
+  if (typeof said !== "string" || !said) return failed("unreadable_answer")
+  // Windows does not tell capitals apart: our spelling is kept.
+  const name = [storedName, ...names].find(n => n && n.length <= ACCOUNT_NAME_MAX && n.toLowerCase() === said.toLowerCase())
+  if (!name) return failed("unexpected_name")
   return typeof warning === "string" ? { ok: true, name, warning } : { ok: true, name }
 }
 

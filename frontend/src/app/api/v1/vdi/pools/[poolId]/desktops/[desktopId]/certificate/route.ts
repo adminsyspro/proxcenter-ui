@@ -19,7 +19,7 @@ import { runWithBackgroundTenant } from '@/lib/tenant/background'
 import { HELD_STATES } from '@/lib/vdi/assign'
 import { RdpTicketData } from '@/lib/vdi/broker/schemas'
 import { inAgentTurn, ownVm } from '@/lib/vdi/desktopVm'
-import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from '@/lib/vdi/guard'
+import { loadManagedPool, requireVdiManage, rowsInScope, vdiCode, type VdiUser } from '@/lib/vdi/guard'
 import { logVdiFailure } from '@/lib/vdi/log'
 import { readIdentity } from '@/lib/vdi/windowsGuest'
 
@@ -39,7 +39,8 @@ async function handlePost(req: Request, ctx: Ctx) {
   const access = await requireVdiManage()
   if (access.denied) return access.denied
   const { poolId, desktopId } = await ctx.params
-  const { pool, denied } = await loadManagedPool(access.user as VdiUser, poolId)
+  const user = access.user as VdiUser
+  const { pool, denied } = await loadManagedPool(user, poolId)
   if (denied) return denied
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null))
@@ -52,7 +53,7 @@ async function handlePost(req: Request, ctx: Ctx) {
     where: { id: desktopId, poolId: pool!.id },
     select: { id: true, name: true, vmid: true, node: true, state: true, prepStep: true, rdpCertFingerprint: true },
   })
-  if (!desktop) return vdiCode('not_found', 404)
+  if (!desktop || (await rowsInScope(user, [desktop], d => [{ connectionId: pool!.connectionId, node: d.node, vmid: d.vmid }])).length === 0) return vdiCode('not_found', 404)
   const current = desktop.rdpCertFingerprint
   if (!current || desktop.prepStep || !['ready', ...HELD_STATES].includes(desktop.state)) return vdiCode('desktop_not_prepared', 409)
 

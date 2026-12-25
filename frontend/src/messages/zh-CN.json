@@ -17735,8 +17735,8 @@
       "refusals": {
         "name_taken": "已有虚拟机或准备任务使用此名称",
         "clone_refused": "Proxmox 拒绝了复制（原因见 ProxCenter 日志）",
-        "not_found": "无法访问该虚拟机，或它已迁移：请关闭窗口后重新打开",
-        "not_found_vdc": "虚拟机不在所选 vDC 中，或已迁移到其他节点：请检查 vDC，或关闭此窗口后重新打开"
+        "not_found": "无法访问该虚拟机、它已迁移，或您无权克隆它：请检查您的权限，或关闭窗口后重新打开",
+        "not_found_vdc": "虚拟机不在所选 vDC 中、已迁移到其他节点，或您无权克隆它：请检查 vDC 和您的权限，或关闭此窗口后重新打开"
       },
       "forgetTitle": "移除 {name}",
       "deleteUnreachable": "连接已不存在，ProxCenter 无法销毁副本。仅移除此准备任务：请在 Proxmox 中手动删除副本。",

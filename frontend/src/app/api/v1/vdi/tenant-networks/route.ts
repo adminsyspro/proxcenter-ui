@@ -1,5 +1,6 @@
 // Networks the provider lets each tenant put its RDP desktops in (roadmap#285).
-// Provider tenant only: a tenant gets a bare 403. A list narrowed later keeps
+// Provider tenant only, and a right on all of it: a tenant, or an admin of a few
+// VMs, gets a bare 403. A list narrowed later keeps
 // the pools it leaves outside (the answer names them); their connections are
 // refused (tenantAllowsAddress).
 import { NextResponse } from "next/server"
@@ -9,7 +10,7 @@ import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"
-import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
+import { managesWholeTenant, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { networkContains, normalizeNetworks } from "@/lib/vdi/networks"
 
 export const runtime = "nodejs"
@@ -22,7 +23,8 @@ const putSchema = z.object({
 async function requireProvider() {
   const access = await requireVdiManage()
   if (access.denied) return access.denied
-  return (access.user as VdiUser).tenantId === DEFAULT_TENANT_ID ? null : vdiCode("forbidden", 403)
+  const user = access.user as VdiUser
+  return user.tenantId === DEFAULT_TENANT_ID && (await managesWholeTenant(user)) ? null : vdiCode("forbidden", 403)
 }
 
 export async function GET() {

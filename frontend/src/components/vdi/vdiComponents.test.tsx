@@ -1941,13 +1941,13 @@ describe('TemplateBuildDialog', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('says that the machine is not in the chosen vDC, or has moved', async () => {
+  it('says that the machine is not in the chosen vDC, has moved, or may not be cloned', async () => {
     swr.answer = VMS
     const options = { ...OPTIONS, vdcs: [{ id: 'v1', name: 'Gold', connectionId: 'c1', networks: [] }, { id: 'v2', name: 'Silver', connectionId: 'c1', networks: [] }] }
     renderWithProviders(<TemplateBuildDialog open options={options as any} onClose={vi.fn()} onSubmit={vi.fn(async () => ({ code: 'not_found' }))} />)
     fill()
     fireEvent.click(start())
-    expect((await screen.findByRole('alert')).textContent).toContain('not in the chosen vDC, or has moved')
+    expect((await screen.findByRole('alert')).textContent).toContain('not in the chosen vDC, has moved to another node, or you are not allowed to clone it')
   })
 
   it('says why no VM is offered', () => {

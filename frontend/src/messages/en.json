@@ -17748,8 +17748,8 @@
       "refusals": {
         "name_taken": "A VM or a preparation already has this name",
         "clone_refused": "Proxmox refused the copy (reason in the ProxCenter log)",
-        "not_found": "The VM is out of reach or has moved: close this window and open it again",
-        "not_found_vdc": "The VM is not in the chosen vDC, or has moved to another node: check the vDC, or close this window and open it again"
+        "not_found": "The VM is out of reach, has moved, or you are not allowed to clone it: check your rights, or close this window and open it again",
+        "not_found_vdc": "The VM is not in the chosen vDC, has moved to another node, or you are not allowed to clone it: check the vDC and your rights, or close this window and open it again"
       },
       "forgetTitle": "Remove {name}",
       "deleteUnreachable": "The connection no longer exists, so ProxCenter cannot destroy the copy. Only this preparation is removed: delete the copy by hand in Proxmox.",

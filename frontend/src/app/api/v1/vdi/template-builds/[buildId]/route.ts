@@ -10,9 +10,10 @@ import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
-import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
+import { requireVdiManage, rowsInScope, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { isPoolTemplate } from "@/lib/vdi/templateBuild"
 import { templateBuildPve } from "@/lib/vdi/templateBuildPve"
+import { buildVms } from "@/lib/vdi/templateBuildStart"
 
 export const runtime = "nodejs"
 
@@ -28,12 +29,13 @@ async function isTemplateInUse(build: VdiTemplateBuild): Promise<boolean> {
 async function handleDelete(_req: Request, ctx: Ctx) {
   const access = await requireVdiManage()
   if (access.denied) return access.denied
-  const mine = { id: (await ctx.params).buildId, tenantId: (access.user as VdiUser).tenantId }
+  const user = access.user as VdiUser
+  const mine = { id: (await ctx.params).buildId, tenantId: user.tenantId }
 
   // Again when the reconciler moved it to another step between the read and the write.
   for (;;) {
     const build = await prisma.vdiTemplateBuild.findFirst({ where: mine })
-    if (!build) return vdiCode("not_found", 404)
+    if (!build || (await rowsInScope(user, [build], buildVms)).length === 0) return vdiCode("not_found", 404)
     const deleting = build.step !== "done"
     if (build.step === "error" && (await isTemplateInUse(build))) return vdiCode("template_in_use", 409)
     if (build.step !== "deleting") {

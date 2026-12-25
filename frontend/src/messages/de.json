@@ -17319,8 +17319,8 @@
       "refusals": {
         "name_taken": "Eine VM oder Vorbereitung trägt bereits diesen Namen",
         "clone_refused": "Proxmox hat die Kopie abgelehnt (Grund im ProxCenter-Protokoll)",
-        "not_found": "Die VM ist nicht erreichbar oder wurde verschoben: Schließen Sie das Fenster und öffnen Sie es erneut",
-        "not_found_vdc": "Die VM liegt nicht im gewählten vDC oder wurde auf einen anderen Knoten verschoben: Prüfen Sie das vDC oder schließen und öffnen Sie dieses Fenster erneut"
+        "not_found": "Die VM ist nicht erreichbar, wurde verschoben oder Sie dürfen sie nicht klonen: Prüfen Sie Ihre Rechte oder schließen und öffnen Sie dieses Fenster erneut",
+        "not_found_vdc": "Die VM liegt nicht im gewählten vDC, wurde auf einen anderen Knoten verschoben oder Sie dürfen sie nicht klonen: Prüfen Sie das vDC und Ihre Rechte oder schließen und öffnen Sie dieses Fenster erneut"
       },
       "forgetTitle": "{name} entfernen",
       "deleteUnreachable": "Die Verbindung existiert nicht mehr, ProxCenter kann die Kopie nicht zerstören. Nur diese Vorbereitung wird entfernt: Löschen Sie die Kopie von Hand in Proxmox.",

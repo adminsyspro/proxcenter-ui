@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prismaTest } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
 
-import { access, desktop, guests, pool, resetVdi } from './vdiFixtures'
+import { access, desktop, grant, guests, noRights, pool, resetVdi } from './vdiFixtures'
 
 const m = vi.hoisted(() => ({
   audit: vi.fn<(...a: any[]) => Promise<string>>(async () => 'a'),
@@ -19,6 +19,7 @@ vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
 vi.mock('@/lib/audit', () => ({ audit: m.audit }))
 vi.mock('@/lib/audit/scope', () => ({ markAuditExplicit: m.explicit }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, h: unknown) => h }))
+vi.mock('@/lib/auth/principal', async () => ({ getPrincipal: (await import('./vdiFixtures')).principal }))
 vi.mock('@/lib/vdi/guard', async (io) => ({
   ...(await io<typeof import('@/lib/vdi/guard')>()),
   requireVdiManage: async () => (access.denied ? { denied: access.denied } : { denied: null, user: access.user }),
@@ -45,6 +46,8 @@ beforeEach(async () => {
   m.pve.mockReset().mockResolvedValue({ name: 'vdi-sales-1', status: 'running' })
   m.identity.mockReset().mockResolvedValue(shows(NEW))
   await resetVdi()
+  await noRights()
+  await grant(['vdi.manage'])
   await pool({ protocols: ['rdp'], desktopNetworks: ['10.42.0.0/24'] })
   await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice', rdpCertFingerprint: OLD, windowsAccount: 'alice', windowsPasswordEnc: 'enc' })
 })
@@ -56,6 +59,16 @@ describe('POST .../desktops/{desktopId}/certificate', () => {
     expect(m.audit).not.toHaveBeenCalled()
     // Else withAudit would write that a certificate was accepted.
     expect(m.explicit).toHaveBeenCalled()
+  })
+
+  it.each([['read', {}], ['accept', { seen: NEW }]])('%s of a desktop outside the scope of the right answers like one that does not exist', async (action, more) => {
+    await noRights()
+    await grant(['vdi.manage'], 'vm', 'c1:pve1:qemu:28602')
+    expect(await call({ action, ...more })).toEqual([404, { error: 'not_found' }])
+    expect(m.pve).not.toHaveBeenCalled()
+    expect(await stored()).toBe(OLD)
+    await grant(['vdi.manage'], 'vm', 'c1:pve1:qemu:28601')
+    expect((await call({ action, ...more }))[0]).toBe(200)
   })
 
   it('accept stores what the admin saw, and journals both', async () => {

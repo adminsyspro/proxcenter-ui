@@ -17749,8 +17749,8 @@
       "refusals": {
         "name_taken": "Une machine ou une préparation porte déjà ce nom",
         "clone_refused": "Proxmox a refusé la copie (raison dans le journal de ProxCenter)",
-        "not_found": "La machine est hors de portée ou a changé de nœud : fermez la fenêtre et rouvrez-la",
-        "not_found_vdc": "La machine n'est pas dans le vDC choisi, ou a changé de nœud : vérifiez le vDC, ou fermez la fenêtre et rouvrez-la"
+        "not_found": "La machine est hors de portée, a changé de nœud, ou vous n'avez pas le droit de la cloner : vérifiez vos droits, ou fermez la fenêtre et rouvrez-la",
+        "not_found_vdc": "La machine n'est pas dans le vDC choisi, a changé de nœud, ou vous n'avez pas le droit de la cloner : vérifiez le vDC et vos droits, ou fermez la fenêtre et rouvrez-la"
       },
       "forgetTitle": "Retirer {name}",
       "deleteUnreachable": "La connexion n'existe plus : ProxCenter ne peut pas détruire la copie. Seule cette préparation est retirée, supprimez la copie à la main dans Proxmox.",

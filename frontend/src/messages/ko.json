@@ -17735,8 +17735,8 @@
       "refusals": {
         "name_taken": "같은 이름의 VM 또는 준비 항목이 이미 있습니다",
         "clone_refused": "Proxmox가 복제를 거부했습니다(원인은 ProxCenter 로그 참조)",
-        "not_found": "VM에 접근할 수 없거나 다른 노드로 이동했습니다. 창을 닫았다가 다시 여세요",
-        "not_found_vdc": "VM이 선택한 vDC에 없거나 다른 노드로 이동했습니다. vDC를 확인하거나 창을 닫고 다시 여세요"
+        "not_found": "VM에 접근할 수 없거나, 다른 노드로 이동했거나, 복제할 권한이 없습니다. 권한을 확인하거나 창을 닫았다가 다시 여세요",
+        "not_found_vdc": "VM이 선택한 vDC에 없거나, 다른 노드로 이동했거나, 복제할 권한이 없습니다. vDC와 권한을 확인하거나 창을 닫고 다시 여세요"
       },
       "forgetTitle": "{name} 제거",
       "deleteUnreachable": "연결이 더 이상 없어 ProxCenter가 복제본을 삭제할 수 없습니다. 이 준비 항목만 제거됩니다. Proxmox에서 복제본을 직접 삭제하세요.",

@@ -7,13 +7,14 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prismaTest } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
 
-import { access, NOW, resetVdi } from './vdiFixtures'
+import { access, grant, NOW, noRights, resetVdi } from './vdiFixtures'
 
 const auditMock = vi.hoisted(() => vi.fn(async (_: any) => 'a'))
 const m = vi.hoisted(() => ({ pve: null as any, core: null as null | ((input: any) => any) }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
 vi.mock('@/lib/audit', () => ({ audit: auditMock }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, h: unknown) => h }))
+vi.mock('@/lib/auth/principal', async () => ({ getPrincipal: (await import('./vdiFixtures')).principal }))
 vi.mock('@/lib/vdi/guard', async (io) => ({
   ...(await io<typeof import('@/lib/vdi/guard')>()),
   requireVdiManage: async () => (access.denied ? { denied: access.denied } : { denied: null, user: access.user }),
@@ -40,6 +41,8 @@ const list = async () => (await (await callRoute(builds.GET as any)).json()).dat
 beforeEach(async () => {
   await resetVdi()
   await prismaTest.vdiTemplateBuild.deleteMany({})
+  await noRights()
+  await grant(['vdi.manage', 'vm.clone'])
   auditMock.mockClear()
   m.core = null
   m.pve = new FakePve()
@@ -94,8 +97,45 @@ describe('POST /api/v1/vdi/template-builds', () => {
     expect([res.status, await res.json()]).toEqual([503, { error: 'inventory_unavailable' }])
   })
 
+  describe('asks for the rights of a clone on that very source', () => {
+    beforeEach(() => { m.pve.add({ vmid: 101, config: { ...m.pve.vms.get(100).config, name: 'win-hr' } }) })
+    const said = async (b: unknown) => { const r = await post(b); return [r.status, await r.json()] }
+    const refused = async (b: unknown = body) => {
+      expect(await said(b)).toEqual([404, { error: 'not_found' }])
+      expect(m.pve.calls).toEqual([])
+      expect(await prismaTest.vdiTemplateBuild.count()).toBe(0)
+      expect(auditMock).not.toHaveBeenCalled()
+    }
+
+    it('vdi.manage everywhere does not clone', async () => {
+      await noRights()
+      await grant(['vdi.manage'])
+      await refused()
+    })
+
+    it('nor does vm.clone on another VM; the answer is the one of a VM that does not exist', async () => {
+      await noRights()
+      await grant(['vdi.manage'])
+      await grant(['vm.clone'], 'vm', 'c1:pve1:qemu:101')
+      await refused()
+      await refused({ ...body, sourceVmid: 999 })
+      expect((await post({ ...body, sourceVmid: 101 })).status).toBe(201)
+    })
+
+    it('nor vm.clone everywhere with vdi.manage on another VM', async () => {
+      await noRights()
+      await grant(['vm.clone'])
+      await grant(['vdi.manage'], 'vm', 'c1:pve1:qemu:101')
+      await refused()
+    })
+  })
+
   describe('for a tenant renting a vDC', () => {
-    beforeEach(() => { access.user = { id: 'mspadmin', tenantId: 'msp' } })
+    beforeEach(async () => {
+      access.user = { id: 'mspadmin', tenantId: 'msp' }
+      await noRights()
+      await grant(['vdi.manage', 'vm.clone'])
+    })
 
     it('only from a VM of its own vDC, cloned as this tenant', async () => {
       let cloned: any
@@ -132,6 +172,21 @@ describe('GET and DELETE', () => {
     expect((await list()).map((b: any) => b.id)).toEqual(['mine'])
     expect((await del('theirs')).status).toBe(404)
     expect((await prismaTest.vdiTemplateBuild.findUnique({ where: { id: 'theirs' } }))?.step).toBe('boot')
+  })
+
+  it('show and touch only the builds whose source, or copy, the caller may manage', async () => {
+    await row('hr', { sourceVmid: 101, vmid: 502 })
+    await row('mine')
+    await row('copied', { sourceVmid: 102, vmid: 503 })
+    await noRights()
+    await grant(['vdi.manage'], 'vm', 'c1:pve1:qemu:100')
+    await grant(['vdi.manage'], 'vm', 'c1:pve1:qemu:503')
+    expect((await list()).map((b: any) => b.id).sort()).toEqual(['copied', 'mine'])
+    const res = await del('hr')
+    expect([res.status, await res.json()]).toEqual([404, { error: 'not_found' }])
+    expect((await prismaTest.vdiTemplateBuild.findUnique({ where: { id: 'hr' } }))?.step).toBe('boot')
+    expect(auditMock).not.toHaveBeenCalled()
+    expect([(await del('mine')).status, (await del('copied')).status]).toEqual([202, 202])
   })
 
   it.each([['copy'], ['boot'], ['wait_off'], ['stop'], ['convert'], ['error']])('DELETE in %s hands the copy to the reconciler', async step => {

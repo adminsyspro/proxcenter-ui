@@ -9,6 +9,22 @@ export const access = {
   denied: null as Response | null,
 }
 
+/** Who the RBAC helpers see: the caller of the routes. */
+export const principal = async () => ({ ok: true, principal: { kind: 'session', userId: access.user.id, tenantId: access.user.tenantId } })
+
+/** Rights of the caller, real rows: global unless a scope is given. Those of every caller go first. */
+export async function grant(permissions: string[], scopeType = 'global', scopeTarget: string | null = null) {
+  const { id: userId, tenantId } = access.user
+  await prismaTest.user.upsert({ where: { id: userId }, update: {}, create: { id: userId, email: `${userId}@x.test`, createdAt: NOW, updatedAt: NOW } })
+  for (const name of permissions) {
+    const { id: permissionId } = await prismaTest.rbacPermission.upsert({ where: { name }, update: {}, create: { id: name, name, category: 'vdi' } })
+    const id = `${userId}:${tenantId}:${name}:${scopeType}:${scopeTarget}`
+    await prismaTest.rbacUserPermission.create({ data: { id, userId, tenantId, permissionId, scopeType, scopeTarget, grantedAt: NOW } })
+  }
+}
+
+export const noRights = () => prismaTest.rbacUserPermission.deleteMany({ where: { userId: access.user.id } })
+
 export const guests = new Map<number, any>()
 
 export async function resetVdi() {

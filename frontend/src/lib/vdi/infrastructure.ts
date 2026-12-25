@@ -10,7 +10,7 @@
  * tenants: each registers the connections it likes, so one of them could
  * otherwise refuse the desktops of another.
  *
- * Read by desktopAddress.ts only: no route calls it until RDP does.
+ * Read by desktopAddress.ts, when a desktop is opened over RDP.
  */
 import { infrastructureAddresses } from '@/lib/guestFileRestore/guestAddresses'
 import { DEFAULT_TENANT_ID } from '@/lib/tenant/constants'
@@ -35,7 +35,7 @@ export function _keptTenants(): number {
 }
 
 /** The answer of `work`, or a rejection as soon as the signal fires. */
-function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+export function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(signal.reason)
     work.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))

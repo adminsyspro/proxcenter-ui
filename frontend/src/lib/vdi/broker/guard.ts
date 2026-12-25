@@ -21,7 +21,7 @@ import { Features } from '@/lib/license/features'
 import type { VdiPrincipal } from '@/lib/vdi/principal'
 
 import { brokerInternalToken } from './internalToken'
-import { takeToken, type RateRule } from './rateLimit'
+import { refundToken, takeToken, type RateRule } from './rateLimit'
 
 export type BrokerUsr = { realm: string; sub: string }
 export type BrokerCall = {
@@ -83,6 +83,12 @@ const USER_RULES: Record<Exclude<BrokerLimit, 'screenshot'>, RateRule> = {
 // One capture per desktop every 10 s. The screenshot route takes it itself,
 // after the ownership check, keyed by (user, desktop).
 export const SCREENSHOT_RULE: RateRule = { capacity: 1, refillPerS: 1 / 10 }
+
+/** Give a user back the token of a call that could not be answered yet, and that the portal repeats. */
+export function refundUserToken(vdiUserId: string, limit: Exclude<BrokerLimit, 'screenshot'>): void {
+  refundToken(`user:${vdiUserId}:${limit}`, USER_RULES[limit])
+}
+
 const LAST_SEEN_EVERY_MS = 60_000
 
 const lastSeen = new Map<string, number>()

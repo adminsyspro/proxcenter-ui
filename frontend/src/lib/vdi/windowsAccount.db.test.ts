@@ -1,0 +1,160 @@
+/**
+ * roadmap#285: the automatic Windows account of a desktop, against the real
+ * rows and a Windows that keeps its accounts, as the script does.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { desktop, pool, resetVdi } from '@/app/api/v1/vdi/__tests__/vdiFixtures'
+import { prismaTest } from '@/__tests__/setup/prisma-test'
+
+const ensureAccount = vi.hoisted(() => vi.fn<(...a: any[]) => Promise<any>>())
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('./windowsGuest', () => ({ AGENT_SILENT: 'agent_silent', ensureAccount }))
+
+const { decryptSecret, encryptSecret } = await import('@/lib/crypto/secret')
+const { _impl } = await import('./desktopAddress')
+const { ensureDesktopAccount } = await import('./windowsAccount')
+
+const target = { conn: { id: 'c1' }, node: 'pve1', vmid: 28601 } as any
+const row = () => prismaTest.vdiDesktop.findUniqueOrThrow({ where: { id: 'd1' } })
+const user = () => prismaTest.vdiUser.findUniqueOrThrow({ where: { id: 'alice' } })
+const never = new AbortController().signal
+const ensure = async (signal: AbortSignal = never) => ensureDesktopAccount({ id: 'd1' }, await user(), target, signal)
+
+/** The accounts of the desktop's Windows, by marker. */
+const windows = new Map<string, { name: string; password: string }>()
+const asWindowsDoes = async (_t: unknown, i: any) => {
+  const known = windows.get(i.marker)
+  if (known && i.resetPassword) known.password = i.password
+  if (!known) windows.set(i.marker, { name: i.names[0], password: i.password })
+  return { ok: true, name: windows.get(i.marker)!.name }
+}
+let log: any
+
+beforeEach(async () => {
+  process.env.APP_SECRET = 'test-secret'
+  windows.clear()
+  ensureAccount.mockReset().mockImplementation(asWindowsDoes)
+  vi.spyOn(_impl, 'sleep').mockResolvedValue(undefined)
+  log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  await resetVdi()
+  await pool({ protocols: ['rdp'], desktopNetworks: ['10.42.0.0/24'] })
+  await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+})
+afterEach(() => { vi.restoreAllMocks() })
+
+const MARKER = 'ProxCenter VDI d1'
+
+describe('ensureDesktopAccount', () => {
+  it('stores the encrypted password before it asks Windows, the name after', async () => {
+    let during: any
+    ensureAccount.mockImplementation(async (t, i) => { during = await row(); return asWindowsDoes(t, i) })
+    expect(await ensure()).toEqual({ ok: true })
+    expect(during.windowsAccount).toBeNull()
+    const { password } = windows.get(MARKER)!
+    expect(password).toHaveLength(32)
+    expect(during.windowsPasswordEnc).not.toContain(password)
+    expect(decryptSecret(during.windowsPasswordEnc)).toBe(password)
+    expect(await row()).toMatchObject({ windowsAccount: 'alice', windowsPasswordEnc: during.windowsPasswordEnc })
+    expect(ensureAccount.mock.calls[0].slice(0, 2)).toEqual([target, { marker: MARKER, names: expect.arrayContaining(['alice', 'alice-2', 'user']), fullName: 'ALICE', password, resetPassword: true }])
+  })
+
+  it('a stored account: one call, no new password, no reset; and a deleted one is made again with the same password', async () => {
+    await ensure()
+    const before = await row()
+    const { password } = windows.get(MARKER)!
+    windows.clear()
+    ensureAccount.mockClear()
+    expect(await ensure()).toEqual({ ok: true })
+    expect(ensureAccount).toHaveBeenCalledTimes(1)
+    expect(ensureAccount.mock.calls[0][1].resetPassword).toBe(false)
+    expect(windows.get(MARKER)!.password).toBe(password)
+    expect((await row()).windowsPasswordEnc).toBe(before.windowsPasswordEnc)
+  })
+
+  it('a death between the account made in Windows and its name stored: the next call opens the same account with the stored password', async () => {
+    ensureAccount.mockImplementationOnce(async (t, i) => { await asWindowsDoes(t, i); throw new Error('ProxCenter died') })
+    expect(await ensure()).toEqual({ ok: false, slow: false })
+    expect((await row()).windowsAccount).toBeNull()
+    // Whatever password the account got meanwhile.
+    windows.get(MARKER)!.password = 'something-else'
+    expect(await ensure()).toEqual({ ok: true })
+    const r = await row()
+    expect(ensureAccount.mock.calls[1][1].resetPassword).toBe(true)
+    expect(windows.size).toBe(1)
+    expect(r.windowsAccount).toBe('alice')
+    expect(windows.get(MARKER)!.password).toBe(decryptSecret(r.windowsPasswordEnc!))
+  })
+
+  it('asks again, with the same arguments, while the agent is silent', async () => {
+    ensureAccount.mockResolvedValueOnce({ ok: false, detail: 'agent_silent' }).mockResolvedValueOnce({ ok: false, detail: 'agent_silent' })
+    expect(await ensure()).toEqual({ ok: true })
+    const calls = ensureAccount.mock.calls.map(c => c[1])
+    expect(calls).toHaveLength(3)
+    expect(calls[1]).toEqual(calls[0])
+    expect(calls[2]).toEqual(calls[0])
+  })
+
+  it('is slow, not failed, when the time runs out on a silent agent or in the middle of a call', async () => {
+    const time = new AbortController()
+    ensureAccount.mockImplementation(async () => { if (ensureAccount.mock.calls.length === 2) time.abort(); return { ok: false, detail: 'agent_silent' } })
+    expect(await ensure(time.signal)).toEqual({ ok: false, slow: true })
+    expect(ensureAccount).toHaveBeenCalledTimes(2)
+
+    const cut = new AbortController()
+    ensureAccount.mockImplementation(async () => { cut.abort(); throw new Error('Cancelled') })
+    expect(await ensure(cut.signal)).toEqual({ ok: false, slow: true })
+  })
+
+  it('a refusal of Windows or of Proxmox fails at once, its detail in the log and never the password', async () => {
+    ensureAccount.mockResolvedValueOnce({ ok: false, detail: 'create: no_free_name' })
+    expect(await ensure()).toEqual({ ok: false, slow: false })
+    ensureAccount.mockRejectedValueOnce(new Error('PVE 403 permission denied'))
+    expect(await ensure()).toEqual({ ok: false, slow: false })
+    const logged = log.mock.calls.flat().join('\n')
+    expect(logged).toContain('desktop d1')
+    expect(logged).toContain('no_free_name')
+    expect(logged).toContain('permission denied')
+    expect(logged).not.toContain(decryptSecret((await row()).windowsPasswordEnc!))
+  })
+
+  it('without a key to encrypt with, or with a password it cannot read, never asks Windows', async () => {
+    delete process.env.APP_SECRET
+    expect(await ensure()).toEqual({ ok: false, slow: false })
+    expect((await row()).windowsPasswordEnc).toBeNull()
+    process.env.APP_SECRET = 'another-secret'
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { windowsPasswordEnc: encryptSecret('x'), windowsAccount: 'alice' } })
+    process.env.APP_SECRET = 'test-secret'
+    expect(await ensure()).toEqual({ ok: false, slow: false })
+    expect(ensureAccount).not.toHaveBeenCalled()
+  })
+
+  it('does nothing in a desktop that is no longer the user\'s, and stores no name in one released meanwhile', async () => {
+    ensureAccount.mockImplementationOnce(async (t, i) => {
+      await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { state: 'deleting', assignedVdiUserId: null } })
+      return asWindowsDoes(t, i)
+    })
+    expect(await ensure()).toEqual({ ok: false, slow: false })
+    expect((await row()).windowsAccount).toBeNull()
+    expect(await ensure()).toEqual({ ok: false, slow: false })
+    expect(ensureAccount).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the password another process stored between its read and its own', async () => {
+    const table = prismaTest.vdiDesktop
+    const updateMany = table.updateMany.bind(table)
+    const theirs = encryptSecret('stored-by-the-other-one')
+    vi.spyOn(table, 'updateMany').mockImplementationOnce((async (args: any) => {
+      await updateMany({ where: { id: 'd1' }, data: { windowsPasswordEnc: theirs } })
+      return updateMany(args)
+    }) as any)
+    expect(await ensure()).toEqual({ ok: true })
+    expect(ensureAccount.mock.calls[0][1].password).toBe('stored-by-the-other-one')
+    expect((await row()).windowsPasswordEnc).toBe(theirs)
+  })
+
+  it('two processes at once agree on one password', async () => {
+    expect(await Promise.all([ensure(), ensure()])).toEqual([{ ok: true }, { ok: true }])
+    expect(new Set(ensureAccount.mock.calls.map(c => c[1].password)).size).toBe(1)
+  })
+})

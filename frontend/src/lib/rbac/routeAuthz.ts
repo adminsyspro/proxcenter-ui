@@ -46,6 +46,7 @@ export const ROUTES_WITHOUT_PERMISSION_CHECK: Readonly<Record<string, string>> =
   'broker/v1/me/pools/[poolId]/connect': BROKER,
   'broker/v1/me/preferences': BROKER,
   'broker/v1/me/sessions': BROKER,
+  'broker/v1/me/sessions/[sessionId]/credentials': BROKER,
   'broker/v1/me/sessions/[sessionId]/disconnect': BROKER,
   'broker/v1/me/sessions/[sessionId]/end': BROKER,
   'broker/v1/me/sessions/[sessionId]/heartbeat': BROKER,

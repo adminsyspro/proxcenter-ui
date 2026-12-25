@@ -6,7 +6,8 @@
 // to log off is a 409 desktop_off (nothing to act on, PVE is not called).
 // Logoff on a desktop that is not Windows is a 409 logoff_unsupported, and 409
 // agent_unavailable when the guest agent does not answer. Any other desktop is
-// a bare 404.
+// a bare 404. Nothing is done to a VM Proxmox does not say is the desktop's: 502
+// power_failed.
 import { setCachedGuestStatus } from '@/lib/cache/inventoryCache'
 import { prisma } from '@/lib/db/prisma'
 import { getConnectionById } from '@/lib/connections/getConnection'
@@ -16,16 +17,16 @@ import { auditVdiPortal } from '@/lib/vdi/broker/audit'
 import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError, readBody } from '@/lib/vdi/broker/http'
 import { PowerRequest } from '@/lib/vdi/broker/schemas'
+import { inAgentTurn, ownVm } from '@/lib/vdi/desktopVm'
 import { LogoffAgentUnavailable, logoffWindowsSessions } from '@/lib/vdi/logoff'
 import { logVdiFailure } from '@/lib/vdi/log'
-import { readGuests } from '@/lib/vdi/reconcilerRuntime'
 import { endVdiSession } from '@/lib/vdi/sessions'
 import { closeVdiStreams } from '@/lib/vdi/streams'
 import { templateOs } from '@/lib/vdi/templateOs'
 
 export const runtime = 'nodejs'
 
-// Whole logoff branch budget: 35 s, under the 40 s of the portal relay, so the
+// Whole logoff budget: 35 s, under the 40 s of the portal relay, so the
 // user never sees a failure while the broker still signs out and closes consoles.
 const LOGOFF_DEADLINE_MS = 35_000
 
@@ -39,16 +40,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ desktopId: str
   const body = await readBody(req, PowerRequest)
   if (!body) return brokerError('invalid_input', 400)
 
-  // The node comes from the inventory cache; the power state does not: the
-  // cache lags behind a start made a moment ago.
-  const guest = (await readGuests(desktop.pool.connectionId).catch(() => null))?.get(desktop.vmid)
-  const node = guest?.node ?? desktop.node
+  const deadline = AbortSignal.timeout(LOGOFF_DEADLINE_MS)
   const conn = await getConnectionById(desktop.pool.connectionId)
+  // Its power state is the one of this moment: the inventory lags behind a start made a moment ago.
+  const vm = await ownVm(conn, desktop.pool.connectionId, desktop)
+  if (vm.own === false) return brokerError('power_failed', 502)
+  const { node } = vm
 
   if (body.action === 'logoff') {
     // The whole branch (OS lookup + agent call) is bounded: past the deadline the
     // answer is agent_unavailable and the sessions stay open.
-    const deadline = AbortSignal.timeout(LOGOFF_DEADLINE_MS)
     const overDeadline = new Promise<never>((_, reject) => {
       const fire = () => reject(new LogoffAgentUnavailable(`logoff did not finish within ${LOGOFF_DEADLINE_MS / 1000} s`))
       if (deadline.aborted) fire()
@@ -58,9 +59,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ desktopId: str
     let loggedOff: number
     try {
       if ((await Promise.race([templateOs(desktop.pool, { retryFailed: true }), overDeadline])).type !== 'windows') return brokerError('logoff_unsupported', 409)
-      if (guest?.status === 'stopped') return brokerError('desktop_off', 409)
+      if (vm.status === 'stopped') return brokerError('desktop_off', 409)
+      const signal = AbortSignal.any([req.signal, deadline])
       loggedOff = await Promise.race([
-        logoffWindowsSessions({ conn, node, vmid: desktop.vmid }, AbortSignal.any([req.signal, deadline])),
+        inAgentTurn(desktop.id, signal, () => logoffWindowsSessions({ conn, node, vmid: desktop.vmid }, signal)),
         overDeadline,
       ])
     } catch (e: unknown) {
@@ -87,8 +89,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ desktopId: str
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: '',
   })
 
-  // reset has no start fallback: a stopped desktop is told so, without calling PVE.
-  if (body.action === 'reset' && guest?.status === 'stopped') return brokerError('desktop_off', 409)
+  // reset has no start fallback: a stopped desktop is told so.
+  if (body.action === 'reset' && vm.status === 'stopped') return brokerError('desktop_off', 409)
 
   let action: 'start' | 'reboot' | 'reset' = body.action
   let upid: string | null

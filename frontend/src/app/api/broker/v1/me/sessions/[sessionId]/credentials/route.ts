@@ -1,0 +1,57 @@
+// POST /broker/v1/me/sessions/{sessionId}/credentials (roadmap#285): the Windows
+// account of the desktop behind an open RDP session, for the portal to give to
+// its gateway. Once per session: the first call marks it, by a conditional
+// update, and the next ones are a 409 credentials_used. A session of another
+// user or portal, ended, not RDP, or whose desktop was released is a bare 404.
+// This answer is the only place where the password leaves ProxCenter: it is
+// not cached, and the audit row and the logs never hold it.
+import { decryptSecret } from '@/lib/crypto/secret'
+import { prisma } from '@/lib/db/prisma'
+import { HELD_STATES } from '@/lib/vdi/assign'
+import { auditVdiPortal } from '@/lib/vdi/broker/audit'
+import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
+import { brokerData, brokerError } from '@/lib/vdi/broker/http'
+import { logVdiFailure } from '@/lib/vdi/log'
+
+export const runtime = 'nodejs'
+
+export async function POST(req: Request, ctx: { params: Promise<{ sessionId: string }> }) {
+  const res = await requireBrokerCall(req, { user: true })
+  if (!isUserGranted(res)) return res.denied ?? brokerError('internal_error', 500)
+  const { call, vdiUser } = res
+
+  const { sessionId } = await ctx.params
+  const theirs = {
+    id: sessionId, vdiUserId: vdiUser.id, portalId: call.portalId, protocol: 'rdp', endedAt: null,
+    desktop: { assignedVdiUserId: vdiUser.id, state: { in: HELD_STATES } },
+  }
+  const session = await prisma.vdiSession.findFirst({
+    where: theirs,
+    select: { credentialsReadAt: true, desktop: { select: { id: true, name: true, poolId: true, vmid: true, windowsAccount: true, windowsPasswordEnc: true } } },
+  })
+  if (!session) return brokerError('not_found', 404)
+  if (session.credentialsReadAt) return brokerError('credentials_used', 409)
+  const { desktop } = session
+
+  // Before the session is marked: what cannot be read does not use it up.
+  let password: string
+  try {
+    if (!desktop.windowsAccount || !desktop.windowsPasswordEnc) throw new Error('the desktop has no account')
+    password = decryptSecret(desktop.windowsPasswordEnc)
+  } catch (e: unknown) {
+    logVdiFailure(`Windows account of desktop ${desktop.id} (VMID ${desktop.vmid}) unreadable`, e)
+    return brokerError('windows_account_failed', 502)
+  }
+
+  const { count } = await prisma.vdiSession.updateMany({ where: { ...theirs, credentialsReadAt: null }, data: { credentialsReadAt: new Date() } })
+  if (count !== 1) {
+    // Another call was first, or the session has just ended.
+    return (await prisma.vdiSession.count({ where: theirs })) ? brokerError('credentials_used', 409) : brokerError('not_found', 404)
+  }
+
+  await auditVdiPortal({
+    action: 'vdi.session.credentials', resourceType: 'vdi_desktop', resourceId: desktop.id, resourceName: desktop.name,
+    details: { sessionId, poolId: desktop.poolId, vmid: desktop.vmid },
+  }, call, vdiUser).catch(e => logVdiFailure(`audit vdi.session.credentials of desktop ${desktop.id} not written`, e))
+  return brokerData({ kind: 'managed', username: desktop.windowsAccount, password }, { 'Cache-Control': 'no-store' })
+}

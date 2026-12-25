@@ -21,6 +21,8 @@ import { desktop, guests, pool, resetVdi } from '../../../v1/vdi/__tests__/vdiFi
 const m = vi.hoisted(() => ({
   license: vi.fn(async (_: string) => true),
   pveFetch: vi.fn<(...a: any[]) => Promise<any>>(),
+  // What Proxmox itself says of a VM (status/current), apart from every other call.
+  vm: vi.fn<(path: string) => Promise<any>>(),
   waitForTask: vi.fn(async () => {}),
   openVnc: vi.fn<(...a: any[]) => Promise<any>>(),
   openSpice: vi.fn<(...a: any[]) => Promise<any>>(),
@@ -41,7 +43,7 @@ vi.mock('@/lib/auth/principal', () => ({
 }))
 vi.mock('@/lib/vdi/reconcilerRuntime', () => ({ readGuests: async () => guests }))
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: async (id: string) => ({ id, baseUrl: 'https://pve:8006' }) }))
-vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pveFetch }))
+vi.mock('@/lib/proxmox/client', () => ({ pveFetch: (...a: any[]) => (String(a[1]).endsWith('/status/current') ? m.vm(a[1]) : m.pveFetch(...a)) }))
 vi.mock('@/lib/proxmox/tasks', () => ({ waitForTask: m.waitForTask }))
 vi.mock('@/lib/console/open', () => ({ openVncSession: m.openVnc, openSpiceSession: m.openSpice }))
 vi.mock('@/lib/vdi/templateOs', () => ({ templateOs: m.os }))
@@ -122,6 +124,10 @@ beforeEach(async () => {
   m.os.mockReset().mockResolvedValue({ type: 'windows', name: 'Windows' })
   m.logoff.mockReset().mockResolvedValue(1)
   m.pveFetch.mockReset().mockResolvedValue('UPID:pve1:start')
+  m.vm.mockReset().mockImplementation(async path => {
+    const vmid = Number(path.split('/')[4])
+    return { name: `vdi-sales-${vmid - 28600}`, status: guests.get(vmid)?.status ?? 'running' }
+  })
   m.openVnc.mockReset().mockResolvedValue({ sessionId: 'cs-1', wsUrl: '/ws/console/cs-1', password: 'pw', expiresAt: 1796292030000 })
   m.openSpice.mockReset().mockResolvedValue({ sessionId: 'sp-1', wsUrl: '/ws/spice/sp-1', password: 'spw' })
   m.capture.mockReset()
@@ -283,7 +289,7 @@ describe('GET /broker/v1/me/desktops', () => {
     expectContract('DesktopsResponse', body)
     expect(body.data).toEqual([{ poolId: 'p1', poolName: 'sales', protocols: ['novnc', 'spice'], os: { type: 'windows', name: 'Windows' }, desktop: null, available: 1 }])
     await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { state: 'assigned', assignedVdiUserId: 'alice', lastSessionEndAt: new Date('2026-12-02T17:45:12Z') } })
-    guests.set(28601, { node: 'pve1', status: 'running', template: false, cpu: 0.12, maxcpu: 2, mem: 2 * 2 ** 30, maxmem: 4 * 2 ** 30, uptime: 7200 })
+    guests.set(28601, { name: 'vdi-sales-1', node: 'pve1', status: 'running', template: false, cpu: 0.12, maxcpu: 2, mem: 2 * 2 ** 30, maxmem: 4 * 2 ** 30, uptime: 7200 })
     body = await (await brokerCall(desktops.GET)).json()
     expectContract('DesktopsResponse', body)
     expect(body.data[0].desktop).toEqual({
@@ -291,6 +297,15 @@ describe('GET /broker/v1/me/desktops', () => {
       cpu: 0.12, maxcpu: 2, mem: 2 * 2 ** 30, maxmem: 4 * 2 ** 30, uptime: 7200,
     })
     expect(body.data[0].available).toBe(0)
+    expect(m.vm).not.toHaveBeenCalled()
+  })
+
+  it('shows neither state nor figures of another VM that took the VMID', async () => {
+    await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+    guests.set(28601, { name: 'other-tenant-db', node: 'pve1', status: 'running', template: false, cpu: 0.12, maxcpu: 2, mem: 1, maxmem: 2, uptime: 7200 })
+    const body = await (await brokerCall(desktops.GET)).json()
+    expectContract('DesktopsResponse', body)
+    expect(body.data[0].desktop).toMatchObject({ id: 'd1', power: 'unknown', cpu: null, maxcpu: null, mem: null, maxmem: null, uptime: null })
   })
 
   it('answers 401 not_resolved for a sub never resolved', async () => {
@@ -507,6 +522,79 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
     expect(await prismaTest.vdiSession.findFirst()).toMatchObject({ closeReason: 'upstream_error', endedAt: expect.any(Date) })
   })
 
+  describe('the VM under the VMID of the desktop', () => {
+    const other = { name: 'other-tenant-db', status: 'stopped' }
+    let log: any
+    beforeEach(async () => {
+      await desktop('d1', 28601, 'in_use', { assignedVdiUserId: 'alice' })
+      await prismaTest.vdiSession.create({ data: { id: 'mine', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: 'novnc' } })
+      log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    })
+    afterEach(() => { log.mockRestore() })
+    const expectNothingDone = async () => {
+      expect(m.pveFetch).not.toHaveBeenCalled()
+      expect(m.openVnc).not.toHaveBeenCalled()
+      expect(m.openSpice).not.toHaveBeenCalled()
+      expect((await openSessions()).map(s => s.id)).toEqual(['mine'])
+      expect(m.closeStreams).not.toHaveBeenCalled()
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('desktop d1 (VMID 28601)'))
+    }
+
+    it.each([['novnc', 'stopped'], ['spice', 'stopped'], ['novnc', 'running'], ['spice', 'running']])(
+      'another VM took the VMID while the inventory still shows the old name: %s, VM %s, nothing started nor opened', async (protocol, status) => {
+        guests.set(28601, { name: 'vdi-sales-1', node: 'pve1', status, template: false })
+        m.vm.mockResolvedValue({ ...other, status })
+        const res = await go({ protocol, start: true })
+        expect(res.status).toBe(409)
+        expect(await res.json()).toEqual({ error: 'desktop_unavailable' })
+        await expectNothingDone()
+      })
+
+    it('no answer from Proxmox is no proof: 502 desktop_start_failed, whatever the inventory shows', async () => {
+      guests.set(28601, { name: 'vdi-sales-1', node: 'pve1', status: 'running', template: false })
+      for (const answer of [new Error('PVE 500: Configuration file does not exist'), null, { status: 'running' }]) {
+        if (answer instanceof Error) m.vm.mockRejectedValue(answer)
+        else m.vm.mockResolvedValue(answer)
+        const res = await go({ protocol: 'novnc', start: true })
+        expect(res.status).toBe(502)
+        expect(await res.json()).toEqual({ error: 'desktop_start_failed' })
+      }
+      await expectNothingDone()
+    })
+
+    it('opens while the inventory cannot be read, when Proxmox itself knows the VM', async () => {
+      guests.clear()
+      expect((await go({ protocol: 'novnc', start: false })).status).toBe(200)
+      expect(m.vm).toHaveBeenCalledTimes(1)
+      expect(m.vm).toHaveBeenCalledWith('/nodes/pve1/qemu/28601/status/current')
+      expect(m.openVnc).toHaveBeenCalledTimes(1)
+    })
+
+    it('believes Proxmox and not the inventory about the power state', async () => {
+      guests.set(28601, { name: 'vdi-sales-1', node: 'pve1', status: 'running', template: false })
+      m.vm.mockResolvedValue({ name: 'vdi-sales-1', status: 'stopped' })
+      expect((await go({ protocol: 'novnc', start: false })).status).toBe(409)
+      expect((await go({ protocol: 'novnc', start: true })).status).toBe(200)
+      expect(m.pveFetch).toHaveBeenCalledWith(expect.anything(), '/nodes/pve1/qemu/28601/status/start', expect.anything())
+    })
+  })
+
+  it('ends a session that another connect opened while this one waited for the VM to start', async () => {
+    await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+    guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
+    const meanwhile = async () => { await prismaTest.vdiSession.create({ data: { id: 'meanwhile', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: 'spice' } }) }
+    m.waitForTask.mockImplementationOnce(meanwhile)
+    const id = (await (await go({ protocol: 'novnc', start: true })).json()).data.vdiSessionId
+    expect((await openSessions()).map(s => s.id)).toEqual([id])
+
+    await prismaTest.vdiSession.deleteMany({})
+    guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
+    m.waitForTask.mockImplementationOnce(meanwhile)
+    const res = await go({ protocol: 'novnc', start: true, takeover: false })
+    expect(await res.json()).toEqual({ error: 'session_elsewhere' })
+    expect((await openSessions()).map(s => s.id)).toEqual(['meanwhile'])
+  })
+
   describe('one console per desktop', () => {
     beforeEach(async () => {
       await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
@@ -678,7 +766,7 @@ describe('POST /broker/v1/me/desktops/{desktopId}/power', () => {
 
   it('shows the desktop running on the next read after a start, for that one guest', async () => {
     await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
-    guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
+    guests.set(28601, { name: 'vdi-sales-1', node: 'pve1', status: 'stopped', template: false })
     expect((await (await brokerCall(desktops.GET)).json()).data[0].desktop.power).toBe('stopped')
     expect((await act('d1', { action: 'start' })).status).toBe(200)
     expect(m.setStatus).toHaveBeenCalledTimes(1)
@@ -815,6 +903,25 @@ describe('POST /broker/v1/me/desktops/{desktopId}/power', () => {
     })
   })
 
+  it.each(['start', 'reboot', 'reset', 'logoff'])('%s does nothing when another VM took the VMID, or when Proxmox does not say which one has it', async action => {
+    await desktop('d1', 28601, 'in_use', { assignedVdiUserId: 'alice' })
+    guests.set(28601, { name: 'vdi-sales-1', node: 'pve1', status: 'running', template: false })
+    await prismaTest.vdiSession.create({ data: { id: 'mine', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: 'novnc' } })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.vm.mockResolvedValueOnce({ name: 'other-tenant-db', status: 'running' }).mockRejectedValueOnce(new Error('PVE timeout'))
+    for (let i = 0; i < 2; i++) {
+      const res = await act('d1', { action })
+      expect(res.status).toBe(502)
+      expect(await res.json()).toEqual({ error: 'power_failed' })
+    }
+    expect(log).toHaveBeenCalledTimes(2)
+    log.mockRestore()
+    expect(m.pveFetch).not.toHaveBeenCalled()
+    expect(m.logoff).not.toHaveBeenCalled()
+    expect((await prismaTest.vdiSession.findUnique({ where: { id: 'mine' } }))?.endedAt).toBeNull()
+    expect(await auditRows('vdi.desktop.power')).toHaveLength(0)
+  })
+
   it('starts a stopped desktop asked to reboot', async () => {
     await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
     m.pveFetch.mockRejectedValueOnce(new Error('VM 28601 not running')).mockResolvedValueOnce('UPID:start')
@@ -856,6 +963,30 @@ describe('GET /broker/v1/me/desktops/{desktopId}/screenshot', () => {
     expect(body).toEqual({ data: null, reason: 'in_session' })
     expectContract('ScreenshotUnavailable', body)
     expect(m.capture).not.toHaveBeenCalled()
+  })
+
+  it('shows nothing of another VM that took the VMID, a cached frame included, and frees the node', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.capture.mockResolvedValue({ kind: 'jpeg', jpeg: Buffer.from([0xff, 0xd8]) })
+    m.vm.mockResolvedValue({ name: 'other-tenant-db', status: 'running' })
+    vi.useFakeTimers({ toFake: ['Date'] })
+    for (const fresh of [false, true, false]) {
+      m.fresh.mockReturnValue(fresh)
+      expect(await (await shot()).json()).toEqual({ data: null, reason: 'error' })
+      vi.advanceTimersByTime(10_000)
+    }
+    vi.useRealTimers()
+    log.mockRestore()
+    expect(m.capture).not.toHaveBeenCalled()
+  })
+
+  it('makes no capture of a desktop of a pool that offers rdp: no_display, without asking Proxmox', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols: ['novnc', 'rdp'] } })
+    const body = await (await shot()).json()
+    expect(body).toEqual({ data: null, reason: 'no_display' })
+    expectContract('ScreenshotUnavailable', body)
+    expect(m.capture).not.toHaveBeenCalled()
+    expect(m.vm).not.toHaveBeenCalled()
   })
 
   it('captures nothing on a desktop that is off', async () => {

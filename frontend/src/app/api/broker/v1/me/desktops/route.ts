@@ -6,6 +6,7 @@ import { desktopView } from '@/lib/vdi/api'
 import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError } from '@/lib/vdi/broker/http'
 import { entitledPools } from '@/lib/vdi/entitlements'
+import { isOurs } from '@/lib/vdi/reconcilerPass'
 import { readGuests } from '@/lib/vdi/reconcilerRuntime'
 import { templateOs } from '@/lib/vdi/templateOs'
 
@@ -25,7 +26,9 @@ export async function GET(req: Request) {
       prisma.vdiDesktop.findFirst({ where: { poolId: pool.id, assignedVdiUserId: principal.vdiUserId, state: { in: ['assigned', 'in_use'] } } }),
       prisma.vdiDesktop.count({ where: { poolId: pool.id, state: 'ready', assignedVdiUserId: null } }),
     ])
-    const guests = guestsByConnection.get(pool.connectionId) ?? null
+    const inventory = guestsByConnection.get(pool.connectionId) ?? null
+    // Never the figures of another VM that took the VMID.
+    const guests = held && inventory && isOurs(held, inventory) ? inventory : null
     const view = held ? desktopView(held, guests) : null
     const g = held ? guests?.get(held.vmid) : undefined
     data.push({

@@ -2,7 +2,18 @@
 // on the portal user's desktop of a pool. The first connection assigns a
 // ready desktop for good, a stopped desktop is powered on (bounded, 30 s),
 // then a noVNC or SPICE session opens through the console path with the
-// VdiSession id ws-proxy reports the end of.
+// VdiSession id ws-proxy reports the end of. For RDP the ticket names the
+// address the portal dials itself, and the certificate it must find there.
+//
+// Nothing is started nor opened before Proxmox itself says that the VMID is
+// still this desktop's (409 desktop_unavailable: another VM has it; 502
+// desktop_start_failed: no answer).
+//
+// RDP needs an address inside the pool's networks and a Windows account in the
+// desktop. All of it is ready before the takeover: a refusal leaves the user's
+// other sessions open. While Windows starts the answer is 409 desktop_starting,
+// which costs the user nothing of the connect rate: the portal asks again. The
+// account itself is never in this answer (sessions/{id}/credentials).
 //
 // One console per desktop, like Horizon: before opening, every other open
 // session of the desktop is ended `replaced` and its streams closed (4409),
@@ -16,24 +27,29 @@
 // takeover, once the session exists (from there on, a detach finds the session
 // and ends it) and just before the ticket.
 //
-// PVE cost: one ticket call, plus one start task when the desktop is off.
+// PVE cost: one read of the VM and one ticket call, plus one start task when
+// the desktop is off. RDP has no ticket call, but the reads of its address and
+// the commands of its guest agent.
 import { setCachedGuestStatus } from '@/lib/cache/inventoryCache'
-import { getConnectionById } from '@/lib/connections/getConnection'
+import { getConnectionById, type PveConn } from '@/lib/connections/getConnection'
 import { openSpiceSession, openVncSession } from '@/lib/console/open'
 import { prisma } from '@/lib/db/prisma'
 import { pveFetch } from '@/lib/proxmox/client'
 import { waitForTask } from '@/lib/proxmox/tasks'
-import { assignDesktop } from '@/lib/vdi/assign'
+import { assignDesktop, HELD_STATES } from '@/lib/vdi/assign'
 import { auditVdiPortal } from '@/lib/vdi/broker/audit'
-import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
+import { isUserGranted, refundUserToken, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError, readBody } from '@/lib/vdi/broker/http'
 import { ConnectRequest } from '@/lib/vdi/broker/schemas'
+import { ROUTE_DEADLINE_MS, waitForDesktopAddress } from '@/lib/vdi/desktopAddress'
+import { inAgentTurn, ownVm } from '@/lib/vdi/desktopVm'
 import { entitledPools } from '@/lib/vdi/entitlements'
 import { logVdiFailure } from '@/lib/vdi/log'
+import { tenantAllowsAddress } from '@/lib/vdi/networks'
 import { portalServesRealm, REALM_DETACHED } from '@/lib/vdi/portalRealms'
-import { readGuests } from '@/lib/vdi/reconcilerRuntime'
 import { endVdiSession, startVdiSession, type VdiSessionActor } from '@/lib/vdi/sessions'
 import { closeVdiStreams } from '@/lib/vdi/streams'
+import { ensureDesktopAccount } from '@/lib/vdi/windowsAccount'
 
 export const runtime = 'nodejs'
 
@@ -41,8 +57,27 @@ export const runtime = 'nodejs'
 const START_TIMEOUT_MS = 30_000
 // What the console store keeps a SPICE ticket for (lib/console/session).
 const SPICE_TICKET_MS = 30_000
+/** The portal dials an RDP desktop as soon as it has the ticket; ProxCenter keeps nothing that expires. */
+const RDP_TICKET_MS = 60_000
+/** With less time left than this, asking Windows for the account would only be cut short. */
+const ACCOUNT_MIN_MS = 5_000
+/** What an audit row keeps of the addresses a guest reports. */
+const MAX_AUDITED_ADDRESSES = 16
+
+type Desktop = { id: string; vmid: number; name: string }
+/** The last step, once the session exists: what it answers is the ticket. */
+type Opener = (vdiSessionId: string) => Promise<Record<string, unknown>>
+/** `retry`: Windows is still starting, the same call is worth repeating. */
+type Refusal = { ok: false; error: string; status: number; retry?: true }
+type Prepared = { ok: true; open: Opener } | Refusal
+
+const refuse = (error: string, status: number): Refusal => ({ ok: false, error, status })
+const STARTING: Refusal = { ok: false, error: 'desktop_starting', status: 409, retry: true }
 
 export async function POST(req: Request, ctx: { params: Promise<{ poolId: string }> }) {
+  const routeStart = Date.now()
+  // The portal gives up at 40 s: nothing goes on for nobody much longer than that.
+  const signal = AbortSignal.any([req.signal, AbortSignal.timeout(ROUTE_DEADLINE_MS)])
   const res = await requireBrokerCall(req, { user: true, limit: 'connect' })
   if (!isUserGranted(res)) return res.denied ?? brokerError('internal_error', 500)
   const { call, principal, vdiUser } = res
@@ -56,7 +91,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   const { protocol, start, takeover, replaces } = body
   if (!pool.protocols.includes(protocol)) return brokerError('protocol_not_allowed', 400)
 
-  const assigned = await assignDesktop(principal, pool.id)
+  // Before a desktop is handed out: none could be opened.
+  if (protocol === 'rdp' && pool.desktopNetworks.length === 0) return brokerError('pool_networks_missing', 409)
+
+  const assigned = await assignDesktop(principal, pool.id, protocol)
   if (assigned.ok === false) {
     return assigned.reason === 'not_entitled' ? brokerError('not_found', 404) : brokerError(assigned.reason, 409)
   }
@@ -66,42 +104,60 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
       .catch(e => logVdiFailure(`audit vdi.desktop.assign of desktop ${desktop.id} not written`, e))
   }
 
+  if (protocol === 'rdp' && !(desktop.rdpCertFingerprint && desktop.prepStep === null)) return brokerError('desktop_not_prepared', 409)
+
   // The other consoles of the desktop. `replaces` counts only when it is an
   // open session of this desktop and of the caller; anything else is ignored
   // without a word (no existence leak).
-  const open = await prisma.vdiSession.findMany({ where: { desktopId: desktop.id, endedAt: null }, select: { id: true, vdiUserId: true } })
-  const replaced = replaces ? open.find(s => s.id === replaces && s.vdiUserId === vdiUser.id) : undefined
-  const elsewhere = open.filter(s => s !== replaced)
-  if (!takeover && elsewhere.length > 0) return brokerError('session_elsewhere', 409)
+  const consoles = async () => {
+    const open = await prisma.vdiSession.findMany({ where: { desktopId: desktop.id, endedAt: null }, select: { id: true, vdiUserId: true } })
+    return { open, elsewhere: open.some(s => !(s.id === replaces && s.vdiUserId === vdiUser.id)) }
+  }
+  if (!takeover && (await consoles()).elsewhere) return brokerError('session_elsewhere', 409)
+
+  const answer = (r: Refusal) => {
+    if (r.retry) refundUserToken(vdiUser.id, 'connect')
+    return brokerError(r.error, r.status)
+  }
 
   const conn = await getConnectionById(pool.connectionId)
-  const guest = (await readGuests(pool.connectionId).catch(() => null))?.get(desktop.vmid)
-  const node = guest?.node ?? desktop.node
+  const vm = await ownVm(conn, pool.connectionId, desktop)
+  if (vm.own === false) return vm.foreign ? brokerError('desktop_unavailable', 409) : brokerError('desktop_start_failed', 502)
+  const { node } = vm
   if (node !== desktop.node) await prisma.vdiDesktop.update({ where: { id: desktop.id }, data: { node } })
 
-  if (guest?.status !== 'running') {
+  const justStarted = vm.status !== 'running'
+  if (justStarted) {
     // start: false is a console reconnecting: a desktop shut down from inside stays off.
     if (!start) return brokerError('desktop_off', 409)
     try {
       const upid = await pveFetch<string>(conn, `/nodes/${encodeURIComponent(node)}/qemu/${desktop.vmid}/status/start`, {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: '',
       })
-      if (upid) await waitForTask(conn, node, String(upid), { timeoutMs: START_TIMEOUT_MS })
+      if (upid) await waitForTask(conn, node, String(upid), { timeoutMs: Math.min(START_TIMEOUT_MS, Math.max(1_000, routeStart + ROUTE_DEADLINE_MS - Date.now())) })
     } catch (e: unknown) {
-      // Already running (a stale cache) is fine; anything else stops here.
-      if (!/already running/i.test(String((e as Error | undefined)?.message))) {
+      const why = String((e as Error | undefined)?.message)
+      // Already running (started by someone else since the read) is fine; anything else stops here.
+      if (!/already running/i.test(why)) {
         logVdiFailure(`start of desktop ${desktop.id} (VMID ${desktop.vmid}) failed`, e)
-        return brokerError('desktop_start_failed', 502)
+        // The start goes on in Proxmox: the portal asks again for RDP.
+        return answer(protocol === 'rdp' && /task timed out/i.test(why) ? STARTING : refuse('desktop_start_failed', 502))
       }
     }
-    // Started (or already running): the next read must not show the cached stop.
-    setCachedGuestStatus(pool.connectionId, 'qemu', desktop.vmid, 'running')
   }
+  // The next read of the inventory must not show a stop it still remembers.
+  setCachedGuestStatus(pool.connectionId, 'qemu', desktop.vmid, 'running')
+
+  const prepared = await prepare()
+  if (prepared.ok === false) return answer(prepared)
 
   const served = () => portalServesRealm(call.portalId, vdiUser.realmId)
   if (!(await served())) return brokerError('realm_not_served', 403)
 
   // Take the desktop over: end the others first, then close their streams.
+  // Read again: another device may have opened one while this desktop started.
+  const { open, elsewhere } = await consoles()
+  if (!takeover && elsewhere) return brokerError('session_elsewhere', 409)
   for (const s of open) {
     await endVdiSession(s.id, 'replaced', actor)
     closeVdiStreams(s.id, 'replaced')
@@ -115,31 +171,90 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   }
   try {
     if (!(await served())) return await notServed()
-    const vmid = String(desktop.vmid)
-    if (protocol === 'spice') {
-      const expiresAt = Date.now() + SPICE_TICKET_MS
-      const opened = await openSpiceSession(conn, { node, vmid, vdiSessionId: session.id })
-      if (!(await served())) return await notServed()
-      return brokerData(ticket('spice', opened.sessionId, session.id, opened.password, expiresAt, desktop))
-    }
-    const opened = await openVncSession(conn, { node, type: 'qemu', vmid, vdiSessionId: session.id })
+    const data = await prepared.open(session.id)
     if (!(await served())) return await notServed()
-    return brokerData(ticket('novnc', opened.sessionId, session.id, opened.password, opened.expiresAt, desktop))
+    return brokerData(data)
   } catch (e: unknown) {
     logVdiFailure(`${protocol} console of desktop ${desktop.id} (VMID ${desktop.vmid}) could not open`, e)
     await endVdiSession(session.id, 'upstream_error', actor)
     return brokerError('console_unavailable', 502)
   }
+
+  /** Everything the protocol needs before the takeover. A protocol without a case does not compile. */
+  async function prepare(): Promise<Prepared> {
+    switch (protocol) {
+      case 'novnc':
+      case 'spice':
+        return { ok: true, open: consoleOpener(protocol, conn, node, desktop) }
+      case 'rdp':
+        // The address and the account in one turn: both are asked of the guest agent.
+        return inAgentTurn(desktop.id, signal, prepareRdp).catch((e: unknown) => {
+          if (signal.aborted) return STARTING
+          throw e
+        })
+      default: {
+        const never: never = protocol
+        throw new Error(`no way to open protocol ${String(never)}`)
+      }
+    }
+  }
+
+  async function prepareRdp(): Promise<Prepared> {
+    const { id, vmid } = desktop
+    const found = await waitForDesktopAddress(conn, node, vmid, { tenantId: pool.tenantId, networks: pool.desktopNetworks, justStarted, routeStart, signal })
+    // Cut short, it may have refused an address it had no time to compare.
+    if (signal.aborted) return STARTING
+    if ('refused' in found) return found.refused.length > 0 ? addressRefused(found.refused) : STARTING
+    const allowed = await tenantAllowsAddress(pool.tenantId, found.address).catch((e: unknown) => {
+      logVdiFailure(`networks of the tenant of desktop ${id} unreadable`, e)
+      return false
+    })
+    if (!allowed) return addressRefused([found.address])
+
+    if (routeStart + ROUTE_DEADLINE_MS - Date.now() < ACCOUNT_MIN_MS) return STARTING
+    const account = await ensureDesktopAccount(desktop, vdiUser, { conn, node, vmid }, signal)
+    if (account.ok === false) return account.slow ? STARTING : refuse('windows_account_failed', 502)
+
+    // Released, or its certificate replaced by an admin, while Windows was busy.
+    const now = await prisma.vdiDesktop.findFirst({ where: { id, assignedVdiUserId: vdiUser.id, state: { in: HELD_STATES } }, select: { rdpCertFingerprint: true } })
+    if (!now?.rdpCertFingerprint) return refuse('desktop_unavailable', 409)
+    // The portal is no longer listening: the other sessions stay open.
+    if (signal.aborted) return STARTING
+    const certFingerprint = now.rdpCertFingerprint
+    return {
+      ok: true,
+      open: async vdiSessionId => ({
+        protocol: 'rdp', vdiSessionId, host: found.address, port: 3389, remoteApp: null, certFingerprint,
+        expiresAt: Date.now() + RDP_TICKET_MS, desktop: { id, name: desktop.name }, app: null,
+      }),
+    }
+  }
+
+  async function addressRefused(addresses: string[]): Promise<Refusal> {
+    await auditVdiPortal({
+      action: 'vdi.desktop.address_refused', status: 'failure', resourceType: 'vdi_desktop', resourceId: desktop.id, resourceName: desktop.name,
+      details: { poolId: pool.id, vmid: desktop.vmid, addresses: addresses.slice(0, MAX_AUDITED_ADDRESSES), networks: pool.desktopNetworks },
+    }, call, vdiUser).catch(e => logVdiFailure(`audit vdi.desktop.address_refused of desktop ${desktop.id} not written`, e))
+    return refuse('address_not_in_pool_networks', 409)
+  }
 }
 
-function ticket(protocol: 'novnc' | 'spice', sessionId: string, vdiSessionId: string, password: string, expiresAt: number, desktop: { id: string; name: string }) {
-  return {
-    protocol,
-    sessionId,
-    vdiSessionId,
-    wsPath: `/broker/v1/ws/${protocol === 'spice' ? 'spice' : 'console'}/${sessionId}`,
-    password,
-    expiresAt,
-    desktop: { id: desktop.id, name: desktop.name },
+/** The consoles ProxCenter relays itself, opened through Proxmox. */
+function consoleOpener(protocol: 'novnc' | 'spice', conn: PveConn, node: string, desktop: Desktop): Opener {
+  return async vdiSessionId => {
+    const vmid = String(desktop.vmid)
+    const spiceExpiresAt = Date.now() + SPICE_TICKET_MS
+    const opened = protocol === 'spice'
+      ? { ...(await openSpiceSession(conn, { node, vmid, vdiSessionId })), expiresAt: spiceExpiresAt }
+      : await openVncSession(conn, { node, type: 'qemu', vmid, vdiSessionId })
+    return {
+      protocol,
+      sessionId: opened.sessionId,
+      vdiSessionId,
+      wsPath: `/broker/v1/ws/${protocol === 'spice' ? 'spice' : 'console'}/${opened.sessionId}`,
+      password: opened.password,
+      expiresAt: opened.expiresAt,
+      desktop: { id: desktop.id, name: desktop.name },
+    }
   }
 }

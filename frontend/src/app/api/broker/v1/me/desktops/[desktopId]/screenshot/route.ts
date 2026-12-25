@@ -1,9 +1,12 @@
 // GET /broker/v1/me/desktops/{desktopId}/screenshot (roadmap#285): live
 // preview of the portal user's own desktop, through the inventory screenshot
-// path (5 s server cache). Order: guard, ownership (bare 404), one capture per
-// (user, desktop) every 10 s, stopped, fresh cached frame, in_session (no
+// path (5 s server cache). Order: guard, ownership (bare 404), no_display for a
+// pool that offers RDP (its users are not on the VM's own display), one capture
+// per (user, desktop) every 10 s, stopped, fresh cached frame, in_session (no
 // capture while a session is open: the user sees the console already), then
-// the node budget (one capture at a time per node, else busy + Retry-After).
+// the node budget (one capture at a time per node, else busy + Retry-After), then
+// the proof that the VMID is still the desktop's, for a cached frame too: it may
+// be one of the VM that took the VMID.
 // The node a moved VM was found on never leaves the server.
 import { getConnectionById } from '@/lib/connections/getConnection'
 import { captureGuestScreenshot, hasFreshScreenshot } from '@/lib/console/screenshot'
@@ -14,6 +17,7 @@ import { brokerError } from '@/lib/vdi/broker/http'
 import { acquirePreviewSlot } from '@/lib/vdi/broker/previewBudget'
 import { refundToken, takeToken } from '@/lib/vdi/broker/rateLimit'
 import { SCREENSHOT_REASONS } from '@/lib/vdi/broker/schemas'
+import { ownVm } from '@/lib/vdi/desktopVm'
 import { readGuests } from '@/lib/vdi/reconcilerRuntime'
 
 export const runtime = 'nodejs'
@@ -35,6 +39,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ desktopId: stri
 
   const desktop = await ensureDesktopAccess(res.principal, desktopId)
   if (!desktop) return brokerError('not_found', 404)
+
+  // What an RDP user sees is not on the VM's own display.
+  if (desktop.pool.protocols.includes('rdp')) return unavailable('no_display')
 
   // After the ownership check: someone else's desktop id never spends this bucket.
   const rateKey = `screenshot:${res.principal.vdiUserId}:${desktop.id}`
@@ -63,6 +70,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ desktopId: stri
   }
   try {
     const conn = await getConnectionById(connectionId)
+    const vm = await ownVm(conn, connectionId, desktop, req.signal)
+    if (vm.own === false) return unavailable('error')
+    if (vm.status !== 'running') return unavailable('stopped')
     const result = await captureGuestScreenshot({
       conn,
       connectionId,

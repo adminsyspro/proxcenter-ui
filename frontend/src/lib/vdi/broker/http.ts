@@ -9,8 +9,8 @@ export function brokerError(error: string, status: number, headers?: Record<stri
   return NextResponse.json({ error }, { status, headers })
 }
 
-export function brokerData(data: unknown): Response {
-  return NextResponse.json({ data })
+export function brokerData(data: unknown, headers?: Record<string, string>): Response {
+  return NextResponse.json({ data }, { headers })
 }
 
 /** The JSON body parsed by `schema`; null when it is not JSON or does not match. */

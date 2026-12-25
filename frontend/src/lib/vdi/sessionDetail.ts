@@ -18,11 +18,13 @@ const LABELS: Record<string, string> = {
   "vdi.session.start": "Session opened",
   "vdi.session.end": "Session ended",
   "vdi.session.disconnect": "Disconnected",
+  "vdi.session.credentials": "Windows account given to the portal",
   "vdi.desktop.assign": "Desktop assigned",
   "vdi.desktop.unassign": "Desktop released",
   "vdi.desktop.retry": "Desktop rebuild requested",
   "vdi.desktop.delete": "Desktop deleted",
   "vdi.desktop.address_refused": "Desktop address refused",
+  "vdi.desktop.certificate_accept": "Desktop certificate accepted",
 }
 
 export type SessionTimelineEvent = { at: string; action: string; label: string }

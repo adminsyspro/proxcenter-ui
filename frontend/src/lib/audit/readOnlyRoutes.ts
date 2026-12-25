@@ -67,6 +67,7 @@ export const READ_ONLY_MUTATION_ROUTES: Readonly<Record<string, string>> = {
   'broker/v1/me/pools/[poolId]/connect': BROKER_AUDITED,
   'broker/v1/me/desktops/[desktopId]/power': BROKER_AUDITED,
   'broker/v1/me/preferences': 'Personal portal settings of a VdiUser (PUT): no effect on access, not audited',
+  'broker/v1/me/sessions/[sessionId]/credentials': BROKER_AUDITED,
   'broker/v1/me/sessions/[sessionId]/disconnect': BROKER_AUDITED,
   'broker/v1/me/sessions/[sessionId]/end': BROKER_AUDITED,
   'broker/v1/me/sessions/[sessionId]/heartbeat': 'Keepalive of a session a portal relays, every 30 s: it only refreshes lastSeenAt; the start and the end of the session are journaled by lib/vdi/sessions',

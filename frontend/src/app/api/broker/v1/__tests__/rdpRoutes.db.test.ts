@@ -333,6 +333,19 @@ describe('connect, protocol rdp', () => {
     expect(m.ensureAccount).toHaveBeenCalledTimes(3)
   })
 
+  it('keeps a trace of a Windows password put back, and of a doubt about it, never of what else the guest says', async () => {
+    const trace = async (warning: string) => {
+      log.mockClear()
+      m.ensureAccount.mockResolvedValueOnce({ ok: true, name: 'alice', warning })
+      const { data } = await (await go()).json()
+      const row = (await auditRows('vdi.session.start')).find(r => (r.details as any).sessionId === data.vdiSessionId)!
+      return { logged: log.mock.calls.flat(), audited: (row.details as any).warning }
+    }
+    expect(await trace('password_reset')).toEqual({ logged: [expect.stringMatching(/desktop d1 .*: password_reset$/)], audited: 'password_reset' })
+    expect(await trace('password_not_checked_1326')).toEqual({ logged: [expect.stringMatching(/desktop d1 .*: password_not_checked_1326$/)], audited: undefined })
+    expect(await trace('password_reset for alice')).toEqual({ logged: [expect.stringMatching(/desktop d1 .*: unknown_warning$/)], audited: undefined })
+  })
+
   it('finds the desktop on the node it moved to, and remembers it', async () => {
     vm.node = 'pve2'
     expect((await go()).status).toBe(200)

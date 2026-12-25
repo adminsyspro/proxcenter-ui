@@ -73,8 +73,15 @@ export function newWindowsPassword(names: string[], fullName: string): string {
   }
 }
 
-/** `slow`: Windows had no time to answer, asking again is all there is to do. Else it failed, and the log says why. */
-export type AccountResult = { ok: true } | { ok: false; slow: boolean }
+/** Windows put the stored password back: the user lost the secrets it protected (saved passwords, certificates). */
+export const PASSWORD_RESET = 'password_reset'
+const WARNING = /^password_(reset|not_checked_-?\d+)$/
+
+/**
+ * `warning`: done all the same, and logged; one of the codes of the script,
+ * nothing else a guest may say.
+ * `slow`: Windows had no time to answer, asking again is all there is to do. Else it failed, and the log says why. */
+export type AccountResult = { ok: true; warning?: string } | { ok: false; slow: boolean }
 
 const RETRY_PAUSE_MS = 2_000
 /**
@@ -157,9 +164,11 @@ export async function ensureDesktopAccount(
     for (;;) {
       const r = await ask()
       if (r.ok) {
-        if (r.name === row.windowsAccount) return { ok: true }
+        const warning = r.warning === undefined ? undefined : WARNING.test(r.warning) ? r.warning : 'unknown_warning'
+        if (warning) logVdiFailure(`Windows account of desktop ${desktop.id} (VMID ${target.vmid})`, warning)
+        if (r.name === row.windowsAccount) return { ok: true, warning }
         const { count } = await prisma.vdiDesktop.updateMany({ where: theirs, data: { windowsAccount: r.name } })
-        return count === 1 ? { ok: true } : failed('the desktop was released meanwhile')
+        return count === 1 ? { ok: true, warning } : failed('the desktop was released meanwhile')
       }
       if (r.ok === false && r.detail !== AGENT_SILENT) return failed(r.detail)
       await _impl.sleep(RETRY_PAUSE_MS, signal)

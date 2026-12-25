@@ -58,13 +58,15 @@ async function journal(entry: SessionAuditEntry, session: SessionRow, actor?: Vd
 export async function startVdiSession(
   input: { desktopId: string; vdiUserId: string; portalId: string | null; protocol: string; clientIp?: string | null },
   actor?: VdiSessionActor,
+  /** More details for the audit row of the start. */
+  details: Record<string, string> = {},
 ) {
   const session = await openSessionRow({
     id: crypto.randomUUID(), desktopId: input.desktopId, vdiUserId: input.vdiUserId, portalId: input.portalId, protocol: input.protocol, clientIp: input.clientIp ?? null,
   })
   await journal({
     action: "vdi.session.start", resourceId: input.desktopId, resourceName: session.desktop.name, tenantId: session.desktop.pool.tenantId,
-    details: { sessionId: session.id, poolId: session.desktop.pool.id, vmid: session.desktop.vmid, protocol: input.protocol, clientIp: input.clientIp ?? null },
+    details: { ...details, sessionId: session.id, poolId: session.desktop.pool.id, vmid: session.desktop.vmid, protocol: input.protocol, clientIp: input.clientIp ?? null },
   }, session, actor)
   return session
 }

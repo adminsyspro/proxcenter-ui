@@ -49,7 +49,7 @@ import { tenantAllowsAddress } from '@/lib/vdi/networks'
 import { portalServesRealm, REALM_DETACHED } from '@/lib/vdi/portalRealms'
 import { endVdiSession, startVdiSession, type VdiSessionActor } from '@/lib/vdi/sessions'
 import { closeVdiStreams } from '@/lib/vdi/streams'
-import { ensureDesktopAccount } from '@/lib/vdi/windowsAccount'
+import { ensureDesktopAccount, PASSWORD_RESET } from '@/lib/vdi/windowsAccount'
 
 export const runtime = 'nodejs'
 
@@ -71,7 +71,8 @@ type Desktop = { id: string; vmid: number; name: string }
 type Opener = (vdiSessionId: string) => Promise<Record<string, unknown>>
 /** `retry`: Windows is still starting, the same call is worth repeating. */
 type Refusal = { ok: false; error: string; status: number; retry?: true }
-type Prepared = { ok: true; open: Opener } | Refusal
+/** `audited`: what the audit row of the session's start also says. */
+type Prepared = { ok: true; open: Opener; audited?: Record<string, string> } | Refusal
 
 const refuse = (error: string, status: number): Refusal => ({ ok: false, error, status })
 const STARTING: Refusal = { ok: false, error: 'desktop_starting', status: 409, retry: true }
@@ -168,7 +169,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     closeVdiStreams(s.id, 'replaced')
   }
 
-  const session = await startVdiSession({ desktopId: desktop.id, vdiUserId: vdiUser.id, portalId: call.portalId, protocol, clientIp: call.ip || null }, actor)
+  const session = await startVdiSession({ desktopId: desktop.id, vdiUserId: vdiUser.id, portalId: call.portalId, protocol, clientIp: call.ip || null }, actor, prepared.audited)
   const notServed = async () => {
     // False when the detach saw the session and ended it first.
     await endVdiSession(session.id, 'disconnected', actor, REALM_DETACHED)
@@ -228,6 +229,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     const certFingerprint = now.rdpCertFingerprint
     return {
       ok: true,
+      audited: account.warning === PASSWORD_RESET ? { warning: PASSWORD_RESET } : undefined,
       open: async vdiSessionId => ({
         protocol: 'rdp', vdiSessionId, host: found.address, port: 3389, remoteApp: null, certFingerprint,
         expiresAt: Date.now() + RDP_TICKET_MS, desktop: { id, name: desktop.name }, app: null,

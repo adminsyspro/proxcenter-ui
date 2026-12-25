@@ -21,6 +21,8 @@ import {
   Typography,
 } from '@mui/material'
 import { DataGrid } from '@mui/x-data-grid'
+import type { ChipProps } from '@mui/material'
+import type { GridColDef } from '@mui/x-data-grid'
 import { PieChart, Pie, Cell } from 'recharts'
 import ChartContainer from '@/components/ChartContainer'
 
@@ -30,11 +32,22 @@ import AuditActorCell, { auditActorText, auditActorValueGetter } from '@/compone
 
 import { toCsv } from './csv'
 
+import type { AuditLogRow, AuditResponse } from './types'
+import type { AuditRetentionPolicy } from '@/lib/compliance/policies'
+
+type Translate = ReturnType<typeof useTranslations>
+
+interface CategoryConfig {
+  labelKey: string
+  icon: string
+  color: ChipProps['color']
+}
+
 /* --------------------------------
    Constants
 -------------------------------- */
 
-const CATEGORIES = {
+const CATEGORIES: Record<string, CategoryConfig> = {
   auth: { labelKey: 'audit.categories.authentication', icon: 'ri-lock-line', color: 'primary' },
   users: { labelKey: 'audit.categories.users', icon: 'ri-user-line', color: 'secondary' },
   connections: { labelKey: 'audit.categories.connections', icon: 'ri-server-line', color: 'info' },
@@ -54,7 +67,7 @@ const CATEGORIES = {
   alerts: { labelKey: 'audit.categories.alerts', icon: 'ri-alarm-warning-line', color: 'warning' },
 }
 
-const ACTION_KEYS = {
+const ACTION_KEYS: Record<string, string> = {
   // Auth
   login: 'audit.actions.login',
   logout: 'audit.actions.logout',
@@ -134,7 +147,7 @@ const ACTION_KEYS = {
    Helpers
 -------------------------------- */
 
-function formatDate(dateStr, locale) {
+function formatDate(dateStr: string, locale: string) {
   if (!dateStr) return '—'
   const date = new Date(dateStr)
 
@@ -149,11 +162,11 @@ return date.toLocaleString(locale, {
   })
 }
 
-function timeAgo(dateStr, t, locale) {
+function timeAgo(dateStr: string, t: Translate, locale: string) {
   if (!dateStr) return '—'
   const now = new Date()
   const date = new Date(dateStr)
-  const diff = Math.floor((now - date) / 1000)
+  const diff = Math.floor((now.getTime() - date.getTime()) / 1000)
 
   if (diff < 60) return t('time.secondsAgo')
   if (diff < 3600) return t('time.minutesAgo', { count: Math.floor(diff / 60) })
@@ -167,8 +180,8 @@ return formatDate(dateStr, locale)
    Components
 -------------------------------- */
 
-function CategoryChip({ category, t }) {
-  const cfg = CATEGORIES[category] || { labelKey: null, icon: 'ri-question-line', color: 'default' }
+function CategoryChip({ category, t }: Readonly<{ category: string; t: Translate }>) {
+  const cfg: Omit<CategoryConfig, 'labelKey'> & { labelKey: string | null } = CATEGORIES[category] || { labelKey: null, icon: 'ri-question-line', color: 'default' }
   const label = cfg.labelKey ? t(cfg.labelKey) : category
 
 
@@ -183,8 +196,8 @@ return (
   )
 }
 
-function StatusChip({ status, t }) {
-  const config = {
+function StatusChip({ status, t }: Readonly<{ status: string; t: Translate }>) {
+  const config: Record<string, { label: string; color: ChipProps['color'] }> = {
     success: { label: t('common.success'), color: 'success' },
     failure: { label: t('common.error'), color: 'error' },
     warning: { label: t('common.warning'), color: 'warning' },
@@ -196,7 +209,7 @@ function StatusChip({ status, t }) {
 return <Chip size='small' label={cfg.label} color={cfg.color} />
 }
 
-function DetailsCell({ details, errorMessage }) {
+function DetailsCell({ details, errorMessage }: Readonly<{ details: string | Record<string, unknown> | null; errorMessage: string | null }>) {
   if (errorMessage) {
     return (
       <Tooltip title={errorMessage}>
@@ -210,7 +223,7 @@ function DetailsCell({ details, errorMessage }) {
   if (!details) return <Typography variant='body2' sx={{ opacity: 0.5 }}>—</Typography>
   
   try {
-    const parsed = typeof details === 'string' ? JSON.parse(details) : details
+    const parsed: Record<string, unknown> = typeof details === 'string' ? JSON.parse(details) : details
 
     const preview = Object.entries(parsed)
       .slice(0, 2)
@@ -233,7 +246,7 @@ function DetailsCell({ details, errorMessage }) {
    Stats Cards
 -------------------------------- */
 
-function StatsCards({ logs, t }) {
+function StatsCards({ logs, t }: Readonly<{ logs: AuditLogRow[]; t: Translate }>) {
   const stats = useMemo(() => {
     const today = new Date()
 
@@ -251,7 +264,7 @@ function StatsCards({ logs, t }) {
     }
   }, [logs])
 
-  const DonutCard = ({ title, value, total, color }) => {
+  const DonutCard = ({ title, value, total, color }: Readonly<{ title: string; value: number; total: number; color: string }>) => {
     const remainder = Math.max(0, total - value)
 
     return (
@@ -332,11 +345,11 @@ function StatsCards({ logs, t }) {
 export default function AuditPage() {
   const t = useTranslations()
   const dateLocale = getDateLocale(useLocale())
-  const [logs, setLogs] = useState([])
+  const [logs, setLogs] = useState<AuditLogRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [total, setTotal] = useState(0)
-  const [retention, setRetention] = useState(null)
+  const [retention, setRetention] = useState<AuditRetentionPolicy | null>(null)
 
   const { setPageInfo } = usePageTitle()
 
@@ -382,7 +395,7 @@ return () => setPageInfo('', '', '')
       if (status !== 'all') params.set('status', status)
 
       const res = await fetch(`/api/v1/audit?${params}`)
-      const data = await res.json()
+      const data: AuditResponse = await res.json()
 
       if (!res.ok) {
         setError(data.error || t('common.error'))
@@ -400,14 +413,14 @@ return
   }
 
   useEffect(() => {
-    loadLogs()
+    void loadLogs()
   }, [paginationModel, category, status])
 
   // Recherche avec debounce
   useEffect(() => {
     const timer = setTimeout(() => {
       if (paginationModel.page === 0) {
-        loadLogs()
+        void loadLogs()
       } else {
         setPaginationModel(prev => ({ ...prev, page: 0 }))
       }
@@ -451,7 +464,7 @@ return () => clearTimeout(timer)
     URL.revokeObjectURL(url)
   }
 
-  const columns = useMemo(
+  const columns = useMemo<GridColDef<AuditLogRow>[]>(
     () => [
       {
         field: 'timestamp',

@@ -13,7 +13,6 @@ import {
   Card,
   CardContent,
   Chip,
-  Divider,
   IconButton,
   InputAdornment,
   TextField,
@@ -28,7 +27,7 @@ import { redirectToLoginOnce } from '@/hooks/useSWRFetch'
 
 
 // Fonction pour obtenir les initiales
-const getInitials = (name, email) => {
+const getInitials = (name?: string | null, email?: string | null) => {
   if (name) {
     const parts = name.split(' ')
 

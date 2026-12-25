@@ -302,6 +302,19 @@ const STRICT_TS_FILES = [
   'src/app/(dashboard)/operations/backups/VzdumpLogSections.tsx',
   'src/app/(dashboard)/operations/backups/BackupCoverageCard.test.tsx',
   'src/app/(dashboard)/operations/backups/BackupTrendsChart.test.tsx',
+  // Lot 4 (roadmap#168): the remaining App Router pages.
+  'src/app/(dashboard)/about/page.tsx',
+  'src/app/(dashboard)/home/page.tsx',
+  'src/app/(dashboard)/layout.tsx',
+  'src/app/(dashboard)/operations/events/page.tsx',
+  'src/app/(dashboard)/operations/events/types.ts',
+  'src/app/(dashboard)/operations/task-center/page.tsx',
+  'src/app/(dashboard)/operations/task-center/types.ts',
+  'src/app/(dashboard)/profile/page.tsx',
+  'src/app/(dashboard)/security/audit/page.tsx',
+  'src/app/(dashboard)/security/audit/types.ts',
+  'src/app/(dashboard)/storage/overview/page.tsx',
+  'src/app/(dashboard)/storage/overview/types.ts',
 ]
 
 const config = [

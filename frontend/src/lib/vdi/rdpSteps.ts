@@ -471,6 +471,7 @@ function fail(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, code: st
   pass.prepFailed.set(d.id, code)
   schedule(pass, {
     pool,
+    about: d.id,
     node: nodeOf(d, guests),
     run: async () => {
       const vm = await locatedForWrite(pass, pool, d, guests)
@@ -527,6 +528,7 @@ function scheduleStart(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests)
   let started = false
   return schedule(pass, {
     pool,
+    about: d.id,
     node: nodeOf(d, guests),
     run: async () => {
       const vm = await locatedForWrite(pass, pool, d, guests)
@@ -559,6 +561,7 @@ function scheduleShutdown(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Gues
   let asked = false
   schedule(pass, {
     pool,
+    about: d.id,
     node: nodeOf(d, guests),
     run: async () => {
       const vm = await locatedForWrite(pass, pool, d, guests)

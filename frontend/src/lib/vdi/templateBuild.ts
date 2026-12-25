@@ -286,7 +286,8 @@ async function stopping(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
     if (upid) return { kind: "found", upid }
   }
   // Off, but not by a shutdown that ended well: a crash may have cut its last writes.
-  if (seen.status !== "running") return stopped
+  // Off after one of ours that failed is that failure, not a node that crashed.
+  if (seen.status !== "running") return task ? { kind: "failed", code: "build_stop_failed" } : stopped
   if (cutCards(seen.config)) return { kind: "write", what: "cut" }
   if ((memoryOf(pass, b).shutdowns ?? 0) >= MAX_SHUTDOWNS) return { kind: "failed", code: "build_stop_failed" }
   // Someone may have restarted Windows from its own screen, which no task tells.
@@ -317,6 +318,11 @@ async function deleting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   const seen = await look(pass, b)
   // Before anything else, marked or not: Proxmox destroys no locked VM, and without the row nobody would know of it.
   if (seen.cloning) return lockedCopy(pass, b)
+  if (seen.ours === true && b.upid === TASK_UNKNOWN) {
+    // It holds the VM: nothing else can be done to it before it ends.
+    const upid = await pass.deps.builds.lastShutdown(ownerOf(b), seen.vm)
+    if (upid) return { kind: "found", upid }
+  }
   if (seen.ours === true) return { kind: "write", what: "destroy" }
   // A clone nobody recorded the task of may be about to start: its VM would stay.
   if (!b.upid && !seen.there && since(pass, b.createdAt) < COPY_GRACE_MS) return waiting
@@ -527,6 +533,7 @@ export const isPoolTemplate = async (b: Pick<VdiTemplateBuild, "id" | "name" | "
 function write(pass: Pass, b: VdiTemplateBuild, what: string, run: () => Promise<void>, refused?: (e: unknown) => Promise<void>, done?: () => Promise<void>) {
   schedule(pass, {
     node: b.node,
+    about: b.id,
     run,
     done: async r => {
       if (r.status === "fulfilled") return done?.()
@@ -552,6 +559,7 @@ async function finish(pass: Pass, b: VdiTemplateBuild) {
 function fail(pass: Pass, b: VdiTemplateBuild, code: string, detail?: string) {
   schedule(pass, {
     node: b.node,
+    about: b.id,
     run: async () => {
       const copy = await forWrite(pass, b)
       if (copy?.status === "running") await pass.deps.stopDesktop(ownerOf(b), copy.vm)

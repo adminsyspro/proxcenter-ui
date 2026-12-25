@@ -36,7 +36,7 @@ import { prisma } from "@/lib/db/prisma"
 import type { AddressResult } from "./desktopAddress"
 import { isRetryablePveError, runCapped } from "./pveQueue"
 import { bootStep, freeOrBoot, isPrepError, offersRdp, prepBlock, readPrepSteps, schedulePrepSteps, WINDOWS_NAME, type PrepMemory } from "./rdpSteps"
-import { cachedNode, holdLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
+import { cachedNode, holdLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Job, type Pass, type PoolRow } from "./reconcilerPass"
 import { endSessionRow } from "./sessionState"
 import { loadBuilds, runBuildSteps, type BuildMemory, type TemplateBuildDeps, type VmOwner } from "./templateBuild"
 import type { configureRdp, WindowsIdentity, WindowsState } from "./windowsGuest"
@@ -76,10 +76,12 @@ export interface ReconcilerMemory {
   backoff: Map<string, { until: number; settings: string }>
   prep: Map<string, PrepMemory>
   builds: Map<string, BuildMemory>
+  /** When a job of a pool, and about a desktop, a build or the clones of a pool, was last started. */
+  served: Map<string, number>
 }
 
 export function newReconcilerMemory(): ReconcilerMemory {
-  return { missing: new Map(), backoff: new Map(), prep: new Map(), builds: new Map() }
+  return { missing: new Map(), backoff: new Map(), prep: new Map(), builds: new Map(), served: new Map() }
 }
 
 const sharedMemory = newReconcilerMemory()
@@ -126,6 +128,10 @@ export interface VdiReconcilerDeps {
 
 export type VdiPassReport = { leader: boolean; licensed: boolean; cloned: number; failed: number; destroyed: number; closedLost: number }
 
+/** For how long after its first job a pass starts others. */
+const START_BUDGET_MS = 60_000
+/** Older than this, a turn is as good as none. */
+const SERVED_KEPT_MS = 60 * 60_000
 const LIVE_STATES = new Set(["provisioning", "ready", "assigned", "in_use"])
 const HELD_STATES = new Set(["assigned", "in_use"])
 /** Refusal texts shown as they are: the tenant's own quota figures, or our codes. */
@@ -218,6 +224,7 @@ function scheduleDestroys(pass: Pass, pool: PoolRow, guests: Guests) {
     let guest: { node: string } | null = null
     schedule(pass, {
       pool,
+      about: d.id,
       node: cachedNode(d, guests) ?? d.node,
       run: async () => {
         // Never by VMID alone, nor on the word of the cache: the number may belong to another VM by now.
@@ -290,7 +297,9 @@ function scheduleClones(pass: Pass, pool: PoolRow) {
   const errors = pool.desktops.filter(d => d.state === "error").length
   const held = live.filter(d => HELD_STATES.has(d.state)).length
   const target = Math.min(pool.maxSize, Math.max(pool.minSize, held + pool.spareCount))
-  const toCreate = Math.min(target - live.length, pool.maxSize - live.length - errors)
+  // One that carried an account is never handed out (FREE): no use as a reserve, but its VM takes a place.
+  const spent = live.filter(d => d.state === "ready" && d.windowsPasswordEnc !== null).length
+  const toCreate = Math.min(target - (live.length - spent), pool.maxSize - live.length - errors)
   const nextName = desktopNames(pass, pool)
 
   for (let k = 0; k < toCreate; k++) {
@@ -304,6 +313,7 @@ function scheduleClones(pass: Pass, pool: PoolRow) {
     let vmid = 0
     const scheduled = schedule(pass, {
       pool,
+      about: `${pool.id}:clones`,
       node: pool.templateNode,
       run: async () => {
         if (pass.refused.has(pool.id)) throw new VdiRefusal("skipped")
@@ -357,19 +367,39 @@ async function cloneDone(pass: Pass, pool: VdiPool, r: PromiseSettledResult<void
   await safeAudit(pass, { action: "vdi.desktop.provision", category: "vdi", resourceType: "vdi_desktop", resourceId: rowId ?? undefined, resourceName: name, tenantId: pool.tenantId, status: "failure", errorMessage: "clone_failed", details: { poolId: pool.id, vmid } })
 }
 
+/** By the time of the last job, the oldest or none first: those a pass had no time for come before those it served. */
+const byTurn = <T>(pass: Pass, ...ids: Array<(x: T) => string>) => (a: T, b: T) =>
+  ids.reduce((order, id) => order || (pass.memory.served.get(id(a)) ?? 0) - (pass.memory.served.get(id(b)) ?? 0), 0)
+
+/**
+ * Runs what is scheduled. Every pool waits for the end of a pass: once it has
+ * started jobs for START_BUDGET_MS, a slow node gets no more of them. A job that
+ * was not started leaves no trace, and the next pass finds the same thing to do.
+ */
 async function runJobs(pass: Pass) {
-  const jobs = pass.jobs.splice(0)
+  const jobs = pass.jobs.splice(0).sort(byTurn<Job>(pass, j => j.pool?.id ?? j.about, j => j.about))
   if (jobs.length === 0) return
+  const clock = () => pass.deps.now().getTime()
+  const startedAt = (pass.startedAt ??= clock())
   const caps = jobs.flatMap(j => j.pool?.maxConcurrentPerNode ?? [])
-  const results = await runCapped(jobs, {
+  const results = await runCapped(jobs.map(j => ({
+    node: j.node,
+    run: () => {
+      for (const id of [j.pool?.id ?? j.about, j.about]) pass.memory.served.set(id, clock())
+      return j.run()
+    },
+  })), {
+    mayStart: () => clock() - startedAt < START_BUDGET_MS,
     perNode: caps.length > 0 ? Math.min(...caps) : DEFAULT_PER_NODE,
     retries: pass.deps.queue?.retries ?? 3,
     backoffMs: pass.deps.queue?.backoffMs ?? [2_000, 5_000, 10_000],
     isRetryable: isRetryablePveError,
   })
   for (let i = 0; i < jobs.length; i++) {
+    const result = results[i]
+    if (!result) continue
     try {
-      await jobs[i].done(results[i])
+      await jobs[i].done(result)
     } catch (e) {
       console.error("[vdi-reconciler] could not record a result:", message(e))
     }
@@ -435,7 +465,9 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
     runBuildSteps(pass, builds).catch(e => console.error("[vdi-reconciler] template builds not looked at:", message(e))),
   ])
 
-  for (const pool of pools) {
+  // A pool with many desktops may fill the queue of its node: each one has its turn.
+  for (const [id, at] of pass.memory.served) if (pass.now.getTime() - at > SERVED_KEPT_MS) pass.memory.served.delete(id)
+  for (const pool of [...pools].sort(byTurn<PoolRow>(pass, p => p.id))) {
     const guests = guestsOf(pool)
     // Destroying is safe on any real map: only a VM that Proxmox says still
     // carries the desktop's name is destroyed, anything else just loses its row.

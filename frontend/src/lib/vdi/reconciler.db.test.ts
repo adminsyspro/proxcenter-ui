@@ -106,6 +106,93 @@ describe('runVdiPass', () => {
     expect(deps.readGuests).not.toHaveBeenCalled()
   })
 
+  describe('a node that is slow', () => {
+    const MIN = 60_000
+    const secondPool = (id: string, templateNode: string, more: Record<string, unknown> = {}) => prismaTest.vdiPool.create({
+      data: { id, tenantId: 'default', connectionId: 'c1', name: id, templateVmid: 28600, templateNode, namePattern: `${id}-{n}`, minSize: 2, maxSize: 9, spareCount: 0, maxConcurrentPerNode: 1, ...more },
+    })
+    /** A clone takes `ms` on pve1, and nothing elsewhere. */
+    const setup = (ms: number) => {
+      const f = fakes()
+      let clock = NOW.getTime()
+      f.deps.now = () => new Date(clock)
+      const { cloneDesktop } = f.deps
+      const cloned: string[] = []
+      f.deps.cloneDesktop = vi.fn(async (pool, vmid, name) => {
+        cloned.push(name)
+        if (pool.templateNode === 'pve1') clock += ms
+        return cloneDesktop(pool, vmid, name)
+      })
+      return { ...f, cloned, pass: async () => { clock += 30_000; cloned.length = 0; await runVdiPass(f.deps); return [...cloned] } }
+    }
+
+    it('ends the pass after a minute: what is left is done by the next one, without a trace of failure', async () => {
+      await seed({ minSize: 5, spareCount: 0, maxConcurrentPerNode: 1 })
+      const f = setup(25_000)
+      expect(await f.pass()).toEqual(['vdi-sales-1', 'vdi-sales-2', 'vdi-sales-3'])
+      expect(await prisma().count()).toBe(3)
+      expect((await prismaTest.vdiPool.findUnique({ where: { id: 'p1' } }))?.lastError).toBeNull()
+      expect(await f.pass()).toEqual(['vdi-sales-4', 'vdi-sales-5'])
+    })
+
+    it('no pool waits for ever behind those that always have work', async () => {
+      await seed({ minSize: 5, spareCount: 0, maxConcurrentPerNode: 1 })
+      await secondPool('p2', 'pve1')
+      await secondPool('p3', 'pve1')
+      const f = setup(2 * MIN)
+      const served = [await f.pass(), await f.pass(), await f.pass(), await f.pass()].flat()
+      expect(served).toEqual(['vdi-sales-1', 'p2-1', 'p3-1', 'vdi-sales-2'])
+    })
+
+    it('nor behind one that fills the queue of its node', async () => {
+      await seed({ minSize: 25, maxSize: 90, spareCount: 0, maxConcurrentPerNode: 1 })
+      await secondPool('p2', 'pve1')
+      const f = setup(2 * MIN)
+      expect([await f.pass(), await f.pass()].flat()).toEqual(['vdi-sales-1', 'p2-1'])
+    })
+
+    it('nor a desktop behind another one that can never be destroyed', async () => {
+      await seed({ minSize: 0, spareCount: 0, maxConcurrentPerNode: 1 })
+      await desktop('d1', 28601, 'deleting')
+      await desktop('d2', 28602, 'deleting')
+      const f = setup(0)
+      let clock = NOW.getTime()
+      f.deps.now = () => new Date(clock)
+      f.deps.guestOnPve = vi.fn(async (_p, vmid: number) => ({ node: 'pve1', name: `vdi-sales-${vmid - 28600}` }))
+      f.deps.destroyDesktop = vi.fn(async (_p, d) => { clock += 2 * MIN; if (d.vmid === 28601) throw new Error('hung') })
+      await f.pass()
+      await f.pass()
+      expect((await prisma().findMany()).map(d => d.id)).toEqual(['d1'])
+    })
+
+    it('nor the clones of a pool behind its desktops that can never be destroyed', async () => {
+      await seed({ minSize: 1, spareCount: 0, maxConcurrentPerNode: 1 })
+      await desktop('d1', 28601, 'deleting')
+      await desktop('d2', 28602, 'deleting')
+      const f = fakes()
+      let clock = NOW.getTime()
+      f.deps.now = () => new Date(clock)
+      f.deps.guestOnPve = vi.fn(async (_p, vmid: number) => ({ node: 'pve1', name: `vdi-sales-${vmid - 28600}` }))
+      f.deps.destroyDesktop = vi.fn(async () => { clock += 2 * MIN; throw new Error('hung') })
+      for (let i = 0; i < 3; i++) { clock += 30_000; await runVdiPass(f.deps) }
+      expect(f.deps.cloneDesktop).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('does not count as free a desktop that carried an account: nobody gets it, but its VM is there', async () => {
+    await seed({ minSize: 2, maxSize: 3, spareCount: 1 })
+    await desktop('d1', 28601, 'ready', { windowsPasswordEnc: 'enc' })
+    await desktop('d2', 28602, 'ready')
+    const { deps, guests } = fakes()
+    guests.set(28601, { node: 'pve2', name: 'vdi-sales-1', status: 'stopped', template: false })
+    guests.set(28602, { node: 'pve2', name: 'vdi-sales-2', status: 'stopped', template: false })
+    expect((await runVdiPass(deps)).cloned).toBe(1)
+    // Three VMs: the pool is full.
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { minSize: 3 } })
+    await runVdiPass(deps)
+    expect(deps.cloneDesktop).toHaveBeenCalledTimes(1)
+  })
+
   it('tops the pool up to max(min, assigned + spare) with linked clones named after the pattern', async () => {
     await seed()
     const { deps, guests } = fakes()

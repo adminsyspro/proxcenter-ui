@@ -676,7 +676,7 @@ describe('stop', () => {
     const id = await goingDown()
     pve.task('qmshutdown').end(exit)
     pve.crash(COPY)
-    await neverMade(id, 'build_stopped')
+    await neverMade(id, 'build_stop_failed')
   })
 
   it('nor is one whose shutdown nobody knows of any more', async () => {
@@ -1011,6 +1011,28 @@ describe('a build that is deleted', () => {
     await pass()
     await remove(id)
     await pass(); await pass()
+    expect(pve.vms.has(COPY)).toBe(false)
+    expect(await row(id)).toBeNull()
+  })
+
+  it.each([[true], [false]])('after a shutdown whose answer was lost (it arrived: %s): what runs is found and ended, never fought with', async arrived => {
+    const id = await at('stop')
+    pve.slow.add('qmshutdown')
+    const drop = ({ path }: { path: string }) => { if (path.endsWith('/status/shutdown')) throw new Error('read ECONNRESET') }
+    if (arrived) pve.after = drop
+    else pve.before = drop
+    await pass()
+    pve.after = () => {}
+    // Proxmox holds the VM for the shutdown: whatever else is asked waits for its lock, and fails.
+    pve.before = ({ method, path }) => {
+      const held = [...pve.tasks.values()].some(t => t.type === 'qmshutdown' && t.status === 'running')
+      if (held && method !== 'GET' && !path.includes('/tasks/')) throw Object.assign(new Error("PVE 500: can't lock file - got timeout"), { statusCode: 500 })
+    }
+    await remove(id)
+    for (let i = 0; i < 3; i++) {
+      await pass()
+      expect((await row(id))?.error ?? null).toBeNull()
+    }
     expect(pve.vms.has(COPY)).toBe(false)
     expect(await row(id)).toBeNull()
   })

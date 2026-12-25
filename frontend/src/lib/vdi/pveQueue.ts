@@ -23,6 +23,8 @@ export interface CappedOptions {
   /** Wait before retry n (the last value repeats). */
   backoffMs: number[]
   isRetryable: (e: unknown) => boolean
+  /** Asked before each job: once it says no, the jobs left are not run. */
+  mayStart?: () => boolean
 }
 
 const RETRYABLE = [
@@ -53,15 +55,16 @@ async function withRetries<T>(run: () => Promise<T>, opts: CappedOptions): Promi
 
 /**
  * Run every job, at most `perNode` at a time on each node, nodes side by side.
- * Results come back in the order of `jobs`, as Promise.allSettled does.
+ * Results come back in the order of `jobs`, as Promise.allSettled does, with
+ * undefined for a job that was not started.
  */
-export async function runCapped<T>(jobs: CappedJob<T>[], opts: CappedOptions): Promise<PromiseSettledResult<T>[]> {
-  const results: PromiseSettledResult<T>[] = new Array(jobs.length)
+export async function runCapped<T>(jobs: CappedJob<T>[], opts: CappedOptions): Promise<Array<PromiseSettledResult<T> | undefined>> {
+  const results: Array<PromiseSettledResult<T> | undefined> = new Array(jobs.length).fill(undefined)
   const byNode = new Map<string, number[]>()
   jobs.forEach((j, i) => byNode.set(j.node, [...(byNode.get(j.node) ?? []), i]))
 
   const lane = async (indexes: number[]) => {
-    while (indexes.length > 0) {
+    while (indexes.length > 0 && (opts.mayStart?.() ?? true)) {
       const i = indexes.shift()!
       try {
         results[i] = { status: "fulfilled", value: await withRetries(jobs[i].run, opts) }

@@ -16,8 +16,11 @@ export class LeaseLost extends Error {}
 
 export type PoolRow = VdiPool & { desktops: VdiDesktop[] }
 export type Guests = Map<number, ReconcilerGuest>
-/** `pool`: the one whose cap per node the job counts in; a template build has none. */
-export type Job = CappedJob<void> & { pool?: VdiPool; done: (r: PromiseSettledResult<void>) => Promise<void> }
+/**
+ * `pool`: the one whose cap per node the job counts in; a template build has none.
+ * `about`: the desktop or the build, or the clones of the pool.
+ */
+export type Job = CappedJob<void> & { pool?: VdiPool; about: string; done: (r: PromiseSettledResult<void>) => Promise<void> }
 
 export interface Pass {
   deps: VdiReconcilerDeps
@@ -35,6 +38,8 @@ export interface Pass {
   /** Connections whose Proxmox did not say, in this pass, where a VM to give back is: not asked again. */
   silent: Set<string>
   jobs: Job[]
+  /** When the first job was started, once one was. */
+  startedAt?: number
   leaseLost: boolean
 }
 

@@ -43,6 +43,13 @@ describe('runCapped', () => {
     expect(peak.get('pve2')).toBe(2)
   })
 
+  it('starts nothing any more once told so, ends what runs, and says which jobs did not run', async () => {
+    const live = new Map<string, number>(), peak = new Map<string, number>()
+    let left = 3
+    const r = await runCapped(Array.from({ length: 6 }, () => job('pve1', live, peak)), { ...opts, mayStart: () => left-- > 0 })
+    expect(r.map(x => x?.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled', undefined, undefined, undefined])
+  })
+
   it('retries a storage lock timeout, then succeeds', async () => {
     let calls = 0
     const live = new Map<string, number>(), peak = new Map<string, number>()

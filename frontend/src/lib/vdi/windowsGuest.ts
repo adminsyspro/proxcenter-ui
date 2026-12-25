@@ -158,17 +158,21 @@ export async function readIdentity(target: AgentTarget, signal: AbortSignal): Pr
 /**
  * The local account whose description is `marker`, created under the first free
  * of `names` when there is none. An account that is not marked is never touched.
+ * Without `resetPassword`, a password that is no longer the account's is put
+ * back, with the warning `password_reset`; one that is right is left alone.
  */
 export async function ensureAccount(
   target: AgentTarget,
   input: { marker: string; names: string[]; fullName: string; password: string; resetPassword: boolean },
   signal: AbortSignal,
-): Promise<{ ok: true; name: string } | { ok: false; detail: string }> {
+): Promise<{ ok: true; name: string; warning?: string } | { ok: false; detail: string }> {
   const { marker, names, fullName, password, resetPassword } = input
   if (!marker.trim() || names.length === 0 || names.some(n => !n.trim()) || !password) return failed("invalid_input")
   const r = await act(target, ENSURE_ACCOUNT_COMMAND, { marker, names, fullName, password, resetPassword }, password, signal)
   if (r.ok === false) return r
-  return typeof r.value.name === "string" && r.value.name ? { ok: true, name: r.value.name } : failed("unreadable_answer")
+  const { name, warning } = r.value
+  if (typeof name !== "string" || !name) return failed("unreadable_answer")
+  return typeof warning === "string" ? { ok: true, name, warning } : { ok: true, name }
 }
 
 /** Starts sysprep, which shuts Windows down when it is done; see `sysprepFailure` for when it is not. */

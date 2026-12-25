@@ -240,6 +240,23 @@ describe('readIdentity', () => {
 })
 
 describe('ensureAccount', () => {
+  it('says that it had to put the password back, or could not check it', async () => {
+    for (const warning of ['password_reset', 'password_not_checked_1937']) {
+      prints({ ok: true, name: 'alice', warning })
+      expect(await ensureAccount(target, { ...ACCOUNT, resetPassword: false }, signal)).toEqual({ ok: true, name: 'alice', warning })
+    }
+    prints({ ok: true, name: 'alice', warning: 7 })
+    expect(await ensureAccount(target, ACCOUNT, signal)).toEqual({ ok: true, name: 'alice' })
+  })
+
+  it('tries the password once, after the repair, and resets it only for a wrong one', () => {
+    const s = scripts.ENSURE_ACCOUNT_SCRIPT
+    expect(s.match(/::Try\(/g)).toHaveLength(1)
+    expect(s.indexOf('Enable-LocalUser')).toBeLessThan(s.indexOf('::Try('))
+    expect(s.indexOf("'IsAccountLocked'")).toBeLessThan(s.indexOf('::Try('))
+    expect(s).toMatch(/-eq 1326\) \{\s+Set-LocalUser -SID \$user\.SID -Password \$secret/)
+  })
+
   it('gives the name Windows knows', async () => {
     prints({ ok: true, name: 'alice-2' })
     expect(await ensureAccount(target, ACCOUNT, signal)).toEqual({ ok: true, name: 'alice-2' })

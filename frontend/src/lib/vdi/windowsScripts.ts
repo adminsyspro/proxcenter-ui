@@ -203,6 +203,13 @@ Answer @{
  * 0x10240: ordinary account, password never expires, user cannot change it.
  * The groups come before the settings: Windows refuses those of an
  * administrator (ERROR_LAST_ADMIN).
+ *
+ * The password is tried once, on the repaired account, with a network logon: it
+ * loads no profile. Windows answers 1326 for a wrong password, and looks at
+ * logon rights only after a right one (1385). Only 1326 leads to a reset, which
+ * costs the user their DPAPI secrets; any other error is a doubt, and a warning.
+ * The failed try can lock the account under a strict policy: hence the second
+ * unlock.
  */
 export const ENSURE_ACCOUNT_SCRIPT = script(String.raw`$marker = [string]$in['marker']
 $secret = New-Object Security.SecureString
@@ -214,7 +221,8 @@ if ($user.Count -gt 1) { throw 'marker_used_twice' }
 $user = $user[0]
 if ($user) {
   if ([int64]($user.SID.Value -split '-')[-1] -lt 1000) { throw 'built_in_account' }
-  if ($in['resetPassword']) { $step = 'password'; Set-LocalUser -SID $user.SID -Password $secret }
+  $check = -not $in['resetPassword']
+  if (-not $check) { $step = 'password'; Set-LocalUser -SID $user.SID -Password $secret }
 } else {
   $step = 'create'
   $taken = @($all.Name) + @((Get-LocalGroup).Name) + [Environment]::MachineName
@@ -240,7 +248,39 @@ try { Remove-LocalGroupMember -SID 'S-1-5-32-544' -Member $user.SID.Value } catc
 $step = 'settings'
 Set-LocalUser -SID $user.SID -PasswordNeverExpires $true -UserMayChangePassword $false -AccountNeverExpires
 Enable-LocalUser -SID $user.SID
-Answer @{ ok = $true; name = $user.Name }`, { input: true, locked: true })
+function Unlock {
+  $account = [ADSI]('WinNT://' + [Environment]::MachineName + '/' + $user.Name + ',user')
+  if ($account.InvokeGet('IsAccountLocked')) { $account.InvokeSet('IsAccountLocked', $false); $account.SetInfo() }
+}
+$step = 'unlock'
+Unlock
+$answer = @{ ok = $true; name = $user.Name }
+if ($check) {
+  $step = 'check_password'
+  Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class PxcLogon {
+  [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  static extern bool LogonUserW(string user, string domain, string password, int type, int provider, out IntPtr token);
+  [DllImport("kernel32.dll")]
+  static extern bool CloseHandle(IntPtr handle);
+  public static int Try(string user, string password) {
+    IntPtr token;
+    if (!LogonUserW(user, ".", password, 3, 0, out token)) return Marshal.GetLastWin32Error();
+    CloseHandle(token);
+    return 0;
+  }
+}
+'@
+  $code = [PxcLogon]::Try($user.Name, [string]$in['password'])
+  if ($code -eq 1326) {
+    Set-LocalUser -SID $user.SID -Password $secret
+    Unlock
+    $answer.warning = 'password_reset'
+  } elseif ($code -notin 0, 1385) { $answer.warning = 'password_not_checked_' + $code }
+}
+Answer $answer`, { input: true, locked: true })
 
 /**
  * The answer file is created with its final rights. The language, keyboard and

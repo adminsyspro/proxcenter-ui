@@ -74,7 +74,7 @@ interface StorageDetailPanelProps {
   pbsPanelRef: React.RefObject<PbsServerPanelHandle | null>
 
   // Callbacks
-  setData: React.Dispatch<React.SetStateAction<DetailsPayload>>
+  setData: React.Dispatch<React.SetStateAction<DetailsPayload | null>>
 }
 
 /* ------------------------------------------------------------------ */

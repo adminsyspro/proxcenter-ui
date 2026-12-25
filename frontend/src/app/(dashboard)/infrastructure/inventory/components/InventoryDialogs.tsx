@@ -402,7 +402,7 @@ export interface InventoryDialogsProps {
   retryMigStorages: () => void
   migSshfsAvailable: boolean | null
   vcenterPreflight: { checked: boolean; ok: boolean; installing: boolean; errors: string[]; virtV2vInstalled: boolean; virtioWinInstalled: boolean; nbdkitInstalled: boolean; nbdcopyInstalled: boolean; guestfsToolsInstalled: boolean; ovmfInstalled: boolean; ntfsCompressionPluginInstalled: boolean; detectedDisks: string[]; tempStorages: { path: string; availableBytes: number; totalBytes: number; filesystem: string }[]; installError?: { hintKey?: '401_enterprise'; output: string }; virtV2v?: VirtV2vSupport } | null
-  setVcenterPreflight: (v: any) => void
+  setVcenterPreflight: React.Dispatch<React.SetStateAction<InventoryDialogsProps['vcenterPreflight']>>
   migStarting: boolean
   setMigStarting: (v: boolean) => void
   migJobId: string | null
@@ -910,7 +910,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
         } else {
           const names = [...new Set<string>(disks
             .map((disk: { fileName: string }) => /^\[([^\]]+)\]/.exec(disk.fileName || '')?.[1])
-            .filter((n): n is string => !!n))]
+            .filter((n: string | undefined): n is string => !!n))]
           setSourceDatastores(names)
         }
         setSourceVmDetail(detail ? {
@@ -2725,15 +2725,15 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
                             {t('inventory.nodeActionDrainPartial', { count: nodeActionFailedVms.length })}
                           </Typography>
                           <Typography variant="body2" sx={{ mt: 0.5, opacity: 0.85 }}>
-                            {t('inventory.nodeActionDrainPartialDesc', { action: nodeActionDialog?.action })}
+                            {t('inventory.nodeActionDrainPartialDesc', { action: nodeActionDialog?.action ?? '' })}
                           </Typography>
                           <NodeActionGuestList vms={nodeActionFailedVms.map(vm => ({ ...vm, status: 'running' }))} limit={nodeActionFailedVms.length} />
                           <Box
                             onClick={() => !nodeActionBusy && setNodeActionShutdownFailed(!nodeActionShutdownFailed)}
                               sx={{ mt: 1.5, display: 'flex', alignItems: 'center', gap: 1, cursor: nodeActionBusy ? 'default' : 'pointer' }}
                             >
-                              <Checkbox size="small" checked={nodeActionShutdownFailed} disabled={nodeActionBusy} sx={{ p: 0 }} slotProps={{ input: { 'aria-label': t('inventory.nodeActionForceOption', { action: nodeActionDialog?.action }) } }} />
-                              <Typography variant="body2">{t('inventory.nodeActionForceOption', { action: nodeActionDialog?.action })}</Typography>
+                              <Checkbox size="small" checked={nodeActionShutdownFailed} disabled={nodeActionBusy} sx={{ p: 0 }} slotProps={{ input: { 'aria-label': t('inventory.nodeActionForceOption', { action: nodeActionDialog?.action ?? '' }) } }} />
+                              <Typography variant="body2">{t('inventory.nodeActionForceOption', { action: nodeActionDialog?.action ?? '' })}</Typography>
                             </Box>
                           </Alert>
                         )}
@@ -4269,7 +4269,7 @@ return
                     const isWindowsGuest = !!esxiMigrateVm?.guestOS?.toLowerCase().includes('win')
                     const isDirectEsxiWinCold = !isV2vVcenter && isWindowsGuest && migType === 'cold' && !coldSkipsV2v
                     return (isV2vVcenter || isDirectEsxiWinCold) && !coldSkipsV2v && vcenterPreflight?.checked
-                  })() && (() => {
+                  })() && vcenterPreflight && (() => {
                     const isWindowsGuest = !!esxiMigrateVm?.guestOS?.toLowerCase().includes('win')
                     // Describe the scope of the preflight check so the user understands
                     // that the dep status is aggregated across ALL nodes the batch

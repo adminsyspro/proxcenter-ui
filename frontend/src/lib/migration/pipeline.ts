@@ -309,16 +309,17 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
     await appendLog(jobId, "Starting pre-flight checks...")
 
     // Get ESXi connection (include SSH fields for live migration via dd)
-    const esxiConn = await prisma.connection.findUnique({
+    const sourceConn = await prisma.connection.findUnique({
       where: { id: config.sourceConnectionId },
       select: {
         id: true, name: true, baseUrl: true, apiTokenEnc: true, insecureTLS: true, type: true,
         sshEnabled: true, sshPort: true, sshUser: true, sshAuthMethod: true, sshKeyEnc: true, sshPassEnc: true,
       },
     })
-    if (!esxiConn || esxiConn.type !== "vmware") {
+    if (!sourceConn || sourceConn.type !== "vmware") {
       throw new Error("ESXi connection not found")
     }
+    const esxiConn = sourceConn
 
     const creds = decryptSecret(esxiConn.apiTokenEnc)
     const colonIdx = creds.indexOf(":")
@@ -574,6 +575,8 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       targetVmid = await reserveTargetVmid(pveConn, config.targetConnectionId, jobId)
       await appendLog(jobId, `Allocated VMID ${targetVmid}`)
     }
+    // Final from here on: the constant keeps its type inside the helpers below.
+    const shellVmid = targetVmid
     await updateJob(jobId, "creating_vm", { targetVmid })
 
     const overrides = { hardware: config.hardware, nics: config.nics, networkMap: config.networkMap, macPolicy: config.macPolicy }
@@ -657,13 +660,13 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
     // Allocate a raw volume on the block storage of disk i and return the device path
     async function allocateBlockVolume(i: number): Promise<{ volumeId: string, devicePath: string }> {
       const vmConf = await pveFetch<Record<string, any>>(pveConn, `/nodes/${encodeURIComponent(config.targetNode)}/qemu/${targetVmid}/config`)
-      const volName = nextFreeDiskName(vmConf, allocatedVolumes, targetVmid)
+      const volName = nextFreeDiskName(vmConf, allocatedVolumes, shellVmid)
       // Raw allocation, Ceph mapping and cleanup registration all live in
       // allocateAndMapBlockVolume — see it for why the format and the registration
       // order matter (#587).
       return allocateAndMapBlockVolume({
         connectionId: config.targetConnectionId, nodeIp, targetStorage: diskTarget(i).storage,
-        targetVmid, volName, sizeKB: Math.ceil(vmConfig.disks[i].capacityBytes / 1024), allocatedVolumes,
+        targetVmid: shellVmid, volName, sizeKB: Math.ceil(vmConfig.disks[i].capacityBytes / 1024), allocatedVolumes,
         onLog: (message) => appendLog(jobId, message),
       })
     }

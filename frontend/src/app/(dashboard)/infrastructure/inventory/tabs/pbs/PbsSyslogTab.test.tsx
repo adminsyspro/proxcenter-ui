@@ -29,7 +29,7 @@ afterEach(() => {
 
 describe('PbsSyslogTab', () => {
   it('loads the last 500 journal lines of the PBS on mount', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse(200, { data: { lines: INITIAL, source: 'journal' } }))
+    const fetchMock = vi.fn(async (_url: string) => jsonResponse(200, { data: { lines: INITIAL, source: 'journal' } }))
     vi.stubGlobal('fetch', fetchMock)
 
     render(<PbsSyslogTab pbsId="pbs-1" />)

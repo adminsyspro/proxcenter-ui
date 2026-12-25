@@ -2221,7 +2221,7 @@ return textExts.includes(ext) || imageExts.includes(ext) || fileName.startsWith(
 
   // Charger les mises à jour quand on sélectionne l'onglet Rolling Update
   useEffect(() => {
-    if (selection?.type === 'cluster' && clusterTab === 12 && data?.nodesData?.length > 0) {
+    if (selection?.type === 'cluster' && clusterTab === 12 && data?.nodesData && data.nodesData.length > 0) {
       const connId = selection.id || ''
       // Charger les mises à jour et les VMs locales pour chaque nœud
       data.nodesData.forEach((node: any) => {
@@ -2306,13 +2306,14 @@ return textExts.includes(ext) || imageExts.includes(ext) || fileName.startsWith(
 
   // Poll Ceph perf when viewing a Ceph (rbd/cephfs) storage
   useEffect(() => {
-    const isCephStorage = selection?.type === 'storage' && data?.storageInfo && (data.storageInfo.type === 'rbd' || data.storageInfo.type === 'cephfs')
+    const storageInfo = data?.storageInfo
+    const isCephStorage = selection?.type === 'storage' && storageInfo && (storageInfo.type === 'rbd' || storageInfo.type === 'cephfs')
     if (!isCephStorage) {
       setStorageCephPerf(null)
       setStorageCephPerfHistory([])
       return
     }
-    const connId = data.storageInfo.connId
+    const connId = storageInfo.connId
     // Aborted on cleanup (selection change or storageInfo refresh): a late read
     // for the previous storage never lands in the current history.
     const controller = new AbortController()
@@ -4238,11 +4239,13 @@ return vm?.isCluster ?? false
                         startIcon={<img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={14} height={14} />}
                         onClick={async () => {
                           if (!vmwareMigrationAvailable) { setUpgradeDialogOpen(true); return }
-                          setBulkMigHostInfo(data.esxiHostInfo)
+                          const hostInfo = data.esxiHostInfo
+                          if (!hostInfo) return
+                          setBulkMigHostInfo(hostInfo)
                           // A batch already in flight from this source (launched from
                           // another tab, or before a reload) is shown instead of the form,
                           // so the same VMs are not queued a second time.
-                          if (!bulkMigBatchRef.current) await loadActiveBulkBatch(data.esxiHostInfo.connectionId)
+                          if (!bulkMigBatchRef.current) await loadActiveBulkBatch(hostInfo.connectionId)
                           setBulkMigOpen(true)
                         }}
                       >

@@ -514,7 +514,7 @@ export default function StoragePoliciesSection({ connections }: Props) {
                                 <IconButton size="small" onClick={() => openEdit(conn.id, p)} aria-label={t('common.edit')}>
                                   <i className="ri-pencil-line" />
                                 </IconButton>
-                                <Tooltip title={inUse ? t('vdc.storagePolicyInUse', { count: p.vdcCount }) : ''} arrow>
+                                <Tooltip title={inUse ? t('vdc.storagePolicyInUse', { count: p.vdcCount ?? 0 }) : ''} arrow>
                                   <span>
                                     <IconButton
                                       size="small"
@@ -687,7 +687,7 @@ export default function StoragePoliciesSection({ connections }: Props) {
             disabled={!!dialog?.policy && (dialog.policy.vdcCount ?? 0) > 0}
             helperText={
               dialog?.policy && (dialog.policy.vdcCount ?? 0) > 0
-                ? t('vdc.storagePolicyInUse', { count: dialog.policy.vdcCount })
+                ? t('vdc.storagePolicyInUse', { count: dialog.policy.vdcCount ?? 0 })
                 : undefined
             }
             fullWidth

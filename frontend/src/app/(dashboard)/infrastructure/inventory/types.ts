@@ -181,7 +181,7 @@ export type DetailsPayload = {
   pendingKeys?: string[]
   hostInfo?: {
     uptime?: number
-    cpuModel?: string
+    cpuModel?: string | null
     cpuCores?: number
     cpuSockets?: number
     /** Logical CPUs (threads) the node reports — the reference for #969's vCPU ratio. */
@@ -189,8 +189,8 @@ export type DetailsPayload = {
     kernelVersion?: string
     pveVersion?: string
     bootMode?: string
-    loadAvg?: string
-    ioDelay?: number
+    loadAvg?: string | null
+    ioDelay?: number | null
     ksmSharing?: number
     updates?: Array<{ package?: string; version?: string }>
     maintenance?: string

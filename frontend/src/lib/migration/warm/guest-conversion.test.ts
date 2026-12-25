@@ -278,7 +278,7 @@ describe("conversion prerequisites", () => {
 describe("convertGuestAtCutover", () => {
   const ssh = vi.mocked(executeSSH)
   const ok = (output = "") => ({ success: true, output })
-  const log = vi.fn(async () => {})
+  const log = vi.fn(async (_msg: string, _level?: string) => {})
   const base = {
     jobId: "j1", connectionId: "c1", nodeIp: "10.0.0.1", name: "r9", firmware: "efi" as const, isWindows: false,
     devices: ["/dev/rbd3"], log, isCancelled: () => false, pollMs: 1,

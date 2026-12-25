@@ -211,7 +211,7 @@ export interface CreateVnetInput {
 
 /** Validate the subnet config block. Throws on first violation with a
  *  user-readable message that survives across the API boundary unchanged. */
-function validateSubnetInput(input: CreateVnetInput['subnet']): void {
+function validateSubnetInput(input: NonNullable<CreateVnetInput['subnet']>): void {
   if (!parseCidr(input.cidr)) {
     throw new Error(`Invalid CIDR "${input.cidr}" — expected IPv4 form like 10.42.0.0/24`)
   }

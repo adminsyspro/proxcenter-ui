@@ -12,7 +12,7 @@ import {
   soapWaitForConsolidation, soapFindSnapshotsByNamePrefix, CONSOLIDATION_TIMEOUT_MS, soapGetGuestStaticIpv4,
   SNAPSHOT_REMOVE_TERMINAL_TIMEOUT_MS, soapPowerOffVm, soapConsolidateVmDisks, soapStartConsolidateVmDisks,
 } from "@/lib/vmware/soap"
-import type { SoapSession, EsxiVmConfig, EsxiDiskInfo, GuestStaticIpv4 } from "@/lib/vmware/soap"
+import type { SoapSession, EsxiDiskInfo, ParsedEsxiDiskInfo, GuestStaticIpv4 } from "@/lib/vmware/soap"
 import {
   cbtEligibility, soapEnableCbt, soapDisableCbt, queryAllChangedAreas, soapGetSnapshotChangeIds,
   soapGuestShutdown, soapWaitPoweredOff, soapKeepAlive,
@@ -293,7 +293,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     stopKeepAlive = startSoapKeepAlive(() => soapKeepAlive(soapSession!), SOAP_KEEPALIVE_INTERVAL_MS)
 
     const vmConfigXml = await soapGetVmConfig(soapSession, config.sourceVmId)
-    const vmConfig: EsxiVmConfig = parseVmConfig(vmConfigXml)
+    const vmConfig = parseVmConfig(vmConfigXml)
     // Port group names of distributed-switch NICs, for the bulk network table (ui#1333).
     await soapNameDistributedNics(soapSession, vmConfig.nics)
     // Per-disk choices (#317, lot 2), resolved before anything is sized,
@@ -454,12 +454,12 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     // already exists" when a VM was made outside ProxCenter meanwhile: take a
     // fresh id and retry, unless the operator picked the vmid (their conflict).
     let pveParams = mapEsxiToPveConfig(vmConfig, targetVmid ?? 0, config.targetStorage, config.networkBridge, config.vlanTag, config.cpuType, overrides, { buses })
-    let shellConf: Record<string, any> | undefined
-    for (let attempt = 1; shellConf === undefined; attempt++) {
+    let shell: { vmid: number; conf: Awaited<ReturnType<typeof createTargetVmShell>> } | undefined
+    for (let attempt = 1; shell === undefined; attempt++) {
       if (targetVmid == null) targetVmid = await reserveTargetVmid(pveConn, config.targetConnectionId, jobId)
       pveParams = mapEsxiToPveConfig(vmConfig, targetVmid, config.targetStorage, config.networkBridge, config.vlanTag, config.cpuType, overrides, { buses })
       try {
-        shellConf = await createTargetVmShell(pveConn, config.targetNode, pveParams)
+        shell = { vmid: targetVmid, conf: await createTargetVmShell(pveConn, config.targetNode, pveParams) }
       } catch (e: any) {
         const msg = String(e?.message || e)
         if (config.targetVmid != null || attempt >= 5 || !/already exists/i.test(msg)) throw e
@@ -475,7 +475,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
 
     // ── preparing_disks: allocate a raw block volume per disk on its own storage, zero the thick ones ──
     const provisioned = await provisionBlockTargets({
-      jobId, connectionId: config.targetConnectionId, nodeIp, targetVmid, shellConf,
+      jobId, connectionId: config.targetConnectionId, nodeIp, targetVmid: shell.vmid, shellConf: shell.conf,
       disks: diskPlan.kept.map(k => ({ key: k.disk.deviceKey, capacityBytes: k.disk.capacityBytes, storage: k.storage, storageType: storageTypes.get(k.storage) ?? "" })),
       allocatedVolumes,
       zeroRateLimitMBps: await resolveWarmZeroRateLimit(config.zeroRateLimitMBps, config.targetConnectionId),
@@ -491,7 +491,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     })
 
     // Read one disk of a snapshot through VDDK and apply its extents to the target.
-    async function readAndApply(disk: EsxiDiskInfo, diskIndex: number, snapMor: string, extents: Extent[], pass: PassProgress): Promise<number> {
+    async function readAndApply(disk: ParsedEsxiDiskInfo, diskIndex: number, snapMor: string, extents: Extent[], pass: PassProgress): Promise<number> {
       const bytes = extents.reduce((s, e) => s + e.length, 0)
       if (extents.length === 0) return 0
       const sock = `/tmp/proxcenter-vddk-${jobId}-${disk.deviceKey}.sock`
@@ -1004,7 +1004,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     await appendStep(jobId, "finish", "Attach and start")
     await unmapTargetVolumes(config.targetConnectionId, nodeIp, allocatedVolumes)
     await attachDisksAndBoot({
-      jobId, pveConn, node: config.targetNode, vmid: targetVmid, diskCount: vmConfig.disks.length,
+      jobId, pveConn, node: config.targetNode, vmid: shell.vmid, diskCount: vmConfig.disks.length,
       diskSlots: bootParams.diskSlots, bootDiskSlot: bootParams.bootDiskSlot, allocatedVolumes,
       startAfterMigration: config.startAfterMigration, convertDisksToQcow2: config.convertDisksToQcow2 === true,
       targetStorage: config.targetStorage,

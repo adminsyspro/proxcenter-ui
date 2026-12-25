@@ -454,11 +454,11 @@ const BandwidthChart = ({ jobs, connections, t }: {
                     borderRadius: 8,
                     fontSize: 12
                   }}
-                  labelFormatter={(ts: number) => {
-                    const d = new Date(ts)
+                  labelFormatter={ts => {
+                    const d = new Date(Number(ts))
                     return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`
                   }}
-                  formatter={(value: number) => [formatBps(value), undefined]}
+                  formatter={value => [formatBps(Number(value)), undefined]}
                 />
                 <Legend
                   wrapperStyle={{ fontSize: 11, paddingTop: 8 }}

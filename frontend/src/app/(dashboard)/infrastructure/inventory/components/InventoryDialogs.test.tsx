@@ -309,6 +309,8 @@ function makeProps(overrides: Partial<InventoryDialogsProps> = {}): InventoryDia
     setMigConvertToQcow2: vi.fn(),
     migDiskPaths: '',
     setMigDiskPaths: vi.fn(),
+    migCpuType: 'x86-64-v2-AES',
+    setMigCpuType: vi.fn(),
     migTempStorage: '',
     setMigTempStorage: vi.fn(),
     migV2vRoot: '',
@@ -2469,7 +2471,7 @@ describe('bulk migration batch on the server', () => {
 
     it('is on the log panel of a single migration too, without VM names', async () => {
       renderWithProviders(<InventoryDialogs {...makeProps({
-        esxiMigrateVm: { vmid: 'vm-9', name: 'web-1', status: 'poweredOff', hostType: 'vmware', connectionId: 'esxi-1' }, migJobId: 'job-1',
+        esxiMigrateVm: { vmid: 'vm-9', name: 'web-1', status: 'poweredOff', hostType: 'vmware', connId: 'esxi-1', connName: 'ESXi1' }, migJobId: 'job-1',
         migJob: { id: 'job-1', status: 'transferring', progress: 20, logs: [{ ts: at(4), level: 'info', msg: 'copying' }] },
       })} />)
       fireEvent.click(await screen.findByTestId('copy-migration-logs'))

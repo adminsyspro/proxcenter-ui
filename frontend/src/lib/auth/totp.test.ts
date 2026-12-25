@@ -121,7 +121,7 @@ describe("otplib v12 -> v13 interoperability (already-enrolled users)", () => {
   // with the same window, existing users can still log in.
   const SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP" // 20 bytes, same shape as generateTotpSecret()
   const EPOCH_MS = 1_700_000_000_000 // 2023-11-14T22:13:20.000Z
-  const STEP_AT_EPOCH = 56_666_666n // floor(1_700_000_000 / 30)
+  const STEP_AT_EPOCH = BigInt(56_666_666) // floor(1_700_000_000 / 30)
   const V12_CODE_AT_EPOCH = "406058"
   const V12_CODE_PREV_STEP = "797823" // generated at EPOCH_MS - 30 s
   const V12_CODE_NEXT_STEP = "661763" // generated at EPOCH_MS + 30 s
@@ -175,7 +175,7 @@ describe("otplib v12 -> v13 interoperability (already-enrolled users)", () => {
 
     expect(ok).toBe(true)
     const updateArgs = (prisma.user.updateMany as any).mock.calls[0][0]
-    expect(updateArgs.data.totpLastUsedStep).toBe(STEP_AT_EPOCH - 1n)
+    expect(updateArgs.data.totpLastUsedStep).toBe(STEP_AT_EPOCH - BigInt(1))
   })
 
   it("checkTotpCode accepts the enrolment code the way v12 authenticator.check did", () => {

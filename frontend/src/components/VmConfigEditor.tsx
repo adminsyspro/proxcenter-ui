@@ -753,9 +753,9 @@ return
                   helperText={t('vmConfig.balloonHelper')}
                 />
                 
-                {(config.balloon || 0) > 0 && (
+                {!!config.balloon && config.balloon > 0 && (
                   <Alert severity="info">
-                    {t('vmConfig.balloonInfo', { min: config.balloon, max: config.memory })}
+                    {t('vmConfig.balloonInfo', { min: config.balloon, max: config.memory ?? 512 })}
                   </Alert>
                 )}
                 

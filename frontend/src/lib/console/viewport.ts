@@ -155,7 +155,7 @@ type FullscreenDocument = {
 }
 
 type FullscreenElement = {
-  requestFullscreen?: (options?: unknown) => unknown
+  requestFullscreen?: (options?: FullscreenOptions) => unknown
   webkitRequestFullscreen?: () => unknown
   msRequestFullscreen?: () => unknown
 }

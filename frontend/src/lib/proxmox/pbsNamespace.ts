@@ -42,7 +42,7 @@ export async function ensureNamespacePath(
   const parts = fullNamespace.split('/').filter(Boolean)
   let parent: string | null = null
   for (const seg of parts) {
-    const path = parent ? `${parent}/${seg}` : seg
+    const path: string = parent ? `${parent}/${seg}` : seg
     await ensureNamespace(conn, datastore, path, parent ? { parent } : {})
     parent = path
   }

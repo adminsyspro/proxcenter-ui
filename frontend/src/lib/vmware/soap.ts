@@ -1000,6 +1000,15 @@ export interface EsxiVmConfig {
   hasVtpm?: boolean
 }
 
+/** A disk read from vSphere: parseVmConfig always fills its device key (0 when the block carries none). */
+export interface ParsedEsxiDiskInfo extends EsxiDiskInfo {
+  deviceKey: number
+}
+
+export interface ParsedEsxiVmConfig extends EsxiVmConfig {
+  disks: ParsedEsxiDiskInfo[]
+}
+
 /** Is there a `VirtualTPM` device in a `config.hardware.device` property? */
 export function hasVirtualTpm(devicesXml: string): boolean {
   return /xsi:type="VirtualTPM"/.test(devicesXml || "")
@@ -1144,7 +1153,7 @@ ${ids.map(id => `        <urn:objectSet><urn:obj type="VirtualMachine">${id}</ur
 }
 
 /** Parse full VM config from SOAP XML */
-export function parseVmConfig(xml: string): EsxiVmConfig {
+export function parseVmConfig(xml: string): ParsedEsxiVmConfig {
   const name = extractTextProp(xml, "name")
   const guestOS = extractTextProp(xml, "config.guestFullName")
   const guestId = extractTextProp(xml, "config.guestId")
@@ -1185,7 +1194,7 @@ export function parseVmConfig(xml: string): EsxiVmConfig {
     if (key) controllerKeyMap.set(key, "ide")
   }
 
-  const disks: EsxiDiskInfo[] = []
+  const disks: ParsedEsxiDiskInfo[] = []
   const diskRegex = /xsi:type="VirtualDisk">([\s\S]*?)(?=<VirtualDevice|$)/g
   let diskMatch
   while ((diskMatch = diskRegex.exec(devicesXml)) !== null) {

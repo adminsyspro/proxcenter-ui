@@ -147,7 +147,7 @@ describe('DashboardTab job status distribution', () => {
 
 it.each(['single', 'multiple', 'mixed'] as const)('renders engine glyphs and ZFS target nodes for %s replication pairs', mode => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('[]')))
-  const base = { id: 'j1', name: 'ZFS job', storage_engine: 'zfs', source_cluster: 'source-cluster', target_cluster: 'dr', target_pool: 'local-zfs', target_node: 'dr1', status: 'synced', vm_ids: [100], vm_names: ['web'], tags: [], rpo_target: 900, throughput_bps: 0, progress_percent: 0 }
+  const base: Partial<ReplicationJob> = { id: 'j1', name: 'ZFS job', storage_engine: 'zfs', source_cluster: 'source-cluster', target_cluster: 'dr', target_pool: 'local-zfs', target_node: 'dr1', status: 'synced', vm_ids: [100], vm_names: ['web'], tags: [], rpo_target: 900, throughput_bps: 0, progress_percent: 0 }
   const jobs = [base]
   if (mode === 'multiple') jobs.push({ ...base, id: 'j2', target_cluster: 'dr2', target_node: 'dr2' })
   if (mode === 'mixed') jobs.push({ ...base, id: 'j2', storage_engine: 'rbd', target_pool: 'rbd', target_node: '' })

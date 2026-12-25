@@ -608,7 +608,8 @@ export async function pveFetch<T>(
           let dbAlternatives = false
           try {
             const { prisma } = await import("../db/prisma")
-            const altCount = await prisma.managedHost.count({
+            // No host in the base URL: nothing to compare the alternatives with, fail fast below
+            const altCount = currentHost === null ? 0 : await prisma.managedHost.count({
               where: { connectionId: opts.id, enabled: true, ip: { not: null, notIn: [currentHost] } },
             })
             dbAlternatives = altCount > 0

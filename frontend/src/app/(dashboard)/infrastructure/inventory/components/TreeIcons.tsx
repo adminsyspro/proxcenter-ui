@@ -145,7 +145,7 @@ export function NodeIcon({ status, maintenance, size = 16 }: { status?: string; 
   )
 }
 
-export function ClusterIcon({ nodes, size = 14 }: { nodes: { status?: string }[]; size?: number }) {
+export function ClusterIcon({ nodes, size = 14 }: { nodes: { status?: string | null }[]; size?: number }) {
   const dotSize = Math.round(size * 0.5)
   const allOnline = nodes.length > 0 && nodes.every(n => n.status === 'online')
   const dotColor = allOnline ? '#4caf50' : '#ff9800'

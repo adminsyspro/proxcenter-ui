@@ -1005,7 +1005,7 @@ const RecommendationRow = React.memo(({
           </Tooltip>
         )}
         {(rec.confirmation_count ?? 0) > 1 && (
-          <Tooltip title={t('drsPage.confirmationTooltip', { count: rec.confirmation_count })} arrow>
+          <Tooltip title={t('drsPage.confirmationTooltip', { count: rec.confirmation_count ?? 0 })} arrow>
             <Chip
               size="small"
               variant="outlined"
@@ -1285,7 +1285,7 @@ const StorageWarningPanel = ({
           {/* t.rich renders the catalogue's <strong> tag as an element and the
               node name as text, so a hostile node name is never parsed as HTML. */}
           <Typography variant="caption">
-            {t.rich('drsPage.checkStorageManually', { node: targetNode, strong: (chunks) => <strong>{chunks}</strong> })}
+            {t.rich('drsPage.checkStorageManually', { node: targetNode ?? '', strong: (chunks) => <strong>{chunks}</strong> })}
           </Typography>
         </Alert>
       )}
@@ -2558,7 +2558,7 @@ return next
           <AffinityRulesManager
             rules={affinityRules.filter(r => r.connectionId === selectedCluster)}
             vms={allVMs.filter(v => v.connectionId === selectedCluster)}
-            nodes={clusters.find(c => c.id === selectedCluster)?.metrics.nodes?.map(n => n.node) || []}
+            nodes={clusters.find(c => c.id === selectedCluster)?.metrics.nodes?.map((n: NodeMetrics) => n.node) || []}
             connectionId={selectedCluster}
             onCreateRule={handleCreateRule}
             onUpdateRule={handleUpdateRule}
@@ -2575,11 +2575,11 @@ return next
           <CardContent>
             <DRSSettingsPanel
               settings={drsSettings || defaultDRSSettings}
-              clusterNodes={Object.fromEntries(clusters.map(c => [c.id, c.metrics.nodes?.map(n => n.node) || []]))}
+              clusterNodes={Object.fromEntries(clusters.map(c => [c.id, c.metrics.nodes?.map((n: NodeMetrics) => n.node) || []]))}
               clusters={clusters.map(c => ({
                 id: c.id,
                 name: c.name,
-                nodes: c.metrics.nodes?.map(n => ({ node: n.node, status: n.status, maintenance: n.in_maintenance })) || []
+                nodes: c.metrics.nodes?.map((n: NodeMetrics) => ({ node: n.node, status: n.status, maintenance: n.in_maintenance })) || []
               }))}
               onSave={handleSaveSettings}
               loading={!drsSettings}
@@ -2755,7 +2755,7 @@ return next
                     size="small"
                     variant="outlined"
                     color="info"
-                    label={t('drsPage.confirmationTooltip', { count: selectedRec.confirmation_count })}
+                    label={t('drsPage.confirmationTooltip', { count: selectedRec.confirmation_count ?? 0 })}
                   />
                 </Box>
               )}

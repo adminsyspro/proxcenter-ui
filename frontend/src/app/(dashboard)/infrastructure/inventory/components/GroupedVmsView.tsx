@@ -35,7 +35,7 @@ type GroupedVmsViewProps = {
   }[]
   allVms: AllVmItem[]
   onVmClick?: (vm: VmRow) => void
-  onVmAction: (vm: VmRow, action: 'start' | 'shutdown' | 'stop' | 'pause' | 'console' | 'details') => void
+  onVmAction: (vm: VmRow, action: 'start' | 'resume' | 'shutdown' | 'stop' | 'pause' | 'suspend' | 'reboot' | 'console' | 'details' | 'clone') => void
   onMigrate?: (vm: VmRow) => void
   onLoadTrendsBatch: (vms: VmRow[]) => Promise<Record<string, TrendPoint[]>>
   onSelect?: (sel: InventorySelection) => void

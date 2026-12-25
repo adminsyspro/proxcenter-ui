@@ -843,7 +843,7 @@ return
         <Button onClick={onClose} disabled={migrating}>{t('hardware.cancel')}</Button>
         {(() => {
           const selectedNodeCompat = selectedNode ? getCpuCompatibility(selectedNode) : null
-          const isCpuIncompatible = selectedNodeCompat && !selectedNodeCompat.compatible
+          const isCpuIncompatible = selectedNodeCompat !== null && !selectedNodeCompat.compatible
 
           return (
             <Tooltip title={isCpuIncompatible ? t('hardware.cpuIncompatibleBlocked') : ''}>

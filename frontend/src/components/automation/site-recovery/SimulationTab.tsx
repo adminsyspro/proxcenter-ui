@@ -594,7 +594,7 @@ function VerdictBanner({ verdict, stats, cephVerdict, simNodesAfter, selectedHas
                   {/* cursor: Recharts defaults the hover band to a hardcoded
                       light grey, which reads as a white block on the dark theme. */}
                   <RTooltip
-                    formatter={(value: number) => [`${value}%`, 'RAM']}
+                    formatter={value => [`${value}%`, 'RAM']}
                     contentStyle={{ fontSize: 12, fontFamily: 'JetBrains Mono, monospace' }}
                     cursor={{ fill: theme.palette.action.hover }}
                   />

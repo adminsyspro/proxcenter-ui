@@ -1412,7 +1412,7 @@ export default function RollingUpdateWizard({
 
             {isAwaitingApproval(rollingUpdate) && (
               <Alert severity="info" icon={<PauseIcon />}>
-                {t('updates.approvalBanner', { node: rollingUpdate.pending_approval })}
+                {t('updates.approvalBanner', { node: rollingUpdate.pending_approval ?? '' })}
               </Alert>
             )}
             
@@ -1647,7 +1647,7 @@ export default function RollingUpdateWizard({
                     color="success"
                     startIcon={<CheckCircleIcon sx={{ fontSize: 18 }} />}
                   >
-                    {t('updates.approveNode', { node: rollingUpdate.pending_approval })}
+                    {t('updates.approveNode', { node: rollingUpdate.pending_approval ?? '' })}
                   </Button>
                 ) : (
                   <Button

@@ -469,7 +469,7 @@ export default function NetworkDashboard({ connectionIds, connectionNames, hosts
                 <Tooltip
                   contentStyle={{ background: theme.palette.background.paper, border: `1px solid ${alpha(theme.palette.divider, 0.8)}`, borderRadius: 8, fontSize: 12, color: theme.palette.text.primary }}
                   cursor={{ fill: alpha(theme.palette.primary.main, 0.06) }}
-                  formatter={(value: number) => [value, 'VMs']}
+                  formatter={value => [value, 'VMs']}
                 />
                 <Bar dataKey="vms" radius={[4, 4, 0, 0]}>
                   {chartData.map((_, index) => (

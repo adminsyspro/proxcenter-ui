@@ -34,16 +34,17 @@ interface FirewallRulesTableProps {
   dragOverRule: number | null
   availableGroups: SecurityGroup[]
   variant: TableVariant
-  onAddRuleOpen: () => void
-  onAddGroupOpen: () => void
-  onToggleRule: (rule: FirewallRule) => void
-  onEditRule: (rule: FirewallRule) => void
-  onDeleteRule: (pos: number) => void
-  onDragStart: (e: React.DragEvent, pos: number) => void
-  onDragEnd: (e: React.DragEvent) => void
-  onDragOver: (e: React.DragEvent, pos: number) => void
-  onDragLeave: () => void
-  onDrop: (e: React.DragEvent, toPos: number) => void
+  /** The rule callbacks are absent for a viewer who may not change the firewall. */
+  onAddRuleOpen?: () => void
+  onAddGroupOpen?: () => void
+  onToggleRule?: (rule: FirewallRule) => void
+  onEditRule?: (rule: FirewallRule) => void
+  onDeleteRule?: (pos: number) => void
+  onDragStart?: (e: React.DragEvent, pos: number) => void
+  onDragEnd?: (e: React.DragEvent) => void
+  onDragOver?: (e: React.DragEvent, pos: number) => void
+  onDragLeave?: () => void
+  onDrop?: (e: React.DragEvent, toPos: number) => void
   /** Extra buttons to render in the header next to Add Rule */
   headerExtra?: React.ReactNode
   /** Opens the firewall log narrowed to one rule (ui#1114); no icon when absent. */
@@ -85,7 +86,7 @@ export default function FirewallRulesTable({
         </Typography>
         <Box sx={{ display: 'flex', gap: variant === 'vm' ? 0.5 : 1, alignItems: 'center', flexShrink: 0 }}>
           {headerExtra}
-          <Button
+          {onAddGroupOpen && <Button
             size="small"
             variant="outlined"
             startIcon={<i className="ri-shield-check-line" />}
@@ -94,8 +95,8 @@ export default function FirewallRulesTable({
             sx={variant === 'vm' ? { fontSize: 11 } : undefined}
           >
             Security Group
-          </Button>
-          <Button
+          </Button>}
+          {onAddRuleOpen && <Button
             size="small"
             variant="contained"
             startIcon={<i className="ri-add-line" />}
@@ -103,7 +104,7 @@ export default function FirewallRulesTable({
             sx={variant === 'vm' ? { fontSize: 11 } : undefined}
           >
             {t('network.addRule')}
-          </Button>
+          </Button>}
         </Box>
       </Box>
 
@@ -160,15 +161,15 @@ export default function FirewallRulesTable({
                   <TableRow
                     key={rule.pos}
                     hover
-                    draggable
-                    onDragStart={(e) => onDragStart(e, rule.pos)}
+                    draggable={!!onDrop}
+                    onDragStart={(e) => onDragStart?.(e, rule.pos)}
                     onDragEnd={onDragEnd}
-                    onDragOver={(e) => onDragOver(e, rule.pos)}
+                    onDragOver={(e) => onDragOver?.(e, rule.pos)}
                     onDragLeave={onDragLeave}
-                    onDrop={(e) => onDrop(e, rule.pos)}
+                    onDrop={(e) => onDrop?.(e, rule.pos)}
                     sx={{
                       bgcolor: isGroup ? alpha(theme.palette.primary.main, 0.03) : 'transparent',
-                      cursor: 'grab',
+                      cursor: onDrop ? 'grab' : 'default',
                       opacity: isDragging ? 0.5 : 1,
                       borderTop: isDragOver ? `2px solid ${theme.palette.primary.main}` : undefined,
                       transition: 'border-top 0.1s ease',
@@ -181,8 +182,8 @@ export default function FirewallRulesTable({
                     }}
                   >
                     {/* Drag Handle */}
-                    <TableCell sx={{ p: 0.5, textAlign: 'center', cursor: 'grab' }}>
-                      <i className="ri-draggable" style={{ fontSize: 16, color: theme.palette.text.disabled }} />
+                    <TableCell sx={{ p: 0.5, textAlign: 'center' }}>
+                      {onDrop && <i className="ri-draggable" style={{ fontSize: 16, color: theme.palette.text.disabled }} />}
                     </TableCell>
 
                     {/* Position */}
@@ -195,8 +196,8 @@ export default function FirewallRulesTable({
                       <Switch
                         size="small"
                         checked={rule.enable !== 0}
-                        onChange={() => onToggleRule(rule)}
-                        disabled={saving}
+                        onChange={() => onToggleRule?.(rule)}
+                        disabled={saving || !onToggleRule}
                         color="success"
                       />
                     </TableCell>
@@ -327,16 +328,16 @@ export default function FirewallRulesTable({
                     <TableCell sx={{ p: 0.5 }}>
                       <Box sx={{ display: 'flex', gap: 0 }}>
                         {onShowRuleLogs && <RuleLogsButton rule={rule} onClick={() => onShowRuleLogs(rule)} />}
-                        <Tooltip title={t('common.edit')}>
+                        {onEditRule && <Tooltip title={t('common.edit')}>
                           <IconButton size="small" onClick={() => onEditRule(rule)}>
                             <i className="ri-edit-line" style={{ fontSize: 14 }} />
                           </IconButton>
-                        </Tooltip>
-                        <Tooltip title={t('common.delete')}>
+                        </Tooltip>}
+                        {onDeleteRule && <Tooltip title={t('common.delete')}>
                           <IconButton size="small" color="error" onClick={() => onDeleteRule(rule.pos)}>
                             <i className="ri-delete-bin-line" style={{ fontSize: 14 }} />
                           </IconButton>
-                        </Tooltip>
+                        </Tooltip>}
                       </Box>
                     </TableCell>
                   </TableRow>

@@ -293,7 +293,7 @@ describe('AcmeForm (rendered inside TlsTab)', () => {
   })
 
   it('picks up the order the server started, instead of showing idle for ever', async () => {
-    const state = { payload: acmePayload }
+    const state: { payload: unknown } = { payload: acmePayload }
     const { fetchMock } = mockTab(state)
 
     vi.stubGlobal('fetch', fetchMock)

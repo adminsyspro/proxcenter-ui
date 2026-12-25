@@ -162,7 +162,7 @@ export function runAirgap(sb: AirgapSandbox, args: string[], cwd: string, extraE
   const bundleScript = join(cwd, 'install-airgap.sh')
   const resolvedScript = script ?? (existsSync(bundleScript) ? bundleScript : SCRIPT)
   // /bin/bash on purpose: the missing-docker test hands in a PATH without bash.
-  const r = spawnSync('/bin/bash', [resolvedScript, ...args], { cwd, env: { ...sb.env, ...extraEnv }, encoding: 'utf8', timeout: 60_000 })
+  const r = spawnSync('/bin/bash', [resolvedScript, ...args], { cwd, env: { ...sb.env, ...extraEnv } as NodeJS.ProcessEnv, encoding: 'utf8', timeout: 60_000 })
   return { status: r.status, stdout: r.stdout, stderr: r.stderr }
 }
 

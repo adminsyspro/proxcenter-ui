@@ -238,3 +238,32 @@ describe('FirewallRulesTable — rendering and callbacks', () => {
     expect(screen.getByText('Unknown')).toBeInTheDocument()
   })
 })
+
+describe('FirewallRulesTable without the right to change the firewall', () => {
+  const readOnly = {
+    onAddRuleOpen: undefined, onAddGroupOpen: undefined, onToggleRule: undefined, onEditRule: undefined, onDeleteRule: undefined,
+    onDragStart: undefined, onDragEnd: undefined, onDragOver: undefined, onDragLeave: undefined, onDrop: undefined,
+  }
+
+  it('shows the rules without any control that writes', () => {
+    renderWithProviders(<FirewallRulesTable {...makeProps(readOnly)} />)
+
+    const { bodyRows } = rows()
+    expect(bodyRows).toHaveLength(RULES.length)
+    expect(screen.queryAllByRole('button')).toHaveLength(0)
+    for (const row of bodyRows) {
+      expect(row.getAttribute('draggable')).toBe('false')
+      expect((within(row).getByRole('switch') as HTMLInputElement).disabled).toBe(true)
+      fireEvent.dragStart(row)
+      fireEvent.dragOver(row)
+      fireEvent.drop(row)
+    }
+  })
+
+  it('keeps every control for a user who may change it', () => {
+    renderWithProviders(<FirewallRulesTable {...makeProps()} />)
+
+    expect(screen.getAllByRole('button')).toHaveLength(2 + 2 * RULES.length)
+    expect(rows().bodyRows[0].getAttribute('draggable')).toBe('true')
+  })
+})

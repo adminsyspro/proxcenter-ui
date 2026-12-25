@@ -125,7 +125,7 @@ describe("verifyDiskIntegrity", () => {
   type Exec = (connectionId: string, nodeIp: string, cmd: string, timeoutMs?: number) => Promise<{ success: boolean; output?: string; error?: string }>
 
   function run(exec: Exec, extra: Partial<Parameters<typeof verifyDiskIntegrity>[0]> = {}) {
-    const log = vi.fn(async () => {})
+    const log = vi.fn(async (_msg: string, _level?: string) => {})
     const p = verifyDiskIntegrity({
       connectionId: "c", nodeIp: "10.0.0.1", diskIndex: 0, diskLabel: "Disk 1", capacityBytes: 3 * GIB,
       source: src, target: dst, settings, log, exec: exec as any, ...extra,
@@ -138,7 +138,7 @@ describe("verifyDiskIntegrity", () => {
     const { p, log } = run(exec)
     const result = await p
     expect(result).toMatchObject({ checked: true, regions: 4, matched: 4, qemuImgCheck: "not-run" })
-    const msgs = log.mock.calls.map(c => c[0] as string)
+    const msgs = log.mock.calls.map(c => c[0])
     expect(msgs[0]).toContain("hashing 4 regions of 4 MiB: first, last and 2 spread (offsets 1024 MiB, 2048 MiB) on the source and on the target")
     expect(msgs[1]).toMatch(/Integrity check passed, Disk 1: 4\/4 sampled regions match \(16 MiB hashed/)
     expect(log.mock.calls[1][1]).toBe("success")
@@ -190,7 +190,7 @@ describe("verifyDiskIntegrity", () => {
     const { p, log } = run(exec, { source: null, checkImage: { path: "/out/disk-0", format: "qcow2" }, expectedVirtualSize: 3 * GIB })
     const result = await p
     expect(result).toMatchObject({ checked: true, regions: 0, qemuImgCheck: "leaks" })
-    const msgs = log.mock.calls.map(c => c[0] as string)
+    const msgs = log.mock.calls.map(c => c[0])
     expect(msgs[0]).toContain("rewritten by virt-v2v")
     expect(msgs[1]).toContain("2 leaked cluster(s)")
     expect(msgs[2]).toContain("virtual size 3072 MiB matches the source disk")
@@ -233,14 +233,14 @@ describe("verifyConvertedImage (virt-v2v block path)", () => {
     return { success: true, output: cmd.includes("/dev/rbd4") ? hashes(targetHashes) : hashes(["a", "b", "c", "d"]) }
   })
   const run = (e: any, sourceCapacityBytes?: number) => {
-    const log = vi.fn(async () => {})
+    const log = vi.fn(async (_msg: string, _level?: string) => {})
     return { p: verifyConvertedImage({ connectionId: "c", nodeIp: "10.0.0.1", diskIndex: 0, imagePath: "/var/tmp/v2v/disk-sda", devicePath: "/dev/rbd4", fallbackSizeBytes: GIB, sourceCapacityBytes, settings, log, exec: e }), log }
   }
 
   it("samples the converted raw image against the device and checks the size against the source", async () => {
     const { p, log } = run(exec("raw", 3 * GIB), 3 * GIB)
     await p
-    expect(log.mock.calls.map(c => c[0] as string).at(-1)).toContain("converted image size 3.00 GB matches the source disk")
+    expect(log.mock.calls.map(c => c[0]).at(-1)).toContain("converted image size 3.00 GB matches the source disk")
   })
 
   it("refuses a converted image whose size is not the source's", async () => {

@@ -76,6 +76,7 @@ import { flattenVdevs } from '@/lib/disks/zfsTree'
 import { summarizeScan } from '@/lib/disks/normalize'
 import SmartDetail from '@/components/hardware/SmartDetail'
 import { DETAIL_TABS_MIN_HEIGHT } from '../detailLayout'
+import type { SeriesPoint } from '../types'
 
 /**
  * Renders a Ceph config-style text verbatim (indentation preserved) with light
@@ -168,6 +169,10 @@ function CephNameCell({ icon, logoSrc, children }: Readonly<{ icon?: string; log
 
 /** One empty list: a new one each time would read as rows just loaded. */
 const NO_ROWS: VmRow[] = []
+
+/** Fields of the DNS and hosts edit dialogs (state held by useHardwareHandlers). */
+type DnsForm = { search: string; dns1: string; dns2: string; dns3: string }
+type HostsForm = { data: string; digest: string }
 
 export default function NodeTabs(props: any) {
   const t = useTranslations()
@@ -919,7 +924,7 @@ export default function NodeTabs(props: any) {
                         </ExpandableChart>
 
                         {/* Memory Available & ZFS ARC (nodes only) */}
-                        {selection?.type === 'node' && series.some(p => p.memAvailable != null || p.arcSize != null) && (
+                        {selection?.type === 'node' && series.some((p: SeriesPoint) => p.memAvailable != null || p.arcSize != null) && (
                           <ExpandableChart title="Memory Available / ZFS ARC" height={185}>
                             <ChartContainer>
                               <AreaChart data={series} margin={{ top: 2, right: 4, bottom: 0, left: 4 }} {...rrdDrag.chartProps}>
@@ -965,7 +970,7 @@ export default function NodeTabs(props: any) {
                         )}
 
                         {/* IO Wait (nodes only) */}
-                        {selection?.type === 'node' && series.some(p => p.iowait != null) && (
+                        {selection?.type === 'node' && series.some((p: SeriesPoint) => p.iowait != null) && (
                           <ExpandableChart title="IO Wait" height={185}>
                             <ChartContainer>
                               <AreaChart data={series} margin={{ top: 2, right: 4, bottom: 0, left: 4 }} {...rrdDrag.chartProps}>
@@ -1006,7 +1011,7 @@ export default function NodeTabs(props: any) {
                         )}
 
                         {/* PSI - Pressure Stall Information (nodes only, kernel 4.20+) */}
-                        {selection?.type === 'node' && series.some(p => p.psiCpuSome != null) && (
+                        {selection?.type === 'node' && series.some((p: SeriesPoint) => p.psiCpuSome != null) && (
                           <ExpandableChart title="Pressure Stall Information (PSI)" height={185}>
                             <ChartContainer>
                               <AreaChart data={series} margin={{ top: 2, right: 4, bottom: 0, left: 4 }} {...rrdDrag.chartProps}>
@@ -2266,7 +2271,7 @@ export default function NodeTabs(props: any) {
                                       overflow: 'auto'
                                     }}
                                   >
-                                    {nodeSyslogData.map((line, i) => {
+                                    {nodeSyslogData.map((line: string, i: number) => {
                                       // Coloration syntaxique basique
                                       const isError = /error|fail|crit/i.test(line)
                                       const isWarning = /warn/i.test(line)
@@ -2304,28 +2309,28 @@ export default function NodeTabs(props: any) {
                                 size="small"
                                 label="Search Domain"
                                 value={dnsFormData.search}
-                                onChange={(e) => setDnsFormData(prev => ({ ...prev, search: e.target.value }))}
+                                onChange={(e) => setDnsFormData((prev: DnsForm) => ({ ...prev, search: e.target.value }))}
                               />
                               <TextField
                                 fullWidth
                                 size="small"
                                 label="DNS Server 1"
                                 value={dnsFormData.dns1}
-                                onChange={(e) => setDnsFormData(prev => ({ ...prev, dns1: e.target.value }))}
+                                onChange={(e) => setDnsFormData((prev: DnsForm) => ({ ...prev, dns1: e.target.value }))}
                               />
                               <TextField
                                 fullWidth
                                 size="small"
                                 label="DNS Server 2"
                                 value={dnsFormData.dns2}
-                                onChange={(e) => setDnsFormData(prev => ({ ...prev, dns2: e.target.value }))}
+                                onChange={(e) => setDnsFormData((prev: DnsForm) => ({ ...prev, dns2: e.target.value }))}
                               />
                               <TextField
                                 fullWidth
                                 size="small"
                                 label="DNS Server 3"
                                 value={dnsFormData.dns3}
-                                onChange={(e) => setDnsFormData(prev => ({ ...prev, dns3: e.target.value }))}
+                                onChange={(e) => setDnsFormData((prev: DnsForm) => ({ ...prev, dns3: e.target.value }))}
                               />
                             </Stack>
                           </DialogContent>
@@ -2369,7 +2374,7 @@ export default function NodeTabs(props: any) {
                               multiline
                               rows={15}
                               value={hostsFormData.data}
-                              onChange={(e) => setHostsFormData(prev => ({ ...prev, data: e.target.value }))}
+                              onChange={(e) => setHostsFormData((prev: HostsForm) => ({ ...prev, data: e.target.value }))}
                               sx={{ mt: 1, '& textarea': { fontFamily: 'monospace', fontSize: 12 } }}
                             />
                           </DialogContent>

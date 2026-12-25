@@ -104,11 +104,12 @@ import { checkNfcReachability } from "./nfc-reachability"
 import { startVddkReader } from "./vddk-reader"
 import { applyExtentsWithProgress } from "./apply"
 import { attachDisksAndBoot, verifyWarmDiskIntegrity } from "./finish"
-import { soapLogin, parseVmConfig, soapCreateSnapshot, soapGetGuestStaticIpv4, type EsxiVmConfig } from "@/lib/vmware/soap"
+import { soapLogin, parseVmConfig, soapCreateSnapshot, soapGetGuestStaticIpv4, type ParsedEsxiVmConfig } from "@/lib/vmware/soap"
 import { cbtEligibility, queryAllChangedAreas, soapGetSnapshotChangeIds } from "@/lib/vmware/cbt"
 import { cleanShutdownAndConfirm } from "./power-off"
 import { ZERO_MODE_OFFLOAD_MARKER } from "./target-provision"
 import type { WarmMigrationConfig } from "./types"
+import type { NodeSshEndpoint } from "@/lib/ssh/node-endpoint-core"
 import { holdBetweenPasses } from "./hold-slot"
 import { runWarmMigration } from "./warm-pipeline"
 import { runMigrationTest } from "./migration-test"
@@ -118,7 +119,7 @@ import { openCopyRateGovernor } from "./copy-rate-governor"
 
 const GiB = 1024 ** 3
 const MiB = 1024 * 1024
-const NODE = "10.0.0.5"
+const NODE: NodeSshEndpoint = { host: "10.0.0.5", port: 22, source: "proxmox" }
 const ZERO_SCRIPT_PREFIX = "sz=$(blockdev --getsize64"
 /** Three SCSI disks of a Linux guest; the second one is the candidate for exclusion. */
 const DISKS = [
@@ -127,7 +128,7 @@ const DISKS = [
   { label: "Hard disk 3", fileName: "[ds1] web01/web01_2.vmdk", capacityBytes: 20 * GiB, deviceKey: 2002 },
 ]
 
-function makeVmConfig(): EsxiVmConfig {
+function makeVmConfig(): ParsedEsxiVmConfig {
   return {
     name: "web01", guestOS: "Debian GNU/Linux 12 (64-bit)", guestId: "debian12_64Guest",
     numCPU: 2, numCoresPerSocket: 2, sockets: 1, memoryMB: 4096, firmware: "bios", uuid: "4221aa55-0001",

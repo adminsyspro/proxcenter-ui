@@ -20,6 +20,7 @@
  * wrote ourselves. Row disappearance is likewise a database fact.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Prisma } from '@prisma/client'
 
 import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
 import { seedDefaultTenant } from '@/__tests__/setup/apiTokens'
@@ -59,7 +60,7 @@ async function seedToken(opts: {
       tokenPrefix: `pxc_${opts.id}`,
       tokenHash: `${HASH}-${opts.id}`,
       scopes: opts.scopes ?? ['vms:read'],
-      connectionIds: null,
+      connectionIds: Prisma.DbNull,
       createdByUserId: opts.createdByUserId,
       createdAt: opts.createdAt ?? new Date('2026-01-01T00:00:00.000Z'),
       revokedAt: opts.revokedAt ?? null,

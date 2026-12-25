@@ -19,8 +19,10 @@
  *
  * Safety against the inventory cache: a failed /cluster/resources reads as a
  * cluster without guests, so nothing is judged on a map that lacks the pool's
- * template, a missing VM must be missing on two passes, and a VM is destroyed
- * only when the guest under that VMID still carries the desktop's name.
+ * template, and a missing VM must be missing on two passes. A VMID given to
+ * another VM keeps its old name in the cache for minutes, so the cache only
+ * schedules: right before anything is done to a VM, Proxmox itself must say that
+ * it still carries the desktop's name. Without its answer nothing is done.
  *
  * One process runs it, the holder of the `vdi-reconciler` lease (HA replicas,
  * several dev servers), renewed before every PVE write. Timer discipline as in
@@ -34,7 +36,7 @@ import { prisma } from "@/lib/db/prisma"
 import type { AddressResult } from "./desktopAddress"
 import { isRetryablePveError, runCapped } from "./pveQueue"
 import { bootStep, freeOrBoot, isPrepError, offersRdp, prepBlock, readPrepSteps, schedulePrepSteps, WINDOWS_NAME, type PrepMemory } from "./rdpSteps"
-import { holdLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
+import { cachedNode, holdLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
 import { endSessionRow } from "./sessionState"
 import { loadBuilds, runBuildSteps, type BuildMemory, type TemplateBuildDeps, type VmOwner } from "./templateBuild"
 import type { configureRdp, WindowsIdentity, WindowsState } from "./windowsGuest"
@@ -97,8 +99,8 @@ export interface VdiReconcilerDeps {
   cloneDesktop: (pool: VdiPool, vmid: number, name: string) => Promise<void>
   /** Stop then destroy the desktop VM on `node`, resolved once gone (a VM already gone is fine). */
   destroyDesktop: (owner: VmOwner, desktop: DesktopVm) => Promise<void>
-  /** One authoritative read of a VMID on the cluster: null only when no such VM, throws on any other error. */
-  guestOnPve: (pool: VdiPool, vmid: number) => Promise<{ node: string; name: string } | null>
+  /** The VM under a VMID, asked to Proxmox itself, first on `node` when given: null only when no such VM, throws on any other error. */
+  guestOnPve: (pool: VdiPool, vmid: number, node?: string) => Promise<{ node: string; name: string } | null>
   /** Power the VM on, resolved once the PVE task ended (one already running is fine); never waits for the guest. */
   startDesktop: (owner: VmOwner, desktop: DesktopVm) => Promise<void>
   /** Ask for a clean shutdown, forced after 120 s, without waiting for it. */
@@ -114,7 +116,7 @@ export interface VdiReconcilerDeps {
   readIdentity: (pool: VdiPool, desktop: DesktopVm) => Promise<WindowsIdentity>
   /** One look at the address of the desktop, inside the networks of the pool. */
   desktopAddress: (pool: VdiPool, desktop: DesktopVm) => Promise<AddressResult>
-  /** What only a template build asks for. */
+  /** What only a template build asks for, but for `provisioning`. */
   builds: TemplateBuildDeps
   audit: (entry: AuditLogEntry) => Promise<unknown>
   now: () => Date
@@ -213,21 +215,15 @@ async function judgeLive(pass: Pass, d: VdiDesktop, guests: Guests) {
 
 function scheduleDestroys(pass: Pass, pool: PoolRow, guests: Guests) {
   for (const d of pool.desktops.filter(x => x.state === "deleting")) {
-    // Never by VMID alone: the number may belong to another VM by now.
-    const cached = isOurs(d, guests) ? guests.get(d.vmid)! : null
-    // The cache may predate the clone (a release right after it): what is not
-    // there is asked to Proxmox itself before the row is forgotten.
-    let guest: { node: string } | null = cached
+    let guest: { node: string } | null = null
     schedule(pass, {
       pool,
-      node: cached?.node ?? d.node,
+      node: cachedNode(d, guests) ?? d.node,
       run: async () => {
+        // Never by VMID alone, nor on the word of the cache: the number may belong to another VM by now.
+        const live = await pass.deps.guestOnPve(pool, d.vmid, cachedNode(d, guests))
+        guest = live?.name === d.name ? live : null
         await holdLease(pass)
-        if (!guest) {
-          const live = await pass.deps.guestOnPve(pool, d.vmid)
-          if (live && live.name === d.name) guest = { node: live.node }
-          if (guest) await holdLease(pass)
-        }
         if (guest) await pass.deps.destroyDesktop(pool, { vmid: d.vmid, node: guest.node, name: d.name })
       },
       done: async r => {
@@ -441,8 +437,8 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
 
   for (const pool of pools) {
     const guests = guestsOf(pool)
-    // Destroying is safe on any real map: only a VM that still carries the
-    // desktop's name is destroyed, anything else just loses its row.
+    // Destroying is safe on any real map: only a VM that Proxmox says still
+    // carries the desktop's name is destroyed, anything else just loses its row.
     if (guests && guests.size > 0) scheduleDestroys(pass, pool, guests)
     await schedulePrepSteps(pass, pool, guests)
     // A template or a network unfit for RDP would fill the pool with desktops in error.

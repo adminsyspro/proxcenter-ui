@@ -57,7 +57,7 @@ function fakes(over: Partial<Deps> = {}) {
     }),
     desktopAddress: vi.fn(async (_p, d) => ({ address: `10.42.0.${d.vmid - 28600}` })),
     // Not one build in these tests: templateBuild.db.test.ts has them.
-    builds: {} as Deps['builds'],
+    builds: { provisioning: vi.fn(() => false) } as unknown as Deps['builds'],
     audit: vi.fn(async () => 'a'),
     now: () => NOW,
     queue: { retries: 0, backoffMs: [0] },
@@ -480,7 +480,7 @@ describe('runVdiPass', () => {
     it('destroys a VM Proxmox has but the cache does not, on its own node', async () => {
       const { deps } = await setup({ node: vm.node, name: vm.name })
       await runVdiPass(deps)
-      expect(deps.guestOnPve).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }), 28601)
+      expect(deps.guestOnPve).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }), 28601, undefined)
       expect(deps.destroyDesktop).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ vmid: 28601, node: 'pve2' }))
       expect(await prisma().count()).toBe(0)
       audited(deps, false)
@@ -509,12 +509,34 @@ describe('runVdiPass', () => {
       expect(await prisma().count()).toBe(1)
     })
 
-    it('does not ask Proxmox when the cache already lists the desktop', async () => {
-      const { deps, guests } = await setup(null)
+    it('asks Proxmox even when the cache lists the desktop, and follows it to its node', async () => {
+      const { deps, guests } = await setup({ node: 'pve3', name: vm.name })
       guests.set(28601, vm)
       await runVdiPass(deps)
-      expect(deps.guestOnPve).not.toHaveBeenCalled()
+      expect(deps.guestOnPve).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }), 28601, 'pve2')
+      expect(deps.destroyDesktop).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({ vmid: 28601, node: 'pve3' }))
+    })
+
+    // The administrator removed the VM of the desktop, then gave its VMID to another one: the cache keeps the old name for minutes.
+    it('never destroys the VM that took the VMID while the cache still has the old name, and forgets the row', async () => {
+      const { deps, guests } = await setup({ node: 'pve2', name: 'prod-db' })
+      guests.set(28601, vm)
+      await runVdiPass(deps)
+      expect(deps.destroyDesktop).not.toHaveBeenCalled()
+      expect(await prisma().count()).toBe(0)
+      audited(deps, true)
+    })
+
+    it('destroys nothing on the word of the cache alone: without an answer of Proxmox, the next pass tries again', async () => {
+      const { deps, guests } = await setup(new Error('connect ECONNREFUSED'))
+      guests.set(28601, vm)
+      await runVdiPass(deps)
+      expect(deps.destroyDesktop).not.toHaveBeenCalled()
+      expect((await prisma().findFirst())?.state).toBe('deleting')
+      deps.guestOnPve = vi.fn(async () => ({ node: 'pve2', name: vm.name }))
+      await runVdiPass(deps)
       expect(deps.destroyDesktop).toHaveBeenCalledTimes(1)
+      expect(await prisma().count()).toBe(0)
     })
   })
 })
@@ -742,6 +764,22 @@ describe('a Windows desktop prepared for RDP before its first user', () => {
   })
 
   describe('boot', () => {
+    it('waits for the work a clone still does on the config of its VM, and leaves its slot to another', async () => {
+      await rdpPool({ maxConcurrentPerNode: 1 })
+      const f = setup()
+      const busy = new Set([28601])
+      f.deps.builds.provisioning = vi.fn((connectionId: string, vmid: number) => connectionId === 'c1' && busy.has(vmid))
+      await inStep(f, 'd1', 28601, 'boot')
+      await inStep(f, 'd2', 28602, 'boot')
+      await runVdiPass(f.deps)
+      expect(await states()).toEqual({ d1: 'boot', d2: 'configure' })
+      expect(f.deps.startDesktop).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({ vmid: 28602 }))
+      busy.clear()
+      await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { maxConcurrentPerNode: 2 } })
+      await passAt(f, MIN)
+      expect((await row('d1'))?.prepStep).toBe('configure')
+    })
+
     it('starts at most maxConcurrentPerNode desktops at once per node; the running prepared ones do not count', async () => {
       await rdpPool({ maxConcurrentPerNode: 2, minSize: 7, maxSize: 7 })
       const f = setup({ windowsState: pending() })
@@ -1564,7 +1602,7 @@ describe('a Windows desktop prepared for RDP before its first user', () => {
 
     describe('is on Proxmox, but never in the inventory', () => {
       const unlisted = async (step: string, extra: Record<string, unknown>) => {
-        const f = setup({ desktopStopped: vi.fn(async () => true), guestOnPve: vi.fn(async () => ({ node: 'pve1', name: 'vdi-sales-1' })) })
+        const f = setup({ desktopStopped: vi.fn(async () => true), guestOnPve: vi.fn(async (_p, vmid: number) => ({ node: 'pve1', name: `vdi-sales-${vmid - 28600}` })) })
         await inStep(f, 'd1', 28601, step, extra, 'stopped')
         const guest = f.guests.get(28601)!
         f.guests.delete(28601)
@@ -1622,9 +1660,81 @@ describe('a Windows desktop prepared for RDP before its first user', () => {
       })
     })
 
+    describe('changed hands, and the inventory still has the old name', () => {
+      const foreign = async () => ({ node: 'pve1', name: 'prod-db' })
+      const touching = (f: Fakes) => [f.deps.startDesktop, f.deps.windowsState, f.deps.configureRdp, f.deps.readIdentity, f.deps.desktopAddress, f.deps.shutdownDesktop, f.deps.stopDesktop, f.deps.desktopStopped, f.deps.destroyDesktop]
+
+      it.each(cases)('is never touched in %s, ends in %s', async (step, code, extra) => {
+        await rdpPool()
+        const f = setup({ guestOnPve: vi.fn(foreign) })
+        await inStep(f, 'd1', 28601, step, extra)
+        await runVdiPass(f.deps); await upTo(f, 15 * MIN)
+        expect(await row('d1')).toMatchObject({ state: 'error', error: code, prepStep: null })
+        for (const call of touching(f)) expect(call).not.toHaveBeenCalled()
+      })
+
+      it('during the questions: it is neither configured nor stopped', async () => {
+        await rdpPool({ maxConcurrentPerNode: 4 })
+        const f = setup()
+        const { windowsState } = f.deps
+        const { guestOnPve } = f.deps
+        const taken = new Set<number>()
+        f.deps.guestOnPve = vi.fn(async (...a: Parameters<typeof guestOnPve>) => (taken.has(a[1]) ? foreign() : guestOnPve(...a)))
+        f.deps.windowsState = vi.fn(async (p, d) => { taken.add(d.vmid); return d.vmid === 28602 ? { status: 'not_windows' as const } : windowsState(p, d) })
+        await inStep(f, 'd1', 28601, 'configure')
+        await inStep(f, 'd2', 28602, 'configure')
+        await runVdiPass(f.deps)
+        expect(f.deps.configureRdp).not.toHaveBeenCalled()
+        expect(f.deps.stopDesktop).not.toHaveBeenCalled()
+        expect(await states()).toEqual({ d1: 'configure', d2: 'rdp_not_windows' })
+      })
+
+      it.each([
+        ['start', 'boot', {}, 'configure'], ['shutdown', 'verify', CERT, 'stop'],
+      ])('without an answer of Proxmox there is no %s, and the next pass tries again', async (_what, step, extra, next) => {
+        await rdpPool()
+        const f = setup()
+        const { guestOnPve } = f.deps
+        f.deps.guestOnPve = down()
+        await inStep(f, 'd1', 28601, step, extra)
+        await runVdiPass(f.deps)
+        for (const call of touching(f)) expect(call).not.toHaveBeenCalled()
+        expect(await row('d1')).toMatchObject({ state: 'provisioning', prepStep: step, attempts: 0 })
+        f.deps.guestOnPve = guestOnPve
+        await passAt(f, 30_000)
+        expect((await row('d1'))?.prepStep).toBe(next)
+      })
+
+      it('nor a stop: the failure is found again, and the VM stopped, once Proxmox answers', async () => {
+        await rdpPool()
+        const f = setup()
+        const { guestOnPve } = f.deps
+        const silent = down()
+        f.deps.guestOnPve = guestOnPve
+        f.deps.windowsState = vi.fn(async () => { f.deps.guestOnPve = silent; return { status: 'not_windows' as const } })
+        await inStep(f, 'd1', 28601, 'configure')
+        await runVdiPass(f.deps)
+        expect(f.deps.stopDesktop).not.toHaveBeenCalled()
+        expect(await row('d1')).toMatchObject({ state: 'provisioning', prepStep: 'configure', error: null })
+        f.deps.guestOnPve = guestOnPve
+        f.deps.windowsState = vi.fn(async () => ({ status: 'not_windows' as const }))
+        await passAt(f, 30_000)
+        expect(f.deps.stopDesktop).toHaveBeenCalledTimes(1)
+        expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_not_windows' })
+      })
+
+      it('is started where Proxmox has it, not where the inventory had it', async () => {
+        await rdpPool()
+        const f = setup({ guestOnPve: vi.fn(async () => ({ node: 'pve2', name: 'vdi-sales-1' })) })
+        await inStep(f, 'd1', 28601, 'boot')
+        await runVdiPass(f.deps)
+        expect(f.deps.startDesktop).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({ vmid: 28601, node: 'pve2' }))
+      })
+    })
+
     it('has become another one since it stopped: the desktop is missing, not ready', async () => {
       await rdpPool()
-      const f = setup({ guestOnPve: vi.fn(async () => ({ node: 'pve1', name: 'prod-db' })) })
+      const f = setup()
       await inStep(f, 'd1', 28601, 'stop', CERT, 'stopped')
       f.deps.desktopStopped = vi.fn(async () => { f.guests.get(28601)!.name = 'prod-db'; return true })
       await runVdiPass(f.deps)

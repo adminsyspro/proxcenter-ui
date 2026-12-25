@@ -15,6 +15,7 @@ import { forgetCachedGuest, setCachedGuestStatus } from "@/lib/cache/inventoryCa
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { cloneGuestCore } from "@/lib/guests/cloneCore"
 import { pveFetch } from "@/lib/proxmox/client"
+import { isVmConfigNotFoundError } from "@/lib/proxmox/locateVm"
 import { waitForTask, waitForTaskStopped } from "@/lib/proxmox/tasks"
 import { releaseLease, tryAcquireLease } from "@/lib/scheduler/lease"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"
@@ -146,13 +147,23 @@ async function cloneIsOurs(conn: any, pool: VdiPool, vmid: number, name: string)
   return config?.name === name
 }
 
-async function destroyDesktop(pool: VmOwner, desktop: { vmid: number; node: string }): Promise<void> {
+/** The name of the VM under a VMID of a node, from its own config: the list of the cluster has the old one for some seconds. */
+async function nameOnNode(conn: Parameters<typeof pveFetch>[0], node: string, vmid: number): Promise<string> {
+  const current = await pveFetch<{ name?: string } | null>(conn, `/nodes/${encodeURIComponent(node)}/qemu/${vmid}/status/current`)
+  if (typeof current?.name !== "string") throw new Error("vm_status_unreadable")
+  return current.name
+}
+
+/** The caller has just made sure that the VM is the desktop's. */
+async function destroyDesktop(pool: VmOwner, desktop: DesktopVm): Promise<void> {
   await runWithBackgroundTenant(pool.tenantId, async () => {
     const conn = await getConnectionById(pool.connectionId)
     const base = `/nodes/${encodeURIComponent(desktop.node)}/qemu/${desktop.vmid}`
     try {
       const stop = await pveFetch<string>(conn, `${base}/status/stop`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "" })
       if (stop) await waitForTask(conn, desktop.node, String(stop), { timeoutMs: DESTROY_WAIT_MS })
+      // The stop may have been waited for: whose VM it is, asked again.
+      if ((await nameOnNode(conn, desktop.node, desktop.vmid)) !== desktop.name) return
       // PVE reads the parameters of a DELETE from the URL only.
       const del = await pveFetch<string>(conn, `${base}?purge=1&destroy-unreferenced-disks=1`, { method: "DELETE" })
       if (del) await waitForTask(conn, desktop.node, String(del), { timeoutMs: DESTROY_WAIT_MS })
@@ -232,15 +243,22 @@ function askGuest<T>(pool: VmOwner, desktop: DesktopVm, call: (target: Parameter
   return onDesktop(pool, desktop, conn => call({ conn, node: desktop.node, vmid: desktop.vmid }, AbortSignal.timeout(AGENT_CALL_LIMIT_MS)))
 }
 
-/** Ask the cluster itself (not the inventory cache) for one VMID. */
-async function guestOnPve(pool: VdiPool, vmid: number): Promise<{ node: string; name: string } | null> {
+/** Ask Proxmox itself (not the inventory cache) for one VMID: the node it is expected on, else the cluster. */
+async function guestOnPve(pool: VdiPool, vmid: number, node?: string): Promise<{ node: string; name: string } | null> {
   return runWithBackgroundTenant(pool.tenantId, async () => {
     const conn = await getConnectionById(pool.connectionId)
-    const list = await pveFetch<Array<{ vmid?: number | string; node?: string; name?: string; type?: string }>>(conn, "/cluster/resources?type=vm")
+    if (node) {
+      try {
+        return { node, name: await nameOnNode(conn, node, vmid) }
+      } catch (e) {
+        if (!isVmConfigNotFoundError(e)) throw e
+      }
+    }
+    const list = await pveFetch<Array<{ vmid?: number | string; node?: string; type?: string }>>(conn, "/cluster/resources?type=vm")
     // Anything but a list is not an answer: never read it as "no such VM".
     if (!Array.isArray(list)) throw new Error("cluster_resources_unreadable")
     const found = list.find(r => Number(r.vmid) === vmid && r.type === "qemu")
-    return found?.node ? { node: found.node, name: found.name ?? "" } : null
+    return found?.node ? { node: found.node, name: await nameOnNode(conn, found.node, vmid) } : null
   })
 }
 

@@ -133,7 +133,7 @@ export class FakePve {
     const locked = () => { if (vm.config.lock) throw refuse(500, `VM is locked (${vm.config.lock})`) }
     switch (what) {
       case 'GET /config': return { ...vm.config, digest: this.rev(vm.vmid) }
-      case 'GET /status/current': return { status: vm.status, vmid: vm.vmid }
+      case 'GET /status/current': return { status: vm.status, vmid: vm.vmid, name: vm.config.name ?? `VM ${vm.vmid}` }
       case 'PUT /config': {
         locked()
         const { digest, delete: gone, ...set } = params

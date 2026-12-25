@@ -41,8 +41,10 @@ export interface Pass {
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export const safeAudit = (pass: Pass, entry: AuditLogEntry) => pass.deps.audit(entry).catch(() => undefined)
 
-/** Is the guest under the desktop's VMID still that desktop? */
+/** Is the guest under the desktop's VMID still that desktop, for the inventory cache? To schedule and to judge, never a proof for a write. */
 export const isOurs = (d: Pick<VdiDesktop, "vmid" | "name">, guests: Guests) => guests.get(d.vmid)?.name === d.name
+/** The node the cache has the desktop's VM on, undefined when it does not show it. */
+export const cachedNode = (d: Pick<VdiDesktop, "vmid" | "name">, guests: Guests) => (isOurs(d, guests) ? guests.get(d.vmid)!.node : undefined)
 
 export function schedule(pass: Pass, job: Job): boolean {
   const n = pass.perNode.get(job.node) ?? 0

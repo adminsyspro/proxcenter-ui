@@ -118,12 +118,21 @@ describe('cloneDesktop', () => {
 
 describe('destroyDesktop', () => {
   it('stops then destroys with its parameters in the URL', async () => {
-    m.pveFetch.mockResolvedValueOnce('UPID:stop').mockResolvedValueOnce('UPID:del')
+    m.pveFetch.mockResolvedValueOnce('UPID:stop').mockResolvedValueOnce({ name: 'x', status: 'stopped' }).mockResolvedValueOnce('UPID:del')
     await defaultVdiDeps('h').destroyDesktop(pool, { vmid: 28610, node: 'pve1', name: 'x' })
-    expect(m.pveFetch.mock.calls[0][1]).toBe('/nodes/pve1/qemu/28610/status/stop')
-    expect(m.pveFetch.mock.calls[1][1]).toBe('/nodes/pve1/qemu/28610?purge=1&destroy-unreferenced-disks=1')
-    expect(m.pveFetch.mock.calls[1][2]).toEqual({ method: 'DELETE' })
+    expect(m.pveFetch.mock.calls.map(c => c[1])).toEqual([
+      '/nodes/pve1/qemu/28610/status/stop', '/nodes/pve1/qemu/28610/status/current', '/nodes/pve1/qemu/28610?purge=1&destroy-unreferenced-disks=1',
+    ])
+    expect(m.pveFetch.mock.calls[2][2]).toEqual({ method: 'DELETE' })
     expect(m.forgetCachedGuest).toHaveBeenCalledWith('c1', 'qemu', 28610)
+  })
+
+  it('deletes nothing that took the VMID while the stop was waited for, nor without an answer', async () => {
+    m.pveFetch.mockResolvedValueOnce('UPID:stop').mockResolvedValueOnce({ name: 'prod-db', status: 'stopped' })
+    await expect(defaultVdiDeps('h').destroyDesktop(pool, { vmid: 28610, node: 'pve1', name: 'x' })).resolves.toBeUndefined()
+    m.pveFetch.mockResolvedValueOnce('UPID:stop').mockResolvedValueOnce(null)
+    await expect(defaultVdiDeps('h').destroyDesktop(pool, { vmid: 28610, node: 'pve1', name: 'x' })).rejects.toThrow('vm_status_unreadable')
+    expect(m.pveFetch.mock.calls.filter(c => c[2]?.method === 'DELETE')).toEqual([])
   })
 
   it('accepts a VM that is already gone', async () => {
@@ -231,16 +240,42 @@ describe('the steps that prepare a desktop for RDP', () => {
 describe('guestOnPve', () => {
   const rows = [{ vmid: 28610, node: 'pve2', name: 'vdi-1', type: 'qemu' }, { vmid: 28611, node: 'pve1', name: 'ct', type: 'lxc' }]
 
-  it('reads the cluster, not the cache, and returns the node and name', async () => {
-    m.pveFetch.mockResolvedValue(rows)
-    await expect(defaultVdiDeps('h').guestOnPve(pool, 28610)).resolves.toEqual({ node: 'pve2', name: 'vdi-1' })
-    expect(m.pveFetch.mock.calls[0][1]).toBe('/cluster/resources?type=vm')
+  /** The cluster list, whose names Proxmox refreshes every few seconds only, and the VMs where they really are. */
+  const cluster = (vms: Record<string, string>) => m.pveFetch.mockImplementation(async (_c, path: string) => {
+    if (path === '/cluster/resources?type=vm') return rows
+    const name = vms[path]
+    if (!name) throw new Error(`PVE 500 ${path}: Configuration file 'nodes/x/qemu-server/28610.conf' does not exist`)
+    return { name, status: 'stopped' }
+  })
+  const asked = () => m.pveFetch.mock.calls.map(c => c[1])
+
+  it('takes the node from the cluster and the name from the VM itself', async () => {
+    cluster({ '/nodes/pve2/qemu/28610/status/current': 'prod-db' })
+    await expect(defaultVdiDeps('h').guestOnPve(pool, 28610)).resolves.toEqual({ node: 'pve2', name: 'prod-db' })
+  })
+
+  it('asks the node it is told first, and the cluster only when the VM is not there', async () => {
+    cluster({ '/nodes/pve2/qemu/28610/status/current': 'vdi-1' })
+    await expect(defaultVdiDeps('h').guestOnPve(pool, 28610, 'pve2')).resolves.toEqual({ node: 'pve2', name: 'vdi-1' })
+    expect(asked()).toEqual(['/nodes/pve2/qemu/28610/status/current'])
+    await expect(defaultVdiDeps('h').guestOnPve(pool, 28610, 'pve1')).resolves.toEqual({ node: 'pve2', name: 'vdi-1' })
+    expect(asked().slice(1)).toEqual(['/nodes/pve1/qemu/28610/status/current', '/cluster/resources?type=vm', '/nodes/pve2/qemu/28610/status/current'])
   })
 
   it('answers null for a VMID that is not a qemu VM of the cluster', async () => {
-    m.pveFetch.mockResolvedValue(rows)
+    cluster({})
     await expect(defaultVdiDeps('h').guestOnPve(pool, 28611)).resolves.toBeNull()
+    await expect(defaultVdiDeps('h').guestOnPve(pool, 28611, 'pve1')).resolves.toBeNull()
     await expect(defaultVdiDeps('h').guestOnPve(pool, 99999)).resolves.toBeNull()
+  })
+
+  it('throws when the VM does not say its name, or its node does not answer', async () => {
+    for (const odd of [null, {}, '']) {
+      m.pveFetch.mockResolvedValue(odd)
+      await expect(defaultVdiDeps('h').guestOnPve(pool, 28610, 'pve2')).rejects.toThrow('vm_status_unreadable')
+    }
+    m.pveFetch.mockRejectedValue(new Error('PVE 595 /nodes/pve2: no route to host'))
+    await expect(defaultVdiDeps('h').guestOnPve(pool, 28610, 'pve2')).rejects.toThrow('595')
   })
 
   it('throws on an answer that is not a list instead of reading it as no such VM', async () => {

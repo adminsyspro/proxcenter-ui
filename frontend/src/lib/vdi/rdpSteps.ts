@@ -46,7 +46,7 @@ import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
 
 import { prisma } from "@/lib/db/prisma"
 
-import { holdLease, holdsLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
+import { cachedNode, holdLease, holdsLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
 import { ANSWER_CUT_MS, askOnce, mayEnd, noteLook, stepMemory, sweepSteps, type StepMemory } from "./stepLooks"
 import { AGENT_SILENT, type WindowsIdentity } from "./windowsGuest"
 
@@ -160,7 +160,7 @@ export function prepBlock(pass: Pass, pool: PoolRow): string | null {
 }
 
 const steps = (pool: PoolRow) => pool.desktops.filter(d => d.state === "provisioning" && d.prepStep).sort((a, b) => a.vmid - b.vmid)
-const nodeOf = (d: VdiDesktop, guests: Guests) => (isOurs(d, guests) ? guests.get(d.vmid)!.node : d.node)
+const nodeOf = (d: VdiDesktop, guests: Guests) => cachedNode(d, guests) ?? d.node
 
 function countByNode(desktops: VdiDesktop[], guests: Guests): Map<string, number> {
   const count = new Map<string, number>()
@@ -183,12 +183,12 @@ class NotAsked extends Error {}
 
 /**
  * The desktop where its VM is now, or null when it has none: gone, or the
- * VMID belongs to another VM. The inventory cache may predate the clone:
- * what is not there is asked to Proxmox itself. Throws when it does not answer.
+ * VMID belongs to another VM. Asked to Proxmox itself, for a question to its
+ * agent as for a write: the inventory cache may predate the clone, and shows the
+ * old name of a VMID that changed hands. Throws when Proxmox does not answer.
  */
 async function located(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): Promise<VdiDesktop | null> {
-  if (isOurs(d, guests)) return { ...d, node: guests.get(d.vmid)!.node }
-  const live = await pass.deps.guestOnPve(pool, d.vmid).catch(e => { throw new NotAsked(message(e)) })
+  const live = await pass.deps.guestOnPve(pool, d.vmid, cachedNode(d, guests)).catch(e => { throw new NotAsked(message(e)) })
   return live?.name === d.name ? { ...d, node: live.node } : null
 }
 
@@ -198,10 +198,9 @@ async function located(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests)
  * touch any more. A VM that is not there is a NoSuchVm.
  */
 async function locatedForWrite(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): Promise<VdiDesktop | null> {
-  await holdLease(pass)
   const vm = await located(pass, pool, d, guests)
+  await holdLease(pass)
   if (!vm) throw new NoSuchVm("no such VM")
-  if (!isOurs(d, guests)) await holdLease(pass)
   const still = await prisma.vdiDesktop.count({ where: { id: d.id, state: "provisioning", prepStep: d.prepStep } })
   return still === 1 ? vm : null
 }
@@ -462,7 +461,11 @@ async function stopAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Gu
   else await advance(d, bootStep(pass.deps.now()))
 }
 
-/** Force the VM off, once, then mark the desktop. Not scheduled, or the lease lost: the next pass finds the same failure. */
+/**
+ * Force the VM off, once, then mark the desktop. Not scheduled, the lease lost, or
+ * Proxmox silent about whose VM it is: the next pass finds the same failure. That
+ * silence ends too, on the hard limit of the step: the desktop could not be deleted.
+ */
 function fail(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, code: string, details: Record<string, unknown> = {}) {
   const step = d.prepStep
   pass.prepFailed.set(d.id, code)
@@ -476,6 +479,7 @@ function fail(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, code: st
     done: async r => {
       if (r.status === "rejected") {
         if (r.reason instanceof LeaseLost) return
+        if (r.reason instanceof NotAsked && sinceStep(pass, d) < STEP_HARD_LIMIT_MS) return
         if (!(r.reason instanceof NoSuchVm)) console.error(`[vdi-reconciler] stop of desktop ${d.id} after ${code} failed:`, message(r.reason))
       }
       if (!(await advance(d, { state: "error", error: code, prepStep: null, prepStepAt: null }))) return
@@ -505,7 +509,8 @@ export async function schedulePrepSteps(pass: Pass, pool: PoolRow, guests: Guest
   const startable = pool.enabled && !prepBlock(pass, pool)
   const busy = countByNode(inStep.filter(d => d.prepStep !== "boot"), guests)
   const shownOn = (d: VdiDesktop) => isOurs(d, guests) && guests.get(d.vmid)!.status === "running"
-  const waiting = booting.filter(x => x.attempts < MAX_STARTS)
+  // The clone may still work on the config of the VM after its task (addresses, QoS): it is not started meanwhile.
+  const waiting = booting.filter(x => x.attempts < MAX_STARTS && !pass.deps.builds.provisioning(pool.connectionId, x.vmid))
   for (const d of [...waiting.filter(shownOn), ...waiting.filter(x => !shownOn(x))]) {
     const node = nodeOf(d, guests)
     const n = busy.get(node) ?? 0

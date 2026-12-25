@@ -27,7 +27,7 @@ const breaks = (message: string) => m.exec.mockRejectedValue(new Error(message))
 /** Every function, called twice with values that differ. */
 const CALLS: Record<string, [() => Promise<unknown>, () => Promise<unknown>]> = {
   windowsState: [() => windowsState(target, signal), () => windowsState({ ...target, vmid: 28642 }, signal)],
-  configureRdp: [() => configureRdp(target, { computerName: 'vdi-1' }, signal), () => configureRdp(target, { computerName: 'vdi-2' }, signal)],
+  configureRdp: [() => configureRdp(target, { computerName: 'vdi-1', managedAccount: true }, signal), () => configureRdp(target, { computerName: 'vdi-2', managedAccount: false }, signal)],
   readIdentity: [() => readIdentity(target, signal), () => readIdentity({ ...target, vmid: 28642 }, signal)],
   ensureAccount: [() => ensureAccount(target, ACCOUNT, signal), () => ensureAccount(target, { marker: 'other', names: ['bob'], fullName: 'Bob', password: 'another-secret', resetPassword: false, storedName: 'bob' }, signal)],
   startSysprep: [() => startSysprep(target, { adminPassword: PASSWORD }, signal), () => startSysprep(target, { adminPassword: 'another-secret' }, signal)],
@@ -205,19 +205,99 @@ describe('windowsState', () => {
 describe('configureRdp', () => {
   it('answers ok', async () => {
     prints({ ok: true })
-    expect(await configureRdp(target, { computerName: 'vdi-1' }, signal)).toEqual({ ok: true })
+    expect(await configureRdp(target, { computerName: 'vdi-1', managedAccount: true }, signal)).toEqual({ ok: true })
+  })
+
+  it('says to Windows whether ProxCenter manages the account of its user', async () => {
+    prints({ ok: true })
+    for (const managedAccount of [true, false]) await configureRdp(target, { computerName: 'vdi-1', managedAccount }, signal)
+    expect(m.exec.mock.calls.map(c => JSON.parse(c[2]))).toEqual([{ computerName: 'vdi-1', managedAccount: true }, { computerName: 'vdi-1', managedAccount: false }])
   })
 
   it('passes on what it could not tidy up, done all the same', async () => {
     prints({ ok: true, warning: 'old_key_not_deleted' })
-    expect(await configureRdp(target, { computerName: 'vdi-1' }, signal)).toEqual({ ok: true, warning: 'old_key_not_deleted' })
+    expect(await configureRdp(target, { computerName: 'vdi-1', managedAccount: true }, signal)).toEqual({ ok: true, warning: 'old_key_not_deleted' })
   })
 
   it('runs nothing for a name Windows does not take', async () => {
     for (const computerName of ['', 'a-name-too-long1', '12345', 'vdi_1', 'vdi,O=x', '-vdi', 'vdi-']) {
-      expect(await configureRdp(target, { computerName }, signal), computerName).toEqual({ ok: false, detail: 'invalid_computer_name' })
+      expect(await configureRdp(target, { computerName, managedAccount: true }, signal), computerName).toEqual({ ok: false, detail: 'invalid_computer_name' })
     }
     expect(m.exec).not.toHaveBeenCalled()
+  })
+})
+
+/** The records of a registry.pol, read by the grammar of [MS-GPREG]. */
+function readRecords(pol: Buffer) {
+  const records: unknown[] = []
+  let at = 0
+  const take = (text: string) => { expect(pol.toString('utf16le', at, at + 2 * text.length)).toBe(text); at += 2 * text.length }
+  const word = () => { const end = pol.indexOf('\0', at, 'utf16le'); const text = pol.toString('utf16le', at, end); at = end + 2; return text }
+  const number = () => { at += 4; return pol.readUInt32LE(at - 4) }
+  while (at < pol.length) {
+    take('[')
+    const key = word(); take(';')
+    const name = word(); take(';')
+    const type = number(); take(';')
+    const size = number(); take(';')
+    const data = pol.subarray(at, at + size); at += size
+    take(']')
+    records.push([key, name, type, type === 4 ? data.readUInt32LE() : data.toString('utf16le')])
+  }
+  return records
+}
+
+describe('a Windows whose user does not know its password never locks', () => {
+  const account = scripts.ENSURE_ACCOUNT_SCRIPT
+  const attempts = (s: string) => [...s.matchAll(/^Attempt '(\w+)' \{\n([\s\S]*?)\n\}$/gm)].map(([, part, body]) => ({ part, body }))
+  const part = (s: string, name: string) => attempts(s).find(a => a.part === name)!.body
+
+  it('by a local policy of that account alone: no lock entry, no password on the screen saver', () => {
+    const body = part(account, 'policy')
+    expect(body).toContain("'\\System32\\GroupPolicyUsers\\' + $user.SID.Value")
+    const header = /FromBase64String\('([^']+)'\)/.exec(body)![1]
+    expect(Buffer.from(header, 'base64')).toEqual(Buffer.from('PReg\x01\0\0\0', 'latin1'))
+    const records = /foreach \(\$r in ('.+')\) \{/.exec(body)![1].split(', ').map(r => Buffer.from(r.slice(1, -1), 'base64'))
+    expect(records.flatMap(readRecords)).toEqual([
+      ['Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System', 'DisableLockWorkstation', 4, 1],
+      ['Software\\Policies\\Microsoft\\Windows\\Control Panel\\Desktop', 'ScreenSaverIsSecure', 1, '0\0'],
+    ])
+    // The user half of the version is the high one; the registry extension reads the file.
+    expect(body).toContain('$version + 0x10000')
+    expect(body).toContain('[{35378EAC-683F-11D2-A89A-00C04FBBCFA2}{D02B1F73-3407-48AE-BA88-E8213C6761F1}]')
+  })
+
+  it('that policy is written again whole when half of it was, and keeps the words of its index', () => {
+    const body = part(account, 'policy')
+    // The version first: one raised for a file that is not there yet is raised again, the reverse is never seen.
+    expect(body.indexOf('WriteAllLines($index')).toBeLessThan(body.indexOf('WriteAllBytes($file'))
+    expect(body).toContain('ReadAllLines($index, $bytes)')
+  })
+
+  it('and at once in a session that is open, which reads its policies at sign-in only', () => {
+    const body = part(account, 'session')
+    expect(body).toContain('[Microsoft.Win32.Registry]::Users.OpenSubKey($user.SID.Value)')
+    expect(body).toContain("\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System', 'DisableLockWorkstation', 1, 'DWord')")
+    expect(body).toContain("\\Software\\Policies\\Microsoft\\Windows\\Control Panel\\Desktop', 'ScreenSaverIsSecure', '0', 'String')")
+  })
+
+  it('whatever fails there, the account is answered, and nothing of the account is done there', () => {
+    expect(attempts(account).map(a => a.part)).toEqual(['policy', 'session', 'inactivity'])
+    expect(account.indexOf("Attempt 'policy'")).toBeGreaterThan(account.indexOf('$answer.warning ='))
+    expect(account).toMatch(/function Attempt\(\$part, \$do\) \{\n {2}try \{ & \$do \} catch \{/)
+    for (const { body } of attempts(account)) expect(body).not.toMatch(/\$secret|\$in\[|Set-LocalUser|\bexit\b/)
+  })
+
+  it('the inactivity limit goes only where no domain sets it, before the restart of a new desktop when its account is managed', () => {
+    for (const s of [account, scripts.CONFIGURE_RDP_SCRIPT]) {
+      expect(s).toMatch(/PartOfDomain\) \{ \$null = \$left\.Add\('inactivity_domain'\) \}\s+else \{ Set-ItemProperty \$system InactivityTimeoutSecs 0 -Type DWord/)
+    }
+    const s = scripts.CONFIGURE_RDP_SCRIPT
+    expect(s).toContain("if ($in['managedAccount']) {")
+    expect(s.indexOf("if ($in['managedAccount']) {")).toBeLessThan(s.indexOf("$step = 'restart'"))
+    // The restart that follows is the one it waits for.
+    expect(s).toContain("$left.Remove('inactivity_restart')")
+    expect(attempts(s).map(a => a.part)).toEqual(['inactivity'])
   })
 })
 
@@ -264,6 +344,13 @@ describe('ensureAccount', () => {
     expect(guarded).toContain('Add-Type -TypeDefinition')
     expect(guarded).toContain('::Try(')
     expect(guarded).not.toContain('Set-LocalUser')
+  })
+
+  it('says what may still lock Windows, done all the same', async () => {
+    prints({ ok: true, name: 'alice', lock: 'policy_0x80070005 inactivity_restart' })
+    expect(await ensureAccount(target, ACCOUNT, signal)).toEqual({ ok: true, name: 'alice', lock: 'policy_0x80070005 inactivity_restart' })
+    prints({ ok: true, name: 'alice', lock: 7 })
+    expect(await ensureAccount(target, ACCOUNT, signal)).toEqual({ ok: true, name: 'alice' })
   })
 
   it('gives the name Windows knows', async () => {

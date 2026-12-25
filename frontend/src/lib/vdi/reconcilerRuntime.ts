@@ -280,7 +280,8 @@ export function defaultVdiDeps(holder: string): VdiReconcilerDeps {
     stopDesktop,
     desktopStopped,
     windowsState: (pool, desktop) => askGuest(pool, desktop, windowsState),
-    configureRdp: (pool, desktop) => askGuest(pool, desktop, (target, signal) => configureRdp(target, { computerName: desktop.name }, signal)),
+    // Every pool gives its users the account of windowsAccount.ts.
+    configureRdp: (pool, desktop) => askGuest(pool, desktop, (target, signal) => configureRdp(target, { computerName: desktop.name, managedAccount: true }, signal)),
     readIdentity: (pool, desktop) => askGuest(pool, desktop, readIdentity),
     desktopAddress: (pool, desktop) => askGuest(pool, desktop, ({ conn, node, vmid }, signal) => desktopAddress(conn, node, vmid, { tenantId: pool.tenantId, networks: pool.desktopNetworks }, signal)),
     builds: {

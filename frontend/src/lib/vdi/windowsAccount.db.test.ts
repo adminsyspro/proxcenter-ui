@@ -205,6 +205,22 @@ describe('ensureDesktopAccount', () => {
     expect(windows.size).toBe(1)
   })
 
+  it('opens a desktop that may still lock, and says why in the log, in the words of our script only', async () => {
+    ensureAccount.mockImplementation(async (t, i) => ({ ...(await asWindowsDoes(t, i)), lock: 'policy_0x80070005 session_0x80070020 inactivity_domain' }))
+    expect(await ensure()).toEqual({ ok: true })
+    expect(log).toHaveBeenCalledTimes(1)
+    const said = () => log.mock.calls.flat().join(' ')
+    expect(said()).toContain('desktop d1')
+    expect(said()).toContain('policy_0x80070005 session_0x80070020 inactivity_domain')
+    log.mockClear()
+    for (const lock of ['mallory was here', 'policy_0x80070005\nforged line', 'policy_0x80070005 other']) {
+      ensureAccount.mockImplementationOnce(async (t, i) => ({ ...(await asWindowsDoes(t, i)), lock }))
+      expect(await ensure()).toEqual({ ok: true })
+    }
+    expect(log).toHaveBeenCalledTimes(3)
+    expect(said()).not.toMatch(/mallory|forged|other/)
+  })
+
   it('does nothing in a desktop that is no longer the user\'s, and stores no name in one released meanwhile', async () => {
     ensureAccount.mockImplementationOnce(async (t, i) => {
       await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { state: 'deleting', assignedVdiUserId: null } })

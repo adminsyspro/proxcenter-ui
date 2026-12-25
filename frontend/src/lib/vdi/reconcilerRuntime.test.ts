@@ -183,7 +183,7 @@ describe('the steps that prepare a desktop for RDP', () => {
     await expect(deps.configureRdp(pool, d)).resolves.toEqual({ ok: true })
     expect(m.windowsState).toHaveBeenCalledWith(target, expect.any(AbortSignal))
     expect(m.readIdentity).toHaveBeenCalledWith(target, expect.any(AbortSignal))
-    expect(m.configureRdp).toHaveBeenCalledWith(target, { computerName: 'vdi-1' }, expect.any(AbortSignal))
+    expect(m.configureRdp).toHaveBeenCalledWith(target, { computerName: 'vdi-1', managedAccount: true }, expect.any(AbortSignal))
     expect(limits.mock.calls).toEqual([[150_000], [150_000], [150_000]])
     limits.mockRestore()
   })

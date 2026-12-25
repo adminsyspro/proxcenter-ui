@@ -72,6 +72,96 @@ while ($true) {
 }
 `
 
+/**
+ * What the user policy of a managed account holds. Its user does not know the
+ * password of Windows: a locked session is one they cannot get back into. A
+ * number is a REG_DWORD, a text a REG_SZ, as the policies of Windows write them.
+ */
+const NO_LOCK_POLICY: { key: string; name: string; value: number | string }[] = [
+  // "Remove Lock Computer": Win+L, the Ctrl+Alt+Del screen, the Start menu.
+  { key: String.raw`Software\Microsoft\Windows\CurrentVersion\Policies\System`, name: 'DisableLockWorkstation', value: 1 },
+  // "Password protect the screen saver", disabled: it may show, and never locks.
+  { key: String.raw`Software\Policies\Microsoft\Windows\Control Panel\Desktop`, name: 'ScreenSaverIsSecure', value: '0' },
+]
+
+/** One record of a registry.pol, `[key;value;type;size;data]` ([MS-GPREG] 2.2.1), in base64. */
+function policyRecord({ key, name, value }: (typeof NO_LOCK_POLICY)[number]): string {
+  const text = (t: string) => Buffer.from(t, 'utf16le')
+  const number = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b }
+  const [type, data] = typeof value === 'number' ? [4, number(value)] : [1, text(`${value}\0`)]
+  return Buffer.concat([text(`[${key}\0;${name}\0;`), number(type), text(';'), number(data.length), text(';'), data, text(']')]).toString('base64')
+}
+
+/** `Attempt` runs one part. Its failure goes to `$left`, by its part and code, and no further: a desktop that may lock still opens. */
+const ATTEMPT = String.raw`$left = New-Object Collections.ArrayList
+function Attempt($part, $do) {
+  try { & $do } catch { $null = $left.Add(('{0}_0x{1:x8}' -f $part, $_.Exception.GetBaseException().HResult)) }
+}
+`
+
+/**
+ * The machine's own limit ("Interactive logon: Machine inactivity limit") locks
+ * whatever the user policy says. It is not looked at in a domain, whose policy it
+ * may be. Windows reads it when it starts.
+ */
+const NO_INACTIVITY_LOCK = String.raw`Attempt 'inactivity' {
+  $system = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+  if ([int64](Get-ItemProperty $system).InactivityTimeoutSecs -gt 0) {
+    if ((Get-CimInstance Win32_ComputerSystem).PartOfDomain) { $null = $left.Add('inactivity_domain') }
+    else { Set-ItemProperty $system InactivityTimeoutSecs 0 -Type DWord; $null = $left.Add('inactivity_restart') }
+  }
+}
+`
+
+/**
+ * No lock for `$user`. The policy is a local one of this account alone, as the
+ * policy editor would write it: Windows applies it at each sign-in, the first
+ * one included, a domain's wins over it, and no profile has to be loaded here:
+ * one left loaded would keep its user out. What is in that policy already stays.
+ * Its version goes up first: when the file then fails, the next call does both again.
+ * A session that is open gets the same values at once.
+ */
+const NO_LOCK = String.raw`${ATTEMPT}Attempt 'policy' {
+  $gpo = $windows + '\System32\GroupPolicyUsers\' + $user.SID.Value
+  $null = [IO.Directory]::CreateDirectory($gpo + '\User')
+  $file = $gpo + '\User\Registry.pol'
+  $index = $gpo + '\gpt.ini'
+  # One character per byte.
+  $bytes = [Text.Encoding]::GetEncoding(28591)
+  $old = ''
+  if ([IO.File]::Exists($file)) { $old = $bytes.GetString([IO.File]::ReadAllBytes($file)) }
+  $new = $old
+  if (-not $new) { $new = $bytes.GetString([Convert]::FromBase64String('${Buffer.from('PReg\x01\0\0\0', 'latin1').toString('base64')}')) }
+  foreach ($r in ${NO_LOCK_POLICY.map(p => `'${policyRecord(p)}'`).join(', ')}) {
+    $record = $bytes.GetString([Convert]::FromBase64String($r))
+    if ($new.IndexOf($record, [StringComparison]::Ordinal) -lt 0) { $new += $record }
+  }
+  $version = [int64]0
+  $extensions = ''
+  $others = @()
+  if ([IO.File]::Exists($index)) {
+    foreach ($l in [IO.File]::ReadAllLines($index, $bytes)) {
+      if ($l -match '^Version=(\d+)') { $version = [int64]$Matches[1] }
+      elseif ($l -match '^gPCUserExtensionNames=(.*)$') { $extensions = $Matches[1] }
+      elseif ($l -and $l -ne '[General]') { $others += $l }
+    }
+  }
+  $known = $extensions -like '*{35378EAC-683F-11D2-A89A-00C04FBBCFA2}*'
+  if ($new.Length -ne $old.Length -or -not $known) {
+    if (-not $known) { $extensions = '[{35378EAC-683F-11D2-A89A-00C04FBBCFA2}{D02B1F73-3407-48AE-BA88-E8213C6761F1}]' + $extensions }
+    [IO.File]::WriteAllLines($index, [string[]](@('[General]') + $others + ('gPCUserExtensionNames=' + $extensions) + ('Version=' + ($version + 0x10000))), $bytes)
+    [IO.File]::WriteAllBytes($file, $bytes.GetBytes($new))
+  }
+}
+Attempt 'session' {
+  $hive = [Microsoft.Win32.Registry]::Users.OpenSubKey($user.SID.Value)
+  if ($hive) {
+    $hive.Dispose()
+${NO_LOCK_POLICY.map(({ key, name, value }) => String.raw`    [Microsoft.Win32.Registry]::SetValue('HKEY_USERS\' + $user.SID.Value + '${'\\' + key}', '${name}', ${typeof value === 'number' ? `${value}, 'DWord'` : `'${value}', 'String'`})`).join('\n')}
+  }
+}
+${NO_INACTIVITY_LOCK}`
+
 /** Setup over, then what decides whether this Windows can become a desktop. A volume that does not say counts as encrypted. */
 export const WINDOWS_STATE_SCRIPT = script(String.raw`$setup = Get-ItemProperty 'HKLM:\SYSTEM\Setup'
 $image = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState
@@ -105,6 +195,8 @@ if ([int]$setup.SystemSetupInProgress -ne 0 -or [int]$setup.OOBEInProgress -ne 0
  *
  * A local policy wins over the values of the listener: what counts is read back
  * before the restart.
+ *
+ * `managedAccount`: ProxCenter will make the account of its user (ENSURE_ACCOUNT_SCRIPT).
  */
 export const CONFIGURE_RDP_SCRIPT = script(String.raw`$name = [string]$in['computerName']
 $step = 'name'
@@ -149,6 +241,10 @@ $step = 'nla_in_force'
 if ((InForce $listener 'UserAuthentication') -ne 1) { throw 'refused_by_policy' }
 $step = 'tls_in_force'
 if ((InForce $listener 'SecurityLayer') -ne 2) { throw 'refused_by_policy' }
+if ($in['managedAccount']) {
+${ATTEMPT}${NO_INACTIVITY_LOCK}$left.Remove('inactivity_restart')
+if ($left.Count) { $answer.warning = @(@($answer.warning) + $left | Where-Object { $_ }) -join ' ' }
+}
 $step = 'restart'
 $null = & ($windows + '\System32\shutdown.exe') /r /t 5
 if (@(0, 1115, 1190) -notcontains $LASTEXITCODE) { throw ('exit_' + $LASTEXITCODE) }
@@ -216,6 +312,8 @@ Answer @{
  * unlock. Add-Type runs the C# compiler, which writes to the disk: on a full one,
  * or where csc.exe is blocked, the password is not checked, and the user can
  * still come in and make room.
+ *
+ * `lock`: what may still lock Windows, whose password its user does not know.
  */
 export const ENSURE_ACCOUNT_SCRIPT = script(String.raw`$marker = [string]$in['marker']
 $secret = New-Object Security.SecureString
@@ -288,6 +386,7 @@ public static class PxcLogon {
     $answer.warning = 'password_reset'
   } elseif ($code -notin 0, 1385) { $answer.warning = 'password_not_checked_' + $code }
 }
+${NO_LOCK}if ($left.Count) { $answer.lock = $left -join ' ' }
 Answer $answer`, { input: true, locked: true })
 
 /**

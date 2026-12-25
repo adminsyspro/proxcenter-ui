@@ -75,6 +75,8 @@ export function newWindowsPassword(names: string[], fullName: string): string {
 /** Windows put the stored password back: the user lost the secrets it protected (saved passwords, certificates). */
 export const PASSWORD_RESET = 'password_reset'
 const WARNING = /^password_(reset|not_checked_-?\d+)$/
+/** What may still lock Windows (windowsScripts.ts): a failure by its code, a limit a domain sets, or one that ends at the next restart. */
+const LOCK = /^((policy|session|inactivity)_(0x[0-9a-f]{8}|domain|restart)( |$))+$/
 
 /**
  * `warning`: done all the same, and logged; one of the codes of the script,
@@ -168,6 +170,7 @@ export async function ensureDesktopAccount(
       if (r.ok) {
         const warning = r.warning === undefined ? undefined : WARNING.test(r.warning) ? r.warning : 'unknown_warning'
         if (warning) logVdiFailure(`Windows account of desktop ${desktop.id} (VMID ${target.vmid})`, warning)
+        if (r.lock !== undefined) logVdiFailure(`Windows of desktop ${desktop.id} (VMID ${target.vmid}) may still lock`, LOCK.test(r.lock) ? r.lock : 'unknown_reason')
         if (r.name === row.windowsAccount) return { ok: true, warning }
         const { count } = await prisma.vdiDesktop.updateMany({ where: theirs, data: { windowsAccount: r.name } })
         return count === 1 ? { ok: true, warning } : failed('the desktop was released meanwhile')

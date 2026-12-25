@@ -134,10 +134,12 @@ async function isAnotherSystem(target: AgentTarget, signal: AbortSignal): Promis
 /**
  * Names the computer, turns Remote Desktop on with a certificate of its own,
  * then restarts Windows 5 s after the answer. `warning`: done all the same.
+ * `managedAccount`: its user signs in with an account of `ensureAccount`, whose
+ * password they do not know. Windows must not lock then.
  */
-export async function configureRdp(target: AgentTarget, input: { computerName: string }, signal: AbortSignal): Promise<{ ok: true; warning?: string } | { ok: false; detail: string }> {
+export async function configureRdp(target: AgentTarget, input: { computerName: string; managedAccount: boolean }, signal: AbortSignal): Promise<{ ok: true; warning?: string } | { ok: false; detail: string }> {
   if (!COMPUTER_NAME.test(input.computerName)) return failed("invalid_computer_name")
-  const r = await act(target, CONFIGURE_RDP_COMMAND, { computerName: input.computerName }, undefined, signal)
+  const r = await act(target, CONFIGURE_RDP_COMMAND, { computerName: input.computerName, managedAccount: input.managedAccount }, undefined, signal)
   if (r.ok === false) return r
   return typeof r.value.warning === "string" ? { ok: true, warning: r.value.warning } : { ok: true }
 }
@@ -161,6 +163,7 @@ export async function readIdentity(target: AgentTarget, signal: AbortSignal): Pr
  * of `names` when there is none. An account that is not marked is never touched.
  * Without `resetPassword`, a password that is no longer the account's is put
  * back, with the warning `password_reset`; one that is right is left alone.
+ * Windows no longer locks for that account; `lock` says what may still do it.
  * The name is the guest's word, and ends up in the session of the user: only one
  * of `names`, or `storedName`, the one this account had, is taken.
  */
@@ -168,18 +171,18 @@ export async function ensureAccount(
   target: AgentTarget,
   input: { marker: string; names: string[]; fullName: string; password: string; resetPassword: boolean; storedName: string | null },
   signal: AbortSignal,
-): Promise<{ ok: true; name: string; warning?: string } | { ok: false; detail: string }> {
+): Promise<{ ok: true; name: string; warning?: string; lock?: string } | { ok: false; detail: string }> {
   const { marker, names, fullName, password, resetPassword, storedName } = input
   if (!marker.trim() || names.length === 0 || names.some(n => !n.trim()) || !password) return failed("invalid_input")
   const r = await act(target, ENSURE_ACCOUNT_COMMAND, { marker, names, fullName, password, resetPassword }, password, signal)
   if (r.ok === false) return r
-  const { name: said, warning } = r.value
+  const { name: said, warning, lock } = r.value
   if (typeof said !== "string" || !said) return failed("unreadable_answer")
   // Windows does not tell capitals apart: our spelling is kept.
   const name = [storedName, ...names].find(n => n && n.length <= ACCOUNT_NAME_MAX && n.toLowerCase() === said.toLowerCase())
   // Named after ours, to rename it to: the guest's may be anything.
   if (!name) return failed(`unexpected_name: ${storedName ?? names[0]} expected`)
-  return typeof warning === "string" ? { ok: true, name, warning } : { ok: true, name }
+  return { ok: true, name, ...(typeof warning === "string" && { warning }), ...(typeof lock === "string" && { lock }) }
 }
 
 /** Starts sysprep, which leaves Windows on when it is done: see `sysprepState`. */

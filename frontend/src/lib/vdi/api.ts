@@ -9,11 +9,15 @@
  * is a bare code: a name outside the caller's scope never leaves the server.
  */
 import type { VdiPool } from "@prisma/client"
+import { SASL_MECHANISMS } from "ldapts"
 import { z } from "zod"
 
 import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"
+import { normalizeCertificatePem } from "@/lib/tls/pem"
 
+import { dnsName } from "./broker/schemas"
+import { parseDn } from "./directory"
 import type { VdiUser } from "./guard"
 import { checkPoolNetworks, networkContains, normalizeNetwork, tenantNetworks } from "./networks"
 import { WINDOWS_NAME } from "./rdpSteps"
@@ -67,6 +71,65 @@ export const poolPatchSchema = z.object({
 }).partial().strict()
 
 export type PoolCreate = z.infer<typeof poolCreateSchema>
+
+/** A host name, for the certificate to be checked against: no address, whose last part is a number, and no port. */
+const controller = dnsName().toLowerCase().refine(v => !/(^|\.)\d+$/.test(v), "a controller is given by its host name")
+
+const caPem = z.string().trim().max(65_536).nullable().transform((v, ctx) => {
+  if (!v) return null
+  try {
+    return normalizeCertificatePem(v)
+  } catch {
+    ctx.addIssue({ code: "custom", message: "not a PEM certificate" })
+    return z.NEVER
+  }
+})
+
+const computersOu = z.string().max(1024).refine(v => parseDn(v) !== null, "not a distinguished name").overwrite(v => parseDn(v)?.toString() ?? v)
+
+const netbiosName = z.string().trim().regex(/^[^\\/:*?"<>|@.\s\u0000-\u001f]{1,15}$/)
+/** Empty: keep the stored one. */
+const bindPassword = z.string().max(256)
+
+/** How to reach a domain. Whether the OU is one of the domain's is for lib/vdi/domains: a change may send one of the two only. */
+const domainConnection = {
+  dnsName: dnsName().toLowerCase(),
+  controllers: z.array(controller).min(1).max(8).overwrite(names => [...new Set(names)]),
+  caPem,
+  // The library takes these words for another way to sign in.
+  bindUser: z.string().trim().min(1).max(256).refine(v => !(SASL_MECHANISMS as readonly string[]).includes(v), "not an account"),
+  computersOu,
+}
+
+const domainFields = {
+  name: z.string().trim().min(1).max(64),
+  ...domainConnection,
+  netbiosName,
+  bindPassword,
+  tenantIds: z.array(z.string().min(1).max(64)).max(1000).overwrite(ids => [...new Set(ids)]),
+}
+
+export const domainCreateSchema = z.object({
+  ...domainFields,
+  caPem: caPem.default(null),
+  bindPassword: bindPassword.min(1),
+  tenantIds: domainFields.tenantIds.default([]),
+}).strict()
+
+export const domainPatchSchema = z.object(domainFields).partial().strict()
+
+/** What the dialog holds, finished or not: what a trial does not need (name, tenants) is not looked at. */
+export const domainTestSchema = z.object({
+  ...domainConnection,
+  id: z.string().min(1).max(64).nullish(),
+  caPem: caPem.default(null),
+  netbiosName: netbiosName.or(z.literal("")).default(""),
+  bindPassword: bindPassword.default(""),
+})
+
+export type DomainCreate = z.infer<typeof domainCreateSchema>
+export type DomainPatch = z.infer<typeof domainPatchSchema>
+export type DomainTest = z.infer<typeof domainTestSchema>
 
 export type ScopeCheck = { ok: true; vdcId: string | null } | { ok: false; code: string; status: number }
 

@@ -10,7 +10,7 @@ import { createHash, createPublicKey } from "node:crypto"
 import { z } from "zod"
 
 import { buildSourceMatcher } from "../../../broker/verify.js"
-import { vdiCode, type VdiUser } from "./guard"
+import { requireVdiManage, vdiCode, type VdiUser } from "./guard"
 import { normalizeNetwork } from "./networks"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 
@@ -118,6 +118,13 @@ export const isProvider = (user: VdiUser) => user.tenantId === DEFAULT_TENANT_ID
 
 /** Portals are the provider's: anyone else gets the bare 404 of a missing route. */
 export const providerOnly = (user: VdiUser) => (isProvider(user) ? null : vdiCode("not_found", 404))
+
+/** Gate of what the provider sets up for its tenants, who may know that it exists: a plain 403. Null when the caller is the provider. */
+export async function requireProvider(): Promise<Response | null> {
+  const access = await requireVdiManage()
+  if (access.denied) return access.denied
+  return isProvider(access.user as VdiUser) ? null : vdiCode("forbidden", 403)
+}
 
 /** Rows the caller may reach: its own tenant, every tenant for the provider. */
 export const reach = (user: VdiUser) => (isProvider(user) ? {} : { tenantId: user.tenantId })

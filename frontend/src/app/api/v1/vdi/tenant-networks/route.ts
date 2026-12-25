@@ -9,8 +9,9 @@ import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"
-import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
+import { vdiCode } from "@/lib/vdi/guard"
 import { networkContains, normalizeNetworks } from "@/lib/vdi/networks"
+import { requireProvider } from "@/lib/vdi/portalApi"
 
 export const runtime = "nodejs"
 
@@ -18,13 +19,6 @@ const putSchema = z.object({
   tenantId: z.string().min(1).max(64),
   networks: z.array(z.string().trim().max(64)).max(16),
 }).strict()
-
-async function requireProvider() {
-  const access = await requireVdiManage()
-  if (access.denied) return access.denied
-  const user = access.user as VdiUser
-  return user.tenantId === DEFAULT_TENANT_ID ? null : vdiCode("forbidden", 403)
-}
 
 export async function GET() {
   const denied = await requireProvider()

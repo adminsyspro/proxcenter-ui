@@ -33,7 +33,7 @@ export async function resetVdi() {
   guests.clear()
   guests.set(28600, { node: 'pve1', status: 'stopped', template: true, type: 'qemu', pool: null })
   guests.set(28700, { node: 'pve1', status: 'stopped', template: true, type: 'qemu', pool: 'vdc-msp-pool' })
-  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_users', 'vdi_realms'])
+  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_users', 'vdi_realms', 'vdi_domain_tenants', 'vdi_domains'])
   await prismaTest.vdc.deleteMany({})
   await prismaTest.vdiTenantNetworks.deleteMany({})
   await prismaTest.tenant.upsert({ where: { id: 'default' }, update: {}, create: { id: 'default', name: 'Default', slug: 'default', createdAt: NOW, updatedAt: NOW } as any })

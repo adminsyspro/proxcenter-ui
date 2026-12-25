@@ -94,6 +94,26 @@ const requiredKeys = [
   'vdi.dialog.spice.agentValue',
   'vdi.dialog.spice.agentHelp',
   'vdi.dialog.spice.copy',
+  ...[
+    // Every code of an RDP desktop and of a template build, with what to do.
+    'rdp_boot_failed', 'rdp_setup_timeout', 'rdp_not_windows', 'rdp_configure_failed', 'rdp_no_address', 'rdp_not_generalized', 'rdp_verify_failed',
+    'rdp_stop_timeout', 'rdp_name_pattern', 'build_copy_failed', 'build_copy_missing', 'build_boot_failed', 'build_timeout', 'build_not_windows',
+    'build_home_edition', 'build_unsupported_windows', 'build_domain_joined', 'build_bitlocker', 'build_sysprep_failed', 'build_sysprep_limit',
+    'build_interrupted', 'build_convert_failed', 'build_unreachable', 'build_connection_gone', 'build_vdc_gone', 'build_stopped', 'build_locked_copy', 'build_stop_failed',
+  ].flatMap(c => [`vdi.errors.${c}`, `vdi.remedies.${c}`]),
+  ...[
+    'pool_changed', 'certificate_changed', 'vm_missing', 'desktop_off', 'agent_unavailable', 'desktop_not_prepared', 'not_enough_space',
+    'source_running', 'source_not_qemu', 'source_is_template', 'source_not_windows', 'source_no_agent', 'storage_not_allowed',
+    'storage_no_template', 'quota_exceeded', 'template_in_use', 'tenant_networks_missing', 'networks_required', 'network_not_allowed', 'rdp_windows_template', 'forbidden',
+  ].map(c => `vdi.errors.${c}`),
+  ...['session_credentials', 'desktop_certificate_accept', 'desktop_address_refused', 'desktop_prepare', 'template_build'].map(e => `vdi.sessions.detail.events.${e}`),
+  'vdi.protocols.rdp',
+  'vdi.desktops.recreateForRdp',
+  'vdi.desktops.acceptCertificate',
+  'vdi.templates.prepare',
+  'vdi.tenantNetworks.title',
+  'vdi.templates.steps.stop',
+  'vdi.templates.inProgress',
 ]
 
 function get(messages: any, path: string): unknown {
@@ -121,6 +141,16 @@ describe('VDI messages', () => {
   it.each(Object.keys(locales))('%s no longer says that an empty list of sources means any source', (locale) => {
     expect(locales[locale].vdi.portals.anySource).toBeUndefined()
     expect(locales[locale].vdi.portals.cidrsHelp).not.toMatch(/Vide :|Empty|Leer|Vacío|비워|留空/)
+  })
+
+  it('keeps the French texts of the brief', () => {
+    expect(fr.vdi.dialog.rdpNetworksHelp).toBe('Un DHCP doit donner une adresse aux postes sur ces réseaux.')
+    expect(fr.vdi.dialog.rdpAccountHelp).toBe("Le compte Windows est créé automatiquement. Il est propre à ce poste, sans accès aux partages de l'entreprise.")
+    expect(fr.vdi.dialog.rdpLicenceHelp).toBe("Windows en VDI demande des licences d'accès Microsoft. ProxCenter ne les vérifie pas.")
+    expect(fr.vdi.desktops.recreateForRdp).toBe('À recréer pour RDP')
+    expect(fr.vdi.desktops.acceptCertificate).toBe('Accepter le nouveau certificat')
+    expect(fr.vdi.templates.prepare).toBe('Préparer un modèle Windows')
+    expect(fr.vdi.tenantNetworks.title).toBe('Réseaux autorisés par locataire')
   })
 
   it.each(Object.keys(locales))('%s has no em dash or en dash in the VDI screens', (locale) => {

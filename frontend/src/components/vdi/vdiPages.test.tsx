@@ -266,4 +266,59 @@ describe('VdiAdmin', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/vdi/pools/p1', expect.objectContaining({ method: 'DELETE' })))
   })
+
+  describe('Windows templates and tenant networks', () => {
+    const BUILD = { id: 'b1', connectionId: 'c1', vdcId: null, sourceVmid: 125, sourceNode: 'pve1', vmid: 900, node: 'pve1', name: 'win11-rdp', step: 'sysprep', stepAt: '', error: null, errorDetail: null, createdAt: '' }
+
+    it('lists the builds on the pools tab and deletes one', async () => {
+      answers['/api/v1/vdi/template-builds'] = { data: [BUILD] }
+      renderWithProviders(<VdiAdmin />)
+      expect(urls.has('/api/v1/vdi/template-builds')).toBe(false)
+      fireEvent.click(screen.getByRole('tab', { name: 'Pools' }))
+      fireEvent.click(within(screen.getByTestId('vdi-build-b1')).getByRole('button', { name: 'Delete' }))
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/vdi/template-builds/b1', expect.objectContaining({ method: 'DELETE' })))
+    })
+
+    it('says why a template cannot be forgotten while a pool uses it', async () => {
+      answers['/api/v1/vdi/template-builds'] = { data: [{ ...BUILD, step: 'done' }] }
+      renderWithProviders(<VdiAdmin />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Pools' }))
+      fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ error: 'template_in_use' }), { status: 409 }))
+      fireEvent.click(within(screen.getByTestId('vdi-build-b1')).getByRole('button', { name: 'Delete' }))
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from the list' }))
+      expect(await screen.findByText(/A pool uses this template/)).toBeTruthy()
+    })
+
+    it('opens the form that prepares a Windows template', async () => {
+      renderWithProviders(<VdiAdmin />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Pools' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Prepare a Windows template' }))
+      expect(within(await screen.findByRole('dialog')).getByRole('combobox', { name: 'Windows VM' })).toBeTruthy()
+    })
+
+    it('shows the allowed networks of the tenants to the provider', () => {
+      answers['/api/v1/vdi/tenant-networks'] = { data: [{ tenantId: 't1', name: 'Acme', networks: [], updatedAt: null }] }
+      renderWithProviders(<VdiAdmin />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Portals' }))
+      expect(screen.getByText('Allowed networks per tenant')).toBeTruthy()
+    })
+
+    it('never asks for them for a tenant', () => {
+      tenant.isProvider = false
+      renderWithProviders(<VdiAdmin />)
+      for (const tab of screen.getAllByRole('tab')) fireEvent.click(tab)
+      expect(urls.has('/api/v1/vdi/tenant-networks')).toBe(false)
+    })
+
+    it('reads the pools again when someone else changed one meanwhile', async () => {
+      renderWithProviders(<VdiAdmin />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Pools' }))
+      fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ error: 'pool_changed' }), { status: 409 }))
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(mutate).toHaveBeenCalled())
+      expect(screen.getByRole('dialog')).toBeTruthy()
+    })
+  })
 })

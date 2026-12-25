@@ -17290,7 +17290,10 @@
       "delete": "删除",
       "deleteTitle": "删除池 {name}",
       "deleteConfirm": "其 {count} 个桌面（含已分配的）将在 Proxmox 中销毁，且无法撤销。",
-      "overlaps_portal_sources": "池已保存，但其网络与某个门户允许的来源重叠。请将桌面和门户放在不同的网络中。"
+      "overlaps_portal_sources": "池已保存，但其网络与某个门户允许的来源重叠。请将桌面和门户放在不同的网络中。",
+      "held": "{name}：{error}。该池不再创建或启动桌面。",
+      "heldFix": "请先排除原因，再删除出错的桌面。",
+      "heldTemplate": "同时删除等待启动的桌面：它们是这个有问题的模板的克隆。"
     },
     "dialog": {
       "createTitle": "新建 VDI 池",
@@ -17329,11 +17332,16 @@
       "desktopNetworks": "桌面网络",
       "desktopNetworksHelp": "可选。门户直接访问桌面（RDP）时可以连接的网络。CIDR，每行一个。",
       "desktopNetworksNoSubnet": "此 vDC 没有带子网的网络：请先创建一个，再在此处声明网络。",
-      "desktopNetworksLimit": "每个池最多 {max} 个网络"
+      "desktopNetworksLimit": "每个池最多 {max} 个网络",
+      "rdpNetworksHelp": "这些网络上必须有 DHCP 为桌面分配地址。",
+      "rdpAccountHelp": "Windows 账户会自动创建。它仅属于该桌面，无法访问公司共享。",
+      "rdpLicenceHelp": "在 VDI 中使用 Windows 需要 Microsoft 访问许可证。ProxCenter 不会检查。",
+      "rdpNeedsWindows": "RDP 需要 Windows 模板。"
     },
     "protocols": {
       "novnc": "noVNC",
-      "spice": "SPICE"
+      "spice": "SPICE",
+      "rdp": "RDP"
     },
     "desktops": {
       "empty": "此池中暂无桌面",
@@ -17361,7 +17369,16 @@
         "in_use": "使用中",
         "deleting": "删除中",
         "error": "错误"
-      }
+      },
+      "prepSteps": {
+        "boot": "等待启动",
+        "configure": "正在配置 Windows",
+        "verify": "正在检查",
+        "stop": "正在关机"
+      },
+      "recreateForRdp": "需重建以支持 RDP",
+      "more": "更多操作",
+      "acceptCertificate": "接受新证书"
     },
     "entitlements": {
       "add": "添加",
@@ -17420,7 +17437,12 @@
           "desktop_assign": "桌面已分配",
           "desktop_unassign": "桌面已释放",
           "desktop_retry": "已请求重建桌面",
-          "desktop_delete": "桌面已删除"
+          "desktop_delete": "桌面已删除",
+          "session_credentials": "Windows 登录已交给门户",
+          "desktop_certificate_accept": "已接受桌面证书",
+          "desktop_address_refused": "桌面地址被拒绝",
+          "desktop_prepare": "桌面已为 RDP 做好准备",
+          "template_build": "Windows 模板准备"
         }
       }
     },
@@ -17467,7 +17489,54 @@
       "session_only": "仅限已登录用户",
       "invalid_input": "输入无效",
       "bad_public_key": "不是有效的 Ed25519 公钥",
-      "realm_in_use": "此领域的用户仍有桌面"
+      "realm_in_use": "此领域的用户仍有桌面",
+      "pool_changed": "此池在此期间已被修改：请关闭窗口后重新打开，以当前设置为基础",
+      "certificate_changed": "证书在此期间已变更：请重新读取",
+      "agent_unavailable": "客户机代理无响应：请检查它是否在桌面上运行",
+      "desktop_not_prepared": "此桌面尚未为 RDP 做好准备",
+      "not_enough_space": "副本所在存储的可用空间不足",
+      "source_running": "请先关闭虚拟机",
+      "source_not_qemu": "容器无法成为 Windows 模板",
+      "source_is_template": "此虚拟机已是模板，或是另一个准备任务的副本",
+      "source_not_windows": "这不是 Windows 虚拟机",
+      "source_no_agent": "请在虚拟机选项中启用 QEMU 代理，并在 Windows 中安装",
+      "storage_not_allowed": "此存储不能用于副本",
+      "storage_no_template": "此存储无法存放模板：请选择其他存储",
+      "quota_exceeded": "超出租户配额",
+      "template_in_use": "有池正在使用此模板：请先删除该池",
+      "tenant_networks_missing": "提供商尚未为您的 RDP 桌面允许任何网络",
+      "networks_required": "RDP 至少需要一个桌面网络",
+      "network_not_allowed": "有网络超出了提供商允许的范围",
+      "rdp_windows_template": "RDP 需要 Windows 模板",
+      "forbidden": "仅限提供商",
+      "rdp_boot_failed": "桌面未能启动",
+      "rdp_setup_timeout": "Windows 未能按时完成安装",
+      "rdp_not_windows": "模板不是 Windows",
+      "rdp_configure_failed": "无法为 RDP 配置 Windows",
+      "rdp_no_address": "在池的网络中没有地址",
+      "rdp_not_generalized": "模板未经通用化",
+      "rdp_verify_failed": "重启后的检查失败",
+      "rdp_stop_timeout": "Windows 未关机",
+      "rdp_name_pattern": "桌面名称不适用于 Windows",
+      "build_copy_failed": "复制失败",
+      "build_copy_missing": "副本已消失或无法识别",
+      "build_boot_failed": "副本未能启动",
+      "build_timeout": "Windows 未能按时响应",
+      "build_not_windows": "系统不是 Windows",
+      "build_home_edition": "Windows 家庭版不支持 RDP",
+      "build_unsupported_windows": "此 Windows 版本过旧",
+      "build_domain_joined": "源虚拟机已加入域",
+      "build_bitlocker": "磁盘已加密，或无法读取其状态",
+      "build_sysprep_failed": "Sysprep 失败",
+      "build_sysprep_limit": "此 Windows 的通用化次数已达到 Microsoft 上限",
+      "build_interrupted": "副本在准备期间被改动",
+      "build_convert_failed": "转换为模板失败",
+      "build_unreachable": "Proxmox 已 2 小时无响应",
+      "build_connection_gone": "连接已被删除",
+      "build_vdc_gone": "vDC 已被删除",
+      "build_stopped": "副本在 Windows 就绪前被关闭",
+      "build_locked_copy": "Proxmox 留下了一个被锁定的未完成副本",
+      "build_stop_failed": "副本未关机"
     },
     "portals": {
       "title": "门户",
@@ -17613,6 +17682,101 @@
       "sessionsLabel": "会话",
       "nodeRunning": "共 {total} 个桌面，{running} 个运行中",
       "nodeShare": "占节点的 {percent}%"
+    },
+    "certificate": {
+      "title": "{name} 的证书",
+      "wait": "正在询问桌面，最多 35 秒...",
+      "current": "已保存的指纹",
+      "seen": "桌面当前给出的指纹",
+      "same": "桌面仍使用已保存的证书：无需接受任何内容。",
+      "warning": "该桌面已被使用过，不再是可信来源：此指纹来自它自己的代理。仍建议重建桌面。",
+      "compare": "接受前，请将新指纹与您在桌面本机上看到的指纹进行比对。",
+      "accept": "接受",
+      "reread": "重新读取"
+    },
+    "templates": {
+      "title": "Windows 模板准备",
+      "prepare": "准备 Windows 模板",
+      "intro": "虚拟机必须处于关机状态。原虚拟机绝不会被修改。ProxCenter 会完整复制它并转换为模板。期间副本不接入网络。大约需要 10 到 20 分钟。",
+      "vm": "Windows 虚拟机",
+      "vmHelp": "已关机，并已安装和启用 QEMU 客户机代理。",
+      "vmsError": "无法读取虚拟机列表。",
+      "notOff": "未关机",
+      "notWindows": "非 Windows",
+      "newName": "模板名称",
+      "newNameHelp": "仅限字母、数字、连字符和点。",
+      "storage": "副本所在存储",
+      "sameStorage": "与源相同",
+      "start": "开始",
+      "name": "模板",
+      "source": "源虚拟机",
+      "step": "步骤",
+      "inProgress": "进行中",
+      "steps": {
+        "copy": "正在复制，或等待另一个副本",
+        "boot": "正在读取 Windows",
+        "sysprep": "正在通用化",
+        "wait_off": "Windows 正在通用化",
+        "stop": "正在关闭副本",
+        "convert": "正在转换为模板",
+        "done": "已在模板列表中",
+        "error": "失败",
+        "deleting": "正在删除副本"
+      },
+      "delete": "删除",
+      "forget": "从列表中移除",
+      "deleteTitle": "删除 {name}",
+      "deleteDone": "仅从此列表中移除该准备任务。模板仍保留在 Proxmox 中。",
+      "deleteCopy": "副本将在 Proxmox 中销毁。源虚拟机不受影响。",
+      "restart": "排除原因后，删除本次准备并重新开始。",
+      "refusals": {
+        "name_taken": "已有虚拟机或准备任务使用此名称",
+        "clone_refused": "Proxmox 拒绝了复制（原因见 ProxCenter 日志）",
+        "not_found": "无法访问该虚拟机，或它已迁移：请关闭窗口后重新打开"
+      },
+      "forgetTitle": "移除 {name}"
+    },
+    "tenantNetworks": {
+      "title": "各租户允许的网络",
+      "help": "各租户可放置其 RDP 桌面的网络。没有列表的租户无法创建 RDP 池。",
+      "tenant": "租户",
+      "networks": "网络",
+      "none": "无网络：无法创建 RDP 池",
+      "empty": "暂无租户",
+      "edit": "编辑",
+      "editTitle": "允许的网络：{name}",
+      "fieldHelp": "CIDR，每行一个，最多 16 个。留空则删除列表。",
+      "outside": "已保存。以下池现已超出列表范围，其连接将被拒绝：{names}"
+    },
+    "remedies": {
+      "rdp_boot_failed": "Proxmox 三次拒绝启动，通常是内存不足：请在节点上释放内存后重建。",
+      "rdp_setup_timeout": "请确认模板中的 QEMU 客户机代理正常运行，且 Windows 首次启动不会要求任何输入，然后重建。",
+      "rdp_not_windows": "请为此池选择或准备一个 Windows 模板。",
+      "rdp_configure_failed": "详情见审计日志。请确认 Windows 版本支持 RDP，且桌面名称不超过 15 个字符，然后重建。",
+      "rdp_no_address": "请确认 DHCP 为这些网络提供服务，且池的网络与模板所用网络一致，然后重建。",
+      "rdp_not_generalized": "两个桌面的 Windows 标识相同。请用“准备 Windows 模板”制作新模板，并在新池中使用。",
+      "rdp_verify_failed": "详情见审计日志。请检查 Windows 中是否有撤销这些设置的策略，然后重建。",
+      "rdp_stop_timeout": "请在控制台检查是否有待安装的更新或阻止关机的程序，然后重建。",
+      "rdp_name_pattern": "使用 RDP 时，名称（含桌面编号）最多 15 个字符：字母、数字和连字符，且不能以连字符结尾。请修改池的桌面名称。",
+      "build_copy_failed": "请查看 Proxmox 任务：通常是磁盘空间问题。",
+      "build_copy_missing": "有人删除或修改了它。",
+      "build_boot_failed": "Proxmox 三次拒绝启动，通常是内存不足：请释放内存。",
+      "build_timeout": "请确认源虚拟机中已安装并运行 QEMU 客户机代理。",
+      "build_not_windows": "请选择 Windows 虚拟机。",
+      "build_home_edition": "请使用专业版或企业版。",
+      "build_unsupported_windows": "至少需要 Windows 10 或 Server 2019。",
+      "build_domain_joined": "请将源虚拟机退出域。",
+      "build_bitlocker": "请关闭 BitLocker 并等待解密完成。",
+      "build_sysprep_failed": "常见原因是仅为某个用户安装的应用商店应用。",
+      "build_sysprep_limit": "请从全新安装的 Windows 开始。",
+      "build_interrupted": "它在 Windows 通用化之后再次运行，或其备注被修改。请删除此准备任务，重新开始，并且不要操作副本。",
+      "build_convert_failed": "请查看 Proxmox 任务。",
+      "build_unreachable": "副本可能仍在运行。",
+      "build_connection_gone": "请在 Proxmox 中手动删除副本，然后删除此准备任务。",
+      "build_vdc_gone": "请删除此准备任务。",
+      "build_stopped": "节点故障或有人停止了副本。请删除此准备任务，重新开始，并且不要操作副本。",
+      "build_locked_copy": "请在其节点上确认虚拟机 {vmid} 就是此副本，解锁（qm unlock {vmid}）并删除它；如果此准备任务仍在列表中，再将其删除。",
+      "build_stop_failed": "Windows 已通用化，但 10 分钟后副本仍在运行：请在 Proxmox 中查看它的任务。"
     }
   }
 }

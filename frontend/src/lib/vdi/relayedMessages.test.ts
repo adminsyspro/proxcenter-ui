@@ -19,7 +19,7 @@ describe('labels of relayed sessions and desktop networks', () => {
     it(`${l} names every close reason and the protocols a pool offers`, () => {
       const vdi = load(l).vdi
       for (const r of VDI_SESSION_CLOSE_REASONS) expect(typeof vdi.sessions.reasons[r], `${l} reason ${r}`).toBe('string')
-      expect(Object.keys(vdi.protocols).sort()).toEqual(['novnc', 'spice'])
+      expect(Object.keys(vdi.protocols).sort()).toEqual(['novnc', 'rdp', 'spice'])
     })
   }
 

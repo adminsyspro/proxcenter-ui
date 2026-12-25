@@ -17303,7 +17303,10 @@
       "delete": "Delete",
       "deleteTitle": "Delete pool {name}",
       "deleteConfirm": "Its {count} desktops will be destroyed in Proxmox, assigned ones included. This cannot be undone.",
-      "overlaps_portal_sources": "The pool is saved, but its networks overlap the allowed sources of a portal. Keep desktops and portals in separate networks."
+      "overlaps_portal_sources": "The pool is saved, but its networks overlap the allowed sources of a portal. Keep desktops and portals in separate networks.",
+      "held": "{name}: {error}. The pool creates and starts no desktop.",
+      "heldFix": "Fix the cause first, then delete the failed desktops.",
+      "heldTemplate": "Also delete the desktops waiting to start: they are clones of this bad template."
     },
     "dialog": {
       "createTitle": "New VDI pool",
@@ -17342,11 +17345,16 @@
       "desktopNetworks": "Desktop networks",
       "desktopNetworksHelp": "Optional. Networks the portal may connect to when it reaches the desktops directly (RDP). CIDR, one per line.",
       "desktopNetworksNoSubnet": "This vDC has no network with a subnet: create one before declaring networks here.",
-      "desktopNetworksLimit": "At most {max} networks per pool"
+      "desktopNetworksLimit": "At most {max} networks per pool",
+      "rdpNetworksHelp": "A DHCP must give the desktops an address on these networks.",
+      "rdpAccountHelp": "The Windows account is created automatically. It belongs to that desktop only, with no access to company shares.",
+      "rdpLicenceHelp": "Windows in VDI requires Microsoft access licences. ProxCenter does not check them.",
+      "rdpNeedsWindows": "RDP needs a Windows template."
     },
     "protocols": {
       "novnc": "noVNC",
-      "spice": "SPICE"
+      "spice": "SPICE",
+      "rdp": "RDP"
     },
     "desktops": {
       "empty": "No desktop in this pool yet",
@@ -17374,7 +17382,16 @@
         "in_use": "In use",
         "deleting": "Deleting",
         "error": "Error"
-      }
+      },
+      "prepSteps": {
+        "boot": "Waiting to start",
+        "configure": "Setting up Windows",
+        "verify": "Checking",
+        "stop": "Shutting down"
+      },
+      "recreateForRdp": "To recreate for RDP",
+      "more": "More actions",
+      "acceptCertificate": "Accept the new certificate"
     },
     "entitlements": {
       "add": "Add",
@@ -17433,7 +17450,12 @@
           "desktop_assign": "Desktop assigned",
           "desktop_unassign": "Desktop released",
           "desktop_retry": "Desktop rebuild requested",
-          "desktop_delete": "Desktop deleted"
+          "desktop_delete": "Desktop deleted",
+          "session_credentials": "Windows sign-in passed to the portal",
+          "desktop_certificate_accept": "Desktop certificate accepted",
+          "desktop_address_refused": "Desktop address refused",
+          "desktop_prepare": "Desktop prepared for RDP",
+          "template_build": "Windows template preparation"
         }
       }
     },
@@ -17480,7 +17502,54 @@
       "session_only": "Available to signed-in users only",
       "invalid_input": "Invalid input",
       "bad_public_key": "Not a valid Ed25519 public key",
-      "realm_in_use": "A user of this realm still has a desktop"
+      "realm_in_use": "A user of this realm still has a desktop",
+      "pool_changed": "This pool was changed meanwhile: close the window and open it again to start from its current settings",
+      "certificate_changed": "The certificate changed meanwhile: read it again",
+      "agent_unavailable": "The guest agent does not answer: check that it runs on the desktop",
+      "desktop_not_prepared": "This desktop has not been prepared for RDP",
+      "not_enough_space": "Not enough free space on the storage of the copy",
+      "source_running": "Shut the VM down first",
+      "source_not_qemu": "A container cannot become a Windows template",
+      "source_is_template": "This VM is already a template, or the copy of another preparation",
+      "source_not_windows": "This is not a Windows VM",
+      "source_no_agent": "Enable the QEMU agent in the VM options, and install it in Windows",
+      "storage_not_allowed": "This storage cannot be used for the copy",
+      "storage_no_template": "This storage cannot hold a template: choose another one",
+      "quota_exceeded": "The quota of the tenant is exceeded",
+      "template_in_use": "A pool uses this template: delete that pool first",
+      "tenant_networks_missing": "The provider has not allowed any network for your RDP desktops",
+      "networks_required": "RDP needs at least one desktop network",
+      "network_not_allowed": "A network is outside the networks the provider allows",
+      "rdp_windows_template": "RDP needs a Windows template",
+      "forbidden": "Reserved to the provider",
+      "rdp_boot_failed": "The desktop did not start",
+      "rdp_setup_timeout": "Windows did not finish its setup in time",
+      "rdp_not_windows": "The template is not Windows",
+      "rdp_configure_failed": "Windows could not be set up for RDP",
+      "rdp_no_address": "No address in the networks of the pool",
+      "rdp_not_generalized": "The template was not generalised",
+      "rdp_verify_failed": "The check after the restart failed",
+      "rdp_stop_timeout": "Windows did not shut down",
+      "rdp_name_pattern": "The desktop names do not suit Windows",
+      "build_copy_failed": "The copy failed",
+      "build_copy_missing": "The copy is gone, or no longer recognised",
+      "build_boot_failed": "The copy did not start",
+      "build_timeout": "Windows did not answer in time",
+      "build_not_windows": "The system is not Windows",
+      "build_home_edition": "Windows Home does not take RDP",
+      "build_unsupported_windows": "This Windows is too old",
+      "build_domain_joined": "The source is a member of a domain",
+      "build_bitlocker": "A disk is encrypted, or its state unreadable",
+      "build_sysprep_failed": "Sysprep failed",
+      "build_sysprep_limit": "This Windows was generalised as often as Microsoft allows",
+      "build_interrupted": "The copy was changed during the preparation",
+      "build_convert_failed": "The conversion to a template failed",
+      "build_unreachable": "No answer from Proxmox for 2 hours",
+      "build_connection_gone": "The connection was deleted",
+      "build_vdc_gone": "The vDC was deleted",
+      "build_stopped": "The copy was switched off before Windows was ready",
+      "build_locked_copy": "Proxmox left a half-made copy locked",
+      "build_stop_failed": "The copy did not shut down"
     },
     "portals": {
       "title": "Portals",
@@ -17626,6 +17695,101 @@
       "sessionsLabel": "Sessions",
       "nodeRunning": "{running, plural, one {# desktop running} other {# desktops running}} of {total}",
       "nodeShare": "{percent}% of the node"
+    },
+    "certificate": {
+      "title": "Certificate of {name}",
+      "wait": "Asking the desktop, up to 35 seconds...",
+      "current": "Stored fingerprint",
+      "seen": "Fingerprint the desktop gives now",
+      "same": "The desktop still shows the stored certificate: there is nothing to accept.",
+      "warning": "The desktop, already used, is no longer a safe source: this fingerprint comes from its own agent. Recreating the desktop remains the recommended way.",
+      "compare": "Compare the new fingerprint with the one you see on the desktop itself before accepting it.",
+      "accept": "Accept",
+      "reread": "Read again"
+    },
+    "templates": {
+      "title": "Windows template preparations",
+      "prepare": "Prepare a Windows template",
+      "intro": "The VM must be off. It is never modified. ProxCenter makes a full copy and turns it into a template. The copy stays off the network meanwhile. It takes about 10 to 20 minutes.",
+      "vm": "Windows VM",
+      "vmHelp": "Off, with the QEMU guest agent installed and enabled.",
+      "vmsError": "The list of VMs could not be read.",
+      "notOff": "not off",
+      "notWindows": "not Windows",
+      "newName": "Template name",
+      "newNameHelp": "Letters, digits, dashes and dots.",
+      "storage": "Storage of the copy",
+      "sameStorage": "Same as the source",
+      "start": "Start",
+      "name": "Template",
+      "source": "Source VM",
+      "step": "Step",
+      "inProgress": "In progress",
+      "steps": {
+        "copy": "Copying, or waiting for another copy",
+        "boot": "Reading Windows",
+        "sysprep": "Generalising",
+        "wait_off": "Windows is being generalised",
+        "stop": "Shutting the copy down",
+        "convert": "Converting to a template",
+        "done": "In the template list",
+        "error": "Failed",
+        "deleting": "Deleting the copy"
+      },
+      "delete": "Delete",
+      "forget": "Remove from the list",
+      "deleteTitle": "Delete {name}",
+      "deleteDone": "The preparation is only removed from this list. The template stays in Proxmox.",
+      "deleteCopy": "The copy is destroyed in Proxmox. The source VM is not touched.",
+      "restart": "Fix the cause, delete this preparation and start another.",
+      "refusals": {
+        "name_taken": "A VM or a preparation already has this name",
+        "clone_refused": "Proxmox refused the copy (reason in the ProxCenter log)",
+        "not_found": "The VM is out of reach or has moved: close this window and open it again"
+      },
+      "forgetTitle": "Remove {name}"
+    },
+    "tenantNetworks": {
+      "title": "Allowed networks per tenant",
+      "help": "The networks each tenant may put its RDP desktops in. A tenant without one cannot create an RDP pool.",
+      "tenant": "Tenant",
+      "networks": "Networks",
+      "none": "No network: no RDP pool possible",
+      "empty": "No tenant yet",
+      "edit": "Edit",
+      "editTitle": "Allowed networks: {name}",
+      "fieldHelp": "CIDR, one per line, 16 at most. Empty removes the list.",
+      "outside": "Saved. These pools are now outside the list, so their connections are refused: {names}"
+    },
+    "remedies": {
+      "rdp_boot_failed": "Proxmox refused to start it three times, often for lack of memory: free some on the node, then rebuild.",
+      "rdp_setup_timeout": "Check that the QEMU guest agent runs in the template and that the first start of Windows asks nothing, then rebuild.",
+      "rdp_not_windows": "Choose a Windows template for this pool, or prepare one.",
+      "rdp_configure_failed": "The detail is in the audit log. Check that the Windows edition accepts RDP and that the desktop name has 15 characters at most, then rebuild.",
+      "rdp_no_address": "Check that a DHCP serves these networks and that the pool networks match the network of the template, then rebuild.",
+      "rdp_not_generalized": "Two desktops share the same Windows identity. Prepare a new template with \"Prepare a Windows template\" and use it in a new pool.",
+      "rdp_verify_failed": "The detail is in the audit log. Look for a policy that undoes the settings in Windows, then rebuild.",
+      "rdp_stop_timeout": "Look on the console for pending updates or a program that blocks the shutdown, then rebuild.",
+      "rdp_name_pattern": "With RDP a name has 15 characters at most, desktop number included: letters, digits and dashes, not ending with a dash. Change the desktop names of the pool.",
+      "build_copy_failed": "Look at the Proxmox task: it is often the disk space.",
+      "build_copy_missing": "Someone removed or changed it.",
+      "build_boot_failed": "Proxmox refused to start it three times, often for lack of memory: free some.",
+      "build_timeout": "Check that the QEMU guest agent is installed and running in the source.",
+      "build_not_windows": "Choose a Windows VM.",
+      "build_home_edition": "Use a Pro or Enterprise edition.",
+      "build_unsupported_windows": "Windows 10 or Server 2019 at least.",
+      "build_domain_joined": "Take the source out of the domain.",
+      "build_bitlocker": "Turn BitLocker off and let the decryption finish.",
+      "build_sysprep_failed": "The cause is often a Store app installed for one user only.",
+      "build_sysprep_limit": "Start from a fresh installation of Windows.",
+      "build_interrupted": "It ran again after Windows was generalised, or its notes were changed. Delete this preparation, start another and leave the copy alone.",
+      "build_convert_failed": "Look at the Proxmox task.",
+      "build_unreachable": "The copy may still be on.",
+      "build_connection_gone": "Remove the copy by hand in Proxmox, then delete this preparation.",
+      "build_vdc_gone": "Delete this preparation.",
+      "build_stopped": "The node crashed or someone stopped it. Delete this preparation, start another and leave the copy alone.",
+      "build_locked_copy": "On its node, check that VM {vmid} is this copy, unlock it (qm unlock {vmid}) and remove it, then delete this preparation if it is still listed.",
+      "build_stop_failed": "Windows is generalised but the copy was still on after 10 minutes: look at its tasks in Proxmox."
     }
   }
 }

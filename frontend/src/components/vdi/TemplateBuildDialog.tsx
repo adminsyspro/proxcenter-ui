@@ -1,0 +1,151 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+
+import { useTranslations } from 'next-intl'
+import { Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from '@mui/material'
+
+import { useSWRFetch } from '@/hooks/useSWRFetch'
+
+import { SMALL_SELECT_SX, vdiErrorText, type VdiOptions } from './types'
+
+export interface TemplateBuildBody {
+  connectionId: string
+  vdcId?: string
+  sourceVmid: number
+  sourceNode: string
+  name: string
+  storage?: string
+}
+
+export type TemplateBuildRefusal = { code: string; violations?: string[] }
+
+interface Props {
+  open: boolean
+  options: VdiOptions | null
+  onClose: () => void
+  /** Resolves to why the API refused, or null once the copy is asked for. */
+  onSubmit: (body: TemplateBuildBody) => Promise<TemplateBuildRefusal | null>
+}
+
+/** A row of GET /api/v1/vms. */
+interface Vm { connId: string; vmid: string; node: string; name: string; type: string; status: string; template: boolean; ostype?: string | null }
+
+/** A VM name Proxmox accepts, as the API checks it. */
+const VM_NAME = /^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$/
+/** Storages that hold no template. */
+const NO_TEMPLATE = ['lvm', 'iscsi', 'iscsidirect']
+
+/** Proxmox system types of Linux guests are `l24` and `l26`. */
+const isLinux = (vm: Vm) => !!vm.ostype?.startsWith('l')
+
+/** Prepare a Windows template from an existing VM (roadmap#285). */
+export default function TemplateBuildDialog({ open, options, onClose, onSubmit }: Props) {
+  const t = useTranslations('vdi')
+  const vdcMode = (options?.vdcs.length ?? 0) > 0
+  const locations = useMemo(() => (vdcMode ? options?.vdcs : options?.connections) ?? [], [options, vdcMode])
+
+  const [location, setLocation] = useState('')
+  const [source, setSource] = useState<Vm | null>(null)
+  const [name, setName] = useState('')
+  const [storage, setStorage] = useState('')
+  const [refusal, setRefusal] = useState<TemplateBuildRefusal | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const connectionId = vdcMode ? options?.vdcs.find(v => v.id === location)?.connectionId ?? '' : location
+  const vms = useSWRFetch<{ data: { vms: Vm[] } }>(open && connectionId ? `/api/v1/vms?connId=${encodeURIComponent(connectionId)}` : null)
+  const storages = useSWRFetch<{ data: Array<{ storage: string; type?: string }> }>(
+    open && source ? `/api/v1/connections/${encodeURIComponent(connectionId)}/nodes/${encodeURIComponent(source.node)}/storages?content=images` : null,
+  )
+  const choices = (vms.data?.data?.vms ?? []).filter(v => v.connId === connectionId && v.type === 'qemu' && !v.template)
+  const targets = Array.isArray(storages.data?.data) ? storages.data.data.filter(s => !NO_TEMPLATE.includes(s.type ?? '')) : []
+
+  useEffect(() => {
+    if (!open) return
+    setSource(null)
+    setName('')
+    setStorage('')
+    setRefusal(null)
+    setSaving(false)
+  }, [open])
+
+  useEffect(() => {
+    if (open && !locations.some(l => l.id === location)) setLocation(locations[0]?.id ?? '')
+  }, [open, locations, location])
+
+  const nameInvalid = name !== '' && (name.length > 63 || !VM_NAME.test(name))
+  const valid = !!source && name !== '' && !nameInvalid
+
+  const submit = async () => {
+    setSaving(true)
+    const refused = await onSubmit({
+      connectionId,
+      ...(vdcMode && { vdcId: location }),
+      sourceVmid: Number(source!.vmid),
+      sourceNode: source!.node,
+      name,
+      ...(storage && { storage }),
+    })
+    setSaving(false)
+    if (refused) setRefusal(refused)
+    else onClose()
+  }
+
+  const refusalText = ({ code }: TemplateBuildRefusal) => (t.has(`templates.refusals.${code}`) ? t(`templates.refusals.${code}`) : vdiErrorText(t as any, code))
+  const unavailable = (vm: Vm) => (isLinux(vm) ? t('templates.notWindows') : vm.status === 'stopped' ? null : t('templates.notOff'))
+
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth='sm' fullWidth>
+      <DialogTitle>{t('templates.prepare')}</DialogTitle>
+      <DialogContent sx={{ pt: '20px !important' }}>
+        <Stack spacing={2.5}>
+          {refusal && (
+            <Alert severity='error'>
+              {refusalText(refusal)}
+              {refusal.violations?.map(v => <Box key={v}>{v}</Box>)}
+            </Alert>
+          )}
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('templates.intro')}</Typography>
+
+          <TextField
+            select size='small' fullWidth sx={SMALL_SELECT_SX} label={vdcMode ? t('dialog.vdc') : t('dialog.connection')}
+            value={location} onChange={e => { setLocation(e.target.value); setSource(null); setStorage('') }}
+          >
+            {locations.map(l => <MenuItem key={l.id} value={l.id}>{l.name}</MenuItem>)}
+          </TextField>
+
+          <Autocomplete
+            size='small' options={choices} value={source} loading={vms.isLoading}
+            onChange={(_e, v) => { setSource(v); setStorage('') }}
+            getOptionLabel={vm => `${vm.name} · #${vm.vmid} · ${vm.node}`}
+            isOptionEqualToValue={(a, b) => a.vmid === b.vmid}
+            getOptionDisabled={vm => unavailable(vm) !== null}
+            renderOption={({ key, ...props }, vm) => (
+              <Box component='li' key={key} {...props}>
+                {[`${vm.name} · #${vm.vmid} · ${vm.node}`, unavailable(vm)].filter(Boolean).join(' · ')}
+              </Box>
+            )}
+            renderInput={params => <TextField {...params} label={t('templates.vm')} helperText={vms.error ? t('templates.vmsError') : t('templates.vmHelp')} />}
+          />
+
+          <TextField
+            size='small' fullWidth label={t('templates.newName')} value={name} onChange={e => setName(e.target.value)}
+            error={nameInvalid} helperText={t('templates.newNameHelp')} slotProps={{ htmlInput: { maxLength: 63, spellCheck: false } }}
+          />
+
+          <TextField
+            select size='small' fullWidth sx={SMALL_SELECT_SX} label={t('templates.storage')} value={storage} disabled={!source}
+            onChange={e => setStorage(e.target.value)} slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+          >
+            <MenuItem value=''>{t('templates.sameStorage')}</MenuItem>
+            {targets.map(s => <MenuItem key={s.storage} value={s.storage}>{s.storage}</MenuItem>)}
+          </TextField>
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>{t('common.cancel')}</Button>
+        <Button variant='contained' disabled={!valid || saving} onClick={submit}>{t('templates.start')}</Button>
+      </DialogActions>
+    </Dialog>
+  )
+}

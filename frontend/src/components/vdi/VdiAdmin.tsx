@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 import { Alert, Box, Button, Card, CardContent, CircularProgress, FormControlLabel, MenuItem, Switch, Tab, Tabs, TextField } from '@mui/material'
@@ -21,8 +21,11 @@ import type { RealmCreateBody, RealmPatchBody } from './RealmDialog'
 import RealmsList from './RealmsList'
 import SessionDialog from './SessionDialog'
 import SessionsTable from './SessionsTable'
+import TemplateBuildDialog, { type TemplateBuildBody } from './TemplateBuildDialog'
+import TemplateBuildsList from './TemplateBuildsList'
+import type { TenantNetworksResult } from './TenantNetworksCard'
 import VdiOverview, { type VdiOverviewTarget } from './VdiOverview'
-import { SMALL_SELECT_SX, vdiErrorText, type VdiBrokerState, type VdiDesktopRow, type VdiEntitlementRow, type VdiOptions, type VdiOverviewData, type VdiPoolRow, type VdiPortalRow, type VdiRealmRow, type VdiSessionRow } from './types'
+import { SMALL_SELECT_SX, vdiErrorText, type VdiBrokerState, type VdiDesktopRow, type VdiEntitlementRow, type VdiOptions, type VdiOverviewData, type VdiPoolRow, type VdiPortalRow, type VdiRealmRow, type VdiSessionRow, type VdiTemplateBuildRow, type VdiTenantNetworksRow } from './types'
 
 type TabId = 'overview' | 'pools' | 'desktops' | 'entitlements' | 'sessions' | 'realms' | 'portals'
 /** Every vdi.manage admin manages the realms of its own tenant; the provider chooses the tenant. */
@@ -70,6 +73,19 @@ export default function VdiAdmin() {
     if (!poolList.some(p => p.id === poolId)) setPoolId(poolList[0]?.id ?? '')
   }, [poolList, poolId])
 
+  const [preparing, setPreparing] = useState(false)
+  const builds = useSWRFetch<{ data: VdiTemplateBuildRow[] }>(tab === 'pools' ? '/api/v1/vdi/template-builds' : null, { refreshInterval: 30_000 })
+  // A finished build is a new template to choose in the pool form.
+  const doneCount = builds.data?.data.filter(b => b.step === 'done').length
+  const doneSeen = useRef<number | undefined>(undefined)
+  const refreshOptions = options.mutate
+
+  useEffect(() => {
+    if (doneCount === undefined) return
+    if (doneSeen.current !== undefined && doneCount > doneSeen.current) void refreshOptions()
+    doneSeen.current = doneCount
+  }, [doneCount, refreshOptions])
+
   const overview = useSWRFetch<{ data: VdiOverviewData }>(tab === 'overview' ? '/api/v1/vdi/overview' : null, { refreshInterval: 30_000 })
   const desktops = useSWRFetch<{ data: VdiDesktopRow[] }>(tab === 'desktops' && poolId ? `/api/v1/vdi/pools/${poolId}/desktops` : null, { refreshInterval: 10_000 })
   const entitlements = useSWRFetch<{ data: VdiEntitlementRow[] }>(tab === 'entitlements' && poolId ? `/api/v1/vdi/pools/${poolId}/entitlements` : null)
@@ -89,6 +105,7 @@ export default function VdiAdmin() {
   )
   // A portal serves realms of any tenant.
   const allRealms = useSWRFetch<{ data: VdiRealmRow[] }>(portalsOn ? '/api/v1/vdi/realms?allTenants=1' : null, { refreshInterval: 15_000 })
+  const tenantNetworks = useSWRFetch<{ data: VdiTenantNetworksRow[] }>(portalsOn ? '/api/v1/vdi/tenant-networks' : null, { refreshInterval: 30_000 })
   const ownTenant = currentTenant ? [{ id: currentTenant.id, name: currentTenant.name }] : []
   const tenantChoices = isProvider && availableTenants.length > 0 ? availableTenants.map(x => ({ id: x.id, name: x.name })) : ownTenant
 
@@ -108,7 +125,11 @@ export default function VdiAdmin() {
     const r = dialog.pool
       ? await vdiSend(`/api/v1/vdi/pools/${dialog.pool.id}`, 'PATCH', body)
       : await vdiSend('/api/v1/vdi/pools', 'POST', body)
-    if (r.ok === false) return r.code
+    if (r.ok === false) {
+      // The dialog keeps what was typed; opening it again starts from what is stored now.
+      if (r.code === 'pool_changed') await pools.mutate()
+      return r.code
+    }
     setWarnings(r.data?.warnings ?? [])
     await pools.mutate()
     return null
@@ -117,6 +138,24 @@ export default function VdiAdmin() {
   const deletePool = async (p: VdiPoolRow) => {
     report(await vdiSend(`/api/v1/vdi/pools/${p.id}`, 'DELETE'))
     await pools.mutate()
+  }
+
+  const prepareTemplate = async (body: TemplateBuildBody) => {
+    const r = await vdiSend('/api/v1/vdi/template-builds', 'POST', body)
+    await builds.mutate()
+    return r.ok === false ? { code: r.code, violations: r.violations } : null
+  }
+
+  const deleteBuild = async (b: VdiTemplateBuildRow) => {
+    report(await vdiSend(`/api/v1/vdi/template-builds/${b.id}`, 'DELETE'))
+    await builds.mutate()
+  }
+
+  const saveTenantNetworks = async (tenantId: string, networks: string[]): Promise<TenantNetworksResult> => {
+    const r = await vdiSend('/api/v1/vdi/tenant-networks', 'PUT', { tenantId, networks })
+    if (r.ok === false) return { ok: false, code: r.code }
+    await tenantNetworks.mutate()
+    return { ok: true, outsidePools: r.data?.outsidePools ?? [] }
   }
 
   const desktopAction = async (d: VdiDesktopRow, action: DesktopAction, vdiUserId?: string) => {
@@ -183,6 +222,11 @@ export default function VdiAdmin() {
             <FormControlLabel control={<Switch size='small' checked={openOnly} onChange={e => { setOpenOnly(e.target.checked); setPage(1) }} />} label={t('sessions.openOnly')} />
           )}
           {tab === 'pools' && (
+            <Button size='small' variant='outlined' startIcon={<i className='ri-windows-line' />} onClick={() => setPreparing(true)}>
+              {t('templates.prepare')}
+            </Button>
+          )}
+          {tab === 'pools' && (
             <Button size='small' variant='contained' startIcon={<i className='ri-add-line' />} onClick={() => setDialog({ open: true, pool: null })}>
               {t('pools.add')}
             </Button>
@@ -208,8 +252,9 @@ export default function VdiAdmin() {
           {pools.data && tab === 'pools' && (
             <PoolsTable pools={poolList} options={options.data?.data ?? null} onEdit={p => setDialog({ open: true, pool: p })} onDelete={deletePool} />
           )}
+          {pools.data && tab === 'pools' && <TemplateBuildsList builds={builds.data?.data ?? []} onDelete={deleteBuild} />}
           {pools.data && tab === 'desktops' && (pool
-            ? <DesktopsTable desktops={desktops.data?.data ?? []} vdiUsers={options.data?.data.vdiUsers ?? []} onAction={desktopAction} />
+            ? <DesktopsTable desktops={desktops.data?.data ?? []} vdiUsers={options.data?.data.vdiUsers ?? []} onAction={desktopAction} rdp={pool.protocols.includes('rdp')} onChanged={() => void desktops.mutate()} />
             : <Alert severity='info'>{t('common.noPool')}</Alert>)}
           {pools.data && tab === 'entitlements' && (pool
             ? (
@@ -240,6 +285,8 @@ export default function VdiAdmin() {
               onSettings={savePortalSettings}
               onToggle={togglePortal}
               onRevoke={revokePortal}
+              tenantNetworks={tenantNetworks.data?.data}
+              onTenantNetworks={saveTenantNetworks}
             />
           )}
           {tab === 'realms' && (
@@ -273,6 +320,8 @@ export default function VdiAdmin() {
         onViewDesktop={id => { setSessionId(null); navigate('desktops', id) }}
         onChanged={() => { void sessions.mutate(); void overview.mutate() }}
       />
+
+      <TemplateBuildDialog open={preparing} options={options.data?.data ?? null} onClose={() => setPreparing(false)} onSubmit={prepareTemplate} />
 
       <PoolDialog
         open={dialog.open}

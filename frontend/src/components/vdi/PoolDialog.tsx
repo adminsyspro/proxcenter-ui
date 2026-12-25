@@ -38,7 +38,7 @@ interface Props {
   onSubmit: (body: PoolBody) => Promise<string | null>
 }
 
-const PROTOCOLS = ['novnc', 'spice'] as const
+const PROTOCOLS = ['rdp', 'novnc', 'spice'] as const
 
 /** Limit of the API. */
 const MAX_NETWORKS = 16
@@ -118,15 +118,23 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const spice = protocols.includes('spice')
   const chosen = templates.find(x => `${x.vmid}` === template)
   const vdc = options?.vdcs.find(v => v.id === location)
+  const rdp = protocols.includes('rdp')
+  // An unreadable template counts as not Windows, as for the API.
+  const windows = chosen?.os?.type === 'windows'
+  const toggle = (p: string, on: boolean) => {
+    setProtocols(cur => (on ? [...cur, p] : cur.filter(x => x !== p)))
+    if (p === 'rdp' && on && !networksText.trim() && options?.allowedNetworks?.length) setNetworksText(options.allowedNetworks.join('\n'))
+  }
   const desktopNetworks = networksText.split(/[\s,]+/).filter(Boolean)
   const tooManyNetworks = desktopNetworks.length > MAX_NETWORKS
-  let networksHelp = t('dialog.desktopNetworksHelp')
+  let networksHelp = t(rdp ? 'dialog.rdpNetworksHelp' : 'dialog.desktopNetworksHelp')
   if (tooManyNetworks) networksHelp = t('dialog.desktopNetworksLimit', { max: MAX_NETWORKS })
   // Whatever is typed would be refused: the networks of a vDC pool are inside its subnets.
   else if (vdc?.networks.length === 0) networksHelp = t('dialog.desktopNetworksNoSubnet')
   // The server checks the networks it is sent: a pool whose networks it would refuse today can still be renamed or paused.
   const networksChanged = desktopNetworks.join() !== (pool?.desktopNetworks.join() ?? '')
-  const valid = name.trim() !== '' && protocols.length > 0 && namePattern.includes('{n}') && !tooManyNetworks && (editing || (location !== '' && template !== ''))
+  const valid = name.trim() !== '' && protocols.length > 0 && namePattern.includes('{n}') && !tooManyNetworks && (!rdp || desktopNetworks.length > 0)
+    && (editing || (location !== '' && template !== '' && (!rdp || windows)))
 
   const submit = async () => {
     // An untouched switch keeps the pool's own minimum (capped by the maximum).
@@ -155,7 +163,12 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
       <DialogTitle>{editing ? t('dialog.editTitle', { name: pool!.name }) : t('dialog.createTitle')}</DialogTitle>
       <DialogContent sx={{ pt: '20px !important' }}>
         <Stack spacing={2.5}>
-          {error && <Alert severity='error'>{vdiErrorText(t as any, error)}</Alert>}
+          {error && (
+            <Alert severity='error'>
+              {vdiErrorText(t as any, error)}
+              {t.has(`remedies.${error}`) && <Box>{t(`remedies.${error}`)}</Box>}
+            </Alert>
+          )}
 
           <TextField size='small' label={t('pools.name')} value={name} onChange={e => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 64 } }} fullWidth />
 
@@ -218,22 +231,26 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
             {[1, 2, 3, 4].map(n => <MenuItem key={n} value={n}>{n}</MenuItem>)}
           </TextField>
 
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            <Typography variant='body2' sx={{ minWidth: 120, color: 'text.secondary' }}>{t('dialog.protocols')}</Typography>
-            {PROTOCOLS.map(p => (
-              <FormControlLabel
-                key={p}
-                control={(
-                  <Checkbox
-                    size='small'
-                    checked={protocols.includes(p)}
-                    onChange={e => setProtocols(cur => (e.target.checked ? [...cur, p] : cur.filter(x => x !== p)))}
-                  />
-                )}
-                label={t(`protocols.${p}`)}
-              />
-            ))}
-            <FormControlLabel sx={{ ml: 'auto' }} control={<Switch size='small' checked={enabled} onChange={e => setEnabled(e.target.checked)} />} label={t('dialog.enabled')} />
+          <Box>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              <Typography variant='body2' sx={{ minWidth: 120, color: 'text.secondary' }}>{t('dialog.protocols')}</Typography>
+              {PROTOCOLS.map(p => (
+                <FormControlLabel
+                  key={p}
+                  disabled={p === 'rdp' && !windows && !rdp}
+                  control={<Checkbox size='small' checked={protocols.includes(p)} onChange={e => toggle(p, e.target.checked)} />}
+                  label={t(`protocols.${p}`)}
+                />
+              ))}
+              <FormControlLabel sx={{ ml: 'auto' }} control={<Switch size='small' checked={enabled} onChange={e => setEnabled(e.target.checked)} />} label={t('dialog.enabled')} />
+            </Box>
+            {!windows && template !== '' && <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpNeedsWindows')}</Typography>}
+            {rdp && (
+              <>
+                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpAccountHelp')}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpLicenceHelp')}</Typography>
+              </>
+            )}
           </Box>
 
           <TextField

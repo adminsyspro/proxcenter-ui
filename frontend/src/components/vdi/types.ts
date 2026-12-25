@@ -1,5 +1,5 @@
 // Shapes of the VDI API (roadmap#285) as the screens read them.
-export type VdiProtocol = 'novnc' | 'spice'
+export type VdiProtocol = 'novnc' | 'spice' | 'rdp'
 
 /** `vga` and `audio0` of a template's PVE config; null when it could not be read. */
 export interface VdiTemplateDisplay { vga: string | null; audio0: string | null }
@@ -29,10 +29,12 @@ export interface VdiPoolRow {
 export interface VdiOptions {
   connections: Array<{ id: string; name: string }>
   vdcs: Array<{ id: string; name: string; connectionId: string; networks: string[] }>
-  templates: Array<{ connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; display?: VdiTemplateDisplay | null }>
+  templates: Array<{ connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; display?: VdiTemplateDisplay | null; os?: { type: 'windows' | 'linux' | 'other'; name: string | null } }>
   vdiUsers: Array<{ id: string; email: string; displayName: string | null; realmName: string; realmKind: 'ldap' | 'oidc' }>
   realms: Array<{ id: string; name: string; kind: 'ldap' | 'oidc' }>
   groupsByRealm: Record<string, string[]>
+  /** Networks the provider allows the caller's tenant; empty for the provider. */
+  allowedNetworks?: string[]
 }
 
 export interface VdiDesktopRow {
@@ -55,7 +57,38 @@ export interface VdiDesktopRow {
   lastSessionEndAt: string | null
   error: string | null
   createdAt: string
+  /** Where its preparation for RDP is: boot, configure, verify, stop; null outside of it. */
+  prepStep?: string | null
+  /** Prepared before its first user: only such a desktop opens over RDP. */
+  rdpReady?: boolean
 }
+
+/** A Windows template being prepared from a VM. */
+export interface VdiTemplateBuildRow {
+  id: string
+  connectionId: string
+  vdcId: string | null
+  sourceVmid: number
+  sourceNode: string
+  vmid: number | null
+  node: string
+  name: string
+  step: string
+  stepAt: string
+  error: string | null
+  /** What Windows said: always shown as text. */
+  errorDetail: string | null
+  createdAt: string
+}
+
+export interface VdiTenantNetworksRow { tenantId: string; name: string; networks: string[]; updatedAt: string | null }
+
+/** Errors of a desktop's preparation; a pool whose lastError is one of them is held back. */
+export const PREP_ERRORS = [
+  'rdp_boot_failed', 'rdp_setup_timeout', 'rdp_not_windows', 'rdp_configure_failed', 'rdp_no_address', 'rdp_not_generalized', 'rdp_verify_failed', 'rdp_stop_timeout',
+]
+/** The errors that condemn the template: the desktops cloned from it are bad too. */
+export const TEMPLATE_ERRORS = ['rdp_not_generalized', 'rdp_not_windows']
 
 export interface VdiEntitlementRow {
   id: string

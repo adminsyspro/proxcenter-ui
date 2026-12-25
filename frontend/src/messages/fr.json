@@ -17304,7 +17304,10 @@
       "delete": "Supprimer",
       "deleteTitle": "Supprimer le pool {name}",
       "deleteConfirm": "Ses {count} postes seront détruits dans Proxmox, postes affectés compris. Action irréversible.",
-      "overlaps_portal_sources": "Le pool est enregistré, mais ses réseaux chevauchent les sources autorisées d'un portail. Gardez les postes et les portails dans des réseaux séparés."
+      "overlaps_portal_sources": "Le pool est enregistré, mais ses réseaux chevauchent les sources autorisées d'un portail. Gardez les postes et les portails dans des réseaux séparés.",
+      "held": "{name} : {error}. Le pool ne crée et ne démarre plus de poste.",
+      "heldFix": "Corrigez d'abord la cause, puis supprimez les postes en erreur.",
+      "heldTemplate": "Supprimez aussi les postes en attente de démarrage : ce sont des clones de ce mauvais modèle."
     },
     "dialog": {
       "createTitle": "Nouveau pool VDI",
@@ -17343,11 +17346,16 @@
       "desktopNetworks": "Réseaux des postes",
       "desktopNetworksHelp": "Facultatif. Réseaux auxquels le portail peut se connecter quand il joint les postes directement (RDP). CIDR, un par ligne.",
       "desktopNetworksNoSubnet": "Ce vDC n'a aucun réseau avec un sous-réseau : créez-en un avant de déclarer des réseaux ici.",
-      "desktopNetworksLimit": "{max} réseaux au plus par pool"
+      "desktopNetworksLimit": "{max} réseaux au plus par pool",
+      "rdpNetworksHelp": "Un DHCP doit donner une adresse aux postes sur ces réseaux.",
+      "rdpAccountHelp": "Le compte Windows est créé automatiquement. Il est propre à ce poste, sans accès aux partages de l'entreprise.",
+      "rdpLicenceHelp": "Windows en VDI demande des licences d'accès Microsoft. ProxCenter ne les vérifie pas.",
+      "rdpNeedsWindows": "RDP demande un modèle Windows."
     },
     "protocols": {
       "novnc": "noVNC",
-      "spice": "SPICE"
+      "spice": "SPICE",
+      "rdp": "RDP"
     },
     "desktops": {
       "empty": "Aucun poste dans ce pool",
@@ -17375,7 +17383,16 @@
         "in_use": "En cours d'utilisation",
         "deleting": "Suppression",
         "error": "Erreur"
-      }
+      },
+      "prepSteps": {
+        "boot": "En attente de démarrage",
+        "configure": "Réglage de Windows",
+        "verify": "Vérification",
+        "stop": "Extinction"
+      },
+      "recreateForRdp": "À recréer pour RDP",
+      "more": "Autres actions",
+      "acceptCertificate": "Accepter le nouveau certificat"
     },
     "entitlements": {
       "add": "Ajouter",
@@ -17434,7 +17451,12 @@
           "desktop_assign": "Poste affecté",
           "desktop_unassign": "Poste libéré",
           "desktop_retry": "Reconstruction du poste demandée",
-          "desktop_delete": "Poste supprimé"
+          "desktop_delete": "Poste supprimé",
+          "session_credentials": "Connexion à Windows transmise au portail",
+          "desktop_certificate_accept": "Certificat du poste accepté",
+          "desktop_address_refused": "Adresse du poste refusée",
+          "desktop_prepare": "Poste préparé pour RDP",
+          "template_build": "Préparation d'un modèle Windows"
         }
       }
     },
@@ -17481,7 +17503,54 @@
       "session_only": "Réservé aux utilisateurs connectés",
       "invalid_input": "Saisie invalide",
       "bad_public_key": "Clé publique Ed25519 invalide",
-      "realm_in_use": "Un utilisateur de ce realm a encore un poste"
+      "realm_in_use": "Un utilisateur de ce realm a encore un poste",
+      "pool_changed": "Ce pool a été modifié entre-temps : fermez la fenêtre et rouvrez-la pour partir de ses réglages actuels",
+      "certificate_changed": "Le certificat a changé entre-temps : relisez-le",
+      "agent_unavailable": "L'agent invité ne répond pas : vérifiez qu'il fonctionne sur le poste",
+      "desktop_not_prepared": "Ce poste n'a pas été préparé pour RDP",
+      "not_enough_space": "Pas assez de place libre sur le stockage de la copie",
+      "source_running": "Éteignez d'abord la machine",
+      "source_not_qemu": "Un conteneur ne peut pas devenir un modèle Windows",
+      "source_is_template": "Cette machine est déjà un modèle, ou la copie d'une autre préparation",
+      "source_not_windows": "Ce n'est pas une machine Windows",
+      "source_no_agent": "Activez l'agent QEMU dans les options de la machine et installez-le dans Windows",
+      "storage_not_allowed": "Ce stockage ne peut pas recevoir la copie",
+      "storage_no_template": "Ce stockage ne peut pas porter un modèle : choisissez-en un autre",
+      "quota_exceeded": "Le quota du locataire est dépassé",
+      "template_in_use": "Un pool utilise ce modèle : supprimez d'abord ce pool",
+      "tenant_networks_missing": "Le fournisseur n'a autorisé aucun réseau pour vos postes RDP",
+      "networks_required": "RDP demande au moins un réseau des postes",
+      "network_not_allowed": "Un réseau est hors des réseaux autorisés par le fournisseur",
+      "rdp_windows_template": "RDP demande un modèle Windows",
+      "forbidden": "Réservé au fournisseur",
+      "rdp_boot_failed": "Le poste n'a pas démarré",
+      "rdp_setup_timeout": "Windows n'a pas terminé son installation à temps",
+      "rdp_not_windows": "Le modèle n'est pas un Windows",
+      "rdp_configure_failed": "Le réglage de Windows pour RDP a échoué",
+      "rdp_no_address": "Aucune adresse dans les réseaux du pool",
+      "rdp_not_generalized": "Le modèle n'a pas été généralisé",
+      "rdp_verify_failed": "La vérification après redémarrage a échoué",
+      "rdp_stop_timeout": "Windows ne s'est pas éteint",
+      "rdp_name_pattern": "Les noms des postes ne conviennent pas à Windows",
+      "build_copy_failed": "La copie a échoué",
+      "build_copy_missing": "La copie a disparu ou n'est plus reconnue",
+      "build_boot_failed": "La copie n'a pas démarré",
+      "build_timeout": "Windows n'a pas répondu à temps",
+      "build_not_windows": "Le système n'est pas Windows",
+      "build_home_edition": "Windows Famille n'accepte pas RDP",
+      "build_unsupported_windows": "Ce Windows est trop ancien",
+      "build_domain_joined": "La machine source est membre d'un domaine",
+      "build_bitlocker": "Un disque est chiffré, ou son état illisible",
+      "build_sysprep_failed": "Sysprep a échoué",
+      "build_sysprep_limit": "Ce Windows a été généralisé autant de fois que Microsoft le permet",
+      "build_interrupted": "La copie a été modifiée pendant la préparation",
+      "build_convert_failed": "La conversion en modèle a échoué",
+      "build_unreachable": "Aucune réponse de Proxmox depuis 2 heures",
+      "build_connection_gone": "La connexion a été supprimée",
+      "build_vdc_gone": "Le vDC a été supprimé",
+      "build_stopped": "La copie a été éteinte avant que Windows soit prêt",
+      "build_locked_copy": "Proxmox a laissé une copie inachevée verrouillée",
+      "build_stop_failed": "La copie ne s'est pas éteinte"
     },
     "portals": {
       "title": "Portails",
@@ -17627,6 +17696,101 @@
       "sessionsLabel": "Sessions",
       "nodeRunning": "{running, plural, one {# poste allumé} other {# postes allumés}} sur {total}",
       "nodeShare": "{percent} % du nœud"
+    },
+    "certificate": {
+      "title": "Certificat de {name}",
+      "wait": "Interrogation du poste, jusqu'à 35 secondes...",
+      "current": "Empreinte enregistrée",
+      "seen": "Empreinte que le poste donne maintenant",
+      "same": "Le poste présente toujours le certificat enregistré : il n'y a rien à accepter.",
+      "warning": "Le poste, déjà utilisé, n'est plus une source sûre : cette empreinte vient de son propre agent. Recréer le poste reste la voie recommandée.",
+      "compare": "Avant d'accepter, comparez la nouvelle empreinte avec celle que vous voyez sur le poste lui-même.",
+      "accept": "Accepter",
+      "reread": "Relire"
+    },
+    "templates": {
+      "title": "Préparations de modèles Windows",
+      "prepare": "Préparer un modèle Windows",
+      "intro": "La machine doit être éteinte. Elle n'est jamais modifiée. ProxCenter en fait une copie complète et la transforme en modèle. La copie reste hors réseau pendant ce temps. Comptez 10 à 20 minutes.",
+      "vm": "Machine Windows",
+      "vmHelp": "Éteinte, avec l'agent invité QEMU installé et activé.",
+      "vmsError": "La liste des machines n'a pas pu être lue.",
+      "notOff": "pas éteinte",
+      "notWindows": "pas Windows",
+      "newName": "Nom du modèle",
+      "newNameHelp": "Lettres, chiffres, tirets et points.",
+      "storage": "Stockage de la copie",
+      "sameStorage": "Celui de la source",
+      "start": "Lancer",
+      "name": "Modèle",
+      "source": "Machine source",
+      "step": "Étape",
+      "inProgress": "En cours",
+      "steps": {
+        "copy": "Copie, ou attente d'une autre copie",
+        "boot": "Lecture de Windows",
+        "sysprep": "Généralisation",
+        "wait_off": "Généralisation de Windows en cours",
+        "stop": "Extinction de la copie",
+        "convert": "Conversion en modèle",
+        "done": "Dans la liste des modèles",
+        "error": "Échec",
+        "deleting": "Suppression de la copie"
+      },
+      "delete": "Supprimer",
+      "forget": "Retirer de la liste",
+      "deleteTitle": "Supprimer {name}",
+      "deleteDone": "La préparation est seulement retirée de cette liste. Le modèle reste dans Proxmox.",
+      "deleteCopy": "La copie est détruite dans Proxmox. La machine source n'est pas touchée.",
+      "restart": "Corrigez la cause, supprimez cette préparation et relancez-en une.",
+      "refusals": {
+        "name_taken": "Une machine ou une préparation porte déjà ce nom",
+        "clone_refused": "Proxmox a refusé la copie (raison dans le journal de ProxCenter)",
+        "not_found": "La machine est hors de portée ou a changé de nœud : fermez la fenêtre et rouvrez-la"
+      },
+      "forgetTitle": "Retirer {name}"
+    },
+    "tenantNetworks": {
+      "title": "Réseaux autorisés par locataire",
+      "help": "Les réseaux où chaque locataire peut placer ses postes RDP. Sans liste, un locataire ne peut pas créer de pool RDP.",
+      "tenant": "Locataire",
+      "networks": "Réseaux",
+      "none": "Aucun réseau : aucun pool RDP possible",
+      "empty": "Aucun locataire",
+      "edit": "Modifier",
+      "editTitle": "Réseaux autorisés : {name}",
+      "fieldHelp": "CIDR, un par ligne, 16 au plus. Vide supprime la liste.",
+      "outside": "Enregistré. Ces pools sont maintenant hors de la liste, leurs connexions sont donc refusées : {names}"
+    },
+    "remedies": {
+      "rdp_boot_failed": "Proxmox a refusé trois fois de le démarrer, souvent faute de mémoire : libérez-en sur le nœud, puis reconstruisez.",
+      "rdp_setup_timeout": "Vérifiez que l'agent invité QEMU fonctionne dans le modèle et que le premier démarrage de Windows ne pose aucune question, puis reconstruisez.",
+      "rdp_not_windows": "Choisissez un modèle Windows pour ce pool, ou préparez-en un.",
+      "rdp_configure_failed": "Le détail est dans le journal d'audit. Vérifiez que l'édition de Windows accepte RDP et que le nom du poste compte 15 caractères au plus, puis reconstruisez.",
+      "rdp_no_address": "Vérifiez qu'un DHCP dessert ces réseaux et que les réseaux du pool correspondent au réseau du modèle, puis reconstruisez.",
+      "rdp_not_generalized": "Deux postes ont la même identité Windows. Préparez un modèle avec « Préparer un modèle Windows » et utilisez-le dans un nouveau pool.",
+      "rdp_verify_failed": "Le détail est dans le journal d'audit. Cherchez une stratégie qui annule les réglages dans Windows, puis reconstruisez.",
+      "rdp_stop_timeout": "Cherchez sur la console des mises à jour en attente ou un programme qui bloque l'arrêt, puis reconstruisez.",
+      "rdp_name_pattern": "Avec RDP, un nom compte 15 caractères au plus, numéro du poste compris : lettres, chiffres et tirets, sans tiret à la fin. Modifiez les noms des postes du pool.",
+      "build_copy_failed": "Consultez la tâche dans Proxmox : c'est souvent l'espace disque.",
+      "build_copy_missing": "Quelqu'un l'a supprimée ou modifiée.",
+      "build_boot_failed": "Proxmox a refusé trois fois de la démarrer, souvent faute de mémoire : libérez-en.",
+      "build_timeout": "Vérifiez que l'agent invité QEMU est installé et fonctionne dans la machine source.",
+      "build_not_windows": "Choisissez une machine Windows.",
+      "build_home_edition": "Utilisez une édition Pro ou Entreprise.",
+      "build_unsupported_windows": "Il faut au moins Windows 10 ou Server 2019.",
+      "build_domain_joined": "Sortez la machine source du domaine.",
+      "build_bitlocker": "Désactivez BitLocker et attendez la fin du déchiffrement.",
+      "build_sysprep_failed": "La cause est souvent une application du Store installée pour un seul utilisateur.",
+      "build_sysprep_limit": "Partez d'une installation neuve de Windows.",
+      "build_interrupted": "Elle a redémarré après la généralisation de Windows, ou ses notes ont été changées. Supprimez cette préparation, relancez-en une et ne touchez pas à la copie.",
+      "build_convert_failed": "Consultez la tâche dans Proxmox.",
+      "build_unreachable": "La copie est peut-être encore allumée.",
+      "build_connection_gone": "Supprimez la copie à la main dans Proxmox, puis cette préparation.",
+      "build_vdc_gone": "Supprimez cette préparation.",
+      "build_stopped": "Le nœud est tombé ou quelqu'un l'a arrêtée. Supprimez cette préparation, relancez-en une et ne touchez pas à la copie.",
+      "build_locked_copy": "Sur son nœud, vérifiez que la VM {vmid} est bien cette copie, déverrouillez-la (qm unlock {vmid}) et supprimez-la, puis supprimez cette préparation si elle est encore listée.",
+      "build_stop_failed": "Windows est généralisé mais la copie était encore allumée au bout de 10 minutes : consultez ses tâches dans Proxmox."
     }
   }
 }

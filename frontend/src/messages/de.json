@@ -16874,7 +16874,10 @@
       "delete": "Löschen",
       "deleteTitle": "Pool {name} löschen",
       "deleteConfirm": "Seine {count} Desktops werden in Proxmox gelöscht, auch zugewiesene. Dies kann nicht rückgängig gemacht werden.",
-      "overlaps_portal_sources": "Der Pool ist gespeichert, aber seine Netzwerke überschneiden sich mit den erlaubten Quellen eines Portals. Halten Sie Desktops und Portale in getrennten Netzwerken."
+      "overlaps_portal_sources": "Der Pool ist gespeichert, aber seine Netzwerke überschneiden sich mit den erlaubten Quellen eines Portals. Halten Sie Desktops und Portale in getrennten Netzwerken.",
+      "held": "{name}: {error}. Der Pool erstellt und startet keine Desktops mehr.",
+      "heldFix": "Beheben Sie zuerst die Ursache und löschen Sie dann die fehlgeschlagenen Desktops.",
+      "heldTemplate": "Löschen Sie auch die Desktops, die auf den Start warten: Sie sind Klone dieser fehlerhaften Vorlage."
     },
     "dialog": {
       "createTitle": "Neuer VDI-Pool",
@@ -16913,11 +16916,16 @@
       "desktopNetworks": "Netzwerke der Desktops",
       "desktopNetworksHelp": "Optional. Netzwerke, mit denen sich das Portal verbinden darf, wenn es die Desktops direkt erreicht (RDP). CIDR, eines pro Zeile.",
       "desktopNetworksNoSubnet": "Dieses vDC hat kein Netzwerk mit einem Subnetz: Legen Sie eines an, bevor Sie hier Netzwerke angeben.",
-      "desktopNetworksLimit": "Höchstens {max} Netzwerke pro Pool"
+      "desktopNetworksLimit": "Höchstens {max} Netzwerke pro Pool",
+      "rdpNetworksHelp": "Ein DHCP muss den Desktops in diesen Netzwerken eine Adresse geben.",
+      "rdpAccountHelp": "Das Windows-Konto wird automatisch angelegt. Es gilt nur für diesen Desktop, ohne Zugriff auf die Freigaben des Unternehmens.",
+      "rdpLicenceHelp": "Windows in VDI erfordert Zugriffslizenzen von Microsoft. ProxCenter prüft sie nicht.",
+      "rdpNeedsWindows": "RDP erfordert eine Windows-Vorlage."
     },
     "protocols": {
       "novnc": "noVNC",
-      "spice": "SPICE"
+      "spice": "SPICE",
+      "rdp": "RDP"
     },
     "desktops": {
       "empty": "Noch kein Desktop in diesem Pool",
@@ -16945,7 +16953,16 @@
         "in_use": "In Benutzung",
         "deleting": "Wird gelöscht",
         "error": "Fehler"
-      }
+      },
+      "prepSteps": {
+        "boot": "Wartet auf den Start",
+        "configure": "Windows wird eingerichtet",
+        "verify": "Wird geprüft",
+        "stop": "Wird heruntergefahren"
+      },
+      "recreateForRdp": "Für RDP neu erstellen",
+      "more": "Weitere Aktionen",
+      "acceptCertificate": "Neues Zertifikat akzeptieren"
     },
     "entitlements": {
       "add": "Hinzufügen",
@@ -17004,7 +17021,12 @@
           "desktop_assign": "Desktop zugewiesen",
           "desktop_unassign": "Desktop freigegeben",
           "desktop_retry": "Neuaufbau des Desktops angefordert",
-          "desktop_delete": "Desktop gelöscht"
+          "desktop_delete": "Desktop gelöscht",
+          "session_credentials": "Windows-Anmeldung an das Portal übergeben",
+          "desktop_certificate_accept": "Zertifikat des Desktops akzeptiert",
+          "desktop_address_refused": "Adresse des Desktops abgelehnt",
+          "desktop_prepare": "Desktop für RDP vorbereitet",
+          "template_build": "Vorbereitung einer Windows-Vorlage"
         }
       }
     },
@@ -17051,7 +17073,54 @@
       "session_only": "Nur für angemeldete Benutzer",
       "invalid_input": "Ungültige Eingabe",
       "bad_public_key": "Kein gültiger öffentlicher Ed25519-Schlüssel",
-      "realm_in_use": "Ein Benutzer dieses Realms hat noch einen Desktop"
+      "realm_in_use": "Ein Benutzer dieses Realms hat noch einen Desktop",
+      "pool_changed": "Dieser Pool wurde inzwischen geändert: Schließen Sie das Fenster und öffnen Sie es erneut, um vom aktuellen Stand auszugehen",
+      "certificate_changed": "Das Zertifikat hat sich inzwischen geändert: Lesen Sie es erneut",
+      "agent_unavailable": "Der Gastagent antwortet nicht: Prüfen Sie, ob er auf dem Desktop läuft",
+      "desktop_not_prepared": "Dieser Desktop wurde nicht für RDP vorbereitet",
+      "not_enough_space": "Nicht genügend freier Speicherplatz für die Kopie",
+      "source_running": "Fahren Sie die VM zuerst herunter",
+      "source_not_qemu": "Ein Container kann keine Windows-Vorlage werden",
+      "source_is_template": "Diese VM ist bereits eine Vorlage oder die Kopie einer anderen Vorbereitung",
+      "source_not_windows": "Das ist keine Windows-VM",
+      "source_no_agent": "Aktivieren Sie den QEMU-Agenten in den VM-Optionen und installieren Sie ihn in Windows",
+      "storage_not_allowed": "Dieser Speicher kann für die Kopie nicht verwendet werden",
+      "storage_no_template": "Dieser Speicher kann keine Vorlage enthalten: Wählen Sie einen anderen",
+      "quota_exceeded": "Das Kontingent des Mandanten ist überschritten",
+      "template_in_use": "Ein Pool verwendet diese Vorlage: Löschen Sie zuerst diesen Pool",
+      "tenant_networks_missing": "Der Anbieter hat für Ihre RDP-Desktops noch kein Netzwerk erlaubt",
+      "networks_required": "RDP erfordert mindestens ein Desktop-Netzwerk",
+      "network_not_allowed": "Ein Netzwerk liegt außerhalb der vom Anbieter erlaubten Netzwerke",
+      "rdp_windows_template": "RDP erfordert eine Windows-Vorlage",
+      "forbidden": "Dem Anbieter vorbehalten",
+      "rdp_boot_failed": "Der Desktop ist nicht gestartet",
+      "rdp_setup_timeout": "Windows hat die Einrichtung nicht rechtzeitig abgeschlossen",
+      "rdp_not_windows": "Die Vorlage ist kein Windows",
+      "rdp_configure_failed": "Windows konnte nicht für RDP eingerichtet werden",
+      "rdp_no_address": "Keine Adresse in den Netzwerken des Pools",
+      "rdp_not_generalized": "Die Vorlage wurde nicht verallgemeinert",
+      "rdp_verify_failed": "Die Prüfung nach dem Neustart ist fehlgeschlagen",
+      "rdp_stop_timeout": "Windows wurde nicht heruntergefahren",
+      "rdp_name_pattern": "Die Desktop-Namen passen nicht zu Windows",
+      "build_copy_failed": "Die Kopie ist fehlgeschlagen",
+      "build_copy_missing": "Die Kopie fehlt oder wird nicht mehr erkannt",
+      "build_boot_failed": "Die Kopie ist nicht gestartet",
+      "build_timeout": "Windows hat nicht rechtzeitig geantwortet",
+      "build_not_windows": "Das System ist kein Windows",
+      "build_home_edition": "Windows Home unterstützt kein RDP",
+      "build_unsupported_windows": "Dieses Windows ist zu alt",
+      "build_domain_joined": "Die Quelle ist Mitglied einer Domäne",
+      "build_bitlocker": "Ein Datenträger ist verschlüsselt oder sein Status unlesbar",
+      "build_sysprep_failed": "Sysprep ist fehlgeschlagen",
+      "build_sysprep_limit": "Dieses Windows wurde so oft verallgemeinert, wie Microsoft es erlaubt",
+      "build_interrupted": "Die Kopie wurde während der Vorbereitung verändert",
+      "build_convert_failed": "Die Umwandlung in eine Vorlage ist fehlgeschlagen",
+      "build_unreachable": "Seit 2 Stunden keine Antwort von Proxmox",
+      "build_connection_gone": "Die Verbindung wurde gelöscht",
+      "build_vdc_gone": "Das vDC wurde gelöscht",
+      "build_stopped": "Die Kopie wurde ausgeschaltet, bevor Windows bereit war",
+      "build_locked_copy": "Proxmox hat eine unfertige Kopie gesperrt zurückgelassen",
+      "build_stop_failed": "Die Kopie wurde nicht heruntergefahren"
     },
     "portals": {
       "title": "Portale",
@@ -17197,6 +17266,101 @@
       "sessionsLabel": "Sitzungen",
       "nodeRunning": "{running, plural, one {# Desktop läuft} other {# Desktops laufen}} von {total}",
       "nodeShare": "{percent} % des Knotens"
+    },
+    "certificate": {
+      "title": "Zertifikat von {name}",
+      "wait": "Der Desktop wird abgefragt, bis zu 35 Sekunden...",
+      "current": "Gespeicherter Fingerabdruck",
+      "seen": "Fingerabdruck, den der Desktop jetzt meldet",
+      "same": "Der Desktop zeigt weiterhin das gespeicherte Zertifikat: Es gibt nichts zu akzeptieren.",
+      "warning": "Der bereits genutzte Desktop ist keine sichere Quelle mehr: Dieser Fingerabdruck stammt von seinem eigenen Agenten. Den Desktop neu zu erstellen bleibt der empfohlene Weg.",
+      "compare": "Vergleichen Sie vor dem Akzeptieren den neuen Fingerabdruck mit dem, den Sie auf dem Desktop selbst sehen.",
+      "accept": "Akzeptieren",
+      "reread": "Erneut lesen"
+    },
+    "templates": {
+      "title": "Vorbereitungen von Windows-Vorlagen",
+      "prepare": "Windows-Vorlage vorbereiten",
+      "intro": "Die VM muss ausgeschaltet sein. Sie wird nie verändert. ProxCenter erstellt eine vollständige Kopie und macht daraus eine Vorlage. Die Kopie bleibt währenddessen vom Netzwerk getrennt. Das dauert etwa 10 bis 20 Minuten.",
+      "vm": "Windows-VM",
+      "vmHelp": "Ausgeschaltet, mit installiertem und aktiviertem QEMU-Gastagenten.",
+      "vmsError": "Die VM-Liste konnte nicht gelesen werden.",
+      "notOff": "nicht ausgeschaltet",
+      "notWindows": "kein Windows",
+      "newName": "Name der Vorlage",
+      "newNameHelp": "Buchstaben, Ziffern, Bindestriche und Punkte.",
+      "storage": "Speicher der Kopie",
+      "sameStorage": "Wie bei der Quelle",
+      "start": "Starten",
+      "name": "Vorlage",
+      "source": "Quell-VM",
+      "step": "Schritt",
+      "inProgress": "In Bearbeitung",
+      "steps": {
+        "copy": "Wird kopiert oder wartet auf eine andere Kopie",
+        "boot": "Windows wird geprüft",
+        "sysprep": "Wird verallgemeinert",
+        "wait_off": "Windows wird verallgemeinert",
+        "stop": "Die Kopie wird heruntergefahren",
+        "convert": "Wird in eine Vorlage umgewandelt",
+        "done": "In der Vorlagenliste",
+        "error": "Fehlgeschlagen",
+        "deleting": "Kopie wird gelöscht"
+      },
+      "delete": "Löschen",
+      "forget": "Aus der Liste entfernen",
+      "deleteTitle": "{name} löschen",
+      "deleteDone": "Die Vorbereitung wird nur aus dieser Liste entfernt. Die Vorlage bleibt in Proxmox.",
+      "deleteCopy": "Die Kopie wird in Proxmox gelöscht. Die Quell-VM bleibt unberührt.",
+      "restart": "Beheben Sie die Ursache, löschen Sie diese Vorbereitung und starten Sie eine neue.",
+      "refusals": {
+        "name_taken": "Eine VM oder Vorbereitung trägt bereits diesen Namen",
+        "clone_refused": "Proxmox hat die Kopie abgelehnt (Grund im ProxCenter-Protokoll)",
+        "not_found": "Die VM ist nicht erreichbar oder wurde verschoben: Schließen Sie das Fenster und öffnen Sie es erneut"
+      },
+      "forgetTitle": "{name} entfernen"
+    },
+    "tenantNetworks": {
+      "title": "Erlaubte Netzwerke je Mandant",
+      "help": "Die Netzwerke, in die jeder Mandant seine RDP-Desktops stellen darf. Ohne Liste kann ein Mandant keinen RDP-Pool anlegen.",
+      "tenant": "Mandant",
+      "networks": "Netzwerke",
+      "none": "Kein Netzwerk: kein RDP-Pool möglich",
+      "empty": "Noch kein Mandant",
+      "edit": "Bearbeiten",
+      "editTitle": "Erlaubte Netzwerke: {name}",
+      "fieldHelp": "CIDR, eines pro Zeile, höchstens 16. Leer entfernt die Liste.",
+      "outside": "Gespeichert. Diese Pools liegen nun außerhalb der Liste, ihre Verbindungen werden abgelehnt: {names}"
+    },
+    "remedies": {
+      "rdp_boot_failed": "Proxmox hat den Start dreimal abgelehnt, oft wegen fehlendem Arbeitsspeicher: Geben Sie welchen auf dem Knoten frei und erstellen Sie den Desktop neu.",
+      "rdp_setup_timeout": "Prüfen Sie, ob der QEMU-Gastagent in der Vorlage läuft und der erste Windows-Start nichts abfragt, und erstellen Sie den Desktop neu.",
+      "rdp_not_windows": "Wählen Sie eine Windows-Vorlage für diesen Pool oder bereiten Sie eine vor.",
+      "rdp_configure_failed": "Einzelheiten stehen im Audit-Protokoll. Prüfen Sie, ob die Windows-Edition RDP unterstützt und der Desktop-Name höchstens 15 Zeichen hat, und erstellen Sie ihn neu.",
+      "rdp_no_address": "Prüfen Sie, ob ein DHCP diese Netzwerke versorgt und die Netzwerke des Pools zum Netzwerk der Vorlage passen, und erstellen Sie den Desktop neu.",
+      "rdp_not_generalized": "Zwei Desktops haben dieselbe Windows-Identität. Bereiten Sie mit „Windows-Vorlage vorbereiten“ eine neue Vorlage vor und verwenden Sie sie in einem neuen Pool.",
+      "rdp_verify_failed": "Einzelheiten stehen im Audit-Protokoll. Suchen Sie nach einer Richtlinie, die die Einstellungen in Windows zurücksetzt, und erstellen Sie den Desktop neu.",
+      "rdp_stop_timeout": "Suchen Sie in der Konsole nach ausstehenden Updates oder einem Programm, das das Herunterfahren blockiert, und erstellen Sie den Desktop neu.",
+      "rdp_name_pattern": "Mit RDP hat ein Name höchstens 15 Zeichen einschließlich Desktop-Nummer: Buchstaben, Ziffern und Bindestriche, ohne Bindestrich am Ende. Ändern Sie die Desktop-Namen des Pools.",
+      "build_copy_failed": "Sehen Sie sich die Proxmox-Aufgabe an: Oft fehlt Speicherplatz.",
+      "build_copy_missing": "Jemand hat sie entfernt oder geändert.",
+      "build_boot_failed": "Proxmox hat den Start dreimal abgelehnt, oft wegen fehlendem Arbeitsspeicher: Geben Sie welchen frei.",
+      "build_timeout": "Prüfen Sie, ob der QEMU-Gastagent in der Quelle installiert ist und läuft.",
+      "build_not_windows": "Wählen Sie eine Windows-VM.",
+      "build_home_edition": "Verwenden Sie eine Pro- oder Enterprise-Edition.",
+      "build_unsupported_windows": "Mindestens Windows 10 oder Server 2019.",
+      "build_domain_joined": "Nehmen Sie die Quelle aus der Domäne.",
+      "build_bitlocker": "Deaktivieren Sie BitLocker und warten Sie das Ende der Entschlüsselung ab.",
+      "build_sysprep_failed": "Oft ist eine nur für einen Benutzer installierte Store-App die Ursache.",
+      "build_sysprep_limit": "Beginnen Sie mit einer neuen Windows-Installation.",
+      "build_interrupted": "Sie lief nach der Verallgemeinerung von Windows erneut, oder ihre Notizen wurden geändert. Löschen Sie diese Vorbereitung, starten Sie eine neue und lassen Sie die Kopie in Ruhe.",
+      "build_convert_failed": "Sehen Sie sich die Proxmox-Aufgabe an.",
+      "build_unreachable": "Die Kopie läuft möglicherweise noch.",
+      "build_connection_gone": "Entfernen Sie die Kopie von Hand in Proxmox und löschen Sie dann diese Vorbereitung.",
+      "build_vdc_gone": "Löschen Sie diese Vorbereitung.",
+      "build_stopped": "Der Knoten ist ausgefallen oder jemand hat sie gestoppt. Löschen Sie diese Vorbereitung, starten Sie eine neue und lassen Sie die Kopie in Ruhe.",
+      "build_locked_copy": "Prüfen Sie auf ihrem Knoten, ob die VM {vmid} diese Kopie ist, entsperren Sie sie (qm unlock {vmid}) und entfernen Sie sie; löschen Sie dann diese Vorbereitung, falls sie noch aufgeführt ist.",
+      "build_stop_failed": "Windows ist verallgemeinert, aber die Kopie lief nach 10 Minuten noch: Sehen Sie sich ihre Aufgaben in Proxmox an."
     }
   }
 }

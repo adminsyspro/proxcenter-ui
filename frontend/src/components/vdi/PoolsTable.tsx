@@ -4,10 +4,10 @@ import { useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 import {
-  Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 
-import { vdiErrorText, type VdiOptions, type VdiPoolRow } from './types'
+import { PREP_ERRORS, TEMPLATE_ERRORS, vdiErrorText, type VdiOptions, type VdiPoolRow } from './types'
 import { usePaged } from './usePaged'
 
 interface Props {
@@ -86,6 +86,18 @@ export default function PoolsTable({ pools, options, onEdit, onDelete }: Props) 
         </TableBody>
       </Table>
       {pager}
+      {pools.filter(p => p.lastError && (PREP_ERRORS.includes(p.lastError) || p.lastError === 'rdp_name_pattern')).map(p => (
+        <Alert key={p.id} severity='warning' sx={{ mt: 1.5 }} data-testid={`vdi-pool-held-${p.id}`}>
+          <Typography variant='body2' sx={{ fontWeight: 600 }}>{t('pools.held', { name: p.name, error: vdiErrorText(t as any, p.lastError) })}</Typography>
+          <Typography variant='body2'>
+            {[
+              t(`remedies.${p.lastError}`),
+              PREP_ERRORS.includes(p.lastError!) && t('pools.heldFix'),
+              TEMPLATE_ERRORS.includes(p.lastError!) && t('pools.heldTemplate'),
+            ].filter(Boolean).join(' ')}
+          </Typography>
+        </Alert>
+      ))}
 
       <Dialog open={!!toDelete} onClose={() => setToDelete(null)} maxWidth='xs' fullWidth>
         <DialogTitle>{toDelete ? t('pools.deleteTitle', { name: toDelete.name }) : ''}</DialogTitle>

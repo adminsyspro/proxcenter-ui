@@ -11,10 +11,11 @@ import { useTheme } from '@mui/material/styles'
 import { guestStatusColor } from '@/components/ui/glyphs'
 
 import CopyButton from './CopyButton'
+import TenantNetworksCard, { type TenantNetworksResult } from './TenantNetworksCard'
 import PortalDialog, { type PairResult, type PortalBody } from './PortalDialog'
 import { signalSx, storedSourcesNote } from './PortalFields'
 import PortalSettingsDialog, { type PortalSettingsBody } from './PortalSettingsDialog'
-import { formatDuration, realmLabels, type VdiBrokerState, type VdiPortalRow, type VdiRealmList } from './types'
+import { formatDuration, realmLabels, type VdiBrokerState, type VdiPortalRow, type VdiRealmList, type VdiTenantNetworksRow } from './types'
 import { usePaged } from './usePaged'
 
 /** A portal calls the broker every few seconds while someone is signed in; this long without a call it is no longer active. */
@@ -40,11 +41,14 @@ interface Props {
   onPair: (body: PortalBody) => Promise<PairResult>
   onSettings: (portal: VdiPortalRow, body: PortalSettingsBody) => Promise<string | null>
   onToggle: (portal: VdiPortalRow) => void
+  /** Networks the provider allows each tenant; absent while they are not read. */
+  tenantNetworks?: VdiTenantNetworksRow[]
+  onTenantNetworks?: (tenantId: string, networks: string[]) => Promise<TenantNetworksResult>
   onRevoke: (portal: VdiPortalRow) => void
 }
 
 /** Provider tenant only (roadmap#285): the broker the portals call and the portals paired with it. */
-export default function PortalsTab({ broker, portals, realms, onPair, onSettings, onToggle, onRevoke }: Props) {
+export default function PortalsTab({ broker, portals, realms, onPair, onSettings, onToggle, onRevoke, tenantNetworks, onTenantNetworks }: Props) {
   const t = useTranslations('vdi')
   const theme = useTheme()
   const dot = theme.palette.background.paper
@@ -168,6 +172,8 @@ export default function PortalsTab({ broker, portals, realms, onPair, onSettings
           </>
         )}
       </Box>
+
+      {tenantNetworks && onTenantNetworks && <TenantNetworksCard tenants={tenantNetworks} onSave={onTenantNetworks} />}
 
       <PortalDialog
         open={pairOpen}

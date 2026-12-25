@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useMemo } from 'react'
+import type { ChangeEvent, MouseEvent } from 'react'
 import { useTranslations } from 'next-intl'
 
 import {
@@ -14,7 +15,6 @@ import {
   Divider,
   FormControl,
   FormControlLabel,
-  Grid,
   IconButton,
   InputLabel,
   MenuItem,
@@ -36,14 +36,23 @@ import globalThemesConfig, {
   borderRadiusPresets,
   getGlobalTheme
 } from '@configs/globalThemesConfig'
+import type { DensityName, GlobalTheme } from '@configs/globalThemesConfig'
 import lightBackgroundConfig from '@configs/lightBackgroundConfig'
 import { INVENTORY_TAG_STYLE_OPTIONS, DEFAULT_INVENTORY_TAG_STYLE } from '@configs/inventoryTagStyleConfig'
+import type { InventoryTagStyle } from '@configs/inventoryTagStyleConfig'
+import type { Layout, ThemeMode } from '@configs/themeConfig'
 import BasemapCard from '@components/settings/BasemapCard'
 import { tagColorFallback } from '@/contexts/TagColorContext'
 
 /* ==================== Theme Preview Card ==================== */
 
-function ThemePreviewCard({ themeConfig, selected, onSelect, t }) {
+interface ThemePreviewCardProps {
+  themeConfig: GlobalTheme
+  selected: string
+  onSelect: (themeId: string) => void
+}
+
+function ThemePreviewCard({ themeConfig, selected, onSelect }: Readonly<ThemePreviewCardProps>) {
   const muiTheme = useTheme()
   const isSelected = selected === themeConfig.id
   const styles = themeConfig.styles
@@ -120,7 +129,7 @@ function ThemePreviewCard({ themeConfig, selected, onSelect, t }) {
 // tree rows in inventory/components/VmItem.tsx.
 const SAMPLE_TAGS = ['prod', 'web']
 
-function TagStylePreview({ shape }) {
+function TagStylePreview({ shape }: Readonly<{ shape: InventoryTagStyle }>) {
   const iconFor = shape === 'auto' ? 'ri-server-line' : shape === 'none' ? 'ri-eye-off-line' : null
 
   return (
@@ -151,11 +160,19 @@ function TagStylePreview({ shape }) {
 
 /* ==================== Main AppearanceTab Component ==================== */
 
+interface FeedbackMessage {
+  type: 'success' | 'info'
+  text: string
+}
+
+// The stored density is a plain string: an unknown one simply has no entry.
+const densityByName: Record<string, { descriptionKey: string } | undefined> = densityConfig
+
 export default function AppearanceTab() {
   const theme = useTheme()
   const t = useTranslations()
   const { settings, updateSettings, resetSettings } = useSettings()
-  const [message, setMessage] = useState(null)
+  const [message, setMessage] = useState<FeedbackMessage | null>(null)
   const [selectedCategory, setSelectedCategory] = useState('all')
   const [showAdvanced, setShowAdvanced] = useState(false)
 
@@ -171,50 +188,50 @@ return globalThemesConfig.filter(t => t.category === selectedCategory)
     return getGlobalTheme(settings.globalTheme || 'default')
   }, [settings.globalTheme])
 
-  const showMessage = (type, text) => { setMessage({ type, text }); setTimeout(() => setMessage(null), 3000) }
+  const showMessage = (type: FeedbackMessage['type'], text: string) => { setMessage({ type, text }); setTimeout(() => setMessage(null), 3000) }
 
   // Handlers - all changes are automatically persisted via updateSettings
-  const handleModeChange = (e, newMode) => {
+  const handleModeChange = (e: MouseEvent<HTMLElement>, newMode: ThemeMode | null) => {
     if (newMode !== null) {
       updateSettings({ mode: newMode })
       showMessage('success', t('settings.savedSuccess'))
     }
   }
 
-  const handleGlobalThemeChange = (themeId) => {
+  const handleGlobalThemeChange = (themeId: string) => {
     updateSettings({ globalTheme: themeId })
     showMessage('success', t('settings.savedSuccess'))
   }
 
-  const handleLayoutChange = (e, newLayout) => {
+  const handleLayoutChange = (e: MouseEvent<HTMLElement>, newLayout: Layout | null) => {
     if (newLayout !== null) updateSettings({ layout: newLayout })
   }
 
-  const handleSemiDarkChange = (e) => {
+  const handleSemiDarkChange = (e: ChangeEvent<HTMLInputElement>) => {
     updateSettings({ semiDark: e.target.checked })
   }
 
-  const handleLightBackgroundChange = (bgId) => {
+  const handleLightBackgroundChange = (bgId: string) => {
     updateSettings({ lightBackground: bgId })
     showMessage('success', t('settings.savedSuccess'))
   }
 
-  const handleDensityChange = (e, newDensity) => {
+  const handleDensityChange = (e: MouseEvent<HTMLElement>, newDensity: DensityName | null) => {
     if (newDensity !== null) {
       updateSettings({ density: newDensity })
       showMessage('success', t('settings.savedSuccess'))
     }
   }
 
-  const handleCustomBorderRadiusChange = (e, newValue) => {
+  const handleCustomBorderRadiusChange = (e: Event, newValue: number) => {
     updateSettings({ customBorderRadius: newValue })
   }
 
-  const handleBlurIntensityChange = (e, newValue) => {
+  const handleBlurIntensityChange = (e: Event, newValue: number) => {
     updateSettings({ blurIntensity: newValue })
   }
 
-  const handleInventoryTagStyleChange = (e, newStyle) => {
+  const handleInventoryTagStyleChange = (e: MouseEvent<HTMLElement>, newStyle: InventoryTagStyle | null) => {
     if (newStyle !== null) {
       updateSettings({ inventoryTagStyle: newStyle })
       showMessage('success', t('settings.savedSuccess'))
@@ -225,6 +242,8 @@ return globalThemesConfig.filter(t => t.category === selectedCategory)
     resetSettings()
     showMessage('info', t('common.reset'))
   }
+
+  const currentDensity = densityByName[settings.density || 'comfortable']
 
   return (
     <Box>
@@ -360,7 +379,7 @@ return (
           <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
             {filteredThemes.map((themeConf) => (
               <Box key={themeConf.id} sx={{ width: 180, flexShrink: 0 }}>
-                <ThemePreviewCard themeConfig={themeConf} selected={settings.globalTheme || 'default'} onSelect={handleGlobalThemeChange} t={t} />
+                <ThemePreviewCard themeConfig={themeConf} selected={settings.globalTheme || 'default'} onSelect={handleGlobalThemeChange} />
               </Box>
             ))}
           </Box>
@@ -448,7 +467,7 @@ return (
                     </ToggleButton>
                   ))}
                 </ToggleButtonGroup>
-                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>{t(densityConfig[settings.density || 'comfortable']?.descriptionKey)}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>{currentDensity && t(currentDensity.descriptionKey)}</Typography>
               </Box>
 
               <Divider sx={{ my: 2 }} />

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode, SyntheticEvent } from 'react'
 
 import dynamic from 'next/dynamic'
 import { useSearchParams, useRouter } from 'next/navigation'
@@ -16,17 +17,11 @@ import {
   Card,
   CardContent,
   Chip,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Divider,
   FormControlLabel,
   IconButton,
   MenuItem,
   Select,
   FormControl,
-  FormHelperText,
   InputLabel,
   Switch,
   Tab,
@@ -40,6 +35,7 @@ import {
 } from '@mui/material'
 
 import { DataGrid } from '@mui/x-data-grid'
+import type { GridColDef } from '@mui/x-data-grid'
 
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import { useLicense, Features } from '@/contexts/LicenseContext'
@@ -63,6 +59,11 @@ import { useAISettings } from '@/hooks/useAISettings'
 import { isQualifiedOllamaModel, QUALIFIED_OLLAMA_MODELS } from '@/lib/ai/qualifiedModels'
 import { ANTHROPIC_FALLBACK_MODELS, DEFAULT_ANTHROPIC_MODEL, OPENAI_FALLBACK_MODELS } from '@/lib/ai/providerModels'
 import { useGreenSettings } from '@/hooks/useGreenSettings'
+import type { ConnectionUsage } from '@/lib/connections/connectionUsageKinds'
+import type { PreflightVerdict } from '@/lib/ai/qualifiedModels'
+import type { ConnectionFormData, ConnectionTabId } from '@/components/settings/ConnectionDialog'
+
+import type { ApiErrorBody, ConnectionRow, ConnectionType, ConnectionVdc, PendingConnectionDelete, SettingsTab } from './types'
 
 // Import dynamique pour éviter les erreurs SSR
 // One shared loading fallback for every lazily-imported tab. Repeating the
@@ -203,19 +204,14 @@ const DatacentersSection = dynamic(() => import('@/components/settings/green/Dat
 
 /* ==================== Utility ==================== */
 
-function MainTabPanel({ value, index, children }) {
-  if (value !== index) return null
-  return <Box>{children}</Box>
-}
-
-function SubTabPanel({ value, index, children }) {
+function SubTabPanel({ value, index, children }: Readonly<{ value: number; index: number; children: ReactNode }>) {
   return value === index ? <Box sx={{ mt: 2 }}>{children}</Box> : null
 }
 
-async function fetchJson(url, init) {
+async function fetchJson(url: string, init?: RequestInit) {
   const r = await fetch(url, init)
   const text = await r.text()
-  let json = null
+  let json: ApiErrorBody | null = null
 
   try {
     json = text ? JSON.parse(text) : null
@@ -229,7 +225,7 @@ async function fetchJson(url, init) {
     if (json?.details?.fieldErrors) {
       const fields = Object.entries(json.details.fieldErrors)
         .filter(([, v]) => v?.length)
-        .map(([k, v]) => `${k}: ${v.join(', ')}`)
+        .map(([k, v]) => `${k}: ${v?.join(', ')}`)
       if (fields.length) msg += ' — ' + fields.join('; ')
     }
     // Keep the body: some refusals carry structured detail (ui#1394).
@@ -241,10 +237,10 @@ async function fetchJson(url, init) {
 
 /* ==================== ConnectionStatus Component ==================== */
 
-function ConnectionStatus({ connection, autoTest = false, onNodesLoaded }) {
+function ConnectionStatus({ connection, autoTest = false, onNodesLoaded }: Readonly<{ connection: ConnectionRow; autoTest?: boolean; onNodesLoaded?: () => void }>) {
   const t = useTranslations()
-  const [status, setStatus] = useState(null)
-  const [error, setError] = useState(null)
+  const [status, setStatus] = useState<'loading' | 'ok' | 'error' | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   const testConnection = async () => {
     setStatus('loading')
@@ -282,7 +278,7 @@ function ConnectionStatus({ connection, autoTest = false, onNodesLoaded }) {
 
   useEffect(() => {
     if (autoTest && connection?.id) {
-      testConnection()
+      void testConnection()
     }
   }, [connection?.id, autoTest])
 
@@ -313,8 +309,8 @@ function ConnectionStatus({ connection, autoTest = false, onNodesLoaded }) {
 
 /* ==================== ConnectionVersion ==================== */
 
-function ConnectionVersion({ connection }) {
-  const [version, setVersion] = useState(null)
+function ConnectionVersion({ connection }: Readonly<{ connection: Pick<ConnectionRow, 'id' | 'type'> }>) {
+  const [version, setVersion] = useState<string | null>(null)
 
   useEffect(() => {
     if (!connection?.id) return
@@ -350,9 +346,9 @@ function ConnectionVersion({ connection }) {
 
 /* ==================== BridgeTypes Component ==================== */
 
-function BridgeTypes({ connection }) {
+function BridgeTypes({ connection }: Readonly<{ connection: Pick<ConnectionRow, 'id' | 'type'> }>) {
   const t = useTranslations()
-  const [bridgeInfo, setBridgeInfo] = useState(null)
+  const [bridgeInfo, setBridgeInfo] = useState<{ hasNative: boolean; hasOvs: boolean } | null>(null)
 
   useEffect(() => {
     if (!connection?.id || connection.type !== 'pve') return
@@ -440,13 +436,13 @@ function ConnectionsTab() {
   const migrationSourcesConfigured = [vmwareConnections, xcpngConnections, nutanixConnections, hypervConnections].some(l => (l?.length ?? 0) > 0)
 
   // Tenant name map for ownership badges: id -> name
-  const [tenantNameMap, setTenantNameMap] = useState({})
+  const [tenantNameMap, setTenantNameMap] = useState<Record<string, string>>({})
   useEffect(() => {
     fetch('/api/v1/tenants')
       .then(r => r.ok ? r.json() : null)
       .then(json => {
         if (!Array.isArray(json?.data)) return
-        const map = {}
+        const map: Record<string, string> = {}
         for (const tenant of json.data) map[tenant.id] = tenant.name
         setTenantNameMap(map)
       })
@@ -454,14 +450,14 @@ function ConnectionsTab() {
   }, [])
 
   // vDC map: connectionId -> Array<{ vdcName, tenantId }> (provider-only; silently ignore non-OK)
-  const [vdcsByConnection, setVdcsByConnection] = useState({})
+  const [vdcsByConnection, setVdcsByConnection] = useState<Record<string, ConnectionVdc[]>>({})
   useEffect(() => {
     fetch('/api/v1/admin/vdcs')
       .then(r => r.ok ? r.json() : null)
       .then(json => {
         const rows = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : null)
         if (!rows) return
-        const map = {}
+        const map: Record<string, ConnectionVdc[]> = {}
         for (const vdc of rows) {
           if (!vdc.connectionId) continue
           if (!map[vdc.connectionId]) map[vdc.connectionId] = []
@@ -474,27 +470,27 @@ function ConnectionsTab() {
 
   // Dialog
   const [addConnOpen, setAddConnOpen] = useState(false)
-  const [addConnType, setAddConnType] = useState('pve')
-  const [editingConn, setEditingConn] = useState(null)
+  const [addConnType, setAddConnType] = useState<ConnectionType>('pve')
+  const [editingConn, setEditingConn] = useState<ConnectionRow | null>(null)
   // The tab the connection dialog opens on, when a link asks for one.
-  const [editingTab, setEditingTab] = useState(undefined)
-  const [detectingCephId, setDetectingCephId] = useState(null)
+  const [editingTab, setEditingTab] = useState<ConnectionTabId | undefined>(undefined)
+  const [detectingCephId, setDetectingCephId] = useState<string | null>(null)
 
   // Diagnostic modal state
   const [diagOpen, setDiagOpen] = useState(false)
-  const [diagConnectionId, setDiagConnectionId] = useState(null)
+  const [diagConnectionId, setDiagConnectionId] = useState<string | null>(null)
   const [diagConnectionName, setDiagConnectionName] = useState('')
 
-  const openDiagnostic = (id, name) => {
+  const openDiagnostic = (id: string, name: string) => {
     setDiagConnectionId(id)
     setDiagConnectionName(name)
     setDiagOpen(true)
   }
 
   // "Check connection" dialog state (PVE connections only)
-  const [checkConn, setCheckConn] = useState(null)
+  const [checkConn, setCheckConn] = useState<Pick<ConnectionRow, 'id' | 'name'> | null>(null)
 
-  const handleDetectCeph = async (connId) => {
+  const handleDetectCeph = async (connId: string) => {
     setDetectingCephId(connId)
     try {
       await fetch(`/api/v1/connections/${connId}/detect-ceph`, { method: 'POST' })
@@ -503,14 +499,14 @@ function ConnectionsTab() {
     setDetectingCephId(null)
   }
 
-  const openAddDialog = (type) => {
+  const openAddDialog = (type: ConnectionType) => {
     setAddConnType(type)
     setEditingConn(null)
     setEditingTab(undefined)
     setAddConnOpen(true)
   }
 
-  const openEditDialog = (connection, tab) => {
+  const openEditDialog = (connection: ConnectionRow, tab?: ConnectionTabId) => {
     setAddConnType(connection.type)
     setEditingConn(connection)
     setEditingTab(tab)
@@ -522,18 +518,18 @@ function ConnectionsTab() {
   // Once: closing the dialog must not open it again.
   const linkedConnection = searchParams.get('connection')
   const linkedTab = searchParams.get('connectionTab')
-  const linkOpened = useRef(null)
+  const linkOpened = useRef<string | null>(null)
 
   useEffect(() => {
     if (!linkedConnection || linkOpened.current === linkedConnection) return
-    const connection = pveConnections.find(c => c.id === linkedConnection)
+    const connection: ConnectionRow | undefined = pveConnections.find(c => c.id === linkedConnection)
 
     if (!connection) return
     linkOpened.current = linkedConnection
-    openEditDialog(connection, linkedTab || undefined)
+    openEditDialog(connection, (linkedTab || undefined) as ConnectionTabId | undefined)
   }, [linkedConnection, linkedTab, pveConnections])
 
-  const handleSaveConnection = async (formData) => {
+  const handleSaveConnection = async (formData: ConnectionFormData) => {
     const isExtHypervisor = addConnType === 'vmware' || addConnType === 'xcpng' || addConnType === 'nutanix' || addConnType === 'hyperv'
     const payload = {
       name: formData.name.trim(),
@@ -618,17 +614,17 @@ function ConnectionsTab() {
 
     // Reload connections
     if (addConnType === 'pve') {
-      loadPveConnections()
+      void loadPveConnections()
     } else if (addConnType === 'pbs') {
-      loadPbsConnections()
+      void loadPbsConnections()
     } else if (addConnType === 'vmware') {
-      loadVmwareConnections()
+      void loadVmwareConnections()
     } else if (addConnType === 'xcpng') {
-      loadXcpngConnections()
+      void loadXcpngConnections()
     } else if (addConnType === 'nutanix') {
-      loadNutanixConnections()
+      void loadNutanixConnections()
     } else if (addConnType === 'hyperv') {
-      loadHypervConnections()
+      void loadHypervConnections()
     }
 
     // En mode onboarding, rediriger vers la page d'accueil après création
@@ -639,44 +635,18 @@ function ConnectionsTab() {
     }
   }
 
-  const createConnection = async () => {
-    const payload = {
-      name: addConn.name.trim(),
-      type: addConnType,
-      baseUrl: addConn.baseUrl.trim(),
-      behindProxy: !!addConn.behindProxy,
-      insecureTLS: !!addConn.insecureTLS,
-      apiToken: addConn.apiToken.trim()
-    }
-
-    await fetchJson('/api/v1/connections', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    })
-
-    setAddConnOpen(false)
-    setAddConn({ name: '', baseUrl: '', behindProxy: false, insecureTLS: false, apiToken: '' })
-
-    if (addConnType === 'pve') {
-      await loadPveConnections()
-    } else {
-      await loadPbsConnections()
-    }
-  }
-
   // Connection delete confirmation. Native window.confirm() was leaking
   // through here — see feedback_modals_mui rule. State holds the pending
   // deletion target until the user clicks Delete or Cancel in the MUI
   // dialog rendered below.
-  const [deleteConnectionDialog, setDeleteConnectionDialog] = useState(null)
+  const [deleteConnectionDialog, setDeleteConnectionDialog] = useState<PendingConnectionDelete | null>(null)
   const [deletingConnection, setDeletingConnection] = useState(false)
   // Why the deletion was refused: the links that still use the connection
   // (ui#1394), or any other error message.
-  const [deleteConnectionConflict, setDeleteConnectionConflict] = useState(null)
-  const [deleteConnectionError, setDeleteConnectionError] = useState(null)
+  const [deleteConnectionConflict, setDeleteConnectionConflict] = useState<ConnectionUsage | null>(null)
+  const [deleteConnectionError, setDeleteConnectionError] = useState<string | null>(null)
 
-  const deleteConnection = (id, type) => {
+  const deleteConnection = (id: string, type: ConnectionType) => {
     const typeName = type === 'pbs' ? 'PBS' : type === 'vmware' ? 'VMware ESXi' : type === 'xcpng' ? 'XCP-ng' : type === 'nutanix' ? 'Nutanix' : type === 'hyperv' ? 'Hyper-V' : 'PVE'
     setDeleteConnectionConflict(null)
     setDeleteConnectionError(null)
@@ -705,16 +675,16 @@ function ConnectionsTab() {
       }
       setDeleteConnectionDialog(null)
     } catch (e) {
-      const conflict = usageConflictOf(e?.body)
+      const conflict = usageConflictOf(e instanceof Error && 'body' in e ? e.body : null)
       setDeleteConnectionConflict(conflict)
-      setDeleteConnectionError(conflict ? null : e?.message || String(e))
+      setDeleteConnectionError(conflict ? null : (e instanceof Error && e.message) || String(e))
     } finally {
       setDeletingConnection(false)
     }
   }
 
   // Shared "Tenant / vDC" column definition factory
-  const makeTenantVdcColumn = (tenantMap, vdcMap) => ({
+  const makeTenantVdcColumn = (tenantMap: Record<string, string>, vdcMap: Record<string, ConnectionVdc[]>): GridColDef<ConnectionRow> => ({
     field: 'tenantVdc',
     headerName: t('settings.connTenantVdcHeader'),
     width: 200,
@@ -762,16 +732,16 @@ function ConnectionsTab() {
     }
   })
 
-  // Diagnostic column (shared across all 6 grids)
-  const makeDiagnosticColumn = () => ({
-    field: 'diagnostic',
+  // Icon button column shared by the diagnostic and connection check actions
+  const makeRowButtonColumn = (field: string, title: string, icon: string, onOpen: (row: ConnectionRow) => void): GridColDef<ConnectionRow> => ({
+    field,
     headerName: '',
     width: 46,
     sortable: false,
     renderCell: params => (
       <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
         <Tooltip
-          title={t('settings.diagnostics.runDiagnostics')}
+          title={title}
           slotProps={{
             tooltip: {
               sx: {
@@ -787,45 +757,124 @@ function ConnectionsTab() {
         >
           <IconButton
             size='small'
-            onClick={(e) => { e.stopPropagation(); openDiagnostic(params.row.id, params.row.name) }}
+            onClick={(e) => { e.stopPropagation(); onOpen(params.row) }}
             sx={{ width: 28, height: 28 }}
           >
-            <i className='ri-heart-pulse-line' style={{ fontSize: 16 }} />
+            <i className={icon} style={{ fontSize: 16 }} />
           </IconButton>
         </Tooltip>
       </Box>
     )
   })
 
+  // Diagnostic column (shared across all 6 grids)
+  const makeDiagnosticColumn = () =>
+    makeRowButtonColumn('diagnostic', t('settings.diagnostics.runDiagnostics'), 'ri-heart-pulse-line', row => openDiagnostic(row.id, row.name))
+
   // "Check connection" column (PVE grid only): read-only probes with a fix per failure
-  const makeCheckColumn = () => ({
-    field: 'check',
-    headerName: '',
-    width: 46,
-    sortable: false,
+  const makeCheckColumn = () =>
+    makeRowButtonColumn('check', t('settings.connectionCheck.button'), 'ri-shield-check-line', row => setCheckConn({ id: row.id, name: row.name }))
+
+  // Columns every connection type shares
+  const connectionLogo = (src: string) => <img src={src} alt='' width={18} height={18} style={{ opacity: 0.8 }} />
+
+  const makeNameColumn = (logo: ReactNode, onTlsChanged?: () => void): GridColDef<ConnectionRow> => ({
+    field: 'name',
+    headerName: t('common.name'),
+    flex: 1,
+    minWidth: 180,
+    renderCell: params => (
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
+        {logo}
+        <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.value}</Typography>
+        {onTlsChanged && <ConnectionTlsLock connection={params.row} onChanged={onTlsChanged} />}
+      </Box>
+    )
+  })
+
+  const makeUrlColumn = (headerName: string, minWidth: number): GridColDef<ConnectionRow> => ({
+    field: 'baseUrl',
+    headerName,
+    flex: 1.2,
+    minWidth,
     renderCell: params => (
       <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-        <Tooltip
-          title={t('settings.connectionCheck.button')}
-          slotProps={{
-            tooltip: {
-              sx: {
-                bgcolor: 'background.paper',
-                color: 'text.primary',
-                border: '1px solid',
-                borderColor: 'divider',
-                borderRadius: 1,
-                boxShadow: 3,
-              }
-            }
-          }}
-        >
-          <IconButton
-            size='small'
-            onClick={(e) => { e.stopPropagation(); setCheckConn({ id: params.row.id, name: params.row.name }) }}
-            sx={{ width: 28, height: 28 }}
-          >
-            <i className='ri-shield-check-line' style={{ fontSize: 16 }} />
+        <Typography variant='body2' sx={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '0.8rem', opacity: 0.8 }}>
+          {params.value}
+        </Typography>
+      </Box>
+    )
+  })
+
+  const makeStatusColumn = (onNodesLoaded?: () => void): GridColDef<ConnectionRow> => ({
+    field: 'status',
+    headerName: t('common.status'),
+    width: 160,
+    renderCell: params => (
+      <ConnectionStatus connection={params.row} autoTest={true} onNodesLoaded={onNodesLoaded} />
+    )
+  })
+
+  const makeSshColumn = (): GridColDef<ConnectionRow> => ({
+    field: 'sshEnabled',
+    headerName: t('settings.sshHeader'),
+    width: 80,
+    renderCell: params => (
+      <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
+        {params.value ? (
+          <Chip size='small' label={t('common.yes')} color='success' variant='outlined' icon={<i className='ri-terminal-line' style={{ fontSize: 14 }} />} />
+        ) : (
+          <Typography variant='caption' sx={{ opacity: 0.4 }}>{t('common.no')}</Typography>
+        )}
+      </Box>
+    )
+  })
+
+  const makeLocationColumn = (): GridColDef<ConnectionRow> => ({
+    field: 'locationLabel',
+    headerName: t('settings.location'),
+    width: 180,
+    renderCell: params => {
+      const country = params.row.country
+      const country3 = findCountry(country)?.code
+      if (!params.value && !country3) {
+        return (
+          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
+            <Typography variant='caption' sx={{ opacity: 0.3 }}>—</Typography>
+          </Box>
+        )
+      }
+      return (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, height: '100%', overflow: 'hidden' }}>
+          {country3 && <CountryFlag code={country3} size={18} />}
+          {params.value ? (
+            <>
+              <i className='ri-map-pin-2-line' style={{ fontSize: 14, opacity: 0.6 }} />
+              <Typography variant='body2' noWrap>{params.value}</Typography>
+            </>
+          ) : country3 ? (
+            <Typography variant='body2' sx={{ opacity: 0.7 }}>{country3}</Typography>
+          ) : null}
+        </Box>
+      )
+    },
+  })
+
+  const makeActionsColumn = (type: ConnectionType): GridColDef<ConnectionRow> => ({
+    field: 'actions',
+    headerName: '',
+    width: 100,
+    sortable: false,
+    renderCell: params => (
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: '100%' }}>
+        <Tooltip title={t('common.edit')}>
+          <IconButton size='small' onClick={() => openEditDialog(params.row)}>
+            <i className='ri-pencil-line' style={{ fontSize: 16 }} />
+          </IconButton>
+        </Tooltip>
+        <Tooltip title={t('common.delete')}>
+          <IconButton size='small' color='error' onClick={() => deleteConnection(params.row.id, type)}>
+            <i className='ri-delete-bin-6-line' style={{ fontSize: 16 }} />
           </IconButton>
         </Tooltip>
       </Box>
@@ -833,43 +882,12 @@ function ConnectionsTab() {
   })
 
   // PVE Columns
-  const pveColumns = useMemo(
+  const pveColumns = useMemo<GridColDef<ConnectionRow>[]>(
     () => [
-      {
-        field: 'name',
-        headerName: t('common.name'),
-        flex: 1,
-        minWidth: 180,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
-            <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt='' width={18} height={18} style={{ opacity: 0.8 }} />
-            <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.value}</Typography>
-            <ConnectionTlsLock connection={params.row} onChanged={loadPveConnections} />
-          </Box>
-        )
-      },
+      makeNameColumn(connectionLogo(theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'), loadPveConnections),
       makeTenantVdcColumn(tenantNameMap, vdcsByConnection),
-      {
-        field: 'baseUrl',
-        headerName: t('settings.urlApi'),
-        flex: 1.2,
-        minWidth: 240,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            <Typography variant='body2' sx={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '0.8rem', opacity: 0.8 }}>
-              {params.value}
-            </Typography>
-          </Box>
-        )
-      },
-      {
-        field: 'status',
-        headerName: t('common.status'),
-        width: 160,
-        renderCell: params => (
-          <ConnectionStatus connection={params.row} autoTest={true} onNodesLoaded={loadPveConnections} />
-        )
-      },
+      makeUrlColumn(t('settings.urlApi'), 240),
+      makeStatusColumn(loadPveConnections),
       {
         field: 'version',
         headerName: t('common.version'),
@@ -906,7 +924,7 @@ function ConnectionsTab() {
         width: 200,
         sortable: false,
         renderCell: params => {
-          const hosts = params.value
+          const hosts: ConnectionRow['hosts'] = params.value
           if (!hosts || hosts.length === 0) {
             return (
               <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
@@ -967,7 +985,7 @@ function ConnectionsTab() {
                       aria-label={t('settings.detectCeph')}
                       size='small'
                       disabled={isDetecting}
-                      onClick={(e) => { e.stopPropagation(); handleDetectCeph(params.row.id) }}
+                      onClick={(e) => { e.stopPropagation(); void handleDetectCeph(params.row.id) }}
                       sx={{ width: 24, height: 24 }}
                     >
                       <i className={isDetecting ? 'ri-loader-4-line' : 'ri-refresh-line'} style={{ fontSize: 14, animation: isDetecting ? 'spin 1s linear infinite' : 'none' }} />
@@ -979,20 +997,7 @@ function ConnectionsTab() {
           )
         }
       },
-      {
-        field: 'sshEnabled',
-        headerName: t('settings.sshHeader'),
-        width: 80,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            {params.value ? (
-              <Chip size='small' label={t('common.yes')} color='success' variant='outlined' icon={<i className='ri-terminal-line' style={{ fontSize: 14 }} />} />
-            ) : (
-              <Typography variant='caption' sx={{ opacity: 0.4 }}>{t('common.no')}</Typography>
-            )}
-          </Box>
-        )
-      },
+      makeSshColumn(),
       {
         field: 'sshUseSudo',
         headerName: t('settings.sudoColumn.header'),
@@ -1011,99 +1016,21 @@ function ConnectionsTab() {
           </Box>
         )
       },
-      {
-        field: 'locationLabel',
-        headerName: t('settings.location'),
-        width: 180,
-        renderCell: params => {
-          const country = params.row.country
-          const country3 = findCountry(country)?.code
-          if (!params.value && !country3) {
-            return (
-              <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-                <Typography variant='caption' sx={{ opacity: 0.3 }}>—</Typography>
-              </Box>
-            )
-          }
-          return (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, height: '100%', overflow: 'hidden' }}>
-              {country3 && <CountryFlag code={country3} size={18} />}
-              {params.value ? (
-                <>
-                  <i className='ri-map-pin-2-line' style={{ fontSize: 14, opacity: 0.6 }} />
-                  <Typography variant='body2' noWrap>{params.value}</Typography>
-                </>
-              ) : country3 ? (
-                <Typography variant='body2' sx={{ opacity: 0.7 }}>{country3}</Typography>
-              ) : null}
-            </Box>
-          )
-        },
-      },
+      makeLocationColumn(),
       makeDiagnosticColumn(),
       makeCheckColumn(),
-      {
-        field: 'actions',
-        headerName: '',
-        width: 100,
-        sortable: false,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: '100%' }}>
-            <Tooltip title={t('common.edit')}>
-              <IconButton size='small' onClick={() => openEditDialog(params.row)}>
-                <i className='ri-pencil-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title={t('common.delete')}>
-              <IconButton size='small' color='error' onClick={() => deleteConnection(params.row.id, 'pve')}>
-                <i className='ri-delete-bin-6-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        )
-      }
+      makeActionsColumn('pve')
     ],
-    [t, loadPveConnections, theme, tenantNameMap, vdcsByConnection]
+    [t, loadPveConnections, theme, tenantNameMap, vdcsByConnection, detectingCephId]
   )
 
   // PBS Columns
-  const pbsColumns = useMemo(
+  const pbsColumns = useMemo<GridColDef<ConnectionRow>[]>(
     () => [
-      {
-        field: 'name',
-        headerName: t('common.name'),
-        flex: 1,
-        minWidth: 180,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
-            <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt='' width={18} height={18} style={{ opacity: 0.8 }} />
-            <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.value}</Typography>
-            <ConnectionTlsLock connection={params.row} onChanged={loadPbsConnections} />
-          </Box>
-        )
-      },
+      makeNameColumn(connectionLogo(theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'), loadPbsConnections),
       makeTenantVdcColumn(tenantNameMap, vdcsByConnection),
-      {
-        field: 'baseUrl',
-        headerName: t('settings.urlApi'),
-        flex: 1.2,
-        minWidth: 240,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            <Typography variant='body2' sx={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '0.8rem', opacity: 0.8 }}>
-              {params.value}
-            </Typography>
-          </Box>
-        )
-      },
-      {
-        field: 'status',
-        headerName: t('common.status'),
-        width: 160,
-        renderCell: params => (
-          <ConnectionStatus connection={params.row} autoTest={true} />
-        )
-      },
+      makeUrlColumn(t('settings.urlApi'), 240),
+      makeStatusColumn(),
       {
         field: 'version',
         headerName: t('common.version'),
@@ -1115,165 +1042,33 @@ function ConnectionsTab() {
           </Box>
         )
       },
-      {
-        field: 'locationLabel',
-        headerName: t('settings.location'),
-        width: 180,
-        renderCell: params => {
-          const country = params.row.country
-          const country3 = findCountry(country)?.code
-          if (!params.value && !country3) {
-            return (
-              <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-                <Typography variant='caption' sx={{ opacity: 0.3 }}>—</Typography>
-              </Box>
-            )
-          }
-          return (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, height: '100%', overflow: 'hidden' }}>
-              {country3 && <CountryFlag code={country3} size={18} />}
-              {params.value ? (
-                <>
-                  <i className='ri-map-pin-2-line' style={{ fontSize: 14, opacity: 0.6 }} />
-                  <Typography variant='body2' noWrap>{params.value}</Typography>
-                </>
-              ) : country3 ? (
-                <Typography variant='body2' sx={{ opacity: 0.7 }}>{country3}</Typography>
-              ) : null}
-            </Box>
-          )
-        },
-      },
+      makeLocationColumn(),
       makeDiagnosticColumn(),
-      {
-        field: 'actions',
-        headerName: '',
-        width: 100,
-        sortable: false,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: '100%' }}>
-            <Tooltip title={t('common.edit')}>
-              <IconButton size='small' onClick={() => openEditDialog(params.row)}>
-                <i className='ri-pencil-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title={t('common.delete')}>
-              <IconButton size='small' color='error' onClick={() => deleteConnection(params.row.id, 'pbs')}>
-                <i className='ri-delete-bin-6-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        )
-      }
+      makeActionsColumn('pbs')
     ],
     [t, theme, tenantNameMap, vdcsByConnection, loadPbsConnections]
   )
 
   // VMware columns
-  const vmwareColumns = useMemo(
+  const vmwareColumns = useMemo<GridColDef<ConnectionRow>[]>(
     () => [
-      {
-        field: 'name',
-        headerName: t('common.name'),
-        flex: 1,
-        minWidth: 180,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
-            <img src='/images/esxi-logo.svg' alt='' width={18} height={18} style={{ opacity: 0.8 }} />
-            <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.value}</Typography>
-          </Box>
-        )
-      },
+      makeNameColumn(connectionLogo('/images/esxi-logo.svg')),
       makeTenantVdcColumn(tenantNameMap, vdcsByConnection),
-      {
-        field: 'baseUrl',
-        headerName: t('settings.esxiHost'),
-        flex: 1.2,
-        minWidth: 200,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            <Typography variant='body2' sx={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '0.8rem', opacity: 0.8 }}>
-              {params.value}
-            </Typography>
-          </Box>
-        )
-      },
-      {
-        field: 'status',
-        headerName: t('common.status'),
-        width: 160,
-        renderCell: params => (
-          <ConnectionStatus connection={params.row} autoTest={true} />
-        )
-      },
-      {
-        field: 'sshEnabled',
-        headerName: t('settings.sshHeader'),
-        width: 80,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            {params.value ? (
-              <Chip size='small' label={t('common.yes')} color='success' variant='outlined' icon={<i className='ri-terminal-line' style={{ fontSize: 14 }} />} />
-            ) : (
-              <Typography variant='caption' sx={{ opacity: 0.4 }}>{t('common.no')}</Typography>
-            )}
-          </Box>
-        )
-      },
+      makeUrlColumn(t('settings.esxiHost'), 200),
+      makeStatusColumn(),
+      makeSshColumn(),
       makeDiagnosticColumn(),
-      {
-        field: 'actions',
-        headerName: '',
-        width: 100,
-        sortable: false,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: '100%' }}>
-            <Tooltip title={t('common.edit')}>
-              <IconButton size='small' onClick={() => openEditDialog(params.row)}>
-                <i className='ri-pencil-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title={t('common.delete')}>
-              <IconButton size='small' color='error' onClick={() => deleteConnection(params.row.id, 'vmware')}>
-                <i className='ri-delete-bin-6-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        )
-      }
+      makeActionsColumn('vmware')
     ],
     [t, tenantNameMap, vdcsByConnection]
   )
 
   // XCP-ng columns
-  const xcpngColumns = useMemo(
+  const xcpngColumns = useMemo<GridColDef<ConnectionRow>[]>(
     () => [
-      {
-        field: 'name',
-        headerName: t('common.name'),
-        flex: 1,
-        minWidth: 180,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
-            <img src='/images/xcpng-logo.svg' alt='' width={18} height={18} style={{ opacity: 0.8 }} />
-            <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.value}</Typography>
-          </Box>
-        )
-      },
+      makeNameColumn(connectionLogo('/images/xcpng-logo.svg')),
       makeTenantVdcColumn(tenantNameMap, vdcsByConnection),
-      {
-        field: 'baseUrl',
-        headerName: t('settings.xcpngHost'),
-        flex: 1.2,
-        minWidth: 200,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            <Typography variant='body2' sx={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '0.8rem', opacity: 0.8 }}>
-              {params.value}
-            </Typography>
-          </Box>
-        )
-      },
+      makeUrlColumn(t('settings.xcpngHost'), 200),
       {
         field: 'subType',
         headerName: t('settings.xcpngModeColumn'),
@@ -1293,188 +1088,36 @@ function ConnectionsTab() {
           </Box>
         )
       },
-      {
-        field: 'status',
-        headerName: t('common.status'),
-        width: 160,
-        renderCell: params => (
-          <ConnectionStatus connection={params.row} autoTest={true} />
-        )
-      },
-      {
-        field: 'locationLabel',
-        headerName: t('settings.location'),
-        width: 180,
-        renderCell: params => {
-          const country = params.row.country
-          const country3 = findCountry(country)?.code
-          if (!params.value && !country3) {
-            return (
-              <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-                <Typography variant='caption' sx={{ opacity: 0.3 }}>—</Typography>
-              </Box>
-            )
-          }
-          return (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, height: '100%', overflow: 'hidden' }}>
-              {country3 && <CountryFlag code={country3} size={18} />}
-              {params.value ? (
-                <>
-                  <i className='ri-map-pin-2-line' style={{ fontSize: 14, opacity: 0.6 }} />
-                  <Typography variant='body2' noWrap>{params.value}</Typography>
-                </>
-              ) : country3 ? (
-                <Typography variant='body2' sx={{ opacity: 0.7 }}>{country3}</Typography>
-              ) : null}
-            </Box>
-          )
-        },
-      },
+      makeStatusColumn(),
+      makeLocationColumn(),
       makeDiagnosticColumn(),
-      {
-        field: 'actions',
-        headerName: '',
-        width: 100,
-        sortable: false,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: '100%' }}>
-            <Tooltip title={t('common.edit')}>
-              <IconButton size='small' onClick={() => openEditDialog(params.row)}>
-                <i className='ri-pencil-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title={t('common.delete')}>
-              <IconButton size='small' color='error' onClick={() => deleteConnection(params.row.id, 'xcpng')}>
-                <i className='ri-delete-bin-6-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        )
-      }
+      makeActionsColumn('xcpng')
     ],
     [t, tenantNameMap, vdcsByConnection]
   )
 
   // Nutanix columns
-  const nutanixColumns = useMemo(
+  const nutanixColumns = useMemo<GridColDef<ConnectionRow>[]>(
     () => [
-      {
-        field: 'name',
-        headerName: t('common.name'),
-        flex: 1,
-        minWidth: 180,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
-            <img src='/images/nutanix-logo.svg' alt='' width={18} height={18} style={{ opacity: 0.8 }} />
-            <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.value}</Typography>
-          </Box>
-        )
-      },
+      makeNameColumn(connectionLogo('/images/nutanix-logo.svg')),
       makeTenantVdcColumn(tenantNameMap, vdcsByConnection),
-      {
-        field: 'baseUrl',
-        headerName: 'Prism Central',
-        flex: 1.2,
-        minWidth: 200,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            <Typography variant='body2' sx={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '0.8rem', opacity: 0.8 }}>
-              {params.value}
-            </Typography>
-          </Box>
-        )
-      },
-      {
-        field: 'status',
-        headerName: t('common.status'),
-        width: 160,
-        renderCell: params => (
-          <ConnectionStatus connection={params.row} autoTest={true} />
-        )
-      },
+      makeUrlColumn('Prism Central', 200),
+      makeStatusColumn(),
       makeDiagnosticColumn(),
-      {
-        field: 'actions',
-        headerName: '',
-        width: 100,
-        sortable: false,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: '100%' }}>
-            <Tooltip title={t('common.edit')}>
-              <IconButton size='small' onClick={() => openEditDialog(params.row)}>
-                <i className='ri-pencil-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title={t('common.delete')}>
-              <IconButton size='small' color='error' onClick={() => deleteConnection(params.row.id, 'nutanix')}>
-                <i className='ri-delete-bin-6-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        )
-      }
+      makeActionsColumn('nutanix')
     ],
     [t, tenantNameMap, vdcsByConnection]
   )
 
   // Hyper-V columns
-  const hypervColumns = useMemo(
+  const hypervColumns = useMemo<GridColDef<ConnectionRow>[]>(
     () => [
-      {
-        field: 'name',
-        headerName: t('common.name'),
-        flex: 1,
-        minWidth: 180,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
-            <i className='ri-microsoft-line' style={{ fontSize: 18, color: '#0078d4', opacity: 0.8 }} />
-            <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.value}</Typography>
-          </Box>
-        )
-      },
+      makeNameColumn(<i className='ri-microsoft-line' style={{ fontSize: 18, color: '#0078d4', opacity: 0.8 }} />),
       makeTenantVdcColumn(tenantNameMap, vdcsByConnection),
-      {
-        field: 'baseUrl',
-        headerName: 'Hyper-V Host',
-        flex: 1.2,
-        minWidth: 200,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            <Typography variant='body2' sx={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '0.8rem', opacity: 0.8 }}>
-              {params.value}
-            </Typography>
-          </Box>
-        )
-      },
-      {
-        field: 'status',
-        headerName: t('common.status'),
-        width: 160,
-        renderCell: params => (
-          <ConnectionStatus connection={params.row} autoTest={true} />
-        )
-      },
+      makeUrlColumn('Hyper-V Host', 200),
+      makeStatusColumn(),
       makeDiagnosticColumn(),
-      {
-        field: 'actions',
-        headerName: '',
-        width: 100,
-        sortable: false,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: '100%' }}>
-            <Tooltip title={t('common.edit')}>
-              <IconButton size='small' onClick={() => openEditDialog(params.row)}>
-                <i className='ri-pencil-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title={t('common.delete')}>
-              <IconButton size='small' color='error' onClick={() => deleteConnection(params.row.id, 'hyperv')}>
-                <i className='ri-delete-bin-6-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        )
-      }
+      makeActionsColumn('hyperv')
     ],
     [t, tenantNameMap, vdcsByConnection]
   )
@@ -1897,7 +1540,7 @@ function AITab() {
   const requested = AI_SUB_TABS.indexOf(searchParams.get('sub') || '')
   const subTab = requested === 1 && !actionsAvailable ? 0 : Math.max(0, requested)
 
-  const changeSubTab = (_, index) => {
+  const changeSubTab = (_: SyntheticEvent, index: number) => {
     const params = new URLSearchParams(searchParams.toString())
 
     params.set('sub', AI_SUB_TABS[index])
@@ -1981,16 +1624,16 @@ function AIModelSettings() {
   }
 
   // #459: what the probe measured on the Ollama server, one line per finding.
-  const preflightLines = preflight => {
+  const preflightLines = (preflight: PreflightVerdict | null) => {
     if (!preflight) return []
 
-    const lines = []
+    const lines: string[] = []
     const gpu = preflight.gpuShare === null ? null : Math.round(preflight.gpuShare * 100)
     const speed = preflight.tokensPerSecond
 
     if (gpu !== null && speed !== null) lines.push(t('settings.preflightMeasured', { gpu, speed }))
-    if (preflight.issues.includes('cpu-offload')) lines.push(t('settings.preflightCpuOffload', { gpu }))
-    if (preflight.issues.includes('slow')) lines.push(t('settings.preflightSlow', { speed }))
+    if (gpu !== null && preflight.issues.includes('cpu-offload')) lines.push(t('settings.preflightCpuOffload', { gpu }))
+    if (speed !== null && preflight.issues.includes('slow')) lines.push(t('settings.preflightSlow', { speed }))
     if (preflight.issues.includes('not-qualified')) lines.push(t('settings.preflightNotQualified'))
 
     if (preflight.issues.length > 0) {
@@ -2014,7 +1657,7 @@ function AIModelSettings() {
       if (result.toolCalling === false) {
         setTestResult({ type: 'warning', message: `${message} ${t('settings.testNoToolCalling')}`, details })
       } else {
-        setTestResult({ type: result.preflight?.issues.length > 0 ? 'warning' : 'success', message, details })
+        setTestResult({ type: (result.preflight?.issues.length ?? 0) > 0 ? 'warning' : 'success', message, details })
       }
     } else if (result.code === 'probe-timeout') {
       setTestResult({ type: 'warning', message: t('settings.preflightTimeout') })
@@ -2287,7 +1930,7 @@ function AIModelSettings() {
               {testResult && (
                 <Alert severity={testResult.type} sx={{ mt: 2 }}>
                   {testResult.message}
-                  {testResult.details?.length > 0 && (
+                  {testResult.details && testResult.details.length > 0 && (
                     <Box component='ul' sx={{ m: 0, mt: 1, pl: 2.5 }}>
                       {testResult.details.map(line => (
                         <Typography key={line} component='li' variant='body2'>{line}</Typography>
@@ -2343,57 +1986,6 @@ function GreenTab() {
     loadSettings,
     saveSettings: hookSaveSettings,
   } = useGreenSettings()
-
-  const currencyOptions = [
-    { code: 'EUR', label: 'Euro (€)' },
-    { code: 'USD', label: 'US Dollar ($)' },
-    { code: 'GBP', label: 'British Pound (£)' },
-    { code: 'CHF', label: 'Swiss Franc (CHF)' },
-    { code: 'CAD', label: 'Canadian Dollar (CA$)' },
-    { code: 'AUD', label: 'Australian Dollar (A$)' },
-    { code: 'JPY', label: 'Japanese Yen (¥)' },
-    { code: 'CNY', label: 'Chinese Yuan (¥)' },
-    { code: 'SEK', label: 'Swedish Krona (kr)' },
-    { code: 'NOK', label: 'Norwegian Krone (kr)' },
-    { code: 'DKK', label: 'Danish Krone (kr)' },
-    { code: 'PLN', label: 'Polish Złoty (zł)' },
-    { code: 'CZK', label: 'Czech Koruna (Kč)' },
-    { code: 'HUF', label: 'Hungarian Forint (Ft)' },
-    { code: 'RON', label: 'Romanian Leu (lei)' },
-    { code: 'BRL', label: 'Brazilian Real (R$)' },
-    { code: 'INR', label: 'Indian Rupee (₹)' },
-    { code: 'KRW', label: 'South Korean Won (₩)' },
-    { code: 'TRY', label: 'Turkish Lira (₺)' },
-    { code: 'ZAR', label: 'South African Rand (R)' },
-    { code: 'MXN', label: 'Mexican Peso (MX$)' },
-  ]
-
-  const currencySymbol = currencyOptions.find(c => c.code === settings.currency)?.label?.match(/\((.+)\)/)?.[1] || '€'
-
-  const co2FactorsByCountry = {
-    france: { label: t('settings.co2Countries.france'), value: 0.052 },
-    germany: { label: t('settings.co2Countries.germany'), value: 0.385 },
-    usa: { label: t('settings.co2Countries.usa'), value: 0.417 },
-    uk: { label: t('settings.co2Countries.uk'), value: 0.233 },
-    spain: { label: t('settings.co2Countries.spain'), value: 0.210 },
-    italy: { label: t('settings.co2Countries.italy'), value: 0.330 },
-    poland: { label: t('settings.co2Countries.poland'), value: 0.650 },
-    sweden: { label: t('settings.co2Countries.sweden'), value: 0.045 },
-    norway: { label: t('settings.co2Countries.norway'), value: 0.020 },
-    europe_avg: { label: t('settings.co2Countries.europe_avg'), value: 0.276 },
-    world_avg: { label: t('settings.co2Countries.world_avg'), value: 0.475 },
-    custom: { label: t('settings.co2Countries.custom'), value: settings.co2Factor },
-  }
-
-  const handleCountryChange = (country) => {
-    const factor = co2FactorsByCountry[country]?.value || 0.052
-
-    setSettings(s => ({
-      ...s,
-      co2Country: country,
-      co2Factor: country === 'custom' ? s.co2Factor : factor
-    }))
-  }
 
   const saveSettings = async () => {
     const result = await hookSaveSettings()
@@ -2519,8 +2111,6 @@ function GreenTab() {
   )
 }
 
-/* ==================== GeneralTab Component ==================== */
-
 /* ==================== Main Settings Page ==================== */
 
 export default function SettingsPage() {
@@ -2556,7 +2146,7 @@ export default function SettingsPage() {
   // `name` is the ?tab= value, `group` the section of the side navigation
   // (SETTINGS_NAV_GROUPS). Listed group by group so the mobile tab row runs in
   // the same order as the side list.
-  const allTabs = [
+  const allTabs: SettingsTab[] = [
     { name: 'connections', group: 'infrastructure', label: t('settings.connections'), icon: 'ri-link', component: ConnectionsTab, providerOnly: true },
     { name: 'vdc', group: 'infrastructure', label: t('vdc.title'), icon: 'ri-cloud-line', component: VdcTab, requiredFeature: Features.MULTI_TENANCY, providerOnly: true },
     { name: 'tenants', group: 'infrastructure', label: 'Tenants', icon: 'ri-building-line', component: TenantsTab, requiredFeature: Features.MULTI_TENANCY, providerOnly: true },
@@ -2623,7 +2213,7 @@ export default function SettingsPage() {
   }, [tabParam, tabNames.join(',')])
 
   // Update URL when tab changes
-  const handleTabChange = (newIndex) => {
+  const handleTabChange = (newIndex: number) => {
     setMainTab(newIndex)
     const name = tabNames[newIndex] || 'connections'
     const params = new URLSearchParams(searchParams.toString())

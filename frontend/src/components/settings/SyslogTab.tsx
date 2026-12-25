@@ -2,7 +2,7 @@
 
 // Settings > Syslog / SIEM (issue #184): forward the audit log to syslog
 // collectors and SIEM platforms. Own tab, gated by Features.SYSLOG_FORWARDING
-// in settings/page.jsx and by requireSyslogAdmin() on its routes.
+// in settings/page.tsx and by requireSyslogAdmin() on its routes.
 
 import { useTranslations } from 'next-intl'
 import { Box, Stack, Typography } from '@mui/material'

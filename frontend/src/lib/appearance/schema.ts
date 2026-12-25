@@ -5,7 +5,7 @@
 //
 // The blob travels browser -> API -> JSONB and comes back through server-side
 // rendering, where `primaryColor` is handed straight to MUI's lighten()/darken()
-// in components/theme/index.jsx. A malformed value there throws while the page
+// in components/theme/index.tsx. A malformed value there throws while the page
 // is being rendered on the server, which would take the whole app down for that
 // user with no way to fix it from the UI. So nothing is stored without being
 // checked first, and anything unknown or out of range is dropped rather than

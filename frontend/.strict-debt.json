@@ -102,15 +102,5 @@
     "src/messages/vzdumpBackupsMessages.test.ts": 1,
     "src/proxy.test.ts": 1
   },
-  "jsFiles": [
-    "src/app/(dashboard)/security/users/page.jsx",
-    "src/app/(dashboard)/settings/page.jsx",
-    "src/components/TaskDetailDialog.jsx",
-    "src/components/layout/horizontal/NavbarContent.jsx",
-    "src/components/layout/shared/CommandPalette.jsx",
-    "src/components/layout/vertical/NavbarContent.jsx",
-    "src/components/settings/AppearanceTab.jsx",
-    "src/components/tasks/JobDetailDialog.jsx",
-    "src/components/theme/index.jsx"
-  ]
+  "jsFiles": []
 }

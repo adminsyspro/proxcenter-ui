@@ -32,7 +32,7 @@ export default function ApiReferencePage() {
   const { data: session } = useSession()
   const { setPageInfo } = usePageTitle()
 
-  // Same gate as the API tab this page hangs off (settings/page.jsx
+  // Same gate as the API tab this page hangs off (settings/page.tsx
   // `providerOnly`): super admin, inside the provider tenant. The reference is
   // documentation, so unlike token creation it is NOT gated on the API_ACCESS
   // option: the document is public anyway, and reading what the API offers is

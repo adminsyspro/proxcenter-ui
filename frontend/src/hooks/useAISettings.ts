@@ -44,7 +44,7 @@ const defaultSettings: AISettingsState = {
 export function useAISettings() {
   const [settings, setSettings] = useState<AISettingsState>(defaultSettings)
   const [testing, setTesting] = useState(false)
-  const [testResult, setTestResult] = useState<{ type: string; message: string; details?: string[] } | null>(null)
+  const [testResult, setTestResult] = useState<{ type: 'success' | 'warning' | 'error'; message: string; details?: string[] } | null>(null)
   const [saving, setSaving] = useState(false)
   const [availableModels, setAvailableModels] = useState<string[]>([])
 

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import type { KeyboardEvent } from 'react'
 
 import { useRouter } from 'next/navigation'
 
@@ -9,7 +10,6 @@ import {
   Chip,
   CircularProgress,
   Dialog,
-  DialogContent,
   InputBase,
   Typography
 } from '@mui/material'
@@ -17,16 +17,18 @@ import {
 import { useTranslations } from 'next-intl'
 
 import { menuData } from '@/@menu/menuData'
-import { menuEntryAllowed, menuSectionAllowed, useMenuAccess } from '@/@menu/menuAccess'
+import { useMenuAccess } from '@/@menu/menuAccess'
 import { useRBAC } from '@/contexts/RBACContext'
 import { commandPaletteRowSx } from './commandPaletteRowSx'
-import { fuzzyMatch, matchGuest, matchNode } from './commandPaletteMatch'
+import type { MatchResult } from './commandPaletteMatch'
+import { buildPaletteActions, buildPalettePages, paletteItemUrl, searchPalette } from './commandPaletteSearch'
+import type { PaletteGuest, PaletteItem, PaletteNode, PalettePbs } from './commandPaletteSearch'
 import { NodeIcon, StatusIcon } from '@/app/(dashboard)/infrastructure/inventory/components/TreeIcons'
 
 // ---------------------------------------------------------------------------
 // VM status helpers
 // ---------------------------------------------------------------------------
-const statusColor = (status) => {
+const statusColor = (status?: string) => {
   switch (status) {
     case 'running':
     case 'online': return '#4caf50'
@@ -41,11 +43,40 @@ const statusColor = (status) => {
 const WARMUP_MAX_POLLS = 5
 const WARMUP_POLL_MS = 4000
 
+interface MatchHintProps {
+  item: Partial<MatchResult> & { staleIps?: string[] }
+  active: boolean
+  tCmd: (key: string) => string
+}
+
+interface CommandPaletteProps {
+  open: boolean
+  onClose: () => void
+}
+
+interface VmsCache {
+  data: PaletteGuest[] | null
+  timestamp: number
+  warming?: boolean
+}
+
+interface InfraCache {
+  data: { nodes: PaletteNode[]; pbsServers: PalettePbs[] } | null
+  timestamp: number
+}
+
+/** A cluster of GET /api/v1/inventory: its nodes do not carry the connection yet. */
+interface InventoryCluster {
+  id: string
+  name?: string
+  nodes?: Array<Omit<PaletteNode, 'connId' | 'connName'>>
+}
+
 // ---------------------------------------------------------------------------
 // Why did this row match? Shown only for IP, MAC and notes hits: name and
 // vmid are already on the row (#223, #861).
 // ---------------------------------------------------------------------------
-const MatchHint = ({ item, active, tCmd }) => {
+const MatchHint = ({ item, active, tCmd }: Readonly<MatchHintProps>) => {
   if (!item.hit || (item.via !== 'ip' && item.via !== 'mac' && item.via !== 'description')) return null
 
   const label = item.via === 'ip' ? 'IP' : item.via === 'mac' ? 'MAC' : tCmd('notes')
@@ -75,7 +106,7 @@ const MatchHint = ({ item, active, tCmd }) => {
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
-const CommandPalette = ({ open, onClose }) => {
+const CommandPalette = ({ open, onClose }: Readonly<CommandPaletteProps>) => {
   const router = useRouter()
   const t = useTranslations()
   const tCmd = useTranslations('commandPalette')
@@ -85,17 +116,17 @@ const CommandPalette = ({ open, onClose }) => {
 
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
-  const [vms, setVms] = useState([])
+  const [vms, setVms] = useState<PaletteGuest[]>([])
   const [vmsLoading, setVmsLoading] = useState(false)
-  const [nodes, setNodes] = useState([])
-  const [pbsServers, setPbsServers] = useState([])
+  const [nodes, setNodes] = useState<PaletteNode[]>([])
+  const [pbsServers, setPbsServers] = useState<PalettePbs[]>([])
   const [infraLoading, setInfraLoading] = useState(false)
-  const vmsCacheRef = useRef({ data: null, timestamp: 0 })
-  const infraCacheRef = useRef({ data: null, timestamp: 0 })
-  const warmupTimerRef = useRef(null)
+  const vmsCacheRef = useRef<VmsCache>({ data: null, timestamp: 0 })
+  const infraCacheRef = useRef<InfraCache>({ data: null, timestamp: 0 })
+  const warmupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const resultsContainerRef = useRef(null)
-  const itemRefs = useRef([])
+  const resultsContainerRef = useRef<HTMLDivElement>(null)
+  const itemRefs = useRef<Array<HTMLDivElement | null>>([])
 
   // Reset state when dialog opens / closes
   useEffect(() => {
@@ -115,7 +146,7 @@ const CommandPalette = ({ open, onClose }) => {
       // call (#223): while it says it is still warming, poll a few more times
       // so IP and MAC search works without closing the palette. A response
       // that lands after the palette closed only feeds the cache.
-      const loadVms = (attempt) => {
+      const loadVms = (attempt: number) => {
         const firstPass = attempt === 0
         if (firstPass) setVmsLoading(true)
         fetch('/api/v1/vms')
@@ -169,7 +200,8 @@ const CommandPalette = ({ open, onClose }) => {
             }
 
             // Flatten clusters[].nodes[] with connId/connName from parent cluster
-            const nodeList = (json.data.clusters || []).flatMap(cluster =>
+            const clusters: InventoryCluster[] = json.data.clusters || []
+            const nodeList: PaletteNode[] = clusters.flatMap(cluster =>
               (cluster.nodes || []).map(node => ({
                 ...node,
                 connId: cluster.id,
@@ -177,7 +209,7 @@ const CommandPalette = ({ open, onClose }) => {
               }))
             )
 
-            const pbsList = json.data.pbsServers || []
+            const pbsList: PalettePbs[] = json.data.pbsServers || []
 
             infraCacheRef.current = { data: { nodes: nodeList, pbsServers: pbsList }, timestamp: Date.now() }
             setNodes(nodeList)
@@ -200,123 +232,20 @@ const CommandPalette = ({ open, onClose }) => {
   // -----------------------------------------------------------------------
   // 1. Pages — flatten menuData, filter by RBAC + License
   // -----------------------------------------------------------------------
-  const pages = useMemo(() => {
-    const items = []
-    const data = menuData(t)
-
-    // Same rule as the sidebar (@menu/menuAccess): nothing is listed before
-    // the rights, tenant, vDCs and licence are known, then the same gates
-    // apply. The infra-scope gate matters: a tag or pool scoped user keeps
-    // vm.view, so without it Topology stayed reachable from the palette and
-    // bounced straight back to the dashboard (issue #633).
-    const canView = entry => menuEntryAllowed(entry, access)
-    const sectionAllowed = section => menuSectionAllowed(section, access)
-
-    for (const entry of data) {
-      // Top-level page (no section)
-      if (!entry.isSection && entry.href) {
-        if (!canView(entry)) continue
-        items.push({ type: 'page', label: entry.label, icon: entry.icon, href: entry.href })
-        continue
-      }
-
-      // Section with children
-      if (entry.isSection && entry.children) {
-        if (!sectionAllowed(entry)) continue
-
-        for (const child of entry.children) {
-          if (!canView(child)) continue
-          items.push({ type: 'page', label: child.label, icon: child.icon, href: child.href })
-        }
-      }
-    }
-
-    return items
-  }, [t, access])
+  const pages = useMemo(() => buildPalettePages(menuData(t), access), [t, access])
 
   // -----------------------------------------------------------------------
   // 2. Actions — static list filtered by RBAC/License
   // -----------------------------------------------------------------------
-  const actions = useMemo(() => {
-    const all = [
-      { type: 'action', label: tCmd('goToSettings'), icon: 'ri-settings-3-line', href: '/settings', permission: 'connection.manage' },
-      // Same gate as the settings API tab it documents (#827): super admin in
-      // the provider tenant. Not license-gated, the reference is documentation.
-      { type: 'action', label: tCmd('goToApiReference'), icon: 'ri-book-2-line', href: '/settings/api-reference', superAdminProviderOnly: true },
-      { type: 'action', label: tCmd('viewBackups'), icon: 'ri-file-copy-fill', href: '/operations/backups', permission: 'backup.view' },
-      // Same gates as their menu entries.
-      { type: 'action', label: tCmd('viewEvents'), icon: 'ri-calendar-event-line', href: '/operations/events', permission: 'events.view' },
-      { type: 'action', label: tCmd('viewAlerts'), icon: 'ri-notification-3-line', href: '/operations/alerts', requiredFeature: 'alerts' }
-    ]
-
-    return all.filter(a => {
-      if (!access.ready) return false
-      if (a.permission && !access.hasAnyPermission([a.permission])) return false
-      if (a.requiredFeature && !access.hasFeature(a.requiredFeature)) return false
-      if (a.superAdminProviderOnly && !(isAdmin && access.isProviderTenant)) return false
-
-      return true
-    })
-  }, [tCmd, access, isAdmin])
+  const actions = useMemo(() => buildPaletteActions(tCmd, access, isAdmin), [tCmd, access, isAdmin])
 
   // -----------------------------------------------------------------------
   // 3. Filtered results — fuzzy search across all 3 sources
   // -----------------------------------------------------------------------
-  const { filteredPages, filteredVms, filteredNodes, filteredPbs, filteredActions, flatResults } = useMemo(() => {
-    const q = query.trim()
-
-    let fPages = pages
-    let fVms = []
-    let fNodes = []
-    let fPbs = []
-    let fActions = actions
-
-    if (q) {
-      fPages = pages
-        .map(p => ({ ...p, ...fuzzyMatch(q, p.label) }))
-        .filter(p => p.match)
-        .sort((a, b) => b.score - a.score)
-
-      fVms = vms
-        .map(vm => ({ ...vm, ...matchGuest(q, vm) }))
-        .filter(vm => vm.match)
-        .sort((a, b) => b.score - a.score)
-
-      // A vDC tenant neither chooses nor reads its hosts: none is listed.
-      fNodes = (isVdcTenant ? [] : nodes)
-        .map(n => ({ ...n, ...matchNode(q, n) }))
-        .filter(n => n.match)
-        .sort((a, b) => b.score - a.score)
-
-      fPbs = pbsServers
-        .map(p => ({ ...p, ...fuzzyMatch(q, p.name || '') }))
-        .filter(p => p.match)
-        .sort((a, b) => b.score - a.score)
-
-      fActions = actions
-        .map(a => ({ ...a, ...fuzzyMatch(q, a.label) }))
-        .filter(a => a.match)
-        .sort((a, b) => b.score - a.score)
-    }
-
-    // Cap sections for performance
-    fPages = fPages.slice(0, 10)
-    fVms = fVms.slice(0, 20)
-    fNodes = fNodes.slice(0, 10)
-    fPbs = fPbs.slice(0, 5)
-    fActions = fActions.slice(0, 10)
-
-    // Flat array for keyboard nav
-    const flat = [
-      ...fPages.map(p => ({ ...p, _type: 'page' })),
-      ...fVms.map(vm => ({ ...vm, _type: 'vm' })),
-      ...fNodes.map(n => ({ ...n, _type: 'node' })),
-      ...fPbs.map(p => ({ ...p, _type: 'pbs' })),
-      ...fActions.map(a => ({ ...a, _type: 'action' }))
-    ]
-
-    return { filteredPages: fPages, filteredVms: fVms, filteredNodes: fNodes, filteredPbs: fPbs, filteredActions: fActions, flatResults: flat }
-  }, [query, pages, vms, nodes, pbsServers, actions, isVdcTenant])
+  const { filteredPages, filteredVms, filteredNodes, filteredPbs, filteredActions, flatResults } = useMemo(
+    () => searchPalette(query, { pages, vms, nodes, pbsServers, actions, isVdcTenant }),
+    [query, pages, vms, nodes, pbsServers, actions, isVdcTenant]
+  )
 
   // Reset activeIndex when results change
   useEffect(() => {
@@ -326,31 +255,15 @@ const CommandPalette = ({ open, onClose }) => {
   // -----------------------------------------------------------------------
   // Navigate to the selected result
   // -----------------------------------------------------------------------
-  const navigateTo = useCallback((item) => {
-    if (!item) return
-
-    if (item._type === 'vm' || item.type === 'vm') {
-      const connId = item.connectionId || item.connId || ''
-      const node = item.node || ''
-      const vmType = item.type === 'vm' ? 'qemu' : (item.type || 'qemu')
-      const params = new URLSearchParams({ vmid: String(item.vmid), connId, node, type: vmType })
-      router.push(`/infrastructure/inventory?${params.toString()}`)
-    } else if (item._type === 'node') {
-      const selectId = `${item.connId}:${item.node}`
-      router.push(`/infrastructure/inventory?selectType=node&selectId=${encodeURIComponent(selectId)}`)
-    } else if (item._type === 'pbs') {
-      router.push(`/infrastructure/inventory?selectType=pbs&selectId=${encodeURIComponent(item.id)}`)
-    } else {
-      router.push(item.href)
-    }
-
+  const navigateTo = useCallback((item: PaletteItem) => {
+    router.push(paletteItemUrl(item))
     onClose()
   }, [router, onClose])
 
   // -----------------------------------------------------------------------
   // Keyboard navigation
   // -----------------------------------------------------------------------
-  const handleKeyDown = useCallback((e) => {
+  const handleKeyDown = useCallback((e: KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setActiveIndex(prev => {
@@ -474,7 +387,7 @@ const CommandPalette = ({ open, onClose }) => {
               return (
                 <Box
                   key={`page-${page.href}`}
-                  ref={el => { itemRefs.current[idx] = el }}
+                  ref={(el: HTMLDivElement | null) => { itemRefs.current[idx] = el }}
                   onClick={() => navigateTo({ ...page, _type: 'page' })}
                   sx={commandPaletteRowSx(activeIndex === idx)}
                 >
@@ -518,7 +431,7 @@ const CommandPalette = ({ open, onClose }) => {
               return (
                 <Box
                   key={`vm-${vm.vmid}-${vm.node}`}
-                  ref={el => { itemRefs.current[idx] = el }}
+                  ref={(el: HTMLDivElement | null) => { itemRefs.current[idx] = el }}
                   onClick={() => navigateTo({ ...vm, _type: 'vm' })}
                   sx={commandPaletteRowSx(activeIndex === idx)}
                 >
@@ -613,7 +526,7 @@ const CommandPalette = ({ open, onClose }) => {
               return (
                 <Box
                   key={`node-${node.connId}-${node.node}`}
-                  ref={el => { itemRefs.current[idx] = el }}
+                  ref={(el: HTMLDivElement | null) => { itemRefs.current[idx] = el }}
                   onClick={() => navigateTo({ ...node, _type: 'node' })}
                   sx={commandPaletteRowSx(activeIndex === idx)}
                 >
@@ -671,11 +584,12 @@ const CommandPalette = ({ open, onClose }) => {
             </Typography>
             {filteredPbs.map((pbs, i) => {
               const idx = nextIdx()
+              const datastoreCount = pbs.stats?.datastoreCount ?? 0
 
               return (
                 <Box
                   key={`pbs-${pbs.id}`}
-                  ref={el => { itemRefs.current[idx] = el }}
+                  ref={(el: HTMLDivElement | null) => { itemRefs.current[idx] = el }}
                   onClick={() => navigateTo({ ...pbs, _type: 'pbs' })}
                   sx={commandPaletteRowSx(activeIndex === idx)}
                 >
@@ -722,7 +636,7 @@ const CommandPalette = ({ open, onClose }) => {
                           v{pbs.version}
                         </Typography>
                       )}
-                      {pbs.stats?.datastoreCount > 0 && (
+                      {datastoreCount > 0 && (
                         <>
                           {pbs.version && (
                             <Typography
@@ -742,7 +656,7 @@ const CommandPalette = ({ open, onClose }) => {
                               fontSize: '0.65rem'
                             }}
                           >
-                            {pbs.stats.datastoreCount} datastore{pbs.stats.datastoreCount > 1 ? 's' : ''}
+                            {datastoreCount} datastore{datastoreCount > 1 ? 's' : ''}
                           </Typography>
                         </>
                       )}
@@ -778,7 +692,7 @@ const CommandPalette = ({ open, onClose }) => {
               return (
                 <Box
                   key={`action-${action.href}`}
-                  ref={el => { itemRefs.current[idx] = el }}
+                  ref={(el: HTMLDivElement | null) => { itemRefs.current[idx] = el }}
                   onClick={() => navigateTo({ ...action, _type: 'action' })}
                   sx={commandPaletteRowSx(activeIndex === idx)}
                 >

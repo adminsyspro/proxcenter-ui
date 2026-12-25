@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { paletteColor } from '@/utils/paletteColor'
 
 import {
@@ -26,6 +27,7 @@ import {
 import { useTheme } from '@mui/material/styles'
 
 import { extractLogs, jobActions, jobDetailUrl, normalizeLog, syntheticLogs } from '@/lib/tasks/jobActions'
+import type { JobAction } from '@/lib/tasks/jobActions'
 import { HOST_DRAIN_JOB_TYPE, hostDrainJobRows } from '@/lib/tasks/hostDrainRows'
 import { useCopyToClipboard } from '@/lib/clipboard'
 import LiveLogBox from '@/components/ui/LiveLogBox'
@@ -34,20 +36,114 @@ import WarmCutoverButton, { canRequestCutover } from '@/app/(dashboard)/infrastr
 
 import { StatusChip, TypeChip } from './JobChips'
 
+/** One node of a rolling update (metadata.nodeStatuses, the orchestrator's own field names). */
+type JobNodeStatus = {
+  node_name: string
+  status: string
+  version_before?: string
+  version_after?: string
+  did_reboot?: boolean
+  error?: string
+}
+
+/** One guest of a host drain (metadata.guests, the orchestrator's own field names). */
+type JobDrainGuest = {
+  vmid: number | string
+  name?: string
+  type?: string
+  status?: string
+  running?: boolean
+  ha?: boolean
+  mode?: string
+  source_node?: string
+  target_node?: string
+  failure_reason?: string
+  error?: string
+  reason?: string
+}
+
+/** The metadata this dialog reads. Each job type fills its own fields. */
+type JobDetailMetadata = {
+  error?: string | null
+  cancellable?: boolean
+  // Rolling update
+  nodeStatuses?: JobNodeStatus[] | null
+  completedNodes?: number
+  totalNodes?: number
+  currentNode?: string | null
+  pendingApproval?: string | null
+  // Host drain
+  node?: string | null
+  guests?: JobDrainGuest[]
+  remaining?: unknown[]
+  maintenanceEnabled?: boolean
+}
+
+/** A Task Center row, as far as this dialog reads it. */
+export interface JobDetailRow {
+  id: string
+  name: string
+  type: string
+  status: string
+  progress?: number
+  startedAt?: string | null
+  endedAt?: string | null
+  detail?: string
+  target?: string
+  metadata?: JobDetailMetadata | null
+}
+
+/** What the detail routes answer in `data`, the fields read here. */
+interface JobDetailRecord {
+  status: string
+  projectedDowntimeSec?: number | null
+  cutoverMode?: string | null
+  convertGuest?: boolean | null
+}
+
+interface JobLogState {
+  jobId: string | null
+  entries: unknown[]
+  error: string | null
+  detail: JobDetailRecord | null
+}
+
+interface JobDetailDialogProps<J extends JobDetailRow> {
+  open: boolean
+  onClose: () => void
+  job: J | null
+  onAction: (job: J, action: JobAction) => unknown
+  actionError: string | null
+  isEnterprise: boolean
+  t: (key: string, values?: Record<string, string | number>) => string
+}
+
+interface StateIconProps {
+  icon: string
+  color?: 'success' | 'error' | 'warning' | 'disabled'
+  fontSize?: 'small'
+}
+
+interface GlyphProps {
+  fontSize?: 'small'
+  sx?: { color?: string }
+  style?: CSSProperties
+}
+
 // RemixIcon replacements for @mui/icons-material
 // A state icon takes the palette colour it is given (success, error...), as
 // the MUI icon it replaces did; without it every state rendered black.
-const StateIcon = ({ icon, color, fontSize }) => (
+const StateIcon = ({ icon, color, fontSize }: Readonly<StateIconProps>) => (
   <Box component="i" className={icon} sx={{ fontSize: fontSize === 'small' ? 18 : 20, color: color === 'disabled' ? 'text.disabled' : color && `${color}.main` }} />
 )
-const CheckCircleIcon = (props) => <StateIcon icon="ri-checkbox-circle-fill" {...props} />
-const ErrorIcon = (props) => <StateIcon icon="ri-error-warning-fill" {...props} />
-const WarningIcon = (props) => <StateIcon icon="ri-alert-line" {...props} />
-const InfoIcon = (props) => <StateIcon icon="ri-information-line" {...props} />
-const CloseIcon = (props) => <i className="ri-close-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
-const PauseIcon = (props) => <i className="ri-pause-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
-const PlayArrowIcon = (props) => <i className="ri-play-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
-const StopIcon = (props) => <i className="ri-stop-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const CheckCircleIcon = (props: Readonly<Omit<StateIconProps, 'icon'>>) => <StateIcon icon="ri-checkbox-circle-fill" {...props} />
+const ErrorIcon = (props: Readonly<Omit<StateIconProps, 'icon'>>) => <StateIcon icon="ri-error-warning-fill" {...props} />
+const WarningIcon = (props: Readonly<Omit<StateIconProps, 'icon'>>) => <StateIcon icon="ri-alert-line" {...props} />
+const InfoIcon = (props: Readonly<Omit<StateIconProps, 'icon'>>) => <StateIcon icon="ri-information-line" {...props} />
+const CloseIcon = (props: Readonly<GlyphProps>) => <i className="ri-close-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const PauseIcon = (props: Readonly<GlyphProps>) => <i className="ri-pause-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const PlayArrowIcon = (props: Readonly<GlyphProps>) => <i className="ri-play-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const StopIcon = (props: Readonly<GlyphProps>) => <i className="ri-stop-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
 
 /*
    Detail of one Task Center job: progress, logs and the actions its type
@@ -56,7 +152,7 @@ const StopIcon = (props) => <i className="ri-stop-fill" style={{ fontSize: props
    double-click.
 */
 
-function getNodeStatusIcon(status) {
+function getNodeStatusIcon(status: string) {
   switch (status) {
     case 'completed':
       return <CheckCircleIcon color="success" fontSize="small" />
@@ -80,7 +176,7 @@ function getNodeStatusIcon(status) {
   }
 }
 
-function drainGuestStateIcon(status) {
+function drainGuestStateIcon(status?: string) {
   if (status === 'completed') return <CheckCircleIcon color="success" fontSize="small" />
   if (status === 'failed' || status === 'skipped') return <ErrorIcon color="error" fontSize="small" />
   if (status === 'migrating') return <CircularProgress size={16} />
@@ -97,7 +193,7 @@ export { isAtTail } from '@/hooks/useFollowTail'
  * paste a whole run into an issue or a mail, and a truncated log is worse than
  * none.
  */
-export function logsAsText(entries) {
+export function logsAsText(entries: unknown[]): string {
   return entries
     .map(normalizeLog)
     .map(log => {
@@ -113,10 +209,10 @@ export function logsAsText(entries) {
    Job Detail Dialog
 -------------------------------- */
 
-export default function JobDetailDialog({ open, onClose, job: openedJob, onAction, actionError, isEnterprise, t }) {
+export default function JobDetailDialog<J extends JobDetailRow>({ open, onClose, job: openedJob, onAction, actionError, isEnterprise, t }: Readonly<JobDetailDialogProps<J>>) {
   // Keyed by job id: the dialog is never unmounted, so a plain array kept
   // showing the previous job's logs under the next job opened.
-  const [logState, setLogState] = useState({ jobId: null, entries: [], error: null, detail: null })
+  const [logState, setLogState] = useState<JobLogState>({ jobId: null, entries: [], error: null, detail: null })
   const theme = useTheme()
   const isDark = theme.palette.mode === 'dark'
   const dotBorder = theme.palette.background.paper
@@ -124,10 +220,10 @@ export default function JobDetailDialog({ open, onClose, job: openedJob, onActio
   // A host drain (#248) is read again with its log: its guests and progress
   // follow that record while the dialog stays open, not the row it was opened
   // from, which never changes.
-  const job = useMemo(() => {
+  const job = useMemo<J | null>(() => {
     const record = openedJob?.type === HOST_DRAIN_JOB_TYPE && forThisJob ? logState.detail : null
-    if (!record) return openedJob
-    return hostDrainJobRows([record], () => openedJob.target).find(r => r.id === openedJob.id) ?? openedJob
+    if (!record || !openedJob) return openedJob
+    return hostDrainJobRows([record], () => openedJob.target ?? '').find(r => r.id === openedJob.id) ?? openedJob
   }, [openedJob, forThisJob, logState.detail])
   // Host drains are Community, like the drain itself: their record is read
   // whatever the edition.
@@ -143,7 +239,7 @@ export default function JobDetailDialog({ open, onClose, job: openedJob, onActio
   const logCopy = useCopyToClipboard()
   // Held per job id rather than as a boolean: a stale confirmation must never
   // carry over to the next job opened in this (permanently mounted) dialog.
-  const [confirmCancelFor, setConfirmCancelFor] = useState(null)
+  const [confirmCancelFor, setConfirmCancelFor] = useState<string | null>(null)
   const confirmCancel = open && !!job?.id && confirmCancelFor === job.id
 
   const detailUrl = jobDetailUrl(job)
@@ -151,12 +247,12 @@ export default function JobDetailDialog({ open, onClose, job: openedJob, onActio
   // Fetch full job details when dialog opens
   useEffect(() => {
     if (open && detailUrl && canFetch) {
-      fetchJobDetails()
+      void fetchJobDetails()
     }
   }, [open, detailUrl, canFetch])
 
   const fetchJobDetails = async ({ silent = false } = {}) => {
-    if (!detailUrl || !canFetch) return
+    if (!job || !detailUrl || !canFetch) return
 
     // A background refresh must not raise the spinner: on a running job it
     // fires every 3 s and the header blinked continuously.
@@ -179,7 +275,7 @@ export default function JobDetailDialog({ open, onClose, job: openedJob, onActio
   // Auto-refresh if job is running
   useEffect(() => {
     if (open && detailUrl && job?.status === 'running' && canFetch) {
-      const interval = setInterval(() => fetchJobDetails({ silent: true }), 3000)
+      const interval = setInterval(() => { void fetchJobDetails({ silent: true }) }, 3000)
       return () => clearInterval(interval)
     }
   }, [open, detailUrl, job?.status, canFetch])
@@ -276,7 +372,7 @@ export default function JobDetailDialog({ open, onClose, job: openedJob, onActio
           {(actions.length > 0 || showCutover) && !confirmCancel && (
             <Box sx={{ display: 'flex', gap: 1 }}>
               {showCutover && (
-                <WarmCutoverButton job={cutoverJob} onRequested={() => fetchJobDetails({ silent: true })} />
+                <WarmCutoverButton job={cutoverJob} onRequested={() => { void fetchJobDetails({ silent: true }) }} />
               )}
               {actions.includes('pause') && (
                 <Button
@@ -308,7 +404,7 @@ export default function JobDetailDialog({ open, onClose, job: openedJob, onActio
                   startIcon={<PlayArrowIcon />}
                   onClick={() => onAction(job, 'approve')}
                 >
-                  {t('updates.approveNode', { node: job.metadata?.pendingApproval })}
+                  {t('updates.approveNode', { node: job.metadata?.pendingApproval ?? '' })}
                 </Button>
               )}
               {actions.includes('cancel') && (
@@ -367,7 +463,7 @@ export default function JobDetailDialog({ open, onClose, job: openedJob, onActio
           {/* Error */}
           {(actionError || job.metadata?.error) && (
             <Box sx={{ p: 2, bgcolor: 'error.main', color: 'error.contrastText', borderRadius: 1 }}>
-              <Typography variant="body2">{actionError || job.metadata.error}</Typography>
+              <Typography variant="body2">{actionError || job.metadata?.error}</Typography>
             </Box>
           )}
 
@@ -392,7 +488,7 @@ export default function JobDetailDialog({ open, onClose, job: openedJob, onActio
                   {drainGuests.map((g) => {
                     const left = g.status === 'completed'
                     // A selection (#1218) has no node: each guest names its own.
-                    const from = g.source_node || job.metadata.node
+                    const from = g.source_node || job.metadata?.node
                     const why = g.failure_reason || g.error || (g.status === 'skipped' ? g.reason : '')
                     const state = drainGuestStateIcon(g.status)
                     // One line per guest, as in the plan: why it stayed rides on its state icon.

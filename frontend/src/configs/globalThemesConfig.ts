@@ -10,7 +10,7 @@
  * - Special effects (glassmorphism, neumorphism, etc.)
  */
 
-type StyleBlock = Record<string, string | number>
+type StyleBlock = Record<string, string | number> & { borderRadius: number; boxShadow?: string }
 
 export type ThemeCategoryId = 'standard' | 'design' | 'ide' | 'accessibility'
 export type DensityName = 'compact' | 'comfortable' | 'spacious'
@@ -36,8 +36,8 @@ export interface GlobalTheme {
     accent: string
   }
   styles: {
-    card: StyleBlock
-    button: StyleBlock
+    card: Record<'boxShadow' | 'backdropFilter' | 'background' | 'border', string> & { borderRadius: number }
+    button: StyleBlock & { textTransform: 'none' | 'uppercase' }
     input: StyleBlock
     density: DensityName
     transitions: TransitionName

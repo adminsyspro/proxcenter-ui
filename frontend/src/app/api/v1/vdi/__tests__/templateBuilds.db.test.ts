@@ -1,0 +1,164 @@
+/**
+ * roadmap#285: the routes of the Windows template builds: what they accept, what
+ * they show, and who sees what. The steps are in lib/vdi/templateBuild.db.test.ts.
+ */
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { prismaTest } from '@/__tests__/setup/prisma-test'
+import { callRoute } from '@/__tests__/setup/route-test'
+
+import { access, NOW, resetVdi } from './vdiFixtures'
+
+const auditMock = vi.hoisted(() => vi.fn(async (_: any) => 'a'))
+const m = vi.hoisted(() => ({ pve: null as any, core: null as null | ((input: any) => any) }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/audit', () => ({ audit: auditMock }))
+vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, h: unknown) => h }))
+vi.mock('@/lib/vdi/guard', async (io) => ({
+  ...(await io<typeof import('@/lib/vdi/guard')>()),
+  requireVdiManage: async () => (access.denied ? { denied: access.denied } : { denied: null, user: access.user }),
+}))
+vi.mock('@/lib/proxmox/client', async (io) => ({ ...(await io<typeof import('@/lib/proxmox/client')>()), pveFetch: (...a: [unknown, string, any]) => m.pve.fetch(...a) }))
+vi.mock('@/lib/connections/getConnection', async (io) => ({ ...(await io<typeof import('@/lib/connections/getConnection')>()), getConnectionById: async (id: string) => ({ id }) }))
+vi.mock('@/lib/cache/guestSetRefresh', () => ({ refreshCachedGuests: async () => {} }))
+vi.mock('@/lib/guests/cloneCore', async (io) => {
+  const real = await io<typeof import('@/lib/guests/cloneCore')>()
+  return { ...real, cloneGuestCore: (input: any) => (m.core ?? real.cloneGuestCore)(input) }
+})
+
+const { FakePve } = await import('@/lib/vdi/__tests__/fakePve')
+const builds = await import('../template-builds/route')
+const oneBuild = await import('../template-builds/[buildId]/route')
+
+const body = { connectionId: 'c1', sourceVmid: 100, sourceNode: 'pve1', name: 'win-tpl' }
+const row = (id: string, over: Record<string, unknown> = {}) =>
+  prismaTest.vdiTemplateBuild.create({ data: { id, tenantId: 'default', connectionId: 'c1', sourceVmid: 100, sourceNode: 'pve1', vmid: 501, node: 'pve1', name: id, step: 'boot', stepAt: NOW, createdBy: 'admin', ...over } as any })
+const post = (b: unknown) => callRoute(builds.POST as any, { body: b as any })
+const del = (buildId: string) => callRoute(oneBuild.DELETE as any, { method: 'DELETE', params: { buildId } })
+const list = async () => (await (await callRoute(builds.GET as any)).json()).data
+
+beforeEach(async () => {
+  await resetVdi()
+  await prismaTest.vdiTemplateBuild.deleteMany({})
+  auditMock.mockClear()
+  m.core = null
+  m.pve = new FakePve()
+  const config = { ostype: 'win11', agent: '1', scsi0: 'local-lvm:vm-100-disk-0,size=60G' }
+  m.pve.add({ vmid: 100, config: { ...config, name: 'win-office' } })
+  m.pve.add({ vmid: 200, pool: 'vdc-msp-pool', config: { ...config, name: 'msp-win' } })
+})
+
+afterAll(async () => { await prismaTest.vdiTemplateBuild.deleteMany({}) })
+
+describe('POST /api/v1/vdi/template-builds', () => {
+  it('starts a build, journals it, and shows no raw row', async () => {
+    const res = await post(body)
+    expect(res.status).toBe(201)
+    const { data } = await res.json()
+    expect(data).toEqual({
+      id: expect.any(String), connectionId: 'c1', vdcId: null, sourceVmid: 100, sourceNode: 'pve1', vmid: 500, node: 'pve1', name: 'win-tpl',
+      step: 'copy', stepAt: expect.any(String), error: null, errorDetail: null, createdAt: expect.any(String),
+    })
+    expect(auditMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      action: 'vdi.template.build', category: 'vdi', resourceType: 'vdi_template_build', resourceId: data.id, resourceName: 'win-tpl',
+      details: { phase: 'started', connectionId: 'c1', vdcId: null, sourceVmid: 100, vmid: 500 },
+    }))
+    expect(await list()).toEqual([data])
+  })
+
+  it.each([
+    [{ ...body, name: 'a name' }], [{ ...body, name: '-x' }], [{ ...body, name: 'x'.repeat(64) }], [{ ...body, sourceVmid: 99 }], [{ ...body, sourceVmid: '100' }],
+    [{ ...body, sourceNode: '' }], [{ ...body, storage: 'a b' }], [{ ...body, extra: 1 }], [null],
+  ])('refuses %j', async b => {
+    expect((await post(b)).status).toBe(400)
+    expect(m.pve.calls).toEqual([])
+  })
+
+  it('gives the refusal of the source as a bare code', async () => {
+    m.pve.vms.get(100).status = 'running'
+    const res = await post(body)
+    expect([res.status, await res.json()]).toEqual([409, { error: 'source_running' }])
+    expect(auditMock).not.toHaveBeenCalled()
+  })
+
+  it('gives the quota refusal of the clone with its figures, and keeps nothing', async () => {
+    m.core = () => ({ ok: false, response: Response.json({ error: 'Quota exceeded', violations: ['VMs: 6/6 used'], currentUsage: { x: 1 } }, { status: 409 }) })
+    const res = await post(body)
+    expect([res.status, await res.json()]).toEqual([409, { error: 'quota_exceeded', violations: ['VMs: 6/6 used'] }])
+    expect(await prismaTest.vdiTemplateBuild.count()).toBe(0)
+  })
+
+  it('answers 503 when Proxmox does not', async () => {
+    m.pve.before = () => { throw new Error('ECONNREFUSED') }
+    const res = await post(body)
+    expect([res.status, await res.json()]).toEqual([503, { error: 'inventory_unavailable' }])
+  })
+
+  describe('for a tenant renting a vDC', () => {
+    beforeEach(() => { access.user = { id: 'mspadmin', tenantId: 'msp' } })
+
+    it('only from a VM of its own vDC, cloned as this tenant', async () => {
+      let cloned: any
+      m.core = input => { cloned = input; return { ok: true, upid: 'UPID:pve1:1:1:1:qmclone:200:root@pam:', result: null } }
+      const said = async (b: unknown) => { const r = await post(b); return [r.status, (await r.json()).error] }
+      expect(await said({ ...body, sourceVmid: 200 })).toEqual([400, 'vdc_required'])
+      expect(await said({ ...body, vdcId: 'vdc-msp' })).toEqual([404, 'not_found'])
+      expect(await said({ ...body, vdcId: 'other' })).toEqual([404, 'not_found'])
+      expect(cloned).toBeUndefined()
+      const res = await post({ ...body, vdcId: 'vdc-msp', sourceVmid: 200 })
+      expect(res.status).toBe(201)
+      expect((await res.json()).data).toMatchObject({ vdcId: 'vdc-msp', sourceVmid: 200 })
+      expect(cloned).toMatchObject({ tenantId: 'msp', connectionId: 'c1', node: 'pve1', vmid: '200', body: { full: true, name: 'win-tpl' } })
+    })
+
+    it('a name taken outside its vDC is not said to be', async () => {
+      m.core = () => ({ ok: true, upid: 'UPID:pve1:1:1:1:qmclone:200:root@pam:', result: null })
+      expect((await post({ ...body, vdcId: 'vdc-msp', sourceVmid: 200, name: 'win-office' })).status).toBe(201)
+      expect((await (await post({ ...body, vdcId: 'vdc-msp', sourceVmid: 200, name: 'msp-win' })).json()).error).toBe('name_taken')
+    })
+
+    it('a storage outside its vDC is refused like one that does not exist', async () => {
+      for (const storage of ['thick', 'local-lvm', 'nope']) {
+        expect((await (await post({ ...body, vdcId: 'vdc-msp', sourceVmid: 200, storage })).json()).error).toBe('storage_not_allowed')
+      }
+    })
+  })
+})
+
+describe('GET and DELETE', () => {
+  it('show and touch the builds of the caller tenant only', async () => {
+    await row('mine')
+    await row('theirs', { tenantId: 'msp' })
+    expect((await list()).map((b: any) => b.id)).toEqual(['mine'])
+    expect((await del('theirs')).status).toBe(404)
+    expect((await prismaTest.vdiTemplateBuild.findUnique({ where: { id: 'theirs' } }))?.step).toBe('boot')
+  })
+
+  it.each([['copy'], ['boot'], ['wait_off'], ['convert'], ['error']])('DELETE in %s hands the copy to the reconciler', async step => {
+    await row('b1', { step })
+    const res = await del('b1')
+    expect([res.status, await res.json()]).toEqual([202, { data: { id: 'b1', deleting: true } }])
+    expect((await prismaTest.vdiTemplateBuild.findUnique({ where: { id: 'b1' } }))?.step).toBe('deleting')
+    expect(auditMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ action: 'vdi.template.build_delete', resourceId: 'b1', details: { step, vmid: 501 } }))
+    // Again: nothing new.
+    expect((await del('b1')).status).toBe(202)
+    expect(auditMock).toHaveBeenCalledTimes(1)
+    expect(m.pve.calls).toEqual([])
+  })
+
+  it('DELETE of a finished build forgets the row, never the template', async () => {
+    await row('b1', { step: 'done' })
+    const res = await del('b1')
+    expect([res.status, await res.json()]).toEqual([200, { data: { id: 'b1', deleting: false } }])
+    expect(await prismaTest.vdiTemplateBuild.count()).toBe(0)
+    expect(m.pve.calls).toEqual([])
+    expect((await del('b1')).status).toBe(404)
+  })
+
+  it('ask for the right', async () => {
+    access.denied = Response.json({ error: 'forbidden' }, { status: 403 })
+    await row('b1')
+    expect([(await callRoute(builds.GET as any)).status, (await post(body)).status, (await del('b1')).status]).toEqual([403, 403, 403])
+    expect((await prismaTest.vdiTemplateBuild.findUnique({ where: { id: 'b1' } }))?.step).toBe('boot')
+  })
+})

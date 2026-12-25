@@ -70,6 +70,26 @@ export type PoolCreate = z.infer<typeof poolCreateSchema>
 
 export type ScopeCheck = { ok: true; vdcId: string | null } | { ok: false; code: string; status: number }
 
+/** May `user` build anything on this connection, and vDC for a tenant that rents one? `vdcPool`: the PVE pool its VMs are in, null for a whole connection. */
+export async function checkConnectionScope(
+  user: VdiUser,
+  input: Pick<PoolCreate, "connectionId" | "vdcId">,
+): Promise<{ ok: true; vdcId: string | null; vdcPool: string | null } | { ok: false; code: string; status: number }> {
+  const tenant = user.tenantId === DEFAULT_TENANT_ID
+    ? null
+    : await prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { operatingModel: true } })
+
+  if (tenant?.operatingModel === "iaas") {
+    if (!input.vdcId) return { ok: false, code: "vdc_required", status: 400 }
+    const vdc = await prisma.vdc.findFirst({ where: { id: input.vdcId, tenantId: user.tenantId }, select: { id: true, connectionId: true, pvePoolName: true } })
+    if (!vdc || vdc.connectionId !== input.connectionId) return { ok: false, code: "not_found", status: 404 }
+    return { ok: true, vdcId: vdc.id, vdcPool: vdc.pvePoolName }
+  }
+  if (input.vdcId) return { ok: false, code: "not_found", status: 404 }
+  const conn = await prisma.connection.findFirst({ where: { id: input.connectionId, tenantId: user.tenantId, type: "pve" }, select: { id: true } })
+  return conn ? { ok: true, vdcId: null, vdcPool: null } : { ok: false, code: "not_found", status: 404 }
+}
+
 /**
  * May `user` build a pool on this connection, vDC and template? `guests` is
  * the inventory of the connection (null when it cannot be read).
@@ -79,24 +99,9 @@ export async function checkPoolScope(
   input: Pick<PoolCreate, "connectionId" | "vdcId" | "templateVmid" | "templateNode" | "protocols">,
   guests: Map<number, ReconcilerGuest> | null,
 ): Promise<ScopeCheck> {
-  let vdcPool: string | null = null
-  let vdcId: string | null = null
-
-  const tenant = user.tenantId === DEFAULT_TENANT_ID
-    ? null
-    : await prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { operatingModel: true } })
-
-  if (tenant?.operatingModel === "iaas") {
-    if (!input.vdcId) return { ok: false, code: "vdc_required", status: 400 }
-    const vdc = await prisma.vdc.findFirst({ where: { id: input.vdcId, tenantId: user.tenantId }, select: { id: true, connectionId: true, pvePoolName: true } })
-    if (!vdc || vdc.connectionId !== input.connectionId) return { ok: false, code: "not_found", status: 404 }
-    vdcPool = vdc.pvePoolName
-    vdcId = vdc.id
-  } else {
-    if (input.vdcId) return { ok: false, code: "not_found", status: 404 }
-    const conn = await prisma.connection.findFirst({ where: { id: input.connectionId, tenantId: user.tenantId, type: "pve" }, select: { id: true } })
-    if (!conn) return { ok: false, code: "not_found", status: 404 }
-  }
+  const scope = await checkConnectionScope(user, input)
+  if (scope.ok === false) return scope
+  const { vdcId, vdcPool } = scope
 
   if (!guests) return { ok: false, code: "inventory_unavailable", status: 503 }
   const tpl = guests.get(input.templateVmid)

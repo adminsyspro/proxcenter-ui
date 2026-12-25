@@ -16,7 +16,8 @@ export class LeaseLost extends Error {}
 
 export type PoolRow = VdiPool & { desktops: VdiDesktop[] }
 export type Guests = Map<number, ReconcilerGuest>
-export type Job = CappedJob<void> & { pool: VdiPool; done: (r: PromiseSettledResult<void>) => Promise<void> }
+/** `pool`: the one whose cap per node the job counts in; a template build has none. */
+export type Job = CappedJob<void> & { pool?: VdiPool; done: (r: PromiseSettledResult<void>) => Promise<void> }
 
 export interface Pass {
   deps: VdiReconcilerDeps

@@ -27,7 +27,9 @@ import {
   VDI_RECONCILER_INITIAL_DELAY_MS, VDI_RECONCILER_LEASE, VDI_RECONCILER_LEASE_TTL_MS, VDI_RECONCILER_TICK_MS,
   type DesktopVm, type ReconcilerGuest, type VdiReconcilerDeps,
 } from "./reconciler"
-import { configureRdp, readIdentity, windowsState } from "./windowsGuest"
+import type { VmOwner } from "./templateBuild"
+import { templateBuildPve } from "./templateBuildPve"
+import { configureRdp, readIdentity, startSysprep, sysprepFailure, windowsState } from "./windowsGuest"
 
 /** What Proxmox says of a start, or a stop, that has nothing left to do. */
 const ALREADY_RUNNING = /already running/i
@@ -72,9 +74,9 @@ export async function readNodeCapacities(connectionId: string): Promise<Map<stri
 }
 
 /** VMIDs the tenant range already holds, scanned once per tenant and pass. */
-function vmidAllocator() {
+export function vmidAllocator() {
   const scanned = new Map<string, Promise<Set<number>>>()
-  return async (pool: VdiPool, taken: Set<number>): Promise<number | null> => {
+  return async (pool: VmOwner, taken: Set<number>): Promise<number | null> => {
     const range = await resolveTenantVmidRange(pool.tenantId)
     if (range) {
       if (!scanned.has(pool.tenantId)) {
@@ -144,7 +146,7 @@ async function cloneIsOurs(conn: any, pool: VdiPool, vmid: number, name: string)
   return config?.name === name
 }
 
-async function destroyDesktop(pool: VdiPool, desktop: { vmid: number; node: string }): Promise<void> {
+async function destroyDesktop(pool: VmOwner, desktop: { vmid: number; node: string }): Promise<void> {
   await runWithBackgroundTenant(pool.tenantId, async () => {
     const conn = await getConnectionById(pool.connectionId)
     const base = `/nodes/${encodeURIComponent(desktop.node)}/qemu/${desktop.vmid}`
@@ -171,8 +173,8 @@ const STATUS_LIMIT_MS = 15_000
  */
 const AGENT_CALL_LIMIT_MS = 150_000
 
-/** `fn` under the pool's tenant, with its connection and the API path of the desktop. */
-async function onDesktop<T>(pool: VdiPool, desktop: DesktopVm, fn: (conn: Awaited<ReturnType<typeof getConnectionById>>, base: string) => Promise<T>): Promise<T> {
+/** `fn` under the tenant of the pool (or the owner a template build names), with its connection and the API path of the VM. */
+async function onDesktop<T>(pool: VmOwner, desktop: DesktopVm, fn: (conn: Awaited<ReturnType<typeof getConnectionById>>, base: string) => Promise<T>): Promise<T> {
   return runWithBackgroundTenant(pool.tenantId, async () =>
     fn(await getConnectionById(pool.connectionId), `/nodes/${encodeURIComponent(desktop.node)}/qemu/${desktop.vmid}`))
 }
@@ -180,7 +182,7 @@ async function onDesktop<T>(pool: VdiPool, desktop: DesktopVm, fn: (conn: Awaite
 const post = (params: Record<string, string> = {}) =>
   ({ method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params).toString() })
 
-async function startDesktop(pool: VdiPool, desktop: DesktopVm): Promise<void> {
+async function startDesktop(pool: VmOwner, desktop: DesktopVm): Promise<void> {
   await onDesktop(pool, desktop, async (conn, base) => {
     try {
       const upid = await pveFetch<string>(conn, `${base}/status/start`, post())
@@ -202,7 +204,7 @@ async function shutdownDesktop(pool: VdiPool, desktop: DesktopVm): Promise<void>
   })
 }
 
-async function stopDesktop(pool: VdiPool, desktop: DesktopVm): Promise<void> {
+async function stopDesktop(pool: VmOwner, desktop: DesktopVm): Promise<void> {
   await onDesktop(pool, desktop, async (conn, base) => {
     try {
       const upid = await pveFetch<string>(conn, `${base}/status/stop`, post())
@@ -226,7 +228,7 @@ async function desktopStopped(pool: VdiPool, desktop: DesktopVm): Promise<boolea
 }
 
 /** One question to the guest agent of the desktop. */
-function askGuest<T>(pool: VdiPool, desktop: DesktopVm, call: (target: Parameters<typeof windowsState>[0], signal: AbortSignal) => Promise<T>): Promise<T> {
+function askGuest<T>(pool: VmOwner, desktop: DesktopVm, call: (target: Parameters<typeof windowsState>[0], signal: AbortSignal) => Promise<T>): Promise<T> {
   return onDesktop(pool, desktop, conn => call({ conn, node: desktop.node, vmid: desktop.vmid }, AbortSignal.timeout(AGENT_CALL_LIMIT_MS)))
 }
 
@@ -263,6 +265,11 @@ export function defaultVdiDeps(holder: string): VdiReconcilerDeps {
     configureRdp: (pool, desktop) => askGuest(pool, desktop, (target, signal) => configureRdp(target, { computerName: desktop.name }, signal)),
     readIdentity: (pool, desktop) => askGuest(pool, desktop, readIdentity),
     desktopAddress: (pool, desktop) => askGuest(pool, desktop, ({ conn, node, vmid }, signal) => desktopAddress(conn, node, vmid, { tenantId: pool.tenantId, networks: pool.desktopNetworks }, signal)),
+    builds: {
+      ...templateBuildPve,
+      startSysprep: (owner, vm, adminPassword) => askGuest(owner, vm, (target, signal) => startSysprep(target, { adminPassword }, signal)),
+      sysprepFailure: (owner, vm) => askGuest(owner, vm, sysprepFailure),
+    },
     audit: async entry => (await import("@/lib/audit")).audit(entry),
     now: () => new Date(),
   }

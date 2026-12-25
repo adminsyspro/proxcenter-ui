@@ -2363,7 +2363,7 @@ model VdiTemplateBuild {
   vmid         Int?
   node         String
   name         String
-  // copy | boot | sysprep | wait_off | convert | done | error
+  // copy | boot | sysprep | wait_off | convert | done | error | deleting
   step         String
   stepAt       DateTime @map("step_at")
   upid         String?

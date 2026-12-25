@@ -47,24 +47,17 @@ import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
 
 import { holdLease, holdsLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
+import { ANSWER_CUT_MS, askOnce, mayEnd, noteLook, stepMemory, sweepSteps, type StepMemory } from "./stepLooks"
 import { AGENT_SILENT, type WindowsIdentity } from "./windowsGuest"
 
 /** A pass goes on without the answer of a desktop that takes longer; the next pass gets it. */
-export const PREP_ANSWER_CUT_MS = 15_000
+export const PREP_ANSWER_CUT_MS = ANSWER_CUT_MS
 /** From the boot to a configured Windows: its first start ends its setup. */
 const SETUP_LIMIT_MS = 15 * 60_000
 /** From the restart to a complete identity, and from the shutdown to a stopped VM, judged only on an answer. */
 const STEP_LIMIT_MS = 5 * 60_000
 /** The end of a step whose questions all went unanswered: Proxmox out of reach all along. */
 const STEP_HARD_LIMIT_MS = 15 * 60_000
-/** Questions in a row, answered or not, before a step may end on its limit. */
-const MIN_LOOKS = 3
-/** Longer than this between two passes, and the count starts again. */
-const LOOK_GAP_MS = 2 * 60_000
-/** But not for ever: passes may always be that far apart. */
-const MAX_GAPS = 3
-/** An open question protects its desktop for this long: three calls to the agent, each bounded at 150 s, fit in. */
-const QUESTION_LIMIT_MS = 8 * 60_000
 /** Passes given to a listener that is not up after a `configureRdp` whose answer was lost, before another one. */
 const LISTENER_PASSES = 2
 /** After this, a `configureRdp` nobody heard of again has ended, and Windows restarted. */
@@ -103,15 +96,7 @@ const STILL_RUNNING = "still_running"
 const EARLIER_RUN = /^lock: busy\b/
 
 /** What the reconciler remembers of a desktop in a step. Lost on a restart: a call is made again, a detail is missing. */
-export interface PrepMemory {
-  /** The step this is about, and since when. */
-  key: string
-  /** Since when the passes of this process have it without a gap (past MAX_GAPS, gaps do not count), and when the last one did. */
-  since: number
-  seenAt: number
-  /** Questions that ended since the last gap between two passes, and how many gaps were forgiven. */
-  looks: number
-  gaps: number
+export interface PrepMemory extends StepMemory {
   /** Why the last answer was not enough. */
   detail?: string
   /** Addresses refused by the last answer. */
@@ -126,8 +111,6 @@ export interface PrepMemory {
   leaving?: string
   /** Passes left to the listener to come up. */
   patience?: number
-  /** The question under way, or whose answer came after its pass had gone on. */
-  call?: { key: string; since: number; ended: boolean; answer: Promise<unknown> }
 }
 
 /** `waiting`: an answer, but the step is not over. */
@@ -189,12 +172,8 @@ const sinceStep = (pass: Pass, d: VdiDesktop) => pass.deps.now().getTime() - (d.
 
 /** Does the step of `d` end on its limit? `answered`: the question that just ended got a real answer. */
 function overdue(pass: Pass, d: VdiDesktop, answered: boolean): boolean {
-  const mem = memoryOf(pass, d)
   const limit = d.prepStep === "configure" ? SETUP_LIMIT_MS : STEP_LIMIT_MS
-  const late = sinceStep(pass, d) >= (answered ? limit : STEP_HARD_LIMIT_MS)
-  if (mem.call && !mem.call.ended) return late && pass.deps.now().getTime() - mem.call.since >= QUESTION_LIMIT_MS
-  mem.looks++
-  return late && mem.looks >= MIN_LOOKS
+  return mayEnd(memoryOf(pass, d), sinceStep(pass, d) >= (answered ? limit : STEP_HARD_LIMIT_MS), pass.deps.now().getTime())
 }
 
 /** Proxmox answered: no VM of ours under that VMID. */
@@ -265,65 +244,20 @@ async function free(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests | n
   return false
 }
 
-function memoryOf(pass: Pass, d: VdiDesktop): PrepMemory {
-  const key = `${d.prepStep} ${d.prepStepAt?.getTime()}`
-  const known = pass.memory.prep.get(d.id)
-  if (known?.key === key) return known
-  const now = pass.deps.now().getTime()
-  // Another step: only a call still under way matters to it.
-  const fresh: PrepMemory = { key, since: now, seenAt: now, looks: 0, gaps: 0, call: known?.call }
-  pass.memory.prep.set(d.id, fresh)
-  return fresh
-}
+const memoryOf = (pass: Pass, d: VdiDesktop): PrepMemory => stepMemory(pass.memory.prep, d.id, `${d.prepStep} ${d.prepStepAt?.getTime()}`, pass.deps.now().getTime())
 
 /** This pass has the desktop: whether one had it lately decides what its looks are worth. */
-function noteSeen(pass: Pass, d: VdiDesktop) {
-  const mem = memoryOf(pass, d)
-  const now = pass.deps.now().getTime()
-  // Another process may have had it meanwhile.
-  if (now - mem.seenAt > LOOK_GAP_MS && mem.gaps < MAX_GAPS) Object.assign(mem, { since: now, looks: 0, gaps: mem.gaps + 1 })
-  mem.seenAt = now
-}
-
-/** Forgets the desktops that are in no step any more. */
-function sweepMemory(pass: Pass, pools: PoolRow[]) {
-  const current = new Set(pools.flatMap(p => steps(p).map(d => d.id)))
-  for (const [id, m] of pass.memory.prep) if (!current.has(id) && (!m.call || m.call.ended)) pass.memory.prep.delete(id)
-}
+const noteSeen = (pass: Pass, d: VdiDesktop) => noteLook(memoryOf(pass, d), pass.deps.now().getTime())
 
 /**
  * The answer to `question` about `d`, or null when there is none yet: it
  * failed, or took longer than a pass waits. A question still open is not asked
  * again: this pass, or a later one, takes the answer when it comes.
  */
-function ask<T>(pass: Pass, d: VdiDesktop, question: () => Promise<T>): Promise<T | null> {
-  const mem = memoryOf(pass, d)
-  if (mem.call && mem.call.key !== mem.key) {
-    if (!mem.call.ended) return Promise.resolve(null)
-    mem.call = undefined
-  }
-  if (!mem.call) {
-    const call = { key: mem.key, since: pass.deps.now().getTime(), ended: false, answer: Promise.resolve<unknown>(null) }
-    call.answer = question()
-      .catch(e => {
-        if (!(e instanceof LeaseLost)) console.error(`[vdi-reconciler] preparation of desktop ${d.id} (VMID ${d.vmid}), no answer:`, message(e))
-        return null
-      })
-      .finally(() => { call.ended = true })
-    mem.call = call
-  }
-  const { answer } = mem.call
-  return new Promise(resolve => {
-    let cut = false
-    const timer = setTimeout(() => { cut = true; resolve(null) }, PREP_ANSWER_CUT_MS)
-    void answer.then(value => {
-      if (cut) return
-      clearTimeout(timer)
-      mem.call = undefined
-      resolve(value as T | null)
-    })
+const ask = <T>(pass: Pass, d: VdiDesktop, question: () => Promise<T>): Promise<T | null> =>
+  askOnce(memoryOf(pass, d), () => pass.deps.now().getTime(), question, e => {
+    if (!(e instanceof LeaseLost)) console.error(`[vdi-reconciler] preparation of desktop ${d.id} (VMID ${d.vmid}), no answer:`, message(e))
   })
-}
 
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
@@ -444,7 +378,7 @@ async function freeBoots(pass: Pass, pool: PoolRow, guests: Guests | null) {
  * nobody is judged.
  */
 export async function readPrepSteps(pass: Pass, pools: { pool: PoolRow; guests: Guests | null }[]) {
-  sweepMemory(pass, pools.map(p => p.pool))
+  sweepSteps(pass.memory.prep, new Set(pools.flatMap(p => steps(p.pool).map(d => d.id))))
   const reads: Promise<() => Promise<void>>[] = []
   const live = pools.filter(({ pool, guests }) => !pool.deletingAt && guests)
   for (const { pool, guests } of live) {

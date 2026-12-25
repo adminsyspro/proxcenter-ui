@@ -56,6 +56,8 @@ function fakes(over: Partial<Deps> = {}) {
         : { status: 'pending' as const, detail: 'listening: nothing_on_3389 0x80131501' }
     }),
     desktopAddress: vi.fn(async (_p, d) => ({ address: `10.42.0.${d.vmid - 28600}` })),
+    // Not one build in these tests: templateBuild.db.test.ts has them.
+    builds: {} as Deps['builds'],
     audit: vi.fn(async () => 'a'),
     now: () => NOW,
     queue: { retries: 0, backoffMs: [0] },
@@ -85,7 +87,7 @@ const desktop = (id: string, vmid: number, state: string, extra: Record<string, 
 const prisma = () => prismaTest.vdiDesktop
 
 beforeEach(async () => {
-  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_users', 'vdi_realms'])
+  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_users', 'vdi_realms', 'vdi_template_builds'])
 })
 
 describe('runVdiPass', () => {

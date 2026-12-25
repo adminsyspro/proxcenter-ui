@@ -14,7 +14,8 @@
  *   alone for REFUSAL_BACKOFF_MS, unless its settings change.
  *
  * A desktop of a pool that offers RDP is not ready once cloned: it is booted and
- * configured first, one step per pass (rdpSteps.ts).
+ * configured first, one step per pass (rdpSteps.ts). The Windows templates being
+ * built from a VM advance the same way (templateBuild.ts).
  *
  * Safety against the inventory cache: a failed /cluster/resources reads as a
  * cluster without guests, so nothing is judged on a map that lacks the pool's
@@ -35,6 +36,7 @@ import { isRetryablePveError, runCapped } from "./pveQueue"
 import { bootStep, freeOrBoot, isPrepError, offersRdp, prepBlock, readPrepSteps, schedulePrepSteps, WINDOWS_NAME, type PrepMemory } from "./rdpSteps"
 import { holdLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
 import { endSessionRow } from "./sessionState"
+import { loadBuilds, runBuildSteps, type BuildMemory, type TemplateBuildDeps, type VmOwner } from "./templateBuild"
 import type { configureRdp, WindowsIdentity, WindowsState } from "./windowsGuest"
 
 export const VDI_RECONCILER_LEASE = "vdi-reconciler"
@@ -52,6 +54,8 @@ export const REFUSAL_BACKOFF_MS = 5 * 60_000
 const VANISHED_GRACE_MS = 5 * 60_000
 /** A desktop still provisioning after this was left by a dead pass. */
 const PROVISION_STALE_MS = 15 * 60_000
+/** The cap per node of the jobs that no pool sets one for. */
+const DEFAULT_PER_NODE = 2
 /** Passes in a row a VM must be missing before its desktop is marked. */
 const MISSING_PASSES = 2
 
@@ -69,10 +73,11 @@ export interface ReconcilerMemory {
   missing: Map<string, number>
   backoff: Map<string, { until: number; settings: string }>
   prep: Map<string, PrepMemory>
+  builds: Map<string, BuildMemory>
 }
 
 export function newReconcilerMemory(): ReconcilerMemory {
-  return { missing: new Map(), backoff: new Map(), prep: new Map() }
+  return { missing: new Map(), backoff: new Map(), prep: new Map(), builds: new Map() }
 }
 
 const sharedMemory = newReconcilerMemory()
@@ -91,24 +96,26 @@ export interface VdiReconcilerDeps {
   /** Linked clone of the template, resolved once the PVE task ended. */
   cloneDesktop: (pool: VdiPool, vmid: number, name: string) => Promise<void>
   /** Stop then destroy the desktop VM on `node`, resolved once gone (a VM already gone is fine). */
-  destroyDesktop: (pool: VdiPool, desktop: DesktopVm) => Promise<void>
+  destroyDesktop: (owner: VmOwner, desktop: DesktopVm) => Promise<void>
   /** One authoritative read of a VMID on the cluster: null only when no such VM, throws on any other error. */
   guestOnPve: (pool: VdiPool, vmid: number) => Promise<{ node: string; name: string } | null>
   /** Power the VM on, resolved once the PVE task ended (one already running is fine); never waits for the guest. */
-  startDesktop: (pool: VdiPool, desktop: DesktopVm) => Promise<void>
+  startDesktop: (owner: VmOwner, desktop: DesktopVm) => Promise<void>
   /** Ask for a clean shutdown, forced after 120 s, without waiting for it. */
   shutdownDesktop: (pool: VdiPool, desktop: DesktopVm) => Promise<void>
   /** Force the VM off (one already off is fine). */
-  stopDesktop: (pool: VdiPool, desktop: DesktopVm) => Promise<void>
+  stopDesktop: (owner: VmOwner, desktop: DesktopVm) => Promise<void>
   /** Is the VM off, asked to Proxmox itself; throws when it does not say. */
   desktopStopped: (pool: VdiPool, desktop: DesktopVm) => Promise<boolean>
   /** The three below ask Windows through its agent (windowsGuest.ts); they throw when Proxmox did not answer. */
-  windowsState: (pool: VdiPool, desktop: DesktopVm) => Promise<WindowsState>
+  windowsState: (owner: VmOwner, desktop: DesktopVm) => Promise<WindowsState>
   /** Names the computer as the desktop. */
   configureRdp: (pool: VdiPool, desktop: DesktopVm) => ReturnType<typeof configureRdp>
   readIdentity: (pool: VdiPool, desktop: DesktopVm) => Promise<WindowsIdentity>
   /** One look at the address of the desktop, inside the networks of the pool. */
   desktopAddress: (pool: VdiPool, desktop: DesktopVm) => Promise<AddressResult>
+  /** What only a template build asks for. */
+  builds: TemplateBuildDeps
   audit: (entry: AuditLogEntry) => Promise<unknown>
   now: () => Date
   queue?: { retries: number; backoffMs: number[] }
@@ -357,8 +364,9 @@ async function cloneDone(pass: Pass, pool: VdiPool, r: PromiseSettledResult<void
 async function runJobs(pass: Pass) {
   const jobs = pass.jobs.splice(0)
   if (jobs.length === 0) return
+  const caps = jobs.flatMap(j => j.pool?.maxConcurrentPerNode ?? [])
   const results = await runCapped(jobs, {
-    perNode: Math.min(...jobs.map(j => j.pool.maxConcurrentPerNode)),
+    perNode: caps.length > 0 ? Math.min(...caps) : DEFAULT_PER_NODE,
     retries: pass.deps.queue?.retries ?? 3,
     backoffMs: pass.deps.queue?.backoffMs ?? [2_000, 5_000, 10_000],
     isRetryable: isRetryablePveError,
@@ -384,6 +392,16 @@ async function settlePools(pass: Pass, pools: PoolRow[]) {
   }
 }
 
+/** The template builds that hold a VMID. None when they cannot be read: the pools do not depend on them. */
+async function buildsOfPass(): Promise<Awaited<ReturnType<typeof loadBuilds>>> {
+  try {
+    return await loadBuilds()
+  } catch (e) {
+    console.error("[vdi-reconciler] the template builds cannot be read:", message(e))
+    return []
+  }
+}
+
 export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport> {
   const report: VdiPassReport = { leader: false, licensed: false, cloned: 0, failed: 0, destroyed: 0, closedLost: 0 }
   if (!(await deps.licensed())) return report
@@ -398,6 +416,8 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
   }
   report.closedLost = await closeLostSessions(pass)
 
+  const builds = await buildsOfPass()
+  for (const b of builds) if (b.vmid !== null) pass.taken.add(b.vmid)
   const pools = await prisma.vdiPool.findMany({ include: { desktops: true }, orderBy: { createdAt: "asc" } })
   await markDeleted(pools)
   const guestsByConnection = new Map<string, Guests | null>()
@@ -413,7 +433,11 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
     if (guests && guests.has(pool.templateVmid)) await judgeDesktops(pass, pool, guests)
   }
   const guestsOf = (pool: PoolRow) => guestsByConnection.get(pool.connectionId) ?? null
-  await readPrepSteps(pass, pools.map(pool => ({ pool, guests: guestsOf(pool) })))
+  // Side by side: a slow guest must not be waited for twice.
+  await Promise.all([
+    readPrepSteps(pass, pools.map(pool => ({ pool, guests: guestsOf(pool) }))),
+    runBuildSteps(pass, builds).catch(e => console.error("[vdi-reconciler] template builds not looked at:", message(e))),
+  ])
 
   for (const pool of pools) {
     const guests = guestsOf(pool)

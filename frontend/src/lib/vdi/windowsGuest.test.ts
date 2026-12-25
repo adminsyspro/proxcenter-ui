@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({ exec: vi.fn<(...a: any[]) => Promise<any>>(), pveF
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pveFetch }))
 vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await original<object>()), agentExec: m.exec }))
 
+import { ROUTE_DEADLINE_MS } from './desktopAddress'
 import { AGENT_SILENT, configureRdp, ensureAccount, readIdentity, startSysprep, sysprepState, windowsState } from './windowsGuest'
 import * as scripts from './windowsScripts'
 
@@ -310,9 +311,23 @@ describe('a Windows whose user does not know its password never locks', () => {
   it('a machine in a domain is asked once, and nothing of this is done there', () => {
     for (const s of [account, scripts.CONFIGURE_RDP_SCRIPT]) {
       expect(s.match(/PartOfDomain/g)).toHaveLength(1)
-      const asked = s.indexOf("PartOfDomain) { $null = $left.Add('lock_kept_in_domain'); return }")
+      const asked = s.indexOf("{ $null = $left.Add('lock_kept_in_domain'); return }")
       expect(asked).toBeGreaterThan(s.indexOf("Attempt 'domain' {"))
       for (const { part } of attempts(s).filter(a => a.part !== 'domain')) expect(s.indexOf(`Attempt '${part}' {`), part).toBeGreaterThan(asked)
+    }
+  })
+
+  it('a WMI that does not answer holds neither the connection nor the lock of the script', () => {
+    for (const s of [account, scripts.CONFIGURE_RDP_SCRIPT]) {
+      const wait = Number(/if \(-not \$asked\.AsyncWaitHandle\.WaitOne\((\d+)\)\) \{ throw \(New-Object TimeoutException\) \}/.exec(s)?.[1])
+      const cmdlet = 1000 * Number(/Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec (\d+) /.exec(s)?.[1])
+      // The cmdlet ends by itself when it can; the wait outside it ends whatever it does.
+      expect(cmdlet).toBeGreaterThan(0)
+      expect(wait).toBeGreaterThan(cmdlet)
+      expect(wait).toBeLessThanOrEqual(ROUTE_DEADLINE_MS / 4)
+      expect(s.indexOf('WaitOne(')).toBeLessThan(s.indexOf('EndInvoke('))
+      // `exit` waits for a question that is still being asked.
+      expect(s.endsWith("if ($wmi.InvocationStateInfo.State -eq 'Running') { [Environment]::Exit(0) }\nexit 0")).toBe(true)
     }
   })
 

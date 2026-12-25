@@ -22,6 +22,9 @@ export const CERTIFICATE_NAME = 'ProxCenter VDI RDP'
 /**
  * A failure is told by its step, the error's identifier and its code: Windows
  * writes its messages in its own language, with the values in them.
+ *
+ * `$wmi`: the question of `outOfDomain`. `exit` would wait for it as long as WMI
+ * does not answer, and hold the agent and the lock.
  */
 function script(body: string, { input = false, locked = false } = {}): string {
   return String.raw`$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $WarningPreference = 'SilentlyContinue'
@@ -45,6 +48,7 @@ ${input ? INPUT : ''}${locked ? LOCK : ''}${body}
   if ($id -notmatch '^[A-Za-z0-9_]+$') { $id = $e.GetType().Name }
   Answer @{ ok = $false; detail = '{0}: {1} 0x{2:x8}' -f $step, $id, $e.HResult }
 }
+if ($wmi.InvocationStateInfo.State -eq 'Running') { [Environment]::Exit(0) }
 exit 0`
 }
 
@@ -100,13 +104,20 @@ export const LOCK_WORDS = `${LOCK_WORD}(?: ${LOCK_WORD})*`
  * `Attempt` runs one part. Its failure goes to `$left`, by its part and code, and
  * no further: a desktop that may lock still opens. In a domain nothing is done:
  * how its machines lock is its own affair. One that does not say is left alone too.
+ *
+ * WMI is asked aside, and not waited for more than 8 s: this runs before each
+ * connection. The limit of the cmdlet is on the answer; nothing is said of the time
+ * it takes to reach a WMI service that is stuck.
  */
 const outOfDomain = (parts: string) => String.raw`$left = New-Object Collections.ArrayList
 function Attempt($part, $do) {
   try { & $do } catch { $null = $left.Add(('{0}_0x{1:x8}' -f $part, $_.Exception.GetBaseException().HResult)) }
 }
+$wmi = [PowerShell]::Create().AddScript('(Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 5 -ErrorAction Stop).PartOfDomain')
 Attempt 'domain' {
-if ((Get-CimInstance Win32_ComputerSystem).PartOfDomain) { $null = $left.Add('lock_kept_in_domain'); return }
+$asked = $wmi.BeginInvoke()
+if (-not $asked.AsyncWaitHandle.WaitOne(8000)) { throw (New-Object TimeoutException) }
+if ($wmi.EndInvoke($asked)[0]) { $null = $left.Add('lock_kept_in_domain'); return }
 ${parts}}
 `
 

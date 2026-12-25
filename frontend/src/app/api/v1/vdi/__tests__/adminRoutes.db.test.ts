@@ -394,6 +394,26 @@ describe('desktops', () => {
     expect(data[0].portalName).toBeNull()
   })
 
+  it('never answers with the Windows account of a desktop, listing it or acting on it', async () => {
+    await pool()
+    const secrets = { windowsAccount: 'win-account-value', windowsPasswordEnc: 'win-password-value', machineSid: 'S-1-5-21-value', rdpCertFingerprint: 'sha256:cert-value' }
+    await desktop('d1', 28601, 'ready', secrets)
+    const answers = [
+      await act({ action: 'assign', desktopId: 'd1', vdiUserId: 'alice' }),
+      await callRoute(desktops.GET as any, { params: { poolId: 'p1' } }),
+    ]
+    for (const res of answers) {
+      expect(res.status).toBe(200)
+      const text = await res.text()
+      expect(text).toContain('"id":"d1"')
+      expect(text).toContain('alice@x.test')
+      for (const [key, value] of Object.entries(secrets)) {
+        expect(text).not.toContain(key)
+        expect(text).not.toContain(value)
+      }
+    }
+  })
+
   it('assigns a ready desktop to a user of the tenant, once per pool', async () => {
     await pool()
     await desktop('d1', 28601); await desktop('d2', 28602)

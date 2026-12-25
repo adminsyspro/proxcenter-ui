@@ -24,6 +24,12 @@ const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("delete"), desktopId: z.string().min(1) }),
 ])
 
+/** The users the desktops are assigned to, as desktopView names them. */
+async function assignedUsers(desktops: Array<{ assignedVdiUserId: string | null }>) {
+  const ids = [...new Set(desktops.map(d => d.assignedVdiUserId).filter((x): x is string => !!x))]
+  return new Map((await prisma.vdiUser.findMany({ where: { id: { in: ids } }, select: { id: true, email: true, displayName: true, realm: { select: { name: true, kind: true } } } })).map(({ realm, ...u }) => [u.id, { ...u, realmName: realm.name, realmKind: realm.kind as "ldap" | "oidc" }]))
+}
+
 export async function GET(_req: Request, ctx: Ctx) {
   const access = await requireVdiManage()
   if (access.denied) return access.denied
@@ -31,8 +37,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   if (denied) return denied
 
   const desktops = await prisma.vdiDesktop.findMany({ where: { poolId: pool!.id }, orderBy: [{ name: "asc" }] })
-  const vdiUserIds = [...new Set(desktops.map(d => d.assignedVdiUserId).filter((x): x is string => !!x))]
-  const vdiUsers = new Map((await prisma.vdiUser.findMany({ where: { id: { in: vdiUserIds } }, select: { id: true, email: true, displayName: true, realm: { select: { name: true, kind: true } } } })).map(({ realm, ...u }) => [u.id, { ...u, realmName: realm.name, realmKind: realm.kind as "ldap" | "oidc" }]))
+  const vdiUsers = await assignedUsers(desktops)
   const guests = await readGuests(pool!.connectionId).catch(() => null)
   // A desktop has no portal of its own: the one of its open session, named to the provider tenant only.
   const open = isProvider(access.user as VdiUser)
@@ -85,7 +90,10 @@ async function handlePost(req: Request, ctx: Ctx) {
     await journal("vdi.desktop.delete", { vdiUserId: desktop.assignedVdiUserId })
   }
 
-  return NextResponse.json({ data: await prisma.vdiDesktop.findUnique({ where: { id: desktop.id } }) })
+  // Never the row itself: it holds the Windows account of the desktop.
+  const after = await prisma.vdiDesktop.findUnique({ where: { id: desktop.id } })
+  const data = after && desktopView(after, await readGuests(pool!.connectionId).catch(() => null), await assignedUsers([after]))
+  return NextResponse.json({ data })
 }
 
 export const POST = withAudit({ category: "vdi", resourceType: "vdi_desktop", resourceParam: "poolId" }, handlePost)

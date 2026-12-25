@@ -2340,7 +2340,6 @@ model VdiPortalRealm {
   @@map("vdi_portal_realms")
 }
 
-// The broker's TLS identity (single row), pinned by the portals.
 // Networks (CIDR) the provider lets a tenant put its desktops in.
 model VdiTenantNetworks {
   tenantId  String   @id @map("tenant_id")
@@ -2378,6 +2377,7 @@ model VdiTemplateBuild {
   @@map("vdi_template_builds")
 }
 
+// The broker's TLS identity (single row), pinned by the portals.
 model VdiBrokerIdentity {
   id          String   @id @default("default")
   certPem     String   @map("cert_pem")

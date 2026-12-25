@@ -103,16 +103,8 @@
     "src/proxy.test.ts": 1
   },
   "jsFiles": [
-    "src/app/(dashboard)/about/page.jsx",
-    "src/app/(dashboard)/home/page.jsx",
-    "src/app/(dashboard)/layout.jsx",
-    "src/app/(dashboard)/operations/events/page.jsx",
-    "src/app/(dashboard)/operations/task-center/page.jsx",
-    "src/app/(dashboard)/profile/page.jsx",
-    "src/app/(dashboard)/security/audit/page.jsx",
     "src/app/(dashboard)/security/users/page.jsx",
     "src/app/(dashboard)/settings/page.jsx",
-    "src/app/(dashboard)/storage/overview/page.jsx",
     "src/components/TaskDetailDialog.jsx",
     "src/components/layout/horizontal/NavbarContent.jsx",
     "src/components/layout/shared/CommandPalette.jsx",

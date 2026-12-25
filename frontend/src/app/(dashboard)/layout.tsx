@@ -36,7 +36,10 @@ import { needsEnrollment } from '@/lib/auth/enforce-2fa'
 // Util Imports
 import { getMode, getSystemMode } from '@core/utils/serverHelpers'
 
-const Layout = async props => {
+// Type Imports
+import type { ReactNode } from 'react'
+
+const Layout = async (props: Readonly<{ children: ReactNode }>) => {
   const { children } = props
 
   // Authoritative 2FA enrollment gate. The proxy only consults the

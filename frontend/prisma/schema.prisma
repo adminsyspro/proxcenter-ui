@@ -780,6 +780,8 @@ model Tenant {
   catalogGrants  CatalogGrant[]
   rolePublications RbacRolePublication[]
   oidcConnection OidcConfig?
+  vdiNetworks       VdiTenantNetworks?
+  vdiTemplateBuilds VdiTemplateBuild[]
 
   @@index([slug])
   @@map("tenants")
@@ -2191,6 +2193,16 @@ model VdiDesktop {
   lastSessionEndAt  DateTime? @map("last_session_end_at")
   error             String?
   attempts          Int       @default(0)
+  // Preparation of a Windows desktop for RDP: boot | configure | verify | stop.
+  prepStep          String?   @map("prep_step")
+  prepStepAt        DateTime? @map("prep_step_at")
+  // Read in the guest before any user had it: the certificate a connection must
+  // present, and the machine SID that tells a template was generalised.
+  rdpCertFingerprint String?  @map("rdp_cert_fingerprint")
+  machineSid         String?  @map("machine_sid")
+  // Automatic Windows account of the assigned user; the password is encrypted.
+  windowsAccount     String?  @map("windows_account")
+  windowsPasswordEnc String?  @map("windows_password_enc")
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at")
 
@@ -2238,6 +2250,8 @@ model VdiSession {
   endedAt     DateTime?  @map("ended_at")
   clientIp    String?    @map("client_ip")
   closeReason String?    @map("close_reason")
+  // Set when the portal fetched the account of this session: once per session.
+  credentialsReadAt DateTime? @map("credentials_read_at")
 
   @@index([desktopId, endedAt])
   @@index([vdiUserId, startedAt])
@@ -2327,6 +2341,43 @@ model VdiPortalRealm {
 }
 
 // The broker's TLS identity (single row), pinned by the portals.
+// Networks (CIDR) the provider lets a tenant put its desktops in.
+model VdiTenantNetworks {
+  tenantId  String   @id @map("tenant_id")
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  networks  String[]
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("vdi_tenant_networks")
+}
+
+// A Windows template being prepared from a copy of a VM.
+model VdiTemplateBuild {
+  id           String   @id
+  tenantId     String   @map("tenant_id")
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vdcId        String?  @map("vdc_id")
+  connectionId String   @map("connection_id")
+  sourceVmid   Int      @map("source_vmid")
+  sourceNode   String   @map("source_node")
+  // The copy, once its VMID is taken.
+  vmid         Int?
+  node         String
+  name         String
+  // copy | boot | sysprep | wait_off | convert | done | error
+  step         String
+  stepAt       DateTime @map("step_at")
+  upid         String?
+  error        String?
+  errorDetail  String?  @map("error_detail")
+  createdBy    String   @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([tenantId])
+  @@map("vdi_template_builds")
+}
+
 model VdiBrokerIdentity {
   id          String   @id @default("default")
   certPem     String   @map("cert_pem")

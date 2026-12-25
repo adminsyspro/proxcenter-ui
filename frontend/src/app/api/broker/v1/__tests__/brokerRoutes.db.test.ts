@@ -1003,7 +1003,7 @@ describe('me/preferences', () => {
     const res = await get()
     expect(res.status).toBe(200)
     const body = await res.json()
-    expect(body).toEqual({ data: { version: 1, favorites: [], view: 'detailed', defaultProtocol: null, theme: 'system', locale: null, highResolution: false, autoConnect: false } })
+    expect(body).toEqual({ data: { version: 1, favorites: [], view: 'detailed', defaultProtocol: null, theme: 'system', locale: null, highResolution: false, autoConnect: false, keyboardLayout: null } })
     expectContract('PreferencesResponse', body)
     expect(await stored()).toBeNull()
   })
@@ -1012,10 +1012,10 @@ describe('me/preferences', () => {
     const res = await put(good)
     expect(res.status).toBe(200)
     const body = await res.json()
-    expect(body.data).toEqual({ ...good, highResolution: false, autoConnect: false })
+    expect(body.data).toEqual({ ...good, highResolution: false, autoConnect: false, keyboardLayout: null })
     expectContract('PreferencesResponse', body)
-    expect(await stored()).toEqual({ ...good, highResolution: false, autoConnect: false })
-    expect((await (await get()).json()).data).toEqual({ ...good, highResolution: false, autoConnect: false })
+    expect(await stored()).toEqual({ ...good, highResolution: false, autoConnect: false, keyboardLayout: null })
+    expect((await (await get()).json()).data).toEqual({ ...good, highResolution: false, autoConnect: false, keyboardLayout: null })
     expect(await auditRows('vdi.session.start')).toHaveLength(0)
     expect(await prismaTest.auditLog.count()).toBe(0)
   })
@@ -1090,6 +1090,22 @@ describe('me/preferences', () => {
   it('stores defaultProtocol rdp as the contract enum says, and reads it back', async () => {
     expect((await (await put({ ...good, defaultProtocol: 'rdp' })).json()).data.defaultProtocol).toBe('rdp')
     expect((await (await get()).json()).data.defaultProtocol).toBe('rdp')
+  })
+
+  it('stores a keyboard layout, then reads an absent one as automatic', async () => {
+    const body = await (await put({ ...good, keyboardLayout: 'fr-ch' })).json()
+    expect(body.data.keyboardLayout).toBe('fr-ch')
+    expectContract('PreferencesResponse', body)
+    expect((await stored() as any).keyboardLayout).toBe('fr-ch')
+    expect((await (await get()).json()).data.keyboardLayout).toBe('fr-ch')
+    await put(good)
+    expect((await (await get()).json()).data.keyboardLayout).toBeNull()
+    expect((await put({ ...good, keyboardLayout: 'it-it' })).status).toBe(400)
+  })
+
+  it('reads a layout stored before this preference existed as automatic', async () => {
+    await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { preferences: good } })
+    expect((await (await get()).json()).data.keyboardLayout).toBeNull()
   })
 
   it('stores autoConnect true then false, reads absent as false', async () => {

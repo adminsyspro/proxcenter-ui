@@ -105,7 +105,7 @@
     "ErrorCode": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]{0,63}$",
-      "description": "Bare error code, never a name outside the caller's tenant."
+      "description": "Bare error code, never a name outside the caller's tenant. Known codes: no_token, bad_token, unknown_portal, source_refused, bad_signature, bad_audience, expired, clock_skew, replay, binding_mismatch, feature_required, not_resolved, user_disabled, not_entitled, not_found, protocol_not_allowed, desktop_off, desktop_starting, desktop_not_prepared, session_elsewhere, desktop_start_failed, console_unavailable, power_failed, invalid_input, rate_limited, payload_too_large, too_many_favorites, preferences_too_large, agent_unavailable, logoff_unsupported, credentials_used, windows_account_failed, pool_networks_missing, address_not_in_pool_networks, realm_not_served, portal_sources_missing."
     },
     "ErrorBody": {
       "type": "object",
@@ -683,7 +683,7 @@
         "app"
       ],
       "additionalProperties": false,
-      "description": "Connect answer for protocol rdp: the portal dials guacd, which dials host:port (a literal IP address, never a name) and speaks RDP; there is no broker websocket, no sessionId and no wsPath. No account and no password here: the portal fetches them once with POST .../credentials. certFingerprint is the server certificate the connection must present. remoteApp is null for a full desktop."
+      "description": "Connect answer for protocol rdp: the portal reaches the desktop at host:port (a literal IP address, never a name) and speaks RDP; there is no broker websocket, no sessionId and no wsPath. No account and no password here: the portal fetches them once with POST .../credentials. certFingerprint is the server certificate the connection must present. remoteApp is null for a full desktop."
     },
     "ConnectResponse": {
       "type": "object",
@@ -711,6 +711,10 @@
         "data": {
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "managed"
+            },
             "username": {
               "type": "string",
               "minLength": 1,
@@ -723,6 +727,7 @@
             }
           },
           "required": [
+            "kind",
             "username",
             "password"
           ],
@@ -733,7 +738,7 @@
         "data"
       ],
       "additionalProperties": false,
-      "description": "POST /broker/v1/me/sessions/{sessionId}/credentials (empty body). The account the portal hands to guacd for an open rdp session of the caller, once per session; the password never reaches the browser. 404 not_found when the session is not the caller's or not open, 409 credentials_used when already fetched. Declared by this contract version and served by brokers that run RDS farms."
+      "description": "POST /broker/v1/me/sessions/{sessionId}/credentials (empty body). The account the portal opens an rdp session of the caller with, once per session; the password never reaches the browser. kind managed: a local account ProxCenter created on the desktop; a portal refuses a kind it does not know. 404 not_found when the session is not the caller's or not open, 409 credentials_used when already fetched."
     },
     "EndRequest": {
       "type": "object",
@@ -961,6 +966,29 @@
         "autoConnect": {
           "description": "Open the desktop on its own at sign-in when the user has a single one. Optional: absent means false.",
           "type": "boolean"
+        },
+        "keyboardLayout": {
+          "description": "Keyboard layout of RDP desktops. Optional: absent or null means automatic.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "en-us",
+                "en-gb",
+                "fr-fr",
+                "fr-be",
+                "fr-ch",
+                "de-de",
+                "de-ch",
+                "es-es",
+                "ko-kr",
+                "zh-cn"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1041,6 +1069,29 @@
         "autoConnect": {
           "description": "Open the desktop on its own at sign-in when the user has a single one. Optional: absent means false.",
           "type": "boolean"
+        },
+        "keyboardLayout": {
+          "description": "Keyboard layout of RDP desktops. Optional: absent or null means automatic.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "en-us",
+                "en-gb",
+                "fr-fr",
+                "fr-be",
+                "fr-ch",
+                "de-de",
+                "de-ch",
+                "es-es",
+                "ko-kr",
+                "zh-cn"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

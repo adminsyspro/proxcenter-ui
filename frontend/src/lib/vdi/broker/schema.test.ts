@@ -129,4 +129,29 @@ describe('broker-v1.schema.json', () => {
       expect(known).toMatch(new RegExp(`\\b${code}\\b`))
     }
   })
+
+  it('names the codes an rdp connect and its credentials answer', () => {
+    const known = committed.$defs.ErrorCode.description
+    for (const code of ['desktop_starting', 'desktop_not_prepared', 'pool_networks_missing', 'address_not_in_pool_networks', 'credentials_used', 'windows_account_failed']) {
+      expect(known).toMatch(new RegExp(`\\b${code}\\b`))
+    }
+  })
+})
+
+describe('rdp messages', () => {
+  const account = { username: 'alice', password: 'secret' }
+
+  it('hands out credentials of a kind the portal knows, never without one', () => {
+    expect(schemas.CredentialsResponse.safeParse({ data: { kind: 'managed', ...account } }).success).toBe(true)
+    expect(schemas.CredentialsResponse.safeParse({ data: account }).success).toBe(false)
+    expect(schemas.CredentialsResponse.safeParse({ data: { kind: 'domain', ...account } }).success).toBe(false)
+  })
+
+  it('takes a keyboard layout from the list, null or nothing for automatic', () => {
+    const prefs = { version: 1, favorites: [], view: 'tiles', defaultProtocol: 'rdp', theme: 'dark', locale: null }
+    for (const keyboardLayout of ['en-us', 'en-gb', 'fr-fr', 'fr-be', 'fr-ch', 'de-de', 'de-ch', 'es-es', 'ko-kr', 'zh-cn', null, undefined]) {
+      expect(schemas.Preferences.safeParse({ ...prefs, keyboardLayout }).success, String(keyboardLayout)).toBe(true)
+    }
+    expect(schemas.Preferences.safeParse({ ...prefs, keyboardLayout: 'it-it' }).success).toBe(false)
+  })
 })

@@ -27,7 +27,7 @@ async function pool(id = 'p1') {
 }
 
 beforeEach(async () => {
-  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_users', 'vdi_realms', 'vdi_portals', 'vdi_broker_identity'])
+  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_users', 'vdi_realms', 'vdi_portals', 'vdi_broker_identity', 'vdi_tenant_networks', 'vdi_template_builds'])
   await prismaTest.vdiRealm.create({ data: { id: 'r1', tenantId: 'default', kind: 'ldap', name: 'corp' } })
   await prismaTest.vdiUser.create({ data: { id: 'u1', realmId: 'r1', tenantId: 'default', subject: 'alice', email: 'alice@example.com' } })
 })
@@ -165,5 +165,36 @@ describe('migration vdi_network_security', () => {
 
     const links = await prismaTest.vdiPortalRealm.findMany()
     expect(links.map(l => `${l.portalId}:${l.realmId}`).sort()).toEqual(['po1:r1', 'po1:r2', 'po2:r1', 'po2:r2'])
+  })
+})
+
+describe('migration vdi_rdp', () => {
+  it('starts a desktop with nothing prepared and no Windows account', async () => {
+    await pool()
+    const d = await prismaTest.vdiDesktop.create({ data: { id: 'd1', poolId: 'p1', vmid: 28601, node: 'pve1', name: 'vdi-1' } })
+    expect(d).toMatchObject({ prepStep: null, prepStepAt: null, rdpCertFingerprint: null, machineSid: null, windowsAccount: null, windowsPasswordEnc: null })
+  })
+
+  it('starts a session with its credentials unread', async () => {
+    await pool()
+    await prismaTest.vdiDesktop.create({ data: { id: 'd1', poolId: 'p1', vmid: 28601, node: 'pve1', name: 'vdi-1' } })
+    const s = await prismaTest.vdiSession.create({ data: { id: 's1', desktopId: 'd1', vdiUserId: 'u1', protocol: 'rdp' } })
+    expect(s.credentialsReadAt).toBeNull()
+  })
+
+  it('removes the VDI networks and template builds of a deleted tenant, and no other', async () => {
+    const ids = ['rdp-gone', 'rdp-kept']
+    await prismaTest.tenant.deleteMany({ where: { id: { in: ids } } })
+    for (const id of ids) {
+      await prismaTest.tenant.create({ data: { id, slug: id, name: id, operatingModel: 'msp', createdAt: now, updatedAt: now } })
+      await prismaTest.vdiTenantNetworks.create({ data: { tenantId: id, networks: ['10.0.0.0/24'] } })
+      await prismaTest.vdiTemplateBuild.create({ data: { id, tenantId: id, connectionId: 'c1', sourceVmid: 100, sourceNode: 'pve1', node: 'pve1', name: 'win', step: 'copy', stepAt: now, createdBy: 'admin' } })
+    }
+
+    await prismaTest.tenant.delete({ where: { id: 'rdp-gone' } })
+
+    expect((await prismaTest.vdiTenantNetworks.findMany()).map(n => n.tenantId)).toEqual(['rdp-kept'])
+    expect((await prismaTest.vdiTemplateBuild.findMany()).map(b => b.tenantId)).toEqual(['rdp-kept'])
+    await prismaTest.tenant.delete({ where: { id: 'rdp-kept' } })
   })
 })

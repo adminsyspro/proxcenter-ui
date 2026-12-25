@@ -13,10 +13,10 @@ import { z } from 'zod'
 // ---- Shared ----------------------------------------------------------------
 
 export const Id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).meta({ description: 'Opaque identifier (UUID today). Safe as a single path segment.' })
-/** A pool offers novnc and spice; rdp is declared for the farm lots, no pool offers it yet. */
+/** How a desktop is reached: the noVNC and SPICE consoles of its VM, or RDP to Windows itself. */
 export const Protocol = z.enum(['novnc', 'spice', 'rdp'])
 export const PowerAction = z.enum(['start', 'reboot', 'reset', 'logoff'])
-export const ErrorCode = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).meta({ description: 'Bare error code, never a name outside the caller\'s tenant.' })
+export const ErrorCode = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).meta({ description: 'Bare error code, never a name outside the caller\'s tenant. Known codes: no_token, bad_token, unknown_portal, source_refused, bad_signature, bad_audience, expired, clock_skew, replay, binding_mismatch, feature_required, not_resolved, user_disabled, not_entitled, not_found, protocol_not_allowed, desktop_off, desktop_starting, desktop_not_prepared, session_elsewhere, desktop_start_failed, console_unavailable, power_failed, invalid_input, rate_limited, payload_too_large, too_many_favorites, preferences_too_large, agent_unavailable, logoff_unsupported, credentials_used, windows_account_failed, pool_networks_missing, address_not_in_pool_networks, realm_not_served, portal_sources_missing.' })
 export const ErrorBody = z.strictObject({ error: ErrorCode }).meta({ description: 'Body of every 4xx and 5xx response.' })
 
 const okData = z.strictObject({ ok: z.literal(true) })
@@ -132,7 +132,7 @@ export const RdpTicketData = z.strictObject({
   expiresAt: nonNegativeInt(),
   desktop: DesktopRef,
   app: z.strictObject({ id: Id, name: z.string().min(1).max(120) }).nullable(),
-}).meta({ description: 'Connect answer for protocol rdp: the portal dials guacd, which dials host:port (a literal IP address, never a name) and speaks RDP; there is no broker websocket, no sessionId and no wsPath. No account and no password here: the portal fetches them once with POST .../credentials. certFingerprint is the server certificate the connection must present. remoteApp is null for a full desktop.' })
+}).meta({ description: 'Connect answer for protocol rdp: the portal reaches the desktop at host:port (a literal IP address, never a name) and speaks RDP; there is no broker websocket, no sessionId and no wsPath. No account and no password here: the portal fetches them once with POST .../credentials. certFingerprint is the server certificate the connection must present. remoteApp is null for a full desktop.' })
 
 /** What a connect answers, by protocol: the console ticket (novnc, spice) or the rdp ticket. */
 export const ConnectResponse = z.strictObject({ data: z.union([ConsoleTicketData, RdpTicketData]) }).meta({
@@ -140,8 +140,8 @@ export const ConnectResponse = z.strictObject({ data: z.union([ConsoleTicketData
 })
 
 export const CredentialsResponse = z.strictObject({
-  data: z.strictObject({ username: z.string().min(1).max(20), password: z.string().min(1).max(128) }),
-}).meta({ description: 'POST /broker/v1/me/sessions/{sessionId}/credentials (empty body). The account the portal hands to guacd for an open rdp session of the caller, once per session; the password never reaches the browser. 404 not_found when the session is not the caller\'s or not open, 409 credentials_used when already fetched. Declared by this contract version and served by brokers that run RDS farms.' })
+  data: z.strictObject({ kind: z.literal('managed'), username: z.string().min(1).max(20), password: z.string().min(1).max(128) }),
+}).meta({ description: 'POST /broker/v1/me/sessions/{sessionId}/credentials (empty body). The account the portal opens an rdp session of the caller with, once per session; the password never reaches the browser. kind managed: a local account ProxCenter created on the desktop; a portal refuses a kind it does not know. 404 not_found when the session is not the caller\'s or not open, 409 credentials_used when already fetched.' })
 
 // ---- me/sessions/{sessionId}/end (sessions a portal relays) ----------------------------
 
@@ -182,6 +182,8 @@ export const AuditResponse = z.strictObject({ data: okData })
 export const MAX_FAVORITES = 50
 export const MAX_PREFERENCES_BYTES = 4096
 
+export const KEYBOARD_LAYOUTS = ['en-us', 'en-gb', 'fr-fr', 'fr-be', 'fr-ch', 'de-de', 'de-ch', 'es-es', 'ko-kr', 'zh-cn'] as const
+
 export const Preferences = z.strictObject({
   version: z.literal(1),
   favorites: z.array(Id).max(MAX_FAVORITES).refine(a => new Set(a).size === a.length, 'favorites must be unique').meta({ uniqueItems: true }),
@@ -191,6 +193,7 @@ export const Preferences = z.strictObject({
   locale: z.enum(['en', 'fr', 'de', 'es', 'ko', 'zh-CN']).nullable(),
   highResolution: z.boolean().optional().meta({ description: 'High resolution mode: the desktop is shown sharp on high density screens (the user sets the scaling in Windows). Optional: absent means false.' }),
   autoConnect: z.boolean().optional().meta({ description: 'Open the desktop on its own at sign-in when the user has a single one. Optional: absent means false.' }),
+  keyboardLayout: z.enum(KEYBOARD_LAYOUTS).nullable().optional().meta({ description: 'Keyboard layout of RDP desktops. Optional: absent or null means automatic.' }),
 }).meta({ description: 'The user\'s portal settings, stored by ProxCenter on the VdiUser so they follow the user across devices. favorites are pool ids. defaultProtocol null = automatic; locale null = browser language.' })
 
 export const PreferencesRequest = z.object(Preferences.shape).meta({ description: 'PUT /broker/v1/me/preferences. Replaces everything (last writer wins). Keys this broker does not know are ignored and not stored, so a newer portal can save its preferences here. 400 invalid_input, 400 too_many_favorites (more than 50, tested first), 413 preferences_too_large (body over 4 KiB); pool ids the user is no longer entitled to are dropped. 30 writes per minute per VdiUser.' })

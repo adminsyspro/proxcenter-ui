@@ -14,7 +14,7 @@ export const runtime = 'nodejs'
 
 type Prefs = ReturnType<typeof Preferences.parse>
 
-const DEFAULTS = { version: 1, favorites: [], view: 'detailed', defaultProtocol: null, theme: 'system', locale: null, highResolution: false, autoConnect: false } as const
+const DEFAULTS = { version: 1, favorites: [], view: 'detailed', defaultProtocol: null, theme: 'system', locale: null, highResolution: false, autoConnect: false, keyboardLayout: null } as const
 
 /** Favorites of pools the user may still use, in their order. */
 async function entitledFavorites(principal: VdiPrincipal, favorites: string[]): Promise<string[]> {
@@ -30,7 +30,7 @@ export async function GET(req: Request) {
 
   const parsed = Preferences.safeParse(vdiUser.preferences)
   if (!parsed.success) return brokerData(DEFAULTS)
-  return brokerData({ ...parsed.data, highResolution: parsed.data.highResolution ?? false, autoConnect: parsed.data.autoConnect ?? false, favorites: await entitledFavorites(principal, parsed.data.favorites) })
+  return brokerData({ ...parsed.data, highResolution: parsed.data.highResolution ?? false, autoConnect: parsed.data.autoConnect ?? false, keyboardLayout: parsed.data.keyboardLayout ?? null, favorites: await entitledFavorites(principal, parsed.data.favorites) })
 }
 
 export async function PUT(req: Request) {
@@ -51,10 +51,11 @@ export async function PUT(req: Request) {
   const parsed = PreferencesRequest.safeParse(raw)
   if (!parsed.success) return brokerError('invalid_input', 400)
 
-  const stored: Prefs & { highResolution: boolean; autoConnect: boolean } = {
+  const stored: Required<Prefs> = {
     ...parsed.data,
     highResolution: parsed.data.highResolution ?? false,
     autoConnect: parsed.data.autoConnect ?? false,
+    keyboardLayout: parsed.data.keyboardLayout ?? null,
     favorites: await entitledFavorites(principal, parsed.data.favorites),
   }
   await prisma.vdiUser.update({ where: { id: vdiUser.id }, data: { preferences: stored as Prisma.InputJsonObject } })

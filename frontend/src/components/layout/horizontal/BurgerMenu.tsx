@@ -7,11 +7,8 @@ import { Box, Popover, Typography, Chip } from '@mui/material'
 import { useTheme, alpha } from '@mui/material/styles'
 
 import { menuData } from '@/@menu/menuData'
-import { useRBAC } from '@/contexts/RBACContext'
-import { hasInfraScope } from '@/lib/rbac/scopeKinds'
-import { useLicense } from '@/contexts/LicenseContext'
-import { useMyVdcs } from '@/hooks/useMyVdcs'
-import { useTenant } from '@/contexts/TenantContext'
+import { useMenuAccess } from '@/hooks/useMenuAccess'
+import { menuEntryVisible } from '@/lib/menu/access'
 
 // Type Imports
 import type { MenuDataItem } from '@menu/types'
@@ -54,62 +51,38 @@ const BurgerMenu = ({ anchorEl, open, onClose }: BurgerMenuProps) => {
   const pathname = usePathname()
   const t = useTranslations()
   const theme = useTheme()
-  const { hasPermission, hasGlobalPermission, scopeTypes, isAdmin, loading: rbacLoading } = useRBAC()
-  const { hasFeature } = useLicense()
-  const { hasVdc, loading: vdcLoading } = useMyVdcs()
-  const { currentTenant, loading: tenantLoading } = useTenant()
-  const isProviderTenant = currentTenant?.id === 'default'
-  // A vDC tenant: neither the provider nor an MSP running its own clusters.
-  const isVdcTenant = !!currentTenant && !isProviderTenant && currentTenant.operatingModel !== 'msp'
-  const infraScoped = hasInfraScope(scopeTypes, isAdmin)
+  const access = useMenuAccess()
 
   const sections = useMemo(() => {
     const data = menuData(t)
     const result: BurgerSection[] = []
 
-    // Mirrors the canView logic in GenerateMenu.jsx so the burger and the
-    // horizontal nav agree on visibility. Without this, items declaring
-    // requires.hasVdc were always shown in the burger (e.g. "My vDC"
-    // appeared on the default tenant even when no vDC existed).
-    const passesRequires = (entry: MenuDataItem) => {
-      if (rbacLoading || vdcLoading || tenantLoading) return true
-      if (entry.requires?.hasVdc === true && !hasVdc) return false
-      if (entry.requires?.hasVdc === false && hasVdc) return false
-      if (entry.requires?.isProviderTenant === true && !isProviderTenant) return false
-      if (entry.requires?.notVdcTenant === true && isVdcTenant) return false
-      if (entry.requires?.infraScope === true && !infraScoped) return false
-      if (entry.requires?.globalPermission === true && !entry.permissions?.some(p => hasGlobalPermission(p))) return false
-      return true
-    }
+    // Same gate as the other menus, but for the licence: here a page it does not
+    // open shows with a lock.
+    const canView = (entry: MenuDataItem) => menuEntryVisible({ ...entry, requiredFeature: undefined }, access)
+    const isLocked = (entry: MenuDataItem) => Boolean(entry.requiredFeature && !access.hasFeature(entry.requiredFeature))
 
     for (const item of data) {
-      if (!passesRequires(item)) continue
+      if (!canView(item)) continue
 
       if (!item.isSection) {
-        if (item.permissions && !item.permissions.some(p => hasPermission(p))) continue
         result.push({
           standalone: true,
           label: item.label,
           icon: item.icon,
           href: item.href,
-          locked: Boolean(item.requiredFeature && !hasFeature(item.requiredFeature)),
+          locked: isLocked(item),
         })
         continue
       }
 
-      if (item.permissions && !item.permissions.some(p => hasPermission(p))) continue
+      const sectionLocked = isLocked(item)
 
-      const sectionLocked = Boolean(item.requiredFeature && !hasFeature(item.requiredFeature))
-
-      const children = (item.children || []).filter(child => {
-        if (!passesRequires(child)) return false
-        if (child.permissions && !child.permissions.some(p => hasPermission(p))) return false
-        return true
-      }).map(child => ({
+      const children = (item.children || []).filter(canView).map(child => ({
         label: child.label,
         icon: child.icon,
         href: child.href,
-        locked: sectionLocked || Boolean(child.requiredFeature && !hasFeature(child.requiredFeature))
+        locked: sectionLocked || isLocked(child)
       }))
 
       if (children.length > 0) {
@@ -123,7 +96,7 @@ const BurgerMenu = ({ anchorEl, open, onClose }: BurgerMenuProps) => {
     }
 
     return result
-  }, [t, hasPermission, hasGlobalPermission, hasFeature, hasVdc, isProviderTenant, isVdcTenant, infraScoped, rbacLoading, vdcLoading, tenantLoading])
+  }, [t, access])
 
   const handleNavigate = (href?: string, locked?: boolean) => {
     if (locked || !href) return

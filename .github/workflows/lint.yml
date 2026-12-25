@@ -54,7 +54,7 @@ jobs:
 
       - name: Build icon CSS
         # Normally a postinstall step; skipped above by --ignore-scripts. ESLint's
-        # import/no-unresolved needs this generated file, which layout.jsx imports.
+        # import/no-unresolved needs this generated file, which layout.tsx imports.
         working-directory: frontend
         run: npm run build:icons
 
@@ -66,11 +66,11 @@ jobs:
         working-directory: frontend
         run: npm run lint:css
 
-      - name: Strict type check
-        # Strict-mode ratchet of the JS -> strict TS migration (roadmap#171):
-        # tsc --strict against the debt in .strict-debt.json, no new JS file.
+      - name: Type check
+        # The whole program, tests and Node scripts included: next build only checks the code it
+        # ships (tsconfig.build.json).
         working-directory: frontend
-        run: npm run typecheck:strict
+        run: npm run typecheck
 
       - name: Console bundles match their sources
         # The console pop-outs are static pages that load committed bundles

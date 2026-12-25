@@ -21,6 +21,11 @@ const tls = require('node:tls')
 
 const { relayPeer } = require('./proxy-relay')
 
+/**
+ * The app's answer about a token.
+ * @typedef {{ ok: boolean, status?: number, reason?: string, message?: string, identity?: string, cacheMs?: number }} RelayVerdict
+ */
+
 const PATH_PREFIX = '/k8s-relay/'
 const IDENTITY_HEADER = 'X-Pxc-Relay-Identity'
 const TOKEN_PREFIX = 'pxck_'
@@ -175,7 +180,7 @@ function clientIp(req, trustedProxies = 1) {
     const real = req.headers['x-real-ip']
     if (typeof real === 'string' && net.isIP(real.trim())) return real.trim()
     const xff = req.headers['x-forwarded-for']
-    const last = typeof xff === 'string' ? xff.split(',').pop().trim() : ''
+    const last = typeof xff === 'string' ? /** @type {string} */ (xff.split(',').pop()).trim() : ''
     if (last && net.isIP(last)) return last
   }
   return addr.startsWith('::ffff:') ? addr.slice(7) : addr
@@ -194,7 +199,11 @@ function clientIp(req, trustedProxies = 1) {
 function createK8sRelay(opts) {
   const fetchImpl = opts.fetchImpl || fetch
   const now = opts.now || Date.now
-  const upstream = opts.orchestratorUrl ? new URL(opts.orchestratorUrl) : null
+  /**
+   * Null without an orchestrator: admit() refuses every call then, before any use.
+   * @type {URL}
+   */
+  const upstream = opts.orchestratorUrl ? new URL(opts.orchestratorUrl) : /** @type {any} */ (null)
   /** sha256(token)|cluster|ip → { until, result } or { pending } */
   const cache = new Map()
   /** client address (an IPv6 one by its /64) → { from, refusals } of its current window */
@@ -237,6 +246,7 @@ function createK8sRelay(opts) {
     accepted.set(tokenKey, now() + ACCEPTED_MEMORY_MS)
   }
 
+  /** @returns {Promise<RelayVerdict>} */
   async function askApp(token, clusterId, ip) {
     try {
       const res = await fetchImpl(`${opts.internalApiUrl}/api/internal/k8s-relay/authorize`, {
@@ -245,7 +255,7 @@ function createK8sRelay(opts) {
         body: JSON.stringify({ token, clusterId, clientIp: ip }),
         signal: AbortSignal.timeout(AUTHORIZE_TIMEOUT_MS),
       })
-      const body = await res.json().catch(() => null)
+      const body = /** @type {any} */ (await res.json().catch(() => null))
       if (res.ok && body && typeof body.ok === 'boolean') return body
     } catch {
       // The app did not answer: refused below, never let through.
@@ -253,7 +263,10 @@ function createK8sRelay(opts) {
     return { ok: false, status: 502, reason: 'BadGateway', message: 'ProxCenter could not check the kubectl token, try again' }
   }
 
-  /** The app's verdict on a token, from the cache when it is fresh. Refusals are not cached. */
+  /**
+   * The app's verdict on a token, from the cache when it is fresh. Refusals are not cached.
+   * @returns {Promise<RelayVerdict>}
+   */
   async function authorize(token, clusterId, ip) {
     const tokenKey = `${crypto.createHash('sha256').update(token).digest('hex')}|${clusterId}`
     const key = `${tokenKey}|${ip}`
@@ -266,10 +279,10 @@ function createK8sRelay(opts) {
     const result = await pending
     if (result.ok) remember(tokenKey)
     else if (result.status === 401 || result.status === 403) countRefusal(ip)
-    if (result.ok && result.cacheMs > 0) {
+    if (result.ok && /** @type {number} */ (result.cacheMs) > 0) {
       cache.delete(key)
       if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value)
-      cache.set(key, { until: now() + result.cacheMs, result })
+      cache.set(key, { until: now() + /** @type {number} */ (result.cacheMs), result })
     } else {
       cache.delete(key)
     }

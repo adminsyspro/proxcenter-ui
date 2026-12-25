@@ -107,7 +107,7 @@ function openRelay(port, target, log = console) {
       resolve(null)
     })
     listener.listen(port, '127.0.0.1', () => {
-      resolve({ port: listener.address().port, close: () => new Promise((done) => { listener.close(() => done()) }) })
+      resolve({ port: /** @type {net.AddressInfo} */ (listener.address()).port, close: () => new Promise((done) => { listener.close(() => done()) }) })
     })
   })
 }

@@ -51,12 +51,22 @@ async function handlePatch(req: Request, ctx: Ctx) {
   }
 
   // Written only over the values the checks above read: two changes made at once
-  // must not add up to a pool that neither of them was allowed to make.
-  const { protocols, desktopNetworks, namePattern, maxSize } = pool!
-  const asRead = { id: pool!.id, tenantId: user.tenantId, protocols: { equals: protocols }, desktopNetworks: { equals: desktopNetworks }, namePattern, maxSize }
+  // must not add up to a pool that neither of them was allowed to make. A change
+  // that no check looked at, a rename or a pause, conflicts with nothing but a
+  // deletion.
+  const sent = (...keys: Array<keyof typeof patch>) => keys.some(k => patch[k] !== undefined)
+  const { protocols, desktopNetworks, namePattern, minSize, maxSize } = pool!
+  const asRead = {
+    id: pool!.id,
+    tenantId: user.tenantId,
+    deletingAt: null,
+    ...(sent("protocols", "desktopNetworks", "namePattern", "maxSize") && { protocols: { equals: protocols }, desktopNetworks: { equals: desktopNetworks }, namePattern, maxSize }),
+    ...(sent("minSize", "maxSize") && { minSize, maxSize }),
+  }
   // Prisma counts nothing for an empty change, which is no conflict.
   if (Object.keys(patch).length > 0 && (await prisma.vdiPool.updateMany({ where: asRead, data: patch })).count === 0) {
-    return vdiCode("pool_changed", 409)
+    const now = await loadManagedPool(user, pool!.id)
+    return now.denied ?? vdiCode(now.pool!.deletingAt ? "pool_deleting" : "pool_changed", 409)
   }
   const updated = await prisma.vdiPool.findUniqueOrThrow({ where: { id: pool!.id } })
   await audit({ action: "vdi.pool.update", category: "vdi", resourceType: "vdi_pool", resourceId: updated.id, resourceName: updated.name, details: { changes: patch } })

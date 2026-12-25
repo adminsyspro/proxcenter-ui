@@ -432,6 +432,32 @@ describe('pools that offer RDP', () => {
     expect(await prismaTest.vdiPool.findUniqueOrThrow({ where: { id: 'p1' } })).toMatchObject({ protocols: ['novnc'], desktopNetworks: ['10.8.0.0/24'] })
   })
 
+  /** A change of p1 during which `meanwhile` happens: after the route has read the pool, before it writes. */
+  const patchDuring = async (b: Record<string, unknown>, meanwhile: Record<string, unknown>) => {
+    const req = { json: async () => { await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: meanwhile }); return b } }
+    const res = await (onePool.PATCH as any)(req, { params: Promise.resolve({ poolId: 'p1' }) })
+    return { status: res.status, json: await res.json() }
+  }
+  const row = () => prismaTest.vdiPool.findUniqueOrThrow({ where: { id: 'p1' } })
+
+  it('does not refuse a rename or a pause for a change of what it did not check', async () => {
+    await pool()
+    expect((await patchDuring({ name: 'renamed', enabled: false }, { protocols: ['novnc'], maxSize: 9 })).status).toBe(200)
+    expect(await row()).toMatchObject({ name: 'renamed', enabled: false, maxSize: 9 })
+  })
+
+  it('does not let two changes of the sizes put the minimum above the maximum', async () => {
+    await pool()
+    expect(await patchDuring({ maxSize: 2 }, { minSize: 3 })).toEqual({ status: 409, json: { error: 'pool_changed' } })
+    expect(await row()).toMatchObject({ minSize: 3, maxSize: 3 })
+  })
+
+  it('does not enable a pool that a deletion took meanwhile', async () => {
+    await pool({ enabled: false })
+    expect(await patchDuring({ enabled: true }, { deletingAt: new Date() })).toEqual({ status: 409, json: { error: 'pool_deleting' } })
+    expect((await row()).enabled).toBe(false)
+  })
+
   it('accepts a change that changes nothing', async () => {
     await pool()
     expect((await patch({})).status).toBe(200)

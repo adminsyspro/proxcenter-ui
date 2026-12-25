@@ -1,16 +1,16 @@
 // Windows templates being built from a VM, for the caller's tenant
 // (roadmap#285): list, and start one. Enterprise (vdi), vdi.manage, session
 // only (lib/vdi/guard). The request asks Proxmox for the copy; the reconciler
-// does the rest (lib/vdi/templateBuild.ts). The list is of the VMs the caller
-// may manage; starting one is also a clone, and asks for its right.
+// does the rest (lib/vdi/templateBuild.ts). Starting one is also a clone, and
+// asks for its right.
 import { NextResponse } from "next/server"
 
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { PERMISSIONS } from "@/lib/rbac"
-import { requireVdiManage, rowsInScope, vdiCode, type VdiUser } from "@/lib/vdi/guard"
-import { buildCreateSchema, buildVms, buildView, startBuild } from "@/lib/vdi/templateBuildStart"
+import { holdsOnVm, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
+import { buildCreateSchema, buildView, startBuild } from "@/lib/vdi/templateBuildStart"
 
 export const runtime = "nodejs"
 
@@ -20,7 +20,7 @@ export async function GET() {
   const user = access.user as VdiUser
 
   const builds = await prisma.vdiTemplateBuild.findMany({ where: { tenantId: user.tenantId }, orderBy: { createdAt: "desc" } })
-  return NextResponse.json({ data: (await rowsInScope(user, builds, buildVms)).map(buildView) })
+  return NextResponse.json({ data: builds.map(buildView) })
 }
 
 async function handlePost(req: Request) {
@@ -31,11 +31,9 @@ async function handlePost(req: Request) {
   const parsed = buildCreateSchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: "invalid_input", details: parsed.error.flatten() }, { status: 400 })
 
-  // The rights of the clone route, on that very VM; refused like a VM that does not exist.
-  const source = [{ connectionId: parsed.data.connectionId, node: parsed.data.sourceNode, vmid: parsed.data.sourceVmid }]
-  for (const right of [PERMISSIONS.VDI_MANAGE, PERMISSIONS.VM_CLONE]) {
-    if ((await rowsInScope(user, source, s => [s], right)).length === 0) return vdiCode("not_found", 404)
-  }
+  // The right of the clone route, on that very VM; refused like a VM that does not exist.
+  const source = { connectionId: parsed.data.connectionId, node: parsed.data.sourceNode, vmid: parsed.data.sourceVmid }
+  if (!(await holdsOnVm(user, source, PERMISSIONS.VM_CLONE))) return vdiCode("not_found", 404)
 
   const started = await startBuild(user, parsed.data)
   if (started.ok === false) return NextResponse.json({ error: started.code, ...(started.violations && { violations: started.violations }) }, { status: started.status })

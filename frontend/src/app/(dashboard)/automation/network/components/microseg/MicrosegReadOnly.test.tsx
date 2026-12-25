@@ -24,7 +24,7 @@ function rbac(grant: boolean, loading = false): RBACContextValue {
     permissions: [], roles: [], isAdmin: false, scopeTypes: [], hiddenWidgets: [], loading,
     hasPermission: () => grant, hasAnyPermission: () => grant, hasAllPermissions: () => grant,
     hasPermissionOn: vi.fn((permission: string, type: string, id: string) => grant && permission === 'node.manage' && type === 'connection' && id === 'c1'),
-    refresh: () => undefined,
+    hasGlobalPermission: () => false, refresh: () => undefined,
   }
 }
 

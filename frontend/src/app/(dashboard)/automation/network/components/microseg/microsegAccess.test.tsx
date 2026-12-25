@@ -16,7 +16,7 @@ function rbac(manage: string[], loading = false): RBACContextValue {
     permissions: [], roles: [], isAdmin: false, scopeTypes: [], hiddenWidgets: [], loading,
     hasPermission: () => true, hasAnyPermission: () => true, hasAllPermissions: () => true,
     hasPermissionOn: (permission: string, type: string, id: string) => permission === 'node.manage' && type === 'connection' && manage.includes(id),
-    refresh: () => undefined,
+    hasGlobalPermission: () => false, refresh: () => undefined,
   }
 }
 

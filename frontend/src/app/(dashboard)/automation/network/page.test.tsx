@@ -208,7 +208,7 @@ describe('network page: write access of the firewall tabs', () => {
     permissions: [], roles: [], isAdmin: false, scopeTypes: [], hiddenWidgets: [], loading: false,
     hasPermission: () => grant, hasAnyPermission: () => grant, hasAllPermissions: () => grant,
     hasPermissionOn: (permission: string, type: string, id: string) => grant && permission === 'node.manage' && type === 'connection' && id === 'c1',
-    refresh: () => undefined,
+    hasGlobalPermission: () => false, refresh: () => undefined,
   })
 
   it.each([[false, 'false'], [true, 'true']])('hands node.manage on the connection (%s) down to the Firewalling tab', async (grant, shown) => {

@@ -10,6 +10,10 @@ import { useRBAC } from '@/contexts/RBACContext'
 
 interface PermissionGuardProps {
   permission: string
+  /** The right must be held over the whole tenant, not on some resource of it. */
+  wholeTenant?: boolean
+  /** What the denial says, in the place of the general sentence. */
+  description?: string
   children: ReactNode
 }
 
@@ -22,18 +26,18 @@ interface PermissionGuardProps {
  * their own server-side checks; this guard only spares the user a page of
  * failing requests.
  */
-export default function PermissionGuard({ permission, children }: PermissionGuardProps) {
+export default function PermissionGuard({ permission, wholeTenant = false, description, children }: PermissionGuardProps) {
   const t = useTranslations('errorPages')
-  const { hasPermission, loading } = useRBAC()
+  const { hasPermission, hasGlobalPermission, loading } = useRBAC()
 
   if (loading) return <LinearProgress />
 
-  if (!hasPermission(permission)) {
+  if (!(wholeTenant ? hasGlobalPermission(permission) : hasPermission(permission))) {
     return (
       <EmptyState
         icon='ri-lock-line'
         title={t('403.title')}
-        description={t('403.description')}
+        description={description ?? t('403.description')}
         size='large'
       />
     )

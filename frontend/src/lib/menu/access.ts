@@ -11,6 +11,8 @@ export interface MenuAccess {
   isVdcTenant: boolean
   infraScoped: boolean
   hasAnyPermission: (permissions: string[]) => boolean
+  /** Held over the whole tenant, not on some resource of it. */
+  hasGlobalPermission: (permission: string) => boolean
   hasFeature: (feature: string) => boolean
 }
 
@@ -30,6 +32,7 @@ export function menuEntryVisible(item: GatedEntry, a: MenuAccess): boolean {
   if (item.requires?.notVdcTenant === true && a.isVdcTenant) return false
   if (item.requires?.infraScope === true && !a.infraScoped) return false
   if (item.permissions && item.permissions.length > 0 && !a.hasAnyPermission(item.permissions)) return false
+  if (item.requires?.globalPermission === true && !item.permissions?.some(p => a.hasGlobalPermission(p))) return false
   if (item.requiredFeature) return a.licenseReady && a.hasFeature(item.requiredFeature)
   return true
 }

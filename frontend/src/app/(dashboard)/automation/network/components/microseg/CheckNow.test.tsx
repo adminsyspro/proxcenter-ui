@@ -71,7 +71,7 @@ describe('Check now button', () => {
     const value: RBACContextValue = {
       permissions: [], roles: [], isAdmin: false, scopeTypes: [], hiddenWidgets: [], loading: false,
       hasPermission: () => false, hasAnyPermission: () => false, hasAllPermissions: () => false,
-      hasPermissionOn: () => false, refresh: () => undefined,
+      hasPermissionOn: () => false, hasGlobalPermission: () => false, refresh: () => undefined,
     }
     renderTab(<RBACContext.Provider value={value}><MicrosegTab connectionId='c1' /></RBACContext.Provider>)
     const button = await screen.findByRole('button', { name: 'Check now' }) as HTMLButtonElement

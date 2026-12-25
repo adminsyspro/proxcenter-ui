@@ -17505,6 +17505,7 @@
       "not_found": "Not found",
       "feature_required": "VDI requires an Enterprise licence",
       "session_only": "Available to signed-in users only",
+      "whole_tenant_required": "Managing the VDI requires the VDI right on the whole tenant. Ask an administrator for it.",
       "invalid_input": "Invalid input",
       "bad_public_key": "Not a valid Ed25519 public key",
       "realm_in_use": "A user of this realm still has a desktop",

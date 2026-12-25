@@ -54,7 +54,7 @@ const BurgerMenu = ({ anchorEl, open, onClose }: BurgerMenuProps) => {
   const pathname = usePathname()
   const t = useTranslations()
   const theme = useTheme()
-  const { hasPermission, scopeTypes, isAdmin, loading: rbacLoading } = useRBAC()
+  const { hasPermission, hasGlobalPermission, scopeTypes, isAdmin, loading: rbacLoading } = useRBAC()
   const { hasFeature } = useLicense()
   const { hasVdc, loading: vdcLoading } = useMyVdcs()
   const { currentTenant, loading: tenantLoading } = useTenant()
@@ -78,6 +78,7 @@ const BurgerMenu = ({ anchorEl, open, onClose }: BurgerMenuProps) => {
       if (entry.requires?.isProviderTenant === true && !isProviderTenant) return false
       if (entry.requires?.notVdcTenant === true && isVdcTenant) return false
       if (entry.requires?.infraScope === true && !infraScoped) return false
+      if (entry.requires?.globalPermission === true && !entry.permissions?.some(p => hasGlobalPermission(p))) return false
       return true
     }
 
@@ -122,7 +123,7 @@ const BurgerMenu = ({ anchorEl, open, onClose }: BurgerMenuProps) => {
     }
 
     return result
-  }, [t, hasPermission, hasFeature, hasVdc, isProviderTenant, isVdcTenant, infraScoped, rbacLoading, vdcLoading, tenantLoading])
+  }, [t, hasPermission, hasGlobalPermission, hasFeature, hasVdc, isProviderTenant, isVdcTenant, infraScoped, rbacLoading, vdcLoading, tenantLoading])
 
   const handleNavigate = (href?: string, locked?: boolean) => {
     if (locked || !href) return

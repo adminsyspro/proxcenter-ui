@@ -22,7 +22,7 @@ import { DATA_DISK_KEY_RE, parseDriveString } from "@/lib/vdc/drives"
 import { writableStoragesFor } from "@/lib/vdc/scope"
 
 import { checkConnectionScope } from "./api"
-import type { VdiUser, VmPlace } from "./guard"
+import type { VdiUser } from "./guard"
 import { logVdiFailure } from "./log"
 import { vmidAllocator } from "./reconcilerRuntime"
 import type { VmOwner } from "./templateBuild"
@@ -41,12 +41,6 @@ export const buildCreateSchema = z.object({
 }).strict()
 
 export type BuildCreate = z.infer<typeof buildCreateSchema>
-
-/** The VMs a build is about: its source, and its copy, which outlives it. */
-export const buildVms = (b: VdiTemplateBuild): VmPlace[] => [
-  { connectionId: b.connectionId, node: b.sourceNode, vmid: b.sourceVmid },
-  ...(b.vmid === null ? [] : [{ connectionId: b.connectionId, node: b.node ?? b.sourceNode, vmid: b.vmid }]),
-]
 
 /** Never the row itself: a tenant has no use for its task, nor for who asked. */
 export const buildView = (b: VdiTemplateBuild) => ({

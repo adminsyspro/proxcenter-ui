@@ -11,7 +11,7 @@ import { hasInfraScope } from '@/lib/rbac/scopeKinds'
 
 /** The access the menus and the command palette filter their entries with (see menuEntryVisible). */
 export function useMenuAccess(): MenuAccess {
-  const { hasAnyPermission, scopeTypes, isAdmin, loading } = useRBAC()
+  const { hasAnyPermission, hasGlobalPermission, scopeTypes, isAdmin, loading } = useRBAC()
   const { hasFeature, loading: licenseLoading } = useLicense()
   const { hasVdc, loading: vdcLoading } = useMyVdcs()
   const { currentTenant, loading: tenantLoading } = useTenant()
@@ -27,7 +27,8 @@ export function useMenuAccess(): MenuAccess {
       isVdcTenant: !!currentTenant && !isProviderTenant && currentTenant.operatingModel !== 'msp',
       infraScoped: hasInfraScope(scopeTypes, isAdmin),
       hasAnyPermission,
+      hasGlobalPermission,
       hasFeature,
     }
-  }, [loading, vdcLoading, tenantLoading, licenseLoading, currentTenant, hasVdc, scopeTypes, isAdmin, hasAnyPermission, hasFeature])
+  }, [loading, vdcLoading, tenantLoading, licenseLoading, currentTenant, hasVdc, scopeTypes, isAdmin, hasAnyPermission, hasGlobalPermission, hasFeature])
 }

@@ -100,7 +100,7 @@ export function resetMocks() {
 const ALL_RIGHTS: RBACContextValue = {
   permissions: [], roles: [], isAdmin: false, scopeTypes: [], hiddenWidgets: [], loading: false,
   hasPermission: () => true, hasAnyPermission: () => true, hasAllPermissions: () => true, hasPermissionOn: () => true,
-  refresh: () => undefined,
+  hasGlobalPermission: () => true, refresh: () => undefined,
 }
 
 export function renderTab(ui: ReactElement = <MicrosegTab connectionId="c1" />) {

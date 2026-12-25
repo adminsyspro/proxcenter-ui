@@ -17492,6 +17492,7 @@
       "not_found": "未找到",
       "feature_required": "VDI 需要 Enterprise 许可证",
       "session_only": "仅限已登录用户",
+      "whole_tenant_required": "管理 VDI 需要对整个租户的 VDI 权限。请向管理员申请。",
       "invalid_input": "输入无效",
       "bad_public_key": "不是有效的 Ed25519 公钥",
       "realm_in_use": "此领域的用户仍有桌面",

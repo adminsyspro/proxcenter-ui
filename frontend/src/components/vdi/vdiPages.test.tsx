@@ -24,6 +24,14 @@ vi.mock('@/contexts/TenantContext', () => ({
   useTenant: () => ({ isProvider: tenant.isProvider, currentTenant: { id: tenant.isProvider ? 'default' : 'msp', name: 'T' }, availableTenants: [] }),
 }))
 
+const rbac = vi.hoisted(() => ({ global: true }))
+vi.mock('@/contexts/RBACContext', () => ({
+  useRBAC: () => ({ loading: false, hasPermission: () => true, hasGlobalPermission: () => rbac.global }),
+}))
+vi.mock('@/contexts/LicenseContext', () => ({ Features: { VDI: 'vdi' }, useLicense: () => ({ loading: false, hasFeature: () => true }) }))
+
+import VdiPage from '@/app/(dashboard)/infrastructure/vdi/page'
+
 import VdiAdmin from './VdiAdmin'
 
 const POOL = {
@@ -44,6 +52,24 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchSpy)
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+describe('the VDI page', () => {
+  afterEach(() => { rbac.global = true })
+
+  it('tells an admin of a part of the tenant what it takes, and asks nothing of the routes', () => {
+    rbac.global = false
+    renderWithProviders(<VdiPage />)
+    expect(screen.getByText('Managing the VDI requires the VDI right on the whole tenant. Ask an administrator for it.')).toBeInTheDocument()
+    expect(screen.queryByTestId('vdi-admin')).not.toBeInTheDocument()
+    expect([...urls]).toEqual([])
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('opens for an admin of the whole tenant', () => {
+    renderWithProviders(<VdiPage />)
+    expect(screen.getByTestId('vdi-admin')).toBeInTheDocument()
+  })
+})
 
 describe('VdiAdmin', () => {
   beforeEach(() => {

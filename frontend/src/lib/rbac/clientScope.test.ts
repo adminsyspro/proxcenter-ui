@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { grantCoversResource, hasGrantOn, storageResourceId } from './clientScope'
+import { grantCoversResource, hasGlobalGrant, hasGrantOn, storageResourceId } from './clientScope'
 
 const grants = [
   { name: 'storage.upload', scope_type: 'storage', scope_target: 'c1:local' },
@@ -9,6 +9,16 @@ const grants = [
   { name: 'vm.config', scope_type: 'global', scope_target: null },
   { name: 'vm.view', scope_type: 'pool', scope_target: 'prod' },
 ]
+
+describe('hasGlobalGrant (client mirror of holdsBroadPermission, roadmap#285)', () => {
+  it('is answered by a grant over the whole tenant only', () => {
+    expect(hasGlobalGrant(grants, 'vm.config')).toBe(true)
+    expect(hasGlobalGrant(grants, 'vm.config.media')).toBe(true)
+    for (const narrow of ['storage.upload', 'storage.content', 'backup.job.create', 'vm.view', 'vdi.manage']) expect(hasGlobalGrant(grants, narrow)).toBe(false)
+    expect(hasGlobalGrant([{ name: 'vdi.manage', scope_type: 'vm', scope_target: 'c1:pve1:qemu:100' }, { name: 'vdi.manage', scope_type: 'global' }], 'vdi.manage')).toBe(true)
+    expect(hasGlobalGrant(null, 'vm.config')).toBe(false)
+  })
+})
 
 describe('hasGrantOn (client mirror of scopeMatches, #921)', () => {
   it('a storage grant answers for the storage it names only', () => {

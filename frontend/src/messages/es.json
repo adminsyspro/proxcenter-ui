@@ -17492,6 +17492,7 @@
       "not_found": "No encontrado",
       "feature_required": "VDI requiere una licencia Enterprise",
       "session_only": "Solo para usuarios con sesión iniciada",
+      "whole_tenant_required": "Gestionar el VDI requiere el permiso VDI sobre todo el tenant. Solicítelo a un administrador.",
       "invalid_input": "Entrada no válida",
       "bad_public_key": "No es una clave pública Ed25519 válida",
       "realm_in_use": "Un usuario de este realm aún tiene un escritorio",

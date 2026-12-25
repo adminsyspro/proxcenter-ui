@@ -3,8 +3,9 @@
  *
  * Order matters: a session (API tokens are not admitted in lot 1), then the
  * licence, fail-closed, before any right or row is read, then the right
- * (vdi.manage). What a caller then reaches is bounded by its current tenant: a pool of another tenant answers
- * 404 with a bare code, never a name.
+ * (vdi.manage, over the whole tenant). What a caller then reaches is bounded by
+ * its current tenant: a pool of another tenant answers 404 with a bare code,
+ * never a name.
  */
 import { NextResponse } from "next/server"
 
@@ -25,7 +26,14 @@ export function vdiCode(code: string, status: number): NextResponse {
   return NextResponse.json({ error: code }, { status })
 }
 
-async function vdiAccess(permission: string): Promise<VdiAccess> {
+/**
+ * Every VDI admin route: vdi.manage over the whole tenant. Pools, desktops,
+ * entitlements, sessions, realms and portals are the tenant's, not those of a
+ * connection, a node or a VM: a narrower grant administers none of them. The
+ * right itself is checked first, so that a caller without it gets the refusal
+ * of any other route.
+ */
+export async function requireVdiManage(): Promise<VdiAccess> {
   const result = await getPrincipal()
   if (!result.ok) return { denied: rejectionToResponse(result.rejection) }
   const principal = result.principal
@@ -33,7 +41,7 @@ async function vdiAccess(permission: string): Promise<VdiAccess> {
   if (principal.kind === "token" || !principal.userId) return { denied: vdiCode("session_only", 403) }
   if (!(await hasServerFeature(Features.VDI))) return { denied: vdiCode("feature_required", 403) }
 
-  const denied = await checkPermission(permission)
+  const denied = await checkPermission(PERMISSIONS.VDI_MANAGE)
   if (denied) return { denied }
 
   let tenantId: string
@@ -42,33 +50,17 @@ async function vdiAccess(permission: string): Promise<VdiAccess> {
   } catch {
     return { denied: vdiCode("forbidden", 403) }
   }
+  if (!(await holdsBroadPermission(principal.userId, tenantId, PERMISSIONS.VDI_MANAGE, null))) return { denied: vdiCode("whole_tenant_required", 403) }
   return { denied: null, user: { id: principal.userId, tenantId } }
 }
 
-/**
- * Pools, desktops, entitlements, sessions: vdi.manage. It names no resource, so
- * a grant on one VM is enough to pass: a route about one VM, or about whole
- * tenants, asks for more below.
- */
-export function requireVdiManage(): Promise<VdiAccess> {
-  return vdiAccess(PERMISSIONS.VDI_MANAGE)
-}
-
-/** Is the caller's vdi.manage for its whole tenant, not for a connection, a node or a VM of it? */
-export function managesWholeTenant(user: VdiUser): Promise<boolean> {
-  return holdsBroadPermission(user.id, user.tenantId, PERMISSIONS.VDI_MANAGE, null)
-}
-
-export type VmPlace = { connectionId: string; node: string; vmid: number }
-
-/** Of `rows`, those about a VM the caller holds the right on, by any scope that covers it. */
-export async function rowsInScope<T>(user: VdiUser, rows: T[], vmsOf: (row: T) => VmPlace[], permission: string = PERMISSIONS.VDI_MANAGE): Promise<T[]> {
-  const vms = rows.flatMap(row => vmsOf(row).map(({ connectionId, node, vmid }) => {
-    const meta = resolveVmMeta(buildVmResourceId(connectionId, node, "qemu", String(vmid)), user.tenantId)
-    return { row, connId: connectionId, node, type: "qemu", vmid: String(vmid), tags: meta?.tags, pool: meta?.pool }
-  }))
-  const allowed = new Set((await filterVmsByPermission(user.id, vms, permission, user.tenantId)).map(v => v.row))
-  return rows.filter(row => allowed.has(row))
+/** Does the caller hold `permission` on this very VM, by any scope that covers it? For the rights a VDI action needs besides vdi.manage. */
+export async function holdsOnVm(user: VdiUser, vm: { connectionId: string; node: string; vmid: number }, permission: string): Promise<boolean> {
+  const { connectionId, node } = vm
+  const vmid = String(vm.vmid)
+  const meta = resolveVmMeta(buildVmResourceId(connectionId, node, "qemu", vmid), user.tenantId)
+  const asked = [{ connId: connectionId, node, type: "qemu", vmid, tags: meta?.tags, pool: meta?.pool }]
+  return (await filterVmsByPermission(user.id, asked, permission, user.tenantId)).length > 0
 }
 
 /** A pool of the caller's tenant, or a bare 404. */

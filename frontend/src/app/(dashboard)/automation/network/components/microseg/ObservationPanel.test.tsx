@@ -891,7 +891,7 @@ describe('allow this flow only: an exception from an observed flow', () => {
     mock.routes[ROUTE] = () => reply(200, { suggestions: [flow], limit: 26, offset: 0 })
     const denied: RBACContextValue = {
       permissions: [], roles: [], isAdmin: false, scopeTypes: [], hiddenWidgets: [], loading: false,
-      hasPermission: () => false, hasAnyPermission: () => false, hasAllPermissions: () => false, hasPermissionOn: () => false, refresh: () => undefined,
+      hasPermission: () => false, hasAnyPermission: () => false, hasAllPermissions: () => false, hasPermissionOn: () => false, hasGlobalPermission: () => false, refresh: () => undefined,
     }
     renderTab(<RBACContext.Provider value={denied}><MicrosegTab connectionId='c1' /></RBACContext.Provider>)
     const dialog = await flowDialog('web to db', /web → db/)

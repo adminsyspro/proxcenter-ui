@@ -528,7 +528,7 @@ describe('removal rights on a shared policy', () => {
     permissions: [], roles: [], isAdmin: false, scopeTypes: [], hiddenWidgets: [], loading: false,
     hasPermission: () => true, hasAnyPermission: () => true, hasAllPermissions: () => true,
     hasPermissionOn: (permission: string, type: string, id: string) => permission === 'node.manage' && type === 'connection' && id === 'c1',
-    refresh: () => undefined,
+    hasGlobalPermission: () => false, refresh: () => undefined,
   }
   const render = (clusters: ReturnType<typeof linked>[]) => {
     const handlers = { reloadPolicy: vi.fn(async () => undefined), startRun: vi.fn(), onClose: vi.fn() }

@@ -407,7 +407,7 @@ function rbac(grant: boolean): RBACContextValue {
     permissions: [], roles: [], isAdmin: false, scopeTypes: [], hiddenWidgets: [], loading: false,
     hasPermission: () => grant, hasAnyPermission: () => grant, hasAllPermissions: () => grant,
     hasPermissionOn: vi.fn(() => grant),
-    refresh: () => undefined,
+    hasGlobalPermission: () => false, refresh: () => undefined,
   }
 }
 

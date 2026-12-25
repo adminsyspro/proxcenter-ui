@@ -67,6 +67,15 @@ export function hasGrantOn(
   return grants.some(g => nameCovers(g.name, permission) && grantCoversResource(g, resourceType, resourceId))
 }
 
+/**
+ * True when `permission` (or a parent of it) is held over the whole tenant, not
+ * only on some resource of it: the mirror of holdsBroadPermission without a
+ * perimeter, for the pages whose routes ask for that.
+ */
+export function hasGlobalGrant(grants: readonly GrantDetail[] | null | undefined, permission: string): boolean {
+  return !!grants?.some(g => g.scope_type === 'global' && nameCovers(g.name, permission))
+}
+
 /** `connectionId:storageId`, the resource id the storage routes judge on. */
 export function storageResourceId(connId: string, storage: string): string {
   return `${connId}:${storage}`

@@ -61,7 +61,7 @@ describe('the IP filter is off while a zone is enforced', () => {
     setPolicy(false)
     const readOnly: RBACContextValue = {
       permissions: [], roles: [], isAdmin: false, scopeTypes: [], hiddenWidgets: [], loading: false,
-      hasPermission: () => false, hasAnyPermission: () => false, hasAllPermissions: () => false, hasPermissionOn: () => false, refresh: () => undefined,
+      hasPermission: () => false, hasAnyPermission: () => false, hasAllPermissions: () => false, hasPermissionOn: () => false, hasGlobalPermission: () => false, refresh: () => undefined,
     }
     renderTab(<RBACContext.Provider value={readOnly}><MicrosegTab connectionId='c1' /></RBACContext.Provider>)
     const line = await screen.findByTestId('ipfilter-banner-off')

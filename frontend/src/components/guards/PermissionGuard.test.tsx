@@ -6,7 +6,7 @@ const useRBACMock = vi.fn()
 vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => useRBACMock() }))
 vi.mock('next-intl', () => ({ useTranslations: () => (k: string) => k }))
 
-const rbac = (perms: string[], loading = false) => ({ loading, hasPermission: (p: string) => perms.includes(p) })
+const rbac = (perms: string[], loading = false, global = perms) => ({ loading, hasPermission: (p: string) => perms.includes(p), hasGlobalPermission: (p: string) => global.includes(p) })
 
 describe('PermissionGuard', () => {
   beforeEach(() => useRBACMock.mockReset())
@@ -24,6 +24,19 @@ describe('PermissionGuard', () => {
     expect(screen.queryByTestId('inner')).not.toBeInTheDocument()
     expect(screen.getByText('403.title')).toBeInTheDocument()
     expect(screen.getByText('403.description')).toBeInTheDocument()
+  })
+
+  it('asks for the right over the whole tenant when told to, and says so (roadmap#285)', () => {
+    const page = <PermissionGuard permission='vdi.manage' wholeTenant description='whole tenant only'><div data-testid='inner' /></PermissionGuard>
+    useRBACMock.mockReturnValue(rbac(['vdi.manage'], false, []))
+    const { rerender } = render(page)
+    expect(screen.queryByTestId('inner')).not.toBeInTheDocument()
+    expect(screen.getByText('403.title')).toBeInTheDocument()
+    expect(screen.getByText('whole tenant only')).toBeInTheDocument()
+    expect(screen.queryByText('403.description')).not.toBeInTheDocument()
+    useRBACMock.mockReturnValue(rbac(['vdi.manage']))
+    rerender(<PermissionGuard permission='vdi.manage' wholeTenant description='whole tenant only'><div data-testid='inner' /></PermissionGuard>)
+    expect(screen.getByTestId('inner')).toBeInTheDocument()
   })
 
   it('mounts neither the page nor the denial while permissions load', () => {

@@ -7,13 +7,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prismaTest } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
 
-import { access, grant, noRights, pool, resetVdi } from './vdiFixtures'
+import { access, pool, resetVdi } from './vdiFixtures'
 
 const auditMock = vi.hoisted(() => vi.fn(async () => 'a'))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
 vi.mock('@/lib/audit', () => ({ audit: auditMock }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, h: unknown) => h }))
-vi.mock('@/lib/auth/principal', async () => ({ getPrincipal: (await import('./vdiFixtures')).principal }))
 vi.mock('@/lib/vdi/guard', async (io) => {
   const real = await io<typeof import('@/lib/vdi/guard')>()
   const gate = async () => (access.denied ? { denied: access.denied } : { denied: null, user: access.user })
@@ -35,8 +34,6 @@ const stored = async () => (await prismaTest.vdiTenantNetworks.findUnique({ wher
 beforeEach(async () => {
   auditMock.mockClear()
   await resetVdi()
-  await noRights()
-  await grant(['vdi.manage'])
 })
 
 describe('/api/v1/vdi/tenant-networks', () => {
@@ -44,15 +41,6 @@ describe('/api/v1/vdi/tenant-networks', () => {
     const before = (await get()).json.data
     expect(before.find((t: any) => t.tenantId === 'msp')).toEqual({ tenantId: 'msp', name: 'MSP', networks: [], updatedAt: null })
     expect(before.map((t: any) => t.tenantId)).not.toContain('default')
-  })
-
-  it.each([['vm', 'c1:pve1:qemu:100'], ['node', 'c1:pve1'], ['connection', 'c1']])('refuses vdi.manage on a %s only: the networks are of whole tenants', async (scope, target) => {
-    await put({ tenantId: 'msp', networks: ['10.7.0.0/24'] })
-    await noRights()
-    await grant(['vdi.manage'], scope, target)
-    expect(await get()).toEqual({ status: 403, json: { error: 'forbidden' } })
-    expect(await put({ tenantId: 'msp', networks: ['0.0.0.0/1'] })).toEqual({ status: 403, json: { error: 'forbidden' } })
-    expect(await stored()).toEqual(['10.7.0.0/24'])
   })
 
   it('stores the networks normalised and journals what they were and are', async () => {

@@ -3,6 +3,7 @@ import type { MenuDataItem } from './types'
 // Menu data with translation support
 // Pass the t function from useTranslations() to get translated labels
 // requiredFeature: feature ID from license that is required to access this menu item
+// requires.globalPermission: one of its permissions must be held over the whole tenant, not on a part of it
 // requires.notVdcTenant: hidden for a vDC tenant (neither the provider nor an MSP tenant)
 export const menuData = (t: (key: string) => string = key => key): MenuDataItem[] => [
   {
@@ -53,11 +54,13 @@ export const menuData = (t: (key: string) => string = key => key): MenuDataItem[
       },
       {
         // VDI pools (roadmap#285): provider, MSP and vDC tenants alike, each in its scope.
+        // Never with a right on a part of the tenant (lib/vdi/guard.ts).
         label: t('navigation.vdi'),
         icon: 'ri-computer-line',
         href: '/infrastructure/vdi',
         permissions: ['vdi.manage'],
-        requiredFeature: 'vdi'
+        requiredFeature: 'vdi',
+        requires: { globalPermission: true }
       },
       {
         label: t('navigation.storage'),

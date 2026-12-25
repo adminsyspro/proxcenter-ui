@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 
 import { useSession } from 'next-auth/react'
 
-import { hasGrantOn } from '@/lib/rbac/clientScope'
+import { hasGlobalGrant, hasGrantOn } from '@/lib/rbac/clientScope'
 import type { ClientResourceType, GrantDetail } from '@/lib/rbac/clientScope'
 
 /**
@@ -44,6 +44,8 @@ export interface RBACContextValue {
   hasAllPermissions: (perms?: readonly string[] | null) => boolean
   // Resource-aware variant (issue #921): `hasPermissionOn('storage.upload', 'storage', 'connId:local')`.
   hasPermissionOn: (permission: string, resourceType: ClientResourceType, resourceId: string) => boolean
+  // Held over the whole tenant, not on some resource of it (roadmap#285).
+  hasGlobalPermission: (permission: string) => boolean
   refresh: () => void | Promise<void>
 }
 
@@ -58,6 +60,7 @@ const RBACContext = createContext<RBACContextValue>({
   hasAnyPermission: () => false,
   hasAllPermissions: () => false,
   hasPermissionOn: () => false,
+  hasGlobalPermission: () => false,
   refresh: () => {},
 })
 
@@ -165,6 +168,12 @@ return perms.some(p => permissions.includes(p))
 return hasGrantOn(grants, permission, resourceType, resourceId)
   }, [grants, isAdmin, accessReady])
 
+  const hasGlobalPermission = useCallback((permission: string) => {
+    if (!accessReady) return false
+
+    return isAdmin || hasGlobalGrant(grants, permission)
+  }, [grants, isAdmin, accessReady])
+
   // Vérifier si l'utilisateur a toutes les permissions
   const hasAllPermissions = useCallback((perms?: readonly string[] | null) => {
     if (!accessReady) return false
@@ -185,8 +194,9 @@ return perms.every(p => permissions.includes(p))
     hasAnyPermission,
     hasAllPermissions,
     hasPermissionOn,
+    hasGlobalPermission,
     refresh: loadPermissions,
-  }), [accessReady, permissions, roles, isAdmin, scopeTypes, hiddenWidgets, pending, hasPermission, hasAnyPermission, hasAllPermissions, hasPermissionOn, loadPermissions])
+  }), [accessReady, permissions, roles, isAdmin, scopeTypes, hiddenWidgets, pending, hasPermission, hasAnyPermission, hasAllPermissions, hasPermissionOn, hasGlobalPermission, loadPermissions])
 
   return (
     <RBACContext.Provider value={value}>

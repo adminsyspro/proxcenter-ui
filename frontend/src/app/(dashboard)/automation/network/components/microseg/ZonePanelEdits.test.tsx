@@ -732,7 +732,7 @@ describe('read-only user', () => {
   const rbac = (): RBACContextValue => ({
     permissions: [], roles: [], isAdmin: false, scopeTypes: [], hiddenWidgets: [], loading: false,
     hasPermission: () => false, hasAnyPermission: () => false, hasAllPermissions: () => false, hasPermissionOn: vi.fn(() => false),
-    refresh: () => undefined,
+    hasGlobalPermission: () => false, refresh: () => undefined,
   })
   const renderReadOnly = (ui: ReactElement = <MicrosegTab connectionId='c1' />) => renderTab(<RBACContext.Provider value={rbac()}>{ui}</RBACContext.Provider>)
 

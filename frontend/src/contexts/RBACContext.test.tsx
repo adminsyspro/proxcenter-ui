@@ -73,6 +73,23 @@ describe('hasPermissionOn', () => {
   })
 })
 
+// roadmap#285: a right that only counts over the whole tenant.
+describe('hasGlobalPermission', () => {
+  afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+  const held = async (data: Record<string, unknown>) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(effective(data)))
+    const { result } = renderHook(() => useRBAC(), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    return result.current.hasGlobalPermission('vdi.manage')
+  }
+  it('is not given by a narrow grant, which still answers hasPermission', async () => {
+    const permissions = ['vdi.manage']
+    expect(await held({ permissions, permission_details: [{ name: 'vdi.manage', scope_type: 'pool', scope_target: 'acme' }] })).toBe(false)
+    expect(await held({ permissions, permission_details: [{ name: 'vdi.manage', scope_type: 'global', scope_target: null }] })).toBe(true)
+    expect(await held({ permissions: [], is_super_admin: true })).toBe(true)
+  })
+})
+
 const wrapper = ({ children }: { children: React.ReactNode }) => <RBACProvider>{children}</RBACProvider>
 const effective = (data: Record<string, unknown>) => ({ ok: true, json: async () => ({ data }) })
 
@@ -190,6 +207,7 @@ describe('outside a provider', () => {
     expect(result.current.hasAnyPermission(['vm.view'])).toBe(false)
     expect(result.current.hasAllPermissions(['vm.view'])).toBe(false)
     expect(result.current.hasPermissionOn('vm.view', 'vm', 'x')).toBe(false)
+    expect(result.current.hasGlobalPermission('vm.view')).toBe(false)
     expect(result.current.refresh()).toBeUndefined()
   })
 })

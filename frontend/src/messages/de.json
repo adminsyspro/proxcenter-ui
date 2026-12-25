@@ -17076,6 +17076,7 @@
       "not_found": "Nicht gefunden",
       "feature_required": "VDI erfordert eine Enterprise-Lizenz",
       "session_only": "Nur für angemeldete Benutzer",
+      "whole_tenant_required": "Die Verwaltung der VDI erfordert das VDI-Recht für den gesamten Mandanten. Bitten Sie einen Administrator darum.",
       "invalid_input": "Ungültige Eingabe",
       "bad_public_key": "Kein gültiger öffentlicher Ed25519-Schlüssel",
       "realm_in_use": "Ein Benutzer dieses Realms hat noch einen Desktop",

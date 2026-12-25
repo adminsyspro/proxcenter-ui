@@ -5,6 +5,7 @@ import { menuData } from './menuData'
 interface MenuNode {
   href?: string
   permissions?: string[]
+  requires?: { globalPermission?: boolean }
   children?: MenuNode[]
 }
 
@@ -31,5 +32,10 @@ describe('menuData permissions', () => {
 
     expect(item).not.toBeNull()
     expect(item?.permissions).toContain(permission)
+  })
+
+  // roadmap#285: its routes refuse vdi.manage on less than the whole tenant.
+  it('/infrastructure/vdi requires vdi.manage over the whole tenant', () => {
+    expect(findByHref(menuData(), '/infrastructure/vdi')).toMatchObject({ permissions: ['vdi.manage'], requires: { globalPermission: true } })
   })
 })

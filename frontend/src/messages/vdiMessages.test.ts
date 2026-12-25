@@ -38,6 +38,7 @@ const requiredKeys = [
   'vdi.errors.not_found',
   'vdi.errors.feature_required',
   'vdi.errors.session_only',
+  'vdi.errors.whole_tenant_required',
   'vdi.sessions.detail.title',
   'vdi.sessions.detail.disconnect',
   'vdi.sessions.detail.disconnectTitle',

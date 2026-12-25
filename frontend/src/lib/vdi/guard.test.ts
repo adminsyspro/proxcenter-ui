@@ -1,7 +1,8 @@
 /**
  * roadmap#285: gate of every VDI route. Session only (no API token in lot 1),
  * licence `vdi` before anything else (fail-closed, no RBAC or database read
- * without it), then vdi.manage.
+ * without it), then vdi.manage over the whole tenant. Who really holds it so is
+ * in app/api/v1/vdi/__tests__/wholeTenant.db.test.ts, on real grants.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -9,13 +10,14 @@ const m = vi.hoisted(() => ({
   getPrincipal: vi.fn<(...a: any[]) => Promise<any>>(),
   hasServerFeature: vi.fn<(...a: any[]) => Promise<boolean>>(),
   checkPermission: vi.fn<(...a: any[]) => Promise<Response | null>>(),
+  holdsBroadPermission: vi.fn<(...a: any[]) => Promise<boolean>>(),
   getCurrentTenantId: vi.fn<() => Promise<string>>(),
   findPool: vi.fn<(...a: any[]) => Promise<any>>(),
 }))
 
 vi.mock('@/lib/auth/principal', async (io) => ({ ...(await io<typeof import('@/lib/auth/principal')>()), getPrincipal: m.getPrincipal }))
 vi.mock('@/lib/auth/requireEnterprise', () => ({ hasServerFeature: m.hasServerFeature }))
-vi.mock('@/lib/rbac', () => ({ checkPermission: m.checkPermission, PERMISSIONS: { VDI_MANAGE: 'vdi.manage' } }))
+vi.mock('@/lib/rbac', () => ({ checkPermission: m.checkPermission, holdsBroadPermission: m.holdsBroadPermission, PERMISSIONS: { VDI_MANAGE: 'vdi.manage' } }))
 vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: m.getCurrentTenantId }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: { vdiPool: { findFirst: m.findPool } } }))
 
@@ -28,6 +30,7 @@ beforeEach(() => {
   m.getPrincipal.mockResolvedValue({ ok: true, principal: session })
   m.hasServerFeature.mockResolvedValue(true)
   m.checkPermission.mockResolvedValue(null)
+  m.holdsBroadPermission.mockResolvedValue(true)
   m.getCurrentTenantId.mockResolvedValue('t1')
 })
 
@@ -45,6 +48,14 @@ describe('requireVdiManage', () => {
     expect(a.denied?.status).toBe(403)
     expect(await a.denied?.json()).toEqual({ error: 'feature_required' })
     expect(m.checkPermission).not.toHaveBeenCalled()
+    expect(m.holdsBroadPermission).not.toHaveBeenCalled()
+  })
+
+  it('refuses a right narrower than the tenant of the caller, with a code of its own', async () => {
+    m.holdsBroadPermission.mockResolvedValue(false)
+    const a = await requireVdiManage()
+    expect([a.denied?.status, await a.denied?.json(), a.user]).toEqual([403, { error: 'whole_tenant_required' }, undefined])
+    expect(m.holdsBroadPermission).toHaveBeenCalledWith('u1', 't1', 'vdi.manage', null)
   })
 
   it('refuses an API token principal', async () => {

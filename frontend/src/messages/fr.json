@@ -17506,6 +17506,7 @@
       "not_found": "Introuvable",
       "feature_required": "Le VDI demande une licence Enterprise",
       "session_only": "Réservé aux utilisateurs connectés",
+      "whole_tenant_required": "Gérer le VDI demande le droit VDI sur tout le tenant. Demandez-le à un administrateur.",
       "invalid_input": "Saisie invalide",
       "bad_public_key": "Clé publique Ed25519 invalide",
       "realm_in_use": "Un utilisateur de ce realm a encore un poste",

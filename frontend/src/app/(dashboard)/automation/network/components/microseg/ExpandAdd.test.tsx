@@ -85,7 +85,7 @@ describe('expand dialog: read-only user', () => {
   const rbac = (): RBACContextValue => ({
     permissions: [], roles: [], isAdmin: false, scopeTypes: [], hiddenWidgets: [], loading: false,
     hasPermission: () => false, hasAnyPermission: () => false, hasAllPermissions: () => false, hasPermissionOn: vi.fn(() => false),
-    refresh: () => undefined,
+    hasGlobalPermission: () => false, refresh: () => undefined,
   })
 
   it('disables the add button of every sub-tab', async () => {

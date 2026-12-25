@@ -221,6 +221,7 @@ export interface MenuRequirements {
   isProviderTenant?: boolean
   notVdcTenant?: boolean
   infraScope?: boolean
+  globalPermission?: boolean
 }
 
 // A chip drawn before or after a label, or any node rendered as is.

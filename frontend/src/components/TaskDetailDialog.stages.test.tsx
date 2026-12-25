@@ -3,7 +3,7 @@
  * for migration tasks, absent for any other task or an unrecognised log.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 
 import TaskDetailDialog from './TaskDetailDialog'
@@ -15,6 +15,12 @@ vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 const { vdcTenant } = vi.hoisted(() => ({ vdcTenant: { value: false } }))
 vi.mock('@/hooks/useIsVdcTenant', () => ({ useIsVdcTenant: () => vdcTenant.value }))
 vi.mock('@/hooks/useTaskDetail', () => ({ useTaskDetail: () => ({ data: detail.current }) }))
+
+// jsdom has no layout, so no scrollIntoView. The viewer calls it 100 ms after new lines, possibly once the test is over.
+const scrollIntoView = vi.fn()
+Element.prototype.scrollIntoView = scrollIntoView
+
+beforeEach(() => scrollIntoView.mockClear())
 
 afterEach(() => {
   cleanup()
@@ -34,6 +40,14 @@ function show(task: Record<string, unknown>, details: Record<string, unknown>) {
   detail.current = details
   view.rerender(ui())
 }
+
+describe('TaskDetailDialog - log', () => {
+  it('follows the last line of a running task', async () => {
+    show({ type: 'qmstart', status: 'running' }, { status: 'running', logs: lines('first', 'second') })
+
+    await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth' }))
+  })
+})
 
 describe('TaskDetailDialog - migration stages', () => {
   it('shows the running stage of a live migration', () => {

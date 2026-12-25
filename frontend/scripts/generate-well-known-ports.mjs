@@ -21,6 +21,7 @@ const ALIASES = {
 // such as WireGuard's); the IANA bulk is never kept above 1024. [port or [from, to], name, protocols]
 const T = ['tcp'], U = ['udp'], TU = ['tcp', 'udp']
 const WELL_KNOWN_LIMIT = 1024
+/** @type {[number | [number, number], string, string[]][]} */
 const CURATED = [
   [20, 'FTP data', T], [21, 'FTP', T], [22, 'SSH', T], [23, 'Telnet', T], [25, 'SMTP', T], [53, 'DNS', TU], [67, 'DHCP', U], [68, 'DHCP', U], [69, 'TFTP', U],
   [80, 'HTTP', T], [88, 'Kerberos', TU], [110, 'POP3', T], [111, 'RPC', TU], [123, 'NTP', U], [135, 'MS RPC', T], [139, 'NetBIOS', T], [143, 'IMAP', T],

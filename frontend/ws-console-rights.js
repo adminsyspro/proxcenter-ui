@@ -43,8 +43,9 @@ function revokedReason(cause) {
 /**
  * `check(grants)` resolves to the route's JSON answer, or null when there is
  * none to act on. `setTimer`/`clearTimer` are seams for the tests.
+ * @param {{ check: (grants: any[]) => Promise<any>, log?: Pick<Console, 'log' | 'warn' | 'error'>, setTimer?: typeof setTimeout, clearTimer?: typeof clearTimeout, intervalMs?: number }} options
  */
-function createRightsWatcher({ check, log = console, setTimer = setTimeout, clearTimer = clearTimeout, intervalMs = CHECK_INTERVAL_MS } = {}) {
+function createRightsWatcher({ check, log = console, setTimer = setTimeout, clearTimer = clearTimeout, intervalMs = CHECK_INTERVAL_MS } = /** @type {any} */ ({})) {
   /** grant id -> { grant, closers: Set<(cause) => void> } */
   const consoles = new Map()
   let timer = null

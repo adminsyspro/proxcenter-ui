@@ -27,7 +27,7 @@ export async function fetchSonarCoverage({ token, projectKey, branch }) {
   if (branch) url.searchParams.set('branch', branch)
   const res = await fetch(url, { headers: { Authorization: 'Basic ' + Buffer.from(`${token}:`).toString('base64') } })
   if (!res.ok) throw new Error(`SonarCloud API ${res.status}`)
-  const json = await res.json()
+  const json = /** @type {any} */ (await res.json())
   const measure = json?.component?.measures?.find((m) => m.metric === 'coverage')
   if (!measure) throw new Error('coverage measure not present yet')
   return Number(measure.value)

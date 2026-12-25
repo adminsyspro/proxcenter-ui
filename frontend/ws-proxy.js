@@ -75,6 +75,14 @@ const INTERNAL_API_URL = `http://localhost:${APP_PORT}`
 // APP_SECRET stands in only when ws-proxy runs on its own in development
 // (lib/internal-auth.ts accepts it only outside production).
 const INTERNAL_SECRET = globalThis.__pxcInternalSecret || process.env.APP_SECRET || ''
+/**
+ * What the app's consume routes answer. `grant` goes back to the app as is.
+ * @typedef {{ insecure?: boolean, tls?: any, grant?: any }} SessionBase
+ * @typedef {SessionBase & { host: string, pvePort: number, port: number, ticket: string, node: string, user?: string, apiToken?: string }} ShellSession
+ * @typedef {SessionBase & { proxyticket: string, proxyHost: string, proxyPort: number, tlsPort: number, ca?: string, hostSubject?: string }} SpiceSession
+ * @typedef {SessionBase & { baseUrl: string, port: number, ticket: string, node: string, type: string, vmid: number | string, apiToken?: string }} ConsoleSession
+ */
+
 const INTERNAL_HEADERS = {
   'Content-Type': 'application/json',
   'X-Internal-Caller': 'proxcenter-ws-proxy',
@@ -311,7 +319,7 @@ async function handleWsConnection(clientWs, req) {
         clientWs.close(4001, 'Session not found or expired')
         return
       }
-      session = await sessionRes.json()
+      session = /** @type {ShellSession} */ (await sessionRes.json())
     } catch (err) {
       console.error('[WS] Shell consume error:', err.message)
       clientWs.close(4004, 'Internal error')
@@ -491,7 +499,7 @@ async function handleWsConnection(clientWs, req) {
         clientWs.close(4001, 'Session not found or expired')
         return
       }
-      session = await r.json()
+      session = /** @type {SpiceSession} */ (await r.json())
     } catch (err) {
       console.error('[WS] SPICE consume error:', err.message)
       clientWs.close(4004, 'Internal error')
@@ -621,7 +629,7 @@ async function handleWsConnection(clientWs, req) {
         return
       }
 
-      const session = await sessionRes.json()
+      const session = /** @type {ConsoleSession} */ (await sessionRes.json())
       const { baseUrl, port, ticket, node, apiToken } = session
 
       if (!baseUrl || !port || !ticket) {

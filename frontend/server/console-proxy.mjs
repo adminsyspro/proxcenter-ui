@@ -11,7 +11,7 @@ async function consumeSession(sessionId) {
     body: JSON.stringify({ sessionId }),
   })
   if (!res.ok) return null
-  const json = await res.json()
+  const json = /** @type {any} */ (await res.json())
   return json?.data || null
 }
 
@@ -19,7 +19,7 @@ const wss = new WebSocketServer({ noServer: true })
 const server = http.createServer()
 
 server.on("upgrade", async (req, socket, head) => {
-  const url = new URL(req.url, `http://${req.headers.host}`)
+  const url = new URL(/** @type {string} */ (req.url), `http://${req.headers.host}`)
   const m = url.pathname.match(/^\/ws\/console\/([^/]+)$/)
   if (!m) return socket.destroy()
 

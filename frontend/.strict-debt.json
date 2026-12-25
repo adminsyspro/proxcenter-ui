@@ -1,6 +1,0 @@
-{
-  "_comment": "Strict-mode debt of the JS -> strict TS migration (roadmap#171), checked by npm run typecheck:strict. It may only shrink: lower it with npm run typecheck:strict -- --update.",
-  "tsErrors": {
-  },
-  "jsFiles": []
-}

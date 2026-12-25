@@ -17,13 +17,15 @@ const { WebSocketServer } = require('ws')
 
 const dir = path.join(__dirname)
 
+// @ts-expect-error Next.js types it read-only
 process.env.NODE_ENV = 'production'
 process.chdir(__dirname)
 
-const PORT = Number.parseInt(process.env.PORT, 10) || 3000
+const PORT = Number.parseInt(/** @type {string} */ (process.env.PORT), 10) || 3000
 const hostname = process.env.HOSTNAME || '0.0.0.0'
 
-let keepAliveTimeout = Number.parseInt(process.env.KEEP_ALIVE_TIMEOUT, 10)
+/** @type {number | undefined} */
+let keepAliveTimeout = Number.parseInt(/** @type {string} */ (process.env.KEEP_ALIVE_TIMEOUT), 10)
 if (
   Number.isNaN(keepAliveTimeout) ||
   !Number.isFinite(keepAliveTimeout) ||
@@ -33,6 +35,7 @@ if (
 }
 
 // Load Next.js config from standalone build
+// @ts-ignore next build writes this file: absent from a fresh checkout
 const nextConfig = require('./.next/required-server-files.json').config
 process.env.__NEXT_PRIVATE_STANDALONE_CONFIG = JSON.stringify(nextConfig)
 
@@ -150,6 +153,7 @@ async function main() {
 
   // relay: the proxy-relay.js listener in front of srv, if any. srv does not
   // count the connections it got from there, so both have to be over.
+  /** @returns {Promise<void>} */
   function closeServerBounded(srv, relay) {
     return new Promise((resolve) => {
       let settled = false
@@ -314,13 +318,13 @@ async function main() {
         // first. Task 7 awaits start() from a settings-save request; an
         // unsettled promise there means that request hangs until nginx cuts
         // it at 60s, with the UI believing HTTPS came up.
-        await new Promise((resolve, reject) => {
+        await /** @type {Promise<void>} */ (new Promise((resolve, reject) => {
           nextServer.once('error', reject)
           nextServer.listen(port, hostname, () => {
             nextServer.removeListener('error', reject)
             resolve()
           })
-        })
+        }))
       } catch (err) {
         // A bound port or a bad certificate must never leave anything
         // thinking HTTPS is serving.

@@ -239,8 +239,10 @@ async function advance(d: VdiDesktop, data: Prisma.VdiDesktopUncheckedUpdateMany
  * VM: a user would be shown whatever is under the VMID. What the inventory does
  * not show is asked to Proxmox itself, since the cache may predate the clone.
  * No VM of ours there either: the desktop is `vm_missing`, and comes back with its
- * VM. Otherwise it stays in its step, for the next pass to see. Returns
- * whether it was freed.
+ * VM. Otherwise it stays in its step, for the next pass to see, but a VM the
+ * inventory still does not show at the hard limit of the step is `vm_missing`
+ * too: its desktop would hold a slot for good, and could not be deleted.
+ * Returns whether it was freed.
  */
 async function free(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests | null): Promise<boolean> {
   // A failed /cluster/resources reads as no guest at all.
@@ -255,8 +257,10 @@ async function free(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests | n
     console.error(`[vdi-reconciler] desktop ${d.id} (VMID ${d.vmid}) not given back, its VM cannot be looked up:`, message(e))
     return false
   }
-  if (!vm && await advance(d, { state: "error", error: VM_MISSING, prepStep: null, prepStepAt: null })) {
-    console.warn(`[vdi-reconciler] desktop ${d.id} not given back: VMID ${d.vmid} is gone, or belongs to another VM`)
+  if (vm && !overdue(pass, d, false)) return false
+  if (await advance(d, { state: "error", error: VM_MISSING, prepStep: null, prepStepAt: null })) {
+    const why = vm ? "Proxmox has its VM, but the inventory still does not show it" : "its VM is gone, or the VMID belongs to another one"
+    console.warn(`[vdi-reconciler] desktop ${d.id} (VMID ${d.vmid}) not given back, ${VM_MISSING}: ${why}`)
   }
   return false
 }
@@ -427,7 +431,9 @@ async function freeBoots(pass: Pass, pool: PoolRow, guests: Guests | null) {
   if (offersRdp(pool)) return
   for (const d of steps(pool)) {
     // If RDP comes back, sendBack takes it again.
-    if (d.prepStep === "boot") await free(pass, pool, d, guests)
+    if (d.prepStep !== "boot") continue
+    noteSeen(pass, d)
+    await free(pass, pool, d, guests)
   }
 }
 

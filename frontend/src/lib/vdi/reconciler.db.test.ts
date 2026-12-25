@@ -1540,11 +1540,11 @@ describe('a Windows desktop prepared for RDP before its first user', () => {
         f.deps.readGuests = readGuests
         f.guests.delete(28601)
         f.deps.guestOnPve = vi.fn(async () => ({ node: 'pve1', name: 'vdi-sales-1' }))
-        await upTo(f, 20 * MIN)
+        await upTo(f, 14 * MIN)
         expect((await row('d1'))?.state).toBe('provisioning')
         expect(f.deps.startDesktop).not.toHaveBeenCalled()
         f.guests.set(28601, guest)
-        await upTo(f, 25 * MIN)
+        await upTo(f, 19 * MIN)
         expect(await row('d1')).toMatchObject({ state: 'ready', error: null })
       })
 
@@ -1557,6 +1557,66 @@ describe('a Windows desktop prepared for RDP before its first user', () => {
         // Not asked once per desktop: it would hold the pass back.
         expect(f.deps.guestOnPve).toHaveBeenCalledTimes(1)
         expect(f.deps.startDesktop).not.toHaveBeenCalled()
+      })
+    })
+
+    describe('is on Proxmox, but never in the inventory', () => {
+      const unlisted = async (step: string, extra: Record<string, unknown>) => {
+        const f = setup({ desktopStopped: vi.fn(async () => true), guestOnPve: vi.fn(async () => ({ node: 'pve1', name: 'vdi-sales-1' })) })
+        await inStep(f, 'd1', 28601, step, extra, 'stopped')
+        const guest = f.guests.get(28601)!
+        f.guests.delete(28601)
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+        const said = () => warn.mock.calls.filter(([m]) => String(m).includes('desktop d1') && String(m).includes('vm_missing')).length
+        return { f, said, back: () => f.guests.set(28601, guest) }
+      }
+      const offer = (protocols: string[]) => prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols, desktopNetworks: ['10.42.0.0/24'] } })
+      const READY = { state: 'ready', prepStep: null, error: null }
+      const AGAIN = { state: 'provisioning', prepStep: 'configure', error: null, rdpCertFingerprint: null }
+      const cases: [string, string[], string, Record<string, unknown>, string[], Record<string, unknown>][] = [
+        ['prepared, in a pool that offers RDP: prepared', ['rdp'], 'stop', CERT, ['rdp'], { ...READY, ...CERT }],
+        ['prepared, in a pool that dropped it: prepared', ['novnc'], 'stop', CERT, ['novnc'], { ...READY, ...CERT }],
+        ['not prepared, in a pool that dropped it: ready without', ['novnc'], 'stop', {}, ['novnc'], { ...READY, rdpCertFingerprint: null }],
+        ['not prepared, in a pool that dropped it and offers it again: a new preparation', ['novnc'], 'stop', {}, ['rdp'], AGAIN],
+        ['not booted, in a pool that dropped it: ready without', ['novnc'], 'boot', {}, ['novnc'], { ...READY, rdpCertFingerprint: null }],
+      ]
+      it.each(cases)('ends as missing at 15 min, said once, and comes back with its VM. %s', async (_what, protocols, step, extra, later, end) => {
+        await rdpPool(); await offer(protocols)
+        const { f, said, back } = await unlisted(step, extra)
+        await runVdiPass(f.deps); await upTo(f, 15 * MIN - 1)
+        expect(await row('d1')).toMatchObject({ state: 'provisioning', prepStep: step })
+        expect(said()).toBe(0)
+        await passAt(f, 15 * MIN)
+        expect(await row('d1')).toMatchObject({ state: 'error', error: 'vm_missing', prepStep: null, prepStepAt: null, ...extra })
+        await offer(later)
+        await upTo(f, 18 * MIN)
+        expect(await row('d1')).toMatchObject({ state: 'error', error: 'vm_missing' })
+        expect(said()).toBe(1)
+        expect(f.deps.startDesktop).not.toHaveBeenCalled()
+        back()
+        await passAt(f, 19 * MIN)
+        expect(await row('d1')).toMatchObject(end)
+      })
+
+      it('gives its slot back: the next desktop is prepared, and the pool is not held', async () => {
+        await rdpPool({ maxConcurrentPerNode: 1 })
+        const { f } = await unlisted('stop', CERT)
+        await inStep(f, 'd2', 28602, 'boot')
+        await runVdiPass(f.deps); await upTo(f, 15 * MIN - 1)
+        expect(await states()).toEqual({ d1: 'stop', d2: 'boot' })
+        await passAt(f, 15 * MIN)
+        expect(await states()).toEqual({ d1: 'vm_missing', d2: 'configure' })
+        expect(await lastError()).toBeNull()
+      })
+
+      it('is not judged on the time that went by without a pass', async () => {
+        await rdpPool()
+        const { f, back } = await unlisted('stop', CERT)
+        await passAt(f, 60 * MIN); await passAt(f, 61 * MIN)
+        expect(await row('d1')).toMatchObject({ state: 'provisioning', prepStep: 'stop' })
+        back()
+        await passAt(f, 62 * MIN)
+        expect(await row('d1')).toMatchObject({ ...READY, ...CERT })
       })
     })
 

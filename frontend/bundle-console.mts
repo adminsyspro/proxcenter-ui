@@ -10,22 +10,22 @@
  * src/, so this is how they reach logic that is unit-tested
  * (src/lib/console/*.test.ts) instead of living inline in a <script>.
  *
- * Usage: node bundle-console.js   (re-run after editing src/lib/console/)
+ * Usage: node bundle-console.mts   (re-run after editing src/lib/console/)
  */
-const path = require('path')
+import path from 'node:path'
 
-const esbuild = require('esbuild')
+import esbuild from 'esbuild'
 
 async function bundle() {
   try {
     await esbuild.build({
-      entryPoints: [path.join(__dirname, 'src/lib/console/consoleUi.ts')],
+      entryPoints: [path.join(import.meta.dirname, 'src/lib/console/consoleUi.ts')],
       // The bundle names each source by its path from here: keep it the
       // same in CI and in a git worktree whose node_modules is a symlink.
-      absWorkingDir: __dirname,
+      absWorkingDir: import.meta.dirname,
       preserveSymlinks: true,
       bundle: true,
-      outfile: path.join(__dirname, 'public/console/console-ui.bundle.js'),
+      outfile: path.join(import.meta.dirname, 'public/console/console-ui.bundle.js'),
       format: 'iife',
       globalName: 'ConsoleUI',
       platform: 'browser',
@@ -35,7 +35,7 @@ async function bundle() {
     })
     console.log('✅ console helpers bundled to public/console/console-ui.bundle.js')
   } catch (err) {
-    console.error('❌ Failed to bundle console helpers:', err.message)
+    console.error('❌ Failed to bundle console helpers:', err instanceof Error ? err.message : err)
     process.exit(1)
   }
 }

@@ -70,7 +70,7 @@ jobs:
 
       - name: Add the ML-KEM key exchange to ssh2
         working-directory: frontend
-        run: node scripts/ssh2-pqc/apply.mjs
+        run: node scripts/ssh2-pqc/apply.mts
 
       - name: Generate Prisma client
         working-directory: frontend
@@ -148,4 +148,4 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_PROJECT_KEY: adminsyspro_proxcenter-ui
           SONAR_BRANCH: main
-        run: node scripts/coverage-ratchet.mjs
+        run: node scripts/coverage-ratchet.mts

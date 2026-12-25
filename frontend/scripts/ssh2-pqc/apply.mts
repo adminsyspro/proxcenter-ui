@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Adds the mlkem768x25519-sha256 key exchange to the installed ssh2 package
-// (edits.mjs says why). Run it right after every `npm ci`: installs here use
+// (edits.mts says why). Run it right after every `npm ci`: installs here use
 // --ignore-scripts, so no install hook would ever run it.
 //
-//   node scripts/ssh2-pqc/apply.mjs
+//   node scripts/ssh2-pqc/apply.mts
 //
 // Idempotent. Exits non-zero, writing nothing, when an anchor is missing or
 // repeated: a new ssh2 release then needs this script looked at again. When
@@ -14,17 +14,17 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { EDITS, KEX_NAME, MARKER } from './edits.mjs'
+import { EDITS, KEX_NAME, MARKER, type Edit } from './edits.mts'
 
 /** How many times `needle` occurs in `text`. */
-function occurrences(text, needle) {
+function occurrences(text: string, needle: string) {
   let count = 0
   for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) count++
   return count
 }
 
 /** `text` with every edit inserted before its anchor; throws when an anchor is not unique. */
-export function applyEdits(file, text, edits) {
+export function applyEdits(file: string, text: string, edits: Edit[]) {
   let out = text
   for (const { anchor, insert } of edits) {
     const found = occurrences(out, anchor)
@@ -40,7 +40,7 @@ export function applyEdits(file, text, edits) {
  * Patch the ssh2 package in `pkgDir`. Returns what happened: 'applied',
  * 'already' (patched before) or 'native' (ssh2 has the exchange itself).
  */
-export function patchSsh2(pkgDir) {
+export function patchSsh2(pkgDir: string): 'applied' | 'already' | 'native' {
   const files = Object.keys(EDITS)
   const texts = Object.fromEntries(files.map(f => [f, readFileSync(join(pkgDir, f), 'utf8')]))
 
@@ -73,7 +73,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
     main()
   } catch (err) {
-    console.error(`[ssh2-pqc] ${err.message}`)
+    console.error(`[ssh2-pqc] ${err instanceof Error ? err.message : err}`)
     process.exit(1)
   }
 }

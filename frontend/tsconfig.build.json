@@ -4,6 +4,7 @@
     "node_modules",
     "**/*.test.ts",
     "**/*.test.tsx",
+    "**/*.test.mts",
     "**/__tests__/**",
     "src/__tests__/**"
   ]

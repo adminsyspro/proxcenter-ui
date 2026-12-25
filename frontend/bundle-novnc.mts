@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 /**
  * Script pour bundler noVNC en un seul fichier utilisable dans le navigateur
- * Usage: node bundle-novnc.js
+ * Usage: node bundle-novnc.mts
  */
 
-const path = require('path');
-const fs = require('fs');
+import path from 'node:path';
+import fs from 'node:fs';
 
-const esbuild = require('esbuild');
+import esbuild from 'esbuild';
 
 async function bundle() {
   try {
-    const pkgPath = path.join(__dirname, 'node_modules/@novnc/novnc/package.json');
+    const pkgPath = path.join(import.meta.dirname, 'node_modules/@novnc/novnc/package.json');
 
     if (fs.existsSync(pkgPath)) {
       const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
@@ -24,16 +24,16 @@ async function bundle() {
       // dropped the CommonJS lib/ build this used to name.
       stdin: {
         contents: "export { default } from '@novnc/novnc'\n",
-        resolveDir: __dirname,
+        resolveDir: import.meta.dirname,
         sourcefile: 'novnc-entry.js',
         loader: 'js',
       },
       // The bundle names each source by its path from here: keep it the
       // same in CI and in a git worktree whose node_modules is a symlink.
-      absWorkingDir: __dirname,
+      absWorkingDir: import.meta.dirname,
       preserveSymlinks: true,
       bundle: true,
-      outfile: path.join(__dirname, 'public/novnc/rfb.bundle.js'),
+      outfile: path.join(import.meta.dirname, 'public/novnc/rfb.bundle.js'),
       // An ES module, not an IIFE: since 1.6 noVNC probes the H.264 decoder
       // with a top-level await. public/novnc/console.html imports it.
       format: 'esm',
@@ -44,7 +44,7 @@ async function bundle() {
     });
     console.log('✅ noVNC bundled successfully to public/novnc/rfb.bundle.js');
   } catch (error) {
-    console.error('❌ Failed to bundle noVNC:', error.message);
+    console.error('❌ Failed to bundle noVNC:', error instanceof Error ? error.message : error);
     process.exit(1);
   }
 }

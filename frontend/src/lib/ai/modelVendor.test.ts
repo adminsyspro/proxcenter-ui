@@ -38,7 +38,7 @@ describe('modelVendor', () => {
   })
 
   it('only returns icons the Iconify bundle generates', () => {
-    const bundle = readFileSync(join(__dirname, '../../assets/iconify-icons/bundle-icons-css.mjs'), 'utf8')
+    const bundle = readFileSync(join(__dirname, '../../../scripts/bundle-icons-css.mts'), 'utf8')
 
     for (const icon of MODEL_VENDOR_ICONS) {
       const [prefix, ...rest] = icon.startsWith('simple-icons-')

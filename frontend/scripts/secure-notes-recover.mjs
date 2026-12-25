@@ -8,7 +8,8 @@
 // qemu-server.conf / pct.conf inside a vzdump or PBS backup), or the notes
 // text as copied from the Proxmox GUI. The passphrase is asked on the
 // terminal, or read from the first line of stdin. Node 20 or later, nothing
-// else: copy this file to any machine.
+// else: copy this file to any machine. That is why it stays JavaScript, its
+// types in JSDoc: an older Node does not run TypeScript.
 //
 // Which passphrase: the one in use when the note was last saved. After a
 // passphrase change, the CURRENT passphrase also opens the earlier notes,
@@ -37,11 +38,17 @@ import { fileURLToPath } from 'node:url'
 import { webcrypto as crypto } from 'node:crypto'
 import { inflateRawSync } from 'node:zlib'
 
+/** @typedef {{ format: string, salt: string, iterations: number, previousKeys: { fingerprint: string, wrappedKey: string }[] }} RecoveryKit */
+
 const BLOCK = /<!-- pxc-secure:v1:([0-9a-f]{16}):([A-Za-z0-9_-]{22}):(\d{6,8}):([A-Za-z0-9_-]{16}):([A-Za-z0-9_-]+) -->/
 
+/** @param {string} text */
 const fromB64url = text => Buffer.from(text.replaceAll('-', '+').replaceAll('_', '/'), 'base64')
 
-/** The description held in a Proxmox config: its leading "#" lines, decoded. */
+/**
+ * The description held in a Proxmox config: its leading "#" lines, decoded.
+ * @param {string} text
+ */
 function descriptionOfConf(text) {
   const lines = []
   for (const line of text.split('\n')) {
@@ -51,9 +58,15 @@ function descriptionOfConf(text) {
   return lines.join('\n')
 }
 
+/** @param {string} text */
 const utf8 = text => new TextEncoder().encode(text)
 
-/** Key bytes and fingerprint of a passphrase, for one salt and iteration count. */
+/**
+ * Key bytes and fingerprint of a passphrase, for one salt and iteration count.
+ * @param {string} passphrase
+ * @param {string} salt
+ * @param {number} iterations
+ */
 async function derive(passphrase, salt, iterations) {
   const material = await crypto.subtle.importKey('raw', utf8(passphrase.normalize('NFC').trim()), 'PBKDF2', false, ['deriveBits'])
   const bits = new Uint8Array(await crypto.subtle.deriveBits(
@@ -62,11 +75,17 @@ async function derive(passphrase, salt, iterations) {
   return { keyBytes: bits.slice(0, 32), fingerprint: proofHash.slice(0, 16) }
 }
 
+/** @param {Uint8Array<ArrayBuffer>} keyBytes */
 const aesKey = keyBytes => crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['decrypt'])
 
-/** The bytes of the key with this fingerprint, taken from the kit with the current passphrase. */
+/**
+ * The bytes of the key with this fingerprint, taken from the kit with the current passphrase.
+ * @param {Partial<RecoveryKit> | undefined} kit
+ * @param {string} passphrase
+ * @param {string} fingerprint
+ */
 async function keyFromKit(kit, passphrase, fingerprint) {
-  if (kit?.format !== 'pxc-secure-kit:v1' || typeof kit.salt !== 'string' || !Number.isInteger(kit.iterations) || !Array.isArray(kit.previousKeys)) {
+  if (kit?.format !== 'pxc-secure-kit:v1' || typeof kit.salt !== 'string' || typeof kit.iterations !== 'number' || !Number.isInteger(kit.iterations) || !Array.isArray(kit.previousKeys)) {
     throw new Error('not a recovery kit')
   }
   const entry = kit.previousKeys.find(k => k?.fingerprint === fingerprint)
@@ -85,6 +104,9 @@ async function keyFromKit(kit, passphrase, fingerprint) {
 /**
  * The secure notes held in `text`. `passphrase` is the one the note was
  * written with or, given the recovery `kit` (the parsed JSON), the current one.
+ * @param {string} text
+ * @param {string} passphrase
+ * @param {Partial<RecoveryKit>} [kit]
  */
 export async function recoverSecureNote(text, passphrase, kit) {
   const m = BLOCK.exec(text) ?? BLOCK.exec(descriptionOfConf(text))
@@ -110,7 +132,10 @@ export async function recoverSecureNote(text, passphrase, kit) {
   return inflateRawSync(Buffer.from(packed)).toString('utf8')
 }
 
-/** Hidden prompt on a terminal, first line of stdin otherwise. */
+/**
+ * Hidden prompt on a terminal, first line of stdin otherwise.
+ * @returns {Promise<string>}
+ */
 async function readPassphrase() {
   const { stdin, stderr } = process
   if (!stdin.isTTY) {
@@ -123,6 +148,7 @@ async function readPassphrase() {
   stdin.setEncoding('utf8')
   return new Promise(resolve => {
     let value = ''
+    /** @param {string} ch */
     const onData = ch => {
       if (ch === '\r' || ch === '\n' || ch === '\u0004') {
         stdin.setRawMode(false)
@@ -163,7 +189,7 @@ async function main() {
     }
     process.stdout.write(`${await recoverSecureNote(text, await readPassphrase(), kit)}\n`)
   } catch (e) {
-    process.stderr.write(`secure-notes-recover: ${e.message}\n`)
+    process.stderr.write(`secure-notes-recover: ${e instanceof Error ? e.message : e}\n`)
     process.exit(1)
   }
 }

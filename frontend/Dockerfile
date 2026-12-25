@@ -17,7 +17,7 @@ COPY scripts/ssh2-pqc ./scripts/ssh2-pqc
 # Then give ssh2 the post-quantum key exchange of OpenSSH 10
 # (mlkem768x25519-sha256): the build fails if the patch no longer applies.
 RUN npm ci --legacy-peer-deps --ignore-scripts \
- && node scripts/ssh2-pqc/apply.mjs
+ && node scripts/ssh2-pqc/apply.mts
 
 # ========================================
 # Stage 2: Builder

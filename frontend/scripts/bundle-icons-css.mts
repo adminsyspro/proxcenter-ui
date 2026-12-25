@@ -12,16 +12,24 @@
  */
 import { promises as fs } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 // Installation: npm install --save-dev @iconify/tools @iconify/utils @iconify/json @iconify/iconify
 import { cleanupSVG, importDirectory, isEmptyColor, parseColors, runSVGO } from '@iconify/tools';
+import type { IconifyJSON } from '@iconify/types';
 import { getIcons, getIconsCSS, stringToIcon } from '@iconify/utils';
 const require = createRequire(import.meta.url);
+
+/** A whole icon set, or the icons to keep from it. */
+type JsonSource = string | { filename: string; icons?: string[] };
+
+interface Sources {
+    json: JsonSource[];
+    icons: string[];
+    svg: { dir: string; prefix: string; monotone: boolean }[];
+}
+
 async function generateIconsCSS() {
-    const __filename = fileURLToPath(import.meta.url);
-    const __dirname = dirname(__filename);
-    const sources = {
+    const sources: Sources = {
         json: [
             // Iconify JSON file (@iconify/json is a package name, /json/ is directory where files are, then filename)
             require.resolve('@iconify/json/json/ri.json'),
@@ -79,7 +87,7 @@ async function generateIconsCSS() {
         ]
     };
     // File to save bundle to
-    const target = join(__dirname, 'generated-icons.css');
+    const target = join(import.meta.dirname, '../src/assets/iconify-icons/generated-icons.css');
     /**
      * Do stuff!
      */
@@ -93,7 +101,7 @@ async function generateIconsCSS() {
     catch {
         //
     }
-    const allIcons = [];
+    const allIcons: IconifyJSON[] = [];
     /**
      * Convert sources.icons to sources.json
      */
@@ -197,8 +205,8 @@ generateIconsCSS().catch(err => {
 /**
  * Sort icon names by prefix
  */
-function organizeIconsList(icons) {
-    const sorted = Object.create(null);
+function organizeIconsList(icons: string[]) {
+    const sorted: Record<string, string[]> = Object.create(null);
     icons.forEach(icon => {
         const item = stringToIcon(icon);
         if (!item)

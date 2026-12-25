@@ -5,7 +5,7 @@
 // curve25519-sha256 against such a node.
 //
 // Each edit inserts its text before an anchor that must occur exactly once in
-// the file: apply.mjs refuses to touch a file whose anchors moved.
+// the file: apply.mts refuses to touch a file whose anchors moved.
 
 export const MARKER = 'proxcenter-ssh2-pqc'
 
@@ -139,8 +139,11 @@ const KEX_CASE = `        // ${MARKER}
 
 `
 
+/** Text to insert before its anchor. */
+export interface Edit { anchor: string; insert: string }
+
 /** file (relative to the ssh2 package) -> edits, each inserted before its anchor. */
-export const EDITS = {
+export const EDITS: Record<string, Edit[]> = {
   'lib/protocol/constants.js': [
     { anchor: 'const SUPPORTED_KEX = DEFAULT_KEX.concat([', insert: CONSTANTS_DETECT },
     { anchor: '  curve25519Supported,\n', insert: '  mlkemSupported,\n' },

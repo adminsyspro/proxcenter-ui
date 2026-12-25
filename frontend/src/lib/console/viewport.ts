@@ -7,7 +7,7 @@
 //
 // Those pages are plain static HTML served outside Next (they must load the
 // noVNC / spice-html5 IIFE bundles), so they cannot import from src/. They
-// consume this file through `node bundle-console.js`, which esbuilds it into
+// consume this file through `node bundle-console.mts`, which esbuilds it into
 // public/console/console-ui.bundle.js and exposes it as `window.ConsoleUI`.
 // Keeping the logic here rather than inline in the pages is what makes it
 // unit-testable.

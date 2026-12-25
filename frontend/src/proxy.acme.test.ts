@@ -16,7 +16,7 @@ const req = (path: string) => new NextRequest(new URL(`http://h:3000${path}`))
 
 // A certificate authority fetches the ACME challenge unauthenticated, from
 // the public internet: no JWT can ever exist on that request. Pin both the
-// page path a CA actually fetches (rewritten by next.config.mjs) and the
+// page path a CA actually fetches (rewritten by next.config.ts) and the
 // route it is rewritten onto, plus a control on each list showing the
 // exemption is not over-broad.
 describe('proxy exempts the ACME HTTP-01 challenge from authentication', () => {

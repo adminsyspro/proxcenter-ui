@@ -1,4 +1,4 @@
-// Largest request body the app reads. next.config.mjs buffers each body in
+// Largest request body the app reads. next.config.ts buffers each body in
 // memory up to this size before the proxy runs (proxyClientMaxBodySize), and
 // past it hands the route a truncated body without any error. The biggest
 // body a route needs is a configuration backup import (MAX_BACKUP_BYTES, with

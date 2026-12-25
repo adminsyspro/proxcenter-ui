@@ -21,6 +21,7 @@ const SID = 'S-1-5-21-2987437401-4163255809-3708955113'
 const FINGERPRINT = `sha256:${Array(32).fill('0a').join(':')}`
 const IDENTITY = { ok: true, computerName: 'VDI-1', machineSid: SID, certFingerprint: FINGERPRINT, rdpListening: true }
 const JOIN = { domain: 'corp.test', controller: 'dc1.corp.test', password: PASSWORD }
+const RENEW = { domain: 'corp.test', controller: 'dc1.corp.test' }
 const MEMBER = { ok: true, computerName: 'VDI-1', joined: true, domain: 'corp.test', channel: true }
 const READY = { ok: true, ready: true, edition: 'ServerStandardEval', build: 26100, domainJoined: false, bitlocker: false }
 
@@ -34,9 +35,9 @@ const CALLS: Record<string, [() => Promise<unknown>, () => Promise<unknown>]> = 
   readIdentity: [() => readIdentity(target, signal), () => readIdentity({ ...target, vmid: 28642 }, signal)],
   ensureAccount: [() => ensureAccount(target, ACCOUNT, signal), () => ensureAccount(target, { marker: 'other', names: ['bob'], fullName: 'Bob', password: 'another-secret', resetPassword: false, storedName: 'bob' }, signal)],
   startSysprep: [() => startSysprep(target, { adminPassword: PASSWORD }, signal), () => startSysprep(target, { adminPassword: 'another-secret' }, signal)],
-  readDomain: [() => readDomain(target, signal), () => readDomain({ ...target, vmid: 28642 }, signal)],
+  readDomain: [() => readDomain(target, 'dc1.corp.test', signal), () => readDomain({ ...target, vmid: 28642 }, null, signal)],
   joinDomain: [() => joinDomain(target, JOIN, signal), () => joinDomain(target, { domain: 'other.test', controller: 'dc9.other.test', password: 'another-secret' }, signal)],
-  renewMachinePassword: [() => renewMachinePassword(target, 'corp.test', signal), () => renewMachinePassword(target, 'other.test', signal)],
+  renewMachinePassword: [() => renewMachinePassword(target, RENEW, signal), () => renewMachinePassword(target, { domain: 'other.test', controller: null }, signal)],
   sysprepState: [() => sysprepState(target, signal), () => sysprepState({ ...target, vmid: 28642 }, signal)],
 }
 /** The functions that change something and answer `{ ok }`. */
@@ -112,7 +113,7 @@ describe('an agent that does not answer', () => {
     expect(await windowsState(target, signal)).toEqual({ status: 'pending' })
     expect(await readIdentity(target, signal)).toEqual({ status: 'pending' })
     expect(await sysprepState(target, signal)).toEqual({ status: 'pending' })
-    expect(await readDomain(target, signal)).toEqual({ status: 'pending' })
+    expect(await readDomain(target, 'dc1.corp.test', signal)).toEqual({ status: 'pending' })
     for (const a of ACTIONS) expect(await CALLS[a][0](), a).toEqual({ ok: false, detail: AGENT_SILENT })
   })
 
@@ -140,7 +141,7 @@ describe('what comes back', () => {
     expect(await windowsState(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
     expect(await readIdentity(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
     expect(await sysprepState(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
-    expect(await readDomain(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+    expect(await readDomain(target, 'dc1.corp.test', signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
   })
 
   it('is a failure when it was cut or the script exited badly', async () => {
@@ -251,22 +252,22 @@ describe('configureRdp', () => {
 describe('a desktop and its domain', () => {
   it('says whether it is a member, of which domain, and whether its secure channel is up', async () => {
     prints(MEMBER)
-    expect(await readDomain(target, signal)).toEqual({ status: 'ok', computerName: 'VDI-1', joined: true, domain: 'corp.test', channel: true })
+    expect(await readDomain(target, 'dc1.corp.test', signal)).toEqual({ status: 'ok', computerName: 'VDI-1', joined: true, domain: 'corp.test', channel: true })
     prints({ ...MEMBER, joined: false, domain: 'WORKGROUP', channel: false })
-    expect(await readDomain(target, signal)).toEqual({ status: 'ok', computerName: 'VDI-1', joined: false, domain: 'WORKGROUP', channel: false })
+    expect(await readDomain(target, 'dc1.corp.test', signal)).toEqual({ status: 'ok', computerName: 'VDI-1', joined: false, domain: 'WORKGROUP', channel: false })
   })
 
   it('never reads an odd answer as a desktop that has not joined: its password would be changed', async () => {
     for (const odd of [{ joined: null }, { joined: 'false' }, { domain: '' }, { domain: 7 }, { channel: null }, { computerName: '' }]) {
       prints({ ...MEMBER, ...odd })
-      expect(await readDomain(target, signal), JSON.stringify(odd)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+      expect(await readDomain(target, 'dc1.corp.test', signal), JSON.stringify(odd)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
     }
     expect(scripts.READ_DOMAIN_SCRIPT).toContain('if ($system.PartOfDomain -isnot [bool]) { throw')
   })
 
   it.each(['lock: busy 0x80131501', 'restart: restart_pending 0x80131501'])('is not judged while a join is at work or waits for its restart: %s', async detail => {
     prints({ ok: false, detail })
-    expect(await readDomain(target, signal)).toEqual({ status: 'pending' })
+    expect(await readDomain(target, 'dc1.corp.test', signal)).toEqual({ status: 'pending' })
     for (const a of ['joinDomain', 'renewMachinePassword'] as const) expect(await CALLS[a][0](), a).toEqual({ ok: false, detail: AGENT_SILENT })
   })
 
@@ -279,8 +280,8 @@ describe('a desktop and its domain', () => {
     ]) {
       prints({ ok: false, detail })
       expect(await joinDomain(target, JOIN, signal)).toEqual({ ok: false, detail: kept })
-      expect(await renewMachinePassword(target, 'corp.test', signal)).toEqual({ ok: false, detail: kept })
-      expect(await readDomain(target, signal)).toEqual({ status: 'pending', detail: kept })
+      expect(await renewMachinePassword(target, RENEW, signal)).toEqual({ ok: false, detail: kept })
+      expect(await readDomain(target, 'dc1.corp.test', signal)).toEqual({ status: 'pending', detail: kept })
     }
   })
 
@@ -288,7 +289,10 @@ describe('a desktop and its domain', () => {
     for (const odd of [{ domain: '' }, { domain: 'corp.test /x' }, { controller: 'corp\\dc1.corp.test' }, { password: '' }]) {
       expect(await joinDomain(target, { ...JOIN, ...odd }, signal), JSON.stringify(odd)).toEqual({ ok: false, detail: 'invalid_input' })
     }
-    for (const domain of ['', 'corp.test /shutdown']) expect(await renewMachinePassword(target, domain, signal), domain).toEqual({ ok: false, detail: 'invalid_input' })
+    for (const odd of [{ domain: '' }, { domain: 'corp.test /shutdown' }, { controller: '' }, { controller: 'dc1.corp.test /shutdown' }]) {
+      expect(await renewMachinePassword(target, { ...RENEW, ...odd }, signal), JSON.stringify(odd)).toEqual({ ok: false, detail: 'invalid_input' })
+    }
+    for (const controller of ['', 'dc1 -Repair']) expect(await readDomain(target, controller, signal)).toEqual({ status: 'pending', detail: 'invalid_input' })
     expect(m.exec).not.toHaveBeenCalled()
   })
 
@@ -321,7 +325,7 @@ describe('a desktop and its domain', () => {
       await call()
       const waits = [
         ...[...s.matchAll(/\bAsk (\d+) /g)].map(w => Number(w[1])),
-        ...[...s.matchAll(/WaitForExit\((\d+)\)/g)].map(w => Number(w[1]) / 1000),
+        ...[...s.matchAll(/\bNltest (\d+) /g)].map(w => Number(w[1])),
         Number(/AddSeconds\((\d+)\)/.exec(s)![1]),
       ]
       expect(waits.length).toBeGreaterThan(2)
@@ -332,9 +336,23 @@ describe('a desktop and its domain', () => {
     }
   })
 
-  it('changes the password of the machine with nltest, then looks at its secure channel', () => {
-    expect(renewing).toContain("'/sc_change_pwd:' + $in['domain']")
-    expect(renewing.indexOf('sc_change_pwd')).toBeLessThan(renewing.indexOf('Test-ComputerSecureChannel'))
+  it('puts the secure channel on the controller that has the computer, changes the password of the machine, then looks at the channel', async () => {
+    const at = (text: string) => { expect(renewing, text).toContain(text); return renewing.indexOf(text) }
+    expect(renewing).toContain('$nltest.WaitForExit($seconds * 1000)')
+    expect(at("if ($in['controller']) { Nltest 30 ('/sc_reset:' + $in['domain'] + '\\' + $in['controller']) }")).toBeLessThan(at("('/sc_change_pwd:' + $in['domain'])"))
+    expect(at('/sc_change_pwd:')).toBeLessThan(at('Test-ComputerSecureChannel -Server $args[0]'))
+    prints({ ok: true })
+    await renewMachinePassword(target, RENEW, signal)
+    await renewMachinePassword(target, { ...RENEW, controller: null }, signal)
+    expect(m.exec.mock.calls.map(c => JSON.parse(c[2]))).toEqual([RENEW, { ...RENEW, controller: '' }])
+  })
+
+  it('looks at the secure channel with that controller too, or with the one Windows has', async () => {
+    expect(reading).toContain('if ($args[0]) { Test-ComputerSecureChannel -Server $args[0] } else { Test-ComputerSecureChannel }')
+    prints(MEMBER)
+    await readDomain(target, 'dc1.corp.test', signal)
+    await readDomain(target, null, signal)
+    expect(m.exec.mock.calls.map(c => JSON.parse(c[2]))).toEqual([{ controller: 'dc1.corp.test' }, { controller: '' }])
   })
 })
 

@@ -173,17 +173,21 @@ export async function readIdentity(target: AgentTarget, signal: AbortSignal): Pr
 const CODE = /^[a-z_]{1,30}: \w{1,60} 0x[0-9a-f]{8}$/
 const codeOnly = (detail: string) => (CODE.test(detail) || [AGENT_SILENT, "agent_refused", "unreadable_answer"].includes(detail) ? detail : "script_failed")
 
-/** Pending, without a detail, also while a join is at work or waits for its restart. */
-export async function readDomain(target: AgentTarget, signal: AbortSignal): Promise<WindowsDomain> {
-  const r = await run(target, READ_DOMAIN_COMMAND, signal, READ_TIMEOUT_MS)
+const isDnsName = (name: string) => dnsName().safeParse(name).success
+
+/**
+ * Pending, without a detail, also while a join is at work or waits for its restart.
+ * The secure channel is looked at with `controller`, or with the one Windows has.
+ */
+export async function readDomain(target: AgentTarget, controller: string | null, signal: AbortSignal): Promise<WindowsDomain> {
+  if (controller !== null && !isDnsName(controller)) return { status: "pending", detail: "invalid_input" }
+  const r = await run(target, READ_DOMAIN_COMMAND, signal, READ_TIMEOUT_MS, { controller: controller ?? "" })
   if (r.kind === "failed") return UNFINISHED.test(r.detail) ? { status: "pending" } : { status: "pending", detail: codeOnly(r.detail) }
   if (r.kind !== "answer") return pending(r)
   const { computerName, joined, domain, channel } = r.value
   if (typeof computerName !== "string" || !computerName || typeof joined !== "boolean" || typeof domain !== "string" || !domain || typeof channel !== "boolean") return { status: "pending", detail: "unreadable_answer" }
   return { status: "ok", computerName, joined, domain, channel }
 }
-
-const isDnsName = (name: string) => dnsName().safeParse(name).success
 
 /**
  * Joins `domain` at `controller`, which holds the computer under its name with this
@@ -197,10 +201,14 @@ export async function joinDomain(target: AgentTarget, input: { domain: string; c
   return r.ok === false ? failed(codeOnly(r.detail)) : { ok: true }
 }
 
-/** Has the machine change its password in `domain`, then checks that they still know each other. */
-export async function renewMachinePassword(target: AgentTarget, domain: string, signal: AbortSignal): Promise<Done> {
-  if (!isDnsName(domain)) return failed("invalid_input")
-  const r = await act(target, RENEW_MACHINE_PASSWORD_COMMAND, { domain }, undefined, signal)
+/**
+ * Has the machine change its password in `domain`, then checks that they still
+ * know each other: at `controller`, or at the one Windows picks. Can be done twice.
+ */
+export async function renewMachinePassword(target: AgentTarget, input: { domain: string; controller: string | null }, signal: AbortSignal): Promise<Done> {
+  const { domain, controller } = input
+  if (!isDnsName(domain) || (controller !== null && !isDnsName(controller))) return failed("invalid_input")
+  const r = await act(target, RENEW_MACHINE_PASSWORD_COMMAND, { domain, controller: controller ?? "" }, undefined, signal)
   return r.ok === false ? failed(codeOnly(r.detail)) : { ok: true }
 }
 

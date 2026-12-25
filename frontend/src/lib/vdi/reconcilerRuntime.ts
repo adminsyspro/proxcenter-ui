@@ -282,9 +282,9 @@ export function defaultVdiDeps(holder: string): VdiReconcilerDeps {
     windowsState: (pool, desktop) => askGuest(pool, desktop, windowsState),
     // Without a domain, users have the account of windowsAccount.ts.
     configureRdp: (pool, desktop) => askGuest(pool, desktop, (target, signal) => configureRdp(target, { computerName: desktop.name, managedAccount: pool.domainId === null }, signal)),
-    readDomain: (pool, desktop) => askGuest(pool, desktop, readDomain),
+    readDomain: (pool, desktop, controller) => askGuest(pool, desktop, (target, signal) => readDomain(target, controller, signal)),
     joinDomain: (pool, desktop, input) => askGuest(pool, desktop, (target, signal) => joinDomain(target, input, signal)),
-    renewMachinePassword: (pool, desktop, domain) => askGuest(pool, desktop, (target, signal) => renewMachinePassword(target, domain, signal)),
+    renewMachinePassword: (pool, desktop, input) => askGuest(pool, desktop, (target, signal) => renewMachinePassword(target, input, signal)),
     readIdentity: (pool, desktop) => askGuest(pool, desktop, readIdentity),
     desktopAddress: (pool, desktop) => askGuest(pool, desktop, ({ conn, node, vmid }, signal) => desktopAddress(conn, node, vmid, { tenantId: pool.tenantId, networks: pool.desktopNetworks }, signal)),
     builds: {

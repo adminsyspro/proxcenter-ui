@@ -490,6 +490,12 @@ if (Test-Path -LiteralPath ('HKLM:\' + $joinRun)) { throw 'restart_pending' }
 `
 
 /**
+ * Its `$args`: the controller to ask, or nothing for the one Windows has. Only one
+ * that has the computer can answer for it, and Windows may pick another.
+ */
+const CHANNEL = "'if ($args[0]) { Test-ComputerSecureChannel -Server $args[0] } else { Test-ComputerSecureChannel }' @($in['controller'])"
+
+/**
  * Whether Windows is a member of a domain, and whether the domain knows it: its
  * secure channel. An answer without a clear yes or no is an error: the password of
  * a desktop that has joined would be changed.
@@ -498,14 +504,14 @@ export const READ_DOMAIN_SCRIPT = script(String.raw`${ASK}${RESTARTED}$step = 'd
 $system = @(Ask 8 'Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 5')[0]
 if ($system.PartOfDomain -isnot [bool]) { throw 'unknown' }
 $channel = $false
-if ($system.PartOfDomain) { try { $channel = [bool]@(Ask 15 'Test-ComputerSecureChannel')[0] } catch {} }
+if ($system.PartOfDomain) { try { $channel = [bool]@(Ask 15 ${CHANNEL})[0] } catch {} }
 Answer @{
   ok = $true
   computerName = [Environment]::MachineName
   joined = $system.PartOfDomain
   domain = [string]$system.Domain
   channel = $channel
-}`, { locked: true })
+}`, { input: true, locked: true })
 
 /**
  * Joins with the password of the computer alone, which the directory holds
@@ -539,23 +545,30 @@ Answer @{ ok = $true }`, { input: true, locked: true })
 
 /**
  * The password a desktop joined with stays valid in the directory until its machine
- * changes it. nltest names the status in numbers, whatever the language.
+ * changes it. Windows does so at the controller its secure channel is with, and
+ * nltest takes no other for that: the channel is put first on the one that has the
+ * computer. nltest names the status in numbers, whatever the language.
  */
-export const RENEW_MACHINE_PASSWORD_SCRIPT = script(String.raw`${ASK}${RESTARTED}$step = 'renew'
-$nltest = New-Object Diagnostics.Process
-$nltest.StartInfo.FileName = $windows + '\System32\nltest.exe'
-$nltest.StartInfo.Arguments = '/sc_change_pwd:' + $in['domain']
-$nltest.StartInfo.UseShellExecute = $false
-$nltest.StartInfo.CreateNoWindow = $true
-$nltest.StartInfo.RedirectStandardOutput = $true
-$nltest.StartInfo.RedirectStandardError = $true
-$null = $nltest.Start()
-if (-not $nltest.WaitForExit(40000)) { $nltest.Kill(); throw (New-Object TimeoutException) }
-$said = $nltest.StandardOutput.ReadToEnd() + $nltest.StandardError.ReadToEnd()
-if ($said -match '= ([1-9]\d{0,9}) 0x') { throw ('win32_' + $Matches[1]) }
-if ($nltest.ExitCode -ne 0) { throw ('exit_{0:x}' -f $nltest.ExitCode) }
+export const RENEW_MACHINE_PASSWORD_SCRIPT = script(String.raw`${ASK}${RESTARTED}function Nltest($seconds, $argument) {
+  $nltest = New-Object Diagnostics.Process
+  $nltest.StartInfo.FileName = $windows + '\System32\nltest.exe'
+  $nltest.StartInfo.Arguments = $argument
+  $nltest.StartInfo.UseShellExecute = $false
+  $nltest.StartInfo.CreateNoWindow = $true
+  $nltest.StartInfo.RedirectStandardOutput = $true
+  $nltest.StartInfo.RedirectStandardError = $true
+  $null = $nltest.Start()
+  if (-not $nltest.WaitForExit($seconds * 1000)) { $nltest.Kill(); throw (New-Object TimeoutException) }
+  $said = $nltest.StandardOutput.ReadToEnd() + $nltest.StandardError.ReadToEnd()
+  if ($said -match '= ([1-9]\d{0,9}) 0x') { throw ('win32_' + $Matches[1]) }
+  if ($nltest.ExitCode -ne 0) { throw ('exit_{0:x}' -f $nltest.ExitCode) }
+}
+$step = 'reset'
+if ($in['controller']) { Nltest 30 ('/sc_reset:' + $in['domain'] + '\' + $in['controller']) }
+$step = 'renew'
+Nltest 35 ('/sc_change_pwd:' + $in['domain'])
 $step = 'channel'
-if (-not @(Ask 20 'Test-ComputerSecureChannel')[0]) { throw 'channel_down' }
+if (-not @(Ask 20 ${CHANNEL})[0]) { throw 'channel_down' }
 Answer @{ ok = $true }`, { input: true, locked: true })
 
 /**

@@ -15,7 +15,8 @@
  *
  * A desktop of a pool that offers RDP is not ready once cloned: it is booted and
  * configured first, one step per pass (rdpSteps.ts). In a pool with a domain it
- * joins it then, and its computer leaves the directory after its VM (domainJoin.ts).
+ * joins it then, and its computer leaves the directory after its VM, beside the
+ * queue of the writes to Proxmox (domainJoin.ts).
  * The Windows templates being built from a VM advance the same way (templateBuild.ts).
  *
  * Safety against the inventory cache: a failed /cluster/resources reads as a
@@ -35,7 +36,7 @@ import type { AuditLogEntry } from "@/lib/audit"
 import { prisma } from "@/lib/db/prisma"
 
 import type { AddressResult } from "./desktopAddress"
-import { leaveDomain, type DomainMemory } from "./domainJoin"
+import { inDirectory, leaveDomain, startLeaving, WAITS_FOR_DIRECTORY, type DomainMemory, type GoneVm, type Leaving } from "./domainJoin"
 import { isRetryablePveError, runCapped } from "./pveQueue"
 import { bootStep, freeOrBoot, isPrepError, offersRdp, prepBlock, readPrepSteps, schedulePrepSteps, WINDOWS_NAME, type PrepMemory } from "./rdpSteps"
 import { cachedNode, holdLease, isOurs, LeaseLost, message, safeAudit, schedule, takePlace, turnOf, type Guests, type Job, type Pass, type PoolRow } from "./reconcilerPass"
@@ -79,12 +80,14 @@ export interface ReconcilerMemory {
   prep: Map<string, PrepMemory>
   builds: Map<string, BuildMemory>
   domains: Map<string, DomainMemory>
+  /** The desktops being deleted whose VM is gone, and whose computer is still to remove. */
+  gone: Map<string, GoneVm>
   /** When a job of a pool on a node, and about a desktop, a build or the clones of a pool, was last started. */
   served: Map<string, number>
 }
 
 export function newReconcilerMemory(): ReconcilerMemory {
-  return { missing: new Map(), backoff: new Map(), prep: new Map(), builds: new Map(), domains: new Map(), served: new Map() }
+  return { missing: new Map(), backoff: new Map(), prep: new Map(), builds: new Map(), domains: new Map(), gone: new Map(), served: new Map() }
 }
 
 const sharedMemory = newReconcilerMemory()
@@ -119,19 +122,20 @@ export interface VdiReconcilerDeps {
   /** Names the computer as the desktop. */
   configureRdp: (pool: VdiPool, desktop: DesktopVm) => ReturnType<typeof configureRdp>
   readIdentity: (pool: VdiPool, desktop: DesktopVm) => Promise<WindowsIdentity>
-  /** The domain it is a member of. */
-  readDomain: (pool: VdiPool, desktop: DesktopVm) => Promise<WindowsDomain>
+  /** The domain it is a member of, and its secure channel with `controller`, or with the one Windows has. */
+  readDomain: (pool: VdiPool, desktop: DesktopVm, controller: string | null) => Promise<WindowsDomain>
   /** With the one-time password of its computer, at the controller that has it; Windows restarts. */
   joinDomain: (pool: VdiPool, desktop: DesktopVm, input: { domain: string; controller: string; password: string }) => ReturnType<typeof joinDomain>
-  /** Ends that one-time password. */
-  renewMachinePassword: (pool: VdiPool, desktop: DesktopVm, domain: string) => ReturnType<typeof renewMachinePassword>
+  /** Ends that one-time password, at `controller` or at the one Windows picks. */
+  renewMachinePassword: (pool: VdiPool, desktop: DesktopVm, input: { domain: string; controller: string | null }) => ReturnType<typeof renewMachinePassword>
   /** One look at the address of the desktop, inside the networks of the pool. */
   desktopAddress: (pool: VdiPool, desktop: DesktopVm) => Promise<AddressResult>
   /** What only a template build asks for, but for `provisioning`. */
   builds: TemplateBuildDeps
   audit: (entry: AuditLogEntry) => Promise<unknown>
   now: () => Date
-  queue?: { retries: number; backoffMs: number[] }
+  /** `leavingMs`: until when a pass waits for the directories, from its start. */
+  queue?: { retries: number; backoffMs: number[]; leavingMs?: number }
   memory?: ReconcilerMemory
 }
 
@@ -139,6 +143,8 @@ export type VdiPassReport = { leader: boolean; licensed: boolean; cloned: number
 
 /** For how long after its first job a pass starts others. */
 const START_BUDGET_MS = 60_000
+/** From the start of a pass, half of VDI_RECONCILER_TICK_MS: waiting for a directory never puts off the next one. */
+const LEAVING_WAIT_MS = 15_000
 /** Older than this, a turn is as good as none. */
 const SERVED_KEPT_MS = 60 * 60_000
 const LIVE_STATES = new Set(["provisioning", "ready", "assigned", "in_use"])
@@ -228,8 +234,29 @@ async function judgeLive(pass: Pass, d: VdiDesktop, guests: Guests) {
   d.state = "error"
 }
 
-function scheduleDestroys(pass: Pass, pool: PoolRow, guests: Guests) {
-  for (const d of pool.desktops.filter(x => x.state === "deleting")) {
+/** The last thing done for a desktop: its VM is gone, and its computer. */
+async function forget(pass: Pass, pool: VdiPool, d: VdiDesktop, { node, vmGone }: Omit<GoneVm, "triedAt">) {
+  await prisma.vdiDesktop.deleteMany({ where: { id: d.id } })
+  pass.memory.gone.delete(d.id)
+  pass.report.destroyed++
+  await safeAudit(pass, {
+    action: "vdi.desktop.delete", category: "vdi", resourceType: "vdi_desktop", resourceId: d.id, resourceName: d.name,
+    tenantId: pool.tenantId, details: { poolId: pool.id, vmid: d.vmid, node, vmGone },
+  })
+}
+
+/**
+ * Schedules the VMs to destroy, and returns the desktops that only wait for their
+ * directory: they take no place in the queue of the VMs. Their row says it, also to
+ * a ProxCenter that has just started. One whose VM is seen again is destroyed again.
+ * `leaving` gets those whose VM is found to be gone by these jobs.
+ */
+function scheduleDestroys(pass: Pass, pool: PoolRow, guests: Guests, leaving: Leaving[]): Leaving[] {
+  const deleting = pool.desktops.filter(d => d.state === "deleting")
+  const waits = (d: VdiDesktop) => !isOurs(d, guests) && (pass.memory.gone.has(d.id) || WAITS_FOR_DIRECTORY.includes(d.error ?? ""))
+  // Those that have a VM first: the others may only need a look.
+  const left = deleting.filter(d => !waits(d)).sort((a, b) => Number(isOurs(b, guests)) - Number(isOurs(a, guests)))
+  for (const d of left) {
     let guest: { node: string } | null = null
     schedule(pass, {
       pool,
@@ -244,13 +271,10 @@ function scheduleDestroys(pass: Pass, pool: PoolRow, guests: Guests) {
       },
       done: async r => {
         if (r.status === "fulfilled") {
-          if (!(await leaveDomain(pass, pool, d))) return
-          await prisma.vdiDesktop.deleteMany({ where: { id: d.id } })
-          pass.report.destroyed++
-          await safeAudit(pass, {
-            action: "vdi.desktop.delete", category: "vdi", resourceType: "vdi_desktop", resourceId: d.id, resourceName: d.name,
-            tenantId: pool.tenantId, details: { poolId: pool.id, vmid: d.vmid, node: guest?.node ?? d.node, vmGone: !guest },
-          })
+          const gone = { node: guest?.node ?? d.node, vmGone: !guest }
+          if (!inDirectory(pool, d) && (await leaveDomain(pass, pool, d))) return forget(pass, pool, d, gone)
+          pass.memory.gone.set(d.id, { ...gone, triedAt: 0 })
+          leaving.push({ pool, d })
         } else if (!(r.reason instanceof LeaseLost)) {
           pass.report.failed++
           console.error(`[vdi-reconciler] destroy of desktop ${d.id} failed:`, message(r.reason))
@@ -259,6 +283,7 @@ function scheduleDestroys(pass: Pass, pool: PoolRow, guests: Guests) {
       },
     })
   }
+  return deleting.filter(waits).map(d => ({ pool, d }))
 }
 
 /** May the pass provision `pool`? Records why not. */
@@ -476,11 +501,15 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
   ])
 
   for (const [id, at] of pass.memory.served) if (pass.now.getTime() - at > SERVED_KEPT_MS) pass.memory.served.delete(id)
+  const deleting = new Set(pools.flatMap(p => p.desktops.filter(d => d.state === "deleting").map(d => d.id)))
+  for (const id of pass.memory.gone.keys()) if (!deleting.has(id)) pass.memory.gone.delete(id)
+  const waiting: Leaving[] = []
+  const justGone: Leaving[] = []
   for (const pool of pools) {
     const guests = guestsOf(pool)
     // Destroying is safe on any real map: only a VM that Proxmox says still
     // carries the desktop's name is destroyed, anything else just loses its row.
-    if (guests && guests.size > 0) scheduleDestroys(pass, pool, guests)
+    if (guests && guests.size > 0) waiting.push(...scheduleDestroys(pass, pool, guests, justGone))
     await schedulePrepSteps(pass, pool, guests)
     // A template or a network unfit for RDP would fill the pool with desktops in error.
     const blocked = prepBlock(pass, pool)
@@ -492,9 +521,19 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
     if (provisionable(pass, pool, guests)) scheduleClones(pass, pool)
   }
 
-  await runJobs(pass)
-  // The desktops whose last start just failed are stopped in the same pass.
-  await runJobs(pass)
+  // Beside the jobs, which never wait for a directory.
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const waited = new Promise<void>(resolve => { timer = setTimeout(resolve, pass.now.getTime() + (deps.queue?.leavingMs ?? LEAVING_WAIT_MS) - deps.now().getTime()) })
+  const removals = startLeaving(pass, waiting, forget)
+  try {
+    await runJobs(pass)
+    removals.push(...startLeaving(pass, justGone, forget))
+    // The desktops whose last start just failed are stopped in the same pass.
+    await runJobs(pass)
+    await Promise.race([Promise.all(removals), waited])
+  } finally {
+    clearTimeout(timer)
+  }
   await settlePools(pass, pools)
   return report
 }

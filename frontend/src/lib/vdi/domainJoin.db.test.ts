@@ -49,16 +49,19 @@ beforeEach(async () => {
   await prismaTest.vdiDomain.create({ data: { id: 'dom1', name: 'Corp', netbiosName: 'CORP', ...testDomain(caPem, { controllers: ['dc1.corp.test', 'dc2.corp.test'] }) } })
 })
 
-/** The Windows of a desktop: `secret` is the password of the machine, which its domain has to know too. */
-type Machine = { name: string; cert: string; domain: string | null; secret: string }
+/** The Windows of a desktop: `secret` is the password of the machine, which its domain has to know too. `controller`: the one Windows picks by itself. */
+type Machine = { name: string; cert: string; domain: string | null; secret: string; controller: string }
 
 function lab(over: Partial<Deps> = {}) {
   const clock = { t: NOW }
   const guests = new Map<number, { node: string; status: string; template: boolean; name?: string }>([[28600, { node: 'pve1', status: 'stopped', template: true, name: 'tpl' }]])
   const machines = new Map<number, Machine>()
-  const inside = (vmid: number) => machines.get(vmid) ?? machines.set(vmid, { name: `WIN-${vmid}`, cert: '', domain: null, secret: '' }).get(vmid)!
+  const inside = (vmid: number) => machines.get(vmid) ?? machines.set(vmid, { name: `WIN-${vmid}`, cert: '', domain: null, secret: '', controller: 'dc2.corp.test' }).get(vmid)!
   const power = (vmid: number, status: string) => { const g = guests.get(vmid); if (g) g.status = status }
   const inDirectory = (name: string) => ad.passwordOf(ad.byName(name))
+  /** The controllers that have the computers: replication takes its time. */
+  const having = new Set(['dc1.corp.test', 'dc2.corp.test'])
+  const knows = (controller: string, d: { vmid: number; name: string }) => having.has(controller) && inDirectory(d.name) === `"${inside(d.vmid).secret}"`
   const joins: { vmid: number; domain: string; controller: string; password: string }[] = []
   const deps: Deps = {
     licensed: async () => true,
@@ -75,9 +78,9 @@ function lab(over: Partial<Deps> = {}) {
     windowsState: vi.fn(async () => ({ status: 'ready' as const, edition: 'ServerStandard', build: 26100, domainJoined: false, bitlocker: false })),
     configureRdp: vi.fn(async (_p, d) => { Object.assign(inside(d.vmid), { name: d.name.toUpperCase(), cert: `sha256:${d.vmid}` }); return { ok: true as const } }),
     readIdentity: vi.fn(async (_p, d) => ({ status: 'ok' as const, computerName: inside(d.vmid).name, machineSid: `S-1-5-21-1-1-${d.vmid}`, certFingerprint: inside(d.vmid).cert, rdpListening: true })),
-    readDomain: vi.fn(async (_p, d) => {
+    readDomain: vi.fn(async (_p, d, controller) => {
       const w = inside(d.vmid)
-      return { status: 'ok' as const, computerName: w.name, joined: w.domain !== null, domain: w.domain ?? 'WORKGROUP', channel: w.domain !== null && inDirectory(d.name) === `"${w.secret}"` }
+      return { status: 'ok' as const, computerName: w.name, joined: w.domain !== null, domain: w.domain ?? 'WORKGROUP', channel: w.domain !== null && knows(controller ?? w.controller, d) }
     }),
     joinDomain: vi.fn(async (_p, d, input) => {
       joins.push({ vmid: d.vmid, ...input })
@@ -85,7 +88,8 @@ function lab(over: Partial<Deps> = {}) {
       Object.assign(inside(d.vmid), { domain: input.domain, secret: input.password })
       return { ok: true as const }
     }),
-    renewMachinePassword: vi.fn(async (_p, d) => {
+    renewMachinePassword: vi.fn(async (_p, d, { controller }) => {
+      if (!knows(controller ?? inside(d.vmid).controller, d)) return { ok: false as const, detail: 'reset: win32_5 0x80131501' }
       const secret = `machine-${randomUUID()}`
       ad.byName(d.name)!.attrs.unicodepwd = [Buffer.from(`"${secret}"`, 'utf16le')]
       inside(d.vmid).secret = secret
@@ -102,7 +106,7 @@ function lab(over: Partial<Deps> = {}) {
   labs.push({ deps, joins })
   const passAt = async (ms: number) => { clock.t = at(ms); return runVdiPass(deps) }
   return {
-    deps, guests, inside, joins, clock, passAt,
+    deps, guests, inside, joins, clock, passAt, having,
     /** One pass a minute, from now to `ms`. */
     upTo: async (ms: number) => { for (let t = clock.t.getTime() - NOW.getTime() + MIN; t < ms; t += MIN) await passAt(t); return passAt(ms) },
     /** ProxCenter stops, and another one starts. */
@@ -444,22 +448,77 @@ describe('joining', () => {
 describe('after the join', () => {
   const joined = async (l: Lab) => { await inStep(l, 1, 'join'); await l.passAt(MIN); expect((await row())?.prepStep).toBe('verify') }
 
+  const renewal = (detail: string) => (l: Lab) => { l.deps.renewMachinePassword = vi.fn(async () => ({ ok: false as const, detail })) }
+  // A member whose channel is not up yet may only wait for a replication, or for its controller.
   it.each([
-    ['its secure channel is down', (l: Lab) => { l.inside(28601).secret = 'another' }, 'channel_down'],
-    ['it is no member after its restart', (l: Lab) => { l.inside(28601).domain = null }, 'not_joined'],
-    ['its password cannot be changed', (l: Lab) => { l.deps.renewMachinePassword = vi.fn(async () => ({ ok: false as const, detail: 'renew: win32_1311 0x80131501' })) }, 'renew: win32_1311 0x80131501'],
-  ] as const)('is not believed while %s, 5 minutes at most', async (_what, change, detail) => {
+    ['it is no member after its restart', 5, (l: Lab) => { l.inside(28601).domain = null }, 'not_joined'],
+    ['its secure channel is down', 30, (l: Lab) => { l.inside(28601).secret = 'another' }, 'reset: win32_5 0x80131501'],
+    ['its controller cannot be reached', 30, renewal('reset: win32_1311 0x80131501'), 'reset: win32_1311 0x80131501'],
+    ['its password cannot be changed', 30, renewal('renew: win32_1311 0x80131501'), 'renew: win32_1311 0x80131501'],
+    ['its channel is down after that', 30, renewal('channel: channel_down 0x80131501'), 'channel: channel_down 0x80131501'],
+  ] as const)('is not believed while %s, %i minutes at most', async (_what, minutes, change, detail) => {
     await pool()
     const l = lab()
     await joined(l)
     change(l)
-    await l.upTo(6 * MIN - 1)
+    const end = (minutes + 1) * MIN
+    await l.upTo(end - 1)
     expect(await row()).toMatchObject({ state: 'provisioning', prepStep: 'verify', adJoinedAt: null, rdpCertFingerprint: null })
     expect(l.deps.readIdentity).toHaveBeenCalledTimes(0)
-    await l.passAt(6 * MIN)
+    await l.passAt(end)
     expect(await row()).toMatchObject({ state: 'error', error: 'rdp_domain_join_failed', adJoinedAt: null })
     expect(audits(l, 'vdi.desktop.provision')[0].details).toMatchObject({ step: 'verify', detail })
     expect(audits(l, JOINED)).toEqual([])
+  })
+
+  it('is not in error for one look without an answer in those 30 minutes', async () => {
+    await pool()
+    const l = lab()
+    await joined(l)
+    l.having.delete('dc1.corp.test')
+    await l.upTo(20 * MIN)
+    const { readDomain } = l.deps
+    l.deps.readDomain = vi.fn(async () => { throw new Error('Proxmox is away') })
+    await l.passAt(21 * MIN)
+    expect(await row()).toMatchObject({ state: 'provisioning', prepStep: 'verify' })
+    l.deps.readDomain = readDomain
+    l.having.add('dc1.corp.test')
+    await l.passAt(22 * MIN)
+    expect((await row())?.adJoinedAt).toEqual(at(22 * MIN))
+  })
+
+  it('speaks to the controller that has the computer, not to the one Windows picks', async () => {
+    await pool()
+    const l = lab()
+    l.having.delete('dc2.corp.test')
+    await joined(l)
+    await l.upTo(4 * MIN)
+    expect(await row()).toMatchObject({ state: 'ready', adController: 'dc1.corp.test', adJoinedAt: at(2 * MIN) })
+    expect(l.deps.renewMachinePassword).toHaveBeenCalledWith(expect.anything(), expect.anything(), { domain: 'corp.test', controller: 'dc1.corp.test' })
+    expect(l.deps.readDomain).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), 'dc1.corp.test')
+  })
+
+  it('lets Windows choose when the domain no longer has that controller', async () => {
+    await pool()
+    const l = lab()
+    await joined(l)
+    await prismaTest.vdiDomain.update({ where: { id: 'dom1' }, data: { controllers: ['dc2.corp.test'] } })
+    l.having.delete('dc1.corp.test')
+    await l.upTo(3 * MIN)
+    expect(await row()).toMatchObject({ prepStep: 'stop', adJoinedAt: at(2 * MIN) })
+    expect(l.deps.renewMachinePassword).toHaveBeenCalledWith(expect.anything(), expect.anything(), { domain: 'corp.test', controller: null })
+  })
+
+  it('changes its password again when it had joined before, and joins once more', async () => {
+    await pool()
+    const l = lab()
+    ad.computer('VDI-1', { description: computerMarker('d1') })
+    await inStep(l, 1, 'join', { adJoinedAt: at(-60 * MIN), adController: 'dc1.corp.test' })
+    await l.passAt(MIN)
+    expect(await row()).toMatchObject({ prepStep: 'verify', adJoinedAt: null })
+    await l.passAt(2 * MIN)
+    expect((await row())?.adJoinedAt).toEqual(at(2 * MIN))
+    expect(l.deps.renewMachinePassword).toHaveBeenCalledTimes(1)
   })
 
   it('still wants its secure channel up when its certificate is read', async () => {
@@ -599,6 +658,166 @@ describe('a desktop that is deleted', () => {
     await leaving(l, 1, { adController: 'retired.corp.test' })
     await l.passAt(MIN)
     expect(names()).toEqual([])
+    expect(audits(l, LEFT)).toEqual([expect.objectContaining({ details: expect.objectContaining({ result: 'deleted' }) })])
+  })
+
+  it('names the computer another controller does not have: it may only not have it yet', async () => {
+    await pool()
+    const l = lab()
+    const { guid } = await leaving(l, 1, { adController: 'retired.corp.test' })
+    ad.entries = ad.entries.filter(e => !e.attrs.samaccountname)
+    await l.passAt(MIN)
+    expect(await row()).toBeNull()
+    expect(audits(l, LEFT)).toEqual([expect.objectContaining({ status: 'warning', errorMessage: 'ad_gone_elsewhere', details: expect.objectContaining({ objectGuid: guid, result: 'gone' }) })])
+  })
+
+  it.each([
+    ['mute before the sign-in', 'hello'],
+    ['mute once it has the password', 'bind'],
+  ])('asks another controller when the one it spoke to is %s, an hour after its join and not before', async (_what, muted) => {
+    await pool()
+    const l = lab()
+    await leaving(l, 1, { adJoinedAt: at(-60 * MIN + 2 * MIN) })
+    await leaving(l, 2, { adJoinedAt: null })
+    ad.fault = (op, _dn, dc) => (dc === 'dc1.corp.test' && op === muted ? 'mute' : undefined)
+    await l.passAt(MIN)
+    expect((await row())?.error).toBe('ad_unreachable')
+    expect(ad.connections).not.toContain('dc2.corp.test')
+    await l.passAt(2 * MIN)
+    expect(await row()).toBeNull()
+    expect(names()).toEqual(['VDI-2$'])
+    await l.upTo(5 * MIN)
+    expect((await row('d2'))?.error).toBe('ad_unreachable')
+  })
+
+  /** More desktops than a node takes jobs in a pass, their VMs gone, their directory away. */
+  async function stuck(l: Lab) {
+    for (let n = 1; n <= 25; n++) await leaving(l, n)
+    silentDirectory()
+    await l.upTo(3 * MIN)
+    expect((await prismaTest.vdiDesktop.findMany()).map(d => d.error)).toEqual(Array(25).fill('ad_unreachable'))
+    expect(l.deps.destroyDesktop).toHaveBeenCalledTimes(25)
+  }
+
+  it.each([['the same', false], ['a new', true]])('never takes the place of a VM to destroy or to make, for %s ProxCenter', async (_what, restart) => {
+    await pool()
+    const l = lab({ nextVmid: async () => 28700, cloneDesktop: vi.fn(async () => {}) })
+    await stuck(l)
+    if (restart) l.restart()
+    await leaving(l, 60)
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { minSize: 1 } })
+    vi.mocked(l.deps.guestOnPve).mockClear()
+    await l.passAt(4 * MIN)
+    expect(l.guests.has(28660)).toBe(false)
+    expect(l.deps.cloneDesktop).toHaveBeenCalledTimes(1)
+    // Proxmox said that the other VMs are gone: it is not asked again.
+    expect(l.deps.guestOnPve).toHaveBeenCalledTimes(1)
+
+    ad.fault = () => undefined
+    await l.passAt(5 * MIN)
+    expect(await prismaTest.vdiDesktop.count({ where: { state: 'deleting' } })).toBe(0)
+    expect(names()).toEqual([])
+    expect(audits(l, 'vdi.desktop.delete')).toHaveLength(26)
+  }, 30_000)
+
+  it('has its VM destroyed before those that may have none are looked for', async () => {
+    await pool()
+    const l = lab()
+    for (let n = 1; n <= 25; n++) { await leaving(l, n); l.guests.delete(28600 + n) }
+    await leaving(l, 60)
+    await l.passAt(MIN)
+    expect(l.guests.has(28660)).toBe(false)
+  })
+
+  it('comes after those whose directory was asked longer ago', async () => {
+    await pool()
+    const l = lab()
+    for (const [n, triedAt] of [[1, 30], [2, 10], [3, 20]] as const) {
+      await leaving(l, n, { error: 'ad_refused' })
+      l.guests.delete(28600 + n)
+      l.deps.memory!.gone.set(`d${n}`, { node: 'pve1', vmGone: false, triedAt })
+    }
+    await l.passAt(MIN)
+    expect(audits(l, LEFT).map(a => a.resourceId)).toEqual(['d2', 'd3', 'd1'])
+  })
+
+  it('has its VM destroyed again when it is back, from a backup or under a cache that was late', async () => {
+    await pool()
+    const l = lab()
+    await leaving(l)
+    silentDirectory()
+    await l.passAt(MIN)
+    l.guests.set(28601, { node: 'pve1', status: 'stopped', template: false, name: 'vdi-1' })
+    await l.passAt(2 * MIN)
+    expect(l.guests.has(28601)).toBe(false)
+    expect(l.deps.destroyDesktop).toHaveBeenCalledTimes(2)
+  })
+
+  describe('with a directory that takes its time', () => {
+    beforeEach(() => ad.hook({ connectTimeout: 1_500, timeout: 1_500 }))
+    afterEach(() => ad.hook({ connectTimeout: 400, timeout: 400 }))
+    const since = (t: number) => Date.now() - t
+
+    it('is asked beside the jobs, which do not wait for its answer', async () => {
+      await pool()
+      const l = lab()
+      await leaving(l, 1, { error: 'ad_unreachable' })
+      l.guests.delete(28601)
+      await leaving(l, 2)
+      ad.fault = () => 'mute'
+      const started = Date.now()
+      let destroyed = Infinity
+      const destroy = l.deps.destroyDesktop
+      l.deps.destroyDesktop = vi.fn(async (p, d) => { await destroy(p, d); destroyed = since(started) })
+      await l.passAt(MIN)
+      expect(destroyed).toBeLessThan(1_000)
+      // The pass itself did wait: it had the time.
+      expect(since(started)).toBeGreaterThan(1_400)
+    })
+
+    it('is not waited for by a pass that was long already: the next one would come late', async () => {
+      await pool()
+      const l = lab()
+      const { readGuests } = l.deps
+      l.deps.readGuests = async id => { l.clock.t = new Date(l.clock.t.getTime() + 20_000); return readGuests(id) }
+      await leaving(l)
+      ad.fault = () => 'mute'
+      const started = Date.now()
+      await l.passAt(MIN)
+      expect(since(started)).toBeLessThan(1_200)
+      await vi.waitFor(async () => expect((await row())?.error).toBe('ad_unreachable'), { timeout: 4_000 })
+    })
+
+    it('makes no VM wait, nor the pass more than its bound, and asks once at a time', async () => {
+      await pool()
+      const l = lab({ queue: { retries: 0, backoffMs: [0], leavingMs: 100 } })
+      await leaving(l)
+      ad.fault = () => 'mute'
+      let started = Date.now()
+      await l.passAt(MIN)
+      expect(since(started)).toBeLessThan(1_200)
+      const underWay = l.deps.memory!.domains.get('dom1')?.leaving
+      expect(underWay).toBeInstanceOf(Promise)
+
+      let destroyed = Infinity
+      const destroy = l.deps.destroyDesktop
+      l.deps.destroyDesktop = vi.fn(async (p, d) => { await destroy(p, d); destroyed = since(started) })
+      await leaving(l, 2)
+      started = Date.now()
+      await l.passAt(2 * MIN)
+      expect(destroyed).toBeLessThan(1_000)
+      expect(since(started)).toBeLessThan(1_200)
+      expect(ad.connections).toHaveLength(1)
+      expect(l.deps.memory!.domains.get('dom1')?.leaving).toBe(underWay)
+
+      // It ends by itself, and the next pass finds both.
+      await vi.waitFor(async () => expect((await row())?.error).toBe('ad_unreachable'), { timeout: 4_000 })
+      ad.fault = () => undefined
+      l.deps.queue = { retries: 0, backoffMs: [0] }
+      await l.passAt(3 * MIN)
+      expect(await prismaTest.vdiDesktop.count()).toBe(0)
+      expect(names()).toEqual([])
+    })
   })
 
   it('costs a refused service account one try, however many desktops and passes', async () => {

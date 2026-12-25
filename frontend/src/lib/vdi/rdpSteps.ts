@@ -51,7 +51,7 @@ import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
 
 import { DirectoryError } from "./directory"
-import { claimComputer } from "./domainJoin"
+import { claimComputer, recordedController } from "./domainJoin"
 import { cachedNode, holdLease, holdsLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
 import { ANSWER_CUT_MS, askOnce, mayEnd, noteLook, stepMemory, sweepSteps, type StepMemory } from "./stepLooks"
 import { AGENT_SILENT, type WindowsIdentity } from "./windowsGuest"
@@ -64,6 +64,11 @@ const SETUP_LIMIT_MS = 15 * 60_000
 const JOIN_LIMIT_MS = 15 * 60_000
 /** From the restart to a complete identity, and from the shutdown to a stopped VM, judged only on an answer. */
 const STEP_LIMIT_MS = 5 * 60_000
+/**
+ * For a member of its domain whose secure channel is not up yet: its controller may
+ * be restarting, or Windows left to choose one that does not have the computer yet.
+ */
+const CHANNEL_LIMIT_MS = 30 * 60_000
 /** The end of a step whose questions all went unanswered: Proxmox out of reach all along. */
 const STEP_HARD_LIMIT_MS = 15 * 60_000
 /** Passes given to a listener that is not up after a `configureRdp` whose answer was lost, before another one. */
@@ -110,8 +115,10 @@ const CHANNEL_DOWN = "channel_down"
 const DOMAIN_NOT_FOUND = /^(?:resolve: |join: win32_1355 )/
 /** It took too long, or the controller could not be reached: another try may do. */
 const JOIN_AGAIN = /^join: (?:TimeoutException|win32_(?:53|64|121|1231|1311|1460|1722)) /
+/** Of a member of its domain: the steps of `renewMachinePassword`. */
+const NO_CHANNEL = /^(?:reset|renew|channel): /
 /** What a desktop that joined says of its domain when something is wrong. */
-const OF_DOMAIN = /^(?:not_joined$|channel_down$|domain: |renew: |channel: )/
+const ofDomain = (detail: string) => NO_CHANNEL.test(detail) || /^(?:not_joined$|channel_down$|domain: )/.test(detail)
 
 /** `configureRdp` found an earlier run still going (the lock of windowsScripts.ts). */
 const EARLIER_RUN = /^lock: busy\b/
@@ -198,12 +205,13 @@ const sinceStep = (pass: Pass, d: VdiDesktop) => pass.deps.now().getTime() - (d.
 
 /** Does the step of `d` end on its limit? `answered`: the question that just ended got a real answer. */
 function overdue(pass: Pass, d: VdiDesktop, answered: boolean): boolean {
-  const limit = d.prepStep === "configure" ? SETUP_LIMIT_MS : d.prepStep === "join" ? JOIN_LIMIT_MS : STEP_LIMIT_MS
   const mem = memoryOf(pass, d)
+  const channelOnly = d.prepStep === "verify" && !d.adJoinedAt && NO_CHANNEL.test(mem.detail ?? "")
+  const limit = d.prepStep === "configure" ? SETUP_LIMIT_MS : d.prepStep === "join" ? JOIN_LIMIT_MS : channelOnly ? CHANNEL_LIMIT_MS : STEP_LIMIT_MS
   const now = pass.deps.now().getTime()
   // A wrong DNS is the setting to put right most often: it is said sooner than the limit of the step.
   const lost = mem.lostSince !== undefined && now - mem.lostSince >= STEP_LIMIT_MS
-  return mayEnd(mem, lost || sinceStep(pass, d) >= (answered ? limit : STEP_HARD_LIMIT_MS), now)
+  return mayEnd(mem, lost || sinceStep(pass, d) >= (answered ? limit : Math.max(limit, STEP_HARD_LIMIT_MS)), now)
 }
 
 /** Proxmox answered: no VM of ours under that VMID. */
@@ -350,7 +358,7 @@ async function configure(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guest
   return { kind: "failed", code: "rdp_configure_failed", detail: done.detail }
 }
 
-const domainName = async (domainId: string) => (await prisma.vdiDomain.findUniqueOrThrow({ where: { id: domainId }, select: { dnsName: true } })).dnsName
+const domainOf = (domainId: string) => prisma.vdiDomain.findUniqueOrThrow({ where: { id: domainId }, select: { dnsName: true, controllers: true } })
 
 /** What a directory that did not do as asked means for the join of a desktop. */
 function joinRefused(code: DirectoryError["code"]): Waiting | Failed {
@@ -368,11 +376,12 @@ async function join(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): P
   const mem = memoryOf(pass, d)
   const vm = await located(pass, pool, d, guests)
   if (!vm) return { kind: "waiting", detail: VM_MISSING }
-  const seen = await pass.deps.readDomain(pool, vm)
+  // Whatever its secure channel is worth: `verify` looks at it.
+  const seen = await pass.deps.readDomain(pool, vm, null)
   if (seen.status === "pending") return waitingOn(seen)
   if (!offersRdp(pool)) return { kind: "idle" }
   if (!pool.domainId) return { kind: "joined" }
-  if (seen.joined && !sameName(seen.domain, await domainName(pool.domainId))) return { kind: "failed", code: "rdp_domain_join_failed", detail: OTHER_DOMAIN }
+  if (seen.joined && !sameName(seen.domain, (await domainOf(pool.domainId)).dnsName)) return { kind: "failed", code: "rdp_domain_join_failed", detail: OTHER_DOMAIN }
   // Not restarted yet.
   if (!sameName(seen.computerName, d.name)) return { kind: "waiting", detail: OLD_NAME }
   if (seen.joined) return { kind: "joined" }
@@ -397,20 +406,24 @@ async function join(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): P
   return { kind: "failed", code: "rdp_domain_join_failed", detail: done.detail }
 }
 
-/** What is still missing before a desktop that joined is believed, or null. */
+/**
+ * What is still missing before a desktop that joined is believed, or null. It is
+ * asked about the controller that has its computer: another may not have it yet.
+ */
 async function membership(pass: Pass, pool: VdiPool, d: VdiDesktop, vm: VdiDesktop, guests: Guests): Promise<VerifyAnswer | null> {
   if (!pool.domainId) return null
-  const seen = await pass.deps.readDomain(pool, vm)
+  const domain = await domainOf(pool.domainId)
+  const controller = recordedController(domain, d.adController)
+  const seen = await pass.deps.readDomain(pool, vm, controller)
   if (seen.status === "pending") return waitingOn(seen)
   if (!seen.joined) return { kind: "waiting", detail: NOT_JOINED }
-  const domain = await domainName(pool.domainId)
-  if (!sameName(seen.domain, domain)) return { kind: "failed", code: "rdp_domain_join_failed", detail: OTHER_DOMAIN }
-  if (!seen.channel) return { kind: "waiting", detail: CHANNEL_DOWN }
-  if (d.adJoinedAt) return null
+  if (!sameName(seen.domain, domain.dnsName)) return { kind: "failed", code: "rdp_domain_join_failed", detail: OTHER_DOMAIN }
+  if (d.adJoinedAt) return seen.channel ? null : { kind: "waiting", detail: CHANNEL_DOWN }
+  // A channel that is down is no reason to wait: this puts it on that controller first.
   const target = await targetOf(pass, pool, d, guests)
   if (target.kind !== "target") return target
   // It can be done twice: a lost answer costs nothing.
-  const done = await pass.deps.renewMachinePassword(pool, target.vm, domain)
+  const done = await pass.deps.renewMachinePassword(pool, target.vm, { domain: domain.dnsName, controller })
   return done.ok === false ? { kind: "waiting", detail: done.detail } : { kind: "renewed" }
 }
 
@@ -575,7 +588,7 @@ async function verifyAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: 
   if (r?.kind === "renewed") return
   if (r?.kind === "failed") return fail(pass, pool, d, guests, r.code, r.detail ? { detail: r.detail } : {})
   if (r?.kind !== "verified") {
-    return notYet(pass, pool, d, guests, r, ({ detail = "" }) => (detail === NO_ADDRESS ? "rdp_no_address" : OF_DOMAIN.test(detail) ? "rdp_domain_join_failed" : "rdp_verify_failed"))
+    return notYet(pass, pool, d, guests, r, ({ detail = "" }) => (detail === NO_ADDRESS ? "rdp_no_address" : ofDomain(detail) ? "rdp_domain_join_failed" : "rdp_verify_failed"))
   }
   const { fingerprint, machineSid, address } = r
   const other = await prisma.vdiDesktop.findFirst({

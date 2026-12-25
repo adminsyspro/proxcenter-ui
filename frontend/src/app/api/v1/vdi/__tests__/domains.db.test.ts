@@ -255,6 +255,23 @@ describe('trying a domain', () => {
     expect((await attempt({ id, controllers: ['rogue.corp.test'] })).json.data).toMatchObject({ ok: true, controller: 'rogue.corp.test' })
   })
 
+  it('says a saved domain works again only when it was tried as it is saved: a refused account is not tried otherwise', async () => {
+    await create()
+    const before = await stored()
+    const same = { id: before.id, bindPassword: '' }
+    ad.fault = op => (op === 'bind' ? 49 : undefined)
+    await attempt(same)
+    ad.fault = () => undefined
+    await attempt()
+    await attempt({ ...same, bindPassword: BIND_PASSWORD })
+    await attempt({ ...same, computersOu: `OU=Other,${OU}` })
+    expect((await stored()).updatedAt).toEqual(before.updatedAt)
+    expect((await attempt(same)).json.data.ok).toBe(true)
+    const after = await stored()
+    expect(after.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime())
+    expect({ ...after, updatedAt: null }).toEqual({ ...before, updatedAt: null })
+  })
+
   it('wants a password when nothing is stored, or when what is stored cannot be read', async () => {
     const required = { status: 400, json: { error: 'password_required' } }
     expect(await attempt({ bindPassword: '' })).toEqual(required)

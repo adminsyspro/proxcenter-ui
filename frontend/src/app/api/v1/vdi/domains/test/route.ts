@@ -6,7 +6,7 @@ import { NextResponse } from "next/server"
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { domainTestSchema } from "@/lib/vdi/api"
-import { domainToTry, refuseDomain, refuseInput, tryDomain } from "@/lib/vdi/domains"
+import { domainToTry, domainWorks, refuseDomain, refuseInput, tryDomain } from "@/lib/vdi/domains"
 import { requireProvider } from "@/lib/vdi/portalApi"
 
 export const runtime = "nodejs"
@@ -26,6 +26,7 @@ async function handlePost(req: Request) {
   }
   const report = await tryDomain(domain)
   const { ok, controller, steps, leftover } = report
+  if (ok && subject.id) await domainWorks(subject.id, domain)
   const last = steps.at(-1)
   await audit({
     action: "vdi.domain.test", category: "vdi", resourceType: "vdi_domain", resourceId: subject.id, resourceName: subject.name,

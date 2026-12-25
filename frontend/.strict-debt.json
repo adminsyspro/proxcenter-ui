@@ -222,8 +222,5 @@
     "src/messages/vzdumpBackupsMessages.test.ts": 1,
     "src/proxy.test.ts": 1
   },
-  "jsFiles": [
-    "src/app/(dashboard)/security/users/page.jsx",
-    "src/app/(dashboard)/settings/page.jsx"
-  ]
+  "jsFiles": []
 }

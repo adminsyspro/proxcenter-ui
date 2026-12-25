@@ -21,14 +21,9 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
-  FormControl,
   FormControlLabel,
   IconButton,
   InputAdornment,
-  InputLabel,
-  MenuItem,
-  Select,
   Switch,
   Tab,
   Tabs,
@@ -37,13 +32,13 @@ import {
   Typography,
 } from '@mui/material'
 import { DataGrid } from '@mui/x-data-grid'
+import type { GridColDef, GridRenderCellParams } from '@mui/x-data-grid'
 
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import { useLicense, Features } from '@/contexts/LicenseContext'
 import { useRBAC } from '@/contexts/RBACContext'
 import { useUsers, useRbacRoles, useRbacAssignments, useTenants, useAdminSessions } from '@/hooks/useUsers'
 import EmptyState from '@/components/EmptyState'
-import { TableSkeleton } from '@/components/skeletons'
 import RevokeSessionsDialog from '@/components/security/RevokeSessionsDialog'
 import RevokeSingleSessionDialog from '@/components/security/RevokeSingleSessionDialog'
 import RevokeEverySessionDialog from '@/components/security/RevokeEverySessionDialog'
@@ -51,16 +46,36 @@ import { tooltipSlotProps } from '@/components/settings/ha/tooltipSlotProps'
 import { redirectToLoginOnce } from '@/hooks/useSWRFetch'
 import { AccountLockCell, SignInProtectionButton, useAccountLocks } from '@/components/security/SignInProtection'
 import { assignmentOrigin, summarizeUserRoles } from '@/lib/rbac/userRoleSummary'
+import type { AssignmentOrigin } from '@/lib/rbac/userRoleSummary'
+
+import type {
+  AdminSessionRow,
+  AdminSessionsResponse,
+  CreatorApiToken,
+  RoleAssignmentRow,
+  RoleChoice,
+  SaveUserResponse,
+  TwoFactorError,
+  UserRole,
+  UserRow,
+  UserTenant,
+  UserWithRoles,
+  UsersResponse,
+} from './types'
+
+type Translate = ReturnType<typeof useTranslations>
+
+type Require2FAMode = 'require' | 'clear'
 
 /* --------------------------------
    Helpers
 -------------------------------- */
 
-function timeAgo(date, t) {
+function timeAgo(date: string | null, t: Translate) {
   if (!date) return t ? t('common.notAvailable') : 'N/A'
   const now = new Date()
   const past = new Date(date)
-  const diff = Math.floor((now - past) / 1000)
+  const diff = Math.floor((now.getTime() - past.getTime()) / 1000)
 
   if (diff < 60) return t ? t('time.secondsAgo') : 'a few seconds ago'
   if (diff < 3600) return t ? t('time.minutesAgo', { count: Math.floor(diff / 60) }) : `${Math.floor(diff / 60)} min ago`
@@ -73,11 +88,11 @@ return t ? t('time.daysAgo', { count: Math.floor(diff / 86400) }) : `${Math.floo
    Components
 -------------------------------- */
 
-function roleLabel(role, t) {
-  return t && role.is_system ? t(`rbac.roles.${role.id}`) : role.name
+function roleLabel(role: RoleChoice, t: Translate) {
+  return role.is_system ? t(`rbac.roles.${role.id}`) : role.name
 }
 
-function RoleChip({ roles, t }) {
+function RoleChip({ roles, t }: Readonly<{ roles: UserRole[]; t: Translate }>) {
   const list = Array.isArray(roles) ? roles : []
   const { distinctRoles, divergentAcrossTenants } = summarizeUserRoles(list)
   if (distinctRoles.length === 0) {
@@ -130,9 +145,9 @@ function RoleChip({ roles, t }) {
   )
 }
 
-const PROVIDER_LABELS = { oidc: 'SSO', ldap: 'LDAP' }
+const PROVIDER_LABELS: Record<string, string> = { oidc: 'SSO', ldap: 'LDAP' }
 
-function AuthProviderChip({ provider, t }) {
+function AuthProviderChip({ provider, t }: Readonly<{ provider: string; t: Translate }>) {
   if (provider === 'ldap') {
     return <Chip size='small' label={t('usersPage.ldapAuth')} variant='outlined' icon={<i className='ri-server-line' style={{ fontSize: 14 }} />} />
   }
@@ -168,8 +183,8 @@ return <Chip size='small' label={t('usersPage.localAuth')} variant='outlined' ic
 // Fails soft: a load error never blocks the dialog, it only raises
 // `loadFailed` so the caller can mention it discreetly. Warning the operator
 // is best-effort; it must never stand between them and disabling an account.
-function useCreatorApiTokens(userId, active) {
-  const [tokens, setTokens] = useState([])
+function useCreatorApiTokens(userId: string | undefined, active: boolean) {
+  const [tokens, setTokens] = useState<CreatorApiToken[]>([])
   const [loadFailed, setLoadFailed] = useState(false)
 
   useEffect(() => {
@@ -211,7 +226,16 @@ function useCreatorApiTokens(userId, active) {
 // The warning block shared by the disable (UserDialog) and delete paths.
 // `warningKey` swaps the sentence; everything else — the token listing and
 // the opt-in checkbox — is identical on both sides.
-function ApiTokenOffboardingWarning({ tokens, warningKey, fallbackWarning, deleteTokens, onDeleteTokensChange, t }) {
+interface ApiTokenOffboardingWarningProps {
+  tokens: CreatorApiToken[]
+  warningKey: string
+  fallbackWarning: string
+  deleteTokens: boolean
+  onDeleteTokensChange: (checked: boolean) => void
+  t: Translate
+}
+
+function ApiTokenOffboardingWarning({ tokens, warningKey, fallbackWarning, deleteTokens, onDeleteTokensChange, t }: Readonly<ApiTokenOffboardingWarningProps>) {
   const count = tokens.length
 
   return (
@@ -268,7 +292,7 @@ function ApiTokenOffboardingWarning({ tokens, warningKey, fallbackWarning, delet
 
 // Load failures are reported inline and unobtrusively — see the fail-soft
 // note on useCreatorApiTokens.
-function ApiTokenLoadError({ t }) {
+function ApiTokenLoadError({ t }: Readonly<{ t: Translate }>) {
   return (
     <Typography variant='caption' sx={{ display: 'block', mt: 1, color: 'warning.main' }}>
       {t ? t('usersPage.apiTokens.loadError') : 'Failed to load the API tokens of this user'}
@@ -299,7 +323,23 @@ const TENANT_FORBIDDEN_ROLE_IDS = new Set([
   'role_vm_user',
 ])
 
-function UserDialog({ open, onClose, user, onSave, rbacRoles, t, showRbac = true, currentUserId, callerIsSuperAdmin = false, currentSessionTenantId = 'default', enableTenantMgmt = false, tenantsList = [] }) {
+interface UserDialogProps {
+  open: boolean
+  onClose: () => void
+  /** Null: the dialog creates an account. */
+  user: UserWithRoles | null
+  onSave: () => void
+  rbacRoles: RoleChoice[]
+  t: Translate
+  showRbac?: boolean
+  currentUserId?: string
+  callerIsSuperAdmin?: boolean
+  currentSessionTenantId?: string
+  enableTenantMgmt?: boolean
+  tenantsList?: Pick<UserTenant, 'id' | 'name'>[]
+}
+
+function UserDialog({ open, onClose, user, onSave, rbacRoles, t, showRbac = true, currentUserId, callerIsSuperAdmin = false, currentSessionTenantId = 'default', enableTenantMgmt = false, tenantsList = [] }: Readonly<UserDialogProps>) {
   // Self-protection: the current user cannot change their own role or disable
   // their own account (matches the backend guards in /users/[id] and
   // /rbac/assignments). Hide those controls in the edit dialog.
@@ -310,13 +350,13 @@ function UserDialog({ open, onClose, user, onSave, rbacRoles, t, showRbac = true
   const [enabled, setEnabled] = useState(true)
   // Emergency access: the local password keeps working on an SSO / LDAP account.
   const [localLoginAllowed, setLocalLoginAllowed] = useState(false)
-  const [selectedRole, setSelectedRole] = useState(null)
-  const [initialRoleId, setInitialRoleId] = useState(null)
+  const [selectedRole, setSelectedRole] = useState<RoleChoice | null>(null)
+  const [initialRoleId, setInitialRoleId] = useState<string | null>(null)
   // The operator chose to take a provider-managed role over (issue #1074).
   const [overrideProvider, setOverrideProvider] = useState(false)
   // The operator chose to clear an admin-owned role so the provider maps it again.
   const [handBackToProvider, setHandBackToProvider] = useState(false)
-  const [selectedTenants, setSelectedTenants] = useState([])
+  const [selectedTenants, setSelectedTenants] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -423,7 +463,7 @@ function UserDialog({ open, onClose, user, onSave, rbacRoles, t, showRbac = true
   // closing on an account whose rights are not what the operator just picked.
   // Left silent, this produced accounts that could see nothing at all and no
   // error anywhere to explain it (issue #755).
-  const reportRoleWriteFailure = async res => {
+  const reportRoleWriteFailure = async (res: Response) => {
     const data = await res.json().catch(() => ({}))
 
     onSave()
@@ -513,7 +553,7 @@ return
 
       // Nothing left for the account itself (a role-only edit): skip the
       // PATCH and go straight to the role assignment below.
-      let data = null
+      let data: SaveUserResponse | null = null
       if (!isEdit || Object.keys(userBody).length > 0) {
         const res = await fetch(isEdit ? `/api/v1/users/${user.id}` : '/api/v1/users', {
           method: isEdit ? 'PATCH' : 'POST',
@@ -521,7 +561,7 @@ return
           body: JSON.stringify(userBody),
         })
 
-        data = await res.json()
+        data = (await res.json()) as SaveUserResponse
 
         if (!res.ok) {
           setError(data.error || (t ? t('common.error') : 'Error'))
@@ -541,7 +581,9 @@ return
         return
       }
 
-      const userId = isEdit ? user.id : data.data.id
+      const userId = isEdit ? user.id : data?.data?.id
+
+      if (!userId) throw new Error('No user id in the answer')
 
       // Provider view (default tenant + Enterprise) handled the role
       // propagation server-side via the PATCH `roleId` field above.
@@ -699,8 +741,8 @@ return
             ? rbacRoles.filter(r => !TENANT_FORBIDDEN_ROLE_IDS.has(r.id))
             : rbacRoles).filter(r => r.id !== 'role_super_admin' && r.id !== 'role_provider_admin')
 
-          const providerLabel = PROVIDER_LABELS[providerManagedBy || user?.auth_provider] || 'SSO'
-          const originLabel = origin =>
+          const providerLabel = PROVIDER_LABELS[providerManagedBy || user?.auth_provider || ''] || 'SSO'
+          const originLabel = (origin: AssignmentOrigin) =>
             origin === 'manual'
               ? (t ? t('usersPage.roleOriginManual') : 'manual')
               : PROVIDER_LABELS[origin]
@@ -827,7 +869,7 @@ return
               setSelectedRole(newValue)
               setHandBackToProvider(false)
             }}
-            getOptionLabel={(option) => t && option.is_system ? t(`rbac.roles.${option.id}`) : option.name}
+            getOptionLabel={(option) => option.is_system ? t(`rbac.roles.${option.id}`) : option.name}
             isOptionEqualToValue={(option, value) => option.id === value.id}
             renderInput={(params) => (
               <TextField
@@ -849,7 +891,7 @@ return
                     }}
                   />
                   <Box>
-                    <Typography variant='body2'>{t && option.is_system ? t(`rbac.roles.${option.id}`) : option.name}</Typography>
+                    <Typography variant='body2'>{option.is_system ? t(`rbac.roles.${option.id}`) : option.name}</Typography>
                     <Typography variant='caption' sx={{ opacity: 0.6 }}>{option.description}</Typography>
                   </Box>
                 </Box>
@@ -947,7 +989,16 @@ return
    Delete Confirm Dialog
 -------------------------------- */
 
-function DeleteDialog({ open, onClose, user, onConfirm, currentUserId, t }) {
+interface DeleteDialogProps {
+  open: boolean
+  onClose: () => void
+  user: UserWithRoles | null
+  onConfirm: () => void
+  currentUserId?: string
+  t: Translate
+}
+
+function DeleteDialog({ open, onClose, user, onConfirm, currentUserId, t }: Readonly<DeleteDialogProps>) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   // Opt-in deletion of the tokens this account created (issue #632).
@@ -969,6 +1020,8 @@ function DeleteDialog({ open, onClose, user, onConfirm, currentUserId, t }) {
   }, [user, open])
 
   const handleDelete = async () => {
+    if (!user) return
+
     setLoading(true)
     setError('')
 
@@ -1052,7 +1105,15 @@ return
    Disable 2FA Confirm Dialog
 -------------------------------- */
 
-function Disable2FADialog({ open, onClose, user, onSuccess, t }) {
+interface Disable2FADialogProps {
+  open: boolean
+  onClose: () => void
+  user: UserWithRoles | null
+  onSuccess: (userId: string) => void
+  t: Translate
+}
+
+function Disable2FADialog({ open, onClose, user, onSuccess, t }: Readonly<Disable2FADialogProps>) {
   const [emailInput, setEmailInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -1061,6 +1122,8 @@ function Disable2FADialog({ open, onClose, user, onSuccess, t }) {
   const canConfirm = emailInput === expectedEmail
 
   const handleDisable = async () => {
+    if (!user) return
+
     setLoading(true)
     setError('')
     try {
@@ -1072,7 +1135,7 @@ function Disable2FADialog({ open, onClose, user, onSuccess, t }) {
         onClose()
         return
       }
-      let data = {}
+      let data: TwoFactorError = {}
       try { data = await res.json() } catch (_) {}
       if (res.status === 409 && data.code === 'POLICY_LOCK') {
         setError(t('twoFactor.policyLockError'))
@@ -1133,7 +1196,16 @@ function Disable2FADialog({ open, onClose, user, onSuccess, t }) {
    (non-destructive — simple confirm, no email typing)
 -------------------------------- */
 
-function Require2FADialog({ open, mode, onClose, user, onSuccess, t }) {
+interface Require2FADialogProps {
+  open: boolean
+  mode: Require2FAMode
+  onClose: () => void
+  user: UserWithRoles | null
+  onSuccess: (userId: string, isRequired: boolean) => void
+  t: Translate
+}
+
+function Require2FADialog({ open, mode, onClose, user, onSuccess, t }: Readonly<Require2FADialogProps>) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -1143,6 +1215,8 @@ function Require2FADialog({ open, mode, onClose, user, onSuccess, t }) {
   const path = isRequire ? 'require' : 'clear-requirement'
 
   const handleConfirm = async () => {
+    if (!user) return
+
     setLoading(true)
     setError('')
     try {
@@ -1154,7 +1228,7 @@ function Require2FADialog({ open, mode, onClose, user, onSuccess, t }) {
         onClose()
         return
       }
-      let data = {}
+      let data: TwoFactorError = {}
       try { data = await res.json() } catch (_) {}
       setError(data.error || t('common.error'))
     } catch (_) {
@@ -1204,46 +1278,46 @@ function Require2FADialog({ open, mode, onClose, user, onSuccess, t }) {
    re-checks with requireSuperAdminCaller() regardless.
 -------------------------------- */
 
-function AdminSessionsTab({ t }) {
+function AdminSessionsTab({ t }: Readonly<{ t: Translate }>) {
   const { data, error: fetchError, isLoading, mutate } = useAdminSessions(true)
   // Only used to hand the caller's id to RevokeSessionsDialog, which decides
   // whether a revoke-all targets the caller themselves (warning + redirect).
   const { data: session } = useSession()
-  const sessions = data?.data || []
+  const sessions: AdminSessionRow[] = data?.data || []
   const truncated = data?.truncated === true
   const loadError = fetchError ? t('errors.connectionError') : ''
 
   const [revokeDialogOpen, setRevokeDialogOpen] = useState(false)
-  const [sessionToRevoke, setSessionToRevoke] = useState(null)
+  const [sessionToRevoke, setSessionToRevoke] = useState<AdminSessionRow | null>(null)
 
-  const handleRevoke = (row) => {
+  const handleRevoke = (row: AdminSessionRow) => {
     setSessionToRevoke(row)
     setRevokeDialogOpen(true)
   }
 
-  const handleRevoked = useCallback((sessionId) => {
+  const handleRevoked = useCallback((sessionId: string) => {
     // Optimistically drop the row without a full network round-trip.
     // mutate() will reconcile on next SWR revalidation.
-    mutate(prev => {
+    void mutate((prev: AdminSessionsResponse | undefined) => {
       if (!prev?.data) return prev
       return { ...prev, data: prev.data.filter(s => s.id !== sessionId) }
     }, false)
   }, [mutate])
 
   const [revokeAllDialogOpen, setRevokeAllDialogOpen] = useState(false)
-  const [userToRevokeAll, setUserToRevokeAll] = useState(null)
+  const [userToRevokeAll, setUserToRevokeAll] = useState<{ id: string; email: string } | null>(null)
 
-  const handleRevokeAllForUser = (row) => {
+  const handleRevokeAllForUser = (row: AdminSessionRow) => {
     // RevokeSessionsDialog expects a user shape ({ id, email }); the sessions
     // row carries both, under session-listing names.
     setUserToRevokeAll({ id: row.userId, email: row.userEmail })
     setRevokeAllDialogOpen(true)
   }
 
-  const handleAllRevoked = useCallback((userId) => {
+  const handleAllRevoked = useCallback((userId: string) => {
     // Optimistically drop every session row of that user without a full
     // network round-trip. mutate() will reconcile on next SWR revalidation.
-    mutate(prev => {
+    void mutate((prev: AdminSessionsResponse | undefined) => {
       if (!prev?.data) return prev
       return { ...prev, data: prev.data.filter(s => s.userId !== userId) }
     }, false)
@@ -1251,7 +1325,7 @@ function AdminSessionsTab({ t }) {
 
   const [revokeEveryDialogOpen, setRevokeEveryDialogOpen] = useState(false)
 
-  const columns = useMemo(
+  const columns = useMemo<GridColDef<AdminSessionRow>[]>(
     () => [
       {
         field: 'userEmail',
@@ -1316,7 +1390,7 @@ function AdminSessionsTab({ t }) {
           const parts = [params.row.browser, params.row.os].filter(Boolean)
           const label = parts.length > 0 ? parts.join(' · ') : t('common.unknown')
           return (
-            <Tooltip title={params.row.userAgent || t('common.unknown')} slotProps={tooltipSlotProps}>
+            <Tooltip title={label} slotProps={tooltipSlotProps}>
               {/* No monospace on the device label — project-wide convention. */}
               <Typography variant='body2' noWrap>{label}</Typography>
             </Tooltip>
@@ -1486,22 +1560,22 @@ return () => setPageInfo('', '', '')
   const { data: assignmentsData, mutate: mutateAssignments } = useRbacAssignments()
   const { data: rolesData } = useRbacRoles(showRbac)
   const { data: tenantsData } = useTenants(enableTenantMgmt)
-  const tenantsList = tenantsData?.data || []
+  const tenantsList: Pick<UserTenant, 'id' | 'name'>[] = tenantsData?.data || []
 
   // Combine users with their RBAC role assignments
-  const users = useMemo(() => {
-    const rawUsers = usersData?.data || []
-    const assignments = assignmentsData?.data || []
+  const users = useMemo<UserWithRoles[]>(() => {
+    const rawUsers: UserRow[] = usersData?.data || []
+    const assignments: RoleAssignmentRow[] = assignmentsData?.data || []
 
     return rawUsers.map(user => {
-      const userAssignments = assignments.filter(a => (a.user?.id || a.user_id) === user.id)
+      const userAssignments = assignments.filter(a => a.user?.id === user.id)
 
       return {
         ...user,
         roles: userAssignments.map(a => ({
-          id: a.role?.id || a.role_id,
-          name: a.role?.name || a.role_name,
-          color: a.role?.color || a.role_color,
+          id: a.role?.id,
+          name: a.role?.name,
+          color: a.role?.color,
           is_system: !!a.role?.is_system,
           tenant_id: a.tenant_id || null,
           tenant_name: a.tenant_name || null,
@@ -1513,28 +1587,28 @@ return () => setPageInfo('', '', '')
     })
   }, [usersData, assignmentsData])
 
-  const rbacRoles = rolesData?.data || []
+  const rbacRoles: RoleChoice[] = rolesData?.data || []
   const loading = usersLoading
   const error = usersError ? (usersError.message || t('errors.loadingError')) : ''
 
   // Revalidate all data after mutations (create/edit/delete)
   const revalidateAll = useCallback(() => {
-    mutateUsers()
-    mutateAssignments()
+    void mutateUsers()
+    void mutateAssignments()
   }, [mutateUsers, mutateAssignments])
 
   // Dialogs
   const [userDialogOpen, setUserDialogOpen] = useState(false)
-  const [selectedUser, setSelectedUser] = useState(null)
+  const [selectedUser, setSelectedUser] = useState<UserWithRoles | null>(null)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [userToDelete, setUserToDelete] = useState(null)
+  const [userToDelete, setUserToDelete] = useState<UserWithRoles | null>(null)
 
-  const handleEdit = (user) => {
+  const handleEdit = (user: UserWithRoles) => {
     setSelectedUser(user)
     setUserDialogOpen(true)
   }
 
-  const handleDelete = (user) => {
+  const handleDelete = (user: UserWithRoles) => {
     setUserToDelete(user)
     setDeleteDialogOpen(true)
   }
@@ -1545,17 +1619,17 @@ return () => setPageInfo('', '', '')
   }
 
   const [disable2FADialogOpen, setDisable2FADialogOpen] = useState(false)
-  const [userToDisable2FA, setUserToDisable2FA] = useState(null)
+  const [userToDisable2FA, setUserToDisable2FA] = useState<UserWithRoles | null>(null)
 
-  const handleDisable2FA = (user) => {
+  const handleDisable2FA = (user: UserWithRoles) => {
     setUserToDisable2FA(user)
     setDisable2FADialogOpen(true)
   }
 
-  const handle2FADisabled = useCallback((userId) => {
+  const handle2FADisabled = useCallback((userId: string) => {
     // Optimistically flip totp_enabled to false for the row without a full
     // network round-trip. mutateUsers() will reconcile on next SWR revalidation.
-    mutateUsers(prev => {
+    void mutateUsers((prev: UsersResponse | undefined) => {
       if (!prev?.data) return prev
       return {
         ...prev,
@@ -1565,23 +1639,23 @@ return () => setPageInfo('', '', '')
   }, [mutateUsers])
 
   const [require2FADialogOpen, setRequire2FADialogOpen] = useState(false)
-  const [require2FADialogMode, setRequire2FADialogMode] = useState('require') // 'require' | 'clear'
-  const [userToRequire2FA, setUserToRequire2FA] = useState(null)
+  const [require2FADialogMode, setRequire2FADialogMode] = useState<Require2FAMode>('require')
+  const [userToRequire2FA, setUserToRequire2FA] = useState<UserWithRoles | null>(null)
 
-  const handleRequire2FA = (user) => {
+  const handleRequire2FA = (user: UserWithRoles) => {
     setUserToRequire2FA(user)
     setRequire2FADialogMode('require')
     setRequire2FADialogOpen(true)
   }
 
-  const handleClearRequire2FA = (user) => {
+  const handleClearRequire2FA = (user: UserWithRoles) => {
     setUserToRequire2FA(user)
     setRequire2FADialogMode('clear')
     setRequire2FADialogOpen(true)
   }
 
-  const handle2FARequirementChanged = useCallback((userId, isRequired) => {
-    mutateUsers(prev => {
+  const handle2FARequirementChanged = useCallback((userId: string, isRequired: boolean) => {
+    void mutateUsers((prev: UsersResponse | undefined) => {
       if (!prev?.data) return prev
       return {
         ...prev,
@@ -1590,7 +1664,7 @@ return () => setPageInfo('', '', '')
     }, false)
   }, [mutateUsers])
 
-  const columns = useMemo(
+  const columns = useMemo<GridColDef<UserWithRoles>[]>(
     () => [
       {
         field: 'email',
@@ -1628,7 +1702,7 @@ return () => setPageInfo('', '', '')
         field: 'roles',
         headerName: t('navigation.rbacRoles'),
         width: 200,
-        renderCell: params => <RoleChip roles={params.row.roles} t={t} />,
+        renderCell: (params: GridRenderCellParams<UserWithRoles>) => <RoleChip roles={params.row.roles} t={t} />,
       }] : []),
       // Tenants (multi-tenancy view) - Enterprise only.
       ...(showTenants ? [{
@@ -1636,7 +1710,7 @@ return () => setPageInfo('', '', '')
         headerName: t('usersPage.tenantsHeader'),
         width: 240,
         sortable: false,
-        renderCell: params => {
+        renderCell: (params: GridRenderCellParams<UserWithRoles>) => {
           // Super admins are members of every tenant by design — listing
           // 1 000 chips would cripple the row. Render a single capped chip
           // that conveys the rule, and skip the per-tenant breakdown.

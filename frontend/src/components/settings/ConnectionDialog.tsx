@@ -115,7 +115,21 @@ export type ConnectionFormData = {
   ownerTenantId: string
 }
 
-type ConnectionDialogProps = {
+/**
+ * The connection the dialog edits: a row of GET /api/v1/connections, which
+ * hands back null, or a number, where the form holds text.
+ */
+type ConnectionInitialData = Partial<Pick<ConnectionFormData, 'name' | 'baseUrl' | 'behindProxy' | 'insecureTLS' | 'hasCeph' | 'cephExporterPort' | 'sshEnabled' | 'sshPort' | 'sshUser' | 'sshUseSudo'>> & {
+  id?: string
+  latitude?: string | number | null
+  longitude?: string | number | null
+  locationLabel?: string | null
+  sshAuthMethod?: ConnectionFormData['sshAuthMethod'] | null
+  sshKeyConfigured?: boolean
+  sshPassConfigured?: boolean
+}
+
+export type ConnectionDialogProps = {
   open: boolean
   onClose: () => void
   onSave: (data: ConnectionFormData) => Promise<void>
@@ -126,11 +140,7 @@ type ConnectionDialogProps = {
    */
   migrationSourcesConfigured?: boolean
   type: 'pve' | 'pbs' | 'vmware' | 'xcpng' | 'hyperv' | 'nutanix'
-  initialData?: Partial<ConnectionFormData> & { 
-    id?: string
-    sshKeyConfigured?: boolean
-    sshPassConfigured?: boolean 
-  }
+  initialData?: ConnectionInitialData | null
   mode?: 'create' | 'edit'
   /** The tab the dialog opens on (General when absent, or when that tab is not shown for this connection). */
   initialTab?: ConnectionTabId

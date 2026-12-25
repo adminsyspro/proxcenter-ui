@@ -4,7 +4,7 @@
 // itself. Services, host load, disks, database and the orchestrator's
 // scheduled tasks, read by GET /api/v1/system/status and refreshed while the
 // tab is open. Enterprise (Features.PLATFORM_STATUS), provider administrators
-// only: gated in settings/page.jsx and on the routes.
+// only: gated in settings/page.tsx and on the routes.
 
 import { useState, type ReactNode } from 'react'
 

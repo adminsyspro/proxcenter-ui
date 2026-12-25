@@ -325,6 +325,11 @@ const STRICT_TS_FILES = [
   'src/components/settings/AppearanceTab.tsx',
   'src/components/tasks/JobDetailDialog.tsx',
   'src/components/theme/index.tsx',
+  // Lot 5 (roadmap#168): settings and users.
+  'src/app/(dashboard)/security/users/page.tsx',
+  'src/app/(dashboard)/security/users/types.ts',
+  'src/app/(dashboard)/settings/page.tsx',
+  'src/app/(dashboard)/settings/types.ts',
 ]
 
 const config = [

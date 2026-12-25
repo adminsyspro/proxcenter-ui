@@ -15,10 +15,13 @@ import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 
 import type { VdiUser } from "./guard"
-import { checkPoolNetworks, networkContains } from "./networks"
+import { checkPoolNetworks, networkContains, normalizeNetwork, tenantNetworks } from "./networks"
 import type { ReconcilerGuest } from "./reconciler"
+import { templateOs } from "./templateOs"
 
-export const VDI_PROTOCOLS = ["novnc", "spice"] as const
+export const VDI_PROTOCOLS = ["novnc", "spice", "rdp"] as const
+
+const protocols = z.array(z.enum(VDI_PROTOCOLS)).min(1).max(VDI_PROTOCOLS.length)
 
 /** A VM name PVE accepts once `{n}` is replaced: letters, digits, dashes, dots. */
 const namePattern = z.string().trim().min(4).max(56)
@@ -44,7 +47,7 @@ export const poolCreateSchema = z.object({
   namePattern,
   ...sizes,
   maxConcurrentPerNode: sizes.maxConcurrentPerNode.default(2),
-  protocols: z.array(z.enum(VDI_PROTOCOLS)).min(1).max(2),
+  protocols,
   desktopNetworks: desktopNetworks.default([]),
   enabled: z.boolean().default(true),
 }).strict().refine(v => v.minSize <= v.maxSize, { message: "minSize must not exceed maxSize", path: ["minSize"] })
@@ -57,7 +60,7 @@ export const poolPatchSchema = z.object({
   name: z.string().trim().min(1).max(64),
   namePattern,
   ...sizes,
-  protocols: z.array(z.enum(VDI_PROTOCOLS)).min(1).max(2),
+  protocols,
   desktopNetworks,
   enabled: z.boolean(),
 }).partial().strict()
@@ -111,6 +114,60 @@ export async function checkDesktopNetworks(
   const check = await checkPoolNetworks({ networks: pool.desktopNetworks, vdcId: pool.vdcId, tenantId: pool.tenantId })
   if (check.ok === false) return { ok: false, code: check.code, status: check.code === "inventory_unavailable" ? 503 : 400 }
   return check
+}
+
+/** A Windows computer name: 15 characters at most, letters, digits and inner dashes, not only digits. */
+const WINDOWS_NAME = /^(?!\d+$)[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?$/i
+
+/** What a change touches of what the RDP rules read; everything is true for a new pool. */
+export type RdpRuleChanges = { protocols: boolean; networks: boolean; names: boolean }
+
+export function rdpRuleChanges(
+  stored: Pick<VdiPool, "protocols" | "desktopNetworks" | "namePattern" | "maxSize">,
+  patch: Partial<Pick<VdiPool, "protocols" | "desktopNetworks" | "namePattern" | "maxSize">>,
+): RdpRuleChanges {
+  // By value: the pool form sends the fields it did not touch too.
+  const differs = (a: string[] | undefined, b: string[]) => a !== undefined && [...new Set(a)].sort().join() !== [...new Set(b)].sort().join()
+  return {
+    protocols: differs(patch.protocols, stored.protocols),
+    networks: differs(patch.desktopNetworks?.map(n => normalizeNetwork(n) ?? n), stored.desktopNetworks),
+    names: (patch.namePattern !== undefined && patch.namePattern !== stored.namePattern) || (patch.maxSize !== undefined && patch.maxSize !== stored.maxSize),
+  }
+}
+
+/**
+ * What a pool that offers RDP needs, as it would be stored: networks, inside
+ * those the provider allowed its tenant, a Windows template and names Windows
+ * takes. Only what `changes` touches is looked at, so a pool these rules would
+ * refuse today can still be renamed or paused. To be called before
+ * checkDesktopNetworks: a tenant hears of its list before anything is compared
+ * with addresses.
+ */
+export async function checkRdpPool(
+  pool: Pick<VdiPool, "tenantId" | "connectionId" | "templateVmid" | "templateNode" | "protocols" | "desktopNetworks" | "namePattern" | "maxSize">,
+  changes: RdpRuleChanges,
+): Promise<{ ok: true } | { ok: false; code: string; status: number }> {
+  const refuse = (code: string) => ({ ok: false as const, code, status: 400 })
+  if (!pool.protocols.includes("rdp")) return { ok: true }
+
+  if (changes.protocols || changes.networks) {
+    const allowed = pool.tenantId === DEFAULT_TENANT_ID ? null : await tenantNetworks(pool.tenantId)
+    if (allowed?.length === 0) return refuse("tenant_networks_missing")
+    if (pool.desktopNetworks.length === 0) return refuse("networks_required")
+    if (allowed) {
+      const networks = pool.desktopNetworks.map(normalizeNetwork)
+      if (networks.some(n => n === null)) return refuse("network_invalid")
+      if (!networks.every(n => allowed.some(a => networkContains(a, n!)))) return refuse("network_not_allowed")
+    }
+  }
+
+  // The template of a pool never changes: only a change of protocols asks.
+  if (changes.protocols && (await templateOs(pool)).type !== "windows") return refuse("rdp_windows_template")
+
+  if ((changes.protocols || changes.names) && !WINDOWS_NAME.test(pool.namePattern.replace("{n}", String(pool.maxSize)))) {
+    return refuse("rdp_name_pattern")
+  }
+  return { ok: true }
 }
 
 /** What a saved pool deserves a second look for. Portals are the provider's: a tenant hears nothing of them. */

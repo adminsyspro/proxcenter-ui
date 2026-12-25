@@ -19,6 +19,7 @@ export async function resetVdi() {
   guests.set(28700, { node: 'pve1', status: 'stopped', template: true, type: 'qemu', pool: 'vdc-msp-pool' })
   await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_users', 'vdi_realms'])
   await prismaTest.vdc.deleteMany({})
+  await prismaTest.vdiTenantNetworks.deleteMany({})
   await prismaTest.tenant.upsert({ where: { id: 'default' }, update: {}, create: { id: 'default', name: 'Default', slug: 'default', createdAt: NOW, updatedAt: NOW } as any })
   await prismaTest.tenant.upsert({ where: { id: 'msp' }, update: { operatingModel: 'iaas' }, create: { id: 'msp', name: 'MSP', slug: 'msp', operatingModel: 'iaas', createdAt: NOW, updatedAt: NOW } as any })
   if (!(await prismaTest.connection.findUnique({ where: { id: 'c1' } }))) {

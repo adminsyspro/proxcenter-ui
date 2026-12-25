@@ -7,7 +7,7 @@ import { NextResponse } from "next/server"
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
-import { checkDesktopNetworks, poolPatchSchema, poolWarnings } from "@/lib/vdi/api"
+import { checkDesktopNetworks, checkRdpPool, poolPatchSchema, poolWarnings, rdpRuleChanges } from "@/lib/vdi/api"
 import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { poolView } from "@/lib/vdi/poolView"
 
@@ -39,6 +39,9 @@ async function handlePatch(req: Request, ctx: Ctx) {
   if (patch.name && patch.name !== pool!.name && await prisma.vdiPool.findFirst({ where: { tenantId: user.tenantId, name: patch.name }, select: { id: true } })) {
     return vdiCode("name_taken", 409)
   }
+
+  const rdp = await checkRdpPool({ ...pool!, ...patch }, rdpRuleChanges(pool!, patch))
+  if (rdp.ok === false) return vdiCode(rdp.code, rdp.status)
 
   // Only when they are sent: a pool whose networks are refused today can still be renamed or paused.
   if (patch.desktopNetworks) {

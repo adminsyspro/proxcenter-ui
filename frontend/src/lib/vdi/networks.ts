@@ -4,7 +4,8 @@
  * admin declared, and what may be declared is bounded: never wider than a /16
  * (IPv4) or a /48 (IPv6); a vDC pool stays inside the subnets of its vDC, any
  * other pool holds no address of the provider's infrastructure (Proxmox nodes,
- * ProxCenter), or of its tenant's own clusters.
+ * ProxCenter), or of its tenant's own clusters. A tenant's RDP desktops are
+ * also held inside the networks the provider allowed it (VdiTenantNetworks).
  */
 import { prisma } from "@/lib/db/prisma"
 import { canonicalIp, hostAddresses, infrastructureAddresses } from "@/lib/guestFileRestore/guestAddresses"
@@ -91,6 +92,35 @@ async function tenantAddresses(tenantId: string): Promise<Set<string>> {
   return hostAddresses(connections.flatMap(c => [extractHostFromUrl(c.baseUrl), ...c.hosts.flatMap(h => [h.ip, h.sshAddress])]).filter((h): h is string => !!h))
 }
 
+/** The networks normalised and without doubles, each a CIDR no wider than a pool may declare. */
+export function normalizeNetworks(input: string[]): { ok: true; networks: string[] } | { ok: false; code: string } {
+  const networks: string[] = []
+  for (const cidr of input) {
+    const network = normalizeNetwork(cidr)
+    if (!network) return { ok: false, code: "network_invalid" }
+    if (!networks.includes(network)) networks.push(network)
+  }
+
+  if (networks.some(n => Number(n.split("/")[1]) < (n.includes(":") ? WIDEST_IPV6 : WIDEST_IPV4))) {
+    return { ok: false, code: "network_too_wide" }
+  }
+  return { ok: true, networks }
+}
+
+/** Where the provider lets this tenant put its desktops; empty when it allowed nothing. */
+export async function tenantNetworks(tenantId: string): Promise<string[]> {
+  const row = await prisma.vdiTenantNetworks.findUnique({ where: { tenantId } })
+  return row?.networks ?? []
+}
+
+/** May a desktop of this tenant be dialed at this address? Always for the provider, never without a list. */
+export async function tenantAllowsAddress(tenantId: string, address: string): Promise<boolean> {
+  if (tenantId === DEFAULT_TENANT_ID) return true
+  // A network is no address, even one that sits inside the list.
+  if (address.includes("/")) return false
+  return (await tenantNetworks(tenantId)).some(n => networkContains(n, address))
+}
+
 /**
  * May a pool declare these networks? The refusal is a bare code. Only the
  * provider is answered from the addresses of its infrastructure: a tenant,
@@ -102,16 +132,9 @@ export async function checkPoolNetworks(
   input: { networks: string[]; vdcId: string | null; tenantId: string },
 ): Promise<{ ok: true; networks: string[] } | { ok: false; code: string }> {
   if (input.networks.length === 0) return { ok: true, networks: [] }
-  const networks: string[] = []
-  for (const cidr of input.networks) {
-    const network = normalizeNetwork(cidr)
-    if (!network) return { ok: false, code: "network_invalid" }
-    if (!networks.includes(network)) networks.push(network)
-  }
-
-  if (networks.some(n => Number(n.split("/")[1]) < (n.includes(":") ? WIDEST_IPV6 : WIDEST_IPV4))) {
-    return { ok: false, code: "network_too_wide" }
-  }
+  const normalised = normalizeNetworks(input.networks)
+  if (normalised.ok === false) return normalised
+  const { networks } = normalised
 
   if (input.vdcId) {
     const subnets = (await vdcNetworks([input.vdcId])).get(input.vdcId) ?? []

@@ -38,9 +38,12 @@ describe('pool schemas', () => {
     minSize: 0, maxSize: 3, spareCount: 1, enabled: true,
   }
 
-  it('offers noVNC and SPICE, and refuses ssh or rdp like any unknown protocol', () => {
-    expect(poolCreateSchema.safeParse({ ...base, protocols: ['novnc', 'spice'] }).success).toBe(true)
-    for (const protocols of [['ssh'], ['novnc', 'ssh'], ['rdp'], ['vnc'], []]) {
+  it('offers noVNC, SPICE and RDP, all three at once, and refuses ssh like any unknown protocol', () => {
+    for (const protocols of [['novnc', 'spice'], ['rdp'], ['rdp', 'novnc', 'spice']]) {
+      expect(poolCreateSchema.safeParse({ ...base, protocols }).success, protocols.join()).toBe(true)
+      expect(poolPatchSchema.safeParse({ protocols }).success, protocols.join()).toBe(true)
+    }
+    for (const protocols of [['ssh'], ['novnc', 'ssh'], ['vnc'], []]) {
       expect(poolCreateSchema.safeParse({ ...base, protocols }).success, protocols.join()).toBe(false)
       expect(poolPatchSchema.safeParse({ protocols }).success, protocols.join()).toBe(false)
     }

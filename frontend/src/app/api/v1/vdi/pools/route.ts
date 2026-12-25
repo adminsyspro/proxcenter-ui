@@ -7,7 +7,7 @@ import { NextResponse } from "next/server"
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
-import { checkDesktopNetworks, checkPoolScope, poolCreateSchema, poolWarnings } from "@/lib/vdi/api"
+import { checkDesktopNetworks, checkPoolScope, checkRdpPool, poolCreateSchema, poolWarnings } from "@/lib/vdi/api"
 import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { poolView } from "@/lib/vdi/poolView"
 import { readGuests } from "@/lib/vdi/reconcilerRuntime"
@@ -39,6 +39,8 @@ async function handlePost(req: Request) {
   const guests = await readGuests(input.connectionId).catch(() => null)
   const scope = await checkPoolScope(user, input, guests)
   if (scope.ok === false) return vdiCode(scope.code, scope.status)
+  const rdp = await checkRdpPool({ ...input, tenantId: user.tenantId }, { protocols: true, networks: true, names: true })
+  if (rdp.ok === false) return vdiCode(rdp.code, rdp.status)
   const checked = await checkDesktopNetworks({ tenantId: user.tenantId, vdcId: scope.vdcId, desktopNetworks: input.desktopNetworks })
   if (checked.ok === false) return vdiCode(checked.code, checked.status)
 

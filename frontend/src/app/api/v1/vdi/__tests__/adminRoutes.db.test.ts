@@ -26,6 +26,8 @@ vi.mock('@/lib/vdi/reconcilerRuntime', () => ({ readGuests: async () => guests, 
 const loadHistory = vi.hoisted(() => vi.fn(async (_u: unknown, timeframe: string) => ({ timeframe, points: [], desktops: 0, missing: 0 })))
 vi.mock('@/lib/vdi/loadHistory', async (io) => ({ ...(await io<typeof import('@/lib/vdi/loadHistory')>()), vdiLoadHistory: loadHistory }))
 const displays = vi.hoisted(() => new Map<number, { vga: string | null; audio0: string | null } | null>())
+const systems = vi.hoisted(() => new Map<number, 'windows' | 'linux' | 'other'>())
+vi.mock('@/lib/vdi/templateOs', () => ({ templateOs: async (p: { templateVmid: number }) => ({ type: systems.get(p.templateVmid) ?? 'windows', name: null }) }))
 vi.mock('@/lib/vdi/templateDisplay', () => ({ readTemplateDisplay: async (_c: string, _n: string, vmid: number) => displays.get(vmid) ?? null }))
 
 const { _impl: infra } = await import('@/lib/guestFileRestore/guestAddresses')
@@ -52,6 +54,7 @@ const body = { name: 'sales', connectionId: 'c1', templateVmid: 28600, templateN
 
 beforeEach(async () => {
   auditMock.mockClear()
+  systems.clear()
   loadHistory.mockClear()
   infra.infrastructureHosts = infrastructureHosts
   // The connection of the fixtures is https://pve:8006.
@@ -74,7 +77,6 @@ describe('POST /api/v1/vdi/pools', () => {
     [{ minSize: 5, maxSize: 2 }],
     [{ namePattern: 'vdi-sales' }],
     [{ namePattern: 'vdi {n}' }],
-    [{ protocols: ['rdp'] }],
     [{ protocols: ['novnc', 'ssh'] }],
     [{ sshPort: 22 }],
     [{ protocols: [] }],
@@ -257,6 +259,139 @@ describe('networks of a pool', () => {
     await prismaTest.vdiPortal.create({ data: { id: 'portal1', name: 'hq', publicKey: spki, allowedCidrs: ['10.7.0.0/24'] } })
     const r = await create({ vdcId: 'vdc-msp', templateVmid: 28700, desktopNetworks: ['10.7.0.0/24'] })
     expect([r.status, r.json.data.warnings]).toEqual([201, []])
+  })
+})
+
+describe('pools that offer RDP', () => {
+  const rdp = { ...body, namePattern: 'vdi-{n}', protocols: ['rdp'], desktopNetworks: ['10.42.0.224/27'] }
+  const create = async (over: Record<string, unknown> = {}) => {
+    const res = await callRoute(pools.POST as any, { body: { ...rdp, ...over } })
+    return { status: res.status, json: await res.json() }
+  }
+  const patch = async (b: Record<string, unknown>) => {
+    const res = await callRoute(onePool.PATCH as any, { params: { poolId: 'p1' }, method: 'PATCH', body: b as any })
+    return { status: res.status, json: await res.json() }
+  }
+  const refused = (error: string) => ({ status: 400, json: { error } })
+  const allow = (networks: string[]) => prismaTest.vdiTenantNetworks.upsert({ where: { tenantId: 'msp' }, update: { networks }, create: { tenantId: 'msp', networks } })
+  const vdcPool = { vdcId: 'vdc-msp', templateVmid: 28700, desktopNetworks: ['10.7.0.0/25'] }
+  const asTenant = async () => {
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    await vdcSubnets()
+  }
+
+  it('creates a provider pool without any list, with every protocol', async () => {
+    const r = await create({ protocols: ['rdp', 'novnc', 'spice'], maxSize: 500 })
+    expect(r.status).toBe(201)
+    expect(r.json.data).toMatchObject({ protocols: ['rdp', 'novnc', 'spice'], desktopNetworks: ['10.42.0.224/27'] })
+  })
+
+  it.each([[undefined], [[]]])('needs networks (%j)', async (desktopNetworks) => {
+    expect(await create({ desktopNetworks })).toEqual(refused('networks_required'))
+    expect(await prismaTest.vdiPool.count()).toBe(0)
+  })
+
+  it.each([['linux'], ['other']] as const)('needs a Windows template, not %s', async (os) => {
+    systems.set(28600, os)
+    expect(await create()).toEqual(refused('rdp_windows_template'))
+  })
+
+  it.each([
+    ['poste-comptabilite-{n}', 3],
+    ['vdi.sales-{n}', 3],
+    ['abcdefghijklm{n}', 100],
+    ['vdi-{n}-', 3],
+  ])('refuses the name pattern %s with %i desktops', async (namePattern, maxSize) => {
+    expect(await create({ namePattern, maxSize, minSize: 0 })).toEqual(refused('rdp_name_pattern'))
+  })
+
+  it('refuses names made of digits only', async () => {
+    expect(await create({ namePattern: '100{n}' })).toEqual(refused('rdp_name_pattern'))
+  })
+
+  it('accepts a name of exactly 15 characters', async () => {
+    expect((await create({ namePattern: 'abcdefghijklm{n}', maxSize: 99 })).status).toBe(201)
+  })
+
+  it('still applies the network rules every pool has', async () => {
+    expect(await create({ desktopNetworks: ['10.42.0.0/24'] })).toEqual(refused('network_contains_infrastructure'))
+    expect(await create({ desktopNetworks: ['nope'] })).toEqual(refused('network_invalid'))
+  })
+
+  it.each([[null], [[]]])('lets a tenant without a list (%j) create a noVNC pool, never an RDP one', async (list) => {
+    await asTenant()
+    if (list) await allow(list)
+    expect(await create(vdcPool)).toEqual(refused('tenant_networks_missing'))
+    expect(await create({ ...vdcPool, desktopNetworks: [] })).toEqual(refused('tenant_networks_missing'))
+    expect((await create({ ...vdcPool, protocols: ['novnc', 'spice'] })).status).toBe(201)
+  })
+
+  it('keeps an RDP pool of a tenant inside its list, on top of the subnets of its vDC', async () => {
+    await asTenant()
+    await allow(['10.7.0.0/24', '10.99.0.0/24'])
+    expect(await create({ ...vdcPool, desktopNetworks: ['10.7.0.0/25', '10.8.0.0/24'] })).toEqual(refused('network_not_allowed'))
+    expect(await create({ ...vdcPool, desktopNetworks: ['10.99.0.0/24'] })).toEqual(refused('network_outside_vdc'))
+    expect((await create(vdcPool)).status).toBe(201)
+  })
+
+  it('says network_not_allowed before anything about addresses, and names nothing', async () => {
+    await prismaTest.tenant.upsert({ where: { id: 'own' }, update: {}, create: { id: 'own', name: 'Own', slug: 'own', operatingModel: 'msp', createdAt: new Date(), updatedAt: new Date() } as any })
+    await prismaTest.connection.create({ data: { id: 'c-own', tenantId: 'own', name: 'PVE-OWN', type: 'pve', baseUrl: 'https://10.60.0.5:8006', apiTokenEnc: 'x' } })
+    try {
+      access.user = { id: 'ownadmin', tenantId: 'own' }
+      const own = { connectionId: 'c-own', desktopNetworks: ['10.60.0.0/24'] }
+      expect(await create(own)).toEqual(refused('tenant_networks_missing'))
+      await prismaTest.vdiTenantNetworks.create({ data: { tenantId: 'own', networks: ['10.61.0.0/24'] } })
+      expect(await create(own)).toEqual(refused('network_not_allowed'))
+    } finally {
+      await prismaTest.vdiTenantNetworks.deleteMany({ where: { tenantId: 'own' } })
+      await prismaTest.connection.delete({ where: { id: 'c-own' } })
+    }
+  })
+
+  it('checks a pool that gains RDP as a whole', async () => {
+    await pool({ protocols: ['novnc'] })
+    expect(await patch({ protocols: ['novnc', 'rdp'] })).toEqual(refused('networks_required'))
+    expect((await patch({ protocols: ['novnc', 'rdp'], desktopNetworks: ['10.42.0.224/27'] })).status).toBe(200)
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols: ['novnc'] } })
+    systems.set(28600, 'linux')
+    expect(await patch({ protocols: ['rdp'] })).toEqual(refused('rdp_windows_template'))
+    systems.clear()
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { namePattern: 'poste-comptabilite-{n}' } })
+    expect(await patch({ protocols: ['rdp'] })).toEqual(refused('rdp_name_pattern'))
+    expect((await prismaTest.vdiPool.findUniqueOrThrow({ where: { id: 'p1' } })).protocols).toEqual(['novnc'])
+  })
+
+  it('does not let an RDP pool lose its networks, or take a name or size Windows refuses', async () => {
+    await pool({ protocols: ['rdp'], desktopNetworks: ['10.42.0.224/27'], namePattern: 'abcdefghijklm{n}' })
+    expect(await patch({ desktopNetworks: [] })).toEqual(refused('networks_required'))
+    expect(await patch({ namePattern: 'poste-comptabilite-{n}' })).toEqual(refused('rdp_name_pattern'))
+    expect(await patch({ maxSize: 100 })).toEqual(refused('rdp_name_pattern'))
+    expect((await patch({ protocols: ['novnc'], desktopNetworks: [] })).status).toBe(200)
+  })
+
+  it('renames, pauses and resizes a pool that the rules would refuse today, even when the form sends everything', async () => {
+    await asTenant()
+    await pool({ tenantId: 'msp', vdcId: 'vdc-msp', templateVmid: 28700, protocols: ['rdp', 'novnc'], desktopNetworks: ['10.7.0.0/25'], namePattern: 'poste-comptabilite-{n}' })
+    systems.set(28700, 'linux')
+    const unchanged = { protocols: ['novnc', 'rdp'], desktopNetworks: ['10.7.0.0/25'], namePattern: 'poste-comptabilite-{n}', maxSize: 3 }
+    expect((await patch({ ...unchanged, name: 'renamed', enabled: false, spareCount: 0 })).status).toBe(200)
+    expect((await patch({ name: 'again' })).status).toBe(200)
+  })
+
+  it('checks only the names when only the size changes', async () => {
+    await asTenant()
+    await pool({ tenantId: 'msp', vdcId: 'vdc-msp', templateVmid: 28700, protocols: ['rdp'], desktopNetworks: ['10.7.0.0/25'] , namePattern: 'vdi-{n}' })
+    systems.set(28700, 'linux')
+    expect((await patch({ maxSize: 4 })).status).toBe(200)
+  })
+
+  it('checks changed networks of a tenant pool against its list', async () => {
+    await asTenant()
+    await allow(['10.7.0.0/25'])
+    await pool({ tenantId: 'msp', vdcId: 'vdc-msp', templateVmid: 28700, protocols: ['rdp'], desktopNetworks: ['10.7.0.0/25'], namePattern: 'vdi-{n}' })
+    expect(await patch({ desktopNetworks: ['10.7.0.0/24'] })).toEqual(refused('network_not_allowed'))
+    expect((await patch({ desktopNetworks: ['10.7.0.0/26'] })).status).toBe(200)
   })
 })
 
@@ -597,11 +732,22 @@ describe('GET /api/v1/vdi/options', () => {
     await vdcSubnets()
     const { data } = await (await callRoute(options.GET as any)).json()
     expect(data.vdcs).toEqual([{ id: 'vdc-msp', name: 'MSP-vDC', connectionId: 'c1', networks: ['10.7.0.0/24', '10.8.0.0/24'] }])
-    expect(data.templates).toEqual([{ connectionId: 'c1', vdcId: 'vdc-msp', vmid: 28700, node: 'pve1', name: 'win11-tpl', display: null }])
+    expect(data.templates).toEqual([{ connectionId: 'c1', vdcId: 'vdc-msp', vmid: 28700, node: 'pve1', name: 'win11-tpl', display: null, os: { type: 'windows', name: null } }])
+    expect(data.allowedNetworks).toEqual([])
     expect(data.vdiUsers.map((u: any) => u.id)).toEqual(['mspuser'])
     expect(data.groupsByRealm).toEqual({ 'r-msp': ['vdi-users'] })
     expect(data.realms).toEqual([{ id: 'r-msp', name: 'msp-idp', kind: 'oidc' }])
     expect(JSON.stringify(data)).not.toMatch(/PVE-PROD|28600/)
+  })
+
+  it('gives each template its system, and a tenant the networks it was allowed', async () => {
+    systems.set(28600, 'linux')
+    await prismaTest.vdiTenantNetworks.create({ data: { tenantId: 'msp', networks: ['10.7.0.0/24'] } })
+    const provider = (await (await callRoute(options.GET as any)).json()).data
+    expect(provider.templates.map((t: any) => [t.vmid, t.os.type])).toEqual([[28600, 'linux'], [28700, 'windows']])
+    expect(provider.allowedNetworks).toEqual([])
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    expect((await (await callRoute(options.GET as any)).json()).data.allowedNetworks).toEqual(['10.7.0.0/24'])
   })
 
   it('gives each template its display and sound from the PVE config, null when unreadable', async () => {

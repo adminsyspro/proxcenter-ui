@@ -232,6 +232,7 @@ export type AuditAction =
   | "vdi.pool.create"
   | "vdi.pool.update"
   | "vdi.pool.delete"
+  | "vdi.tenant_networks.update"
   | "vdi.entitlement.create"
   | "vdi.entitlement.delete"
   | "vdi.desktop.assign"

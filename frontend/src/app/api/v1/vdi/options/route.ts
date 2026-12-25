@@ -3,19 +3,34 @@
 // clone, its desktop users (VdiUser, with their realm), its realms and the IdP
 // groups its users brought through the portal, by realm. A vDC tenant
 // only sees the templates of its vDC pools, and no provider connection name.
-// Each vDC comes with its subnets.
+// Each vDC comes with its subnets, each template with its system, and a tenant
+// with the networks the provider allows its RDP desktops.
 import { NextResponse } from "next/server"
 
 import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { requireVdiManage, type VdiUser } from "@/lib/vdi/guard"
-import { vdcNetworks } from "@/lib/vdi/networks"
+import { tenantNetworks, vdcNetworks } from "@/lib/vdi/networks"
 import { readGuests } from "@/lib/vdi/reconcilerRuntime"
-import { readTemplateDisplay, type TemplateDisplay } from "@/lib/vdi/templateDisplay"
+import { readTemplateDisplay, TEMPLATE_DISPLAY_TIMEOUT_MS, type TemplateDisplay } from "@/lib/vdi/templateDisplay"
+import { templateOs, type DesktopOs } from "@/lib/vdi/templateOs"
 
 export const runtime = "nodejs"
 
-type TemplateOption = { connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; display: TemplateDisplay | null }
+type TemplateOption = { connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; display: TemplateDisplay | null; os: DesktopOs }
+
+const UNKNOWN_OS: DesktopOs = { type: "other", name: null }
+
+/** templateOs, never holding the answer longer than the display read does. */
+async function osWithin(pool: Parameters<typeof templateOs>[0]): Promise<DesktopOs> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<DesktopOs>(resolve => { timer = setTimeout(() => resolve(UNKNOWN_OS), TEMPLATE_DISPLAY_TIMEOUT_MS) })
+  try {
+    return await Promise.race([templateOs(pool), timeout])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 export async function GET() {
   const access = await requireVdiManage()
@@ -43,15 +58,20 @@ export async function GET() {
       if (iaas) {
         const vdc = vdcs.find(v => v.connectionId === connectionId && v.pvePoolName === g.pool)
         if (!vdc) continue
-        templates.push({ connectionId, vdcId: vdc.id, vmid, node: g.node, name: g.name ?? `VM ${vmid}`, display: null })
+        templates.push({ connectionId, vdcId: vdc.id, vmid, node: g.node, name: g.name ?? `VM ${vmid}`, display: null, os: UNKNOWN_OS })
       } else {
-        templates.push({ connectionId, vdcId: null, vmid, node: g.node, name: g.name ?? `VM ${vmid}`, display: null })
+        templates.push({ connectionId, vdcId: null, vmid, node: g.node, name: g.name ?? `VM ${vmid}`, display: null, os: UNKNOWN_OS })
       }
     }
   }
   templates.sort((a, b) => a.vmid - b.vmid)
-  // Display and sound of each template (read-only PVE config, cached), for the SPICE hints of the pool dialog.
-  await Promise.all(templates.map(async tpl => { tpl.display = await readTemplateDisplay(tpl.connectionId, tpl.node, tpl.vmid) }))
+  // Read-only PVE config of each template, cached: display and sound for the SPICE hints of the pool dialog, system for RDP.
+  await Promise.all(templates.map(async tpl => {
+    [tpl.display, tpl.os] = await Promise.all([
+      readTemplateDisplay(tpl.connectionId, tpl.node, tpl.vmid),
+      osWithin({ tenantId: user.tenantId, connectionId: tpl.connectionId, templateVmid: tpl.vmid, templateNode: tpl.node }),
+    ])
+  }))
   const networks = await vdcNetworks(vdcs.map(v => v.id))
 
   const rows = await prisma.vdiUser.findMany({
@@ -76,6 +96,7 @@ export async function GET() {
       vdiUsers: rows.map(u => ({ id: u.id, email: u.email, displayName: u.displayName, realmName: u.realm.name, realmKind: u.realm.kind })),
       realms,
       groupsByRealm,
+      allowedNetworks: user.tenantId === DEFAULT_TENANT_ID ? [] : await tenantNetworks(user.tenantId),
     },
   })
 }

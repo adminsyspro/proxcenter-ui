@@ -6,9 +6,10 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const allowList = vi.hoisted(() => vi.fn(async () => null as { networks: string[] } | null))
 const vnets = vi.hoisted(() => vi.fn<(args: any) => Promise<any[]>>())
 const connections = vi.hoisted(() => vi.fn<(args: any) => Promise<any[]>>())
-vi.mock('@/lib/db/prisma', () => ({ prisma: { vdcVnet: { findMany: vnets }, connection: { findMany: connections } } }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: { vdcVnet: { findMany: vnets }, connection: { findMany: connections }, vdiTenantNetworks: { findUnique: allowList } } }))
 const infrastructure = vi.hoisted(() => vi.fn<(tenantIds?: string[]) => Promise<Set<string>>>())
 vi.mock('@/lib/guestFileRestore/guestAddresses', async (io) => ({
   ...(await io<typeof import('@/lib/guestFileRestore/guestAddresses')>()),
@@ -17,7 +18,7 @@ vi.mock('@/lib/guestFileRestore/guestAddresses', async (io) => ({
 
 import { _impl } from '@/lib/guestFileRestore/guestAddresses'
 
-import { checkPoolNetworks, networkContains, normalizeNetwork, vdcNetworks } from './networks'
+import { checkPoolNetworks, networkContains, normalizeNetwork, tenantAllowsAddress, vdcNetworks } from './networks'
 
 beforeEach(() => {
   vnets.mockReset().mockResolvedValue([])
@@ -173,5 +174,37 @@ describe('checkPoolNetworks of a vDC pool', () => {
     expect(await check('10.42.0.101/32')).toMatchObject({ ok: true })
     expect(await check('10.43.0.101/32')).toEqual({ ok: false, code: 'network_outside_vdc' })
     expect(infrastructure).not.toHaveBeenCalled()
+  })
+})
+
+describe('tenantAllowsAddress', () => {
+  beforeEach(() => { allowList.mockReset().mockResolvedValue({ networks: ['10.42.0.0/24', '2001:db8:5::/64'] }) })
+
+  it('lets the provider dial anything, without reading a list', async () => {
+    expect(await tenantAllowsAddress('default', '192.0.2.1')).toBe(true)
+    expect(allowList).not.toHaveBeenCalled()
+  })
+
+  it('accepts an address inside the list of the tenant, an IPv4-mapped one as its IPv4', async () => {
+    for (const address of ['10.42.0.7', '::ffff:10.42.0.7', '::ffff:a2a:7', '2001:db8:5::1']) {
+      expect(await tenantAllowsAddress('msp', address), address).toBe(true)
+    }
+    expect(allowList.mock.calls[0]).toEqual([{ where: { tenantId: 'msp' } }])
+  })
+
+  it('refuses an address outside it, or no address at all', async () => {
+    for (const address of ['10.43.0.7', '::ffff:10.43.0.7', '2001:db8:6::1', '10.42.0.0/16', 'host.example', '']) {
+      expect(await tenantAllowsAddress('msp', address), address).toBe(false)
+    }
+  })
+
+  it.each([[null], [{ networks: [] }]])('refuses everything to a tenant whose list is %j', async (row) => {
+    allowList.mockResolvedValue(row)
+    expect(await tenantAllowsAddress('msp', '10.42.0.7')).toBe(false)
+  })
+
+  it('allows nothing it cannot read', async () => {
+    allowList.mockRejectedValue(new Error('db down'))
+    await expect(tenantAllowsAddress('msp', '10.42.0.7')).rejects.toThrow('db down')
   })
 })

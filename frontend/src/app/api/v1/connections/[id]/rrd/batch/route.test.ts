@@ -62,6 +62,19 @@ describe('POST /api/v1/connections/:id/rrd/batch', () => {
     expect(pveFetchMock).not.toHaveBeenCalled()
   })
 
+  it('401s without a user id, and never asks for permissions with an undefined one', async () => {
+    getRBACContextMock.mockResolvedValue({ isAdmin: false, tenantId: 'default', principal: { kind: 'token', tenantId: 'default' } })
+
+    const res = await callRoute(await importPOST(), {
+      params: { id: 'conn1' },
+      body: { paths: ['/nodes/pve1'], timeframe: 'hour' },
+    })
+
+    expect(res.status).toBe(401)
+    expect(hasPermissionMock).not.toHaveBeenCalled()
+    expect(pveFetchMock).not.toHaveBeenCalled()
+  })
+
   it('drops paths the caller cannot see and only fetches the allowed ones', async () => {
     // pve1 allowed, pve2 denied.
     hasPermissionMock.mockImplementation(async (check) => check.resourceId === 'conn1:pve1')

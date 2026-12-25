@@ -10,6 +10,8 @@ import { callRoute } from '@/__tests__/setup/route-test'
 const h = vi.hoisted(() => ({
   attach: vi.fn(async (..._a: any[]) => undefined),
   visible: new Set<string>(),
+  rbac: { isAdmin: true } as { isAdmin: boolean; userId?: string; principal?: string; tenantId?: string },
+  filter: vi.fn(async (_principal: unknown, list: Array<{ vmid: string }>) => list.filter(g => g.vmid === '103')),
 }))
 
 const RESOURCES = [
@@ -22,8 +24,8 @@ const RESOURCES = [
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: async () => RESOURCES }))
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: async () => ({ id: 'conn-1' }) }))
 vi.mock('@/lib/rbac', () => ({
-  getRBACContext: async () => ({ isAdmin: true }),
-  filterVmsByPermission: async (_u: string, list: any[]) => list,
+  getRBACContext: async () => h.rbac,
+  filterVmsByPermission: h.filter,
   checkPermission: async () => null,
   PERMISSIONS: { VM_VIEW: 'vm.view' },
 }))
@@ -43,6 +45,8 @@ const get = () => callRoute(GET as Parameters<typeof callRoute>[0], { params: { 
 beforeEach(() => {
   h.attach.mockClear()
   h.visible.clear()
+  h.filter.mockClear()
+  h.rbac = { isAdmin: true }
 })
 
 describe('GET /api/v1/connections/[id]/resources: cached guest configs', () => {
@@ -63,5 +67,26 @@ describe('GET /api/v1/connections/[id]/resources: cached guest configs', () => {
     const [, , guests, opts] = h.attach.mock.calls[0]
     expect(guests).toHaveLength(3)
     expect(opts).toMatchObject({ partial: false })
+  })
+})
+
+describe('GET /api/v1/connections/[id]/resources: scoped callers', () => {
+  it.each([
+    ['a user, by its id', { userId: 'u1', principal: 'user:u1' }, 'u1'],
+    ['a service account, which has no user id, by its principal', { principal: 'service:s1' }, 'service:s1'],
+  ])('filters the guests of %s', async (_label, who, expected) => {
+    h.rbac = { isAdmin: false, tenantId: 'default', ...who }
+
+    const res = await get()
+
+    expect(h.filter.mock.calls[0][0]).toBe(expected)
+    expect((await res.json()).data.map((g: { vmid: number }) => g.vmid)).toEqual([103])
+  })
+
+  it('does not filter for an administrator', async () => {
+    const res = await get()
+
+    expect(h.filter).not.toHaveBeenCalled()
+    expect((await res.json()).data).toHaveLength(3)
   })
 })

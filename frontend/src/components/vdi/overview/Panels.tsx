@@ -10,7 +10,8 @@ import { GuestGlyph } from '@/components/ui/glyphs'
 
 import { formatBytes } from '@/utils/format'
 
-import { protocolText, vdiErrorText, vdiUserLine, type VdiOverviewData } from '../types'
+import { ErrorText } from '../PortalFields'
+import { protocolText, vdiUserLine, type VdiOverviewData } from '../types'
 import { OverviewBar, Panel, STATE_ORDER, openRowProps, pct, sessionDuration, stateColor } from './shared'
 
 const ALERT_ICONS = {
@@ -38,7 +39,7 @@ export const AlertsCard = forwardRef<HTMLDivElement, { alerts: VdiOverviewData['
             <Box component='i' className={ALERT_ICONS[a.kind]} sx={{ color: a.kind === 'portal_never_seen' ? 'warning.main' : 'error.main' }} />
             <Typography variant='body2'>
               {t(`overview.alert.${a.kind}`, { name: a.name })}
-              {a.code ? ` (${vdiErrorText(t as any, a.code)})` : ''}
+              {a.code && <> (<ErrorText code={a.code} />)</>}
             </Typography>
           </Box>
         ))}

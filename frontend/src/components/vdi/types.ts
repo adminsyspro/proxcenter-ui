@@ -208,10 +208,9 @@ export function realmLabels(realms: VdiRealmRow[], attached: Array<{ id: string;
   return new Map([...byId].map(([id, r]) => [id, uses.get(r.name)! > 1 ? `${r.name} · ${r.tenantName ?? id}` : r.name]))
 }
 
-/** A known VDI error code in the user's language, anything else (a PVE message) as is. */
+/** A known VDI error code in the user's language; any other one as a general sentence with the code beside it, for support. */
 export function vdiErrorText(t: { (key: string): string; has: (key: string) => boolean }, code: string | null | undefined): string {
   if (!code) return ''
-  // A code this screen does not know is never shown alone: a sentence, and the code for support.
   return t.has(`errors.${code}`) ? t(`errors.${code}`) : `${t('errors.generic')} (${code})`
 }
 

@@ -92,8 +92,8 @@ export default function PoolsTable({ pools, options, onEdit, onDelete }: Props) 
           <Typography variant='body2'>
             {[
               t(`remedies.${p.lastError}`),
-              PREP_ERRORS.includes(p.lastError!) && t('pools.heldFix'),
-              TEMPLATE_ERRORS.includes(p.lastError!) && t('pools.heldTemplate'),
+              // A wrong template cannot be fixed in its pool; the other causes can.
+              TEMPLATE_ERRORS.includes(p.lastError!) ? t('pools.heldPool') : PREP_ERRORS.includes(p.lastError!) && t('pools.heldFix'),
             ].filter(Boolean).join(' ')}
           </Typography>
         </Alert>

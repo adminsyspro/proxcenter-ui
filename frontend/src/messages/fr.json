@@ -17307,8 +17307,8 @@
       "overlaps_portal_sources": "Le pool est enregistré, mais ses réseaux chevauchent les sources autorisées d'un portail. Gardez les postes et les portails dans des réseaux séparés.",
       "held": "{name} : {error}. Le pool ne crée et ne démarre plus de poste.",
       "heldFix": "Une fois la cause corrigée, supprimez les postes en erreur.",
-      "heldTemplate": "Supprimez aussi les postes en attente de démarrage : ce sont des clones de ce mauvais modèle.",
-      "heldNames": "{name} : {error}. Plus aucun poste ne peut être créé."
+      "heldNames": "{name} : {error}. Plus aucun poste ne peut être créé.",
+      "heldPool": "Ce pool garde son modèle : ses nouveaux postes échoueraient aussi. Supprimez-le quand plus personne n'utilise ses postes."
     },
     "dialog": {
       "createTitle": "Nouveau pool VDI",
@@ -17550,7 +17550,7 @@
       "build_unreachable": "Aucune réponse de Proxmox depuis 2 heures",
       "build_connection_gone": "La connexion a été supprimée",
       "build_vdc_gone": "Le vDC a été supprimé",
-      "build_stopped": "La copie a été éteinte avant que Windows soit prêt",
+      "build_stopped": "La copie s'est éteinte d'une façon inattendue",
       "build_locked_copy": "Proxmox a laissé une copie inachevée verrouillée",
       "build_stop_failed": "La copie ne s'est pas éteinte",
       "build_sysprep_timeout": "Windows n'a pas confirmé la généralisation à temps"
@@ -17773,7 +17773,7 @@
     "remedies": {
       "rdp_boot_failed": "Proxmox a refusé trois fois de le démarrer, souvent faute de mémoire : libérez-en sur le nœud.",
       "rdp_setup_timeout": "Vérifiez que l'agent invité QEMU fonctionne dans le modèle et que le premier démarrage de Windows ne pose aucune question.",
-      "rdp_not_windows": "Un pool garde son modèle : utilisez un modèle Windows dans un nouveau pool.",
+      "rdp_not_windows": "Utilisez un modèle Windows dans un nouveau pool.",
       "rdp_configure_failed": "Le détail est dans le journal d'audit. Vérifiez que l'édition de Windows accepte RDP et que le nom du poste compte 15 caractères au plus.",
       "rdp_no_address": "Vérifiez qu'un DHCP dessert ces réseaux et que les réseaux du pool correspondent au réseau du modèle.",
       "rdp_not_generalized": "Deux postes ont la même identité Windows. Préparez un modèle avec « Préparer un modèle Windows » et utilisez-le dans un nouveau pool.",
@@ -17791,15 +17791,15 @@
       "build_bitlocker": "Désactivez BitLocker et attendez la fin du déchiffrement.",
       "build_sysprep_failed": "La cause est souvent une application du Store installée pour un seul utilisateur.",
       "build_sysprep_limit": "Partez d'une installation neuve de Windows.",
-      "build_interrupted": "Elle a redémarré après la généralisation de Windows, ou ses notes ont été changées. Supprimez cette préparation, relancez-en une et ne touchez pas à la copie.",
+      "build_interrupted": "Elle a redémarré après la généralisation de Windows, a été déplacée sur un autre nœud une fois éteinte, ou ses notes ont été changées. Supprimez cette préparation, relancez-en une et ne touchez pas à la copie.",
       "build_convert_failed": "Consultez la tâche dans Proxmox.",
       "build_unreachable": "La copie est peut-être encore allumée.",
       "build_connection_gone": "Supprimez la copie à la main dans Proxmox, puis cette préparation.",
       "build_vdc_gone": "Supprimez cette préparation.",
       "build_stopped": "Le nœud est tombé ou quelqu'un l'a arrêtée. Supprimez cette préparation, relancez-en une et ne touchez pas à la copie.",
       "build_locked_copy": "Sur son nœud, vérifiez que la VM {vmid} est bien cette copie, déverrouillez-la (qm unlock {vmid}) et supprimez-la, puis supprimez cette préparation si elle est encore listée.",
-      "build_stop_failed": "Windows est généralisé mais la copie était encore allumée au bout de 10 minutes : consultez ses tâches dans Proxmox.",
-      "vm_missing": "Supprimez le poste : le pool en crée un autre.",
+      "build_stop_failed": "Windows est généralisé mais la copie ne s'est pas éteinte à temps : consultez ses tâches dans Proxmox.",
+      "vm_missing": "Si la VM revient, le poste revient avec elle. Sinon, supprimez le poste.",
       "build_sysprep_timeout": "Aucune réponse en 30 minutes : il a redémarré, Sysprep est bloqué ou l'agent ne répond plus. Supprimez cette préparation et relancez-en une ; si cela se reproduit, lancez Sysprep à la main dans une copie pour voir pourquoi."
     }
   }

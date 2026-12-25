@@ -17293,8 +17293,8 @@
       "overlaps_portal_sources": "池已保存，但其网络与某个门户允许的来源重叠。请将桌面和门户放在不同的网络中。",
       "held": "{name}：{error}。该池不再创建或启动桌面。",
       "heldFix": "解决原因后，删除出错的桌面。",
-      "heldTemplate": "同时删除等待启动的桌面：它们是这个有问题的模板的克隆。",
-      "heldNames": "{name}：{error}。无法再创建任何桌面。"
+      "heldNames": "{name}：{error}。无法再创建任何桌面。",
+      "heldPool": "此池的模板不会改变：它的新桌面同样会失败。当没有人再使用它的桌面时，请删除此池。"
     },
     "dialog": {
       "createTitle": "新建 VDI 池",
@@ -17536,7 +17536,7 @@
       "build_unreachable": "Proxmox 已 2 小时无响应",
       "build_connection_gone": "连接已被删除",
       "build_vdc_gone": "vDC 已被删除",
-      "build_stopped": "副本在 Windows 就绪前被关闭",
+      "build_stopped": "副本以意外方式关闭",
       "build_locked_copy": "Proxmox 留下了一个被锁定的未完成副本",
       "build_stop_failed": "副本未关机",
       "build_sysprep_timeout": "Windows 未在规定时间内确认已通用化"
@@ -17759,7 +17759,7 @@
     "remedies": {
       "rdp_boot_failed": "Proxmox 三次拒绝启动它，通常是内存不足：请在节点上释放内存。",
       "rdp_setup_timeout": "请检查模板中的 QEMU 客户机代理是否正常工作，以及 Windows 首次启动时是否不会提出任何问题。",
-      "rdp_not_windows": "池的模板无法更换：请在新池中使用 Windows 模板。",
+      "rdp_not_windows": "请在新池中使用 Windows 模板。",
       "rdp_configure_failed": "详情见审计日志。请检查该 Windows 版本是否支持 RDP，以及桌面名称是否不超过 15 个字符。",
       "rdp_no_address": "请检查是否有 DHCP 为这些网络分配地址，以及池的网络是否与模板的网络一致。",
       "rdp_not_generalized": "两个桌面的 Windows 标识相同。请用“准备 Windows 模板”制作新模板，并在新池中使用。",
@@ -17777,15 +17777,15 @@
       "build_bitlocker": "请关闭 BitLocker 并等待解密完成。",
       "build_sysprep_failed": "常见原因是仅为某个用户安装的应用商店应用。",
       "build_sysprep_limit": "请从全新安装的 Windows 开始。",
-      "build_interrupted": "它在 Windows 通用化之后再次运行，或其备注被修改。请删除此准备任务，重新开始，并且不要操作副本。",
+      "build_interrupted": "它在 Windows 通用化之后再次运行、关机后被迁移到其他节点，或其备注被修改。请删除此准备任务，重新开始，并且不要操作副本。",
       "build_convert_failed": "请查看 Proxmox 任务。",
       "build_unreachable": "副本可能仍在运行。",
       "build_connection_gone": "请在 Proxmox 中手动删除副本，然后删除此准备任务。",
       "build_vdc_gone": "请删除此准备任务。",
       "build_stopped": "节点故障或有人停止了副本。请删除此准备任务，重新开始，并且不要操作副本。",
       "build_locked_copy": "请在其节点上确认虚拟机 {vmid} 就是此副本，解锁（qm unlock {vmid}）并删除它；如果此准备任务仍在列表中，再将其删除。",
-      "build_stop_failed": "Windows 已通用化，但 10 分钟后副本仍在运行：请在 Proxmox 中查看它的任务。",
-      "vm_missing": "请删除该桌面：池会新建一个。",
+      "build_stop_failed": "Windows 已通用化，但副本未能按时关机：请在 Proxmox 中查看它的任务。",
+      "vm_missing": "如果虚拟机恢复，桌面会随之恢复。否则请删除该桌面。",
       "build_sysprep_timeout": "30 分钟内没有回应：可能是重新启动了、Sysprep 卡住或代理无响应。请删除此准备任务并重新开始；如果再次发生，请在一个副本中手动运行 Sysprep 查看原因。"
     }
   }

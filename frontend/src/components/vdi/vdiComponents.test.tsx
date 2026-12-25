@@ -1550,9 +1550,13 @@ describe('PoolsTable held back', () => {
     expect(screen.getByTestId('vdi-pool-held-p1').textContent).toContain('in a new pool')
   })
 
-  it.each(['rdp_not_generalized', 'rdp_not_windows'])('says for %s to delete the desktops waiting to start too', (code) => {
+  it.each(['rdp_not_generalized', 'rdp_not_windows'])('says for %s that the pool keeps its bad template, and to delete it once unused', (code) => {
     show(code)
-    expect(screen.getByTestId('vdi-pool-held-p1').textContent).toContain('Also delete the desktops waiting to start: they are clones of this bad template.')
+    const text = screen.getByTestId('vdi-pool-held-p1').textContent!
+    expect(text).toContain('This pool keeps its template: its new desktops would fail too. Delete it once nobody uses its desktops.')
+    expect(text).not.toContain('Once the cause is fixed')
+    expect(text).not.toContain('waiting to start')
+    expect(text.match(/keeps its template/g)).toHaveLength(1)
   })
 
   it('adds nothing under the table for another error', () => {
@@ -1763,6 +1767,17 @@ describe('TemplateBuildsList', () => {
     const text = screen.getByTestId('vdi-build-failure-b1').textContent!
     expect(text).toContain('within 30 minutes')
     expect(text.match(/start another/g)).toHaveLength(1)
+  })
+
+  it.each([
+    ['build_stopped', /shut off in an unexpected way/],
+    ['build_interrupted', /moved to another node/],
+    ['build_stop_failed', /did not shut down in time/],
+  ])('says only what is still true of %s', (error, text) => {
+    show({ step: 'error', error })
+    const failure = screen.getByTestId('vdi-build-failure-b1').textContent!
+    expect(failure).toMatch(text)
+    expect(failure).not.toMatch(/10 minutes|before Windows was ready/)
   })
 
   it('names the VM to unlock and remove for a locked copy', () => {
@@ -2061,7 +2076,7 @@ describe('DesktopsTable says one thing at a time', () => {
 
   it('says what to do for a vanished VM', () => {
     show({ error: 'vm_missing' })
-    expect(screen.getByTestId('vdi-remedy-vm_missing').textContent).toContain('Delete the desktop: the pool creates another one.')
+    expect(screen.getByTestId('vdi-remedy-vm_missing').textContent).toContain('If the VM comes back, the desktop comes back with it. Otherwise, delete the desktop.')
   })
 
   it('shows a code it does not know beside a sentence', () => {
@@ -2073,5 +2088,14 @@ describe('DesktopsTable says one thing at a time', () => {
   it('says that the certificate button opens a menu', () => {
     show({ state: 'ready', rdpReady: true })
     expect(screen.getByRole('button', { name: 'More actions' }).getAttribute('aria-haspopup')).toBe('menu')
+  })
+})
+
+describe('VdiOverview alerts', () => {
+  it('shows a code it does not know without parentheses inside parentheses', () => {
+    renderWithProviders(<VdiOverview overview={{ ...OVERVIEW, alerts: [{ kind: 'pool_error', poolId: 'p1', name: 'sales', code: 'from_the_future' }] }} />)
+    const text = screen.getByTestId('vdi-alert-pool_error').textContent!
+    expect(text).toContain('(The operation failed from_the_future)')
+    expect(text.match(/\(/g)).toHaveLength(1)
   })
 })

@@ -16877,8 +16877,8 @@
       "overlaps_portal_sources": "Der Pool ist gespeichert, aber seine Netzwerke überschneiden sich mit den erlaubten Quellen eines Portals. Halten Sie Desktops und Portale in getrennten Netzwerken.",
       "held": "{name}: {error}. Der Pool erstellt und startet keine Desktops mehr.",
       "heldFix": "Wenn die Ursache behoben ist, löschen Sie die fehlerhaften Desktops.",
-      "heldTemplate": "Löschen Sie auch die Desktops, die auf den Start warten: Sie sind Klone dieser fehlerhaften Vorlage.",
-      "heldNames": "{name}: {error}. Es kann kein Desktop mehr erstellt werden."
+      "heldNames": "{name}: {error}. Es kann kein Desktop mehr erstellt werden.",
+      "heldPool": "Dieser Pool behält seine Vorlage: Auch seine neuen Desktops würden fehlschlagen. Löschen Sie ihn, wenn niemand mehr seine Desktops verwendet."
     },
     "dialog": {
       "createTitle": "Neuer VDI-Pool",
@@ -17120,7 +17120,7 @@
       "build_unreachable": "Seit 2 Stunden keine Antwort von Proxmox",
       "build_connection_gone": "Die Verbindung wurde gelöscht",
       "build_vdc_gone": "Das vDC wurde gelöscht",
-      "build_stopped": "Die Kopie wurde ausgeschaltet, bevor Windows bereit war",
+      "build_stopped": "Die Kopie wurde auf unerwartete Weise ausgeschaltet",
       "build_locked_copy": "Proxmox hat eine unfertige Kopie gesperrt zurückgelassen",
       "build_stop_failed": "Die Kopie wurde nicht heruntergefahren",
       "build_sysprep_timeout": "Windows hat die Verallgemeinerung nicht rechtzeitig bestätigt"
@@ -17343,7 +17343,7 @@
     "remedies": {
       "rdp_boot_failed": "Proxmox hat den Start dreimal abgelehnt, oft wegen fehlenden Arbeitsspeichers: Geben Sie auf dem Knoten welchen frei.",
       "rdp_setup_timeout": "Prüfen Sie, ob der QEMU-Gastagent in der Vorlage läuft und der erste Start von Windows nichts abfragt.",
-      "rdp_not_windows": "Ein Pool behält seine Vorlage: Verwenden Sie eine Windows-Vorlage in einem neuen Pool.",
+      "rdp_not_windows": "Verwenden Sie eine Windows-Vorlage in einem neuen Pool.",
       "rdp_configure_failed": "Einzelheiten stehen im Audit-Protokoll. Prüfen Sie, ob die Windows-Edition RDP zulässt und der Desktopname höchstens 15 Zeichen hat.",
       "rdp_no_address": "Prüfen Sie, ob ein DHCP diese Netze bedient und die Netze des Pools zum Netz der Vorlage passen.",
       "rdp_not_generalized": "Zwei Desktops haben dieselbe Windows-Identität. Bereiten Sie mit „Windows-Vorlage vorbereiten“ eine neue Vorlage vor und verwenden Sie sie in einem neuen Pool.",
@@ -17361,15 +17361,15 @@
       "build_bitlocker": "Deaktivieren Sie BitLocker und warten Sie das Ende der Entschlüsselung ab.",
       "build_sysprep_failed": "Oft ist eine nur für einen Benutzer installierte Store-App die Ursache.",
       "build_sysprep_limit": "Beginnen Sie mit einer neuen Windows-Installation.",
-      "build_interrupted": "Sie lief nach der Verallgemeinerung von Windows erneut, oder ihre Notizen wurden geändert. Löschen Sie diese Vorbereitung, starten Sie eine neue und lassen Sie die Kopie in Ruhe.",
+      "build_interrupted": "Sie lief nach der Verallgemeinerung von Windows erneut, wurde ausgeschaltet auf einen anderen Knoten verschoben, oder ihre Notizen wurden geändert. Löschen Sie diese Vorbereitung, starten Sie eine neue und lassen Sie die Kopie in Ruhe.",
       "build_convert_failed": "Sehen Sie sich die Proxmox-Aufgabe an.",
       "build_unreachable": "Die Kopie läuft möglicherweise noch.",
       "build_connection_gone": "Entfernen Sie die Kopie von Hand in Proxmox und löschen Sie dann diese Vorbereitung.",
       "build_vdc_gone": "Löschen Sie diese Vorbereitung.",
       "build_stopped": "Der Knoten ist ausgefallen oder jemand hat sie gestoppt. Löschen Sie diese Vorbereitung, starten Sie eine neue und lassen Sie die Kopie in Ruhe.",
       "build_locked_copy": "Prüfen Sie auf ihrem Knoten, ob die VM {vmid} diese Kopie ist, entsperren Sie sie (qm unlock {vmid}) und entfernen Sie sie; löschen Sie dann diese Vorbereitung, falls sie noch aufgeführt ist.",
-      "build_stop_failed": "Windows ist verallgemeinert, aber die Kopie lief nach 10 Minuten noch: Sehen Sie sich ihre Aufgaben in Proxmox an.",
-      "vm_missing": "Löschen Sie den Desktop: Der Pool erstellt einen neuen.",
+      "build_stop_failed": "Windows ist verallgemeinert, aber die Kopie wurde nicht rechtzeitig heruntergefahren: Sehen Sie sich ihre Aufgaben in Proxmox an.",
+      "vm_missing": "Kommt die VM zurück, kommt der Desktop mit ihr zurück. Andernfalls löschen Sie den Desktop.",
       "build_sysprep_timeout": "Keine Antwort innerhalb von 30 Minuten: Windows wurde neu gestartet, Sysprep hängt oder der Agent antwortet nicht. Löschen Sie diese Vorbereitung und starten Sie eine neue; passiert es wieder, führen Sie Sysprep von Hand in einer Kopie aus, um die Ursache zu sehen."
     }
   }

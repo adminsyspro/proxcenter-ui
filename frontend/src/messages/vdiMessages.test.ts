@@ -152,6 +152,9 @@ describe('VDI messages', () => {
     expect(fr.vdi.templates.prepare).toBe('Préparer un modèle Windows')
     expect(fr.vdi.tenantNetworks.title).toBe('Réseaux autorisés par locataire')
     // A desktop shown as free that already carried a session is refused with this code.
+    // Deleting a pool destroys the desktops people use: only once nobody does.
+    expect(fr.vdi.pools.heldPool).toBe("Ce pool garde son modèle : ses nouveaux postes échoueraient aussi. Supprimez-le quand plus personne n'utilise ses postes.")
+    expect(fr.vdi.remedies.vm_missing).toBe('Si la VM revient, le poste revient avec elle. Sinon, supprimez le poste.')
     expect(fr.vdi.errors.not_ready).toBe("Le poste n'est pas libre. S'il est affiché « Libre », il a déjà porté la session de quelqu'un : supprimez-le")
   })
 

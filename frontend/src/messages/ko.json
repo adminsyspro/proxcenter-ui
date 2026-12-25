@@ -17293,8 +17293,8 @@
       "overlaps_portal_sources": "풀이 저장되었지만 네트워크가 포털의 허용된 소스와 겹칩니다. 데스크톱과 포털을 서로 다른 네트워크에 두세요.",
       "held": "{name}: {error}. 풀이 더 이상 데스크톱을 만들거나 시작하지 않습니다.",
       "heldFix": "원인을 해결한 뒤 오류 상태의 데스크톱을 삭제하세요.",
-      "heldTemplate": "시작을 기다리는 데스크톱도 삭제하세요. 이 잘못된 템플릿의 복제본입니다.",
-      "heldNames": "{name}: {error}. 더 이상 데스크톱을 만들 수 없습니다."
+      "heldNames": "{name}: {error}. 더 이상 데스크톱을 만들 수 없습니다.",
+      "heldPool": "이 풀의 템플릿은 그대로이므로 새 데스크톱도 실패합니다. 아무도 이 풀의 데스크톱을 사용하지 않게 되면 풀을 삭제하세요."
     },
     "dialog": {
       "createTitle": "새 VDI 풀",
@@ -17536,7 +17536,7 @@
       "build_unreachable": "2시간 동안 Proxmox 응답이 없습니다",
       "build_connection_gone": "연결이 삭제되었습니다",
       "build_vdc_gone": "vDC가 삭제되었습니다",
-      "build_stopped": "Windows가 준비되기 전에 복제본이 꺼졌습니다",
+      "build_stopped": "복제본이 예상하지 않은 방식으로 꺼졌습니다",
       "build_locked_copy": "Proxmox가 미완성 복제본을 잠긴 상태로 남겼습니다",
       "build_stop_failed": "복제본이 종료되지 않았습니다",
       "build_sysprep_timeout": "Windows가 제때 일반화를 확인해 주지 않았습니다"
@@ -17759,7 +17759,7 @@
     "remedies": {
       "rdp_boot_failed": "Proxmox가 세 번 시작을 거부했습니다. 대개 메모리가 부족한 경우입니다. 노드의 메모리를 확보하세요.",
       "rdp_setup_timeout": "템플릿에서 QEMU 게스트 에이전트가 동작하는지, Windows 첫 시작에서 아무것도 묻지 않는지 확인하세요.",
-      "rdp_not_windows": "풀의 템플릿은 바꿀 수 없습니다. 새 풀에서 Windows 템플릿을 사용하세요.",
+      "rdp_not_windows": "새 풀에서 Windows 템플릿을 사용하세요.",
       "rdp_configure_failed": "자세한 내용은 감사 로그에 있습니다. Windows 에디션이 RDP를 지원하는지, 데스크톱 이름이 15자 이하인지 확인하세요.",
       "rdp_no_address": "DHCP가 이 네트워크를 제공하는지, 풀의 네트워크가 템플릿의 네트워크와 맞는지 확인하세요.",
       "rdp_not_generalized": "두 데스크톱의 Windows ID가 같습니다. \"Windows 템플릿 준비하기\"로 새 템플릿을 만들어 새 풀에서 사용하세요.",
@@ -17777,15 +17777,15 @@
       "build_bitlocker": "BitLocker를 끄고 암호 해독이 끝날 때까지 기다리세요.",
       "build_sysprep_failed": "대개 한 사용자에게만 설치된 Store 앱이 원인입니다.",
       "build_sysprep_limit": "Windows를 새로 설치해서 시작하세요.",
-      "build_interrupted": "Windows 일반화 뒤에 다시 실행되었거나 메모가 변경되었습니다. 이 준비 항목을 삭제하고 새로 시작한 뒤 복제본은 건드리지 마세요.",
+      "build_interrupted": "Windows 일반화 뒤에 다시 실행되었거나, 꺼진 뒤 다른 노드로 이동되었거나, 메모가 변경되었습니다. 이 준비 항목을 삭제하고 새로 시작한 뒤 복제본은 건드리지 마세요.",
       "build_convert_failed": "Proxmox 작업을 확인하세요.",
       "build_unreachable": "복제본이 아직 켜져 있을 수 있습니다.",
       "build_connection_gone": "Proxmox에서 복제본을 직접 삭제한 다음 이 준비 항목을 삭제하세요.",
       "build_vdc_gone": "이 준비 항목을 삭제하세요.",
       "build_stopped": "노드가 중단되었거나 누군가 복제본을 중지했습니다. 이 준비 항목을 삭제하고 새로 시작한 뒤 복제본은 건드리지 마세요.",
       "build_locked_copy": "해당 노드에서 VM {vmid}이(가) 이 복제본인지 확인하고, 잠금을 해제(qm unlock {vmid})한 뒤 삭제하세요. 그다음 이 준비 항목이 목록에 남아 있으면 삭제하세요.",
-      "build_stop_failed": "Windows는 일반화되었지만 10분 뒤에도 복제본이 켜져 있었습니다. Proxmox에서 해당 작업을 확인하세요.",
-      "vm_missing": "데스크톱을 삭제하세요. 풀이 새로 만듭니다.",
+      "build_stop_failed": "Windows는 일반화되었지만 복제본이 제때 종료되지 않았습니다. Proxmox에서 해당 작업을 확인하세요.",
+      "vm_missing": "VM이 돌아오면 데스크톱도 함께 돌아옵니다. 그렇지 않으면 데스크톱을 삭제하세요.",
       "build_sysprep_timeout": "30분 안에 응답이 없었습니다. 다시 시작되었거나, Sysprep이 멈췄거나, 에이전트가 응답하지 않는 경우입니다. 이 준비 항목을 삭제하고 새로 시작하세요. 다시 발생하면 복제본에서 Sysprep을 직접 실행해 원인을 확인하세요."
     }
   }

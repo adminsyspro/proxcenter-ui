@@ -17293,8 +17293,8 @@
       "overlaps_portal_sources": "El pool está guardado, pero sus redes se solapan con los orígenes permitidos de un portal. Mantenga los escritorios y los portales en redes separadas.",
       "held": "{name}: {error}. El pool no crea ni arranca escritorios.",
       "heldFix": "Una vez corregida la causa, elimine los escritorios con error.",
-      "heldTemplate": "Elimine también los escritorios pendientes de arranque: son clones de esa plantilla defectuosa.",
-      "heldNames": "{name}: {error}. Ya no se puede crear ningún escritorio."
+      "heldNames": "{name}: {error}. Ya no se puede crear ningún escritorio.",
+      "heldPool": "Este pool conserva su plantilla: sus escritorios nuevos también fallarían. Elimínelo cuando nadie use ya sus escritorios."
     },
     "dialog": {
       "createTitle": "Nuevo pool VDI",
@@ -17536,7 +17536,7 @@
       "build_unreachable": "Sin respuesta de Proxmox durante 2 horas",
       "build_connection_gone": "La conexión se eliminó",
       "build_vdc_gone": "El vDC se eliminó",
-      "build_stopped": "La copia se apagó antes de que Windows estuviera listo",
+      "build_stopped": "La copia se apagó de forma inesperada",
       "build_locked_copy": "Proxmox dejó bloqueada una copia a medias",
       "build_stop_failed": "La copia no se apagó",
       "build_sysprep_timeout": "Windows no confirmó la generalización a tiempo"
@@ -17759,7 +17759,7 @@
     "remedies": {
       "rdp_boot_failed": "Proxmox se negó tres veces a arrancarlo, a menudo por falta de memoria: libere memoria en el nodo.",
       "rdp_setup_timeout": "Compruebe que el agente invitado QEMU funciona en la plantilla y que el primer arranque de Windows no pregunta nada.",
-      "rdp_not_windows": "Un pool conserva su plantilla: use una plantilla de Windows en un pool nuevo.",
+      "rdp_not_windows": "Use una plantilla de Windows en un pool nuevo.",
       "rdp_configure_failed": "El detalle está en el registro de auditoría. Compruebe que la edición de Windows admite RDP y que el nombre del escritorio tiene 15 caracteres como máximo.",
       "rdp_no_address": "Compruebe que un DHCP atiende estas redes y que las redes del pool corresponden a la red de la plantilla.",
       "rdp_not_generalized": "Dos escritorios comparten la misma identidad de Windows. Prepare una plantilla con «Preparar una plantilla de Windows» y úsela en un pool nuevo.",
@@ -17777,15 +17777,15 @@
       "build_bitlocker": "Desactive BitLocker y espere a que termine el descifrado.",
       "build_sysprep_failed": "La causa suele ser una aplicación de la Store instalada para un solo usuario.",
       "build_sysprep_limit": "Parta de una instalación nueva de Windows.",
-      "build_interrupted": "Volvió a ejecutarse después de generalizar Windows, o se cambiaron sus notas. Elimine esta preparación, inicie otra y no toque la copia.",
+      "build_interrupted": "Volvió a ejecutarse después de generalizar Windows, se movió a otro nodo una vez apagada, o se cambiaron sus notas. Elimine esta preparación, inicie otra y no toque la copia.",
       "build_convert_failed": "Revise la tarea en Proxmox.",
       "build_unreachable": "Es posible que la copia siga encendida.",
       "build_connection_gone": "Elimine la copia a mano en Proxmox y después esta preparación.",
       "build_vdc_gone": "Elimine esta preparación.",
       "build_stopped": "El nodo falló o alguien la detuvo. Elimine esta preparación, inicie otra y no toque la copia.",
       "build_locked_copy": "En su nodo, compruebe que la VM {vmid} es esta copia, desbloquéela (qm unlock {vmid}) y elimínela; después elimine esta preparación si sigue en la lista.",
-      "build_stop_failed": "Windows está generalizado, pero la copia seguía encendida a los 10 minutos: revise sus tareas en Proxmox.",
-      "vm_missing": "Elimine el escritorio: el pool crea otro.",
+      "build_stop_failed": "Windows está generalizado, pero la copia no se apagó a tiempo: revise sus tareas en Proxmox.",
+      "vm_missing": "Si la VM vuelve, el escritorio vuelve con ella. Si no, elimine el escritorio.",
       "build_sysprep_timeout": "Sin respuesta en 30 minutos: se reinició, Sysprep está bloqueado o el agente no responde. Elimine esta preparación e inicie otra; si vuelve a ocurrir, ejecute Sysprep a mano en una copia para ver por qué."
     }
   }

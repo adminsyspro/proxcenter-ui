@@ -1,4 +1,5 @@
 // src/app/api/v1/templates/blueprints/route.ts
+import { Prisma } from "@prisma/client"
 import { NextResponse } from "next/server"
 
 import { getSessionPrisma, getCurrentTenantId, DEFAULT_TENANT_ID } from "@/lib/tenant"
@@ -64,7 +65,8 @@ async function handlePost(req: Request) {
         description: d.description ?? null,
         imageSlug: d.imageSlug,
         hardware: d.hardware,
-        cloudInit: d.cloudInit ?? null,
+        // JsonNull is what a JS null always wrote into this Json? column.
+        cloudInit: d.cloudInit ?? Prisma.JsonNull,
         tags: d.tags ?? null,
         isPublic: d.isPublic,
         // Sharing and granting are provider decisions (#903); a tenant's

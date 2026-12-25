@@ -111,7 +111,7 @@ const migrationRow = (over: Record<string, any> = {}) => ({
 
 const MIGRATION_JOBS = [migrationRow(), migrationRow({ id: "mig-c2", targetConnectionId: "c2" })]
 
-const fetchMock = vi.fn(async (url: string) => {
+const fetchMock = vi.fn(async (url: string): Promise<{ ok: boolean; json: () => Promise<{ data: unknown[] }> }> => {
   if (url.includes("/rolling-updates")) return { ok: true, json: async () => ({ data: ROLLING_UPDATES }) }
   if (url.includes("/drs/migrations")) return { ok: true, json: async () => ({ data: DRS_MIGRATIONS }) }
   return { ok: true, json: async () => ({ data: [] }) }

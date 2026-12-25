@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const h = vi.hoisted(() => ({
   getCurrentTenantId: vi.fn(async () => 'default'),
   getAsset: vi.fn(async () => null as any),
-  existsSync: vi.fn(() => false),
+  existsSync: vi.fn((_path: string) => false),
   readFileSync: vi.fn(() => Buffer.from([])),
 }))
 

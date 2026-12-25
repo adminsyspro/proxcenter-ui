@@ -25,13 +25,11 @@ export interface ProviderVdcTarget {
   connectionId: string
 }
 
-// Flat rather than a discriminated union: the project's tsconfig does not
-// narrow on `ok`. Exactly one of `target` and `response` is set.
-export interface ProviderVdcTargetResult {
-  ok: boolean
-  target: ProviderVdcTarget | null
-  response: Response | null
-}
+// Exactly one of `target` and `response` is set. Both sides name every field, so
+// a caller that tests `ok` compiles with strict null checks and without them.
+export type ProviderVdcTargetResult =
+  | { ok: true; target: ProviderVdcTarget; response: null }
+  | { ok: false; target: null; response: Response }
 
 const PROVIDER_ONLY = 'Only a provider administrator can target a tenant vDC.'
 const VDC_UNAVAILABLE = 'This vDC does not exist or is disabled.'
@@ -85,12 +83,9 @@ export async function resolveProviderVdcTarget(vdcId: string): Promise<ProviderV
 }
 
 /** `tenantId` is null exactly when `response` carries the refusal. */
-export interface ScopeTenantResult {
-  ok: boolean
-  tenantId: string | null
-  target: ProviderVdcTarget | null
-  response: Response | null
-}
+export type ScopeTenantResult =
+  | { ok: true; tenantId: string; target: ProviderVdcTarget | null; response: null }
+  | { ok: false; tenantId: null; target: null; response: Response }
 
 /**
  * Tenant whose scope a wizard read route applies: the caller's own, or the

@@ -58,7 +58,7 @@ export async function GET(
         vmid: String(g.vmid),
       }))
       const filtered = await filterVmsByPermission(
-        rbacCtx.userId,
+        rbacCtx.userId ?? rbacCtx.principal,
         withMeta,
         PERMISSIONS.VM_VIEW,
         rbacCtx.tenantId

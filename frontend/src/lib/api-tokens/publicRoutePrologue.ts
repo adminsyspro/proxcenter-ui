@@ -19,14 +19,11 @@ import { buildFleetBackupFreshness, type FleetBackupFreshness } from "@/lib/back
 
 import { loadPublicFleetView, type PublicFleetView } from "./publicData"
 
-// FLAT on purpose (repo constraint): tsconfig strict:false breaks
-// discriminated-union narrowing, so this is `{ ok, response?, view? }`
-// rather than a union callers would need `.ok` to narrow.
-export type PublicViewResult = {
-  ok: boolean
-  response?: Response
-  view?: PublicFleetView
-}
+// Both sides name `response` and `view`, so a caller that tests `ok` compiles
+// with strict null checks (the union narrows) and without them (it does not).
+export type PublicViewResult =
+  | { ok: true; response?: undefined; view: PublicFleetView }
+  | { ok: false; response: Response; view?: undefined }
 
 /**
  * Resolves the fleet view for one of the three public endpoints, applying

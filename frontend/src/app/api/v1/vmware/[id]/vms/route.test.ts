@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
   soapLogout: vi.fn(),
   soapListVMs: vi.fn(),
   soapResolveHostInventoryPaths: vi.fn(),
-  soapGetGuestIdentities: vi.fn(async () => new Map()),
+  soapGetGuestIdentities: vi.fn<typeof import("@/lib/vmware/soap").soapGetGuestIdentities>(async () => new Map()),
 }))
 
 vi.mock("@/lib/tenant", () => ({ getSessionPrisma: vi.fn(async () => h.prisma) }))

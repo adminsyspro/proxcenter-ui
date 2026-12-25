@@ -1,4 +1,5 @@
 // src/app/api/v1/templates/deploy/route.ts
+import { Prisma } from "@prisma/client"
 import { NextResponse, after } from "next/server"
 
 import { DEFAULT_TENANT_ID, getSessionPrisma, getCurrentTenantId } from "@/lib/tenant"
@@ -475,7 +476,8 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
           name: body.blueprintName,
           imageSlug: body.imageSlug,
           hardware: body.hardware,
-          cloudInit: body.cloudInit ? withoutCloudInitSecrets({ cloudInit: body.cloudInit }).cloudInit : null,
+          // JsonNull is what a JS null always wrote into this Json? column.
+          cloudInit: body.cloudInit ? withoutCloudInitSecrets({ cloudInit: body.cloudInit }).cloudInit : Prisma.JsonNull,
           createdBy: actingUser?.id || null,
         },
       }).catch(() => {}) // Non-blocking

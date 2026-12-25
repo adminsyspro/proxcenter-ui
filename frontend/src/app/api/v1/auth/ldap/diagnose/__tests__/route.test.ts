@@ -59,7 +59,7 @@ function orchestratorAnswers(body: unknown, status = 200) {
   vi.stubGlobal("fetch", fetchMock)
 }
 
-async function post(body: unknown) {
+async function post(body: Record<string, unknown>) {
   const { POST } = await import("../route")
   return callRoute(POST as any, { body })
 }

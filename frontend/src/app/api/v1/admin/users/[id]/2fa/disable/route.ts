@@ -18,6 +18,9 @@ async function handlePost(_req: Request, ctx: { params: Promise<{ id: string }> 
   const session = await getServerSession(authOptions)
   const { id: targetId } = await ctx.params
 
+  // requireSuperAdminCaller just read this session: losing it here stays a 500.
+  if (!session) throw new Error("Session lost after the super admin check")
+
   if (targetId === session.user.id && (await isEnrollmentRequiredFor(session.user.id))) {
     return NextResponse.json({ error: "POLICY_LOCK" }, { status: 409 })
   }

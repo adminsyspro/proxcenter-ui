@@ -14,12 +14,12 @@ import { Features } from "@/lib/license/features"
 import { denyIaasTenant } from "@/lib/tenant/iaasGuard"
 
 /** Sanitize a string for safe logging (strip newlines/control chars) */
-function sanitizeLog(str) {
+function sanitizeLog(str: unknown) {
   return String(str || '').replace(/[\r\n]/g, '')
 }
 
 // POST /api/v1/ai/test - Tester la connexion au LLM
-export async function POST(request) {
+export async function POST(request: Request) {
   // No AI assistant for an IaaS (vDC) tenant (lib/tenant/iaasGuard).
   const iaasDenied = await denyIaasTenant()
   if (iaasDenied) return iaasDenied
@@ -163,13 +163,14 @@ return NextResponse.json({
     }
     
   } catch (e) {
-    console.error('AI test failed:', sanitizeLog(e?.message || e))
+    const message = (e as { message?: string } | null | undefined)?.message
+    console.error('AI test failed:', sanitizeLog(message || e))
 
     // Not a failure of the server: a cold model may still be loading.
     if (e instanceof OllamaProbeTimeoutError) {
       return NextResponse.json({ error: e.message, code: 'probe-timeout' }, { status: 504 })
     }
 
-return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
+return NextResponse.json({ error: message || String(e) }, { status: 500 })
   }
 }

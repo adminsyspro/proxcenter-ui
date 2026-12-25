@@ -97,7 +97,7 @@ async function getHandler(_req: Request, ctx: RouteContext) {
     const conn = await getConnectionById(id)
 
     const owned = await loadJobForTenant(conn, id, jobId)
-    if ('error' in owned) return owned.error
+    if (owned.error) return owned.error
     const outside = outsideJobStorage(owned.job, perimeter, PERMISSIONS.BACKUP_JOB_VIEW)
     if (outside) return outside
     return NextResponse.json({ data: owned.job })
@@ -142,7 +142,7 @@ async function putHandler(req: Request, ctx: RouteContext) {
 
     // Tenant guard: must own the job before we let any field through.
     const owned = await loadJobForTenant(conn, id, jobId)
-    if ('error' in owned) return owned.error
+    if (owned.error) return owned.error
     const outside = outsideJobStorage(owned.job, perimeter, PERMISSIONS.BACKUP_JOB_EDIT)
     if (outside) return outside
     // A storage-scoped editor holds the destination, not the guests: the job
@@ -350,7 +350,7 @@ async function deleteHandler(_req: Request, ctx: RouteContext) {
     const conn = await getConnectionById(id)
 
     const owned = await loadJobForTenant(conn, id, jobId)
-    if ('error' in owned) return owned.error
+    if (owned.error) return owned.error
     const outside = outsideJobStorage(owned.job, perimeter, PERMISSIONS.BACKUP_JOB_DELETE)
     if (outside) return outside
 
@@ -418,7 +418,7 @@ async function postHandler(req: Request, ctx: RouteContext) {
       // arbitrary nodes[0], so it backed up nothing when the guest lived on a
       // different node (issue #537).
       const owned = await loadJobForTenant(conn, id, jobId)
-      if ('error' in owned) return owned.error
+      if (owned.error) return owned.error
       const job = owned.job
       const outside = outsideJobStorage(job, perimeter, PERMISSIONS.BACKUP_JOB_RUN)
       if (outside) return outside

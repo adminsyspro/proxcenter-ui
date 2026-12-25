@@ -443,7 +443,7 @@ describe('snapshots of a guest outside the tenant vDC pools (session)', () => {
     cluster('pool-1')
     const res = await GET(new Request('http://test.local/_'), { params: Promise.resolve({ vmid: VM_KEY }) })
     expect(res.status).toBe(200)
-    expect(pveFetchMock.mock.calls.map(c => c[1])).toEqual(['/cluster/resources?type=vm', `/nodes/${NODE}/qemu/${VMID}/snapshot`])
+    expect(pveFetchMock.mock.calls.map((c: unknown[]) => c[1])).toEqual(['/cluster/resources?type=vm', `/nodes/${NODE}/qemu/${VMID}/snapshot`])
   })
 
   it('GET refuses a guest outside the pools and reads no snapshot', async () => {
@@ -451,7 +451,7 @@ describe('snapshots of a guest outside the tenant vDC pools (session)', () => {
     const res = await GET(new Request('http://test.local/_'), { params: Promise.resolve({ vmid: VM_KEY }) })
     expect(res.status).toBe(404)
     expect(await readJson<any>(res)).toEqual({ error: 'Guest not found' })
-    expect(pveFetchMock.mock.calls.map(c => c[1])).toEqual(['/cluster/resources?type=vm'])
+    expect(pveFetchMock.mock.calls.map((c: unknown[]) => c[1])).toEqual(['/cluster/resources?type=vm'])
   })
 
   it('POST refuses before the quota is even consulted', async () => {
@@ -468,7 +468,7 @@ describe('snapshots of a guest outside the tenant vDC pools (session)', () => {
     cluster('provider')
     const res = await callRoute(DELETE as any, { method: 'DELETE', params: { vmid: VM_KEY }, searchParams: { name: 'snap1' } })
     expect(res.status).toBe(404)
-    expect(pveFetchMock.mock.calls.map(c => c[1])).toEqual(['/cluster/resources?type=vm'])
+    expect(pveFetchMock.mock.calls.map((c: unknown[]) => c[1])).toEqual(['/cluster/resources?type=vm'])
   })
 
   it('refuses with 503 when the cluster listing fails, never passing', async () => {

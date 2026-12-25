@@ -816,7 +816,7 @@ export async function getRBACContext(): Promise<{
   userId?: string
   isAdmin: boolean
   tenantId: string
-  principal?: Principal
+  principal: Principal
 } | null> {
   const result = await getPrincipal()
   if (!result.ok || !result.principal) return null

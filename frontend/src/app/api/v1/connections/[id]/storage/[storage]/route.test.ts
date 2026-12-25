@@ -69,7 +69,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('DELETE /api/v1/connections/[id]/storage/[storage]', () => {
-  it.each([{}, { id: 'c1' }, { storage: 'pbs-main' }])('returns 400 for incomplete params %j', async missingParams => {
+  it.each<Record<string, string>>([{}, { id: 'c1' }, { storage: 'pbs-main' }])('returns 400 for incomplete params %j', async missingParams => {
     const res = await callRoute(DELETE, { method: 'DELETE', params: missingParams })
 
     expect(res.status).toBe(400)

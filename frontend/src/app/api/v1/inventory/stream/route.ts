@@ -959,7 +959,7 @@ export async function GET(request: NextRequest) {
   const infra = await getTenantInfrastructureScope(tenantId)
   const viewer: Viewer = {
     rbacCtx,
-    rbacScope: rbacCtx && !rbacCtx.isAdmin ? await getRbacInfraScope(rbacCtx.userId, rbacCtx.tenantId) : null,
+    rbacScope: rbacCtx && !rbacCtx.isAdmin ? await getRbacInfraScope(rbacCtx.userId ?? rbacCtx.principal, rbacCtx.tenantId) : null,
     mask: maskingScope(infra),
   }
 

@@ -30,8 +30,9 @@ vi.mock('@/lib/tls/lease', async () => {
 
 import { DEFAULT_TLS_SETTINGS } from '@/lib/tls/schema'
 import { POST } from '@/app/api/v1/settings/tls/acme/order/route'
+import { callRoute } from '@/__tests__/setup/route-test'
 
-const postOrder = () => POST(new Request('http://pc.lab/api/v1/settings/tls/acme/order', { method: 'POST' }))
+const postOrder = () => callRoute(POST, { method: 'POST', url: 'http://pc.lab/api/v1/settings/tls/acme/order' })
 
 const configured = {
   ...DEFAULT_TLS_SETTINGS,

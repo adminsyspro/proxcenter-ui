@@ -100,7 +100,7 @@ describe('GET .../nodes/[node]/disks SMART branch', () => {
     pveFetchMock.mockResolvedValue([])
     await get({ section: 'disks' })
 
-    expect(pveFetchMock.mock.calls.some(([, p]: [any, string]) => p.includes('/disks/smart'))).toBe(false)
+    expect(pveFetchMock.mock.calls.some(([, p]) => p.includes('/disks/smart'))).toBe(false)
   })
 
   it('returns the SMART payload when a disk is given', async () => {
@@ -119,7 +119,7 @@ describe('GET .../nodes/[node]/disks SMART branch', () => {
     pveFetchMock.mockResolvedValue([])
     await get({ section: 'disks', disk: '/dev/sda' })
 
-    const call = pveFetchMock.mock.calls.find(([, p]: [any, string]) => p.includes('/disks/smart'))
+    const call = pveFetchMock.mock.calls.find(([, p]) => p.includes('/disks/smart'))
 
     expect(call?.[1]).toBe('/nodes/pve1/disks/smart?disk=%2Fdev%2Fsda')
   })

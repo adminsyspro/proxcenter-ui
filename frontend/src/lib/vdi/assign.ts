@@ -17,11 +17,8 @@ import type { VdiPrincipal } from "./principal"
 const HELD_STATES = ["assigned", "in_use"]
 
 export type AssignResult =
-  /**
-   * fresh: this call handed the desktop out (the caller journals the
-   * assignment). sshHostKey is the pinned SSH host key fingerprint, if any.
-   */
-  | { ok: true; fresh: boolean; desktop: { id: string; poolId: string; vmid: number; node: string; name: string; state: string; sshHostKey: string | null } }
+  /** fresh: this call handed the desktop out (the caller journals the assignment). */
+  | { ok: true; fresh: boolean; desktop: { id: string; poolId: string; vmid: number; node: string; name: string; state: string } }
   | { ok: false; reason: "not_entitled" | "none_available" | "desktop_unavailable" }
 
 export async function assignDesktop(p: VdiPrincipal, poolId: string): Promise<AssignResult> {

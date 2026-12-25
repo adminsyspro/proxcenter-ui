@@ -7,7 +7,7 @@ import { NextResponse } from "next/server"
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
-import { checkPoolSsh, poolPatchSchema, poolWarnings } from "@/lib/vdi/api"
+import { checkDesktopNetworks, poolPatchSchema, poolWarnings } from "@/lib/vdi/api"
 import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { poolView } from "@/lib/vdi/poolView"
 
@@ -40,11 +40,11 @@ async function handlePatch(req: Request, ctx: Ctx) {
     return vdiCode("name_taken", 409)
   }
 
-  // The pool as it would be stored: SSH added to old networks, networks changed under SSH.
-  if (patch.desktopNetworks || patch.protocols?.includes("ssh")) {
-    const ssh = await checkPoolSsh({ ...pool!, ...patch })
-    if (ssh.ok === false) return vdiCode(ssh.code, ssh.status)
-    if (patch.desktopNetworks) patch.desktopNetworks = ssh.networks
+  // Only when they are sent: a pool whose networks are refused today can still be renamed or paused.
+  if (patch.desktopNetworks) {
+    const checked = await checkDesktopNetworks({ tenantId: pool!.tenantId, vdcId: pool!.vdcId, desktopNetworks: patch.desktopNetworks })
+    if (checked.ok === false) return vdiCode(checked.code, checked.status)
+    patch.desktopNetworks = checked.networks
   }
 
   const updated = await prisma.vdiPool.update({ where: { id: pool!.id }, data: patch })

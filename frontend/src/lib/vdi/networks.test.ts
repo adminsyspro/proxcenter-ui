@@ -82,7 +82,6 @@ describe('checkPoolNetworks of a provider pool', () => {
   })
 
   it.each([
-    ['networks_required', []],
     ['network_invalid', ['10.42.0.224/27', 'nope']],
     ['network_too_wide', ['10.0.0.0/8']],
     ['network_too_wide', ['172.16.0.0/15']],
@@ -90,6 +89,11 @@ describe('checkPoolNetworks of a provider pool', () => {
     ['network_contains_infrastructure', ['10.42.0.0/24']],
     ['network_contains_infrastructure', ['2001:db8::/64']],
   ])('%s for %j', async (code, networks) => expect(await check(...networks)).toEqual({ ok: false, code }))
+
+  it('takes an empty list, without reading the infrastructure', async () => {
+    expect(await check()).toEqual({ ok: true, networks: [] })
+    expect(infrastructure).not.toHaveBeenCalled()
+  })
 
   it('accepts exactly a /16 and a /48', async () => {
     expect(await check('172.16.0.0/16', '2001:db8:1::/48')).toMatchObject({ ok: true })

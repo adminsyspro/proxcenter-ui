@@ -69,7 +69,6 @@ export const READ_ONLY_MUTATION_ROUTES: Readonly<Record<string, string>> = {
   'broker/v1/me/preferences': 'Personal portal settings of a VdiUser (PUT): no effect on access, not audited',
   'broker/v1/me/sessions/[sessionId]/disconnect': BROKER_AUDITED,
   'broker/v1/me/sessions/[sessionId]/end': BROKER_AUDITED,
-  'broker/v1/me/sessions/[sessionId]/host-key': BROKER_AUDITED,
   'broker/v1/me/sessions/[sessionId]/heartbeat': 'Keepalive of a session a portal relays, every 30 s: it only refreshes lastSeenAt; the start and the end of the session are journaled by lib/vdi/sessions',
   'v1/settings/syslog/test': 'Sends a test message to a syslog destination',
   'v1/firewall/microseg/[connectionId]/[...path]': 'Not read-only, audited without withAudit(): the lifecycle actions are audited by the orchestrator, the draft writes (and lifecycle calls refused before the orchestrator) inline by the relay through audit(), per the audit flag of lib/microseg/proxyRoutes.ts',

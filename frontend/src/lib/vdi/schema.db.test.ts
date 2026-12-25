@@ -137,10 +137,8 @@ describe('VDI schema', () => {
 })
 
 describe('migration vdi_network_security', () => {
-  it('starts a pool without networks and a desktop without key source nor key step', async () => {
+  it('starts a pool without networks', async () => {
     expect((await pool()).desktopNetworks).toEqual([])
-    const d = await prismaTest.vdiDesktop.create({ data: { id: 'd1', poolId: 'p1', vmid: 28601, node: 'pve1', name: 'vdi-1' } })
-    expect(d).toMatchObject({ sshHostKeySource: null, hostKeyStep: null, hostKeyStepAt: null })
   })
 
   it('removes the portal-realm links with their portal and with their realm', async () => {
@@ -153,22 +151,18 @@ describe('migration vdi_network_security', () => {
     expect(await prismaTest.vdiPortalRealm.findMany()).toEqual([{ portalId: 'po2', realmId: 'r2' }])
   })
 
-  it('keeps what works today: existing keys are first-use ones, existing portals serve every existing realm', async () => {
-    await pool()
-    await prismaTest.vdiDesktop.create({ data: { id: 'd1', poolId: 'p1', vmid: 28601, node: 'pve1', name: 'vdi-1', sshHostKey: 'SHA256:abc' } })
-    await prismaTest.vdiDesktop.create({ data: { id: 'd2', poolId: 'p1', vmid: 28602, node: 'pve1', name: 'vdi-2' } })
+  it('keeps what works today: existing portals serve every existing realm', async () => {
     await prismaTest.vdiRealm.create({ data: { id: 'r2', tenantId: 'default', kind: 'oidc', name: 'sso' } })
     for (const id of ['po1', 'po2']) await prismaTest.vdiPortal.create({ data: { id, name: id, publicKey: 'PEM' } })
 
-    // The two data statements of the migration, run again on these rows. Raw
-    // SQL ignores the adapter's schema: qualify the tables with the test one.
+    // The statement of the migration that links them, run again on these rows (its other
+    // one writes a column vdi_drop_ssh removed). Raw SQL ignores the adapter's schema:
+    // qualify the tables with the test one.
     const sql = readFileSync(join(__dirname, '../../../prisma/migrations/20261224120000_vdi_network_security/migration.sql'), 'utf8')
-    const statements = sql.split(';').map(x => x.replace(/^--.*$/gm, '').trim()).filter(x => /^(UPDATE|INSERT)/.test(x))
-    expect(statements).toHaveLength(2)
-    for (const st of statements) await prismaTest.$executeRawUnsafe(st.replace(/(UPDATE|INTO|FROM|JOIN) "(vdi_\w+)"/g, `$1 "${testSchema}"."$2"`))
+    const statements = sql.split(';').map(x => x.replace(/^--.*$/gm, '').trim()).filter(x => x.startsWith('INSERT'))
+    expect(statements).toHaveLength(1)
+    await prismaTest.$executeRawUnsafe(statements[0].replace(/(INTO|FROM|JOIN) "(vdi_\w+)"/g, `$1 "${testSchema}"."$2"`))
 
-    const desktops = await prismaTest.vdiDesktop.findMany({ orderBy: { id: 'asc' }, select: { sshHostKeySource: true } })
-    expect(desktops.map(d => d.sshHostKeySource)).toEqual(['first_use', null])
     const links = await prismaTest.vdiPortalRealm.findMany()
     expect(links.map(l => `${l.portalId}:${l.realmId}`).sort()).toEqual(['po1:r1', 'po1:r2', 'po2:r1', 'po2:r2'])
   })

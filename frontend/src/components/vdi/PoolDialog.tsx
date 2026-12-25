@@ -22,11 +22,8 @@ export interface PoolBody {
   maxSize: number
   spareCount: number
   maxConcurrentPerNode: number
-  /** Left out when an edit does not change them. */
-  protocols?: string[]
-  /** Sent only with SSH: otherwise the server keeps the pool's port (or its default). */
-  sshPort?: number
-  /** CIDR. Sent only with SSH, and left out when an edit does not change them. */
+  protocols: string[]
+  /** CIDR. Left out when an edit does not change them: the pool keeps its own, unchecked. */
   desktopNetworks?: string[]
   enabled: boolean
 }
@@ -41,7 +38,7 @@ interface Props {
   onSubmit: (body: PoolBody) => Promise<string | null>
 }
 
-const PROTOCOLS = ['novnc', 'spice', 'ssh'] as const
+const PROTOCOLS = ['novnc', 'spice'] as const
 
 /** Limit of the API. */
 const MAX_NETWORKS = 16
@@ -67,9 +64,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const [spareCount, setSpareCount] = useState(1)
   const [cap, setCap] = useState(2)
   const [protocols, setProtocols] = useState<string[]>(['novnc', 'spice'])
-  const [sshPort, setSshPort] = useState(22)
-  // What the admin typed; null until then: the networks of the pool, else those of its vDC.
-  const [typedNetworks, setTypedNetworks] = useState<string | null>(null)
+  const [networksText, setNetworksText] = useState('')
   const [enabled, setEnabled] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -88,7 +83,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
     setError(null)
     setSaving(false)
     setSwitchTouched(false)
-    setTypedNetworks(null)
+    setNetworksText(pool?.desktopNetworks.join('\n') ?? '')
     if (pool) {
       setName(pool.name)
       setLocation(pool.vdcId ?? pool.connectionId)
@@ -99,7 +94,6 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
       setSpareCount(pool.spareCount)
       setCap(pool.maxConcurrentPerNode)
       setProtocols(pool.protocols)
-      setSshPort(pool.sshPort ?? 22)
       setEnabled(pool.enabled)
     } else {
       setName('')
@@ -112,7 +106,6 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
       setSpareCount(1)
       setCap(2)
       setProtocols(['novnc', 'spice'])
-      setSshPort(22)
       setEnabled(true)
     }
   }, [open, pool, locations, options, vdcMode])
@@ -123,33 +116,23 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   }, [open, editing, templates, template])
 
   const spice = protocols.includes('spice')
-  const ssh = protocols.includes('ssh')
-  const sshPortValid = Number.isInteger(sshPort) && sshPort >= 1 && sshPort <= 65535
   const chosen = templates.find(x => `${x.vmid}` === template)
-  const windows = chosen?.os === 'windows'
   const vdc = options?.vdcs.find(v => v.id === location)
-  const knownNetworks = pool?.desktopNetworks.length ? pool.desktopNetworks : vdc?.networks ?? []
-  const networksText = typedNetworks ?? knownNetworks.join('\n')
   const desktopNetworks = networksText.split(/[\s,]+/).filter(Boolean)
   const tooManyNetworks = desktopNetworks.length > MAX_NETWORKS
   let networksHelp = t('dialog.desktopNetworksHelp')
   if (tooManyNetworks) networksHelp = t('dialog.desktopNetworksLimit', { max: MAX_NETWORKS })
   // Whatever is typed would be refused: the networks of a vDC pool are inside its subnets.
   else if (vdc?.networks.length === 0) networksHelp = t('dialog.desktopNetworksNoSubnet')
-  // An edit sends what it changes: the server checks SSH and its networks only then, so an old SSH pool without networks can still be renamed or paused.
-  const protocolsChanged = !pool || protocols.length !== pool.protocols.length || protocols.some(p => !pool.protocols.includes(p))
-  const networksChanged = !pool || desktopNetworks.join() !== pool.desktopNetworks.join()
-  const networksValid = desktopNetworks.length > 0 && !tooManyNetworks && !windows
-  const sshValid = !ssh || (sshPortValid && (networksValid || !(protocolsChanged || networksChanged)))
-  const valid = name.trim() !== '' && protocols.length > 0 && namePattern.includes('{n}') && sshValid && (editing || (location !== '' && template !== ''))
+  // The server checks the networks it is sent: a pool whose networks it would refuse today can still be renamed or paused.
+  const networksChanged = desktopNetworks.join() !== (pool?.desktopNetworks.join() ?? '')
+  const valid = name.trim() !== '' && protocols.length > 0 && namePattern.includes('{n}') && !tooManyNetworks && (editing || (location !== '' && template !== ''))
 
   const submit = async () => {
     // An untouched switch keeps the pool's own minimum (capped by the maximum).
     const minSize = provisionAll ? maxSize : switchTouched || !pool ? 0 : Math.min(pool.minSize, maxSize)
-    const body: PoolBody = { name: name.trim(), namePattern, minSize, maxSize, spareCount, maxConcurrentPerNode: cap, enabled }
-    if (protocolsChanged) body.protocols = protocols
-    if (ssh) body.sshPort = sshPort
-    if (ssh && networksChanged) body.desktopNetworks = desktopNetworks
+    const body: PoolBody = { name: name.trim(), namePattern, minSize, maxSize, spareCount, maxConcurrentPerNode: cap, protocols, enabled }
+    if (networksChanged) body.desktopNetworks = desktopNetworks
     if (!editing && chosen) {
       Object.assign(body, {
         connectionId: chosen.connectionId,
@@ -180,7 +163,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
             select size='small' fullWidth disabled={editing} sx={SMALL_SELECT_SX}
             label={vdcMode ? t('dialog.vdc') : t('dialog.connection')}
             value={location}
-            onChange={e => { setLocation(e.target.value); setTypedNetworks(null) }}
+            onChange={e => { setLocation(e.target.value); setNetworksText('') }}
           >
             {locations.map(l => <MenuItem key={l.id} value={l.id}>{l.name}</MenuItem>)}
           </TextField>
@@ -244,8 +227,6 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
                   <Checkbox
                     size='small'
                     checked={protocols.includes(p)}
-                    // Ticked already, it can still be unticked.
-                    disabled={p === 'ssh' && windows && !ssh}
                     onChange={e => setProtocols(cur => (e.target.checked ? [...cur, p] : cur.filter(x => x !== p)))}
                   />
                 )}
@@ -255,24 +236,11 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
             <FormControlLabel sx={{ ml: 'auto' }} control={<Switch size='small' checked={enabled} onChange={e => setEnabled(e.target.checked)} />} label={t('dialog.enabled')} />
           </Box>
 
-          {windows && (
-            <Typography variant='caption' sx={{ color: ssh ? 'error.main' : 'text.secondary' }}>{t('errors.ssh_windows_template')}</Typography>
-          )}
-
-          {ssh && (
-            <>
-              <TextField
-                size='small' label={t('dialog.desktopNetworks')} value={networksText} onChange={e => setTypedNetworks(e.target.value)}
-                error={desktopNetworks.length === 0 || tooManyNetworks}
-                helperText={networksHelp} multiline minRows={2} maxRows={5} fullWidth
-                slotProps={{ htmlInput: { spellCheck: false } }}
-              />
-              <TextField
-                size='small' type='number' label={t('dialog.sshPort')} value={sshPort} onChange={e => setSshPort(Number(e.target.value))}
-                error={!sshPortValid} helperText={t('dialog.sshPortHelp')} slotProps={{ htmlInput: { min: 1, max: 65535 } }}
-              />
-            </>
-          )}
+          <TextField
+            size='small' label={t('dialog.desktopNetworks')} value={networksText} onChange={e => setNetworksText(e.target.value)}
+            error={tooManyNetworks} helperText={networksHelp} placeholder={vdc?.networks.join('\n')}
+            multiline minRows={2} maxRows={5} fullWidth slotProps={{ htmlInput: { spellCheck: false } }}
+          />
 
           {spice && <SpiceReadiness display={chosen?.display} />}
         </Stack>

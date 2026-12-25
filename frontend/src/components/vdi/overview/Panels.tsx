@@ -10,7 +10,7 @@ import { GuestGlyph } from '@/components/ui/glyphs'
 
 import { formatBytes } from '@/utils/format'
 
-import { vdiErrorText, vdiUserLine, type VdiOverviewData } from '../types'
+import { protocolText, vdiErrorText, vdiUserLine, type VdiOverviewData } from '../types'
 import { OverviewBar, Panel, STATE_ORDER, openRowProps, pct, sessionDuration, stateColor } from './shared'
 
 const ALERT_ICONS = {
@@ -136,7 +136,7 @@ export function RecentSessions({ sessions, showPortal, onOpen }: { sessions: Vdi
                   </Tooltip>
                 </TableCell>
                 <TableCell><Typography variant='body2' noWrap>{s.desktopName}</Typography></TableCell>
-                <TableCell><Typography variant='body2' noWrap>{t(`protocols.${s.protocol}`)}</Typography></TableCell>
+                <TableCell><Typography variant='body2' noWrap>{protocolText(t as any, s.protocol)}</Typography></TableCell>
                 {showPortal && <TableCell><Typography variant='body2' noWrap>{s.portalName ?? '-'}</Typography></TableCell>}
                 <TableCell><Typography variant='body2' noWrap>{new Date(s.startedAt).toLocaleString(locale)}</Typography></TableCell>
                 <TableCell><Typography variant='body2' noWrap>{sessionDuration(t as any, s.durationSeconds)}</Typography></TableCell>

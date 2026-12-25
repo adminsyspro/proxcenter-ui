@@ -32,7 +32,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); swr.urls.length = 0; swr.answ
 const OPTIONS = {
   connections: [{ id: 'c1', name: 'PVE-PROD' }],
   vdcs: [],
-  templates: [{ connectionId: 'c1', vdcId: null, vmid: 28600, node: 'pve1', name: 'win11-tpl', os: 'linux' as const }],
+  templates: [{ connectionId: 'c1', vdcId: null, vmid: 28600, node: 'pve1', name: 'win11-tpl' }],
   vdiUsers: [{ id: 'alice', email: 'alice@x.test', displayName: 'Alice', realmName: 'corp', realmKind: 'ldap' as const }],
   realms: [{ id: 'r1', name: 'corp', kind: 'ldap' as const }, { id: 'r2', name: 'sso', kind: 'oidc' as const }],
   groupsByRealm: { r1: ['CN=VDI-Sales,OU=Groups'], r2: ['admins'] } as Record<string, string[]>,
@@ -49,7 +49,7 @@ const CHOICES = [{ id: 'r1', label: 'corp' }, { id: 'r2', label: 'sso' }]
 
 const POOL = {
   id: 'p1', name: 'sales', connectionId: 'c1', vdcId: null, templateVmid: 28600, templateNode: 'pve1', namePattern: 'vdi-sales-{n}',
-  minSize: 2, maxSize: 5, spareCount: 1, maxConcurrentPerNode: 2, targetNode: null, protocols: ['novnc', 'spice'], sshPort: 22, desktopNetworks: [] as string[], enabled: true,
+  minSize: 2, maxSize: 5, spareCount: 1, maxConcurrentPerNode: 2, targetNode: null, protocols: ['novnc', 'spice'], desktopNetworks: [] as string[], enabled: true,
   lastError: null, deletingAt: null, counts: { total: 3, ready: 1, assigned: 2, inUse: 1, provisioning: 0, error: 0, deleting: 0 },
 }
 
@@ -68,23 +68,6 @@ describe('PoolsTable', () => {
     expect(screen.getByText('1 free · 2 assigned · 3/5')).toBeTruthy()
     expect(screen.getByText('PVE-PROD')).toBeTruthy()
     expect(screen.getByText('win11-tpl')).toBeTruthy()
-    expect(screen.getByText('The template is gone or is no longer a template')).toBeTruthy()
-  })
-
-  it('says which SSH pools have no networks declared, whatever their state', () => {
-    renderWithProviders(
-      <PoolsTable
-        pools={[
-          { ...POOL, id: 'a', protocols: ['novnc', 'ssh'] },
-          { ...POOL, id: 'b', protocols: ['ssh'], lastError: 'template_missing' },
-          { ...POOL, id: 'c', protocols: ['ssh'], desktopNetworks: ['10.42.0.224/27'] },
-          { ...POOL, id: 'd' },
-        ]}
-        options={OPTIONS} onEdit={vi.fn()} onDelete={vi.fn()}
-      />,
-    )
-    const flagged = (id: string) => within(screen.getByTestId(`vdi-pool-${id}`)).queryByText('Networks to declare') !== null
-    expect(['a', 'b', 'c', 'd'].map(flagged)).toEqual([true, true, false, false])
     expect(screen.getByText('The template is gone or is no longer a template')).toBeTruthy()
   })
 
@@ -131,50 +114,9 @@ describe('PoolDialog', () => {
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ minSize: 8, maxSize: 8 })
   })
 
-  it('shows the SSH port only when SSH is checked and submits it', async () => {
-    const onSubmit = vi.fn(async (_body: unknown) => null)
-    renderWithProviders(<PoolDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={onSubmit} />)
-    expect(screen.queryByLabelText('SSH port')).toBeNull()
-    fireEvent.click(screen.getByLabelText('SSH'))
-    const port = screen.getByLabelText('SSH port') as HTMLInputElement
-    expect(port.value).toBe('22')
-    fireEvent.change(port, { target: { value: '2222' } })
-    fireEvent.change(screen.getByLabelText('Desktop networks'), { target: { value: '10.42.0.224/27' } })
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ protocols: ['novnc', 'spice', 'ssh'], sshPort: 2222 })
-    fireEvent.click(screen.getByLabelText('SSH'))
-    expect(screen.queryByLabelText('SSH port')).toBeNull()
-  })
-
-  it('says under the SSH port what the template must contain and that it must regenerate its host keys', () => {
+  it('offers noVNC and SPICE only', () => {
     renderWithProviders(<PoolDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn()} />)
-    const help = 'The template must contain the QEMU guest agent and cloud-init. It must regenerate its SSH host keys on first boot, otherwise every desktop of the pool shares the same one. Changing the cloud-init settings of an existing desktop changes its SSH key: the desktop must then be rebuilt.'
-    expect(screen.queryByText(help)).toBeNull()
-    fireEvent.click(screen.getByLabelText('SSH'))
-    expect(screen.getByText(help)).toBeTruthy()
-  })
-
-  it('sends no SSH port when SSH is unchecked, even after the field was cleared', async () => {
-    const onSubmit = vi.fn(async (_body: unknown) => null)
-    renderWithProviders(<PoolDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={onSubmit} />)
-    fireEvent.click(screen.getByLabelText('SSH'))
-    fireEvent.change(screen.getByLabelText('SSH port'), { target: { value: '' } })
-    fireEvent.click(screen.getByLabelText('SSH'))
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ protocols: ['novnc', 'spice'] })
-    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('sshPort')
-  })
-
-  it('sends no SSH port when an existing pool without SSH is saved', async () => {
-    const onSubmit = vi.fn(async (_body: unknown) => null)
-    renderWithProviders(<PoolDialog open pool={POOL} options={OPTIONS} onClose={vi.fn()} onSubmit={onSubmit} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('sshPort')
+    expect(screen.getAllByRole('checkbox').map(c => (c.closest('label') as HTMLElement).textContent)).toEqual(['noVNC', 'SPICE'])
   })
 
   it('keeps the minimum of an existing pool when the switch is not touched', async () => {
@@ -230,7 +172,6 @@ describe('PoolDialog', () => {
 describe('PoolDialog desktop networks', () => {
   const field = () => screen.queryByLabelText('Desktop networks') as HTMLTextAreaElement | null
   const save = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
-  const ssh = () => screen.getByRole('checkbox', { name: 'SSH' }) as HTMLInputElement
   const VDCS = {
     ...OPTIONS,
     connections: [],
@@ -244,73 +185,73 @@ describe('PoolDialog desktop networks', () => {
     ],
   }
 
-  it('shows the field only with SSH, blocks saving while it is empty, and sends one network per line', async () => {
+  const open = (pool?: typeof POOL, options: React.ComponentProps<typeof PoolDialog>['options'] = OPTIONS) => {
     const onSubmit = vi.fn(async (_body: unknown) => null)
-    renderWithProviders(<PoolDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={onSubmit} />)
+    renderWithProviders(<PoolDialog open pool={pool} options={options} onClose={vi.fn()} onSubmit={onSubmit} />)
+    return onSubmit
+  }
+  const submitted = async (onSubmit: ReturnType<typeof open>) => {
+    fireEvent.click(save())
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    return onSubmit.mock.calls[0][0]
+  }
+
+  it('are optional for a new pool, and sent one per line', async () => {
+    const onSubmit = open()
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
-    expect(field()).toBeNull()
-    expect(save().disabled).toBe(false)
-    fireEvent.click(ssh())
     expect(field()!.value).toBe('')
-    expect(screen.getByText('CIDR, one per line. The portal only connects to desktops whose address is in these networks.')).toBeTruthy()
-    expect(save().disabled).toBe(true)
+    expect(screen.getByText('Optional. Networks the portal may connect to when it reaches the desktops directly (RDP). CIDR, one per line.')).toBeTruthy()
+    expect(save().disabled).toBe(false)
     fireEvent.change(field()!, { target: { value: ' 10.42.0.224/27\n\n2001:db8:1::/64, 10.43.0.0/24\n' } })
-    fireEvent.click(save())
-    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ desktopNetworks: ['10.42.0.224/27', '2001:db8:1::/64', '10.43.0.0/24'] })
+    expect(await submitted(onSubmit)).toMatchObject({ desktopNetworks: ['10.42.0.224/27', '2001:db8:1::/64', '10.43.0.0/24'] })
   })
 
-  it('sends no networks without SSH', async () => {
-    const onSubmit = vi.fn(async (_body: unknown) => null)
-    renderWithProviders(<PoolDialog open pool={{ ...POOL, desktopNetworks: ['10.42.0.224/27'] }} options={OPTIONS} onClose={vi.fn()} onSubmit={onSubmit} />)
-    fireEvent.click(save())
-    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('desktopNetworks')
+  it('are not sent when a new pool has none', async () => {
+    const onSubmit = open()
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
+    expect(await submitted(onSubmit)).not.toHaveProperty('desktopNetworks')
   })
 
-  it('starts from the networks of the chosen vDC', () => {
-    renderWithProviders(<PoolDialog open options={VDCS} onClose={vi.fn()} onSubmit={vi.fn()} />)
-    fireEvent.click(ssh())
-    expect(field()!.value).toBe('10.7.0.0/24\n10.8.0.0/24')
+  it('show those of the pool, and are not sent when something else is changed', async () => {
+    const onSubmit = open({ ...POOL, desktopNetworks: ['10.42.0.224/27', '10.43.0.0/24'] })
+    expect(field()!.value).toBe('10.42.0.224/27\n10.43.0.0/24')
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'renamed' } })
+    const body = await submitted(onSubmit)
+    expect(body).toMatchObject({ name: 'renamed', protocols: ['novnc', 'spice'] })
+    expect(body).not.toHaveProperty('desktopNetworks')
+  })
+
+  it('can be emptied', async () => {
+    const onSubmit = open({ ...POOL, desktopNetworks: ['10.42.0.224/27'] })
+    fireEvent.change(field()!, { target: { value: '' } })
+    expect(save().disabled).toBe(false)
+    expect(await submitted(onSubmit)).toMatchObject({ desktopNetworks: [] })
+  })
+
+  it('suggest those of the chosen vDC without filling them in, and are emptied with another vDC', () => {
+    open(undefined, VDCS)
+    expect([field()!.value, field()!.placeholder]).toEqual(['', '10.7.0.0/24\n10.8.0.0/24'])
     fireEvent.change(field()!, { target: { value: '10.7.0.0/25' } })
     fireEvent.mouseDown(screen.getByLabelText('vDC'))
     fireEvent.click(screen.getByRole('option', { name: 'vDC 2' }))
-    expect(field()!.value).toBe('10.9.0.0/24')
+    expect([field()!.value, field()!.placeholder]).toEqual(['', '10.9.0.0/24'])
   })
 
-  it('says that a network with a subnet is needed when the vDC has none', () => {
-    const none = { ...VDCS, vdcs: [VDCS.vdcs[0], { ...VDCS.vdcs[1], networks: [] }] }
-    const needed = 'This vDC has no network with a subnet. Create one first: the desktops must be in it.'
-    renderWithProviders(<PoolDialog open options={none} onClose={vi.fn()} onSubmit={vi.fn()} />)
-    fireEvent.click(ssh())
+  it('need a network with a subnet in the vDC, which the pool itself does not', () => {
+    const needed = 'This vDC has no network with a subnet: create one before declaring networks here.'
+    open(undefined, { ...VDCS, vdcs: [VDCS.vdcs[0], { ...VDCS.vdcs[1], networks: [] }] })
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
     expect(screen.queryByText(needed)).toBeNull()
     fireEvent.mouseDown(screen.getByLabelText('vDC'))
     fireEvent.click(screen.getByRole('option', { name: 'vDC 2' }))
-    expect(field()!.value).toBe('')
     expect(screen.getByText(needed)).toBeTruthy()
-  })
-
-  it('shows the stored networks of a pool, and proposes those of its vDC when it has none', () => {
-    const pool = { ...POOL, vdcId: 'v1', protocols: ['ssh'] }
-    const { unmount } = renderWithProviders(<PoolDialog open pool={{ ...pool, desktopNetworks: ['10.7.0.0/26'] }} options={VDCS} onClose={vi.fn()} onSubmit={vi.fn()} />)
-    expect(field()!.value).toBe('10.7.0.0/26')
-    unmount()
-    renderWithProviders(<PoolDialog open pool={pool} options={VDCS} onClose={vi.fn()} onSubmit={vi.fn()} />)
-    expect(field()!.value).toBe('10.7.0.0/24\n10.8.0.0/24')
-  })
-
-  it('disables SSH for a Windows template and says why', () => {
-    const windows = { ...OPTIONS, templates: [{ ...OPTIONS.templates[0], os: 'windows' as const }] }
-    renderWithProviders(<PoolDialog open options={windows} onClose={vi.fn()} onSubmit={vi.fn()} />)
-    expect(ssh().disabled).toBe(true)
-    expect(screen.getByText('SSH is not available with a Windows template')).toBeTruthy()
+    expect(save().disabled).toBe(false)
   })
 
   it('refuses more than 16 networks and says so in the field', () => {
     const list = (n: number) => Array.from({ length: n }, (_, i) => `10.42.${i}.0/24`).join('\n')
     renderWithProviders(<PoolDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn()} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
-    fireEvent.click(ssh())
     fireEvent.change(field()!, { target: { value: list(17) } })
     expect(screen.getByText('At most 16 networks per pool')).toBeTruthy()
     expect(field()!.getAttribute('aria-invalid')).toBe('true')
@@ -320,78 +261,8 @@ describe('PoolDialog desktop networks', () => {
     expect(save().disabled).toBe(false)
   })
 
-  describe('of an old SSH pool without networks', () => {
-    const OLD = { ...POOL, protocols: ['novnc', 'ssh'] }
-    const open = (pool: typeof POOL, options: React.ComponentProps<typeof PoolDialog>['options'] = OPTIONS) => {
-      const onSubmit = vi.fn(async (_body: unknown) => null)
-      renderWithProviders(<PoolDialog open pool={pool} options={options} onClose={vi.fn()} onSubmit={onSubmit} />)
-      return onSubmit
-    }
-
-    it('still saves the rest, without protocols nor networks, while the field says they are missing', async () => {
-      const onSubmit = open(OLD)
-      expect(field()!.getAttribute('aria-invalid')).toBe('true')
-      fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'renamed' } })
-      fireEvent.click(screen.getByRole('switch', { name: 'Active' }))
-      fireEvent.click(save())
-      await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-      const body = onSubmit.mock.calls[0][0]
-      expect(body).toMatchObject({ name: 'renamed', enabled: false })
-      expect(body).not.toHaveProperty('protocols')
-      expect(body).not.toHaveProperty('desktopNetworks')
-    })
-
-    it('needs networks as soon as its protocols change, and takes SSH away without any', async () => {
-      const onSubmit = open(OLD)
-      fireEvent.click(screen.getByRole('checkbox', { name: 'SPICE' }))
-      expect(save().disabled).toBe(true)
-      fireEvent.click(screen.getByRole('checkbox', { name: 'SPICE' }))
-      expect(save().disabled).toBe(false)
-      fireEvent.click(ssh())
-      fireEvent.click(save())
-      await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-      expect(onSubmit.mock.calls[0][0]).toMatchObject({ protocols: ['novnc'] })
-      expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('desktopNetworks')
-    })
-
-    it('sends the networks proposed from its vDC, as shown', async () => {
-      const onSubmit = open({ ...OLD, vdcId: 'v1' } as unknown as typeof POOL, VDCS)
-      fireEvent.click(save())
-      await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-      expect(onSubmit.mock.calls[0][0]).toMatchObject({ desktopNetworks: ['10.7.0.0/24', '10.8.0.0/24'] })
-      expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('protocols')
-    })
-  })
-
-  it('still needs networks when SSH is newly ticked on a pool, or when its networks are emptied', () => {
-    const { unmount } = renderWithProviders(<PoolDialog open pool={POOL} options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn()} />)
-    fireEvent.click(ssh())
-    expect(save().disabled).toBe(true)
-    unmount()
-    renderWithProviders(<PoolDialog open pool={{ ...POOL, protocols: ['ssh'], desktopNetworks: ['10.42.0.224/27'] }} options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn()} />)
-    fireEvent.change(field()!, { target: { value: '' } })
-    expect(save().disabled).toBe(true)
-  })
-
-  it('lets SSH be unticked, and no change to it saved before, when the template of a pool turns out to be Windows', () => {
-    const windows = { ...OPTIONS, templates: [{ ...OPTIONS.templates[0], os: 'windows' as const }] }
-    renderWithProviders(<PoolDialog open pool={{ ...POOL, protocols: ['novnc', 'ssh'], desktopNetworks: ['10.42.0.224/27'] }} options={windows} onClose={vi.fn()} onSubmit={vi.fn()} />)
-    expect(save().disabled).toBe(false)
-    fireEvent.change(field()!, { target: { value: '10.43.0.0/24' } })
-    expect(save().disabled).toBe(true)
-    fireEvent.click(ssh())
-    expect(save().disabled).toBe(false)
-    expect(ssh().disabled).toBe(true)
-  })
-
-  it('leaves SSH available when the system of the template is unknown', () => {
-    renderWithProviders(<PoolDialog open options={{ ...OPTIONS, templates: [{ ...OPTIONS.templates[0], os: 'other' as const }] }} onClose={vi.fn()} onSubmit={vi.fn()} />)
-    expect(ssh().disabled).toBe(false)
-    expect(screen.queryByText('SSH is not available with a Windows template')).toBeNull()
-  })
-
   it('words the refusals of the server', async () => {
-    renderWithProviders(<PoolDialog open pool={{ ...POOL, protocols: ['ssh'], desktopNetworks: ['10.0.0.0/8'] }} options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn(async () => 'network_too_wide')} />)
+    renderWithProviders(<PoolDialog open pool={{ ...POOL, desktopNetworks: ['10.0.0.0/8'] }} options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn(async () => 'network_too_wide')} />)
     fireEvent.click(save())
     expect(await screen.findByText('A network is too wide: /16 at most in IPv4, /48 in IPv6')).toBeTruthy()
   })
@@ -1091,44 +962,10 @@ describe('DesktopsTable', () => {
     expect(screen.getByTestId('vdi-desktop-d1-cpu').textContent).toBe('-')
   })
 
-  it('says a desktop being created has its SSH key read, while a step is set', () => {
-    const d = { ...desktops[0], state: 'provisioning', hostKeyStep: 'boot' }
-    renderWithProviders(<DesktopsTable desktops={[d, { ...d, id: 'd8', hostKeyStep: null }, { ...d, id: 'd9', state: 'deleting' }]} vdiUsers={OPTIONS.vdiUsers} onAction={vi.fn()} />)
-    expect(screen.getByTestId('vdi-desktop-d1-state').textContent).toBe('Reading the SSH key')
-    expect(screen.getByTestId('vdi-desktop-d8-state').textContent).toBe('Provisioning')
-    expect(screen.getByTestId('vdi-desktop-d9-state').textContent).toBe('Deleting')
-  })
-
-  it('offers to rebuild or delete a desktop that waits for its first boot, not one whose key is being read', () => {
-    const onAction = vi.fn()
-    const row = (id: string, hostKeyStep: string | null) => ({ ...desktops[0], id, state: 'provisioning', hostKeyStep })
-    renderWithProviders(<DesktopsTable desktops={[row('b', 'boot'), row('r', 'read'), row('s', 'stop'), row('n', null)]} vdiUsers={OPTIONS.vdiUsers} onAction={onAction} />)
-    const boot = within(screen.getByTestId('vdi-desktop-b'))
-    expect(boot.getByRole('button', { name: 'Delete' })).toBeTruthy()
-    fireEvent.click(boot.getByRole('button', { name: 'Rebuild' }))
-    expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }), 'retry')
-    for (const id of ['r', 's', 'n']) expect(within(screen.getByTestId(`vdi-desktop-${id}`)).queryAllByRole('button')).toEqual([])
-  })
-
-  it('names each host key error, readable in full on the row', () => {
-    for (const code of ['boot_failed', 'timeout', 'cloud_init', 'no_cloud_init', 'missing', 'shared', 'stop_timeout']) {
-      renderWithProviders(<DesktopsTable desktops={[{ ...desktops[1], error: `host_key_${code}` }]} vdiUsers={OPTIONS.vdiUsers} onAction={vi.fn()} />)
-      const text = screen.getByTestId('vdi-desktop-d2-state').textContent as string
-      expect(text).not.toContain('host_key')
-      expect(screen.getByLabelText(text)).toBeTruthy()
-      cleanup()
-    }
-  })
-
-  it('shows where each SSH key comes from, and no such column without any key', () => {
-    const { unmount } = renderWithProviders(<DesktopsTable desktops={desktops} vdiUsers={OPTIONS.vdiUsers} onAction={vi.fn()} />)
-    expect(screen.queryByRole('columnheader', { name: 'SSH key' })).toBeNull()
-    unmount()
-    renderWithProviders(<DesktopsTable desktops={[{ ...desktops[0], sshHostKeySource: 'provisioning' }, { ...desktops[0], id: 'd8', sshHostKeySource: 'first_use' }, desktops[1]]} vdiUsers={OPTIONS.vdiUsers} onAction={vi.fn()} />)
-    expect(screen.getByRole('columnheader', { name: 'SSH key' })).toBeTruthy()
-    expect(screen.getByTestId('vdi-desktop-d1-host-key').textContent).toBe('Read at creation')
-    expect(screen.getByTestId('vdi-desktop-d8-host-key').textContent).toBe('First connection')
-    expect(screen.getByTestId('vdi-desktop-d2-host-key').textContent).toBe('-')
+  it('offers no action on a desktop being created', () => {
+    renderWithProviders(<DesktopsTable desktops={[{ ...desktops[0], state: 'provisioning' }]} vdiUsers={OPTIONS.vdiUsers} onAction={vi.fn()} />)
+    expect(screen.getByTestId('vdi-desktop-d1-state').textContent).toBe('Provisioning')
+    expect(within(screen.getByTestId('vdi-desktop-d1')).queryAllByRole('button')).toEqual([])
   })
 
   it('has an icon for each state', () => {
@@ -1299,6 +1136,14 @@ describe('SessionsTable', () => {
 describe('SessionsTable rows', () => {
   const ROW = { id: 's1', desktopId: 'd1', desktopName: 'vdi-sales-1', vmid: 121, poolId: 'p1', poolName: 'sales', vdiUserId: 'alice', vdiUserEmail: 'alice.long.name@corp.example.test', vdiUserName: 'Alice', vdiUserRealm: 'Keycloak banc', vdiUserRealmKind: 'oidc' as const, protocol: 'spice', clientIp: null, startedAt: '2026-12-01T10:00:00Z', endedAt: null, closeReason: null }
 
+  it('still names a protocol and an end that are no longer offered', () => {
+    const old = { ...ROW, protocol: 'ssh', endedAt: '2026-12-01T10:30:00Z', closeReason: 'host_key_changed' }
+    renderWithProviders(<SessionsTable sessions={[old]} total={1} page={1} pageSize={20} onPage={vi.fn()} onPageSize={vi.fn()} />)
+    const row = within(screen.getByTestId('vdi-session-s1'))
+    expect(row.getByText('SSH')).toBeTruthy()
+    expect(row.getByText('host_key_changed')).toBeTruthy()
+  })
+
   it('opens the session of a clicked row', () => {
     const onOpen = vi.fn()
     renderWithProviders(<SessionsTable sessions={[ROW]} total={1} page={1} pageSize={20} onPage={vi.fn()} onPageSize={vi.fn()} onOpen={onOpen} />)
@@ -1340,6 +1185,14 @@ describe('SessionDialog', () => {
     expect(d.getByText('Chrome 131 on Windows')).toBeTruthy()
     expect(d.getByText('Session opened')).toBeTruthy()
     expect(d.getByRole('button', { name: 'Disconnect' })).toBeTruthy()
+  })
+
+  it('still shows a session of a protocol and an end that are no longer offered', () => {
+    swr.answer = { data: { ...DETAIL, session: { ...DETAIL.session, protocol: 'ssh', endedAt: '2026-12-01T10:30:00Z', closeReason: 'host_key_changed' } } }
+    renderWithProviders(<SessionDialog sessionId='s1' onClose={vi.fn()} onViewDesktop={vi.fn()} />)
+    const d = within(screen.getByTestId('vdi-session-dialog'))
+    expect(d.getByText('SSH · hq v1.2.0 · 10.8.0.7')).toBeTruthy()
+    expect(d.getByText('host_key_changed')).toBeTruthy()
   })
 
   it('has no Disconnect for a closed session, and says why it ended', () => {

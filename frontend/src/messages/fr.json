@@ -17304,7 +17304,6 @@
       "delete": "Supprimer",
       "deleteTitle": "Supprimer le pool {name}",
       "deleteConfirm": "Ses {count} postes seront détruits dans Proxmox, postes affectés compris. Action irréversible.",
-      "networksMissing": "Réseaux à déclarer",
       "overlaps_portal_sources": "Le pool est enregistré, mais ses réseaux chevauchent les sources autorisées d'un portail. Gardez les postes et les portails dans des réseaux séparés."
     },
     "dialog": {
@@ -17341,17 +17340,14 @@
         "agentHelp": "redimensionnement et presse-papiers ; sous Windows, vérifiez que le service démarre avec le poste",
         "copy": "Copier la configuration"
       },
-      "sshPort": "Port SSH",
-      "sshPortHelp": "Le modèle doit contenir l'agent invité QEMU et cloud-init. Il doit régénérer ses clés d'hôte SSH au premier démarrage, sinon tous les postes du pool partagent la même. Changer les réglages cloud-init d'un poste existant change sa clé SSH : il faut alors reconstruire le poste.",
       "desktopNetworks": "Réseaux des postes",
-      "desktopNetworksHelp": "CIDR, un par ligne. Le portail ne se connecte qu'aux postes dont l'adresse est dans ces réseaux.",
-      "desktopNetworksNoSubnet": "Ce vDC n'a aucun réseau avec un sous-réseau. Créez-en un d'abord : les postes doivent s'y trouver.",
+      "desktopNetworksHelp": "Facultatif. Réseaux auxquels le portail peut se connecter quand il joint les postes directement (RDP). CIDR, un par ligne.",
+      "desktopNetworksNoSubnet": "Ce vDC n'a aucun réseau avec un sous-réseau : créez-en un avant de déclarer des réseaux ici.",
       "desktopNetworksLimit": "{max} réseaux au plus par pool"
     },
     "protocols": {
       "novnc": "noVNC",
-      "spice": "SPICE",
-      "ssh": "SSH"
+      "spice": "SPICE"
     },
     "desktops": {
       "empty": "Aucun poste dans ce pool",
@@ -17372,12 +17368,6 @@
       "unassignConfirm": "Le poste est remis à zéro : sa VM est détruite et une nouvelle est clonée depuis le modèle selon les besoins du pool. Les fichiers de l'utilisateur sur ce poste sont perdus.",
       "deleteTitle": "Supprimer {name}",
       "deleteConfirm": "La VM est détruite dans Proxmox ; le pool clone un nouveau poste s'il passe sous sa taille.",
-      "hostKey": "Clé SSH",
-      "hostKeyReading": "Lecture de la clé SSH",
-      "hostKeySources": {
-        "provisioning": "Lue à la création",
-        "first_use": "Première connexion"
-      },
       "states": {
         "provisioning": "Création",
         "ready": "Libre",
@@ -17418,7 +17408,6 @@
         "exit": "Terminée sur le poste",
         "auth_failed": "Échec d'authentification",
         "unreachable": "Poste injoignable",
-        "host_key_changed": "Clé d'hôte changée",
         "logout": "Déconnexion du portail",
         "shutdown": "Arrêt du portail"
       },
@@ -17455,13 +17444,6 @@
       "vmid_scan_failed": "Un cluster du tenant n'a pas pu être parcouru pour trouver un VMID libre",
       "vm_missing": "La VM a disparu de Proxmox",
       "provision_interrupted": "La création a été interrompue",
-      "host_key_boot_failed": "Le poste n'a pas pu démarrer pour la lecture de sa clé SSH (trois essais)",
-      "host_key_timeout": "La clé SSH n'a pas pu être lue dans les 5 minutes suivant le démarrage : vérifiez que le modèle contient l'agent invité QEMU et que cloud-init se termine",
-      "host_key_cloud_init": "cloud-init s'est terminé en erreur sur le poste : corrigez le modèle",
-      "host_key_no_cloud_init": "cloud-init est absent du modèle ou désactivé",
-      "host_key_missing": "Le poste n'a pas de clé d'hôte SSH : vérifiez le serveur SSH du modèle",
-      "host_key_shared": "Ce poste a la même clé SSH qu'un autre poste du pool : le modèle doit régénérer ses clés d'hôte au premier démarrage",
-      "host_key_stop_timeout": "Le poste ne s'est pas arrêté dans les 5 minutes suivant la lecture de sa clé SSH",
       "name_taken": "Un pool porte déjà ce nom",
       "template_not_found": "Template introuvable",
       "vdc_required": "Choisissez un vDC",
@@ -17480,12 +17462,10 @@
       "inventory_unavailable": "L'inventaire du cluster est illisible pour l'instant",
       "template_not_qemu": "Le template doit être une machine virtuelle",
       "min_above_max": "Le minimum dépasse le maximum",
-      "networks_required": "Déclarez les réseaux des postes pour proposer SSH",
       "network_invalid": "Un réseau n'est pas un CIDR valide (exemple : 192.168.10.0/24)",
       "network_too_wide": "Un réseau est trop large : /16 au plus en IPv4, /48 en IPv6",
       "network_outside_vdc": "Un réseau est en dehors des sous-réseaux du vDC",
       "network_contains_infrastructure": "Un réseau contient l'adresse d'un nœud Proxmox ou d'un autre serveur de l'infrastructure : déclarez-en un plus étroit",
-      "ssh_windows_template": "SSH n'est pas disponible avec un modèle Windows",
       "pool_deleting": "Le pool est en cours de suppression",
       "not_ready": "Le poste n'est pas libre",
       "not_assigned": "Le poste n'est pas affecté",

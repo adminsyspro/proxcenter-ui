@@ -38,10 +38,9 @@ export async function vdiTicketStands(vdiSessionId: string): Promise<boolean> {
 /**
  * End the open sessions a portal holds for users of a realm it no longer
  * serves, and close their consoles. Called once the links are removed, and
- * read from them, so a detach cut short is finished by the next change. An SSH
- * session has no stream here: its next heartbeat is refused with 403
- * realm_not_served, and only a portal of a version that knows this code closes
- * the connection then.
+ * read from them, so a detach cut short is finished by the next change. A
+ * session the portal relays itself has no stream here: its next heartbeat is
+ * refused with 403 realm_not_served, and the portal closes the connection.
  */
 export async function endUnservedSessions(portalId: string): Promise<void> {
   const sessions = await prisma.vdiSession.findMany({

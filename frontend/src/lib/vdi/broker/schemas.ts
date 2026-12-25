@@ -13,8 +13,8 @@ import { z } from 'zod'
 // ---- Shared ----------------------------------------------------------------
 
 export const Id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).meta({ description: 'Opaque identifier (UUID today). Safe as a single path segment.' })
-/** A pool offers novnc, spice and ssh; rdp is declared for the farm lots, no pool offers it yet. */
-export const Protocol = z.enum(['novnc', 'spice', 'ssh', 'rdp'])
+/** A pool offers novnc and spice; rdp is declared for the farm lots, no pool offers it yet. */
+export const Protocol = z.enum(['novnc', 'spice', 'rdp'])
 export const PowerAction = z.enum(['start', 'reboot', 'reset', 'logoff'])
 export const ErrorCode = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).meta({ description: 'Bare error code, never a name outside the caller\'s tenant.' })
 export const ErrorBody = z.strictObject({ error: ErrorCode }).meta({ description: 'Body of every 4xx and 5xx response.' })
@@ -118,16 +118,6 @@ const literalIp = () =>
     .refine(v => z.ipv4().safeParse(v).success || z.ipv6().safeParse(v).success, { message: 'a literal IP address' })
     .meta({ anyOf: [{ format: 'ipv4' }, { format: 'ipv6' }] })
 
-export const SshTicketData = z.strictObject({
-  protocol: z.literal('ssh'),
-  vdiSessionId: Id,
-  host: literalIp(),
-  port: z.number().int().min(1).max(65535),
-  hostKey: z.string().regex(/^SHA256:[A-Za-z0-9+/]{43}$/).nullable(),
-  expiresAt: nonNegativeInt(),
-  desktop: DesktopRef,
-}).meta({ description: 'Connect answer for protocol ssh: the portal itself dials host:port (a literal IP address, never a name) and speaks SSH to the desktop; there is no broker websocket, no sessionId, no wsPath and no password. hostKey is the pinned SHA256 fingerprint of the desktop\'s SSH host key, or null before the first connection (then the portal reports the key it saw with POST .../host-key).' })
-
 export const RdpTicketData = z.strictObject({
   protocol: z.literal('rdp'),
   vdiSessionId: Id,
@@ -144,26 +134,21 @@ export const RdpTicketData = z.strictObject({
   app: z.strictObject({ id: Id, name: z.string().min(1).max(120) }).nullable(),
 }).meta({ description: 'Connect answer for protocol rdp: the portal dials guacd, which dials host:port (a literal IP address, never a name) and speaks RDP; there is no broker websocket, no sessionId and no wsPath. No account and no password here: the portal fetches them once with POST .../credentials. certFingerprint is the server certificate the connection must present. remoteApp is null for a full desktop.' })
 
-/** What a connect answers, by protocol: the console ticket (novnc, spice), the ssh ticket or the rdp ticket. */
-export const ConnectResponse = z.strictObject({ data: z.union([ConsoleTicketData, SshTicketData, RdpTicketData]) }).meta({
-  description: 'Console ticket, by protocol. novnc and spice: wsPath is opened on the broker with a signed upgrade (bh of the empty body). ssh: see SshTicketData. rdp: see RdpTicketData. expiresAt in Unix milliseconds. vdiSessionId is the VdiSession this console opened, as listed by GET /broker/v1/me/sessions. One console per desktop: before opening, the broker closes any other open session of the same desktop (its stream ends with close code 4409, whichever device or portal holds it; an ssh session is ended with closeReason \'replaced\' and the portal closes it), unless the request says takeover: false (then 409 session_elsewhere). An ssh session lives while the portal sends heartbeats (every 30 s); the broker ends it after 90 s without one.',
+/** What a connect answers, by protocol: the console ticket (novnc, spice) or the rdp ticket. */
+export const ConnectResponse = z.strictObject({ data: z.union([ConsoleTicketData, RdpTicketData]) }).meta({
+  description: 'Console ticket, by protocol. novnc and spice: wsPath is opened on the broker with a signed upgrade (bh of the empty body). rdp: see RdpTicketData. expiresAt in Unix milliseconds. vdiSessionId is the VdiSession this console opened, as listed by GET /broker/v1/me/sessions. One console per desktop: before opening, the broker closes any other open session of the same desktop (its stream ends with close code 4409, whichever device or portal holds it; a session the portal relays itself is ended with closeReason \'replaced\' and the portal closes it), unless the request says takeover: false (then 409 session_elsewhere). Such a session lives while the portal sends heartbeats (every 30 s); the broker ends it after 90 s without one.',
 })
 
 export const CredentialsResponse = z.strictObject({
   data: z.strictObject({ username: z.string().min(1).max(20), password: z.string().min(1).max(128) }),
 }).meta({ description: 'POST /broker/v1/me/sessions/{sessionId}/credentials (empty body). The account the portal hands to guacd for an open rdp session of the caller, once per session; the password never reaches the browser. 404 not_found when the session is not the caller\'s or not open, 409 credentials_used when already fetched. Declared by this contract version and served by brokers that run RDS farms.' })
 
-// ---- me/sessions/{sessionId}/end and host-key (sessions a portal relays) ----------------
+// ---- me/sessions/{sessionId}/end (sessions a portal relays) ----------------------------
 
-export const END_REASONS = ['closed', 'exit', 'replaced', 'auth_failed', 'unreachable', 'host_key_changed', 'logout', 'shutdown'] as const
+export const END_REASONS = ['closed', 'exit', 'replaced', 'auth_failed', 'unreachable', 'logout', 'shutdown'] as const
 export const EndRequest = z.strictObject({ reason: z.enum(END_REASONS) }).meta({
-  description: 'POST /broker/v1/me/sessions/{sessionId}/end. The portal reports that an ssh session it relayed has ended, and why; the broker closes the VdiSession with that closeReason. 204 on success (also when it was already ended), 404 not_found for a session that is not the caller\'s.',
-  examples: [{ reason: 'exit' }, { reason: 'host_key_changed' }],
-})
-
-export const HostKeyRequest = z.strictObject({ fingerprint: z.string().regex(/^SHA256:[A-Za-z0-9+/]{43}$/) }).meta({
-  description: 'POST /broker/v1/me/sessions/{sessionId}/host-key. The portal reports the SHA256 fingerprint of the host key it saw on a first connection (hostKey was null); the broker pins it for the desktop. 204 on success, 409 host_key_pinned when another key is already pinned (nothing is changed), 404 not_found for a session that is not the caller\'s.',
-  examples: [{ fingerprint: 'SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8' }],
+  description: 'POST /broker/v1/me/sessions/{sessionId}/end. The portal reports that a session it relayed itself (rdp) has ended, and why; the broker closes the VdiSession with that closeReason. 204 on success (also when it was already ended), 404 not_found for a session that is not the caller\'s.',
+  examples: [{ reason: 'exit' }, { reason: 'unreachable' }],
 })
 
 // ---- me/desktops/{desktopId}/power and screenshot ------------------------------------
@@ -235,8 +220,8 @@ export const BROKER_DEFS = {
   StatusResponse,
   ResolveRequest, ResolveResponse,
   DesktopOs, Desktop, DesktopCard, DesktopsResponse,
-  ConnectRequest, DesktopRef, ConsoleTicketData, SshTicketData, RdpTicketData, ConnectResponse, CredentialsResponse,
-  EndRequest, HostKeyRequest,
+  ConnectRequest, DesktopRef, ConsoleTicketData, RdpTicketData, ConnectResponse, CredentialsResponse,
+  EndRequest,
   PowerRequest, PowerResponse,
   ScreenshotUnavailable,
   AuditRequest, AuditResponse,
@@ -257,9 +242,8 @@ export const BROKER_ROUTES = {
   'PUT /broker/v1/me/preferences': { usr: 'required', request: 'PreferencesRequest', response: 'PreferencesResponse' },
   'GET /broker/v1/me/sessions': { usr: 'required', response: 'SessionsResponse' },
   'POST /broker/v1/me/sessions/{sessionId}/disconnect': { usr: 'required', response: 'DisconnectResponse' },
-  'POST /broker/v1/me/sessions/{sessionId}/heartbeat': { usr: 'required', response: '204 no content', description: 'Empty body. The portal tells the broker that an ssh session it relays is alive: once when the console socket opens, before the desktop is dialled, then every 30 s; the broker ends a session after 90 s without one. 204 on success, 409 session_elsewhere when the session was closed because another one took the desktop over, 404 not_found when it is not the caller\'s or no longer open.' },
+  'POST /broker/v1/me/sessions/{sessionId}/heartbeat': { usr: 'required', response: '204 no content', description: 'Empty body. The portal tells the broker that a session it relays itself (rdp) is alive: once when the console socket opens, before the desktop is dialled, then every 30 s; the broker ends a session after 90 s without one. 204 on success, 409 session_elsewhere when the session was closed because another one took the desktop over, 404 not_found when it is not the caller\'s or no longer open.' },
   'POST /broker/v1/me/sessions/{sessionId}/end': { usr: 'required', request: 'EndRequest', response: '204 no content' },
-  'POST /broker/v1/me/sessions/{sessionId}/host-key': { usr: 'required', request: 'HostKeyRequest', response: '204 no content' },
   'POST /broker/v1/me/sessions/{sessionId}/credentials': { usr: 'required', response: 'CredentialsResponse' },
   'GET /broker/v1/ws/console/{sessionId}': { usr: 'required', websocket: true },
   'GET /broker/v1/ws/spice/{sessionId}': { usr: 'required', websocket: true },

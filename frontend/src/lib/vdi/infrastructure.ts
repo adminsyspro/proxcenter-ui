@@ -1,6 +1,6 @@
 /**
  * The addresses of the infrastructure a pool's desktops must not have,
- * remembered for the connect route (roadmap#285): they rarely change, and
+ * remembered between connections (roadmap#285): they rarely change, and
  * reading them costs two queries and the resolution of every host name. A
  * failure is never kept nor hidden behind older addresses: the caller refuses
  * the connection.
@@ -9,6 +9,8 @@
  * vDCs, of ProxCenter itself and of the tenant of the pool. Not of the other
  * tenants: each registers the connections it likes, so one of them could
  * otherwise refuse the desktops of another.
+ *
+ * Read by desktopAddress.ts only: no route calls it until RDP does.
  */
 import { infrastructureAddresses } from '@/lib/guestFileRestore/guestAddresses'
 import { DEFAULT_TENANT_ID } from '@/lib/tenant/constants'

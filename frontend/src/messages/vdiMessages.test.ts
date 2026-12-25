@@ -94,7 +94,6 @@ const requiredKeys = [
   'vdi.dialog.spice.agentValue',
   'vdi.dialog.spice.agentHelp',
   'vdi.dialog.spice.copy',
-  'vdi.dialog.sshPortHelp',
 ]
 
 function get(messages: any, path: string): unknown {
@@ -109,11 +108,6 @@ describe('VDI messages', () => {
   it.each(Object.keys(locales))('%s has every VDI key', (locale) => {
     const missing = requiredKeys.filter(k => typeof get(locales[locale], k) !== 'string' || !(get(locales[locale], k) as string).trim())
     expect(missing).toEqual([])
-  })
-
-  it('tells under the SSH port what the template must contain and that it must regenerate its host keys', () => {
-    expect(fr.vdi.dialog.sshPortHelp).toBe("Le modèle doit contenir l'agent invité QEMU et cloud-init. Il doit régénérer ses clés d'hôte SSH au premier démarrage, sinon tous les postes du pool partagent la même. Changer les réglages cloud-init d'un poste existant change sa clé SSH : il faut alors reconstruire le poste.")
-    expect(en.vdi.dialog.sshPortHelp).toBe('The template must contain the QEMU guest agent and cloud-init. It must regenerate its SSH host keys on first boot, otherwise every desktop of the pool shares the same one. Changing the cloud-init settings of an existing desktop changes its SSH key: the desktop must then be rebuilt.')
   })
 
   it('says what a portal without sources or realms does, and what detaching a realm closes', () => {

@@ -11,7 +11,7 @@ import { useSWRFetch } from '@/hooks/useSWRFetch'
 
 import { vdiSend } from './api'
 import { sessionDuration } from './overview/shared'
-import { vdiErrorText, vdiUserLine, type VdiSessionRow } from './types'
+import { closeReasonText, protocolText, vdiErrorText, vdiUserLine, type VdiSessionRow } from './types'
 
 export interface VdiSessionDetail {
   session: VdiSessionRow & { lastSeenAt: string; durationSeconds: number }
@@ -112,7 +112,7 @@ export default function SessionDialog({ sessionId, onClose, onViewDesktop, onCha
             </Line>
             <Line label={t('sessions.detail.connection')}>
               <Typography variant='body2' sx={{ wordBreak: 'break-word' }}>
-                {[t(`protocols.${d.session.protocol}`), d.portal ? [d.portal.name, d.portal.version].filter(Boolean).join(' ') : null, d.client.ip].filter(Boolean).join(' · ')}
+                {[protocolText(t as any, d.session.protocol), d.portal ? [d.portal.name, d.portal.version].filter(Boolean).join(' ') : null, d.client.ip].filter(Boolean).join(' · ')}
               </Typography>
             </Line>
             <Line label={t('sessions.detail.browser')}><Typography variant='body2' sx={{ wordBreak: 'break-word' }}>{browser ?? d.client.browser ?? '-'}</Typography></Line>
@@ -121,7 +121,7 @@ export default function SessionDialog({ sessionId, onClose, onViewDesktop, onCha
             <Line label={t('sessions.duration')}><Typography variant='body2'>{sessionDuration(t as any, d.session.durationSeconds)}</Typography></Line>
             {d.session.endedAt && (
               <Line label={t('sessions.detail.reason')}>
-                <Typography variant='body2'>{d.session.closeReason ? (t.has(`sessions.reasons.${d.session.closeReason}` as any) ? t(`sessions.reasons.${d.session.closeReason}` as any) : d.session.closeReason) : '-'}</Typography>
+                <Typography variant='body2'>{d.session.closeReason ? closeReasonText(t as any, d.session.closeReason) : '-'}</Typography>
               </Line>
             )}
             <Divider />

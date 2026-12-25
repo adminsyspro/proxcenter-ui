@@ -121,7 +121,7 @@ describe('realms of a portal', () => {
 })
 
 describe('detaching a realm ends its sessions on that portal', () => {
-  /** An open session with the sockets of its console (none for ssh: the portal relays it). */
+  /** An open session with the sockets of its console (none for rdp: the portal relays it). */
   async function open(id: string, vmid: number, user: string, portalId: string, protocol: string, sockets: number) {
     await desktop(`d-${id}`, vmid, 'in_use', { assignedVdiUserId: user })
     await prismaTest.vdiSession.create({ data: { id, desktopId: `d-${id}`, vdiUserId: user, portalId, protocol } })
@@ -129,18 +129,18 @@ describe('detaching a realm ends its sessions on that portal', () => {
   }
 
   beforeEach(async () => {
-    await pool({ protocols: ['novnc', 'spice', 'ssh'] })
+    await pool({ protocols: ['novnc', 'spice', 'rdp'] })
     for (const p of ['pa', 'pb']) for (const r of ['r-default', 'r-msp']) await link(p, r)
     await open('novnc', 28601, 'alice', 'pa', 'novnc', 1)
     await open('spice', 28602, 'alice', 'pa', 'spice', 3)
-    await open('ssh', 28603, 'bob', 'pa', 'ssh', 0)
+    await open('rdp', 28603, 'bob', 'pa', 'rdp', 0)
     await open('other-realm', 28604, 'mspuser', 'pa', 'novnc', 1)
     await open('other-portal', 28605, 'alice', 'pb', 'novnc', 1)
   })
 
-  it('ends the noVNC, SPICE and SSH sessions of the realm, not those of another realm or portal', async () => {
+  it('ends the noVNC, SPICE and relayed (RDP) sessions of the realm, not those of another realm or portal', async () => {
     expect((await patch({ realmIds: ['r-msp'] })).status).toBe(200)
-    for (const id of ['novnc', 'spice', 'ssh']) {
+    for (const id of ['novnc', 'spice', 'rdp']) {
       const s = await session(id)
       expect(s.closeReason, id).toBe('disconnected')
       expect(s.endedAt, id).not.toBeNull()

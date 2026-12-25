@@ -16874,7 +16874,6 @@
       "delete": "Löschen",
       "deleteTitle": "Pool {name} löschen",
       "deleteConfirm": "Seine {count} Desktops werden in Proxmox gelöscht, auch zugewiesene. Dies kann nicht rückgängig gemacht werden.",
-      "networksMissing": "Netzwerke anzugeben",
       "overlaps_portal_sources": "Der Pool ist gespeichert, aber seine Netzwerke überschneiden sich mit den erlaubten Quellen eines Portals. Halten Sie Desktops und Portale in getrennten Netzwerken."
     },
     "dialog": {
@@ -16911,17 +16910,14 @@
         "agentHelp": "Größenanpassung und Zwischenablage; unter Windows prüfen, ob der Dienst mit dem Desktop startet",
         "copy": "Konfiguration kopieren"
       },
-      "sshPort": "SSH-Port",
-      "sshPortHelp": "Die Vorlage muss den QEMU-Gastagenten und cloud-init enthalten. Sie muss ihre SSH-Hostschlüssel beim ersten Start neu erzeugen, sonst teilen sich alle Desktops des Pools denselben. Werden die cloud-init-Einstellungen eines vorhandenen Desktops geändert, ändert sich sein SSH-Schlüssel: Der Desktop muss dann neu erstellt werden.",
       "desktopNetworks": "Netzwerke der Desktops",
-      "desktopNetworksHelp": "CIDR, eines pro Zeile. Das Portal verbindet sich nur mit Desktops, deren Adresse in diesen Netzwerken liegt.",
-      "desktopNetworksNoSubnet": "Dieses vDC hat kein Netzwerk mit einem Subnetz. Legen Sie zuerst eines an: Die Desktops müssen darin liegen.",
+      "desktopNetworksHelp": "Optional. Netzwerke, mit denen sich das Portal verbinden darf, wenn es die Desktops direkt erreicht (RDP). CIDR, eines pro Zeile.",
+      "desktopNetworksNoSubnet": "Dieses vDC hat kein Netzwerk mit einem Subnetz: Legen Sie eines an, bevor Sie hier Netzwerke angeben.",
       "desktopNetworksLimit": "Höchstens {max} Netzwerke pro Pool"
     },
     "protocols": {
       "novnc": "noVNC",
-      "spice": "SPICE",
-      "ssh": "SSH"
+      "spice": "SPICE"
     },
     "desktops": {
       "empty": "Noch kein Desktop in diesem Pool",
@@ -16942,12 +16938,6 @@
       "unassignConfirm": "Der Desktop wird zurückgesetzt: Seine VM wird gelöscht und bei Bedarf des Pools aus der Vorlage neu geklont. Die Dateien des Benutzers darauf gehen verloren.",
       "deleteTitle": "{name} löschen",
       "deleteConfirm": "Die VM wird in Proxmox gelöscht; der Pool klont einen neuen Desktop, wenn er unter seine Größe fällt.",
-      "hostKey": "SSH-Schlüssel",
-      "hostKeyReading": "SSH-Schlüssel wird gelesen",
-      "hostKeySources": {
-        "provisioning": "Beim Erstellen gelesen",
-        "first_use": "Erste Verbindung"
-      },
       "states": {
         "provisioning": "Wird erstellt",
         "ready": "Frei",
@@ -16988,7 +16978,6 @@
         "exit": "Auf dem Desktop beendet",
         "auth_failed": "Authentifizierung fehlgeschlagen",
         "unreachable": "Desktop nicht erreichbar",
-        "host_key_changed": "Hostschlüssel geändert",
         "logout": "Abmeldung vom Portal",
         "shutdown": "Portal heruntergefahren"
       },
@@ -17025,13 +17014,6 @@
       "vmid_scan_failed": "Ein Cluster des Mandanten konnte nicht nach freien VMIDs durchsucht werden",
       "vm_missing": "Die VM fehlt in Proxmox",
       "provision_interrupted": "Die Erstellung wurde unterbrochen",
-      "host_key_boot_failed": "Der Desktop konnte zum Lesen seines SSH-Schlüssels nicht starten (drei Versuche)",
-      "host_key_timeout": "Der SSH-Schlüssel konnte nicht innerhalb von 5 Minuten nach dem Start gelesen werden: Prüfen Sie, ob die Vorlage den QEMU-Gastagenten enthält und cloud-init fertig wird",
-      "host_key_cloud_init": "cloud-init endete auf dem Desktop mit einem Fehler: Korrigieren Sie die Vorlage",
-      "host_key_no_cloud_init": "cloud-init fehlt in der Vorlage oder ist deaktiviert",
-      "host_key_missing": "Der Desktop hat keinen SSH-Hostschlüssel: Prüfen Sie den SSH-Server der Vorlage",
-      "host_key_shared": "Dieser Desktop hat denselben SSH-Schlüssel wie ein anderer Desktop des Pools: Die Vorlage muss ihre Hostschlüssel beim ersten Start neu erzeugen",
-      "host_key_stop_timeout": "Der Desktop wurde nicht innerhalb von 5 Minuten nach dem Lesen seines SSH-Schlüssels heruntergefahren",
       "name_taken": "Ein Pool trägt bereits diesen Namen",
       "template_not_found": "Vorlage nicht gefunden",
       "vdc_required": "Wählen Sie ein vDC",
@@ -17050,12 +17032,10 @@
       "inventory_unavailable": "Das Cluster-Inventar ist derzeit nicht lesbar",
       "template_not_qemu": "Die Vorlage muss eine virtuelle Maschine sein",
       "min_above_max": "Das Minimum übersteigt das Maximum",
-      "networks_required": "Geben Sie die Netzwerke der Desktops an, um SSH anzubieten",
       "network_invalid": "Ein Netzwerk ist kein gültiges CIDR (Beispiel: 192.168.10.0/24)",
       "network_too_wide": "Ein Netzwerk ist zu groß: höchstens /16 bei IPv4, /48 bei IPv6",
       "network_outside_vdc": "Ein Netzwerk liegt außerhalb der Subnetze des vDC",
       "network_contains_infrastructure": "Ein Netzwerk enthält die Adresse eines Proxmox-Knotens oder eines anderen Servers der Infrastruktur: Geben Sie ein kleineres an",
-      "ssh_windows_template": "SSH ist mit einer Windows-Vorlage nicht verfügbar",
       "pool_deleting": "Der Pool wird gelöscht",
       "not_ready": "Der Desktop ist nicht frei",
       "not_assigned": "Der Desktop ist nicht zugewiesen",

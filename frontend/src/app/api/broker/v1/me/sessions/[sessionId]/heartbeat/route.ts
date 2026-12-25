@@ -1,5 +1,5 @@
 // POST /broker/v1/me/sessions/{sessionId}/heartbeat (applications lot 1): the
-// portal that relays an ssh (or rdp) session says it is alive, every 30 s. The
+// portal that relays an rdp session says it is alive, every 30 s. The
 // reconciler ends the session after 90 s without one. A session of another
 // VdiUser, unknown, not relayed by a portal (novnc, spice) or ended for any
 // reason but a takeover is a bare 404, so a heartbeat never tells whether a

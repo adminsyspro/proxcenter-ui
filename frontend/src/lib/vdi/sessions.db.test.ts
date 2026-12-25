@@ -61,6 +61,7 @@ describe('VDI sessions', () => {
   })
 
   it('ends with the reasons of one console per desktop', async () => {
+    expect(VDI_SESSION_CLOSE_REASONS).not.toContain('host_key_changed')
     expect(VDI_SESSION_CLOSE_REASONS).toEqual(expect.arrayContaining(['closed', 'upstream_error', 'lost', 'disconnected', 'replaced']))
     const a = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: 'portal1', protocol: 'novnc' })
     expect(await endVdiSession(a.id, 'replaced')).toBe(true)
@@ -109,7 +110,7 @@ describe('two changes of the sessions of a desktop at once', () => {
   it('shows no session to end before its desktop is in use', async () => {
     let started!: ReturnType<typeof start>
     await whileDesktopIsHeld(async waiting => {
-      started = start('ssh')
+      started = start('rdp')
       await waiting(1)
       // What a portal, an admin or the reconciler would find and end at this very moment.
       for (const s of await prismaTest.vdiSession.findMany()) await endVdiSession(s.id, 'closed')
@@ -126,7 +127,7 @@ describe('two changes of the sessions of a desktop at once', () => {
     await whileDesktopIsHeld(async waiting => {
       changes = [endVdiSession(first.id, 'closed')]
       await waiting(1)
-      changes.push(start('ssh'))
+      changes.push(start('rdp'))
       // The start waits too, or is already done.
       await Promise.race([waiting(2), changes[1]])
     })

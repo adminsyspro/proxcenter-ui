@@ -101,7 +101,7 @@ async function tenantAddresses(tenantId: string): Promise<Set<string>> {
 export async function checkPoolNetworks(
   input: { networks: string[]; vdcId: string | null; tenantId: string },
 ): Promise<{ ok: true; networks: string[] } | { ok: false; code: string }> {
-  if (input.networks.length === 0) return { ok: false, code: "networks_required" }
+  if (input.networks.length === 0) return { ok: true, networks: [] }
   const networks: string[] = []
   for (const cidr of input.networks) {
     const network = normalizeNetwork(cidr)

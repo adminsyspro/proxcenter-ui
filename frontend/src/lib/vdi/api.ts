@@ -17,9 +17,8 @@ import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 import type { VdiUser } from "./guard"
 import { checkPoolNetworks, networkContains } from "./networks"
 import type { ReconcilerGuest } from "./reconciler"
-import { templateOs } from "./templateOs"
 
-export const VDI_PROTOCOLS = ["novnc", "spice", "ssh"] as const
+export const VDI_PROTOCOLS = ["novnc", "spice"] as const
 
 /** A VM name PVE accepts once `{n}` is replaced: letters, digits, dashes, dots. */
 const namePattern = z.string().trim().min(4).max(56)
@@ -33,10 +32,7 @@ const sizes = {
   maxConcurrentPerNode: z.number().int().min(1).max(4),
 }
 
-/** Port of the SSH daemon of the desktops of a pool. */
-const sshPort = z.number().int().min(1).max(65535)
-
-/** Networks the desktops of a pool live in, as typed: checkPoolSsh reads them. */
+/** Networks the desktops of a pool live in, as typed: checkDesktopNetworks reads them. */
 const desktopNetworks = z.array(z.string().trim().max(64)).max(16)
 
 export const poolCreateSchema = z.object({
@@ -48,8 +44,7 @@ export const poolCreateSchema = z.object({
   namePattern,
   ...sizes,
   maxConcurrentPerNode: sizes.maxConcurrentPerNode.default(2),
-  protocols: z.array(z.enum(VDI_PROTOCOLS)).min(1).max(3),
-  sshPort: sshPort.default(22),
+  protocols: z.array(z.enum(VDI_PROTOCOLS)).min(1).max(2),
   desktopNetworks: desktopNetworks.default([]),
   enabled: z.boolean().default(true),
 }).strict().refine(v => v.minSize <= v.maxSize, { message: "minSize must not exceed maxSize", path: ["minSize"] })
@@ -62,8 +57,7 @@ export const poolPatchSchema = z.object({
   name: z.string().trim().min(1).max(64),
   namePattern,
   ...sizes,
-  protocols: z.array(z.enum(VDI_PROTOCOLS)).min(1).max(3),
-  sshPort,
+  protocols: z.array(z.enum(VDI_PROTOCOLS)).min(1).max(2),
   desktopNetworks,
   enabled: z.boolean(),
 }).partial().strict()
@@ -110,17 +104,10 @@ export async function checkPoolScope(
   return { ok: true, vdcId }
 }
 
-type PoolSsh = Pick<VdiPool, "tenantId" | "vdcId" | "connectionId" | "templateVmid" | "templateNode" | "protocols" | "desktopNetworks">
-
-/**
- * May the pool, as it would be stored, offer SSH on these networks? Without
- * SSH, networks are optional but still checked. Returns them normalised.
- */
-export async function checkPoolSsh(pool: PoolSsh): Promise<{ ok: true; networks: string[] } | { ok: false; code: string; status: number }> {
-  const ssh = pool.protocols.includes("ssh")
-  if (!ssh && pool.desktopNetworks.length === 0) return { ok: true, networks: [] }
-  // Best effort: `templateOs` answers "other" when Proxmox cannot be read. The host key step catches the rest.
-  if (ssh && (await templateOs(pool)).type === "windows") return { ok: false, code: "ssh_windows_template", status: 400 }
+/** May the pool, as it would be stored, declare these networks? They are optional; returns them normalised. */
+export async function checkDesktopNetworks(
+  pool: Pick<VdiPool, "tenantId" | "vdcId" | "desktopNetworks">,
+): Promise<{ ok: true; networks: string[] } | { ok: false; code: string; status: number }> {
   const check = await checkPoolNetworks({ networks: pool.desktopNetworks, vdcId: pool.vdcId, tenantId: pool.tenantId })
   if (check.ok === false) return { ok: false, code: check.code, status: check.code === "inventory_unavailable" ? 503 : 400 }
   return check
@@ -138,7 +125,6 @@ export async function poolWarnings(user: VdiUser, networks: string[]): Promise<s
 type DesktopRow = {
   id: string; poolId: string; vmid: number; node: string; name: string; state: string
   assignedVdiUserId: string | null; lastSessionEndAt: Date | null; error: string | null; createdAt: Date
-  sshHostKeySource: string | null; hostKeyStep: string | null
 }
 
 export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> | null, vdiUsers?: Map<string, { email: string; displayName: string | null; realmName?: string; realmKind?: "ldap" | "oidc" }>) {
@@ -160,9 +146,6 @@ export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> 
     assignedVdiUserId: d.assignedVdiUserId,
     assignedVdiUser: vdiUser ? { email: vdiUser.email, name: vdiUser.displayName, realmName: vdiUser.realmName ?? null, realmKind: vdiUser.realmKind ?? null } : null,
     lastSessionEndAt: d.lastSessionEndAt,
-    // Where the pinned SSH host key comes from, and the step that is reading it: never the key itself.
-    sshHostKeySource: d.sshHostKeySource,
-    hostKeyStep: d.hostKeyStep,
     error: d.error,
     createdAt: d.createdAt,
   }

@@ -3,7 +3,7 @@
 // clone, its desktop users (VdiUser, with their realm), its realms and the IdP
 // groups its users brought through the portal, by realm. A vDC tenant
 // only sees the templates of its vDC pools, and no provider connection name.
-// Each vDC comes with its subnets, each template with its system.
+// Each vDC comes with its subnets.
 import { NextResponse } from "next/server"
 
 import { prisma } from "@/lib/db/prisma"
@@ -12,21 +12,10 @@ import { requireVdiManage, type VdiUser } from "@/lib/vdi/guard"
 import { vdcNetworks } from "@/lib/vdi/networks"
 import { readGuests } from "@/lib/vdi/reconcilerRuntime"
 import { readTemplateDisplay, type TemplateDisplay } from "@/lib/vdi/templateDisplay"
-import { templateOs, type DesktopOs } from "@/lib/vdi/templateOs"
 
 export const runtime = "nodejs"
 
-type TemplateOption = { connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; display: TemplateDisplay | null; os: DesktopOs["type"] }
-
-/** A hung PVE never holds the answer longer than this for the system of a template (its display has its own limit). */
-const OS_TIMEOUT_MS = 4_000
-
-async function readOs(tenantId: string, tpl: TemplateOption): Promise<DesktopOs["type"]> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<DesktopOs["type"]>(resolve => { timer = setTimeout(() => resolve("other"), OS_TIMEOUT_MS) })
-  const read = templateOs({ tenantId, connectionId: tpl.connectionId, templateVmid: tpl.vmid, templateNode: tpl.node }).then(os => os.type)
-  return Promise.race([read, late]).finally(() => clearTimeout(timer))
-}
+type TemplateOption = { connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; display: TemplateDisplay | null }
 
 export async function GET() {
   const access = await requireVdiManage()
@@ -54,17 +43,15 @@ export async function GET() {
       if (iaas) {
         const vdc = vdcs.find(v => v.connectionId === connectionId && v.pvePoolName === g.pool)
         if (!vdc) continue
-        templates.push({ connectionId, vdcId: vdc.id, vmid, node: g.node, name: g.name ?? `VM ${vmid}`, display: null, os: "other" })
+        templates.push({ connectionId, vdcId: vdc.id, vmid, node: g.node, name: g.name ?? `VM ${vmid}`, display: null })
       } else {
-        templates.push({ connectionId, vdcId: null, vmid, node: g.node, name: g.name ?? `VM ${vmid}`, display: null, os: "other" })
+        templates.push({ connectionId, vdcId: null, vmid, node: g.node, name: g.name ?? `VM ${vmid}`, display: null })
       }
     }
   }
   templates.sort((a, b) => a.vmid - b.vmid)
-  // Display, sound and system of each template (read-only PVE config, cached): the SPICE hints of the pool dialog, and no SSH on Windows.
-  await Promise.all(templates.map(async tpl => {
-    [tpl.display, tpl.os] = await Promise.all([readTemplateDisplay(tpl.connectionId, tpl.node, tpl.vmid), readOs(user.tenantId, tpl)])
-  }))
+  // Display and sound of each template (read-only PVE config, cached), for the SPICE hints of the pool dialog.
+  await Promise.all(templates.map(async tpl => { tpl.display = await readTemplateDisplay(tpl.connectionId, tpl.node, tpl.vmid) }))
   const networks = await vdcNetworks(vdcs.map(v => v.id))
 
   const rows = await prisma.vdiUser.findMany({

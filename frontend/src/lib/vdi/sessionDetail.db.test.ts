@@ -76,8 +76,8 @@ describe('loadSessionDetail', () => {
     expect(d!.timeline.map(e => e.action)).toEqual(['vdi.session.start', 'vdi.session.end'])
   })
 
-  it('shows the refused address of an ssh session, from the rows the connect route writes', async () => {
-    await row('r1', 'vdi.session.start', '2026-12-01T10:00:00Z', { sessionId: 's1', protocol: 'ssh', vdiUserId: 'alice' })
+  it('shows the refused address of a session the portal relays', async () => {
+    await row('r1', 'vdi.session.start', '2026-12-01T10:00:00Z', { sessionId: 's1', protocol: 'rdp', vdiUserId: 'alice' })
     await row('r2', 'vdi.session.end', '2026-12-01T10:00:12Z', { sessionId: 's1', reason: 'unreachable', vdiUserId: 'alice' })
     await row('r3', 'vdi.desktop.address_refused', '2026-12-01T10:00:13Z', { sessionId: 's1', desktopId: 'd1', poolId: 'p1', addresses: ['192.168.1.5'], networks: ['10.0.20.0/24'], vdiUserId: 'alice' })
     const d = await loadSessionDetail(DEFAULT, 's1')

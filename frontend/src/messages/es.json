@@ -17290,7 +17290,6 @@
       "delete": "Eliminar",
       "deleteTitle": "Eliminar el pool {name}",
       "deleteConfirm": "Sus {count} escritorios se destruirán en Proxmox, incluidos los asignados. No se puede deshacer.",
-      "networksMissing": "Redes por declarar",
       "overlaps_portal_sources": "El pool está guardado, pero sus redes se solapan con los orígenes permitidos de un portal. Mantenga los escritorios y los portales en redes separadas."
     },
     "dialog": {
@@ -17327,17 +17326,14 @@
         "agentHelp": "cambio de tamaño y portapapeles; en Windows, compruebe que el servicio arranca con el escritorio",
         "copy": "Copiar la configuración"
       },
-      "sshPort": "Puerto SSH",
-      "sshPortHelp": "La plantilla debe contener el agente invitado de QEMU y cloud-init. Debe regenerar sus claves de host SSH en el primer arranque; si no, todos los escritorios del pool comparten las mismas. Cambiar los ajustes de cloud-init de un escritorio existente cambia su clave SSH: hay que reconstruir el escritorio.",
       "desktopNetworks": "Redes de los escritorios",
-      "desktopNetworksHelp": "CIDR, una por línea. El portal solo se conecta a los escritorios cuya dirección está en estas redes.",
-      "desktopNetworksNoSubnet": "Este vDC no tiene ninguna red con subred. Cree una primero: los escritorios deben estar en ella.",
+      "desktopNetworksHelp": "Opcional. Redes a las que el portal puede conectarse cuando accede directamente a los escritorios (RDP). CIDR, una por línea.",
+      "desktopNetworksNoSubnet": "Este vDC no tiene ninguna red con subred: cree una antes de declarar redes aquí.",
       "desktopNetworksLimit": "{max} redes como máximo por pool"
     },
     "protocols": {
       "novnc": "noVNC",
-      "spice": "SPICE",
-      "ssh": "SSH"
+      "spice": "SPICE"
     },
     "desktops": {
       "empty": "Aún no hay escritorios en este pool",
@@ -17358,12 +17354,6 @@
       "unassignConfirm": "El escritorio se restablece: su VM se destruye y se clona una nueva desde la plantilla según lo necesite el pool. Los archivos del usuario en él se pierden.",
       "deleteTitle": "Eliminar {name}",
       "deleteConfirm": "La VM se destruye en Proxmox; el pool clona un nuevo escritorio si queda por debajo de su tamaño.",
-      "hostKey": "Clave SSH",
-      "hostKeyReading": "Leyendo la clave SSH",
-      "hostKeySources": {
-        "provisioning": "Leída al crearlo",
-        "first_use": "Primera conexión"
-      },
       "states": {
         "provisioning": "Creando",
         "ready": "Libre",
@@ -17404,7 +17394,6 @@
         "exit": "Terminada en el escritorio",
         "auth_failed": "Fallo de autenticación",
         "unreachable": "Escritorio inaccesible",
-        "host_key_changed": "Clave de host cambiada",
         "logout": "Cierre de sesión del portal",
         "shutdown": "Apagado del portal"
       },
@@ -17441,13 +17430,6 @@
       "vmid_scan_failed": "No se pudo explorar un clúster del tenant en busca de VMID libres",
       "vm_missing": "La VM ya no está en Proxmox",
       "provision_interrupted": "La creación se interrumpió",
-      "host_key_boot_failed": "El escritorio no pudo iniciarse para leer su clave SSH (tres intentos)",
-      "host_key_timeout": "No se pudo leer la clave SSH en los 5 minutos posteriores al arranque: compruebe que la plantilla contiene el agente invitado de QEMU y que cloud-init termina",
-      "host_key_cloud_init": "cloud-init terminó con un error en el escritorio: corrija la plantilla",
-      "host_key_no_cloud_init": "cloud-init no está en la plantilla o está desactivado",
-      "host_key_missing": "El escritorio no tiene clave de host SSH: compruebe el servidor SSH de la plantilla",
-      "host_key_shared": "Este escritorio tiene la misma clave SSH que otro escritorio del pool: la plantilla debe regenerar sus claves de host en el primer arranque",
-      "host_key_stop_timeout": "El escritorio no se apagó en los 5 minutos posteriores a la lectura de su clave SSH",
       "name_taken": "Ya existe un pool con este nombre",
       "template_not_found": "Plantilla no encontrada",
       "vdc_required": "Elija un vDC",
@@ -17466,12 +17448,10 @@
       "inventory_unavailable": "El inventario del clúster no se puede leer ahora",
       "template_not_qemu": "La plantilla debe ser una máquina virtual",
       "min_above_max": "El mínimo supera el máximo",
-      "networks_required": "Declare las redes de los escritorios para ofrecer SSH",
       "network_invalid": "Una red no es un CIDR válido (ejemplo: 192.168.10.0/24)",
       "network_too_wide": "Una red es demasiado amplia: /16 como máximo en IPv4, /48 en IPv6",
       "network_outside_vdc": "Una red está fuera de las subredes del vDC",
       "network_contains_infrastructure": "Una red contiene la dirección de un nodo Proxmox o de otro servidor de la infraestructura: declare una más pequeña",
-      "ssh_windows_template": "SSH no está disponible con una plantilla Windows",
       "pool_deleting": "El pool se está eliminando",
       "not_ready": "El escritorio no está libre",
       "not_assigned": "El escritorio no está asignado",

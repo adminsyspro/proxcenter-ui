@@ -28,7 +28,7 @@ import VdiAdmin from './VdiAdmin'
 
 const POOL = {
   id: 'p1', name: 'sales', connectionId: 'c1', vdcId: null, templateVmid: 28600, templateNode: 'pve1', namePattern: 'vdi-sales-{n}',
-  minSize: 1, maxSize: 3, spareCount: 1, maxConcurrentPerNode: 2, targetNode: null, protocols: ['novnc'], sshPort: 22, desktopNetworks: [], enabled: true, lastError: null, deletingAt: null,
+  minSize: 1, maxSize: 3, spareCount: 1, maxConcurrentPerNode: 2, targetNode: null, protocols: ['novnc'], desktopNetworks: [], enabled: true, lastError: null, deletingAt: null,
   counts: { total: 1, ready: 1, assigned: 0, inUse: 0, provisioning: 0, error: 0, deleting: 0 },
 }
 

@@ -55,8 +55,6 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction }: Props) {
   const [remove, setRemove] = useState<VdiDesktopRow | null>(null)
   const [free, setFree] = useState<VdiDesktopRow | null>(null)
   const { rows, pager } = usePaged(desktops, 'vdi-desktops-pager')
-  // Only a pool that offers SSH has keys to speak of.
-  const withHostKeys = desktops.some(d => d.sshHostKeySource)
 
   if (desktops.length === 0) {
     return <Typography variant='body2' sx={{ py: 4, textAlign: 'center', color: 'text.secondary' }}>{t('desktops.empty')}</Typography>
@@ -68,20 +66,10 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction }: Props) {
     </Tooltip>
   )
 
-  // It may wait long for its first boot: the admin can already give it up.
-  const waitsForBoot = (d: VdiDesktopRow) => d.state === 'provisioning' && d.hostKeyStep === 'boot'
-
   const stateText = (d: VdiDesktopRow) => {
     if (d.state === 'error' && d.error) return vdiErrorText(t as any, d.error)
-    if (d.state === 'provisioning' && d.hostKeyStep) return t('desktops.hostKeyReading')
 
     return t(`desktops.states.${d.state}`)
-  }
-
-  const hostKeyText = (source: string | null | undefined) => {
-    if (source === 'provisioning' || source === 'first_use') return t(`desktops.hostKeySources.${source}`)
-
-    return '-'
   }
 
   return (
@@ -93,7 +81,6 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction }: Props) {
             <TableCell sx={{ width: '7%' }}>{t('desktops.node')}</TableCell>
             <TableCell sx={{ width: '8%' }}>{t('desktops.power')}</TableCell>
             <TableCell sx={{ width: '11%' }}>{t('desktops.state')}</TableCell>
-            {withHostKeys && <TableCell sx={{ width: '10%' }}>{t('desktops.hostKey')}</TableCell>}
             <TableCell sx={{ width: '7%' }}>{t('desktops.cpu')}</TableCell>
             <TableCell sx={{ width: '7%' }}>{t('desktops.ram')}</TableCell>
             <TableCell sx={{ minWidth: 300 }}>{t('desktops.user')}</TableCell>
@@ -126,13 +113,6 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction }: Props) {
                   </Tooltip>
                 </Box>
               </TableCell>
-              {withHostKeys && (
-                <TableCell data-testid={`vdi-desktop-${d.id}-host-key`}>
-                  <Tooltip title={hostKeyText(d.sshHostKeySource)}>
-                    <Typography variant='body2' noWrap>{hostKeyText(d.sshHostKeySource)}</Typography>
-                  </Tooltip>
-                </TableCell>
-              )}
               <TableCell>{gauge(d, `vdi-desktop-${d.id}-cpu`, d.cpu == null ? null : d.cpu * 100)}</TableCell>
               <TableCell>
                 {gauge(d, `vdi-desktop-${d.id}-ram`, d.mem != null && d.maxmem ? d.mem / d.maxmem * 100 : null, d.mem != null && d.maxmem ? `${formatBytes(d.mem, 1)} / ${formatBytes(d.maxmem, 1)}` : undefined)}
@@ -154,8 +134,8 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction }: Props) {
               <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
                 {d.state === 'ready' && action('assign', 'ri-user-add-line', () => { setAssignee(vdiUsers[0]?.id ?? ''); setAssign(d) })}
                 {d.state === 'assigned' && action('unassign', 'ri-user-unfollow-line', () => setFree(d))}
-                {(d.state === 'error' || waitsForBoot(d)) && action('retry', 'ri-refresh-line', () => onAction(d, 'retry'))}
-                {((d.state !== 'provisioning' && d.state !== 'deleting') || waitsForBoot(d)) && action('delete', 'ri-delete-bin-line', () => setRemove(d))}
+                {d.state === 'error' && action('retry', 'ri-refresh-line', () => onAction(d, 'retry'))}
+                {d.state !== 'provisioning' && d.state !== 'deleting' && action('delete', 'ri-delete-bin-line', () => setRemove(d))}
               </TableCell>
             </TableRow>
           ))}

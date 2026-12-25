@@ -56,16 +56,11 @@
     "POST /broker/v1/me/sessions/{sessionId}/heartbeat": {
       "usr": "required",
       "response": "204 no content",
-      "description": "Empty body. The portal tells the broker that an ssh session it relays is alive: once when the console socket opens, before the desktop is dialled, then every 30 s; the broker ends a session after 90 s without one. 204 on success, 409 session_elsewhere when the session was closed because another one took the desktop over, 404 not_found when it is not the caller's or no longer open."
+      "description": "Empty body. The portal tells the broker that a session it relays itself (rdp) is alive: once when the console socket opens, before the desktop is dialled, then every 30 s; the broker ends a session after 90 s without one. 204 on success, 409 session_elsewhere when the session was closed because another one took the desktop over, 404 not_found when it is not the caller's or no longer open."
     },
     "POST /broker/v1/me/sessions/{sessionId}/end": {
       "usr": "required",
       "request": "EndRequest",
-      "response": "204 no content"
-    },
-    "POST /broker/v1/me/sessions/{sessionId}/host-key": {
-      "usr": "required",
-      "request": "HostKeyRequest",
       "response": "204 no content"
     },
     "POST /broker/v1/me/sessions/{sessionId}/credentials": {
@@ -95,7 +90,6 @@
       "enum": [
         "novnc",
         "spice",
-        "ssh",
         "rdp"
       ]
     },
@@ -565,65 +559,6 @@
       "additionalProperties": false,
       "description": "Connect answer for protocol novnc or spice: a broker websocket ticket."
     },
-    "SshTicketData": {
-      "type": "object",
-      "properties": {
-        "protocol": {
-          "type": "string",
-          "const": "ssh"
-        },
-        "vdiSessionId": {
-          "$ref": "#/$defs/Id"
-        },
-        "host": {
-          "type": "string",
-          "maxLength": 45,
-          "anyOf": [
-            {
-              "format": "ipv4"
-            },
-            {
-              "format": "ipv6"
-            }
-          ]
-        },
-        "port": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 65535
-        },
-        "hostKey": {
-          "anyOf": [
-            {
-              "type": "string",
-              "pattern": "^SHA256:[A-Za-z0-9+/]{43}$"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "expiresAt": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "desktop": {
-          "$ref": "#/$defs/DesktopRef"
-        }
-      },
-      "required": [
-        "protocol",
-        "vdiSessionId",
-        "host",
-        "port",
-        "hostKey",
-        "expiresAt",
-        "desktop"
-      ],
-      "additionalProperties": false,
-      "description": "Connect answer for protocol ssh: the portal itself dials host:port (a literal IP address, never a name) and speaks SSH to the desktop; there is no broker websocket, no sessionId, no wsPath and no password. hostKey is the pinned SHA256 fingerprint of the desktop's SSH host key, or null before the first connection (then the portal reports the key it saw with POST .../host-key)."
-    },
     "RdpTicketData": {
       "type": "object",
       "properties": {
@@ -759,9 +694,6 @@
               "$ref": "#/$defs/ConsoleTicketData"
             },
             {
-              "$ref": "#/$defs/SshTicketData"
-            },
-            {
               "$ref": "#/$defs/RdpTicketData"
             }
           ]
@@ -771,7 +703,7 @@
         "data"
       ],
       "additionalProperties": false,
-      "description": "Console ticket, by protocol. novnc and spice: wsPath is opened on the broker with a signed upgrade (bh of the empty body). ssh: see SshTicketData. rdp: see RdpTicketData. expiresAt in Unix milliseconds. vdiSessionId is the VdiSession this console opened, as listed by GET /broker/v1/me/sessions. One console per desktop: before opening, the broker closes any other open session of the same desktop (its stream ends with close code 4409, whichever device or portal holds it; an ssh session is ended with closeReason 'replaced' and the portal closes it), unless the request says takeover: false (then 409 session_elsewhere). An ssh session lives while the portal sends heartbeats (every 30 s); the broker ends it after 90 s without one."
+      "description": "Console ticket, by protocol. novnc and spice: wsPath is opened on the broker with a signed upgrade (bh of the empty body). rdp: see RdpTicketData. expiresAt in Unix milliseconds. vdiSessionId is the VdiSession this console opened, as listed by GET /broker/v1/me/sessions. One console per desktop: before opening, the broker closes any other open session of the same desktop (its stream ends with close code 4409, whichever device or portal holds it; a session the portal relays itself is ended with closeReason 'replaced' and the portal closes it), unless the request says takeover: false (then 409 session_elsewhere). Such a session lives while the portal sends heartbeats (every 30 s); the broker ends it after 90 s without one."
     },
     "CredentialsResponse": {
       "type": "object",
@@ -814,7 +746,6 @@
             "replaced",
             "auth_failed",
             "unreachable",
-            "host_key_changed",
             "logout",
             "shutdown"
           ]
@@ -824,32 +755,13 @@
         "reason"
       ],
       "additionalProperties": false,
-      "description": "POST /broker/v1/me/sessions/{sessionId}/end. The portal reports that an ssh session it relayed has ended, and why; the broker closes the VdiSession with that closeReason. 204 on success (also when it was already ended), 404 not_found for a session that is not the caller's.",
+      "description": "POST /broker/v1/me/sessions/{sessionId}/end. The portal reports that a session it relayed itself (rdp) has ended, and why; the broker closes the VdiSession with that closeReason. 204 on success (also when it was already ended), 404 not_found for a session that is not the caller's.",
       "examples": [
         {
           "reason": "exit"
         },
         {
-          "reason": "host_key_changed"
-        }
-      ]
-    },
-    "HostKeyRequest": {
-      "type": "object",
-      "properties": {
-        "fingerprint": {
-          "type": "string",
-          "pattern": "^SHA256:[A-Za-z0-9+/]{43}$"
-        }
-      },
-      "required": [
-        "fingerprint"
-      ],
-      "additionalProperties": false,
-      "description": "POST /broker/v1/me/sessions/{sessionId}/host-key. The portal reports the SHA256 fingerprint of the host key it saw on a first connection (hostKey was null); the broker pins it for the desktop. 204 on success, 409 host_key_pinned when another key is already pinned (nothing is changed), 404 not_found for a session that is not the caller's.",
-      "examples": [
-        {
-          "fingerprint": "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8"
+          "reason": "unreachable"
         }
       ]
     },

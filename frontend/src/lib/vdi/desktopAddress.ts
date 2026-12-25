@@ -5,6 +5,7 @@
 // when the infrastructure's addresses cannot be read. Whose infrastructure is
 // told in infrastructure.ts. Link-local, loopback and the like are dropped by
 // the shared guest address helpers.
+// Only for protocols the portal dials itself: no route calls it until RDP does.
 import { isIP } from 'node:net'
 
 import type { PveConn } from '@/lib/connections/getConnection'

@@ -49,7 +49,6 @@ export const ROUTES_WITHOUT_PERMISSION_CHECK: Readonly<Record<string, string>> =
   'broker/v1/me/sessions/[sessionId]/disconnect': BROKER,
   'broker/v1/me/sessions/[sessionId]/end': BROKER,
   'broker/v1/me/sessions/[sessionId]/heartbeat': BROKER,
-  'broker/v1/me/sessions/[sessionId]/host-key': BROKER,
   'broker/v1/me/resolve': BROKER,
   'broker/v1/status': BROKER,
   health: 'Public: readiness probe',

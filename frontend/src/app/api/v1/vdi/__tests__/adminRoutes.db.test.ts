@@ -27,10 +27,6 @@ const loadHistory = vi.hoisted(() => vi.fn(async (_u: unknown, timeframe: string
 vi.mock('@/lib/vdi/loadHistory', async (io) => ({ ...(await io<typeof import('@/lib/vdi/loadHistory')>()), vdiLoadHistory: loadHistory }))
 const displays = vi.hoisted(() => new Map<number, { vga: string | null; audio0: string | null } | null>())
 vi.mock('@/lib/vdi/templateDisplay', () => ({ readTemplateDisplay: async (_c: string, _n: string, vmid: number) => displays.get(vmid) ?? null }))
-const oses = vi.hoisted(() => new Map<number, 'windows' | 'linux' | 'hung'>())
-vi.mock('@/lib/vdi/templateOs', () => ({
-  templateOs: async (p: { templateVmid: number }) => (oses.get(p.templateVmid) === 'hung' ? new Promise(() => {}) : { type: oses.get(p.templateVmid) ?? 'other', name: null }),
-}))
 
 const { _impl: infra } = await import('@/lib/guestFileRestore/guestAddresses')
 const { infrastructureHosts } = infra
@@ -57,7 +53,6 @@ const body = { name: 'sales', connectionId: 'c1', templateVmid: 28600, templateN
 beforeEach(async () => {
   auditMock.mockClear()
   loadHistory.mockClear()
-  oses.clear()
   infra.infrastructureHosts = infrastructureHosts
   // The connection of the fixtures is https://pve:8006.
   infra.resolve = async name => (name === 'pve' ? ['10.42.0.101'] : [])
@@ -80,6 +75,8 @@ describe('POST /api/v1/vdi/pools', () => {
     [{ namePattern: 'vdi-sales' }],
     [{ namePattern: 'vdi {n}' }],
     [{ protocols: ['rdp'] }],
+    [{ protocols: ['novnc', 'ssh'] }],
+    [{ sshPort: 22 }],
     [{ protocols: [] }],
     [{ maxConcurrentPerNode: 10 }],
     [{ targetNode: 'pve9' }],
@@ -134,9 +131,9 @@ async function vdcSubnets() {
   await prismaTest.tenantNetworkMember.create({ data: { id: 'tm1', tenantNetworkId: 'tn1', vdcId: 'vdc-msp', vnetId: 'vn2' } })
 }
 
-describe('networks of a pool that offers SSH', () => {
+describe('networks of a pool', () => {
   const create = async (over: Record<string, unknown>) => {
-    const res = await callRoute(pools.POST as any, { body: { ...body, protocols: ['novnc', 'ssh'], ...over } })
+    const res = await callRoute(pools.POST as any, { body: { ...body, ...over } })
     return { status: res.status, json: await res.json() }
   }
   const patch = async (b: Record<string, unknown>) => {
@@ -153,8 +150,6 @@ describe('networks of a pool that offers SSH', () => {
   })
 
   it.each([
-    ['networks_required', undefined],
-    ['networks_required', []],
     ['network_invalid', ['10.42.0.224']],
     ['network_too_wide', ['10.0.0.0/8']],
     ['network_contains_infrastructure', ['10.42.0.0/24']],
@@ -163,9 +158,10 @@ describe('networks of a pool that offers SSH', () => {
     expect(await prismaTest.vdiPool.count()).toBe(0)
   })
 
-  it('checks networks declared without SSH too, and asks for none otherwise', async () => {
-    expect(await create({ protocols: ['novnc'], desktopNetworks: ['10.0.0.0/8'] })).toEqual({ status: 400, json: { error: 'network_too_wide' } })
-    expect((await create({ protocols: ['novnc'] })).status).toBe(201)
+  it.each([[undefined], [[]]])('asks for none (%j)', async (desktopNetworks) => {
+    const r = await create({ desktopNetworks })
+    expect(r.status).toBe(201)
+    expect(r.json.data).toMatchObject({ desktopNetworks: [], warnings: [] })
   })
 
   it('answers 503 when the addresses of the infrastructure cannot be read', async () => {
@@ -227,40 +223,29 @@ describe('networks of a pool that offers SSH', () => {
     expect(inside.json.data.desktopNetworks).toEqual(['10.7.0.0/25', '10.8.0.0/24'])
   })
 
-  it('refuses SSH with a Windows template, on creation and on change', async () => {
-    oses.set(28600, 'windows')
-    expect(await create({ desktopNetworks: ['10.42.0.224/27'] })).toEqual({ status: 400, json: { error: 'ssh_windows_template' } })
+  it('changes the networks when they are sent, empties them, and keeps them otherwise', async () => {
     await pool()
-    expect(await patch({ protocols: ['ssh'], desktopNetworks: ['10.42.0.224/27'] })).toEqual({ status: 400, json: { error: 'ssh_windows_template' } })
-    expect((await patch({ protocols: ['novnc'] })).status).toBe(200)
-  })
-
-  it('still renames an old SSH pool without networks, and asks for them once its protocols or networks change', async () => {
-    await pool({ protocols: ['novnc', 'ssh'] })
-    expect((await patch({ name: 'renamed' })).status).toBe(200)
-    expect(await patch({ protocols: ['ssh'] })).toEqual({ status: 400, json: { error: 'networks_required' } })
-    expect(await patch({ desktopNetworks: [] })).toEqual({ status: 400, json: { error: 'networks_required' } })
     const ok = await patch({ desktopNetworks: ['10.42.0.230/27'] })
     expect(ok.status).toBe(200)
-    expect(ok.json.data).toMatchObject({ name: 'renamed', desktopNetworks: ['10.42.0.224/27'] })
-  })
-
-  it('checks a change against the stored values: the networks when SSH is added, SSH when the networks go', async () => {
-    await pool({ protocols: ['novnc'], desktopNetworks: ['10.42.0.224/27'] })
-    expect((await patch({ protocols: ['novnc', 'ssh'] })).status).toBe(200)
-    expect(await patch({ desktopNetworks: [] })).toEqual({ status: 400, json: { error: 'networks_required' } })
+    expect(ok.json.data).toMatchObject({ desktopNetworks: ['10.42.0.224/27'] })
+    expect((await patch({ name: 'renamed', protocols: ['novnc'] })).status).toBe(200)
+    expect(await stored()).toMatchObject({ name: 'renamed', protocols: ['novnc'], desktopNetworks: ['10.42.0.224/27'] })
+    expect(await patch({ desktopNetworks: ['10.0.0.0/8'] })).toEqual({ status: 400, json: { error: 'network_too_wide' } })
     expect((await stored()).desktopNetworks).toEqual(['10.42.0.224/27'])
+    expect((await patch({ desktopNetworks: [] })).status).toBe(200)
+    expect((await stored()).desktopNetworks).toEqual([])
   })
 
-  it('lets SSH be removed from a pool whose stored networks would be refused today', async () => {
-    await pool({ protocols: ['novnc', 'ssh'], desktopNetworks: ['10.42.0.0/24'] })
+  it('still changes the rest of a pool whose stored networks would be refused today', async () => {
+    await pool({ desktopNetworks: ['10.42.0.0/24'] })
     expect((await patch({ protocols: ['novnc'] })).status).toBe(200)
+    expect((await stored()).desktopNetworks).toEqual(['10.42.0.0/24'])
   })
 
   it('warns the provider that a network overlaps the sources of a portal, on creation and on change', async () => {
     await prismaTest.vdiPortal.create({ data: { id: 'portal1', name: 'hq', publicKey: spki, allowedCidrs: ['192.0.2.9', '10.42.0.240/28'] } })
     expect((await create({ desktopNetworks: ['10.42.0.224/27'] })).json.data.warnings).toEqual(['overlaps_portal_sources'])
-    await pool({ name: 'dev', protocols: ['ssh'] })
+    await pool({ name: 'dev' })
     expect((await patch({ desktopNetworks: ['10.42.0.248/29'] })).json.data.warnings).toEqual(['overlaps_portal_sources'])
     expect((await patch({ desktopNetworks: ['192.0.2.0/24'] })).json.data.warnings).toEqual(['overlaps_portal_sources'])
     expect((await patch({ desktopNetworks: ['10.50.0.0/24'] })).json.data.warnings).toEqual([])
@@ -465,32 +450,14 @@ describe('desktops', () => {
     expect(states).toEqual(['deleting', 'deleting'])
   })
 
-  it('hands a desktop whose host key could not be read to the reconciler for a rebuild', async () => {
+  it('neither deletes nor rebuilds a desktop still being cloned', async () => {
     await pool()
-    for (const [i, code] of ['host_key_boot_failed', 'host_key_timeout', 'host_key_shared', 'host_key_stop_timeout'].entries()) {
-      await desktop(`h${i}`, 28610 + i, 'error', { error: code })
-      expect((await act({ action: 'retry', desktopId: `h${i}` })).status).toBe(200)
-      expect((await prismaTest.vdiDesktop.findUnique({ where: { id: `h${i}` } }))?.state).toBe('deleting')
-    }
-  })
-
-  it('deletes or rebuilds a desktop that waits for its first boot, not one whose key is being read', async () => {
-    await pool()
-    const state = async (id: string) => (await prismaTest.vdiDesktop.findUnique({ where: { id } }))?.state
-    let vmid = 28620
-    for (const action of ['delete', 'retry'] as const) {
-      await desktop(`${action}-boot`, vmid++, 'provisioning', { hostKeyStep: 'boot' })
-      expect((await act({ action, desktopId: `${action}-boot` })).status).toBe(200)
-      expect(await state(`${action}-boot`)).toBe('deleting')
-      for (const hostKeyStep of ['read', 'stop', null]) {
-        const id = `${action}-${hostKeyStep}`
-        await desktop(id, vmid++, 'provisioning', { hostKeyStep })
-        const res = await act({ action, desktopId: id })
-        expect(res.status, id).toBe(409)
-        expect(await res.json()).toMatchObject({ error: 'provisioning' })
-        expect(await state(id)).toBe('provisioning')
-      }
-    }
+    await desktop('d1', 28620, 'provisioning')
+    const del = await act({ action: 'delete', desktopId: 'd1' })
+    expect([del.status, await del.json()]).toEqual([409, { error: 'provisioning' }])
+    const retry = await act({ action: 'retry', desktopId: 'd1' })
+    expect([retry.status, await retry.json()]).toEqual([409, { error: 'not_in_error' }])
+    expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } }))?.state).toBe('provisioning')
   })
 
   it('answers 404 for a desktop of another pool', async () => {
@@ -607,11 +574,10 @@ describe('GET /api/v1/vdi/options', () => {
     access.user = { id: 'mspadmin', tenantId: 'msp' }
     await prismaTest.vdiUser.update({ where: { id: 'mspuser' }, data: { groups: ['vdi-users'] } })
     guests.set(28700, { node: 'pve1', status: 'stopped', template: true, type: 'qemu', pool: 'vdc-msp-pool', name: 'win11-tpl' })
-    oses.set(28700, 'windows')
     await vdcSubnets()
     const { data } = await (await callRoute(options.GET as any)).json()
     expect(data.vdcs).toEqual([{ id: 'vdc-msp', name: 'MSP-vDC', connectionId: 'c1', networks: ['10.7.0.0/24', '10.8.0.0/24'] }])
-    expect(data.templates).toEqual([{ connectionId: 'c1', vdcId: 'vdc-msp', vmid: 28700, node: 'pve1', name: 'win11-tpl', display: null, os: 'windows' }])
+    expect(data.templates).toEqual([{ connectionId: 'c1', vdcId: 'vdc-msp', vmid: 28700, node: 'pve1', name: 'win11-tpl', display: null }])
     expect(data.vdiUsers.map((u: any) => u.id)).toEqual(['mspuser'])
     expect(data.groupsByRealm).toEqual({ 'r-msp': ['vdi-users'] })
     expect(data.realms).toEqual([{ id: 'r-msp', name: 'msp-idp', kind: 'oidc' }])
@@ -624,19 +590,6 @@ describe('GET /api/v1/vdi/options', () => {
     expect(data.templates.find((t: any) => t.vmid === 28600).display).toEqual({ vga: 'qxl,memory=64', audio0: 'device=ich9-intel-hda,driver=spice' })
     expect(data.templates.find((t: any) => t.vmid === 28700).display).toBeNull()
     displays.clear()
-  })
-
-  it('gives a template the system "other" rather than wait for a PVE that hangs', async () => {
-    oses.set(28600, 'hung')
-    oses.set(28700, 'linux')
-    const realSetTimeout = globalThis.setTimeout
-    const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => realSetTimeout(fn, ms === 4_000 ? 50 : ms)) as typeof setTimeout)
-    try {
-      const { data } = await (await callRoute(options.GET as any)).json()
-      expect(data.templates.map((t: any) => [t.vmid, t.os])).toEqual([[28600, 'other'], [28700, 'linux']])
-    } finally {
-      spy.mockRestore()
-    }
   })
 
   it('offers the provider its connections and every template', async () => {

@@ -1,5 +1,5 @@
 // Shapes of the VDI API (roadmap#285) as the screens read them.
-export type VdiProtocol = 'novnc' | 'spice' | 'ssh'
+export type VdiProtocol = 'novnc' | 'spice'
 
 /** `vga` and `audio0` of a template's PVE config; null when it could not be read. */
 export interface VdiTemplateDisplay { vga: string | null; audio0: string | null }
@@ -18,8 +18,7 @@ export interface VdiPoolRow {
   maxConcurrentPerNode: number
   targetNode: string | null
   protocols: string[]
-  sshPort: number
-  /** CIDR of the networks the desktops live in, required to offer SSH. */
+  /** CIDR of the networks the desktops live in, optional. */
   desktopNetworks: string[]
   enabled: boolean
   lastError: string | null
@@ -30,7 +29,7 @@ export interface VdiPoolRow {
 export interface VdiOptions {
   connections: Array<{ id: string; name: string }>
   vdcs: Array<{ id: string; name: string; connectionId: string; networks: string[] }>
-  templates: Array<{ connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; display?: VdiTemplateDisplay | null; os: 'windows' | 'linux' | 'other' }>
+  templates: Array<{ connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; display?: VdiTemplateDisplay | null }>
   vdiUsers: Array<{ id: string; email: string; displayName: string | null; realmName: string; realmKind: 'ldap' | 'oidc' }>
   realms: Array<{ id: string; name: string; kind: 'ldap' | 'oidc' }>
   groupsByRealm: Record<string, string[]>
@@ -54,10 +53,6 @@ export interface VdiDesktopRow {
   /** Portal of the desktop's open session, provider tenant only. */
   portalName?: string | null
   lastSessionEndAt: string | null
-  /** Where the pinned SSH host key comes from; null without a key. */
-  sshHostKeySource?: string | null
-  /** Step of the boot that reads the key before the first user; null outside of it. */
-  hostKeyStep?: string | null
   error: string | null
   createdAt: string
 }
@@ -184,6 +179,16 @@ export function realmLabels(realms: VdiRealmRow[], attached: Array<{ id: string;
 export function vdiErrorText(t: { (key: string): string; has: (key: string) => boolean }, code: string | null | undefined): string {
   if (!code) return ''
   return t.has(`errors.${code}`) ? t(`errors.${code}`) : code
+}
+
+/** A protocol by its name; one that is no longer offered still shows in the history. */
+export function protocolText(t: { (key: string): string; has: (key: string) => boolean }, protocol: string): string {
+  return t.has(`protocols.${protocol}`) ? t(`protocols.${protocol}`) : protocol.toUpperCase()
+}
+
+/** Why a session ended, in the user's language; a reason that is no longer given shows as its code. */
+export function closeReasonText(t: { (key: string): string; has: (key: string) => boolean }, reason: string): string {
+  return t.has(`sessions.reasons.${reason}`) ? t(`sessions.reasons.${reason}`) : reason
 }
 
 export function formatDuration(seconds: number): string {

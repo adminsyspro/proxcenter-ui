@@ -8,7 +8,7 @@ import { GuestGlyph } from '@/components/ui/glyphs'
 import { PAGE_SIZES, STICKY_PAGER_SX } from '@/components/ui/PagedRows'
 
 import { openRowProps, sessionDuration } from './overview/shared'
-import { vdiUserLine, type VdiSessionRow } from './types'
+import { closeReasonText, protocolText, vdiUserLine, type VdiSessionRow } from './types'
 
 interface Props {
   sessions: VdiSessionRow[]
@@ -69,7 +69,7 @@ export default function SessionsTable({ sessions, total, page, pageSize, onPage,
                   </Tooltip>
                 </TableCell>
                 <TableCell><Typography variant='body2' noWrap title={s.portalId ?? undefined}>{s.portalName ?? '-'}</Typography></TableCell>
-                <TableCell><Typography variant='body2' noWrap>{t(`protocols.${s.protocol}`)}</Typography></TableCell>
+                <TableCell><Typography variant='body2' noWrap>{protocolText(t as any, s.protocol)}</Typography></TableCell>
                 <TableCell><Typography variant='body2' noWrap>{s.clientIp ?? '-'}</Typography></TableCell>
                 <TableCell><Typography variant='body2' noWrap>{started.toLocaleString(locale)}</Typography></TableCell>
                 <TableCell>
@@ -77,7 +77,7 @@ export default function SessionsTable({ sessions, total, page, pageSize, onPage,
                     <Box sx={{ display: 'flex', gap: 0.5, minWidth: 0 }}>
                       <Typography variant='body2' noWrap>{sessionDuration(t as any, seconds)}</Typography>
                       {s.closeReason && s.closeReason !== 'closed' && (
-                        <Typography variant='body2' noWrap sx={{ color: 'warning.main' }}>{t(`sessions.reasons.${s.closeReason}`)}</Typography>
+                        <Typography variant='body2' noWrap sx={{ color: 'warning.main' }}>{closeReasonText(t as any, s.closeReason)}</Typography>
                       )}
                     </Box>
                   ) : (

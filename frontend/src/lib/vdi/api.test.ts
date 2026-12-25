@@ -9,7 +9,7 @@ vi.mock('@/lib/db/prisma', () => ({ prisma: {} }))
 import { desktopView, poolCreateSchema, poolPatchSchema } from './api'
 
 const GIB = 1024 ** 3
-const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, sshHostKeySource: null, hostKeyStep: null, error: null, createdAt: new Date(0) }
+const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, error: null, createdAt: new Date(0) }
 
 describe('desktopView', () => {
   it('reports the power and the figures of the guest', () => {
@@ -25,12 +25,6 @@ describe('desktopView', () => {
     expect(desktopView(row, new Map())).toMatchObject({ power: 'unknown', cpu: null, maxcpu: null, mem: null, maxmem: null })
   })
 
-  it('says where the SSH host key comes from and which step reads it, never the key', () => {
-    const view = desktopView({ ...row, sshHostKey: 'SHA256:x', sshHostKeySource: 'provisioning', hostKeyStep: 'stop' } as any, null)
-    expect(view).toMatchObject({ sshHostKeySource: 'provisioning', hostKeyStep: 'stop' })
-    expect(JSON.stringify(view)).not.toContain('SHA256:x')
-  })
-
   it('carries the kind of the realm of the user', () => {
     const users = new Map([['u1', { email: 'c@x', displayName: null, realmName: 'Keycloak banc', realmKind: 'oidc' as const }]])
     expect(desktopView({ ...row, assignedVdiUserId: 'u1' }, null, users).assignedVdiUser).toMatchObject({ realmName: 'Keycloak banc', realmKind: 'oidc' })
@@ -38,37 +32,31 @@ describe('desktopView', () => {
   })
 })
 
-describe('pool schemas and SSH', () => {
+describe('pool schemas', () => {
   const base = {
-    name: 'ssh-pool', connectionId: 'c1', templateVmid: 100, templateNode: 'pve1', namePattern: 'vdi-{n}',
+    name: 'sales', connectionId: 'c1', templateVmid: 100, templateNode: 'pve1', namePattern: 'vdi-{n}',
     minSize: 0, maxSize: 3, spareCount: 1, enabled: true,
   }
 
-  it('accepts ssh next to noVNC with its own port', () => {
-    const r = poolCreateSchema.safeParse({ ...base, protocols: ['novnc', 'ssh'], sshPort: 2222 })
-    expect(r.success).toBe(true)
-    expect(r.success && r.data.sshPort).toBe(2222)
-  })
-
-  it('accepts the three protocols and defaults the port to 22', () => {
-    const r = poolCreateSchema.safeParse({ ...base, protocols: ['novnc', 'spice', 'ssh'] })
-    expect(r.success && r.data.sshPort).toBe(22)
-  })
-
-  it('rejects a port outside 1..65535, on create and on update', () => {
-    for (const sshPort of [0, 70000, -1, 22.5]) {
-      expect(poolCreateSchema.safeParse({ ...base, protocols: ['ssh'], sshPort }).success).toBe(false)
-      expect(poolPatchSchema.safeParse({ sshPort }).success).toBe(false)
+  it('offers noVNC and SPICE, and refuses ssh or rdp like any unknown protocol', () => {
+    expect(poolCreateSchema.safeParse({ ...base, protocols: ['novnc', 'spice'] }).success).toBe(true)
+    for (const protocols of [['ssh'], ['novnc', 'ssh'], ['rdp'], ['vnc'], []]) {
+      expect(poolCreateSchema.safeParse({ ...base, protocols }).success, protocols.join()).toBe(false)
+      expect(poolPatchSchema.safeParse({ protocols }).success, protocols.join()).toBe(false)
     }
-    expect(poolPatchSchema.safeParse({ sshPort: 65535, protocols: ['ssh'] }).success).toBe(true)
+  })
+
+  it('refuses the SSH port a pool had, on create and on update', () => {
+    expect(poolCreateSchema.safeParse({ ...base, protocols: ['novnc'], sshPort: 22 }).success).toBe(false)
+    expect(poolPatchSchema.safeParse({ sshPort: 22 }).success).toBe(false)
   })
 
   it('takes at most 16 desktop networks, none by default', () => {
     const networks = (n: number) => Array.from({ length: n }, (_, i) => `10.42.${i}.0/24`)
     const none = poolCreateSchema.safeParse({ ...base, protocols: ['novnc'] })
     expect(none.success && none.data.desktopNetworks).toEqual([])
-    expect(poolCreateSchema.safeParse({ ...base, protocols: ['ssh'], desktopNetworks: networks(16) }).success).toBe(true)
-    expect(poolCreateSchema.safeParse({ ...base, protocols: ['ssh'], desktopNetworks: networks(17) }).success).toBe(false)
+    expect(poolCreateSchema.safeParse({ ...base, protocols: ['novnc'], desktopNetworks: networks(16) }).success).toBe(true)
+    expect(poolCreateSchema.safeParse({ ...base, protocols: ['novnc'], desktopNetworks: networks(17) }).success).toBe(false)
     expect(poolPatchSchema.safeParse({ desktopNetworks: networks(17) }).success).toBe(false)
     const untouched = poolPatchSchema.safeParse({ name: 'x' })
     expect(untouched.success && untouched.data).toEqual({ name: 'x' })

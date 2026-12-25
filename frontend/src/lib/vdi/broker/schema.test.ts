@@ -17,7 +17,7 @@ const COMMITTED = path.join(process.cwd(), 'src/lib/vdi/broker/broker-v1.schema.
 const CONTRACT = process.env.PXC_VDI_CONTRACT ?? '/opt/projects/proxcenter-vdi/contract/broker-v1.schema.json'
 const committed = JSON.parse(fs.readFileSync(COMMITTED, 'utf8'))
 
-/** Routes of this contract: 7b added preferences and sessions, applications lot 1 the sessions a portal relays (ssh, rdp). */
+/** Routes of this contract: 7b added preferences and sessions, applications lot 1 the sessions a portal relays (rdp). */
 const SERVED = [
   'GET /broker/v1/status',
   'POST /broker/v1/me/resolve',
@@ -32,7 +32,6 @@ const SERVED = [
   'POST /broker/v1/me/sessions/{sessionId}/disconnect',
   'POST /broker/v1/me/sessions/{sessionId}/heartbeat',
   'POST /broker/v1/me/sessions/{sessionId}/end',
-  'POST /broker/v1/me/sessions/{sessionId}/host-key',
   'POST /broker/v1/me/sessions/{sessionId}/credentials',
   'GET /broker/v1/ws/console/{sessionId}',
   'GET /broker/v1/ws/spice/{sessionId}',
@@ -108,8 +107,8 @@ describe('broker-v1.schema.json', () => {
 
   it('lists the routes of this contract, relayed sessions and RDP included', () => {
     expect(Object.keys(committed['x-routes'])).toEqual(SERVED)
-    for (const def of ['SshTicketData', 'RdpTicketData', 'EndRequest', 'HostKeyRequest', 'CredentialsResponse']) expect(committed.$defs[def], def).toBeDefined()
-    expect(committed.$defs.Protocol.enum).toEqual(['novnc', 'spice', 'ssh', 'rdp'])
+    for (const def of ['RdpTicketData', 'EndRequest', 'CredentialsResponse']) expect(committed.$defs[def], def).toBeDefined()
+    expect(committed.$defs.Protocol.enum).toEqual(['novnc', 'spice', 'rdp'])
   })
 
   it.skipIf(!fs.existsSync(CONTRACT))('says what the portal contract says for every message of these routes', () => {

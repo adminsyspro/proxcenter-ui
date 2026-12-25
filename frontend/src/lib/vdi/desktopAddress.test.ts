@@ -114,6 +114,37 @@ describe('waitForDesktopAddress', () => {
     expect(clock).toBe(24_000)
   })
 
+  it('reads the agent of a desktop just started every 2 s until the limit, and refuses nothing when it never answers', async () => {
+    m.pveFetch.mockRejectedValue(new Error('PVE 500 QEMU guest agent is not running'))
+    expect(await wait(true)).toEqual({ address: null, refused: [] })
+    expect(clock).toBe(24_000)
+    expect(vi.mocked(_impl.sleep)).toHaveBeenCalledWith(2_000, undefined)
+  })
+
+  it('stops at the deadline of the request when the reads are slow', async () => {
+    // The start took 20 s, each read takes 6 s: the 35 s deadline comes before the 25 s of polling are over.
+    clock = 20_000
+    m.pveFetch.mockImplementation(async (_c, _path, init) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal)
+      clock += 6_000
+      throw new Error('PVE agent timeout')
+    })
+    expect(await wait(true)).toEqual({ address: null, refused: [] })
+    expect(clock).toBeLessThanOrEqual(ROUTE_DEADLINE_MS)
+    expect(m.pveFetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops reading once the client left', async () => {
+    const client = new AbortController()
+    m.pveFetch.mockImplementation(async () => {
+      if (m.pveFetch.mock.calls.length === 2) client.abort()
+      throw new Error('PVE 500 QEMU guest agent is not running')
+    })
+    const result = await waitForDesktopAddress(conn, 'pve1', 28601, { justStarted: true, routeStart: 0, tenantId: 't1', networks, signal: client.signal })
+    expect(result).toEqual({ address: null, refused: [] })
+    expect(m.pveFetch).toHaveBeenCalledTimes(2)
+  })
+
   it('reads once on a desktop that was already running', async () => {
     m.pveFetch.mockResolvedValue(agent('192.168.1.5'))
     expect(await wait(false)).toEqual({ address: null, refused: ['192.168.1.5'] })

@@ -50,7 +50,15 @@ async function handlePatch(req: Request, ctx: Ctx) {
     patch.desktopNetworks = checked.networks
   }
 
-  const updated = await prisma.vdiPool.update({ where: { id: pool!.id }, data: patch })
+  // Written only over the values the checks above read: two changes made at once
+  // must not add up to a pool that neither of them was allowed to make.
+  const { protocols, desktopNetworks, namePattern, maxSize } = pool!
+  const asRead = { id: pool!.id, tenantId: user.tenantId, protocols: { equals: protocols }, desktopNetworks: { equals: desktopNetworks }, namePattern, maxSize }
+  // Prisma counts nothing for an empty change, which is no conflict.
+  if (Object.keys(patch).length > 0 && (await prisma.vdiPool.updateMany({ where: asRead, data: patch })).count === 0) {
+    return vdiCode("pool_changed", 409)
+  }
+  const updated = await prisma.vdiPool.findUniqueOrThrow({ where: { id: pool!.id } })
   await audit({ action: "vdi.pool.update", category: "vdi", resourceType: "vdi_pool", resourceId: updated.id, resourceName: updated.name, details: { changes: patch } })
   const desktops = await prisma.vdiDesktop.findMany({ where: { poolId: updated.id }, select: { state: true } })
   return NextResponse.json({ data: { ...poolView(updated, desktops), warnings: await poolWarnings(user, updated.desktopNetworks) } })

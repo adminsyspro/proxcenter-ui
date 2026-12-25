@@ -119,8 +119,8 @@ export async function checkDesktopNetworks(
 /** A Windows computer name: 15 characters at most, letters, digits and inner dashes, not only digits. */
 const WINDOWS_NAME = /^(?!\d+$)[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?$/i
 
-/** What a change touches of what the RDP rules read; everything is true for a new pool. */
-export type RdpRuleChanges = { protocols: boolean; networks: boolean; names: boolean }
+/** The RDP rules a change calls for; all of them for a new pool. */
+export type RdpRuleChanges = { networks: boolean; template: boolean; names: boolean }
 
 export function rdpRuleChanges(
   stored: Pick<VdiPool, "protocols" | "desktopNetworks" | "namePattern" | "maxSize">,
@@ -128,10 +128,12 @@ export function rdpRuleChanges(
 ): RdpRuleChanges {
   // By value: the pool form sends the fields it did not touch too.
   const differs = (a: string[] | undefined, b: string[]) => a !== undefined && [...new Set(a)].sort().join() !== [...new Set(b)].sort().join()
+  // A raised size clones more desktops into the networks: as much as a change of protocols.
+  const whole = differs(patch.protocols, stored.protocols) || (patch.maxSize !== undefined && patch.maxSize > stored.maxSize)
   return {
-    protocols: differs(patch.protocols, stored.protocols),
-    networks: differs(patch.desktopNetworks?.map(n => normalizeNetwork(n) ?? n), stored.desktopNetworks),
-    names: (patch.namePattern !== undefined && patch.namePattern !== stored.namePattern) || (patch.maxSize !== undefined && patch.maxSize !== stored.maxSize),
+    networks: whole || differs(patch.desktopNetworks?.map(n => normalizeNetwork(n) ?? n), stored.desktopNetworks),
+    template: whole,
+    names: whole || (patch.namePattern !== undefined && patch.namePattern !== stored.namePattern) || (patch.maxSize !== undefined && patch.maxSize !== stored.maxSize),
   }
 }
 
@@ -150,7 +152,7 @@ export async function checkRdpPool(
   const refuse = (code: string) => ({ ok: false as const, code, status: 400 })
   if (!pool.protocols.includes("rdp")) return { ok: true }
 
-  if (changes.protocols || changes.networks) {
+  if (changes.networks) {
     const allowed = pool.tenantId === DEFAULT_TENANT_ID ? null : await tenantNetworks(pool.tenantId)
     if (allowed?.length === 0) return refuse("tenant_networks_missing")
     if (pool.desktopNetworks.length === 0) return refuse("networks_required")
@@ -161,10 +163,10 @@ export async function checkRdpPool(
     }
   }
 
-  // The template of a pool never changes: only a change of protocols asks.
-  if (changes.protocols && (await templateOs(pool)).type !== "windows") return refuse("rdp_windows_template")
+  // A read that failed a moment ago says nothing of the template: ask again.
+  if (changes.template && (await templateOs(pool, { retryFailed: true })).type !== "windows") return refuse("rdp_windows_template")
 
-  if ((changes.protocols || changes.names) && !WINDOWS_NAME.test(pool.namePattern.replace("{n}", String(pool.maxSize)))) {
+  if (changes.names && !WINDOWS_NAME.test(pool.namePattern.replace("{n}", String(pool.maxSize)))) {
     return refuse("rdp_name_pattern")
   }
   return { ok: true }

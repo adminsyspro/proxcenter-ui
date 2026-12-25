@@ -1,7 +1,9 @@
 /**
  * System of a pool's desktops (roadmap#285), from the template's PVE
  * `ostype`: read once per pool and kept TEMPLATE_OS_TTL_MS, so "My desktops"
- * shows the right logo without a PVE call per page view.
+ * shows the right logo without a PVE call per page view. A failed read is
+ * remembered for TEMPLATE_OS_FAILURE_TTL_MS only, and not at all by a caller
+ * that decides something on the answer (retryFailed).
  */
 import type { VdiPool } from "@prisma/client"
 
@@ -12,7 +14,10 @@ import { runWithBackgroundTenant } from "@/lib/tenant/background"
 export type DesktopOs = { type: "windows" | "linux" | "other"; name: string | null }
 
 const TEMPLATE_OS_TTL_MS = 10 * 60_000
-const cache = new Map<string, { os: DesktopOs; at: number }>()
+export const TEMPLATE_OS_FAILURE_TTL_MS = 30_000
+/** `os` is null for a read that failed. */
+const cache = new Map<string, { os: DesktopOs | null; at: number }>()
+const UNREADABLE: DesktopOs = { type: "other", name: null }
 
 export function clearTemplateOsCache() {
   cache.clear()
@@ -25,10 +30,14 @@ export function osFromPveType(ostype: string | undefined): DesktopOs {
   return { type: "other", name: null }
 }
 
-export async function templateOs(pool: Pick<VdiPool, "tenantId" | "connectionId" | "templateVmid" | "templateNode">): Promise<DesktopOs> {
+export async function templateOs(
+  pool: Pick<VdiPool, "tenantId" | "connectionId" | "templateVmid" | "templateNode">,
+  opts: { retryFailed?: boolean } = {},
+): Promise<DesktopOs> {
   const key = `${pool.connectionId}:${pool.templateVmid}`
   const hit = cache.get(key)
-  if (hit && Date.now() - hit.at < TEMPLATE_OS_TTL_MS) return hit.os
+  if (hit?.os && Date.now() - hit.at < TEMPLATE_OS_TTL_MS) return hit.os
+  if (hit && !hit.os && !opts.retryFailed && Date.now() - hit.at < TEMPLATE_OS_FAILURE_TTL_MS) return UNREADABLE
   try {
     const os = await runWithBackgroundTenant(pool.tenantId, async () => {
       const conn = await getConnectionById(pool.connectionId)
@@ -38,6 +47,9 @@ export async function templateOs(pool: Pick<VdiPool, "tenantId" | "connectionId"
     cache.set(key, { os, at: Date.now() })
     return os
   } catch {
-    return { type: "other", name: null }
+    // A read that failed late does not erase what another one found meanwhile.
+    const now = cache.get(key)
+    if (!now?.os || Date.now() - now.at >= TEMPLATE_OS_TTL_MS) cache.set(key, { os: null, at: Date.now() })
+    return UNREADABLE
   }
 }

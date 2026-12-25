@@ -57,7 +57,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ desktopId: str
     overDeadline.catch(() => {})
     let loggedOff: number
     try {
-      if ((await Promise.race([templateOs(desktop.pool), overDeadline])).type !== 'windows') return brokerError('logoff_unsupported', 409)
+      if ((await Promise.race([templateOs(desktop.pool, { retryFailed: true }), overDeadline])).type !== 'windows') return brokerError('logoff_unsupported', 409)
       if (guest?.status === 'stopped') return brokerError('desktop_off', 409)
       loggedOff = await Promise.race([
         logoffWindowsSessions({ conn, node, vmid: desktop.vmid }, AbortSignal.any([req.signal, deadline])),

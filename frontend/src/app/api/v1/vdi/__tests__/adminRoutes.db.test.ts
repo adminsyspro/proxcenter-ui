@@ -27,8 +27,16 @@ const loadHistory = vi.hoisted(() => vi.fn(async (_u: unknown, timeframe: string
 vi.mock('@/lib/vdi/loadHistory', async (io) => ({ ...(await io<typeof import('@/lib/vdi/loadHistory')>()), vdiLoadHistory: loadHistory }))
 const displays = vi.hoisted(() => new Map<number, { vga: string | null; audio0: string | null } | null>())
 const systems = vi.hoisted(() => new Map<number, 'windows' | 'linux' | 'other'>())
-vi.mock('@/lib/vdi/templateOs', () => ({ templateOs: async (p: { templateVmid: number }) => ({ type: systems.get(p.templateVmid) ?? 'windows', name: null }) }))
-vi.mock('@/lib/vdi/templateDisplay', () => ({ readTemplateDisplay: async (_c: string, _n: string, vmid: number) => displays.get(vmid) ?? null }))
+const osRead = vi.hoisted(() => ({ during: null as null | (() => Promise<void>) }))
+vi.mock('@/lib/vdi/templateOs', () => ({
+  templateOs: async (p: { templateVmid: number }) => {
+    const during = osRead.during
+    osRead.during = null
+    await during?.()
+    return { type: systems.get(p.templateVmid) ?? 'windows', name: null }
+  },
+}))
+vi.mock('@/lib/vdi/templateDisplay', () => ({ readTemplateDisplay: async (_c: string, _n: string, vmid: number) => displays.get(vmid) ?? null, TEMPLATE_DISPLAY_TIMEOUT_MS: 4_000 }))
 
 const { _impl: infra } = await import('@/lib/guestFileRestore/guestAddresses')
 const { infrastructureHosts } = infra
@@ -55,6 +63,7 @@ const body = { name: 'sales', connectionId: 'c1', templateVmid: 28600, templateN
 beforeEach(async () => {
   auditMock.mockClear()
   systems.clear()
+  osRead.during = null
   loadHistory.mockClear()
   infra.infrastructureHosts = infrastructureHosts
   // The connection of the fixtures is https://pve:8006.
@@ -379,11 +388,53 @@ describe('pools that offer RDP', () => {
     expect((await patch({ name: 'again' })).status).toBe(200)
   })
 
-  it('checks only the names when only the size changes', async () => {
+  it('checks a raised size as a whole: more desktops go into those networks', async () => {
     await asTenant()
-    await pool({ tenantId: 'msp', vdcId: 'vdc-msp', templateVmid: 28700, protocols: ['rdp'], desktopNetworks: ['10.7.0.0/25'] , namePattern: 'vdi-{n}' })
+    await pool({ tenantId: 'msp', vdcId: 'vdc-msp', templateVmid: 28700, protocols: ['rdp'], desktopNetworks: ['10.7.0.0/25'], namePattern: 'vdi-{n}' })
+    expect(await patch({ maxSize: 4 })).toEqual(refused('tenant_networks_missing'))
+    await allow(['10.8.0.0/24'])
+    expect(await patch({ maxSize: 4 })).toEqual(refused('network_not_allowed'))
+    await allow(['10.7.0.0/24'])
     systems.set(28700, 'linux')
+    expect(await patch({ maxSize: 4 })).toEqual(refused('rdp_windows_template'))
+    systems.clear()
     expect((await patch({ maxSize: 4 })).status).toBe(200)
+  })
+
+  it('checks only the names when the pool shrinks or its name pattern changes, whatever its list became', async () => {
+    await asTenant()
+    await pool({ tenantId: 'msp', vdcId: 'vdc-msp', templateVmid: 28700, protocols: ['rdp'], desktopNetworks: ['10.7.0.0/25'], namePattern: 'vdi-{n}' })
+    systems.set(28700, 'linux')
+    expect((await patch({ maxSize: 2 })).status).toBe(200)
+    expect((await patch({ namePattern: 'win-{n}' })).status).toBe(200)
+    expect(await patch({ namePattern: 'poste-comptabilite-{n}' })).toEqual(refused('rdp_name_pattern'))
+  })
+
+  it('holds a tenant pool that gains RDP on change to its list', async () => {
+    await asTenant()
+    await pool({ tenantId: 'msp', vdcId: 'vdc-msp', templateVmid: 28700, protocols: ['novnc'], desktopNetworks: ['10.7.0.0/25'], namePattern: 'vdi-{n}' })
+    expect(await patch({ protocols: ['novnc', 'rdp'] })).toEqual(refused('tenant_networks_missing'))
+    await allow(['10.8.0.0/24'])
+    expect(await patch({ protocols: ['novnc', 'rdp'] })).toEqual(refused('network_not_allowed'))
+    await allow(['10.7.0.0/24'])
+    expect((await patch({ protocols: ['novnc', 'rdp'] })).status).toBe(200)
+  })
+
+  it('does not write a change checked against a pool that another change has moved meanwhile', async () => {
+    await asTenant()
+    await allow(['10.7.0.0/25'])
+    await pool({ tenantId: 'msp', vdcId: 'vdc-msp', templateVmid: 28700, protocols: ['novnc'], desktopNetworks: ['10.7.0.0/25'], namePattern: 'vdi-{n}' })
+    let other: unknown
+    // While the change that adds RDP reads the template, another moves the networks outside the list.
+    osRead.during = async () => { other = (await patch({ desktopNetworks: ['10.8.0.0/24'] })).status }
+    expect(await patch({ protocols: ['novnc', 'rdp'] })).toEqual({ status: 409, json: { error: 'pool_changed' } })
+    expect(other).toBe(200)
+    expect(await prismaTest.vdiPool.findUniqueOrThrow({ where: { id: 'p1' } })).toMatchObject({ protocols: ['novnc'], desktopNetworks: ['10.8.0.0/24'] })
+  })
+
+  it('accepts a change that changes nothing', async () => {
+    await pool()
+    expect((await patch({})).status).toBe(200)
   })
 
   it('checks changed networks of a tenant pool against its list', async () => {

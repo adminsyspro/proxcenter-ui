@@ -39,7 +39,7 @@ async function handlePost(req: Request) {
   const guests = await readGuests(input.connectionId).catch(() => null)
   const scope = await checkPoolScope(user, input, guests)
   if (scope.ok === false) return vdiCode(scope.code, scope.status)
-  const rdp = await checkRdpPool({ ...input, tenantId: user.tenantId }, { protocols: true, networks: true, names: true })
+  const rdp = await checkRdpPool({ ...input, tenantId: user.tenantId }, { networks: true, template: true, names: true })
   if (rdp.ok === false) return vdiCode(rdp.code, rdp.status)
   const checked = await checkDesktopNetworks({ tenantId: user.tenantId, vdcId: scope.vdcId, desktopNetworks: input.desktopNetworks })
   if (checked.ok === false) return vdiCode(checked.code, checked.status)

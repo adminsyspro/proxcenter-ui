@@ -333,6 +333,19 @@ describe('POST /api/v1/ai/test', () => {
       expect(res.status).toBe(500)
       expect((await readJson<any>(res)).error).toMatch(/Ollama error: model not found/)
     })
+
+    it('answers with the text of a failure that carries no message', async () => {
+      fetchMock.mockRejectedValueOnce('socket hang up')
+
+      const handler = await importHandler()
+
+      const res = await callRoute(handler, {
+        body: { provider: 'ollama', ollamaUrl: 'http://localhost:11434', ollamaModel: 'llama3:8b' },
+      })
+
+      expect(res.status).toBe(500)
+      expect((await readJson<any>(res)).error).toBe('socket hang up')
+    })
   })
 
   describe('openai provider', () => {

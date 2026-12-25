@@ -26,6 +26,8 @@ import {
   useTheme
 } from '@mui/material'
 import { DataGrid } from '@mui/x-data-grid'
+import type { ChipProps } from '@mui/material'
+import type { GridColDef, GridRenderCellParams, GridRowParams } from '@mui/x-data-grid'
 
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import { useLicense } from '@/contexts/LicenseContext'
@@ -36,17 +38,20 @@ import { useRefreshInterval } from '@/hooks/useRefreshInterval'
 import TaskDetailDialog from '@/components/TaskDetailDialog'
 import TaskArchive from '@/components/events/TaskArchive'
 import EmptyState from '@/components/EmptyState'
-import { CardsSkeleton, TableSkeleton } from '@/components/skeletons'
 import { DonutStatCard, DonutTotalCard } from '@/components/charts/DonutStatCards'
+
+import type { EventsResponse, FeedEvent } from './types'
+
+type Translate = ReturnType<typeof useTranslations>
 
 /* --------------------------------
    Helpers
 -------------------------------- */
 
-function timeAgo(date, t) {
+function timeAgo(date: string, t: Translate) {
   const now = new Date()
   const past = new Date(date)
-  const diff = Math.floor((now - past) / 1000)
+  const diff = Math.floor((now.getTime() - past.getTime()) / 1000)
 
   if (diff < 60) return t('eventsPage.aFewSecondsAgo')
   if (diff < 3600) return t('eventsPage.minutesAgo', { count: Math.floor(diff / 60) })
@@ -55,7 +60,7 @@ function timeAgo(date, t) {
 return t('eventsPage.daysAgo', { count: Math.floor(diff / 86400) })
 }
 
-function formatTaskType(type, t) {
+function formatTaskType(type: string, t: Translate) {
   // PVE task types are open-ended (pve-ha-lrm, vzdump, qmstart, vncproxy, …)
   // — we only translate the common ones in messages.events.taskTypes; for
   // anything else we fall back to the raw type string. next-intl throws
@@ -74,8 +79,8 @@ function formatTaskType(type, t) {
    Components
 -------------------------------- */
 
-function LevelChip({ level, t }) {
-  const config = {
+function LevelChip({ level, t }: Readonly<{ level: string; t: Translate }>) {
+  const config: Record<string, { label: string; color: ChipProps['color'] }> = {
     error: { label: t('eventsPage.levelError'), color: 'error' },
     warning: { label: t('eventsPage.levelWarning'), color: 'warning' },
     info: { label: t('eventsPage.levelInfo'), color: 'info' }
@@ -87,7 +92,7 @@ function LevelChip({ level, t }) {
 return <Chip size='small' label={cfg.label} color={cfg.color} sx={{ minWidth: 70 }} />
 }
 
-function StatusChip({ status, t }) {
+function StatusChip({ status, t }: Readonly<{ status: string | null; t: Translate }>) {
   if (!status) return null
 
   if (status === 'running') {
@@ -106,8 +111,8 @@ function StatusChip({ status, t }) {
 return <Chip size='small' label={t('eventsPage.statusFailed')} color='error' variant='outlined' />
 }
 
-function CategoryChip({ category, t }) {
-  const config = {
+function CategoryChip({ category, t }: Readonly<{ category: string; t: Translate }>) {
+  const config: Record<string, { label: string; icon: string; color: ChipProps['color'] }> = {
     task: { label: t('eventsPage.categoryTask'), icon: 'ri-play-circle-line', color: 'primary' },
     log: { label: t('eventsPage.categoryLog'), icon: 'ri-file-text-line', color: 'default' }
   }
@@ -146,7 +151,7 @@ export default function EventsPage() {
   const view = searchParams.get('view') === 'archive' ? 'archive' : 'recent'
   const [archiveRefreshedAt, setArchiveRefreshedAt] = useState(0)
 
-  const setView = next => {
+  const setView = (next: string | null) => {
     if (!next || next === view) return
     const params = new URLSearchParams(searchParams.toString())
 
@@ -159,9 +164,9 @@ export default function EventsPage() {
 
   // SWR data fetching with configurable polling
   const eventsRefreshInterval = useRefreshInterval(30000)
-  const { data: eventsResponse, error, isLoading, mutate } = useSWRFetch(view === 'recent' ? '/api/v1/events?limit=500' : null, {
+  const { data: eventsResponse, error, isLoading, mutate } = useSWRFetch<EventsResponse>(view === 'recent' ? '/api/v1/events?limit=500' : null, {
     refreshInterval: eventsRefreshInterval,
-    onSuccess: (json) => {
+    onSuccess: (json: EventsResponse | undefined) => {
       // Envoyer les événements à l'orchestrator pour analyse (alertes sur événements)
       // Seulement en mode Enterprise
       const eventsData = Array.isArray(json?.data) ? json.data : []
@@ -196,7 +201,7 @@ return () => setPageInfo('', '', '')
   const [connectionFilter, setConnectionFilter] = useState('all')
 
   // Task detail dialog
-  const [selectedTask, setSelectedTask] = useState(null)
+  const [selectedTask, setSelectedTask] = useState<FeedEvent | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
 
   // Liste des connexions uniques
@@ -243,7 +248,7 @@ return { total, errors, warnings, running }
   }, [filtered])
 
   // Handle double-click on row
-  const handleRowDoubleClick = (params) => {
+  const handleRowDoubleClick = (params: GridRowParams<FeedEvent>) => {
     const event = params.row
 
 
@@ -263,7 +268,7 @@ return { total, errors, warnings, running }
   }
 
   // Colonnes
-  const columns = useMemo(
+  const columns = useMemo<GridColDef<FeedEvent>[]>(
     () => [
       {
         field: 'ts',
@@ -314,7 +319,7 @@ return { total, errors, warnings, running }
         field: 'node',
         headerName: t('eventsPage.columnNode'),
         width: 150,
-        renderCell: params => (
+        renderCell: (params: GridRenderCellParams<FeedEvent>) => (
           <Typography variant='body2' sx={{ opacity: 0.8 }}>
             {params.row.node}
           </Typography>

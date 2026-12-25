@@ -30,7 +30,7 @@ import navigationCustomStyles from '@core/styles/vertical/navigationCustomStyles
 import { scrollContainerOf } from '@components/layout/shared/scrollSource'
 import type { ScrollSource } from '@components/layout/shared/scrollSource'
 
-import type { SystemMode } from '@core/theme/types'
+import type { ThemeMode } from '@configs/themeConfig'
 
 const StyledBoxForShadow = styled('div')(({ theme }) => ({
   top: 60,
@@ -57,7 +57,7 @@ const HoverTriggerZone = styled('div')({
   cursor: 'pointer',
 })
 
-const Navigation = (props: { mode?: SystemMode }) => {
+const Navigation = (props: { mode?: ThemeMode }) => {
   // Props
   const { mode } = props
 

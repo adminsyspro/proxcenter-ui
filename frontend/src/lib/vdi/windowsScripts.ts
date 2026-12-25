@@ -210,7 +210,9 @@ Answer @{
  * logon rights only after a right one (1385). Only 1326 leads to a reset, which
  * costs the user their DPAPI secrets; any other error is a doubt, and a warning.
  * The failed try can lock the account under a strict policy: hence the second
- * unlock.
+ * unlock. Add-Type runs the C# compiler, which writes to the disk: on a full one,
+ * or where csc.exe is blocked, the password is not checked, and the user can
+ * still come in and make room.
  */
 export const ENSURE_ACCOUNT_SCRIPT = script(String.raw`$marker = [string]$in['marker']
 $secret = New-Object Security.SecureString
@@ -258,7 +260,8 @@ Unlock
 $answer = @{ ok = $true; name = $user.Name }
 if ($check) {
   $step = 'check_password'
-  Add-Type -TypeDefinition @'
+  try {
+    Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class PxcLogon {
@@ -274,7 +277,8 @@ public static class PxcLogon {
   }
 }
 '@
-  $code = [PxcLogon]::Try($user.Name, [string]$in['password'])
+    $code = [PxcLogon]::Try($user.Name, [string]$in['password'])
+  } catch { $code = $_.Exception.GetBaseException().HResult }
   if ($code -eq 1326) {
     Set-LocalUser -SID $user.SID -Password $secret
     Unlock
@@ -298,11 +302,15 @@ Answer $answer`, { input: true, locked: true })
  * that sysprep was started since Windows last started: it is volatile, so it is
  * neither in a copy of this disk nor there after a restart. It comes after
  * sysprep itself, or a look in between would find a sysprep that has stopped.
+ * The process is looked for before the state: a sysprep that ends in between
+ * must not be started again.
  */
 export const START_SYSPREP_SCRIPT = script(String.raw`function Started { [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey($sysprepRun, $true, [Microsoft.Win32.RegistryOptions]::Volatile).Dispose() }
 $step = 'running'
+$running = Get-Process -Name sysprep -ErrorAction SilentlyContinue
 $image = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState
-if ($image -like 'IMAGE_STATE_GENERALIZE_RESEAL_*' -or (Get-Process -Name sysprep -ErrorAction SilentlyContinue)) { Started; Answer @{ ok = $true }; exit 0 }
+if ($running -or $image -like 'IMAGE_STATE_GENERALIZE_RESEAL_*') { Started; Answer @{ ok = $true }; exit 0 }
+[Microsoft.Win32.Registry]::LocalMachine.DeleteSubKey($sysprepRun, $false)
 $step = 'locale'
 $default = 'Registry::HKEY_USERS\.DEFAULT\'
 $preload = Get-ItemProperty ($default + 'Keyboard Layout\Preload')
@@ -338,7 +346,6 @@ if (Test-Path -LiteralPath $answerFile) { Remove-Item -LiteralPath $answerFile -
 $file = New-Object IO.FileStream $answerFile, 'CreateNew', 'Write', 'None', 4096, 'None', $acl
 try { $bytes = [Text.Encoding]::UTF8.GetBytes($xml); $file.Write($bytes, 0, $bytes.Length) } finally { $file.Dispose() }
 $step = 'old_logs'
-[Microsoft.Win32.Registry]::LocalMachine.DeleteSubKey($sysprepRun, $false)
 foreach ($f in 'Panther\setuperr.log', 'Panther\setupact.log', 'Sysprep_succeeded.tag') {
   if (Test-Path -LiteralPath ($windows + '\System32\Sysprep\' + $f)) { Remove-Item -LiteralPath ($windows + '\System32\Sysprep\' + $f) -Force }
 }

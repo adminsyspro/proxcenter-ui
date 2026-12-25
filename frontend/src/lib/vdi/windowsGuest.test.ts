@@ -257,6 +257,14 @@ describe('ensureAccount', () => {
     expect(s).toMatch(/-eq 1326\) \{\s+Set-LocalUser -SID \$user\.SID -Password \$secret/)
   })
 
+  it('answers all the same when the password cannot be tried, and hides no failed reset', () => {
+    const s = scripts.ENSURE_ACCOUNT_SCRIPT
+    const guarded = /\n {2}try \{\n([\s\S]*?)\n {2}\} catch \{ \$code = \$_\.Exception\.GetBaseException\(\)\.HResult \}\n/.exec(s)?.[1]
+    expect(guarded).toContain('Add-Type -TypeDefinition')
+    expect(guarded).toContain('::Try(')
+    expect(guarded).not.toContain('Set-LocalUser')
+  })
+
   it('gives the name Windows knows', async () => {
     prints({ ok: true, name: 'alice-2' })
     expect(await ensureAccount(target, ACCOUNT, signal)).toEqual({ ok: true, name: 'alice-2' })
@@ -284,6 +292,12 @@ describe('sysprep', () => {
   it('leaves Windows on, to be asked', () => {
     expect(scripts.START_SYSPREP_SCRIPT).toContain('/generalize /oobe /quit /quiet')
     expect(scripts.START_SYSPREP_SCRIPT).not.toContain('/shutdown')
+  })
+
+  it('is looked for before the state it leaves, and an earlier one is forgotten before anything else', () => {
+    const at = (text: string) => { const i = scripts.START_SYSPREP_SCRIPT.indexOf(text); expect(i, text).toBeGreaterThan(-1); return i }
+    expect(at('Get-Process -Name sysprep')).toBeLessThan(at(').ImageState'))
+    expect(at('DeleteSubKey')).toBeLessThan(at("$step = 'locale'"))
   })
 
   it('is sealed when Windows says so', async () => {

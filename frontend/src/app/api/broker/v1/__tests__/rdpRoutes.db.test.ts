@@ -51,6 +51,7 @@ const { inAgentTurn } = await import('@/lib/vdi/desktopVm')
 const networks = await import('@/lib/vdi/networks')
 const { decryptSecret } = await import('@/lib/crypto/secret')
 const { _resetInfrastructure } = await import('@/lib/vdi/infrastructure')
+const { _resetTraces } = await import('@/lib/vdi/log')
 const { _resetGuard } = await import('@/lib/vdi/broker/guard')
 const { _resetRateLimits } = await import('@/lib/vdi/broker/rateLimit')
 const connect = await import('../me/pools/[poolId]/connect/route')
@@ -119,6 +120,7 @@ beforeEach(async () => {
   vi.spyOn(clock, 'sleep').mockImplementation(async ms => { skipped += ms })
   log = vi.spyOn(console, 'error').mockImplementation(() => {})
   _resetGuard()
+  _resetTraces()
   _resetRateLimits()
   _resetInfrastructure()
   await resetVdi()
@@ -248,6 +250,36 @@ describe('connect, protocol rdp', () => {
       expect(await answer(await go())).toEqual(refusal(409, 'address_not_in_pool_networks'))
       expect(await auditRows('vdi.desktop.address_refused')).toHaveLength(1)
       expect(m.ensureAccount).not.toHaveBeenCalled()
+    })
+
+    describe('leaves a trace of a start without a usable address: one line, and no audit row', () => {
+      const lines = () => log.mock.calls.flat().filter((l: string) => l.includes('desktop d1 (VMID 28601)'))
+      afterEach(async () => {
+        expect(await auditRows('vdi.desktop.address_refused')).toEqual([])
+        expect(lines().join()).not.toMatch(/alice/i)
+      })
+
+      it('the addresses held back, again when they change', async () => {
+        Object.assign(vm, { status: 'stopped', addresses: ['192.168.1.5'] })
+        for (let i = 0; i < 3; i++) expect(await answer(await go())).toEqual(refusal(409, 'desktop_starting'))
+        expect(lines()).toEqual([expect.stringMatching(/not in the networks .*192\.168\.1\.5$/)])
+        vm.addresses = ['192.168.7.5']
+        await go()
+        expect(lines()).toHaveLength(2)
+      })
+
+      it('an agent that stays silent, not one of a Windows that is still starting', async () => {
+        Object.assign(vm, { status: 'stopped', addresses: null })
+        await go()
+        vm.uptime = 119
+        await go()
+        expect(lines()).toEqual([])
+        for (const uptime of [120, 150, 86_400]) {
+          vm.uptime = uptime
+          expect(await answer(await go())).toEqual(refusal(409, 'desktop_starting'))
+        }
+        expect(lines()).toEqual([expect.stringMatching(/no address/)])
+      })
     })
 
     it('an address outside the networks, or of the infrastructure: address_not_in_pool_networks, audited', async () => {

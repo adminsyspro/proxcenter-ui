@@ -116,7 +116,8 @@ const FULL_NAME_MAX = 256
  * leaves a password without a name, and the next call then resets the account
  * to that password. With a name stored, no reset is asked for, but an account
  * deleted or disabled from inside is made again. A stored password that cannot
- * be read any more is replaced the same way, once the key has proved right.
+ * be read any more is replaced the same way, once the key has proved right. If
+ * that call is cut short, the next one finds the password wrong and puts it back.
  *
  * Call it in the desktop's agent turn (desktopVm.ts). Two processes at once
  * agree on one password: it is only stored where there is none, then read back.
@@ -136,22 +137,23 @@ export async function ensureDesktopAccount(
 
     let row = await read()
     const before = row?.windowsPasswordEnc ?? null
-    const storedName = row?.windowsAccount ?? null
+    let resetPassword = false
     if (row && (before === null || decrypted(before) === null)) {
       if (before !== null) {
         await assertKeyWorks(target.conn.id)
         logVdiFailure(`Windows account of desktop ${desktop.id} (VMID ${target.vmid})`, 'its stored password cannot be read, a new one replaces it')
       }
       const windowsPasswordEnc = encryptSecret(newWindowsPassword(names, fullName))
-      // Only over what was read: another process may have been first.
-      await prisma.vdiDesktop.updateMany({ where: { ...theirs, windowsPasswordEnc: before }, data: { windowsPasswordEnc, windowsAccount: null } })
+      // Only over what was read: another process may have been first. The name stays, by which the account is known if this call is cut short.
+      await prisma.vdiDesktop.updateMany({ where: { ...theirs, windowsPasswordEnc: before }, data: { windowsPasswordEnc } })
+      resetPassword = true
       row = await read()
     }
     if (!row?.windowsPasswordEnc) return failed('the desktop is no longer assigned to this user')
 
     const input = {
       marker: `ProxCenter VDI ${desktop.id}`, names, fullName,
-      password: decryptSecret(row.windowsPasswordEnc), resetPassword: row.windowsAccount === null, storedName,
+      password: decryptSecret(row.windowsPasswordEnc), resetPassword: resetPassword || row.windowsAccount === null, storedName: row.windowsAccount,
     }
     let logged = ''
     const ask = () => ensureAccount(target, input, signal).catch((e: unknown): Awaited<ReturnType<typeof ensureAccount>> => {

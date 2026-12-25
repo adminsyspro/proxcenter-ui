@@ -36,7 +36,7 @@ import { prisma } from "@/lib/db/prisma"
 import type { AddressResult } from "./desktopAddress"
 import { isRetryablePveError, runCapped } from "./pveQueue"
 import { bootStep, freeOrBoot, isPrepError, offersRdp, prepBlock, readPrepSteps, schedulePrepSteps, WINDOWS_NAME, type PrepMemory } from "./rdpSteps"
-import { cachedNode, holdLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Job, type Pass, type PoolRow } from "./reconcilerPass"
+import { cachedNode, holdLease, isOurs, LeaseLost, message, safeAudit, schedule, takePlace, turnOf, type Guests, type Job, type Pass, type PoolRow } from "./reconcilerPass"
 import { endSessionRow } from "./sessionState"
 import { loadBuilds, runBuildSteps, type BuildMemory, type TemplateBuildDeps, type VmOwner } from "./templateBuild"
 import type { configureRdp, WindowsIdentity, WindowsState } from "./windowsGuest"
@@ -76,7 +76,7 @@ export interface ReconcilerMemory {
   backoff: Map<string, { until: number; settings: string }>
   prep: Map<string, PrepMemory>
   builds: Map<string, BuildMemory>
-  /** When a job of a pool, and about a desktop, a build or the clones of a pool, was last started. */
+  /** When a job of a pool on a node, and about a desktop, a build or the clones of a pool, was last started. */
   served: Map<string, number>
 }
 
@@ -368,7 +368,7 @@ async function cloneDone(pass: Pass, pool: VdiPool, r: PromiseSettledResult<void
 }
 
 /** By the time of the last job, the oldest or none first: those a pass had no time for come before those it served. */
-const byTurn = <T>(pass: Pass, ...ids: Array<(x: T) => string>) => (a: T, b: T) =>
+const byTurn = (pass: Pass, ...ids: Array<(j: Job) => string>) => (a: Job, b: Job) =>
   ids.reduce((order, id) => order || (pass.memory.served.get(id(a)) ?? 0) - (pass.memory.served.get(id(b)) ?? 0), 0)
 
 /**
@@ -377,7 +377,7 @@ const byTurn = <T>(pass: Pass, ...ids: Array<(x: T) => string>) => (a: T, b: T) 
  * was not started leaves no trace, and the next pass finds the same thing to do.
  */
 async function runJobs(pass: Pass) {
-  const jobs = pass.jobs.splice(0).sort(byTurn<Job>(pass, j => j.pool?.id ?? j.about, j => j.about))
+  const jobs = pass.jobs.splice(0).sort(byTurn(pass, turnOf, j => j.about)).filter(j => takePlace(pass.perNode, j.node))
   if (jobs.length === 0) return
   const clock = () => pass.deps.now().getTime()
   const startedAt = (pass.startedAt ??= clock())
@@ -385,7 +385,7 @@ async function runJobs(pass: Pass) {
   const results = await runCapped(jobs.map(j => ({
     node: j.node,
     run: () => {
-      for (const id of [j.pool?.id ?? j.about, j.about]) pass.memory.served.set(id, clock())
+      for (const id of [turnOf(j), j.about]) pass.memory.served.set(id, clock())
       return j.run()
     },
   })), {
@@ -438,7 +438,7 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
   const pass: Pass = {
     deps, memory: deps.memory ?? sharedMemory, now: deps.now(), report,
     taken: new Set((await prisma.vdiDesktop.findMany({ select: { vmid: true } })).map(d => d.vmid)),
-    names: new Map(), perNode: new Map(), poolError: new Map(), refused: new Set(), prepFailed: new Map(), silent: new Set(), jobs: [], leaseLost: false,
+    names: new Map(), queued: new Map(), perNode: new Map(), poolError: new Map(), refused: new Set(), prepFailed: new Map(), silent: new Set(), jobs: [], leaseLost: false,
   }
   report.closedLost = await closeLostSessions(pass)
 
@@ -465,9 +465,8 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
     runBuildSteps(pass, builds).catch(e => console.error("[vdi-reconciler] template builds not looked at:", message(e))),
   ])
 
-  // A pool with many desktops may fill the queue of its node: each one has its turn.
   for (const [id, at] of pass.memory.served) if (pass.now.getTime() - at > SERVED_KEPT_MS) pass.memory.served.delete(id)
-  for (const pool of [...pools].sort(byTurn<PoolRow>(pass, p => p.id))) {
+  for (const pool of pools) {
     const guests = guestsOf(pool)
     // Destroying is safe on any real map: only a VM that Proxmox says still
     // carries the desktop's name is destroyed, anything else just loses its row.

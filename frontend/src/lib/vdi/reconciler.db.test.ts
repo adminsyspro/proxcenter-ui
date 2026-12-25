@@ -151,6 +151,31 @@ describe('runVdiPass', () => {
       expect([await f.pass(), await f.pass()].flat()).toEqual(['vdi-sales-1', 'p2-1'])
     })
 
+    it('nor a pool that is served on another node, on the slow one', async () => {
+      await seed({ minSize: 0, spareCount: 0, maxConcurrentPerNode: 1 })
+      await secondPool('p2', 'pve1', { minSize: 0 })
+      const f = setup(0)
+      let clock = NOW.getTime()
+      f.deps.now = () => new Date(clock)
+      const deleting = [['a1', 28601, 'pve1', 'p1'], ['b1', 28602, 'pve1', 'p2'], ['b2', 28603, 'pve2', 'p2'], ['b3', 28604, 'pve2', 'p2']] as const
+      for (const [id, vmid, node, poolId] of deleting) {
+        await desktop(id, vmid, 'deleting', { node, poolId })
+        f.guests.set(vmid, { node, name: `vdi-sales-${vmid - 28600}`, status: 'stopped', template: false })
+      }
+      f.deps.guestOnPve = vi.fn(async (_p, vmid: number) => f.guests.get(vmid) as any)
+      const tried: number[] = []
+      f.deps.destroyDesktop = vi.fn(async (_p, d) => { 
+        tried.push(d.vmid)
+        // The fast node goes through its jobs while the slow one is at its first.
+        if (d.node === 'pve1') await new Promise(r => setTimeout(r, 50))
+        clock += d.node === 'pve1' ? 2 * MIN : 1_000
+        throw new Error('hung')
+      })
+      for (let i = 0; i < 4; i++) { clock += 30_000; await runVdiPass(f.deps) }
+      expect(tried.filter(v => v === 28601)).toHaveLength(2)
+      expect(tried.filter(v => v === 28602)).toHaveLength(2)
+    })
+
     it('nor a desktop behind another one that can never be destroyed', async () => {
       await seed({ minSize: 0, spareCount: 0, maxConcurrentPerNode: 1 })
       await desktop('d1', 28601, 'deleting')

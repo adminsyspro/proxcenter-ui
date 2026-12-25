@@ -99,6 +99,18 @@ describe('ensureDesktopAccount', () => {
     expect((await row()).windowsAccount).toBe('alice')
   })
 
+  it('still knows its account when the call that replaced a lost password was cut short, and the user was renamed', async () => {
+    await ensure()
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { windowsPasswordEnc: 'lost' } })
+    ensureAccount.mockRejectedValueOnce(new Error('ProxCenter died'))
+    expect((await ensure()).ok).toBe(false)
+    await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { email: 'a.martin@x.test', displayName: 'A. Martin' } })
+    ensureAccount.mockClear()
+    expect(await ensure()).toEqual({ ok: true })
+    expect(ensureAccount.mock.calls[0][1].storedName).toBe('alice')
+    expect((await row()).windowsAccount).toBe('alice')
+  })
+
   it('asks again, with the same arguments, while the agent is silent', async () => {
     ensureAccount.mockResolvedValueOnce({ ok: false, detail: 'agent_silent' }).mockResolvedValueOnce({ ok: false, detail: 'agent_silent' })
     expect(await ensure()).toEqual({ ok: true })
@@ -183,7 +195,7 @@ describe('ensureDesktopAccount', () => {
       ensureAccount.mockImplementationOnce(async (t, i) => { during = await row(); return asWindowsDoes(t, i) })
       expect(await ensure()).toEqual({ ok: true })
       expect(ensureAccount.mock.calls[0][1].resetPassword).toBe(true)
-      expect(during.windowsAccount).toBeNull()
+      expect(during.windowsAccount).toBe('alice')
       const { password } = windows.get(MARKER)!
       expect(decryptSecret(during.windowsPasswordEnc)).toBe(password)
       expect(await row()).toMatchObject({ windowsAccount: 'alice', windowsPasswordEnc: during.windowsPasswordEnc })

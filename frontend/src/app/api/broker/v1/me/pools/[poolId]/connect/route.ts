@@ -44,7 +44,7 @@ import { ConnectRequest } from '@/lib/vdi/broker/schemas'
 import { ROUTE_DEADLINE_MS, waitForDesktopAddress } from '@/lib/vdi/desktopAddress'
 import { inAgentTurn, ownVm } from '@/lib/vdi/desktopVm'
 import { entitledPools } from '@/lib/vdi/entitlements'
-import { logVdiFailure } from '@/lib/vdi/log'
+import { logVdiFailure, traceVdiFailure } from '@/lib/vdi/log'
 import { tenantAllowsAddress } from '@/lib/vdi/networks'
 import { portalServesRealm, REALM_DETACHED } from '@/lib/vdi/portalRealms'
 import { endVdiSession, startVdiSession, type VdiSessionActor } from '@/lib/vdi/sessions'
@@ -63,6 +63,8 @@ const RDP_TICKET_MS = 60_000
 const ACCOUNT_MIN_MS = 5_000
 /** A desktop up for less than this may have no address from DHCP yet: read as one just started. */
 const BOOT_S = 180
+/** A Windows whose agent still says nothing after this is worth a line in the log: most answer within 90 s. */
+const SILENT_S = 120
 /** What an audit row keeps of the addresses a guest reports. */
 const MAX_AUDITED_ADDRESSES = 16
 
@@ -130,10 +132,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     if (vm.foreign) return brokerError('desktop_unavailable', 409)
     return answer(protocol === 'rdp' ? STARTING : refuse('desktop_start_failed', 502))
   }
-  const { node } = vm
+  const { node, uptime } = vm
 
   const off = vm.status !== 'running'
-  const justStarted = off || (vm.uptime !== null && vm.uptime < BOOT_S)
+  const justStarted = off || (uptime !== null && uptime < BOOT_S)
   if (off) {
     // start: false is a console reconnecting: a desktop shut down from inside stays off.
     if (!start) return brokerError('desktop_off', 409)
@@ -217,7 +219,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     // Cut short, it may have refused an address it had no time to compare.
     if (signal.aborted) return STARTING
     // On a desktop that has just started, DHCP may still give the right one.
-    if ('refused' in found) return found.refused.length > 0 && !justStarted ? addressRefused(found.refused) : STARTING
+    if ('refused' in found) {
+      if (found.refused.length > 0 && !justStarted) return addressRefused(found.refused)
+      traceNoAddress(found.refused)
+      return STARTING
+    }
     const allowed = await tenantAllowsAddress(pool.tenantId, found.address).catch((e: unknown) => {
       logVdiFailure(`networks of the tenant of desktop ${id} unreadable`, e)
       return false
@@ -240,6 +246,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
         expiresAt: Date.now() + RDP_TICKET_MS, desktop: { id, name: desktop.name }, app: null,
       }),
     }
+  }
+
+  /** The portal gives up before the refusal is final: without a line here, a wrong network or a hung Windows would leave no trace. */
+  function traceNoAddress(addresses: string[]) {
+    const what = `RDP address of desktop ${desktop.id} (VMID ${desktop.vmid})`
+    if (addresses.length > 0) traceVdiFailure(what, `not in the networks of the pool, or of the infrastructure, waiting for another one: ${addresses.slice(0, MAX_AUDITED_ADDRESSES).join(', ')}`)
+    else if (!off && (uptime === null || uptime >= SILENT_S)) traceVdiFailure(what, 'the guest agent does not answer, or gives no address')
   }
 
   async function addressRefused(addresses: string[]): Promise<Refusal> {

@@ -177,7 +177,8 @@ export async function ensureAccount(
   if (typeof said !== "string" || !said) return failed("unreadable_answer")
   // Windows does not tell capitals apart: our spelling is kept.
   const name = [storedName, ...names].find(n => n && n.length <= ACCOUNT_NAME_MAX && n.toLowerCase() === said.toLowerCase())
-  if (!name) return failed("unexpected_name")
+  // Named after ours, to rename it to: the guest's may be anything.
+  if (!name) return failed(`unexpected_name: ${storedName ?? names[0]} expected`)
   return typeof warning === "string" ? { ok: true, name, warning } : { ok: true, name }
 }
 

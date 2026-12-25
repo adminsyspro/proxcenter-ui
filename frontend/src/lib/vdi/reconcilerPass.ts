@@ -30,6 +30,8 @@ export interface Pass {
   taken: Set<number>
   /** Names in use on each connection, in lower case: Windows and DNS do not tell case apart. */
   names: Map<string, Set<string>>
+  /** Jobs scheduled, per turn (`turnOf`), and jobs of all of them, per node. */
+  queued: Map<string, number>
   perNode: Map<string, number>
   poolError: Map<string, string | null>
   refused: Set<string>
@@ -51,10 +53,20 @@ export const isOurs = (d: Pick<VdiDesktop, "vmid" | "name">, guests: Guests) => 
 /** The node the cache has the desktop's VM on, undefined when it does not show it. */
 export const cachedNode = (d: Pick<VdiDesktop, "vmid" | "name">, guests: Guests) => (isOurs(d, guests) ? guests.get(d.vmid)!.node : undefined)
 
-export function schedule(pass: Pass, job: Job): boolean {
-  const n = pass.perNode.get(job.node) ?? 0
+/** Whose turn a job is on its node: a pool may be served on one node, and not on another. */
+export const turnOf = (job: Job) => `${job.pool?.id ?? job.about}@${job.node}`
+
+/** One more of `key`, unless there are MAX_JOBS_PER_NODE already. */
+export function takePlace(places: Map<string, number>, key: string): boolean {
+  const n = places.get(key) ?? 0
   if (n >= MAX_JOBS_PER_NODE) return false
-  pass.perNode.set(job.node, n + 1)
+  places.set(key, n + 1)
+  return true
+}
+
+/** Those of all the pools are limited once they are in the order of their turns (runJobs). */
+export function schedule(pass: Pass, job: Job): boolean {
+  if (!takePlace(pass.queued, turnOf(job))) return false
   pass.jobs.push(job)
   return true
 }

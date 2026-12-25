@@ -281,10 +281,12 @@ describe('ensureAccount', () => {
     expect(await named('ALICE-2')).toEqual({ ok: true, name: 'alice-2' })
     expect(await named('a.martin', 'a.martin')).toEqual({ ok: true, name: 'a.martin' })
     for (const name of ['Administrator', 'a.martin', 'alice ', 'alice\u0000', '.\\alice', 'x'.repeat(21)]) {
-      expect(await named(name), name).toEqual({ ok: false, detail: 'unexpected_name' })
+      expect(await named(name), name).toEqual({ ok: false, detail: 'unexpected_name: alice expected' })
     }
+    // Our name, which tells what to rename it to; never the guest's.
+    expect(await named('mallory', 'a.martin')).toEqual({ ok: false, detail: 'unexpected_name: a.martin expected' })
     // Longer than a Windows account name can be, whoever proposed it.
-    expect(await named('x'.repeat(21), 'x'.repeat(21))).toEqual({ ok: false, detail: 'unexpected_name' })
+    expect((await named('x'.repeat(21), 'x'.repeat(21))).ok).toBe(false)
   })
 
   it('runs nothing without a marker, a name or a password: an empty marker is the description of any account', async () => {

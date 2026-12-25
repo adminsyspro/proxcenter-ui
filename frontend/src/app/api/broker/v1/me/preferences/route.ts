@@ -13,6 +13,8 @@ import type { VdiPrincipal } from '@/lib/vdi/principal'
 export const runtime = 'nodejs'
 
 type Prefs = ReturnType<typeof Preferences.parse>
+/** What is stored always has the settings a portal may leave out. */
+type StoredPrefs = Prefs & Required<Pick<Prefs, 'highResolution' | 'autoConnect' | 'keyboardLayout'>>
 
 const DEFAULTS = { version: 1, favorites: [], view: 'detailed', defaultProtocol: null, theme: 'system', locale: null, highResolution: false, autoConnect: false, keyboardLayout: null } as const
 
@@ -51,7 +53,7 @@ export async function PUT(req: Request) {
   const parsed = PreferencesRequest.safeParse(raw)
   if (!parsed.success) return brokerError('invalid_input', 400)
 
-  const stored: Required<Prefs> = {
+  const stored: StoredPrefs = {
     ...parsed.data,
     highResolution: parsed.data.highResolution ?? false,
     autoConnect: parsed.data.autoConnect ?? false,

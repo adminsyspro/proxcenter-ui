@@ -613,7 +613,7 @@ export function useVmActions({
             const refreshAll = () => {
               void fetchDetails(selection).then(payload => {
                 setDataRef.current(payload)
-                setLocalTags(payload.tags || [])
+                setLocalTags(payload?.tags || [])
               })
             }
 
@@ -685,7 +685,7 @@ export function useVmActions({
       const refreshAll = () => {
         void fetchDetails(selection).then(payload => {
           setDataRef.current(payload)
-          setLocalTags(payload.tags || [])
+          setLocalTags(payload?.tags || [])
         })
       }
 

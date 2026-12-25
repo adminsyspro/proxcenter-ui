@@ -758,7 +758,7 @@ export default function SecurityGroupsPanel({
         </DialogTitle>
         <DialogContent>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-            {t('networkPage.deleteClusterRuleWarning', { pos: deleteConfirm?.pos })}
+            {t('networkPage.deleteClusterRuleWarning', { pos: deleteConfirm?.pos ?? '' })}
           </Typography>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>

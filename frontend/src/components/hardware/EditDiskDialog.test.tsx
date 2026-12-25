@@ -340,8 +340,8 @@ describe('EditDiskDialog — node-backed lists', () => {
 describe('EditDiskDialog — resize in the unit PVE wrote (#1036)', () => {
   afterEach(cleanup)
 
-  const resizeProps = (disk: Record<string, unknown>) => makeProps({
-    disk,
+  const resizeProps = (disk: Record<string, unknown>) => ({
+    ...makeProps({ disk }),
     onResize: vi.fn().mockResolvedValue(undefined),
     onMoveStorage: vi.fn().mockResolvedValue(undefined),
   })

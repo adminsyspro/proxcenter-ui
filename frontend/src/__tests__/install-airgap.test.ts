@@ -29,7 +29,7 @@ describe('bundle', () => {
     const out = join(sb.dir, 'dist')
     mkdirSync(out)
     const compose = join(sb.dir, 'docker-compose.community.yml')
-    spawnSync('bash', ['-c', `printf '%s' "$FAKE_COMPOSE_BODY" > ${compose}`], { env: sb.env })
+    spawnSync('bash', ['-c', `printf '%s' "$FAKE_COMPOSE_BODY" > ${compose}`], { env: sb.env as NodeJS.ProcessEnv })
     const r = runAirgap(sb, ['bundle', '--edition', 'community', '--version', '1.4.10', '--compose', compose, '--output', out], sb.dir)
     expect(r.status, r.stdout + r.stderr).toBe(0)
 
@@ -191,7 +191,7 @@ describe('bundle', () => {
     const out = join(sb.dir, 'dist')
     mkdirSync(out)
     const compose = join(sb.dir, 'docker-compose.community.yml')
-    spawnSync('bash', ['-c', `printf '%s' "$FAKE_COMPOSE_BODY" > ${compose}`], { env: sb.env })
+    spawnSync('bash', ['-c', `printf '%s' "$FAKE_COMPOSE_BODY" > ${compose}`], { env: sb.env as NodeJS.ProcessEnv })
     const r = runAirgap(
       sb,
       ['bundle', '--edition', 'community', '--version', '1.4.10', '--compose', compose, '--ha-compose', join(REPO, 'docker-compose.ha.yml'), '--output', out, '--no-pull'],
@@ -232,7 +232,7 @@ describe('bundle', () => {
     const out = join(sb.dir, 'dist')
     mkdirSync(out)
     const compose = join(sb.dir, 'docker-compose.community.yml')
-    spawnSync('bash', ['-c', `printf '%s' "$FAKE_COMPOSE_BODY" > ${compose}`], { env: sb.env })
+    spawnSync('bash', ['-c', `printf '%s' "$FAKE_COMPOSE_BODY" > ${compose}`], { env: sb.env as NodeJS.ProcessEnv })
     const r = runAirgap(
       sb,
       ['bundle', '--edition', 'community', '--version', '1.4.10', '--compose', compose, '--output', out],
@@ -248,7 +248,7 @@ describe('bundle', () => {
     const out = join(sb.dir, 'dist')
     mkdirSync(out)
     const compose = join(sb.dir, 'docker-compose.community.yml')
-    spawnSync('bash', ['-c', `printf '%s' "$FAKE_COMPOSE_BODY" > ${compose}`], { env: sb.env })
+    spawnSync('bash', ['-c', `printf '%s' "$FAKE_COMPOSE_BODY" > ${compose}`], { env: sb.env as NodeJS.ProcessEnv })
     const r = runAirgap(
       sb,
       ['bundle', '--edition', 'community', '--version', '1.4.10', '--compose', compose, '--output', out],
@@ -263,7 +263,7 @@ describe('bundle', () => {
     const out = join(sb.dir, 'dist')
     mkdirSync(out)
     const compose = join(sb.dir, 'docker-compose.community.yml')
-    spawnSync('bash', ['-c', `printf '%s' "$FAKE_COMPOSE_BODY" > ${compose}`], { env: sb.env })
+    spawnSync('bash', ['-c', `printf '%s' "$FAKE_COMPOSE_BODY" > ${compose}`], { env: sb.env as NodeJS.ProcessEnv })
     const r = runAirgap(sb, ['bundle', '--edition', 'community', '--version', '1.4.10', '--compose', compose, '--output', out, '--no-pull'], sb.dir)
     expect(r.status, r.stdout + r.stderr).toBe(0)
     expect(sb.argv().some(a => a.startsWith('docker pull'))).toBe(false)
@@ -274,7 +274,7 @@ describe('bundle', () => {
     const out = join(sb.dir, 'dist')
     mkdirSync(out)
     const compose = join(sb.dir, 'docker-compose.community.yml')
-    spawnSync('bash', ['-c', `printf '%s' "$FAKE_COMPOSE_BODY" > ${compose}`], { env: sb.env })
+    spawnSync('bash', ['-c', `printf '%s' "$FAKE_COMPOSE_BODY" > ${compose}`], { env: sb.env as NodeJS.ProcessEnv })
     const r = runAirgap(
       sb,
       ['bundle', '--edition', 'community', '--version', '1.4.10', '--compose', compose, '--output', out, '--no-pull'],
@@ -337,7 +337,7 @@ describe('install', () => {
     expect(existsSync(join(sb.installDir, 'install-airgap.log'))).toBe(true)
 
     // No license was given: the summary points at Settings > License.
-    expect(r.stdout).toMatch(/No license key provided.*Settings > License/s)
+    expect(r.stdout).toMatch(/No license key provided[\s\S]*Settings > License/)
   })
 
   it('puts the support bundle tool of the bundle next to the compose file, root only', () => {

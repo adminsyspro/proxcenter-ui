@@ -485,7 +485,7 @@ describe('createVnetForTenant (externalAddressing)', () => {
 
     const subnet = await prismaTest.vdcSubnet.findUnique({ where: { vnetId: vnet.id } })
     expect(subnet?.ipamEnabled).toBe(false)
-    expect(vnet.subnet.ipamEnabled).toBe(false)
+    expect(vnet.subnet?.ipamEnabled).toBe(false)
 
     expect(await resolveSubnetForBridge('conn-1', vnet.pveName)).toBeNull()
   })

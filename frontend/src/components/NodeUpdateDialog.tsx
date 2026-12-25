@@ -1337,7 +1337,7 @@ export default function NodeUpdateDialog({
               </Typography>
               {getDuration() && (
                 <Typography variant="caption" sx={{ opacity: 0.7 }}>
-                  {t('updates.duration', { duration: getDuration() })}
+                  {t('updates.duration', { duration: getDuration() ?? '' })}
                 </Typography>
               )}
             </Alert>
@@ -1536,7 +1536,7 @@ export default function NodeUpdateDialog({
                   </Typography>
                   {getDuration() && (
                     <Typography variant="caption" sx={{ opacity: 0.7 }}>
-                      {t('updates.duration', { duration: getDuration() })}
+                      {t('updates.duration', { duration: getDuration() ?? '' })}
                     </Typography>
                   )}
                 </Alert>

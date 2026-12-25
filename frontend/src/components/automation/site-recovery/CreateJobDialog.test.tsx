@@ -374,7 +374,7 @@ const defaultPreflight = { can_create: true, checks: [{ id: 'target_storage', st
 
 function engineHarness(engines: ComponentProps<typeof CreateJobDialog>['engines'] = ['rbd', 'zfs'], preflight: unknown = defaultPreflight) {
   const onSubmit = vi.fn()
-  const fetchMock = vi.fn(async (url: string) => {
+  const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
     let body: unknown = {}
     if (url.includes('/replicable-vms?engine=')) body = engineVMs.map(vm => ({ vmid: vm.vmid, node: vm.node, diskGb: 10, mixed: vm.vmid === 101, unsupported: vm.vmid === 102 }))
     if (url.endsWith('/replication-storages')) body = { engines: ['zfs'], rbd: [], zfs: ['dr1', 'dr2', 'offline'].map(node => ({ storage: 'local-zfs', node, pool: 'rpool/data', availBytes: 512, totalBytes: 1024, availFormatted: '512 B', active: node !== 'offline' })) }

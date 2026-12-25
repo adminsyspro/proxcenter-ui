@@ -272,6 +272,7 @@ function configReader(connConfig: unknown): FetchConfig {
 async function refreshOne(
   key: string,
   guest: DiskTotalGuest,
+  node: string,
   kind: "qemu" | "lxc",
   fetchConfig: FetchConfig,
   now: () => number,
@@ -283,7 +284,7 @@ async function refreshOne(
   const job = (async () => {
     let config: unknown = null
     try {
-      config = await fetchConfig(guest.node, kind, String(guest.vmid))
+      config = await fetchConfig(node, kind, String(guest.vmid))
     } catch {
       // Keep the previous figure: a failing /config never fails the inventory.
       return
@@ -298,7 +299,7 @@ async function refreshOne(
   return job
 }
 
-type StaleGuest = { key: string; guest: DiskTotalGuest; kind: "qemu" | "lxc" }
+type StaleGuest = { key: string; guest: DiskTotalGuest; node: string; kind: "qemu" | "lxc" }
 
 /** The cache keys of the listed guests, and those whose figure must be read again. */
 function collectStale(
@@ -313,11 +314,12 @@ function collectStale(
 
   for (const guest of guests) {
     const kind = guestKind(guest)
-    if (!kind) continue
+    if (!kind || guest.vmid === undefined) continue
     const key = diskTotalKey(connId, kind, guest.vmid)
     live.add(key)
-    const reachable = !!guest.node && (!onlineNodes || onlineNodes.has(guest.node))
-    if (reachable && !isFresh(cache.get(key), guest, now)) stale.push({ key, guest, kind })
+    const { node } = guest
+    if (!node || (onlineNodes && !onlineNodes.has(node))) continue
+    if (!isFresh(cache.get(key), guest, now)) stale.push({ key, guest, node, kind })
   }
 
   return { live, stale }
@@ -339,7 +341,7 @@ function applyTotals(connId: string, guests: DiskTotalGuest[]): void {
 
   for (const guest of guests) {
     const kind = guestKind(guest)
-    const entry = kind ? cache.get(diskTotalKey(connId, kind, guest.vmid)) : undefined
+    const entry = kind && guest.vmid !== undefined ? cache.get(diskTotalKey(connId, kind, guest.vmid)) : undefined
     if (entry) guest.diskTotal = entry.total
   }
 }
@@ -365,7 +367,7 @@ export async function attachGuestDiskTotals(
   if (guests.length > 0 && !opts.partial) dropDeparted(connId, live)
 
   const refresh = mapWithConcurrency(stale, PVEPROXY_CONCURRENCY, item =>
-    refreshOne(item.key, item.guest, item.kind, fetchConfig, now, random))
+    refreshOne(item.key, item.guest, item.node, item.kind, fetchConfig, now, random))
 
   if (opts.blocking === false) {
     refresh.catch(() => {})
@@ -422,7 +424,7 @@ async function sumUnusedVolumes(guest: DiskTotalGuest, kind: string, config: unk
 async function readOneGuestBytes(guest: DiskTotalGuest, ctx: ReadContext): Promise<number> {
   const floor = Number(guest.maxdisk) || 0
   const kind = guestKind(guest)
-  if (!kind) return floor
+  if (!kind || guest.vmid === undefined) return floor
 
   const { config, total, reason } = await readConfigTotal(guest, kind, ctx)
   if (total === null) {

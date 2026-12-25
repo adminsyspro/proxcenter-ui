@@ -176,7 +176,7 @@ export function guestStateOf(
  * ones failed over, and the ones failing back, which stay on the DR site
  * until their cutover. A guest still failing over is not there yet.
  */
-export function countGuestsFailedOver(plan: { guests?: Array<{ state: string }> } | null | undefined): number {
+export function countGuestsFailedOver(plan: { guests?: Array<{ vm_id?: number; state: string }> } | null | undefined): number {
   return (plan?.guests || []).filter(g => g.state === 'failed_over' || g.state === 'failing_back').length
 }
 

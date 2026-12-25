@@ -33,6 +33,7 @@ import {
   isAssignableFromDialog,
   isServiceDeskRole,
   publishedTenantOptions,
+  type RoleWire,
   type TenantOption,
 } from '@/components/rbac/catalogueClient'
 import RolePublicationEditor from '@/components/rbac/RolePublicationEditor'
@@ -47,11 +48,17 @@ interface PermissionCategory { id: string; label: string; permissions: Permissio
 interface Role { id: string; name: string; description: string | null; is_system: boolean; color: string; permissions: Permission[]; user_count: number; default_scopes?: { scopeType: string; scopeTarget: string }[] | null }
 interface User { id: string; email: string; name: string | null }
 interface Assignment { id: string; user: User; role: { id: string; name: string; color: string }; scope_type: string; scope_target: string | null; granted_at: string; granted_by_email: string | null }
+/** A role as GET /api/v1/rbac/roles returns it, catalogue fields included. */
+type CatalogueRole = Role & Omit<RoleWire, 'color' | 'permissions'>
+/** The assignments of one user, role, tenant and scope type: one row of the table. */
+interface AssignmentGroup { user: User; role: { id: string }; tenant_id?: string; tenant_name?: string | null; scope_type: string; scope_targets: string[]; assignments: Assignment[] }
+type VdcOption = Parameters<typeof buildVdcScopeOptions>[0][number]
+type Translate = ((key: string, values?: Record<string, unknown>) => string) & Pick<ReturnType<typeof useTranslations>, 'rich'>
 
 // Constants
 const KUBERNETES_LOGO = '/images/kubernetes-logo.svg'
-const scopeIcons = { global: 'ri-global-line', connection: 'ri-server-line', node: 'ri-computer-line', vm: 'ri-instance-line', tag: 'ri-price-tag-3-line', pool: 'ri-folder-shared-line', storage: 'ri-hard-drive-3-line', k8s_cluster: KUBERNETES_LOGO, k8s_project: KUBERNETES_LOGO, inherit: 'ri-links-line' }
-const catIcons = { vm: 'ri-instance-line', storage: 'ri-hard-drive-3-line', node: 'ri-computer-line', connection: 'ri-server-line', backup: 'ri-archive-line', admin: 'ri-shield-user-line' }
+const scopeIcons: Record<string, string> = { global: 'ri-global-line', connection: 'ri-server-line', node: 'ri-computer-line', vm: 'ri-instance-line', tag: 'ri-price-tag-3-line', pool: 'ri-folder-shared-line', storage: 'ri-hard-drive-3-line', k8s_cluster: KUBERNETES_LOGO, k8s_project: KUBERNETES_LOGO, inherit: 'ri-links-line' }
+const catIcons: Record<string, string> = { vm: 'ri-instance-line', storage: 'ri-hard-drive-3-line', node: 'ri-computer-line', connection: 'ri-server-line', backup: 'ri-archive-line', admin: 'ri-shield-user-line' }
 
 // Roles that must NEVER be assigned in a non-default tenant. Two reasons
 // stack here:
@@ -78,7 +85,7 @@ const isAssignableToTenant = (role: any, tenantId: string) =>
   tenantId === 'default' || !TENANT_FORBIDDEN_ROLE_IDS.has(role?.id)
 
 // Scope labels function
-const getScopeLabels = (t: any) => ({
+const getScopeLabels = (t: any): Record<string, string> => ({
   global: t('rbac.scopes.global'),
   connection: t('rbac.scopes.connection'),
   node: t('rbac.scopes.node'),
@@ -91,7 +98,7 @@ const getScopeLabels = (t: any) => ({
   inherit: t('rbac.scopes.inherit')
 })
 
-const timeAgo = (d, t?: any, locale?: string) => {
+const timeAgo = (d: string | null | undefined, t?: any, locale?: string) => {
   if (!d) return t ? t('common.notAvailable') : 'N/A'
   const diff = Math.floor((Date.now() - new Date(d).getTime()) / 1000)
 
@@ -144,7 +151,7 @@ function RoleDialog({ open, onClose, role, categories, onSave, t, roles = [] as 
       setName(role.name)
       setDescription(role.description || '')
       setColor(role.color || '#6366f1')
-      setSelectedPerms(new Set(role.permissions.map(p => p.id)))
+      setSelectedPerms(new Set(role.permissions.map((p: Permission) => p.id)))
       setHiddenWidgets(new Set(role.widget_overrides?.hidden || []))
       setDefaultScopes(Array.isArray(role.default_scopes) ? role.default_scopes : [])
       setAudience(role.audience ?? null)
@@ -158,7 +165,7 @@ function RoleDialog({ open, onClose, role, categories, onSave, t, roles = [] as 
     }
     setRevoked(null)
 
-    setExpanded(new Set(categories.map(c => c.id)))
+    setExpanded(new Set(categories.map((c: PermissionCategory) => c.id)))
     setWidgetExpanded(new Set())
     setError('')
   }, [role, open, categories, enableTenantMgmt])
@@ -182,9 +189,9 @@ function RoleDialog({ open, onClose, role, categories, onSave, t, roles = [] as 
     }
   }
 
-  const toggleWidget = (widgetType) => setHiddenWidgets(p => toggleHiddenWidget(p, widgetType))
+  const toggleWidget = (widgetType: string) => setHiddenWidgets(p => toggleHiddenWidget(p, widgetType))
 
-  const toggleWidgetCat = (catId) => {
+  const toggleWidgetCat = (catId: string) => {
     const cats = WIDGET_REGISTRY ? Object.values(WIDGET_REGISTRY).filter(w => w.category === catId && !w.isSection) : []
 
     if (cats.length === 0) return
@@ -193,14 +200,14 @@ function RoleDialog({ open, onClose, role, categories, onSave, t, roles = [] as 
     setHiddenWidgets(p => toggleWidgetCategory(p, types))
   }
 
-  const togglePerm = (id) => setSelectedPerms(p => { const n = new Set(p);
+  const togglePerm = (id: string) => setSelectedPerms(p => { const n = new Set(p);
 
  n.has(id) ? n.delete(id) : n.add(id); 
 
 return n })
 
-  const toggleCat = (catId) => {
-    const cat = categories.find(c => c.id === catId)
+  const toggleCat = (catId: string) => {
+    const cat: PermissionCategory | undefined = categories.find((c: PermissionCategory) => c.id === catId)
 
     if (!cat) return
     const ids = cat.permissions.map(p => p.id).filter(id => !overCeiling(id))
@@ -300,7 +307,7 @@ return }
         </Box>
         {role?.is_system && <Alert severity='info' sx={{ mb: 1 }}>{t('rbac.cannotModifySystem')}</Alert>}
         <Paper variant='outlined' sx={{ maxHeight: 350, overflow: 'auto' }}>
-          {categories.map(cat => {
+          {categories.map((cat: PermissionCategory) => {
             const ids = cat.permissions.map(p => p.id)
             const sel = ids.filter(id => selectedPerms.has(id)).length
             const isExp = expanded.has(cat.id)
@@ -517,8 +524,22 @@ function useInventoryWithStorages(open: boolean, inventory: any) {
 }
 
 // Assignment Dialog avec sélection dynamique des ressources
-function AssignmentDialog({ open, onClose, roles, users, assignments = [], tenants = [], enableTenantMgmt = false, currentTenantId = 'default', vdcs = [], onSave, t }) {
-  const [user, setUser] = useState(null)
+type AssignmentDialogProps = Readonly<{
+  open: boolean
+  onClose: () => void
+  roles: CatalogueRole[]
+  users: User[]
+  assignments?: Assignment[]
+  tenants?: TenantOption[]
+  enableTenantMgmt?: boolean
+  currentTenantId?: string
+  vdcs?: VdcOption[]
+  onSave: () => void
+  t: Translate
+}>
+
+function AssignmentDialog({ open, onClose, roles, users, assignments = [], tenants = [], enableTenantMgmt = false, currentTenantId = 'default', vdcs = [], onSave, t }: AssignmentDialogProps) {
+  const [user, setUser] = useState<User | null>(null)
   const [roleId, setRoleId] = useState('')
   // Provider view: tenant defaults to the session tenant ('default'), but the
   // operator can pick any enabled tenant — the POST body's tenant_id field is
@@ -1138,7 +1159,7 @@ return
 }
 
 // Delete Dialog
-function DeleteDialog({ open, onClose, title, message, onConfirm, loading, t }) {
+function DeleteDialog({ open, onClose, title, message, onConfirm, loading, t }: Readonly<{ open: boolean; onClose: () => void; title: string; message: string; onConfirm: () => void; loading: boolean; t: Translate }>) {
   return (
     <Dialog open={open} onClose={onClose}>
       <DialogTitle>{title}</DialogTitle>
@@ -1158,12 +1179,12 @@ function RolesTab({ roles, categories, onRefresh, t, tenants = [] as TenantOptio
   // read-only surface.
   const { isAdmin: isSuperAdmin } = useRBAC()
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [selected, setSelected] = useState(null)
+  const [selected, setSelected] = useState<CatalogueRole | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [toDelete, setToDelete] = useState(null)
+  const [toDelete, setToDelete] = useState<CatalogueRole | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
-  const [connNames, setConnNames] = useState({})
+  const [connNames, setConnNames] = useState<Record<string, string>>({})
 
   // Connection id -> name so the default-scope chips show the connection name
   // instead of its opaque id (issue #383). Lighter than the full inventory the
@@ -1174,7 +1195,7 @@ function RolesTab({ roles, categories, onRefresh, t, tenants = [] as TenantOptio
       .then(r => r.json())
       .then(d => {
         if (!active) return
-        const map = {}
+        const map: Record<string, string> = {}
         for (const c of d?.data ?? []) if (c?.id) map[c.id] = c.name || c.id
         setConnNames(map)
       })
@@ -1186,13 +1207,13 @@ function RolesTab({ roles, categories, onRefresh, t, tenants = [] as TenantOptio
   // Map permission id -> its category, so a role's permissions can be
   // summarised by area (e.g. "VM 13") instead of listing individual names.
   const permCat = useMemo(() => {
-    const m = {}
+    const m: Record<string, PermissionCategory | undefined> = {}
     for (const cat of categories || []) for (const p of cat.permissions || []) m[p.id] = cat
 
     return m
   }, [categories])
 
-  const catCounts = useCallback(role => {
+  const catCounts = useCallback((role: CatalogueRole) => {
     const counts = new Map()
     for (const p of role.permissions) {
       const cat = permCat[p.id]
@@ -1231,7 +1252,7 @@ return }
         )}
       </Box>
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 2 }}>
-        {roles.map(role => (
+        {roles.map((role: CatalogueRole) => (
           <Paper key={role.id} variant='outlined' sx={{ p: 2, overflow: 'hidden', borderLeft: 4, borderLeftColor: role.color, '&:hover': { bgcolor: 'action.hover' } }}>
             {/* Tinted header band carries the role colour from the left accent
                 across the whole header (issue #383 polish). */}
@@ -1280,7 +1301,7 @@ return }
                   </span>
                 </Tooltip>
               )}
-              {enableTenantMgmt && !role.audience && (role.published_tenants || []).length > 0 && (
+              {enableTenantMgmt && !role.audience && role.published_tenants && role.published_tenants.length > 0 && (
                 <Tooltip title={t('rbacPage.catalogue.legacyPublishedHint')}>
                   <span>&nbsp;·&nbsp;{t('rbacPage.catalogue.legacyPublished', { count: role.published_tenants.length })}</span>
                 </Tooltip>
@@ -1416,7 +1437,7 @@ function AssignmentsTab({ assignments, roles, users, tenants = [] as TenantOptio
 
     // One group per service-desk assignment (ui#1336), whatever the number of tenants it reaches.
     const sdGroups = enableTenantMgmt
-      ? serviceDeskAssignments.map(sd => ({
+      ? serviceDeskAssignments.map((sd: ServiceDeskAssignmentWire) => ({
           id: `sd:${sd.id}`,
           user: sd.user,
           role: { ...sd.role, is_system: false },
@@ -1809,7 +1830,18 @@ return (
 }
 
 // Edit Assignment Dialog avec multi-sélection (travaille sur un groupe d'assignations)
-function EditAssignmentDialog({ open, onClose, assignmentGroup, roles, enableTenantMgmt = false, vdcs = [], onSave, t }) {
+type EditAssignmentDialogProps = Readonly<{
+  open: boolean
+  onClose: () => void
+  assignmentGroup: AssignmentGroup | null
+  roles: CatalogueRole[]
+  enableTenantMgmt?: boolean
+  vdcs?: VdcOption[]
+  onSave: () => void
+  t: Translate
+}>
+
+function EditAssignmentDialog({ open, onClose, assignmentGroup, roles, enableTenantMgmt = false, vdcs = [], onSave, t }: EditAssignmentDialogProps) {
   const [roleId, setRoleId] = useState('')
   const [scopeType, setScopeType] = useState('global')
   const [selectedTargets, setSelectedTargets] = useState<string[]>([])
@@ -1919,6 +1951,7 @@ return scopeOptions.filter((o: any) =>
   }
 
   const handleSave = async () => {
+    if (!assignmentGroup) return
     if (!roleId) {
       setError(t('common.error'))
 
@@ -2365,11 +2398,11 @@ export default function RBACPage() {
   const currentTenantId = session?.user?.tenantId || 'default'
 
   const [tab, setTab] = useState(0)
-  const [roles, setRoles] = useState([])
-  const [permissions, setPermissions] = useState([])
-  const [categories, setCategories] = useState([])
-  const [assignments, setAssignments] = useState([])
-  const [users, setUsers] = useState([])
+  const [roles, setRoles] = useState<CatalogueRole[]>([])
+  const [permissions, setPermissions] = useState<Permission[]>([])
+  const [categories, setCategories] = useState<PermissionCategory[]>([])
+  const [assignments, setAssignments] = useState<Assignment[]>([])
+  const [users, setUsers] = useState<User[]>([])
   const [tenants, setTenants] = useState<Array<{ id: string; name: string }>>([])
   const [serviceDeskAssignments, setServiceDeskAssignments] = useState<ServiceDeskAssignmentWire[]>([])
   const [loading, setLoading] = useState(true)

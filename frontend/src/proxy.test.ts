@@ -415,7 +415,7 @@ describe('gesture 1: unconditional x-pxc-* strip on /api/*', () => {
 
 describe('gesture 3: bounded derogation', () => {
   it('answers 405 to OPTIONS on an allowlisted path with the entry methods (+HEAD), with or without Bearer', async () => {
-    for (const headers of [{}, { authorization: 'Bearer pxc_x'.padEnd(50, 'a') }]) {
+    for (const headers of [{}, { authorization: 'Bearer pxc_x'.padEnd(50, 'a') }] as Array<Record<string, string>>) {
       const res = await proxy(apiRequest('/api/v1/vms', { method: 'OPTIONS', headers }))
       expect(res.status).toBe(405)
       expect(res.headers.get('Allow')).toBe('GET, HEAD')

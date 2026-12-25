@@ -19,6 +19,8 @@ function makeConfig(
 ): OidcConfig {
   const groupGrants = normalizeGroupGrantMapping(mapping)
   return {
+    id: 'default',
+    tenantId: 'default',
     enabled: true,
     providerName: 'SSO',
     issuerUrl: 'https://idp.example.com',
@@ -38,6 +40,15 @@ function makeConfig(
     groupMappingStrategy,
     showLocalLogin: true,
     forceSsoRedirect: false,
+    requireVerifiedEmail: false,
+    idpVerifiesEmail: false,
+    requireGroup: false,
+    proxyUrl: null,
+    proxyUsername: null,
+    proxyPassword: null,
+    proxyBypass: null,
+    allowedDomains: [],
+    strictUrls: false,
   }
 }
 

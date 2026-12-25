@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import userEvent from '@testing-library/user-event'
 
 const { useLicenseMock } = vi.hoisted(() => ({
-  useLicenseMock: vi.fn(() => ({ hasFeature: () => true, loading: false })),
+  useLicenseMock: vi.fn(() => ({ hasFeature: (): boolean => true, loading: false })),
 }))
 
 vi.mock('@/contexts/LicenseContext', () => ({

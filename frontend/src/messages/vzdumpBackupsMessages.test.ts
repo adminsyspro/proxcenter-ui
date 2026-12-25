@@ -89,7 +89,7 @@ describe('vzdump backup message keys', () => {
 /** Rendu minimal d'un pluriel ICU à une seule variable, suffisant pour vérifier
  *  la forme des messages sans embarquer un formateur complet. */
 function formatMessage(message: string, count: number): string {
-  const m = /^\{count, plural,\s*(.*)\}$/s.exec(message)
+  const m = /^\{count, plural,\s*([\s\S]*)\}$/.exec(message)
 
   if (!m) return message
 

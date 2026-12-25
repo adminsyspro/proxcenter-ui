@@ -646,7 +646,7 @@ return
                     ))}
                   </Select>
                 </FormControl>
-                <IsoUploadControls
+                {connId && node && <IsoUploadControls
                   connId={connId}
                   node={node}
                   storage={isoStorage}
@@ -655,7 +655,7 @@ return
                   onBusy={setIsoBusy}
                   onUploaded={async (filename) => { await loadIsoImages(); setIsoImage(filename) }}
                   onDeleted={async () => { setIsoImage(''); await loadIsoImages() }}
-                />
+                />}
               </Box>
             )}
 

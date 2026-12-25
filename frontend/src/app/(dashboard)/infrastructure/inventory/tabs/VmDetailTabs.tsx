@@ -99,6 +99,7 @@ import NumericTextField from '@/components/ui/NumericTextField'
 import { extractCustomCpuModels } from '@/lib/inventory/cpuModels'
 import { cpuGroupHeaderSx } from '../cpuSelectStyles'
 import { DETAIL_TABS_MIN_HEIGHT } from '../detailLayout'
+import type { SnapshotRowTask } from '../hooks/useSnapshots'
 
 // Latency curves sit on the Disk I/O chart next to red bandwidth areas: amber
 // first, then violet and teal for a second and third disk.
@@ -106,6 +107,10 @@ const LATENCY_LINE_COLORS = ['#f59e0b', '#a855f7', '#14b8a6']
 
 /** Proxmox's floor for a container's memory, in MB. */
 const LXC_MIN_MEMORY_MB = 16
+
+/** What the History and Snapshots tabs read of the guest routes' rows. */
+type GuestTask = { upid?: string; type: string; status: string; statusText: string | null; starttime: number; endtime: number | null; user: string }
+type GuestSnapshot = { name: string; description?: string; snaptime?: number; vmstate?: boolean }
 
 export default function VmDetailTabs(props: any) {
   const isVdcTenant = useIsVdcTenant()
@@ -2168,7 +2173,7 @@ export default function VmDetailTabs(props: any) {
                                 <td style={{ padding: '3px 12px', borderBottom: '1px solid var(--mui-palette-divider)', fontSize: 12, position: 'relative' as const }}>
                                   <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
                                     {localTags && localTags.length > 0 ? (
-                                      localTags.map(tag => {
+                                      localTags.map((tag: string) => {
                                         const c = getTagColor(tag).bg
 
                                         
@@ -2335,7 +2340,7 @@ return (
                                       ]
                                       // Enabled devices first (in order), then remaining devices (disabled)
                                       const ordered: Array<{ id: string; enabled: boolean }> = []
-                                      enabledDevices.forEach(id => {
+                                      enabledDevices.forEach((id: string) => {
                                         if (allDeviceIds.includes(id)) ordered.push({ id, enabled: true })
                                       })
                                       allDeviceIds.forEach(id => {
@@ -2750,7 +2755,7 @@ return (
                                   </td>
                                 </tr>
                               ) : (
-                                tasks.map((task, idx) => {
+                                tasks.map((task: GuestTask, idx: number) => {
                                   const isError = task.status === 'error'
                                   const rowBgColor = isError ? 'rgba(211, 47, 47, 0.15)' : 'transparent'
 
@@ -3372,7 +3377,7 @@ return (
                                   >
                                     {explorerArchive.replaceAll('.pxar.didx', '')}
                                   </Typography>
-                                  {explorerPath !== '/' && explorerPath.split('/').filter(Boolean).map((part, idx) => (
+                                  {explorerPath !== '/' && explorerPath.split('/').filter(Boolean).map((part: string, idx: number) => (
                                     <Typography
                                       key={idx}
                                       variant="body2"
@@ -3574,13 +3579,13 @@ return (
                         {snapshots.length > 0 && (
                           <Chip 
                             size="small" 
-                            label={`${snapshots.filter(s => s.name !== 'current').length} snapshot${snapshots.filter(s => s.name !== 'current').length > 1 ? 's' : ''}`}
+                            label={`${snapshots.filter((s: GuestSnapshot) => s.name !== 'current').length} snapshot${snapshots.filter((s: GuestSnapshot) => s.name !== 'current').length > 1 ? 's' : ''}`}
                             sx={{ height: 20, fontSize: '0.7rem' }}
                           />
                         )}
                       </Box>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        {snapshotFeatureAvailable !== false && snapshots.filter(s => s.name !== 'current').length > 0 && (
+                        {snapshotFeatureAvailable !== false && snapshots.filter((s: GuestSnapshot) => s.name !== 'current').length > 0 && (
                           <MuiTooltip
                             title={deleteAllBusy
                               ? `${t('inventory.deletingSnapshots')} ${deleteAllProgress.done}/${deleteAllProgress.total}`
@@ -3725,7 +3730,7 @@ return (
                           <CircularProgress size={28} />
                         </Box>
                       )}
-                      {snapshots.filter(s => s.name !== 'current').length === 0 ? (
+                      {snapshots.filter((s: GuestSnapshot) => s.name !== 'current').length === 0 ? (
                         <Card variant="outlined" sx={{ textAlign: 'center', py: 4, bgcolor: 'transparent' }}>
                           <i className="ri-camera-off-line" style={{ fontSize: 48, opacity: 0.2 }} />
                           <Typography variant="body2" sx={{ mt: 1, opacity: 0.6 }}>
@@ -3776,16 +3781,16 @@ return (
 
                           {/* Liste des snapshots */}
                           {snapshots
-                            .filter(s => s.name !== 'current')
-                            .sort((a, b) => (b.snaptime || 0) - (a.snaptime || 0))
-                            .map((snap, idx, arr) => {
+                            .filter((s: GuestSnapshot) => s.name !== 'current')
+                            .sort((a: GuestSnapshot, b: GuestSnapshot) => (b.snaptime || 0) - (a.snaptime || 0))
+                            .map((snap: GuestSnapshot, idx: number, arr: GuestSnapshot[]) => {
                               const isOldest = idx === arr.length - 1
                               // The PVE task behind this row is still running: PVE writes
                               // the snapshot entry into the VM config before the task ends
                               // (create/rollback), and a deleted row legitimately stays in
                               // the list until the merge finishes — show it as in progress
                               // instead of letting it look frozen or already done.
-                              const rowTask = snapshotRowTasks[snap.name]
+                              const rowTask: SnapshotRowTask | undefined = snapshotRowTasks[snap.name]
                               const rowTaskLabels = { delete: 'common.deleting', create: 'common.creating', rollback: 'common.restoring' } as const
 
                               

@@ -201,7 +201,7 @@ export default function RestoreVmDialog({
         if (r.ok) {
           const j = await r.json()
           const list: any[] = (Array.isArray(j?.data) ? j.data : []).filter(
-            (v) => v.connectionId && v.enabled !== false
+            (v: { connectionId?: string; enabled?: boolean }) => v.connectionId && v.enabled !== false
           )
           setTenantVdcs(list)
           const byBinding = list.find((v) =>

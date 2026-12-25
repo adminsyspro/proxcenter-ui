@@ -188,7 +188,7 @@ function checkNoEnterpriseRepoWithoutSub(data: HardeningData): HardeningCheck {
       for (const file of fileList) {
         if (file.enabled) {
           const uriList = Array.isArray(file.uris) ? file.uris : []
-          const isEnterprise = uriList.some(u => {
+          const isEnterprise = uriList.some((u: string) => {
             try { return new URL(u).hostname === 'enterprise.proxmox.com' || new URL(u).hostname.endsWith('.enterprise.proxmox.com') } catch { return false }
           })
           if (isEnterprise) { hasEnterpriseRepo = true; break }

@@ -349,7 +349,7 @@ export async function probeVersion(ctx: CheckContext, deps: CheckDeps, list: Nod
 
   for (const r of results) {
     const id = `version.${r.node}`
-    if ('error' in r) {
+    if (r.error !== undefined) {
       items.push(item(id, 'fail', 'version.unreadable', { node: r.node, error: r.error }))
       continue
     }
@@ -409,7 +409,7 @@ export async function probeClock(ctx: CheckContext, deps: CheckDeps, list: NodeL
   const items: CheckItem[] = []
   for (const r of results) {
     const id = `clock.${r.node}`
-    if ('error' in r) {
+    if (r.error !== undefined) {
       if (r.status === 403) items.push(item(id, 'skip', 'clock.forbidden', { node: r.node }))
       else items.push(item(id, 'fail', 'clock.unreadable', { node: r.node, error: r.error }))
       continue

@@ -46,8 +46,9 @@ declare module "next-auth" {
 declare module "next-auth/jwt" {
   interface JWT {
     id: string
-    email: string
-    name: string | null
+    /** As next-auth hands it at sign-in: its provider profile may carry neither. */
+    email?: string | null
+    name?: string | null
     // avatar is NOT stored in JWT to keep cookie size small
     role: UserRole
     authProvider: "credentials" | "ldap" | "oidc"

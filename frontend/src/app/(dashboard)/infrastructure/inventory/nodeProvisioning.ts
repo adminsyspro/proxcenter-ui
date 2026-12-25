@@ -138,7 +138,7 @@ export function describeNodeProvisioning(
     t,
     formatBytes,
   }: {
-    t: (key: string, values?: Record<string, unknown>) => string
+    t: (key: string, values?: Record<string, string | number | Date>) => string
     formatBytes: (bytes: number) => string
   }
 ): { cpu: ProvisioningLabels; memory: ProvisioningLabels } {

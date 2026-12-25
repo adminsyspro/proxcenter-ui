@@ -185,7 +185,7 @@ describe("classifyPveError", () => {
       const { setTimeout: delay } = await import("node:timers/promises")
       const err = await delay(1_000, undefined, { signal: AbortSignal.timeout(1) }).catch(e => e as Error)
 
-      expect(err.name).toBe("AbortError")
+      expect(err?.name).toBe("AbortError")
       expect((err as Error & { cause?: Error }).cause?.name).toBe("TimeoutError")
       expect(classifyPveError(err)).toBe("caller-abort")
     })

@@ -118,10 +118,10 @@ export async function bindPbsToVdc(args: BindAutoArgs): Promise<{ binding: PbsBi
     })
 
     const tokenShortId = `vdc-${args.vdcId.slice(0, 8)}`
-    // Only roll the sub-token back when WE obtained a fresh secret: the token
-    // id is per-vDC and may pre-exist for a sibling binding of the same vDC.
-    let freshSecretMinted = false
-    let effectiveTokenId: string
+    // Only roll the sub-token back when WE obtained a fresh secret (null until
+    // then): the token id is per-vDC and may pre-exist for a sibling binding of
+    // the same vDC.
+    let effectiveTokenId: string | null = null
     let effectiveSecret: string
 
     try {
@@ -134,9 +134,8 @@ export async function bindPbsToVdc(args: BindAutoArgs): Promise<{ binding: PbsBi
         tokenResult = await ensureSubToken(pbs.conn, pbs.rootUser, tokenShortId)
         if (!tokenResult.secret) throw new Error('Failed to mint sub-token (no secret)')
       }
-      freshSecretMinted = true
-      steps.token = 'ok'
       effectiveTokenId = tokenResult.tokenId
+      steps.token = 'ok'
       effectiveSecret = tokenResult.secret
 
       await setNamespaceAcl(pbs.conn, args.datastore, namespace, effectiveTokenId)
@@ -155,7 +154,7 @@ export async function bindPbsToVdc(args: BindAutoArgs): Promise<{ binding: PbsBi
       await updateBindingToken(binding.id, effectiveTokenId, effectiveSecret)
     } catch (e) {
       try { await deleteBindingIfExists(binding.id) } catch { /* best-effort */ }
-      if (freshSecretMinted) {
+      if (effectiveTokenId !== null) {
         try {
           // The token id is per-vDC: when a SIBLING binding of the same vDC
           // still references it, leave the token alone. (Its secret was

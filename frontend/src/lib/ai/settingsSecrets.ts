@@ -90,7 +90,7 @@ export function maskAiSecrets<T extends Settings>(settings: T): T & Record<strin
  * new key. The read-only `<field>Set` flags the form echoes back are dropped,
  * they are derived on GET.
  */
-export function mergeAiSecretUpdate<T extends Settings>(incoming: T, stored: Settings | null | undefined): T {
+export function mergeAiSecretUpdate<T extends Settings>(incoming: T, stored: Settings | null | undefined): T & Record<AiSecretField, unknown> {
   const out: Settings = { ...incoming }
   for (const field of AI_SECRET_FIELDS) {
     delete out[keySetFlag(field)]
@@ -102,5 +102,5 @@ export function mergeAiSecretUpdate<T extends Settings>(incoming: T, stored: Set
     }
     out[field] = typeof sent === "string" ? sealAiSecret(sent) : ""
   }
-  return out as T
+  return out as T & Record<AiSecretField, unknown>
 }

@@ -116,7 +116,7 @@ describe("buildOrphanReaderKillCmd", () => {
 })
 
 describe("sweepOrphanReaders", () => {
-  const log = vi.fn(async () => {})
+  const log = vi.fn(async (_msg: string, _level?: string) => {})
   const findMany = vi.fn()
   const prisma = { migrationJob: { findMany } }
   beforeEach(() => { mockSSH.mockReset(); log.mockClear(); findMany.mockReset() })
@@ -136,7 +136,7 @@ describe("sweepOrphanReaders", () => {
     expect(killCmd).toContain("&& kill 4243 ")
     expect(killCmd).not.toContain("5100")
     expect(killCmd).not.toContain("7000")
-    const msgs = log.mock.calls.map(c => c[0] as string)
+    const msgs = log.mock.calls.map(c => c[0])
     expect(msgs).toContain("Stopped 2 leftover nbdkit reader(s) of finished migrations on pve1: pid 4242, 4243, socket and password files removed")
     expect(msgs).toContain("1 nbdkit reader(s) of other running migrations on pve1 (pid 5100); left running")
     expect(msgs).toContain("1 nbdkit reader(s) on pve1 belong to no migration this server knows (pid 6100); left running")

@@ -50,13 +50,13 @@ describe('getAuthOptions(req) overrides only the secure flag', () => {
     })
     const opts = await getAuthOptions(req)
     // Readers depend on the name; only the flag is per-request.
-    expect(opts.cookies.sessionToken.name).toBe('next-auth.session-token')
-    expect(opts.cookies.csrfToken.name).toBe('next-auth.csrf-token')
+    expect(opts.cookies?.sessionToken?.name).toBe('next-auth.session-token')
+    expect(opts.cookies?.csrfToken?.name).toBe('next-auth.csrf-token')
   })
 
   it('works with no argument, for the 71 getServerSession call sites', async () => {
     const opts = await getAuthOptions()
-    expect(opts.cookies.sessionToken.name).toBe('next-auth.session-token')
+    expect(opts.cookies?.sessionToken?.name).toBe('next-auth.session-token')
     expect(cookieOpts(opts)).toEqual({ session: false, callback: false, csrf: false })
   })
 })

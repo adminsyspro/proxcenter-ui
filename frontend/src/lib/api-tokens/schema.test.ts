@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest'
+import { Prisma } from '@prisma/client'
 
 import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
 import { ALL_PERMISSIONS } from '../../../prisma/roleCatalogue'
@@ -22,7 +23,7 @@ describe('api_tokens schema', () => {
         tokenPrefix: 'pxc_abcd1234',
         tokenHash: 'a'.repeat(64),
         scopes: ['vms:read'],
-        connectionIds: null,
+        connectionIds: Prisma.DbNull,
       },
     })
     expect(row.rateLimitPerMin).toBe(600)

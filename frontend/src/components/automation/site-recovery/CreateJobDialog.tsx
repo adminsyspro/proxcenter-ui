@@ -550,7 +550,7 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
                                 <Typography variant='body2' noWrap>{vm.name}</Typography>
                                 {alreadyReplicated.has(vm.vmid) && (
                                   <Typography variant='caption' sx={{ color: 'warning.main', flexShrink: 0 }}>
-                                    {t('siteRecovery.createJob.vmAlreadyReplicated', { job: alreadyReplicated.get(vm.vmid) })}
+                                    {t('siteRecovery.createJob.vmAlreadyReplicated', { job: alreadyReplicated.get(vm.vmid) ?? '' })}
                                   </Typography>
                                 )}
                                 {warningKey && (

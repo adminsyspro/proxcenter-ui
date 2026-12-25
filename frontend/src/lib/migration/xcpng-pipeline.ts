@@ -300,6 +300,8 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
       targetVmid = await reserveTargetVmid(pveConn, config.targetConnectionId, jobId)
       await appendLog(jobId, `Allocated VMID ${targetVmid}`)
     }
+    // Final from here on: the constant keeps its type inside the helpers below.
+    const shellVmid = targetVmid
     await updateJob(jobId, "creating_vm", { targetVmid })
 
     const pveParams = mapXoToPveConfig(vmConfig, targetVmid, config.targetStorage, config.networkBridge, config.vlanTag, config.cpuType, { macPolicy: config.macPolicy })
@@ -414,11 +416,11 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
     // Allocate a raw volume on block storage and return the device path
     async function allocateBlockVolume(sizeBytes: number): Promise<{ volumeId: string, devicePath: string, rbdMapped?: boolean }> {
       const vmConf = await pveFetch<Record<string, any>>(pveConn, `/nodes/${encodeURIComponent(config.targetNode)}/qemu/${targetVmid}/config`)
-      const volName = nextFreeDiskName(vmConf, allocatedVolumes, targetVmid)
+      const volName = nextFreeDiskName(vmConf, allocatedVolumes, shellVmid)
       // See allocateAndMapBlockVolume for the raw format, the Ceph mapping and why
       // the volume is registered for cleanup before the allocation runs (#587).
       return allocateAndMapBlockVolume({
-        allocatedVolumes, nodeIp, targetVmid, volName,
+        allocatedVolumes, nodeIp, targetVmid: shellVmid, volName,
         connectionId: config.targetConnectionId, targetStorage: config.targetStorage,
         sizeKB: Math.ceil(sizeBytes / 1024), onLog: (m) => appendLog(jobId, m),
       })

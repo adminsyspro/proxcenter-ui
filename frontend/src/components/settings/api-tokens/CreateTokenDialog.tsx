@@ -263,8 +263,9 @@ export default function CreateTokenDialog({ open, onClose, onCreated, serviceAcc
     if (domain.write.length === 0) return t('dialog.readOnlyDomain')
     if (perimeterKey && domain.write.every(scope => FLEET_SCOPE_IDS.includes(scope))) return t('dialog.fleetOnlyScope')
     if (grantableResult?.key !== grantableKey) return t('dialog.scopesLoading')
-    if (!grantableResult.list) return t('dialog.grantableError')
-    return domain.write.some(scope => grantableResult.list.includes(scope)) ? '' : t('dialog.domainNotGrantable')
+    const { list } = grantableResult
+    if (!list) return t('dialog.grantableError')
+    return domain.write.some(scope => list.includes(scope)) ? '' : t('dialog.domainNotGrantable')
   }
 
   const grantable = (scope: string) => !writeScopeBlocker(scope)

@@ -51,7 +51,7 @@ export default function NetworkIoCard({ metrics, loading }: { metrics: NetworkMe
               <YAxis tick={{ fontSize: 10 }} tickFormatter={v => formatBytesPerSec(v)} />
               <RTooltip
                 contentStyle={{ background: theme.palette.background.paper, border: `1px solid ${theme.palette.divider}`, borderRadius: 8 }}
-                formatter={(v: any, name: string) => [formatBytesPerSec(v), name]}
+                formatter={(v, name) => [formatBytesPerSec(Number(v)), name]}
               />
               <Area type="monotone" dataKey="netin" name={t('resources.netIn')} stroke={COLORS.info} fill="url(#netInGrad)" strokeWidth={2} dot={false} />
               <Area type="monotone" dataKey="netout" name={t('resources.netOut')} stroke={COLORS.network} fill="url(#netOutGrad)" strokeWidth={2} dot={false} />

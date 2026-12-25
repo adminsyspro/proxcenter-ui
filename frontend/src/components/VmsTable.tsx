@@ -2359,7 +2359,7 @@ return [
             disabled={!can('clone')}
             onClick={() => {
               if (contextMenu?.vm) {
-                onVmAction(contextMenu.vm, 'clone')
+                onVmAction?.(contextMenu.vm, 'clone')
               }
 
               handleCloseContextMenu()
@@ -2378,7 +2378,7 @@ return [
             disabled={!can('clone')}
             onClick={() => {
               if (contextMenu?.vm) {
-                onVmAction(contextMenu.vm, 'clone')
+                onVmAction?.(contextMenu.vm, 'clone')
               }
 
               handleCloseContextMenu()

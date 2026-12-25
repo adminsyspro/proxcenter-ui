@@ -1626,7 +1626,7 @@ export default function ClusterTabs(props: any) {
                                   bgcolor: isExpanded ? 'action.selected' : 'transparent'
                                 }}
                                 onClick={() => {
-                                  setExpandedClusterNodes(prev => {
+                                  setExpandedClusterNodes((prev: Set<string>) => {
                                     const newSet = new Set(prev)
                                     if (newSet.has(node.name)) {
                                       newSet.delete(node.name)

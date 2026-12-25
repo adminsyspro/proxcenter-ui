@@ -16,10 +16,14 @@
  *   nothing does it go on as it is;
  * - `configure`: waits for the end of Windows' setup, then names the computer,
  *   turns RDP on with a certificate of its own, and Windows restarts;
+ * - `join`: only in a pool with a domain. Once restarted under its name, the
+ *   desktop joins it with a one-time password (domainJoin.ts), and Windows restarts.
+ *   One that is a member already goes on, its password untouched;
  * - `verify`: once restarted, the name, the certificate, the SID and the
- *   address are asked for at every pass. Once they are stored, the VM is told
- *   to shut down; a stored certificate with this step is a shutdown still to be
- *   asked for;
+ *   address are asked for at every pass. In a pool with a domain, not before the
+ *   desktop is a member of it, with its secure channel up, and has changed the
+ *   password it joined with. Once they are stored, the VM is told to shut down;
+ *   a stored certificate with this step is a shutdown still to be asked for;
  * - `stop`: waits for the VM to be stopped, then the desktop is `ready`.
  *
  * In a pool that stops offering RDP meanwhile, a desktop is given back `ready`,
@@ -46,6 +50,8 @@ import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
 
 import { prisma } from "@/lib/db/prisma"
 
+import { DirectoryError } from "./directory"
+import { claimComputer } from "./domainJoin"
 import { cachedNode, holdLease, holdsLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
 import { ANSWER_CUT_MS, askOnce, mayEnd, noteLook, stepMemory, sweepSteps, type StepMemory } from "./stepLooks"
 import { AGENT_SILENT, type WindowsIdentity } from "./windowsGuest"
@@ -54,6 +60,8 @@ import { AGENT_SILENT, type WindowsIdentity } from "./windowsGuest"
 export const PREP_ANSWER_CUT_MS = ANSWER_CUT_MS
 /** From the boot to a configured Windows: its first start ends its setup. */
 const SETUP_LIMIT_MS = 15 * 60_000
+/** From a configured Windows to one that joined its domain: a controller may be restarting. */
+const JOIN_LIMIT_MS = 15 * 60_000
 /** From the restart to a complete identity, and from the shutdown to a stopped VM, judged only on an answer. */
 const STEP_LIMIT_MS = 5 * 60_000
 /** The end of a step whose questions all went unanswered: Proxmox out of reach all along. */
@@ -78,7 +86,10 @@ export const WINDOWS_NAME = /^(?!\d+$)[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?$/i
 
 /** Failures of the template, not of one desktop: every other clone would end the same way. */
 const TEMPLATE_CODES = ["rdp_not_generalized", "rdp_not_windows"]
-const DESKTOP_CODES = ["rdp_boot_failed", "rdp_setup_timeout", "rdp_configure_failed", "rdp_no_address", "rdp_verify_failed", "rdp_stop_timeout"]
+const DESKTOP_CODES = [
+  "rdp_boot_failed", "rdp_setup_timeout", "rdp_configure_failed", "rdp_no_address", "rdp_verify_failed", "rdp_stop_timeout",
+  "rdp_domain_not_found", "rdp_domain_join_failed", "rdp_ad_name_taken", "rdp_ad_refused", "rdp_ad_unreachable",
+]
 const isTemplateError = (code: string | null) => code !== null && TEMPLATE_CODES.includes(code)
 /** Is it the code of a failed preparation? */
 export const isPrepError = (code: string | null) => isTemplateError(code) || (code !== null && DESKTOP_CODES.includes(code))
@@ -91,6 +102,16 @@ const OLD_NAME = "old_name"
 const NOT_LISTENING = "not_listening"
 const NO_ADDRESS = "no_address"
 const STILL_RUNNING = "still_running"
+const OTHER_DOMAIN = "other_domain"
+const NOT_JOINED = "not_joined"
+const CHANNEL_DOWN = "channel_down"
+
+/** Why a `joinDomain` failed (windowsScripts.ts): the desktop does not find the domain, 1355 being Windows' own word for it. */
+const DOMAIN_NOT_FOUND = /^(?:resolve: |join: win32_1355 )/
+/** It took too long, or the controller could not be reached: another try may do. */
+const JOIN_AGAIN = /^join: (?:TimeoutException|win32_(?:53|64|121|1231|1311|1460|1722)) /
+/** What a desktop that joined says of its domain when something is wrong. */
+const OF_DOMAIN = /^(?:not_joined$|channel_down$|domain: |renew: |channel: )/
 
 /** `configureRdp` found an earlier run still going (the lock of windowsScripts.ts). */
 const EARLIER_RUN = /^lock: busy\b/
@@ -103,7 +124,7 @@ export interface PrepMemory extends StepMemory {
   refused?: string[]
   /** The certificate served before the first `configureRdp`, empty when there was none; not set before that call. */
   before?: string
-  /** When `configureRdp` last started. */
+  /** When `configureRdp`, or `joinDomain`, last started: Windows restarts after either. */
   configuredAt?: number
   /** When the last request to shut down ended, whatever its answer. */
   shutdownAt?: number
@@ -111,12 +132,17 @@ export interface PrepMemory extends StepMemory {
   leaving?: string
   /** Passes left to the listener to come up. */
   patience?: number
+  /** Since when every try to join said that the desktop does not find the domain. */
+  lostSince?: number
 }
 
 /** `waiting`: an answer, but the step is not over. */
 type Waiting = { kind: "waiting"; detail?: string; refused?: string[] }
-type ConfigureAnswer = Waiting | { kind: "failed"; code: string; detail?: string } | { kind: "configured" } | { kind: "idle" }
-type VerifyAnswer = Waiting | { kind: "verified"; machineSid: string; fingerprint: string; address: string }
+type Failed = { kind: "failed"; code: string; detail?: string }
+type ConfigureAnswer = Waiting | Failed | { kind: "configured" } | { kind: "idle" }
+type JoinAnswer = Waiting | Failed | { kind: "joined" } | { kind: "idle" }
+/** `renewed`: it is a member of its domain, with a password of its own. */
+type VerifyAnswer = Waiting | Failed | { kind: "renewed" } | { kind: "verified"; machineSid: string; fingerprint: string; address: string }
 type StopAnswer = Waiting | { kind: "stopped" }
 
 /** What a desktop that starts the steps is written with. */
@@ -172,8 +198,12 @@ const sinceStep = (pass: Pass, d: VdiDesktop) => pass.deps.now().getTime() - (d.
 
 /** Does the step of `d` end on its limit? `answered`: the question that just ended got a real answer. */
 function overdue(pass: Pass, d: VdiDesktop, answered: boolean): boolean {
-  const limit = d.prepStep === "configure" ? SETUP_LIMIT_MS : STEP_LIMIT_MS
-  return mayEnd(memoryOf(pass, d), sinceStep(pass, d) >= (answered ? limit : STEP_HARD_LIMIT_MS), pass.deps.now().getTime())
+  const limit = d.prepStep === "configure" ? SETUP_LIMIT_MS : d.prepStep === "join" ? JOIN_LIMIT_MS : STEP_LIMIT_MS
+  const mem = memoryOf(pass, d)
+  const now = pass.deps.now().getTime()
+  // A wrong DNS is the setting to put right most often: it is said sooner than the limit of the step.
+  const lost = mem.lostSince !== undefined && now - mem.lostSince >= STEP_LIMIT_MS
+  return mayEnd(mem, lost || sinceStep(pass, d) >= (answered ? limit : STEP_HARD_LIMIT_MS), now)
 }
 
 /** Proxmox answered: no VM of ours under that VMID. */
@@ -203,6 +233,17 @@ async function locatedForWrite(pass: Pass, pool: VdiPool, d: VdiDesktop, guests:
   if (!vm) throw new NoSuchVm("no such VM")
   const still = await prisma.vdiDesktop.count({ where: { id: d.id, state: "provisioning", prepStep: d.prepStep } })
   return still === 1 ? vm : null
+}
+
+/** `locatedForWrite` for a question: without a VM to write to, what the question answers. */
+async function targetOf(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): Promise<{ kind: "target"; vm: VdiDesktop } | Waiting> {
+  try {
+    const vm = await locatedForWrite(pass, pool, d, guests)
+    return vm ? { kind: "target", vm } : { kind: "waiting" }
+  } catch (e) {
+    if (e instanceof NoSuchVm) return { kind: "waiting", detail: VM_MISSING }
+    throw e
+  }
 }
 
 /** Write `data` if the desktop is still in the step this pass found it in. */
@@ -292,17 +333,11 @@ async function configure(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guest
     return waitingOn(seen)
   }
 
-  let target: VdiDesktop | null
-  try {
-    target = await locatedForWrite(pass, pool, d, guests)
-  } catch (e) {
-    if (e instanceof NoSuchVm) return { kind: "waiting", detail: VM_MISSING }
-    throw e
-  }
-  if (!target) return { kind: "waiting" }
+  const target = await targetOf(pass, pool, d, guests)
+  if (target.kind !== "target") return target
   mem.before ??= seen.status === "ok" ? seen.certFingerprint : ""
   mem.configuredAt = pass.deps.now().getTime()
-  const done = await pass.deps.configureRdp(pool, target)
+  const done = await pass.deps.configureRdp(pool, target.vm)
   if (done.ok === true) {
     if ("warning" in done) console.warn(`[vdi-reconciler] desktop ${d.id} (VMID ${d.vmid}) configured for RDP, with a warning:`, done.warning)
     return { kind: "configured" }
@@ -315,9 +350,75 @@ async function configure(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guest
   return { kind: "failed", code: "rdp_configure_failed", detail: done.detail }
 }
 
+const domainName = async (domainId: string) => (await prisma.vdiDomain.findUniqueOrThrow({ where: { id: domainId }, select: { dnsName: true } })).dnsName
+
+/** What a directory that did not do as asked means for the join of a desktop. */
+function joinRefused(code: DirectoryError["code"]): Waiting | Failed {
+  if (code === "ad_unreachable" || code === "ad_certificate") return { kind: "waiting", detail: code }
+  return code === "ad_name_taken" ? { kind: "failed", code: "rdp_ad_name_taken" } : { kind: "failed", code: "rdp_ad_refused", detail: code }
+}
+
+/**
+ * Windows is asked first: a desktop that has joined, even one whose answer was
+ * lost, never has its password changed. While a join may still be under way it
+ * gives no answer (`readDomain`), so nothing is done beside it. The one-time password
+ * is drawn for this call and kept nowhere.
+ */
+async function join(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): Promise<JoinAnswer> {
+  const mem = memoryOf(pass, d)
+  const vm = await located(pass, pool, d, guests)
+  if (!vm) return { kind: "waiting", detail: VM_MISSING }
+  const seen = await pass.deps.readDomain(pool, vm)
+  if (seen.status === "pending") return waitingOn(seen)
+  if (!offersRdp(pool)) return { kind: "idle" }
+  if (!pool.domainId) return { kind: "joined" }
+  if (seen.joined && !sameName(seen.domain, await domainName(pool.domainId))) return { kind: "failed", code: "rdp_domain_join_failed", detail: OTHER_DOMAIN }
+  // Not restarted yet.
+  if (!sameName(seen.computerName, d.name)) return { kind: "waiting", detail: OLD_NAME }
+  if (seen.joined) return { kind: "joined" }
+
+  let computer: Awaited<ReturnType<typeof claimComputer>>
+  try {
+    computer = await claimComputer(pass, pool.domainId, d, async data => {
+      await holdLease(pass)
+      return advance(d, data)
+    })
+  } catch (e) {
+    if (e instanceof DirectoryError) return joinRefused(e.code)
+    throw e
+  }
+  if (!computer) return { kind: "waiting" }
+  const target = await targetOf(pass, pool, d, guests)
+  if (target.kind !== "target") return target
+  mem.configuredAt = pass.deps.now().getTime()
+  const done = await pass.deps.joinDomain(pool, target.vm, computer)
+  if (done.ok === true) return { kind: "joined" }
+  if (done.detail === AGENT_SILENT || DOMAIN_NOT_FOUND.test(done.detail) || JOIN_AGAIN.test(done.detail)) return { kind: "waiting", detail: done.detail }
+  return { kind: "failed", code: "rdp_domain_join_failed", detail: done.detail }
+}
+
+/** What is still missing before a desktop that joined is believed, or null. */
+async function membership(pass: Pass, pool: VdiPool, d: VdiDesktop, vm: VdiDesktop, guests: Guests): Promise<VerifyAnswer | null> {
+  if (!pool.domainId) return null
+  const seen = await pass.deps.readDomain(pool, vm)
+  if (seen.status === "pending") return waitingOn(seen)
+  if (!seen.joined) return { kind: "waiting", detail: NOT_JOINED }
+  const domain = await domainName(pool.domainId)
+  if (!sameName(seen.domain, domain)) return { kind: "failed", code: "rdp_domain_join_failed", detail: OTHER_DOMAIN }
+  if (!seen.channel) return { kind: "waiting", detail: CHANNEL_DOWN }
+  if (d.adJoinedAt) return null
+  const target = await targetOf(pass, pool, d, guests)
+  if (target.kind !== "target") return target
+  // It can be done twice: a lost answer costs nothing.
+  const done = await pass.deps.renewMachinePassword(pool, target.vm, domain)
+  return done.ok === false ? { kind: "waiting", detail: done.detail } : { kind: "renewed" }
+}
+
 async function verify(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): Promise<VerifyAnswer> {
   const vm = await located(pass, pool, d, guests)
   if (!vm) return { kind: "waiting", detail: VM_MISSING }
+  const missing = await membership(pass, pool, d, vm, guests)
+  if (missing) return missing
   const seen = await pass.deps.readIdentity(pool, vm)
   if (seen.status === "pending") return waitingOn(seen)
   // Not restarted yet.
@@ -372,7 +473,8 @@ async function freeBoots(pass: Pass, pool: PoolRow, guests: Guests | null) {
 
 /**
  * The questions to every desktop in a step, all at once, and what the answers
- * change. No PVE write is made here, only `configureRdp` in the guest.
+ * change. No PVE write is made here, only `configureRdp`, `joinDomain` and
+ * `renewMachinePassword` in the guest, and the computers of a domain.
  * `guests` is null when the inventory cannot be read: nothing is asked then, and
  * nobody is judged.
  */
@@ -388,7 +490,10 @@ export async function readPrepSteps(pass: Pass, pools: { pool: PoolRow; guests: 
     for (const d of steps(pool)) {
       if (d.prepStep === "configure") {
         look(d, configure, configureAnswered)
-      } else if (d.prepStep === "verify" && !d.rdpCertFingerprint && sinceStep(pass, d) >= RESTART_MIN_MS) {
+      } else if (d.prepStep === "join" && sinceStep(pass, d) >= RESTART_MIN_MS) {
+        look(d, join, joinAnswered)
+      } else if (d.prepStep === "verify" && !d.rdpCertFingerprint && (d.adJoinedAt || sinceStep(pass, d) >= RESTART_MIN_MS)) {
+        // `adJoinedAt`: this Windows was seen after its restart.
         look(d, verify, verifyAnswered)
       } else if (d.prepStep === "stop") {
         look(d, stopped, stopAnswered)
@@ -430,18 +535,48 @@ async function leaveOn(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests,
 }
 
 async function configureAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: ConfigureAnswer | null) {
-  if (r?.kind === "configured") await advance(d, { prepStep: "verify", prepStepAt: pass.deps.now() })
+  if (r?.kind === "configured") await advance(d, { prepStep: pool.domainId ? "join" : "verify", prepStepAt: pass.deps.now() })
   else if (r?.kind === "idle" || (r?.kind === "failed" && !offersRdp(pool))) await shutDown(pass, pool, d, guests)
   else if (r?.kind === "failed") fail(pass, pool, d, guests, r.code, r.detail ? { detail: r.detail } : {})
   else await notYet(pass, pool, d, guests, r, () => "rdp_setup_timeout")
 }
 
+async function joinAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: JoinAnswer | null) {
+  if (r?.kind === "joined") return void await advance(d, { prepStep: "verify", prepStepAt: pass.deps.now() })
+  if (r?.kind === "idle" || (r?.kind === "failed" && !offersRdp(pool))) return shutDown(pass, pool, d, guests)
+  if (r?.kind === "failed") return fail(pass, pool, d, guests, r.code, r.detail ? { detail: r.detail } : {})
+  const mem = memoryOf(pass, d)
+  if (r?.detail && DOMAIN_NOT_FOUND.test(r.detail)) mem.lostSince ??= pass.deps.now().getTime()
+  else if (r) mem.lostSince = undefined
+  await notYet(pass, pool, d, guests, r, ({ detail = "" }) => {
+    if (DOMAIN_NOT_FOUND.test(detail)) return "rdp_domain_not_found"
+    return detail === "ad_unreachable" || detail === "ad_certificate" ? "rdp_ad_unreachable" : "rdp_domain_join_failed"
+  })
+}
+
+/** The desktop is of its domain, its one-time password is worth nothing any more. What is left has the time of a step of its own. */
+async function recordJoin(pass: Pass, pool: VdiPool, d: VdiDesktop) {
+  const now = pass.deps.now()
+  if (!(await advance(d, { adJoinedAt: now, prepStepAt: now }, { adJoinedAt: null }))) return
+  // A tenant reads this row: it knows its domains by their name only.
+  const domain = pool.domainId && await prisma.vdiDomain.findUnique({ where: { id: pool.domainId }, select: { name: true } })
+  await safeAudit(pass, {
+    action: "vdi.desktop.domain_join", category: "vdi", resourceType: "vdi_desktop", resourceId: d.id, resourceName: d.name,
+    tenantId: pool.tenantId, details: { poolId: pool.id, vmid: d.vmid, domainId: pool.domainId, domain: domain ? domain.name : null, objectGuid: d.adObjectGuid },
+  })
+}
+
 /** Did a Windows that has restarted answer? A script that ran there and failed says so too. */
-const isBack = (r: VerifyAnswer) => r.kind === "verified" || (r.detail !== undefined && r.detail !== OLD_NAME && r.detail !== VM_MISSING)
+const isBack = (r: VerifyAnswer) => r.kind !== "waiting" || (r.detail !== undefined && r.detail !== OLD_NAME && r.detail !== VM_MISSING)
 
 async function verifyAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: VerifyAnswer | null) {
+  if (r?.kind === "renewed") await recordJoin(pass, pool, d)
   if (r && !offersRdp(pool) && isBack(r)) return shutDown(pass, pool, d, guests)
-  if (r?.kind !== "verified") return notYet(pass, pool, d, guests, r, mem => (mem.detail === NO_ADDRESS ? "rdp_no_address" : "rdp_verify_failed"))
+  if (r?.kind === "renewed") return
+  if (r?.kind === "failed") return fail(pass, pool, d, guests, r.code, r.detail ? { detail: r.detail } : {})
+  if (r?.kind !== "verified") {
+    return notYet(pass, pool, d, guests, r, ({ detail = "" }) => (detail === NO_ADDRESS ? "rdp_no_address" : OF_DOMAIN.test(detail) ? "rdp_domain_join_failed" : "rdp_verify_failed"))
+  }
   const { fingerprint, machineSid, address } = r
   const other = await prisma.vdiDesktop.findFirst({
     where: { poolId: pool.id, id: { not: d.id }, OR: [{ machineSid }, { rdpCertFingerprint: fingerprint }] }, select: { id: true }, orderBy: { id: "asc" },

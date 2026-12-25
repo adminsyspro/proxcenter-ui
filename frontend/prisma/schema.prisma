@@ -2198,7 +2198,8 @@ model VdiDesktop {
   lastSessionEndAt  DateTime? @map("last_session_end_at")
   error             String?
   attempts          Int       @default(0)
-  // Preparation of a Windows desktop for RDP: boot | configure | verify | stop.
+  // Preparation of a Windows desktop for RDP: boot | configure | join | verify | stop.
+  // `join` only in a pool with a domain.
   prepStep          String?   @map("prep_step")
   prepStepAt        DateTime? @map("prep_step_at")
   // Read in the guest before any user had it: the certificate a connection must

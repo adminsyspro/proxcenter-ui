@@ -12,9 +12,10 @@
 import { agentExec, type AgentTarget } from "@/lib/guestFileRestore/writers/agent"
 import { pveFetch } from "@/lib/proxmox/client"
 
-import { RdpTicketData } from "./broker/schemas"
+import { dnsName, RdpTicketData } from "./broker/schemas"
 import {
-  ACCOUNT_NAME_MAX, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, LOCK_WORDS, READ_IDENTITY_COMMAND, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
+  ACCOUNT_NAME_MAX, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, JOIN_DOMAIN_COMMAND, LOCK_WORDS, READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND,
+  START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
 } from "./windowsScripts"
 
 export type Done = { ok: true } | { ok: false; detail: string }
@@ -27,6 +28,8 @@ export type WindowsState =
 export type WindowsIdentity =
   | Pending
   | { status: "ok"; computerName: string; machineSid: string; certFingerprint: string; rdpListening: boolean }
+/** `domain`: the DNS name of the domain it is a member of. `channel`: that domain knows it. */
+export type WindowsDomain = Pending | { status: "ok"; computerName: string; joined: boolean; domain: string; channel: boolean }
 export type SysprepState = Pending | { status: "sealed" } | { status: "failed"; detail: string }
 
 /** The `detail` of an action the agent gave no answer about, or that an earlier one still holds up: look, or ask again. */
@@ -93,12 +96,15 @@ function oneJsonLine(out: string): Record<string, unknown> | null {
   }
 }
 
+/** An earlier script is still at work, or Windows has yet to restart after a join: nobody can say what it did. */
+const UNFINISHED = /^(?:lock: busy|restart: restart_pending)\b/
+
 /** `run` for the functions that change something. */
 async function act(target: AgentTarget, command: string[], input: object, secret: string | undefined, signal: AbortSignal): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; detail: string }> {
   const r = await run(target, command, signal, ACTION_TIMEOUT_MS, input, secret)
   if (r.kind === "answer") return { ok: true, value: r.value }
   // An earlier run whose answer was lost is still at work: as if this one's was lost.
-  if (r.kind === "failed") return failed(r.detail.startsWith("lock: busy") ? AGENT_SILENT : r.detail)
+  if (r.kind === "failed") return failed(UNFINISHED.test(r.detail) ? AGENT_SILENT : r.detail)
   return failed(r.kind === "silent" ? AGENT_SILENT : "agent_refused")
 }
 
@@ -161,6 +167,41 @@ export async function readIdentity(target: AgentTarget, signal: AbortSignal): Pr
   const certFingerprint = RdpTicketData.shape.certFingerprint.safeParse(r.value.certFingerprint)
   if (typeof computerName !== "string" || !computerName || typeof machineSid !== "string" || !MACHINE_SID.test(machineSid) || typeof rdpListening !== "boolean" || !certFingerprint.success) return { status: "pending", detail: "unreadable_answer" }
   return { status: "ok", computerName, machineSid, certFingerprint: certFingerprint.data, rdpListening }
+}
+
+/** The step of a script, a name and a code. The other details are words of this file. */
+const CODE = /^[a-z_]{1,30}: \w{1,60} 0x[0-9a-f]{8}$/
+const codeOnly = (detail: string) => (CODE.test(detail) || [AGENT_SILENT, "agent_refused", "unreadable_answer"].includes(detail) ? detail : "script_failed")
+
+/** Pending, without a detail, also while a join is at work or waits for its restart. */
+export async function readDomain(target: AgentTarget, signal: AbortSignal): Promise<WindowsDomain> {
+  const r = await run(target, READ_DOMAIN_COMMAND, signal, READ_TIMEOUT_MS)
+  if (r.kind === "failed") return UNFINISHED.test(r.detail) ? { status: "pending" } : { status: "pending", detail: codeOnly(r.detail) }
+  if (r.kind !== "answer") return pending(r)
+  const { computerName, joined, domain, channel } = r.value
+  if (typeof computerName !== "string" || !computerName || typeof joined !== "boolean" || typeof domain !== "string" || !domain || typeof channel !== "boolean") return { status: "pending", detail: "unreadable_answer" }
+  return { status: "ok", computerName, joined, domain, channel }
+}
+
+const isDnsName = (name: string) => dnsName().safeParse(name).success
+
+/**
+ * Joins `domain` at `controller`, which holds the computer under its name with this
+ * one-time `password`, then restarts Windows 5 s after the answer. It restarts too
+ * after a join that did not end in time, whose detail is a TimeoutException.
+ */
+export async function joinDomain(target: AgentTarget, input: { domain: string; controller: string; password: string }, signal: AbortSignal): Promise<Done> {
+  const { domain, controller, password } = input
+  if (!isDnsName(domain) || !isDnsName(controller) || !password) return failed("invalid_input")
+  const r = await act(target, JOIN_DOMAIN_COMMAND, { domain, controller, password }, password, signal)
+  return r.ok === false ? failed(codeOnly(r.detail)) : { ok: true }
+}
+
+/** Has the machine change its password in `domain`, then checks that they still know each other. */
+export async function renewMachinePassword(target: AgentTarget, domain: string, signal: AbortSignal): Promise<Done> {
+  if (!isDnsName(domain)) return failed("invalid_input")
+  const r = await act(target, RENEW_MACHINE_PASSWORD_COMMAND, { domain }, undefined, signal)
+  return r.ok === false ? failed(codeOnly(r.detail)) : { ok: true }
 }
 
 /**

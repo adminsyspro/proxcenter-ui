@@ -10,7 +10,7 @@ vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pveFetch }))
 vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await original<object>()), agentExec: m.exec }))
 
 import { ROUTE_DEADLINE_MS } from './desktopAddress'
-import { AGENT_SILENT, configureRdp, ensureAccount, readIdentity, startSysprep, sysprepState, windowsState } from './windowsGuest'
+import { AGENT_SILENT, configureRdp, ensureAccount, joinDomain, readDomain, readIdentity, renewMachinePassword, startSysprep, sysprepState, windowsState } from './windowsGuest'
 import * as scripts from './windowsScripts'
 
 const target = { conn: { id: 'c1' } as any, node: 'pve1', vmid: 28641 }
@@ -20,6 +20,8 @@ const ACCOUNT = { marker: 'ProxCenter VDI d1', names: ['alice', 'alice-2'], full
 const SID = 'S-1-5-21-2987437401-4163255809-3708955113'
 const FINGERPRINT = `sha256:${Array(32).fill('0a').join(':')}`
 const IDENTITY = { ok: true, computerName: 'VDI-1', machineSid: SID, certFingerprint: FINGERPRINT, rdpListening: true }
+const JOIN = { domain: 'corp.test', controller: 'dc1.corp.test', password: PASSWORD }
+const MEMBER = { ok: true, computerName: 'VDI-1', joined: true, domain: 'corp.test', channel: true }
 const READY = { ok: true, ready: true, edition: 'ServerStandardEval', build: 26100, domainJoined: false, bitlocker: false }
 
 const prints = (out: unknown, over = {}) => m.exec.mockResolvedValue({ exitcode: 0, out: `${typeof out === 'string' ? out : JSON.stringify(out)}\r\n`, err: '#< CLIXML noise', truncated: false, ...over })
@@ -32,10 +34,15 @@ const CALLS: Record<string, [() => Promise<unknown>, () => Promise<unknown>]> = 
   readIdentity: [() => readIdentity(target, signal), () => readIdentity({ ...target, vmid: 28642 }, signal)],
   ensureAccount: [() => ensureAccount(target, ACCOUNT, signal), () => ensureAccount(target, { marker: 'other', names: ['bob'], fullName: 'Bob', password: 'another-secret', resetPassword: false, storedName: 'bob' }, signal)],
   startSysprep: [() => startSysprep(target, { adminPassword: PASSWORD }, signal), () => startSysprep(target, { adminPassword: 'another-secret' }, signal)],
+  readDomain: [() => readDomain(target, signal), () => readDomain({ ...target, vmid: 28642 }, signal)],
+  joinDomain: [() => joinDomain(target, JOIN, signal), () => joinDomain(target, { domain: 'other.test', controller: 'dc9.other.test', password: 'another-secret' }, signal)],
+  renewMachinePassword: [() => renewMachinePassword(target, 'corp.test', signal), () => renewMachinePassword(target, 'other.test', signal)],
   sysprepState: [() => sysprepState(target, signal), () => sysprepState({ ...target, vmid: 28642 }, signal)],
 }
 /** The functions that change something and answer `{ ok }`. */
-const ACTIONS = ['configureRdp', 'ensureAccount', 'startSysprep'] as const
+const ACTIONS = ['configureRdp', 'ensureAccount', 'startSysprep', 'joinDomain', 'renewMachinePassword'] as const
+/** Those that are given a password. */
+const WITH_PASSWORD = ['ensureAccount', 'startSysprep', 'joinDomain'] as const
 
 const SILENT = [
   'PVE 500 /nodes/pve1/qemu/28641/agent/exec: {"message":"QEMU guest agent is not running\\n","data":null}',
@@ -59,7 +66,7 @@ describe('the scripts', () => {
     const [a, b] = m.exec.mock.calls
     expect(b[1]).toEqual(a[1])
     const text = Buffer.from(a[1].at(-1), 'base64').toString('utf16le')
-    for (const value of [PASSWORD, 'alice', 'vdi-1', ACCOUNT.marker, 'Alice']) expect(text).not.toContain(value)
+    for (const value of [PASSWORD, 'alice', 'vdi-1', ACCOUNT.marker, 'Alice', 'corp.test']) expect(text).not.toContain(value)
   })
 
   it('ask for TLS 1.2 by name, and wait for the lock only while another run holds it', () => {
@@ -69,7 +76,7 @@ describe('the scripts', () => {
 
   it('fit on a Windows command line', () => {
     const commands = Object.entries(scripts).filter(([k]) => k.endsWith('_COMMAND')).map(([, c]) => c as string[])
-    expect(commands).toHaveLength(6)
+    expect(commands).toHaveLength(9)
     for (const c of commands) expect(c.join(' ').length).toBeLessThan(32_000)
   })
 
@@ -105,6 +112,7 @@ describe('an agent that does not answer', () => {
     expect(await windowsState(target, signal)).toEqual({ status: 'pending' })
     expect(await readIdentity(target, signal)).toEqual({ status: 'pending' })
     expect(await sysprepState(target, signal)).toEqual({ status: 'pending' })
+    expect(await readDomain(target, signal)).toEqual({ status: 'pending' })
     for (const a of ACTIONS) expect(await CALLS[a][0](), a).toEqual({ ok: false, detail: AGENT_SILENT })
   })
 
@@ -132,6 +140,7 @@ describe('what comes back', () => {
     expect(await windowsState(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
     expect(await readIdentity(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
     expect(await sysprepState(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+    expect(await readDomain(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
   })
 
   it('is a failure when it was cut or the script exited badly', async () => {
@@ -145,11 +154,11 @@ describe('what comes back', () => {
     const echoes = [PASSWORD, JSON.stringify(PASSWORD).slice(1, -1), JSON.stringify(PASSWORD).slice(1, -1).replace('é', '\\u00e9')]
     for (const echo of echoes) {
       breaks(`PVE 500 /x: {"message":"Agent error: cannot run ${echo}"}`)
-      for (const a of ['ensureAccount', 'startSysprep'] as const) expect(await CALLS[a][0]()).toEqual({ ok: false, detail: 'agent_refused' })
+      for (const a of WITH_PASSWORD) expect(await CALLS[a][0]()).toEqual({ ok: false, detail: 'agent_refused' })
       prints({ ok: false, detail: `create: ${echo}` })
-      for (const a of ['ensureAccount', 'startSysprep'] as const) expect(await CALLS[a][0]()).toEqual({ ok: false, detail: 'script_failed' })
+      for (const a of WITH_PASSWORD) expect(await CALLS[a][0]()).toEqual({ ok: false, detail: 'script_failed' })
       breaks(`PVE 400 /x: bad value ${echo}`)
-      for (const a of ['ensureAccount', 'startSysprep'] as const) {
+      for (const a of WITH_PASSWORD) {
         const e: any = await CALLS[a][0]().catch(x => x)
         expect(e).toBeInstanceOf(Error)
         expect(`${e.stack} ${e.cause}`).not.toContain(echo)
@@ -236,6 +245,96 @@ describe('configureRdp', () => {
       expect(await configureRdp(target, { computerName, managedAccount: true }, signal), computerName).toEqual({ ok: false, detail: 'invalid_computer_name' })
     }
     expect(m.exec).not.toHaveBeenCalled()
+  })
+})
+
+describe('a desktop and its domain', () => {
+  it('says whether it is a member, of which domain, and whether its secure channel is up', async () => {
+    prints(MEMBER)
+    expect(await readDomain(target, signal)).toEqual({ status: 'ok', computerName: 'VDI-1', joined: true, domain: 'corp.test', channel: true })
+    prints({ ...MEMBER, joined: false, domain: 'WORKGROUP', channel: false })
+    expect(await readDomain(target, signal)).toEqual({ status: 'ok', computerName: 'VDI-1', joined: false, domain: 'WORKGROUP', channel: false })
+  })
+
+  it('never reads an odd answer as a desktop that has not joined: its password would be changed', async () => {
+    for (const odd of [{ joined: null }, { joined: 'false' }, { domain: '' }, { domain: 7 }, { channel: null }, { computerName: '' }]) {
+      prints({ ...MEMBER, ...odd })
+      expect(await readDomain(target, signal), JSON.stringify(odd)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+    }
+    expect(scripts.READ_DOMAIN_SCRIPT).toContain('if ($system.PartOfDomain -isnot [bool]) { throw')
+  })
+
+  it.each(['lock: busy 0x80131501', 'restart: restart_pending 0x80131501'])('is not judged while a join is at work or waits for its restart: %s', async detail => {
+    prints({ ok: false, detail })
+    expect(await readDomain(target, signal)).toEqual({ status: 'pending' })
+    for (const a of ['joinDomain', 'renewMachinePassword'] as const) expect(await CALLS[a][0](), a).toEqual({ ok: false, detail: AGENT_SILENT })
+  })
+
+  it('keeps a code of what went wrong, never a text of Windows', async () => {
+    for (const [detail, kept] of [
+      ['join: win32_1326 0x80131501', 'join: win32_1326 0x80131501'],
+      ['resolve: win32_9003 0x80131501', 'resolve: win32_9003 0x80131501'],
+      ["join: Le nom d'utilisateur ou le mot de passe est incorrect", 'script_failed'],
+      ['join: win32_5 0x80131501\nforged line', 'script_failed'],
+    ]) {
+      prints({ ok: false, detail })
+      expect(await joinDomain(target, JOIN, signal)).toEqual({ ok: false, detail: kept })
+      expect(await renewMachinePassword(target, 'corp.test', signal)).toEqual({ ok: false, detail: kept })
+      expect(await readDomain(target, signal)).toEqual({ status: 'pending', detail: kept })
+    }
+  })
+
+  it('runs nothing for what is no domain, no controller or no password', async () => {
+    for (const odd of [{ domain: '' }, { domain: 'corp.test /x' }, { controller: 'corp\\dc1.corp.test' }, { password: '' }]) {
+      expect(await joinDomain(target, { ...JOIN, ...odd }, signal), JSON.stringify(odd)).toEqual({ ok: false, detail: 'invalid_input' })
+    }
+    for (const domain of ['', 'corp.test /shutdown']) expect(await renewMachinePassword(target, domain, signal), domain).toEqual({ ok: false, detail: 'invalid_input' })
+    expect(m.exec).not.toHaveBeenCalled()
+  })
+
+  const { JOIN_DOMAIN_SCRIPT: joining, READ_DOMAIN_SCRIPT: reading, RENEW_MACHINE_PASSWORD_SCRIPT: renewing } = scripts
+
+  it('joins as the trial did, with the machine password alone, at the controller that has the computer', () => {
+    expect(joining).toContain("Add-Computer -DomainName $args[0] -Server $args[1] -Credential $args[2] -Options UnsecuredJoin, PasswordPass -Force")
+    expect(joining).toContain('UserName = $null')
+    // Only into a SecureString: a cmdlet or a pipeline may be recorded.
+    expect(joining.match(/\$in\['password'\]/g)).toHaveLength(1)
+    expect(joining).toContain("foreach ($c in ([string]$in['password']).ToCharArray()) { $secret.AppendChar($c) }")
+  })
+
+  // Add-Computer asks WMI to join: the work goes on when this process ends.
+  it('says before it joins that Windows has to restart, and restarts it also when the join does not end', () => {
+    const at = (text: string) => { expect(joining, text).toContain(text); return joining.indexOf(text) }
+    expect(at('CreateSubKey($joinRun, $true, [Microsoft.Win32.RegistryOptions]::Volatile)')).toBeLessThan(at('Add-Computer -DomainName'))
+    // Only a join that ended, and was refused, leaves Windows as it was.
+    expect(joining).toMatch(/if \(\$_\.Exception\.GetBaseException\(\) -isnot \[TimeoutException\]\) \{ \[Microsoft\.Win32\.Registry\]::LocalMachine\.DeleteSubKey\(\$joinRun, \$false\); throw \}/)
+    expect(at('Add-Computer -DomainName')).toBeLessThan(at('/r /t 5'))
+    expect(at('/r /t 5')).toBeLessThan(at('if ($late)'))
+    for (const s of [joining, reading, renewing]) expect(s).toContain("if (Test-Path -LiteralPath ('HKLM:\\' + $joinRun)) { throw 'restart_pending' }")
+  })
+
+  it('takes the lock of the scripts, and ends within the time ProxCenter waits for it', async () => {
+    const limits: [string, () => Promise<unknown>][] = [[joining, CALLS.joinDomain[0]], [renewing, CALLS.renewMachinePassword[0]], [reading, CALLS.readDomain[0]]]
+    for (const [s, call] of limits) {
+      m.exec.mockClear()
+      prints({ ok: true })
+      await call()
+      const waits = [
+        ...[...s.matchAll(/\bAsk (\d+) /g)].map(w => Number(w[1])),
+        ...[...s.matchAll(/WaitForExit\((\d+)\)/g)].map(w => Number(w[1]) / 1000),
+        Number(/AddSeconds\((\d+)\)/.exec(s)![1]),
+      ]
+      expect(waits.length).toBeGreaterThan(2)
+      // PowerShell itself takes seconds to start.
+      expect(waits.reduce((a, b) => a + b)).toBeLessThanOrEqual(m.exec.mock.calls[0][4] / 1000 - 15)
+      expect(s).toContain('.AsyncWaitHandle.WaitOne($seconds * 1000)')
+      expect(s.endsWith("if ($wmi.InvocationStateInfo.State -eq 'Running') { [Environment]::Exit(0) }\nexit 0")).toBe(true)
+    }
+  })
+
+  it('changes the password of the machine with nltest, then looks at its secure channel', () => {
+    expect(renewing).toContain("'/sc_change_pwd:' + $in['domain']")
+    expect(renewing.indexOf('sc_change_pwd')).toBeLessThan(renewing.indexOf('Test-ComputerSecureChannel'))
   })
 })
 

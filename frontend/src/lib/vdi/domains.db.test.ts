@@ -54,6 +54,14 @@ describe('trying a domain', () => {
     expect(ad.ops.some(o => o.op === 'add')).toBe(false)
   })
 
+  it.each(['mute', 'cut', 51, 52] as const)('says it is the sign-in that got no answer (%s) from a controller that did answer before', async fault => {
+    ad.fault = op => (op === 'bind' ? fault : undefined)
+    const steps = ['connect', 'certificate', 'sign_in: ad_unreachable']
+    expect(await run()).toMatchObject({ ok: false, controller: null, steps, leftover: null })
+    // Still the most there is to say when another one is off.
+    expect(await run({ controllers: ['dc1.corp.test', 'nobody.corp.test'] })).toMatchObject({ steps })
+  })
+
   it('gives the names it read, whether none was typed or another one', async () => {
     const names = { dnsName: 'corp.test', netbiosName: 'CORP' }
     expect(await run({ netbiosName: '' })).toMatchObject({ ok: true, names })

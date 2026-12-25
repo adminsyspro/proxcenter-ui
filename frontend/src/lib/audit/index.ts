@@ -249,6 +249,8 @@ export type AuditAction =
   | "vdi.desktop.address_refused"
   | "vdi.desktop.provision"
   | "vdi.desktop.prepare"
+  | "vdi.desktop.domain_join"
+  | "vdi.desktop.domain_leave"
   | "vdi.desktop.certificate_accept"
   | "vdi.session.start"
   | "vdi.session.end"

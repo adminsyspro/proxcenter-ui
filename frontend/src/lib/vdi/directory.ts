@@ -8,8 +8,9 @@
  * (`computerMarker`).
  *
  * The service account signs in once per call. A controller has to answer before
- * the password is sent, and once it is, no other one gets it: each try of a wrong
- * password counts towards the lockout of the account.
+ * the password is sent, and once it is, no other one gets it, unless this one says
+ * that it is busy or not available, and so has not judged it: each try of a
+ * wrong password counts towards the lockout of the account.
  *
  * Nothing the directory says leaves this file: an error is a bare code, without
  * its cause, because a cause is printed with the error that carries it.
@@ -32,7 +33,8 @@ export type DomainUser = { guid: string; sid: string; accountName: string; disab
 export type DirectoryErrorCode = 'ad_unreachable' | 'ad_certificate' | 'ad_bind_refused' | 'ad_refused' | 'ad_name_taken'
 
 export class DirectoryError extends Error {
-  constructor(readonly code: DirectoryErrorCode) {
+  /** `signingIn`: the controller had answered, the sign-in is what failed. */
+  constructor(readonly code: DirectoryErrorCode, readonly signingIn = false) {
     super(code)
     this.name = 'DirectoryError'
   }
@@ -183,7 +185,7 @@ function connectError(e: unknown): DirectoryError {
 }
 
 /** Of the sign-in itself: the controller has the password. */
-const signInError = (e: unknown) => new DirectoryError(e instanceof ResultCodeError && !unavailable(e) ? 'ad_bind_refused' : 'ad_unreachable')
+const signInError = (e: unknown) => new DirectoryError(e instanceof ResultCodeError && !unavailable(e) ? 'ad_bind_refused' : 'ad_unreachable', true)
 
 // ---- connection ------------------------------------------------------------------------
 
@@ -221,16 +223,16 @@ function servicePassword(domain: DirectoryDomain): string {
     // Refused below.
   }
   // A sign-in without a password succeeds, as nobody.
-  if (!password) throw new DirectoryError('ad_bind_refused')
+  if (!password) throw new DirectoryError('ad_bind_refused', true)
   return password
 }
 
 /**
  * Signs in to the first controller that answers, and gives `work` the directory.
  * With `controller`, that one only; it must still be one of the domain's, since
- * it receives the password. Once the password is sent, nothing moves to another
- * controller: one that is only slow to refuse it would make a call cost several
- * tries, and later `work` may have written.
+ * it receives the password. Once the password is sent, silence or a connection
+ * that ends moves nothing to another controller: one that is only slow to refuse
+ * it would make a call cost several tries, and later `work` may have written.
  */
 export async function withDirectory<T>(domain: DirectoryDomain, work: (d: Directory) => Promise<T>, options: { controller?: string } = {}): Promise<T> {
   const { controller: only } = options
@@ -245,8 +247,9 @@ export async function withDirectory<T>(domain: DirectoryDomain, work: (d: Direct
         // What a directory says of itself to anyone: this one answers.
         await client.search('', { scope: 'base', filter: anything, attributes: ['defaultNamingContext'] })
       } catch (e) {
-        // A certificate to look at says more than a controller that is off.
-        if (refused.code === 'ad_unreachable') refused = connectError(e)
+        // A certificate to look at says more than a controller that is busy, and that one more than one that is off.
+        const error = connectError(e)
+        if (refused.code === 'ad_unreachable' && (error.code === 'ad_certificate' || !refused.signingIn)) refused = error
         continue
       }
       // `bind` would open a connection of its own if this one had ended. It sends
@@ -255,7 +258,10 @@ export async function withDirectory<T>(domain: DirectoryDomain, work: (d: Direct
       try {
         await client.bind(domain.bindUser, password)
       } catch (e) {
-        throw signInError(e)
+        const error = signInError(e)
+        if (!unavailable(e)) throw error
+        if (refused.code === 'ad_unreachable') refused = error
+        continue
       }
       return await work(new Directory(client, controller, domain))
     } finally {

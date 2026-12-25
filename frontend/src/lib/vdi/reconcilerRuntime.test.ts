@@ -17,6 +17,9 @@ const m = vi.hoisted(() => ({
   windowsState: vi.fn<(...a: any[]) => Promise<any>>(),
   configureRdp: vi.fn<(...a: any[]) => Promise<any>>(),
   readIdentity: vi.fn<(...a: any[]) => Promise<any>>(),
+  readDomain: vi.fn<(...a: any[]) => Promise<any>>(),
+  joinDomain: vi.fn<(...a: any[]) => Promise<any>>(),
+  renewMachinePassword: vi.fn<(...a: any[]) => Promise<any>>(),
   desktopAddress: vi.fn<(...a: any[]) => Promise<any>>(),
   getInventorySWR: vi.fn<(...a: any[]) => Promise<any>>(),
   tryAcquireLease: vi.fn<(...a: any[]) => Promise<boolean>>(),
@@ -35,7 +38,7 @@ vi.mock('@/lib/tenant/vmidRange', async (io) => ({
   noteRecentVmidAllocation: m.noteRecent,
 }))
 vi.mock('@/lib/cache/inventoryCache', () => ({ forgetCachedGuest: m.forgetCachedGuest, setCachedGuestStatus: m.setCachedGuestStatus }))
-vi.mock('./windowsGuest', () => ({ AGENT_SILENT: 'agent_silent', windowsState: m.windowsState, configureRdp: m.configureRdp, readIdentity: m.readIdentity }))
+vi.mock('./windowsGuest', () => ({ AGENT_SILENT: 'agent_silent', windowsState: m.windowsState, configureRdp: m.configureRdp, readIdentity: m.readIdentity, readDomain: m.readDomain, joinDomain: m.joinDomain, renewMachinePassword: m.renewMachinePassword }))
 vi.mock('./desktopAddress', () => ({ desktopAddress: m.desktopAddress }))
 vi.mock('@/lib/tenant/infraScope', () => ({ getTenantInfrastructureScope: async () => ({ kind: 'provider' }) }))
 vi.mock('@/lib/inventory/fetchRawInventory', () => ({ getInventorySWR: m.getInventorySWR }))
@@ -46,7 +49,7 @@ vi.mock('./reconciler', async (io) => ({ ...(await io<typeof import('./reconcile
 import { VdiRefusal } from './reconciler'
 import { defaultVdiDeps, readNodeCapacities, startVdiReconciler } from './reconcilerRuntime'
 
-const pool = { id: 'p1', tenantId: 't1', connectionId: 'c1', templateVmid: 28600, templateNode: 'pve1', targetNode: null } as any
+const pool = { id: 'p1', tenantId: 't1', connectionId: 'c1', templateVmid: 28600, templateNode: 'pve1', targetNode: null, domainId: null } as any
 
 beforeEach(() => {
   Object.values(m).forEach(f => f.mockReset())
@@ -185,6 +188,26 @@ describe('the steps that prepare a desktop for RDP', () => {
     expect(m.readIdentity).toHaveBeenCalledWith(target, expect.any(AbortSignal))
     expect(m.configureRdp).toHaveBeenCalledWith(target, { computerName: 'vdi-1', managedAccount: true }, expect.any(AbortSignal))
     expect(limits.mock.calls).toEqual([[150_000], [150_000], [150_000]])
+    limits.mockRestore()
+  })
+
+  it('asks a desktop of a domain about it the same way, and makes its user no account of ours', async () => {
+    const limits = vi.spyOn(AbortSignal, 'timeout')
+    const target = { conn: { id: 'c1' }, node: 'pve2', vmid: 28610 }
+    const input = { domain: 'corp.test', controller: 'dc1.corp.test', password: 'one-time' }
+    for (const call of [m.configureRdp, m.joinDomain, m.renewMachinePassword]) call.mockResolvedValue({ ok: true })
+    m.readDomain.mockResolvedValue({ status: 'pending' })
+    const deps = defaultVdiDeps('h')
+    const ofDomain = { ...pool, domainId: 'dom1' }
+    await expect(deps.readDomain(ofDomain, d)).resolves.toEqual({ status: 'pending' })
+    await expect(deps.joinDomain(ofDomain, d, input)).resolves.toEqual({ ok: true })
+    await expect(deps.renewMachinePassword(ofDomain, d, 'corp.test')).resolves.toEqual({ ok: true })
+    await deps.configureRdp(ofDomain, d)
+    expect(m.readDomain).toHaveBeenCalledWith(target, expect.any(AbortSignal))
+    expect(m.joinDomain).toHaveBeenCalledWith(target, input, expect.any(AbortSignal))
+    expect(m.renewMachinePassword).toHaveBeenCalledWith(target, 'corp.test', expect.any(AbortSignal))
+    expect(m.configureRdp).toHaveBeenCalledWith(target, { computerName: 'vdi-1', managedAccount: false }, expect.any(AbortSignal))
+    expect(limits.mock.calls).toEqual(Array(4).fill([150_000]))
     limits.mockRestore()
   })
 

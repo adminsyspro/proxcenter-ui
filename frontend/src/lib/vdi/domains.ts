@@ -241,9 +241,9 @@ export async function tryDomain(domain: DirectoryDomain & { netbiosName: string 
     if (!(e instanceof DirectoryError)) throw e
     if (step) failed(step, e.code)
     else {
-      if (e.code !== 'ad_unreachable') passed('connect')
-      if (e.code === 'ad_bind_refused') passed('certificate')
-      failed(e.code === 'ad_unreachable' ? 'connect' : e.code === 'ad_certificate' ? 'certificate' : 'sign_in', e.code)
+      const at = e.signingIn ? 'sign_in' : e.code === 'ad_certificate' ? 'certificate' : 'connect'
+      passed(...DOMAIN_STEPS.slice(0, DOMAIN_STEPS.indexOf(at)))
+      failed(at, e.code)
     }
   }
   return report

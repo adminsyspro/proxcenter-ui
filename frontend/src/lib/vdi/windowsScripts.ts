@@ -23,8 +23,8 @@ export const CERTIFICATE_NAME = 'ProxCenter VDI RDP'
  * A failure is told by its step, the error's identifier and its code: Windows
  * writes its messages in its own language, with the values in them.
  *
- * `$wmi`: the question of `outOfDomain`. `exit` would wait for it as long as WMI
- * does not answer, and hold the agent and the lock.
+ * `$wmi`: the question of `outOfDomain`, or the last one of `Ask`. `exit` would
+ * wait for it as long as it is not answered, and hold the agent and the lock.
  */
 function script(body: string, { input = false, locked = false } = {}): string {
   return String.raw`$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $WarningPreference = 'SilentlyContinue'
@@ -37,6 +37,7 @@ $terminal = 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server'
 $listener = $terminal + '\WinStations\RDP-Tcp'
 $answerFile = $windows + '\System32\Sysprep\proxcenter-unattend.xml'
 $sysprepRun = 'SOFTWARE\ProxCenter VDI Sysprep'
+$joinRun = 'SOFTWARE\ProxCenter VDI Join'
 $administrators = 'O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)'
 $step = 'start'
 try {
@@ -95,6 +96,13 @@ function policyRecord({ key, name, value }: (typeof NO_LOCK_POLICY)[number]): st
   const [type, data] = typeof value === 'number' ? [4, number(value)] : [1, text(`${value}\0`)]
   return Buffer.concat([text(`[${key}\0;${name}\0;`), number(type), text(';'), number(data.length), text(';'), data, text(']')]).toString('base64')
 }
+
+/**
+ * What Windows answers most when a name is not found (9002, 9003, 9501, 9852), a
+ * controller not reached (53, 64, 121, 1231, 1311, 1460, 1722), a domain not found
+ * (1355), or a join refused; 5 last, its text being the shortest.
+ */
+const WINDOWS_CODES = [9002, 9003, 9501, 9852, 11001, 53, 64, 121, 1231, 1311, 1460, 1722, 1355, 1326, 1331, 1396, 1789, 2224, 2691, 2732, 8557, 5].join(', ')
 
 /** One word of what the parts below say in `$left`: the only words of theirs that go into a log. */
 const LOCK_WORD = String.raw`(?:(?:domain|policy|session|inactivity)_0x[0-9a-f]{8}|lock_kept_in_domain|policy_damaged|inactivity_was_\d{1,10}|inactivity_restart)`
@@ -450,6 +458,107 @@ ${NO_LOCK}if ($left.Count) { $answer.lock = $left -join ' ' }
 Answer $answer`, { input: true, locked: true })
 
 /**
+ * `Ask` runs `$code` aside, `$values` being its `$args`, and does not wait for it
+ * more than `$seconds`: a controller that is silent may hold a cmdlet for minutes.
+ * One question after the other, and none after one that was not answered. Its
+ * failure is told by the code of Windows, which its cmdlets only give as a text: the
+ * text Windows has for a code is looked for in theirs, in the language they share.
+ */
+const ASK = String.raw`function Ask($seconds, $code, $values) {
+  $script:wmi = [PowerShell]::Create().AddScript('$ErrorActionPreference = ''Stop''; $ProgressPreference = ''SilentlyContinue''; ' + $code)
+  foreach ($v in $values) { $null = $wmi.AddArgument($v) }
+  $asked = $wmi.BeginInvoke()
+  if (-not $asked.AsyncWaitHandle.WaitOne($seconds * 1000)) { throw (New-Object TimeoutException) }
+  try { $wmi.EndInvoke($asked) } catch {
+    $e = $_.Exception.GetBaseException()
+    foreach ($c in ${WINDOWS_CODES}) {
+      if ($e.Message.Contains((New-Object ComponentModel.Win32Exception $c).Message)) { throw ('win32_' + $c) }
+    }
+    if ($e -is [Management.Automation.RuntimeException]) { throw ([string]$e.ErrorRecord.FullyQualifiedErrorId -split ',')[0] }
+    throw
+  }
+}
+`
+
+/**
+ * Add-Computer asks WMI to join: that work goes on when our process ends. The
+ * key says that a join was begun since Windows last started, and is volatile: until
+ * the restart, nobody can say whether this desktop has joined, and nothing is done.
+ */
+const RESTARTED = String.raw`$step = 'restart'
+if (Test-Path -LiteralPath ('HKLM:\' + $joinRun)) { throw 'restart_pending' }
+`
+
+/**
+ * Whether Windows is a member of a domain, and whether the domain knows it: its
+ * secure channel. An answer without a clear yes or no is an error: the password of
+ * a desktop that has joined would be changed.
+ */
+export const READ_DOMAIN_SCRIPT = script(String.raw`${ASK}${RESTARTED}$step = 'domain'
+$system = @(Ask 8 'Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 5')[0]
+if ($system.PartOfDomain -isnot [bool]) { throw 'unknown' }
+$channel = $false
+if ($system.PartOfDomain) { try { $channel = [bool]@(Ask 15 'Test-ComputerSecureChannel')[0] } catch {} }
+Answer @{
+  ok = $true
+  computerName = [Environment]::MachineName
+  joined = $system.PartOfDomain
+  domain = [string]$system.Domain
+  channel = $channel
+}`, { locked: true })
+
+/**
+ * Joins with the password of the computer alone, which the directory holds
+ * already: the credential has no user name. The desktop must find the domain in its
+ * own DNS, as Windows will later, and the controller that has the computer.
+ *
+ * A join that was refused leaves Windows as it was. One that does not end in time
+ * may still succeed: Windows restarts, and is asked afterwards.
+ */
+export const JOIN_DOMAIN_SCRIPT = script(String.raw`${ASK}${RESTARTED}$step = 'resolve'
+$null = Ask 15 @'
+if (-not @(Resolve-DnsName -Type SRV -Name ('_ldap._tcp.dc._msdcs.' + $args[0]) -DnsOnly | Where-Object { $_.Type -eq 'SRV' })) { throw 'no_controller' }
+[Net.Dns]::GetHostAddresses($args[1])
+'@ @($in['domain'], $in['controller'])
+$step = 'join'
+$secret = [Security.SecureString]::new()
+foreach ($c in ([string]$in['password']).ToCharArray()) { $secret.AppendChar($c) }
+$credential = [Management.Automation.PSCredential]::new([pscustomobject]@{ UserName = $null; Password = $secret })
+[Microsoft.Win32.Registry]::LocalMachine.CreateSubKey($joinRun, $true, [Microsoft.Win32.RegistryOptions]::Volatile).Dispose()
+$late = $null
+try { $null = Ask 60 'Add-Computer -DomainName $args[0] -Server $args[1] -Credential $args[2] -Options UnsecuredJoin, PasswordPass -Force' @($in['domain'], $in['controller'], $credential) }
+catch {
+  if ($_.Exception.GetBaseException() -isnot [TimeoutException]) { [Microsoft.Win32.Registry]::LocalMachine.DeleteSubKey($joinRun, $false); throw }
+  $late = $_
+}
+$step = 'restart'
+$null = & ($windows + '\System32\shutdown.exe') /r /t 5
+if (@(0, 1115, 1190) -notcontains $LASTEXITCODE) { throw ('exit_' + $LASTEXITCODE) }
+if ($late) { $step = 'join'; throw $late }
+Answer @{ ok = $true }`, { input: true, locked: true })
+
+/**
+ * The password a desktop joined with stays valid in the directory until its machine
+ * changes it. nltest names the status in numbers, whatever the language.
+ */
+export const RENEW_MACHINE_PASSWORD_SCRIPT = script(String.raw`${ASK}${RESTARTED}$step = 'renew'
+$nltest = New-Object Diagnostics.Process
+$nltest.StartInfo.FileName = $windows + '\System32\nltest.exe'
+$nltest.StartInfo.Arguments = '/sc_change_pwd:' + $in['domain']
+$nltest.StartInfo.UseShellExecute = $false
+$nltest.StartInfo.CreateNoWindow = $true
+$nltest.StartInfo.RedirectStandardOutput = $true
+$nltest.StartInfo.RedirectStandardError = $true
+$null = $nltest.Start()
+if (-not $nltest.WaitForExit(40000)) { $nltest.Kill(); throw (New-Object TimeoutException) }
+$said = $nltest.StandardOutput.ReadToEnd() + $nltest.StandardError.ReadToEnd()
+if ($said -match '= ([1-9]\d{0,9}) 0x') { throw ('win32_' + $Matches[1]) }
+if ($nltest.ExitCode -ne 0) { throw ('exit_{0:x}' -f $nltest.ExitCode) }
+$step = 'channel'
+if (-not @(Ask 20 'Test-ComputerSecureChannel')[0]) { throw 'channel_down' }
+Answer @{ ok = $true }`, { input: true, locked: true })
+
+/**
  * The answer file is created with its final rights. The language, keyboard and
  * time zone are those of the welcome screen, which new accounts get too.
  * Chinese, Japanese and Korean are given by their tag: their input methods have
@@ -565,5 +674,8 @@ export const WINDOWS_STATE_COMMAND = psCommand(WINDOWS_STATE_SCRIPT)
 export const CONFIGURE_RDP_COMMAND = psCommand(CONFIGURE_RDP_SCRIPT)
 export const READ_IDENTITY_COMMAND = psCommand(READ_IDENTITY_SCRIPT)
 export const ENSURE_ACCOUNT_COMMAND = psCommand(ENSURE_ACCOUNT_SCRIPT)
+export const READ_DOMAIN_COMMAND = psCommand(READ_DOMAIN_SCRIPT)
+export const JOIN_DOMAIN_COMMAND = psCommand(JOIN_DOMAIN_SCRIPT)
+export const RENEW_MACHINE_PASSWORD_COMMAND = psCommand(RENEW_MACHINE_PASSWORD_SCRIPT)
 export const START_SYSPREP_COMMAND = psCommand(START_SYSPREP_SCRIPT)
 export const SYSPREP_STATE_COMMAND = psCommand(SYSPREP_STATE_SCRIPT)

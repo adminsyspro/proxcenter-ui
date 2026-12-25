@@ -56,6 +56,10 @@ function fakes(over: Partial<Deps> = {}) {
         : { status: 'pending' as const, detail: 'listening: nothing_on_3389 0x80131501' }
     }),
     desktopAddress: vi.fn(async (_p, d) => ({ address: `10.42.0.${d.vmid - 28600}` })),
+    // Not one domain in these tests: domainJoin.db.test.ts has them.
+    readDomain: vi.fn(async () => ({ status: 'pending' as const })),
+    joinDomain: vi.fn(async () => ({ ok: false as const, detail: 'no' })),
+    renewMachinePassword: vi.fn(async () => ({ ok: false as const, detail: 'no' })),
     // Not one build in these tests: templateBuild.db.test.ts has them.
     builds: { provisioning: vi.fn(() => false) } as unknown as Deps['builds'],
     audit: vi.fn(async () => 'a'),
@@ -724,6 +728,8 @@ describe('a Windows desktop prepared for RDP before its first user', () => {
     expect(deps.startDesktop).toHaveBeenCalledTimes(1)
     expect((await row(d.id))?.state).toBe('ready')
     expect(await lastError()).toBeNull()
+    // Its pool has no domain: nothing is asked about one.
+    for (const call of [deps.readDomain, deps.joinDomain, deps.renewMachinePassword]) expect(call).not.toHaveBeenCalled()
   })
 
   it.each([['novnc'], ['novnc', 'spice']])('never touches the desktops of a pool that offers only %s', async (...protocols) => {

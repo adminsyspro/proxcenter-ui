@@ -30,7 +30,7 @@ import {
 } from "./reconciler"
 import type { VmOwner } from "./templateBuild"
 import { templateBuildPve } from "./templateBuildPve"
-import { configureRdp, readIdentity, startSysprep, sysprepState, windowsState } from "./windowsGuest"
+import { configureRdp, joinDomain, readDomain, readIdentity, renewMachinePassword, startSysprep, sysprepState, windowsState } from "./windowsGuest"
 
 /** What Proxmox says of a start, or a stop, that has nothing left to do. */
 const ALREADY_RUNNING = /already running/i
@@ -280,8 +280,11 @@ export function defaultVdiDeps(holder: string): VdiReconcilerDeps {
     stopDesktop,
     desktopStopped,
     windowsState: (pool, desktop) => askGuest(pool, desktop, windowsState),
-    // Every pool gives its users the account of windowsAccount.ts.
-    configureRdp: (pool, desktop) => askGuest(pool, desktop, (target, signal) => configureRdp(target, { computerName: desktop.name, managedAccount: true }, signal)),
+    // Without a domain, users have the account of windowsAccount.ts.
+    configureRdp: (pool, desktop) => askGuest(pool, desktop, (target, signal) => configureRdp(target, { computerName: desktop.name, managedAccount: pool.domainId === null }, signal)),
+    readDomain: (pool, desktop) => askGuest(pool, desktop, readDomain),
+    joinDomain: (pool, desktop, input) => askGuest(pool, desktop, (target, signal) => joinDomain(target, input, signal)),
+    renewMachinePassword: (pool, desktop, domain) => askGuest(pool, desktop, (target, signal) => renewMachinePassword(target, domain, signal)),
     readIdentity: (pool, desktop) => askGuest(pool, desktop, readIdentity),
     desktopAddress: (pool, desktop) => askGuest(pool, desktop, ({ conn, node, vmid }, signal) => desktopAddress(conn, node, vmid, { tenantId: pool.tenantId, networks: pool.desktopNetworks }, signal)),
     builds: {

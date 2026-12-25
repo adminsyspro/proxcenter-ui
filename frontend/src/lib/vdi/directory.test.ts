@@ -112,7 +112,16 @@ describe('reaching a controller', () => {
     expect(ad.binds.map(b => b.controller)).toEqual(['dc2.corp.test'])
   })
 
-  it.each([['never answers', 'mute'], ['says it is not available', 52], ['hangs up', 'cut']] as const)('gives the password to no other controller when the one that has it %s', async (_what, fault) => {
+  it.each([['busy', 51], ['not available', 52]] as const)('leaves a controller that says at the sign-in that it is %s: it has judged nothing', async (_what, fault) => {
+    ad.fault = (op, _dn, controller) => (op === 'bind' && controller === 'dc1.corp.test' ? fault : undefined)
+    const two = domain({ controllers: ['dc1.corp.test', 'dc2.corp.test'] })
+    expect(await withDirectory(two, async d => d.controller)).toBe('dc2.corp.test')
+    expect(ad.binds.map(b => b.controller)).toEqual(['dc1.corp.test', 'dc2.corp.test'])
+    ad.fault = op => (op === 'bind' ? fault : undefined)
+    expect(await failure(withDirectory(two, async d => d.names()))).toBe('ad_unreachable')
+  })
+
+  it.each([['never answers', 'mute'], ['hangs up', 'cut']] as const)('gives the password to no other controller when the one that has it %s', async (_what, fault) => {
     ad.fault = op => (op === 'bind' ? fault : undefined)
     expect(await failure(withDirectory(domain({ controllers: ['dc1.corp.test', 'dc2.corp.test'] }), async d => d.names()))).toBe('ad_unreachable')
     expect(ad.binds.map(b => b.controller)).toEqual(['dc1.corp.test'])

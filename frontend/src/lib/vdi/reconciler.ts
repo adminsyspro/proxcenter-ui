@@ -14,8 +14,9 @@
  *   alone for REFUSAL_BACKOFF_MS, unless its settings change.
  *
  * A desktop of a pool that offers RDP is not ready once cloned: it is booted and
- * configured first, one step per pass (rdpSteps.ts). The Windows templates being
- * built from a VM advance the same way (templateBuild.ts).
+ * configured first, one step per pass (rdpSteps.ts). In a pool with a domain it
+ * joins it then, and its computer leaves the directory after its VM (domainJoin.ts).
+ * The Windows templates being built from a VM advance the same way (templateBuild.ts).
  *
  * Safety against the inventory cache: a failed /cluster/resources reads as a
  * cluster without guests, so nothing is judged on a map that lacks the pool's
@@ -34,12 +35,13 @@ import type { AuditLogEntry } from "@/lib/audit"
 import { prisma } from "@/lib/db/prisma"
 
 import type { AddressResult } from "./desktopAddress"
+import { leaveDomain, type DomainMemory } from "./domainJoin"
 import { isRetryablePveError, runCapped } from "./pveQueue"
 import { bootStep, freeOrBoot, isPrepError, offersRdp, prepBlock, readPrepSteps, schedulePrepSteps, WINDOWS_NAME, type PrepMemory } from "./rdpSteps"
 import { cachedNode, holdLease, isOurs, LeaseLost, message, safeAudit, schedule, takePlace, turnOf, type Guests, type Job, type Pass, type PoolRow } from "./reconcilerPass"
 import { endSessionRow } from "./sessionState"
 import { loadBuilds, runBuildSteps, type BuildMemory, type TemplateBuildDeps, type VmOwner } from "./templateBuild"
-import type { configureRdp, WindowsIdentity, WindowsState } from "./windowsGuest"
+import type { configureRdp, joinDomain, renewMachinePassword, WindowsDomain, WindowsIdentity, WindowsState } from "./windowsGuest"
 
 export const VDI_RECONCILER_LEASE = "vdi-reconciler"
 export const VDI_RECONCILER_TICK_MS = 30_000
@@ -76,12 +78,13 @@ export interface ReconcilerMemory {
   backoff: Map<string, { until: number; settings: string }>
   prep: Map<string, PrepMemory>
   builds: Map<string, BuildMemory>
+  domains: Map<string, DomainMemory>
   /** When a job of a pool on a node, and about a desktop, a build or the clones of a pool, was last started. */
   served: Map<string, number>
 }
 
 export function newReconcilerMemory(): ReconcilerMemory {
-  return { missing: new Map(), backoff: new Map(), prep: new Map(), builds: new Map(), served: new Map() }
+  return { missing: new Map(), backoff: new Map(), prep: new Map(), builds: new Map(), domains: new Map(), served: new Map() }
 }
 
 const sharedMemory = newReconcilerMemory()
@@ -111,11 +114,17 @@ export interface VdiReconcilerDeps {
   stopDesktop: (owner: VmOwner, desktop: DesktopVm) => Promise<void>
   /** Is the VM off, asked to Proxmox itself; throws when it does not say. */
   desktopStopped: (pool: VdiPool, desktop: DesktopVm) => Promise<boolean>
-  /** The three below ask Windows through its agent (windowsGuest.ts); they throw when Proxmox did not answer. */
+  /** The six below ask Windows through its agent (windowsGuest.ts); they throw when Proxmox did not answer. */
   windowsState: (owner: VmOwner, desktop: DesktopVm) => Promise<WindowsState>
   /** Names the computer as the desktop. */
   configureRdp: (pool: VdiPool, desktop: DesktopVm) => ReturnType<typeof configureRdp>
   readIdentity: (pool: VdiPool, desktop: DesktopVm) => Promise<WindowsIdentity>
+  /** The domain it is a member of. */
+  readDomain: (pool: VdiPool, desktop: DesktopVm) => Promise<WindowsDomain>
+  /** With the one-time password of its computer, at the controller that has it; Windows restarts. */
+  joinDomain: (pool: VdiPool, desktop: DesktopVm, input: { domain: string; controller: string; password: string }) => ReturnType<typeof joinDomain>
+  /** Ends that one-time password. */
+  renewMachinePassword: (pool: VdiPool, desktop: DesktopVm, domain: string) => ReturnType<typeof renewMachinePassword>
   /** One look at the address of the desktop, inside the networks of the pool. */
   desktopAddress: (pool: VdiPool, desktop: DesktopVm) => Promise<AddressResult>
   /** What only a template build asks for, but for `provisioning`. */
@@ -235,6 +244,7 @@ function scheduleDestroys(pass: Pass, pool: PoolRow, guests: Guests) {
       },
       done: async r => {
         if (r.status === "fulfilled") {
+          if (!(await leaveDomain(pass, pool, d))) return
           await prisma.vdiDesktop.deleteMany({ where: { id: d.id } })
           pass.report.destroyed++
           await safeAudit(pass, {

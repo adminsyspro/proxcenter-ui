@@ -169,7 +169,7 @@ export function httpsAgentFor(t: TlsTransport): https.Agent {
 /**
  * The trust carried to the ws-proxy process with a console or shell session:
  * plain data, the other process rebuilds its options with the same rules
- * (ws-proxy.js, tlsOptionsForSession).
+ * (ws-proxy.mts, tlsOptionsForSession).
  */
 export function tlsSessionFields(t: TlsTransport): { insecure: boolean; tls: TlsTrust | null } {
   return { insecure: !!t.insecureDev, tls: t.insecureDev ? null : t.tls ?? null }

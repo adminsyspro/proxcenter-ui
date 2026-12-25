@@ -1,7 +1,7 @@
 export {}
 
 declare global {
-  // The HTTPS listener lives in start.js, which is CommonJS outside the Next
+  // The HTTPS listener lives in start.mts, which runs outside the Next
   // bundle; this is the contract the bundled code (src/lib/tls/bootstrap.ts)
   // drives it through. `state()` echoes back everything that decides the
   // served configuration, because that is what the reconciler compares against
@@ -36,7 +36,7 @@ declare global {
     }
   } | undefined
 
-  // The "Trusted reverse proxies" policy, for the kubectl relay of start.js.
+  // The "Trusted reverse proxies" policy, for the kubectl relay of start.mts.
   // Set by instrumentation-node.ts.
   var __proxcenterTrustedProxies: (() => Promise<number>) | undefined
 }

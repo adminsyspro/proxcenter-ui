@@ -1,7 +1,7 @@
 /**
- * The origin guard of the console WebSockets (frontend/ws-proxy.js, wired in
- * start.js): a page of another origin may not open a console socket. The
- * guard is CommonJS outside the Next bundle and mirrors originIsOwn of
+ * The origin guard of the console WebSockets (frontend/ws-proxy.mts, wired in
+ * start.mts): a page of another origin may not open a console socket. The
+ * guard runs outside the Next bundle and mirrors originIsOwn of
  * lib/http/crossOrigin.ts: both run here against the same cases.
  */
 import { readFileSync } from 'node:fs'
@@ -15,12 +15,12 @@ import { originIsOwn, trustedOriginsFromEnv } from '@/lib/http/crossOrigin'
 const nodeRequire = createRequire(import.meta.url)
 const ROOT = path.resolve(__dirname, '..', '..', '..')
 
-// ws-proxy.js loads the frontend .env at require time: keep it out of the other test files.
+// ws-proxy.mts loads the frontend .env at require time: keep it out of the other test files.
 const ENV_BEFORE = { ...process.env }
 let proxy: any
 
 beforeAll(() => {
-  proxy = nodeRequire(path.join(ROOT, 'ws-proxy.js'))
+  proxy = nodeRequire(path.join(ROOT, 'ws-proxy.mts'))
 })
 
 afterAll(() => {
@@ -138,18 +138,18 @@ describe('refuseForeignWsOrigin', () => {
 })
 
 describe('wiring', () => {
-  it('start.js checks the origin before it hands a console upgrade to the WebSocket server', () => {
-    const startJs = readFileSync(path.join(ROOT, 'start.js'), 'utf8')
+  it('start.mts checks the origin before it hands a console upgrade to the WebSocket server', () => {
+    const startJs = readFileSync(path.join(ROOT, 'start.mts'), 'utf8')
     const guard = startJs.indexOf('if (refuseForeignWsOrigin(req, socket)) return')
     const upgrade = startJs.indexOf('wss.handleUpgrade(req, socket, head')
 
     expect(guard).toBeGreaterThan(-1)
     expect(upgrade).toBeGreaterThan(guard)
-    expect(startJs).toContain("const { refuseForeignWsOrigin } = require('./ws-proxy')")
+    expect(startJs).toContain("const { handleWsConnection, refuseForeignWsOrigin, WS_MAX_PAYLOAD_BYTES } = await import('./ws-proxy.mts')")
   })
 
   it('the standalone proxy checks it too, on the name alone', () => {
-    const wsProxy = readFileSync(path.join(ROOT, 'ws-proxy.js'), 'utf8')
+    const wsProxy = readFileSync(path.join(ROOT, 'ws-proxy.mts'), 'utf8')
 
     expect(wsProxy).toMatch(/verifyClient: \(info, done\) => done\(wsOriginAllowed\(info\.req\.headers, process\.env, \{ anyPort: true \}\), 403, 'Forbidden'\)/)
   })

@@ -1,8 +1,8 @@
 // src/lib/tls/bootstrap.ts
 //
 // Opening (and closing) the HTTPS listener. This runs inside the Next server
-// process, which is what lets it reach Prisma and decryptSecret — start.js is
-// CommonJS outside the bundle and has neither.
+// process, which is what lets it reach Prisma and decryptSecret — start.mts
+// runs outside the bundle and has neither.
 
 import { createHash } from 'node:crypto'
 import { networkInterfaces } from 'node:os'

@@ -1,8 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { createRequire } from 'module'
-
-const require = createRequire(import.meta.url)
-const { pgDsn, LOCK_ID } = require('./migrate-with-lock.js')
+import { LOCK_ID, pgDsn } from './migrate-with-lock.mts'
 
 describe('migrate-with-lock', () => {
   describe('pgDsn', () => {

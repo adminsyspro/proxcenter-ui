@@ -224,7 +224,7 @@ The Docker install above is the supported path. Building by hand suits hosts wit
 <details>
 <summary><b>Build steps</b></summary>
 
-You need Node.js 22.12 or later, PostgreSQL 16 or later with an empty database, and **4 GB of RAM for the build**. The running application needs far less, around 300 MB.
+You need Node.js 24.7 or later, PostgreSQL 16 or later with an empty database, and **4 GB of RAM for the build**. The running application needs far less, around 300 MB.
 
 ```bash
 VERSION=vX.Y.Z    # the release to install

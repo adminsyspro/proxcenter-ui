@@ -42,20 +42,20 @@ mkdir -p "$F/src/lib/db" "$F/scripts" "$F/.next"
 cp -a node_modules "$F/"
 cp -a .next/standalone/. "$F/"
 cp -a .next/static "$F/.next/static"
-cp -a public prisma prisma.config.ts start.js ws-proxy.js ws-k8s-exec.js ws-console-rights.js k8s-relay.js proxy-relay.js package.json "$F/"
-cp -a scripts/migrate-with-lock.js "$F/scripts/"
+cp -a public prisma prisma.config.ts start.js start.mts ws-proxy.mts ws-k8s-exec.mts ws-console-rights.mts k8s-relay.mts proxy-relay.mts package.json "$F/"
+cp -a scripts/migrate-with-lock.mts "$F/scripts/"
 cp -a src/lib/db/connectionConfig.ts "$F/src/lib/db/"
 rm -rf "$F/data" "$F/.next/cache"
 # A file the server entry points require but the list above forgets only
-# shows when the service starts: every relative require must be packaged.
+# shows when the service starts: every relative import must be packaged.
 missing=0
 while IFS=: read -r file mod; do
-  if [ ! -e "$F/$mod" ] && [ ! -e "$F/$mod.js" ]; then
-    echo "error: $file requires $mod, which is not packaged" >&2
+  if [ ! -e "$F/$mod" ]; then
+    echo "error: $file imports $mod, which is not packaged" >&2
     missing=1
   fi
-done < <(cd "$F" && grep -oE "require\('\./[^']+'\)" start.js ws-*.js \
-  | sed -E "s/^([^:]+):require\('\.\/([^']+)'\)$/\1:\2/")
+done < <(cd "$F" && grep -oE "(from |import\()'\./[^']+'" start.js ./*.mts \
+  | sed -E "s/^([^:]+):(from |import\()'\.\/([^']+)'$/\1:\3/")
 [ "$missing" = 0 ]
 
 N="$STAGE/node"

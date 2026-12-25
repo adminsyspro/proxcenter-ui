@@ -155,20 +155,22 @@ COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/prisma ./prisma
 COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/prisma.config.ts ./prisma.config.ts
 
 # Migration script with advisory lock (serializes Prisma migrate deploy across HA nodes).
-COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/scripts/migrate-with-lock.js ./scripts/migrate-with-lock.js
+COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/scripts/migrate-with-lock.mts ./scripts/migrate-with-lock.mts
 
 # DATABASE_URL to per-consumer TLS settings, shared by prisma.config.ts (Prisma
-# CLI) and migrate-with-lock.js (loaded through Node type stripping). The app
+# CLI) and migrate-with-lock.mts (loaded through Node type stripping). The app
 # bundle and seed.js carry their own compiled copy.
 COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/src/lib/db/connectionConfig.ts ./src/lib/db/connectionConfig.ts
 
-# Unified server entry point + WebSocket proxy.
+# Unified server entry point (start.js, which loads start.mts) + WebSocket
+# proxy: TypeScript that Node runs as it is.
 COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/start.js ./start.js
-COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/ws-proxy.js ./ws-proxy.js
-COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/ws-k8s-exec.js ./ws-k8s-exec.js
-COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/ws-console-rights.js ./ws-console-rights.js
-COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/k8s-relay.js ./k8s-relay.js
-COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/proxy-relay.js ./proxy-relay.js
+COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/start.mts ./start.mts
+COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/ws-proxy.mts ./ws-proxy.mts
+COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/ws-k8s-exec.mts ./ws-k8s-exec.mts
+COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/ws-console-rights.mts ./ws-console-rights.mts
+COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/k8s-relay.mts ./k8s-relay.mts
+COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/proxy-relay.mts ./proxy-relay.mts
 
 # Package metadata (used by the startup banner for the version label).
 COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/package.json ./package.json

@@ -69,7 +69,7 @@ function main() {
   console.log(`[ssh2-pqc] ${said[outcome]}`)
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (import.meta.main) {
   try {
     main()
   } catch (err) {

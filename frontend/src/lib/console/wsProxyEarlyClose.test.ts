@@ -1,5 +1,5 @@
 /**
- * ws-proxy (frontend/ws-proxy.js, roadmap#298): a browser that leaves while
+ * ws-proxy (frontend/ws-proxy.mts, roadmap#298): a browser that leaves while
  * its console session is fetched gets no upstream and no watched console; one
  * that stays gets its upstream as before. The upstream is a local server that
  * only counts the connections it receives (the shell dials wss://, so its TLS
@@ -13,7 +13,7 @@ import path from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 const nodeRequire = createRequire(import.meta.url)
-const proxy = nodeRequire(path.resolve(__dirname, '../../../ws-proxy.js'))
+const proxy = nodeRequire(path.resolve(__dirname, '../../../ws-proxy.mts'))
 
 class FakeClient extends EventEmitter {
   readyState = 1

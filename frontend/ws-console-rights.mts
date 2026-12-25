@@ -13,17 +13,18 @@
 // most one call in flight: the load is one request a minute, whatever the
 // number of consoles. A console whose rights go is closed within that minute.
 
-'use strict'
+/** What a log line says of anything thrown. */
+export const errorText = (err: unknown) => (err instanceof Error ? err.message : err)
 
 /** WebSocket close code of a console closed because its rights were withdrawn. */
-const ACCESS_REVOKED_CODE = 4012
-const CHECK_INTERVAL_MS = 60_000
+export const ACCESS_REVOKED_CODE = 4012
+export const CHECK_INTERVAL_MS = 60_000
 const CHECK_TIMEOUT_MS = 10_000
 /** The route refuses longer lists: they go over several calls. */
-const MAX_GRANTS_PER_CALL = 200
+export const MAX_GRANTS_PER_CALL = 200
 
 /** Close reasons (a WebSocket reason holds 123 bytes at most). */
-const REASONS = {
+export const REASONS: Record<string, string> = {
   account_disabled: 'Access withdrawn: your account was disabled',
   tenant_changed: 'Access withdrawn: your tenant changed or was disabled',
   session_ended: 'Access withdrawn: your ProxCenter session ended',
@@ -36,19 +37,37 @@ const REASONS = {
   connection_removed: 'Access withdrawn: the Proxmox connection is no longer available to you',
 }
 
-function revokedReason(cause) {
+export function revokedReason(cause: unknown): string {
   return typeof cause === 'string' && Object.hasOwn(REASONS, cause) ? REASONS[cause] : 'Access withdrawn'
 }
 
-/**
- * `check(grants)` resolves to the route's JSON answer, or null when there is
- * none to act on. `setTimer`/`clearTimer` are seams for the tests.
- * @param {{ check: (grants: any[]) => Promise<any>, log?: Pick<Console, 'log' | 'warn' | 'error'>, setTimer?: typeof setTimeout, clearTimer?: typeof clearTimeout, intervalMs?: number }} options
- */
-function createRightsWatcher({ check, log = console, setTimer = setTimeout, clearTimer = clearTimeout, intervalMs = CHECK_INTERVAL_MS } = /** @type {any} */ ({})) {
-  /** grant id -> { grant, closers: Set<(cause) => void> } */
-  const consoles = new Map()
-  let timer = null
+/** What the app hands ws-proxy with a console: goes back to it as is (ConsoleGrant of src/lib/console/rightsCheck.ts). */
+export interface ConsoleGrant {
+  id: string
+  userId?: string
+  target?: { kind?: string }
+}
+
+export type RevokeListener = (cause?: string) => void
+
+interface CheckAnswer {
+  results?: Record<string, { verdict?: string; cause?: string } | null>
+}
+
+export interface RightsWatcherOptions {
+  /** Resolves to the route's JSON answer, or null when there is none to act on. */
+  check: (grants: ConsoleGrant[]) => Promise<unknown>
+  log?: Pick<Console, 'log' | 'error'>
+  /** `setTimer`/`clearTimer` are seams for the tests. */
+  setTimer?: (fn: () => void, ms: number) => NodeJS.Timeout
+  clearTimer?: (timer: NodeJS.Timeout) => void
+  intervalMs?: number
+}
+
+export function createRightsWatcher({ check, log = console, setTimer = setTimeout, clearTimer = clearTimeout, intervalMs = CHECK_INTERVAL_MS }: RightsWatcherOptions) {
+  /** By grant id. */
+  const consoles = new Map<string, { grant: ConsoleGrant; closers: Set<RevokeListener> }>()
+  let timer: NodeJS.Timeout | null = null
   let inFlight = false
 
   function schedule() {
@@ -60,18 +79,19 @@ function createRightsWatcher({ check, log = console, setTimer = setTimeout, clea
     if (timer && typeof timer.unref === 'function') timer.unref()
   }
 
-  async function ask(grants) {
+  async function ask(grants: ConsoleGrant[]) {
     try {
       return await check(grants)
     } catch (err) {
-      log.error('[WS] console rights check unavailable, consoles kept open:', err && err.message)
+      log.error('[WS] console rights check unavailable, consoles kept open:', errorText(err))
       return null
     }
   }
 
-  function apply(answer) {
+  function apply(answer: unknown) {
     if (!answer || typeof answer !== 'object') return
-    const results = answer.results && typeof answer.results === 'object' ? answer.results : {}
+    const { results: given } = answer as CheckAnswer
+    const results = given && typeof given === 'object' ? given : {}
     for (const [id, result] of Object.entries(results)) {
       if (!result || result.verdict !== 'refused') continue
       const entry = consoles.get(id)
@@ -79,7 +99,7 @@ function createRightsWatcher({ check, log = console, setTimer = setTimeout, clea
       consoles.delete(id)
       log.log(`[WS] console closed, rights withdrawn (${result.cause || 'unknown cause'}): user ${entry.grant.userId}, ${entry.grant.target && entry.grant.target.kind}`)
       for (const close of entry.closers) {
-        try { close(result.cause) } catch (err) { log.error('[WS] console close failed:', err && err.message) }
+        try { close(result.cause) } catch (err) { log.error('[WS] console close failed:', errorText(err)) }
       }
     }
   }
@@ -102,7 +122,7 @@ function createRightsWatcher({ check, log = console, setTimer = setTimeout, clea
    * function to call when the connection ends by itself. A console without a
    * grant (an app older than ws-proxy during a rolling update) is not watched.
    */
-  function register(grant, close) {
+  function register(grant: ConsoleGrant | undefined, close: RevokeListener): () => void {
     if (!grant || typeof grant.id !== 'string' || !grant.id) return () => {}
     let entry = consoles.get(grant.id)
     if (!entry) {
@@ -132,8 +152,8 @@ function createRightsWatcher({ check, log = console, setTimer = setTimeout, clea
 }
 
 /** The check against the app: no answer, an error status or a bad body is null. */
-function httpCheck(url, headers, { fetchImpl = fetch, log = console } = {}) {
-  return async (grants) => {
+export function httpCheck(url: string, headers: Record<string, string>, { fetchImpl = fetch, log = console }: { fetchImpl?: typeof fetch; log?: Pick<Console, 'error'> } = {}) {
+  return async (grants: ConsoleGrant[]): Promise<unknown> => {
     const res = await fetchImpl(url, {
       method: 'POST',
       headers,
@@ -146,14 +166,4 @@ function httpCheck(url, headers, { fetchImpl = fetch, log = console } = {}) {
     }
     return res.json().catch(() => null)
   }
-}
-
-module.exports = {
-  ACCESS_REVOKED_CODE,
-  CHECK_INTERVAL_MS,
-  MAX_GRANTS_PER_CALL,
-  REASONS,
-  revokedReason,
-  createRightsWatcher,
-  httpCheck,
 }

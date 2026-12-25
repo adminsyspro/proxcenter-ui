@@ -3,17 +3,29 @@
  * WebSocket Proxy pour noVNC/xterm.js -> Proxmox VNC/Terminal
  *
  * Can be used in two modes:
- *   1. Imported as module: require('./ws-proxy').handleWsConnection
- *   2. Standalone: node ws-proxy.js (for debugging)
+ *   1. Imported as module: handleWsConnection of ./ws-proxy.mts
+ *   2. Standalone: node ws-proxy.mts (for debugging)
  *
  * Routes:
  *   /ws/console/{sessionId} - Console VM/CT via session stockée
  *   /ws/shell/{sessionId}   - Shell node via session stockée
- *   /ws/k8s-exec/{sessionId} - Terminal in a Kubernetes pod's container (ws-k8s-exec.js)
+ *   /ws/k8s-exec/{sessionId} - Terminal in a Kubernetes pod's container (ws-k8s-exec.mts)
  */
 
-const { handleK8sExec } = require('./ws-k8s-exec')
-const { ACCESS_REVOKED_CODE, createRightsWatcher, httpCheck, revokedReason } = require('./ws-console-rights')
+import http from 'node:http'
+import { createRequire } from 'node:module'
+import net from 'node:net'
+import type { Duplex } from 'node:stream'
+import tls from 'node:tls'
+
+import { WebSocket, WebSocketServer, type RawData } from 'ws'
+
+import { ACCESS_REVOKED_CODE, createRightsWatcher, errorText, httpCheck, revokedReason, type ConsoleGrant } from './ws-console-rights.mts'
+import { handleK8sExec, type ExecConnection } from './ws-k8s-exec.mts'
+
+declare global {
+  var __pxcInternalSecret: string | undefined
+}
 
 // Load .env files before reading APP_SECRET / PORT / etc. ws-proxy
 // runs under `node`, which (unlike `next dev`) does not auto-load .env,
@@ -21,16 +33,12 @@ const { ACCESS_REVOKED_CODE, createRightsWatcher, httpCheck, revokedReason } = r
 // @next/env is bundled with Next and silently no-ops in containers where
 // no .env file is present (the secret is provided via the container env).
 try {
-  const path = require('node:path')
-  require('@next/env').loadEnvConfig(path.join(__dirname))
+  const nextEnv = createRequire(import.meta.url)('@next/env') as typeof import('@next/env')
+  nextEnv.loadEnvConfig(import.meta.dirname)
 } catch {
   // @next/env unavailable (standalone runtime build) — fall back to
   // whatever the container injected via env.
 }
-
-const { WebSocket } = require('ws')
-const net = require('node:net')
-const tls = require('node:tls')
 
 /**
  * TLS options toward a PVE node for a console or shell session, the same rules
@@ -41,11 +49,11 @@ const tls = require('node:tls')
  *   tls.kind === 'cluster_ca'   the cluster authority only, name checked unless checkName is false
  *   tls.kind === 'certificate'  this exact certificate, by SHA-256
  */
-function normalizeFingerprint(fp) {
+function normalizeFingerprint(fp: string | undefined): string {
   const hex = String(fp || '').replace(/[^0-9a-f]/gi, '').toUpperCase()
   return (hex.match(/.{2}/g) || []).join(':')
 }
-function tlsOptionsForSession(session) {
+export function tlsOptionsForSession(session: Pick<SessionBase, 'insecure' | 'tls'>): tls.ConnectionOptions {
   if (session.insecure !== false) return { rejectUnauthorized: false }
   const t = session.tls
   if (!t || !t.pem) return { rejectUnauthorized: true }
@@ -71,19 +79,48 @@ const APP_PORT = process.env.PORT || 3000
 const INTERNAL_API_URL = `http://localhost:${APP_PORT}`
 
 // Shared secret used to authenticate ws-proxy against the Next.js
-// /api/internal/* routes: drawn by start.js at each start (same process).
+// /api/internal/* routes: drawn by start.mts at each start (same process).
 // APP_SECRET stands in only when ws-proxy runs on its own in development
 // (lib/internal-auth.ts accepts it only outside production).
 const INTERNAL_SECRET = globalThis.__pxcInternalSecret || process.env.APP_SECRET || ''
-/**
- * What the app's consume routes answer. `grant` goes back to the app as is.
- * @typedef {{ insecure?: boolean, tls?: any, grant?: any }} SessionBase
- * @typedef {SessionBase & { host: string, pvePort: number, port: number, ticket: string, node: string, user?: string, apiToken?: string }} ShellSession
- * @typedef {SessionBase & { proxyticket: string, proxyHost: string, proxyPort: number, tlsPort: number, ca?: string, hostSubject?: string }} SpiceSession
- * @typedef {SessionBase & { baseUrl: string, port: number, ticket: string, node: string, type: string, vmid: number | string, apiToken?: string }} ConsoleSession
- */
 
-const INTERNAL_HEADERS = {
+/** What the app's consume routes answer. `grant` goes back to the app as is. */
+interface SessionBase {
+  insecure?: boolean
+  tls?: { kind?: string; pem?: string; checkName?: boolean; fingerprint?: string }
+  grant?: ConsoleGrant
+}
+
+interface ShellSession extends SessionBase {
+  host: string
+  pvePort: number
+  port: number
+  ticket: string
+  node: string
+  user?: string
+  apiToken?: string
+}
+
+interface SpiceSession extends SessionBase {
+  proxyticket: string
+  proxyHost: string
+  proxyPort: number
+  tlsPort: number
+  ca?: string
+  hostSubject?: string
+}
+
+interface ConsoleSession extends SessionBase {
+  baseUrl: string
+  port: number
+  ticket: string
+  node: string
+  type: string
+  vmid: number | string
+  apiToken?: string
+}
+
+const INTERNAL_HEADERS: Record<string, string> = {
   'Content-Type': 'application/json',
   'X-Internal-Caller': 'proxcenter-ws-proxy',
   ...(INTERNAL_SECRET ? { 'X-Internal-Secret': INTERNAL_SECRET } : {}),
@@ -92,7 +129,7 @@ const INTERNAL_HEADERS = {
 // The rights behind every open console are read again at a bounded interval
 // and a console whose rights were withdrawn is closed (roadmap#298). One
 // watcher for the process: one call per interval, whatever the number of
-// consoles. See ws-console-rights.js.
+// consoles. See ws-console-rights.mts.
 const rightsWatcher = createRightsWatcher({
   check: httpCheck(`${INTERNAL_API_URL}/api/internal/console-sessions/check`, INTERNAL_HEADERS),
 })
@@ -107,7 +144,7 @@ const rightsWatcher = createRightsWatcher({
  * most VD_AGENT_MAX_DATA_SIZE (2 KiB) even for file transfers. Before this cap
  * an unauthenticated client could push a 60 MiB frame through the upgrade.
  */
-const WS_MAX_PAYLOAD_BYTES = 1024 * 1024
+export const WS_MAX_PAYLOAD_BYTES = 1024 * 1024
 
 /**
  * Bytes a SPICE client may send before the upstream tunnel is ready. Those
@@ -116,18 +153,18 @@ const WS_MAX_PAYLOAD_BYTES = 1024 * 1024
  * dozen bytes) and then waits, so a client that keeps pushing is not a
  * console, and the queue is closed instead of growing with it.
  */
-const SPICE_PREAUTH_BUFFER_MAX_BYTES = 64 * 1024
+export const SPICE_PREAUTH_BUFFER_MAX_BYTES = 64 * 1024
 
 // ── Where a console WebSocket comes from ──────────────────────────────────
 // A browser names the page that opens a WebSocket in Origin, and sends the
 // session cookie along whatever that page is: only ProxCenter's own pages may
 // open a console socket. Same rule as the writes to /api (src/proxy.ts); this
-// file is CommonJS outside the Next bundle, so the comparison below mirrors
+// file runs outside the Next bundle, so the comparison below mirrors
 // originIsOwn of src/lib/http/crossOrigin.ts by hand, and
 // src/lib/console/wsOriginGuard.test.ts runs both against the same cases.
 
 /** scheme://host[:port] of an http(s) URL, or null. */
-function httpOrigin(value) {
+function httpOrigin(value: string | undefined): string | null {
   if (!value) return null
   try {
     const url = new URL(String(value).trim())
@@ -139,8 +176,11 @@ function httpOrigin(value) {
 }
 
 /** The origins that are ProxCenter's own whatever Host says: its public URL (NEXTAUTH_URL, APP_URL). */
-function trustedOrigins(env) {
-  const out = new Set()
+/** The settings that name ProxCenter's own origins. */
+type OriginEnv = { NEXTAUTH_URL?: string; APP_URL?: string }
+
+function trustedOrigins(env: OriginEnv): Set<string> {
+  const out = new Set<string>()
 
   for (const value of [env.NEXTAUTH_URL, env.APP_URL]) {
     const origin = httpOrigin(value)
@@ -152,7 +192,7 @@ function trustedOrigins(env) {
 }
 
 /** Whether an origin is the host of a Host header; a Host without a port matches on the name alone. */
-function originMatchesHost(origin, hostHeader, anyPort) {
+function originMatchesHost(origin: URL, hostHeader: string, anyPort: boolean): boolean {
   const m = /^(\[[0-9a-f:.]+\]|[^\s:/[\]@]+)(?::(\d{1,5}))?$/i.exec(String(hostHeader).trim())
 
   if (!m || m[1].toLowerCase() !== origin.hostname.toLowerCase()) return false
@@ -173,7 +213,7 @@ function originMatchesHost(origin, hostHeader, anyPort) {
  * `anyPort` compares the name alone and leaves Sec-Fetch-Site aside: the
  * standalone proxy listens on a port of its own, another origin by design.
  */
-function wsOriginAllowed(headers, env = process.env, { anyPort = false } = {}) {
+export function wsOriginAllowed(headers: http.IncomingHttpHeaders, env: OriginEnv = process.env, { anyPort = false } = {}): boolean {
   const raw = headers.origin
 
   if (raw === undefined || raw === '') return true
@@ -191,7 +231,7 @@ function wsOriginAllowed(headers, env = process.env, { anyPort = false } = {}) {
 }
 
 /** Answers 403 and closes the socket of an upgrade asked by a page of another origin. True when it refused. */
-function refuseForeignWsOrigin(req, socket, env = process.env) {
+export function refuseForeignWsOrigin(req: http.IncomingMessage, socket: Duplex, env: OriginEnv = process.env): boolean {
   if (wsOriginAllowed(req.headers, env)) return false
   // The route without its last segment (the session id), one bounded line whatever was sent.
   const route = `${String(req.url || '').split('?')[0].split('/').slice(0, -1).join('/').slice(0, 200)}/…`
@@ -214,9 +254,9 @@ const SENSITIVE_SESSION_KEYS = new Set([
  * '***', other values kept so the shape of a bad answer stays diagnosable.
  * Non-object inputs are described, not printed.
  */
-function redactSession(session) {
+export function redactSession(session: unknown): unknown {
   if (session === null || typeof session !== 'object') return `<${session === null ? 'null' : typeof session}>`
-  const out = Array.isArray(session) ? [] : {}
+  const out: Record<string, unknown> = Array.isArray(session) ? ([] as unknown as Record<string, unknown>) : {}
   for (const [key, value] of Object.entries(session)) {
     if (SENSITIVE_SESSION_KEYS.has(key.toLowerCase())) {
       out[key] = value === null || value === undefined ? value : '***'
@@ -230,10 +270,10 @@ function redactSession(session) {
 }
 
 /** Byte length of a ws 'message' payload, whatever binaryType produced. */
-function frameByteLength(data) {
+export function frameByteLength(data: RawData | string): number {
   if (Buffer.isBuffer(data)) return data.length
   if (data instanceof ArrayBuffer) return data.byteLength
-  if (Array.isArray(data)) return data.reduce((n, chunk) => n + frameByteLength(chunk), 0)
+  if (Array.isArray(data)) return data.reduce((n: number, chunk) => n + frameByteLength(chunk), 0)
   return Buffer.byteLength(String(data))
 }
 
@@ -242,11 +282,11 @@ function frameByteLength(data) {
  * drops everything, once a frame would take the queue past `maxBytes`; the
  * caller then closes the connection.
  */
-function createBoundedQueue(maxBytes) {
-  const frames = []
+export function createBoundedQueue(maxBytes: number) {
+  const frames: Buffer[] = []
   let bytes = 0
   return {
-    push(data) {
+    push(data: Buffer): boolean {
       bytes += frameByteLength(data)
       if (bytes > maxBytes) {
         frames.length = 0
@@ -255,7 +295,7 @@ function createBoundedQueue(maxBytes) {
       frames.push(data)
       return true
     },
-    drain(write) {
+    drain(write: (frame: Buffer) => void) {
       for (const frame of frames) write(frame)
       frames.length = 0
       bytes = 0
@@ -267,15 +307,15 @@ function createBoundedQueue(maxBytes) {
 
 /**
  * Handle an incoming WebSocket connection.
- * Called by the unified server (start.js) or standalone wss.
+ * Called by the unified server (start.mts) or standalone wss.
  */
-async function handleWsConnection(clientWs, req) {
+export async function handleWsConnection(clientWs: WebSocket, req: Pick<http.IncomingMessage, 'url' | 'headers'>): Promise<void> {
   // ws emits 'error' on the client socket when a frame exceeds maxPayload (or
   // the peer misbehaves), and an EventEmitter with no 'error' listener turns
   // that into an uncaught exception. The route handlers below only attach
   // theirs after the session lookup has resolved, so this one covers the gap.
   clientWs.on('error', (err) => {
-    console.error('[WS] Client socket error:', err && err.message ? err.message : err)
+    console.error('[WS] Client socket error:', errorText(err))
   })
 
   // The browser may leave while its session is fetched below (a tab closed,
@@ -285,7 +325,7 @@ async function handleWsConnection(clientWs, req) {
   let clientGone = clientWs.readyState !== WebSocket.OPEN
   clientWs.once('close', () => { clientGone = true })
 
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`)
+  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`)
 
   // Normalize path: strip /api/internal prefix if present (for direct access without nginx)
   let pathname = url.pathname
@@ -306,7 +346,7 @@ async function handleWsConnection(clientWs, req) {
 
     console.log(`[WS] Shell session: ${sessionId}`)
 
-    let session
+    let session: ShellSession
     try {
       const sessionRes = await fetch(`${INTERNAL_API_URL}/api/internal/shell/consume`, {
         method: 'POST',
@@ -319,9 +359,9 @@ async function handleWsConnection(clientWs, req) {
         clientWs.close(4001, 'Session not found or expired')
         return
       }
-      session = /** @type {ShellSession} */ (await sessionRes.json())
+      session = (await sessionRes.json()) as ShellSession
     } catch (err) {
-      console.error('[WS] Shell consume error:', err.message)
+      console.error('[WS] Shell consume error:', errorText(err))
       clientWs.close(4004, 'Internal error')
       return
     }
@@ -351,7 +391,7 @@ async function handleWsConnection(clientWs, req) {
 
       console.log(`[WS] Connecting to Proxmox: ${pveWsUrl.replace(/vncticket=[^&]+/, 'vncticket=***')}`)
 
-      const wsHeaders = {
+      const wsHeaders: Record<string, string> = {
         'Origin': `https://${host}:${pvePort}`
       }
       if (apiToken) {
@@ -461,18 +501,19 @@ async function handleWsConnection(clientWs, req) {
     // and the console hanging forever. So wire up the client listeners and the
     // pre-upstream buffer BEFORE any await. Frames that arrive before the
     // upstream TLS tunnel is ready are queued and flushed once it connects.
-    let upstream = null
+    let upstream: tls.TLSSocket | null = null
     let upstreamReady = false
-    let tcp = null
+    let tcp: net.Socket | null = null
     const clientBuf = createBoundedQueue(SPICE_PREAUTH_BUFFER_MAX_BYTES)
 
-    const closeAll = (code, reason) => {
+    const closeAll = (code: number, reason: string) => {
       try { if (clientWs.readyState === WebSocket.OPEN) clientWs.close(code || 1000, reason || '') } catch {}
       try { upstream && upstream.destroy() } catch {}
       try { tcp && tcp.destroy() } catch {}
     }
 
-    clientWs.on('message', (data) => {
+    // A Buffer: the socket keeps ws's default binaryType.
+    clientWs.on('message', (data: Buffer) => {
       if (upstreamReady && upstream && upstream.writable) {
         upstream.write(data)
       } else if (!clientBuf.push(data)) {
@@ -486,7 +527,7 @@ async function handleWsConnection(clientWs, req) {
     clientWs.on('close', () => closeAll(1000, ''))
     clientWs.on('error', () => closeAll(1011, 'client error'))
 
-    let session
+    let session: SpiceSession
     try {
       const r = await fetch(`${INTERNAL_API_URL}/api/internal/spice/consume`, {
         method: 'POST',
@@ -499,9 +540,9 @@ async function handleWsConnection(clientWs, req) {
         clientWs.close(4001, 'Session not found or expired')
         return
       }
-      session = /** @type {SpiceSession} */ (await r.json())
+      session = (await r.json()) as SpiceSession
     } catch (err) {
-      console.error('[WS] SPICE consume error:', err.message)
+      console.error('[WS] SPICE consume error:', errorText(err))
       clientWs.close(4004, 'Internal error')
       return
     }
@@ -523,21 +564,22 @@ async function handleWsConnection(clientWs, req) {
     clientWs.on('close', unwatchSpice)
 
     // 1) Plain TCP to the spiceproxy daemon, then HTTP CONNECT.
-    tcp = net.connect({ host: proxyHost, port: proxyPort })
+    const socket = net.connect({ host: proxyHost, port: proxyPort })
+    tcp = socket
     let connectAcked = false
     let connectBuf = ''
 
-    tcp.on('connect', () => {
+    socket.on('connect', () => {
       // Proxmox's spiceproxy reads the connect string from the HOST HEADER
       // (verify_spice_connect_url($request->header('Host'))), NOT the CONNECT
       // request line. So the Host header MUST carry the proxyticket:tlsPort,
       // not the proxy host:3128 — otherwise it 401s "invalid ticket". A valid
       // ticket on any cluster node re-proxies to the VM's owning node.
       const target = `${proxyticket}:${tlsPort}`
-      tcp.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`)
+      socket.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`)
     })
 
-    tcp.on('data', (chunk) => {
+    socket.on('data', (chunk) => {
       if (connectAcked) return // shouldn't happen; tls owns the socket after upgrade
       connectBuf += chunk.toString('binary')
       const headerEnd = connectBuf.indexOf('\r\n\r\n')
@@ -559,7 +601,7 @@ async function handleWsConnection(clientWs, req) {
       // mirroring the VNC/shell relay; the flag is computed (not a literal
       // false) so it tracks the connection setting rather than hard-coding it.
       const verifyTls = insecure !== true
-      const tlsOpts = { socket: tcp, servername: undefined, rejectUnauthorized: verifyTls }
+      const tlsOpts: tls.ConnectionOptions = { socket, servername: undefined, rejectUnauthorized: verifyTls }
       if (verifyTls) {
         if (!ca || !hostSubject) {
           console.error('[WS] SPICE TLS params missing; refusing to connect')
@@ -580,27 +622,28 @@ async function handleWsConnection(clientWs, req) {
         }
       }
 
-      upstream = tls.connect(tlsOpts, () => {
+      const secured = tls.connect(tlsOpts, () => {
         upstreamReady = true
         // Flush browser SPICE-link bytes buffered during the CONNECT + TLS
         // handshake; spice-html5 sends its link message the instant the WS
         // opens, so dropping these would stall the link and fail the console.
         console.log(`[WS] SPICE upstream TLS established for ${sessionId}, flushing ${clientBuf.length} queued frame(s)`)
-        clientBuf.drain((m) => { try { upstream.write(m) } catch {} })
+        clientBuf.drain((m) => { try { secured.write(m) } catch {} })
       })
-      if (leftover.length) upstream.write(leftover)
+      upstream = secured
+      if (leftover.length) secured.write(leftover)
 
-      upstream.on('data', (d) => {
+      secured.on('data', (d) => {
         if (clientWs.readyState === WebSocket.OPEN) clientWs.send(d, { binary: true })
       })
-      upstream.on('close', () => closeAll(1000, ''))
-      upstream.on('error', (e) => {
+      secured.on('close', () => closeAll(1000, ''))
+      secured.on('error', (e) => {
         console.error('[WS] SPICE upstream error:', e.message)
         closeAll(4003, 'Upstream error')
       })
     })
 
-    tcp.on('error', (e) => {
+    socket.on('error', (e) => {
       console.error('[WS] SPICE 3128 error:', e.message)
       closeAll(4003, '3128 unreachable')
     })
@@ -629,7 +672,7 @@ async function handleWsConnection(clientWs, req) {
         return
       }
 
-      const session = /** @type {ConsoleSession} */ (await sessionRes.json())
+      const session = (await sessionRes.json()) as ConsoleSession
       const { baseUrl, port, ticket, node, apiToken } = session
 
       if (!baseUrl || !port || !ticket) {
@@ -655,7 +698,7 @@ async function handleWsConnection(clientWs, req) {
       console.log(`[WS] Connecting to Proxmox: ${pveWsUrl.replace(/vncticket=[^&]+/, 'vncticket=***')} (tls_verify: ${rejectUnauthorized})`)
 
       // Headers d'authentification pour Proxmox
-      const wsHeaders = {
+      const wsHeaders: Record<string, string> = {
         'Origin': baseUrl
       }
 
@@ -739,7 +782,7 @@ async function handleWsConnection(clientWs, req) {
           headers: INTERNAL_HEADERS,
           body: JSON.stringify({ sessionId }),
         })
-        return res.ok ? res.json() : null
+        return res.ok ? ((await res.json()) as ExecConnection) : null
       },
       report: (auditKey, stats) => fetch(`${INTERNAL_API_URL}/api/internal/k8s-exec/closed`, {
         method: 'POST',
@@ -756,24 +799,8 @@ async function handleWsConnection(clientWs, req) {
   clientWs.close(4000, 'Invalid path')
 }
 
-// Export for use by start.js; the guards are exported for their unit tests.
-module.exports = {
-  handleWsConnection,
-  WS_MAX_PAYLOAD_BYTES,
-  SPICE_PREAUTH_BUFFER_MAX_BYTES,
-  redactSession,
-  frameByteLength,
-  createBoundedQueue,
-  wsOriginAllowed,
-  refuseForeignWsOrigin,
-  tlsOptionsForSession,
-}
-
-// Standalone mode (for debugging): node ws-proxy.js
-if (require.main === module) {
-  const http = require('http')
-  const { WebSocketServer } = require('ws')
-
+// Standalone mode (for debugging): node ws-proxy.mts
+if (import.meta.main) {
   const PORT = process.env.WS_PORT || 3001
 
   const server = http.createServer((req, res) => {

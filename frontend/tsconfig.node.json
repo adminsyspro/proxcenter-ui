@@ -15,8 +15,7 @@
     "skipLibCheck": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "erasableSyntaxOnly": true,
-    "verbatimModuleSyntax": true
+    "erasableSyntaxOnly": true
   },
   "include": [
     "*.mts",
@@ -27,6 +26,8 @@
     "**/*.test.mts"
   ],
   "files": [
-    "scripts/secure-notes-recover.mjs"
+    "start.js",
+    "scripts/secure-notes-recover.mjs",
+    "src/types/tls.d.ts"
   ]
 }

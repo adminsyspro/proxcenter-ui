@@ -1,8 +1,8 @@
 /**
- * The pod terminal relay of the console WebSocket proxy (frontend/ws-k8s-exec.js):
+ * The pod terminal relay of the console WebSocket proxy (frontend/ws-k8s-exec.mts):
  * termproxy framing to the Kubernetes exec channels and back, per-user and
- * total limits, idle and maximum duration, and the end report. Plain CommonJS,
- * required natively; the sockets are fakes.
+ * total limits, idle and maximum duration, and the end report. Loaded by
+ * Node itself, as start.mts does; the sockets are fakes.
  */
 import { EventEmitter } from 'node:events'
 import { createRequire } from 'node:module'
@@ -10,7 +10,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const nodeRequire = createRequire(import.meta.url)
-const relay = nodeRequire(path.resolve(__dirname, '../../../ws-k8s-exec.js'))
+const relay = nodeRequire(path.resolve(__dirname, '../../../ws-k8s-exec.mts'))
 
 class FakeSocket extends EventEmitter {
   readyState = 1
@@ -37,7 +37,7 @@ async function open(c: any = conn()) {
   return { client, upstream, report, connect }
 }
 
-beforeEach(() => relay._active.clear())
+beforeEach(() => relay.active.clear())
 afterEach(() => vi.useRealTimers())
 
 describe('translateInput', () => {
@@ -93,7 +93,7 @@ describe('handleK8sExec', () => {
     expect(report).toHaveBeenCalledTimes(1)
     expect(report.mock.calls[0][0]).toBe('audit-u1')
     expect(report.mock.calls[0][1]).toMatchObject({ reason: 'cluster', bytesIn: 3, bytesOut: 8 })
-    expect(relay._active.size).toBe(0)
+    expect(relay.active.size).toBe(0)
   })
   it('shows a failed status in the terminal before closing', async () => {
     const { client, upstream } = await open()
@@ -131,7 +131,7 @@ describe('handleK8sExec', () => {
     expect(sixth.connect).not.toHaveBeenCalled()
     await new Promise(r => setImmediate(r))
     expect(sixth.report.mock.calls[0][1]).toMatchObject({ reason: 'refused' })
-    relay._active.clear()
+    relay.active.clear()
     for (let i = 0; i < relay.MAX_TOTAL; i++) await open(conn(`user${i}`))
     const over = await open(conn('another'))
     expect(over.client.closed).toEqual({ code: 4008, reason: 'Too many terminal sessions' })
@@ -146,7 +146,7 @@ describe('handleK8sExec', () => {
     })
     expect(connect).not.toHaveBeenCalled()
     expect(report.mock.calls[0][1]).toMatchObject({ reason: 'client', durationMs: 0 })
-    expect(relay._active.size).toBe(0)
+    expect(relay.active.size).toBe(0)
     const gone = new FakeSocket()
     gone.readyState = 3
     await relay.handleK8sExec(gone, 'sess', { consume: async () => conn(), report, connect, log: { error: () => {} } })
@@ -169,7 +169,7 @@ describe('handleK8sExec', () => {
     expect(s.client.closed).toBeNull()
     vi.advanceTimersByTime(relay.IDLE_MS)
     expect(s.client.closed).toEqual({ code: 4010, reason: 'Closed after 30 minutes without activity' })
-    relay._active.clear()
+    relay.active.clear()
     s = await open()
     for (let t = 0; t < relay.MAX_DURATION_MS; t += 20 * 60 * 1000) {
       s.upstream.emit('message', Buffer.from([1, 0x41]))

@@ -26,5 +26,5 @@ for var in NEXTAUTH_SECRET APP_SECRET; do
   esac
 done
 
-/usr/lib/proxcenter/node/bin/node scripts/migrate-with-lock.js
+/usr/lib/proxcenter/node/bin/node scripts/migrate-with-lock.mts
 /usr/lib/proxcenter/node/bin/node prisma/seed.js

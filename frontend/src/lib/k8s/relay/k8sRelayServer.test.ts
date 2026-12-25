@@ -1,7 +1,7 @@
 /**
- * The kubectl relay of start.js (frontend/k8s-relay.js), over real sockets:
+ * The kubectl relay of start.js (frontend/k8s-relay.mts), over real sockets:
  * a fake orchestrator records what reaches it, the app's verdict is a stub.
- * Plain CommonJS, required natively.
+ * Loaded by Node itself, as start.mts does.
  */
 import http from 'node:http'
 import net from 'node:net'
@@ -11,7 +11,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const nodeRequire = createRequire(import.meta.url)
-const relayModule = nodeRequire(path.resolve(__dirname, '../../../../k8s-relay.js'))
+const relayModule = nodeRequire(path.resolve(__dirname, '../../../../k8s-relay.mts'))
 
 type Seen = { method: string; url: string; raw: string[]; body: string }
 
@@ -103,7 +103,7 @@ const values = (raw: string[], name: string) => {
 
 const TOKEN = `pxck_${'a'.repeat(43)}`
 
-describe('k8s-relay.js: plain calls', () => {
+describe('k8s-relay.mts: plain calls', () => {
   it('asks the app about the token, then forwards with the identity and the API key, the client credential stripped', async () => {
     const r = await call('/k8s-relay/c1/api/v1/pods?limit=5', {
       Authorization: `Bearer ${TOKEN}`, 'Impersonate-User': 'system:admin', 'Impersonate-Group': 'system:masters',
@@ -202,7 +202,7 @@ describe('k8s-relay.js: plain calls', () => {
   })
 })
 
-describe('k8s-relay.js: upgrades', () => {
+describe('k8s-relay.mts: upgrades', () => {
   function upgrade(extra: string, pod = 'p', after = '') {
     return new Promise<{ head: string; sock: net.Socket }>((resolve, reject) => {
       const sock = net.connect(frontPort, '127.0.0.1', () => {
@@ -261,7 +261,7 @@ describe('k8s-relay.js: upgrades', () => {
   })
 })
 
-describe('k8s-relay.js: helpers', () => {
+describe('k8s-relay.mts: helpers', () => {
   it('takes the client address from the socket, or from a proxy on the same host (X-Real-IP, else the last X-Forwarded-For)', () => {
     const req = (remote: string, headers: Record<string, string> = {}) => ({ socket: { remoteAddress: remote }, headers })
     expect(relayModule.clientIp(req('10.0.0.5', { 'x-real-ip': '1.2.3.4' }))).toBe('10.0.0.5')
@@ -272,7 +272,7 @@ describe('k8s-relay.js: helpers', () => {
   })
 
   it('behind the HAProxy of an HA node, takes the address HAProxy announced, whatever the client claims', async () => {
-    const proxyRelay = nodeRequire(path.resolve(__dirname, '../../../../proxy-relay.js'))
+    const proxyRelay = nodeRequire(path.resolve(__dirname, '../../../../proxy-relay.mts'))
     const seenIps: string[] = []
     const policy: { proxies: number | undefined } = { proxies: 1 }
     const relay = relayModule.createK8sRelay({

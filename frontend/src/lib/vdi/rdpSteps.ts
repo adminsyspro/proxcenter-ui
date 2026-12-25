@@ -23,9 +23,12 @@
  * - `stop`: waits for the VM to be stopped, then the desktop is `ready`.
  *
  * In a pool that stops offering RDP meanwhile, a desktop is given back `ready`,
- * never in error: at once while it waits for its boot; else shut down first, once
+ * in error only if its VM is gone: at once while it waits for its boot; else shut down first, once
  * Windows is up and no configuration can be running in it. One that is prepared
  * already just ends its steps.
+ *
+ * Whatever the pool offers, a desktop only becomes `ready` when this pass's
+ * inventory shows its own VM (see `free`): users are let in by VMID.
  *
  * The step is in the database, so another process goes on from there. A
  * failure stops the VM first and marks the desktop in error after, so that a
@@ -66,6 +69,8 @@ const QUESTION_LIMIT_MS = 8 * 60_000
 const LISTENER_PASSES = 2
 /** After this, a `configureRdp` nobody heard of again has ended, and Windows restarted. */
 const QUIET_MS = 3 * 60_000
+/** Proxmox forces a VM off this long after a shutdown it took, even one whose answer was lost. */
+const SHUTDOWN_LIMIT_MS = 120_000
 /**
  * Windows restarts 5 s after `configureRdp` answered. Until then, and while it
  * goes down, a desktop whose name was right already gives a perfect identity;
@@ -101,7 +106,7 @@ const EARLIER_RUN = /^lock: busy\b/
 export interface PrepMemory {
   /** The step this is about, and since when. */
   key: string
-  /** Since when the passes of this process have it without a gap, and when the last one did. */
+  /** Since when the passes of this process have it without a gap (past MAX_GAPS, gaps do not count), and when the last one did. */
   since: number
   seenAt: number
   /** Questions that ended since the last gap between two passes, and how many gaps were forgiven. */
@@ -115,6 +120,10 @@ export interface PrepMemory {
   before?: string
   /** When `configureRdp` last started. */
   configuredAt?: number
+  /** When the last request to shut down ended, whatever its answer. */
+  shutdownAt?: number
+  /** Over the limit in a pool that stopped offering RDP: nothing more is tried, it is given back. The code says what did not end. */
+  leaving?: string
   /** Passes left to the listener to come up. */
   patience?: number
   /** The question under way, or whose answer came after its pass had gone on. */
@@ -225,6 +234,33 @@ async function advance(d: VdiDesktop, data: Prisma.VdiDesktopUncheckedUpdateMany
   return count === 1
 }
 
+/**
+ * Makes `d` ready, its steps over, only if this pass's inventory shows its own
+ * VM: a user would be shown whatever is under the VMID. What the inventory does
+ * not show is asked to Proxmox itself, since the cache may predate the clone.
+ * No VM of ours there either: the desktop is `vm_missing`, and comes back with its
+ * VM. Otherwise it stays in its step, for the next pass to see. Returns
+ * whether it was freed.
+ */
+async function free(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests | null): Promise<boolean> {
+  // A failed /cluster/resources reads as no guest at all.
+  if (!guests?.size) return false
+  if (isOurs(d, guests)) return advance(d, freed)
+  if (pass.silent.has(pool.connectionId)) return false
+  let vm: VdiDesktop | null
+  try {
+    vm = await located(pass, pool, d, guests)
+  } catch (e) {
+    pass.silent.add(pool.connectionId)
+    console.error(`[vdi-reconciler] desktop ${d.id} (VMID ${d.vmid}) not given back, its VM cannot be looked up:`, message(e))
+    return false
+  }
+  if (!vm && await advance(d, { state: "error", error: VM_MISSING, prepStep: null, prepStepAt: null })) {
+    console.warn(`[vdi-reconciler] desktop ${d.id} not given back: VMID ${d.vmid} is gone, or belongs to another VM`)
+  }
+  return false
+}
+
 function memoryOf(pass: Pass, d: VdiDesktop): PrepMemory {
   const key = `${d.prepStep} ${d.prepStepAt?.getTime()}`
   const known = pass.memory.prep.get(d.id)
@@ -240,11 +276,8 @@ function memoryOf(pass: Pass, d: VdiDesktop): PrepMemory {
 function noteSeen(pass: Pass, d: VdiDesktop) {
   const mem = memoryOf(pass, d)
   const now = pass.deps.now().getTime()
-  if (now - mem.seenAt > LOOK_GAP_MS) {
-    // Another process may have had it meanwhile.
-    mem.since = now
-    if (mem.gaps < MAX_GAPS) Object.assign(mem, { looks: 0, gaps: mem.gaps + 1 })
-  }
+  // Another process may have had it meanwhile.
+  if (now - mem.seenAt > LOOK_GAP_MS && mem.gaps < MAX_GAPS) Object.assign(mem, { since: now, looks: 0, gaps: mem.gaps + 1 })
   mem.seenAt = now
 }
 
@@ -390,11 +423,11 @@ async function sendBack(pass: Pass, pool: PoolRow, guests: Guests) {
 }
 
 /** The desktops that wait for a boot in a pool that stopped offering RDP: nothing to prepare. */
-async function freeBoots(pool: PoolRow) {
+async function freeBoots(pass: Pass, pool: PoolRow, guests: Guests | null) {
   if (offersRdp(pool)) return
   for (const d of steps(pool)) {
     // If RDP comes back, sendBack takes it again.
-    if (d.prepStep === "boot") await advance(d, freed)
+    if (d.prepStep === "boot") await free(pass, pool, d, guests)
   }
 }
 
@@ -430,7 +463,7 @@ export async function readPrepSteps(pass: Pass, pools: { pool: PoolRow; guests: 
   }
   // Last: the answers may have freed slots, or found out that the pool must be held back.
   for (const { pool, guests } of live) await sendBack(pass, pool, guests!)
-  for (const { pool } of pools) if (!pool.deletingAt) await freeBoots(pool)
+  for (const { pool, guests } of live) await freeBoots(pass, pool, guests)
 }
 
 /** The step is not over: keeps why, and ends it on its limit. `code` may depend on what is missing. */
@@ -439,22 +472,27 @@ async function notYet(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, 
   // An agent that is silent for once does not erase what it said before.
   if (r?.detail) Object.assign(mem, { detail: r.detail, refused: r.refused })
   if (!overdue(pass, d, r !== null)) return
-  if (!offersRdp(pool)) return leaveOn(d, code(mem))
+  if (!offersRdp(pool)) return leaveOn(pass, pool, d, guests, code(mem))
   fail(pass, pool, d, guests, code(mem), { ...(mem.detail && { detail: mem.detail }), ...(mem.refused && { refused: mem.refused }) })
 }
 
 /**
  * In a pool that no longer offers RDP, a desktop over the limit of its step is
  * free with its VM as it is: forcing it off could cut Windows off in its setup,
- * and a free desktop may be on.
+ * and a free desktop may be on. Not while it may be about to restart or to go
+ * off, though: a user would be cut off.
  */
-async function leaveOn(d: VdiDesktop, code: string) {
-  if (await advance(d, freed)) console.warn(`[vdi-reconciler] desktop ${d.id} (VMID ${d.vmid}) given back without its preparation for RDP, which its pool stopped offering: ${code}`)
+async function leaveOn(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, code: string) {
+  const mem = memoryOf(pass, d)
+  mem.leaving = code
+  const goesOff = mem.shutdownAt !== undefined && pass.deps.now().getTime() - mem.shutdownAt < SHUTDOWN_LIMIT_MS
+  if (goesOff || configurationMayRun(pass, mem)) return
+  if (await free(pass, pool, d, guests)) console.warn(`[vdi-reconciler] desktop ${d.id} (VMID ${d.vmid}) given back without its preparation for RDP, which its pool stopped offering: ${code}`)
 }
 
 async function configureAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: ConfigureAnswer | null) {
   if (r?.kind === "configured") await advance(d, { prepStep: "verify", prepStepAt: pass.deps.now() })
-  else if (r?.kind === "idle" || (r?.kind === "failed" && !offersRdp(pool))) scheduleShutdown(pass, pool, d, guests)
+  else if (r?.kind === "idle" || (r?.kind === "failed" && !offersRdp(pool))) await shutDown(pass, pool, d, guests)
   else if (r?.kind === "failed") fail(pass, pool, d, guests, r.code, r.detail ? { detail: r.detail } : {})
   else await notYet(pass, pool, d, guests, r, () => "rdp_setup_timeout")
 }
@@ -463,7 +501,7 @@ async function configureAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guest
 const isBack = (r: VerifyAnswer) => r.kind === "verified" || (r.detail !== undefined && r.detail !== OLD_NAME && r.detail !== VM_MISSING)
 
 async function verifyAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: VerifyAnswer | null) {
-  if (r && !offersRdp(pool) && isBack(r)) return scheduleShutdown(pass, pool, d, guests)
+  if (r && !offersRdp(pool) && isBack(r)) return shutDown(pass, pool, d, guests)
   if (r?.kind !== "verified") return notYet(pass, pool, d, guests, r, mem => (mem.detail === NO_ADDRESS ? "rdp_no_address" : "rdp_verify_failed"))
   const { fingerprint, machineSid, address } = r
   const other = await prisma.vdiDesktop.findFirst({
@@ -480,7 +518,7 @@ async function verifyAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: 
 async function stopAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: StopAnswer | null) {
   if (r?.kind !== "stopped") return notYet(pass, pool, d, guests, r, () => "rdp_stop_timeout")
   // Shut down unprepared while the pool did not offer RDP: if it does again, everything starts over.
-  if (d.rdpCertFingerprint || !offersRdp(pool)) await advance(d, freed)
+  if (d.rdpCertFingerprint || !offersRdp(pool)) await free(pass, pool, d, guests)
   else await advance(d, bootStep(pass.deps.now()))
 }
 
@@ -517,8 +555,10 @@ export async function schedulePrepSteps(pass: Pass, pool: PoolRow, guests: Guest
   const inStep = steps(pool)
   for (const d of inStep.filter(x => x.prepStep === "verify" && x.rdpCertFingerprint)) {
     noteSeen(pass, d)
-    scheduleShutdown(pass, pool, d, guests)
+    await shutDown(pass, pool, d, guests)
   }
+  // Those of a pool that stopped offering RDP only wait for the inventory to show their VM.
+  if (!offersRdp(pool)) return
   const booting = inStep.filter(d => d.prepStep === "boot")
   for (const d of booting.filter(x => x.attempts >= MAX_STARTS)) fail(pass, pool, d, guests, "rdp_boot_failed")
 
@@ -563,6 +603,13 @@ function scheduleStart(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests)
   })
 }
 
+/** Asks for the shutdown, unless the desktop is being given back as it is: another request would only put that off. */
+async function shutDown(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests) {
+  const { leaving } = memoryOf(pass, d)
+  if (leaving && !offersRdp(pool)) await leaveOn(pass, pool, d, guests, leaving)
+  else scheduleShutdown(pass, pool, d, guests)
+}
+
 function scheduleShutdown(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests) {
   let asked = false
   schedule(pass, {
@@ -571,7 +618,11 @@ function scheduleShutdown(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Gues
     run: async () => {
       const vm = await locatedForWrite(pass, pool, d, guests)
       if (!vm) return
-      await pass.deps.shutdownDesktop(pool, vm)
+      try {
+        await pass.deps.shutdownDesktop(pool, vm)
+      } finally {
+        memoryOf(pass, d).shutdownAt = pass.deps.now().getTime()
+      }
       asked = true
     },
     done: async r => {
@@ -584,7 +635,7 @@ function scheduleShutdown(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Gues
       // A VM that is not there is an answer; a refusal or an error of Proxmox is not.
       if (!overdue(pass, d, r.reason instanceof NoSuchVm)) return
       if (offersRdp(pool)) fail(pass, pool, d, guests, "rdp_stop_timeout")
-      else await leaveOn(d, "rdp_stop_timeout")
+      else await leaveOn(pass, pool, d, guests, "rdp_stop_timeout")
     },
   })
 }

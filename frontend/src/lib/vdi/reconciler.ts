@@ -330,6 +330,8 @@ function scheduleClones(pass: Pass, pool: PoolRow) {
 
 async function cloneDone(pass: Pass, pool: VdiPool, r: PromiseSettledResult<void>, rowId: string | null, vmid: number, name: string) {
   if (r.status === "fulfilled" && rowId) {
+    // `ready` without a look at the inventory, which was read before the clone: the
+    // task that made this VM, under this VMID and this name, just succeeded.
     // A deletion during the clone wins: the row stays `deleting`.
     const { count } = await prisma.vdiDesktop.updateMany({ where: { id: rowId, state: "provisioning" }, data: offersRdp(pool) ? bootStep(pass.deps.now()) : { state: "ready", error: null } })
     if (count === 1) pass.report.cloned++
@@ -392,7 +394,7 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
   const pass: Pass = {
     deps, memory: deps.memory ?? sharedMemory, now: deps.now(), report,
     taken: new Set((await prisma.vdiDesktop.findMany({ select: { vmid: true } })).map(d => d.vmid)),
-    names: new Map(), perNode: new Map(), poolError: new Map(), refused: new Set(), prepFailed: new Map(), jobs: [], leaseLost: false,
+    names: new Map(), perNode: new Map(), poolError: new Map(), refused: new Set(), prepFailed: new Map(), silent: new Set(), jobs: [], leaseLost: false,
   }
   report.closedLost = await closeLostSessions(pass)
 

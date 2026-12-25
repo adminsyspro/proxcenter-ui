@@ -31,6 +31,8 @@ export interface Pass {
   refused: Set<string>
   /** Desktops whose preparation this pass found to have failed, and the code. */
   prepFailed: Map<string, string>
+  /** Connections whose Proxmox did not say, in this pass, where a VM to give back is: not asked again. */
+  silent: Set<string>
   jobs: Job[]
   leaseLost: boolean
 }

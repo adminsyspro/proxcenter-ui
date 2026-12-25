@@ -1239,16 +1239,58 @@ describe('a Windows desktop prepared for RDP before its first user', () => {
       clean(f)
     })
 
-    it.each([
-      ['a shutdown refused', 'verify', { shutdownDesktop: down() }],
-      ['a VM that does not stop', 'stop', { desktopStopped: vi.fn(async () => false) }],
-    ])('after its preparation, despite %s, and it stays prepared', async (_what, step, over) => {
+    it('after its preparation, despite a VM that does not stop, and it stays prepared', async () => {
       await dropped()
-      const f = setup(over as Partial<Deps>)
-      await inStep(f, 'd1', 28601, step, CERT)
-      await runVdiPass(f.deps); await upTo(f, 15 * MIN)
+      const f = setup({ desktopStopped: vi.fn(async () => false) })
+      await inStep(f, 'd1', 28601, 'stop', CERT)
+      await runVdiPass(f.deps); await upTo(f, 5 * MIN)
       expect(await row('d1')).toMatchObject({ ...plain, ...CERT })
       clean(f)
+    })
+
+    it.each([['verify', CERT], ['configure', {}]])('despite shutdowns that all fail in %s, but only 2 minutes after the last one: it may have been heard', async (step, extra) => {
+      await dropped()
+      const f = setup({ shutdownDesktop: down() })
+      await inStep(f, 'd1', 28601, step, extra)
+      await runVdiPass(f.deps); await upTo(f, 15 * MIN)
+      const asked = vi.mocked(f.deps.shutdownDesktop).mock.calls.length
+      expect(asked).toBeGreaterThan(5)
+      await upTo(f, 17 * MIN - 1)
+      expect(await row('d1')).toMatchObject({ state: 'provisioning', prepStep: step })
+      await passAt(f, 17 * MIN)
+      expect(await row('d1')).toMatchObject({ ...plain, ...extra })
+      expect(f.deps.shutdownDesktop).toHaveBeenCalledTimes(asked)
+      clean(f)
+    })
+
+    it('from configure past the limit, but not while a configuration may be running', async () => {
+      await rdpPool()
+      const f = setup({ configureRdp: vi.fn(async () => ({ ok: false as const, detail: AGENT_SILENT })) })
+      const ready = f.deps.windowsState
+      f.deps.windowsState = pending()
+      await inStep(f, 'd1', 28601, 'configure')
+      await runVdiPass(f.deps); await upTo(f, 13 * MIN)
+      f.deps.windowsState = ready
+      await passAt(f, 14 * MIN)
+      expect(f.deps.configureRdp).toHaveBeenCalledTimes(1)
+      // About to restart: nobody answers.
+      f.deps.windowsState = pending()
+      await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols: ['novnc'] } })
+      await upTo(f, 17 * MIN - 1)
+      expect(await row('d1')).toMatchObject({ state: 'provisioning', prepStep: 'configure' })
+      await passAt(f, 17 * MIN)
+      expect(await row('d1')).toMatchObject(plain)
+      clean(f)
+    })
+
+    it('in a bounded time even when every pass comes after a gap', async () => {
+      await dropped()
+      const f = setup({ windowsState: pending() })
+      await inStep(f, 'd1', 28601, 'configure')
+      let passes = 0
+      while ((await row('d1'))?.state === 'provisioning' && passes < 20) await passAt(f, ++passes * 2.5 * MIN)
+      expect(await row('d1')).toMatchObject(plain)
+      expect(passes).toBeLessThanOrEqual(8)
     })
 
     it('only when the configuration under way has ended', async () => {
@@ -1461,6 +1503,71 @@ describe('a Windows desktop prepared for RDP before its first user', () => {
         for (const call of [f.deps.startDesktop, f.deps.windowsState, f.deps.configureRdp, f.deps.readIdentity, f.deps.shutdownDesktop, f.deps.stopDesktop, f.deps.desktopStopped]) expect(call).not.toHaveBeenCalled()
       })
     }
+
+    describe('in a pool that no longer offers RDP', () => {
+      const dropped = () => seed({ minSize: 0, spareCount: 0 })
+      const inSteps: [string, Record<string, unknown>][] = [['boot', {}], ['configure', {}], ['verify', {}], ['verify', CERT], ['stop', CERT]]
+
+      for (const name of [null, 'prod-db']) {
+        it.each(inSteps)(`is ${name ? 'another one' : 'gone'}: the desktop left in %s %o is never ready, but missing, until its VM is back`, async (step, extra) => {
+          await dropped()
+          const f = setup()
+          await inStep(f, 'd1', 28601, step, extra)
+          const ours = { ...f.guests.get(28601)! }
+          if (name) f.guests.get(28601)!.name = name
+          else f.guests.delete(28601)
+          const update = vi.spyOn(prismaTest.vdiDesktop, 'updateMany')
+          await runVdiPass(f.deps); await upTo(f, 18 * MIN)
+          expect(update.mock.calls.filter(([a]) => a?.data.state === 'ready')).toEqual([])
+          update.mockRestore()
+          expect(await row('d1')).toMatchObject({ state: 'error', error: 'vm_missing', prepStep: null, prepStepAt: null })
+          for (const call of [f.deps.startDesktop, f.deps.shutdownDesktop, f.deps.stopDesktop]) expect(call).not.toHaveBeenCalled()
+          f.guests.set(28601, ours)
+          await passAt(f, 19 * MIN)
+          expect(await row('d1')).toMatchObject({ state: 'ready', error: null, ...extra })
+        })
+      }
+
+      it.each(inSteps)('waits in %s %o while the inventory cannot be read, or does not list it yet', async (step, extra) => {
+        await dropped()
+        const f = setup({ desktopStopped: vi.fn(async () => true) })
+        await inStep(f, 'd1', 28601, step, extra)
+        const guest = f.guests.get(28601)!
+        const { readGuests } = f.deps
+        f.deps.readGuests = vi.fn(async () => null)
+        await runVdiPass(f.deps)
+        expect((await row('d1'))?.state).toBe('provisioning')
+        f.deps.readGuests = readGuests
+        f.guests.delete(28601)
+        f.deps.guestOnPve = vi.fn(async () => ({ node: 'pve1', name: 'vdi-sales-1' }))
+        await upTo(f, 20 * MIN)
+        expect((await row('d1'))?.state).toBe('provisioning')
+        expect(f.deps.startDesktop).not.toHaveBeenCalled()
+        f.guests.set(28601, guest)
+        await upTo(f, 25 * MIN)
+        expect(await row('d1')).toMatchObject({ state: 'ready', error: null })
+      })
+
+      it('says nothing when Proxmox does not: the desktop waits', async () => {
+        await dropped()
+        const f = setup({ guestOnPve: vi.fn(async () => { throw new Error('connect ECONNREFUSED') }) })
+        for (const n of [1, 2]) { await inStep(f, `d${n}`, 28600 + n, 'boot'); f.guests.delete(28600 + n) }
+        await runVdiPass(f.deps)
+        expect(await states()).toEqual({ d1: 'boot', d2: 'boot' })
+        // Not asked once per desktop: it would hold the pass back.
+        expect(f.deps.guestOnPve).toHaveBeenCalledTimes(1)
+        expect(f.deps.startDesktop).not.toHaveBeenCalled()
+      })
+    })
+
+    it('has become another one since it stopped: the desktop is missing, not ready', async () => {
+      await rdpPool()
+      const f = setup({ guestOnPve: vi.fn(async () => ({ node: 'pve1', name: 'prod-db' })) })
+      await inStep(f, 'd1', 28601, 'stop', CERT, 'stopped')
+      f.deps.desktopStopped = vi.fn(async () => { f.guests.get(28601)!.name = 'prod-db'; return true })
+      await runVdiPass(f.deps)
+      expect(await row('d1')).toMatchObject({ state: 'error', error: 'vm_missing' })
+    })
 
     it('is found on Proxmox while the inventory cache does not list it yet, and followed to its node', async () => {
       await rdpPool()

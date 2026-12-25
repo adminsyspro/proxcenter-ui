@@ -27,7 +27,7 @@ async function pool(id = 'p1') {
 }
 
 beforeEach(async () => {
-  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_users', 'vdi_realms', 'vdi_portals', 'vdi_broker_identity', 'vdi_tenant_networks', 'vdi_template_builds'])
+  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_users', 'vdi_realms', 'vdi_portals', 'vdi_broker_identity', 'vdi_tenant_networks', 'vdi_template_builds', 'vdi_domain_tenants', 'vdi_domains'])
   await prismaTest.vdiRealm.create({ data: { id: 'r1', tenantId: 'default', kind: 'ldap', name: 'corp' } })
   await prismaTest.vdiUser.create({ data: { id: 'u1', realmId: 'r1', tenantId: 'default', subject: 'alice', email: 'alice@example.com' } })
 })
@@ -196,5 +196,55 @@ describe('migration vdi_rdp', () => {
     expect((await prismaTest.vdiTenantNetworks.findMany()).map(n => n.tenantId)).toEqual(['rdp-kept'])
     expect((await prismaTest.vdiTemplateBuild.findMany()).map(b => b.tenantId)).toEqual(['rdp-kept'])
     await prismaTest.tenant.delete({ where: { id: 'rdp-kept' } })
+  })
+})
+
+describe('migration vdi_domains', () => {
+  const domain = (id = 'dom1', name = 'Corp') => prismaTest.vdiDomain.create({
+    data: {
+      id, name, dnsName: 'corp.example.com', netbiosName: 'CORP', controllers: ['dc1.corp.example.com', 'dc2.corp.example.com'],
+      bindUser: 'svc-vdi@corp.example.com', bindPasswordEnc: 'enc', computersOu: 'OU=VDI,DC=corp,DC=example,DC=com',
+    },
+  })
+  const desktop = () => prismaTest.vdiDesktop.create({ data: { id: 'd1', poolId: 'p1', vmid: 28601, node: 'pve1', name: 'vdi-1' } })
+
+  it('keeps a pool on the automatic account and a desktop outside any domain', async () => {
+    expect((await pool()).domainId).toBeNull()
+    expect(await desktop()).toMatchObject({ adObjectGuid: null, adController: null, adJoinedAt: null, windowsAccountSid: null })
+  })
+
+  it('stores a domain, controllers in order, names unique', async () => {
+    const d = await domain()
+    expect(d).toMatchObject({ caPem: null, controllers: ['dc1.corp.example.com', 'dc2.corp.example.com'] })
+    await expect(domain('dom2')).rejects.toThrow()
+  })
+
+  it('refuses to delete a domain a pool uses, and deletes it once unused', async () => {
+    await pool()
+    await domain()
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { domainId: 'dom1' } })
+    await expect(prismaTest.vdiDomain.delete({ where: { id: 'dom1' } })).rejects.toThrow()
+    expect((await prismaTest.vdiPool.findUnique({ where: { id: 'p1' } }))?.domainId).toBe('dom1')
+    await prismaTest.vdiPool.delete({ where: { id: 'p1' } })
+    await prismaTest.vdiDomain.delete({ where: { id: 'dom1' } })
+    expect(await prismaTest.vdiDomain.count()).toBe(0)
+  })
+
+  it('removes a loan with its domain and with its tenant, and nothing else', async () => {
+    const ids = ['ad-gone', 'ad-kept']
+    await prismaTest.tenant.deleteMany({ where: { id: { in: ids } } })
+    for (const id of ids) await prismaTest.tenant.create({ data: { id, slug: id, name: id, operatingModel: 'msp', createdAt: now, updatedAt: now } })
+    await domain()
+    await domain('dom2', 'Other')
+    for (const domainId of ['dom1', 'dom2']) {
+      for (const tenantId of ids) await prismaTest.vdiDomainTenant.create({ data: { domainId, tenantId } })
+    }
+
+    await prismaTest.tenant.delete({ where: { id: 'ad-gone' } })
+    await prismaTest.vdiDomain.delete({ where: { id: 'dom2' } })
+
+    expect(await prismaTest.vdiDomainTenant.findMany()).toEqual([{ domainId: 'dom1', tenantId: 'ad-kept' }])
+    expect(await prismaTest.vdiDomain.count()).toBe(1)
+    await prismaTest.tenant.delete({ where: { id: 'ad-kept' } })
   })
 })

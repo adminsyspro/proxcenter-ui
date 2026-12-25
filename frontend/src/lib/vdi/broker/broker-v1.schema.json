@@ -105,20 +105,50 @@
     "ErrorCode": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]{0,63}$",
-      "description": "Bare error code, never a name outside the caller's tenant. Known codes: no_token, bad_token, unknown_portal, source_refused, bad_signature, bad_audience, expired, clock_skew, replay, binding_mismatch, feature_required, not_resolved, user_disabled, not_entitled, not_found, protocol_not_allowed, desktop_off, desktop_starting, desktop_not_prepared, session_elsewhere, desktop_start_failed, console_unavailable, power_failed, invalid_input, rate_limited, payload_too_large, too_many_favorites, preferences_too_large, agent_unavailable, logoff_unsupported, credentials_used, windows_account_failed, pool_networks_missing, address_not_in_pool_networks, realm_not_served, portal_sources_missing."
+      "description": "Bare error code, never a name outside the caller's tenant. Known codes: no_token, bad_token, unknown_portal, source_refused, bad_signature, bad_audience, expired, clock_skew, replay, binding_mismatch, feature_required, not_resolved, user_disabled, not_entitled, not_found, protocol_not_allowed, desktop_off, desktop_starting, desktop_not_prepared, session_elsewhere, desktop_start_failed, console_unavailable, power_failed, invalid_input, rate_limited, payload_too_large, too_many_favorites, preferences_too_large, agent_unavailable, logoff_unsupported, credentials_used, windows_account_failed, pool_networks_missing, address_not_in_pool_networks, realm_not_served, portal_sources_missing, windows_password_required, windows_account_not_found, windows_account_disabled, windows_account_local_twin, domain_unavailable."
     },
     "ErrorBody": {
       "type": "object",
       "properties": {
         "error": {
           "$ref": "#/$defs/ErrorCode"
+        },
+        "account": {
+          "description": "Only with windows_password_required: the domain account whose password the portal must ask for.",
+          "type": "object",
+          "properties": {
+            "username": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20
+            },
+            "domain": {
+              "type": "string",
+              "maxLength": 253,
+              "pattern": "^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
+            }
+          },
+          "required": [
+            "username",
+            "domain"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
         "error"
       ],
       "additionalProperties": false,
-      "description": "Body of every 4xx and 5xx response."
+      "description": "Body of every 4xx and 5xx response.",
+      "dependentSchemas": {
+        "account": {
+          "properties": {
+            "error": {
+              "const": "windows_password_required"
+            }
+          }
+        }
+      }
     },
     "StatusResponse": {
       "type": "object",
@@ -489,13 +519,26 @@
         },
         "replaces": {
           "$ref": "#/$defs/Id"
+        },
+        "passwordFor": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 253,
+              "pattern": "^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "protocol"
       ],
       "additionalProperties": false,
-      "description": "POST /broker/v1/me/pools/{poolId}/connect. start: false is a console reconnecting (409 desktop_off when the desktop is off). takeover (default true): close any other open session of the desktop first (4409); false: 409 session_elsewhere while another session of the desktop is open. replaces: the vdiSessionId the console held, closed when it is the caller's and never counted as open elsewhere."
+      "description": "POST /broker/v1/me/pools/{poolId}/connect. passwordFor: DNS name of the domain the portal holds a password for, null or absent when none. start: false is a console reconnecting (409 desktop_off when the desktop is off). takeover (default true): close any other open session of the desktop first (4409); false: 409 session_elsewhere while another session of the desktop is open. replaces: the vdiSessionId the console held, closed when it is the caller's and never counted as open elsewhere."
     },
     "DesktopRef": {
       "type": "object",
@@ -709,36 +752,71 @@
       "type": "object",
       "properties": {
         "data": {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "managed"
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "managed"
+                },
+                "username": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20
+                },
+                "password": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "kind",
+                "username",
+                "password"
+              ],
+              "additionalProperties": false
             },
-            "username": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 20
-            },
-            "password": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "domain"
+                },
+                "username": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20
+                },
+                "domain": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "pattern": "^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
+                },
+                "netbios": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 15
+                }
+              },
+              "required": [
+                "kind",
+                "username",
+                "domain",
+                "netbios"
+              ],
+              "additionalProperties": false
             }
-          },
-          "required": [
-            "kind",
-            "username",
-            "password"
-          ],
-          "additionalProperties": false
+          ]
         }
       },
       "required": [
         "data"
       ],
       "additionalProperties": false,
-      "description": "POST /broker/v1/me/sessions/{sessionId}/credentials (empty body). The account the portal opens an rdp session of the caller with, once per session; the password never reaches the browser. kind managed: a local account ProxCenter created on the desktop; a portal refuses a kind it does not know. 404 not_found when the session is not the caller's or not open, 409 credentials_used when already fetched."
+      "description": "POST /broker/v1/me/sessions/{sessionId}/credentials (empty body). The account the portal opens an rdp session of the caller with, once per session; the password never reaches the browser. kind managed: a local account ProxCenter created on the desktop. kind domain: the user's own account of the domain the desktop joined, without its password, which the portal holds. A portal refuses a kind it does not know. 404 not_found when the session is not the caller's or not open, 409 credentials_used when already fetched."
     },
     "EndRequest": {
       "type": "object",

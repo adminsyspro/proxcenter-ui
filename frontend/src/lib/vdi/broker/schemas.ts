@@ -16,8 +16,18 @@ export const Id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).meta({ description:
 /** How a desktop is reached: the noVNC and SPICE consoles of its VM, or RDP to Windows itself. */
 export const Protocol = z.enum(['novnc', 'spice', 'rdp'])
 export const PowerAction = z.enum(['start', 'reboot', 'reset', 'logoff'])
-export const ErrorCode = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).meta({ description: 'Bare error code, never a name outside the caller\'s tenant. Known codes: no_token, bad_token, unknown_portal, source_refused, bad_signature, bad_audience, expired, clock_skew, replay, binding_mismatch, feature_required, not_resolved, user_disabled, not_entitled, not_found, protocol_not_allowed, desktop_off, desktop_starting, desktop_not_prepared, session_elsewhere, desktop_start_failed, console_unavailable, power_failed, invalid_input, rate_limited, payload_too_large, too_many_favorites, preferences_too_large, agent_unavailable, logoff_unsupported, credentials_used, windows_account_failed, pool_networks_missing, address_not_in_pool_networks, realm_not_served, portal_sources_missing.' })
-export const ErrorBody = z.strictObject({ error: ErrorCode }).meta({ description: 'Body of every 4xx and 5xx response.' })
+export const ErrorCode = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).meta({ description: 'Bare error code, never a name outside the caller\'s tenant. Known codes: no_token, bad_token, unknown_portal, source_refused, bad_signature, bad_audience, expired, clock_skew, replay, binding_mismatch, feature_required, not_resolved, user_disabled, not_entitled, not_found, protocol_not_allowed, desktop_off, desktop_starting, desktop_not_prepared, session_elsewhere, desktop_start_failed, console_unavailable, power_failed, invalid_input, rate_limited, payload_too_large, too_many_favorites, preferences_too_large, agent_unavailable, logoff_unsupported, credentials_used, windows_account_failed, pool_networks_missing, address_not_in_pool_networks, realm_not_served, portal_sources_missing, windows_password_required, windows_account_not_found, windows_account_disabled, windows_account_local_twin, domain_unavailable.' })
+/** DNS name of a domain, either case. */
+const dnsName = () => z.string().max(253).regex(/^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/)
+/** sAMAccountName of a user. */
+const domainUsername = () => z.string().min(1).max(20)
+
+export const ErrorBody = z.strictObject({
+  error: ErrorCode,
+  account: z.strictObject({ username: domainUsername(), domain: dnsName() }).optional().meta({ description: 'Only with windows_password_required: the domain account whose password the portal must ask for.' }),
+})
+  .refine(b => b.account === undefined || b.error === 'windows_password_required', { message: 'account goes with windows_password_required only', path: ['account'] })
+  .meta({ description: 'Body of every 4xx and 5xx response.', dependentSchemas: { account: { properties: { error: { const: 'windows_password_required' } } } } })
 
 const okData = z.strictObject({ ok: z.literal(true) })
 const nonNegativeInt = () => z.number().int().min(0)
@@ -98,7 +108,8 @@ export const ConnectRequest = z.strictObject({
   start: z.boolean().default(true),
   takeover: z.boolean().default(true),
   replaces: Id.optional(),
-}).meta({ description: 'POST /broker/v1/me/pools/{poolId}/connect. start: false is a console reconnecting (409 desktop_off when the desktop is off). takeover (default true): close any other open session of the desktop first (4409); false: 409 session_elsewhere while another session of the desktop is open. replaces: the vdiSessionId the console held, closed when it is the caller\'s and never counted as open elsewhere.' })
+  passwordFor: dnsName().nullable().default(null),
+}).meta({ description: 'POST /broker/v1/me/pools/{poolId}/connect. passwordFor: DNS name of the domain the portal holds a password for, null or absent when none. start: false is a console reconnecting (409 desktop_off when the desktop is off). takeover (default true): close any other open session of the desktop first (4409); false: 409 session_elsewhere while another session of the desktop is open. replaces: the vdiSessionId the console held, closed when it is the caller\'s and never counted as open elsewhere.' })
 
 export const DesktopRef = z.strictObject({ id: Id, name: z.string().max(128) })
 
@@ -139,9 +150,13 @@ export const ConnectResponse = z.strictObject({ data: z.union([ConsoleTicketData
   description: 'Console ticket, by protocol. novnc and spice: wsPath is opened on the broker with a signed upgrade (bh of the empty body). rdp: see RdpTicketData. expiresAt in Unix milliseconds. vdiSessionId is the VdiSession this console opened, as listed by GET /broker/v1/me/sessions. One console per desktop: before opening, the broker closes any other open session of the same desktop (its stream ends with close code 4409, whichever device or portal holds it; a session the portal relays itself is ended with closeReason \'replaced\' and the portal closes it), unless the request says takeover: false (then 409 session_elsewhere). Such a session lives while the portal sends heartbeats (every 30 s); the broker ends it after 90 s without one.',
 })
 
+const ManagedCredentials = z.strictObject({ kind: z.literal('managed'), username: z.string().min(1).max(20), password: z.string().min(1).max(128) })
+/** No password: the portal holds the user's own, ProxCenter never sees it. */
+const DomainCredentials = z.strictObject({ kind: z.literal('domain'), username: domainUsername(), domain: dnsName(), netbios: z.string().min(1).max(15) })
+
 export const CredentialsResponse = z.strictObject({
-  data: z.strictObject({ kind: z.literal('managed'), username: z.string().min(1).max(20), password: z.string().min(1).max(128) }),
-}).meta({ description: 'POST /broker/v1/me/sessions/{sessionId}/credentials (empty body). The account the portal opens an rdp session of the caller with, once per session; the password never reaches the browser. kind managed: a local account ProxCenter created on the desktop; a portal refuses a kind it does not know. 404 not_found when the session is not the caller\'s or not open, 409 credentials_used when already fetched.' })
+  data: z.discriminatedUnion('kind', [ManagedCredentials, DomainCredentials]),
+}).meta({ description: 'POST /broker/v1/me/sessions/{sessionId}/credentials (empty body). The account the portal opens an rdp session of the caller with, once per session; the password never reaches the browser. kind managed: a local account ProxCenter created on the desktop. kind domain: the user\'s own account of the domain the desktop joined, without its password, which the portal holds. A portal refuses a kind it does not know. 404 not_found when the session is not the caller\'s or not open, 409 credentials_used when already fetched.' })
 
 // ---- me/sessions/{sessionId}/end (sessions a portal relays) ----------------------------
 

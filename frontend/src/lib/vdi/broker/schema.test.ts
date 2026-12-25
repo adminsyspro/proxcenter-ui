@@ -155,3 +155,57 @@ describe('rdp messages', () => {
     expect(schemas.Preferences.safeParse({ ...prefs, keyboardLayout: 'it-it' }).success).toBe(false)
   })
 })
+
+describe('domain messages', () => {
+  const domain = { kind: 'domain', username: 'jdoe', domain: 'corp.example.com', netbios: 'CORP' }
+  const credentials = (data: unknown) => schemas.CredentialsResponse.safeParse({ data }).success
+
+  it('hands out a domain account without any password', () => {
+    expect(credentials(domain)).toBe(true)
+    expect(credentials({ ...domain, password: 'secret' })).toBe(false)
+    for (const key of ['username', 'domain', 'netbios'] as const) {
+      expect(credentials({ ...domain, [key]: undefined }), key).toBe(false)
+    }
+    expect(credentials({ ...domain, username: '' })).toBe(false)
+    expect(credentials({ ...domain, username: 'a'.repeat(20) })).toBe(true)
+    expect(credentials({ ...domain, username: 'a'.repeat(21) })).toBe(false)
+    expect(credentials({ ...domain, netbios: '' })).toBe(false)
+    expect(credentials({ ...domain, netbios: 'A'.repeat(16) })).toBe(false)
+    expect(credentials({ ...domain, domain: 'corp example' })).toBe(false)
+    expect(credentials({ kind: 'managed', username: 'alice', password: 'secret', domain: 'corp.example.com' })).toBe(false)
+  })
+
+  it('takes the domain the portal holds a password for, null when it says nothing', () => {
+    const parse = (extra: object) => schemas.ConnectRequest.safeParse({ protocol: 'rdp', ...extra })
+    expect(parse({}).data?.passwordFor).toBeNull()
+    expect(parse({ passwordFor: null }).data?.passwordFor).toBeNull()
+    for (const passwordFor of ['corp.example.com', 'CORP.EXAMPLE.COM', 'lab', 'ad-1.lan']) {
+      expect(parse({ passwordFor }).data?.passwordFor, passwordFor).toBe(passwordFor)
+    }
+    for (const passwordFor of ['', 'corp example', '.corp', 'corp.', 'a..b', '-a.lan', 'corp\\jdoe', 'a'.repeat(64), `${'a.'.repeat(127)}a`, 1]) {
+      expect(parse({ passwordFor }).success, String(passwordFor)).toBe(false)
+    }
+  })
+
+  it('names the account only when its password is asked for', () => {
+    const account = { username: 'jdoe', domain: 'corp.example.com' }
+    const ok = (body: unknown) => schemas.ErrorBody.safeParse(body).success
+    expect(ok({ error: 'windows_password_required', account })).toBe(true)
+    expect(ok({ error: 'windows_password_required' })).toBe(true)
+    expect(ok({ error: 'not_found', account })).toBe(false)
+    expect(ok({ error: 'windows_password_required', account: { username: 'jdoe' } })).toBe(false)
+    expect(ok({ error: 'windows_password_required', account: { ...account, password: 'secret' } })).toBe(false)
+    expect(ok({ error: 'windows_password_required', account, detail: 'x' })).toBe(false)
+  })
+
+  it('says in the contract that the account goes with that code only', () => {
+    expect(committed.$defs.ErrorBody.dependentSchemas).toEqual({ account: { properties: { error: { const: 'windows_password_required' } } } })
+  })
+
+  it('names the codes a domain desktop answers', () => {
+    const known = committed.$defs.ErrorCode.description
+    for (const code of ['windows_password_required', 'windows_account_not_found', 'windows_account_disabled', 'windows_account_local_twin', 'domain_unavailable']) {
+      expect(known).toMatch(new RegExp(`\\b${code}\\b`))
+    }
+  })
+})

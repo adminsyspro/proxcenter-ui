@@ -781,6 +781,7 @@ model Tenant {
   rolePublications RbacRolePublication[]
   oidcConnection OidcConfig?
   vdiNetworks       VdiTenantNetworks?
+  vdiDomains        VdiDomainTenant[]
   vdiTemplateBuilds VdiTemplateBuild[]
 
   @@index([slug])
@@ -2159,6 +2160,9 @@ model VdiPool {
   spareCount           Int        @map("spare_count")
   targetNode           String?    @map("target_node")
   targetStorage        String?    @map("target_storage")
+  // Active Directory the desktops join; null = automatic local account.
+  domainId             String?    @map("domain_id")
+  domain               VdiDomain? @relation(fields: [domainId], references: [id], onDelete: Restrict)
   // PVE writes of this pool in flight per node (measured: 2 keeps a node
   // responsive, a burst of 50 failed 8 % of clones).
   maxConcurrentPerNode Int        @default(2) @map("max_concurrent_per_node")
@@ -2176,6 +2180,7 @@ model VdiPool {
 
   @@unique([tenantId, name])
   @@index([connectionId])
+  @@index([domainId])
   @@map("vdi_pools")
 }
 
@@ -2203,6 +2208,13 @@ model VdiDesktop {
   // Automatic Windows account of the assigned user; the password is encrypted.
   windowsAccount     String?  @map("windows_account")
   windowsPasswordEnc String?  @map("windows_password_enc")
+  // Pool with a domain: the computer ProxCenter created in the directory, the
+  // controller it spoke to, and when the desktop joined.
+  adObjectGuid       String?   @map("ad_object_guid")
+  adController       String?   @map("ad_controller")
+  adJoinedAt         DateTime? @map("ad_joined_at")
+  // SID of the domain account the desktop is assigned to: it survives a rename.
+  windowsAccountSid  String?   @map("windows_account_sid")
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at")
 
@@ -2348,6 +2360,43 @@ model VdiTenantNetworks {
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   @@map("vdi_tenant_networks")
+}
+
+// An Active Directory the desktops of a pool join. Created by the provider and
+// lent to tenants (VdiDomainTenant).
+model VdiDomain {
+  id              String   @id
+  name            String   @unique
+  // Lower case.
+  dnsName         String   @map("dns_name")
+  netbiosName     String   @map("netbios_name")
+  // 1 to 8 host names, in order of preference.
+  controllers     String[]
+  // CA of the LDAPS certificates; null = the system's.
+  caPem           String?  @map("ca_pem")
+  bindUser        String   @map("bind_user")
+  bindPasswordEnc String   @map("bind_password_enc")
+  // DN of the OU the computers are created in.
+  computersOu     String   @map("computers_ou")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
+
+  tenants VdiDomainTenant[]
+  pools   VdiPool[]
+
+  @@map("vdi_domains")
+}
+
+// A tenant a domain is lent to.
+model VdiDomainTenant {
+  domainId String    @map("domain_id")
+  domain   VdiDomain @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  tenantId String    @map("tenant_id")
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([domainId, tenantId])
+  @@index([tenantId])
+  @@map("vdi_domain_tenants")
 }
 
 // A Windows template being prepared from a copy of a VM.

@@ -486,7 +486,7 @@ export default function TenantsTab() {
 
   const getInitials = (name: string, email: string) => {
     if (name) {
-      const parts = name.split(' ')
+      const parts = name.trim().split(/\s+/)
 
       return parts.length > 1 ? `${parts[0][0]}${parts[1][0]}`.toUpperCase() : name[0].toUpperCase()
     }

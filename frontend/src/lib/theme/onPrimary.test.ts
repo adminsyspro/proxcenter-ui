@@ -90,7 +90,7 @@ describe('contrast maths', () => {
 })
 
 describe('theme primary.contrastText', () => {
-  // Mirrors components/theme/index.jsx: the branded primary is merged over the
+  // Mirrors components/theme/index.tsx: the branded primary is merged over the
   // core theme with main/light/dark only, leaving contrastText to MUI. This
   // locks that behaviour: hardcoding contrastText in colorSchemes.js would send
   // white text back onto light primaries, which is issue #460.

@@ -24,12 +24,60 @@ import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { useTaskDetail } from '@/hooks/useTaskDetail'
 import { copyToClipboard } from '@/lib/clipboard'
 import { MIGRATION_TASK_TYPES, migrationStages } from '@/lib/tasks/migrationStages'
+import type { MigrationStage, MigrationTaskState } from '@/lib/tasks/migrationStages'
+
+type Translate = ReturnType<typeof useTranslations>
+
+/** The task to show. Its lists (taskbar, events, archive, task log button) each know a part of it. */
+export interface TaskDetailTask {
+  /** The UPID of the task. */
+  id: string
+  upid?: string
+  connectionId?: string
+  connectionName?: string
+  node?: string
+  type?: string
+  typeLabel?: string
+  status?: string | null
+  user?: string
+  entity?: string | null
+  startTime?: string | null
+  endTime?: string | null
+  duration?: string
+  initiatedBy?: { email?: string | null } | null
+}
+
+interface TaskLogLine {
+  n: number
+  t: string
+}
+
+/** What GET /api/v1/tasks/{connectionId}/{node}/{upid} answers, the fields read here. */
+interface TaskDetails {
+  status?: string
+  exitstatus?: string | null
+  user?: string | null
+  duration?: string
+  progress?: number
+  message?: string
+  speed?: string
+  eta?: string
+  totalLogLines?: number
+  logs?: TaskLogLine[]
+  fromHistory?: boolean
+}
+
+interface TaskDetailDialogProps {
+  open: boolean
+  task: TaskDetailTask | null
+  onClose: () => void
+}
 
 /* --------------------------------
    Helpers
 -------------------------------- */
 
-function formatTaskType(type, t) {
+function formatTaskType(type: string | undefined, t: Translate) {
   // Use translation keys from tasks.types
   const key = `tasks.types.${type}`
   const translated = t(key)
@@ -37,7 +85,7 @@ function formatTaskType(type, t) {
   return translated === key ? type : translated
 }
 
-function getStatusColor(status) {
+function getStatusColor(status: string | null | undefined): 'primary' | 'success' | 'warning' | 'error' {
   if (!status || status === 'running') return 'primary'
   if (status === 'OK') return 'success'
   if (status.includes && status.includes('WARNINGS')) return 'warning'
@@ -47,7 +95,7 @@ function getStatusColor(status) {
 return 'error'
 }
 
-function getStatusLabel(status, t) {
+function getStatusLabel(status: string | null | undefined, t: Translate): string {
   if (!status || status === 'running') return t('tasks.status.running')
   if (status === 'OK') return t('tasks.status.completed')
   if (status === 'stopped') return t('tasks.status.stopped')
@@ -56,7 +104,7 @@ function getStatusLabel(status, t) {
   return status
 }
 
-export function getLogType(text) {
+export function getLogType(text: string) {
   const t = text.toLowerCase()
 
   if (t.includes('error') || t.includes('failed')) return 'error'
@@ -70,7 +118,7 @@ return 'info'
 // The log sits on a fixed dark panel in both themes, so its colours are fixed
 // too. Plain lines stay neutral: with every line in the brand colour, an error
 // did not stand out (#1392).
-const LOG_COLORS = {
+const LOG_COLORS: Record<string, string> = {
   error: '#f85149',
   warning: '#d29922',
   success: '#3fb950',
@@ -78,19 +126,19 @@ const LOG_COLORS = {
   info: '#c9d1d9',
 }
 
-export function getLogColor(type) {
+export function getLogColor(type: string) {
   return LOG_COLORS[type] || LOG_COLORS.info
 }
 
 /** Split the leading PVE timestamp off a log line, so it can be dimmed. */
-export function splitLogTimestamp(text) {
-  const match = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) (.*)$/s.exec(text)
+export function splitLogTimestamp(text: string) {
+  const match = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) ([\s\S]*)$/.exec(text)
 
   return match ? { time: match[1], message: match[2] } : { time: null, message: text }
 }
 
 /** File name of an exported task log: task type, guest and start time when known. */
-export function taskLogFileName(task) {
+export function taskLogFileName(task: Pick<TaskDetailTask, 'id' | 'type'> | null) {
   const fields = typeof task?.id === 'string' && task.id.startsWith('UPID:') ? task.id.split(':') : []
   const parts = ['task', task?.type || fields[5], fields[6], fields[4]].filter(Boolean)
 
@@ -109,7 +157,7 @@ const STAGE_TONE = {
  * spinning, the one it failed at in red (#1392). Drawn only when the log was
  * recognised (see migrationStages).
  */
-function MigrationStagesBar({ stages, t }) {
+function MigrationStagesBar({ stages, t }: Readonly<{ stages: MigrationStage[]; t: Translate }>) {
   return (
     <Box
       data-testid="migration-stages"
@@ -148,19 +196,18 @@ function MigrationStagesBar({ stages, t }) {
    Component
 -------------------------------- */
 
-export default function TaskDetailDialog({ open, task, onClose }) {
+export default function TaskDetailDialog({ open, task, onClose }: Readonly<TaskDetailDialogProps>) {
   const t = useTranslations()
   const isVdcTenant = useIsVdcTenant()
   const theme = useTheme()
-  const [details, setDetails] = useState(null)
+  const [details, setDetails] = useState<TaskDetails | null>(null)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(null)
   const [autoScroll, setAutoScroll] = useState(true)
   const [snackbar, setSnackbar] = useState({ open: false, message: '' })
   const [stopping, setStopping] = useState(false)
 
-  const logsContainerRef = useRef(null)
-  const logsEndRef = useRef(null)
+  const logsContainerRef = useRef<HTMLDivElement>(null)
+  const logsEndRef = useRef<HTMLDivElement>(null)
   const prevLogsLengthRef = useRef(0)
 
   // SWR hook for task details
@@ -177,7 +224,6 @@ export default function TaskDetailDialog({ open, task, onClose }) {
     if (fetchedDetails) {
       setDetails(fetchedDetails)
       setLoading(false)
-      setError(null)
       if (fetchedDetails.logs?.length > prevLogsLengthRef.current) {
         prevLogsLengthRef.current = fetchedDetails.logs.length
         setTimeout(scrollToBottom, 100)
@@ -190,7 +236,6 @@ export default function TaskDetailDialog({ open, task, onClose }) {
     if (open && task) {
       setLoading(true)
       setDetails(null)
-      setError(null)
       setAutoScroll(true)
       setStopping(false)
       prevLogsLengthRef.current = 0
@@ -262,12 +307,13 @@ export default function TaskDetailDialog({ open, task, onClose }) {
 
       setSnackbar({ open: true, message: t('tasks.detail.taskStopped') })
     } catch (e) {
-      setSnackbar({ open: true, message: e.message || t('common.error') })
+      setSnackbar({ open: true, message: (e instanceof Error && e.message) || t('common.error') })
       setStopping(false)
     }
   }
 
   const filteredLogs = details?.logs || []
+  const totalLogLines = details?.totalLogLines ?? 0
 
   if (!task) return null
 
@@ -277,7 +323,7 @@ export default function TaskDetailDialog({ open, task, onClose }) {
 
   // Migration tasks only: the stages are read from the log, null when unknown.
   const taskType = task.type || (typeof task.id === 'string' ? task.id.split(':')[5] : '')
-  let stageTaskState = 'done'
+  let stageTaskState: MigrationTaskState = 'done'
   if (isRunning) stageTaskState = 'running'
   else if (statusColor === 'error') stageTaskState = 'failed'
   const stages = MIGRATION_TASK_TYPES.has(taskType) && details?.logs?.length
@@ -466,11 +512,6 @@ export default function TaskDetailDialog({ open, task, onClose }) {
           )}
 
           {/* Error display */}
-          {error && (
-            <Box sx={{ px: 3, py: 2, bgcolor: 'error.main', color: 'error.contrastText' }}>
-              <Typography variant="body2">{error}</Typography>
-            </Box>
-          )}
 
           {/* Logs toolbar */}
           <Box sx={{
@@ -534,7 +575,7 @@ export default function TaskDetailDialog({ open, task, onClose }) {
               </Box>
             ) : filteredLogs.length > 0 ? (
               <Box sx={{ p: 1.5 }}>
-                {details?.totalLogLines > (details?.logs?.length || 0) && (
+                {totalLogLines > filteredLogs.length && (
                   <Box sx={{
                     py: 0.75,
                     px: 1.5,
@@ -550,8 +591,8 @@ export default function TaskDetailDialog({ open, task, onClose }) {
                   }}>
                     <i className="ri-information-line" />
                     {t('tasks.detail.logsTruncated', {
-                      shown: details.logs.length.toLocaleString(),
-                      total: details.totalLogLines.toLocaleString()
+                      shown: filteredLogs.length.toLocaleString(),
+                      total: totalLogLines.toLocaleString()
                     })}
                   </Box>
                 )}

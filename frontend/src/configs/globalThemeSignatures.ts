@@ -1,7 +1,7 @@
 /**
  * Personality of the global themes, beyond their colours: typography, density,
  * how a selected tab or menu item looks, tables, a background texture and the
- * hover feedback. components/theme/index.jsx turns them into styles.
+ * hover feedback. components/theme/index.tsx turns them into styles.
  *
  * Every font named here is served with the application (see app/layout.tsx).
  * The ProxCenter theme ('default') has no signature: it keeps the core look.

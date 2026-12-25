@@ -21,7 +21,7 @@ afterEach(cleanup)
 // The white-label yellow from issue #460.
 const PRIMARY = '#FFD200'
 
-// Same construction as components/theme/index.jsx.
+// Same construction as components/theme/index.tsx.
 const theme = createTheme(
   deepmerge(defaultCoreTheme({ skin: 'default' } as any, 'light', 'ltr'), {
     colorSchemes: {

@@ -167,3 +167,91 @@ describe("JobDetailDialog host drain", () => {
     expect(screen.getByText("100%")).toBeTruthy()
   })
 })
+
+describe("JobDetailDialog actions and node statuses", () => {
+  const t = (key: string) => key
+  const rolling = {
+    id: "ru-1", name: "Rolling Update - PROD", type: "rolling_update", status: "running", progress: 50, startedAt: "2026-10-28T10:00:00Z",
+    metadata: {
+      completedNodes: 1, totalNodes: 5, currentNode: "pve2",
+      nodeStatuses: [
+        { node_name: "pve1", status: "completed", version_before: "9.0", version_after: "9.1", did_reboot: true },
+        { node_name: "pve2", status: "rebooting" },
+        { node_name: "pve3", status: "failed", error: "apt" },
+        { node_name: "pve4", status: "skipped" },
+        { node_name: "pve5", status: "pending" },
+      ],
+    },
+  }
+
+  it("shows each node of a rolling update, and pauses it", () => {
+    const onAction = vi.fn()
+    render(<JobDetailDialog open job={rolling} onClose={() => {}} onAction={onAction} actionError={null} isEnterprise={false} t={t} />)
+
+    expect(screen.getByText("completed • 9.0 → 9.1 • jobsPage.rebooted")).toBeTruthy()
+    expect(screen.getByText("pve5")).toBeTruthy()
+    expect(screen.getByText("common.error")).toBeTruthy()
+
+    screen.getByRole("button", { name: "jobsPage.pause" }).click()
+    expect(onAction).toHaveBeenCalledWith(rolling, "pause")
+  })
+
+  it("resumes a paused run, or approves the node it waits for", () => {
+    const onAction = vi.fn()
+    const view = (job: typeof rolling) => <JobDetailDialog open job={job} onClose={() => {}} onAction={onAction} actionError="HTTP 403" isEnterprise={false} t={t} />
+    const paused = { ...rolling, status: "paused" }
+    const { rerender } = render(view(paused))
+    expect(screen.getByText("HTTP 403")).toBeTruthy()
+    screen.getByRole("button", { name: "jobsPage.resume" }).click()
+    expect(onAction).toHaveBeenLastCalledWith(paused, "resume")
+
+    const waiting = { ...paused, metadata: { ...rolling.metadata, pendingApproval: "pve3" } }
+    rerender(view(waiting))
+    screen.getByRole("button", { name: "updates.approveNode" }).click()
+    expect(onAction).toHaveBeenLastCalledWith(waiting, "approve")
+  })
+
+  it("asks before it cancels a migration", async () => {
+    const onAction = vi.fn()
+    const job = { id: "m-1", name: "Migration", type: "migration", status: "running", metadata: { cancellable: true } }
+    render(<JobDetailDialog open job={job} onClose={() => {}} onAction={onAction} actionError={null} isEnterprise={false} t={t} />)
+
+    await userEvent.click(screen.getByRole("button", { name: /cancelMigration/ }))
+    expect(onAction).not.toHaveBeenCalled()
+    expect(screen.getByText(/cancelMigrationConfirmTitle/)).toBeTruthy()
+    await userEvent.click(screen.getByRole("button", { name: /cancelMigration/ }))
+
+    expect(onAction).toHaveBeenCalledWith(job, "cancel")
+  })
+
+  it("says when the log could not be read", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 403 })))
+    render(<JobDetailDialog open job={rolling} onClose={() => {}} onAction={() => {}} actionError={null} isEnterprise t={t} />)
+
+    await waitFor(() => expect(screen.getByText("jobsPage.noLogs (HTTP 403)")).toBeTruthy())
+  })
+
+  it("explains why a guest stayed on the drained node", () => {
+    const job = {
+      id: "drain-2", name: "Host drain - pve1", type: "host_drain", status: "failed", endedAt: "2026-10-28T10:05:00Z",
+      metadata: {
+        node: "pve1", maintenanceEnabled: true, error: "partial", remaining: [{ vmid: 104 }],
+        guests: [
+          { vmid: 103, type: "lxc", status: "migrating", ha: true, mode: "ha" },
+          { vmid: 104, status: "skipped", reason: "local disk", mode: "live" },
+          { vmid: 105, status: "failed", failure_reason: "timeout", target_node: "pve2" },
+        ],
+      },
+    }
+    render(<JobDetailDialog open={false} job={null} onClose={() => {}} onAction={() => {}} actionError={null} isEnterprise t={t} />)
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("down") }))
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    render(<JobDetailDialog open job={job} onClose={() => {}} onAction={() => {}} actionError={null} isEnterprise={false} t={t} />)
+
+    expect(screen.getByLabelText("local disk")).toBeTruthy()
+    expect(screen.getByLabelText("timeout")).toBeTruthy()
+    expect(screen.getByText("jobsPage.drainRemaining")).toBeTruthy()
+    expect(screen.getByTestId("drain-guest-route-105").textContent).toBe("pve1→pve2")
+    expect(screen.getByText("partial")).toBeTruthy()
+  })
+})

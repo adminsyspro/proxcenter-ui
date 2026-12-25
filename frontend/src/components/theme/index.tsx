@@ -2,10 +2,12 @@
 
 // React Imports
 import { useMemo } from 'react'
+import type { ReactNode } from 'react'
 
 // MUI Imports
 import { deepmerge } from '@mui/utils'
 import { ThemeProvider, lighten, darken, createTheme } from '@mui/material/styles'
+import type { CSSObject, Direction } from '@mui/material/styles'
 import { colorChannel } from '@mui/system/colorManipulator'
 import { AppRouterCacheProvider } from '@mui/material-nextjs/v14-appRouter'
 import CssBaseline from '@mui/material/CssBaseline'
@@ -21,10 +23,13 @@ import ModeChanger from './ModeChanger'
 // Config Imports
 import themeConfig from '@configs/themeConfig'
 import primaryColorConfig from '@configs/primaryColorConfig'
-import globalThemesConfig, { getGlobalTheme, densityConfig, transitionConfig } from '@configs/globalThemesConfig'
-import lightBackgroundConfig, { getLightBackground } from '@configs/lightBackgroundConfig'
+import { getGlobalTheme, densityConfig, transitionConfig } from '@configs/globalThemesConfig'
+import type { GlobalTheme } from '@configs/globalThemesConfig'
+import { getLightBackground } from '@configs/lightBackgroundConfig'
 import { getThemeTokens } from '@configs/globalThemeTokens'
+import type { ThemeModeTokens } from '@configs/globalThemeTokens'
 import { getThemeSignature } from '@configs/globalThemeSignatures'
+import type { Density, HoverStyle, NavSelection, TableStyle, TabStyle, Texture, ThemeSignature } from '@configs/globalThemeSignatures'
 
 // Hook Imports
 import { useSettings } from '@core/hooks/useSettings'
@@ -37,6 +42,13 @@ import { muiLocaleTheme } from '@/lib/i18n/muiLocale'
 
 // Core Theme Imports
 import defaultCoreTheme from '@core/theme'
+import type { SystemMode } from '@core/theme/types'
+
+/** Global CSS: a selector (or at-rule) and its declarations. */
+type GlobalCss = Record<string, CSSObject>
+
+/** The variants of a signature that need CSS; the others keep the core look. */
+type VariantStyles<K extends string> = Partial<Record<K, GlobalCss>>
 
 // Selectors of the application chrome
 const NAV = '.ts-vertical-nav-root, .ts-vertical-nav-container, .ts-vertical-nav-bg-color-container'
@@ -52,7 +64,7 @@ const THEMED_CARD = '.MuiCard-root:not([style*="background"]):not(.no-theme-over
 const ACCENT = 'var(--mui-palette-primary-main)'
 const DIVIDER = 'var(--mui-palette-divider)'
 const TEXT = 'var(--mui-palette-text-primary)'
-const glow = opacity => `rgb(var(--mui-palette-primary-mainChannel) / ${opacity})`
+const glow = (opacity: number) => `rgb(var(--mui-palette-primary-mainChannel) / ${opacity})`
 
 // Glassmorphism: fine grain over the light spots, the frosted look of real glass
 const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`
@@ -60,7 +72,7 @@ const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
 // Light spots behind the content, so that the blur of the translucent surfaces
 // has something to show. They start from the chosen primary colour, with a
 // touch of violet and pink, kept faint so the page does not take a tint.
-const glassBackdrop = isLightMode => {
+const glassBackdrop = (isLightMode: boolean) => {
   const a = isLightMode ? [0.16, 0.12, 0.1, 0.08] : [0.16, 0.2, 0.12, 0.08]
 
   return [
@@ -72,7 +84,7 @@ const glassBackdrop = isLightMode => {
   ].join(', ')
 }
 
-const glassStyles = (isLightMode, blur, tokens) => {
+const glassStyles = (isLightMode: boolean, blur: string, tokens: ThemeModeTokens | undefined): GlobalCss => {
   // Glass of the sidebar. Channel based, so the semi-dark sidebar (data-dark)
   // keeps a dark glass in light mode. The header bar stays as in ProxCenter:
   // it blends into the page background.
@@ -159,7 +171,7 @@ const glassStyles = (isLightMode, blur, tokens) => {
   }
 }
 
-const neumorphismStyles = () => ({
+const neumorphismStyles = (): GlobalCss => ({
   [THEMED_CARD]: {
     border: 'none !important',
     boxShadow: 'var(--neu-card-shadow) !important'
@@ -191,7 +203,7 @@ const neumorphismStyles = () => ({
   }
 })
 
-const terminalStyles = isLightMode => ({
+const terminalStyles = (isLightMode: boolean): GlobalCss => ({
   [THEMED_CARD]: {
     border: `1px solid ${DIVIDER} !important`
   },
@@ -211,7 +223,7 @@ const terminalStyles = isLightMode => ({
   })
 })
 
-const cyberpunkStyles = isLightMode => {
+const cyberpunkStyles = (isLightMode: boolean): GlobalCss => {
   const line = glow(isLightMode ? 0.3 : 0.35)
 
   return {
@@ -252,7 +264,7 @@ const cyberpunkStyles = isLightMode => {
 
 // Proxmox VE (ExtJS Crisp): flat panels with a thin border, grey title bars,
 // grey grid headers
-const proxmoxClassicStyles = () => ({
+const proxmoxClassicStyles = (): GlobalCss => ({
   [THEMED_CARD]: {
     boxShadow: 'none !important'
   },
@@ -275,7 +287,7 @@ const proxmoxClassicStyles = () => ({
   }
 })
 
-const minimalStyles = () => ({
+const minimalStyles = (): GlobalCss => ({
   [THEMED_CARD]: {
     boxShadow: 'none !important'
   },
@@ -288,7 +300,7 @@ const minimalStyles = () => ({
   }
 })
 
-const highContrastStyles = () => ({
+const highContrastStyles = (): GlobalCss => ({
   '.ts-vertical-nav-root': {
     borderRight: `2px solid ${TEXT} !important`
   },
@@ -345,9 +357,9 @@ const highContrastStyles = () => ({
 // ============================================================
 
 const HTABS = '.MuiTabs-root:not(.MuiTabs-vertical)'
-const CUT = size => `polygon(0 0, calc(100% - ${size}px) 0, 100% ${size}px, 100% 100%, ${size}px 100%, 0 calc(100% - ${size}px))`
+const CUT = (size: number) => `polygon(0 0, calc(100% - ${size}px) 0, 100% ${size}px, 100% 100%, ${size}px 100%, 0 calc(100% - ${size}px))`
 
-const tabStyles = {
+const tabStyles: VariantStyles<TabStyle> = {
   pill: {
     [`${HTABS} .MuiTabs-indicator`]: { display: 'none' },
     [`${HTABS} .MuiTab-root`]: {
@@ -380,7 +392,7 @@ const tabStyles = {
   }
 }
 
-const navSelectionStyles = {
+const navSelectionStyles: VariantStyles<NavSelection> = {
   pill: {
     [NAV_ACTIVE]: {
       borderRadius: '999px !important',
@@ -397,7 +409,7 @@ const navSelectionStyles = {
   }
 }
 
-const tableStyles = {
+const tableStyles: VariantStyles<TableStyle> = {
   striped: {
     '.MuiTableBody-root .MuiTableRow-root:nth-of-type(even), .MuiDataGrid-row.Mui-even': {
       backgroundColor: 'var(--mui-palette-action-hover)'
@@ -415,7 +427,7 @@ const tableStyles = {
 }
 
 // Two classes, to win over the MUI defaults of the cells and menu items
-const densityStyles = {
+const densityStyles: VariantStyles<Density> = {
   compact: {
     '.MuiTableCell-root.MuiTableCell-sizeMedium': { paddingBlock: '8px' },
     '.MuiMenuItem-root.MuiMenuItem-gutters': { minHeight: '30px' }
@@ -427,7 +439,7 @@ const densityStyles = {
   }
 }
 
-const textureStyles = {
+const textureStyles: VariantStyles<Texture> = {
   grid: {
     body: {
       backgroundImage: `linear-gradient(${glow(0.06)} 1px, transparent 1px), linear-gradient(90deg, ${glow(0.06)} 1px, transparent 1px)`,
@@ -443,7 +455,7 @@ const textureStyles = {
   }
 }
 
-const hoverStyles = {
+const hoverStyles: VariantStyles<HoverStyle> = {
   lift: {
     '.MuiButton-root:hover, .MuiChip-clickable:hover, .MuiToggleButton-root:hover': { transform: 'translateY(-1px)' }
   },
@@ -461,7 +473,7 @@ const hoverStyles = {
   }
 }
 
-const promptStyles = {
+const promptStyles: GlobalCss = {
   '.pc-page-title::before': { content: '"> "', color: ACCENT },
   '.pc-page-title::after': {
     content: '"_"',
@@ -473,27 +485,37 @@ const promptStyles = {
   '@media (prefers-reduced-motion: reduce)': { '.pc-page-title::after': { animation: 'none' } }
 }
 
-const cutCornerStyles = {
+const cutCornerStyles: GlobalCss = {
   [THEMED_CARD]: { clipPath: CUT(12), borderRadius: '0 !important' },
   '.MuiButton-contained, .MuiButton-outlined': { clipPath: CUT(6), borderRadius: '0 !important' }
 }
 
-const signatureStyles = signature => [
+const variantCss = <K extends string>(styles: VariantStyles<K>, variant: K | undefined): GlobalCss =>
+  (variant && styles[variant]) || {}
+
+const signatureStyles = (signature: ThemeSignature): GlobalCss => [
   signature.font.heading ? { '.ts-menu-section-label': { fontFamily: signature.font.heading } } : {},
-  tabStyles[signature.tabs] || {},
-  navSelectionStyles[signature.navSelection] || {},
-  tableStyles[signature.tables] || {},
-  densityStyles[signature.density] || {},
-  textureStyles[signature.texture] || {},
-  hoverStyles[signature.hover] || {},
+  variantCss(tabStyles, signature.tabs),
+  variantCss(navSelectionStyles, signature.navSelection),
+  variantCss(tableStyles, signature.tables),
+  variantCss(densityStyles, signature.density),
+  variantCss(textureStyles, signature.texture),
+  variantCss(hoverStyles, signature.hover),
   signature.prompt ? promptStyles : {},
   signature.cutCorners ? cutCornerStyles : {}
-].reduce((acc, part) => deepmerge(acc, part), {})
+].reduce<GlobalCss>((acc, part) => deepmerge(acc, part), {})
 
 // Generate global CSS based on theme. Colours come from the palette (see
 // configs/globalThemeTokens.ts); this only carries shapes and the effects that
 // make a theme what it is.
-const getGlobalThemeStyles = (globalTheme, mode, customBorderRadius, blurIntensity, fontSize, uiScale) => {
+const getGlobalThemeStyles = (
+  globalTheme: GlobalTheme,
+  mode: SystemMode,
+  customBorderRadius: number | null | undefined,
+  blurIntensity: number | null | undefined,
+  fontSize: number | undefined,
+  uiScale: number | undefined
+): GlobalCss => {
   const themeStyles = globalTheme.styles
   const cssOverrides = globalTheme.cssOverrides?.[mode] || {}
   const tokens = getThemeTokens(globalTheme.id)
@@ -520,7 +542,7 @@ const getGlobalThemeStyles = (globalTheme, mode, customBorderRadius, blurIntensi
   const isLightMode = mode === 'light'
 
 
-  const themeEffects = {
+  const effectsByTheme: Record<string, (() => GlobalCss) | undefined> = {
     glassmorphism: () => glassStyles(isLightMode, effectiveBlur, tokens?.[mode]),
     neumorphism: neumorphismStyles,
     terminal: () => terminalStyles(isLightMode),
@@ -528,9 +550,10 @@ const getGlobalThemeStyles = (globalTheme, mode, customBorderRadius, blurIntensi
     proxmoxClassic: proxmoxClassicStyles,
     minimal: minimalStyles,
     highContrast: highContrastStyles
-  }[globalTheme.id]
+  }
+  const themeEffects = effectsByTheme[globalTheme.id]
 
-  const base = {
+  const base: GlobalCss = {
     ':root': {
       // Density
       '--proxcenter-density': densityValue,
@@ -660,13 +683,24 @@ const getGlobalThemeStyles = (globalTheme, mode, customBorderRadius, blurIntensi
     .reduce((acc, part) => deepmerge(acc, part), base)
 }
 
-const CustomThemeProvider = props => {
+// MUI only declares this option once CssThemeVariables is augmented for the whole
+// program, which also changes the type of every theme.vars. The provider reads it
+// from the theme it is given (cssVariables is on below), so it is passed as is.
+const CSS_VARIABLES_OPTIONS = { forceThemeRerender: true }
+
+interface CustomThemeProviderProps {
+  children?: ReactNode
+  direction: Direction
+  systemMode: SystemMode
+}
+
+const CustomThemeProvider = (props: Readonly<CustomThemeProviderProps>) => {
   // Props
   const { children, direction, systemMode } = props
 
   // Vars
   const isServer = typeof window === 'undefined'
-  let currentMode
+  let currentMode: SystemMode
 
   // Hooks
   const { settings } = useSettings()
@@ -982,7 +1016,7 @@ const CustomThemeProvider = props => {
         theme={theme}
         defaultMode={systemMode}
         modeStorageKey={`${themeConfig.templateName.toLowerCase().split(' ').join('-')}-mui-template-mode`}
-        forceThemeRerender
+        {...CSS_VARIABLES_OPTIONS}
       >
         <>
           <ModeChanger systemMode={systemMode} />

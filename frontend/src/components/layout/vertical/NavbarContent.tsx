@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useMemo } from 'react'
+import type { MouseEvent } from 'react'
 
 import { useRouter } from 'next/navigation'
 
@@ -13,7 +14,6 @@ import {
   Badge,
   Box,
   Chip,
-  CircularProgress,
   Divider,
   IconButton,
   ListItemIcon,
@@ -30,7 +30,6 @@ import { drsReasonText } from '@/components/automation/drs/drsReason'
 import { useLocale } from '@/contexts/LocaleContext'
 import { localeCountryCodes } from '@/i18n/config'
 import { CountryFlag } from '@/components/ui/CountryFlag'
-import { connectionClonedNotification, leaseNotificationMessage } from '@/components/settings/licenseNotifications'
 
 // Materio settings hook (theme, mode, etc.)
 import { useSettings } from '@core/hooks/useSettings'
@@ -77,14 +76,41 @@ import { useAlertsSummary } from '@/hooks/useAlerts'
 import { useHaConfig } from '@/components/settings/ha/useHaConfig'
 import { useProxCenterTasks } from '@/contexts/ProxCenterTasksContext'
 import { reportBellItems } from '@/lib/compliance/report/reportBellItems'
+import type { ReportBellItem } from '@/lib/compliance/report/reportBellItems'
+import type { DRSRecommendation } from '@/lib/orchestrator/client'
 import { triggerUrlDownload } from '@/components/compliance/frameworksTab.helpers'
 import ReportBellRow from '@components/layout/shared/ReportBellRow'
+
+import {
+  alertCounts,
+  alertRows,
+  createTimeAgo,
+  drsRows,
+  getInitials,
+  haBadge,
+  licenseRows,
+  limitPendingRecommendations,
+  reportRows,
+  updateRow
+} from './navbarData'
+import type { BellNotification, NamedAlert, VersionInfo } from './navbarData'
+
+interface NavbarContentProps {
+  /** Layout the toggle switches to: the horizontal header offers the vertical one. */
+  targetLayout?: 'vertical' | 'horizontal'
+}
+
+/** Health the orchestrator reports of itself. */
+interface PxcoreComponents {
+  database?: { status?: string }
+  drs?: { enabled?: boolean; active_migrations?: number }
+}
 
 // Version config
 
 // GitHub Stars badge
 function GitHubStars() {
-  const [stars, setStars] = useState(null)
+  const [stars, setStars] = useState<number | null>(null)
   const { offline, loading } = useLicense()
 
   // Not before the license status is known: `offline` defaults to false
@@ -112,43 +138,8 @@ function GitHubStars() {
   )
 }
 
-// Fonction pour obtenir les initiales
-const getInitials = (name, email) => {
-  if (name) {
-    const parts = name.split(' ')
-
-    if (parts.length >= 2) {
-      return (parts[0][0] + parts[1][0]).toUpperCase()
-    }
-
-    
-return name.substring(0, 2).toUpperCase()
-  }
-
-  if (email) {
-    return email.substring(0, 2).toUpperCase()
-  }
-
-  
-return 'U'
-}
-
-// Fonction pour formater le temps écoulé (localized version inside component)
-const createTimeAgo = (t) => (date) => {
-  if (!date) return ''
-  const now = new Date()
-  const past = new Date(date)
-  const diff = Math.floor((now - past) / 1000)
-
-  if (diff < 60) return t('time.justNow')
-  if (diff < 3600) return t('time.minutesAgo', { count: Math.floor(diff / 60) })
-  if (diff < 86400) return t('time.hoursAgo', { count: Math.floor(diff / 3600) })
-  
-return t('time.daysAgo', { count: Math.floor(diff / 86400) })
-}
-
-const NavbarContent = ({ targetLayout } = {}) => {
-  const { settings, updateSettings } = useSettings()
+const NavbarContent = ({ targetLayout }: Readonly<NavbarContentProps> = {}) => {
+  const { updateSettings } = useSettings()
   const router = useRouter()
   const { data: session } = useSession()
   const user = session?.user
@@ -183,7 +174,7 @@ const NavbarContent = ({ targetLayout } = {}) => {
   // A white label points the icon at its own docs when it has some, and can
   // hide it like the GitHub stars.
   const docsHref = (branding.enabled && branding.docsUrl) || 'https://docs.proxcenter.io'
-  const { locale, locales, localeNames, localeFlags, changeLocale, isPending } = useLocale()
+  const { locale, locales, changeLocale, isPending } = useLocale()
   const timeAgo = createTimeAgo(t)
 
   // Search dialog
@@ -197,9 +188,9 @@ const NavbarContent = ({ targetLayout } = {}) => {
   const { open: whatsNewOpen, hasUnseen: hasNewFeatures, handleOpen: openWhatsNew, handleClose: closeWhatsNew } = useWhatsNew()
 
   // Menus anchors
-  const [langAnchor, setLangAnchor] = useState(null)
-  const [notifAnchor, setNotifAnchor] = useState(null)
-  const [userAnchor, setUserAnchor] = useState(null)
+  const [langAnchor, setLangAnchor] = useState<HTMLElement | null>(null)
+  const [notifAnchor, setNotifAnchor] = useState<HTMLElement | null>(null)
+  const [userAnchor, setUserAnchor] = useState<HTMLElement | null>(null)
 
   // RBAC-based notification visibility. canViewAlerts intentionally uses
   // connection.view rather than alerts.view: vDC tenants don't carry
@@ -216,14 +207,14 @@ const NavbarContent = ({ targetLayout } = {}) => {
   // summary the alerts page shows, so both always agree (#1086).
   const { data: alertsSummary, mutate: mutateAlertsSummary } = useAlertsSummary(isEnterprise && canViewAlerts)
   const mutateAlerts = () => {
-    mutateAlertRows()
-    mutateAlertsSummary()
+    void mutateAlertRows()
+    void mutateAlertsSummary()
   }
   // DRS placement is a provider concern in MSP/vDC mode (tenants don't pick
   // nodes and we just hid the migrate UI for them). Don't fetch DRS recs
   // for tenants — the messages would expose node names and the tenant has
   // no actionable button anyway.
-  const { data: drsRecsResponse, mutate: mutateDrsRecs } = useDRSRecommendations(isEnterprise && canViewDrs && hasFeature(Features.DRS) && isProviderTenant)
+  const { data: drsRecsResponse } = useDRSRecommendations(isEnterprise && canViewDrs && hasFeature(Features.DRS) && isProviderTenant)
   const { data: drsSettingsData } = useDRSSettings(isEnterprise && canViewDrs && isProviderTenant)
   const maxPendingRecs = drsSettingsData?.max_pending_recommendations || 10
   // Version check / GitHub release lookup is provider-only — skip the
@@ -237,36 +228,17 @@ const NavbarContent = ({ targetLayout } = {}) => {
   const { data: haClusterData } = useHaClusterHealth(isEnterprise && haDeployed)
 
   // Derive notifications from SWR data
-  const notifications = useMemo(() => {
-    if (!alertsResponse?.data) return []
-    const alerts = alertsResponse.data || []
-    return alerts.map(a => ({
-      id: a.id,
-      message: a.message,
-      severity: a.severity === 'critical' ? 'crit' : a.severity === 'warning' ? 'warn' : 'info',
-      type: a.type,
-      source: a.resource_name ? `${a.resource_name} (${a.resource})` : (a.resource || a.connection_id),
-      lastSeenAt: a.last_seen_at,
-      firstSeenAt: a.first_seen_at,
-      occurrences: a.occurrences || 1
-    }))
-  }, [alertsResponse])
+  const alerts: NamedAlert[] | undefined = alertsResponse?.data
+  const notifications = useMemo(() => alertRows(alerts || []), [alerts])
 
   const notifCount = alertsSummary?.total_active ?? notifications.length
-  const notifStats = useMemo(() => {
-    if (alertsSummary) return { crit: alertsSummary.critical || 0, warn: alertsSummary.warning || 0 }
-    const alerts = alertsResponse?.data || []
-    return {
-      crit: alerts.filter(a => a.severity === 'critical').length,
-      warn: alerts.filter(a => a.severity === 'warning').length
-    }
-  }, [alertsResponse, alertsSummary])
+  const notifStats = useMemo(() => alertCounts(alertsSummary, alerts || []), [alerts, alertsSummary])
 
-  const drsRecommendations = useMemo(() => {
+  const drsRecommendations = useMemo<DRSRecommendation[]>(() => {
     return Array.isArray(drsRecsResponse) ? drsRecsResponse : []
   }, [drsRecsResponse])
 
-  const updateInfo = updateInfoData || null
+  const updateInfo: VersionInfo | null = updateInfoData || null
 
   // License / version notifications are provider-scoped: they describe the
   // ProxCenter installation as a whole (license seat usage, software
@@ -274,127 +246,39 @@ const NavbarContent = ({ targetLayout } = {}) => {
   // enough — a tenant admin still has admin.settings on their own scope
   // but must not see the global health of the platform.
 
-  // License expiration notification (provider only)
-  const licenseExpirationNotif = isProviderTenant && canViewAdmin && licenseStatus?.licensed &&
-    licenseStatus?.expiration_warn &&
-    licenseStatus?.days_remaining > 0 ? {
-      id: 'license-expiration',
-      message: t('license.expirationWarning', { days: licenseStatus.days_remaining }),
-      severity: licenseStatus.days_remaining <= 7 ? 'crit' : 'warn',
-      source: 'License',
-      isLicenseNotif: true
-    } : null
-
-  // Node limit exceeded notification (provider only)
-  const nodeLimitNotif = isProviderTenant && canViewAdmin && licenseStatus?.node_status?.exceeded ? {
-    id: 'node-limit-exceeded',
-    message: t('license.nodeLimitExceeded', {
-      current: licenseStatus.node_status.current_nodes,
-      max: licenseStatus.node_status.max_nodes
-    }),
-    severity: 'crit',
-    source: 'License',
-    isNodeLimitNotif: true
-  } : null
-
-  // License bound to another install (provider only): the tab explains,
-  // the bell makes sure the amputated UI is never mistaken for Community.
-  const bindingNotif = isProviderTenant && canViewAdmin && licenseStatus?.binding_error ? {
-    id: 'license-binding-mismatch',
-    message: t('license.bindingMismatch'),
-    severity: 'crit',
-    source: 'License',
-    isLicenseNotif: true
-  } : null
-
-  // Portal connection (provider only): failing check-ins warn, a lease that
-  // ends soon, a moved license or an ended lease are critical, and a
-  // blocked (cloned) connection is its own critical item (M6).
-  // An air-gapped instance has no portal connection to warn about.
-  const conn = licenseStatus?.connection
-  const portalReachable = !licenseStatus?.offline && conn?.available
-  const connectionNotif = isProviderTenant && canViewAdmin && portalReachable && (conn.status === 'disconnected') && (conn.consecutive_failures || 0) >= 3 ? {
-    id: 'license-connection-failing',
-    message: t('license.connectionFailing', { count: conn.consecutive_failures }),
-    severity: 'warn',
-    source: 'License',
-    isLicenseNotif: true
-  } : null
-  const clonedMessage = portalReachable ? connectionClonedNotification(conn) : null
-  const connectionClonedNotif = isProviderTenant && canViewAdmin && clonedMessage ? {
-    id: 'license-connection-cloned',
-    message: t(clonedMessage.key),
-    severity: 'crit',
-    source: 'License',
-    isLicenseNotif: true
-  } : null
-  const leaseMessage = leaseNotificationMessage(licenseStatus, conn, portalReachable)
-  const leaseNotif = isProviderTenant && canViewAdmin && leaseMessage ? {
-    id: 'license-lease',
-    message: t(leaseMessage.key, leaseMessage.values),
-    severity: 'crit',
-    source: 'License',
-    isLicenseNotif: true
-  } : null
-
-  // Update available notification (provider only)
-  const updateNotif = isProviderTenant && canViewAdmin && updateInfo?.updateAvailable ? {
-    id: 'version-update',
-    message: t('about.newVersionAvailable', { version: updateInfo.latestVersion }),
-    severity: 'info',
-    source: 'ProxCenter',
-    isUpdateNotif: true,
-    releaseUrl: updateInfo.releaseUrl
-  } : null
+  const seesInstallation = isProviderTenant && canViewAdmin
+  const {
+    expiration: licenseExpirationNotif,
+    nodeLimit: nodeLimitNotif,
+    binding: bindingNotif,
+    connection: connectionNotif,
+    cloned: connectionClonedNotif,
+    lease: leaseNotif
+  } = licenseRows(seesInstallation ? licenseStatus : null, t)
+  const updateNotif = updateRow(seesInstallation ? updateInfo : null, t)
 
   // DRS recommendations as notifications (only pending ones, limited per cluster by settings)
-  const drsLimitedRecs = useMemo(() => {
-    const pending = drsRecommendations.filter(r => r.status === 'pending').sort((a, b) => (b.score || 0) - (a.score || 0))
-    const byCluster = new Map()
-    for (const rec of pending) {
-      const cid = rec.connection_id
-      if (!byCluster.has(cid)) byCluster.set(cid, [])
-      const arr = byCluster.get(cid)
-      if (arr.length < maxPendingRecs) arr.push(rec)
-    }
-    return Array.from(byCluster.values()).flat()
-  }, [drsRecommendations, maxPendingRecs])
+  const drsLimitedRecs = useMemo(
+    () => limitPendingRecommendations(drsRecommendations, maxPendingRecs),
+    [drsRecommendations, maxPendingRecs]
+  )
 
-  const drsNotifications = drsLimitedRecs
-    .map(r => ({
-      id: `drs-${r.id}`,
-      message: t('drs.recommendationNotif', {
-        vm: r.vm_name,
-        source: r.source_node,
-        target: r.target_node
-      }),
-      severity: r.priority === 'critical' ? 'crit' : r.priority === 'high' ? 'warn' : 'info',
-      source: 'DRS',
-      isDrsNotif: true,
-      recommendation: r
-    }))
+  const drsNotifications = drsRows(drsLimitedRecs, t)
 
   // Background compliance reports, ready or failed, until removed or expired:
   // the bell is where a report the user asked for is waiting for them.
   const { tasks: pcTasks, updateTask: updatePcTask } = useProxCenterTasks()
-  const reportNotifs = useMemo(
-    () => reportBellItems(pcTasks).map(item => ({
-      id: `bell-${item.taskId}`,
-      severity: item.status === 'done' ? 'info' : 'warn',
-      isReportNotif: true,
-      report: item
-    })),
-    [pcTasks]
-  )
-  const dismissReport = item => updatePcTask(item.taskId, { dismissed: true })
-  const downloadReport = item => {
+  const reportNotifs = useMemo(() => reportRows(reportBellItems(pcTasks)), [pcTasks])
+  const dismissReport = (item: ReportBellItem) => updatePcTask(item.taskId, { dismissed: true })
+  const downloadReport = (item: ReportBellItem) => {
     setNotifAnchor(null)
-    triggerUrlDownload(item.downloadUrl)
+    // The row only offers the download of a finished report, which has its link.
+    if (item.downloadUrl) triggerUrlDownload(item.downloadUrl)
     dismissReport(item)
   }
 
   // Combined notifications (reports + update + node limit + license + DRS + alerts)
-  const allNotifications = [
+  const allNotifications: BellNotification[] = [
     ...reportNotifs,
     ...(nodeLimitNotif ? [nodeLimitNotif] : []),
     ...(updateNotif ? [updateNotif] : []),
@@ -424,7 +308,7 @@ const NavbarContent = ({ targetLayout } = {}) => {
   const openUser = Boolean(userAnchor)
 
   // Acquitter une alerte depuis la cloche (via orchestrator)
-  const handleAcknowledge = async (e, alertId) => {
+  const handleAcknowledge = async (e: MouseEvent<HTMLElement>, alertId: string) => {
     e.stopPropagation()
 
     try {
@@ -445,7 +329,7 @@ const NavbarContent = ({ targetLayout } = {}) => {
   }
 
   // Résoudre une alerte (via orchestrator)
-  const handleDeleteOne = async (e, alertId) => {
+  const handleDeleteOne = async (e: MouseEvent<HTMLElement>, alertId: string) => {
     e.stopPropagation()
 
     try {
@@ -501,14 +385,14 @@ const NavbarContent = ({ targetLayout } = {}) => {
   }
 
   // Charger les notifications quand on ouvre le menu
-  const handleOpenNotif = (e) => {
+  const handleOpenNotif = (e: MouseEvent<HTMLElement>) => {
     setNotifAnchor(e.currentTarget)
     mutateAlerts()
   }
 
   // Ctrl/Cmd + K => open search; ESC => close
   useEffect(() => {
-    const onKeyDown = e => {
+    const onKeyDown = (e: KeyboardEvent) => {
       const isK = e.key?.toLowerCase() === 'k'
 
       if ((e.ctrlKey || e.metaKey) && isK) {
@@ -552,11 +436,11 @@ return () => window.removeEventListener('keydown', onKeyDown)
   }, [healthData])
 
   // PXCore status colors and labels
-  const getPXCoreInfo = (status, components) => {
+  const getPXCoreInfo = (status: string, components: PxcoreComponents | null) => {
     let details = ''
 
     if (components) {
-      const parts = []
+      const parts: string[] = []
 
       // Database status (orchestrator-native)
       if (components.database) {
@@ -568,8 +452,9 @@ return () => window.removeEventListener('keydown', onKeyDown)
       if (components.drs && hasFeature(Features.DRS)) {
         parts.push(components.drs.enabled ? t('pxcore.drsActive') : t('pxcore.drsInactive'))
 
-        if (components.drs.active_migrations > 0) {
-          parts.push(t('pxcore.migrations', { count: components.drs.active_migrations }))
+        const activeMigrations = components.drs.active_migrations ?? 0
+        if (activeMigrations > 0) {
+          parts.push(t('pxcore.migrations', { count: activeMigrations }))
         }
       }
 
@@ -594,13 +479,7 @@ return () => window.removeEventListener('keydown', onKeyDown)
 
   const haStatus = useMemo(() => {
     if (!haDeployed || !haClusterData) return null
-    const members = haClusterData.patroni?.members || []
-    const maintenanceNodes = (haConfigData?.nodes || []).filter(n => n.maintenance).map(n => n.name)
-    const available = members.filter(m => m.state === 'running' && !maintenanceNodes.includes(m.name)).length
-    const total = members.length || 3
-    if (available >= total) return { color: '#4caf50', label: t('ha.healthy', { running: available, total }), level: 'healthy' }
-    if (available >= 2) return { color: '#ff9800', label: t('ha.degraded', { running: available, total }), level: 'degraded' }
-    return { color: '#f44336', label: t('ha.critical', { running: available, total }), level: 'critical' }
+    return haBadge(haClusterData.patroni?.members || [], haConfigData?.nodes || [], t)
   }, [haDeployed, haClusterData, haConfigData, t])
 
   return (
@@ -895,12 +774,14 @@ return () => window.removeEventListener('keydown', onKeyDown)
         ) : (
           <Box sx={{ maxHeight: 360, overflow: 'auto' }}>
             {allNotifications.map((notif) => {
-              if (notif.isReportNotif) {
+              if (notif.kind === 'report') {
                 return <ReportBellRow key={notif.id} item={notif.report} onDownload={downloadReport} onDismiss={dismissReport} />
               }
 
               // Handle update notification specially
-              if (notif.isUpdateNotif) {
+              if (notif.kind === 'update') {
+                const { releaseUrl } = notif
+
                 return (
                   <Box
                     key={notif.id}
@@ -951,13 +832,13 @@ return () => window.removeEventListener('keydown', onKeyDown)
                       </Box>
                     </Box>
                     <Box sx={{ display: 'flex', ml: 1 }}>
-                      {notif.releaseUrl && (
+                      {releaseUrl && (
                         <Tooltip title={t('about.viewRelease')}>
                           <IconButton
                             size='small'
                             onClick={(e) => {
                               e.stopPropagation()
-                              window.open(notif.releaseUrl, '_blank')
+                              window.open(releaseUrl, '_blank')
                             }}
                             sx={{
                               opacity: 0.7,
@@ -974,7 +855,7 @@ return () => window.removeEventListener('keydown', onKeyDown)
               }
 
               // Handle license notification specially
-              if (notif.isLicenseNotif) {
+              if (notif.kind === 'license') {
                 const licenseColor = notif.severity === 'crit' ? 'error' : 'warning'
                 return (
                   <Box
@@ -1046,7 +927,7 @@ return () => window.removeEventListener('keydown', onKeyDown)
               }
 
               // Handle node limit exceeded notification
-              if (notif.isNodeLimitNotif) {
+              if (notif.kind === 'nodeLimit') {
                 return (
                   <Box
                     key={notif.id}
@@ -1113,8 +994,7 @@ return () => window.removeEventListener('keydown', onKeyDown)
               }
 
               // Handle DRS recommendation notification
-              if (notif.isDrsNotif) {
-                const drsColor = notif.severity === 'crit' ? 'error' : notif.severity === 'warn' ? 'warning' : 'info'
+              if (notif.kind === 'drs') {
                 const rec = notif.recommendation
                 return (
                   <Box
@@ -1352,18 +1232,12 @@ return () => window.removeEventListener('keydown', onKeyDown)
                   bgcolor: pxcoreInfo.color,
                   boxShadow: `0 0 6px ${pxcoreInfo.color}`,
                   flexShrink: 0,
-                  animation: pxcoreStatus.syncing
-                    ? 'pxcore-sync 0.8s ease-in-out infinite'
-                    : pxcoreStatus.status === 'healthy'
-                      ? 'pxcore-glow 2s ease-in-out infinite'
-                      : 'none',
+                  animation: pxcoreStatus.status === 'healthy'
+                    ? 'pxcore-glow 2s ease-in-out infinite'
+                    : 'none',
                   '@keyframes pxcore-glow': {
                     '0%, 100%': { opacity: 1, boxShadow: `0 0 6px ${pxcoreInfo.color}` },
                     '50%': { opacity: 0.6, boxShadow: `0 0 2px ${pxcoreInfo.color}` }
-                  },
-                  '@keyframes pxcore-sync': {
-                    '0%, 100%': { transform: 'scale(1)', opacity: 1 },
-                    '50%': { transform: 'scale(1.3)', opacity: 0.5 }
                   },
                 }}
               />

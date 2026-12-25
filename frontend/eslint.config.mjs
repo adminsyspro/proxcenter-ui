@@ -315,6 +315,16 @@ const STRICT_TS_FILES = [
   'src/app/(dashboard)/security/audit/types.ts',
   'src/app/(dashboard)/storage/overview/page.tsx',
   'src/app/(dashboard)/storage/overview/types.ts',
+  // Lot 3 (roadmap#167): the last JavaScript components.
+  'src/components/TaskDetailDialog.tsx',
+  'src/components/layout/horizontal/NavbarContent.tsx',
+  'src/components/layout/shared/CommandPalette.tsx',
+  'src/components/layout/shared/commandPaletteSearch.ts',
+  'src/components/layout/vertical/NavbarContent.tsx',
+  'src/components/layout/vertical/navbarData.ts',
+  'src/components/settings/AppearanceTab.tsx',
+  'src/components/tasks/JobDetailDialog.tsx',
+  'src/components/theme/index.tsx',
 ]
 
 const config = [

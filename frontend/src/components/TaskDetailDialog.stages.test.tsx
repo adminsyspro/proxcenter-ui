@@ -4,7 +4,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 
 import TaskDetailDialog from './TaskDetailDialog'
 
@@ -110,5 +110,60 @@ describe('TaskDetailDialog for a vDC tenant: it neither chooses nor reads its ho
 
     expect(screen.getByText('tasks.detail.node')).toBeInTheDocument()
     expect(screen.getByText('pve3')).toBeInTheDocument()
+  })
+})
+
+describe('TaskDetailDialog - what the operator does with a task', () => {
+  const running = { id: 'UPID:pve3:1:2:3:vzdump:116:root@pam:', type: 'vzdump', status: 'running' }
+  const details = {
+    status: 'running', user: 'root@pam', progress: 42.4, message: 'Copying', speed: '120 MiB/s', eta: '2m',
+    totalLogLines: 9000, logs: lines('2026-11-18 06:39:19 INFO: 42%', 'ERROR: broken'), fromHistory: true
+  }
+
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('shows the progress, the truncated log and where the copy comes from', () => {
+    show({ ...running, initiatedBy: { email: 'jane@example.com' } }, details)
+
+    expect(screen.getByText('42%')).toBeInTheDocument()
+    expect(screen.getByText('120 MiB/s')).toBeInTheDocument()
+    expect(screen.getByText('tasks.detail.logsTruncated')).toBeInTheDocument()
+    expect(screen.getByText('tasks.detail.fromHistory')).toBeInTheDocument()
+    expect(screen.getByText('jane@example.com')).toBeInTheDocument()
+    expect(screen.getByText('2026-11-18 06:39:19')).toBeInTheDocument()
+  })
+
+  it('stops a running task, or says why it could not', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => ({ ok: false, json: async () => ({ error: 'refused' }) }))
+    vi.stubGlobal('fetch', fetchMock)
+    show(running, details)
+    // The tooltip names the span around the button.
+    fireEvent.click(within(screen.getByLabelText('tasks.detail.stop')).getByRole('button'))
+
+    expect(await screen.findByText('refused')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith(`/api/v1/tasks/c1/pve3/${encodeURIComponent(running.id)}`, { method: 'DELETE' })
+  })
+
+  it('copies the numbered log', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.assign(navigator, { clipboard: { writeText } })
+    show(running, details)
+    fireEvent.click(screen.getByRole('button', { name: 'tasks.detail.copyLogs' }))
+
+    expect(await screen.findByText('common.copied')).toBeInTheDocument()
+    expect(writeText).toHaveBeenCalledWith('   1 2026-11-18 06:39:19 INFO: 42%\n   2 ERROR: broken')
+  })
+
+  it.each([
+    ['OK', 'tasks.status.completed'],
+    ['migration problems', 'tasks.status.completedWithWarnings'],
+    ['received interrupt', 'tasks.status.stopped'],
+    ['WARNINGS: 2', 'WARNINGS: 2'],
+    ['command failed', 'command failed']
+  ])('labels the exit status %s', (exitstatus, label) => {
+    show({ ...running, status: 'stopped' }, { status: 'stopped', exitstatus, logs: [] })
+
+    expect(screen.getByText(label)).toBeInTheDocument()
+    expect(screen.getByText('tasks.detail.noLogsAvailable')).toBeInTheDocument()
   })
 })

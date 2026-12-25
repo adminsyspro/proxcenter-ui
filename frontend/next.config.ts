@@ -1,3 +1,4 @@
+import type { NextConfig } from 'next'
 import createNextIntlPlugin from 'next-intl/plugin'
 import { lstatSync, realpathSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
@@ -32,8 +33,7 @@ function resolveTurbopackRoot() {
     return cwd
 }
 
-/** @type {import('next').NextConfig} */
-const nextConfig = {
+const nextConfig: NextConfig = {
     output: 'standalone',
     basePath: process.env.BASEPATH,
     poweredByHeader: false,

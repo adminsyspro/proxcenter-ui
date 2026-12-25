@@ -120,7 +120,7 @@ jobs:
         run: npm ci --legacy-peer-deps --ignore-scripts
 
       - name: Add the ML-KEM key exchange to ssh2
-        run: node scripts/ssh2-pqc/apply.mjs
+        run: node scripts/ssh2-pqc/apply.mts
 
       - name: Generate Prisma client
         # --ignore-scripts above skips the postinstall, and we don't have a

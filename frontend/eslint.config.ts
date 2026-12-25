@@ -77,7 +77,7 @@ const config = [
       react: { version: 'detect' },
       'import/resolver': {
         node: {},
-        typescript: { project: './jsconfig.json' },
+        typescript: { project: './tsconfig.json' },
       },
     },
   },
@@ -94,9 +94,34 @@ const config = [
       '@typescript-eslint/ban-ts-comment': ['error', { 'ts-expect-error': 'allow-with-description' }],
     },
   },
-  // The Next.js app has no JavaScript left: a new file under src is TypeScript.
+  // Node runs the .mts files as they are: it only drops a type import marked
+  // as one. Next sets the TypeScript plugin up for .ts and .tsx alone.
   {
-    files: ['src/**/*.js', 'src/**/*.jsx'],
+    ...nextCoreWebVitals.find(block => block.name === 'next/typescript'),
+    name: 'node/typescript',
+    files: ['**/*.mts'],
+    rules: {
+      '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'inline-type-imports', disallowTypeAnnotations: false }],
+    },
+  },
+  // What we write is TypeScript: a new JavaScript file fails. Left out are the
+  // vendored console library, the recovery tool copied to any machine, and the
+  // server entry points.
+  {
+    files: ['**/*.js', '**/*.jsx', '**/*.mjs', '**/*.cjs'],
+    ignores: [
+      'vendor/**',
+      'scripts/secure-notes-recover.mjs',
+      'scripts/migrate-with-lock.js',
+      'scripts/migrate-with-lock.test.mjs',
+      'server/console-proxy.mjs',
+      'start.js',
+      'ws-proxy.js',
+      'ws-k8s-exec.js',
+      'ws-console-rights.js',
+      'k8s-relay.js',
+      'proxy-relay.js',
+    ],
     rules: {
       'no-restricted-syntax': ['error', { selector: 'Program', message: 'Write it in TypeScript (.ts or .tsx).' }],
     },

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
-export function evaluateRatchet({ coverage, floor }) {
+export function evaluateRatchet({ coverage, floor }: { coverage: number | string; floor: number | string }) {
   const c = Number(coverage)
   const f = Number(floor)
   const ok = c >= f
@@ -20,20 +20,22 @@ export function evaluateRatchet({ coverage, floor }) {
   }
 }
 
-export async function fetchSonarCoverage({ token, projectKey, branch }) {
+interface SonarMeasures { component?: { measures?: { metric: string; value: string }[] } }
+
+export async function fetchSonarCoverage({ token, projectKey, branch }: { token: string; projectKey: string; branch?: string }) {
   const url = new URL('https://sonarcloud.io/api/measures/component')
   url.searchParams.set('component', projectKey)
   url.searchParams.set('metricKeys', 'coverage')
   if (branch) url.searchParams.set('branch', branch)
   const res = await fetch(url, { headers: { Authorization: 'Basic ' + Buffer.from(`${token}:`).toString('base64') } })
   if (!res.ok) throw new Error(`SonarCloud API ${res.status}`)
-  const json = /** @type {any} */ (await res.json())
+  const json = (await res.json()) as SonarMeasures
   const measure = json?.component?.measures?.find((m) => m.metric === 'coverage')
   if (!measure) throw new Error('coverage measure not present yet')
   return Number(measure.value)
 }
 
-// CLI entrypoint: node scripts/coverage-ratchet.mjs
+// CLI entrypoint: node scripts/coverage-ratchet.mts
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const here = dirname(fileURLToPath(import.meta.url))
   const { floor } = JSON.parse(readFileSync(join(here, '..', '.coverage-floor.json'), 'utf8'))
@@ -50,7 +52,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(r.message)
     process.exit(r.ok ? 0 : 1)
   } catch (e) {
-    console.error(`Ratchet skipped: ${e.message}`)
+    console.error(`Ratchet skipped: ${e instanceof Error ? e.message : e}`)
     process.exit(0) // do not block on transient API/timing issues
   }
 }

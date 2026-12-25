@@ -18,12 +18,14 @@
  * after the security fix that made INTERNAL_API_TOKEN mandatory.
  */
 
-const fs = require('fs')
-const path = require('path')
-const crypto = require('crypto')
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
 
-const ROOT = path.resolve(__dirname, '..')
+const ROOT = path.resolve(import.meta.dirname, '..')
 const ENV_LOCAL = path.join(ROOT, '.env.local')
+
+const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
 if (process.env.INTERNAL_API_TOKEN) {
   process.exit(0)
@@ -33,8 +35,8 @@ let existing = ''
 try {
   existing = fs.readFileSync(ENV_LOCAL, 'utf8')
 } catch (err) {
-  if (err.code !== 'ENOENT') {
-    console.error(`[ensure-internal-token] Failed to read ${ENV_LOCAL}: ${err.message}`)
+  if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+    console.error(`[ensure-internal-token] Failed to read ${ENV_LOCAL}: ${messageOf(err)}`)
     process.exit(1)
   }
 }
@@ -53,6 +55,6 @@ try {
   try { fs.chmodSync(ENV_LOCAL, 0o600) } catch {}
   console.log('[ensure-internal-token] Generated INTERNAL_API_TOKEN in .env.local')
 } catch (err) {
-  console.error(`[ensure-internal-token] Failed to write ${ENV_LOCAL}: ${err.message}`)
+  console.error(`[ensure-internal-token] Failed to write ${ENV_LOCAL}: ${messageOf(err)}`)
   process.exit(1)
 }

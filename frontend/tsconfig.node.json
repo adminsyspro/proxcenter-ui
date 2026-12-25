@@ -12,20 +12,21 @@
     "allowJs": true,
     "checkJs": true,
     "strict": true,
-    "noImplicitAny": false,
-    "useUnknownInCatchVariables": false,
     "skipLibCheck": true,
     "noEmit": true,
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
   },
   "include": [
-    "*.js",
-    "server/*.mjs",
-    "scripts/**/*.js",
-    "scripts/**/*.mjs"
+    "*.mts",
+    "scripts/**/*.mts"
   ],
   "exclude": [
     "node_modules",
-    "**/*.test.mjs"
+    "**/*.test.mts"
+  ],
+  "files": [
+    "scripts/secure-notes-recover.mjs"
   ]
 }

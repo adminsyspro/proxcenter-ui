@@ -140,7 +140,7 @@
         <p>To use the console, build the noVNC bundle:</p>
         <code>
 npm install @novnc/novnc esbuild<br>
-node bundle-novnc.js
+node bundle-novnc.mts
         </code>
         <p style="margin-top: 12px; font-size: 12px; color: #fecaca;">Then reload this page.</p>
       </div>
@@ -150,7 +150,7 @@ node bundle-novnc.js
   <!-- noVNC est un module ES (await de premier niveau), importé par loadNoVNC -->
   <link rel="modulepreload" href="/novnc/rfb.bundle.js">
   <!-- Helpers partagés avec la console SPICE, testés dans
-       src/lib/console/viewport.test.ts et bundlés par bundle-console.js -->
+       src/lib/console/viewport.test.ts et bundlés par bundle-console.mts -->
   <script src="/console/console-ui.bundle.js"></script>
   
   <script>

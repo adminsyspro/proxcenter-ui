@@ -11,6 +11,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import { joinSecureBlock, recoveryKit } from '../src/lib/secureNotes/block.ts'
 import { changePassphrase, deriveSecureKey, sealSecureNote } from '../src/lib/secureNotes/crypto.ts'
+import type { RecoveryKit } from '../src/lib/secureNotes/block.ts'
 import { recoverSecureNote } from './secure-notes-recover.mjs'
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'secure-notes-recover.mjs')
@@ -20,13 +21,13 @@ const TEXT = '# Case 2026-118\n\n| Account | Password |\n|---|---|\n| légal | s
 
 const NEW_PASS = 'rotated passphrase 2027'
 
-let description
+let description: string
 /** The kit downloaded after PASS was changed to NEW_PASS: the earlier key, wrapped. */
-let kit
+let kit: RecoveryKit
 
 /** What PVE writes in /etc/pve/qemu-server/<vmid>.conf (PVE::ParseUtils::encode_text). */
-function asPveConf(descr) {
-  const encode = line => Array.from(new TextEncoder().encode(line), b =>
+function asPveConf(descr: string) {
+  const encode = (line: string) => Array.from(new TextEncoder().encode(line), b =>
     (b >= 0x20 && b <= 0x7e && b !== 0x25 && b !== 0x3a) ? String.fromCharCode(b) : `%${b.toString(16).toUpperCase().padStart(2, '0')}`).join('')
   return descr.split('\n').map(l => `#${encode(l)}`).join('\n') + '\nboot: order=scsi0\ncores: 2\nmemory: 2048\nscsi0: local-lvm:vm-100-disk-0,size=32G\n'
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { evaluateRatchet } from './coverage-ratchet.mjs'
+import { evaluateRatchet } from './coverage-ratchet.mts'
 
 describe('evaluateRatchet', () => {
   it('passes when coverage >= floor', () => {

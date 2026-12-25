@@ -265,7 +265,7 @@ export async function proxy(request: NextRequest) {
     // on most installs, so unreachable from outside, and over HTTPS it would
     // first have to get past the self-signed certificate this very challenge
     // exists to replace. Both spellings: the path a CA fetches and the route
-    // next.config.mjs rewrites it onto.
+    // next.config.ts rewrites it onto.
     const isExemptPath = pathname === '/api/health'
       || pathname.startsWith('/api/health/')
       || pathname.startsWith('/api/v1/ha/')

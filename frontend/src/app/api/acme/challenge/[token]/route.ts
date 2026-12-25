@@ -1,7 +1,7 @@
 // src/app/api/acme/challenge/[token]/route.ts
 //
 // Public, unauthenticated by design: this is what the CA fetches to validate
-// an HTTP-01 challenge. next.config.mjs rewrites the canonical
+// an HTTP-01 challenge. next.config.ts rewrites the canonical
 // /.well-known/acme-challenge/:token onto this route, because the Next router
 // ignores directories whose name starts with a dot.
 

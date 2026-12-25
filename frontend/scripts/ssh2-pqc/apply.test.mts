@@ -4,22 +4,22 @@ import { dirname, join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { applyEdits, patchSsh2 } from './apply.mjs'
-import { EDITS, KEX_NAME, MARKER } from './edits.mjs'
+import { applyEdits, patchSsh2 } from './apply.mts'
+import { EDITS, KEX_NAME, MARKER } from './edits.mts'
 
 const require = createRequire(import.meta.url)
 const installed = dirname(require.resolve('ssh2/package.json'))
 const FILES = Object.keys(EDITS)
 
 /** The installed file as npm ships it: every insert taken out if it was patched. */
-function pristine(file) {
+function pristine(file: string) {
   let text = readFileSync(join(installed, file), 'utf8')
   for (const { insert } of EDITS[file]) text = text.replace(insert, '')
   return text
 }
 
 let dir = ''
-const read = file => readFileSync(join(dir, file), 'utf8')
+const read = (file: string) => readFileSync(join(dir, file), 'utf8')
 
 beforeEach(() => {
   // Under node_modules, so the copy still resolves ssh2's own dependencies (asn1).

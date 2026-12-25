@@ -1,5 +1,5 @@
 /**
- * Entry of the ConsoleUI browser bundle (bundle-console.js): everything the
+ * Entry of the ConsoleUI browser bundle (bundle-console.mts): everything the
  * static noVNC and SPICE pages call through window.ConsoleUI.
  */
 export * from './viewport'

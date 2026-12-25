@@ -3,7 +3,7 @@
  * the vendor's logo next to it (Qwen, Llama, Mistral, Gemma, gpt-oss...).
  *
  * Pure: importable from client components. The icon is a CSS class of the
- * Iconify bundle (`src/assets/iconify-icons/bundle-icons-css.mjs`); every
+ * Iconify bundle (`scripts/bundle-icons-css.mts`); every
  * class returned here must be listed there, or the logo renders empty.
  */
 

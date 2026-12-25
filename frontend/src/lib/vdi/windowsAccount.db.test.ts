@@ -39,6 +39,7 @@ beforeEach(async () => {
   log = vi.spyOn(console, 'error').mockImplementation(() => {})
   await resetVdi()
   await pool({ protocols: ['rdp'], desktopNetworks: ['10.42.0.0/24'] })
+  await prismaTest.connection.update({ where: { id: 'c1' }, data: { apiTokenEnc: encryptSecret('token') } })
   await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
 })
 afterEach(() => { vi.restoreAllMocks() })
@@ -106,6 +107,31 @@ describe('ensureDesktopAccount', () => {
     expect(await ensure(cut.signal)).toEqual({ ok: false, slow: true })
   })
 
+  it.each([
+    'The operation was aborted due to timeout', 'PVE 596 /nodes/pve1/qemu/28601/agent/exec: Connection timed out', 'PVE 500 /x: got no worker upid', 'read ECONNRESET',
+    'other side closed', 'connect ECONNREFUSED 10.0.0.1:8006', 'Connect Timeout Error (attempted address: 10.0.0.1:8006, timeout: 5000ms)', 'getaddrinfo EAI_AGAIN pve1',
+  ])('asks again, after a log line, when Proxmox did not answer: %s', async text => {
+    ensureAccount.mockRejectedValueOnce(new Error(text))
+    expect(await ensure()).toEqual({ ok: true })
+    expect(ensureAccount.mock.calls[1][1]).toEqual(ensureAccount.mock.calls[0][1])
+    expect(_impl.sleep).toHaveBeenCalledTimes(1)
+    expect(log).toHaveBeenCalledTimes(1)
+  })
+
+  it('is slow, not failed, when Proxmox does not answer until the time runs out, and says it in the log once', async () => {
+    const time = new AbortController()
+    ensureAccount.mockImplementation(async () => { if (ensureAccount.mock.calls.length === 4) time.abort(); throw new Error('PVE 596 /x: Connection timed out') })
+    expect(await ensure(time.signal)).toEqual({ ok: false, slow: true })
+    expect(log).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['PVE 400 /x: Parameter verification failed: timeout', 'PVE 403 /x: Permission check failed', 'Proxmox refused the guest command', 'The license excludes this connection'])(
+    'does not ask again after an answer: %s', async text => {
+      ensureAccount.mockRejectedValue(new Error(text))
+      expect(await ensure()).toEqual({ ok: false, slow: false })
+      expect(ensureAccount).toHaveBeenCalledTimes(1)
+    })
+
   it('a refusal of Windows or of Proxmox fails at once, its detail in the log and never the password', async () => {
     ensureAccount.mockResolvedValueOnce({ ok: false, detail: 'create: no_free_name' })
     expect(await ensure()).toEqual({ ok: false, slow: false })
@@ -118,15 +144,41 @@ describe('ensureDesktopAccount', () => {
     expect(logged).not.toContain(decryptSecret((await row()).windowsPasswordEnc!))
   })
 
-  it('without a key to encrypt with, or with a password it cannot read, never asks Windows', async () => {
-    delete process.env.APP_SECRET
+  it.each([undefined, '', 'not the secret of this ProxCenter'])('with APP_SECRET %j, never asks Windows and overwrites nothing', async secret => {
+    const stored = encryptSecret('x')
+    if (secret === undefined) delete process.env.APP_SECRET
+    else process.env.APP_SECRET = secret
+    if (!secret) {
+      expect(await ensure()).toEqual({ ok: false, slow: false })
+      expect((await row()).windowsPasswordEnc).toBeNull()
+    }
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { windowsPasswordEnc: stored, windowsAccount: 'alice' } })
     expect(await ensure()).toEqual({ ok: false, slow: false })
-    expect((await row()).windowsPasswordEnc).toBeNull()
-    process.env.APP_SECRET = 'another-secret'
-    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { windowsPasswordEnc: encryptSecret('x'), windowsAccount: 'alice' } })
-    process.env.APP_SECRET = 'test-secret'
-    expect(await ensure()).toEqual({ ok: false, slow: false })
+    expect(await row()).toMatchObject({ windowsPasswordEnc: stored, windowsAccount: 'alice' })
     expect(ensureAccount).not.toHaveBeenCalled()
+  })
+
+  it('replaces a stored password it cannot read: a new one, stored first, given to the same account', async () => {
+    await ensure()
+    process.env.APP_SECRET = 'another-secret'
+    const lost = encryptSecret('lost')
+    process.env.APP_SECRET = 'test-secret'
+    for (const unreadable of [lost, 'not-a-secret']) {
+      await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { windowsPasswordEnc: unreadable, windowsAccount: 'alice' } })
+      ensureAccount.mockClear()
+      log.mockClear()
+      let during: any
+      ensureAccount.mockImplementationOnce(async (t, i) => { during = await row(); return asWindowsDoes(t, i) })
+      expect(await ensure()).toEqual({ ok: true })
+      expect(ensureAccount.mock.calls[0][1].resetPassword).toBe(true)
+      expect(during.windowsAccount).toBeNull()
+      const { password } = windows.get(MARKER)!
+      expect(decryptSecret(during.windowsPasswordEnc)).toBe(password)
+      expect(await row()).toMatchObject({ windowsAccount: 'alice', windowsPasswordEnc: during.windowsPasswordEnc })
+      expect(log).toHaveBeenCalledTimes(1)
+      for (const value of [password, unreadable, during.windowsPasswordEnc]) expect(log.mock.calls.flat().join()).not.toContain(value)
+    }
+    expect(windows.size).toBe(1)
   })
 
   it('does nothing in a desktop that is no longer the user\'s, and stores no name in one released meanwhile', async () => {

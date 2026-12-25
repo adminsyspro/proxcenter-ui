@@ -29,6 +29,8 @@ export const runtime = 'nodejs'
 // Whole logoff budget: 35 s, under the 40 s of the portal relay, so the
 // user never sees a failure while the broker still signs out and closes consoles.
 const LOGOFF_DEADLINE_MS = 35_000
+/** The portal waits 10 s for the other actions: past this, none is sent to Proxmox. */
+const POWER_DEADLINE_MS = 9_000
 
 export async function POST(req: Request, ctx: { params: Promise<{ desktopId: string }> }) {
   const res = await requireBrokerCall(req, { user: true, limit: 'power' })
@@ -40,10 +42,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ desktopId: str
   const body = await readBody(req, PowerRequest)
   if (!body) return brokerError('invalid_input', 400)
 
-  const deadline = AbortSignal.timeout(LOGOFF_DEADLINE_MS)
+  const deadline = AbortSignal.timeout(body.action === 'logoff' ? LOGOFF_DEADLINE_MS : POWER_DEADLINE_MS)
+  const signal = AbortSignal.any([req.signal, deadline])
   const conn = await getConnectionById(desktop.pool.connectionId)
   // Its power state is the one of this moment: the inventory lags behind a start made a moment ago.
-  const vm = await ownVm(conn, desktop.pool.connectionId, desktop)
+  const vm = await ownVm(conn, desktop.pool.connectionId, desktop, signal)
   if (vm.own === false) return brokerError('power_failed', 502)
   const { node } = vm
 
@@ -60,7 +63,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ desktopId: str
     try {
       if ((await Promise.race([templateOs(desktop.pool, { retryFailed: true }), overDeadline])).type !== 'windows') return brokerError('logoff_unsupported', 409)
       if (vm.status === 'stopped') return brokerError('desktop_off', 409)
-      const signal = AbortSignal.any([req.signal, deadline])
       loggedOff = await Promise.race([
         inAgentTurn(desktop.id, signal, () => logoffWindowsSessions({ conn, node, vmid: desktop.vmid }, signal)),
         overDeadline,
@@ -85,9 +87,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ desktopId: str
     return brokerData({ action: 'logoff' as const, upid: null })
   }
 
-  const post = (verb: 'start' | 'reboot' | 'reset') => pveFetch<string>(conn, `/nodes/${encodeURIComponent(node)}/qemu/${desktop.vmid}/status/${verb}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: '',
-  })
+  const post = async (verb: 'start' | 'reboot' | 'reset') => {
+    // The user has read a failure: nothing may happen to the desktop after it.
+    signal.throwIfAborted()
+    return pveFetch<string>(conn, `/nodes/${encodeURIComponent(node)}/qemu/${desktop.vmid}/status/${verb}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: '',
+    })
+  }
 
   // reset has no start fallback: a stopped desktop is told so.
   if (body.action === 'reset' && vm.status === 'stopped') return brokerError('desktop_off', 409)

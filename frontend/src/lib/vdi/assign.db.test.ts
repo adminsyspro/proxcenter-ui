@@ -165,6 +165,11 @@ describe('assignDesktop in a pool that offers rdp', () => {
     expect(await assignDesktop(alice, 'sales', 'rdp')).toMatchObject({ ok: true, fresh: false, desktop: { id: 'mine', rdpCertFingerprint: null } })
   })
 
+  it('never gives anyone a desktop that carried the account of somebody', async () => {
+    await rdpReady('carried', 28611, { windowsPasswordEnc: 'enc', windowsAccount: 'bob' })
+    for (const protocol of ['rdp', 'novnc']) expect(await assignDesktop(alice, 'sales', protocol)).toEqual({ ok: false, reason: 'none_available' })
+  })
+
   it('hands the last prepared desktop to one of two racing users only', async () => {
     await rdpReady('good', 28612)
     const results = await Promise.all(['alice', 'bob'].map(vdiUserId => assignDesktop({ ...alice, vdiUserId }, 'sales', 'rdp')))

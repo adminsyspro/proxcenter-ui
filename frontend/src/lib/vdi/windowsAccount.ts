@@ -77,14 +77,40 @@ export function newWindowsPassword(names: string[], fullName: string): string {
 export type AccountResult = { ok: true } | { ok: false; slow: boolean }
 
 const RETRY_PAUSE_MS = 2_000
+/**
+ * Proxmox was cut off, or answered for itself (5xx) and not for the guest: the
+ * command may or may not have run, and all of it can be run again. A 4xx is an
+ * answer, whatever its text says.
+ */
+function isTransportError(e: unknown): boolean {
+  const text = e instanceof Error ? e.message : String(e)
+  const status = /^PVE (\d{3}) /.exec(text)
+  if (status) return Number(status[1]) >= 500
+  return /time(d )?out|aborted|\bE(CONN|HOSTUNREACH|NETUNREACH|NOTFOUND|AI_AGAIN|TIMEDOUT|PIPE)|socket|other side closed|terminated/i.test(text)
+}
+
+const decrypted = (stored: string) => {
+  try {
+    return decryptSecret(stored)
+  } catch {
+    return null
+  }
+}
+
+/** Throws unless APP_SECRET still reads the token of the connection: then the key is right, and what it cannot read is lost. */
+async function assertKeyWorks(connectionId: string): Promise<void> {
+  const { apiTokenEnc } = await prisma.connection.findUniqueOrThrow({ where: { id: connectionId }, select: { apiTokenEnc: true } })
+  decryptSecret(apiTokenEnc)
+}
 const FULL_NAME_MAX = 256
 
 /**
  * Makes sure the desktop has the account of its row. The password is stored
  * before Windows is asked and the account's name after: a death in between
  * leaves a password without a name, and the next call then resets the account
- * to that password. With a name stored, nothing is reset, but an account
- * deleted or disabled from inside is made again.
+ * to that password. With a name stored, no reset is asked for, but an account
+ * deleted or disabled from inside is made again. A stored password that cannot
+ * be read any more is replaced the same way, once the key has proved right.
  *
  * Call it in the desktop's agent turn (desktopVm.ts). Two processes at once
  * agree on one password: it is only stored where there is none, then read back.
@@ -103,9 +129,15 @@ export async function ensureDesktopAccount(
     const fullName = (vdiUser.displayName || vdiUser.email).replace(/[\x00-\x1f\x7f]/g, '').slice(0, FULL_NAME_MAX)
 
     let row = await read()
-    if (row && !row.windowsPasswordEnc) {
+    const before = row?.windowsPasswordEnc ?? null
+    if (row && (before === null || decrypted(before) === null)) {
+      if (before !== null) {
+        await assertKeyWorks(target.conn.id)
+        logVdiFailure(`Windows account of desktop ${desktop.id} (VMID ${target.vmid})`, 'its stored password cannot be read, a new one replaces it')
+      }
       const windowsPasswordEnc = encryptSecret(newWindowsPassword(names, fullName))
-      await prisma.vdiDesktop.updateMany({ where: { ...theirs, windowsPasswordEnc: null }, data: { windowsPasswordEnc, windowsAccount: null } })
+      // Only over what was read: another process may have been first.
+      await prisma.vdiDesktop.updateMany({ where: { ...theirs, windowsPasswordEnc: before }, data: { windowsPasswordEnc, windowsAccount: null } })
       row = await read()
     }
     if (!row?.windowsPasswordEnc) return failed('the desktop is no longer assigned to this user')
@@ -114,8 +146,16 @@ export async function ensureDesktopAccount(
       marker: `ProxCenter VDI ${desktop.id}`, names, fullName,
       password: decryptSecret(row.windowsPasswordEnc), resetPassword: row.windowsAccount === null,
     }
+    let logged = ''
+    const ask = () => ensureAccount(target, input, signal).catch((e: unknown): Awaited<ReturnType<typeof ensureAccount>> => {
+      if (signal.aborted || !isTransportError(e)) throw e
+      const text = String((e as Error | undefined)?.message ?? e)
+      if (text !== logged) logVdiFailure(`Windows account of desktop ${desktop.id} (VMID ${target.vmid}): Proxmox did not answer, asked again`, e)
+      logged = text
+      return { ok: false, detail: AGENT_SILENT }
+    })
     for (;;) {
-      const r = await ensureAccount(target, input, signal)
+      const r = await ask()
       if (r.ok) {
         if (r.name === row.windowsAccount) return { ok: true }
         const { count } = await prisma.vdiDesktop.updateMany({ where: theirs, data: { windowsAccount: r.name } })

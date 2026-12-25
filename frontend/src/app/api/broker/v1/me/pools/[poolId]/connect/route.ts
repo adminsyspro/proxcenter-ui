@@ -11,9 +11,9 @@
 //
 // RDP needs an address inside the pool's networks and a Windows account in the
 // desktop. All of it is ready before the takeover: a refusal leaves the user's
-// other sessions open. While Windows starts the answer is 409 desktop_starting,
-// which costs the user nothing of the connect rate: the portal asks again. The
-// account itself is never in this answer (sessions/{id}/credentials).
+// other sessions open. While Windows starts, or Proxmox is slow, the answer is
+// 409 desktop_starting: the portal asks again, on a rate of its own (429
+// rate_limited once it is used up). The account itself is never in this answer (sessions/{id}/credentials).
 //
 // One console per desktop, like Horizon: before opening, every other open
 // session of the desktop is ended `replaced` and its streams closed (4409),
@@ -38,7 +38,7 @@ import { pveFetch } from '@/lib/proxmox/client'
 import { waitForTask } from '@/lib/proxmox/tasks'
 import { assignDesktop, HELD_STATES } from '@/lib/vdi/assign'
 import { auditVdiPortal } from '@/lib/vdi/broker/audit'
-import { isUserGranted, refundUserToken, requireBrokerCall } from '@/lib/vdi/broker/guard'
+import { isUserGranted, requireBrokerCall, takeStartingToken } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError, readBody } from '@/lib/vdi/broker/http'
 import { ConnectRequest } from '@/lib/vdi/broker/schemas'
 import { ROUTE_DEADLINE_MS, waitForDesktopAddress } from '@/lib/vdi/desktopAddress'
@@ -61,6 +61,8 @@ const SPICE_TICKET_MS = 30_000
 const RDP_TICKET_MS = 60_000
 /** With less time left than this, asking Windows for the account would only be cut short. */
 const ACCOUNT_MIN_MS = 5_000
+/** A desktop up for less than this may have no address from DHCP yet: read as one just started. */
+const BOOT_S = 180
 /** What an audit row keeps of the addresses a guest reports. */
 const MAX_AUDITED_ADDRESSES = 16
 
@@ -116,21 +118,24 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   if (!takeover && (await consoles()).elsewhere) return brokerError('session_elsewhere', 409)
 
   const answer = (r: Refusal) => {
-    if (r.retry) refundUserToken(vdiUser.id, 'connect')
+    const rate = r.retry ? takeStartingToken(vdiUser.id) : null
+    if (rate?.ok === false) return brokerError('rate_limited', 429, { 'Retry-After': String(rate.retryAfterS) })
     return brokerError(r.error, r.status)
   }
 
   const conn = await getConnectionById(pool.connectionId)
-  const vm = await ownVm(conn, pool.connectionId, desktop)
+  const vm = await ownVm(conn, pool.connectionId, desktop, signal)
   if (vm.own === false) return vm.foreign ? brokerError('desktop_unavailable', 409) : brokerError('desktop_start_failed', 502)
   const { node } = vm
-  if (node !== desktop.node) await prisma.vdiDesktop.update({ where: { id: desktop.id }, data: { node } })
 
-  const justStarted = vm.status !== 'running'
-  if (justStarted) {
+  const off = vm.status !== 'running'
+  const justStarted = off || (vm.uptime !== null && vm.uptime < BOOT_S)
+  if (off) {
     // start: false is a console reconnecting: a desktop shut down from inside stays off.
     if (!start) return brokerError('desktop_off', 409)
     try {
+      // Nobody waits for it any more: it stays off.
+      signal.throwIfAborted()
       const upid = await pveFetch<string>(conn, `/nodes/${encodeURIComponent(node)}/qemu/${desktop.vmid}/status/start`, {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: '',
       })
@@ -140,8 +145,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
       // Already running (started by someone else since the read) is fine; anything else stops here.
       if (!/already running/i.test(why)) {
         logVdiFailure(`start of desktop ${desktop.id} (VMID ${desktop.vmid}) failed`, e)
-        // The start goes on in Proxmox: the portal asks again for RDP.
-        return answer(protocol === 'rdp' && /task timed out/i.test(why) ? STARTING : refuse('desktop_start_failed', 502))
+        // Out of time, or started by a task that goes on in Proxmox: for RDP the portal asks again.
+        return answer(protocol === 'rdp' && (signal.aborted || /task timed out/i.test(why)) ? STARTING : refuse('desktop_start_failed', 502))
       }
     }
   }
@@ -188,6 +193,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
         return { ok: true, open: consoleOpener(protocol, conn, node, desktop) }
       case 'rdp':
         // The address and the account in one turn: both are asked of the guest agent.
+        // Once the signal fires the answer is `starting`, whatever that turn still
+        // finds out: the other sessions stay open for a portal that has left.
         return inAgentTurn(desktop.id, signal, prepareRdp).catch((e: unknown) => {
           if (signal.aborted) return STARTING
           throw e
@@ -218,8 +225,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     // Released, or its certificate replaced by an admin, while Windows was busy.
     const now = await prisma.vdiDesktop.findFirst({ where: { id, assignedVdiUserId: vdiUser.id, state: { in: HELD_STATES } }, select: { rdpCertFingerprint: true } })
     if (!now?.rdpCertFingerprint) return refuse('desktop_unavailable', 409)
-    // The portal is no longer listening: the other sessions stay open.
-    if (signal.aborted) return STARTING
     const certFingerprint = now.rdpCertFingerprint
     return {
       ok: true,

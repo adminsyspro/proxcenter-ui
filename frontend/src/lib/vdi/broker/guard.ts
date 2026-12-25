@@ -84,9 +84,22 @@ const USER_RULES: Record<Exclude<BrokerLimit, 'screenshot'>, RateRule> = {
 // after the ownership check, keyed by (user, desktop).
 export const SCREENSHOT_RULE: RateRule = { capacity: 1, refillPerS: 1 / 10 }
 
-/** Give a user back the token of a call that could not be answered yet, and that the portal repeats. */
-export function refundUserToken(vdiUserId: string, limit: Exclude<BrokerLimit, 'screenshot'>): void {
-  refundToken(`user:${vdiUserId}:${limit}`, USER_RULES[limit])
+/**
+ * `desktop_starting` answers of one user: every 5 s for 3 min makes 36, twice in
+ * a row 72. Filled in an hour, so that a guest that keeps its agent silent is
+ * not asked for ever.
+ */
+const STARTING_RULE: RateRule = { capacity: 80, refillPerS: 80 / 3600 }
+
+/**
+ * Counts a connect the portal has to repeat, the desktop still starting, on a
+ * bucket of its own and gives back its `connect` token. Refused once that
+ * bucket is empty: the connect token stays spent.
+ */
+export function takeStartingToken(vdiUserId: string): ReturnType<typeof takeToken> {
+  const taken = takeToken(`user:${vdiUserId}:starting`, STARTING_RULE)
+  if (taken.ok) refundToken(`user:${vdiUserId}:connect`, USER_RULES.connect)
+  return taken
 }
 
 const LAST_SEEN_EVERY_MS = 60_000

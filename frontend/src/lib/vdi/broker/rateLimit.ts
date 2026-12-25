@@ -5,23 +5,24 @@
  */
 export type RateRule = { capacity: number; refillPerS: number }
 
-type Bucket = { tokens: number; at: number }
+type Bucket = { tokens: number; at: number; fullAfterMs: number }
 
 const buckets = new Map<string, Bucket>()
 const SWEEP_EVERY = 1000
+const KEPT_MS = 5 * 60_000
 let calls = 0
 
 /** A bucket idle long enough to be full again carries no information. */
 function sweep(now: number): void {
   for (const [key, b] of buckets) {
-    if (now - b.at > 5 * 60_000) buckets.delete(key)
+    if (now - b.at > Math.max(KEPT_MS, b.fullAfterMs)) buckets.delete(key)
   }
 }
 
 export function takeToken(key: string, rule: RateRule): { ok: true } | { ok: false; retryAfterS: number } {
   const now = Date.now()
   if (++calls % SWEEP_EVERY === 0) sweep(now)
-  const b = buckets.get(key) ?? { tokens: rule.capacity, at: now }
+  const b = buckets.get(key) ?? { tokens: rule.capacity, at: now, fullAfterMs: (rule.capacity / rule.refillPerS) * 1000 }
   b.tokens = Math.min(rule.capacity, b.tokens + ((now - b.at) / 1000) * rule.refillPerS)
   b.at = now
   buckets.set(key, b)

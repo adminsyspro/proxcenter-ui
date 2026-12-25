@@ -8,6 +8,7 @@ import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { desktopView, tenantVdiUser } from "@/lib/vdi/api"
+import { FREE } from "@/lib/vdi/assign"
 import { isProvider } from "@/lib/vdi/portalApi"
 import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { readGuests } from "@/lib/vdi/reconcilerRuntime"
@@ -78,7 +79,7 @@ async function handlePost(req: Request, ctx: Ctx) {
     if (await prisma.vdiDesktop.findFirst({ where: { poolId: pool!.id, assignedVdiUserId: target.id, state: { in: ["assigned", "in_use"] } }, select: { id: true } })) {
       return vdiCode("already_assigned", 409)
     }
-    const { count } = await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, state: "ready", assignedVdiUserId: null }, data: { state: "assigned", assignedVdiUserId: target.id } })
+    const { count } = await prisma.vdiDesktop.updateMany({ where: { ...FREE, id: desktop.id }, data: { state: "assigned", assignedVdiUserId: target.id } })
     if (count !== 1) return vdiCode("not_ready", 409)
     await journal("vdi.desktop.assign", { vdiUserId: target.id, userEmail: target.email })
   } else if (body.action === "unassign") {

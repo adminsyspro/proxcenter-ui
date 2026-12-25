@@ -76,7 +76,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ desktopId: stri
     const result = await captureGuestScreenshot({
       conn,
       connectionId,
-      node,
+      // The VM may have moved since the inventory; a cached frame is kept under the node it names.
+      node: fresh ? node : vm.node,
       vmid,
       // The desktop is the caller's wherever it runs.
       mayUseNode: async () => true,

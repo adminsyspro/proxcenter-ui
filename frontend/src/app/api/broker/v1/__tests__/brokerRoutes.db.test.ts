@@ -300,6 +300,12 @@ describe('GET /broker/v1/me/desktops', () => {
     expect(m.vm).not.toHaveBeenCalled()
   })
 
+  it('does not count as free a desktop that ever carried an account', async () => {
+    await desktop('d1', 28601, 'ready')
+    await desktop('d2', 28602, 'ready', { windowsPasswordEnc: 'enc' })
+    expect((await (await brokerCall(desktops.GET)).json()).data[0].available).toBe(1)
+  })
+
   it('shows neither state nor figures of another VM that took the VMID', async () => {
     await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
     guests.set(28601, { name: 'other-tenant-db', node: 'pve1', status: 'running', template: false, cpu: 0.12, maxcpu: 2, mem: 1, maxmem: 2, uptime: 7200 })
@@ -532,7 +538,8 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
     })
     afterEach(() => { log.mockRestore() })
     const expectNothingDone = async () => {
-      expect(m.pveFetch).not.toHaveBeenCalled()
+      // Looking for a VM that left its node is all that may be asked.
+      expect(m.pveFetch.mock.calls.map(c => c[1]).filter(p => p !== '/cluster/resources?type=vm')).toEqual([])
       expect(m.openVnc).not.toHaveBeenCalled()
       expect(m.openSpice).not.toHaveBeenCalled()
       expect((await openSessions()).map(s => s.id)).toEqual(['mine'])
@@ -568,6 +575,18 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
       expect(m.vm).toHaveBeenCalledTimes(1)
       expect(m.vm).toHaveBeenCalledWith('/nodes/pve1/qemu/28601/status/current')
       expect(m.openVnc).toHaveBeenCalledTimes(1)
+    })
+
+    it('opens on the node the VM moved to while the inventory still names the old one', async () => {
+      guests.set(28601, { name: 'vdi-sales-1', node: 'pve1', status: 'running', template: false })
+      m.vm.mockImplementation(async path => {
+        if (path.includes('/pve1/')) throw new Error("PVE 500 x: Configuration file 'nodes/pve1/qemu-server/28601.conf' does not exist")
+        return { name: 'vdi-sales-1', status: 'running' }
+      })
+      m.pveFetch.mockImplementation(async (_c, path) => (path.startsWith('/cluster/resources') ? [{ vmid: 28601, node: 'pve2', type: 'qemu' }] : 'UPID'))
+      expect((await go({ protocol: 'novnc', start: false })).status).toBe(200)
+      expect(m.openVnc).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ node: 'pve2' }))
+      expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } }))?.node).toBe('pve2')
     })
 
     it('believes Proxmox and not the inventory about the power state', async () => {
@@ -920,6 +939,17 @@ describe('POST /broker/v1/me/desktops/{desktopId}/power', () => {
     expect(m.logoff).not.toHaveBeenCalled()
     expect((await prismaTest.vdiSession.findUnique({ where: { id: 'mine' } }))?.endedAt).toBeNull()
     expect(await auditRows('vdi.desktop.power')).toHaveLength(0)
+  })
+
+  it.each(['start', 'reboot', 'reset'])('%s is not sent to Proxmox once the portal has given up', async action => {
+    await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+    const left = new AbortController()
+    m.vm.mockImplementation(async () => { left.abort(); return { name: 'vdi-sales-1', status: 'running' } })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const handler = (req: Request, ctx: any) => power.POST(new Request(req, { signal: left.signal }), ctx)
+    expect((await brokerCall(handler, { params: { desktopId: 'd1' }, body: { action } })).status).toBe(502)
+    log.mockRestore()
+    expect(m.pveFetch).not.toHaveBeenCalled()
   })
 
   it('starts a stopped desktop asked to reboot', async () => {

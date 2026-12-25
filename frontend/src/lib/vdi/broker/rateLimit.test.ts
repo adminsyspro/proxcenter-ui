@@ -42,9 +42,16 @@ describe('takeToken', () => {
   })
 
   it('forgets idle buckets so the map does not grow without bound', () => {
+    // Forgotten sooner, a bucket that takes an hour to fill would be full again.
+    const slow = { capacity: 2, refillPerS: 2 / 3600 }
+    takeToken('slow', slow)
+    takeToken('slow', slow)
     for (let i = 0; i < 5000; i++) takeToken(`k${i}`, rule)
     vi.advanceTimersByTime(10 * 60_000)
     takeToken('fresh', rule)
     expect(_rateLimitSize()).toBeLessThan(10)
+    expect(takeToken('slow', slow).ok).toBe(false)
+    vi.advanceTimersByTime(61 * 60_000)
+    expect(_rateLimitSize()).toBe(0)
   })
 })

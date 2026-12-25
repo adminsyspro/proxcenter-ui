@@ -30,6 +30,12 @@ export type AssignResult =
   | { ok: true; fresh: boolean; desktop: { id: string; poolId: string; vmid: number; node: string; name: string; state: string; rdpCertFingerprint: string | null; prepStep: string | null } }
   | { ok: false; reason: "not_entitled" | "none_available" | "desktop_unavailable" | "desktop_not_prepared" }
 
+/**
+ * A desktop nobody has. One that ever carried the Windows account of somebody
+ * is not free, whatever its state says: it holds their files.
+ */
+export const FREE = { state: "ready", assignedVdiUserId: null, windowsPasswordEnc: null } satisfies Prisma.VdiDesktopWhereInput
+
 const PREPARED = { rdpCertFingerprint: { not: null }, prepStep: null } satisfies Prisma.VdiDesktopWhereInput
 
 /** Which free desktops to try, the kinds in order of preference. */
@@ -57,7 +63,7 @@ export async function assignDesktop(p: VdiPrincipal, poolId: string, protocol: s
     // users connecting at once mostly claim different desktops instead of
     // all queueing on the oldest ones, and a user who loses a claim tries
     // the next desktop, so nobody hears none_available while one is free.
-    const free = { poolId, state: "ready", assignedVdiUserId: null }
+    const free = { ...FREE, poolId }
     for (const kind of kindsFor(protocol, pool.protocols)) {
       const ready = await tx.vdiDesktop.findMany({
         where: { ...free, ...kind },

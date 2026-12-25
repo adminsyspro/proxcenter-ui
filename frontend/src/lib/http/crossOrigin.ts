@@ -13,7 +13,7 @@
 // cookie a page could ride on.
 //
 // Pure, without Prisma: the proxy reads it. The WebSocket guard of
-// ws-proxy.js mirrors originIsOwn (CommonJS outside the Next bundle); the
+// ws-proxy.mts mirrors originIsOwn (outside the Next bundle); the
 // test of that file runs both against the same cases.
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])

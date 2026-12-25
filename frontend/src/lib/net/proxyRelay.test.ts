@@ -1,7 +1,7 @@
 /**
  * The loopback listeners HAProxy hands the published ports of an HA node to
- * (frontend/proxy-relay.js), over real sockets. Plain CommonJS, required
- * natively, as start.js does.
+ * (frontend/proxy-relay.mts), over real sockets. Loaded by Node
+ * itself, as start.mts does.
  */
 import { readFileSync } from 'node:fs'
 import http from 'node:http'
@@ -17,7 +17,7 @@ import { generateSelfSigned } from '@/lib/tls/selfSigned'
 
 const nodeRequire = createRequire(import.meta.url)
 const ROOT = path.resolve(__dirname, '../../..')
-const relay = nodeRequire(path.join(ROOT, 'proxy-relay.js'))
+const relay = nodeRequire(path.join(ROOT, 'proxy-relay.mts'))
 
 type Relay = { port: number; close(): Promise<void> }
 
@@ -73,7 +73,7 @@ let cert: { certPem: string; keyPem: string }
 beforeAll(async () => { cert = await generateSelfSigned({ commonName: 'node', sanNames: ['node'] }) })
 afterEach(() => { for (const c of closers.splice(0)) c(); quiet.error.mockClear() })
 
-describe('proxy-relay.js over HTTP', () => {
+describe('proxy-relay.mts over HTTP', () => {
   it('gives the server the address HAProxy announced, IPv4, IPv6 and IPv4 on a dual-stack bind', async () => {
     const { port } = await open(http.createServer(onRequest))
     expect(xffOf(await raw(port, [v4('192.0.2.7'), get()]))).toBe('192.0.2.7')
@@ -155,7 +155,7 @@ describe('proxy-relay.js over HTTP', () => {
   })
 })
 
-describe('proxy-relay.js over HTTPS', () => {
+describe('proxy-relay.mts over HTTPS', () => {
   it('finds the address under the TLS connection, with a large body in both segments', async () => {
     const { port } = await open(https.createServer({ cert: cert.certPem, key: cert.keyPem }, onRequest))
     const one = (addr: string) => new Promise<{ xff: string; size: number }>((resolve, reject) => {
@@ -191,10 +191,12 @@ describe('requests that did not come through the relay', () => {
 })
 
 describe('packaging', () => {
-  it('every file start.js requires is copied into the image and the packages', () => {
-    const wanted = [...new Set(['start.js', 'k8s-relay.js', 'ws-proxy.js'].flatMap(f =>
-      [...readFileSync(path.join(ROOT, f), 'utf8').matchAll(/require\('\.\/([a-z0-9-]+)(?:\.js)?'\)/g)].map(m => `${m[1]}.js`)))]
-    expect(wanted).toContain('proxy-relay.js')
+  it('every file the server loads is copied into the image and the packages', () => {
+    const wanted = new Set(['start.js'])
+    for (const f of wanted) {
+      for (const m of readFileSync(path.join(ROOT, f), 'utf8').matchAll(/(?:from |import\()'\.\/([^']+)'/g)) wanted.add(m[1])
+    }
+    expect([...wanted].sort()).toEqual(['k8s-relay.mts', 'proxy-relay.mts', 'start.js', 'start.mts', 'ws-console-rights.mts', 'ws-k8s-exec.mts', 'ws-proxy.mts'])
     const dockerfile = readFileSync(path.join(ROOT, 'Dockerfile'), 'utf8')
     const deb = readFileSync(path.join(ROOT, '../packaging/deb/build.sh'), 'utf8')
     for (const f of wanted) {

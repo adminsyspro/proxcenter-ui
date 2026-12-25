@@ -6,7 +6,7 @@ export const runtime = 'nodejs'
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
 
-// Server-to-server: start.js (k8s-relay.js) trades a kubectl relay token for
+// Server-to-server: start.js (k8s-relay.mts) trades a kubectl relay token for
 // the signed identity the orchestrator acts under. Gated by APP_SECRET, like
 // the other internal routes; the answer is always 200, the verdict in it.
 export async function POST(req: Request) {

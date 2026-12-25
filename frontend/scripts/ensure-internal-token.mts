@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Ensures INTERNAL_API_TOKEN is set before `next dev` / `next start` and
- * `ws-proxy.js` are spawned by `concurrently`. They run as sibling processes
+ * `ws-proxy.mts` are spawned by `concurrently`. They run as sibling processes
  * and authenticate inter-process calls (`/api/internal/console/consume`) via
  * this shared secret.
  *
@@ -9,7 +9,7 @@
  *   1. If process.env.INTERNAL_API_TOKEN is set (Docker entrypoint, systemd
  *      unit, CI, etc.), do nothing — the value will flow to both children.
  *   2. If .env.local already contains INTERNAL_API_TOKEN, do nothing — Next.js
- *      loads .env.local natively and ws-proxy.js reads it as a fallback.
+ *      loads .env.local natively and ws-proxy.mts reads it as a fallback.
  *   3. Otherwise generate 32 random bytes and append the line to .env.local,
  *      creating the file if needed.
  *

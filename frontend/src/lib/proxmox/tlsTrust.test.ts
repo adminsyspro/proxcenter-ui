@@ -18,8 +18,8 @@ import {
   type TlsTrust,
 } from './tlsTrust'
 
-// tlsOptionsForSession in ws-proxy.js must keep the same rules.
-const { tlsOptionsForSession } = require('../../../ws-proxy.js')
+// tlsOptionsForSession in ws-proxy.mts must keep the same rules.
+const { tlsOptionsForSession } = require('../../../ws-proxy.mts')
 
 let authority: Awaited<ReturnType<typeof makeAuthority>>
 let foreign: Awaited<ReturnType<typeof makeAuthority>>
@@ -159,7 +159,7 @@ describe('agents against a real TLS server', () => {
   })
 })
 
-describe('console sessions (ws-proxy.js)', () => {
+describe('console sessions (ws-proxy.mts)', () => {
   it('carries the anchor as plain data, none for an insecure connection', () => {
     expect(tlsSessionFields({ insecureDev: true, tls: clusterTrust() })).toEqual({ insecure: true, tls: null })
     expect(tlsSessionFields({ tls: clusterTrust() })).toEqual({ insecure: false, tls: clusterTrust() })

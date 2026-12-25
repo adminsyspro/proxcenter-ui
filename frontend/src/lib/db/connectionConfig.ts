@@ -24,7 +24,7 @@
  * verifying against the system trust store, as it did before this helper. Errors name the CA path, never the URL.
  *
  * This file is loaded outside the Next bundle too (prisma.config.ts through
- * the Prisma config loader, scripts/migrate-with-lock.js through Node type
+ * the Prisma config loader, scripts/migrate-with-lock.mts through Node type
  * stripping in the runner image): keep it to node builtins and erasable
  * TypeScript only (no enums, no path aliases).
  */

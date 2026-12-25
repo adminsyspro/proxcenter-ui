@@ -1,14 +1,14 @@
 /**
- * The periodic rights check of ws-proxy (frontend/ws-console-rights.js,
+ * The periodic rights check of ws-proxy (frontend/ws-console-rights.mts,
  * roadmap#298): one call a minute for every open console, only a refusal
- * closes, a silent or failing route keeps everything open. Plain CommonJS, required natively.
+ * closes, a silent or failing route keeps everything open. Loaded by Node itself, as start.mts does.
  */
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 const nodeRequire = createRequire(import.meta.url)
-const rights = nodeRequire(path.resolve(__dirname, '../../../ws-console-rights.js'))
+const rights = nodeRequire(path.resolve(__dirname, '../../../ws-console-rights.mts'))
 
 const grant = (id: string, kind = 'node') => ({ id, userId: 'u1', sid: 's1', tenantId: 'default', target: { kind }, openedAt: 0 })
 const quiet = { log: vi.fn(), error: vi.fn() }

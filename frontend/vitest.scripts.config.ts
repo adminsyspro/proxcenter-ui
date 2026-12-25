@@ -3,6 +3,6 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['scripts/**/*.test.{mts,mjs}'],
+    include: ['scripts/**/*.test.mts'],
   },
 })

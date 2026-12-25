@@ -257,7 +257,7 @@
 
         // Le navigateur ne reçoit qu'un sessionId; hôte, port, ticket et jeton
         // PVE restent côté serveur. En dev, next ne gère pas l'upgrade WS et
-        // c'est ws-proxy.js sur 3001 qui répond.
+        // c'est ws-proxy.mts sur 3001 qui répond.
         const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         const isDev = window.location.port === '3000' && window.location.hostname === 'localhost';
         const wsHost = isDev ? 'localhost:3001' : window.location.host;

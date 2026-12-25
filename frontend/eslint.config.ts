@@ -106,21 +106,13 @@ const config = [
   },
   // What we write is TypeScript: a new JavaScript file fails. Left out are the
   // vendored console library, the recovery tool copied to any machine, and the
-  // server entry points.
+  // command that starts the server.
   {
     files: ['**/*.js', '**/*.jsx', '**/*.mjs', '**/*.cjs'],
     ignores: [
       'vendor/**',
       'scripts/secure-notes-recover.mjs',
-      'scripts/migrate-with-lock.js',
-      'scripts/migrate-with-lock.test.mjs',
-      'server/console-proxy.mjs',
       'start.js',
-      'ws-proxy.js',
-      'ws-k8s-exec.js',
-      'ws-console-rights.js',
-      'k8s-relay.js',
-      'proxy-relay.js',
     ],
     rules: {
       'no-restricted-syntax': ['error', { selector: 'Program', message: 'Write it in TypeScript (.ts or .tsx).' }],

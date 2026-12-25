@@ -36,7 +36,7 @@ export async function fetchSonarCoverage({ token, projectKey, branch }: { token:
 }
 
 // CLI entrypoint: node scripts/coverage-ratchet.mts
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const here = dirname(fileURLToPath(import.meta.url))
   const { floor } = JSON.parse(readFileSync(join(here, '..', '.coverage-floor.json'), 'utf8'))
   const token = process.env.SONAR_TOKEN

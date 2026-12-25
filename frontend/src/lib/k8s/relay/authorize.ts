@@ -1,4 +1,4 @@
-// Who a kubectl call through the relay acts as. start.js (k8s-relay.js)
+// Who a kubectl call through the relay acts as. start.js (k8s-relay.mts)
 // asks here, through /api/internal/k8s-relay/authorize, for each new token
 // and keeps the answer 30 seconds: the token, its account and the cluster
 // are checked, the user's rights are read again (the same plan as the

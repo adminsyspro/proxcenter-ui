@@ -35,6 +35,7 @@ if (
 }
 
 // Load Next.js config from standalone build
+// @ts-ignore next build writes this file: absent from a fresh checkout
 const nextConfig = require('./.next/required-server-files.json').config
 process.env.__NEXT_PRIVATE_STANDALONE_CONFIG = JSON.stringify(nextConfig)
 

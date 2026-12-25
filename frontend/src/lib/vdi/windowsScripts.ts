@@ -92,23 +92,45 @@ function policyRecord({ key, name, value }: (typeof NO_LOCK_POLICY)[number]): st
   return Buffer.concat([text(`[${key}\0;${name}\0;`), number(type), text(';'), number(data.length), text(';'), data, text(']')]).toString('base64')
 }
 
-/** `Attempt` runs one part. Its failure goes to `$left`, by its part and code, and no further: a desktop that may lock still opens. */
-const ATTEMPT = String.raw`$left = New-Object Collections.ArrayList
+/** One word of what the parts below say in `$left`: the only words of theirs that go into a log. */
+const LOCK_WORD = String.raw`(?:(?:domain|policy|session|inactivity)_0x[0-9a-f]{8}|lock_kept_in_domain|policy_damaged|inactivity_was_\d{1,10}|inactivity_restart)`
+export const LOCK_WORDS = `${LOCK_WORD}(?: ${LOCK_WORD})*`
+
+/**
+ * `Attempt` runs one part. Its failure goes to `$left`, by its part and code, and
+ * no further: a desktop that may lock still opens. In a domain nothing is done:
+ * how its machines lock is its own affair. One that does not say is left alone too.
+ */
+const outOfDomain = (parts: string) => String.raw`$left = New-Object Collections.ArrayList
 function Attempt($part, $do) {
   try { & $do } catch { $null = $left.Add(('{0}_0x{1:x8}' -f $part, $_.Exception.GetBaseException().HResult)) }
 }
+Attempt 'domain' {
+if ((Get-CimInstance Win32_ComputerSystem).PartOfDomain) { $null = $left.Add('lock_kept_in_domain'); return }
+${parts}}
 `
 
 /**
  * The machine's own limit ("Interactive logon: Machine inactivity limit") locks
- * whatever the user policy says. It is not looked at in a domain, whose policy it
- * may be. Windows reads it when it starts.
+ * whatever the user policy says. Windows reads it when it starts: until then the
+ * old one holds, and is said each time, for an administrator to put back. The key
+ * that holds it is volatile: the restart that ends the old limit removes it.
  */
 const NO_INACTIVITY_LOCK = String.raw`Attempt 'inactivity' {
   $system = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
-  if ([int64](Get-ItemProperty $system).InactivityTimeoutSecs -gt 0) {
-    if ((Get-CimInstance Win32_ComputerSystem).PartOfDomain) { $null = $left.Add('inactivity_domain') }
-    else { Set-ItemProperty $system InactivityTimeoutSecs 0 -Type DWord; $null = $left.Add('inactivity_restart') }
+  $waits = 'SOFTWARE\ProxCenter VDI Inactivity'
+  $limit = [int64](Get-ItemProperty $system).InactivityTimeoutSecs
+  if ($limit -gt 0) {
+    $key = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey($waits, $true, [Microsoft.Win32.RegistryOptions]::Volatile)
+    $key.SetValue('Limit', $limit, 'DWord')
+    $key.Dispose()
+    Set-ItemProperty $system InactivityTimeoutSecs 0 -Type DWord
+  }
+  $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($waits)
+  if ($key) {
+    $null = $left.Add('inactivity_was_' + $key.GetValue('Limit'))
+    $null = $left.Add('inactivity_restart')
+    $key.Dispose()
   }
 }
 `
@@ -116,22 +138,49 @@ const NO_INACTIVITY_LOCK = String.raw`Attempt 'inactivity' {
 /**
  * No lock for `$user`. The policy is a local one of this account alone, as the
  * policy editor would write it: Windows applies it at each sign-in, the first
- * one included, a domain's wins over it, and no profile has to be loaded here:
- * one left loaded would keep its user out. What is in that policy already stays.
- * Its version goes up first: when the file then fails, the next call does both again.
- * A session that is open gets the same values at once.
+ * one included, and no profile has to be loaded here: one left loaded would keep
+ * its user out. What is in that policy already stays, and a file that is not a
+ * whole policy is not touched. Its version goes up first: when the file then
+ * fails, the next call does both again. A session that is open gets the same
+ * values at once.
+ *
+ * `Put`: a file is whole or not there, whenever this stops. A new one is made in
+ * its folder, whose rights it inherits, and keeps them when it moves. Replace
+ * gives it the rights of the one it replaces, and can stop with that one under
+ * its second name only, which `Recover` gives back. A file not finished is of no
+ * use to anyone: it goes.
  */
-const NO_LOCK = String.raw`${ATTEMPT}Attempt 'policy' {
+const NO_LOCK = outOfDomain(String.raw`Attempt 'policy' {
+  # One character per byte.
+  $bytes = [Text.Encoding]::GetEncoding(28591)
+  function Recover($path) {
+    [IO.File]::Delete($path + '.proxcenter-new')
+    if ([IO.File]::Exists($path)) { [IO.File]::Delete($path + '.proxcenter-old') }
+    elseif ([IO.File]::Exists($path + '.proxcenter-old')) { [IO.File]::Move($path + '.proxcenter-old', $path) }
+  }
+  function Put($path, $text) {
+    $next = $path + '.proxcenter-new'
+    $data = $bytes.GetBytes($text)
+    $stream = [IO.File]::Create($next)
+    try { $stream.Write($data, 0, $data.Length); $stream.Flush($true) } finally { $stream.Dispose() }
+    if ([IO.File]::Exists($path)) {
+      [IO.File]::Replace($next, $path, $path + '.proxcenter-old')
+      [IO.File]::Delete($path + '.proxcenter-old')
+    } else { [IO.File]::Move($next, $path) }
+  }
   $gpo = $windows + '\System32\GroupPolicyUsers\' + $user.SID.Value
   $null = [IO.Directory]::CreateDirectory($gpo + '\User')
   $file = $gpo + '\User\Registry.pol'
   $index = $gpo + '\gpt.ini'
-  # One character per byte.
-  $bytes = [Text.Encoding]::GetEncoding(28591)
+  Recover $file
+  Recover $index
+  $header = $bytes.GetString([Convert]::FromBase64String('${Buffer.from('PReg\x01\0\0\0', 'latin1').toString('base64')}'))
   $old = ''
   if ([IO.File]::Exists($file)) { $old = $bytes.GetString([IO.File]::ReadAllBytes($file)) }
+  $whole = $old.StartsWith($header, [StringComparison]::Ordinal) -and ($old.Length -eq 8 -or $old.EndsWith(']' + [char]0, [StringComparison]::Ordinal))
+  if ($old -and -not $whole) { $null = $left.Add('policy_damaged'); return }
   $new = $old
-  if (-not $new) { $new = $bytes.GetString([Convert]::FromBase64String('${Buffer.from('PReg\x01\0\0\0', 'latin1').toString('base64')}')) }
+  if (-not $new) { $new = $header }
   foreach ($r in ${NO_LOCK_POLICY.map(p => `'${policyRecord(p)}'`).join(', ')}) {
     $record = $bytes.GetString([Convert]::FromBase64String($r))
     if ($new.IndexOf($record, [StringComparison]::Ordinal) -lt 0) { $new += $record }
@@ -149,8 +198,8 @@ const NO_LOCK = String.raw`${ATTEMPT}Attempt 'policy' {
   $known = $extensions -like '*{35378EAC-683F-11D2-A89A-00C04FBBCFA2}*'
   if ($new.Length -ne $old.Length -or -not $known) {
     if (-not $known) { $extensions = '[{35378EAC-683F-11D2-A89A-00C04FBBCFA2}{D02B1F73-3407-48AE-BA88-E8213C6761F1}]' + $extensions }
-    [IO.File]::WriteAllLines($index, [string[]](@('[General]') + $others + ('gPCUserExtensionNames=' + $extensions) + ('Version=' + ($version + 0x10000))), $bytes)
-    [IO.File]::WriteAllBytes($file, $bytes.GetBytes($new))
+    Put $index ((@('[General]') + $others + ('gPCUserExtensionNames=' + $extensions) + ('Version=' + ($version + 0x10000)) + '') -join [Environment]::NewLine)
+    Put $file $new
   }
 }
 Attempt 'session' {
@@ -160,7 +209,7 @@ Attempt 'session' {
 ${NO_LOCK_POLICY.map(({ key, name, value }) => String.raw`    [Microsoft.Win32.Registry]::SetValue('HKEY_USERS\' + $user.SID.Value + '${'\\' + key}', '${name}', ${typeof value === 'number' ? `${value}, 'DWord'` : `'${value}', 'String'`})`).join('\n')}
   }
 }
-${NO_INACTIVITY_LOCK}`
+${NO_INACTIVITY_LOCK}`)
 
 /** Setup over, then what decides whether this Windows can become a desktop. A volume that does not say counts as encrypted. */
 export const WINDOWS_STATE_SCRIPT = script(String.raw`$setup = Get-ItemProperty 'HKLM:\SYSTEM\Setup'
@@ -242,7 +291,7 @@ if ((InForce $listener 'UserAuthentication') -ne 1) { throw 'refused_by_policy' 
 $step = 'tls_in_force'
 if ((InForce $listener 'SecurityLayer') -ne 2) { throw 'refused_by_policy' }
 if ($in['managedAccount']) {
-${ATTEMPT}${NO_INACTIVITY_LOCK}$left.Remove('inactivity_restart')
+${outOfDomain(NO_INACTIVITY_LOCK)}$left.Remove('inactivity_restart')
 if ($left.Count) { $answer.warning = @(@($answer.warning) + $left | Where-Object { $_ }) -join ' ' }
 }
 $step = 'restart'

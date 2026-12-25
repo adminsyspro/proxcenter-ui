@@ -206,19 +206,24 @@ describe('ensureDesktopAccount', () => {
   })
 
   it('opens a desktop that may still lock, and says why in the log, in the words of our script only', async () => {
-    ensureAccount.mockImplementation(async (t, i) => ({ ...(await asWindowsDoes(t, i)), lock: 'policy_0x80070005 session_0x80070020 inactivity_domain' }))
+    ensureAccount.mockImplementation(async (t, i) => ({ ...(await asWindowsDoes(t, i)), lock: 'policy_0x80070005 session_0x80070020 inactivity_was_900 inactivity_restart' }))
     expect(await ensure()).toEqual({ ok: true })
     expect(log).toHaveBeenCalledTimes(1)
     const said = () => log.mock.calls.flat().join(' ')
     expect(said()).toContain('desktop d1')
-    expect(said()).toContain('policy_0x80070005 session_0x80070020 inactivity_domain')
+    expect(said()).toContain('policy_0x80070005 session_0x80070020 inactivity_was_900 inactivity_restart')
+    for (const lock of ['lock_kept_in_domain', 'policy_damaged']) {
+      ensureAccount.mockImplementationOnce(async (t, i) => ({ ...(await asWindowsDoes(t, i)), lock }))
+      expect(await ensure()).toEqual({ ok: true })
+      expect(said()).toContain(lock)
+    }
     log.mockClear()
-    for (const lock of ['mallory was here', 'policy_0x80070005\nforged line', 'policy_0x80070005 other']) {
+    for (const lock of ['mallory was here', 'policy_0x80070005\nforged line', 'policy_0x80070005 other', 'inactivity_was_900s']) {
       ensureAccount.mockImplementationOnce(async (t, i) => ({ ...(await asWindowsDoes(t, i)), lock }))
       expect(await ensure()).toEqual({ ok: true })
     }
-    expect(log).toHaveBeenCalledTimes(3)
-    expect(said()).not.toMatch(/mallory|forged|other/)
+    expect(log).toHaveBeenCalledTimes(4)
+    expect(said()).not.toMatch(/mallory|forged|other|900/)
   })
 
   it('does nothing in a desktop that is no longer the user\'s, and stores no name in one released meanwhile', async () => {

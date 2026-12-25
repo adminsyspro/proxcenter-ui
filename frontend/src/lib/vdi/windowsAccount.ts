@@ -13,7 +13,7 @@ import { HELD_STATES } from './assign'
 import { _impl } from './desktopAddress'
 import { logVdiFailure } from './log'
 import { AGENT_SILENT, ensureAccount } from './windowsGuest'
-import { ACCOUNT_NAME_MAX } from './windowsScripts'
+import { ACCOUNT_NAME_MAX, LOCK_WORDS } from './windowsScripts'
 
 const VARIANTS = [2, 3, 4, 5, 6, 7, 8, 9]
 
@@ -75,8 +75,8 @@ export function newWindowsPassword(names: string[], fullName: string): string {
 /** Windows put the stored password back: the user lost the secrets it protected (saved passwords, certificates). */
 export const PASSWORD_RESET = 'password_reset'
 const WARNING = /^password_(reset|not_checked_-?\d+)$/
-/** What may still lock Windows (windowsScripts.ts): a failure by its code, a limit a domain sets, or one that ends at the next restart. */
-const LOCK = /^((policy|session|inactivity)_(0x[0-9a-f]{8}|domain|restart)( |$))+$/
+/** What may still lock Windows. */
+const LOCK = new RegExp(`^${LOCK_WORDS}$`)
 
 /**
  * `warning`: done all the same, and logged; one of the codes of the script,

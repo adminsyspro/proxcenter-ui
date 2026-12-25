@@ -219,6 +219,17 @@ describe('configureRdp', () => {
     expect(await configureRdp(target, { computerName: 'vdi-1', managedAccount: true }, signal)).toEqual({ ok: true, warning: 'old_key_not_deleted' })
   })
 
+  it('says it in the words of the script only', async () => {
+    for (const warning of ['lock_kept_in_domain', 'old_key_not_deleted inactivity_was_900', 'domain_0x80041003']) {
+      prints({ ok: true, warning })
+      expect(await configureRdp(target, { computerName: 'vdi-1', managedAccount: true }, signal)).toEqual({ ok: true, warning })
+    }
+    for (const warning of ['mallory was here', 'old_key_not_deleted\nforged line', 'inactivity_was_', 'inactivity_was_12345678901', '']) {
+      prints({ ok: true, warning })
+      expect(await configureRdp(target, { computerName: 'vdi-1', managedAccount: true }, signal), warning).toEqual({ ok: true, warning: 'unknown_warning' })
+    }
+  })
+
   it('runs nothing for a name Windows does not take', async () => {
     for (const computerName of ['', 'a-name-too-long1', '12345', 'vdi_1', 'vdi,O=x', '-vdi', 'vdi-']) {
       expect(await configureRdp(target, { computerName, managedAccount: true }, signal), computerName).toEqual({ ok: false, detail: 'invalid_computer_name' })
@@ -249,7 +260,10 @@ function readRecords(pol: Buffer) {
 
 describe('a Windows whose user does not know its password never locks', () => {
   const account = scripts.ENSURE_ACCOUNT_SCRIPT
-  const attempts = (s: string) => [...s.matchAll(/^Attempt '(\w+)' \{\n([\s\S]*?)\n\}$/gm)].map(([, part, body]) => ({ part, body }))
+  const attempts = (s: string) => [
+    ...[...s.matchAll(/^Attempt '(\w+)' \{\n((?:(?!Attempt ').*\n)*?)\}$/gm)].map(([, part, body]) => ({ part, body })),
+    ...(s.includes("Attempt 'domain' {") ? [{ part: 'domain', body: s.slice(s.indexOf("Attempt 'domain' {")).split("\nAttempt '")[0] }] : []),
+  ]
   const part = (s: string, name: string) => attempts(s).find(a => a.part === name)!.body
 
   it('by a local policy of that account alone: no lock entry, no password on the screen saver', () => {
@@ -267,11 +281,16 @@ describe('a Windows whose user does not know its password never locks', () => {
     expect(body).toContain('[{35378EAC-683F-11D2-A89A-00C04FBBCFA2}{D02B1F73-3407-48AE-BA88-E8213C6761F1}]')
   })
 
-  it('that policy is written again whole when half of it was, and keeps the words of its index', () => {
+  // What these lines do was run on Windows PowerShell: no such shell here.
+  it('the policy script writes beside its two files, puts them in place in one move, and stops at a file it cannot read', () => {
     const body = part(account, 'policy')
-    // The version first: one raised for a file that is not there yet is raised again, the reverse is never seen.
-    expect(body.indexOf('WriteAllLines($index')).toBeLessThan(body.indexOf('WriteAllBytes($file'))
-    expect(body).toContain('ReadAllLines($index, $bytes)')
+    expect(body).not.toMatch(/WriteAll(Bytes|Lines|Text)/)
+    expect(body.match(/\[IO\.File\]::Create\(/g)).toHaveLength(1)
+    expect(body).toContain("[IO.File]::Replace($next, $path, $path + '.proxcenter-old')")
+    expect(body.indexOf('Recover $file')).toBeLessThan(body.indexOf('ReadAllBytes($file)'))
+    expect(body.indexOf('Recover $index')).toBeLessThan(body.indexOf('ReadAllLines($index, $bytes)'))
+    expect(body.indexOf("$left.Add('policy_damaged'); return")).toBeLessThan(body.indexOf('Put $index'))
+    expect(body.indexOf('Put $index')).toBeLessThan(body.indexOf('Put $file'))
   })
 
   it('and at once in a session that is open, which reads its policies at sign-in only', () => {
@@ -282,22 +301,35 @@ describe('a Windows whose user does not know its password never locks', () => {
   })
 
   it('whatever fails there, the account is answered, and nothing of the account is done there', () => {
-    expect(attempts(account).map(a => a.part)).toEqual(['policy', 'session', 'inactivity'])
+    expect(attempts(account).map(a => a.part)).toEqual(['policy', 'session', 'inactivity', 'domain'])
     expect(account.indexOf("Attempt 'policy'")).toBeGreaterThan(account.indexOf('$answer.warning ='))
     expect(account).toMatch(/function Attempt\(\$part, \$do\) \{\n {2}try \{ & \$do \} catch \{/)
     for (const { body } of attempts(account)) expect(body).not.toMatch(/\$secret|\$in\[|Set-LocalUser|\bexit\b/)
   })
 
-  it('the inactivity limit goes only where no domain sets it, before the restart of a new desktop when its account is managed', () => {
+  it('a machine in a domain is asked once, and nothing of this is done there', () => {
     for (const s of [account, scripts.CONFIGURE_RDP_SCRIPT]) {
-      expect(s).toMatch(/PartOfDomain\) \{ \$null = \$left\.Add\('inactivity_domain'\) \}\s+else \{ Set-ItemProperty \$system InactivityTimeoutSecs 0 -Type DWord/)
+      expect(s.match(/PartOfDomain/g)).toHaveLength(1)
+      const asked = s.indexOf("PartOfDomain) { $null = $left.Add('lock_kept_in_domain'); return }")
+      expect(asked).toBeGreaterThan(s.indexOf("Attempt 'domain' {"))
+      for (const { part } of attempts(s).filter(a => a.part !== 'domain')) expect(s.indexOf(`Attempt '${part}' {`), part).toBeGreaterThan(asked)
+    }
+  })
+
+  it('the inactivity limit that goes is said until Windows restarts, by a key that a restart removes', () => {
+    for (const s of [account, scripts.CONFIGURE_RDP_SCRIPT]) {
+      const body = part(s, 'inactivity')
+      expect(body).toContain('[Microsoft.Win32.RegistryOptions]::Volatile')
+      // Noted first: a limit that is gone is always one we can tell.
+      expect(body.indexOf('CreateSubKey(')).toBeLessThan(body.indexOf('InactivityTimeoutSecs 0 -Type DWord'))
+      expect(body).toContain("'inactivity_was_' + ")
     }
     const s = scripts.CONFIGURE_RDP_SCRIPT
     expect(s).toContain("if ($in['managedAccount']) {")
     expect(s.indexOf("if ($in['managedAccount']) {")).toBeLessThan(s.indexOf("$step = 'restart'"))
     // The restart that follows is the one it waits for.
     expect(s).toContain("$left.Remove('inactivity_restart')")
-    expect(attempts(s).map(a => a.part)).toEqual(['inactivity'])
+    expect(attempts(s).map(a => a.part)).toEqual(['inactivity', 'domain'])
   })
 })
 

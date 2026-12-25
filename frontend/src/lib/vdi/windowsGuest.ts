@@ -14,7 +14,7 @@ import { pveFetch } from "@/lib/proxmox/client"
 
 import { RdpTicketData } from "./broker/schemas"
 import {
-  ACCOUNT_NAME_MAX, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, READ_IDENTITY_COMMAND, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
+  ACCOUNT_NAME_MAX, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, LOCK_WORDS, READ_IDENTITY_COMMAND, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
 } from "./windowsScripts"
 
 export type Done = { ok: true } | { ok: false; detail: string }
@@ -131,6 +131,9 @@ async function isAnotherSystem(target: AgentTarget, signal: AbortSignal): Promis
   }
 }
 
+/** Said in a log: the words of the script only. */
+const RDP_WARNING = new RegExp(`^(?:old_key_not_deleted(?: ${LOCK_WORDS})?|${LOCK_WORDS})$`)
+
 /**
  * Names the computer, turns Remote Desktop on with a certificate of its own,
  * then restarts Windows 5 s after the answer. `warning`: done all the same.
@@ -141,7 +144,9 @@ export async function configureRdp(target: AgentTarget, input: { computerName: s
   if (!COMPUTER_NAME.test(input.computerName)) return failed("invalid_computer_name")
   const r = await act(target, CONFIGURE_RDP_COMMAND, { computerName: input.computerName, managedAccount: input.managedAccount }, undefined, signal)
   if (r.ok === false) return r
-  return typeof r.value.warning === "string" ? { ok: true, warning: r.value.warning } : { ok: true }
+  const { warning } = r.value
+  if (typeof warning !== "string") return { ok: true }
+  return { ok: true, warning: RDP_WARNING.test(warning) ? warning : "unknown_warning" }
 }
 
 /**

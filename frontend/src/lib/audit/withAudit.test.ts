@@ -295,6 +295,17 @@ describe('withAudit, body capture', () => {
     expect(entry().details).not.toHaveProperty('request')
   })
 
+  it('keeps nothing of the request when the spec says so, on any outcome', async () => {
+    const spec = { ...SPEC, resourceNameBodyField: 'name', omitRequest: true }
+    for (const handler of [ok(), ok({ error: 'forbidden' }, 403), async () => { throw new Error('boom') }]) {
+      auditMock.mockClear()
+      await withAudit(spec, handler)(jsonRequest('POST', { name: 'corp', pasted: 'secret text' }), ctx({ vmid: '1' })).catch(() => {})
+      expect(entry()).toMatchObject({ resourceName: 'corp', resourceId: '1' })
+      expect(entry().details).not.toHaveProperty('request')
+      expect(JSON.stringify(entry())).not.toContain('secret text')
+    }
+  })
+
   it('replaces an oversized redacted body by requestTruncated', async () => {
     const body = { blob: 'z'.repeat(MAX_REQUEST_DETAIL_CHARS) }
     await withAudit(SPEC, ok())(jsonRequest('POST', body), ctx({}))

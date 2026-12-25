@@ -34,4 +34,4 @@ async function handlePost(req: Request) {
   return NextResponse.json({ data: report })
 }
 
-export const POST = withAudit({ category: "vdi", resourceType: "vdi_domain", action: "vdi.domain.test" }, handlePost)
+export const POST = withAudit({ category: "vdi", resourceType: "vdi_domain", action: "vdi.domain.test", omitRequest: true }, handlePost)

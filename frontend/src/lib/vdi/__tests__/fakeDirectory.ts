@@ -86,11 +86,17 @@ export class FakeDirectory {
   passwords = new Map([[BIND_USER, BIND_PASSWORD]])
   /** Every bind received, by controller. */
   binds: { controller: string; user: string; ok: boolean }[] = []
-  /** Every operation answered after a bind. */
+  /** Every connection whose TLS went through, by controller. */
+  connections: string[] = []
+  /** Every operation asked once signed in. */
   ops: { controller: string; op: string; dn: string; controls: string[] }[] = []
   unbound = 0
-  /** Called before an operation: a number is the result code to answer instead, 'cut' ends the connection, 'cut_after' does it and then ends the connection. */
-  fault: (op: string, dn: string) => number | 'cut' | 'cut_after' | undefined = () => undefined
+  /**
+   * Called before an operation ('hello': the rootDSE read before signing in): a
+   * number is the result code to answer instead, 'mute' never answers, 'cut'
+   * ends the connection, 'cut_after' does it and then ends the connection.
+   */
+  fault: (op: string, dn: string, controller: string) => number | 'mute' | 'cut' | 'cut_after' | undefined = () => undefined
   root: Record<string, string> = { defaultNamingContext: 'DC=corp,DC=test', configurationNamingContext: 'CN=Configuration,DC=corp,DC=test' }
   private servers = new Map<string, net.Server>()
   private sockets = new Set<net.Socket>()
@@ -103,6 +109,7 @@ export class FakeDirectory {
 
   reset() {
     this.binds = []
+    this.connections = []
     this.ops = []
     this.unbound = 0
     this.fault = () => undefined
@@ -132,11 +139,11 @@ export class FakeDirectory {
   byName = (name: string) => this.entries.find(e => e.attrs.samaccountname?.[0].toString().toLowerCase() === `${name.toLowerCase()}$`)
   passwordOf = (e: Entry | undefined) => e?.attrs.unicodepwd?.[0].toString('utf16le')
 
-  /** A controller; `silent` takes the connection and never says a word, `mute` never answers a bind. */
-  async listen(host: string, tlsOptions: tls.TlsOptions | 'silent', mute = false) {
+  /** A controller; `silent` takes the connection and never says a word. */
+  async listen(host: string, tlsOptions: tls.TlsOptions | 'silent') {
     const server = tlsOptions === 'silent'
       ? net.createServer(s => { this.track(s); s.resume() })
-      : tls.createServer(tlsOptions, s => { this.track(s); this.serve(host, s, mute) })
+      : tls.createServer(tlsOptions, s => { this.track(s); this.connections.push(host); this.serve(host, s) })
     server.on('connection', s => this.track(s))
     server.on('tlsClientError', () => {})
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -157,9 +164,14 @@ export class FakeDirectory {
     })
   }
 
+  /** Ends every connection. */
+  drop() {
+    for (const s of this.sockets) s.destroy()
+  }
+
   async close() {
     Object.assign(_impl, this.real)
-    for (const s of this.sockets) s.destroy()
+    this.drop()
     await Promise.all([...this.servers.values()].map(s => new Promise(r => s.close(r))))
   }
 
@@ -169,7 +181,7 @@ export class FakeDirectory {
     s.on('close', () => this.sockets.delete(s))
   }
 
-  private serve(controller: string, socket: net.Socket, mute: boolean) {
+  private serve(controller: string, socket: net.Socket) {
     let pending = Buffer.alloc(0)
     let bound = false
     const answer = (id: number, tag: number, body: (w: BerWriter) => void) => {
@@ -211,8 +223,9 @@ export class FakeDirectory {
           m.parseMessage(r)
           const ok = m.password !== '' && this.passwords.get(m.dn) === m.password
           this.binds.push({ controller, user: m.dn, ok })
-          if (mute) return
-          const forced = this.fault('bind', m.dn)
+          const forced = this.fault('bind', m.dn, controller)
+          if (forced === 'mute') continue
+          if (forced === 'cut') return void socket.destroy()
           bound = ok && forced === undefined
           result(id, ProtocolOperation.LDAP_RES_BIND, typeof forced === 'number' ? forced : ok ? 0 : 49)
           continue
@@ -230,10 +243,12 @@ export class FakeDirectory {
             r.offset = controlEnd
           }
         }
-        this.ops.push({ controller, op: name, dn, controls })
-        const forced = this.fault(name, dn)
+        const hello = !bound && name === 'search' && dn === ''
+        if (!hello) this.ops.push({ controller, op: name, dn, controls })
+        const forced = this.fault(hello ? 'hello' : name, dn, controller)
+        if (forced === 'mute') continue
         if (forced === 'cut') return void socket.destroy()
-        const status = typeof forced === 'number' ? forced : bound || (name === 'search' && dn === '') ? run(controls) : 1
+        const status = typeof forced === 'number' ? forced : bound || hello ? run(controls) : 1
         if (forced === 'cut_after') return void socket.destroy()
         result(id, tag, status)
       }

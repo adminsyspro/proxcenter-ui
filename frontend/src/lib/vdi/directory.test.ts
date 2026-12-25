@@ -1,5 +1,6 @@
 import tls from 'node:tls'
 
+import { Client } from 'ldapts'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { encryptSecret } from '@/lib/crypto/secret'
@@ -37,7 +38,6 @@ beforeAll(async () => {
   await ad.listen('wrong-name.corp.test', wrongName)
   await ad.listen('expired.corp.test', expired)
   await ad.listen('silent.corp.test', 'silent')
-  await ad.listen('mute.corp.test', await makeCertificate(ca, 'mute.corp.test'), true)
   await ad.listen('old-tls.corp.test', { ...(await makeCertificate(ca, 'old-tls.corp.test')), minVersion: 'TLSv1.1', maxVersion: 'TLSv1.1', ciphers: 'DEFAULT@SECLEVEL=0' })
   ad.hook({ connectTimeout: 400, timeout: 400 })
 })
@@ -102,14 +102,38 @@ describe('reaching a controller', () => {
     expect(ad.binds).toEqual([])
   })
 
-  it.each(['silent.corp.test', 'mute.corp.test', 'nobody.corp.test', 'wrong-name.corp.test'])('goes on to the second controller when the first is %s', async first => {
+  it.each(['silent.corp.test', 'nobody.corp.test', 'wrong-name.corp.test'])('goes on to the second controller when the first is %s', async first => {
     expect(await withDirectory(domain({ controllers: [first, 'dc2.corp.test'] }), async d => d.controller)).toBe('dc2.corp.test')
   })
 
-  it('goes on to the second when the first says it is unavailable', async () => {
-    let asked = 0
-    ad.fault = op => (op === 'bind' && asked++ === 0 ? 52 : undefined)
+  it.each([['never answers', 'mute'], ['says it is not available', 52], ['refuses to talk', 1], ['hangs up', 'cut']] as const)('leaves a controller that %s before the password is sent', async (_what, fault) => {
+    ad.fault = (op, _dn, controller) => (op === 'hello' && controller === 'dc1.corp.test' ? fault : undefined)
     expect(await withDirectory(domain({ controllers: ['dc1.corp.test', 'dc2.corp.test'] }), async d => d.controller)).toBe('dc2.corp.test')
+    expect(ad.binds.map(b => b.controller)).toEqual(['dc2.corp.test'])
+  })
+
+  it.each([['never answers', 'mute'], ['says it is not available', 52], ['hangs up', 'cut']] as const)('gives the password to no other controller when the one that has it %s', async (_what, fault) => {
+    ad.fault = op => (op === 'bind' ? fault : undefined)
+    expect(await failure(withDirectory(domain({ controllers: ['dc1.corp.test', 'dc2.corp.test'] }), async d => d.names()))).toBe('ad_unreachable')
+    expect(ad.binds.map(b => b.controller)).toEqual(['dc1.corp.test'])
+    expect(ad.connections).toEqual(['dc1.corp.test'])
+  })
+
+  it('does not send the password over another connection than the one that answered', async () => {
+    const search = Client.prototype.search
+    const spy = vi.spyOn(Client.prototype, 'search').mockImplementationOnce(async function (this: Client, ...args) {
+      const found = await search.apply(this, args)
+      ad.drop()
+      await vi.waitFor(() => expect(this.isConnected).toBe(false))
+      return found
+    })
+    try {
+      expect(await withDirectory(domain({ controllers: ['dc1.corp.test', 'dc2.corp.test'] }), async d => d.controller)).toBe('dc2.corp.test')
+    } finally {
+      spy.mockRestore()
+    }
+    expect(ad.connections).toEqual(['dc1.corp.test', 'dc2.corp.test'])
+    expect(ad.binds.map(b => b.controller)).toEqual(['dc2.corp.test'])
   })
 
   it('says unreachable when nobody answers, and a certificate rather than that when one was refused', async () => {
@@ -186,16 +210,18 @@ describe('computers', () => {
     expect(await withDirectory(domain(), async d => [await d.findComputer('VDI-1'), (await d.findComputer('VDI-2'))?.marker])).toEqual([null, null])
   })
 
-  it('changes the password of a computer of ours only', async () => {
+  it('changes the password of the very computer of this desktop only', async () => {
     const ours = ad.computer('VDI-1', { description: MARKER })
     const theirs = ad.computer('VDI-2', { description: 'kiosk' })
+    const another = ad.computer('VDI-4', { description: computerMarker('d2') })
     const moved = ad.computer('VDI-3', { description: MARKER, ou: 'OU=Servers,DC=corp,DC=test' })
     const password = oneTime()
     await withDirectory(domain(), async d => {
-      await d.setComputerPassword(ours.guid, password)
-      expect(await failure(d.setComputerPassword(theirs.guid, password))).toBe('ad_refused')
-      expect(await failure(d.setComputerPassword(moved.guid, password))).toBe('ad_refused')
-      expect(await failure(d.setComputerPassword('00000000-0000-0000-0000-000000000000', password))).toBe('ad_refused')
+      await d.setComputerPassword(ours.guid, MARKER, password)
+      expect(await failure(d.setComputerPassword(another.guid, MARKER, password))).toBe('ad_refused')
+      expect(await failure(d.setComputerPassword(theirs.guid, MARKER, password))).toBe('ad_refused')
+      expect(await failure(d.setComputerPassword(moved.guid, MARKER, password))).toBe('ad_refused')
+      expect(await failure(d.setComputerPassword('00000000-0000-0000-0000-000000000000', MARKER, password))).toBe('ad_refused')
     })
     expect(ad.passwordOf(ours)).toBe(`"${password}"`)
     expect(ad.ops.filter(o => o.op === 'modify').map(o => o.dn)).toEqual([`<GUID=${ours.guid}>`])

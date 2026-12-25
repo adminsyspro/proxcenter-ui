@@ -46,4 +46,4 @@ async function handlePost(req: Request) {
   return NextResponse.json({ data: domainView(domain) }, { status: 201 })
 }
 
-export const POST = withAudit({ category: "vdi", resourceType: "vdi_domain", action: "vdi.domain.create", resourceNameBodyField: "name" }, handlePost)
+export const POST = withAudit({ category: "vdi", resourceType: "vdi_domain", action: "vdi.domain.create", resourceNameBodyField: "name", omitRequest: true }, handlePost)

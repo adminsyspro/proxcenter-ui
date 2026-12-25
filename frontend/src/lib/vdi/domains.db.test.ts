@@ -67,7 +67,7 @@ describe('trying a domain', () => {
 })
 
 describe('the trial computer', () => {
-  /** Fails the `nth` time an operation comes after the creation. */
+  /** Fails an operation that comes after the creation, `times` times. */
   const after = (op: string, what: number | 'cut' | 'cut_after', times = 1) => {
     let left = times
     ad.fault = o => (o === op && added() && left-- > 0 ? what : undefined)
@@ -98,6 +98,12 @@ describe('the trial computer', () => {
     const report = await run()
     expect(report).toMatchObject({ ok: false, steps: [...ALL.slice(0, 6), 'delete: ad_refused'], leftover: added() })
     expect(computers()).toEqual([report.leftover])
+  })
+
+  it('is named when its creation was never answered, even if it is not there yet', async () => {
+    ad.fault = o => (o === 'add' ? 'cut' : undefined)
+    expect(await run()).toMatchObject({ ok: false, steps: [...ALL.slice(0, 5), 'create: ad_unreachable'], leftover: added() })
+    expect(computers()).toEqual([])
   })
 
   it('is named when nobody can say whether it is there', async () => {

@@ -7,8 +7,9 @@
  * and only on computers it made: known by their GUID and by their description
  * (`computerMarker`).
  *
- * The service account signs in once per call. A refused password is never tried
- * on another controller: each try counts towards the lockout of the account.
+ * The service account signs in once per call. A controller has to answer before
+ * the password is sent, and once it is, no other one gets it: each try of a wrong
+ * password counts towards the lockout of the account.
  *
  * Nothing the directory says leaves this file: an error is a bare code, without
  * its cause, because a cause is printed with the error that carries it.
@@ -47,7 +48,6 @@ export const _impl = {
 }
 
 const PORT = 636
-const MARKER_PREFIX = 'ProxCenter VDI '
 /** Deletes an entry with what is under it. */
 const TREE_DELETE = '1.2.840.113556.1.4.805'
 
@@ -58,7 +58,7 @@ const ACCOUNT_DISABLED = 0x2
 const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 /** Description of the computer of a desktop: says in the directory that it is ours, and whose. */
-export const computerMarker = (desktopId: string) => `${MARKER_PREFIX}${desktopId}`
+export const computerMarker = (desktopId: string) => `ProxCenter VDI ${desktopId}`
 
 // ---- names -----------------------------------------------------------------------------
 
@@ -171,16 +171,19 @@ function operationError(e: unknown): DirectoryError {
 }
 
 /**
- * Of a connection and its sign-in. Node names a refused certificate after
+ * Of a controller that is not ready to take a password. Node names a refused certificate after
  * OpenSSL (CERT_HAS_EXPIRED, UNABLE_TO_VERIFY_LEAF_SIGNATURE), and a network
  * failure after the system (ECONNREFUSED, EAI_AGAIN, with the call that failed).
  */
-function signInError(e: unknown): DirectoryError {
-  if (e instanceof ResultCodeError) return new DirectoryError(unavailable(e) ? 'ad_unreachable' : 'ad_bind_refused')
+function connectError(e: unknown): DirectoryError {
+  if (e instanceof ResultCodeError) return new DirectoryError('ad_unreachable')
   const { code, syscall } = (e ?? {}) as { code?: unknown; syscall?: unknown }
   const certificate = code === 'ERR_TLS_CERT_ALTNAME_INVALID' || (typeof code === 'string' && !syscall && /^(?!ERR_)[A-Z]+(_[A-Z]+)+$/.test(code))
   return new DirectoryError(certificate ? 'ad_certificate' : 'ad_unreachable')
 }
+
+/** Of the sign-in itself: the controller has the password. */
+const signInError = (e: unknown) => new DirectoryError(e instanceof ResultCodeError && !unavailable(e) ? 'ad_bind_refused' : 'ad_unreachable')
 
 // ---- connection ------------------------------------------------------------------------
 
@@ -225,8 +228,9 @@ function servicePassword(domain: DirectoryDomain): string {
 /**
  * Signs in to the first controller that answers, and gives `work` the directory.
  * With `controller`, that one only; it must still be one of the domain's, since
- * it receives the password. Once signed in, nothing moves to another controller:
- * `work` may have written.
+ * it receives the password. Once the password is sent, nothing moves to another
+ * controller: one that is only slow to refuse it would make a call cost several
+ * tries, and later `work` may have written.
  */
 export async function withDirectory<T>(domain: DirectoryDomain, work: (d: Directory) => Promise<T>, options: { controller?: string } = {}): Promise<T> {
   const { controller: only } = options
@@ -238,13 +242,20 @@ export async function withDirectory<T>(domain: DirectoryDomain, work: (d: Direct
     const client = newClient(domain, controller)
     try {
       try {
+        // What a directory says of itself to anyone: this one answers.
+        await client.search('', { scope: 'base', filter: anything, attributes: ['defaultNamingContext'] })
+      } catch (e) {
+        // A certificate to look at says more than a controller that is off.
+        if (refused.code === 'ad_unreachable') refused = connectError(e)
+        continue
+      }
+      // `bind` would open a connection of its own if this one had ended. It sends
+      // the password without waiting for anything: nothing ends in between.
+      if (!client.isConnected) continue
+      try {
         await client.bind(domain.bindUser, password)
       } catch (e) {
-        const error = signInError(e)
-        if (error.code === 'ad_bind_refused') throw error
-        // A certificate to look at says more than a controller that is off.
-        if (refused.code === 'ad_unreachable') refused = error
-        continue
+        throw signInError(e)
       }
       return await work(new Directory(client, controller, domain))
     } finally {
@@ -321,10 +332,10 @@ export class Directory {
     return { guid, marker: text(holder, 'description'), inOu: (await this.inOu(guid)) !== null }
   }
 
-  /** Of a computer ProxCenter made, in its OU: `ad_refused` for any other. */
-  async setComputerPassword(guid: string, password: string): Promise<void> {
+  /** Only when the GUID and the marker are both ours, in our OU: `ad_refused` for any other. */
+  async setComputerPassword(guid: string, marker: string, password: string): Promise<void> {
     const dn = guidDn(guid)
-    if (!(await this.inOu(guid))?.marker?.startsWith(MARKER_PREFIX)) throw new DirectoryError('ad_refused')
+    if ((await this.inOu(guid))?.marker !== marker) throw new DirectoryError('ad_refused')
     try {
       await this.run(() => this.client.modify(dn, new Change({ operation: 'replace', modification: unicodePwd(password) })))
     } catch (e) {

@@ -28,6 +28,12 @@ export interface AuditRouteSpec {
   resourceBodyField?: string
   /** JSON body field holding a human name (e.g. 'name'). */
   resourceNameBodyField?: string
+  /**
+   * Leave the request body out of the row. For a route with free-text fields
+   * where a secret may be pasted by mistake (a private key with a certificate):
+   * redaction only knows the names of the fields.
+   */
+  omitRequest?: boolean
 }
 
 // Loose on purpose: routes take NextRequest, a required ctx, and a few return synchronously.
@@ -219,7 +225,7 @@ async function writeRow(captured: Captured, outcome: Outcome): Promise<void> {
         httpStatus: outcome.httpStatus,
         params: params ?? {},
         query: JSON.parse(JSON.stringify(Object.fromEntries(url.searchParams), redactReplacer)),
-        ...requestDetail(body),
+        ...(spec.omitRequest ? {} : requestDetail(body)),
       },
     })
   } catch (err) {

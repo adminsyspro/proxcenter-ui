@@ -129,6 +129,39 @@ describe('describing a domain', () => {
   })
 })
 
+describe('the generic row of the audit wrapper', () => {
+  /** A request as sent, a private key in the wrong field. */
+  const requests = async () => {
+    const pasted = { caPem: `${ca.pem}\n${await privateKeyPem(ca.keys.privateKey)}` }
+    return [() => create(pasted), () => patch('x', body(pasted)), () => attempt(pasted)]
+  }
+  const rows = async () => {
+    const written = await audits()
+    // `afterEach` looks for the key in every row.
+    for (const row of written) expect(Object.keys(row.details as object).sort()).toEqual(['httpStatus', 'method', 'params', 'query', 'route'])
+    return written.map(r => [r.action, r.status, (r.details as any).httpStatus])
+  }
+  const each = (status: number) => ['create', 'update', 'test'].map(a => [`vdi.domain.${a}`, 'failure', status])
+
+  it('says a 403 without the request', async () => {
+    asTenant()
+    for (const send of await requests()) expect((await send()).status).toBe(403)
+    expect(await rows()).toEqual(each(403))
+  })
+
+  it('says a 500 without the request', async () => {
+    for (const send of await requests()) {
+      Object.defineProperty(access, 'denied', { configurable: true, get: () => { throw new Error('boom') } })
+      try {
+        await expect(send()).rejects.toThrow('boom')
+      } finally {
+        Object.defineProperty(access, 'denied', { configurable: true, writable: true, enumerable: true, value: null })
+      }
+    }
+    expect(await rows()).toEqual(each(500))
+  })
+})
+
 describe('changing a domain', () => {
   let id = ''
   beforeEach(async () => { id = (await create()).json.data.id })

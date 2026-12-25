@@ -46,5 +46,5 @@ async function handleDelete(_req: Request, ctx: Ctx) {
   return NextResponse.json({ data: { id } })
 }
 
-export const PATCH = withAudit({ category: "vdi", resourceType: "vdi_domain", resourceParam: "domainId", action: "vdi.domain.update" }, handlePatch)
+export const PATCH = withAudit({ category: "vdi", resourceType: "vdi_domain", resourceParam: "domainId", action: "vdi.domain.update", omitRequest: true }, handlePatch)
 export const DELETE = withAudit({ category: "vdi", resourceType: "vdi_domain", resourceParam: "domainId", action: "vdi.domain.delete" }, handleDelete)

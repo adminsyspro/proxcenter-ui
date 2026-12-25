@@ -43,7 +43,7 @@ export class DomainRefusal extends Error {
 
 type Subject = { id?: string; name?: string }
 
-/** The answer to a refusal, journaled here: the row of the audit wrapper would hold the request, where a secret may sit in the wrong field. */
+/** The answer to a refusal, journaled here with what the audit wrapper does not say: the fields, the pools. */
 async function refused(action: AuditAction, code: string, status: number, subject: Subject, more: { details?: Record<string, unknown>; body?: Record<string, unknown> } = {}) {
   await audit({ action, category: 'vdi', resourceType: 'vdi_domain', resourceId: subject.id, resourceName: subject.name, status: 'failure', errorMessage: code, details: more.details })
   return NextResponse.json({ error: code, ...more.body }, { status })
@@ -215,18 +215,26 @@ export async function tryDomain(domain: DirectoryDomain & { netbiosName: string 
       const name = `PXC-TEST-${randomBytes(3).toString('hex').toUpperCase()}`
       const marker = computerMarker(`test ${randomUUID()}`)
       let removed = false
+      /** Whether the directory said what became of the creation. */
+      let answered = false
       try {
         step = 'create'
         const { guid } = await d.createComputer(name, marker, newWindowsPassword([name], ''))
+        answered = true
         passed(step)
         step = 'delete'
         removed = (await d.deleteComputer(guid, marker)) === 'deleted'
         if (!removed) throw new DirectoryError('ad_refused')
         passed(step)
         report.ok = true
+      } catch (e) {
+        answered ||= e instanceof DirectoryError && e.code !== 'ad_unreachable'
+        throw e
       } finally {
-        // Also when the creation failed: it may have been done, and its answer lost.
-        if (!removed && !(await removeTrial(domain, d, name, marker))) report.leftover = name
+        // Also when the creation failed: it may have been done, and its answer
+        // lost. Not found then, it may still appear.
+        const left = removed ? 'removed' : await removeTrial(domain, d, name, marker)
+        if (left === 'unknown' || (left === 'not_found' && !answered)) report.leftover = name
       }
     })
   } catch (e) {
@@ -241,16 +249,20 @@ export async function tryDomain(domain: DirectoryDomain & { netbiosName: string 
   return report
 }
 
-/** Is the trial computer certainly gone? Looked for by its name, its GUID may not be known; over a new connection when this one has ended. */
-async function removeTrial(domain: DirectoryDomain, d: Directory, name: string, marker: string): Promise<boolean> {
-  const remove = async (on: Directory) => {
+/** `removed` also when the name is somebody else's: the trial computer cannot be there. */
+type Removal = 'removed' | 'not_found' | 'unknown'
+
+/** Removes the trial computer, by its name since its GUID may not be known; over a new connection when this one has ended. */
+async function removeTrial(domain: DirectoryDomain, d: Directory, name: string, marker: string): Promise<Removal> {
+  const remove = async (on: Directory): Promise<Removal> => {
     const found = await on.findComputer(name)
-    return found?.marker !== marker || (await on.deleteComputer(found.guid, marker)) !== 'not_ours'
+    if (!found) return 'not_found'
+    return found.marker !== marker || (await on.deleteComputer(found.guid, marker)) !== 'not_ours' ? 'removed' : 'unknown'
   }
   try {
     return await remove(d)
   } catch (e) {
-    if (!(e instanceof DirectoryError) || e.code !== 'ad_unreachable') return false
+    if (!(e instanceof DirectoryError) || e.code !== 'ad_unreachable') return 'unknown'
   }
-  return withDirectory(domain, remove, { controller: d.controller }).catch(() => false)
+  return withDirectory(domain, remove, { controller: d.controller }).catch(() => 'unknown')
 }

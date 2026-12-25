@@ -14,7 +14,7 @@ import { pveFetch } from "@/lib/proxmox/client"
 
 import { RdpTicketData } from "./broker/schemas"
 import {
-  CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, READ_IDENTITY_COMMAND, START_SYSPREP_COMMAND, SYSPREP_FAILURE_COMMAND, WINDOWS_STATE_COMMAND,
+  CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, READ_IDENTITY_COMMAND, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
 } from "./windowsScripts"
 
 export type Done = { ok: true } | { ok: false; detail: string }
@@ -27,6 +27,7 @@ export type WindowsState =
 export type WindowsIdentity =
   | Pending
   | { status: "ok"; computerName: string; machineSid: string; certFingerprint: string; rdpListening: boolean }
+export type SysprepState = Pending | { status: "sealed" } | { status: "failed"; detail: string }
 
 /** The `detail` of an action the agent gave no answer about, or that an earlier one still holds up: look, or ask again. */
 export const AGENT_SILENT = "agent_silent"
@@ -175,16 +176,31 @@ export async function ensureAccount(
   return typeof warning === "string" ? { ok: true, name, warning } : { ok: true, name }
 }
 
-/** Starts sysprep, which shuts Windows down when it is done; see `sysprepFailure` for when it is not. */
+/** Starts sysprep, which leaves Windows on when it is done: see `sysprepState`. */
 export async function startSysprep(target: AgentTarget, input: { adminPassword: string }, signal: AbortSignal): Promise<Done> {
   if (!input.adminPassword) return failed("invalid_input")
   const r = await act(target, START_SYSPREP_COMMAND, { adminPassword: input.adminPassword }, input.adminPassword, signal)
   return r.ok ? { ok: true } : r
 }
 
-/** The end of sysprep's error log once it stopped without sealing Windows; null while it runs, once it worked, or when the agent is silent. */
+/**
+ * How the sysprep of `startSysprep` stands. `sealed` is Windows' own word, once
+ * sysprep has ended: the VM can be shut down, and must not be started again
+ * before it is copied. `failed` has the end of sysprep's error log. Pending
+ * without an answer, and after a restart of Windows, which only a new
+ * `startSysprep` gets out of.
+ */
+export async function sysprepState(target: AgentTarget, signal: AbortSignal): Promise<SysprepState> {
+  const r = await run(target, SYSPREP_STATE_COMMAND, signal, READ_TIMEOUT_MS)
+  if (r.kind !== "answer" || r.value.state === "pending") return pending(r)
+  const { state, log } = r.value
+  if (state === "sealed") return { status: "sealed" }
+  if (state !== "failed" || typeof log !== "string") return { status: "pending", detail: "unreadable_answer" }
+  return { status: "failed", detail: log.slice(-LOG_CHARS) || "Sysprep stopped without an error in its log" }
+}
+
+/** The `detail` of a sysprep that failed, or null. */
 export async function sysprepFailure(target: AgentTarget, signal: AbortSignal): Promise<string | null> {
-  const r = await run(target, SYSPREP_FAILURE_COMMAND, signal, READ_TIMEOUT_MS)
-  if (r.kind !== "answer" || typeof r.value.log !== "string") return null
-  return r.value.log.slice(-LOG_CHARS) || "Sysprep stopped without an error in its log"
+  const s = await sysprepState(target, signal)
+  return s.status === "failed" ? s.detail : null
 }

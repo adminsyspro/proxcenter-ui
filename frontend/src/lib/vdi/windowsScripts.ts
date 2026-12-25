@@ -30,6 +30,7 @@ $windows = $env:SystemRoot
 $terminal = 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server'
 $listener = $terminal + '\WinStations\RDP-Tcp'
 $answerFile = $windows + '\System32\Sysprep\proxcenter-unattend.xml'
+$sysprepRun = 'SOFTWARE\ProxCenter VDI Sysprep'
 $administrators = 'O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)'
 $step = 'start'
 try {
@@ -292,10 +293,16 @@ Answer $answer`, { input: true, locked: true })
  * configureRdp deletes. Sysprep is started through WMI, outside the agent's process
  * tree, or the agent would wait for its end. The logs of an earlier sysprep go,
  * so that an error in them is of this one.
+ *
+ * It leaves Windows on, sealed, for SYSPREP_STATE_SCRIPT to read. The key says
+ * that sysprep was started since Windows last started: it is volatile, so it is
+ * neither in a copy of this disk nor there after a restart. It comes after
+ * sysprep itself, or a look in between would find a sysprep that has stopped.
  */
-export const START_SYSPREP_SCRIPT = script(String.raw`$step = 'running'
+export const START_SYSPREP_SCRIPT = script(String.raw`function Started { [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey($sysprepRun, $true, [Microsoft.Win32.RegistryOptions]::Volatile).Dispose() }
+$step = 'running'
 $image = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState
-if ($image -like 'IMAGE_STATE_GENERALIZE_RESEAL_*' -or (Get-Process -Name sysprep -ErrorAction SilentlyContinue)) { Answer @{ ok = $true }; exit 0 }
+if ($image -like 'IMAGE_STATE_GENERALIZE_RESEAL_*' -or (Get-Process -Name sysprep -ErrorAction SilentlyContinue)) { Started; Answer @{ ok = $true }; exit 0 }
 $step = 'locale'
 $default = 'Registry::HKEY_USERS\.DEFAULT\'
 $preload = Get-ItemProperty ($default + 'Keyboard Layout\Preload')
@@ -331,37 +338,46 @@ if (Test-Path -LiteralPath $answerFile) { Remove-Item -LiteralPath $answerFile -
 $file = New-Object IO.FileStream $answerFile, 'CreateNew', 'Write', 'None', 4096, 'None', $acl
 try { $bytes = [Text.Encoding]::UTF8.GetBytes($xml); $file.Write($bytes, 0, $bytes.Length) } finally { $file.Dispose() }
 $step = 'old_logs'
+[Microsoft.Win32.Registry]::LocalMachine.DeleteSubKey($sysprepRun, $false)
 foreach ($f in 'Panther\setuperr.log', 'Panther\setupact.log', 'Sysprep_succeeded.tag') {
   if (Test-Path -LiteralPath ($windows + '\System32\Sysprep\' + $f)) { Remove-Item -LiteralPath ($windows + '\System32\Sysprep\' + $f) -Force }
 }
 $step = 'sysprep'
-$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $windows + '\System32\Sysprep\sysprep.exe /generalize /oobe /shutdown /quiet /unattend:' + $answerFile }
+$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $windows + '\System32\Sysprep\sysprep.exe /generalize /oobe /quit /quiet /unattend:' + $answerFile }
 if ($r.ReturnValue -ne 0) { throw ('exit_' + $r.ReturnValue) }
+Started
 Answer @{ ok = $true }`, { input: true, locked: true })
 
 /**
- * A sysprep that works also writes to its error log, so the log only counts
- * once sysprep is gone without having sealed Windows.
+ * Sealed: Windows says so, sysprep wrote the file it ends with, and our answer
+ * file is there for the first boot. Nothing is said before sysprep is gone, nor
+ * without the key of START_SYSPREP_SCRIPT: what is found then may be of an
+ * earlier sysprep. A sysprep that works also writes to its error log, so the
+ * log only counts once Windows is not sealed.
  */
-export const SYSPREP_FAILURE_SCRIPT = script(String.raw`$log = $null
-$image = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState
-$sealed = $image -like 'IMAGE_STATE_GENERALIZE_RESEAL_*' -or (Test-Path -LiteralPath ($windows + '\System32\Sysprep\Sysprep_succeeded.tag'))
-if ((Test-Path -LiteralPath $answerFile) -and -not $sealed -and -not (Get-Process -Name sysprep -ErrorAction SilentlyContinue)) {
-  $log = ''
-  $path = $windows + '\System32\Sysprep\Panther\setuperr.log'
-  if (Test-Path -LiteralPath $path) {
-    $file = New-Object IO.FileStream $path, 'Open', 'Read', 'ReadWrite'
-    try {
-      $null = $file.Seek([Math]::Max(0, $file.Length - 2048), 'Begin')
-      $log = (New-Object IO.StreamReader $file, ([Text.Encoding]::UTF8)).ReadToEnd().Trim()
-    } finally { $file.Dispose() }
+export const SYSPREP_STATE_SCRIPT = script(String.raw`$state = 'pending'
+$log = ''
+if ((Test-Path -LiteralPath ('HKLM:\' + $sysprepRun)) -and -not (Get-Process -Name sysprep -ErrorAction SilentlyContinue)) {
+  $image = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState
+  if ($image -eq 'IMAGE_STATE_GENERALIZE_RESEAL_TO_OOBE' -and (Test-Path -LiteralPath ($windows + '\System32\Sysprep\Sysprep_succeeded.tag')) -and (Test-Path -LiteralPath $answerFile)) {
+    $state = 'sealed'
+  } else {
+    $state = 'failed'
+    $path = $windows + '\System32\Sysprep\Panther\setuperr.log'
+    if (Test-Path -LiteralPath $path) {
+      $file = New-Object IO.FileStream $path, 'Open', 'Read', 'ReadWrite'
+      try {
+        $null = $file.Seek([Math]::Max(0, $file.Length - 2048), 'Begin')
+        $log = (New-Object IO.StreamReader $file, ([Text.Encoding]::UTF8)).ReadToEnd().Trim()
+      } finally { $file.Dispose() }
+    }
   }
 }
-Answer @{ ok = $true; log = $log }`)
+Answer @{ ok = $true; state = $state; log = $log }`)
 
 export const WINDOWS_STATE_COMMAND = psCommand(WINDOWS_STATE_SCRIPT)
 export const CONFIGURE_RDP_COMMAND = psCommand(CONFIGURE_RDP_SCRIPT)
 export const READ_IDENTITY_COMMAND = psCommand(READ_IDENTITY_SCRIPT)
 export const ENSURE_ACCOUNT_COMMAND = psCommand(ENSURE_ACCOUNT_SCRIPT)
 export const START_SYSPREP_COMMAND = psCommand(START_SYSPREP_SCRIPT)
-export const SYSPREP_FAILURE_COMMAND = psCommand(SYSPREP_FAILURE_SCRIPT)
+export const SYSPREP_STATE_COMMAND = psCommand(SYSPREP_STATE_SCRIPT)

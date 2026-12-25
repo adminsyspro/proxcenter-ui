@@ -12,7 +12,12 @@
  *   template ends the build;
  * - `sysprep`: Sysprep is started. A start whose answer was lost is looked at
  *   before it is asked for again;
- * - `wait_off`: Sysprep turns Windows off once it is done;
+ * - `wait_off`: Sysprep is at work. It leaves Windows on, for Windows itself to
+ *   say that it is sealed: a VM that is off says nothing. A Windows that
+ *   restarted meanwhile never says so, and the time limit ends the build;
+ * - `stop`: Windows said it is sealed. This step is what remembers it, and the
+ *   only way to a template: a copy found off in an earlier one is none. The copy
+ *   is shut down;
  * - `convert`: the cards are put back as they were, and the copy becomes a
  *   template;
  * - `done`, `error` (the copy is stopped and kept) and `deleting` (the copy is
@@ -26,6 +31,9 @@
  * this build (templateBuildCopy.ts). No answer is no proof: the build waits.
  * Every change of the row is conditional on its step, so a deletion wins.
  *
+ * A build that failed is in `error` once its copy is off. Until Proxmox stopped
+ * it, the build stays in its step with its error, and keeps its turn.
+ *
  * The follow-up runs as the provider: a tenant whose vDC is gone must still get
  * its copy stopped and destroyed. Only the clone runs as the tenant.
  */
@@ -38,7 +46,7 @@ import { holdLease, holdsLease, LeaseLost, message, safeAudit, schedule, type Pa
 import { askOnce, mayEnd, MIN_LOOKS, noteLook, questionOpen, stepMemory, sweepSteps, type StepMemory } from "./stepLooks"
 import { allDisksAreBase, cutCards, isBuildCopy, restoreCards, windowsRefusal, type VmConfig } from "./templateBuildCopy"
 import { newWindowsPassword } from "./windowsAccount"
-import { AGENT_SILENT, type Done } from "./windowsGuest"
+import { AGENT_SILENT, type Done, type SysprepState } from "./windowsGuest"
 
 /** Whose connection a call goes through. */
 export type VmOwner = { connectionId: string; tenantId: string }
@@ -57,12 +65,14 @@ export interface TemplateBuildDeps {
   changeCopy: (owner: VmOwner, vm: BuildVm, change: Record<string, string>) => Promise<void>
   /** The task, without waiting for it; empty when Proxmox gave none. */
   convertCopy: (owner: VmOwner, vm: BuildVm) => Promise<string>
-  /** Did Proxmox stop or reset the VM since then? Windows turning itself off is no task. */
-  stoppedByHand: (owner: VmOwner, vm: BuildVm, since: Date) => Promise<boolean>
+  /** Does a clone of this VM run on its node? Any clone of it: one whose task was not recorded cannot be told from another. */
+  cloneRuns: (owner: VmOwner, source: { node: string; vmid: number }) => Promise<boolean>
+  /** Did Proxmox start or reset the VM since then, on one of these nodes? */
+  startedSince: (owner: VmOwner, nodes: string[], vmid: number, since: Date) => Promise<boolean>
   /** Does the clone still work on the config of the copy after its task (addresses, QoS)? */
   provisioning: (connectionId: string, vmid: number) => boolean
   startSysprep: (owner: VmOwner, vm: BuildVm, adminPassword: string) => Promise<Done>
-  sysprepFailure: (owner: VmOwner, vm: BuildVm) => Promise<string | null>
+  sysprepState: (owner: VmOwner, vm: BuildVm) => Promise<SysprepState>
   /** Best effort, once the copy became a template, or is gone. */
   templateMade: (owner: VmOwner) => Promise<void>
   copyGone: (owner: VmOwner, vmid: number) => Promise<void>
@@ -71,7 +81,10 @@ export interface TemplateBuildDeps {
 /** From the turn of the copy to a Windows that says what it is. */
 const BOOT_LIMIT_MS = 15 * 60_000
 const SYSPREP_LIMIT_MS = 30 * 60_000
+const STOP_LIMIT_MS = 10 * 60_000
 const CONVERT_LIMIT_MS = 5 * 60_000
+/** Proxmox forces the copy off 2 min after a shutdown it took, even one whose answer was lost: not asked again before. */
+const SHUTDOWN_MS = 150_000
 /** A copy that Proxmox does not show is given this long: the request that asks for it may still be under way. */
 const COPY_GRACE_MS = 5 * 60_000
 /** Without a single answer about the copy, whatever the step. */
@@ -81,7 +94,7 @@ const CLOCK_MARGIN_MS = 30_000
 const MAX_STARTS = 3
 
 /** The steps of a build whose copy is on, or about to be. */
-const PAST_COPY = ["boot", "sysprep", "wait_off", "convert"]
+const PAST_COPY = ["boot", "sysprep", "wait_off", "stop", "convert"]
 /** Windows' rearm count is used up: no retry helps, nor does another copy. */
 const REARM_LIMIT = /SLReArmWindows[\s\S]*0xc004d307/i
 /** The built-in administrator, as Windows may call it: not to be found in its password. */
@@ -96,9 +109,13 @@ export interface BuildMemory extends StepMemory {
   answeredAt?: number
   /** Questions in a row that Proxmox answered with: no copy of ours there. */
   missing?: number
+  /** Looks in a row at a copy that a clone left locked. */
+  locked?: number
   failedStarts?: number
-  /** This process brought the build to `sysprep`, and asked for nothing yet. */
-  untouched?: boolean
+  /** Sysprep was asked for, and its answer was not a yes. */
+  asked?: boolean
+  /** When the copy was last asked to shut down. */
+  shutdownAt?: number
   /** Over the limit, and asked once more. */
   lastAsked?: boolean
 }
@@ -108,14 +125,17 @@ type Answer =
   | { kind: "waiting"; detail?: string; underway?: boolean }
   /** Proxmox answered: no copy of ours under the VMID. */
   | { kind: "missing" }
+  /** A clone that does not run any more left its lock on the VM under the VMID, ours or not. */
+  | { kind: "locked" }
   | { kind: "failed"; code: string; detail?: string }
   | { kind: "next"; step: string }
-  | { kind: "write"; what: "cut" | "start" | "convert" | "destroy" | "stop_task" }
+  | { kind: "write"; what: "cut" | "start" | "shutdown" | "convert" | "destroy" | "stop_task" }
   | { kind: "converted" }
   | { kind: "gone"; foreign: boolean }
 
 const waiting: Answer = { kind: "waiting" }
 const underway: Answer = { kind: "waiting", underway: true }
+const interrupted: Answer = { kind: "failed", code: "build_interrupted" }
 
 /** Proxmox answered: the VM under the VMID is not the copy, or is not in the state the write needs. */
 class NotOurs extends Error {}
@@ -128,15 +148,19 @@ const since = (pass: Pass, at: Date) => pass.deps.now().getTime() - at.getTime()
 
 const memoryOf = (pass: Pass, b: VdiTemplateBuild): BuildMemory => stepMemory(pass.memory.builds, b.id, `${b.step} ${b.stepAt.getTime()}`, pass.deps.now().getTime())
 
-/** The copy, as Proxmox has it right now. */
-type Seen = { ours: true; vm: BuildVm; status: string; config: VmConfig } | { ours: false; there: boolean; locked: boolean }
+/** The copy, as Proxmox has it right now. `cloning`: locked by a clone, which has its name and its mark from its first disk on. */
+type Seen =
+  | { ours: true; there: true; cloning: boolean; vm: BuildVm; status: string; config: VmConfig }
+  | { ours: false; there: boolean; cloning: boolean }
 
 async function look(pass: Pass, b: VdiTemplateBuild): Promise<Seen> {
-  if (b.vmid === null) return { ours: false, there: false, locked: false }
+  const nothing: Seen = { ours: false, there: false, cloning: false }
+  if (b.vmid === null) return nothing
   const found = await pass.deps.builds.copyOnPve(ownerOf(b), b.vmid).catch(e => { throw new NotAsked(message(e)) })
-  if (!found) return { ours: false, there: false, locked: false }
-  if (!isBuildCopy(found.config, b)) return { ours: false, there: true, locked: !!found.config.lock }
-  return { ours: true, vm: { vmid: b.vmid, node: found.node, name: b.name }, status: found.status, config: found.config }
+  if (!found) return nothing
+  const cloning = found.config.lock === "clone"
+  if (!isBuildCopy(found.config, b)) return { ours: false, there: true, cloning }
+  return { ours: true, there: true, cloning, vm: { vmid: b.vmid, node: found.node, name: b.name }, status: found.status, config: found.config }
 }
 
 /**
@@ -163,6 +187,21 @@ async function advance(b: VdiTemplateBuild, data: Prisma.VdiTemplateBuildUncheck
 const taskOf = (pass: Pass, b: VdiTemplateBuild) => (b.upid ? pass.deps.builds.taskState(ownerOf(b), b.upid) : Promise.resolve(null))
 const succeeded = (exitstatus: string) => /^(OK$|WARNINGS)/.test(exitstatus)
 
+/**
+ * A VM locked by a clone, while the task that was recorded does not run: the
+ * clone was killed, and nothing will take the lock away. Without a recorded
+ * task, only once no clone of the source runs.
+ */
+async function lockedCopy(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
+  if (b.upid) return { kind: "locked" }
+  if (since(pass, b.createdAt) < COPY_GRACE_MS) return underway
+  return (await pass.deps.builds.cloneRuns(ownerOf(b), { node: b.sourceNode, vmid: b.sourceVmid })) ? underway : { kind: "locked" }
+}
+
+/** Did the copy run again since the build entered its step? Its setup starts then: it is not sealed any more. Its first node knows, if it was moved. */
+const ranAgain = (pass: Pass, b: VdiTemplateBuild, vm: BuildVm) =>
+  pass.deps.builds.startedSince(ownerOf(b), [...new Set([b.node, vm.node])], vm.vmid, new Date(b.stepAt.getTime() - CLOCK_MARGIN_MS))
+
 async function copying(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   const task = await taskOf(pass, b)
   if (task?.running) return underway
@@ -171,8 +210,8 @@ async function copying(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
     return { kind: "failed", code: "build_copy_failed" }
   }
   const seen = await look(pass, b)
-  // A clone under way has neither its name nor its mark yet, only a lock.
-  if (seen.ours === false) return seen.locked && !b.upid ? underway : { kind: "missing" }
+  if (seen.cloning) return lockedCopy(pass, b)
+  if (seen.ours === false) return { kind: "missing" }
   if (seen.config.lock || pass.deps.builds.provisioning(b.connectionId, seen.vm.vmid)) return underway
   return cutCards(seen.config) ? { kind: "write", what: "cut" } : { kind: "next", step: "boot" }
 }
@@ -188,32 +227,24 @@ async function booting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   return code ? { kind: "failed", code } : { kind: "next", step: "sysprep" }
 }
 
-/** A copy that is off, in a step where only Sysprep may turn it off. */
-async function wentOff(pass: Pass, b: VdiTemplateBuild, vm: BuildVm): Promise<Answer> {
-  // Never started again to find out: a sealed Windows would start its setup.
-  if (memoryOf(pass, b).untouched || await pass.deps.builds.stoppedByHand(ownerOf(b), vm, new Date(b.stepAt.getTime() - CLOCK_MARGIN_MS))) return { kind: "failed", code: "build_interrupted" }
-  return { kind: "next", step: b.step === "sysprep" ? "wait_off" : "convert" }
-}
-
-async function sysprepLog(pass: Pass, b: VdiTemplateBuild, vm: BuildVm): Promise<Answer> {
-  const log = await pass.deps.builds.sysprepFailure(ownerOf(b), vm)
-  return log === null ? waiting : { kind: "failed", code: REARM_LIMIT.test(log) ? "build_sysprep_limit" : "build_sysprep_failed", detail: log }
-}
+/** Never started again to find out what it is: a sealed Windows would start its setup. */
+const stopped: Answer = { kind: "failed", code: "build_stopped" }
+const notSealed = (detail: string): Answer => ({ kind: "failed", code: REARM_LIMIT.test(detail) ? "build_sysprep_limit" : "build_sysprep_failed", detail })
 
 async function sealing(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   const mem = memoryOf(pass, b)
   const seen = await look(pass, b)
   if (seen.ours === false) return { kind: "missing" }
-  if (seen.status !== "running") return wentOff(pass, b, seen.vm)
+  if (seen.status !== "running") return stopped
   if (cutCards(seen.config)) return { kind: "write", what: "cut" }
-  // One that was asked for may have started, and failed: started again, it would only hide why.
-  if (!mem.untouched) {
-    const failure = await sysprepLog(pass, b, seen.vm)
-    if (failure.kind === "failed") return failure
+  // It may have started, and failed: started again, it would only hide why. That it is sealed is for its start to say.
+  if (mem.asked) {
+    const state = await pass.deps.builds.sysprepState(ownerOf(b), seen.vm)
+    if (state.status === "failed") return notSealed(state.detail)
   }
   const target = await forWrite(pass, b)
   if (!target) return waiting
-  mem.untouched = false
+  mem.asked = true
   const done = await pass.deps.builds.startSysprep(ownerOf(b), target.vm, newWindowsPassword(ADMINISTRATORS, ""))
   if (done.ok) return { kind: "next", step: "wait_off" }
   // It may have started: the next pass looks. One that runs already answers yes.
@@ -221,11 +252,27 @@ async function sealing(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   return { kind: "failed", code: "build_sysprep_failed", detail: done.ok === false ? done.detail : undefined }
 }
 
-async function turningOff(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
+async function beingSealed(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   const seen = await look(pass, b)
   if (seen.ours === false) return { kind: "missing" }
-  if (seen.status !== "running") return wentOff(pass, b, seen.vm)
-  return cutCards(seen.config) ? { kind: "write", what: "cut" } : sysprepLog(pass, b, seen.vm)
+  if (seen.status !== "running") return stopped
+  if (cutCards(seen.config)) return { kind: "write", what: "cut" }
+  const state = await pass.deps.builds.sysprepState(ownerOf(b), seen.vm)
+  if (state.status === "sealed") return { kind: "next", step: "stop" }
+  return state.status === "failed" ? notSealed(state.detail) : { kind: "waiting", detail: state.detail }
+}
+
+async function stopping(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
+  const { shutdownAt } = memoryOf(pass, b)
+  const seen = await look(pass, b)
+  if (seen.ours === false) return { kind: "missing" }
+  if (seen.status === "stopped") return (await ranAgain(pass, b, seen.vm)) ? interrupted : { kind: "next", step: "convert" }
+  if (cutCards(seen.config)) return { kind: "write", what: "cut" }
+  if (shutdownAt !== undefined && pass.deps.now().getTime() - shutdownAt < SHUTDOWN_MS) return waiting
+  // Someone may have restarted Windows from its own screen, which no task tells.
+  const state = await pass.deps.builds.sysprepState(ownerOf(b), seen.vm)
+  if (state.status === "failed") return interrupted
+  return state.status === "sealed" ? { kind: "write", what: "shutdown" } : { kind: "waiting", detail: state.detail }
 }
 
 async function converting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
@@ -239,8 +286,7 @@ async function converting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   if (seen.ours === false) return { kind: "missing" }
   // Proxmox says so before the disks are done: without the end of the task, they are looked at.
   if (Number(seen.config.template) === 1) return task || allDisksAreBase(seen.config) ? { kind: "converted" } : waiting
-  // Started since it was sealed: its setup has run, it is no template any more.
-  if (seen.status !== "stopped" || restoreCards(seen.config) === null) return { kind: "failed", code: "build_interrupted" }
+  if (seen.status !== "stopped" || restoreCards(seen.config) === null || await ranAgain(pass, b, seen.vm)) return interrupted
   return { kind: "write", what: "convert" }
 }
 
@@ -248,14 +294,16 @@ async function deleting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   const task = await taskOf(pass, b)
   if (task?.running) return CLONE_TASK.test(b.upid!) ? { kind: "write", what: "stop_task" } : waiting
   const seen = await look(pass, b)
+  // Before anything else, marked or not: Proxmox destroys no locked VM, and without the row nobody would know of it.
+  if (seen.cloning) return lockedCopy(pass, b)
   if (seen.ours === true) return { kind: "write", what: "destroy" }
-  // A clone nobody recorded the task of may be under way, or about to be: its VM would stay.
-  if (!b.upid && (seen.locked || (!seen.there && since(pass, b.createdAt) < COPY_GRACE_MS))) return waiting
+  // A clone nobody recorded the task of may be about to start: its VM would stay.
+  if (!b.upid && !seen.there && since(pass, b.createdAt) < COPY_GRACE_MS) return waiting
   return { kind: "gone", foreign: seen.there }
 }
 
 const QUESTIONS: Record<string, (pass: Pass, b: VdiTemplateBuild) => Promise<Answer>> = {
-  copy: copying, boot: booting, sysprep: sealing, wait_off: turningOff, convert: converting, deleting,
+  copy: copying, boot: booting, sysprep: sealing, wait_off: beingSealed, stop: stopping, convert: converting, deleting,
 }
 
 /** The builds that hold a VMID, those in error included. */
@@ -277,7 +325,9 @@ export async function runBuildSteps(pass: Pass, builds: VdiTemplateBuild[]) {
   const busy = new Set(live.filter(b => PAST_COPY.includes(b.step)).map(b => b.connectionId))
   const reads = live.map(async (b): Promise<() => Promise<void>> => {
     // Nothing can be asked about it any more, and its copy cannot be reached.
-    if (!connections.has(b.connectionId)) return () => (b.step === "deleting" ? forget(pass, b, { reachable: false }) : recordFailure(pass, b, "build_connection_gone"))
+    if (!connections.has(b.connectionId)) return () => (b.step === "deleting" ? forget(pass, b, "unreachable") : recordFailure(pass, b, b.error ?? "build_connection_gone", b.errorDetail ?? undefined))
+    // It failed already, but its copy could not be stopped.
+    if (b.error && b.step !== "deleting") return async () => fail(pass, b, b.error!, b.errorDetail ?? undefined)
     if (b.vdcId && !vdcs.has(b.vdcId) && b.step !== "deleting") return async () => fail(pass, b, "build_vdc_gone")
     const mem = memoryOf(pass, b)
     noteLook(mem, pass.deps.now().getTime())
@@ -304,19 +354,29 @@ async function answered(pass: Pass, b: VdiTemplateBuild, r: Answer | null, busy:
   if (r === null) return unanswered(pass, b, mem)
   mem.answeredAt = now
   mem.missing = r.kind === "missing" ? (mem.missing ?? 0) + 1 : 0
+  mem.locked = r.kind === "locked" ? (mem.locked ?? 0) + 1 : 0
+  if (r.kind === "locked") return mem.locked >= MIN_LOOKS ? leftLocked(pass, b) : undefined
   if (r.kind === "waiting" || r.kind === "missing") return notYet(pass, b, mem, r)
   if (r.kind === "failed") return fail(pass, b, r.code, r.detail)
   if (r.kind === "next") return goOn(pass, b, r.step, busy)
   if (r.kind === "converted") return finish(pass, b)
-  if (r.kind === "gone") return forget(pass, b, { reachable: true, foreign: r.foreign })
+  if (r.kind === "gone") return forget(pass, b, r.foreign ? "not_ours" : "gone")
   // A write that is refused again and again ends on the limit of its step, like an answer that is not enough.
   if (b.step !== "deleting" && b.step !== "copy" && overLimit(pass, b, mem)) return fail(pass, b, limitCode(b), mem.detail)
   WRITES[r.what](pass, b)
 }
 
-const limitCode = (b: VdiTemplateBuild) => ({ boot: "build_timeout", convert: "build_convert_failed" })[b.step] ?? "build_sysprep_failed"
-const LIMITS: Record<string, number> = { boot: BOOT_LIMIT_MS, sysprep: SYSPREP_LIMIT_MS, wait_off: SYSPREP_LIMIT_MS, convert: CONVERT_LIMIT_MS }
+const limitCode = (b: VdiTemplateBuild) => ({ boot: "build_timeout", stop: "build_stop_failed", convert: "build_convert_failed" })[b.step] ?? "build_sysprep_timeout"
+const LIMITS: Record<string, number> = { boot: BOOT_LIMIT_MS, sysprep: SYSPREP_LIMIT_MS, wait_off: SYSPREP_LIMIT_MS, stop: STOP_LIMIT_MS, convert: CONVERT_LIMIT_MS }
 const overLimit = (pass: Pass, b: VdiTemplateBuild, mem: BuildMemory) => mayEnd(mem, since(pass, b.stepAt) >= (LIMITS[b.step] ?? Infinity), pass.deps.now().getTime())
+
+/** The administrator has to unlock it. A deletion goes on by itself once that is done. */
+async function leftLocked(pass: Pass, b: VdiTemplateBuild) {
+  if (b.step !== "deleting") return recordFailure(pass, b, "build_locked_copy")
+  if (b.error === "build_locked_copy") return
+  console.error(`[vdi-reconciler] ${label(b)} not destroyed: a clone that was killed left the VM locked`)
+  await advance(b, { error: "build_locked_copy", errorDetail: null })
+}
 
 /** Proxmox said nothing, which proves nothing: only after a very long time does the build end, its copy left as it is. */
 async function unanswered(pass: Pass, b: VdiTemplateBuild, mem: BuildMemory) {
@@ -339,7 +399,7 @@ async function notYet(pass: Pass, b: VdiTemplateBuild, mem: BuildMemory, r: Extr
   if (r.detail) mem.detail = r.detail
   if (!overLimit(pass, b, mem)) return
   // A lost answer and a Sysprep still at work look the same: it is asked once more before the build ends without a reason.
-  if (b.step !== "boot" && b.step !== "convert" && !mem.lastAsked) {
+  if ((b.step === "sysprep" || b.step === "wait_off") && !mem.lastAsked) {
     mem.lastAsked = true
     return
   }
@@ -349,7 +409,6 @@ async function notYet(pass: Pass, b: VdiTemplateBuild, mem: BuildMemory, r: Extr
 async function goOn(pass: Pass, b: VdiTemplateBuild, step: string, busy: Set<string>) {
   if (step === "boot" && busy.has(b.connectionId)) return
   if (!(await advance(b, { step, stepAt: pass.deps.now(), ...(step === "boot" && { upid: null }) }))) return
-  if (step === "sysprep") memoryOf(pass, b).untouched = true
   if (step === "boot") {
     busy.add(b.connectionId)
     WRITES.start(pass, b)
@@ -375,6 +434,13 @@ const WRITES: Record<Extract<Answer, { kind: "write" }>["what"], (pass: Pass, b:
     if (mem.failedStarts >= MAX_STARTS && !(e instanceof NotOurs)) fail(pass, b, "build_boot_failed")
   }),
 
+  shutdown: (pass, b) => write(pass, b, "shut down", async () => {
+    const copy = await forWrite(pass, b)
+    if (copy?.status !== "running") return
+    memoryOf(pass, b).shutdownAt = pass.deps.now().getTime()
+    await pass.deps.shutdownDesktop(ownerOf(b), copy.vm)
+  }),
+
   convert: (pass, b) => {
     let upid = ""
     write(pass, b, "converted", async () => {
@@ -398,19 +464,30 @@ const WRITES: Record<Extract<Answer, { kind: "write" }>["what"], (pass: Pass, b:
 
   destroy: (pass, b) => {
     let gone = false
+    let used = false
     write(pass, b, "destroyed", async () => {
       const copy = await forWrite(pass, b)
       if (!copy) return
+      used = await isPoolTemplate(b, copy.config)
+      if (used) return
       if (Number(copy.config.protection) === 1) {
         await pass.deps.builds.changeCopy(ownerOf(b), copy.vm, { delete: "protection", ...(copy.config.digest ? { digest: String(copy.config.digest) } : {}) })
       }
       await pass.deps.destroyDesktop(ownerOf(b), copy.vm)
       // The row is what is left to find the VM by: it only goes with it.
-      gone = !(await look(pass, b)).ours
+      gone = !(await look(pass, b)).there
     }, async () => { await prisma.vdiTemplateBuild.updateMany({ where: { id: b.id, step: "deleting" }, data: { error: "destroy_failed", errorDetail: null } }) },
-    async () => { if (gone) await forget(pass, b, { reachable: true, destroyed: true }) })
+    async () => {
+      if (gone) await forget(pass, b, "destroyed")
+      // Back to a build that failed: the template must not go by itself on the day its pool does.
+      if (used) await advance(b, { step: "error", stepAt: pass.deps.now(), error: "template_in_use", errorDetail: null })
+    })
   },
 }
+
+/** Did the copy become a template after all, that a pool clones? A pool of any tenant. */
+export const isPoolTemplate = async (b: Pick<VdiTemplateBuild, "id" | "name" | "connectionId" | "vmid">, config: VmConfig): Promise<boolean> =>
+  Number(config.template) === 1 && isBuildCopy(config, b) && b.vmid !== null && (await prisma.vdiPool.count({ where: { connectionId: b.connectionId, templateVmid: b.vmid } })) > 0
 
 /** Through the queue of the pass. `refused` is for an answer of Proxmox, not for a lost lease nor for one that did not answer. */
 function write(pass: Pass, b: VdiTemplateBuild, what: string, run: () => Promise<void>, refused?: (e: unknown) => Promise<void>, done?: () => Promise<void>) {
@@ -437,7 +514,7 @@ async function finish(pass: Pass, b: VdiTemplateBuild) {
   await safeAudit(pass, auditOf(b, "done"))
 }
 
-/** The copy is stopped, then the build is in error. Proxmox did not answer, or the lease is lost: the next pass finds the same failure. */
+/** The copy is stopped, then the build is in error. Until it is off, the failure is only written down, and every pass tries again. */
 function fail(pass: Pass, b: VdiTemplateBuild, code: string, detail?: string) {
   schedule(pass, {
     node: b.node,
@@ -446,9 +523,11 @@ function fail(pass: Pass, b: VdiTemplateBuild, code: string, detail?: string) {
       if (copy?.status === "running") await pass.deps.stopDesktop(ownerOf(b), copy.vm)
     },
     done: async r => {
-      if (r.status === "rejected") {
-        if (r.reason instanceof LeaseLost || r.reason instanceof NotAsked) return
-        if (!(r.reason instanceof NotOurs)) console.error(`[vdi-reconciler] ${label(b)}, stop after ${code} failed:`, message(r.reason))
+      if (r.status === "rejected" && !(r.reason instanceof NotOurs)) {
+        if (r.reason instanceof LeaseLost) return
+        console.error(`[vdi-reconciler] ${label(b)}, stop after ${code} failed:`, message(r.reason))
+        await advance(b, { error: code, errorDetail: detail ?? null })
+        return
       }
       await recordFailure(pass, b, code, detail)
     },
@@ -464,16 +543,19 @@ async function recordFailure(pass: Pass, b: VdiTemplateBuild, code: string, deta
   await safeAudit(pass, { ...entry, status: "failure", errorMessage: code, details: { ...entry.details, step, ...(detail && { detail }) } })
 }
 
+/** What became of the copy, as far as Proxmox showed it. */
+type Fate = "destroyed" | "gone" | "not_ours" | "unreachable"
+
 /** Nothing of ours is left under the VMID, or nothing can be reached: the row goes. */
-async function forget(pass: Pass, b: VdiTemplateBuild, was: { reachable: boolean; foreign?: boolean; destroyed?: boolean }) {
+async function forget(pass: Pass, b: VdiTemplateBuild, vm: Fate) {
   const { count } = await prisma.vdiTemplateBuild.deleteMany({ where: { id: b.id, step: "deleting" } })
   if (count !== 1) return
-  if (!was.reachable) console.warn(`[vdi-reconciler] ${label(b)} forgotten: its connection was deleted, its copy may still be on the cluster`)
-  else if (was.foreign) console.warn(`[vdi-reconciler] ${label(b)} forgotten: the VM under this VMID is not its copy, and was left alone`)
-  if (was.reachable && !was.foreign && b.vmid !== null) await pass.deps.builds.copyGone(ownerOf(b), b.vmid).catch(() => undefined)
-  if (was.destroyed) pass.report.destroyed++
+  if (vm === "unreachable") console.warn(`[vdi-reconciler] ${label(b)} forgotten: its connection was deleted, its copy may still be on the cluster`)
+  else if (vm === "not_ours") console.warn(`[vdi-reconciler] ${label(b)} forgotten: the VM under this VMID is not its copy, and was left alone`)
+  else if (b.vmid !== null) await pass.deps.builds.copyGone(ownerOf(b), b.vmid).catch(() => undefined)
+  if (vm === "destroyed") pass.report.destroyed++
   await safeAudit(pass, {
     action: "vdi.template.build_delete", category: "vdi", resourceType: "vdi_template_build", resourceId: b.id, resourceName: b.name, tenantId: b.tenantId,
-    details: { connectionId: b.connectionId, vmid: b.vmid, vmGone: !was.destroyed },
+    details: { connectionId: b.connectionId, vmid: b.vmid, vm, vmGone: vm === "gone" },
   })
 }

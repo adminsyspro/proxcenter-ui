@@ -1,8 +1,9 @@
 /**
  * A small Proxmox for the template build tests (roadmap#285), behind `pveFetch`:
  * VMs, tasks and storages, with the refusals and the quirks the build meets
- * (a clone that stays locked and nameless while it runs, a digest that no longer
- * matches, a VM on that does not become a template). Every call is recorded.
+ * (a clone that has its whole config from its first disk on, but stays locked
+ * until its end, and for ever when its task is killed; a digest that no longer
+ * matches; a VM on that does not become a template). Every call is recorded.
  */
 import { PveApplicationError } from '@/lib/proxmox/client'
 
@@ -10,7 +11,12 @@ export type FakeVm = { vmid: number; node: string; type: 'qemu' | 'lxc'; pool?: 
 type FakeTask = { type: string; vmid: number; status: 'running' | 'stopped'; exitstatus?: string; starttime: number; end: (exitstatus: string) => void }
 export type FakeCall = { method: string; path: string; params: Record<string, string> }
 
+const GIB = 1024 ** 3
+
 const refuse = (status: number, text: string) => new PveApplicationError(`PVE ${status} /x: ${text}`, status)
+
+/** The end of a task that was killed: it cleaned nothing up. */
+export const KILLED = 'unexpected status'
 
 /** As Proxmox prints a card: the model and MAC first, then the options by name. */
 const printNet = (value: string) => {
@@ -22,16 +28,20 @@ export class FakePve {
   vms = new Map<number, FakeVm>()
   tasks = new Map<string, FakeTask>()
   storages = [
-    { storage: 'local-lvm', type: 'lvmthin', content: 'images,rootdir', active: 1, enabled: 1 },
-    { storage: 'thick', type: 'lvm', content: 'images', active: 1, enabled: 1 },
-    { storage: 'isos', type: 'dir', content: 'iso', active: 1, enabled: 1 },
-  ]
+    { storage: 'local-lvm', type: 'lvmthin', content: 'images,rootdir', active: 1, enabled: 1, avail: 500 * GIB, total: 1000 * GIB },
+    { storage: 'thick', type: 'lvm', content: 'images', active: 1, enabled: 1, avail: 500 * GIB, total: 1000 * GIB },
+    { storage: 'isos', type: 'dir', content: 'iso', active: 1, enabled: 1, avail: 500 * GIB, total: 1000 * GIB },
+  ] as Array<Record<string, any> & { storage: string }>
   calls: FakeCall[] = []
   /** Throw from here to make a call fail; `after` once Proxmox did what it was asked, its answer lost. */
   before: (call: FakeCall) => void = () => {}
   after: (call: FakeCall) => void | Promise<void> = () => {}
   /** Task types that do not end by themselves. */
   slow = new Set(['qmclone'])
+  /** A clone still at its first disk: only the lock and a temporary note are written. */
+  firstDisk = true
+  /** Freeing the disks of a stopped clone takes longer than the 5 s its task is given: it is killed, and what it wrote stays. */
+  killsClones = false
   now: () => Date = () => new Date()
   private serial = 0
   private revs = new Map<number, number>()
@@ -74,10 +84,13 @@ export class FakePve {
   }
 
   /** What an administrator does behind ProxCenter's back: a task, and no recorded call. */
-  byHand(type: 'qmstop' | 'qmstart', vmid: number) {
+  byHand(type: 'qmstop' | 'qmstart' | 'qmreset', vmid: number) {
     const vm = this.vms.get(vmid)!
-    this.start(type, vmid, vm.node, () => { vm.status = type === 'qmstart' ? 'running' : 'stopped' })
+    this.start(type, vmid, vm.node, () => { vm.status = type === 'qmstop' ? 'stopped' : 'running' })
   }
+
+  /** The node lost its power, or killed the VM for lack of memory: off, and no task says so. */
+  crash(vmid: number) { this.vms.get(vmid)!.status = 'stopped' }
 
   private rev(vmid: number) { return `digest-${vmid}-${this.revs.get(vmid) ?? 0}` }
 
@@ -95,12 +108,14 @@ export class FakePve {
     if (task) {
       const t = this.tasks.get(decodeURIComponent(task[2]))
       if (!t) throw refuse(400, 'no such task')
-      if (method === 'DELETE') { if (t.status === 'running') t.end('interrupted by signal'); return null }
+      if (method === 'DELETE') { if (t.status === 'running') t.end(this.killsClones ? KILLED : 'interrupted by signal'); return null }
       return { status: t.status, exitstatus: t.exitstatus, type: t.type }
     }
-    if (/^\/nodes\/[^/]+\/tasks$/.test(url)) {
-      return [...this.tasks].filter(([, t]) => t.type !== 'qmclone' && String(t.vmid) === q.get('vmid') && t.starttime >= Number(q.get('since') ?? 0))
-        .map(([upid, t]) => ({ upid, type: t.type, id: String(t.vmid), starttime: t.starttime, status: t.exitstatus }))
+    const list = /^\/nodes\/([^/]+)\/tasks$/.exec(url)
+    if (list) {
+      return [...this.tasks]
+        .filter(([upid, t]) => upid.startsWith(`UPID:${list[1]}:`) && String(t.vmid) === q.get('vmid') && t.starttime >= Number(q.get('since') ?? 0) && (q.get('source') !== 'active' || t.status === 'running'))
+        .map(([upid, t]) => ({ upid, type: t.type, id: String(t.vmid), starttime: t.starttime, ...(t.status === 'stopped' && { endtime: t.starttime, status: t.exitstatus }) }))
     }
     if (/^\/nodes\/[^/]+\/storage$/.test(url)) return this.storages
     const guest = /^\/nodes\/([^/]+)\/(qemu|lxc)\/(\d+)(\/.*)?$/.exec(url)
@@ -132,6 +147,10 @@ export class FakePve {
         return this.start('qmstart', vm.vmid, vm.node, () => { vm.status = 'running' })
       case 'POST /status/stop':
         return this.start('qmstop', vm.vmid, vm.node, () => { vm.status = 'stopped' })
+      case 'POST /status/shutdown':
+        locked()
+        if (vm.status !== 'running') throw refuse(500, `VM ${vm.vmid} not running`)
+        return this.start('qmshutdown', vm.vmid, vm.node, () => { vm.status = 'stopped' })
       case 'POST /template':
         locked()
         if (vm.status === 'running') throw refuse(500, "you can't convert a VM to template if VM is running")
@@ -152,16 +171,21 @@ export class FakePve {
   private clone(source: FakeVm, params: Record<string, string>) {
     const newid = Number(params.newid)
     if (this.vms.has(newid)) throw refuse(500, `unable to create VM ${newid}: config file already exists`)
-    // What Proxmox writes first, and what stays until the disks are copied.
-    const copy = this.add({ vmid: newid, node: source.node, pool: params.pool, config: { description: 'qmclone temporary file\n', lock: 'clone' } })
+    const { snapshots: _s, parent: _p, ...config } = structuredClone(source.config)
+    for (const [k, v] of Object.entries(config)) {
+      if (/^net\d+$/.test(k)) config[k] = printNet(String(v).replace(/=([0-9A-F]{2}:){5}[0-9A-F]{2}/, `=BC:24:11:00:00:0${k.slice(3)}`))
+      else if (/^(scsi|sata|efidisk|tpmstate)\d+$/.test(k)) config[k] = String(v).replace(/^[^:]+:vm-\d+-/, `${params.storage ?? 'local-lvm'}:vm-${newid}-`)
+    }
+    const whole = { ...config, name: params.name, ...(params.description && { description: `${params.description}\n` }) }
+    const copy = this.add({
+      vmid: newid, node: source.node, pool: params.pool,
+      // Written again after each disk, with the name and the notes, and still locked.
+      config: this.firstDisk ? { ...structuredClone(whole), lock: 'clone' } : { description: 'qmclone temporary file\n', lock: 'clone' },
+    })
     return this.start('qmclone', source.vmid, source.node, exit => {
+      if (exit === KILLED) return
       if (exit !== 'OK' && !exit.startsWith('WARNINGS')) { this.vms.delete(newid); return }
-      const { snapshots: _s, parent: _p, ...config } = structuredClone(source.config)
-      for (const [k, v] of Object.entries(config)) {
-        if (/^net\d+$/.test(k)) config[k] = printNet(String(v).replace(/=([0-9A-F]{2}:){5}[0-9A-F]{2}/, `=BC:24:11:00:00:0${k.slice(3)}`))
-        else if (/^(scsi|sata|efidisk|tpmstate)\d+$/.test(k)) config[k] = String(v).replace(/^[^:]+:vm-\d+-/, `${params.storage ?? 'local-lvm'}:vm-${newid}-`)
-      }
-      copy.config = { ...config, name: params.name, ...(params.description && { description: `${params.description}\n` }) }
+      copy.config = whole
     })
   }
 }

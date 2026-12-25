@@ -29,7 +29,7 @@ import {
 } from "./reconciler"
 import type { VmOwner } from "./templateBuild"
 import { templateBuildPve } from "./templateBuildPve"
-import { configureRdp, readIdentity, startSysprep, sysprepFailure, windowsState } from "./windowsGuest"
+import { configureRdp, readIdentity, startSysprep, sysprepState, windowsState } from "./windowsGuest"
 
 /** What Proxmox says of a start, or a stop, that has nothing left to do. */
 const ALREADY_RUNNING = /already running/i
@@ -194,7 +194,7 @@ async function startDesktop(pool: VmOwner, desktop: DesktopVm): Promise<void> {
   })
 }
 
-async function shutdownDesktop(pool: VdiPool, desktop: DesktopVm): Promise<void> {
+async function shutdownDesktop(pool: VmOwner, desktop: DesktopVm): Promise<void> {
   await onDesktop(pool, desktop, async (conn, base) => {
     try {
       await pveFetch(conn, `${base}/status/shutdown`, post({ timeout: "120", forceStop: "1" }))
@@ -268,7 +268,7 @@ export function defaultVdiDeps(holder: string): VdiReconcilerDeps {
     builds: {
       ...templateBuildPve,
       startSysprep: (owner, vm, adminPassword) => askGuest(owner, vm, (target, signal) => startSysprep(target, { adminPassword }, signal)),
-      sysprepFailure: (owner, vm) => askGuest(owner, vm, sysprepFailure),
+      sysprepState: (owner, vm) => askGuest(owner, vm, sysprepState),
     },
     audit: async entry => (await import("@/lib/audit")).audit(entry),
     now: () => new Date(),

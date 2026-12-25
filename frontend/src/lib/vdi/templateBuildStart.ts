@@ -12,8 +12,10 @@ import type { Prisma, VdiTemplateBuild } from "@prisma/client"
 import { z } from "zod"
 
 import { isConnectionNotFoundError, type getConnectionById } from "@/lib/connections/getConnection"
+import { parseSize } from "@/lib/changes/describe"
 import { prisma } from "@/lib/db/prisma"
 import { cloneGuestCore } from "@/lib/guests/cloneCore"
+import { evaluateTargetSpace, gib } from "@/lib/migration/warm/target-space"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
 import { DATA_DISK_KEY_RE, parseDriveString } from "@/lib/vdc/drives"
@@ -73,20 +75,56 @@ function checkSource(source: VmRow, config: VmConfig): Refusal | null {
   return agentEnabled(config.agent) ? null : refuse("source_no_agent", 400)
 }
 
-/** The storage the copy goes to, or those of the disks of the source, which it then keeps. */
+type StorageRow = { storage: string; type?: string; content?: string; avail?: number; total?: number }
+
+async function storagesOf(conn: Conn, node: string): Promise<Map<string, StorageRow>> {
+  const list = await pveFetch<StorageRow[]>(conn, `/nodes/${encodeURIComponent(node)}/storage`)
+  return new Map((Array.isArray(list) ? list : []).map(s => [s.storage, s]))
+}
+
+/** The full size of what is copied to each storage: the one that is asked for, or that of each disk, which its copy then keeps. */
+function sizesByStorage(input: BuildCreate, config: VmConfig): Map<string, number> {
+  const sizes = new Map<string, number>()
+  for (const [key, value] of Object.entries(config)) {
+    if (!DATA_DISK_KEY_RE.test(key) && !/^(efidisk|tpmstate)\d+$/.test(key)) continue
+    const parsed = parseDriveString(String(value))
+    if (!parsed.ok || parsed.drive.isCdrom || !parsed.drive.storage) continue
+    const size = parseSize(parsed.drive.opts.find(([k]) => k === "size")?.[1])
+    if (size === undefined) console.warn(`[vdi] template build from VM ${input.sourceVmid}: ${key} has no size, it is not counted in the space it needs`)
+    const storage = input.storage ?? parsed.drive.storage
+    sizes.set(storage, (sizes.get(storage) ?? 0) + (size ?? 0))
+  }
+  return sizes
+}
+
+/**
+ * Is there room for the whole disks, with the margin of the migrations? A thin
+ * copy takes less at first, but it is the free space that is there: a pool that
+ * fills up stops every VM on it. What is not known refuses nothing.
+ */
+function hasRoom(input: BuildCreate, config: VmConfig, storages: Map<string, StorageRow>): boolean {
+  return [...sizesByStorage(input, config)].every(([name, required]) => {
+    const row = storages.get(name)
+    if (typeof row?.avail !== "number" || !row.total) {
+      console.warn(`[vdi] template build from VM ${input.sourceVmid}: the free space of ${name} on ${input.sourceNode} is not known, it is not checked`)
+      return true
+    }
+    const space = evaluateTargetSpace(name, row, required)
+    if (!space.sufficient) console.warn(`[vdi] template build from VM ${input.sourceVmid} refused: ${gib(space.availableBytes)} GiB free on ${name}, ${gib(required)} GiB needed and a 10 % margin`)
+    return space.sufficient
+  })
+}
+
+/** The storage the copy goes to, or those of the disks of the source. */
 async function checkStorage(conn: Conn, user: VdiUser, input: BuildCreate, vdcId: string | null, config: VmConfig): Promise<Refusal | null> {
   if (input.storage && vdcId) {
     const infra = await getTenantInfrastructureScope(user.tenantId, { ignoreVdcContext: true })
     if (infra.kind !== "iaas" || !infra.vdcScope || !writableStoragesFor(infra.vdcScope, input.connectionId).has(input.storage)) return refuse("storage_not_allowed", 403)
   }
-  const list = await pveFetch<Array<{ storage: string; type?: string; content?: string }>>(conn, `/nodes/${encodeURIComponent(input.sourceNode)}/storage`)
-  const known = new Map((Array.isArray(list) ? list : []).map(s => [s.storage, s]))
-  if (input.storage && !known.get(input.storage)?.content?.split(",").includes("images")) return refuse("storage_not_allowed", 403)
-  const targets = input.storage ? [input.storage] : Object.entries(config).filter(([k]) => DATA_DISK_KEY_RE.test(k) || /^(efidisk|tpmstate)\d+$/.test(k)).flatMap(([, v]) => {
-    const drive = parseDriveString(String(v))
-    return drive.ok && !drive.drive.isCdrom && drive.drive.storage ? [drive.drive.storage] : []
-  })
-  return targets.some(t => NO_TEMPLATE.has(known.get(t)?.type ?? "")) ? refuse("storage_no_template", 400) : null
+  const storages = await storagesOf(conn, input.sourceNode)
+  if (input.storage && !storages.get(input.storage)?.content?.split(",").includes("images")) return refuse("storage_not_allowed", 403)
+  if ([...sizesByStorage(input, config).keys()].some(s => NO_TEMPLATE.has(storages.get(s)?.type ?? ""))) return refuse("storage_no_template", 400)
+  return hasRoom(input, config, storages) ? null : refuse("not_enough_space", 409)
 }
 
 /** Names already in use, among what the tenant may see: another tenant's are not told. */
@@ -173,6 +211,9 @@ async function copySource(conn: Conn, user: VdiUser, owner: VmOwner, input: Buil
 
     let upid = ""
     try {
+      // The checks take a while, and others fill the storage meanwhile.
+      const storages = await storagesOf(conn, input.sourceNode).catch(() => new Map<string, StorageRow>())
+      if (!hasRoom(input, source, storages)) return await forget(refuse("not_enough_space", 409))
       // Started since the checks: Proxmox would copy its disks while it writes to them.
       if ((await vmStatus(conn, input.sourceNode, input.sourceVmid)) !== "stopped") return await forget(refuse("source_running", 409))
       const core = await cloneGuestCore({

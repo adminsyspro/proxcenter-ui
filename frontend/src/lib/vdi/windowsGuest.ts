@@ -198,9 +198,3 @@ export async function sysprepState(target: AgentTarget, signal: AbortSignal): Pr
   if (state !== "failed" || typeof log !== "string") return { status: "pending", detail: "unreadable_answer" }
   return { status: "failed", detail: log.slice(-LOG_CHARS) || "Sysprep stopped without an error in its log" }
 }
-
-/** The `detail` of a sysprep that failed, or null. */
-export async function sysprepFailure(target: AgentTarget, signal: AbortSignal): Promise<string | null> {
-  const s = await sysprepState(target, signal)
-  return s.status === "failed" ? s.detail : null
-}

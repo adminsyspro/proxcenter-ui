@@ -14,16 +14,16 @@ const m = vi.hoisted(() => ({
   pve: null as any,
   windowsState: vi.fn<(...a: any[]) => Promise<any>>(),
   startSysprep: vi.fn<(...a: any[]) => Promise<any>>(),
-  sysprepFailure: vi.fn<(...a: any[]) => Promise<any>>(),
+  sysprepState: vi.fn<(...a: any[]) => Promise<any>>(),
   refreshCachedGuests: vi.fn(async () => {}),
 }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
 vi.mock('@/lib/proxmox/client', async (io) => ({ ...(await io<typeof import('@/lib/proxmox/client')>()), pveFetch: (...a: [unknown, string, any]) => m.pve.fetch(...a) }))
 vi.mock('@/lib/connections/getConnection', async (io) => ({ ...(await io<typeof import('@/lib/connections/getConnection')>()), getConnectionById: async (id: string) => ({ id }) }))
 vi.mock('@/lib/cache/guestSetRefresh', () => ({ refreshCachedGuests: m.refreshCachedGuests }))
-vi.mock('./windowsGuest', async (io) => ({ ...(await io<typeof import('./windowsGuest')>()), windowsState: m.windowsState, startSysprep: m.startSysprep, sysprepFailure: m.sysprepFailure }))
+vi.mock('./windowsGuest', async (io) => ({ ...(await io<typeof import('./windowsGuest')>()), windowsState: m.windowsState, startSysprep: m.startSysprep, sysprepState: m.sysprepState }))
 
-const { FakePve } = await import('./__tests__/fakePve')
+const { FakePve, KILLED } = await import('./__tests__/fakePve')
 const { runVdiPass, newReconcilerMemory } = await import('./reconciler')
 const { defaultVdiDeps } = await import('./reconcilerRuntime')
 const { startBuild } = await import('./templateBuildStart')
@@ -57,6 +57,10 @@ const restarted = () => { deps = { ...deps, memory: newReconcilerMemory() }; res
 const row = (id: string) => prismaTest.vdiTemplateBuild.findUnique({ where: { id } })
 const copy = () => pve.vms.get(COPY)!
 const cloneEnds = (exit = 'OK') => pve.task('qmclone').end(exit)
+const sealed = () => m.sysprepState.mockResolvedValue({ status: 'sealed' })
+/** The writes of this kind the copy got: `/status/start`, `/template`... */
+const sent = (path: string) => pve.writes(COPY).filter(c => c.path.endsWith(path)).length
+const refuses = (path: string) => { pve.before = c => { if (c.method !== 'GET' && c.path.endsWith(path)) throw Object.assign(new Error('PVE 500: no'), { statusCode: 500 }) } }
 const audits = () => vi.mocked(deps.audit).mock.calls.map(c => c[0])
 const failures = () => audits().filter(a => a.status === 'failure')
 
@@ -66,7 +70,7 @@ async function begun(input: Record<string, unknown> = {}) {
   return r.build.id
 }
 /** A build taken to `step` by the passes themselves. */
-async function at(step: 'copy' | 'boot' | 'sysprep' | 'wait_off' | 'convert', input: Record<string, unknown> = {}) {
+async function at(step: 'copy' | 'boot' | 'sysprep' | 'wait_off' | 'stop' | 'convert', input: Record<string, unknown> = {}) {
   const id = await begun(input)
   if (step === 'copy') return id
   cloneEnds()
@@ -77,7 +81,10 @@ async function at(step: 'copy' | 'boot' | 'sysprep' | 'wait_off' | 'convert', in
   if (step === 'sysprep') return id
   await pass()
   if (step === 'wait_off') return id
-  copy().status = 'stopped'
+  sealed()
+  await pass()
+  if (step === 'stop') return id
+  await pass()
   await pass()
   return id
 }
@@ -108,7 +115,7 @@ beforeEach(async () => {
   before = JSON.stringify(source)
   m.windowsState.mockReset().mockResolvedValue({ status: 'ready', edition: 'Professional', build: 26100, domainJoined: false, bitlocker: false })
   m.startSysprep.mockReset().mockResolvedValue({ ok: true })
-  m.sysprepFailure.mockReset().mockResolvedValue(null)
+  m.sysprepState.mockReset().mockResolvedValue({ status: 'pending' })
   m.refreshCachedGuests.mockClear()
   resetGuestProvisioning()
   deps = {
@@ -125,7 +132,7 @@ afterEach(() => {
   expect(JSON.stringify(source)).toBe(before)
   for (const c of pve.writes(SOURCE)) expect(`${c.method} ${c.path}`).toBe(`POST /nodes/pve1/qemu/${SOURCE}/clone`)
   // Nothing of Windows was ever asked of it either.
-  for (const f of [m.windowsState, m.startSysprep, m.sysprepFailure]) for (const [target] of f.mock.calls) expect(target.vmid).not.toBe(SOURCE)
+  for (const f of [m.windowsState, m.startSysprep, m.sysprepState]) for (const [target] of f.mock.calls) expect(target.vmid).not.toBe(SOURCE)
 })
 
 // The other files count the connections, and the passes of the reconciler find the builds.
@@ -173,7 +180,14 @@ describe('a template built from a VM', () => {
     await pass()
     expect(await row(id)).toMatchObject({ step: 'wait_off' })
 
-    copy().status = 'stopped'
+    sealed()
+    await pass()
+    // Written down before anything is done about it.
+    expect(await row(id)).toMatchObject({ step: 'stop', stepAt: clock })
+    expect(copy().status).toBe('running')
+    await pass()
+    expect(sent('/status/shutdown')).toBe(1)
+    expect(await row(id)).toMatchObject({ step: 'stop' })
     await pass()
     expect(await row(id)).toMatchObject({ step: 'convert' })
     await pass()
@@ -209,7 +223,6 @@ describe('a template built from a VM', () => {
     const id = await at('copy')
     cloneEnds()
     await pass()
-    const starts = () => pve.writes(COPY).filter(c => c.path.endsWith('/status/start')).length
     let looks = 0
     pve.before = ({ path }) => {
       // Between the look of the step and the one right before the start.
@@ -217,7 +230,7 @@ describe('a template built from a VM', () => {
     }
     await pass()
     expect(await row(id)).toMatchObject({ step: 'boot' })
-    expect(starts()).toBe(0)
+    expect(sent('/status/start')).toBe(0)
     await pass()
     expect(copy()).toMatchObject({ status: 'stopped', config: { net0: expect.stringContaining('link_down=1') } })
     await pass()
@@ -264,12 +277,8 @@ describe('ProxCenter restarted', () => {
   it('at every pass, still knows what the cards were, and ends the build', async () => {
     const id = await at('copy')
     cloneEnds()
-    for (let i = 0; i < 6; i++) {
-      restarted()
-      if ((await row(id))?.step === 'wait_off') copy().status = 'stopped'
-      await pass()
-    }
-    for (let i = 0; i < 3; i++) { restarted(); await pass() }
+    sealed()
+    for (let i = 0; i < 9; i++) { restarted(); await pass() }
     expect(await row(id)).toMatchObject({ step: 'done' })
     expect(copy().config.net0).not.toContain('link_down')
     expect(copy().config.net1).toContain('link_down=1')
@@ -311,7 +320,7 @@ describe('ProxCenter restarted', () => {
     await prismaTest.vdiTemplateBuild.update({ where: { id }, data: { upid: null } })
     await pass()
     expect(await row(id)).toMatchObject({ step: 'done' })
-    expect(pve.writes(COPY).filter(c => c.path.endsWith('/template'))).toHaveLength(1)
+    expect(sent('/template')).toBe(1)
   })
 })
 
@@ -331,6 +340,38 @@ describe('the copy', () => {
     pve.tasks.clear()
     await pass(3 * 24 * 60 * MIN); await pass()
     expect(await row(id)).toMatchObject({ step: 'boot' })
+  })
+
+  it('still locked by a clone that runs, whose task nobody recorded: waited for, name and mark or not', async () => {
+    for (const firstDisk of [true, false]) {
+      await truncate(['vdi_template_builds'])
+      pve.vms.delete(COPY)
+      pve.firstDisk = firstDisk
+      pve.after = ({ path }) => { if (path.endsWith('/clone')) throw new Error('fetch failed') }
+      const id = await begun()
+      pve.after = () => {}
+      for (let i = 0; i < 5; i++) await pass(60 * MIN)
+      expect(await row(id)).toMatchObject({ step: 'copy', upid: null, error: null })
+      cloneEnds()
+      await pass()
+      expect(copy().config.net0).toContain('link_down=1')
+    }
+  })
+
+  it.each([[true, true], [true, false], [false, true], [false, false]])('left locked by a clone that was killed (recorded: %s, first disk copied: %s): the build ends and says so', async (recorded, firstDisk) => {
+    pve.firstDisk = firstDisk
+    if (!recorded) pve.after = ({ path }) => { if (path.endsWith('/clone')) throw new Error('fetch failed') }
+    const id = await begun()
+    pve.after = () => {}
+    cloneEnds(KILLED)
+    // Proxmox forgot the task as well: nothing but the lock is left.
+    pve.tasks.clear()
+    const writes = pve.writes().length
+    await pass(6 * MIN)
+    expect(await row(id)).toMatchObject({ step: 'copy' })
+    await pass(); await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_locked_copy' })
+    expect(pve.writes()).toHaveLength(writes)
   })
 
   it('that ends with warnings is a copy', async () => {
@@ -357,10 +398,34 @@ describe('one build at a time on a connection', () => {
     expect(await row(id)).toMatchObject({ step: 'copy', error: null })
     expect(pve.vms.get(vmid)!.status).toBe('stopped')
     expect(pve.vms.get(vmid)!.config.net0).toContain('link_down=1')
-    copy().status = 'stopped'
-    for (let i = 0; i < 5; i++) await pass()
+    sealed()
+    for (let i = 0; i < 7; i++) await pass()
     expect(await row(first)).toMatchObject({ step: 'done' })
     expect(await row(id)).toMatchObject({ step: 'sysprep' })
+  })
+
+  it('a copy that cannot be stopped is tried again until it is off, and keeps its turn', async () => {
+    const first = await at('wait_off')
+    const { id } = await second()
+    m.sysprepState.mockResolvedValue({ status: 'failed', detail: 'why' })
+    refuses('/status/stop')
+    await pass()
+    // What it failed on is known at once, and does not depend on what Windows says next.
+    expect(await row(first)).toMatchObject({ step: 'wait_off', error: 'build_sysprep_failed', errorDetail: 'why' })
+    sealed()
+    restarted()
+    for (let i = 0; i < 4; i++) await pass()
+    expect(await row(first)).toMatchObject({ step: 'wait_off', error: 'build_sysprep_failed' })
+    expect(copy().status).toBe('running')
+    expect(await row(id)).toMatchObject({ step: 'copy' })
+    expect(failures()).toEqual([])
+    pve.before = () => {}
+    await pass()
+    expect(copy().status).toBe('stopped')
+    expect(await row(first)).toMatchObject({ step: 'error', error: 'build_sysprep_failed', errorDetail: 'why' })
+    expect(failures()).toEqual([expect.objectContaining({ errorMessage: 'build_sysprep_failed', details: expect.objectContaining({ step: 'wait_off', detail: 'why' }) })])
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'boot' })
   })
 
   it('not on another connection', async () => {
@@ -442,34 +507,29 @@ describe('sysprep', () => {
     m.startSysprep.mockResolvedValueOnce({ ok: false, detail: 'agent_silent' })
     await pass()
     expect(await row(id)).toMatchObject({ step: 'sysprep', error: null })
-    expect(m.sysprepFailure).not.toHaveBeenCalled()
+    expect(m.sysprepState).not.toHaveBeenCalled()
     await pass()
-    expect(m.sysprepFailure).toHaveBeenCalledTimes(1)
+    expect(m.sysprepState).toHaveBeenCalledTimes(1)
     expect(m.startSysprep).toHaveBeenCalledTimes(2)
     expect(await row(id)).toMatchObject({ step: 'wait_off' })
   })
 
-  it('whose answer was lost, and that failed: the log says so, it is not started again', async () => {
+  it('whose answer was lost, and that failed: its reason is kept, it is not started again', async () => {
     const id = await at('sysprep')
     m.startSysprep.mockResolvedValueOnce({ ok: false, detail: 'agent_silent' })
     await pass()
-    m.sysprepFailure.mockResolvedValue('SYSPRP Package Contoso.App was installed for a user')
+    m.sysprepState.mockResolvedValue({ status: 'failed', detail: 'SYSPRP Package Contoso.App was installed for a user' })
     await pass()
     expect(m.startSysprep).toHaveBeenCalledTimes(1)
     expect(await row(id)).toMatchObject({ step: 'error', error: 'build_sysprep_failed', errorDetail: 'SYSPRP Package Contoso.App was installed for a user' })
   })
 
-  it('whose answer was lost, and that turned Windows off: goes on', async () => {
+  it('a Windows sealed before this build asked for anything is no proof', async () => {
     const id = await at('sysprep')
-    m.startSysprep.mockResolvedValueOnce({ ok: false, detail: 'agent_silent' })
-    await pass()
-    copy().status = 'stopped'
-    await pass()
-    expect(await row(id)).toMatchObject({ step: 'wait_off' })
-    await pass()
-    expect(await row(id)).toMatchObject({ step: 'convert' })
-    expect(m.startSysprep).toHaveBeenCalledTimes(1)
-    expect(pve.writes(COPY).filter(c => c.path.endsWith('/status/start'))).toHaveLength(1)
+    sealed()
+    m.startSysprep.mockResolvedValue({ ok: false, detail: 'agent_silent' })
+    for (let i = 0; i < 4; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'sysprep' })
   })
 
   it('is never a failure while the agent is silent, for 30 min', async () => {
@@ -478,7 +538,7 @@ describe('sysprep', () => {
     for (let i = 0; i < 59; i++) await pass()
     expect(await row(id)).toMatchObject({ step: 'sysprep' })
     await pass(); await pass()
-    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_sysprep_failed', errorDetail: null })
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_sysprep_timeout', errorDetail: null })
   })
 
   it('that Windows refuses to start fails with the reason', async () => {
@@ -489,19 +549,41 @@ describe('sysprep', () => {
     expect(copy().status).toBe('stopped')
   })
 
-  it('never asked for, on a copy someone stopped: not a template', async () => {
+})
+
+describe('a copy found off before Windows said it is sealed', () => {
+  const off = {
+    'its node crashed': () => pve.crash(COPY),
+    'its node crashed while ProxCenter was started again': () => { restarted(); pve.crash(COPY) },
+    'someone stopped it': () => { tick(MIN); pve.byHand('qmstop', COPY) },
+  }
+
+  it.each((['sysprep', 'wait_off'] as const).flatMap(step => Object.keys(off).map(how => [how, step] as const)))('%s, in %s: never a template, never started again', async (how, step) => {
+    const id = await at(step)
+    // Too late: only a Windows that runs can say so.
+    sealed()
+    off[how as keyof typeof off]()
+    for (let i = 0; i < 8; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_stopped', vmid: COPY })
+    expect([sent('/status/start'), sent('/template')]).toEqual([1, 0])
+    expect(copy().config).not.toHaveProperty('template')
+  })
+
+  it('after an answer to its start that was lost: the same', async () => {
     const id = await at('sysprep')
-    copy().status = 'stopped'
+    m.startSysprep.mockResolvedValueOnce({ ok: false, detail: 'agent_silent' })
     await pass()
-    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_interrupted' })
-    expect(m.startSysprep).not.toHaveBeenCalled()
+    pve.crash(COPY)
+    for (let i = 0; i < 4; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_stopped' })
+    expect(sent('/template')).toBe(0)
   })
 })
 
 describe('wait_off', () => {
   it('fails at once when the log already holds an error', async () => {
     const id = await at('wait_off')
-    m.sysprepFailure.mockResolvedValue('Error SYSPRP Failed to remove apps')
+    m.sysprepState.mockResolvedValue({ status: 'failed', detail: 'Error SYSPRP Failed to remove apps' })
     await pass()
     expect(await row(id)).toMatchObject({ step: 'error', error: 'build_sysprep_failed', errorDetail: 'Error SYSPRP Failed to remove apps' })
     expect(copy().status).toBe('stopped')
@@ -510,7 +592,7 @@ describe('wait_off', () => {
 
   it('names a Windows that was sealed too many times', async () => {
     const id = await at('wait_off')
-    m.sysprepFailure.mockResolvedValue('SYSPRP RunExternalDlls: SLReArmWindows failed, hr = 0xC004D307[gle=0x0]')
+    m.sysprepState.mockResolvedValue({ status: 'failed', detail: 'SYSPRP RunExternalDlls: SLReArmWindows failed, hr = 0xC004D307[gle=0x0]' })
     await pass()
     expect(await row(id)).toMatchObject({ error: 'build_sysprep_limit' })
   })
@@ -522,24 +604,91 @@ describe('wait_off', () => {
     await pass()
     expect(await row(id)).toMatchObject({ step: 'wait_off' })
     await pass()
-    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_sysprep_failed', errorDetail: null })
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_sysprep_timeout', errorDetail: null })
   })
 
   it('at 30 min, keeps the reason it gets by asking once more', async () => {
     const id = await at('wait_off')
     for (let i = 0; i < 60; i++) await pass()
-    m.sysprepFailure.mockResolvedValue('late reason')
+    m.sysprepState.mockResolvedValue({ status: 'failed', detail: 'late reason' })
     await pass()
     expect(await row(id)).toMatchObject({ step: 'error', error: 'build_sysprep_failed', errorDetail: 'late reason' })
   })
 
-  it('a copy that someone stopped before Sysprep had ended is never a template', async () => {
+  it('at 30 min, still at work: fails with what it said last', async () => {
     const id = await at('wait_off')
-    tick(MIN)
-    pve.byHand('qmstop', COPY)
+    m.sysprepState.mockResolvedValue({ status: 'pending', detail: 'agent_refused' })
+    for (let i = 0; i < 61; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_sysprep_timeout', errorDetail: 'agent_refused' })
+  })
+
+  it('sealed while ProxCenter was away for hours: goes on', async () => {
+    const id = await at('wait_off')
+    sealed()
+    restarted()
+    await pass(5 * 60 * MIN)
+    expect(await row(id)).toMatchObject({ step: 'stop' })
+  })
+})
+
+describe('stop', () => {
+  it('is asked for once, and waited for as long as Proxmox may take', async () => {
+    const id = await at('stop')
+    pve.slow.add('qmshutdown')
+    for (let i = 0; i < 4; i++) await pass()
+    expect(sent('/status/shutdown')).toBe(1)
+    pve.task('qmshutdown').end('OK')
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'convert' })
+  })
+
+  it('a copy that crashed once it was known to be sealed is a template all the same', async () => {
+    const id = await at('stop')
+    pve.crash(COPY)
+    for (let i = 0; i < 3; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'done' })
+  })
+
+  it('refused by Proxmox for 10 min: the build fails, and the copy is stopped', async () => {
+    const id = await at('stop')
+    refuses('/status/shutdown')
+    for (let i = 0; i < 19; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'stop', error: null })
+    expect(sent('/status/shutdown')).toBeGreaterThan(1)
+    await pass(); await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_stop_failed' })
+    expect(copy().status).toBe('stopped')
+    expect(sent('/template')).toBe(0)
+  })
+
+  it('a Windows that restarted by itself is not shut down as a sealed one: it is asked again', async () => {
+    const id = await at('stop')
+    m.sysprepState.mockResolvedValue({ status: 'pending' })
+    for (let i = 0; i < 5; i++) await pass()
+    expect(sent('/status/shutdown')).toBe(0)
+    m.sysprepState.mockResolvedValue({ status: 'failed', detail: 'x' })
     await pass()
     expect(await row(id)).toMatchObject({ step: 'error', error: 'build_interrupted' })
-    expect(copy().config).not.toHaveProperty('template')
+    expect(sent('/template')).toBe(0)
+  })
+
+  it.each([['qmreset'], ['qmstart']] as const)('a copy that ran again since (%s), and is off: never a template', async how => {
+    const id = await at('stop')
+    if (how === 'qmstart') pve.crash(COPY)
+    pve.byHand(how, COPY)
+    pve.crash(COPY)
+    for (let i = 0; i < 4; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_interrupted' })
+    expect(sent('/template')).toBe(0)
+  })
+
+  it('a copy that ran again, then was moved to another node: its first node tells', async () => {
+    const id = await at('stop')
+    pve.byHand('qmreset', COPY)
+    pve.crash(COPY)
+    copy().node = 'pve2'
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_interrupted' })
   })
 })
 
@@ -551,6 +700,15 @@ describe('convert', () => {
     expect(await row(id)).toMatchObject({ step: 'error', error: 'build_interrupted' })
     expect(copy().status).toBe('stopped')
     expect(copy().config).not.toHaveProperty('template')
+  })
+
+  it('nor is one that was started and stopped again', async () => {
+    const id = await at('convert')
+    pve.byHand('qmstart', COPY)
+    pve.byHand('qmstop', COPY)
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_interrupted' })
+    expect(sent('/template')).toBe(0)
   })
 
   it('a conversion whose task failed ends the build', async () => {
@@ -583,20 +741,20 @@ describe('convert', () => {
 describe('the VM under the VMID', () => {
   const other = () => pve.add({ vmid: COPY, status: 'running', config: { name: 'payroll', net0: NETS.net0 } })
 
-  it.each([['copy'], ['boot'], ['sysprep'], ['wait_off'], ['convert']] as const)('now another one, in %s: is never touched, and the build fails', async step => {
+  it.each([['copy'], ['boot'], ['sysprep'], ['wait_off'], ['stop'], ['convert']] as const)('now another one, in %s: is never touched, and the build fails', async step => {
     const id = await at(step)
     if (step === 'copy') cloneEnds()
     other()
     const writes = pve.writes().length
-    const asked = m.windowsState.mock.calls.length + m.startSysprep.mock.calls.length
+    const asked = [m.windowsState, m.startSysprep, m.sysprepState].flatMap(f => f.mock.calls).length
     for (let i = 0; i < 70; i++) await pass()
     expect(pve.writes()).toHaveLength(writes)
-    expect(m.windowsState.mock.calls.length + m.startSysprep.mock.calls.length).toBe(asked)
+    expect([m.windowsState, m.startSysprep, m.sysprepState].flatMap(f => f.mock.calls).length).toBe(asked)
     expect(await row(id)).toMatchObject({ step: 'error', error: step === 'copy' ? 'build_copy_failed' : 'build_copy_missing' })
     expect(copy()).toMatchObject({ status: 'running', config: { name: 'payroll' } })
   })
 
-  it.each([['boot'], ['wait_off'], ['convert']] as const)('with our name but without our mark, in %s, is not ours', async step => {
+  it.each([['boot'], ['wait_off'], ['stop'], ['convert']] as const)('with our name but without our mark, in %s, is not ours', async step => {
     await at(step)
     pve.add({ vmid: COPY, status: 'running', config: { name: 'win-tpl', net0: NETS.net0 } })
     const writes = pve.writes().length
@@ -622,9 +780,9 @@ describe('the VM under the VMID', () => {
     for (let i = 0; i < 110; i++) await pass(MIN)
     expect(await row(id)).toMatchObject({ step: 'wait_off' })
     pve.before = () => {}
-    copy().status = 'stopped'
+    sealed()
     await pass()
-    expect(await row(id)).toMatchObject({ step: 'convert' })
+    expect(await row(id)).toMatchObject({ step: 'stop' })
     expect(pve.writes()).toHaveLength(writes)
   })
 
@@ -648,7 +806,7 @@ describe('the VM under the VMID', () => {
 describe('a build that is deleted', () => {
   const remove = (id: string) => prismaTest.vdiTemplateBuild.updateMany({ where: { id }, data: { step: 'deleting' } })
 
-  it.each([['boot'], ['sysprep'], ['wait_off'], ['convert']] as const)('in %s: its copy is stopped, destroyed, and the row goes', async step => {
+  it.each([['boot'], ['sysprep'], ['wait_off'], ['stop'], ['convert']] as const)('in %s: its copy is stopped, destroyed, and the row goes', async step => {
     const id = await at(step)
     await remove(id)
     await pass()
@@ -656,7 +814,7 @@ describe('a build that is deleted', () => {
     const [stop, destroy] = pve.writes(COPY).slice(-2)
     expect([stop.path, destroy.method]).toEqual([`/nodes/pve1/qemu/${COPY}/status/stop`, 'DELETE'])
     expect(await row(id)).toBeNull()
-    expect(audits().at(-1)).toMatchObject({ action: 'vdi.template.build_delete', resourceId: id, details: { vmGone: false, vmid: COPY } })
+    expect(audits().at(-1)).toMatchObject({ action: 'vdi.template.build_delete', resourceId: id, details: { vm: 'destroyed', vmGone: false, vmid: COPY } })
   })
 
   it('during the copy: the task is stopped, and no VM is left', async () => {
@@ -667,6 +825,54 @@ describe('a build that is deleted', () => {
     await pass()
     expect(pve.vms.has(COPY)).toBe(false)
     expect(await row(id)).toBeNull()
+    expect(audits().at(-1)).toMatchObject({ action: 'vdi.template.build_delete', details: { vm: 'gone', vmGone: true } })
+  })
+
+  it.each([[true], [false]])('during the copy, whose task had to be killed (first disk copied: %s): the locked VM it left is never forgotten', async firstDisk => {
+    pve.firstDisk = firstDisk
+    pve.killsClones = true
+    const id = await at('copy')
+    await remove(id)
+    for (let i = 0; i < 5; i++) await pass(10 * MIN)
+    expect(copy().config.lock).toBe('clone')
+    expect(await row(id)).toMatchObject({ step: 'deleting', error: 'build_locked_copy', vmid: COPY })
+    expect(pve.writes(COPY)).toEqual([])
+    // The administrator unlocks it, and removes it unless it is known to be ours.
+    delete copy().config.lock
+    if (!firstDisk) pve.vms.delete(COPY)
+    await pass()
+    expect(pve.vms.has(COPY)).toBe(false)
+    expect(await row(id)).toBeNull()
+  })
+
+  it('during a copy nobody recorded that was killed: says so once no clone of the source runs', async () => {
+    pve.after = ({ path }) => { if (path.endsWith('/clone')) throw new Error('fetch failed') }
+    const id = await begun()
+    pve.after = () => {}
+    await remove(id)
+    for (let i = 0; i < 5; i++) await pass(10 * MIN)
+    expect(await row(id)).toMatchObject({ step: 'deleting', error: null })
+    cloneEnds(KILLED)
+    for (let i = 0; i < 3; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'deleting', error: 'build_locked_copy' })
+  })
+
+  it('whose copy became the template of a pool: is refused, and has to be asked for again', async () => {
+    const id = await at('wait_off')
+    copy().status = 'stopped'
+    copy().config.template = 1
+    const pool = await prismaTest.vdiPool.create({ data: { id: 'p1', connectionId: 'c1', name: 'p1', templateVmid: COPY, templateNode: 'pve1', namePattern: 'x-{n}', minSize: 0, maxSize: 1, spareCount: 0, enabled: false } })
+    await remove(id)
+    const writes = pve.writes().length
+    await pass(); await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'template_in_use' })
+    expect(pve.writes()).toHaveLength(writes)
+    await prismaTest.vdiPool.delete({ where: { id: pool.id } })
+    await pass()
+    expect(pve.vms.has(COPY)).toBe(true)
+    await remove(id)
+    await pass()
+    expect(pve.vms.has(COPY)).toBe(false)
   })
 
   it('as the copy ended: the finished copy is destroyed, protected or not', async () => {
@@ -709,6 +915,7 @@ describe('a build that is deleted', () => {
     expect(pve.writes()).toHaveLength(writes)
     expect(copy().status).toBe('running')
     expect(await row(id)).toBeNull()
+    expect(audits().at(-1)).toMatchObject({ details: { vm: 'not_ours', vmGone: false } })
   })
 
   it('while Proxmox does not answer: waits, and says when it refuses', async () => {
@@ -763,6 +970,7 @@ describe('what the build hangs on is gone', () => {
     await prismaTest.vdiTemplateBuild.update({ where: { id }, data: { step: 'deleting' } })
     await pass()
     expect(await row(id)).toBeNull()
+    expect(audits().at(-1)).toMatchObject({ action: 'vdi.template.build_delete', details: { vm: 'unreachable', vmGone: false } })
     expect(pve.calls).toHaveLength(calls)
   })
 
@@ -860,6 +1068,52 @@ describe('startBuild', () => {
     await nothingDone()
   })
 
+  describe('free space', () => {
+    const GIB = 1024 ** 3
+    const local = () => pve.storages.find(s => s.storage === 'local-lvm')!
+
+    // 60 GiB and twice 4 MiB, and a tenth more.
+    it.each([[66, 'not_enough_space'], [67, null]])('%i GiB free for a source of 60: %s', async (gib, code) => {
+      local().avail = gib * GIB
+      if (code === null) return void await begun()
+      expect(await refusal()).toMatchObject({ code, status: 409 })
+      await nothingDone()
+    })
+
+    it('counts every disk, on the storage each one is copied to', async () => {
+      pve.storages.push({ ...local(), storage: 'second' })
+      withSource(() => { source.config.scsi1 = 'second:vm-100-disk-3,size=2T' })
+      expect((await refusal()).code).toBe('not_enough_space')
+      pve.storages.at(-1)!.avail = 3 * 1024 * GIB
+      await begun()
+      // All of them on the one that is asked for.
+      expect((await refusal({ name: 'b', storage: 'local-lvm' })).code).toBe('not_enough_space')
+    })
+
+    it('is looked at again right before the clone', async () => {
+      let asked = 0
+      pve.before = ({ path }) => { if (path === '/nodes/pve1/storage' && ++asked === 2) local().avail = GIB }
+      expect((await refusal()).code).toBe('not_enough_space')
+      expect(asked).toBe(2)
+      await nothingDone()
+    })
+
+    it.each([
+      ['no figure', () => { delete local().avail }],
+      ['a storage that does not answer', () => { Object.assign(local(), { active: 0, avail: 0, total: 0 }) }],
+    ])('unknown (%s) is no refusal, but is logged', async (_what, change) => {
+      change()
+      await begun()
+      expect(JSON.stringify(vi.mocked(console.error).mock.calls) + JSON.stringify(vi.mocked(console.warn).mock.calls)).toContain('local-lvm')
+    })
+
+    it('a disk without a size is no refusal, but is logged', async () => {
+      withSource(() => { source.config.scsi1 = 'local-lvm:vm-100-disk-3' })
+      await begun()
+      expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).toContain('scsi1')
+    })
+  })
+
   it('refuses a source started since, right before the clone', async () => {
     let asked = 0
     pve.before = ({ path }) => { if (path === `/nodes/pve1/qemu/${SOURCE}/status/current` && ++asked === 2) source.status = 'running' }
@@ -906,6 +1160,7 @@ describe('startBuild', () => {
   })
 
   it('the copy is ours by its name and its mark', async () => {
+    pve.firstDisk = false
     const id = await begun()
     expect(isBuildCopy(copy().config, { id, name: 'win-tpl' })).toBe(false)
     cloneEnds()

@@ -102,7 +102,7 @@ export interface VdiReconcilerDeps {
   /** Power the VM on, resolved once the PVE task ended (one already running is fine); never waits for the guest. */
   startDesktop: (owner: VmOwner, desktop: DesktopVm) => Promise<void>
   /** Ask for a clean shutdown, forced after 120 s, without waiting for it. */
-  shutdownDesktop: (pool: VdiPool, desktop: DesktopVm) => Promise<void>
+  shutdownDesktop: (owner: VmOwner, desktop: DesktopVm) => Promise<void>
   /** Force the VM off (one already off is fine). */
   stopDesktop: (owner: VmOwner, desktop: DesktopVm) => Promise<void>
   /** Is the VM off, asked to Proxmox itself; throws when it does not say. */

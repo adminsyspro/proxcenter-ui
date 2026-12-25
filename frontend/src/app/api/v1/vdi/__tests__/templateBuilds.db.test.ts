@@ -134,7 +134,7 @@ describe('GET and DELETE', () => {
     expect((await prismaTest.vdiTemplateBuild.findUnique({ where: { id: 'theirs' } }))?.step).toBe('boot')
   })
 
-  it.each([['copy'], ['boot'], ['wait_off'], ['convert'], ['error']])('DELETE in %s hands the copy to the reconciler', async step => {
+  it.each([['copy'], ['boot'], ['wait_off'], ['stop'], ['convert'], ['error']])('DELETE in %s hands the copy to the reconciler', async step => {
     await row('b1', { step })
     const res = await del('b1')
     expect([res.status, await res.json()]).toEqual([202, { data: { id: 'b1', deleting: true } }])
@@ -144,6 +144,37 @@ describe('GET and DELETE', () => {
     expect((await del('b1')).status).toBe(202)
     expect(auditMock).toHaveBeenCalledTimes(1)
     expect(m.pve.calls).toEqual([])
+  })
+
+  describe('DELETE of a failed build whose VMID a pool clones', () => {
+    const pool = () => prismaTest.vdiPool.create({ data: { id: 'pt', connectionId: 'c1', name: 'pt', templateVmid: 501, templateNode: 'pve1', namePattern: 'x-{n}', minSize: 0, maxSize: 1, spareCount: 0 } })
+    const step = async () => (await prismaTest.vdiTemplateBuild.findUnique({ where: { id: 'b1' } }))?.step
+    const copy = (config: Record<string, unknown> = {}) => m.pve.add({ vmid: 501, config: { name: 'b1', description: 'proxcenter-vdi-build: b1', template: 1, ...config } })
+
+    it('is refused when its copy is that template', async () => {
+      await row('b1', { step: 'error', error: 'build_convert_failed' })
+      await pool()
+      copy()
+      const res = await del('b1')
+      expect([res.status, await res.json()]).toEqual([409, { error: 'template_in_use' }])
+      expect(await step()).toBe('error')
+      expect(auditMock).not.toHaveBeenCalled()
+      expect(m.pve.writes()).toEqual([])
+    })
+
+    it.each([
+      ['its copy is no template', () => copy({ template: 0 })],
+      ['another VM is there', () => copy({ name: 'win-crm', description: '' })],
+      ['nothing is there', () => {}],
+      // The reconciler looks again before it destroys anything.
+      ['Proxmox does not answer', () => { m.pve.before = () => { throw new Error('ECONNREFUSED') } }],
+    ])('goes on when %s', async (_what, prepare) => {
+      await row('b1', { step: 'error', error: 'build_convert_failed' })
+      await pool()
+      prepare()
+      expect((await del('b1')).status).toBe(202)
+      expect(await step()).toBe('deleting')
+    })
   })
 
   it('DELETE of a finished build forgets the row, never the template', async () => {

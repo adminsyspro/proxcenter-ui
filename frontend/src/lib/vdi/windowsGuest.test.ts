@@ -9,7 +9,7 @@ const m = vi.hoisted(() => ({ exec: vi.fn<(...a: any[]) => Promise<any>>(), pveF
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pveFetch }))
 vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await original<object>()), agentExec: m.exec }))
 
-import { AGENT_SILENT, configureRdp, ensureAccount, readIdentity, startSysprep, sysprepFailure, sysprepState, windowsState } from './windowsGuest'
+import { AGENT_SILENT, configureRdp, ensureAccount, readIdentity, startSysprep, sysprepState, windowsState } from './windowsGuest'
 import * as scripts from './windowsScripts'
 
 const target = { conn: { id: 'c1' } as any, node: 'pve1', vmid: 28641 }
@@ -103,7 +103,6 @@ describe('an agent that does not answer', () => {
     expect(await windowsState(target, signal)).toEqual({ status: 'pending' })
     expect(await readIdentity(target, signal)).toEqual({ status: 'pending' })
     expect(await sysprepState(target, signal)).toEqual({ status: 'pending' })
-    expect(await sysprepFailure(target, signal)).toBeNull()
     for (const a of ACTIONS) expect(await CALLS[a][0](), a).toEqual({ ok: false, detail: AGENT_SILENT })
   })
 
@@ -130,7 +129,7 @@ describe('what comes back', () => {
     for (const a of ACTIONS) expect(await CALLS[a][0](), a).toEqual({ ok: false, detail: 'unreadable_answer' })
     expect(await windowsState(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
     expect(await readIdentity(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
-    expect(await sysprepFailure(target, signal)).toBeNull()
+    expect(await sysprepState(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
   })
 
   it('is a failure when it was cut or the script exited badly', async () => {
@@ -290,7 +289,6 @@ describe('sysprep', () => {
   it('is sealed when Windows says so', async () => {
     prints({ ok: true, state: 'sealed', log: '' })
     expect(await sysprepState(target, signal)).toEqual({ status: 'sealed' })
-    expect(await sysprepFailure(target, signal)).toBeNull()
   })
 
   it('is pending while it runs, and when the answer teaches nothing', async () => {
@@ -310,7 +308,6 @@ describe('sysprep', () => {
     for (const [log, detail] of [[`x${'é'.repeat(2048)}`, 'é'.repeat(2048)], ['', 'Sysprep stopped without an error in its log']]) {
       prints({ ok: true, state: 'failed', log })
       expect(await sysprepState(target, signal)).toEqual({ status: 'failed', detail })
-      expect(await sysprepFailure(target, signal)).toBe(detail)
     }
   })
 })

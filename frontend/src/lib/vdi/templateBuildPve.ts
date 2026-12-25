@@ -11,7 +11,7 @@ import { runWithBackgroundTenant } from "@/lib/tenant/background"
 import { provisioningState } from "@/lib/vdc/guestProvisioning"
 import { releaseAllocationsForVm } from "@/lib/vdc/ipam"
 
-import type { BuildVm, CopyOnPve, TaskState, TemplateBuildDeps, VmOwner } from "./templateBuild"
+import type { CopyOnPve, TaskState, TemplateBuildDeps, VmOwner } from "./templateBuild"
 import type { VmConfig } from "./templateBuildCopy"
 
 const READ = { timeoutMs: 15_000 }
@@ -80,20 +80,31 @@ const taskState = (owner: VmOwner, upid: string): Promise<TaskState | null> => o
   throw new Error("task_status_unreadable")
 })
 
-/** The tasks by which someone turns a VM off, or brings an older state of it back. */
-const STOPPED_BY_HAND = /^(qmstop|qmshutdown|qmreboot|qmreset|qmrollback|hastop)$/
-
-const stoppedByHand = (owner: VmOwner, vm: BuildVm, since: Date): Promise<boolean> => onConnection(owner, async conn => {
-  const query = new URLSearchParams({ vmid: String(vm.vmid), since: String(Math.floor(since.getTime() / 1000)), limit: "50", source: "all" })
-  const tasks = await pveFetch<Array<{ type?: string }>>(conn, `/nodes/${encodeURIComponent(vm.node)}/tasks?${query}`, {}, READ)
+/** The guest tasks of one VMID on a node, that began since then or still run. */
+async function tasksOf(conn: Conn, node: string, vmid: number, which: { source: "all"; since: string } | { source: "active" }): Promise<Array<{ type: string; ended: boolean }>> {
+  const query = new URLSearchParams({ vmid: String(vmid), limit: "50", ...which })
+  const tasks = await pveFetch<Array<{ type?: string; endtime?: number }>>(conn, `/nodes/${encodeURIComponent(node)}/tasks?${query}`, {}, READ)
   if (!Array.isArray(tasks)) throw new Error("tasks_unreadable")
-  return tasks.some(t => STOPPED_BY_HAND.test(String(t.type)))
+  return tasks.map(t => ({ type: String(t.type), ended: !!t.endtime }))
+}
+
+const cloneRuns: TemplateBuildDeps["cloneRuns"] = (owner, source) => onConnection(owner, async conn =>
+  // The list of the active ones also has those that just ended.
+  (await tasksOf(conn, source.node, source.vmid, { source: "active" })).some(t => t.type === "qmclone" && !t.ended))
+
+/** The tasks after which a VM runs from its beginning, or from an older state. */
+const STARTS = /^(qmstart|qmreboot|qmreset|qmrollback)$/
+
+const startedSince: TemplateBuildDeps["startedSince"] = (owner, nodes, vmid, since) => onConnection(owner, async conn => {
+  const lists = await Promise.all(nodes.map(n => tasksOf(conn, n, vmid, { source: "all", since: String(Math.floor(since.getTime() / 1000)) })))
+  return lists.flat().some(t => STARTS.test(t.type))
 })
 
-export const templateBuildPve: Omit<TemplateBuildDeps, "startSysprep" | "sysprepFailure"> = {
+export const templateBuildPve: Omit<TemplateBuildDeps, "startSysprep" | "sysprepState"> = {
   taskState,
   copyOnPve,
-  stoppedByHand,
+  cloneRuns,
+  startedSince,
   stopTask: (owner, upid) => onConnection(owner, async conn => { await pveFetch(conn, taskPath(upid), { method: "DELETE" }) }),
   changeCopy: (owner, vm, change) => onConnection(owner, async conn => { await pveFetch(conn, `${vmPath(vm.node, vm.vmid)}/config`, form("PUT", change), WRITE) }),
   convertCopy: (owner, vm) => onConnection(owner, async conn => String((await pveFetch<string | null>(conn, `${vmPath(vm.node, vm.vmid)}/template`, form("POST"), WRITE)) ?? "")),

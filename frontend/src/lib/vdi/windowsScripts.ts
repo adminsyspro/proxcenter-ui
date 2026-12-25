@@ -51,7 +51,8 @@ $in = (New-Object System.Web.Script.Serialization.JavaScriptSerializer).Deserial
 /**
  * One script at a time in this Windows, until its process ends. A file that only
  * administrators can open, in a folder only they can write: a user could hold a
- * named mutex, or a file they can read, and block their own desktop.
+ * named mutex, or a file they can read, and block their own desktop. Only a
+ * sharing violation (0x80070020) is another run; any other error is ours.
  */
 const LOCK = String.raw`$step = 'lock'
 $acl = New-Object Security.AccessControl.FileSecurity
@@ -59,7 +60,11 @@ $acl.SetSecurityDescriptorSddlForm($administrators)
 $until = [DateTime]::UtcNow.AddSeconds(20)
 while ($true) {
   try { $lock = New-Object IO.FileStream ($windows + '\System32\proxcenter-vdi.lock'), 'OpenOrCreate', 'Write', 'None', 4096, 'None', $acl; break }
-  catch { if ([DateTime]::UtcNow -gt $until) { throw 'busy' }; Start-Sleep -Milliseconds 250 }
+  catch {
+    if ($_.Exception.GetBaseException().HResult -ne 0x80070020) { throw }
+    if ([DateTime]::UtcNow -gt $until) { throw 'busy' }
+    Start-Sleep -Milliseconds 250
+  }
 }
 `
 
@@ -149,7 +154,8 @@ Answer $answer`, { input: true, locked: true })
  * The certificate is the one the listener serves, seen by a real TLS handshake
  * from inside: when Windows cannot read the key of the bound certificate, it
  * serves one of its own and says nothing. The request offers TLS and CredSSP
- * (0x03), and stops before CredSSP.
+ * (0x03), and stops before CredSSP. TLS 1.2 by name: left to itself, .NET may
+ * offer nothing newer than TLS 1.0 on an older Windows.
  */
 export const READ_IDENTITY_SCRIPT = script(String.raw`function Fingerprint($der) { 'sha256:' + [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($der)).Replace('-', ':').ToLowerInvariant() }
 $step = 'bound_certificate'
@@ -177,7 +183,7 @@ try {
   while ($got -lt 19) { $n = $stream.Read($reply, $got, 19 - $got); if ($n -eq 0) { break }; $got += $n }
   if ($got -lt 19 -or $reply[11] -ne 2) { throw 'no_tls' }
   $tls = New-Object Net.Security.SslStream $stream, $false, { $true }
-  $tls.AuthenticateAsClient('localhost')
+  $tls.AuthenticateAsClient('localhost', $null, 'Tls12', $false)
   $served = Fingerprint $tls.RemoteCertificate.GetRawCertData()
 } finally { $tcp.Close() }
 if (-not $fingerprint) { throw 'none_bound' }

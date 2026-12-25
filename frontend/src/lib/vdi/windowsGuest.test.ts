@@ -61,6 +61,11 @@ describe('the scripts', () => {
     for (const value of [PASSWORD, 'alice', 'vdi-1', ACCOUNT.marker, 'Alice']) expect(text).not.toContain(value)
   })
 
+  it('ask for TLS 1.2 by name, and wait for the lock only while another run holds it', () => {
+    expect(scripts.READ_IDENTITY_SCRIPT).toContain("AuthenticateAsClient('localhost', $null, 'Tls12', $false)")
+    for (const s of [scripts.CONFIGURE_RDP_SCRIPT, scripts.ENSURE_ACCOUNT_SCRIPT, scripts.START_SYSPREP_SCRIPT]) expect(s).toContain('HResult -ne 0x80070020) { throw }')
+  })
+
   it('fit on a Windows command line', () => {
     const commands = Object.entries(scripts).filter(([k]) => k.endsWith('_COMMAND')).map(([, c]) => c as string[])
     expect(commands).toHaveLength(6)
@@ -104,6 +109,12 @@ describe('an agent that does not answer', () => {
   it('is also what an action says when an earlier one is still at work', async () => {
     prints({ ok: false, detail: 'lock: busy 0x80131501' })
     for (const a of ACTIONS) expect(await CALLS[a][0](), a).toEqual({ ok: false, detail: AGENT_SILENT })
+  })
+
+  it('is not what an action says of a lock it cannot open', async () => {
+    const detail = 'lock: ConstructorInvokedThrowException 0x80070005'
+    prints({ ok: false, detail })
+    for (const a of ACTIONS) expect(await CALLS[a][0](), a).toEqual({ ok: false, detail })
   })
 
   it.each(OUTAGES)('is not an outage of Proxmox, which throws: %s', async message => {

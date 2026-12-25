@@ -186,8 +186,9 @@ describe('a template built from a VM', () => {
     expect(await row(id)).toMatchObject({ step: 'stop', stepAt: clock })
     expect(copy().status).toBe('running')
     await pass()
-    expect(sent('/status/shutdown')).toBe(1)
-    expect(await row(id)).toMatchObject({ step: 'stop' })
+    // By Windows itself: Proxmox is never told to force it off.
+    expect(pve.writes(COPY).filter(c => c.path.endsWith('/status/shutdown')).map(c => c.params)).toEqual([{ timeout: '300' }])
+    expect(await row(id)).toMatchObject({ step: 'stop', upid: expect.stringContaining(':qmshutdown:500:') })
     await pass()
     expect(await row(id)).toMatchObject({ step: 'convert' })
     await pass()
@@ -507,11 +508,24 @@ describe('sysprep', () => {
     m.startSysprep.mockResolvedValueOnce({ ok: false, detail: 'agent_silent' })
     await pass()
     expect(await row(id)).toMatchObject({ step: 'sysprep', error: null })
-    expect(m.sysprepState).not.toHaveBeenCalled()
     await pass()
-    expect(m.sysprepState).toHaveBeenCalledTimes(1)
+    expect(m.sysprepState).toHaveBeenCalledTimes(2)
     expect(m.startSysprep).toHaveBeenCalledTimes(2)
     expect(await row(id)).toMatchObject({ step: 'wait_off' })
+  })
+
+  it.each([
+    ['failed', { status: 'failed', detail: 'why' }, { step: 'error', error: 'build_sysprep_failed', errorDetail: 'why' }],
+    ['sealed Windows', { status: 'sealed' }, { step: 'wait_off', error: null }],
+  ])('that %s while ProxCenter was started again is not started twice', async (_what, state, then) => {
+    const id = await at('sysprep')
+    m.startSysprep.mockResolvedValueOnce({ ok: false, detail: 'agent_silent' })
+    await pass()
+    restarted()
+    m.sysprepState.mockResolvedValue(state)
+    await pass()
+    expect(m.startSysprep).toHaveBeenCalledTimes(1)
+    expect(await row(id)).toMatchObject(then)
   })
 
   it('whose answer was lost, and that failed: its reason is kept, it is not started again', async () => {
@@ -522,14 +536,6 @@ describe('sysprep', () => {
     await pass()
     expect(m.startSysprep).toHaveBeenCalledTimes(1)
     expect(await row(id)).toMatchObject({ step: 'error', error: 'build_sysprep_failed', errorDetail: 'SYSPRP Package Contoso.App was installed for a user' })
-  })
-
-  it('a Windows sealed before this build asked for anything is no proof', async () => {
-    const id = await at('sysprep')
-    sealed()
-    m.startSysprep.mockResolvedValue({ ok: false, detail: 'agent_silent' })
-    for (let i = 0; i < 4; i++) await pass()
-    expect(await row(id)).toMatchObject({ step: 'sysprep' })
   })
 
   it('is never a failure while the agent is silent, for 30 min', async () => {
@@ -632,33 +638,135 @@ describe('wait_off', () => {
 })
 
 describe('stop', () => {
-  it('is asked for once, and waited for as long as Proxmox may take', async () => {
+  /** The copy was asked to shut down, and Proxmox is at it. */
+  const goingDown = async () => {
     const id = await at('stop')
     pve.slow.add('qmshutdown')
+    await pass()
+    return id
+  }
+  const neverMade = async (id: string, error: string) => {
     for (let i = 0; i < 4; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error })
+    expect(sent('/template')).toBe(0)
+    expect(copy().status).toBe('stopped')
+  }
+
+  it('is asked for once, and waited for as long as Proxmox works on it', async () => {
+    const id = await goingDown()
+    for (let i = 0; i < 4; i++) { restarted(); await pass(10 * MIN) }
+    expect(await row(id)).toMatchObject({ step: 'stop' })
     expect(sent('/status/shutdown')).toBe(1)
     pve.task('qmshutdown').end('OK')
     await pass()
     expect(await row(id)).toMatchObject({ step: 'convert' })
   })
 
-  it('a copy that crashed once it was known to be sealed is a template all the same', async () => {
+  it.each([
+    ['its node crashed', () => pve.crash(COPY)],
+    ['someone stopped it', () => pve.byHand('qmstop', COPY)],
+    ['someone else shut it down', () => pve.byHand('qmshutdown', COPY)],
+  ])('a sealed copy that is off without our shutdown is never a template: %s', async (_how, off) => {
     const id = await at('stop')
+    off()
+    await neverMade(id, 'build_stopped')
+  })
+
+  it.each([['VM quit/powerdown failed - got timeout'], [KILLED]])('nor is one that went off while its shutdown failed: %s', async exit => {
+    const id = await goingDown()
+    pve.task('qmshutdown').end(exit)
     pve.crash(COPY)
-    for (let i = 0; i < 3; i++) await pass()
+    await neverMade(id, 'build_stopped')
+  })
+
+  it('nor is one whose shutdown nobody knows of any more', async () => {
+    const id = await goingDown()
+    pve.task('qmshutdown').end('OK')
+    pve.tasks.clear()
+    await neverMade(id, 'build_stopped')
+  })
+
+  it('a shutdown that fails is asked for again, and the copy it ends is a template', async () => {
+    const id = await goingDown()
+    pve.task('qmshutdown').end('VM quit/powerdown failed - got timeout')
+    await pass()
+    expect(sent('/status/shutdown')).toBe(2)
+    pve.task('qmshutdown').end('OK')
+    await pass(); await pass(); await pass()
     expect(await row(id)).toMatchObject({ step: 'done' })
   })
 
-  it('refused by Proxmox for 10 min: the build fails, and the copy is stopped', async () => {
+  it('three times at most: then the copy is stopped, and is no template', async () => {
+    const id = await goingDown()
+    for (let i = 0; i < 3; i++) {
+      expect(await row(id)).toMatchObject({ step: 'stop', error: null })
+      pve.task('qmshutdown').end('VM quit/powerdown failed - got timeout')
+      await pass(5 * MIN)
+    }
+    expect(sent('/status/shutdown')).toBe(3)
+    await neverMade(id, 'build_stop_failed')
+  })
+
+  it('refused by Proxmox: the same', async () => {
     const id = await at('stop')
     refuses('/status/shutdown')
-    for (let i = 0; i < 19; i++) await pass()
+    for (let i = 0; i < 3; i++) await pass()
     expect(await row(id)).toMatchObject({ step: 'stop', error: null })
-    expect(sent('/status/shutdown')).toBeGreaterThan(1)
-    await pass(); await pass()
+    await neverMade(id, 'build_stop_failed')
+    expect(sent('/status/shutdown')).toBe(3)
+  })
+
+  it('refused for ever, with a ProxCenter that is started again each time: 20 min', async () => {
+    const id = await at('stop')
+    refuses('/status/shutdown')
+    for (let i = 0; i < 13; i++) { if (i % 3 === 0) restarted(); await pass(100_000) }
     expect(await row(id)).toMatchObject({ step: 'error', error: 'build_stop_failed' })
-    expect(copy().status).toBe('stopped')
-    expect(sent('/template')).toBe(0)
+  })
+
+  describe('whose answer was lost', () => {
+    const lost = async (arrives: boolean) => {
+      const id = await at('stop')
+      pve.slow.add('qmshutdown')
+      const drop = ({ path }: { path: string }) => { if (path.endsWith('/status/shutdown')) throw new Error('read ECONNRESET') }
+      if (arrives) pve.after = drop
+      else pve.before = drop
+      // As the real queue does with a connection that dropped.
+      deps.queue = { retries: 3, backoffMs: [0] }
+      await pass()
+      pve.after = () => {}
+      pve.before = () => {}
+      expect(sent('/status/shutdown')).toBe(1)
+      return id
+    }
+
+    it.each([[false], [true]])('is found again by its task (ProxCenter started again: %s)', async again => {
+      const id = await lost(true)
+      if (again) restarted()
+      await pass()
+      expect(await row(id)).toMatchObject({ step: 'stop', upid: expect.stringContaining(':qmshutdown:') })
+      pve.task('qmshutdown').end('OK')
+      await pass()
+      expect(await row(id)).toMatchObject({ step: 'convert' })
+      expect(sent('/status/shutdown')).toBe(1)
+    })
+
+    it('and that Proxmox never got is asked for again', async () => {
+      const id = await lost(false)
+      await pass()
+      expect(sent('/status/shutdown')).toBe(2)
+      pve.task('qmshutdown').end('OK')
+      await pass()
+      expect(await row(id)).toMatchObject({ step: 'convert' })
+    })
+
+    it('and that Proxmox never got, on a copy that crashed: no template, whatever a VM that had this VMID did', async () => {
+      const id = await lost(false)
+      pve.now = () => new Date(NOW.getTime() - 24 * 60 * MIN)
+      pve.slow.delete('qmshutdown')
+      pve.byHand('qmshutdown', COPY)
+      pve.now = () => clock
+      await neverMade(id, 'build_stopped')
+    })
   })
 
   it('a Windows that restarted by itself is not shut down as a sealed one: it is asked again', async () => {
@@ -667,28 +775,50 @@ describe('stop', () => {
     for (let i = 0; i < 5; i++) await pass()
     expect(sent('/status/shutdown')).toBe(0)
     m.sysprepState.mockResolvedValue({ status: 'failed', detail: 'x' })
+    await neverMade(id, 'build_interrupted')
+  })
+
+  it('nor one that restarted between the look and the shutdown', async () => {
+    const id = await at('stop')
+    m.sysprepState.mockReset().mockResolvedValueOnce({ status: 'sealed' }).mockResolvedValue({ status: 'pending' })
+    await pass(); await pass()
+    expect(m.sysprepState.mock.calls.length).toBeGreaterThan(1)
+    expect(sent('/status/shutdown')).toBe(0)
+    expect(await row(id)).toMatchObject({ step: 'stop', upid: null })
+  })
+
+  it.each([['qmreset'], ['qmstart']] as const)('a copy that ran again after its shutdown (%s) is never a template, on or off', async how => {
+    for (const off of [true, false]) {
+      await truncate(['vdi_template_builds'])
+      pve.vms.delete(COPY)
+      pve.slow.delete('qmshutdown')
+      const id = await at('stop')
+      await pass()
+      pve.byHand(how, COPY)
+      if (off) pve.crash(COPY)
+      await neverMade(id, 'build_interrupted')
+    }
+  })
+
+  it('nor is one that was moved to another node since: only its first node knows what it did', async () => {
+    const id = await at('stop')
     await pass()
-    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_interrupted' })
-    expect(sent('/template')).toBe(0)
-  })
-
-  it.each([['qmreset'], ['qmstart']] as const)('a copy that ran again since (%s), and is off: never a template', async how => {
-    const id = await at('stop')
-    if (how === 'qmstart') pve.crash(COPY)
-    pve.byHand(how, COPY)
-    pve.crash(COPY)
-    for (let i = 0; i < 4; i++) await pass()
-    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_interrupted' })
-    expect(sent('/template')).toBe(0)
-  })
-
-  it('a copy that ran again, then was moved to another node: its first node tells', async () => {
-    const id = await at('stop')
-    pve.byHand('qmreset', COPY)
-    pve.crash(COPY)
     copy().node = 'pve2'
+    await neverMade(id, 'build_interrupted')
+  })
+
+  it.each([[600], [-600]])('a node whose clock is %i s off: the build ends, and a copy that ran again is still seen', async skew => {
+    pve.skew = skew
+    const id = await at('convert')
+    await pass(); await pass()
+    expect(await row(id)).toMatchObject({ step: 'done' })
+    await truncate(['vdi_template_builds'])
+    pve.vms.delete(COPY)
+    const other = await at('convert')
+    pve.byHand('qmstart', COPY)
+    pve.byHand('qmshutdown', COPY)
     await pass()
-    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_interrupted' })
+    expect(await row(other)).toMatchObject({ step: 'error', error: 'build_interrupted' })
   })
 })
 
@@ -873,6 +1003,16 @@ describe('a build that is deleted', () => {
     await remove(id)
     await pass()
     expect(pve.vms.has(COPY)).toBe(false)
+  })
+
+  it('while it is being shut down: that is stopped too', async () => {
+    const id = await at('stop')
+    pve.slow.add('qmshutdown')
+    await pass()
+    await remove(id)
+    await pass(); await pass()
+    expect(pve.vms.has(COPY)).toBe(false)
+    expect(await row(id)).toBeNull()
   })
 
   it('as the copy ended: the finished copy is destroyed, protected or not', async () => {

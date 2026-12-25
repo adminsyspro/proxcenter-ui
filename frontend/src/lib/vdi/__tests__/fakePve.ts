@@ -43,6 +43,8 @@ export class FakePve {
   /** Freeing the disks of a stopped clone takes longer than the 5 s its task is given: it is killed, and what it wrote stays. */
   killsClones = false
   now: () => Date = () => new Date()
+  /** How far the clock of the nodes is ahead of ProxCenter's, in seconds. */
+  skew = 0
   private serial = 0
   private revs = new Map<number, number>()
 
@@ -73,9 +75,10 @@ export class FakePve {
   }
 
   private start(type: string, vmid: number, node: string, done: (exitstatus: string) => void): string {
-    const upid = `UPID:${node}:0000${(++this.serial).toString(16)}:0001:65000000:${type}:${vmid}:root@pam:`
+    const starttime = Math.floor(this.now().getTime() / 1000) + this.skew
+    const upid = `UPID:${node}:0000${(++this.serial).toString(16)}:0001:${starttime.toString(16).toUpperCase()}:${type}:${vmid}:root@pam:`
     const t: FakeTask = {
-      type, vmid, status: 'running', starttime: Math.floor(this.now().getTime() / 1000),
+      type, vmid, status: 'running', starttime,
       end: exitstatus => { t.status = 'stopped'; t.exitstatus = exitstatus; done(exitstatus) },
     }
     this.tasks.set(upid, t)
@@ -84,9 +87,9 @@ export class FakePve {
   }
 
   /** What an administrator does behind ProxCenter's back: a task, and no recorded call. */
-  byHand(type: 'qmstop' | 'qmstart' | 'qmreset', vmid: number) {
+  byHand(type: 'qmstop' | 'qmstart' | 'qmreset' | 'qmshutdown', vmid: number) {
     const vm = this.vms.get(vmid)!
-    this.start(type, vmid, vm.node, () => { vm.status = type === 'qmstop' ? 'stopped' : 'running' })
+    this.start(type, vmid, vm.node, () => { vm.status = type === 'qmstop' || type === 'qmshutdown' ? 'stopped' : 'running' })
   }
 
   /** The node lost its power, or killed the VM for lack of memory: off, and no task says so. */
@@ -150,7 +153,7 @@ export class FakePve {
       case 'POST /status/shutdown':
         locked()
         if (vm.status !== 'running') throw refuse(500, `VM ${vm.vmid} not running`)
-        return this.start('qmshutdown', vm.vmid, vm.node, () => { vm.status = 'stopped' })
+        return this.start('qmshutdown', vm.vmid, vm.node, exit => { if (exit === 'OK') vm.status = 'stopped' })
       case 'POST /template':
         locked()
         if (vm.status === 'running') throw refuse(500, "you can't convert a VM to template if VM is running")

@@ -17,6 +17,8 @@ import type { VmConfig } from "./templateBuildCopy"
 const READ = { timeoutMs: 15_000 }
 /** A change of the config waits for the lock of the VM. */
 const WRITE = { timeoutMs: 30_000 }
+/** What Windows is given to shut down, in seconds. Without `forceStop`, the task then fails and the VM stays on. */
+const SHUTDOWN_SECONDS = "300"
 
 type Conn = Awaited<ReturnType<typeof getConnectionById>>
 export type VmRow = { vmid: number; node: string; type: string; name: string; status: string; template: boolean; pool: string | null }
@@ -80,12 +82,14 @@ const taskState = (owner: VmOwner, upid: string): Promise<TaskState | null> => o
   throw new Error("task_status_unreadable")
 })
 
-/** The guest tasks of one VMID on a node, that began since then or still run. */
-async function tasksOf(conn: Conn, node: string, vmid: number, which: { source: "all"; since: string } | { source: "active" }): Promise<Array<{ type: string; ended: boolean }>> {
+type GuestTask = { upid: string; type: string; start: number; ended: boolean }
+
+/** The tasks of a guest on a node: all of them, those from a time of the node on, or those that run. */
+async function tasksOf(conn: Conn, node: string, vmid: number, which: { source: "all"; since?: string } | { source: "active" }): Promise<GuestTask[]> {
   const query = new URLSearchParams({ vmid: String(vmid), limit: "50", ...which })
-  const tasks = await pveFetch<Array<{ type?: string; endtime?: number }>>(conn, `/nodes/${encodeURIComponent(node)}/tasks?${query}`, {}, READ)
+  const tasks = await pveFetch<Array<{ upid?: string; type?: string; starttime?: number; endtime?: number }>>(conn, `/nodes/${encodeURIComponent(node)}/tasks?${query}`, {}, READ)
   if (!Array.isArray(tasks)) throw new Error("tasks_unreadable")
-  return tasks.map(t => ({ type: String(t.type), ended: !!t.endtime }))
+  return tasks.map(t => ({ upid: String(t.upid), type: String(t.type), start: Number(t.starttime), ended: !!t.endtime }))
 }
 
 const cloneRuns: TemplateBuildDeps["cloneRuns"] = (owner, source) => onConnection(owner, async conn =>
@@ -95,16 +99,24 @@ const cloneRuns: TemplateBuildDeps["cloneRuns"] = (owner, source) => onConnectio
 /** The tasks after which a VM runs from its beginning, or from an older state. */
 const STARTS = /^(qmstart|qmreboot|qmreset|qmrollback)$/
 
-const startedSince: TemplateBuildDeps["startedSince"] = (owner, nodes, vmid, since) => onConnection(owner, async conn => {
-  const lists = await Promise.all(nodes.map(n => tasksOf(conn, n, vmid, { source: "all", since: String(Math.floor(since.getTime() / 1000)) })))
-  return lists.flat().some(t => STARTS.test(t.type))
+const startedFrom: TemplateBuildDeps["startedFrom"] = (owner, node, vmid, time) => onConnection(owner, async conn =>
+  (await tasksOf(conn, node, vmid, { source: "all", since: String(time) })).some(t => STARTS.test(t.type)))
+
+const lastShutdown: TemplateBuildDeps["lastShutdown"] = (owner, vm) => onConnection(owner, async conn => {
+  const tasks = (await tasksOf(conn, vm.node, vm.vmid, { source: "all" })).sort((a, b) => b.start - a.start)
+  const started = tasks.find(t => STARTS.test(t.type))
+  // Before its last start, or without one: the task of another VM that had this VMID, for all we know.
+  return tasks.find(t => t.type === "qmshutdown" && started && t.start > started.start)?.upid ?? null
 })
 
 export const templateBuildPve: Omit<TemplateBuildDeps, "startSysprep" | "sysprepState"> = {
   taskState,
   copyOnPve,
   cloneRuns,
-  startedSince,
+  startedFrom,
+  lastShutdown,
+  // The agent of the copy is on, so Proxmox goes through it.
+  shutdownCopy: (owner, vm) => onConnection(owner, async conn => String((await pveFetch<string | null>(conn, `${vmPath(vm.node, vm.vmid)}/status/shutdown`, form("POST", { timeout: SHUTDOWN_SECONDS }), WRITE)) ?? "")),
   stopTask: (owner, upid) => onConnection(owner, async conn => { await pveFetch(conn, taskPath(upid), { method: "DELETE" }) }),
   changeCopy: (owner, vm, change) => onConnection(owner, async conn => { await pveFetch(conn, `${vmPath(vm.node, vm.vmid)}/config`, form("PUT", change), WRITE) }),
   convertCopy: (owner, vm) => onConnection(owner, async conn => String((await pveFetch<string | null>(conn, `${vmPath(vm.node, vm.vmid)}/template`, form("POST"), WRITE)) ?? "")),

@@ -194,7 +194,7 @@ async function startDesktop(pool: VmOwner, desktop: DesktopVm): Promise<void> {
   })
 }
 
-async function shutdownDesktop(pool: VmOwner, desktop: DesktopVm): Promise<void> {
+async function shutdownDesktop(pool: VdiPool, desktop: DesktopVm): Promise<void> {
   await onDesktop(pool, desktop, async (conn, base) => {
     try {
       await pveFetch(conn, `${base}/status/shutdown`, post({ timeout: "120", forceStop: "1" }))

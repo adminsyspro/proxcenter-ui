@@ -10,14 +10,14 @@
  *   little memory;
  * - `boot`: started, then asked what Windows it is. A Windows that cannot make a
  *   template ends the build;
- * - `sysprep`: Sysprep is started. A start whose answer was lost is looked at
- *   before it is asked for again;
+ * - `sysprep`: Sysprep is started, once Windows said that it neither failed nor
+ *   ended already: an answer may have been lost, with this process or not;
  * - `wait_off`: Sysprep is at work. It leaves Windows on, for Windows itself to
  *   say that it is sealed: a VM that is off says nothing. A Windows that
  *   restarted meanwhile never says so, and the time limit ends the build;
- * - `stop`: Windows said it is sealed. This step is what remembers it, and the
- *   only way to a template: a copy found off in an earlier one is none. The copy
- *   is shut down;
+ * - `stop`: Windows said it is sealed, and is shut down, by itself and never by
+ *   force. The end of that very shutdown is the only way to a template: a copy
+ *   that is off for any other reason is none;
  * - `convert`: the cards are put back as they were, and the copy becomes a
  *   template;
  * - `done`, `error` (the copy is stopped and kept) and `deleting` (the copy is
@@ -67,8 +67,12 @@ export interface TemplateBuildDeps {
   convertCopy: (owner: VmOwner, vm: BuildVm) => Promise<string>
   /** Does a clone of this VM run on its node? Any clone of it: one whose task was not recorded cannot be told from another. */
   cloneRuns: (owner: VmOwner, source: { node: string; vmid: number }) => Promise<boolean>
-  /** Did Proxmox start or reset the VM since then, on one of these nodes? */
-  startedSince: (owner: VmOwner, nodes: string[], vmid: number, since: Date) => Promise<boolean>
+  /** Asks Windows to shut down, never forced; the task, without waiting for it. */
+  shutdownCopy: (owner: VmOwner, vm: BuildVm) => Promise<string>
+  /** The last shutdown of the VM on its node since it was last started there; null when there is none. */
+  lastShutdown: (owner: VmOwner, vm: BuildVm) => Promise<string | null>
+  /** Did this node start or reset the VM from then on? `time` is the node's own, in seconds, as its tasks have it. */
+  startedFrom: (owner: VmOwner, node: string, vmid: number, time: number) => Promise<boolean>
   /** Does the clone still work on the config of the copy after its task (addresses, QoS)? */
   provisioning: (connectionId: string, vmid: number) => boolean
   startSysprep: (owner: VmOwner, vm: BuildVm, adminPassword: string) => Promise<Done>
@@ -81,17 +85,15 @@ export interface TemplateBuildDeps {
 /** From the turn of the copy to a Windows that says what it is. */
 const BOOT_LIMIT_MS = 15 * 60_000
 const SYSPREP_LIMIT_MS = 30 * 60_000
-const STOP_LIMIT_MS = 10 * 60_000
+/** Every shutdown that is allowed may take its 5 min (templateBuildPve.ts). */
+const STOP_LIMIT_MS = 20 * 60_000
 const CONVERT_LIMIT_MS = 5 * 60_000
-/** Proxmox forces the copy off 2 min after a shutdown it took, even one whose answer was lost: not asked again before. */
-const SHUTDOWN_MS = 150_000
 /** A copy that Proxmox does not show is given this long: the request that asks for it may still be under way. */
 const COPY_GRACE_MS = 5 * 60_000
 /** Without a single answer about the copy, whatever the step. */
 const UNREACHABLE_LIMIT_MS = 2 * 60 * 60_000
-/** Clocks differ a little, and the step is written after the call it follows. */
-const CLOCK_MARGIN_MS = 30_000
 const MAX_STARTS = 3
+const MAX_SHUTDOWNS = 3
 
 /** The steps of a build whose copy is on, or about to be. */
 const PAST_COPY = ["boot", "sysprep", "wait_off", "stop", "convert"]
@@ -100,7 +102,13 @@ const REARM_LIMIT = /SLReArmWindows[\s\S]*0xc004d307/i
 /** The built-in administrator, as Windows may call it: not to be found in its password. */
 const ADMINISTRATORS = ["administrator", "administrateur", "administrador"]
 
-const CLONE_TASK = /:qmclone:/
+/** The tasks a deletion does not wait for. */
+const STOPPABLE_TASK = /:(qmclone|qmshutdown):/
+const CONVERT_TASK = /:qmtemplate:/
+/** The node of a task, and when it started by the clock of that node, in hexadecimal seconds. */
+const TASK_START = /^UPID:([^\s:]+):[0-9A-F]+:[0-9A-F]+:([0-9A-F]+):/i
+/** In `upid`: the copy was asked to shut down, and the task is not known. */
+const TASK_UNKNOWN = ""
 
 export interface BuildMemory extends StepMemory {
   /** Why the last answer was not enough. */
@@ -112,10 +120,8 @@ export interface BuildMemory extends StepMemory {
   /** Looks in a row at a copy that a clone left locked. */
   locked?: number
   failedStarts?: number
-  /** Sysprep was asked for, and its answer was not a yes. */
-  asked?: boolean
-  /** When the copy was last asked to shut down. */
-  shutdownAt?: number
+  /** How many times the copy was asked to shut down. */
+  shutdowns?: number
   /** Over the limit, and asked once more. */
   lastAsked?: boolean
 }
@@ -131,6 +137,8 @@ type Answer =
   | { kind: "next"; step: string }
   | { kind: "write"; what: "cut" | "start" | "shutdown" | "convert" | "destroy" | "stop_task" }
   | { kind: "converted" }
+  /** The task of a shutdown whose answer was lost. */
+  | { kind: "found"; upid: string }
   | { kind: "gone"; foreign: boolean }
 
 const waiting: Answer = { kind: "waiting" }
@@ -198,9 +206,16 @@ async function lockedCopy(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   return (await pass.deps.builds.cloneRuns(ownerOf(b), { node: b.sourceNode, vmid: b.sourceVmid })) ? underway : { kind: "locked" }
 }
 
-/** Did the copy run again since the build entered its step? Its setup starts then: it is not sealed any more. Its first node knows, if it was moved. */
-const ranAgain = (pass: Pass, b: VdiTemplateBuild, vm: BuildVm) =>
-  pass.deps.builds.startedSince(ownerOf(b), [...new Set([b.node, vm.node])], vm.vmid, new Date(b.stepAt.getTime() - CLOCK_MARGIN_MS))
+/**
+ * Did the copy run again since the task in `upid`, its shutdown or its
+ * conversion? Its setup starts then: it is not sealed any more. Both times are
+ * those of one node, so no clock is compared with another. A copy that is not on
+ * that node any more was moved by someone, and what it did is not known.
+ */
+async function ranAgain(pass: Pass, b: VdiTemplateBuild, vm: BuildVm): Promise<boolean> {
+  const task = TASK_START.exec(b.upid ?? "")
+  return task?.[1] !== vm.node || pass.deps.builds.startedFrom(ownerOf(b), vm.node, vm.vmid, Number.parseInt(task[2], 16))
+}
 
 async function copying(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   const task = await taskOf(pass, b)
@@ -232,19 +247,16 @@ const stopped: Answer = { kind: "failed", code: "build_stopped" }
 const notSealed = (detail: string): Answer => ({ kind: "failed", code: REARM_LIMIT.test(detail) ? "build_sysprep_limit" : "build_sysprep_failed", detail })
 
 async function sealing(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
-  const mem = memoryOf(pass, b)
   const seen = await look(pass, b)
   if (seen.ours === false) return { kind: "missing" }
   if (seen.status !== "running") return stopped
   if (cutCards(seen.config)) return { kind: "write", what: "cut" }
-  // It may have started, and failed: started again, it would only hide why. That it is sealed is for its start to say.
-  if (mem.asked) {
-    const state = await pass.deps.builds.sysprepState(ownerOf(b), seen.vm)
-    if (state.status === "failed") return notSealed(state.detail)
-  }
+  // It may have been started already, and have ended: started again, it would only hide how. Pending when it never was.
+  const state = await pass.deps.builds.sysprepState(ownerOf(b), seen.vm)
+  if (state.status === "failed") return notSealed(state.detail)
+  if (state.status === "sealed") return { kind: "next", step: "wait_off" }
   const target = await forWrite(pass, b)
   if (!target) return waiting
-  mem.asked = true
   const done = await pass.deps.builds.startSysprep(ownerOf(b), target.vm, newWindowsPassword(ADMINISTRATORS, ""))
   if (done.ok) return { kind: "next", step: "wait_off" }
   // It may have started: the next pass looks. One that runs already answers yes.
@@ -263,12 +275,20 @@ async function beingSealed(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
 }
 
 async function stopping(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
-  const { shutdownAt } = memoryOf(pass, b)
+  const task = await taskOf(pass, b)
+  if (task?.running) return underway
   const seen = await look(pass, b)
   if (seen.ours === false) return { kind: "missing" }
-  if (seen.status === "stopped") return (await ranAgain(pass, b, seen.vm)) ? interrupted : { kind: "next", step: "convert" }
+  // Whether it ran in between is for `convert` to look at, right before the conversion.
+  if (task?.exitstatus === "OK") return seen.status === "stopped" ? { kind: "next", step: "convert" } : interrupted
+  if (b.upid === TASK_UNKNOWN) {
+    const upid = await pass.deps.builds.lastShutdown(ownerOf(b), seen.vm)
+    if (upid) return { kind: "found", upid }
+  }
+  // Off, but not by a shutdown that ended well: a crash may have cut its last writes.
+  if (seen.status !== "running") return stopped
   if (cutCards(seen.config)) return { kind: "write", what: "cut" }
-  if (shutdownAt !== undefined && pass.deps.now().getTime() - shutdownAt < SHUTDOWN_MS) return waiting
+  if ((memoryOf(pass, b).shutdowns ?? 0) >= MAX_SHUTDOWNS) return { kind: "failed", code: "build_stop_failed" }
   // Someone may have restarted Windows from its own screen, which no task tells.
   const state = await pass.deps.builds.sysprepState(ownerOf(b), seen.vm)
   if (state.status === "failed") return interrupted
@@ -276,7 +296,8 @@ async function stopping(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
 }
 
 async function converting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
-  const task = await taskOf(pass, b)
+  // Until the conversion has one, the task is still the shutdown: `ranAgain` needs it.
+  const task = CONVERT_TASK.test(b.upid ?? "") ? await taskOf(pass, b) : null
   if (task?.running) return underway
   if (task?.running === false && !succeeded(task.exitstatus)) {
     console.error(`[vdi-reconciler] ${label(b)}, the conversion task failed:`, task.exitstatus)
@@ -292,7 +313,7 @@ async function converting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
 
 async function deleting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   const task = await taskOf(pass, b)
-  if (task?.running) return CLONE_TASK.test(b.upid!) ? { kind: "write", what: "stop_task" } : waiting
+  if (task?.running) return STOPPABLE_TASK.test(b.upid!) ? { kind: "write", what: "stop_task" } : waiting
   const seen = await look(pass, b)
   // Before anything else, marked or not: Proxmox destroys no locked VM, and without the row nobody would know of it.
   if (seen.cloning) return lockedCopy(pass, b)
@@ -360,6 +381,7 @@ async function answered(pass: Pass, b: VdiTemplateBuild, r: Answer | null, busy:
   if (r.kind === "failed") return fail(pass, b, r.code, r.detail)
   if (r.kind === "next") return goOn(pass, b, r.step, busy)
   if (r.kind === "converted") return finish(pass, b)
+  if (r.kind === "found") return void (await advance(b, { upid: r.upid }))
   if (r.kind === "gone") return forget(pass, b, r.foreign ? "not_ours" : "gone")
   // A write that is refused again and again ends on the limit of its step, like an answer that is not enough.
   if (b.step !== "deleting" && b.step !== "copy" && overLimit(pass, b, mem)) return fail(pass, b, limitCode(b), mem.detail)
@@ -434,12 +456,24 @@ const WRITES: Record<Extract<Answer, { kind: "write" }>["what"], (pass: Pass, b:
     if (mem.failedStarts >= MAX_STARTS && !(e instanceof NotOurs)) fail(pass, b, "build_boot_failed")
   }),
 
-  shutdown: (pass, b) => write(pass, b, "shut down", async () => {
-    const copy = await forWrite(pass, b)
-    if (copy?.status !== "running") return
-    memoryOf(pass, b).shutdownAt = pass.deps.now().getTime()
-    await pass.deps.shutdownDesktop(ownerOf(b), copy.vm)
-  }),
+  shutdown: (pass, b) => {
+    let asked = false
+    write(pass, b, "shut down", async () => {
+      // The queue tries again after a connection that dropped: this one may have been taken.
+      if (asked) return
+      const seen = await look(pass, b)
+      if (seen.ours === false) throw new NotOurs("no copy of this build under the VMID")
+      // The queue may have been long: read again, right before the call.
+      if (seen.status !== "running" || (await pass.deps.builds.sysprepState(ownerOf(b), seen.vm)).status !== "sealed") return
+      const copy = await forWrite(pass, b)
+      // Written first: without it, a copy found off could not tell a shutdown whose answer was lost from a crash.
+      if (copy?.status !== "running" || !(await advance(b, { upid: TASK_UNKNOWN }))) return
+      asked = true
+      const mem = memoryOf(pass, b)
+      mem.shutdowns = (mem.shutdowns ?? 0) + 1
+      await advance(b, { upid: await pass.deps.builds.shutdownCopy(ownerOf(b), copy.vm) })
+    })
+  },
 
   convert: (pass, b) => {
     let upid = ""
@@ -456,8 +490,8 @@ const WRITES: Record<Extract<Answer, { kind: "write" }>["what"], (pass: Pass, b:
     }, undefined, async () => { if (upid) await advance(b, { upid }) })
   },
 
-  // The task is ours by its id: Proxmox removes what it had copied when it stops.
-  stop_task: (pass, b) => write(pass, b, "stopped being copied", async () => {
+  // The task is ours by its id. Of a clone, Proxmox removes what it had copied.
+  stop_task: (pass, b) => write(pass, b, "stopped being copied or shut down", async () => {
     await holdLease(pass)
     await pass.deps.builds.stopTask(ownerOf(b), b.upid!)
   }),

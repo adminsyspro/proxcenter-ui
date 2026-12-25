@@ -200,7 +200,7 @@ describe('navbar bell', () => {
     fireEvent.click(screen.getByLabelText('about.viewRelease'))
     expect(window.open).toHaveBeenCalledWith('https://example.com/r', '_blank')
     fireEvent.click(screen.getByLabelText('license.nodeLimitUpgrade'))
-    expect(window.open).toHaveBeenLastCalledWith('https://proxcenter.io/account/subscribe', '_blank')
+    expect(window.open).toHaveBeenLastCalledWith('https://proxcenter.io/account/subscribe', '_blank', 'noopener')
     expect(h.push).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByText('license.expirationWarning'))

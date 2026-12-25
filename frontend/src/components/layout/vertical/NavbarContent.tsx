@@ -978,7 +978,7 @@ return () => window.removeEventListener('keydown', onKeyDown)
                           size='small'
                           onClick={(e) => {
                             e.stopPropagation()
-                            window.open('https://proxcenter.io/account/subscribe', '_blank')
+                            window.open('https://proxcenter.io/account/subscribe', '_blank', 'noopener')
                           }}
                           sx={{
                             opacity: 0.7,

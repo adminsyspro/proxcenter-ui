@@ -732,16 +732,16 @@ function ConnectionsTab() {
     }
   })
 
-  // Diagnostic column (shared across all 6 grids)
-  const makeDiagnosticColumn = (): GridColDef<ConnectionRow> => ({
-    field: 'diagnostic',
+  // Icon button column shared by the diagnostic and connection check actions
+  const makeRowButtonColumn = (field: string, title: string, icon: string, onOpen: (row: ConnectionRow) => void): GridColDef<ConnectionRow> => ({
+    field,
     headerName: '',
     width: 46,
     sortable: false,
     renderCell: params => (
       <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
         <Tooltip
-          title={t('settings.diagnostics.runDiagnostics')}
+          title={title}
           slotProps={{
             tooltip: {
               sx: {
@@ -757,45 +757,124 @@ function ConnectionsTab() {
         >
           <IconButton
             size='small'
-            onClick={(e) => { e.stopPropagation(); openDiagnostic(params.row.id, params.row.name) }}
+            onClick={(e) => { e.stopPropagation(); onOpen(params.row) }}
             sx={{ width: 28, height: 28 }}
           >
-            <i className='ri-heart-pulse-line' style={{ fontSize: 16 }} />
+            <i className={icon} style={{ fontSize: 16 }} />
           </IconButton>
         </Tooltip>
       </Box>
     )
   })
 
+  // Diagnostic column (shared across all 6 grids)
+  const makeDiagnosticColumn = () =>
+    makeRowButtonColumn('diagnostic', t('settings.diagnostics.runDiagnostics'), 'ri-heart-pulse-line', row => openDiagnostic(row.id, row.name))
+
   // "Check connection" column (PVE grid only): read-only probes with a fix per failure
-  const makeCheckColumn = (): GridColDef<ConnectionRow> => ({
-    field: 'check',
-    headerName: '',
-    width: 46,
-    sortable: false,
+  const makeCheckColumn = () =>
+    makeRowButtonColumn('check', t('settings.connectionCheck.button'), 'ri-shield-check-line', row => setCheckConn({ id: row.id, name: row.name }))
+
+  // Columns every connection type shares
+  const connectionLogo = (src: string) => <img src={src} alt='' width={18} height={18} style={{ opacity: 0.8 }} />
+
+  const makeNameColumn = (logo: ReactNode, onTlsChanged?: () => void): GridColDef<ConnectionRow> => ({
+    field: 'name',
+    headerName: t('common.name'),
+    flex: 1,
+    minWidth: 180,
+    renderCell: params => (
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
+        {logo}
+        <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.value}</Typography>
+        {onTlsChanged && <ConnectionTlsLock connection={params.row} onChanged={onTlsChanged} />}
+      </Box>
+    )
+  })
+
+  const makeUrlColumn = (headerName: string, minWidth: number): GridColDef<ConnectionRow> => ({
+    field: 'baseUrl',
+    headerName,
+    flex: 1.2,
+    minWidth,
     renderCell: params => (
       <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-        <Tooltip
-          title={t('settings.connectionCheck.button')}
-          slotProps={{
-            tooltip: {
-              sx: {
-                bgcolor: 'background.paper',
-                color: 'text.primary',
-                border: '1px solid',
-                borderColor: 'divider',
-                borderRadius: 1,
-                boxShadow: 3,
-              }
-            }
-          }}
-        >
-          <IconButton
-            size='small'
-            onClick={(e) => { e.stopPropagation(); setCheckConn({ id: params.row.id, name: params.row.name }) }}
-            sx={{ width: 28, height: 28 }}
-          >
-            <i className='ri-shield-check-line' style={{ fontSize: 16 }} />
+        <Typography variant='body2' sx={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '0.8rem', opacity: 0.8 }}>
+          {params.value}
+        </Typography>
+      </Box>
+    )
+  })
+
+  const makeStatusColumn = (onNodesLoaded?: () => void): GridColDef<ConnectionRow> => ({
+    field: 'status',
+    headerName: t('common.status'),
+    width: 160,
+    renderCell: params => (
+      <ConnectionStatus connection={params.row} autoTest={true} onNodesLoaded={onNodesLoaded} />
+    )
+  })
+
+  const makeSshColumn = (): GridColDef<ConnectionRow> => ({
+    field: 'sshEnabled',
+    headerName: t('settings.sshHeader'),
+    width: 80,
+    renderCell: params => (
+      <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
+        {params.value ? (
+          <Chip size='small' label={t('common.yes')} color='success' variant='outlined' icon={<i className='ri-terminal-line' style={{ fontSize: 14 }} />} />
+        ) : (
+          <Typography variant='caption' sx={{ opacity: 0.4 }}>{t('common.no')}</Typography>
+        )}
+      </Box>
+    )
+  })
+
+  const makeLocationColumn = (): GridColDef<ConnectionRow> => ({
+    field: 'locationLabel',
+    headerName: t('settings.location'),
+    width: 180,
+    renderCell: params => {
+      const country = params.row.country
+      const country3 = findCountry(country)?.code
+      if (!params.value && !country3) {
+        return (
+          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
+            <Typography variant='caption' sx={{ opacity: 0.3 }}>—</Typography>
+          </Box>
+        )
+      }
+      return (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, height: '100%', overflow: 'hidden' }}>
+          {country3 && <CountryFlag code={country3} size={18} />}
+          {params.value ? (
+            <>
+              <i className='ri-map-pin-2-line' style={{ fontSize: 14, opacity: 0.6 }} />
+              <Typography variant='body2' noWrap>{params.value}</Typography>
+            </>
+          ) : country3 ? (
+            <Typography variant='body2' sx={{ opacity: 0.7 }}>{country3}</Typography>
+          ) : null}
+        </Box>
+      )
+    },
+  })
+
+  const makeActionsColumn = (type: ConnectionType): GridColDef<ConnectionRow> => ({
+    field: 'actions',
+    headerName: '',
+    width: 100,
+    sortable: false,
+    renderCell: params => (
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: '100%' }}>
+        <Tooltip title={t('common.edit')}>
+          <IconButton size='small' onClick={() => openEditDialog(params.row)}>
+            <i className='ri-pencil-line' style={{ fontSize: 16 }} />
+          </IconButton>
+        </Tooltip>
+        <Tooltip title={t('common.delete')}>
+          <IconButton size='small' color='error' onClick={() => deleteConnection(params.row.id, type)}>
+            <i className='ri-delete-bin-6-line' style={{ fontSize: 16 }} />
           </IconButton>
         </Tooltip>
       </Box>
@@ -805,41 +884,10 @@ function ConnectionsTab() {
   // PVE Columns
   const pveColumns = useMemo<GridColDef<ConnectionRow>[]>(
     () => [
-      {
-        field: 'name',
-        headerName: t('common.name'),
-        flex: 1,
-        minWidth: 180,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
-            <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt='' width={18} height={18} style={{ opacity: 0.8 }} />
-            <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.value}</Typography>
-            <ConnectionTlsLock connection={params.row} onChanged={loadPveConnections} />
-          </Box>
-        )
-      },
+      makeNameColumn(connectionLogo(theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'), loadPveConnections),
       makeTenantVdcColumn(tenantNameMap, vdcsByConnection),
-      {
-        field: 'baseUrl',
-        headerName: t('settings.urlApi'),
-        flex: 1.2,
-        minWidth: 240,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            <Typography variant='body2' sx={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '0.8rem', opacity: 0.8 }}>
-              {params.value}
-            </Typography>
-          </Box>
-        )
-      },
-      {
-        field: 'status',
-        headerName: t('common.status'),
-        width: 160,
-        renderCell: params => (
-          <ConnectionStatus connection={params.row} autoTest={true} onNodesLoaded={loadPveConnections} />
-        )
-      },
+      makeUrlColumn(t('settings.urlApi'), 240),
+      makeStatusColumn(loadPveConnections),
       {
         field: 'version',
         headerName: t('common.version'),
@@ -937,7 +985,7 @@ function ConnectionsTab() {
                       aria-label={t('settings.detectCeph')}
                       size='small'
                       disabled={isDetecting}
-                      onClick={(e) => { e.stopPropagation(); handleDetectCeph(params.row.id) }}
+                      onClick={(e) => { e.stopPropagation(); void handleDetectCeph(params.row.id) }}
                       sx={{ width: 24, height: 24 }}
                     >
                       <i className={isDetecting ? 'ri-loader-4-line' : 'ri-refresh-line'} style={{ fontSize: 14, animation: isDetecting ? 'spin 1s linear infinite' : 'none' }} />
@@ -949,20 +997,7 @@ function ConnectionsTab() {
           )
         }
       },
-      {
-        field: 'sshEnabled',
-        headerName: t('settings.sshHeader'),
-        width: 80,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            {params.value ? (
-              <Chip size='small' label={t('common.yes')} color='success' variant='outlined' icon={<i className='ri-terminal-line' style={{ fontSize: 14 }} />} />
-            ) : (
-              <Typography variant='caption' sx={{ opacity: 0.4 }}>{t('common.no')}</Typography>
-            )}
-          </Box>
-        )
-      },
+      makeSshColumn(),
       {
         field: 'sshUseSudo',
         headerName: t('settings.sudoColumn.header'),
@@ -981,57 +1016,10 @@ function ConnectionsTab() {
           </Box>
         )
       },
-      {
-        field: 'locationLabel',
-        headerName: t('settings.location'),
-        width: 180,
-        renderCell: params => {
-          const country = params.row.country
-          const country3 = findCountry(country)?.code
-          if (!params.value && !country3) {
-            return (
-              <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-                <Typography variant='caption' sx={{ opacity: 0.3 }}>—</Typography>
-              </Box>
-            )
-          }
-          return (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, height: '100%', overflow: 'hidden' }}>
-              {country3 && <CountryFlag code={country3} size={18} />}
-              {params.value ? (
-                <>
-                  <i className='ri-map-pin-2-line' style={{ fontSize: 14, opacity: 0.6 }} />
-                  <Typography variant='body2' noWrap>{params.value}</Typography>
-                </>
-              ) : country3 ? (
-                <Typography variant='body2' sx={{ opacity: 0.7 }}>{country3}</Typography>
-              ) : null}
-            </Box>
-          )
-        },
-      },
+      makeLocationColumn(),
       makeDiagnosticColumn(),
       makeCheckColumn(),
-      {
-        field: 'actions',
-        headerName: '',
-        width: 100,
-        sortable: false,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: '100%' }}>
-            <Tooltip title={t('common.edit')}>
-              <IconButton size='small' onClick={() => openEditDialog(params.row)}>
-                <i className='ri-pencil-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title={t('common.delete')}>
-              <IconButton size='small' color='error' onClick={() => deleteConnection(params.row.id, 'pve')}>
-                <i className='ri-delete-bin-6-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        )
-      }
+      makeActionsColumn('pve')
     ],
     [t, loadPveConnections, theme, tenantNameMap, vdcsByConnection, detectingCephId]
   )
@@ -1039,41 +1027,10 @@ function ConnectionsTab() {
   // PBS Columns
   const pbsColumns = useMemo<GridColDef<ConnectionRow>[]>(
     () => [
-      {
-        field: 'name',
-        headerName: t('common.name'),
-        flex: 1,
-        minWidth: 180,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
-            <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt='' width={18} height={18} style={{ opacity: 0.8 }} />
-            <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.value}</Typography>
-            <ConnectionTlsLock connection={params.row} onChanged={loadPbsConnections} />
-          </Box>
-        )
-      },
+      makeNameColumn(connectionLogo(theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'), loadPbsConnections),
       makeTenantVdcColumn(tenantNameMap, vdcsByConnection),
-      {
-        field: 'baseUrl',
-        headerName: t('settings.urlApi'),
-        flex: 1.2,
-        minWidth: 240,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            <Typography variant='body2' sx={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '0.8rem', opacity: 0.8 }}>
-              {params.value}
-            </Typography>
-          </Box>
-        )
-      },
-      {
-        field: 'status',
-        headerName: t('common.status'),
-        width: 160,
-        renderCell: params => (
-          <ConnectionStatus connection={params.row} autoTest={true} />
-        )
-      },
+      makeUrlColumn(t('settings.urlApi'), 240),
+      makeStatusColumn(),
       {
         field: 'version',
         headerName: t('common.version'),
@@ -1085,56 +1042,9 @@ function ConnectionsTab() {
           </Box>
         )
       },
-      {
-        field: 'locationLabel',
-        headerName: t('settings.location'),
-        width: 180,
-        renderCell: params => {
-          const country = params.row.country
-          const country3 = findCountry(country)?.code
-          if (!params.value && !country3) {
-            return (
-              <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-                <Typography variant='caption' sx={{ opacity: 0.3 }}>—</Typography>
-              </Box>
-            )
-          }
-          return (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, height: '100%', overflow: 'hidden' }}>
-              {country3 && <CountryFlag code={country3} size={18} />}
-              {params.value ? (
-                <>
-                  <i className='ri-map-pin-2-line' style={{ fontSize: 14, opacity: 0.6 }} />
-                  <Typography variant='body2' noWrap>{params.value}</Typography>
-                </>
-              ) : country3 ? (
-                <Typography variant='body2' sx={{ opacity: 0.7 }}>{country3}</Typography>
-              ) : null}
-            </Box>
-          )
-        },
-      },
+      makeLocationColumn(),
       makeDiagnosticColumn(),
-      {
-        field: 'actions',
-        headerName: '',
-        width: 100,
-        sortable: false,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: '100%' }}>
-            <Tooltip title={t('common.edit')}>
-              <IconButton size='small' onClick={() => openEditDialog(params.row)}>
-                <i className='ri-pencil-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title={t('common.delete')}>
-              <IconButton size='small' color='error' onClick={() => deleteConnection(params.row.id, 'pbs')}>
-                <i className='ri-delete-bin-6-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        )
-      }
+      makeActionsColumn('pbs')
     ],
     [t, theme, tenantNameMap, vdcsByConnection, loadPbsConnections]
   )
@@ -1142,75 +1052,13 @@ function ConnectionsTab() {
   // VMware columns
   const vmwareColumns = useMemo<GridColDef<ConnectionRow>[]>(
     () => [
-      {
-        field: 'name',
-        headerName: t('common.name'),
-        flex: 1,
-        minWidth: 180,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
-            <img src='/images/esxi-logo.svg' alt='' width={18} height={18} style={{ opacity: 0.8 }} />
-            <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.value}</Typography>
-          </Box>
-        )
-      },
+      makeNameColumn(connectionLogo('/images/esxi-logo.svg')),
       makeTenantVdcColumn(tenantNameMap, vdcsByConnection),
-      {
-        field: 'baseUrl',
-        headerName: t('settings.esxiHost'),
-        flex: 1.2,
-        minWidth: 200,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            <Typography variant='body2' sx={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '0.8rem', opacity: 0.8 }}>
-              {params.value}
-            </Typography>
-          </Box>
-        )
-      },
-      {
-        field: 'status',
-        headerName: t('common.status'),
-        width: 160,
-        renderCell: params => (
-          <ConnectionStatus connection={params.row} autoTest={true} />
-        )
-      },
-      {
-        field: 'sshEnabled',
-        headerName: t('settings.sshHeader'),
-        width: 80,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            {params.value ? (
-              <Chip size='small' label={t('common.yes')} color='success' variant='outlined' icon={<i className='ri-terminal-line' style={{ fontSize: 14 }} />} />
-            ) : (
-              <Typography variant='caption' sx={{ opacity: 0.4 }}>{t('common.no')}</Typography>
-            )}
-          </Box>
-        )
-      },
+      makeUrlColumn(t('settings.esxiHost'), 200),
+      makeStatusColumn(),
+      makeSshColumn(),
       makeDiagnosticColumn(),
-      {
-        field: 'actions',
-        headerName: '',
-        width: 100,
-        sortable: false,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: '100%' }}>
-            <Tooltip title={t('common.edit')}>
-              <IconButton size='small' onClick={() => openEditDialog(params.row)}>
-                <i className='ri-pencil-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title={t('common.delete')}>
-              <IconButton size='small' color='error' onClick={() => deleteConnection(params.row.id, 'vmware')}>
-                <i className='ri-delete-bin-6-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        )
-      }
+      makeActionsColumn('vmware')
     ],
     [t, tenantNameMap, vdcsByConnection]
   )
@@ -1218,32 +1066,9 @@ function ConnectionsTab() {
   // XCP-ng columns
   const xcpngColumns = useMemo<GridColDef<ConnectionRow>[]>(
     () => [
-      {
-        field: 'name',
-        headerName: t('common.name'),
-        flex: 1,
-        minWidth: 180,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
-            <img src='/images/xcpng-logo.svg' alt='' width={18} height={18} style={{ opacity: 0.8 }} />
-            <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.value}</Typography>
-          </Box>
-        )
-      },
+      makeNameColumn(connectionLogo('/images/xcpng-logo.svg')),
       makeTenantVdcColumn(tenantNameMap, vdcsByConnection),
-      {
-        field: 'baseUrl',
-        headerName: t('settings.xcpngHost'),
-        flex: 1.2,
-        minWidth: 200,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            <Typography variant='body2' sx={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '0.8rem', opacity: 0.8 }}>
-              {params.value}
-            </Typography>
-          </Box>
-        )
-      },
+      makeUrlColumn(t('settings.xcpngHost'), 200),
       {
         field: 'subType',
         headerName: t('settings.xcpngModeColumn'),
@@ -1263,64 +1088,10 @@ function ConnectionsTab() {
           </Box>
         )
       },
-      {
-        field: 'status',
-        headerName: t('common.status'),
-        width: 160,
-        renderCell: params => (
-          <ConnectionStatus connection={params.row} autoTest={true} />
-        )
-      },
-      {
-        field: 'locationLabel',
-        headerName: t('settings.location'),
-        width: 180,
-        renderCell: params => {
-          const country = params.row.country
-          const country3 = findCountry(country)?.code
-          if (!params.value && !country3) {
-            return (
-              <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-                <Typography variant='caption' sx={{ opacity: 0.3 }}>—</Typography>
-              </Box>
-            )
-          }
-          return (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, height: '100%', overflow: 'hidden' }}>
-              {country3 && <CountryFlag code={country3} size={18} />}
-              {params.value ? (
-                <>
-                  <i className='ri-map-pin-2-line' style={{ fontSize: 14, opacity: 0.6 }} />
-                  <Typography variant='body2' noWrap>{params.value}</Typography>
-                </>
-              ) : country3 ? (
-                <Typography variant='body2' sx={{ opacity: 0.7 }}>{country3}</Typography>
-              ) : null}
-            </Box>
-          )
-        },
-      },
+      makeStatusColumn(),
+      makeLocationColumn(),
       makeDiagnosticColumn(),
-      {
-        field: 'actions',
-        headerName: '',
-        width: 100,
-        sortable: false,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: '100%' }}>
-            <Tooltip title={t('common.edit')}>
-              <IconButton size='small' onClick={() => openEditDialog(params.row)}>
-                <i className='ri-pencil-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title={t('common.delete')}>
-              <IconButton size='small' color='error' onClick={() => deleteConnection(params.row.id, 'xcpng')}>
-                <i className='ri-delete-bin-6-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        )
-      }
+      makeActionsColumn('xcpng')
     ],
     [t, tenantNameMap, vdcsByConnection]
   )
@@ -1328,61 +1099,12 @@ function ConnectionsTab() {
   // Nutanix columns
   const nutanixColumns = useMemo<GridColDef<ConnectionRow>[]>(
     () => [
-      {
-        field: 'name',
-        headerName: t('common.name'),
-        flex: 1,
-        minWidth: 180,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
-            <img src='/images/nutanix-logo.svg' alt='' width={18} height={18} style={{ opacity: 0.8 }} />
-            <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.value}</Typography>
-          </Box>
-        )
-      },
+      makeNameColumn(connectionLogo('/images/nutanix-logo.svg')),
       makeTenantVdcColumn(tenantNameMap, vdcsByConnection),
-      {
-        field: 'baseUrl',
-        headerName: 'Prism Central',
-        flex: 1.2,
-        minWidth: 200,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            <Typography variant='body2' sx={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '0.8rem', opacity: 0.8 }}>
-              {params.value}
-            </Typography>
-          </Box>
-        )
-      },
-      {
-        field: 'status',
-        headerName: t('common.status'),
-        width: 160,
-        renderCell: params => (
-          <ConnectionStatus connection={params.row} autoTest={true} />
-        )
-      },
+      makeUrlColumn('Prism Central', 200),
+      makeStatusColumn(),
       makeDiagnosticColumn(),
-      {
-        field: 'actions',
-        headerName: '',
-        width: 100,
-        sortable: false,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: '100%' }}>
-            <Tooltip title={t('common.edit')}>
-              <IconButton size='small' onClick={() => openEditDialog(params.row)}>
-                <i className='ri-pencil-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title={t('common.delete')}>
-              <IconButton size='small' color='error' onClick={() => deleteConnection(params.row.id, 'nutanix')}>
-                <i className='ri-delete-bin-6-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        )
-      }
+      makeActionsColumn('nutanix')
     ],
     [t, tenantNameMap, vdcsByConnection]
   )
@@ -1390,61 +1112,12 @@ function ConnectionsTab() {
   // Hyper-V columns
   const hypervColumns = useMemo<GridColDef<ConnectionRow>[]>(
     () => [
-      {
-        field: 'name',
-        headerName: t('common.name'),
-        flex: 1,
-        minWidth: 180,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
-            <i className='ri-microsoft-line' style={{ fontSize: 18, color: '#0078d4', opacity: 0.8 }} />
-            <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.value}</Typography>
-          </Box>
-        )
-      },
+      makeNameColumn(<i className='ri-microsoft-line' style={{ fontSize: 18, color: '#0078d4', opacity: 0.8 }} />),
       makeTenantVdcColumn(tenantNameMap, vdcsByConnection),
-      {
-        field: 'baseUrl',
-        headerName: 'Hyper-V Host',
-        flex: 1.2,
-        minWidth: 200,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            <Typography variant='body2' sx={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '0.8rem', opacity: 0.8 }}>
-              {params.value}
-            </Typography>
-          </Box>
-        )
-      },
-      {
-        field: 'status',
-        headerName: t('common.status'),
-        width: 160,
-        renderCell: params => (
-          <ConnectionStatus connection={params.row} autoTest={true} />
-        )
-      },
+      makeUrlColumn('Hyper-V Host', 200),
+      makeStatusColumn(),
       makeDiagnosticColumn(),
-      {
-        field: 'actions',
-        headerName: '',
-        width: 100,
-        sortable: false,
-        renderCell: params => (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: '100%' }}>
-            <Tooltip title={t('common.edit')}>
-              <IconButton size='small' onClick={() => openEditDialog(params.row)}>
-                <i className='ri-pencil-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title={t('common.delete')}>
-              <IconButton size='small' color='error' onClick={() => deleteConnection(params.row.id, 'hyperv')}>
-                <i className='ri-delete-bin-6-line' style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        )
-      }
+      makeActionsColumn('hyperv')
     ],
     [t, tenantNameMap, vdcsByConnection]
   )

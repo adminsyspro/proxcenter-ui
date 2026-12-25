@@ -1,0 +1,167 @@
+/**
+ * What ProxCenter asks of a Windows desktop or template through the QEMU guest
+ * agent (roadmap#285): one fixed script per function (windowsScripts.ts), no
+ * state here. What a guest answers is only trustworthy while no user has had
+ * the desktop.
+ *
+ * Three outcomes everywhere. The agent is silent (booting, busy, restarting, or
+ * its answer was lost): `pending`, or `AGENT_SILENT` from a function that
+ * changes something, which may then have done it: all of them can be run again.
+ * The guest answered no, or nonsense: a failure. Proxmox did not answer: throws.
+ */
+import { agentExec, type AgentTarget } from "@/lib/guestFileRestore/writers/agent"
+import { pveFetch } from "@/lib/proxmox/client"
+
+import { RdpTicketData } from "./broker/schemas"
+import {
+  CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, READ_IDENTITY_COMMAND, START_SYSPREP_COMMAND, SYSPREP_FAILURE_COMMAND, WINDOWS_STATE_COMMAND,
+} from "./windowsScripts"
+
+export type Done = { ok: true } | { ok: false; detail: string }
+export type WindowsState =
+  | { status: "pending" }
+  | { status: "ready"; edition: string; build: number; domainJoined: boolean; bitlocker: boolean }
+  | { status: "not_windows" }
+export type WindowsIdentity =
+  | { status: "pending" }
+  | { status: "ok"; computerName: string; machineSid: string; certFingerprint: string; rdpListening: boolean }
+
+/** The `detail` of an action the agent gave no answer about. */
+export const AGENT_SILENT = "agent_silent"
+
+/** PowerShell alone takes several seconds to start in a Windows that has just booted. */
+const READ_TIMEOUT_MS = 60_000
+const ACTION_TIMEOUT_MS = 120_000
+const LOG_CHARS = 2048
+
+/**
+ * No answer from the agent, by it or by PVE on its behalf. A pid it does not
+ * know: it restarted, or it gave the result, and forgot it, when PVE had
+ * stopped waiting ("PID lld", as its Windows build writes any pid).
+ */
+const NO_ANSWER = /guest agent is not running|no qemu guest agent|qga command '[\w-]+' failed|qga socket|guest command timed out|exec returned no pid|VM \d+ (is )?not running|parameter 'pid'|PID \S+ does not exist/i
+/** The agent answered, and refused to run the command. */
+const REFUSED = /agent error:|guest-exec has been disabled/i
+
+const MACHINE_SID = /^S-1-5-21(-\d+){3}$/
+const COMPUTER_NAME = /^(?!\d+$)[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?$/i
+
+type Outcome = { kind: "answer"; value: Record<string, unknown> } | { kind: "silent" } | { kind: "refused" } | { kind: "failed"; detail: string }
+
+const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const failed = (detail: string): { ok: false; detail: string } => ({ ok: false, detail })
+
+/** JSON in ASCII: Proxmox encodes the input byte by byte. */
+const asciiJson = (value: unknown) => JSON.stringify(value).replace(/[^\x20-\x7e]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)
+
+/** Whether a text repeats a secret, as it is or as JSON wrote it. */
+function repeats(message: string, secret: string | undefined): boolean {
+  if (!secret) return false
+  return [secret, JSON.stringify(secret).slice(1, -1), asciiJson(secret).slice(1, -1)].some(s => message.includes(s))
+}
+
+/** Runs one of the constant scripts. `secret` is the part of `input` that must not come back in any text. */
+async function run(target: AgentTarget, command: string[], signal: AbortSignal, timeoutMs: number, input?: object, secret?: string): Promise<Outcome> {
+  let r
+  try {
+    r = await agentExec(target, [...command], input && asciiJson(input), signal, timeoutMs)
+  } catch (e) {
+    if (NO_ANSWER.test(text(e))) return { kind: "silent" }
+    if (REFUSED.test(text(e))) return { kind: "refused" }
+    if (repeats(text(e), secret)) throw new Error("Proxmox refused the guest command")
+    throw e
+  }
+  const value = r.exitcode === 0 && !r.truncated ? oneJsonLine(r.out) : null
+  if (value?.ok === true) return { kind: "answer", value }
+  if (value?.ok !== false || typeof value.detail !== "string") return { kind: "failed", detail: "unreadable_answer" }
+  return { kind: "failed", detail: repeats(value.detail, secret) ? "script_failed" : value.detail.slice(0, 300) }
+}
+
+function oneJsonLine(out: string): Record<string, unknown> | null {
+  const line = out.trim()
+  if (/[\r\n]/.test(line)) return null
+  try {
+    const value: unknown = JSON.parse(line)
+    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+/** `run` for the functions that change something. */
+async function act(target: AgentTarget, command: string[], input: object, secret: string | undefined, signal: AbortSignal): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; detail: string }> {
+  const r = await run(target, command, signal, ACTION_TIMEOUT_MS, input, secret)
+  if (r.kind === "answer") return { ok: true, value: r.value }
+  if (r.kind === "failed") return failed(r.detail)
+  return failed(r.kind === "silent" ? AGENT_SILENT : "agent_refused")
+}
+
+/** Whether Windows has finished its setup, and what it is. `build` tells Server 2016 from 2019, which `edition` does not. */
+export async function windowsState(target: AgentTarget, signal: AbortSignal): Promise<WindowsState> {
+  const r = await run(target, WINDOWS_STATE_COMMAND, signal, READ_TIMEOUT_MS)
+  if (r.kind === "refused") return (await isAnotherSystem(target, signal)) ? { status: "not_windows" } : { status: "pending" }
+  if (r.kind !== "answer" || r.value.ready !== true) return { status: "pending" }
+  const { edition, build, domainJoined, bitlocker } = r.value
+  if (typeof edition !== "string" || !edition || typeof build !== "number" || typeof domainJoined !== "boolean" || typeof bitlocker !== "boolean") return { status: "pending" }
+  return { status: "ready", edition, build, domainJoined, bitlocker }
+}
+
+/** The agent says which system it runs on in one word, whatever the language of its error messages. */
+async function isAnotherSystem(target: AgentTarget, signal: AbortSignal): Promise<boolean> {
+  try {
+    const path = `/nodes/${encodeURIComponent(target.node)}/qemu/${target.vmid}/agent/get-osinfo`
+    const info = await pveFetch<{ result?: { id?: string } } | null>(target.conn, path, { signal })
+    const id = info?.result?.id
+    return !!id && id !== "mswindows"
+  } catch (e) {
+    if (NO_ANSWER.test(text(e)) || REFUSED.test(text(e)) || /has been disabled/i.test(text(e))) return false
+    throw e
+  }
+}
+
+/** Names the computer, turns Remote Desktop on with a certificate of its own, then restarts Windows 5 s after the answer. */
+export async function configureRdp(target: AgentTarget, input: { computerName: string }, signal: AbortSignal): Promise<Done> {
+  if (!COMPUTER_NAME.test(input.computerName)) return failed("invalid_computer_name")
+  const r = await act(target, CONFIGURE_RDP_COMMAND, { computerName: input.computerName }, undefined, signal)
+  return r.ok ? { ok: true } : r
+}
+
+/** The name in use (Windows writes it in capitals), the machine SID, and the certificate bound to the RDP listener. */
+export async function readIdentity(target: AgentTarget, signal: AbortSignal): Promise<WindowsIdentity> {
+  const r = await run(target, READ_IDENTITY_COMMAND, signal, READ_TIMEOUT_MS)
+  if (r.kind !== "answer") return { status: "pending" }
+  const { computerName, machineSid, rdpListening } = r.value
+  const certFingerprint = RdpTicketData.shape.certFingerprint.safeParse(r.value.certFingerprint)
+  if (typeof computerName !== "string" || !computerName || typeof machineSid !== "string" || !MACHINE_SID.test(machineSid) || typeof rdpListening !== "boolean" || !certFingerprint.success) return { status: "pending" }
+  return { status: "ok", computerName, machineSid, certFingerprint: certFingerprint.data, rdpListening }
+}
+
+/**
+ * The local account whose description is `marker`, created under the first free
+ * of `names` when there is none. An account that is not marked is never touched.
+ */
+export async function ensureAccount(
+  target: AgentTarget,
+  input: { marker: string; names: string[]; fullName: string; password: string; resetPassword: boolean },
+  signal: AbortSignal,
+): Promise<{ ok: true; name: string } | { ok: false; detail: string }> {
+  const { marker, names, fullName, password, resetPassword } = input
+  if (!marker.trim() || names.length === 0 || names.some(n => !n.trim()) || !password) return failed("invalid_input")
+  const r = await act(target, ENSURE_ACCOUNT_COMMAND, { marker, names, fullName, password, resetPassword }, password, signal)
+  if (r.ok === false) return r
+  return typeof r.value.name === "string" && r.value.name ? { ok: true, name: r.value.name } : failed("unreadable_answer")
+}
+
+/** Starts sysprep, which shuts Windows down when it is done; see `sysprepFailure` for when it is not. */
+export async function startSysprep(target: AgentTarget, input: { adminPassword: string }, signal: AbortSignal): Promise<Done> {
+  if (!input.adminPassword) return failed("invalid_input")
+  const r = await act(target, START_SYSPREP_COMMAND, { adminPassword: input.adminPassword }, input.adminPassword, signal)
+  return r.ok ? { ok: true } : r
+}
+
+/** The end of sysprep's error log once it stopped without sealing Windows; null while it runs, once it worked, or when the agent is silent. */
+export async function sysprepFailure(target: AgentTarget, signal: AbortSignal): Promise<string | null> {
+  const r = await run(target, SYSPREP_FAILURE_COMMAND, signal, READ_TIMEOUT_MS)
+  if (r.kind !== "answer" || typeof r.value.log !== "string") return null
+  return r.value.log.slice(-LOG_CHARS) || "Sysprep stopped without an error in its log"
+}

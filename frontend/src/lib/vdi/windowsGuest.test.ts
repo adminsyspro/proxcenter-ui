@@ -1,0 +1,231 @@
+/**
+ * roadmap#285: what ProxCenter runs inside Windows. The guest agent is faked at
+ * agentExec; the errors are the ones Proxmox writes. The scripts themselves are
+ * only tried for real, in a Windows VM of the lab.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const m = vi.hoisted(() => ({ exec: vi.fn<(...a: any[]) => Promise<any>>(), pveFetch: vi.fn<(...a: any[]) => Promise<any>>() }))
+vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pveFetch }))
+vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await original<object>()), agentExec: m.exec }))
+
+import { AGENT_SILENT, configureRdp, ensureAccount, readIdentity, startSysprep, sysprepFailure, windowsState } from './windowsGuest'
+import * as scripts from './windowsScripts'
+
+const target = { conn: { id: 'c1' } as any, node: 'pve1', vmid: 28641 }
+const signal = new AbortController().signal
+const PASSWORD = 'pW9"\\é-32-characters-of-a-secret'
+const ACCOUNT = { marker: 'ProxCenter VDI d1', names: ['alice', 'alice-2'], fullName: 'Alice 소영', password: PASSWORD, resetPassword: true }
+const SID = 'S-1-5-21-2987437401-4163255809-3708955113'
+const FINGERPRINT = `sha256:${Array(32).fill('0a').join(':')}`
+const IDENTITY = { ok: true, computerName: 'VDI-1', machineSid: SID, certFingerprint: FINGERPRINT, rdpListening: true }
+const READY = { ok: true, ready: true, edition: 'ServerStandardEval', build: 26100, domainJoined: false, bitlocker: false }
+
+const prints = (out: unknown, over = {}) => m.exec.mockResolvedValue({ exitcode: 0, out: `${typeof out === 'string' ? out : JSON.stringify(out)}\r\n`, err: '#< CLIXML noise', truncated: false, ...over })
+const breaks = (message: string) => m.exec.mockRejectedValue(new Error(message))
+
+/** Every function, called twice with values that differ. */
+const CALLS: Record<string, [() => Promise<unknown>, () => Promise<unknown>]> = {
+  windowsState: [() => windowsState(target, signal), () => windowsState({ ...target, vmid: 28642 }, signal)],
+  configureRdp: [() => configureRdp(target, { computerName: 'vdi-1' }, signal), () => configureRdp(target, { computerName: 'vdi-2' }, signal)],
+  readIdentity: [() => readIdentity(target, signal), () => readIdentity({ ...target, vmid: 28642 }, signal)],
+  ensureAccount: [() => ensureAccount(target, ACCOUNT, signal), () => ensureAccount(target, { marker: 'other', names: ['bob'], fullName: 'Bob', password: 'another-secret', resetPassword: false }, signal)],
+  startSysprep: [() => startSysprep(target, { adminPassword: PASSWORD }, signal), () => startSysprep(target, { adminPassword: 'another-secret' }, signal)],
+  sysprepFailure: [() => sysprepFailure(target, signal), () => sysprepFailure({ ...target, vmid: 28642 }, signal)],
+}
+/** The functions that change something and answer `{ ok }`. */
+const ACTIONS = ['configureRdp', 'ensureAccount', 'startSysprep'] as const
+
+const SILENT = [
+  'PVE 500 /nodes/pve1/qemu/28641/agent/exec: {"message":"QEMU guest agent is not running\\n","data":null}',
+  "PVE 500 /x: {\"message\":\"VM 28641 qga command 'guest-exec' failed - got timeout\\n\"}",
+  "PVE 500 /x: {\"message\":\"VM 28641 qga command 'guest-exec-status' failed - client closed connection\\n\"}",
+  'PVE 500 /x: {"message":"unable to connect to VM 28641 qga socket - timeout after 31 retries\\n"}',
+  'PVE 500 /x: {"message":"VM 28641 is not running\\n"}',
+  'PVE 500 /x: {"message":"Agent error: Invalid parameter \'pid\'\\n"}',
+  "PVE 500 /x: {\"message\":\"Agent error: PID lld does not exist\\n\"}",
+  'Guest command timed out after 60 s',
+]
+const OUTAGES = ['PVE 500 /nodes/pve1/qemu/28641/agent/exec: {"message":"internal error"}', 'PVE 595 /x: no route to host', 'connect ECONNREFUSED 10.42.0.101:8006', 'Cancelled']
+
+beforeEach(() => { m.exec.mockReset(); m.pveFetch.mockReset() })
+
+describe('the scripts', () => {
+  it.each(Object.entries(CALLS))('%s runs one constant command, its values only on standard input', async (_name, [first, second]) => {
+    prints({ ok: true })
+    await first()
+    await second()
+    const [a, b] = m.exec.mock.calls
+    expect(b[1]).toEqual(a[1])
+    const text = Buffer.from(a[1].at(-1), 'base64').toString('utf16le')
+    for (const value of [PASSWORD, 'alice', 'vdi-1', ACCOUNT.marker, 'Alice']) expect(text).not.toContain(value)
+  })
+
+  it('fit on a Windows command line', () => {
+    const commands = Object.entries(scripts).filter(([k]) => k.endsWith('_COMMAND')).map(([, c]) => c as string[])
+    expect(commands).toHaveLength(6)
+    for (const c of commands) expect(c.join(' ').length).toBeLessThan(32_000)
+  })
+
+  it('get their values as one ASCII JSON document', async () => {
+    prints({ ok: true, name: 'alice' })
+    await ensureAccount(target, ACCOUNT, signal)
+    const input = m.exec.mock.calls[0][2] as string
+    // Proxmox encodes the input byte by byte: anything else than ASCII breaks there.
+    expect(input).toMatch(/^[\x20-\x7e]+$/)
+    expect(JSON.parse(input)).toEqual(ACCOUNT)
+  })
+
+  it('get no input when they need none', async () => {
+    prints(READY)
+    await windowsState(target, signal)
+    expect(m.exec.mock.calls[0][2]).toBeUndefined()
+  })
+})
+
+describe('an agent that does not answer', () => {
+  it.each(SILENT)('is pending, or agent_silent for an action: %s', async message => {
+    breaks(message)
+    expect(await windowsState(target, signal)).toEqual({ status: 'pending' })
+    expect(await readIdentity(target, signal)).toEqual({ status: 'pending' })
+    expect(await sysprepFailure(target, signal)).toBeNull()
+    for (const a of ACTIONS) expect(await CALLS[a][0](), a).toEqual({ ok: false, detail: AGENT_SILENT })
+  })
+
+  it.each(OUTAGES)('is not an outage of Proxmox, which throws: %s', async message => {
+    breaks(message)
+    for (const [name, [call]] of Object.entries(CALLS)) await expect(call(), name).rejects.toThrow(message)
+  })
+})
+
+describe('what comes back', () => {
+  it.each(['', 'hello', '{"ok":true}\r\n{"ok":true}', 'noise\r\n{"ok":true}', '[]', 'null', '{"ok":"true"}'])('is a failure when it is not one JSON line: %j', async out => {
+    prints(out)
+    for (const a of ACTIONS) expect(await CALLS[a][0](), a).toEqual({ ok: false, detail: 'unreadable_answer' })
+    expect(await windowsState(target, signal)).toEqual({ status: 'pending' })
+    expect(await readIdentity(target, signal)).toEqual({ status: 'pending' })
+    expect(await sysprepFailure(target, signal)).toBeNull()
+  })
+
+  it('is a failure when it was cut or the script exited badly', async () => {
+    for (const over of [{ truncated: true }, { exitcode: 1 }]) {
+      prints({ ok: true, name: 'alice' }, over)
+      expect(await ensureAccount(target, ACCOUNT, signal)).toEqual({ ok: false, detail: 'unreadable_answer' })
+    }
+  })
+
+  it('never carries the input: agent error, script detail, thrown error', async () => {
+    const echoes = [PASSWORD, JSON.stringify(PASSWORD).slice(1, -1), JSON.stringify(PASSWORD).slice(1, -1).replace('é', '\\u00e9')]
+    for (const echo of echoes) {
+      breaks(`PVE 500 /x: {"message":"Agent error: cannot run ${echo}"}`)
+      for (const a of ['ensureAccount', 'startSysprep'] as const) expect(await CALLS[a][0]()).toEqual({ ok: false, detail: 'agent_refused' })
+      prints({ ok: false, detail: `create: ${echo}` })
+      for (const a of ['ensureAccount', 'startSysprep'] as const) expect(await CALLS[a][0]()).toEqual({ ok: false, detail: 'script_failed' })
+      breaks(`PVE 400 /x: bad value ${echo}`)
+      for (const a of ['ensureAccount', 'startSysprep'] as const) {
+        const e: any = await CALLS[a][0]().catch(x => x)
+        expect(e).toBeInstanceOf(Error)
+        expect(`${e.stack} ${e.cause}`).not.toContain(echo)
+      }
+    }
+  })
+
+  it('gives the detail of a failed script', async () => {
+    prints({ ok: false, detail: 'create: no_free_name 0x80131501' })
+    expect(await ensureAccount(target, ACCOUNT, signal)).toEqual({ ok: false, detail: 'create: no_free_name 0x80131501' })
+  })
+})
+
+describe('windowsState', () => {
+  it('is ready with what setup left', async () => {
+    prints(READY)
+    expect(await windowsState(target, signal)).toEqual({ status: 'ready', edition: 'ServerStandardEval', build: 26100, domainJoined: false, bitlocker: false })
+  })
+
+  it('is pending while setup runs, or when a check failed', async () => {
+    for (const out of [{ ok: true, ready: false }, { ok: false, detail: 'start: x' }, { ...READY, edition: '' }, { ...READY, bitlocker: null }]) {
+      prints(out)
+      expect(await windowsState(target, signal)).toEqual({ status: 'pending' })
+    }
+  })
+
+  it('asks the agent which system it is when PowerShell cannot be run', async () => {
+    for (const refusal of ["Guest agent command failed, error was 'Failed to execute child process “powershell.exe” (No such file or directory)'", 'Command guest-exec has been disabled: the command is not allowed']) {
+      breaks(`PVE 500 /x: {"message":"Agent error: ${refusal}"}`)
+      m.pveFetch.mockResolvedValue({ result: { id: 'debian' } })
+      expect(await windowsState(target, signal)).toEqual({ status: 'not_windows' })
+      expect(m.pveFetch.mock.calls[0][1]).toBe('/nodes/pve1/qemu/28641/agent/get-osinfo')
+      m.pveFetch.mockResolvedValue({ result: { id: 'mswindows' } })
+      expect(await windowsState(target, signal)).toEqual({ status: 'pending' })
+      m.pveFetch.mockResolvedValue({ result: {} })
+      expect(await windowsState(target, signal)).toEqual({ status: 'pending' })
+      m.pveFetch.mockRejectedValue(new Error('PVE 500 /x: {"message":"QEMU guest agent is not running"}'))
+      expect(await windowsState(target, signal)).toEqual({ status: 'pending' })
+      m.pveFetch.mockRejectedValue(new Error('PVE 595 /x: no route to host'))
+      await expect(windowsState(target, signal)).rejects.toThrow('595')
+    }
+  })
+})
+
+describe('configureRdp', () => {
+  it('answers ok', async () => {
+    prints({ ok: true })
+    expect(await configureRdp(target, { computerName: 'vdi-1' }, signal)).toEqual({ ok: true })
+  })
+
+  it('runs nothing for a name Windows does not take', async () => {
+    for (const computerName of ['', 'a-name-too-long1', '12345', 'vdi_1', 'vdi,O=x', '-vdi', 'vdi-']) {
+      expect(await configureRdp(target, { computerName }, signal), computerName).toEqual({ ok: false, detail: 'invalid_computer_name' })
+    }
+    expect(m.exec).not.toHaveBeenCalled()
+  })
+})
+
+describe('readIdentity', () => {
+  it('is what the desktop shows', async () => {
+    prints(IDENTITY)
+    expect(await readIdentity(target, signal)).toEqual({ status: 'ok', computerName: 'VDI-1', machineSid: SID, certFingerprint: FINGERPRINT, rdpListening: true })
+  })
+
+  it('is pending without a fingerprint of the contract, a machine SID, a name', async () => {
+    for (const odd of [{ certFingerprint: '' }, { certFingerprint: FINGERPRINT.toUpperCase() }, { certFingerprint: FINGERPRINT.slice(7) }, { certFingerprint: `${FINGERPRINT}:0a` }, { machineSid: '' }, { machineSid: `${SID}-500` }, { computerName: '' }, { rdpListening: 'yes' }]) {
+      prints({ ...IDENTITY, ...odd })
+      expect(await readIdentity(target, signal), JSON.stringify(odd)).toEqual({ status: 'pending' })
+    }
+  })
+})
+
+describe('ensureAccount', () => {
+  it('gives the name Windows knows', async () => {
+    prints({ ok: true, name: 'alice-2' })
+    expect(await ensureAccount(target, ACCOUNT, signal)).toEqual({ ok: true, name: 'alice-2' })
+    prints({ ok: true, name: '' })
+    expect(await ensureAccount(target, ACCOUNT, signal)).toEqual({ ok: false, detail: 'unreadable_answer' })
+  })
+
+  it('runs nothing without a marker, a name or a password: an empty marker is the description of any account', async () => {
+    for (const odd of [{ marker: '' }, { marker: ' ' }, { names: [] }, { names: [''] }, { password: '' }]) {
+      expect(await ensureAccount(target, { ...ACCOUNT, ...odd }, signal)).toEqual({ ok: false, detail: 'invalid_input' })
+    }
+    expect(m.exec).not.toHaveBeenCalled()
+  })
+})
+
+describe('sysprep', () => {
+  it('is started, never without an administrator password', async () => {
+    prints({ ok: true })
+    expect(await startSysprep(target, { adminPassword: PASSWORD }, signal)).toEqual({ ok: true })
+    m.exec.mockClear()
+    expect(await startSysprep(target, { adminPassword: '' }, signal)).toEqual({ ok: false, detail: 'invalid_input' })
+    expect(m.exec).not.toHaveBeenCalled()
+  })
+
+  it('tells its failure from its log, 2 KB of it, and nothing while it runs', async () => {
+    prints({ ok: true, log: null })
+    expect(await sysprepFailure(target, signal)).toBeNull()
+    prints({ ok: true, log: `x${'é'.repeat(2048)}` })
+    expect(await sysprepFailure(target, signal)).toBe('é'.repeat(2048))
+    prints({ ok: true, log: '' })
+    expect(await sysprepFailure(target, signal)).toBe('Sysprep stopped without an error in its log')
+  })
+})

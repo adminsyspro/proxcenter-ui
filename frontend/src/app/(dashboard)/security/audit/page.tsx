@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 
 import {
@@ -246,6 +246,38 @@ function DetailsCell({ details, errorMessage }: Readonly<{ details: string | Rec
    Stats Cards
 -------------------------------- */
 
+function DonutCard({ title, value, total, color }: Readonly<{ title: string; value: number; total: number; color: string }>) {
+  const remainder = Math.max(0, total - value)
+
+  return (
+    <Card variant='outlined'>
+      <CardContent sx={{ py: 1.5, px: 2, display: 'flex', alignItems: 'center', gap: 1.5 }}>
+        <Box sx={{ width: 52, height: 52, flexShrink: 0 }}>
+          <ChartContainer>
+            <PieChart>
+              <Pie
+                data={[{ value: value || 0 }, { value: remainder || 1 }]}
+                dataKey='value'
+                cx='50%' cy='50%'
+                innerRadius={14} outerRadius={24}
+                strokeWidth={0}
+                startAngle={90} endAngle={-270}
+              >
+                <Cell fill={color} />
+                <Cell fill='rgba(255,255,255,0.08)' />
+              </Pie>
+            </PieChart>
+          </ChartContainer>
+        </Box>
+        <Box>
+          <Typography variant='caption' sx={{ opacity: 0.6 }}>{title}</Typography>
+          <Typography variant='h5' sx={{ fontWeight: 700 }}>{value}</Typography>
+        </Box>
+      </CardContent>
+    </Card>
+  )
+}
+
 function StatsCards({ logs, t }: Readonly<{ logs: AuditLogRow[]; t: Translate }>) {
   const stats = useMemo(() => {
     const today = new Date()
@@ -263,38 +295,6 @@ function StatsCards({ logs, t }: Readonly<{ logs: AuditLogRow[]; t: Translate }>
       auth: authLogs.length,
     }
   }, [logs])
-
-  const DonutCard = ({ title, value, total, color }: Readonly<{ title: string; value: number; total: number; color: string }>) => {
-    const remainder = Math.max(0, total - value)
-
-    return (
-      <Card variant='outlined'>
-        <CardContent sx={{ py: 1.5, px: 2, display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          <Box sx={{ width: 52, height: 52, flexShrink: 0 }}>
-            <ChartContainer>
-              <PieChart>
-                <Pie
-                  data={[{ value: value || 0 }, { value: remainder || 1 }]}
-                  dataKey='value'
-                  cx='50%' cy='50%'
-                  innerRadius={14} outerRadius={24}
-                  strokeWidth={0}
-                  startAngle={90} endAngle={-270}
-                >
-                  <Cell fill={color} />
-                  <Cell fill='rgba(255,255,255,0.08)' />
-                </Pie>
-              </PieChart>
-            </ChartContainer>
-          </Box>
-          <Box>
-            <Typography variant='caption' sx={{ opacity: 0.6 }}>{title}</Typography>
-            <Typography variant='h5' sx={{ fontWeight: 700 }}>{value}</Typography>
-          </Box>
-        </CardContent>
-      </Card>
-    )
-  }
 
   const totalSegments = [
     { value: stats.today, color: '#2196f3' },
@@ -403,6 +403,7 @@ return () => setPageInfo('', '', '')
 return
       }
 
+      setError('')
       setLogs(data.data || [])
       setTotal(data.meta?.total || 0)
     } catch (e) {
@@ -416,8 +417,17 @@ return
     void loadLogs()
   }, [paginationModel, category, status])
 
-  // Recherche avec debounce
+  // Recherche avec debounce. The first run is skipped: the effect above
+  // already loads the page on mount.
+  const searchedOnce = useRef(false)
+
   useEffect(() => {
+    if (!searchedOnce.current) {
+      searchedOnce.current = true
+
+      return
+    }
+
     const timer = setTimeout(() => {
       if (paginationModel.page === 0) {
         void loadLogs()

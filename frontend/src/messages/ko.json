@@ -7185,6 +7185,7 @@
       "ok": "OK",
       "stopped": "중지됨",
       "completed": "완료됨",
+      "completedWithWarnings": "경고와 함께 완료됨",
       "cancelled": "취소됨"
     },
     "steps": {

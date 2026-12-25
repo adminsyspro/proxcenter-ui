@@ -99,7 +99,7 @@ function getStatusLabel(status: string | null | undefined, t: Translate): string
   if (!status || status === 'running') return t('tasks.status.running')
   if (status === 'OK') return t('tasks.status.completed')
   if (status === 'stopped') return t('tasks.status.stopped')
-  if (status.includes && status.includes('migration problems')) return t('tasks.status.completedWithWarnings', { defaultMessage: 'Completed (warnings)' })
+  if (status.includes && status.includes('migration problems')) return t('tasks.status.completedWithWarnings')
   if (status.includes && (status.includes('received interrupt') || status.includes('interrupted by user'))) return t('tasks.status.stopped')
   return status
 }

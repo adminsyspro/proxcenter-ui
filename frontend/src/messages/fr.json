@@ -7185,6 +7185,7 @@
       "ok": "OK",
       "stopped": "Arrêté",
       "completed": "Terminé",
+      "completedWithWarnings": "Terminé avec avertissements",
       "cancelled": "Annulé"
     },
     "steps": {

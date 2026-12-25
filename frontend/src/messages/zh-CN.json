@@ -7185,6 +7185,7 @@
       "ok": "正常",
       "stopped": "已停止",
       "completed": "已完成",
+      "completedWithWarnings": "已完成(有警告)",
       "cancelled": "已取消"
     },
     "steps": {

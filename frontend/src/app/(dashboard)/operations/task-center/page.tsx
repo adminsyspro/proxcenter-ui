@@ -22,6 +22,7 @@ import {
   Typography
 } from '@mui/material'
 import { DataGrid } from '@mui/x-data-grid'
+import type { GridColDef, GridRowParams } from '@mui/x-data-grid'
 import { PieChart, Pie, Cell } from 'recharts'
 import ChartContainer from '@/components/ChartContainer'
 
@@ -30,7 +31,7 @@ import EnterpriseGuard from '@/components/guards/EnterpriseGuard'
 import { Features, useLicense } from '@/contexts/LicenseContext'
 import { useJobs } from '@/hooks/useJobs'
 import EmptyState from '@/components/EmptyState'
-import { CardsSkeleton, TableSkeleton } from '@/components/skeletons'
+import { TableSkeleton } from '@/components/skeletons'
 
 import { jobActionPermission, jobActions, runJobAction } from '@/lib/tasks/jobActions'
 import { rollingUpdateDetail } from '@/lib/tasks/rollingUpdateDetail'
@@ -47,16 +48,20 @@ import { StatusChip, TypeChip } from '@/components/tasks/JobChips'
 import { useStopTask } from '@/hooks/useStopTask'
 import { useRBAC } from '@/contexts/RBACContext'
 
+import type { JobAction } from '@/lib/tasks/jobActions'
+import type { StopTaskTarget } from '@/hooks/useStopTask'
+import type { JobStats, TaskCenterJob } from './types'
+
 /* --------------------------------
    Helpers
 -------------------------------- */
 
-function useTimeAgo(t) {
-  return (date) => {
+function useTimeAgo(t: ReturnType<typeof useTranslations>) {
+  return (date?: string | null) => {
     if (!date) return '—'
     const now = new Date()
     const past = new Date(date)
-    const diff = Math.floor((now - past) / 1000)
+    const diff = Math.floor((now.getTime() - past.getTime()) / 1000)
 
     if (diff < 60) return t('time.secondsAgo')
     if (diff < 3600) return t('time.minutesAgo', { count: Math.floor(diff / 60) })
@@ -85,7 +90,7 @@ const CONTROL_ICON_BUTTON_SX = {
 -------------------------------- */
 
 
-function ProgressCell({ value, status }) {
+function ProgressCell({ value, status }: Readonly<{ value: number; status: string }>) {
   if (status === 'queued' || status === 'pending') {
     return <Typography variant='body2' sx={{ opacity: 0.5 }}>—</Typography>
   }
@@ -120,11 +125,11 @@ export default function JobsPage() {
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
 
   // Dialog state
-  const [selectedJob, setSelectedJob] = useState(null)
+  const [selectedJob, setSelectedJob] = useState<TaskCenterJob | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   // A rejected action (403 without vm.migrate, 400 on an already-finished job)
   // must say so instead of looking like the click did nothing.
-  const [actionError, setActionError] = useState(null)
+  const [actionError, setActionError] = useState<string | null>(null)
 
   const { setPageInfo } = usePageTitle()
 
@@ -137,8 +142,8 @@ export default function JobsPage() {
   // Use faster polling (5s) when there are running jobs, otherwise no auto-refresh
   const { data: jobsResponse, error, isLoading, isValidating, mutate } = useJobs(isEnterprise)
 
-  const jobs = jobsResponse?.data || []
-  const stats = jobsResponse?.stats || { total: 0, running: 0, pending: 0, failed: 0 }
+  const jobs: TaskCenterJob[] = jobsResponse?.data || []
+  const stats: JobStats = jobsResponse?.stats || { total: 0, running: 0, pending: 0, failed: 0 }
   const loading = isLoading
 
   // Conditional auto-refresh: 5s when running jobs exist
@@ -152,13 +157,13 @@ export default function JobsPage() {
   // Handle job action (pause/resume/cancel). The endpoint depends on the job
   // type: a migration is cancelled through /api/v1/migrations, only a rolling
   // update goes to the orchestrator route.
-  const handleJobAction = async (job, action) => {
+  const handleJobAction = async (job: TaskCenterJob, action: JobAction) => {
     if (!isEnterprise) return
 
     setActionError(null)
     const { ok, error: actionFailure } = await runJobAction(job, action)
     if (!ok) {
-      setActionError(actionFailure)
+      setActionError(actionFailure ?? null)
 
       return
     }
@@ -166,7 +171,7 @@ export default function JobsPage() {
     // Refresh the list, then re-point the open dialog at the refreshed row so
     // a cancelled migration stops advertising itself as running.
     const refreshed = await mutate()
-    const fresh = refreshed?.data?.find(j => j.id === job.id)
+    const fresh = refreshed?.data?.find((j: TaskCenterJob) => j.id === job.id)
     if (fresh) setSelectedJob(fresh)
   }
 
@@ -180,7 +185,7 @@ export default function JobsPage() {
 
   // useCallback: the columns memo below depends on it, and a new function on
   // every render would rebuild every column on every poll.
-  const stopTargetForJob = useCallback(job => {
+  const stopTargetForJob = useCallback((job: TaskCenterJob): StopTaskTarget | null => {
     if (!isEnterprise) return null
     if (!jobActions(job).includes('cancel')) return null
 
@@ -204,7 +209,7 @@ export default function JobsPage() {
   // or the follow-up of its batch (lib/migration/migrationJobOpen).
   const router = useRouter()
   const { restoreTask } = useProxCenterTasks()
-  const handleRowDoubleClick = (params) => {
+  const handleRowDoubleClick = (params: GridRowParams<TaskCenterJob>) => {
     const migration = migrationFromTaskCenterJob(params.row)
     if (migration) {
       openMigration(migration, { restore: restoreTask, navigate: url => router.push(url) })
@@ -252,7 +257,7 @@ export default function JobsPage() {
   const timeAgo = useTimeAgo(t)
 
   // Colonnes
-  const columns = useMemo(
+  const columns = useMemo<GridColDef<TaskCenterJob>[]>(
     () => [
       {
         field: 'name',

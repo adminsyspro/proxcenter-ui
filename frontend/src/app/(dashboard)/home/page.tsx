@@ -14,10 +14,10 @@ import { useMyVdcs } from '@/hooks/useMyVdcs'
 function useTimeAgo() {
   const t = useTranslations('time')
 
-  return (date) => {
+  return (date: Date) => {
     const now = new Date()
     const past = new Date(date)
-    const diff = Math.floor((now - past) / 1000)
+    const diff = Math.floor((now.getTime() - past.getTime()) / 1000)
 
     if (diff < 60) return t('secondsAgo')
     if (diff < 3600) return t('minutesAgo', { count: Math.floor(diff / 60) })

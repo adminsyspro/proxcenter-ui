@@ -31,6 +31,7 @@ import {
 } from '@mui/material'
 
 import { DataGrid } from '@mui/x-data-grid'
+import type { GridColDef, GridRenderCellParams } from '@mui/x-data-grid'
 
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import PermissionGuard from '@/components/guards/PermissionGuard'
@@ -42,6 +43,12 @@ import { filterStorages } from '@/lib/storage/filterStorages'
 import { useDiskLatency } from '@/hooks/useDiskLatency'
 import { StorageBandwidthCell, StorageLatencyCell } from '@/components/inventory/DiskLatencyCell'
 
+import type { StorageScopeFilter } from '@/lib/storage/filterStorages'
+import type { TenantFacet } from '@/lib/storage/tenantFacets'
+import type { StorageConnection, StorageResponse, StorageRow, UnavailableConnection } from './types'
+
+type Translate = ReturnType<typeof useTranslations>
+
 // Sentinel MenuItem value for the "select all / clear selection" toggle in the
 // tenant selector (issue #609). MUI's Select clones every child with its own
 // onClick and unconditionally fires onChange afterwards regardless of whether
@@ -51,8 +58,8 @@ import { StorageBandwidthCell, StorageLatencyCell } from '@/components/inventory
 const TENANT_SELECT_ALL = '__all__'
 
 // Icône pour les types de storage
-const StorageIcon = ({ type, size = 20 }) => {
-  const iconMap = {
+const StorageIcon = ({ type, size = 20 }: Readonly<{ type: string; size?: number }>) => {
+  const iconMap: Record<string, string> = {
     'dir': 'ri-folder-line',
     'lvm': 'ri-stack-line',
     'lvmthin': 'ri-stack-line',
@@ -74,8 +81,8 @@ return <i className={iconMap[type] || 'ri-hard-drive-line'} style={{ fontSize: s
 }
 
 // Couleurs pour les types
-const getTypeColor = (type) => {
-  const colorMap = {
+const getTypeColor = (type: string) => {
+  const colorMap: Record<string, string> = {
     'dir': '#607d8b',
     'lvm': '#795548',
     'lvmthin': '#8d6e63',
@@ -97,10 +104,10 @@ return colorMap[type] || '#9e9e9e'
 }
 
 // Chip de type storage
-const StorageTypeChip = ({ type }) => {
+const StorageTypeChip = ({ type }: Readonly<{ type: string }>) => {
   const color = getTypeColor(type)
 
-  const labels = {
+  const labels: Record<string, string> = {
     'dir': 'Directory',
     'lvm': 'LVM',
     'lvmthin': 'LVM-Thin',
@@ -133,7 +140,7 @@ return (
 }
 
 // Chip partagé/local - Note: This component needs t() passed as prop since it's outside the main component
-const ScopeChip = ({ shared, sharedLabel, localLabel }) => {
+const ScopeChip = ({ shared, sharedLabel, localLabel }: Readonly<{ shared: boolean; sharedLabel?: string; localLabel?: string }>) => {
   if (shared) {
     return <Chip size='small' label={sharedLabel || 'Shared'} color='primary' variant='outlined' sx={{ fontSize: 11 }} />
   }
@@ -143,8 +150,8 @@ return <Chip size='small' label={localLabel || 'Local'} variant='outlined' sx={{
 }
 
 // Chip de contenu - needs t() passed as prop
-const ContentChip = ({ content, t }) => {
-  const labels = {
+const ContentChip = ({ content, t }: Readonly<{ content: string; t?: Translate }>) => {
+  const labels: Record<string, string> = {
     'images': t ? t('storage.content.vmDisks') : 'VM Disks',
     'rootdir': t ? t('storage.content.containers') : 'Containers',
     'vztmpl': t ? t('storage.content.ctTemplates') : 'CT Templates',
@@ -165,8 +172,8 @@ return (
 }
 
 // Barre de capacité
-const CapacityBar = ({ usedPct, size = 'medium' }) => {
-  const getColor = (pct) => {
+const CapacityBar = ({ usedPct }: Readonly<{ usedPct: number }>) => {
+  const getColor = (pct: number) => {
     if (pct >= 90) return '#f44336'
     if (pct >= 75) return '#ff9800'
     
@@ -194,7 +201,7 @@ return '#4caf50'
   KPI Card
 ------------------------------ */
 
-function KpiCard({ title, value, subtitle, icon, color }) {
+function KpiCard({ title, value, subtitle, icon, color }: Readonly<{ title: string; value: string | number; subtitle?: string; icon: string; color?: string }>) {
   return (
     <Card variant='outlined'>
       <CardContent sx={{ py: 2, px: 2.5, '&:last-child': { pb: 2 } }}>
@@ -243,27 +250,27 @@ return () => setPageInfo('', '', '')
   const primaryColor = theme.palette.primary.main
 
   // State
-  const [connections, setConnections] = useState([])
+  const [connections, setConnections] = useState<StorageConnection[]>([])
   const [connId, setConnId] = useState('*')
 
-  const [storages, setStorages] = useState([])
+  const [storages, setStorages] = useState<StorageRow[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [error, setError] = useState<string | null>(null)
 
   const [q, setQ] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
-  const [scopeFilter, setScopeFilter] = useState('all') // Afficher tous par défaut
+  const [scopeFilter, setScopeFilter] = useState<StorageScopeFilter>('all') // Afficher tous par défaut
 
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [selectedId, setSelectedId] = useState(null)
-  const [contentNode, setContentNode] = useState(null)
-  const [contentConnId, setContentConnId] = useState(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [contentNode, setContentNode] = useState<string | null>(null)
+  const [contentConnId, setContentConnId] = useState<string | null>(null)
 
   // Facette de tenants renvoyée par l'API pour un appelant élargi (issue #609).
   // tenantIds à null = pas de filtre tenant, donc pas de sélecteur.
-  const [tenants, setTenants] = useState([])
-  const [tenantIds, setTenantIds] = useState(null)
-  const [unavailable, setUnavailable] = useState([])
+  const [tenants, setTenants] = useState<TenantFacet[]>([])
+  const [tenantIds, setTenantIds] = useState<string[] | null>(null)
+  const [unavailable, setUnavailable] = useState<UnavailableConnection[]>([])
 
   // Guest disk latency (#881) and bandwidth (#1011) per storage from the
   // orchestrator; the columns only appear once a cluster reports a latency,
@@ -279,7 +286,7 @@ return () => setPageInfo('', '', '')
       const res = await fetch('/api/v1/storage')
 
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const json = await res.json()
+      const json: StorageResponse | null = await res.json()
 
       const tenantFacets = Array.isArray(json?.tenants) ? json.tenants : []
 
@@ -292,7 +299,7 @@ return () => setPageInfo('', '', '')
       // vide pour un appelant élargi (issue #609).
       setTenantIds(tenantFacets.length > 0 ? tenantFacets.map(t => t.id) : null)
     } catch (e) {
-      setError(e?.message || String(e))
+      setError((e instanceof Error && e.message) || String(e))
       setStorages([])
       setTenants([])
       setTenantIds(null)
@@ -303,7 +310,7 @@ return () => setPageInfo('', '', '')
   }
 
   useEffect(() => {
-    loadStorages()
+    void loadStorages()
   }, [])
 
   // Filtrage
@@ -362,12 +369,12 @@ return Array.from(types).sort((a, b) => a.localeCompare(b))
     return filtered.find(s => s.id === selectedId) || null
   }, [filtered, selectedId])
 
-  const openStorage = (id) => {
+  const openStorage = (id: string) => {
     setSelectedId(id)
     setDrawerOpen(true)
     const s = storages.find(st => st.id === id) || filtered.find(st => st.id === id)
     if (s) {
-      const firstConn = s.connections?.[0] || {}
+      const firstConn: { id?: string } = s.connections?.[0] || {}
       setContentConnId(firstConn.id || s.connId || null)
       setContentNode(s.node || (s.allNodes || [])[0] || null)
     }
@@ -375,7 +382,7 @@ return Array.from(types).sort((a, b) => a.localeCompare(b))
 
   // Colonnes DataGrid
   const columns = useMemo(() => {
-    const cols = [
+    const cols: GridColDef<StorageRow>[] = [
     {
       field: 'storage',
       headerName: t('storage.title'),
@@ -471,7 +478,7 @@ return (
       renderCell: params => (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%', height: '100%' }}>
           <Box sx={{ flex: 1 }}>
-            <CapacityBar usedPct={params.row.usedPct} size='small' />
+            <CapacityBar usedPct={params.row.usedPct} />
           </Box>
           <Typography variant='body2' sx={{ fontWeight: 700, minWidth: 45, textAlign: 'right' }}>
             {params.row.usedPct || 0}%
@@ -483,8 +490,8 @@ return (
       field: 'latency',
       headerName: t('storageOverview.latency'),
       width: 110,
-      valueGetter: (_value, row) => latency.storages.get(`${row.connId}:${row.storage}`)?.latency_ms ?? null,
-      renderCell: params => {
+      valueGetter: (_value: unknown, row: StorageRow) => latency.storages.get(`${row.connId}:${row.storage}`)?.latency_ms ?? null,
+      renderCell: (params: GridRenderCellParams<StorageRow>) => {
         const s = latency.storages.get(`${params.row.connId}:${params.row.storage}`)
 
         return (
@@ -497,13 +504,13 @@ return (
     },
     // Bandwidth of the guest disks on the storage over the last collection
     // (#1011), one column per direction so each can be sorted on its own.
-    ...['read', 'write'].map(direction => ({
+    ...(['read', 'write'] as const).map(direction => ({
       field: `${direction}Bps`,
       headerName: t(`storageOverview.${direction}`),
       description: t(`storageOverview.${direction}Tooltip`),
       width: 100,
-      valueGetter: (_value, row) => latency.storages.get(`${row.connId}:${row.storage}`)?.[`${direction}_bps`] ?? null,
-      renderCell: params => {
+      valueGetter: (_value: unknown, row: StorageRow) => latency.storages.get(`${row.connId}:${row.storage}`)?.[`${direction}_bps`] ?? null,
+      renderCell: (params: GridRenderCellParams<StorageRow>) => {
         const s = latency.storages.get(`${params.row.connId}:${params.row.storage}`)
 
         return (
@@ -953,7 +960,7 @@ return (
                               <Typography variant='body2' sx={{ fontWeight: 700 }}>{n.node}</Typography>
                               <Typography variant='body2' sx={{ fontWeight: 700 }}>{n.usedPct || 0}%</Typography>
                             </Box>
-                            <CapacityBar usedPct={n.usedPct} size='small' />
+                            <CapacityBar usedPct={n.usedPct} />
                             <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 0.5 }}>
                               <Typography variant='caption' sx={{ opacity: 0.6 }}>{n.usedFormatted}</Typography>
                               <Typography variant='caption' sx={{ opacity: 0.6 }}>{n.totalFormatted}</Typography>

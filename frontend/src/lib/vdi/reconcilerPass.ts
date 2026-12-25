@@ -1,0 +1,61 @@
+/**
+ * What the parts of one reconciler pass share (roadmap#285): its state, the
+ * queue of its PVE writes and the lease every write is behind.
+ */
+import type { VdiDesktop, VdiPool } from "@prisma/client"
+
+import type { AuditLogEntry } from "@/lib/audit"
+
+import type { CappedJob } from "./pveQueue"
+import type { ReconcilerGuest, ReconcilerMemory, VdiPassReport, VdiReconcilerDeps } from "./reconciler"
+
+/** PVE writes scheduled per node and per pass. */
+export const MAX_JOBS_PER_NODE = 20
+
+export class LeaseLost extends Error {}
+
+export type PoolRow = VdiPool & { desktops: VdiDesktop[] }
+export type Guests = Map<number, ReconcilerGuest>
+export type Job = CappedJob<void> & { pool: VdiPool; done: (r: PromiseSettledResult<void>) => Promise<void> }
+
+export interface Pass {
+  deps: VdiReconcilerDeps
+  memory: ReconcilerMemory
+  now: Date
+  report: VdiPassReport
+  taken: Set<number>
+  /** Names in use on each connection, in lower case: Windows and DNS do not tell case apart. */
+  names: Map<string, Set<string>>
+  perNode: Map<string, number>
+  poolError: Map<string, string | null>
+  refused: Set<string>
+  /** Pools whose template this pass found unfit for RDP, and the code. */
+  prepBlocked: Map<string, string>
+  jobs: Job[]
+  leaseLost: boolean
+}
+
+export const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+export const safeAudit = (pass: Pass, entry: AuditLogEntry) => pass.deps.audit(entry).catch(() => undefined)
+
+/** Is the guest under the desktop's VMID still that desktop? */
+export const isOurs = (d: Pick<VdiDesktop, "vmid" | "name">, guests: Guests) => guests.get(d.vmid)?.name === d.name
+
+export function schedule(pass: Pass, job: Job): boolean {
+  const n = pass.perNode.get(job.node) ?? 0
+  if (n >= MAX_JOBS_PER_NODE) return false
+  pass.perNode.set(job.node, n + 1)
+  pass.jobs.push(job)
+  return true
+}
+
+/** Still the leader? Once lost, lost for the whole pass. */
+export async function holdsLease(pass: Pass): Promise<boolean> {
+  if (!pass.leaseLost && !(await pass.deps.acquireLease())) pass.leaseLost = true
+  return !pass.leaseLost
+}
+
+/** Before any PVE write. */
+export async function holdLease(pass: Pass) {
+  if (!(await holdsLease(pass))) throw new LeaseLost("lease lost")
+}

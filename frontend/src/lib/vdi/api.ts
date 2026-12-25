@@ -16,6 +16,7 @@ import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 
 import type { VdiUser } from "./guard"
 import { checkPoolNetworks, networkContains, normalizeNetwork, tenantNetworks } from "./networks"
+import { WINDOWS_NAME } from "./rdpSteps"
 import type { ReconcilerGuest } from "./reconciler"
 import { templateOs } from "./templateOs"
 
@@ -116,9 +117,6 @@ export async function checkDesktopNetworks(
   return check
 }
 
-/** A Windows computer name: 15 characters at most, letters, digits and inner dashes, not only digits. */
-const WINDOWS_NAME = /^(?!\d+$)[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?$/i
-
 /** The RDP rules a change calls for; all of them for a new pool. */
 export type RdpRuleChanges = { networks: boolean; template: boolean; names: boolean }
 
@@ -184,6 +182,7 @@ export async function poolWarnings(user: VdiUser, networks: string[]): Promise<s
 type DesktopRow = {
   id: string; poolId: string; vmid: number; node: string; name: string; state: string
   assignedVdiUserId: string | null; lastSessionEndAt: Date | null; error: string | null; createdAt: Date
+  prepStep: string | null; rdpCertFingerprint: string | null
 }
 
 export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> | null, vdiUsers?: Map<string, { email: string; displayName: string | null; realmName?: string; realmKind?: "ldap" | "oidc" }>) {
@@ -206,6 +205,10 @@ export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> 
     assignedVdiUser: vdiUser ? { email: vdiUser.email, name: vdiUser.displayName, realmName: vdiUser.realmName ?? null, realmKind: vdiUser.realmKind ?? null } : null,
     lastSessionEndAt: d.lastSessionEndAt,
     error: d.error,
+    /** Where its preparation for RDP is: boot, configure, verify, stop; null outside of it. */
+    prepStep: d.prepStep,
+    /** Prepared before its first user: only such a desktop can be opened over RDP. */
+    rdpReady: d.rdpCertFingerprint !== null && d.prepStep === null,
     createdAt: d.createdAt,
   }
 }

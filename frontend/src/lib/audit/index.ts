@@ -242,6 +242,7 @@ export type AuditAction =
   | "vdi.desktop.power"
   | "vdi.desktop.address_refused"
   | "vdi.desktop.provision"
+  | "vdi.desktop.prepare"
   | "vdi.session.start"
   | "vdi.session.end"
   | "vdi.session.disconnect"

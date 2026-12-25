@@ -13,6 +13,9 @@
  * - a refusal (quota, VMID range) is recorded on the pool and the pool is left
  *   alone for REFUSAL_BACKOFF_MS, unless its settings change.
  *
+ * A desktop of a pool that offers RDP is not ready once cloned: it is booted and
+ * configured first, one step per pass (rdpSteps.ts).
+ *
  * Safety against the inventory cache: a failed /cluster/resources reads as a
  * cluster without guests, so nothing is judged on a map that lacks the pool's
  * template, a missing VM must be missing on two passes, and a VM is destroyed
@@ -27,8 +30,12 @@ import type { VdiDesktop, VdiPool } from "@prisma/client"
 import type { AuditLogEntry } from "@/lib/audit"
 import { prisma } from "@/lib/db/prisma"
 
-import { isRetryablePveError, runCapped, type CappedJob } from "./pveQueue"
+import type { AddressResult } from "./desktopAddress"
+import { isRetryablePveError, runCapped } from "./pveQueue"
+import { bootStep, freeOrBoot, isTemplateError, offersRdp, prepBlock, readPrepSteps, schedulePrepSteps, WINDOWS_NAME, type PrepMemory } from "./rdpSteps"
+import { holdLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
 import { endSessionRow } from "./sessionState"
+import type { configureRdp, WindowsIdentity, WindowsState } from "./windowsGuest"
 
 export const VDI_RECONCILER_LEASE = "vdi-reconciler"
 export const VDI_RECONCILER_TICK_MS = 30_000
@@ -39,8 +46,6 @@ export const VDI_SESSION_LOST_AFTER_MS = 3 * 60_000
 /** A session the portal relays itself (rdp) is kept alive by its heartbeat, every 30 s: lost after this. */
 export const VDI_RELAYED_SESSION_LOST_AFTER_MS = 90_000
 export const VDI_RELAYED_PROTOCOLS: readonly string[] = ["rdp"]
-/** PVE writes scheduled per node and per pass. */
-export const MAX_JOBS_PER_NODE = 20
 /** A refused pool is not tried again before this, unless its settings change. */
 export const REFUSAL_BACKOFF_MS = 5 * 60_000
 /** A desktop younger than this may not be in the inventory cache yet. */
@@ -58,19 +63,21 @@ export type ReconcilerGuest = {
 
 /** A clone PVE was never asked to run (quota, scope, range): no VM exists. */
 export class VdiRefusal extends Error {}
-class LeaseLost extends Error {}
 
 /** What the reconciler remembers between passes (lost on restart: only delays). */
 export interface ReconcilerMemory {
   missing: Map<string, number>
   backoff: Map<string, { until: number; settings: string }>
+  prep: Map<string, PrepMemory>
 }
 
 export function newReconcilerMemory(): ReconcilerMemory {
-  return { missing: new Map(), backoff: new Map() }
+  return { missing: new Map(), backoff: new Map(), prep: new Map() }
 }
 
 const sharedMemory = newReconcilerMemory()
+
+export type DesktopVm = Pick<VdiDesktop, "vmid" | "node" | "name">
 
 export interface VdiReconcilerDeps {
   /** The licence carries `vdi`: without it nothing is read, no PVE call is spent. */
@@ -84,9 +91,24 @@ export interface VdiReconcilerDeps {
   /** Linked clone of the template, resolved once the PVE task ended. */
   cloneDesktop: (pool: VdiPool, vmid: number, name: string) => Promise<void>
   /** Stop then destroy the desktop VM on `node`, resolved once gone (a VM already gone is fine). */
-  destroyDesktop: (pool: VdiPool, desktop: Pick<VdiDesktop, "vmid" | "node" | "name">) => Promise<void>
+  destroyDesktop: (pool: VdiPool, desktop: DesktopVm) => Promise<void>
   /** One authoritative read of a VMID on the cluster: null only when no such VM, throws on any other error. */
   guestOnPve: (pool: VdiPool, vmid: number) => Promise<{ node: string; name: string } | null>
+  /** Power the VM on, resolved once the PVE task ended (one already running is fine); never waits for the guest. */
+  startDesktop: (pool: VdiPool, desktop: DesktopVm) => Promise<void>
+  /** Ask for a clean shutdown, forced after 120 s, without waiting for it. */
+  shutdownDesktop: (pool: VdiPool, desktop: DesktopVm) => Promise<void>
+  /** Force the VM off (one already off is fine). */
+  stopDesktop: (pool: VdiPool, desktop: DesktopVm) => Promise<void>
+  /** Is the VM off, asked to Proxmox itself; throws when it does not say. */
+  desktopStopped: (pool: VdiPool, desktop: DesktopVm) => Promise<boolean>
+  /** The three below ask Windows through its agent (windowsGuest.ts); they throw when Proxmox did not answer. */
+  windowsState: (pool: VdiPool, desktop: DesktopVm) => Promise<WindowsState>
+  /** Names the computer as the desktop. */
+  configureRdp: (pool: VdiPool, desktop: DesktopVm) => ReturnType<typeof configureRdp>
+  readIdentity: (pool: VdiPool, desktop: DesktopVm) => Promise<WindowsIdentity>
+  /** One look at the address of the desktop, inside the networks of the pool. */
+  desktopAddress: (pool: VdiPool, desktop: DesktopVm) => Promise<AddressResult>
   audit: (entry: AuditLogEntry) => Promise<unknown>
   now: () => Date
   queue?: { retries: number; backoffMs: number[] }
@@ -95,30 +117,10 @@ export interface VdiReconcilerDeps {
 
 export type VdiPassReport = { leader: boolean; licensed: boolean; cloned: number; failed: number; destroyed: number; closedLost: number }
 
-type PoolRow = VdiPool & { desktops: VdiDesktop[] }
-type Guests = Map<number, ReconcilerGuest>
-type Job = CappedJob<void> & { pool: VdiPool; done: (r: PromiseSettledResult<void>) => Promise<void> }
-
-interface Pass {
-  deps: VdiReconcilerDeps
-  memory: ReconcilerMemory
-  now: Date
-  report: VdiPassReport
-  taken: Set<number>
-  perNode: Map<string, number>
-  poolError: Map<string, string | null>
-  refused: Set<string>
-  jobs: Job[]
-  leaseLost: boolean
-}
-
 const LIVE_STATES = new Set(["provisioning", "ready", "assigned", "in_use"])
 const HELD_STATES = new Set(["assigned", "in_use"])
 /** Refusal texts shown as they are: the tenant's own quota figures, or our codes. */
 const SHOWN_REFUSAL = /^(Quota exceeded|vmid_range_full|vmid_scan_failed)/
-
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
-const safeAudit = (pass: Pass, entry: AuditLogEntry) => pass.deps.audit(entry).catch(() => undefined)
 
 /** The number `{n}` stands for in `name`, or null when `name` does not follow `pattern`. */
 function nameNumber(pattern: string, name: string): number | null {
@@ -130,9 +132,6 @@ function nameNumber(pattern: string, name: string): number | null {
 
 /** What a refusal depends on: a change to any of these ends the back-off. */
 const settingsOf = (p: VdiPool) => JSON.stringify([p.enabled, p.templateVmid, p.templateNode, p.minSize, p.maxSize, p.spareCount, p.namePattern, p.maxConcurrentPerNode])
-
-/** Is the guest under the desktop's VMID still that desktop? */
-const isOurs = (d: Pick<VdiDesktop, "vmid" | "name">, guests: Guests) => guests.get(d.vmid)?.name === d.name
 
 async function closeLostSessions(pass: Pass): Promise<number> {
   const { now } = pass
@@ -179,14 +178,14 @@ async function judgeDesktops(pass: Pass, pool: PoolRow, guests: Guests) {
     if ((d.state === "ready" || HELD_STATES.has(d.state)) && age > VANISHED_GRACE_MS) {
       await judgeLive(pass, d, guests)
     } else if (d.state === "error" && d.error === "vm_missing" && isOurs(d, guests)) {
-      const state = d.assignedVdiUserId ? "assigned" : "ready"
-      await prisma.vdiDesktop.updateMany({ where: { id: d.id, state: "error" }, data: { state, error: null } })
-      d.state = state
-    } else if (d.state === "provisioning" && age > PROVISION_STALE_MS) {
-      const found = isOurs(d, guests)
-      const state = found ? "ready" : "error"
-      await prisma.vdiDesktop.updateMany({ where: { id: d.id, state: "provisioning" }, data: { state, error: found ? null : "provision_interrupted" } })
-      d.state = state
+      const data = d.assignedVdiUserId ? { state: "assigned", error: null } : await freeOrBoot(pass, pool, d)
+      await prisma.vdiDesktop.updateMany({ where: { id: d.id, state: "error" }, data })
+      Object.assign(d, data)
+    } else if (d.state === "provisioning" && !d.prepStep && age > PROVISION_STALE_MS) {
+      // A desktop being prepared is not stale: it may wait for its boot as long as it takes, and its other steps have limits of their own.
+      const data = isOurs(d, guests) ? await freeOrBoot(pass, pool, d) : { state: "error", error: "provision_interrupted" }
+      await prisma.vdiDesktop.updateMany({ where: { id: d.id, state: "provisioning", prepStep: null }, data })
+      Object.assign(d, data)
     }
   }
 }
@@ -203,22 +202,6 @@ async function judgeLive(pass: Pass, d: VdiDesktop, guests: Guests) {
   // The user stays assigned: the desktop comes back if its VM does.
   await prisma.vdiDesktop.updateMany({ where: { id: d.id, state: d.state }, data: { state: "error", error: "vm_missing" } })
   d.state = "error"
-}
-
-function schedule(pass: Pass, job: Job): boolean {
-  const n = pass.perNode.get(job.node) ?? 0
-  if (n >= MAX_JOBS_PER_NODE) return false
-  pass.perNode.set(job.node, n + 1)
-  pass.jobs.push(job)
-  return true
-}
-
-/** Before any PVE write: still the leader? */
-async function holdLease(pass: Pass) {
-  if (pass.leaseLost || !(await pass.deps.acquireLease())) {
-    pass.leaseLost = true
-    throw new LeaseLost("lease lost")
-  }
 }
 
 function scheduleDestroys(pass: Pass, pool: PoolRow, guests: Guests) {
@@ -279,17 +262,41 @@ function refuse(pass: Pass, pool: VdiPool, code: string) {
   pass.memory.backoff.set(pool.id, { until: pass.now.getTime() + REFUSAL_BACKOFF_MS, settings: settingsOf(pool) })
 }
 
+/**
+ * Names for the next desktops of the pool, one per call. Numbers only go up,
+ * except with RDP: a Windows name holds 15 characters, so the lowest free
+ * number is taken, one no VM of the cluster has. Null when none fits.
+ */
+function desktopNames(pass: Pass, pool: PoolRow): () => string | null {
+  const used = pass.names.get(pool.connectionId) ?? new Set<string>()
+  const rdp = offersRdp(pool)
+  let n = rdp ? 0 : Math.max(0, ...pool.desktops.map(d => nameNumber(pool.namePattern, d.name) ?? 0))
+  return () => {
+    let name: string
+    do {
+      name = pool.namePattern.replace("{n}", String(++n))
+      if (rdp && !WINDOWS_NAME.test(name)) return null
+    } while (rdp && used.has(name.toLowerCase()))
+    used.add(name.toLowerCase())
+    return name
+  }
+}
+
 function scheduleClones(pass: Pass, pool: PoolRow) {
   const live = pool.desktops.filter(d => LIVE_STATES.has(d.state))
   const errors = pool.desktops.filter(d => d.state === "error").length
   const held = live.filter(d => HELD_STATES.has(d.state)).length
   const target = Math.min(pool.maxSize, Math.max(pool.minSize, held + pool.spareCount))
   const toCreate = Math.min(target - live.length, pool.maxSize - live.length - errors)
-  let n = Math.max(0, ...pool.desktops.map(d => nameNumber(pool.namePattern, d.name) ?? 0))
+  const nextName = desktopNames(pass, pool)
 
   for (let k = 0; k < toCreate; k++) {
-    n++
-    const name = pool.namePattern.replace("{n}", String(n))
+    const name = nextName()
+    if (name === null) {
+      // Desktops being deleted give their numbers back at a later pass.
+      if (!pool.desktops.some(d => d.state === "deleting")) pass.poolError.set(pool.id, "rdp_name_pattern")
+      break
+    }
     let rowId: string | null = null
     let vmid = 0
     const scheduled = schedule(pass, {
@@ -324,7 +331,7 @@ function scheduleClones(pass: Pass, pool: PoolRow) {
 async function cloneDone(pass: Pass, pool: VdiPool, r: PromiseSettledResult<void>, rowId: string | null, vmid: number, name: string) {
   if (r.status === "fulfilled" && rowId) {
     // A deletion during the clone wins: the row stays `deleting`.
-    const { count } = await prisma.vdiDesktop.updateMany({ where: { id: rowId, state: "provisioning" }, data: { state: "ready", error: null } })
+    const { count } = await prisma.vdiDesktop.updateMany({ where: { id: rowId, state: "provisioning" }, data: offersRdp(pool) ? bootStep(pass.deps.now()) : { state: "ready", error: null } })
     if (count === 1) pass.report.cloned++
     await safeAudit(pass, { action: "vdi.desktop.provision", category: "vdi", resourceType: "vdi_desktop", resourceId: rowId, resourceName: name, tenantId: pool.tenantId, details: { poolId: pool.id, vmid } })
     return
@@ -346,16 +353,17 @@ async function cloneDone(pass: Pass, pool: VdiPool, r: PromiseSettledResult<void
 }
 
 async function runJobs(pass: Pass) {
-  if (pass.jobs.length === 0) return
-  const results = await runCapped(pass.jobs, {
-    perNode: Math.min(...pass.jobs.map(j => j.pool.maxConcurrentPerNode)),
+  const jobs = pass.jobs.splice(0)
+  if (jobs.length === 0) return
+  const results = await runCapped(jobs, {
+    perNode: Math.min(...jobs.map(j => j.pool.maxConcurrentPerNode)),
     retries: pass.deps.queue?.retries ?? 3,
     backoffMs: pass.deps.queue?.backoffMs ?? [2_000, 5_000, 10_000],
     isRetryable: isRetryablePveError,
   })
-  for (let i = 0; i < pass.jobs.length; i++) {
+  for (let i = 0; i < jobs.length; i++) {
     try {
-      await pass.jobs[i].done(results[i])
+      await jobs[i].done(results[i])
     } catch (e) {
       console.error("[vdi-reconciler] could not record a result:", message(e))
     }
@@ -384,7 +392,7 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
   const pass: Pass = {
     deps, memory: deps.memory ?? sharedMemory, now: deps.now(), report,
     taken: new Set((await prisma.vdiDesktop.findMany({ select: { vmid: true } })).map(d => d.vmid)),
-    perNode: new Map(), poolError: new Map(), refused: new Set(), jobs: [], leaseLost: false,
+    names: new Map(), perNode: new Map(), poolError: new Map(), refused: new Set(), prepBlocked: new Map(), jobs: [], leaseLost: false,
   }
   report.closedLost = await closeLostSessions(pass)
 
@@ -395,15 +403,34 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
     if (!guestsByConnection.has(pool.connectionId)) guestsByConnection.set(pool.connectionId, await deps.readGuests(pool.connectionId).catch(() => null))
     const guests = guestsByConnection.get(pool.connectionId) ?? null
     for (const g of guests?.keys() ?? []) pass.taken.add(g)
+    const names = pass.names.get(pool.connectionId) ?? new Set([...(guests?.values() ?? [])].map(g => (g.name ?? "").toLowerCase()))
+    for (const d of pool.desktops) names.add(d.name.toLowerCase())
+    pass.names.set(pool.connectionId, names)
     // A failed /cluster/resources reads as no guest at all: the pool's own
     // template is the witness that the map is real.
     if (guests && guests.has(pool.templateVmid)) await judgeDesktops(pass, pool, guests)
+  }
+  const guestsOf = (pool: PoolRow) => guestsByConnection.get(pool.connectionId) ?? null
+  await readPrepSteps(pass, pools.map(pool => ({ pool, guests: guestsOf(pool) })))
+
+  for (const pool of pools) {
+    const guests = guestsOf(pool)
     // Destroying is safe on any real map: only a VM that still carries the
     // desktop's name is destroyed, anything else just loses its row.
     if (guests && guests.size > 0) scheduleDestroys(pass, pool, guests)
+    await schedulePrepSteps(pass, pool, guests)
+    // A template unfit for RDP would fill the pool with desktops in error.
+    const blocked = prepBlock(pass, pool)
+    if (blocked) {
+      pass.poolError.set(pool.id, blocked)
+      continue
+    }
+    if (isTemplateError(pool.lastError)) pass.poolError.set(pool.id, null)
     if (provisionable(pass, pool, guests)) scheduleClones(pass, pool)
   }
 
+  await runJobs(pass)
+  // The desktops whose last start just failed are stopped in the same pass.
   await runJobs(pass)
   await settlePools(pass, pools)
   return report

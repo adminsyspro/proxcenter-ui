@@ -9,7 +9,7 @@ vi.mock('@/lib/db/prisma', () => ({ prisma: {} }))
 import { desktopView, poolCreateSchema, poolPatchSchema } from './api'
 
 const GIB = 1024 ** 3
-const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, error: null, createdAt: new Date(0) }
+const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, error: null, createdAt: new Date(0), prepStep: null, rdpCertFingerprint: null }
 
 describe('desktopView', () => {
   it('reports the power and the figures of the guest', () => {
@@ -23,6 +23,17 @@ describe('desktopView', () => {
 
   it('has null figures when the guest is not in the inventory', () => {
     expect(desktopView(row, new Map())).toMatchObject({ power: 'unknown', cpu: null, maxcpu: null, mem: null, maxmem: null })
+  })
+
+  it('says where the preparation is, and that a desktop can be opened over RDP once it is over', () => {
+    expect(desktopView(row, null)).toMatchObject({ prepStep: null, rdpReady: false })
+    expect(desktopView({ ...row, prepStep: 'stop', rdpCertFingerprint: 'sha256:x' }, null)).toMatchObject({ prepStep: 'stop', rdpReady: false })
+    expect(desktopView({ ...row, rdpCertFingerprint: 'sha256:x' }, null)).toMatchObject({ prepStep: null, rdpReady: true })
+  })
+
+  it('keeps the Windows account, the SID and the certificate to itself', () => {
+    const secrets = { windowsAccount: 'secret-1', windowsPasswordEnc: 'secret-2', machineSid: 'secret-3', rdpCertFingerprint: 'secret-4' }
+    expect(JSON.stringify(desktopView({ ...row, ...secrets }, null))).not.toMatch(/secret-|windowsAccount|windowsPassword|machineSid|ertFingerprint/)
   })
 
   it('carries the kind of the realm of the user', () => {

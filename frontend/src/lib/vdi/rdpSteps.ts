@@ -1,0 +1,499 @@
+/**
+ * A Windows desktop, prepared for RDP before its first user (roadmap#285).
+ *
+ * A desktop of a pool that offers RDP is booted once after its clone, named and
+ * configured through the guest agent, then its certificate and machine SID are
+ * read while nobody has had it: what the guest says is only believed then. It
+ * is stopped and becomes `ready`. It stays `provisioning` meanwhile, and goes
+ * one step further per pass, because a pass never waits for a guest:
+ *
+ * - `boot`: waits for a free slot (at most `maxConcurrentPerNode` desktops of
+ *   the pool past this step per node, however long that takes), then is
+ *   started. Not while the pool is paused, nor while its template is known to
+ *   be unfit (see `prepBlock`). A VM the inventory shows on (a start that was
+ *   never recorded) goes first, and is started like the others, which a VM
+ *   really on accepts: the inventory may be late. Only in a pool that starts
+ *   nothing does it go on as it is. In a pool that stopped offering RDP the
+ *   desktop is `ready`;
+ * - `configure`: waits for the end of Windows' setup, then names the computer,
+ *   turns RDP on with a certificate of its own, and Windows restarts;
+ * - `verify`: once restarted, the name, the certificate, the SID and the
+ *   address are asked for at every pass. Once they are stored, the VM is told
+ *   to shut down; a stored certificate with this step is a shutdown still to be
+ *   asked for;
+ * - `stop`: waits for the VM to be stopped, then the desktop is `ready`.
+ *
+ * The step is in the database, so another process goes on from there. A
+ * failure stops the VM first and marks the desktop in error after, so that a
+ * process that dies in between finds the same failure again. That stop is tried
+ * once: an admin may start the VM afterwards to look into the template. Every
+ * change is conditional on `provisioning` and on the step: a deletion wins.
+ *
+ * The agent takes one call at a time: a desktop has one question at most, whose
+ * calls follow each other, and the next pass waits for a slow one instead of
+ * asking again beside it.
+ */
+import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
+
+import { prisma } from "@/lib/db/prisma"
+
+import { holdLease, holdsLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
+import { AGENT_SILENT, type WindowsIdentity } from "./windowsGuest"
+
+/** A pass goes on without the answer of a desktop that takes longer; the next pass gets it. */
+export const PREP_ANSWER_CUT_MS = 15_000
+/** From the boot to a configured Windows: its first start ends its setup. */
+const SETUP_LIMIT_MS = 15 * 60_000
+/** From the restart to a complete identity, and from the shutdown to a stopped VM, judged only on an answer. */
+const STEP_LIMIT_MS = 5 * 60_000
+/** The end of a step nobody could be asked about: Proxmox out of reach all along. */
+const STEP_HARD_LIMIT_MS = 15 * 60_000
+/**
+ * Windows restarts 5 s after `configureRdp` answered. Until then, and while it
+ * goes down, a desktop whose name was right already gives a perfect identity;
+ * a complete one after the restart takes 30 s at the very least.
+ */
+export const RESTART_MIN_MS = 45_000
+const MAX_STARTS = 3
+const MAX_REFUSED_AUDITED = 16
+
+/** A Windows computer name: 15 characters at most, letters, digits and inner dashes, not only digits. */
+export const WINDOWS_NAME = /^(?!\d+$)[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?$/i
+
+/** Failures of the template, not of one desktop: every other clone would end the same way. */
+const TEMPLATE_CODES = ["rdp_not_generalized", "rdp_not_windows"]
+export const isTemplateError = (code: string | null) => code !== null && TEMPLATE_CODES.includes(code)
+
+/** Details of our own, beside those of windowsGuest.ts. */
+const VM_MISSING = "vm_missing"
+const OLD_NAME = "old_name"
+const NOT_LISTENING = "not_listening"
+const NO_ADDRESS = "no_address"
+const STILL_RUNNING = "still_running"
+
+/** What the reconciler remembers of a desktop in a step. Lost on a restart: a call is made again, a detail is missing. */
+export interface PrepMemory {
+  /** The step this is about, and since when. */
+  key: string
+  /** Why the last answer was not enough. */
+  detail?: string
+  /** Addresses refused by the last answer. */
+  refused?: string[]
+  /** The certificate served before the first `configureRdp`, empty when there was none; not set before that call. */
+  before?: string
+  /** The question under way, or whose answer came after its pass had gone on. */
+  call?: { key: string; ended: boolean; answer: Promise<unknown> }
+}
+
+/** `waiting`: an answer, but the step is not over. */
+type Waiting = { kind: "waiting"; detail?: string; refused?: string[] }
+type ConfigureAnswer = Waiting | { kind: "failed"; code: string; detail?: string } | { kind: "configured" }
+type VerifyAnswer = Waiting | { kind: "verified"; machineSid: string; fingerprint: string; address: string }
+type StopAnswer = Waiting | { kind: "stopped" }
+
+/** What a desktop that starts the steps is written with. */
+export const bootStep = (now: Date) => ({ state: "provisioning", prepStep: "boot", prepStepAt: now, attempts: 0, error: null })
+const freed = { state: "ready", prepStep: null, prepStepAt: null, attempts: 0, error: null }
+
+export const offersRdp = (pool: Pick<VdiPool, "protocols">) => pool.protocols.includes("rdp")
+
+/** Must `d`, a desktop with no user, be prepared before it is handed out? Not once someone had it: the guest is not to be believed any more. */
+async function needsPreparation(pool: VdiPool, d: VdiDesktop): Promise<boolean> {
+  if (!offersRdp(pool) || d.rdpCertFingerprint || d.assignedVdiUserId || d.lastSessionEndAt) return false
+  return (await prisma.vdiSession.count({ where: { desktopId: d.id } })) === 0
+}
+
+/** What a desktop whose VM is there and that has no user becomes: free, or on its way to be. */
+export async function freeOrBoot(pass: Pass, pool: VdiPool, d: VdiDesktop) {
+  return (await needsPreparation(pool, d)) ? bootStep(pass.now) : { state: "ready", error: null }
+}
+
+/**
+ * Why the template of the pool is unfit for RDP, from a desktop in error since
+ * before or found in this pass: nothing more is cloned or booted until those
+ * desktops are deleted. Any other failure is that of one desktop.
+ */
+export function prepBlock(pass: Pass, pool: PoolRow): string | null {
+  if (!offersRdp(pool)) return null
+  const inError = pool.desktops.filter(d => d.state === "error" && isTemplateError(d.error)).sort((a, b) => a.vmid - b.vmid)
+  return inError[0]?.error ?? pass.prepBlocked.get(pool.id) ?? null
+}
+
+const steps = (pool: PoolRow) => pool.desktops.filter(d => d.state === "provisioning" && d.prepStep).sort((a, b) => a.vmid - b.vmid)
+/** For a connection whose inventory cannot be read. */
+const NO_GUESTS: Guests = new Map()
+const nodeOf = (d: VdiDesktop, guests: Guests) => (isOurs(d, guests) ? guests.get(d.vmid)!.node : d.node)
+
+function countByNode(desktops: VdiDesktop[], guests: Guests): Map<string, number> {
+  const count = new Map<string, number>()
+  for (const d of desktops) count.set(nodeOf(d, guests), (count.get(nodeOf(d, guests)) ?? 0) + 1)
+  return count
+}
+
+const sinceStep = (pass: Pass, d: VdiDesktop) => pass.deps.now().getTime() - (d.prepStepAt ?? d.updatedAt).getTime()
+
+/** Is the step of `d` over its limit? `answered`: this pass got a real answer about it. */
+function overdue(pass: Pass, d: VdiDesktop, answered: boolean): boolean {
+  const limit = d.prepStep === "configure" ? SETUP_LIMIT_MS : STEP_LIMIT_MS
+  return sinceStep(pass, d) >= (answered ? limit : STEP_HARD_LIMIT_MS)
+}
+
+/** Proxmox answered: no VM of ours under that VMID. */
+class NoSuchVm extends Error {}
+/** Proxmox did not say where the VM is: nothing was tried on it. */
+class NotAsked extends Error {}
+
+/**
+ * The desktop where its VM is now, or null when it has none: gone, or the
+ * VMID belongs to another VM. The inventory cache may predate the clone:
+ * what is not there is asked to Proxmox itself. Throws when it does not answer.
+ */
+async function located(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): Promise<VdiDesktop | null> {
+  if (isOurs(d, guests)) return { ...d, node: guests.get(d.vmid)!.node }
+  const live = await pass.deps.guestOnPve(pool, d.vmid).catch(e => { throw new NotAsked(message(e)) })
+  return live?.name === d.name ? { ...d, node: live.node } : null
+}
+
+/**
+ * Same, right before a write: behind the lease, and null when the desktop left
+ * its step since the pass read it (deleted, most likely): the VM is not ours to
+ * touch any more. A VM that is not there is a NoSuchVm.
+ */
+async function locatedForWrite(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): Promise<VdiDesktop | null> {
+  await holdLease(pass)
+  const vm = await located(pass, pool, d, guests)
+  if (!vm) throw new NoSuchVm("no such VM")
+  if (!isOurs(d, guests)) await holdLease(pass)
+  const still = await prisma.vdiDesktop.count({ where: { id: d.id, state: "provisioning", prepStep: d.prepStep } })
+  return still === 1 ? vm : null
+}
+
+/** Write `data` if the desktop is still in the step this pass found it in. */
+async function advance(d: VdiDesktop, data: Prisma.VdiDesktopUncheckedUpdateManyInput, extra: Prisma.VdiDesktopWhereInput = {}): Promise<boolean> {
+  const { count } = await prisma.vdiDesktop.updateMany({ where: { id: d.id, state: "provisioning", prepStep: d.prepStep, ...extra }, data })
+  if (count === 1) Object.assign(d, data)
+  return count === 1
+}
+
+function memoryOf(pass: Pass, d: VdiDesktop): PrepMemory {
+  const key = `${d.prepStep} ${d.prepStepAt?.getTime()}`
+  const known = pass.memory.prep.get(d.id)
+  if (known?.key === key) return known
+  // Another step: only a call still under way matters to it.
+  const fresh: PrepMemory = { key, call: known?.call }
+  pass.memory.prep.set(d.id, fresh)
+  return fresh
+}
+
+/** Forgets the desktops that are in no step any more. */
+function sweepMemory(pass: Pass, pools: PoolRow[]) {
+  const current = new Set(pools.flatMap(p => steps(p).map(d => d.id)))
+  for (const [id, m] of pass.memory.prep) if (!current.has(id) && (!m.call || m.call.ended)) pass.memory.prep.delete(id)
+}
+
+/**
+ * The answer to `question` about `d`, or null when there is none yet: it
+ * failed, or took longer than a pass waits. A question still open is not asked
+ * again: this pass, or a later one, takes the answer when it comes.
+ */
+function ask<T>(pass: Pass, d: VdiDesktop, question: () => Promise<T>): Promise<T | null> {
+  const mem = memoryOf(pass, d)
+  if (mem.call && mem.call.key !== mem.key) {
+    if (!mem.call.ended) return Promise.resolve(null)
+    mem.call = undefined
+  }
+  if (!mem.call) {
+    const call = { key: mem.key, ended: false, answer: Promise.resolve<unknown>(null) }
+    call.answer = question()
+      .catch(e => {
+        if (!(e instanceof LeaseLost)) console.error(`[vdi-reconciler] preparation of desktop ${d.id} (VMID ${d.vmid}), no answer:`, message(e))
+        return null
+      })
+      .finally(() => { call.ended = true })
+    mem.call = call
+  }
+  const { answer } = mem.call
+  return new Promise(resolve => {
+    let cut = false
+    const timer = setTimeout(() => { cut = true; resolve(null) }, PREP_ANSWER_CUT_MS)
+    void answer.then(value => {
+      if (cut) return
+      clearTimeout(timer)
+      mem.call = undefined
+      resolve(value as T | null)
+    })
+  })
+}
+
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+
+const waitingOn = (r: { status: "pending"; detail?: string }): Waiting => ({ kind: "waiting", detail: r.detail })
+
+/**
+ * Whether a `configureRdp` whose answer was lost did its work: the desktop has
+ * its name, and serves another certificate than before that call. The name alone
+ * is no proof: a template that was never generalised may bear it.
+ */
+const wasConfigured = (mem: PrepMemory, d: VdiDesktop, seen: WindowsIdentity) =>
+  mem.before !== undefined && seen.status === "ok" && sameName(seen.computerName, d.name) && seen.certFingerprint !== mem.before
+
+async function configure(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): Promise<ConfigureAnswer> {
+  const mem = memoryOf(pass, d)
+  const vm = await located(pass, pool, d, guests)
+  if (!vm) return { kind: "waiting", detail: VM_MISSING }
+  const state = await pass.deps.windowsState(pool, vm)
+  if (state.status === "not_windows") return { kind: "failed", code: "rdp_not_windows" }
+  if (state.status === "pending") return waitingOn(state)
+
+  const seen = await pass.deps.readIdentity(pool, vm)
+  if (wasConfigured(mem, d, seen)) return { kind: "configured" }
+  // The agent went silent: the certificate of before is not known.
+  if (seen.status === "pending" && !seen.detail) return waitingOn(seen)
+
+  let target: VdiDesktop | null
+  try {
+    target = await locatedForWrite(pass, pool, d, guests)
+  } catch (e) {
+    if (e instanceof NoSuchVm) return { kind: "waiting", detail: VM_MISSING }
+    throw e
+  }
+  if (!target) return { kind: "waiting" }
+  mem.before ??= seen.status === "ok" ? seen.certFingerprint : ""
+  const done = await pass.deps.configureRdp(pool, target)
+  if (done.ok === true) {
+    if ("warning" in done) console.warn(`[vdi-reconciler] desktop ${d.id} (VMID ${d.vmid}) configured for RDP, with a warning:`, done.warning)
+    return { kind: "configured" }
+  }
+  // It may have been done all the same: the next pass looks.
+  if (done.detail === AGENT_SILENT) return { kind: "waiting", detail: AGENT_SILENT }
+  return { kind: "failed", code: "rdp_configure_failed", detail: done.detail }
+}
+
+async function verify(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): Promise<VerifyAnswer> {
+  const vm = await located(pass, pool, d, guests)
+  if (!vm) return { kind: "waiting", detail: VM_MISSING }
+  const seen = await pass.deps.readIdentity(pool, vm)
+  if (seen.status === "pending") return waitingOn(seen)
+  // Not restarted yet.
+  if (!sameName(seen.computerName, d.name)) return { kind: "waiting", detail: OLD_NAME }
+  if (!seen.rdpListening) return { kind: "waiting", detail: NOT_LISTENING }
+  const found = await pass.deps.desktopAddress(pool, vm)
+  if ("refused" in found) return { kind: "waiting", detail: NO_ADDRESS, refused: found.refused.slice(0, MAX_REFUSED_AUDITED) }
+  return { kind: "verified", machineSid: seen.machineSid, fingerprint: seen.certFingerprint, address: found.address }
+}
+
+async function stopped(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): Promise<StopAnswer> {
+  const vm = await located(pass, pool, d, guests)
+  if (!vm) return { kind: "waiting", detail: VM_MISSING }
+  return (await pass.deps.desktopStopped(pool, vm)) ? { kind: "stopped" } : { kind: "waiting", detail: STILL_RUNNING }
+}
+
+/**
+ * The ready desktops nobody ever had, in a pool that gained RDP: they are
+ * prepared after all, but only as many at once as there are free slots, so that
+ * the pool keeps desktops to hand out. The others stay `ready` until their
+ * turn. One that a user takes meanwhile stays theirs, never prepared. None goes
+ * while the template is known to be unfit or the pool is paused.
+ */
+async function sendBack(pass: Pass, pool: PoolRow, guests: Guests) {
+  if (!pool.enabled || prepBlock(pass, pool)) return
+  const taken = countByNode(steps(pool), guests)
+  for (const d of pool.desktops.toSorted((a, b) => a.vmid - b.vmid)) {
+    const node = nodeOf(d, guests)
+    if (d.state !== "ready" || (taken.get(node) ?? 0) >= pool.maxConcurrentPerNode) continue
+    if (!isOurs(d, guests) || !(await needsPreparation(pool, d))) continue
+    const data = bootStep(pass.now)
+    // A user may be taking it at this very moment: the claim wins.
+    const { count } = await prisma.vdiDesktop.updateMany({
+      where: { id: d.id, state: "ready", assignedVdiUserId: null, rdpCertFingerprint: null, lastSessionEndAt: null, sessions: { none: {} } }, data,
+    })
+    if (count === 0) continue
+    Object.assign(d, data)
+    taken.set(node, (taken.get(node) ?? 0) + 1)
+  }
+}
+
+/** The desktops that wait for a boot in a pool that stopped offering RDP: nothing to prepare. */
+async function freeBoots(pool: PoolRow) {
+  if (offersRdp(pool)) return
+  for (const d of steps(pool)) {
+    // If RDP comes back, sendBack takes it again.
+    if (d.prepStep === "boot") await advance(d, freed)
+  }
+}
+
+/**
+ * The questions to every desktop in a step, all at once, and what the answers
+ * change. No PVE write is made here, only `configureRdp` in the guest.
+ * `guests` is null when the inventory cannot be read: nothing is asked then,
+ * and only the hard limit counts.
+ */
+export async function readPrepSteps(pass: Pass, pools: { pool: PoolRow; guests: Guests | null }[]) {
+  sweepMemory(pass, pools.map(p => p.pool))
+  const reads: Promise<() => Promise<void>>[] = []
+  const live = pools.filter(({ pool }) => !pool.deletingAt)
+  for (const { pool, guests } of live) {
+    const known = guests ?? NO_GUESTS
+    const look = <T>(d: VdiDesktop, question: (pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests) => Promise<T>, apply: (pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: T | null) => Promise<void>) => {
+      const answer: Promise<T | null> = guests ? ask(pass, d, () => question(pass, pool, d, guests)) : Promise.resolve(null)
+      reads.push(answer.then(r => () => apply(pass, pool, d, known, r)))
+    }
+    for (const d of steps(pool)) {
+      if (d.prepStep === "configure") {
+        look(d, configure, configureAnswered)
+      } else if (d.prepStep === "verify" && !d.rdpCertFingerprint && sinceStep(pass, d) >= RESTART_MIN_MS) {
+        look(d, verify, verifyAnswered)
+      } else if (d.prepStep === "stop") {
+        look(d, stopped, stopAnswered)
+      }
+    }
+  }
+  // One after the other: of two desktops with the same SID, the second must see the first.
+  for (const apply of await Promise.all(reads)) {
+    if (!(await holdsLease(pass))) return
+    await apply()
+  }
+  // Last: the answers may have freed slots, or found out that the template is unfit.
+  for (const { pool, guests } of live) {
+    if (guests) await sendBack(pass, pool, guests)
+    await freeBoots(pool)
+  }
+}
+
+/** The step is not over: keeps why, and ends it on its limit. `code` may depend on what is missing. */
+function notYet(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: Waiting | null, code: (mem: PrepMemory) => string) {
+  const mem = memoryOf(pass, d)
+  // An agent that is silent for once does not erase what it said before.
+  if (r?.detail) Object.assign(mem, { detail: r.detail, refused: r.refused })
+  if (!overdue(pass, d, r !== null)) return
+  fail(pass, pool, d, guests, code(mem), { ...(mem.detail && { detail: mem.detail }), ...(mem.refused && { refused: mem.refused }) })
+}
+
+async function configureAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: ConfigureAnswer | null) {
+  if (r?.kind === "failed") return fail(pass, pool, d, guests, r.code, r.detail ? { detail: r.detail } : {})
+  if (r?.kind === "configured") await advance(d, { prepStep: "verify", prepStepAt: pass.deps.now() })
+  else notYet(pass, pool, d, guests, r, () => "rdp_setup_timeout")
+}
+
+async function verifyAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: VerifyAnswer | null) {
+  if (r?.kind !== "verified") return notYet(pass, pool, d, guests, r, mem => (mem.detail === NO_ADDRESS ? "rdp_no_address" : "rdp_verify_failed"))
+  const { fingerprint, machineSid, address } = r
+  const other = await prisma.vdiDesktop.findFirst({
+    where: { poolId: pool.id, id: { not: d.id }, OR: [{ machineSid }, { rdpCertFingerprint: fingerprint }] }, select: { id: true }, orderBy: { id: "asc" },
+  })
+  if (other) return fail(pass, pool, d, guests, "rdp_not_generalized", { fingerprint, machineSid, otherDesktopId: other.id })
+  if (!(await advance(d, { rdpCertFingerprint: fingerprint, machineSid, prepStepAt: pass.deps.now() }, { rdpCertFingerprint: null }))) return
+  await safeAudit(pass, {
+    action: "vdi.desktop.prepare", category: "vdi", resourceType: "vdi_desktop", resourceId: d.id, resourceName: d.name,
+    tenantId: pool.tenantId, details: { poolId: pool.id, vmid: d.vmid, fingerprint, machineSid, address },
+  })
+}
+
+async function stopAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: StopAnswer | null) {
+  if (r?.kind === "stopped" && d.rdpCertFingerprint) await advance(d, freed, { rdpCertFingerprint: { not: null } })
+  else notYet(pass, pool, d, guests, r?.kind === "stopped" ? { kind: "waiting", detail: "no_certificate" } : r, () => "rdp_stop_timeout")
+}
+
+/** Force the VM off, once, then mark the desktop. Not scheduled, or the lease lost: the next pass finds the same failure. */
+function fail(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, code: string, details: Record<string, unknown> = {}) {
+  const step = d.prepStep
+  if (isTemplateError(code)) pass.prepBlocked.set(pool.id, code)
+  schedule(pass, {
+    pool,
+    node: nodeOf(d, guests),
+    run: async () => {
+      const vm = await locatedForWrite(pass, pool, d, guests)
+      if (vm) await pass.deps.stopDesktop(pool, vm)
+    },
+    done: async r => {
+      if (r.status === "rejected") {
+        if (r.reason instanceof LeaseLost) return
+        if (!(r.reason instanceof NoSuchVm)) console.error(`[vdi-reconciler] stop of desktop ${d.id} after ${code} failed:`, message(r.reason))
+      }
+      if (!(await advance(d, { state: "error", error: code, prepStep: null, prepStepAt: null }))) return
+      pass.report.failed++
+      console.error(`[vdi-reconciler] preparation of desktop ${d.id} (VMID ${d.vmid}) failed in ${step}: ${code}`, details.detail ?? "")
+      await safeAudit(pass, {
+        action: "vdi.desktop.provision", category: "vdi", resourceType: "vdi_desktop", resourceId: d.id, resourceName: d.name,
+        tenantId: pool.tenantId, status: "failure", errorMessage: code, details: { poolId: pool.id, vmid: d.vmid, step, ...details },
+      })
+    },
+  })
+}
+
+/** The starts and shutdowns the steps of the pool call for, through the capped queue. */
+export async function schedulePrepSteps(pass: Pass, pool: PoolRow, guests: Guests | null) {
+  if (pool.deletingAt || pass.leaseLost) return
+  const inStep = steps(pool)
+  for (const d of inStep.filter(x => x.prepStep === "verify" && x.rdpCertFingerprint)) {
+    if (guests) scheduleShutdown(pass, pool, d, guests)
+    else if (overdue(pass, d, false)) fail(pass, pool, d, NO_GUESTS, "rdp_stop_timeout")
+  }
+  if (!guests) return
+  const booting = inStep.filter(d => d.prepStep === "boot")
+  for (const d of booting.filter(x => x.attempts >= MAX_STARTS)) fail(pass, pool, d, guests, "rdp_boot_failed")
+
+  const startable = pool.enabled && !prepBlock(pass, pool)
+  const busy = countByNode(inStep.filter(d => d.prepStep !== "boot"), guests)
+  const shownOn = (d: VdiDesktop) => isOurs(d, guests) && guests.get(d.vmid)!.status === "running"
+  const waiting = booting.filter(x => x.attempts < MAX_STARTS)
+  for (const d of [...waiting.filter(shownOn), ...waiting.filter(x => !shownOn(x))]) {
+    const node = nodeOf(d, guests)
+    const n = busy.get(node) ?? 0
+    if (n >= pool.maxConcurrentPerNode) continue
+    const goesOn = startable
+      ? scheduleStart(pass, pool, d, guests)
+      // Left there, the VM would stay on for as long as the pool is held.
+      : shownOn(d) && await advance(d, { prepStep: "configure", prepStepAt: pass.deps.now() })
+    if (goesOn) busy.set(node, n + 1)
+  }
+}
+
+function scheduleStart(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): boolean {
+  let started = false
+  return schedule(pass, {
+    pool,
+    node: nodeOf(d, guests),
+    run: async () => {
+      const vm = await locatedForWrite(pass, pool, d, guests)
+      if (!vm) return
+      await pass.deps.startDesktop(pool, vm)
+      started = true
+    },
+    done: async r => {
+      if (r.status === "fulfilled") {
+        // Counted from now: results are recorded when the whole queue has ended, which may be minutes after the start.
+        if (started) await advance(d, { prepStep: "configure", prepStepAt: pass.deps.now() })
+        return
+      }
+      if (r.reason instanceof LeaseLost) return
+      console.error(`[vdi-reconciler] start of desktop ${d.id} (VMID ${d.vmid}) for its preparation failed:`, message(r.reason))
+      if (r.reason instanceof NotAsked) return
+      if (await advance(d, { attempts: d.attempts + 1 }) && d.attempts >= MAX_STARTS) fail(pass, pool, d, guests, "rdp_boot_failed")
+    },
+  })
+}
+
+function scheduleShutdown(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests) {
+  let asked = false
+  schedule(pass, {
+    pool,
+    node: nodeOf(d, guests),
+    run: async () => {
+      const vm = await locatedForWrite(pass, pool, d, guests)
+      if (!vm) return
+      await pass.deps.shutdownDesktop(pool, vm)
+      asked = true
+    },
+    done: async r => {
+      if (r.status === "fulfilled") {
+        if (asked) await advance(d, { prepStep: "stop", prepStepAt: pass.deps.now() })
+        return
+      }
+      if (r.reason instanceof LeaseLost) return
+      console.error(`[vdi-reconciler] shutdown of desktop ${d.id} (VMID ${d.vmid}) failed:`, message(r.reason))
+      // A VM that is not there is an answer; a refusal or an error of Proxmox is not.
+      if (overdue(pass, d, r.reason instanceof NoSuchVm)) fail(pass, pool, d, guests, "rdp_stop_timeout")
+    },
+  })
+}

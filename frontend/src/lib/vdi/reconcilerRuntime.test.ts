@@ -13,6 +13,11 @@ const m = vi.hoisted(() => ({
   resolveTenantVmidRange: vi.fn<(...a: any[]) => Promise<any>>(),
   getUsedVmidsForTenant: vi.fn<(...a: any[]) => Promise<any>>(),
   forgetCachedGuest: vi.fn(),
+  setCachedGuestStatus: vi.fn(),
+  windowsState: vi.fn<(...a: any[]) => Promise<any>>(),
+  configureRdp: vi.fn<(...a: any[]) => Promise<any>>(),
+  readIdentity: vi.fn<(...a: any[]) => Promise<any>>(),
+  desktopAddress: vi.fn<(...a: any[]) => Promise<any>>(),
   getInventorySWR: vi.fn<(...a: any[]) => Promise<any>>(),
   tryAcquireLease: vi.fn<(...a: any[]) => Promise<boolean>>(),
   releaseLease: vi.fn<(...a: any[]) => Promise<void>>(),
@@ -29,7 +34,9 @@ vi.mock('@/lib/tenant/vmidRange', async (io) => ({
   getUsedVmidsForTenant: m.getUsedVmidsForTenant,
   noteRecentVmidAllocation: m.noteRecent,
 }))
-vi.mock('@/lib/cache/inventoryCache', () => ({ forgetCachedGuest: m.forgetCachedGuest }))
+vi.mock('@/lib/cache/inventoryCache', () => ({ forgetCachedGuest: m.forgetCachedGuest, setCachedGuestStatus: m.setCachedGuestStatus }))
+vi.mock('./windowsGuest', () => ({ AGENT_SILENT: 'agent_silent', windowsState: m.windowsState, configureRdp: m.configureRdp, readIdentity: m.readIdentity }))
+vi.mock('./desktopAddress', () => ({ desktopAddress: m.desktopAddress }))
 vi.mock('@/lib/tenant/infraScope', () => ({ getTenantInfrastructureScope: async () => ({ kind: 'provider' }) }))
 vi.mock('@/lib/inventory/fetchRawInventory', () => ({ getInventorySWR: m.getInventorySWR }))
 vi.mock('@/lib/scheduler/lease', () => ({ tryAcquireLease: m.tryAcquireLease, releaseLease: m.releaseLease }))
@@ -127,6 +134,97 @@ describe('destroyDesktop', () => {
   it('reports any other failure', async () => {
     m.pveFetch.mockRejectedValue(new Error("can't lock file - got timeout"))
     await expect(defaultVdiDeps('h').destroyDesktop(pool, { vmid: 28610, node: 'pve1', name: 'x' })).rejects.toThrow('got timeout')
+  })
+})
+
+describe('the steps that prepare a desktop for RDP', () => {
+  const d = { vmid: 28610, node: 'pve2', name: 'vdi-1' }
+  const form = (call: any[]) => Object.fromEntries(new URLSearchParams(call[2].body))
+
+  it('starts the VM and waits for the start task, also one that ends with warnings', async () => {
+    m.pveFetch.mockResolvedValue('UPID:start')
+    await defaultVdiDeps('h').startDesktop(pool, d)
+    expect(m.pveFetch).toHaveBeenCalledWith({ id: 'c1' }, '/nodes/pve2/qemu/28610/status/start', expect.objectContaining({ method: 'POST' }))
+    expect(m.waitForTask).toHaveBeenCalledWith({ id: 'c1' }, 'pve2', 'UPID:start', expect.objectContaining({ acceptWarnings: true, timeoutMs: 30_000 }))
+    expect(m.setCachedGuestStatus).toHaveBeenCalledWith('c1', 'qemu', 28610, 'running')
+  })
+
+  it('takes a VM already running for started (a start whose end was not recorded)', async () => {
+    m.pveFetch.mockResolvedValue('UPID:start')
+    m.waitForTask.mockRejectedValue(new Error('PVE task failed: VM 28610 already running'))
+    await expect(defaultVdiDeps('h').startDesktop(pool, d)).resolves.toBeUndefined()
+  })
+
+  it('reports a start that failed', async () => {
+    m.pveFetch.mockResolvedValue('UPID:start')
+    m.waitForTask.mockRejectedValue(new Error('PVE task failed: no space'))
+    await expect(defaultVdiDeps('h').startDesktop(pool, d)).rejects.toThrow('no space')
+    expect(m.setCachedGuestStatus).not.toHaveBeenCalled()
+  })
+
+  it('asks Windows through the agent of that VM, with a signal that outlives the longest script', async () => {
+    const limits = vi.spyOn(AbortSignal, 'timeout')
+    const target = { conn: { id: 'c1' }, node: 'pve2', vmid: 28610 }
+    m.windowsState.mockResolvedValue({ status: 'pending' })
+    m.readIdentity.mockResolvedValue({ status: 'pending', detail: 'x' })
+    m.configureRdp.mockResolvedValue({ ok: true })
+    const deps = defaultVdiDeps('h')
+    await expect(deps.windowsState(pool, d)).resolves.toEqual({ status: 'pending' })
+    await expect(deps.readIdentity(pool, d)).resolves.toEqual({ status: 'pending', detail: 'x' })
+    await expect(deps.configureRdp(pool, d)).resolves.toEqual({ ok: true })
+    expect(m.windowsState).toHaveBeenCalledWith(target, expect.any(AbortSignal))
+    expect(m.readIdentity).toHaveBeenCalledWith(target, expect.any(AbortSignal))
+    expect(m.configureRdp).toHaveBeenCalledWith(target, { computerName: 'vdi-1' }, expect.any(AbortSignal))
+    expect(limits.mock.calls).toEqual([[150_000], [150_000], [150_000]])
+    limits.mockRestore()
+  })
+
+  it('looks for the address inside the networks of the pool, for its tenant', async () => {
+    m.desktopAddress.mockResolvedValue({ address: '10.42.0.5' })
+    await expect(defaultVdiDeps('h').desktopAddress({ ...pool, desktopNetworks: ['10.42.0.0/24'] }, d)).resolves.toEqual({ address: '10.42.0.5' })
+    expect(m.desktopAddress).toHaveBeenCalledWith({ id: 'c1' }, 'pve2', 28610, { tenantId: 't1', networks: ['10.42.0.0/24'] }, expect.any(AbortSignal))
+  })
+
+  it('asks for a clean shutdown, forced after 120 s, and does not wait for it', async () => {
+    m.pveFetch.mockResolvedValue('UPID:shutdown')
+    await defaultVdiDeps('h').shutdownDesktop(pool, d)
+    expect(m.pveFetch.mock.calls[0][1]).toBe('/nodes/pve2/qemu/28610/status/shutdown')
+    expect(form(m.pveFetch.mock.calls[0])).toEqual({ timeout: '120', forceStop: '1' })
+    expect(m.waitForTask).not.toHaveBeenCalled()
+  })
+
+  it('forces the VM off', async () => {
+    m.pveFetch.mockResolvedValue('UPID:stop')
+    await defaultVdiDeps('h').stopDesktop(pool, d)
+    expect(m.pveFetch.mock.calls[0][1]).toBe('/nodes/pve2/qemu/28610/status/stop')
+    expect(m.waitForTask).toHaveBeenCalledWith({ id: 'c1' }, 'pve2', 'UPID:stop', expect.anything())
+    expect(m.setCachedGuestStatus).toHaveBeenCalledWith('c1', 'qemu', 28610, 'stopped')
+  })
+
+  it('takes a VM that is not running for stopped, and reports any other refusal', async () => {
+    m.pveFetch.mockRejectedValue(new Error('PVE 500: VM 28610 not running'))
+    await expect(defaultVdiDeps('h').stopDesktop(pool, d)).resolves.toBeUndefined()
+    await expect(defaultVdiDeps('h').shutdownDesktop(pool, d)).resolves.toBeUndefined()
+    m.pveFetch.mockRejectedValue(new Error('PVE 403: Permission check failed'))
+    await expect(defaultVdiDeps('h').stopDesktop(pool, d)).rejects.toThrow('403')
+    await expect(defaultVdiDeps('h').shutdownDesktop(pool, d)).rejects.toThrow('403')
+  })
+
+  it('knows a stopped VM from its own status, and no longer shows it running', async () => {
+    m.pveFetch.mockResolvedValue({ status: 'running' })
+    await expect(defaultVdiDeps('h').desktopStopped(pool, d)).resolves.toBe(false)
+    expect(m.setCachedGuestStatus).not.toHaveBeenCalled()
+    m.pveFetch.mockResolvedValue({ status: 'stopped' })
+    await expect(defaultVdiDeps('h').desktopStopped(pool, d)).resolves.toBe(true)
+    expect(m.pveFetch.mock.calls[0][1]).toBe('/nodes/pve2/qemu/28610/status/current')
+    expect(m.setCachedGuestStatus).toHaveBeenCalledWith('c1', 'qemu', 28610, 'stopped')
+  })
+
+  it('does not take an answer without a status for a running VM', async () => {
+    for (const odd of [null, {}, '']) {
+      m.pveFetch.mockResolvedValue(odd)
+      await expect(defaultVdiDeps('h').desktopStopped(pool, d)).rejects.toThrow('vm_status_unreadable')
+    }
   })
 })
 

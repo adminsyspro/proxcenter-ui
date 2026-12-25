@@ -99,7 +99,7 @@ const requiredKeys = [
     'rdp_boot_failed', 'rdp_setup_timeout', 'rdp_not_windows', 'rdp_configure_failed', 'rdp_no_address', 'rdp_not_generalized', 'rdp_verify_failed',
     'rdp_stop_timeout', 'rdp_name_pattern', 'build_copy_failed', 'build_copy_missing', 'build_boot_failed', 'build_timeout', 'build_not_windows',
     'build_home_edition', 'build_unsupported_windows', 'build_domain_joined', 'build_bitlocker', 'build_sysprep_failed', 'build_sysprep_limit',
-    'build_interrupted', 'build_convert_failed', 'build_unreachable', 'build_connection_gone', 'build_vdc_gone', 'build_stopped', 'build_locked_copy', 'build_stop_failed',
+    'build_interrupted', 'build_convert_failed', 'build_unreachable', 'build_connection_gone', 'build_vdc_gone', 'build_stopped', 'build_locked_copy', 'build_stop_failed', 'build_sysprep_timeout',
   ].flatMap(c => [`vdi.errors.${c}`, `vdi.remedies.${c}`]),
   ...[
     'pool_changed', 'certificate_changed', 'vm_missing', 'desktop_off', 'agent_unavailable', 'desktop_not_prepared', 'not_enough_space',
@@ -151,6 +151,8 @@ describe('VDI messages', () => {
     expect(fr.vdi.desktops.acceptCertificate).toBe('Accepter le nouveau certificat')
     expect(fr.vdi.templates.prepare).toBe('Préparer un modèle Windows')
     expect(fr.vdi.tenantNetworks.title).toBe('Réseaux autorisés par locataire')
+    // A desktop shown as free that already carried a session is refused with this code.
+    expect(fr.vdi.errors.not_ready).toBe("Le poste n'est pas libre. S'il est affiché « Libre », il a déjà porté la session de quelqu'un : supprimez-le")
   })
 
   it.each(Object.keys(locales))('%s has no em dash or en dash in the VDI screens', (locale) => {

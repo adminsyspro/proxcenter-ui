@@ -17306,8 +17306,9 @@
       "deleteConfirm": "Ses {count} postes seront détruits dans Proxmox, postes affectés compris. Action irréversible.",
       "overlaps_portal_sources": "Le pool est enregistré, mais ses réseaux chevauchent les sources autorisées d'un portail. Gardez les postes et les portails dans des réseaux séparés.",
       "held": "{name} : {error}. Le pool ne crée et ne démarre plus de poste.",
-      "heldFix": "Corrigez d'abord la cause, puis supprimez les postes en erreur.",
-      "heldTemplate": "Supprimez aussi les postes en attente de démarrage : ce sont des clones de ce mauvais modèle."
+      "heldFix": "Une fois la cause corrigée, supprimez les postes en erreur.",
+      "heldTemplate": "Supprimez aussi les postes en attente de démarrage : ce sont des clones de ce mauvais modèle.",
+      "heldNames": "{name} : {error}. Plus aucun poste ne peut être créé."
     },
     "dialog": {
       "createTitle": "Nouveau pool VDI",
@@ -17392,7 +17393,8 @@
       },
       "recreateForRdp": "À recréer pour RDP",
       "more": "Autres actions",
-      "acceptCertificate": "Accepter le nouveau certificat"
+      "acceptCertificate": "Accepter le nouveau certificat",
+      "thenRebuild": "Reconstruisez ensuite le poste."
     },
     "entitlements": {
       "add": "Ajouter",
@@ -17489,7 +17491,7 @@
       "network_outside_vdc": "Un réseau est en dehors des sous-réseaux du vDC",
       "network_contains_infrastructure": "Un réseau contient l'adresse d'un nœud Proxmox ou d'un autre serveur de l'infrastructure : déclarez-en un plus étroit",
       "pool_deleting": "Le pool est en cours de suppression",
-      "not_ready": "Le poste n'est pas libre",
+      "not_ready": "Le poste n'est pas libre. S'il est affiché « Libre », il a déjà porté la session de quelqu'un : supprimez-le",
       "not_assigned": "Le poste n'est pas affecté",
       "provisioning": "Le poste est encore en création",
       "desktop_unavailable": "Votre poste est indisponible, contactez votre administrateur",
@@ -17550,7 +17552,8 @@
       "build_vdc_gone": "Le vDC a été supprimé",
       "build_stopped": "La copie a été éteinte avant que Windows soit prêt",
       "build_locked_copy": "Proxmox a laissé une copie inachevée verrouillée",
-      "build_stop_failed": "La copie ne s'est pas éteinte"
+      "build_stop_failed": "La copie ne s'est pas éteinte",
+      "build_sysprep_timeout": "Windows n'a pas confirmé la généralisation à temps"
     },
     "portals": {
       "title": "Portails",
@@ -17703,8 +17706,8 @@
       "current": "Empreinte enregistrée",
       "seen": "Empreinte que le poste donne maintenant",
       "same": "Le poste présente toujours le certificat enregistré : il n'y a rien à accepter.",
-      "warning": "Le poste, déjà utilisé, n'est plus une source sûre : cette empreinte vient de son propre agent. Recréer le poste reste la voie recommandée.",
-      "compare": "Avant d'accepter, comparez la nouvelle empreinte avec celle que vous voyez sur le poste lui-même.",
+      "warning": "Cette empreinte vient du poste lui-même : ProxCenter ne peut pas la vérifier autrement.",
+      "compare": "Acceptez seulement si vous savez pourquoi le certificat a changé (renouvelé par un administrateur, par exemple). Sinon, recréez le poste.",
       "accept": "Accepter",
       "reread": "Relire"
     },
@@ -17746,9 +17749,14 @@
       "refusals": {
         "name_taken": "Une machine ou une préparation porte déjà ce nom",
         "clone_refused": "Proxmox a refusé la copie (raison dans le journal de ProxCenter)",
-        "not_found": "La machine est hors de portée ou a changé de nœud : fermez la fenêtre et rouvrez-la"
+        "not_found": "La machine est hors de portée ou a changé de nœud : fermez la fenêtre et rouvrez-la",
+        "not_found_vdc": "La machine n'est pas dans le vDC choisi, ou a changé de nœud : vérifiez le vDC, ou fermez la fenêtre et rouvrez-la"
       },
-      "forgetTitle": "Retirer {name}"
+      "forgetTitle": "Retirer {name}",
+      "deleteUnreachable": "La connexion n'existe plus : ProxCenter ne peut pas détruire la copie. Seule cette préparation est retirée, supprimez la copie à la main dans Proxmox.",
+      "deleteUnrecognised": "ProxCenter ne détruit qu'une VM qu'il reconnaît encore comme sa copie. La préparation est retirée : vérifiez dans Proxmox qu'il ne reste rien.",
+      "noVm": "Aucune machine à proposer : seules les VM QEMU de ce cluster que vous pouvez voir sont listées, hors modèles.",
+      "log": "Journal Sysprep de {name}"
     },
     "tenantNetworks": {
       "title": "Réseaux autorisés par locataire",
@@ -17763,14 +17771,14 @@
       "outside": "Enregistré. Ces pools sont maintenant hors de la liste, leurs connexions sont donc refusées : {names}"
     },
     "remedies": {
-      "rdp_boot_failed": "Proxmox a refusé trois fois de le démarrer, souvent faute de mémoire : libérez-en sur le nœud, puis reconstruisez.",
-      "rdp_setup_timeout": "Vérifiez que l'agent invité QEMU fonctionne dans le modèle et que le premier démarrage de Windows ne pose aucune question, puis reconstruisez.",
-      "rdp_not_windows": "Choisissez un modèle Windows pour ce pool, ou préparez-en un.",
-      "rdp_configure_failed": "Le détail est dans le journal d'audit. Vérifiez que l'édition de Windows accepte RDP et que le nom du poste compte 15 caractères au plus, puis reconstruisez.",
-      "rdp_no_address": "Vérifiez qu'un DHCP dessert ces réseaux et que les réseaux du pool correspondent au réseau du modèle, puis reconstruisez.",
+      "rdp_boot_failed": "Proxmox a refusé trois fois de le démarrer, souvent faute de mémoire : libérez-en sur le nœud.",
+      "rdp_setup_timeout": "Vérifiez que l'agent invité QEMU fonctionne dans le modèle et que le premier démarrage de Windows ne pose aucune question.",
+      "rdp_not_windows": "Un pool garde son modèle : utilisez un modèle Windows dans un nouveau pool.",
+      "rdp_configure_failed": "Le détail est dans le journal d'audit. Vérifiez que l'édition de Windows accepte RDP et que le nom du poste compte 15 caractères au plus.",
+      "rdp_no_address": "Vérifiez qu'un DHCP dessert ces réseaux et que les réseaux du pool correspondent au réseau du modèle.",
       "rdp_not_generalized": "Deux postes ont la même identité Windows. Préparez un modèle avec « Préparer un modèle Windows » et utilisez-le dans un nouveau pool.",
-      "rdp_verify_failed": "Le détail est dans le journal d'audit. Cherchez une stratégie qui annule les réglages dans Windows, puis reconstruisez.",
-      "rdp_stop_timeout": "Cherchez sur la console des mises à jour en attente ou un programme qui bloque l'arrêt, puis reconstruisez.",
+      "rdp_verify_failed": "Le détail est dans le journal d'audit. Cherchez une stratégie qui annule les réglages dans Windows.",
+      "rdp_stop_timeout": "Cherchez sur la console des mises à jour en attente ou un programme qui bloque l'arrêt.",
       "rdp_name_pattern": "Avec RDP, un nom compte 15 caractères au plus, numéro du poste compris : lettres, chiffres et tirets, sans tiret à la fin. Modifiez les noms des postes du pool.",
       "build_copy_failed": "Consultez la tâche dans Proxmox : c'est souvent l'espace disque.",
       "build_copy_missing": "Quelqu'un l'a supprimée ou modifiée.",
@@ -17790,7 +17798,9 @@
       "build_vdc_gone": "Supprimez cette préparation.",
       "build_stopped": "Le nœud est tombé ou quelqu'un l'a arrêtée. Supprimez cette préparation, relancez-en une et ne touchez pas à la copie.",
       "build_locked_copy": "Sur son nœud, vérifiez que la VM {vmid} est bien cette copie, déverrouillez-la (qm unlock {vmid}) et supprimez-la, puis supprimez cette préparation si elle est encore listée.",
-      "build_stop_failed": "Windows est généralisé mais la copie était encore allumée au bout de 10 minutes : consultez ses tâches dans Proxmox."
+      "build_stop_failed": "Windows est généralisé mais la copie était encore allumée au bout de 10 minutes : consultez ses tâches dans Proxmox.",
+      "vm_missing": "Supprimez le poste : le pool en crée un autre.",
+      "build_sysprep_timeout": "Aucune réponse en 30 minutes : il a redémarré, Sysprep est bloqué ou l'agent ne répond plus. Supprimez cette préparation et relancez-en une ; si cela se reproduit, lancez Sysprep à la main dans une copie pour voir pourquoi."
     }
   }
 }

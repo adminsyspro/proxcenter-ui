@@ -6,7 +6,8 @@ import { useTranslations } from 'next-intl'
 import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material'
 
 import { vdiSend } from './api'
-import { vdiErrorText, type VdiDesktopRow } from './types'
+import { ErrorText } from './PortalFields'
+import { type VdiDesktopRow } from './types'
 
 interface Props {
   /** The desktop whose certificate is shown; null keeps the dialog closed. */
@@ -81,7 +82,7 @@ export default function CertificateDialog({ desktop, onClose, onAccepted }: Prop
     <Dialog open={!!desktop} onClose={() => busy !== 'accept' && onClose()} maxWidth='sm' fullWidth>
       <DialogTitle>{desktop ? t('certificate.title', { name: desktop.name }) : ''}</DialogTitle>
       <DialogContent sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {error && <Alert severity='error'>{vdiErrorText(t as any, error)}</Alert>}
+        {error && <Alert severity='error'><ErrorText code={error} /></Alert>}
         {busy && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
             <CircularProgress size={20} />

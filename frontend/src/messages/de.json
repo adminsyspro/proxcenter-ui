@@ -16876,8 +16876,9 @@
       "deleteConfirm": "Seine {count} Desktops werden in Proxmox gelöscht, auch zugewiesene. Dies kann nicht rückgängig gemacht werden.",
       "overlaps_portal_sources": "Der Pool ist gespeichert, aber seine Netzwerke überschneiden sich mit den erlaubten Quellen eines Portals. Halten Sie Desktops und Portale in getrennten Netzwerken.",
       "held": "{name}: {error}. Der Pool erstellt und startet keine Desktops mehr.",
-      "heldFix": "Beheben Sie zuerst die Ursache und löschen Sie dann die fehlgeschlagenen Desktops.",
-      "heldTemplate": "Löschen Sie auch die Desktops, die auf den Start warten: Sie sind Klone dieser fehlerhaften Vorlage."
+      "heldFix": "Wenn die Ursache behoben ist, löschen Sie die fehlerhaften Desktops.",
+      "heldTemplate": "Löschen Sie auch die Desktops, die auf den Start warten: Sie sind Klone dieser fehlerhaften Vorlage.",
+      "heldNames": "{name}: {error}. Es kann kein Desktop mehr erstellt werden."
     },
     "dialog": {
       "createTitle": "Neuer VDI-Pool",
@@ -16962,7 +16963,8 @@
       },
       "recreateForRdp": "Für RDP neu erstellen",
       "more": "Weitere Aktionen",
-      "acceptCertificate": "Neues Zertifikat akzeptieren"
+      "acceptCertificate": "Neues Zertifikat akzeptieren",
+      "thenRebuild": "Bauen Sie den Desktop danach neu auf."
     },
     "entitlements": {
       "add": "Hinzufügen",
@@ -17059,7 +17061,7 @@
       "network_outside_vdc": "Ein Netzwerk liegt außerhalb der Subnetze des vDC",
       "network_contains_infrastructure": "Ein Netzwerk enthält die Adresse eines Proxmox-Knotens oder eines anderen Servers der Infrastruktur: Geben Sie ein kleineres an",
       "pool_deleting": "Der Pool wird gelöscht",
-      "not_ready": "Der Desktop ist nicht frei",
+      "not_ready": "Der Desktop ist nicht frei. Wird er als „Frei“ angezeigt, hatte er schon die Sitzung einer anderen Person: Löschen Sie ihn",
       "not_assigned": "Der Desktop ist nicht zugewiesen",
       "provisioning": "Der Desktop wird noch erstellt",
       "desktop_unavailable": "Ihr Desktop ist nicht verfügbar, wenden Sie sich an Ihren Administrator",
@@ -17120,7 +17122,8 @@
       "build_vdc_gone": "Das vDC wurde gelöscht",
       "build_stopped": "Die Kopie wurde ausgeschaltet, bevor Windows bereit war",
       "build_locked_copy": "Proxmox hat eine unfertige Kopie gesperrt zurückgelassen",
-      "build_stop_failed": "Die Kopie wurde nicht heruntergefahren"
+      "build_stop_failed": "Die Kopie wurde nicht heruntergefahren",
+      "build_sysprep_timeout": "Windows hat die Verallgemeinerung nicht rechtzeitig bestätigt"
     },
     "portals": {
       "title": "Portale",
@@ -17273,8 +17276,8 @@
       "current": "Gespeicherter Fingerabdruck",
       "seen": "Fingerabdruck, den der Desktop jetzt meldet",
       "same": "Der Desktop zeigt weiterhin das gespeicherte Zertifikat: Es gibt nichts zu akzeptieren.",
-      "warning": "Der bereits genutzte Desktop ist keine sichere Quelle mehr: Dieser Fingerabdruck stammt von seinem eigenen Agenten. Den Desktop neu zu erstellen bleibt der empfohlene Weg.",
-      "compare": "Vergleichen Sie vor dem Akzeptieren den neuen Fingerabdruck mit dem, den Sie auf dem Desktop selbst sehen.",
+      "warning": "Dieser Fingerabdruck stammt vom Desktop selbst: ProxCenter kann ihn nicht anders prüfen.",
+      "compare": "Akzeptieren Sie ihn nur, wenn Sie wissen, warum sich das Zertifikat geändert hat (zum Beispiel von einem Administrator erneuert). Erstellen Sie den Desktop sonst neu.",
       "accept": "Akzeptieren",
       "reread": "Erneut lesen"
     },
@@ -17316,9 +17319,14 @@
       "refusals": {
         "name_taken": "Eine VM oder Vorbereitung trägt bereits diesen Namen",
         "clone_refused": "Proxmox hat die Kopie abgelehnt (Grund im ProxCenter-Protokoll)",
-        "not_found": "Die VM ist nicht erreichbar oder wurde verschoben: Schließen Sie das Fenster und öffnen Sie es erneut"
+        "not_found": "Die VM ist nicht erreichbar oder wurde verschoben: Schließen Sie das Fenster und öffnen Sie es erneut",
+        "not_found_vdc": "Die VM liegt nicht im gewählten vDC oder wurde auf einen anderen Knoten verschoben: Prüfen Sie das vDC oder schließen und öffnen Sie dieses Fenster erneut"
       },
-      "forgetTitle": "{name} entfernen"
+      "forgetTitle": "{name} entfernen",
+      "deleteUnreachable": "Die Verbindung existiert nicht mehr, ProxCenter kann die Kopie nicht zerstören. Nur diese Vorbereitung wird entfernt: Löschen Sie die Kopie von Hand in Proxmox.",
+      "deleteUnrecognised": "ProxCenter zerstört nur eine VM, die es noch als seine Kopie erkennt. Die Vorbereitung wird entfernt: Prüfen Sie in Proxmox, dass nichts übrig bleibt.",
+      "noVm": "Keine VM verfügbar: Aufgeführt werden nur die für Sie sichtbaren QEMU-VMs dieses Clusters, ohne Vorlagen.",
+      "log": "Sysprep-Protokoll von {name}"
     },
     "tenantNetworks": {
       "title": "Erlaubte Netzwerke je Mandant",
@@ -17333,14 +17341,14 @@
       "outside": "Gespeichert. Diese Pools liegen nun außerhalb der Liste, ihre Verbindungen werden abgelehnt: {names}"
     },
     "remedies": {
-      "rdp_boot_failed": "Proxmox hat den Start dreimal abgelehnt, oft wegen fehlendem Arbeitsspeicher: Geben Sie welchen auf dem Knoten frei und erstellen Sie den Desktop neu.",
-      "rdp_setup_timeout": "Prüfen Sie, ob der QEMU-Gastagent in der Vorlage läuft und der erste Windows-Start nichts abfragt, und erstellen Sie den Desktop neu.",
-      "rdp_not_windows": "Wählen Sie eine Windows-Vorlage für diesen Pool oder bereiten Sie eine vor.",
-      "rdp_configure_failed": "Einzelheiten stehen im Audit-Protokoll. Prüfen Sie, ob die Windows-Edition RDP unterstützt und der Desktop-Name höchstens 15 Zeichen hat, und erstellen Sie ihn neu.",
-      "rdp_no_address": "Prüfen Sie, ob ein DHCP diese Netzwerke versorgt und die Netzwerke des Pools zum Netzwerk der Vorlage passen, und erstellen Sie den Desktop neu.",
+      "rdp_boot_failed": "Proxmox hat den Start dreimal abgelehnt, oft wegen fehlenden Arbeitsspeichers: Geben Sie auf dem Knoten welchen frei.",
+      "rdp_setup_timeout": "Prüfen Sie, ob der QEMU-Gastagent in der Vorlage läuft und der erste Start von Windows nichts abfragt.",
+      "rdp_not_windows": "Ein Pool behält seine Vorlage: Verwenden Sie eine Windows-Vorlage in einem neuen Pool.",
+      "rdp_configure_failed": "Einzelheiten stehen im Audit-Protokoll. Prüfen Sie, ob die Windows-Edition RDP zulässt und der Desktopname höchstens 15 Zeichen hat.",
+      "rdp_no_address": "Prüfen Sie, ob ein DHCP diese Netze bedient und die Netze des Pools zum Netz der Vorlage passen.",
       "rdp_not_generalized": "Zwei Desktops haben dieselbe Windows-Identität. Bereiten Sie mit „Windows-Vorlage vorbereiten“ eine neue Vorlage vor und verwenden Sie sie in einem neuen Pool.",
-      "rdp_verify_failed": "Einzelheiten stehen im Audit-Protokoll. Suchen Sie nach einer Richtlinie, die die Einstellungen in Windows zurücksetzt, und erstellen Sie den Desktop neu.",
-      "rdp_stop_timeout": "Suchen Sie in der Konsole nach ausstehenden Updates oder einem Programm, das das Herunterfahren blockiert, und erstellen Sie den Desktop neu.",
+      "rdp_verify_failed": "Einzelheiten stehen im Audit-Protokoll. Suchen Sie in Windows nach einer Richtlinie, die die Einstellungen zurücksetzt.",
+      "rdp_stop_timeout": "Suchen Sie auf der Konsole nach ausstehenden Updates oder einem Programm, das das Herunterfahren blockiert.",
       "rdp_name_pattern": "Mit RDP hat ein Name höchstens 15 Zeichen einschließlich Desktop-Nummer: Buchstaben, Ziffern und Bindestriche, ohne Bindestrich am Ende. Ändern Sie die Desktop-Namen des Pools.",
       "build_copy_failed": "Sehen Sie sich die Proxmox-Aufgabe an: Oft fehlt Speicherplatz.",
       "build_copy_missing": "Jemand hat sie entfernt oder geändert.",
@@ -17360,7 +17368,9 @@
       "build_vdc_gone": "Löschen Sie diese Vorbereitung.",
       "build_stopped": "Der Knoten ist ausgefallen oder jemand hat sie gestoppt. Löschen Sie diese Vorbereitung, starten Sie eine neue und lassen Sie die Kopie in Ruhe.",
       "build_locked_copy": "Prüfen Sie auf ihrem Knoten, ob die VM {vmid} diese Kopie ist, entsperren Sie sie (qm unlock {vmid}) und entfernen Sie sie; löschen Sie dann diese Vorbereitung, falls sie noch aufgeführt ist.",
-      "build_stop_failed": "Windows ist verallgemeinert, aber die Kopie lief nach 10 Minuten noch: Sehen Sie sich ihre Aufgaben in Proxmox an."
+      "build_stop_failed": "Windows ist verallgemeinert, aber die Kopie lief nach 10 Minuten noch: Sehen Sie sich ihre Aufgaben in Proxmox an.",
+      "vm_missing": "Löschen Sie den Desktop: Der Pool erstellt einen neuen.",
+      "build_sysprep_timeout": "Keine Antwort innerhalb von 30 Minuten: Windows wurde neu gestartet, Sysprep hängt oder der Agent antwortet nicht. Löschen Sie diese Vorbereitung und starten Sie eine neue; passiert es wieder, führen Sie Sysprep von Hand in einer Kopie aus, um die Ursache zu sehen."
     }
   }
 }

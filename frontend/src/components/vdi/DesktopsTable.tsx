@@ -14,8 +14,8 @@ import { GuestGlyph, NodeGlyph } from '@/components/ui/glyphs'
 import { formatBytes } from '@/utils/format'
 
 import CertificateDialog from './CertificateDialog'
-import { signalSx } from './PortalFields'
-import { SMALL_SELECT_SX, vdiErrorText, vdiUserLabel, vdiUserLine, type VdiDesktopRow, type VdiOptions } from './types'
+import { ErrorText, signalSx } from './PortalFields'
+import { PREP_ERRORS, SMALL_SELECT_SX, TEMPLATE_ERRORS, vdiErrorText, vdiUserLabel, vdiUserLine, type VdiDesktopRow, type VdiOptions } from './types'
 import { usePaged } from './usePaged'
 
 const STATE_ICONS: Record<string, string> = {
@@ -83,9 +83,9 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
     return <Typography variant='body2' sx={{ py: 4, textAlign: 'center', color: 'text.secondary' }}>{t('desktops.empty')}</Typography>
   }
 
-  const action = (key: string, icon: string, onClick: (e: React.MouseEvent<HTMLElement>) => void) => (
+  const action = (key: string, icon: string, onClick: (e: React.MouseEvent<HTMLElement>) => void, menuButton?: boolean) => (
     <Tooltip title={t(`desktops.${key}`)}>
-      <IconButton size='small' aria-label={t(`desktops.${key}`)} onClick={onClick}><i className={icon} /></IconButton>
+      <IconButton size='small' aria-label={t(`desktops.${key}`)} aria-haspopup={menuButton ? 'menu' : undefined} onClick={onClick}><i className={icon} /></IconButton>
     </Tooltip>
   )
 
@@ -94,8 +94,14 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
 
     return t(`desktops.states.${d.state}`)
   }
+  // The cause and its remedy, then what to do with the desktop itself: rebuilding a
+  // clone of a bad template would only make the same desktop again.
+  const hint = (code: string) => [
+    t(`remedies.${code}`),
+    PREP_ERRORS.includes(code) && !TEMPLATE_ERRORS.includes(code) && t('desktops.thenRebuild'),
+  ].filter(Boolean).join(' ')
   const stateTitle = (d: VdiDesktopRow) =>
-    d.state === 'error' && d.error && t.has(`remedies.${d.error}`) ? `${stateText(d)}. ${t(`remedies.${d.error}`)}` : stateText(d)
+    d.state === 'error' && d.error && t.has(`remedies.${d.error}`) ? `${stateText(d)}. ${hint(d.error)}` : stateText(d)
   // Said once per error under the table: a cell is too narrow for what to do.
   const remedies = [...new Set(desktops.flatMap(d => (d.state === 'error' && d.error && t.has(`remedies.${d.error}`) ? [d.error] : [])))]
   const prepText = (d: VdiDesktopRow) =>
@@ -103,18 +109,19 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
 
   return (
     <>
-      <Table size='small' sx={{ tableLayout: 'fixed' }}>
+      {/* Tight cells: at 1440 px with the menu open, only a very long name is cut. */}
+      <Table size='small' sx={{ tableLayout: 'fixed', '& .MuiTableCell-root': { px: 1 } }}>
         <TableHead>
           <TableRow>
-            <TableCell sx={{ width: '14%' }}>{t('desktops.name')}</TableCell>
-            <TableCell sx={{ width: '7%' }}>{t('desktops.node')}</TableCell>
-            <TableCell sx={{ width: '8%' }}>{t('desktops.power')}</TableCell>
-            <TableCell sx={{ width: '17%' }}>{t('desktops.state')}</TableCell>
-            <TableCell sx={{ width: '7%' }}>{t('desktops.cpu')}</TableCell>
-            <TableCell sx={{ width: '7%' }}>{t('desktops.ram')}</TableCell>
-            <TableCell sx={{ minWidth: 300 }}>{t('desktops.user')}</TableCell>
-            <TableCell sx={{ width: '8%' }}>{t('sessions.portal')}</TableCell>
-            <TableCell sx={{ width: 128 }} />
+            <TableCell sx={{ width: '13.5%' }}>{t('desktops.name')}</TableCell>
+            <TableCell sx={{ width: '6.5%' }}>{t('desktops.node')}</TableCell>
+            <TableCell sx={{ width: 90 }}>{t('desktops.power')}</TableCell>
+            <TableCell sx={{ width: '15%' }}>{t('desktops.state')}</TableCell>
+            <TableCell sx={{ width: '5.5%' }}>{t('desktops.cpu')}</TableCell>
+            <TableCell sx={{ width: '5.5%' }}>{t('desktops.ram')}</TableCell>
+            <TableCell>{t('desktops.user')}</TableCell>
+            <TableCell sx={{ width: '6.5%' }}>{t('sessions.portal')}</TableCell>
+            <TableCell sx={{ width: 108 }} />
           </TableRow>
         </TableHead>
         <TableBody>
@@ -138,8 +145,10 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, color: d.state === 'error' ? 'error.main' : 'text.primary' }}>
                   <i className={STATE_ICONS[d.state] ?? 'ri-question-line'} style={{ fontSize: 16, flexShrink: 0 }} />
                   <Tooltip title={stateTitle(d)}>
-                    {/* Why it failed is read in full; a state is one word. */}
-                    <Typography variant='body2' noWrap={d.state !== 'error'} sx={{ color: 'inherit', minWidth: 0, overflowWrap: 'anywhere' }}>{stateText(d)}</Typography>
+                    {/* Read in full: why it failed can be long, and so can a state in French. */}
+                    <Typography variant='body2' sx={{ color: 'inherit', minWidth: 0, overflowWrap: 'anywhere' }}>
+                      {d.state === 'error' && d.error ? <ErrorText code={d.error} /> : stateText(d)}
+                    </Typography>
                   </Tooltip>
                 </Box>
                 {prepText(d) && <Typography variant='caption' sx={{ display: 'block', color: 'text.secondary', lineHeight: 1.3 }}>{prepText(d)}</Typography>}
@@ -168,7 +177,7 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
                 {d.state === 'assigned' && action('unassign', 'ri-user-unfollow-line', () => setFree(d))}
                 {(d.state === 'error' || waitsForBoot(d)) && action('retry', 'ri-refresh-line', () => onAction(d, 'retry'))}
                 {(d.state !== 'provisioning' || waitsForBoot(d)) && d.state !== 'deleting' && action('delete', 'ri-delete-bin-line', () => setRemove(d))}
-                {rdp && d.rdpReady && d.state !== 'deleting' && action('more', 'ri-more-2-fill', e => setMenu({ anchor: e.currentTarget, desktop: d }))}
+                {rdp && d.rdpReady && d.state !== 'deleting' && action('more', 'ri-more-2-fill', e => setMenu({ anchor: e.currentTarget, desktop: d }), true)}
               </TableCell>
             </TableRow>
           ))}
@@ -178,7 +187,7 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
       {remedies.map(code => (
         <Alert key={code} severity='warning' sx={{ mt: 1.5 }} data-testid={`vdi-remedy-${code}`}>
           <Typography variant='body2' sx={{ fontWeight: 600 }}>{vdiErrorText(t as any, code)}</Typography>
-          <Typography variant='body2'>{t(`remedies.${code}`)}</Typography>
+          <Typography variant='body2'>{hint(code)}</Typography>
         </Alert>
       ))}
 

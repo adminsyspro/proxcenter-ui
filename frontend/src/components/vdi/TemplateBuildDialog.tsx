@@ -1,13 +1,14 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 import { Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
 import { useSWRFetch } from '@/hooks/useSWRFetch'
 
-import { SMALL_SELECT_SX, vdiErrorText, type VdiOptions } from './types'
+import { ErrorText } from './PortalFields'
+import { SMALL_SELECT_SX, type VdiOptions } from './types'
 
 export interface TemplateBuildBody {
   connectionId: string
@@ -60,6 +61,9 @@ export default function TemplateBuildDialog({ open, options, onClose, onSubmit }
   const choices = (vms.data?.data?.vms ?? []).filter(v => v.connId === connectionId && v.type === 'qemu' && !v.template)
   const targets = Array.isArray(storages.data?.data) ? storages.data.data.filter(s => !NO_TEMPLATE.includes(s.type ?? '')) : []
 
+  /** An answer for a dialog closed meanwhile is dropped. */
+  const turn = useRef(0)
+
   useEffect(() => {
     if (!open) return
     setSource(null)
@@ -67,7 +71,12 @@ export default function TemplateBuildDialog({ open, options, onClose, onSubmit }
     setStorage('')
     setRefusal(null)
     setSaving(false)
+
+    return () => { turn.current++ }
   }, [open])
+
+  // A refusal is about what was selected when it came.
+  useEffect(() => { setRefusal(null) }, [location, source, name, storage])
 
   useEffect(() => {
     if (open && !locations.some(l => l.id === location)) setLocation(locations[0]?.id ?? '')
@@ -77,6 +86,7 @@ export default function TemplateBuildDialog({ open, options, onClose, onSubmit }
   const valid = !!source && name !== '' && !nameInvalid
 
   const submit = async () => {
+    const mine = turn.current
     setSaving(true)
     const refused = await onSubmit({
       connectionId,
@@ -86,12 +96,16 @@ export default function TemplateBuildDialog({ open, options, onClose, onSubmit }
       name,
       ...(storage && { storage }),
     })
+    if (mine !== turn.current) return
     setSaving(false)
     if (refused) setRefusal(refused)
     else onClose()
   }
 
-  const refusalText = ({ code }: TemplateBuildRefusal) => (t.has(`templates.refusals.${code}`) ? t(`templates.refusals.${code}`) : vdiErrorText(t as any, code))
+  const refusalText = ({ code }: TemplateBuildRefusal) => {
+    const key = `templates.refusals.${code === 'not_found' && vdcMode ? 'not_found_vdc' : code}`
+    return t.has(key) ? t(key) : <ErrorText code={code} />
+  }
   const unavailable = (vm: Vm) => (isLinux(vm) ? t('templates.notWindows') : vm.status === 'stopped' ? null : t('templates.notOff'))
 
   return (
@@ -115,7 +129,7 @@ export default function TemplateBuildDialog({ open, options, onClose, onSubmit }
           </TextField>
 
           <Autocomplete
-            size='small' options={choices} value={source} loading={vms.isLoading}
+            size='small' options={choices} value={source} loading={vms.isLoading} noOptionsText={t('templates.noVm')}
             onChange={(_e, v) => { setSource(v); setStorage('') }}
             getOptionLabel={vm => `${vm.name} · #${vm.vmid} · ${vm.node}`}
             isOptionEqualToValue={(a, b) => a.vmid === b.vmid}

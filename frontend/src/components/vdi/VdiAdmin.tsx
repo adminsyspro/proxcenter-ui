@@ -25,7 +25,8 @@ import TemplateBuildDialog, { type TemplateBuildBody } from './TemplateBuildDial
 import TemplateBuildsList from './TemplateBuildsList'
 import type { TenantNetworksResult } from './TenantNetworksCard'
 import VdiOverview, { type VdiOverviewTarget } from './VdiOverview'
-import { SMALL_SELECT_SX, vdiErrorText, type VdiBrokerState, type VdiDesktopRow, type VdiEntitlementRow, type VdiOptions, type VdiOverviewData, type VdiPoolRow, type VdiPortalRow, type VdiRealmRow, type VdiSessionRow, type VdiTemplateBuildRow, type VdiTenantNetworksRow } from './types'
+import { ErrorText } from './PortalFields'
+import { SMALL_SELECT_SX, type VdiBrokerState, type VdiDesktopRow, type VdiEntitlementRow, type VdiOptions, type VdiOverviewData, type VdiPoolRow, type VdiPortalRow, type VdiRealmRow, type VdiSessionRow, type VdiTemplateBuildRow, type VdiTenantNetworksRow } from './types'
 
 type TabId = 'overview' | 'pools' | 'desktops' | 'entitlements' | 'sessions' | 'realms' | 'portals'
 /** Every vdi.manage admin manages the realms of its own tenant; the provider chooses the tenant. */
@@ -234,7 +235,7 @@ export default function VdiAdmin() {
         </Box>
       </Box>
 
-      {error && <Alert severity='error' onClose={() => setError(null)}>{vdiErrorText(t as any, error)}</Alert>}
+      {error && <Alert severity='error' onClose={() => setError(null)}><ErrorText code={error} /></Alert>}
       {warnings.map(w => (
         <Alert key={w} severity='warning' onClose={() => setWarnings(cur => cur.filter(x => x !== w))}>{t(`pools.${w}`)}</Alert>
       ))}

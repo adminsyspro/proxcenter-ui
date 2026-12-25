@@ -211,7 +211,8 @@ export function realmLabels(realms: VdiRealmRow[], attached: Array<{ id: string;
 /** A known VDI error code in the user's language, anything else (a PVE message) as is. */
 export function vdiErrorText(t: { (key: string): string; has: (key: string) => boolean }, code: string | null | undefined): string {
   if (!code) return ''
-  return t.has(`errors.${code}`) ? t(`errors.${code}`) : code
+  // A code this screen does not know is never shown alone: a sentence, and the code for support.
+  return t.has(`errors.${code}`) ? t(`errors.${code}`) : `${t('errors.generic')} (${code})`
 }
 
 /** A protocol by its name; one that is no longer offered still shows in the history. */

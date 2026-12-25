@@ -17305,8 +17305,9 @@
       "deleteConfirm": "Its {count} desktops will be destroyed in Proxmox, assigned ones included. This cannot be undone.",
       "overlaps_portal_sources": "The pool is saved, but its networks overlap the allowed sources of a portal. Keep desktops and portals in separate networks.",
       "held": "{name}: {error}. The pool creates and starts no desktop.",
-      "heldFix": "Fix the cause first, then delete the failed desktops.",
-      "heldTemplate": "Also delete the desktops waiting to start: they are clones of this bad template."
+      "heldFix": "Once the cause is fixed, delete the desktops in error.",
+      "heldTemplate": "Also delete the desktops waiting to start: they are clones of this bad template.",
+      "heldNames": "{name}: {error}. No desktop can be created any more."
     },
     "dialog": {
       "createTitle": "New VDI pool",
@@ -17391,7 +17392,8 @@
       },
       "recreateForRdp": "To recreate for RDP",
       "more": "More actions",
-      "acceptCertificate": "Accept the new certificate"
+      "acceptCertificate": "Accept the new certificate",
+      "thenRebuild": "Then rebuild the desktop."
     },
     "entitlements": {
       "add": "Add",
@@ -17488,7 +17490,7 @@
       "network_outside_vdc": "A network is outside the subnets of the vDC",
       "network_contains_infrastructure": "A network contains the address of a Proxmox node or of another infrastructure server: declare a narrower one",
       "pool_deleting": "The pool is being deleted",
-      "not_ready": "The desktop is not free",
+      "not_ready": "The desktop is not free. If it shows as \"Free\", it already carried somebody's session: delete it",
       "not_assigned": "The desktop is not assigned",
       "provisioning": "The desktop is still being created",
       "desktop_unavailable": "Your desktop is unavailable, contact your administrator",
@@ -17549,7 +17551,8 @@
       "build_vdc_gone": "The vDC was deleted",
       "build_stopped": "The copy was switched off before Windows was ready",
       "build_locked_copy": "Proxmox left a half-made copy locked",
-      "build_stop_failed": "The copy did not shut down"
+      "build_stop_failed": "The copy did not shut down",
+      "build_sysprep_timeout": "Windows did not confirm it was generalised in time"
     },
     "portals": {
       "title": "Portals",
@@ -17702,8 +17705,8 @@
       "current": "Stored fingerprint",
       "seen": "Fingerprint the desktop gives now",
       "same": "The desktop still shows the stored certificate: there is nothing to accept.",
-      "warning": "The desktop, already used, is no longer a safe source: this fingerprint comes from its own agent. Recreating the desktop remains the recommended way.",
-      "compare": "Compare the new fingerprint with the one you see on the desktop itself before accepting it.",
+      "warning": "This fingerprint comes from the desktop itself: ProxCenter cannot check it any other way.",
+      "compare": "Accept only if you know why the certificate changed (renewed by an administrator, for instance). Otherwise, recreate the desktop.",
       "accept": "Accept",
       "reread": "Read again"
     },
@@ -17745,9 +17748,14 @@
       "refusals": {
         "name_taken": "A VM or a preparation already has this name",
         "clone_refused": "Proxmox refused the copy (reason in the ProxCenter log)",
-        "not_found": "The VM is out of reach or has moved: close this window and open it again"
+        "not_found": "The VM is out of reach or has moved: close this window and open it again",
+        "not_found_vdc": "The VM is not in the chosen vDC, or has moved to another node: check the vDC, or close this window and open it again"
       },
-      "forgetTitle": "Remove {name}"
+      "forgetTitle": "Remove {name}",
+      "deleteUnreachable": "The connection no longer exists, so ProxCenter cannot destroy the copy. Only this preparation is removed: delete the copy by hand in Proxmox.",
+      "deleteUnrecognised": "ProxCenter only destroys a VM it still recognises as its copy. The preparation is removed: check in Proxmox that nothing is left.",
+      "noVm": "No VM to offer: only the QEMU VMs of this cluster that you may see are listed, templates excluded.",
+      "log": "Sysprep log of {name}"
     },
     "tenantNetworks": {
       "title": "Allowed networks per tenant",
@@ -17762,14 +17770,14 @@
       "outside": "Saved. These pools are now outside the list, so their connections are refused: {names}"
     },
     "remedies": {
-      "rdp_boot_failed": "Proxmox refused to start it three times, often for lack of memory: free some on the node, then rebuild.",
-      "rdp_setup_timeout": "Check that the QEMU guest agent runs in the template and that the first start of Windows asks nothing, then rebuild.",
-      "rdp_not_windows": "Choose a Windows template for this pool, or prepare one.",
-      "rdp_configure_failed": "The detail is in the audit log. Check that the Windows edition accepts RDP and that the desktop name has 15 characters at most, then rebuild.",
-      "rdp_no_address": "Check that a DHCP serves these networks and that the pool networks match the network of the template, then rebuild.",
+      "rdp_boot_failed": "Proxmox refused three times to start it, often for lack of memory: free some on the node.",
+      "rdp_setup_timeout": "Check that the QEMU guest agent works in the template and that the first start of Windows asks no question.",
+      "rdp_not_windows": "A pool keeps its template: use a Windows template in a new pool.",
+      "rdp_configure_failed": "The details are in the audit log. Check that the Windows edition accepts RDP and that the desktop name has 15 characters at most.",
+      "rdp_no_address": "Check that a DHCP serves these networks and that the pool's networks match the template's network.",
       "rdp_not_generalized": "Two desktops share the same Windows identity. Prepare a new template with \"Prepare a Windows template\" and use it in a new pool.",
-      "rdp_verify_failed": "The detail is in the audit log. Look for a policy that undoes the settings in Windows, then rebuild.",
-      "rdp_stop_timeout": "Look on the console for pending updates or a program that blocks the shutdown, then rebuild.",
+      "rdp_verify_failed": "The details are in the audit log. Look for a policy in Windows that undoes the settings.",
+      "rdp_stop_timeout": "Look on the console for pending updates or a program that blocks the shutdown.",
       "rdp_name_pattern": "With RDP a name has 15 characters at most, desktop number included: letters, digits and dashes, not ending with a dash. Change the desktop names of the pool.",
       "build_copy_failed": "Look at the Proxmox task: it is often the disk space.",
       "build_copy_missing": "Someone removed or changed it.",
@@ -17789,7 +17797,9 @@
       "build_vdc_gone": "Delete this preparation.",
       "build_stopped": "The node crashed or someone stopped it. Delete this preparation, start another and leave the copy alone.",
       "build_locked_copy": "On its node, check that VM {vmid} is this copy, unlock it (qm unlock {vmid}) and remove it, then delete this preparation if it is still listed.",
-      "build_stop_failed": "Windows is generalised but the copy was still on after 10 minutes: look at its tasks in Proxmox."
+      "build_stop_failed": "Windows is generalised but the copy was still on after 10 minutes: look at its tasks in Proxmox.",
+      "vm_missing": "Delete the desktop: the pool creates another one.",
+      "build_sysprep_timeout": "No answer within 30 minutes: it restarted, Sysprep hangs or the agent is silent. Delete this preparation and start another; if it happens again, run Sysprep by hand in a copy to see why."
     }
   }
 }

@@ -61,7 +61,7 @@ export default function PoolsTable({ pools, options, onEdit, onDelete }: Props) 
                   </Typography>
                 </TableCell>
                 <TableCell>
-                  <Typography variant='body2' noWrap sx={{ color: p.lastError ? 'error.main' : p.enabled ? 'text.primary' : 'text.secondary' }}>
+                  <Typography variant='body2' noWrap={!p.lastError} sx={{ color: p.lastError ? 'error.main' : p.enabled ? 'text.primary' : 'text.secondary' }}>
                     {p.deletingAt ? t('pools.deleting') : p.lastError ? vdiErrorText(t as any, p.lastError) : p.enabled ? t('pools.enabled') : t('pools.disabled')}
                   </Typography>
                 </TableCell>
@@ -88,7 +88,7 @@ export default function PoolsTable({ pools, options, onEdit, onDelete }: Props) 
       {pager}
       {pools.filter(p => p.lastError && (PREP_ERRORS.includes(p.lastError) || p.lastError === 'rdp_name_pattern')).map(p => (
         <Alert key={p.id} severity='warning' sx={{ mt: 1.5 }} data-testid={`vdi-pool-held-${p.id}`}>
-          <Typography variant='body2' sx={{ fontWeight: 600 }}>{t('pools.held', { name: p.name, error: vdiErrorText(t as any, p.lastError) })}</Typography>
+          <Typography variant='body2' sx={{ fontWeight: 600 }}>{t(p.lastError === 'rdp_name_pattern' ? 'pools.heldNames' : 'pools.held', { name: p.name, error: vdiErrorText(t as any, p.lastError) })}</Typography>
           <Typography variant='body2'>
             {[
               t(`remedies.${p.lastError}`),

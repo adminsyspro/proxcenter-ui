@@ -8,6 +8,14 @@ import type { Theme } from '@mui/material/styles'
 
 import { isValidCidr } from '@/lib/net/cidr'
 
+/** An error by its code. One this screen does not know keeps a sentence, the code in small beside it for support. */
+export function ErrorText({ code }: { code: string }) {
+  const t = useTranslations('vdi')
+  if (t.has(`errors.${code}` as any)) return <>{t(`errors.${code}` as any)}</>
+
+  return <>{t('errors.generic')} <Typography component='span' variant='caption' sx={{ color: 'text.secondary' }}>{code}</Typography></>
+}
+
 /** Limit of the API. */
 const MAX_SOURCES = 64
 

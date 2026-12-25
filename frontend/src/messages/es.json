@@ -17292,8 +17292,9 @@
       "deleteConfirm": "Sus {count} escritorios se destruirán en Proxmox, incluidos los asignados. No se puede deshacer.",
       "overlaps_portal_sources": "El pool está guardado, pero sus redes se solapan con los orígenes permitidos de un portal. Mantenga los escritorios y los portales en redes separadas.",
       "held": "{name}: {error}. El pool no crea ni arranca escritorios.",
-      "heldFix": "Corrija primero la causa y elimine después los escritorios con error.",
-      "heldTemplate": "Elimine también los escritorios pendientes de arranque: son clones de esa plantilla defectuosa."
+      "heldFix": "Una vez corregida la causa, elimine los escritorios con error.",
+      "heldTemplate": "Elimine también los escritorios pendientes de arranque: son clones de esa plantilla defectuosa.",
+      "heldNames": "{name}: {error}. Ya no se puede crear ningún escritorio."
     },
     "dialog": {
       "createTitle": "Nuevo pool VDI",
@@ -17378,7 +17379,8 @@
       },
       "recreateForRdp": "Recrear para RDP",
       "more": "Más acciones",
-      "acceptCertificate": "Aceptar el nuevo certificado"
+      "acceptCertificate": "Aceptar el nuevo certificado",
+      "thenRebuild": "Después reconstruya el escritorio."
     },
     "entitlements": {
       "add": "Añadir",
@@ -17475,7 +17477,7 @@
       "network_outside_vdc": "Una red está fuera de las subredes del vDC",
       "network_contains_infrastructure": "Una red contiene la dirección de un nodo Proxmox o de otro servidor de la infraestructura: declare una más pequeña",
       "pool_deleting": "El pool se está eliminando",
-      "not_ready": "El escritorio no está libre",
+      "not_ready": "El escritorio no está libre. Si aparece como «Libre», ya tuvo la sesión de otra persona: elimínelo",
       "not_assigned": "El escritorio no está asignado",
       "provisioning": "El escritorio aún se está creando",
       "desktop_unavailable": "Su escritorio no está disponible, contacte con su administrador",
@@ -17536,7 +17538,8 @@
       "build_vdc_gone": "El vDC se eliminó",
       "build_stopped": "La copia se apagó antes de que Windows estuviera listo",
       "build_locked_copy": "Proxmox dejó bloqueada una copia a medias",
-      "build_stop_failed": "La copia no se apagó"
+      "build_stop_failed": "La copia no se apagó",
+      "build_sysprep_timeout": "Windows no confirmó la generalización a tiempo"
     },
     "portals": {
       "title": "Portales",
@@ -17689,8 +17692,8 @@
       "current": "Huella guardada",
       "seen": "Huella que da ahora el escritorio",
       "same": "El escritorio sigue mostrando el certificado guardado: no hay nada que aceptar.",
-      "warning": "El escritorio, ya utilizado, ha dejado de ser una fuente segura: esta huella procede de su propio agente. Recrear el escritorio sigue siendo lo recomendado.",
-      "compare": "Antes de aceptar, compare la nueva huella con la que ve en el propio escritorio.",
+      "warning": "Esta huella viene del propio escritorio: ProxCenter no puede comprobarla de otra forma.",
+      "compare": "Acéptela solo si sabe por qué cambió el certificado (renovado por un administrador, por ejemplo). Si no, vuelva a crear el escritorio.",
       "accept": "Aceptar",
       "reread": "Volver a leer"
     },
@@ -17732,9 +17735,14 @@
       "refusals": {
         "name_taken": "Una VM o una preparación ya tiene este nombre",
         "clone_refused": "Proxmox rechazó la copia (el motivo está en el registro de ProxCenter)",
-        "not_found": "La VM no está accesible o se ha movido: cierre la ventana y vuelva a abrirla"
+        "not_found": "La VM no está accesible o se ha movido: cierre la ventana y vuelva a abrirla",
+        "not_found_vdc": "La VM no está en el vDC elegido o se ha movido a otro nodo: compruebe el vDC, o cierre esta ventana y ábrala de nuevo"
       },
-      "forgetTitle": "Quitar {name}"
+      "forgetTitle": "Quitar {name}",
+      "deleteUnreachable": "La conexión ya no existe, así que ProxCenter no puede destruir la copia. Solo se quita esta preparación: elimine la copia a mano en Proxmox.",
+      "deleteUnrecognised": "ProxCenter solo destruye una VM que todavía reconoce como su copia. La preparación se quita: compruebe en Proxmox que no quede nada.",
+      "noVm": "No hay ninguna VM que proponer: solo se listan las VM QEMU de este clúster que usted puede ver, sin plantillas.",
+      "log": "Registro de Sysprep de {name}"
     },
     "tenantNetworks": {
       "title": "Redes permitidas por inquilino",
@@ -17749,14 +17757,14 @@
       "outside": "Guardado. Estos pools quedan fuera de la lista y sus conexiones se rechazan: {names}"
     },
     "remedies": {
-      "rdp_boot_failed": "Proxmox rechazó arrancarlo tres veces, a menudo por falta de memoria: libere memoria en el nodo y reconstruya.",
-      "rdp_setup_timeout": "Compruebe que el agente invitado QEMU funciona en la plantilla y que el primer arranque de Windows no pregunta nada, y reconstruya.",
-      "rdp_not_windows": "Elija una plantilla de Windows para este pool o prepare una.",
-      "rdp_configure_failed": "El detalle está en el registro de auditoría. Compruebe que la edición de Windows admite RDP y que el nombre del escritorio tiene 15 caracteres como máximo, y reconstruya.",
-      "rdp_no_address": "Compruebe que un DHCP atiende estas redes y que las redes del pool corresponden a la red de la plantilla, y reconstruya.",
+      "rdp_boot_failed": "Proxmox se negó tres veces a arrancarlo, a menudo por falta de memoria: libere memoria en el nodo.",
+      "rdp_setup_timeout": "Compruebe que el agente invitado QEMU funciona en la plantilla y que el primer arranque de Windows no pregunta nada.",
+      "rdp_not_windows": "Un pool conserva su plantilla: use una plantilla de Windows en un pool nuevo.",
+      "rdp_configure_failed": "El detalle está en el registro de auditoría. Compruebe que la edición de Windows admite RDP y que el nombre del escritorio tiene 15 caracteres como máximo.",
+      "rdp_no_address": "Compruebe que un DHCP atiende estas redes y que las redes del pool corresponden a la red de la plantilla.",
       "rdp_not_generalized": "Dos escritorios comparten la misma identidad de Windows. Prepare una plantilla con «Preparar una plantilla de Windows» y úsela en un pool nuevo.",
-      "rdp_verify_failed": "El detalle está en el registro de auditoría. Busque una directiva que anule los ajustes en Windows y reconstruya.",
-      "rdp_stop_timeout": "Busque en la consola actualizaciones pendientes o un programa que bloquee el apagado, y reconstruya.",
+      "rdp_verify_failed": "El detalle está en el registro de auditoría. Busque en Windows una directiva que anule los ajustes.",
+      "rdp_stop_timeout": "Busque en la consola actualizaciones pendientes o un programa que impida el apagado.",
       "rdp_name_pattern": "Con RDP un nombre tiene 15 caracteres como máximo, número incluido: letras, cifras y guiones, sin guion final. Cambie los nombres de escritorio del pool.",
       "build_copy_failed": "Revise la tarea en Proxmox: suele ser el espacio en disco.",
       "build_copy_missing": "Alguien la eliminó o la modificó.",
@@ -17776,7 +17784,9 @@
       "build_vdc_gone": "Elimine esta preparación.",
       "build_stopped": "El nodo falló o alguien la detuvo. Elimine esta preparación, inicie otra y no toque la copia.",
       "build_locked_copy": "En su nodo, compruebe que la VM {vmid} es esta copia, desbloquéela (qm unlock {vmid}) y elimínela; después elimine esta preparación si sigue en la lista.",
-      "build_stop_failed": "Windows está generalizado, pero la copia seguía encendida a los 10 minutos: revise sus tareas en Proxmox."
+      "build_stop_failed": "Windows está generalizado, pero la copia seguía encendida a los 10 minutos: revise sus tareas en Proxmox.",
+      "vm_missing": "Elimine el escritorio: el pool crea otro.",
+      "build_sysprep_timeout": "Sin respuesta en 30 minutos: se reinició, Sysprep está bloqueado o el agente no responde. Elimine esta preparación e inicie otra; si vuelve a ocurrir, ejecute Sysprep a mano en una copia para ver por qué."
     }
   }
 }

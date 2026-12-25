@@ -918,7 +918,7 @@ describe('DesktopsTable', () => {
     expect(screen.getByText('vdi-sales-1')).toBeTruthy()
     expect(screen.getByText('#121')).toBeTruthy()
     expect(screen.getByText('Free')).toBeTruthy()
-    expect(screen.getByText('The VM is gone from Proxmox')).toBeTruthy()
+    expect(within(screen.getByTestId('vdi-desktop-d2-state')).getByText('The VM is gone from Proxmox')).toBeTruthy()
   })
 
   it('assigns a free desktop to a chosen user', async () => {
@@ -1532,8 +1532,22 @@ describe('PoolsTable held back', () => {
     const alert = screen.getByTestId('vdi-pool-held-p1')
     expect(alert.textContent).toContain('sales')
     expect(alert.textContent).toContain('DHCP')
-    expect(alert.textContent).toContain('Fix the cause first, then delete the failed desktops.')
+    expect(alert.textContent).toContain('Once the cause is fixed, delete the desktops in error.')
     expect(alert.textContent).not.toContain('waiting to start')
+    // One instruction at a time: rebuilding is the hint of the desktop, not of the pool.
+    expect(alert.textContent).not.toMatch(/rebuild/i)
+  })
+
+  it('says for the desktop names that no desktop can be created any more', () => {
+    show('rdp_name_pattern')
+    const text = screen.getByTestId('vdi-pool-held-p1').textContent
+    expect(text).toContain('No desktop can be created any more.')
+    expect(text).not.toContain('starts')
+  })
+
+  it('says for a template that is not Windows to use another one in a new pool', () => {
+    show('rdp_not_windows')
+    expect(screen.getByTestId('vdi-pool-held-p1').textContent).toContain('in a new pool')
   })
 
   it.each(['rdp_not_generalized', 'rdp_not_windows'])('says for %s to delete the desktops waiting to start too', (code) => {
@@ -1645,8 +1659,9 @@ describe('DesktopsTable RDP', () => {
       release()
       expect(await d.findByText(fp('a'))).toBeTruthy()
       expect(d.getByText(fp('b'))).toBeTruthy()
-      expect(d.getByText(/already used, is no longer a safe source/)).toBeTruthy()
-      expect(d.getByText(/Compare the new fingerprint with the one you see on the desktop itself/)).toBeTruthy()
+      expect(d.getByText('This fingerprint comes from the desktop itself: ProxCenter cannot check it any other way.')).toBeTruthy()
+      expect(d.getByText('Accept only if you know why the certificate changed (renewed by an administrator, for instance). Otherwise, recreate the desktop.')).toBeTruthy()
+      expect(screen.getByRole('dialog').textContent).not.toMatch(/already used|see on the desktop/i)
       expect(screen.getByRole('dialog').textContent).not.toMatch(/verified/i)
       fireEvent.click(d.getByRole('button', { name: 'Accept' }))
       await waitFor(() => expect(spy).toHaveBeenCalledTimes(2))
@@ -1737,15 +1752,47 @@ describe('TemplateBuildsList', () => {
   it.each([
     'build_copy_failed', 'build_copy_missing', 'build_boot_failed', 'build_timeout', 'build_not_windows', 'build_home_edition', 'build_unsupported_windows',
     'build_domain_joined', 'build_bitlocker', 'build_sysprep_failed', 'build_sysprep_limit', 'build_interrupted', 'build_convert_failed', 'build_unreachable',
-    'build_connection_gone', 'build_vdc_gone', 'not_enough_space', 'build_stopped', 'build_locked_copy', 'build_stop_failed',
+    'build_connection_gone', 'build_vdc_gone', 'not_enough_space', 'build_stopped', 'build_locked_copy', 'build_stop_failed', 'build_sysprep_timeout',
   ])('says %s in words', (code) => {
     show({ step: 'error', error: code })
     expect(screen.getByTestId('vdi-build-failure-b1').textContent).not.toContain(code)
   })
 
+  it('says after a sysprep timeout to start another preparation, once', () => {
+    show({ step: 'error', error: 'build_sysprep_timeout' })
+    const text = screen.getByTestId('vdi-build-failure-b1').textContent!
+    expect(text).toContain('within 30 minutes')
+    expect(text.match(/start another/g)).toHaveLength(1)
+  })
+
   it('names the VM to unlock and remove for a locked copy', () => {
     show({ step: 'error', error: 'build_locked_copy' })
     expect(screen.getByTestId('vdi-build-failure-b1').textContent).toContain('qm unlock 900')
+  })
+
+  it.each([
+    ['build_connection_gone', /cannot destroy the copy/],
+    ['build_copy_missing', /only destroys a VM it still recognises/],
+    ['build_interrupted', /only destroys a VM it still recognises/],
+  ])('does not promise to destroy the copy after %s', async (error, text) => {
+    show({ step: 'error', error })
+    fireEvent.click(row().getByRole('button', { name: 'Delete' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.textContent).toMatch(text)
+    expect(dialog.textContent).not.toContain('The copy is destroyed')
+  })
+
+  it('shows a code it does not know beside a sentence, never alone', () => {
+    show({ step: 'error', error: 'build_from_the_future' })
+    const failure = screen.getByTestId('vdi-build-failure-b1')
+    expect(failure.textContent).toContain('The operation failed')
+    expect(within(failure).getByText('build_from_the_future').tagName).toBe('SPAN')
+  })
+
+  it('lets the log be reached from the keyboard, and names it', () => {
+    show({ step: 'error', error: 'build_sysprep_failed', errorDetail: 'log' })
+    const log = screen.getByRole('region', { name: 'Sysprep log of win11-rdp' })
+    expect(log.getAttribute('tabindex')).toBe('0')
   })
 
   it('shows as failed a build whose copy could not be stopped yet', () => {
@@ -1854,6 +1901,47 @@ describe('TemplateBuildDialog', () => {
     expect((await screen.findByRole('alert')).textContent).toMatch(text)
   })
 
+  it('forgets a refusal when the selection changes', async () => {
+    open({ code: 'name_taken' })
+    fill()
+    fireEvent.click(start())
+    await screen.findByRole('alert')
+    fireEvent.change(screen.getByLabelText('Template name'), { target: { value: 'other' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it.each([null, { code: 'name_taken' }])('drops the answer %j to a dialog closed and reopened meanwhile', async (answer) => {
+    swr.answer = VMS
+    let release = () => {}
+    const onSubmit = vi.fn(() => new Promise<typeof answer>(resolve => { release = () => resolve(answer) }))
+    const onClose = vi.fn()
+    const dialog = (open: boolean) => <TemplateBuildDialog open={open} options={OPTIONS} onClose={onClose} onSubmit={onSubmit} />
+    const { rerender } = renderWithProviders(dialog(true))
+    fill()
+    fireEvent.click(start())
+    rerender(dialog(false))
+    rerender(dialog(true))
+    await act(async () => { release() })
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('says that the machine is not in the chosen vDC, or has moved', async () => {
+    swr.answer = VMS
+    const options = { ...OPTIONS, vdcs: [{ id: 'v1', name: 'Gold', connectionId: 'c1', networks: [] }, { id: 'v2', name: 'Silver', connectionId: 'c1', networks: [] }] }
+    renderWithProviders(<TemplateBuildDialog open options={options as any} onClose={vi.fn()} onSubmit={vi.fn(async () => ({ code: 'not_found' }))} />)
+    fill()
+    fireEvent.click(start())
+    expect((await screen.findByRole('alert')).textContent).toContain('not in the chosen vDC, or has moved')
+  })
+
+  it('says why no VM is offered', () => {
+    swr.answer = { data: { vms: [] } }
+    renderWithProviders(<TemplateBuildDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn()} />)
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Windows VM' }))
+    expect(screen.getByText('No VM to offer: only the QEMU VMs of this cluster that you may see are listed, templates excluded.')).toBeTruthy()
+  })
+
   it('gives the figures of a quota refusal', async () => {
     open({ code: 'quota_exceeded', violations: ['vCPU: 12 / 8'] })
     fill()
@@ -1912,5 +2000,78 @@ describe('SessionDialog RDP events', () => {
     } }
     renderWithProviders(<SessionDialog sessionId='s1' onClose={vi.fn()} onViewDesktop={vi.fn()} />)
     expect(screen.getByText(label)).toBeTruthy()
+  })
+})
+
+describe('PoolDialog keeps what is being typed', () => {
+  const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement
+  const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } })
+  const twoTemplates = { ...WIN_OPTIONS, templates: [WIN_OPTIONS.templates[0], { ...WIN_OPTIONS.templates[0], vmid: 28800, name: 'win2025' }] }
+
+  it('when the options are read again under the dialog', async () => {
+    const onSubmit = vi.fn(async (_body: unknown) => null)
+    const dialog = (options: typeof twoTemplates) => <PoolDialog open options={options} onClose={vi.fn()} onSubmit={onSubmit} />
+    const { rerender } = renderWithProviders(dialog(twoTemplates))
+    type('Name', 'sales')
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Template' }))
+    fireEvent.click(screen.getByRole('option', { name: /win2025/ }))
+    type('Desktop names', 'bureau-{n}')
+    type('Maximum', '9')
+    type('Spare', '3')
+    fireEvent.click(rdpBox())
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SPICE' }))
+    type('Desktop networks', '10.9.0.0/24')
+    fireEvent.click(screen.getByLabelText('Active'))
+    rerender(dialog({ ...twoTemplates, templates: [...twoTemplates.templates] }))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      name: 'sales', templateVmid: 28800, namePattern: 'bureau-{n}', maxSize: 9, spareCount: 3, protocols: ['novnc', 'rdp'], desktopNetworks: ['10.9.0.0/24'], enabled: false,
+    })
+  })
+
+  it('and still takes its location and template from options that arrive late', () => {
+    const dialog = (options: typeof WIN_OPTIONS | null) => <PoolDialog open options={options} onClose={vi.fn()} onSubmit={vi.fn()} />
+    const { rerender } = renderWithProviders(dialog(null))
+    rerender(dialog(WIN_OPTIONS))
+    expect(screen.getByRole('combobox', { name: 'Cluster' }).textContent).toBe('PVE-PROD')
+    expect(screen.getByRole('combobox', { name: 'Template' }).textContent).toContain('win11-tpl')
+  })
+
+  it('ties the reason RDP is disabled to its checkbox', () => {
+    renderWithProviders(<PoolDialog open options={{ ...WIN_OPTIONS, templates: [WIN_OPTIONS.templates[1]] }} onClose={vi.fn()} onSubmit={vi.fn()} />)
+    const id = rdpBox().getAttribute('aria-describedby')!
+    expect(document.getElementById(id)?.textContent).toBe('RDP needs a Windows template.')
+  })
+})
+
+describe('DesktopsTable says one thing at a time', () => {
+  const base = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-sales-1', state: 'error', power: 'stopped', assignedVdiUserId: null, assignedVdiUser: null, lastSessionEndAt: null, error: null as string | null, createdAt: '', rdpReady: false }
+  const show = (over: Partial<typeof base>) => renderWithProviders(<DesktopsTable desktops={[{ ...base, ...over }]} vdiUsers={OPTIONS.vdiUsers} rdp onAction={vi.fn()} />)
+
+  it('adds to rebuild the desktop after fixing the cause', () => {
+    show({ error: 'rdp_no_address' })
+    expect(screen.getByTestId('vdi-remedy-rdp_no_address').textContent).toContain('Then rebuild the desktop.')
+  })
+
+  it.each(['rdp_not_generalized', 'rdp_not_windows'])('does not offer to rebuild after %s', (error) => {
+    show({ error })
+    expect(screen.getByTestId(`vdi-remedy-${error}`).textContent).not.toMatch(/rebuild/i)
+  })
+
+  it('says what to do for a vanished VM', () => {
+    show({ error: 'vm_missing' })
+    expect(screen.getByTestId('vdi-remedy-vm_missing').textContent).toContain('Delete the desktop: the pool creates another one.')
+  })
+
+  it('shows a code it does not know beside a sentence', () => {
+    show({ error: 'from_the_future' })
+    expect(screen.getByTestId('vdi-desktop-d1-state').textContent).toContain('The operation failed')
+    expect(within(screen.getByTestId('vdi-desktop-d1-state')).getByText('from_the_future')).toBeTruthy()
+  })
+
+  it('says that the certificate button opens a menu', () => {
+    show({ state: 'ready', rdpReady: true })
+    expect(screen.getByRole('button', { name: 'More actions' }).getAttribute('aria-haspopup')).toBe('menu')
   })
 })

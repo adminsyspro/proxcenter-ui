@@ -7,11 +7,18 @@ import {
   Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 
-import { signalSx } from './PortalFields'
-import { vdiErrorText, type VdiTemplateBuildRow } from './types'
+import { ErrorText, signalSx } from './PortalFields'
+import { type VdiTemplateBuildRow } from './types'
 
 /** Errors for which starting another preparation is not the next thing to do, or whose remedy already says what is. */
-const NO_RESTART = ['build_connection_gone', 'build_vdc_gone', 'build_locked_copy', 'build_stopped', 'build_interrupted']
+const NO_RESTART = ['build_connection_gone', 'build_vdc_gone', 'build_locked_copy', 'build_stopped', 'build_interrupted', 'build_sysprep_timeout']
+
+/** Errors after which ProxCenter may leave the copy alone: the confirmation must not promise it is destroyed. */
+const COPY_MAY_STAY: Record<string, string> = {
+  build_connection_gone: 'templates.deleteUnreachable',
+  build_copy_missing: 'templates.deleteUnrecognised',
+  build_interrupted: 'templates.deleteUnrecognised',
+}
 
 /** The Windows templates being prepared (roadmap#285): their step, and why one failed. */
 export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiTemplateBuildRow[]; onDelete: (build: VdiTemplateBuildRow) => void }) {
@@ -66,7 +73,7 @@ export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiTe
             b.error && (
               <TableRow key={`${b.id}-failure`}>
                 <TableCell colSpan={4} sx={{ pt: 0 }} data-testid={`vdi-build-failure-${b.id}`}>
-                  <Typography variant='body2' sx={[{ fontWeight: 600 }, signalSx('error')]}>{vdiErrorText(t as any, b.error)}</Typography>
+                  <Typography variant='body2' sx={[{ fontWeight: 600 }, signalSx('error')]}><ErrorText code={b.error} /></Typography>
                   <Typography variant='body2' sx={{ color: 'text.secondary' }}>
                     {[
                       t.has(`remedies.${b.error}`) && t(`remedies.${b.error}`, { vmid: String(b.vmid ?? '?') }),
@@ -76,6 +83,8 @@ export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiTe
                   {b.errorDetail && (
                     <Box
                       component='pre' data-testid={`vdi-build-detail-${b.id}`}
+                      // It scrolls: reachable from the keyboard.
+                      tabIndex={0} role='region' aria-label={t('templates.log', { name: b.name })}
                       sx={{
                         mt: 1, mb: 0, p: 1, maxHeight: 140, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
                         fontSize: '0.75rem', border: 1, borderColor: 'divider', borderRadius: 1,
@@ -94,7 +103,7 @@ export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiTe
       <Dialog open={!!toDelete} onClose={() => setToDelete(null)} maxWidth='xs' fullWidth>
         <DialogTitle>{toDelete ? t(done ? 'templates.forgetTitle' : 'templates.deleteTitle', { name: toDelete.name }) : ''}</DialogTitle>
         <DialogContent sx={{ pt: '20px !important' }}>
-          <Typography variant='body2'>{t(done ? 'templates.deleteDone' : 'templates.deleteCopy')}</Typography>
+          <Typography variant='body2'>{t(done ? 'templates.deleteDone' : COPY_MAY_STAY[toDelete?.error ?? ''] ?? 'templates.deleteCopy')}</Typography>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setToDelete(null)}>{t('common.cancel')}</Button>

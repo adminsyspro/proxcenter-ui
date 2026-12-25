@@ -17292,8 +17292,9 @@
       "deleteConfirm": "할당된 것을 포함해 {count}개 데스크톱이 Proxmox에서 삭제됩니다. 되돌릴 수 없습니다.",
       "overlaps_portal_sources": "풀이 저장되었지만 네트워크가 포털의 허용된 소스와 겹칩니다. 데스크톱과 포털을 서로 다른 네트워크에 두세요.",
       "held": "{name}: {error}. 풀이 더 이상 데스크톱을 만들거나 시작하지 않습니다.",
-      "heldFix": "먼저 원인을 해결한 다음 오류가 난 데스크톱을 삭제하세요.",
-      "heldTemplate": "시작을 기다리는 데스크톱도 삭제하세요. 이 잘못된 템플릿의 복제본입니다."
+      "heldFix": "원인을 해결한 뒤 오류 상태의 데스크톱을 삭제하세요.",
+      "heldTemplate": "시작을 기다리는 데스크톱도 삭제하세요. 이 잘못된 템플릿의 복제본입니다.",
+      "heldNames": "{name}: {error}. 더 이상 데스크톱을 만들 수 없습니다."
     },
     "dialog": {
       "createTitle": "새 VDI 풀",
@@ -17378,7 +17379,8 @@
       },
       "recreateForRdp": "RDP를 쓰려면 다시 만들기",
       "more": "기타 작업",
-      "acceptCertificate": "새 인증서 수락"
+      "acceptCertificate": "새 인증서 수락",
+      "thenRebuild": "그런 다음 데스크톱을 다시 빌드하세요."
     },
     "entitlements": {
       "add": "추가",
@@ -17475,7 +17477,7 @@
       "network_outside_vdc": "vDC의 서브넷을 벗어난 네트워크가 있습니다",
       "network_contains_infrastructure": "네트워크에 Proxmox 노드나 다른 인프라 서버의 주소가 포함되어 있습니다. 더 좁은 범위를 지정하세요",
       "pool_deleting": "풀을 삭제하는 중입니다",
-      "not_ready": "데스크톱이 비어 있지 않습니다",
+      "not_ready": "데스크톱이 비어 있지 않습니다. '여유'로 표시된다면 이미 다른 사람의 세션이 있었던 데스크톱이니 삭제하세요",
       "not_assigned": "데스크톱이 할당되지 않았습니다",
       "provisioning": "데스크톱을 아직 만드는 중입니다",
       "desktop_unavailable": "데스크톱을 사용할 수 없습니다. 관리자에게 문의하세요",
@@ -17536,7 +17538,8 @@
       "build_vdc_gone": "vDC가 삭제되었습니다",
       "build_stopped": "Windows가 준비되기 전에 복제본이 꺼졌습니다",
       "build_locked_copy": "Proxmox가 미완성 복제본을 잠긴 상태로 남겼습니다",
-      "build_stop_failed": "복제본이 종료되지 않았습니다"
+      "build_stop_failed": "복제본이 종료되지 않았습니다",
+      "build_sysprep_timeout": "Windows가 제때 일반화를 확인해 주지 않았습니다"
     },
     "portals": {
       "title": "포털",
@@ -17689,8 +17692,8 @@
       "current": "저장된 지문",
       "seen": "데스크톱이 지금 알려 주는 지문",
       "same": "데스크톱이 저장된 인증서를 그대로 사용합니다. 수락할 것이 없습니다.",
-      "warning": "이미 사용된 데스크톱은 더 이상 안전한 출처가 아닙니다. 이 지문은 해당 데스크톱의 에이전트가 보낸 것입니다. 데스크톱을 다시 만드는 것을 권장합니다.",
-      "compare": "수락하기 전에 새 지문을 데스크톱에서 직접 확인한 지문과 비교하세요.",
+      "warning": "이 지문은 데스크톱 자체에서 온 것으로, ProxCenter는 다른 방법으로 확인할 수 없습니다.",
+      "compare": "인증서가 바뀐 이유를 알 때만 수락하세요(예: 관리자가 갱신한 경우). 그렇지 않으면 데스크톱을 다시 만드세요.",
       "accept": "수락",
       "reread": "다시 읽기"
     },
@@ -17732,9 +17735,14 @@
       "refusals": {
         "name_taken": "같은 이름의 VM 또는 준비 항목이 이미 있습니다",
         "clone_refused": "Proxmox가 복제를 거부했습니다(원인은 ProxCenter 로그 참조)",
-        "not_found": "VM에 접근할 수 없거나 다른 노드로 이동했습니다. 창을 닫았다가 다시 여세요"
+        "not_found": "VM에 접근할 수 없거나 다른 노드로 이동했습니다. 창을 닫았다가 다시 여세요",
+        "not_found_vdc": "VM이 선택한 vDC에 없거나 다른 노드로 이동했습니다. vDC를 확인하거나 창을 닫고 다시 여세요"
       },
-      "forgetTitle": "{name} 제거"
+      "forgetTitle": "{name} 제거",
+      "deleteUnreachable": "연결이 더 이상 없어 ProxCenter가 복제본을 삭제할 수 없습니다. 이 준비 항목만 제거됩니다. Proxmox에서 복제본을 직접 삭제하세요.",
+      "deleteUnrecognised": "ProxCenter는 자신의 복제본으로 인식되는 VM만 삭제합니다. 준비 항목은 제거되니 Proxmox에 남은 것이 없는지 확인하세요.",
+      "noVm": "선택할 수 있는 VM이 없습니다. 이 클러스터에서 볼 수 있는 QEMU VM만 표시되며 템플릿은 제외됩니다.",
+      "log": "{name}의 Sysprep 로그"
     },
     "tenantNetworks": {
       "title": "테넌트별 허용 네트워크",
@@ -17749,14 +17757,14 @@
       "outside": "저장했습니다. 다음 풀은 목록을 벗어나므로 연결이 거부됩니다: {names}"
     },
     "remedies": {
-      "rdp_boot_failed": "Proxmox가 세 번 시작을 거부했습니다. 대개 메모리 부족이 원인입니다. 노드의 메모리를 확보한 뒤 다시 만드세요.",
-      "rdp_setup_timeout": "템플릿에서 QEMU 게스트 에이전트가 실행되는지, Windows 첫 시작 시 입력을 요구하지 않는지 확인한 뒤 다시 만드세요.",
-      "rdp_not_windows": "이 풀에 Windows 템플릿을 선택하거나 새로 준비하세요.",
-      "rdp_configure_failed": "자세한 내용은 감사 로그에 있습니다. Windows 에디션이 RDP를 지원하는지, 데스크톱 이름이 15자 이하인지 확인한 뒤 다시 만드세요.",
-      "rdp_no_address": "DHCP가 이 네트워크를 지원하는지, 풀 네트워크가 템플릿의 네트워크와 일치하는지 확인한 뒤 다시 만드세요.",
+      "rdp_boot_failed": "Proxmox가 세 번 시작을 거부했습니다. 대개 메모리가 부족한 경우입니다. 노드의 메모리를 확보하세요.",
+      "rdp_setup_timeout": "템플릿에서 QEMU 게스트 에이전트가 동작하는지, Windows 첫 시작에서 아무것도 묻지 않는지 확인하세요.",
+      "rdp_not_windows": "풀의 템플릿은 바꿀 수 없습니다. 새 풀에서 Windows 템플릿을 사용하세요.",
+      "rdp_configure_failed": "자세한 내용은 감사 로그에 있습니다. Windows 에디션이 RDP를 지원하는지, 데스크톱 이름이 15자 이하인지 확인하세요.",
+      "rdp_no_address": "DHCP가 이 네트워크를 제공하는지, 풀의 네트워크가 템플릿의 네트워크와 맞는지 확인하세요.",
       "rdp_not_generalized": "두 데스크톱의 Windows ID가 같습니다. \"Windows 템플릿 준비하기\"로 새 템플릿을 만들어 새 풀에서 사용하세요.",
-      "rdp_verify_failed": "자세한 내용은 감사 로그에 있습니다. Windows에서 설정을 되돌리는 정책이 있는지 확인한 뒤 다시 만드세요.",
-      "rdp_stop_timeout": "콘솔에서 대기 중인 업데이트나 종료를 막는 프로그램이 있는지 확인한 뒤 다시 만드세요.",
+      "rdp_verify_failed": "자세한 내용은 감사 로그에 있습니다. 설정을 되돌리는 정책이 Windows에 있는지 찾아보세요.",
+      "rdp_stop_timeout": "콘솔에서 대기 중인 업데이트나 종료를 막는 프로그램을 확인하세요.",
       "rdp_name_pattern": "RDP를 사용하면 이름은 데스크톱 번호를 포함해 15자 이하여야 하며 영문자, 숫자, 하이픈만 쓰고 하이픈으로 끝날 수 없습니다. 풀의 데스크톱 이름을 바꾸세요.",
       "build_copy_failed": "Proxmox 작업을 확인하세요. 대개 디스크 공간 문제입니다.",
       "build_copy_missing": "누군가 삭제했거나 변경했습니다.",
@@ -17776,7 +17784,9 @@
       "build_vdc_gone": "이 준비 항목을 삭제하세요.",
       "build_stopped": "노드가 중단되었거나 누군가 복제본을 중지했습니다. 이 준비 항목을 삭제하고 새로 시작한 뒤 복제본은 건드리지 마세요.",
       "build_locked_copy": "해당 노드에서 VM {vmid}이(가) 이 복제본인지 확인하고, 잠금을 해제(qm unlock {vmid})한 뒤 삭제하세요. 그다음 이 준비 항목이 목록에 남아 있으면 삭제하세요.",
-      "build_stop_failed": "Windows는 일반화되었지만 10분 뒤에도 복제본이 켜져 있었습니다. Proxmox에서 해당 작업을 확인하세요."
+      "build_stop_failed": "Windows는 일반화되었지만 10분 뒤에도 복제본이 켜져 있었습니다. Proxmox에서 해당 작업을 확인하세요.",
+      "vm_missing": "데스크톱을 삭제하세요. 풀이 새로 만듭니다.",
+      "build_sysprep_timeout": "30분 안에 응답이 없었습니다. 다시 시작되었거나, Sysprep이 멈췄거나, 에이전트가 응답하지 않는 경우입니다. 이 준비 항목을 삭제하고 새로 시작하세요. 다시 발생하면 복제본에서 Sysprep을 직접 실행해 원인을 확인하세요."
     }
   }
 }

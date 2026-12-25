@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 import {
@@ -9,7 +9,8 @@ import {
 } from '@mui/material'
 
 import SpiceReadiness from './SpiceReadiness'
-import { SMALL_SELECT_SX, vdiErrorText, type VdiOptions, type VdiPoolRow } from './types'
+import { ErrorText } from './PortalFields'
+import { SMALL_SELECT_SX, type VdiOptions, type VdiPoolRow } from './types'
 
 export interface PoolBody {
   name: string
@@ -68,6 +69,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const [enabled, setEnabled] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const rdpReasonId = useId()
 
   const locations = useMemo(
     () => (vdcMode ? (options?.vdcs ?? []).map(v => ({ id: v.id, name: v.name })) : (options?.connections ?? [])),
@@ -78,6 +80,8 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
     [options, vdcMode, location],
   )
 
+  // Only on opening, or for another pool: the options and the pool list are read
+  // again while the form is being filled, and what is typed must stay.
   useEffect(() => {
     if (!open) return
     setError(null)
@@ -97,9 +101,8 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
       setEnabled(pool.enabled)
     } else {
       setName('')
-      // The first location that has a template to clone, else the first one.
-      const withTemplate = locations.find(l => (options?.templates ?? []).some(x => (vdcMode ? x.vdcId : x.connectionId) === l.id))
-      setLocation((withTemplate ?? locations[0])?.id ?? '')
+      setLocation('')
+      setTemplate('')
       setNamePattern('vdi-{n}')
       setProvisionAll(false)
       setMaxSize(5)
@@ -108,9 +111,17 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
       setProtocols(['novnc', 'spice'])
       setEnabled(true)
     }
-  }, [open, pool, locations, options, vdcMode])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, pool?.id])
 
-  // A new pool starts on the first template of its location.
+  // A new pool starts on the first location that has a template to clone, and on its first template.
+  useEffect(() => {
+    if (!open || editing || locations.some(l => l.id === location)) return
+    const withTemplate = locations.find(l => (options?.templates ?? []).some(x => (vdcMode ? x.vdcId : x.connectionId) === l.id))
+    const first = (withTemplate ?? locations[0])?.id
+    if (first) setLocation(first)
+  }, [open, editing, locations, location, options, vdcMode])
+
   useEffect(() => {
     if (open && !editing && !templates.some(x => `${x.vmid}` === template)) setTemplate(templates[0] ? `${templates[0].vmid}` : '')
   }, [open, editing, templates, template])
@@ -165,7 +176,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
         <Stack spacing={2.5}>
           {error && (
             <Alert severity='error'>
-              {vdiErrorText(t as any, error)}
+              <ErrorText code={error} />
               {t.has(`remedies.${error}`) && <Box>{t(`remedies.${error}`)}</Box>}
             </Alert>
           )}
@@ -187,7 +198,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
             value={template}
             onChange={e => setTemplate(e.target.value)}
             slotProps={{ input: { endAdornment: (
-              <InputAdornment position='end' sx={{ mr: 3.5 }}>
+              <InputAdornment position='end' sx={{ mr: 5 }}>
                 <Tooltip title={t('dialog.linkedCloneHelp')}><i className='ri-information-line' style={{ opacity: 0.6 }} /></Tooltip>
               </InputAdornment>
             ) } }}
@@ -238,13 +249,16 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
                 <FormControlLabel
                   key={p}
                   disabled={p === 'rdp' && !windows && !rdp}
-                  control={<Checkbox size='small' checked={protocols.includes(p)} onChange={e => toggle(p, e.target.checked)} />}
+                  control={<Checkbox
+                    size='small' checked={protocols.includes(p)} onChange={e => toggle(p, e.target.checked)}
+                    inputProps={{ 'aria-describedby': p === 'rdp' && !windows && template !== '' ? rdpReasonId : undefined }}
+                  />}
                   label={t(`protocols.${p}`)}
                 />
               ))}
               <FormControlLabel sx={{ ml: 'auto' }} control={<Switch size='small' checked={enabled} onChange={e => setEnabled(e.target.checked)} />} label={t('dialog.enabled')} />
             </Box>
-            {!windows && template !== '' && <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpNeedsWindows')}</Typography>}
+            {!windows && template !== '' && <Typography id={rdpReasonId} variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpNeedsWindows')}</Typography>}
             {rdp && (
               <>
                 <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpAccountHelp')}</Typography>

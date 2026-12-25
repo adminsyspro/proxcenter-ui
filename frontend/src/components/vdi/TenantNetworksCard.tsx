@@ -8,7 +8,8 @@ import {
   Tooltip, Typography,
 } from '@mui/material'
 
-import { vdiErrorText, type VdiTenantNetworksRow } from './types'
+import { ErrorText } from './PortalFields'
+import { type VdiTenantNetworksRow } from './types'
 import { usePaged } from './usePaged'
 
 export type TenantNetworksResult = { ok: true; outsidePools: Array<{ id: string; name: string }> } | { ok: false; code: string }
@@ -90,7 +91,7 @@ export default function TenantNetworksCard({ tenants, onSave }: Props) {
       <Dialog open={!!editing} onClose={() => setEditing(null)} maxWidth='xs' fullWidth>
         <DialogTitle>{editing ? t('tenantNetworks.editTitle', { name: editing.name }) : ''}</DialogTitle>
         <DialogContent sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {error && <Alert severity='error'>{vdiErrorText(t as any, error)}</Alert>}
+          {error && <Alert severity='error'><ErrorText code={error} /></Alert>}
           <TextField
             size='small' label={t('tenantNetworks.networks')} value={text} onChange={e => setText(e.target.value)} multiline minRows={3} maxRows={8} fullWidth
             error={tooMany} helperText={tooMany ? t('dialog.desktopNetworksLimit', { max: MAX_NETWORKS }) : t('tenantNetworks.fieldHelp')}

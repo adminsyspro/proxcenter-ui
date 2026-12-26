@@ -17866,7 +17866,7 @@
       "tenants": "Prêté à",
       "notLent": "Personne : vos propres pools seulement",
       "since": "{what} depuis le {since}",
-      "lastSignIn": "Dernière connexion de ProxCenter : {at}",
+      "lastSignIn": "Dernière connexion de ProxCenter : {at}",
       "lastTried": "Dernier essai : {at}.",
       "notUsedYet": "Pas encore utilisé depuis le démarrage de ce serveur ou son enregistrement",
       "unusable": "Inutilisable : {names}",

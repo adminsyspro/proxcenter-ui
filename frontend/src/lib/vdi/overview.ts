@@ -3,9 +3,9 @@
 import { prisma } from "@/lib/db/prisma"
 
 import { domainState, type DomainTroubleCode } from "./domainState"
-import { isStuck } from "./forgetComputers"
 import type { ReconcilerGuest } from "./reconciler"
 import { SESSION_ROW_INCLUDE, toSessionRows } from "./sessionRows"
+import { isStuck } from "./stuck"
 
 /** A portal that polled within this window is online (same rule as the broker's "listener active"). */
 export const PORTAL_ONLINE_MS = 90_000

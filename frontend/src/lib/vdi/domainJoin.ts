@@ -35,9 +35,6 @@ const LEAVING_MS = 60_000
 /** Longer than the controllers of a domain take to tell each other of a computer: 3 hours between two sites, unless set otherwise. */
 const REPLICATED_MS = 24 * 60 * 60_000
 
-/** What `leaveDomain` writes in a desktop whose VM is gone, and nobody else in one being deleted. An administrator may forget such a desktop (forgetComputers.ts). */
-export const WAITS_FOR_DIRECTORY = ["ad_unreachable", "ad_refused"]
-
 /** The controller on record, if the domain still has it. */
 export const recordedController = (domain: Pick<VdiDomain, "controllers">, stored: string | null) => (stored !== null && domain.controllers.includes(stored) ? stored : null)
 

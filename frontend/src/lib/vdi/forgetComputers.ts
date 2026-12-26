@@ -8,17 +8,12 @@
  * GUID, in the transaction that lets its desktop go. Nothing of the directory itself
  * is written there: a tenant reads it.
  */
-import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
+import type { VdiPool } from "@prisma/client"
 
 import { audit } from "@/lib/audit"
 import { prisma } from "@/lib/db/prisma"
 
-import { WAITS_FOR_DIRECTORY } from "./domainJoin"
-
-/** The desktops whose VM is gone and whose computer could not be removed at the last try. */
-const STUCK = { state: "deleting", error: { in: WAITS_FOR_DIRECTORY } } satisfies Prisma.VdiDesktopWhereInput
-
-export const isStuck = (d: Pick<VdiDesktop, "state" | "error">) => d.state === STUCK.state && WAITS_FOR_DIRECTORY.includes(d.error ?? "")
+import { STUCK } from "./stuck"
 
 /**
  * Forgets those of `ids` that are still stuck, and returns them. A removal that has

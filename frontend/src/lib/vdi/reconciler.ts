@@ -36,11 +36,12 @@ import type { AuditLogEntry } from "@/lib/audit"
 import { prisma } from "@/lib/db/prisma"
 
 import type { AddressResult } from "./desktopAddress"
-import { inDirectory, leaveDomain, startLeaving, WAITS_FOR_DIRECTORY, type DomainMemory, type GoneVm, type Leaving } from "./domainJoin"
+import { inDirectory, leaveDomain, startLeaving, type DomainMemory, type GoneVm, type Leaving } from "./domainJoin"
 import { isRetryablePveError, runCapped } from "./pveQueue"
 import { bootStep, freeOrBoot, isPrepError, offersRdp, prepBlock, readPrepSteps, schedulePrepSteps, WINDOWS_NAME, type PrepMemory } from "./rdpSteps"
 import { cachedNode, holdLease, isOurs, LeaseLost, message, safeAudit, schedule, takePlace, turnOf, type Guests, type Job, type Pass, type PoolRow } from "./reconcilerPass"
 import { endSessionRow } from "./sessionState"
+import { WAITS_FOR_DIRECTORY } from "./stuck"
 import { loadBuilds, runBuildSteps, type BuildMemory, type TemplateBuildDeps, type VmOwner } from "./templateBuild"
 import type { configureRdp, joinDomain, renewMachinePassword, WindowsDomain, WindowsIdentity, WindowsState } from "./windowsGuest"
 

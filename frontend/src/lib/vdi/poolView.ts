@@ -3,7 +3,7 @@
 // is prepared for RDP: it is not in the answer.
 import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
 
-import { isStuck } from "./forgetComputers"
+import { isStuck } from "./stuck"
 
 const HELD = new Set(["assigned", "in_use"])
 

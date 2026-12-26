@@ -17601,6 +17601,7 @@
       "ad_forgotten": "L'ordinateur reste activé dans le domaine : ProxCenter a reçu l'ordre de l'oublier",
       "vm_left": "La VM reste dans Proxmox : quelqu'un doit la supprimer à la main",
       "vm_and_computer_left": "La VM reste dans Proxmox et son ordinateur reste activé dans le domaine : quelqu'un doit les supprimer à la main",
+      "vm_left_computer_unsure": "La VM reste dans Proxmox, et son ordinateur est peut-être dans le domaine : quelqu'un doit le chercher par son nom, et supprimer les deux à la main",
       "computer_not_stuck": "Rien n'a été oublié : ProxCenter est en train de retirer l'ordinateur, ou sa VM est revenue. Regardez de nouveau la liste."
     },
     "portals": {

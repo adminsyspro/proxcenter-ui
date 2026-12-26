@@ -920,24 +920,18 @@ export async function updateVdc(id: string, input: UpdateVdcInput): Promise<VdcW
 // deleteVdc
 // ---------------------------------------------------------------------------
 
-/** Refused while it has VDI pools, unless they are `abandonedVdiPools`. */
-export async function deleteVdc(id: string, abandonedVdiPools: string[] = []): Promise<void> {
-  // 1. Load vDC from DB
-  const row = await prisma.vdc.findUnique({ where: { id } })
-  if (!row) {
-    throw new Error(`vDC not found: ${id}`)
-  }
-  const vdc = rowToVdc(row as VdcRow)
-  await refuseVdiPools(`vDC "${vdc.name}"`, { vdcId: id }, abandonedVdiPools)
-  // Read before the delete cascades the memberships away (#901): the other
-  // members' zones must forget this vDC's peers afterwards.
-  const stretchedNetworkIds = (await prisma.tenantNetworkMember.findMany({
-    where: { vdcId: id }, select: { tenantNetworkId: true },
-  })).map(m => m.tenantNetworkId)
+type VdcPlace = Pick<Vdc, 'name' | 'connectionId' | 'pvePoolName'>
 
-  // 2. Check PVE pool for VMs
-  const connOwnerTenantId = await getConnectionOwnerTenantId(vdc.connectionId)
-  const conn = await getConnectionById(vdc.connectionId, connOwnerTenantId)
+async function connectionOfVdc(vdc: VdcPlace) {
+  return getConnectionById(vdc.connectionId, await getConnectionOwnerTenantId(vdc.connectionId))
+}
+
+/**
+ * Throws "Cannot delete vDC" while its pool of Proxmox has VMs. A cluster that does not
+ * answer refuses nothing. The route asks too, before it unbinds the backup storages.
+ */
+export async function refuseVdcGuests(vdc: VdcPlace, known?: Awaited<ReturnType<typeof connectionOfVdc>>): Promise<void> {
+  const conn = known ?? await connectionOfVdc(vdc)
 
   try {
     const poolData = await pveFetch<{ members?: any[] }>(conn, `/pools/${encodeURIComponent(vdc.pvePoolName)}`)
@@ -991,6 +985,26 @@ export async function deleteVdc(id: string, abandonedVdiPools: string[] = []): P
     // Pool not found or unreachable - log and continue
     console.warn(`[vdc] Could not check PVE pool "${vdc.pvePoolName}": ${msg}`)
   }
+}
+
+/** Refused while it has VDI pools, unless they are `abandonedVdiPools`. */
+export async function deleteVdc(id: string, abandonedVdiPools: string[] = []): Promise<void> {
+  // 1. Load vDC from DB
+  const row = await prisma.vdc.findUnique({ where: { id } })
+  if (!row) {
+    throw new Error(`vDC not found: ${id}`)
+  }
+  const vdc = rowToVdc(row as VdcRow)
+  await refuseVdiPools(`vDC "${vdc.name}"`, { vdcId: id }, abandonedVdiPools)
+  // Read before the delete cascades the memberships away (#901): the other
+  // members' zones must forget this vDC's peers afterwards.
+  const stretchedNetworkIds = (await prisma.tenantNetworkMember.findMany({
+    where: { vdcId: id }, select: { tenantNetworkId: true },
+  })).map(m => m.tenantNetworkId)
+
+  // 2. Check PVE pool for VMs
+  const conn = await connectionOfVdc(vdc)
+  await refuseVdcGuests(vdc, conn)
 
   // 3. Delete all VNets of the vDC (best effort), whatever zone they live in.
   // The old code only ran this under `if (vdc.sdnZoneName)`, which would skip
@@ -1049,7 +1063,8 @@ export async function deleteVdc(id: string, abandonedVdiPools: string[] = []): P
   // the same transaction so a half-failed delete either succeeds fully or
   // leaves the original state untouched.
   const sessions = await prisma.$transaction(async tx => {
-    const sessions = await abandonVdiPools(tx, `vDC "${vdc.name}"`, { vdcId: id }, abandonedVdiPools)
+    // Its tenant can go next, and its journal with it: the provider keeps what stays behind.
+    const sessions = await abandonVdiPools(tx, `vDC "${vdc.name}"`, { vdcId: id }, abandonedVdiPools, DEFAULT_TENANT_ID)
     // Only clean up RBAC rows belonging to the same (non-default) tenant.
     // The provider tenant owns connections directly, so its scoped RBAC
     // rows aren't dead-weight when a tenant's vDC drops — keep them.

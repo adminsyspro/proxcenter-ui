@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import type { Principal } from "@/lib/auth/principal"
 import { filterToTokenPerimeter } from "@/lib/api-tokens/scope"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
-import { getVdcById, updateVdc, deleteVdc } from "@/lib/vdc"
+import { getVdcById, updateVdc, deleteVdc, refuseVdcGuests } from "@/lib/vdc"
 import { mapCreateVdcError } from "@/lib/vdc/httpErrors"
 import { audit } from "@/lib/audit"
 import { requireProviderTenant } from "@/lib/tenant"
@@ -143,9 +143,10 @@ async function handleDelete(req: Request, ctx: RouteContext) {
       return NextResponse.json({ error: "vDC not found" }, { status: 404 })
     }
 
-    // Refused before anything is unbound. `deleteVdc` checks it too.
+    // Refused before anything is unbound. `deleteVdc` checks both too.
     const givenUp = vdiPoolsGivenUp(req)
     const abandonedVdiPools = await refuseVdiPools(`vDC "${existing.name}"`, { vdcId: id }, givenUp)
+    await refuseVdcGuests(existing)
 
     // Cascade: unbind each PBS binding first (cleanup PVE pbs: storage + sub-token;
     // PBS namespace + its backups are preserved on purpose, see spec §5).

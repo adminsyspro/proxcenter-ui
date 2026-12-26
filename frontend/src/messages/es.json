@@ -17587,6 +17587,7 @@
       "ad_forgotten": "El equipo sigue habilitado en el dominio: se indicó a ProxCenter que lo olvidara",
       "vm_left": "La VM permanece en Proxmox: alguien tiene que eliminarla a mano",
       "vm_and_computer_left": "La VM permanece en Proxmox y su equipo sigue habilitado en el dominio: alguien tiene que eliminarlos a mano",
+      "vm_left_computer_unsure": "La VM permanece en Proxmox y es posible que su equipo esté en el dominio: alguien tiene que buscarlo por su nombre y eliminar ambos a mano",
       "computer_not_stuck": "No se ha olvidado nada: ProxCenter está quitando el equipo ahora mismo, o su VM ha vuelto. Vuelva a mirar la lista."
     },
     "portals": {

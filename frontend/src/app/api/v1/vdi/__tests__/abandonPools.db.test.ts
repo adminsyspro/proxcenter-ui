@@ -48,7 +48,7 @@ const STREAMS = Symbol.for('proxcenter.vdi.streams')
 /** The three deletions, each of the place where the pools p1 and p2 are. */
 const PLACES = {
   connection: { route: connections.DELETE, id: 'mine', in: { tenantId: 'default', connectionId: 'mine' }, code: 'CONNECTION_IN_USE', there: () => prismaTest.connection.count({ where: { id: 'mine' } }), journal: 'default' },
-  vdc: { route: vdcs.DELETE, id: 'vdc-msp', in: { tenantId: 'msp', vdcId: 'vdc-msp' }, code: 'VDC_HAS_VDI_POOLS', there: () => prismaTest.vdc.count({ where: { id: 'vdc-msp' } }), journal: 'msp' },
+  vdc: { route: vdcs.DELETE, id: 'vdc-msp', in: { tenantId: 'msp', vdcId: 'vdc-msp' }, code: 'VDC_HAS_VDI_POOLS', there: () => prismaTest.vdc.count({ where: { id: 'vdc-msp' } }), journal: 'default' },
   tenant: { route: tenants.DELETE, id: 'gone', in: { tenantId: 'gone' }, code: 'TENANT_HAS_VDI_POOLS', there: () => prismaTest.tenant.count({ where: { id: 'gone' } }), journal: 'default' },
 } as const
 type Place = keyof typeof PLACES
@@ -121,7 +121,8 @@ describe.each(EACH)('deleting a %s that has VDI pools', place => {
     expect(await there()).toBe(0)
     expect(await rows()).toEqual([0, 0, 0])
     const vm = { poolId: 'p1', pool: 'sales', node: 'pve1', domainId: 'dom1', objectGuid: GUID }
-    const whose = place === 'tenant' ? { tenantId: 'gone' } : {}
+    // A vDC goes before its tenant, which takes its journal with it: the provider keeps both.
+    const whose = place === 'connection' ? {} : { tenantId: PLACES[place].in.tenantId }
     const journaled = await left()
     expect(journaled.map(({ resourceId, resourceName, errorMessage, details }) => ({ resourceId, resourceName, errorMessage, details }))).toEqual([
       { resourceId: 'd1', resourceName: 'vdi-sales-1', errorMessage: 'vm_and_computer_left', details: { ...vm, ...whose, vmid: 28601, endedSessions: ['s1'] } },
@@ -197,6 +198,16 @@ describe('any other reason to refuse', () => {
     expect(status).toBe(409)
     expect(body.error).toMatch(/still contains 1 VM/)
     expect([await rows(), await PLACES.vdc.there(), await left()]).toEqual([[2, 3, 2], 1, []])
+    // Its backup storages are still bound.
+    expect(m.unbind).not.toHaveBeenCalled()
+  })
+
+  it('is not that the cluster of a vDC answers no more', async () => {
+    await twoPools('vdc')
+    m.pve.mockRejectedValue(new Error('fetch failed'))
+    expect((await remove('vdc', 'p1,p2')).status).toBe(200)
+    expect([await rows(), await PLACES.vdc.there()]).toEqual([[0, 0, 0], 0])
+    expect(m.unbind).toHaveBeenCalledTimes(1)
   })
 
   it('still keeps a tenant: a vDC', async () => {
@@ -231,6 +242,29 @@ it('lets no desktop in that it would not name', async () => {
   expect((await remove('connection', 'p1,p2')).status).toBe(200)
   expect(await late).toBe('refused')
   expect(await left()).toHaveLength(3)
+})
+
+// The controller is recorded before the directory is asked for the computer, its GUID after (domainJoin.ts, claimComputer).
+it('says that a computer may be left when its making had begun', async () => {
+  await twoPools('connection')
+  await desktop('d4', 28604, 'provisioning', { adController: 'dc1.customer.example' })
+  expect((await remove('connection', 'p1,p2')).status).toBe(200)
+  const row = (await left()).find(r => r.resourceId === 'd4')
+  expect(row).toMatchObject({ errorMessage: 'vm_left_computer_unsure', details: { domainId: 'dom1', objectGuid: null, vmid: 28604 } })
+  expect(JSON.stringify(row)).not.toContain('customer.example')
+})
+
+it('lets no computer be made for a desktop it has named without one', async () => {
+  await twoPools('connection')
+  await desktop('d4', 28604, 'provisioning')
+  let recorded: Promise<number> | undefined
+  m.whileNaming = async () => {
+    recorded = prismaTest.vdiDesktop.updateMany({ where: { id: 'd4' }, data: { adController: 'dc1.customer.example' } }).then(r => r.count)
+    await new Promise(r => setTimeout(r, 300))
+  }
+  expect((await remove('connection', 'p1,p2')).status).toBe(200)
+  expect(await recorded).toBe(0)
+  expect((await left()).find(r => r.resourceId === 'd4')?.errorMessage).toBe('vm_left')
 })
 
 it('takes nothing of another place with it', async () => {

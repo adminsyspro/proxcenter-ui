@@ -7,7 +7,7 @@
  * of a domain, enabled. The journal is the only place left that knows them, so each
  * desktop is named there in the transaction that lets it go.
  */
-import { Prisma } from "@prisma/client"
+import { Prisma, type VdiDesktop } from "@prisma/client"
 
 import { databaseSchema } from "@/lib/db/prisma"
 
@@ -17,6 +17,13 @@ import { isStuck } from "./stuck"
 
 /** The time a transaction has to name some thousand desktops. */
 export const ABANDON_TX = { timeout: 60_000 }
+
+/** What stays behind. The controller is on record before a computer is asked for, its GUID only after: in between nobody knows. */
+function leftBehind(d: VdiDesktop): string {
+  if (isStuck(d)) return "ad_forgotten"
+  if (d.adObjectGuid) return "vm_and_computer_left"
+  return d.adController ? "vm_left_computer_unsure" : "vm_left"
+}
 
 /**
  * Deletes the pools `givenUp` in the transaction of the deletion of `what`, or throws a
@@ -29,6 +36,8 @@ export async function abandonVdiPools(tx: Prisma.TransactionClient, what: string
   // No desktop comes from here on, the reconciler may be at work. As in poolDomain.ts: FOR UPDATE, and raw.
   await tx.$queryRaw`SELECT 1 AS locked FROM ${Prisma.raw(`"${databaseSchema}"."vdi_pools"`)} WHERE id = ANY(${givenUp}) FOR UPDATE`
   await refuseVdiPools(what, where, givenUp, tx)
+  // Nor does one start to join its domain once it is named without a computer.
+  await tx.$queryRaw`SELECT 1 AS locked FROM ${Prisma.raw(`"${databaseSchema}"."vdi_desktops"`)} WHERE pool_id = ANY(${givenUp}) FOR UPDATE`
 
   const desktops = await tx.vdiDesktop.findMany({
     where: { poolId: { in: givenUp }, pool: where },
@@ -38,13 +47,12 @@ export async function abandonVdiPools(tx: Prisma.TransactionClient, what: string
   const { audit } = await import("@/lib/audit")
   for (const d of desktops) {
     const { name: pool, tenantId, domainId } = d.pool
-    const vmGone = isStuck(d)
     await audit({
       action: "vdi.desktop.abandon", category: "vdi", resourceType: "vdi_desktop", resourceId: d.id, resourceName: d.name, tenantId: journalIn ?? tenantId,
-      status: "warning", errorMessage: vmGone ? "ad_forgotten" : d.adObjectGuid ? "vm_and_computer_left" : "vm_left",
+      status: "warning", errorMessage: leftBehind(d),
       details: {
         poolId: d.poolId, pool, vmid: d.vmid, node: d.node,
-        ...(vmGone && { vmGone }),
+        ...(isStuck(d) && { vmGone: true }),
         ...(domainId && { domainId, objectGuid: d.adObjectGuid }),
         ...(journalIn && { tenantId }),
         ...(d.sessions.length > 0 && { endedSessions: d.sessions.map(s => s.id) }),

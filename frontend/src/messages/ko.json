@@ -17587,6 +17587,7 @@
       "ad_forgotten": "컴퓨터가 도메인에 사용 가능한 상태로 남아 있습니다. ProxCenter가 잊도록 지시받았습니다",
       "vm_left": "VM이 Proxmox에 남아 있습니다. 누군가 직접 삭제해야 합니다",
       "vm_and_computer_left": "VM이 Proxmox에 남아 있고 컴퓨터도 도메인에 사용 가능한 상태로 남아 있습니다. 누군가 직접 삭제해야 합니다",
+      "vm_left_computer_unsure": "VM이 Proxmox에 남아 있고 컴퓨터가 도메인에 있을 수 있습니다. 누군가 이름으로 찾아 둘 다 직접 삭제해야 합니다",
       "computer_not_stuck": "잊은 컴퓨터가 없습니다. ProxCenter가 지금 컴퓨터를 제거하고 있거나 VM이 다시 나타났습니다. 목록을 다시 확인하세요."
     },
     "portals": {

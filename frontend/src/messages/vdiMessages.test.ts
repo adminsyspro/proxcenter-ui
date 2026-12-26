@@ -109,7 +109,7 @@ const requiredKeys = [
     'pool_changed', 'certificate_changed', 'vm_missing', 'desktop_off', 'agent_unavailable', 'desktop_not_prepared', 'not_enough_space',
     'source_running', 'source_not_qemu', 'source_is_template', 'source_not_windows', 'source_no_agent', 'storage_not_allowed',
     'storage_no_template', 'quota_exceeded', 'template_in_use', 'tenant_networks_missing', 'networks_required', 'network_not_allowed', 'rdp_windows_template', 'forbidden',
-    'domain_not_found', 'ad_not_ours', 'ad_domain_unknown', 'ad_gone_elsewhere', 'ad_forgotten', 'vm_left', 'vm_and_computer_left', 'computer_not_stuck',
+    'domain_not_found', 'ad_not_ours', 'ad_domain_unknown', 'ad_gone_elsewhere', 'ad_forgotten', 'vm_left', 'vm_and_computer_left', 'vm_left_computer_unsure', 'computer_not_stuck',
   ].map(c => `vdi.errors.${c}`),
   ...['session_credentials', 'desktop_certificate_accept', 'desktop_address_refused', 'desktop_prepare', 'desktop_domain_join', 'desktop_domain_leave', 'desktop_account', 'template_build'].map(e => `vdi.sessions.detail.events.${e}`),
   'vdi.protocols.rdp',

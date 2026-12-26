@@ -17171,6 +17171,7 @@
       "ad_forgotten": "Der Computer bleibt in der Domäne aktiviert: ProxCenter wurde angewiesen, ihn zu vergessen",
       "vm_left": "Die VM bleibt in Proxmox: Jemand muss sie von Hand löschen",
       "vm_and_computer_left": "Die VM bleibt in Proxmox und ihr Computer bleibt in der Domäne aktiviert: Jemand muss beide von Hand löschen",
+      "vm_left_computer_unsure": "Die VM bleibt in Proxmox, und ihr Computer ist möglicherweise in der Domäne: Jemand muss ihn anhand seines Namens suchen und beide von Hand löschen",
       "computer_not_stuck": "Nichts wurde vergessen: ProxCenter entfernt den Computer gerade, oder seine VM ist wieder da. Sehen Sie erneut in der Liste nach."
     },
     "portals": {

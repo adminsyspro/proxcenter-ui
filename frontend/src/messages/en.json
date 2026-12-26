@@ -17600,6 +17600,7 @@
       "ad_forgotten": "The computer stays enabled in the domain: ProxCenter was told to forget it",
       "vm_left": "The VM stays in Proxmox: somebody has to delete it by hand",
       "vm_and_computer_left": "The VM stays in Proxmox and its computer stays enabled in the domain: somebody has to delete them by hand",
+      "vm_left_computer_unsure": "The VM stays in Proxmox, and its computer may be in the domain: somebody has to look for it by its name, and delete both by hand",
       "computer_not_stuck": "Nothing was forgotten: ProxCenter is removing the computer right now, or its VM is back. Look at the list again."
     },
     "portals": {

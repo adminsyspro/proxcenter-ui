@@ -36,6 +36,7 @@ vi.mock('@/lib/vdc', () => ({
   getVdcById: (...a: unknown[]) => getVdcByIdMock(...a),
   updateVdc: (...a: unknown[]) => updateVdcMock(...a),
   deleteVdc: (...a: unknown[]) => deleteVdcMock(...a),
+  refuseVdcGuests: async () => {},
 }))
 
 vi.mock('@/lib/db/vdcPbsBindings', () => ({

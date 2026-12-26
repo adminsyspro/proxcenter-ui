@@ -17587,6 +17587,7 @@
       "ad_forgotten": "该计算机在域中仍处于启用状态：已指示 ProxCenter 忘记它",
       "vm_left": "VM 仍留在 Proxmox 中：需要有人手动删除",
       "vm_and_computer_left": "VM 仍留在 Proxmox 中，其计算机在域中仍处于启用状态：需要有人手动删除",
+      "vm_left_computer_unsure": "VM 仍留在 Proxmox 中，其计算机可能在域中：需要有人按名称查找，并手动删除两者",
       "computer_not_stuck": "未忘记任何计算机：ProxCenter 正在移除该计算机，或其虚拟机已恢复。请重新查看列表。"
     },
     "portals": {

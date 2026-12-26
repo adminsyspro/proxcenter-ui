@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl'
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material'
 
 import CopyButton from './CopyButton'
-import { RealmChecks, SourcesField, sourcesProblem, splitSources, type RealmChoice } from './PortalFields'
+import { RealmChecks, SourcesField, sourcesProblem, splitSources, type CheckChoice } from './PortalFields'
 import { vdiErrorText, type VdiPortalRow } from './types'
 
 export interface PortalBody {
@@ -30,7 +30,7 @@ interface Props {
   open: boolean
   broker: PairBroker | null
   /** Realms of every tenant. */
-  realms: RealmChoice[]
+  realms: CheckChoice[]
   /** Why there are no realms to choose from, null once they are read. */
   realmsMissing: 'loading' | 'error' | null
   onClose: () => void

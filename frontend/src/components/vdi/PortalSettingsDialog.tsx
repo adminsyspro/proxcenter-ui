@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material'
 
-import { RealmChecks, SourcesField, sourcesProblem, splitSources, storedSourcesNote, type RealmChoice } from './PortalFields'
+import { RealmChecks, SourcesField, sourcesProblem, splitSources, storedSourcesNote, type CheckChoice } from './PortalFields'
 import { vdiErrorText, type VdiPortalRow } from './types'
 
 /** What changed, nothing else: a portal stored without sources can still have its message edited. */
@@ -21,7 +21,7 @@ export interface PortalSettingsBody {
 interface Props {
   portal: VdiPortalRow | null
   /** Realms of every tenant. */
-  realms: RealmChoice[]
+  realms: CheckChoice[]
   /** Why there are no realms to choose from, null once they are read. */
   realmsMissing: 'loading' | 'error' | null
   /** Label of a realm by its id, those attached to a portal included. */

@@ -54,7 +54,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   const portalNames = new Map((await prisma.vdiPortal.findMany({ where: { id: { in: open.map(o => o.portalId as string) } }, select: { id: true, name: true } })).map(p => [p.id, p.name]))
   const portalOf = new Map<string, string>()
   for (const o of open) if (!portalOf.has(o.desktopId)) portalOf.set(o.desktopId, portalNames.get(o.portalId as string) ?? "")
-  return NextResponse.json({ data: desktops.map(d => ({ ...desktopView(d, guests, vdiUsers), portalName: portalOf.get(d.id) || null })) })
+  return NextResponse.json({ data: desktops.map(d => ({ ...desktopView(d, guests, vdiUsers, pool!.domainId !== null), portalName: portalOf.get(d.id) || null })) })
 }
 
 async function handlePost(req: Request, ctx: Ctx) {
@@ -100,7 +100,7 @@ async function handlePost(req: Request, ctx: Ctx) {
 
   // Never the row itself: it holds the Windows account of the desktop.
   const after = await prisma.vdiDesktop.findUnique({ where: { id: desktop.id } })
-  const data = after && desktopView(after, await readGuests(pool!.connectionId).catch(() => null), await assignedUsers([after]))
+  const data = after && desktopView(after, await readGuests(pool!.connectionId).catch(() => null), await assignedUsers([after]), pool!.domainId !== null)
   return NextResponse.json({ data })
 }
 

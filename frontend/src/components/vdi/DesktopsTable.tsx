@@ -4,7 +4,7 @@ import { useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Menu, MenuItem, Table, TableBody, TableCell, TableHead, TableRow,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Menu, MenuItem, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   TextField, Tooltip, Typography,
 } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
@@ -39,6 +39,9 @@ function gauge(d: VdiDesktopRow, testId: string, percent: number | null, title?:
 }
 
 export type DesktopAction = 'assign' | 'unassign' | 'retry' | 'delete'
+
+/** Of a desktop being deleted: its computer cannot be removed from the domain yet. */
+const LEAVE_ERRORS = ['ad_unreachable', 'ad_refused']
 
 /** A name Windows takes; the server never prepares a desktop with another one. */
 const WINDOWS_NAME = /^(?!\d+$)[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?$/i
@@ -100,89 +103,103 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
     t(`remedies.${code}`),
     PREP_ERRORS.includes(code) && !TEMPLATE_ERRORS.includes(code) && t('desktops.thenRebuild'),
   ].filter(Boolean).join(' ')
-  const stateTitle = (d: VdiDesktopRow) =>
-    d.state === 'error' && d.error && t.has(`remedies.${d.error}`) ? `${stateText(d)}. ${hint(d.error)}` : stateText(d)
+  /** A desktop whose VM is gone stays listed until its computer has left the domain: its state does not say why. */
+  const leaving = (d: VdiDesktopRow) => (d.state === 'deleting' && LEAVE_ERRORS.includes(d.error ?? '') ? d.error : null)
+  const failure = (d: VdiDesktopRow) => (d.state === 'error' ? d.error : leaving(d))
+  const stateTitle = (d: VdiDesktopRow) => {
+    const code = failure(d)
+
+    return code && t.has(`remedies.${code}`) ? `${vdiErrorText(t as any, code)}. ${hint(code)}` : stateText(d)
+  }
   // Said once per error under the table: a cell is too narrow for what to do.
-  const remedies = [...new Set(desktops.flatMap(d => (d.state === 'error' && d.error && t.has(`remedies.${d.error}`) ? [d.error] : [])))]
+  const remedies = [...new Set(desktops.flatMap(d => failure(d) ?? []))].filter(code => t.has(`remedies.${code}`))
   const prepText = (d: VdiDesktopRow) =>
     d.state === 'provisioning' && d.prepStep && t.has(`desktops.prepSteps.${d.prepStep}`) ? t(`desktops.prepSteps.${d.prepStep}`) : null
 
   return (
     <>
       {/* Tight cells: at 1440 px with the menu open, only a very long name is cut. */}
-      <Table size='small' sx={{ tableLayout: 'fixed', '& .MuiTableCell-root': { px: 1 } }}>
-        <TableHead>
-          <TableRow>
-            <TableCell sx={{ width: '13.5%' }}>{t('desktops.name')}</TableCell>
-            <TableCell sx={{ width: '6.5%' }}>{t('desktops.node')}</TableCell>
-            <TableCell sx={{ width: 90 }}>{t('desktops.power')}</TableCell>
-            <TableCell sx={{ width: '15%' }}>{t('desktops.state')}</TableCell>
-            <TableCell sx={{ width: '5.5%' }}>{t('desktops.cpu')}</TableCell>
-            <TableCell sx={{ width: '5.5%' }}>{t('desktops.ram')}</TableCell>
-            <TableCell>{t('desktops.user')}</TableCell>
-            <TableCell sx={{ width: '6.5%' }}>{t('sessions.portal')}</TableCell>
-            <TableCell sx={{ width: 108 }} />
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {rows.map(d => (
-            <TableRow key={d.id} hover data-testid={`vdi-desktop-${d.id}`}>
-              <TableCell>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-                  <GuestGlyph status={d.power} dotBorder={dot} />
-                  <Typography variant='body2' noWrap>{d.name}</Typography>
-                  <Typography variant='body2' noWrap sx={{ color: 'text.secondary' }}>{`#${d.vmid}`}</Typography>
-                </Box>
-              </TableCell>
-              <TableCell>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-                  <NodeGlyph status={d.power === 'unknown' ? undefined : 'online'} dark={dark} dotBorder={dot} />
-                  <Typography variant='body2' noWrap>{d.node}</Typography>
-                </Box>
-              </TableCell>
-              <TableCell><StatusChip status={d.power} /></TableCell>
-              <TableCell data-testid={`vdi-desktop-${d.id}-state`}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, color: d.state === 'error' ? 'error.main' : 'text.primary' }}>
-                  <i className={STATE_ICONS[d.state] ?? 'ri-question-line'} style={{ fontSize: 16, flexShrink: 0 }} />
-                  <Tooltip title={stateTitle(d)}>
-                    {/* Read in full: why it failed can be long, and so can a state in French. */}
-                    <Typography variant='body2' sx={{ color: 'inherit', minWidth: 0, overflowWrap: 'anywhere' }}>
-                      {d.state === 'error' && d.error ? <ErrorText code={d.error} /> : stateText(d)}
-                    </Typography>
-                  </Tooltip>
-                </Box>
-                {prepText(d) && <Typography variant='caption' sx={{ display: 'block', color: 'text.secondary', lineHeight: 1.3 }}>{prepText(d)}</Typography>}
-                {rdp && mustBeRecreated(d) && <Typography variant='caption' sx={[{ display: 'block', lineHeight: 1.3 }, signalSx('warning')]}>{t('desktops.recreateForRdp')}</Typography>}
-              </TableCell>
-              <TableCell>{gauge(d, `vdi-desktop-${d.id}-cpu`, d.cpu == null ? null : d.cpu * 100)}</TableCell>
-              <TableCell>
-                {gauge(d, `vdi-desktop-${d.id}-ram`, d.mem != null && d.maxmem ? d.mem / d.maxmem * 100 : null, d.mem != null && d.maxmem ? `${formatBytes(d.mem, 1)} / ${formatBytes(d.maxmem, 1)}` : undefined)}
-              </TableCell>
-              <TableCell>
-                {d.assignedVdiUser ? (() => {
-                  const u = d.assignedVdiUser
-                  const line = vdiUserLine(u)
-
-                  return (
-                    <Tooltip title={u.name ? `${u.name} · ${line}` : line}>
-                      <Typography variant='body2' noWrap>{line}</Typography>
-                    </Tooltip>
-                  )
-                })()
-                : <Typography variant='body2' noWrap>-</Typography>}
-              </TableCell>
-              <TableCell><Typography variant='body2' noWrap>{d.portalName ?? '-'}</Typography></TableCell>
-              <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
-                {d.state === 'ready' && action('assign', 'ri-user-add-line', () => { setAssignee(vdiUsers[0]?.id ?? ''); setAssign(d) })}
-                {d.state === 'assigned' && action('unassign', 'ri-user-unfollow-line', () => setFree(d))}
-                {(d.state === 'error' || waitsForBoot(d)) && action('retry', 'ri-refresh-line', () => onAction(d, 'retry'))}
-                {(d.state !== 'provisioning' || waitsForBoot(d)) && d.state !== 'deleting' && action('delete', 'ri-delete-bin-line', () => setRemove(d))}
-                {rdp && d.rdpReady && d.state !== 'deleting' && action('more', 'ri-more-2-fill', e => setMenu({ anchor: e.currentTarget, desktop: d }), true)}
-              </TableCell>
+      <TableContainer>
+        <Table size='small' sx={{ tableLayout: 'fixed', minWidth: 960, '& .MuiTableCell-root': { px: 1 } }}>
+          <TableHead>
+            <TableRow>
+              <TableCell sx={{ width: '13.5%' }}>{t('desktops.name')}</TableCell>
+              <TableCell sx={{ width: '6.5%' }}>{t('desktops.node')}</TableCell>
+              <TableCell sx={{ width: 90 }}>{t('desktops.power')}</TableCell>
+              <TableCell sx={{ width: '15%' }}>{t('desktops.state')}</TableCell>
+              <TableCell sx={{ width: '5.5%' }}>{t('desktops.cpu')}</TableCell>
+              <TableCell sx={{ width: '5.5%' }}>{t('desktops.ram')}</TableCell>
+              <TableCell>{t('desktops.user')}</TableCell>
+              <TableCell sx={{ width: '6.5%' }}>{t('sessions.portal')}</TableCell>
+              <TableCell sx={{ width: 108 }} />
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHead>
+          <TableBody>
+            {rows.map(d => (
+              <TableRow key={d.id} hover data-testid={`vdi-desktop-${d.id}`}>
+                <TableCell>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                    <GuestGlyph status={d.power} dotBorder={dot} />
+                    <Typography variant='body2' noWrap>{d.name}</Typography>
+                    <Typography variant='body2' noWrap sx={{ color: 'text.secondary' }}>{`#${d.vmid}`}</Typography>
+                  </Box>
+                </TableCell>
+                <TableCell>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                    <NodeGlyph status={d.power === 'unknown' ? undefined : 'online'} dark={dark} dotBorder={dot} />
+                    <Typography variant='body2' noWrap>{d.node}</Typography>
+                  </Box>
+                </TableCell>
+                <TableCell><StatusChip status={d.power} /></TableCell>
+                <TableCell data-testid={`vdi-desktop-${d.id}-state`}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, color: d.state === 'error' ? 'error.main' : 'text.primary' }}>
+                    <i className={STATE_ICONS[d.state] ?? 'ri-question-line'} style={{ fontSize: 16, flexShrink: 0 }} />
+                    <Tooltip title={stateTitle(d)}>
+                      {/* Read in full: why it failed can be long, and so can a state in French. */}
+                      <Typography variant='body2' sx={{ color: 'inherit', minWidth: 0, overflowWrap: 'anywhere' }}>
+                        {d.state === 'error' && d.error ? <ErrorText code={d.error} /> : stateText(d)}
+                      </Typography>
+                    </Tooltip>
+                  </Box>
+                  {leaving(d) && <Typography variant='caption' sx={[{ display: 'block', lineHeight: 1.3 }, signalSx('warning')]}>{vdiErrorText(t as any, leaving(d))}</Typography>}
+                  {prepText(d) && <Typography variant='caption' sx={{ display: 'block', color: 'text.secondary', lineHeight: 1.3 }}>{prepText(d)}</Typography>}
+                  {rdp && mustBeRecreated(d) && <Typography variant='caption' sx={[{ display: 'block', lineHeight: 1.3 }, signalSx('warning')]}>{t('desktops.recreateForRdp')}</Typography>}
+                </TableCell>
+                <TableCell>{gauge(d, `vdi-desktop-${d.id}-cpu`, d.cpu == null ? null : d.cpu * 100)}</TableCell>
+                <TableCell>
+                  {gauge(d, `vdi-desktop-${d.id}-ram`, d.mem != null && d.maxmem ? d.mem / d.maxmem * 100 : null, d.mem != null && d.maxmem ? `${formatBytes(d.mem, 1)} / ${formatBytes(d.maxmem, 1)}` : undefined)}
+                </TableCell>
+                <TableCell>
+                  {d.assignedVdiUser ? (() => {
+                    const u = d.assignedVdiUser
+                    const line = vdiUserLine(u)
+
+                    return (
+                      <Tooltip title={u.name ? `${u.name} · ${line}` : line}>
+                        <Typography variant='body2' noWrap>{line}</Typography>
+                      </Tooltip>
+                    )
+                  })()
+                  : <Typography variant='body2' noWrap>-</Typography>}
+                  {d.domainAccount && (
+                    <Tooltip title={d.domainAccount}>
+                      <Typography variant='caption' noWrap sx={{ display: 'block', color: 'text.secondary' }}>{t('desktops.domainAccount', { account: d.domainAccount })}</Typography>
+                    </Tooltip>
+                  )}
+                </TableCell>
+                <TableCell><Typography variant='body2' noWrap>{d.portalName ?? '-'}</Typography></TableCell>
+                <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
+                  {d.state === 'ready' && action('assign', 'ri-user-add-line', () => { setAssignee(vdiUsers[0]?.id ?? ''); setAssign(d) })}
+                  {d.state === 'assigned' && action('unassign', 'ri-user-unfollow-line', () => setFree(d))}
+                  {(d.state === 'error' || waitsForBoot(d)) && action('retry', 'ri-refresh-line', () => onAction(d, 'retry'))}
+                  {(d.state !== 'provisioning' || waitsForBoot(d)) && d.state !== 'deleting' && action('delete', 'ri-delete-bin-line', () => setRemove(d))}
+                  {rdp && d.rdpReady && d.state !== 'deleting' && action('more', 'ri-more-2-fill', e => setMenu({ anchor: e.currentTarget, desktop: d }), true)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
       {pager}
       {remedies.map(code => (
         <Alert key={code} severity='warning' sx={{ mt: 1.5 }} data-testid={`vdi-remedy-${code}`}>

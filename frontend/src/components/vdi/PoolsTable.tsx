@@ -4,7 +4,7 @@ import { useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 
 import { PREP_ERRORS, TEMPLATE_ERRORS, vdiErrorText, type VdiOptions, type VdiPoolRow } from './types'
@@ -29,65 +29,69 @@ export default function PoolsTable({ pools, options, onEdit, onDelete }: Props) 
 
   const location = (p: VdiPoolRow) =>
     (p.vdcId ? options?.vdcs.find(v => v.id === p.vdcId)?.name : options?.connections.find(c => c.id === p.connectionId)?.name) ?? '-'
+  const domain = (p: VdiPoolRow) => (p.domainId ? options?.domains?.find(d => d.id === p.domainId)?.name : undefined)
   const template = (p: VdiPoolRow) => options?.templates.find(x => x.vmid === p.templateVmid && x.connectionId === p.connectionId)?.name ?? `#${p.templateVmid}`
 
   return (
     <>
-      <Table size='small' sx={{ tableLayout: 'fixed' }}>
-        <TableHead>
-          <TableRow>
-            <TableCell sx={{ width: '22%' }}>{t('pools.name')}</TableCell>
-            <TableCell sx={{ width: '14%' }}>{t('pools.location')}</TableCell>
-            <TableCell sx={{ width: '16%' }}>{t('pools.template')}</TableCell>
-            <TableCell sx={{ width: '20%' }}>{t('pools.desktops')}</TableCell>
-            <TableCell>{t('pools.status')}</TableCell>
-            <TableCell sx={{ width: 88 }} />
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {rows.map(p => (
-              <TableRow key={p.id} hover data-testid={`vdi-pool-${p.id}`}>
-                <TableCell>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-                    <i className='ri-macbook-line' style={{ fontSize: 16, opacity: 0.8 }} />
-                    <Typography variant='body2' noWrap sx={{ fontWeight: 600 }}>{p.name}</Typography>
-                  </Box>
-                </TableCell>
-                <TableCell><Typography variant='body2' noWrap>{location(p)}</Typography></TableCell>
-                <TableCell><Typography variant='body2' noWrap>{template(p)}</Typography></TableCell>
-                <TableCell>
-                  <Typography variant='body2' noWrap>
-                    {t('pools.counts', { ready: p.counts.ready, assigned: p.counts.assigned, total: p.counts.total, max: p.maxSize })}
-                  </Typography>
-                  {p.protocols.includes('rdp') && p.counts.provisioning > 0 && (
-                    <Typography variant='body2' noWrap>{t('pools.prepared', { prepared: p.counts.prepared, total: p.counts.total })}</Typography>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <Typography variant='body2' noWrap={!p.lastError} sx={{ color: p.lastError ? 'error.main' : p.enabled ? 'text.primary' : 'text.secondary' }}>
-                    {p.deletingAt ? t('pools.deleting') : p.lastError ? vdiErrorText(t as any, p.lastError) : p.enabled ? t('pools.enabled') : t('pools.disabled')}
-                  </Typography>
-                </TableCell>
-                <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
-                  <Tooltip title={t('pools.edit')}>
-                    <span>
-                      <IconButton size='small' aria-label={t('pools.edit')} disabled={!!p.deletingAt} onClick={() => onEdit(p)}>
-                        <i className='ri-edit-line' />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
-                  <Tooltip title={t('pools.delete')}>
-                    <span>
-                      <IconButton size='small' aria-label={t('pools.delete')} disabled={!!p.deletingAt} onClick={() => setToDelete(p)}>
-                        <i className='ri-delete-bin-line' />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
-                </TableCell>
-              </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <TableContainer>
+        <Table size='small' sx={{ tableLayout: 'fixed', minWidth: 760 }}>
+          <TableHead>
+            <TableRow>
+              <TableCell sx={{ width: '22%' }}>{t('pools.name')}</TableCell>
+              <TableCell sx={{ width: '14%' }}>{t('pools.location')}</TableCell>
+              <TableCell sx={{ width: '16%' }}>{t('pools.template')}</TableCell>
+              <TableCell sx={{ width: '20%' }}>{t('pools.desktops')}</TableCell>
+              <TableCell>{t('pools.status')}</TableCell>
+              <TableCell sx={{ width: 88 }} />
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {rows.map(p => (
+                <TableRow key={p.id} hover data-testid={`vdi-pool-${p.id}`}>
+                  <TableCell>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                      <i className='ri-macbook-line' style={{ fontSize: 16, opacity: 0.8 }} />
+                      <Typography variant='body2' noWrap sx={{ fontWeight: 600 }}>{p.name}</Typography>
+                    </Box>
+                    {domain(p) && <Typography variant='caption' noWrap sx={{ display: 'block', pl: '20px', color: 'text.secondary' }}>{t('pools.domain', { name: domain(p)! })}</Typography>}
+                  </TableCell>
+                  <TableCell><Typography variant='body2' noWrap>{location(p)}</Typography></TableCell>
+                  <TableCell><Typography variant='body2' noWrap>{template(p)}</Typography></TableCell>
+                  <TableCell>
+                    <Typography variant='body2' noWrap>
+                      {t('pools.counts', { ready: p.counts.ready, assigned: p.counts.assigned, total: p.counts.total, max: p.maxSize })}
+                    </Typography>
+                    {p.protocols.includes('rdp') && p.counts.provisioning > 0 && (
+                      <Typography variant='body2' noWrap>{t('pools.prepared', { prepared: p.counts.prepared, total: p.counts.total })}</Typography>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <Typography variant='body2' noWrap={!p.lastError} sx={{ color: p.lastError ? 'error.main' : p.enabled ? 'text.primary' : 'text.secondary' }}>
+                      {p.deletingAt ? t('pools.deleting') : p.lastError ? vdiErrorText(t as any, p.lastError) : p.enabled ? t('pools.enabled') : t('pools.disabled')}
+                    </Typography>
+                  </TableCell>
+                  <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
+                    <Tooltip title={t('pools.edit')}>
+                      <span>
+                        <IconButton size='small' aria-label={t('pools.edit')} disabled={!!p.deletingAt} onClick={() => onEdit(p)}>
+                          <i className='ri-edit-line' />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                    <Tooltip title={t('pools.delete')}>
+                      <span>
+                        <IconButton size='small' aria-label={t('pools.delete')} disabled={!!p.deletingAt} onClick={() => setToDelete(p)}>
+                          <i className='ri-delete-bin-line' />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                  </TableCell>
+                </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
       {pager}
       {pools.filter(p => p.lastError && (PREP_ERRORS.includes(p.lastError) || p.lastError === 'rdp_name_pattern')).map(p => (
         <Alert key={p.id} severity='warning' sx={{ mt: 1.5 }} data-testid={`vdi-pool-held-${p.id}`}>

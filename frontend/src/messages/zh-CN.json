@@ -17296,7 +17296,8 @@
       "held": "{name}：{error}。该池不再创建或启动桌面。",
       "heldFix": "解决原因后，删除出错的桌面。",
       "heldNames": "{name}：{error}。无法再创建任何桌面。",
-      "heldPool": "此池的模板不会改变：它的新桌面同样会失败。当没有人再使用它的桌面时，请删除此池。"
+      "heldPool": "此池的模板不会改变：它的新桌面同样会失败。当没有人再使用它的桌面时，请删除此池。",
+      "domain": "域：{name}"
     },
     "dialog": {
       "createTitle": "新建 VDI 池",
@@ -17340,7 +17341,15 @@
       "rdpAccountHelp": "Windows 账户会自动创建。它仅属于该桌面，无法访问公司共享。",
       "rdpLicenceHelp": "在 VDI 中使用 Windows 需要 Microsoft 访问许可证。ProxCenter 不会检查。",
       "rdpPrepareHelp": "准备一个新的 Windows 桌面需要几分钟：请为早高峰保留足够的备用桌面，或提前创建所有桌面。",
-      "rdpNeedsWindows": "RDP 需要 Windows 模板。"
+      "rdpNeedsWindows": "RDP 需要 Windows 模板。",
+      "accountTitle": "用户的 Windows 账户",
+      "accountAutomatic": "自动",
+      "accountDomain": "域账户",
+      "accountDomainHelp": "每个人用自己的公司账户打开桌面。桌面会加入域。",
+      "domain": "域",
+      "domainNetworksHelp": "池的网络必须能连接到域控制器，并为桌面提供能解析该域的 DNS 服务器。",
+      "noDomain": "没有可选的域：由提供商在“门户”选项卡中添加，然后出借。",
+      "accountFixed": "此池已有桌面：其 Windows 账户无法再更改。如需其他账户，请新建一个池。"
     },
     "protocols": {
       "novnc": "noVNC",
@@ -17377,13 +17386,15 @@
       "prepSteps": {
         "boot": "等待启动",
         "configure": "正在配置 Windows",
+        "join": "正在加入域",
         "verify": "正在检查",
         "stop": "正在关机"
       },
       "recreateForRdp": "需重建以支持 RDP",
       "more": "更多操作",
       "acceptCertificate": "接受新证书",
-      "thenRebuild": "然后重建该桌面。"
+      "thenRebuild": "然后重建该桌面。",
+      "domainAccount": "域账户：{account}"
     },
     "entitlements": {
       "add": "添加",
@@ -17447,7 +17458,10 @@
           "desktop_certificate_accept": "已接受桌面证书",
           "desktop_address_refused": "桌面地址被拒绝",
           "desktop_prepare": "桌面已为 RDP 做好准备",
-          "template_build": "Windows 模板准备"
+          "template_build": "Windows 模板准备",
+          "desktop_account": "桌面的 Windows 账户已更改",
+          "desktop_domain_join": "桌面已加入域",
+          "desktop_domain_leave": "桌面已从域中移除"
         }
       }
     },
@@ -17543,7 +17557,19 @@
       "build_stopped": "副本以意外方式关闭",
       "build_locked_copy": "Proxmox 留下了一个被锁定的未完成副本",
       "build_stop_failed": "副本未关机",
-      "build_sysprep_timeout": "Windows 未在规定时间内确认已通用化"
+      "build_sysprep_timeout": "Windows 未在规定时间内确认已通用化",
+      "domain_not_found": "您已无法使用此域：请选择其他域",
+      "pool_has_desktops": "此池已有桌面：其 Windows 账户无法再更改",
+      "rdp_domain_not_found": "桌面找不到该域",
+      "rdp_domain_join_failed": "桌面未能加入域",
+      "rdp_ad_name_taken": "域中另一台计算机已使用此名称",
+      "rdp_ad_refused": "域拒绝创建计算机",
+      "rdp_ad_unreachable": "域没有响应",
+      "ad_unreachable": "虚拟机已删除，其计算机尚待从域中移除",
+      "ad_refused": "虚拟机已删除，但域拒绝移除其计算机",
+      "ad_not_ours": "计算机仍留在域中：它不再带有 ProxCenter 的标记",
+      "ad_domain_unknown": "计算机仍留在域中：该池已没有域",
+      "ad_gone_elsewhere": "计算机可能仍在域中：无法向其所属的控制器查询"
     },
     "portals": {
       "title": "门户",
@@ -17790,7 +17816,107 @@
       "build_locked_copy": "请在其节点上确认虚拟机 {vmid} 就是此副本，解锁（qm unlock {vmid}）并删除它；如果此准备任务仍在列表中，再将其删除。",
       "build_stop_failed": "Windows 已通用化，但副本未能按时关机：请在 Proxmox 中查看它的任务。",
       "vm_missing": "如果虚拟机恢复，桌面会随之恢复。否则请删除该桌面。",
-      "build_sysprep_timeout": "30 分钟内没有回应：可能是重新启动了、Sysprep 卡住或代理无响应。请删除此准备任务并重新开始；如果再次发生，请在一个副本中手动运行 Sysprep 查看原因。"
+      "build_sysprep_timeout": "30 分钟内没有回应：可能是重新启动了、Sysprep 卡住或代理无响应。请删除此准备任务并重新开始；如果再次发生，请在一个副本中手动运行 Sysprep 查看原因。",
+      "pool_has_desktops": "请恢复原来的选择，或新建一个池。",
+      "rdp_domain_not_found": "请检查池的网络分配给桌面的 DNS 服务器：它必须能解析该域。",
+      "rdp_domain_join_failed": "详情见审计日志。请检查桌面能否从其网络连接到域控制器。",
+      "rdp_ad_name_taken": "如果无人使用那台计算机，请将其从域中移除；否则请修改池的桌面名称。",
+      "rdp_ad_refused": "提供商可在域的设置中点击“测试”：服务账户被拒绝，或无权在 OU 中创建计算机。",
+      "rdp_ad_unreachable": "请检查是否有域控制器已开机。提供商可在域的设置中点击“测试”查看原因。",
+      "ad_unreachable": "没有域控制器响应。ProxCenter 会自动重试。如果某个控制器已永久停用，提供商需将其从域的设置中移除。",
+      "ad_refused": "ProxCenter 会自动重试。提供商需授予服务账户在 OU 中删除计算机的权限，或检查其密码。"
+    },
+    "domains": {
+      "title": "Active Directory 域",
+      "help": "Windows 桌面可以加入的域。租户只能使用您出借给它的域。",
+      "add": "新建域",
+      "empty": "暂无域",
+      "name": "名称",
+      "dnsName": "DNS 名称",
+      "controllers": "域控制器",
+      "tenants": "出借给",
+      "notLent": "无：仅限您自己的池",
+      "edit": "编辑",
+      "delete": "删除",
+      "createTitle": "新建域",
+      "editTitle": "编辑 {name}",
+      "deleteTitle": "删除 {name}",
+      "deleteConfirm": "ProxCenter 将不再保存此域及其服务账户。Active Directory 中不会删除任何内容。",
+      "deleteInUse": "有池正在使用此域，请先删除它们：{pools}",
+      "nameHelp": "租户只能看到此名称",
+      "dnsNameHelp": "示例：corp.example.com",
+      "controllersHelp": "主机名，每行一个，首选的放在最前。ProxCenter 通过端口 636（LDAPS）连接。",
+      "caPem": "CA 证书",
+      "caPemHelp": "为控制器证书签名的 CA，PEM 格式。留空则使用此服务器信任的机构。",
+      "computersOu": "计算机所在的 OU",
+      "computersOuHelp": "示例：OU=VDI,DC=corp,DC=example,DC=com",
+      "bindUser": "服务账户",
+      "bindUserHelp": "示例：svc-vdi@corp.example.com。它只需要对 OU 中计算机的权限。",
+      "bindPassword": "密码",
+      "passwordKept": "已保存。留空则保持不变。",
+      "passwordAgain": "请重新输入：已保存的密码只用于输入时对应的控制器、证书和账户。",
+      "netbiosName": "NetBIOS 名称",
+      "netbiosNameHelp": "由测试填写",
+      "tenantsLoading": "正在读取租户...",
+      "tenantsError": "无法读取租户列表。",
+      "test": "测试",
+      "testHelp": "在 OU 中创建一台试验计算机，然后将其删除。",
+      "testing": "正在测试，可能需要一分钟...",
+      "testPassed": "测试通过",
+      "testFailed": "测试失败",
+      "testedWith": "已用 {controller} 测试。",
+      "testedWithOne": "已用 {controller} 测试。未尝试其他控制器。",
+      "itsNames": "该域的实际名称为 {dnsName}，NetBIOS 名称为 {netbiosName}。",
+      "leftover": "试验计算机 {name} 可能仍在 OU 中：请在那里将其删除。",
+      "refusalKept": "账户被拒绝的桌面最多等待一小时后才会再次使用该账户。保存，或成功测试已保存的域，即可结束等待。",
+      "steps": {
+        "connect": "有控制器响应",
+        "certificate": "其证书受信任",
+        "sign_in": "服务账户可以登录",
+        "names": "名称与域一致",
+        "ou": "OU 存在",
+        "create": "已在 OU 中创建试验计算机",
+        "delete": "已删除试验计算机"
+      },
+      "failures": {
+        "ad_unreachable": "没有控制器响应。请检查其名称，以及此服务器能否通过端口 636 连接。",
+        "ad_lost": "控制器停止响应。请稍后再次测试。",
+        "ad_certificate": "控制器的证书被拒绝。请检查 CA 证书，以及控制器是否按其证书上的名称填写。",
+        "ad_bind_refused": "域拒绝了服务账户。请检查其名称和密码，以及账户是否被锁定。",
+        "ad_dns_name_differs": "DNS 名称与域的名称不同。请更正。",
+        "ad_netbios_name_differs": "NetBIOS 名称与域的名称不同。请更正。",
+        "ad_ou_not_found": "服务账户找不到此 OU。请检查其名称，以及账户是否有权读取。",
+        "names_refused": "服务账户无权读取域的名称。",
+        "ou_refused": "服务账户无权读取此 OU。",
+        "create_refused": "服务账户无权在此 OU 中创建计算机。请在 Active Directory 中授予此权限。",
+        "delete_refused": "服务账户未能删除试验计算机。请在 Active Directory 中授予此权限。",
+        "ad_refused": "域拒绝了操作。请检查服务账户对 OU 的权限。"
+      },
+      "invalid": {
+        "name": "1 到 64 个字符",
+        "dnsName": "不是 DNS 名称。示例：corp.example.com",
+        "controllers": "1 到 8 个主机名，不含 IP 地址和端口",
+        "caPem": "不是 PEM 证书。请只粘贴证书，切勿粘贴私钥。",
+        "computersOu": "不是 OU 的完整名称。示例：OU=VDI,DC=corp,DC=example,DC=com",
+        "bindUser": "不是账户名称",
+        "bindPassword": "1 到 256 个字符",
+        "netbiosName": "1 到 15 个字符，不含空格、点和特殊符号"
+      },
+      "errors": {
+        "invalid_input": "有字段需要更正",
+        "name_taken": "已有同名域",
+        "password_required": "需要重新输入服务账户的密码",
+        "ou_outside_domain": "此 OU 不在该域中：其名称必须以 DNS 名称结尾，写作 DC=corp,DC=example,DC=com",
+        "tenant_not_found": "所选的某个租户已不存在：请关闭窗口后重新打开",
+        "not_found": "此域在此期间已被删除",
+        "domain_in_use": "有池正在使用此域：{pools}。其 DNS 名称、OU 以及对其租户的出借无法更改。"
+      },
+      "events": {
+        "create": "已添加域",
+        "update": "已更改域",
+        "delete": "已删除域",
+        "test": "已测试域"
+      }
     }
   }
 }

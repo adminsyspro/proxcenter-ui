@@ -11,12 +11,13 @@ import { useTheme } from '@mui/material/styles'
 import { guestStatusColor } from '@/components/ui/glyphs'
 
 import CopyButton from './CopyButton'
+import DomainsCard from './DomainsCard'
 import ListState from './ListState'
 import TenantNetworksCard, { type TenantNetworksResult } from './TenantNetworksCard'
 import PortalDialog, { type PairResult, type PortalBody } from './PortalDialog'
 import { signalSx, storedSourcesNote } from './PortalFields'
 import PortalSettingsDialog, { type PortalSettingsBody } from './PortalSettingsDialog'
-import { formatDuration, realmLabels, type VdiBrokerState, type VdiList, type VdiPortalRow, type VdiRealmList, type VdiTenantNetworksRow } from './types'
+import { formatDuration, realmLabels, type VdiBrokerState, type VdiDomainRow, type VdiList, type VdiPortalRow, type VdiRealmList, type VdiTenantNetworksRow } from './types'
 import { usePaged } from './usePaged'
 
 /** A portal calls the broker every few seconds while someone is signed in; this long without a call it is no longer active. */
@@ -46,10 +47,13 @@ interface Props {
   tenantNetworks?: VdiList<VdiTenantNetworksRow>
   onTenantNetworks?: (tenantId: string, networks: string[]) => Promise<TenantNetworksResult>
   onRevoke: (portal: VdiPortalRow) => void
+  /** The Active Directories, lent to the tenants of `tenantNetworks`. */
+  domains?: VdiList<VdiDomainRow>
+  domainActions?: Pick<React.ComponentProps<typeof DomainsCard>, 'onSave' | 'onTest' | 'onDelete'>
 }
 
 /** Provider tenant only (roadmap#285): the broker the portals call and the portals paired with it. */
-export default function PortalsTab({ broker, portals, realms, onPair, onSettings, onToggle, onRevoke, tenantNetworks, onTenantNetworks }: Props) {
+export default function PortalsTab({ broker, portals, realms, onPair, onSettings, onToggle, onRevoke, tenantNetworks, onTenantNetworks, domains, domainActions }: Props) {
   const t = useTranslations('vdi')
   const theme = useTheme()
   const dot = theme.palette.background.paper
@@ -176,6 +180,14 @@ export default function PortalsTab({ broker, portals, realms, onPair, onSettings
       </Box>
 
       {tenantNetworks && onTenantNetworks && <TenantNetworksCard tenants={tenantNetworks} onSave={onTenantNetworks} />}
+      {domains && domainActions && (
+        <DomainsCard
+          domains={domains}
+          tenants={Array.isArray(tenantNetworks) ? tenantNetworks.map(x => ({ id: x.tenantId, label: x.name })) : []}
+          tenantsMissing={typeof tenantNetworks === 'string' ? tenantNetworks : null}
+          {...domainActions}
+        />
+      )}
 
       <PortalDialog
         open={pairOpen}

@@ -11,6 +11,7 @@ import { useSWRFetch } from '@/hooks/useSWRFetch'
 
 import { vdiSend } from './api'
 import DesktopsTable, { type DesktopAction } from './DesktopsTable'
+import type { DomainBody, DomainRefusal, DomainTestBody, DomainTestResult } from './DomainDialog'
 import EntitlementsList from './EntitlementsList'
 import ListState, { listOf } from './ListState'
 import PoolDialog, { type PoolBody } from './PoolDialog'
@@ -27,7 +28,7 @@ import TemplateBuildsList from './TemplateBuildsList'
 import type { TenantNetworksResult } from './TenantNetworksCard'
 import VdiOverview, { type VdiOverviewTarget } from './VdiOverview'
 import { ErrorText } from './PortalFields'
-import { SMALL_SELECT_SX, type VdiBrokerState, type VdiDesktopRow, type VdiEntitlementRow, type VdiOptions, type VdiOverviewData, type VdiPoolRow, type VdiPortalRow, type VdiRealmRow, type VdiSessionRow, type VdiTemplateBuildRow, type VdiTenantNetworksRow } from './types'
+import { SMALL_SELECT_SX, type VdiBrokerState, type VdiDesktopRow, type VdiDomainRow, type VdiEntitlementRow, type VdiOptions, type VdiOverviewData, type VdiPoolRow, type VdiPortalRow, type VdiRealmRow, type VdiSessionRow, type VdiTemplateBuildRow, type VdiTenantNetworksRow } from './types'
 
 type TabId = 'overview' | 'pools' | 'desktops' | 'entitlements' | 'sessions' | 'realms' | 'portals'
 /** Every vdi.manage admin manages the realms of its own tenant; the provider chooses the tenant. */
@@ -108,6 +109,7 @@ export default function VdiAdmin() {
   // A portal serves realms of any tenant.
   const allRealms = useSWRFetch<{ data: VdiRealmRow[] }>(portalsOn ? '/api/v1/vdi/realms?allTenants=1' : null, { refreshInterval: 15_000 })
   const tenantNetworks = useSWRFetch<{ data: VdiTenantNetworksRow[] }>(portalsOn ? '/api/v1/vdi/tenant-networks' : null, { refreshInterval: 30_000 })
+  const domains = useSWRFetch<{ data: VdiDomainRow[] }>(portalsOn ? '/api/v1/vdi/domains' : null)
   const ownTenant = currentTenant ? [{ id: currentTenant.id, name: currentTenant.name }] : []
   const tenantChoices = isProvider && availableTenants.length > 0 ? availableTenants.map(x => ({ id: x.id, name: x.name })) : ownTenant
 
@@ -129,7 +131,9 @@ export default function VdiAdmin() {
       : await vdiSend('/api/v1/vdi/pools', 'POST', body)
     if (r.ok === false) {
       // The dialog keeps what was typed; opening it again starts from what is stored now.
-      if (r.code === 'pool_changed') await pools.mutate()
+      if (r.code === 'pool_changed' || r.code === 'pool_has_desktops') await pools.mutate()
+      // A loan ended since the choices were read.
+      if (r.code === 'domain_not_found') await options.mutate()
       return r.code
     }
     setWarnings(r.data?.warnings ?? [])
@@ -158,6 +162,28 @@ export default function VdiAdmin() {
     if (r.ok === false) return { ok: false, code: r.code }
     await tenantNetworks.mutate()
     return { ok: true, outsidePools: r.data?.outsidePools ?? [] }
+  }
+
+  // The choices of the pool form follow.
+  const refreshDomains = () => Promise.all([domains.mutate(), options.mutate()])
+
+  const domainActions = {
+    onSave: async (domain: VdiDomainRow | null, body: DomainBody): Promise<DomainRefusal | null> => {
+      const r = await (domain ? vdiSend(`/api/v1/vdi/domains/${domain.id}`, 'PATCH', body) : vdiSend('/api/v1/vdi/domains', 'POST', body))
+      if (r.ok === false) return r
+      await refreshDomains()
+      return null
+    },
+    onTest: async (body: DomainTestBody): Promise<DomainTestResult> => {
+      const r = await vdiSend('/api/v1/vdi/domains/test', 'POST', body)
+      return r.ok === false ? r : { ok: true, report: r.data }
+    },
+    onDelete: async (domain: VdiDomainRow): Promise<DomainRefusal | null> => {
+      const r = await vdiSend(`/api/v1/vdi/domains/${domain.id}`, 'DELETE')
+      if (r.ok === false) return r
+      await refreshDomains()
+      return null
+    },
   }
 
   const desktopAction = async (d: VdiDesktopRow, action: DesktopAction, vdiUserId?: string) => {
@@ -295,6 +321,8 @@ export default function VdiAdmin() {
               onRevoke={revokePortal}
               tenantNetworks={listOf(tenantNetworks)}
               onTenantNetworks={saveTenantNetworks}
+              domains={listOf(domains)}
+              domainActions={domainActions}
             />
           )}
           {tab === 'realms' && (

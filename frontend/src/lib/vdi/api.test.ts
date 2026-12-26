@@ -6,10 +6,10 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/db/prisma', () => ({ prisma: {} }))
 
-import { desktopView, poolCreateSchema, poolPatchSchema } from './api'
+import { desktopView, poolCreateSchema, poolPatchSchema, rdpRuleChanges } from './api'
 
 const GIB = 1024 ** 3
-const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, error: null, createdAt: new Date(0), prepStep: null, rdpCertFingerprint: null }
+const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, error: null, createdAt: new Date(0), prepStep: null, rdpCertFingerprint: null, windowsAccount: null }
 
 describe('desktopView', () => {
   it('reports the power and the figures of the guest', () => {
@@ -34,6 +34,12 @@ describe('desktopView', () => {
   it('keeps the Windows account, the SID and the certificate to itself', () => {
     const secrets = { windowsAccount: 'secret-1', windowsPasswordEnc: 'secret-2', machineSid: 'secret-3', rdpCertFingerprint: 'secret-4' }
     expect(JSON.stringify(desktopView({ ...row, ...secrets }, null))).not.toMatch(/secret-|windowsAccount|windowsPassword|machineSid|ertFingerprint/)
+  })
+
+  it('says the domain account of the user, in a pool with a domain only', () => {
+    const d = { ...row, windowsAccount: 'CORP\\alice' }
+    expect(desktopView(d, null).domainAccount).toBeNull()
+    expect(desktopView(d, null, undefined, true).domainAccount).toBe('CORP\\alice')
   })
 
   it('carries the kind of the realm of the user', () => {
@@ -74,5 +80,17 @@ describe('pool schemas', () => {
     expect(poolPatchSchema.safeParse({ desktopNetworks: networks(17) }).success).toBe(false)
     const untouched = poolPatchSchema.safeParse({ name: 'x' })
     expect(untouched.success && untouched.data).toEqual({ name: 'x' })
+  })
+})
+
+describe('rdpRuleChanges', () => {
+  const stored = { protocols: ['rdp'], desktopNetworks: ['10.1.0.0/24'], namePattern: 'vdi-{n}', maxSize: 3, domainId: 'dom1' }
+  const none = { networks: false, template: false, names: false }
+
+  it('looks at every rule again for another domain, and at none for the same', () => {
+    expect(rdpRuleChanges(stored, { domainId: 'dom2' })).toEqual({ networks: true, template: true, names: true })
+    expect(rdpRuleChanges(stored, { domainId: null })).toEqual({ networks: true, template: true, names: true })
+    expect(rdpRuleChanges(stored, { domainId: 'dom1' })).toEqual(none)
+    expect(rdpRuleChanges(stored, {})).toEqual(none)
   })
 })

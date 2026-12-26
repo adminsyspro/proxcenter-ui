@@ -25,6 +25,9 @@ const LABELS: Record<string, string> = {
   "vdi.desktop.delete": "Desktop deleted",
   "vdi.desktop.address_refused": "Desktop address refused",
   "vdi.desktop.certificate_accept": "Desktop certificate accepted",
+  "vdi.desktop.domain_join": "Desktop joined to the domain",
+  "vdi.desktop.domain_leave": "Desktop removed from the domain",
+  "vdi.desktop.account": "Windows account of the desktop changed",
 }
 
 export type SessionTimelineEvent = { at: string; action: string; label: string }

@@ -43,6 +43,9 @@ const sizes = {
 /** Networks the desktops of a pool live in, as typed: checkDesktopNetworks reads them. */
 const desktopNetworks = z.array(z.string().trim().max(64)).max(16)
 
+/** The Active Directory the desktops join; null: an automatic Windows account on each. Whether the pool may take it is for poolDomain.ts. */
+const domainId = z.string().min(1).max(64).nullable()
+
 export const poolCreateSchema = z.object({
   name: z.string().trim().min(1).max(64),
   connectionId: z.string().min(1),
@@ -54,12 +57,14 @@ export const poolCreateSchema = z.object({
   maxConcurrentPerNode: sizes.maxConcurrentPerNode.default(2),
   protocols,
   desktopNetworks: desktopNetworks.default([]),
+  domainId: domainId.default(null),
   enabled: z.boolean().default(true),
 }).strict().refine(v => v.minSize <= v.maxSize, { message: "minSize must not exceed maxSize", path: ["minSize"] })
 
 /**
  * Connection, vDC and template are fixed once the pool exists. Desktops land
- * on the template's node in lot 1 (no target node: nothing to authorise).
+ * on the template's node in lot 1 (no target node: nothing to authorise). The
+ * domain is fixed too as soon as the pool has a desktop.
  */
 export const poolPatchSchema = z.object({
   name: z.string().trim().min(1).max(64),
@@ -67,6 +72,7 @@ export const poolPatchSchema = z.object({
   ...sizes,
   protocols,
   desktopNetworks,
+  domainId,
   enabled: z.boolean(),
 }).partial().strict()
 
@@ -189,13 +195,15 @@ export async function checkDesktopNetworks(
 export type RdpRuleChanges = { networks: boolean; template: boolean; names: boolean }
 
 export function rdpRuleChanges(
-  stored: Pick<VdiPool, "protocols" | "desktopNetworks" | "namePattern" | "maxSize">,
-  patch: Partial<Pick<VdiPool, "protocols" | "desktopNetworks" | "namePattern" | "maxSize">>,
+  stored: Pick<VdiPool, "protocols" | "desktopNetworks" | "namePattern" | "maxSize" | "domainId">,
+  patch: Partial<Pick<VdiPool, "protocols" | "desktopNetworks" | "namePattern" | "maxSize" | "domainId">>,
 ): RdpRuleChanges {
   // By value: the pool form sends the fields it did not touch too.
   const differs = (a: string[] | undefined, b: string[]) => a !== undefined && [...new Set(a)].sort().join() !== [...new Set(b)].sort().join()
   // A raised size clones more desktops into the networks: as much as a change of protocols.
+  // Another domain is for desktops still to be made: all of them.
   const whole = differs(patch.protocols, stored.protocols) || (patch.maxSize !== undefined && patch.maxSize > stored.maxSize)
+    || (patch.domainId !== undefined && patch.domainId !== stored.domainId)
   return {
     networks: whole || differs(patch.desktopNetworks?.map(n => normalizeNetwork(n) ?? n), stored.desktopNetworks),
     template: whole,
@@ -250,10 +258,11 @@ export async function poolWarnings(user: VdiUser, networks: string[]): Promise<s
 type DesktopRow = {
   id: string; poolId: string; vmid: number; node: string; name: string; state: string
   assignedVdiUserId: string | null; lastSessionEndAt: Date | null; error: string | null; createdAt: Date
-  prepStep: string | null; rdpCertFingerprint: string | null
+  prepStep: string | null; rdpCertFingerprint: string | null; windowsAccount: string | null
 }
 
-export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> | null, vdiUsers?: Map<string, { email: string; displayName: string | null; realmName?: string; realmKind?: "ldap" | "oidc" }>) {
+/** `joined`: the desktops of the pool are in a domain, whose accounts are shown; an automatic one never is. */
+export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> | null, vdiUsers?: Map<string, { email: string; displayName: string | null; realmName?: string; realmKind?: "ldap" | "oidc" }>, joined = false) {
   const vdiUser = d.assignedVdiUserId ? vdiUsers?.get(d.assignedVdiUserId) : undefined
   const guest = guests?.get(d.vmid)
   return {
@@ -271,9 +280,11 @@ export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> 
     maxmem: guest?.maxmem ?? null,
     assignedVdiUserId: d.assignedVdiUserId,
     assignedVdiUser: vdiUser ? { email: vdiUser.email, name: vdiUser.displayName, realmName: vdiUser.realmName ?? null, realmKind: vdiUser.realmKind ?? null } : null,
+    /** Account of the domain let into the desktop for its user. */
+    domainAccount: joined ? d.windowsAccount : null,
     lastSessionEndAt: d.lastSessionEndAt,
     error: d.error,
-    /** Where its preparation for RDP is: boot, configure, verify, stop; null outside of it. */
+    /** Where its preparation for RDP is: boot, configure, join, verify, stop; null outside of it. */
     prepStep: d.prepStep,
     /** Prepared before its first user: only such a desktop can be opened over RDP. */
     rdpReady: d.rdpCertFingerprint !== null && d.prepStep === null,

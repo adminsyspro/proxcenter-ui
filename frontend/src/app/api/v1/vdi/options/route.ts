@@ -4,13 +4,15 @@
 // groups its users brought through the portal, by realm. A vDC tenant
 // only sees the templates of its vDC pools, and no provider connection name.
 // Each vDC comes with its subnets, each template with its system, and a tenant
-// with the networks the provider allows its RDP desktops.
+// with the networks the provider allows its RDP desktops. The domains a pool may
+// join are those lent to the tenant, by id and name.
 import { NextResponse } from "next/server"
 
 import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { requireVdiManage, type VdiUser } from "@/lib/vdi/guard"
 import { tenantNetworks, vdcNetworks } from "@/lib/vdi/networks"
+import { domainChoices } from "@/lib/vdi/poolDomain"
 import { readGuests } from "@/lib/vdi/reconcilerRuntime"
 import { readTemplateDisplay, TEMPLATE_DISPLAY_TIMEOUT_MS, type TemplateDisplay } from "@/lib/vdi/templateDisplay"
 import { templateOs, type DesktopOs } from "@/lib/vdi/templateOs"
@@ -97,6 +99,7 @@ export async function GET() {
       realms,
       groupsByRealm,
       allowedNetworks: user.tenantId === DEFAULT_TENANT_ID ? [] : await tenantNetworks(user.tenantId),
+      domains: await domainChoices(user.tenantId),
     },
   })
 }

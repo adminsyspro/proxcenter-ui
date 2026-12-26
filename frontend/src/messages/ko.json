@@ -17296,7 +17296,8 @@
       "held": "{name}: {error}. 풀이 더 이상 데스크톱을 만들거나 시작하지 않습니다.",
       "heldFix": "원인을 해결한 뒤 오류 상태의 데스크톱을 삭제하세요.",
       "heldNames": "{name}: {error}. 더 이상 데스크톱을 만들 수 없습니다.",
-      "heldPool": "이 풀의 템플릿은 그대로이므로 새 데스크톱도 실패합니다. 아무도 이 풀의 데스크톱을 사용하지 않게 되면 풀을 삭제하세요."
+      "heldPool": "이 풀의 템플릿은 그대로이므로 새 데스크톱도 실패합니다. 아무도 이 풀의 데스크톱을 사용하지 않게 되면 풀을 삭제하세요.",
+      "domain": "도메인: {name}"
     },
     "dialog": {
       "createTitle": "새 VDI 풀",
@@ -17340,7 +17341,15 @@
       "rdpAccountHelp": "Windows 계정은 자동으로 만들어집니다. 해당 데스크톱 전용이며 회사 공유 폴더에는 접근할 수 없습니다.",
       "rdpLicenceHelp": "VDI에서 Windows를 사용하려면 Microsoft 액세스 라이선스가 필요합니다. ProxCenter는 이를 확인하지 않습니다.",
       "rdpPrepareHelp": "새 Windows 데스크톱을 준비하는 데 몇 분이 걸립니다. 아침에 사용자가 몰리는 시간에 맞춰 예비를 충분히 두거나 모든 데스크톱을 미리 생성하세요.",
-      "rdpNeedsWindows": "RDP에는 Windows 템플릿이 필요합니다."
+      "rdpNeedsWindows": "RDP에는 Windows 템플릿이 필요합니다.",
+      "accountTitle": "사용자의 Windows 계정",
+      "accountAutomatic": "자동",
+      "accountDomain": "도메인 계정",
+      "accountDomainHelp": "각자 회사 계정으로 데스크톱을 엽니다. 데스크톱은 도메인에 가입합니다.",
+      "domain": "도메인",
+      "domainNetworksHelp": "풀의 네트워크에서 도메인 컨트롤러에 연결할 수 있어야 하고, 도메인을 아는 DNS 서버를 데스크톱에 주어야 합니다.",
+      "noDomain": "선택할 도메인이 없습니다. 공급자가 포털 탭에서 도메인을 추가한 뒤 빌려줍니다.",
+      "accountFixed": "이 풀에 데스크톱이 있어 Windows 계정을 더 이상 바꿀 수 없습니다. 다른 계정을 쓰려면 새 풀을 만드세요."
     },
     "protocols": {
       "novnc": "noVNC",
@@ -17377,13 +17386,15 @@
       "prepSteps": {
         "boot": "시작 대기",
         "configure": "Windows 설정 중",
+        "join": "도메인 가입 중",
         "verify": "확인 중",
         "stop": "종료 중"
       },
       "recreateForRdp": "RDP를 쓰려면 다시 만들기",
       "more": "기타 작업",
       "acceptCertificate": "새 인증서 수락",
-      "thenRebuild": "그런 다음 데스크톱을 다시 빌드하세요."
+      "thenRebuild": "그런 다음 데스크톱을 다시 빌드하세요.",
+      "domainAccount": "도메인 계정: {account}"
     },
     "entitlements": {
       "add": "추가",
@@ -17447,7 +17458,10 @@
           "desktop_certificate_accept": "데스크톱 인증서 수락됨",
           "desktop_address_refused": "데스크톱 주소 거부됨",
           "desktop_prepare": "RDP용 데스크톱 준비됨",
-          "template_build": "Windows 템플릿 준비"
+          "template_build": "Windows 템플릿 준비",
+          "desktop_account": "데스크톱의 Windows 계정 변경됨",
+          "desktop_domain_join": "데스크톱이 도메인에 가입함",
+          "desktop_domain_leave": "데스크톱이 도메인에서 제거됨"
         }
       }
     },
@@ -17543,7 +17557,19 @@
       "build_stopped": "복제본이 예상하지 않은 방식으로 꺼졌습니다",
       "build_locked_copy": "Proxmox가 미완성 복제본을 잠긴 상태로 남겼습니다",
       "build_stop_failed": "복제본이 종료되지 않았습니다",
-      "build_sysprep_timeout": "Windows가 제때 일반화를 확인해 주지 않았습니다"
+      "build_sysprep_timeout": "Windows가 제때 일반화를 확인해 주지 않았습니다",
+      "domain_not_found": "이 도메인은 더 이상 사용할 수 없습니다. 다른 도메인을 선택하세요",
+      "pool_has_desktops": "이 풀에 데스크톱이 있어 Windows 계정을 더 이상 바꿀 수 없습니다",
+      "rdp_domain_not_found": "데스크톱이 도메인을 찾지 못합니다",
+      "rdp_domain_join_failed": "데스크톱이 도메인에 가입하지 못했습니다",
+      "rdp_ad_name_taken": "도메인의 다른 컴퓨터가 이미 이 이름을 쓰고 있습니다",
+      "rdp_ad_refused": "도메인이 컴퓨터 생성을 거부했습니다",
+      "rdp_ad_unreachable": "도메인이 응답하지 않습니다",
+      "ad_unreachable": "VM은 삭제되었고, 해당 컴퓨터를 도메인에서 제거하는 일이 남았습니다",
+      "ad_refused": "VM은 삭제되었지만 도메인이 해당 컴퓨터의 제거를 거부합니다",
+      "ad_not_ours": "컴퓨터를 도메인에 그대로 두었습니다. ProxCenter의 표시가 더 이상 없습니다",
+      "ad_domain_unknown": "컴퓨터를 도메인에 그대로 두었습니다. 풀에 더 이상 도메인이 없습니다",
+      "ad_gone_elsewhere": "컴퓨터가 아직 도메인에 있을 수 있습니다. 해당 컨트롤러에 확인하지 못했습니다"
     },
     "portals": {
       "title": "포털",
@@ -17790,7 +17816,107 @@
       "build_locked_copy": "해당 노드에서 VM {vmid}이(가) 이 복제본인지 확인하고, 잠금을 해제(qm unlock {vmid})한 뒤 삭제하세요. 그다음 이 준비 항목이 목록에 남아 있으면 삭제하세요.",
       "build_stop_failed": "Windows는 일반화되었지만 복제본이 제때 종료되지 않았습니다. Proxmox에서 해당 작업을 확인하세요.",
       "vm_missing": "VM이 돌아오면 데스크톱도 함께 돌아옵니다. 그렇지 않으면 데스크톱을 삭제하세요.",
-      "build_sysprep_timeout": "30분 안에 응답이 없었습니다. 다시 시작되었거나, Sysprep이 멈췄거나, 에이전트가 응답하지 않는 경우입니다. 이 준비 항목을 삭제하고 새로 시작하세요. 다시 발생하면 복제본에서 Sysprep을 직접 실행해 원인을 확인하세요."
+      "build_sysprep_timeout": "30분 안에 응답이 없었습니다. 다시 시작되었거나, Sysprep이 멈췄거나, 에이전트가 응답하지 않는 경우입니다. 이 준비 항목을 삭제하고 새로 시작하세요. 다시 발생하면 복제본에서 Sysprep을 직접 실행해 원인을 확인하세요.",
+      "pool_has_desktops": "원래대로 되돌리거나 다른 풀을 만드세요.",
+      "rdp_domain_not_found": "풀의 네트워크가 데스크톱에 주는 DNS 서버를 확인하세요. 그 서버가 도메인을 알아야 합니다.",
+      "rdp_domain_join_failed": "자세한 내용은 감사 로그에 있습니다. 데스크톱이 자기 네트워크에서 도메인 컨트롤러에 연결되는지 확인하세요.",
+      "rdp_ad_name_taken": "아무도 쓰지 않는 컴퓨터라면 도메인에서 제거하고, 아니면 풀의 데스크톱 이름을 바꾸세요.",
+      "rdp_ad_refused": "공급자가 도메인 설정에서 \"테스트\"를 실행해 확인할 수 있습니다. 서비스 계정이 거부되었거나 OU에 컴퓨터를 만들 권한이 없습니다.",
+      "rdp_ad_unreachable": "도메인 컨트롤러가 켜져 있는지 확인하세요. 공급자가 도메인 설정에서 \"테스트\"를 실행하면 원인을 알 수 있습니다.",
+      "ad_unreachable": "응답하는 도메인 컨트롤러가 없습니다. ProxCenter가 자동으로 다시 시도합니다. 완전히 폐기한 컨트롤러가 있으면 공급자가 도메인 설정에서 제거해야 합니다.",
+      "ad_refused": "ProxCenter가 자동으로 다시 시도합니다. 공급자가 서비스 계정에 OU의 컴퓨터를 삭제할 권한을 주거나 암호를 확인해야 합니다."
+    },
+    "domains": {
+      "title": "Active Directory 도메인",
+      "help": "Windows 데스크톱이 가입할 수 있는 도메인입니다. 테넌트는 빌려준 도메인만 사용합니다.",
+      "add": "새 도메인",
+      "empty": "도메인 없음",
+      "name": "이름",
+      "dnsName": "DNS 이름",
+      "controllers": "도메인 컨트롤러",
+      "tenants": "빌려준 대상",
+      "notLent": "없음: 자체 풀에서만 사용",
+      "edit": "편집",
+      "delete": "삭제",
+      "createTitle": "새 도메인",
+      "editTitle": "{name} 편집",
+      "deleteTitle": "{name} 삭제",
+      "deleteConfirm": "ProxCenter가 이 도메인과 서비스 계정을 잊습니다. Active Directory에서는 아무것도 삭제되지 않습니다.",
+      "deleteInUse": "이 도메인을 사용하는 풀이 있습니다. 먼저 삭제하세요: {pools}",
+      "nameHelp": "테넌트에게는 이 이름만 보입니다",
+      "dnsNameHelp": "예: corp.example.com",
+      "controllersHelp": "호스트 이름, 한 줄에 하나, 우선할 것을 맨 위에. ProxCenter는 포트 636(LDAPS)으로 연결합니다.",
+      "caPem": "CA 인증서",
+      "caPemHelp": "컨트롤러의 인증서에 서명한 CA의 PEM. 비우면 이 서버가 신뢰하는 기관을 사용합니다.",
+      "computersOu": "컴퓨터의 OU",
+      "computersOuHelp": "예: OU=VDI,DC=corp,DC=example,DC=com",
+      "bindUser": "서비스 계정",
+      "bindUserHelp": "예: svc-vdi@corp.example.com. OU의 컴퓨터에 대한 권한만 있으면 됩니다.",
+      "bindPassword": "암호",
+      "passwordKept": "이미 저장되어 있습니다. 그대로 두려면 비워 두세요.",
+      "passwordAgain": "다시 입력하세요. 저장된 암호는 입력할 때의 컨트롤러, 인증서, 계정에만 사용합니다.",
+      "netbiosName": "NetBIOS 이름",
+      "netbiosNameHelp": "테스트가 채웁니다",
+      "tenantsLoading": "테넌트를 읽는 중...",
+      "tenantsError": "테넌트 목록을 읽지 못했습니다.",
+      "test": "테스트",
+      "testHelp": "OU에 시험용 컴퓨터를 만든 뒤 삭제합니다.",
+      "testing": "테스트 중입니다. 1분 정도 걸릴 수 있습니다...",
+      "testPassed": "테스트에 성공했습니다",
+      "testFailed": "테스트에 실패했습니다",
+      "testedWith": "{controller}(으)로 테스트했습니다.",
+      "testedWithOne": "{controller}(으)로 테스트했습니다. 다른 컨트롤러는 시도하지 않았습니다.",
+      "itsNames": "도메인의 실제 이름은 {dnsName}, NetBIOS 이름은 {netbiosName}입니다.",
+      "leftover": "시험용 컴퓨터 {name}이(가) 아직 OU에 있을 수 있습니다. 직접 삭제하세요.",
+      "refusalKept": "계정이 거부된 데스크톱은 최대 1시간 동안 그 계정을 다시 쓰지 않습니다. 저장하거나 저장된 도메인의 테스트에 성공하면 바로 다시 씁니다.",
+      "steps": {
+        "connect": "컨트롤러가 응답합니다",
+        "certificate": "인증서를 신뢰할 수 있습니다",
+        "sign_in": "서비스 계정으로 로그인됩니다",
+        "names": "이름이 도메인과 같습니다",
+        "ou": "OU가 있습니다",
+        "create": "OU에 시험용 컴퓨터를 만들었습니다",
+        "delete": "시험용 컴퓨터를 삭제했습니다"
+      },
+      "failures": {
+        "ad_unreachable": "응답하는 컨트롤러가 없습니다. 이름을 확인하고, 이 서버에서 포트 636으로 연결되는지 확인하세요.",
+        "ad_lost": "컨트롤러가 더 이상 응답하지 않습니다. 잠시 후 다시 테스트하세요.",
+        "ad_certificate": "컨트롤러의 인증서가 거부되었습니다. CA 인증서를 확인하고, 컨트롤러를 인증서에 적힌 이름으로 입력했는지 확인하세요.",
+        "ad_bind_refused": "도메인이 서비스 계정을 거부합니다. 이름과 암호를 확인하고, 계정이 잠기지 않았는지 확인하세요.",
+        "ad_dns_name_differs": "DNS 이름이 도메인의 이름과 다릅니다. 고치세요.",
+        "ad_netbios_name_differs": "NetBIOS 이름이 도메인의 이름과 다릅니다. 고치세요.",
+        "ad_ou_not_found": "서비스 계정이 이 OU를 찾지 못합니다. 이름을 확인하고, 계정이 읽을 수 있는지 확인하세요.",
+        "names_refused": "서비스 계정에 도메인의 이름을 읽을 권한이 없습니다.",
+        "ou_refused": "서비스 계정에 이 OU를 읽을 권한이 없습니다.",
+        "create_refused": "서비스 계정에 이 OU에 컴퓨터를 만들 권한이 없습니다. Active Directory에서 권한을 주세요.",
+        "delete_refused": "서비스 계정이 시험용 컴퓨터를 삭제하지 못했습니다. Active Directory에서 권한을 주세요.",
+        "ad_refused": "도메인이 거부했습니다. OU에 대한 서비스 계정의 권한을 확인하세요."
+      },
+      "invalid": {
+        "name": "1~64자",
+        "dnsName": "DNS 이름이 아닙니다. 예: corp.example.com",
+        "controllers": "호스트 이름 1~8개, IP 주소와 포트 없이",
+        "caPem": "PEM 인증서가 아닙니다. 개인 키 없이 인증서만 붙여 넣으세요.",
+        "computersOu": "OU의 전체 이름이 아닙니다. 예: OU=VDI,DC=corp,DC=example,DC=com",
+        "bindUser": "계정 이름이 아닙니다",
+        "bindPassword": "1~256자",
+        "netbiosName": "1~15자, 공백, 점, 특수 기호 없이"
+      },
+      "errors": {
+        "invalid_input": "고쳐야 할 항목이 있습니다",
+        "name_taken": "같은 이름의 도메인이 있습니다",
+        "password_required": "서비스 계정의 암호를 다시 입력해야 합니다",
+        "ou_outside_domain": "이 OU는 도메인 안에 있지 않습니다. 이름이 DC=corp,DC=example,DC=com 형식의 DNS 이름으로 끝나야 합니다",
+        "tenant_not_found": "선택한 테넌트가 더 이상 없습니다. 창을 닫았다가 다시 여세요",
+        "not_found": "그사이에 이 도메인이 삭제되었습니다",
+        "domain_in_use": "이 도메인을 사용하는 풀이 있습니다: {pools}. DNS 이름, OU, 해당 테넌트에 빌려준 것은 바꿀 수 없습니다."
+      },
+      "events": {
+        "create": "도메인 추가됨",
+        "update": "도메인 변경됨",
+        "delete": "도메인 삭제됨",
+        "test": "도메인 테스트됨"
+      }
     }
   }
 }

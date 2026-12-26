@@ -4,8 +4,8 @@ import { useEffect, useId, useMemo, useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, InputAdornment, MenuItem, Stack, Switch,
-  TextField, Tooltip, Typography,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, InputAdornment, MenuItem, Radio,
+  RadioGroup, Stack, Switch, TextField, Tooltip, Typography,
 } from '@mui/material'
 
 import SpiceReadiness from './SpiceReadiness'
@@ -26,6 +26,8 @@ export interface PoolBody {
   protocols: string[]
   /** CIDR. Left out when an edit does not change them: the pool keeps its own, unchecked. */
   desktopNetworks?: string[]
+  /** The Active Directory the desktops join, null for none. Left out when an edit does not change it. */
+  domainId?: string | null
   enabled: boolean
 }
 
@@ -47,7 +49,8 @@ const MAX_NETWORKS = 16
 /**
  * Create or edit a VDI pool (roadmap#285). One setting per line. A vDC tenant
  * picks one of its vDCs, the others a cluster; connection, vDC and template
- * are fixed once the pool exists.
+ * are fixed once the pool exists, the Windows account of the users once it has
+ * a desktop.
  */
 export default function PoolDialog({ open, pool, options, onClose, onSubmit }: Props) {
   const t = useTranslations('vdi')
@@ -66,10 +69,14 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const [cap, setCap] = useState(2)
   const [protocols, setProtocols] = useState<string[]>(['novnc', 'spice'])
   const [networksText, setNetworksText] = useState('')
+  const [domainId, setDomainId] = useState<string | null>(null)
   const [enabled, setEnabled] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const rdpReasonId = useId()
+  const accountId = useId()
+  const accountFixedId = useId()
+  const domainHelpId = useId()
 
   const locations = useMemo(
     () => (vdcMode ? (options?.vdcs ?? []).map(v => ({ id: v.id, name: v.name })) : (options?.connections ?? [])),
@@ -88,6 +95,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
     setSaving(false)
     setSwitchTouched(false)
     setNetworksText(pool?.desktopNetworks.join('\n') ?? '')
+    setDomainId(pool?.domainId ?? null)
     if (pool) {
       setName(pool.name)
       setLocation(pool.vdcId ?? pool.connectionId)
@@ -144,6 +152,12 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   else if (vdc?.networks.length === 0) networksHelp = t('dialog.desktopNetworksNoSubnet')
   // The server checks the networks it is sent: a pool whose networks it would refuse today can still be renamed or paused.
   const networksChanged = desktopNetworks.join() !== (pool?.desktopNetworks.join() ?? '')
+  // Whatever the state of the desktop, as the server does: the total counts those being deleted too.
+  const accountFixed = !!pool && pool.counts.total > 0
+  const storedDomain = pool?.domainId ?? null
+  const chosenDomain = accountFixed ? storedDomain : rdp ? domainId : null
+  // The pool may have one that is no longer lent to its tenant.
+  const domains = [...(options?.domains ?? []), ...(storedDomain && !options?.domains?.some(d => d.id === storedDomain) ? [{ id: storedDomain, name: storedDomain }] : [])]
   const valid = name.trim() !== '' && protocols.length > 0 && namePattern.includes('{n}') && !tooManyNetworks && (!rdp || desktopNetworks.length > 0)
     && (editing || (location !== '' && template !== '' && (!rdp || windows)))
 
@@ -152,6 +166,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
     const minSize = provisionAll ? maxSize : switchTouched || !pool ? 0 : Math.min(pool.minSize, maxSize)
     const body: PoolBody = { name: name.trim(), namePattern, minSize, maxSize, spareCount, maxConcurrentPerNode: cap, protocols, enabled }
     if (networksChanged) body.desktopNetworks = desktopNetworks
+    if (chosenDomain !== storedDomain) body.domainId = chosenDomain
     if (!editing && chosen) {
       Object.assign(body, {
         connectionId: chosen.connectionId,
@@ -243,7 +258,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
           </TextField>
 
           <Box>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
               <Typography variant='body2' sx={{ minWidth: 120, color: 'text.secondary' }}>{t('dialog.protocols')}</Typography>
               {PROTOCOLS.map(p => (
                 <FormControlLabel
@@ -261,12 +276,40 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
             {!windows && template !== '' && <Typography id={rdpReasonId} variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpNeedsWindows')}</Typography>}
             {rdp && (
               <>
-                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpAccountHelp')}</Typography>
                 <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpLicenceHelp')}</Typography>
                 <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpPrepareHelp')}</Typography>
               </>
             )}
           </Box>
+
+          {rdp && (
+            <Box>
+              <Typography id={accountId} variant='body2' sx={{ color: 'text.secondary' }}>{t('dialog.accountTitle')}</Typography>
+              {accountFixed && <Typography id={accountFixedId} variant='body2' sx={{ mt: 1 }}>{t('dialog.accountFixed')}</Typography>}
+              <RadioGroup
+                aria-labelledby={accountId} aria-describedby={accountFixed ? accountFixedId : undefined}
+                value={domainId ? 'domain' : 'automatic'} onChange={(_e, v) => setDomainId(v === 'domain' ? domains[0].id : null)}
+              >
+                <FormControlLabel value='automatic' disabled={accountFixed} control={<Radio size='small' />} label={t('dialog.accountAutomatic')} />
+                <Typography variant='caption' sx={{ color: 'text.secondary', pl: '17px' }}>{t('dialog.rdpAccountHelp')}</Typography>
+                <FormControlLabel
+                  value='domain' disabled={accountFixed || domains.length === 0}
+                  control={<Radio size='small' slotProps={{ input: { 'aria-describedby': domainHelpId } }} />} label={t('dialog.accountDomain')}
+                />
+                <Typography id={domainHelpId} variant='caption' sx={{ color: 'text.secondary', pl: '17px' }}>
+                  {t(options && domains.length === 0 ? 'dialog.noDomain' : 'dialog.accountDomainHelp')}
+                </Typography>
+              </RadioGroup>
+              {domainId && (
+                <TextField
+                  select size='small' fullWidth disabled={accountFixed} sx={{ ...SMALL_SELECT_SX, mt: 3 }} label={t('dialog.domain')}
+                  value={domainId} onChange={e => setDomainId(e.target.value)} helperText={t('dialog.domainNetworksHelp')}
+                >
+                  {domains.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
+                </TextField>
+              )}
+            </Box>
+          )}
 
           <TextField
             size='small' label={t('dialog.desktopNetworks')} value={networksText} onChange={e => setNetworksText(e.target.value)}

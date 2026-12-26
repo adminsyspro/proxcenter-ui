@@ -9,6 +9,7 @@ import { prisma } from "@/lib/db/prisma"
 import { domainCreateSchema } from "@/lib/vdi/api"
 import { createDomain, domainView, refuseDomain, refuseInput, withTenants } from "@/lib/vdi/domains"
 import { requireVdiManage, type VdiUser } from "@/lib/vdi/guard"
+import { domainChoices } from "@/lib/vdi/poolDomain"
 import { isProvider, requireProvider } from "@/lib/vdi/portalApi"
 
 export const runtime = "nodejs"
@@ -18,10 +19,7 @@ export async function GET() {
   if (access.denied) return access.denied
   const user = access.user as VdiUser
 
-  if (!isProvider(user)) {
-    const lent = await prisma.vdiDomain.findMany({ where: { tenants: { some: { tenantId: user.tenantId } } }, select: { id: true, name: true }, orderBy: { name: "asc" } })
-    return NextResponse.json({ data: lent })
-  }
+  if (!isProvider(user)) return NextResponse.json({ data: await domainChoices(user.tenantId) })
   const domains = await prisma.vdiDomain.findMany({ include: withTenants, orderBy: { name: "asc" } })
   return NextResponse.json({ data: domains.map(domainView) })
 }

@@ -16880,7 +16880,8 @@
       "held": "{name}: {error}. Der Pool erstellt und startet keine Desktops mehr.",
       "heldFix": "Wenn die Ursache behoben ist, löschen Sie die fehlerhaften Desktops.",
       "heldNames": "{name}: {error}. Es kann kein Desktop mehr erstellt werden.",
-      "heldPool": "Dieser Pool behält seine Vorlage: Auch seine neuen Desktops würden fehlschlagen. Löschen Sie ihn, wenn niemand mehr seine Desktops verwendet."
+      "heldPool": "Dieser Pool behält seine Vorlage: Auch seine neuen Desktops würden fehlschlagen. Löschen Sie ihn, wenn niemand mehr seine Desktops verwendet.",
+      "domain": "Domäne: {name}"
     },
     "dialog": {
       "createTitle": "Neuer VDI-Pool",
@@ -16924,7 +16925,15 @@
       "rdpAccountHelp": "Das Windows-Konto wird automatisch angelegt. Es gilt nur für diesen Desktop, ohne Zugriff auf die Freigaben des Unternehmens.",
       "rdpLicenceHelp": "Windows in VDI erfordert Zugriffslizenzen von Microsoft. ProxCenter prüft sie nicht.",
       "rdpPrepareHelp": "Ein neuer Windows-Desktop braucht mehrere Minuten Vorbereitung: Halten Sie genug Reserve für den morgendlichen Andrang bereit oder erstellen Sie alle Desktops im Voraus.",
-      "rdpNeedsWindows": "RDP erfordert eine Windows-Vorlage."
+      "rdpNeedsWindows": "RDP erfordert eine Windows-Vorlage.",
+      "accountTitle": "Windows-Konto der Benutzer",
+      "accountAutomatic": "Automatisch",
+      "accountDomain": "Aus der Domäne",
+      "accountDomainHelp": "Jede Person öffnet den Desktop mit ihrem Firmenkonto. Die Desktops treten der Domäne bei.",
+      "domain": "Domäne",
+      "domainNetworksHelp": "Die Netze des Pools müssen einen Domänencontroller erreichen und den Desktops einen DNS-Server geben, der die Domäne kennt.",
+      "noDomain": "Keine Domäne zur Auswahl: Der Anbieter fügt sie auf der Registerkarte Portale hinzu und verleiht sie dann.",
+      "accountFixed": "Dieser Pool hat Desktops: Sein Windows-Konto kann nicht mehr geändert werden. Legen Sie für ein anderes einen neuen Pool an."
     },
     "protocols": {
       "novnc": "noVNC",
@@ -16961,13 +16970,15 @@
       "prepSteps": {
         "boot": "Wartet auf den Start",
         "configure": "Windows wird eingerichtet",
+        "join": "Tritt der Domäne bei",
         "verify": "Wird geprüft",
         "stop": "Wird heruntergefahren"
       },
       "recreateForRdp": "Für RDP neu erstellen",
       "more": "Weitere Aktionen",
       "acceptCertificate": "Neues Zertifikat akzeptieren",
-      "thenRebuild": "Bauen Sie den Desktop danach neu auf."
+      "thenRebuild": "Bauen Sie den Desktop danach neu auf.",
+      "domainAccount": "Domänenkonto: {account}"
     },
     "entitlements": {
       "add": "Hinzufügen",
@@ -17031,7 +17042,10 @@
           "desktop_certificate_accept": "Zertifikat des Desktops akzeptiert",
           "desktop_address_refused": "Adresse des Desktops abgelehnt",
           "desktop_prepare": "Desktop für RDP vorbereitet",
-          "template_build": "Vorbereitung einer Windows-Vorlage"
+          "template_build": "Vorbereitung einer Windows-Vorlage",
+          "desktop_account": "Windows-Konto des Desktops geändert",
+          "desktop_domain_join": "Desktop der Domäne beigetreten",
+          "desktop_domain_leave": "Desktop aus der Domäne entfernt"
         }
       }
     },
@@ -17127,7 +17141,19 @@
       "build_stopped": "Die Kopie wurde auf unerwartete Weise ausgeschaltet",
       "build_locked_copy": "Proxmox hat eine unfertige Kopie gesperrt zurückgelassen",
       "build_stop_failed": "Die Kopie wurde nicht heruntergefahren",
-      "build_sysprep_timeout": "Windows hat die Verallgemeinerung nicht rechtzeitig bestätigt"
+      "build_sysprep_timeout": "Windows hat die Verallgemeinerung nicht rechtzeitig bestätigt",
+      "domain_not_found": "Diese Domäne steht Ihnen nicht mehr zur Verfügung: Wählen Sie eine andere",
+      "pool_has_desktops": "Dieser Pool hat Desktops: Sein Windows-Konto kann nicht mehr geändert werden",
+      "rdp_domain_not_found": "Der Desktop findet die Domäne nicht",
+      "rdp_domain_join_failed": "Der Desktop konnte der Domäne nicht beitreten",
+      "rdp_ad_name_taken": "Ein anderer Computer der Domäne hat bereits diesen Namen",
+      "rdp_ad_refused": "Die Domäne hat das Anlegen des Computers abgelehnt",
+      "rdp_ad_unreachable": "Die Domäne antwortet nicht",
+      "ad_unreachable": "Die VM ist gelöscht, ihr Computer muss die Domäne noch verlassen",
+      "ad_refused": "Die VM ist gelöscht, aber die Domäne lehnt das Entfernen ihres Computers ab",
+      "ad_not_ours": "Der Computer blieb in der Domäne: Er trägt das Kennzeichen von ProxCenter nicht mehr",
+      "ad_domain_unknown": "Der Computer blieb in seiner Domäne: Der Pool hat keine mehr",
+      "ad_gone_elsewhere": "Der Computer ist vielleicht noch in der Domäne: Sein Controller konnte nicht gefragt werden"
     },
     "portals": {
       "title": "Portale",
@@ -17374,7 +17400,107 @@
       "build_locked_copy": "Prüfen Sie auf ihrem Knoten, ob die VM {vmid} diese Kopie ist, entsperren Sie sie (qm unlock {vmid}) und entfernen Sie sie; löschen Sie dann diese Vorbereitung, falls sie noch aufgeführt ist.",
       "build_stop_failed": "Windows ist verallgemeinert, aber die Kopie wurde nicht rechtzeitig heruntergefahren: Sehen Sie sich ihre Aufgaben in Proxmox an.",
       "vm_missing": "Kommt die VM zurück, kommt der Desktop mit ihr zurück. Andernfalls löschen Sie den Desktop.",
-      "build_sysprep_timeout": "Keine Antwort innerhalb von 30 Minuten: Windows wurde neu gestartet, Sysprep hängt oder der Agent antwortet nicht. Löschen Sie diese Vorbereitung und starten Sie eine neue; passiert es wieder, führen Sie Sysprep von Hand in einer Kopie aus, um die Ursache zu sehen."
+      "build_sysprep_timeout": "Keine Antwort innerhalb von 30 Minuten: Windows wurde neu gestartet, Sysprep hängt oder der Agent antwortet nicht. Löschen Sie diese Vorbereitung und starten Sie eine neue; passiert es wieder, führen Sie Sysprep von Hand in einer Kopie aus, um die Ursache zu sehen.",
+      "pool_has_desktops": "Stellen Sie die vorige Auswahl wieder her oder legen Sie einen anderen Pool an.",
+      "rdp_domain_not_found": "Prüfen Sie den DNS-Server, den die Netze des Pools den Desktops geben: Er muss die Domäne kennen.",
+      "rdp_domain_join_failed": "Einzelheiten stehen im Audit-Protokoll. Prüfen Sie, ob die Desktops aus ihrem Netz einen Domänencontroller erreichen.",
+      "rdp_ad_name_taken": "Entfernen Sie diesen Computer aus der Domäne, wenn ihn niemand benutzt, oder ändern Sie die Desktop-Namen des Pools.",
+      "rdp_ad_refused": "Der Anbieter kann in den Einstellungen der Domäne „Testen“ wählen: Das Dienstkonto wird abgelehnt oder darf in der OU keine Computer anlegen.",
+      "rdp_ad_unreachable": "Prüfen Sie, ob ein Domänencontroller läuft. Der Anbieter kann in den Einstellungen der Domäne „Testen“ wählen, um die Ursache zu sehen.",
+      "ad_unreachable": "Kein Domänencontroller antwortet. ProxCenter versucht es von selbst erneut. Wurde ein Controller endgültig abgeschaltet, muss ihn der Anbieter aus den Einstellungen der Domäne entfernen.",
+      "ad_refused": "ProxCenter versucht es von selbst erneut. Der Anbieter muss dem Dienstkonto das Recht geben, Computer in der OU zu löschen, oder sein Passwort prüfen."
+    },
+    "domains": {
+      "title": "Active-Directory-Domänen",
+      "help": "Die Domänen, denen Windows-Desktops beitreten können. Ein Mandant nutzt nur die, die Sie ihm verleihen.",
+      "add": "Neue Domäne",
+      "empty": "Noch keine Domäne",
+      "name": "Name",
+      "dnsName": "DNS-Name",
+      "controllers": "Domänencontroller",
+      "tenants": "Verliehen an",
+      "notLent": "Niemand: nur Ihre eigenen Pools",
+      "edit": "Bearbeiten",
+      "delete": "Löschen",
+      "createTitle": "Neue Domäne",
+      "editTitle": "{name} bearbeiten",
+      "deleteTitle": "{name} löschen",
+      "deleteConfirm": "ProxCenter vergisst diese Domäne und ihr Dienstkonto. In Active Directory wird nichts gelöscht.",
+      "deleteInUse": "Pools nutzen diese Domäne, löschen Sie diese zuerst: {pools}",
+      "nameHelp": "Alles, was Mandanten von dieser Domäne sehen",
+      "dnsNameHelp": "Beispiel: corp.example.com",
+      "controllersHelp": "Hostnamen, einer pro Zeile, der bevorzugte zuerst. ProxCenter erreicht sie über Port 636 (LDAPS).",
+      "caPem": "CA-Zertifikat",
+      "caPemHelp": "PEM, das die Zertifikate der Controller signiert hat. Leer: die Stellen, denen dieser Server vertraut.",
+      "computersOu": "OU der Computer",
+      "computersOuHelp": "Beispiel: OU=VDI,DC=corp,DC=example,DC=com",
+      "bindUser": "Dienstkonto",
+      "bindUserHelp": "Beispiel: svc-vdi@corp.example.com. Es braucht Rechte an den Computern der OU, sonst nichts.",
+      "bindPassword": "Passwort",
+      "passwordKept": "Bereits gespeichert. Leer lassen, um es zu behalten.",
+      "passwordAgain": "Geben Sie es erneut ein: Das gespeicherte Passwort gilt nur für die Controller, das Zertifikat und das Konto, für die es eingegeben wurde.",
+      "netbiosName": "NetBIOS-Name",
+      "netbiosNameHelp": "Wird vom Test ausgefüllt",
+      "tenantsLoading": "Mandanten werden gelesen...",
+      "tenantsError": "Die Liste der Mandanten konnte nicht gelesen werden.",
+      "test": "Testen",
+      "testHelp": "Legt einen Testcomputer in der OU an und löscht ihn wieder.",
+      "testing": "Test läuft, das kann eine Minute dauern...",
+      "testPassed": "Der Test war erfolgreich",
+      "testFailed": "Der Test ist fehlgeschlagen",
+      "testedWith": "Getestet mit {controller}.",
+      "testedWithOne": "Getestet mit {controller}. Die anderen Controller wurden nicht versucht.",
+      "itsNames": "Die Domäne heißt {dnsName}, NetBIOS-Name {netbiosName}.",
+      "leftover": "Der Testcomputer {name} ist vielleicht noch in der OU: Löschen Sie ihn dort.",
+      "refusalKept": "Desktops, deren Konto abgelehnt wurde, warten bis zu einer Stunde, bevor sie es wieder verwenden. Speichern oder ein erfolgreicher Test der gespeicherten Domäne beendet das Warten.",
+      "steps": {
+        "connect": "Ein Controller antwortet",
+        "certificate": "Seinem Zertifikat wird vertraut",
+        "sign_in": "Das Dienstkonto meldet sich an",
+        "names": "Die Namen sind die der Domäne",
+        "ou": "Die OU existiert",
+        "create": "Ein Testcomputer wurde in der OU angelegt",
+        "delete": "Der Testcomputer wurde gelöscht"
+      },
+      "failures": {
+        "ad_unreachable": "Kein Controller antwortet. Prüfen Sie die Namen und ob dieser Server sie über Port 636 erreicht.",
+        "ad_lost": "Der Controller antwortet nicht mehr. Testen Sie gleich noch einmal.",
+        "ad_certificate": "Das Zertifikat des Controllers wird abgelehnt. Prüfen Sie das CA-Zertifikat und ob der Controller mit dem Namen aus seinem Zertifikat angegeben ist.",
+        "ad_bind_refused": "Die Domäne lehnt das Dienstkonto ab. Prüfen Sie Name und Passwort und ob es gesperrt ist.",
+        "ad_dns_name_differs": "Der DNS-Name ist nicht der der Domäne. Korrigieren Sie ihn.",
+        "ad_netbios_name_differs": "Der NetBIOS-Name ist nicht der der Domäne. Korrigieren Sie ihn.",
+        "ad_ou_not_found": "Das Dienstkonto findet diese OU nicht. Prüfen Sie ihren Namen und ob das Konto sie lesen darf.",
+        "names_refused": "Das Dienstkonto darf die Namen der Domäne nicht lesen.",
+        "ou_refused": "Das Dienstkonto darf diese OU nicht lesen.",
+        "create_refused": "Das Dienstkonto darf in dieser OU keinen Computer anlegen. Geben Sie ihm dieses Recht in Active Directory.",
+        "delete_refused": "Das Dienstkonto konnte den Testcomputer nicht löschen. Geben Sie ihm dieses Recht in Active Directory.",
+        "ad_refused": "Die Domäne hat abgelehnt. Prüfen Sie die Rechte des Dienstkontos an der OU."
+      },
+      "invalid": {
+        "name": "1 bis 64 Zeichen",
+        "dnsName": "Kein DNS-Name. Beispiel: corp.example.com",
+        "controllers": "1 bis 8 Hostnamen, ohne IP-Adresse und ohne Port",
+        "caPem": "Kein PEM-Zertifikat. Fügen Sie nur das Zertifikat ein, nie den privaten Schlüssel.",
+        "computersOu": "Kein vollständiger Name einer OU. Beispiel: OU=VDI,DC=corp,DC=example,DC=com",
+        "bindUser": "Kein Kontoname",
+        "bindPassword": "1 bis 256 Zeichen",
+        "netbiosName": "1 bis 15 Zeichen, ohne Leerzeichen, Punkt oder Sonderzeichen"
+      },
+      "errors": {
+        "invalid_input": "Einige Felder müssen korrigiert werden",
+        "name_taken": "Eine Domäne hat bereits diesen Namen",
+        "password_required": "Das Passwort des Dienstkontos muss erneut eingegeben werden",
+        "ou_outside_domain": "Diese OU liegt nicht in der Domäne: Ihr Name muss mit dem DNS-Namen enden, geschrieben DC=corp,DC=example,DC=com",
+        "tenant_not_found": "Ein gewählter Mandant existiert nicht mehr: Schließen Sie das Fenster und öffnen Sie es erneut",
+        "not_found": "Diese Domäne wurde inzwischen gelöscht",
+        "domain_in_use": "Pools nutzen diese Domäne: {pools}. Ihr DNS-Name, ihre OU und die Leihe an deren Mandanten können nicht geändert werden."
+      },
+      "events": {
+        "create": "Domäne hinzugefügt",
+        "update": "Domäne geändert",
+        "delete": "Domäne gelöscht",
+        "test": "Domäne getestet"
+      }
     }
   }
 }

@@ -27,6 +27,7 @@ import ChartContainer from '@/components/ChartContainer'
 import { getDateLocale } from '@/lib/i18n/date'
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import AuditActorCell, { auditActorText, auditActorValueGetter } from '@/components/security/AuditActorCell'
+import { vdiAuditText } from '@/components/vdi/auditText'
 
 import { toCsv } from './csv'
 
@@ -115,6 +116,15 @@ const ACTION_KEYS = {
   'replication.sync': 'audit.actions.replicationSync',
   'replication.fix': 'audit.actions.replicationFix',
   'drill.run': 'audit.actions.drillRun',
+
+  // VDI desktops in an Active Directory (roadmap#285)
+  'vdi.domain.create': 'vdi.domains.events.create',
+  'vdi.domain.update': 'vdi.domains.events.update',
+  'vdi.domain.delete': 'vdi.domains.events.delete',
+  'vdi.domain.test': 'vdi.domains.events.test',
+  'vdi.desktop.domain_join': 'vdi.sessions.detail.events.desktop_domain_join',
+  'vdi.desktop.domain_leave': 'vdi.sessions.detail.events.desktop_domain_leave',
+  'vdi.desktop.account': 'vdi.sessions.detail.events.desktop_account',
 
   // Approved assistant actions (roadmap#188)
   'ai.action': 'audit.actions.aiAction',
@@ -522,7 +532,7 @@ return () => clearTimeout(timer)
         headerName: t('common.details'),
         width: 180,
         renderCell: params => (
-          <DetailsCell details={params.row.details} errorMessage={params.row.error_message} />
+          <DetailsCell details={params.row.details} errorMessage={params.row.error_message && vdiAuditText(t, params.row)} />
         ),
       },
       {

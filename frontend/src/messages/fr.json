@@ -17310,7 +17310,8 @@
       "held": "{name} : {error}. Le pool ne crée et ne démarre plus de poste.",
       "heldFix": "Une fois la cause corrigée, supprimez les postes en erreur.",
       "heldNames": "{name} : {error}. Plus aucun poste ne peut être créé.",
-      "heldPool": "Ce pool garde son modèle : ses nouveaux postes échoueraient aussi. Supprimez-le quand plus personne n'utilise ses postes."
+      "heldPool": "Ce pool garde son modèle : ses nouveaux postes échoueraient aussi. Supprimez-le quand plus personne n'utilise ses postes.",
+      "domain": "Domaine : {name}"
     },
     "dialog": {
       "createTitle": "Nouveau pool VDI",
@@ -17354,7 +17355,15 @@
       "rdpAccountHelp": "Le compte Windows est créé automatiquement. Il est propre à ce poste, sans accès aux partages de l'entreprise.",
       "rdpLicenceHelp": "Windows en VDI demande des licences d'accès Microsoft. ProxCenter ne les vérifie pas.",
       "rdpPrepareHelp": "Un nouveau poste Windows demande plusieurs minutes de préparation : gardez une réserve suffisante pour l'affluence du matin, ou créez tous les postes d'avance.",
-      "rdpNeedsWindows": "RDP demande un modèle Windows."
+      "rdpNeedsWindows": "RDP demande un modèle Windows.",
+      "accountTitle": "Compte Windows des utilisateurs",
+      "accountAutomatic": "Automatique",
+      "accountDomain": "Du domaine",
+      "accountDomainHelp": "Chacun ouvre le poste avec son compte d'entreprise. Les postes rejoignent le domaine.",
+      "domain": "Domaine",
+      "domainNetworksHelp": "Les réseaux du pool doivent joindre un contrôleur de domaine et donner aux postes un serveur DNS qui connaît le domaine.",
+      "noDomain": "Aucun domaine à choisir : le fournisseur les ajoute dans l'onglet Portails, puis les prête.",
+      "accountFixed": "Ce pool a des postes : son compte Windows ne peut plus changer. Pour un autre choix, créez un nouveau pool."
     },
     "protocols": {
       "novnc": "noVNC",
@@ -17391,13 +17400,15 @@
       "prepSteps": {
         "boot": "En attente de démarrage",
         "configure": "Réglage de Windows",
+        "join": "Entrée dans le domaine",
         "verify": "Vérification",
         "stop": "Extinction"
       },
       "recreateForRdp": "À recréer pour RDP",
       "more": "Autres actions",
       "acceptCertificate": "Accepter le nouveau certificat",
-      "thenRebuild": "Reconstruisez ensuite le poste."
+      "thenRebuild": "Reconstruisez ensuite le poste.",
+      "domainAccount": "Compte du domaine : {account}"
     },
     "entitlements": {
       "add": "Ajouter",
@@ -17461,7 +17472,10 @@
           "desktop_certificate_accept": "Certificat du poste accepté",
           "desktop_address_refused": "Adresse du poste refusée",
           "desktop_prepare": "Poste préparé pour RDP",
-          "template_build": "Préparation d'un modèle Windows"
+          "template_build": "Préparation d'un modèle Windows",
+          "desktop_account": "Compte Windows du poste changé",
+          "desktop_domain_join": "Poste entré dans le domaine",
+          "desktop_domain_leave": "Poste retiré du domaine"
         }
       }
     },
@@ -17557,7 +17571,19 @@
       "build_stopped": "La copie s'est éteinte d'une façon inattendue",
       "build_locked_copy": "Proxmox a laissé une copie inachevée verrouillée",
       "build_stop_failed": "La copie ne s'est pas éteinte",
-      "build_sysprep_timeout": "Windows n'a pas confirmé la généralisation à temps"
+      "build_sysprep_timeout": "Windows n'a pas confirmé la généralisation à temps",
+      "domain_not_found": "Ce domaine ne vous est plus proposé : choisissez-en un autre",
+      "pool_has_desktops": "Ce pool a des postes : son compte Windows ne peut plus changer",
+      "rdp_domain_not_found": "Le poste ne trouve pas le domaine",
+      "rdp_domain_join_failed": "Le poste n'a pas pu rejoindre le domaine",
+      "rdp_ad_name_taken": "Un autre ordinateur du domaine porte déjà ce nom",
+      "rdp_ad_refused": "Le domaine a refusé de créer l'ordinateur",
+      "rdp_ad_unreachable": "Le domaine ne répond pas",
+      "ad_unreachable": "La VM est supprimée, son ordinateur doit encore quitter le domaine",
+      "ad_refused": "La VM est supprimée, mais le domaine refuse de retirer son ordinateur",
+      "ad_not_ours": "L'ordinateur est resté dans le domaine : il ne porte plus la marque de ProxCenter",
+      "ad_domain_unknown": "L'ordinateur est resté dans son domaine : le pool n'en a plus",
+      "ad_gone_elsewhere": "L'ordinateur est peut-être encore dans le domaine : son contrôleur n'a pas pu être interrogé"
     },
     "portals": {
       "title": "Portails",
@@ -17804,7 +17830,107 @@
       "build_locked_copy": "Sur son nœud, vérifiez que la VM {vmid} est bien cette copie, déverrouillez-la (qm unlock {vmid}) et supprimez-la, puis supprimez cette préparation si elle est encore listée.",
       "build_stop_failed": "Windows est généralisé mais la copie ne s'est pas éteinte à temps : consultez ses tâches dans Proxmox.",
       "vm_missing": "Si la VM revient, le poste revient avec elle. Sinon, supprimez le poste.",
-      "build_sysprep_timeout": "Aucune réponse en 30 minutes : il a redémarré, Sysprep est bloqué ou l'agent ne répond plus. Supprimez cette préparation et relancez-en une ; si cela se reproduit, lancez Sysprep à la main dans une copie pour voir pourquoi."
+      "build_sysprep_timeout": "Aucune réponse en 30 minutes : il a redémarré, Sysprep est bloqué ou l'agent ne répond plus. Supprimez cette préparation et relancez-en une ; si cela se reproduit, lancez Sysprep à la main dans une copie pour voir pourquoi.",
+      "pool_has_desktops": "Remettez-le comme il était, ou créez un autre pool.",
+      "rdp_domain_not_found": "Vérifiez le serveur DNS que les réseaux du pool donnent aux postes : il doit connaître le domaine.",
+      "rdp_domain_join_failed": "Le détail est dans le journal d'audit. Vérifiez que les postes joignent un contrôleur de domaine depuis leur réseau.",
+      "rdp_ad_name_taken": "Retirez cet ordinateur du domaine si personne ne s'en sert, ou modifiez les noms des postes du pool.",
+      "rdp_ad_refused": "Le fournisseur peut lancer « Tester » dans les réglages du domaine : le compte de service est refusé, ou n'a pas le droit de créer des ordinateurs dans l'OU.",
+      "rdp_ad_unreachable": "Vérifiez qu'un contrôleur de domaine est allumé. Le fournisseur peut lancer « Tester » dans les réglages du domaine pour voir ce qui bloque.",
+      "ad_unreachable": "Aucun contrôleur de domaine ne répond. ProxCenter réessaie tout seul. Si un contrôleur a été retiré définitivement, le fournisseur doit le retirer des réglages du domaine.",
+      "ad_refused": "ProxCenter réessaie tout seul. Le fournisseur doit donner au compte de service le droit de supprimer des ordinateurs dans l'OU, ou vérifier son mot de passe."
+    },
+    "domains": {
+      "title": "Domaines Active Directory",
+      "help": "Les domaines que les postes Windows peuvent rejoindre. Un locataire n'utilise que ceux que vous lui prêtez.",
+      "add": "Nouveau domaine",
+      "empty": "Aucun domaine",
+      "name": "Nom",
+      "dnsName": "Nom DNS",
+      "controllers": "Contrôleurs de domaine",
+      "tenants": "Prêté à",
+      "notLent": "Personne : vos propres pools seulement",
+      "edit": "Modifier",
+      "delete": "Supprimer",
+      "createTitle": "Nouveau domaine",
+      "editTitle": "Modifier {name}",
+      "deleteTitle": "Supprimer {name}",
+      "deleteConfirm": "ProxCenter oublie ce domaine et son compte de service. Rien n'est supprimé dans Active Directory.",
+      "deleteInUse": "Des pools utilisent ce domaine, supprimez-les d'abord : {pools}",
+      "nameHelp": "Tout ce que les locataires voient de ce domaine",
+      "dnsNameHelp": "Exemple : corp.example.com",
+      "controllersHelp": "Noms d'hôte, un par ligne, le préféré en premier. ProxCenter les joint sur le port 636 (LDAPS).",
+      "caPem": "Certificat de la CA",
+      "caPemHelp": "PEM, celle qui a signé les certificats des contrôleurs. Vide : les autorités connues de ce serveur.",
+      "computersOu": "OU des ordinateurs",
+      "computersOuHelp": "Exemple : OU=VDI,DC=corp,DC=example,DC=com",
+      "bindUser": "Compte de service",
+      "bindUserHelp": "Exemple : svc-vdi@corp.example.com. Il lui faut des droits sur les ordinateurs de l'OU, rien d'autre.",
+      "bindPassword": "Mot de passe",
+      "passwordKept": "Déjà enregistré. Laissez vide pour le garder.",
+      "passwordAgain": "Saisissez-le de nouveau : le mot de passe enregistré ne sert que pour les contrôleurs, le certificat et le compte pour lesquels il a été saisi.",
+      "netbiosName": "Nom NetBIOS",
+      "netbiosNameHelp": "Rempli par le test",
+      "tenantsLoading": "Lecture des locataires...",
+      "tenantsError": "La liste des locataires n'a pas pu être lue.",
+      "test": "Tester",
+      "testHelp": "Crée un ordinateur d'essai dans l'OU, puis le supprime.",
+      "testing": "Test en cours, cela peut prendre une minute...",
+      "testPassed": "Le test a réussi",
+      "testFailed": "Le test a échoué",
+      "testedWith": "Testé avec {controller}.",
+      "testedWithOne": "Testé avec {controller}. Les autres contrôleurs n'ont pas été essayés.",
+      "itsNames": "Le domaine s'appelle {dnsName}, nom NetBIOS {netbiosName}.",
+      "leftover": "L'ordinateur d'essai {name} est peut-être encore dans l'OU : supprimez-le là-bas.",
+      "refusalKept": "Les postes dont le compte a été refusé attendent jusqu'à une heure avant de le réutiliser. Enregistrer, ou réussir un test du domaine enregistré, met fin à l'attente.",
+      "steps": {
+        "connect": "Un contrôleur répond",
+        "certificate": "Son certificat est reconnu",
+        "sign_in": "Le compte de service se connecte",
+        "names": "Les noms sont ceux du domaine",
+        "ou": "L'OU existe",
+        "create": "Un ordinateur d'essai a été créé dans l'OU",
+        "delete": "L'ordinateur d'essai a été supprimé"
+      },
+      "failures": {
+        "ad_unreachable": "Aucun contrôleur ne répond. Vérifiez leurs noms, et que ce serveur les joint sur le port 636.",
+        "ad_lost": "Le contrôleur ne répond plus. Relancez le test dans un instant.",
+        "ad_certificate": "Le certificat du contrôleur est refusé. Vérifiez le certificat de la CA, et que le contrôleur est donné par le nom que porte son certificat.",
+        "ad_bind_refused": "Le domaine refuse le compte de service. Vérifiez son nom, son mot de passe, et qu'il n'est pas verrouillé.",
+        "ad_dns_name_differs": "Le nom DNS n'est pas celui du domaine. Corrigez-le.",
+        "ad_netbios_name_differs": "Le nom NetBIOS n'est pas celui du domaine. Corrigez-le.",
+        "ad_ou_not_found": "Le compte de service ne trouve pas cette OU. Vérifiez son nom, et que le compte peut la lire.",
+        "names_refused": "Le compte de service n'a pas le droit de lire les noms du domaine.",
+        "ou_refused": "Le compte de service n'a pas le droit de lire cette OU.",
+        "create_refused": "Le compte de service n'a pas le droit de créer un ordinateur dans cette OU. Donnez-lui ce droit dans Active Directory.",
+        "delete_refused": "Le compte de service n'a pas pu supprimer l'ordinateur d'essai. Donnez-lui ce droit dans Active Directory.",
+        "ad_refused": "Le domaine a refusé. Vérifiez les droits du compte de service sur l'OU."
+      },
+      "invalid": {
+        "name": "1 à 64 caractères",
+        "dnsName": "Ce n'est pas un nom DNS. Exemple : corp.example.com",
+        "controllers": "1 à 8 noms d'hôte, sans adresse IP ni port",
+        "caPem": "Ce n'est pas un certificat PEM. Collez le certificat seul, jamais sa clé privée.",
+        "computersOu": "Ce n'est pas le nom complet d'une OU. Exemple : OU=VDI,DC=corp,DC=example,DC=com",
+        "bindUser": "Ce n'est pas un nom de compte",
+        "bindPassword": "1 à 256 caractères",
+        "netbiosName": "1 à 15 caractères, sans espace, point ni signe spécial"
+      },
+      "errors": {
+        "invalid_input": "Des champs sont à corriger",
+        "name_taken": "Un domaine porte déjà ce nom",
+        "password_required": "Le mot de passe du compte de service doit être saisi de nouveau",
+        "ou_outside_domain": "Cette OU n'est pas dans le domaine : son nom doit finir par le nom DNS, écrit DC=corp,DC=example,DC=com",
+        "tenant_not_found": "Un locataire choisi n'existe plus : fermez la fenêtre et rouvrez-la",
+        "not_found": "Ce domaine a été supprimé entre-temps",
+        "domain_in_use": "Des pools utilisent ce domaine : {pools}. Son nom DNS, son OU et le prêt à leur locataire ne peuvent pas changer."
+      },
+      "events": {
+        "create": "Domaine ajouté",
+        "update": "Domaine modifié",
+        "delete": "Domaine supprimé",
+        "test": "Domaine testé"
+      }
     }
   }
 }

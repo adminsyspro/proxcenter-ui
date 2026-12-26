@@ -2,6 +2,8 @@ import { createTranslator } from 'next-intl'
 import { describe, expect, it } from 'vitest'
 
 import { AUDIT_CATEGORIES } from '@/lib/syslog/types'
+import { domainCreateSchema } from '@/lib/vdi/api'
+import { DOMAIN_STEPS } from '@/lib/vdi/domains'
 
 import de from './de.json'
 import en from './en.json'
@@ -100,14 +102,16 @@ const requiredKeys = [
     'rdp_boot_failed', 'rdp_setup_timeout', 'rdp_not_windows', 'rdp_configure_failed', 'rdp_no_address', 'rdp_not_generalized', 'rdp_verify_failed',
     'rdp_stop_timeout', 'rdp_name_pattern', 'build_copy_failed', 'build_copy_missing', 'build_boot_failed', 'build_timeout', 'build_not_windows',
     'build_home_edition', 'build_unsupported_windows', 'build_domain_joined', 'build_bitlocker', 'build_sysprep_failed', 'build_sysprep_limit',
+    'rdp_domain_not_found', 'rdp_domain_join_failed', 'rdp_ad_name_taken', 'rdp_ad_refused', 'rdp_ad_unreachable', 'ad_unreachable', 'ad_refused', 'pool_has_desktops',
     'build_interrupted', 'build_convert_failed', 'build_unreachable', 'build_connection_gone', 'build_vdc_gone', 'build_stopped', 'build_locked_copy', 'build_stop_failed', 'build_sysprep_timeout',
   ].flatMap(c => [`vdi.errors.${c}`, `vdi.remedies.${c}`]),
   ...[
     'pool_changed', 'certificate_changed', 'vm_missing', 'desktop_off', 'agent_unavailable', 'desktop_not_prepared', 'not_enough_space',
     'source_running', 'source_not_qemu', 'source_is_template', 'source_not_windows', 'source_no_agent', 'storage_not_allowed',
     'storage_no_template', 'quota_exceeded', 'template_in_use', 'tenant_networks_missing', 'networks_required', 'network_not_allowed', 'rdp_windows_template', 'forbidden',
+    'domain_not_found', 'ad_not_ours', 'ad_domain_unknown', 'ad_gone_elsewhere',
   ].map(c => `vdi.errors.${c}`),
-  ...['session_credentials', 'desktop_certificate_accept', 'desktop_address_refused', 'desktop_prepare', 'template_build'].map(e => `vdi.sessions.detail.events.${e}`),
+  ...['session_credentials', 'desktop_certificate_accept', 'desktop_address_refused', 'desktop_prepare', 'desktop_domain_join', 'desktop_domain_leave', 'desktop_account', 'template_build'].map(e => `vdi.sessions.detail.events.${e}`),
   'vdi.protocols.rdp',
   'vdi.desktops.recreateForRdp',
   'vdi.desktops.acceptCertificate',
@@ -115,6 +119,20 @@ const requiredKeys = [
   'vdi.tenantNetworks.title',
   'vdi.templates.steps.stop',
   'vdi.templates.inProgress',
+  'vdi.desktops.prepSteps.join',
+  'vdi.desktops.domainAccount',
+  'vdi.dialog.accountTitle',
+  'vdi.dialog.accountFixed',
+  ...DOMAIN_STEPS.map(s => `vdi.domains.steps.${s}`),
+  ...[
+    // Every way a step can fail: by its code, by the step that was refused.
+    'ad_unreachable', 'ad_lost', 'ad_certificate', 'ad_bind_refused', 'ad_dns_name_differs', 'ad_netbios_name_differs', 'ad_ou_not_found', 'ad_refused',
+    'names_refused', 'ou_refused', 'create_refused', 'delete_refused',
+  ].map(c => `vdi.domains.failures.${c}`),
+  ...Object.keys(domainCreateSchema.shape).filter(f => f !== 'tenantIds').map(f => `vdi.domains.invalid.${f}`),
+  // Every refusal of the routes of a domain.
+  ...['invalid_input', 'name_taken', 'password_required', 'ou_outside_domain', 'tenant_not_found', 'not_found', 'domain_in_use'].map(c => `vdi.domains.errors.${c}`),
+  ...['create', 'update', 'delete', 'test'].map(e => `vdi.domains.events.${e}`),
 ]
 
 function get(messages: any, path: string): unknown {

@@ -1,14 +1,16 @@
 // One VDI pool (roadmap#285): read, change its sizes and protocols, delete.
-// Connection, vDC and template are fixed once created. A deletion is handed
-// to the reconciler: it destroys the desktops through the capped PVE queue,
-// then removes the pool.
+// Connection, vDC and template are fixed once created, its domain as soon as it
+// has a desktop. A deletion is handed to the reconciler: it destroys the desktops
+// through the capped PVE queue, then removes the pool.
 import { NextResponse } from "next/server"
 
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { checkDesktopNetworks, checkRdpPool, poolPatchSchema, poolWarnings, rdpRuleChanges } from "@/lib/vdi/api"
+import { DomainRefusal } from "@/lib/vdi/domains"
 import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
+import { holdDomain, holdPoolWithoutDesktop } from "@/lib/vdi/poolDomain"
 import { COUNTED, poolView } from "@/lib/vdi/poolView"
 
 export const runtime = "nodejs"
@@ -34,6 +36,8 @@ async function handlePatch(req: Request, ctx: Ctx) {
   const parsed = poolPatchSchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: "invalid_input", details: parsed.error.flatten() }, { status: 400 })
   const patch = parsed.data
+  // The same as the one read: not a change, whatever becomes of it meanwhile.
+  if (patch.domainId === pool!.domainId) delete patch.domainId
   if ((patch.minSize ?? pool!.minSize) > (patch.maxSize ?? pool!.maxSize)) return vdiCode("min_above_max", 400)
   if (pool!.deletingAt) return vdiCode("pool_deleting", 409)
   if (patch.name && patch.name !== pool!.name && await prisma.vdiPool.findFirst({ where: { tenantId: user.tenantId, name: patch.name }, select: { id: true } })) {
@@ -55,16 +59,28 @@ async function handlePatch(req: Request, ctx: Ctx) {
   // that no check looked at, a rename or a pause, conflicts with nothing but a
   // deletion.
   const sent = (...keys: Array<keyof typeof patch>) => keys.some(k => patch[k] !== undefined)
-  const { protocols, desktopNetworks, namePattern, minSize, maxSize } = pool!
+  const { protocols, desktopNetworks, namePattern, minSize, maxSize, domainId } = pool!
   const asRead = {
     id: pool!.id,
     tenantId: user.tenantId,
     deletingAt: null,
-    ...(sent("protocols", "desktopNetworks", "namePattern", "maxSize") && { protocols: { equals: protocols }, desktopNetworks: { equals: desktopNetworks }, namePattern, maxSize }),
+    ...(sent("domainId") && { domainId }),
+    ...(sent("protocols", "desktopNetworks", "namePattern", "maxSize", "domainId") && { protocols: { equals: protocols }, desktopNetworks: { equals: desktopNetworks }, namePattern, maxSize }),
     ...(sent("minSize", "maxSize") && { minSize, maxSize }),
   }
+  let written: number
+  try {
+    written = await prisma.$transaction(async tx => {
+      if (patch.domainId) await holdDomain(tx, patch.domainId, user.tenantId)
+      if (sent("domainId")) await holdPoolWithoutDesktop(tx, pool!.id)
+      return (await tx.vdiPool.updateMany({ where: asRead, data: patch })).count
+    })
+  } catch (e) {
+    if (e instanceof DomainRefusal) return vdiCode(e.code, e.status)
+    throw e
+  }
   // Prisma counts nothing for an empty change, which is no conflict.
-  if (Object.keys(patch).length > 0 && (await prisma.vdiPool.updateMany({ where: asRead, data: patch })).count === 0) {
+  if (Object.keys(patch).length > 0 && written === 0) {
     const now = await loadManagedPool(user, pool!.id)
     return now.denied ?? vdiCode(now.pool!.deletingAt ? "pool_deleting" : "pool_changed", 409)
   }

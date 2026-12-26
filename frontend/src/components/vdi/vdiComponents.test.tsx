@@ -23,7 +23,9 @@ import VdiOverview from './VdiOverview'
 import TemplateBuildsList from './TemplateBuildsList'
 import TemplateBuildDialog from './TemplateBuildDialog'
 import TenantNetworksCard from './TenantNetworksCard'
-import type { VdiOverviewData, VdiPortalRow, VdiRealmRow } from './types'
+import DomainDialog from './DomainDialog'
+import DomainsCard from './DomainsCard'
+import type { VdiDomainReport, VdiDomainRow, VdiOverviewData, VdiPortalRow, VdiRealmRow } from './types'
 
 const swr = vi.hoisted(() => ({ urls: [] as (string | null)[], answer: undefined as unknown, mutate: vi.fn() }))
 vi.mock('@/hooks/useSWRFetch', () => ({
@@ -1604,6 +1606,7 @@ describe('DesktopsTable RDP', () => {
   it.each([
     ['boot', 'Waiting to start'],
     ['configure', 'Setting up Windows'],
+    ['join', 'Joining the domain'],
     ['verify', 'Checking'],
     ['stop', 'Shutting down'],
   ])('says the preparation step %s in words', (prepStep, text) => {
@@ -1627,6 +1630,7 @@ describe('DesktopsTable RDP', () => {
 
   it.each([
     'rdp_boot_failed', 'rdp_setup_timeout', 'rdp_not_windows', 'rdp_configure_failed', 'rdp_no_address', 'rdp_not_generalized', 'rdp_verify_failed', 'rdp_stop_timeout',
+    'rdp_domain_not_found', 'rdp_domain_join_failed', 'rdp_ad_name_taken', 'rdp_ad_refused', 'rdp_ad_unreachable',
   ])('says the error %s in words, with what to do', (code) => {
     show({ state: 'error', error: code, rdpReady: false })
     expect(state()).not.toContain('rdp_')
@@ -2030,6 +2034,9 @@ describe('SessionDialog RDP events', () => {
     ['vdi.desktop.certificate_accept', 'Desktop certificate accepted'],
     ['vdi.desktop.address_refused', 'Desktop address refused'],
     ['vdi.desktop.prepare', 'Desktop prepared for RDP'],
+    ['vdi.desktop.domain_join', 'Desktop joined to the domain'],
+    ['vdi.desktop.domain_leave', 'Desktop removed from the domain'],
+    ['vdi.desktop.account', 'Windows account of the desktop changed'],
     ['vdi.template.build', 'Windows template preparation'],
   ])('labels %s', (action, label) => {
     swr.answer = { data: {
@@ -2123,5 +2130,386 @@ describe('VdiOverview alerts', () => {
     const text = screen.getByTestId('vdi-alert-pool_error').textContent!
     expect(text).toContain('(The operation failed from_the_future)')
     expect(text.match(/\(/g)).toHaveLength(1)
+  })
+})
+
+describe('PoolDialog Windows account', () => {
+  const DOMAINS = [{ id: 'dom1', name: 'Head office' }, { id: 'dom2', name: 'Factory' }]
+  const RDP_POOL = { ...POOL, protocols: ['rdp'], desktopNetworks: ['10.1.0.0/24'], counts: { ...POOL.counts, total: 0 } }
+  const open = (props: Partial<React.ComponentProps<typeof PoolDialog>> = {}) => {
+    const onSubmit = vi.fn(async (_body: unknown): Promise<string | null> => null)
+    renderWithProviders(<PoolDialog open options={{ ...WIN_OPTIONS, allowedNetworks: ['10.1.0.0/24'], domains: DOMAINS }} onClose={vi.fn()} onSubmit={onSubmit} {...props} />)
+    if (!props.pool) fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
+    return onSubmit
+  }
+  const automatic = () => screen.getByRole('radio', { name: 'Automatic' }) as HTMLInputElement
+  const ofDomain = () => screen.getByRole('radio', { name: 'Of the domain' }) as HTMLInputElement
+  const sent = async (onSubmit: ReturnType<typeof open>) => {
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    return onSubmit.mock.calls[0][0] as Record<string, unknown>
+  }
+
+  it('is asked with RDP only, automatic to begin with', async () => {
+    const onSubmit = open()
+    expect(screen.queryByRole('radiogroup', { name: 'Windows account of the users' })).toBeNull()
+    fireEvent.click(rdpBox())
+    expect(screen.getByRole('radiogroup', { name: 'Windows account of the users' })).toBeTruthy()
+    expect(automatic().checked).toBe(true)
+    expect(screen.queryByRole('combobox', { name: 'Domain' })).toBeNull()
+    expect(await sent(onSubmit)).not.toHaveProperty('domainId')
+  })
+
+  it('takes one of the domains offered, and says what its networks need', async () => {
+    const onSubmit = open()
+    fireEvent.click(rdpBox())
+    fireEvent.click(ofDomain())
+    expect(screen.getByText(/give the desktops a DNS server that knows the domain/)).toBeTruthy()
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Domain' }))
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['Head office', 'Factory'])
+    fireEvent.click(screen.getByRole('option', { name: 'Factory' }))
+    expect(await sent(onSubmit)).toMatchObject({ domainId: 'dom2', protocols: ['novnc', 'spice', 'rdp'] })
+  })
+
+  it('takes none when RDP is unticked after all', async () => {
+    const onSubmit = open()
+    fireEvent.click(rdpBox())
+    fireEvent.click(ofDomain())
+    fireEvent.click(rdpBox())
+    expect(await sent(onSubmit)).not.toHaveProperty('domainId')
+  })
+
+  it('says why the domain cannot be chosen when none is offered', () => {
+    open({ options: { ...WIN_OPTIONS, domains: [] } })
+    fireEvent.click(rdpBox())
+    expect(ofDomain().disabled).toBe(true)
+    expect(document.getElementById(ofDomain().getAttribute('aria-describedby')!)?.textContent).toMatch(/No domain to choose/)
+  })
+
+  it('can change while the pool has no desktop, and is sent only then', async () => {
+    const onSubmit = open({ pool: { ...RDP_POOL, domainId: 'dom1' } })
+    expect(ofDomain().checked).toBe(true)
+    expect(screen.getByRole('combobox', { name: 'Domain' }).textContent).toBe('Head office')
+    fireEvent.click(automatic())
+    expect(await sent(onSubmit)).toMatchObject({ domainId: null })
+    cleanup()
+    const untouched = open({ pool: { ...RDP_POOL, domainId: 'dom1' } })
+    expect(await sent(untouched)).not.toHaveProperty('domainId')
+  })
+
+  it('is locked, and says why, once the pool has a desktop', async () => {
+    const onSubmit = open({ pool: { ...RDP_POOL, domainId: 'dom1', counts: { ...POOL.counts, total: 1 } } })
+    expect(automatic().disabled).toBe(true)
+    expect(ofDomain().disabled).toBe(true)
+    expect(screen.getByRole('combobox', { name: 'Domain' }).getAttribute('aria-disabled')).toBe('true')
+    expect(screen.getByText(/This pool has desktops: its Windows account can no longer change/)).toBeTruthy()
+    // Still in its domain, so still said, and nothing of it is sent.
+    fireEvent.click(rdpBox())
+    fireEvent.click(screen.getByRole('checkbox', { name: 'noVNC' }))
+    expect(await sent(onSubmit)).not.toHaveProperty('domainId')
+  })
+
+  it('counts a desktop being deleted, as the server does', () => {
+    open({ pool: { ...RDP_POOL, counts: { ...POOL.counts, total: 1, ready: 0, assigned: 0, deleting: 1 } } })
+    expect(ofDomain().disabled).toBe(true)
+  })
+
+  it('keeps the domain of a pool that is no longer offered', () => {
+    open({ pool: { ...RDP_POOL, domainId: 'gone' } })
+    expect(ofDomain().checked).toBe(true)
+    expect(screen.getByRole('combobox', { name: 'Domain' }).textContent).not.toBe('')
+  })
+
+  it.each([['domain_not_found', /no longer available/], ['pool_has_desktops', /has desktops.*create another pool/i]])('says %s in words', async (code, text) => {
+    open({ onSubmit: async () => code })
+    fireEvent.click(rdpBox())
+    fireEvent.click(saveButton())
+    expect((await screen.findByRole('alert')).textContent).toMatch(text)
+  })
+})
+
+describe('A pool in a domain', () => {
+  const desktop = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'assigned', power: 'stopped', assignedVdiUserId: 'alice', assignedVdiUser: { email: 'alice@x.test', name: null }, lastSessionEndAt: null, error: null as string | null, createdAt: '', rdpReady: true }
+  const show = (over: Record<string, unknown>) => renderWithProviders(<DesktopsTable desktops={[{ ...desktop, ...over }]} vdiUsers={OPTIONS.vdiUsers} rdp onAction={vi.fn()} />)
+
+  it('names the domain in the list of pools', () => {
+    renderWithProviders(<PoolsTable pools={[{ ...POOL, domainId: 'dom1' }]} options={{ ...OPTIONS, domains: [{ id: 'dom1', name: 'Head office' }] }} onEdit={vi.fn()} onDelete={vi.fn()} />)
+    expect(screen.getByText('Domain: Head office')).toBeTruthy()
+  })
+
+  it('shows the domain account of the user of a desktop', () => {
+    show({ domainAccount: 'CORP\\alice' })
+    expect(screen.getByText('Domain account: CORP\\alice')).toBeTruthy()
+    cleanup()
+    show({ domainAccount: null })
+    expect(screen.queryByText(/Domain account/)).toBeNull()
+  })
+
+  it('names the DNS server of the desktops as the thing to check when the domain is not found', () => {
+    show({ state: 'error', error: 'rdp_domain_not_found', rdpReady: false })
+    expect(screen.getByTestId('vdi-remedy-rdp_domain_not_found').textContent).toMatch(/Check the DNS server that the pool's networks give the desktops/)
+  })
+
+  it('says for a deleted desktop that its VM is gone, that it is tried again, and what a retired controller asks for', () => {
+    show({ state: 'deleting', error: 'ad_unreachable' })
+    expect(screen.getByTestId('vdi-desktop-d1-state').textContent).toContain('The VM is gone, its computer still has to leave the domain')
+    const todo = screen.getByTestId('vdi-remedy-ad_unreachable').textContent!
+    expect(todo).toMatch(/tries again by itself/)
+    expect(todo).toMatch(/retired for good/)
+    expect(todo).not.toMatch(/rebuild/i)
+    cleanup()
+    show({ state: 'deleting', error: 'ad_refused' })
+    expect(screen.getByTestId('vdi-remedy-ad_refused').textContent).toMatch(/service account/)
+  })
+
+  it('says nothing under the table for another desktop being deleted', () => {
+    show({ state: 'deleting', error: null })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+const DOMAIN: VdiDomainRow = {
+  id: 'dom1', name: 'Head office', dnsName: 'corp.test', netbiosName: 'CORP', controllers: ['dc1.corp.test', 'dc2.corp.test'], caPem: null, bindUser: 'svc@corp.test',
+  hasPassword: true, computersOu: 'OU=VDI,DC=corp,DC=test', tenants: [{ id: 't1', name: 'Acme' }],
+}
+const TENANTS = [{ id: 't1', label: 'Acme' }, { id: 't2', label: 'Beta' }]
+const PASSED: VdiDomainReport = {
+  ok: true, controller: 'dc1.corp.test', names: { dnsName: 'corp.test', netbiosName: 'CORP' }, leftover: null,
+  steps: ['connect', 'certificate', 'sign_in', 'names', 'ou', 'create', 'delete'].map(step => ({ step, ok: true })),
+}
+
+describe('DomainsCard', () => {
+  const show = (props: Partial<React.ComponentProps<typeof DomainsCard>> = {}) => {
+    const onDelete = vi.fn(async (_d: VdiDomainRow): Promise<any> => null)
+    renderWithProviders(<DomainsCard domains={[DOMAIN]} tenants={TENANTS} tenantsMissing={null} onSave={vi.fn()} onTest={vi.fn()} onDelete={onDelete} {...props} />)
+    return onDelete
+  }
+
+  it('lists each domain with its DNS name, its controllers and its tenants', () => {
+    show({ domains: [DOMAIN, { ...DOMAIN, id: 'dom2', name: 'Lab', tenants: [] }] })
+    const row = screen.getByTestId('vdi-domain-dom1').textContent
+    for (const text of ['Head office', 'corp.test', 'dc1.corp.test, dc2.corp.test', 'Acme']) expect(row).toContain(text)
+    expect(screen.getByTestId('vdi-domain-dom2').textContent).toContain('Nobody: your own pools only')
+  })
+
+  it('says that there is none, that they are being read, and that they could not be', () => {
+    show({ domains: [] })
+    expect(screen.getByText('No domain yet')).toBeTruthy()
+    cleanup()
+    show({ domains: 'loading' })
+    expect(screen.getByRole('progressbar')).toBeTruthy()
+    cleanup()
+    show({ domains: 'error' })
+    expect(screen.getByRole('alert')).toBeTruthy()
+  })
+
+  it('deletes after a confirmation, and names the pools in the way', async () => {
+    const onDelete = show()
+    onDelete.mockResolvedValueOnce({ code: 'domain_in_use', pools: ['sales', 'dev'] })
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText(/Nothing is deleted in Active Directory/)).toBeTruthy()
+    fireEvent.click(dialog.getByRole('button', { name: 'Delete' }))
+    expect((await dialog.findByRole('alert')).textContent).toContain('sales, dev')
+    fireEvent.click(dialog.getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(onDelete).toHaveBeenCalledWith(DOMAIN)
+  })
+})
+
+describe('DomainDialog', () => {
+  const show = (props: Partial<React.ComponentProps<typeof DomainDialog>> = {}) => {
+    const onSave = vi.fn(async (_body: unknown): Promise<any> => null)
+    const onTest = vi.fn(async (_body: unknown): Promise<any> => ({ ok: true, report: PASSED }))
+    const onClose = vi.fn()
+    renderWithProviders(<DomainDialog open domain={DOMAIN} tenants={TENANTS} tenantsMissing={null} onClose={onClose} onSave={onSave} onTest={onTest} {...props} />)
+    return { onSave, onTest, onClose }
+  }
+  const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement
+  const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } })
+  const test = () => fireEvent.click(screen.getByRole('button', { name: 'Test' }))
+  const result = () => screen.getByRole('status')
+  const failing = (step: string, code: string, over: Partial<VdiDomainReport> = {}) => {
+    const i = PASSED.steps.findIndex(s => s.step === step)
+    return { ok: true, report: { ...PASSED, ok: false, steps: [...PASSED.steps.slice(0, i), { step, ok: false, code }], names: null, ...over } }
+  }
+
+  it('creates a domain from what is typed, its NetBIOS name filled in by the test', async () => {
+    const { onSave, onTest } = show({ domain: null })
+    type('Name', ' Head office ')
+    type('DNS name', 'CORP.test')
+    type('Domain controllers', 'DC1.corp.test\n dc2.corp.test\ndc1.corp.test')
+    type('OU of the computers', 'OU=VDI,DC=corp,DC=test')
+    type('Service account', 'svc@corp.test')
+    type('Password', 'p w')
+    expect(saveButton().disabled).toBe(true)
+    test()
+    await waitFor(() => expect(field('NetBIOS name').value).toBe('CORP'))
+    const reached = { dnsName: 'corp.test', controllers: ['dc1.corp.test', 'dc2.corp.test'], caPem: null, bindUser: 'svc@corp.test', bindPassword: 'p w', computersOu: 'OU=VDI,DC=corp,DC=test' }
+    expect(onTest).toHaveBeenCalledWith({ ...reached, netbiosName: '' })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Beta' }))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ ...reached, name: 'Head office', netbiosName: 'CORP', tenantIds: ['t2'] }))
+  })
+
+  it('never fills the password, and says one is stored', () => {
+    show()
+    expect(field('Password').value).toBe('')
+    expect(field('Password').type).toBe('password')
+    expect(field('Password').autocomplete).toBe('new-password')
+    expect(screen.getByText('Already stored. Leave empty to keep it.')).toBeTruthy()
+  })
+
+  it('sends only what changed', async () => {
+    const { onSave, onClose } = show()
+    type('Name', 'HQ')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Beta' }))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ name: 'HQ', tenantIds: ['t1', 't2'] }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  it.each([
+    ['Domain controllers', 'dc2.corp.test\ndc1.corp.test'],
+    ['CA certificate', '-----BEGIN CERTIFICATE-----'],
+    ['Service account', 'other@corp.test'],
+  ])('asks for the password again when %s changes, says why, and sends nothing without it', async (label, value) => {
+    const { onSave, onTest } = show()
+    type(label, value)
+    expect(screen.getByText(/Type it again/)).toBeTruthy()
+    fireEvent.click(saveButton())
+    test()
+    expect(onSave).not.toHaveBeenCalled()
+    expect(onTest).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(field('Password'))
+    expect(field('Password').getAttribute('aria-invalid')).toBe('true')
+    type('Password', 'secret')
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ bindPassword: 'secret' })))
+  })
+
+  it('does not ask for it when the OU changes, as the server does not', async () => {
+    const { onSave } = show()
+    type('OU of the computers', 'OU=Desktops,DC=corp,DC=test')
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ computersOu: 'OU=Desktops,DC=corp,DC=test' }))
+  })
+
+  it('tests a saved domain with the password it has', async () => {
+    const { onTest } = show()
+    expect(screen.getByText('Creates a trial computer in the OU, then deletes it.')).toBeTruthy()
+    test()
+    await waitFor(() => expect(onTest).toHaveBeenCalledWith(expect.objectContaining({ id: 'dom1', bindPassword: '', netbiosName: 'CORP' })))
+    await waitFor(() => expect(within(result()).getAllByRole('listitem')).toHaveLength(7))
+    expect(result().textContent).toContain('The test passed')
+    expect(result().textContent).toContain('dc1.corp.test')
+    expect(result().textContent).not.toMatch(/up to an hour/)
+  })
+
+  it('shows each step up to the one that failed, with what to do and no code', async () => {
+    const { onTest } = show()
+    onTest.mockResolvedValue(failing('ou', 'ad_ou_not_found'))
+    test()
+    await waitFor(() => expect(result().textContent).toContain('The test failed'))
+    const steps = within(result()).getAllByRole('listitem').map(li => li.textContent)
+    expect(steps).toHaveLength(5)
+    expect(steps[0]).toContain('A controller answers')
+    expect(steps[4]).toContain('The service account does not find this OU')
+    expect(result().textContent).not.toMatch(/ad_/)
+  })
+
+  it.each([
+    ['connect', 'ad_unreachable', /port 636/],
+    ['certificate', 'ad_certificate', /CA certificate/],
+    ['create', 'ad_refused', /may not create a computer/],
+    ['delete', 'ad_refused', /could not delete the trial computer/],
+    ['ou', 'ad_unreachable', /stopped answering/],
+    ['names', 'from_the_future', /The operation failed/],
+  ])('says %s failing with %s in words', async (step, code, text) => {
+    const { onTest } = show()
+    onTest.mockResolvedValue(failing(step, code))
+    test()
+    await waitFor(() => expect(result().textContent).toMatch(text))
+  })
+
+  it('says, where a saved account is refused, how its wait ends', async () => {
+    const { onTest } = show()
+    onTest.mockResolvedValue(failing('sign_in', 'ad_bind_refused'))
+    test()
+    await waitFor(() => expect(result().textContent).toMatch(/wait up to an hour/))
+    cleanup()
+    const fresh = show({ domain: null })
+    for (const [label, value] of [['DNS name', 'corp.test'], ['Domain controllers', 'dc1.corp.test'], ['OU of the computers', 'OU=VDI,DC=corp,DC=test'], ['Service account', 'svc'], ['Password', 'x']]) type(label, value)
+    fresh.onTest.mockResolvedValue(failing('sign_in', 'ad_bind_refused'))
+    test()
+    await waitFor(() => expect(result().textContent).toMatch(/refuses the service account/))
+    expect(result().textContent).not.toMatch(/an hour/)
+  })
+
+  it('names the domain as it calls itself, and the trial computer left behind', async () => {
+    const { onTest } = show()
+    onTest.mockResolvedValue(failing('names', 'ad_netbios_name_differs', { names: { dnsName: 'corp.test', netbiosName: 'CORP0' } }))
+    test()
+    await waitFor(() => expect(result().textContent).toContain('CORP0'))
+    expect(field('NetBIOS name').value).toBe('CORP')
+    onTest.mockResolvedValue(failing('delete', 'ad_refused', { leftover: 'PXC-TEST-A1B2C3' }))
+    test()
+    await waitFor(() => expect(result().textContent).toContain('PXC-TEST-A1B2C3'))
+  })
+
+  it('drops a result, and an answer still to come, once a tested field changes', async () => {
+    const { onTest } = show()
+    test()
+    await waitFor(() => expect(result().textContent).toContain('The test passed'))
+    type('DNS name', 'other.test')
+    expect(result().textContent).toBe('')
+    let answer!: (r: unknown) => void
+    onTest.mockReturnValue(new Promise(r => { answer = r }))
+    test()
+    expect(result().textContent).toContain('Testing')
+    type('DNS name', 'third.test')
+    await act(async () => answer({ ok: true, report: PASSED }))
+    expect(result().textContent).toBe('')
+  })
+
+  it.each([
+    [{ code: 'name_taken' }, 'Name', /already has this name/],
+    [{ code: 'password_required' }, 'Password', /has to be typed again/],
+    [{ code: 'ou_outside_domain' }, 'OU of the computers', /not in the domain/],
+    [{ code: 'invalid_input', fields: ['controllers'] }, 'Domain controllers', /have to be corrected/],
+  ])('marks the field of the refusal %o', async (refusal, label, text) => {
+    const { onSave, onClose } = show()
+    onSave.mockResolvedValue(refusal)
+    fireEvent.click(saveButton())
+    expect((await screen.findByRole('alert')).textContent).toMatch(text)
+    expect(field(label).getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(field(label))
+    expect(onClose).not.toHaveBeenCalled()
+    type(label, 'x')
+    expect(field(label).getAttribute('aria-invalid')).toBe('false')
+  })
+
+  it('names the pools that hold the name, the OU or the loan', async () => {
+    const { onSave } = show()
+    onSave.mockResolvedValue({ code: 'domain_in_use', pools: ['sales', 'dev'] })
+    type('DNS name', 'other.test')
+    fireEvent.click(saveButton())
+    expect((await screen.findByRole('alert')).textContent).toContain('sales, dev')
+  })
+
+  it('shows a refusal of the test beside its button', async () => {
+    const { onTest } = show()
+    onTest.mockResolvedValue({ ok: false, code: 'ou_outside_domain' })
+    test()
+    await waitFor(() => expect(result().textContent).toMatch(/not in the domain/))
+    expect(field('OU of the computers').getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it('says that the tenants could not be read, and keeps those it is lent to', async () => {
+    const { onSave } = show({ tenants: [], tenantsMissing: 'error' })
+    expect(screen.getByText('The list of tenants could not be read.')).toBeTruthy()
+    expect((screen.getByRole('checkbox', { name: 'Acme' }) as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({}))
   })
 })

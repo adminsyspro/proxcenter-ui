@@ -20,6 +20,8 @@ export interface VdiPoolRow {
   protocols: string[]
   /** CIDR of the networks the desktops live in, optional. */
   desktopNetworks: string[]
+  /** The Active Directory its desktops join; null: an automatic Windows account on each. */
+  domainId?: string | null
   enabled: boolean
   lastError: string | null
   deletingAt: string | null
@@ -35,6 +37,8 @@ export interface VdiOptions {
   groupsByRealm: Record<string, string[]>
   /** Networks the provider allows the caller's tenant; empty for the provider. */
   allowedNetworks?: string[]
+  /** Those a pool of the caller's tenant may join. */
+  domains?: Array<{ id: string; name: string }>
 }
 
 export interface VdiDesktopRow {
@@ -54,10 +58,12 @@ export interface VdiDesktopRow {
   assignedVdiUser: { email: string; name: string | null; realmName?: string | null; realmKind?: 'ldap' | 'oidc' | null } | null
   /** Portal of the desktop's open session, provider tenant only. */
   portalName?: string | null
+  /** The account of the domain let into the desktop; null in a pool without a domain. */
+  domainAccount?: string | null
   lastSessionEndAt: string | null
   error: string | null
   createdAt: string
-  /** Where its preparation for RDP is: boot, configure, verify, stop; null outside of it. */
+  /** Where its preparation for RDP is: boot, configure, join, verify, stop; null outside of it. */
   prepStep?: string | null
   /** Prepared before its first user: only such a desktop opens over RDP. */
   rdpReady?: boolean
@@ -83,9 +89,34 @@ export interface VdiTemplateBuildRow {
 
 export interface VdiTenantNetworksRow { tenantId: string; name: string; networks: string[]; updatedAt: string | null }
 
+/** An Active Directory as the provider sees it. The password never comes back. */
+export interface VdiDomainRow {
+  id: string
+  name: string
+  dnsName: string
+  netbiosName: string
+  controllers: string[]
+  caPem: string | null
+  bindUser: string
+  hasPassword: boolean
+  computersOu: string
+  tenants: Array<{ id: string; name: string }>
+}
+
+/** What a trial of a domain gave: the steps in order, up to the first that failed. */
+export interface VdiDomainReport {
+  ok: boolean
+  controller: string | null
+  steps: Array<{ step: string; ok: boolean; code?: string }>
+  names: { dnsName: string; netbiosName: string } | null
+  /** A trial computer that may still be in the OU. */
+  leftover: string | null
+}
+
 /** Errors of a desktop's preparation; a pool whose lastError is one of them is held back. */
 export const PREP_ERRORS = [
   'rdp_boot_failed', 'rdp_setup_timeout', 'rdp_not_windows', 'rdp_configure_failed', 'rdp_no_address', 'rdp_not_generalized', 'rdp_verify_failed', 'rdp_stop_timeout',
+  'rdp_domain_not_found', 'rdp_domain_join_failed', 'rdp_ad_name_taken', 'rdp_ad_refused', 'rdp_ad_unreachable',
 ]
 /** The errors that condemn the template: the desktops cloned from it are bad too. */
 export const TEMPLATE_ERRORS = ['rdp_not_generalized', 'rdp_not_windows']
@@ -214,6 +245,19 @@ export function realmLabels(realms: VdiRealmRow[], attached: Array<{ id: string;
 export function vdiErrorText(t: { (key: string): string; has: (key: string) => boolean }, code: string | null | undefined): string {
   if (!code) return ''
   return t.has(`errors.${code}`) ? t(`errors.${code}`) : `${t('errors.generic')} (${code})`
+}
+
+/** Where the text of a failed trial is, under `vdi`. A refusal is told by the right that is missing at that step, a silence by whether the controller had answered. */
+export function domainFailureKey(code: string, step?: string): string {
+  if (code === 'ad_refused' && step && ['names', 'ou', 'create', 'delete'].includes(step)) return `domains.failures.${step}_refused`
+  if (code === 'ad_unreachable' && step && step !== 'connect') return 'domains.failures.ad_lost'
+  return `domains.failures.${code}`
+}
+
+/** A code of the directory in the user's language; any other one as the other errors. */
+export function domainFailureText(t: { (key: string): string; has: (key: string) => boolean }, code: string | undefined, step?: string): string {
+  const key = domainFailureKey(code ?? '', step)
+  return t.has(key) ? t(key) : vdiErrorText(t, code)
 }
 
 /** A protocol by its name; one that is no longer offered still shows in the history. */

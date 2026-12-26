@@ -8,7 +8,9 @@ import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { checkDesktopNetworks, checkPoolScope, checkRdpPool, poolCreateSchema, poolWarnings } from "@/lib/vdi/api"
+import { DomainRefusal } from "@/lib/vdi/domains"
 import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
+import { holdDomain } from "@/lib/vdi/poolDomain"
 import { COUNTED, poolView } from "@/lib/vdi/poolView"
 import { readGuests } from "@/lib/vdi/reconcilerRuntime"
 
@@ -50,33 +52,38 @@ async function handlePost(req: Request) {
 
   let pool
   try {
-    pool = await prisma.vdiPool.create({
-      data: {
-        id: randomUUID(),
-        tenantId: user.tenantId,
-        vdcId: scope.vdcId,
-        connectionId: input.connectionId,
-        name: input.name,
-        templateVmid: input.templateVmid,
-        templateNode: input.templateNode,
-        namePattern: input.namePattern,
-        minSize: input.minSize,
-        maxSize: input.maxSize,
-        spareCount: input.spareCount,
-        maxConcurrentPerNode: input.maxConcurrentPerNode,
-        protocols: input.protocols,
-        desktopNetworks: checked.networks,
-        enabled: input.enabled,
-      },
+    pool = await prisma.$transaction(async tx => {
+      if (input.domainId) await holdDomain(tx, input.domainId, user.tenantId)
+      return tx.vdiPool.create({
+        data: {
+          id: randomUUID(),
+          tenantId: user.tenantId,
+          vdcId: scope.vdcId,
+          connectionId: input.connectionId,
+          name: input.name,
+          templateVmid: input.templateVmid,
+          templateNode: input.templateNode,
+          namePattern: input.namePattern,
+          minSize: input.minSize,
+          maxSize: input.maxSize,
+          spareCount: input.spareCount,
+          maxConcurrentPerNode: input.maxConcurrentPerNode,
+          protocols: input.protocols,
+          desktopNetworks: checked.networks,
+          domainId: input.domainId,
+          enabled: input.enabled,
+        },
+      })
     })
   } catch (e: any) {
+    if (e instanceof DomainRefusal) return vdiCode(e.code, e.status)
     if (e?.code === "P2002") return vdiCode("name_taken", 409)
     throw e
   }
 
   await audit({
     action: "vdi.pool.create", category: "vdi", resourceType: "vdi_pool", resourceId: pool.id, resourceName: pool.name,
-    details: { connectionId: pool.connectionId, vdcId: pool.vdcId, templateVmid: pool.templateVmid, minSize: pool.minSize, maxSize: pool.maxSize, spareCount: pool.spareCount, protocols: pool.protocols, desktopNetworks: pool.desktopNetworks },
+    details: { connectionId: pool.connectionId, vdcId: pool.vdcId, templateVmid: pool.templateVmid, minSize: pool.minSize, maxSize: pool.maxSize, spareCount: pool.spareCount, protocols: pool.protocols, desktopNetworks: pool.desktopNetworks, domainId: pool.domainId },
   })
   return NextResponse.json({ data: { ...poolView(pool, []), warnings: await poolWarnings(user, pool.desktopNetworks) } }, { status: 201 })
 }

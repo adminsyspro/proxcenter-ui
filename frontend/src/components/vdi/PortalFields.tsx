@@ -85,31 +85,40 @@ export function SourcesField({ value, onChange, problem, error = false, note = n
   )
 }
 
-export interface RealmChoice {
+export interface CheckChoice {
   id: string
   label: string
 }
 
-interface RealmChecksProps {
-  choices: RealmChoice[]
-  /** Why the choices are missing, null once the realms are read. */
+interface ChecksProps {
+  choices: CheckChoice[]
+  /** Why the choices are missing, null once they are read. */
   missing: 'loading' | 'error' | null
   value: string[]
   onChange: (ids: string[]) => void
 }
 
-/** The realms a portal serves, as check boxes. None is allowed, and said: the realm may be created later. */
-export function RealmChecks({ choices, missing, value, onChange }: RealmChecksProps) {
-  const t = useTranslations('vdi')
+interface CheckListProps extends ChecksProps {
+  legend: string
+  loading: string
+  failed: string
+  /** What it means to choose none. */
+  none: string
+  /** Choosing none is most often an oversight. */
+  noneIsWarning?: boolean
+}
+
+/** A few choices among many, as check boxes. None is allowed, and what that means is said. */
+export function CheckList({ choices, missing, value, onChange, legend, loading, failed, none, noneIsWarning = false }: CheckListProps) {
   const noteId = useId()
   // While the list loads, nothing chosen says nothing yet.
-  const none = value.length === 0 && missing !== 'loading'
+  const isNone = value.length === 0 && missing !== 'loading'
   return (
     <Box
-      component='fieldset' aria-describedby={missing || none ? noteId : undefined}
+      component='fieldset' aria-describedby={missing || isNone ? noteId : undefined}
       sx={{ border: 1, borderColor: 'divider', borderRadius: 1, px: '8px', pt: 0, pb: 1, m: 0, minWidth: 0 }}
     >
-      <Typography component='legend' variant='caption' sx={{ color: 'text.secondary', px: '5px' }}>{t('portals.realms')}</Typography>
+      <Typography component='legend' variant='caption' sx={{ color: 'text.secondary', px: '5px' }}>{legend}</Typography>
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', columnGap: 1, maxHeight: 200, overflowY: 'auto' }}>
         {choices.map(r => (
           <FormControlLabel
@@ -123,10 +132,20 @@ export function RealmChecks({ choices, missing, value, onChange }: RealmChecksPr
         ))}
       </Box>
       <Box id={noteId} aria-live='polite' sx={{ px: '5px' }}>
-        {missing === 'loading' && <Typography variant='caption' sx={{ display: 'block', color: 'text.secondary' }}>{t('portals.realmsLoading')}</Typography>}
-        {missing === 'error' && <Typography variant='caption' sx={[{ display: 'block' }, signalSx('error')]}>{t('portals.realmsError')}</Typography>}
-        {none && <Typography variant='caption' sx={[{ display: 'block' }, signalSx('warning')]}>{t('portals.realmsNone')}</Typography>}
+        {missing === 'loading' && <Typography variant='caption' sx={{ display: 'block', color: 'text.secondary' }}>{loading}</Typography>}
+        {missing === 'error' && <Typography variant='caption' sx={[{ display: 'block' }, signalSx('error')]}>{failed}</Typography>}
+        {isNone && <Typography variant='caption' sx={[{ display: 'block' }, noneIsWarning ? signalSx('warning') : { color: 'text.secondary' }]}>{none}</Typography>}
       </Box>
     </Box>
+  )
+}
+
+/** The realms a portal serves. None is allowed, and said: the realm may be created later. */
+export function RealmChecks(props: ChecksProps) {
+  const t = useTranslations('vdi')
+  return (
+    <CheckList
+      {...props} legend={t('portals.realms')} loading={t('portals.realmsLoading')} failed={t('portals.realmsError')} none={t('portals.realmsNone')} noneIsWarning
+    />
   )
 }

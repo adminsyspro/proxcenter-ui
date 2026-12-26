@@ -146,6 +146,7 @@ describe('VdiAdmin', () => {
       { tab: 'Realms', url: '/api/v1/vdi/realms', empty: 'No realm in this tenant' },
       { tab: 'Portals', url: '/api/v1/vdi/portals', empty: 'No portal paired yet' },
       { tab: 'Portals', url: '/api/v1/vdi/tenant-networks', empty: 'No tenant yet' },
+      { tab: 'Portals', url: '/api/v1/vdi/domains', empty: 'No domain yet' },
     ]
 
     const openTab = (name: string) => fireEvent.click(screen.getByRole('tab', { name }))
@@ -473,6 +474,66 @@ describe('VdiAdmin', () => {
       fireEvent.click(dialog.getByRole('button', { name: 'Save' }))
       await waitFor(() => expect(mutate).toHaveBeenCalled())
       expect((dialog.getByLabelText('Name') as HTMLInputElement).value).toBe('renamed')
+    })
+  })
+
+  describe('Active Directory domains', () => {
+    const DOMAIN = { id: 'dom1', name: 'Head office', dnsName: 'corp.test', netbiosName: 'CORP', controllers: ['dc1.corp.test'], caPem: null, bindUser: 'svc', hasPassword: true, computersOu: 'OU=VDI,DC=corp,DC=test', tenants: [] }
+    const openPortals = () => {
+      answers['/api/v1/vdi/domains'] = { data: [DOMAIN] }
+      answers['/api/v1/vdi/tenant-networks'] = { data: [{ tenantId: 't1', name: 'Acme', networks: [], updatedAt: null }] }
+      renderWithProviders(<VdiAdmin />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Portals' }))
+      return within(screen.getByTestId('vdi-domain-dom1'))
+    }
+
+    it('are managed by the provider, beside the networks of the tenants', async () => {
+      const row = openPortals()
+      fireEvent.click(row.getByRole('button', { name: 'Edit' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      fireEvent.click(dialog.getByRole('checkbox', { name: 'Acme' }))
+      fireEvent.click(dialog.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/vdi/domains/dom1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ tenantIds: ['t1'] }) })))
+      // The list, and the choice of the pool form.
+      await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2))
+    })
+
+    it('are tested, and refused with the names of the pools', async () => {
+      const row = openPortals()
+      fireEvent.click(row.getByRole('button', { name: 'Edit' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      fetchSpy.mockImplementation(async (url: string) => (url.endsWith('/test')
+        ? new Response(JSON.stringify({ data: { ok: false, controller: null, steps: [{ step: 'connect', ok: false, code: 'ad_unreachable' }], names: null, leftover: null } }), { status: 200 })
+        : new Response(JSON.stringify({ error: 'domain_in_use', pools: ['sales'] }), { status: 409 })))
+      fireEvent.click(dialog.getByRole('button', { name: 'Test' }))
+      expect(await dialog.findByText(/No controller answers/)).toBeTruthy()
+      fireEvent.change(dialog.getByLabelText('DNS name'), { target: { value: 'other.test' } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Save' }))
+      expect(await dialog.findByText(/sales/)).toBeTruthy()
+    })
+
+    it('are deleted', async () => {
+      const row = openPortals()
+      fireEvent.click(row.getByRole('button', { name: 'Delete' }))
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/vdi/domains/dom1', expect.objectContaining({ method: 'DELETE' })))
+    })
+
+    it('are never asked for nor shown to a tenant', () => {
+      tenant.isProvider = false
+      renderWithProviders(<VdiAdmin />)
+      for (const tab of screen.getAllByRole('tab')) fireEvent.click(tab)
+      expect([...urls].filter(u => u.includes('domains'))).toEqual([])
+      expect(screen.queryByText('Active Directory domains')).toBeNull()
+    })
+
+    it('reads the pools again when a desktop came before the change of domain', async () => {
+      renderWithProviders(<VdiAdmin />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Pools' }))
+      fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ error: 'pool_has_desktops' }), { status: 409 }))
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(mutate).toHaveBeenCalled())
     })
   })
 })

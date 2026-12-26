@@ -243,6 +243,8 @@ export async function ensureAccount(
 const DOMAIN_ACCOUNT_SID = /^S-1-5-21(-\d{1,10}){4}$/
 /** The `detail` of a desktop that has a local account of the same name. */
 export const LOCAL_TWIN = "local_twin"
+/** The `detail` of a desktop that does not reach its domain, or that the domain no longer knows; the status of Windows follows. */
+export const CHANNEL_DOWN = /^channel: /
 
 /**
  * How an account stands among the Remote Desktop users: `absent`, `there` already,
@@ -254,7 +256,7 @@ export type GroupMember = (typeof GROUP_MEMBER)[number]
 
 /**
  * How the domain account `sid`, named `accountName`, stands: refused on a desktop
- * that is not in `domain`, and with `LOCAL_TWIN`. One that is absent is only let in
+ * that is not in `domain`, with `LOCAL_TWIN`, and with a detail of `CHANNEL_DOWN`. One that is absent is only let in
  * when `claimed`, recorded by the caller as added by ProxCenter. `previousSid`, the
  * one recorded before, is put out.
  */
@@ -270,7 +272,7 @@ export async function allowDomainUser(
   if (r.ok === false) {
     if (/^account: local_twin /.test(r.detail)) return failed(LOCAL_TWIN)
     // A Windows that has just started, or a controller it waits for.
-    return failed(/^(?:domain|members): TimeoutException /.test(r.detail) ? AGENT_SILENT : codeOnly(r.detail))
+    return failed(/^(?:(?:domain|members): TimeoutException|channel: starting) /.test(r.detail) ? AGENT_SILENT : codeOnly(r.detail))
   }
   const member = GROUP_MEMBER.find(m => m === r.value.member)
   if (!member || (member !== "there" && claimed === (member === "absent"))) return failed("unreadable_answer")

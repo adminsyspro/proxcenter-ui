@@ -11,7 +11,7 @@ import { prismaTest } from '@/__tests__/setup/prisma-test'
 const allowDomainUser = vi.hoisted(() => vi.fn<(...a: any[]) => Promise<any>>())
 vi.hoisted(() => { process.env.APP_SECRET ||= 'domain-account-test' })
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
-vi.mock('./windowsGuest', () => ({ AGENT_SILENT: 'agent_silent', LOCAL_TWIN: 'local_twin', allowDomainUser }))
+vi.mock('./windowsGuest', () => ({ AGENT_SILENT: 'agent_silent', CHANNEL_DOWN: /^channel: /, LOCAL_TWIN: 'local_twin', allowDomainUser }))
 
 const { BIND_PASSWORD, DIRECTORY_TEXT, FakeDirectory, makeAuthority, makeCertificate, sidBytes, testDomain } = await import('./__tests__/fakeDirectory')
 const { encryptSecret } = await import('@/lib/crypto/secret')
@@ -318,6 +318,15 @@ describe('letDomainUserIn', () => {
     expect(await letIn()).toEqual({ ok: false, code: 'windows_account_failed' })
     expect(log.mock.calls.flat().join()).toContain('other_domain')
     expect(await row()).toMatchObject({ windowsAccount: null, windowsAccountSid: null })
+  })
+
+  it('says when the desktop does not reach its domain, with one line for all the tries: nothing is claimed, and nobody loses their place', async () => {
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { windowsAccount: 'bob', windowsAccountSid: OTHER_SID } })
+    allowDomainUser.mockResolvedValue({ ok: false, detail: 'channel: win32_1311 0x80131501' })
+    for (let i = 0; i < 3; i++) expect(await letIn()).toEqual({ ok: false, code: 'windows_domain_unreachable' })
+    expect(log.mock.calls.flat().filter((line: string) => /desktop d1 \(VMID 28601\).*win32_1311/.test(line))).toHaveLength(1)
+    expect(await row()).toMatchObject({ windowsAccount: 'bob', windowsAccountSid: OTHER_SID })
+    expect(journal).not.toHaveBeenCalled()
   })
 
   it('asks again while the agent is silent or Proxmox is cut, and is slow once its time is over', async () => {

@@ -10,7 +10,7 @@ vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pveFetch }))
 vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await original<object>()), agentExec: m.exec }))
 
 import { ROUTE_DEADLINE_MS } from './desktopAddress'
-import { AGENT_SILENT, allowDomainUser, configureRdp, ensureAccount, joinDomain, readDomain, readIdentity, renewMachinePassword, startSysprep, sysprepState, windowsState } from './windowsGuest'
+import { AGENT_SILENT, allowDomainUser, CHANNEL_DOWN, configureRdp, ensureAccount, joinDomain, readDomain, readIdentity, renewMachinePassword, startSysprep, sysprepState, windowsState } from './windowsGuest'
 import * as scripts from './windowsScripts'
 
 const target = { conn: { id: 'c1' } as any, node: 'pve1', vmid: 28641 }
@@ -385,6 +385,11 @@ describe('allowDomainUser', () => {
       // A Windows that is still starting: to ask again.
       ['domain: TimeoutException 0x80131505', AGENT_SILENT],
       ['members: TimeoutException 0x80131505', AGENT_SILENT],
+      ['channel: starting 0x80131501', AGENT_SILENT],
+      // Its domain does not answer it, or no longer knows it: the status goes to the log.
+      ['channel: win32_1311 0x80131501', 'channel: win32_1311 0x80131501'],
+      ['channel: win32_1789 0x80131501', 'channel: win32_1789 0x80131501'],
+      ['channel: TimeoutException 0x80131505', 'channel: TimeoutException 0x80131505'],
     ]) {
       prints({ ok: false, detail })
       expect(await allowDomainUser(target, ALLOW, signal)).toEqual({ ok: false, detail: kept })
@@ -401,8 +406,24 @@ describe('allowDomainUser', () => {
     expect(m.exec).not.toHaveBeenCalled()
   })
 
-  it('refuses another domain, then a local twin, before it changes anything; the previous account leaves before the new one comes', () => {
-    const order = ["throw 'other_domain'", "throw 'local_twin'", 'Remove-LocalGroupMember', 'Add-LocalGroupMember'].map(at)
+  it('tells a domain the desktop cannot reach from every other failure', () => {
+    for (const detail of ['channel: win32_1311 0x80131501', 'channel: TimeoutException 0x80131505', 'channel: unreadable 0x80131501']) expect(CHANNEL_DOWN.test(detail), detail).toBe(true)
+    for (const detail of [AGENT_SILENT, 'domain: other_domain 0x80131501', 'local_twin', 'script_failed']) expect(CHANNEL_DOWN.test(detail), detail).toBe(false)
+  })
+
+  // Seen in the lab: without its domain, Windows looks for the user among its own accounts and says that a good password is wrong.
+  it('asks Windows for its secure channel, by the words of nltest since it exits with 0 whatever they say, within a third of the time of a connection', () => {
+    expect(at("Nltest 10 ('/sc_verify:' + $in['domain'])")).toBeLessThan(at("if ($said -notmatch '= 0 0x0') { throw 'unreadable' }"))
+    expect(script).toContain("if ($said -match '= ([1-9]\\d{0,9}) 0x') { throw ('win32_' + $Matches[1]) }")
+    expect(script).toContain('$nltest.WaitForExit($seconds * 1000)')
+  })
+
+  it('takes a Windows that started less than 3 minutes ago for one that is still starting, by its own clock: the VM may have been on for days', () => {
+    expect(at("throw 'unreadable'")).toBeLessThan(at("if (([Environment]::TickCount -band [int]::MaxValue) -lt 180000) { throw 'starting' }"))
+  })
+
+  it('refuses another domain, a local twin, then a domain out of reach, before it changes anything; the previous account leaves before the new one comes', () => {
+    const order = ["throw 'other_domain'", "throw 'local_twin'", '/sc_verify:', 'Remove-LocalGroupMember', 'Add-LocalGroupMember'].map(at)
     expect(order).toEqual([...order].sort((a, b) => a - b))
   })
 

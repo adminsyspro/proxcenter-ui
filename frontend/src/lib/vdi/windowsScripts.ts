@@ -544,12 +544,10 @@ if ($late) { $step = 'join'; throw $late }
 Answer @{ ok = $true }`, { input: true, locked: true })
 
 /**
- * The password a desktop joined with stays valid in the directory until its machine
- * changes it. Windows does so at the controller its secure channel is with, and
- * nltest takes no other for that: the channel is put first on the one that has the
- * computer. nltest names the status in numbers, whatever the language.
+ * nltest names a status in numbers, whatever the language, and exits with 0 even when
+ * that status is a failure: only its words, left in `$said`, tell.
  */
-export const RENEW_MACHINE_PASSWORD_SCRIPT = script(String.raw`${ASK}${RESTARTED}function Nltest($seconds, $argument) {
+const NLTEST = String.raw`function Nltest($seconds, $argument) {
   $nltest = New-Object Diagnostics.Process
   $nltest.StartInfo.FileName = $windows + '\System32\nltest.exe'
   $nltest.StartInfo.Arguments = $argument
@@ -559,11 +557,19 @@ export const RENEW_MACHINE_PASSWORD_SCRIPT = script(String.raw`${ASK}${RESTARTED
   $nltest.StartInfo.RedirectStandardError = $true
   $null = $nltest.Start()
   if (-not $nltest.WaitForExit($seconds * 1000)) { $nltest.Kill(); throw (New-Object TimeoutException) }
-  $said = $nltest.StandardOutput.ReadToEnd() + $nltest.StandardError.ReadToEnd()
+  $script:said = $nltest.StandardOutput.ReadToEnd() + $nltest.StandardError.ReadToEnd()
   if ($said -match '= ([1-9]\d{0,9}) 0x') { throw ('win32_' + $Matches[1]) }
   if ($nltest.ExitCode -ne 0) { throw ('exit_{0:x}' -f $nltest.ExitCode) }
 }
-$step = 'reset'
+`
+
+/**
+ * The password a desktop joined with stays valid in the directory until its machine
+ * changes it. Windows does so at the controller its secure channel is with, and
+ * nltest takes no other for that: the channel is put first on the one that has the
+ * computer.
+ */
+export const RENEW_MACHINE_PASSWORD_SCRIPT = script(String.raw`${ASK}${RESTARTED}${NLTEST}$step = 'reset'
 if ($in['controller']) { Nltest 30 ('/sc_reset:' + $in['domain'] + '\' + $in['controller']) }
 $step = 'renew'
 Nltest 35 ('/sc_change_pwd:' + $in['domain'])
@@ -579,16 +585,30 @@ Answer @{ ok = $true }`, { input: true, locked: true })
  * Windows tries a local account of the same name first, whatever its state, and
  * the user would be refused with the right password.
  *
+ * It also looks there when it cannot reach its domain, and calls a good password
+ * wrong. So the secure channel is asked for first, and nothing is changed without it:
+ * `sc_verify` speaks to a controller, where `sc_query` repeats what was true before. A
+ * Windows that has just started makes that channel a moment later: it is `starting`,
+ * by its own clock, since a restart from inside does not show in that of the VM.
+ *
  * The members are read as SIDs: one that no longer has a name, or whose domain does
  * not answer, stops Get-LocalGroupMember. Groups are only changed for new sign-ins:
  * a session that is open goes on.
  */
-export const ALLOW_DOMAIN_USER_SCRIPT = script(String.raw`${ASK}$group = 'S-1-5-32-555'
+export const ALLOW_DOMAIN_USER_SCRIPT = script(String.raw`${ASK}${NLTEST}$group = 'S-1-5-32-555'
 $step = 'domain'
 $system = @(Ask 8 'Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 5')[0]
 if (-not $system.PartOfDomain -or $system.Domain -ne $in['domain']) { throw 'other_domain' }
 $step = 'account'
 if (@(Get-LocalUser | ForEach-Object { $_.Name }) -contains $in['accountName']) { throw 'local_twin' }
+$step = 'channel'
+try {
+  Nltest 10 ('/sc_verify:' + $in['domain'])
+  if ($said -notmatch '= 0 0x0') { throw 'unreadable' }
+} catch {
+  if (([Environment]::TickCount -band [int]::MaxValue) -lt 180000) { throw 'starting' }
+  throw
+}
 $step = 'members'
 $members = @(Ask 15 @'
 $members = [ADSI]('WinNT://' + [Environment]::MachineName + '/' + (Get-LocalGroup -SID $args[0]).Name + ',group')

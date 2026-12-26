@@ -12,7 +12,7 @@ import { withStoredDirectory } from './directorySignIn'
 import { unlessAborted } from './infrastructure'
 import { logVdiFailure, traceVdiFailure } from './log'
 import { untilAnswered } from './windowsAccount'
-import { allowDomainUser, LOCAL_TWIN } from './windowsGuest'
+import { allowDomainUser, CHANNEL_DOWN, LOCAL_TWIN } from './windowsGuest'
 import { ACCOUNT_NAME_MAX } from './windowsScripts'
 
 /** `domain`: `name` is what a tenant knows it by. */
@@ -23,6 +23,7 @@ export const REFUSED_STATUS = {
   windows_account_not_found: 409,
   windows_account_disabled: 409,
   windows_account_local_twin: 409,
+  windows_domain_unreachable: 409,
   windows_account_failed: 502,
   domain_unavailable: 503,
 } as const
@@ -74,7 +75,7 @@ export async function domainAccountOf(pool: { domainId: string }, vdiUser: { rea
 }
 
 /** `slow`: Windows had no time to answer, asking again is all there is to do. */
-export type LetInResult = { ok: true } | { ok: false; code: 'slow' | 'windows_account_local_twin' | 'windows_account_failed' }
+export type LetInResult = { ok: true } | { ok: false; code: 'slow' | 'windows_account_local_twin' | 'windows_domain_unreachable' | 'windows_account_failed' }
 
 /** What ProxCenter changed in the group: `added`, the account; `replacedSid`, the one it had let in before, put out. */
 export type GroupChange = { added: boolean; replacedSid: string | null }
@@ -109,7 +110,12 @@ export async function letDomainUserIn(desktop: { id: string }, vdiUser: { id: st
       const claimed = recorded === sid
       const r = await untilAnswered(what, () => allowDomainUser(target, { domain: account.domain.dnsName, sid, accountName, previousSid: claimed ? null : recorded, claimed }, signal), signal)
       if (!r) return { ok: false, code: 'slow' }
-      if (r.ok === false) return r.detail === LOCAL_TWIN ? { ok: false, code: 'windows_account_local_twin' } : failed(r.detail)
+      if (r.ok === false) {
+        if (r.detail === LOCAL_TWIN) return { ok: false, code: 'windows_account_local_twin' }
+        if (!CHANNEL_DOWN.test(r.detail)) return failed(r.detail)
+        traceVdiFailure(`${what}: the desktop does not reach its domain`, r.detail)
+        return { ok: false, code: 'windows_domain_unreachable' }
+      }
 
       const allowed = r.member !== 'absent'
       // Claimed, but nobody knows yet what came of it.

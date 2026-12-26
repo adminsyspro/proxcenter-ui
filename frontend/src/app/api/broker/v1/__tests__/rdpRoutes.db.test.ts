@@ -37,7 +37,7 @@ vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: async (id
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: (_conn: unknown, p: string, init: any) => m.pve(p, init) }))
 vi.mock('@/lib/proxmox/tasks', () => ({ waitForTask: m.waitForTask }))
 vi.mock('@/lib/console/open', () => ({ openVncSession: m.openVnc, openSpiceSession: m.openVnc }))
-vi.mock('@/lib/vdi/windowsGuest', () => ({ AGENT_SILENT: 'agent_silent', LOCAL_TWIN: 'local_twin', ensureAccount: m.ensureAccount, allowDomainUser: m.allowDomainUser }))
+vi.mock('@/lib/vdi/windowsGuest', () => ({ AGENT_SILENT: 'agent_silent', CHANNEL_DOWN: /^channel: /, LOCAL_TWIN: 'local_twin', ensureAccount: m.ensureAccount, allowDomainUser: m.allowDomainUser }))
 vi.mock('@/lib/vdi/logoff', async (orig) => ({ ...(await orig<typeof import('@/lib/vdi/logoff')>()), logoffWindowsSessions: m.logoff }))
 vi.mock('@/lib/vdi/templateOs', () => ({ templateOs: async () => ({ type: 'windows', name: 'Windows' }) }))
 vi.mock('@/lib/cache/inventoryCache', () => ({ setCachedGuestStatus: vi.fn() }))
@@ -763,6 +763,12 @@ describe('a pool with a domain', () => {
       m.allowDomainUser.mockResolvedValue({ ok: false, detail: 'domain: other_domain 0x80131501' })
       expect(await answer(await own())).toEqual(refusal(502, 'windows_account_failed'))
       expect(log.mock.calls.flat().join()).toContain('other_domain')
+    })
+
+    it('a desktop that does not reach its domain: a good password would be called wrong', async () => {
+      m.allowDomainUser.mockResolvedValue({ ok: false, detail: 'channel: win32_1311 0x80131501' })
+      expect(await answer(await own())).toEqual(refusal(409, 'windows_domain_unreachable'))
+      expect(await auditRows('vdi.desktop.account')).toEqual([])
     })
 
     it('a Windows too slow to answer within the request: desktop_starting', async () => {

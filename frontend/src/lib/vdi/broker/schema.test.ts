@@ -204,7 +204,7 @@ describe('domain messages', () => {
 
   it('names the codes a domain desktop answers', () => {
     const known = committed.$defs.ErrorCode.description
-    for (const code of ['windows_password_required', 'windows_account_not_found', 'windows_account_disabled', 'windows_account_local_twin', 'domain_unavailable']) {
+    for (const code of ['windows_password_required', 'windows_account_not_found', 'windows_account_disabled', 'windows_account_local_twin', 'windows_domain_unreachable', 'domain_unavailable']) {
       expect(known).toMatch(new RegExp(`\\b${code}\\b`))
     }
   })

@@ -18,7 +18,9 @@
 // In a pool with a domain the account is the user's own. It is looked for in the
 // directory, and its password asked for when the portal has none (409
 // windows_password_required, with the account), before a desktop is handed out or
-// started; the desktop lets it in where it would get an account of ours.
+// started; the desktop lets it in where it would get an account of ours. One that
+// does not reach its domain would call the right password wrong: 409
+// windows_domain_unreachable, and the portal sends nothing.
 //
 // One console per desktop, like Horizon: before opening, every other open
 // session of the desktop is ended `replaced` and its streams closed (4409),

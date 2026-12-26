@@ -1,4 +1,5 @@
 import { shellEscape } from "@/lib/ssh/exec"
+import { diskFormatOf } from "./disk-format"
 
 /**
  * Why virt-v2v found no operating system (#1602).
@@ -45,11 +46,13 @@ const CALL_TIMEOUT_SEC = 60
  * `dir <dev> /<name>`, `file <dev> /<path>`, and
  * `path <dev> <asked> <found> <dir|file|missing|link <target>|other>` or
  * `path <dev> <asked> error <message>`, then `end`. `error <message>` when
- * the appliance does not start. The disks are only ever opened read-only.
+ * the appliance does not start. The disks are only ever opened read-only, in
+ * `format`, or without it in the format their name gives (diskFormatOf).
  */
 export function inspectionProbeScript(disks: string[], format?: "qcow2"): string {
   const q = shellEscape
-  const adds = disks.map(d => `-a ${q(d)}`).join(" ")
+  // --format holds for the -a options after it: one for all, or each disk its own.
+  const adds = disks.map(d => (format ? "" : `--format=${diskFormatOf(d)} `) + `-a ${q(d)}`).join(" ")
   const fmt = format ? ` --format=${format}` : ""
   return [
     "(",

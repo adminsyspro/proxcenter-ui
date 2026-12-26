@@ -29,6 +29,7 @@ import { resolveVdcForTenant, checkAndReserveVdcQuota } from "@/lib/vdc/quota"
 import { validateCpuAgainstPolicy, isPolicyRestrictive, resolveAllowedCpuModels, pickPolicyDefaultModel, parseCpuProperty } from "@/lib/vdc/computePolicy"
 import { getAllowedNetworksForTenant, validateNetAgainstScope, resolveSubnetForBridge } from "@/lib/vdc/vnets"
 import { withNicFirewall } from "@/lib/vdc/nicFirewall"
+import { limitWrittenNics, NATIVE_VLAN, readBridgeFacts } from "@/lib/vdc/nativeVlan"
 import { generatePveMacAddress } from "@/lib/vdc/sdn"
 import { allocateIp, allocateIpTracked, releaseIp, IpamExhaustedError, IpamHintUnavailableError } from "@/lib/vdc/ipam"
 import { parseIpconfigLine, scanUsedIpsForSubnet, scannedToIntSet } from "@/lib/vdc/ipamScan"
@@ -44,6 +45,9 @@ import { cicustomValue } from "@/lib/templates/cloudInitCustomFile"
 import { customFileRefusal } from "@/lib/templates/cloudInitCustomFileGuard"
 import { haPermissionDenied, nonSharedStorages, registerHaResource, HA_LOCAL_STORAGE_ERROR } from "@/lib/proxmox/haRegistration"
 import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
+import { QuotaUnverifiableError } from "@/lib/vdc/quotaErrors"
+import { volumeSizeReader } from "@/lib/inventory/guestDiskTotals"
+import { safeLog } from "@/lib/log/sanitize"
 import { vdcPlacementRefusal } from "@/lib/vdc/placement"
 
 export const runtime = "nodejs"
@@ -73,6 +77,28 @@ async function updateDeployment(id: string, status: DeploymentStatus, extra: Rec
     },
   })
 }
+
+/**
+ * What an imported image takes on the target storage, in MB: its virtual size.
+ * An image nobody can measure is refused, as any quota that cannot be read:
+ * counted as nothing, it would pass.
+ */
+async function imageDiskMb(conn: any, node: string, volid: string): Promise<number> {
+  let bytes = 0
+  try {
+    bytes = await volumeSizeReader(conn)(node, volid)
+  } catch (err: any) {
+    console.warn(`[templates/deploy] size of image "${safeLog(volid)}" unreadable on "${safeLog(node)}": ${safeLog(err?.message ?? err)}`)
+  }
+  if (!(bytes > 0)) throw new QuotaUnverifiableError()
+  return Math.ceil(bytes / 1048576)
+}
+
+const quotaRefusal = (check: { violations: string[]; currentUsage: unknown }) => NextResponse.json({
+  error: 'Quota exceeded',
+  violations: check.violations,
+  currentUsage: check.currentUsage,
+}, { status: 409 })
 
 async function handlePost(req: Request, ctx?: { principal?: Principal }) {
   // Quota of the new VM (roadmap#265): reserved from the check until the
@@ -279,6 +305,7 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
     // `if (isTenant)` scope block: provider deploys never fetch scope, so
     // this stays '' for them by construction.
     let dataDiskQosSuffix = ''
+    let deployNetworks: Awaited<ReturnType<typeof getAllowedNetworksForTenant>> = null
     let tenantStagingStorages: Set<string> | null = null
     // The storages a vDC tenant may read on this connection, for the custom
     // cloud-init file (roadmap#289). Null for the provider.
@@ -299,36 +326,45 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
     // /connections/[id]/guests/[type]/[node] so a tenant can't bypass
     // their CPU / RAM / storage / VM-count limits by going through the
     // template wizard instead. Provider (vdcInfo === null) is not
-    // capped. The disk size we account for is body.hardware.diskSize
-    // (GB), since both the URL and ISO branches end up importing /
-    // creating a disk of that size; the ephemeral cloudinit drive is
-    // negligible and not metered.
-    if (vdcInfo) {
+    // capped. The disk counts at body.hardware.diskSize here, and again
+    // at the size of the image when that one is larger (growToImage below):
+    // PVE allocates the whole image whatever size is asked for. The
+    // ephemeral cloudinit drive is negligible and not metered.
+    const vdc = vdcInfo
+    const reserveQuota = (storageMb: number) => {
       const hw = body.hardware || ({} as any)
       const cores = Number.parseInt(String(hw.cores ?? '1'))
       const sockets = Number.parseInt(String(hw.sockets ?? '1'))
       const vcpus = (Number.isFinite(cores) ? cores : 1) * (Number.isFinite(sockets) ? sockets : 1)
       const ramMb = Number.parseInt(String(hw.memory ?? '512'))
-      const diskGb = Number.parseInt(String(hw.diskSize ?? '0').replace(/G$/i, ''))
-      const storageMb = (Number.isFinite(diskGb) && diskGb > 0) ? diskGb * 1024 : 0
 
-      const quotaCheck = await checkAndReserveVdcQuota(body.connectionId, vdcInfo.poolName, vdcInfo.quota, {
+      return checkAndReserveVdcQuota(body.connectionId, vdc!.poolName, vdc!.quota, {
         type: 'create',
         addVcpus: vcpus,
         addRamMb: Number.isFinite(ramMb) ? ramMb : 0,
         addStorageMb: storageMb,
         addVms: 1,
         addStorageMbByStorage: storageMb > 0 ? { [body.storage]: storageMb } : undefined,
-      }, vdcInfo?.storagePolicies ?? undefined, body.node, String(body.vmid))
+      }, vdc!.storagePolicies ?? undefined, body.node, String(body.vmid))
+    }
+    let countedMb = 0
+    if (vdc) {
+      const diskGb = Number.parseInt(String(body.hardware?.diskSize ?? '0').replace(/G$/i, ''))
+      countedMb = (Number.isFinite(diskGb) && diskGb > 0) ? diskGb * 1024 : 0
+      const quotaCheck = await reserveQuota(countedMb)
       releaseQuota = quotaCheck.release
 
-      if (!quotaCheck.allowed) {
-        return NextResponse.json({
-          error: 'Quota exceeded',
-          violations: quotaCheck.violations,
-          currentUsage: quotaCheck.currentUsage,
-        }, { status: 409 })
-      }
+      if (!quotaCheck.allowed) return quotaRefusal(quotaCheck)
+    }
+    const storageLimited = !!vdc && ((vdc.quota?.maxStorageMb ?? null) !== null
+      || (vdc.storagePolicies ?? []).some(p => p.storageId === body.storage && p.quotaMb !== null))
+    /** The quota check of an image larger than what was counted, its reservation replacing `release`; null when nothing is left to count. */
+    const growToImage = async (volid: string, release: (() => void) | null) => {
+      const imageMb = storageLimited ? await imageDiskMb(conn, body.node, volid) : 0
+      if (imageMb <= countedMb) return null
+      release?.()
+      countedMb = imageMb
+      return reserveQuota(imageMb)
     }
 
     // Storage / bridge / ISO storage allow-lists from the tenant's vDC
@@ -375,6 +411,7 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
       dataDiskQosSuffix = policyQosSuffix(policiesByStorage?.get(body.storage))
 
       const allowedNetworks = await getAllowedNetworksForTenant(tenantId, body.connectionId)
+      deployNetworks = allowedNetworks
       const bridge = body.hardware?.networkBridge
       if (allowedNetworks !== null && bridge) {
         const rawTag = body.hardware?.vlanTag
@@ -405,6 +442,16 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
       }
     }
 
+    // A NIC without a tag gets the native VLAN of a shared bridge, not all of
+    // them. After the VLAN permission: this tag is ProxCenter's, not the caller's.
+    if (deployNetworks !== null && body.hardware?.networkBridge && !body.hardware.vlanTag) {
+      const probe: Record<string, unknown> = { net0: `virtio,bridge=${body.hardware.networkBridge}` }
+      const untagged = probe.net0
+      const nicError = limitWrittenNics(probe, deployNetworks, await readBridgeFacts(conn, body.node, [probe], deployNetworks))
+      if (nicError) return NextResponse.json({ error: nicError }, { status: 403 })
+      if (probe.net0 !== untagged) body.hardware.vlanTag = Number(NATIVE_VLAN)
+    }
+
     // HA at creation (#181): same rights as the HA tab, and only on shared
     // storage, checked before anything is created.
     if (body.ha) {
@@ -417,6 +464,14 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
 
     if (volumeSource) {
       await authorizeImageVolume({ tenantId: callerTenantId, source: volumeSource, target: { connectionId: body.connectionId, node: body.node }, publishedImage: volumeSource })
+      // Known before the deployment starts: refused here rather than halfway.
+      if (volumeId && String(image?.format || '').toLowerCase() !== 'iso') {
+        const grown = await growToImage(volumeId, releaseQuota)
+        if (grown) {
+          releaseQuota = grown.release
+          if (!grown.allowed) return quotaRefusal(grown)
+        }
+      }
     }
 
     // Custom cloud-init file (roadmap#289), checked before anything is
@@ -428,6 +483,7 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
       // for the provider would skip its own storage check.
       const bpCi = callerTenantId !== DEFAULT_TENANT_ID && blueprintRow?.tenantId === DEFAULT_TENANT_ID ? blueprintRow.cloudInit as { customFile?: unknown } | null : null
       const customDenied = await customFileRefusal({
+        fileOwner: callerTenantId === DEFAULT_TENANT_ID ? null : callerTenantId,
         connectionId: body.connectionId,
         conn,
         node: body.node,
@@ -450,6 +506,8 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
       // Kept for the history and for a retry, which must land in the same
       // vDC. The record itself stays the caller's, where its progress is read.
       ...(target ? { targetVdcId: target.vdcId } : {}),
+      // Who follows it whatever their scope: the guest does not exist yet.
+      ...(actingUser?.id ? { requestedBy: actingUser.id } : {}),
     }
 
     // Create deployment record
@@ -500,7 +558,7 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
     // The VM joins the pool inside the pipeline: its quota goes with it.
     // It runs with the tenant of the request: a token revoked or expired in
     // the meantime must not leave the deployment record unfinished.
-    const releasePipelineQuota = releaseQuota
+    let releasePipelineQuota = releaseQuota
     releaseQuota = null
     after(() => runWithBackgroundTenant(callerTenantId, async () => {
       // Hoisted so the catch below can release the IPAM reservation if
@@ -653,6 +711,14 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
           }
 
           importVolume = `${downloadStorage}:import/${urlFilename}`
+        }
+
+        // The image is only known for sure now: just downloaded, or replaced
+        // since the request.
+        const grown = await growToImage(importVolume, releasePipelineQuota)
+        if (grown) {
+          releasePipelineQuota = grown.release
+          if (!grown.allowed) throw new Error(`Quota exceeded: ${grown.violations.join('; ')}`)
         }
 
         // Step 2: Create VM with imported disk

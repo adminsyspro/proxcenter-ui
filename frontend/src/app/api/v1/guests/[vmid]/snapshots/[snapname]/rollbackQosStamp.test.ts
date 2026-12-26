@@ -54,10 +54,28 @@ vi.mock('@/lib/vdc/vnets', async (io) => {
   return {
     getAllowedNetworksForTenant: (...a: any[]) => getAllowedNetworksForTenantMock(...a),
     validateNetAgainstScope: actual.validateNetAgainstScope,
+    parseBridgeFromNet: actual.parseBridgeFromNet,
   }
 })
 vi.mock('@/lib/proxmox/tasks', () => ({ waitForTask: (...a: any[]) => waitForTaskMock(...a) }))
 vi.mock('@/lib/audit', () => ({ audit: vi.fn() }))
+
+const resolveVdcForTenantMock = vi.fn<(...args: any[]) => Promise<any>>()
+const checkAndReserveMock = vi.fn<(...args: any[]) => Promise<any>>()
+const releaseMock = vi.fn()
+const releaseWhenTaskStopsMock = vi.fn<(...args: any[]) => Promise<void>>()
+vi.mock('@/lib/vdc/quota', () => ({
+  resolveVdcForTenant: (...a: any[]) => resolveVdcForTenantMock(...a),
+  checkAndReserveVdcQuota: (...a: any[]) => checkAndReserveMock(...a),
+}))
+vi.mock('@/lib/gpu/vdcPending', () => ({ releaseWhenTaskStops: (...a: any[]) => releaseWhenTaskStopsMock(...a) }))
+
+// The prefix reserved to the provider has its own tests (lib/microseg/zoneTags): none here by default.
+const { zonePrefixMock } = vi.hoisted(() => ({ zonePrefixMock: vi.fn<(...a: any[]) => Promise<string | null>>(async () => null) }))
+vi.mock('@/lib/microseg/zoneTags', async io => ({
+  ...(await io<typeof import('@/lib/microseg/zoneTags')>()),
+  reservedZonePrefix: (...a: any[]) => zonePrefixMock(...a),
+}))
 
 async function loadPost() {
   const mod = await import('./route')
@@ -80,14 +98,20 @@ function iaasScope(storages: string[], policies: Record<string, typeof gold> = {
   }
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   h.afterCbs.length = 0
+  zonePrefixMock.mockReset().mockResolvedValue(null)
+  ;(await import('@/lib/microseg/zoneTags')).resetZoneTagHolds()
   checkPermissionMock.mockReset().mockResolvedValue(null)
   getConnectionByIdMock.mockReset().mockResolvedValue({ id: 'conn-1' })
   getCurrentTenantIdMock.mockReset().mockResolvedValue('tenant-x')
   getAllowedNetworksForTenantMock.mockReset().mockResolvedValue(null)
   getTenantInfrastructureScopeMock.mockReset().mockResolvedValue({ kind: 'provider' })
   waitForTaskMock.mockReset().mockResolvedValue(undefined)
+  resolveVdcForTenantMock.mockReset().mockResolvedValue(null)
+  checkAndReserveMock.mockReset().mockResolvedValue({ allowed: true, release: releaseMock })
+  releaseMock.mockReset()
+  releaseWhenTaskStopsMock.mockReset().mockResolvedValue(undefined)
   pveFetchMock.mockReset().mockImplementation(async (_conn, _path: string, opts?: any) => {
     if (opts?.method === 'POST') return 'UPID:pve3:rollback:101:root@pam:'
     if (opts?.method === 'PUT') return null
@@ -120,7 +144,7 @@ describe('POST rollback: post-rollback QoS restamp (Finding I1)', () => {
     expect(h.afterCbs.length).toBeGreaterThan(0)
     for (const cb of h.afterCbs) await cb()
 
-    expect(waitForTaskMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'pve3', 'UPID:pve3:rollback:101:root@pam:')
+    expect(waitForTaskMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'pve3', 'UPID:pve3:rollback:101:root@pam:', { acceptWarnings: true, timeoutMs: 86_400_000 })
 
     const putCall = configPutCall()
     expect(putCall).toBeTruthy()
@@ -245,6 +269,222 @@ describe('rollback: the NIC firewall flag stays the provider\'s (#1539)', () => 
     const res = await callRoute(await loadPost(), { params: baseParams, body: {} })
 
     expect(res.status).toBe(503)
+    expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
+  })
+})
+
+describe('POST rollback: the sizing a snapshot brings back', () => {
+  const vdc = { poolName: 'pool-1', quota: { maxVcpus: null, maxRamMb: 16384 }, storagePolicies: [] }
+  const rolledBack = () => pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')
+  beforeEach(() => {
+    resolveVdcForTenantMock.mockResolvedValue(vdc)
+    pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
+      if (opts?.method === 'POST') return 'UPID:pve3:rollback:101:root@pam:'
+      return String(path).endsWith('/snapshot/pre-policy/config') ? { memory: '16000', cores: 4 } : { memory: '256', cores: 1 }
+    })
+  })
+
+  it('409: a vDC that no longer has room for it', async () => {
+    checkAndReserveMock.mockResolvedValue({ allowed: false, violations: ['RAM'], release: releaseMock })
+    const res = await callRoute(await loadPost(), { method: 'POST', params: baseParams })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'Quota exceeded', violations: ['RAM'] })
+    expect(rolledBack()).toBe(false)
+  })
+
+  it('reserves the sizing of the snapshot until the rollback ends', async () => {
+    expect((await callRoute(await loadPost(), { method: 'POST', params: baseParams })).status).toBe(200)
+    expect(checkAndReserveMock).toHaveBeenCalledWith('conn-1', 'pool-1', vdc.quota, { type: 'config', target: { vcpus: 4, ramMb: 16000 } }, undefined, 'pve3', '101')
+    expect(releaseWhenTaskStopsMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'UPID:pve3:rollback:101:root@pam:', 'pve3', releaseMock)
+    expect(releaseMock).not.toHaveBeenCalled()
+  })
+
+  it('reads nothing more for the provider, nor for a vDC without a vCPU or RAM limit', async () => {
+    resolveVdcForTenantMock.mockResolvedValue({ ...vdc, quota: { maxVcpus: null, maxRamMb: null } })
+    expect((await callRoute(await loadPost(), { method: 'POST', params: baseParams })).status).toBe(200)
+    getCurrentTenantIdMock.mockResolvedValue('default')
+    expect((await callRoute(await loadPost(), { method: 'POST', params: baseParams })).status).toBe(200)
+    expect(checkAndReserveMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST rollback: the devices of the host a snapshot names', () => {
+  let snapshot: Record<string, unknown>
+  let current: Record<string, unknown>
+  const rollBack = async (vmid = VM_KEY) => (await callRoute(await loadPost(), { method: 'POST', params: { ...baseParams, vmid } })).status
+  const rolledBack = () => pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')
+  beforeEach(() => {
+    current = { cores: 1 }
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-1', quota: null, storagePolicies: [] })
+    pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
+      if (opts?.method === 'POST') return 'UPID:pve3:rollback:101:root@pam:'
+      return String(path).includes('/snapshot/') ? snapshot : current
+    })
+  })
+
+  it.each([{ usb0: 'mapping=dongle' }, { hostpci0: 'mapping=gpu' }, { hostpci1: '0000:03:00' }, { args: '-device x' }])('403 on %j the guest no longer has', async (line) => {
+    snapshot = { cores: 1, ...line }
+    expect(await rollBack()).toBe(403)
+    expect(rolledBack()).toBe(false)
+    current = { cores: 1, ...line }
+    expect(await rollBack()).toBe(200)
+  })
+
+  it('403 on a device or a host folder a container no longer has', async () => {
+    const ct = 'conn-1:lxc:pve3:101'
+    for (const line of [{ dev0: '/dev/ttyUSB0' }, { mp0: '/srv/data,mp=/data' }]) {
+      snapshot = { cores: 1, ...line }
+      expect(await rollBack(ct)).toBe(403)
+    }
+    snapshot = { cores: 1, mp0: 'gold:vm-101-disk-1,mp=/data,size=8G' }
+    expect(await rollBack(ct)).toBe(200)
+  })
+
+  it('leaves what names no device, and the provider, alone', async () => {
+    snapshot = { cores: 1, usb0: 'spice', serial0: 'socket' }
+    expect(await rollBack()).toBe(200)
+    snapshot = { cores: 1, usb0: 'mapping=dongle' }
+    resolveVdcForTenantMock.mockResolvedValue(null)
+    expect(await rollBack()).toBe(200)
+  })
+})
+
+describe('rollback: a snapshot NIC without a tag on a VLAN-aware shared bridge', () => {
+  let nicsHeld: typeof import('@/lib/vdc/nicHold').nicsHeld
+  beforeEach(async () => {
+    const hold = await import('@/lib/vdc/nicHold')
+    nicsHeld = hold.nicsHeld
+    hold.resetNicHolds()
+  })
+
+  for (const type of ['qemu', 'lxc']) {
+    it(`is limited to the native VLAN once the rollback ended (${type})`, async () => {
+      getAllowedNetworksForTenantMock.mockResolvedValue(new Map([['vmbr0', { kind: 'shared' as const, vlanRanges: [{ start: 100, end: 199 }] }]]))
+      pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
+        if (opts?.method === 'POST') {
+          // Held before Proxmox is asked: the task may end at once.
+          expect(nicsHeld('conn-1', '101')).toBe('pending')
+          return 'UPID:rollback'
+        }
+        if (opts?.method === 'PUT') return null
+        if (path === '/nodes/pve3/network') return [{ iface: 'vmbr0', type: 'bridge', bridge_vlan_aware: 1 }]
+        return { net0: 'virtio,bridge=vmbr0' }
+      })
+      const res = await callRoute(await loadPost(), { params: { ...baseParams, vmid: `conn-1:${type}:pve3:101` }, body: {} })
+      expect(res.status).toBe(200)
+      expect(nicsHeld('conn-1', '101')).toBe('pending')
+      for (const cb of h.afterCbs) await cb()
+      expect(nicsHeld('conn-1', '101')).toBeNull()
+
+      const put = pveFetchMock.mock.calls.find(c => c[1] === `/nodes/pve3/${type}/101/config` && c[2]?.method === 'PUT')
+      expect(new URLSearchParams(String(put?.[2]?.body)).get('net0')).toBe('virtio,bridge=vmbr0,tag=1')
+    })
+  }
+
+  it('is refused when the snapshot holds the RAM: the VM would resume before it is limited', async () => {
+    getAllowedNetworksForTenantMock.mockResolvedValue(new Map([['vmbr0', { kind: 'shared' as const, vlanRanges: [] }]]))
+    let net0 = 'virtio,bridge=vmbr0'
+    pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
+      if (opts?.method === 'POST') return 'UPID:rollback'
+      if (path === '/nodes/pve3/network') return [{ iface: 'vmbr0', type: 'bridge', bridge_vlan_aware: 1 }]
+      return { net0, vmstate: 'local:vm-101-state-s1' }
+    })
+    const res = await callRoute(await loadPost(), { params: baseParams, body: {} })
+    expect(res.status).toBe(403)
+    expect((await res.json()).error).toContain('net0')
+    expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
+
+    net0 = 'virtio,bridge=vmbr0,tag=1'
+    expect((await callRoute(await loadPost(), { params: baseParams, body: {} })).status).toBe(200)
+  })
+
+  it.each([
+    [400, null],
+    [undefined, 'failed'],
+  ])('frees the guest only when Proxmox refused the rollback (status %s)', async (statusCode, held) => {
+    getAllowedNetworksForTenantMock.mockResolvedValue(new Map([['vmbr0', { kind: 'shared' as const, vlanRanges: [] }]]))
+    pveFetchMock.mockImplementation(async (_conn, _path: string, opts?: any) => {
+      if (opts?.method === 'POST') throw Object.assign(new Error('no answer'), { statusCode })
+      return { net0: 'virtio,bridge=vmbr0,tag=1' }
+    })
+    expect((await callRoute(await loadPost(), { params: baseParams, body: {} })).status).toBe(500)
+    expect(nicsHeld('conn-1', '101')).toBe(held)
+  })
+
+  describe('of a guest under high availability', () => {
+    let net0: string
+    let ha: unknown
+    const rollback = async () => callRoute(await loadPost(), { params: baseParams, body: {} })
+    beforeEach(() => {
+      net0 = 'virtio,bridge=vmbr0'
+      ha = [{ sid: 'vm:101', state: 'started' }]
+      getAllowedNetworksForTenantMock.mockResolvedValue(new Map([['vmbr0', { kind: 'shared' as const, vlanRanges: [] }]]))
+      pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
+        if (opts?.method === 'POST') return 'UPID:rollback'
+        if (path === '/nodes/pve3/network') return [{ iface: 'vmbr0', type: 'bridge', bridge_vlan_aware: 1 }]
+        if (path === '/cluster/ha/resources') {
+          if (ha instanceof Error) throw ha
+          return ha
+        }
+        return { net0 }
+      })
+    })
+
+    it('is refused: HA would start it before it is limited', async () => {
+      const res = await rollback()
+      expect(res.status).toBe(403)
+      expect((await res.json()).error).toContain('net0')
+      expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
+    })
+
+    it('is refused too when HA cannot be read', async () => {
+      ha = new Error('timeout')
+      expect((await rollback()).status).toBe(503)
+    })
+
+    it('is let through when HA keeps it stopped, or the snapshot is limited already', async () => {
+      ha = [{ sid: 'vm:101', state: 'stopped' }, { sid: 'ct:101', state: 'started' }]
+      expect((await rollback()).status).toBe(200)
+      ha = [{ sid: 'vm:101' }]
+      net0 = 'virtio,bridge=vmbr0,tag=1'
+      expect((await rollback()).status).toBe(200)
+    })
+  })
+})
+
+describe('a rollback of a tenant keeps the micro-segmentation zone the guest has now', () => {
+  const guest = (snapshotTags: string, tags: string) => {
+    zonePrefixMock.mockResolvedValue('zone-')
+    let current = tags
+    pveFetchMock.mockImplementation(async (_c, path: string, opts?: any) => {
+      if (opts?.method === 'POST') { current = snapshotTags; return 'UPID:pve3:rollback:101:root@pam:' }
+      if (opts?.method === 'PUT') return null
+      return { tags: path.includes('/snapshot/') ? snapshotTags : current }
+    })
+  }
+  const tagWrites = () => pveFetchMock.mock.calls.filter(c => c[2]?.method === 'PUT').map(c => new URLSearchParams(c[2].body)).filter(b => b.has('tags') || b.get('delete') === 'tags').map(b => b.get('tags') ?? '')
+  const rollback = async () => {
+    const res = await callRoute(await loadPost(), { method: 'POST', params: baseParams })
+    for (const cb of h.afterCbs) await cb()
+    return res
+  }
+
+  it('takes off the zone of the snapshot, and puts back the current one', async () => {
+    guest('prod;zone-db', 'prod;zone-web')
+    expect((await rollback()).status).toBe(200)
+    expect(tagWrites()).toEqual(['prod;zone-web'])
+  })
+
+  it('writes nothing when the zone is the same', async () => {
+    guest('old;zone-web', 'prod;zone-web')
+    expect((await rollback()).status).toBe(200)
+    expect(tagWrites()).toEqual([])
+  })
+
+  it('does not start when the tags cannot be read', async () => {
+    zonePrefixMock.mockResolvedValue('zone-')
+    pveFetchMock.mockImplementation(async (_c, _p, opts?: any) => { if (opts?.method) return 'UPID'; throw new Error('timeout') })
+    expect((await rollback()).status).toBe(503)
     expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
   })
 })

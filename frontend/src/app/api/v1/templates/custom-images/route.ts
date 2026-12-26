@@ -11,6 +11,7 @@ import { authorizeImageLocations, authorizeImageVolume, SourceVolumeError } from
 import { loadGrantSummaries, replaceTenantGrants } from '@/lib/templates/catalogGrants'
 import { isNodeUrlFetchRefused, URL_IMAGE_REFUSED } from '@/lib/vdc/nodeUrlFetch'
 import { withAudit } from "@/lib/audit/withAudit"
+import { withoutImageSource } from '@/lib/templates/imageSource'
 
 export const runtime = "nodejs"
 
@@ -31,6 +32,9 @@ export async function GET(req: Request) {
     const images = await prisma.customImage.findMany({
       orderBy: { createdAt: 'desc' },
     })
+
+    // Where an image sits and who it is granted to serve its edition only.
+    if (await checkPermission(PERMISSIONS.VM_CREATE)) return NextResponse.json({ data: images.map(withoutImageSource) })
 
     // Provider list: each row carries its per-tenant / per-vDC grants (#903).
     const tenantId = await getCurrentTenantId()

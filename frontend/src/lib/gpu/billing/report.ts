@@ -5,6 +5,7 @@
 // The owner of a row is its vDC when the VM sat in a vDC pool, otherwise the
 // tenant that owns the connection, otherwise the provider itself. Hours are
 // counted per GPU: a VM holding two GPUs for one hour is two GPU-hours.
+import { spreadsheetText } from '@/lib/export/spreadsheet'
 import type { GpuPrice } from './settings'
 
 export type UsageRow = {
@@ -154,10 +155,8 @@ export function monthRange(month: string): { from: Date; to: Date } | null {
 
 function csvCell(value: string | number | null): string {
   if (value === null) return ''
-  const s = String(value)
-  // Leading = + - @ would be read as a formula by a spreadsheet.
-  const safe = /^[=+\-@]/.test(s) ? `'${s}` : s
-  return /[",\n;]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+  const safe = spreadsheetText(value)
+  return /[",\r\n;]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 
 /** One line per owner, VM and model: what an invoicing tool imports. */

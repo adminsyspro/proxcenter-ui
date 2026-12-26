@@ -363,6 +363,30 @@ describe("readGuestDiskBytes (#938, vDC quotas)", () => {
     expect(bytes).toEqual([15 * G])
   })
 
+  it("counts the disks a guest runs with until their removal is applied, next to the ones it waits for", async () => {
+    pveFetchMock.mockImplementation(async (_conn: unknown, path: string) => path.endsWith("/config?current=1")
+      ? { scsi0: "zfs:vm-303-disk-0,size=10G", scsi1: "zfs:vm-303-disk-1,size=20G", scsi2: "zfs:vm-303-disk-2,size=5G" }
+      // scsi1 is waiting to be removed, scsi2 to be replaced by a new volume.
+      : { scsi0: "zfs:vm-303-disk-0,size=10G", scsi2: "zfs:vm-303-disk-3,size=4G" })
+    const bytes = await readGuestDiskBytes({ id: "c" }, CONN, [{ vmid: 303, type: "qemu", node: "pve1", maxdisk: 10 * G }])
+
+    expect(bytes).toEqual([39 * G])
+    // The inventory keeps the figure of the configuration it shows.
+    expect(peekGuestDiskTotal(CONN, "qemu", 303)).toBe(14 * G)
+  })
+
+  it("keeps the figure of the configuration when the running one cannot be read", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    pveFetchMock.mockImplementation(async (_conn: unknown, path: string) => {
+      if (path.endsWith("/config?current=1")) throw new Error("HTTP 595")
+      return configs["qemu/104"]
+    })
+
+    expect(await readGuestDiskBytes({ id: "c" }, CONN, guests().slice(0, 1))).toEqual([36 * G])
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("HTTP 595"))
+    warn.mockRestore()
+  })
+
   it("goes through pveFetch by default", async () => {
     pveFetchMock.mockResolvedValue(configs["qemu/104"])
     const bytes = await readGuestDiskBytes({ id: "c" }, CONN, guests().slice(0, 1))

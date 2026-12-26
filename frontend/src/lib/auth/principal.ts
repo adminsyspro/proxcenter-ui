@@ -2,14 +2,16 @@
 // fallback (getServerSession) lives HERE and nowhere else: the contract
 // tests assert that no allowlisted route reaches getServerSession through
 // any other module. No React cache() memoization: route handlers are not a
-// React tree. The route-boundary guard resolves once with recordUsage; the
-// identity helpers resolve without side effects (no quota, no last_used).
+// React tree. A session identity is kept per request instead (below). The
+// route-boundary guard resolves once with recordUsage; the identity helpers
+// resolve without side effects (no quota, no last_used).
 import { headers } from "next/headers"
 import { NextResponse } from "next/server"
 
 import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
 import { runResolvingPrincipal } from "@/lib/auth/principalResolution"
+import { carriesSessionCookie } from "@/lib/auth/cookies"
 import { extractTokenPrefix, verifyTokenHash } from "@/lib/api-tokens/tokenCrypto"
 import { touchTokenUsage } from "@/lib/api-tokens/lastUsed"
 import { allowHeaderForPath, getAllowlistEntryById, isWriteEntry, matchesEntry } from "@/lib/api-tokens/allowlist"
@@ -46,6 +48,8 @@ export type Principal = {
    * speak of, so it states `null` too, same as an unrestricted token.
    */
   connectionIds: string[] | null
+  /** When the token stops working (token principals only); null: never. */
+  expiresAt?: Date | null
   /**
    * Session principals only: the account still has to enroll in 2FA. Identity
    * (tenant, audit) stays resolvable so the enrollment itself works; the
@@ -70,6 +74,9 @@ export type RateLimitInfo = { limit: number; remaining: number; reset: number }
 export type PrincipalResult = {
   ok: boolean
   principal?: Principal
+  /** The request carries a session cookie that opens no session (ended,
+   * revoked, expired): not the same caller as a visitor without one. */
+  sessionEnded?: boolean
   rejection?: PrincipalRejection
   rateLimit?: RateLimitInfo
 }
@@ -111,6 +118,32 @@ async function sessionPrincipal(): Promise<PrincipalResult> {
   }
 }
 
+// The session identity of each request, by its headers object, which Next keeps
+// the same for the whole request. A request acts for one caller from start to
+// end: a session that ends while it runs refuses the next request, and never
+// changes who (or which tenant) this one is answered for. Only an identity is
+// kept, never its absence (a sign-in has none at first), and never a right:
+// grants are read again at each check. On globalThis for the reason given in
+// ./principalResolution.
+const KEY = Symbol.for("proxcenter.requestSessionPrincipal")
+type SessionMemory = WeakMap<object, PrincipalResult>
+const g = globalThis as unknown as Record<symbol, SessionMemory | undefined>
+const sessionByRequest: SessionMemory = g[KEY] ?? (g[KEY] = new WeakMap<object, PrincipalResult>())
+
+async function requestSessionPrincipal(hdrs: Headers): Promise<PrincipalResult> {
+  const known = sessionByRequest.get(hdrs)
+  if (known) return known
+  const result = await sessionPrincipal()
+  if (result.principal) {
+    // Two resolutions at once: the first identity found stays the request's.
+    const first = sessionByRequest.get(hdrs)
+    if (first) return first
+    sessionByRequest.set(hdrs, result)
+    return result
+  }
+  return sessionByRequest.get(hdrs) ?? (carriesSessionCookie(hdrs) ? { ...result, sessionEnded: true } : result)
+}
+
 export function getPrincipal(options: GetPrincipalOptions = {}): Promise<PrincipalResult> {
   // Marked so an orchestrator call made while resolving (the license verdict
   // of step 8) does not resolve the principal again for its actor headers.
@@ -125,7 +158,7 @@ async function resolvePrincipal(options: GetPrincipalOptions): Promise<Principal
 
   // 2. No Bearer pxc_: browser behavior unchanged bit for bit.
   if (!authorization.startsWith("Bearer pxc_")) {
-    return sessionPrincipal()
+    return requestSessionPrincipal(hdrs)
   }
 
   // 3. Fail-closed: the internal headers MUST come from the middleware.
@@ -252,6 +285,7 @@ async function resolvePrincipal(options: GetPrincipalOptions): Promise<Principal
       permissions: expandScopes(scopes),
       scopes,
       connectionIds: Array.isArray(token.connectionIds) ? (token.connectionIds as string[]) : null,
+      expiresAt: token.expiresAt,
     },
   }
 }

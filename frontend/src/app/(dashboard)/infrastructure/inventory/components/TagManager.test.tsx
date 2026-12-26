@@ -415,3 +415,18 @@ describe('TagManager - datacenter User Tag Access', () => {
     expect(chip.querySelector('.MuiChip-deleteIcon')).not.toBeNull()
   })
 })
+
+describe('TagManager - the tags of the micro-segmentation zones', () => {
+  it('cannot be removed nor typed by a tenant they are reserved from', async () => {
+    withAccess({ ...FREE_ACCESS, zonePrefix: 'zone-' })
+    const user = userEvent.setup()
+    const { container } = renderWithProviders(<TagManager {...makeProps({ tags: ['web', 'zone-db'] })} />)
+    await waitFor(() => expect(container.querySelectorAll('.MuiChip-deleteIcon')).toHaveLength(1))
+
+    await user.click(findAddBtn(container))
+    const input = await within(findPopover()).findByPlaceholderText('New tag...')
+    await user.type(input, 'zone-web{Enter}')
+    expect(toastError).toHaveBeenCalledWith('Micro-segmentation zone tag: only your provider can add or remove it')
+    cleanup()
+  })
+})

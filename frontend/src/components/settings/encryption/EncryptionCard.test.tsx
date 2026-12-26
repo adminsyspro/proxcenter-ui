@@ -52,6 +52,13 @@ describe('EncryptionCard', () => {
     expect(screen.getByText(e.recoveryMissing)).toBeTruthy()
   })
 
+  it('shows the logo of the KMS that holds the key-encrypting key', async () => {
+    fetchMock.mockImplementation(() => reply(200, { data: { ...STATUS, provider: { kind: 'scaleway', ref: 'scaleway:fr-par/k', source: 'settings' } } }))
+    renderCard()
+    const name = await screen.findByText(e.providers.scaleway)
+    expect(name.parentElement?.querySelector('img')?.getAttribute('src')).toBe('/images/kms/scaleway.svg')
+  })
+
   it('warns about values no key opens', async () => {
     fetchMock.mockImplementation(() => reply(200, { data: { ...STATUS, remaining: { legacy: 0, unreadable: 2 } } }))
     renderCard()
@@ -68,6 +75,24 @@ describe('EncryptionCard', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: e.rotateConfirm }))
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/v1/settings/encryption/rotate', expect.objectContaining({ method: 'POST' })))
     await waitFor(() => expect(fetchMock.mock.calls.filter(c => c[0] === '/api/v1/settings/encryption').length).toBeGreaterThanOrEqual(2))
+  })
+
+  it('says when a cluster moves its secrets, without a spinner nor a reload every few seconds', async () => {
+    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval')
+    const firstKeyFrom = new Date(Date.now() + 20 * 3600_000).toISOString()
+    const waiting = {
+      ...STATUS, activeKid: null, remaining: {}, firstKeyFrom,
+      keys: [{ kid: 'bbbbbbbb', state: 'pending', createdAt: '2027-01-03T10:00:00.000Z', activatedAt: null, createdBy: null }],
+    }
+    fetchMock.mockImplementation(() => reply(200, { data: waiting }))
+    renderCard()
+    expect(await screen.findByText(/Stored secrets move to it from .+: update every node of the cluster before then/)).toBeTruthy()
+    expect(screen.queryByText(e.allMoved)).toBeNull()
+    expect(screen.queryByText(e.noActiveKey)).toBeNull()
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    expect((screen.getByRole('button', { name: e.rotate }) as HTMLButtonElement).disabled).toBe(true)
+    expect(setIntervalSpy.mock.calls.some(c => c[1] === 5_000)).toBe(false)
+    setIntervalSpy.mockRestore()
   })
 
   it('disables the rotation while a new key waits for every process', async () => {

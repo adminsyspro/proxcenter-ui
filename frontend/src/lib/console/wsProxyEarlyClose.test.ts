@@ -7,7 +7,7 @@
  */
 import { EventEmitter } from 'node:events'
 import { createServer, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { createServer as createNetServer, type AddressInfo, type Socket } from 'node:net'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -74,6 +74,26 @@ describe('ws-proxy and a browser that leaves early', () => {
     const { said } = await open(route, true)
     expect(upgrades).toBe(0)
     expect(said.some(l => l.includes('left before its session resolved'))).toBe(true)
+  })
+
+  it.each(['console', 'shell'] as const)('gives up the upstream of a %s still being opened when the browser leaves', async (route) => {
+    const held: Socket[] = []
+    const waiting = createNetServer(s => { held.push(s); s.on('error', () => {}) })
+    await new Promise<void>(resolve => waiting.listen(0, '127.0.0.1', resolve))
+    const answering = port
+    port = (waiting.address() as AddressInfo).port
+    try {
+      const { client } = await open(route, false)
+      expect(held).toHaveLength(1)
+      const closed = new Promise<void>(resolve => held[0].on('close', () => resolve()))
+      held[0].resume()
+      client.close(1001, 'gone')
+      await closed
+    } finally {
+      port = answering
+      for (const s of held) s.destroy()
+      await new Promise(resolve => waiting.close(resolve))
+    }
   })
 
   it.each(['console', 'shell', 'spice'] as const)('still opens the upstream of a %s whose browser stays', async (route) => {

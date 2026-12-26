@@ -2992,7 +2992,7 @@
           },
           "roleId": {
             "type": "string",
-            "description": "Granted when the user holds no role in the tenant yet; the viewer role by default"
+            "description": "Granted when the user holds no role in the tenant yet; the viewer role by default. Needs the rbac:assign scope (or rbac:write)"
           },
           "isDefault": {
             "type": "boolean",
@@ -3050,7 +3050,7 @@
               "string",
               "null"
             ],
-            "description": "Provider tenant only: replaces the user's roles by this one in each of their tenants; null removes them"
+            "description": "Provider tenant only: replaces the user's roles by this one in each of their tenants; null removes them. Needs the rbac:assign scope, plus rbac:revoke when it replaces roles the user holds, or rbac:revoke alone for null (rbac:write holds both)"
           },
           "deleteApiTokens": {
             "type": "boolean",
@@ -3835,7 +3835,7 @@
           },
           "client_secret": {
             "type": "string",
-            "description": "Omitted: the stored secret is kept"
+            "description": "Omitted: the stored secret is kept, for the servers it was saved for"
           },
           "proxy_password": {
             "type": "string",
@@ -10298,6 +10298,35 @@
               "api_tokens_deleted": {
                 "type": "integer",
                 "description": "Update only: API tokens deleted with deleteApiTokens"
+              },
+              "credentials_reset": {
+                "type": "boolean",
+                "description": "The account was signed out and lost its local password and second factor"
+              },
+              "password_required": {
+                "type": "boolean",
+                "description": "An administrator must set a new password before the account can sign in"
+              }
+            }
+          }
+        }
+      },
+      "TenantUserAddResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "credentials_reset": {
+                "type": "boolean",
+                "description": "The account was signed out and lost its local password and second factor"
+              },
+              "password_required": {
+                "type": "boolean",
+                "description": "An administrator must set a new password before the account can sign in"
               }
             }
           }
@@ -19254,7 +19283,7 @@
       "post": {
         "operationId": "vm-remote-migrate",
         "summary": "Migrate a guest to another cluster",
-        "description": "Cross-cluster migration (Proxmox remote_migrate) of a QEMU VM ({type} = qemu) or an LXC container ({type} = lxc). A container never moves live: a running one is stopped, copied, then started on the target. `targetConnectionId` must also be inside the token perimeter. Refused with 409 `TARGET_TUNNEL_TOO_OLD` when the source runs Proxmox VE 9.3 and the target node an older version, and with 409 `CONTAINER_IN_VDC` for a container of a vDC. `delete: true` also needs vm.delete on the guest (scope `vms:delete`), else 403. Reserved to the provider and to the MSP tenant that owns both connections.\n\nRequired scope: `vms:migrate`",
+        "description": "Cross-cluster migration (Proxmox remote_migrate) of a QEMU VM ({type} = qemu) or an LXC container ({type} = lxc). A container never moves live: a running one is stopped, copied, then started on the target. `targetConnectionId` must also be inside the token perimeter. Refused with 409 `TARGET_TUNNEL_TOO_OLD` when the source runs Proxmox VE 9.3 and the target node an older version, and with 409 `CONTAINER_IN_VDC` for a container of a vDC. `delete: true` also needs vm.delete on the guest (scope `vms:delete`), else 403. `restore` that puts back an HA resource or a replication job needs node.manage on the source connection, and on the target one when it recreates them there; what goes back on the source always concerns the migrated guest. Reserved to the provider and to the MSP tenant that owns both connections.\n\nRequired scope: `vms:migrate`",
         "tags": [
           "VMs"
         ],
@@ -30060,7 +30089,7 @@
       "delete": {
         "operationId": "storage-content-delete",
         "summary": "Delete a storage volume",
-        "description": "Deletes the volume {volid} (e.g. `local:iso/debian.iso`) from {storage} on {node}, URL-encoded as a single segment (`/` as %2F). A vDC tenant token only deletes the ISO and import files of its own tenant on its writable storages. Waits up to 20 s for the Proxmox deletion task: a failed task is returned as an error; a task still running then answers `pending: true` with its `upid`. Irreversible.\n\nRequired scope: `storage:write` or `storage:delete`",
+        "description": "Deletes the volume {volid} (e.g. `local:iso/debian.iso`) from {storage} on {node}, URL-encoded as a single segment (`/` as %2F). On its writable storages, a vDC tenant token only deletes the files of its own tenant and the disks and backups of its own guests. Waits up to 20 s for the Proxmox deletion task: a failed task is returned as an error; a task still running then answers `pending: true` with its `upid`. Irreversible.\n\nRequired scope: `storage:write` or `storage:delete`",
         "tags": [
           "Storage"
         ],
@@ -44827,7 +44856,7 @@
       "post": {
         "operationId": "tenant-user-add",
         "summary": "Add a user to a tenant",
-        "description": "Makes the user `userId` a member of the tenant {id} and, when they hold no role there yet, grants `roleId` (the viewer role by default) under the rules of every role assignment. Needs admin.tenants. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `tenants:write` or `tenants:members`",
+        "description": "Makes the user `userId` a member of the tenant {id} and, when they hold no role there yet, grants `roleId` (the viewer role by default) under the rules of every role assignment. `roleId` also needs the rbac:assign scope (or rbac:write); without it, the viewer role is granted. An account that only belonged to customer tenants starts afresh when it joins the provider tenant (`credentials_reset`): signed out everywhere, without its local password and second factor; `password_required` tells that an administrator must set a new password before it can sign in. 409 (TENANT_IDP_ACCOUNT) for an account that signs in through a customer's identity provider. Needs admin.tenants. Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `tenants:write` or `tenants:members`",
         "tags": [
           "Tenants"
         ],
@@ -44861,7 +44890,7 @@
                   },
                   "roleId": {
                     "type": "string",
-                    "description": "Granted when the user holds no role in the tenant yet; the viewer role by default"
+                    "description": "Granted when the user holds no role in the tenant yet; the viewer role by default. Needs the rbac:assign scope (or rbac:write)"
                   },
                   "isDefault": {
                     "type": "boolean",
@@ -44908,6 +44937,19 @@
                   "properties": {
                     "success": {
                       "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "credentials_reset": {
+                          "type": "boolean",
+                          "description": "The account was signed out and lost its local password and second factor"
+                        },
+                        "password_required": {
+                          "type": "boolean",
+                          "description": "An administrator must set a new password before the account can sign in"
+                        }
+                      }
                     }
                   }
                 }
@@ -46422,7 +46464,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Path parameter."
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
           }
         ],
         "responses": {
@@ -51125,7 +51167,7 @@
       "patch": {
         "operationId": "rbac-assignment-update",
         "summary": "Update a role assignment",
-        "description": "Changes the role, the scope or the expiry of the assignment {id}; 404 when the token's tenant cannot see it. Needs admin.rbac. Scoped to the token's tenant (the provider tenant may name another one). Protected roles, their holders, NIC identity rights and the token's creator are out of reach; roles themselves are not managed through the API. A token restricted to some connections gets 403.\n\nRequired scope: `rbac:write` or `rbac:assign`",
+        "description": "Changes the role, the scope or the expiry of the assignment {id}; 404 when the token's tenant cannot see it. A change that takes a right away (another role, a narrower or different scope, an earlier expiry) also needs the rbac:revoke scope (or rbac:write). Needs admin.rbac. Scoped to the token's tenant (the provider tenant may name another one). Protected roles, their holders, NIC identity rights and the token's creator are out of reach; roles themselves are not managed through the API. A token restricted to some connections gets 403.\n\nRequired scope: `rbac:write` or `rbac:assign`",
         "tags": [
           "RBAC"
         ],
@@ -51648,7 +51690,7 @@
       "post": {
         "operationId": "user-create",
         "summary": "Create a user",
-        "description": "Creates a local account with its first password. From the provider tenant, `tenantIds` lists its tenants (the first is its default); otherwise the account joins the token's tenant. It holds no role until one is assigned. Needs admin.users. The provider tenant reaches every user, another tenant its own members; provider operators and the token's creator are out of reach. A token restricted to some connections gets 403.\n\nRequired scope: `users:write` or `users:create`",
+        "description": "Creates a local account with its first password. From the provider tenant, `tenantIds` lists its tenants (the first is its default), another tenant than the token's needing tenants:members (or tenants:write); otherwise the account joins the token's tenant. It holds no role until one is assigned. Needs admin.users. The provider tenant reaches every user, another tenant its own members; provider operators and the token's creator are out of reach. A token restricted to some connections gets 403.\n\nRequired scope: `users:write` or `users:create`",
         "tags": [
           "Users"
         ],
@@ -51781,6 +51823,14 @@
                         "api_tokens_deleted": {
                           "type": "integer",
                           "description": "Update only: API tokens deleted with deleteApiTokens"
+                        },
+                        "credentials_reset": {
+                          "type": "boolean",
+                          "description": "The account was signed out and lost its local password and second factor"
+                        },
+                        "password_required": {
+                          "type": "boolean",
+                          "description": "An administrator must set a new password before the account can sign in"
                         }
                       }
                     }
@@ -52014,7 +52064,7 @@
       "patch": {
         "operationId": "user-update",
         "summary": "Update a user",
-        "description": "Changes the name or the enabled state of the user {id}; from the provider tenant also their tenants (`tenantIds`) and one role applied in each of them (`roleId`). Disabling signs the user out. A token cannot set a password or emergency access (403). Needs admin.users. The provider tenant reaches every user, another tenant its own members; provider operators and the token's creator are out of reach. A token restricted to some connections gets 403.\n\nRequired scope: `users:write` or `users:update`",
+        "description": "Changes the name or the enabled state of the user {id}; from the provider tenant also their tenants (`tenantIds`, with tenants:members or tenants:write) and one role applied in each of them (`roleId`). `roleId` also needs the rbac:assign scope (or rbac:write); removing the roles with `roleId` null, or replacing roles the user holds, needs rbac:revoke (or rbac:write). An account that only belonged to customer tenants starts afresh when it joins the provider tenant (`credentials_reset`): signed out everywhere, without its local password and second factor; `password_required` tells that an administrator must set a new password before it can sign in. 409 (TENANT_IDP_ACCOUNT) for an account that signs in through a customer's identity provider. Disabling signs the user out. A token cannot set a password or emergency access (403). Needs admin.users. The provider tenant reaches every user, another tenant its own members; provider operators and the token's creator are out of reach. A token restricted to some connections gets 403.\n\nRequired scope: `users:write` or `users:update`",
         "tags": [
           "Users"
         ],
@@ -52059,7 +52109,7 @@
                       "string",
                       "null"
                     ],
-                    "description": "Provider tenant only: replaces the user's roles by this one in each of their tenants; null removes them"
+                    "description": "Provider tenant only: replaces the user's roles by this one in each of their tenants; null removes them. Needs the rbac:assign scope, plus rbac:revoke when it replaces roles the user holds, or rbac:revoke alone for null (rbac:write holds both)"
                   },
                   "deleteApiTokens": {
                     "type": "boolean",
@@ -52159,6 +52209,14 @@
                         "api_tokens_deleted": {
                           "type": "integer",
                           "description": "Update only: API tokens deleted with deleteApiTokens"
+                        },
+                        "credentials_reset": {
+                          "type": "boolean",
+                          "description": "The account was signed out and lost its local password and second factor"
+                        },
+                        "password_required": {
+                          "type": "boolean",
+                          "description": "An administrator must set a new password before the account can sign in"
                         }
                       }
                     }
@@ -54938,7 +54996,7 @@
       "post": {
         "operationId": "service-account-token-create",
         "summary": "Create a token for a service account",
-        "description": "Creates an API token acting as the service account {id}: on every call it is bound by the account's roles, never by its creator's, and it stops when the account is disabled or deleted. The secret is returned once. Refused when the account is disabled (409), when it does not hold one of the scopes (400), when the caller could not grant one (403), and, for a token, when it does not carry one itself (403). Needs admin.apitokens. The provider tenant reaches every tenant's service accounts, another tenant its own. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write` or `identity:tokens`",
+        "description": "Creates an API token acting as the service account {id}: on every call it is bound by the account's roles, never by its creator's, and it stops when the account is disabled or deleted. The secret is returned once. Refused when the account is disabled (409), when it does not hold one of the scopes (400), when the caller could not grant one (403), and, for a token, when it does not carry one itself or would end first (403). Needs admin.apitokens. The provider tenant reaches every tenant's service accounts, another tenant its own. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write` or `identity:tokens`",
         "tags": [
           "Identity"
         ],
@@ -55330,7 +55388,7 @@
       "post": {
         "operationId": "service-account-token-rotate",
         "summary": "Rotate a token of a service account",
-        "description": "Gives the token {tokenId} of the service account {id} a new secret, returned once: its id, name, scopes, connections, expiry and rate limits stay, and the old secret stops authenticating at once. Follows the rules of creation: refused when the account is disabled (409), when it no longer holds one of the token's scopes (400), when the caller could not grant one (403), and, for a token, when it does not carry one itself (403). A token may rotate itself. Needs admin.apitokens. The provider tenant reaches every tenant's service accounts, another tenant its own. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write` or `identity:tokens`",
+        "description": "Gives the token {tokenId} of the service account {id} a new secret, returned once: its id, name, scopes, connections, expiry and rate limits stay, and the old secret stops authenticating at once. Follows the rules of creation: refused when the account is disabled (409), when it no longer holds one of the token's scopes (400), when the caller could not grant one (403), and, for a token, when it does not carry one itself or would end first (403). A token may rotate itself. Needs admin.apitokens. The provider tenant reaches every tenant's service accounts, another tenant its own. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write` or `identity:tokens`",
         "tags": [
           "Identity"
         ],
@@ -55757,7 +55815,7 @@
       "put": {
         "operationId": "tenant-oidc-connection-update",
         "summary": "Configure the OIDC connection of a tenant",
-        "description": "Creates or replaces the OIDC connection of the customer tenant {tenantId}. An omitted `client_secret` keeps the stored one. The issuer is checked against private and internal addresses unless the provider trusts the tenant's endpoints. Needs admin.settings.identity. Provider tenant only: another tenant's token gets 403; `default` (the provider IdP) answers 400. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write` or `identity:idp`",
+        "description": "Creates or replaces the OIDC connection of the customer tenant {tenantId}. An omitted `client_secret` keeps the stored one, as long as the issuer and token endpoint stay on the servers it was saved for (400 `secret_retype_required` otherwise). The issuer is checked against private and internal addresses unless the provider trusts the tenant's endpoints. Needs admin.settings.identity. Provider tenant only: another tenant's token gets 403; `default` (the provider IdP) answers 400. A token restricted to some connections gets 403.\n\nRequired scope: `identity:write` or `identity:idp`",
         "tags": [
           "Identity"
         ],
@@ -55862,7 +55920,7 @@
                   },
                   "client_secret": {
                     "type": "string",
-                    "description": "Omitted: the stored secret is kept"
+                    "description": "Omitted: the stored secret is kept, for the servers it was saved for"
                   },
                   "proxy_password": {
                     "type": "string",

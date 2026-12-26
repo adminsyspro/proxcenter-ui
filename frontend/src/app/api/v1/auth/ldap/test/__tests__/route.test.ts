@@ -105,7 +105,7 @@ describe("POST /api/v1/auth/ldap/test", () => {
   })
 
   it("re-tests with the saved bind password when the form leaves it blank", async () => {
-    findUniqueMock.mockResolvedValue({ bindPasswordEnc: "enc:saved" })
+    findUniqueMock.mockResolvedValue({ url: "ldap://dc", bindPasswordEnc: "enc:saved" })
     const POST = await importPOST()
     await callRoute(POST as any, { body: { url: "ldap://dc", bind_dn: "cn=svc" } })
     expect(orchestratorPayload().bind_password).toBe("saved")
@@ -121,5 +121,22 @@ describe("POST /api/v1/auth/ldap/test provider tenant", () => {
     expect(requireProviderAdminMock).toHaveBeenCalledWith("admin.settings")
     expect(findUniqueMock).not.toHaveBeenCalled()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe("POST /api/v1/auth/ldap/test: the saved bind password and the server", () => {
+  it.each([
+    ["another host", { url: "ldaps://other.example" }],
+    ["certificate checks turned off", { url: "ldaps://dc", tls_insecure: true }],
+  ])("asks for the password again for %s, and calls nothing", async (_what, form) => {
+    findUniqueMock.mockResolvedValue({ url: "ldaps://dc", tlsInsecure: false, caCert: null, bindPasswordEnc: "enc:saved" })
+    const POST = await importPOST()
+    const res = await callRoute(POST as any, { body: { bind_dn: "cn=svc", ...form } })
+    expect(res.status).toBe(400)
+    expect(await readJson<any>(res)).toMatchObject({ success: false, code: "secret_retype_required" })
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    await callRoute(POST as any, { body: { bind_dn: "cn=svc", bind_password: "typed", ...form } })
+    expect(orchestratorPayload().bind_password).toBe("typed")
   })
 })

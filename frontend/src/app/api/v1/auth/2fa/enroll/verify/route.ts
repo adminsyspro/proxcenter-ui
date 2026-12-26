@@ -3,6 +3,8 @@ import { getToken, encode } from "next-auth/jwt"
 import { getServerSession } from "next-auth"
 
 import { authOptions } from "@/lib/auth/config"
+import { sessionStillOpen, withAccountLock } from "@/lib/auth/accountLock"
+import { currentSid } from "@/lib/auth/currentSession"
 import { sessionCookieName, resolveCookieSecure } from "@/lib/auth/cookies"
 import { sessionDurations } from "@/lib/auth/durations"
 import { prisma } from "@/lib/db/prisma"
@@ -67,7 +69,10 @@ async function handlePost(req: Request) {
   const now = new Date()
   const userId = session.user.id
 
-  await prisma.$transaction(async (tx) => {
+  // The account may have changed hands since the checks above, which ends its sessions.
+  const sid = await currentSid(req)
+  const enrolled = await withAccountLock(userId, async tx => {
+    if (!(await sessionStillOpen(tx, sid, userId))) return false
     await tx.user.update({
       where: { id: userId },
       data: {
@@ -78,7 +83,9 @@ async function handlePost(req: Request) {
       },
     })
     await replaceRecoveryCodes(tx, userId, plainCodes, now)
+    return true
   })
+  if (!enrolled) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
   await audit({
     action: "2fa_enrolled",

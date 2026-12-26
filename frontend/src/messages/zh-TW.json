@@ -180,6 +180,8 @@
     }
   },
   "common": {
+    "secretRetypeRequired": "伺服器位址或其憑證驗證設定已變更：請重新輸入密碼或金鑰。已儲存的憑證資料只會傳送到儲存時對應的伺服器。",
+    "sshSecretRetypeRequired": "伺服器位址已變更：請重新輸入 SSH 密碼。已儲存的密碼只會傳送到儲存時對應的伺服器。",
     "add": "新增",
     "edit": "編輯",
     "delete": "刪除",
@@ -1187,6 +1189,7 @@
     "tagAccessReadOnly": "資料中心的使用者標籤存取（User Tag Access）設定已停用標籤變更",
     "tagAccessNoNewTags": "只能新增下列標籤（資料中心 User Tag Access）",
     "tagAccessLocked": "已註冊的標籤：只有能管理此連線的使用者才能移除它",
+    "tagAccessZone": "微分段區域標籤：只有您的供應商可以新增或移除",
     "manageTags": "管理標籤",
     "deleteVm": "刪除 VM",
     "deleteVmDisks": "同時刪除相關聯的磁碟",
@@ -6263,6 +6266,7 @@
       "activeKey": "目前的資料金鑰",
       "activeKeySince": "自 {date} 起",
       "noActiveKey": "尚無：正在等待每個程序持有新金鑰",
+      "firstKeyWaits": "金鑰 {kid} 已就緒。已儲存的機密將從 {date} 起移到此金鑰：請在此之前更新叢集的所有節點",
       "pendingKey": "新金鑰 {kid} 等待所有程序持有",
       "retiringKey": "舊金鑰 {kid} 在無資料依賴後停用",
       "secrets": "已儲存的機密",
@@ -10254,6 +10258,10 @@
     "placementConstrainedHa": "HA 規則"
   },
   "usersPage": {
+    "roleNeedsRight": "授予角色需要管理角色指派的權限。",
+    "providerJoinWarning": "僅屬於客戶租用戶的帳戶加入提供者租用戶時會被重設：它將在所有位置登出，並失去其密碼和雙因素驗證。您可以在上方設定新密碼。",
+    "credentialsResetPassword": "{user} 現在是提供者帳戶：它已在所有位置登出，舊密碼和雙因素驗證已被移除。請為此使用者設定新密碼，在此之前該使用者無法登入。",
+    "credentialsResetSso": "{user} 現在是提供者帳戶：它已在所有位置登出，雙因素驗證已被移除。下次登入將透過身分提供者進行。",
     "currentRoles": "目前角色",
     "roleOriginManual": "手動",
     "rolesManagedByProvider": "這些角色來自 {provider} 群組對應，每次登入時都會重新評估。",
@@ -12492,7 +12500,7 @@
     "noSharedStorage": "在此叢集上未偵測到 content=images 的共用儲存空間。vDC 需要支援 HA 的儲存空間（CEPH/RBD、NFS…）。請在 Datacenter → Storage 中設定後再試一次。",
     "sharedBridgesTitle": "共用橋接器（上行連線）",
     "sharedBridgesHint": "此 vDC 可連接的叢集橋接器（除其自身的 VNet 之外）。通常用於 WAN 或管理上行連線。",
-    "sharedBridgesHintRevised": "選填：授與主機橋接器作為 WAN 或管理上行連線。租用戶自己的網路是它在上方 SDN 區域中建立的 VNet。",
+    "sharedBridgesHintRevised": "選用：授予主機橋接器，用於 WAN 或管理上行鏈路。共用橋接器只提供其原生 VLAN；如需帶標籤的 VLAN，請在下方新增 VLAN 集區。租戶自己的網路是其在上方 SDN 區域中建立的 VNet。",
     "sdnZoneHint": "租用戶會在「我的資料中心」中，於此專屬 VXLAN 區域建立自己的 VNet。",
     "sdnZoneIdLabel": "SDN 區域 ID",
     "sdnZoneIdHelper": "選填。最多 8 個字元，小寫，且以字母開頭。留空則自動產生。",
@@ -12693,6 +12701,24 @@
     "storagePolicyAllAttached": "所有可用的儲存原則都已附加。",
     "sharedBridgesDetected": "在此叢集上偵測到的橋接器",
     "sharedBridgesNoDetected": "在此叢集上未偵測到橋接器。",
+    "sharedBridgeNotVlanAware": "並非在所有節點上都啟用了 VLAN 感知：租戶的網卡可存取此橋接器承載的所有 VLAN。",
+    "openNics": {
+      "title": "對所有 VLAN 開放的網卡",
+      "hint": "這些 vDC 網卡未指定 VLAN，因此可存取其橋接器的所有 VLAN。限制後只保留原生 VLAN，並立即生效，包括執行中的虛擬機。請取消勾選需要保持為 trunk 的網卡。",
+      "colGuest": "虛擬機",
+      "colVdc": "vDC",
+      "colTenant": "租戶",
+      "colNic": "網卡",
+      "colBridge": "橋接器",
+      "selectAll": "全選",
+      "notVlanAware": "橋接器未啟用 VLAN 感知",
+      "restart": "重新啟動後受限",
+      "none": "所有 vDC 網卡都已限制在各自的 VLAN 內。",
+      "unread": "未讀取：{names}",
+      "failed": "未變更：{names}",
+      "limited": "已將 {count} 個網卡限制為原生 VLAN。",
+      "limit": "{count, plural, =0 {限制為原生 VLAN} other {將 # 個網卡限制為原生 VLAN}}"
+    },
     "sharedBridgeLabelPlaceholder": "選填標籤（例如 WAN /29 - 203.0.113.24/29）",
     "vxlanSectionTitle": "VXLAN / SDN 疊加網路",
     "vxlanSectionHint": "會自動為此 vDC 佈建一個隔離的 VXLAN 區域。租用戶以自助方式建立自己的私人網路（VNet）；可混用 VXLAN 與 VLAN 網路。",
@@ -17976,6 +18002,8 @@
       "NO_TARGET_NODE": "目前目標 vDC 沒有主機有空間容納此 VM。",
       "QUOTA_EXCEEDED": "將超出目標 vDC 配額：",
       "TARGET_QEMU_TOO_OLD": "目標 vDC 執行的 QEMU 比此 VM 舊：請離線移動（關閉模式）。",
+      "UNTAGGED_NIC_LIVE": "沒有 VLAN 標籤的 NIC 無法在線移入網路 {bridge}：請離線移動 VM（關閉模式）。",
+      "PENDING_NIC_CHANGES": "此 VM 有等待重新啟動的網路變更：請先重新啟動，或離線移動（關閉模式）。",
       "TARGET_TUNNEL_TOO_OLD": "目標 vDC 的叢集尚未升級到 Proxmox VE 9.3：升級後此 VM 才能移過去。"
     },
     "settings": {

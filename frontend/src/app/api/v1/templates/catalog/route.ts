@@ -1,9 +1,9 @@
 // src/app/api/v1/templates/catalog/route.ts
 import { NextResponse } from "next/server"
 
-import { getCurrentTenantId, DEFAULT_TENANT_ID } from "@/lib/tenant"
+import { getCurrentTenantId, getTenantConnectionIds, DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { prisma } from "@/lib/db/prisma"
-import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { checkPermission, getCurrentRbacInfraScope, mayHaveVisibleGuests, PERMISSIONS } from "@/lib/rbac"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { customImageToCloudImage } from "@/lib/templates/cloudImages"
 import { getEffectiveCatalog } from "@/lib/templates/catalogStore"
@@ -52,8 +52,20 @@ async function handleGet(req: Request) {
     const grants = isProvider
       ? await loadGrantSummaries('image', customRows.map(r => r.id)).catch(() => new Map())
       : new Map()
+    // The clusters holding a volume image are named among those of the caller:
+    // the wizard only compares them with the cluster picked there.
+    const tenantConnections = await getTenantConnectionIds()
+    const rbacScope = await getCurrentRbacInfraScope(PERMISSIONS.VM_VIEW)
+    const named = (id: string) => tenantConnections.has(id) && (rbacScope === null || mayHaveVisibleGuests(rbacScope, id))
+    // The volume names a storage: for those who deploy, as in the custom images.
+    const deploys = !(await checkPermission(PERMISSIONS.VM_CREATE))
+    const toCard = (row: (typeof customRows)[number]) => {
+      const { connectionIds, ...image } = customImageToCloudImage(row)
+      const card = deploys ? image : { ...image, volumeId: null }
+      return connectionIds ? { ...card, connectionIds: connectionIds.filter(named) } : card
+    }
     let customImages = customRows.map(row => ({
-      ...customImageToCloudImage(row),
+      ...toCard(row),
       ownedByCaller: row.tenantId === tenantId,
       ...(isProvider ? { grants: grants.get(row.id) ?? { tenantIds: [], vdcIds: [] } } : {}),
     }))

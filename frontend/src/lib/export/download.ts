@@ -5,15 +5,15 @@
  * archive to unzip and no format to pick.
  */
 
+import { spreadsheetText } from './spreadsheet'
+
 /**
  * One RFC 4180 cell: always quoted, embedded quotes doubled. Config diffs hold
  * commas, quotes and newlines, all three of which split a naively quoted cell
- * into garbage.
+ * into garbage. Text is kept text in a spreadsheet (spreadsheetText).
  */
 export function csvCell(value: unknown): string {
-  if (value === null || value === undefined) return '""'
-
-  return `"${String(value).replace(/"/g, '""')}"`
+  return `"${spreadsheetText(value).replace(/"/g, '""')}"`
 }
 
 export function toCsv(headers: readonly string[], rows: readonly (readonly unknown[])[]): string {

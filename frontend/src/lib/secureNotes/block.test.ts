@@ -5,6 +5,7 @@ import {
   formatSecureBlock,
   joinSecureBlock,
   looksLikeSecureBlock,
+  withoutSecureBlocks,
   parseSecureBlock,
   recoveryKit,
   splitSecureBlock,
@@ -153,5 +154,22 @@ describe("looksLikeSecureBlock", () => {
 
   it("sees nothing in plain notes, an HTML comment included", () => {
     expect(looksLikeSecureBlock("Public <!-- a comment --> notes")).toBe(false)
+  })
+})
+
+describe("withoutSecureBlocks", () => {
+  it("removes every block and leaves the other text and comments alone", () => {
+    expect(withoutSecureBlocks(`Public <!-- plain -->\n\n${BLOCK}\n${BLOCK}`)).toBe("Public <!-- plain -->\n\n\n")
+    expect(withoutSecureBlocks("Public notes")).toBe("Public notes")
+  })
+
+  it("removes a block cut short, of another version, or percent-encoded", () => {
+    expect(withoutSecureBlocks(`Public ${BLOCK.slice(0, 80)}`)).toBe("Public ")
+    expect(withoutSecureBlocks(BLOCK.replace(":v1:", ":v2:"))).toBe("")
+    expect(withoutSecureBlocks(`#${BLOCK.replaceAll(":", "%3A")}`)).toBe("#")
+  })
+
+  it("puts the replacement where the block was", () => {
+    expect(withoutSecureBlocks(`Public\n\n${BLOCK}`, "[x]")).toBe("Public\n\n[x]")
   })
 })

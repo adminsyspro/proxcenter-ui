@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
+import { LIST_CAP } from './listItemBase'
 import { listResources, KIND_TABLE, projectNode, podReason, projectRole, projectBinding, projectServiceAccount, projectResourceQuota, projectLimitRange } from './resources'
 import { NAV_GROUPS, kindByApiKind } from '../resourceKinds'
 
@@ -579,5 +580,18 @@ describe('namespaces table: quota columns', () => {
     const rows = (await entry.fetch(make(async () => { throw Object.assign(new Error('x'), { code: 403 }) }))).map(entry.project)
     expect(rows.map(r => r.name)).toEqual(['a', 'b'])
     expect([rows[0].summary.quotaCpu, rows[0].summary.quotaPods]).toEqual(['', ''])
+  })
+})
+
+describe('the explorer never asks for more than it shows', () => {
+  // Quotas are joined to every namespace, and events are sorted by date before they are cut.
+  const WHOLE = new Set(['listResourceQuotaForAllNamespaces', 'listEventForAllNamespaces', 'listNamespacedEvent'])
+  it.each(Object.entries(KIND_TABLE).flatMap(([kind, entry]) => (entry!.scope === 'cluster' ? [undefined] : [undefined, 'web']).map(ns => [kind, ns] as const)))('%s in %s', async (kind, ns) => {
+    const calls: [string, any][] = []
+    const api = new Proxy({}, { get: (_, fn: string) => async (q: any) => { calls.push([fn, q]); return { items: [] } } })
+    await KIND_TABLE[kind as keyof typeof KIND_TABLE]!.fetch((() => api) as any, ns)
+    const bounded = calls.filter(([fn]) => !WHOLE.has(fn) || (kind === 'resourcequota'))
+    if (kind !== 'event') expect(bounded.length).toBeGreaterThan(0)
+    for (const [fn, q] of bounded) expect([fn, q]).toEqual([fn, expect.objectContaining({ limit: LIST_CAP + 1, ...(ns ? { namespace: ns } : {}) })])
   })
 })

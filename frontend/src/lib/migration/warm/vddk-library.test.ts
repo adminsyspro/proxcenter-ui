@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { BROADCOM_DEFAULT_LIBDIR, libdirError, OPENVDDK_DEFAULT_LIBDIR, OPENVDDK_KIT, OPENVDDK_KIT_URL } from "./vddk-library"
+import { BROADCOM_DEFAULT_LIBDIR, libdirError, OPENVDDK_DEFAULT_LIBDIR, OPENVDDK_KIT, OPENVDDK_KIT_URL, resolveVddkLibdir } from "./vddk-library"
 
 describe("OpenVDDK pin (roadmap#177)", () => {
   it("installs the pinned upstream release into its own directory, never Broadcom's", () => {
@@ -11,6 +11,18 @@ describe("OpenVDDK pin (roadmap#177)", () => {
     expect(OPENVDDK_KIT.file).toBe(`openvddk-runtime-${OPENVDDK_KIT.version}-${OPENVDDK_KIT.commit}.tar.gz`)
     expect(OPENVDDK_KIT.sha256).toMatch(/^[0-9a-f]{64}$/)
     expect(OPENVDDK_KIT.libSha256).toMatch(/^[0-9a-f]{64}$/)
+  })
+})
+
+describe("resolveVddkLibdir", () => {
+  it("knows the two directories the node's administrator installs a VDDK in, OpenVDDK's by default", () => {
+    for (const v of [undefined, null, "", OPENVDDK_DEFAULT_LIBDIR, `${OPENVDDK_DEFAULT_LIBDIR}/`]) expect(resolveVddkLibdir(v)).toBe(OPENVDDK_DEFAULT_LIBDIR)
+    expect(resolveVddkLibdir(BROADCOM_DEFAULT_LIBDIR)).toBe(BROADCOM_DEFAULT_LIBDIR)
+    expect(resolveVddkLibdir(`${BROADCOM_DEFAULT_LIBDIR}/`)).toBe(BROADCOM_DEFAULT_LIBDIR)
+  })
+
+  it.each(["/opt/vddk", "/tmp", "/var/lib/vz/template/iso", "/usr/lib/openvddk/../../tmp", "/usr/lib/openvddk2", " /usr/lib/openvddk", 7, {}, ["/usr/lib/openvddk"]])("refuses %j", v => {
+    expect(() => resolveVddkLibdir(v)).toThrow(/vddkLibdir/)
   })
 })
 

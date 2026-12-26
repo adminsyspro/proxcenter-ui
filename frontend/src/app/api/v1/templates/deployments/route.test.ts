@@ -8,9 +8,12 @@ vi.mock('@/lib/rbac', () => ({ checkPermission: async () => null, PERMISSIONS: {
 const hosts = vi.hoisted(() => ({ value: null as string[] | null }))
 vi.mock('@/lib/vdc/hostNames', async io => ({ ...(await io<typeof import('@/lib/vdc/hostNames')>()), tenantHostNames: async () => hosts.value }))
 
+const access = vi.hoisted(() => ({ visible: (_row: any): boolean => true }))
+vi.mock('@/lib/templates/deploymentVisibility', () => ({ deploymentCheck: async () => access.visible }))
+
 import { GET } from './route'
 
-beforeEach(() => { m.findMany.mockReset(); hosts.value = null })
+beforeEach(() => { m.findMany.mockReset(); hosts.value = null; access.visible = () => true })
 
 describe('GET /api/v1/templates/deployments (roadmap#265)', () => {
   it('lists deployments saved before with a cloud-init password without it', async () => {
@@ -29,5 +32,13 @@ describe('GET /api/v1/templates/deployments (roadmap#265)', () => {
     const json = await readJson<any>(await callRoute(GET as any, { method: 'GET' }))
     expect(json.data[0].error).toBe("No active storage is available on node '(host)'.")
     expect(json.data[1].error).toBeNull()
+  })
+
+  it('lists only the deployments the caller may follow, and still fills the page', async () => {
+    access.visible = row => row.id !== 'dep-1'
+    m.findMany.mockResolvedValue([{ id: 'dep-1', config: null }, { id: 'dep-2', config: null }, { id: 'dep-3', config: null }])
+    const json = await readJson<any>(await callRoute(GET as any, { method: 'GET', searchParams: { limit: '1' } }))
+    expect(json.data.map((d: any) => d.id)).toEqual(['dep-2'])
+    expect(m.findMany).toHaveBeenCalledWith(expect.objectContaining({ take: 200 }))
   })
 })

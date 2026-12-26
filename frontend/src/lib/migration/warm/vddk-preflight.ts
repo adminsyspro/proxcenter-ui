@@ -3,7 +3,7 @@ import { getConnectionById } from "@/lib/connections/getConnection"
 import { getNodeSshEndpointForMigration } from "../pve-tasks"
 import { prisma } from "@/lib/db/prisma"
 import { formatSshEndpoint, type SshTarget } from "@/lib/ssh/node-endpoint-core"
-import { OPENVDDK_DEFAULT_LIBDIR, OPENVDDK_KIT } from "./vddk-library"
+import { OPENVDDK_DEFAULT_LIBDIR, OPENVDDK_KIT, resolveVddkLibdir } from "./vddk-library"
 
 export interface VddkPreflightResult {
   ok: boolean
@@ -185,7 +185,8 @@ export async function runWarmNodePreflight(
   node: string,
   vddkLibdir?: string,
 ): Promise<VddkPreflightResult> {
+  const libdir = resolveVddkLibdir(vddkLibdir)
   const conn = await getConnectionById(connectionId)
   const nodeIp = await getNodeSshEndpointForMigration(prisma, connectionId, node, conn.baseUrl)
-  return checkVddkPreflight(connectionId, nodeIp, vddkLibdir || OPENVDDK_DEFAULT_LIBDIR)
+  return checkVddkPreflight(connectionId, nodeIp, libdir)
 }

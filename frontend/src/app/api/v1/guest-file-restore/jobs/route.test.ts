@@ -35,7 +35,7 @@ vi.mock('next/server', async importOriginal => ({ ...(await importOriginal<typeo
 vi.mock('@/lib/guestFileRestore/guard', () => ({
   requireGuestFileRestoreUser: () => userGuardMock(),
   authorizeRestoreTarget: (...a: any[]) => targetGuardMock(...a),
-  denyTokenOutsideRestoreScope: (...a: any[]) => tokenScopeMock(...a),
+  denyOutsideRestoreScope: (...a: any[]) => tokenScopeMock(...a),
   isProviderCaller: (...a: any[]) => providerMock(...a),
 }))
 vi.mock('@/lib/guestFileRestore/settings', () => ({ loadGuestFileRestoreSettings: () => settingsMock() }))

@@ -16,6 +16,7 @@ import { validateCpuAgainstPolicy, pickPolicyDefaultModel } from "@/lib/vdc/comp
 import { getAllowedNetworksForTenant, validateNetAgainstScope, resolveSubnetForBridge, parseBridgeFromNet } from "@/lib/vdc/vnets"
 import { generatePveMacAddress } from "@/lib/vdc/sdn"
 import { pinVdcNicFirewall } from "@/lib/vdc/nicFirewall"
+import { limitWrittenNics, readBridgeFacts } from "@/lib/vdc/nativeVlan"
 import { allocateIpTracked, releaseIp, IpamExhaustedError, IpamHintUnavailableError } from "@/lib/vdc/ipam"
 import { parseIpconfigLine, scanUsedIpsForSubnet, scannedToIntSet } from "@/lib/vdc/ipamScan"
 import { parseCidr } from "@/lib/vdc/network"
@@ -25,6 +26,7 @@ import { cicustomRefusal, foreignVolumeRefusal } from "@/lib/proxmox/volumeOwner
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
 import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
+import { computeDemand, GuestDemandError } from "@/lib/vdc/guestDemand"
 import { vdcPlacementRefusal } from "@/lib/vdc/placement"
 
 export const runtime = "nodejs"
@@ -191,10 +193,18 @@ async function handler(
     }
 
     let drives: Awaited<ReturnType<typeof enforceTenantDrives>> = null
+    // A GPU is refused with its own answer (the GPU section of the vDC), any
+    // other device of the host by the option list below.
+    if (type === 'qemu' && Object.keys(hostpciEntries(body)).length > 0) {
+      const vdc = await resolveVdcForTenant(tenantId, id, node).catch(() => null)
+      const gpuRefused = vdc && gpuAddRefusal(await tenantAddsGpu(id, node, hostpciEntries(body), {}))
+      if (gpuRefused) return gpuRefused
+    }
+
     try {
-      drives = await enforceTenantDrives({ tenantId, connectionId: id, type, body, targetVmid: String(body.vmid ?? '') })
+      drives = await enforceTenantDrives({ tenantId, connectionId: id, conn, node, type, body, targetVmid: String(body.vmid ?? ''), create: true })
     } catch (e: any) {
-      if (e instanceof DriveScopeError) return NextResponse.json({ error: e.message }, { status: 403 })
+      if (e instanceof DriveScopeError) return NextResponse.json({ error: e.message }, { status: e.status })
       throw e
     }
 
@@ -274,14 +284,16 @@ async function handler(
         if (placementDenied) return placementDenied
 
         // Estimate resources from body
-        const vcpus = Number.parseInt(body.cores || '1') * Number.parseInt(body.sockets || '1')
-        const ramMb = Number.parseInt(body.memory || '512')
+        const demand = computeDemand(type, body)
+        // Without a CPU count a container may use every CPU of its host: it
+        // gets the one it is counted for.
+        if (demand.vcpus === null && vdcInfo.quota?.maxVcpus != null) body.cores = 1
         const storageMb = drives ? drives.totalAddMb : sumNewDiskStorageMb(body)
 
         const quotaCheck = await checkAndReserveVdcQuota(id, vdcInfo.poolName, vdcInfo.quota, {
           type: 'create',
-          addVcpus: vcpus,
-          addRamMb: ramMb,
+          addVcpus: demand.vcpus ?? 1,
+          addRamMb: demand.ramMb,
           addStorageMb: storageMb,
           addStorageMbByStorage: drives?.addStorageMbByStorage,
           addVms: 1,
@@ -304,6 +316,8 @@ async function handler(
         pinVdcNicFirewall(body, {})
       }
     } catch (e: any) {
+      if (e instanceof GuestDemandError) return NextResponse.json({ error: e.message }, { status: 400 })
+      if (e instanceof DriveScopeError) return NextResponse.json({ error: e.message }, { status: e.status })
       const unverifiable = quotaUnverifiableResponse(e)
       if (unverifiable) return unverifiable
       if (e?.message === 'NODE_NOT_AUTHORIZED') {
@@ -320,6 +334,9 @@ async function handler(
         const verdict = validateNetAgainstScope(String(body[key] || ""), allowedNetworks)
         if (verdict.ok === false) return NextResponse.json({ error: verdict.error }, { status: 403 })
       }
+      // A NIC without a tag gets the native VLAN of a shared bridge, not all of them.
+      const nicError = limitWrittenNics(body, allowedNetworks, await readBridgeFacts(conn, node, [body], allowedNetworks))
+      if (nicError) return NextResponse.json({ error: nicError }, { status: 403 })
     }
 
     // IPAM auto-allocation: for each NIC bound to a SDN VNet that has a

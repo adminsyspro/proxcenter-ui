@@ -14,6 +14,7 @@ const { requireFeatureMock, checkPermissionMock, cookieMock, overviewMock, rende
 vi.mock('@/lib/auth/requireEnterprise', () => ({ requireFeature: (...a: unknown[]) => requireFeatureMock(...a) }))
 vi.mock('@/lib/rbac', () => ({
   checkPermission: (...a: unknown[]) => checkPermissionMock(...a),
+  getCurrentRbacInfraScope: async () => null,
   PERMISSIONS: { CONNECTION_VIEW: 'connection.view' },
 }))
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: (name: string) => cookieMock(name) }) }))

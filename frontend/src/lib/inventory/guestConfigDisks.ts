@@ -52,6 +52,18 @@ export function isGuestDiskKey(key: string, type: string): boolean {
   return QEMU_DRIVE_KEY.test(key) || QEMU_SYSTEM_DRIVES.has(key)
 }
 
+/** The disks attached to the guest, each with the volume it names and its size in bytes. */
+export function guestConfigVolumes(config: unknown, type: string): Array<{ key: string; volume: string; bytes: number }> {
+  if (!config || typeof config !== "object" || Array.isArray(config)) return []
+
+  return Object.entries(config as Record<string, unknown>).flatMap(([key, value]) => {
+    if (!isGuestDiskKey(key, type) || typeof value !== "string") return []
+    if (type !== "lxc" && holdsNoGuestVolume(value)) return []
+
+    return [{ key, volume: value.split(",")[0].trim(), bytes: pveDriveSize(value) }]
+  })
+}
+
 /**
  * Sum, in bytes, of every disk attached to the guest. `null` when there is no
  * config to read (so a caller can keep a previous figure), 0 for a guest that
@@ -62,13 +74,5 @@ export function isGuestDiskKey(key: string, type: string): boolean {
 export function sumGuestConfigDisks(config: unknown, type: string): number | null {
   if (!config || typeof config !== "object" || Array.isArray(config)) return null
 
-  let total = 0
-
-  for (const [key, value] of Object.entries(config as Record<string, unknown>)) {
-    if (!isGuestDiskKey(key, type) || typeof value !== "string") continue
-    if (type !== "lxc" && holdsNoGuestVolume(value)) continue
-    total += pveDriveSize(value)
-  }
-
-  return total
+  return guestConfigVolumes(config, type).reduce((total, { bytes }) => total + bytes, 0)
 }

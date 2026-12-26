@@ -19,7 +19,7 @@ import { isPastAbsoluteCap } from "@/lib/auth/durations"
 import { keyringUnavailable } from "@/lib/crypto/keyring/state"
 import { vipRedirectApplies, vipRedirectOrigin } from "@/lib/ha/vipRedirect"
 import { vipServing } from "@/lib/ha/vipServing"
-import { trustedOriginsFromEnv, writeOriginRefusal } from "@/lib/http/crossOrigin"
+import { formWriteRefused, trustedOriginsFromEnv, writeOriginRefusal } from "@/lib/http/crossOrigin"
 import { declaresBodyOver } from "@/lib/http/requestBodyLimit"
 
 const AUTH_SECRET = process.env.NEXTAUTH_SECRET || ""
@@ -37,6 +37,32 @@ function logValue(value: string | null): string {
   return value === null ? "-" : JSON.stringify(value.slice(0, 200))
 }
 
+/** An API token on a route of the public API: gesture 3 below never lets it fall back on the cookie. */
+function isPublicApiTokenCall(request: NextRequest, pathname: string): boolean {
+  return (request.headers.get("authorization") || "").startsWith("Bearer pxc_") && !!allowHeaderForPath(pathname)
+}
+
+function isNextAuthPath(pathname: string): boolean {
+  return pathname === NEXTAUTH_PREFIX || pathname.startsWith(`${NEXTAUTH_PREFIX}/`)
+}
+
+// === WRITES WITH A FORM'S CONTENT TYPE ===
+// ProxCenter's pages send JSON, and say so. The same two callers as below are
+// not checked.
+function formWriteRefusal(request: NextRequest, pathname: string): NextResponse | null {
+  if (!pathname.startsWith("/api/") || isNextAuthPath(pathname)) return null
+  const contentType = request.headers.get("content-type")
+
+  if (!formWriteRefused(request.method, pathname, contentType) || isPublicApiTokenCall(request, pathname)) return null
+
+  console.warn(`[proxy] write refused for its Content-Type: ${request.method} ${logValue(pathname)} content-type=${logValue(contentType)}`)
+
+  return NextResponse.json(
+    { error: "Unsupported Content-Type: send the body as application/json", code: "UNSUPPORTED_CONTENT_TYPE" },
+    { status: 415 },
+  )
+}
+
 // === WRITES FROM ANOTHER ORIGIN ===
 // The session cookie is SameSite=Lax: the browser sends it with a POST made
 // by a page of another origin of the same site (a sibling sub-domain, another
@@ -48,7 +74,7 @@ function logValue(value: string | null): string {
 // request or answers 405) and which a page cannot attach from another origin.
 function crossOriginWriteRefusal(request: NextRequest, pathname: string): NextResponse | null {
   if (!pathname.startsWith("/api/")) return null
-  if (pathname === NEXTAUTH_PREFIX || pathname.startsWith(`${NEXTAUTH_PREFIX}/`)) return null
+  if (isNextAuthPath(pathname)) return null
 
   const origin = request.headers.get("origin")
   const secFetchSite = request.headers.get("sec-fetch-site")
@@ -62,7 +88,7 @@ function crossOriginWriteRefusal(request: NextRequest, pathname: string): NextRe
   })
 
   if (!reason) return null
-  if ((request.headers.get("authorization") || "").startsWith("Bearer pxc_") && allowHeaderForPath(pathname)) return null
+  if (isPublicApiTokenCall(request, pathname)) return null
 
   // What an administrator needs when it is ProxCenter's own page that is refused, behind a reverse proxy.
   const hint = reason === "foreign_origin" ? " (the Origin is neither the request's Host, its X-Forwarded-Host, NEXTAUTH_URL nor APP_URL)" : ""
@@ -186,7 +212,7 @@ export async function proxy(request: NextRequest) {
 
   const { pathname } = request.nextUrl
 
-  const refused = crossOriginWriteRefusal(request, pathname)
+  const refused = crossOriginWriteRefusal(request, pathname) ?? formWriteRefusal(request, pathname)
   if (refused) return refused
 
   const keyGate = keyUnavailableResponse(request, pathname)

@@ -9,7 +9,8 @@ import { resizeDiskSchema } from "@/lib/schemas"
 import { getCurrentTenantId } from '@/lib/tenant'
 import { getTenantInfrastructureScope } from '@/lib/tenant/infraScope'
 import { writableStoragesFor } from '@/lib/vdc/scope'
-import { resolveVdcForTenant, checkVdcQuota } from '@/lib/vdc/quota'
+import { resolveVdcForTenant, checkAndReserveVdcQuota } from '@/lib/vdc/quota'
+import { releaseWhenTaskStops } from '@/lib/gpu/vdcPending'
 import { parseDriveString, resizeDeltaMb } from '@/lib/vdc/drives'
 import { guardSessionGuest } from '@/lib/vdc/guestGuard'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
@@ -24,6 +25,8 @@ async function handler(
   req: Request,
   ctx: { params: Promise<{ id: string; type: string; node: string; vmid: string }> }
 ) {
+  // The storage this growth draws on the vDC quota, held until PVE has written it.
+  let releaseQuota = () => {}
   try {
     const { id, type, node, vmid } = await ctx.params
 
@@ -61,10 +64,11 @@ async function handler(
         // independent of the requested delta.
         const infra = await getTenantInfrastructureScope(tenantId, { ignoreVdcContext: true })
         let diskStorage: string | null = null
-        // The disk as configured: its storage for the tier scope, its size to
-        // turn an absolute target ("64G") into the growth it asks for.
+        // The disk the guest runs with, the one PVE grows: its storage for the
+        // tier scope, its size to turn an absolute target ("64G") into the
+        // growth it asks for.
         const resourceTypePve = type === 'lxc' ? 'lxc' : 'qemu'
-        const cfg = await pveFetch<any>(conn, `/nodes/${encodeURIComponent(node)}/${resourceTypePve}/${encodeURIComponent(vmid)}/config`)
+        const cfg = await pveFetch<any>(conn, `/nodes/${encodeURIComponent(node)}/${resourceTypePve}/${encodeURIComponent(vmid)}/config?current=1`)
         const parsed = parseDriveString(String(cfg?.[disk] ?? ''))
         const currentSize = parsed.ok === false ? null : (parsed.drive.opts.find(([k]) => k === 'size')?.[1] ?? null)
         if (infra.kind === 'iaas') {
@@ -82,12 +86,13 @@ async function handler(
         const deltaMb = resizeDeltaMb(size, currentSize)
 
         if (deltaMb > 0) {
-          const quotaCheck = await checkVdcQuota(id, vdcInfo.poolName, vdcInfo.quota, {
+          const quotaCheck = await checkAndReserveVdcQuota(id, vdcInfo.poolName, vdcInfo.quota, {
             type: 'resize',
             addStorageMb: deltaMb,
             addVms: 0,
             addStorageMbByStorage: diskStorage ? { [diskStorage]: deltaMb } : undefined,
-          }, vdcInfo.storagePolicies, node)
+          }, vdcInfo.storagePolicies, node, vmid)
+          releaseQuota = quotaCheck.release
 
           if (!quotaCheck.allowed) {
             return NextResponse.json({
@@ -134,8 +139,16 @@ async function handler(
       }
     )
 
-    // The guest's disk total grew: re-read it on the next inventory fetch (#938).
+    // The guest's disk total grew: re-read it on the next inventory fetch
+    // (#938), and once more when the task that grows it has ended.
     invalidateGuestDiskTotal(id, type, vmid)
+    if (result) {
+      const release = releaseQuota
+      releaseQuota = () => void releaseWhenTaskStops(conn, String(result), node, () => {
+        invalidateGuestDiskTotal(id, type, vmid)
+        release()
+      }).catch(() => undefined)
+    }
 
     // Audit
     const { audit } = await import("@/lib/audit")
@@ -159,6 +172,8 @@ async function handler(
     console.error('Error resizing disk:', e)
 
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
+  } finally {
+    releaseQuota()
   }
 }
 

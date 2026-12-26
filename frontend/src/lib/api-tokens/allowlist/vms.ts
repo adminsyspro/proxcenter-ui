@@ -189,11 +189,11 @@ export const VM_ENTRIES: AllowlistEntry[] = [
     file: "/remote-migrate",
     pattern: `${GUEST}/remote-migrate`,
     requiredScopes: ["vms:migrate"],
-    secondaryPermissions: ["vm.delete"],
+    secondaryPermissions: ["vm.delete", "node.manage"],
     secondaryConnections: TARGET_CONNECTION,
     summary: "Migrate a guest to another cluster",
     description:
-      "Cross-cluster migration (Proxmox remote_migrate) of a QEMU VM ({type} = qemu) or an LXC container ({type} = lxc). A container never moves live: a running one is stopped, copied, then started on the target. `targetConnectionId` must also be inside the token perimeter. Refused with 409 `TARGET_TUNNEL_TOO_OLD` when the source runs Proxmox VE 9.3 and the target node an older version, and with 409 `CONTAINER_IN_VDC` for a container of a vDC. `delete: true` also needs vm.delete on the guest (scope `vms:delete`), else 403. Reserved to the provider and to the MSP tenant that owns both connections.",
+      "Cross-cluster migration (Proxmox remote_migrate) of a QEMU VM ({type} = qemu) or an LXC container ({type} = lxc). A container never moves live: a running one is stopped, copied, then started on the target. `targetConnectionId` must also be inside the token perimeter. Refused with 409 `TARGET_TUNNEL_TOO_OLD` when the source runs Proxmox VE 9.3 and the target node an older version, and with 409 `CONTAINER_IN_VDC` for a container of a vDC. `delete: true` also needs vm.delete on the guest (scope `vms:delete`), else 403. `restore` that puts back an HA resource or a replication job needs node.manage on the source connection, and on the target one when it recreates them there; what goes back on the source always concerns the migrated guest. Reserved to the provider and to the MSP tenant that owns both connections.",
     requestSchemaRef: "VmRemoteMigrateRequest",
     responseSchemaRef: "VmRemoteMigrateResponse",
   }),

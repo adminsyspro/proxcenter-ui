@@ -5,6 +5,8 @@ import { licenseExcludedResponse } from "@/lib/api/response"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
 import { putSingleUse, takeSingleUse } from "@/lib/console/session"
+import { getCurrentTenantId } from "@/lib/tenant"
+import { getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
 import { guardSessionGuest } from "@/lib/vdc/guestGuard"
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -54,6 +56,12 @@ async function handlePost(
 
     return scopeDenied
   }
+
+  // The link to Proxmox names the host: only for those who run the cluster.
+  const infra = await getCurrentTenantId()
+    .then(tenantId => getTenantInfrastructureScope(tenantId, { ignoreVdcContext: true }))
+    .catch(() => null)
+  const showsHost = infra?.kind === "provider" || infra?.kind === "msp"
 
   // The rights are read again while the console stays open (roadmap#298): a
   // caller with no server-side session to check them against gets no console.
@@ -112,7 +120,7 @@ async function handlePost(
       wsUrl: `/ws/console/${sessionId}`,
       password: data.ticket,
       expiresAt,
-      novncUrl,
+      ...(showsHost ? { novncUrl } : {}),
       port: data.port,
       ticket: data.ticket,
     },

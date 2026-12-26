@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 
 import { orchestratorFetch, orchestratorPath } from '@/lib/orchestrator'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
+import { assertReportTypeAllowed } from '@/lib/reports/tenantScope'
 import { withAudit } from '@/lib/audit/withAudit'
 
 export const runtime = 'nodejs'
@@ -19,6 +20,9 @@ async function handlePost(
     if (denied) return denied
 
     const { id } = await params
+    const schedule = await orchestratorFetch<{ type?: string }>(orchestratorPath`/reports/schedules/${id}`)
+    const typeDenied = await assertReportTypeAllowed(schedule?.type)
+    if (typeDenied) return typeDenied
 
     const data = await orchestratorFetch(orchestratorPath`/reports/schedules/${id}/run`, {
       method: 'POST'

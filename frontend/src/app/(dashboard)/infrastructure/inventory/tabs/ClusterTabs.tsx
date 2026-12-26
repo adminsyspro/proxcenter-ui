@@ -6,7 +6,6 @@ import { useTranslations } from 'next-intl'
 
 import { drsReasonText } from '@/components/automation/drs/drsReason'
 import { useRouter } from 'next/navigation'
-import DOMPurify from 'dompurify'
 
 import {
   Alert,
@@ -70,6 +69,7 @@ import SnapshotsTab from '@/components/SnapshotsTab'
 import AttachPbsStorageDialog from '@/components/storage/AttachPbsStorageDialog'
 import ClusterStorageDialog from '@/components/storage/ClusterStorageDialog'
 import RemoveClusterStorageDialog from '@/components/storage/RemoveClusterStorageDialog'
+import { sanitizeNoteHtml } from '@/lib/html/sanitizeNotes'
 import { isClusterStorageType } from '@/lib/storage/clusterStorageTypes'
 import DetachPbsStorageDialog from '@/components/storage/DetachPbsStorageDialog'
 import RollingUpdateWizard from '@/components/RollingUpdateWizard'
@@ -2309,7 +2309,7 @@ export default function ClusterTabs(props: any) {
                       >
                         {clusterNotesContent ? (
                           <Box 
-                            dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(parseMarkdown(clusterNotesContent)) }}
+                            dangerouslySetInnerHTML={{ __html: sanitizeNoteHtml(parseMarkdown(clusterNotesContent)) }}
                             sx={markdownSx}
                           />
                         ) : (

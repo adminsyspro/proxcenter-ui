@@ -18,7 +18,7 @@ export async function GET(
 ) {
   try {
     const { id, vmid } = await params
-    const denied = await checkPermission(PERMISSIONS.CONNECTION_VIEW)
+    const denied = await checkPermission(PERMISSIONS.CONNECTION_VIEW, "connection", id)
     if (denied) return denied
 
     const prisma = await getSessionPrisma()

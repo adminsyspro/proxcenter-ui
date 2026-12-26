@@ -48,6 +48,13 @@ beforeEach(() => {
 })
 
 describe("GET /api/v1/xcpng/[id]/vms/[vmid]", () => {
+  it("refuses a reference that is not a VM id, before the source is opened", async () => {
+    for (const vmid of ["../hosts", "a b", "<x/>", "..", "a?b=1"]) {
+      expect((await callRoute(GET, { params: { id: "conn-1", vmid } })).status).toBe(400)
+    }
+    expect(h.openXcpngSource).not.toHaveBeenCalled()
+  })
+
   it("returns the expected XO VM detail and closes the source", async () => {
     const source = fakeSource({
       getVm: vi.fn(async () => ({

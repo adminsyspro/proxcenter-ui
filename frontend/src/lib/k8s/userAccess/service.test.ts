@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const m = vi.hoisted(() => ({
   access: { findMany: vi.fn(), findUnique: vi.fn(), upsert: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
   user: { findUnique: vi.fn() },
+  tenant: { findUnique: vi.fn() },
+  member: vi.fn(),
   scope: vi.fn(),
   cluster: vi.fn(),
   podAccess: vi.fn(),
@@ -14,11 +16,12 @@ const m = vi.hoisted(() => ({
   clusters: { findUnique: vi.fn(), findMany: vi.fn() },
   limits: { findUnique: vi.fn(), findMany: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
 }))
-vi.mock('@/lib/db/prisma', () => ({ prisma: { kubernetesUserAccess: m.access, user: m.user, kubernetesCluster: m.clusters, kubernetesUserAccessLimit: m.limits } }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: { kubernetesUserAccess: m.access, user: m.user, tenant: m.tenant, kubernetesCluster: m.clusters, kubernetesUserAccessLimit: m.limits } }))
 vi.mock('@/lib/rbac', () => ({
   PERMISSIONS: { K8S_VIEW: 'k8s.view', K8S_MANAGE: 'k8s.manage', K8S_EXEC: 'k8s.exec', K8S_NAMESPACES: 'k8s.namespaces' },
   kubernetesNamespaceScope: (...a: unknown[]) => m.scope(...a),
 }))
+vi.mock('@/lib/tenant', () => ({ userHasAccessToTenant: (...a: unknown[]) => m.member(...a) }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: unknown[]) => m.audit(...a) }))
 vi.mock('../repository', () => ({ getClusterWithCredential: (...a: unknown[]) => m.cluster(...a) }))
 vi.mock('../orchestrator', () => ({ credToInput: (a: { clusterId: string }) => ({ clusterId: a.clusterId }) }))
@@ -31,7 +34,7 @@ vi.mock('../server/userAccessOps', () => ({
   enforceUserAccess: (...a: unknown[]) => m.enforce(...a),
 }))
 
-import { enforceCluster, enforceEvery, getAccess, getLimit, issueUserAccess, listAccesses, listLimits, revokeOne, revokeUser, setLimit, syncEvery, syncUser, userGrants } from './service'
+import { enforceCluster, enforceEvery, getAccess, getLimit, issueUserAccess, listAccesses, listLimits, revokeOne, revokeUser, setLimit, syncEvery, syncTenant, syncUser, userGrants } from './service'
 import { serviceAccountName } from './plan'
 
 const member = { all: false, namespaces: new Set(['web']), projects: [{ id: 'p1', name: 'team' }] }
@@ -50,9 +53,11 @@ const row = (over: Record<string, unknown> = {}) => ({
 const asMember = () => m.scope.mockImplementation(async (_u: unknown, perm: string) => (perm === 'k8s.namespaces' ? nothing : member))
 
 beforeEach(() => {
-  for (const f of [...Object.values(m.access), ...Object.values(m.clusters), ...Object.values(m.limits), m.user.findUnique, m.scope, m.cluster, m.podAccess, m.issue, m.apply, m.remove, m.audit, m.enforce]) f.mockReset()
+  for (const f of [...Object.values(m.access), ...Object.values(m.clusters), ...Object.values(m.limits), m.user.findUnique, m.tenant.findUnique, m.member, m.scope, m.cluster, m.podAccess, m.issue, m.apply, m.remove, m.audit, m.enforce]) f.mockReset()
   m.clusters.findUnique.mockResolvedValue({ tenantId: 't1' })
   m.user.findUnique.mockResolvedValue({ enabled: true, serviceAccount: false, totpEnabled: true })
+  m.tenant.findUnique.mockResolvedValue({ enabled: true })
+  m.member.mockResolvedValue(true)
   m.cluster.mockResolvedValue(cluster())
   m.podAccess.mockResolvedValue(true)
   m.audit.mockResolvedValue('a1')
@@ -81,6 +86,24 @@ describe('userGrants', () => {
   it('reads a ceiling it does not know as the strictest one', async () => {
     m.limits.findUnique.mockResolvedValue({ limit: 'write' })
     expect(await getLimit('c1', 'u1')).toBe('none')
+  })
+})
+
+// The rules of a session and of the relay, which this access does not go through.
+describe('an access lasts as long as its tenant is open to its user', () => {
+  it.each([
+    ['the tenant is suspended', () => m.tenant.findUnique.mockResolvedValue({ enabled: false })],
+    ['the tenant is gone', () => m.tenant.findUnique.mockResolvedValue(null)],
+    ['the user left the tenant', () => m.member.mockResolvedValue(false)],
+  ])('%s: taken out of the cluster, and none is handed out', async (_name, close) => {
+    close()
+    m.access.findMany.mockResolvedValue([row()])
+    expect(await syncTenant('t1', 'tenant suspended')).toEqual({ checked: 1, failed: 0 })
+    expect(m.remove).toHaveBeenCalledWith({ clusterId: 'c1' }, serviceAccountName('u1'))
+    expect(m.access.deleteMany).toHaveBeenCalledWith({ where: { id: 'r1' } })
+
+    expect(await issueUserAccess('t1', cluster() as any, user)).toEqual({ ok: false, error: 'not_eligible' })
+    expect(m.issue).not.toHaveBeenCalled()
   })
 })
 

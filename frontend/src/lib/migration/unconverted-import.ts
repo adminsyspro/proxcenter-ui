@@ -14,9 +14,8 @@ import { shellEscape } from "@/lib/ssh/exec"
 import type { EsxiVmConfig } from "@/lib/vmware/soap"
 import type { V2vVmConfig } from "./v2vConfigMapper"
 import { isWindowsVm } from "./configMapper"
-
-/** A whole disk can take hours on slow storage, same cap as the block import. */
-export const UNCONVERTED_STAGE_TIMEOUT_MS = 4 * 60 * 60 * 1000
+import { diskCopyTimeoutMs } from "./disk-copy-timeout"
+import { diskFormatOf } from "./disk-format"
 
 /**
  * Name of the staged image of source disk `index`. Zero-padded so the import
@@ -28,13 +27,17 @@ export function unconvertedDiskName(index: number, format: "qcow2" | "raw"): str
 }
 
 /**
- * One NFC download (a stream-optimized VMDK) into `outputDir`, in the format
+ * One NFC download (a stream-optimized VMDK, or a disk decoded to raw) into `outputDir`, in the format
  * the import phase adopts or copies, then the download is removed: it is never
- * needed again and holds as much room as the data it carries.
+ * needed again and holds as much room as the data it carries. A raw disk asked
+ * as raw is only renamed: raw is staged in the directory of the downloads.
  */
 export function unconvertedStageCommand(vmdkPath: string, outputDir: string, index: number, format: "qcow2" | "raw"): string {
   const target = `${outputDir}/${unconvertedDiskName(index, format)}`
-  return `qemu-img convert -f vmdk -O ${format} ${shellEscape(vmdkPath)} ${shellEscape(target)} 2>&1 && rm -f ${shellEscape(vmdkPath)}`
+  const sourceFormat = diskFormatOf(vmdkPath)
+  if (sourceFormat === "raw" && format === "raw") return `mv ${shellEscape(vmdkPath)} ${shellEscape(target)} 2>&1`
+
+  return `qemu-img convert -f ${sourceFormat} -O ${format} ${shellEscape(vmdkPath)} ${shellEscape(target)} 2>&1 && rm -f ${shellEscape(vmdkPath)}`
 }
 
 type Exec = (cmd: string, timeoutMs?: number) => Promise<{ success: boolean; output?: string; error?: string }>
@@ -45,6 +48,8 @@ export async function stageUnconvertedDisks(a: {
   downloadedDisks: string[]
   outputDir: string
   format: "qcow2" | "raw"
+  /** Capacity of the VM's largest disk, for the time a copy may take. */
+  largestDiskBytes?: number
   exec: Exec
   log: Log
 }): Promise<void> {
@@ -52,7 +57,7 @@ export async function stageUnconvertedDisks(a: {
   for (const [i, vmdk] of a.downloadedDisks.entries()) {
     const tag = `[Disk ${i + 1}/${a.downloadedDisks.length}]`
     await a.log(`${tag} Writing the downloaded disk as ${a.format}, unchanged...`)
-    const r = await a.exec(unconvertedStageCommand(vmdk, a.outputDir, i, a.format), UNCONVERTED_STAGE_TIMEOUT_MS)
+    const r = await a.exec(unconvertedStageCommand(vmdk, a.outputDir, i, a.format), diskCopyTimeoutMs(a.largestDiskBytes))
     if (!r.success) {
       throw new Error(`${tag} Could not write the downloaded disk: ${(r.output || r.error || "unknown error").trim().slice(0, 500)}`)
     }

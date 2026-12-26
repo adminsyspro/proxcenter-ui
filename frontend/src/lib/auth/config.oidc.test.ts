@@ -32,6 +32,12 @@ vi.mock('./oidcConnections', async () => {
     },
   }
 })
+// The takeover of a local account is proven in accountConversion.db.test.ts;
+// here it is the plain write of the account row.
+vi.mock('./accountHandover', async () => {
+  const { prisma } = await import('@/lib/db/prisma')
+  return { handOverAccount: async (id: string, data: object) => { await (prisma.user.update as any)({ where: { id }, data }) } }
+})
 vi.mock('./jwtContext', () => ({
   loadJwtContext: vi.fn(),
   isSessionTenantDisabled: isSessionTenantDisabledMock,

@@ -6,6 +6,7 @@ import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
 import { invalidateInventoryCache } from "@/lib/cache/inventoryCache"
 import { guardSessionGuest } from "@/lib/vdc/guestGuard"
+import { runRefusal } from "@/lib/vdc/nicHold"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
 
@@ -28,6 +29,9 @@ const ACTION_PERMISSIONS: Record<string, string> = {
 
 // Valid actions that can be performed on VMs
 const VALID_ACTIONS = ['start', 'stop', 'shutdown', 'reboot', 'reset', 'suspend', 'resume']
+
+/** Actions that put the guest on its networks. */
+const RUNS_GUEST = new Set(['start', 'resume', 'reboot', 'reset'])
 
 /**
  * POST /api/v1/connections/[id]/guests/[type]/[node]/[vmid]/[action]
@@ -69,6 +73,9 @@ async function handler(_req: Request, ctx: RouteContext) {
     // vDC confinement and strict path segments (a session has no token guard).
     const scopeDenied = await guardSessionGuest({ connectionId: id, conn, type, node, vmid })
     if (scopeDenied) return scopeDenied
+
+    const heldBack = RUNS_GUEST.has(action) ? await runRefusal({ conn, connectionId: id, type, node, vmid }) : null
+    if (heldBack) return NextResponse.json({ error: heldBack }, { status: 409 })
 
     // Execute action via Proxmox API
     const endpoint = `/nodes/${encodeURIComponent(node)}/${encodeURIComponent(type)}/${encodeURIComponent(vmid)}/status/${action}`

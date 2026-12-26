@@ -7,12 +7,15 @@
 // Deadlines are derived from the CURRENT configuration at evaluation time, not
 // stored on the row, so raising or lowering a timeout applies to sessions that
 // are already open.
+import { createHash } from "node:crypto"
+
 import { nanoid } from "nanoid"
 
 import { isSealedSecret } from "@/lib/crypto/keyring/format"
 import { decryptSecret, encryptSecret } from "@/lib/crypto/secret"
 import { prisma } from "@/lib/db/prisma"
 
+import { withAccountLock } from "./accountLock"
 import { isPastAbsoluteCap, sessionDurations, type SessionDurations } from "./durations"
 
 /** A touch is at most one write per session per minute: this callback runs on every guarded request. */
@@ -97,17 +100,28 @@ export function isDeadPredicate(
   }
 }
 
+/** What a local sign-in checked, kept from the check to the opening of its session. Never the stored hash itself. */
+export function credentialStamp(storedPassword: string): string {
+  return createHash("sha256").update(storedPassword).digest("hex")
+}
+
+/**
+ * Throws, opening nothing, when `credentialStamp` no longer matches: the
+ * password was changed or removed, or the account disabled, since the check.
+ */
 export async function createSession(args: {
   userId: string
   ipAddress?: string | null
   userAgent?: string | null
   /** OIDC only: the id_token to hand back as `id_token_hint` at sign-out. */
   idToken?: string | null
+  /** Local sign-in only: the password it checked. */
+  credentialStamp?: string | null
 }): Promise<string> {
   const id = nanoid(32)
   const now = new Date()
 
-  await prisma.session.create({
+  const open = (db: Pick<typeof prisma, "session">) => db.session.create({
     data: {
       id,
       userId: args.userId,
@@ -118,6 +132,19 @@ export async function createSession(args: {
       // Sealed (roadmap#311): personal data (email, groups) a dump would show.
       idToken: args.idToken ? encryptSecret(args.idToken) : null,
     },
+  })
+
+  const { credentialStamp: checked } = args
+  if (!checked) {
+    await open(prisma)
+    return id
+  }
+  await withAccountLock(args.userId, async tx => {
+    const user = await tx.user.findUnique({ where: { id: args.userId }, select: { password: true, enabled: true } })
+    if (!user?.enabled || !user.password || credentialStamp(user.password) !== checked) {
+      throw new Error("the credentials of the account changed during the sign-in")
+    }
+    await open(tx)
   })
 
   return id

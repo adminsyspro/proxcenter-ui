@@ -27,6 +27,13 @@ describe('what a user may do with tags, from the tag-access answer', () => {
     expect(canCreateTagWith(access())).toBe(false)
   })
 
+  it('refuses the tags of the micro-segmentation zones, to a privileged user too', () => {
+    const reserved = access({ freeform: true, privileged: true, zonePrefix: 'zone-' })
+    expect(canChangeTagWith(reserved, 'zone-db')).toBe(false)
+    expect(canChangeTagWith(reserved, 'Zone-db')).toBe(false)
+    expect(canChangeTagWith(reserved, 'web')).toBe(true)
+  })
+
   it('is read-only when no tag may be added at all', () => {
     expect(isTagReadOnly(access({ userAllow: 'none', allowedTags: [] }))).toBe(true)
     expect(isTagReadOnly(access())).toBe(false)

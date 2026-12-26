@@ -36,6 +36,7 @@ import { diskDriveOptions, type MigrationDiskOptions } from "./target-overrides"
 import type { XoDiskInfo } from "@/lib/xcpng/client"
 import { allocateAndMapBlockVolume, nextFreeDiskName, type AllocatedVolume } from "./pvesm-alloc"
 import { adoptImportAndAttachFileVolume } from "./adopt-file-volume"
+import { diskCopyTimeoutMs } from "./disk-copy-timeout"
 import { pveSetVmConfig, destroyPveVm } from "./pve-vm-config"
 import { withKeptNote } from "@/lib/proxmox/unreferencedDisks"
 import { convertDisksToQcow2 } from "./qcow2-convert"
@@ -449,7 +450,7 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
       const convertResult = await executeSSHWithTimeout(
         prisma, config.targetConnectionId, nodeIp,
         `qemu-img convert -f vpc -O raw ${shellEscape(vhdFile)} ${shellEscape(devicePath)} 2>&1 && echo CONVERT_OK`,
-        14400000, 'migration.xcpng'
+        diskCopyTimeoutMs(vmConfig.disks[i].sizeBytes), 'migration.xcpng'
       )
       // Clean up VHD regardless of result
       await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(vhdFile)}`, undefined, { op: 'migration.xcpng' })
@@ -646,7 +647,7 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
       const convertResult = await executeSSHWithTimeout(
         prisma, config.targetConnectionId, nodeIp,
         `qemu-img convert -f vpc -O ${importFormat} ${shellEscape(vhdFile)} ${shellEscape(convertedFile)} 2>&1 && echo CONVERT_OK`,
-        14400000, 'migration.xcpng'
+        diskCopyTimeoutMs(vmConfig.disks[i].sizeBytes), 'migration.xcpng'
       )
       if (!convertResult.success || !convertResult.output?.includes("CONVERT_OK")) {
         await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(vhdFile)} ${shellEscape(convertedFile)}`, undefined, { op: 'migration.xcpng' })
@@ -681,6 +682,7 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
         driveOpts: diskDriveOpts(scsiSlot),
         diskLabel: `Disk ${i + 1}`,
         taken: adoptedVolumes,
+        sizeBytes: vmConfig.disks[i].sizeBytes,
         onLog: (m, level) => appendLog(jobId, m, level),
       })
       if (adopted) adoptedVolumes.push({ volumeId: diskVolume, devicePath: "" })

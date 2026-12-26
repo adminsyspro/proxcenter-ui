@@ -180,6 +180,8 @@
     }
   },
   "common": {
+    "secretRetypeRequired": "The server address or its certificate checks changed: type the password or key again. The saved one is only sent to the server it was saved for.",
+    "sshSecretRetypeRequired": "The server address changed: type the SSH password again. The saved one is only sent to the server it was saved for.",
     "add": "Add",
     "edit": "Edit",
     "delete": "Delete",
@@ -1187,6 +1189,7 @@
     "tagAccessReadOnly": "Tag changes are turned off by the datacenter User Tag Access setting",
     "tagAccessNoNewTags": "Only the tags below can be added (datacenter User Tag Access)",
     "tagAccessLocked": "Registered tag: only users who can manage this connection can remove it",
+    "tagAccessZone": "Micro-segmentation zone tag: only your provider can add or remove it",
     "manageTags": "Manage Tags",
     "deleteVm": "Delete VM",
     "deleteVmDisks": "Also delete associated disks",
@@ -6263,6 +6266,7 @@
       "activeKey": "Active data key",
       "activeKeySince": "since {date}",
       "noActiveKey": "None yet: waiting for every process to hold the new key",
+      "firstKeyWaits": "Key {kid} is ready. Stored secrets move to it from {date}: update every node of the cluster before then",
       "pendingKey": "New key {kid} waiting until every process holds it",
       "retiringKey": "Previous key {kid} retires once nothing is left under it",
       "secrets": "Stored secrets",
@@ -10254,6 +10258,10 @@
     "placementConstrainedHa": "HA rules"
   },
   "usersPage": {
+    "roleNeedsRight": "Giving a role requires the right to manage role assignments.",
+    "providerJoinWarning": "An account that only belonged to customer tenants starts afresh when it joins the provider tenant: it is signed out everywhere and loses its password and second factor. You can set its new password above.",
+    "credentialsResetPassword": "{user} is now a provider account: it was signed out everywhere, and its old password and second factor were removed. Set a new password for this user, who cannot sign in until then.",
+    "credentialsResetSso": "{user} is now a provider account: it was signed out everywhere, and its second factor was removed. The next sign-in goes through the identity provider.",
     "currentRoles": "Current roles",
     "roleOriginManual": "manual",
     "rolesManagedByProvider": "These roles come from the {provider} group mapping and are re-evaluated at every sign-in.",
@@ -12492,7 +12500,7 @@
     "noSharedStorage": "No shared storage with content=images detected on this cluster. A vDC requires an HA-capable storage (CEPH/RBD, NFS…). Configure one in Datacenter → Storage and retry.",
     "sharedBridgesTitle": "Shared bridges (uplinks)",
     "sharedBridgesHint": "Bridges from the cluster that this vDC is allowed to attach to (in addition to its own VNets). Typically used for WAN or management uplinks.",
-    "sharedBridgesHintRevised": "Optional: grant host bridges for WAN or management uplinks. The tenant's own networks are the VNets it creates in its SDN zone above.",
+    "sharedBridgesHintRevised": "Optional: grant host bridges for WAN or management uplinks. Sharing a bridge gives its native VLAN; add a VLAN pool below for tagged VLANs. The tenant's own networks are the VNets it creates in its SDN zone above.",
     "sdnZoneHint": "Tenants create their own VNets in this dedicated VXLAN zone from My vDC.",
     "sdnZoneIdLabel": "SDN Zone ID",
     "sdnZoneIdHelper": "Optional. Max 8 characters, lowercase, starts with a letter. Auto-generated if empty.",
@@ -12693,6 +12701,24 @@
     "storagePolicyAllAttached": "All available storage policies are already attached.",
     "sharedBridgesDetected": "Detected bridges on this cluster",
     "sharedBridgesNoDetected": "No bridges detected on this cluster.",
+    "sharedBridgeNotVlanAware": "Not VLAN-aware on every node: the tenant's interfaces reach all the VLANs this bridge carries.",
+    "openNics": {
+      "title": "Interfaces open to every VLAN",
+      "hint": "These vDC interfaces name no VLAN, so they reach every VLAN of their bridge. Limiting one keeps its native VLAN only and takes effect at once, running guests included. Clear the ones that must stay a trunk.",
+      "colGuest": "Guest",
+      "colVdc": "vDC",
+      "colTenant": "Tenant",
+      "colNic": "Interface",
+      "colBridge": "Bridge",
+      "selectAll": "Select all",
+      "notVlanAware": "Bridge not VLAN-aware",
+      "restart": "Limited once restarted",
+      "none": "Every vDC interface is limited to its own VLANs.",
+      "unread": "Not read: {names}",
+      "failed": "Not changed: {names}",
+      "limited": "{count, plural, one {# interface} other {# interfaces}} limited to the native VLAN.",
+      "limit": "{count, plural, =0 {Limit to the native VLAN} one {Limit # interface to the native VLAN} other {Limit # interfaces to the native VLAN}}"
+    },
     "sharedBridgeLabelPlaceholder": "Optional label (e.g. WAN /29 - 203.0.113.24/29)",
     "vxlanSectionTitle": "VXLAN / SDN overlay",
     "vxlanSectionHint": "An isolated VXLAN zone is provisioned automatically for this vDC. The tenant creates its own private networks (VNets) in self-service; VXLAN and VLAN networks can be mixed.",
@@ -17976,6 +18002,8 @@
       "NO_TARGET_NODE": "No host of the target vDC has room for this VM right now.",
       "QUOTA_EXCEEDED": "The target vDC quota would be exceeded:",
       "TARGET_QEMU_TOO_OLD": "The target vDC runs an older QEMU than this VM: move it offline (switch Mode off).",
+      "UNTAGGED_NIC_LIVE": "A NIC without a VLAN tag cannot go live to the network {bridge}: move the VM offline (switch Mode off).",
+      "PENDING_NIC_CHANGES": "The VM has network changes that wait for a restart: restart it first, or move it offline (switch Mode off).",
       "TARGET_TUNNEL_TOO_OLD": "The target vDC's cluster is not on Proxmox VE 9.3 yet: this VM can move there once it is upgraded."
     },
     "settings": {

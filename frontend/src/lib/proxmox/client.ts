@@ -9,6 +9,7 @@ import { undiciAgentFor, type TlsTrust } from "./tlsTrust"
 
 export { undiciAgentFor }
 import { readTimeoutEnv } from "../http/timeoutEnv"
+import { assertPlainApiPath } from "./apiPath"
 
 export { PveLicenseExcludedError }
 
@@ -378,6 +379,7 @@ export async function pveFetch<T>(
 ): Promise<T> {
   if (!opts?.baseUrl) throw new Error("pveFetch: missing baseUrl")
   if (!opts?.apiToken) throw new Error("pveFetch: missing apiToken")
+  assertPlainApiPath(path)
 
   // slowRead lets a caller opt into the long budget by intent, so the number
   // stays owned here instead of being imported at every call site.

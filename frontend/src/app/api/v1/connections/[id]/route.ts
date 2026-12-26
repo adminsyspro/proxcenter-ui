@@ -25,6 +25,8 @@ import { clearNodeIpCache } from "@/lib/ceph/exporter"
 import { discoverNodeIps } from "@/lib/proxmox/discoverNodeIps"
 import { TLS_TRUST_SELECT, tlsTrustColumns, tlsTrustFromRow, type TlsTrust } from "@/lib/proxmox/tlsTrust"
 import { TlsProbeError, connectionOrigin } from "@/lib/proxmox/tlsCapture"
+import { savedSecretDue } from "@/lib/connections/savedSecretDue"
+import { secretRetypeBody } from "@/lib/crypto/savedSecret"
 import { TlsConfirmationRequired, confirmationResponseBody, confirmingActor, establishTrust } from "@/lib/connections/tlsTrustService"
 import { getConnectionOwnerPrisma } from "@/lib/connections/ownerPrisma"
 import { xcpngSubTypeOf } from "@/lib/xcpng/source"
@@ -295,8 +297,14 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
     let tlsTrust: TlsTrust | null = null
     const tlsRow = await prisma.connection.findUnique({
       where: { id },
-      select: { type: true, baseUrl: true, insecureTLS: true, apiTokenEnc: true, ...TLS_TRUST_SELECT },
+      select: { type: true, baseUrl: true, insecureTLS: true, apiTokenEnc: true, sshAuthMethod: true, sshPassEnc: true, ...TLS_TRUST_SELECT },
     })
+    if (tlsRow && typeof tlsRow.baseUrl === 'string') {
+      // The passphrase of a key does not become a password.
+      if (data.sshAuthMethod === 'password' && tlsRow.sshAuthMethod === 'key' && data.sshPassEnc === undefined) data.sshPassEnc = null
+      const due = savedSecretDue(tlsRow, data, !!(body.apiToken || body.vmwarePassword))
+      if (due) return NextResponse.json(secretRetypeBody(due), { status: 400 })
+    }
     if (tlsRow && (tlsRow.type === 'pve' || tlsRow.type === 'pbs') && typeof tlsRow.baseUrl === 'string') {
       tlsTrust = tlsTrustFromRow(tlsRow)
       const nextBaseUrl = data.baseUrl ?? tlsRow.baseUrl

@@ -627,7 +627,7 @@ return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${
 /**
  * Lightweight Markdown-to-HTML converter.
  * Existing HTML tags (e.g. <img>, <a> from Proxmox) pass through untouched.
- * IMPORTANT: the output MUST be sanitized with DOMPurify at every call site.
+ * IMPORTANT: the output MUST go through sanitizeNoteHtml (lib/html/sanitizeNotes) at every call site.
  */
 export function parseMarkdown(md: string): string {
   if (!md) return ''

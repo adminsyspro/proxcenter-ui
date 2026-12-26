@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { INFRA_VIEW_PERMISSIONS } from "@/lib/rbac/infraPermissions"
+
 import { callRoute } from "../../../../../__tests__/setup/route-test"
 
 /**
@@ -121,6 +123,7 @@ beforeEach(() => {
   // Default: admin context — no RBAC pruning.
   getRBACContextMock.mockResolvedValue({ userId: "u1", isAdmin: true, tenantId: "t1" })
   getRbacInfraScopeMock.mockResolvedValue(null)
+  loadGuestVisibilityCheckMock.mockResolvedValue(() => true)
   // Default: subscribe immediately calls the handler with the VM_EVENT and
   // returns a no-op unsubscribe.
   subscribeMock.mockImplementation((fn: (evs: any[]) => void) => {
@@ -249,6 +252,27 @@ describe("GET /api/v1/inventory/events scope routing", () => {
     expect(text).toContain('"connId":"c1"')
   })
 
+  // A global role that sees the nodes but no guest: the scope is unrestricted,
+  // the guests are still judged one by one.
+  it("RBAC scope: an unrestricted tree does not open the guests", async () => {
+    getInfraMock.mockResolvedValue({ kind: "provider" })
+    getRBACContextMock.mockResolvedValue({ userId: "u2", isAdmin: false, tenantId: "t1" })
+    getRbacInfraScopeMock.mockResolvedValue(null)
+    loadGuestVisibilityCheckMock.mockResolvedValue((g: { vmid?: number }) => g.vmid === 101)
+    subscribeMock.mockImplementation((fn: (evs: unknown[]) => void) => {
+      fn([VM_EVENT, { ...VM_EVENT, vmid: 101 }, { event: "node:update", connId: "c1", node: "node1", status: "online" }])
+      return () => {}
+    })
+
+    const { GET } = await import("./route")
+    const { NextRequest } = await import("next/server")
+    const text = await collectSseText(await GET(new NextRequest("http://test.local/api/v1/inventory/events")))
+    expect(text).toContain('"vmid":101')
+    expect(text).not.toContain('"vmid":100')
+    expect(text).toContain('"event":"node:update"')
+    expect(getRbacInfraScopeMock).toHaveBeenCalledWith("u2", "t1", INFRA_VIEW_PERMISSIONS)
+  })
+
   it("RBAC scope: admin context passes all events regardless of scope", async () => {
     getInfraMock.mockResolvedValue({ kind: "provider" })
     // Admin: getRbacInfraScope should not even be called; isAdmin=true => rbacScope=null
@@ -263,6 +287,24 @@ describe("GET /api/v1/inventory/events scope routing", () => {
     expect(text).toContain('"event":"vm:update"')
     // Scope lookup must not be called for admins
     expect(getRbacInfraScopeMock).not.toHaveBeenCalled()
+  })
+
+  it("iaas: node:update never reaches a vDC tenant, even for a node of its vDC", async () => {
+    getInfraMock.mockResolvedValue({ kind: "iaas", vdcScope: {
+      connectionIds: new Set(["c1"]),
+      nodesByConnection: new Map([["c1", new Set(["node1"])]]),
+      poolsByConnection: new Map([["c1", new Set(["pool-a"])]]),
+    } })
+    subscribeMock.mockImplementation((fn: (evs: any[]) => void) => {
+      fn([{ event: "node:update", connId: "c1", node: "node1", status: "online", cpu: 0.4, mem: 1, maxmem: 2 }])
+      return () => {}
+    })
+    tenantConnectionIdsMock.mockResolvedValue(new Set(["c1"]))
+
+    const { GET } = await import("./route")
+    const { NextRequest } = await import("next/server")
+    const text = await collectSseText(await GET(new NextRequest("http://test.local/api/v1/inventory/events")), { stopAfterConnected: true })
+    expect(text).not.toContain("event: batch")
   })
 
   it("RBAC scope: node:update is DROPPED when node not in user scope", async () => {
@@ -303,6 +345,7 @@ describe("GET /api/v1/inventory/events scope routing", () => {
       nodesByConnection: new Map([["c1", new Set(["node2"])]]),
     })
     // VM_EVENT.node = "node1" which is NOT granted
+    loadGuestVisibilityCheckMock.mockResolvedValue((g: any) => g.node === "node2")
     subscribeMock.mockImplementation((fn: (evs: any[]) => void) => {
       fn([VM_EVENT])
       return () => {}
@@ -559,7 +602,7 @@ describe("GET /api/v1/inventory/events tag/pool guest-derived delta gate", () =>
       nodesByConnection: new Map([["connA", new Set(["n1"])]]),
       guestDerived: true,
     })
-    loadGuestVisibilityCheckMock.mockResolvedValue(prodOnly())
+    loadGuestVisibilityCheckMock.mockResolvedValue((g: any) => g.node === "n1" || prodOnly()(g))
 
     const sent = await emitThroughGate([
       { event: "node:update", connId: "connA", node: "n1", status: "online" },
@@ -581,6 +624,7 @@ describe("GET /api/v1/inventory/events tag/pool guest-derived delta gate", () =>
       nodesByConnection: new Map([["connA", new Set(["n1"])]]),
       guestDerived: false,
     })
+    loadGuestVisibilityCheckMock.mockResolvedValue((g: any) => g.node === "n1")
 
     const sent = await emitThroughGate([
       { ...VM_PROD, tags: undefined },
@@ -589,8 +633,6 @@ describe("GET /api/v1/inventory/events tag/pool guest-derived delta gate", () =>
     ])
 
     expect(sent.map(e => e.data.vmid ?? e.data.node)).toEqual(["100", "n1"])
-    // No guest-derived grant => no predicate load at all.
-    expect(loadGuestVisibilityCheckMock).not.toHaveBeenCalled()
   })
 
   it("connection-scoped user is unaffected: every node of the connection passes", async () => {
@@ -607,7 +649,6 @@ describe("GET /api/v1/inventory/events tag/pool guest-derived delta gate", () =>
     ])
 
     expect(sent.map(e => e.event)).toEqual(["vm:update", "node:update"])
-    expect(loadGuestVisibilityCheckMock).not.toHaveBeenCalled()
   })
 
   it("admin (null scope) receives everything", async () => {
@@ -650,6 +691,34 @@ describe("GET /api/v1/inventory/events tag/pool guest-derived delta gate", () =>
 })
 
 // One poll cycle goes out as one frame, holding only what the gate let through.
+describe("GET /api/v1/inventory/events a grant on one guest", () => {
+  const guest = (vmid: number) => ({ event: "vm:update", connId: "c1", vmid, node: "node1", type: "qemu", status: "running" })
+  const host = { event: "node:update", connId: "c1", node: "node1", status: "online", cpu: 0.4 }
+
+  beforeEach(() => {
+    getInfraMock.mockResolvedValue({ kind: "provider" })
+    getRBACContextMock.mockResolvedValue({ userId: "u2", isAdmin: false, tenantId: "t1" })
+    loadGuestVisibilityCheckMock.mockResolvedValue((g: any) => String(g.vmid) === "100")
+  })
+
+  it("receives that guest only: not its neighbours on the host, nor the load of the host", async () => {
+    getRbacInfraScopeMock.mockResolvedValue({
+      fullConnections: new Set<string>(),
+      nodesByConnection: new Map([["c1", new Set(["node1"])]]),
+      nodeGrantsByConnection: new Map(),
+      guestGrantsByConnection: new Map([["c1", new Set(["100"])]]),
+      guestDerived: false,
+    })
+    expect((await emitThroughGate([guest(100), guest(200), host])).map(e => e.data.vmid)).toEqual([100])
+    expect(loadGuestVisibilityCheckMock).toHaveBeenCalledWith("u2", "vm.view", "t1")
+  })
+
+  it("a connection granted without the right to see its guests brings no guest event", async () => {
+    getRbacInfraScopeMock.mockResolvedValue({ fullConnections: new Set(["c1"]), nodesByConnection: new Map(), guestDerived: false })
+    expect((await emitThroughGate([guest(200), host])).map(e => e.event)).toEqual(["node:update"])
+  })
+})
+
 describe("GET /api/v1/inventory/events one batch per poll cycle", () => {
   beforeEach(() => {
     tenantConnectionIdsMock.mockResolvedValue(new Set(["connA"]))

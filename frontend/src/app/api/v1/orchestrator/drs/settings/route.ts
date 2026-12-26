@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 import { getOrchestratorClient } from '@/lib/orchestrator/client'
+import { refuseAmbiguousBody } from '@/lib/orchestrator/requestBody'
 import { getSetting, setSetting } from '@/lib/db/settings'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { requireProviderAdmin } from '@/lib/tenant/providerGuard'
@@ -94,6 +95,8 @@ async function handlePut(request: NextRequest) {
     }
 
     const body = await request.json()
+    const ambiguous = refuseAmbiguousBody(body)
+    if (ambiguous) return ambiguous
 
     // Extract and save frontend-only settings locally
     const frontendData: Record<string, any> = {}

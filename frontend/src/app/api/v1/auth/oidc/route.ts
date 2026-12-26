@@ -13,6 +13,8 @@ import {
 import { checkProxyUrl, environmentProxyDisplay } from "@/lib/auth/oidcProxy"
 import { prisma } from "@/lib/db/prisma"
 import { encryptSecret } from "@/lib/crypto/secret"
+import { secretRetypeBody } from "@/lib/crypto/savedSecret"
+import { keptOidcSecrets, OIDC_SAVED_SECRETS_SELECT } from "@/lib/auth/oidcSavedSecrets"
 import { getRBACContext, PERMISSIONS, PROTECTED_ROLE_IDS, PROVIDER_ONLY_ROLE_IDS } from "@/lib/rbac"
 import { toRoleId } from "@/lib/auth/oidc"
 import { roleHasSensitiveNicPermissions } from "@/lib/rbac/nicPermissions"
@@ -397,10 +399,18 @@ async function handlePut(req: Request) {
       updatedAt: now,
     }
 
+    // The secrets left blank are kept for the servers they were saved for.
+    const saved = await prisma.oidcConfig.findUnique({
+      where: { id: "default" },
+      select: OIDC_SAVED_SECRETS_SELECT,
+    })
+    const kept = keptOidcSecrets(saved, { ...baseData, clientSecretTyped: !!client_secret, proxyPasswordTyped: !!proxy_password })
+    if (kept === "retype") return NextResponse.json(secretRetypeBody(), { status: 400 })
+
     // Same pattern as LDAP: only overwrite the encrypted client secret when
     // a fresh value is submitted, so the form blank-by-default UX preserves
     // the existing secret on every save that doesn't rotate it.
-    const update: Record<string, unknown> = { ...baseData }
+    const update: Record<string, unknown> = { ...baseData, ...kept }
     const create: Record<string, unknown> = {
       id: "default",
       ...baseData,

@@ -8,18 +8,26 @@
 // loop isn't triplicated across routes, and the import-from metering helper
 // (`meterImportRefs`) shared by the config PUT and guest create routes.
 
+import { volumeSizeReader } from '@/lib/inventory/guestDiskTotals'
 import { pveFetch } from '@/lib/proxmox/client'
+import { formatPveSize, parsePveSize, pveDriveSize } from '@/lib/proxmox/diskSize'
 import { getTenantInfrastructureScope } from '@/lib/tenant/infraScope'
 import { safeLog } from '@/lib/log/sanitize'
 
-import { loadTenantSlugs, resolveUploadOwner } from './scope'
+import { tenantGuestParamError } from './guestParams'
+import { isTenantSnippet, loadTenantSlugs, resolveUploadOwner } from './scope'
 
 import {
-  DATA_DISK_KEY_RE, cicustomStorages, isTenantDiskKey, stampDriveQos, validateDriveAgainstScope, parseDriveString,
-  type DriveQosCaps,
+  AUX_DISK_KEY_RE, DATA_DISK_KEY_RE, LXC_DISK_KEY_RE, cicustomFiles, isTenantDiskKey, stampDriveQos, validateDriveAgainstScope, parseDriveString,
+  type DriveQosCaps, type ParsedDrive,
 } from './drives'
 
-export class DriveScopeError extends Error {}
+export class DriveScopeError extends Error {
+  /** 403 for what is not the tenant's, 400 for a body that says nothing usable. */
+  constructor(message: string, readonly status: 400 | 403 = 403) {
+    super(message)
+  }
+}
 
 /** A validated drive carrying an import-from option (spec Finding I2): PVE
  *  allocates the SOURCE volume's full size regardless of the declared
@@ -39,17 +47,72 @@ export interface DriveEnforcement {
   addStorageMbByStorage: Record<string, number>
   totalAddMb: number
   importRefs: ImportRef[]
+  /** An existing disk is written at the size read now: the write must hold to the config it was read with. */
+  bindDigest?: boolean
+}
+
+/** A backup, a template or a snippet is a file of the storage, never the disk of a guest. */
+const NOT_A_DISK_RE = /^[^:]+:(?:backup|vztmpl|snippets)\//
+
+/** A disk inside an archive of an import directory; the archive is the group. */
+const ARCHIVED_DISK_RE = /^([^:]+:import\/[^/]+)\/[^/]+$/
+
+/** The size Proxmox gives a container root disk nobody asked for, in GB. */
+const DEFAULT_ROOTFS_GB = 4
+
+/** A volume Proxmox creates with the write, and sizes itself. */
+const NEW_VOLUME_RE = /^[^:]+:(?:\d+(?:\.\d+)?|cloudinit)$/
+
+/**
+ * The line with the size its volume has. Proxmox keeps the `size=` it is given
+ * for a disk the guest already carries, and the quota reads it back: the
+ * tenant's own is never kept. The storage decides, else the configuration;
+ * with neither the option is dropped. It is not refused when it differs, since
+ * an editor sends back the whole line it read, possibly before a resize.
+ */
+async function withRealSize(
+  raw: string,
+  drive: ParsedDrive,
+  sizeOf: (volid: string) => Promise<number>,
+  configs: Array<Record<string, unknown> | null | undefined>,
+): Promise<string> {
+  const sent = drive.opts.find(([k]) => k === 'size')?.[1]
+  let bytes = 0
+  if (!NEW_VOLUME_RE.test(drive.head)) {
+    bytes = await sizeOf(drive.head).catch((err: any) => {
+      console.warn(`[drive-size] size of "${safeLog(drive.head)}" unreadable: ${safeLog(err?.message ?? err)}`)
+      return 0
+    })
+    for (const config of configs) {
+      if (bytes > 0) break
+      const held = Object.entries(config ?? {}).find(([key, value]) =>
+        (DATA_DISK_KEY_RE.test(key) || AUX_DISK_KEY_RE.test(key) || LXC_DISK_KEY_RE.test(key)) && String(value).split(',')[0].trim() === drive.head)
+      bytes = pveDriveSize(held?.[1])
+    }
+  }
+  if (sent === undefined ? bytes <= 0 : bytes > 0 && parsePveSize(sent) === bytes) return raw
+  const kept = drive.opts.filter(([k]) => k !== 'size').map(([k, v]) => `${k}=${v}`)
+  return [drive.head, ...kept, ...(bytes > 0 ? [`size=${formatPveSize(bytes)}`] : [])].join(',')
 }
 
 export async function enforceTenantDrives(args: {
   tenantId: string
   connectionId: string
+  conn: Parameters<typeof pveFetch>[0]
+  /** The node of the guest, where the size of its volumes is read. */
+  node: string
   type: 'qemu' | 'lxc'
   body: Record<string, any>
   /** The guest id being created or reconfigured. A drive may only reference an
    *  existing volume owned by this guest; references to other guests' volumes
    *  on shared storage are refused. */
   targetVmid: string
+  /** The body creates the guest: every option of it is forwarded. */
+  create?: boolean
+  /** The configuration of the guest before an update. */
+  currentConfig?: Record<string, unknown> | null
+  /** The configuration the guest runs with, which a `revert` gives back. */
+  runningConfig?: Record<string, unknown> | null
 }): Promise<DriveEnforcement | null> {
   const infra = await getTenantInfrastructureScope(args.tenantId, { ignoreVdcContext: true })
   if (infra.kind !== 'iaas') return null
@@ -69,13 +132,48 @@ export async function enforceTenantDrives(args: {
   const addStorageMbByStorage: Record<string, number> = {}
   let totalAddMb = 0
   const importRefs: ImportRef[] = []
+  let bindDigest = false
 
-  // CD-ROM ownership (#894): on a library shared between tenants the listing
-  // hides other tenants' uploads, but a forged `ideN=lib:iso/custom-other-…`
-  // would still mount them with the provider's PVE token. Resolve the owner
-  // of every `custom-*` ISO the body references and refuse what is not ours.
+  const reverted = typeof args.body.revert === 'string' ? args.body.revert.split(',').map(key => [key.trim(), args.runningConfig?.[key.trim()]]) : []
+  const paramError = tenantGuestParamError(args.type, { ...Object.fromEntries(reverted), ...args.body }, args)
+  if (paramError) throw new DriveScopeError(paramError.error, paramError.status)
+
+  // Named files (#894): on a library shared between tenants the listing hides
+  // the other tenants' uploads, and the provider's PVE token would still read
+  // them by name. Resolve the owner of every `custom-*` file the body
+  // references and refuse what is not ours. A storage the tenant writes to
+  // holds its own uploads under any name, but never another tenant's.
   const libraries = scope.isoLibrariesByConnection?.get(args.connectionId) ?? new Set<string>()
   let slugs: { mine: string; all: string[] } | null = null
+  const refuseForeignFile = async (key: string, volid: string) => {
+    const colon = volid.indexOf(':')
+    // A disk of an archive has two names, `import/<archive>.ova/<disk>`: each is judged.
+    for (const name of volid.slice(colon + 1).split('/').slice(1)) {
+      if (!name.startsWith('custom-')) continue
+      slugs ??= await loadTenantSlugs(args.tenantId)
+      const owner = resolveUploadOwner(name, slugs.all)
+      if (owner.kind === 'tenant' ? owner.slug !== slugs.mine : libraries.has(volid.slice(0, colon))) {
+        throw new DriveScopeError(`${key}: "${name}" is not yours to mount.`)
+      }
+    }
+  }
+
+  // `storage` is where Proxmox puts the root disk of a container that names
+  // none: written out, it is judged and counted like any other disk.
+  if (args.create && args.body.storage !== undefined && args.body.storage !== null && !writable.has(String(args.body.storage))) {
+    throw new DriveScopeError('storage: this storage is not part of your vDC.')
+  }
+  if (args.create && args.type === 'lxc') {
+    if (!args.body.rootfs) {
+      if (!args.body.storage) throw new DriveScopeError('rootfs: a container needs a root disk on a storage of your vDC.', 400)
+      args.body.rootfs = `${args.body.storage}:${DEFAULT_ROOTFS_GB}`
+    }
+    if (args.body.ostemplate) {
+      const template = String(args.body.ostemplate)
+      if (!allowedStorages.has(template.split(':', 1)[0])) throw new DriveScopeError('ostemplate: this storage is not part of your vDC.')
+      await refuseForeignFile('ostemplate', template)
+    }
+  }
 
   // The hibernation state is a volume like a disk: it lands on a storage of
   // the vDC or nowhere (roadmap#201). Empty clears it, back to the default.
@@ -84,12 +182,20 @@ export async function enforceTenantDrives(args: {
     throw new DriveScopeError('vmstatestorage: this storage is not part of your vDC.')
   }
 
-  // cicustom reads cloud-init files from a storage: one of the vDC or none.
+  // cicustom hands the content of a file to the guest: a file of the tenant,
+  // on a storage of the vDC, or one the guest already carries.
   const cicustom = args.body.cicustom
-  if (args.type === 'qemu' && cicustom !== undefined && String(cicustom).trim() !== '') {
-    const storages = cicustomStorages(cicustom)
-    if (storages === null || storages.some(storage => !allowedStorages.has(storage))) {
-      throw new DriveScopeError('cicustom: this storage is not part of your vDC.')
+  if (args.type === 'qemu' && cicustom !== undefined && String(cicustom ?? '').trim() !== '') {
+    const files = cicustomFiles(cicustom)
+    if (files === null) throw new DriveScopeError('cicustom: expected user=, network=, meta= or vendor= followed by storage:snippets/file.', 400)
+    const carried = new Set((cicustomFiles(args.currentConfig?.cicustom) ?? []).map(f => `${f.storage}:${f.path}`))
+    for (const { storage, path } of files) {
+      if (carried.has(`${storage}:${path}`)) continue
+      if (!allowedStorages.has(storage)) throw new DriveScopeError('cicustom: this storage is not part of your vDC.')
+      slugs ??= await loadTenantSlugs(args.tenantId)
+      if (!isTenantSnippet(path, slugs)) {
+        throw new DriveScopeError(`cicustom: "${path}" is not one of your files. Your provider names yours custom-${slugs.mine}-<name>.`)
+      }
     }
   }
 
@@ -100,22 +206,43 @@ export async function enforceTenantDrives(args: {
     if (verdict.ok === false) throw new DriveScopeError(verdict.error)
     const { drive } = verdict
 
-    if (drive.isCdrom && drive.storage && libraries.has(drive.storage)) {
-      const isoName = drive.head.split('/').pop() ?? ''
-      if (isoName.startsWith('custom-')) {
-        slugs ??= await loadTenantSlugs(args.tenantId)
-        const owner = resolveUploadOwner(isoName, slugs.all)
-        if (owner.kind !== 'tenant' || owner.slug !== slugs.mine) {
-          throw new DriveScopeError(`${key}: ISO "${isoName}" is not yours to mount.`)
-        }
+    // PVE also reads the volume from an option of the line, which then replaces
+    // the first field: the one every check below judges and counts.
+    if (drive.opts.some(([k]) => k === 'file' || k === 'volume')) {
+      throw new DriveScopeError(`${key}: the volume is named once, as the first field.`, 400)
+    }
+
+    const importFrom = drive.opts.find(([k]) => k === 'import-from')?.[1]
+    if (drive.storage) await refuseForeignFile(key, drive.head)
+    if (importFrom) {
+      if (readOnlyStorages.has(importFrom.split(':', 1)[0])) {
+        throw new DriveScopeError(`${key}: an ISO library cannot be used as a source of VM disks.`)
       }
+      await refuseForeignFile(key, importFrom)
+    }
+    for (const volid of [drive.head, importFrom ?? '']) {
+      if (NOT_A_DISK_RE.test(volid)) throw new DriveScopeError(`${key}: "${volid}" is not a disk.`)
+    }
+
+    // A container volume of size 0 is a directory without any limit.
+    if (args.type === 'lxc' && drive.newAllocationGb === 0) {
+      throw new DriveScopeError(`${key}: a container volume needs a size.`, 400)
+    }
+
+    // An ISO is not a disk of the guest, a detached volume has no size of its
+    // own in the configuration: the usage asks its storage.
+    if (key.startsWith('unused')) args.body[key] = drive.head
+    else if (drive.storage && !drive.head.includes(':iso/')) {
+      const measured = !NEW_VOLUME_RE.test(drive.head)
+      args.body[key] = await withRealSize(raw, drive, volid => volumeSizeReader(args.conn)(args.node, volid), [args.currentConfig, args.runningConfig])
+      bindDigest ||= measured
     }
 
     // Stamping is deliberately NOT exempted for cdrom lines: a tenant could
     // spoof media=cdrom on a data disk key to dodge the QoS caps, and
     // stampDriveQos itself already strips-and-stamps cdrom lines too.
     if (args.type === 'qemu' && DATA_DISK_KEY_RE.test(key) && drive.storage) {
-      args.body[key] = stampDriveQos(raw, policies.get(drive.storage))
+      args.body[key] = stampDriveQos(String(args.body[key]), policies.get(drive.storage))
     }
     let declaredMb = 0
     if (drive.storage && drive.newAllocationGb !== null && drive.newAllocationGb > 0) {
@@ -131,13 +258,12 @@ export async function enforceTenantDrives(args: {
       // drive, not only the 0/absent-size shape (refuse-nothing: import is
       // a legitimate CreateVmDialog flow): hand the caller the reference,
       // declared amount included, so it can meter the REAL source size.
-      const importOpt = drive.opts.find(([k]) => k === 'import-from')
-      if (importOpt) {
-        importRefs.push({ key, targetStorage: drive.storage, sourceVolid: importOpt[1], declaredMb })
+      if (importFrom) {
+        importRefs.push({ key, targetStorage: drive.storage, sourceVolid: importFrom, declaredMb })
       }
     }
   }
-  return { addStorageMbByStorage, totalAddMb, importRefs }
+  return { addStorageMbByStorage, totalAddMb, importRefs, ...(bindDigest ? { bindDigest } : {}) }
 }
 
 /** Resolve the real size (MB) of each import-from source volume and return
@@ -149,9 +275,11 @@ export async function enforceTenantDrives(args: {
  *  again (that would double-count the declared portion). One storage
  *  content listing per DISTINCT source storage: a tenant importing several
  *  disks from the same source storage doesn't cost several PVE round-trips.
- *  Fail-open per ref (absent volid, listing throws, unexpected shape):
+ *  A source its storage does not list, or a disk of an archive without a
+ *  readable size, is refused: Proxmox could still find it, uncounted.
+ *  Fail-open when the listing itself fails (it throws, unexpected shape):
  *  logged and skipped, the declared metering the caller already has
- *  stands unchanged, never blocks the request, same class as the rest of
+ *  stands unchanged, same class as the rest of
  *  the lot's best-effort metering (e.g. getVdcStorageUsedMb in quota.ts). */
 export async function meterImportRefs(
   conn: any,
@@ -188,12 +316,25 @@ export async function meterImportRefs(
     if (!content) continue
 
     const vol = content.find((v: any) => v?.volid === ref.sourceVolid)
-    if (!vol) {
-      console.warn(`[import-meter] source volid "${safeLog(ref.sourceVolid)}" not found on storage "${safeLog(srcStorage)}"`)
-      continue
+    // The listing has the archive, not the disks it holds.
+    const archive = vol ? undefined : ARCHIVED_DISK_RE.exec(ref.sourceVolid)?.[1]
+    if (!vol && !(archive && content.some((v: any) => v?.volid === archive))) {
+      throw new DriveScopeError(`${ref.key}: "${ref.sourceVolid}" is not on its storage.`, 400)
     }
 
-    const bytes = Number(vol.size) || 0
+    let bytes = Number(vol?.size) || 0
+    // The listing gives the size of an import file, which holds a disk that
+    // may be far larger.
+    if (ref.sourceVolid.startsWith(`${srcStorage}:import/`)) {
+      const held = await volumeSizeReader(conn)(node, ref.sourceVolid).catch((err: any) => {
+        console.warn(`[import-meter] size of "${safeLog(ref.sourceVolid)}" unreadable: ${safeLog(err?.message ?? err)}`)
+        return 0
+      })
+      bytes = Math.max(bytes, held)
+      if (archive && bytes <= 0) {
+        throw new DriveScopeError(`${ref.key}: the size of "${ref.sourceVolid}" cannot be read, so it cannot be counted in your quota.`, 400)
+      }
+    }
     if (bytes <= 0) continue
     const sourceMb = Math.round(bytes / 1048576)
     const additionalMb = Math.max(0, sourceMb - ref.declaredMb)

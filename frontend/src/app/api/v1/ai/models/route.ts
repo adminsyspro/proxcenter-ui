@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { validateAIUrl } from "@/lib/ai/url-guard"
 import { resolveMaskedAiSecrets } from "@/lib/ai/storedSecrets"
+import { SecretRetypeRequired, secretRetypeBody } from "@/lib/crypto/savedSecret"
 import { fetchOllamaCapabilities } from "@/lib/ai/ollama"
 import { OPENAI_DEFAULT_BASE_URL } from "@/lib/ai/providerModels"
 import { requireFeature } from "@/lib/auth/requireEnterprise"
@@ -127,6 +128,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ models })
   } catch (e: any) {
+    if (e instanceof SecretRetypeRequired) return NextResponse.json({ models: [], ...secretRetypeBody() }, { status: 400 })
+
     console.error('AI models fetch failed:', String(e?.message || e).replace(/[\r\n]/g, ''))
 
     return NextResponse.json({ models: [], error: e?.message || String(e) }, { status: 500 })

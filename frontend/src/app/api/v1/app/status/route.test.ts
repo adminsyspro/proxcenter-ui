@@ -18,7 +18,8 @@ vi.mock("@/lib/db/prisma", () => ({
   prisma: { user: { count: userCountMock }, vdc: { count: vdcCountMock } },
 }))
 vi.mock("@/lib/tenant", () => ({
-  getSessionPrisma: async () => ({ connection: { count: connectionCountMock } }),
+  DEFAULT_TENANT_ID: "default",
+  getTenantPrisma: () => ({ connection: { count: connectionCountMock } }),
   getCurrentTenantId: tenantIdMock,
 }))
 
@@ -55,6 +56,14 @@ describe("GET /api/v1/app/status", () => {
 
     expect(await readJson(await callRoute(GET))).toEqual({ setupRequired: false, connectionsConfigured: true })
     expect(vdcCountMock).toHaveBeenCalledWith({ where: { tenantId: "tenant-a", enabled: true } })
+  })
+
+  it("answers a browser whose session has ended like one without a session", async () => {
+    const ended = Object.assign(new Error("Tenant not available for this session"), { name: "TenantAccessError" })
+    tenantIdMock.mockRejectedValue(ended)
+
+    expect(await readJson(await callRoute(GET))).toEqual({ setupRequired: false, connectionsConfigured: true })
+    expect(vdcCountMock).toHaveBeenCalledWith({ where: { tenantId: "default", enabled: true } })
   })
 
   it("falls back to the setup answer, still without counts, when the database cannot be read", async () => {

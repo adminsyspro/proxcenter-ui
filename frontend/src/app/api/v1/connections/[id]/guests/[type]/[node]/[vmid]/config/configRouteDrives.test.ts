@@ -20,6 +20,7 @@ const getConnectionByIdMock = vi.fn<(id: string) => Promise<any>>()
 const pveFetchMock = vi.fn<(...args: any[]) => Promise<any>>()
 const resolveVdcForTenantMock = vi.fn<(...args: any[]) => Promise<any>>()
 const checkVdcQuotaMock = vi.fn<(...args: any[]) => Promise<any>>()
+const releaseMock = vi.fn()
 const getAllowedNetworksForTenantMock = vi.fn<(...args: any[]) => Promise<any>>()
 const syncIpamForVmConfigMock = vi.fn<(...args: any[]) => Promise<any>>()
 const getTenantInfrastructureScopeMock = vi.fn<(...args: any[]) => Promise<any>>()
@@ -51,7 +52,8 @@ vi.mock('@/lib/proxmox/client', async (io) => {
 vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: async () => 'tenant-1' }))
 vi.mock('@/lib/vdc/quota', () => ({
   resolveVdcForTenant: resolveVdcForTenantMock,
-  checkVdcQuota: checkVdcQuotaMock,
+  // The real one also hands back what frees its reservation.
+  checkAndReserveVdcQuota: async (...a: any[]) => ({ release: releaseMock, ...(await checkVdcQuotaMock(...a)) }),
 }))
 vi.mock('@/lib/tenant/infraScope', async io => ({
   ...await io<typeof import('@/lib/tenant/infraScope')>(),
@@ -109,6 +111,7 @@ beforeEach(() => {
   getConnectionByIdMock.mockReset().mockResolvedValue({ id: 'conn-1' })
   resolveVdcForTenantMock.mockReset().mockResolvedValue(null)
   checkVdcQuotaMock.mockReset().mockResolvedValue({ allowed: true })
+  releaseMock.mockReset()
   getAllowedNetworksForTenantMock.mockReset().mockResolvedValue(null)
   syncIpamForVmConfigMock.mockReset().mockResolvedValue({ bodyOverrides: {}, rollback: vi.fn() })
   getTenantInfrastructureScopeMock.mockReset().mockResolvedValue({ kind: 'provider' })
@@ -150,6 +153,20 @@ describe('PUT config: disk storage allow-list + storage-policy QoS stamping', ()
     const sent = configWriteBody()
     expect(sent?.get('scsi1')).toBe('ceph-nvme:32,iops_rd=5000,iops_wr=4000,mbps_rd=500')
     expect(sent?.get('scsi1')).not.toContain('mbps=9999')
+  })
+
+  it('writes an existing disk at its real size, on the config it was read from', async () => {
+    getTenantInfrastructureScopeMock.mockResolvedValue(iaasInfra(['ceph-nvme']))
+    const generic = pveFetchMock.getMockImplementation()!
+    pveFetchMock.mockImplementation(async (conn: any, path: string, opts?: any) => {
+      if (path.includes('/storage/ceph-nvme/content/')) return { size: 20 * 1024 ** 3 }
+      if (path.endsWith('/qemu/100/config') && !opts?.method) return { scsi1: 'ceph-nvme:vm-100-disk-1,size=20G', digest: 'g1' }
+      return generic(conn, path, opts)
+    })
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { scsi1: 'ceph-nvme:vm-100-disk-1,size=1M,iothread=1' } })
+    expect(res.status).toBe(200)
+    expect(configWriteBody()?.get('scsi1')).toBe('ceph-nvme:vm-100-disk-1,iothread=1,size=20G')
+    expect(configWriteBody()?.get('digest')).toBe('g1')
   })
 
   it('409: a storage-policy quota violation is surfaced with violations', async () => {
@@ -384,5 +401,161 @@ describe('PUT config: import-from metering (Finding I2 -- meter, never refuse)',
     })
     expect(res.status).toBe(200)
     expect(checkVdcQuotaMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('PUT config: what a change of CPU or RAM draws on the vDC quota', () => {
+  /** The VM as it runs, and with its pending changes. */
+  let running: Record<string, unknown>
+  let pending: Record<string, unknown>
+
+  beforeEach(() => {
+    running = { cores: 2, sockets: 1, memory: '4096' }
+    pending = running
+    getTenantInfrastructureScopeMock.mockResolvedValue(iaasInfra(['gold']))
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-1', quota: { maxVcpus: 8, maxRamMb: 8192 }, storagePolicies: [] })
+    pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
+      if (path === '/cluster/resources?type=vm') return [{ vmid: 100, type: 'qemu', node: 'pve3', pool: 'pool-1' }, { vmid: 100, type: 'lxc', node: 'pve3', pool: 'pool-1' }]
+      if (opts?.method === 'POST' || opts?.method === 'PUT') return null
+      return path.endsWith('?current=1') ? running : pending
+    })
+  })
+
+  const put = async (body: Record<string, unknown>, params = baseParams) =>
+    (await callRoute(await loadPut(), { method: 'PUT', params, body })).status
+  const asked = () => checkVdcQuotaMock.mock.calls[0]?.[3]
+
+  it.each([['65536'], [65536], ['current=65536']])('counts the RAM of memory=%s', async (memory) => {
+    checkVdcQuotaMock.mockResolvedValue({ allowed: false, violations: ['RAM'] })
+    expect(await put({ memory })).toBe(409)
+    expect(asked()).toMatchObject({ target: { ramMb: 65536, vcpus: 2 } })
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('keeps the RAM the VM has when only its CPU changes', async () => {
+    running = pending = { ...running, memory: 'current=4096' }
+    expect(await put({ cores: 4 })).toBe(200)
+    expect(asked()).toMatchObject({ target: { ramMb: 4096, vcpus: 4 } })
+  })
+
+  it.each([{ memory: 'max=9' }, { cores: 'all' }, { sockets: [4] }, { vcpus: {} }])('400 on %j', async (body) => {
+    expect(await put(body)).toBe(400)
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('counts the vCPUs brought online, and the ones a removed key gives back', async () => {
+    running = pending = { cores: 16, sockets: 1, vcpus: 2, memory: '4096' }
+    expect(await put({ vcpus: 16 })).toBe(200)
+    expect(asked()).toMatchObject({ target: { vcpus: 16 } })
+    checkVdcQuotaMock.mockClear()
+    expect(await put({ delete: 'vcpus' })).toBe(200)
+    expect(asked()).toMatchObject({ target: { vcpus: 16 } })
+    // A null is not written: the current value stands.
+    running = pending = { cores: 16, sockets: 1, memory: '4096' }
+    checkVdcQuotaMock.mockClear()
+    expect(await put({ cores: null, sockets: 2 })).toBe(200)
+    expect(asked()).toMatchObject({ target: { vcpus: 32 } })
+  })
+
+  it('starts from the pending config, and names the guest that changes', async () => {
+    pending = { ...running, memory: '8192' }
+    expect(await put({ cores: 3 })).toBe(200)
+    expect(asked()).toEqual({ type: 'config', target: { vcpus: 3, ramMb: 8192 } })
+    expect(checkVdcQuotaMock.mock.calls[0][6]).toBe('100')
+  })
+
+  it('counts the size a reverted change gives back', async () => {
+    running = { cores: 6, sockets: 1, memory: '4096', digest: 'g1' }
+    pending = { cores: 1, sockets: 1, memory: '4096', digest: 'g1' }
+    checkVdcQuotaMock.mockResolvedValue({ allowed: false, violations: ['vCPUs'] })
+    expect(await put({ revert: 'cores' })).toBe(409)
+    expect(asked()).toMatchObject({ target: { vcpus: 6 } })
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('counts a reverted key that the running guest does not have as absent', async () => {
+    running = { cores: 6, sockets: 1, memory: '4096', digest: 'g1' }
+    pending = { ...running, vcpus: 1 }
+    expect(await put({ revert: 'vcpus' })).toBe(200)
+    expect(asked()).toMatchObject({ target: { vcpus: 6 } })
+  })
+
+  it('writes a size on the very config it was counted from', async () => {
+    running = pending = { ...running, digest: 'g1' }
+    expect(await put({ cores: 3 })).toBe(200)
+    expect(configWriteBody()?.get('digest')).toBe('g1')
+  })
+
+  it('409 when the config changed meanwhile, so that the size counted is not the one written', async () => {
+    running = pending = { ...running, digest: 'g1' }
+    const answer = pveFetchMock.getMockImplementation()!
+    for (const message of ['checksum missmatch (file change by other user?)', 'detected modified configuration - file changed by other user? Try again.']) {
+      pveFetchMock.mockImplementation(async (conn, path: string, opts?: any) => {
+        if (opts?.method === 'POST') throw new Error(`PVE 500: ${message}`)
+        return answer(conn, path, opts)
+      })
+      expect(await put({ cores: 3 })).toBe(409)
+    }
+  })
+
+  it('403 on a revert that gives back a device of the host', async () => {
+    running = { ...running, usb0: 'mapping=dongle', digest: 'g1' }
+    pending = { cores: 2, sockets: 1, memory: '4096', digest: 'g1' }
+    expect(await put({ revert: 'usb0' })).toBe(403)
+    expect(configWriteBody()).toBeNull()
+    running = { ...running, usb0: 'spice' }
+    expect(await put({ revert: 'usb0' })).toBe(200)
+  })
+
+  it('holds the reservation until PVE has written the change, then frees it', async () => {
+    const heldAtWrite: number[] = []
+    const answer = pveFetchMock.getMockImplementation()!
+    pveFetchMock.mockImplementation(async (conn, path: string, opts?: any) => {
+      if (opts?.method === 'POST') heldAtWrite.push(releaseMock.mock.calls.length)
+      return answer(conn, path, opts)
+    })
+    expect(await put({ memory: 8192 })).toBe(200)
+    expect(heldAtWrite).toEqual([0])
+    expect(releaseMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('frees the reservation when PVE refuses the change', async () => {
+    const answer = pveFetchMock.getMockImplementation()!
+    pveFetchMock.mockImplementation(async (conn, path: string, opts?: any) => {
+      if (opts?.method === 'POST') throw new Error('PVE 500')
+      return answer(conn, path, opts)
+    })
+    expect(await put({ memory: 8192 })).toBe(500)
+    expect(releaseMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('a container keeps a CPU count where the vCPUs are limited', async () => {
+    expect(await put({ delete: 'cores' }, lxcParams)).toBe(400)
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-1', quota: { maxVcpus: null, maxRamMb: 1 }, storagePolicies: [] })
+    expect(await put({ delete: 'cores' }, lxcParams)).toBe(200)
+  })
+})
+
+describe('PUT config: the options of a vDC tenant', () => {
+  let current: Record<string, unknown>
+
+  beforeEach(() => {
+    current = { cores: 2, memory: '2048', cicustom: 'vendor=snip:snippets/base.yaml' }
+    getTenantInfrastructureScopeMock.mockResolvedValue(iaasInfra(['gold']))
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-1', quota: null, storagePolicies: [] })
+    pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
+      if (path === '/cluster/resources?type=vm') return [{ vmid: 100, type: 'qemu', node: 'pve3', pool: 'pool-1' }]
+      return opts?.method === 'POST' || opts?.method === 'PUT' ? null : current
+    })
+  })
+  const put = async (body: Record<string, unknown>) => (await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body })).status
+
+  it.each([{ args: '-S' }, { serial0: '/dev/ttyS0' }, { usb0: 'host=1-2' }, { cicustom: 'user=gold:snippets/web-1-user-data.yaml' }])('403 before Proxmox: %j', async (body) => {
+    expect(await put(body)).toBe(403)
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('a cloud-init file the guest already carries is kept', async () => {
+    expect(await put({ cicustom: 'vendor=snip:snippets/base.yaml', name: 'web' })).toBe(200)
   })
 })

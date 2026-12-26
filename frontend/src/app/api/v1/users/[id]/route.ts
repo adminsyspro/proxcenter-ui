@@ -1,7 +1,10 @@
 // src/app/api/v1/users/[id]/route.ts
 import { NextResponse } from "next/server"
 
-import { getActingSession, getTokenCaller } from "@/lib/auth/actingUser"
+import { handOverToProvider, type ProviderHandover } from "@/lib/auth/accountHandover"
+import { sessionStillOpen, withAccountLock } from "@/lib/auth/accountLock"
+import { authorizeRoleChange, denyTokenMembershipChange, getActingSession, getTokenCaller } from "@/lib/auth/actingUser"
+import { currentSid } from "@/lib/auth/currentSession"
 import { prisma } from "@/lib/db/prisma"
 import { hashPassword } from "@/lib/auth/password"
 import { safeLog } from "@/lib/log/sanitize"
@@ -9,9 +12,9 @@ import { checkPermission, isUserSuperAdmin, PERMISSIONS, PROTECTED_ROLE_IDS } fr
 import { isExternalProvider } from "@/lib/auth/localLogin"
 import { guardRoleAssignment } from "@/lib/rbac/assignmentGuards"
 import { isServiceDeskAccount, SERVICE_DESK_ACCOUNT_ERROR, SERVICE_DESK_ROW_PREFIX } from "@/lib/rbac/serviceDesk"
-import { denyIfTargetIsProtectedAndCallerIsNot, findUserInTenant } from "@/lib/rbac/userTargetGuards"
+import { denyIfAccountIsShared, denyIfTargetIsProtectedAndCallerIsNot, findUserInTenant } from "@/lib/rbac/userTargetGuards"
 import { nanoid } from "nanoid"
-import { DEFAULT_TENANT_ID, addUserToTenant, removeUserFromTenant, TenantMembershipError, getCurrentTenantId } from "@/lib/tenant"
+import { DEFAULT_TENANT_ID, addUserToTenant, endSessionsOnLeaving, removeUserFromTenant, TenantMembershipError, getCurrentTenantId } from "@/lib/tenant"
 import { withAudit } from "@/lib/audit/withAudit"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 
@@ -201,6 +204,10 @@ async function handlePatch(req: Request, { params }: { params: Promise<{ id: str
     const requestedTenantIds = Array.isArray(tenantIds)
       ? (tenantIds.filter((x: unknown) => typeof x === "string" && x.length > 0) as string[])
       : null
+    if (requestedTenantIds) {
+      const membershipDenied = await denyTokenMembershipChange()
+      if (membershipDenied) return membershipDenied
+    }
 
     // Role checks run before anything is written, membership changes included.
     if (roleId !== undefined) {
@@ -214,6 +221,8 @@ async function handlePatch(req: Request, { params }: { params: Promise<{ id: str
       if (isSelf) {
         return NextResponse.json({ error: "You cannot change your own roles" }, { status: 400 })
       }
+      const roleDenied = await authorizeRoleChange(typeof roleId === "string" && roleId.length > 0 ? "assign" : "revoke")
+      if (roleDenied) return roleDenied
       if (typeof roleId === "string" && roleId.length > 0) {
         if ((PROTECTED_ROLE_IDS as readonly string[]).includes(roleId)) {
           return NextResponse.json(
@@ -238,6 +247,24 @@ async function handlePatch(req: Request, { params }: { params: Promise<{ id: str
           })
           if (!guard.ok) return guard.response!
         }
+        // The role replaces every live grant of the user (the deleteMany
+        // below): a token needs the revoke scope too, unless each of them
+        // is granted again as it stands.
+        if (tokenCaller) {
+          const lost = await prisma.rbacUserRole.findFirst({
+            where: {
+              userId: id,
+              OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+              NOT: [
+                { id: { startsWith: SERVICE_DESK_ROW_PREFIX } },
+                { roleId, scopeType: "inherit", tenantId: { in: targetTenantIds } },
+              ],
+            },
+            select: { id: true },
+          })
+          const revokeDenied = lost ? await authorizeRoleChange("revoke") : null
+          if (revokeDenied) return revokeDenied
+        }
       }
     }
 
@@ -247,6 +274,7 @@ async function handlePatch(req: Request, { params }: { params: Promise<{ id: str
     // Uses the shared addUserToTenant / removeUserFromTenant helpers so
     // the SUPER_ADMIN_PROTECTED and LAST_TENANT guards still apply.
     let tenantsChanged: { added: string[]; removed: string[] } | null = null
+    let handover: ProviderHandover | null = null
     if (requestedTenantIds) {
       if (!isProviderView) {
         return NextResponse.json(
@@ -261,8 +289,16 @@ async function handlePatch(req: Request, { params }: { params: Promise<{ id: str
       const toAdd = [...requested].filter(t => !current.has(t))
       const toRemove = [...current].filter(t => !requested.has(t))
 
+      // An account that only belonged to customer tenants starts afresh.
+      if (toAdd.includes(DEFAULT_TENANT_ID)) {
+        handover = await handOverToProvider(id, tx => addUserToTenant(id, DEFAULT_TENANT_ID, false, tx))
+        if (handover.refusal) return NextResponse.json(handover.refusal, { status: 409 })
+      }
+
       try {
-        for (const t of toAdd) await addUserToTenant(id, t, false)
+        for (const t of toAdd) {
+          if (t !== DEFAULT_TENANT_ID) await addUserToTenant(id, t, false)
+        }
         for (const t of toRemove) await removeUserFromTenant(id, t)
       } catch (e) {
         if (e instanceof TenantMembershipError) {
@@ -422,24 +458,39 @@ async function handlePatch(req: Request, { params }: { params: Promise<{ id: str
       }
     }
 
-    const updated = Object.keys(data).length > 0
-      ? await prisma.user.update({ where: { id }, data })
-      : user
-
     // A password change (or a disable) must kill the sessions that are already
     // open, otherwise a stolen cookie survives the exact action a compromised
     // user takes to defend themselves. No exception sid: the caller's own
     // session goes too, which is the expected outcome of "change my password".
-    if (password || data.enabled === false || data.password === null) {
-      try {
-        const { revokeAllSessions } = await import("@/lib/auth/sessions")
-        const revoked = await revokeAllSessions(id)
-        if (revoked > 0) {
-          console.log(`[auth-session] revoked ${revoked} session(s) for ${safeLog(id)}`)
+    const endsSessions = Boolean(password) || data.enabled === false || data.password === null
+
+    // The account may have changed hands since the checks above (it joined the
+    // provider, its sessions were ended): what they rely on is read again, and
+    // holds until this is written.
+    const sid = isSelf ? await currentSid(req) : null
+    const written = Object.keys(data).length > 0
+      ? await withAccountLock(id, async tx => {
+        if (isSelf && !(await sessionStillOpen(tx, sid, id))) {
+          return { refusal: NextResponse.json({ error: "Unauthorized" }, { status: 401 }), user }
         }
+        const refusal = isProviderView || isSelf ? null : await denyIfAccountIsShared(id, tenantId, tx)
+        if (refusal) return { refusal, user }
+        const saved = await tx.user.update({ where: { id }, data })
+        // In the same step: a sign-in on the former password opens nothing after it.
+        if (endsSessions) await tx.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } })
+        return { refusal: null, user: saved }
+      })
+      : { refusal: null, user }
+    if (written.refusal) return written.refusal
+    const updated = written.user
+
+    if (endsSessions) {
+      console.log(`[auth-session] ended the sessions of ${safeLog(id)}`)
+      try {
+        // Whatever opened since, and the personal kubectl accesses.
+        await (await import("@/lib/auth/sessions")).revokeAllSessions(id)
       } catch (e: any) {
-        // The password is already changed; failing the request now would be
-        // worse than leaving the sweep to the next read-path evaluation.
+        // The account is already changed: failing the request now would say otherwise.
         console.error('[auth-session] revocation after credential change failed:', e?.message ?? e)
       }
     }
@@ -460,6 +511,7 @@ async function handlePatch(req: Request, { params }: { params: Promise<{ id: str
     if (rolesChanged) {
       changes.role = rolesChanged
     }
+    if (handover?.credentialsReset) changes.credentialsReset = true
     if (tokensDeleted) {
       // Prefixes, never secrets: the prefix is the public half already shown
       // in the tokens table, and it is what an operator reads to recognise
@@ -494,6 +546,8 @@ async function handlePatch(req: Request, { params }: { params: Promise<{ id: str
         created_at: updated.createdAt.toISOString(),
         updated_at: updated.updatedAt.toISOString(),
         api_tokens_deleted: tokensDeleted?.count ?? 0,
+        credentials_reset: handover?.credentialsReset ?? false,
+        password_required: (handover?.passwordRequired ?? false) && !password,
       },
     })
   } catch (error: any) {
@@ -582,7 +636,7 @@ async function handleDelete(req: Request, { params }: { params: Promise<{ id: st
       // RBAC grants scoped to that tenant on the partial-delete path so we
       // don't leave a dead-weight role tied to a tenant the user no longer
       // belongs to.
-      await prisma.userTenant.delete({
+      const left = await prisma.userTenant.delete({
         where: { userId_tenantId: { userId: id, tenantId } },
       })
 
@@ -595,10 +649,11 @@ async function handleDelete(req: Request, { params }: { params: Promise<{ id: st
           prisma.user.delete({ where: { id } }),
         ])
       } else {
-        await prisma.$transaction([
-          prisma.rbacUserRole.deleteMany({ where: { userId: id, tenantId } }),
-          prisma.rbacUserPermission.deleteMany({ where: { userId: id, tenantId } }),
-        ])
+        await prisma.$transaction(async tx => {
+          await tx.rbacUserRole.deleteMany({ where: { userId: id, tenantId } })
+          await tx.rbacUserPermission.deleteMany({ where: { userId: id, tenantId } })
+          await endSessionsOnLeaving(tx, id, left)
+        })
       }
     }
     // The personal kubectl accesses of the account go with it (or with its place in this tenant).

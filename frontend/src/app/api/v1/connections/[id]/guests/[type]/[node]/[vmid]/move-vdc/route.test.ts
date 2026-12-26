@@ -25,6 +25,12 @@ vi.mock('@/lib/vdc/move/service', async (orig) => ({
   startMove: h.startMove,
 }))
 
+const zonePrefix = vi.hoisted(() => ({ of: {} as Record<string, string | null> }))
+vi.mock('@/lib/microseg/zoneTags', async io => ({
+  ...(await io<typeof import('@/lib/microseg/zoneTags')>()),
+  reservedZonePrefix: async (id: string) => zonePrefix.of[id] ?? null,
+}))
+
 import { GET, POST } from './route'
 import { MoveRequestError } from '@/lib/vdc/move/service'
 
@@ -86,6 +92,19 @@ describe('POST move-vdc', () => {
     expect(res.status).toBe(409)
     expect((await res.json()).blockers).toEqual([{ code: 'SNAPSHOTS_PRESENT', context: { count: 2 } }])
     expect(h.startMove).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['refuses a tag that is a zone on the target cluster only', { 'conn-a': 'seg.', 'conn-b': 'zone-' }, 409],
+    ['takes along a zone tag the provider set on the source', { 'conn-a': 'zone-', 'conn-b': 'zone-' }, 202],
+  ])('%s', async (_n, prefixes, status) => {
+    zonePrefix.of = prefixes
+    const plan = { source: { vdc: { tenantId: 'acme' }, config: { tags: 'web;zone-db' } }, target: { id: 'vdc-dst', name: 'Lyon', connectionId: 'conn-b' }, online: true }
+    h.planMove.mockResolvedValue({ blockers: [], plan })
+    h.startMove.mockResolvedValue({ moveId: 'm1', upid: 'UPID:x', stopping: false })
+    expect((await POST(post(BODY), ctx())).status).toBe(status)
+    expect(h.startMove).toHaveBeenCalledTimes(status === 202 ? 1 : 0)
+    zonePrefix.of = {}
   })
 
   it('starts the move and follows it in the background', async () => {

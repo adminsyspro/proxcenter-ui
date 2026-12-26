@@ -11,6 +11,9 @@ import path from 'node:path'
 
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
+import { beforeAll } from 'vitest'
+
+import { SEEDED_PERMISSIONS } from './seeded'
 
 const DSN_FILE = path.resolve(__dirname, '..', '..', '..', '.test-dsn')
 
@@ -79,3 +82,14 @@ export async function truncate(tables: string[]): Promise<void> {
   const list = tables.map((t) => `"${schema}"."${t}"`).join(', ')
   await prismaTest.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`)
 }
+
+// The files of a run share one schema and their order changes: each one starts
+// from what the migrations leave, whatever the previous ones wrote.
+beforeAll(async () => {
+  const tables = await prismaTest.$queryRawUnsafe<{ name: string }[]>(
+    'SELECT tablename::text AS name FROM pg_tables WHERE schemaname = $1 AND tablename <> ALL ($2::text[])',
+    schema, ['_prisma_migrations', SEEDED_PERMISSIONS],
+  )
+  await truncate(tables.map((t) => t.name))
+  await prismaTest.$executeRawUnsafe(`INSERT INTO "${schema}"."rbac_permissions" SELECT * FROM "${schema}"."${SEEDED_PERMISSIONS}"`)
+})

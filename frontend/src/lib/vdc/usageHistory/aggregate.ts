@@ -6,6 +6,8 @@
 // Periods are cut in UTC so the same range gives the same lines whatever the
 // browser or server time zone.
 
+import { spreadsheetText } from '@/lib/export/spreadsheet'
+
 export const USAGE_COUNTERS = [
   'usedVcpus',
   'usedRamMb',
@@ -176,9 +178,8 @@ const CSV_COUNTER_COLUMNS: Array<[UsageCounter, string]> = [
 
 /** RFC 4180 quoting, plus a leading quote on what a spreadsheet would run as a formula. */
 export function csvCell(value: string | number): string {
-  let s = String(value)
+  let s = spreadsheetText(value)
 
-  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`
   if (/[",\r\n]/.test(s)) s = `"${s.replace(/"/g, '""')}"`
 
   return s

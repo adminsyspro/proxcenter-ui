@@ -11,6 +11,8 @@ import { checkSnippetStorage } from '@/lib/k8s/provision/snippetStorage'
 import { takenVmids } from '@/lib/k8s/provision/vmidCheck'
 import { orchestratorFailure, failureBody } from '@/lib/k8s/provision/orchestratorStatus'
 import { quotaResponseForCaller } from '@/lib/k8s/license/audience'
+import { K8S_PROVISION } from '@/lib/orchestrator/bodyShapes'
+import { readKnownFields } from '@/lib/orchestrator/requestBody'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
@@ -44,7 +46,9 @@ async function handlePost(req: Request) {
   const tenant = await resolveStrictTenant()
   if (!tenant.ok) return tenant.response
 
-  const body = await req.json().catch(() => null)
+  const read = readKnownFields((await req.json().catch(() => null)) ?? {}, K8S_PROVISION)
+  if ('response' in read) return read.response
+  const { body } = read
   const clusterName: string = body?.clusterName
   const connectionId: string = body?.connectionId
   const controlPlane = body?.controlPlane

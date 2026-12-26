@@ -1,4 +1,5 @@
 import { gunzipSync } from 'node:zlib'
+import { valueCounter } from '../server/jsonValues'
 
 // Helm keeps each revision of a release in a Secret of type helm.sh/release.v1
 // named sh.helm.release.v1.<release>.v<revision>, labelled owner=helm,
@@ -14,6 +15,18 @@ export const RELEASE_SECRET_CAP = 500
 export const DECODE_PER_CALL = 50
 /** A decoded release never grows past this (a release secret is 1 MiB at most). */
 export const MAX_DECODED_BYTES = 32 * 1024 * 1024
+/**
+ * Nor holds more values than this: the templates, the files and the manifest
+ * are one text each, only the values and the metadata of the chart count.
+ */
+export const MAX_RELEASE_VALUES = 200_000
+
+/** A release no chart makes: it is not read. */
+export class ReleaseTooLarge extends Error {
+  constructor() {
+    super('the Helm release holds too many values')
+  }
+}
 
 export const HELM_STATUSES = [
   'deployed', 'failed', 'superseded', 'uninstalled', 'uninstalling', 'pending-install', 'pending-upgrade', 'pending-rollback', 'unknown',
@@ -86,11 +99,16 @@ export function groupRevisions(metas: RevisionMeta[]): Map<string, RevisionMeta[
   return out
 }
 
-/** The release JSON of a secret's data.release (as the API returns it, base64). */
-export function decodeRelease(secretValue: string): any {
+/**
+ * The release JSON of a secret's data.release (as the API returns it, base64).
+ * `counted` is given what it decompressed before it is read, and may refuse it.
+ */
+export function decodeRelease(secretValue: string, counted?: (decoded: Uint8Array) => void): any {
   const helmEncoded = Buffer.from(secretValue, 'base64').toString('utf8')
   let raw = Buffer.from(helmEncoded, 'base64')
   if (raw.length > 2 && raw[0] === 0x1f && raw[1] === 0x8b) raw = gunzipSync(raw, { maxOutputLength: MAX_DECODED_BYTES })
+  if (valueCounter()(raw) > MAX_RELEASE_VALUES) throw new ReleaseTooLarge()
+  counted?.(raw)
   return JSON.parse(raw.toString('utf8'))
 }
 
@@ -105,6 +123,11 @@ export interface RevisionSummary {
   updatedAt?: string
 }
 
+/** The start of a text, as a copy: a slice would keep the whole of it in memory. */
+function short(v: unknown, max = 256): string {
+  return Buffer.from(String(v).slice(0, max)).toString()
+}
+
 export function summaryOf(rel: any, meta: Pick<RevisionMeta, 'revision' | 'status' | 'createdAt'>): RevisionSummary {
   const md = rel?.chart?.metadata ?? {}
   const info = rel?.info ?? {}
@@ -112,10 +135,10 @@ export function summaryOf(rel: any, meta: Pick<RevisionMeta, 'revision' | 'statu
   return {
     revision: meta.revision,
     status: asStatus(info.status ?? meta.status),
-    ...(md.name ? { chart: String(md.name) } : {}),
-    ...(md.version ? { chartVersion: String(md.version) } : {}),
-    ...(md.appVersion ? { appVersion: String(md.appVersion) } : {}),
-    ...(info.description ? { description: String(info.description).slice(0, 1000) } : {}),
-    ...(updatedAt ? { updatedAt: String(updatedAt) } : {}),
+    ...(md.name ? { chart: short(md.name) } : {}),
+    ...(md.version ? { chartVersion: short(md.version) } : {}),
+    ...(md.appVersion ? { appVersion: short(md.appVersion) } : {}),
+    ...(info.description ? { description: short(info.description, 1000) } : {}),
+    ...(updatedAt ? { updatedAt: short(updatedAt) } : {}),
   }
 }

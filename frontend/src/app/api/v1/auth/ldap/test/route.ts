@@ -4,6 +4,7 @@ import { NextResponse } from "next/server"
 import { PERMISSIONS } from "@/lib/rbac"
 import { requireProviderAdmin } from "@/lib/tenant/providerGuard"
 import { bindPasswordOrSaved } from "@/lib/auth/ldap"
+import { SecretRetypeRequired, secretRetypeBody } from "@/lib/crypto/savedSecret"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export const runtime = "nodejs"
@@ -19,8 +20,8 @@ const ORCHESTRATOR_API_KEY = process.env.ORCHESTRATOR_API_KEY || ''
  */
 export async function POST(req: Request) {
   try {
-    // Companion of the platform-wide LDAP config, and it can replay the saved
-    // bind password against any URL: provider tenant only.
+    // Companion of the platform-wide LDAP config, and it replays the saved
+    // bind password: provider tenant only.
     const denied = await requireProviderAdmin(PERMISSIONS.ADMIN_SETTINGS)
 
     if (denied) return denied
@@ -48,7 +49,7 @@ export async function POST(req: Request) {
     // If bind_password is empty but a saved password exists in DB, use it
     // (the form only exposes a "hasBindPassword" hint via GET, never the
     // ciphertext, so the user can re-test without re-entering the secret).
-    bind_password = await bindPasswordOrSaved(bind_dn, bind_password)
+    bind_password = await bindPasswordOrSaved({ url, bind_dn, bind_password, tls_insecure, ca_cert })
 
     // Toujours utiliser l'orchestrator pour le test LDAP
     const result = await testLdapViaOrchestrator({
@@ -96,6 +97,10 @@ export async function POST(req: Request) {
       })
     }
   } catch (error: any) {
+    if (error instanceof SecretRetypeRequired) {
+      return NextResponse.json({ success: false, ...secretRetypeBody() }, { status: 400 })
+    }
+
     console.error("LDAP test error:", error)
     
     return NextResponse.json({ 

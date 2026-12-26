@@ -8,7 +8,7 @@ import { isCreatorCheckedScope } from "@/lib/api-tokens/scopes"
 import { firstUngrantableScope } from "@/lib/api-tokens/grantable"
 import { createApiToken, foreignConnectionsRefusal, parseTokenRequest, providerOnlyScopeRefusal } from "@/lib/api-tokens/mint"
 
-import { requireApiTokenAdmin, seesEveryTenant, TOKEN_VIEW_SELECT } from "./_shared"
+import { requireApiTokenAdmin, seesEveryTenant, targetTenantRefusal, TOKEN_VIEW_SELECT } from "./_shared"
 import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
@@ -58,6 +58,8 @@ async function handlePost(req: Request) {
   if (!ctx.isAdmin && !(await userHasAccessToTenant(ctx.userId as string, tenantId))) {
     return NextResponse.json({ error: "Tenant not accessible" }, { status: 403 })
   }
+  const closed = await targetTenantRefusal(tenantId)
+  if (closed) return closed
 
   const providerOnly = providerOnlyScopeRefusal(request.scopes, tenantId)
   if (providerOnly) return NextResponse.json(providerOnly.body, { status: providerOnly.status })

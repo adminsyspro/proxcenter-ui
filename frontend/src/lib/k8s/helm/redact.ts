@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto'
-import { parseAllDocuments, parseDocument, stringify, isMap, isPair, isScalar, isSeq, visit, type Document } from 'yaml'
+import { parseDocument, stringify, isMap, isPair, isScalar, isSeq, visit, type Document } from 'yaml'
+import { manifestDocuments, manifestFits } from './manifestDocs'
 
 // What a release shows to whoever may view the cluster, with what could be a
 // secret masked: the explorer never serves a Secret, ConfigMap data or an
@@ -11,6 +12,8 @@ import { parseAllDocuments, parseDocument, stringify, isMap, isPair, isScalar, i
 
 const MASK_KEY = randomBytes(32)
 const MIN_REPLACED_LENGTH = 4
+/** Characters looked through for the secrets, all passes together: a second or two. */
+const MAX_SEARCHED = 2e9
 
 export function maskValue(value: unknown): string {
   return `[redacted:${createHmac('sha256', MASK_KEY).update(String(value)).digest('hex').slice(0, 8)}]`
@@ -127,11 +130,22 @@ export function redactValues(values: unknown, found: Set<string> = new Set(), se
   return values
 }
 
-/** Every occurrence of the given secrets in a text masked, longest first. */
-export function maskOccurrences(text: string, secrets: Iterable<string>): string {
+/**
+ * Every occurrence of the given secrets in a text masked, longest first. null
+ * when that costs too much (secrets by the thousand in a text of several MiB):
+ * a text that cannot be masked is not shown.
+ */
+export function maskOccurrences(text: string, secrets: Iterable<string>): string | null {
   const list = [...secrets].filter(s => s.length >= MIN_REPLACED_LENGTH).sort((a, b) => b.length - a.length)
+  const most = 2 * text.length + (1 << 20)
+  let searched = 0
   let out = text
-  for (const s of list) out = out.split(s).join(maskValue(s))
+  for (const s of list) {
+    searched += out.length
+    if (searched > MAX_SEARCHED) return null
+    out = out.split(s).join(maskValue(s))
+    if (out.length > most) return null
+  }
   return out
 }
 
@@ -169,7 +183,9 @@ const NOTES_SECRET = /\b(pass(?:word|wd|phrase)?|pwd|secret|token|(?:[a-z]+[ -])
 
 /** A release's notes with the values already found and those given after a secret word masked. */
 export function redactNotes(notes: string, found: Iterable<string> = []): string {
-  return maskOccurrences(notes, found).replace(NOTES_SECRET, (_m, word: string, sep: string, quote: string, value: string) =>
+  const masked = maskOccurrences(notes, found)
+  if (masked === null) return maskValue(notes)
+  return masked.replace(NOTES_SECRET, (_m, word: string, sep: string, quote: string, value: string) =>
     value.startsWith('[redacted:') ? `${word}${sep}${quote}${value}${quote}` : `${word}${sep}${quote}${maskValue(value)}${quote}`)
 }
 
@@ -187,15 +203,14 @@ function maskEnvValues(doc: Document): void {
 
 /**
  * The rendered manifest with Secret and ConfigMap data and env values masked,
- * plus the given secrets wherever they appear. null when it does not parse:
- * what cannot be read cannot be masked, so it is not shown.
+ * plus the given secrets wherever they appear. null when it does not parse, or
+ * costs too much to: what cannot be read cannot be masked, so it is not shown.
  */
 export function redactManifest(manifest: string, secrets: Iterable<string> = []): string | null {
   if (!manifest) return ''
-  const docs = parseAllDocuments(manifest)
-  if (!Array.isArray(docs)) return null
+  if (!manifestFits(manifest)) return null
   const parts: string[] = []
-  for (const doc of docs) {
+  for (const doc of manifestDocuments(manifest)) {
     if (doc.errors.length) return null
     maskSecretData(doc)
     maskEnvValues(doc)

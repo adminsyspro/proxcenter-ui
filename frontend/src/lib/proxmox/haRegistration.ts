@@ -26,6 +26,14 @@ export async function haPermissionDenied(connectionId: string): Promise<Response
   return requireProviderTenant()
 }
 
+/** Whether the HA manager starts this guest by itself whenever it finds it stopped. */
+export async function haStartsGuest(conn: Conn, type: string, vmid: string | number): Promise<boolean> {
+  const rows = await pveFetch<any[]>(conn, '/cluster/ha/resources')
+  const sid = `${type === 'lxc' ? 'ct' : 'vm'}:${Number(vmid)}`
+  const managed = (Array.isArray(rows) ? rows : []).find(row => row?.sid === sid)
+  return !!managed && !['stopped', 'disabled', 'ignored'].includes(String(managed.state ?? 'started'))
+}
+
 /**
  * Storage ids named by the drives of a guest config (`storage:volume,...`):
  * VM disks, EFI and TPM state, a container's rootfs and mount points. Cdroms,

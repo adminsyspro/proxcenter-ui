@@ -214,24 +214,64 @@ describe('DELETE /api/v1/connections/[id]/nodes/[node]/storage/[storage]/content
     expect(pveFetchMock).toHaveBeenCalled()
   })
 
-  it('200 when tenant deletes a non-controlled content type (backup), no slug check', async () => {
-    maskingScopeMock.mockReturnValue({ something: 'non-null' })
-    getTenantInfrastructureScopeMock.mockResolvedValue({ kind: 'iaas', vdcScope: {} })
-    getCurrentTenantIdMock.mockResolvedValue('tenant-abc')
+  describe('a vDC tenant and the volumes of guests', () => {
+    const scope = {
+      connectionIds: new Set(['conn-1']),
+      nodesByConnection: new Map([['conn-1', new Set(['pve-node-01'])]]),
+      poolsByConnection: new Map([['conn-1', new Set(['pool-acme'])]]),
+    }
+    const META = 'creation-qemu=9.0.2,ctime=1700000000'
+    let backupMeta = META
 
-    const res = await callRoute(DELETE as any, {
-      method: 'DELETE',
-      params: {
-        ...BASE_PARAMS,
-        storage: 'backups',
-        volid: 'backups:backup/vzdump-qemu-100-2024_01_01-00_00_00.vma.zst',
-      },
+    beforeEach(() => {
+      backupMeta = META
+      maskingScopeMock.mockReturnValue(scope)
+      getTenantInfrastructureScopeMock.mockResolvedValue({ kind: 'iaas', vdcScope: scope })
+      getCurrentTenantIdMock.mockResolvedValue('tenant-abc')
+      tenantFindManyMock.mockResolvedValue([{ id: 'tenant-abc', slug: 'acme' }, { id: 't2', slug: 'other' }])
+      pveFetchMock.mockImplementation(async (_c: any, path: string) => {
+        if (path.startsWith('/cluster/resources')) {
+          return [
+            { type: 'qemu', vmid: 100, node: 'pve-node-01', pool: 'pool-acme' },
+            { type: 'qemu', vmid: 200, node: 'pve-node-01', pool: 'pool-other' },
+          ]
+        }
+        if (path.includes('extractconfig')) return `meta: ${backupMeta}\n`
+        if (path.endsWith('/config')) return { meta: META }
+        return null
+      })
     })
 
-    expect(res.status).toBe(200)
-    expect(pveFetchMock).toHaveBeenCalled()
-    // slug check never needed for 'backup' content type
-    expect(tenantFindManyMock).not.toHaveBeenCalled()
+    const del = async (volid: string, over: Record<string, string> = {}) =>
+      (await callRoute(DELETE as any, { method: 'DELETE', params: { ...BASE_PARAMS, volid, ...over } })).status
+    const deletions = () => pveFetchMock.mock.calls.filter((c: any[]) => c[2]?.method === 'DELETE').length
+
+    it.each([
+      'local:vm-100-disk-0', 'local:100/vm-100-disk-0.qcow2', 'local:base-200-disk-0/vm-100-disk-0',
+      'local:backup/vzdump-qemu-100-2024_01_01-00_00_00.vma.zst', 'local:vztmpl/custom-acme-base.tar.zst',
+    ])('deletes %s, its own', async (volid) => {
+      expect(await del(volid)).toBe(200)
+      expect(deletions()).toBe(1)
+    })
+
+    it.each([
+      'local:vm-200-disk-0', 'local:200/vm-100-disk-0.qcow2', 'local:base-100-disk-0/vm-200-disk-0', 'local:vm-300-disk-0', 'local:lun0',
+      'local:backup/vzdump-qemu-200-2024_01_01-00_00_00.vma.zst', 'local:backup/other.vma.zst',
+      'local:vztmpl/debian-13.tar.zst', 'local:snippets/user.yaml', 'elsewhere:vm-100-disk-0', 'vm-100-disk-0',
+    ])('refuses %s', async (volid) => {
+      expect(await del(volid)).toBe(403)
+      expect(deletions()).toBe(0)
+    })
+
+    it('refuses the backup of an earlier guest of the same VMID', async () => {
+      backupMeta = 'creation-qemu=9.0.2,ctime=1500000000'
+      expect(await del('local:backup/vzdump-qemu-100-2024_01_01-00_00_00.vma.zst')).toBe(403)
+    })
+
+    it('refuses a node outside the vDC', async () => {
+      expect(await del('local:vm-100-disk-0', { node: 'pve-node-09' })).toBe(403)
+      expect(deletions()).toBe(0)
+    })
   })
 
   it('falls back to tenantId as slug when tenant row not found', async () => {

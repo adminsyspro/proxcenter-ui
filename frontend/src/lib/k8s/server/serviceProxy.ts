@@ -7,9 +7,12 @@
 
 import https from 'node:https'
 import type { KubeConfig } from '@kubernetes/client-node'
+import { clusterName, openAnswer } from './answerBudget'
 
 const DEFAULT_TIMEOUT_MS = 15_000
 const DEFAULT_MAX_BYTES = 8 * 1024 * 1024
+/** The whole answer, however slowly it comes. */
+const DEADLINE_MS = 60_000
 
 export class ProxyError extends Error {
   constructor(message: string, readonly code?: number) {
@@ -55,7 +58,10 @@ export async function proxyGetJson(
   await kc.applyToHTTPSOptions(opts)
   const timeoutMs = limits.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const maxBytes = limits.maxBytes ?? DEFAULT_MAX_BYTES
+  const answer = openAnswer(clusterName(cluster.server))
+  let deadline: ReturnType<typeof setTimeout> | undefined
   return new Promise((resolve, reject) => {
+    const failed = (e: Error) => { answer.drop(); reject(e) }
     const req = https.request(url, opts, (res) => {
       const chunks: Buffer[] = []
       let size = 0
@@ -65,9 +71,16 @@ export async function proxyGetJson(
           req.destroy(new ProxyError('proxied answer too large'))
           return
         }
+        try {
+          answer.add(c)
+        } catch (e) {
+          req.destroy(e as Error)
+          return
+        }
         chunks.push(c)
       })
       res.on('end', () => {
+        answer.read()
         const status = res.statusCode ?? 0
         if (status < 200 || status >= 300) { reject(new ProxyError(`proxied GET answered ${status}`, status)); return }
         try {
@@ -76,10 +89,11 @@ export async function proxyGetJson(
           reject(new ProxyError('proxied answer is not JSON', 502))
         }
       })
-      res.on('error', reject)
+      res.on('error', failed)
     })
     req.setTimeout(timeoutMs, () => req.destroy(new ProxyError(`proxied GET exceeded ${timeoutMs}ms`)))
-    req.on('error', reject)
+    req.on('error', failed)
+    deadline = setTimeout(() => req.destroy(new ProxyError(`proxied GET exceeded ${DEADLINE_MS}ms`)), DEADLINE_MS)
     req.end()
-  })
+  }).finally(() => clearTimeout(deadline))
 }

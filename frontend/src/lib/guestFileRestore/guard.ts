@@ -73,22 +73,24 @@ export async function authorizeRestoreTarget(target: GuestRestoreTarget): Promis
 }
 
 /**
- * API tokens only (perimeter "handler" in the allowlist): the connections a
- * restore names sit in nested body fields the token guard does not read, so
- * they are held to the token perimeter here, and a vDC tenant token reaches
- * the guests of its own vDC only. Sessions stay judged by RBAC alone.
+ * The caller's perimeter, checked after its permission: a vDC tenant, session
+ * or token, restores into the guests of its own vDC only. An API token is
+ * also held to its connections, which a restore names in nested body fields
+ * (perimeter "handler" in the allowlist). The source backup itself is
+ * authorised by resolveGuestRestoreSource.
  */
-export async function denyTokenOutsideRestoreScope(
+export async function denyOutsideRestoreScope(
   principal: Principal,
   conn: Parameters<typeof checkTenantGuestScope>[1],
   target: GuestRestoreTarget,
   sourceConnectionId?: string,
 ): Promise<Response | null> {
-  if (principal.kind !== 'token') return null
-  const visible = await resolveVisibleConnectionIds(principal)
-  for (const connection of [target.connId, sourceConnectionId]) {
-    if (connection !== undefined && !visible.has(connection)) {
-      return NextResponse.json({ error: 'Connection not in token scope', connection }, { status: 403 })
+  if (principal.kind === 'token') {
+    const visible = await resolveVisibleConnectionIds(principal)
+    for (const connection of [target.connId, sourceConnectionId]) {
+      if (connection !== undefined && !visible.has(connection)) {
+        return NextResponse.json({ error: 'Connection not in token scope', connection }, { status: 403 })
+      }
     }
   }
   return checkTenantGuestScope(principal.tenantId, conn, target.connId, target.type, target.node, String(target.vmid))

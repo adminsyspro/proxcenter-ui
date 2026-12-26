@@ -107,6 +107,10 @@ async function handleDelete(req: Request) {
       return NextResponse.json({ error: 'fingerprint is required' }, { status: 400 })
     }
 
+    // Same rule to lift a silence as to set one.
+    const invisible = await refuseInvisibleSilence(fingerprint)
+    if (invisible) return invisible
+
     const result = await prisma.alertSilence.deleteMany({
       where: { fingerprint },
     })

@@ -139,6 +139,20 @@ describe('POST .../console audit', () => {
       expect(m.pveFetch.mock.calls.map(c => c[1])).toEqual(['/cluster/resources?type=vm', '/nodes/pve1/qemu/100/vncproxy'])
     })
 
+    it('answers what the console page uses, without the address of the host', async () => {
+      m.getTenantInfrastructureScope.mockResolvedValue(iaas())
+      cluster('pool-1')
+      const { data } = await (await call()).json()
+      expect(data).toMatchObject({ wsUrl: `/ws/console/${data.sessionId}`, password: 'PVEVNC:SECRET' })
+      expect(data).not.toHaveProperty('novncUrl')
+      expect(JSON.stringify(data)).not.toContain('8006')
+    })
+
+    it.each([{ kind: 'provider' }, { kind: 'msp', connectionIds: new Set(['c1']) }])('keeps the Proxmox link for $kind', async infra => {
+      m.getTenantInfrastructureScope.mockResolvedValue(infra)
+      expect((await (await call()).json()).data.novncUrl).toMatch(/^https:\/\/pve1:8006\//)
+    })
+
     it('refuses a guest outside the tenant pools, journals the refusal and asks Proxmox for no ticket', async () => {
       m.getTenantInfrastructureScope.mockResolvedValue(iaas())
       cluster('provider')

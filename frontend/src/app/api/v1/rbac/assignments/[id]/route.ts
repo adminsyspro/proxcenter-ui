@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic"
 // src/app/api/v1/rbac/assignments/[id]/route.ts
 import { NextResponse } from "next/server"
 
-import { authorizeAdminRead, authorizeAdminWrite, ownRolesError } from "@/lib/auth/actingUser"
+import { authorizeAdminRead, authorizeAdminWrite, authorizeRoleChange, ownRolesError } from "@/lib/auth/actingUser"
 import { prisma } from "@/lib/db/prisma"
 import { audit } from "@/lib/audit"
 import { isUserSuperAdmin, isUserProtected, PERMISSIONS, PROTECTED_ROLE_IDS } from "@/lib/rbac"
@@ -312,6 +312,19 @@ async function handlePatch(req: Request, context: RouteContext) {
 
     if (Object.keys(data).length === 0) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 })
+    }
+
+    // A token that may only assign roles must not take one back through an
+    // update: another role, a scope that no longer holds the current one or a
+    // nearer end removes a right, which is what rbac:revoke is for.
+    if (writer.isToken) {
+      const nextExpiry = data.expiresAt as Date | null | undefined
+      const endsSooner = !!nextExpiry && !(assignment.expiresAt && nextExpiry >= assignment.expiresAt)
+      const takesAway = endsSooner
+        || (role_id !== undefined && role_id !== assignment.roleId)
+        || (scopeMoves && !scopeIncludes(nextScope!, current))
+      const revokeDenied = takesAway ? await authorizeRoleChange("revoke") : null
+      if (revokeDenied) return revokeDenied
     }
 
     await prisma.rbacUserRole.updateMany({ where: buildAssignmentWhere(id, tenantId), data })

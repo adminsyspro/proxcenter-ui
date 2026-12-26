@@ -8,6 +8,7 @@ import { getTenantInfrastructureScope, canMigrateConnections } from "@/lib/tenan
 import { watchMigrationAndCleanup } from "@/lib/migration/cross-cluster-watcher"
 import { failMove, finalizeMove, heartbeatMove } from "@/lib/vdc/move/runner"
 import { recordProviderMigrationAsMove } from "@/lib/vdc/move/service"
+import { holdGuestNics } from "@/lib/vdc/nicHold"
 import { assertVmid, assertNodeName } from "@/lib/ssh/validate"
 import { buildRemoteMigrateEndpoint } from "@/lib/migration/remoteMigrateEndpoint"
 import { sshReady } from "@/lib/migration/sharedHandover/server"
@@ -59,6 +60,16 @@ function parseRestoreRequest(value: unknown): RestoreRequest | undefined {
     !optionalNumbers(value, ['replicationRate'])) return undefined
 
   return { ...value, restoreHa: value.restoreHa === true, restoreReplication: value.restoreReplication === true } as RestoreRequest
+}
+
+/** The connections a restore plan may write to: the source on a failure, the target on a success. */
+function restoreWrites(restore: RestoreRequest | undefined, source: string, target: string): string[] {
+  if (!restore) return []
+  const { capture } = restore
+  const onSource = restore.rollbackOnFailure !== false && (!!capture.ha || capture.replication.length > 0)
+  const onTarget = (restore.restoreHa && !!capture.ha) || (restore.restoreReplication && !!restore.replicationTarget)
+
+  return [...(onSource ? [source] : []), ...(onTarget ? [target] : [])]
 }
 
 /**
@@ -164,6 +175,13 @@ async function handler(
     if (deleteSource) {
       const deleteDenied = await checkPermission(PERMISSIONS.VM_DELETE, "vm", resourceId)
       if (deleteDenied) return deleteDenied
+    }
+    // The restore plan writes HA resources and replication jobs, cluster
+    // objects: node.manage on each cluster written to, as in ./prepare and the
+    // HA and replication routes.
+    for (const connectionId of restoreWrites(restore, id, targetConnectionId)) {
+      const manageDenied = await checkPermission(PERMISSIONS.NODE_MANAGE, "connection", connectionId)
+      if (manageDenied) return manageDenied
     }
     if (!targetNode) {
       return NextResponse.json({ error: "targetNode is required" }, { status: 400 })
@@ -345,6 +363,8 @@ async function handler(
         return null
       })
       const linkedMoveId = vdcLink?.moveId
+      // Auto-HA must not start the guest before it is limited to its vDC.
+      const endHold = linkedMoveId ? holdGuestNics(targetConnectionId, resolvedTargetVmid) : null
       let lastBeat = 0
 
       void watchMigrationAndCleanup({
@@ -371,9 +391,14 @@ async function handler(
           : undefined,
       }).then(async (outcome) => {
         if (!linkedMoveId) return
-        if (outcome.outcome === 'completed') await finalizeMove(linkedMoveId, !!deleteSource && outcome.sourceLeft)
-        else await failMove(linkedMoveId, 'The cross-cluster migration did not complete; the VM stays in its source vDC')
+        if (outcome.outcome === 'completed') {
+          endHold?.(await finalizeMove(linkedMoveId, !!deleteSource && outcome.sourceLeft))
+          return
+        }
+        endHold?.(outcome.outcome === 'timeout' ? 'the copy did not finish in time' : undefined)
+        await failMove(linkedMoveId, 'The cross-cluster migration did not complete; the VM stays in its source vDC')
       }).catch(err => {
+        endHold?.('the migration is no longer followed')
         console.warn('[remote-migrate] background watcher failed:', String(err?.message || err).replace(/[\r\n]/g, ''))
       })
     }

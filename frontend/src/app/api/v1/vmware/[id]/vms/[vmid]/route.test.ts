@@ -68,6 +68,17 @@ beforeEach(() => {
   h.soapText = vmXml()
 })
 
+describe("GET /api/v1/vmware/[id]/vms/[vmid] reference", () => {
+  it("refuses a reference that is not a VM id, before the host is reached", async () => {
+    vi.mocked(soapLogin).mockClear()
+    for (const vmid of ["12</urn:obj><urn:obj>", "../x", "a b", ""]) {
+      expect((await callRoute(GET, { params: { id: "conn-1", vmid } })).status).toBe(400)
+    }
+    expect(soapLogin).not.toHaveBeenCalled()
+    expect((await callRoute(GET, { params: { id: "conn-1", vmid: "vm-12" } })).status).toBe(200)
+  })
+})
+
 describe("GET /api/v1/vmware/[id]/vms/[vmid] — disk parsing", () => {
   it("extracts diskMode and sharing for each VirtualDisk", async () => {
     const res = await callRoute(GET, { params: { id: "conn-1", vmid: "42" } })

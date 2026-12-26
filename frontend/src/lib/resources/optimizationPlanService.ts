@@ -3,6 +3,8 @@ import { jsonLanguageInstruction } from '@/lib/ai/locale'
 import { createReadingCache } from '@/lib/ai/readingCache'
 import { safeLog } from '@/lib/log/sanitize'
 
+import { infraScopeKey } from '@/lib/rbac/infraScope'
+
 import { getResourcesOverview } from './overviewBuilder'
 import type { ReadingRequest } from './readingRoute'
 import { basicPlan, buildPlanPrompt, PLAN_SYSTEM_PROMPT, sanitizePlanReply, type OptimizationPlan } from './optimizationPlan'
@@ -18,7 +20,7 @@ type OptimizationPlanRequest = ReadingRequest
 /** Null when the connection is not one of the tenant's. */
 export async function getOptimizationPlan(request: OptimizationPlanRequest): Promise<OptimizationPlan | null> {
   const target = await resolveAiTarget(request.tenantId)
-  const key = `${request.tenantId}|${request.filterConnectionId ?? '*'}|${request.locale}`
+  const key = `${request.tenantId}|${request.filterConnectionId ?? '*'}|${request.locale}|${infraScopeKey(request.rbacScope)}`
 
   return plans.get(key, aiTargetId(target), Boolean(request.refresh), () => computePlan(request, target))
 }

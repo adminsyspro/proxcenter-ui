@@ -8,26 +8,12 @@ export const runtime = "nodejs"
 
 import { NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
-import { getToken } from "next-auth/jwt"
 
 import { authOptions } from "@/lib/auth/config"
-import { sessionCookieName } from "@/lib/auth/cookies"
+import { currentSid } from "@/lib/auth/currentSession"
 import { deviceLabel } from "@/lib/auth/deviceLabel"
 import { listSessions, revokeAllSessions } from "@/lib/auth/sessions"
 import { withAudit } from "@/lib/audit/withAudit"
-
-// getServerSession's `session` callback deliberately does not carry `sid`
-// (lib/auth/config.ts) — reading the raw JWT is the only way to learn the
-// caller's own session row id, needed to mark `current` below.
-async function currentSid(req: Request): Promise<string | null> {
-  const token = await getToken({
-    req: req as any,
-    secret: process.env.NEXTAUTH_SECRET || "",
-    cookieName: sessionCookieName(),
-  })
-
-  return token?.sid ?? null
-}
 
 // GET /api/v1/auth/sessions — the caller's own live sessions.
 export async function GET(req: Request) {

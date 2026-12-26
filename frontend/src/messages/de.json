@@ -180,6 +180,8 @@
     }
   },
   "common": {
+    "secretRetypeRequired": "Die Serveradresse oder die Zertifikatsprüfung wurde geändert: Geben Sie das Passwort oder den Schlüssel erneut ein. Gespeicherte Zugangsdaten werden nur an den Server gesendet, für den sie gespeichert wurden.",
+    "sshSecretRetypeRequired": "Die Serveradresse wurde geändert: Geben Sie das SSH-Passwort erneut ein. Das gespeicherte Passwort wird nur an den Server gesendet, für den es gespeichert wurde.",
     "showMore": "Mehr anzeigen",
     "showLess": "Weniger anzeigen",
     "expandAll": "Alle aufklappen",
@@ -1187,6 +1189,7 @@
     "tagAccessReadOnly": "Tag-Änderungen sind durch die Datacenter-Einstellung User Tag Access deaktiviert",
     "tagAccessNoNewTags": "Nur die folgenden Tags können hinzugefügt werden (Datacenter User Tag Access)",
     "tagAccessLocked": "Registrierter Tag: nur Benutzer, die diese Verbindung verwalten, können ihn entfernen",
+    "tagAccessZone": "Tag einer Mikrosegmentierungszone: nur Ihr Anbieter kann ihn hinzufügen oder entfernen",
     "manageTags": "Tags verwalten",
     "deleteVm": "löschen VM",
     "deleteVmDisks": "Also löschen associated disks",
@@ -6263,6 +6266,7 @@
       "activeKey": "Aktiver Datenschlüssel",
       "activeKeySince": "seit {date}",
       "noActiveKey": "Noch keiner: Warten, bis jeder Prozess den neuen Schlüssel hält",
+      "firstKeyWaits": "Schlüssel {kid} ist bereit. Gespeicherte Geheimnisse werden ab {date} auf ihn umgestellt: Aktualisieren Sie vorher alle Knoten des Clusters",
       "pendingKey": "Neuer Schlüssel {kid} wartet, bis jeder Prozess ihn hält",
       "retiringKey": "Vorheriger Schlüssel {kid} wird stillgelegt, sobald nichts mehr unter ihm liegt",
       "secrets": "Gespeicherte Geheimnisse",
@@ -10254,6 +10258,10 @@
     "placementConstrainedHa": "HA-Regeln"
   },
   "usersPage": {
+    "roleNeedsRight": "Zum Vergeben einer Rolle ist das Recht zur Verwaltung von Rollenzuweisungen erforderlich.",
+    "providerJoinWarning": "Ein Konto, das nur zu Kundenmandanten gehörte, beginnt beim Beitritt zum Anbietermandanten neu: Es wird überall abgemeldet und verliert sein Passwort und seinen zweiten Faktor. Das neue Passwort können Sie oben festlegen.",
+    "credentialsResetPassword": "{user} ist jetzt ein Anbieterkonto: Es wurde überall abgemeldet, das alte Passwort und der zweite Faktor wurden entfernt. Legen Sie ein neues Passwort für diesen Benutzer fest, bis dahin ist keine Anmeldung möglich.",
+    "credentialsResetSso": "{user} ist jetzt ein Anbieterkonto: Es wurde überall abgemeldet und der zweite Faktor wurde entfernt. Die nächste Anmeldung erfolgt über den Identitätsanbieter.",
     "currentRoles": "Aktuelle Rollen",
     "roleOriginManual": "manuell",
     "rolesManagedByProvider": "Diese Rollen stammen aus der {provider}-Gruppenzuordnung und werden bei jeder Anmeldung neu bewertet.",
@@ -12909,6 +12917,24 @@
     "storagePolicyAllAttached": "Alle verfügbaren Speicherrichtlinien sind bereits zugewiesen.",
     "sharedBridgesDetected": "Erkannte Bridges auf diesem Cluster",
     "sharedBridgesNoDetected": "Auf diesem Cluster wurden keine Bridges erkannt.",
+    "sharedBridgeNotVlanAware": "Nicht auf jedem Node VLAN-aware: Die Schnittstellen des Mandanten erreichen alle VLANs dieser Bridge.",
+    "openNics": {
+      "title": "Für alle VLANs offene Schnittstellen",
+      "hint": "Diese vDC-Schnittstellen geben kein VLAN an und erreichen daher alle VLANs ihrer Bridge. Eine begrenzte Schnittstelle behält nur das native VLAN; das gilt sofort, auch für laufende Gäste. Wählen Sie die ab, die ein Trunk bleiben müssen.",
+      "colGuest": "Gast",
+      "colVdc": "vDC",
+      "colTenant": "Mandant",
+      "colNic": "Schnittstelle",
+      "colBridge": "Bridge",
+      "selectAll": "Alle auswählen",
+      "notVlanAware": "Bridge nicht VLAN-aware",
+      "restart": "Nach Neustart begrenzt",
+      "none": "Jede vDC-Schnittstelle ist auf ihre eigenen VLANs begrenzt.",
+      "unread": "Nicht gelesen: {names}",
+      "failed": "Nicht geändert: {names}",
+      "limited": "{count, plural, one {# Schnittstelle} other {# Schnittstellen}} auf das native VLAN begrenzt.",
+      "limit": "{count, plural, =0 {Auf das native VLAN begrenzen} one {# Schnittstelle auf das native VLAN begrenzen} other {# Schnittstellen auf das native VLAN begrenzen}}"
+    },
     "sharedBridgeLabelPlaceholder": "Optionale Bezeichnung (z. B. WAN /29 - 203.0.113.24/29)",
     "sdnZoneHint": "Tenants erstellen ihre eigenen VNets in dieser dedizierten VXLAN-Zone über Mein vDC.",
     "sdnZoneIdLabel": "SDN-Zonen-ID",
@@ -13106,7 +13132,7 @@
     "zoneSyncUpdated": "Zone aktualisiert und angewendet",
     "zoneSyncAlreadyInSync": "Zone bereits synchron",
     "zoneSyncFailed": "Die SDN-Zone konnte nicht synchronisiert werden",
-    "sharedBridgesHintRevised": "Optional: Host-Bridges für WAN- oder Management-Uplinks freigeben. Die eigenen Netzwerke des Tenants sind die VNets, die er in seiner SDN-Zone erstellt.",
+    "sharedBridgesHintRevised": "Optional: Host-Bridges für WAN- oder Management-Uplinks freigeben. Eine freigegebene Bridge liefert ihr natives VLAN; für getaggte VLANs unten einen VLAN-Pool hinzufügen. Die eigenen Netzwerke des Mandanten sind die VNets, die er oben in seiner SDN-Zone erstellt.",
     "vdcPolicyQuotaGb": "Kontingent (GB)",
     "vdcPolicyUnlimited": "Leer = unbegrenzt",
     "computePolicyTitle": "Compute-Richtlinie",
@@ -17976,6 +18002,8 @@
       "NO_TARGET_NODE": "Kein Host des Ziel-vDC hat gerade Platz für diese VM.",
       "QUOTA_EXCEEDED": "Das Kontingent des Ziel-vDC würde überschritten:",
       "TARGET_QEMU_TOO_OLD": "Das Ziel-vDC hat eine ältere QEMU-Version als diese VM: verschieben Sie sie offline (Modus ausschalten).",
+      "UNTAGGED_NIC_LIVE": "Eine NIC ohne VLAN-Tag kann nicht im laufenden Betrieb in das Netzwerk {bridge} verschoben werden: verschieben Sie die VM offline (Modus ausschalten).",
+      "PENDING_NIC_CHANGES": "Die VM hat Netzwerkänderungen, die auf einen Neustart warten: starten Sie sie zuerst neu, oder verschieben Sie sie offline (Modus ausschalten).",
       "TARGET_TUNNEL_TOO_OLD": "Der Cluster des Ziel-vDC läuft noch nicht mit Proxmox VE 9.3: diese VM kann nach dem Update dorthin verschoben werden."
     },
     "settings": {

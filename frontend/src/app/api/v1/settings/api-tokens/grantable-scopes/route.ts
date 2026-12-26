@@ -6,7 +6,7 @@ import { getServiceAccount } from "@/lib/service-accounts"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
 import { ALL_SCOPE_IDS, FLEET_SCOPE_IDS, isCreatorCheckedScope, PROVIDER_ONLY_SCOPE_IDS } from "@/lib/api-tokens/scopes"
 
-import { requireApiTokenAdmin } from "../_shared"
+import { requireApiTokenAdmin, targetTenantRefusal } from "../_shared"
 
 export const runtime = "nodejs"
 
@@ -30,6 +30,8 @@ export async function GET(req: Request) {
     }
     tenantId = account.tenantId
   }
+  const closed = await targetTenantRefusal(tenantId)
+  if (closed) return closed
   const connectionIds = (params.get("connectionIds") ?? "")
     .split(",")
     .map(c => c.trim())

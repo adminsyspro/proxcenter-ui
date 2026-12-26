@@ -435,3 +435,29 @@ describe('getPodMetrics', () => {
 
 // Integration tests live in metrics.integration.test.ts (separate file,
 // no module mocks) - see that file for real HTTPS fixture server tests.
+
+describe('getPodMetrics on a large cluster', () => {
+  it('reads the pods page by page, and joins those of every page', async () => {
+    const pages: any[] = []
+    const pod = (i: number) => ({ metadata: { namespace: 'web', name: `p${i}` }, spec: { nodeName: i % 2 ? 'node-a' : 'node-b' } })
+    const built = makeBuiltClient(nodeListFixture)
+    ;(built.api as any).listPodForAllNamespaces = async (q: any) => {
+      pages.push(q)
+      return q._continue ? { items: [pod(501)], metadata: {} } : { items: Array.from({ length: 500 }, (_, i) => pod(i)), metadata: { _continue: 'next' } }
+    }
+    buildKubeClientMock.mockReturnValueOnce(built)
+    getPodMetricsMock.mockResolvedValueOnce({ items: [0, 501].map(i => ({ metadata: { namespace: 'web', name: `p${i}` }, containers: [{ usage: { cpu: '400m', memory: '1Gi' } }] })) })
+    const r = await getPodMetrics(baseInput)
+    expect(pages).toEqual([{ limit: 500 }, { limit: 500, _continue: 'next' }])
+    expect(r.value!.pods.map(p => [p.name, p.cpuPct])).toEqual([['p0', 10], ['p501', 10]])
+  })
+  it('ends on a cluster that never stops giving pages', async () => {
+    const built = makeBuiltClient(nodeListFixture)
+    const list = vi.fn(async () => ({ items: [], metadata: { _continue: 'again' } }))
+    ;(built.api as any).listPodForAllNamespaces = list
+    buildKubeClientMock.mockReturnValueOnce(built)
+    getPodMetricsMock.mockResolvedValueOnce({ items: [] })
+    expect((await getPodMetrics(baseInput)).ok).toBe(true)
+    expect(list.mock.calls.length).toBeLessThanOrEqual(40)
+  })
+})

@@ -64,7 +64,7 @@ describe('PATCH /api/v1/connections/[id] base URL guard', () => {
   it('lets a customer tenant save an address the guard accepts', async () => {
     tenant.id = 'acme'
 
-    const res = await patch({ baseUrl: 'https://10.0.0.9:8006' })
+    const res = await patch({ baseUrl: 'https://10.0.0.9:8006', vmwarePassword: 'typed' })
 
     expect(res.status).toBe(200)
     expect(guardMock).toHaveBeenCalledWith('https://10.0.0.9:8006')
@@ -72,7 +72,7 @@ describe('PATCH /api/v1/connections/[id] base URL guard', () => {
   })
 
   it('never consults the guard for the provider tenant, nor when baseUrl is not part of the update', async () => {
-    expect((await patch({ baseUrl: 'https://127.0.0.1:8006' })).status).toBe(200)
+    expect((await patch({ baseUrl: 'https://127.0.0.1:8006', vmwarePassword: 'typed' })).status).toBe(200)
     tenant.id = 'acme'
     expect((await patch({ name: 'renamed' })).status).toBe(200)
     expect(guardMock).not.toHaveBeenCalled()

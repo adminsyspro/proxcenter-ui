@@ -180,6 +180,8 @@
     }
   },
   "common": {
+    "secretRetypeRequired": "L'adresse du serveur ou la vérification de son certificat a changé : saisissez à nouveau le mot de passe ou la clé. Le secret enregistré n'est envoyé qu'au serveur pour lequel il a été enregistré.",
+    "sshSecretRetypeRequired": "L'adresse du serveur a changé : saisissez à nouveau le mot de passe SSH. Celui qui est enregistré n'est envoyé qu'au serveur pour lequel il a été enregistré.",
     "add": "Ajouter",
     "edit": "Modifier",
     "delete": "Supprimer",
@@ -1187,6 +1189,7 @@
     "tagAccessReadOnly": "La modification des tags est désactivée par le réglage User Tag Access du datacenter",
     "tagAccessNoNewTags": "Seuls les tags ci-dessous peuvent être ajoutés (User Tag Access du datacenter)",
     "tagAccessLocked": "Tag enregistré : seuls les utilisateurs qui gèrent cette connexion peuvent le retirer",
+    "tagAccessZone": "Tag de zone de micro-segmentation : seul votre fournisseur peut l'ajouter ou le retirer",
     "manageTags": "Gestion des tags",
     "deleteVm": "Supprimer la VM",
     "deleteVmDisks": "Supprimer également les disques associés",
@@ -6263,6 +6266,7 @@
       "activeKey": "Clé de données active",
       "activeKeySince": "depuis le {date}",
       "noActiveKey": "Aucune pour l'instant : en attente que chaque processus détienne la nouvelle clé",
+      "firstKeyWaits": "La clé {kid} est prête. Les secrets stockés passeront sous cette clé à partir du {date} : mettez à jour tous les nœuds du cluster avant",
       "pendingKey": "Nouvelle clé {kid} en attente que chaque processus la détienne",
       "retiringKey": "Ancienne clé {kid} retirée dès que plus rien ne dépend d'elle",
       "secrets": "Secrets stockés",
@@ -10254,6 +10258,10 @@
     "placementConstrainedHa": "Règles HA"
   },
   "usersPage": {
+    "roleNeedsRight": "Donner un rôle demande le droit de gérer les attributions de rôles.",
+    "providerJoinWarning": "Un compte qui n'appartenait qu'à des tenants clients repart de zéro quand il rejoint le tenant fournisseur : il est déconnecté partout et perd son mot de passe et son second facteur. Vous pouvez définir son nouveau mot de passe ci-dessus.",
+    "credentialsResetPassword": "{user} est maintenant un compte du fournisseur : il a été déconnecté partout, et son ancien mot de passe et son second facteur ont été retirés. Définissez un nouveau mot de passe pour cet utilisateur, qui ne peut pas se connecter d'ici là.",
+    "credentialsResetSso": "{user} est maintenant un compte du fournisseur : il a été déconnecté partout, et son second facteur a été retiré. La prochaine connexion passe par le fournisseur d'identité.",
     "currentRoles": "Rôles actuels",
     "roleOriginManual": "manuel",
     "rolesManagedByProvider": "Ces rôles viennent du mapping de groupes {provider} et sont réévalués à chaque connexion.",
@@ -12492,7 +12500,7 @@
     "noSharedStorage": "Aucun stockage partagé avec content=images détecté sur ce cluster. Un vDC nécessite un stockage HA-capable (CEPH/RBD, NFS…). Configurez-en un dans Datacenter → Storage puis réessayez.",
     "sharedBridgesTitle": "Bridges partagés (uplinks)",
     "sharedBridgesHint": "Bridges du cluster que ce vDC peut utiliser en plus de ses propres VNets. Typiquement pour les uplinks WAN ou management.",
-    "sharedBridgesHintRevised": "Optionnel : accorder des bridges hôte pour les uplinks WAN ou management. Les réseaux propres du tenant sont les VNets qu'il crée dans sa zone SDN ci-dessus.",
+    "sharedBridgesHintRevised": "Optionnel : accorder des bridges hôte pour les uplinks WAN ou management. Partager un bridge donne son VLAN natif ; ajoutez un pool de VLAN ci-dessous pour les VLAN taggés. Les réseaux propres du tenant sont les VNets qu'il crée dans sa zone SDN ci-dessus.",
     "sdnZoneHint": "Les tenants créent leurs propres VNets dans cette zone VXLAN dédiée depuis Mon vDC.",
     "sdnZoneIdLabel": "ID de zone SDN",
     "sdnZoneIdHelper": "Optionnel. Max 8 caractères, minuscules, commence par une lettre. Auto-généré si vide.",
@@ -12693,6 +12701,24 @@
     "storagePolicyAllAttached": "Toutes les politiques de stockage disponibles sont déjà attachées.",
     "sharedBridgesDetected": "Bridges détectés sur ce cluster",
     "sharedBridgesNoDetected": "Aucun bridge détecté sur ce cluster.",
+    "sharedBridgeNotVlanAware": "Pas VLAN-aware sur tous les nœuds : les interfaces du tenant atteignent tous les VLAN que porte ce bridge.",
+    "openNics": {
+      "title": "Interfaces ouvertes à tous les VLAN",
+      "hint": "Ces interfaces de vDC n'indiquent aucun VLAN et atteignent donc tous ceux de leur bridge. En limiter une ne lui laisse que le VLAN natif, avec effet immédiat, même sur une machine démarrée. Décochez celles qui doivent rester en trunk.",
+      "colGuest": "Machine",
+      "colVdc": "vDC",
+      "colTenant": "Tenant",
+      "colNic": "Interface",
+      "colBridge": "Bridge",
+      "selectAll": "Tout sélectionner",
+      "notVlanAware": "Bridge non VLAN-aware",
+      "restart": "Limitée après redémarrage",
+      "none": "Chaque interface de vDC est limitée à ses propres VLAN.",
+      "unread": "Non lus : {names}",
+      "failed": "Non modifiées : {names}",
+      "limited": "{count, plural, one {# interface limitée} other {# interfaces limitées}} au VLAN natif.",
+      "limit": "{count, plural, =0 {Limiter au VLAN natif} one {Limiter # interface au VLAN natif} other {Limiter # interfaces au VLAN natif}}"
+    },
     "sharedBridgeLabelPlaceholder": "Libellé optionnel (ex: WAN /29 - 203.0.113.24/29)",
     "vxlanSectionTitle": "Overlay VXLAN / SDN",
     "vxlanSectionHint": "Une zone VXLAN isolée est provisionnée automatiquement pour ce vDC. Le tenant crée ses réseaux privés (VNets) en self-service ; réseaux VXLAN et VLAN mixables.",
@@ -17976,6 +18002,8 @@
       "NO_TARGET_NODE": "Aucun hôte du vDC cible n'a la place pour cette VM en ce moment.",
       "QUOTA_EXCEEDED": "Le quota du vDC cible serait dépassé :",
       "TARGET_QEMU_TOO_OLD": "Le vDC cible a une version de QEMU plus ancienne que cette VM : déplacez-la à froid (désactivez le mode à chaud).",
+      "UNTAGGED_NIC_LIVE": "Une carte sans tag VLAN ne peut pas arriver à chaud sur le réseau {bridge} : déplacez la VM à froid (désactivez le mode à chaud).",
+      "PENDING_NIC_CHANGES": "La VM a des modifications réseau en attente d'un redémarrage : redémarrez-la d'abord, ou déplacez-la à froid (désactivez le mode à chaud).",
       "TARGET_TUNNEL_TOO_OLD": "Le cluster du vDC cible n'est pas encore en Proxmox VE 9.3 : cette VM pourra y aller une fois la mise à jour faite."
     },
     "settings": {

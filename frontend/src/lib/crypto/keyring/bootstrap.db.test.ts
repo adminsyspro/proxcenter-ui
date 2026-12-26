@@ -14,6 +14,8 @@ const vectors = (await import('./testdata/kek-vectors.json')).default
 const { ensureKeys, promotePending } = await import('./bootstrap')
 const { loadKeyring } = await import('./keyring')
 const { pepper } = await import('./state')
+const { encryptSecret } = await import('../secret')
+const { parseSealed } = await import('./format')
 
 async function holder(processId: string, kids: string[], ageMs = 0) {
   await prismaTest.encryptionKeyHolder.create({
@@ -96,6 +98,47 @@ describe('promotePending', () => {
     expect(await promotePending()).toBe(true)
     const states = Object.fromEntries((await prismaTest.encryptionKey.findMany()).map(r => [r.kid, r.state]))
     expect(states).toEqual({ aaaaaaaa: 'retiring', bbbbbbbb: 'active' })
+  })
+
+  // The nodes of a cluster are updated one after the other, and a version
+  // older than the data keys cannot read what is sealed under one.
+  describe('the first data key of a high availability cluster', () => {
+    const HOUR = 3600_000
+    async function firstKeyAged(ageMs: number) {
+      vi.stubEnv('HA_ENABLED', 'true')
+      const kid = await pendingKid()
+      await prismaTest.encryptionKey.update({ where: { kid }, data: { createdAt: new Date(Date.now() - ageMs) } })
+      await holder('frontend:a:1', [kid])
+      return kid
+    }
+
+    it('waits 24 hours, and secrets keep the format every version reads', async () => {
+      await firstKeyAged(23 * HOUR)
+      expect(await promotePending()).toBe(false)
+      await loadKeyring()
+      expect(parseSealed(encryptSecret('token'))).toEqual({ version: 'legacy' })
+    })
+
+    it('is active after them', async () => {
+      const kid = await firstKeyAged(24 * HOUR + 1000)
+      expect(await promotePending()).toBe(true)
+      await loadKeyring()
+      expect(parseSealed(encryptSecret('token'))).toMatchObject({ version: 'v2', kid })
+    })
+
+    it('still waits then for a live process that does not hold it', async () => {
+      await firstKeyAged(25 * HOUR)
+      await holder('orchestrator:b:1', [])
+      expect(await promotePending()).toBe(false)
+    })
+
+    it('does not delay a later rotation', async () => {
+      vi.stubEnv('HA_ENABLED', 'true')
+      await prismaTest.encryptionKey.create({ data: { kid: 'aaaaaaaa', purpose: 'dek', wrapped: 'w', kekRef: vectors.appsecretKekRef, state: 'active' } })
+      await prismaTest.encryptionKey.create({ data: { kid: 'bbbbbbbb', purpose: 'dek', wrapped: 'w', kekRef: vectors.appsecretKekRef, state: 'pending' } })
+      await holder('frontend:a:1', ['aaaaaaaa', 'bbbbbbbb'])
+      expect(await promotePending()).toBe(true)
+    })
   })
 
   it('does nothing without a live process (nobody could read the key yet)', async () => {

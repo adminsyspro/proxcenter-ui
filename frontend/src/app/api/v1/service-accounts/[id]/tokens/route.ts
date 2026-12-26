@@ -46,7 +46,7 @@ async function handlePost(req: Request, ctx: Ctx) {
   if (providerOnly) return NextResponse.json(providerOnly.body, { status: providerOnly.status })
   const foreign = await foreignConnectionsRefusal(request.connectionIds, account.tenantId)
   if (foreign) return NextResponse.json(foreign.body, { status: foreign.status })
-  const refused = await mintRefusal(caller, account, request.scopes, request.connectionIds)
+  const refused = await mintRefusal(caller, account, request.scopes, request.connectionIds, request.expiresAt)
   if (refused) return refused
 
   try {

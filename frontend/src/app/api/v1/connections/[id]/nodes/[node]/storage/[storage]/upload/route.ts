@@ -189,6 +189,11 @@ async function handleDelete(
   }
 }
 
+/** The file name the browser sent. A quote would end the multipart field early; Proxmox stores it as `_`. */
+function sentFileName(req: Request): string | null {
+  return req.headers.get("x-file-name")?.replaceAll('"', "_") || null
+}
+
 // ── Chunk handler: open connection on first chunk, stream data directly ──
 async function handleChunk(
   req: Request,
@@ -219,7 +224,7 @@ async function handleChunk(
     if (!UPLOADABLE_CONTENT.has(contentType)) {
       return NextResponse.json({ error: `Proxmox does not accept "${contentType}" files through its API. Place the file in the storage folder on the node.` }, { status: 400 })
     }
-    const fileName = await tenantUploadFilename(id, storage, req.headers.get("x-file-name") || "upload")
+    const fileName = await tenantUploadFilename(id, storage, sentFileName(req) || "upload")
     const storageBlock = await guardTenantStorageWrite(id, storage, { filename: fileName, content: contentType })
     if (storageBlock) return storageBlock
     const mimeType = req.headers.get("x-mime-type") || "application/octet-stream"
@@ -430,7 +435,7 @@ async function handleFinalize(
     const denied = await checkPermission(PERMISSIONS.STORAGE_UPLOAD, "storage", buildStorageResourceId(id, storage))
     if (denied) return denied
 
-    const finalizeName = req.headers.get("x-file-name")
+    const finalizeName = sentFileName(req)
     const storageBlock = await guardTenantStorageWrite(id, storage, {
       filename: finalizeName
         ? await tenantUploadFilename(id, storage, finalizeName)

@@ -141,6 +141,16 @@ describe("inventory stream: one shared fan-out per scope (#125)", () => {
     expect(ids(a, "pbs")).toEqual(["pbs1"])
   })
 
+  it("counts in the final totals what each reader received", async () => {
+    rbacCtxMock.mockReturnValueOnce(VIEWER_A).mockReturnValue(ADMIN)
+    rbacScopeMock.mockReturnValueOnce(SCOPE_A)
+    releaseNodes()
+    const viewer = await open().then(readSse)
+    const admin = await open().then(readSse)
+    expect(viewer.at(-1)).toMatchObject({ event: "done", data: { stats: { totalClusters: 1, totalNodes: 1, totalPbsServers: 0 } } })
+    expect(admin.at(-1)).toMatchObject({ event: "done", data: { stats: { totalClusters: 2, totalNodes: 2, totalPbsServers: 1 } } })
+  })
+
   it("a restricted reader filling the cache no longer hides the PBS from the admin", async () => {
     rbacCtxMock.mockReturnValueOnce(VIEWER_A)
     rbacScopeMock.mockReturnValueOnce(SCOPE_A)

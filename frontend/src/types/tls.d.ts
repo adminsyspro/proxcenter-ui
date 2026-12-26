@@ -39,4 +39,7 @@ declare global {
   // The "Trusted reverse proxies" policy, for the kubectl relay of start.mts.
   // Set by instrumentation-node.ts.
   var __proxcenterTrustedProxies: (() => Promise<number>) | undefined
+
+  // Drops the answers the kubectl relay keeps for 30 seconds. Set by start.js.
+  var __proxcenterForgetK8sRelay: (() => void) | undefined
 }

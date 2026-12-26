@@ -9,6 +9,7 @@
 import { audit } from '@/lib/audit'
 import { pepper } from '@/lib/crypto/keyring/state'
 import { prisma } from '@/lib/db/prisma'
+import { userHasAccessToTenant } from '@/lib/tenant'
 import { grantsEmpty } from '../userAccess/plan'
 import { ensureBindings } from './bindingCache'
 import { userGrants } from '../userAccess/service'
@@ -76,6 +77,11 @@ export async function authorizeRelayCall(input: { token: string; clusterId: stri
   if (row.expiresAt.getTime() <= now) return refused('expired')
   // The account may no longer hold an access: disabled, turned into a service account, second factor removed.
   if (!row.user.enabled || row.user.serviceAccount || !row.user.totpEnabled) return refused('account')
+
+  // The rules of a session: the tenant is enabled and the user still one of its members (or a super admin).
+  const tenant = await prisma.tenant.findUnique({ where: { id: row.tenantId }, select: { enabled: true } })
+  if (!tenant?.enabled) return refused('tenant_disabled')
+  if (!(await userHasAccessToTenant(row.userId, row.tenantId))) return refused('not_a_member')
 
   const cluster = await prisma.kubernetesCluster.findUnique({ where: { id: input.clusterId }, select: { tenantId: true, relayEnabled: true } })
   if (!cluster || cluster.tenantId !== row.tenantId) return unauthorized()

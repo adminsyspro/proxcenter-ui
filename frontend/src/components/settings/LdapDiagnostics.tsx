@@ -8,6 +8,8 @@ import { useState, type ReactNode } from 'react'
 
 import { useTranslations } from 'next-intl'
 
+import { secretRetypeText } from '@/lib/crypto/secretRetypeText'
+
 import { Alert, Box, Button, Card, CardContent, Chip, CircularProgress, TextField, Typography } from '@mui/material'
 
 import type {
@@ -126,7 +128,9 @@ export function LdapUserLookupDiagnostic({ config, groupMappings, roleLabel, dis
       const json = await res.json().catch(() => ({}))
       if (!res.ok || !json.success) {
         const code = json.error || ''
-        if (code === 'orchestrator_outdated' || code === 'username_required') setError(t(`ldap.diag.error.${code}`))
+        const retype = secretRetypeText(json, t)
+        if (retype) setError(retype)
+        else if (code === 'orchestrator_outdated' || code === 'username_required') setError(t(`ldap.diag.error.${code}`))
         else setError(t('ldap.diag.error.generic', { error: json.detail || code || `HTTP ${res.status}` }))
         return
       }

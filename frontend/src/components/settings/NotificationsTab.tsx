@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import type { ChangeEvent, ReactNode } from 'react'
 import { useTranslations, useLocale } from 'next-intl'
 
+import { secretRetypeText } from '@/lib/crypto/secretRetypeText'
+
 import {
   Alert,
   Box,
@@ -154,7 +156,7 @@ export default function NotificationsTab() {
       })
       setMessage({ type: 'success', text: t('notifications.savedSuccess') })
     } catch (err) {
-      setMessage({ type: 'error', text: t('notifications.saveError') + ' ' + errorText(err) })
+      setMessage({ type: 'error', text: secretRetypeText((err as { body?: unknown })?.body, t) ?? `${t('notifications.saveError')} ${errorText(err)}` })
     } finally {
       setSaving(false)
     }

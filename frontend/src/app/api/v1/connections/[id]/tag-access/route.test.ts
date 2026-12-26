@@ -11,6 +11,8 @@ vi.mock('@/lib/rbac', () => ({
   PERMISSIONS: { VM_VIEW: 'vm.view' },
 }))
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: vi.fn(async () => ({ id: 'conn-1' })) }))
+const zonePrefixMock = vi.fn<(...args: any[]) => Promise<string | null>>()
+vi.mock('@/lib/microseg/zoneTags', () => ({ reservedZonePrefix: zonePrefixMock }))
 vi.mock('@/lib/proxmox/tagAccessServer', () => ({ loadTagPolicy: loadTagPolicyMock }))
 
 const { GET } = await import('./route')
@@ -24,6 +26,7 @@ const withPolicy = (privileged: boolean, visibleGuestCount: number) => loadTagPo
 beforeEach(() => {
   checkPermissionMock.mockReset().mockResolvedValue(null)
   loadTagPolicyMock.mockReset()
+  zonePrefixMock.mockReset().mockResolvedValue(null)
 })
 
 describe('GET /api/v1/connections/[id]/tag-access', () => {
@@ -39,6 +42,7 @@ describe('GET /api/v1/connections/[id]/tag-access', () => {
       allowedTags: ['ok', 'web'],
       lockedTags: ['reg'],
       caseSensitive: true,
+      zonePrefix: null,
     })
     expect(loadTagPolicyMock).toHaveBeenCalledWith('conn-1', { id: 'conn-1' }, { guestTags: 'always' })
   })
@@ -50,6 +54,15 @@ describe('GET /api/v1/connections/[id]/tag-access', () => {
     expect(data.privileged).toBe(true)
     expect(data.allowedTags).toEqual(['ok', 'reg', 'reg-elsewhere', 'web'])
     expect(data.lockedTags).toEqual([])
+  })
+
+  it('names the prefix a tenant may not use, and offers none of its tags', async () => {
+    zonePrefixMock.mockResolvedValue('w')
+    withPolicy(true, 3)
+
+    const { data } = await readJson<any>(await callRoute(GET as any, { params }))
+    expect(data.zonePrefix).toBe('w')
+    expect(data.allowedTags).toEqual(['ok', 'reg', 'reg-elsewhere'])
   })
 
   it('names no tag to a user who sees no guest on the connection', async () => {

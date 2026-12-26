@@ -106,7 +106,7 @@ function routePve(map: Record<string, unknown>) {
   h.pveFetch.mockImplementation(async (conn: any, path: string) => {
     const key = `${conn.id} ${path}`
     for (const [k, v] of Object.entries(map)) {
-      if (key === k || key.startsWith(k)) {
+      if (key === k || (!(key in map) && key.startsWith(k))) {
         if (v instanceof Error) throw v
         return typeof v === 'function' ? (v as any)() : v
       }
@@ -306,6 +306,48 @@ describe('planMove', () => {
   })
 
   // Proxmox VE 9.3 migration tunnel (lab 26/11: PVE-DR 9.3.1 to PVE-PROD 9.2).
+  describe('a NIC without a VLAN landing on a shared bridge', () => {
+    const toShared = (online: boolean) => planMove(TENANT, 'conn-a', 'pve1', 105, { targetVdcId: 'vdc-dst', storageMap: { 'ceph-gold': 'nvme-gold' }, bridgeMap: { tnet01: 'vmbr1' }, online })
+    const bridge = (vlanAware: number) => ({ 'conn-b /nodes/pve1-dr/network': [{ iface: 'vmbr1', type: 'bridge', bridge_vlan_aware: vlanAware }] })
+
+    it('cannot arrive live: the VM would run on every VLAN until the copy ends', async () => {
+      defaultPve(bridge(1))
+      expect((await toShared(true)).blockers).toEqual([{ code: 'UNTAGGED_NIC_LIVE', context: { bridge: 'vmbr1' } }])
+      expect((await toShared(false)).blockers).toEqual([])
+    })
+
+    it('cannot arrive live either when the bridge cannot be read', async () => {
+      defaultPve({ 'conn-b /nodes/pve1-dr/network': new Error('timeout') })
+      expect((await toShared(true)).blockers).toEqual([{ code: 'UNTAGGED_NIC_LIVE', context: { bridge: 'vmbr1' } }])
+    })
+
+    it('cannot arrive live on a bridge the target node does not report', async () => {
+      defaultPve({ 'conn-b /nodes/pve1-dr/network': [], 'conn-b /cluster/sdn/vnets': [] })
+      expect((await toShared(true)).blockers).toEqual([{ code: 'UNTAGGED_NIC_LIVE', context: { bridge: 'vmbr1' } }])
+    })
+
+    it('cannot be hidden by a change that waits for a restart: a live copy takes the running NIC', async () => {
+      const pending = (rows: unknown) => defaultPve({
+        ...bridge(1), 'conn-a /nodes/pve1/qemu/105/pending': rows,
+        'conn-a /nodes/pve1/qemu/105/config': { ...CONFIG, net0: 'virtio=BC:24:11:00:00:02,bridge=tnet01,tag=1' },
+      })
+      pending([{ key: 'net0', value: CONFIG.net0, pending: 'virtio=BC:24:11:00:00:02,bridge=tnet01,tag=1' }])
+      expect((await toShared(true)).blockers).toEqual([{ code: 'PENDING_NIC_CHANGES' }])
+      expect((await toShared(false)).blockers).toEqual([])
+      pending([{ key: 'memory', value: 2048, pending: 4096 }])
+      expect((await toShared(true)).blockers).toEqual([])
+      pending(new Error('timeout'))
+      expect((await toShared(true)).blockers).toEqual([{ code: 'PENDING_NIC_CHANGES' }])
+    })
+
+    it('arrives live on a bridge that filters no VLAN, or limited already', async () => {
+      defaultPve(bridge(0))
+      expect((await toShared(true)).blockers).toEqual([])
+      defaultPve({ ...bridge(1), 'conn-a /nodes/pve1/qemu/105/config': { ...CONFIG, net0: 'virtio=BC:24:11:00:00:01,bridge=vmbr9,tag=1' } })
+      expect((await planMove(TENANT, 'conn-a', 'pve1', 105, { targetVdcId: 'vdc-dst', storageMap: { 'ceph-gold': 'nvme-gold' }, bridgeMap: { vmbr9: 'vmbr1' }, online: true })).blockers).toEqual([])
+    })
+  })
+
   it('refuses a move from Proxmox VE 9.3 onto a cluster still on an older version', async () => {
     const { clearTunnelVersionCache } = await import('@/lib/migration/tunnelVersion')
     clearTunnelVersionCache()
@@ -462,6 +504,40 @@ describe('startMove', () => {
     expect(err.message).not.toMatch(/[:(]/)
     expect(h.pveFetch.mock.calls.some((c) => String(c[1]).endsWith('/remote_migrate'))).toBe(false)
     expect(h.vdcMoveUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'failed' }) }))
+  })
+
+  it('counts a disk and a NIC whose removal is pending, and a detached disk', async () => {
+    defaultPve({
+      'conn-a /nodes/pve1/qemu/105/config?current=1': {
+        ...CONFIG, scsi1: 'ceph-gold:vm-105-disk-1,size=7G', net1: 'virtio=BC:24:11:00:00:02,bridge=vmbr7',
+      },
+      'conn-a /nodes/pve1/qemu/105/config': { ...CONFIG, unused0: 'ceph-gold:vm-105-disk-2' },
+      'conn-a /nodes/pve1/storage/ceph-gold/content/': { size: 3 * 1024 ** 3 },
+    })
+    const refused = await planMove(TENANT, 'conn-a', 'pve1', 105, REQUEST)
+    expect(refused.blockers).toContainEqual({ code: 'NETWORK_NOT_MAPPED', context: { bridge: 'vmbr7' } })
+
+    const { plan } = await planMove(TENANT, 'conn-a', 'pve1', 105, { ...REQUEST, bridgeMap: { ...REQUEST.bridgeMap, vmbr7: 'vmbr1' } })
+    expect(h.checkVdcQuota.mock.calls[0][3]).toMatchObject({ addStorageMb: 30 * 1024, addStorageMbByStorage: { 'nvme-gold': 30 * 1024 } })
+    expect((await startMove(plan!, TENANT)).upid).toMatch(/^UPID:/)
+  })
+
+  it('still moves a guest whose shutdown applied a pending removal', async () => {
+    vi.useFakeTimers()
+    let stopped = false
+    defaultPve({
+      'conn-a /nodes/pve1/qemu/105/status/shutdown': () => { stopped = true; return 'UPID:pve1:stop' },
+      'conn-a /nodes/pve1/tasks/UPID%3Apve1%3Astop/status': () => ({ status: 'stopped' }),
+      'conn-a /nodes/pve1/qemu/105/status/current': () => ({ status: stopped ? 'stopped' : 'running' }),
+      'conn-a /nodes/pve1/qemu/105/config?current=1': () => (stopped ? CONFIG : { ...CONFIG, cores: 4, net1: 'virtio=BC:24:11:00:00:02,bridge=tnet01' }),
+    })
+    h.vdcMoveUpdateMany.mockResolvedValue({ count: 1 })
+    const { plan } = await planMove(TENANT, 'conn-a', 'pve1', 105, { ...REQUEST, online: false })
+    await startMove(plan!, TENANT, 'tenant', vi.fn())
+    await vi.advanceTimersByTimeAsync(5_000)
+    vi.useRealTimers()
+
+    await vi.waitFor(() => expect(h.pveFetch.mock.calls.some((c) => String(c[1]).endsWith('/remote_migrate'))).toBe(true))
   })
 
   it('reads the guest again after the shutdown and refuses a disk added meanwhile', async () => {

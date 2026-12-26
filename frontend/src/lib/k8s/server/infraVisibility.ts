@@ -19,7 +19,8 @@
  */
 
 import { getTenantInfrastructureScope, pveConnectionFilter } from '@/lib/tenant/infraScope'
-import { getRBACContext, getRbacInfraScope, isConnectionVisible } from '@/lib/rbac'
+import { getRBACContext, getRbacInfraScope, isConnectionVisible, PERMISSIONS } from '@/lib/rbac'
+import { INFRA_VIEW_PERMISSIONS } from '@/lib/rbac/infraPermissions'
 
 export interface InfraVisibility {
   enabled: boolean
@@ -59,10 +60,11 @@ export async function resolveInfraVisibility(
   // Tenant filter: null = provider (all connections), Set = restricted.
   const tenantFilter = pveConnectionFilter(infra)
 
-  // RBAC scope: null = unrestricted (super-admin or no session).
+  // RBAC scope: null = unrestricted (super-admin or no session). Seeing a
+  // cluster includes the VMs that are its nodes, so k8s.view counts here.
   const rbacPrincipal = rbacCtx?.principal ?? rbacCtx?.userId
   const rbac = rbacCtx && !rbacCtx.isAdmin && rbacPrincipal
-    ? await getRbacInfraScope(rbacPrincipal, rbacCtx.tenantId)
+    ? await getRbacInfraScope(rbacPrincipal, rbacCtx.tenantId, [...INFRA_VIEW_PERMISSIONS, PERMISSIONS.K8S_VIEW])
     : null
 
   // Both unrestricted: full access.

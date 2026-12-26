@@ -20,6 +20,7 @@ vi.mock('@/lib/orchestrator/client', () => ({ orchestratorFetch: h.orchestratorF
 vi.mock('@/lib/changes/visibility', () => ({
   buildChangeVisibilityCtx: async () => ({}),
   isChangeVisibleToTenant: (c: unknown, ctx: unknown) => h.visible(c, ctx),
+  redactChangeForTenant: (c: Record<string, unknown>) => ({ ...c, user: `redacted ${c.user}` }),
 }))
 
 import { listChangesTool, listTasksTool, recordInSnapshot } from './activity'
@@ -133,7 +134,7 @@ describe('list_changes', () => {
 
     expect(h.orchestratorFetch.mock.calls[0][0]).toMatch(/^\/changes\?connectionId=c1&from=/)
     expect(res.changes).toHaveLength(1)
-    expect(res.changes[0]).toMatchObject({ resource: 'db-01', vmid: '101', user: 'admin@pve', fields: ['memory: 4096 -> 8192'] })
+    expect(res.changes[0]).toMatchObject({ resource: 'db-01', vmid: '101', user: 'redacted admin@pve', fields: ['memory: 4096 -> 8192'] })
   })
 
   it('applies the journal tenant rule on top of the snapshot', async () => {

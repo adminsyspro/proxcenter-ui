@@ -4,8 +4,9 @@ import { NextResponse } from 'next/server'
 import { getSetting, setSetting } from '@/lib/db/settings'
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { getCurrentTenantId } from "@/lib/tenant"
-import { AI_SECRET_FIELDS, maskAiSecrets, mergeAiSecretUpdate } from '@/lib/ai/settingsSecrets'
-import { AI_SETTINGS_KEY, getOwnAiSettings } from '@/lib/ai/storedSecrets'
+import { AI_SECRET_FIELDS, AI_SECRET_MASK, maskAiSecrets, mergeAiSecretUpdate } from '@/lib/ai/settingsSecrets'
+import { AI_SETTINGS_KEY, getOwnAiSettings, sameOpenAiServer } from '@/lib/ai/storedSecrets'
+import { secretRetypeBody } from '@/lib/crypto/savedSecret'
 import { withAudit } from '@/lib/audit/withAudit'
 import { DEFAULT_OLLAMA_MODEL } from '@/lib/ai/qualifiedModels'
 import { DEFAULT_ANTHROPIC_MODEL, DEFAULT_OPENAI_MODEL } from '@/lib/ai/providerModels'
@@ -84,6 +85,11 @@ async function handlePut(request: Request) {
     }
     const tenantId = await getCurrentTenantId()
     const own = await getOwnAiSettings(tenantId)
+    // A key left as the mask is kept for the server it was saved for.
+    const keepsKey = body.openaiKey === undefined || body.openaiKey === AI_SECRET_MASK
+    if (keepsKey && own?.openaiKey && !sameOpenAiServer(own, body)) {
+      return NextResponse.json(secretRetypeBody(), { status: 400 })
+    }
     await setSetting(AI_SETTINGS_KEY, tenantId, mergeAiSecretUpdate(body, own))
 
     return NextResponse.json({ success: true })

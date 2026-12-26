@@ -33,7 +33,10 @@ async function relay(where: Record<string, unknown>, reason: string): Promise<vo
 }
 
 /** A role assignment or a direct permission of the user was written, changed or deleted. */
-export const userRightsChanged = (userId: string) => run({ userId }, s => s.syncUser(userId, 'rights changed'))
+export function userRightsChanged(userId: string): Promise<Summary> {
+  globalThis.__proxcenterForgetK8sRelay?.()
+  return run({ userId }, s => s.syncUser(userId, 'rights changed'))
+}
 /** A project of the cluster changed: namespaces created, put in or taken out, project deleted. */
 export const clusterProjectsChanged = (clusterId: string) => run({ clusterId }, s => s.syncCluster(clusterId, 'project changed'))
 /** A role changed or was deleted: whoever holds it may have lost a right. */
@@ -45,6 +48,8 @@ export async function userLocked(userId: string, reason: string): Promise<Summar
   await relay({ userId }, reason)
   return run({ userId }, s => s.revokeUser(userId, reason))
 }
+/** The tenant was suspended or deleted: nobody keeps an access in its name. */
+export const tenantClosed = (tenantId: string, reason: string) => run({ tenantId }, s => s.syncTenant(tenantId, reason))
 /** Every session of the installation was revoked. */
 export async function everyoneOut(): Promise<Summary> {
   await relay({}, 'every session revoked')

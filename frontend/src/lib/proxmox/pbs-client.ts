@@ -2,6 +2,7 @@
 import { type Agent, request } from "undici"
 
 import { readTimeoutEnv } from "../http/timeoutEnv"
+import { assertPlainApiPath } from "./apiPath"
 import { undiciAgentFor, type TlsTransport, type TlsTrust } from "./tlsTrust"
 
 // Connect timeout: 5s max for the TCP and TLS handshake, as for PVE. Our
@@ -55,6 +56,7 @@ export async function pbsFetch<T>(
 ): Promise<T> {
   if (!opts?.baseUrl) throw new Error("pbsFetch: missing baseUrl")
   if (!opts?.apiToken) throw new Error("pbsFetch: missing apiToken")
+  assertPlainApiPath(path)
 
   const url = `${opts.baseUrl.replace(/\/$/, "")}/api2/json${path}`
 

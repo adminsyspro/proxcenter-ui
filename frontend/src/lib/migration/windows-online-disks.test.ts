@@ -30,7 +30,8 @@ describe("windowsOnlineDisksPs1 (lab 22/10, Windows Server 2025 data disk offlin
 
 describe("windowsOnlineDisksCommand", () => {
   it("keeps the script out of directories any guest user can write: it runs as SYSTEM (Sonar S5443)", () => {
-    const cmd = windowsOnlineDisksCommand({ disk: "'/t/vm-sda'", disks: 2, localPath: "'/t/x.ps1'", logPath: "'/t/x.log'" })
+    const cmd = windowsOnlineDisksCommand({ disk: "'/t/vm-sda'", disks: 2, localPath: "'/t/x.ps1'", logPath: "'/t/x.log'", format: "raw" })
+    expect(cmd).toContain("virt-customize --no-network --format raw -a '/t/vm-sda'")
     expect(cmd).not.toMatch(/Temp/i)
     expect(cmd).toContain(":'/Program Files/Guestfs/Firstboot/")
   })
@@ -47,10 +48,6 @@ describe("windowsOnlineDisksCommand", () => {
       + String.raw` --firstboot-command 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\Guestfs\Firstboot\proxcenter-online-disks.ps1"'`
       + " < /dev/null > \"$D/online-disks.log\" 2>&1",
     )
-  })
-
-  it("lets libguestfs pick the format when none is given", () => {
-    expect(windowsOnlineDisksCommand({ disk: "'/t/vm-sda'", disks: 2, localPath: "'/t/x.ps1'", logPath: "'/t/x.log'" })).toContain("--no-network -a '/t/vm-sda' --mkdir")
   })
 })
 

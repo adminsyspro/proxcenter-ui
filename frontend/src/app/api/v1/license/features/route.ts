@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { orchestratorHeaders } from "@/lib/orchestrator/headers"
+import { orchestratorServiceHeaders } from "@/lib/orchestrator/headers"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 import { withoutQuantitiesForCaller } from "@/lib/k8s/license/audience"
 
@@ -46,7 +46,7 @@ const DEFAULT_COMMUNITY_FEATURES = {
 export async function GET() {
   try {
     const res = await fetch(`${ORCHESTRATOR_URL}/api/v1/license/features`, {
-      headers: await orchestratorHeaders(),
+      headers: orchestratorServiceHeaders(),
       cache: "no-store",
     })
 

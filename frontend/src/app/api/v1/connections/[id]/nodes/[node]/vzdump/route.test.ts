@@ -174,6 +174,32 @@ describe('POST vzdump: guest ownership (tenant may only back up its own guests)'
   })
 })
 
+// Proxmox takes the request and fails the task at once: a failure to report,
+// to the provider too, for a request that could never work.
+describe('POST vzdump: a storage that takes no backup', () => {
+  const answers = (backup: unknown) =>
+    pveFetchMock.mockImplementation(async (_conn: unknown, path: string) => {
+      if (String(path).includes('/cluster/resources')) return clusterResources
+      return String(path).endsWith('/nodes/pve1/storage?content=backup') ? backup : 'UPID:pve1:vzdump:1'
+    })
+  const backup = async () => callRoute((await import('./route')).POST as Parameters<typeof callRoute>[0], { method: 'POST', params, body: { vmid: 100, storage: 'ceph' } })
+  const posted = () => pveFetchMock.mock.calls.some(([, path]) => String(path).endsWith('/vzdump'))
+
+  it('is refused before Proxmox starts a task', async () => {
+    answers([{ storage: 'pbs', content: 'backup' }])
+    const res = await backup()
+    expect(res.status).toBe(400)
+    expect(((await res.json()) as { error: string }).error).toBe('Storage "ceph" does not take backups on this node.')
+    expect(posted()).toBe(false)
+  })
+
+  it('a storage of the list is used', async () => {
+    answers([{ storage: 'pbs' }, { storage: 'ceph' }])
+    expect((await backup()).status).toBe(200)
+    expect(posted()).toBe(true)
+  })
+})
+
 describe('POST vzdump: vDC backup quota (maxBackups)', () => {
   const resources = [100, 101, 102].map(vmid => ({ vmid, type: 'qemu', node: 'pve1', pool: 'p1' }))
   const post = async () => (await import('./route')).POST as Parameters<typeof callRoute>[0]

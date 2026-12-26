@@ -10,6 +10,7 @@ import { checkTenantGuestsScope } from "@/lib/vdc/guestScope"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
 import { vdcBackupQuotaRefusal } from "@/lib/vdc/backupUsage"
+import { zoneTagsBusy, zoneTagsHeld } from "@/lib/microseg/zoneTags"
 
 export const runtime = "nodejs"
 
@@ -80,6 +81,15 @@ async function handler(
         if (quotaDenied) return quotaDenied
       }
     }
+
+    // Proxmox would take the request, then fail its task.
+    const destinations = await pveFetch<{ storage: string }[]>(conn, `/nodes/${encodeURIComponent(node)}/storage?content=backup`)
+    if (Array.isArray(destinations) && !destinations.some(s => s.storage === storage)) {
+      return NextResponse.json({ error: `Storage "${storage}" does not take backups on this node.` }, { status: 400 })
+    }
+
+    // Its tags are not its own yet, and the backup would lock it.
+    if (vmids.some(guest => zoneTagsHeld(id, guest))) return zoneTagsBusy()
 
     // Construire les paramètres pour vzdump
     const vzdumpParams: Record<string, any> = {

@@ -127,6 +127,17 @@ describe("PUT /api/v1/auth/oidc/connections/[tenantId]", () => {
     expect(row).toMatchObject({ providerName: "Renamed", clientSecretEnc: "enc(s3cret)" })
   })
 
+  it("asks for the secret again when an address moves to another server", async () => {
+    await put(T, body())
+    for (const moved of [{ issuer_url: "https://93.184.216.35/realms/acme" }, { token_url: "https://93.184.216.35/token" }]) {
+      const res = await put(T, body({ client_secret: "", ...moved }))
+      expect(res.status).toBe(400)
+      expect((await res.json()).code).toBe("secret_retype_required")
+      expect((await put(T, body({ client_secret: "typed", ...moved }))).status).toBe(200)
+      await put(T, body())
+    }
+  })
+
   it("never edits the provider IdP through this route", async () => {
     expect((await put("default", body())).status).toBe(400)
     expect(await prismaTest.oidcConfig.findUnique({ where: { id: "default" } })).toBeNull()

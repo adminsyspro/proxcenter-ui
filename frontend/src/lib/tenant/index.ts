@@ -85,7 +85,9 @@ export class TenantAccessError extends Error {
 
 /**
  * Get current tenant ID from the resolved principal (session cookie or API
- * token). No principal (outside a request, public route) means 'default'.
+ * token). No principal on a request without a session (public route, sign-in)
+ * means 'default'. A request whose session has ended is refused like one whose
+ * tenant is gone: it was not the provider's.
  * A session whose tenant is missing, disabled, or not one of the user's
  * fails closed: answering 'default' would hand it the provider fleet view
  * while its grants are still checked against the original tenant
@@ -107,7 +109,10 @@ export async function getCurrentTenantId(): Promise<string> {
     return result.principal.tenantId
   }
 
-  if (!result.principal) return DEFAULT_TENANT_ID
+  if (!result.principal) {
+    if (result.sessionEnded) throw new TenantAccessError()
+    return DEFAULT_TENANT_ID
+  }
   const tenantId = result.principal.tenantId || DEFAULT_TENANT_ID
 
   const tenant = await prisma.tenant.findUnique({
@@ -206,8 +211,12 @@ export async function userHasAccessToTenant(userId: string, tenantId: string): P
 /**
  * Create a tenant-scoped Prisma client using $extends.
  * Automatically filters all queries by tenantId and sets tenantId on creates.
+ *
+ * Typed as the plain client, whose models and queries it keeps: comparing the
+ * extended type with it goes past what TypeScript follows, and then passes or
+ * fails with the order the files are read in.
  */
-export function getTenantPrisma(tenantId: string) {
+export function getTenantPrisma(tenantId: string): typeof prisma {
   return prisma.$extends({
     query: {
       $allModels: {
@@ -315,7 +324,7 @@ export function getTenantPrisma(tenantId: string) {
         },
       },
     },
-  })
+  }) as unknown as typeof prisma
 }
 
 /**
@@ -543,7 +552,10 @@ export async function updateTenant(
       updatedAt: new Date(),
     },
   })
-  if (existing.enabled && !row.enabled) await revokeTenantSessions(id)
+  if (existing.enabled && !row.enabled) {
+    globalThis.__proxcenterForgetK8sRelay?.()
+    await revokeTenantSessions(id)
+  }
   return rowToTenant(row)
 }
 
@@ -585,6 +597,7 @@ export async function deleteTenant(id: string): Promise<boolean> {
     const result = await tx.tenant.deleteMany({ where: { id, NOT: { id: "default" } } })
     return result.count > 0
   })
+  globalThis.__proxcenterForgetK8sRelay?.()
 
   return deleted
 }
@@ -595,11 +608,12 @@ export async function deleteTenant(id: string): Promise<boolean> {
  * If isDefault is false and the user has no existing default tenant yet, this
  * membership becomes the user's default automatically (so login lands here
  * instead of falling back to the provider tenant).
+ * `within` writes in the transaction of the caller.
  */
-export async function addUserToTenant(userId: string, tenantId: string, isDefault = false): Promise<void> {
+export async function addUserToTenant(userId: string, tenantId: string, isDefault = false, within?: Prisma.TransactionClient): Promise<void> {
   const now = new Date()
 
-  await prisma.$transaction(async tx => {
+  const write = async (tx: Prisma.TransactionClient) => {
     let markDefault = isDefault
     if (!markDefault) {
       const existingDefault = await tx.userTenant.findFirst({
@@ -650,7 +664,9 @@ export async function addUserToTenant(userId: string, tenantId: string, isDefaul
         data: { isDefault: true },
       })
     }
-  })
+  }
+
+  await (within ? write(within) : prisma.$transaction(write))
 }
 
 export class TenantMembershipError extends Error {
@@ -664,13 +680,30 @@ export class TenantMembershipError extends Error {
 }
 
 /**
+ * Sign out a user who leaves a tenant: a session runs in the default
+ * membership, and an account of the tenant's own IdP was signed in by it,
+ * whichever tenant it then worked in.
+ */
+export async function endSessionsOnLeaving(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  left: { tenantId: string; isDefault: boolean },
+): Promise<void> {
+  const signedInByTenant = left.tenantId !== DEFAULT_TENANT_ID &&
+    (await tx.user.count({ where: { id: userId, oidcConnectionId: left.tenantId } })) > 0
+  if (!left.isDefault && !signedInByTenant) return
+  await tx.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } })
+}
+
+/**
  * Remove a user from a tenant.
  * Refuses to strip the user's last membership (would orphan them).
  * Refuses to strip a super-admin from any tenant: super_admins have
  * cross-tenant access by design and createTenant always attaches them.
  * Cleans up role and direct-permission assignments scoped to the removed tenant.
  * If the removed membership was the user's default, transfers the default flag
- * to another of their memberships (oldest join first).
+ * to another of their memberships (oldest join first). Ends the sessions that
+ * ran in the tenant (endSessionsOnLeaving).
  */
 export async function removeUserFromTenant(userId: string, tenantId: string): Promise<void> {
   const existing = await prisma.userTenant.findUnique({
@@ -725,7 +758,9 @@ export async function removeUserFromTenant(userId: string, tenantId: string): Pr
     // Drop role and direct-permission grants scoped to the removed tenant.
     await tx.rbacUserRole.deleteMany({ where: { userId, tenantId } })
     await tx.rbacUserPermission.deleteMany({ where: { userId, tenantId } })
+    await endSessionsOnLeaving(tx, userId, { tenantId, isDefault: existing.isDefault })
   })
+  globalThis.__proxcenterForgetK8sRelay?.()
 }
 
 /**

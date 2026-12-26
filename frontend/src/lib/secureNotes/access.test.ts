@@ -22,6 +22,11 @@ describe("secureNotesAllowed", () => {
     expect(permMock).toHaveBeenCalledWith("vm.notes.secure", "vm", "conn:node:qemu:100")
   })
 
+  it("asks for the right on another kind of resource when named", async () => {
+    expect(await secureNotesAllowed("pbs-1", "pbs")).toBe(true)
+    expect(permMock).toHaveBeenCalledWith("vm.notes.secure", "pbs", "pbs-1")
+  })
+
   it("stops a session without vm.notes.secure on the guest", async () => {
     permMock.mockResolvedValue(new Response(null, { status: 403 }))
     expect(await secureNotesAllowed("conn:node:qemu:100")).toBe(false)

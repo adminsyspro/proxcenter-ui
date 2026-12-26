@@ -3,9 +3,11 @@ import { NextRequest, NextResponse } from "next/server"
 import { getCurrentTenantId } from "@/lib/tenant"
 import { demoResponse } from "@/lib/demo/demo-api"
 import { getRBACContext, filterVmsByPermission, PERMISSIONS, checkPermission, getRbacInfraScope, applyRbacInfraFilter, filterVisibleConnections, filterCandidateConnections, pruneEmptyConnections } from "@/lib/rbac"
+import { INFRA_VIEW_PERMISSIONS } from "@/lib/rbac/infraPermissions"
 import { applyVdcFilter } from "@/lib/vdc/scope"
 import { getVdcContext } from "@/lib/vdc/context"
 import { getTenantInfrastructureScope, maskingScope } from "@/lib/tenant/infraScope"
+import { scopePbsDataForTenant } from "@/lib/inventory/scopePbs"
 import { getInventorySWR, type ClusterData } from "@/lib/inventory/fetchRawInventory"
 import { withPublicApiGuard, type GuardedRouteContext } from "@/lib/api-tokens/routeGuard"
 
@@ -54,7 +56,7 @@ async function handler(request: NextRequest, ctx: GuardedRouteContext) {
     //    connection perimeter of the aggregated route (spec section 6).
     const rbacPrincipal = rbacCtx?.principal ?? (rbacCtx?.userId as string | undefined)
     const rbacScope = rbacCtx && !rbacCtx.isAdmin && rbacPrincipal
-      ? await getRbacInfraScope(rbacPrincipal, rbacCtx.tenantId)
+      ? await getRbacInfraScope(rbacPrincipal, rbacCtx.tenantId, INFRA_VIEW_PERMISSIONS)
       : null
 
     // 3) Deep-clone clusters pour le filtrage RBAC (ne pas muter le cache).
@@ -108,7 +110,11 @@ async function handler(request: NextRequest, ctx: GuardedRouteContext) {
     clusters = pruneEmptyConnections(clusters, rbacScope)
 
     // 5) Prune PBS servers and external hypervisors by RBAC infra scope (.id = connection id)
-    const visiblePbs = filterVisibleConnections(raw.pbsServers, rbacScope)
+    //    The cache may hold a provider PBS whole (the stream writes it): a vDC
+    //    tenant gets the namespaces bound to its vDC, as on the stream.
+    const scopedPbs = await Promise.all(
+      filterVisibleConnections(raw.pbsServers, rbacScope).map(pbs => scopePbsDataForTenant(pbs, mask)))
+    const visiblePbs = scopedPbs.filter(pbs => pbs !== null)
     const visibleExternalHypervisors = filterVisibleConnections(raw.externalHypervisors, rbacScope)
 
     // 6) Recalculer les stats après filtrage RBAC

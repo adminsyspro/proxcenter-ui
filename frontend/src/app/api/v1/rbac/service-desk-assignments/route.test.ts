@@ -25,6 +25,11 @@ vi.mock('next-auth', () => ({ getServerSession: m.session }))
 vi.mock('@/lib/auth/config', () => ({ authOptions: {} }))
 vi.mock('@/lib/demo/demo-api', () => ({ demoResponse: () => null }))
 vi.mock('@/lib/audit', () => ({ audit: m.audit }))
+// Proven with real rows in ../../users/accountPlacement.db.test.ts.
+vi.mock('@/lib/auth/accountHandover', () => ({ handOverToProvider: async (_id: string, join: (tx: any) => unknown) => {
+  await join({ rbacServiceDeskAssignment: { create: m.sdCreate } })
+  return { refusal: null, credentialsReset: false, passwordRequired: false }
+} }))
 vi.mock('@/lib/tenant/providerGuard', () => ({ requireProviderAdmin: m.providerAdmin }))
 vi.mock('@/lib/rbac', () => ({
   isUserSuperAdmin: m.isSuperAdmin,

@@ -622,7 +622,9 @@ function collectVlanIdsForKey(netStr: string, re: RegExp): number[] | null {
  * Closes the pre-existing hole where only the bridge NAME was checked: a
  * tenant could append tag=137 (or trunks=) on a shared bridge and land on a
  * neighbour's VLAN. Rules: SDN vnets never take a tag (the vnet carries its
- * own); shared bridges only take tags/trunks inside the vDC's VLAN pools.
+ * own); shared bridges only take tags/trunks inside the vDC's VLAN pools, plus
+ * their native VLAN. A NIC without a tag passes here and is then limited to
+ * that native VLAN by lib/vdc/nativeVlan: every caller must do both.
  */
 export function validateNetAgainstScope(
   netStr: string,
@@ -667,7 +669,9 @@ export function validateNetAgainstScope(
   if (entry.kind === 'vnet') {
     return { ok: false, error: `VLAN tags are not allowed on SDN network "${bridge}" (the network carries its own tag)` }
   }
-  for (const tag of tags) {
+  // tag=1 is the native VLAN of the bridge: what sharing it gives, and what
+  // ProxCenter writes on a NIC sent without a tag (lib/vdc/nativeVlan).
+  for (const tag of [...tagIds.filter(id => id !== 1), ...trunkIds]) {
     const inRange = Number.isInteger(tag) && entry.vlanRanges.some(r => tag >= r.start && tag <= r.end)
     if (!inRange) {
       return { ok: false, error: `VLAN tag ${tag} on bridge "${bridge}" is outside your vDC's VLAN pools` }

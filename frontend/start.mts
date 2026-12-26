@@ -81,7 +81,6 @@ async function main() {
   })
 
   const nextRequestHandler = initResult.requestHandler
-  const nextUpgradeHandler = initResult.upgradeHandler
 
   // ── TLS ────────────────────────────────────────────────────────────
   // Policy applied on every plain-HTTP request. Replaced at runtime by
@@ -199,6 +198,8 @@ async function main() {
     // Set by instrumentation-node.ts, which reads the security policy.
     trustedProxies: () => globalThis.__proxcenterTrustedProxies?.(),
   })
+  // Called by the app when a tenant is disabled or a user leaves one.
+  globalThis.__proxcenterForgetK8sRelay = k8sRelay.forget
   const RELAY_HTTPS_ONLY = 'the ProxCenter kubectl relay is served over HTTPS only'
 
   const makeRequestListener = (secure: boolean) => async (req: http.IncomingMessage, res: http.ServerResponse) => {
@@ -281,6 +282,7 @@ async function main() {
       if (!socket.encrypted && !forwardedFromHttps(req.headers['x-forwarded-proto'], req.headers['x-forwarded-ssl'])) {
         const body = statusBody(403, 'Forbidden', RELAY_HTTPS_ONLY)
         socket.end(`HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`)
+        socket.setTimeout(5000, () => socket.destroy())
         return
       }
       k8sRelay.handleUpgrade(req, socket, head).catch(() => socket.destroy())
@@ -300,12 +302,9 @@ async function main() {
       return
     }
 
-    // Everything else (e.g. Next.js HMR) goes to Next.js
-    if (nextUpgradeHandler) {
-      nextUpgradeHandler(req, socket, head)
-    } else {
-      socket.destroy()
-    }
+    // Nothing else is served over an upgrade: Next only has its dev HMR
+    // there, and in production leaves the socket open for another handler.
+    socket.destroy()
   }
 
   server.on('upgrade', routeUpgrade)

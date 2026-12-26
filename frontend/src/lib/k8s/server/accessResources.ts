@@ -3,7 +3,7 @@
 import { CoreV1Api, RbacAuthorizationV1Api } from '@kubernetes/client-node'
 import type { ResourceListItem } from '../types'
 import { quotaRatio } from '../quantity'
-import { base } from './listItemBase'
+import { base, LISTED } from './listItemBase'
 import { subjectRef } from '../access/subjectKey'
 
 type Make = <T>(cls: new (...a: any[]) => T) => T
@@ -79,7 +79,7 @@ export const ACCESS_KIND_TABLE: Record<'serviceaccount' | 'role' | 'clusterrole'
     scope: 'namespaced',
     fetch: (make, ns) => {
       const api = make(CoreV1Api)
-      return (ns ? api.listNamespacedServiceAccount({ namespace: ns }) : api.listServiceAccountForAllNamespaces()).then(r => r.items)
+      return (ns ? api.listNamespacedServiceAccount({ namespace: ns, ...LISTED }) : api.listServiceAccountForAllNamespaces(LISTED)).then(r => r.items)
     },
     project: projectServiceAccount,
   },
@@ -87,33 +87,33 @@ export const ACCESS_KIND_TABLE: Record<'serviceaccount' | 'role' | 'clusterrole'
     scope: 'namespaced',
     fetch: (make, ns) => {
       const api = make(RbacAuthorizationV1Api)
-      return (ns ? api.listNamespacedRole({ namespace: ns }) : api.listRoleForAllNamespaces()).then(r => r.items)
+      return (ns ? api.listNamespacedRole({ namespace: ns, ...LISTED }) : api.listRoleForAllNamespaces(LISTED)).then(r => r.items)
     },
     project: o => projectRole(o, 'role'),
   },
   clusterrole: {
     scope: 'cluster',
-    fetch: make => make(RbacAuthorizationV1Api).listClusterRole().then(r => r.items),
+    fetch: make => make(RbacAuthorizationV1Api).listClusterRole(LISTED).then(r => r.items),
     project: o => projectRole(o, 'clusterrole'),
   },
   rolebinding: {
     scope: 'namespaced',
     fetch: (make, ns) => {
       const api = make(RbacAuthorizationV1Api)
-      return (ns ? api.listNamespacedRoleBinding({ namespace: ns }) : api.listRoleBindingForAllNamespaces()).then(r => r.items)
+      return (ns ? api.listNamespacedRoleBinding({ namespace: ns, ...LISTED }) : api.listRoleBindingForAllNamespaces(LISTED)).then(r => r.items)
     },
     project: o => projectBinding(o, 'rolebinding'),
   },
   clusterrolebinding: {
     scope: 'cluster',
-    fetch: make => make(RbacAuthorizationV1Api).listClusterRoleBinding().then(r => r.items),
+    fetch: make => make(RbacAuthorizationV1Api).listClusterRoleBinding(LISTED).then(r => r.items),
     project: o => projectBinding(o, 'clusterrolebinding'),
   },
   resourcequota: {
     scope: 'namespaced',
     fetch: (make, ns) => {
       const api = make(CoreV1Api)
-      return (ns ? api.listNamespacedResourceQuota({ namespace: ns }) : api.listResourceQuotaForAllNamespaces()).then(r => r.items)
+      return (ns ? api.listNamespacedResourceQuota({ namespace: ns, ...LISTED }) : api.listResourceQuotaForAllNamespaces(LISTED)).then(r => r.items)
     },
     project: projectResourceQuota,
   },
@@ -121,7 +121,7 @@ export const ACCESS_KIND_TABLE: Record<'serviceaccount' | 'role' | 'clusterrole'
     scope: 'namespaced',
     fetch: (make, ns) => {
       const api = make(CoreV1Api)
-      return (ns ? api.listNamespacedLimitRange({ namespace: ns }) : api.listLimitRangeForAllNamespaces()).then(r => r.items)
+      return (ns ? api.listNamespacedLimitRange({ namespace: ns, ...LISTED }) : api.listLimitRangeForAllNamespaces(LISTED)).then(r => r.items)
     },
     project: projectLimitRange,
   },

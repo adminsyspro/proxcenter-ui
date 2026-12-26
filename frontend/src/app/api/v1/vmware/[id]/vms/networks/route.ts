@@ -27,10 +27,10 @@ interface BatchSourceNetwork {
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const prisma = await getSessionPrisma()
-    const denied = await checkPermission(PERMISSIONS.CONNECTION_VIEW)
+    const { id } = await params
+    const denied = await checkPermission(PERMISSIONS.CONNECTION_VIEW, "connection", id)
     if (denied) return denied
 
-    const { id } = await params
     const body = await req.json().catch(() => null)
     const vmids: unknown = body?.vmids
     if (!Array.isArray(vmids) || vmids.length === 0 || vmids.length > MAX_VMIDS || vmids.some(v => typeof v !== "string" || !/^[A-Za-z0-9_.:-]{1,80}$/.test(v))) {

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 
 import { getOidcConfig } from "@/lib/auth/oidc"
 import { checkProxyUrl, describeOidcFetchError, oidcFetchDispatcher, proxyFor, type OidcProxySettings } from "@/lib/auth/oidcProxy"
+import { sameServer, SecretRetypeRequired, secretRetypeBody } from "@/lib/crypto/savedSecret"
 import { PERMISSIONS } from "@/lib/rbac"
 import { requireProviderAdmin } from "@/lib/tenant/providerGuard"
 
@@ -11,7 +12,7 @@ export const runtime = "nodejs"
 /**
  * The proxy the form currently shows, saved or not, so the admin can test a
  * proxy before saving it. A blank password keeps the saved one, like the
- * password field itself.
+ * password field itself, for the proxy it was saved for.
  */
 async function formProxy(body: any): Promise<{ settings: OidcProxySettings; error?: string }> {
   const rawUrl = typeof body?.proxy_url === "string" ? body.proxy_url.trim() : ""
@@ -33,7 +34,10 @@ async function formProxy(body: any): Promise<{ settings: OidcProxySettings; erro
     settings.proxyPassword = body?.proxy_password ? String(body.proxy_password) : null
     if (!settings.proxyPassword) {
       const saved = await getOidcConfig()
-      if (saved && saved.proxyUsername === username) settings.proxyPassword = saved.proxyPassword
+      if (saved?.proxyPassword && saved.proxyUsername === username) {
+        if (!sameServer(saved.proxyUrl, settings.proxyUrl)) throw new SecretRetypeRequired()
+        settings.proxyPassword = saved.proxyPassword
+      }
     }
   }
   return { settings }
@@ -158,6 +162,10 @@ export async function POST(req: Request) {
       ...via,
     })
   } catch (error: any) {
+    if (error instanceof SecretRetypeRequired) {
+      return NextResponse.json({ success: false, ...secretRetypeBody() }, { status: 400 })
+    }
+
     console.error("Error OIDC discovery test:", error)
 
     // undici only says "fetch failed": dig out the reason (DNS, proxy 407,

@@ -10,13 +10,14 @@ vi.mock('@/lib/db/prisma', () => ({ prisma: { kubernetesUserAccess: { count: (..
 vi.mock('./service', () => ({
   syncUser: (...a: unknown[]) => m.sync('user', ...a),
   syncCluster: (...a: unknown[]) => m.sync('cluster', ...a),
+  syncTenant: (...a: unknown[]) => m.sync('tenant', ...a),
   syncEvery: (...a: unknown[]) => m.sync('every', ...a),
   revokeUser: (...a: unknown[]) => m.revoke('user', ...a),
   revokeEvery: (...a: unknown[]) => m.revoke('every', ...a),
   revokeCluster: (...a: unknown[]) => m.revoke('cluster', ...a),
 }))
 
-import { clusterClosed, clusterProjectsChanged, everyoneOut, platformChanged, relayClusterRemoved, rolesChanged, userLocked, userRightsChanged } from './hooks'
+import { clusterClosed, clusterProjectsChanged, everyoneOut, platformChanged, relayClusterRemoved, rolesChanged, tenantClosed, userLocked, userRightsChanged } from './hooks'
 
 beforeEach(() => {
   m.count.mockReset().mockResolvedValue(1)
@@ -51,6 +52,9 @@ describe('the hooks of the personal kubectl accesses', () => {
     expect(m.revoke).toHaveBeenLastCalledWith('user', 'u1', 'sessions revoked')
     await everyoneOut()
     expect(m.revoke).toHaveBeenLastCalledWith('every', 'every session revoked')
+    await tenantClosed('t1', 'tenant suspended')
+    expect(m.count).toHaveBeenLastCalledWith({ where: { tenantId: 't1' } })
+    expect(m.sync).toHaveBeenLastCalledWith('tenant', 't1', 'tenant suspended')
     await clusterClosed('c1', 'cluster removed')
     expect(m.revoke).toHaveBeenLastCalledWith('cluster', 'c1', 'cluster removed')
   })

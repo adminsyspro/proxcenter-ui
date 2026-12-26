@@ -291,6 +291,14 @@ describe("runWarmMigration per-disk choices (#317 lot 2)", () => {
     expect(prisma.row.totalBytes).toBe(BigInt(60 * GiB))
   })
 
+  it("fails a stored job that names an unknown VDDK directory, before the node or the source is reached", async () => {
+    const err = await runToEnd("warm-libdir", makeConfig({ vddkLibdir: "/opt/vddk" }))
+
+    expect(err?.message).toContain("vddkLibdir")
+    expect(prisma.row.status).toBe("failed")
+    expect(sshCommands).toEqual([])
+  })
+
   it("refuses a plan that sends a disk to a file-based storage, naming the storage and the disk, before anything is created", async () => {
     const err = await runToEnd("warm-disks-2", makeConfig({ disks: [{ index: 2, targetStorage: "nfs-vm" }] }))
 

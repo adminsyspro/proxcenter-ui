@@ -6,7 +6,9 @@
 //   - iaas (vDC)       -> FORCE to the tenant's PVE slice; never empty (reject
 //                         422 if the tenant has no PVE connection, so an empty
 //                         scope is never sent and read as "all"); add intra-cluster
-//                         node/vmid/storage filters from maskingScope.
+//                         node/vmid/storage filters from maskingScope. The alerts
+//                         report gets no node: the alert list hides those of the
+//                         shared nodes from the tenant too.
 //   - msp              -> FORCE to the tenant's OWNED PVE connections; respect a
 //                         narrower requested subset bounded to owned; NEVER fall
 //                         through to the provider path (whole-fleet leak risk);
@@ -42,12 +44,18 @@ export async function getTenantPveConnectionIds(): Promise<string[]> {
 
 /**
  * Mutates body.connection_ids (and, for iaas, the node/vmid/storage filters)
- * in place. Returns a NextResponse to short-circuit the route on rejection, or
+ * in place. The filters are the server's: the caller's are dropped first.
+ * `type` is the type of the report, the stored one for an update that names
+ * none. Returns a NextResponse to short-circuit the route on rejection, or
  * null when the request may proceed.
  */
-export async function resolveReportConnectionScope(body: any): Promise<NextResponse | null> {
+export async function resolveReportConnectionScope(body: any, type: unknown = body?.type): Promise<NextResponse | null> {
+  delete body.node_filter
+  delete body.vmid_filter
+  delete body.storage_filter
+
   // 1. Report type that does not honor a connection scope (currently 'vdc').
-  if (body?.type === 'vdc') {
+  if (type === 'vdc') {
     delete body.connection_ids
     return null
   }
@@ -65,13 +73,15 @@ export async function resolveReportConnectionScope(body: any): Promise<NextRespo
         { status: 422 }
       )
     }
-    body.connection_ids = pve
     const scope = await buildScopePayloadForCurrentTenant()
-    if (scope) {
-      body.node_filter = scope.node_filter
-      body.vmid_filter = scope.vmid_filter
-      body.storage_filter = scope.storage_filter
+    if (!scope) {
+      return NextResponse.json({ error: 'The scope of this tenant could not be resolved' }, { status: 422 })
     }
+    body.connection_ids = pve
+    // Sent empty rather than left out: a schedule keeps the filter it has otherwise.
+    body.node_filter = type === 'alerts' ? {} : scope.node_filter
+    body.vmid_filter = scope.vmid_filter
+    body.storage_filter = scope.storage_filter
     return null
   }
 
@@ -132,8 +142,8 @@ export async function resolveReportConnectionScope(body: any): Promise<NextRespo
  * null to proceed. Centralised so the three routes stay in sync (and so the
  * scope logic is exercised by one set of tests rather than duplicated inline).
  */
-export async function applyReportRequestScope(body: any): Promise<NextResponse | null> {
-  const typeDenied = await assertReportTypeAllowed(body?.type)
+export async function applyReportRequestScope(body: any, type: unknown = body?.type): Promise<NextResponse | null> {
+  const typeDenied = await assertReportTypeAllowed(type)
   if (typeDenied) return typeDenied
-  return resolveReportConnectionScope(body)
+  return resolveReportConnectionScope(body, type)
 }

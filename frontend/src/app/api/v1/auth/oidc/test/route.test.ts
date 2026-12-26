@@ -77,7 +77,7 @@ describe("POST /api/v1/auth/oidc/test — outbound proxy (roadmap#78)", () => {
   })
 
   it("reuses the saved password when the field is blank and the username is unchanged", async () => {
-    getOidcConfigMock.mockResolvedValue({ proxyUsername: "svc", proxyPassword: "saved-pw" })
+    getOidcConfigMock.mockResolvedValue({ proxyUrl: "http://proxy-saved.corp:3128", proxyUsername: "svc", proxyPassword: "saved-pw" })
     const { POST } = await import("./route")
     const res = await callRoute(POST as any, {
       method: "POST",
@@ -85,6 +85,18 @@ describe("POST /api/v1/auth/oidc/test — outbound proxy (roadmap#78)", () => {
     })
     expect((await readJson<any>(res)).via).toBe("proxy")
     expect(getOidcConfigMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("asks for the saved password again for another proxy", async () => {
+    getOidcConfigMock.mockResolvedValue({ proxyUrl: "http://proxy-saved.corp:3128", proxyUsername: "svc", proxyPassword: "saved-pw" })
+    const { POST } = await import("./route")
+    const res = await callRoute(POST as any, {
+      method: "POST",
+      body: { issuer_url: issuer, proxy_url: "http://other.example:3128", proxy_username: "svc", proxy_password: "" },
+    })
+    expect(res.status).toBe(400)
+    expect((await readJson<any>(res)).code).toBe("secret_retype_required")
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it("falls back to HTTPS_PROXY and honours the bypass list", async () => {

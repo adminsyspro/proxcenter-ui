@@ -1,4 +1,5 @@
 import crypto from "node:crypto"
+import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -96,4 +97,18 @@ export async function countRemainingRecoveryCodes(userId: string): Promise<numbe
   return prisma.userTotpRecoveryCode.count({
     where: { userId, consumedAt: null },
   })
+}
+
+/** Remove the authenticator of an account, with its recovery codes. */
+export async function clearUserTotp(tx: Prisma.TransactionClient, userId: string) {
+  await tx.user.update({
+    where: { id: userId },
+    data: {
+      totpSecretEnc: null,
+      totpEnabled: false,
+      totpEnrolledAt: null,
+      totpLastUsedStep: null,
+    },
+  })
+  await tx.userTotpRecoveryCode.deleteMany({ where: { userId } })
 }

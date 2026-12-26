@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { cookies } from "next/headers"
 
 import { getSessionPrisma, getCurrentTenantId } from "@/lib/tenant"
-import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { checkPermission, getCurrentRbacInfraScope, PERMISSIONS } from "@/lib/rbac"
 import { requireFeature } from "@/lib/auth/requireEnterprise"
 import { Features } from "@/lib/license/features"
 import { getDateLocale } from "@/lib/i18n/date"
@@ -58,10 +58,11 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url)
     const filterConnectionId = searchParams.get('connectionId') || undefined
 
-    const { data } = await getResourcesOverview({ prisma, tenantId, filterConnectionId, dateLocale })
+    const rbacScope = await getCurrentRbacInfraScope(PERMISSIONS.CONNECTION_VIEW)
+    const { data } = await getResourcesOverview({ prisma, tenantId, filterConnectionId, dateLocale, rbacScope })
     const t = await reportTranslator(locale)
 
-    // The connection filter only ever matches the tenant's own connections.
+    // The connection filter only ever matches the connections of the tenant the caller may see.
     const scopeName = filterConnectionId
       ? data.connections?.find((c: { id: string }) => c.id === filterConnectionId)?.name
       : t('allClusters')

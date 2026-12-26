@@ -46,7 +46,9 @@ const {
   getRbacInfraScopeMock,
   checkPermissionMock,
   filterVmsByPermissionMock,
+  listSnapshotsMock,
 } = vi.hoisted(() => ({
+  listSnapshotsMock: vi.fn(),
   getInfraMock: vi.fn(),
   getInventoryFromCacheMock: vi.fn(),
   getRBACContextMock: vi.fn(),
@@ -94,6 +96,12 @@ vi.mock("@/lib/rbac", async (orig) => {
     filterVmsByPermission: (...a: any[]) => filterVmsByPermissionMock(...a),
   }
 })
+
+vi.mock("@/lib/proxmox/pbsNamespace", () => ({ listSnapshotsInNamespace: (...a: any[]) => listSnapshotsMock(...a) }))
+vi.mock("@/lib/connections/getConnection", () => ({
+  getConnectionById: async (id: string) => ({ id }),
+  getPbsConnectionByIdUnscoped: async (id: string) => ({ id }),
+}))
 
 vi.mock("@/lib/demo/demo-api", () => ({
   demoResponse: vi.fn().mockReturnValue(null),
@@ -942,5 +950,70 @@ describe("declared pools travel with the cluster and stay scoped", () => {
     const connA = events.find(e => e.event === "cluster" && e.data.id === "connA")!.data
 
     expect(connA.pools.map((p: any) => p.poolid)).toEqual(["poolA"])
+  })
+})
+
+/** What the shared cache holds of the provider's cluster and backup server never reaches a vDC tenant. */
+describe("a vDC tenant reads totals, storages and backups of its own vDC only", () => {
+  const namespaces = new Map([["pbsConnA", [{ datastore: "main", namespace: "acme" }]]])
+  const datastore = (name: string) => ({ name, comment: `for ${name}`, total: 1000, used: 900, available: 100, usagePercent: 90, backupCount: 50, vmCount: 50, ctCount: 0, hostCount: 0 })
+
+  async function callStream() {
+    const { GET } = await import("./stream/route")
+    return readSse(await GET(new NextRequest("http://test.local/api/v1/inventory/stream")))
+  }
+
+  beforeEach(() => {
+    getRBACContextMock.mockResolvedValue({ userId: "u1", isAdmin: true, tenantId: "tenant-a" })
+    const infra = poolAVdcScope()
+    infra.vdcScope.pbsNamespacesByConnection = namespaces
+    infra.vdcScope.storagesByConnection.set("connA", new Set(["local-lvm"]))
+    getInfraMock.mockResolvedValue(infra)
+    getInventoryFromCacheMock.mockReturnValue({ status: "fresh", data: {
+      ...makePooledInventory(),
+      storages: [makeStorageData("connA", "Cluster A", "n1")],
+      pbsServers: [{ id: "pbsConnA", name: "PBS A", type: "pbs", status: "online",
+        datastores: [datastore("main"), datastore("other-customer")],
+        stats: { totalSize: 2000, totalUsed: 1800, datastoreCount: 2, backupCount: 100 } }],
+      stats: { totalClusters: 9, totalNodes: 9, totalGuests: 133, onlineNodes: 9, runningGuests: 99, totalPbsServers: 9, totalDatastores: 9, totalBackups: 999 },
+    } })
+    listSnapshotsMock.mockResolvedValue([{ "backup-type": "vm" }, { "backup-type": "vm" }])
+  })
+
+  it("GET /inventory: only the datastores of its namespaces, without their capacity", async () => {
+    const { GET } = await import("./route")
+    const { data } = await readJson<any>(await callGet(GET))
+    expect(data.pbsServers).toHaveLength(1)
+    expect(data.pbsServers[0].datastores).toEqual([expect.objectContaining({ name: "main", total: 0, used: 0, backupCount: 2 })])
+    expect(data.stats).toMatchObject({ totalPbsServers: 1, totalDatastores: 1, totalBackups: 2 })
+    expect(listSnapshotsMock).toHaveBeenCalledWith(expect.anything(), "main", "acme")
+  })
+
+  it("GET /inventory: no backup server when the vDC has no namespace on it", async () => {
+    getInfraMock.mockResolvedValue(poolAVdcScope())
+    const { GET } = await import("./route")
+    const { data } = await readJson<any>(await callGet(GET))
+    expect(data.pbsServers).toEqual([])
+    expect(data.stats).toMatchObject({ totalPbsServers: 0, totalDatastores: 0, totalBackups: 0 })
+  })
+
+  it("stream: the final totals count what was sent", async () => {
+    const events = await callStream()
+    expect(events.at(-1)).toEqual({ event: "done", data: { stats: {
+      totalClusters: 1, totalNodes: 2, onlineNodes: 2, totalGuests: 1, runningGuests: 1, totalPbsServers: 1, totalDatastores: 1, totalBackups: 2,
+    } } })
+  })
+
+  it("stream: its storages carry no path and no capacity", async () => {
+    const [storage] = (await callStream()).filter(e => e.event === "storage")
+    const [row] = storage.data.nodes[0].storages
+    expect(row).toMatchObject({ storage: "local-lvm", type: "lvmthin", used: 0, total: 0, usedPct: 0, path: null })
+  })
+
+  it("stream: the provider keeps capacities and whole totals", async () => {
+    getInfraMock.mockResolvedValue({ kind: "provider" })
+    const events = await callStream()
+    expect(events.find(e => e.event === "storage")!.data.nodes[0].storages[0]).toMatchObject({ used: 1, total: 10, usedPct: 10 })
+    expect(events.at(-1)!.data.stats).toMatchObject({ totalGuests: 2, totalDatastores: 2, totalBackups: 100 })
   })
 })

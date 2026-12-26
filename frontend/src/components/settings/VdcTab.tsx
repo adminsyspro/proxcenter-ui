@@ -49,6 +49,7 @@ import VdcShowbackSection from './VdcShowbackSection'
 import LicenseContext from '@/contexts/LicenseContext'
 import { Features } from '@/lib/license/features'
 import VdcMoveSettings from './VdcMoveSettings'
+import VdcOpenNicsDialog from './VdcOpenNicsDialog'
 import DeletedVdcUsageHistory from './DeletedVdcUsageHistory'
 import TransportModeDiagram, { TRANSPORT_MODE_KEYS } from './TransportModeDiagram'
 import QuotaDonut from '@/components/mydc/QuotaDonut'
@@ -398,9 +399,10 @@ export default function VdcTab() {
   const [deleteVdc, setDeleteVdc] = useState<any>(null)
   // vDC whose usage history dialog is open (#902)
   const [historyVdc, setHistoryVdc] = useState<any>(null)
+  const [openNicsOpen, setOpenNicsOpen] = useState(false)
 
   // Shared bridges (SDN)
-  const [providerBridges, setProviderBridges] = useState<Array<{ iface: string; nodes: string[]; type: string }>>([])
+  const [providerBridges, setProviderBridges] = useState<Array<{ iface: string; nodes: string[]; type: string; vlanAware?: boolean }>>([])
   const [selectedSharedBridges, setSelectedSharedBridges] = useState<Map<string, string>>(new Map())
 
   // React keys of the editable rows below: they have no id until saved.
@@ -2171,6 +2173,8 @@ export default function VdcTab() {
       {activeSection === 'moves' && <VdcMoveSettings />}
       {activeSection === 'help' && <VdcHelpSection />}
 
+      {openNicsOpen && <VdcOpenNicsDialog onClose={() => setOpenNicsOpen(false)} />}
+
       {activeSection === 'vdcs' && (
       <Card>
         <CardContent>
@@ -2186,18 +2190,25 @@ export default function VdcTab() {
                 {t('vdc.subtitle')}
               </Typography>
             </Box>
-            <Tooltip title={tenants.filter(tn => tn.id !== 'default').length === 0 ? t('vdc.createNeedsTenant') : ''}>
-              <span>
-                <Button
-                  variant="contained"
-                  startIcon={<i className="ri-add-line" />}
-                  onClick={handleCreate}
-                  disabled={tenants.filter(tn => tn.id !== 'default').length === 0}
-                >
-                  {t('vdc.newVdc')}
-                </Button>
-              </span>
-            </Tooltip>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
+              <Tooltip title={t('vdc.openNics.title')}>
+                <IconButton size="small" aria-label={t('vdc.openNics.title')} onClick={() => setOpenNicsOpen(true)}>
+                  <i className="ri-shield-keyhole-line" />
+                </IconButton>
+              </Tooltip>
+              <Tooltip title={tenants.filter(tn => tn.id !== 'default').length === 0 ? t('vdc.createNeedsTenant') : ''}>
+                <span>
+                  <Button
+                    variant="contained"
+                    startIcon={<i className="ri-add-line" />}
+                    onClick={handleCreate}
+                    disabled={tenants.filter(tn => tn.id !== 'default').length === 0}
+                  >
+                    {t('vdc.newVdc')}
+                  </Button>
+                </span>
+              </Tooltip>
+            </Stack>
           </Box>
 
           {loading ? (
@@ -3509,6 +3520,8 @@ export default function VdcTab() {
                                 size="small"
                                 fullWidth
                                 placeholder={t('vdc.sharedBridgeLabelPlaceholder')}
+                                helperText={selected && pb.vlanAware === false ? t('vdc.sharedBridgeNotVlanAware') : undefined}
+                                slotProps={{ formHelperText: { sx: { color: 'warning.main' } } }}
                                 value={label}
                                 disabled={!selected}
                                 onChange={(e) => {

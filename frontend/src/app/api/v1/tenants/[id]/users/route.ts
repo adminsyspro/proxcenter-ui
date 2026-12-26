@@ -5,7 +5,8 @@ import { guardRoleAssignment } from "@/lib/rbac/assignmentGuards"
 import { DEFAULT_TENANT_ID, getTenantUsers, addUserToTenant, removeUserFromTenant, TenantMembershipError, requireProviderTenant } from "@/lib/tenant"
 import { prisma } from "@/lib/db/prisma"
 import { audit } from "@/lib/audit"
-import { getActingSession, getTokenCaller } from "@/lib/auth/actingUser"
+import { handOverToProvider } from "@/lib/auth/accountHandover"
+import { authorizeRoleChange, getActingSession, getTokenCaller } from "@/lib/auth/actingUser"
 import { denyIfTargetIsProtectedAndCallerIsNot } from "@/lib/rbac/userTargetGuards"
 import { withAudit } from "@/lib/audit/withAudit"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
@@ -13,17 +14,22 @@ import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 type Ctx = { params: Promise<{ id: string }> }
 
 /**
- * An API token (tenants:write) is never a super admin: it leaves provider
- * operators alone, and it never moves its own creator in or out of a tenant,
- * which would hand the creator a role there.
+ * Who a caller may not move in or out of a tenant, a membership carrying a
+ * role there: provider operators, unless the caller is a super admin, and
+ * themselves (for an API token, never a super admin, its creator).
  */
-async function refuseTokenTarget(userId: string): Promise<NextResponse | null> {
+async function refuseTarget(userId: string, callerUserId: string | undefined): Promise<NextResponse | null> {
   const tokenCaller = await getTokenCaller()
-  if (!tokenCaller) return null
-  if (userId === tokenCaller.creatorUserId) {
-    return NextResponse.json({ error: "An API token cannot change the memberships of its creator" }, { status: 403 })
+  if (tokenCaller) {
+    if (userId === tokenCaller.creatorUserId) {
+      return NextResponse.json({ error: "An API token cannot change the memberships of its creator" }, { status: 403 })
+    }
+    return denyIfTargetIsProtectedAndCallerIsNot(userId, undefined)
   }
-  return denyIfTargetIsProtectedAndCallerIsNot(userId, undefined)
+  if (userId === callerUserId && !(await isUserSuperAdmin(userId))) {
+    return NextResponse.json({ error: "You cannot change your own tenant memberships" }, { status: 400 })
+  }
+  return denyIfTargetIsProtectedAndCallerIsNot(userId, callerUserId)
 }
 
 // GET /api/v1/tenants/:id/users
@@ -55,8 +61,8 @@ async function handlePost(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: "userId is required" }, { status: 400 })
   }
 
-  const tokenRefusal = await refuseTokenTarget(body.userId)
-  if (tokenRefusal) return tokenRefusal
+  const targetRefusal = await refuseTarget(body.userId, session?.user?.id)
+  if (targetRefusal) return targetRefusal
 
   const target = await prisma.user.findUnique({ where: { id: body.userId }, select: { id: true, serviceAccount: true } })
   // A service account belongs to the one tenant it was created in (issue #1404).
@@ -68,11 +74,21 @@ async function handlePost(req: Request, ctx: Ctx) {
   // No role named (TenantsTab sends none): the viewer role of the tenant's
   // kind, role_viewer being provider-only.
   const defaultRoleId = id === DEFAULT_TENANT_ID ? "role_viewer" : "role_tenant_viewer"
-  const roleId = typeof body.roleId === "string" && body.roleId ? body.roleId : defaultRoleId
+  const namesRole = typeof body.roleId === "string" && body.roleId.length > 0
+  if (namesRole) {
+    const roleDenied = await authorizeRoleChange("assign")
+    if (roleDenied) return roleDenied
+  }
+  const roleId = namesRole ? body.roleId : defaultRoleId
   const guard = await guardRoleAssignment({ callerUserId: session?.user?.id ?? "", roleId, targetTenantId: id })
   if (!guard.ok) return guard.response!
 
-  await addUserToTenant(body.userId, id, body.isDefault || false)
+  // An account that only belonged to customer tenants starts afresh.
+  const handover = id === DEFAULT_TENANT_ID
+    ? await handOverToProvider(body.userId, tx => addUserToTenant(body.userId, id, body.isDefault || false, tx))
+    : null
+  if (handover?.refusal) return NextResponse.json(handover.refusal, { status: 409 })
+  if (!handover) await addUserToTenant(body.userId, id, body.isDefault || false)
 
   // Grant a default role in this tenant (role from body, or viewer).
   // Super-admins are excluded: their global role_super_admin already grants
@@ -108,11 +124,17 @@ async function handlePost(req: Request, ctx: Ctx) {
     userEmail: session?.user?.email,
     resourceType: "tenant",
     resourceId: id,
-    details: { addedUserId: body.userId },
+    details: { addedUserId: body.userId, ...(handover?.credentialsReset ? { credentialsReset: true } : {}) },
     status: "success",
   })
 
-  return NextResponse.json({ success: true })
+  return NextResponse.json({
+    success: true,
+    data: {
+      credentials_reset: handover?.credentialsReset ?? false,
+      password_required: handover?.passwordRequired ?? false,
+    },
+  })
 }
 
 // DELETE /api/v1/tenants/:id/users — remove user from tenant
@@ -131,8 +153,8 @@ async function handleDelete(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: "userId is required" }, { status: 400 })
   }
 
-  const tokenRefusal = await refuseTokenTarget(body.userId)
-  if (tokenRefusal) return tokenRefusal
+  const targetRefusal = await refuseTarget(body.userId, session?.user?.id)
+  if (targetRefusal) return targetRefusal
 
   try {
     await removeUserFromTenant(body.userId, id)

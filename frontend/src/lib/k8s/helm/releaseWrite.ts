@@ -18,7 +18,7 @@ import { inspectChart } from './catalog'
 import { catalogFailure, invalidRequest, isCatalogName, isChartVersion } from './catalogInput'
 import { valuesDelta, type Path } from './overrides'
 import { restoreMasks, formatPath } from './restoreMasks'
-import { redactValues, maskOccurrences } from './redact'
+import { redactValues, maskOccurrences, maskValue } from './redact'
 import { getReleaseSource, setReleaseSource, type ChartSource } from './sourceRepo'
 import { sourceOfChart } from './sourceMatch'
 import { startReleaseInstall, startReleaseUpgrade } from './actions'
@@ -147,7 +147,7 @@ async function startOperation(mode: ReleaseWriteMode, access: Access, clusterId:
     // Helm and Kubernetes quote values in their errors: the release's secrets are masked out.
     const secrets = new Set<string>()
     redactValues(real, secrets)
-    return fail(r.status, r.code, { message: maskOccurrences(r.error, secrets) })
+    return fail(r.status, r.code, { message: maskOccurrences(r.error, secrets) ?? maskValue(r.error) })
   }
   try {
     await setReleaseSource(access.tenantId, clusterId, req.namespace, req.release, req.source, await actorName())

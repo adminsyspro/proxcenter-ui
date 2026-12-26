@@ -87,7 +87,7 @@ describe("GET /api/v1/admin/connections/[id]/provider-bridges - default mode", (
     const bridges = body.data.filter((b: any) => b.type !== "sdn-vnet")
     const vnets = body.data.filter((b: any) => b.type === "sdn-vnet")
 
-    expect(bridges).toEqual([{ iface: "vmbr1", nodes: ["pve1"], type: "bridge", active: 1 }])
+    expect(bridges).toEqual([{ iface: "vmbr1", nodes: ["pve1"], type: "bridge", active: 1, vlanAware: false }])
     expect(vnets).toEqual([{ iface: "vfoo", type: "sdn-vnet", zone: "z1", tag: 100, alias: "Frontend" }])
   })
 
@@ -100,6 +100,20 @@ describe("GET /api/v1/admin/connections/[id]/provider-bridges - default mode", (
     const body = await res.json()
     const vnets = body.data.filter((b: any) => b.type === "sdn-vnet")
     expect(vnets).toEqual([])
+  })
+})
+
+describe("GET /api/v1/admin/connections/[id]/provider-bridges - VLAN awareness of a shared bridge", () => {
+  it("is false as soon as one node has the bridge without it", async () => {
+    pveFetchMock.mockImplementation(async (_conn: unknown, path: string) => {
+      if (path === "/nodes") return [{ node: "pve1" }, { node: "pve2" }]
+      if (path === "/nodes/pve1/network") return [{ iface: "vmbr1", type: "bridge", bridge_vlan_aware: 1 }, { iface: "vmbr2", type: "bridge", bridge_vlan_aware: 1 }]
+      if (path === "/nodes/pve2/network") return [{ iface: "vmbr1", type: "bridge" }, { iface: "vmbr2", type: "bridge", bridge_vlan_aware: 1 }]
+      return []
+    })
+
+    const body = await (await callRoute(GET, { params: { id: "c1" } })).json()
+    expect(body.data.map((b: any) => [b.iface, b.vlanAware])).toEqual([["vmbr1", false], ["vmbr2", true]])
   })
 })
 

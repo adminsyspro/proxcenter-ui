@@ -11,9 +11,10 @@ export const dynamic = 'force-dynamic'
 /**
  * POST /api/v1/orchestrator/alerts/events
  * Envoie des événements Proxmox à l'orchestrator pour analyse. Le corps vient
- * du navigateur (la page Événements relaie son flux) : seuls passent les
- * événements que l'appelant pourrait lire sur GET /api/v1/events
- * (lib/alerts/eventRelayScope), les autres sont retirés.
+ * du navigateur (la page Événements relaie son flux) : il ne fait que désigner
+ * des événements que l'appelant peut lire sur GET /api/v1/events, dont le
+ * contenu est relu dans Proxmox (lib/alerts/eventRelayScope). Les autres sont
+ * retirés.
  */
 export async function POST(req: Request) {
   const demo = demoResponse(req)

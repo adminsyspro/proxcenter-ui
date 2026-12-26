@@ -56,6 +56,7 @@ import { getThemeTokens } from '@configs/globalThemeTokens'
 import SshSudoCell, { sudoMode } from '@/components/settings/SshSudoCell'
 import { useConnectionsManagement } from '@/hooks/useConnectionsManagement'
 import { useAISettings } from '@/hooks/useAISettings'
+import { secretRetypeText } from '@/lib/crypto/secretRetypeText'
 import { isQualifiedOllamaModel, QUALIFIED_OLLAMA_MODELS } from '@/lib/ai/qualifiedModels'
 import { ANTHROPIC_FALLBACK_MODELS, DEFAULT_ANTHROPIC_MODEL, OPENAI_FALLBACK_MODELS } from '@/lib/ai/providerModels'
 import { useGreenSettings } from '@/hooks/useGreenSettings'
@@ -1619,7 +1620,7 @@ function AIModelSettings() {
     if (result.success) {
       setTestResult({ type: 'success', message: t('settings.saved') })
     } else {
-      setTestResult({ type: 'error', message: result.error || t('common.error') })
+      setTestResult({ type: 'error', message: secretRetypeText(result, t) || result.error || t('common.error') })
     }
   }
 
@@ -1662,7 +1663,7 @@ function AIModelSettings() {
     } else if (result.code === 'probe-timeout') {
       setTestResult({ type: 'warning', message: t('settings.preflightTimeout') })
     } else {
-      setTestResult({ type: 'error', message: result.error || t('settings.connectionError') })
+      setTestResult({ type: 'error', message: secretRetypeText(result, t) || result.error || t('settings.connectionError') })
     }
   }
 

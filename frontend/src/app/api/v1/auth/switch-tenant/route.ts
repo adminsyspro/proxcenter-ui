@@ -2,6 +2,8 @@ export const dynamic = "force-dynamic"
 import { NextRequest, NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth/config"
+import { withAccountLock } from "@/lib/auth/accountLock"
+import { isUserSuperAdmin } from "@/lib/rbac"
 import { userHasAccessToTenant } from "@/lib/tenant"
 import { audit } from "@/lib/audit"
 import { prisma } from "@/lib/db/prisma"
@@ -41,28 +43,27 @@ async function handlePost(req: NextRequest) {
     return NextResponse.json({ error: "Tenant not found or disabled" }, { status: 404 })
   }
 
-  // Update the user's default tenant: clear any other default, mark this one.
-  // Wrapped in a transaction so a partial failure can't leave a user with
-  // zero or two default memberships.
+  // Update the user's default tenant: mark this one, clear any other default,
+  // in one step so a failure can't leave a user with zero or two of them.
   //
-  // The target membership is upserted, not just updated: a super-admin sees
-  // every tenant in the switcher (cross-tenant access by design) but only has
-  // a user_tenants row for tenants created while they were already super-admin
-  // (createTenant auto-attaches them). Without the create branch, switching to
-  // a tenant the user has no row for updated zero rows, left no default, and
-  // silently fell back to `default`. userHasAccessToTenant already authorised
-  // the target above, so creating the row here is safe.
-  await prisma.$transaction([
-    prisma.userTenant.updateMany({
-      where: { userId: session.user.id },
-      data: { isDefault: false },
-    }),
-    prisma.userTenant.upsert({
-      where: { userId_tenantId: { userId: session.user.id, tenantId } },
-      update: { isDefault: true },
-      create: { userId: session.user.id, tenantId, isDefault: true, joinedAt: new Date() },
-    }),
-  ])
+  // A super admin sees every tenant in the switcher (cross-tenant access by
+  // design) but only has a user_tenants row for the tenants created while they
+  // were already super admin: theirs is created here, or the switch would leave
+  // no default and silently fall back to `default`. Anybody else needs the row:
+  // it may have been removed since the access check above, and is not given back.
+  const userId = session.user.id
+  const switched = await withAccountLock(userId, async tx => {
+    const { count } = await tx.userTenant.updateMany({ where: { userId, tenantId }, data: { isDefault: true } })
+    if (count === 0) {
+      if (!(await isUserSuperAdmin(userId, tx))) return false
+      await tx.userTenant.create({ data: { userId, tenantId, isDefault: true, joinedAt: new Date() } })
+    }
+    await tx.userTenant.updateMany({ where: { userId, tenantId: { not: tenantId } }, data: { isDefault: false } })
+    return true
+  })
+  if (!switched) {
+    return NextResponse.json({ error: "Access denied to this tenant" }, { status: 403 })
+  }
 
   // Invalidate all server-side caches to prevent data leaks between tenants
   invalidateInventoryCache()

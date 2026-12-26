@@ -5,7 +5,6 @@ import { useTranslations } from 'next-intl'
 
 import MetricsRangeSelector from '@/components/metrics/MetricsRangeSelector'
 import useChartDragRange from '@/components/metrics/useChartDragRange'
-import DOMPurify from 'dompurify'
 import { useBranding } from '@/contexts/BrandingContext'
 import { useRBAC } from '@/contexts/RBACContext'
 import { useHostsByConnection } from '@/hooks/useHosts'
@@ -62,6 +61,7 @@ import { CephScopedFlagChips, OsdFlagChips } from '@/components/ceph/CephFlagChi
 import { CephCardHeaderActions, CephServiceActionsCell } from '@/components/ceph/CephServiceActions'
 import CephCreateDaemonDialog from '@/components/ceph/CephCreateDaemonDialog'
 import RollingUpdateWizard from '@/components/RollingUpdateWizard'
+import { sanitizeNoteHtml } from '@/lib/html/sanitizeNotes'
 import { loadNodeAptUpdates } from '@/lib/proxmox/loadNodeAptUpdates'
 import { formatNodeLocalTime } from '@/lib/inventory/nodeTime'
 import ComplianceTab from '@/components/ComplianceTab'
@@ -1146,7 +1146,7 @@ export default function NodeTabs(props: any) {
                                 ...markdownSx,
                               }}
                               dangerouslySetInnerHTML={{
-                                __html: DOMPurify.sanitize(parseMarkdown(nodeNotesData), { ALLOWED_TAGS: ['h1','h2','h3','h4','h5','h6','p','br','b','i','u','strong','em','a','ul','ol','li','table','thead','tbody','tr','th','td','hr','pre','code','blockquote','span','div','img','sup','sub','dl','dt','dd'], ALLOWED_ATTR: ['href','src','alt','title','class','style','target','width','height','colspan','rowspan'], ADD_ATTR: ['target'] })
+                                __html: sanitizeNoteHtml(parseMarkdown(nodeNotesData))
                               }}
                             />
                           ) : (

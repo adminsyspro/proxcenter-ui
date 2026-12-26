@@ -18,11 +18,11 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const denied = await checkPermission(PERMISSIONS.CONNECTION_VIEW)
+    const { id } = await params
+    const denied = await checkPermission(PERMISSIONS.CONNECTION_VIEW, "connection", id)
     if (denied) return denied
 
     const prisma = await getSessionPrisma()
-    const { id } = await params
     const conn = await prisma.connection.findUnique({
       where: { id },
       select: { id: true, name: true, baseUrl: true, apiTokenEnc: true, insecureTLS: true, type: true },

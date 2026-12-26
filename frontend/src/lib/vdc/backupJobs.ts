@@ -27,6 +27,7 @@
 // silently keep backing up a foreign VM. The pool-based contract makes
 // drift impossible.
 
+import { jobTargetError } from '@/lib/backups/jobTargets'
 import { getTenantInfrastructureScope, maskingScope } from '@/lib/tenant/infraScope'
 
 import { type VdcScope, writableStoragesFor } from './scope'
@@ -116,6 +117,9 @@ export function validateTenantJobInfra(
   // cluster. The PBS-keyed map (pbsNamespacesByConnection) is used by
   // /api/v1/pbs/[id]/... routes, where the id is a PBS connection.
   const allowedNamespaces = scope.pbsNamespacesByPveConnection.get(connectionId) ?? new Set<string>()
+
+  const notText = jobTargetError(body)
+  if (notText) return notText
 
   if (typeof body.storage === 'string' && body.storage.length > 0) {
     if (!allowedStorages.has(body.storage)) {

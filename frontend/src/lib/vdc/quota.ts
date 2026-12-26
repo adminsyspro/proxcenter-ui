@@ -6,12 +6,14 @@
 
 import { DEFAULT_TENANT_ID } from '@/lib/tenant'
 import { pveFetch } from '@/lib/proxmox/client'
+import type { PvePendingEntry } from '@/lib/gpu/guestConfigSource'
 import { getConnectionById } from '@/lib/connections/getConnection'
 import { readGuestDiskBytes } from '@/lib/inventory/guestDiskTotals'
 import { prisma } from '@/lib/db/prisma'
 import { withVdcLock } from '@/lib/gpu/vdcLock'
 
 import { normalizeComputePolicyInput, type VdcComputePolicy } from './computePolicy'
+import { computeDemand } from './guestDemand'
 import { QuotaUnverifiableError } from './quotaErrors'
 import { pendingVdcQuota, quotaPoolKey, reserveVdcQuota, type PendingQuota, type QuotaAmounts } from './quotaPending'
 
@@ -29,6 +31,8 @@ export interface QuotaOperation {
   addVms?: number       // Usually 1 for create/clone, 0 for config/resize
   addSnapshots?: number // 1 for snapshot create, 0 elsewhere
   addBackups?: number   // 1 for backup create, 0 elsewhere
+  /** Size the guest ends up with (config, rollback, restore): what it gains is worked out here, instead of addVcpus / addRamMb. */
+  target?: { vcpus: number | null; ramMb: number }
   addStorageMbByStorage?: Record<string, number> // Per-storage delta, keyed by storage id, for tier (storage policy) metering
 }
 
@@ -37,6 +41,8 @@ export interface QuotaCheckResult {
   violations: string[] // e.g. ["RAM: 252/256 GB, +8 GB exceeds quota"]
   currentUsage: { vcpus: number; ramMb: number; storageMb: number; vms: number; snapshots: number; backups: number }
 }
+
+type Sizing = { vcpus: number; ramMb: number }
 
 export interface VdcResolveResult {
   vdcId: string
@@ -83,11 +89,15 @@ function formatMb(mb: number): string {
  *
  * Throws `Error('NODE_NOT_AUTHORIZED')` if the node is not in the vDC's
  * allowed node list (caller should catch this specific message).
+ *
+ * `vdcId` names the vDC when the caller already knows which one receives the
+ * guest; the tenant's first vDC on the connection otherwise.
  */
 export async function resolveVdcForTenant(
   tenantId: string,
   connectionId: string,
-  node?: string
+  node?: string,
+  vdcId?: string,
 ): Promise<VdcResolveResult | null> {
   // 1. Default tenant = provider, no enforcement
   if (tenantId === DEFAULT_TENANT_ID) return null
@@ -95,7 +105,7 @@ export async function resolveVdcForTenant(
   // 2. Find enabled vDC(s) for this tenant on this connection (load quota +
   // node names eagerly to keep this a single round-trip).
   const vdcRows = await prisma.vdc.findMany({
-    where: { tenantId, connectionId, enabled: true },
+    where: { tenantId, connectionId, enabled: true, ...(vdcId ? { id: vdcId } : {}) },
     select: {
       id: true,
       pvePoolName: true,
@@ -194,26 +204,54 @@ export async function getVdcStorageUsedMb(
  * (roadmap#265). A creation whose guest has not joined the pool yet counts
  * whole. Once it joined, it counts once, at the larger of what the pool shows
  * and what was reserved: its disks are still being written, and a reservation
- * never shrinks a guest that already exists.
+ * never shrinks a guest that already exists. The disks an existing guest
+ * gains count on top of the ones it has.
  */
-function pendingUsage(pending: PendingQuota[], vmMembers: any[], diskBytes: number[]): QuotaAmounts {
+function pendingUsage(pending: PendingQuota[], vmMembers: any[], held: Sizing[], diskBytes: number[]): QuotaAmounts {
   const memberIndex = new Map<string, number>(vmMembers.map((m: any, i: number) => [String(m.vmid), i]))
   const add: QuotaAmounts = { vcpus: 0, ramMb: 0, storageMb: 0, vms: 0 }
   for (const p of pending) {
     const i = memberIndex.get(p.vmid)
     const shown = i === undefined
       ? { vcpus: 0, ramMb: 0, storageMb: 0 }
-      : {
-          vcpus: vmMembers[i].maxcpu || 0,
-          ramMb: Math.round((vmMembers[i].maxmem || 0) / 1048576),
-          storageMb: Math.round(diskBytes[i] / 1048576),
-        }
+      : { ...held[i], storageMb: p.storageOnTop ? 0 : Math.round(diskBytes[i] / 1048576) }
     add.vcpus += Math.max(0, p.vcpus - shown.vcpus)
     add.ramMb += Math.max(0, p.ramMb - shown.ramMb)
     add.storageMb += Math.max(0, p.storageMb - shown.storageMb)
     if (i === undefined) add.vms += p.vms
   }
   return add
+}
+
+const CONFIG_READS_AT_ONCE = 8
+
+/**
+ * What each guest of the pool holds: the larger of what PVE last reported, of
+ * the size it has now and of the one it takes at its next start. The report is
+ * refreshed from time to time only: a guest changed a moment ago would count at
+ * its former size.
+ */
+async function heldByGuests(conn: any, vmMembers: any[], readConfigs: boolean): Promise<Sizing[]> {
+  const held: Sizing[] = vmMembers.map((m: any) => ({ vcpus: m.maxcpu || 0, ramMb: Math.round((m.maxmem || 0) / 1048576) }))
+  if (!readConfigs) return held
+  let next = 0
+  const reader = async () => {
+    for (let i = next++; i < vmMembers.length; i = next++) {
+      const m = vmMembers[i]
+      try {
+        const rows = await pveFetch<PvePendingEntry[]>(conn, `/nodes/${encodeURIComponent(m.node)}/${m.type}/${encodeURIComponent(String(m.vmid))}/pending`)
+        const now = Object.fromEntries((rows ?? []).map(r => [r.key, r.value]))
+        const next = Object.fromEntries((rows ?? []).map(r => [r.key, Number(r.delete ?? 0) > 0 ? undefined : r.pending ?? r.value]))
+        for (const asked of [computeDemand(m.type, now), computeDemand(m.type, next)]) {
+          held[i] = { vcpus: Math.max(held[i].vcpus, asked.vcpus ?? 0), ramMb: Math.max(held[i].ramMb, asked.ramMb) }
+        }
+      } catch {
+        // Gone, unreachable, or a value PVE alone reads: the reported size stands.
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CONFIG_READS_AT_ONCE, vmMembers.length) }, reader))
+  return held
 }
 
 // ---------------------------------------------------------------------------
@@ -224,7 +262,8 @@ function pendingUsage(pending: PendingQuota[], vmMembers: any[], diskBytes: numb
  * Perform a FRESH quota check against PVE pool usage.
  *
  * Queries the PVE pool API to get real-time resource usage, then compares
- * against the configured quota limits for the requested operation.
+ * against the configured quota limits for the requested operation. `vmid` is
+ * the guest an operation with a `target` changes.
  */
 export async function checkVdcQuota(
   connectionId: string,
@@ -233,6 +272,7 @@ export async function checkVdcQuota(
   operation: QuotaOperation,
   storagePolicies?: VdcResolveResult['storagePolicies'],
   node?: string,
+  vmid?: string,
 ): Promise<QuotaCheckResult> {
   // 1. No quota configured AND no storage-policy tiers to meter - allow
   // everything. A vDC's per-storage-policy (tier) quota lives independently
@@ -296,15 +336,19 @@ export async function checkVdcQuota(
     ? await readGuestDiskBytes(conn, connectionId, vmMembers)
     : vmMembers.map((vm: any) => Number(vm.maxdisk) || 0)
 
-  vmMembers.forEach((vm: any, i: number) => {
-    vcpus += vm.maxcpu || 0
-    ramMb += Math.round((vm.maxmem || 0) / 1048576)
+  const sizes = !!operation.target || (operation.addVcpus ?? 0) > 0 || (operation.addRamMb ?? 0) > 0
+  const meterSizing = !!quota && (quota.maxVcpus !== null || quota.maxRamMb !== null) && sizes
+  const held = await heldByGuests(conn, vmMembers, meterSizing)
+
+  vmMembers.forEach((_vm: any, i: number) => {
+    vcpus += held[i].vcpus
+    ramMb += held[i].ramMb
     storageMb += Math.round(diskBytes[i] / 1048576)
   })
 
   // Creations still running (roadmap#265), on top of what the pool shows.
   const pending = pendingVdcQuota(connectionId, poolName)
-  const reserved = pendingUsage(pending, vmMembers, diskBytes)
+  const reserved = pendingUsage(pending, vmMembers, held, diskBytes)
   vcpus += reserved.vcpus
   ramMb += reserved.ramMb
   storageMb += reserved.storageMb
@@ -334,8 +378,10 @@ export async function checkVdcQuota(
   // 7. Check each quota field against requested operation
   const violations: string[] = []
 
-  const addVcpus = operation.addVcpus ?? 0
-  const addRamMb = operation.addRamMb ?? 0
+  const { target } = operation
+  const before = target ? held[vmMembers.findIndex((m: any) => String(m.vmid) === vmid)] : undefined
+  const addVcpus = target ? Math.max(0, (target.vcpus ?? 0) - (before?.vcpus ?? 0)) : operation.addVcpus ?? 0
+  const addRamMb = target ? Math.max(0, target.ramMb - (before?.ramMb ?? 0)) : operation.addRamMb ?? 0
   const addStorageMb = operation.addStorageMb ?? 0
   const addVms = operation.addVms ?? 0
 
@@ -422,11 +468,12 @@ export type QuotaReservationResult = QuotaCheckResult & {
 }
 
 /**
- * The quota check of a guest creation (create, clone, catalogue deployment),
- * with what it was admitted for reserved in the same step (roadmap#265).
- * Checks of the same pool run one at a time, so creations sent in parallel see
- * each other. The caller releases the reservation when the PVE task ends, or
- * right away when the creation is not started.
+ * The quota check of a guest creation (create, clone, catalogue deployment) or
+ * of a guest that grows (config, disk, rollback), with what it was admitted for
+ * reserved in the same step (roadmap#265). Checks of the same pool run one at a
+ * time, so requests sent in parallel see each other. The caller releases the
+ * reservation when PVE has written the change, or right away when nothing is
+ * started.
  */
 export function checkAndReserveVdcQuota(
   connectionId: string,
@@ -438,15 +485,18 @@ export function checkAndReserveVdcQuota(
   vmid: string,
 ): Promise<QuotaReservationResult> {
   return withVdcLock(quotaPoolKey(connectionId, poolName), async () => {
-    const check = await checkVdcQuota(connectionId, poolName, quota, operation, storagePolicies, node)
+    const check = await checkVdcQuota(connectionId, poolName, quota, operation, storagePolicies, node, vmid)
     const metered = !!quota || (storagePolicies?.length ?? 0) > 0
     if (!check.allowed || !metered) return { ...check, release: () => {} }
     const release = reserveVdcQuota(connectionId, poolName, vmid, {
-      vcpus: operation.addVcpus ?? 0,
-      ramMb: operation.addRamMb ?? 0,
+      // The whole size, not the gain: what the guest holds may still go down
+      // in the pool figures before this change is written.
+      vcpus: (operation.target ? operation.target.vcpus : operation.addVcpus) ?? 0,
+      ramMb: (operation.target ? operation.target.ramMb : operation.addRamMb) ?? 0,
       storageMb: operation.addStorageMb ?? 0,
       vms: operation.addVms ?? 0,
       storageMbByStorage: operation.addStorageMbByStorage,
+      storageOnTop: operation.type === 'config' || operation.type === 'resize',
     })
     return { ...check, release }
   })

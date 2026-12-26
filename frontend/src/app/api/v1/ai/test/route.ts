@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { validateAIUrl } from "@/lib/ai/url-guard"
 import { resolveMaskedAiSecrets } from "@/lib/ai/storedSecrets"
+import { SecretRetypeRequired, secretRetypeBody } from "@/lib/crypto/savedSecret"
 import { getRequestLocale, languageInstruction } from "@/lib/ai/locale"
 import { fetchOllamaCapabilities, OllamaProbeTimeoutError, probeOllamaModel } from "@/lib/ai/ollama"
 import { preflightVerdict } from "@/lib/ai/qualifiedModels"
@@ -163,6 +164,8 @@ return NextResponse.json({
     }
     
   } catch (e) {
+    if (e instanceof SecretRetypeRequired) return NextResponse.json(secretRetypeBody(), { status: 400 })
+
     const message = (e as { message?: string } | null | undefined)?.message
     console.error('AI test failed:', sanitizeLog(message || e))
 

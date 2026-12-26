@@ -195,6 +195,22 @@ describe("GET /api/v1/connections/[id]/nodes (cross-tenant ManagedHost handling)
     expect(globalUpsertMock).not.toHaveBeenCalled()
   })
 
+  it("a vDC tenant on a provider connection never creates a row of its own", async () => {
+    currentTenantId = "vdc-1"
+    getInfraMock.mockResolvedValue({ kind: "iaas", vdcScope: { connectionIds: new Set(["c-pool"]), nodesByConnection: new Map([["c-pool", new Set(["pve1"])]]) } })
+    getConnectionByIdMock.mockResolvedValue(POOL_CONN)
+    mockPveNodes()
+
+    const res = await callRoute(GET, { params: { id: "c-pool" } })
+
+    expect(res.status).toBe(200)
+    expect(sessionUpsertMock).not.toHaveBeenCalled()
+    expect(sessionDeleteManyMock).not.toHaveBeenCalled()
+    expect(globalUpsertMock).toHaveBeenCalledWith(
+      expect.objectContaining({ create: expect.objectContaining({ connectionId: "c-pool", tenantId: "default" }) })
+    )
+  })
+
   it("a fleet-view cache entry is not served to a scoped default-tenant caller", async () => {
     // Authorized NOC caller fills the 30s response cache for the MSP connection
     mockPveNodes()

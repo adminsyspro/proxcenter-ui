@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { checkPermission, getCurrentGuestRowCheck, PERMISSIONS } from "@/lib/rbac"
 import { getCurrentTenantId } from "@/lib/tenant"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
 import { listMoves } from "@/lib/vdc/move/status"
@@ -19,7 +19,7 @@ async function handleGet(req: Request, ctx: { principal?: Principal }) {
     const tenantId = await getCurrentTenantId()
     const activeOnly = new URL(req.url).searchParams.get("active") === "1"
 
-    const moves = await listMoves({ tenantId, isProvider: tenantId === DEFAULT_TENANT_ID, activeOnly })
+    const moves = await listMoves({ tenantId, isProvider: tenantId === DEFAULT_TENANT_ID, activeOnly, visible: await getCurrentGuestRowCheck(PERMISSIONS.VM_VIEW) })
     // A token restricted to some connections only sees the moves between them.
     return NextResponse.json({ data: await filterToTokenPerimeter(moves, ctx?.principal, m => [m.sourceConnectionId, m.targetConnectionId]) })
   } catch (e: any) {

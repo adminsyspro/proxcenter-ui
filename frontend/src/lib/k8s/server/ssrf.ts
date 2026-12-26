@@ -30,6 +30,7 @@
 // User.keyData as BASE64, so anything fed through KubeConfig.loadFromOptions
 // must be base64, not raw PEM.
 
+import { limitAnswers } from './answerBudget'
 import * as http from 'node:http'
 import * as https from 'node:https'
 import * as dns from 'node:dns'
@@ -284,7 +285,7 @@ export function buildGuardedTransport(opts: GuardedTransportOptions): GuardedTra
  * The undici twin of buildGuardedTransport, for what the client library sends
  * through `fetch`: the same policy and TLS options, on undici's own dial.
  * undici wraps a refusal in `TypeError: fetch failed`; the guard's message is
- * its `cause`.
+ * its `cause`. Its answers count in the memory the clusters may take.
  */
 export function buildGuardedDispatcher(opts: GuardedTransportOptions): Dispatcher {
   const connect = buildConnector({
@@ -296,7 +297,7 @@ export function buildGuardedDispatcher(opts: GuardedTransportOptions): Dispatche
     // idle timeout of cloud load balancers.
     keepAliveInitialDelay: 30_000,
   })
-  return new Agent({
+  const agent = new Agent({
     allowH2: false,
     connect: (target, callback) => {
       const refusal = target.protocol === 'https:'
@@ -311,6 +312,7 @@ export function buildGuardedDispatcher(opts: GuardedTransportOptions): Dispatche
       connect(opts.serverName ? { ...target, servername: opts.serverName } : target, callback)
     },
   })
+  return limitAnswers(agent, opts.pin ? `${opts.pin.host}:${opts.pin.port}` : 'an unnamed cluster')
 }
 
 /**

@@ -21,6 +21,7 @@ import { NextResponse } from "next/server"
 
 import { prisma } from "@/lib/db/prisma"
 import { isUserProtected, isUserSuperAdmin } from "@/lib/rbac"
+import { isServiceDeskAccount, SERVICE_DESK_ACCOUNT_ERROR } from "@/lib/rbac/serviceDesk"
 
 /**
  * Hide provider-level accounts (super_admin + provider_admin) from
@@ -34,6 +35,26 @@ export async function denyIfTargetIsProtectedAndCallerIsNot(
   if (!(await isUserProtected(targetUserId))) return null
   if (callerUserId && (await isUserSuperAdmin(callerUserId))) return null
   return NextResponse.json({ error: "User not found" }, { status: 404 })
+}
+
+/**
+ * An account action (as opposed to a membership or a grant) reaches every
+ * tenant of the user. A customer tenant only takes it on an account that is
+ * its own: not the provider's service desk, nor a user of another tenant too.
+ * `db` is the transaction that writes, when the answer must hold until then.
+ */
+export async function denyIfAccountIsShared(
+  targetUserId: string,
+  tenantId: string,
+  db: Pick<typeof prisma, "userTenant" | "rbacServiceDeskAssignment" | "rbacUserRole"> = prisma,
+): Promise<NextResponse | null> {
+  if (await isServiceDeskAccount(targetUserId, db)) return NextResponse.json(SERVICE_DESK_ACCOUNT_ERROR, { status: 403 })
+  const elsewhere = await db.userTenant.count({ where: { userId: targetUserId, tenantId: { not: tenantId } } })
+  if (elsewhere === 0) return null
+  return NextResponse.json(
+    { error: "This user also belongs to other tenants; their account is managed by the provider", code: "SHARED_ACCOUNT" },
+    { status: 403 },
+  )
 }
 
 /**

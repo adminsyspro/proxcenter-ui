@@ -145,6 +145,19 @@ describe('guardTenantStorageWrite', () => {
       })
     })
 
+    it("refuses a file in another tenant's namespace on a writable storage, whatever the separator", async () => {
+      tenantFindManyMock.mockReset().mockResolvedValue([{ id: 't-test', slug: 'acme' }, { id: 't-other', slug: 'other' }])
+      getTenantInfrastructureScopeMock.mockResolvedValue(makeIaasScope('conn-1', ['local']))
+      getConnectionByIdMock.mockResolvedValue({ id: 'conn-1' })
+      pveFetchMock.mockResolvedValue({ type: 'dir', shared: 0 })
+      for (const filename of ['custom-other-x.iso', 'a\\custom-other-x.iso', 'iso/custom-other-x.iso']) {
+        expect((await guardTenantStorageWrite('conn-1', 'local', { filename }))?.status, filename).toBe(403)
+      }
+      for (const filename of ['custom-acme-x.iso', 'My file (1).iso', 'custom-x.iso', null]) {
+        expect(await guardTenantStorageWrite('conn-1', 'local', { filename }), String(filename)).toBeNull()
+      }
+    })
+
     it('returns 403 when storage is in scope but backend is shared (shared=1)', async () => {
       getTenantInfrastructureScopeMock.mockResolvedValue(
         makeIaasScope('conn-1', ['cephfs'])
@@ -302,6 +315,15 @@ describe('guardTenantStorageWrite', () => {
         expect((await res!.json()).error).toMatch(/custom-acme-/)
       })
 
+      it('refuses a name Proxmox would not store as it is written', async () => {
+        tenantFindManyMock.mockResolvedValue([{ id: 't-test', slug: 'acme' }, { id: 't-other', slug: 'other' }])
+        getTenantInfrastructureScopeMock.mockResolvedValue(uploadScope())
+        for (const filename of ['custom-acme-\\custom-other-x.iso', 'custom-acme-\\debian.iso', 'custom-acme-a b.iso', 'custom-acme-a"b.iso', 'custom-acme-é.iso']) {
+          const res = await guardTenantStorageWrite('conn-1', 'isolib', { filename })
+          expect(res?.status, filename).toBe(403)
+        }
+      })
+
       it('fails closed when the caller cannot name the file', async () => {
         getTenantInfrastructureScopeMock.mockResolvedValue(uploadScope())
         const res = await guardTenantStorageWrite('conn-1', 'isolib')
@@ -355,6 +377,7 @@ describe('resolveUploadOwner', () => {
 
   it('judges the basename of a volid-shaped input', () => {
     expect(resolveUploadOwner('isolib:iso/custom-other-x.iso', slugs)).toEqual({ kind: 'tenant', slug: 'other' })
+    expect(resolveUploadOwner('custom-acme-a\\custom-other-x.iso', slugs)).toEqual({ kind: 'tenant', slug: 'other' })
   })
 })
 
@@ -391,6 +414,13 @@ describe('tenantUploadFilename', () => {
     expect(await tenantUploadFilename('conn-1', 'isolib', 'custom-acme-x.iso')).toBe('custom-acme-x.iso')
     expect(await tenantUploadFilename('conn-1', 'isolib', 'iso/custom-acme-x.iso')).toBe('custom-acme-x.iso')
     expect(await tenantUploadFilename('conn-1', 'isolib', 'debian.iso')).toBe('custom-acme-debian.iso')
+  })
+
+  it('on an upload library: the name is the one Proxmox stores, a separator is left for the guard to refuse', async () => {
+    getTenantInfrastructureScopeMock.mockResolvedValue(scope())
+    expect(await tenantUploadFilename('conn-1', 'isolib', 'Win10 22H2 (x64).iso')).toBe('custom-acme-Win10_22H2__x64_.iso')
+    const name = await tenantUploadFilename('conn-1', 'isolib', 'a\\custom-other-x.iso')
+    expect((await guardTenantStorageWrite('conn-1', 'isolib', { filename: name, content: 'iso' }))?.status).toBe(403)
   })
 
   it("on an upload library: another tenant's prefix is namespaced too, never impersonated", async () => {

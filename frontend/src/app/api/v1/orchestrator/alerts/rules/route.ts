@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server'
 
+import { ALERT_RULE } from '@/lib/orchestrator/bodyShapes'
 import { orchestratorFetch } from '@/lib/orchestrator/client'
+import { readKnownFields } from '@/lib/orchestrator/requestBody'
 import { demoResponse } from '@/lib/demo/demo-api'
-import { getCurrentTenantId, getTenantConnectionIds, getSessionPrisma, DEFAULT_TENANT_ID } from '@/lib/tenant'
+import { getCurrentTenantId } from '@/lib/tenant'
 import { getTenantInfrastructureScope, maskingScope } from '@/lib/tenant/infraScope'
 import { checkPermission, PERMISSIONS, getCurrentRbacInfraScope } from '@/lib/rbac'
 import { isFlatRecordVisible } from '@/lib/rbac/infraScope'
 import { ruleVisibleToTenant, setRuleOwner } from '@/lib/alerts/ruleOwners'
+import { resolveRuleConnection } from '@/lib/alerts/ruleConnection'
 import { injectVdcNodeScope } from '@/lib/alerts/ruleScope'
 import { withAudit } from '@/lib/audit/withAudit'
 
@@ -88,58 +91,13 @@ async function handlePost(req: Request) {
     const denied = await checkPermission(PERMISSIONS.ALERTS_MANAGE)
     if (denied) return denied
 
-    const body = await req.json()
+    const read = readKnownFields(await req.json(), ALERT_RULE)
+    if ('response' in read) return read.response
+    const { body } = read
     const tenantId = await getCurrentTenantId()
-    const isVdcTenant = tenantId !== DEFAULT_TENANT_ID
 
-    // For non-default tenants the rule form has no connection picker -- auto-fill
-    // from the tenant's infrastructure scope. MSP tenants own connections
-    // directly (infra.connectionIds); IaaS tenants slice provider clusters via
-    // vDCs (infra.vdcScope.connectionIds). Alert rules react to PVE tasks/events,
-    // so we pick from the PVE side of the scope only (not PBS bindings).
-    if (isVdcTenant && !body.connection_id) {
-      const infra = await getTenantInfrastructureScope(tenantId)
-      let pveIds: string[]
-      if (infra.kind === 'msp') {
-        // MSP tenants own connections directly but those may include PBS or
-        // external connections. Alert rules are PVE-only, so query only the
-        // PVE connections the session-scoped Prisma client can see (already
-        // restricted to the MSP tenant's owned connections).
-        const prisma = await getSessionPrisma()
-        const ownedPve = await prisma.connection.findMany({ where: { type: 'pve' }, select: { id: true } })
-        pveIds = ownedPve.map((c: any) => c.id)
-      } else if (infra.kind === 'iaas') {
-        // IaaS vDC scope is already PVE-only.
-        pveIds = [...infra.vdcScope.connectionIds]
-      } else {
-        pveIds = []
-      }
-      if (pveIds.length === 1) {
-        body.connection_id = pveIds[0]
-      } else if (pveIds.length === 0) {
-        return NextResponse.json(
-          { error: 'No cluster available in your scope' },
-          { status: 400 }
-        )
-      } else {
-        return NextResponse.json(
-          { error: 'Multiple clusters in scope; please specify connection_id explicitly' },
-          { status: 400 }
-        )
-      }
-    }
-
-    // Validate connection_id belongs to current tenant
-    if (body.connection_id) {
-      const tenantConnectionIds = await getTenantConnectionIds()
-
-      if (!tenantConnectionIds.has(body.connection_id)) {
-        return NextResponse.json(
-          { error: 'Connection not found or not owned by current tenant' },
-          { status: 403 }
-        )
-      }
-    }
+    const refused = await resolveRuleConnection(body, tenantId)
+    if (refused) return refused
 
     // vDC tenants: pin node_pattern to the vDC's nodes (see helper
     // docstring). Stops a tenant A rule from firing on tenant B's VMs

@@ -9,6 +9,7 @@ import { pveFetch } from "@/lib/proxmox/client"
 import { pbsFetch } from "@/lib/proxmox/pbs-client"
 import { aggregateStorage, isSharedStorage, type AggregatedStorage } from "@/lib/proxmox/storage"
 import { getRBACContext, filterVmsByPermission, PERMISSIONS, checkPermission, getRbacInfraScope, applyRbacInfraFilter, filterStorageDataForRbac, filterVisibleConnections, filterCandidateConnections, hasStorageGrant, isConnectionVisible, mayHaveVisibleGuests, pruneEmptyConnections, type RbacInfraScope } from "@/lib/rbac"
+import { INFRA_VIEW_PERMISSIONS } from "@/lib/rbac/infraPermissions"
 import { resolveManagementIp } from "@/lib/proxmox/resolveManagementIp"
 import { readPools, readStorageResources, type PoolFacts } from "@/lib/inventory/proxmoxProjections"
 import { attachGuestDiskTotals, onlineNodeSet } from "@/lib/inventory/guestDiskTotals"
@@ -27,6 +28,7 @@ import {
 import { applyVdcFilter, type VdcScope } from "@/lib/vdc/scope"
 import { getVdcContext } from "@/lib/vdc/context"
 import { getTenantInfrastructureScope, inventoryConnectionPlan, maskingScope, type InfraScope } from "@/lib/tenant/infraScope"
+import { iaasInventoryStorageView } from "@/lib/connections/iaasView"
 import { cephVisibleTo } from "@/lib/ceph/tenantVisibility"
 
 export const runtime = "nodejs"
@@ -143,7 +145,8 @@ type StorageData = {
 /**
  * Restrict a StorageData payload to what the tenant's vDC allows:
  * only the assigned nodes, only the non-shared storages, and the vDC's
- * allowlist of storage IDs. Returns null if nothing remains for this
+ * allowlist of storage IDs, without the provider's paths and capacities.
+ * Returns null if nothing remains for this
  * connection (caller should skip the send).
  */
 function scopeStorageDataForTenant(
@@ -160,7 +163,7 @@ function scopeStorageDataForTenant(
     .filter(n => allowedNodes.has(n.node))
     .map(n => ({
       ...n,
-      storages: n.storages.filter(s => !s.shared && allowedStorages.has(s.storage)),
+      storages: n.storages.filter(s => !s.shared && allowedStorages.has(s.storage)).map(s => iaasInventoryStorageView(s)),
     }))
   return { ...data, nodes, sharedStorages: [] }
 }
@@ -680,9 +683,12 @@ function streamCached(cached: CachedInventory, viewer: Viewer): Response {
         for (const cluster of scopedClusters) {
           send('cluster', cluster)
         }
+        const sentPbs: PbsServerData[] = []
         for (const pbs of visiblePbs) {
           const scoped = await scopePbsDataForTenant(pbs, mask)
-          if (scoped) send('pbs', scoped)
+          if (!scoped) continue
+          sentPbs.push(scoped)
+          send('pbs', scoped)
         }
         // The cache has two producers (#938 recette, #921): fetchRawInventory,
         // behind /api/v1/inventory and the Prometheus scrape, writes the
@@ -708,7 +714,9 @@ function streamCached(cached: CachedInventory, viewer: Viewer): Response {
         if (visibleExt.length > 0) {
           send('external', visibleExt)
         }
-        send('done', { stats: cached.stats })
+        // Counted on what this viewer received: the entry's own totals are the
+        // whole cluster's.
+        send('done', { stats: inventoryStats(scopedClusters, sentPbs) })
       } finally {
         controller.close()
       }
@@ -852,6 +860,9 @@ function streamShared(shared: SharedInventoryFetch, viewer: Viewer): Response {
       // Set by the `connections` event, which always comes first.
       let isVisibleConn: (connId: string) => boolean = () => false
       let visiblePbsIds = new Set<string>()
+      // What this viewer received: the final totals count nothing else.
+      const sentClusters: ClusterData[] = []
+      const sentPbs: PbsServerData[] = []
 
       const handle = async (ev: InventoryFetchEvent) => {
         switch (ev.kind) {
@@ -879,7 +890,9 @@ function streamShared(shared: SharedInventoryFetch, viewer: Viewer): Response {
           case 'cluster': {
             if (!isVisibleConn(ev.data.id)) break
             const scoped = await scopeClusterForViewer(ev.data, rbacCtx, mask, rbacScope)
-            if (scoped) send('cluster', scoped)
+            if (!scoped) break
+            sentClusters.push(scoped)
+            send('cluster', scoped)
             break
           }
           case 'storage': {
@@ -891,7 +904,9 @@ function streamShared(shared: SharedInventoryFetch, viewer: Viewer): Response {
           case 'pbs': {
             if (!visiblePbsIds.has(ev.data.id)) break
             const scoped = await scopePbsDataForTenant(ev.data, mask)
-            if (scoped) send('pbs', scoped)
+            if (!scoped) break
+            sentPbs.push(scoped)
+            send('pbs', scoped)
             break
           }
         }
@@ -907,7 +922,7 @@ function streamShared(shared: SharedInventoryFetch, viewer: Viewer): Response {
 
       shared.result
         .then(
-          data => queue.then(() => send('done', { stats: data.stats })),
+          () => queue.then(() => send('done', { stats: inventoryStats(sentClusters, sentPbs) })),
           e => queue.then(() => {
             console.error('[inventory-stream] Error:', e?.message)
             send('error', { message: e?.message || String(e) })
@@ -959,7 +974,7 @@ export async function GET(request: NextRequest) {
   const infra = await getTenantInfrastructureScope(tenantId)
   const viewer: Viewer = {
     rbacCtx,
-    rbacScope: rbacCtx && !rbacCtx.isAdmin ? await getRbacInfraScope(rbacCtx.userId ?? rbacCtx.principal, rbacCtx.tenantId) : null,
+    rbacScope: rbacCtx && !rbacCtx.isAdmin ? await getRbacInfraScope(rbacCtx.userId ?? rbacCtx.principal, rbacCtx.tenantId, INFRA_VIEW_PERMISSIONS) : null,
     mask: maskingScope(infra),
   }
 

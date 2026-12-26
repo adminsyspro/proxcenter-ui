@@ -1,3 +1,4 @@
+import type { CredentialsAnswer } from '@/lib/auth/credentialsNotice'
 import type { UserRoleEntry } from '@/lib/rbac/userRoleSummary'
 
 /** One membership of a user, as GET /api/v1/users lists it. */
@@ -60,7 +61,7 @@ export type UserWithRoles = UserRow & { roles: UserRole[] }
 
 /** Answer of POST /api/v1/users and PATCH /api/v1/users/[id]. */
 export interface SaveUserResponse {
-  data?: { id: string }
+  data?: { id: string; email?: string } & NonNullable<CredentialsAnswer>
   error?: string
 }
 

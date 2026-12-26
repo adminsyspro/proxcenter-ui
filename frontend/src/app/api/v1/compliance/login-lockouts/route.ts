@@ -1,10 +1,12 @@
 // GET/DELETE /api/v1/compliance/login-lockouts
 // Accounts and client IPs currently locked by the login policy, accounts whose
 // second factor is throttled, and the admin unlock
-// (DELETE ?kind=account|ip|totp&key=...; a totp key is the user id).
+// (DELETE ?kind=account|ip|totp&key=...; a totp key is the user id). Provider
+// only: the locks are the whole installation's, no row names a tenant.
 import { NextResponse } from 'next/server'
 
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
+import { requireProviderTenant } from '@/lib/tenant'
 import { demoResponse } from '@/lib/demo/demo-api'
 import { listActiveLocks, unlockLogin, type ActiveLockKind } from '@/lib/auth/loginLockout'
 import { audit } from '@/lib/audit'
@@ -29,6 +31,8 @@ export async function GET(req: Request) {
   try {
     const denied = await checkPermission(PERMISSIONS.ADMIN_COMPLIANCE)
     if (denied) return denied
+    const providerOnly = await requireProviderTenant()
+    if (providerOnly) return providerOnly
 
     return NextResponse.json({ data: await listActiveLocks() })
   } catch (e: any) {
@@ -44,6 +48,8 @@ async function handleDelete(req: Request) {
   try {
     const denied = await checkPermission(PERMISSIONS.ADMIN_COMPLIANCE)
     if (denied) return denied
+    const providerOnly = await requireProviderTenant()
+    if (providerOnly) return providerOnly
 
     const params = new URL(req.url).searchParams
     const kind = params.get('kind')

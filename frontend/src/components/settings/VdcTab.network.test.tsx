@@ -117,6 +117,7 @@ beforeEach(() => {
       ] } })
     }
     if (url.endsWith('/api/v1/admin/vdcs')) return jsonRes({ data: [VDC] })
+    if (url.endsWith('/api/v1/admin/vdcs/open-nics')) return jsonRes({ data: { nics: [], unread: [] } })
     if (url.includes('/node-addresses')) return jsonRes({ data: NODE_ADDRESSES })
     if (url.includes('/api/v1/admin/tenant-networks?tenantId=t1')) return jsonRes({ data: STRETCHED })
     if (url.includes('/users')) return jsonRes({ data: [] })
@@ -177,6 +178,35 @@ describe('VdcTab: Network tab of the edit dialog', () => {
     // Only the stretched networks this vDC carries.
     await scope.findByText('backbone · VNI 10002 · v32cf5fc')
     expect(scope.queryByText(/other · VNI/)).toBeNull()
+  })
+
+  it('warns on a shared bridge that is not VLAN-aware, not on the others', async () => {
+    const answer = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (input: any, init?: any) =>
+      String(input).endsWith('/provider-bridges')
+        ? jsonRes({ data: [
+          { iface: 'vmbr1', type: 'bridge', vlanAware: true }, { iface: 'vmbr2', type: 'bridge', vlanAware: false },
+          { iface: 'vwan', type: 'sdn-vnet', zone: 'z1' },
+        ] })
+        : answer(input, init))
+    const { scope } = await openNetworkTab()
+    const warnings = () => scope.queryAllByText(/^Not VLAN-aware on every node/)
+
+    fireEvent.click(await scope.findByRole('checkbox', { name: /vmbr1/ }))
+    fireEvent.click(scope.getByRole('checkbox', { name: /vwan/ }))
+    expect(warnings()).toHaveLength(0)
+    fireEvent.click(scope.getByRole('checkbox', { name: /vmbr2/ }))
+    expect(warnings()).toHaveLength(1)
+  })
+
+  it('opens the list of the interfaces open to every VLAN', async () => {
+    renderWithProviders(<VdcTab />)
+    await vdcRow()
+    const scans = () => vi.mocked(fetch).mock.calls.filter(c => String(c[0]).endsWith('/open-nics'))
+    expect(scans()).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Interfaces open to every VLAN' }))
+    expect(await screen.findByText('Every vDC interface is limited to its own VLANs.')).toBeInTheDocument()
   })
 
   it('fills the node addresses sequentially from the segment and sends the transport with the vDC', async () => {

@@ -5,6 +5,8 @@
 import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
+
+import { secretRetypeText } from '@/lib/crypto/secretRetypeText'
 import { useTheme } from '@mui/material/styles'
 
 import {
@@ -684,7 +686,7 @@ export default function ConnectionDialog({
       if (e?.body?.code === 'tls_confirmation_required' && e.body.tls) {
         setTlsPrompt({ view: e.body.tls, form: finalForm, error: null })
       } else {
-        setError(e.message || 'Error saving connection')
+        setError(secretRetypeText(e?.body, t) || e.message || 'Error saving connection')
       }
     } finally {
       setSaving(false)

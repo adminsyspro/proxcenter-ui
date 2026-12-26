@@ -1,4 +1,4 @@
-import { execFileSync, spawn, type ChildProcess } from "node:child_process"
+import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process"
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -179,7 +179,7 @@ describe("node-side file and image builders", () => {
     const remotePath = `/vmfs/volumes/${hostileDs}`
     const mountPath = join(dir, "mnt $(touch pwned)")
     const spec = { mountPath, options: "allow_other,reconnect,ssh_command=/tmp/w.sh", user: "root", host: "esx", remotePath }
-    const [argv] = argvOf(["sshfs"], sshfsMountCommand(spec))
+    const [argv] = argvOf(["sshfs"], `mount() { :; }; findmnt() { echo nosymfollow; }; ${sshfsMountCommand(spec)}`)
     expect(argv).toEqual(["-o", spec.options, `root@esx:${remotePath}`, mountPath])
     expect(existsSync(mountPath)).toBe(true)
 
@@ -188,15 +188,31 @@ describe("node-side file and image builders", () => {
     const password = `p'w$(touch ${canary})`
     const withPassword = sshfsMountCommand({ ...spec, options: `password_stdin,${spec.options}` })
     expect(withPassword).not.toContain("p'w")
-    const out = execFileSync("bash", ["-c", `sshfs() { IFS= read -r pw; printf '%s${SEP}' "$pw" "$@"; }\n${withPassword}`], { encoding: "utf8", env: ENV, input: password })
+    const out = execFileSync("bash", ["-c", `mount() { :; }; findmnt() { echo nosymfollow; }; sshfs() { IFS= read -r pw; printf '%s${SEP}' "$pw" "$@"; }\n${withPassword}`], { encoding: "utf8", env: ENV, input: password })
     expect(out.split(SEP).slice(0, -1)).toEqual([password, "-o", `password_stdin,${spec.options}`, `root@esx:${remotePath}`, mountPath])
     noCanary()
+  })
+
+  it("sshfsMountCommand keeps the datastore mounted only when the node follows none of its symbolic links", () => {
+    const mountPath = join(dir, "mnt2")
+    const run = (flags: string) => {
+      const stubs = `sshfs() { :; }; mount() { printf 'mount %s\n' "$*"; }; findmnt() { echo ${flags}; }; fusermount() { printf 'fusermount %s\n' "$*"; }`
+      const r = spawnSync("bash", ["-c", `${stubs}\n${sshfsMountCommand({ mountPath, options: "reconnect", user: "root", host: "esx", remotePath: "/vmfs/volumes/x" })}`], { encoding: "utf8", env: ENV })
+
+      return { status: r.status, out: r.stdout }
+    }
+    const kept = run("rw,nosuid,nodev,relatime,nosymfollow")
+    expect(kept).toEqual({ status: 0, out: `mount -o remount,bind,nosuid,nodev,nosymfollow ${mountPath}\n` })
+    const refused = run("rw,nosuid,nodev,relatime")
+    expect(refused.status).not.toBe(0)
+    expect(refused.out).toContain(`fusermount -uz ${mountPath}`)
+    expect(refused.out).toContain("nosymfollow")
   })
 
   it("qemuImgInfoCommand and qemuNbdServeCommand quote the image path", () => {
     const image = join(dir, hostileRel)
     expect(argvOf(["qemu-img"], qemuImgInfoCommand(image, "vmdk"), "bash", ["timeout"])).toEqual([["info", "-f", "vmdk", image]])
-    expect(argvOf(["qemu-img"], qemuImgInfoCommand(image), "bash", ["timeout"])).toEqual([["info", image]])
+    expect(argvOf(["qemu-img"], qemuImgInfoCommand(image, "raw"), "bash", ["timeout"])).toEqual([["info", "-f", "raw", image]])
     const sock = `${dir}/nbd $(touch pwned).sock`
     expect(argvOf(["qemu-nbd"], qemuNbdServeCommand(sock, "raw", image))).toEqual([
       [`--fork`, `--persistent`, `--socket=${sock}`, `--format=raw`, `--cache=writeback`, `--aio=threads`, image],
@@ -221,6 +237,11 @@ describe("node-side file and image builders", () => {
       [`if=${source}`, `of=${device}`, "bs=4M", "status=progress"],
     ])
     noCanary()
+  })
+
+  it("writeScriptCommand keeps the form the orchestrator admits, and quotes any other path", () => {
+    expect(writeScriptCommand("/tmp/x-1.sh", "echo a")).toBe("cat > \"/tmp/x-1.sh\" << 'PCEOF'\necho a\nPCEOF")
+    expect(writeScriptCommand("/tmp/$(id) x", "echo a")).toMatch(/^cat > '\/tmp\/\$\(id\) x' << /)
   })
 
   it("writeScriptCommand refuses a body that would end its own heredoc", () => {

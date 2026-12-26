@@ -219,9 +219,14 @@ describe("runWarmNodePreflight", () => {
 
   it("honours a custom vddkLibdir so the verdict matches the migration's libdir", async () => {
     mockSSH.mockResolvedValue({ success: true, output: ALL_PRESENT })
-    const r = await runWarmNodePreflight("conn", "pve1", "/opt/vddk")
-    expect(r.libdir).toBe("/opt/vddk")
-    expect(mockSSH).toHaveBeenCalledWith("conn", { host: "10.0.0.7", port: 2201, source: "override" }, expect.stringContaining("'/opt/vddk'/lib64/libvixDiskLib.so"), undefined, { op: "migration.warm", readOnly: true })
+    const r = await runWarmNodePreflight("conn", "pve1", "/usr/lib/vmware-vix-disklib")
+    expect(r.libdir).toBe("/usr/lib/vmware-vix-disklib")
+    expect(mockSSH).toHaveBeenCalledWith("conn", { host: "10.0.0.7", port: 2201, source: "override" }, expect.stringContaining("'/usr/lib/vmware-vix-disklib'/lib64/libvixDiskLib.so"), undefined, { op: "migration.warm", readOnly: true })
+  })
+
+  it("probes no other directory", async () => {
+    await expect(runWarmNodePreflight("conn", "pve1", "/opt/vddk")).rejects.toThrow(/vddkLibdir/)
+    expect(mockSSH).not.toHaveBeenCalled()
   })
 
   it("returns no-go with the missing deps when the node is not prepared", async () => {

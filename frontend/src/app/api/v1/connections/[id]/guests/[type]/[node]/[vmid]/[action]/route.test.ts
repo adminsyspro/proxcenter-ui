@@ -37,6 +37,8 @@ vi.mock('@/lib/tenant/infraScope', async io => ({
   getTenantInfrastructureScope: (...a: unknown[]) => m.getTenantInfrastructureScope(...a),
 }))
 
+import { holdGuestNics, resetNicHolds } from '@/lib/vdc/nicHold'
+
 import { POST } from './route'
 
 const PARAMS = { id: 'c1', type: 'qemu', node: 'pve1', vmid: '100', action: 'start' }
@@ -117,5 +119,24 @@ describe('POST .../[action]', () => {
     expect((await call()).status).toBe(403)
     expect(m.getConnectionById).not.toHaveBeenCalled()
     expect(m.pveFetch).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST .../[action] on a guest whose NICs are still to be limited', () => {
+  beforeEach(() => resetNicHolds())
+
+  it.each(['start', 'resume', 'reboot', 'reset'])('refuses %s until they are', async action => {
+    const done = holdGuestNics('c1', '100')
+    const res = await call({ ...PARAMS, action })
+    expect(res.status).toBe(409)
+    expect(powerCalls()).toHaveLength(0)
+
+    done()
+    expect((await call({ ...PARAMS, action })).status).toBe(200)
+  })
+
+  it('still stops it', async () => {
+    holdGuestNics('c1', '100')
+    expect((await call({ ...PARAMS, action: 'stop' })).status).toBe(200)
   })
 })

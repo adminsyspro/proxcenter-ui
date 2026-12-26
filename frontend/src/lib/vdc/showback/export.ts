@@ -10,6 +10,7 @@
 // contracted costs are equal.
 //
 // The simple CSV is the same lines with readable headers, for a spreadsheet.
+import { spreadsheetText } from '@/lib/export/spreadsheet'
 import { SKU_UNIT, type ShowbackCharge, type ShowbackSku } from './valuation'
 
 export const FOCUS_VERSION = '1.4'
@@ -57,8 +58,7 @@ function billingPeriod(d: Date): { start: Date; end: Date } {
 function csvCell(value: Cell): string {
   if (value === null) return ''
   if (typeof value === 'number') return focusNumber(value)
-  // Leading = + - @ would be read as a formula by a spreadsheet.
-  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
+  const safe = spreadsheetText(value)
   return /[",\n\r;]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 

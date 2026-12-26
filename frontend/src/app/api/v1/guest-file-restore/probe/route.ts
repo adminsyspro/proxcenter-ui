@@ -12,7 +12,7 @@
 import { NextResponse } from 'next/server'
 
 import { getConnectionByIdOrNull } from '@/lib/connections/getConnection'
-import { authorizeRestoreTarget, denyTokenOutsideRestoreScope, isProviderCaller, requireGuestFileRestoreUser } from '@/lib/guestFileRestore/guard'
+import { authorizeRestoreTarget, denyOutsideRestoreScope, isProviderCaller, requireGuestFileRestoreUser } from '@/lib/guestFileRestore/guard'
 import { SSH_CONNECT_FAILED_MESSAGE, assertSshHostAllowed, opaqueSshErrorClass } from '@/lib/guestFileRestore/guestAddresses'
 import { probeRequestSchema, validationError } from '@/lib/guestFileRestore/schemas'
 import { loadGuestFileRestoreSettings } from '@/lib/guestFileRestore/settings'
@@ -56,7 +56,7 @@ async function handler(request: Request) {
 
     const conn = await getConnectionByIdOrNull(target.connId)
     if (!conn) return NextResponse.json({ error: 'Connection not found' }, { status: 404 })
-    const outside = await denyTokenOutsideRestoreScope(guard.principal, conn, target)
+    const outside = await denyOutsideRestoreScope(guard.principal, conn, target)
     if (outside) return outside
 
     let result: GuestFileRestoreProbeResult

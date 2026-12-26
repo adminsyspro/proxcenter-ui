@@ -433,4 +433,21 @@ describe('loadPublicFleetView — iaas tenant is masked to its vDC', () => {
     expect(view.guests.map(g => g.vmid).sort()).toEqual(['109'])
     expect(view.nodes.map(n => n.node)).toEqual(['n1'])
   })
+
+  it('lists the storages of its vDC without a capacity, and neither the others nor the backup servers', async () => {
+    getTenantInfrastructureScopeMock.mockResolvedValue({
+      kind: 'iaas',
+      vdcScope: {
+        connectionIds: new Set(['pve-1']),
+        nodesByConnection: new Map([['pve-1', new Set(['n1'])]]),
+        poolsByConnection: new Map([['pve-1', new Set(['p1'])]]),
+        storagesByConnection: new Map([['pve-1', new Set(['local'])]]),
+      },
+    })
+    const view = await loadPublicFleetView(undefined)
+    expect(view.storages).toEqual([
+      { connId: 'pve-1', connectionName: 'PVE One', storage: 'local', type: 'dir', shared: false, used: null, total: null, enabled: true, nodes: [] },
+    ])
+    expect(view.pbsServers).toEqual([])
+  })
 })

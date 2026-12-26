@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
@@ -126,6 +128,20 @@ describe('KekDialog', () => {
     expect(screen.queryByText(k.kmsEnterprise)).toBeNull()
     fireEvent.mouseDown(screen.getByRole('combobox'))
     expect(within(screen.getByRole('listbox')).getAllByRole('option').filter(o => o.getAttribute('aria-disabled') === 'true')).toHaveLength(0)
+  })
+
+  it('shows the logo of each provider in the list, and that of the chosen one in the field', () => {
+    renderDialog()
+    fireEvent.mouseDown(screen.getByRole('combobox'))
+    const logoOf = (label: string) => within(screen.getByRole('listbox')).getByText(label).closest('li')?.querySelector('img, i')
+    for (const kind of ['vault', 'ovh', 'scaleway'] as const) {
+      const src = logoOf(k.kinds[kind])?.getAttribute('src')
+      expect(src).toBe(`/images/kms/${kind}.svg`)
+      expect(existsSync(`public${src}`)).toBe(true)
+    }
+    expect(logoOf(k.kinds.config)?.className).toBe('ri-key-2-line')
+    fireEvent.click(within(screen.getByRole('listbox')).getByText(k.kinds.ovh))
+    expect(screen.getByRole('combobox').querySelector('img')?.getAttribute('src')).toBe('/images/kms/ovh.svg')
   })
 
   it('goes back to the installation configuration without any field', async () => {

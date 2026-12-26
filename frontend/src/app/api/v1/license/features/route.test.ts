@@ -7,7 +7,7 @@ const { checkPermissionMock, requireProviderTenantMock } = vi.hoisted(() => ({
 
 vi.mock('@/lib/rbac', () => ({ checkPermission: checkPermissionMock, PERMISSIONS: { ADMIN_SETTINGS: 'admin.settings' } }))
 vi.mock('@/lib/tenant', () => ({ requireProviderTenant: requireProviderTenantMock }))
-vi.mock('@/lib/orchestrator/headers', () => ({ orchestratorHeaders: async () => ({}) }))
+vi.mock('@/lib/orchestrator/headers', () => ({ orchestratorServiceHeaders: () => ({}) }))
 
 import { GET } from './route'
 

@@ -373,6 +373,11 @@ export async function restoreReplicationJob(
   return id
 }
 
+/** The HA resource id of a guest. */
+function guestHaSid(guest: { vmid: string | number; type: string }): string {
+  return `${guest.type === 'lxc' ? 'ct' : 'vm'}:${guest.vmid}`
+}
+
 /**
  * Replay a restore plan on the cluster the guest now lives on.
  *
@@ -388,8 +393,7 @@ export async function applyRestorePlan(
   const restored: string[] = []
   const errors: string[] = []
 
-  const sidPrefix = guest.type === 'lxc' ? 'ct' : 'vm'
-  const sid = `${sidPrefix}:${guest.vmid}`
+  const sid = guestHaSid(guest)
 
   if (plan.restoreHa && plan.capture.ha) {
     try {
@@ -421,28 +425,39 @@ export async function applyRestorePlan(
 
 /**
  * Put back on the SOURCE what we removed to unblock a migration that then
- * failed. The guest never moved, so the captured sid and job ids are still the
- * right ones and are replayed verbatim.
+ * failed.
+ *
+ * The capture comes back through the request body, so it is never trusted to
+ * name the guest: the HA resource is always the migrated guest's own, and a
+ * replication job, whose id names the guest it copies, is skipped when it is
+ * another guest's.
  *
  * Snapshots are absent by construction: they cannot be restored.
  */
 export async function rollbackPrereqsOnSource(
   conn: ProxmoxClientOptions,
   capture: CcmPrereqCapture,
+  guest: { vmid: string | number; type: string },
 ): Promise<{ restored: string[]; errors: string[] }> {
   const restored: string[] = []
   const errors: string[] = []
+  const sid = guestHaSid(guest)
 
   if (capture.ha) {
     try {
-      await restoreHaResource(conn, capture.ha, capture.ha.sid)
-      restored.push(`ha:${capture.ha.sid}`)
+      await restoreHaResource(conn, capture.ha, sid)
+      restored.push(`ha:${sid}`)
     } catch (e: any) {
-      errors.push(`HA resource ${capture.ha.sid}: ${String(e?.message || e)}`)
+      errors.push(`HA resource ${sid}: ${String(e?.message || e)}`)
     }
   }
 
   for (const job of capture.replication) {
+    const [owner, jobNumber, ...rest] = job.id.split('-')
+    if (owner !== String(guest.vmid) || !/^\d+$/.test(jobNumber ?? '') || rest.length > 0) {
+      errors.push(`Replication job ${job.id}: not a job of guest ${guest.vmid}, skipped`)
+      continue
+    }
     try {
       const body: Record<string, string> = {
         id: job.id,

@@ -2,6 +2,8 @@ import type { Drill, DrillEvent, DrillRequest, DrillSettings, Preflight, Schedul
 import type { CleanupStarted, RecoveryExecutionEvent, ReplicationJob, ReplicationCheckRequest, ReplicationHealthStatus, SnapshotIdentity, SSHConnectivityResult } from './site-recovery.types'
 import { actorHeaders } from './actor'
 import { assertOrchestratorPath, OrchestratorPathError, orchestratorPath, orchestratorSegment } from './path'
+import { assertUnambiguousBody, OrchestratorBodyError } from './requestBody'
+import { tenantHeader } from './tenantHeader'
 import { ORCHESTRATOR_URL } from '@/lib/orchestrator/url'
 
 // src/lib/orchestrator/client.ts
@@ -56,25 +58,7 @@ async function orchestratorRequestHeaders(): Promise<Record<string, string>> {
     headers['X-API-Key'] = ORCHESTRATOR_API_KEY
   }
 
-  // Forward the current tenant so backend endpoints that scope by tenant
-  // (reports, schedules) can filter results. Skipped for the provider
-  // tenant ('default') so super-admin / provider sessions keep the
-  // unrestricted view of legacy data without a tenant_id.
-  // Lazy import to keep this module free of an upfront dependency on the
-  // tenant/auth chain (callers running outside a request context — e.g.
-  // background jobs — silently get the no-tenant fallback).
-  try {
-    const { getCurrentTenantId, DEFAULT_TENANT_ID } = await import('@/lib/tenant')
-    const tid = await getCurrentTenantId()
-    if (tid && tid !== DEFAULT_TENANT_ID) {
-      headers['X-Tenant-ID'] = tid
-    }
-  } catch (e) {
-    // A session refused its tenant must not reach the orchestrator in
-    // provider mode (roadmap#79).
-    if ((e as Error)?.name === 'TenantAccessError') throw e
-    // No session / not in a request: send without tenant header (provider mode)
-  }
+  Object.assign(headers, await tenantHeader())
 
   // Who is behind the call, for the orchestrator's own audit rows (#1105).
   // Left out outside a request, where the orchestrator names itself.
@@ -93,6 +77,7 @@ export async function orchestratorFetch<T>(
   const { method = 'GET', body, timeout = 30000, signal } = options
 
   assertOrchestratorPath(path, { encodedSlash: options.encodedSlash })
+  assertUnambiguousBody(body)
   const url = `${orchestratorBaseUrlForPath(path)}/api/v1${path}`
 
   const headers = await orchestratorRequestHeaders()
@@ -209,8 +194,8 @@ export async function orchestratorRelay(
  * failures, etc.) — callers should fall back to a 500 in that case.
  */
 export function parseOrchestratorError(error: unknown): { status: number; message: string; details?: Record<string, unknown> } | null {
-  // A path refused before any call: answered 400 like an upstream validation error.
-  if (error instanceof OrchestratorPathError) return { status: error.status, message: error.message }
+  // A path or a body refused before any call: answered 400 like an upstream validation error.
+  if (error instanceof OrchestratorPathError || error instanceof OrchestratorBodyError) return { status: error.status, message: error.message }
 
   const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
   const match = /^Orchestrator (\d+): ([\s\S]*)$/.exec(raw)

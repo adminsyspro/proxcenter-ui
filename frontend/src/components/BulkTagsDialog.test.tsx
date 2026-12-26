@@ -103,6 +103,14 @@ describe('BulkTagsDialog', () => {
     expect(confirm().disabled).toBe(true)
   })
 
+  it('does not take a typed zone tag reserved to the provider', async () => {
+    access = { c1: { ...free, zonePrefix: 'zone-' } }
+    await show()
+    fireEvent.change(field('Tags to add'), { target: { value: 'zone-db' } })
+    expect(screen.getByText('Micro-segmentation zone tag: only your provider can add or remove it')).toBeTruthy()
+    expect(confirm().disabled).toBe(true)
+  })
+
   it('is read-only where the datacenter turns tag changes off', async () => {
     access = { c1: { ...free, userAllow: 'none', freeform: false, allowedTags: [] } }
     renderWithProviders(<BulkTagsDialog guests={GUESTS} onClose={vi.fn()} />)

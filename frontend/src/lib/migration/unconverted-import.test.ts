@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest"
+import { DISK_COPY_MIN_TIMEOUT_MS, diskCopyTimeoutMs } from "./disk-copy-timeout"
 import {
-  UNCONVERTED_STAGE_TIMEOUT_MS,
   stageUnconvertedDisks,
   unconvertedDiskName,
   unconvertedNicModel,
@@ -30,6 +30,13 @@ describe("unconvertedStageCommand", () => {
     )
   })
 
+  it("renames a disk already decoded to raw, and names its format when it converts it", () => {
+    expect(unconvertedStageCommand("/t/disk-0.nfcraw", "/t", 0, "raw")).toBe("mv '/t/disk-0.nfcraw' '/t/disk-000.raw' 2>&1")
+    expect(unconvertedStageCommand("/t/disk-0.nfcraw", "/st", 0, "qcow2")).toBe(
+      "qemu-img convert -f raw -O qcow2 '/t/disk-0.nfcraw' '/st/disk-000.qcow2' 2>&1 && rm -f '/t/disk-0.nfcraw'",
+    )
+  })
+
   it("quotes paths a shell would otherwise split or expand", () => {
     expect(unconvertedStageCommand("/tmp/a b/$(x).vmdk", "/out", 1, "raw")).toContain("'/tmp/a b/$(x).vmdk' '/out/disk-001.raw'")
   })
@@ -47,8 +54,14 @@ describe("stageUnconvertedDisks", () => {
       unconvertedStageCommand("/t/disk-0.vmdk", "/o", 0, "raw"),
       unconvertedStageCommand("/t/disk-1.vmdk", "/o", 1, "raw"),
     ])
-    expect(exec.mock.calls[1][1]).toBe(UNCONVERTED_STAGE_TIMEOUT_MS)
+    expect(exec.mock.calls[1][1]).toBe(DISK_COPY_MIN_TIMEOUT_MS)
     expect(log).toHaveBeenCalledWith("[Disk 2/2] Disk written", "success")
+  })
+
+  it("waits longer for a disk that four hours cannot copy", async () => {
+    const exec = vi.fn(async (_cmd: string, _timeoutMs?: number) => ({ success: true }))
+    await stageUnconvertedDisks({ downloadedDisks: ["/t/disk-0.nfcraw"], outputDir: "/o", format: "qcow2", largestDiskBytes: 5 * 1024 ** 4, exec, log: async () => {} })
+    expect(exec.mock.calls[1][1]).toBe(diskCopyTimeoutMs(5 * 1024 ** 4))
   })
 
   it("stops on the first failure with qemu-img's own words", async () => {

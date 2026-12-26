@@ -20,3 +20,8 @@ export function base(kind: string, obj: any): ResourceListItem {
     summary: {},
   }
 }
+
+/** The rows the explorer shows of one kind. */
+export const LIST_CAP = 500
+/** What it asks for: one more tells that the list goes on. */
+export const LISTED = { limit: LIST_CAP + 1 }

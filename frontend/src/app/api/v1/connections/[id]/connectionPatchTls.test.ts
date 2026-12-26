@@ -148,8 +148,22 @@ describe('a connection that does not verify yet', () => {
 describe('other hypervisors', () => {
   it('are left alone', async () => {
     findUniqueMock.mockResolvedValue(row({ type: 'vmware', insecureTLS: true }))
-    expect((await patch({ baseUrl: 'https://esxi:443' })).status).toBe(200)
+    expect((await patch({ baseUrl: 'https://10.0.0.1:8006/', name: 'esxi' })).status).toBe(200)
     expect(establishMock).not.toHaveBeenCalled()
+  })
+
+  it.each(['vmware', 'hyperv', 'nutanix', 'xcpng'])('ask for the password again when a %s connection moves or stops checking the certificate', async type => {
+    for (const change of [{ baseUrl: 'https://other.example' }, { insecureTLS: true }]) {
+      updateMock.mockClear()
+      findUniqueMock.mockResolvedValue(row({ type, baseUrl: 'https://esxi.lab', apiTokenEnc: 'enc:root:pw' }))
+      const res = await patch({ ...change, vmwareUser: 'root' })
+      expect(res.status).toBe(400)
+      expect((await res.json()).code).toBe('secret_retype_required')
+      expect(updateMock).not.toHaveBeenCalled()
+
+      expect((await patch({ ...change, vmwareUser: 'root', vmwarePassword: 'typed' })).status).toBe(200)
+      expect(updateMock.mock.calls[0][0].data.apiTokenEnc).toBe('enc:root:typed')
+    }
   })
 })
 
@@ -172,5 +186,37 @@ describe('Ceph re-detection when the connection details change (ui#1617)', () =>
     pveFetchMock.mockRejectedValue(new Error('fetch failed'))
     expect((await patch({ insecureTLS: true, apiToken: 'root@pam!t=new' })).status).toBe(200)
     expect(updateMock.mock.calls[0][0].data).not.toHaveProperty('hasCeph')
+  })
+})
+
+describe('the saved SSH password', () => {
+  const ssh = { sshEnabled: true, sshAuthMethod: 'password', sshPassEnc: 'enc:ssh' }
+  const moved = { baseUrl: 'https://other.example:8006', apiToken: 'root@pam!t=new', insecureTLS: true }
+
+  it('is asked again when the connection moves to another host', async () => {
+    findUniqueMock.mockResolvedValue(row(ssh))
+    const res = await patch({ ...moved, sshAuthMethod: 'password' })
+    expect(res.status).toBe(400)
+    expect((await res.json()).code).toBe('ssh_secret_retype_required')
+    expect(updateMock).not.toHaveBeenCalled()
+
+    expect((await patch({ ...moved, sshPassword: 'typed' })).status).toBe(200)
+  })
+
+  it('stays on the same host, with a key, or when SSH is turned off', async () => {
+    findUniqueMock.mockResolvedValue(row(ssh))
+    expect((await patch({ ...moved, baseUrl: 'https://10.0.0.1:443' })).status).toBe(200)
+    expect((await patch({ ...moved, sshEnabled: false })).status).toBe(200)
+    findUniqueMock.mockResolvedValue(row({ ...ssh, sshAuthMethod: 'key', sshKeyEnc: 'enc:key' }))
+    expect((await patch(moved)).status).toBe(200)
+  })
+
+  it('is asked again when the method is cleared along, and is never the passphrase of a former key', async () => {
+    findUniqueMock.mockResolvedValue(row(ssh))
+    expect((await patch({ ...moved, sshAuthMethod: null })).status).toBe(400)
+
+    findUniqueMock.mockResolvedValue(row({ ...ssh, sshAuthMethod: 'key', sshKeyEnc: 'enc:key' }))
+    expect((await patch({ sshAuthMethod: 'password' })).status).toBe(200)
+    expect(updateMock.mock.calls[0][0].data.sshPassEnc).toBeNull()
   })
 })

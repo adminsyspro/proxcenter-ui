@@ -5,7 +5,7 @@ import { updateTenant, deleteTenant, DEFAULT_TENANT_ID, requireProviderTenant } 
 import { tenantWriteFailure } from "@/lib/tenant/writeFailure"
 import { parseVmidRangeInput, findVmidRangeConflict } from "@/lib/tenant/vmidRange"
 import { prisma } from "@/lib/db/prisma"
-import { vdiPoolNames, VdiPoolsRemainError } from "@/lib/vdi/poolsRemain"
+import { refuseVdiPools, vdiPoolsGivenUp, VdiPoolsRemainError } from "@/lib/vdi/poolsRemain"
 import { audit } from "@/lib/audit"
 import { syncServiceDeskForNewTenant } from "@/lib/rbac/serviceDesk"
 import { getActingSession } from "@/lib/auth/actingUser"
@@ -113,8 +113,9 @@ async function handlePut(req: Request, ctx: Ctx) {
   }
 }
 
-// DELETE /api/v1/tenants/:id
-async function handleDelete(_req: Request, ctx: Ctx) {
+// DELETE /api/v1/tenants/:id. ?abandonVdiPools=<id>,<id>: its VDI pools go with it,
+// their desktops left as they are.
+async function handleDelete(req: Request, ctx: Ctx) {
   const providerGate = await requireProviderTenant()
   if (providerGate) return providerGate
   const denied = await checkPermission(PERMISSIONS.ADMIN_TENANTS)
@@ -137,16 +138,17 @@ async function handleDelete(_req: Request, ctx: Ctx) {
     )
   }
 
-  // A tenant that owns its clusters has pools without a vDC. `deleteTenant` checks it too.
-  const vdiPools = await vdiPoolNames({ tenantId: id })
-  if (vdiPools.length > 0) {
-    return NextResponse.json(
-      { error: new VdiPoolsRemainError("this tenant", vdiPools).message, code: "TENANT_HAS_VDI_POOLS", pools: vdiPools },
-      { status: 409 }
-    )
+  let ok: boolean
+  let abandonedVdiPools: string[]
+  try {
+    // A tenant that owns its clusters has pools without a vDC. `deleteTenant` checks it too.
+    const givenUp = vdiPoolsGivenUp(req)
+    abandonedVdiPools = await refuseVdiPools("this tenant", { tenantId: id }, givenUp)
+    ok = await deleteTenant(id, givenUp)
+  } catch (e) {
+    if (!(e instanceof VdiPoolsRemainError)) throw e
+    return NextResponse.json(e.body("TENANT_HAS_VDI_POOLS"), { status: 409 })
   }
-
-  const ok = await deleteTenant(id)
   if (!ok) return NextResponse.json({ error: "Tenant not found" }, { status: 404 })
 
   await audit({
@@ -156,6 +158,7 @@ async function handleDelete(_req: Request, ctx: Ctx) {
     userEmail: session?.user?.email,
     resourceType: "tenant",
     resourceId: id,
+    ...(abandonedVdiPools.length > 0 && { details: { abandonedVdiPools } }),
     status: "success",
   })
 

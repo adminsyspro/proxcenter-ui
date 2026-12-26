@@ -3,6 +3,7 @@ import { getOrchestratorClient, orchestratorFetch, orchestratorPath } from '@/li
 import { connectionUsers } from '@/lib/orchestrator/replicationScope'
 import { TERMINAL_STATUSES } from '@/lib/tasks/sharedTask'
 import { DEFAULT_TENANT_ID } from '@/lib/tenant/constants'
+import { vdiPoolsLeft, type VdiPoolLeft } from '@/lib/vdi/poolsRemain'
 
 import { BLOCKING_KINDS, type ConnectionUsage, type UsageKind } from './connectionUsageKinds'
 
@@ -63,11 +64,11 @@ async function vdcsBackingUpTo(pbsConnectionId: string): Promise<string[]> {
 }
 
 /** Those being deleted included: their desktops, then their computers in a domain, go through this connection. */
-async function vdiPoolsOn(connectionId: string): Promise<string[]> {
-  const pools = await prisma.vdiPool.findMany({ where: { connectionId }, select: { name: true, tenantId: true }, orderBy: { name: 'asc' } })
+async function vdiPoolsOn(connectionId: string): Promise<VdiPoolLeft[]> {
+  const pools = await vdiPoolsLeft({ connectionId })
   const tenants = await tenantNames(pools.map(p => p.tenantId))
 
-  return pools.map(p => withTenant(p.name, p.tenantId, tenants))
+  return pools.map(({ tenantId, ...p }) => ({ ...p, name: withTenant(p.name, tenantId, tenants) }))
 }
 
 async function tenantOwner(conn: { tenantId: string }, callerTenantId: string): Promise<string[]> {
@@ -237,7 +238,7 @@ export async function connectionUsage(
     tenantOwner: owner,
     vdcs,
     pbsVdcs,
-    vdiPools,
+    vdiPools: vdiPools.map(p => p.name),
     replicationJobs: sr.jobs,
     recoveryPlans: sr.plans,
     microseg,
@@ -252,5 +253,5 @@ export async function connectionUsage(
   const blocking: ConnectionUsage['blocking'] = {}
   for (const kind of BLOCKING_KINDS) if (found[kind].length > 0) blocking[kind] = found[kind]
 
-  return { blocking, apiTokens }
+  return { blocking, apiTokens, ...(vdiPools.length > 0 && { vdiPools }) }
 }

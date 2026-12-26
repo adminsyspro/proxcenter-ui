@@ -74,7 +74,7 @@ describe('DELETE /api/v1/admin/vdcs/[id] with VDI pools', () => {
   const remove = () => callRoute(DELETE as Parameters<typeof callRoute>[0], { method: 'DELETE', params: { id: 'vdc-1' } })
 
   it('answers 409 with their names, its backup storages still bound', async () => {
-    poolsMock.mockResolvedValue([{ name: 'Accounting' }, { name: 'Sales' }])
+    poolsMock.mockResolvedValue(['Accounting', 'Sales'].map(name => ({ id: name, name, tenantId: 't1', domainId: null, _count: { desktops: 0 } })))
     listBindingsForVdcMock.mockResolvedValue([{ id: 'b1' }])
     const res = await remove()
     expect(res.status).toBe(409)
@@ -87,7 +87,7 @@ describe('DELETE /api/v1/admin/vdcs/[id] with VDI pools', () => {
 
   it('deletes a vDC without any', async () => {
     expect((await remove()).status).toBe(200)
-    expect(deleteVdcMock).toHaveBeenCalledWith('vdc-1')
+    expect(deleteVdcMock).toHaveBeenCalledWith('vdc-1', [])
   })
 })
 

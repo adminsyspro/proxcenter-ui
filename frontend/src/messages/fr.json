@@ -5988,7 +5988,13 @@
       "samplingRate": "Échantillonnage (1 paquet sur N)",
       "samplingLoad": "Charge sur les nodes"
     },
-    "sshInfoPbs": "L'accès SSH permet à ProxCenter d'installer les mises à jour de ce serveur de sauvegarde et de le redémarrer si nécessaire, ce que l'API de Proxmox Backup Server ne permet pas."
+    "sshInfoPbs": "L'accès SSH permet à ProxCenter d'installer les mises à jour de ce serveur de sauvegarde et de le redémarrer si nécessaire, ce que l'API de Proxmox Backup Server ne permet pas.",
+    "vdiPoolsLeft": {
+      "counts": "{pools, plural, one {# pool VDI} other {# pools VDI}}, {desktops, plural, one {# poste} other {# postes}}",
+      "explain": "Si le cluster n'existe plus, ou si ces postes ne servent plus : ProxCenter peut supprimer quand même. Leurs VM restent dans Proxmox : quelqu'un doit les supprimer à la main.",
+      "explainDomain": "Si le cluster n'existe plus, ou si ces postes ne servent plus : ProxCenter peut supprimer quand même. Leurs VM restent dans Proxmox, et leurs ordinateurs restent activés dans Active Directory : quelqu'un doit les supprimer à la main.",
+      "confirm": "Supprimer quand même, et abandonner ces postes"
+    }
   },
   "green": {
     "score": {
@@ -17593,6 +17599,8 @@
       "ad_domain_unknown": "L'ordinateur est resté dans son domaine : le pool n'en a plus",
       "ad_gone_elsewhere": "L'ordinateur est peut-être encore dans le domaine : son contrôleur n'a pas pu être interrogé",
       "ad_forgotten": "L'ordinateur reste activé dans le domaine : ProxCenter a reçu l'ordre de l'oublier",
+      "vm_left": "La VM reste dans Proxmox : quelqu'un doit la supprimer à la main",
+      "vm_and_computer_left": "La VM reste dans Proxmox et son ordinateur reste activé dans le domaine : quelqu'un doit les supprimer à la main",
       "computer_not_stuck": "Rien n'a été oublié : ProxCenter est en train de retirer l'ordinateur, ou sa VM est revenue. Regardez de nouveau la liste."
     },
     "portals": {
@@ -17979,6 +17987,7 @@
         "entitlement_delete": "Accès à un pool retiré",
         "desktop_power": "Poste démarré ou arrêté",
         "desktop_provision": "Poste créé",
+        "desktop_abandon": "Poste abandonné",
         "session_disconnect": "Session déconnectée",
         "portal_login": "Connexion au portail",
         "portal_login_failed": "Connexion au portail refusée",

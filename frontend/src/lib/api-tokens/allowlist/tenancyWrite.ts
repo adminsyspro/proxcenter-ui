@@ -9,6 +9,12 @@ import type { AllowlistEntry, HttpMethod } from "./types"
 // connections (perimeter "fleet").
 const ADMIN_NOTE = "Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403."
 
+/** Given up knowingly: what the refusal of a deletion shows, sent back. */
+const ABANDON_VDI_POOLS: Partial<AllowlistEntry> = {
+  queryParams: [{ name: "abandonVdiPools", description: "Ids of its VDI pools, comma-separated, as the 409 gives them: they go with it, their desktops left behind", required: false }],
+}
+const ABANDON_NOTE = "`abandonVdiPools` with the very ids of the 409 (`vdiPools`) lifts this refusal alone: the VMs of the desktops stay in Proxmox and their computers stay enabled in their domain, each named in the audit log. 409 again when the pools have changed."
+
 /** [id, method, file under src/app/api/v1, summary, request schema, response schema, description, extra]. */
 type WriteRow = [string, HttpMethod, string, string, string | null, string, string, Partial<AllowlistEntry>?]
 
@@ -41,7 +47,7 @@ export const VDC_WRITE_ENTRIES: AllowlistEntry[] = [
     ["admin-vdc-update", "PUT", "admin/vdcs/[id]", "Update a vDC", "AdminVdcUpdateRequest", "VdcWriteResponse",
       `Changes the given fields of the vDC {id}: nodes, storages, bridges, quotas, transport, EVPN zone. A transport change re-applies the SDN configuration and re-syncs the networks the vDC stretches to other clusters. 404 when it does not exist. ${ADMIN_NOTE}`],
     ["admin-vdc-delete", "DELETE", "admin/vdcs/[id]", "Delete a vDC", null, "VdcDeleteResponse",
-      `Deletes the vDC {id}: its VNets, its zone and its Proxmox pool, after unbinding its PBS storages (the PBS namespace and its backups are kept). 409 while the pool still holds guests, or while VDI pools depend on the vDC (VDC_HAS_VDI_POOLS, their names in \`pools\`). ${ADMIN_NOTE}`],
+      `Deletes the vDC {id}: its VNets, its zone and its Proxmox pool, after unbinding its PBS storages (the PBS namespace and its backups are kept). 409 while the pool still holds guests, or while VDI pools depend on the vDC (VDC_HAS_VDI_POOLS, their names in \`pools\`). ${ABANDON_NOTE} ${ADMIN_NOTE}`, ABANDON_VDI_POOLS],
     ["vdc-gpu-quota-update", "PUT", "vdcs/[id]/gpu/quota", "Replace the GPU quota of a vDC", "VdcGpuQuotaUpdateRequest", "VdcGpuQuotaResponse",
       `Replaces the whole GPU contingent of the vDC {id}, per card model and vGPU profile. A line lowered under what the vDC holds is kept and flagged overCommitted: nothing is detached. Needs the GPU management feature (Enterprise). ${ADMIN_NOTE}`],
     ["evpn-zone-create", "POST", "admin/evpn-zones", "Create a shared EVPN zone", "EvpnZoneCreateRequest", "EvpnZoneWriteResponse",
@@ -114,7 +120,7 @@ export const ACCESS_WRITE_ENTRIES: AllowlistEntry[] = [
     ["tenant-update", "PUT", "tenants/[id]", "Update a tenant", "TenantUpdateRequest", "TenantResponse",
       `Changes the given fields of the tenant {id}. Disabling a tenant signs its users out; the provider tenant cannot be disabled. ${TENANTS_NOTE}`],
     ["tenant-delete", "DELETE", "tenants/[id]", "Delete a tenant", null, "SuccessResponse",
-      `Deletes the tenant {id} with its memberships and role assignments. 409 while it still has vDCs (TENANT_HAS_VDCS) or VDI pools (TENANT_HAS_VDI_POOLS, their names in \`pools\`); the provider tenant cannot be deleted. ${TENANTS_NOTE}`],
+      `Deletes the tenant {id} with its memberships and role assignments. 409 while it still has vDCs (TENANT_HAS_VDCS) or VDI pools (TENANT_HAS_VDI_POOLS, their names in \`pools\`); the provider tenant cannot be deleted. ${ABANDON_NOTE} ${TENANTS_NOTE}`, ABANDON_VDI_POOLS],
     ["tenant-user-add", "POST", "tenants/[id]/users", "Add a user to a tenant", "TenantUserAddRequest", "SuccessResponse",
       `Makes the user \`userId\` a member of the tenant {id} and, when they hold no role there yet, grants \`roleId\` (the viewer role by default) under the rules of every role assignment. ${TENANTS_NOTE}`],
     ["tenant-user-remove", "DELETE", "tenants/[id]/users", "Remove a user from a tenant", null, "SuccessResponse",

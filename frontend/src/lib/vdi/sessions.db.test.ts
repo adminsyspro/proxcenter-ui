@@ -74,9 +74,15 @@ describe('VDI sessions', () => {
     const a = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: null, protocol: 'novnc' })
     const b = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: null, protocol: 'spice' })
     await endVdiSession(a.id, 'disconnected')
-    expect(await endedVdiSessions([a.id, b.id, 'unknown'])).toEqual([{ id: a.id, reason: 'disconnected' }])
+    expect(await endedVdiSessions([a.id, b.id])).toEqual([{ id: a.id, reason: 'disconnected' }])
     expect(await endedVdiSessions([])).toEqual([])
   })
+})
+
+it('has the consoles closed of a session that went with its pool: its row can no longer say that it is over', async () => {
+  const a = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: null, protocol: 'novnc' })
+  await prismaTest.vdiPool.deleteMany({})
+  expect(await endedVdiSessions([a.id])).toEqual([{ id: a.id, reason: 'disconnected' }])
 })
 
 describe('two changes of the sessions of a desktop at once', () => {

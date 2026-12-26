@@ -21,6 +21,8 @@ describe('vdiAuditText', () => {
     ['vdi.desktop.domain_leave', 'ad_domain_unknown', /left in its domain/],
     ['vdi.desktop.domain_leave', 'ad_gone_elsewhere', /may still be in the domain/],
     ['vdi.desktop.domain_leave', 'ad_forgotten', /stays enabled in the domain/],
+    ['vdi.desktop.abandon', 'vm_left', /^The VM stays in Proxmox: somebody/],
+    ['vdi.desktop.abandon', 'vm_and_computer_left', /stays enabled in the domain: somebody/],
     ['vdi.desktop.prepare', 'rdp_domain_not_found', /does not find the domain/],
     ['vdi.domain.test', 'ad_bind_refused', /refuses the service account/],
     ['vdi.domain.test', 'ad_unreachable', /No controller answers/],

@@ -19,7 +19,7 @@ import { evictGuestCoverage } from "@/lib/firewall/guestCoverage"
 import { evictGroupUsage } from "@/lib/firewall/groupUsage"
 import { updateConnectionSchema } from "@/lib/schemas"
 import { orchestratorFetch } from "@/lib/orchestrator/client"
-import { connectionUsage, isBlocked } from "@/lib/connections/connectionUsage"
+import { connectionUsage, isBlocked, type ConnectionUsage } from "@/lib/connections/connectionUsage"
 import { pveFetch } from "@/lib/proxmox/client"
 import { clearNodeIpCache } from "@/lib/ceph/exporter"
 import { discoverNodeIps } from "@/lib/proxmox/discoverNodeIps"
@@ -29,6 +29,8 @@ import { hasServerFeature } from "@/lib/auth/requireEnterprise"
 import { Features } from "@/lib/license/features"
 import { withAudit } from "@/lib/audit/withAudit"
 import { forgetHostKeysOf, hostKeysOwnedBy } from "@/lib/ssh/hostKeyAccess"
+import { ABANDON_TX, abandonVdiPools, closeConsoles } from "@/lib/vdi/abandonPools"
+import { areGivenUp, vdiPoolsGivenUp, VdiPoolsRemainError } from "@/lib/vdi/poolsRemain"
 
 /** Warm migration settings are Enterprise (migration feature). */
 const migrationFeatureLicensed = () => hasServerFeature(Features.VMWARE_MIGRATION)
@@ -378,7 +380,11 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
   }
 }
 
-async function handleDelete(_req: Request, ctx: { params: Promise<{ id: string }> | { id: string } }) {
+const inUse = (usage: ConnectionUsage) =>
+  NextResponse.json({ error: "This connection is still in use: remove the links listed first.", code: "CONNECTION_IN_USE", usage }, { status: 409 })
+
+/** ?abandonVdiPools=<id>,<id>: its VDI pools go with it, their desktops left as they are. */
+async function handleDelete(req: Request, ctx: { params: Promise<{ id: string }> | { id: string } }) {
   try {
     const prisma = await getSessionPrisma()
     const params = await Promise.resolve(ctx.params)
@@ -411,28 +417,41 @@ async function handleDelete(_req: Request, ctx: { params: Promise<{ id: string }
       ? await globalPrisma.connection.findUnique({ where: { id }, select: { name: true, type: true, baseUrl: true, tenantId: true } })
       : null)
 
+    const givenUp = vdiPoolsGivenUp(req)
+    let abandonedVdiPools: string[] = []
+
     if (checked) {
       const usage = await connectionUsage(id, checked, { callerTenantId })
+      const pools = usage.vdiPools ?? []
+      // Whatever else uses it still keeps it.
+      const rest = pools.length > 0 && areGivenUp(pools, givenUp) ? { ...usage, blocking: { ...usage.blocking, vdiPools: [] } } : usage
 
-      if (isBlocked(usage)) {
-        return NextResponse.json(
-          {
-            error: "This connection is still in use: remove the links listed first.",
-            code: "CONNECTION_IN_USE",
-            usage,
-          },
-          { status: 409 }
-        )
-      }
+      if (isBlocked(rest)) return inUse(usage)
+      abandonedVdiPools = pools.map(p => p.name)
     }
 
     // Host keys only this connection used, read while its nodes are still known.
     const hostKeyHosts = await hostKeysOwnedBy(id).catch(() => [] as string[])
 
-    // Option: supprime aussi les hosts gérés liés
-    await prisma.managedHost.deleteMany({ where: { connectionId: id } }).catch(() => {})
-
-    await prisma.connection.delete({ where: { id } })
+    if (checked && abandonedVdiPools.length > 0) {
+      try {
+        // The pools may be of another tenant, which the client of the session would not reach.
+        const sessions = await globalPrisma.$transaction(async tx => {
+          const open = await abandonVdiPools(tx, "this connection", { connectionId: id }, givenUp)
+          await tx.managedHost.deleteMany({ where: { connectionId: id, tenantId: callerTenantId } })
+          await tx.connection.delete({ where: { id, tenantId: callerTenantId } })
+          return open
+        }, ABANDON_TX)
+        closeConsoles(sessions)
+      } catch (e) {
+        if (!(e instanceof VdiPoolsRemainError)) throw e
+        return inUse(await connectionUsage(id, checked, { callerTenantId }))
+      }
+    } else {
+      // Option: supprime aussi les hosts gérés liés
+      await prisma.managedHost.deleteMany({ where: { connectionId: id } }).catch(() => {})
+      await prisma.connection.delete({ where: { id } })
+    }
 
     // A host reinstalled and registered again must not meet the old key.
     await forgetHostKeysOf(hostKeyHosts).catch((e: any) => {
@@ -456,7 +475,7 @@ async function handleDelete(_req: Request, ctx: { params: Promise<{ id: string }
       resourceType: "connection",
       resourceId: id,
       resourceName: connection?.name,
-      details: { type: connection?.type, baseUrl: connection?.baseUrl },
+      details: { type: connection?.type, baseUrl: connection?.baseUrl, ...(abandonedVdiPools.length > 0 && { abandonedVdiPools }) },
       status: "success",
     })
 

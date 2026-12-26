@@ -38839,7 +38839,7 @@
       "delete": {
         "operationId": "tenant-delete",
         "summary": "Delete a tenant",
-        "description": "Deletes the tenant {id} with its memberships and role assignments. 409 while it still has vDCs (TENANT_HAS_VDCS) or VDI pools (TENANT_HAS_VDI_POOLS, their names in `pools`); the provider tenant cannot be deleted. Needs admin.tenants (scope tenants:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `tenants:write`",
+        "description": "Deletes the tenant {id} with its memberships and role assignments. 409 while it still has vDCs (TENANT_HAS_VDCS) or VDI pools (TENANT_HAS_VDI_POOLS, their names in `pools`); the provider tenant cannot be deleted. `abandonVdiPools` with the very ids of the 409 (`vdiPools`) lifts this refusal alone: the VMs of the desktops stay in Proxmox and their computers stay enabled in their domain, each named in the audit log. 409 again when the pools have changed. Needs admin.tenants (scope tenants:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `tenants:write`",
         "tags": [
           "Tenants"
         ],
@@ -38855,6 +38855,15 @@
               "type": "string"
             },
             "description": "Path parameter."
+          },
+          {
+            "name": "abandonVdiPools",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Ids of its VDI pools, comma-separated, as the 409 gives them: they go with it, their desktops left behind"
           }
         ],
         "responses": {
@@ -41556,7 +41565,7 @@
       "delete": {
         "operationId": "admin-vdc-delete",
         "summary": "Delete a vDC",
-        "description": "Deletes the vDC {id}: its VNets, its zone and its Proxmox pool, after unbinding its PBS storages (the PBS namespace and its backups are kept). 409 while the pool still holds guests, or while VDI pools depend on the vDC (VDC_HAS_VDI_POOLS, their names in `pools`). Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
+        "description": "Deletes the vDC {id}: its VNets, its zone and its Proxmox pool, after unbinding its PBS storages (the PBS namespace and its backups are kept). 409 while the pool still holds guests, or while VDI pools depend on the vDC (VDC_HAS_VDI_POOLS, their names in `pools`). `abandonVdiPools` with the very ids of the 409 (`vdiPools`) lifts this refusal alone: the VMs of the desktops stay in Proxmox and their computers stay enabled in their domain, each named in the audit log. 409 again when the pools have changed. Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
         "tags": [
           "vDCs"
         ],
@@ -41572,6 +41581,15 @@
               "type": "string"
             },
             "description": "Path parameter."
+          },
+          {
+            "name": "abandonVdiPools",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Ids of its VDI pools, comma-separated, as the 409 gives them: they go with it, their desktops left behind"
           }
         ],
         "responses": {

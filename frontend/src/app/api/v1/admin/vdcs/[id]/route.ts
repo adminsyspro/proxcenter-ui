@@ -9,7 +9,7 @@ import { requireProviderTenant } from "@/lib/tenant"
 import { normalizeIdList } from "@/lib/templates/catalogGrants"
 import { listBindingsForVdc } from "@/lib/db/vdcPbsBindings"
 import { unbindFromVdc } from "@/lib/vdc/pbsOrchestrator"
-import { vdiPoolNames, VdiPoolsRemainError } from "@/lib/vdi/poolsRemain"
+import { refuseVdiPools, vdiPoolsGivenUp, VdiPoolsRemainError } from "@/lib/vdi/poolsRemain"
 import { withAudit } from "@/lib/audit/withAudit"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 
@@ -123,8 +123,9 @@ async function handlePut(req: Request, ctx: RouteContext) {
   }
 }
 
-// DELETE /api/v1/admin/vdcs/[id] — delete vDC
-async function handleDelete(_req: Request, ctx: RouteContext) {
+// DELETE /api/v1/admin/vdcs/[id] — delete vDC. ?abandonVdiPools=<id>,<id>: its VDI
+// pools go with it, their desktops left as they are.
+async function handleDelete(req: Request, ctx: RouteContext) {
   try {
     const params = await Promise.resolve(ctx.params)
     const id = (params as any)?.id
@@ -143,8 +144,8 @@ async function handleDelete(_req: Request, ctx: RouteContext) {
     }
 
     // Refused before anything is unbound. `deleteVdc` checks it too.
-    const vdiPools = await vdiPoolNames({ vdcId: id })
-    if (vdiPools.length > 0) throw new VdiPoolsRemainError(`vDC "${existing.name}"`, vdiPools)
+    const givenUp = vdiPoolsGivenUp(req)
+    const abandonedVdiPools = await refuseVdiPools(`vDC "${existing.name}"`, { vdcId: id }, givenUp)
 
     // Cascade: unbind each PBS binding first (cleanup PVE pbs: storage + sub-token;
     // PBS namespace + its backups are preserved on purpose, see spec §5).
@@ -153,7 +154,7 @@ async function handleDelete(_req: Request, ctx: RouteContext) {
       catch (e) { console.error(`[vdc-delete] pbs unbind ${b.id} failed:`, e) }
     }
 
-    await deleteVdc(id)
+    await deleteVdc(id, givenUp)
 
     await audit({
       action: "delete",
@@ -165,6 +166,7 @@ async function handleDelete(_req: Request, ctx: RouteContext) {
         slug: existing.slug,
         tenantId: existing.tenantId,
         connectionId: existing.connectionId,
+        ...(abandonedVdiPools.length > 0 && { abandonedVdiPools }),
       },
       status: "success",
     })
@@ -174,7 +176,7 @@ async function handleDelete(_req: Request, ctx: RouteContext) {
     const msg = e?.message || String(e)
 
     if (e instanceof VdiPoolsRemainError) {
-      return NextResponse.json({ error: msg, code: "VDC_HAS_VDI_POOLS", pools: e.pools }, { status: 409 })
+      return NextResponse.json(e.body("VDC_HAS_VDI_POOLS"), { status: 409 })
     }
 
     if (msg.includes("not found")) {

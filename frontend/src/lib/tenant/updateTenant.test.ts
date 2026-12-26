@@ -11,7 +11,7 @@ const {
   transactionMock: vi.fn(),
   roleDeleteManyMock: vi.fn(),
   tenantDeleteManyMock: vi.fn(),
-  poolsMock: vi.fn(async () => [] as { name: string }[]),
+  poolsMock: vi.fn(async () => [] as object[]),
 }))
 
 vi.mock('@/lib/db/prisma', () => ({
@@ -211,8 +211,8 @@ describe('deleteTenant', () => {
   })
 
   it('refuses while the tenant has VDI pools, nobody signed out: its pools are not tied to it in the database', async () => {
-    poolsMock.mockResolvedValueOnce([{ name: 'Accounting' }])
-    await expect(deleteTenant('t1')).rejects.toMatchObject({ pools: ['Accounting'] })
+    poolsMock.mockResolvedValueOnce([{ id: 'p1', name: 'Accounting', tenantId: 't1', domainId: null, _count: { desktops: 0 } }])
+    await expect(deleteTenant('t1')).rejects.toMatchObject({ pools: [{ name: 'Accounting' }] })
     expect(sessionUpdateManyMock).not.toHaveBeenCalled()
     expect(transactionMock).not.toHaveBeenCalled()
   })

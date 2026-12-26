@@ -179,7 +179,7 @@ describe('tenants through a tenants:write token', () => {
   })
 
   it('refuses to delete a tenant that still has VDI pools, on clusters of its own', async () => {
-    h.vdiPools.mockResolvedValueOnce([{ name: 'Accounting' }, { name: 'Sales' }])
+    h.vdiPools.mockResolvedValueOnce(['Accounting', 'Sales'].map(name => ({ id: name, name, tenantId: 't1', domainId: null, _count: { desktops: 0 } })))
     const res = await TENANT_DELETE(call('tenants:write', 'tenant-delete', 'DELETE', '/api/v1/tenants/t1'), params('t1'))
     expect(res.status).toBe(409)
     expect(await res.json()).toMatchObject({ code: 'TENANT_HAS_VDI_POOLS', pools: ['Accounting', 'Sales'], error: expect.stringContaining('Accounting, Sales') })
@@ -189,7 +189,7 @@ describe('tenants through a tenants:write token', () => {
   it('deletes an empty tenant, the journal row carrying no user', async () => {
     const res = await TENANT_DELETE(call('tenants:write', 'tenant-delete', 'DELETE', '/api/v1/tenants/t1'), params('t1'))
     expect(res.status).toBe(200)
-    expect(h.deleteTenant).toHaveBeenCalledWith('t1')
+    expect(h.deleteTenant).toHaveBeenCalledWith('t1', [])
     expect(h.audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'tenant.delete', userId: undefined }))
   })
 

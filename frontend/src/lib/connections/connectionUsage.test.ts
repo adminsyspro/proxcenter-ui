@@ -67,12 +67,13 @@ describe('connectionUsage', () => {
 
   // The database would delete them with the connection, their computers left enabled in the customer's directory.
   it('names the VDI pools on the connection, one being deleted included', async () => {
-    db.vdiPool.findMany.mockResolvedValue([{ name: 'Accounting', tenantId: 'msp' }, { name: 'Lab', tenantId: 'default' }])
+    db.vdiPool.findMany.mockResolvedValue([{ id: 'p1', name: 'Accounting', tenantId: 'msp', domainId: 'dom1', _count: { desktops: 4 } }, { id: 'p2', name: 'Lab', tenantId: 'default', domainId: null, _count: { desktops: 0 } }])
     db.tenant.findMany.mockResolvedValue([{ id: 'msp', name: 'MSP' }])
 
     const usage = await connectionUsage('dr', PVE, { callerTenantId: 'default' })
 
     expect(usage.blocking.vdiPools).toEqual(['Accounting (MSP)', 'Lab'])
+    expect(usage.vdiPools).toEqual([{ id: 'p1', name: 'Accounting (MSP)', desktops: 4, domain: true }, { id: 'p2', name: 'Lab', desktops: 0, domain: false }])
     expect(isBlocked(usage)).toBe(true)
     expect(db.vdiPool.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { connectionId: 'dr' } }))
   })

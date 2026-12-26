@@ -5988,7 +5988,13 @@
       "samplingRate": "Sampling rate (1 packet in N)",
       "samplingLoad": "Load on the nodes"
     },
-    "sshInfoPbs": "SSH access lets ProxCenter install the updates of this backup server and reboot it when needed, which the Proxmox Backup Server API cannot do."
+    "sshInfoPbs": "SSH access lets ProxCenter install the updates of this backup server and reboot it when needed, which the Proxmox Backup Server API cannot do.",
+    "vdiPoolsLeft": {
+      "counts": "{pools, plural, one {# VDI pool} other {# VDI pools}}, {desktops, plural, one {# desktop} other {# desktops}}",
+      "explain": "If the cluster is gone, or these desktops are no longer wanted: ProxCenter can delete anyway. Their VMs stay in Proxmox: somebody has to delete them by hand.",
+      "explainDomain": "If the cluster is gone, or these desktops are no longer wanted: ProxCenter can delete anyway. Their VMs stay in Proxmox, and their computers stay enabled in Active Directory: somebody has to delete them by hand.",
+      "confirm": "Delete anyway, and abandon these desktops"
+    }
   },
   "green": {
     "score": {
@@ -17592,6 +17598,8 @@
       "ad_domain_unknown": "The computer was left in its domain: the pool no longer has one",
       "ad_gone_elsewhere": "The computer may still be in the domain: its own controller could not be asked",
       "ad_forgotten": "The computer stays enabled in the domain: ProxCenter was told to forget it",
+      "vm_left": "The VM stays in Proxmox: somebody has to delete it by hand",
+      "vm_and_computer_left": "The VM stays in Proxmox and its computer stays enabled in the domain: somebody has to delete them by hand",
       "computer_not_stuck": "Nothing was forgotten: ProxCenter is removing the computer right now, or its VM is back. Look at the list again."
     },
     "portals": {
@@ -17978,6 +17986,7 @@
         "entitlement_delete": "Access to a pool removed",
         "desktop_power": "Desktop started or stopped",
         "desktop_provision": "Desktop created",
+        "desktop_abandon": "Desktop abandoned",
         "session_disconnect": "Session disconnected",
         "portal_login": "Signed in to the portal",
         "portal_login_failed": "Sign-in to the portal refused",

@@ -10,7 +10,8 @@ import type { Prisma } from "@prisma/client"
 
 import { getPrincipal, rejectionToResponse } from "@/lib/auth/principal"
 import { prisma } from "@/lib/db/prisma"
-import { vdiPoolNames, VdiPoolsRemainError } from "@/lib/vdi/poolsRemain"
+import { ABANDON_TX, abandonVdiPools, closeConsoles } from "@/lib/vdi/abandonPools"
+import { refuseVdiPools } from "@/lib/vdi/poolsRemain"
 
 import { backgroundTenantId } from "./background"
 import { DEFAULT_TENANT_ID } from "./constants"
@@ -579,22 +580,26 @@ async function revokeTenantSessions(tenantId: string): Promise<void> {
  * /security/rbac as assignments under tenant UUIDs nobody can resolve. We
  * remove them in the same transaction as the tenant so a half-failed delete
  * either rolls back fully or leaves nothing dangling.
+ *
+ * Refused while it has VDI pools, unless they are `abandonedVdiPools`.
  */
-export async function deleteTenant(id: string): Promise<boolean> {
+export async function deleteTenant(id: string, abandonedVdiPools: string[] = []): Promise<boolean> {
   if (id === DEFAULT_TENANT_ID) return false
 
   // Nothing ties a VDI pool to its tenant in the database either: it would stay, out of everybody's reach.
-  const vdiPools = await vdiPoolNames({ tenantId: id })
-  if (vdiPools.length > 0) throw new VdiPoolsRemainError("this tenant", vdiPools)
+  await refuseVdiPools("this tenant", { tenantId: id }, abandonedVdiPools)
 
   // Before the delete: its memberships cascade away with it.
   await revokeTenantSessions(id)
 
-  const deleted = await prisma.$transaction(async tx => {
+  const { deleted, sessions } = await prisma.$transaction(async tx => {
+    // Its journal goes out of reach with it: the provider keeps what stays behind.
+    const sessions = await abandonVdiPools(tx, "this tenant", { tenantId: id }, abandonedVdiPools, DEFAULT_TENANT_ID)
     await tx.rbacUserRole.deleteMany({ where: { tenantId: id } })
     const result = await tx.tenant.deleteMany({ where: { id, NOT: { id: "default" } } })
-    return result.count > 0
-  })
+    return { deleted: result.count > 0, sessions }
+  }, ABANDON_TX)
+  closeConsoles(sessions)
 
   return deleted
 }

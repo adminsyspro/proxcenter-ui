@@ -4,6 +4,8 @@
  * the dialog is a client component.
  */
 
+import type { VdiPoolLeft } from '@/lib/vdi/poolsRemain'
+
 export const BLOCKING_KINDS = [
   'tenantOwner',
   'vdcs',
@@ -28,6 +30,8 @@ export interface ConnectionUsage {
   blocking: Partial<Record<UsageKind, string[]>>
   /** API tokens limited to this connection: they reach nothing once it goes. */
   apiTokens: string[]
+  /** The pools of `blocking.vdiPools`, the only kind an administrator may give up instead. */
+  vdiPools?: VdiPoolLeft[]
 }
 
 export function isBlocked(usage: ConnectionUsage): boolean {

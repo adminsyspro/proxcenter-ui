@@ -247,6 +247,8 @@ export type AuditAction =
   | "vdi.desktop.unassign"
   | "vdi.desktop.retry"
   | "vdi.desktop.delete"
+  // Left as it is by the deletion of what its pool lived in (lib/vdi/abandonPools.ts)
+  | "vdi.desktop.abandon"
   | "vdi.desktop.power"
   | "vdi.desktop.address_refused"
   | "vdi.desktop.account"

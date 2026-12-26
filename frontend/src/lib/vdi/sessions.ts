@@ -81,12 +81,17 @@ export async function heartbeatVdiSessions(ids: string[]): Promise<number> {
 /**
  * Which of `ids` are ended already, and why: ws-proxy closes their streams,
  * in 4409 for a takeover (replaced, disconnected), 4410 for a Windows
- * sign-out (logged_off), else in 1012.
+ * sign-out (logged_off), else in 1012. One without a row went with its pool:
+ * somebody disconnected it.
  */
 export async function endedVdiSessions(ids: string[]): Promise<Array<{ id: string; reason: string }>> {
   if (ids.length === 0) return []
-  const rows = await prisma.vdiSession.findMany({ where: { id: { in: ids }, endedAt: { not: null } }, select: { id: true, closeReason: true } })
-  return rows.map(r => ({ id: r.id, reason: r.closeReason ?? "closed" }))
+  const rows = new Map((await prisma.vdiSession.findMany({ where: { id: { in: ids } }, select: { id: true, endedAt: true, closeReason: true } })).map(r => [r.id, r]))
+  return ids.flatMap(id => {
+    const r = rows.get(id)
+    if (!r) return [{ id, reason: "disconnected" }]
+    return r.endedAt ? [{ id, reason: r.closeReason ?? "closed" }] : []
+  })
 }
 
 /** End session `id`; false when it was already ended or unknown. `cause` adds to the journal who or what ended it. */

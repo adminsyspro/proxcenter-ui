@@ -9,7 +9,8 @@ import { getConnectionById } from '@/lib/connections/getConnection'
 import { prisma } from '@/lib/db/prisma'
 import { decryptSecret } from '@/lib/crypto/secret'
 import { DEFAULT_TENANT_ID } from '@/lib/tenant'
-import { vdiPoolNames, VdiPoolsRemainError } from '@/lib/vdi/poolsRemain'
+import { ABANDON_TX, abandonVdiPools, closeConsoles } from '@/lib/vdi/abandonPools'
+import { refuseVdiPools } from '@/lib/vdi/poolsRemain'
 
 import { generateZoneName, isZoneNameTaken, createZone, deleteZone, deleteVnetPve, applySdn, updateZone, listClusterNodeIps } from './sdn'
 import { clearVdcScopeCache } from './scope'
@@ -919,15 +920,15 @@ export async function updateVdc(id: string, input: UpdateVdcInput): Promise<VdcW
 // deleteVdc
 // ---------------------------------------------------------------------------
 
-export async function deleteVdc(id: string): Promise<void> {
+/** Refused while it has VDI pools, unless they are `abandonedVdiPools`. */
+export async function deleteVdc(id: string, abandonedVdiPools: string[] = []): Promise<void> {
   // 1. Load vDC from DB
   const row = await prisma.vdc.findUnique({ where: { id } })
   if (!row) {
     throw new Error(`vDC not found: ${id}`)
   }
   const vdc = rowToVdc(row as VdcRow)
-  const vdiPools = await vdiPoolNames({ vdcId: id })
-  if (vdiPools.length > 0) throw new VdiPoolsRemainError(`vDC "${vdc.name}"`, vdiPools)
+  await refuseVdiPools(`vDC "${vdc.name}"`, { vdcId: id }, abandonedVdiPools)
   // Read before the delete cascades the memberships away (#901): the other
   // members' zones must forget this vDC's peers afterwards.
   const stretchedNetworkIds = (await prisma.tenantNetworkMember.findMany({
@@ -1047,7 +1048,8 @@ export async function deleteVdc(id: string): Promise<void> {
   // sees nothing — and the row pollutes /security/rbac. We remove them in
   // the same transaction so a half-failed delete either succeeds fully or
   // leaves the original state untouched.
-  await prisma.$transaction(async tx => {
+  const sessions = await prisma.$transaction(async tx => {
+    const sessions = await abandonVdiPools(tx, `vDC "${vdc.name}"`, { vdcId: id }, abandonedVdiPools)
     // Only clean up RBAC rows belonging to the same (non-default) tenant.
     // The provider tenant owns connections directly, so its scoped RBAC
     // rows aren't dead-weight when a tenant's vDC drops — keep them.
@@ -1080,7 +1082,9 @@ export async function deleteVdc(id: string): Promise<void> {
     }
 
     await tx.vdc.delete({ where: { id } })
-  })
+    return sessions
+  }, ABANDON_TX)
+  closeConsoles(sessions)
 
   clearVdcScopeCache(vdc.tenantId)
   if (stretchedNetworkIds.length > 0) {

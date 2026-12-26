@@ -5975,7 +5975,13 @@
       "samplingRate": "Muestreo (1 paquete de cada N)",
       "samplingLoad": "Carga en los nodos"
     },
-    "sshInfoPbs": "El acceso SSH permite a ProxCenter instalar las actualizaciones de este servidor de copias y reiniciarlo si es necesario, algo que la API de Proxmox Backup Server no permite."
+    "sshInfoPbs": "El acceso SSH permite a ProxCenter instalar las actualizaciones de este servidor de copias y reiniciarlo si es necesario, algo que la API de Proxmox Backup Server no permite.",
+    "vdiPoolsLeft": {
+      "counts": "{pools, plural, one {# pool de VDI} other {# pools de VDI}}, {desktops, plural, one {# escritorio} other {# escritorios}}",
+      "explain": "Si el clúster ya no existe o estos escritorios ya no hacen falta: ProxCenter puede eliminar de todos modos. Sus VM permanecen en Proxmox: alguien tiene que eliminarlas a mano.",
+      "explainDomain": "Si el clúster ya no existe o estos escritorios ya no hacen falta: ProxCenter puede eliminar de todos modos. Sus VM permanecen en Proxmox y sus equipos siguen habilitados en Active Directory: alguien tiene que eliminarlos a mano.",
+      "confirm": "Eliminar de todos modos y abandonar estos escritorios"
+    }
   },
   "green": {
     "score": {
@@ -17579,6 +17585,8 @@
       "ad_domain_unknown": "El equipo se quedó en su dominio: el pool ya no tiene ninguno",
       "ad_gone_elsewhere": "Es posible que el equipo siga en el dominio: no se pudo consultar a su controlador",
       "ad_forgotten": "El equipo sigue habilitado en el dominio: se indicó a ProxCenter que lo olvidara",
+      "vm_left": "La VM permanece en Proxmox: alguien tiene que eliminarla a mano",
+      "vm_and_computer_left": "La VM permanece en Proxmox y su equipo sigue habilitado en el dominio: alguien tiene que eliminarlos a mano",
       "computer_not_stuck": "No se ha olvidado nada: ProxCenter está quitando el equipo ahora mismo, o su VM ha vuelto. Vuelva a mirar la lista."
     },
     "portals": {
@@ -17965,6 +17973,7 @@
         "entitlement_delete": "Acceso a un pool retirado",
         "desktop_power": "Escritorio iniciado o detenido",
         "desktop_provision": "Escritorio creado",
+        "desktop_abandon": "Escritorio abandonado",
         "session_disconnect": "Sesión desconectada",
         "portal_login": "Inicio de sesión en el portal",
         "portal_login_failed": "Inicio de sesión en el portal rechazado",

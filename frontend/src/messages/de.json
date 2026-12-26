@@ -5977,7 +5977,13 @@
       "samplingRate": "Stichprobenrate (1 Paket von N)",
       "samplingLoad": "Last auf den Nodes"
     },
-    "sshInfoPbs": "Über SSH kann ProxCenter die Updates dieses Backup-Servers installieren und ihn bei Bedarf neu starten, was die API von Proxmox Backup Server nicht erlaubt."
+    "sshInfoPbs": "Über SSH kann ProxCenter die Updates dieses Backup-Servers installieren und ihn bei Bedarf neu starten, was die API von Proxmox Backup Server nicht erlaubt.",
+    "vdiPoolsLeft": {
+      "counts": "{pools, plural, one {# VDI-Pool} other {# VDI-Pools}}, {desktops, plural, one {# Desktop} other {# Desktops}}",
+      "explain": "Wenn es den Cluster nicht mehr gibt oder diese Desktops nicht mehr gebraucht werden: ProxCenter kann trotzdem löschen. Ihre VMs bleiben in Proxmox: Jemand muss sie von Hand löschen.",
+      "explainDomain": "Wenn es den Cluster nicht mehr gibt oder diese Desktops nicht mehr gebraucht werden: ProxCenter kann trotzdem löschen. Ihre VMs bleiben in Proxmox, und ihre Computer bleiben in Active Directory aktiviert: Jemand muss sie von Hand löschen.",
+      "confirm": "Trotzdem löschen und diese Desktops aufgeben"
+    }
   },
   "green": {
     "score": {
@@ -17163,6 +17169,8 @@
       "ad_domain_unknown": "Der Computer blieb in seiner Domäne: Der Pool hat keine mehr",
       "ad_gone_elsewhere": "Der Computer ist vielleicht noch in der Domäne: Sein Controller konnte nicht gefragt werden",
       "ad_forgotten": "Der Computer bleibt in der Domäne aktiviert: ProxCenter wurde angewiesen, ihn zu vergessen",
+      "vm_left": "Die VM bleibt in Proxmox: Jemand muss sie von Hand löschen",
+      "vm_and_computer_left": "Die VM bleibt in Proxmox und ihr Computer bleibt in der Domäne aktiviert: Jemand muss beide von Hand löschen",
       "computer_not_stuck": "Nichts wurde vergessen: ProxCenter entfernt den Computer gerade, oder seine VM ist wieder da. Sehen Sie erneut in der Liste nach."
     },
     "portals": {
@@ -17549,6 +17557,7 @@
         "entitlement_delete": "Zugriff auf einen Pool entzogen",
         "desktop_power": "Desktop gestartet oder gestoppt",
         "desktop_provision": "Desktop angelegt",
+        "desktop_abandon": "Desktop aufgegeben",
         "session_disconnect": "Sitzung getrennt",
         "portal_login": "Anmeldung am Portal",
         "portal_login_failed": "Anmeldung am Portal abgelehnt",

@@ -121,7 +121,7 @@ describe('deleteVdc with VDI pools', () => {
     await addVdc({ id: 'v1', sdnZoneName: 'zone1' })
     await pool('p1', 'Sales', { deletingAt: new Date() })
     await pool('p2', 'Accounting')
-    await expect(deleteVdc('v1')).rejects.toMatchObject({ pools: ['Accounting', 'Sales'], message: expect.stringContaining('Cannot delete vDC') })
+    await expect(deleteVdc('v1')).rejects.toMatchObject({ pools: [{ id: 'p2', name: 'Accounting' }, { id: 'p1', name: 'Sales' }], message: expect.stringContaining('Cannot delete vDC') })
     expect(pveFetchMock).not.toHaveBeenCalled()
     expect(await prismaTest.vdiPool.count()).toBe(2)
   })

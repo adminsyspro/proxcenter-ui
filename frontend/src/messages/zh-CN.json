@@ -5975,7 +5975,13 @@
       "samplingRate": "采样率（每 N 个数据包取 1 个）",
       "samplingLoad": "节点负载"
     },
-    "sshInfoPbs": "通过 SSH 访问，ProxCenter 可以安装此备份服务器的更新并在需要时重启它，而 Proxmox Backup Server 的 API 无法做到。"
+    "sshInfoPbs": "通过 SSH 访问，ProxCenter 可以安装此备份服务器的更新并在需要时重启它，而 Proxmox Backup Server 的 API 无法做到。",
+    "vdiPoolsLeft": {
+      "counts": "{pools} 个 VDI 池，{desktops} 个桌面",
+      "explain": "如果集群已不存在，或不再需要这些桌面：ProxCenter 仍可执行删除。其 VM 会留在 Proxmox 中：需要有人手动删除。",
+      "explainDomain": "如果集群已不存在，或不再需要这些桌面：ProxCenter 仍可执行删除。其 VM 会留在 Proxmox 中，其计算机在 Active Directory 中仍处于启用状态：需要有人手动删除。",
+      "confirm": "仍然删除，并放弃管理这些桌面"
+    }
   },
   "green": {
     "score": {
@@ -17579,6 +17585,8 @@
       "ad_domain_unknown": "计算机仍留在域中：该池已没有域",
       "ad_gone_elsewhere": "计算机可能仍在域中：无法向其所属的控制器查询",
       "ad_forgotten": "该计算机在域中仍处于启用状态：已指示 ProxCenter 忘记它",
+      "vm_left": "VM 仍留在 Proxmox 中：需要有人手动删除",
+      "vm_and_computer_left": "VM 仍留在 Proxmox 中，其计算机在域中仍处于启用状态：需要有人手动删除",
       "computer_not_stuck": "未忘记任何计算机：ProxCenter 正在移除该计算机，或其虚拟机已恢复。请重新查看列表。"
     },
     "portals": {
@@ -17965,6 +17973,7 @@
         "entitlement_delete": "已移除池访问权限",
         "desktop_power": "桌面已启动或停止",
         "desktop_provision": "桌面已创建",
+        "desktop_abandon": "桌面已弃管",
         "session_disconnect": "会话已断开",
         "portal_login": "登录门户",
         "portal_login_failed": "门户登录被拒绝",

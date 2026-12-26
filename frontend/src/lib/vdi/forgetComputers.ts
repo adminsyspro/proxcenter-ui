@@ -5,8 +5,9 @@
  *
  * An administrator decides it. The computer stays in the directory, enabled, and the
  * journal is the only place left that knows it: so each one is named there, with its
- * GUID, in the transaction that lets its desktop go. Nothing of the directory itself
- * is written there: a tenant reads it.
+ * GUID and the VM it had, in the transaction that lets its desktop go: no other row
+ * says that this VM is gone. Nothing of the directory itself is written there: a
+ * tenant reads it.
  */
 import type { VdiPool } from "@prisma/client"
 
@@ -29,7 +30,7 @@ export async function forgetComputers(pool: VdiPool, ids: string[]): Promise<str
       if (count === 0) continue
       await audit({
         action: "vdi.desktop.domain_leave", category: "vdi", resourceType: "vdi_desktop", resourceId: d.id, resourceName: d.name, tenantId: pool.tenantId,
-        status: "warning", errorMessage: "ad_forgotten", details: { poolId: pool.id, vmid: d.vmid, domainId: pool.domainId, objectGuid: d.adObjectGuid },
+        status: "warning", errorMessage: "ad_forgotten", details: { poolId: pool.id, vmid: d.vmid, node: d.node, vmGone: true, domainId: pool.domainId, objectGuid: d.adObjectGuid },
       }, tx)
       forgotten.push(d.id)
     }

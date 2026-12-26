@@ -757,7 +757,7 @@ describe('forgetting the computers a domain will not give back', () => {
     await pool({ domainId: 'dom1', deletingAt: NOW })
   })
 
-  it('lets those go that were asked for, each named in the journal, and says nothing of the directory', async () => {
+  it('lets those go that were asked for, each named in the journal with the VM it no longer has, and says nothing of the directory', async () => {
     await stuck('d1', 28601)
     await stuck('d2', 28602, { error: 'ad_refused' })
     await stuck('d3', 28603)
@@ -767,7 +767,7 @@ describe('forgetting the computers a domain will not give back', () => {
     expect(await left()).toEqual(['d3'])
     expect(journal()).toEqual([28601, 28602].map(vmid => ({
       action: 'vdi.desktop.domain_leave', category: 'vdi', resourceType: 'vdi_desktop', resourceId: `d${vmid - 28600}`, resourceName: `vdi-sales-${vmid - 28600}`, tenantId: 'default',
-      status: 'warning', errorMessage: 'ad_forgotten', details: { poolId: 'p1', vmid, domainId: 'dom1', objectGuid: GUID },
+      status: 'warning', errorMessage: 'ad_forgotten', details: { poolId: 'p1', vmid, node: 'pve1', vmGone: true, domainId: 'dom1', objectGuid: GUID },
     })))
     // In the transaction that lets the desktop go.
     for (const call of auditMock.mock.calls as any[]) expect(call[1]).toHaveProperty('vdiDesktop')

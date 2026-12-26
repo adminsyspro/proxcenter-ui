@@ -734,11 +734,6 @@ return this.get<ClusterMetrics[]>(`${orchestratorPath`/metrics/${connectionId}/h
     return this.get<any[]>(orchestratorPath`/clusters/${connectionId}/vms`)
   }
 
-  // Health check
-  health() {
-    return this.get<PulseHealth>('/health')
-  }
-
   // SSH Connection Test
   testSSHConnection(connectionId: string) {
     return this.post<{
@@ -1036,36 +1031,6 @@ return this.get<ClusterMetrics[]>(`${orchestratorPath`/metrics/${connectionId}/h
 
   runRestoreDrillSchedule(id: string) {
     return this.post<{ run: ScheduleRun }>(orchestratorPath`/restore-drills/schedules/${id}/run`)
-  }
-}
-
-// ============================================
-// Types Pulse (Orchestrator Health)
-// ============================================
-
-export interface PulseHealth {
-  status: 'healthy' | 'degraded' | 'error'
-  time: string
-  version: string
-  components: {
-    drs: {
-      enabled: boolean
-      mode: string
-      active_migrations: number
-    }
-    connections: {
-      total: number
-      connected: number
-      details: Array<{ id: string; status: string }>
-    }
-    alerts?: {
-      active: number
-      critical: number
-      warning: number
-    }
-    database?: {
-      status: string
-    }
   }
 }
 

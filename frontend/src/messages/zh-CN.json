@@ -444,18 +444,6 @@
     "closeNavigation": "关闭导航菜单",
     "menuLayout": "切换菜单布局"
   },
-  "pxcore": {
-    "operational": "运行正常",
-    "degraded": "性能降级",
-    "error": "错误",
-    "offline": "离线",
-    "unknown": "未知",
-    "databaseOk": "数据库正常",
-    "databaseError": "数据库错误",
-    "drsActive": "DRS 活跃",
-    "drsInactive": "DRS 未活跃",
-    "migrations": "{count} 次迁移"
-  },
   "ha": {
     "healthy": "HA: {running}/{total} 节点正常",
     "degraded": "HA: {running}/{total} 节点 (降级)",

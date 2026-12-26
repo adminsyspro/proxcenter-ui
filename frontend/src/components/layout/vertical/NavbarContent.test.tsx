@@ -20,7 +20,7 @@ const h = vi.hoisted(() => ({
   tenant: 'default',
   branding: {} as Record<string, unknown>,
   tasks: [] as unknown[],
-  alerts: {} as Swr, summary: {} as Swr, recs: {} as Swr, version: {} as Swr, health: {} as Swr, haConfig: {} as Swr, haCluster: {} as Swr
+  alerts: {} as Swr, summary: {} as Swr, recs: {} as Swr, version: {} as Swr, haConfig: {} as Swr, haCluster: {} as Swr
 }))
 
 vi.mock('next-intl', () => ({ useTranslations: () => h.t }))
@@ -38,7 +38,7 @@ vi.mock('@/contexts/RBACContext', () => ({
 vi.mock('@/contexts/TenantContext', () => ({ useTenant: () => ({ currentTenant: { id: h.tenant } }) }))
 vi.mock('@/contexts/ProxCenterTasksContext', () => ({ useProxCenterTasks: () => ({ tasks: h.tasks, updateTask: h.updateTask }) }))
 vi.mock('@/hooks/useNavbarNotifications', () => ({
-  useActiveAlerts: () => h.alerts, useVersionCheck: () => h.version, useOrchestratorHealth: () => h.health, useHaClusterHealth: () => h.haCluster
+  useActiveAlerts: () => h.alerts, useVersionCheck: () => h.version, useHaClusterHealth: () => h.haCluster
 }))
 vi.mock('@/hooks/useDRS', () => ({ useDRSRecommendations: () => h.recs, useDRSSettings: () => ({}) }))
 vi.mock('@/hooks/useAlerts', () => ({ useAlertsSummary: () => h.summary }))
@@ -67,7 +67,7 @@ let fetchMock: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Prom
 
 beforeEach(() => {
   for (const name of ['push', 'updateSettings', 'changeLocale', 'openWhatsNew', 'signOut', 'download', 'updateTask'] as const) h[name] = vi.fn()
-  for (const name of ['alerts', 'summary', 'recs', 'version', 'health', 'haConfig', 'haCluster'] as const) h[name] = { mutate: vi.fn(async () => {}) }
+  for (const name of ['alerts', 'summary', 'recs', 'version', 'haConfig', 'haCluster'] as const) h[name] = { mutate: vi.fn(async () => {}) }
   h.license = { hasFeature: () => true, loading: false, offline: false, status: null, isEnterprise: true }
   h.permissions = null
   h.tenant = 'default'
@@ -244,22 +244,12 @@ describe('navbar bell', () => {
 describe('navbar user menu', () => {
   const openMenu = () => fireEvent.click(screen.getByText('JD'))
 
-  it('names the user and the role, and shows the backend health', () => {
-    h.health = { data: { status: 'healthy', components: { database: { status: 'ok' }, drs: { enabled: true, active_migrations: 2 } } } }
+  it('names the user and the role', () => {
     render(<NavbarContent />)
     openMenu()
 
     expect(screen.getByText('jane@example.com')).toBeTruthy()
     expect(screen.getByText('Super Admin')).toBeTruthy()
-    expect(screen.getByText('pxcore.operational')).toBeTruthy()
-  })
-
-  it('reports a database the backend lost', () => {
-    h.health = { data: { status: 'healthy', components: { database: { status: 'down' } } } }
-    render(<NavbarContent />)
-    openMenu()
-
-    expect(screen.getByText('pxcore.error')).toBeTruthy()
   })
 
   it('opens the pages of the menu, the news, and logs out', async () => {

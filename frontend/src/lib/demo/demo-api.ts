@@ -2257,25 +2257,6 @@ export const EXTRA_MOCKS: MockDataMap = {
     error: null,
   },
 
-  get 'GET:/api/v1/orchestrator/health'() {
-    return {
-      status: 'ok',
-      time: new Date().toISOString(),
-      version: DEMO_APP_VERSION,
-      components: {
-        drs: { enabled: true, mode: 'manual', active_migrations: 0 },
-        connections: {
-          total: 2,
-          connected: 2,
-          details: [
-            { id: 'demo-pve-cluster-001', name: 'Production Cluster', connected: true, last_seen: new Date().toISOString() },
-            { id: 'demo-pve-dr-001', name: 'DR Cluster (GRA)', connected: true, last_seen: new Date().toISOString() },
-          ],
-        },
-      },
-    }
-  },
-
   // No rolling update in flight. The route returns a bare array, so the
   // `{ data: [] }` fallback was the wrong TYPE, not just an empty answer.
   'GET:/api/v1/orchestrator/rolling-updates': [],
@@ -2602,6 +2583,7 @@ export const EXTRA_MOCKS: MockDataMap = {
       else if (idx === 30) { memOverride = maxmem * 0.92 } // RAM critical
 
       return {
+        id: `demo-pve-cluster-001-${v.node}-${v.vmid}`,
         vmid: v.vmid, name: v.name, node: v.node, type: 'qemu',
         status, template: v.template || false,
         connId: 'demo-pve-cluster-001',
@@ -2613,6 +2595,7 @@ export const EXTRA_MOCKS: MockDataMap = {
     })
 
     const lxcList = lxcs.map((v: any) => ({
+      id: `demo-pve-cluster-001-${v.node}-${v.vmid}`,
       vmid: v.vmid, name: v.name, node: v.node, type: 'lxc',
       status: v.status, template: v.template || false,
       connId: 'demo-pve-cluster-001',

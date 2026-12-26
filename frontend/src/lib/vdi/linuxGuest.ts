@@ -13,10 +13,12 @@ import { CONFIGURE_LINUX_COMMAND, LINUX_IDENTITY_COMMAND, LINUX_STATE_COMMAND } 
 import type { WindowsIdentity } from "./windowsGuest"
 
 export type GuestOs = Pending | { status: "ok"; type: "windows" | "linux" | "other" }
-/** `missing`: names of `PIECES`, or python3 alone, without which nothing else can be asked. */
+/** `missing`: names of `PIECES`, or alone what nothing can be asked without: python3, or guest-exec, the right of the agent to run commands. */
 export type LinuxState = Pending | { status: "ready"; system: string } | { status: "missing"; missing: string[] }
 
 const READ_TIMEOUT_MS = 60_000
+/** Longer than pveFetch gives by itself, which would count an agent slow to answer as a node that is down. */
+const OS_TIMEOUT_MS = 15_000
 
 /** What the template must have, as the script names it. */
 const PIECES = ["gnome-shell", "gnome-session", "gnome-remote-desktop", "openssl", "dconf"]
@@ -30,7 +32,7 @@ export async function guestOs(target: AgentTarget, signal: AbortSignal): Promise
   let info
   try {
     const path = `/nodes/${encodeURIComponent(target.node)}/qemu/${target.vmid}/agent/get-osinfo`
-    info = (await pveFetch<{ result?: Record<string, unknown> } | null>(target.conn, path, { signal }))?.result
+    info = (await pveFetch<{ result?: Record<string, unknown> } | null>(target.conn, path, { signal }, { timeoutMs: OS_TIMEOUT_MS }))?.result
   } catch (e) {
     if (NO_ANSWER.test(text(e))) return { status: "pending" }
     throw e
@@ -59,6 +61,8 @@ function look(r: Outcome): Pending {
 export async function linuxState(target: AgentTarget, signal: AbortSignal): Promise<LinuxState> {
   const r = await run(target, LINUX_STATE_COMMAND, signal, READ_TIMEOUT_MS)
   if (r.kind === "refused" && r.notFound) return { status: "missing", missing: ["python3"] }
+  // A process that could not start, for lack of memory, is another matter: a later look may differ.
+  if (r.kind === "refused" && r.disabled) return { status: "missing", missing: ["guest-exec"] }
   if (r.kind !== "answer") return look(r)
   const { state, system, missing } = r.value
   if (typeof state !== "string" || !SYSTEM_STATES.includes(state) || typeof system !== "string" || !system || !Array.isArray(missing) || missing.some(p => !PIECES.includes(p))) return { status: "pending", detail: "unreadable_answer" }

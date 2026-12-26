@@ -29,6 +29,8 @@ const SILENT = [
   'PVE 500 /x: {"message":"VM 28643 is not running\\n"}',
 ]
 const DISABLED = 'PVE 500 /x: {"message":"Agent error: Command guest-exec has been disabled: the command is not allowed\\n"}'
+const NO_MEMORY = 'PVE 500 /x: {"message":"Agent error: Guest agent command failed, error was \'Failed to fork (Cannot allocate memory)\'\\n"}'
+const TOO_MANY = NO_MEMORY.replace('Cannot allocate memory', 'Resource temporarily unavailable')
 const NO_PYTHON = 'PVE 500 /x: {"message":"Agent error: Guest agent command failed, error was \'Failed to execute child process “/usr/bin/python3” (No such file or directory)\'\\n"}'
 const OUTAGE = 'PVE 595 /x: no route to host'
 
@@ -45,7 +47,7 @@ describe('guestOs', () => {
   ])('reads %j as %s', async (result, type) => {
     m.pveFetch.mockResolvedValue({ result })
     expect(await guestOs(target, signal)).toEqual({ status: 'ok', type })
-    expect(m.pveFetch).toHaveBeenCalledWith(target.conn, '/nodes/pve1/qemu/28643/agent/get-osinfo', { signal })
+    expect(m.pveFetch).toHaveBeenCalledWith(target.conn, '/nodes/pve1/qemu/28643/agent/get-osinfo', { signal }, { timeoutMs: 15_000 })
   })
 
   it.each(SILENT)('is pending while the agent is silent: %s', async message => {
@@ -99,7 +101,7 @@ describe('every script', () => {
 
   it('says so when the agent may not run commands', async () => {
     breaks(DISABLED)
-    expect(await linuxState(target, signal)).toEqual({ status: 'pending', detail: 'agent_refused' })
+    expect(await linuxState(target, signal)).toEqual({ status: 'missing', missing: ['guest-exec'] })
     expect(await linuxIdentity(target, signal)).toEqual({ status: 'pending', detail: 'agent_refused' })
     expect(await configure()).toEqual({ ok: false, detail: 'agent_refused' })
   })
@@ -149,6 +151,10 @@ describe('linuxState', () => {
   it('takes the word of the agent for a missing python3', async () => {
     breaks(NO_PYTHON)
     expect(await linuxState(target, signal)).toEqual({ status: 'missing', missing: ['python3'] })
+    for (const message of [NO_MEMORY, TOO_MANY]) {
+      breaks(message)
+      expect(await linuxState(target, signal), message).toEqual({ status: 'pending', detail: 'agent_refused' })
+    }
     breaks(NO_PYTHON.replace('No such file or directory', 'Permission denied'))
     expect(await linuxState(target, signal)).toEqual({ status: 'pending', detail: 'agent_refused' })
   })

@@ -124,9 +124,6 @@ const NO_CHANNEL = /^(?:(?:reset|renew|channel): |channel_down$)/
 /** What a desktop that joined says of its domain when something is wrong. */
 const ofDomain = (detail: string) => NO_CHANNEL.test(detail) || /^(?:not_joined$|domain: )/.test(detail)
 
-/** What a Linux template lacks when its agent may not run commands: the agent's own word for it. */
-const NO_EXEC = "guest-exec"
-
 /** `configureGuest` found an earlier run still going (the lock of windowsScripts.ts). */
 const EARLIER_RUN = /^lock: busy\b/
 
@@ -346,8 +343,6 @@ async function configure(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guest
   // Whatever a Linux lacks: it cannot join the domain of its pool.
   if (state.status === "not_windows" || (mem.system === "linux" && pool.domainId)) return { kind: "failed", code: "rdp_not_windows" }
   if (state.status === "missing") return { kind: "failed", code: "rdp_linux_incomplete", detail: state.missing.join(", ") }
-  // A setting of the agent, which every clone has: no use in waiting for it.
-  if (mem.system === "linux" && state.status === "pending" && state.detail === "agent_refused") return { kind: "failed", code: "rdp_linux_incomplete", detail: NO_EXEC }
   if (state.status === "pending") return waitingOn(state)
   if (!offersRdp(pool)) return configurationMayRun(pass, mem) ? { kind: "waiting" } : { kind: "idle" }
 

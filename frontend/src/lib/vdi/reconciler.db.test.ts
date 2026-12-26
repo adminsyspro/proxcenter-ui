@@ -1586,7 +1586,7 @@ describe('a desktop prepared for RDP before its first user', () => {
 
     it.each([
       ['pieces that are missing', incomplete(['gnome-remote-desktop', 'dconf']), 'gnome-remote-desktop, dconf'],
-      ['an agent that may run no command', refusing('linux'), 'guest-exec'],
+      ['an agent that may run no command', incomplete(['guest-exec']), 'guest-exec'],
     ])('stops the pool on its first desktop for %s, and names them', async (_what, guestState, detail) => {
       await rdpPool({ minSize: 3 })
       const f = lab({ guestState })
@@ -1602,7 +1602,7 @@ describe('a desktop prepared for RDP before its first user', () => {
       expect(f.deps.startDesktop).not.toHaveBeenCalled()
     })
 
-    it.each([[undefined], ['windows' as const]])('waits for an agent that refuses when the system is %s, as before', async (system) => {
+    it.each([[undefined], ['windows' as const], ['linux' as const]])('gives an agent that refuses the time of the step, when the system is %s', async (system) => {
       await rdpPool()
       const f = lab({ guestState: refusing(system) })
       await inStep(f, 'd1', 28601, 'configure')
@@ -1720,6 +1720,51 @@ describe('a desktop prepared for RDP before its first user', () => {
       await runVdiPass(f.deps); await passAt(f, MIN)
       expect(f.deps.configureGuest).toHaveBeenCalledTimes(1)
       expect((await row('d1'))?.prepStep).toBe('verify')
+    })
+
+    describe('when ProxCenter restarts after a configuration whose answer was lost', () => {
+      /** The desktop gets the values it keeps, whatever ProxCenter remembers. */
+      const ends = async (f: ReturnType<typeof lab>, calls: number) => {
+        const { cert, id } = f.machine(28601)
+        expect(f.deps.configureGuest).toHaveBeenCalledTimes(calls)
+        await passAt(f, 2 * MIN)
+        const kept = { rdpCertFingerprint: cert, machineSid: id }
+        expect(await row('d1')).toMatchObject({ prepStep: 'stop', ...kept })
+        f.deps.memory = newReconcilerMemory()
+        await passAt(f, 3 * MIN); await passAt(f, 4 * MIN)
+        expect(await row('d1')).toMatchObject({ state: 'ready', prepStep: null, ...kept })
+        expect(f.machine(28601)).toMatchObject({ cert, id, mark: 'before' })
+        expect(f.deps.configureGuest).toHaveBeenCalledTimes(calls)
+        expect(audits(f.deps, 'vdi.desktop.prepare')).toHaveLength(1)
+      }
+      const lost = async () => {
+        await rdpPool()
+        const f = lab()
+        vi.mocked(f.deps.configureGuest).mockImplementationOnce(async (_p, d) => { f.configured(d); return { ok: false as const, detail: AGENT_SILENT } })
+        await inStep(f, 'd1', 28601, 'configure')
+        await runVdiPass(f.deps)
+        f.deps.memory = newReconcilerMemory()
+        return f
+      }
+
+      it('before the desktop did: its restart is asked for again, and its identity stays', async () => {
+        const f = await lost()
+        await passAt(f, MIN)
+        expect((await row('d1'))?.prepStep).toBe('verify')
+        f.restart()
+        expect(f.machine(28601)).toMatchObject({ cert: 'sha256:linux-1', id: 'id-1' })
+        await ends(f, 2)
+      })
+
+      it('after the desktop did: it is given another identity, and that one is stored', async () => {
+        const f = await lost()
+        f.restart()
+        await passAt(f, MIN)
+        expect(await row('d1')).toMatchObject({ prepStep: 'verify', rdpCertFingerprint: null })
+        f.restart()
+        expect(f.machine(28601)).toMatchObject({ cert: 'sha256:linux-2', id: 'id-2' })
+        await ends(f, 2)
+      })
     })
 
     it.each([

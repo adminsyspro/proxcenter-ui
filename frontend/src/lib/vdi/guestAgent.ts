@@ -30,8 +30,10 @@ export const NO_ANSWER = /guest agent is not running|no qemu guest agent|qga com
 export const REFUSED = /agent error:|guest-exec has been disabled/i
 /** It refused because the program is not there. A Linux agent says it in English, whatever its system speaks. */
 const NOT_FOUND = /failed to execute child process.*no such file or directory/i
+/** It refused because its configuration forbids commands, not because this one could not start. */
+const DISABLED = /guest-exec has been disabled/i
 
-export type Outcome = { kind: "answer"; value: Record<string, unknown> } | { kind: "silent" } | { kind: "refused"; notFound: boolean } | { kind: "failed"; detail: string }
+export type Outcome = { kind: "answer"; value: Record<string, unknown> } | { kind: "silent" } | { kind: "refused"; notFound: boolean; disabled: boolean } | { kind: "failed"; detail: string }
 
 export const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export const failed = (detail: string): { ok: false; detail: string } => ({ ok: false, detail })
@@ -52,7 +54,7 @@ export async function run(target: AgentTarget, command: string[], signal: AbortS
     r = await agentExec(target, [...command], input && asciiJson(input), signal, timeoutMs, { silenceMs: SILENCE_MS })
   } catch (e) {
     if (NO_ANSWER.test(text(e))) return { kind: "silent" }
-    if (REFUSED.test(text(e))) return { kind: "refused", notFound: NOT_FOUND.test(text(e)) }
+    if (REFUSED.test(text(e))) return { kind: "refused", notFound: NOT_FOUND.test(text(e)), disabled: DISABLED.test(text(e)) }
     if (repeats(text(e), secret)) throw new Error("Proxmox refused the guest command")
     throw e
   }

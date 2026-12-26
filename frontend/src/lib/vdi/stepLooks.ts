@@ -16,7 +16,12 @@ export const MIN_LOOKS = 3
 const LOOK_GAP_MS = 2 * 60_000
 /** But not for ever: passes may always be that far apart. */
 const MAX_GAPS = 3
-/** An open question protects its subject for this long: three calls to the agent, each bounded at 150 s, fit in. */
+/**
+ * An open question protects its subject for this long: what the longest one asks of
+ * the guest fits in, with little to spare. Three calls to the agent, each bounded at
+ * 150 s, after one of 15 s that asks which system it runs, and maybe a read of the
+ * template, of 8 s unless PVE_TIMEOUT_MS says otherwise. One more call needs more time here.
+ */
 const QUESTION_LIMIT_MS = 8 * 60_000
 
 export interface StepMemory {

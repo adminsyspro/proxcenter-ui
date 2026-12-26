@@ -48,6 +48,7 @@ import { useRBAC } from '@/contexts/RBACContext'
 import EmptyState from '@/components/EmptyState'
 import { CountryFlag } from '@/components/ui/CountryFlag'
 import { interpretConnectionStatusResponse } from '@/components/settings/connectionStatusResult'
+import { withGivenUp } from '@/components/settings/AbandonVdiPools'
 import DeleteConnectionDialog, { usageConflictOf } from '@/components/settings/DeleteConnectionDialog'
 import { findCountry } from '@/lib/utils/countries'
 
@@ -673,12 +674,12 @@ function ConnectionsTab() {
     setDeleteConnectionDialog({ id, type, typeName })
   }
 
-  const confirmDeleteConnection = async () => {
+  const confirmDeleteConnection = async givenUp => {
     if (!deleteConnectionDialog) return
     const { id, type } = deleteConnectionDialog
     setDeletingConnection(true)
     try {
-      await fetchJson(`/api/v1/connections/${encodeURIComponent(id)}`, { method: 'DELETE' })
+      await fetchJson(withGivenUp(`/api/v1/connections/${encodeURIComponent(id)}`, givenUp), { method: 'DELETE' })
 
       if (type === 'pve') {
         await loadPveConnections()

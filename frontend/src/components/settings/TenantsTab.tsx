@@ -37,6 +37,10 @@ import { DataGrid, type GridColDef } from '@mui/x-data-grid'
 
 import { useTranslations } from 'next-intl'
 
+import type { VdiPoolLeft } from '@/lib/vdi/poolsRemain'
+
+import AbandonVdiPools, { idsOf, withGivenUp } from './AbandonVdiPools'
+
 interface Tenant {
   id: string
   slug: string
@@ -161,6 +165,9 @@ export default function TenantsTab() {
   // Delete confirmation
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deletingTenant, setDeletingTenant] = useState<Tenant | null>(null)
+  // The VDI pools that keep it, once a deletion was refused, and those accepted to be left behind.
+  const [vdiPools, setVdiPools] = useState<VdiPoolLeft[]>([])
+  const [givenUp, setGivenUp] = useState('')
 
   const fetchTenants = useCallback(async () => {
     setLoading(true)
@@ -356,14 +363,14 @@ export default function TenantsTab() {
     if (!deletingTenant) return
 
     try {
-      const res = await fetch(`/api/v1/tenants/${deletingTenant.id}`, { method: 'DELETE' })
+      const res = await fetch(withGivenUp(`/api/v1/tenants/${deletingTenant.id}`, givenUp), { method: 'DELETE' })
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
 
         if (err.code === 'TENANT_HAS_VDI_POOLS') {
-          setDeleteDialogOpen(false)
-          throw new Error(t('tenants.deleteHasVdiPools', { names: err.pools.join(', ') }))
+          setVdiPools(err.vdiPools)
+          return
         }
 
         throw new Error(err.error || t('tenants.failedDelete'))
@@ -595,6 +602,8 @@ export default function TenantsTab() {
                   color="error"
                   onClick={() => {
                     setDeletingTenant(params.row)
+                    setVdiPools([])
+                    setGivenUp('')
                     setDeleteDialogOpen(true)
                   }}
                 >
@@ -1004,10 +1013,18 @@ export default function TenantsTab() {
           <Typography>
             {t('tenants.deleteConfirm', { name: deletingTenant?.name || '' })}
           </Typography>
+          {vdiPools.length > 0 && (
+            <>
+              <Alert severity="error" sx={{ mt: 2 }}>
+                {t('tenants.deleteHasVdiPools', { names: vdiPools.map(p => p.name).join(', ') })}
+              </Alert>
+              <AbandonVdiPools pools={vdiPools} givenUp={givenUp} onChange={setGivenUp} />
+            </>
+          )}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setDeleteDialogOpen(false)}>{t('common.cancel')}</Button>
-          <Button variant="contained" color="error" onClick={handleDelete}>
+          <Button variant="contained" color="error" onClick={handleDelete} disabled={givenUp !== idsOf(vdiPools)}>
             {t('common.delete')}
           </Button>
         </DialogActions>

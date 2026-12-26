@@ -37,6 +37,7 @@ import { DataGrid, type GridColDef } from '@mui/x-data-grid'
 
 import { useTranslations } from 'next-intl'
 
+import AbandonVdiPools, { idsOf, withGivenUp } from './AbandonVdiPools'
 import StoragePoliciesSection from './StoragePoliciesSection'
 import VdcPbsBindingsSection from './VdcPbsBindingsSection'
 import EvpnZonesSection from './EvpnZonesSection'
@@ -72,6 +73,7 @@ import {
   type VxlanTransportMode,
 } from '@/lib/vdc/transport'
 import { EDGE_MODELS, type VdcEdgeModel } from '@/lib/vdc/types'
+import type { VdiPoolLeft } from '@/lib/vdi/poolsRemain'
 
 const KNOWN_CPU_TYPES = listKnownCpuTypes()
 
@@ -390,6 +392,9 @@ export default function VdcTab() {
 
   // Delete confirmation
   const [deleteVdc, setDeleteVdc] = useState<any>(null)
+  // The VDI pools that keep it, once a deletion was refused, and those accepted to be left behind.
+  const [vdiPools, setVdiPools] = useState<VdiPoolLeft[]>([])
+  const [givenUp, setGivenUp] = useState('')
   // vDC whose usage history dialog is open (#902)
   const [historyVdc, setHistoryVdc] = useState<any>(null)
 
@@ -1335,14 +1340,14 @@ export default function VdcTab() {
     if (!deleteVdc) return
 
     try {
-      const res = await fetch(`/api/v1/admin/vdcs/${deleteVdc.id}`, { method: 'DELETE' })
+      const res = await fetch(withGivenUp(`/api/v1/admin/vdcs/${deleteVdc.id}`, givenUp), { method: 'DELETE' })
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
 
         if (err.code === 'VDC_HAS_VDI_POOLS') {
-          setDeleteVdc(null)
-          throw new Error(t('vdc.deleteHasVdiPools', { names: err.pools.join(', ') }))
+          setVdiPools(err.vdiPools)
+          return
         }
 
         throw new Error(err.error || t('vdc.failedDelete'))
@@ -1784,6 +1789,8 @@ export default function VdcTab() {
                 // blocked on stale `usedVms` values when the user has
                 // just torn down their VMs in PVE.
                 setDeleteVdc(params.row)
+                setVdiPools([])
+                setGivenUp('')
                 try {
                   const res = await fetch(
                     `/api/v1/admin/vdcs/${encodeURIComponent(params.row.id)}/usage?refresh=true`,
@@ -3683,6 +3690,14 @@ export default function VdcTab() {
               {t('vdc.deleteWarning', { pool: deleteVdc?.pvePoolName || '' })}
             </Alert>
           )}
+          {vdiPools.length > 0 && (
+            <>
+              <Alert severity="error" sx={{ mt: 2 }}>
+                {t('vdc.deleteHasVdiPools', { names: vdiPools.map(p => p.name).join(', ') })}
+              </Alert>
+              <AbandonVdiPools pools={vdiPools} givenUp={givenUp} onChange={setGivenUp} />
+            </>
+          )}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setDeleteVdc(null)}>{t('common.cancel')}</Button>
@@ -3690,7 +3705,7 @@ export default function VdcTab() {
             variant="contained"
             color="error"
             onClick={handleDelete}
-            disabled={deleteVdc?.usage?.usedVms > 0}
+            disabled={deleteVdc?.usage?.usedVms > 0 || givenUp !== idsOf(vdiPools)}
           >
             {t('common.delete')}
           </Button>

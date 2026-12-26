@@ -475,16 +475,27 @@ describe('VdcTab: GPU contingent saved by the dialog (#672)', () => {
 })
 
 describe('VdcTab: a vDC that still has VDI pools', () => {
-  it('says which pools hold it, in place of the confirmation', async () => {
+  it('says which pools hold it, and deletes it with them once they are given up', async () => {
+    const pools = [{ id: 'p2', name: 'Accounting', desktops: 2, domain: false }, { id: 'p1', name: 'Sales', desktops: 1, domain: true }]
+    const deletions: string[] = []
     const answer = fetch as unknown as (input: any, init?: any) => Promise<Response>
-    vi.stubGlobal('fetch', vi.fn(async (input: any, init?: any) => (init?.method === 'DELETE'
-      ? jsonRes({ error: 'raw', code: 'VDC_HAS_VDI_POOLS', pools: ['Accounting', 'Sales'] }, 409)
-      : answer(input, init))))
+    vi.stubGlobal('fetch', vi.fn(async (input: any, init?: any) => {
+      if (init?.method !== 'DELETE') return answer(input, init)
+      deletions.push(String(input))
+      return deletions.length === 1 ? jsonRes({ error: 'raw', code: 'VDC_HAS_VDI_POOLS', pools: ['Accounting', 'Sales'], vdiPools: pools }, 409) : jsonRes({ data: { success: true } })
+    }))
     renderWithProviders(<VdcTab />)
     const row = (await screen.findByText(/^ACME/)).closest('[role="row"]') as HTMLElement
     fireEvent.click(row.querySelector('.ri-delete-bin-line')?.closest('button') as HTMLElement)
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
-    expect(await screen.findByText(/VDI pools: Accounting, Sales\./)).toBeInTheDocument()
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(await dialog.findByText(/VDI pools: Accounting, Sales\./)).toBeInTheDocument()
+    expect(dialog.getByText('2 VDI pools, 3 desktops')).toBeInTheDocument()
+    expect(dialog.getByText(/stay enabled in Active Directory/)).toBeInTheDocument()
+    expect(dialog.getByRole('button', { name: 'Delete' })).toBeDisabled()
+    fireEvent.click(dialog.getByRole('checkbox', { name: /Delete anyway/ }))
+    fireEvent.click(dialog.getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(deletions.map(u => new URL(u, 'http://x').searchParams.get('abandonVdiPools'))).toEqual([null, 'p2,p1'])
   })
 })

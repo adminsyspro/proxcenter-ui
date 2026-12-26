@@ -73,14 +73,33 @@ describe('TenantsTab: built-in image catalogue of a customer tenant', () => {
 })
 
 describe('TenantsTab: a tenant that still has VDI pools', () => {
-  it('says which pools hold it, in place of the confirmation', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (init?.method === 'DELETE'
-      ? { ok: false, status: 409, json: async () => ({ error: 'raw', code: 'TENANT_HAS_VDI_POOLS', pools: ['Accounting', 'Sales'] }) }
-      : { ok: true, status: 200, json: async () => ({ data: url === '/api/v1/tenants' ? [TENANT] : [] }) })))
+  it('says which pools hold it, asks again when they change, and deletes it with them once they are given up', async () => {
+    const [p1, p2] = [{ id: 'p1', name: 'Accounting', desktops: 2, domain: false }, { id: 'p2', name: 'Sales', desktops: 1, domain: false }]
+    const deletions: string[] = []
+    const refusal = (...pools: { name: string }[]) => ({ ok: false, status: 409, json: async () => ({ error: 'raw', code: 'TENANT_HAS_VDI_POOLS', pools: pools.map(p => p.name), vdiPools: pools }) })
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method !== 'DELETE') return { ok: true, status: 200, json: async () => ({ data: url === '/api/v1/tenants' ? [TENANT] : [] }) }
+      deletions.push(url)
+      return [refusal(p1), refusal(p1, p2)][deletions.length - 1] ?? { ok: true, status: 200, json: async () => ({ success: true }) }
+    }))
     renderWithProviders(<TenantsTab />)
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
-    expect(await screen.findByText(/VDI pools: Accounting, Sales\./)).toBeInTheDocument()
+    const dialog = within(await screen.findByRole('dialog'))
+    const del = () => dialog.getByRole('button', { name: 'Delete' })
+    const accept = () => dialog.getByRole('checkbox', { name: /Delete anyway/ })
+    expect(await dialog.findByText(/VDI pools: Accounting\./)).toBeInTheDocument()
+    expect(dialog.getByText('1 VDI pool, 2 desktops')).toBeInTheDocument()
+    expect(dialog.queryByText(/Active Directory/)).toBeNull()
+    expect(del()).toBeDisabled()
+    fireEvent.click(accept())
+    fireEvent.click(del())
+    expect(await dialog.findByText('2 VDI pools, 3 desktops')).toBeInTheDocument()
+    expect(accept()).not.toBeChecked()
+    expect(del()).toBeDisabled()
+    fireEvent.click(accept())
+    fireEvent.click(del())
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(deletions.map(u => new URL(u, 'http://x').searchParams.get('abandonVdiPools'))).toEqual([null, 'p1', 'p1,p2'])
   })
 })

@@ -90,6 +90,69 @@ describe('DeleteConnectionDialog', () => {
     expect(screen.getByRole('button', { name: 'Delete' })).not.toBeDisabled()
   })
 
+  describe('with VDI pools (roadmap#285)', () => {
+    const pools = [{ id: 'p2', name: 'Accounting', desktops: 1, domain: false }, { id: 'p1', name: 'Sales (MSP)', desktops: 4, domain: true }]
+    const used = (over = {}) => ({ blocking: { vdiPools: ['Accounting', 'Sales (MSP)'], ...over }, apiTokens: [], vdiPools: pools })
+    const accept = () => screen.getByRole('checkbox', { name: /Delete anyway/ })
+    const del = () => screen.getByRole('button', { name: 'Delete' })
+
+    it('deletes anyway once the administrator has accepted to leave them behind, naming those that were shown', async () => {
+      stubUsage(used())
+      const { onConfirm } = renderDialog()
+
+      expect(await screen.findByText('2 VDI pools, 5 desktops')).toBeInTheDocument()
+      expect(screen.getByText(/stay in Proxmox, and their computers stay enabled in Active Directory/)).toBeInTheDocument()
+      expect(accept()).not.toBeChecked()
+      expect(del()).toBeDisabled()
+      await userEvent.click(accept())
+      await userEvent.click(del())
+      expect(onConfirm).toHaveBeenCalledWith('p2,p1')
+      await userEvent.click(accept())
+      expect(del()).toBeDisabled()
+    })
+
+    it('says nothing of a directory when no pool has a domain', async () => {
+      stubUsage({ ...used(), vdiPools: [pools[0]] })
+      renderDialog()
+
+      expect(await screen.findByText('1 VDI pool, 1 desktop')).toBeInTheDocument()
+      expect(screen.getByText(/stay in Proxmox: somebody/)).toBeInTheDocument()
+      expect(screen.queryByText(/Active Directory/)).toBeNull()
+    })
+
+    it('has it accepted again when the pools have changed since', async () => {
+      stubUsage(used())
+      const props = { open: true, connectionId: 'dr', typeName: 'PVE', deleting: false, error: null, onCancel: vi.fn(), onConfirm: vi.fn() }
+      const { rerender } = renderWithProviders(<DeleteConnectionDialog {...props} conflict={null} />)
+      await screen.findByText('2 VDI pools, 5 desktops')
+      await userEvent.click(accept())
+      expect(del()).not.toBeDisabled()
+      rerender(<DeleteConnectionDialog {...props} conflict={{ ...used(), vdiPools: [...pools, { id: 'p3', name: 'New', desktops: 0, domain: false }] }} />)
+      expect(await screen.findByText('3 VDI pools, 5 desktops')).toBeInTheDocument()
+      expect(accept()).not.toBeChecked()
+      expect(del()).toBeDisabled()
+    })
+
+    it('has it accepted again after a cancellation', async () => {
+      stubUsage(used())
+      const { onCancel } = renderDialog()
+      await screen.findByText('2 VDI pools, 5 desktops')
+      await userEvent.click(accept())
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(onCancel).toHaveBeenCalled()
+      expect(accept()).not.toBeChecked()
+    })
+
+    it('offers nothing while something else uses the connection', async () => {
+      stubUsage(used({ vdcs: ['MSP-DR'] }))
+      renderDialog()
+
+      expect(await screen.findByRole('group', { name: 'VDI pools' })).toBeInTheDocument()
+      expect(screen.queryByRole('checkbox')).toBeNull()
+      expect(del()).toBeDisabled()
+    })
+  })
+
   it('shows any other failure and cannot be cancelled while the deletion runs', async () => {
     stubUsage(unused)
     renderDialog({ error: 'boom', deleting: true })

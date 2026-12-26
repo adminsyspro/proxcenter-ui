@@ -1,10 +1,14 @@
 'use client'
 
+import { useState } from 'react'
+
 import useSWR from 'swr'
 import { useTranslations } from 'next-intl'
 import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material'
 
 import { BLOCKING_KINDS, type ConnectionUsage, type UsageKind } from '@/lib/connections/connectionUsageKinds'
+
+import AbandonVdiPools, { idsOf } from './AbandonVdiPools'
 
 /** The links named by a 409 from DELETE /api/v1/connections/[id] (ui#1394), or null for another error. */
 export function usageConflictOf(body: unknown): ConnectionUsage | null {
@@ -65,7 +69,8 @@ interface Props {
   conflict: ConnectionUsage | null
   error: string | null
   onCancel: () => void
-  onConfirm: () => void
+  /** `givenUp`: the ids of the VDI pools left behind, for `abandonVdiPools`. */
+  onConfirm: (givenUp: string) => void
 }
 
 export default function DeleteConnectionDialog({ open, connectionId, typeName, deleting, conflict, error, onCancel, onConfirm }: Props) {
@@ -78,12 +83,20 @@ export default function DeleteConnectionDialog({ open, connectionId, typeName, d
   })
   const usage = conflict || data || null
   const kinds = BLOCKING_KINDS.filter(kind => (usage?.blocking[kind]?.length || 0) > 0)
+  const [givenUp, setGivenUp] = useState('')
+  // Its VDI pools may be left behind, when nothing else uses it.
+  const vdiPools = (kinds.length === 1 && kinds[0] === 'vdiPools' && usage?.vdiPools) || []
+  const abandoned = vdiPools.length > 0 && givenUp === idsOf(vdiPools)
   const blocked = kinds.length > 0
   const checking = isLoading && !conflict
   const tokens = checking ? [] : usage?.apiTokens || []
+  const cancel = () => {
+    setGivenUp('')
+    onCancel()
+  }
 
   return (
-    <Dialog open={open} onClose={() => !deleting && onCancel()} maxWidth='sm' fullWidth>
+    <Dialog open={open} onClose={() => !deleting && cancel()} maxWidth='sm' fullWidth>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'error.main' }}>
         <i className='ri-delete-bin-line' style={{ fontSize: 20 }} />
         {t('settings.deleteConnectionConfirm', { type: typeName })}
@@ -105,6 +118,7 @@ export default function DeleteConnectionDialog({ open, connectionId, typeName, d
                 />
               ))}
             </Stack>
+            {vdiPools.length > 0 && <AbandonVdiPools pools={vdiPools} givenUp={givenUp} disabled={deleting} onChange={setGivenUp} />}
           </>
         ) : (
           <Alert severity='warning' sx={{ mt: 1 }}>{t('common.deleteConfirmation')}</Alert>
@@ -120,10 +134,10 @@ export default function DeleteConnectionDialog({ open, connectionId, typeName, d
         {error && <Alert severity='error' sx={{ mt: 2 }}>{error}</Alert>}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onCancel} disabled={deleting}>
+        <Button onClick={cancel} disabled={deleting}>
           {t('common.cancel')}
         </Button>
-        <Button variant='contained' color='error' onClick={onConfirm} disabled={deleting || checking || blocked}>
+        <Button variant='contained' color='error' onClick={() => onConfirm(abandoned ? givenUp : '')} disabled={deleting || checking || (blocked && !abandoned)}>
           {deleting ? t('common.loading') : t('common.delete')}
         </Button>
       </DialogActions>

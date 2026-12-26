@@ -167,14 +167,14 @@ describe.each(EACH)('deleting a %s that has VDI pools', place => {
     if (place !== 'vdc') expect(asked).toEqual([])
   })
 
-  it('keeps everything when the journal cannot be written', async () => {
-    await prismaTest.$executeRawUnsafe(`ALTER TABLE "${testSchema}".audit_logs ADD CONSTRAINT no_abandon CHECK (action <> 'vdi.desktop.abandon')`)
+  it('keeps everything, and names nothing, when one desktop cannot be written in the journal', async () => {
+    await prismaTest.$executeRawUnsafe(`ALTER TABLE "${testSchema}".audit_logs ADD CONSTRAINT no_abandon CHECK (NOT (action = 'vdi.desktop.abandon' AND resource_id = 'd2'))`)
     try {
       await remove(place, 'p1,p2').catch(() => null)
     } finally {
       await prismaTest.$executeRawUnsafe(`ALTER TABLE "${testSchema}".audit_logs DROP CONSTRAINT no_abandon`)
     }
-    expect([await rows(), await there()]).toEqual([[2, 3, 2], 1])
+    expect([await rows(), await there(), await left()]).toEqual([[2, 3, 2], 1, []])
     expect(closed).not.toHaveBeenCalled()
   })
 })

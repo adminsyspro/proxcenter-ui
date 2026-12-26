@@ -9,18 +9,17 @@
  * changes something, which may then have done it: all of them can be run again.
  * The guest answered no, or nonsense: a failure. Proxmox did not answer: throws.
  */
-import { agentExec, type AgentTarget } from "@/lib/guestFileRestore/writers/agent"
+import type { AgentTarget } from "@/lib/guestFileRestore/writers/agent"
 import { pveFetch } from "@/lib/proxmox/client"
 
 import { dnsName, RdpTicketData } from "./broker/schemas"
+import { act, AGENT_SILENT, codeOnly, failed, NO_ANSWER, pending, REFUSED, run, text, UNFINISHED, type Done, type Pending } from "./guestAgent"
 import {
   ACCOUNT_NAME_MAX, ALLOW_DOMAIN_USER_COMMAND, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, JOIN_DOMAIN_COMMAND, LOCK_WORDS, READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND,
   START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
 } from "./windowsScripts"
 
-export type Done = { ok: true } | { ok: false; detail: string }
-/** `detail`: a script did run and failed, or may not run at all. A later look may differ; to log, and to name at the timeout. */
-export type Pending = { status: "pending"; detail?: string }
+export { AGENT_SILENT, type Done, type Pending } from "./guestAgent"
 export type WindowsState =
   | Pending
   | { status: "ready"; edition: string; build: number; domainJoined: boolean; bitlocker: boolean }
@@ -32,87 +31,12 @@ export type WindowsIdentity =
 export type WindowsDomain = Pending | { status: "ok"; computerName: string; joined: boolean; domain: string; channel: boolean }
 export type SysprepState = Pending | { status: "sealed" } | { status: "failed"; detail: string }
 
-/** The `detail` of an action the agent gave no answer about, or that an earlier one still holds up: look, or ask again. */
-export const AGENT_SILENT = "agent_silent"
-
 /** PowerShell alone takes several seconds to start in a Windows that has just booted. */
 const READ_TIMEOUT_MS = 60_000
-const ACTION_TIMEOUT_MS = 120_000
-/** A script already started is asked for this long while the agent does not answer: another one would run beside it. */
-const SILENCE_MS = 20_000
 const LOG_CHARS = 2048
-
-/**
- * No answer from the agent, by it or by PVE on its behalf. A pid it does not
- * know: it restarted, or it gave the result, and forgot it, when PVE had
- * stopped waiting ("PID lld", as its Windows build writes any pid).
- */
-const NO_ANSWER = /guest agent is not running|no qemu guest agent|qga command '[\w-]+' failed|qga socket|guest command timed out|exec returned no pid|VM \d+ (is )?not running|parameter 'pid'|PID \S+ does not exist/i
-/** The agent answered, and refused to run the command. */
-const REFUSED = /agent error:|guest-exec has been disabled/i
 
 const MACHINE_SID = /^S-1-5-21(-\d+){3}$/
 const COMPUTER_NAME = /^(?!\d+$)[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?$/i
-
-type Outcome = { kind: "answer"; value: Record<string, unknown> } | { kind: "silent" } | { kind: "refused" } | { kind: "failed"; detail: string }
-
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
-const failed = (detail: string): { ok: false; detail: string } => ({ ok: false, detail })
-
-/** JSON in ASCII: Proxmox encodes the input byte by byte. */
-const asciiJson = (value: unknown) => JSON.stringify(value).replace(/[^\x20-\x7e]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)
-
-/** Whether a text repeats a secret, as it is or as JSON wrote it. */
-function repeats(message: string, secret: string | undefined): boolean {
-  if (!secret) return false
-  return [secret, JSON.stringify(secret).slice(1, -1), asciiJson(secret).slice(1, -1)].some(s => message.includes(s))
-}
-
-/** Runs one of the constant scripts. `secret` is the part of `input` that must not come back in any text. */
-async function run(target: AgentTarget, command: string[], signal: AbortSignal, timeoutMs: number, input?: object, secret?: string): Promise<Outcome> {
-  let r
-  try {
-    r = await agentExec(target, [...command], input && asciiJson(input), signal, timeoutMs, { silenceMs: SILENCE_MS })
-  } catch (e) {
-    if (NO_ANSWER.test(text(e))) return { kind: "silent" }
-    if (REFUSED.test(text(e))) return { kind: "refused" }
-    if (repeats(text(e), secret)) throw new Error("Proxmox refused the guest command")
-    throw e
-  }
-  const value = r.exitcode === 0 && !r.truncated ? oneJsonLine(r.out) : null
-  if (value?.ok === true) return { kind: "answer", value }
-  if (value?.ok !== false || typeof value.detail !== "string") return { kind: "failed", detail: "unreadable_answer" }
-  return { kind: "failed", detail: repeats(value.detail, secret) ? "script_failed" : value.detail.slice(0, 300) }
-}
-
-function oneJsonLine(out: string): Record<string, unknown> | null {
-  const line = out.trim()
-  if (/[\r\n]/.test(line)) return null
-  try {
-    const value: unknown = JSON.parse(line)
-    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null
-  } catch {
-    return null
-  }
-}
-
-/** An earlier script is still at work, or Windows has yet to restart after a join: nobody can say what it did. */
-const UNFINISHED = /^(?:lock: busy|restart: restart_pending)\b/
-
-/** `run` for the functions that change something. */
-async function act(target: AgentTarget, command: string[], input: object, secret: string | undefined, signal: AbortSignal): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; detail: string }> {
-  const r = await run(target, command, signal, ACTION_TIMEOUT_MS, input, secret)
-  if (r.kind === "answer") return { ok: true, value: r.value }
-  // An earlier run whose answer was lost is still at work: as if this one's was lost.
-  if (r.kind === "failed") return failed(UNFINISHED.test(r.detail) ? AGENT_SILENT : r.detail)
-  return failed(r.kind === "silent" ? AGENT_SILENT : "agent_refused")
-}
-
-/** What a look that taught nothing answers. */
-function pending(r: Outcome): Pending {
-  if (r.kind === "failed") return { status: "pending", detail: r.detail }
-  return r.kind === "refused" ? { status: "pending", detail: "agent_refused" } : { status: "pending" }
-}
 
 /** Whether Windows has finished its setup, and what it is. `build` tells Server 2016 from 2019, which `edition` does not. */
 export async function windowsState(target: AgentTarget, signal: AbortSignal): Promise<WindowsState> {
@@ -168,10 +92,6 @@ export async function readIdentity(target: AgentTarget, signal: AbortSignal): Pr
   if (typeof computerName !== "string" || !computerName || typeof machineSid !== "string" || !MACHINE_SID.test(machineSid) || typeof rdpListening !== "boolean" || !certFingerprint.success) return { status: "pending", detail: "unreadable_answer" }
   return { status: "ok", computerName, machineSid, certFingerprint: certFingerprint.data, rdpListening }
 }
-
-/** The step of a script, a name and a code. The other details are words of this file. */
-const CODE = /^[a-z_]{1,30}: \w{1,60} 0x[0-9a-f]{8}$/
-const codeOnly = (detail: string) => (CODE.test(detail) || [AGENT_SILENT, "agent_refused", "unreadable_answer"].includes(detail) ? detail : "script_failed")
 
 const isDnsName = (name: string) => dnsName().safeParse(name).success
 

@@ -1,0 +1,335 @@
+/**
+ * The scripts of a Linux desktop, run for real by python3 in a folder that
+ * stands for its root. The commands of the system are fakes in that folder,
+ * where the script looks for them too: each writes itself down, and can be told
+ * to kill the script that called it. openssl is the real one.
+ */
+import { execFile, spawnSync } from 'node:child_process'
+import { X509Certificate, createPrivateKey } from 'node:crypto'
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { promisify } from 'node:util'
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import * as scripts from './linuxScripts'
+
+const { CONFIGURE_LINUX_SCRIPT, LINUX_IDENTITY_SCRIPT, LINUX_STATE_SCRIPT } = scripts
+
+const BOOT = '11111111-1111-4111-8111-111111111111'
+const NEXT_BOOT = '22222222-2222-4222-8222-222222222222'
+const TEMPLATE_ID = 'f'.repeat(32)
+const DIR = '/etc/proxcenter-vdi'
+const UNIT = '/etc/systemd/system/proxcenter-vdi-session.service'
+const DCONF = '/etc/dconf/db/proxcenter-vdi.d'
+
+let root: string
+const at = (path: string) => join(root, path)
+const read = (path: string) => readFileSync(at(path), 'utf8')
+function put(path: string, text: string, mode = 0o644) {
+  mkdirSync(dirname(at(path)), { recursive: true })
+  writeFileSync(at(path), text, { mode })
+}
+/** A command of the guest. `kill-NAME` makes it kill its caller once, after its work. */
+const command = (name: string, work = ':', folder = '/usr/bin') => put(`${folder}/${name}`, `#!/bin/sh
+echo "${name} $*" >> '${root}/calls'
+${work}
+if [ -e '${root}/kill-${name}' ]; then /bin/rm '${root}/kill-${name}'; kill -9 $PPID; fi
+`, 0o755)
+const calls = () => (existsSync(at('calls')) ? read('calls').trim().split('\n') : [])
+const boot = (id: string) => put('/proc/sys/kernel/random/boot_id', `${id}\n`)
+
+/** The shipped script, but for the one line that says where its root is. */
+function inRoot(script: string) {
+  expect(script.match(/^ROOT = ''$/gm)).toHaveLength(1)
+  return script.replace(/^ROOT = ''$/m, `ROOT = ${JSON.stringify(root)}`)
+}
+function python(script: string, input?: object, prefix: string[] = []) {
+  const [program, ...args] = [...prefix, '/usr/bin/python3', '-I', '-c', inRoot(script)]
+  // The agent may have no PATH at all.
+  const r = spawnSync(program, args, { input: input ? JSON.stringify(input) : '', encoding: 'utf8', env: {} as NodeJS.ProcessEnv })
+  return { ...r, answer: () => {
+    expect(r.stderr).toBe('')
+    expect(r.stdout).toMatch(/^[\x20-\x7e]+\n$/)
+    return JSON.parse(r.stdout)
+  } }
+}
+const configure = (computerName: unknown = 'vdi-1') => python(CONFIGURE_LINUX_SCRIPT, { computerName })
+const identity = () => python(LINUX_IDENTITY_SCRIPT).answer()
+
+/** Every file of the guest but those of the test itself, with its content and rights. */
+function files(folder = ''): Record<string, string> {
+  const all: Record<string, string> = {}
+  for (const name of readdirSync(at(folder || '/')).sort()) {
+    const path = `${folder}/${name}`
+    if (['/calls', '/usr', '/proc'].includes(path)) continue
+    const s = lstatSync(at(path))
+    if (s.isDirectory()) Object.assign(all, files(path))
+    else all[path] = s.isSymbolicLink() ? `-> ${readlinkSync(at(path))}` : `${(s.mode & 0o777).toString(8)} ${readFileSync(at(path), 'utf8')}`
+  }
+  return all
+}
+/** What is new in each run that does everything again. */
+const OWN = ['/etc/machine-id', `${DIR}/rdp.key`, `${DIR}/rdp.crt`, `${DIR}/configured.json`, '/etc/ssh/ssh_host_ed25519_key', '/etc/ssh/ssh_host_ed25519_key.pub']
+const shared = () => Object.fromEntries(Object.entries(files()).filter(([path]) => !OWN.includes(path)))
+
+/** A guest cloned from a template, with GNOME and all it needs. */
+function clone() {
+  boot(BOOT)
+  put('/etc/os-release', 'ID=debian\nPRETTY_NAME="Debian GNU/Linux 13 (trixie)"\n')
+  put('/etc/hostname', 'template\n')
+  put('/etc/hosts', '# h\u00f4tes\n127.0.0.1\tlocalhost\n127.0.1.1\ttemplate.corp template\n127.0.1.10 other\n::1 localhost\n')
+  put('/etc/machine-id', `${TEMPLATE_ID}\n`, 0o444)
+  put('/var/lib/dbus/machine-id', `${TEMPLATE_ID}\n`)
+  put('/etc/ssh/ssh_host_ed25519_key', 'key of the template', 0o600)
+  put('/etc/ssh/ssh_host_rsa_key', 'key of the template', 0o600)
+  put('/usr/sbin/sshd', '')
+  put('/usr/lib/systemd/user/gnome-remote-desktop-headless.service', '')
+  for (const name of ['gnome-shell', 'gnome-session', 'dconf', 'systemd-run']) command(name)
+  command('systemctl', 'if [ "$1" = is-system-running ]; then echo "$(/bin/cat ' + `'${root}/state'` + ')"; exit 1; fi')
+  put('state', 'degraded')
+  command('grdctl', 'echo "  --headless   - Use headless credentials storage"')
+  command('ssh-keygen', `echo "new key $$" > '${root}/etc/ssh/ssh_host_ed25519_key'; echo pub > '${root}/etc/ssh/ssh_host_ed25519_key.pub'`)
+  command('openssl', '/usr/bin/openssl "$@"; code=$?; [ $code = 0 ] || exit $code')
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'pxc-linux-'))
+  clone()
+})
+afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+describe('the scripts as shipped', () => {
+  const all = Object.entries(scripts).filter(([name]) => name.endsWith('_SCRIPT')) as [string, string][]
+
+  it.each(all)('%s is plain ASCII, reads no environment, and is small', (_name, script) => {
+    expect(script).toMatch(/^[\x0a\x20-\x7e]+$/)
+    expect(script).not.toMatch(/environ|getenv|PXC_ROOT/)
+    // One argument of a Linux command holds 128 KiB; the agent and Proxmox already carry 30 KB for Windows.
+    expect(script.length).toBeLessThan(16_000)
+  })
+
+  it('are three, each the last argument of its command', () => {
+    expect(all).toHaveLength(3)
+    for (const [name, script] of all) expect((scripts as any)[name.replace(/SCRIPT$/, 'COMMAND')]).toEqual(['/usr/bin/python3', '-I', '-c', script])
+  })
+})
+
+describe('the state', () => {
+  const state = () => python(LINUX_STATE_SCRIPT).answer()
+
+  it('is what systemd says, with the name of the system', () => {
+    expect(state()).toEqual({ ok: true, state: 'degraded', system: 'Debian GNU/Linux 13 (trixie)', missing: [] })
+    put('state', 'starting')
+    expect(state().state).toBe('starting')
+  })
+
+  it('names each missing piece', () => {
+    for (const [path, name] of [
+      ['/usr/bin/gnome-shell', 'gnome-shell'], ['/usr/bin/gnome-session', 'gnome-session'], ['/usr/bin/grdctl', 'gnome-remote-desktop'],
+      ['/usr/lib/systemd/user/gnome-remote-desktop-headless.service', 'gnome-remote-desktop'], ['/usr/bin/openssl', 'openssl'], ['/usr/bin/dconf', 'dconf'],
+    ]) {
+      cpSync(at(path), at('aside'))
+      rmSync(at(path))
+      expect(state().missing, path).toEqual([name])
+      cpSync(at('aside'), at(path))
+    }
+  })
+
+  it('does not take a grdctl that cannot serve a session without a screen', () => {
+    command('grdctl', 'echo "  --system   - Configure system daemon"')
+    expect(state().missing).toEqual(['gnome-remote-desktop'])
+  })
+
+  it('has a name for a system that gives none', () => {
+    rmSync(at('/etc/os-release'))
+    expect(state().system).toBe('Linux')
+  })
+
+  it('fails by its step without systemd', () => {
+    rmSync(at('/usr/bin/systemctl'))
+    expect(state()).toEqual({ ok: false, detail: 'system: FileNotFoundError 0x00000002' })
+  })
+})
+
+describe('the preparation', () => {
+  it('names the computer, everywhere', () => {
+    mkdirSync(at('/etc/cloud'))
+    expect(configure().answer()).toEqual({ ok: true })
+    expect(read('/etc/hostname')).toBe('vdi-1\n')
+    expect(read('/etc/hosts')).toBe('# h\u00f4tes\n127.0.0.1\tlocalhost\n127.0.1.10 other\n::1 localhost\n127.0.1.1 vdi-1\n')
+    expect(read('/etc/cloud/cloud.cfg.d/99-proxcenter-vdi.cfg')).toBe('preserve_hostname: true\n')
+  })
+
+  it('makes nothing for a cloud-init or an SSH server that is not there', () => {
+    rmSync(at('/usr/sbin/sshd'))
+    configure().answer()
+    expect(existsSync(at('/etc/cloud'))).toBe(false)
+    expect(calls().some(c => c.startsWith('ssh-keygen'))).toBe(false)
+  })
+
+  it('gives the clone an identity of its own', () => {
+    configure().answer()
+    expect(read('/etc/machine-id')).toMatch(/^(?!f{32})[0-9a-f]{32}\n$/)
+    expect(statSync(at('/etc/machine-id')).mode & 0o777).toBe(0o444)
+    expect(readlinkSync(at('/var/lib/dbus/machine-id'))).toBe('/etc/machine-id')
+    expect(read('/etc/ssh/ssh_host_ed25519_key')).toMatch(/^new key/)
+    expect(existsSync(at('/etc/ssh/ssh_host_rsa_key'))).toBe(false)
+  })
+
+  it('makes a certificate and its key, which only root reads', () => {
+    configure().answer()
+    const cert = new X509Certificate(read(`${DIR}/rdp.crt`))
+    expect(cert.subject).toBe('CN=vdi-1')
+    expect(cert.checkPrivateKey(createPrivateKey(read(`${DIR}/rdp.key`)))).toBe(true)
+    expect(statSync(at(`${DIR}/rdp.key`)).mode & 0o777).toBe(0o600)
+    expect(readdirSync(at(DIR)).sort()).toEqual(['configured.json', 'rdp.crt', 'rdp.key'])
+  })
+
+  it('leaves a session that waits for its user, without a display manager', () => {
+    configure().answer()
+    const unit = read(UNIT)
+    for (const line of ['ConditionPathExists=/etc/proxcenter-vdi/session.env', 'StandardInput=null', 'Restart=on-failure', 'ExecStart=/usr/bin/gnome-session --session=gnome', 'WantedBy=multi-user.target']) expect(unit.split('\n')).toContain(line)
+    expect(read('/etc/systemd/user/org.gnome.Shell@wayland.service.d/proxcenter-vdi.conf')).toBe('[Service]\nExecStart=\nExecStart=/usr/bin/gnome-shell --headless\n')
+    expect(calls()).toEqual(expect.arrayContaining(['systemctl set-default multi-user.target', 'systemctl daemon-reload', 'systemctl enable proxcenter-vdi-session.service']))
+  })
+
+  it('locks the settings of screen lock and sleep, and no other', () => {
+    configure().answer()
+    expect(read(`${DCONF}/locks/00-proxcenter-vdi`).trim().split('\n')).toEqual([
+      '/org/gnome/desktop/lockdown/disable-lock-screen', '/org/gnome/desktop/screensaver/lock-enabled', '/org/gnome/settings-daemon/plugins/power/sleep-inactive-ac-type',
+    ])
+    const settings = read(`${DCONF}/00-proxcenter-vdi`)
+    for (const line of ['disable-lock-screen=true', 'lock-enabled=false', "sleep-inactive-ac-type='nothing'", "welcome-dialog-last-shown-version='999'"]) expect(settings.split('\n')).toContain(line)
+    expect(settings).not.toMatch(/enabled-extensions|dash-to/)
+    expect(read('/etc/dconf/profile/user')).toBe('user-db:user\nsystem-db:proxcenter-vdi\n')
+    expect(calls()).toContain('dconf update')
+  })
+
+  it('puts its settings before those of the distribution', () => {
+    put('/etc/dconf/profile/user', 'user-db:user\nsystem-db:local\nsystem-db:distro\n')
+    configure().answer()
+    expect(read('/etc/dconf/profile/user')).toBe('user-db:user\nsystem-db:proxcenter-vdi\nsystem-db:local\nsystem-db:distro\n')
+  })
+
+  it.each(['dash-to-dock@micxgx.gmail.com', 'ubuntu-dock@ubuntu.com'])('makes a bar of %s when it is there', extension => {
+    mkdirSync(at(`/usr/share/gnome-shell/extensions/${extension}`), { recursive: true })
+    configure().answer()
+    const lines = read(`${DCONF}/00-proxcenter-vdi`).split('\n')
+    for (const line of [`enabled-extensions=['${extension}']`, '[org/gnome/shell/extensions/dash-to-dock]', "dock-position='BOTTOM'", 'dock-fixed=true', 'extend-height=true', 'disable-overview-on-startup=true']) expect(lines).toContain(line)
+  })
+
+  it('leaves dash-to-panel alone, which fails without a screen', () => {
+    mkdirSync(at('/usr/share/gnome-shell/extensions/dash-to-panel@jderose9.github.com'), { recursive: true })
+    configure().answer()
+    expect(read(`${DCONF}/00-proxcenter-vdi`)).not.toContain('enabled-extensions')
+  })
+
+  it('asks for the restart last, 5 s after', () => {
+    configure().answer()
+    expect(calls().at(-1)).toBe('systemd-run --on-active=5 --timer-property=AccuracySec=100ms systemctl reboot')
+  })
+
+  it('takes away what a desktop that became the template had of its user', () => {
+    put(`${DIR}/session.env`, 'USER_NAME=alice\n')
+    put(`${DIR}/account.json`, '{}')
+    put(`${UNIT}.d/user.conf`, '[Service]\nUser=alice\n')
+    configure().answer()
+    expect(readdirSync(at(DIR)).sort()).toEqual(['configured.json', 'rdp.crt', 'rdp.key'])
+    expect(existsSync(at(`${UNIT}.d`))).toBe(false)
+  })
+
+  it('refuses what is no host name, and does nothing', () => {
+    const before = files()
+    for (const name of ['', '-vdi', 'vdi-', 'vdi_1', 'vdi.corp', 'vdi-1\n', 'a'.repeat(64), 'h\u00f4te', '\u0661']) {
+      const { ok, detail } = configure(name).answer()
+      expect({ ok, detail }, name).toEqual({ ok: false, detail: 'name: invalid 0x00000000' })
+    }
+    expect(configure(7).answer()).toEqual({ ok: false, detail: 'name: TypeError 0x00000000' })
+    rmSync(at('/run'), { recursive: true })
+    expect(files()).toEqual(before)
+  })
+
+  it('says its step and the code when a command fails', () => {
+    command('dconf', 'exit 3')
+    expect(configure().answer()).toEqual({ ok: false, detail: 'settings: exit 0x00000003' })
+    expect(calls().some(c => c.startsWith('systemd-run'))).toBe(false)
+  })
+})
+
+describe('a second preparation', () => {
+  it('changes no file before the restart, and asks for it again', () => {
+    configure().answer()
+    const before = files()
+    expect(configure().answer()).toEqual({ ok: true })
+    expect(files()).toEqual(before)
+    expect(calls().filter(c => c.startsWith('systemd-run'))).toHaveLength(2)
+    expect(calls().filter(c => c.startsWith('openssl'))).toHaveLength(1)
+  })
+
+  it('makes a new identity and the same rest in another start: a clone of a prepared desktop', () => {
+    configure().answer()
+    const [before, rest] = [files(), shared()]
+    boot(NEXT_BOOT)
+    expect(configure().answer()).toEqual({ ok: true })
+    expect(shared()).toEqual(rest)
+    for (const path of ['/etc/machine-id', `${DIR}/rdp.key`, `${DIR}/rdp.crt`, '/etc/ssh/ssh_host_ed25519_key']) expect(files()[path], path).not.toBe(before[path])
+  })
+
+  it.each(['openssl', 'ssh-keygen', 'dconf', 'systemctl', 'systemd-run'])('ends in the same state after one killed at %s', name => {
+    configure().answer()
+    const expected = shared()
+    rmSync(root, { recursive: true })
+    clone()
+    put(`kill-${name}`, '')
+    expect(configure().signal).toBe('SIGKILL')
+    if (name !== 'systemd-run') expect(existsSync(at(`${DIR}/configured.json`))).toBe(false)
+    expect(configure().answer()).toEqual({ ok: true })
+    expect(shared()).toEqual(expected)
+    boot(NEXT_BOOT)
+    expect(identity()).toMatchObject({ ok: true, restarted: true })
+    expect(new X509Certificate(read(`${DIR}/rdp.crt`)).checkPrivateKey(createPrivateKey(read(`${DIR}/rdp.key`)))).toBe(true)
+  })
+
+  it('is not taken for configured when it is killed after an earlier one ended', () => {
+    configure().answer()
+    boot(NEXT_BOOT)
+    put('kill-openssl', '')
+    expect(configure().signal).toBe('SIGKILL')
+    boot('33333333-3333-4333-8333-333333333333')
+    expect(identity()).toMatchObject({ ok: true, restarted: false })
+  })
+
+  it('waits for no other: it says busy', () => {
+    mkdirSync(at('/run/proxcenter-vdi'), { recursive: true })
+    const before = files()
+    const held = python(CONFIGURE_LINUX_SCRIPT, { computerName: 'vdi-1' }, ['/usr/bin/flock', at('/run/proxcenter-vdi/lock')])
+    expect(held.answer()).toEqual({ ok: false, detail: 'lock: busy 0x00000001' })
+    rmSync(at('/run/proxcenter-vdi/lock'))
+    expect(files()).toEqual(before)
+  })
+})
+
+describe('the identity', () => {
+  it('is complete, and restarted only in another start than the one it was configured in', async () => {
+    configure().answer()
+    const { stdout } = await promisify(execFile)('/usr/bin/openssl', ['x509', '-in', at(`${DIR}/rdp.crt`), '-noout', '-fingerprint', '-sha256'])
+    const expected = { ok: true, computerName: expect.any(String), machineId: read('/etc/machine-id').trim(), certFingerprint: `sha256:${stdout.split('=')[1].trim().toLowerCase()}` }
+    expect(identity()).toEqual({ ...expected, restarted: false })
+    boot(NEXT_BOOT)
+    expect(identity()).toEqual({ ...expected, restarted: true })
+  })
+
+  it('is refused before any preparation, and not believed without its mark', () => {
+    expect(identity()).toEqual({ ok: false, detail: 'certificate: not_there 0x00000000' })
+    configure().answer()
+    boot(NEXT_BOOT)
+    for (const mark of ['', '[]', '{}']) {
+      put(`${DIR}/configured.json`, mark)
+      expect(identity().restarted, mark).toBe(false)
+    }
+    rmSync(at(`${DIR}/configured.json`))
+    expect(identity().restarted).toBe(false)
+  })
+})

@@ -444,18 +444,6 @@
     "closeNavigation": "Navigation schließen",
     "menuLayout": "Menülayout ändern"
   },
-  "pxcore": {
-    "operational": "Betriebsbereit",
-    "degraded": "Beeinträchtigt",
-    "error": "Fehler",
-    "offline": "Offline",
-    "unknown": "Unbekannt",
-    "databaseOk": "Datenbank OK",
-    "databaseError": "Database Fehler",
-    "drsActive": "DRS aktiv",
-    "drsInactive": "DRS inaktiv",
-    "migrations": "{count} Migration(s)"
-  },
   "ha": {
     "healthy": "HA: {running}/{total} Knoten OK",
     "degraded": "HA: {running}/{total} Knoten (beeinträchtigt)",

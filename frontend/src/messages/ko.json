@@ -444,18 +444,6 @@
     "closeNavigation": "탐색 메뉴 닫기",
     "menuLayout": "메뉴 레이아웃 변경"
   },
-  "pxcore": {
-    "operational": "정상 작동",
-    "degraded": "성능 저하",
-    "error": "오류",
-    "offline": "오프라인",
-    "unknown": "알 수 없음",
-    "databaseOk": "데이터베이스 정상",
-    "databaseError": "데이터베이스 오류",
-    "drsActive": "DRS 활성",
-    "drsInactive": "DRS 비활성",
-    "migrations": "{count}개 마이그레이션"
-  },
   "ha": {
     "healthy": "HA: {running}/{total} 노드 정상",
     "degraded": "HA: {running}/{total} 노드 (성능 저하)",

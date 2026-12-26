@@ -444,18 +444,6 @@
     "closeNavigation": "關閉導覽",
     "menuLayout": "變更選單版面配置"
   },
-  "pxcore": {
-    "operational": "運作正常",
-    "degraded": "降級",
-    "error": "錯誤",
-    "offline": "離線",
-    "unknown": "未知",
-    "databaseOk": "資料庫正常",
-    "databaseError": "資料庫錯誤",
-    "drsActive": "DRS 運作中",
-    "drsInactive": "DRS 未啟用",
-    "migrations": "{count} 次移轉"
-  },
   "ha": {
     "healthy": "HA：{running}/{total} 個節點正常",
     "degraded": "HA：{running}/{total} 個節點（降級）",

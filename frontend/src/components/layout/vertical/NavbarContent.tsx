@@ -69,7 +69,7 @@ import { useRBAC } from '@/contexts/RBACContext'
 // Tenant Context
 import { useTenant } from '@/contexts/TenantContext'
 
-import { useActiveAlerts, useVersionCheck, useOrchestratorHealth, useHaClusterHealth } from '@/hooks/useNavbarNotifications'
+import { useActiveAlerts, useVersionCheck, useHaClusterHealth } from '@/hooks/useNavbarNotifications'
 import { getAlertIcon, severityLabelKey } from '@/lib/alerts/bellAlertStyle'
 import { useDRSRecommendations, useDRSSettings } from '@/hooks/useDRS'
 import { useAlertsSummary } from '@/hooks/useAlerts'
@@ -98,12 +98,6 @@ import type { BellNotification, NamedAlert, VersionInfo } from './navbarData'
 interface NavbarContentProps {
   /** Layout the toggle switches to: the horizontal header offers the vertical one. */
   targetLayout?: 'vertical' | 'horizontal'
-}
-
-/** Health the orchestrator reports of itself. */
-interface PxcoreComponents {
-  database?: { status?: string }
-  drs?: { enabled?: boolean; active_migrations?: number }
 }
 
 // Version config
@@ -220,7 +214,6 @@ const NavbarContent = ({ targetLayout }: Readonly<NavbarContentProps> = {}) => {
   // Version check / GitHub release lookup is provider-only — skip the
   // hourly round-trip for tenants instead of fetching and then hiding.
   const { data: updateInfoData } = useVersionCheck(3600000, isProviderTenant)
-  const { data: healthData } = useOrchestratorHealth(isEnterprise)
   // The ProxCenter HA cluster is provider infrastructure (/api/v1/ha/* is
   // provider-only): tenants never get its maintenance notices.
   const { data: haConfigData } = useHaConfig(isEnterprise && isProviderTenant)
@@ -417,65 +410,6 @@ return () => window.removeEventListener('keydown', onKeyDown)
     setUserAnchor(null)
     await federatedSignOut('/login')
   }
-
-  // PXCore (orchestrator) status - derived from orchestrator-native components only
-  const pxcoreStatus = useMemo(() => {
-    if (!healthData) return { status: 'unknown', components: null }
-
-    const components = healthData.components
-
-    // Derive status from orchestrator-internal health (database, DRS engine)
-    // NOT from infrastructure metrics (connections, alerts)
-    let status = 'healthy'
-
-    if (components?.database && components.database.status !== 'ok' && components.database.status !== 'connected') {
-      status = 'error'
-    }
-
-    return { status, components }
-  }, [healthData])
-
-  // PXCore status colors and labels
-  const getPXCoreInfo = (status: string, components: PxcoreComponents | null) => {
-    let details = ''
-
-    if (components) {
-      const parts: string[] = []
-
-      // Database status (orchestrator-native)
-      if (components.database) {
-        const dbOk = components.database.status === 'ok' || components.database.status === 'connected'
-        parts.push(dbOk ? t('pxcore.databaseOk') : t('pxcore.databaseError'))
-      }
-
-      // Only show DRS info if license feature is available
-      if (components.drs && hasFeature(Features.DRS)) {
-        parts.push(components.drs.enabled ? t('pxcore.drsActive') : t('pxcore.drsInactive'))
-
-        const activeMigrations = components.drs.active_migrations ?? 0
-        if (activeMigrations > 0) {
-          parts.push(t('pxcore.migrations', { count: activeMigrations }))
-        }
-      }
-
-      details = parts.length > 0 ? ` • ${parts.join(' • ')}` : ''
-    }
-
-    switch (status) {
-      case 'healthy':
-        return { color: '#4caf50', label: `${t('pxcore.operational')}${details}`, icon: 'ri-pulse-line' }
-      case 'degraded':
-        return { color: '#ff9800', label: `${t('pxcore.degraded')}${details}`, icon: 'ri-pulse-line' }
-      case 'error':
-        return { color: '#f44336', label: `${t('pxcore.error')}${details}`, icon: 'ri-pulse-line' }
-      case 'offline':
-        return { color: '#9e9e9e', label: t('pxcore.offline'), icon: 'ri-pulse-line' }
-      default:
-        return { color: '#9e9e9e', label: t('pxcore.unknown'), icon: 'ri-pulse-line' }
-    }
-  }
-
-  const pxcoreInfo = getPXCoreInfo(pxcoreStatus.status, pxcoreStatus.components)
 
   const haStatus = useMemo(() => {
     if (!haDeployed || !haClusterData) return null
@@ -1216,41 +1150,6 @@ return () => window.removeEventListener('keydown', onKeyDown)
             />
           )}
         </Box>
-
-        {isEnterprise && <Divider />}
-        {isEnterprise && (
-          <Box sx={{ px: 2, py: 1 }}>
-            <Typography variant='caption' sx={{ opacity: 0.6, fontWeight: 600, textTransform: 'uppercase', fontSize: '0.65rem' }}>
-              Backend Status
-            </Typography>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
-              <Box
-                sx={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  bgcolor: pxcoreInfo.color,
-                  boxShadow: `0 0 6px ${pxcoreInfo.color}`,
-                  flexShrink: 0,
-                  animation: pxcoreStatus.status === 'healthy'
-                    ? 'pxcore-glow 2s ease-in-out infinite'
-                    : 'none',
-                  '@keyframes pxcore-glow': {
-                    '0%, 100%': { opacity: 1, boxShadow: `0 0 6px ${pxcoreInfo.color}` },
-                    '50%': { opacity: 0.6, boxShadow: `0 0 2px ${pxcoreInfo.color}` }
-                  },
-                }}
-              />
-              <Typography variant='body2' sx={{ fontSize: '0.8rem' }}>
-                {pxcoreStatus.status === 'healthy' ? t('pxcore.operational') :
-                 pxcoreStatus.status === 'degraded' ? t('pxcore.degraded') :
-                 pxcoreStatus.status === 'error' ? t('pxcore.error') :
-                 pxcoreStatus.status === 'offline' ? t('pxcore.offline') :
-                 t('pxcore.unknown')}
-              </Typography>
-            </Box>
-          </Box>
-        )}
 
         <Divider />
 

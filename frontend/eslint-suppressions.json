@@ -2389,11 +2389,6 @@
       "count": 15
     }
   },
-  "src/app/api/v1/orchestrator/health/route.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
   "src/app/api/v1/orchestrator/host-drains/[id]/cancel/route.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1

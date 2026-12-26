@@ -444,18 +444,6 @@
     "closeNavigation": "Close navigation",
     "menuLayout": "Change the menu layout"
   },
-  "pxcore": {
-    "operational": "Operational",
-    "degraded": "Degraded",
-    "error": "Error",
-    "offline": "Offline",
-    "unknown": "Unknown",
-    "databaseOk": "Database OK",
-    "databaseError": "Database error",
-    "drsActive": "DRS active",
-    "drsInactive": "DRS inactive",
-    "migrations": "{count} migration(s)"
-  },
   "ha": {
     "healthy": "HA: {running}/{total} nodes healthy",
     "degraded": "HA: {running}/{total} nodes (degraded)",

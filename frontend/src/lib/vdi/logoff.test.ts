@@ -67,18 +67,31 @@ describe('logoffLinuxSession', () => {
   const signal = new AbortController().signal
   const answers = (value: object) => ({ exitcode: 0, out: `${JSON.stringify(value)}\n`, err: '', truncated: false })
   const BUSY = answers({ ok: false, detail: 'lock: busy 0x00000001' })
+  const LATE = answers({ ok: false, detail: 'session: TimeoutExpired 0x00000000' })
 
   it('runs its one script, without any input, and resolves to 1 or 0', async () => {
     for (const closed of [1, 0]) {
-      m.exec.mockResolvedValue(answers({ ok: true, closed }))
+      m.exec.mockResolvedValue(answers({ ok: true, closed, programs: true }))
       expect(await logoffLinuxSession(target, signal)).toBe(closed)
     }
     expect(m.exec.mock.calls[0].slice(1, 3)).toEqual([LINUX_LOGOFF_COMMAND, undefined])
     expect(m.exec.mock.calls[0][4]).toBe(30_000)
   })
 
-  it('waits for an opening under way, until its time runs out', async () => {
-    m.exec.mockResolvedValueOnce(BUSY).mockResolvedValueOnce(answers({ ok: true, closed: 1 }))
+  it('says in the log that what the user left running was not ended, and succeeds', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.exec.mockResolvedValue(answers({ ok: true, closed: 1, programs: false }))
+    expect(await logoffLinuxSession(target, signal)).toBe(1)
+    expect(log.mock.calls.flat()).toEqual([expect.stringMatching(/VMID 28601.*still run/)])
+    log.mockClear()
+    m.exec.mockResolvedValue(answers({ ok: true, closed: 1, programs: true }))
+    await logoffLinuxSession(target, signal)
+    expect(log).not.toHaveBeenCalled()
+    log.mockRestore()
+  })
+
+  it('waits for an opening under way, or a slow desktop, until its time runs out', async () => {
+    m.exec.mockResolvedValueOnce(BUSY).mockResolvedValueOnce(LATE).mockResolvedValueOnce(answers({ ok: true, closed: 1, programs: true }))
     expect(await logoffLinuxSession(target, signal)).toBe(1)
     const time = new AbortController()
     m.exec.mockImplementation(async () => { time.abort(); return BUSY })

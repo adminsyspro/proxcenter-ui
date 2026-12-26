@@ -211,7 +211,7 @@ describe('ensureLinuxAccount', () => {
     expect(await ensure()).toEqual({ ok: true, name: 'alice-2', signedOut: true })
   })
 
-  it.each(['lock: busy 0x00000001', 'wait: listener 0x00000001', 'wait: session 0x00000001', 'wait: stopping 0x00000001'])('is to be asked again: %s', async detail => {
+  it.each(['lock: busy 0x00000001', 'wait: listener 0x00000001', 'wait: session 0x00000001', 'wait: stopping 0x00000001', 'service: TimeoutExpired 0x00000000'])('is to be asked again: %s', async detail => {
     prints({ ok: false, detail })
     expect(await ensure()).toEqual({ ok: false, detail: AGENT_SILENT })
   })

@@ -116,7 +116,8 @@ export async function ensureLinuxAccount(
   const { marker, names, fullName, password, storedName, start } = input
   if (!marker.trim() || names.length === 0 || names.some(n => !ACCOUNT_NAME.test(n)) || !PASSWORD.test(password)) return failed("invalid_input")
   const r = await act(target, LINUX_ACCOUNT_COMMAND, { marker, names, fullName, password, start }, password, signal)
-  if (r.ok === false) return failed(/^wait: /.test(r.detail) ? AGENT_SILENT : codeOnly(r.detail))
+  // Not ready yet, or a command that did not end in time: all of it can be run again.
+  if (r.ok === false) return failed(/^wait: |: TimeoutExpired /.test(r.detail) ? AGENT_SILENT : codeOnly(r.detail))
   const { name: said, signedOut } = r.value
   if (typeof said !== "string" || typeof signedOut !== "boolean" || (signedOut && start)) return failed("unreadable_answer")
   const name = [storedName, ...names].find(n => n === said)

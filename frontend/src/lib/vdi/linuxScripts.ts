@@ -12,9 +12,10 @@
 /**
  * `step` is where the script is: a failure is told by it, a word and a code, never
  * by a message, which may have a value in it. `sh` runs a command by its name and
- * returns what it printed. `write` leaves the old file or the whole new one.
+ * returns what it printed, `most` bytes of it, for 30 s: past that it ends the
+ * command, with a TimeoutExpired. `write` leaves the old file or the whole new one.
  */
-const PRELUDE = String.raw`import fcntl, json, os, re, shutil, subprocess, sys
+const PRELUDE = String.raw`import fcntl, json, os, re, select, shutil, signal, subprocess, sys, time
 ROOT = ''
 DIR = ROOT + '/etc/proxcenter-vdi'
 MARK = DIR + '/configured.json'
@@ -31,12 +32,40 @@ def at(name):
     global step
     step = name
 
-def sh(*command, input=None, env=ENV, ok=(0,)):
-    given = {'stdin': subprocess.DEVNULL} if input is None else {'input': input}
-    r = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding='utf-8', errors='replace', env=env, timeout=30, **given)
-    if ok is not None and r.returncode not in ok:
-        raise Fail('exit', r.returncode)
-    return r.stdout.strip()
+# What comes from there until it is closed, in pieces.
+def heard(fd, seconds, most):
+    size, end = 0, time.monotonic() + seconds
+    while select.select([fd], [], [], max(0, end - time.monotonic()))[0]:
+        try:
+            some = os.read(fd, 65536)
+        except OSError:
+            # A terminal that nobody has any more.
+            return
+        if not some:
+            return
+        size += len(some)
+        if size > most:
+            raise Fail('too_long', 1)
+        yield some
+    raise subprocess.TimeoutExpired('', seconds)
+
+def finish(p):
+    os.killpg(p.pid, signal.SIGKILL)
+    p.wait()
+
+def sh(*command, env=ENV, ok=(0,), most=1 << 20):
+    p = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
+    try:
+        said = b''.join(heard(p.stdout.fileno(), 30, most))
+        code = p.wait(30)
+    except BaseException:
+        finish(p)
+        raise
+    finally:
+        p.stdout.close()
+    if ok is not None and code not in ok:
+        raise Fail('exit', code)
+    return said.decode('utf-8', 'replace').strip()
 
 def read(path):
     try:
@@ -305,8 +334,7 @@ export const LINUX_ADMIN_GROUPS = ['root', 'sudo', 'wheel', 'admin', 'adm', 'dis
  * `open`, it was about to open it. `later` waits a little, until `END`: the step
  * `wait` is not a failure, the same script is worth running again.
  */
-const SESSION = String.raw`import time
-ACCOUNT = DIR + '/account.json'
+const SESSION = String.raw`ACCOUNT = DIR + '/account.json'
 NOTE = ROOT + '/run/proxcenter-vdi/session'
 ENDED = ('inactive', 'failed')
 
@@ -370,12 +398,14 @@ make('.config/gnome-initial-setup-done', 'yes')
  * The user has signed out when the session ended well, in this start of the
  * computer. One that never ran, or failed, is opened whatever `start` says.
  */
-export const LINUX_ACCOUNT_SCRIPT = script(String.raw`import select, signal, stat
+export const LINUX_ACCOUNT_SCRIPT = script(String.raw`import stat
 from types import SimpleNamespace
 ${SESSION}
 END = time.monotonic() + 12
 CHANGED = ROOT + '/run/proxcenter-vdi/rdp-changed'
 RDP = 'gnome-remote-desktop-headless.service'
+# Of what a command run as the user says: they may have made it say anything.
+MOST = 65536
 ADMINS = ${JSON.stringify(LINUX_ADMIN_GROUPS)}
 HOME_FILES = r'''${HOME_FILES}'''
 
@@ -413,10 +443,16 @@ def account(marker, names, full_name):
         if not user:
             raise Fail('not_there')
     at('home')
-    if not os.path.lexists(user.pw_dir):
+    try:
         os.mkdir(user.pw_dir, 0o700)
-    found = os.lstat(user.pw_dir)
-    if stat.S_ISDIR(found.st_mode) and found.st_uid == 0 != user.pw_uid:
+    except FileExistsError:
+        pass
+    try:
+        found = os.lstat(user.pw_dir)
+    except OSError:
+        # A file system that the user mounted there: closed to root, or dead, and theirs.
+        found = None
+    if found and stat.S_ISDIR(found.st_mode) and found.st_uid == 0 != user.pw_uid:
         os.chown(user.pw_dir, user.pw_uid, user.pw_gid, follow_symlinks=False)
     at('mark')
     mark = {'marker': marker, 'name': name, 'uid': user.pw_uid}
@@ -432,39 +468,41 @@ def credentials(user, password, env):
     p = subprocess.Popen(['runuser', '-u', user.pw_name, '--', 'grdctl', '--headless', 'rdp', 'set-credentials'], stdin=theirs, stdout=theirs, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
     os.close(theirs)
     answers = [(b'Username: ', user.pw_name), (b'Password: ', password)]
-    said, end = b'', time.monotonic() + 8
-    while time.monotonic() < end:
-        if not select.select([ours], [], [], .2)[0]:
-            continue
-        try:
-            some = os.read(ours, 4096)
-        except OSError:
-            some = b''
-        if not some:
-            break
-        said += some
-        if answers and said.endswith(answers[0][0]):
-            os.write(ours, (answers.pop(0)[1] + '\n').encode())
-            said = b''
+    said = b''
     try:
+        for some in heard(ours, 8, MOST):
+            said += some
+            if answers and said.endswith(answers[0][0]):
+                os.write(ours, (answers.pop(0)[1] + '\n').encode())
+                said = b''
         code = p.wait(2)
-    except subprocess.TimeoutExpired:
-        os.killpg(p.pid, signal.SIGKILL)
-        p.wait()
-        raise Fail('no_answer', 1)
+    except BaseException:
+        finish(p)
+        raise
     finally:
         os.close(ours)
     if code or answers:
         raise Fail('exit', code)
 
+# The user owns the copy of the key, not its folder: they can make it any size, and nothing else than a file.
+def is_copy(path, text, owner):
+    want = text.encode('utf-8', 'surrogateescape')
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return False
+    with open(fd, 'rb') as f:
+        found = os.fstat(fd)
+        return stat.S_ISREG(found.st_mode) and (not owner or found.st_uid == owner.pw_uid) and f.read(len(want) + 1) == want
+
 def share(user, password, env, as_user):
     changed = lambda: write(CHANGED, '')
     at('certificate')
     for kind, mode, owner in (('crt', 0o644, None), ('key', 0o400, user)):
-        ours, theirs = DIR + '/rdp.' + kind, DIR + '/user.' + kind
-        if read(theirs) != read(ours) or (owner and os.lstat(theirs).st_uid != owner.pw_uid):
+        ours, theirs = read(DIR + '/rdp.' + kind), DIR + '/user.' + kind
+        if not is_copy(theirs, ours, owner):
             changed()
-            write(theirs, read(ours), mode, owner)
+            write(theirs, ours, mode, owner)
     at('settings')
     said = as_user('grdctl', '--headless', 'status', '--show-credentials').partition('RDP:')[2].partition('\nVNC:')[0]
     now = dict(l.lstrip().split(': ', 1) for l in said.split('\n') if ': ' in l)
@@ -483,7 +521,10 @@ def share(user, password, env, as_user):
     if now.get('Status') != 'enabled':
         as_user('grdctl', '--headless', 'rdp', 'enable')
     at('service')
-    if as_user('systemctl', '--user', 'is-enabled', RDP, ok=None) != 'enabled':
+    state = as_user('systemctl', '--user', 'is-enabled', RDP, ok=None)
+    if state.startswith('masked'):
+        as_user('systemctl', '--user', 'unmask', RDP)
+    if state != 'enabled':
         as_user('systemctl', '--user', 'enable', RDP)
     if os.path.exists(CHANGED):
         if serving(as_user):
@@ -527,10 +568,10 @@ def opened(user, as_user, start):
         now = settled()
         if now['ActiveState'] == 'active':
             remove(NOTE)
-            heard = listeners()
-            if user.pw_uid in heard:
+            uids = listeners()
+            if user.pw_uid in uids:
                 return True
-            if heard and time.monotonic() > END:
+            if uids and time.monotonic() > END:
                 at('listener')
                 raise Fail('port_taken', 1)
             # GNOME starts it some time after the session: not at the first look.
@@ -574,7 +615,7 @@ def body():
         return {'name': name, 'signedOut': True}
     run = ROOT + '/run/user/%d' % uid
     env = {'PATH': ENV['PATH'], 'LC_ALL': 'C', 'HOME': user.pw_dir, 'USER': name, 'LOGNAME': name, 'XDG_RUNTIME_DIR': run, 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=%s/bus' % run}
-    as_user = lambda *command, **how: sh('runuser', '-u', name, '--', *command, env=env, **how)
+    as_user = lambda *command, **how: sh('runuser', '-u', name, '--', *command, env=env, most=MOST, **how)
     at('home_files')
     # Later, a home that is full must not keep its user out: they come to make room.
     as_user('/usr/bin/python3', '-I', '-c', HOME_FILES, user.pw_dir, ok=None if theirs else (0,))
@@ -601,7 +642,8 @@ def body():
 /**
  * Closes the session, and all that its user left running: the manager of their
  * programs stays without a session, and is made to begin again. `closed`: 1 when
- * there was a session to close.
+ * there was a session to close. `programs`: false when that manager would not,
+ * which does not change that the session is closed.
  */
 export const LINUX_LOGOFF_SCRIPT = script(String.raw`${SESSION}
 END = time.monotonic() + 15
@@ -614,11 +656,14 @@ def body():
     sh('systemctl', '--no-block', 'stop', UNIT)
     while unit()['ActiveState'] not in ENDED and time.monotonic() < END:
         time.sleep(.3)
-    at('programs')
-    uid = recorded().get('uid')
-    if uid:
-        sh('systemctl', '--no-block', 'try-restart', 'user@%d.service' % uid)
-    return {'closed': int(was_open)}
+    try:
+        uid = recorded().get('uid')
+        if uid:
+            sh('systemctl', '--no-block', 'try-restart', 'user@%d.service' % uid)
+        programs = True
+    except Exception:
+        programs = False
+    return {'closed': int(was_open), 'programs': programs}
 `)
 
 /** Isolated from the environment, the current folder and what users install. */

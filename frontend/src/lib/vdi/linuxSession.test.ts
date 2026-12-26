@@ -6,7 +6,7 @@
  * Its grdctl reads the password from the terminal it is given, and from nowhere else.
  */
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -52,6 +52,12 @@ def add(kind, row):
 g = load()
 call = {'name': name, 'args': args, 'env': dict(os.environ), 'tty': os.isatty(0)}
 code = 0
+line = ' '.join([name] + args)
+if name != 'runuser' and g.get('hangs') and g['hangs'] in line:
+    signal.pause()
+if name != 'runuser' and g.get('floods') and g['floods'] in line:
+    for _ in range(3): os.write(1, b'x' * 50000)
+if name != 'runuser' and g.get('breaks') and g['breaks'] in line: sys.exit(1)
 if name == 'runuser':
     if args[0] != '-u' or args[2] != '--': sys.exit(99)
     os.environ['PXC_AS'] = args[1]
@@ -85,8 +91,6 @@ elif name == 'grdctl' and args == ['--headless', 'status', '--show-credentials']
     print('VNC:\n\tStatus: disabled\n\tPassword: of-another-server')
     print('Init TPM credentials failed: tcti:IO failure, using GKeyFile as fallback', file=sys.stderr)
     code = g.get('statusCode', 0)
-elif name == 'grdctl' and g.get('grdctl') == 'silent' and args[-1] == 'set-credentials':
-    signal.pause()
 elif name == 'grdctl' and g.get('grdctl') == 'refuses' and args[-1] == 'set-credentials':
     code = 3
 elif name == 'grdctl':
@@ -130,8 +134,10 @@ elif name == 'systemctl':
         if g.get('next'):
             g['unit'].update(g['next'].pop(0))
     elif verb == 'is-enabled':
-        print('enabled' if g['enabled'] else 'disabled')
-        code = 0 if g['enabled'] else 1
+        print('masked' if g.get('masked') else 'enabled' if g['enabled'] else 'disabled')
+        code = 0 if g['enabled'] and not g.get('masked') else 1
+    elif verb == 'unmask': g['masked'] = False
+    elif user and g.get('masked') and verb in ('enable', 'start', 'restart'): code = 1
     elif verb == 'enable': g['enabled'] = True
     elif user and verb in ('start', 'restart'):
         g['rdp'] = 'active'
@@ -145,7 +151,6 @@ elif name == 'systemctl':
     elif verb == 'stop': g['unit'].update({'ActiveState': 'inactive', **g.get('stops', {})})
 save(g)
 with open(ROOT + '/calls', 'a') as f: f.write(json.dumps(call) + '\n')
-line = ' '.join([name] + args)
 try:
     with open(ROOT + '/kill') as f: at = f.read()
 except FileNotFoundError: at = None
@@ -172,9 +177,10 @@ const settings = (over: object) => set({ set: { ...guest().set, ...over } })
 const passwd = () => read('/etc/passwd').trim().split('\n').map(l => l.split(':'))
 const names = () => passwd().map(f => f[0])
 
-function run(script: string, input?: object, prefix: string[] = []) {
+/** `extra`: one line of Python, for what a test without root cannot make. */
+function run(script: string, input?: object, prefix: string[] = [], extra = '') {
   expect(script.match(/^ROOT = ''$/gm)).toHaveLength(1)
-  const [program, ...args] = [...prefix, '/usr/bin/python3', '-I', '-c', script.replace(/^ROOT = ''$/m, `ROOT = ${JSON.stringify(root)}`)]
+  const [program, ...args] = [...prefix, '/usr/bin/python3', '-I', '-c', script.replace(/^ROOT = ''$/m, `ROOT = ${JSON.stringify(root)}${extra && `; ${extra}`}`)]
   const r = spawnSync(program, args, { input: input ? JSON.stringify(input) : '', encoding: 'utf8', env: {} as NodeJS.ProcessEnv })
   expect(r.stdout + r.stderr).not.toContain(PASSWORD)
   return { ...r, answer: () => {
@@ -184,7 +190,7 @@ function run(script: string, input?: object, prefix: string[] = []) {
   } }
 }
 const input = (over: object = {}) => ({ marker: MARKER, names: ['alice', 'alice-2', 'user'], fullName: 'Alice Martin', password: PASSWORD, start: true, ...over })
-const open = (over: object = {}, prefix?: string[]) => run(LINUX_ACCOUNT_SCRIPT, input(over), prefix)
+const open = (over: object = {}, prefix?: string[], extra?: string) => run(LINUX_ACCOUNT_SCRIPT, input(over), prefix, extra)
 const reconnect = () => open({ start: false }).answer()
 const logoff = () => run(LINUX_LOGOFF_SCRIPT).answer()
 const OK = { ok: true, name: 'alice', signedOut: false }
@@ -338,10 +344,54 @@ describe('a later opening', () => {
     settings({ Password: 'chosen-inside' })
     set({ grdctl: 'refuses' })
     expect(open().answer()).toEqual({ ok: false, detail: 'credentials: exit 0x00000003' })
-    set({ grdctl: 'silent' })
-    expect(open().answer()).toEqual({ ok: false, detail: 'credentials: no_answer 0x00000001' })
-    set({ grdctl: null, statusCode: 1 })
+    set({ grdctl: null, hangs: 'set-credentials' })
+    expect(open().answer()).toEqual({ ok: false, detail: 'credentials: TimeoutExpired 0x00000000' })
+    set({ hangs: null, statusCode: 1 })
     expect(open()).toMatchObject({ stderr: '', stdout: '{"ok":false,"detail":"settings: exit 0x00000001"}\n' })
+  })
+
+  it.each(['status --show', 'set-credentials', 'is-enabled'])('reads no more than it needs of what the user can make say anything: %s', floods => {
+    settings({ Password: 'chosen-inside' })
+    set({ floods })
+    expect(open().answer()).toEqual({ ok: false, detail: expect.stringMatching(/^(settings|credentials|service): too_long 0x00000001$/) })
+  })
+
+  it('has a command that does not end told apart from one that fails: it is asked again', () => {
+    set({ hangs: 'enable-linger' })
+    expect(open().answer()).toEqual({ ok: false, detail: 'user_manager: TimeoutExpired 0x00000000' })
+    set({ hangs: null })
+    expect(open().answer()).toEqual(OK)
+  })
+
+  it('replaces the copy of the key whatever its owner made of it, without reading it whole', () => {
+    // The folder is root's: they can only change the file itself. The other two are there in case.
+    const key = at(`${DIR}/user.key`)
+    for (const make of [
+      () => { chmodSync(key, 0o600); truncateSync(key, 2 ** 40) },
+      () => { chmodSync(key, 0o600); writeFileSync(key, 'the kez') },
+      () => { rmSync(key); expect(spawnSync('/usr/bin/mkfifo', [key]).status).toBe(0) },
+      () => { rmSync(key); symlinkSync(at(`${DIR}/rdp.key`), key) },
+    ]) {
+      make()
+      forget()
+      expect(open().answer()).toEqual(OK)
+      expect(lstatSync(key)).toMatchObject({ mode: 0o100400, size: 'the key'.length })
+      expect(read(`${DIR}/user.key`)).toBe('the key')
+      expect(said().filter(c => c.includes(' restart '))).toHaveLength(1)
+    }
+    expect(read(`${DIR}/rdp.key`)).toBe('the key')
+  })
+
+  it('opens for a user whose home is a mount that root cannot look at', () => {
+    const hidden = `import os; home, look = ${JSON.stringify(at('/home/alice'))}, os.lstat; os.lstat = lambda path, **how: look('/dev/null/x' if path == home else path, **how)`
+    expect(open({}, undefined, hidden).answer()).toEqual(OK)
+  })
+
+  it('unmasks the server that the user masked', () => {
+    set({ masked: true, rdp: 'inactive' })
+    expect(open().answer()).toEqual(OK)
+    expect(said()).toContain('systemctl --user unmask gnome-remote-desktop-headless.service')
+    expect(guest()).toMatchObject({ masked: false, listening: true })
   })
 
   it('starts the server again when it stays stopped under an open session', () => {
@@ -540,17 +590,23 @@ describe('the logoff', () => {
   const LEFT = `systemctl --no-block try-restart user@${UID}.service`
 
   it('closes the session and what the user left running, and says that there was one', () => {
-    expect(logoff()).toEqual({ ok: true, closed: 1 })
+    expect(logoff()).toEqual({ ok: true, closed: 1, programs: true })
     expect(guest().unit.ActiveState).toBe('inactive')
     expect(said().at(-1)).toBe(LEFT)
-    expect(logoff()).toEqual({ ok: true, closed: 0 })
+    expect(logoff()).toEqual({ ok: true, closed: 0, programs: true })
     set({ unit: { ...OPEN, ActiveState: 'activating' } })
-    expect(logoff()).toEqual({ ok: true, closed: 1 })
+    expect(logoff()).toEqual({ ok: true, closed: 1, programs: true })
+  })
+
+  it('says that the session was closed even when what was left running could not be', () => {
+    set({ breaks: 'try-restart' })
+    expect(logoff()).toEqual({ ok: true, closed: 1, programs: false })
+    expect(reconnect()).toEqual({ ...OK, signedOut: true })
   })
 
   it('counts as signed out, also when GNOME ended badly', () => {
     set({ stops: FAILED })
-    expect(logoff()).toEqual({ ok: true, closed: 1 })
+    expect(logoff()).toEqual({ ok: true, closed: 1, programs: true })
     for (let i = 0; i < 2; i++) expect(reconnect()).toEqual({ ...OK, signedOut: true })
     expect(open().answer()).toEqual(OK)
     // A failure after that is one again.
@@ -567,12 +623,12 @@ describe('the logoff', () => {
 
   it('answers for a session that will not end, and for a desktop without an account', () => {
     set({ stops: { ActiveState: 'deactivating' } })
-    expect(logoff()).toEqual({ ok: true, closed: 1 })
+    expect(logoff()).toEqual({ ok: true, closed: 1, programs: true })
     expect(said().at(-1)).toBe(LEFT)
     rmSync(at(`${DIR}/account.json`))
     set({ unit: NEVER_RAN, stops: {} })
     forget()
-    expect(logoff()).toEqual({ ok: true, closed: 0 })
+    expect(logoff()).toEqual({ ok: true, closed: 0, programs: true })
     expect(said()).not.toContain(LEFT)
   })
 })

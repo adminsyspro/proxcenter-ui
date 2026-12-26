@@ -18,6 +18,7 @@ const {
     tenant: { findUnique: vi.fn() },
     vdc: { findFirst: vi.fn(), findUnique: vi.fn() },
     vdcVnet: { findMany: vi.fn() },
+    vdiPool: { findMany: vi.fn(async () => []) },
     vdcVlanPool: { findMany: vi.fn() },
     connection: { findUnique: vi.fn(), findMany: vi.fn() },
     providerConnection: { findUnique: vi.fn() },

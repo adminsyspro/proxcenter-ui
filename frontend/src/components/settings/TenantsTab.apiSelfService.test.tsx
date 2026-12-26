@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
 
-import { renderWithProviders, screen, waitFor, fireEvent } from '@/__tests__/setup/renderWithProviders'
+import { renderWithProviders, screen, waitFor, within, fireEvent } from '@/__tests__/setup/renderWithProviders'
 import en from '@/messages/en.json'
 
 import TenantsTab from './TenantsTab'
@@ -69,5 +69,18 @@ describe('TenantsTab: built-in image catalogue of a customer tenant', () => {
     renderWithProviders(<TenantsTab />)
     fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
     expect(await screen.findByRole('switch', { name: new RegExp(catalogLabel) })).not.toBeChecked()
+  })
+})
+
+describe('TenantsTab: a tenant that still has VDI pools', () => {
+  it('says which pools hold it, in place of the confirmation', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (init?.method === 'DELETE'
+      ? { ok: false, status: 409, json: async () => ({ error: 'raw', code: 'TENANT_HAS_VDI_POOLS', pools: ['Accounting', 'Sales'] }) }
+      : { ok: true, status: 200, json: async () => ({ data: url === '/api/v1/tenants' ? [TENANT] : [] }) })))
+    renderWithProviders(<TenantsTab />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText(/VDI pools: Accounting, Sales\./)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 })

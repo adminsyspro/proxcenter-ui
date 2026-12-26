@@ -1339,6 +1339,12 @@ export default function VdcTab() {
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
+
+        if (err.code === 'VDC_HAS_VDI_POOLS') {
+          setDeleteVdc(null)
+          throw new Error(t('vdc.deleteHasVdiPools', { names: err.pools.join(', ') }))
+        }
+
         throw new Error(err.error || t('vdc.failedDelete'))
       }
 

@@ -24,7 +24,7 @@ vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: getConnec
 
 import { deleteVdc } from './index'
 
-const TABLES = ['vdc_vnets', 'sdn_vlan_zones', 'vdcs', 'provider_connections', 'Connection', 'tenants']
+const TABLES = ['vdi_pools', 'vdc_vnets', 'sdn_vlan_zones', 'vdcs', 'provider_connections', 'Connection', 'tenants']
 
 beforeEach(async () => {
   pveFetchMock.mockReset()
@@ -111,6 +111,28 @@ async function addVnet(opts: VnetOpts): Promise<void> {
     },
   })
 }
+
+describe('deleteVdc with VDI pools', () => {
+  const pool = (id: string, name: string, over = {}) => prismaTest.vdiPool.create({
+    data: { id, tenantId: 'tenant-1', vdcId: 'v1', connectionId: 'conn1', name, templateVmid: 9000, templateNode: 'pve1', namePattern: 'vdi-{n}', minSize: 0, maxSize: 5, spareCount: 0, ...over },
+  })
+
+  it('refuses and names them, before anything is touched in Proxmox: their desktops may be gone while their computers still leave a domain', async () => {
+    await addVdc({ id: 'v1', sdnZoneName: 'zone1' })
+    await pool('p1', 'Sales', { deletingAt: new Date() })
+    await pool('p2', 'Accounting')
+    await expect(deleteVdc('v1')).rejects.toMatchObject({ pools: ['Accounting', 'Sales'], message: expect.stringContaining('Cannot delete vDC') })
+    expect(pveFetchMock).not.toHaveBeenCalled()
+    expect(await prismaTest.vdiPool.count()).toBe(2)
+  })
+
+  it('is not held by the pools of another vDC', async () => {
+    await addVdc({ id: 'v1' })
+    await prismaTest.vdiPool.create({ data: { id: 'p3', tenantId: 'tenant-1', connectionId: 'conn1', name: 'Elsewhere', templateVmid: 9000, templateNode: 'pve1', namePattern: 'vdi-{n}', minSize: 0, maxSize: 5, spareCount: 0 } })
+    await deleteVdc('v1')
+    expect(await prismaTest.vdc.count()).toBe(0)
+  })
+})
 
 describe('deleteVdc VNet/zone teardown', () => {
   it('deletes a VLAN VNet even when the vDC owns no VXLAN zone, and never touches the shared VLAN zone', async () => {

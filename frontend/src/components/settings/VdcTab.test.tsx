@@ -473,3 +473,18 @@ describe('VdcTab: GPU contingent saved by the dialog (#672)', () => {
     expect(writes.some((w) => w.includes('/gpu/quota'))).toBe(false)
   })
 })
+
+describe('VdcTab: a vDC that still has VDI pools', () => {
+  it('says which pools hold it, in place of the confirmation', async () => {
+    const answer = fetch as unknown as (input: any, init?: any) => Promise<Response>
+    vi.stubGlobal('fetch', vi.fn(async (input: any, init?: any) => (init?.method === 'DELETE'
+      ? jsonRes({ error: 'raw', code: 'VDC_HAS_VDI_POOLS', pools: ['Accounting', 'Sales'] }, 409)
+      : answer(input, init))))
+    renderWithProviders(<VdcTab />)
+    const row = (await screen.findByText(/^ACME/)).closest('[role="row"]') as HTMLElement
+    fireEvent.click(row.querySelector('.ri-delete-bin-line')?.closest('button') as HTMLElement)
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText(/VDI pools: Accounting, Sales\./)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+})

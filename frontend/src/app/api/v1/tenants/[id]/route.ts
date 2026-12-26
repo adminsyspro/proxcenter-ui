@@ -5,6 +5,7 @@ import { updateTenant, deleteTenant, DEFAULT_TENANT_ID, requireProviderTenant } 
 import { tenantWriteFailure } from "@/lib/tenant/writeFailure"
 import { parseVmidRangeInput, findVmidRangeConflict } from "@/lib/tenant/vmidRange"
 import { prisma } from "@/lib/db/prisma"
+import { vdiPoolNames, VdiPoolsRemainError } from "@/lib/vdi/poolsRemain"
 import { audit } from "@/lib/audit"
 import { syncServiceDeskForNewTenant } from "@/lib/rbac/serviceDesk"
 import { getActingSession } from "@/lib/auth/actingUser"
@@ -132,6 +133,15 @@ async function handleDelete(_req: Request, ctx: Ctx) {
   if (vdcCount > 0) {
     return NextResponse.json(
       { error: `This tenant still has ${vdcCount} vDC(s). Delete them first.`, code: "TENANT_HAS_VDCS" },
+      { status: 409 }
+    )
+  }
+
+  // A tenant that owns its clusters has pools without a vDC. `deleteTenant` checks it too.
+  const vdiPools = await vdiPoolNames({ tenantId: id })
+  if (vdiPools.length > 0) {
+    return NextResponse.json(
+      { error: new VdiPoolsRemainError("this tenant", vdiPools).message, code: "TENANT_HAS_VDI_POOLS", pools: vdiPools },
       { status: 409 }
     )
   }

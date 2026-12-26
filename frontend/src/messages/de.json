@@ -5949,6 +5949,7 @@
         "tenantOwner": "Gehört dem Mandanten",
         "vdcs": "Virtuelle Rechenzentren",
         "pbsVdcs": "Virtuelle Rechenzentren, die hierhin sichern",
+        "vdiPools": "VDI-Pools",
         "replicationJobs": "Site-Recovery-Replikationsjobs",
         "recoveryPlans": "Site-Recovery-Wiederherstellungspläne",
         "microseg": "Mikrosegmentierungsrichtlinie (Cluster)",
@@ -11579,6 +11580,7 @@
     "failedLoadUsers": "fehlgeschlagen to load Benutzer",
     "failedSave": "fehlgeschlagen to speichern tenant",
     "failedDelete": "fehlgeschlagen to löschen tenant",
+    "deleteHasVdiPools": "Dieser Mandant hat noch VDI-Pools: {names}. Löschen Sie sie zuerst in diesem Mandanten unter Infrastruktur > VDI und warten Sie, bis sie aus der Liste verschwunden sind.",
     "failedAddUser": "fehlgeschlagen to hinzufügen user",
     "failedRemoveUser": "fehlgeschlagen to entfernen user",
     "saving": "Speichern...",
@@ -12136,7 +12138,8 @@
         "save": "Das GPU-Kontingent konnte nicht gespeichert werden. Prüfen Sie die Anzahlen und versuchen Sie es erneut.",
         "load": "Das GPU-Kontingent konnte nicht geladen werden"
       }
-    }
+    },
+    "deleteHasVdiPools": "Dieses vDC hat noch VDI-Pools: {names}. Löschen Sie sie zuerst unter Infrastruktur > VDI und warten Sie, bis sie aus der Liste verschwunden sind."
   },
   "sdn": {
     "subtab": {

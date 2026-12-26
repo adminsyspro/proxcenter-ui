@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
   tenantFindUniqueMock, tenantUpdateMock, userTenantFindManyMock, sessionUpdateManyMock,
-  transactionMock, roleDeleteManyMock, tenantDeleteManyMock,
+  transactionMock, roleDeleteManyMock, tenantDeleteManyMock, poolsMock,
 } = vi.hoisted(() => ({
   tenantFindUniqueMock: vi.fn(),
   tenantUpdateMock: vi.fn(),
@@ -11,6 +11,7 @@ const {
   transactionMock: vi.fn(),
   roleDeleteManyMock: vi.fn(),
   tenantDeleteManyMock: vi.fn(),
+  poolsMock: vi.fn(async () => [] as { name: string }[]),
 }))
 
 vi.mock('@/lib/db/prisma', () => ({
@@ -21,6 +22,7 @@ vi.mock('@/lib/db/prisma', () => ({
     },
     userTenant: { findMany: userTenantFindManyMock },
     session: { updateMany: sessionUpdateManyMock },
+    vdiPool: { findMany: poolsMock },
     $transaction: transactionMock,
   },
 }))
@@ -206,6 +208,13 @@ describe('deleteTenant', () => {
     })
     expect(roleDeleteManyMock).toHaveBeenCalledWith({ where: { tenantId: 't1' } })
     expect(tenantDeleteManyMock).toHaveBeenCalledWith({ where: { id: 't1', NOT: { id: 'default' } } })
+  })
+
+  it('refuses while the tenant has VDI pools, nobody signed out: its pools are not tied to it in the database', async () => {
+    poolsMock.mockResolvedValueOnce([{ name: 'Accounting' }])
+    await expect(deleteTenant('t1')).rejects.toMatchObject({ pools: ['Accounting'] })
+    expect(sessionUpdateManyMock).not.toHaveBeenCalled()
+    expect(transactionMock).not.toHaveBeenCalled()
   })
 
   it('does nothing for the default tenant', async () => {

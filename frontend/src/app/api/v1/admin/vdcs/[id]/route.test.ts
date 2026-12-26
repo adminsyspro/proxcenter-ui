@@ -9,7 +9,7 @@ import { callRoute } from '@/__tests__/setup/route-test'
 
 const {
   requireProviderTenantMock, checkPermissionMock, getVdcByIdMock, updateVdcMock,
-  deleteVdcMock, auditMock, listBindingsForVdcMock, unbindFromVdcMock, perimeterMock,
+  deleteVdcMock, auditMock, listBindingsForVdcMock, unbindFromVdcMock, perimeterMock, poolsMock,
 } = vi.hoisted(() => ({
   requireProviderTenantMock: vi.fn(),
   checkPermissionMock: vi.fn(),
@@ -20,6 +20,7 @@ const {
   listBindingsForVdcMock: vi.fn(),
   unbindFromVdcMock: vi.fn(),
   perimeterMock: vi.fn(),
+  poolsMock: vi.fn(),
 }))
 
 vi.mock('@/lib/tenant', () => ({
@@ -45,6 +46,7 @@ vi.mock('@/lib/vdc/pbsOrchestrator', () => ({
   unbindFromVdc: (...a: unknown[]) => unbindFromVdcMock(...a),
 }))
 
+vi.mock('@/lib/db/prisma', () => ({ prisma: { vdiPool: { findMany: poolsMock } } }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: unknown[]) => auditMock(...a) }))
 
 vi.mock('next-auth', () => ({
@@ -65,6 +67,28 @@ beforeEach(() => {
   getVdcByIdMock.mockResolvedValue({ id: 'vdc-1', name: 'ACME', slug: 'acme', tenantId: 't1', connectionId: 'c1' })
   updateVdcMock.mockResolvedValue({ id: 'vdc-1', name: 'ACME' })
   listBindingsForVdcMock.mockResolvedValue([])
+  poolsMock.mockResolvedValue([])
+})
+
+describe('DELETE /api/v1/admin/vdcs/[id] with VDI pools', () => {
+  const remove = () => callRoute(DELETE as Parameters<typeof callRoute>[0], { method: 'DELETE', params: { id: 'vdc-1' } })
+
+  it('answers 409 with their names, its backup storages still bound', async () => {
+    poolsMock.mockResolvedValue([{ name: 'Accounting' }, { name: 'Sales' }])
+    listBindingsForVdcMock.mockResolvedValue([{ id: 'b1' }])
+    const res = await remove()
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ code: 'VDC_HAS_VDI_POOLS', pools: ['Accounting', 'Sales'], error: expect.stringContaining('Accounting, Sales') })
+    expect(poolsMock).toHaveBeenCalledWith(expect.objectContaining({ where: { vdcId: 'vdc-1' } }))
+    expect(unbindFromVdcMock).not.toHaveBeenCalled()
+    expect(deleteVdcMock).not.toHaveBeenCalled()
+    expect(auditMock).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'success' }))
+  })
+
+  it('deletes a vDC without any', async () => {
+    expect((await remove()).status).toBe(200)
+    expect(deleteVdcMock).toHaveBeenCalledWith('vdc-1')
+  })
 })
 
 describe('PUT /api/v1/admin/vdcs/[id]', () => {

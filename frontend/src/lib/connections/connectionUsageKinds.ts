@@ -8,6 +8,7 @@ export const BLOCKING_KINDS = [
   'tenantOwner',
   'vdcs',
   'pbsVdcs',
+  'vdiPools',
   'replicationJobs',
   'recoveryPlans',
   'microseg',

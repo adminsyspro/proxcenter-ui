@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   addUserToTenant: vi.fn<(...a: any[]) => Promise<void>>(),
   removeUserFromTenant: vi.fn<(...a: any[]) => Promise<void>>(),
   deleteTenant: vi.fn<(...a: any[]) => Promise<boolean>>(),
+  vdiPools: vi.fn(async () => [] as { name: string }[]),
   vdcCount: vi.fn<(...a: any[]) => Promise<number>>(),
   userFindUnique: vi.fn<(...a: any[]) => Promise<any>>(),
   userUpdate: vi.fn<(...a: any[]) => Promise<any>>(),
@@ -85,6 +86,7 @@ vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, handler: a
 vi.mock('@/lib/db/prisma', () => ({
   prisma: {
     vdc: { count: (...a: any[]) => h.vdcCount(...a) },
+    vdiPool: { findMany: () => h.vdiPools() },
     user: {
       findUnique: (...a: any[]) => h.userFindUnique(...a),
       update: (...a: any[]) => h.userUpdate(...a),
@@ -173,6 +175,14 @@ describe('tenants through a tenants:write token', () => {
     const res = await TENANT_DELETE(call('tenants:write', 'tenant-delete', 'DELETE', '/api/v1/tenants/t1'), params('t1'))
     expect(res.status).toBe(409)
     expect((await res.json()).code).toBe('TENANT_HAS_VDCS')
+    expect(h.deleteTenant).not.toHaveBeenCalled()
+  })
+
+  it('refuses to delete a tenant that still has VDI pools, on clusters of its own', async () => {
+    h.vdiPools.mockResolvedValueOnce([{ name: 'Accounting' }, { name: 'Sales' }])
+    const res = await TENANT_DELETE(call('tenants:write', 'tenant-delete', 'DELETE', '/api/v1/tenants/t1'), params('t1'))
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ code: 'TENANT_HAS_VDI_POOLS', pools: ['Accounting', 'Sales'], error: expect.stringContaining('Accounting, Sales') })
     expect(h.deleteTenant).not.toHaveBeenCalled()
   })
 

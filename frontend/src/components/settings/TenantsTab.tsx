@@ -361,6 +361,11 @@ export default function TenantsTab() {
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
 
+        if (err.code === 'TENANT_HAS_VDI_POOLS') {
+          setDeleteDialogOpen(false)
+          throw new Error(t('tenants.deleteHasVdiPools', { names: err.pools.join(', ') }))
+        }
+
         throw new Error(err.error || t('tenants.failedDelete'))
       }
 

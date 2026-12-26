@@ -17,6 +17,7 @@ const requiredKeys = [
   'settings.connectionUsage.titles.tenantOwner',
   'settings.connectionUsage.titles.vdcs',
   'settings.connectionUsage.titles.pbsVdcs',
+  'settings.connectionUsage.titles.vdiPools',
   'settings.connectionUsage.titles.replicationJobs',
   'settings.connectionUsage.titles.recoveryPlans',
   'settings.connectionUsage.titles.microseg',
@@ -30,6 +31,8 @@ const requiredKeys = [
   'siteRecovery.orphan.connectionName',
   'siteRecovery.orphan.jobHint',
   'siteRecovery.orphan.planHint',
+  'vdc.deleteHasVdiPools',
+  'tenants.deleteHasVdiPools',
 ]
 
 function get(messages: any, path: string): unknown {

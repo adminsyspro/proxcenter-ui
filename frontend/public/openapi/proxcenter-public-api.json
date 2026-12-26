@@ -38839,7 +38839,7 @@
       "delete": {
         "operationId": "tenant-delete",
         "summary": "Delete a tenant",
-        "description": "Deletes the tenant {id} with its memberships and role assignments. 409 (TENANT_HAS_VDCS) while it still has vDCs; the provider tenant cannot be deleted. Needs admin.tenants (scope tenants:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `tenants:write`",
+        "description": "Deletes the tenant {id} with its memberships and role assignments. 409 while it still has vDCs (TENANT_HAS_VDCS) or VDI pools (TENANT_HAS_VDI_POOLS, their names in `pools`); the provider tenant cannot be deleted. Needs admin.tenants (scope tenants:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `tenants:write`",
         "tags": [
           "Tenants"
         ],
@@ -41556,7 +41556,7 @@
       "delete": {
         "operationId": "admin-vdc-delete",
         "summary": "Delete a vDC",
-        "description": "Deletes the vDC {id}: its VNets, its zone and its Proxmox pool, after unbinding its PBS storages (the PBS namespace and its backups are kept). 409 while the pool still holds guests. Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
+        "description": "Deletes the vDC {id}: its VNets, its zone and its Proxmox pool, after unbinding its PBS storages (the PBS namespace and its backups are kept). 409 while the pool still holds guests, or while VDI pools depend on the vDC (VDC_HAS_VDI_POOLS, their names in `pools`). Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
         "tags": [
           "vDCs"
         ],

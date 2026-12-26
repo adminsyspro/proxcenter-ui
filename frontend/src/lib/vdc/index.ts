@@ -9,6 +9,7 @@ import { getConnectionById } from '@/lib/connections/getConnection'
 import { prisma } from '@/lib/db/prisma'
 import { decryptSecret } from '@/lib/crypto/secret'
 import { DEFAULT_TENANT_ID } from '@/lib/tenant'
+import { vdiPoolNames, VdiPoolsRemainError } from '@/lib/vdi/poolsRemain'
 
 import { generateZoneName, isZoneNameTaken, createZone, deleteZone, deleteVnetPve, applySdn, updateZone, listClusterNodeIps } from './sdn'
 import { clearVdcScopeCache } from './scope'
@@ -925,6 +926,8 @@ export async function deleteVdc(id: string): Promise<void> {
     throw new Error(`vDC not found: ${id}`)
   }
   const vdc = rowToVdc(row as VdcRow)
+  const vdiPools = await vdiPoolNames({ vdcId: id })
+  if (vdiPools.length > 0) throw new VdiPoolsRemainError(`vDC "${vdc.name}"`, vdiPools)
   // Read before the delete cascades the memberships away (#901): the other
   // members' zones must forget this vDC's peers afterwards.
   const stretchedNetworkIds = (await prisma.tenantNetworkMember.findMany({

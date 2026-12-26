@@ -5,6 +5,7 @@ const { db, orch, orchestratorFetchMock } = vi.hoisted(() => ({
     tenant: { findMany: vi.fn() },
     connection: { findMany: vi.fn() },
     vdc: { findMany: vi.fn() },
+    vdiPool: { findMany: vi.fn() },
     vdcPbsNamespace: { findMany: vi.fn() },
     migrationJob: { findMany: vi.fn() },
     vdcMove: { findMany: vi.fn() },
@@ -62,6 +63,18 @@ describe('connectionUsage', () => {
 
     expect(usage.blocking.vdcs).toEqual(['MSP-DR (MSP)'])
     expect(isBlocked(usage)).toBe(true)
+  })
+
+  // The database would delete them with the connection, their computers left enabled in the customer's directory.
+  it('names the VDI pools on the connection, one being deleted included', async () => {
+    db.vdiPool.findMany.mockResolvedValue([{ name: 'Accounting', tenantId: 'msp' }, { name: 'Lab', tenantId: 'default' }])
+    db.tenant.findMany.mockResolvedValue([{ id: 'msp', name: 'MSP' }])
+
+    const usage = await connectionUsage('dr', PVE, { callerTenantId: 'default' })
+
+    expect(usage.blocking.vdiPools).toEqual(['Accounting (MSP)', 'Lab'])
+    expect(isBlocked(usage)).toBe(true)
+    expect(db.vdiPool.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { connectionId: 'dr' } }))
   })
 
   it('names the tenant that owns the connection when the provider deletes it', async () => {

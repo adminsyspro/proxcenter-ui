@@ -9,6 +9,7 @@ import { requireProviderTenant } from "@/lib/tenant"
 import { normalizeIdList } from "@/lib/templates/catalogGrants"
 import { listBindingsForVdc } from "@/lib/db/vdcPbsBindings"
 import { unbindFromVdc } from "@/lib/vdc/pbsOrchestrator"
+import { vdiPoolNames, VdiPoolsRemainError } from "@/lib/vdi/poolsRemain"
 import { withAudit } from "@/lib/audit/withAudit"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 
@@ -141,6 +142,10 @@ async function handleDelete(_req: Request, ctx: RouteContext) {
       return NextResponse.json({ error: "vDC not found" }, { status: 404 })
     }
 
+    // Refused before anything is unbound. `deleteVdc` checks it too.
+    const vdiPools = await vdiPoolNames({ vdcId: id })
+    if (vdiPools.length > 0) throw new VdiPoolsRemainError(`vDC "${existing.name}"`, vdiPools)
+
     // Cascade: unbind each PBS binding first (cleanup PVE pbs: storage + sub-token;
     // PBS namespace + its backups are preserved on purpose, see spec §5).
     for (const b of await listBindingsForVdc(id)) {
@@ -167,6 +172,10 @@ async function handleDelete(_req: Request, ctx: RouteContext) {
     return NextResponse.json({ data: { success: true } })
   } catch (e: any) {
     const msg = e?.message || String(e)
+
+    if (e instanceof VdiPoolsRemainError) {
+      return NextResponse.json({ error: msg, code: "VDC_HAS_VDI_POOLS", pools: e.pools }, { status: 409 })
+    }
 
     if (msg.includes("not found")) {
       return NextResponse.json({ error: "vDC not found" }, { status: 404 })

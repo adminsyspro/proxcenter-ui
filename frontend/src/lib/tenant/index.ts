@@ -10,6 +10,7 @@ import type { Prisma } from "@prisma/client"
 
 import { getPrincipal, rejectionToResponse } from "@/lib/auth/principal"
 import { prisma } from "@/lib/db/prisma"
+import { vdiPoolNames, VdiPoolsRemainError } from "@/lib/vdi/poolsRemain"
 
 import { backgroundTenantId } from "./background"
 import { DEFAULT_TENANT_ID } from "./constants"
@@ -581,6 +582,10 @@ async function revokeTenantSessions(tenantId: string): Promise<void> {
  */
 export async function deleteTenant(id: string): Promise<boolean> {
   if (id === DEFAULT_TENANT_ID) return false
+
+  // Nothing ties a VDI pool to its tenant in the database either: it would stay, out of everybody's reach.
+  const vdiPools = await vdiPoolNames({ tenantId: id })
+  if (vdiPools.length > 0) throw new VdiPoolsRemainError("this tenant", vdiPools)
 
   // Before the delete: its memberships cascade away with it.
   await revokeTenantSessions(id)

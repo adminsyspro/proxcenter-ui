@@ -18,6 +18,7 @@ const KIND_ICONS: Record<UsageKind, string> = {
   tenantOwner: 'ri-building-line',
   vdcs: 'ri-cloud-line',
   pbsVdcs: 'ri-file-copy-line',
+  vdiPools: 'ri-computer-line',
   replicationJobs: 'ri-refresh-line',
   recoveryPlans: 'ri-file-shield-2-line',
   microseg: 'ri-shield-flash-line',

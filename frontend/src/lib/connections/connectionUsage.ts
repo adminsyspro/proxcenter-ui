@@ -62,6 +62,14 @@ async function vdcsBackingUpTo(pbsConnectionId: string): Promise<string[]> {
   return [...new Set(bindings.map(b => withTenant(b.vdc.name, b.vdc.tenantId, tenants)))]
 }
 
+/** Those being deleted included: their desktops, then their computers in a domain, go through this connection. */
+async function vdiPoolsOn(connectionId: string): Promise<string[]> {
+  const pools = await prisma.vdiPool.findMany({ where: { connectionId }, select: { name: true, tenantId: true }, orderBy: { name: 'asc' } })
+  const tenants = await tenantNames(pools.map(p => p.tenantId))
+
+  return pools.map(p => withTenant(p.name, p.tenantId, tenants))
+}
+
 async function tenantOwner(conn: { tenantId: string }, callerTenantId: string): Promise<string[]> {
   if (!conn.tenantId || conn.tenantId === DEFAULT_TENANT_ID || conn.tenantId === callerTenantId) return []
   const tenants = await tenantNames([conn.tenantId])
@@ -208,10 +216,11 @@ export async function connectionUsage(
   { callerTenantId }: { callerTenantId: string }
 ): Promise<ConnectionUsage> {
   const isPve = conn.type === 'pve'
-  const [owner, vdcs, pbsVdcs, sr, microseg, rules, migrations, vdcMoves, profiles, windows, drills, forwarders, apiTokens] = await Promise.all([
+  const [owner, vdcs, pbsVdcs, vdiPools, sr, microseg, rules, migrations, vdcMoves, profiles, windows, drills, forwarders, apiTokens] = await Promise.all([
     tenantOwner(conn, callerTenantId),
     isPve ? vdcsOn(connectionId) : none(),
     conn.type === 'pbs' ? vdcsBackingUpTo(connectionId) : none(),
+    vdiPoolsOn(connectionId),
     isPve ? siteRecovery(connectionId) : Promise.resolve({ jobs: [], plans: [] }),
     isPve ? microsegPolicy(connectionId) : none(),
     isPve ? drsRules(connectionId) : none(),
@@ -228,6 +237,7 @@ export async function connectionUsage(
     tenantOwner: owner,
     vdcs,
     pbsVdcs,
+    vdiPools,
     replicationJobs: sr.jobs,
     recoveryPlans: sr.plans,
     microseg,

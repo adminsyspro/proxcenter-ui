@@ -159,7 +159,7 @@ export const LINUX_STATE_SCRIPT = script(String.raw`def body():
  *
  * A user who signs out from inside leaves their sound server running, without the
  * output it had: the next session would have no sound. It is started again before
- * GNOME, on a system that has one.
+ * GNOME, on a system that has one. If it hangs, the desktop opens without it.
  */
 const SESSION_UNIT = `[Unit]
 Description=ProxCenter VDI desktop session
@@ -173,7 +173,7 @@ WorkingDirectory=~
 Environment=XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_DESKTOP=gnome XDG_SESSION_CLASS=user
 EnvironmentFile=-/etc/default/locale
 EnvironmentFile=-/etc/locale.conf
-ExecStartPre=-/usr/bin/systemctl --user try-restart pipewire-pulse.service
+ExecStartPre=-/usr/bin/timeout 10 /usr/bin/systemctl --user try-restart pipewire-pulse.service
 ExecStart=/usr/bin/gnome-session --session=gnome
 Restart=on-failure
 StandardInput=null

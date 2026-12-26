@@ -211,8 +211,8 @@ describe('the preparation', () => {
     configure().answer()
     const unit = read(UNIT)
     for (const line of ['ConditionPathExists=/etc/proxcenter-vdi/session.env', 'StandardInput=null', 'Restart=on-failure', 'ExecStart=/usr/bin/gnome-session --session=gnome', 'WantedBy=multi-user.target']) expect(unit.split('\n')).toContain(line)
-    // The sound server that outlived the session before has lost its output. A system without it must open all the same.
-    expect(unit).toContain('\nExecStartPre=-/usr/bin/systemctl --user try-restart pipewire-pulse.service\nExecStart=')
+    // The sound server that outlived the session before has lost its output. A system without it, or where it hangs, must open all the same.
+    expect(unit).toContain('\nExecStartPre=-/usr/bin/timeout 10 /usr/bin/systemctl --user try-restart pipewire-pulse.service\nExecStart=')
     expect(read('/etc/systemd/user/org.gnome.Shell@wayland.service.d/proxcenter-vdi.conf')).toBe('[Service]\nExecStart=\nExecStart=/usr/bin/gnome-shell --headless\n')
     expect(calls()).toEqual(expect.arrayContaining(['systemctl set-default multi-user.target', 'systemctl daemon-reload', 'systemctl enable proxcenter-vdi-session.service']))
   })

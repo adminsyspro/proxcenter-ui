@@ -37,6 +37,7 @@ vi.mock('@/lib/orchestrator/client', () => ({
 vi.mock('@/lib/db/vdcPbsBindings', () => ({ listBindingsForVdc: async () => [{ id: 'b1' }] }))
 vi.mock('@/lib/vdc/pbsOrchestrator', () => ({ unbindFromVdc: m.unbind }))
 
+const { endSessionRow } = await import('@/lib/vdi/sessionState')
 const connections = await import('../../connections/[id]/route')
 const vdcs = await import('../../admin/vdcs/[id]/route')
 const tenants = await import('../../tenants/[id]/route')
@@ -265,6 +266,22 @@ it('lets no computer be made for a desktop it has named without one', async () =
   expect((await remove('connection', 'p1,p2')).status).toBe(200)
   expect(await recorded).toBe(0)
   expect((await left()).find(r => r.resourceId === 'd4')?.errorMessage).toBe('vm_left')
+})
+
+// The end of a session holds its row, then asks for its desktop. PostgreSQL looks for a deadlock one second after
+// a wait begins and cancels the one who looks: past that second it is the deletion, no longer the end of the session.
+it('is not cancelled by a session that ends while the desktops are being named', async () => {
+  await twoPools('connection')
+  let ended: Promise<boolean> | undefined
+  m.whileNaming = async () => {
+    ended = endSessionRow('s1', 'closed', NOW)
+    ended.catch(() => {})
+    await new Promise(r => setTimeout(r, 2000))
+  }
+  expect((await remove('connection', 'p1,p2')).status).toBe(200)
+  expect(await ended).toBe(false)
+  expect(await rows()).toEqual([0, 0, 0])
+  expect((await left()).find(r => r.resourceId === 'd1')?.details).toMatchObject({ endedSessions: ['s1'] })
 })
 
 it('takes nothing of another place with it', async () => {

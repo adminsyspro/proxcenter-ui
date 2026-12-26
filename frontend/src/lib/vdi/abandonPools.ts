@@ -36,6 +36,10 @@ export async function abandonVdiPools(tx: Prisma.TransactionClient, what: string
   // No desktop comes from here on, the reconciler may be at work. As in poolDomain.ts: FOR UPDATE, and raw.
   await tx.$queryRaw`SELECT 1 AS locked FROM ${Prisma.raw(`"${databaseSchema}"."vdi_pools"`)} WHERE id = ANY(${givenUp}) FOR UPDATE`
   await refuseVdiPools(what, where, givenUp, tx)
+  // The sessions before their desktops, as the end of a session takes them (sessionState.ts): the other way round is a deadlock.
+  await tx.$queryRaw`
+    SELECT 1 AS locked FROM ${Prisma.raw(`"${databaseSchema}"."vdi_sessions"`)}
+    WHERE ended_at IS NULL AND desktop_id IN (SELECT id FROM ${Prisma.raw(`"${databaseSchema}"."vdi_desktops"`)} WHERE pool_id = ANY(${givenUp})) FOR UPDATE`
   // Nor does one start to join its domain once it is named without a computer.
   await tx.$queryRaw`SELECT 1 AS locked FROM ${Prisma.raw(`"${databaseSchema}"."vdi_desktops"`)} WHERE pool_id = ANY(${givenUp}) FOR UPDATE`
 

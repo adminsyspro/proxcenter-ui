@@ -412,10 +412,20 @@ describe('allowDomainUser', () => {
   })
 
   // Seen in the lab: without its domain, Windows looks for the user among its own accounts and says that a good password is wrong.
-  it('asks Windows for its secure channel, by the words of nltest since it exits with 0 whatever they say, within a third of the time of a connection', () => {
-    expect(at("Nltest 10 ('/sc_verify:' + $in['domain'])")).toBeLessThan(at("if ($said -notmatch '= 0 0x0') { throw 'unreadable' }"))
+  it('asks Windows for its secure channel, by the words of nltest since it exits with 0 whatever they say', () => {
+    expect(at("$verify = '/sc_verify:' + $in['domain']")).toBeLessThan(at('try { Nltest 10 $verify }'))
+    expect(at('try { Nltest 10 $verify }')).toBeLessThan(at("if ($said -notmatch '= 0 0x0') { throw 'unreadable' }"))
     expect(script).toContain("if ($said -match '= ([1-9]\\d{0,9}) 0x') { throw ('win32_' + $Matches[1]) }")
     expect(script).toContain('$nltest.WaitForExit($seconds * 1000)')
+  })
+
+  // Seen in the lab: one of two controllers gone, Windows takes up to 24 s to find the other, then answers in 0.05 s.
+  it('asks once more when Windows did not answer in time, and only then: it may be on its way to another controller', () => {
+    expect(script).toMatch(/try \{ Nltest 10 \$verify \}\s+catch \[TimeoutException\] \{ Nltest 15 \$verify \}/)
+    const waits = [...script.matchAll(/\bNltest (\d+) \$verify/g)].map(w => Number(w[1]))
+    expect(waits.reduce((a, b) => a + b)).toBeGreaterThan(24)
+    // What is left of a connection for all the rest: the directory, the address, the start of PowerShell, the group.
+    expect(ROUTE_DEADLINE_MS / 1000 - waits.reduce((a, b) => a + b)).toBeGreaterThanOrEqual(10)
   })
 
   it('takes a Windows that started less than 3 minutes ago for one that is still starting, by its own clock: the VM may have been on for days', () => {

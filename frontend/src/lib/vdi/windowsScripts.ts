@@ -591,6 +591,11 @@ Answer @{ ok = $true }`, { input: true, locked: true })
  * Windows that has just started makes that channel a moment later: it is `starting`,
  * by its own clock, since a restart from inside does not show in that of the VM.
  *
+ * A Windows whose controller has just gone looks for another one before it answers, up
+ * to 24 s in the lab, then answers at once: it is asked twice, 25 s in all. A connection
+ * has 35 s: about 6 have gone by then (directory, address, start of PowerShell, two
+ * questions to Windows), and the group takes 1 or 2 more.
+ *
  * The members are read as SIDs: one that no longer has a name, or whose domain does
  * not answer, stops Get-LocalGroupMember. Groups are only changed for new sign-ins:
  * a session that is open goes on.
@@ -602,8 +607,10 @@ if (-not $system.PartOfDomain -or $system.Domain -ne $in['domain']) { throw 'oth
 $step = 'account'
 if (@(Get-LocalUser | ForEach-Object { $_.Name }) -contains $in['accountName']) { throw 'local_twin' }
 $step = 'channel'
+$verify = '/sc_verify:' + $in['domain']
 try {
-  Nltest 10 ('/sc_verify:' + $in['domain'])
+  try { Nltest 10 $verify }
+  catch [TimeoutException] { Nltest 15 $verify }
   if ($said -notmatch '= 0 0x0') { throw 'unreadable' }
 } catch {
   if (([Environment]::TickCount -band [int]::MaxValue) -lt 180000) { throw 'starting' }

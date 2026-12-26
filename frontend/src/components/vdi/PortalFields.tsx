@@ -59,6 +59,9 @@ export const signalSx = (kind: 'error' | 'warning') => (theme: Theme) => ({
   ...theme.applyStyles('dark', { color: `${kind}.light` }),
 })
 
+/** A button at work is `aria-disabled`, its clicks ignored: `disabled` would make the browser take the focus away from it. */
+export const busySx = { '&[aria-disabled="true"]': { opacity: 0.6, cursor: 'default' } } as const
+
 interface SourcesFieldProps {
   value: string
   onChange: (value: string) => void

@@ -50,7 +50,7 @@ const { _impl: infra } = await import('@/lib/guestFileRestore/guestAddresses')
 infra.infrastructureHosts = async () => ['10.42.0.101']
 infra.localAddresses = () => ['127.0.0.1']
 const { _impl: clock } = await import('@/lib/vdi/desktopAddress')
-const { inAgentTurn } = await import('@/lib/vdi/desktopVm')
+const { _agentTurns, inAgentTurn } = await import('@/lib/vdi/desktopVm')
 const networks = await import('@/lib/vdi/networks')
 const { decryptSecret } = await import('@/lib/crypto/secret')
 const { _resetInfrastructure } = await import('@/lib/vdi/infrastructure')
@@ -283,6 +283,38 @@ describe('connect, protocol rdp', () => {
           expect(await answer(await go())).toEqual(refusal(409, 'desktop_starting'))
         }
         expect(lines()).toEqual([expect.stringMatching(/no address/)])
+      })
+    })
+
+    describe('leaves a trace of a Windows that has no time to answer for the account', () => {
+      const lines = () => log.mock.calls.flat().filter((l: string) => l.includes('desktop d1 (VMID 28601)'))
+      /** The account step is under way when `end` ends the request. */
+      const cut = async (o: Opts, end: () => void) => {
+        m.ensureAccount.mockImplementation(async () => { end(); throw new Error('Cancelled') })
+        expect(await answer(await go({}, o))).toEqual(refusal(409, 'desktop_starting'))
+        await vi.waitFor(() => expect(_agentTurns()).toBe(0))
+      }
+      const deadline = async () => {
+        const time = new AbortController()
+        const real = AbortSignal.timeout.bind(AbortSignal)
+        const spy = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => (ms > 30_000 && ms <= 35_000 ? time.signal : real(ms)))
+        await cut({}, () => time.abort(new DOMException('late', 'TimeoutError')))
+        spy.mockRestore()
+      }
+
+      it('one line for a desktop up for long, whoever asks again, without the name of the user', async () => {
+        for (let i = 0; i < 3; i++) await deadline()
+        expect(lines()).toEqual([expect.stringMatching(/^\[vdi\] Windows account of desktop d1 \(VMID 28601\): .*no answer/)])
+        expect(lines().join()).not.toMatch(/alice/i)
+      })
+
+      it('none for one that has just started, nor for a portal that has left', async () => {
+        vm.uptime = 119
+        await deadline()
+        vm.uptime = 86_400
+        const left = new AbortController()
+        await cut({ signal: left.signal }, () => left.abort())
+        expect(lines()).toEqual([])
       })
     })
 
@@ -739,6 +771,7 @@ describe('a pool with a domain', () => {
       vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => (ms > 30_000 && ms <= 35_000 && !time.signal.aborted ? time.signal : real(ms)))
       m.allowDomainUser.mockImplementation(async () => { time.abort(new DOMException('late', 'TimeoutError')); throw new Error('Cancelled') })
       expect(await answer(await own())).toEqual(refusal(409, 'desktop_starting'))
+      await vi.waitFor(() => expect(log.mock.calls.flat().join()).toMatch(/Windows account of desktop d1 .*no answer/))
     })
 
     it('another session, for a console reconnecting on its own', async () => {

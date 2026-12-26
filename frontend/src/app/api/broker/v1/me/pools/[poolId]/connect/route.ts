@@ -156,6 +156,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
 
   const off = vm.status !== 'running'
   const justStarted = off || (uptime !== null && uptime < BOOT_S)
+  const upForLong = !off && (uptime === null || uptime >= SILENT_S)
   if (off) {
     // start: false is a console reconnecting: a desktop shut down from inside stays off.
     if (!start) return brokerError('desktop_off', 409)
@@ -273,11 +274,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     if (own) {
       const account = { windowsAccount: own.accountName, windowsAccountSid: own.sid, domain: own.domain.name }
       const letIn = await letDomainUserIn(desktop, vdiUser, own, target, signal, change => auditGroup(change, account))
-      if (letIn.ok === false) return letIn.code === 'slow' ? STARTING : refuse(letIn.code, REFUSED_STATUS[letIn.code])
+      if (letIn.ok === false) return letIn.code === 'slow' ? noAccount() : refuse(letIn.code, REFUSED_STATUS[letIn.code])
       return { ok: true, audited: account }
     }
     const account = await ensureDesktopAccount(desktop, vdiUser, target, signal)
-    if (account.ok === false) return account.slow ? STARTING : refuse('windows_account_failed', 502)
+    if (account.ok === false) return account.slow ? noAccount() : refuse('windows_account_failed', 502)
     return { ok: true, audited: account.warning === PASSWORD_RESET ? { warning: PASSWORD_RESET } : undefined }
   }
 
@@ -289,11 +290,17 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     }, call, vdiUser).catch(e => logVdiFailure(`audit vdi.desktop.account of desktop ${desktop.id} not written`, e))
   }
 
+  /** Windows had no time to answer for the account: the portal asks again, so a line here is all that says it of a desktop up for long. */
+  function noAccount(): Refusal {
+    if (upForLong && signal.reason?.name === 'TimeoutError') traceVdiFailure(`Windows account of desktop ${desktop.id} (VMID ${desktop.vmid})`, 'no answer from Windows before the end of the request')
+    return STARTING
+  }
+
   /** The portal gives up before the refusal is final: without a line here, a wrong network or a hung Windows would leave no trace. */
   function traceNoAddress(addresses: string[]) {
     const what = `RDP address of desktop ${desktop.id} (VMID ${desktop.vmid})`
     if (addresses.length > 0) traceVdiFailure(what, `not in the networks of the pool, or of the infrastructure, waiting for another one: ${addresses.slice(0, MAX_AUDITED_ADDRESSES).join(', ')}`)
-    else if (!off && (uptime === null || uptime >= SILENT_S)) traceVdiFailure(what, 'the guest agent does not answer, or gives no address')
+    else if (upForLong) traceVdiFailure(what, 'the guest agent does not answer, or gives no address')
   }
 
   async function addressRefused(addresses: string[]): Promise<Refusal> {

@@ -37,9 +37,9 @@ describe('desktopView', () => {
   })
 
   it('says the domain account of the user, in a pool with a domain only', () => {
-    const d = { ...row, windowsAccount: 'CORP\\alice' }
+    const d = { ...row, windowsAccount: 'alice' }
     expect(desktopView(d, null).domainAccount).toBeNull()
-    expect(desktopView(d, null, undefined, true).domainAccount).toBe('CORP\\alice')
+    expect(desktopView(d, null, undefined, true).domainAccount).toBe('alice')
   })
 
   it('carries the kind of the realm of the user', () => {

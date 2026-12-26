@@ -17297,7 +17297,8 @@
       "heldFix": "解决原因后，删除出错的桌面。",
       "heldNames": "{name}：{error}。无法再创建任何桌面。",
       "heldPool": "此池的模板不会改变：它的新桌面同样会失败。当没有人再使用它的桌面时，请删除此池。",
-      "domain": "域：{name}"
+      "domain": "域：{name}",
+      "domainUnknown": "您无法使用的域"
     },
     "dialog": {
       "createTitle": "新建 VDI 池",
@@ -17865,10 +17866,11 @@
       "testPassed": "测试通过",
       "testFailed": "测试失败",
       "testedWith": "已用 {controller} 测试。",
-      "testedWithOne": "已用 {controller} 测试。未尝试其他控制器。",
+      "signInFailed": "登录 {names} 失败。",
+      "notTried": "未尝试列表中排在其后的控制器。",
       "itsNames": "该域的实际名称为 {dnsName}，NetBIOS 名称为 {netbiosName}。",
       "leftover": "试验计算机 {name} 可能仍在 OU 中：请在那里将其删除。",
-      "refusalKept": "账户被拒绝的桌面最多等待一小时后才会再次使用该账户。保存，或成功测试已保存的域，即可结束等待。",
+      "refusalKept": "被拒绝后，ProxCenter 最多等待一小时才会再次使用服务账户。在此期间，桌面无法加入该域，已加入的桌面也无人能打开。保存，或成功测试已保存的域，即可结束等待。",
       "steps": {
         "connect": "有控制器响应",
         "certificate": "其证书受信任",

@@ -28,6 +28,7 @@ import { getDateLocale } from '@/lib/i18n/date'
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import AuditActorCell, { auditActorText, auditActorValueGetter } from '@/components/security/AuditActorCell'
 import { vdiAuditText } from '@/components/vdi/auditText'
+import VdiAuditCell, { hasVdiDetails } from '@/components/vdi/VdiAuditCell'
 
 import { toCsv } from './csv'
 
@@ -531,7 +532,9 @@ return () => clearTimeout(timer)
         field: 'details',
         headerName: t('common.details'),
         width: 180,
-        renderCell: params => (
+        renderCell: params => hasVdiDetails(params.row) ? (
+          <VdiAuditCell row={params.row} tabIndex={params.tabIndex} />
+        ) : (
           <DetailsCell details={params.row.details} errorMessage={params.row.error_message && vdiAuditText(t, params.row)} />
         ),
       },

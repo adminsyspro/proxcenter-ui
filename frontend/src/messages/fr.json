@@ -17311,7 +17311,8 @@
       "heldFix": "Une fois la cause corrigée, supprimez les postes en erreur.",
       "heldNames": "{name} : {error}. Plus aucun poste ne peut être créé.",
       "heldPool": "Ce pool garde son modèle : ses nouveaux postes échoueraient aussi. Supprimez-le quand plus personne n'utilise ses postes.",
-      "domain": "Domaine : {name}"
+      "domain": "Domaine : {name}",
+      "domainUnknown": "Domaine non disponible pour vous"
     },
     "dialog": {
       "createTitle": "Nouveau pool VDI",
@@ -17879,10 +17880,11 @@
       "testPassed": "Le test a réussi",
       "testFailed": "Le test a échoué",
       "testedWith": "Testé avec {controller}.",
-      "testedWithOne": "Testé avec {controller}. Les autres contrôleurs n'ont pas été essayés.",
+      "signInFailed": "La connexion à {names} a échoué.",
+      "notTried": "{count, plural, one {Le contrôleur qui le suit dans la liste n'a pas été essayé} other {Les contrôleurs qui le suivent dans la liste n'ont pas été essayés}}.",
       "itsNames": "Le domaine s'appelle {dnsName}, nom NetBIOS {netbiosName}.",
       "leftover": "L'ordinateur d'essai {name} est peut-être encore dans l'OU : supprimez-le là-bas.",
-      "refusalKept": "Les postes dont le compte a été refusé attendent jusqu'à une heure avant de le réutiliser. Enregistrer, ou réussir un test du domaine enregistré, met fin à l'attente.",
+      "refusalKept": "Après un refus, ProxCenter attend jusqu'à une heure avant de réutiliser le compte de service. D'ici là, aucun poste ne rejoint le domaine et personne n'ouvre ceux qui y sont déjà. Enregistrer, ou réussir un test du domaine enregistré, met fin à l'attente.",
       "steps": {
         "connect": "Un contrôleur répond",
         "certificate": "Son certificat est reconnu",

@@ -17297,7 +17297,8 @@
       "heldFix": "Una vez corregida la causa, elimine los escritorios con error.",
       "heldNames": "{name}: {error}. Ya no se puede crear ningún escritorio.",
       "heldPool": "Este pool conserva su plantilla: sus escritorios nuevos también fallarían. Elimínelo cuando nadie use ya sus escritorios.",
-      "domain": "Dominio: {name}"
+      "domain": "Dominio: {name}",
+      "domainUnknown": "Dominio no disponible para usted"
     },
     "dialog": {
       "createTitle": "Nuevo pool VDI",
@@ -17865,10 +17866,11 @@
       "testPassed": "La prueba ha ido bien",
       "testFailed": "La prueba ha fallado",
       "testedWith": "Probado con {controller}.",
-      "testedWithOne": "Probado con {controller}. Los demás controladores no se han probado.",
+      "signInFailed": "No se pudo iniciar sesión en {names}.",
+      "notTried": "{count, plural, one {El controlador que le sigue en la lista no se ha probado} other {Los controladores que le siguen en la lista no se han probado}}.",
       "itsNames": "El dominio se llama {dnsName}, nombre NetBIOS {netbiosName}.",
       "leftover": "Es posible que el equipo de prueba {name} siga en la OU: elimínelo allí.",
-      "refusalKept": "Los escritorios cuya cuenta fue rechazada esperan hasta una hora antes de volver a usarla. Guardar, o una prueba correcta del dominio guardado, termina la espera.",
+      "refusalKept": "Tras un rechazo, ProxCenter espera hasta una hora antes de volver a usar la cuenta de servicio. Mientras tanto, ningún escritorio se une al dominio y nadie abre los que ya están en él. Guardar, o una prueba correcta del dominio guardado, termina la espera.",
       "steps": {
         "connect": "Un controlador responde",
         "certificate": "Su certificado es de confianza",

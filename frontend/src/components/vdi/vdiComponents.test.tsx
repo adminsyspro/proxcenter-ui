@@ -2217,7 +2217,13 @@ describe('PoolDialog Windows account', () => {
   it('keeps the domain of a pool that is no longer offered', () => {
     open({ pool: { ...RDP_POOL, domainId: 'gone' } })
     expect(ofDomain().checked).toBe(true)
-    expect(screen.getByRole('combobox', { name: 'Domain' }).textContent).not.toBe('')
+    expect(screen.getByRole('combobox', { name: 'Domain' }).textContent).toBe('Domain not available to you')
+  })
+
+  it('does not say so before the domains offered are known', () => {
+    open({ pool: { ...RDP_POOL, domainId: 'gone' }, options: null })
+    expect(screen.queryByText(/not available to you/)).toBeNull()
+    expect(document.body.textContent).not.toContain('gone')
   })
 
   it.each([['domain_not_found', /no longer available/], ['pool_has_desktops', /has desktops.*create another pool/i]])('says %s in words', async (code, text) => {
@@ -2237,9 +2243,19 @@ describe('A pool in a domain', () => {
     expect(screen.getByText('Domain: Head office')).toBeTruthy()
   })
 
+  it('says that a domain is not one of the reader, once those are known', () => {
+    const show = (options: any) => renderWithProviders(<PoolsTable pools={[{ ...POOL, domainId: 'gone' }]} options={options} onEdit={vi.fn()} onDelete={vi.fn()} />)
+    show({ ...OPTIONS, domains: [] })
+    expect(screen.getByText('Domain not available to you')).toBeTruthy()
+    expect(document.body.textContent).not.toContain('gone')
+    cleanup()
+    show(null)
+    expect(screen.queryByText(/not available to you/)).toBeNull()
+  })
+
   it('shows the domain account of the user of a desktop', () => {
-    show({ domainAccount: 'CORP\\alice' })
-    expect(screen.getByText('Domain account: CORP\\alice')).toBeTruthy()
+    show({ domainAccount: 'alice' })
+    expect(screen.getByText('Domain account: alice')).toBeTruthy()
     cleanup()
     show({ domainAccount: null })
     expect(screen.queryByText(/Domain account/)).toBeNull()
@@ -2315,6 +2331,27 @@ describe('DomainsCard', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(onDelete).toHaveBeenCalledWith(DOMAIN)
   })
+
+  it('stays on the domain it deletes until the answer', async () => {
+    const onDelete = show()
+    let answer!: (r: unknown) => void
+    onDelete.mockReturnValue(new Promise(r => { answer = r }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    const button = dialog.getByRole('button', { name: 'Delete' }) as HTMLButtonElement
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(onDelete).toHaveBeenCalledTimes(1)
+    // The browser takes the focus away from a button that is disabled.
+    expect(button.disabled).toBe(false)
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }))
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    await act(async () => answer({ code: 'domain_in_use', pools: ['sales'] }))
+    expect(dialog.getByRole('alert').textContent).toContain('sales')
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
 })
 
 describe('DomainDialog', () => {
@@ -2365,8 +2402,87 @@ describe('DomainDialog', () => {
     type('Name', 'HQ')
     fireEvent.click(screen.getByRole('checkbox', { name: 'Beta' }))
     fireEvent.click(saveButton())
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ name: 'HQ', tenantIds: ['t1', 't2'] }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ name: 'HQ', lendTo: ['t2'] }))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  it('sends the loans changed here only', async () => {
+    const { onSave } = show()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Acme' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Beta' }))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ lendTo: ['t2'], withdrawFrom: ['t1'] }))
+  })
+
+  it('forgets a NetBIOS name the test filled in, not one that was typed, when the DNS name changes', async () => {
+    const { onTest } = show({ domain: null })
+    for (const [label, value] of [['DNS name', 'corp.test'], ['Domain controllers', 'dc1.corp.test'], ['OU of the computers', 'OU=VDI,DC=corp,DC=test'], ['Service account', 'svc'], ['Password', 'x']]) type(label, value)
+    test()
+    await waitFor(() => expect(field('NetBIOS name').value).toBe('CORP'))
+    // Another answer is still to be drawn: React then works the values out later.
+    let answer!: (r: unknown) => void
+    onTest.mockReturnValue(new Promise(r => { answer = r }))
+    test()
+    await act(async () => {
+      answer({ ok: true, report: PASSED })
+      await new Promise(r => { setTimeout(r) })
+      type('DNS name', 'other.test')
+    })
+    expect(field('NetBIOS name').value).toBe('')
+    type('NetBIOS name', 'MINE')
+    type('DNS name', 'third.test')
+    expect(field('NetBIOS name').value).toBe('MINE')
+  })
+
+  it('keeps the focus on the buttons at work, which answer one click', async () => {
+    const { onSave, onTest } = show()
+    const pending = () => { let answer!: (r: unknown) => void; return [new Promise(r => { answer = r }), (r: unknown) => act(async () => answer(r))] as const }
+    const busy = (name: string) => {
+      const button = screen.getByRole('button', { name }) as HTMLButtonElement
+      return [button.disabled, button.getAttribute('aria-disabled')]
+    }
+    const [tested, endTest] = pending()
+    onTest.mockReturnValue(tested as any)
+    test()
+    test()
+    expect(onTest).toHaveBeenCalledTimes(1)
+    expect(busy('Test')).toEqual([false, 'true'])
+    await endTest({ ok: true, report: PASSED })
+    expect(busy('Test')).toEqual([false, null])
+
+    const [saved, endSave] = pending()
+    onSave.mockReturnValue(saved as any)
+    fireEvent.click(saveButton())
+    fireEvent.click(saveButton())
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(busy('Save')).toEqual([false, 'true'])
+    await endSave({ code: 'generic' })
+    expect(busy('Save')).toEqual([false, null])
+  })
+
+  it('stays open until the answer to a save, so that a refusal is seen', async () => {
+    const { onSave, onClose } = show()
+    let answer!: (r: unknown) => void
+    onSave.mockReturnValue(new Promise(r => { answer = r }))
+    fireEvent.click(saveButton())
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+    await act(async () => answer({ code: 'not_found' }))
+    expect(screen.getByRole('alert').textContent).toMatch(/deleted meanwhile/)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['save', 'test'])('no longer says to leave the password empty once the server asks for it, on a %s', async by => {
+    const { onSave, onTest } = show()
+    onSave.mockResolvedValue({ code: 'password_required' })
+    onTest.mockResolvedValue({ ok: false, code: 'password_required' })
+    expect(screen.queryByText(/Type it again/)).toBeNull()
+    if (by === 'save') fireEvent.click(saveButton())
+    else test()
+    expect(await screen.findByText(/Type it again/)).toBeTruthy()
+    expect(screen.queryByText(/Leave empty/)).toBeNull()
   })
 
   it.each([
@@ -2436,7 +2552,8 @@ describe('DomainDialog', () => {
     const { onTest } = show()
     onTest.mockResolvedValue(failing('sign_in', 'ad_bind_refused'))
     test()
-    await waitFor(() => expect(result().textContent).toMatch(/wait up to an hour/))
+    await waitFor(() => expect(result().textContent).toMatch(/ProxCenter waits up to an hour before it uses the service account again/))
+    expect(result().textContent).toMatch(/no desktop joins the domain and nobody opens/)
     cleanup()
     const fresh = show({ domain: null })
     for (const [label, value] of [['DNS name', 'corp.test'], ['Domain controllers', 'dc1.corp.test'], ['OU of the computers', 'OU=VDI,DC=corp,DC=test'], ['Service account', 'svc'], ['Password', 'x']]) type(label, value)
@@ -2444,6 +2561,17 @@ describe('DomainDialog', () => {
     test()
     await waitFor(() => expect(result().textContent).toMatch(/refuses the service account/))
     expect(result().textContent).not.toMatch(/an hour/)
+  })
+
+  it.each([
+    ['dc1.corp.test', ['Tested with dc1.corp.test.', 'The controllers listed after it were not tried.']],
+    ['dc2.corp.test', ['Tested with dc2.corp.test.', 'Signing in to dc1.corp.test failed.', 'The controller listed after it was not tried.']],
+    ['dc3.corp.test', ['Tested with dc3.corp.test.', 'Signing in to dc1.corp.test, dc2.corp.test failed.']],
+  ])('says of the other controllers what became of them when %s answered', async (controller, sentences) => {
+    const { onTest } = show({ domain: { ...DOMAIN, controllers: ['dc1.corp.test', 'dc2.corp.test', 'dc3.corp.test'] } })
+    onTest.mockResolvedValue({ ok: true, report: { ...PASSED, controller } })
+    test()
+    expect((await screen.findByText(/^Tested with/)).textContent).toBe(sentences.join(' '))
   })
 
   it('names the domain as it calls itself, and the trial computer left behind', async () => {

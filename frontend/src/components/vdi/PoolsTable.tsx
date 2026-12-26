@@ -29,7 +29,12 @@ export default function PoolsTable({ pools, options, onEdit, onDelete }: Props) 
 
   const location = (p: VdiPoolRow) =>
     (p.vdcId ? options?.vdcs.find(v => v.id === p.vdcId)?.name : options?.connections.find(c => c.id === p.connectionId)?.name) ?? '-'
-  const domain = (p: VdiPoolRow) => (p.domainId ? options?.domains?.find(d => d.id === p.domainId)?.name : undefined)
+  const domain = (p: VdiPoolRow) => {
+    // Nothing to say yet of the domains offered.
+    if (!p.domainId || !options) return null
+    const known = options.domains?.find(d => d.id === p.domainId)
+    return known ? t('pools.domain', { name: known.name }) : t('pools.domainUnknown')
+  }
   const template = (p: VdiPoolRow) => options?.templates.find(x => x.vmid === p.templateVmid && x.connectionId === p.connectionId)?.name ?? `#${p.templateVmid}`
 
   return (
@@ -54,7 +59,7 @@ export default function PoolsTable({ pools, options, onEdit, onDelete }: Props) 
                       <i className='ri-macbook-line' style={{ fontSize: 16, opacity: 0.8 }} />
                       <Typography variant='body2' noWrap sx={{ fontWeight: 600 }}>{p.name}</Typography>
                     </Box>
-                    {domain(p) && <Typography variant='caption' noWrap sx={{ display: 'block', pl: '20px', color: 'text.secondary' }}>{t('pools.domain', { name: domain(p)! })}</Typography>}
+                    {domain(p) && <Typography variant='caption' noWrap sx={{ display: 'block', pl: '20px', color: 'text.secondary' }}>{domain(p)}</Typography>}
                   </TableCell>
                   <TableCell><Typography variant='body2' noWrap>{location(p)}</Typography></TableCell>
                   <TableCell><Typography variant='body2' noWrap>{template(p)}</Typography></TableCell>

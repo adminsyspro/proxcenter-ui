@@ -122,7 +122,8 @@ export const domainCreateSchema = z.object({
   tenantIds: domainFields.tenantIds.default([]),
 }).strict()
 
-export const domainPatchSchema = z.object(domainFields).partial().strict()
+/** `tenantIds` is the whole set of loans; `lendTo` and `withdrawFrom` leave those somebody else has changed meanwhile. */
+export const domainPatchSchema = z.object({ ...domainFields, lendTo: domainFields.tenantIds, withdrawFrom: domainFields.tenantIds }).partial().strict()
 
 /** What the dialog holds, finished or not: what a trial does not need (name, tenants) is not looked at. */
 export const domainTestSchema = z.object({

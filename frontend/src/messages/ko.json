@@ -17297,7 +17297,8 @@
       "heldFix": "원인을 해결한 뒤 오류 상태의 데스크톱을 삭제하세요.",
       "heldNames": "{name}: {error}. 더 이상 데스크톱을 만들 수 없습니다.",
       "heldPool": "이 풀의 템플릿은 그대로이므로 새 데스크톱도 실패합니다. 아무도 이 풀의 데스크톱을 사용하지 않게 되면 풀을 삭제하세요.",
-      "domain": "도메인: {name}"
+      "domain": "도메인: {name}",
+      "domainUnknown": "사용할 수 없는 도메인"
     },
     "dialog": {
       "createTitle": "새 VDI 풀",
@@ -17865,10 +17866,11 @@
       "testPassed": "테스트에 성공했습니다",
       "testFailed": "테스트에 실패했습니다",
       "testedWith": "{controller}(으)로 테스트했습니다.",
-      "testedWithOne": "{controller}(으)로 테스트했습니다. 다른 컨트롤러는 시도하지 않았습니다.",
+      "signInFailed": "{names}에 로그인하지 못했습니다.",
+      "notTried": "목록에서 그 뒤에 있는 컨트롤러는 시도하지 않았습니다.",
       "itsNames": "도메인의 실제 이름은 {dnsName}, NetBIOS 이름은 {netbiosName}입니다.",
       "leftover": "시험용 컴퓨터 {name}이(가) 아직 OU에 있을 수 있습니다. 직접 삭제하세요.",
-      "refusalKept": "계정이 거부된 데스크톱은 최대 1시간 동안 그 계정을 다시 쓰지 않습니다. 저장하거나 저장된 도메인의 테스트에 성공하면 바로 다시 씁니다.",
+      "refusalKept": "거부되면 ProxCenter는 최대 1시간 동안 서비스 계정을 다시 사용하지 않습니다. 그동안 데스크톱은 도메인에 가입할 수 없고, 이미 가입한 데스크톱은 아무도 열 수 없습니다. 저장하거나 저장된 도메인의 테스트에 성공하면 대기가 끝납니다.",
       "steps": {
         "connect": "컨트롤러가 응답합니다",
         "certificate": "인증서를 신뢰할 수 있습니다",

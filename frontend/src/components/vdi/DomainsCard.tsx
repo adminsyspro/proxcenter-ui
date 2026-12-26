@@ -9,7 +9,7 @@ import {
 
 import DomainDialog, { type DomainBody, type DomainRefusal, type DomainTestBody, type DomainTestResult } from './DomainDialog'
 import ListState from './ListState'
-import type { CheckChoice } from './PortalFields'
+import { busySx, type CheckChoice } from './PortalFields'
 import { domainFailureText, type VdiDomainRow, type VdiList } from './types'
 import { usePaged } from './usePaged'
 
@@ -37,7 +37,11 @@ export default function DomainsCard({ domains, tenants, tenantsMissing, onSave, 
   const [deleting, setDeleting] = useState(false)
   const { rows, pager } = usePaged(typeof domains === 'string' ? [] : domains, 'vdi-domains-pager')
 
+  /** Not while it is deleted: the answer is for this domain. */
+  const closeRemoval = () => { if (!deleting) setRemoving(r => ({ ...r, open: false })) }
+
   const remove = async () => {
+    if (deleting) return
     setDeleting(true)
     const refused = await onDelete(removing.domain!)
     setDeleting(false)
@@ -108,15 +112,15 @@ export default function DomainsCard({ domains, tenants, tenantsMissing, onSave, 
         onClose={() => setEditing(e => ({ ...e, open: false }))} onSave={body => onSave(editing.domain, body)} onTest={onTest}
       />
 
-      <Dialog open={removing.open} onClose={() => setRemoving(r => ({ ...r, open: false }))} maxWidth='xs' fullWidth>
+      <Dialog open={removing.open} onClose={closeRemoval} maxWidth='xs' fullWidth>
         <DialogTitle>{t('domains.deleteTitle', { name: removing.domain?.name ?? '' })}</DialogTitle>
         <DialogContent sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 2 }}>
           {refusal && <Alert severity='error' sx={{ overflowWrap: 'anywhere' }}>{refusalText(refusal)}</Alert>}
           <Typography variant='body2'>{t('domains.deleteConfirm')}</Typography>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setRemoving(r => ({ ...r, open: false }))}>{t('common.cancel')}</Button>
-          <Button color='error' variant='contained' disabled={deleting} onClick={remove}>{t('domains.delete')}</Button>
+          <Button onClick={closeRemoval} disabled={deleting}>{t('common.cancel')}</Button>
+          <Button color='error' variant='contained' aria-disabled={deleting || undefined} sx={busySx} onClick={remove}>{t('domains.delete')}</Button>
         </DialogActions>
       </Dialog>
     </Box>

@@ -16881,7 +16881,8 @@
       "heldFix": "Wenn die Ursache behoben ist, löschen Sie die fehlerhaften Desktops.",
       "heldNames": "{name}: {error}. Es kann kein Desktop mehr erstellt werden.",
       "heldPool": "Dieser Pool behält seine Vorlage: Auch seine neuen Desktops würden fehlschlagen. Löschen Sie ihn, wenn niemand mehr seine Desktops verwendet.",
-      "domain": "Domäne: {name}"
+      "domain": "Domäne: {name}",
+      "domainUnknown": "Domäne für Sie nicht verfügbar"
     },
     "dialog": {
       "createTitle": "Neuer VDI-Pool",
@@ -17449,10 +17450,11 @@
       "testPassed": "Der Test war erfolgreich",
       "testFailed": "Der Test ist fehlgeschlagen",
       "testedWith": "Getestet mit {controller}.",
-      "testedWithOne": "Getestet mit {controller}. Die anderen Controller wurden nicht versucht.",
+      "signInFailed": "Die Anmeldung an {names} ist fehlgeschlagen.",
+      "notTried": "{count, plural, one {Der danach aufgeführte Controller wurde} other {Die danach aufgeführten Controller wurden}} nicht versucht.",
       "itsNames": "Die Domäne heißt {dnsName}, NetBIOS-Name {netbiosName}.",
       "leftover": "Der Testcomputer {name} ist vielleicht noch in der OU: Löschen Sie ihn dort.",
-      "refusalKept": "Desktops, deren Konto abgelehnt wurde, warten bis zu einer Stunde, bevor sie es wieder verwenden. Speichern oder ein erfolgreicher Test der gespeicherten Domäne beendet das Warten.",
+      "refusalKept": "Nach einer Ablehnung wartet ProxCenter bis zu einer Stunde, bevor es das Dienstkonto wieder verwendet. Bis dahin tritt kein Desktop der Domäne bei, und niemand öffnet die Desktops, die schon in ihr sind. Speichern oder ein erfolgreicher Test der gespeicherten Domäne beendet das Warten.",
       "steps": {
         "connect": "Ein Controller antwortet",
         "certificate": "Seinem Zertifikat wird vertraut",

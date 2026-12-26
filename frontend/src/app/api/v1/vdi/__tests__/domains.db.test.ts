@@ -207,6 +207,21 @@ describe('changing a domain', () => {
     expect(await remove('nothing')).toEqual({ status: 404, json: { error: 'not_found' } })
   })
 
+  it('lends to some and withdraws from others, whatever loans were made meanwhile', async () => {
+    await prismaTest.tenant.create({ data: { id: 'other', name: 'Other', slug: 'other', operatingModel: 'iaas', createdAt: new Date(), updatedAt: new Date() } as any })
+    // Another admin, since the dialog was opened.
+    await patch(id, { lendTo: ['other'] })
+    const r = await patch(id, { lendTo: ['other'], withdrawFrom: ['msp', 'nobody'] })
+    expect(r.json.data.tenants.map((x: any) => x.id)).toEqual(['other'])
+    expect((await audits()).at(-1)?.details).toEqual({ changes: { tenantIds: ['other'] } })
+    expect(await patch(id, { lendTo: ['nobody'] })).toEqual({ status: 400, json: { error: 'tenant_not_found' } })
+    expect(await patch(id, { lendTo: ['default'] })).toEqual({ status: 400, json: { error: 'tenant_not_found' } })
+    await pool({ id: 'p2', name: 'support', tenantId: 'other', domainId: id })
+    expect(await patch(id, { withdrawFrom: ['other'] })).toEqual({ status: 409, json: { error: 'domain_in_use', pools: ['support'] } })
+    await resetVdi()
+    await prismaTest.tenant.delete({ where: { id: 'other' } })
+  })
+
   it('keeps what a pool stands on while it uses the domain', async () => {
     await pool({ id: 'p2', name: 'support', tenantId: 'msp', vdcId: 'vdc-msp', domainId: id })
     await pool({ id: 'p1', name: 'sales', domainId: id })

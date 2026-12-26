@@ -102,7 +102,7 @@ const reachChanged = (stored: Reach, now: Partial<Reach>) =>
 
 /** Changes a domain. `changes` is for the journal: what differs, without the password nor the certificate. */
 export async function updateDomain(id: string, patch: DomainPatch): Promise<{ domain: DomainRow; changes: Record<string, unknown> }> {
-  const { tenantIds, bindPassword, ...fields } = patch
+  const { tenantIds, lendTo = [], withdrawFrom = [], bindPassword, ...fields } = patch
   return prisma.$transaction(async tx => {
     // Written first: it locks the row, and two changes follow one another.
     if ((await tx.vdiDomain.updateMany({ where: { id }, data: { updatedAt: new Date() } })).count === 0) throw new DomainRefusal('not_found', 404)
@@ -114,11 +114,13 @@ export async function updateDomain(id: string, patch: DomainPatch): Promise<{ do
     if (differs('dnsName') || differs('computersOu')) await checkUnused(tx, { domainId: id })
 
     const lent = stored.tenants.map(l => l.tenant.id)
-    if (tenantIds) {
-      await checkTenants(tx, tenantIds)
-      await checkUnused(tx, { domainId: id, tenantId: { in: lent.filter(t => !tenantIds.includes(t)) } })
-      await tx.vdiDomainTenant.deleteMany({ where: { domainId: id, tenantId: { notIn: tenantIds } } })
-      await tx.vdiDomainTenant.createMany({ data: tenantIds.map(tenantId => ({ domainId: id, tenantId })), skipDuplicates: true })
+    const loans = [...new Set([...(tenantIds ?? lent).filter(t => !withdrawFrom.includes(t)), ...lendTo])]
+    const loansDiffer = [...loans].sort().join() !== [...lent].sort().join()
+    if (loansDiffer) {
+      await checkTenants(tx, loans)
+      await checkUnused(tx, { domainId: id, tenantId: { in: lent.filter(t => !loans.includes(t)) } })
+      await tx.vdiDomainTenant.deleteMany({ where: { domainId: id, tenantId: { notIn: loans } } })
+      await tx.vdiDomainTenant.createMany({ data: loans.map(tenantId => ({ domainId: id, tenantId })), skipDuplicates: true })
     }
     const domain = await tx.vdiDomain.update({
       where: { id },
@@ -129,7 +131,7 @@ export async function updateDomain(id: string, patch: DomainPatch): Promise<{ do
     const changes: Record<string, unknown> = Object.fromEntries(Object.entries(fields).filter(([key]) => differs(key as keyof typeof fields)))
     if ('caPem' in changes) changes.caPem = changes.caPem ? 'replaced' : 'removed'
     if (bindPassword) changes.bindPassword = 'replaced'
-    if (tenantIds && [...tenantIds].sort().join() !== [...lent].sort().join()) changes.tenantIds = tenantIds
+    if (loansDiffer) changes.tenantIds = loans
     return { domain, changes }
   })
 }

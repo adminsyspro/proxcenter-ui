@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material'
 
-import { CheckList, signalSx, type CheckChoice } from './PortalFields'
+import { busySx, CheckList, signalSx, type CheckChoice } from './PortalFields'
 import { domainFailureText, type VdiDomainReport, type VdiDomainRow } from './types'
 
 /** `pools`: names of those in the way. `fields`: those the API does not take. */
@@ -24,7 +24,8 @@ export interface DomainTestBody {
   netbiosName: string
 }
 
-export type DomainBody = Partial<Omit<DomainTestBody, 'id'> & { name: string; tenantIds: string[] }>
+/** `tenantIds` for a new domain; the loans of another one as what is added and what ends. */
+export type DomainBody = Partial<Omit<DomainTestBody, 'id'> & { name: string; tenantIds: string[]; lendTo: string[]; withdrawFrom: string[] }>
 
 interface Props {
   open: boolean
@@ -69,18 +70,14 @@ export default function DomainDialog({ open, domain, tenants, tenantsMissing, on
   const [report, setReport] = useState<VdiDomainReport | null>(null)
   const [testing, setTesting] = useState(false)
   const [saving, setSaving] = useState(false)
+  /** The server wants the password though nothing here says why. */
+  const [passwordAsked, setPasswordAsked] = useState(false)
   const inputs = useRef<Partial<Record<Field, HTMLInputElement | null>>>({})
   const alert = useRef<HTMLDivElement>(null)
   /** The NetBIOS name came from the test, not from the user. */
   const filledIn = useRef(false)
-  /** An answer for a dialog closed, or for a test of other values, is dropped. */
-  const saveTurn = useRef(0)
+  /** The answer to a test of other values, or for a dialog closed, is dropped. */
   const testTurn = useRef(0)
-
-  const dropAnswers = () => {
-    saveTurn.current++
-    testTurn.current++
-  }
 
   const dropTest = () => {
     testTurn.current++
@@ -98,9 +95,10 @@ export default function DomainDialog({ open, domain, tenants, tenantsMissing, on
     setReport(null)
     setTesting(false)
     setSaving(false)
+    setPasswordAsked(false)
     filledIn.current = false
 
-    return dropAnswers
+    return () => { testTurn.current++ }
     // The list is read again after each change: what is typed stays.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, domain?.id])
@@ -109,7 +107,8 @@ export default function DomainDialog({ open, domain, tenants, tenantsMissing, on
   useEffect(() => { if (refusal?.by === 'save' && wrong.length === 0) alert.current?.scrollIntoView?.({ block: 'nearest' }) }, [refusal, wrong])
 
   const set = (field: Field, value: string) => {
-    setValues(v => ({ ...v, [field]: value, ...(field === 'dnsName' && filledIn.current && { netbiosName: '' }) }))
+    const forget = field === 'dnsName' && filledIn.current
+    setValues(v => ({ ...v, [field]: value, ...(forget && { netbiosName: '' }) }))
     setWrong(w => w.filter(f => f !== field))
     if (field === 'netbiosName' || field === 'dnsName') filledIn.current = false
     if (field !== 'name') dropTest()
@@ -129,6 +128,7 @@ export default function DomainDialog({ open, domain, tenants, tenantsMissing, on
   }
   const refuse = (r: DomainRefusal, by: 'save' | 'test') => {
     setRefusal({ code: r.code, pools: r.pools, by })
+    if (r.code === 'password_required') setPasswordAsked(true)
     mark(r.fields ? FIELDS.filter(f => r.fields!.includes(f)) : FIELD_OF[r.code] ? [FIELD_OF[r.code]] : [])
   }
 
@@ -138,6 +138,7 @@ export default function DomainDialog({ open, domain, tenants, tenantsMissing, on
   }
 
   const test = async () => {
+    if (testing) return
     if (passwordMissing) return mark(['bindPassword'])
     dropTest()
     const mine = testTurn.current
@@ -156,30 +157,34 @@ export default function DomainDialog({ open, domain, tenants, tenantsMissing, on
   }
 
   const changes = (): DomainBody => {
-    const all = { name: values.name.trim(), ...connection, tenantIds }
-    if (!domain) return all
+    const all = { name: values.name.trim(), ...connection }
+    if (!domain) return { ...all, tenantIds }
     const { bindPassword, ...rest } = all
-    const stored = { ...domain, caPem: pemOf(domain.caPem), tenantIds: domain.tenants.map(x => x.id) }
-    const same = (key: keyof typeof rest) => (key === 'tenantIds'
-      ? [...rest.tenantIds].sort().join() === [...stored.tenantIds].sort().join()
-      : String(rest[key]) === String(stored[key]))
+    const stored = { ...domain, caPem: pemOf(domain.caPem) }
+    const lent = domain.tenants.map(x => x.id)
+    const lendTo = tenantIds.filter(id => !lent.includes(id))
+    const withdrawFrom = lent.filter(id => !tenantIds.includes(id))
     return {
-      ...Object.fromEntries(Object.entries(rest).filter(([key]) => !same(key as keyof typeof rest))),
+      ...Object.fromEntries(Object.entries(rest).filter(([key, value]) => String(value) !== String(stored[key as keyof typeof rest]))),
       ...(bindPassword && { bindPassword }),
+      ...(lendTo.length > 0 && { lendTo }),
+      ...(withdrawFrom.length > 0 && { withdrawFrom }),
     }
   }
 
   const save = async () => {
+    if (saving) return
     if (passwordMissing) return mark(['bindPassword'])
-    const mine = saveTurn.current
     setSaving(true)
     setRefusal(null)
     const refused = await onSave(changes())
-    if (mine !== saveTurn.current) return
     setSaving(false)
     if (refused) refuse(refused, 'save')
     else onClose()
   }
+
+  /** Not while it is saved: a refusal has to be seen. */
+  const close = () => { if (!saving) onClose() }
 
   const refusalText = ({ code, pools }: DomainRefusal) => (t.has(`domains.errors.${code}` as any)
     ? t(`domains.errors.${code}` as any, { pools: (pools ?? []).join(', ') })
@@ -196,11 +201,17 @@ export default function DomainDialog({ open, domain, tenants, tenantsMissing, on
   )
 
   const choices = [...tenants, ...(domain?.tenants ?? []).filter(x => !tenants.some(c => c.id === x.id)).map(x => ({ id: x.id, label: x.name }))]
-  const others = controllers.length > 1
+  // They are tried in order, up to the one that lets the service account in.
+  const answered = report?.controller ? controllers.indexOf(report.controller) : -1
+  const testedWith = report?.controller && [
+    t('domains.testedWith', { controller: report.controller }),
+    answered > 0 && t('domains.signInFailed', { names: controllers.slice(0, answered).join(', ') }),
+    answered >= 0 && answered < controllers.length - 1 && t('domains.notTried', { count: controllers.length - 1 - answered }),
+  ].filter(Boolean).join(' ')
   const accountRefused = report?.steps.some(s => s.step === 'sign_in' && s.code === 'ad_bind_refused')
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth='sm' fullWidth>
+    <Dialog open={open} onClose={close} maxWidth='sm' fullWidth>
       <DialogTitle>{domain ? t('domains.editTitle', { name: domain.name }) : t('domains.createTitle')}</DialogTitle>
       <DialogContent sx={{ pt: '20px !important' }}>
         <Stack spacing={4}>
@@ -214,15 +225,15 @@ export default function DomainDialog({ open, domain, tenants, tenantsMissing, on
           })}
           {field('computersOu', t('domains.computersOuHelp'))}
           {field('bindUser', t('domains.bindUserHelp'))}
-          {field('bindPassword', domain ? t(passwordAgain ? 'domains.passwordAgain' : 'domains.passwordKept') : undefined, {
+          {field('bindPassword', domain ? t(passwordAgain || passwordAsked ? 'domains.passwordAgain' : 'domains.passwordKept') : undefined, {
             type: 'password', slotProps: { htmlInput: { autoComplete: 'new-password' } },
           })}
 
           <Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
               <Button
-                variant='outlined' size='small' onClick={test} disabled={testing || needsMore(values, ['dnsName', 'controllers', 'computersOu', 'bindUser'])}
-                startIcon={testing ? <CircularProgress size={14} color='inherit' aria-hidden /> : <i className='ri-pulse-line' />} sx={{ flexShrink: 0 }}
+                variant='outlined' size='small' onClick={test} aria-disabled={testing || undefined} disabled={needsMore(values, ['dnsName', 'controllers', 'computersOu', 'bindUser'])}
+                startIcon={testing ? <CircularProgress size={14} color='inherit' aria-hidden /> : <i className='ri-pulse-line' />} sx={{ flexShrink: 0, ...busySx }}
               >
                 {t('domains.test')}
               </Button>
@@ -249,11 +260,7 @@ export default function DomainDialog({ open, domain, tenants, tenantsMissing, on
                   {report.names && !report.ok && report.steps.at(-1)?.step === 'names' && <Typography variant='body2' sx={{ mt: 2 }}>{t('domains.itsNames', report.names)}</Typography>}
                   {report.leftover && <Typography variant='body2' sx={[{ mt: 2 }, signalSx('warning')]}>{t('domains.leftover', { name: report.leftover })}</Typography>}
                   {domain && accountRefused && <Typography variant='body2' sx={{ mt: 2 }}>{t('domains.refusalKept')}</Typography>}
-                  {report.controller && (
-                    <Typography variant='caption' sx={{ display: 'block', mt: 2, color: 'text.secondary' }}>
-                      {t(others ? 'domains.testedWithOne' : 'domains.testedWith', { controller: report.controller })}
-                    </Typography>
-                  )}
+                  {testedWith && <Typography variant='caption' sx={{ display: 'block', mt: 2, color: 'text.secondary' }}>{testedWith}</Typography>}
                 </Box>
               )}
             </Box>
@@ -268,8 +275,13 @@ export default function DomainDialog({ open, domain, tenants, tenantsMissing, on
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>{t('common.cancel')}</Button>
-        <Button variant='contained' disabled={saving || needsMore(values, ['name', 'dnsName', 'controllers', 'computersOu', 'bindUser', 'netbiosName'])} onClick={save}>{t('common.save')}</Button>
+        <Button onClick={close} disabled={saving}>{t('common.cancel')}</Button>
+        <Button
+          variant='contained' onClick={save} aria-disabled={saving || undefined} sx={busySx}
+          disabled={needsMore(values, ['name', 'dnsName', 'controllers', 'computersOu', 'bindUser', 'netbiosName'])}
+        >
+          {t('common.save')}
+        </Button>
       </DialogActions>
     </Dialog>
   )

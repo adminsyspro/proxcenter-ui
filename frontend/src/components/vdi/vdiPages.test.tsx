@@ -11,9 +11,10 @@ const answers: Record<string, unknown> = {}
 const failing = new Set<string>()
 const mutate = vi.fn(async () => undefined)
 const urls = new Set<string>()
+const refresh: Record<string, number | undefined> = {}
 vi.mock('@/hooks/useSWRFetch', () => ({
-  useSWRFetch: (url: string | null) => {
-    if (url) urls.add(url)
+  useSWRFetch: (url: string | null, options?: { refreshInterval?: number }) => {
+    if (url) { urls.add(url); refresh[url] = options?.refreshInterval }
     return { data: url ? answers[url.split('?')[0]] : undefined, error: url && failing.has(url.split('?')[0]) ? new Error('boom') : undefined, mutate }
   },
 }))
@@ -46,7 +47,7 @@ beforeEach(() => {
   for (const k of Object.keys(answers)) delete answers[k]
   failing.clear()
   urls.clear()
-  mutate.mockClear()
+  mutate.mockReset().mockResolvedValue(undefined)
   tenant.isProvider = true
   fetchSpy = vi.fn(async () => new Response(JSON.stringify({ data: {} }), { status: 200 }))
   vi.stubGlobal('fetch', fetchSpy)
@@ -493,9 +494,31 @@ describe('VdiAdmin', () => {
       const dialog = within(await screen.findByRole('dialog'))
       fireEvent.click(dialog.getByRole('checkbox', { name: 'Acme' }))
       fireEvent.click(dialog.getByRole('button', { name: 'Save' }))
-      await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/vdi/domains/dom1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ tenantIds: ['t1'] }) })))
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/vdi/domains/dom1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ lendTo: ['t1'] }) })))
       // The list, and the choice of the pool form.
       await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2))
+    })
+
+    it('are read again every 30 s, and close their dialog without waiting for the lists', async () => {
+      const row = openPortals()
+      expect(refresh['/api/v1/vdi/domains']).toBe(30_000)
+      mutate.mockImplementation(() => new Promise(() => {}))
+      fireEvent.click(row.getByRole('button', { name: 'Edit' }))
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      fireEvent.click(row.getByRole('button', { name: 'Delete' }))
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    })
+
+    it.each(['Save', 'Test'])('are read again after a refusal of %s', async button => {
+      const row = openPortals()
+      fireEvent.click(row.getByRole('button', { name: 'Edit' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ error: 'not_found' }), { status: 404 }))
+      fireEvent.click(dialog.getByRole('button', { name: button }))
+      expect(await dialog.findByText(/deleted meanwhile/)).toBeTruthy()
+      expect(mutate).toHaveBeenCalled()
     })
 
     it('are tested, and refused with the names of the pools', async () => {

@@ -157,7 +157,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const storedDomain = pool?.domainId ?? null
   const chosenDomain = accountFixed ? storedDomain : rdp ? domainId : null
   // The pool may have one that is no longer lent to its tenant.
-  const domains = [...(options?.domains ?? []), ...(storedDomain && !options?.domains?.some(d => d.id === storedDomain) ? [{ id: storedDomain, name: storedDomain }] : [])]
+  const domains = [...(options?.domains ?? []), ...(storedDomain && !options?.domains?.some(d => d.id === storedDomain) ? [{ id: storedDomain, name: options ? t('pools.domainUnknown') : '…' }] : [])]
   const valid = name.trim() !== '' && protocols.length > 0 && namePattern.includes('{n}') && !tooManyNetworks && (!rdp || desktopNetworks.length > 0)
     && (editing || (location !== '' && template !== '' && (!rdp || windows)))
 

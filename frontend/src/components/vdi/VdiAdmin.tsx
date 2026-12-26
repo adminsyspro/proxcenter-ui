@@ -109,7 +109,7 @@ export default function VdiAdmin() {
   // A portal serves realms of any tenant.
   const allRealms = useSWRFetch<{ data: VdiRealmRow[] }>(portalsOn ? '/api/v1/vdi/realms?allTenants=1' : null, { refreshInterval: 15_000 })
   const tenantNetworks = useSWRFetch<{ data: VdiTenantNetworksRow[] }>(portalsOn ? '/api/v1/vdi/tenant-networks' : null, { refreshInterval: 30_000 })
-  const domains = useSWRFetch<{ data: VdiDomainRow[] }>(portalsOn ? '/api/v1/vdi/domains' : null)
+  const domains = useSWRFetch<{ data: VdiDomainRow[] }>(portalsOn ? '/api/v1/vdi/domains' : null, { refreshInterval: 30_000 })
   const ownTenant = currentTenant ? [{ id: currentTenant.id, name: currentTenant.name }] : []
   const tenantChoices = isProvider && availableTenants.length > 0 ? availableTenants.map(x => ({ id: x.id, name: x.name })) : ownTenant
 
@@ -164,25 +164,29 @@ export default function VdiAdmin() {
     return { ok: true, outsidePools: r.data?.outsidePools ?? [] }
   }
 
-  // The choices of the pool form follow.
-  const refreshDomains = () => Promise.all([domains.mutate(), options.mutate()])
+  // The choices of the pool form follow. Nobody waits for them: the dialog has its answer.
+  // After a refusal too: what is stored may have changed since it was read.
+  const refreshDomains = () => {
+    void domains.mutate()
+    void options.mutate()
+  }
 
   const domainActions = {
     onSave: async (domain: VdiDomainRow | null, body: DomainBody): Promise<DomainRefusal | null> => {
       const r = await (domain ? vdiSend(`/api/v1/vdi/domains/${domain.id}`, 'PATCH', body) : vdiSend('/api/v1/vdi/domains', 'POST', body))
-      if (r.ok === false) return r
-      await refreshDomains()
-      return null
+      refreshDomains()
+      return r.ok === false ? r : null
     },
     onTest: async (body: DomainTestBody): Promise<DomainTestResult> => {
       const r = await vdiSend('/api/v1/vdi/domains/test', 'POST', body)
-      return r.ok === false ? r : { ok: true, report: r.data }
+      if (r.ok) return { ok: true, report: r.data }
+      refreshDomains()
+      return r as { ok: false; code: string }
     },
     onDelete: async (domain: VdiDomainRow): Promise<DomainRefusal | null> => {
       const r = await vdiSend(`/api/v1/vdi/domains/${domain.id}`, 'DELETE')
-      if (r.ok === false) return r
-      await refreshDomains()
-      return null
+      refreshDomains()
+      return r.ok === false ? r : null
     },
   }
 

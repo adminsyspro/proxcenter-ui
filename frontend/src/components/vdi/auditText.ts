@@ -2,21 +2,34 @@ import { domainFailureKey } from './types'
 
 type Translate = { (key: any, values?: Record<string, string>): string; has: (key: any) => boolean }
 
-/** The names of the pools in the way, that a refusal keeps in its details. */
-function poolsOf(details: unknown): string {
+/** What the dialogs say of their own refusals, where the text of the pools would be wrong. */
+const OWN_TEXT: Record<string, string> = {
+  'vdi.realm.name_taken': 'realms.nameTaken',
+  'vdi.portal.name_taken': 'portals.nameTaken',
+  'vdi.template.name_taken': 'templates.refusals.name_taken',
+  'vdi.template.clone_refused': 'templates.refusals.clone_refused',
+}
+/** The texts of `vdi.errors` that speak of a pool. */
+const OF_POOLS = ['name_taken', 'clone_refused']
+
+/** Details may be kept as text, cut short or not. */
+function read(details: unknown): { pools?: unknown; steps?: unknown } {
   try {
-    const { pools } = (typeof details === 'string' ? JSON.parse(details) : details) ?? {}
-    return Array.isArray(pools) ? pools.join(', ') : '-'
+    return (typeof details === 'string' ? JSON.parse(details) : details) ?? {}
   } catch {
-    return '-'
+    return {}
   }
 }
 
-/** What a VDI row of the audit log says of its error, in words when they exist, else as it is written. `t` is that of all the messages. */
+/** The error of an audit row in the user's language; that of another part of ProxCenter, or an unknown one, as it is written. */
 export function vdiAuditText(t: Translate, row: { action: string; error_message: string; details?: unknown }): string {
   const { action, error_message: error } = row
   if (!action.startsWith('vdi.')) return error
-  const keys = action.startsWith('vdi.domain.') ? [`vdi.${domainFailureKey(error)}`, `vdi.domains.errors.${error}`] : []
-  const key = [...keys, `vdi.errors.${error}`].find(k => t.has(k))
-  return key ? t(key, { pools: poolsOf(row.details) }) : error
+  const area = action.split('.', 2).join('.')
+  const { pools, steps } = read(row.details)
+  const failed = Array.isArray(steps) ? steps.find(s => s?.ok === false)?.step : undefined
+  const keys = area === 'vdi.domain' ? [domainFailureKey(error, failed), `domains.errors.${error}`] : [OWN_TEXT[`${area}.${error}`]]
+  if (area === 'vdi.pool' || area === 'vdi.desktop' || !OF_POOLS.includes(error)) keys.push(`errors.${error}`)
+  const key = keys.find(k => k && t.has(`vdi.${k}`))
+  return key ? t(`vdi.${key}`, { pools: Array.isArray(pools) ? pools.join(', ') : '-' }) : error
 }

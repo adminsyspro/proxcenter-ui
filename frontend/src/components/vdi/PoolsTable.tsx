@@ -7,6 +7,8 @@ import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 
+import ForgetDialog from './ForgetDialog'
+import { signalSx } from './PortalFields'
 import { PREP_ERRORS, TEMPLATE_ERRORS, vdiErrorText, type VdiOptions, type VdiPoolRow } from './types'
 import { usePaged } from './usePaged'
 
@@ -15,12 +17,16 @@ interface Props {
   options: VdiOptions | null
   onEdit: (pool: VdiPoolRow) => void
   onDelete: (pool: VdiPoolRow) => void
+  /** Gives up on these computers, that cannot leave the domain of the pool. */
+  onForget: (pool: VdiPoolRow, desktopIds: string[]) => void
 }
 
 /** The pools of the tenant (roadmap#285), one line each. */
-export default function PoolsTable({ pools, options, onEdit, onDelete }: Props) {
+export default function PoolsTable({ pools, options, onEdit, onDelete, onForget }: Props) {
   const t = useTranslations('vdi')
   const [toDelete, setToDelete] = useState<VdiPoolRow | null>(null)
+  // Those that were shown: more may get stuck while the question is asked.
+  const [forget, setForget] = useState<{ pool: VdiPoolRow; computers: Array<{ id: string; name: string }> } | null>(null)
   const { rows, pager } = usePaged(pools, 'vdi-pools-pager')
 
   if (pools.length === 0) {
@@ -36,6 +42,9 @@ export default function PoolsTable({ pools, options, onEdit, onDelete }: Props) 
     return known ? t('pools.domain', { name: known.name }) : t('pools.domainUnknown')
   }
   const template = (p: VdiPoolRow) => options?.templates.find(x => x.vmid === p.templateVmid && x.connectionId === p.connectionId)?.name ?? `#${p.templateVmid}`
+
+  /** What the deletion of a pool waits for once its VMs are gone. */
+  const stuck = (p: VdiPoolRow) => (p.deletingAt ? p.stuckComputers ?? [] : [])
 
   return (
     <>
@@ -75,6 +84,7 @@ export default function PoolsTable({ pools, options, onEdit, onDelete }: Props) 
                     <Typography variant='body2' noWrap={!p.lastError} sx={{ color: p.lastError ? 'error.main' : p.enabled ? 'text.primary' : 'text.secondary' }}>
                       {p.deletingAt ? t('pools.deleting') : p.lastError ? vdiErrorText(t as any, p.lastError) : p.enabled ? t('pools.enabled') : t('pools.disabled')}
                     </Typography>
+                    {stuck(p).length > 0 && <Typography variant='caption' sx={[{ display: 'block', lineHeight: 1.3 }, signalSx('warning')]}>{t('pools.stuck', { count: stuck(p).length })}</Typography>}
                   </TableCell>
                   <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
                     <Tooltip title={t('pools.edit')}>
@@ -110,6 +120,15 @@ export default function PoolsTable({ pools, options, onEdit, onDelete }: Props) 
           </Typography>
         </Alert>
       ))}
+
+      {pools.filter(p => stuck(p).length > 0).map(p => (
+        <Alert key={p.id} severity='warning' sx={{ mt: 1.5 }} data-testid={`vdi-pool-stuck-${p.id}`}>
+          <Typography variant='body2' sx={{ fontWeight: 600 }}>{t('pools.stuckTitle', { name: p.name, count: stuck(p).length })}</Typography>
+          <Typography variant='body2'>{t('pools.stuckFix')}</Typography>
+          <Button size='small' color='inherit' variant='outlined' sx={{ mt: 1 }} onClick={() => setForget({ pool: p, computers: stuck(p) })}>{t('forget.action', { count: stuck(p).length })}</Button>
+        </Alert>
+      ))}
+      <ForgetDialog computers={forget?.computers ?? []} onClose={() => setForget(null)} onForget={() => onForget(forget!.pool, forget!.computers.map(c => c.id))} />
 
       <Dialog open={!!toDelete} onClose={() => setToDelete(null)} maxWidth='xs' fullWidth>
         <DialogTitle>{toDelete ? t('pools.deleteTitle', { name: toDelete.name }) : ''}</DialogTitle>

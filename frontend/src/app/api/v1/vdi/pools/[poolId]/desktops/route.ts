@@ -1,6 +1,8 @@
 // Desktops of a VDI pool (roadmap#285): list them with their power state
 // (read from the inventory cache, never per VM), assign one or free it (which resets it), retry
-// one in error, delete one. Retry and delete go through the reconciler.
+// one in error, delete one. Retry and delete go through the reconciler. Forget: gives
+// up on the computers that desktops without a VM leave in a domain (forgetComputers.ts).
+import type { VdiPool } from "@prisma/client"
 import { NextResponse } from "next/server"
 import { z } from "zod"
 
@@ -9,10 +11,10 @@ import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { desktopView, tenantVdiUser } from "@/lib/vdi/api"
 import { FREE } from "@/lib/vdi/assign"
+import { forgetComputers } from "@/lib/vdi/forgetComputers"
 import { isProvider } from "@/lib/vdi/portalApi"
 import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
-import { readGuests } from "@/lib/vdi/reconcilerRuntime"
-
+import { readGuests, withoutVm } from "@/lib/vdi/reconcilerRuntime"
 
 export const runtime = "nodejs"
 
@@ -23,6 +25,8 @@ const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("unassign"), desktopId: z.string().min(1) }),
   z.object({ action: z.literal("retry"), desktopId: z.string().min(1) }),
   z.object({ action: z.literal("delete"), desktopId: z.string().min(1) }),
+  // Those the administrator was shown, and no other.
+  z.object({ action: z.literal("forget"), desktopIds: z.array(z.string().min(1)).min(1).max(1000) }),
 ])
 
 /**
@@ -57,6 +61,15 @@ export async function GET(_req: Request, ctx: Ctx) {
   return NextResponse.json({ data: desktops.map(d => ({ ...desktopView(d, guests, vdiUsers, pool!.domainId !== null), portalName: portalOf.get(d.id) || null })) })
 }
 
+/** The error of a desktop says that its VM was gone: asked again, since one may be back from a backup. */
+async function forget(pool: VdiPool, ids: string[]) {
+  const rows = await prisma.vdiDesktop.findMany({ where: { poolId: pool.id, id: { in: ids } }, select: { id: true, vmid: true, name: true } })
+  const gone = await withoutVm(pool, rows).catch(() => null)
+  if (!gone) return vdiCode("inventory_unavailable", 503)
+  const forgotten = await forgetComputers(pool, gone)
+  return forgotten.length > 0 ? NextResponse.json({ data: { forgotten } }) : vdiCode("computer_not_stuck", 409)
+}
+
 async function handlePost(req: Request, ctx: Ctx) {
   const access = await requireVdiManage()
   if (access.denied) return access.denied
@@ -67,6 +80,7 @@ async function handlePost(req: Request, ctx: Ctx) {
   const parsed = bodySchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: "invalid_input" }, { status: 400 })
   const body = parsed.data
+  if (body.action === "forget") return forget(pool!, body.desktopIds)
   const desktop = await prisma.vdiDesktop.findFirst({ where: { id: body.desktopId, poolId: pool!.id } })
   if (!desktop) return vdiCode("not_found", 404)
 

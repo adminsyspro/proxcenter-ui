@@ -26,6 +26,8 @@ export interface VdiPoolRow {
   lastError: string | null
   deletingAt: string | null
   counts: { total: number; ready: number; assigned: number; inUse: number; provisioning: number; prepared: number; error: number; deleting: number }
+  /** Desktops whose VM is gone and whose computer cannot leave the domain. */
+  stuckComputers?: Array<{ id: string; name: string }>
 }
 
 export interface VdiOptions {
@@ -294,6 +296,6 @@ export interface VdiOverviewData {
   portals: { total: number; online: number } | null
   resources: { cpuUsed: number; cpuTotal: number; memUsed: number; memTotal: number; running: number } | null
   pools: Array<{ id: string; name: string; templateName: string | null; connectionName: string; byState: Record<'provisioning' | 'ready' | 'assigned' | 'in_use' | 'deleting' | 'error', number>; enabled: boolean; maxSize: number; ready: number; held: number; total: number; lastError: string | null }>
-  alerts: Array<{ kind: 'pool_full' | 'desktop_error' | 'pool_error' | 'portal_never_seen'; poolId?: string; desktopId?: string; portalId?: string; name: string; code?: string }>
+  alerts: Array<{ kind: 'pool_full' | 'desktop_error' | 'pool_error' | 'computers_stuck' | 'portal_never_seen'; poolId?: string; desktopId?: string; portalId?: string; name: string; code?: string; count?: number }>
   recentSessions: Array<VdiSessionRow & { durationSeconds: number }>
 }

@@ -35,7 +35,7 @@ const LEAVING_MS = 60_000
 /** Longer than the controllers of a domain take to tell each other of a computer: 3 hours between two sites, unless set otherwise. */
 const REPLICATED_MS = 24 * 60 * 60_000
 
-/** What `leaveDomain` writes in a desktop whose VM is gone, and nobody else in one being deleted. */
+/** What `leaveDomain` writes in a desktop whose VM is gone, and nobody else in one being deleted. An administrator may forget such a desktop (forgetComputers.ts). */
 export const WAITS_FOR_DIRECTORY = ["ad_unreachable", "ad_refused"]
 
 /** The controller on record, if the domain still has it. */
@@ -125,6 +125,10 @@ async function removeComputer(directory: Directory, d: VdiDesktop): Promise<Remo
  *
  * Its own controller is waited for, since the others may not have the computer
  * yet; a day after the join they do, and one that is gone for good holds nothing.
+ *
+ * Once signed in, the error of the desktop is cleared before its computer is touched:
+ * nobody can forget it from then on. One that was forgotten first has no row any
+ * more, and its computer is left there, as the journal says.
  */
 export async function leaveDomain(pass: Pass, pool: VdiPool, known: VdiDesktop): Promise<boolean> {
   // A removal that outlived its pass may have ended since this one read its rows.
@@ -145,13 +149,19 @@ export async function leaveDomain(pass: Pass, pool: VdiPool, known: VdiDesktop):
   }
   if (!(await holdsLease(pass))) return false
   const { domainId } = pool
-  const remove = (others: boolean) => askDirectory(pass, domainId, d.adController, async directory => ({ controller: directory.controller, removed: await removeComputer(directory, d) }), others)
+  let begun = false
+  const remove = (others: boolean) => askDirectory(pass, domainId, d.adController, async directory => {
+    begun = (await prisma.vdiDesktop.updateMany({ where: { id: d.id }, data: { error: null } })).count === 1
+    return begun ? { controller: directory.controller, removed: await removeComputer(directory, d) } : null
+  }, others)
   const replicated = d.adJoinedAt !== null && pass.deps.now().getTime() - d.adJoinedAt.getTime() >= REPLICATED_MS
   try {
-    const { controller, removed } = await remove(false).catch(e => {
+    const done = await remove(false).catch(e => {
       if (replicated && e instanceof DirectoryError && unreachable(e)) return remove(true)
       throw e
     })
+    if (!done) return true
+    const { controller, removed } = done
     if (removed.result === "deleted") await journal(removed)
     if (removed.result === "gone" && controller !== d.adController) await journal(removed, "ad_gone_elsewhere")
     if (removed.result === "not_ours") await journal(removed, "ad_not_ours")
@@ -162,10 +172,8 @@ export async function leaveDomain(pass: Pass, pool: VdiPool, known: VdiDesktop):
       return false
     }
     const error = unreachable(e) ? "ad_unreachable" : "ad_refused"
-    if (d.error !== error) {
-      console.error(`[vdi-reconciler] desktop ${d.id} has no VM any more, but its computer cannot be removed from its domain, tried again at each pass: ${error}`, e.code === error ? "" : e.code)
-      await prisma.vdiDesktop.updateMany({ where: { id: d.id }, data: { error } })
-    }
+    if (d.error !== error) console.error(`[vdi-reconciler] desktop ${d.id} has no VM any more, but its computer cannot be removed from its domain, tried again at each pass: ${error}`, e.code === error ? "" : e.code)
+    if (begun || d.error !== error) await prisma.vdiDesktop.updateMany({ where: { id: d.id }, data: { error } })
     return false
   }
 }

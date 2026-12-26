@@ -2,6 +2,7 @@
 // glance. Counts are the caller tenant's only; the portals are the provider's.
 import { prisma } from "@/lib/db/prisma"
 
+import { isStuck } from "./forgetComputers"
 import type { ReconcilerGuest } from "./reconciler"
 import { SESSION_ROW_INCLUDE, toSessionRows } from "./sessionRows"
 
@@ -15,12 +16,13 @@ const STATES = ["provisioning", "ready", "assigned", "in_use", "deleting", "erro
 const SLOT_STATES: string[] = ["provisioning", "ready", "assigned", "in_use", "error"]
 
 export type VdiOverviewAlert = {
-  kind: "pool_full" | "desktop_error" | "pool_error" | "portal_never_seen"
+  kind: "pool_full" | "desktop_error" | "pool_error" | "computers_stuck" | "portal_never_seen"
   poolId?: string
   desktopId?: string
   portalId?: string
   name: string
   code?: string
+  count?: number
 }
 
 /** Most sessions open at once in [from, to): those open at `from` plus every start, ends processed before starts at the same instant. */
@@ -74,6 +76,8 @@ export async function buildVdiOverview(
     const ready = p.desktops.filter(d => d.state === "ready").length
     if (p.enabled && !p.deletingAt && live >= p.maxSize && ready === 0) alerts.push({ kind: "pool_full", poolId: p.id, name: p.name })
     if (p.lastError) alerts.push({ kind: "pool_error", poolId: p.id, name: p.name, code: p.lastError })
+    const stuck = p.desktops.filter(isStuck).length
+    if (stuck > 0) alerts.push({ kind: "computers_stuck", poolId: p.id, name: p.name, count: stuck })
   }
 
   const now = nowMs

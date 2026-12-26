@@ -47,7 +47,7 @@ vi.mock('@/lib/tenant', () => ({ DEFAULT_TENANT_ID: 'default' }))
 vi.mock('./reconciler', async (io) => ({ ...(await io<typeof import('./reconciler')>()), runVdiPass: m.runVdiPass }))
 
 import { VdiRefusal } from './reconciler'
-import { defaultVdiDeps, readNodeCapacities, startVdiReconciler } from './reconcilerRuntime'
+import { defaultVdiDeps, readNodeCapacities, startVdiReconciler, withoutVm } from './reconcilerRuntime'
 
 const pool = { id: 'p1', tenantId: 't1', connectionId: 'c1', templateVmid: 28600, templateNode: 'pve1', targetNode: null, domainId: null } as any
 
@@ -256,6 +256,28 @@ describe('the steps that prepare a desktop for RDP', () => {
     for (const odd of [null, {}, '']) {
       m.pveFetch.mockResolvedValue(odd)
       await expect(defaultVdiDeps('h').desktopStopped(pool, d)).rejects.toThrow('vm_status_unreadable')
+    }
+  })
+})
+
+describe('withoutVm', () => {
+  const list = '/cluster/resources?type=vm'
+  const D = [{ id: 'gone', vmid: 1, name: 'vdi-1' }, { id: 'back', vmid: 2, name: 'vdi-2' }, { id: 'another', vmid: 3, name: 'vdi-3' }, { id: 'off', vmid: 4, name: 'vdi-4' }]
+
+  it('takes a VM of another name for another one, and one that does not say its name for its own', async () => {
+    m.pveFetch.mockImplementation(async (_c, path: string) => {
+      if (path === list) return [2, 3, 4].map(vmid => ({ vmid, node: 'pve1', type: 'qemu' }))
+      const name = ({ '/nodes/pve1/qemu/2/status/current': 'vdi-2', '/nodes/pve1/qemu/3/status/current': 'mail' } as Record<string, string>)[path]
+      if (!name) throw new Error('PVE 595 no route to host')
+      return { name, status: 'stopped' }
+    })
+    await expect(withoutVm(pool, D)).resolves.toEqual(['gone', 'another'])
+  })
+
+  it('never reads an odd list as no VM at all', async () => {
+    for (const odd of [null, {}, '']) {
+      m.pveFetch.mockResolvedValue(odd)
+      await expect(withoutVm(pool, D)).rejects.toThrow('cluster_resources_unreadable')
     }
   })
 })

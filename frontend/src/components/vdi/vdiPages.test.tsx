@@ -304,6 +304,23 @@ describe('VdiAdmin', () => {
     expect(await screen.findByText('No session yet')).toBeTruthy()
   })
 
+  it('asks the server to forget the computers it showed, from the pools and from the desktops', async () => {
+    answers['/api/v1/vdi/pools'] = { data: [{ ...POOL, deletingAt: '2026-12-26T10:00:00Z', stuckComputers: [{ id: 'd1', name: 'vdi-1' }, { id: 'd2', name: 'vdi-2' }] }] }
+    answers['/api/v1/vdi/pools/p1/desktops'] = { data: [{ id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'deleting', power: 'unknown', assignedVdiUserId: null, assignedVdiUser: null, lastSessionEndAt: null, error: 'ad_unreachable', createdAt: '' }] }
+    renderWithProviders(<VdiAdmin />)
+    const sent = (desktopIds: string[]) => waitFor(() => expect(fetchSpy).toHaveBeenLastCalledWith('/api/v1/vdi/pools/p1/desktops', expect.objectContaining({ method: 'POST', body: JSON.stringify({ action: 'forget', desktopIds }) })))
+    const confirm = async (name: string) => {
+      fireEvent.click(await screen.findByRole('button', { name }))
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name }))
+    }
+    fireEvent.click(screen.getByRole('tab', { name: 'Pools' }))
+    await confirm('Forget these 2 computers')
+    await sent(['d1', 'd2'])
+    fireEvent.click(screen.getByRole('tab', { name: 'Desktops', hidden: true }))
+    await confirm('Forget this computer')
+    await sent(['d1'])
+  })
+
   it('has a Portals tab for the provider that lists the broker and the portals, and disables one', async () => {
     answers['/api/v1/vdi/portals'] = { data: [{ id: 'pa', name: 'hq', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, createdAt: '', realms: [] }] }
     answers['/api/v1/vdi/broker'] = { data: { fingerprint: 'ff'.repeat(32), port: 11443, listener: 'inactive', lastConfigAt: null } }

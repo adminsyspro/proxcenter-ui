@@ -17291,6 +17291,9 @@
       "enabled": "启用",
       "disabled": "已暂停",
       "deleting": "删除中",
+      "stuck": "仍有 {count} 台计算机在域中",
+      "stuckTitle": "池 {name} 正在等待 {count} 台无法退出域的计算机",
+      "stuckFix": "其虚拟机已不存在，ProxCenter 会自动重试：“桌面”选项卡会说明受阻原因。如果该域已永久消失，请让 ProxCenter 忘记这些计算机。",
       "edit": "编辑",
       "delete": "删除",
       "deleteTitle": "删除池 {name}",
@@ -17573,7 +17576,9 @@
       "ad_refused": "虚拟机已删除，但域拒绝移除其计算机",
       "ad_not_ours": "计算机仍留在域中：它不再带有 ProxCenter 的标记",
       "ad_domain_unknown": "计算机仍留在域中：该池已没有域",
-      "ad_gone_elsewhere": "计算机可能仍在域中：无法向其所属的控制器查询"
+      "ad_gone_elsewhere": "计算机可能仍在域中：无法向其所属的控制器查询",
+      "ad_forgotten": "该计算机在域中仍处于启用状态：已指示 ProxCenter 忘记它",
+      "computer_not_stuck": "未忘记任何计算机：ProxCenter 正在移除该计算机，或其虚拟机已恢复。请重新查看列表。"
     },
     "portals": {
       "title": "门户",
@@ -17692,6 +17697,7 @@
         "pool_full": "池 {name} 已满：没有空闲桌面",
         "desktop_error": "桌面 {name} 出错",
         "pool_error": "无法为池 {name} 配置桌面",
+        "computers_stuck": "池 {name}：{count} 台计算机无法退出域",
         "portal_never_seen": "门户 {name} 从未连接"
       },
       "stateRing": "按状态统计的桌面",
@@ -17827,8 +17833,8 @@
       "rdp_ad_name_taken": "如果无人使用那台计算机，请将其从域中移除；否则请修改池的桌面名称。",
       "rdp_ad_refused": "提供商可在域的设置中点击“测试”：服务账户被拒绝，或无权在 OU 中创建计算机。",
       "rdp_ad_unreachable": "请检查是否有域控制器已开机。提供商可在域的设置中点击“测试”查看原因。",
-      "ad_unreachable": "没有域控制器响应。ProxCenter 会自动重试。如果某个控制器已永久停用，提供商需将其从域的设置中移除。",
-      "ad_refused": "ProxCenter 会自动重试。提供商需授予服务账户在 OU 中删除计算机的权限，或检查其密码。"
+      "ad_unreachable": "没有域控制器响应。ProxCenter 会自动重试。如果某个控制器已永久停用，提供商需将其从域的设置中移除。如果域本身已永久消失，请使用“忘记这台计算机”。",
+      "ad_refused": "ProxCenter 会自动重试。提供商需授予服务账户在 OU 中删除计算机的权限，或检查其密码。如果域本身已永久消失，请使用“忘记这台计算机”。"
     },
     "domains": {
       "title": "Active Directory 域",
@@ -17922,6 +17928,12 @@
         "delete": "已删除域",
         "test": "已测试域"
       }
+    },
+    "forget": {
+      "title": "{count, plural, one {忘记 {name}} other {忘记 # 台计算机}}",
+      "confirm": "ProxCenter 将不再尝试从域中移除{count, plural, one {这台计算机} other {这些计算机}}。{count, plural, one {它} other {它们}}仍会留在 Active Directory 中并保持启用状态：需要有人在那里手动删除。",
+      "names": "要忘记的计算机",
+      "action": "{count, plural, one {忘记这台计算机} other {忘记这 # 台计算机}}"
     }
   }
 }

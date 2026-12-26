@@ -82,6 +82,8 @@ function matches(filter: Filter, e: Entry): boolean {
   throw new Error(`filter not known here: ${filter.constructor.name}`)
 }
 
+type Fault = number | 'mute' | 'cut' | 'cut_after' | undefined
+
 export class FakeDirectory {
   entries: Entry[] = []
   passwords = new Map([[BIND_USER, BIND_PASSWORD]])
@@ -97,9 +99,10 @@ export class FakeDirectory {
   /**
    * Called before an operation ('hello': the rootDSE read before signing in): a
    * number is the result code to answer instead, 'mute' never answers, 'cut'
-   * ends the connection, 'cut_after' does it and then ends the connection.
+   * ends the connection, 'cut_after' does it and then ends the connection. The
+   * directory waits for a promise before it does anything.
    */
-  fault: (op: string, dn: string, controller: string) => number | 'mute' | 'cut' | 'cut_after' | undefined = () => undefined
+  fault: (op: string, dn: string, controller: string) => Fault | Promise<Fault> = () => undefined
   root: Record<string, string> = { defaultNamingContext: 'DC=corp,DC=test', configurationNamingContext: 'CN=Configuration,DC=corp,DC=test' }
   private servers = new Map<string, net.Server>()
   private sockets = new Set<net.Socket>()
@@ -204,57 +207,62 @@ export class FakeDirectory {
       w.writeString(status === 0 ? '' : this.said)
     })
 
+    const handle = async (message: Buffer) => {
+      const r = new BerReader(message)
+      r.readSequence()
+      const id = r.readInt()!
+      const op = r.readSequence()!
+      const opEnd = r.offset + r.length
+
+      if (op === ProtocolOperation.LDAP_REQ_UNBIND) {
+        this.unbound++
+        socket.end()
+        return
+      }
+      if (op === ProtocolOperation.LDAP_REQ_BIND) {
+        const m = new BindRequest({ messageId: id })
+        m.parseMessage(r)
+        const ok = m.password !== '' && this.passwords.get(m.dn) === m.password
+        this.binds.push({ controller, user: m.dn, ok })
+        const forced = await this.fault('bind', m.dn, controller)
+        if (forced === 'mute') return
+        if (forced === 'cut') return void socket.destroy()
+        bound = ok && forced === undefined
+        result(id, ProtocolOperation.LDAP_RES_BIND, typeof forced === 'number' ? forced : ok ? 0 : 49)
+        return
+      }
+
+      const [name, dn, tag, run] = this.read(op, id, r, answer)
+      r.offset = opEnd
+      const controls: string[] = []
+      if (r.peek() === ProtocolOperation.LDAP_CONTROLS) {
+        r.readSequence()
+        while (r.remain > 0) {
+          r.readSequence()
+          const controlEnd = r.offset + r.length
+          controls.push(r.readString()!)
+          r.offset = controlEnd
+        }
+      }
+      const hello = !bound && name === 'search' && dn === ''
+      if (!hello) this.ops.push({ controller, op: name, dn, controls })
+      const forced = await this.fault(hello ? 'hello' : name, dn, controller)
+      if (forced === 'mute') return
+      if (forced === 'cut') return void socket.destroy()
+      const status = typeof forced === 'number' ? forced : bound || hello ? run(controls) : 1
+      if (forced === 'cut_after') return void socket.destroy()
+      result(id, tag, status)
+    }
+    let turn = Promise.resolve()
     socket.on('data', (chunk: Buffer) => {
       pending = Buffer.concat([pending, chunk])
       for (;;) {
         const outer = new BerReader(pending)
         if (outer.readSequence() === null || outer.remain < outer.length) return
         const end = outer.offset + outer.length
-        const r = new BerReader(pending.subarray(0, end))
+        const message = pending.subarray(0, end)
         pending = pending.subarray(end)
-        r.readSequence()
-        const id = r.readInt()!
-        const op = r.readSequence()!
-        const opEnd = r.offset + r.length
-
-        if (op === ProtocolOperation.LDAP_REQ_UNBIND) {
-          this.unbound++
-          socket.end()
-          return
-        }
-        if (op === ProtocolOperation.LDAP_REQ_BIND) {
-          const m = new BindRequest({ messageId: id })
-          m.parseMessage(r)
-          const ok = m.password !== '' && this.passwords.get(m.dn) === m.password
-          this.binds.push({ controller, user: m.dn, ok })
-          const forced = this.fault('bind', m.dn, controller)
-          if (forced === 'mute') continue
-          if (forced === 'cut') return void socket.destroy()
-          bound = ok && forced === undefined
-          result(id, ProtocolOperation.LDAP_RES_BIND, typeof forced === 'number' ? forced : ok ? 0 : 49)
-          continue
-        }
-
-        const [name, dn, tag, run] = this.read(op, id, r, answer)
-        r.offset = opEnd
-        const controls: string[] = []
-        if (r.peek() === ProtocolOperation.LDAP_CONTROLS) {
-          r.readSequence()
-          while (r.remain > 0) {
-            r.readSequence()
-            const controlEnd = r.offset + r.length
-            controls.push(r.readString()!)
-            r.offset = controlEnd
-          }
-        }
-        const hello = !bound && name === 'search' && dn === ''
-        if (!hello) this.ops.push({ controller, op: name, dn, controls })
-        const forced = this.fault(hello ? 'hello' : name, dn, controller)
-        if (forced === 'mute') continue
-        if (forced === 'cut') return void socket.destroy()
-        const status = typeof forced === 'number' ? forced : bound || hello ? run(controls) : 1
-        if (forced === 'cut_after') return void socket.destroy()
-        result(id, tag, status)
+        turn = turn.then(() => handle(message))
       }
     })
   }

@@ -190,7 +190,13 @@ export default function VdiAdmin() {
     },
   }
 
+  const forgetComputers = async (ofPoolId: string, desktopIds: string[]) => {
+    report(await vdiSend(`/api/v1/vdi/pools/${ofPoolId}/desktops`, 'POST', { action: 'forget', desktopIds }))
+    await Promise.all([desktops.mutate(), pools.mutate()])
+  }
+
   const desktopAction = async (d: VdiDesktopRow, action: DesktopAction, vdiUserId?: string) => {
+    if (action === 'forget') return forgetComputers(d.poolId, [d.id])
     report(await vdiSend(`/api/v1/vdi/pools/${d.poolId}/desktops`, 'POST', { action, desktopId: d.id, ...(vdiUserId ? { vdiUserId } : {}) }))
     await Promise.all([desktops.mutate(), pools.mutate()])
   }
@@ -291,7 +297,7 @@ export default function VdiAdmin() {
               : <ListState state='loading' />)}
           {tab === 'pools' && (typeof poolsState === 'string'
             ? <ListState state={poolsState} />
-            : <PoolsTable pools={poolsState} options={options.data?.data ?? null} onEdit={p => setDialog({ open: true, pool: p })} onDelete={deletePool} />)}
+            : <PoolsTable pools={poolsState} options={options.data?.data ?? null} onEdit={p => setDialog({ open: true, pool: p })} onDelete={deletePool} onForget={(p, ids) => void forgetComputers(p.id, ids)} />)}
           {tab === 'pools' && <TemplateBuildsList builds={listOf(builds)} onDelete={deleteBuild} />}
           {tab === 'desktops' && ofPool(p => (typeof desktopList === 'string'
             ? <ListState state={desktopList} />

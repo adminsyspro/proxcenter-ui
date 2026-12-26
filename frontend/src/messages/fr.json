@@ -17305,6 +17305,9 @@
       "enabled": "Actif",
       "disabled": "En pause",
       "deleting": "Suppression",
+      "stuck": "{count, plural, one {# ordinateur encore dans le domaine} other {# ordinateurs encore dans le domaine}}",
+      "stuckTitle": "{count, plural, one {Le pool {name} attend # ordinateur qui ne peut pas quitter le domaine} other {Le pool {name} attend # ordinateurs qui ne peuvent pas quitter le domaine}}",
+      "stuckFix": "Leurs VM ont disparu et ProxCenter réessaie tout seul : l'onglet Postes dit ce qui bloque. Si le domaine a disparu définitivement, faites oublier ces ordinateurs à ProxCenter.",
       "edit": "Modifier",
       "delete": "Supprimer",
       "deleteTitle": "Supprimer le pool {name}",
@@ -17587,7 +17590,9 @@
       "ad_refused": "La VM est supprimée, mais le domaine refuse de retirer son ordinateur",
       "ad_not_ours": "L'ordinateur est resté dans le domaine : il ne porte plus la marque de ProxCenter",
       "ad_domain_unknown": "L'ordinateur est resté dans son domaine : le pool n'en a plus",
-      "ad_gone_elsewhere": "L'ordinateur est peut-être encore dans le domaine : son contrôleur n'a pas pu être interrogé"
+      "ad_gone_elsewhere": "L'ordinateur est peut-être encore dans le domaine : son contrôleur n'a pas pu être interrogé",
+      "ad_forgotten": "L'ordinateur reste activé dans le domaine : ProxCenter a reçu l'ordre de l'oublier",
+      "computer_not_stuck": "Rien n'a été oublié : ProxCenter est en train de retirer l'ordinateur, ou sa VM est revenue. Regardez de nouveau la liste."
     },
     "portals": {
       "title": "Portails",
@@ -17706,6 +17711,7 @@
         "pool_full": "Le pool {name} est plein : aucun poste libre",
         "desktop_error": "Le poste {name} est en erreur",
         "pool_error": "Le pool {name} ne peut pas être approvisionné",
+        "computers_stuck": "{count, plural, one {Pool {name} : # ordinateur ne peut pas quitter le domaine} other {Pool {name} : # ordinateurs ne peuvent pas quitter le domaine}}",
         "portal_never_seen": "Le portail {name} ne s'est jamais connecté"
       },
       "stateRing": "Postes par état",
@@ -17841,8 +17847,8 @@
       "rdp_ad_name_taken": "Retirez cet ordinateur du domaine si personne ne s'en sert, ou modifiez les noms des postes du pool.",
       "rdp_ad_refused": "Le fournisseur peut lancer « Tester » dans les réglages du domaine : le compte de service est refusé, ou n'a pas le droit de créer des ordinateurs dans l'OU.",
       "rdp_ad_unreachable": "Vérifiez qu'un contrôleur de domaine est allumé. Le fournisseur peut lancer « Tester » dans les réglages du domaine pour voir ce qui bloque.",
-      "ad_unreachable": "Aucun contrôleur de domaine ne répond. ProxCenter réessaie tout seul. Si un contrôleur a été retiré définitivement, le fournisseur doit le retirer des réglages du domaine.",
-      "ad_refused": "ProxCenter réessaie tout seul. Le fournisseur doit donner au compte de service le droit de supprimer des ordinateurs dans l'OU, ou vérifier son mot de passe."
+      "ad_unreachable": "Aucun contrôleur de domaine ne répond. ProxCenter réessaie tout seul. Si un contrôleur a été retiré définitivement, le fournisseur doit le retirer des réglages du domaine. Si le domaine lui-même a disparu définitivement, utilisez « Oublier cet ordinateur ».",
+      "ad_refused": "ProxCenter réessaie tout seul. Le fournisseur doit donner au compte de service le droit de supprimer des ordinateurs dans l'OU, ou vérifier son mot de passe. Si le domaine lui-même a disparu définitivement, utilisez « Oublier cet ordinateur »."
     },
     "domains": {
       "title": "Domaines Active Directory",
@@ -17936,6 +17942,12 @@
         "delete": "Domaine supprimé",
         "test": "Domaine testé"
       }
+    },
+    "forget": {
+      "title": "{count, plural, one {Oublier {name}} other {Oublier # ordinateurs}}",
+      "confirm": "{count, plural, one {ProxCenter n'essaie plus de retirer cet ordinateur du domaine. Il reste dans Active Directory, activé : quelqu'un doit l'y supprimer à la main.} other {ProxCenter n'essaie plus de retirer ces ordinateurs du domaine. Ils restent dans Active Directory, activés : quelqu'un doit les y supprimer à la main.}}",
+      "names": "Ordinateurs à oublier",
+      "action": "{count, plural, one {Oublier cet ordinateur} other {Oublier ces # ordinateurs}}"
     }
   }
 }

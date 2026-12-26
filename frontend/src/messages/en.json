@@ -17304,6 +17304,9 @@
       "enabled": "Active",
       "disabled": "Paused",
       "deleting": "Deleting",
+      "stuck": "{count, plural, one {# computer still in the domain} other {# computers still in the domain}}",
+      "stuckTitle": "{count, plural, one {Pool {name} waits for # computer that cannot leave the domain} other {Pool {name} waits for # computers that cannot leave the domain}}",
+      "stuckFix": "Their VMs are gone, and ProxCenter tries again by itself: the Desktops tab says what blocks. If the domain is gone for good, have ProxCenter forget them.",
       "edit": "Edit",
       "delete": "Delete",
       "deleteTitle": "Delete pool {name}",
@@ -17586,7 +17589,9 @@
       "ad_refused": "The VM is gone, but the domain refuses to remove its computer",
       "ad_not_ours": "The computer was left in the domain: it no longer carries the mark of ProxCenter",
       "ad_domain_unknown": "The computer was left in its domain: the pool no longer has one",
-      "ad_gone_elsewhere": "The computer may still be in the domain: its own controller could not be asked"
+      "ad_gone_elsewhere": "The computer may still be in the domain: its own controller could not be asked",
+      "ad_forgotten": "The computer stays enabled in the domain: ProxCenter was told to forget it",
+      "computer_not_stuck": "Nothing was forgotten: ProxCenter is removing the computer right now, or its VM is back. Look at the list again."
     },
     "portals": {
       "title": "Portals",
@@ -17705,6 +17710,7 @@
         "pool_full": "Pool {name} is full: no free desktop",
         "desktop_error": "Desktop {name} is in error",
         "pool_error": "Pool {name} cannot be provisioned",
+        "computers_stuck": "{count, plural, one {Pool {name}: # computer cannot leave the domain} other {Pool {name}: # computers cannot leave the domain}}",
         "portal_never_seen": "Portal {name} has never connected"
       },
       "stateRing": "Desktops by state",
@@ -17840,8 +17846,8 @@
       "rdp_ad_name_taken": "Remove that computer from the domain if nobody uses it, or change the desktop names of the pool.",
       "rdp_ad_refused": "The provider can press \"Test\" in the settings of the domain: the service account is refused, or may not create computers in the OU.",
       "rdp_ad_unreachable": "Check that a domain controller is on. The provider can press \"Test\" in the settings of the domain to see what blocks.",
-      "ad_unreachable": "No domain controller answers. ProxCenter tries again by itself. If a controller was retired for good, the provider has to remove it from the domain's settings.",
-      "ad_refused": "ProxCenter tries again by itself. The provider has to give the service account the right to delete computers in the OU, or check its password."
+      "ad_unreachable": "No domain controller answers. ProxCenter tries again by itself. If a controller was retired for good, the provider has to remove it from the domain's settings. If the domain itself is gone for good, use \"Forget this computer\".",
+      "ad_refused": "ProxCenter tries again by itself. The provider has to give the service account the right to delete computers in the OU, or check its password. If the domain itself is gone for good, use \"Forget this computer\"."
     },
     "domains": {
       "title": "Active Directory domains",
@@ -17935,6 +17941,12 @@
         "delete": "Domain deleted",
         "test": "Domain tested"
       }
+    },
+    "forget": {
+      "title": "{count, plural, one {Forget {name}} other {Forget # computers}}",
+      "confirm": "{count, plural, one {ProxCenter stops trying to remove this computer from the domain. It stays in Active Directory, enabled: somebody has to delete it there by hand.} other {ProxCenter stops trying to remove these computers from the domain. They stay in Active Directory, enabled: somebody has to delete them there by hand.}}",
+      "names": "Computers to forget",
+      "action": "{count, plural, one {Forget this computer} other {Forget these # computers}}"
     }
   }
 }

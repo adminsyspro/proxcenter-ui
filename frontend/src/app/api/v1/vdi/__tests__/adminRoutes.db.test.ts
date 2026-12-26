@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prismaTest } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
 
-import { access, desktop, guests, pool, resetVdi } from './vdiFixtures'
+import { access, desktop, guests, NOW, pool, resetVdi } from './vdiFixtures'
 
 const auditMock = vi.hoisted(() => vi.fn(async () => 'a'))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
@@ -22,7 +22,9 @@ vi.mock('@/lib/vdi/guard', async (io) => {
   const gate = async () => (access.denied ? { denied: access.denied } : { denied: null, user: access.user })
   return { ...real, requireVdiManage: gate }
 })
-vi.mock('@/lib/vdi/reconcilerRuntime', () => ({ readGuests: async () => guests, readNodeCapacities: async () => null }))
+/** The desktops whose VM Proxmox itself still has, whatever the inventory cache says. */
+const onPve = vi.hoisted(() => ({ kept: async (): Promise<string[]> => [] }))
+vi.mock('@/lib/vdi/reconcilerRuntime', () => ({ readGuests: async () => guests, readNodeCapacities: async () => null, withoutVm: async (_p: unknown, rows: { id: string }[]) => { const kept = await onPve.kept(); return rows.map(d => d.id).filter(id => !kept.includes(id)) } }))
 const loadHistory = vi.hoisted(() => vi.fn(async (_u: unknown, timeframe: string) => ({ timeframe, points: [], desktops: 0, missing: 0 })))
 vi.mock('@/lib/vdi/loadHistory', async (io) => ({ ...(await io<typeof import('@/lib/vdi/loadHistory')>()), vdiLoadHistory: loadHistory }))
 const displays = vi.hoisted(() => new Map<number, { vga: string | null; audio0: string | null } | null>())
@@ -62,6 +64,7 @@ const body = { name: 'sales', connectionId: 'c1', templateVmid: 28600, templateN
 
 beforeEach(async () => {
   auditMock.mockClear()
+  onPve.kept = async () => []
   systems.clear()
   osRead.during = null
   loadHistory.mockClear()
@@ -739,6 +742,98 @@ describe('desktops', () => {
   it('answers 404 for a desktop of another pool', async () => {
     await pool()
     expect((await act({ action: 'delete', desktopId: 'nope' })).status).toBe(404)
+  })
+})
+
+describe('forgetting the computers a domain will not give back', () => {
+  const forget = (...desktopIds: string[]) => callRoute(desktops.POST as any, { params: { poolId: 'p1' }, body: { action: 'forget', desktopIds } })
+  const GUID = 'a1b2c3d4-0000-4000-8000-000000000001'
+  const stuck = (id: string, vmid: number, over = {}) => desktop(id, vmid, 'deleting', { error: 'ad_unreachable', adObjectGuid: GUID, adController: 'dc1.customer.example', ...over })
+  const left = async () => (await prismaTest.vdiDesktop.findMany({ orderBy: { id: 'asc' } })).map(d => d.id)
+  const journal = () => auditMock.mock.calls.map(c => (c as any[])[0])
+
+  beforeEach(async () => {
+    await prismaTest.vdiDomain.create({ data: { id: 'dom1', name: 'Customer', dnsName: 'customer.example', netbiosName: 'CUSTOMER', controllers: ['dc1.customer.example'], bindUser: 'svc', bindPasswordEnc: 'x', computersOu: 'OU=VDI,DC=customer,DC=example' } })
+    await pool({ domainId: 'dom1', deletingAt: NOW })
+  })
+
+  it('lets those go that were asked for, each named in the journal, and says nothing of the directory', async () => {
+    await stuck('d1', 28601)
+    await stuck('d2', 28602, { error: 'ad_refused' })
+    await stuck('d3', 28603)
+    const res = await forget('d1', 'd2')
+    expect(res.status).toBe(200)
+    expect((await res.json()).data).toEqual({ forgotten: ['d1', 'd2'] })
+    expect(await left()).toEqual(['d3'])
+    expect(journal()).toEqual([28601, 28602].map(vmid => ({
+      action: 'vdi.desktop.domain_leave', category: 'vdi', resourceType: 'vdi_desktop', resourceId: `d${vmid - 28600}`, resourceName: `vdi-sales-${vmid - 28600}`, tenantId: 'default',
+      status: 'warning', errorMessage: 'ad_forgotten', details: { poolId: 'p1', vmid, domainId: 'dom1', objectGuid: GUID },
+    })))
+    // In the transaction that lets the desktop go.
+    for (const call of auditMock.mock.calls as any[]) expect(call[1]).toHaveProperty('vdiDesktop')
+    expect(JSON.stringify(journal())).not.toContain('customer.example')
+  })
+
+  it.each([
+    ['whose VM is still being destroyed', 'deleting', null],
+    ['whose VM could not be destroyed', 'deleting', 'destroy_failed'],
+    ['in error', 'error', 'ad_unreachable'],
+    ['in use', 'in_use', 'ad_refused'],
+  ])('never one %s', async (_what, state, error) => {
+    await desktop('d1', 28601, state, { error, adObjectGuid: GUID })
+    const res = await forget('d1')
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'computer_not_stuck' })
+    expect(await left()).toEqual(['d1'])
+    expect(journal()).toEqual([])
+  })
+
+  it('never one whose VM Proxmox shows again: the others go', async () => {
+    await stuck('d1', 28601)
+    await stuck('d2', 28602)
+    onPve.kept = async () => ['d1']
+    expect((await (await forget('d1', 'd2')).json()).data).toEqual({ forgotten: ['d2'] })
+    const res = await forget('d1')
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'computer_not_stuck' })
+    expect(await left()).toEqual(['d1'])
+  })
+
+  it('never while Proxmox cannot say whether the VM is gone', async () => {
+    await stuck('d1', 28601)
+    onPve.kept = async () => { throw new Error('connect ECONNREFUSED') }
+    const res = await forget('d1')
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({ error: 'inventory_unavailable' })
+    expect(await left()).toEqual(['d1'])
+  })
+
+  it('never one of another pool, nor for a tenant that does not own the pool, nor for nobody', async () => {
+    await prismaTest.vdiPool.create({ data: { id: 'p2', tenantId: 'default', connectionId: 'c1', name: 'other', templateVmid: 28600, templateNode: 'pve1', namePattern: 'o-{n}', minSize: 0, maxSize: 1, spareCount: 0 } })
+    await stuck('d9', 28609, { poolId: 'p2' })
+    expect((await forget('d9')).status).toBe(409)
+    expect((await forget()).status).toBe(400)
+    await stuck('d1', 28601)
+    access.user = { id: 'other', tenantId: 'msp' }
+    expect((await forget('d1')).status).toBe(404)
+    expect(await left()).toEqual(['d1', 'd9'])
+  })
+
+  it('is asked once by two administrators at the same time', async () => {
+    await stuck('d1', 28601)
+    const answers = await Promise.all([forget('d1'), forget('d1')])
+    expect(answers.map(r => r.status).sort()).toEqual([200, 409])
+    expect(journal()).toHaveLength(1)
+  })
+
+  it('shows them in the list of the pools, by their names, and counts them in the overview', async () => {
+    await stuck('d2', 28602)
+    await stuck('d1', 28601, { error: 'ad_refused' })
+    await desktop('d3', 28603, 'deleting')
+    const listed = (await (await callRoute(pools.GET as any)).json()).data[0]
+    expect(listed.stuckComputers).toEqual([{ id: 'd1', name: 'vdi-sales-1' }, { id: 'd2', name: 'vdi-sales-2' }])
+    const { alerts } = (await (await callRoute(overview.GET as any)).json()).data
+    expect(alerts.filter((a: any) => a.kind === 'computers_stuck')).toEqual([{ kind: 'computers_stuck', poolId: 'p1', name: 'sales', count: 2 }])
   })
 })
 

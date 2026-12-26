@@ -16875,6 +16875,9 @@
       "enabled": "Aktiv",
       "disabled": "Pausiert",
       "deleting": "Wird gelöscht",
+      "stuck": "{count, plural, one {# Computer noch in der Domäne} other {# Computer noch in der Domäne}}",
+      "stuckTitle": "{count, plural, one {Pool {name} wartet auf # Computer, der die Domäne nicht verlassen kann} other {Pool {name} wartet auf # Computer, die die Domäne nicht verlassen können}}",
+      "stuckFix": "Ihre VMs sind weg, und ProxCenter versucht es selbst erneut: Der Tab Desktops zeigt, was blockiert. Wenn es die Domäne nicht mehr gibt, lassen Sie ProxCenter diese Computer vergessen.",
       "edit": "Bearbeiten",
       "delete": "Löschen",
       "deleteTitle": "Pool {name} löschen",
@@ -17157,7 +17160,9 @@
       "ad_refused": "Die VM ist gelöscht, aber die Domäne lehnt das Entfernen ihres Computers ab",
       "ad_not_ours": "Der Computer blieb in der Domäne: Er trägt das Kennzeichen von ProxCenter nicht mehr",
       "ad_domain_unknown": "Der Computer blieb in seiner Domäne: Der Pool hat keine mehr",
-      "ad_gone_elsewhere": "Der Computer ist vielleicht noch in der Domäne: Sein Controller konnte nicht gefragt werden"
+      "ad_gone_elsewhere": "Der Computer ist vielleicht noch in der Domäne: Sein Controller konnte nicht gefragt werden",
+      "ad_forgotten": "Der Computer bleibt in der Domäne aktiviert: ProxCenter wurde angewiesen, ihn zu vergessen",
+      "computer_not_stuck": "Nichts wurde vergessen: ProxCenter entfernt den Computer gerade, oder seine VM ist wieder da. Sehen Sie erneut in der Liste nach."
     },
     "portals": {
       "title": "Portale",
@@ -17276,6 +17281,7 @@
         "pool_full": "Pool {name} ist voll: kein freier Desktop",
         "desktop_error": "Desktop {name} ist fehlerhaft",
         "pool_error": "Pool {name} kann nicht bereitgestellt werden",
+        "computers_stuck": "{count, plural, one {Pool {name}: # Computer kann die Domäne nicht verlassen} other {Pool {name}: # Computer können die Domäne nicht verlassen}}",
         "portal_never_seen": "Portal {name} hat sich nie verbunden"
       },
       "stateRing": "Desktops nach Status",
@@ -17411,8 +17417,8 @@
       "rdp_ad_name_taken": "Entfernen Sie diesen Computer aus der Domäne, wenn ihn niemand benutzt, oder ändern Sie die Desktop-Namen des Pools.",
       "rdp_ad_refused": "Der Anbieter kann in den Einstellungen der Domäne „Testen“ wählen: Das Dienstkonto wird abgelehnt oder darf in der OU keine Computer anlegen.",
       "rdp_ad_unreachable": "Prüfen Sie, ob ein Domänencontroller läuft. Der Anbieter kann in den Einstellungen der Domäne „Testen“ wählen, um die Ursache zu sehen.",
-      "ad_unreachable": "Kein Domänencontroller antwortet. ProxCenter versucht es von selbst erneut. Wurde ein Controller endgültig abgeschaltet, muss ihn der Anbieter aus den Einstellungen der Domäne entfernen.",
-      "ad_refused": "ProxCenter versucht es von selbst erneut. Der Anbieter muss dem Dienstkonto das Recht geben, Computer in der OU zu löschen, oder sein Passwort prüfen."
+      "ad_unreachable": "Kein Domänencontroller antwortet. ProxCenter versucht es von selbst erneut. Wurde ein Controller endgültig abgeschaltet, muss ihn der Anbieter aus den Einstellungen der Domäne entfernen. Gibt es die Domäne selbst nicht mehr, verwenden Sie „Diesen Computer vergessen“.",
+      "ad_refused": "ProxCenter versucht es von selbst erneut. Der Anbieter muss dem Dienstkonto das Recht geben, Computer in der OU zu löschen, oder sein Passwort prüfen. Gibt es die Domäne selbst nicht mehr, verwenden Sie „Diesen Computer vergessen“."
     },
     "domains": {
       "title": "Active-Directory-Domänen",
@@ -17506,6 +17512,12 @@
         "delete": "Domäne gelöscht",
         "test": "Domäne getestet"
       }
+    },
+    "forget": {
+      "title": "{count, plural, one {{name} vergessen} other {# Computer vergessen}}",
+      "confirm": "{count, plural, one {ProxCenter versucht nicht mehr, diesen Computer aus der Domäne zu entfernen. Er bleibt aktiviert in Active Directory: Jemand muss ihn dort von Hand löschen.} other {ProxCenter versucht nicht mehr, diese Computer aus der Domäne zu entfernen. Sie bleiben aktiviert in Active Directory: Jemand muss sie dort von Hand löschen.}}",
+      "names": "Zu vergessende Computer",
+      "action": "{count, plural, one {Diesen Computer vergessen} other {Diese # Computer vergessen}}"
     }
   }
 }

@@ -17291,6 +17291,9 @@
       "enabled": "Activo",
       "disabled": "En pausa",
       "deleting": "Eliminando",
+      "stuck": "{count, plural, one {# equipo aún en el dominio} other {# equipos aún en el dominio}}",
+      "stuckTitle": "{count, plural, one {El pool {name} espera a # equipo que no puede salir del dominio} other {El pool {name} espera a # equipos que no pueden salir del dominio}}",
+      "stuckFix": "Sus VM ya no existen y ProxCenter lo vuelve a intentar solo: la pestaña Escritorios dice qué lo bloquea. Si el dominio ha desaparecido definitivamente, haga que ProxCenter olvide estos equipos.",
       "edit": "Editar",
       "delete": "Eliminar",
       "deleteTitle": "Eliminar el pool {name}",
@@ -17573,7 +17576,9 @@
       "ad_refused": "La VM ya no existe, pero el dominio rechaza quitar su equipo",
       "ad_not_ours": "El equipo se quedó en el dominio: ya no lleva la marca de ProxCenter",
       "ad_domain_unknown": "El equipo se quedó en su dominio: el pool ya no tiene ninguno",
-      "ad_gone_elsewhere": "Es posible que el equipo siga en el dominio: no se pudo consultar a su controlador"
+      "ad_gone_elsewhere": "Es posible que el equipo siga en el dominio: no se pudo consultar a su controlador",
+      "ad_forgotten": "El equipo sigue habilitado en el dominio: se indicó a ProxCenter que lo olvidara",
+      "computer_not_stuck": "No se ha olvidado nada: ProxCenter está quitando el equipo ahora mismo, o su VM ha vuelto. Vuelva a mirar la lista."
     },
     "portals": {
       "title": "Portales",
@@ -17692,6 +17697,7 @@
         "pool_full": "El pool {name} está lleno: ningún escritorio libre",
         "desktop_error": "El escritorio {name} tiene un error",
         "pool_error": "El pool {name} no se puede aprovisionar",
+        "computers_stuck": "{count, plural, one {Pool {name}: # equipo no puede salir del dominio} other {Pool {name}: # equipos no pueden salir del dominio}}",
         "portal_never_seen": "El portal {name} nunca se ha conectado"
       },
       "stateRing": "Escritorios por estado",
@@ -17827,8 +17833,8 @@
       "rdp_ad_name_taken": "Quite ese equipo del dominio si nadie lo usa, o cambie los nombres de escritorio del pool.",
       "rdp_ad_refused": "El proveedor puede usar «Probar» en los ajustes del dominio: la cuenta de servicio es rechazada o no puede crear equipos en la OU.",
       "rdp_ad_unreachable": "Compruebe que un controlador de dominio está encendido. El proveedor puede usar «Probar» en los ajustes del dominio para ver qué falla.",
-      "ad_unreachable": "Ningún controlador de dominio responde. ProxCenter vuelve a intentarlo solo. Si un controlador se retiró para siempre, el proveedor debe quitarlo de los ajustes del dominio.",
-      "ad_refused": "ProxCenter vuelve a intentarlo solo. El proveedor debe dar a la cuenta de servicio el derecho de eliminar equipos en la OU, o comprobar su contraseña."
+      "ad_unreachable": "Ningún controlador de dominio responde. ProxCenter vuelve a intentarlo solo. Si un controlador se retiró para siempre, el proveedor debe quitarlo de los ajustes del dominio. Si el dominio mismo ha desaparecido para siempre, use «Olvidar este equipo».",
+      "ad_refused": "ProxCenter vuelve a intentarlo solo. El proveedor debe dar a la cuenta de servicio el derecho de eliminar equipos en la OU, o comprobar su contraseña. Si el dominio mismo ha desaparecido para siempre, use «Olvidar este equipo»."
     },
     "domains": {
       "title": "Dominios de Active Directory",
@@ -17922,6 +17928,12 @@
         "delete": "Dominio eliminado",
         "test": "Dominio probado"
       }
+    },
+    "forget": {
+      "title": "{count, plural, one {Olvidar {name}} other {Olvidar # equipos}}",
+      "confirm": "{count, plural, one {ProxCenter deja de intentar quitar este equipo del dominio. Sigue en Active Directory, habilitado: alguien tiene que eliminarlo allí a mano.} other {ProxCenter deja de intentar quitar estos equipos del dominio. Siguen en Active Directory, habilitados: alguien tiene que eliminarlos allí a mano.}}",
+      "names": "Equipos que se olvidan",
+      "action": "{count, plural, one {Olvidar este equipo} other {Olvidar estos # equipos}}"
     }
   }
 }

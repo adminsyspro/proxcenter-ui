@@ -70,7 +70,7 @@ describe('menu', () => {
 describe('PoolsTable', () => {
   it('tells how many desktops of an RDP pool are prepared, only while some are not', () => {
     const line = (over: Partial<typeof POOL>, counts: Partial<typeof POOL.counts>) => {
-      const { unmount } = renderWithProviders(<PoolsTable pools={[{ ...POOL, ...over, counts: { ...POOL.counts, ...counts } }]} options={OPTIONS} onEdit={vi.fn()} onDelete={vi.fn()} />)
+      const { unmount } = renderWithProviders(<PoolsTable pools={[{ ...POOL, ...over, counts: { ...POOL.counts, ...counts } }]} options={OPTIONS} onEdit={vi.fn()} onDelete={vi.fn()} onForget={vi.fn()} />)
       const said = screen.queryByText(/prepared/)?.textContent ?? null
       unmount()
       return said
@@ -82,7 +82,7 @@ describe('PoolsTable', () => {
   })
 
   it('shows the counts, the location, the template and why a pool is stuck', () => {
-    renderWithProviders(<PoolsTable pools={[{ ...POOL, lastError: 'template_missing' }]} options={OPTIONS} onEdit={vi.fn()} onDelete={vi.fn()} />)
+    renderWithProviders(<PoolsTable pools={[{ ...POOL, lastError: 'template_missing' }]} options={OPTIONS} onEdit={vi.fn()} onDelete={vi.fn()} onForget={vi.fn()} />)
     expect(screen.getByText('1 free · 2 assigned · 3/5')).toBeTruthy()
     expect(screen.getByText('PVE-PROD')).toBeTruthy()
     expect(screen.getByText('win11-tpl')).toBeTruthy()
@@ -91,7 +91,7 @@ describe('PoolsTable', () => {
 
   it('confirms a deletion in a dialog that says how many desktops go', async () => {
     const onDelete = vi.fn()
-    renderWithProviders(<PoolsTable pools={[POOL]} options={OPTIONS} onEdit={vi.fn()} onDelete={onDelete} />)
+    renderWithProviders(<PoolsTable pools={[POOL]} options={OPTIONS} onEdit={vi.fn()} onDelete={onDelete} onForget={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(/Its 3 desktops will be destroyed/)).toBeTruthy()
@@ -1553,7 +1553,7 @@ describe('PoolDialog RDP', () => {
 })
 
 describe('PoolsTable held back', () => {
-  const show = (lastError: string) => renderWithProviders(<PoolsTable pools={[{ ...POOL, protocols: ['rdp'], lastError }]} options={OPTIONS} onEdit={vi.fn()} onDelete={vi.fn()} />)
+  const show = (lastError: string) => renderWithProviders(<PoolsTable pools={[{ ...POOL, protocols: ['rdp'], lastError }]} options={OPTIONS} onEdit={vi.fn()} onDelete={vi.fn()} onForget={vi.fn()} />)
 
   it('says why a pool is held back and what to do, cause first', () => {
     show('rdp_no_address')
@@ -2125,6 +2125,16 @@ describe('DesktopsTable says one thing at a time', () => {
 })
 
 describe('VdiOverview alerts', () => {
+  it('counts the computers that cannot leave their domain', () => {
+    for (const [count, text] of [[1, 'Pool sales: 1 computer cannot leave the domain'], [12, 'Pool sales: 12 computers cannot leave the domain']] as const) {
+      renderWithProviders(<VdiOverview overview={{ ...OVERVIEW, alerts: [{ kind: 'computers_stuck', poolId: 'p1', name: 'sales', count }] }} />)
+      expect(screen.getByTestId('vdi-alert-computers_stuck').textContent).toBe(text)
+      // The tile above says it too.
+      expect(screen.getAllByText(text)).toHaveLength(2)
+      cleanup()
+    }
+  })
+
   it('shows a code it does not know without parentheses inside parentheses', () => {
     renderWithProviders(<VdiOverview overview={{ ...OVERVIEW, alerts: [{ kind: 'pool_error', poolId: 'p1', name: 'sales', code: 'from_the_future' }] }} />)
     const text = screen.getByTestId('vdi-alert-pool_error').textContent!
@@ -2239,12 +2249,12 @@ describe('A pool in a domain', () => {
   const show = (over: Record<string, unknown>) => renderWithProviders(<DesktopsTable desktops={[{ ...desktop, ...over }]} vdiUsers={OPTIONS.vdiUsers} rdp onAction={vi.fn()} />)
 
   it('names the domain in the list of pools', () => {
-    renderWithProviders(<PoolsTable pools={[{ ...POOL, domainId: 'dom1' }]} options={{ ...OPTIONS, domains: [{ id: 'dom1', name: 'Head office' }] }} onEdit={vi.fn()} onDelete={vi.fn()} />)
+    renderWithProviders(<PoolsTable pools={[{ ...POOL, domainId: 'dom1' }]} options={{ ...OPTIONS, domains: [{ id: 'dom1', name: 'Head office' }] }} onEdit={vi.fn()} onDelete={vi.fn()} onForget={vi.fn()} />)
     expect(screen.getByText('Domain: Head office')).toBeTruthy()
   })
 
   it('says that a domain is not one of the reader, once those are known', () => {
-    const show = (options: any) => renderWithProviders(<PoolsTable pools={[{ ...POOL, domainId: 'gone' }]} options={options} onEdit={vi.fn()} onDelete={vi.fn()} />)
+    const show = (options: any) => renderWithProviders(<PoolsTable pools={[{ ...POOL, domainId: 'gone' }]} options={options} onEdit={vi.fn()} onDelete={vi.fn()} onForget={vi.fn()} />)
     show({ ...OPTIONS, domains: [] })
     expect(screen.getByText('Domain not available to you')).toBeTruthy()
     expect(document.body.textContent).not.toContain('gone')
@@ -2276,6 +2286,61 @@ describe('A pool in a domain', () => {
     cleanup()
     show({ state: 'deleting', error: 'ad_refused' })
     expect(screen.getByTestId('vdi-remedy-ad_refused').textContent).toMatch(/service account/)
+  })
+
+  it('offers to forget the computer once its VM is gone, and says before that it stays in the directory, enabled, to be deleted there by hand', () => {
+    for (const error of ['ad_unreachable', 'ad_refused']) {
+      const onAction = vi.fn()
+      renderWithProviders(<DesktopsTable desktops={[{ ...desktop, state: 'deleting', error }]} vdiUsers={[]} rdp onAction={onAction} />)
+      expect(screen.getByTestId(`vdi-remedy-${error}`).textContent).toMatch(/gone for good.*Forget this computer/)
+      fireEvent.click(screen.getByRole('button', { name: 'Forget this computer' }))
+      const dialog = screen.getByRole('dialog')
+      expect(dialog.textContent).toContain('Forget vdi-1')
+      expect(dialog.textContent).toMatch(/ProxCenter stops trying.*stays in Active Directory, enabled.*by hand/)
+      expect(onAction).not.toHaveBeenCalled()
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Forget this computer' }))
+      expect(onAction).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'd1' }), 'forget')
+      cleanup()
+    }
+  })
+
+  it('never offers it while a VM may be there', () => {
+    for (const over of [{ state: 'deleting' }, { state: 'deleting', error: 'destroy_failed' }, { state: 'error', error: 'ad_unreachable' }, {}]) {
+      show(over)
+      expect(screen.queryByRole('button', { name: /Forget/ })).toBeNull()
+      cleanup()
+    }
+  })
+
+  const STUCK = [{ id: 'd1', name: 'vdi-1' }, { id: 'd2', name: 'vdi-2' }]
+  const showPool = (over: Record<string, unknown>, onForget = vi.fn()) => {
+    renderWithProviders(<PoolsTable pools={[{ ...POOL, domainId: 'dom1', ...over }]} options={null} onEdit={vi.fn()} onDelete={vi.fn()} onForget={onForget} />)
+    return onForget
+  }
+
+  it('says why the deletion of a pool lasts, and forgets all its computers at once, each named first', () => {
+    const onForget = showPool({ deletingAt: '2026-12-26T10:00:00Z', stuckComputers: STUCK })
+    expect(screen.getByTestId('vdi-pool-p1').textContent).toMatch(/Deleting.*2 computers still in the domain/)
+    fireEvent.click(within(screen.getByTestId('vdi-pool-stuck-p1')).getByRole('button', { name: 'Forget these 2 computers' }))
+    const dialog = screen.getByRole('dialog')
+    for (const { name } of STUCK) expect(within(dialog).getByText(name)).toBeTruthy()
+    expect(dialog.textContent).toMatch(/stay in Active Directory, enabled.*by hand/)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Forget these 2 computers' }))
+    expect(onForget).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'p1' }), ['d1', 'd2'])
+  })
+
+  it('says it of one computer in the singular', () => {
+    showPool({ deletingAt: '2026-12-26T10:00:00Z', stuckComputers: STUCK.slice(0, 1) })
+    expect(screen.getByTestId('vdi-pool-p1').textContent).toContain('1 computer still in the domain')
+    expect(screen.getByRole('button', { name: 'Forget this computer' })).toBeTruthy()
+  })
+
+  it('offers it for a pool that is being deleted only', () => {
+    for (const over of [{ stuckComputers: STUCK }, { deletingAt: '2026-12-26T10:00:00Z', stuckComputers: [] }]) {
+      showPool(over)
+      expect(screen.queryByTestId('vdi-pool-stuck-p1')).toBeNull()
+      cleanup()
+    }
   })
 
   it('says nothing under the table for another desktop being deleted', () => {

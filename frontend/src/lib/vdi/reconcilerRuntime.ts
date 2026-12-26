@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto"
 import os from "node:os"
 
-import type { VdiPool } from "@prisma/client"
+import type { VdiDesktop, VdiPool } from "@prisma/client"
 
 import { forgetCachedGuest, setCachedGuestStatus } from "@/lib/cache/inventoryCache"
 import { getConnectionById } from "@/lib/connections/getConnection"
@@ -259,6 +259,25 @@ async function guestOnPve(pool: VdiPool, vmid: number, node?: string): Promise<{
     if (!Array.isArray(list)) throw new Error("cluster_resources_unreadable")
     const found = list.find(r => Number(r.vmid) === vmid && r.type === "qemu")
     return found?.node ? { node: found.node, name: await nameOnNode(conn, found.node, vmid) } : null
+  })
+}
+
+/**
+ * Those of `desktops` whose VM is gone, as Proxmox itself says now. The number may
+ * belong to another VM by now; one that does not say its name may still be theirs.
+ */
+export async function withoutVm(pool: Pick<VdiPool, "tenantId" | "connectionId">, desktops: Array<Pick<VdiDesktop, "id" | "vmid" | "name">>): Promise<string[]> {
+  return runWithBackgroundTenant(pool.tenantId, async () => {
+    const conn = await getConnectionById(pool.connectionId)
+    const list = await pveFetch<Array<{ vmid?: number | string; node?: string; type?: string }>>(conn, "/cluster/resources?type=vm")
+    if (!Array.isArray(list)) throw new Error("cluster_resources_unreadable")
+    const nodes = new Map(list.filter(r => r.type === "qemu").map(r => [Number(r.vmid), r.node]))
+    const there = async (d: Pick<VdiDesktop, "vmid" | "name">) => {
+      if (!nodes.has(d.vmid)) return false
+      return (await nameOnNode(conn, nodes.get(d.vmid) ?? "", d.vmid).catch(() => d.name)) === d.name
+    }
+    const kept = await Promise.all(desktops.map(there))
+    return desktops.filter((_d, i) => !kept[i]).map(d => d.id)
   })
 }
 

@@ -62,7 +62,7 @@ export default function VdiOverview({ overview, onNavigate, onOpenSession }: { o
             icon='ri-alarm-warning-line'
             label={t('overview.alerts')}
             value={alertCount}
-            subtitle={firstAlert ? t(`overview.alert.${firstAlert.kind}`, { name: firstAlert.name }) : t('overview.allClear')}
+            subtitle={firstAlert ? t(`overview.alert.${firstAlert.kind}`, { name: firstAlert.name, count: firstAlert.count ?? 0 }) : t('overview.allClear')}
             color={alertCount === 0 ? 'default' : hasError ? 'error' : 'warning'}
           />
         </Clickable>

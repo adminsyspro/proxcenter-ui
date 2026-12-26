@@ -14,6 +14,7 @@ import { GuestGlyph, NodeGlyph } from '@/components/ui/glyphs'
 import { formatBytes } from '@/utils/format'
 
 import CertificateDialog from './CertificateDialog'
+import ForgetDialog from './ForgetDialog'
 import { ErrorText, signalSx } from './PortalFields'
 import { PREP_ERRORS, SMALL_SELECT_SX, TEMPLATE_ERRORS, vdiErrorText, vdiUserLabel, vdiUserLine, type VdiDesktopRow, type VdiOptions } from './types'
 import { usePaged } from './usePaged'
@@ -38,7 +39,7 @@ function gauge(d: VdiDesktopRow, testId: string, percent: number | null, title?:
   )
 }
 
-export type DesktopAction = 'assign' | 'unassign' | 'retry' | 'delete'
+export type DesktopAction = 'assign' | 'unassign' | 'retry' | 'delete' | 'forget'
 
 /** Of a desktop being deleted: its computer cannot be removed from the domain yet. */
 const LEAVE_ERRORS = ['ad_unreachable', 'ad_refused']
@@ -79,6 +80,7 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
   const [remove, setRemove] = useState<VdiDesktopRow | null>(null)
   const [free, setFree] = useState<VdiDesktopRow | null>(null)
   const [menu, setMenu] = useState<{ anchor: HTMLElement; desktop: VdiDesktopRow } | null>(null)
+  const [forget, setForget] = useState<VdiDesktopRow | null>(null)
   const [certificate, setCertificate] = useState<VdiDesktopRow | null>(null)
   const { rows, pager } = usePaged(desktops, 'vdi-desktops-pager')
 
@@ -86,11 +88,12 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
     return <Typography variant='body2' sx={{ py: 4, textAlign: 'center', color: 'text.secondary' }}>{t('desktops.empty')}</Typography>
   }
 
-  const action = (key: string, icon: string, onClick: (e: React.MouseEvent<HTMLElement>) => void, menuButton?: boolean) => (
-    <Tooltip title={t(`desktops.${key}`)}>
-      <IconButton size='small' aria-label={t(`desktops.${key}`)} aria-haspopup={menuButton ? 'menu' : undefined} onClick={onClick}><i className={icon} /></IconButton>
+  const button = (label: string, icon: string, onClick: (e: React.MouseEvent<HTMLElement>) => void, menuButton?: boolean) => (
+    <Tooltip title={label}>
+      <IconButton size='small' aria-label={label} aria-haspopup={menuButton ? 'menu' : undefined} onClick={onClick}><i className={icon} /></IconButton>
     </Tooltip>
   )
+  const action = (key: string, ...rest: [icon: string, onClick: (e: React.MouseEvent<HTMLElement>) => void, menuButton?: boolean]) => button(t(`desktops.${key}`), ...rest)
 
   const stateText = (d: VdiDesktopRow) => {
     if (d.state === 'error' && d.error) return vdiErrorText(t as any, d.error)
@@ -193,6 +196,7 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
                   {d.state === 'assigned' && action('unassign', 'ri-user-unfollow-line', () => setFree(d))}
                   {(d.state === 'error' || waitsForBoot(d)) && action('retry', 'ri-refresh-line', () => onAction(d, 'retry'))}
                   {(d.state !== 'provisioning' || waitsForBoot(d)) && d.state !== 'deleting' && action('delete', 'ri-delete-bin-line', () => setRemove(d))}
+                  {leaving(d) && button(t('forget.action', { count: 1 }), 'ri-link-unlink-m', () => setForget(d))}
                   {rdp && d.rdpReady && d.state !== 'deleting' && action('more', 'ri-more-2-fill', e => setMenu({ anchor: e.currentTarget, desktop: d }), true)}
                 </TableCell>
               </TableRow>
@@ -214,6 +218,8 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
         </MenuItem>
       </Menu>
       <CertificateDialog desktop={certificate} onClose={() => setCertificate(null)} onAccepted={onChanged} />
+
+      <ForgetDialog computers={forget ? [forget] : []} onClose={() => setForget(null)} onForget={() => onAction(forget!, 'forget')} />
 
       <Dialog open={!!assign} onClose={() => setAssign(null)} maxWidth='xs' fullWidth>
         <DialogTitle>{assign ? t('desktops.assignTitle', { name: assign.name }) : ''}</DialogTitle>

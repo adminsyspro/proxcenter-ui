@@ -18,6 +18,7 @@ const ALERT_ICONS = {
   pool_full: 'ri-alarm-warning-line',
   desktop_error: 'ri-error-warning-line',
   pool_error: 'ri-stack-line',
+  computers_stuck: 'ri-link-unlink-m',
   portal_never_seen: 'ri-door-open-line',
 } as const
 
@@ -38,7 +39,7 @@ export const AlertsCard = forwardRef<HTMLDivElement, { alerts: VdiOverviewData['
           <Box key={`${a.kind}-${a.desktopId ?? a.portalId ?? a.poolId}`} sx={{ display: 'flex', alignItems: 'center', gap: 1 }} data-testid={`vdi-alert-${a.kind}`}>
             <Box component='i' className={ALERT_ICONS[a.kind]} sx={{ color: a.kind === 'portal_never_seen' ? 'warning.main' : 'error.main' }} />
             <Typography variant='body2'>
-              {t(`overview.alert.${a.kind}`, { name: a.name })}
+              {t(`overview.alert.${a.kind}`, { name: a.name, count: a.count ?? 0 })}
               {a.code && <> (<ErrorText code={a.code} />)</>}
             </Typography>
           </Box>

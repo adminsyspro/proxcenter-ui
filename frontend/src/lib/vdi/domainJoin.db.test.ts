@@ -11,11 +11,13 @@ import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
 
 vi.hoisted(() => { process.env.APP_SECRET ||= 'domain-join-test' })
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/audit', () => ({ audit: async () => 'a' }))
 
 const { BIND_PASSWORD, DIRECTORY_TEXT, FakeDirectory, makeAuthority, makeCertificate, testDomain } = await import('./__tests__/fakeDirectory')
 const { computerMarker } = await import('./directory')
 const { withStoredDirectory } = await import('./directorySignIn')
 const { deleteDomain } = await import('./domains')
+const { forgetComputers } = await import('./forgetComputers')
 const { runVdiPass, newReconcilerMemory } = await import('./reconciler')
 const { AGENT_SILENT } = await import('./windowsGuest')
 const { encryptSecret } = await import('@/lib/crypto/secret')
@@ -737,6 +739,57 @@ describe('a desktop that is deleted', () => {
     expect(names()).toEqual(['VDI-2$'])
     await l.upTo(5 * MIN)
     expect((await row('d2'))?.error).toBe('ad_unreachable')
+  })
+
+  describe('whose computer an administrator has ProxCenter forget', () => {
+    const p1 = () => prismaTest.vdiPool.findUniqueOrThrow({ where: { id: 'p1' } })
+    const forget = async (...ids: string[]) => forgetComputers(await p1(), ids)
+
+    it('goes at once with its pool and its domain, when nobody answers there any more', async () => {
+      await pool({ deletingAt: NOW, enabled: false })
+      const l = lab()
+      await leaving(l)
+      silentDirectory()
+      await l.passAt(MIN)
+      expect(await forget('d1')).toEqual(['d1'])
+      await l.passAt(2 * MIN)
+      expect(await prismaTest.vdiPool.count()).toBe(0)
+      await deleteDomain('dom1')
+      expect(audits(l, LEFT)).toEqual([])
+    })
+
+    it('is left alone by a removal that signs in after that: the journal says that its computer stays', async () => {
+      await pool()
+      const l = lab()
+      await leaving(l)
+      silentDirectory()
+      await l.passAt(MIN)
+      let forgotten: string[] = []
+      ad.fault = async op => { if (op === 'bind') forgotten = await forget('d1'); return undefined }
+      await l.passAt(2 * MIN)
+      expect(forgotten).toEqual(['d1'])
+      expect(await row()).toBeNull()
+      expect(names()).toEqual(['VDI-1$'])
+      expect(audits(l, LEFT)).toEqual([])
+      expect(audits(l, 'vdi.desktop.delete')).toEqual([])
+    })
+
+    it('is not forgotten once its removal has begun, which alone writes its row and the journal', async () => {
+      await pool()
+      const l = lab()
+      await leaving(l)
+      ad.fault = op => (op === 'delete' ? 50 : undefined)
+      await l.passAt(MIN)
+      expect((await row())?.error).toBe('ad_refused')
+      let forgotten: string[] | null = null
+      ad.fault = async op => { if (op === 'delete') forgotten ??= await forget('d1'); return undefined }
+      await l.passAt(2 * MIN)
+      expect(forgotten).toEqual([])
+      expect(await row()).toBeNull()
+      expect(names()).toEqual([])
+      expect(audits(l, LEFT)).toEqual([expect.objectContaining({ details: expect.objectContaining({ result: 'deleted' }) })])
+      expect(audits(l, 'vdi.desktop.delete')).toHaveLength(1)
+    })
   })
 
   /** More desktops than a node takes jobs in a pass, their VMs gone, their directory away. */

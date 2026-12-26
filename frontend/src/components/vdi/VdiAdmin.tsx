@@ -30,6 +30,9 @@ import VdiOverview, { type VdiOverviewTarget } from './VdiOverview'
 import { ErrorText } from './PortalFields'
 import { SMALL_SELECT_SX, type VdiBrokerState, type VdiDesktopRow, type VdiDomainRow, type VdiEntitlementRow, type VdiOptions, type VdiOverviewData, type VdiPoolRow, type VdiPortalRow, type VdiRealmRow, type VdiSessionRow, type VdiTemplateBuildRow, type VdiTenantNetworksRow } from './types'
 
+/** The dialogs of a domain cannot be closed until the answer: past that, they say that nobody knows. */
+const DOMAIN_LIMIT_MS = 30_000
+
 type TabId = 'overview' | 'pools' | 'desktops' | 'entitlements' | 'sessions' | 'realms' | 'portals'
 /** Every vdi.manage admin manages the realms of its own tenant; the provider chooses the tenant. */
 const TABS: TabId[] = ['overview', 'pools', 'desktops', 'entitlements', 'sessions', 'realms']
@@ -173,7 +176,7 @@ export default function VdiAdmin() {
 
   const domainActions = {
     onSave: async (domain: VdiDomainRow | null, body: DomainBody): Promise<DomainRefusal | null> => {
-      const r = await (domain ? vdiSend(`/api/v1/vdi/domains/${domain.id}`, 'PATCH', body) : vdiSend('/api/v1/vdi/domains', 'POST', body))
+      const r = await (domain ? vdiSend(`/api/v1/vdi/domains/${domain.id}`, 'PATCH', body, DOMAIN_LIMIT_MS) : vdiSend('/api/v1/vdi/domains', 'POST', body, DOMAIN_LIMIT_MS))
       refreshDomains()
       return r.ok === false ? r : null
     },
@@ -184,7 +187,7 @@ export default function VdiAdmin() {
       return r as { ok: false; code: string }
     },
     onDelete: async (domain: VdiDomainRow): Promise<DomainRefusal | null> => {
-      const r = await vdiSend(`/api/v1/vdi/domains/${domain.id}`, 'DELETE')
+      const r = await vdiSend(`/api/v1/vdi/domains/${domain.id}`, 'DELETE', undefined, DOMAIN_LIMIT_MS)
       refreshDomains()
       return r.ok === false ? r : null
     },

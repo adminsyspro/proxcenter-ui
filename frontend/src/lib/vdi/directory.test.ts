@@ -197,7 +197,7 @@ describe('computers', () => {
     expect(Object.fromEntries(Object.entries(attrs).map(([k, v]) => [k, v.map(String)]))).toEqual({
       objectclass: ['computer'], samaccountname: ['VDI-1$'], useraccountcontrol: ['4096'], dnshostname: ['VDI-1.corp.test'], description: ['ProxCenter VDI d1'],
     })
-    expect(await withDirectory(domain(), d => d.findComputer('vdi-1'))).toEqual({ guid, marker: MARKER, inOu: true })
+    expect(await withDirectory(domain(), d => d.findComputer('vdi-1'))).toEqual({ guid, marker: MARKER })
   })
 
   it('writes in an OU whose name holds a comma', async () => {
@@ -213,7 +213,7 @@ describe('computers', () => {
     expect(await failure(withDirectory(domain(), d => d.createComputer('VDI-1', MARKER, oneTime())))).toBe('ad_name_taken')
     expect(ad.entries.filter(e => e.dn.startsWith('CN=VDI-1,'))).toEqual([theirs])
     expect(JSON.stringify(theirs.attrs)).toBe(before)
-    expect(await withDirectory(domain(), d => d.findComputer('VDI-1'))).toEqual({ guid: theirs.guid, marker: 'mail server', inOu: ou === OU })
+    expect(await withDirectory(domain(), d => d.findComputer('VDI-1'))).toEqual({ guid: theirs.guid, marker: 'mail server' })
   })
 
   it('says a refusal of the directory without its words', async () => {

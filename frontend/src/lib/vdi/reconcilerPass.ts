@@ -30,6 +30,8 @@ export interface Pass {
   taken: Set<number>
   /** Names in use on each connection, in lower case: Windows and DNS do not tell case apart. */
   names: Map<string, Set<string>>
+  /** Those of the desktops of each domain, on any connection: a computer's name is unique in its domain. */
+  domainNames: Map<string, Set<string>>
   /** Jobs scheduled, per turn (`turnOf`), and jobs of all of them, per node. */
   queued: Map<string, number>
   perNode: Map<string, number>

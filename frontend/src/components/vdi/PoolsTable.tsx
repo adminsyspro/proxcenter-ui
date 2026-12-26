@@ -133,7 +133,7 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
       <Dialog open={!!toDelete} onClose={() => setToDelete(null)} maxWidth='xs' fullWidth>
         <DialogTitle>{toDelete ? t('pools.deleteTitle', { name: toDelete.name }) : ''}</DialogTitle>
         <DialogContent sx={{ pt: '20px !important' }}>
-          <Typography variant='body2'>{toDelete ? t('pools.deleteConfirm', { count: toDelete.counts.total }) : ''}</Typography>
+          <Typography variant='body2'>{toDelete ? t(toDelete.domainId ? 'pools.deleteConfirmDomain' : 'pools.deleteConfirm', { count: toDelete.counts.total }) : ''}</Typography>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setToDelete(null)}>{t('common.cancel')}</Button>

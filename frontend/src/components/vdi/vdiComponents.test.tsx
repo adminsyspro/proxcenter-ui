@@ -98,6 +98,18 @@ describe('PoolsTable', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
     expect(onDelete).toHaveBeenCalledWith(POOL)
   })
+
+  it.each([
+    [0, null, 'This pool has no desktop. This cannot be undone.'],
+    [1, null, 'Its desktop will be destroyed in Proxmox, even if it is assigned. This cannot be undone.'],
+    [1, 'dom1', 'Its desktop will be destroyed in Proxmox, even if it is assigned. Its computer will be deleted from the domain. This cannot be undone.'],
+    [4, 'dom1', 'Its 4 desktops will be destroyed in Proxmox, assigned ones included. Their computers will be deleted from the domain. This cannot be undone.'],
+    [0, 'dom1', 'This pool has no desktop. This cannot be undone.'],
+  ])('says what goes with %i desktops, domain %s', async (total, domainId, text) => {
+    renderWithProviders(<PoolsTable pools={[{ ...POOL, domainId, counts: { ...POOL.counts, total } }]} options={OPTIONS} onEdit={vi.fn()} onDelete={vi.fn()} onForget={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(within(await screen.findByRole('dialog')).getByText(text)).toBeTruthy()
+  })
 })
 
 describe('PoolDialog', () => {
@@ -2656,6 +2668,15 @@ describe('DomainDialog', () => {
     test()
     await waitFor(() => expect(result().textContent).toMatch(/ProxCenter waits up to an hour before it uses the service account again/))
     expect(result().textContent).toMatch(/no desktop joins the domain and nobody opens/)
+    for (const [label, value] of [['Password', 'typed'], ['DNS name', 'other.test'], ['OU of the computers', 'OU=New,DC=corp,DC=test']]) {
+      cleanup()
+      const other = show()
+      type(label, value)
+      other.onTest.mockResolvedValue(failing('sign_in', 'ad_bind_refused'))
+      test()
+      await waitFor(() => expect(result().textContent).toMatch(/refuses the service account/))
+      expect(result().textContent).not.toMatch(/an hour/)
+    }
     cleanup()
     const fresh = show({ domain: null })
     for (const [label, value] of [['DNS name', 'corp.test'], ['Domain controllers', 'dc1.corp.test'], ['OU of the computers', 'OU=VDI,DC=corp,DC=test'], ['Service account', 'svc'], ['Password', 'x']]) type(label, value)
@@ -2666,8 +2687,8 @@ describe('DomainDialog', () => {
   })
 
   it.each([
-    ['dc1.corp.test', ['Tested with dc1.corp.test.', 'The controllers listed after it were not tried.']],
-    ['dc2.corp.test', ['Tested with dc2.corp.test.', 'Signing in to dc1.corp.test failed.', 'The controller listed after it was not tried.']],
+    ['dc1.corp.test', ['Tested with dc1.corp.test.', 'Not tried: dc2.corp.test, dc3.corp.test.']],
+    ['dc2.corp.test', ['Tested with dc2.corp.test.', 'Signing in to dc1.corp.test failed.', 'Not tried: dc3.corp.test.']],
     ['dc3.corp.test', ['Tested with dc3.corp.test.', 'Signing in to dc1.corp.test, dc2.corp.test failed.']],
   ])('says of the other controllers what became of them when %s answered', async (controller, sentences) => {
     const { onTest } = show({ domain: { ...DOMAIN, controllers: ['dc1.corp.test', 'dc2.corp.test', 'dc3.corp.test'] } })

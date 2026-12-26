@@ -311,10 +311,11 @@ function refuse(pass: Pass, pool: VdiPool, code: string) {
 /**
  * Names for the next desktops of the pool, one per call. Numbers only go up,
  * except with RDP: a Windows name holds 15 characters, so the lowest free
- * number is taken, one no VM of the cluster has. Null when none fits.
+ * number is taken, one no VM of the cluster has, nor any desktop of the domain.
+ * Null when none fits.
  */
 function desktopNames(pass: Pass, pool: PoolRow): () => string | null {
-  const used = pass.names.get(pool.connectionId) ?? new Set<string>()
+  const used = [pass.names.get(pool.connectionId), pool.domainId ? pass.domainNames.get(pool.domainId) : undefined].filter(names => names !== undefined)
   const rdp = offersRdp(pool)
   let n = rdp ? 0 : Math.max(0, ...pool.desktops.map(d => nameNumber(pool.namePattern, d.name) ?? 0))
   return () => {
@@ -322,8 +323,8 @@ function desktopNames(pass: Pass, pool: PoolRow): () => string | null {
     do {
       name = pool.namePattern.replace("{n}", String(++n))
       if (rdp && !WINDOWS_NAME.test(name)) return null
-    } while (rdp && used.has(name.toLowerCase()))
-    used.add(name.toLowerCase())
+    } while (rdp && used.some(names => names.has(name.toLowerCase())))
+    for (const names of used) names.add(name.toLowerCase())
     return name
   }
 }
@@ -474,7 +475,7 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
   const pass: Pass = {
     deps, memory: deps.memory ?? sharedMemory, now: deps.now(), report,
     taken: new Set((await prisma.vdiDesktop.findMany({ select: { vmid: true } })).map(d => d.vmid)),
-    names: new Map(), queued: new Map(), perNode: new Map(), poolError: new Map(), refused: new Set(), prepFailed: new Map(), silent: new Set(), jobs: [], leaseLost: false,
+    names: new Map(), domainNames: new Map(), queued: new Map(), perNode: new Map(), poolError: new Map(), refused: new Set(), prepFailed: new Map(), silent: new Set(), jobs: [], leaseLost: false,
   }
   report.closedLost = await closeLostSessions(pass)
 
@@ -488,8 +489,13 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
     const guests = guestsByConnection.get(pool.connectionId) ?? null
     for (const g of guests?.keys() ?? []) pass.taken.add(g)
     const names = pass.names.get(pool.connectionId) ?? new Set([...(guests?.values() ?? [])].map(g => (g.name ?? "").toLowerCase()))
-    for (const d of pool.desktops) names.add(d.name.toLowerCase())
+    const inDomain = pool.domainId ? pass.domainNames.get(pool.domainId) ?? new Set<string>() : null
+    for (const d of pool.desktops) {
+      names.add(d.name.toLowerCase())
+      inDomain?.add(d.name.toLowerCase())
+    }
     pass.names.set(pool.connectionId, names)
+    if (pool.domainId && inDomain) pass.domainNames.set(pool.domainId, inDomain)
     // A failed /cluster/resources reads as no guest at all: the pool's own
     // template is the witness that the map is real.
     if (guests && guests.has(pool.templateVmid)) await judgeDesktops(pass, pool, guests)

@@ -2062,6 +2062,30 @@ describe('a Windows desktop prepared for RDP before its first user', () => {
       expect((await names()).filter(n => !['vdi-sales-2', 'vdi-sales-4'].includes(n)).sort()).toEqual(['vdi-sales-1', 'vdi-sales-5', 'vdi-sales-6', 'vdi-sales-7'])
     })
 
+    it("takes none of the domain's other pools, on whatever connection, in the same pass too", async () => {
+      const domain = (id: string) => prismaTest.vdiDomain.create({ data: { id, name: id, dnsName: `${id}.example`, netbiosName: 'X', controllers: ['dc1.x.example'], bindUser: 'svc', bindPasswordEnc: 'x', computersOu: 'OU=VDI' } })
+      await Promise.all([
+        domain('dom1'), domain('dom2'),
+        prismaTest.$transaction([
+          prismaTest.connection.create({ data: { id: 'c2', name: 'PVE2', type: 'pve', baseUrl: 'https://pve2:8006', apiTokenEnc: 'x' } }),
+          prismaTest.providerConnection.create({ data: { connectionId: 'c2' } }),
+        ]),
+      ])
+      await rdpPool({ domainId: 'dom1', minSize: 2, maxSize: 9, maxConcurrentPerNode: 9 })
+      const here = await prismaTest.vdiPool.findFirstOrThrow({ where: { id: 'p1' } })
+      const elsewhere = (id: string, domainId: string | null) => prismaTest.vdiPool.create({ data: { ...(here as any), id, name: id, connectionId: 'c2', domainId } })
+      await elsewhere('p2', 'dom1')
+      await elsewhere('p3', 'dom2')
+      await desktop('o1', 28650, 'deleting', { poolId: 'p2', name: 'VDI-sales-1' })
+      const f = setup()
+      await runVdiPass(f.deps)
+      const of = async (poolId: string) => (await prisma().findMany({ where: { poolId, state: { not: 'deleting' } } })).map(d => d.name)
+      const inDom1 = [...await of('p1'), ...await of('p2')]
+      expect(inDom1.sort()).toEqual(['vdi-sales-2', 'vdi-sales-3', 'vdi-sales-4', 'vdi-sales-5'])
+      // Another domain, with names of its own: only its cluster counts.
+      expect(await of('p3')).toHaveLength(2)
+    })
+
     it('is never longer than 15 characters: such a desktop is not cloned', async () => {
       // 99 is the last number that fits.
       await rdpPool({ namePattern: 'vdi-marketing{n}', minSize: 3, maxSize: 20 })

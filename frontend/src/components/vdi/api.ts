@@ -1,13 +1,17 @@
 // Calls of the VDI screens (roadmap#285). A refusal comes back as the API's
 // error code, shown through vdiErrorText.
-export async function vdiSend(url: string, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', body?: unknown): Promise<{ ok: true; data: any } | { ok: false; code: string; violations?: string[]; pools?: string[]; fields?: string[] }> {
+// `limitMs`: past it, `no_answer`: nobody knows what came of the call.
+export async function vdiSend(url: string, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', body?: unknown, limitMs?: number): Promise<{ ok: true; data: any } | { ok: false; code: string; violations?: string[]; pools?: string[]; fields?: string[] }> {
+  const limit = limitMs === undefined ? undefined : AbortSignal.timeout(limitMs)
   try {
     const res = await fetch(url, {
       method,
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
+      ...(limit && { signal: limit }),
     })
     const json = await res.json().catch(() => ({}))
+    if (limit?.aborted) return { ok: false, code: 'no_answer' }
     if (!res.ok) {
       const fields = json?.details?.fieldErrors
       return {
@@ -21,6 +25,6 @@ export async function vdiSend(url: string, method: 'POST' | 'PATCH' | 'PUT' | 'D
     }
     return { ok: true, data: json?.data }
   } catch {
-    return { ok: false, code: 'generic' }
+    return { ok: false, code: limit?.aborted ? 'no_answer' : 'generic' }
   }
 }

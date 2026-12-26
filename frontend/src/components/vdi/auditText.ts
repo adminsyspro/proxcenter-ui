@@ -33,3 +33,11 @@ export function vdiAuditText(t: Translate, row: { action: string; error_message:
   const key = keys.find(k => k && t.has(`vdi.${k}`))
   return key ? t(`vdi.${key}`, { pools: Array.isArray(pools) ? pools.join(', ') : '-' }) : error
 }
+
+/** What a VDI row of the audit log says was done; an unknown action, as it is written. */
+export function vdiActionText(t: Translate, action: string): string {
+  const [, area, ...rest] = action.split('.')
+  const name = [area, ...rest].join('_')
+  const key = [`audit.actions.${name}`, area === 'domain' && `domains.events.${rest.join('_')}`, `sessions.detail.events.${name}`].find(k => k && t.has(`vdi.${k}`))
+  return key ? t(`vdi.${key}`) : action
+}

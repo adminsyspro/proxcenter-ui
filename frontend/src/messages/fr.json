@@ -17311,7 +17311,8 @@
       "edit": "Modifier",
       "delete": "Supprimer",
       "deleteTitle": "Supprimer le pool {name}",
-      "deleteConfirm": "Ses {count} postes seront détruits dans Proxmox, postes affectés compris. Action irréversible.",
+      "deleteConfirm": "{count, plural, =0 {Ce pool n'a aucun poste.} one {Son poste sera détruit dans Proxmox, même s'il est affecté.} other {Ses # postes seront détruits dans Proxmox, postes affectés compris.}} Action irréversible.",
+      "deleteConfirmDomain": "{count, plural, =0 {Ce pool n'a aucun poste.} one {Son poste sera détruit dans Proxmox, même s'il est affecté. Son ordinateur sera supprimé du domaine.} other {Ses # postes seront détruits dans Proxmox, postes affectés compris. Leurs ordinateurs seront supprimés du domaine.}} Action irréversible.",
       "overlaps_portal_sources": "Le pool est enregistré, mais ses réseaux chevauchent les sources autorisées d'un portail. Gardez les postes et les portails dans des réseaux séparés.",
       "held": "{name} : {error}. Le pool ne crée et ne démarre plus de poste.",
       "heldFix": "Une fois la cause corrigée, supprimez les postes en erreur.",
@@ -17899,7 +17900,7 @@
       "testFailed": "Le test a échoué",
       "testedWith": "Testé avec {controller}.",
       "signInFailed": "La connexion à {names} a échoué.",
-      "notTried": "{count, plural, one {Le contrôleur qui le suit dans la liste n'a pas été essayé} other {Les contrôleurs qui le suivent dans la liste n'ont pas été essayés}}.",
+      "notTried": "Non essayés : {names}.",
       "itsNames": "Le domaine s'appelle {dnsName}, nom NetBIOS {netbiosName}.",
       "leftover": "L'ordinateur d'essai {name} est peut-être encore dans l'OU : supprimez-le là-bas.",
       "refusalKept": "Après un refus, ProxCenter attend jusqu'à une heure avant de réutiliser le compte de service. D'ici là, aucun poste ne rejoint le domaine et personne n'ouvre ceux qui y sont déjà. Enregistrer, ou réussir un test du domaine enregistré, met fin à l'attente.",
@@ -17944,7 +17945,8 @@
         "ou_outside_domain": "Cette OU n'est pas dans le domaine : son nom doit finir par le nom DNS, écrit DC=corp,DC=example,DC=com",
         "tenant_not_found": "Un locataire choisi n'existe plus : fermez la fenêtre et rouvrez-la",
         "not_found": "Ce domaine a été supprimé entre-temps",
-        "domain_in_use": "Des pools utilisent ce domaine : {pools}. Son nom DNS, son OU et le prêt à leur locataire ne peuvent pas changer."
+        "domain_in_use": "Des pools utilisent ce domaine : {pools}. Son nom DNS, son OU et le prêt à leur locataire ne peuvent pas changer.",
+        "no_answer": "ProxCenter n'a pas répondu à temps : on ne sait pas si l'opération a été faite. Fermez cette fenêtre et regardez la liste avant de réessayer."
       },
       "events": {
         "create": "Domaine ajouté",
@@ -17965,6 +17967,35 @@
       "confirm": "{count, plural, one {ProxCenter n'essaie plus de retirer cet ordinateur du domaine. Il reste dans Active Directory, activé : quelqu'un doit l'y supprimer à la main.} other {ProxCenter n'essaie plus de retirer ces ordinateurs du domaine. Ils restent dans Active Directory, activés : quelqu'un doit les y supprimer à la main.}}",
       "names": "Ordinateurs à oublier",
       "action": "{count, plural, one {Oublier cet ordinateur} other {Oublier ces # ordinateurs}}"
+    },
+    "audit": {
+      "actions": {
+        "pool_create": "Pool créé",
+        "pool_update": "Pool modifié",
+        "pool_delete": "Pool supprimé",
+        "tenant_networks_update": "Réseaux du locataire modifiés",
+        "template_build_delete": "Préparation de modèle supprimée",
+        "entitlement_create": "Accès à un pool donné",
+        "entitlement_delete": "Accès à un pool retiré",
+        "desktop_power": "Poste démarré ou arrêté",
+        "desktop_provision": "Poste créé",
+        "session_disconnect": "Session déconnectée",
+        "portal_login": "Connexion au portail",
+        "portal_login_failed": "Connexion au portail refusée",
+        "portal_logout": "Déconnexion du portail",
+        "portal_create": "Portail ajouté",
+        "portal_update": "Portail modifié",
+        "portal_delete": "Portail supprimé",
+        "realm_create": "Realm ajouté",
+        "realm_update": "Realm modifié",
+        "realm_delete": "Realm supprimé",
+        "user_disable": "Utilisateur de poste désactivé",
+        "user_enable": "Utilisateur de poste activé",
+        "user_update": "Utilisateur de poste modifié"
+      },
+      "details": {
+        "replacedAccountSid": "Compte qui n'est plus autorisé"
+      }
     }
   }
 }

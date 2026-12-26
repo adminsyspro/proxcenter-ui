@@ -103,7 +103,7 @@ const reachChanged = (stored: Reach, now: Partial<Reach>) =>
 
 /** Changes a domain. `changes` is for the journal: what differs, without the password nor the certificate. */
 export async function updateDomain(id: string, patch: DomainPatch): Promise<{ domain: DomainRow; changes: Record<string, unknown> }> {
-  const { tenantIds, lendTo = [], withdrawFrom = [], bindPassword, ...fields } = patch
+  const { lendTo = [], withdrawFrom = [], bindPassword, ...fields } = patch
   return prisma.$transaction(async tx => {
     // Written first: it locks the row, and two changes follow one another.
     if ((await tx.vdiDomain.updateMany({ where: { id }, data: { updatedAt: new Date() } })).count === 0) throw new DomainRefusal('not_found', 404)
@@ -115,7 +115,7 @@ export async function updateDomain(id: string, patch: DomainPatch): Promise<{ do
     if (differs('dnsName') || differs('computersOu')) await checkUnused(tx, { domainId: id })
 
     const lent = stored.tenants.map(l => l.tenant.id)
-    const loans = [...new Set([...(tenantIds ?? lent).filter(t => !withdrawFrom.includes(t)), ...lendTo])]
+    const loans = [...new Set([...lent.filter(t => !withdrawFrom.includes(t)), ...lendTo])]
     const loansDiffer = [...loans].sort().join() !== [...lent].sort().join()
     if (loansDiffer) {
       await checkTenants(tx, loans)

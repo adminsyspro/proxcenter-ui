@@ -1,10 +1,17 @@
 /** roadmap#285: what the audit log says of a VDI refusal, for a code of the directory above all. */
+import { readFileSync } from 'node:fs'
+
 import { createTranslator } from 'next-intl'
 import { describe, expect, it } from 'vitest'
 
+import de from '@/messages/de.json'
 import en from '@/messages/en.json'
+import es from '@/messages/es.json'
+import fr from '@/messages/fr.json'
+import ko from '@/messages/ko.json'
+import zhCN from '@/messages/zh-CN.json'
 
-import { vdiAuditText } from './auditText'
+import { vdiActionText, vdiAuditText } from './auditText'
 
 const t = createTranslator({ locale: 'en', messages: en as any }) as any
 
@@ -49,5 +56,23 @@ describe('vdiAuditText', () => {
     expect(vdiAuditText(t, { ...row, details: { pools: ['sales', 'dev'] } })).toContain('sales, dev')
     expect(vdiAuditText(t, { ...row, details: '{"pools":["sales"]}' })).toContain('sales')
     expect(vdiAuditText(t, { ...row, details: 'cut {' })).toMatch(/Pools use this domain: -\./)
+  })
+})
+
+describe('vdiActionText', () => {
+  const actions = [...readFileSync('src/lib/audit/index.ts', 'utf8').matchAll(/\| "(vdi\.[a-z_.]+)"/g)].map(m => m[1])
+
+  it.each(Object.entries({ en, fr, de, es, ko, 'zh-CN': zhCN }))('names every action of the VDI in %s, each its own way', (locale, messages) => {
+    expect(actions.length).toBeGreaterThan(35)
+    const say = createTranslator({ locale, messages: messages as any }) as any
+    const names = actions.map(a => vdiActionText(say, a))
+    expect(names.filter(n => n.includes('vdi.'))).toEqual([])
+    expect(new Set(names).size).toBe(actions.length)
+  })
+
+  it('uses the words of the timeline of a session and of the domains', () => {
+    expect(vdiActionText(t, 'vdi.desktop.domain_join')).toBe('Desktop joined to the domain')
+    expect(vdiActionText(t, 'vdi.domain.update')).toBe('Domain changed')
+    expect(vdiActionText(t, 'vdi.from.the_future')).toBe('vdi.from.the_future')
   })
 })

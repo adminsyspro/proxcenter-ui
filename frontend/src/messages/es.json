@@ -17297,7 +17297,8 @@
       "edit": "Editar",
       "delete": "Eliminar",
       "deleteTitle": "Eliminar el pool {name}",
-      "deleteConfirm": "Sus {count} escritorios se destruirán en Proxmox, incluidos los asignados. No se puede deshacer.",
+      "deleteConfirm": "{count, plural, =0 {Este pool no tiene escritorios.} one {Su escritorio se destruirá en Proxmox, aunque esté asignado.} other {Sus # escritorios se destruirán en Proxmox, incluidos los asignados.}} Esta acción no se puede deshacer.",
+      "deleteConfirmDomain": "{count, plural, =0 {Este pool no tiene escritorios.} one {Su escritorio se destruirá en Proxmox, aunque esté asignado. Su equipo se eliminará del dominio.} other {Sus # escritorios se destruirán en Proxmox, incluidos los asignados. Sus equipos se eliminarán del dominio.}} Esta acción no se puede deshacer.",
       "overlaps_portal_sources": "El pool está guardado, pero sus redes se solapan con los orígenes permitidos de un portal. Mantenga los escritorios y los portales en redes separadas.",
       "held": "{name}: {error}. El pool no crea ni arranca escritorios.",
       "heldFix": "Una vez corregida la causa, elimine los escritorios con error.",
@@ -17885,7 +17886,7 @@
       "testFailed": "La prueba ha fallado",
       "testedWith": "Probado con {controller}.",
       "signInFailed": "No se pudo iniciar sesión en {names}.",
-      "notTried": "{count, plural, one {El controlador que le sigue en la lista no se ha probado} other {Los controladores que le siguen en la lista no se han probado}}.",
+      "notTried": "Sin probar: {names}.",
       "itsNames": "El dominio se llama {dnsName}, nombre NetBIOS {netbiosName}.",
       "leftover": "Es posible que el equipo de prueba {name} siga en la OU: elimínelo allí.",
       "refusalKept": "Tras un rechazo, ProxCenter espera hasta una hora antes de volver a usar la cuenta de servicio. Mientras tanto, ningún escritorio se une al dominio y nadie abre los que ya están en él. Guardar, o una prueba correcta del dominio guardado, termina la espera.",
@@ -17930,7 +17931,8 @@
         "ou_outside_domain": "Esta OU no está en el dominio: su nombre debe terminar con el nombre DNS, escrito DC=corp,DC=example,DC=com",
         "tenant_not_found": "Un inquilino elegido ya no existe: cierre la ventana y vuelva a abrirla",
         "not_found": "Este dominio se eliminó entretanto",
-        "domain_in_use": "Hay pools que usan este dominio: {pools}. Su nombre DNS, su OU y el préstamo a su inquilino no pueden cambiar."
+        "domain_in_use": "Hay pools que usan este dominio: {pools}. Su nombre DNS, su OU y el préstamo a su inquilino no pueden cambiar.",
+        "no_answer": "ProxCenter no ha respondido a tiempo: no se sabe si la operación se ha realizado. Cierre esta ventana y mire la lista antes de volver a intentarlo."
       },
       "events": {
         "create": "Dominio añadido",
@@ -17951,6 +17953,35 @@
       "confirm": "{count, plural, one {ProxCenter deja de intentar quitar este equipo del dominio. Sigue en Active Directory, habilitado: alguien tiene que eliminarlo allí a mano.} other {ProxCenter deja de intentar quitar estos equipos del dominio. Siguen en Active Directory, habilitados: alguien tiene que eliminarlos allí a mano.}}",
       "names": "Equipos que se olvidan",
       "action": "{count, plural, one {Olvidar este equipo} other {Olvidar estos # equipos}}"
+    },
+    "audit": {
+      "actions": {
+        "pool_create": "Pool creado",
+        "pool_update": "Pool modificado",
+        "pool_delete": "Pool eliminado",
+        "tenant_networks_update": "Redes del inquilino modificadas",
+        "template_build_delete": "Preparación de plantilla eliminada",
+        "entitlement_create": "Acceso a un pool concedido",
+        "entitlement_delete": "Acceso a un pool retirado",
+        "desktop_power": "Escritorio iniciado o detenido",
+        "desktop_provision": "Escritorio creado",
+        "session_disconnect": "Sesión desconectada",
+        "portal_login": "Inicio de sesión en el portal",
+        "portal_login_failed": "Inicio de sesión en el portal rechazado",
+        "portal_logout": "Cierre de sesión en el portal",
+        "portal_create": "Portal añadido",
+        "portal_update": "Portal modificado",
+        "portal_delete": "Portal eliminado",
+        "realm_create": "Realm añadido",
+        "realm_update": "Realm modificado",
+        "realm_delete": "Realm eliminado",
+        "user_disable": "Usuario de escritorio desactivado",
+        "user_enable": "Usuario de escritorio activado",
+        "user_update": "Usuario de escritorio modificado"
+      },
+      "details": {
+        "replacedAccountSid": "Cuenta ya no autorizada"
+      }
     }
   }
 }

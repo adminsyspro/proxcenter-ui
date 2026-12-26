@@ -2206,7 +2206,8 @@ model VdiDesktop {
   // present, and the machine SID that tells a template was generalised.
   rdpCertFingerprint String?  @map("rdp_cert_fingerprint")
   machineSid         String?  @map("machine_sid")
-  // Automatic Windows account of the assigned user; the password is encrypted.
+  // Windows account of the assigned user: the automatic one, whose password is
+  // encrypted here, or their own in the domain of the pool, without a password.
   windowsAccount     String?  @map("windows_account")
   windowsPasswordEnc String?  @map("windows_password_enc")
   // Pool with a domain: the computer ProxCenter created in the directory, the

@@ -170,7 +170,8 @@ describe('changing a domain', () => {
   it('changes what is sent, keeps the password when none is typed, and journals the change', async () => {
     const before = (await stored()).bindPasswordEnc
     // As the dialog sends it: everything, the password left empty.
-    const r = await patch(id, { ...body({ name: 'Corp 2', netbiosName: 'CORP2', tenantIds: [] }), bindPassword: '' })
+    const { tenantIds: _, ...typed } = body({ name: 'Corp 2', netbiosName: 'CORP2' })
+    const r = await patch(id, { ...typed, withdrawFrom: ['msp'], bindPassword: '' })
     expect(r).toMatchObject({ status: 200, json: { data: { name: 'Corp 2', netbiosName: 'CORP2', hasPassword: true, tenants: [] } } })
     expect((await stored()).bindPasswordEnc).toBe(before)
     expect((await audits()).at(-1)).toMatchObject({ action: 'vdi.domain.update', resourceId: id, details: { changes: { name: 'Corp 2', netbiosName: 'CORP2', tenantIds: [] } } })
@@ -203,7 +204,6 @@ describe('changing a domain', () => {
   it('refuses a name in use, a tenant nobody knows and a domain that is not there', async () => {
     await create({ name: 'Other' })
     expect(await patch(id, { name: 'Other' })).toEqual({ status: 409, json: { error: 'name_taken' } })
-    expect(await patch(id, { tenantIds: ['nobody'] })).toEqual({ status: 400, json: { error: 'tenant_not_found' } })
     expect(await patch('nothing', { name: 'x' })).toEqual({ status: 404, json: { error: 'not_found' } })
     expect(await remove('nothing')).toEqual({ status: 404, json: { error: 'not_found' } })
   })
@@ -223,6 +223,11 @@ describe('changing a domain', () => {
     await prismaTest.tenant.delete({ where: { id: 'other' } })
   })
 
+  it('takes no whole set of loans: it would undo what another admin has just lent', async () => {
+    expect(await patch(id, { tenantIds: [] })).toMatchObject({ status: 400, json: { error: 'invalid_input' } })
+    expect((await stored()).tenants.map(l => l.tenantId)).toEqual(['msp'])
+  })
+
   it('keeps what a pool stands on while it uses the domain', async () => {
     await pool({ id: 'p2', name: 'support', tenantId: 'msp', vdcId: 'vdc-msp', domainId: id })
     await pool({ id: 'p1', name: 'sales', domainId: id })
@@ -231,12 +236,13 @@ describe('changing a domain', () => {
     expect(await remove(id)).toEqual(inUse('sales', 'support'))
     expect(await patch(id, { computersOu: 'OU=New,DC=corp,DC=test' })).toEqual(inUse('sales', 'support'))
     expect(await patch(id, { dnsName: 'other.test', computersOu: 'OU=VDI,DC=other,DC=test' })).toEqual(inUse('sales', 'support'))
-    expect(await patch(id, { tenantIds: [] })).toEqual(inUse('support'))
+    expect(await patch(id, { withdrawFrom: ['msp'] })).toEqual(inUse('support'))
     // Everything else, and the same values again, may change.
-    expect((await patch(id, { ...body({ name: 'Corp 2' }), bindPassword: '' })).status).toBe(200)
+    const { tenantIds, ...typed } = body({ name: 'Corp 2' })
+    expect((await patch(id, { ...typed, lendTo: tenantIds, bindPassword: '' })).status).toBe(200)
 
     await prismaTest.vdiPool.deleteMany({})
-    expect((await patch(id, { tenantIds: [] })).status).toBe(200)
+    expect((await patch(id, { withdrawFrom: ['msp'] })).status).toBe(200)
     expect(await remove(id)).toEqual({ status: 200, json: { data: { id } } })
     expect(await prismaTest.vdiDomain.count()).toBe(0)
     expect((await audits()).at(-1)).toMatchObject({ action: 'vdi.domain.delete', resourceId: id, resourceName: 'Corp 2', status: 'success' })

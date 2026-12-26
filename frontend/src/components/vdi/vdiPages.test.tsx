@@ -3,7 +3,7 @@
  * API. The SWR hook is replaced by fixed answers; fetch is spied.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup } from '@testing-library/react'
+import { act, cleanup } from '@testing-library/react'
 
 import { fireEvent, renderWithProviders, screen, waitFor, within } from '@/__tests__/setup/renderWithProviders'
 
@@ -557,6 +557,29 @@ describe('VdiAdmin', () => {
       fireEvent.click(row.getByRole('button', { name: 'Delete' }))
       fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
       await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/vdi/domains/dom1', expect.objectContaining({ method: 'DELETE' })))
+    })
+
+    it.each(['Save', 'Delete'])('say after 30 s without an answer that nobody knows what came of %s, and let go', async action => {
+      const limit = new AbortController()
+      const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal)
+      const row = openPortals()
+      // The headers may come, and nothing after.
+      fetchSpy.mockImplementation((_url: string, init: RequestInit) => new Promise((resolve, reject) => {
+        if (action === 'Delete') return resolve({ ok: true, json: () => new Promise((_, no) => init.signal!.addEventListener('abort', () => no(init.signal!.reason))) } as any)
+        init.signal!.addEventListener('abort', () => reject(init.signal!.reason))
+      }))
+      fireEvent.click(row.getByRole('button', { name: action === 'Save' ? 'Edit' : 'Delete' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      fireEvent.click(dialog.getByRole('button', { name: action }))
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalled())
+      expect(timeout).toHaveBeenCalledExactlyOnceWith(30_000)
+      mutate.mockClear()
+      await act(async () => limit.abort(new DOMException('too long', 'TimeoutError')))
+      expect((await dialog.findByText(/has not answered in time/)).textContent).toMatch(/not known.*look at the list/)
+      expect(mutate).toHaveBeenCalled()
+      timeout.mockRestore()
+      fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     })
 
     it('are never asked for nor shown to a tenant', () => {

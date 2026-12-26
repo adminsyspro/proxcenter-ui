@@ -107,23 +107,24 @@ const domainConnection = {
   computersOu,
 }
 
+const loans = z.array(z.string().min(1).max(64)).max(1000).overwrite(ids => [...new Set(ids)])
+
 const domainFields = {
   name: z.string().trim().min(1).max(64),
   ...domainConnection,
   netbiosName,
   bindPassword,
-  tenantIds: z.array(z.string().min(1).max(64)).max(1000).overwrite(ids => [...new Set(ids)]),
 }
 
 export const domainCreateSchema = z.object({
   ...domainFields,
   caPem: caPem.default(null),
   bindPassword: bindPassword.min(1),
-  tenantIds: domainFields.tenantIds.default([]),
+  tenantIds: loans.default([]),
 }).strict()
 
-/** `tenantIds` is the whole set of loans; `lendTo` and `withdrawFrom` leave those somebody else has changed meanwhile. */
-export const domainPatchSchema = z.object({ ...domainFields, lendTo: domainFields.tenantIds, withdrawFrom: domainFields.tenantIds }).partial().strict()
+/** The loans to add and to end, not the whole set: those somebody else has changed meanwhile stay. */
+export const domainPatchSchema = z.object({ ...domainFields, lendTo: loans, withdrawFrom: loans }).partial().strict()
 
 /** What the dialog holds, finished or not: what a trial does not need (name, tenants) is not looked at. */
 export const domainTestSchema = z.object({

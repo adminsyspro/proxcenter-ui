@@ -132,6 +132,7 @@ const requiredKeys = [
   ...Object.keys(domainCreateSchema.shape).filter(f => f !== 'tenantIds').map(f => `vdi.domains.invalid.${f}`),
   // Every refusal of the routes of a domain.
   ...['invalid_input', 'name_taken', 'password_required', 'ou_outside_domain', 'tenant_not_found', 'not_found', 'domain_in_use'].map(c => `vdi.domains.errors.${c}`),
+  'vdi.pools.deleteConfirmDomain', 'vdi.domains.errors.no_answer', 'vdi.audit.details.replacedAccountSid',
   ...['create', 'update', 'delete', 'test', 'unavailable'].map(e => `vdi.domains.events.${e}`),
   ...['ad_bind_refused', 'ad_account_locked', 'ad_unreachable', 'ad_certificate'].map(c => `vdi.domains.trouble.${c}`),
 ]

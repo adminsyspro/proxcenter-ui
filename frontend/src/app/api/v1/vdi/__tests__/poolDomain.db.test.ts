@@ -128,7 +128,7 @@ describe('the domain a new pool takes', () => {
       await domain(`a${i}`, ['msp'])
       const [made, withdrawn] = await Promise.all([
         create({ name: `office-${i}`, domainId: `a${i}` }),
-        updateDomain(`a${i}`, { tenantIds: [] }).then(() => 'withdrawn', e => e.code),
+        updateDomain(`a${i}`, { withdrawFrom: ['msp'] }).then(() => 'withdrawn', e => e.code),
       ])
       expect([[201, 'domain_in_use'], [404, 'withdrawn']]).toContainEqual([made.status, withdrawn])
     }

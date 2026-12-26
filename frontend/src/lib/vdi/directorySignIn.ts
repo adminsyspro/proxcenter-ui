@@ -4,7 +4,8 @@
  *
  * Each try of a wrong password counts towards the lockout of the service account.
  * The sign-ins to a domain follow one another, and one that was refused is not
- * tried again for an hour, unless the domain is saved.
+ * tried again for an hour, 5 minutes if the account is locked, unless the domain is
+ * saved.
  *
  * A controller that was silent is asked after the others for a few minutes: whoever
  * connects has no time to wait for it first.

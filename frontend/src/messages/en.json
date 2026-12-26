@@ -17310,7 +17310,8 @@
       "edit": "Edit",
       "delete": "Delete",
       "deleteTitle": "Delete pool {name}",
-      "deleteConfirm": "Its {count} desktops will be destroyed in Proxmox, assigned ones included. This cannot be undone.",
+      "deleteConfirm": "{count, plural, =0 {This pool has no desktop.} one {Its desktop will be destroyed in Proxmox, even if it is assigned.} other {Its # desktops will be destroyed in Proxmox, assigned ones included.}} This cannot be undone.",
+      "deleteConfirmDomain": "{count, plural, =0 {This pool has no desktop.} one {Its desktop will be destroyed in Proxmox, even if it is assigned. Its computer will be deleted from the domain.} other {Its # desktops will be destroyed in Proxmox, assigned ones included. Their computers will be deleted from the domain.}} This cannot be undone.",
       "overlaps_portal_sources": "The pool is saved, but its networks overlap the allowed sources of a portal. Keep desktops and portals in separate networks.",
       "held": "{name}: {error}. The pool creates and starts no desktop.",
       "heldFix": "Once the cause is fixed, delete the desktops in error.",
@@ -17898,7 +17899,7 @@
       "testFailed": "The test failed",
       "testedWith": "Tested with {controller}.",
       "signInFailed": "Signing in to {names} failed.",
-      "notTried": "{count, plural, one {The controller listed after it was} other {The controllers listed after it were}} not tried.",
+      "notTried": "Not tried: {names}.",
       "itsNames": "The domain calls itself {dnsName}, NetBIOS name {netbiosName}.",
       "leftover": "The trial computer {name} may still be in the OU: delete it there.",
       "refusalKept": "After a refusal, ProxCenter waits up to an hour before it uses the service account again. Meanwhile no desktop joins the domain and nobody opens those already in it. Saving, or a good test of the saved domain, ends the wait.",
@@ -17943,7 +17944,8 @@
         "ou_outside_domain": "This OU is not in the domain: its name must end with the DNS name, written DC=corp,DC=example,DC=com",
         "tenant_not_found": "A chosen tenant no longer exists: close the window and open it again",
         "not_found": "This domain was deleted meanwhile",
-        "domain_in_use": "Pools use this domain: {pools}. Its DNS name, its OU and the loan to their tenant cannot change."
+        "domain_in_use": "Pools use this domain: {pools}. Its DNS name, its OU and the loan to their tenant cannot change.",
+        "no_answer": "ProxCenter has not answered in time: whether this was done is not known. Close this window and look at the list before you try again."
       },
       "events": {
         "create": "Domain added",
@@ -17964,6 +17966,35 @@
       "confirm": "{count, plural, one {ProxCenter stops trying to remove this computer from the domain. It stays in Active Directory, enabled: somebody has to delete it there by hand.} other {ProxCenter stops trying to remove these computers from the domain. They stay in Active Directory, enabled: somebody has to delete them there by hand.}}",
       "names": "Computers to forget",
       "action": "{count, plural, one {Forget this computer} other {Forget these # computers}}"
+    },
+    "audit": {
+      "actions": {
+        "pool_create": "Pool created",
+        "pool_update": "Pool changed",
+        "pool_delete": "Pool deleted",
+        "tenant_networks_update": "Tenant networks changed",
+        "template_build_delete": "Template preparation deleted",
+        "entitlement_create": "Access to a pool given",
+        "entitlement_delete": "Access to a pool removed",
+        "desktop_power": "Desktop started or stopped",
+        "desktop_provision": "Desktop created",
+        "session_disconnect": "Session disconnected",
+        "portal_login": "Signed in to the portal",
+        "portal_login_failed": "Sign-in to the portal refused",
+        "portal_logout": "Signed out of the portal",
+        "portal_create": "Portal added",
+        "portal_update": "Portal changed",
+        "portal_delete": "Portal deleted",
+        "realm_create": "Realm added",
+        "realm_update": "Realm changed",
+        "realm_delete": "Realm deleted",
+        "user_disable": "Desktop user disabled",
+        "user_enable": "Desktop user enabled",
+        "user_update": "Desktop user changed"
+      },
+      "details": {
+        "replacedAccountSid": "Account no longer let in"
+      }
     }
   }
 }

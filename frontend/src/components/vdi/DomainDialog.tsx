@@ -206,9 +206,11 @@ export default function DomainDialog({ open, domain, tenants, tenantsMissing, on
   const testedWith = report?.controller && [
     t('domains.testedWith', { controller: report.controller }),
     answered > 0 && t('domains.signInFailed', { names: controllers.slice(0, answered).join(', ') }),
-    answered >= 0 && answered < controllers.length - 1 && t('domains.notTried', { count: controllers.length - 1 - answered }),
+    answered >= 0 && answered < controllers.length - 1 && t('domains.notTried', { names: controllers.slice(answered + 1).join(', ') }),
   ].filter(Boolean).join(' ')
-  const accountRefused = report?.steps.some(s => s.step === 'sign_in' && s.code === 'ad_bind_refused')
+  /** The stored account was refused as the desktops and the users use it, not another password nor another domain. */
+  const storedRefused = !!domain && !passwordAgain && values.bindPassword === '' && connection.dnsName === domain.dnsName && connection.computersOu === domain.computersOu
+    && report?.steps.some(s => s.step === 'sign_in' && s.code === 'ad_bind_refused')
 
   return (
     <Dialog open={open} onClose={close} maxWidth='sm' fullWidth>
@@ -259,7 +261,7 @@ export default function DomainDialog({ open, domain, tenants, tenantsMissing, on
                   </Box>
                   {report.names && !report.ok && report.steps.at(-1)?.step === 'names' && <Typography variant='body2' sx={{ mt: 2 }}>{t('domains.itsNames', report.names)}</Typography>}
                   {report.leftover && <Typography variant='body2' sx={[{ mt: 2 }, signalSx('warning')]}>{t('domains.leftover', { name: report.leftover })}</Typography>}
-                  {domain && accountRefused && <Typography variant='body2' sx={{ mt: 2 }}>{t('domains.refusalKept')}</Typography>}
+                  {storedRefused && <Typography variant='body2' sx={{ mt: 2 }}>{t('domains.refusalKept')}</Typography>}
                   {testedWith && <Typography variant='caption' sx={{ display: 'block', mt: 2, color: 'text.secondary' }}>{testedWith}</Typography>}
                 </Box>
               )}

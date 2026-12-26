@@ -16881,7 +16881,8 @@
       "edit": "Bearbeiten",
       "delete": "Löschen",
       "deleteTitle": "Pool {name} löschen",
-      "deleteConfirm": "Seine {count} Desktops werden in Proxmox gelöscht, auch zugewiesene. Dies kann nicht rückgängig gemacht werden.",
+      "deleteConfirm": "{count, plural, =0 {Dieser Pool hat keinen Desktop.} one {Sein Desktop wird in Proxmox gelöscht, auch wenn er zugewiesen ist.} other {Seine # Desktops werden in Proxmox gelöscht, auch zugewiesene.}} Das kann nicht rückgängig gemacht werden.",
+      "deleteConfirmDomain": "{count, plural, =0 {Dieser Pool hat keinen Desktop.} one {Sein Desktop wird in Proxmox gelöscht, auch wenn er zugewiesen ist. Sein Computer wird aus der Domäne gelöscht.} other {Seine # Desktops werden in Proxmox gelöscht, auch zugewiesene. Ihre Computer werden aus der Domäne gelöscht.}} Das kann nicht rückgängig gemacht werden.",
       "overlaps_portal_sources": "Der Pool ist gespeichert, aber seine Netzwerke überschneiden sich mit den erlaubten Quellen eines Portals. Halten Sie Desktops und Portale in getrennten Netzwerken.",
       "held": "{name}: {error}. Der Pool erstellt und startet keine Desktops mehr.",
       "heldFix": "Wenn die Ursache behoben ist, löschen Sie die fehlerhaften Desktops.",
@@ -17469,7 +17470,7 @@
       "testFailed": "Der Test ist fehlgeschlagen",
       "testedWith": "Getestet mit {controller}.",
       "signInFailed": "Die Anmeldung an {names} ist fehlgeschlagen.",
-      "notTried": "{count, plural, one {Der danach aufgeführte Controller wurde} other {Die danach aufgeführten Controller wurden}} nicht versucht.",
+      "notTried": "Nicht versucht: {names}.",
       "itsNames": "Die Domäne heißt {dnsName}, NetBIOS-Name {netbiosName}.",
       "leftover": "Der Testcomputer {name} ist vielleicht noch in der OU: Löschen Sie ihn dort.",
       "refusalKept": "Nach einer Ablehnung wartet ProxCenter bis zu einer Stunde, bevor es das Dienstkonto wieder verwendet. Bis dahin tritt kein Desktop der Domäne bei, und niemand öffnet die Desktops, die schon in ihr sind. Speichern oder ein erfolgreicher Test der gespeicherten Domäne beendet das Warten.",
@@ -17514,7 +17515,8 @@
         "ou_outside_domain": "Diese OU liegt nicht in der Domäne: Ihr Name muss mit dem DNS-Namen enden, geschrieben DC=corp,DC=example,DC=com",
         "tenant_not_found": "Ein gewählter Mandant existiert nicht mehr: Schließen Sie das Fenster und öffnen Sie es erneut",
         "not_found": "Diese Domäne wurde inzwischen gelöscht",
-        "domain_in_use": "Pools nutzen diese Domäne: {pools}. Ihr DNS-Name, ihre OU und die Leihe an deren Mandanten können nicht geändert werden."
+        "domain_in_use": "Pools nutzen diese Domäne: {pools}. Ihr DNS-Name, ihre OU und die Leihe an deren Mandanten können nicht geändert werden.",
+        "no_answer": "ProxCenter hat nicht rechtzeitig geantwortet: Ob der Vorgang ausgeführt wurde, ist nicht bekannt. Schließen Sie dieses Fenster und sehen Sie in der Liste nach, bevor Sie es erneut versuchen."
       },
       "events": {
         "create": "Domäne hinzugefügt",
@@ -17535,6 +17537,35 @@
       "confirm": "{count, plural, one {ProxCenter versucht nicht mehr, diesen Computer aus der Domäne zu entfernen. Er bleibt aktiviert in Active Directory: Jemand muss ihn dort von Hand löschen.} other {ProxCenter versucht nicht mehr, diese Computer aus der Domäne zu entfernen. Sie bleiben aktiviert in Active Directory: Jemand muss sie dort von Hand löschen.}}",
       "names": "Zu vergessende Computer",
       "action": "{count, plural, one {Diesen Computer vergessen} other {Diese # Computer vergessen}}"
+    },
+    "audit": {
+      "actions": {
+        "pool_create": "Pool angelegt",
+        "pool_update": "Pool geändert",
+        "pool_delete": "Pool gelöscht",
+        "tenant_networks_update": "Netzwerke des Mandanten geändert",
+        "template_build_delete": "Vorbereitung einer Vorlage gelöscht",
+        "entitlement_create": "Zugriff auf einen Pool erteilt",
+        "entitlement_delete": "Zugriff auf einen Pool entzogen",
+        "desktop_power": "Desktop gestartet oder gestoppt",
+        "desktop_provision": "Desktop angelegt",
+        "session_disconnect": "Sitzung getrennt",
+        "portal_login": "Anmeldung am Portal",
+        "portal_login_failed": "Anmeldung am Portal abgelehnt",
+        "portal_logout": "Abmeldung vom Portal",
+        "portal_create": "Portal hinzugefügt",
+        "portal_update": "Portal geändert",
+        "portal_delete": "Portal gelöscht",
+        "realm_create": "Realm hinzugefügt",
+        "realm_update": "Realm geändert",
+        "realm_delete": "Realm gelöscht",
+        "user_disable": "Desktop-Benutzer deaktiviert",
+        "user_enable": "Desktop-Benutzer aktiviert",
+        "user_update": "Desktop-Benutzer geändert"
+      },
+      "details": {
+        "replacedAccountSid": "Konto nicht mehr zugelassen"
+      }
     }
   }
 }

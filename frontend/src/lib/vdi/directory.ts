@@ -355,11 +355,10 @@ export class Directory {
   }
 
   /** Whoever holds this computer name, anywhere in the domain: it is unique there. */
-  async findComputer(name: string): Promise<{ guid: string; marker: string | null; inOu: boolean } | null> {
+  async findComputer(name: string): Promise<{ guid: string; marker: string | null } | null> {
     const [holder] = await this.search(domainDn(this.domain.dnsName), equal('sAMAccountName', `${name}$`), ['objectGUID', 'description'])
     if (!holder) return null
-    const guid = readGuid(bytes(holder, 'objectGUID'))
-    return { guid, marker: text(holder, 'description'), inOu: (await this.inOu(guid)) !== null }
+    return { guid: readGuid(bytes(holder, 'objectGUID')), marker: text(holder, 'description') }
   }
 
   /** Only when the GUID and the marker are both ours, in our OU: `ad_refused` for any other. */

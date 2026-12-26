@@ -88,6 +88,11 @@ export type GroupChange = { added: boolean; replacedSid: string | null }
  * nor is one that turns out to be there when it is added. The name follows once
  * Windows has answered: a SID without one is an addition nobody has told of yet.
  *
+ * One case is not told apart: the answer `added` is lost, then Windows says `hidden`.
+ * We did add the account, and give it up as an administrator's. That side is the safe
+ * one: at worst it keeps its place in the group of this desktop, where the other way
+ * would put out one that an administrator had let in.
+ *
  * `journal` is told once of what changed, also when the account could not be let in.
  *
  * Call it in the desktop's agent turn (desktopVm.ts). Of two processes at once, the

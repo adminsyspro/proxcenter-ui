@@ -27,7 +27,7 @@ import ChartContainer from '@/components/ChartContainer'
 import { getDateLocale } from '@/lib/i18n/date'
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import AuditActorCell, { auditActorText, auditActorValueGetter } from '@/components/security/AuditActorCell'
-import { vdiAuditText } from '@/components/vdi/auditText'
+import { vdiActionText, vdiAuditText } from '@/components/vdi/auditText'
 import VdiAuditCell, { hasVdiDetails } from '@/components/vdi/VdiAuditCell'
 
 import { toCsv } from './csv'
@@ -118,15 +118,6 @@ const ACTION_KEYS = {
   'replication.fix': 'audit.actions.replicationFix',
   'drill.run': 'audit.actions.drillRun',
 
-  // VDI desktops in an Active Directory (roadmap#285)
-  'vdi.domain.create': 'vdi.domains.events.create',
-  'vdi.domain.update': 'vdi.domains.events.update',
-  'vdi.domain.delete': 'vdi.domains.events.delete',
-  'vdi.domain.test': 'vdi.domains.events.test',
-  'vdi.desktop.domain_join': 'vdi.sessions.detail.events.desktop_domain_join',
-  'vdi.desktop.domain_leave': 'vdi.sessions.detail.events.desktop_domain_leave',
-  'vdi.desktop.account': 'vdi.sessions.detail.events.desktop_account',
-
   // Approved assistant actions (roadmap#188)
   'ai.action': 'audit.actions.aiAction',
 }
@@ -134,6 +125,11 @@ const ACTION_KEYS = {
 /* --------------------------------
    Helpers
 -------------------------------- */
+
+function actionText(t, action) {
+  if (action?.startsWith('vdi.')) return vdiActionText(t, action)
+  return ACTION_KEYS[action] ? t(ACTION_KEYS[action]) : action
+}
 
 function formatDate(dateStr, locale) {
   if (!dateStr) return '—'
@@ -432,7 +428,7 @@ return () => clearTimeout(timer)
     const rows = logs.map(l => [
       formatDate(l.timestamp, dateLocale),
       auditActorText(l, { deletedToken: t('settings.apiTokens.deletedToken'), system: '—' }),
-      ACTION_KEYS[l.action] ? t(ACTION_KEYS[l.action]) : l.action,
+      actionText(t, l.action),
       CATEGORIES[l.category]?.labelKey ? t(CATEGORIES[l.category].labelKey) : l.category,
       l.resource_name || l.resource_id || '—',
       l.status,
@@ -483,9 +479,14 @@ return () => clearTimeout(timer)
         headerName: t('common.actions'),
         width: 140,
         renderCell: params => (
-          <Typography variant='body2' sx={{ fontWeight: 500 }}>
-            {ACTION_KEYS[params.row.action] ? t(ACTION_KEYS[params.row.action]) : params.row.action}
-          </Typography>
+          params.row.action?.startsWith('vdi.') ? (
+            // Longer than the column.
+            <Tooltip title={actionText(t, params.row.action)}>
+              <Typography variant='body2' noWrap sx={{ fontWeight: 500 }}>{actionText(t, params.row.action)}</Typography>
+            </Tooltip>
+          ) : (
+            <Typography variant='body2' sx={{ fontWeight: 500 }}>{actionText(t, params.row.action)}</Typography>
+          )
         ),
       },
       {

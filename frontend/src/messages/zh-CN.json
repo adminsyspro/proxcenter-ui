@@ -17297,7 +17297,8 @@
       "edit": "编辑",
       "delete": "删除",
       "deleteTitle": "删除池 {name}",
-      "deleteConfirm": "其 {count} 个桌面（含已分配的）将在 Proxmox 中销毁，且无法撤销。",
+      "deleteConfirm": "{count, plural, =0 {此池没有桌面。} other {其 # 个桌面将在 Proxmox 中销毁，包括已分配的桌面。}}此操作无法撤消。",
+      "deleteConfirmDomain": "{count, plural, =0 {此池没有桌面。} other {其 # 个桌面将在 Proxmox 中销毁，包括已分配的桌面。其计算机也将从域中删除。}}此操作无法撤消。",
       "overlaps_portal_sources": "池已保存，但其网络与某个门户允许的来源重叠。请将桌面和门户放在不同的网络中。",
       "held": "{name}：{error}。该池不再创建或启动桌面。",
       "heldFix": "解决原因后，删除出错的桌面。",
@@ -17885,7 +17886,7 @@
       "testFailed": "测试失败",
       "testedWith": "已用 {controller} 测试。",
       "signInFailed": "登录 {names} 失败。",
-      "notTried": "未尝试列表中排在其后的控制器。",
+      "notTried": "未尝试：{names}。",
       "itsNames": "该域的实际名称为 {dnsName}，NetBIOS 名称为 {netbiosName}。",
       "leftover": "试验计算机 {name} 可能仍在 OU 中：请在那里将其删除。",
       "refusalKept": "被拒绝后，ProxCenter 最多等待一小时才会再次使用服务账户。在此期间，桌面无法加入该域，已加入的桌面也无人能打开。保存，或成功测试已保存的域，即可结束等待。",
@@ -17930,7 +17931,8 @@
         "ou_outside_domain": "此 OU 不在该域中：其名称必须以 DNS 名称结尾，写作 DC=corp,DC=example,DC=com",
         "tenant_not_found": "所选的某个租户已不存在：请关闭窗口后重新打开",
         "not_found": "此域在此期间已被删除",
-        "domain_in_use": "有池正在使用此域：{pools}。其 DNS 名称、OU 以及对其租户的出借无法更改。"
+        "domain_in_use": "有池正在使用此域：{pools}。其 DNS 名称、OU 以及对其租户的出借无法更改。",
+        "no_answer": "ProxCenter 未及时响应：无法确定操作是否已完成。请关闭此窗口并查看列表，然后再重试。"
       },
       "events": {
         "create": "已添加域",
@@ -17951,6 +17953,35 @@
       "confirm": "ProxCenter 将不再尝试从域中移除{count, plural, one {这台计算机} other {这些计算机}}。{count, plural, one {它} other {它们}}仍会留在 Active Directory 中并保持启用状态：需要有人在那里手动删除。",
       "names": "要忘记的计算机",
       "action": "{count, plural, one {忘记这台计算机} other {忘记这 # 台计算机}}"
+    },
+    "audit": {
+      "actions": {
+        "pool_create": "池已创建",
+        "pool_update": "池已修改",
+        "pool_delete": "池已删除",
+        "tenant_networks_update": "租户网络已修改",
+        "template_build_delete": "模板准备已删除",
+        "entitlement_create": "已授予池访问权限",
+        "entitlement_delete": "已移除池访问权限",
+        "desktop_power": "桌面已启动或停止",
+        "desktop_provision": "桌面已创建",
+        "session_disconnect": "会话已断开",
+        "portal_login": "登录门户",
+        "portal_login_failed": "门户登录被拒绝",
+        "portal_logout": "退出门户",
+        "portal_create": "门户已添加",
+        "portal_update": "门户已修改",
+        "portal_delete": "门户已删除",
+        "realm_create": "领域已添加",
+        "realm_update": "领域已修改",
+        "realm_delete": "领域已删除",
+        "user_disable": "桌面用户已禁用",
+        "user_enable": "桌面用户已启用",
+        "user_update": "桌面用户已修改"
+      },
+      "details": {
+        "replacedAccountSid": "不再允许的账户"
+      }
     }
   }
 }

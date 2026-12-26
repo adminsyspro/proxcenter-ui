@@ -102,13 +102,13 @@ const requiredKeys = [
     'rdp_boot_failed', 'rdp_setup_timeout', 'rdp_not_windows', 'rdp_configure_failed', 'rdp_no_address', 'rdp_not_generalized', 'rdp_verify_failed',
     'rdp_stop_timeout', 'rdp_name_pattern', 'build_copy_failed', 'build_copy_missing', 'build_boot_failed', 'build_timeout', 'build_not_windows',
     'build_home_edition', 'build_unsupported_windows', 'build_domain_joined', 'build_bitlocker', 'build_sysprep_failed', 'build_sysprep_limit',
-    'rdp_domain_not_found', 'rdp_domain_join_failed', 'rdp_ad_name_taken', 'rdp_ad_refused', 'rdp_ad_unreachable', 'ad_unreachable', 'ad_refused', 'pool_has_desktops',
+    'rdp_linux_incomplete', 'rdp_domain_not_found', 'rdp_domain_join_failed', 'rdp_ad_name_taken', 'rdp_ad_refused', 'rdp_ad_unreachable', 'ad_unreachable', 'ad_refused', 'pool_has_desktops',
     'build_interrupted', 'build_convert_failed', 'build_unreachable', 'build_connection_gone', 'build_vdc_gone', 'build_stopped', 'build_locked_copy', 'build_stop_failed', 'build_sysprep_timeout',
   ].flatMap(c => [`vdi.errors.${c}`, `vdi.remedies.${c}`]),
   ...[
     'pool_changed', 'certificate_changed', 'vm_missing', 'desktop_off', 'agent_unavailable', 'desktop_not_prepared', 'not_enough_space',
     'source_running', 'source_not_qemu', 'source_is_template', 'source_not_windows', 'source_no_agent', 'storage_not_allowed',
-    'storage_no_template', 'quota_exceeded', 'template_in_use', 'tenant_networks_missing', 'networks_required', 'network_not_allowed', 'rdp_template_os', 'forbidden',
+    'storage_no_template', 'quota_exceeded', 'template_in_use', 'tenant_networks_missing', 'networks_required', 'network_not_allowed', 'rdp_template_os', 'rdp_domain_windows_template', 'forbidden',
     'domain_not_found', 'ad_not_ours', 'ad_domain_unknown', 'ad_gone_elsewhere', 'ad_forgotten', 'vm_left', 'vm_and_computer_left', 'vm_left_computer_unsure', 'computer_not_stuck',
   ].map(c => `vdi.errors.${c}`),
   ...['session_credentials', 'desktop_certificate_accept', 'desktop_address_refused', 'desktop_prepare', 'desktop_domain_join', 'desktop_domain_leave', 'desktop_account', 'template_build'].map(e => `vdi.sessions.detail.events.${e}`),
@@ -123,6 +123,9 @@ const requiredKeys = [
   'vdi.desktops.domainAccount',
   'vdi.dialog.accountTitle',
   'vdi.dialog.accountFixed',
+  'vdi.dialog.rdpNeedsSystem',
+  'vdi.dialog.linuxTemplateHelp',
+  'vdi.dialog.linuxAccountHelp',
   ...DOMAIN_STEPS.map(s => `vdi.domains.steps.${s}`),
   ...[
     // Every way a step can fail: by its code, by the step that was refused.
@@ -135,6 +138,14 @@ const requiredKeys = [
   'vdi.pools.deleteConfirmDomain', 'vdi.domains.errors.no_answer', 'vdi.audit.details.replacedAccountSid',
   ...['create', 'update', 'delete', 'test', 'unavailable'].map(e => `vdi.domains.events.${e}`),
   ...['ad_bind_refused', 'ad_account_locked', 'ad_unreachable', 'ad_certificate'].map(c => `vdi.domains.trouble.${c}`),
+]
+
+/** Read for a Windows pool and for a Linux one alike: none of them names a system. */
+const BOTH_SYSTEMS = [
+  'dialog.rdpPrepareHelp', 'desktops.prepSteps.configure', 'sessions.reasons.logged_off',
+  'sessions.detail.events.session_credentials', 'sessions.detail.events.desktop_account',
+  'errors.rdp_setup_timeout', 'errors.rdp_configure_failed', 'errors.rdp_stop_timeout', 'errors.rdp_name_pattern',
+  'remedies.rdp_setup_timeout', 'remedies.rdp_configure_failed', 'remedies.rdp_verify_failed',
 ]
 
 function get(messages: any, path: string): unknown {
@@ -177,6 +188,24 @@ describe('VDI messages', () => {
     expect(fr.vdi.pools.heldPool).toBe("Ce pool garde son modèle : ses nouveaux postes échoueraient aussi. Supprimez-le quand plus personne n'utilise ses postes.")
     expect(fr.vdi.remedies.vm_missing).toBe('Si la VM revient, le poste revient avec elle. Sinon, supprimez le poste.')
     expect(fr.vdi.errors.not_ready).toBe("Le poste n'est pas libre. S'il est affiché « Libre », il a déjà porté la session de quelqu'un : supprimez-le")
+  })
+
+  it.each(Object.keys(locales))('%s names no system where Windows and Linux pools read the same text', (locale) => {
+    expect(BOTH_SYSTEMS.filter(k => /windows/i.test(get(locales[locale].vdi, k) as string))).toEqual([])
+  })
+
+  it('keeps the French texts of the Linux desktops', () => {
+    expect(fr.vdi.dialog.rdpNeedsSystem).toBe('RDP demande un modèle Windows ou Linux.')
+    expect(fr.vdi.dialog.linuxTemplateHelp).toBe("Le modèle doit contenir GNOME, gnome-remote-desktop, python3 et l'agent QEMU. Pour une barre des tâches toujours visible, ajoutez l'extension Dash to Dock.")
+    expect(fr.vdi.dialog.linuxAccountHelp).toBe('Un compte est créé automatiquement pour chaque utilisateur. Il est propre à ce poste.')
+    expect(fr.vdi.errors.rdp_linux_incomplete).toBe('Il manque des composants dans le modèle Linux')
+    expect(fr.vdi.remedies.rdp_linux_incomplete).toBe("Installez GNOME, gnome-remote-desktop, python3, openssl et dconf dans le modèle, et laissez l'agent QEMU exécuter des commandes. Créez ensuite un nouveau pool. Le détail est dans le journal d'audit.")
+    expect(fr.vdi.errors.rdp_domain_windows_template).toBe('Un domaine demande un modèle Windows')
+    expect(fr.vdi.desktops.prepSteps.configure).toBe('Réglage du système')
+    expect(fr.vdi.sessions.reasons.logged_off).toBe('Session fermée')
+    expect(fr.vdi.sessions.detail.events.desktop_account).toBe('Compte du poste changé')
+    expect(fr.vdi.sessions.detail.events.session_credentials).toBe('Connexion au poste transmise au portail')
+    expect(fr.vdi.errors.rdp_setup_timeout).toBe("Le système n'a pas terminé son installation à temps")
   })
 
   it.each(Object.keys(locales))('%s has no em dash or en dash in the VDI screens', (locale) => {

@@ -1503,6 +1503,10 @@ const WIN_OPTIONS = {
   ],
   allowedNetworks: [] as string[],
 }
+/** RDP on a Linux template alone. */
+const LINUX_OPTIONS = { ...WIN_OPTIONS, templates: [WIN_OPTIONS.templates[1]] }
+const LINUX_TEMPLATE_HELP = 'The template must contain GNOME, gnome-remote-desktop, python3 and the QEMU agent. For a taskbar that stays visible, add the Dash to Dock extension.'
+const PREPARE_HELP = 'A new desktop takes several minutes to prepare: keep enough of them spare for the morning peak, or create all desktops up front.'
 const rdpBox = () => screen.getByRole('checkbox', { name: 'RDP' }) as HTMLInputElement
 const saveButton = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
 
@@ -1521,7 +1525,7 @@ describe('PoolDialog RDP', () => {
     expect(screen.getByText('A DHCP must give the desktops an address on these networks.')).toBeTruthy()
     expect(screen.getByText('The Windows account is created automatically. It belongs to that desktop only, with no access to company shares.')).toBeTruthy()
     expect(screen.getByText('Windows in VDI requires Microsoft access licences. ProxCenter does not check them.')).toBeTruthy()
-    expect(screen.getByText('A new Windows desktop takes several minutes to prepare: keep enough of them spare for the morning peak, or create all desktops up front.')).toBeTruthy()
+    expect(screen.getByText(PREPARE_HELP)).toBeTruthy()
     expect(saveButton().disabled).toBe(true)
     fireEvent.change(screen.getByLabelText('Desktop networks'), { target: { value: '10.1.0.0/24' } })
     fireEvent.click(saveButton())
@@ -1536,14 +1540,71 @@ describe('PoolDialog RDP', () => {
     expect((screen.getByLabelText('Desktop networks') as HTMLTextAreaElement).value).toBe('10.2.0.0/24\n10.3.0.0/24')
   })
 
-  it('disables RDP for a template that is not Windows, with the reason', () => {
-    open({ options: { ...WIN_OPTIONS, templates: [WIN_OPTIONS.templates[1]] } })
+  it.each([
+    ['of another system', { type: 'other' as const, name: null }],
+    ['whose system is not known', undefined],
+  ])('disables RDP for a template %s, with the reason', (_why, os) => {
+    open({ options: { ...WIN_OPTIONS, templates: [{ ...WIN_OPTIONS.templates[0], os }] } })
     expect(rdpBox().disabled).toBe(true)
-    expect(screen.getByText('RDP needs a Windows template.')).toBeTruthy()
+    expect(screen.getByText('RDP needs a Windows or Linux template.')).toBeTruthy()
+  })
+
+  it('offers RDP for a Linux template and says what it must contain, with no licence to mention', async () => {
+    const onSubmit = open({ options: { ...LINUX_OPTIONS, domains: [{ id: 'dom1', name: 'Head office' }] } })
+    expect(rdpBox().disabled).toBe(false)
+    expect(screen.queryByText('RDP needs a Windows or Linux template.')).toBeNull()
+    expect(screen.queryByText(LINUX_TEMPLATE_HELP)).toBeNull()
+    // The SPICE checklist names both systems' agents.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SPICE' }))
+    fireEvent.click(rdpBox())
+    expect(screen.getByText(LINUX_TEMPLATE_HELP)).toBeTruthy()
+    expect(screen.getByText('An account is created automatically for each user. It belongs to that desktop only.')).toBeTruthy()
+    expect(screen.getByText(PREPARE_HELP)).toBeTruthy()
+    expect(screen.queryByRole('radiogroup')).toBeNull()
+    expect(screen.queryByRole('radio')).toBeNull()
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/licen[cs]e|Windows|Microsoft|domain account|Of the domain/i)
+    fireEvent.change(screen.getByLabelText('Desktop networks'), { target: { value: '10.1.0.0/24' } })
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ protocols: ['novnc', 'rdp'], templateVmid: 28700 })
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('domainId')
+  })
+
+  it('keeps what is for Linux out of a Windows pool', () => {
+    open()
+    fireEvent.click(rdpBox())
+    expect(screen.queryByText(LINUX_TEMPLATE_HELP)).toBeNull()
+    expect(screen.queryByText(/An account is created automatically for each user/)).toBeNull()
+  })
+
+  it('sends no domain once the template is changed to a Linux one, and has it again on the way back', async () => {
+    const onSubmit = open({ options: { ...WIN_OPTIONS, allowedNetworks: ['10.1.0.0/24'], domains: [{ id: 'dom1', name: 'Head office' }] } })
+    const take = (name: RegExp) => {
+      fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Template' }))
+      fireEvent.click(screen.getByRole('option', { name }))
+    }
+    fireEvent.click(rdpBox())
+    fireEvent.click(screen.getByRole('radio', { name: 'Of the domain' }))
+    take(/deb-tpl/)
+    expect(screen.queryByRole('combobox', { name: 'Domain' })).toBeNull()
+    take(/win11-tpl/)
+    expect(screen.getByRole('combobox', { name: 'Domain' }).textContent).toBe('Head office')
+    take(/deb-tpl/)
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ templateVmid: 28700 })
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('domainId')
+  })
+
+  it('shows a Linux pool without a licence or an account to choose when it is edited', () => {
+    open({ pool: { ...POOL, protocols: ['rdp'], templateVmid: 28700, desktopNetworks: ['10.1.0.0/24'] } })
+    expect(screen.getByText(LINUX_TEMPLATE_HELP)).toBeTruthy()
+    expect(screen.queryByRole('radiogroup')).toBeNull()
+    expect(screen.queryByText(/licences/)).toBeNull()
   })
 
   it('lets RDP be unticked on a pool whose template is not recognised', () => {
-    open({ pool: { ...POOL, protocols: ['rdp'], templateVmid: 28700, desktopNetworks: ['10.1.0.0/24'] } })
+    open({ pool: { ...POOL, protocols: ['rdp'], templateVmid: 999, desktopNetworks: ['10.1.0.0/24'] } })
     expect(rdpBox().disabled).toBe(false)
   })
 
@@ -1554,6 +1615,7 @@ describe('PoolDialog RDP', () => {
     ['network_not_allowed', /outside the networks the provider allows/],
     ['rdp_template_os', /RDP needs a Windows or Linux template/],
     ['rdp_name_pattern', /15 characters/],
+    ['rdp_domain_windows_template', /A domain needs a Windows template/],
   ])('says %s in words and keeps what was typed', async (code, text) => {
     const onSubmit = vi.fn(async () => code as string)
     renderWithProviders(<PoolDialog open options={WIN_OPTIONS} onClose={vi.fn()} onSubmit={onSubmit} />)
@@ -1590,7 +1652,7 @@ describe('PoolsTable held back', () => {
     expect(screen.getByTestId('vdi-pool-held-p1').textContent).toContain('in a new pool')
   })
 
-  it.each(['rdp_not_generalized', 'rdp_not_windows'])('says for %s that the pool keeps its bad template, and to delete it once unused', (code) => {
+  it.each(['rdp_not_generalized', 'rdp_not_windows', 'rdp_linux_incomplete'])('says for %s that the pool keeps its bad template, and to delete it once unused', (code) => {
     show(code)
     const text = screen.getByTestId('vdi-pool-held-p1').textContent!
     expect(text).toContain('This pool keeps its template: its new desktops would fail too. Delete it once nobody uses its desktops.')
@@ -1617,7 +1679,7 @@ describe('DesktopsTable RDP', () => {
 
   it.each([
     ['boot', 'Waiting to start'],
-    ['configure', 'Setting up Windows'],
+    ['configure', 'Setting up the system'],
     ['join', 'Joining the domain'],
     ['verify', 'Checking'],
     ['stop', 'Shutting down'],
@@ -1642,7 +1704,7 @@ describe('DesktopsTable RDP', () => {
 
   it.each([
     'rdp_boot_failed', 'rdp_setup_timeout', 'rdp_not_windows', 'rdp_configure_failed', 'rdp_no_address', 'rdp_not_generalized', 'rdp_verify_failed', 'rdp_stop_timeout',
-    'rdp_domain_not_found', 'rdp_domain_join_failed', 'rdp_ad_name_taken', 'rdp_ad_refused', 'rdp_ad_unreachable',
+    'rdp_domain_not_found', 'rdp_domain_join_failed', 'rdp_ad_name_taken', 'rdp_ad_refused', 'rdp_ad_unreachable', 'rdp_linux_incomplete',
   ])('says the error %s in words, with what to do', (code) => {
     show({ state: 'error', error: code, rdpReady: false })
     expect(state()).not.toContain('rdp_')
@@ -2042,13 +2104,13 @@ describe('TenantNetworksCard', () => {
 
 describe('SessionDialog RDP events', () => {
   it.each([
-    ['vdi.session.credentials', 'Windows sign-in passed to the portal'],
+    ['vdi.session.credentials', 'Sign-in to the desktop passed to the portal'],
     ['vdi.desktop.certificate_accept', 'Desktop certificate accepted'],
     ['vdi.desktop.address_refused', 'Desktop address refused'],
     ['vdi.desktop.prepare', 'Desktop prepared for RDP'],
     ['vdi.desktop.domain_join', 'Desktop joined to the domain'],
     ['vdi.desktop.domain_leave', 'Desktop removed from the domain'],
-    ['vdi.desktop.account', 'Windows account of the desktop changed'],
+    ['vdi.desktop.account', 'Account of the desktop changed'],
     ['vdi.template.build', 'Windows template preparation'],
   ])('labels %s', (action, label) => {
     swr.answer = { data: {
@@ -2099,9 +2161,9 @@ describe('PoolDialog keeps what is being typed', () => {
   })
 
   it('ties the reason RDP is disabled to its checkbox', () => {
-    renderWithProviders(<PoolDialog open options={{ ...WIN_OPTIONS, templates: [WIN_OPTIONS.templates[1]] }} onClose={vi.fn()} onSubmit={vi.fn()} />)
+    renderWithProviders(<PoolDialog open options={{ ...WIN_OPTIONS, templates: [{ ...WIN_OPTIONS.templates[0], os: { type: 'other' as const, name: null } }] }} onClose={vi.fn()} onSubmit={vi.fn()} />)
     const id = rdpBox().getAttribute('aria-describedby')!
-    expect(document.getElementById(id)?.textContent).toBe('RDP needs a Windows template.')
+    expect(document.getElementById(id)?.textContent).toBe('RDP needs a Windows or Linux template.')
   })
 })
 
@@ -2114,7 +2176,7 @@ describe('DesktopsTable says one thing at a time', () => {
     expect(screen.getByTestId('vdi-remedy-rdp_no_address').textContent).toContain('Then rebuild the desktop.')
   })
 
-  it.each(['rdp_not_generalized', 'rdp_not_windows'])('does not offer to rebuild after %s', (error) => {
+  it.each(['rdp_not_generalized', 'rdp_not_windows', 'rdp_linux_incomplete'])('does not offer to rebuild after %s', (error) => {
     show({ error })
     expect(screen.getByTestId(`vdi-remedy-${error}`).textContent).not.toMatch(/rebuild/i)
   })

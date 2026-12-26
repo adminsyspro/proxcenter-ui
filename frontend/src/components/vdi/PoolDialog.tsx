@@ -138,8 +138,9 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const chosen = templates.find(x => `${x.vmid}` === template)
   const vdc = options?.vdcs.find(v => v.id === location)
   const rdp = protocols.includes('rdp')
-  // An unreadable template counts as not Windows, as for the API.
-  const windows = chosen?.os?.type === 'windows'
+  // An unreadable template counts as neither Windows nor Linux: no RDP, as for the API.
+  const linux = chosen?.os?.type === 'linux'
+  const rdpSystem = linux || chosen?.os?.type === 'windows'
   const toggle = (p: string, on: boolean) => {
     setProtocols(cur => (on ? [...cur, p] : cur.filter(x => x !== p)))
     if (p === 'rdp' && on && !networksText.trim() && options?.allowedNetworks?.length) setNetworksText(options.allowedNetworks.join('\n'))
@@ -155,11 +156,12 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   // Whatever the state of the desktop, as the server does: the total counts those being deleted too.
   const accountFixed = !!pool && pool.counts.total > 0
   const storedDomain = pool?.domainId ?? null
-  const chosenDomain = accountFixed ? storedDomain : rdp ? domainId : null
+  // A Linux desktop joins no domain.
+  const chosenDomain = accountFixed ? storedDomain : rdp && !linux ? domainId : null
   // The pool may have one that is no longer lent to its tenant.
   const domains = [...(options?.domains ?? []), ...(storedDomain && !options?.domains?.some(d => d.id === storedDomain) ? [{ id: storedDomain, name: options ? t('pools.domainUnknown') : '…' }] : [])]
   const valid = name.trim() !== '' && protocols.length > 0 && namePattern.includes('{n}') && !tooManyNetworks && (!rdp || desktopNetworks.length > 0)
-    && (editing || (location !== '' && template !== '' && (!rdp || windows)))
+    && (editing || (location !== '' && template !== '' && (!rdp || rdpSystem)))
 
   const submit = async () => {
     // An untouched switch keeps the pool's own minimum (capped by the maximum).
@@ -263,26 +265,27 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
               {PROTOCOLS.map(p => (
                 <FormControlLabel
                   key={p}
-                  disabled={p === 'rdp' && !windows && !rdp}
+                  disabled={p === 'rdp' && !rdpSystem && !rdp}
                   control={<Checkbox
                     size='small' checked={protocols.includes(p)} onChange={e => toggle(p, e.target.checked)}
-                    inputProps={{ 'aria-describedby': p === 'rdp' && !windows && template !== '' ? rdpReasonId : undefined }}
+                    inputProps={{ 'aria-describedby': p === 'rdp' && !rdpSystem && template !== '' ? rdpReasonId : undefined }}
                   />}
                   label={t(`protocols.${p}`)}
                 />
               ))}
               <FormControlLabel sx={{ ml: 'auto' }} control={<Switch size='small' checked={enabled} onChange={e => setEnabled(e.target.checked)} />} label={t('dialog.enabled')} />
             </Box>
-            {!windows && template !== '' && <Typography id={rdpReasonId} variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpNeedsWindows')}</Typography>}
+            {!rdpSystem && template !== '' && <Typography id={rdpReasonId} variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpNeedsSystem')}</Typography>}
             {rdp && (
               <>
-                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpLicenceHelp')}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t(linux ? 'dialog.linuxTemplateHelp' : 'dialog.rdpLicenceHelp')}</Typography>
                 <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpPrepareHelp')}</Typography>
+                {linux && <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.linuxAccountHelp')}</Typography>}
               </>
             )}
           </Box>
 
-          {rdp && (
+          {rdp && !linux && (
             <Box>
               <Typography id={accountId} variant='body2' sx={{ color: 'text.secondary' }}>{t('dialog.accountTitle')}</Typography>
               {accountFixed && <Typography id={accountFixedId} variant='body2' sx={{ mt: 1 }}>{t('dialog.accountFixed')}</Typography>}

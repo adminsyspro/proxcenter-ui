@@ -10,7 +10,7 @@ vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pveFetch }))
 vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await original<object>()), agentExec: m.exec }))
 
 import { act, AGENT_SILENT, run } from './guestAgent'
-import { configureLinux, desktopSystem, guestOs, linuxIdentity, linuxState } from './linuxGuest'
+import { configureLinux, desktopSystem, ensureLinuxAccount, guestOs, linuxIdentity, linuxState } from './linuxGuest'
 
 const target = { conn: { id: 'c1' } as any, node: 'pve1', vmid: 28643 }
 const signal = new AbortController().signal
@@ -192,6 +192,58 @@ describe('linuxIdentity', () => {
       prints({ ...IDENTITY, ...odd })
       expect(await linuxIdentity(target, signal), JSON.stringify(odd)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
     }
+  })
+})
+
+describe('ensureLinuxAccount', () => {
+  const PASSWORD = 'pA5s.word-of_THE.desktop-0123456'
+  const INPUT = { marker: 'ProxCenter VDI d1', names: ['alice', 'alice-2'], fullName: 'Alice \uae40', password: PASSWORD, storedName: 'a-martin' as string | null, start: false }
+  const ensure = (over = {}) => ensureLinuxAccount(target, { ...INPUT, ...over }, signal)
+
+  it('gives the script its values on standard input only, and takes the name it knows', async () => {
+    prints({ ok: true, name: 'a-martin', signedOut: false })
+    expect(await ensure()).toEqual({ ok: true, name: 'a-martin', signedOut: false })
+    const [, command, stdin] = m.exec.mock.calls[0]
+    expect(command.slice(0, 3)).toEqual(['/usr/bin/python3', '-I', '-c'])
+    for (const value of [PASSWORD, 'alice', INPUT.marker]) expect(command.join(' ')).not.toContain(value)
+    expect(JSON.parse(stdin)).toEqual({ marker: INPUT.marker, names: INPUT.names, fullName: INPUT.fullName, password: PASSWORD, start: false })
+    prints({ ok: true, name: 'alice-2', signedOut: true })
+    expect(await ensure()).toEqual({ ok: true, name: 'alice-2', signedOut: true })
+  })
+
+  it.each(['lock: busy 0x00000001', 'wait: listener 0x00000001', 'wait: session 0x00000001', 'wait: stopping 0x00000001'])('is to be asked again: %s', async detail => {
+    prints({ ok: false, detail })
+    expect(await ensure()).toEqual({ ok: false, detail: AGENT_SILENT })
+  })
+
+  it('says a step and a code, never what else the guest says, nor the password', async () => {
+    for (const [detail, kept] of [['create: no_free_name 0x00000000', 'create: no_free_name 0x00000000'], ['mallory was here', 'script_failed'], [`credentials: ${PASSWORD}`, 'script_failed']]) {
+      prints({ ok: false, detail })
+      expect(await ensure()).toEqual({ ok: false, detail: kept })
+    }
+    breaks(`PVE 400 /x: bad value ${PASSWORD}`)
+    await expect(ensure()).rejects.toThrow(/^Proxmox refused the guest command$/)
+  })
+
+  it('takes no name but its own, and nothing odd', async () => {
+    for (const name of ['mallory', 'ALICE']) {
+      prints({ ok: true, name, signedOut: false })
+      expect(await ensure()).toEqual({ ok: false, detail: 'unexpected_name: a-martin expected' })
+    }
+    for (const odd of [{}, { name: 7, signedOut: false }, { name: 'alice' }, { name: 'alice', signedOut: 'no' }]) {
+      prints({ ok: true, ...odd })
+      expect(await ensure(), JSON.stringify(odd)).toEqual({ ok: false, detail: 'unreadable_answer' })
+    }
+    // It was told to open the session.
+    prints({ ok: true, name: 'alice', signedOut: true })
+    expect(await ensure({ start: true })).toEqual({ ok: false, detail: 'unreadable_answer' })
+  })
+
+  it('runs nothing for a name Linux would not take, or a password a terminal would change', async () => {
+    for (const over of [{ names: [] }, { names: ['Alice'] }, { names: ['-r'] }, { names: ['a:b'] }, { names: ['a\n'] }, { marker: ' ' }, { password: '' }, { password: 'a\x03b' }, { password: 'a b' }]) {
+      expect(await ensure(over), JSON.stringify(over)).toEqual({ ok: false, detail: 'invalid_input' })
+    }
+    expect(m.exec).not.toHaveBeenCalled()
   })
 })
 

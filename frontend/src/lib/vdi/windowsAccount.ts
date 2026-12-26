@@ -1,7 +1,8 @@
 /**
- * The Windows account of a desktop opened over RDP (roadmap#285): made when its
- * user connects, never shown to them. The password is drawn here, kept
- * encrypted in the desktop's row and given once per session to the gateway.
+ * The account of a desktop opened over RDP (roadmap#285), on Windows or on
+ * Linux: made when its user connects, never shown to them. The password is drawn
+ * here, kept encrypted in the desktop's row and given once per session to the
+ * gateway.
  */
 import { randomInt } from 'node:crypto'
 
@@ -11,6 +12,8 @@ import type { AgentTarget } from '@/lib/guestFileRestore/writers/agent'
 
 import { HELD_STATES } from './assign'
 import { _impl } from './desktopAddress'
+import { desktopSystem, ensureLinuxAccount } from './linuxGuest'
+import { LINUX_ADMIN_GROUPS } from './linuxScripts'
 import { logVdiFailure } from './log'
 import { AGENT_SILENT, ensureAccount } from './windowsGuest'
 import { ACCOUNT_NAME_MAX, LOCK_WORDS } from './windowsScripts'
@@ -51,6 +54,27 @@ export function accountNames(user: { email: string; displayName: string | null }
   return [...names.values()]
 }
 
+/** At most 20 characters too: the portal takes no longer name from ProxCenter. */
+function linuxAccountName(text: string): string {
+  const plain = text.normalize('NFKD').toLowerCase().replace(/[\s._-]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/-{2,}/g, '-')
+  return plain.replace(/^[^a-z]+/, '').slice(0, ACCOUNT_NAME_MAX).replace(/-+$/, '')
+}
+
+/**
+ * The same for Linux, from the same sources. The accounts and groups of the
+ * desktop are passed over there; the name of a group of administrators never is
+ * offered, even where that group is not: sudo may already know it.
+ */
+export function linuxAccountNames(user: { email: string; displayName: string | null }): string[] {
+  const names = new Set<string>()
+  for (const text of [user.email.split('@')[0], user.displayName ?? '', 'user']) {
+    const base = linuxAccountName(text)
+    if (!base || LINUX_ADMIN_GROUPS.includes(base)) continue
+    for (const name of [base, ...VARIANTS.map(n => `${base.slice(0, ACCOUNT_NAME_MAX - 2).replace(/-+$/, '')}-${n}`)]) names.add(name)
+  }
+  return [...names]
+}
+
 const PASSWORD_LENGTH = 32
 /** Nothing PowerShell, JSON or a keyboard layout could turn into something else. */
 const PASSWORD_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-'
@@ -81,8 +105,10 @@ const LOCK = new RegExp(`^${LOCK_WORDS}$`)
 /**
  * `warning`: done all the same, and logged; one of the codes of the script,
  * nothing else a guest may say.
- * `slow`: Windows had no time to answer, asking again is all there is to do. Else it failed, and the log says why. */
-export type AccountResult = { ok: true; warning?: string } | { ok: false; slow: boolean }
+ * `slow`: the desktop had no time to answer, asking again is all there is to do.
+ * `signedOut`: its user closed the session, on Linux, and it was not to be opened again.
+ * Else it failed, and the log says why. */
+export type AccountResult = { ok: true; warning?: string } | { ok: false; slow: boolean; signedOut?: undefined } | { ok: false; slow: false; signedOut: true }
 
 const RETRY_PAUSE_MS = 2_000
 /**
@@ -142,20 +168,28 @@ const FULL_NAME_MAX = 256
  * be read any more is replaced the same way, once the key has proved right. If
  * that call is cut short, the next one finds the password wrong and puts it back.
  *
+ * Linux needs no word of a reset: its script asks GNOME for the password it has,
+ * and sets ours when it differs. It opens the session as well, unless its user
+ * closed it and `start` is false. Which system the desktop runs is told by what
+ * was stored when it was prepared: without that, nothing is run in it.
+ *
  * Call it in the desktop's agent turn (desktopVm.ts). Two processes at once
  * agree on one password: it is only stored where there is none, then read back.
  */
 export async function ensureDesktopAccount(
-  desktop: { id: string }, vdiUser: { id: string; email: string; displayName: string | null }, target: AgentTarget, signal: AbortSignal,
+  desktop: { id: string; machineSid: string | null }, vdiUser: { id: string; email: string; displayName: string | null }, target: AgentTarget, start: boolean, signal: AbortSignal,
 ): Promise<AccountResult> {
+  const system = desktopSystem(desktop.machineSid)
+  const what = `${system === 'linux' ? 'Linux' : 'Windows'} account of desktop ${desktop.id} (VMID ${target.vmid})`
   const failed = (e: unknown): AccountResult => {
-    logVdiFailure(`Windows account of desktop ${desktop.id} (VMID ${target.vmid}) failed`, e)
+    logVdiFailure(`${what} failed`, e)
     return { ok: false, slow: false }
   }
+  if (!system) return failed('its system is not known: it was not prepared')
   const theirs = { id: desktop.id, assignedVdiUserId: vdiUser.id, state: { in: HELD_STATES } }
   const read = () => prisma.vdiDesktop.findFirst({ where: theirs, select: { windowsAccount: true, windowsPasswordEnc: true } })
   try {
-    const names = accountNames(vdiUser)
+    const names = system === 'linux' ? linuxAccountNames(vdiUser) : accountNames(vdiUser)
     const fullName = (vdiUser.displayName || vdiUser.email).replace(/[\x00-\x1f\x7f]/g, '').slice(0, FULL_NAME_MAX)
 
     let row = await read()
@@ -164,7 +198,7 @@ export async function ensureDesktopAccount(
     if (row && (before === null || decrypted(before) === null)) {
       if (before !== null) {
         await assertKeyWorks(target.conn.id)
-        logVdiFailure(`Windows account of desktop ${desktop.id} (VMID ${target.vmid})`, 'its stored password cannot be read, a new one replaces it')
+        logVdiFailure(what, 'its stored password cannot be read, a new one replaces it')
       }
       const windowsPasswordEnc = encryptSecret(newWindowsPassword(names, fullName))
       // Only over what was read: another process may have been first. The name stays, by which the account is known if this call is cut short.
@@ -174,19 +208,23 @@ export async function ensureDesktopAccount(
     }
     if (!row?.windowsPasswordEnc) return failed('the desktop is no longer assigned to this user')
 
-    const input = {
-      marker: `ProxCenter VDI ${desktop.id}`, names, fullName,
-      password: decryptSecret(row.windowsPasswordEnc), resetPassword: resetPassword || row.windowsAccount === null, storedName: row.windowsAccount,
+    const input = { marker: `ProxCenter VDI ${desktop.id}`, names, fullName, password: decryptSecret(row.windowsPasswordEnc), storedName: row.windowsAccount }
+    const named = async (name: string) => name === input.storedName || (await prisma.vdiDesktop.updateMany({ where: theirs, data: { windowsAccount: name } })).count === 1
+    if (system === 'linux') {
+      const r = await untilAnswered(what, () => ensureLinuxAccount(target, { ...input, start }, signal), signal)
+      if (!r) return { ok: false, slow: true }
+      if (r.ok === false) return failed(r.detail)
+      if (!(await named(r.name))) return failed('the desktop was released meanwhile')
+      return r.signedOut ? { ok: false, slow: false, signedOut: true } : { ok: true }
     }
-    const r = await untilAnswered(`Windows account of desktop ${desktop.id} (VMID ${target.vmid})`, () => ensureAccount(target, input, signal), signal)
+    const asked = { ...input, resetPassword: resetPassword || row.windowsAccount === null }
+    const r = await untilAnswered(what, () => ensureAccount(target, asked, signal), signal)
     if (!r) return { ok: false, slow: true }
     if (r.ok === false) return failed(r.detail)
     const warning = r.warning === undefined ? undefined : WARNING.test(r.warning) ? r.warning : 'unknown_warning'
-    if (warning) logVdiFailure(`Windows account of desktop ${desktop.id} (VMID ${target.vmid})`, warning)
+    if (warning) logVdiFailure(what, warning)
     if (r.lock !== undefined) logVdiFailure(`Windows of desktop ${desktop.id} (VMID ${target.vmid}) may still lock`, LOCK.test(r.lock) ? r.lock : 'unknown_reason')
-    if (r.name === row.windowsAccount) return { ok: true, warning }
-    const { count } = await prisma.vdiDesktop.updateMany({ where: theirs, data: { windowsAccount: r.name } })
-    return count === 1 ? { ok: true, warning } : failed('the desktop was released meanwhile')
+    return (await named(r.name)) ? { ok: true, warning } : failed('the desktop was released meanwhile')
   } catch (e: unknown) {
     return signal.aborted ? { ok: false, slow: true } : failed(e)
   }

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/db/prisma', () => ({ prisma: {} }))
 
-const { accountNames, newWindowsPassword } = await import('./windowsAccount')
+const { accountNames, linuxAccountNames, newWindowsPassword } = await import('./windowsAccount')
 
 const names = (email: string, displayName: string | null = null) => accountNames({ email, displayName })
 const variants = (base: string) => [base, ...[2, 3, 4, 5, 6, 7, 8, 9].map(n => `${base}-${n}`)]
@@ -51,6 +51,33 @@ describe('accountNames', () => {
   it('takes a name that only starts like a reserved one', () => {
     expect(names('constance@x')[0]).toBe('constance')
     expect(names('guesthouse@x')[0]).toBe('guesthouse')
+  })
+})
+
+describe('linuxAccountNames', () => {
+  const linux = (email: string, displayName: string | null = null) => linuxAccountNames({ email, displayName })
+
+  it('takes the same sources as Windows, in lower case, with dashes', () => {
+    expect(linux('Jean.Dupont@corp.test', 'Jean  Dupont-Martin')).toEqual([...variants('jean-dupont'), ...variants('jean-dupont-martin'), ...variants('user')])
+    expect(linux('h\u00e9lo\u00efse_m\u00fcller@x')[0]).toBe('heloise-muller')
+    expect(linux('a."(b)-.-@x')[0]).toBe('a-b')
+  })
+
+  it('falls back when nothing is left: digits only, another alphabet', () => {
+    expect(linux('12345@x', 'Kim \uc18c\uc601')).toEqual([...variants('kim'), ...variants('user')])
+    expect(linux('\uc18c\uc601@x', '42')).toEqual(variants('user'))
+    expect(linux('1.alice@x')[0]).toBe('alice')
+  })
+
+  it.each(['root', 'sudo', 'wheel', 'Admin', 'adm', 'docker', 'lxd', 'libvirt'])('never offers %s, whose group would give the administration', name => {
+    expect(linux(`${name}@x`, name)).toEqual(variants('user'))
+  })
+
+  it('gives each name once, that Linux and the portal take, variants included', () => {
+    const list = linux(`${'marie-antoinette.de.la.tour'.padEnd(60, 'x')}@corp.test`, 'MARIE ANTOINETTE DE LA TOUR')
+    expect(list.slice(0, 2)).toEqual(['marie-antoinette-de', 'marie-antoinette-d-2'])
+    expect(new Set(list).size).toBe(list.length)
+    for (const n of list) expect(n, n).toMatch(/^[a-z][a-z0-9-]{0,18}[a-z0-9]$/)
   })
 })
 

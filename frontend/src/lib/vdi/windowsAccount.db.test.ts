@@ -8,8 +8,10 @@ import { desktop, pool, resetVdi } from '@/app/api/v1/vdi/__tests__/vdiFixtures'
 import { prismaTest } from '@/__tests__/setup/prisma-test'
 
 const ensureAccount = vi.hoisted(() => vi.fn<(...a: any[]) => Promise<any>>())
+const ensureLinuxAccount = vi.hoisted(() => vi.fn<(...a: any[]) => Promise<any>>())
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
 vi.mock('./windowsGuest', () => ({ AGENT_SILENT: 'agent_silent', ensureAccount }))
+vi.mock('./linuxGuest', async original => ({ ...(await original<object>()), ensureLinuxAccount }))
 
 const { decryptSecret, encryptSecret } = await import('@/lib/crypto/secret')
 const { _impl } = await import('./desktopAddress')
@@ -19,7 +21,8 @@ const target = { conn: { id: 'c1' }, node: 'pve1', vmid: 28601 } as any
 const row = () => prismaTest.vdiDesktop.findUniqueOrThrow({ where: { id: 'd1' } })
 const user = () => prismaTest.vdiUser.findUniqueOrThrow({ where: { id: 'alice' } })
 const never = new AbortController().signal
-const ensure = async (signal: AbortSignal = never) => ensureDesktopAccount({ id: 'd1' }, await user(), target, signal)
+const SID = 'S-1-5-21-1-2-3'
+const ensure = async (signal: AbortSignal = never) => ensureDesktopAccount({ id: 'd1', machineSid: SID }, await user(), target, true, signal)
 
 /** The accounts of the desktop's Windows, by marker. */
 const windows = new Map<string, { name: string; password: string }>()
@@ -35,6 +38,7 @@ beforeEach(async () => {
   process.env.APP_SECRET = 'test-secret'
   windows.clear()
   ensureAccount.mockReset().mockImplementation(asWindowsDoes)
+  ensureLinuxAccount.mockReset().mockImplementation(async (_t, i) => ({ ok: true, name: i.storedName ?? i.names[0], signedOut: false }))
   vi.spyOn(_impl, 'sleep').mockResolvedValue(undefined)
   log = vi.spyOn(console, 'error').mockImplementation(() => {})
   await resetVdi()
@@ -254,4 +258,53 @@ describe('ensureDesktopAccount', () => {
     expect(await Promise.all([ensure(), ensure()])).toEqual([{ ok: true }, { ok: true }])
     expect(new Set(ensureAccount.mock.calls.map(c => c[1].password)).size).toBe(1)
   })
+})
+
+describe('ensureDesktopAccount on a Linux desktop', () => {
+  const MACHINE_ID = '0123456789abcdef0123456789abcdef'
+  const open = async (start = true, signal = never) => ensureDesktopAccount({ id: 'd1', machineSid: MACHINE_ID }, await user(), target, start, signal)
+  afterEach(() => { expect(ensureAccount).not.toHaveBeenCalled() })
+
+  it('stores the encrypted password first, the name after, and gives the script what it needs', async () => {
+    let during: any
+    ensureLinuxAccount.mockImplementationOnce(async (_t, i) => { during = { ...(await row()), password: i.password }; return { ok: true, name: 'alice', signedOut: false } })
+    expect(await open()).toEqual({ ok: true })
+    expect(during.windowsAccount).toBeNull()
+    expect(decryptSecret(during.windowsPasswordEnc)).toBe(during.password)
+    expect(ensureLinuxAccount.mock.calls[0].slice(0, 2)).toEqual([target, { marker: MARKER, names: expect.arrayContaining(['alice', 'alice-2', 'user']), fullName: 'ALICE', password: during.password, storedName: null, start: true }])
+    expect((await row()).windowsAccount).toBe('alice')
+    // The next time: the same password, and the name it has.
+    expect(await open(false)).toEqual({ ok: true })
+    expect(ensureLinuxAccount.mock.calls[1][1]).toMatchObject({ password: during.password, storedName: 'alice', start: false })
+  })
+
+  it('says that the user signed out, with the name stored all the same', async () => {
+    ensureLinuxAccount.mockResolvedValueOnce({ ok: true, name: 'alice', signedOut: true })
+    expect(await open(false)).toEqual({ ok: false, slow: false, signedOut: true })
+    expect((await row()).windowsAccount).toBe('alice')
+    expect(log).not.toHaveBeenCalled()
+  })
+
+  it('asks again while the desktop is not ready, is slow when the time runs out, and fails at once on a refusal', async () => {
+    ensureLinuxAccount.mockResolvedValueOnce({ ok: false, detail: 'agent_silent' })
+    expect(await open()).toEqual({ ok: true })
+    expect(ensureLinuxAccount).toHaveBeenCalledTimes(2)
+    const time = new AbortController()
+    ensureLinuxAccount.mockImplementationOnce(async () => { time.abort(); return { ok: false, detail: 'agent_silent' } })
+    expect(await open(true, time.signal)).toEqual({ ok: false, slow: true })
+    ensureLinuxAccount.mockResolvedValueOnce({ ok: false, detail: 'create: no_free_name 0x00000000' })
+    expect(await open()).toEqual({ ok: false, slow: false })
+    expect(log.mock.calls.flat().join()).toMatch(/Linux account of desktop d1 .*no_free_name/)
+  })
+})
+
+it('runs no script in a desktop whose system was never told, nor the one of the other system', async () => {
+  for (const machineSid of [null, '', 'uninitialized', 'S-1-']) {
+    expect(await ensureDesktopAccount({ id: 'd1', machineSid }, await user(), target, true, never)).toEqual({ ok: false, slow: false })
+  }
+  expect(ensureAccount).not.toHaveBeenCalled()
+  expect((await row()).windowsPasswordEnc).toBeNull()
+  await ensure()
+  expect(ensureAccount).toHaveBeenCalledTimes(1)
+  expect(ensureLinuxAccount).not.toHaveBeenCalled()
 })

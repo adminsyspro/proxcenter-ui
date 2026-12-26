@@ -113,8 +113,8 @@ describe('the scripts as shipped', () => {
     expect(script.length).toBeLessThan(16_000)
   })
 
-  it('are three, each the last argument of its command', () => {
-    expect(all).toHaveLength(3)
+  it('are five, each the last argument of its command', () => {
+    expect(all).toHaveLength(5)
     for (const [name, script] of all) expect((scripts as any)[name.replace(/SCRIPT$/, 'COMMAND')]).toEqual(['/usr/bin/python3', '-I', '-c', script])
   })
 })

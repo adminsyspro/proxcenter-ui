@@ -13,10 +13,10 @@ import { z } from 'zod'
 // ---- Shared ----------------------------------------------------------------
 
 export const Id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).meta({ description: 'Opaque identifier (UUID today). Safe as a single path segment.' })
-/** How a desktop is reached: the noVNC and SPICE consoles of its VM, or RDP to Windows itself. */
+/** How a desktop is reached: the noVNC and SPICE consoles of its VM, or RDP to the system of the desktop itself. */
 export const Protocol = z.enum(['novnc', 'spice', 'rdp'])
 export const PowerAction = z.enum(['start', 'reboot', 'reset', 'logoff'])
-export const ErrorCode = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).meta({ description: 'Bare error code, never a name outside the caller\'s tenant. Known codes: no_token, bad_token, unknown_portal, source_refused, bad_signature, bad_audience, expired, clock_skew, replay, binding_mismatch, feature_required, not_resolved, user_disabled, not_entitled, not_found, protocol_not_allowed, desktop_off, desktop_starting, desktop_not_prepared, session_elsewhere, desktop_start_failed, console_unavailable, power_failed, invalid_input, rate_limited, payload_too_large, too_many_favorites, preferences_too_large, agent_unavailable, logoff_unsupported, credentials_used, windows_account_failed, pool_networks_missing, address_not_in_pool_networks, realm_not_served, portal_sources_missing, windows_password_required, windows_account_not_found, windows_account_disabled, windows_account_local_twin, windows_domain_unreachable, domain_unavailable.' })
+export const ErrorCode = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).meta({ description: 'Bare error code, never a name outside the caller\'s tenant. Known codes: no_token, bad_token, unknown_portal, source_refused, bad_signature, bad_audience, expired, clock_skew, replay, binding_mismatch, feature_required, not_resolved, user_disabled, not_entitled, not_found, protocol_not_allowed, desktop_off, desktop_starting, desktop_not_prepared, session_elsewhere, signed_out, desktop_start_failed, console_unavailable, power_failed, invalid_input, rate_limited, payload_too_large, too_many_favorites, preferences_too_large, agent_unavailable, logoff_unsupported, credentials_used, windows_account_failed, pool_networks_missing, address_not_in_pool_networks, realm_not_served, portal_sources_missing, windows_password_required, windows_account_not_found, windows_account_disabled, windows_account_local_twin, windows_domain_unreachable, domain_unavailable.' })
 /** DNS name of a domain, either case. */
 export const dnsName = () => z.string().max(253).regex(/^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/)
 /** sAMAccountName of a user. */
@@ -109,7 +109,7 @@ export const ConnectRequest = z.strictObject({
   takeover: z.boolean().default(true),
   replaces: Id.optional(),
   passwordFor: dnsName().nullable().default(null),
-}).meta({ description: 'POST /broker/v1/me/pools/{poolId}/connect. passwordFor: DNS name of the domain the portal holds a password for, null or absent when none. start: false is a console reconnecting (409 desktop_off when the desktop is off). takeover (default true): close any other open session of the desktop first (4409); false: 409 session_elsewhere while another session of the desktop is open. replaces: the vdiSessionId the console held, closed when it is the caller\'s and never counted as open elsewhere.' })
+}).meta({ description: 'POST /broker/v1/me/pools/{poolId}/connect. passwordFor: DNS name of the domain the portal holds a password for, null or absent when none. start: false is a console reconnecting (409 desktop_off when the desktop is off). With protocol rdp, start: false is refused with 409 signed_out when the user\'s session on a Linux desktop was closed, from inside or by logoff, and start: true opens a session again. takeover (default true): close any other open session of the desktop first (4409); false: 409 session_elsewhere while another session of the desktop is open. replaces: the vdiSessionId the console held, closed when it is the caller\'s and never counted as open elsewhere.' })
 
 export const DesktopRef = z.strictObject({ id: Id, name: z.string().max(128) })
 
@@ -168,7 +168,7 @@ export const EndRequest = z.strictObject({ reason: z.enum(END_REASONS) }).meta({
 
 // ---- me/desktops/{desktopId}/power and screenshot ------------------------------------
 
-export const PowerRequest = z.strictObject({ action: PowerAction }).meta({ description: 'POST /broker/v1/me/desktops/{desktopId}/power. A reboot of a stopped desktop becomes a start. reset (hard reset) of a stopped desktop is 409 desktop_off. logoff signs the Windows user out (QEMU guest agent), the desktop stays on and assigned; its open sessions end (4410, closeReason logged_off). 409 logoff_unsupported on a desktop that is not Windows, 409 desktop_off when it is off, 409 agent_unavailable when the guest agent does not answer.' })
+export const PowerRequest = z.strictObject({ action: PowerAction }).meta({ description: 'POST /broker/v1/me/desktops/{desktopId}/power. A reboot of a stopped desktop becomes a start. reset (hard reset) of a stopped desktop is 409 desktop_off. logoff signs the user out of the desktop (QEMU guest agent), on Windows desktops and on Linux desktops prepared for RDP; the desktop stays on and assigned; its open sessions end (4410, closeReason logged_off). 409 logoff_unsupported on any other desktop, 409 desktop_off when it is off, 409 agent_unavailable when the guest agent does not answer.' })
 
 export const PowerResponse = z.strictObject({
   data: z.strictObject({ action: PowerAction, upid: z.string().max(256).nullable() }),
@@ -206,7 +206,7 @@ export const Preferences = z.strictObject({
   defaultProtocol: Protocol.nullable(),
   theme: z.enum(['light', 'dark', 'system']),
   locale: z.enum(['en', 'fr', 'de', 'es', 'ko', 'zh-CN']).nullable(),
-  highResolution: z.boolean().optional().meta({ description: 'High resolution mode: the desktop is shown sharp on high density screens (the user sets the scaling in Windows). Optional: absent means false.' }),
+  highResolution: z.boolean().optional().meta({ description: 'High resolution mode: the desktop is shown sharp on high density screens (the user sets the scaling on the desktop). Optional: absent means false.' }),
   autoConnect: z.boolean().optional().meta({ description: 'Open the desktop on its own at sign-in when the user has a single one. Optional: absent means false.' }),
   keyboardLayout: z.enum(KEYBOARD_LAYOUTS).nullable().optional().meta({ description: 'Keyboard layout of RDP desktops. Optional: absent or null means automatic.' }),
 }).meta({ description: 'The user\'s portal settings, stored by ProxCenter on the VdiUser so they follow the user across devices. favorites are pool ids. defaultProtocol null = automatic; locale null = browser language.' })

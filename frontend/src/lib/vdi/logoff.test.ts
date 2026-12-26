@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const m = vi.hoisted(() => ({ exec: vi.fn<(...a: any[]) => Promise<any>>() }))
 vi.mock('@/lib/guestFileRestore/writers/agent', () => ({ agentExec: m.exec }))
 
-const { LOGOFF_COMMAND, LOGOFF_SCRIPT, LogoffAgentUnavailable, logoffWindowsSessions } = await import('./logoff')
+const { LOGOFF_COMMAND, LOGOFF_SCRIPT, LogoffAgentUnavailable, logoffLinuxSession, logoffWindowsSessions } = await import('./logoff')
+const { LINUX_LOGOFF_COMMAND } = await import('./linuxScripts')
 
 const target = { conn: {} as any, node: 'pve1', vmid: 28601 }
 
@@ -59,5 +60,45 @@ describe('logoffWindowsSessions', () => {
     expect(e).toBeInstanceOf(Error)
     expect(e).not.toBeInstanceOf(LogoffAgentUnavailable)
     expect(e.message).toContain('boom')
+  })
+})
+
+describe('logoffLinuxSession', () => {
+  const signal = new AbortController().signal
+  const answers = (value: object) => ({ exitcode: 0, out: `${JSON.stringify(value)}\n`, err: '', truncated: false })
+  const BUSY = answers({ ok: false, detail: 'lock: busy 0x00000001' })
+
+  it('runs its one script, without any input, and resolves to 1 or 0', async () => {
+    for (const closed of [1, 0]) {
+      m.exec.mockResolvedValue(answers({ ok: true, closed }))
+      expect(await logoffLinuxSession(target, signal)).toBe(closed)
+    }
+    expect(m.exec.mock.calls[0].slice(1, 3)).toEqual([LINUX_LOGOFF_COMMAND, undefined])
+    expect(m.exec.mock.calls[0][4]).toBe(30_000)
+  })
+
+  it('waits for an opening under way, until its time runs out', async () => {
+    m.exec.mockResolvedValueOnce(BUSY).mockResolvedValueOnce(answers({ ok: true, closed: 1 }))
+    expect(await logoffLinuxSession(target, signal)).toBe(1)
+    const time = new AbortController()
+    m.exec.mockImplementation(async () => { time.abort(); return BUSY })
+    expect(await logoffLinuxSession(target, time.signal).catch(x => x)).toBeInstanceOf(LogoffAgentUnavailable)
+  })
+
+  it.each(['QEMU guest agent is not running', 'Guest command timed out after 30 s', 'No QEMU guest agent configured', 'connect ECONNREFUSED 10.0.0.1:8006'])('rejects LogoffAgentUnavailable: %s', async text => {
+    m.exec.mockRejectedValue(new Error(text))
+    expect(await logoffLinuxSession(target, signal).catch(x => x)).toBeInstanceOf(LogoffAgentUnavailable)
+  })
+
+  it('rejects a plain Error when the script or Proxmox fails, with a step and a code at most', async () => {
+    for (const [value, said] of [[{ ok: false, detail: 'session: exit 0x00000005' }, 'session: exit 0x00000005'], [{ ok: false, detail: 'mallory' }, 'script_failed'], [{ ok: true, closed: 7 }, 'unexpected output']] as const) {
+      m.exec.mockResolvedValue(answers(value))
+      const e = await logoffLinuxSession(target, signal).catch(x => x)
+      expect(e).not.toBeInstanceOf(LogoffAgentUnavailable)
+      expect(e.message).toContain(said)
+      expect(e.message).not.toContain('mallory')
+    }
+    m.exec.mockRejectedValue(new Error('PVE 403 permission denied'))
+    expect(await logoffLinuxSession(target, signal).catch(x => x)).not.toBeInstanceOf(LogoffAgentUnavailable)
   })
 })

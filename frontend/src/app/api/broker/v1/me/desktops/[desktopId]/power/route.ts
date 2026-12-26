@@ -1,13 +1,13 @@
 // POST /broker/v1/me/desktops/{desktopId}/power (roadmap#285): power on or
-// reboot or hard-reset the portal user's own desktop, or sign its Windows user
-// out (logoff, through the QEMU guest agent: the desktop stays on and assigned,
+// reboot or hard-reset the portal user's own desktop, or sign its user out of
+// it (logoff, through the QEMU guest agent: the desktop stays on and assigned,
 // its open sessions end logged_off, their streams in 4410). A desktop PVE finds
 // stopped when asked to reboot is started; a stopped desktop asked to reset or
 // to log off is a 409 desktop_off (nothing to act on, PVE is not called).
-// Logoff on a desktop that is not Windows is a 409 logoff_unsupported, and 409
-// agent_unavailable when the guest agent does not answer. Any other desktop is
-// a bare 404. Nothing is done to a VM Proxmox does not say is the desktop's: 502
-// power_failed.
+// Logoff on a desktop that is neither Windows nor a Linux one prepared for RDP is
+// a 409 logoff_unsupported, and 409 agent_unavailable when the guest agent does
+// not answer. Any other desktop is a bare 404. Nothing is done to a VM Proxmox
+// does not say is the desktop's: 502 power_failed.
 import { setCachedGuestStatus } from '@/lib/cache/inventoryCache'
 import { prisma } from '@/lib/db/prisma'
 import { getConnectionById } from '@/lib/connections/getConnection'
@@ -18,7 +18,8 @@ import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError, readBody } from '@/lib/vdi/broker/http'
 import { PowerRequest } from '@/lib/vdi/broker/schemas'
 import { inAgentTurn, ownVm } from '@/lib/vdi/desktopVm'
-import { LogoffAgentUnavailable, logoffWindowsSessions } from '@/lib/vdi/logoff'
+import { desktopSystem } from '@/lib/vdi/linuxGuest'
+import { LogoffAgentUnavailable, logoffLinuxSession, logoffWindowsSessions } from '@/lib/vdi/logoff'
 import { logVdiFailure } from '@/lib/vdi/log'
 import { endVdiSession } from '@/lib/vdi/sessions'
 import { closeVdiStreams } from '@/lib/vdi/streams'
@@ -51,6 +52,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ desktopId: str
   const { node } = vm
 
   if (body.action === 'logoff') {
+    // What the desktop itself was seen to run when it was prepared comes before what its template is now.
+    const linux = desktopSystem(desktop.machineSid) === 'linux'
+    const prepared = desktop.rdpCertFingerprint !== null && desktop.prepStep === null
     // The whole branch (OS lookup + agent call) is bounded: past the deadline the
     // answer is agent_unavailable and the sessions stay open.
     const overDeadline = new Promise<never>((_, reject) => {
@@ -61,10 +65,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ desktopId: str
     overDeadline.catch(() => {})
     let loggedOff: number
     try {
-      if ((await Promise.race([templateOs(desktop.pool, { retryFailed: true }), overDeadline])).type !== 'windows') return brokerError('logoff_unsupported', 409)
+      const supported = linux ? prepared : (await Promise.race([templateOs(desktop.pool, { retryFailed: true }), overDeadline])).type === 'windows'
+      if (!supported) return brokerError('logoff_unsupported', 409)
       if (vm.status === 'stopped') return brokerError('desktop_off', 409)
       loggedOff = await Promise.race([
-        inAgentTurn(desktop.id, signal, () => logoffWindowsSessions({ conn, node, vmid: desktop.vmid }, signal)),
+        inAgentTurn(desktop.id, signal, () => (linux ? logoffLinuxSession : logoffWindowsSessions)({ conn, node, vmid: desktop.vmid }, signal)),
         overDeadline,
       ])
     } catch (e: unknown) {

@@ -9,11 +9,15 @@
 // still this desktop's (409 desktop_unavailable: another VM has it; no answer:
 // 502 desktop_start_failed, for RDP 409 desktop_starting).
 //
-// RDP needs an address inside the pool's networks and a Windows account in the
-// desktop. All of it is ready before the takeover: a refusal leaves the user's
-// other sessions open. While Windows starts, or Proxmox is slow, the answer is
-// 409 desktop_starting: the portal asks again, on a rate of its own (429
-// rate_limited once it is used up). The account itself is never in this answer (sessions/{id}/credentials).
+// RDP needs an address inside the pool's networks and an account in the desktop,
+// Windows or Linux. All of it is ready before the takeover: a refusal leaves the
+// user's other sessions open. While the desktop starts, or Proxmox is slow, the
+// answer is 409 desktop_starting: the portal asks again, on a rate of its own
+// (429 rate_limited once it is used up). The account itself is never in this
+// answer (sessions/{id}/credentials).
+// On a Linux desktop the session is opened with the account. One that its user
+// closed, from inside or by logoff, is not opened again by a console that
+// reconnects (start: false): 409 signed_out.
 //
 // In a pool with a domain the account is the user's own. It is looked for in the
 // directory, and its password asked for when the portal has none (409
@@ -53,6 +57,7 @@ import { ROUTE_DEADLINE_MS, waitForDesktopAddress } from '@/lib/vdi/desktopAddre
 import { inAgentTurn, ownVm } from '@/lib/vdi/desktopVm'
 import { type DomainAccount, domainAccountOf, DomainAccountRefusal, type GroupChange, letDomainUserIn, REFUSED_STATUS } from '@/lib/vdi/domainAccount'
 import { entitledPools } from '@/lib/vdi/entitlements'
+import { desktopSystem } from '@/lib/vdi/linuxGuest'
 import { logVdiFailure, traceVdiFailure } from '@/lib/vdi/log'
 import { tenantAllowsAddress } from '@/lib/vdi/networks'
 import { portalServesRealm, REALM_DETACHED } from '@/lib/vdi/portalRealms'
@@ -68,7 +73,7 @@ const START_TIMEOUT_MS = 30_000
 const SPICE_TICKET_MS = 30_000
 /** The portal dials an RDP desktop as soon as it has the ticket; ProxCenter keeps nothing that expires. */
 const RDP_TICKET_MS = 60_000
-/** With less time left than this, asking Windows for the account would only be cut short. */
+/** With less time left than this, asking the desktop for the account would only be cut short. */
 const ACCOUNT_MIN_MS = 5_000
 /** A desktop up for less than this may have no address from DHCP yet: read as one just started. */
 const BOOT_S = 180
@@ -279,7 +284,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
       if (letIn.ok === false) return letIn.code === 'slow' ? noAccount() : refuse(letIn.code, REFUSED_STATUS[letIn.code])
       return { ok: true, audited: account }
     }
-    const account = await ensureDesktopAccount(desktop, vdiUser, target, signal)
+    const account = await ensureDesktopAccount(desktop, vdiUser, target, start, signal)
+    if (account.ok === false && account.signedOut) return refuse('signed_out', 409)
     if (account.ok === false) return account.slow ? noAccount() : refuse('windows_account_failed', 502)
     return { ok: true, audited: account.warning === PASSWORD_RESET ? { warning: PASSWORD_RESET } : undefined }
   }
@@ -292,9 +298,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     }, call, vdiUser).catch(e => logVdiFailure(`audit vdi.desktop.account of desktop ${desktop.id} not written`, e))
   }
 
-  /** Windows had no time to answer for the account: the portal asks again, so a line here is all that says it of a desktop up for long. */
+  /** The desktop had no time to answer for the account: the portal asks again, so a line here is all that says it of a desktop up for long. */
   function noAccount(): Refusal {
-    if (upForLong && signal.reason?.name === 'TimeoutError') traceVdiFailure(`Windows account of desktop ${desktop.id} (VMID ${desktop.vmid})`, 'no answer from Windows before the end of the request')
+    const system = desktopSystem(desktop.machineSid) === 'linux' ? 'Linux' : 'Windows'
+    if (upForLong && signal.reason?.name === 'TimeoutError') traceVdiFailure(`${system} account of desktop ${desktop.id} (VMID ${desktop.vmid})`, `no answer from ${system} before the end of the request`)
     return STARTING
   }
 

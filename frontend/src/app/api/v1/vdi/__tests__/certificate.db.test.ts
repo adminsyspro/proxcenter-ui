@@ -14,6 +14,7 @@ const m = vi.hoisted(() => ({
   explicit: vi.fn(),
   pve: vi.fn<(...a: any[]) => Promise<any>>(),
   identity: vi.fn<(...a: any[]) => Promise<any>>(),
+  linuxIdentity: vi.fn<(...a: any[]) => Promise<any>>(),
 }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
 vi.mock('@/lib/audit', () => ({ audit: m.audit }))
@@ -27,6 +28,7 @@ vi.mock('@/lib/vdi/reconcilerRuntime', () => ({ readGuests: async () => guests }
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: async (id: string) => ({ id }) }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pve }))
 vi.mock('@/lib/vdi/windowsGuest', () => ({ readIdentity: m.identity }))
+vi.mock('@/lib/vdi/linuxGuest', async io => ({ ...(await io<typeof import('@/lib/vdi/linuxGuest')>()), linuxIdentity: m.linuxIdentity }))
 
 const route = await import('../pools/[poolId]/desktops/[desktopId]/certificate/route')
 
@@ -46,7 +48,7 @@ beforeEach(async () => {
   m.identity.mockReset().mockResolvedValue(shows(NEW))
   await resetVdi()
   await pool({ protocols: ['rdp'], desktopNetworks: ['10.42.0.0/24'] })
-  await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice', rdpCertFingerprint: OLD, windowsAccount: 'alice', windowsPasswordEnc: 'enc' })
+  await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice', rdpCertFingerprint: OLD, machineSid: 'S-1-5-21-1-2-3', windowsAccount: 'alice', windowsPasswordEnc: 'enc' })
 })
 
 describe('POST .../desktops/{desktopId}/certificate', () => {
@@ -65,6 +67,19 @@ describe('POST .../desktops/{desktopId}/certificate', () => {
     expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.desktop.certificate_accept', resourceId: 'd1', details: { poolId: 'p1', vmid: 28601, before: OLD, after: NEW } }))
   })
 
+  it('asks a Linux desktop with the script of Linux, and a Windows one with its own', async () => {
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { machineSid: '0123456789abcdef0123456789abcdef' } })
+    m.linuxIdentity.mockResolvedValue({ ...shows(NEW), machineSid: '0123456789abcdef0123456789abcdef' })
+    expect(await call({ action: 'read' })).toEqual([200, { data: { current: OLD, seen: NEW } }])
+    expect(await call({ action: 'accept', seen: NEW })).toEqual([200, { data: { current: NEW, seen: NEW } }])
+    expect(m.linuxIdentity).toHaveBeenCalledTimes(2)
+    expect(m.identity).not.toHaveBeenCalled()
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { machineSid: 'S-1-5-21-1-2-3' } })
+    await call({ action: 'read' })
+    expect(m.linuxIdentity).toHaveBeenCalledTimes(2)
+    expect(m.identity).toHaveBeenCalledTimes(1)
+  })
+
   it('refuses to accept what the desktop no longer shows, or over a certificate stored meanwhile', async () => {
     m.identity.mockResolvedValueOnce(shows(THIRD))
     expect(await call({ action: 'accept', seen: NEW })).toEqual([409, { error: 'certificate_changed' }])
@@ -78,7 +93,7 @@ describe('POST .../desktops/{desktopId}/certificate', () => {
   })
 
   it('never makes a desktop that was not prepared look prepared', async () => {
-    for (const data of [{ rdpCertFingerprint: null }, { rdpCertFingerprint: OLD, state: 'provisioning', prepStep: 'stop' }]) {
+    for (const data of [{ rdpCertFingerprint: null }, { rdpCertFingerprint: OLD, machineSid: null }, { machineSid: 'S-1-5-21-1-2-3', state: 'provisioning', prepStep: 'stop' }]) {
       await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data })
       for (const body of [{ action: 'read' }, { action: 'accept', seen: NEW }]) expect(await call(body)).toEqual([409, { error: 'desktop_not_prepared' }])
     }

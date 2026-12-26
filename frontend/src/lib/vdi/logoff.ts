@@ -1,8 +1,12 @@
-// The "sign out of Windows" action of the VDI portal (roadmap#285): one fixed
-// PowerShell command run by the QEMU guest agent, as SYSTEM, in the desktop.
-// The command is a constant: nothing from a request, a user or the database is
-// ever put into it.
+// The sign-out action of the VDI portal (roadmap#285): one fixed command run by
+// the QEMU guest agent in the desktop, PowerShell as SYSTEM on Windows, Python as
+// root on Linux. The command is a constant: nothing from a request, a user or the
+// database is ever put into it.
+import { sleep } from '@/lib/guestFileRestore/stream'
 import { agentExec, type AgentTarget } from '@/lib/guestFileRestore/writers/agent'
+
+import { codeOnly, run } from './guestAgent'
+import { LINUX_LOGOFF_COMMAND } from './linuxScripts'
 
 /**
  * Lists the Terminal Services sessions (WTS API), skips session 0 and the
@@ -77,4 +81,29 @@ export async function logoffWindowsSessions(target: AgentTarget, signal: AbortSi
   const n = Number.parseInt(r.out.trim(), 10)
   if (!Number.isFinite(n) || n < 0) throw new Error(`logoff script printed an unexpected output: ${r.out.slice(0, 100)}`)
   return n
+}
+
+const BUSY_PAUSE_MS = 1_000
+
+/**
+ * Closes the session of a Linux desktop, and what its user left running; resolves
+ * to 1 when it was open, else 0. An opening under way in the desktop is waited
+ * for, as long as `signal` allows.
+ */
+export async function logoffLinuxSession(target: AgentTarget, signal: AbortSignal): Promise<number> {
+  for (;;) {
+    const r = await run(target, LINUX_LOGOFF_COMMAND, signal, LOGOFF_TIMEOUT_MS).catch((e: unknown) => {
+      const msg = e instanceof Error ? e.message : String(e)
+      throw NO_AGENT_RE.test(msg) ? new LogoffAgentUnavailable(msg) : e
+    })
+    if (r.kind === 'silent') throw new LogoffAgentUnavailable('the guest agent does not answer')
+    if (r.kind === 'refused') throw new Error('the guest agent refused the logoff script')
+    if (r.kind === 'answer') {
+      if (r.value.closed !== 0 && r.value.closed !== 1) throw new Error('logoff script printed an unexpected output')
+      return r.value.closed
+    }
+    if (!/^lock: busy /.test(r.detail)) throw new Error(`logoff script failed: ${codeOnly(r.detail)}`)
+    await sleep(BUSY_PAUSE_MS, signal).catch(() => {})
+    if (signal.aborted) throw new LogoffAgentUnavailable('another script was still at work in the desktop')
+  }
 }

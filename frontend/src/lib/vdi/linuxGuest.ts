@@ -8,8 +8,8 @@ import type { AgentTarget } from "@/lib/guestFileRestore/writers/agent"
 import { pveFetch } from "@/lib/proxmox/client"
 
 import { RdpTicketData } from "./broker/schemas"
-import { act, codeOnly, failed, NO_ANSWER, pending, run, text, type Done, type Outcome, type Pending } from "./guestAgent"
-import { CONFIGURE_LINUX_COMMAND, LINUX_IDENTITY_COMMAND, LINUX_STATE_COMMAND } from "./linuxScripts"
+import { act, AGENT_SILENT, codeOnly, failed, NO_ANSWER, pending, run, text, type Done, type Outcome, type Pending } from "./guestAgent"
+import { CONFIGURE_LINUX_COMMAND, LINUX_ACCOUNT_COMMAND, LINUX_IDENTITY_COMMAND, LINUX_STATE_COMMAND } from "./linuxScripts"
 import type { WindowsIdentity } from "./windowsGuest"
 
 export type GuestOs = Pending | { status: "ok"; type: "windows" | "linux" | "other" }
@@ -25,6 +25,9 @@ const PIECES = ["gnome-shell", "gnome-session", "gnome-remote-desktop", "openssl
 /** The words of `systemctl is-system-running`. */
 const SYSTEM_STATES = ["initializing", "starting", "running", "degraded", "maintenance", "stopping", "offline", "unknown"]
 const MACHINE_ID = /^[0-9a-f]{32}$/
+const ACCOUNT_NAME = /^[a-z][a-z0-9-]{0,30}$/
+/** What a terminal gives as it is. */
+const PASSWORD = /^[\x21-\x7e]+$/
 const HOST_NAME = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i
 
 /** Which system the guest runs, told by its agent without running anything. */
@@ -83,8 +86,10 @@ export async function configureLinux(target: AgentTarget, input: { computerName:
 
 /**
  * The name in use, the machine id where Windows has its SID, and the certificate
- * the RDP server will serve. Nothing listens before the first user:
- * `rdpListening` says that the desktop has restarted since it was configured.
+ * the RDP server serves, from the next opening on when it was replaced since the
+ * last one: that is when `ensureLinuxAccount` copies it for GNOME. Nothing
+ * listens before the first user: `rdpListening` says that the desktop has
+ * restarted since it was configured.
  */
 export async function linuxIdentity(target: AgentTarget, signal: AbortSignal): Promise<WindowsIdentity> {
   const r = await run(target, LINUX_IDENTITY_COMMAND, signal, READ_TIMEOUT_MS)
@@ -93,6 +98,31 @@ export async function linuxIdentity(target: AgentTarget, signal: AbortSignal): P
   const certFingerprint = RdpTicketData.shape.certFingerprint.safeParse(r.value.certFingerprint)
   if (typeof computerName !== "string" || !computerName || typeof machineId !== "string" || !MACHINE_ID.test(machineId) || typeof restarted !== "boolean" || !certFingerprint.success) return { status: "pending", detail: "unreadable_answer" }
   return { status: "ok", computerName, machineSid: machineId, certFingerprint: certFingerprint.data, rdpListening: restarted }
+}
+
+/**
+ * The local account that carries `marker`, made under the first free of `names`
+ * when there is none, and its GNOME session, shared over RDP with this
+ * `password`. Without `start`, a session that its user closed stays closed:
+ * `signedOut`. Else the desktop listens once this has answered, or `AGENT_SILENT`
+ * says to ask again. Whether the password must be set is seen in the desktop.
+ * The name is the guest's word: only one of `names`, or `storedName`, is taken.
+ */
+export async function ensureLinuxAccount(
+  target: AgentTarget,
+  input: { marker: string; names: string[]; fullName: string; password: string; storedName: string | null; start: boolean },
+  signal: AbortSignal,
+): Promise<{ ok: true; name: string; signedOut: boolean } | { ok: false; detail: string }> {
+  const { marker, names, fullName, password, storedName, start } = input
+  if (!marker.trim() || names.length === 0 || names.some(n => !ACCOUNT_NAME.test(n)) || !PASSWORD.test(password)) return failed("invalid_input")
+  const r = await act(target, LINUX_ACCOUNT_COMMAND, { marker, names, fullName, password, start }, password, signal)
+  if (r.ok === false) return failed(/^wait: /.test(r.detail) ? AGENT_SILENT : codeOnly(r.detail))
+  const { name: said, signedOut } = r.value
+  if (typeof said !== "string" || typeof signedOut !== "boolean" || (signedOut && start)) return failed("unreadable_answer")
+  const name = [storedName, ...names].find(n => n === said)
+  // Named after ours, to rename it to: the guest's may be anything.
+  if (!name) return failed(`unexpected_name: ${storedName ?? names[0]} expected`)
+  return { ok: true, name, signedOut }
 }
 
 /** The system of a prepared desktop, from what was stored as its `machineSid`. */

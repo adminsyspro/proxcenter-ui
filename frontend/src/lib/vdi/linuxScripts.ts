@@ -295,9 +295,337 @@ def body():
     return {'computerName': os.uname().nodename, 'machineId': machine, 'certFingerprint': 'sha256:' + fingerprint, 'restarted': bool(boot) and boot != boot_id()}
 `)
 
+/** Groups that give the administration of the system, or what amounts to it. A user's own group has their name: no account of ours takes one of these. */
+export const LINUX_ADMIN_GROUPS = ['root', 'sudo', 'wheel', 'admin', 'adm', 'disk', 'shadow', 'kmem', 'docker', 'lxd', 'incus', 'incus-admin', 'libvirt', 'libvirtd', 'systemd-journal']
+
+/**
+ * What the two scripts of the session share. `unit` is what systemd says of the
+ * session, which has ended in the states `ENDED`. `NOTE` is lost with a restart
+ * of the computer: `closed`, ProxCenter closed the session, however that ended;
+ * `open`, it was about to open it. `later` waits a little, until `END`: the step
+ * `wait` is not a failure, the same script is worth running again.
+ */
+const SESSION = String.raw`import time
+ACCOUNT = DIR + '/account.json'
+NOTE = ROOT + '/run/proxcenter-vdi/session'
+ENDED = ('inactive', 'failed')
+
+def unit():
+    return dict(l.split('=', 1) for l in lines(sh('systemctl', 'show', UNIT, '-p', 'ActiveState,Result,InactiveExitTimestampMonotonic')))
+
+def recorded():
+    try:
+        mark = json.loads(read(ACCOUNT) or 'null')
+    except ValueError:
+        mark = None
+    return mark if isinstance(mark, dict) else {}
+
+def wait(what):
+    at('wait')
+    raise Fail(what, 1)
+
+def later(what):
+    if time.monotonic() > END:
+        wait(what)
+    time.sleep(.3)
+`
+
+/**
+ * Run as the user, before their first session: root touches nothing in a home,
+ * where any path may lead elsewhere. Only what is absent is made. A keyring
+ * without a password, since nobody could type it; GNOME's notes that it has told
+ * of the screen lock, and that its first run is done.
+ */
+const HOME_FILES = String.raw`import os, sys
+os.umask(0o077)
+def make(path, text):
+    path = sys.argv[1] + '/' + path
+    if os.path.lexists(path):
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + '.pxc', 'w') as f:
+        f.write(text)
+    os.rename(path + '.pxc', path)
+make('.local/share/keyrings/Default.keyring', '[keyring]\ndisplay-name=Default\nctime=0\nmtime=0\nlock-on-idle=false\nlock-after=false\n')
+make('.local/share/keyrings/default', 'Default')
+make('.local/share/gnome-shell/lock-warning-shown', '')
+make('.config/gnome-initial-setup-done', 'yes')
+`
+
+/**
+ * The account is known by account.json: `uid` is written once it is made. Before
+ * that, a run that was cut left its marker in the last field of the full name,
+ * which only root changes. An account of another uid is somebody else's.
+ *
+ * One deleted from inside is made again. When its home is still there, with the
+ * uid free, it gets that uid back, and with it all its files, without root
+ * walking through them. Else another name is taken: a home that is there and is
+ * not given back is nobody's to have.
+ *
+ * GNOME's RDP server reads its password and its certificate when it starts:
+ * `CHANGED` is there from before one of them changes until it has restarted.
+ * Its settings are only written when they differ, by grdctl, which takes a
+ * password from a terminal, or from its command line, where all could read it.
+ *
+ * The user has signed out when the session ended well, in this start of the
+ * computer. One that never ran, or failed, is opened whatever `start` says.
+ */
+export const LINUX_ACCOUNT_SCRIPT = script(String.raw`import select, signal, stat
+from types import SimpleNamespace
+${SESSION}
+END = time.monotonic() + 12
+CHANGED = ROOT + '/run/proxcenter-vdi/rdp-changed'
+RDP = 'gnome-remote-desktop-headless.service'
+ADMINS = ${JSON.stringify(LINUX_ADMIN_GROUPS)}
+HOME_FILES = r'''${HOME_FILES}'''
+
+def entry(kind, key):
+    said = sh('getent', kind, str(key), ok=(0, 2))
+    return lines(said)[0].split(':') if said else None
+
+def passwd(key):
+    e = entry('passwd', key)
+    return e and SimpleNamespace(pw_name=e[0], pw_uid=int(e[2]), pw_gid=int(e[3]), pw_gecos=e[4], pw_dir=ROOT + e[5])
+
+def account(marker, names, full_name):
+    at('find')
+    mark = recorded()
+    if mark.get('marker') != marker:
+        mark = {}
+    name, uid = mark.get('name'), mark.get('uid')
+    user = passwd(name) if name else None
+    if user and (user.pw_uid == uid if uid else user.pw_gecos.endswith(',' + marker)):
+        at('unlock')
+        sh('usermod', '-L', '-e', '', name)
+    else:
+        at('create')
+        taken = lambda n: entry('passwd', n) or entry('group', n)
+        home = ROOT + '/home/%s'
+        back = bool(uid) and not taken(name) and not passwd(uid) and os.path.isdir(home % name) and os.lstat(home % name).st_uid == uid
+        if not back:
+            name = next((n for n in ([name] if name else []) + names if not taken(n) and not os.path.lexists(home % n)), None)
+            if not name:
+                raise Fail('no_free_name')
+            write(ACCOUNT, json.dumps({'marker': marker, 'name': name}), 0o600)
+        gecos = ' '.join(re.sub('[\x00-\x1f\x7f:,]', ' ', full_name).split()) + ',,,,' + marker
+        sh('useradd', '-m', '-d', '/home/' + name, '-s', '/bin/bash', '-U', *(['-u', str(uid)] if back else []), '-c', gecos.encode('utf-8', 'replace'), name)
+        user = passwd(name)
+        if not user:
+            raise Fail('not_there')
+    at('home')
+    if not os.path.lexists(user.pw_dir):
+        os.mkdir(user.pw_dir, 0o700)
+    found = os.lstat(user.pw_dir)
+    if stat.S_ISDIR(found.st_mode) and found.st_uid == 0 != user.pw_uid:
+        os.chown(user.pw_dir, user.pw_uid, user.pw_gid, follow_symlinks=False)
+    at('mark')
+    mark = {'marker': marker, 'name': name, 'uid': user.pw_uid}
+    if recorded() != mark:
+        write(ACCOUNT, json.dumps(mark), 0o600)
+    at('groups')
+    for group in sorted(set(sh('id', '-nG', name).split()) & set(ADMINS)):
+        sh('gpasswd', '-d', name, group)
+    return user
+
+def credentials(user, password, env):
+    ours, theirs = os.openpty()
+    p = subprocess.Popen(['runuser', '-u', user.pw_name, '--', 'grdctl', '--headless', 'rdp', 'set-credentials'], stdin=theirs, stdout=theirs, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
+    os.close(theirs)
+    answers = [(b'Username: ', user.pw_name), (b'Password: ', password)]
+    said, end = b'', time.monotonic() + 8
+    while time.monotonic() < end:
+        if not select.select([ours], [], [], .2)[0]:
+            continue
+        try:
+            some = os.read(ours, 4096)
+        except OSError:
+            some = b''
+        if not some:
+            break
+        said += some
+        if answers and said.endswith(answers[0][0]):
+            os.write(ours, (answers.pop(0)[1] + '\n').encode())
+            said = b''
+    try:
+        code = p.wait(2)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.wait()
+        raise Fail('no_answer', 1)
+    finally:
+        os.close(ours)
+    if code or answers:
+        raise Fail('exit', code)
+
+def share(user, password, env, as_user):
+    changed = lambda: write(CHANGED, '')
+    at('certificate')
+    for kind, mode, owner in (('crt', 0o644, None), ('key', 0o400, user)):
+        ours, theirs = DIR + '/rdp.' + kind, DIR + '/user.' + kind
+        if read(theirs) != read(ours) or (owner and os.lstat(theirs).st_uid != owner.pw_uid):
+            changed()
+            write(theirs, read(ours), mode, owner)
+    at('settings')
+    said = as_user('grdctl', '--headless', 'status', '--show-credentials').partition('RDP:')[2].partition('\nVNC:')[0]
+    now = dict(l.lstrip().split(': ', 1) for l in said.split('\n') if ': ' in l)
+    for line, want, setting in (('TLS certificate', DIR + '/user.crt', 'set-tls-cert'), ('TLS key', DIR + '/user.key', 'set-tls-key'), ('Port', '3389', 'set-port')):
+        if now.get(line) != want:
+            changed()
+            as_user('grdctl', '--headless', 'rdp', setting, want)
+    at('credentials')
+    if (now.get('Username'), now.get('Password')) != (user.pw_name, password):
+        changed()
+        credentials(user, password, env)
+    at('settings')
+    # Its later versions have no such setting without a screen.
+    if now.get('View-only') == 'yes':
+        as_user('grdctl', '--headless', 'rdp', 'disable-view-only')
+    if now.get('Status') != 'enabled':
+        as_user('grdctl', '--headless', 'rdp', 'enable')
+    at('service')
+    if as_user('systemctl', '--user', 'is-enabled', RDP, ok=None) != 'enabled':
+        as_user('systemctl', '--user', 'enable', RDP)
+    if os.path.exists(CHANGED):
+        if serving(as_user):
+            as_user('systemctl', '--user', 'restart', RDP)
+        remove(CHANGED)
+
+def serving(as_user):
+    return as_user('systemctl', '--user', 'show', RDP, '-p', 'ActiveState', '--value') not in ENDED
+
+# Who listens on the port of RDP.
+def listeners():
+    uids = set()
+    for table in ('tcp', 'tcp6'):
+        for l in lines(read(ROOT + '/proc/net/' + table) or '')[1:]:
+            f = l.split()
+            if len(f) > 7 and f[1].endswith(':0D3D') and f[3] == '0A':
+                uids.add(int(f[7]))
+    return uids
+
+# Neither opening nor closing: GNOME may take a while to close, and a computer that stops closes it too.
+def settled():
+    while True:
+        now = unit()
+        if now['ActiveState'] == 'active':
+            return now
+        if now['ActiveState'] in ENDED:
+            if sh('systemctl', 'is-system-running', ok=None) == 'stopping':
+                wait('stopping')
+            return now
+        later('session')
+
+def signed_out(now):
+    note = read(NOTE)
+    return note == 'closed' or (note != 'open' and now['ActiveState'] == 'inactive' and now['Result'] == 'success' and now['InactiveExitTimestampMonotonic'] != '0')
+
+# False: the user has signed out, and is not to be signed in again.
+def opened(user, as_user, start):
+    started, silent = False, None
+    while True:
+        at('session')
+        now = settled()
+        if now['ActiveState'] == 'active':
+            remove(NOTE)
+            heard = listeners()
+            if user.pw_uid in heard:
+                return True
+            if heard and time.monotonic() > END:
+                at('listener')
+                raise Fail('port_taken', 1)
+            # GNOME starts it some time after the session: not at the first look.
+            if serving(as_user):
+                silent = None
+            elif silent is None:
+                silent = time.monotonic()
+            elif time.monotonic() - silent > 5:
+                as_user('systemctl', '--user', 'reset-failed', RDP, ok=None)
+                as_user('systemctl', '--user', 'restart', RDP)
+                silent = None
+        elif started and now['ActiveState'] == 'failed':
+            raise Fail('failed', 1)
+        elif not started:
+            if not start and signed_out(now):
+                return False
+            write(NOTE, 'open')
+            # Of the session before, on its way out.
+            if user.pw_uid in listeners():
+                as_user('systemctl', '--user', 'stop', RDP)
+            sh('systemctl', 'reset-failed', UNIT, ok=None)
+            sh('systemctl', 'start', UNIT)
+            started = True
+        later('listener')
+
+def body():
+    held = lock()
+    at('input')
+    given = json.load(sys.stdin)
+    at('certificate')
+    if not (os.path.exists(DIR + '/rdp.crt') and os.path.exists(DIR + '/rdp.key')):
+        raise Fail('not_there')
+    user = account(given['marker'], given['names'], given['fullName'])
+    name, uid = user.pw_name, user.pw_uid
+    at('session')
+    who, unit_user = 'USER_NAME=%s\nUSER_ID=%d\n' % (name, uid), '[Service]\nUser=%s\n' % name
+    override = ROOT + '/etc/systemd/system/' + UNIT + '.d/user.conf'
+    theirs = read(DIR + '/session.env') == who and read(override) == unit_user
+    now = settled()
+    if theirs and not given['start'] and now['ActiveState'] in ENDED and signed_out(now):
+        return {'name': name, 'signedOut': True}
+    run = ROOT + '/run/user/%d' % uid
+    env = {'PATH': ENV['PATH'], 'LC_ALL': 'C', 'HOME': user.pw_dir, 'USER': name, 'LOGNAME': name, 'XDG_RUNTIME_DIR': run, 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=%s/bus' % run}
+    as_user = lambda *command, **how: sh('runuser', '-u', name, '--', *command, env=env, **how)
+    at('home_files')
+    # Later, a home that is full must not keep its user out: they come to make room.
+    as_user('/usr/bin/python3', '-I', '-c', HOME_FILES, user.pw_dir, ok=None if theirs else (0,))
+    at('user_manager')
+    sh('loginctl', 'enable-linger', name)
+    manager = 'user@%d.service' % uid
+    sh('systemctl', '--no-block', 'start', manager)
+    while sh('systemctl', 'show', manager, '-p', 'ActiveState', '--value') != 'active' or not os.path.exists(run + '/bus'):
+        later('user_manager')
+    if not theirs:
+        at('unit')
+        write(NOTE, 'open')
+        sh('systemctl', '--no-block', 'stop', UNIT)
+        while unit()['ActiveState'] not in ENDED:
+            later('session')
+        at('unit')
+        write(override, unit_user)
+        sh('systemctl', 'daemon-reload')
+        write(DIR + '/session.env', who)
+    share(user, given['password'], env, as_user)
+    return {'name': name, 'signedOut': not opened(user, as_user, given['start'])}
+`)
+
+/**
+ * Closes the session, and all that its user left running: the manager of their
+ * programs stays without a session, and is made to begin again. `closed`: 1 when
+ * there was a session to close.
+ */
+export const LINUX_LOGOFF_SCRIPT = script(String.raw`${SESSION}
+END = time.monotonic() + 15
+
+def body():
+    held = lock()
+    at('session')
+    was_open = unit()['ActiveState'] in ('active', 'activating', 'reloading')
+    write(NOTE, 'closed')
+    sh('systemctl', '--no-block', 'stop', UNIT)
+    while unit()['ActiveState'] not in ENDED and time.monotonic() < END:
+        time.sleep(.3)
+    at('programs')
+    uid = recorded().get('uid')
+    if uid:
+        sh('systemctl', '--no-block', 'try-restart', 'user@%d.service' % uid)
+    return {'closed': int(was_open)}
+`)
+
 /** Isolated from the environment, the current folder and what users install. */
 const command = (text: string) => ['/usr/bin/python3', '-I', '-c', text]
 
 export const LINUX_STATE_COMMAND = command(LINUX_STATE_SCRIPT)
 export const CONFIGURE_LINUX_COMMAND = command(CONFIGURE_LINUX_SCRIPT)
 export const LINUX_IDENTITY_COMMAND = command(LINUX_IDENTITY_SCRIPT)
+export const LINUX_ACCOUNT_COMMAND = command(LINUX_ACCOUNT_SCRIPT)
+export const LINUX_LOGOFF_COMMAND = command(LINUX_LOGOFF_SCRIPT)

@@ -2084,6 +2084,11 @@ describe('a Windows desktop prepared for RDP before its first user', () => {
       expect(inDom1.sort()).toEqual(['vdi-sales-2', 'vdi-sales-3', 'vdi-sales-4', 'vdi-sales-5'])
       // Another domain, with names of its own: only its cluster counts.
       expect(await of('p3')).toHaveLength(2)
+      // Other files read the connections too.
+      await prismaTest.vdiPool.deleteMany({ where: { connectionId: 'c2' } })
+      await prismaTest.connection.delete({ where: { id: 'c2' } })
+      await prismaTest.vdiPool.deleteMany({})
+      await prismaTest.vdiDomain.deleteMany({})
     })
 
     it('is never longer than 15 characters: such a desktop is not cloned', async () => {

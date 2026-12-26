@@ -423,7 +423,8 @@ describe('allowDomainUser', () => {
   })
 
   it('refuses another domain, a local twin, then a domain out of reach, before it changes anything; the previous account leaves before the new one comes', () => {
-    const order = ["throw 'other_domain'", "throw 'local_twin'", '/sc_verify:', 'Remove-LocalGroupMember', 'Add-LocalGroupMember'].map(at)
+    // The name of the step is what CHANNEL_DOWN reads: under another, the answer would be any failure of the account.
+    const order = ["throw 'other_domain'", "throw 'local_twin'", "$step = 'channel'", '/sc_verify:', "$step = 'members'", 'Remove-LocalGroupMember', 'Add-LocalGroupMember'].map(at)
     expect(order).toEqual([...order].sort((a, b) => a - b))
   })
 

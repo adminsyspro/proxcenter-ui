@@ -33,8 +33,8 @@ export type DomainUser = { guid: string; sid: string; accountName: string; disab
 export type DirectoryErrorCode = 'ad_unreachable' | 'ad_certificate' | 'ad_bind_refused' | 'ad_refused' | 'ad_name_taken'
 
 export class DirectoryError extends Error {
-  /** `signingIn`: the controller had answered, the sign-in is what failed. */
-  constructor(readonly code: DirectoryErrorCode, readonly signingIn = false) {
+  /** `signingIn`: the controller had answered, the sign-in is what failed. `locked`: the account is, whatever its password. */
+  constructor(readonly code: DirectoryErrorCode, readonly signingIn = false, readonly locked = false) {
     super(code)
     this.name = 'DirectoryError'
   }
@@ -53,9 +53,11 @@ const PORT = 636
 /** Deletes an entry with what is under it. */
 const TREE_DELETE = '1.2.840.113556.1.4.805'
 
-const RESULT = { busy: 51, unavailable: 52, noSuchObject: 32, notAllowedOnNonLeaf: 66, alreadyExists: 68 }
+const RESULT = { invalidCredentials: 49, busy: 51, unavailable: 52, noSuchObject: 32, notAllowedOnNonLeaf: 66, alreadyExists: 68 }
 const WORKSTATION_TRUST_ACCOUNT = '4096'
 const ACCOUNT_DISABLED = 0x2
+/** Where Active Directory says that the account is locked, in the text of a refused sign-in. */
+const LOCKED = /\bdata 775\b/
 
 const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
@@ -157,6 +159,9 @@ function readSid(b: Buffer): string {
 const unicodePwd = (password: string) => new Attribute({ type: 'unicodePwd', values: [Buffer.from(`"${password}"`, 'utf16le')] })
 
 const equal = (attribute: string, value: string) => new EqualityFilter({ attribute, value })
+/** Addresses that differ by their accents only. */
+const ALIKE_MAX = 20
+const sameAddress = (address: string) => address.normalize('NFC').toLowerCase()
 const anything = new PresenceFilter({ attribute: 'objectClass' })
 /** A computer is a user too for the directory. */
 const isUser = [equal('objectClass', 'user'), new NotFilter({ filter: equal('objectClass', 'computer') })]
@@ -184,8 +189,11 @@ function connectError(e: unknown): DirectoryError {
   return new DirectoryError(certificate ? 'ad_certificate' : 'ad_unreachable')
 }
 
-/** Of the sign-in itself: the controller has the password. */
-const signInError = (e: unknown) => new DirectoryError(e instanceof ResultCodeError && !unavailable(e) ? 'ad_bind_refused' : 'ad_unreachable', true)
+/** Of the sign-in itself: the controller has the password. Only `invalidCredentials` says something of it. */
+function signInError(e: unknown): DirectoryError {
+  if (!answered(e, RESULT.invalidCredentials)) return new DirectoryError('ad_unreachable', true)
+  return new DirectoryError('ad_bind_refused', true, LOCKED.test((e as ResultCodeError).message))
+}
 
 // ---- connection ------------------------------------------------------------------------
 
@@ -238,9 +246,10 @@ type SignIn = (bind: () => Promise<NotSignedIn | null>) => Promise<NotSignedIn |
  * it receives the password. Once the password is sent, silence or a connection
  * that ends moves nothing to another controller: one that is only slow to refuse
  * it would make a call cost several tries, and later `work` may have written.
+ * `onSilent` is told of each controller that did not answer, or not to the sign-in.
  */
-export async function withDirectory<T>(domain: DirectoryDomain, work: (d: Directory) => Promise<T>, options: { controller?: string; signIn?: SignIn } = {}): Promise<T> {
-  const { controller: only, signIn = bind => bind() } = options
+export async function withDirectory<T>(domain: DirectoryDomain, work: (d: Directory) => Promise<T>, options: { controller?: string; signIn?: SignIn; onSilent?: (controller: string) => void } = {}): Promise<T> {
+  const { controller: only, signIn = bind => bind(), onSilent } = options
   const controllers = only === undefined ? domain.controllers : domain.controllers.filter(c => c === only)
   const password = servicePassword(domain)
 
@@ -254,6 +263,7 @@ export async function withDirectory<T>(domain: DirectoryDomain, work: (d: Direct
       } catch (e) {
         // A certificate to look at says more than a controller that is busy, and that one more than one that is off.
         const error = connectError(e)
+        if (error.code === 'ad_unreachable') onSilent?.(controller)
         if (refused.code === 'ad_unreachable' && (error.code === 'ad_certificate' || !refused.signingIn)) refused = error
         continue
       }
@@ -266,6 +276,7 @@ export async function withDirectory<T>(domain: DirectoryDomain, work: (d: Direct
           return null
         } catch (e) {
           const error = signInError(e)
+          if (error.code === 'ad_unreachable') onSilent?.(controller)
           if (!unavailable(e)) throw error
           return error
         }
@@ -382,16 +393,21 @@ export class Directory {
     return 'deleted'
   }
 
-  /** By GUID, which survives a rename and a move, or by address. Two people for one address count as nobody. */
+  /**
+   * By GUID, which survives a rename and a move, or by address. The directory compares
+   * addresses without their accents: only the very address counts, in any case. Two
+   * people for one count as nobody.
+   */
   async findUser(by: { guid: string } | { upn: string }): Promise<DomainUser | null> {
-    const attributes = ['objectGUID', 'objectSid', 'sAMAccountName', 'userAccountControl']
+    const attributes = ['objectGUID', 'objectSid', 'sAMAccountName', 'userAccountControl', 'userPrincipalName']
     let found: Entry[]
     if ('guid' in by) {
       if (!GUID.test(by.guid)) return null
       found = await this.search(guidDn(by.guid), new AndFilter({ filters: isUser }), attributes, { scope: 'base' })
     } else {
       if (!by.upn) return null
-      found = await this.search(domainDn(this.domain.dnsName), new AndFilter({ filters: [...isUser, equal('userPrincipalName', by.upn)] }), attributes, { sizeLimit: 2 })
+      const alike = await this.search(domainDn(this.domain.dnsName), new AndFilter({ filters: [...isUser, equal('userPrincipalName', by.upn)] }), attributes, { sizeLimit: ALIKE_MAX })
+      found = alike.filter(e => sameAddress(text(e, 'userPrincipalName') ?? '') === sameAddress(by.upn))
     }
     if (found.length !== 1) return null
     const [user] = found

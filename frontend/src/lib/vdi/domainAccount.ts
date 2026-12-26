@@ -76,16 +76,23 @@ export async function domainAccountOf(pool: { domainId: string }, vdiUser: { rea
 /** `slow`: Windows had no time to answer, asking again is all there is to do. */
 export type LetInResult = { ok: true } | { ok: false; code: 'slow' | 'windows_account_local_twin' | 'windows_account_failed' }
 
+/** What ProxCenter changed in the group: `added`, the account; `replacedSid`, the one it had let in before, put out. */
+export type GroupChange = { added: boolean; replacedSid: string | null }
+
 /**
  * Makes `account` one of the Remote Desktop users of the desktop, in place of the
  * one ProxCenter had let in before. Its SID is recorded as ours before Windows gets
  * it: an answer that is lost leaves nothing in the group that nobody would remove.
- * One that is there and was never recorded is an administrator's: it is not claimed.
+ * One that is there and was never recorded is an administrator's: it is not claimed,
+ * nor is one that turns out to be there when it is added. The name follows once
+ * Windows has answered: a SID without one is an addition nobody has told of yet.
+ *
+ * `journal` is told once of what changed, also when the account could not be let in.
  *
  * Call it in the desktop's agent turn (desktopVm.ts). Of two processes at once, the
  * second finds that the row has changed, and looks again.
  */
-export async function letDomainUserIn(desktop: { id: string }, vdiUser: { id: string }, account: DomainAccount, target: AgentTarget, signal: AbortSignal): Promise<LetInResult> {
+export async function letDomainUserIn(desktop: { id: string }, vdiUser: { id: string }, account: DomainAccount, target: AgentTarget, signal: AbortSignal, journal: (change: GroupChange) => Promise<void>): Promise<LetInResult> {
   const what = `domain account on desktop ${desktop.id} (VMID ${target.vmid})`
   const failed = (e: unknown): LetInResult => {
     logVdiFailure(`${what} failed`, e)
@@ -93,9 +100,10 @@ export async function letDomainUserIn(desktop: { id: string }, vdiUser: { id: st
   }
   const { sid, accountName } = account
   const theirs = { id: desktop.id, assignedVdiUserId: vdiUser.id, state: { in: HELD_STATES } }
+  const change: GroupChange = { added: false, replacedSid: null }
   try {
     for (;;) {
-      const row = await prisma.vdiDesktop.findFirst({ where: theirs, select: { windowsAccountSid: true } })
+      const row = await prisma.vdiDesktop.findFirst({ where: theirs, select: { windowsAccount: true, windowsAccountSid: true } })
       if (!row) return failed('the desktop is no longer assigned to this user')
       const recorded = row.windowsAccountSid
       const claimed = recorded === sid
@@ -103,13 +111,22 @@ export async function letDomainUserIn(desktop: { id: string }, vdiUser: { id: st
       if (!r) return { ok: false, code: 'slow' }
       if (r.ok === false) return r.detail === LOCAL_TWIN ? { ok: false, code: 'windows_account_local_twin' } : failed(r.detail)
 
+      const allowed = r.member !== 'absent'
+      // Claimed, but nobody knows yet what came of it.
+      const untold = claimed && row.windowsAccount === null
+      const ours = !allowed || (claimed && !(untold && r.member === 'hidden'))
       const { count } = await prisma.vdiDesktop.updateMany({
-        where: { ...theirs, windowsAccountSid: recorded },
-        data: { windowsAccount: accountName, windowsAccountSid: r.allowed && !claimed ? null : sid },
+        where: { ...theirs, windowsAccount: row.windowsAccount, windowsAccountSid: recorded },
+        data: { windowsAccount: allowed ? accountName : null, windowsAccountSid: ours ? sid : null },
       })
-      if (count === 1 && r.allowed) return { ok: true }
+      if (count !== 1) continue
+      if (!claimed && recorded) change.replacedSid = recorded
+      if (r.member === 'added' || (untold && r.member === 'there')) change.added = true
+      if (allowed) return { ok: true }
     }
   } catch (e: unknown) {
     return signal.aborted ? { ok: false, code: 'slow' } : failed(e)
+  } finally {
+    if (change.added || change.replacedSid) await journal(change)
   }
 }

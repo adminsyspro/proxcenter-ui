@@ -363,16 +363,16 @@ describe('allowDomainUser', () => {
   const at = (text: string) => { expect(script, text).toContain(text); return script.indexOf(text) }
 
   it('says whether the account may open the desktop', async () => {
-    for (const allowed of [true, false]) {
-      prints({ ok: true, allowed })
-      expect(await allowDomainUser(target, ALLOW, signal)).toEqual({ ok: true, allowed })
+    for (const [member, claimed] of [['absent', false], ['there', false], ['there', true], ['added', true], ['hidden', true]]) {
+      prints({ ok: true, member })
+      expect(await allowDomainUser(target, { ...ALLOW, claimed: claimed as boolean }, signal)).toEqual({ ok: true, member })
     }
     expect(JSON.parse(m.exec.mock.calls[0][2])).toEqual({ ...ALLOW, previousSid: '' })
   })
 
   it('never takes an odd answer for a yes, nor a no once it had to add the account', async () => {
-    for (const [allowed, claimed] of [[undefined, false], ['true', false], [null, true], [false, true]]) {
-      prints({ ok: true, allowed })
+    for (const [member, claimed] of [[undefined, false], [true, false], ['yes', true], ['absent', true], ['added', false], ['hidden', false]]) {
+      prints({ ok: true, member })
       expect(await allowDomainUser(target, { ...ALLOW, claimed: claimed as boolean }, signal)).toEqual({ ok: false, detail: 'unreadable_answer' })
     }
   })
@@ -411,8 +411,12 @@ describe('allowDomainUser', () => {
     expect(script).toContain("InvokeMember('objectSid'")
   })
 
+  it('says apart an account that was there and could not be read: it may be of an administrator', () => {
+    expect(script).toMatch(/Add-LocalGroupMember -SID \$group -Member \$in\['sid'\]; \$member = 'added' \}\s+catch \{ if \(\$_\.FullyQualifiedErrorId -notlike 'MemberExists\*'\) \{ throw \}; \$member = 'hidden' \}/)
+  })
+
   it('adds an account only once ProxCenter has claimed it, and removes only the one it is told', () => {
-    expect(script).toMatch(/if \(-not \$allowed -and \$in\['claimed'\]\) \{\n.*Add-LocalGroupMember -SID \$group -Member \$in\['sid'\]/)
+    expect(script).toMatch(/if \(\$member -eq 'absent' -and \$in\['claimed'\]\) \{\n.*Add-LocalGroupMember -SID \$group -Member \$in\['sid'\]/)
     expect(script).toMatch(/if \(\$in\['previousSid'\]\) \{\n.*Remove-LocalGroupMember -SID \$group -Member \$in\['previousSid'\]/)
     expect(script.match(/(Add|Remove)-LocalGroupMember/g)).toHaveLength(2)
   })

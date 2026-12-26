@@ -49,7 +49,7 @@ import { brokerData, brokerError, readBody, windowsPasswordRequired } from '@/li
 import { ConnectRequest } from '@/lib/vdi/broker/schemas'
 import { ROUTE_DEADLINE_MS, waitForDesktopAddress } from '@/lib/vdi/desktopAddress'
 import { inAgentTurn, ownVm } from '@/lib/vdi/desktopVm'
-import { type DomainAccount, domainAccountOf, DomainAccountRefusal, letDomainUserIn, REFUSED_STATUS } from '@/lib/vdi/domainAccount'
+import { type DomainAccount, domainAccountOf, DomainAccountRefusal, type GroupChange, letDomainUserIn, REFUSED_STATUS } from '@/lib/vdi/domainAccount'
 import { entitledPools } from '@/lib/vdi/entitlements'
 import { logVdiFailure, traceVdiFailure } from '@/lib/vdi/log'
 import { tenantAllowsAddress } from '@/lib/vdi/networks'
@@ -271,13 +271,22 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   /** The account the portal will sign in with: the user's own let in, or one of ours. */
   async function prepareAccount(target: AgentTarget): Promise<{ ok: true; audited?: Record<string, string> } | Refusal> {
     if (own) {
-      const letIn = await letDomainUserIn(desktop, vdiUser, own, target, signal)
+      const account = { windowsAccount: own.accountName, windowsAccountSid: own.sid, domain: own.domain.name }
+      const letIn = await letDomainUserIn(desktop, vdiUser, own, target, signal, change => auditGroup(change, account))
       if (letIn.ok === false) return letIn.code === 'slow' ? STARTING : refuse(letIn.code, REFUSED_STATUS[letIn.code])
-      return { ok: true, audited: { windowsAccount: own.accountName, windowsAccountSid: own.sid, domain: own.domain.name } }
+      return { ok: true, audited: account }
     }
     const account = await ensureDesktopAccount(desktop, vdiUser, target, signal)
     if (account.ok === false) return account.slow ? STARTING : refuse('windows_account_failed', 502)
     return { ok: true, audited: account.warning === PASSWORD_RESET ? { warning: PASSWORD_RESET } : undefined }
+  }
+
+  /** Who may open the desktop has changed, whether or not the console opens after that. */
+  async function auditGroup({ added, replacedSid }: GroupChange, { domain, ...account }: Record<string, string>): Promise<void> {
+    await auditVdiPortal({
+      action: 'vdi.desktop.account', resourceType: 'vdi_desktop', resourceId: desktop.id, resourceName: desktop.name,
+      details: { poolId: pool.id, vmid: desktop.vmid, domain, ...(added && account), ...(replacedSid && { replacedAccountSid: replacedSid }) },
+    }, call, vdiUser).catch(e => logVdiFailure(`audit vdi.desktop.account of desktop ${desktop.id} not written`, e))
   }
 
   /** The portal gives up before the refusal is final: without a line here, a wrong network or a hung Windows would leave no trace. */

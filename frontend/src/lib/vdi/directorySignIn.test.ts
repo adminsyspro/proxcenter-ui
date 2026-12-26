@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto'
 
 import type { VdiDomain } from '@prisma/client'
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { encryptSecret } from '@/lib/crypto/secret'
 
@@ -22,7 +22,7 @@ const HOUR = 60 * 60_000
 beforeAll(async () => {
   const ca = await makeAuthority('Corp CA')
   caPem = ca.pem
-  await ad.listen('dc1.corp.test', await makeCertificate(ca, 'dc1.corp.test'))
+  for (const dc of ['dc1.corp.test', 'dc2.corp.test', 'dc3.corp.test']) await ad.listen(dc, await makeCertificate(ca, dc))
   ad.hook({ connectTimeout: 1_000, timeout: 400 })
 })
 afterAll(() => ad.close())
@@ -51,6 +51,72 @@ it('and not again for an hour, without a connection even, unless the domain is s
   await settled([ask(wrong(), options)])
   expect(ad.binds).toHaveLength(2)
   expect(await ask({ ...domain, updatedAt: new Date(domain.updatedAt.getTime() + 1) }, options)).toBe('dc1.corp.test')
+})
+
+it.each([1, 80])('forgets at once a sign-in that ended with code %i: it says nothing of the password', async code => {
+  ad.fault = op => (op === 'bind' && ad.binds.length === 1 ? code : undefined)
+  expect(await settled([ask(domain)])).toEqual(['ad_unreachable'])
+  expect(await ask(domain)).toBe('dc1.corp.test')
+})
+
+it('comes back after 5 minutes to an account that was locked, not disabled', async () => {
+  const at = (minutes: number) => ({ now: () => minutes * 60_000 })
+  for (const [data, minutes] of [['775', 5], ['533', 60]] as const) {
+    ad.reset()
+    const other = { ...domain, id: randomUUID() }
+    ad.said = `80090308: LdapErr: DSID-0C090511, comment: AcceptSecurityContext error, data ${data}, v4563`
+    ad.fault = op => (op === 'bind' ? 49 : undefined)
+    expect(await settled([ask(other, at(0))])).toEqual(['ad_bind_refused'])
+    ad.fault = () => undefined
+    expect(await settled([ask(other, at(minutes - 0.1))]), data).toEqual(['ad_bind_refused'])
+    expect(await ask(other, at(minutes)), data).toBe('dc1.corp.test')
+  }
+})
+
+describe('a controller that was silent', () => {
+  const three = () => ({ ...domain, controllers: ['dc1.corp.test', 'dc2.corp.test', 'dc3.corp.test'] })
+  const at = (ms: number) => ({ now: () => ms })
+
+  it('is asked last for 5 minutes, unless the domain is saved', async () => {
+    ad.fault = (op, _dn, dc) => (op === 'hello' && dc !== 'dc3.corp.test' ? 'cut' : undefined)
+    expect(await ask(three(), at(0))).toBe('dc3.corp.test')
+    expect(ad.connections).toEqual(['dc1.corp.test', 'dc2.corp.test', 'dc3.corp.test'])
+    ad.connections = []
+    expect(await ask(three(), at(299_999))).toBe('dc3.corp.test')
+    expect(ad.connections).toEqual(['dc3.corp.test'])
+    ad.fault = () => undefined
+    expect(await ask({ ...three(), updatedAt: new Date(domain.updatedAt.getTime() + 1) }, at(1))).toBe('dc1.corp.test')
+    expect(await ask({ ...three(), id: randomUUID() }, at(1))).toBe('dc1.corp.test')
+  })
+
+  it('and first again after them', async () => {
+    ad.fault = (op, _dn, dc) => (op === 'hello' && dc === 'dc1.corp.test' ? 'cut' : undefined)
+    await ask(three(), at(0))
+    ad.fault = () => undefined
+    expect(await ask(three(), at(299_999))).toBe('dc2.corp.test')
+    expect(await ask(three(), at(300_000))).toBe('dc1.corp.test')
+  })
+
+  it('is still asked when no other answers', async () => {
+    ad.fault = (op, _dn, dc) => (op === 'hello' && dc === 'dc1.corp.test' ? 'cut' : undefined)
+    await ask(three(), at(0))
+    ad.fault = (op, _dn, dc) => (op === 'hello' && dc !== 'dc1.corp.test' ? 'cut' : undefined)
+    expect(await ask(three(), at(1))).toBe('dc1.corp.test')
+  })
+
+  it('is known also when its caller did not wait for the next one, and when it was silent at the sign-in', async () => {
+    const left = new AbortController()
+    ad.fault = (op, _dn, dc) => (op === 'hello' && dc === 'dc1.corp.test' ? 'mute' : undefined)
+    const gone = settled([ask(three(), { ...at(0), signal: left.signal })])
+    await vi.waitFor(() => expect(ad.connections).toEqual(['dc1.corp.test']))
+    left.abort()
+    await gone
+    expect(ad.binds).toEqual([])
+    ad.connections = []
+    ad.fault = (op, _dn, dc) => (op === 'bind' && dc === 'dc2.corp.test' ? 'mute' : undefined)
+    expect(await settled([ask(three(), at(1))])).toEqual(['ad_unreachable'])
+    expect(await ask(three(), at(2))).toBe('dc3.corp.test')
+  })
 })
 
 it('does not hold one domain back for another, nor the work of one caller for the next', async () => {

@@ -103,6 +103,13 @@ describe('domainAccountOf', () => {
     expect(await refusal()).toEqual([409, 'windows_account_not_found'])
   })
 
+  it('takes no neighbour of the address: a directory compares without accents', async () => {
+    ad.user('alice', 'àlice@x.test')
+    expect(await refusal()).toEqual([409, 'windows_account_not_found'])
+    ad.user('alice2', 'ALICE@x.test', { objectSid: sidBytes(21, 1, 2, 3, 2000) })
+    expect(await find()).toMatchObject({ accountName: 'alice2', sid: OTHER_SID })
+  })
+
   it('refuses a name that is longer than the contract of the portal', async () => {
     ad.user('a'.repeat(21), 'alice@x.test')
     expect(await refusal()).toEqual([502, 'windows_account_failed'])
@@ -140,17 +147,26 @@ describe('letDomainUserIn', () => {
   const target = { conn: { id: 'c1' }, node: 'pve1', vmid: 28601 } as any
   const ALICE = { guid: GUID, sid: SID, accountName: 'alice', disabled: false, domain: { name: 'Corp', dnsName: 'corp.test' } }
   const row = () => prismaTest.vdiDesktop.findUniqueOrThrow({ where: { id: 'd1' } })
-  const letIn = async (account = ALICE, signal = never) => letDomainUserIn({ id: 'd1' }, await alice(), account, target, signal)
+  const letIn = async (account = ALICE, signal = never) => letDomainUserIn({ id: 'd1' }, await alice(), account, target, signal, journal)
+  /** What the audit is told of the group. */
+  const journal = vi.fn<(change: any) => Promise<void>>()
   /** The Remote Desktop users of the desktop. */
   let group: Set<string>
+  /** Members whose SID Windows does not give. */
+  let hidden: Set<string>
   const asWindowsDoes = async (_t: unknown, i: any) => {
     if (i.previousSid) group.delete(i.previousSid)
-    if (!group.has(i.sid) && i.claimed) group.add(i.sid)
-    return { ok: true, allowed: group.has(i.sid) }
+    if (group.has(i.sid) && !hidden.has(i.sid)) return { ok: true, member: 'there' }
+    if (!i.claimed) return { ok: true, member: 'absent' }
+    if (group.has(i.sid)) return { ok: true, member: 'hidden' }
+    group.add(i.sid)
+    return { ok: true, member: 'added' }
   }
 
   beforeEach(async () => {
     group = new Set()
+    hidden = new Set()
+    journal.mockReset().mockResolvedValue(undefined)
     allowDomainUser.mockReset().mockImplementation(asWindowsDoes)
     await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
   })
@@ -160,7 +176,8 @@ describe('letDomainUserIn', () => {
     allowDomainUser.mockImplementation(async (t, i) => { if (i.claimed) during = await row(); return asWindowsDoes(t, i) })
     expect(await letIn()).toEqual({ ok: true })
     expect([...group]).toEqual([SID])
-    expect(during).toMatchObject({ windowsAccount: 'alice', windowsAccountSid: SID })
+    expect(during).toMatchObject({ windowsAccount: null, windowsAccountSid: SID })
+    expect(journal.mock.calls).toEqual([[{ added: true, replacedSid: null }]])
     expect(await row()).toMatchObject({ windowsAccount: 'alice', windowsAccountSid: SID, windowsPasswordEnc: null })
     expect(allowDomainUser.mock.calls[0].slice(0, 2)).toEqual([target, { domain: 'corp.test', sid: SID, accountName: 'alice', previousSid: null, claimed: false }])
   })
@@ -168,9 +185,11 @@ describe('letDomainUserIn', () => {
   it('asks Windows once afterwards, removes nothing, and follows a new name', async () => {
     await letIn()
     allowDomainUser.mockClear()
+    journal.mockClear()
     expect(await letIn({ ...ALICE, accountName: 'amartin' })).toEqual({ ok: true })
     expect(allowDomainUser.mock.calls.map(c => c[1])).toEqual([{ domain: 'corp.test', sid: SID, accountName: 'amartin', previousSid: null, claimed: true }])
     expect(await row()).toMatchObject({ windowsAccount: 'amartin', windowsAccountSid: SID })
+    expect(journal).not.toHaveBeenCalled()
   })
 
   it('puts back an account taken out of the group from inside', async () => {
@@ -178,12 +197,15 @@ describe('letDomainUserIn', () => {
     group.clear()
     expect(await letIn()).toEqual({ ok: true })
     expect([...group]).toEqual([SID])
+    expect(journal).toHaveBeenCalledTimes(2)
   })
 
   it('removes the account it had let in before, and no other', async () => {
     group.add('S-1-5-21-1-2-3-500')
     await letIn({ ...ALICE, sid: OTHER_SID })
+    journal.mockClear()
     expect(await letIn()).toEqual({ ok: true })
+    expect(journal.mock.calls).toEqual([[{ added: true, replacedSid: OTHER_SID }]])
     expect([...group]).toEqual(['S-1-5-21-1-2-3-500', SID])
     expect((await row()).windowsAccountSid).toBe(SID)
   })
@@ -192,8 +214,63 @@ describe('letDomainUserIn', () => {
     group.add(SID)
     expect(await letIn()).toEqual({ ok: true })
     expect(await row()).toMatchObject({ windowsAccount: 'alice', windowsAccountSid: null })
+    expect(journal).not.toHaveBeenCalled()
     await letIn({ ...ALICE, sid: OTHER_SID, accountName: 'bob' })
     expect([...group]).toEqual([SID, OTHER_SID])
+  })
+
+  it('nor one whose SID could not be read, which it finds there when it adds it', async () => {
+    group.add(SID)
+    hidden.add(SID)
+    for (let i = 0; i < 2; i++) {
+      expect(await letIn()).toEqual({ ok: true })
+      expect(await row()).toMatchObject({ windowsAccount: 'alice', windowsAccountSid: null })
+    }
+    expect(journal).not.toHaveBeenCalled()
+    await letIn({ ...ALICE, sid: OTHER_SID })
+    expect([...group]).toEqual([SID, OTHER_SID])
+  })
+
+  it('but one it had let in stays its own when its SID cannot be read for once', async () => {
+    await letIn()
+    journal.mockClear()
+    hidden.add(SID)
+    expect(await letIn()).toEqual({ ok: true })
+    expect(await row()).toMatchObject({ windowsAccount: 'alice', windowsAccountSid: SID })
+    expect(journal).not.toHaveBeenCalled()
+  })
+
+  it('leaves an addition to the ProxCenter that recorded it first: the audit is told once', async () => {
+    allowDomainUser.mockImplementation(async (t, i) => {
+      const r = await asWindowsDoes(t, i)
+      if (r.member === 'added') await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { windowsAccount: 'alice' } })
+      return r
+    })
+    expect(await letIn()).toEqual({ ok: true })
+    expect(journal).not.toHaveBeenCalled()
+  })
+
+  it('tells the audit once of an addition whose answer came too late, at the next connection', async () => {
+    const time = new AbortController()
+    allowDomainUser.mockImplementation(async (t, i) => {
+      const r = await asWindowsDoes(t, i)
+      if (i.claimed) { time.abort(); throw new Error('Cancelled') }
+      return r
+    })
+    expect(await letIn(ALICE, time.signal)).toEqual({ ok: false, code: 'slow' })
+    expect(journal).not.toHaveBeenCalled()
+    allowDomainUser.mockImplementation(asWindowsDoes)
+    for (let i = 0; i < 2; i++) expect(await letIn()).toEqual({ ok: true })
+    expect(journal.mock.calls).toEqual([[{ added: true, replacedSid: null }]])
+  })
+
+  it('tells it of an account put out when the new one could not be let in', async () => {
+    await letIn({ ...ALICE, sid: OTHER_SID })
+    journal.mockClear()
+    allowDomainUser.mockImplementation(async (t, i) => (i.claimed ? { ok: false, detail: 'allow: AccessDenied 0x80070005' } : asWindowsDoes(t, i)))
+    expect(await letIn()).toEqual({ ok: false, code: 'windows_account_failed' })
+    expect([...group]).toEqual([])
+    expect(journal.mock.calls).toEqual([[{ added: false, replacedSid: OTHER_SID }]])
   })
 
   it('still knows an account as its own when the answer that added it was lost', async () => {
@@ -215,10 +292,23 @@ describe('letDomainUserIn', () => {
       // The other one, whole, between our question and our record.
       group.add(SID)
       await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { windowsAccount: 'alice', windowsAccountSid: SID } })
-      return { ok: true, allowed: true }
+      return { ok: true, member: 'there' }
     })
     expect(await letIn()).toEqual({ ok: true })
     expect((await row()).windowsAccountSid).toBe(SID)
+    expect(journal).not.toHaveBeenCalled()
+  })
+
+  it('does not take for an administrator\'s an account another ProxCenter is letting in', async () => {
+    allowDomainUser.mockImplementationOnce(async () => {
+      // The other one has claimed it and added it, and has no answer yet.
+      group.add(SID)
+      await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { windowsAccountSid: SID } })
+      return { ok: true, member: 'there' }
+    })
+    expect(await letIn()).toEqual({ ok: true })
+    expect(await row()).toMatchObject({ windowsAccount: 'alice', windowsAccountSid: SID })
+    expect(journal.mock.calls).toEqual([[{ added: true, replacedSid: null }]])
   })
 
   it('says which refusal it is, the detail in the log only', async () => {

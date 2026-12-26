@@ -245,16 +245,24 @@ const DOMAIN_ACCOUNT_SID = /^S-1-5-21(-\d{1,10}){4}$/
 export const LOCAL_TWIN = "local_twin"
 
 /**
- * Whether the domain account `sid`, named `accountName`, may open a session: refused
- * on a desktop that is not in `domain`, and with `LOCAL_TWIN`. One that may not is
- * only let in when `claimed`, recorded by the caller as added by ProxCenter; else the
- * answer is `allowed: false`. `previousSid`, the one recorded before, is put out.
+ * How an account stands among the Remote Desktop users: `absent`, `there` already,
+ * `added` by this call, or `hidden`: Windows had it already, but did not give its
+ * SID among those of the group. Only `absent` may not open the desktop.
+ */
+const GROUP_MEMBER = ["absent", "there", "added", "hidden"] as const
+export type GroupMember = (typeof GROUP_MEMBER)[number]
+
+/**
+ * How the domain account `sid`, named `accountName`, stands: refused on a desktop
+ * that is not in `domain`, and with `LOCAL_TWIN`. One that is absent is only let in
+ * when `claimed`, recorded by the caller as added by ProxCenter. `previousSid`, the
+ * one recorded before, is put out.
  */
 export async function allowDomainUser(
   target: AgentTarget,
   input: { domain: string; sid: string; accountName: string; previousSid: string | null; claimed: boolean },
   signal: AbortSignal,
-): Promise<{ ok: true; allowed: boolean } | { ok: false; detail: string }> {
+): Promise<{ ok: true; member: GroupMember } | { ok: false; detail: string }> {
   const { domain, sid, accountName, previousSid, claimed } = input
   if (!isDnsName(domain) || !DOMAIN_ACCOUNT_SID.test(sid) || !accountName.trim()) return failed("invalid_input")
   if (previousSid !== null && (previousSid === sid || !DOMAIN_ACCOUNT_SID.test(previousSid))) return failed("invalid_input")
@@ -264,9 +272,9 @@ export async function allowDomainUser(
     // A Windows that has just started, or a controller it waits for.
     return failed(/^(?:domain|members): TimeoutException /.test(r.detail) ? AGENT_SILENT : codeOnly(r.detail))
   }
-  const { allowed } = r.value
-  if (typeof allowed !== "boolean" || (claimed && !allowed)) return failed("unreadable_answer")
-  return { ok: true, allowed }
+  const member = GROUP_MEMBER.find(m => m === r.value.member)
+  if (!member || (member !== "there" && claimed === (member === "absent"))) return failed("unreadable_answer")
+  return { ok: true, member }
 }
 
 /** Starts sysprep, which leaves Windows on when it is done: see `sysprepState`. */

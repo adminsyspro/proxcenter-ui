@@ -2215,7 +2215,8 @@ model VdiDesktop {
   adController       String?   @map("ad_controller")
   adJoinedAt         DateTime? @map("ad_joined_at")
   // SID ProxCenter let into the desktop, the only one it may put out again: it
-  // survives a rename. Null when an administrator had let the account in.
+  // survives a rename. Null when an administrator had let the account in. Recorded
+  // first: `windowsAccount` follows once Windows has answered.
   windowsAccountSid  String?   @map("windows_account_sid")
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at")

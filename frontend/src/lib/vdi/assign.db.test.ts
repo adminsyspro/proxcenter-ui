@@ -169,6 +169,7 @@ describe('assignDesktop in a pool that offers rdp', () => {
     await rdpReady('carried', 28611, { windowsPasswordEnc: 'enc', windowsAccount: 'bob' })
     // An account of a domain leaves no password.
     await rdpReady('domain', 28612, { windowsAccount: 'bob' })
+    await rdpReady('halfway', 28613, { windowsAccountSid: 'S-1-5-21-1-2-3-1104' })
     for (const protocol of ['rdp', 'novnc']) expect(await assignDesktop(alice, 'sales', protocol)).toEqual({ ok: false, reason: 'none_available' })
   })
 

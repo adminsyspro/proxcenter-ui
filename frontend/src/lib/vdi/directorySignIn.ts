@@ -5,6 +5,9 @@
  * Each try of a wrong password counts towards the lockout of the service account.
  * The sign-ins to a domain follow one another, and one that was refused is not
  * tried again for an hour, unless the domain is saved.
+ *
+ * A controller that was silent is asked after the others for a few minutes: whoever
+ * connects has no time to wait for it first.
  */
 import type { VdiDomain } from '@prisma/client'
 
@@ -12,12 +15,17 @@ import { type Directory, DirectoryError, withDirectory } from './directory'
 
 /** The counter of the lockout is usually cleared within the hour. */
 const REFUSED_MS = 60 * 60_000
+/** An account that is locked opens again by itself, or by an administrator who changes nothing here. */
+const LOCKED_MS = 5 * 60_000
+const SILENT_MS = 5 * 60_000
 
 interface SignIns {
   /** The end of the last sign-in. */
   turn: Promise<unknown>
   /** With the settings of that moment. */
   refused?: { settings: number; until: number }
+  /** Until when each controller that was silent is asked last, with the settings of that moment. */
+  silent?: { settings: number; until: Map<string, number> }
 }
 
 // On globalThis: the reconciler and the routes may each have their own copy of this module.
@@ -45,7 +53,13 @@ export async function withStoredDirectory<T>(
   }
 
   assertNotRefused()
-  return withDirectory(domain, work, {
+  if (signIns.silent?.settings !== settings) signIns.silent = { settings, until: new Map() }
+  const silent = signIns.silent.until
+  const start = now()
+  const last = (controller: string) => start < (silent.get(controller) ?? 0)
+  const controllers = [...domain.controllers.filter(c => !last(c)), ...domain.controllers.filter(last)]
+  return withDirectory({ ...domain, controllers }, work, {
+    onSilent: controller => { silent.set(controller, now() + SILENT_MS) },
     signIn: bind => {
       const mine = signIns.turn.then(async () => {
         assertNotRefused()
@@ -53,7 +67,7 @@ export async function withStoredDirectory<T>(
         try {
           return await bind()
         } catch (e) {
-          if (e instanceof DirectoryError && e.code === 'ad_bind_refused') signIns.refused = { settings, until: now() + REFUSED_MS }
+          if (e instanceof DirectoryError && e.code === 'ad_bind_refused') signIns.refused = { settings, until: now() + (e.locked ? LOCKED_MS : REFUSED_MS) }
           throw e
         }
       })

@@ -570,7 +570,12 @@ describe('a pool with a domain', () => {
     ad.reset()
     ad.user('alice', 'alice@x.test')
     group = new Set()
-    m.allowDomainUser.mockImplementation(async (_t, i) => { if (i.claimed) group.add(i.sid); return { ok: true, allowed: group.has(i.sid) } })
+    m.allowDomainUser.mockImplementation(async (_t, i) => { 
+      if (group.has(i.sid)) return { ok: true, member: 'there' }
+      if (!i.claimed) return { ok: true, member: 'absent' }
+      group.add(i.sid)
+      return { ok: true, member: 'added' }
+    })
     await prismaTest.vdiDomain.create({ data: { id: 'dom1', name: 'Corp', netbiosName: 'CORP', ...testDomain(caPem) } })
     await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { domainId: 'dom1' } })
     await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { adJoinedAt: new Date(), adController: 'dc1.corp.test' } })
@@ -601,6 +606,36 @@ describe('a pool with a domain', () => {
     const [row] = await auditRows('vdi.session.start')
     expect(row).toMatchObject({ resourceId: 'd1', userEmail: 'alice@x.test', details: { windowsAccount: 'alice', windowsAccountSid: SID, domain: 'Corp' } })
     expect(JSON.stringify(row)).not.toMatch(/corp\.test/)
+  })
+
+  it('an account let in is audited once, also when the connection is refused right after', async () => {
+    const answers = m.allowDomainUser.getMockImplementation()!
+    m.allowDomainUser.mockImplementation(async (t, i) => {
+      const r = await answers(t, i)
+      if (r.member === 'added') await prismaTest.vdiPortalRealm.deleteMany({ where: { portalId: 'portal-a' } })
+      return r
+    })
+    expect(await answer(await own())).toEqual(refusal(403, 'realm_not_served'))
+    await prismaTest.vdiPortalRealm.create({ data: { portalId: 'portal-a', realmId: 'r-default' } })
+    for (let i = 0; i < 2; i++) expect((await own()).status).toBe(200)
+    const rows = await auditRows('vdi.desktop.account')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ resourceId: 'd1', userEmail: 'alice@x.test', source: 'vdi-portal', status: 'success' })
+    expect(rows[0].details).toEqual({ poolId: 'p1', vmid: 28601, domain: 'Corp', windowsAccount: 'alice', windowsAccountSid: SID, vdiUserId: 'alice', portalId: 'portal-a', realmId: 'r-default' })
+  })
+
+  it('and says which one it replaces', async () => {
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { windowsAccount: 'before', windowsAccountSid: 'S-1-5-21-1-2-3-9' } })
+    await own()
+    expect((await auditRows('vdi.desktop.account')).map(r => r.details)).toEqual([expect.objectContaining({ windowsAccountSid: SID, replacedAccountSid: 'S-1-5-21-1-2-3-9' })])
+  })
+
+  it('a desktop that carried an account of ours gives nothing: 502 windows_account_failed, the session not used up', async () => {
+    const id = (await (await own()).json()).data.vdiSessionId
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { windowsPasswordEnc: 'enc' } })
+    expect(await answer(await account(id))).toEqual(refusal(502, 'windows_account_failed'))
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { windowsPasswordEnc: null } })
+    expect((await account(id)).status).toBe(200)
   })
 
   it('gives the account once per session, by its bare name, and has no password to give', async () => {

@@ -252,7 +252,7 @@ export async function tryDomain(domain: DirectoryDomain & { netbiosName: string 
 /**
  * A saved domain was just tried, and works. If that was with what is stored, it is
  * marked as changed: the desktops may use the service account again, which they do
- * not after a refusal until then (domainJoin.ts).
+ * not after a refusal until then (directorySignIn.ts).
  */
 export async function domainWorks(id: string, { controllers, caPem, bindUser, bindPasswordEnc, dnsName, computersOu }: DirectoryDomain): Promise<void> {
   await prisma.vdiDomain.updateMany({ where: { id, controllers: { equals: controllers }, caPem, bindUser, bindPasswordEnc, dnsName, computersOu }, data: { updatedAt: new Date() } })

@@ -596,17 +596,18 @@ foreach ($m in @($members.Invoke('Members'))) {
   try { ([Security.Principal.SecurityIdentifier]::new([byte[]]$m.GetType().InvokeMember('objectSid', 'GetProperty', $null, $m, $null), 0)).Value } catch {}
 }
 '@ @($group))
-$allowed = $members -contains $in['sid']
+$member = 'absent'
+if ($members -contains $in['sid']) { $member = 'there' }
 $step = 'previous'
 if ($in['previousSid']) {
   try { Remove-LocalGroupMember -SID $group -Member $in['previousSid'] } catch { if ($_.FullyQualifiedErrorId -notlike 'MemberNotFound*') { throw } }
 }
 $step = 'allow'
-if (-not $allowed -and $in['claimed']) {
-  try { Add-LocalGroupMember -SID $group -Member $in['sid'] } catch { if ($_.FullyQualifiedErrorId -notlike 'MemberExists*') { throw } }
-  $allowed = $true
+if ($member -eq 'absent' -and $in['claimed']) {
+  try { Add-LocalGroupMember -SID $group -Member $in['sid']; $member = 'added' }
+  catch { if ($_.FullyQualifiedErrorId -notlike 'MemberExists*') { throw }; $member = 'hidden' }
 }
-Answer @{ ok = $true; allowed = $allowed }`, { input: true, locked: true })
+Answer @{ ok = $true; member = $member }`, { input: true, locked: true })
 
 /**
  * The answer file is created with its final rights. The language, keyboard and

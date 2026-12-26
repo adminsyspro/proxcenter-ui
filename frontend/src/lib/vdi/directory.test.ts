@@ -121,6 +121,13 @@ describe('reaching a controller', () => {
     expect(await failure(withDirectory(two, async d => d.names()))).toBe('ad_unreachable')
   })
 
+  it.each([1, 8, 53, 80])('says nothing of the password when the sign-in ends with code %i, and gives it to no other controller', async code => {
+    ad.fault = op => (op === 'bind' ? code : undefined)
+    const e: any = await withDirectory(domain({ controllers: ['dc1.corp.test', 'dc2.corp.test'] }), async d => d.names()).catch(x => x)
+    expect([e.code, e.signingIn]).toEqual(['ad_unreachable', true])
+    expect(ad.binds.map(b => b.controller)).toEqual(['dc1.corp.test'])
+  })
+
   it.each([['never answers', 'mute'], ['hangs up', 'cut']] as const)('gives the password to no other controller when the one that has it %s', async (_what, fault) => {
     ad.fault = op => (op === 'bind' ? fault : undefined)
     expect(await failure(withDirectory(domain({ controllers: ['dc1.corp.test', 'dc2.corp.test'] }), async d => d.names()))).toBe('ad_unreachable')

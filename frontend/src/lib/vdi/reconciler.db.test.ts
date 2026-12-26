@@ -208,7 +208,7 @@ describe('runVdiPass', () => {
     })
   })
 
-  it.each([{ windowsPasswordEnc: 'enc' }, { windowsAccount: 'alice' }])('does not count as free a desktop that carried an account: nobody gets it, but its VM is there: %j', async carried => {
+  it.each([{ windowsPasswordEnc: 'enc' }, { windowsAccount: 'alice' }, { windowsAccountSid: 'S-1-5-21-1-2-3-1104' }])('does not count as free a desktop that carried an account: nobody gets it, but its VM is there: %j', async carried => {
     await seed({ minSize: 2, maxSize: 3, spareCount: 1 })
     await desktop('d1', 28601, 'ready', carried)
     await desktop('d2', 28602, 'ready')

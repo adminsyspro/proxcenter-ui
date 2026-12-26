@@ -247,6 +247,7 @@ export type AuditAction =
   | "vdi.desktop.delete"
   | "vdi.desktop.power"
   | "vdi.desktop.address_refused"
+  | "vdi.desktop.account"
   | "vdi.desktop.provision"
   | "vdi.desktop.prepare"
   | "vdi.desktop.domain_join"

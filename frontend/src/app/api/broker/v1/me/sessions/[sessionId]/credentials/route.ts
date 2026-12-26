@@ -42,7 +42,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ sessionId: str
   let account: z.input<typeof CredentialsResponse>['data']
   try {
     const { windowsAccount: username, windowsPasswordEnc, pool: { domain } } = desktop
-    if (!username || !(domain || windowsPasswordEnc)) throw new Error('the desktop has no account')
+    if (!username) throw new Error('the desktop has no account')
+    // An account of ours has a password on record, one of a domain never has.
+    if (Boolean(domain) === Boolean(windowsPasswordEnc)) throw new Error('the account of the desktop is not of the kind of its pool')
     account = domain
       ? { kind: 'domain', username, domain: domain.dnsName, netbios: domain.netbiosName }
       : { kind: 'managed', username, password: decryptSecret(windowsPasswordEnc) }

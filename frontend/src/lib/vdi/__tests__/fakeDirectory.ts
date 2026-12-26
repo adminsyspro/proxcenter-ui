@@ -75,8 +75,9 @@ function matches(filter: Filter, e: Entry): boolean {
   if (filter instanceof PresenceFilter) return true
   if (filter instanceof EqualityFilter) {
     if (filter.attribute.toLowerCase() === 'objectguid') return guidBytes(e.guid).equals(Buffer.from(filter.value as Buffer))
-    const wanted = String(filter.value).toLowerCase()
-    return (e.attrs[filter.attribute.toLowerCase()] ?? []).some(v => v.toString().toLowerCase() === wanted)
+    // As Active Directory compares: without case, and without accents.
+    const plain = (v: unknown) => String(v).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    return (e.attrs[filter.attribute.toLowerCase()] ?? []).some(v => plain(v) === plain(filter.value))
   }
   throw new Error(`filter not known here: ${filter.constructor.name}`)
 }
@@ -91,6 +92,8 @@ export class FakeDirectory {
   /** Every operation asked once signed in. */
   ops: { controller: string; op: string; dn: string; controls: string[] }[] = []
   unbound = 0
+  /** The text of every refusal. */
+  said = DIRECTORY_TEXT
   /**
    * Called before an operation ('hello': the rootDSE read before signing in): a
    * number is the result code to answer instead, 'mute' never answers, 'cut'
@@ -113,6 +116,7 @@ export class FakeDirectory {
     this.ops = []
     this.unbound = 0
     this.fault = () => undefined
+    this.said = DIRECTORY_TEXT
     this.entries = []
     this.put('DC=corp,DC=test', { objectClass: 'domain' })
     this.put(OU, { objectClass: 'organizationalUnit' })
@@ -197,7 +201,7 @@ export class FakeDirectory {
     const result = (id: number, tag: number, status: number) => answer(id, tag, w => {
       w.writeEnumeration(status)
       w.writeString('')
-      w.writeString(status === 0 ? '' : DIRECTORY_TEXT)
+      w.writeString(status === 0 ? '' : this.said)
     })
 
     socket.on('data', (chunk: Buffer) => {

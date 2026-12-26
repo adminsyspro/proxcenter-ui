@@ -134,6 +134,16 @@ describe('deleteVdc with VDI pools', () => {
   })
 })
 
+// The route asks first; a VM can still come in between.
+it('refuses a vDC with a VM in its pool of Proxmox, and takes nothing away', async () => {
+  await addVdc({ id: 'v1', sdnZoneName: 'zone1' })
+  const vm = { type: 'qemu', vmid: 101 }
+  pveFetchMock.mockImplementation(async (_conn: any, path: string) => (path.startsWith('/pools/') ? { members: [vm] } : [vm]))
+  await expect(deleteVdc('v1')).rejects.toThrow(/Cannot delete vDC .* still contains 1 VM/)
+  expect(deleteCalls(() => true)).toEqual([])
+  expect(await prismaTest.vdc.count()).toBe(1)
+})
+
 describe('deleteVdc VNet/zone teardown', () => {
   it('deletes a VLAN VNet even when the vDC owns no VXLAN zone, and never touches the shared VLAN zone', async () => {
     const sharedZone = 'vl1a2b3c'

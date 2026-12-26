@@ -12,7 +12,8 @@ import { callRoute } from '@/__tests__/setup/route-test'
 
 import { access, desktop, NOW, pool, principal, resetVdi } from './vdiFixtures'
 
-const m = vi.hoisted(() => ({ pve: vi.fn(), directory: vi.fn(), rights: [] as string[], features: [] as string[], unbind: vi.fn(), jobs: [] as unknown[] }))
+const m = vi.hoisted(() => ({ pve: vi.fn(), directory: vi.fn(), rights: [] as string[], features: [] as string[], unbind: vi.fn(), jobs: [] as unknown[], beforeRemoval: null as null | (() => Promise<unknown>), whileNaming: null as null | (() => Promise<unknown>) }))
+const once = async (hook: 'beforeRemoval' | 'whileNaming') => { const f = m[hook]; m[hook] = null; await f?.() }
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 vi.mock('@/lib/auth/principal', async io => ({ ...(await io<typeof import('@/lib/auth/principal')>()), getPrincipal: () => principal() }))
 vi.mock('@/lib/auth/requireEnterprise', () => ({ hasServerFeature: async (f: string) => { m.features.push(f); return false } }))
@@ -23,6 +24,11 @@ vi.mock('@/lib/rbac', async io => ({
 vi.mock('@/lib/proxmox/client', async io => ({ ...(await io<typeof import('@/lib/proxmox/client')>()), pveFetch: (...a: unknown[]) => m.pve(...a) }))
 vi.mock('@/lib/connections/getConnection', async io => ({ ...(await io<typeof import('@/lib/connections/getConnection')>()), getConnectionById: async (id: string) => ({ id }) }))
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }))
+vi.mock('@/lib/audit', async io => {
+  const real = await io<typeof import('@/lib/audit')>()
+  return { ...real, audit: async (...a: Parameters<typeof real.audit>) => { if (a[0].action === 'vdi.desktop.abandon') await once('whileNaming'); return real.audit(...a) } }
+})
+vi.mock('@/lib/ssh/hostKeyAccess', () => ({ hostKeysOwnedBy: async () => { await once('beforeRemoval'); return [] }, forgetHostKeysOf: async () => {} }))
 vi.mock('ldapts', async io => ({ ...(await io<typeof import('ldapts')>()), Client: m.directory }))
 vi.mock('@/lib/orchestrator/client', () => ({
   getOrchestratorClient: () => ({ getReplicationJobs: async () => ({ data: m.jobs }), getRecoveryPlans: async () => ({ data: [] }), listRestoreDrillSchedules: async () => ({ data: { data: [] } }) }),
@@ -71,6 +77,7 @@ async function twoPools(place: Place) {
 
 beforeEach(async () => {
   vi.clearAllMocks()
+  m.beforeRemoval = m.whileNaming = null
   m.rights.length = m.features.length = m.jobs.length = 0
   m.pve.mockImplementation(async (_c, path: string) => (path.startsWith('/pools/') ? { members: [] } : []))
   ;(globalThis as any)[STREAMS] = { closeVdiStreams: closed }
@@ -199,6 +206,30 @@ describe('any other reason to refuse', () => {
     expect([status, body.code]).toEqual([409, 'TENANT_HAS_VDCS'])
     expect([await rows(), await PLACES.tenant.there(), await left()]).toEqual([[2, 3, 2], 1, []])
   })
+})
+
+// A vDC first has its own things taken out of Proxmox, a connection its host keys read: time for somebody to add a pool.
+it.each(['connection', 'vdc'] as const)('keeps a %s whose pools change while it is being deleted, and says so', async place => {
+  await twoPools(place)
+  const add = () => pool({ ...PLACES[place].in, id: 'p3', name: 'new' })
+  m.beforeRemoval = add
+  if (place === 'vdc') m.pve.mockImplementation(async (_c, path: string, init?: { method?: string }) => { if (init?.method === 'DELETE') await once('beforeRemoval'); return path.startsWith('/pools/') ? { members: [] } : [] })
+  const { status, body } = await remove(place, 'p1,p2')
+  expect([status, body.code]).toEqual([409, PLACES[place].code])
+  expect(shown(body).map((p: any) => p.id)).toEqual(['p2', 'p3', 'p1'])
+  expect([await rows(), await PLACES[place].there(), await left()]).toEqual([[3, 3, 2], 1, []])
+})
+
+it('lets no desktop in that it would not name', async () => {
+  await twoPools('connection')
+  let late: Promise<string> | undefined
+  m.whileNaming = async () => {
+    late = desktop('d9', 28609, 'provisioning').then(() => 'came in', () => 'refused')
+    await new Promise(r => setTimeout(r, 300))
+  }
+  expect((await remove('connection', 'p1,p2')).status).toBe(200)
+  expect(await late).toBe('refused')
+  expect(await left()).toHaveLength(3)
 })
 
 it('takes nothing of another place with it', async () => {

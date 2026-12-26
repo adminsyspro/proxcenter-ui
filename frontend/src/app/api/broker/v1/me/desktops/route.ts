@@ -7,11 +7,15 @@ import { FREE, PREPARED } from '@/lib/vdi/assign'
 import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError } from '@/lib/vdi/broker/http'
 import { entitledPools } from '@/lib/vdi/entitlements'
+import { desktopSystem } from '@/lib/vdi/linuxGuest'
 import { isOurs } from '@/lib/vdi/reconcilerPass'
 import { readGuests } from '@/lib/vdi/reconcilerRuntime'
-import { templateOs } from '@/lib/vdi/templateOs'
+import { type DesktopOs, templateOs } from '@/lib/vdi/templateOs'
 
 export const runtime = 'nodejs'
+
+/** The system of a desktop that was seen to run it when it was prepared, whatever its template is now. */
+const SEEN: Record<'windows' | 'linux', DesktopOs> = { windows: { type: 'windows', name: 'Windows' }, linux: { type: 'linux', name: 'Linux' } }
 
 export async function GET(req: Request) {
   const res = await requireBrokerCall(req, { user: true })
@@ -33,11 +37,12 @@ export async function GET(req: Request) {
     const guests = held && inventory && isOurs(held, inventory) ? inventory : null
     const view = held ? desktopView(held, guests) : null
     const g = held ? guests?.get(held.vmid) : undefined
+    const system = desktopSystem(held?.machineSid ?? null)
     data.push({
       poolId: pool.id,
       poolName: pool.name,
       protocols: pool.protocols,
-      os: await templateOs(pool),
+      os: system ? SEEN[system] : await templateOs(pool),
       desktop: view && {
         id: view.id, name: view.name, state: view.state, power: view.power, lastSessionEndAt: view.lastSessionEndAt,
         cpu: g?.cpu ?? null, maxcpu: g?.maxcpu ?? null, mem: g?.mem ?? null, maxmem: g?.maxmem ?? null, uptime: g?.uptime ?? null,

@@ -26,6 +26,7 @@ const m = vi.hoisted(() => ({
   allowDomainUser: vi.fn<(...a: any[]) => Promise<any>>(),
   logoff: vi.fn<(...a: any[]) => Promise<number>>(),
   closeStreams: vi.fn<(id: string, reason: string) => number>(() => 0),
+  os: vi.fn<(...a: any[]) => Promise<any>>(),
 }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
 vi.mock('@/lib/auth/requireEnterprise', () => ({ hasServerFeature: async () => true }))
@@ -42,7 +43,7 @@ vi.mock('@/lib/console/open', () => ({ openVncSession: m.openVnc, openSpiceSessi
 vi.mock('@/lib/vdi/windowsGuest', () => ({ AGENT_SILENT: 'agent_silent', CHANNEL_DOWN: /^channel: /, LOCAL_TWIN: 'local_twin', ensureAccount: m.ensureAccount, allowDomainUser: m.allowDomainUser }))
 vi.mock('@/lib/vdi/logoff', async (orig) => ({ ...(await orig<typeof import('@/lib/vdi/logoff')>()), logoffWindowsSessions: m.logoff, logoffLinuxSession: m.logoffLinux }))
 vi.mock('@/lib/vdi/linuxGuest', async (orig) => ({ ...(await orig<typeof import('@/lib/vdi/linuxGuest')>()), ensureLinuxAccount: m.ensureLinuxAccount }))
-vi.mock('@/lib/vdi/templateOs', () => ({ templateOs: async () => ({ type: 'windows', name: 'Windows' }) }))
+vi.mock('@/lib/vdi/templateOs', () => ({ templateOs: m.os }))
 vi.mock('@/lib/cache/inventoryCache', () => ({ setCachedGuestStatus: vi.fn() }))
 vi.mock('@/lib/vdi/streams', () => ({ closeVdiStreams: m.closeStreams }))
 
@@ -122,6 +123,7 @@ beforeEach(async () => {
     return { ok: true, name: windows.get(i.marker)!.name }
   })
   m.openVnc.mockResolvedValue({ sessionId: 'cs-1', password: 'pw', expiresAt: 1796292030000 })
+  m.os.mockResolvedValue({ type: 'windows', name: 'Windows' })
   skipped = 0
   vi.spyOn(clock, 'now').mockImplementation(() => Date.now() + skipped)
   vi.spyOn(clock, 'sleep').mockImplementation(async ms => { skipped += ms })
@@ -552,6 +554,31 @@ describe('a Linux desktop', () => {
     expect(log.mock.calls.flat().join()).toContain('Linux account of desktop d1 (VMID 28601)')
   })
 
+  it('that says why it is not ready: the trace says it, once, and not that nothing answered', async () => {
+    const real = AbortSignal.timeout.bind(AbortSignal)
+    let time = new AbortController()
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => (ms > 30_000 && ms <= 35_000 ? time.signal : real(ms)))
+    for (const _ of [1, 2]) {
+      time = new AbortController()
+      m.ensureLinuxAccount
+        .mockImplementationOnce(async () => ({ ok: false, detail: 'agent_silent', why: 'wait: listener 0x00000001' }))
+        .mockImplementationOnce(async () => { time.abort(new DOMException('late', 'TimeoutError')); throw new Error('Cancelled') })
+      expect(await answer(await go())).toEqual(refusal(409, 'desktop_starting'))
+      await vi.waitFor(() => expect(_agentTurns()).toBe(0))
+    }
+    expect(log.mock.calls.flat()).toEqual([expect.stringMatching(/Linux account of desktop d1 \(VMID 28601\): .*wait: listener 0x00000001$/)])
+    expect(log.mock.calls.flat().join()).not.toContain('no answer')
+  })
+
+  it('whose account cannot be read is named in the log', async () => {
+    const { data } = await (await go()).json()
+    process.env.APP_SECRET = 'another'
+    try {
+      expect(await answer(await account(data.vdiSessionId))).toEqual(refusal(502, 'windows_account_failed'))
+    } finally { process.env.APP_SECRET = 'test-secret' }
+    expect(log.mock.calls.flat()).toEqual([expect.stringMatching(/Linux account of desktop d1 \(VMID 28601\) unreadable/)])
+  })
+
   it('signs its user out, whatever the template is now, and ends the sessions', async () => {
     const { data } = await (await go()).json()
     const res = await logoff()
@@ -575,6 +602,31 @@ describe('a Linux desktop', () => {
       expect(await answer(await logoff())).toEqual(refusal(409, 'logoff_unsupported'))
     }
     expect(m.logoffLinux).not.toHaveBeenCalled()
+  })
+})
+
+describe('the system of a prepared desktop', () => {
+  const shown = async () => (await (await brokerCall(desktops.GET)).json()).data[0].os
+
+  it.each([
+    ['Linux', { type: 'linux', name: 'Linux' }],
+    ['of another system', { type: 'other', name: null }],
+  ])('is its own, Windows, when its template is %s', async (_what, os) => {
+    m.os.mockResolvedValue(os)
+    m.logoff.mockResolvedValue(1)
+    expect((await brokerCall(power.POST, { params: { desktopId: 'd1' }, body: { action: 'logoff' } })).status).toBe(200)
+    expect(m.logoff).toHaveBeenCalledTimes(1)
+    expect(await shown()).toEqual({ type: 'windows', name: 'Windows' })
+  })
+
+  it('is its own, Linux, when its template is Windows; and the one of the template when it was never told, or there is no desktop', async () => {
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { machineSid: '0123456789abcdef0123456789abcdef' } })
+    expect(await shown()).toEqual({ type: 'linux', name: 'Linux' })
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { machineSid: null } })
+    expect(await shown()).toEqual({ type: 'windows', name: 'Windows' })
+    m.os.mockResolvedValue({ type: 'other', name: null })
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { machineSid: 'S-1-5-21-1-2-3', state: 'ready', assignedVdiUserId: null } })
+    expect(await shown()).toEqual({ type: 'other', name: null })
   })
 })
 

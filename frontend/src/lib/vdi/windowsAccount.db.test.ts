@@ -298,6 +298,17 @@ describe('ensureDesktopAccount on a Linux desktop', () => {
   })
 })
 
+it('tells why a Linux desktop was not ready when the time ran out, also in the middle of a call, but not once it went silent', async () => {
+  const open = async (last: (time: AbortController) => Promise<any>) => {
+    const time = new AbortController()
+    ensureLinuxAccount.mockResolvedValueOnce({ ok: false, detail: 'agent_silent', why: 'wait: listener 0x00000001' }).mockImplementationOnce(() => last(time))
+    return ensureDesktopAccount({ id: 'd1', machineSid: '0123456789abcdef0123456789abcdef' }, await user(), target, true, time.signal)
+  }
+  expect(await open(async time => { time.abort(); return { ok: false, detail: 'agent_silent', why: 'wait: session 0x00000001' } })).toEqual({ ok: false, slow: true, why: 'wait: session 0x00000001' })
+  expect(await open(async time => { time.abort(); throw new Error('Cancelled') })).toEqual({ ok: false, slow: true, why: 'wait: listener 0x00000001' })
+  expect(await open(async time => { time.abort(); return { ok: false, detail: 'agent_silent' } })).toEqual({ ok: false, slow: true })
+})
+
 it('runs no script in a desktop whose system was never told, nor the one of the other system', async () => {
   for (const machineSid of [null, '', 'uninitialized', 'S-1-']) {
     expect(await ensureDesktopAccount({ id: 'd1', machineSid }, await user(), target, true, never)).toEqual({ ok: false, slow: false })

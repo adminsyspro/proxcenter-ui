@@ -156,6 +156,10 @@ export const LINUX_STATE_SCRIPT = script(String.raw`def body():
  * The session of the desktop's user, open from the start of the computer and
  * shared by GNOME's own RDP server. It waits for session.env, written with the
  * account of that user, whose name then replaces the one here.
+ *
+ * A user who signs out from inside leaves their sound server running, without the
+ * output it had: the next session would have no sound. It is started again before
+ * GNOME, on a system that has one.
  */
 const SESSION_UNIT = `[Unit]
 Description=ProxCenter VDI desktop session
@@ -169,6 +173,7 @@ WorkingDirectory=~
 Environment=XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_DESKTOP=gnome XDG_SESSION_CLASS=user
 EnvironmentFile=-/etc/default/locale
 EnvironmentFile=-/etc/locale.conf
+ExecStartPre=-/usr/bin/systemctl --user try-restart pipewire-pulse.service
 ExecStart=/usr/bin/gnome-session --session=gnome
 Restart=on-failure
 StandardInput=null
@@ -484,8 +489,8 @@ def credentials(user, password, env):
     if code or answers:
         raise Fail('exit', code)
 
-# The user owns the copy of the key, not its folder: they can make it any size, and nothing else than a file.
-def is_copy(path, text, owner):
+# The user owns the copy of the key, not its folder: they can make it any size, or close it to themselves, and nothing else than a file.
+def is_copy(path, text, mode, owner):
     want = text.encode('utf-8', 'surrogateescape')
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -493,14 +498,14 @@ def is_copy(path, text, owner):
         return False
     with open(fd, 'rb') as f:
         found = os.fstat(fd)
-        return stat.S_ISREG(found.st_mode) and (not owner or found.st_uid == owner.pw_uid) and f.read(len(want) + 1) == want
+        return stat.S_ISREG(found.st_mode) and stat.S_IMODE(found.st_mode) == mode and (not owner or found.st_uid == owner.pw_uid) and f.read(len(want) + 1) == want
 
 def share(user, password, env, as_user):
     changed = lambda: write(CHANGED, '')
     at('certificate')
     for kind, mode, owner in (('crt', 0o644, None), ('key', 0o400, user)):
         ours, theirs = read(DIR + '/rdp.' + kind), DIR + '/user.' + kind
-        if not is_copy(theirs, ours, owner):
+        if not is_copy(theirs, ours, mode, owner):
             changed()
             write(theirs, ours, mode, owner)
     at('settings')
@@ -523,7 +528,9 @@ def share(user, password, env, as_user):
     at('service')
     state = as_user('systemctl', '--user', 'is-enabled', RDP, ok=None)
     if state.startswith('masked'):
+        # Each takes away one mask only: for good, and until the next start.
         as_user('systemctl', '--user', 'unmask', RDP)
+        as_user('systemctl', '--user', 'unmask', '--runtime', RDP)
     if state != 'enabled':
         as_user('systemctl', '--user', 'enable', RDP)
     if os.path.exists(CHANGED):

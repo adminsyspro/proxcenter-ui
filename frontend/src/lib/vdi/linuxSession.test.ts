@@ -118,7 +118,8 @@ elif name == 'grdctl':
     else: code = 64
 elif name == 'systemctl':
     user = '--user' in args
-    a = [x for x in args if x not in ('--user', '--no-block')]
+    masked = g.get('masked') or g.get('maskedUntilRestart')
+    a = [x for x in args if x not in ('--user', '--no-block', '--runtime')]
     verb, what = a[0], a[1] if len(a) > 1 else ''
     if user and os.environ.get('XDG_RUNTIME_DIR') != ROOT + '/run/user/%d' % UID: sys.exit(98)
     if verb == 'is-system-running':
@@ -134,10 +135,11 @@ elif name == 'systemctl':
         if g.get('next'):
             g['unit'].update(g['next'].pop(0))
     elif verb == 'is-enabled':
-        print('masked' if g.get('masked') else 'enabled' if g['enabled'] else 'disabled')
-        code = 0 if g['enabled'] and not g.get('masked') else 1
-    elif verb == 'unmask': g['masked'] = False
-    elif user and g.get('masked') and verb in ('enable', 'start', 'restart'): code = 1
+        print('masked' if g.get('masked') else 'masked-runtime' if g.get('maskedUntilRestart') else 'enabled' if g['enabled'] else 'disabled')
+        code = 0 if g['enabled'] and not masked else 1
+    # Each takes away the mask of its own folder only.
+    elif verb == 'unmask': g['maskedUntilRestart' if '--runtime' in args else 'masked'] = False
+    elif user and masked and verb in ('enable', 'start', 'restart'): code = 1
     elif verb == 'enable': g['enabled'] = True
     elif user and verb in ('start', 'restart'):
         g['rdp'] = 'active'
@@ -371,6 +373,9 @@ describe('a later opening', () => {
       () => { chmodSync(key, 0o600); writeFileSync(key, 'the kez') },
       () => { rmSync(key); expect(spawnSync('/usr/bin/mkfifo', [key]).status).toBe(0) },
       () => { rmSync(key); symlinkSync(at(`${DIR}/rdp.key`), key) },
+      // Closed to themselves, GNOME could not read it at its next start. Root reads it all the same, a test does not: open to all, it says as much.
+      () => chmodSync(key, 0),
+      () => chmodSync(key, 0o444),
     ]) {
       make()
       forget()
@@ -387,11 +392,13 @@ describe('a later opening', () => {
     expect(open({}, undefined, hidden).answer()).toEqual(OK)
   })
 
-  it('unmasks the server that the user masked', () => {
-    set({ masked: true, rdp: 'inactive' })
+  it.each([
+    ['for good', { masked: true }], ['until the next start', { maskedUntilRestart: true }], ['both ways', { masked: true, maskedUntilRestart: true }],
+  ])('unmasks the server that the user masked %s', (_how, masks) => {
+    set({ ...masks, rdp: 'inactive' })
     expect(open().answer()).toEqual(OK)
-    expect(said()).toContain('systemctl --user unmask gnome-remote-desktop-headless.service')
-    expect(guest()).toMatchObject({ masked: false, listening: true })
+    expect(guest()).toMatchObject({ listening: true })
+    expect(guest().masked || guest().maskedUntilRestart).toBeFalsy()
   })
 
   it('starts the server again when it stays stopped under an open session', () => {

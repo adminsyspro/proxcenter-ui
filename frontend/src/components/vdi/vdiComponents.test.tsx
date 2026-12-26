@@ -1506,6 +1506,7 @@ const WIN_OPTIONS = {
 /** RDP on a Linux template alone. */
 const LINUX_OPTIONS = { ...WIN_OPTIONS, templates: [WIN_OPTIONS.templates[1]] }
 const LINUX_TEMPLATE_HELP = 'The template must contain GNOME, gnome-remote-desktop, python3 and the QEMU agent. For a taskbar that stays visible, add the Dash to Dock extension.'
+const LINUX_CONSOLE_HELP = 'noVNC and SPICE will only show a text console on these desktops.'
 const PREPARE_HELP = 'A new desktop takes several minutes to prepare: keep enough of them spare for the morning peak, or create all desktops up front.'
 const rdpBox = () => screen.getByRole('checkbox', { name: 'RDP' }) as HTMLInputElement
 const saveButton = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
@@ -1596,6 +1597,48 @@ describe('PoolDialog RDP', () => {
     expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('domainId')
   })
 
+  it('sends the domain chosen for Windows again, after a detour by a Linux template', async () => {
+    const onSubmit = open({ options: { ...WIN_OPTIONS, allowedNetworks: ['10.1.0.0/24'], domains: [{ id: 'dom1', name: 'Head office' }] } })
+    fireEvent.click(rdpBox())
+    fireEvent.click(screen.getByRole('radio', { name: 'Of the domain' }))
+    for (const name of [/deb-tpl/, /win11-tpl/]) {
+      fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Template' }))
+      fireEvent.click(screen.getByRole('option', { name }))
+    }
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ templateVmid: 28600, domainId: 'dom1' })
+  })
+
+  it('says that the other protocols only show a text console on Linux desktops opened over RDP, and lets them be', async () => {
+    const onSubmit = open({ options: { ...LINUX_OPTIONS, allowedNetworks: ['10.1.0.0/24'] } })
+    const told = () => screen.queryByText(LINUX_CONSOLE_HELP) !== null
+    const click = (name: string) => fireEvent.click(screen.getByRole('checkbox', { name }))
+    expect(told()).toBe(false)
+    fireEvent.click(rdpBox())
+    expect(told()).toBe(true)
+    click('noVNC')
+    expect(told()).toBe(true)
+    click('SPICE')
+    expect(told()).toBe(false)
+    click('noVNC')
+    expect(told()).toBe(true)
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ protocols: ['rdp', 'novnc'] })
+  })
+
+  it.each([
+    ['a Linux pool with noVNC', 28700, ['rdp', 'novnc'], true],
+    ['a Linux pool with SPICE', 28700, ['rdp', 'spice'], true],
+    ['a Linux pool with RDP alone', 28700, ['rdp'], false],
+    ['a Linux pool without RDP', 28700, ['novnc', 'spice'], false],
+    ['a Windows pool', 28600, ['rdp', 'novnc', 'spice'], false],
+  ])('says so when it edits %s: only where it is true', (_what, templateVmid, protocols, told) => {
+    open({ pool: { ...POOL, protocols, templateVmid, desktopNetworks: ['10.1.0.0/24'] } })
+    expect(screen.queryByText(LINUX_CONSOLE_HELP) !== null).toBe(told)
+  })
+
   it('shows a Linux pool without a licence or an account to choose when it is edited', () => {
     open({ pool: { ...POOL, protocols: ['rdp'], templateVmid: 28700, desktopNetworks: ['10.1.0.0/24'] } })
     expect(screen.getByText(LINUX_TEMPLATE_HELP)).toBeTruthy()
@@ -1647,9 +1690,9 @@ describe('PoolsTable held back', () => {
     expect(text).not.toContain('starts')
   })
 
-  it('says for a template that is not Windows to use another one in a new pool', () => {
+  it('says for a template whose system does not suit the pool to use another one in a new pool', () => {
     show('rdp_not_windows')
-    expect(screen.getByTestId('vdi-pool-held-p1').textContent).toContain('in a new pool')
+    expect(screen.getByTestId('vdi-pool-held-p1').textContent).toContain('Use a Windows template in a new pool, or a Linux one if that pool has no domain.')
   })
 
   it.each(['rdp_not_generalized', 'rdp_not_windows', 'rdp_linux_incomplete'])('says for %s that the pool keeps its bad template, and to delete it once unused', (code) => {

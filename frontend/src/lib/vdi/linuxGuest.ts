@@ -105,19 +105,20 @@ export async function linuxIdentity(target: AgentTarget, signal: AbortSignal): P
  * when there is none, and its GNOME session, shared over RDP with this
  * `password`. Without `start`, a session that its user closed stays closed:
  * `signedOut`. Else the desktop listens once this has answered, or `AGENT_SILENT`
- * says to ask again. Whether the password must be set is seen in the desktop.
+ * says to ask again, with `why` when the script said it. Whether the password must be set is seen in the desktop.
  * The name is the guest's word: only one of `names`, or `storedName`, is taken.
  */
 export async function ensureLinuxAccount(
   target: AgentTarget,
   input: { marker: string; names: string[]; fullName: string; password: string; storedName: string | null; start: boolean },
   signal: AbortSignal,
-): Promise<{ ok: true; name: string; signedOut: boolean } | { ok: false; detail: string }> {
+): Promise<{ ok: true; name: string; signedOut: boolean } | { ok: false; detail: string; why?: string }> {
   const { marker, names, fullName, password, storedName, start } = input
   if (!marker.trim() || names.length === 0 || names.some(n => !ACCOUNT_NAME.test(n)) || !PASSWORD.test(password)) return failed("invalid_input")
   const r = await act(target, LINUX_ACCOUNT_COMMAND, { marker, names, fullName, password, start }, password, signal)
   // Not ready yet, or a command that did not end in time: all of it can be run again.
-  if (r.ok === false) return failed(/^wait: |: TimeoutExpired /.test(r.detail) ? AGENT_SILENT : codeOnly(r.detail))
+  if (r.ok === false && /^wait: |: TimeoutExpired /.test(r.detail)) return { ...failed(AGENT_SILENT), why: codeOnly(r.detail) }
+  if (r.ok === false) return failed(codeOnly(r.detail))
   const { name: said, signedOut } = r.value
   if (typeof said !== "string" || typeof signedOut !== "boolean" || (signedOut && start)) return failed("unreadable_answer")
   const name = [storedName, ...names].find(n => n === said)

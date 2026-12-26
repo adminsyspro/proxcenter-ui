@@ -106,9 +106,10 @@ const LOCK = new RegExp(`^${LOCK_WORDS}$`)
  * `warning`: done all the same, and logged; one of the codes of the script,
  * nothing else a guest may say.
  * `slow`: the desktop had no time to answer, asking again is all there is to do.
+ * `why`: what a Linux one last said it was waiting for, a step and a code.
  * `signedOut`: its user closed the session, on Linux, and it was not to be opened again.
  * Else it failed, and the log says why. */
-export type AccountResult = { ok: true; warning?: string } | { ok: false; slow: boolean; signedOut?: undefined } | { ok: false; slow: false; signedOut: true }
+export type AccountResult = { ok: true; warning?: string } | { ok: false; slow: boolean; why?: string; signedOut?: undefined } | { ok: false; slow: false; signedOut: true }
 
 const RETRY_PAUSE_MS = 2_000
 /**
@@ -187,6 +188,7 @@ export async function ensureDesktopAccount(
   }
   if (!system) return failed('its system is not known: it was not prepared')
   const theirs = { id: desktop.id, assignedVdiUserId: vdiUser.id, state: { in: HELD_STATES } }
+  let why: string | undefined
   const read = () => prisma.vdiDesktop.findFirst({ where: theirs, select: { windowsAccount: true, windowsPasswordEnc: true } })
   try {
     const names = system === 'linux' ? linuxAccountNames(vdiUser) : accountNames(vdiUser)
@@ -211,8 +213,12 @@ export async function ensureDesktopAccount(
     const input = { marker: `ProxCenter VDI ${desktop.id}`, names, fullName, password: decryptSecret(row.windowsPasswordEnc), storedName: row.windowsAccount }
     const named = async (name: string) => name === input.storedName || (await prisma.vdiDesktop.updateMany({ where: theirs, data: { windowsAccount: name } })).count === 1
     if (system === 'linux') {
-      const r = await untilAnswered(what, () => ensureLinuxAccount(target, { ...input, start }, signal), signal)
-      if (!r) return { ok: false, slow: true }
+      const r = await untilAnswered(what, async () => {
+        const said = await ensureLinuxAccount(target, { ...input, start }, signal)
+        why = said.ok === false ? said.why : undefined
+        return said
+      }, signal)
+      if (!r) return { ok: false, slow: true, why }
       if (r.ok === false) return failed(r.detail)
       if (!(await named(r.name))) return failed('the desktop was released meanwhile')
       return r.signedOut ? { ok: false, slow: false, signedOut: true } : { ok: true }
@@ -226,6 +232,6 @@ export async function ensureDesktopAccount(
     if (r.lock !== undefined) logVdiFailure(`Windows of desktop ${desktop.id} (VMID ${target.vmid}) may still lock`, LOCK.test(r.lock) ? r.lock : 'unknown_reason')
     return (await named(r.name)) ? { ok: true, warning } : failed('the desktop was released meanwhile')
   } catch (e: unknown) {
-    return signal.aborted ? { ok: false, slow: true } : failed(e)
+    return signal.aborted ? { ok: false, slow: true, why } : failed(e)
   }
 }

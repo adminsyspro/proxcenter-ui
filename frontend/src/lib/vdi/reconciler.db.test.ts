@@ -1712,6 +1712,37 @@ describe('a desktop prepared for RDP before its first user', () => {
       })
     })
 
+    it('is configured again when a command did not end in time', async () => {
+      await rdpPool()
+      const f = lab()
+      vi.mocked(f.deps.configureGuest).mockImplementationOnce(async () => ({ ok: false as const, detail: 'certificate: TimeoutExpired 0x00000000' }))
+      await inStep(f, 'd1', 28601, 'configure')
+      await runVdiPass(f.deps)
+      expect(await row('d1')).toMatchObject({ state: 'provisioning', prepStep: 'configure', error: null })
+      await passAt(f, MIN)
+      expect(f.deps.configureGuest).toHaveBeenCalledTimes(2)
+      expect((await row('d1'))?.prepStep).toBe('verify')
+    })
+
+    it('ends on the limit of the step when a command never ends in time, and says which', async () => {
+      await rdpPool()
+      const f = lab({ configureGuest: vi.fn(async () => ({ ok: false as const, detail: 'certificate: TimeoutExpired 0x00000000' })) })
+      await inStep(f, 'd1', 28601, 'configure')
+      await upTo(f, 15 * MIN - 1)
+      expect((await row('d1'))?.prepStep).toBe('configure')
+      await passAt(f, 15 * MIN)
+      expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_setup_timeout' })
+      expect(failures(f.deps)[0].details).toMatchObject({ detail: 'certificate: TimeoutExpired 0x00000000' })
+    })
+
+    it('fails at once on any other refusal of the script', async () => {
+      await rdpPool()
+      const f = lab({ configureGuest: vi.fn(async () => ({ ok: false as const, detail: 'certificate: exit 0x00000001' })) })
+      await inStep(f, 'd1', 28601, 'configure')
+      await runVdiPass(f.deps)
+      expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_configure_failed' })
+    })
+
     it('goes on to verify when the answer was lost and it has restarted since', async () => {
       await rdpPool()
       const f = lab()

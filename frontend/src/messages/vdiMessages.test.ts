@@ -126,6 +126,7 @@ const requiredKeys = [
   'vdi.dialog.rdpNeedsSystem',
   'vdi.dialog.linuxTemplateHelp',
   'vdi.dialog.linuxAccountHelp',
+  'vdi.dialog.linuxConsoleHelp',
   ...DOMAIN_STEPS.map(s => `vdi.domains.steps.${s}`),
   ...[
     // Every way a step can fail: by its code, by the step that was refused.
@@ -144,7 +145,7 @@ const requiredKeys = [
 const BOTH_SYSTEMS = [
   'dialog.rdpPrepareHelp', 'desktops.prepSteps.configure', 'sessions.reasons.logged_off',
   'sessions.detail.events.session_credentials', 'sessions.detail.events.desktop_account',
-  'errors.rdp_setup_timeout', 'errors.rdp_configure_failed', 'errors.rdp_stop_timeout', 'errors.rdp_name_pattern',
+  'errors.rdp_not_windows', 'errors.rdp_setup_timeout', 'errors.rdp_configure_failed', 'errors.rdp_stop_timeout', 'errors.rdp_name_pattern',
   'remedies.rdp_setup_timeout', 'remedies.rdp_configure_failed', 'remedies.rdp_verify_failed',
 ]
 
@@ -194,7 +195,14 @@ describe('VDI messages', () => {
     expect(BOTH_SYSTEMS.filter(k => /windows/i.test(get(locales[locale].vdi, k) as string))).toEqual([])
   })
 
+  it.each(Object.keys(locales))('%s says of a system that does not suit the pool which ones do', (locale) => {
+    expect(locales[locale].vdi.remedies.rdp_not_windows).toMatch(/Windows.*Linux/)
+  })
+
   it('keeps the French texts of the Linux desktops', () => {
+    expect(fr.vdi.dialog.linuxConsoleHelp).toBe("noVNC et SPICE n'afficheront qu'une console texte sur ces postes.")
+    expect(fr.vdi.errors.rdp_not_windows).toBe('Le système du modèle ne convient pas à ce pool')
+    expect(fr.vdi.remedies.rdp_not_windows).toBe("Utilisez un modèle Windows dans un nouveau pool, ou un modèle Linux si ce pool n'a pas de domaine.")
     expect(fr.vdi.dialog.rdpNeedsSystem).toBe('RDP demande un modèle Windows ou Linux.')
     expect(fr.vdi.dialog.linuxTemplateHelp).toBe("Le modèle doit contenir GNOME, gnome-remote-desktop, python3 et l'agent QEMU. Pour une barre des tâches toujours visible, ajoutez l'extension Dash to Dock.")
     expect(fr.vdi.dialog.linuxAccountHelp).toBe('Un compte est créé automatiquement pour chaque utilisateur. Il est propre à ce poste.')

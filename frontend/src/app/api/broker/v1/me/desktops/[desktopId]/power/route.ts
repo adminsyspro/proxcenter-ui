@@ -4,10 +4,11 @@
 // its open sessions end logged_off, their streams in 4410). A desktop PVE finds
 // stopped when asked to reboot is started; a stopped desktop asked to reset or
 // to log off is a 409 desktop_off (nothing to act on, PVE is not called).
-// Logoff on a desktop that is neither Windows nor a Linux one prepared for RDP is
-// a 409 logoff_unsupported, and 409 agent_unavailable when the guest agent does
-// not answer. Any other desktop is a bare 404. Nothing is done to a VM Proxmox
-// does not say is the desktop's: 502 power_failed.
+// Logoff on a desktop that is neither Windows nor a Linux one prepared for RDP
+// (by what it was seen to run, else by its template) is a 409 logoff_unsupported,
+// and 409 agent_unavailable when the guest agent does not answer. Any other desktop
+// is a bare 404. Nothing is done to a VM Proxmox does not say is the desktop's:
+// 502 power_failed.
 import { setCachedGuestStatus } from '@/lib/cache/inventoryCache'
 import { prisma } from '@/lib/db/prisma'
 import { getConnectionById } from '@/lib/connections/getConnection'
@@ -53,7 +54,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ desktopId: str
 
   if (body.action === 'logoff') {
     // What the desktop itself was seen to run when it was prepared comes before what its template is now.
-    const linux = desktopSystem(desktop.machineSid) === 'linux'
+    const system = desktopSystem(desktop.machineSid)
+    const linux = system === 'linux'
     const prepared = desktop.rdpCertFingerprint !== null && desktop.prepStep === null
     // The whole branch (OS lookup + agent call) is bounded: past the deadline the
     // answer is agent_unavailable and the sessions stay open.
@@ -65,7 +67,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ desktopId: str
     overDeadline.catch(() => {})
     let loggedOff: number
     try {
-      const supported = linux ? prepared : (await Promise.race([templateOs(desktop.pool, { retryFailed: true }), overDeadline])).type === 'windows'
+      const supported = linux ? prepared : (system ?? (await Promise.race([templateOs(desktop.pool, { retryFailed: true }), overDeadline])).type) === 'windows'
       if (!supported) return brokerError('logoff_unsupported', 409)
       if (vm.status === 'stopped') return brokerError('desktop_off', 409)
       loggedOff = await Promise.race([

@@ -126,6 +126,8 @@ const ofDomain = (detail: string) => NO_CHANNEL.test(detail) || /^(?:not_joined$
 
 /** `configureGuest` found an earlier run still going (the lock of windowsScripts.ts). */
 const EARLIER_RUN = /^lock: busy\b/
+/** A command of the script of a Linux desktop did not end in time. That script is made to be run again. */
+const COMMAND_TIMED_OUT = /: TimeoutExpired /
 
 /** The system a guest runs, once it is known. */
 export interface KnownSystem {
@@ -370,6 +372,7 @@ async function configure(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guest
     mem.patience = LISTENER_PASSES
     return { kind: "waiting", detail: done.detail }
   }
+  if (mem.system === "linux" && COMMAND_TIMED_OUT.test(done.detail)) return { kind: "waiting", detail: done.detail }
   return { kind: "failed", code: "rdp_configure_failed", detail: done.detail }
 }
 

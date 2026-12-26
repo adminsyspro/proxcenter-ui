@@ -286,7 +286,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     }
     const account = await ensureDesktopAccount(desktop, vdiUser, target, start, signal)
     if (account.ok === false && account.signedOut) return refuse('signed_out', 409)
-    if (account.ok === false) return account.slow ? noAccount() : refuse('windows_account_failed', 502)
+    if (account.ok === false) return account.slow ? noAccount(account.why) : refuse('windows_account_failed', 502)
     return { ok: true, audited: account.warning === PASSWORD_RESET ? { warning: PASSWORD_RESET } : undefined }
   }
 
@@ -298,10 +298,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     }, call, vdiUser).catch(e => logVdiFailure(`audit vdi.desktop.account of desktop ${desktop.id} not written`, e))
   }
 
-  /** The desktop had no time to answer for the account: the portal asks again, so a line here is all that says it of a desktop up for long. */
-  function noAccount(): Refusal {
+  /** The desktop had no time to answer for the account, or to be ready for it (`why`): the portal asks again, so a line here is all that says it of a desktop up for long. */
+  function noAccount(why?: string): Refusal {
     const system = desktopSystem(desktop.machineSid) === 'linux' ? 'Linux' : 'Windows'
-    if (upForLong && signal.reason?.name === 'TimeoutError') traceVdiFailure(`${system} account of desktop ${desktop.id} (VMID ${desktop.vmid})`, `no answer from ${system} before the end of the request`)
+    if (upForLong && signal.reason?.name === 'TimeoutError') traceVdiFailure(`${system} account of desktop ${desktop.id} (VMID ${desktop.vmid})`, why ? `${system} was not ready before the end of the request: ${why}` : `no answer from ${system} before the end of the request`)
     return STARTING
   }
 

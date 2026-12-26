@@ -211,9 +211,19 @@ describe('ensureLinuxAccount', () => {
     expect(await ensure()).toEqual({ ok: true, name: 'alice-2', signedOut: true })
   })
 
-  it.each(['lock: busy 0x00000001', 'wait: listener 0x00000001', 'wait: session 0x00000001', 'wait: stopping 0x00000001', 'service: TimeoutExpired 0x00000000'])('is to be asked again: %s', async detail => {
-    prints({ ok: false, detail })
+  it('is to be asked again while an earlier run is at work', async () => {
+    prints({ ok: false, detail: 'lock: busy 0x00000001' })
     expect(await ensure()).toEqual({ ok: false, detail: AGENT_SILENT })
+  })
+
+  it.each(['wait: listener 0x00000001', 'wait: session 0x00000001', 'wait: stopping 0x00000001', 'service: TimeoutExpired 0x00000000'])('is to be asked again, and says why: %s', async detail => {
+    prints({ ok: false, detail })
+    expect(await ensure()).toEqual({ ok: false, detail: AGENT_SILENT, why: detail })
+  })
+
+  it.each(['wait: mallory was here', 'mallory: TimeoutExpired was here'])('says why by a code alone: %s', async detail => {
+    prints({ ok: false, detail })
+    expect(await ensure()).toEqual({ ok: false, detail: AGENT_SILENT, why: 'script_failed' })
   })
 
   it('says a step and a code, never what else the guest says, nor the password', async () => {

@@ -1,5 +1,5 @@
-// POST /broker/v1/me/sessions/{sessionId}/credentials (roadmap#285): the Windows
-// account of the desktop behind an open RDP session, for the portal to give to
+// POST /broker/v1/me/sessions/{sessionId}/credentials (roadmap#285): the
+// account of the desktop behind an open RDP session, Windows or Linux, for the portal to give to
 // its gateway. Once per session: the first call marks it, by a conditional
 // update, and the next ones are a 409 credentials_used. A session of another
 // user or portal, ended, not RDP, or whose desktop was released is a bare 404.
@@ -16,6 +16,7 @@ import { auditVdiPortal } from '@/lib/vdi/broker/audit'
 import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError } from '@/lib/vdi/broker/http'
 import type { CredentialsResponse } from '@/lib/vdi/broker/schemas'
+import { desktopSystem } from '@/lib/vdi/linuxGuest'
 import { logVdiFailure } from '@/lib/vdi/log'
 
 export const runtime = 'nodejs'
@@ -32,7 +33,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ sessionId: str
   }
   const session = await prisma.vdiSession.findFirst({
     where: theirs,
-    select: { credentialsReadAt: true, desktop: { select: { id: true, name: true, poolId: true, vmid: true, windowsAccount: true, windowsPasswordEnc: true, pool: { select: { domain: { select: { dnsName: true, netbiosName: true } } } } } } },
+    select: { credentialsReadAt: true, desktop: { select: { id: true, name: true, poolId: true, vmid: true, machineSid: true, windowsAccount: true, windowsPasswordEnc: true, pool: { select: { domain: { select: { dnsName: true, netbiosName: true } } } } } } },
   })
   if (!session) return brokerError('not_found', 404)
   if (session.credentialsReadAt) return brokerError('credentials_used', 409)
@@ -49,7 +50,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ sessionId: str
       ? { kind: 'domain', username, domain: domain.dnsName, netbios: domain.netbiosName }
       : { kind: 'managed', username, password: decryptSecret(windowsPasswordEnc) }
   } catch (e: unknown) {
-    logVdiFailure(`Windows account of desktop ${desktop.id} (VMID ${desktop.vmid}) unreadable`, e)
+    logVdiFailure(`${desktopSystem(desktop.machineSid) === 'linux' ? 'Linux' : 'Windows'} account of desktop ${desktop.id} (VMID ${desktop.vmid}) unreadable`, e)
     return brokerError('windows_account_failed', 502)
   }
 

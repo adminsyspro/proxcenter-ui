@@ -243,6 +243,16 @@ function askGuest<T>(pool: VmOwner, desktop: DesktopVm, call: (target: Parameter
   return onDesktop(pool, desktop, conn => call({ conn, node: desktop.node, vmid: desktop.vmid }, AbortSignal.timeout(AGENT_CALL_LIMIT_MS)))
 }
 
+type Listed = { vmid?: number | string; node?: string; type?: string }
+
+/** The guests of the cluster, as Proxmox itself says now. */
+async function listedGuests(conn: Parameters<typeof pveFetch>[0]): Promise<Listed[]> {
+  const list = await pveFetch<Listed[]>(conn, "/cluster/resources?type=vm")
+  // Anything but a list is not an answer, nor is an empty one, as for the reconciler: never read it as "no such VM".
+  if (!Array.isArray(list) || list.length === 0) throw new Error("cluster_resources_unreadable")
+  return list
+}
+
 /** Ask Proxmox itself (not the inventory cache) for one VMID: the node it is expected on, else the cluster. */
 async function guestOnPve(pool: VdiPool, vmid: number, node?: string): Promise<{ node: string; name: string } | null> {
   return runWithBackgroundTenant(pool.tenantId, async () => {
@@ -254,10 +264,7 @@ async function guestOnPve(pool: VdiPool, vmid: number, node?: string): Promise<{
         if (!isVmConfigNotFoundError(e)) throw e
       }
     }
-    const list = await pveFetch<Array<{ vmid?: number | string; node?: string; type?: string }>>(conn, "/cluster/resources?type=vm")
-    // Anything but a list is not an answer: never read it as "no such VM".
-    if (!Array.isArray(list)) throw new Error("cluster_resources_unreadable")
-    const found = list.find(r => Number(r.vmid) === vmid && r.type === "qemu")
+    const found = (await listedGuests(conn)).find(r => Number(r.vmid) === vmid && r.type === "qemu")
     return found?.node ? { node: found.node, name: await nameOnNode(conn, found.node, vmid) } : null
   })
 }
@@ -269,9 +276,7 @@ async function guestOnPve(pool: VdiPool, vmid: number, node?: string): Promise<{
 export async function withoutVm(pool: Pick<VdiPool, "tenantId" | "connectionId">, desktops: Array<Pick<VdiDesktop, "id" | "vmid" | "name">>): Promise<string[]> {
   return runWithBackgroundTenant(pool.tenantId, async () => {
     const conn = await getConnectionById(pool.connectionId)
-    const list = await pveFetch<Array<{ vmid?: number | string; node?: string; type?: string }>>(conn, "/cluster/resources?type=vm")
-    if (!Array.isArray(list)) throw new Error("cluster_resources_unreadable")
-    const nodes = new Map(list.filter(r => r.type === "qemu").map(r => [Number(r.vmid), r.node]))
+    const nodes = new Map((await listedGuests(conn)).filter(r => r.type === "qemu").map(r => [Number(r.vmid), r.node]))
     const there = async (d: Pick<VdiDesktop, "vmid" | "name">) => {
       if (!nodes.has(d.vmid)) return false
       return (await nameOnNode(conn, nodes.get(d.vmid) ?? "", d.vmid).catch(() => d.name)) === d.name

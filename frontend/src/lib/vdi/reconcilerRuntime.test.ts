@@ -274,8 +274,8 @@ describe('withoutVm', () => {
     await expect(withoutVm(pool, D)).resolves.toEqual(['gone', 'another'])
   })
 
-  it('never reads an odd list as no VM at all', async () => {
-    for (const odd of [null, {}, '']) {
+  it('never reads an odd list as no VM at all, nor an empty one: a cluster has at least the template', async () => {
+    for (const odd of [null, {}, '', []]) {
       m.pveFetch.mockResolvedValue(odd)
       await expect(withoutVm(pool, D)).rejects.toThrow('cluster_resources_unreadable')
     }
@@ -323,8 +323,8 @@ describe('guestOnPve', () => {
     await expect(defaultVdiDeps('h').guestOnPve(pool, 28610, 'pve2')).rejects.toThrow('595')
   })
 
-  it('throws on an answer that is not a list instead of reading it as no such VM', async () => {
-    for (const odd of [null, undefined, '', { data: [] }]) {
+  it('throws on an answer that is not a list, or an empty one, instead of reading it as no such VM', async () => {
+    for (const odd of [null, undefined, '', { data: [] }, []]) {
       m.pveFetch.mockResolvedValue(odd)
       await expect(defaultVdiDeps('h').guestOnPve(pool, 28610)).rejects.toThrow('cluster_resources_unreadable')
     }

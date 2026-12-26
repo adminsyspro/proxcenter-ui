@@ -97,6 +97,27 @@ function isTransportError(e: unknown): boolean {
   return /time(d )?out|aborted|\bE(CONN|HOSTUNREACH|NETUNREACH|NOTFOUND|AI_AGAIN|TIMEDOUT|PIPE)|socket|other side closed|terminated/i.test(text)
 }
 
+/**
+ * `ask`, a change that can be made twice, again and again while Windows or Proxmox
+ * does not answer. Null once `signal` has fired without an answer.
+ */
+export async function untilAnswered<R extends { ok: true } | { ok: false; detail: string }>(what: string, ask: () => Promise<R>, signal: AbortSignal): Promise<R | null> {
+  let logged = ''
+  for (;;) {
+    try {
+      const r = await ask()
+      if (r.ok || (r as { detail: string }).detail !== AGENT_SILENT) return r
+    } catch (e: unknown) {
+      if (signal.aborted || !isTransportError(e)) throw e
+      const text = String((e as Error | undefined)?.message ?? e)
+      if (text !== logged) logVdiFailure(`${what}: Proxmox did not answer, asked again`, e)
+      logged = text
+    }
+    await _impl.sleep(RETRY_PAUSE_MS, signal)
+    if (signal.aborted) return null
+  }
+}
+
 const decrypted = (stored: string) => {
   try {
     return decryptSecret(stored)
@@ -157,28 +178,15 @@ export async function ensureDesktopAccount(
       marker: `ProxCenter VDI ${desktop.id}`, names, fullName,
       password: decryptSecret(row.windowsPasswordEnc), resetPassword: resetPassword || row.windowsAccount === null, storedName: row.windowsAccount,
     }
-    let logged = ''
-    const ask = () => ensureAccount(target, input, signal).catch((e: unknown): Awaited<ReturnType<typeof ensureAccount>> => {
-      if (signal.aborted || !isTransportError(e)) throw e
-      const text = String((e as Error | undefined)?.message ?? e)
-      if (text !== logged) logVdiFailure(`Windows account of desktop ${desktop.id} (VMID ${target.vmid}): Proxmox did not answer, asked again`, e)
-      logged = text
-      return { ok: false, detail: AGENT_SILENT }
-    })
-    for (;;) {
-      const r = await ask()
-      if (r.ok) {
-        const warning = r.warning === undefined ? undefined : WARNING.test(r.warning) ? r.warning : 'unknown_warning'
-        if (warning) logVdiFailure(`Windows account of desktop ${desktop.id} (VMID ${target.vmid})`, warning)
-        if (r.lock !== undefined) logVdiFailure(`Windows of desktop ${desktop.id} (VMID ${target.vmid}) may still lock`, LOCK.test(r.lock) ? r.lock : 'unknown_reason')
-        if (r.name === row.windowsAccount) return { ok: true, warning }
-        const { count } = await prisma.vdiDesktop.updateMany({ where: theirs, data: { windowsAccount: r.name } })
-        return count === 1 ? { ok: true, warning } : failed('the desktop was released meanwhile')
-      }
-      if (r.ok === false && r.detail !== AGENT_SILENT) return failed(r.detail)
-      await _impl.sleep(RETRY_PAUSE_MS, signal)
-      if (signal.aborted) return { ok: false, slow: true }
-    }
+    const r = await untilAnswered(`Windows account of desktop ${desktop.id} (VMID ${target.vmid})`, () => ensureAccount(target, input, signal), signal)
+    if (!r) return { ok: false, slow: true }
+    if (r.ok === false) return failed(r.detail)
+    const warning = r.warning === undefined ? undefined : WARNING.test(r.warning) ? r.warning : 'unknown_warning'
+    if (warning) logVdiFailure(`Windows account of desktop ${desktop.id} (VMID ${target.vmid})`, warning)
+    if (r.lock !== undefined) logVdiFailure(`Windows of desktop ${desktop.id} (VMID ${target.vmid}) may still lock`, LOCK.test(r.lock) ? r.lock : 'unknown_reason')
+    if (r.name === row.windowsAccount) return { ok: true, warning }
+    const { count } = await prisma.vdiDesktop.updateMany({ where: theirs, data: { windowsAccount: r.name } })
+    return count === 1 ? { ok: true, warning } : failed('the desktop was released meanwhile')
   } catch (e: unknown) {
     return signal.aborted ? { ok: false, slow: true } : failed(e)
   }

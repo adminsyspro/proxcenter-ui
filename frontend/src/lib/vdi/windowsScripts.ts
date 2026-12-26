@@ -572,6 +572,43 @@ if (-not @(Ask 20 ${CHANNEL})[0]) { throw 'channel_down' }
 Answer @{ ok = $true }`, { input: true, locked: true })
 
 /**
+ * Whether the domain account `sid` is one of the Remote Desktop users, and, once
+ * ProxCenter has recorded it as its own (`claimed`), makes it one. `previousSid` is
+ * the one ProxCenter had let in before: it goes, and nobody else does.
+ *
+ * Windows tries a local account of the same name first, whatever its state, and
+ * the user would be refused with the right password.
+ *
+ * The members are read as SIDs: one that no longer has a name, or whose domain does
+ * not answer, stops Get-LocalGroupMember. Groups are only changed for new sign-ins:
+ * a session that is open goes on.
+ */
+export const ALLOW_DOMAIN_USER_SCRIPT = script(String.raw`${ASK}$group = 'S-1-5-32-555'
+$step = 'domain'
+$system = @(Ask 8 'Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 5')[0]
+if (-not $system.PartOfDomain -or $system.Domain -ne $in['domain']) { throw 'other_domain' }
+$step = 'account'
+if (@(Get-LocalUser | ForEach-Object { $_.Name }) -contains $in['accountName']) { throw 'local_twin' }
+$step = 'members'
+$members = @(Ask 15 @'
+$members = [ADSI]('WinNT://' + [Environment]::MachineName + '/' + (Get-LocalGroup -SID $args[0]).Name + ',group')
+foreach ($m in @($members.Invoke('Members'))) {
+  try { ([Security.Principal.SecurityIdentifier]::new([byte[]]$m.GetType().InvokeMember('objectSid', 'GetProperty', $null, $m, $null), 0)).Value } catch {}
+}
+'@ @($group))
+$allowed = $members -contains $in['sid']
+$step = 'previous'
+if ($in['previousSid']) {
+  try { Remove-LocalGroupMember -SID $group -Member $in['previousSid'] } catch { if ($_.FullyQualifiedErrorId -notlike 'MemberNotFound*') { throw } }
+}
+$step = 'allow'
+if (-not $allowed -and $in['claimed']) {
+  try { Add-LocalGroupMember -SID $group -Member $in['sid'] } catch { if ($_.FullyQualifiedErrorId -notlike 'MemberExists*') { throw } }
+  $allowed = $true
+}
+Answer @{ ok = $true; allowed = $allowed }`, { input: true, locked: true })
+
+/**
  * The answer file is created with its final rights. The language, keyboard and
  * time zone are those of the welcome screen, which new accounts get too.
  * Chinese, Japanese and Korean are given by their tag: their input methods have
@@ -690,5 +727,6 @@ export const ENSURE_ACCOUNT_COMMAND = psCommand(ENSURE_ACCOUNT_SCRIPT)
 export const READ_DOMAIN_COMMAND = psCommand(READ_DOMAIN_SCRIPT)
 export const JOIN_DOMAIN_COMMAND = psCommand(JOIN_DOMAIN_SCRIPT)
 export const RENEW_MACHINE_PASSWORD_COMMAND = psCommand(RENEW_MACHINE_PASSWORD_SCRIPT)
+export const ALLOW_DOMAIN_USER_COMMAND = psCommand(ALLOW_DOMAIN_USER_SCRIPT)
 export const START_SYSPREP_COMMAND = psCommand(START_SYSPREP_SCRIPT)
 export const SYSPREP_STATE_COMMAND = psCommand(SYSPREP_STATE_SCRIPT)

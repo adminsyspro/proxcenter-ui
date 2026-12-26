@@ -32,9 +32,10 @@ export type AssignResult =
 
 /**
  * A desktop nobody has. One that ever carried the Windows account of somebody
- * is not free, whatever its state says: it holds their files.
+ * is not free, whatever its state says: it holds their files. The password comes
+ * first with an automatic account, and never with one of a domain.
  */
-export const FREE = { state: "ready", assignedVdiUserId: null, windowsPasswordEnc: null } satisfies Prisma.VdiDesktopWhereInput
+export const FREE = { state: "ready", assignedVdiUserId: null, windowsPasswordEnc: null, windowsAccount: null } satisfies Prisma.VdiDesktopWhereInput
 
 export const PREPARED = { rdpCertFingerprint: { not: null }, prepStep: null } satisfies Prisma.VdiDesktopWhereInput
 

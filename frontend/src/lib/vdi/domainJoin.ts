@@ -11,7 +11,8 @@ import type { Prisma, VdiDesktop, VdiDomain, VdiPool } from "@prisma/client"
 
 import { prisma } from "@/lib/db/prisma"
 
-import { computerMarker, type Directory, DirectoryError, type DirectoryErrorCode, withDirectory } from "./directory"
+import { computerMarker, type Directory, DirectoryError, type DirectoryErrorCode } from "./directory"
+import { withStoredDirectory } from "./directorySignIn"
 import { holdsLease, message, safeAudit, type Pass } from "./reconcilerPass"
 import { questionOpen } from "./stepLooks"
 import { newWindowsPassword } from "./windowsAccount"
@@ -24,14 +25,10 @@ export interface DomainMemory {
   silent: Map<string, { code: DirectoryErrorCode; until: number }>
   /** The removals of its computers under way: one after the other, so that a desktop that joins waits for one of them at most. */
   leaving?: Promise<void>
-  /** The sign-in was refused, with the settings of that moment. */
-  refused?: { settings: number; until: number }
 }
 
 /** Less than the time between two passes: the desktops of one pass wait once for a directory that is off. */
 const SILENT_MS = 20_000
-/** Each try of a wrong password counts towards the lockout of the service account, whose counter is usually cleared within the hour. */
-const REFUSED_MS = 60 * 60_000
 
 /** For this long the computers of a domain are removed before a pass has to start again. */
 const LEAVING_MS = 60_000
@@ -54,8 +51,8 @@ function memoryOf(pass: Pass, domainId: string): DomainMemory {
 
 /**
  * Signs in to the directory of a domain and gives it to `work`, one call at a time
- * for each domain: many desktops at once would each try a password that is no longer
- * right. A refused one is not tried again for an hour, unless the domain is saved.
+ * for each domain: many desktops at once would each wait for one that is off. A
+ * password that was refused is not tried again for a while (directorySignIn.ts).
  * `stored` is the controller to speak to, if the domain still has it; with
  * `others`, any but that one.
  */
@@ -65,19 +62,14 @@ function askDirectory<T>(pass: Pass, domainId: string, stored: string | null, wo
 
   const call = memory.turn.then(async () => {
     const domain = await prisma.vdiDomain.findUniqueOrThrow({ where: { id: domainId } })
-    const settings = domain.updatedAt.getTime()
-    if (memory.refused?.settings === settings && now() < memory.refused.until) throw new DirectoryError("ad_bind_refused")
     const recorded = recordedController(domain, stored)
     const asked = others ? domain.controllers.filter(c => c !== recorded) : recorded === null ? domain.controllers : [recorded]
     const silent = memory.silent.get(asked.join())
     if (silent && now() < silent.until) throw new DirectoryError(silent.code)
     try {
-      return await withDirectory({ ...domain, controllers: asked }, directory => work(directory, domain))
+      return await withStoredDirectory({ ...domain, controllers: asked }, directory => work(directory, domain), { now })
     } catch (e) {
-      if (e instanceof DirectoryError) {
-        if (e.code === "ad_bind_refused") memory.refused = { settings, until: now() + REFUSED_MS }
-        if (unreachable(e)) memory.silent.set(asked.join(), { code: e.code, until: now() + SILENT_MS })
-      }
+      if (e instanceof DirectoryError && unreachable(e)) memory.silent.set(asked.join(), { code: e.code, until: now() + SILENT_MS })
       throw e
     }
   })

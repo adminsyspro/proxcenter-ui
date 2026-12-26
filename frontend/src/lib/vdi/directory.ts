@@ -227,6 +227,11 @@ function servicePassword(domain: DirectoryDomain): string {
   return password
 }
 
+/** What a sign-in came to when another controller may still be asked: this one did not judge the password, or never got it. */
+type NotSignedIn = DirectoryError | 'ended'
+/** Runs `bind`, which sends the password, when its turn comes: see directorySignIn.ts. */
+type SignIn = (bind: () => Promise<NotSignedIn | null>) => Promise<NotSignedIn | null>
+
 /**
  * Signs in to the first controller that answers, and gives `work` the directory.
  * With `controller`, that one only; it must still be one of the domain's, since
@@ -234,8 +239,8 @@ function servicePassword(domain: DirectoryDomain): string {
  * that ends moves nothing to another controller: one that is only slow to refuse
  * it would make a call cost several tries, and later `work` may have written.
  */
-export async function withDirectory<T>(domain: DirectoryDomain, work: (d: Directory) => Promise<T>, options: { controller?: string } = {}): Promise<T> {
-  const { controller: only } = options
+export async function withDirectory<T>(domain: DirectoryDomain, work: (d: Directory) => Promise<T>, options: { controller?: string; signIn?: SignIn } = {}): Promise<T> {
+  const { controller: only, signIn = bind => bind() } = options
   const controllers = only === undefined ? domain.controllers : domain.controllers.filter(c => c === only)
   const password = servicePassword(domain)
 
@@ -252,15 +257,21 @@ export async function withDirectory<T>(domain: DirectoryDomain, work: (d: Direct
         if (refused.code === 'ad_unreachable' && (error.code === 'ad_certificate' || !refused.signingIn)) refused = error
         continue
       }
-      // `bind` would open a connection of its own if this one had ended. It sends
-      // the password without waiting for anything: nothing ends in between.
-      if (!client.isConnected) continue
-      try {
-        await client.bind(domain.bindUser, password)
-      } catch (e) {
-        const error = signInError(e)
-        if (!unavailable(e)) throw error
-        if (refused.code === 'ad_unreachable') refused = error
+      const failed = await signIn(async () => {
+        // `bind` would open a connection of its own if this one had ended. It sends
+        // the password without waiting for anything: nothing ends in between.
+        if (!client.isConnected) return 'ended'
+        try {
+          await client.bind(domain.bindUser, password)
+          return null
+        } catch (e) {
+          const error = signInError(e)
+          if (!unavailable(e)) throw error
+          return error
+        }
+      })
+      if (failed) {
+        if (failed !== 'ended' && refused.code === 'ad_unreachable') refused = failed
         continue
       }
       return await work(new Directory(client, controller, domain))

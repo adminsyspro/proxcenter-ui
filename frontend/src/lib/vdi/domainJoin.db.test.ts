@@ -14,6 +14,7 @@ vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
 
 const { BIND_PASSWORD, DIRECTORY_TEXT, FakeDirectory, makeAuthority, makeCertificate, testDomain } = await import('./__tests__/fakeDirectory')
 const { computerMarker } = await import('./directory')
+const { withStoredDirectory } = await import('./directorySignIn')
 const { deleteDomain } = await import('./domains')
 const { runVdiPass, newReconcilerMemory } = await import('./reconciler')
 const { AGENT_SILENT } = await import('./windowsGuest')
@@ -882,6 +883,17 @@ describe('a desktop that is deleted', () => {
       expect(await prismaTest.vdiDesktop.count()).toBe(0)
       expect(names()).toEqual([])
     })
+  })
+
+  it('leaves a service account alone that a connecting user has found refused', async () => {
+    await pool()
+    const domain = await prismaTest.vdiDomain.update({ where: { id: 'dom1' }, data: { bindPasswordEnc: encryptSecret('wrong') } })
+    await expect(withStoredDirectory(domain, async () => {}, { now: () => NOW.getTime() })).rejects.toThrow('ad_bind_refused')
+    const l = lab()
+    await leaving(l, 1)
+    await l.passAt(MIN)
+    expect((await row())?.error).toBe('ad_refused')
+    expect(ad.binds).toHaveLength(1)
   })
 
   it('costs a refused service account one try, however many desktops and passes', async () => {

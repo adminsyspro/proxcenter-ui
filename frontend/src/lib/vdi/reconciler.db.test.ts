@@ -208,9 +208,9 @@ describe('runVdiPass', () => {
     })
   })
 
-  it('does not count as free a desktop that carried an account: nobody gets it, but its VM is there', async () => {
+  it.each([{ windowsPasswordEnc: 'enc' }, { windowsAccount: 'alice' }])('does not count as free a desktop that carried an account: nobody gets it, but its VM is there: %j', async carried => {
     await seed({ minSize: 2, maxSize: 3, spareCount: 1 })
-    await desktop('d1', 28601, 'ready', { windowsPasswordEnc: 'enc' })
+    await desktop('d1', 28601, 'ready', carried)
     await desktop('d2', 28602, 'ready')
     const { deps, guests } = fakes()
     guests.set(28601, { node: 'pve2', name: 'vdi-sales-1', status: 'stopped', template: false })

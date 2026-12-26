@@ -14,7 +14,7 @@ import { pveFetch } from "@/lib/proxmox/client"
 
 import { dnsName, RdpTicketData } from "./broker/schemas"
 import {
-  ACCOUNT_NAME_MAX, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, JOIN_DOMAIN_COMMAND, LOCK_WORDS, READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND,
+  ACCOUNT_NAME_MAX, ALLOW_DOMAIN_USER_COMMAND, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, JOIN_DOMAIN_COMMAND, LOCK_WORDS, READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND,
   START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
 } from "./windowsScripts"
 
@@ -237,6 +237,36 @@ export async function ensureAccount(
   // Named after ours, to rename it to: the guest's may be anything.
   if (!name) return failed(`unexpected_name: ${storedName ?? names[0]} expected`)
   return { ok: true, name, ...(typeof warning === "string" && { warning }), ...(typeof lock === "string" && { lock }) }
+}
+
+/** An account of a domain: never a group of Windows itself, which would let others in. */
+const DOMAIN_ACCOUNT_SID = /^S-1-5-21(-\d{1,10}){4}$/
+/** The `detail` of a desktop that has a local account of the same name. */
+export const LOCAL_TWIN = "local_twin"
+
+/**
+ * Whether the domain account `sid`, named `accountName`, may open a session: refused
+ * on a desktop that is not in `domain`, and with `LOCAL_TWIN`. One that may not is
+ * only let in when `claimed`, recorded by the caller as added by ProxCenter; else the
+ * answer is `allowed: false`. `previousSid`, the one recorded before, is put out.
+ */
+export async function allowDomainUser(
+  target: AgentTarget,
+  input: { domain: string; sid: string; accountName: string; previousSid: string | null; claimed: boolean },
+  signal: AbortSignal,
+): Promise<{ ok: true; allowed: boolean } | { ok: false; detail: string }> {
+  const { domain, sid, accountName, previousSid, claimed } = input
+  if (!isDnsName(domain) || !DOMAIN_ACCOUNT_SID.test(sid) || !accountName.trim()) return failed("invalid_input")
+  if (previousSid !== null && (previousSid === sid || !DOMAIN_ACCOUNT_SID.test(previousSid))) return failed("invalid_input")
+  const r = await act(target, ALLOW_DOMAIN_USER_COMMAND, { domain, sid, accountName, previousSid: previousSid ?? "", claimed }, undefined, signal)
+  if (r.ok === false) {
+    if (/^account: local_twin /.test(r.detail)) return failed(LOCAL_TWIN)
+    // A Windows that has just started, or a controller it waits for.
+    return failed(/^(?:domain|members): TimeoutException /.test(r.detail) ? AGENT_SILENT : codeOnly(r.detail))
+  }
+  const { allowed } = r.value
+  if (typeof allowed !== "boolean" || (claimed && !allowed)) return failed("unreadable_answer")
+  return { ok: true, allowed }
 }
 
 /** Starts sysprep, which leaves Windows on when it is done: see `sysprepState`. */

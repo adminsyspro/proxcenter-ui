@@ -9,6 +9,11 @@ export function brokerError(error: string, status: number, headers?: Record<stri
   return NextResponse.json({ error }, { status, headers })
 }
 
+/** The portal has no password for this domain account: it asks the user for it. */
+export function windowsPasswordRequired(account: { username: string; domain: string }): Response {
+  return NextResponse.json({ error: 'windows_password_required', account }, { status: 409 })
+}
+
 export function brokerData(data: unknown, headers?: Record<string, string>): Response {
   return NextResponse.json({ data }, { headers })
 }

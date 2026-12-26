@@ -5,12 +5,17 @@
 // user or portal, ended, not RDP, or whose desktop was released is a bare 404.
 // This answer is the only place where the password leaves ProxCenter: it is
 // not cached, and the audit row and the logs never hold it.
+// In a pool with a domain the account is the user's own, and only the portal has
+// its password.
+import type { z } from 'zod'
+
 import { decryptSecret } from '@/lib/crypto/secret'
 import { prisma } from '@/lib/db/prisma'
 import { HELD_STATES } from '@/lib/vdi/assign'
 import { auditVdiPortal } from '@/lib/vdi/broker/audit'
 import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError } from '@/lib/vdi/broker/http'
+import type { CredentialsResponse } from '@/lib/vdi/broker/schemas'
 import { logVdiFailure } from '@/lib/vdi/log'
 
 export const runtime = 'nodejs'
@@ -27,17 +32,20 @@ export async function POST(req: Request, ctx: { params: Promise<{ sessionId: str
   }
   const session = await prisma.vdiSession.findFirst({
     where: theirs,
-    select: { credentialsReadAt: true, desktop: { select: { id: true, name: true, poolId: true, vmid: true, windowsAccount: true, windowsPasswordEnc: true } } },
+    select: { credentialsReadAt: true, desktop: { select: { id: true, name: true, poolId: true, vmid: true, windowsAccount: true, windowsPasswordEnc: true, pool: { select: { domain: { select: { dnsName: true, netbiosName: true } } } } } } },
   })
   if (!session) return brokerError('not_found', 404)
   if (session.credentialsReadAt) return brokerError('credentials_used', 409)
   const { desktop } = session
 
   // Before the session is marked: what cannot be read does not use it up.
-  let password: string
+  let account: z.input<typeof CredentialsResponse>['data']
   try {
-    if (!desktop.windowsAccount || !desktop.windowsPasswordEnc) throw new Error('the desktop has no account')
-    password = decryptSecret(desktop.windowsPasswordEnc)
+    const { windowsAccount: username, windowsPasswordEnc, pool: { domain } } = desktop
+    if (!username || !(domain || windowsPasswordEnc)) throw new Error('the desktop has no account')
+    account = domain
+      ? { kind: 'domain', username, domain: domain.dnsName, netbios: domain.netbiosName }
+      : { kind: 'managed', username, password: decryptSecret(windowsPasswordEnc) }
   } catch (e: unknown) {
     logVdiFailure(`Windows account of desktop ${desktop.id} (VMID ${desktop.vmid}) unreadable`, e)
     return brokerError('windows_account_failed', 502)
@@ -53,5 +61,5 @@ export async function POST(req: Request, ctx: { params: Promise<{ sessionId: str
     action: 'vdi.session.credentials', resourceType: 'vdi_desktop', resourceId: desktop.id, resourceName: desktop.name,
     details: { sessionId, poolId: desktop.poolId, vmid: desktop.vmid },
   }, call, vdiUser).catch(e => logVdiFailure(`audit vdi.session.credentials of desktop ${desktop.id} not written`, e))
-  return brokerData({ kind: 'managed', username: desktop.windowsAccount, password }, { 'Cache-Control': 'no-store' })
+  return brokerData(account, { 'Cache-Control': 'no-store' })
 }

@@ -6,11 +6,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
 import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
+
+import { ErrorBody } from '@/lib/vdi/broker/schemas'
 
 import { desktop, guests, pool, resetVdi } from '../../../v1/vdi/__tests__/vdiFixtures'
 
@@ -19,6 +21,7 @@ const m = vi.hoisted(() => ({
   waitForTask: vi.fn<(...a: any[]) => Promise<void>>(async () => {}),
   openVnc: vi.fn<(...a: any[]) => Promise<any>>(),
   ensureAccount: vi.fn<(...a: any[]) => Promise<any>>(),
+  allowDomainUser: vi.fn<(...a: any[]) => Promise<any>>(),
   logoff: vi.fn<(...a: any[]) => Promise<number>>(),
   closeStreams: vi.fn<(id: string, reason: string) => number>(() => 0),
 }))
@@ -34,7 +37,7 @@ vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: async (id
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: (_conn: unknown, p: string, init: any) => m.pve(p, init) }))
 vi.mock('@/lib/proxmox/tasks', () => ({ waitForTask: m.waitForTask }))
 vi.mock('@/lib/console/open', () => ({ openVncSession: m.openVnc, openSpiceSession: m.openVnc }))
-vi.mock('@/lib/vdi/windowsGuest', () => ({ AGENT_SILENT: 'agent_silent', ensureAccount: m.ensureAccount }))
+vi.mock('@/lib/vdi/windowsGuest', () => ({ AGENT_SILENT: 'agent_silent', LOCAL_TWIN: 'local_twin', ensureAccount: m.ensureAccount, allowDomainUser: m.allowDomainUser }))
 vi.mock('@/lib/vdi/logoff', async (orig) => ({ ...(await orig<typeof import('@/lib/vdi/logoff')>()), logoffWindowsSessions: m.logoff }))
 vi.mock('@/lib/vdi/templateOs', () => ({ templateOs: async () => ({ type: 'windows', name: 'Windows' }) }))
 vi.mock('@/lib/cache/inventoryCache', () => ({ setCachedGuestStatus: vi.fn() }))
@@ -54,6 +57,7 @@ const { _resetInfrastructure } = await import('@/lib/vdi/infrastructure')
 const { _resetTraces } = await import('@/lib/vdi/log')
 const { _resetGuard } = await import('@/lib/vdi/broker/guard')
 const { _resetRateLimits } = await import('@/lib/vdi/broker/rateLimit')
+const { FakeDirectory, makeAuthority, makeCertificate, sidBytes, testDomain } = await import('@/lib/vdi/__tests__/fakeDirectory')
 const connect = await import('../me/pools/[poolId]/connect/route')
 const credentials = await import('../me/sessions/[sessionId]/credentials/route')
 const sessions = await import('../me/sessions/route')
@@ -541,6 +545,180 @@ describe('POST /broker/v1/me/sessions/{sessionId}/credentials', () => {
       expect(text).not.toContain(given)
       expect(text).not.toContain(enc)
     }
+  })
+})
+
+describe('a pool with a domain', () => {
+  const ad = new FakeDirectory()
+  const SID = 'S-1-5-21-1-2-3-1104'
+  const required = { error: 'windows_password_required', account: { username: 'alice', domain: 'corp.test' } }
+  /** The Remote Desktop users of the desktop. */
+  let group: Set<string>
+  let caPem = ''
+  const own = (body: any = {}, o: Opts = {}) => go({ passwordFor: 'CORP.test', ...body }, o)
+  const free = () => prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { state: 'ready', assignedVdiUserId: null } })
+  const elsewhere = () => prismaTest.vdiSession.create({ data: { id: 'other', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: 'rdp' } })
+
+  beforeAll(async () => {
+    const ca = await makeAuthority('Corp CA')
+    caPem = ca.pem
+    await ad.listen('dc1.corp.test', await makeCertificate(ca, 'dc1.corp.test'))
+    ad.hook({ connectTimeout: 1_000, timeout: 1_000 })
+  })
+  afterAll(() => ad.close())
+  beforeEach(async () => {
+    ad.reset()
+    ad.user('alice', 'alice@x.test')
+    group = new Set()
+    m.allowDomainUser.mockImplementation(async (_t, i) => { if (i.claimed) group.add(i.sid); return { ok: true, allowed: group.has(i.sid) } })
+    await prismaTest.vdiDomain.create({ data: { id: 'dom1', name: 'Corp', netbiosName: 'CORP', ...testDomain(caPem) } })
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { domainId: 'dom1' } })
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { adJoinedAt: new Date(), adController: 'dc1.corp.test' } })
+  })
+  // In every test: the account ProxCenter makes itself has no part in this.
+  afterEach(async () => {
+    expect(m.ensureAccount).not.toHaveBeenCalled()
+    expect((await d1()).windowsPasswordEnc).toBeNull()
+  })
+
+  it('opens with the account of the user, let in once the address is right and before the takeover, for one sign-in to the directory', async () => {
+    await elsewhere()
+    const answers = m.allowDomainUser.getMockImplementation()!
+    m.allowDomainUser.mockImplementation(async (t, i) => {
+      expect(m.pve.mock.calls.at(-1)![0]).toMatch(/network-get-interfaces$/)
+      expect(await openSessions()).toEqual(['other'])
+      return answers(t, i)
+    })
+    const res = await own()
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expectContract('ConnectResponse', body)
+    expect(JSON.stringify(body)).not.toMatch(/alice|corp/i)
+    expect(await openSessions()).toEqual([body.data.vdiSessionId])
+    expect(await d1()).toMatchObject({ windowsAccount: 'alice', windowsAccountSid: SID })
+    expect(ad.binds).toHaveLength(1)
+    // Which account: its name, its SID, and the name of the domain a tenant knows.
+    const [row] = await auditRows('vdi.session.start')
+    expect(row).toMatchObject({ resourceId: 'd1', userEmail: 'alice@x.test', details: { windowsAccount: 'alice', windowsAccountSid: SID, domain: 'Corp' } })
+    expect(JSON.stringify(row)).not.toMatch(/corp\.test/)
+  })
+
+  it('gives the account once per session, by its bare name, and has no password to give', async () => {
+    const id = (await (await own()).json()).data.vdiSessionId
+    const res = await account(id)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    const body = await res.json()
+    expectContract('CredentialsResponse', body)
+    expect(body.data).toEqual({ kind: 'domain', username: 'alice', domain: 'corp.test', netbios: 'CORP' })
+    expect(await answer(await account(id))).toEqual(refusal(409, 'credentials_used'))
+    expect(await auditRows('vdi.session.credentials')).toHaveLength(1)
+  })
+
+  it('follows a user renamed in the directory', async () => {
+    await own()
+    ad.entries.find(e => e.attrs.samaccountname?.[0].toString() === 'alice')!.attrs.samaccountname = [Buffer.from('amartin')]
+    const id = (await (await own()).json()).data.vdiSessionId
+    expect((await (await account(id)).json()).data.username).toBe('amartin')
+    expect((await d1()).windowsAccountSid).toBe(SID)
+  })
+
+  it('a console reconnecting leaves the group as it is', async () => {
+    const { data } = await (await own()).json()
+    m.allowDomainUser.mockClear()
+    expect((await own({ start: false, takeover: false, replaces: data.vdiSessionId })).status).toBe(200)
+    expect(m.allowDomainUser.mock.calls.map(c => c[1])).toEqual([{ domain: 'corp.test', sid: SID, accountName: 'alice', previousSid: null, claimed: true }])
+  })
+
+  it('noVNC asks nothing of the directory nor of Windows', async () => {
+    expect((await go({ protocol: 'novnc' })).status).toBe(200)
+    expect(ad.connections).toEqual([])
+    expect(m.allowDomainUser).not.toHaveBeenCalled()
+  })
+
+  it('what costs nothing is said before the directory is asked', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { desktopNetworks: [] } })
+    expect(await answer(await own())).toEqual(refusal(409, 'pool_networks_missing'))
+    expect(ad.connections).toEqual([])
+  })
+
+  describe('before a desktop is handed out or started', () => {
+    beforeEach(async () => {
+      await free()
+      vm.status = 'stopped'
+    })
+    afterEach(async () => {
+      expect(await d1()).toMatchObject({ state: 'ready', assignedVdiUserId: null, windowsAccount: null })
+      expect(m.pve).not.toHaveBeenCalled()
+      expect(m.allowDomainUser).not.toHaveBeenCalled()
+      expect(await prismaTest.vdiSession.count()).toBe(0)
+      expect(await auditRows('vdi.desktop.assign')).toEqual([])
+    })
+
+    it.each([
+      ['no account', () => ad.reset(), 409, 'windows_account_not_found'],
+      ['two accounts for one address', () => ad.user('alice2', 'alice@x.test', { objectSid: sidBytes(21, 1, 2, 3, 1105) }), 409, 'windows_account_not_found'],
+      ['a disabled account', () => { ad.reset(); ad.user('alice', 'alice@x.test', { userAccountControl: '514' }) }, 409, 'windows_account_disabled'],
+      ['a directory that is off', () => { ad.fault = () => 'cut' }, 503, 'domain_unavailable'],
+    ] as const)('%s', async (_what, change, status, error) => {
+      change()
+      expect(await answer(await own())).toEqual(refusal(status, error))
+      // Said first: a password would be asked for in vain.
+      expect(await answer(await own({ passwordFor: null }))).toEqual(refusal(status, error))
+    })
+
+    it.each([[undefined], [null], ['other.test'], ['corp.test.other']])('a password the portal has for %s: windows_password_required, with the account to ask it for', async passwordFor => {
+      const res = await own({ passwordFor })
+      const body = await res.json()
+      expect([res.status, body]).toEqual([409, required])
+      expect(ErrorBody.safeParse(body).success).toBe(true)
+    })
+  })
+
+  describe('refusals of the desktop: no session, and the one on another device stays open', () => {
+    beforeEach(async () => { await elsewhere() })
+    afterEach(async () => {
+      expect(await openSessions()).toEqual(['other'])
+      expect(await prismaTest.vdiSession.count()).toBe(1)
+      expect(m.closeStreams).not.toHaveBeenCalled()
+    })
+
+    it('a password to ask for', async () => {
+      expect(await answer(await go())).toEqual([409, required])
+      expect(m.pve).not.toHaveBeenCalled()
+    })
+
+    it('a local account of the same name', async () => {
+      m.allowDomainUser.mockResolvedValue({ ok: false, detail: 'local_twin' })
+      expect(await answer(await own())).toEqual(refusal(409, 'windows_account_local_twin'))
+    })
+
+    it('a desktop that is not in the domain, the detail in the log only', async () => {
+      m.allowDomainUser.mockResolvedValue({ ok: false, detail: 'domain: other_domain 0x80131501' })
+      expect(await answer(await own())).toEqual(refusal(502, 'windows_account_failed'))
+      expect(log.mock.calls.flat().join()).toContain('other_domain')
+    })
+
+    it('a Windows too slow to answer within the request: desktop_starting', async () => {
+      const real = AbortSignal.timeout.bind(AbortSignal)
+      const time = new AbortController()
+      vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => (ms > 30_000 && ms <= 35_000 && !time.signal.aborted ? time.signal : real(ms)))
+      m.allowDomainUser.mockImplementation(async () => { time.abort(new DOMException('late', 'TimeoutError')); throw new Error('Cancelled') })
+      expect(await answer(await own())).toEqual(refusal(409, 'desktop_starting'))
+    })
+
+    it('another session, for a console reconnecting on its own', async () => {
+      expect(await answer(await own({ takeover: false }))).toEqual(refusal(409, 'session_elsewhere'))
+      expect(m.allowDomainUser).not.toHaveBeenCalled()
+    })
+  })
+
+  it('a desktop released after a domain account is handed to nobody else', async () => {
+    await own()
+    await free()
+    await prismaTest.vdiEntitlement.create({ data: { id: 'e2', poolId: 'p1', vdiUserId: 'bob' } })
+    ad.user('bob', 'bob@x.test', { objectSid: sidBytes(21, 1, 2, 3, 1105) })
+    expect(await answer(await own({}, { sub: 'bob' }))).toEqual(refusal(409, 'none_available'))
+    expect((await (await brokerCall(desktops.GET, { method: 'GET' })).json()).data[0].available).toBe(0)
   })
 })
 

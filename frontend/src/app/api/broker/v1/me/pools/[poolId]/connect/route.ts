@@ -15,6 +15,11 @@
 // 409 desktop_starting: the portal asks again, on a rate of its own (429
 // rate_limited once it is used up). The account itself is never in this answer (sessions/{id}/credentials).
 //
+// In a pool with a domain the account is the user's own. It is looked for in the
+// directory, and its password asked for when the portal has none (409
+// windows_password_required, with the account), before a desktop is handed out or
+// started; the desktop lets it in where it would get an account of ours.
+//
 // One console per desktop, like Horizon: before opening, every other open
 // session of the desktop is ended `replaced` and its streams closed (4409),
 // whichever device or portal holds it. takeover: false (a console
@@ -34,15 +39,17 @@ import { setCachedGuestStatus } from '@/lib/cache/inventoryCache'
 import { getConnectionById, type PveConn } from '@/lib/connections/getConnection'
 import { openSpiceSession, openVncSession } from '@/lib/console/open'
 import { prisma } from '@/lib/db/prisma'
+import type { AgentTarget } from '@/lib/guestFileRestore/writers/agent'
 import { pveFetch } from '@/lib/proxmox/client'
 import { waitForTask } from '@/lib/proxmox/tasks'
 import { assignDesktop, HELD_STATES } from '@/lib/vdi/assign'
 import { auditVdiPortal } from '@/lib/vdi/broker/audit'
 import { isUserGranted, requireBrokerCall, takeStartingToken } from '@/lib/vdi/broker/guard'
-import { brokerData, brokerError, readBody } from '@/lib/vdi/broker/http'
+import { brokerData, brokerError, readBody, windowsPasswordRequired } from '@/lib/vdi/broker/http'
 import { ConnectRequest } from '@/lib/vdi/broker/schemas'
 import { ROUTE_DEADLINE_MS, waitForDesktopAddress } from '@/lib/vdi/desktopAddress'
 import { inAgentTurn, ownVm } from '@/lib/vdi/desktopVm'
+import { type DomainAccount, domainAccountOf, DomainAccountRefusal, letDomainUserIn, REFUSED_STATUS } from '@/lib/vdi/domainAccount'
 import { entitledPools } from '@/lib/vdi/entitlements'
 import { logVdiFailure, traceVdiFailure } from '@/lib/vdi/log'
 import { tenantAllowsAddress } from '@/lib/vdi/networks'
@@ -93,11 +100,24 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   if (!pool) return brokerError('not_found', 404)
   const body = await readBody(req, ConnectRequest)
   if (!body) return brokerError('invalid_input', 400)
-  const { protocol, start, takeover, replaces } = body
+  const { protocol, start, takeover, replaces, passwordFor } = body
   if (!pool.protocols.includes(protocol)) return brokerError('protocol_not_allowed', 400)
 
   // Before a desktop is handed out: none could be opened.
   if (protocol === 'rdp' && pool.desktopNetworks.length === 0) return brokerError('pool_networks_missing', 409)
+
+  // The user's own account, in a pool with a domain: nothing is taken nor started for somebody who cannot sign in.
+  let own: DomainAccount | null = null
+  if (protocol === 'rdp' && pool.domainId !== null) {
+    try {
+      own = await domainAccountOf({ domainId: pool.domainId }, vdiUser, signal)
+    } catch (e: unknown) {
+      if (e instanceof DomainAccountRefusal) return brokerError(e.code, e.status)
+      throw e
+    }
+    const { accountName, domain: { dnsName } } = own
+    if (passwordFor?.toLowerCase() !== dnsName.toLowerCase()) return windowsPasswordRequired({ username: accountName, domain: dnsName })
+  }
 
   const assigned = await assignDesktop(principal, pool.id, protocol)
   if (assigned.ok === false) {
@@ -231,8 +251,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     if (!allowed) return addressRefused([found.address])
 
     if (routeStart + ROUTE_DEADLINE_MS - Date.now() < ACCOUNT_MIN_MS) return STARTING
-    const account = await ensureDesktopAccount(desktop, vdiUser, { conn, node, vmid }, signal)
-    if (account.ok === false) return account.slow ? STARTING : refuse('windows_account_failed', 502)
+    const account = await prepareAccount({ conn, node, vmid })
+    if (account.ok === false) return account
 
     // Released, or its certificate replaced by an admin, while Windows was busy.
     const now = await prisma.vdiDesktop.findFirst({ where: { id, assignedVdiUserId: vdiUser.id, state: { in: HELD_STATES } }, select: { rdpCertFingerprint: true } })
@@ -240,12 +260,24 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     const certFingerprint = now.rdpCertFingerprint
     return {
       ok: true,
-      audited: account.warning === PASSWORD_RESET ? { warning: PASSWORD_RESET } : undefined,
+      audited: account.audited,
       open: async vdiSessionId => ({
         protocol: 'rdp', vdiSessionId, host: found.address, port: 3389, remoteApp: null, certFingerprint,
         expiresAt: Date.now() + RDP_TICKET_MS, desktop: { id, name: desktop.name }, app: null,
       }),
     }
+  }
+
+  /** The account the portal will sign in with: the user's own let in, or one of ours. */
+  async function prepareAccount(target: AgentTarget): Promise<{ ok: true; audited?: Record<string, string> } | Refusal> {
+    if (own) {
+      const letIn = await letDomainUserIn(desktop, vdiUser, own, target, signal)
+      if (letIn.ok === false) return letIn.code === 'slow' ? STARTING : refuse(letIn.code, REFUSED_STATUS[letIn.code])
+      return { ok: true, audited: { windowsAccount: own.accountName, windowsAccountSid: own.sid, domain: own.domain.name } }
+    }
+    const account = await ensureDesktopAccount(desktop, vdiUser, target, signal)
+    if (account.ok === false) return account.slow ? STARTING : refuse('windows_account_failed', 502)
+    return { ok: true, audited: account.warning === PASSWORD_RESET ? { warning: PASSWORD_RESET } : undefined }
   }
 
   /** The portal gives up before the refusal is final: without a line here, a wrong network or a hung Windows would leave no trace. */

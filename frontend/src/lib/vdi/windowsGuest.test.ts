@@ -10,7 +10,7 @@ vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pveFetch }))
 vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await original<object>()), agentExec: m.exec }))
 
 import { ROUTE_DEADLINE_MS } from './desktopAddress'
-import { AGENT_SILENT, configureRdp, ensureAccount, joinDomain, readDomain, readIdentity, renewMachinePassword, startSysprep, sysprepState, windowsState } from './windowsGuest'
+import { AGENT_SILENT, allowDomainUser, configureRdp, ensureAccount, joinDomain, readDomain, readIdentity, renewMachinePassword, startSysprep, sysprepState, windowsState } from './windowsGuest'
 import * as scripts from './windowsScripts'
 
 const target = { conn: { id: 'c1' } as any, node: 'pve1', vmid: 28641 }
@@ -22,6 +22,7 @@ const FINGERPRINT = `sha256:${Array(32).fill('0a').join(':')}`
 const IDENTITY = { ok: true, computerName: 'VDI-1', machineSid: SID, certFingerprint: FINGERPRINT, rdpListening: true }
 const JOIN = { domain: 'corp.test', controller: 'dc1.corp.test', password: PASSWORD }
 const RENEW = { domain: 'corp.test', controller: 'dc1.corp.test' }
+const ALLOW = { domain: 'corp.test', sid: `${SID}-1104`, accountName: 'alice', previousSid: null as string | null, claimed: false }
 const MEMBER = { ok: true, computerName: 'VDI-1', joined: true, domain: 'corp.test', channel: true }
 const READY = { ok: true, ready: true, edition: 'ServerStandardEval', build: 26100, domainJoined: false, bitlocker: false }
 
@@ -38,10 +39,11 @@ const CALLS: Record<string, [() => Promise<unknown>, () => Promise<unknown>]> = 
   readDomain: [() => readDomain(target, 'dc1.corp.test', signal), () => readDomain({ ...target, vmid: 28642 }, null, signal)],
   joinDomain: [() => joinDomain(target, JOIN, signal), () => joinDomain(target, { domain: 'other.test', controller: 'dc9.other.test', password: 'another-secret' }, signal)],
   renewMachinePassword: [() => renewMachinePassword(target, RENEW, signal), () => renewMachinePassword(target, { domain: 'other.test', controller: null }, signal)],
+  allowDomainUser: [() => allowDomainUser(target, ALLOW, signal), () => allowDomainUser(target, { domain: 'other.test', sid: `${SID}-1105`, accountName: 'bob', previousSid: `${SID}-1104`, claimed: true }, signal)],
   sysprepState: [() => sysprepState(target, signal), () => sysprepState({ ...target, vmid: 28642 }, signal)],
 }
 /** The functions that change something and answer `{ ok }`. */
-const ACTIONS = ['configureRdp', 'ensureAccount', 'startSysprep', 'joinDomain', 'renewMachinePassword'] as const
+const ACTIONS = ['configureRdp', 'ensureAccount', 'startSysprep', 'joinDomain', 'renewMachinePassword', 'allowDomainUser'] as const
 /** Those that are given a password. */
 const WITH_PASSWORD = ['ensureAccount', 'startSysprep', 'joinDomain'] as const
 
@@ -67,7 +69,7 @@ describe('the scripts', () => {
     const [a, b] = m.exec.mock.calls
     expect(b[1]).toEqual(a[1])
     const text = Buffer.from(a[1].at(-1), 'base64').toString('utf16le')
-    for (const value of [PASSWORD, 'alice', 'vdi-1', ACCOUNT.marker, 'Alice', 'corp.test']) expect(text).not.toContain(value)
+    for (const value of [PASSWORD, 'alice', 'vdi-1', ACCOUNT.marker, 'Alice', 'corp.test', SID]) expect(text).not.toContain(value)
   })
 
   it('ask for TLS 1.2 by name, and wait for the lock only while another run holds it', () => {
@@ -77,7 +79,7 @@ describe('the scripts', () => {
 
   it('fit on a Windows command line', () => {
     const commands = Object.entries(scripts).filter(([k]) => k.endsWith('_COMMAND')).map(([, c]) => c as string[])
-    expect(commands).toHaveLength(9)
+    expect(commands).toHaveLength(10)
     for (const c of commands) expect(c.join(' ').length).toBeLessThan(32_000)
   })
 
@@ -353,6 +355,66 @@ describe('a desktop and its domain', () => {
     await readDomain(target, 'dc1.corp.test', signal)
     await readDomain(target, null, signal)
     expect(m.exec.mock.calls.map(c => JSON.parse(c[2]))).toEqual([{ controller: 'dc1.corp.test' }, { controller: '' }])
+  })
+})
+
+describe('allowDomainUser', () => {
+  const { ALLOW_DOMAIN_USER_SCRIPT: script } = scripts
+  const at = (text: string) => { expect(script, text).toContain(text); return script.indexOf(text) }
+
+  it('says whether the account may open the desktop', async () => {
+    for (const allowed of [true, false]) {
+      prints({ ok: true, allowed })
+      expect(await allowDomainUser(target, ALLOW, signal)).toEqual({ ok: true, allowed })
+    }
+    expect(JSON.parse(m.exec.mock.calls[0][2])).toEqual({ ...ALLOW, previousSid: '' })
+  })
+
+  it('never takes an odd answer for a yes, nor a no once it had to add the account', async () => {
+    for (const [allowed, claimed] of [[undefined, false], ['true', false], [null, true], [false, true]]) {
+      prints({ ok: true, allowed })
+      expect(await allowDomainUser(target, { ...ALLOW, claimed: claimed as boolean }, signal)).toEqual({ ok: false, detail: 'unreadable_answer' })
+    }
+  })
+
+  it('names a local account of the same name, and keeps nothing but a code of any other failure', async () => {
+    for (const [detail, kept] of [
+      ['account: local_twin 0x80131501', 'local_twin'],
+      ['domain: other_domain 0x80131501', 'domain: other_domain 0x80131501'],
+      ['allow: Le membre alice existe', 'script_failed'],
+      // A Windows that is still starting: to ask again.
+      ['domain: TimeoutException 0x80131505', AGENT_SILENT],
+      ['members: TimeoutException 0x80131505', AGENT_SILENT],
+    ]) {
+      prints({ ok: false, detail })
+      expect(await allowDomainUser(target, ALLOW, signal)).toEqual({ ok: false, detail: kept })
+    }
+  })
+
+  it('runs nothing for what is no account of a domain: a group or a built-in identity would let others in', async () => {
+    for (const odd of [
+      { sid: '' }, { sid: 'S-1-5-11' }, { sid: 'S-1-5-32-545' }, { sid: SID }, { sid: `${SID}-1104 -x` }, { accountName: '' }, { domain: 'corp.test /x' },
+      { previousSid: 'S-1-5-11' }, { previousSid: '' }, { previousSid: ALLOW.sid },
+    ]) {
+      expect(await allowDomainUser(target, { ...ALLOW, ...odd }, signal), JSON.stringify(odd)).toEqual({ ok: false, detail: 'invalid_input' })
+    }
+    expect(m.exec).not.toHaveBeenCalled()
+  })
+
+  it('refuses another domain, then a local twin, before it changes anything; the previous account leaves before the new one comes', () => {
+    const order = ["throw 'other_domain'", "throw 'local_twin'", 'Remove-LocalGroupMember', 'Add-LocalGroupMember'].map(at)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+  })
+
+  it('reads the raw members of the group: Get-LocalGroupMember stops at a SID without a name', () => {
+    expect(script).not.toContain('Get-LocalGroupMember')
+    expect(script).toContain("InvokeMember('objectSid'")
+  })
+
+  it('adds an account only once ProxCenter has claimed it, and removes only the one it is told', () => {
+    expect(script).toMatch(/if \(-not \$allowed -and \$in\['claimed'\]\) \{\n.*Add-LocalGroupMember -SID \$group -Member \$in\['sid'\]/)
+    expect(script).toMatch(/if \(\$in\['previousSid'\]\) \{\n.*Remove-LocalGroupMember -SID \$group -Member \$in\['previousSid'\]/)
+    expect(script.match(/(Add|Remove)-LocalGroupMember/g)).toHaveLength(2)
   })
 })
 

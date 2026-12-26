@@ -334,7 +334,7 @@ function scheduleClones(pass: Pass, pool: PoolRow) {
   const held = live.filter(d => HELD_STATES.has(d.state)).length
   const target = Math.min(pool.maxSize, Math.max(pool.minSize, held + pool.spareCount))
   // One that carried an account is never handed out (FREE): no use as a reserve, but its VM takes a place.
-  const spent = live.filter(d => d.state === "ready" && d.windowsPasswordEnc !== null).length
+  const spent = live.filter(d => d.state === "ready" && (d.windowsPasswordEnc !== null || d.windowsAccount !== null)).length
   const toCreate = Math.min(target - (live.length - spent), pool.maxSize - live.length - errors)
   const nextName = desktopNames(pass, pool)
 

@@ -65,7 +65,7 @@ const JOIN_LIMIT_MS = 15 * 60_000
 /** From the restart to a complete identity, and from the shutdown to a stopped VM, judged only on an answer. */
 const STEP_LIMIT_MS = 5 * 60_000
 /**
- * For a member of its domain whose secure channel is not up yet: its controller may
+ * For a member of its domain whose secure channel is down: its controller may
  * be restarting, or Windows left to choose one that does not have the computer yet.
  */
 const CHANNEL_LIMIT_MS = 30 * 60_000
@@ -115,10 +115,10 @@ const CHANNEL_DOWN = "channel_down"
 const DOMAIN_NOT_FOUND = /^(?:resolve: |join: win32_1355 )/
 /** It took too long, or the controller could not be reached: another try may do. */
 const JOIN_AGAIN = /^join: (?:TimeoutException|win32_(?:53|64|121|1231|1311|1460|1722)) /
-/** Of a member of its domain: the steps of `renewMachinePassword`. */
-const NO_CHANNEL = /^(?:reset|renew|channel): /
+/** Of a member of its domain: the steps of `renewMachinePassword`, and what `readDomain` saw. */
+const NO_CHANNEL = /^(?:(?:reset|renew|channel): |channel_down$)/
 /** What a desktop that joined says of its domain when something is wrong. */
-const ofDomain = (detail: string) => NO_CHANNEL.test(detail) || /^(?:not_joined$|channel_down$|domain: )/.test(detail)
+const ofDomain = (detail: string) => NO_CHANNEL.test(detail) || /^(?:not_joined$|domain: )/.test(detail)
 
 /** `configureRdp` found an earlier run still going (the lock of windowsScripts.ts). */
 const EARLIER_RUN = /^lock: busy\b/
@@ -139,12 +139,14 @@ export interface PrepMemory extends StepMemory {
   leaving?: string
   /** Passes left to the listener to come up. */
   patience?: number
+  /** The secure channel was down in this step: it has the time of CHANNEL_LIMIT_MS. */
+  channelLate?: true
   /** Since when every try to join said that the desktop does not find the domain. */
   lostSince?: number
 }
 
-/** `waiting`: an answer, but the step is not over. */
-type Waiting = { kind: "waiting"; detail?: string; refused?: string[] }
+/** `waiting`: an answer, but the step is not over. `unread`: it says nothing of the secure channel, and what was known of it stands. */
+type Waiting = { kind: "waiting"; detail?: string; refused?: string[]; unread?: true }
 type Failed = { kind: "failed"; code: string; detail?: string }
 type ConfigureAnswer = Waiting | Failed | { kind: "configured" } | { kind: "idle" }
 type JoinAnswer = Waiting | Failed | { kind: "joined" } | { kind: "idle" }
@@ -206,8 +208,7 @@ const sinceStep = (pass: Pass, d: VdiDesktop) => pass.deps.now().getTime() - (d.
 /** Does the step of `d` end on its limit? `answered`: the question that just ended got a real answer. */
 function overdue(pass: Pass, d: VdiDesktop, answered: boolean): boolean {
   const mem = memoryOf(pass, d)
-  const channelOnly = d.prepStep === "verify" && !d.adJoinedAt && NO_CHANNEL.test(mem.detail ?? "")
-  const limit = d.prepStep === "configure" ? SETUP_LIMIT_MS : d.prepStep === "join" ? JOIN_LIMIT_MS : channelOnly ? CHANNEL_LIMIT_MS : STEP_LIMIT_MS
+  const limit = d.prepStep === "configure" ? SETUP_LIMIT_MS : d.prepStep === "join" ? JOIN_LIMIT_MS : mem.channelLate && mem.detail !== NOT_JOINED ? CHANNEL_LIMIT_MS : STEP_LIMIT_MS
   const now = pass.deps.now().getTime()
   // A wrong DNS is the setting to put right most often: it is said sooner than the limit of the step.
   const lost = mem.lostSince !== undefined && now - mem.lostSince >= STEP_LIMIT_MS
@@ -415,7 +416,7 @@ async function membership(pass: Pass, pool: VdiPool, d: VdiDesktop, vm: VdiDeskt
   const domain = await domainOf(pool.domainId)
   const controller = recordedController(domain, d.adController)
   const seen = await pass.deps.readDomain(pool, vm, controller)
-  if (seen.status === "pending") return waitingOn(seen)
+  if (seen.status === "pending") return { ...waitingOn(seen), unread: true }
   if (!seen.joined) return { kind: "waiting", detail: NOT_JOINED }
   if (!sameName(seen.domain, domain.dnsName)) return { kind: "failed", code: "rdp_domain_join_failed", detail: OTHER_DOMAIN }
   if (d.adJoinedAt) return seen.channel ? null : { kind: "waiting", detail: CHANNEL_DOWN }
@@ -424,7 +425,9 @@ async function membership(pass: Pass, pool: VdiPool, d: VdiDesktop, vm: VdiDeskt
   if (target.kind !== "target") return target
   // It can be done twice: a lost answer costs nothing.
   const done = await pass.deps.renewMachinePassword(pool, target.vm, { domain: domain.dnsName, controller })
-  return done.ok === false ? { kind: "waiting", detail: done.detail } : { kind: "renewed" }
+  if (done.ok === true) return { kind: "renewed" }
+  if (NO_CHANNEL.test(done.detail)) return { kind: "waiting", detail: done.detail }
+  return { kind: "waiting", detail: seen.channel ? done.detail : CHANNEL_DOWN, unread: true }
 }
 
 async function verify(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): Promise<VerifyAnswer> {
@@ -432,6 +435,8 @@ async function verify(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests):
   if (!vm) return { kind: "waiting", detail: VM_MISSING }
   const missing = await membership(pass, pool, d, vm, guests)
   if (missing) return missing
+  const mem = memoryOf(pass, d)
+  if (NO_CHANNEL.test(mem.detail ?? "")) mem.detail = undefined
   const seen = await pass.deps.readIdentity(pool, vm)
   if (seen.status === "pending") return waitingOn(seen)
   // Not restarted yet.
@@ -527,7 +532,8 @@ export async function readPrepSteps(pass: Pass, pools: { pool: PoolRow; guests: 
 async function notYet(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: Waiting | null, code: (mem: PrepMemory) => string) {
   const mem = memoryOf(pass, d)
   // An agent that is silent for once does not erase what it said before.
-  if (r?.detail) Object.assign(mem, { detail: r.detail, refused: r.refused })
+  if (r?.detail && !(r.unread && NO_CHANNEL.test(mem.detail ?? ""))) Object.assign(mem, { detail: r.detail, refused: r.refused })
+  if (d.prepStep === "verify" && NO_CHANNEL.test(mem.detail ?? "")) mem.channelLate = true
   if (!overdue(pass, d, r !== null)) return
   if (!offersRdp(pool)) return leaveOn(pass, pool, d, guests, code(mem))
   fail(pass, pool, d, guests, code(mem), { ...(mem.detail && { detail: mem.detail }), ...(mem.refused && { refused: mem.refused }) })

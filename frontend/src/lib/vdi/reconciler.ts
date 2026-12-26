@@ -234,10 +234,11 @@ async function judgeLive(pass: Pass, d: VdiDesktop, guests: Guests) {
   d.state = "error"
 }
 
-/** The last thing done for a desktop: its VM is gone, and its computer. */
+/** The last thing done for a desktop: its VM is gone, and its computer. Once: a removal that outlived its pass may have done it. */
 async function forget(pass: Pass, pool: VdiPool, d: VdiDesktop, { node, vmGone }: Omit<GoneVm, "triedAt">) {
-  await prisma.vdiDesktop.deleteMany({ where: { id: d.id } })
+  const { count } = await prisma.vdiDesktop.deleteMany({ where: { id: d.id } })
   pass.memory.gone.delete(d.id)
+  if (count === 0) return
   pass.report.destroyed++
   await safeAudit(pass, {
     action: "vdi.desktop.delete", category: "vdi", resourceType: "vdi_desktop", resourceId: d.id, resourceName: d.name,

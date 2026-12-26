@@ -521,15 +521,63 @@ describe('after the join', () => {
     expect(l.deps.renewMachinePassword).toHaveBeenCalledTimes(1)
   })
 
-  it('still wants its secure channel up when its certificate is read', async () => {
+  it.each([
+    ['a renewal that is silent', (l: Lab) => { l.deps.renewMachinePassword = vi.fn(async () => ({ ok: false as const, detail: AGENT_SILENT })) }],
+    ['a renewal that cannot run', (l: Lab) => { l.deps.renewMachinePassword = vi.fn(async () => ({ ok: false as const, detail: 'script_failed' })) }],
+    ['a reading that fails', (l: Lab) => { l.deps.readDomain = vi.fn(async () => ({ status: 'pending' as const, detail: 'domain: TimeoutException 0x80131505' })) }],
+    ['a reading that is silent', (l: Lab) => { l.deps.readDomain = vi.fn(async () => ({ status: 'pending' as const })) }],
+  ])('keeps its 30 minutes, and what was wrong with its channel, through %s', async (_what, change) => {
+    await pool()
+    const l = lab()
+    await joined(l)
+    l.having.delete('dc1.corp.test')
+    await l.upTo(4 * MIN)
+    change(l)
+    await l.upTo(31 * MIN - 1)
+    expect(await row()).toMatchObject({ state: 'provisioning', prepStep: 'verify' })
+    await l.passAt(31 * MIN)
+    expect(await row()).toMatchObject({ state: 'error', error: 'rdp_domain_join_failed' })
+    expect(audits(l, 'vdi.desktop.provision')[0].details).toMatchObject({ detail: 'reset: win32_5 0x80131501' })
+  })
+
+  it('has its 30 minutes too when Windows says that the channel is down, and the renewal never answers', async () => {
+    await pool()
+    const l = lab({ renewMachinePassword: vi.fn(async () => ({ ok: false as const, detail: AGENT_SILENT })) })
+    await joined(l)
+    l.having.delete('dc1.corp.test')
+    await l.upTo(31 * MIN - 1)
+    expect((await row())?.state).toBe('provisioning')
+    await l.passAt(31 * MIN)
+    expect(audits(l, 'vdi.desktop.provision')[0].details).toMatchObject({ detail: 'channel_down' })
+  })
+
+  it('still wants its secure channel up when its certificate is read, 30 minutes at most', async () => {
     await pool()
     const l = lab()
     await joined(l)
     await l.passAt(2 * MIN)
     expect((await row())?.adJoinedAt).not.toBeNull()
-    l.inside(28601).secret = 'another'
-    await l.passAt(3 * MIN)
-    expect(await row()).toMatchObject({ prepStep: 'verify', rdpCertFingerprint: null })
+    l.having.delete('dc1.corp.test')
+    await l.upTo(32 * MIN - 1)
+    expect(await row()).toMatchObject({ state: 'provisioning', prepStep: 'verify', rdpCertFingerprint: null })
+    await l.passAt(32 * MIN)
+    expect(await row()).toMatchObject({ state: 'error', error: 'rdp_domain_join_failed' })
+    expect(audits(l, 'vdi.desktop.provision')[0].details).toMatchObject({ detail: 'channel_down' })
+  })
+
+  it('has the time to be read once its channel is back, and is not said to have failed by it', async () => {
+    await pool()
+    const l = lab()
+    await joined(l)
+    await l.passAt(2 * MIN)
+    l.having.delete('dc1.corp.test')
+    await l.upTo(20 * MIN)
+    l.having.add('dc1.corp.test')
+    l.deps.readIdentity = vi.fn(async () => ({ status: 'pending' as const }))
+    await l.upTo(32 * MIN - 1)
+    expect((await row())?.state).toBe('provisioning')
+    await l.passAt(32 * MIN)
+    expect(await row()).toMatchObject({ state: 'error', error: 'rdp_verify_failed' })
   })
 })
 
@@ -674,10 +722,10 @@ describe('a desktop that is deleted', () => {
   it.each([
     ['mute before the sign-in', 'hello'],
     ['mute once it has the password', 'bind'],
-  ])('asks another controller when the one it spoke to is %s, an hour after its join and not before', async (_what, muted) => {
+  ])('asks another controller when the one it spoke to is %s, a day after its join and not before', async (_what, muted) => {
     await pool()
     const l = lab()
-    await leaving(l, 1, { adJoinedAt: at(-60 * MIN + 2 * MIN) })
+    await leaving(l, 1, { adJoinedAt: at(-24 * 60 * MIN + 2 * MIN) })
     await leaving(l, 2, { adJoinedAt: null })
     ad.fault = (op, _dn, dc) => (dc === 'dc1.corp.test' && op === muted ? 'mute' : undefined)
     await l.passAt(MIN)
@@ -727,6 +775,22 @@ describe('a desktop that is deleted', () => {
     await leaving(l, 60)
     await l.passAt(MIN)
     expect(l.guests.has(28660)).toBe(false)
+  })
+
+  it.each([['its computer is gone', true], ['its computer is there', false]])('is removed and journaled once, when an earlier removal ends while a pass begins: %s', async (_what, gone) => {
+    await pool()
+    const l = lab()
+    await leaving(l, 1, { error: 'ad_unreachable' })
+    l.guests.delete(28601)
+    if (gone) ad.entries = ad.entries.filter(e => !e.attrs.samaccountname)
+    const { readGuests } = l.deps
+    // The pass has read its rows by then.
+    l.deps.readGuests = async id => { await prismaTest.vdiDesktop.deleteMany(); return readGuests(id) }
+    const report = await l.passAt(MIN)
+    expect(report.destroyed).toBe(0)
+    expect(vi.mocked(l.deps.audit)).not.toHaveBeenCalled()
+    expect(ad.connections).toEqual([])
+    expect(l.deps.memory!.gone.size).toBe(0)
   })
 
   it('comes after those whose directory was asked longer ago', async () => {

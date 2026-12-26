@@ -35,8 +35,8 @@ const REFUSED_MS = 60 * 60_000
 
 /** For this long the computers of a domain are removed before a pass has to start again. */
 const LEAVING_MS = 60_000
-/** Longer than the controllers of a domain take to tell each other of a computer. */
-const REPLICATED_MS = 60 * 60_000
+/** Longer than the controllers of a domain take to tell each other of a computer: 3 hours between two sites, unless set otherwise. */
+const REPLICATED_MS = 24 * 60 * 60_000
 
 /** What `leaveDomain` writes in a desktop whose VM is gone, and nobody else in one being deleted. */
 export const WAITS_FOR_DIRECTORY = ["ad_unreachable", "ad_refused"]
@@ -132,9 +132,12 @@ async function removeComputer(directory: Directory, d: VdiDesktop): Promise<Remo
  * one that another controller than its own does not have, or not yet.
  *
  * Its own controller is waited for, since the others may not have the computer
- * yet; an hour after the join they do, and one that is gone for good holds nothing.
+ * yet; a day after the join they do, and one that is gone for good holds nothing.
  */
-export async function leaveDomain(pass: Pass, pool: VdiPool, d: VdiDesktop): Promise<boolean> {
+export async function leaveDomain(pass: Pass, pool: VdiPool, known: VdiDesktop): Promise<boolean> {
+  // A removal that outlived its pass may have ended since this one read its rows.
+  const d = await prisma.vdiDesktop.findUnique({ where: { id: known.id } })
+  if (!d) return true
   if (!d.adController && !d.adObjectGuid) return true
   // A question about its join that is still open could create the computer after this look.
   const prep = pass.memory.prep.get(d.id)

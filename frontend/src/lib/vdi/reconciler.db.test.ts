@@ -91,7 +91,7 @@ const desktop = (id: string, vmid: number, state: string, extra: Record<string, 
 const prisma = () => prismaTest.vdiDesktop
 
 beforeEach(async () => {
-  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_users', 'vdi_realms', 'vdi_template_builds'])
+  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_domain_tenants', 'vdi_domains', 'vdi_users', 'vdi_realms', 'vdi_template_builds'])
 })
 
 describe('runVdiPass', () => {

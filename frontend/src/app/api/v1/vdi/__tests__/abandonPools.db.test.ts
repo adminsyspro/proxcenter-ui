@@ -95,6 +95,7 @@ beforeEach(async () => {
 afterAll(async () => {
   delete (globalThis as any)[STREAMS]
   await prismaTest.vdiPool.deleteMany({})
+  await prismaTest.vdiDomain.deleteMany({})
   await prismaTest.connection.deleteMany({ where: { id: 'mine' } })
   await prismaTest.tenant.deleteMany({ where: { id: 'gone' } })
   await prismaTest.auditLog.deleteMany({})

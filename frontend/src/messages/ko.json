@@ -17698,7 +17698,11 @@
         "desktop_error": "데스크톱 {name}에 오류가 있음",
         "pool_error": "풀 {name}을(를) 프로비저닝할 수 없음",
         "computers_stuck": "풀 {name}: 컴퓨터 {count}대가 도메인을 떠나지 못합니다",
-        "portal_never_seen": "포털 {name}이(가) 한 번도 연결되지 않음"
+        "portal_never_seen": "포털 {name}이(가) 한 번도 연결되지 않음",
+        "domain_unreachable": "도메인 {name}이(가) 응답하지 않습니다",
+        "domain_certificate": "도메인 {name}: 컨트롤러의 인증서가 거부됩니다",
+        "domain_refused": "도메인 {name}이(가) 서비스 계정을 거부합니다",
+        "domain_locked": "도메인 {name}: 서비스 계정이 잠겨 있습니다"
       },
       "stateRing": "상태별 데스크톱",
       "loadTitle": "시간별 VDI 부하",
@@ -17846,6 +17850,11 @@
       "controllers": "도메인 컨트롤러",
       "tenants": "빌려준 대상",
       "notLent": "없음: 자체 풀에서만 사용",
+      "since": "{since}부터 {what}",
+      "lastSignIn": "ProxCenter의 마지막 로그인: {at}",
+      "lastTried": "마지막 시도: {at}.",
+      "notUsedYet": "이 서버가 시작되거나 도메인을 저장한 뒤로 아직 사용되지 않음",
+      "unusable": "사용할 수 없음: {names}",
       "edit": "편집",
       "delete": "삭제",
       "createTitle": "새 도메인",
@@ -17894,6 +17903,7 @@
         "ad_lost": "컨트롤러가 더 이상 응답하지 않습니다. 잠시 후 다시 테스트하세요.",
         "ad_certificate": "컨트롤러의 인증서가 거부되었습니다. CA 인증서를 확인하고, 컨트롤러를 인증서에 적힌 이름으로 입력했는지 확인하세요.",
         "ad_bind_refused": "도메인이 서비스 계정을 거부합니다. 이름과 암호를 확인하고, 계정이 잠기지 않았는지 확인하세요.",
+        "ad_account_locked": "서비스 계정이 잠겨 있습니다. Active Directory에서 잠금을 해제하고, 아직 이 계정의 이전 암호를 쓰는 곳을 찾으세요. ProxCenter는 5분 뒤 다시 사용할 수 있습니다.",
         "ad_dns_name_differs": "DNS 이름이 도메인의 이름과 다릅니다. 고치세요.",
         "ad_netbios_name_differs": "NetBIOS 이름이 도메인의 이름과 다릅니다. 고치세요.",
         "ad_ou_not_found": "서비스 계정이 이 OU를 찾지 못합니다. 이름을 확인하고, 계정이 읽을 수 있는지 확인하세요.",
@@ -17926,7 +17936,14 @@
         "create": "도메인 추가됨",
         "update": "도메인 변경됨",
         "delete": "도메인 삭제됨",
-        "test": "도메인 테스트됨"
+        "test": "도메인 테스트됨",
+        "unavailable": "사용할 수 없는 도메인"
+      },
+      "trouble": {
+        "ad_bind_refused": "서비스 계정 거부됨",
+        "ad_account_locked": "서비스 계정 잠김",
+        "ad_unreachable": "응답 없음",
+        "ad_certificate": "인증서 거부됨"
       }
     },
     "forget": {

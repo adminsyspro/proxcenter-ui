@@ -2125,6 +2125,14 @@ describe('DesktopsTable says one thing at a time', () => {
 })
 
 describe('VdiOverview alerts', () => {
+  it.each([
+    ['domain_unreachable', 'Domain corp does not answer'], ['domain_certificate', 'Domain corp: the certificate of its controller is refused'],
+    ['domain_refused', 'Domain corp refuses its service account'], ['domain_locked', 'Domain corp: its service account is locked'],
+  ] as const)('names a domain that cannot be used: %s', (kind, text) => {
+    renderWithProviders(<VdiOverview overview={{ ...OVERVIEW, alerts: [{ kind, domainId: 'dom1', name: 'corp' }] }} />)
+    expect(screen.getByTestId(`vdi-alert-${kind}`).textContent).toBe(text)
+  })
+
   it('counts the computers that cannot leave their domain', () => {
     for (const [count, text] of [[1, 'Pool sales: 1 computer cannot leave the domain'], [12, 'Pool sales: 12 computers cannot leave the domain']] as const) {
       renderWithProviders(<VdiOverview overview={{ ...OVERVIEW, alerts: [{ kind: 'computers_stuck', poolId: 'p1', name: 'sales', count }] }} />)
@@ -2351,7 +2359,7 @@ describe('A pool in a domain', () => {
 
 const DOMAIN: VdiDomainRow = {
   id: 'dom1', name: 'Head office', dnsName: 'corp.test', netbiosName: 'CORP', controllers: ['dc1.corp.test', 'dc2.corp.test'], caPem: null, bindUser: 'svc@corp.test',
-  hasPassword: true, computersOu: 'OU=VDI,DC=corp,DC=test', tenants: [{ id: 't1', name: 'Acme' }],
+  hasPassword: true, computersOu: 'OU=VDI,DC=corp,DC=test', tenants: [{ id: 't1', name: 'Acme' }], state: { status: 'unknown', unusable: [] },
 }
 const TENANTS = [{ id: 't1', label: 'Acme' }, { id: 't2', label: 'Beta' }]
 const PASSED: VdiDomainReport = {
@@ -2382,6 +2390,35 @@ describe('DomainsCard', () => {
     cleanup()
     show({ domains: 'error' })
     expect(screen.getByRole('alert')).toBeTruthy()
+  })
+
+  describe('says how each domain does', () => {
+    const at = '2026-12-26T09:30:00.000Z'
+    const since = new Date(at).toLocaleString('en')
+    const state = (s: VdiDomainRow['state']) => { show({ domains: [{ ...DOMAIN, state: s }] }); return screen.getByTestId('vdi-domain-dom1').textContent! }
+
+    it('in its row, without an alert, while it works or was not asked', () => {
+      expect(state({ status: 'ok', at, unusable: [] })).toContain(`Last sign-in by ProxCenter: ${since}`)
+      cleanup()
+      expect(state({ status: 'unknown', unusable: [] })).toContain('Not used yet since this server started, or since it was saved')
+      cleanup()
+      expect(state({ status: 'ok', at, unusable: ['dc1.corp.test'] })).toContain('Cannot be used: dc1.corp.test')
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it.each([
+      ['ad_bind_refused', 'Service account refused', /name and its password.*waits up to an hour/],
+      ['ad_account_locked', 'Service account locked', /Unlock it in Active Directory.*after 5 minutes/],
+      ['ad_unreachable', 'No answer', /port 636/],
+      ['ad_certificate', 'Certificate refused', /CA certificate/],
+    ] as const)('when it cannot be used, %s: since when, and what to do', (code, what, todo) => {
+      expect(state({ status: 'trouble', code, since: at, at, unusable: [] })).toContain(`${what} since ${since}`)
+      const alert = screen.getByTestId('vdi-domain-trouble-dom1').textContent!
+      expect(alert).toContain('Head office')
+      expect(alert).toMatch(todo)
+      expect(alert).toContain(`Last tried: ${since}`)
+      expect(alert).not.toContain(code)
+    })
   })
 
   it('deletes after a confirmation, and names the pools in the way', async () => {

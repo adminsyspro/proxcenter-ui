@@ -12,6 +12,7 @@
 import type { VdiDomain } from '@prisma/client'
 
 import { type Directory, DirectoryError, withDirectory } from './directory'
+import { noteTried } from './domainState'
 
 /** The counter of the lockout is usually cleared within the hour. */
 const REFUSED_MS = 60 * 60_000
@@ -42,9 +43,11 @@ function signInsOf(domainId: string): SignIns {
 /**
  * `withDirectory` for a domain as it is stored. Only the sign-ins wait for each
  * other, not what is done once signed in. Nobody is signed in once `signal` fired.
+ * `controllers`: those of the domain to ask, all of them unless told otherwise. What
+ * each one came to is what the provider sees of the domain (domainState.ts).
  */
 export async function withStoredDirectory<T>(
-  domain: VdiDomain, work: (directory: Directory) => Promise<T>, { now = Date.now, signal }: { now?: () => number; signal?: AbortSignal } = {},
+  domain: VdiDomain, work: (directory: Directory) => Promise<T>, { now = Date.now, signal, controllers: asked = domain.controllers }: { now?: () => number; signal?: AbortSignal; controllers?: string[] } = {},
 ): Promise<T> {
   const signIns = signInsOf(domain.id)
   const settings = domain.updatedAt.getTime()
@@ -57,9 +60,12 @@ export async function withStoredDirectory<T>(
   const silent = signIns.silent.until
   const start = now()
   const last = (controller: string) => start < (silent.get(controller) ?? 0)
-  const controllers = [...domain.controllers.filter(c => !last(c)), ...domain.controllers.filter(last)]
+  const controllers = [...asked.filter(c => !last(c)), ...asked.filter(last)]
   return withDirectory({ ...domain, controllers }, work, {
-    onSilent: controller => { silent.set(controller, now() + SILENT_MS) },
+    onTried: (controller, error) => {
+      if (error?.code === 'ad_unreachable') silent.set(controller, now() + SILENT_MS)
+      noteTried(domain, controller, error, now())
+    },
     signIn: bind => {
       const mine = signIns.turn.then(async () => {
         assertNotRefused()
@@ -74,5 +80,9 @@ export async function withStoredDirectory<T>(
       signIns.turn = mine.catch(() => undefined)
       return mine
     },
+  }).catch(e => {
+    // A password that cannot be read is sent to nobody, and so remembered nowhere.
+    if (e instanceof DirectoryError && e.code === 'ad_bind_refused' && signIns.refused?.settings !== settings) noteTried(domain, null, e, now())
+    throw e
   })
 }

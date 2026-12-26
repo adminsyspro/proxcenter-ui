@@ -17282,7 +17282,11 @@
         "desktop_error": "Desktop {name} ist fehlerhaft",
         "pool_error": "Pool {name} kann nicht bereitgestellt werden",
         "computers_stuck": "{count, plural, one {Pool {name}: # Computer kann die Domäne nicht verlassen} other {Pool {name}: # Computer können die Domäne nicht verlassen}}",
-        "portal_never_seen": "Portal {name} hat sich nie verbunden"
+        "portal_never_seen": "Portal {name} hat sich nie verbunden",
+        "domain_unreachable": "Die Domäne {name} antwortet nicht",
+        "domain_certificate": "Domäne {name}: Das Zertifikat ihres Controllers wird abgelehnt",
+        "domain_refused": "Die Domäne {name} lehnt ihr Dienstkonto ab",
+        "domain_locked": "Domäne {name}: Ihr Dienstkonto ist gesperrt"
       },
       "stateRing": "Desktops nach Status",
       "loadTitle": "VDI-Last im Zeitverlauf",
@@ -17430,6 +17434,11 @@
       "controllers": "Domänencontroller",
       "tenants": "Verliehen an",
       "notLent": "Niemand: nur Ihre eigenen Pools",
+      "since": "{what} seit {since}",
+      "lastSignIn": "Letzte Anmeldung von ProxCenter: {at}",
+      "lastTried": "Letzter Versuch: {at}.",
+      "notUsedYet": "Noch nicht verwendet, seit dieser Server gestartet oder die Domäne gespeichert wurde",
+      "unusable": "Nicht nutzbar: {names}",
       "edit": "Bearbeiten",
       "delete": "Löschen",
       "createTitle": "Neue Domäne",
@@ -17478,6 +17487,7 @@
         "ad_lost": "Der Controller antwortet nicht mehr. Testen Sie gleich noch einmal.",
         "ad_certificate": "Das Zertifikat des Controllers wird abgelehnt. Prüfen Sie das CA-Zertifikat und ob der Controller mit dem Namen aus seinem Zertifikat angegeben ist.",
         "ad_bind_refused": "Die Domäne lehnt das Dienstkonto ab. Prüfen Sie Name und Passwort und ob es gesperrt ist.",
+        "ad_account_locked": "Das Dienstkonto ist gesperrt. Entsperren Sie es in Active Directory und suchen Sie, was noch ein altes Passwort dieses Kontos verwendet. ProxCenter kann es nach 5 Minuten wieder verwenden.",
         "ad_dns_name_differs": "Der DNS-Name ist nicht der der Domäne. Korrigieren Sie ihn.",
         "ad_netbios_name_differs": "Der NetBIOS-Name ist nicht der der Domäne. Korrigieren Sie ihn.",
         "ad_ou_not_found": "Das Dienstkonto findet diese OU nicht. Prüfen Sie ihren Namen und ob das Konto sie lesen darf.",
@@ -17510,7 +17520,14 @@
         "create": "Domäne hinzugefügt",
         "update": "Domäne geändert",
         "delete": "Domäne gelöscht",
-        "test": "Domäne getestet"
+        "test": "Domäne getestet",
+        "unavailable": "Domäne nicht nutzbar"
+      },
+      "trouble": {
+        "ad_bind_refused": "Dienstkonto abgelehnt",
+        "ad_account_locked": "Dienstkonto gesperrt",
+        "ad_unreachable": "Keine Antwort",
+        "ad_certificate": "Zertifikat abgelehnt"
       }
     },
     "forget": {

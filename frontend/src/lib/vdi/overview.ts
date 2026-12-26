@@ -2,6 +2,7 @@
 // glance. Counts are the caller tenant's only; the portals are the provider's.
 import { prisma } from "@/lib/db/prisma"
 
+import { domainState, type DomainTroubleCode } from "./domainState"
 import { isStuck } from "./forgetComputers"
 import type { ReconcilerGuest } from "./reconciler"
 import { SESSION_ROW_INCLUDE, toSessionRows } from "./sessionRows"
@@ -16,14 +17,19 @@ const STATES = ["provisioning", "ready", "assigned", "in_use", "deleting", "erro
 const SLOT_STATES: string[] = ["provisioning", "ready", "assigned", "in_use", "error"]
 
 export type VdiOverviewAlert = {
-  kind: "pool_full" | "desktop_error" | "pool_error" | "computers_stuck" | "portal_never_seen"
+  kind: "pool_full" | "desktop_error" | "pool_error" | "computers_stuck" | "portal_never_seen" | "domain_unreachable" | "domain_certificate" | "domain_refused" | "domain_locked"
   poolId?: string
   desktopId?: string
   portalId?: string
+  domainId?: string
   name: string
   code?: string
   count?: number
 }
+
+const DOMAIN_ALERTS = {
+  ad_unreachable: "domain_unreachable", ad_certificate: "domain_certificate", ad_bind_refused: "domain_refused", ad_account_locked: "domain_locked",
+} as const satisfies Record<DomainTroubleCode, VdiOverviewAlert["kind"]>
 
 /** Most sessions open at once in [from, to): those open at `from` plus every start, ends processed before starts at the same instant. */
 function peakConcurrent(sessions: { startedAt: Date; endedAt: Date | null }[], from: number, to: number, nowMs: number): number {
@@ -50,7 +56,7 @@ export async function buildVdiOverview(
 ) {
   const nowMs = Date.now()
   const curveStart = Math.floor(nowMs / HOUR_MS) * HOUR_MS - 23 * HOUR_MS
-  const [pools, vdiUsers, openSessions, sessionRows, portals, realms, windowSessions] = await Promise.all([
+  const [pools, vdiUsers, openSessions, sessionRows, portals, realms, windowSessions, domains] = await Promise.all([
     prisma.vdiPool.findMany({ where: { tenantId: user.tenantId }, include: { desktops: { select: { id: true, vmid: true, name: true, state: true, error: true } }, vdc: { select: { name: true } } }, orderBy: { name: "asc" } }),
     prisma.vdiUser.count({ where: { tenantId: user.tenantId } }),
     prisma.vdiSession.count({ where: { endedAt: null, desktop: { pool: { tenantId: user.tenantId } } } }),
@@ -61,6 +67,10 @@ export async function buildVdiOverview(
     prisma.vdiSession.findMany({
       where: { desktop: { pool: { tenantId: user.tenantId } }, startedAt: { lt: new Date(curveStart + 24 * HOUR_MS) }, OR: [{ endedAt: null }, { endedAt: { gte: new Date(curveStart) } }] },
       select: { startedAt: true, endedAt: true },
+    }),
+    // A tenant hears of the domains its pools are in only.
+    prisma.vdiDomain.findMany({
+      where: user.provider ? {} : { pools: { some: { tenantId: user.tenantId } } }, select: { id: true, name: true, controllers: true, updatedAt: true }, orderBy: { name: "asc" },
     }),
   ])
 
@@ -82,6 +92,12 @@ export async function buildVdiOverview(
 
   const now = nowMs
   const portalAlerts: VdiOverviewAlert[] = (portals ?? []).filter(p => !p.lastSeenAt).map(p => ({ kind: "portal_never_seen", portalId: p.id, name: p.name }))
+
+  const domainAlerts = domains.flatMap((d): VdiOverviewAlert[] => {
+    const state = domainState(d)
+    // Its account and its controllers are the provider's business: to a tenant, it does not answer.
+    return state.status === "trouble" ? [{ kind: user.provider ? DOMAIN_ALERTS[state.code] : "domain_unreachable", domainId: d.id, name: d.name }] : []
+  })
 
   // One inventory read per distinct connection; an unreachable cluster says nothing.
   const connectionIds = [...new Set(pools.map(p => p.connectionId))]
@@ -147,7 +163,7 @@ export async function buildVdiOverview(
       const templateName = guestMaps.get(p.connectionId)?.get(p.templateVmid)?.name || null
       return { id: p.id, name: p.name, templateName, connectionName: p.vdc?.name ?? connectionNames.get(p.connectionId) ?? p.connectionId, byState, enabled: p.enabled, maxSize: p.maxSize, ready: count("ready"), held: count("assigned", "in_use"), total: p.desktops.length, lastError: p.lastError }
     }),
-    alerts: [...alerts, ...portalAlerts],
+    alerts: [...domainAlerts, ...alerts, ...portalAlerts],
     recentSessions: (await toSessionRows(sessionRows, { tenantId: user.tenantId })).map(s => ({ ...s, durationSeconds: Math.max(0, Math.floor(((s.endedAt?.getTime() ?? nowMs) - s.startedAt.getTime()) / 1000)) })),
   }
 }

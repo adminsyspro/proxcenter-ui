@@ -17698,7 +17698,11 @@
         "desktop_error": "El escritorio {name} tiene un error",
         "pool_error": "El pool {name} no se puede aprovisionar",
         "computers_stuck": "{count, plural, one {Pool {name}: # equipo no puede salir del dominio} other {Pool {name}: # equipos no pueden salir del dominio}}",
-        "portal_never_seen": "El portal {name} nunca se ha conectado"
+        "portal_never_seen": "El portal {name} nunca se ha conectado",
+        "domain_unreachable": "El dominio {name} no responde",
+        "domain_certificate": "Dominio {name}: se rechaza el certificado de su controlador",
+        "domain_refused": "El dominio {name} rechaza su cuenta de servicio",
+        "domain_locked": "Dominio {name}: su cuenta de servicio está bloqueada"
       },
       "stateRing": "Escritorios por estado",
       "loadTitle": "Carga del VDI en el tiempo",
@@ -17846,6 +17850,11 @@
       "controllers": "Controladores de dominio",
       "tenants": "Prestado a",
       "notLent": "Nadie: solo sus propios pools",
+      "since": "{what} desde el {since}",
+      "lastSignIn": "Último inicio de sesión de ProxCenter: {at}",
+      "lastTried": "Último intento: {at}.",
+      "notUsedYet": "Aún no usado desde que arrancó este servidor o desde que se guardó",
+      "unusable": "No se puede usar: {names}",
       "edit": "Editar",
       "delete": "Eliminar",
       "createTitle": "Nuevo dominio",
@@ -17894,6 +17903,7 @@
         "ad_lost": "El controlador dejó de responder. Pruebe de nuevo en un momento.",
         "ad_certificate": "Se rechaza el certificado del controlador. Compruebe el certificado de la CA y que el controlador se indica con el nombre que lleva su certificado.",
         "ad_bind_refused": "El dominio rechaza la cuenta de servicio. Compruebe su nombre, su contraseña y que no esté bloqueada.",
+        "ad_account_locked": "La cuenta de servicio está bloqueada. Desbloquéela en Active Directory y busque qué sigue usando una contraseña antigua de esa cuenta. ProxCenter puede volver a usarla después de 5 minutos.",
         "ad_dns_name_differs": "El nombre DNS no es el del dominio. Corríjalo.",
         "ad_netbios_name_differs": "El nombre NetBIOS no es el del dominio. Corríjalo.",
         "ad_ou_not_found": "La cuenta de servicio no encuentra esta OU. Compruebe su nombre y que la cuenta puede leerla.",
@@ -17926,7 +17936,14 @@
         "create": "Dominio añadido",
         "update": "Dominio modificado",
         "delete": "Dominio eliminado",
-        "test": "Dominio probado"
+        "test": "Dominio probado",
+        "unavailable": "Dominio que no se puede usar"
+      },
+      "trouble": {
+        "ad_bind_refused": "Cuenta de servicio rechazada",
+        "ad_account_locked": "Cuenta de servicio bloqueada",
+        "ad_unreachable": "Sin respuesta",
+        "ad_certificate": "Certificado rechazado"
       }
     },
     "forget": {

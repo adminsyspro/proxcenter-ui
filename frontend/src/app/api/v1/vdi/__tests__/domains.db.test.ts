@@ -22,6 +22,7 @@ const list = await import('../domains/route')
 const one = await import('../domains/[domainId]/route')
 const trial = await import('../domains/test/route')
 const { decryptSecret } = await import('@/lib/crypto/secret')
+const { withStoredDirectory } = await import('@/lib/vdi/directorySignIn')
 const { privateKeyPem } = await import('@/lib/tls/x509')
 const { BIND_PASSWORD, BIND_USER, DIRECTORY_TEXT, FakeDirectory, makeAuthority, makeCertificate, OU } = await import('@/lib/vdi/__tests__/fakeDirectory')
 
@@ -84,7 +85,7 @@ describe('describing a domain', () => {
     const row = await stored()
     expect(r.json.data).toEqual({
       id: row.id, name: 'Corp', dnsName: 'corp.test', netbiosName: 'CORP', controllers: ['dc1.corp.test', 'dc2.corp.test'], caPem: `${ca.pem.trim()}\n`,
-      bindUser: BIND_USER, hasPassword: true, computersOu: 'OU=VDI,DC=corp,DC=test', tenants: [{ id: 'msp', name: 'MSP' }],
+      bindUser: BIND_USER, hasPassword: true, computersOu: 'OU=VDI,DC=corp,DC=test', tenants: [{ id: 'msp', name: 'MSP' }], state: { status: 'unknown', unusable: [] },
     })
     expect(row.bindPasswordEnc).not.toContain(BIND_PASSWORD)
     expect(decryptSecret(row.bindPasswordEnc)).toBe(BIND_PASSWORD)
@@ -332,5 +333,27 @@ describe('a tenant', () => {
       refusal()
       expect(await asked()).toEqual({ status: 403, json: { error: 'whole_tenant_required' } })
     }
+  })
+})
+
+describe('the state of a domain', () => {
+  const use = async () => {
+    const { tenants: _t, ...d } = await stored()
+    return withStoredDirectory(d, async () => 'in').catch(e => e.code)
+  }
+
+  it('is told to the provider alone, and never written in its row: that would lift the refusal, and lock the account', async () => {
+    await create()
+    ad.passwords.set(BIND_USER, 'changed in the directory')
+    const before = await stored()
+    expect(await use()).toBe('ad_bind_refused')
+    await vi.waitFor(async () => expect((await audits()).map(a => [a.action, a.tenantId, a.status, a.errorMessage])).toContainEqual(['vdi.domain.unavailable', 'default', 'failure', 'ad_bind_refused']))
+    expect((await get())[0].state).toMatchObject({ status: 'trouble', code: 'ad_bind_refused' })
+    expect((await stored()).updatedAt).toEqual(before.updatedAt)
+    // Read as often as one likes: the account is not tried for it.
+    for (let i = 0; i < 3; i++) await get()
+    expect(ad.binds).toHaveLength(1)
+    asTenant()
+    expect(await get()).toEqual([{ id: before.id, name: 'Corp' }])
   })
 })

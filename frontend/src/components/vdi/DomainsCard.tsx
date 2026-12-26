@@ -2,14 +2,14 @@
 
 import { useState } from 'react'
 
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 
 import DomainDialog, { type DomainBody, type DomainRefusal, type DomainTestBody, type DomainTestResult } from './DomainDialog'
 import ListState from './ListState'
-import { busySx, type CheckChoice } from './PortalFields'
+import { busySx, type CheckChoice, signalSx } from './PortalFields'
 import { domainFailureText, type VdiDomainRow, type VdiList } from './types'
 import { usePaged } from './usePaged'
 
@@ -30,6 +30,7 @@ const NARROW = { display: { xs: 'block', md: 'none' }, color: 'text.secondary', 
 /** Provider only (roadmap#285): the Active Directories Windows desktops may join, and the tenants each is lent to. */
 export default function DomainsCard({ domains, tenants, tenantsMissing, onSave, onTest, onDelete }: Props) {
   const t = useTranslations('vdi')
+  const locale = useLocale()
   /** As it was when opened: the list is read again under the dialog. */
   const [editing, setEditing] = useState<{ open: boolean; domain: VdiDomainRow | null }>({ open: false, domain: null })
   const [removing, setRemoving] = useState<{ open: boolean; domain: VdiDomainRow | null }>({ open: false, domain: null })
@@ -52,6 +53,12 @@ export default function DomainsCard({ domains, tenants, tenantsMissing, onSave, 
   const refusalText = ({ code, pools }: DomainRefusal) => {
     if (code === 'domain_in_use') return t('domains.deleteInUse', { pools: (pools ?? []).join(', ') })
     return t.has(`domains.errors.${code}` as any) ? t(`domains.errors.${code}` as any) : domainFailureText(t as any, code)
+  }
+
+  const when = (iso: string) => new Date(iso).toLocaleString(locale)
+  const stateText = ({ state }: VdiDomainRow) => {
+    if (state.status === 'trouble') return t('domains.since', { what: t(`domains.trouble.${state.code}`), since: when(state.since) })
+    return state.status === 'ok' ? t('domains.lastSignIn', { at: when(state.at) }) : t('domains.notUsedYet')
   }
 
   return (
@@ -83,6 +90,10 @@ export default function DomainsCard({ domains, tenants, tenantsMissing, onSave, 
                   <TableCell>
                     <Typography variant='body2' noWrap title={d.name}>{d.name}</Typography>
                     <Typography variant='caption' sx={NARROW}>{d.dnsName}</Typography>
+                    <Typography variant='caption' sx={[{ display: 'block', lineHeight: 1.3, color: 'text.secondary' }, d.state.status === 'trouble' && signalSx('warning')]}>{stateText(d)}</Typography>
+                    {d.state.unusable.length > 0 && (
+                      <Typography variant='caption' sx={[{ display: 'block', lineHeight: 1.3, overflowWrap: 'anywhere' }, signalSx('warning')]}>{t('domains.unusable', { names: d.state.unusable.join(', ') })}</Typography>
+                    )}
                   </TableCell>
                   <TableCell sx={WIDE}><Typography variant='body2' sx={{ overflowWrap: 'anywhere' }}>{d.dnsName}</Typography></TableCell>
                   <TableCell sx={WIDE}><Typography variant='body2' sx={{ overflowWrap: 'anywhere' }}>{d.controllers.join(', ')}</Typography></TableCell>
@@ -104,6 +115,14 @@ export default function DomainsCard({ domains, tenants, tenantsMissing, onSave, 
             </TableBody>
           </Table>
           {pager}
+          {domains.map(d => d.state.status === 'trouble' && (
+            <Alert key={d.id} severity='warning' sx={{ mt: 1.5 }} data-testid={`vdi-domain-trouble-${d.id}`}>
+              <Typography variant='body2' sx={{ fontWeight: 600 }}>{d.name} · {stateText(d)}</Typography>
+              <Typography variant='body2'>
+                {[t(`domains.failures.${d.state.code}`), d.state.code === 'ad_bind_refused' && t('domains.refusalKept'), t('domains.lastTried', { at: when(d.state.at) })].filter(Boolean).join(' ')}
+              </Typography>
+            </Alert>
+          ))}
         </>
       )}
 

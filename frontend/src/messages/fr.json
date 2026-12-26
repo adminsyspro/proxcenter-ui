@@ -17712,7 +17712,11 @@
         "desktop_error": "Le poste {name} est en erreur",
         "pool_error": "Le pool {name} ne peut pas être approvisionné",
         "computers_stuck": "{count, plural, one {Pool {name} : # ordinateur ne peut pas quitter le domaine} other {Pool {name} : # ordinateurs ne peuvent pas quitter le domaine}}",
-        "portal_never_seen": "Le portail {name} ne s'est jamais connecté"
+        "portal_never_seen": "Le portail {name} ne s'est jamais connecté",
+        "domain_unreachable": "Le domaine {name} ne répond pas",
+        "domain_certificate": "Domaine {name} : le certificat de son contrôleur est refusé",
+        "domain_refused": "Le domaine {name} refuse son compte de service",
+        "domain_locked": "Domaine {name} : son compte de service est verrouillé"
       },
       "stateRing": "Postes par état",
       "loadTitle": "Charge du VDI dans le temps",
@@ -17860,6 +17864,11 @@
       "controllers": "Contrôleurs de domaine",
       "tenants": "Prêté à",
       "notLent": "Personne : vos propres pools seulement",
+      "since": "{what} depuis le {since}",
+      "lastSignIn": "Dernière connexion de ProxCenter : {at}",
+      "lastTried": "Dernier essai : {at}.",
+      "notUsedYet": "Pas encore utilisé depuis le démarrage de ce serveur ou son enregistrement",
+      "unusable": "Inutilisable : {names}",
       "edit": "Modifier",
       "delete": "Supprimer",
       "createTitle": "Nouveau domaine",
@@ -17908,6 +17917,7 @@
         "ad_lost": "Le contrôleur ne répond plus. Relancez le test dans un instant.",
         "ad_certificate": "Le certificat du contrôleur est refusé. Vérifiez le certificat de la CA, et que le contrôleur est donné par le nom que porte son certificat.",
         "ad_bind_refused": "Le domaine refuse le compte de service. Vérifiez son nom, son mot de passe, et qu'il n'est pas verrouillé.",
+        "ad_account_locked": "Le compte de service est verrouillé. Déverrouillez-le dans Active Directory et cherchez ce qui utilise encore un ancien mot de passe de ce compte. ProxCenter peut le réutiliser après 5 minutes.",
         "ad_dns_name_differs": "Le nom DNS n'est pas celui du domaine. Corrigez-le.",
         "ad_netbios_name_differs": "Le nom NetBIOS n'est pas celui du domaine. Corrigez-le.",
         "ad_ou_not_found": "Le compte de service ne trouve pas cette OU. Vérifiez son nom, et que le compte peut la lire.",
@@ -17940,7 +17950,14 @@
         "create": "Domaine ajouté",
         "update": "Domaine modifié",
         "delete": "Domaine supprimé",
-        "test": "Domaine testé"
+        "test": "Domaine testé",
+        "unavailable": "Domaine inutilisable"
+      },
+      "trouble": {
+        "ad_bind_refused": "Compte de service refusé",
+        "ad_account_locked": "Compte de service verrouillé",
+        "ad_unreachable": "Aucune réponse",
+        "ad_certificate": "Certificat refusé"
       }
     },
     "forget": {

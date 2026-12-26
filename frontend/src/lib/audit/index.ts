@@ -237,6 +237,8 @@ export type AuditAction =
   | "vdi.domain.update"
   | "vdi.domain.delete"
   | "vdi.domain.test"
+  // The directory or its service account stopped working, found by a sign-in (lib/vdi/domainState.ts)
+  | "vdi.domain.unavailable"
   | "vdi.template.build"
   | "vdi.template.build_delete"
   | "vdi.entitlement.create"

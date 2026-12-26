@@ -17711,7 +17711,11 @@
         "desktop_error": "Desktop {name} is in error",
         "pool_error": "Pool {name} cannot be provisioned",
         "computers_stuck": "{count, plural, one {Pool {name}: # computer cannot leave the domain} other {Pool {name}: # computers cannot leave the domain}}",
-        "portal_never_seen": "Portal {name} has never connected"
+        "portal_never_seen": "Portal {name} has never connected",
+        "domain_unreachable": "Domain {name} does not answer",
+        "domain_certificate": "Domain {name}: the certificate of its controller is refused",
+        "domain_refused": "Domain {name} refuses its service account",
+        "domain_locked": "Domain {name}: its service account is locked"
       },
       "stateRing": "Desktops by state",
       "loadTitle": "Load of the VDI over time",
@@ -17859,6 +17863,11 @@
       "controllers": "Domain controllers",
       "tenants": "Lent to",
       "notLent": "Nobody: your own pools only",
+      "since": "{what} since {since}",
+      "lastSignIn": "Last sign-in by ProxCenter: {at}",
+      "lastTried": "Last tried: {at}.",
+      "notUsedYet": "Not used yet since this server started, or since it was saved",
+      "unusable": "Cannot be used: {names}",
       "edit": "Edit",
       "delete": "Delete",
       "createTitle": "New domain",
@@ -17907,6 +17916,7 @@
         "ad_lost": "The controller stopped answering. Test again in a moment.",
         "ad_certificate": "The certificate of the controller is refused. Check the CA certificate, and that the controller is given by the name its certificate bears.",
         "ad_bind_refused": "The domain refuses the service account. Check its name and its password, and that it is not locked.",
+        "ad_account_locked": "The service account is locked. Unlock it in Active Directory, and look for what still uses an old password of it. ProxCenter can use it again after 5 minutes.",
         "ad_dns_name_differs": "The DNS name is not that of the domain. Correct it.",
         "ad_netbios_name_differs": "The NetBIOS name is not that of the domain. Correct it.",
         "ad_ou_not_found": "The service account does not find this OU. Check its name, and that the account may read it.",
@@ -17939,7 +17949,14 @@
         "create": "Domain added",
         "update": "Domain changed",
         "delete": "Domain deleted",
-        "test": "Domain tested"
+        "test": "Domain tested",
+        "unavailable": "Domain that cannot be used"
+      },
+      "trouble": {
+        "ad_bind_refused": "Service account refused",
+        "ad_account_locked": "Service account locked",
+        "ad_unreachable": "No answer",
+        "ad_certificate": "Certificate refused"
       }
     },
     "forget": {

@@ -8,8 +8,11 @@ import { prismaTest } from '@/__tests__/setup/prisma-test'
 import { desktop, pool, resetVdi } from '@/app/api/v1/vdi/__tests__/vdiFixtures'
 
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/audit', () => ({ audit: async () => 'a' }))
 
 const { buildVdiOverview } = await import('./overview')
+const { noteTried } = await import('./domainState')
+const { DirectoryError } = await import('./directory')
 
 const DEFAULT = { tenantId: 'default', provider: true }
 const guestsOf = (map: Map<number, any> | null) => vi.fn(async () => map)
@@ -35,6 +38,33 @@ beforeEach(async () => {
   await prismaTest.vdiPortal.create({ data: { id: 'pt1', name: 'never', publicKey: 'k' } })
   await prismaTest.vdiPortal.create({ data: { id: 'pt2', name: 'live', publicKey: 'k2', lastSeenAt: new Date() } })
   await prismaTest.vdiPortal.create({ data: { id: 'pt3', name: 'stale', publicKey: 'k3', lastSeenAt: new Date(Date.now() - 600_000) } })
+})
+
+describe('a domain that cannot be used', () => {
+  const add = (id: string, name: string) => prismaTest.vdiDomain.create({ data: { id, name, dnsName: `${name}.example`, netbiosName: 'X', controllers: ['dc1.secret.example'], bindUser: 'svc-secret', bindPasswordEnc: 'x', computersOu: 'OU=VDI' } })
+  const domainAlerts = async (user: { tenantId: string; provider: boolean }) => (await buildVdiOverview(user, guestsOf(new Map()))).alerts.filter(a => a.domainId)
+
+  it('is an alert that says why to the provider, and only that it does not answer to a tenant whose pool is in it', async () => {
+    const [used, , fine] = [await add('refused', 'corp'), await add('locked', 'other'), await add('fine', 'good')]
+    await prismaTest.vdiPool.update({ where: { id: 'p3' }, data: { domainId: 'refused' } })
+    noteTried(used, 'dc1.secret.example', new DirectoryError('ad_bind_refused', true), 1_000)
+    noteTried(await prismaTest.vdiDomain.findUniqueOrThrow({ where: { id: 'locked' } }), 'dc1.secret.example', new DirectoryError('ad_bind_refused', true, true), 1_000)
+    noteTried(fine, 'dc1.secret.example', null, 1_000)
+    expect(await domainAlerts(DEFAULT)).toEqual([
+      { kind: 'domain_refused', domainId: 'refused', name: 'corp' },
+      { kind: 'domain_locked', domainId: 'locked', name: 'other' },
+    ])
+    expect(await domainAlerts({ tenantId: 'msp', provider: false })).toEqual([{ kind: 'domain_unreachable', domainId: 'refused', name: 'corp' }])
+    await prismaTest.vdiPool.update({ where: { id: 'p3' }, data: { domainId: 'fine' } })
+    const o = await buildVdiOverview({ tenantId: 'msp', provider: false }, guestsOf(new Map()))
+    expect(o.alerts.filter(a => a.domainId)).toEqual([])
+    expect(JSON.stringify(o)).not.toContain('secret')
+  })
+
+  it.each([['ad_unreachable', 'domain_unreachable'], ['ad_certificate', 'domain_certificate']] as const)('tells %s apart', async (code, kind) => {
+    noteTried(await add(code, 'corp'), 'dc1.secret.example', new DirectoryError(code), 1_000)
+    expect(await domainAlerts(DEFAULT)).toEqual([{ kind, domainId: code, name: 'corp' }])
+  })
 })
 
 describe('buildVdiOverview', () => {

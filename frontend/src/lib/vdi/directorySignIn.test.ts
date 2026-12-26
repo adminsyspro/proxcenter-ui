@@ -10,9 +10,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { encryptSecret } from '@/lib/crypto/secret'
 
 vi.hoisted(() => { process.env.APP_SECRET ||= 'sign-in-test' })
+const audit = vi.hoisted(() => vi.fn<(entry: any) => Promise<string>>())
+vi.mock('@/lib/audit', () => ({ audit }))
 
 const { FakeDirectory, makeAuthority, makeCertificate, testDomain } = await import('./__tests__/fakeDirectory')
 const { withStoredDirectory } = await import('./directorySignIn')
+const { domainState } = await import('./domainState')
 
 const ad = new FakeDirectory()
 let caPem = ''
@@ -27,6 +30,7 @@ beforeAll(async () => {
 })
 afterAll(() => ad.close())
 beforeEach(() => {
+  audit.mockReset().mockResolvedValue('a')
   ad.reset()
   domain = { id: randomUUID(), name: 'Corp', netbiosName: 'CORP', updatedAt: new Date(), createdAt: new Date(), ...testDomain(caPem) } as VdiDomain
 })
@@ -140,4 +144,116 @@ it('signs nobody in who has left while waiting', async () => {
   left.abort()
   expect(await settled([first, second])).toEqual(['ad_unreachable', 20])
   expect(ad.binds).toHaveLength(1)
+})
+
+describe('what the provider is told before the users call', () => {
+  const at = (ms: number) => ({ now: () => ms })
+  const iso = (ms: number) => new Date(ms).toISOString()
+  const two = () => ({ ...domain, controllers: ['dc1.corp.test', 'dc2.corp.test'] })
+  const silent = (...names: string[]) => { ad.fault = (op, _dn, dc) => (op === 'hello' && (names.length === 0 || names.includes(dc)) ? 'cut' : undefined) }
+  const told = () => audit.mock.calls.map(c => c[0].errorMessage)
+
+  it('knows nothing of a domain nobody asked, and does not ask it to say so', () => {
+    expect(domainState(domain)).toEqual({ status: 'unknown', unusable: [] })
+    expect(ad.connections).toEqual([])
+  })
+
+  it('knows since when a domain works', async () => {
+    await ask(domain, at(1_000))
+    await ask(domain, at(2_000))
+    expect(domainState(domain)).toEqual({ status: 'ok', at: iso(2_000), unusable: [] })
+    expect(audit).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['refused', '52e', 'ad_bind_refused', HOUR],
+    ['locked', '775', 'ad_account_locked', HOUR / 12],
+  ])('journals a service account that is %s once, in the tenant of the provider, however often it is tried again', async (_what, data, code, wait) => {
+    ad.said = `80090308: LdapErr: DSID-0C090511, comment: AcceptSecurityContext error, data ${data}, v4563`
+    ad.fault = op => (op === 'bind' ? 49 : undefined)
+    for (const ms of [1_000, 1_001, 1_000 + wait, 1_000 + 2 * wait]) await settled([ask(domain, at(ms)), ask(domain, at(ms))])
+    expect(ad.binds).toHaveLength(3)
+    expect(domainState(domain)).toEqual({ status: 'trouble', code, since: iso(1_000), at: iso(1_000 + 2 * wait), unusable: [] })
+    expect(audit).toHaveBeenCalledExactlyOnceWith({
+      action: 'vdi.domain.unavailable', category: 'vdi', tenantId: 'default', resourceType: 'vdi_domain', resourceId: domain.id, resourceName: 'Corp',
+      status: 'failure', errorMessage: code, details: { controllers: ['dc1.corp.test'] },
+    })
+    ad.fault = () => undefined
+    await ask(domain, at(1_000 + 3 * wait))
+    expect(domainState(domain)).toMatchObject({ status: 'ok' })
+    // Another day, another refusal.
+    ad.fault = op => (op === 'bind' ? 49 : undefined)
+    await settled([ask(domain, at(2_000 + 3 * wait))])
+    expect(told()).toEqual([code, code])
+  })
+
+  it('takes a password it cannot read for a refused one: nobody signs in with it', async () => {
+    const unreadable = { ...domain, bindPasswordEnc: 'garbage' }
+    await settled([ask(unreadable, at(1_000)), ask(unreadable, at(2_000))])
+    expect(domainState(domain)).toMatchObject({ status: 'trouble', code: 'ad_bind_refused', since: iso(1_000) })
+    expect(told()).toEqual(['ad_bind_refused'])
+  })
+
+  it('journals a domain that does not answer once per outage, and only once none of its controllers does', async () => {
+    silent('dc1.corp.test')
+    await ask(two(), at(1_000))
+    expect(domainState(two())).toEqual({ status: 'ok', at: iso(1_000), unusable: ['dc1.corp.test'] })
+    silent()
+    for (const ms of [2_000, 3_000, 400_000]) await settled([ask(two(), at(ms))])
+    expect(domainState(two())).toEqual({ status: 'trouble', code: 'ad_unreachable', since: iso(2_000), at: iso(400_000), unusable: [] })
+    expect(audit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ errorMessage: 'ad_unreachable', details: { controllers: ['dc1.corp.test', 'dc2.corp.test'] } }))
+    ad.fault = () => undefined
+    await ask(two(), at(500_000))
+    expect(domainState(two())).toMatchObject({ status: 'ok' })
+    silent()
+    await settled([ask(two(), at(600_000))])
+    expect(told()).toEqual(['ad_unreachable', 'ad_unreachable'])
+  })
+
+  it('says that a certificate is refused rather than that nobody answers', async () => {
+    const other = await makeAuthority('Another CA')
+    const mixed = { ...two(), caPem: other.pem }
+    silent('dc1.corp.test')
+    await settled([ask(mixed, at(1_000))])
+    expect(domainState(mixed)).toMatchObject({ status: 'trouble', code: 'ad_certificate' })
+    expect(told()).toEqual(['ad_certificate'])
+  })
+
+  it('does not take the silence of the one controller it was told to ask for that of the domain', async () => {
+    silent()
+    await settled([ask(two(), { ...at(1_000), controllers: ['dc1.corp.test'] })])
+    expect(domainState(two())).toEqual({ status: 'unknown', unusable: ['dc1.corp.test'] })
+    expect(audit).not.toHaveBeenCalled()
+    await settled([ask(two(), { ...at(2_000), controllers: ['dc2.corp.test'] })])
+    expect(domainState(two())).toMatchObject({ status: 'trouble', code: 'ad_unreachable', since: iso(2_000) })
+    expect(told()).toEqual(['ad_unreachable'])
+  })
+
+  it('does not hold against a controller for ever a silence that nobody met again', async () => {
+    silent('dc2.corp.test')
+    await settled([ask(two(), { ...at(1_000), controllers: ['dc2.corp.test'] })])
+    await ask(two(), at(2_000))
+    expect(domainState(two()).unusable).toEqual(['dc2.corp.test'])
+    await ask(two(), at(HOUR))
+    expect(domainState(two())).toEqual({ status: 'ok', at: iso(HOUR), unusable: [] })
+  })
+
+  it('forgets all that when the domain is saved, and hears nothing more of the settings before', async () => {
+    await settled([ask(wrong(), at(1_000))])
+    const saved = { ...domain, updatedAt: new Date(domain.updatedAt.getTime() + 1) }
+    expect(domainState(saved)).toEqual({ status: 'unknown', unusable: [] })
+    await ask(saved, at(2_000))
+    silent()
+    await settled([ask({ ...domain, bindPasswordEnc: wrong().bindPasswordEnc }, at(HOUR * 2))])
+    expect(domainState(saved)).toMatchObject({ status: 'ok' })
+    expect(told()).toEqual(['ad_bind_refused'])
+  })
+
+  it('answers whoever asked even when the journal cannot be written', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    audit.mockRejectedValue(new Error('database gone'))
+    expect(await settled([ask(wrong())])).toEqual(['ad_bind_refused'])
+    await vi.waitFor(() => expect(log.mock.calls.flat().join()).toContain('database gone'))
+    log.mockRestore()
+  })
 })

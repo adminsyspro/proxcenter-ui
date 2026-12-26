@@ -239,6 +239,8 @@ function servicePassword(domain: DirectoryDomain): string {
 type NotSignedIn = DirectoryError | 'ended'
 /** Runs `bind`, which sends the password, when its turn comes: see directorySignIn.ts. */
 type SignIn = (bind: () => Promise<NotSignedIn | null>) => Promise<NotSignedIn | null>
+/** Told of each controller that was asked: why nobody signs in there, or null for who did. */
+type OnTried = (controller: string, error: DirectoryError | null) => void
 
 /**
  * Signs in to the first controller that answers, and gives `work` the directory.
@@ -246,10 +248,9 @@ type SignIn = (bind: () => Promise<NotSignedIn | null>) => Promise<NotSignedIn |
  * it receives the password. Once the password is sent, silence or a connection
  * that ends moves nothing to another controller: one that is only slow to refuse
  * it would make a call cost several tries, and later `work` may have written.
- * `onSilent` is told of each controller that did not answer, or not to the sign-in.
  */
-export async function withDirectory<T>(domain: DirectoryDomain, work: (d: Directory) => Promise<T>, options: { controller?: string; signIn?: SignIn; onSilent?: (controller: string) => void } = {}): Promise<T> {
-  const { controller: only, signIn = bind => bind(), onSilent } = options
+export async function withDirectory<T>(domain: DirectoryDomain, work: (d: Directory) => Promise<T>, options: { controller?: string; signIn?: SignIn; onTried?: OnTried } = {}): Promise<T> {
+  const { controller: only, signIn = bind => bind(), onTried } = options
   const controllers = only === undefined ? domain.controllers : domain.controllers.filter(c => c === only)
   const password = servicePassword(domain)
 
@@ -263,7 +264,7 @@ export async function withDirectory<T>(domain: DirectoryDomain, work: (d: Direct
       } catch (e) {
         // A certificate to look at says more than a controller that is busy, and that one more than one that is off.
         const error = connectError(e)
-        if (error.code === 'ad_unreachable') onSilent?.(controller)
+        onTried?.(controller, error)
         if (refused.code === 'ad_unreachable' && (error.code === 'ad_certificate' || !refused.signingIn)) refused = error
         continue
       }
@@ -273,10 +274,11 @@ export async function withDirectory<T>(domain: DirectoryDomain, work: (d: Direct
         if (!client.isConnected) return 'ended'
         try {
           await client.bind(domain.bindUser, password)
+          onTried?.(controller, null)
           return null
         } catch (e) {
           const error = signInError(e)
-          if (error.code === 'ad_unreachable') onSilent?.(controller)
+          onTried?.(controller, error)
           if (!unavailable(e)) throw error
           return error
         }

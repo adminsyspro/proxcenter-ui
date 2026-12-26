@@ -17698,7 +17698,11 @@
         "desktop_error": "桌面 {name} 出错",
         "pool_error": "无法为池 {name} 配置桌面",
         "computers_stuck": "池 {name}：{count} 台计算机无法退出域",
-        "portal_never_seen": "门户 {name} 从未连接"
+        "portal_never_seen": "门户 {name} 从未连接",
+        "domain_unreachable": "域 {name} 没有响应",
+        "domain_certificate": "域 {name}：其控制器的证书被拒绝",
+        "domain_refused": "域 {name} 拒绝其服务账户",
+        "domain_locked": "域 {name}：其服务账户已锁定"
       },
       "stateRing": "按状态统计的桌面",
       "loadTitle": "VDI 负载随时间变化",
@@ -17846,6 +17850,11 @@
       "controllers": "域控制器",
       "tenants": "出借给",
       "notLent": "无：仅限您自己的池",
+      "since": "{what}，自 {since} 起",
+      "lastSignIn": "ProxCenter 上次登录：{at}",
+      "lastTried": "上次尝试：{at}。",
+      "notUsedYet": "自此服务器启动或该域保存以来尚未使用",
+      "unusable": "无法使用：{names}",
       "edit": "编辑",
       "delete": "删除",
       "createTitle": "新建域",
@@ -17894,6 +17903,7 @@
         "ad_lost": "控制器停止响应。请稍后再次测试。",
         "ad_certificate": "控制器的证书被拒绝。请检查 CA 证书，以及控制器是否按其证书上的名称填写。",
         "ad_bind_refused": "域拒绝了服务账户。请检查其名称和密码，以及账户是否被锁定。",
+        "ad_account_locked": "服务账户已锁定。请在 Active Directory 中解锁，并查找仍在使用该账户旧密码的程序。5 分钟后 ProxCenter 可再次使用它。",
         "ad_dns_name_differs": "DNS 名称与域的名称不同。请更正。",
         "ad_netbios_name_differs": "NetBIOS 名称与域的名称不同。请更正。",
         "ad_ou_not_found": "服务账户找不到此 OU。请检查其名称，以及账户是否有权读取。",
@@ -17926,7 +17936,14 @@
         "create": "已添加域",
         "update": "已更改域",
         "delete": "已删除域",
-        "test": "已测试域"
+        "test": "已测试域",
+        "unavailable": "域无法使用"
+      },
+      "trouble": {
+        "ad_bind_refused": "服务账户被拒绝",
+        "ad_account_locked": "服务账户已锁定",
+        "ad_unreachable": "无响应",
+        "ad_certificate": "证书被拒绝"
       }
     },
     "forget": {

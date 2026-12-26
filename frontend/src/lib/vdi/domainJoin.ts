@@ -67,7 +67,7 @@ function askDirectory<T>(pass: Pass, domainId: string, stored: string | null, wo
     const silent = memory.silent.get(asked.join())
     if (silent && now() < silent.until) throw new DirectoryError(silent.code)
     try {
-      return await withStoredDirectory({ ...domain, controllers: asked }, directory => work(directory, domain), { now })
+      return await withStoredDirectory(domain, directory => work(directory, domain), { now, controllers: asked })
     } catch (e) {
       if (e instanceof DirectoryError && unreachable(e)) memory.silent.set(asked.join(), { code: e.code, until: now() + SILENT_MS })
       throw e

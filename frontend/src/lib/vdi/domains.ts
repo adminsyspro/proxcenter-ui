@@ -20,16 +20,17 @@ import { DEFAULT_TENANT_ID } from '@/lib/tenant'
 
 import type { DomainCreate, DomainPatch, DomainTest } from './api'
 import { computerMarker, type Directory, type DirectoryDomain, DirectoryError, type DirectoryErrorCode, ouInDomain, withDirectory } from './directory'
+import { domainState } from './domainState'
 import { newWindowsPassword } from './windowsAccount'
 
 export const withTenants = { tenants: { select: { tenant: { select: { id: true, name: true } } }, orderBy: { tenant: { name: 'asc' } } } } as const
 
 type DomainRow = Prisma.VdiDomainGetPayload<{ include: typeof withTenants }>
 
-/** For the provider. The password never leaves: only whether there is one. */
+/** For the provider. The password never leaves: only whether there is one. `state`: what is known already, no directory is asked for it. */
 export function domainView(d: DomainRow) {
   const { id, name, dnsName, netbiosName, controllers, caPem, bindUser, computersOu } = d
-  return { id, name, dnsName, netbiosName, controllers, caPem, bindUser, hasPassword: d.bindPasswordEnc !== '', computersOu, tenants: d.tenants.map(l => l.tenant) }
+  return { id, name, dnsName, netbiosName, controllers, caPem, bindUser, hasPassword: d.bindPasswordEnc !== '', computersOu, tenants: d.tenants.map(l => l.tenant), state: domainState(d) }
 }
 
 // ---- refusals --------------------------------------------------------------------------

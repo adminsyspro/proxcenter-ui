@@ -496,7 +496,7 @@ describe('VdiAdmin', () => {
   })
 
   describe('Active Directory domains', () => {
-    const DOMAIN = { id: 'dom1', name: 'Head office', dnsName: 'corp.test', netbiosName: 'CORP', controllers: ['dc1.corp.test'], caPem: null, bindUser: 'svc', hasPassword: true, computersOu: 'OU=VDI,DC=corp,DC=test', tenants: [] }
+    const DOMAIN = { id: 'dom1', name: 'Head office', dnsName: 'corp.test', netbiosName: 'CORP', controllers: ['dc1.corp.test'], caPem: null, bindUser: 'svc', hasPassword: true, computersOu: 'OU=VDI,DC=corp,DC=test', tenants: [], state: { status: 'unknown', unusable: [] } }
     const openPortals = () => {
       answers['/api/v1/vdi/domains'] = { data: [DOMAIN] }
       answers['/api/v1/vdi/tenant-networks'] = { data: [{ tenantId: 't1', name: 'Acme', networks: [], updatedAt: null }] }

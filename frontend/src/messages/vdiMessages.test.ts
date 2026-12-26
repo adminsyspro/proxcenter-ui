@@ -127,12 +127,13 @@ const requiredKeys = [
   ...[
     // Every way a step can fail: by its code, by the step that was refused.
     'ad_unreachable', 'ad_lost', 'ad_certificate', 'ad_bind_refused', 'ad_dns_name_differs', 'ad_netbios_name_differs', 'ad_ou_not_found', 'ad_refused',
-    'names_refused', 'ou_refused', 'create_refused', 'delete_refused',
+    'names_refused', 'ou_refused', 'create_refused', 'delete_refused', 'ad_account_locked',
   ].map(c => `vdi.domains.failures.${c}`),
   ...Object.keys(domainCreateSchema.shape).filter(f => f !== 'tenantIds').map(f => `vdi.domains.invalid.${f}`),
   // Every refusal of the routes of a domain.
   ...['invalid_input', 'name_taken', 'password_required', 'ou_outside_domain', 'tenant_not_found', 'not_found', 'domain_in_use'].map(c => `vdi.domains.errors.${c}`),
-  ...['create', 'update', 'delete', 'test'].map(e => `vdi.domains.events.${e}`),
+  ...['create', 'update', 'delete', 'test', 'unavailable'].map(e => `vdi.domains.events.${e}`),
+  ...['ad_bind_refused', 'ad_account_locked', 'ad_unreachable', 'ad_certificate'].map(c => `vdi.domains.trouble.${c}`),
 ]
 
 function get(messages: any, path: string): unknown {

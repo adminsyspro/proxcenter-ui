@@ -103,7 +103,18 @@ export interface VdiDomainRow {
   hasPassword: boolean
   computersOu: string
   tenants: Array<{ id: string; name: string }>
+  state: VdiDomainState
 }
+
+/** How a domain did when a desktop or a user last needed it, as the server that answers knows it. */
+export type VdiDomainState = {
+  /** Controllers that cannot be used while another may do. */
+  unusable: string[]
+} & (
+  | { status: 'unknown' }
+  | { status: 'ok'; at: string }
+  | { status: 'trouble'; code: 'ad_bind_refused' | 'ad_account_locked' | 'ad_unreachable' | 'ad_certificate'; since: string; at: string }
+)
 
 /** What a trial of a domain gave: the steps in order, up to the first that failed. */
 export interface VdiDomainReport {
@@ -296,6 +307,6 @@ export interface VdiOverviewData {
   portals: { total: number; online: number } | null
   resources: { cpuUsed: number; cpuTotal: number; memUsed: number; memTotal: number; running: number } | null
   pools: Array<{ id: string; name: string; templateName: string | null; connectionName: string; byState: Record<'provisioning' | 'ready' | 'assigned' | 'in_use' | 'deleting' | 'error', number>; enabled: boolean; maxSize: number; ready: number; held: number; total: number; lastError: string | null }>
-  alerts: Array<{ kind: 'pool_full' | 'desktop_error' | 'pool_error' | 'computers_stuck' | 'portal_never_seen'; poolId?: string; desktopId?: string; portalId?: string; name: string; code?: string; count?: number }>
+  alerts: Array<{ kind: 'pool_full' | 'desktop_error' | 'pool_error' | 'computers_stuck' | 'portal_never_seen' | 'domain_unreachable' | 'domain_certificate' | 'domain_refused' | 'domain_locked'; poolId?: string; desktopId?: string; portalId?: string; domainId?: string; name: string; code?: string; count?: number }>
   recentSessions: Array<VdiSessionRow & { durationSeconds: number }>
 }

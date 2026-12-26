@@ -20,6 +20,10 @@ const ALERT_ICONS = {
   pool_error: 'ri-stack-line',
   computers_stuck: 'ri-link-unlink-m',
   portal_never_seen: 'ri-door-open-line',
+  domain_unreachable: 'ri-organization-chart',
+  domain_certificate: 'ri-organization-chart',
+  domain_refused: 'ri-organization-chart',
+  domain_locked: 'ri-organization-chart',
 } as const
 
 /** Open problems of the tenant. Forwards its ref so the Alerts tile can scroll here. */
@@ -36,7 +40,7 @@ export const AlertsCard = forwardRef<HTMLDivElement, { alerts: VdiOverviewData['
           </Box>
         )}
         {alerts.map(a => (
-          <Box key={`${a.kind}-${a.desktopId ?? a.portalId ?? a.poolId}`} sx={{ display: 'flex', alignItems: 'center', gap: 1 }} data-testid={`vdi-alert-${a.kind}`}>
+          <Box key={`${a.kind}-${a.desktopId ?? a.portalId ?? a.domainId ?? a.poolId}`} sx={{ display: 'flex', alignItems: 'center', gap: 1 }} data-testid={`vdi-alert-${a.kind}`}>
             <Box component='i' className={ALERT_ICONS[a.kind]} sx={{ color: a.kind === 'portal_never_seen' ? 'warning.main' : 'error.main' }} />
             <Typography variant='body2'>
               {t(`overview.alert.${a.kind}`, { name: a.name, count: a.count ?? 0 })}

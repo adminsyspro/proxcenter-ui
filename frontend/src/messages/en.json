@@ -17554,7 +17554,7 @@
       "tenant_networks_missing": "The provider has not allowed any network for your RDP desktops",
       "networks_required": "RDP needs at least one desktop network",
       "network_not_allowed": "A network is outside the networks the provider allows",
-      "rdp_windows_template": "RDP needs a Windows template",
+      "rdp_template_os": "RDP needs a Windows or Linux template",
       "forbidden": "Reserved to the provider",
       "rdp_boot_failed": "The desktop did not start",
       "rdp_setup_timeout": "Windows did not finish its setup in time",

@@ -1,5 +1,8 @@
 /**
- * A Windows desktop, prepared for RDP before its first user (roadmap#285).
+ * A desktop, prepared for RDP before its first user (roadmap#285). Windows or
+ * Linux: the steps are the same, and the questions too, each asked in the way of
+ * the system that the guest says it runs (reconcilerRuntime.ts). What is said here
+ * of Windows holds for Linux, but for the domains, which are for Windows only.
  *
  * A desktop of a pool that offers RDP is booted once after its clone, named and
  * configured through the guest agent, then its certificate and machine SID are
@@ -71,14 +74,14 @@ const STEP_LIMIT_MS = 5 * 60_000
 const CHANNEL_LIMIT_MS = 30 * 60_000
 /** The end of a step whose questions all went unanswered: Proxmox out of reach all along. */
 const STEP_HARD_LIMIT_MS = 15 * 60_000
-/** Passes given to a listener that is not up after a `configureRdp` whose answer was lost, before another one. */
+/** Passes given to a listener that is not up after a `configureGuest` whose answer was lost, before another one. */
 const LISTENER_PASSES = 2
-/** After this, a `configureRdp` nobody heard of again has ended, and Windows restarted. */
+/** After this, a `configureGuest` nobody heard of again has ended, and Windows restarted. */
 const QUIET_MS = 3 * 60_000
 /** Proxmox forces a VM off this long after a shutdown it took, even one whose answer was lost. */
 const SHUTDOWN_LIMIT_MS = 120_000
 /**
- * Windows restarts 5 s after `configureRdp` answered. Until then, and while it
+ * Windows restarts 5 s after `configureGuest` answered. Until then, and while it
  * goes down, a desktop whose name was right already gives a perfect identity;
  * a complete one after the restart takes 30 s at the very least.
  */
@@ -90,7 +93,7 @@ const MAX_REFUSED_AUDITED = 16
 export const WINDOWS_NAME = /^(?!\d+$)[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?$/i
 
 /** Failures of the template, not of one desktop: every other clone would end the same way. */
-const TEMPLATE_CODES = ["rdp_not_generalized", "rdp_not_windows"]
+const TEMPLATE_CODES = ["rdp_not_generalized", "rdp_not_windows", "rdp_linux_incomplete"]
 const DESKTOP_CODES = [
   "rdp_boot_failed", "rdp_setup_timeout", "rdp_configure_failed", "rdp_no_address", "rdp_verify_failed", "rdp_stop_timeout",
   "rdp_domain_not_found", "rdp_domain_join_failed", "rdp_ad_name_taken", "rdp_ad_refused", "rdp_ad_unreachable",
@@ -105,6 +108,7 @@ export const MAX_PREP_ERRORS = 3
 const VM_MISSING = "vm_missing"
 const OLD_NAME = "old_name"
 const NOT_LISTENING = "not_listening"
+const NOT_RESTARTED = "not_restarted"
 const NO_ADDRESS = "no_address"
 const STILL_RUNNING = "still_running"
 const OTHER_DOMAIN = "other_domain"
@@ -120,18 +124,26 @@ const NO_CHANNEL = /^(?:(?:reset|renew|channel): |channel_down$)/
 /** What a desktop that joined says of its domain when something is wrong. */
 const ofDomain = (detail: string) => NO_CHANNEL.test(detail) || /^(?:not_joined$|domain: )/.test(detail)
 
-/** `configureRdp` found an earlier run still going (the lock of windowsScripts.ts). */
+/** What a Linux template lacks when its agent may not run commands: the agent's own word for it. */
+const NO_EXEC = "guest-exec"
+
+/** `configureGuest` found an earlier run still going (the lock of windowsScripts.ts). */
 const EARLIER_RUN = /^lock: busy\b/
 
+/** The system a guest runs, once it is known. */
+export interface KnownSystem {
+  system?: "windows" | "linux" | "other"
+}
+
 /** What the reconciler remembers of a desktop in a step. Lost on a restart: a call is made again, a detail is missing. */
-export interface PrepMemory extends StepMemory {
+export interface PrepMemory extends StepMemory, KnownSystem {
   /** Why the last answer was not enough. */
   detail?: string
   /** Addresses refused by the last answer. */
   refused?: string[]
-  /** The certificate served before the first `configureRdp`, empty when there was none; not set before that call. */
+  /** The certificate served before the first `configureGuest`, empty when there was none; not set before that call. */
   before?: string
-  /** When `configureRdp`, or `joinDomain`, last started: Windows restarts after either. */
+  /** When `configureGuest`, or `joinDomain`, last started: Windows restarts after either. */
   configuredAt?: number
   /** When the last request to shut down ended, whatever its answer. */
   shutdownAt?: number
@@ -313,12 +325,15 @@ const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 const waitingOn = (r: { status: "pending"; detail?: string }): Waiting => ({ kind: "waiting", detail: r.detail })
 
 /**
- * Whether a `configureRdp` whose answer was lost did its work: the desktop has
+ * Whether a `configureGuest` whose answer was lost did its work: the desktop has
  * its name, and serves another certificate than before that call. The name alone
- * is no proof: a template that was never generalised may bear it.
+ * is no proof: a template that was never generalised may bear it. On Linux the
+ * certificate is a file, there before the work is done: the restart ends it. Asked
+ * again before that, a Linux whose work is done only asks for its restart again.
  */
 const wasConfigured = (mem: PrepMemory, d: VdiDesktop, seen: WindowsIdentity) =>
   mem.before !== undefined && seen.status === "ok" && sameName(seen.computerName, d.name) && seen.certFingerprint !== mem.before
+  && (mem.system !== "linux" || seen.rdpListening)
 
 /** Not known to have ended: one of this process, or one from before it, which it never heard of. */
 const configurationMayRun = (pass: Pass, mem: PrepMemory) => pass.deps.now().getTime() - Math.max(mem.since, mem.configuredAt ?? 0) < QUIET_MS
@@ -327,12 +342,16 @@ async function configure(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guest
   const mem = memoryOf(pass, d)
   const vm = await located(pass, pool, d, guests)
   if (!vm) return { kind: "waiting", detail: VM_MISSING }
-  const state = await pass.deps.windowsState(pool, vm)
-  if (state.status === "not_windows") return { kind: "failed", code: "rdp_not_windows" }
+  const state = await pass.deps.guestState(pool, vm, mem)
+  // Whatever a Linux lacks: it cannot join the domain of its pool.
+  if (state.status === "not_windows" || (mem.system === "linux" && pool.domainId)) return { kind: "failed", code: "rdp_not_windows" }
+  if (state.status === "missing") return { kind: "failed", code: "rdp_linux_incomplete", detail: state.missing.join(", ") }
+  // A setting of the agent, which every clone has: no use in waiting for it.
+  if (mem.system === "linux" && state.status === "pending" && state.detail === "agent_refused") return { kind: "failed", code: "rdp_linux_incomplete", detail: NO_EXEC }
   if (state.status === "pending") return waitingOn(state)
   if (!offersRdp(pool)) return configurationMayRun(pass, mem) ? { kind: "waiting" } : { kind: "idle" }
 
-  const seen = await pass.deps.readIdentity(pool, vm)
+  const seen = await pass.deps.guestIdentity(pool, vm, mem)
   if (wasConfigured(mem, d, seen)) return { kind: "configured" }
   // The agent went silent: the certificate of before is not known.
   if (seen.status === "pending" && !seen.detail) return waitingOn(seen)
@@ -346,7 +365,7 @@ async function configure(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guest
   if (target.kind !== "target") return target
   mem.before ??= seen.status === "ok" ? seen.certFingerprint : ""
   mem.configuredAt = pass.deps.now().getTime()
-  const done = await pass.deps.configureRdp(pool, target.vm)
+  const done = await pass.deps.configureGuest(pool, target.vm, mem)
   if (done.ok === true) {
     if ("warning" in done) console.warn(`[vdi-reconciler] desktop ${d.id} (VMID ${d.vmid}) configured for RDP, with a warning:`, done.warning)
     return { kind: "configured" }
@@ -437,11 +456,12 @@ async function verify(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests):
   if (missing) return missing
   const mem = memoryOf(pass, d)
   if (NO_CHANNEL.test(mem.detail ?? "")) mem.detail = undefined
-  const seen = await pass.deps.readIdentity(pool, vm)
+  const seen = await pass.deps.guestIdentity(pool, vm, mem)
   if (seen.status === "pending") return waitingOn(seen)
   // Not restarted yet.
   if (!sameName(seen.computerName, d.name)) return { kind: "waiting", detail: OLD_NAME }
-  if (!seen.rdpListening) return { kind: "waiting", detail: NOT_LISTENING }
+  // On Linux nothing listens before the first user: this says that it has restarted.
+  if (!seen.rdpListening) return { kind: "waiting", detail: mem.system === "linux" ? NOT_RESTARTED : NOT_LISTENING }
   const found = await pass.deps.desktopAddress(pool, vm)
   if ("refused" in found) return { kind: "waiting", detail: NO_ADDRESS, refused: found.refused.slice(0, MAX_REFUSED_AUDITED) }
   return { kind: "verified", machineSid: seen.machineSid, fingerprint: seen.certFingerprint, address: found.address }
@@ -491,7 +511,7 @@ async function freeBoots(pass: Pass, pool: PoolRow, guests: Guests | null) {
 
 /**
  * The questions to every desktop in a step, all at once, and what the answers
- * change. No PVE write is made here, only `configureRdp`, `joinDomain` and
+ * change. No PVE write is made here, only `configureGuest`, `joinDomain` and
  * `renewMachinePassword` in the guest, and the computers of a domain.
  * `guests` is null when the inventory cannot be read: nothing is asked then, and
  * nobody is judged.
@@ -585,8 +605,8 @@ async function recordJoin(pass: Pass, pool: VdiPool, d: VdiDesktop) {
   })
 }
 
-/** Did a Windows that has restarted answer? A script that ran there and failed says so too. */
-const isBack = (r: VerifyAnswer) => r.kind !== "waiting" || (r.detail !== undefined && r.detail !== OLD_NAME && r.detail !== VM_MISSING)
+/** Did a desktop that has restarted answer? A script that ran there and failed says so too. */
+const isBack = (r: VerifyAnswer) => r.kind !== "waiting" || (r.detail !== undefined && ![OLD_NAME, NOT_RESTARTED, VM_MISSING].includes(r.detail))
 
 async function verifyAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: VerifyAnswer | null) {
   if (r?.kind === "renewed") await recordJoin(pass, pool, d)

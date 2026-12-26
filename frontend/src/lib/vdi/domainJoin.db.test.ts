@@ -78,9 +78,9 @@ function lab(over: Partial<Deps> = {}) {
     shutdownDesktop: vi.fn(async (_p, d) => power(d.vmid, 'stopped')),
     stopDesktop: vi.fn(async (_p, d) => power(d.vmid, 'stopped')),
     desktopStopped: vi.fn(async (_p, d) => guests.get(d.vmid)?.status === 'stopped'),
-    windowsState: vi.fn(async () => ({ status: 'ready' as const, edition: 'ServerStandard', build: 26100, domainJoined: false, bitlocker: false })),
-    configureRdp: vi.fn(async (_p, d) => { Object.assign(inside(d.vmid), { name: d.name.toUpperCase(), cert: `sha256:${d.vmid}` }); return { ok: true as const } }),
-    readIdentity: vi.fn(async (_p, d) => ({ status: 'ok' as const, computerName: inside(d.vmid).name, machineSid: `S-1-5-21-1-1-${d.vmid}`, certFingerprint: inside(d.vmid).cert, rdpListening: true })),
+    guestState: vi.fn(async () => ({ status: 'ready' as const, edition: 'ServerStandard', build: 26100, domainJoined: false, bitlocker: false })),
+    configureGuest: vi.fn(async (_p, d) => { Object.assign(inside(d.vmid), { name: d.name.toUpperCase(), cert: `sha256:${d.vmid}` }); return { ok: true as const } }),
+    guestIdentity: vi.fn(async (_p, d) => ({ status: 'ok' as const, computerName: inside(d.vmid).name, machineSid: `S-1-5-21-1-1-${d.vmid}`, certFingerprint: inside(d.vmid).cert, rdpListening: true })),
     readDomain: vi.fn(async (_p, d, controller) => {
       const w = inside(d.vmid)
       return { status: 'ok' as const, computerName: w.name, joined: w.domain !== null, domain: w.domain ?? 'WORKGROUP', channel: w.domain !== null && knows(controller ?? w.controller, d) }
@@ -99,6 +99,7 @@ function lab(over: Partial<Deps> = {}) {
       return { ok: true as const }
     }),
     desktopAddress: vi.fn(async (_p, d) => ({ address: `10.42.0.${d.vmid - 28600}` })),
+    windowsState: vi.fn(async () => ({ status: 'pending' as const })),
     builds: { provisioning: () => false } as unknown as Deps['builds'],
     audit: vi.fn(async () => 'a'),
     now: () => clock.t,
@@ -162,7 +163,7 @@ describe('a desktop of a pool with a domain', () => {
     expect(computer.attrs.description.map(String)).toEqual([computerMarker('d1')])
     expect(l.joins).toEqual([{ vmid: 28601, domain: 'corp.test', controller: 'dc1.corp.test', password: expect.any(String) }])
     expect(await row()).toMatchObject({ adObjectGuid: computer.guid, adController: 'dc1.corp.test', adJoinedAt: at(4 * MIN), rdpCertFingerprint: null })
-    expect(l.deps.readIdentity).toHaveBeenCalledTimes(1)
+    expect(l.deps.guestIdentity).toHaveBeenCalledTimes(1)
     expect(ad.passwordOf(computer)).not.toBe(`"${l.joins[0].password}"`)
 
     await l.passAt(5 * MIN)
@@ -467,7 +468,7 @@ describe('after the join', () => {
     const end = (minutes + 1) * MIN
     await l.upTo(end - 1)
     expect(await row()).toMatchObject({ state: 'provisioning', prepStep: 'verify', adJoinedAt: null, rdpCertFingerprint: null })
-    expect(l.deps.readIdentity).toHaveBeenCalledTimes(0)
+    expect(l.deps.guestIdentity).toHaveBeenCalledTimes(0)
     await l.passAt(end)
     expect(await row()).toMatchObject({ state: 'error', error: 'rdp_domain_join_failed', adJoinedAt: null })
     expect(audits(l, 'vdi.desktop.provision')[0].details).toMatchObject({ step: 'verify', detail })
@@ -576,7 +577,7 @@ describe('after the join', () => {
     l.having.delete('dc1.corp.test')
     await l.upTo(20 * MIN)
     l.having.add('dc1.corp.test')
-    l.deps.readIdentity = vi.fn(async () => ({ status: 'pending' as const }))
+    l.deps.guestIdentity = vi.fn(async () => ({ status: 'pending' as const }))
     await l.upTo(32 * MIN - 1)
     expect((await row())?.state).toBe('provisioning')
     await l.passAt(32 * MIN)

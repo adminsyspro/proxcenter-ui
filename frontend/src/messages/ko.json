@@ -17541,7 +17541,7 @@
       "tenant_networks_missing": "공급자가 RDP 데스크톱용 네트워크를 허용하지 않았습니다",
       "networks_required": "RDP에는 데스크톱 네트워크가 하나 이상 필요합니다",
       "network_not_allowed": "공급자가 허용한 범위를 벗어난 네트워크가 있습니다",
-      "rdp_windows_template": "RDP에는 Windows 템플릿이 필요합니다",
+      "rdp_template_os": "RDP에는 Windows 또는 Linux 템플릿이 필요합니다",
       "forbidden": "공급자만 사용할 수 있습니다",
       "rdp_boot_failed": "데스크톱이 시작되지 않았습니다",
       "rdp_setup_timeout": "Windows 설치가 제시간에 끝나지 않았습니다",

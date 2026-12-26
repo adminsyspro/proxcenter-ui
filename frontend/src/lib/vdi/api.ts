@@ -215,14 +215,14 @@ export function rdpRuleChanges(
 
 /**
  * What a pool that offers RDP needs, as it would be stored: networks, inside
- * those the provider allowed its tenant, a Windows template and names Windows
- * takes. Only what `changes` touches is looked at, so a pool these rules would
- * refuse today can still be renamed or paused. To be called before
- * checkDesktopNetworks: a tenant hears of its list before anything is compared
- * with addresses.
+ * those the provider allowed its tenant, a Windows or Linux template (Windows
+ * only, with a domain) and names Windows takes. Only what `changes` touches is
+ * looked at, so a pool these rules would refuse today can still be renamed or
+ * paused. To be called before checkDesktopNetworks: a tenant hears of its list
+ * before anything is compared with addresses.
  */
 export async function checkRdpPool(
-  pool: Pick<VdiPool, "tenantId" | "connectionId" | "templateVmid" | "templateNode" | "protocols" | "desktopNetworks" | "namePattern" | "maxSize">,
+  pool: Pick<VdiPool, "tenantId" | "connectionId" | "templateVmid" | "templateNode" | "protocols" | "desktopNetworks" | "namePattern" | "maxSize" | "domainId">,
   changes: RdpRuleChanges,
 ): Promise<{ ok: true } | { ok: false; code: string; status: number }> {
   const refuse = (code: string) => ({ ok: false as const, code, status: 400 })
@@ -239,8 +239,12 @@ export async function checkRdpPool(
     }
   }
 
-  // A read that failed a moment ago says nothing of the template: ask again.
-  if (changes.template && (await templateOs(pool, { retryFailed: true })).type !== "windows") return refuse("rdp_windows_template")
+  if (changes.template) {
+    // A read that failed a moment ago says nothing of the template: ask again.
+    const { type } = await templateOs(pool, { retryFailed: true })
+    if (pool.domainId && type !== "windows") return refuse("rdp_domain_windows_template")
+    if (type === "other") return refuse("rdp_template_os")
+  }
 
   if (changes.names && !WINDOWS_NAME.test(pool.namePattern.replace("{n}", String(pool.maxSize)))) {
     return refuse("rdp_name_pattern")

@@ -17125,7 +17125,7 @@
       "tenant_networks_missing": "Der Anbieter hat für Ihre RDP-Desktops noch kein Netzwerk erlaubt",
       "networks_required": "RDP erfordert mindestens ein Desktop-Netzwerk",
       "network_not_allowed": "Ein Netzwerk liegt außerhalb der vom Anbieter erlaubten Netzwerke",
-      "rdp_windows_template": "RDP erfordert eine Windows-Vorlage",
+      "rdp_template_os": "RDP erfordert eine Windows- oder Linux-Vorlage",
       "forbidden": "Dem Anbieter vorbehalten",
       "rdp_boot_failed": "Der Desktop ist nicht gestartet",
       "rdp_setup_timeout": "Windows hat die Einrichtung nicht rechtzeitig abgeschlossen",

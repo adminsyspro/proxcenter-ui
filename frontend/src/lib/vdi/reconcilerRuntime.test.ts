@@ -17,6 +17,11 @@ const m = vi.hoisted(() => ({
   windowsState: vi.fn<(...a: any[]) => Promise<any>>(),
   configureRdp: vi.fn<(...a: any[]) => Promise<any>>(),
   readIdentity: vi.fn<(...a: any[]) => Promise<any>>(),
+  guestOs: vi.fn<(...a: any[]) => Promise<any>>(),
+  linuxState: vi.fn<(...a: any[]) => Promise<any>>(),
+  configureLinux: vi.fn<(...a: any[]) => Promise<any>>(),
+  linuxIdentity: vi.fn<(...a: any[]) => Promise<any>>(),
+  templateOs: vi.fn<(...a: any[]) => Promise<any>>(),
   readDomain: vi.fn<(...a: any[]) => Promise<any>>(),
   joinDomain: vi.fn<(...a: any[]) => Promise<any>>(),
   renewMachinePassword: vi.fn<(...a: any[]) => Promise<any>>(),
@@ -39,6 +44,8 @@ vi.mock('@/lib/tenant/vmidRange', async (io) => ({
 }))
 vi.mock('@/lib/cache/inventoryCache', () => ({ forgetCachedGuest: m.forgetCachedGuest, setCachedGuestStatus: m.setCachedGuestStatus }))
 vi.mock('./windowsGuest', () => ({ AGENT_SILENT: 'agent_silent', windowsState: m.windowsState, configureRdp: m.configureRdp, readIdentity: m.readIdentity, readDomain: m.readDomain, joinDomain: m.joinDomain, renewMachinePassword: m.renewMachinePassword }))
+vi.mock('./linuxGuest', () => ({ guestOs: m.guestOs, linuxState: m.linuxState, configureLinux: m.configureLinux, linuxIdentity: m.linuxIdentity }))
+vi.mock('./templateOs', () => ({ templateOs: m.templateOs }))
 vi.mock('./desktopAddress', () => ({ desktopAddress: m.desktopAddress }))
 vi.mock('@/lib/tenant/infraScope', () => ({ getTenantInfrastructureScope: async () => ({ kind: 'provider' }) }))
 vi.mock('@/lib/inventory/fetchRawInventory', () => ({ getInventorySWR: m.getInventorySWR }))
@@ -177,18 +184,89 @@ describe('the steps that prepare a desktop for RDP', () => {
   it('asks Windows through the agent of that VM, with a signal that outlives the longest script', async () => {
     const limits = vi.spyOn(AbortSignal, 'timeout')
     const target = { conn: { id: 'c1' }, node: 'pve2', vmid: 28610 }
+    m.guestOs.mockResolvedValue({ status: 'ok', type: 'windows' })
     m.windowsState.mockResolvedValue({ status: 'pending' })
     m.readIdentity.mockResolvedValue({ status: 'pending', detail: 'x' })
     m.configureRdp.mockResolvedValue({ ok: true })
     const deps = defaultVdiDeps('h')
-    await expect(deps.windowsState(pool, d)).resolves.toEqual({ status: 'pending' })
-    await expect(deps.readIdentity(pool, d)).resolves.toEqual({ status: 'pending', detail: 'x' })
-    await expect(deps.configureRdp(pool, d)).resolves.toEqual({ ok: true })
+    const known = {}
+    await expect(deps.guestState(pool, d, known)).resolves.toEqual({ status: 'pending' })
+    await expect(deps.guestIdentity(pool, d, known)).resolves.toEqual({ status: 'pending', detail: 'x' })
+    await expect(deps.configureGuest(pool, d, known)).resolves.toEqual({ ok: true })
+    expect(m.guestOs).toHaveBeenCalledExactlyOnceWith(target, expect.any(AbortSignal))
     expect(m.windowsState).toHaveBeenCalledWith(target, expect.any(AbortSignal))
     expect(m.readIdentity).toHaveBeenCalledWith(target, expect.any(AbortSignal))
     expect(m.configureRdp).toHaveBeenCalledWith(target, { computerName: 'vdi-1', managedAccount: true }, expect.any(AbortSignal))
-    expect(limits.mock.calls).toEqual([[150_000], [150_000], [150_000]])
+    // The first call has a limit of its own: the three others keep all of theirs.
+    expect(limits.mock.calls).toEqual([[15_000], [150_000], [150_000], [150_000]])
     limits.mockRestore()
+    for (const call of [m.linuxState, m.configureLinux, m.linuxIdentity, m.templateOs]) expect(call).not.toHaveBeenCalled()
+  })
+
+  describe('which system a desktop runs', () => {
+    const target = { conn: { id: 'c1' }, node: 'pve2', vmid: 28610 }
+    const WINDOWS = [m.windowsState, m.configureRdp, m.readIdentity]
+    const LINUX = [m.linuxState, m.configureLinux, m.linuxIdentity]
+    const all = async (known: { system?: 'windows' | 'linux' | 'other' } = {}, of = pool) => {
+      const deps = defaultVdiDeps('h')
+      return [await deps.guestState(of, d, known), await deps.guestIdentity(of, d, known), await deps.configureGuest(of, d, known)]
+    }
+    beforeEach(() => {
+      for (const f of [m.windowsState, m.linuxState]) f.mockResolvedValue({ status: 'ready' })
+      for (const f of [m.readIdentity, m.linuxIdentity]) f.mockResolvedValue({ status: 'pending' })
+      for (const f of [m.configureRdp, m.configureLinux]) f.mockResolvedValue({ ok: true })
+    })
+
+    it('gives a Linux desktop the Linux scripts only, and is asked once', async () => {
+      m.guestOs.mockResolvedValue({ status: 'ok', type: 'linux' })
+      const known = {}
+      expect(await all(known)).toEqual([{ status: 'ready' }, { status: 'pending' }, { ok: true }])
+      expect(known).toEqual({ system: 'linux' })
+      expect(m.guestOs).toHaveBeenCalledTimes(1)
+      expect(m.linuxState).toHaveBeenCalledExactlyOnceWith(target, expect.any(AbortSignal))
+      expect(m.linuxIdentity).toHaveBeenCalledExactlyOnceWith(target, expect.any(AbortSignal))
+      expect(m.configureLinux).toHaveBeenCalledExactlyOnceWith(target, { computerName: 'vdi-1' }, expect.any(AbortSignal))
+      for (const f of WINDOWS) expect(f).not.toHaveBeenCalled()
+    })
+
+    it('says of another one that it is not Windows, and runs nothing there', async () => {
+      m.guestOs.mockResolvedValue({ status: 'ok', type: 'other' })
+      expect((await all())[0]).toEqual({ status: 'not_windows' })
+      for (const f of [...WINDOWS, ...LINUX]) expect(f).not.toHaveBeenCalled()
+    })
+
+    it.each([[undefined], ['unreadable_answer']])('waits, and takes it for no system, while it is not known (%s)', async (detail) => {
+      m.guestOs.mockResolvedValue({ status: 'pending', detail })
+      const known = {}
+      expect(await all(known)).toEqual([{ status: 'pending', detail }, { status: 'pending', detail }, { ok: false, detail: 'agent_silent' }])
+      expect(known).toEqual({})
+      expect(m.guestOs).toHaveBeenCalledTimes(3)
+      for (const f of [...WINDOWS, ...LINUX, m.templateOs]) expect(f).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['agent_too_old', 'windows', WINDOWS, LINUX], ['agent_refused', 'windows', WINDOWS, LINUX],
+      ['agent_too_old', 'linux', LINUX, WINDOWS], ['agent_refused', 'linux', LINUX, WINDOWS],
+    ] as const)('takes the word of the template when the agent cannot say (%s): %s', async (detail, type, asked, not) => {
+      m.guestOs.mockResolvedValue({ status: 'pending', detail })
+      m.templateOs.mockResolvedValue({ type, name: null })
+      await all()
+      expect(m.templateOs).toHaveBeenCalledExactlyOnceWith(pool, { retryFailed: true })
+      for (const f of asked) expect(f).toHaveBeenCalledTimes(1)
+      for (const f of not) expect(f).not.toHaveBeenCalled()
+    })
+
+    it('waits when the template says nothing either: it may just not have been read', async () => {
+      m.guestOs.mockResolvedValue({ status: 'pending', detail: 'agent_too_old' })
+      m.templateOs.mockResolvedValue({ type: 'other', name: null })
+      expect((await all())[0]).toEqual({ status: 'pending', detail: 'agent_too_old' })
+      for (const f of [...WINDOWS, ...LINUX]) expect(f).not.toHaveBeenCalled()
+    })
+
+    it('lets the silence of Proxmox through', async () => {
+      m.guestOs.mockRejectedValue(new Error('PVE 595'))
+      await expect(defaultVdiDeps('h').guestState(pool, d, {})).rejects.toThrow('PVE 595')
+    })
   })
 
   it('asks a desktop of a domain about it the same way, and makes its user no account of ours', async () => {
@@ -202,7 +280,7 @@ describe('the steps that prepare a desktop for RDP', () => {
     await expect(deps.readDomain(ofDomain, d, 'dc1.corp.test')).resolves.toEqual({ status: 'pending' })
     await expect(deps.joinDomain(ofDomain, d, input)).resolves.toEqual({ ok: true })
     await expect(deps.renewMachinePassword(ofDomain, d, { domain: 'corp.test', controller: null })).resolves.toEqual({ ok: true })
-    await deps.configureRdp(ofDomain, d)
+    await deps.configureGuest(ofDomain, d, { system: 'windows' })
     expect(m.readDomain).toHaveBeenCalledWith(target, 'dc1.corp.test', expect.any(AbortSignal))
     expect(m.joinDomain).toHaveBeenCalledWith(target, input, expect.any(AbortSignal))
     expect(m.renewMachinePassword).toHaveBeenCalledWith(target, { domain: 'corp.test', controller: null }, expect.any(AbortSignal))

@@ -17541,7 +17541,7 @@
       "tenant_networks_missing": "提供商尚未为您的 RDP 桌面允许任何网络",
       "networks_required": "RDP 至少需要一个桌面网络",
       "network_not_allowed": "有网络超出了提供商允许的范围",
-      "rdp_windows_template": "RDP 需要 Windows 模板",
+      "rdp_template_os": "RDP 需要 Windows 或 Linux 模板",
       "forbidden": "仅限提供商",
       "rdp_boot_failed": "桌面未能启动",
       "rdp_setup_timeout": "Windows 未能按时完成安装",

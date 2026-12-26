@@ -23,6 +23,8 @@ import { runWithBackgroundTenant } from "@/lib/tenant/background"
 import { findNextFreeVmid, getUsedVmidsForTenant, noteRecentVmidAllocation, resolveTenantVmidRange } from "@/lib/tenant/vmidRange"
 
 import { desktopAddress } from "./desktopAddress"
+import { configureLinux, guestOs, linuxIdentity, linuxState, type GuestOs } from "./linuxGuest"
+import type { KnownSystem } from "./rdpSteps"
 import {
   runVdiPass, VdiRefusal,
   VDI_RECONCILER_INITIAL_DELAY_MS, VDI_RECONCILER_LEASE, VDI_RECONCILER_LEASE_TTL_MS, VDI_RECONCILER_TICK_MS,
@@ -30,7 +32,8 @@ import {
 } from "./reconciler"
 import type { VmOwner } from "./templateBuild"
 import { templateBuildPve } from "./templateBuildPve"
-import { configureRdp, joinDomain, readDomain, readIdentity, renewMachinePassword, startSysprep, sysprepState, windowsState } from "./windowsGuest"
+import { templateOs } from "./templateOs"
+import { AGENT_SILENT, configureRdp, joinDomain, readDomain, readIdentity, renewMachinePassword, startSysprep, sysprepState, windowsState } from "./windowsGuest"
 
 /** What Proxmox says of a start, or a stop, that has nothing left to do. */
 const ALREADY_RUNNING = /already running/i
@@ -178,8 +181,8 @@ async function destroyDesktop(pool: VmOwner, desktop: DesktopVm): Promise<void> 
 const POWER_WAIT_MS = 30_000
 const STATUS_LIMIT_MS = 15_000
 /**
- * The end of a call to the guest agent, longer than those of windowsGuest.ts
- * give their scripts: one that is abandoned earlier still runs in Windows, and
+ * The end of a call to the guest agent, longer than those of windowsGuest.ts and
+ * linuxGuest.ts give their scripts: one that is abandoned earlier still runs in the guest, and
  * the next one would run beside it.
  */
 const AGENT_CALL_LIMIT_MS = 150_000
@@ -239,8 +242,50 @@ async function desktopStopped(pool: VdiPool, desktop: DesktopVm): Promise<boolea
 }
 
 /** One question to the guest agent of the desktop. */
-function askGuest<T>(pool: VmOwner, desktop: DesktopVm, call: (target: Parameters<typeof windowsState>[0], signal: AbortSignal) => Promise<T>): Promise<T> {
-  return onDesktop(pool, desktop, conn => call({ conn, node: desktop.node, vmid: desktop.vmid }, AbortSignal.timeout(AGENT_CALL_LIMIT_MS)))
+function askGuest<T>(pool: VmOwner, desktop: DesktopVm, call: (target: Parameters<typeof windowsState>[0], signal: AbortSignal) => Promise<T>, limitMs = AGENT_CALL_LIMIT_MS): Promise<T> {
+  return onDesktop(pool, desktop, conn => call({ conn, node: desktop.node, vmid: desktop.vmid }, AbortSignal.timeout(limitMs)))
+}
+
+/**
+ * Which system a desktop runs, asked to its agent unless `known` has it. An agent that
+ * is too old for the question, or may not answer it, leaves it to the `ostype` of the
+ * template, which its clones have too. When nobody says it is pending, never taken for
+ * Windows. It runs nothing in the guest, so it may be abandoned early: with its short
+ * limit, the calls of a question still fit in the time of one (stepLooks.ts).
+ */
+async function systemOf(pool: VdiPool, desktop: DesktopVm, known: KnownSystem): Promise<GuestOs> {
+  if (known.system) return { status: "ok", type: known.system }
+  const told = await askGuest(pool, desktop, guestOs, STATUS_LIMIT_MS)
+  if (told.status === "ok") known.system = told.type
+  else if (told.detail === "agent_too_old" || told.detail === "agent_refused") {
+    const { type } = await templateOs(pool, { retryFailed: true })
+    // `other` is also a template that could not be read.
+    if (type !== "other") known.system = type
+  }
+  return known.system ? { status: "ok", type: known.system } : told
+}
+
+async function guestState(pool: VdiPool, desktop: DesktopVm, known: KnownSystem): ReturnType<VdiReconcilerDeps["guestState"]> {
+  const os = await systemOf(pool, desktop, known)
+  if (os.status === "pending") return os
+  if (os.type === "windows") return askGuest(pool, desktop, windowsState)
+  return os.type === "linux" ? askGuest(pool, desktop, linuxState) : { status: "not_windows" }
+}
+
+async function configureGuest(pool: VdiPool, desktop: DesktopVm, known: KnownSystem): ReturnType<VdiReconcilerDeps["configureGuest"]> {
+  const os = await systemOf(pool, desktop, known)
+  const computerName = desktop.name
+  if (os.status === "ok" && os.type === "linux") return askGuest(pool, desktop, (target, signal) => configureLinux(target, { computerName }, signal))
+  // Without a domain, users have the account of windowsAccount.ts.
+  if (os.status === "ok" && os.type === "windows") return askGuest(pool, desktop, (target, signal) => configureRdp(target, { computerName, managedAccount: pool.domainId === null }, signal))
+  return { ok: false, detail: AGENT_SILENT }
+}
+
+async function guestIdentity(pool: VdiPool, desktop: DesktopVm, known: KnownSystem): ReturnType<VdiReconcilerDeps["guestIdentity"]> {
+  const os = await systemOf(pool, desktop, known)
+  if (os.status === "pending") return os
+  if (os.type === "windows") return askGuest(pool, desktop, readIdentity)
+  return os.type === "linux" ? askGuest(pool, desktop, linuxIdentity) : { status: "pending" }
 }
 
 type Listed = { vmid?: number | string; node?: string; type?: string }
@@ -303,13 +348,13 @@ export function defaultVdiDeps(holder: string): VdiReconcilerDeps {
     shutdownDesktop,
     stopDesktop,
     desktopStopped,
-    windowsState: (pool, desktop) => askGuest(pool, desktop, windowsState),
-    // Without a domain, users have the account of windowsAccount.ts.
-    configureRdp: (pool, desktop) => askGuest(pool, desktop, (target, signal) => configureRdp(target, { computerName: desktop.name, managedAccount: pool.domainId === null }, signal)),
+    guestState,
+    configureGuest,
+    guestIdentity,
+    windowsState: (owner, desktop) => askGuest(owner, desktop, windowsState),
     readDomain: (pool, desktop, controller) => askGuest(pool, desktop, (target, signal) => readDomain(target, controller, signal)),
     joinDomain: (pool, desktop, input) => askGuest(pool, desktop, (target, signal) => joinDomain(target, input, signal)),
     renewMachinePassword: (pool, desktop, input) => askGuest(pool, desktop, (target, signal) => renewMachinePassword(target, input, signal)),
-    readIdentity: (pool, desktop) => askGuest(pool, desktop, readIdentity),
     desktopAddress: (pool, desktop) => askGuest(pool, desktop, ({ conn, node, vmid }, signal) => desktopAddress(conn, node, vmid, { tenantId: pool.tenantId, networks: pool.desktopNetworks }, signal)),
     builds: {
       ...templateBuildPve,

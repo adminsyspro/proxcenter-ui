@@ -1552,7 +1552,7 @@ describe('PoolDialog RDP', () => {
     ['tenant_networks_missing', /provider has not allowed any network/],
     ['networks_required', /RDP needs at least one desktop network/],
     ['network_not_allowed', /outside the networks the provider allows/],
-    ['rdp_windows_template', /RDP needs a Windows template/],
+    ['rdp_template_os', /RDP needs a Windows or Linux template/],
     ['rdp_name_pattern', /15 characters/],
   ])('says %s in words and keeps what was typed', async (code, text) => {
     const onSubmit = vi.fn(async () => code as string)

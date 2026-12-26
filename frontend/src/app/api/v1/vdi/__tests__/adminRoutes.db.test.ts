@@ -303,9 +303,15 @@ describe('pools that offer RDP', () => {
     expect(await prismaTest.vdiPool.count()).toBe(0)
   })
 
-  it.each([['linux'], ['other']] as const)('needs a Windows template, not %s', async (os) => {
+  it.each([['windows'], ['linux']] as const)('takes a %s template', async (os) => {
     systems.set(28600, os)
-    expect(await create()).toEqual(refused('rdp_windows_template'))
+    expect((await create()).status).toBe(201)
+  })
+
+  it('refuses a template of another system, or that cannot be read', async () => {
+    systems.set(28600, 'other')
+    expect(await create()).toEqual(refused('rdp_template_os'))
+    expect(await prismaTest.vdiPool.count()).toBe(0)
   })
 
   it.each([
@@ -366,8 +372,8 @@ describe('pools that offer RDP', () => {
     expect(await patch({ protocols: ['novnc', 'rdp'] })).toEqual(refused('networks_required'))
     expect((await patch({ protocols: ['novnc', 'rdp'], desktopNetworks: ['10.42.0.224/27'] })).status).toBe(200)
     await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols: ['novnc'] } })
-    systems.set(28600, 'linux')
-    expect(await patch({ protocols: ['rdp'] })).toEqual(refused('rdp_windows_template'))
+    systems.set(28600, 'other')
+    expect(await patch({ protocols: ['rdp'] })).toEqual(refused('rdp_template_os'))
     systems.clear()
     await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { namePattern: 'poste-comptabilite-{n}' } })
     expect(await patch({ protocols: ['rdp'] })).toEqual(refused('rdp_name_pattern'))
@@ -385,7 +391,7 @@ describe('pools that offer RDP', () => {
   it('renames, pauses and resizes a pool that the rules would refuse today, even when the form sends everything', async () => {
     await asTenant()
     await pool({ tenantId: 'msp', vdcId: 'vdc-msp', templateVmid: 28700, protocols: ['rdp', 'novnc'], desktopNetworks: ['10.7.0.0/25'], namePattern: 'poste-comptabilite-{n}' })
-    systems.set(28700, 'linux')
+    systems.set(28700, 'other')
     const unchanged = { protocols: ['novnc', 'rdp'], desktopNetworks: ['10.7.0.0/25'], namePattern: 'poste-comptabilite-{n}', maxSize: 3 }
     expect((await patch({ ...unchanged, name: 'renamed', enabled: false, spareCount: 0 })).status).toBe(200)
     expect((await patch({ name: 'again' })).status).toBe(200)
@@ -398,8 +404,8 @@ describe('pools that offer RDP', () => {
     await allow(['10.8.0.0/24'])
     expect(await patch({ maxSize: 4 })).toEqual(refused('network_not_allowed'))
     await allow(['10.7.0.0/24'])
-    systems.set(28700, 'linux')
-    expect(await patch({ maxSize: 4 })).toEqual(refused('rdp_windows_template'))
+    systems.set(28700, 'other')
+    expect(await patch({ maxSize: 4 })).toEqual(refused('rdp_template_os'))
     systems.clear()
     expect((await patch({ maxSize: 4 })).status).toBe(200)
   })
@@ -407,7 +413,7 @@ describe('pools that offer RDP', () => {
   it('checks only the names when the pool shrinks or its name pattern changes, whatever its list became', async () => {
     await asTenant()
     await pool({ tenantId: 'msp', vdcId: 'vdc-msp', templateVmid: 28700, protocols: ['rdp'], desktopNetworks: ['10.7.0.0/25'], namePattern: 'vdi-{n}' })
-    systems.set(28700, 'linux')
+    systems.set(28700, 'other')
     expect((await patch({ maxSize: 2 })).status).toBe(200)
     expect((await patch({ namePattern: 'win-{n}' })).status).toBe(200)
     expect(await patch({ namePattern: 'poste-comptabilite-{n}' })).toEqual(refused('rdp_name_pattern'))

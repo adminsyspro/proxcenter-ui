@@ -17541,7 +17541,7 @@
       "tenant_networks_missing": "El proveedor no ha permitido ninguna red para sus escritorios RDP",
       "networks_required": "RDP requiere al menos una red de escritorios",
       "network_not_allowed": "Una red está fuera de las permitidas por el proveedor",
-      "rdp_windows_template": "RDP requiere una plantilla de Windows",
+      "rdp_template_os": "RDP requiere una plantilla de Windows o Linux",
       "forbidden": "Reservado al proveedor",
       "rdp_boot_failed": "El escritorio no arrancó",
       "rdp_setup_timeout": "Windows no terminó la instalación a tiempo",

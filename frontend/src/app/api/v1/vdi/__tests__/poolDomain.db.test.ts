@@ -50,6 +50,7 @@ const stored = () => prismaTest.vdiPool.findUniqueOrThrow({ where: { id: 'p1' } 
 const asTenant = () => { access.user = { id: 'mspadmin', tenantId: 'msp' } }
 const asProvider = () => { access.user = { id: 'admin', tenantId: 'default' } }
 const NOT_FOUND = { status: 404, json: { error: 'domain_not_found' } }
+const NEEDS_WINDOWS = { status: 400, json: { error: 'rdp_domain_windows_template' } }
 const HAS_DESKTOPS = { status: 409, json: { error: 'pool_has_desktops' } }
 
 const reset = async () => {
@@ -205,8 +206,37 @@ describe('changing the domain of a pool', () => {
   it('checks an RDP pool as a whole: its desktops will be made anew', async () => {
     await pool(ofMsp)
     systems.set(28700, 'linux')
-    expect(await patch({ domainId: 'a' })).toEqual({ status: 400, json: { error: 'rdp_windows_template' } })
+    expect(await patch({ domainId: 'a' })).toEqual(NEEDS_WINDOWS)
     expect((await patch({ domainId: null, name: 'renamed' })).status).toBe(200)
+  })
+})
+
+describe('a domain and a template that is not Windows', () => {
+  beforeEach(async () => { await domain('a', ['msp']) })
+
+  it.each(['linux', 'other'])('is refused for a new pool (%s)', async (os) => {
+    systems.set(28700, os)
+    expect(await create({ domainId: 'a' })).toEqual(NEEDS_WINDOWS)
+    expect(await prismaTest.vdiPool.count()).toBe(0)
+  })
+
+  it('is refused whichever of the domain and the protocol comes last, or both at once', async () => {
+    systems.set(28700, 'linux')
+    await pool({ ...ofMsp, protocols: ['novnc'] })
+    expect(await patch({ domainId: 'a', protocols: ['novnc', 'rdp'] })).toEqual(NEEDS_WINDOWS)
+    // Without RDP no desktop joins anything.
+    expect((await patch({ domainId: 'a' })).status).toBe(200)
+    expect(await patch({ protocols: ['novnc', 'rdp'] })).toEqual(NEEDS_WINDOWS)
+    expect((await patch({ protocols: ['novnc', 'rdp'], domainId: null })).status).toBe(200)
+    expect(await patch({ domainId: 'a' })).toEqual(NEEDS_WINDOWS)
+    expect(await stored()).toMatchObject({ protocols: ['novnc', 'rdp'], domainId: null })
+  })
+
+  it('is refused more desktops, should the template have changed since', async () => {
+    await pool({ ...ofMsp, domainId: 'a' })
+    systems.set(28700, 'linux')
+    expect(await patch({ maxSize: 9 })).toEqual(NEEDS_WINDOWS)
+    expect((await patch({ name: 'renamed' })).status).toBe(200)
   })
 })
 

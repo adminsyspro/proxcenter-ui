@@ -37,8 +37,9 @@ import { prisma } from "@/lib/db/prisma"
 
 import type { AddressResult } from "./desktopAddress"
 import { inDirectory, leaveDomain, startLeaving, type DomainMemory, type GoneVm, type Leaving } from "./domainJoin"
+import type { LinuxState } from "./linuxGuest"
 import { isRetryablePveError, runCapped } from "./pveQueue"
-import { bootStep, freeOrBoot, isPrepError, offersRdp, prepBlock, readPrepSteps, schedulePrepSteps, WINDOWS_NAME, type PrepMemory } from "./rdpSteps"
+import { bootStep, freeOrBoot, isPrepError, offersRdp, prepBlock, readPrepSteps, schedulePrepSteps, WINDOWS_NAME, type KnownSystem, type PrepMemory } from "./rdpSteps"
 import { cachedNode, holdLease, isOurs, LeaseLost, message, safeAudit, schedule, takePlace, turnOf, type Guests, type Job, type Pass, type PoolRow } from "./reconcilerPass"
 import { endSessionRow } from "./sessionState"
 import { WAITS_FOR_DIRECTORY } from "./stuck"
@@ -118,11 +119,18 @@ export interface VdiReconcilerDeps {
   stopDesktop: (owner: VmOwner, desktop: DesktopVm) => Promise<void>
   /** Is the VM off, asked to Proxmox itself; throws when it does not say. */
   desktopStopped: (pool: VdiPool, desktop: DesktopVm) => Promise<boolean>
-  /** The six below ask Windows through its agent (windowsGuest.ts); they throw when Proxmox did not answer. */
-  windowsState: (owner: VmOwner, desktop: DesktopVm) => Promise<WindowsState>
+  /**
+   * The seven below ask the guest through its agent; they throw when Proxmox did not
+   * answer. These three ask which system it runs first, unless `known` says it, and
+   * write it there: then Windows (windowsGuest.ts) or Linux (linuxGuest.ts). While it
+   * is not known they answer as for a silent agent, and run nothing in the guest.
+   */
+  guestState: (pool: VdiPool, desktop: DesktopVm, known: KnownSystem) => Promise<WindowsState | LinuxState>
   /** Names the computer as the desktop. */
-  configureRdp: (pool: VdiPool, desktop: DesktopVm) => ReturnType<typeof configureRdp>
-  readIdentity: (pool: VdiPool, desktop: DesktopVm) => Promise<WindowsIdentity>
+  configureGuest: (pool: VdiPool, desktop: DesktopVm, known: KnownSystem) => ReturnType<typeof configureRdp>
+  guestIdentity: (pool: VdiPool, desktop: DesktopVm, known: KnownSystem) => Promise<WindowsIdentity>
+  /** For the copy a template is built from, which is Windows or is refused. */
+  windowsState: (owner: VmOwner, desktop: DesktopVm) => Promise<WindowsState>
   /** The domain it is a member of, and its secure channel with `controller`, or with the one Windows has. */
   readDomain: (pool: VdiPool, desktop: DesktopVm, controller: string | null) => Promise<WindowsDomain>
   /** With the one-time password of its computer, at the controller that has it; Windows restarts. */

@@ -17555,7 +17555,7 @@
       "tenant_networks_missing": "Le fournisseur n'a autorisé aucun réseau pour vos postes RDP",
       "networks_required": "RDP demande au moins un réseau des postes",
       "network_not_allowed": "Un réseau est hors des réseaux autorisés par le fournisseur",
-      "rdp_windows_template": "RDP demande un modèle Windows",
+      "rdp_template_os": "RDP demande un modèle Windows ou Linux",
       "forbidden": "Réservé au fournisseur",
       "rdp_boot_failed": "Le poste n'a pas démarré",
       "rdp_setup_timeout": "Windows n'a pas terminé son installation à temps",

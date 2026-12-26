@@ -54,10 +54,16 @@ describe('guestOs', () => {
   })
 
   it('says why when the agent is too old, may not say, or says nothing', async () => {
-    m.pveFetch.mockRejectedValue(new Error('PVE 500 /x: {"message":"Agent error: The command guest-get-osinfo has not been found\\n"}'))
-    expect(await guestOs(target, signal)).toEqual({ status: 'pending', detail: 'agent_too_old' })
-    m.pveFetch.mockRejectedValue(new Error('PVE 500 /x: {"message":"Agent error: Command guest-get-osinfo has been disabled\\n"}'))
-    expect(await guestOs(target, signal)).toEqual({ status: 'pending', detail: 'agent_refused' })
+    // Proxmox passes on the agent's error as a result, with a status of 200.
+    for (const [error, detail] of [
+      [{ class: 'CommandNotFound', desc: 'The command guest-get-osinfo has not been found' }, 'agent_too_old'],
+      [{ class: 'CommandNotFound', desc: 'Command guest-get-osinfo has been disabled: the command is not allowed' }, 'agent_refused'],
+      [{ class: 'GenericError', desc: 'The file of mallory has not been found' }, 'agent_refused'],
+      [{}, 'agent_refused'],
+    ] as const) {
+      m.pveFetch.mockResolvedValue({ result: { error } })
+      expect(await guestOs(target, signal), JSON.stringify(error)).toEqual({ status: 'pending', detail })
+    }
     for (const empty of [null, {}, { result: {} }, { result: 'x' }]) {
       m.pveFetch.mockResolvedValue(empty)
       expect(await guestOs(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
@@ -154,8 +160,8 @@ describe('configureLinux', () => {
     expect(await configure()).toEqual({ ok: true })
   })
 
-  it('is as good as unanswered while an earlier run is at work', async () => {
-    prints({ ok: false, detail: 'lock: busy 0x00000001' })
+  it.each(['lock: busy 0x00000001', 'restart: restart_pending 0x00000001'])('is as good as unanswered while an earlier run is at work, or its restart: %s', async detail => {
+    prints({ ok: false, detail })
     expect(await configure()).toEqual({ ok: false, detail: AGENT_SILENT })
   })
 

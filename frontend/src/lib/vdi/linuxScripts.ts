@@ -45,6 +45,10 @@ def read(path):
     except FileNotFoundError:
         return None
 
+# Lines end where the system says, not at each character that Python takes for an end.
+def lines(text):
+    return text.removesuffix('\n').split('\n')
+
 def remove(path):
     if os.path.lexists(path):
         os.unlink(path)
@@ -106,6 +110,7 @@ export const LINUX_STATE_SCRIPT = script(String.raw`def body():
     state = sh('systemctl', 'is-system-running', ok=None)
     release = read(ROOT + '/etc/os-release') or read(ROOT + '/usr/lib/os-release') or ''
     name = re.search(r'^PRETTY_NAME=(.*)$', release, re.M)
+    system = ''.join(c for c in name.group(1) if c.isprintable()).strip(' \'"') if name else ''
     at('pieces')
     there = lambda path: os.path.exists(ROOT + path)
     pieces = {
@@ -115,7 +120,7 @@ export const LINUX_STATE_SCRIPT = script(String.raw`def body():
         'openssl': there('/usr/bin/openssl'),
         'dconf': there('/usr/bin/dconf'),
     }
-    return {'state': state, 'system': (name.group(1).strip().strip('\'"') if name else '')[:120] or 'Linux', 'missing': [p for p in pieces if not pieces[p]]}
+    return {'state': state, 'system': system[:120] or 'Linux', 'missing': [p for p in pieces if not pieces[p]]}
 `)
 
 /**
@@ -211,7 +216,7 @@ def configure(name):
     os.makedirs(DIR)
     at('name')
     write(etc + '/hostname', name + '\n')
-    hosts = (read(etc + '/hosts') or '127.0.0.1 localhost\n').splitlines()
+    hosts = lines(read(etc + '/hosts') or '127.0.0.1 localhost\n')
     write(etc + '/hosts', '\n'.join([l for l in hosts if l.split()[:1] != ['127.0.1.1']] + ['127.0.1.1 ' + name]) + '\n')
     if os.path.isdir(etc + '/cloud'):
         write(etc + '/cloud/cloud.cfg.d/99-proxcenter-vdi.cfg', 'preserve_hostname: true\n')
@@ -238,7 +243,7 @@ def configure(name):
     sh('systemctl', 'daemon-reload')
     sh('systemctl', 'enable', UNIT)
     at('settings')
-    profile = (read(etc + '/dconf/profile/user') or read(ROOT + '/usr/share/dconf/profile/user') or 'user-db:user\n').splitlines()
+    profile = lines(read(etc + '/dconf/profile/user') or read(ROOT + '/usr/share/dconf/profile/user') or 'user-db:user\n')
     ours = 'system-db:proxcenter-vdi'
     if ours not in profile:
         # The first system database that has a value gives it.
@@ -259,13 +264,20 @@ def body():
         raise Fail('invalid')
     at('start_id')
     mark = {'boot': boot_id(), 'name': name}
-    if configured() != mark:
+    again = configured() == mark
+    if not again:
         configure(name)
         at('mark')
         os.sync()
         write(MARK, json.dumps(mark))
     at('restart')
-    sh('systemd-run', '--on-active=5', '--timer-property=AccuracySec=100ms', 'systemctl', 'reboot')
+    try:
+        sh('systemd-run', '--on-active=5', '--timer-property=AccuracySec=100ms', 'systemctl', 'reboot')
+    except Exception:
+        # A system that is going down takes no new timer.
+        if again:
+            raise Fail('restart_pending', 1)
+        raise
 `)
 
 /** `restarted`: since it was configured. Without the mark, it was not, or not to the end. */

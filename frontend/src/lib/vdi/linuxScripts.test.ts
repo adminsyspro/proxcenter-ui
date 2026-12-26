@@ -11,11 +11,14 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as scripts from './linuxScripts'
 
 const { CONFIGURE_LINUX_SCRIPT, LINUX_IDENTITY_SCRIPT, LINUX_STATE_SCRIPT } = scripts
+
+// The preparation ends with a sync, which waits for all that this machine has to write.
+vi.setConfig({ testTimeout: 60_000 })
 
 const BOOT = '11111111-1111-4111-8111-111111111111'
 const NEXT_BOOT = '22222222-2222-4222-8222-222222222222'
@@ -147,6 +150,16 @@ describe('the state', () => {
     expect(state().system).toBe('Linux')
   })
 
+  it('keeps what can be shown of the name', () => {
+    for (const [name, kept] of [['"D\0eb\x1b[31mian\r 13 \u00e9\x85"', 'Deb[31mian 13 \u00e9'], ['"\x07 \x1b"', 'Linux'], ['""', 'Linux']]) {
+      put('/etc/os-release', `ID=x\nPRETTY_NAME=${name}\n`)
+      expect(state().system).toBe(kept)
+    }
+    // Bytes that are no UTF-8.
+    writeFileSync(at('/etc/os-release'), Buffer.from('PRETTY_NAME="D\xffebian"\n', 'latin1'))
+    expect(state().system).toBe('Debian')
+  })
+
   it('fails by its step without systemd', () => {
     rmSync(at('/usr/bin/systemctl'))
     expect(state()).toEqual({ ok: false, detail: 'system: FileNotFoundError 0x00000002' })
@@ -160,6 +173,13 @@ describe('the preparation', () => {
     expect(read('/etc/hostname')).toBe('vdi-1\n')
     expect(read('/etc/hosts')).toBe('# h\u00f4tes\n127.0.0.1\tlocalhost\n127.0.1.10 other\n::1 localhost\n127.0.1.1 vdi-1\n')
     expect(read('/etc/cloud/cloud.cfg.d/99-proxcenter-vdi.cfg')).toBe('preserve_hostname: true\n')
+  })
+
+  it('leaves the other lines of the hosts as they are, whatever is in them', () => {
+    const others = '127.0.0.1 localhost # a\x0cb\x0bc\u0085d\u2028e\r\n\n10.0.0.1 x\n\n'
+    put('/etc/hosts', `${others}127.0.1.1 template\n`)
+    configure().answer()
+    expect(read('/etc/hosts')).toBe(`${others}127.0.1.1 vdi-1\n`)
   })
 
   it('makes nothing for a cloud-init or an SSH server that is not there', () => {
@@ -256,6 +276,11 @@ describe('the preparation', () => {
     expect(configure().answer()).toEqual({ ok: false, detail: 'settings: exit 0x00000003' })
     expect(calls().some(c => c.startsWith('systemd-run'))).toBe(false)
   })
+
+  it('fails when its first request to restart does', () => {
+    command('systemd-run', 'exit 1')
+    expect(configure().answer()).toEqual({ ok: false, detail: 'restart: exit 0x00000001' })
+  })
 })
 
 describe('a second preparation', () => {
@@ -266,6 +291,16 @@ describe('a second preparation', () => {
     expect(files()).toEqual(before)
     expect(calls().filter(c => c.startsWith('systemd-run'))).toHaveLength(2)
     expect(calls().filter(c => c.startsWith('openssl'))).toHaveLength(1)
+  })
+
+  it('says to ask again when the restart, already on its way, takes no other', () => {
+    configure().answer()
+    const before = files()
+    command('systemd-run', 'exit 1')
+    expect(configure().answer()).toEqual({ ok: false, detail: 'restart: restart_pending 0x00000001' })
+    rmSync(at('/usr/bin/systemd-run'))
+    expect(configure().answer()).toEqual({ ok: false, detail: 'restart: restart_pending 0x00000001' })
+    expect(files()).toEqual(before)
   })
 
   it('makes a new identity and the same rest in another start: a clone of a prepared desktop', () => {

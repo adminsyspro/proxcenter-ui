@@ -8,7 +8,7 @@ import type { AgentTarget } from "@/lib/guestFileRestore/writers/agent"
 import { pveFetch } from "@/lib/proxmox/client"
 
 import { RdpTicketData } from "./broker/schemas"
-import { act, codeOnly, failed, NO_ANSWER, pending, REFUSED, run, text, type Done, type Outcome, type Pending } from "./guestAgent"
+import { act, codeOnly, failed, NO_ANSWER, pending, run, text, type Done, type Outcome, type Pending } from "./guestAgent"
 import { CONFIGURE_LINUX_COMMAND, LINUX_IDENTITY_COMMAND, LINUX_STATE_COMMAND } from "./linuxScripts"
 import type { WindowsIdentity } from "./windowsGuest"
 
@@ -33,10 +33,14 @@ export async function guestOs(target: AgentTarget, signal: AbortSignal): Promise
     info = (await pveFetch<{ result?: Record<string, unknown> } | null>(target.conn, path, { signal }))?.result
   } catch (e) {
     if (NO_ANSWER.test(text(e))) return { status: "pending" }
-    // QEMU's words for a command the agent does not know: before its version 2.10.
-    if (/has not been found/i.test(text(e))) return { status: "pending", detail: "agent_too_old" }
-    if (REFUSED.test(text(e)) || /has been disabled/i.test(text(e))) return { status: "pending", detail: "agent_refused" }
     throw e
+  }
+  // Proxmox gives an error of the agent as a result here, unlike for a command to run.
+  const error = info?.error as { class?: unknown; desc?: unknown } | undefined
+  if (error) {
+    // A disabled command has the same class. An agent before 2.10 does not know this one.
+    const unknown = error.class === "CommandNotFound" && /has not been found/i.test(String(error.desc))
+    return { status: "pending", detail: unknown ? "agent_too_old" : "agent_refused" }
   }
   const id = info?.id
   const kernel = info?.["kernel-release"]

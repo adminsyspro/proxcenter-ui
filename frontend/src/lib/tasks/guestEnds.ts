@@ -40,7 +40,7 @@ export function collectGuestEnds(rows: readonly TaskRow[], from: GuestEnds = new
     if (!(DESTROY_TASKS as readonly string[]).includes(row?.type ?? '')) continue
     const vmid = Number(row?.id)
     const start = Number(row?.starttime)
-    if (!Number.isInteger(vmid) || vmid <= 0 || !(start > 0)) continue
+    if (!Number.isInteger(vmid) || vmid <= 0 || !Number.isFinite(start) || start <= 0) continue
     // Refused or failed: the guest is still there.
     if (row.status !== 'OK' && !row.status?.startsWith('WARNINGS')) continue
     if (start > (ends.get(vmid) ?? 0)) ends.set(vmid, start)

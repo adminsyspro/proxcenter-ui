@@ -22,6 +22,8 @@ import { randomBytes } from 'node:crypto'
 import { writeFileSync, unlinkSync } from 'node:fs'
 import path from 'node:path'
 
+import { SEEDED_PERMISSIONS } from './seeded'
+
 const TEST_DSN_FILE = path.resolve(__dirname, '..', '..', '..', '.test-dsn')
 
 function readBaseUrl(): string {
@@ -57,6 +59,8 @@ export async function setup(): Promise<void> {
     stdio: 'inherit',
     env: { ...process.env, DATABASE_URL: dsn },
   })
+
+  execFileSync('psql', [base, '-qc', `CREATE TABLE "${testSchema}"."${SEEDED_PERMISSIONS}" AS TABLE "${testSchema}"."rbac_permissions"`], { stdio: 'inherit' })
 }
 
 export async function teardown(): Promise<void> {

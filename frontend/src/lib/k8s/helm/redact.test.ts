@@ -167,3 +167,19 @@ describe('pentest pass 3 replay: what the read-only role still read', () => {
     expect(out).toContain('The key of the chart is its name.')
   })
 })
+
+describe('a manifest or notes made to cost', () => {
+  it('hides a manifest whose objects hold too many values, and one with too many secrets to look for', () => {
+    expect(redactManifest('- a\n'.repeat(600_000))).toBeNull()
+    const secrets = Array.from({ length: 20_000 }, (_, i) => `secret-${i}`)
+    expect(redactManifest(`a: ${'x'.repeat(1 << 20)}\n`, secrets)).toBeNull()
+  })
+  it('masks the notes whole when they cannot be searched', () => {
+    const secrets = Array.from({ length: 20_000 }, (_, i) => `secret-${i}`)
+    expect(redactNotes('x'.repeat(1 << 20), secrets)).toMatch(/^\[redacted:[0-9a-f]{8}\]$/)
+  })
+  it('gives up when the masks make the text grow without end', () => {
+    expect(maskOccurrences('abcd'.repeat(1 << 20), ['abcd'])).toBeNull()
+    expect(maskOccurrences('abcd'.repeat(100), ['abcd'])).toContain('[redacted:')
+  })
+})

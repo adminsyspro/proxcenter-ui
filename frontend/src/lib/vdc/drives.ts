@@ -255,16 +255,21 @@ export function stampDriveQos(raw: string, caps: DriveQosCaps | undefined): stri
 
 const CICUSTOM_VOLUME_RE = /^(?:user|network|meta|vendor)=([A-Za-z][A-Za-z0-9._-]*):(.+)$/
 
-/** The storages a `cicustom` line reads its files from, or null when the line is not in PVE's form. */
-export function cicustomStorages(value: unknown): string[] | null {
-  const storages: string[] = []
+/** The files a `cicustom` line names, or null when the line is not in PVE's form. */
+export function cicustomFiles(value: unknown): Array<{ storage: string; path: string }> | null {
+  const files: Array<{ storage: string; path: string }> = []
 
   for (const part of String(value ?? '').split(',').map(p => p.trim()).filter(Boolean)) {
     const m = CICUSTOM_VOLUME_RE.exec(part)
 
     if (!m || m[2].split('/').includes('..')) return null
-    storages.push(m[1])
+    files.push({ storage: m[1], path: m[2] })
   }
 
-  return storages
+  return files
+}
+
+/** The storages a `cicustom` line reads its files from, or null when the line is not in PVE's form. */
+export function cicustomStorages(value: unknown): string[] | null {
+  return cicustomFiles(value)?.map(file => file.storage) ?? null
 }

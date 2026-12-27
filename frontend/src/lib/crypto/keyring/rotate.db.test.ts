@@ -195,6 +195,16 @@ describe('rewrapIfReady safeguards', () => {
     expect((await keyringStatus()).rewrapBlocked).toBeNull()
   })
 
+  it('says when the first data key of a cluster comes into use, and nothing on a single server', async () => {
+    await ensureKeys()
+    expect((await keyringStatus()).firstKeyFrom).toBeNull()
+    vi.stubEnv('HA_ENABLED', 'true')
+    const { createdAt } = await prismaTest.encryptionKey.findFirstOrThrow({ where: { state: 'pending' } })
+    expect((await keyringStatus()).firstKeyFrom?.getTime()).toBe(createdAt.getTime() + 24 * 3600_000)
+    await prismaTest.encryptionKey.updateMany({ where: { state: 'pending' }, data: { createdAt: new Date(Date.now() - 25 * 3600_000) } })
+    expect((await keyringStatus()).firstKeyFrom).toBeNull()
+  })
+
   // An external KMS is Enterprise (key_management), declared in kek.env or set
   // from the card: without the licence the keys stay readable under the
   // previous key-encrypting key, and move once the licence is there.

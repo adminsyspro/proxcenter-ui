@@ -4,6 +4,7 @@ import { NextResponse } from "next/server"
 import { normalizeGroupRoleEntries, protectedRoleTargets } from "@/lib/auth/groupMapping"
 import { prisma } from "@/lib/db/prisma"
 import { encryptSecret } from "@/lib/crypto/secret"
+import { sameTlsServer, secretRetypeBody } from "@/lib/crypto/savedSecret"
 import { getRBACContext, PERMISSIONS } from "@/lib/rbac"
 import { requireProviderAdmin } from "@/lib/tenant/providerGuard"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -168,7 +169,8 @@ async function handlePut(req: Request) {
 
     // Encrypt the bind password only when the form submitted a non-empty
     // value: leaving the field blank preserves the previously-saved secret
-    // (the GET response only exposes a `hasBindPassword` boolean).
+    // (the GET response only exposes a `hasBindPassword` boolean), for the
+    // server it was saved for.
     const update: Record<string, unknown> = { ...baseData }
     const create: Record<string, unknown> = {
       id: "default",
@@ -180,6 +182,16 @@ async function handlePut(req: Request) {
       const enc = encryptSecret(bind_password)
       update.bindPasswordEnc = enc
       create.bindPasswordEnc = enc
+    } else {
+      const saved = await prisma.ldapConfig.findUnique({
+        where: { id: "default" },
+        select: { bindPasswordEnc: true, url: true, tlsInsecure: true, caCert: true },
+      })
+      if (saved?.bindPasswordEnc && !sameTlsServer(saved, baseData)) {
+        // Without a server or an account to bind there is nothing to ask for.
+        if (baseData.url && baseData.bindDn) return NextResponse.json(secretRetypeBody(), { status: 400 })
+        update.bindPasswordEnc = null
+      }
     }
 
     await prisma.ldapConfig.upsert({

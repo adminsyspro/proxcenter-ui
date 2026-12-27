@@ -35,6 +35,7 @@ vi.mock("@/lib/auth/actingUser", async () => (await import("@/__tests__/fixtures
 vi.mock("@/lib/rbac", () => ({
   checkPermission: (...a: any[]) => checkPermissionMock(...a),
   isUserSuperAdmin: (...a: any[]) => isUserSuperAdminMock(...a),
+  isUserProtected: async () => false,
   PERMISSIONS: { ADMIN_TENANTS: "admin.tenants" },
   PROTECTED_ROLE_IDS: ["role_super_admin", "role_provider_admin"],
   PROVIDER_ONLY_ROLE_IDS: ["role_operator", "role_vm_admin", "role_viewer", "role_vm_user"],
@@ -54,6 +55,11 @@ vi.mock("@/lib/db/prisma", () => ({
     rbacUserRole: { findFirst: (...a: any[]) => grantFindFirstMock(...a), create: (...a: any[]) => grantCreateMock(...a) },
   },
 }))
+// Proven with real rows in ../../../users/accountPlacement.db.test.ts.
+vi.mock("@/lib/auth/accountHandover", () => ({ handOverToProvider: async (_id: string, join: (tx: any) => unknown) => {
+  await join({})
+  return { refusal: null, credentialsReset: false, passwordRequired: false }
+} }))
 vi.mock("next-auth", () => ({ getServerSession: () => sessionMock() }))
 vi.mock("@/lib/auth/config", () => ({ authOptions: {} }))
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => "audit-id") }))

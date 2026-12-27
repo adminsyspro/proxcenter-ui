@@ -180,6 +180,8 @@
     }
   },
   "common": {
+    "secretRetypeRequired": "服务器地址或其证书验证设置已更改：请重新输入密码或密钥。已保存的凭据只会发送到保存时对应的服务器。",
+    "sshSecretRetypeRequired": "服务器地址已更改：请重新输入 SSH 密码。已保存的密码只会发送到保存时对应的服务器。",
     "add": "添加",
     "edit": "编辑",
     "delete": "删除",
@@ -1187,6 +1189,7 @@
     "tagAccessReadOnly": "数据中心的 User Tag Access 设置已禁用标签修改",
     "tagAccessNoNewTags": "只能添加以下标签（数据中心 User Tag Access）",
     "tagAccessLocked": "已注册标签：只有能够管理此连接的用户才能移除",
+    "tagAccessZone": "微分段区域标签：只有您的提供商可以添加或移除",
     "manageTags": "管理标签",
     "deleteVm": "删除虚拟机",
     "deleteVmDisks": "同时删除关联磁盘",
@@ -6263,6 +6266,7 @@
       "activeKey": "当前数据密钥",
       "activeKeySince": "自 {date} 起",
       "noActiveKey": "暂无：正在等待每个进程持有新密钥",
+      "firstKeyWaits": "密钥 {kid} 已就绪。已存储的机密将从 {date} 起迁移到该密钥：请在此之前更新集群的所有节点",
       "pendingKey": "新密钥 {kid} 等待所有进程持有",
       "retiringKey": "旧密钥 {kid} 在无数据依赖后停用",
       "secrets": "已存储的机密",
@@ -10254,6 +10258,10 @@
     "placementConstrainedHa": "HA 规则"
   },
   "usersPage": {
+    "roleNeedsRight": "授予角色需要管理角色分配的权限。",
+    "providerJoinWarning": "仅属于客户租户的账户加入提供商租户时会被重置：它将在所有位置注销，并失去其密码和双因素认证。您可以在上方设置新密码。",
+    "credentialsResetPassword": "{user} 现在是提供商账户：它已在所有位置注销，旧密码和双因素认证已被移除。请为此用户设置新密码，在此之前该用户无法登录。",
+    "credentialsResetSso": "{user} 现在是提供商账户：它已在所有位置注销，双因素认证已被移除。下次登录将通过身份提供商进行。",
     "currentRoles": "当前角色",
     "roleOriginManual": "手动",
     "rolesManagedByProvider": "这些角色来自 {provider} 组映射，每次登录时重新评估。",
@@ -12825,7 +12833,7 @@
     "noSharedStorage": "此集群上未检测到 content=images 的共享存储。vDC 需要 HA 兼容的存储（CEPH/RBD、NFS…）。",
     "sharedBridgesTitle": "共享网桥（上行链路）",
     "sharedBridgesHint": "此 vDC 除自身 VNet 外还可连接的集群网桥。通常用于 WAN 或管理上行链路。",
-    "sharedBridgesHintRevised": "可选：授予 WAN 或管理上行链路的主机网桥。租户自己的网络是其在上方 SDN 区域中创建的 VNet。",
+    "sharedBridgesHintRevised": "可选：授予宿主机网桥，用于 WAN 或管理上行链路。共享网桥只提供其原生 VLAN；如需带标签的 VLAN，请在下方添加 VLAN 池。租户自己的网络是其在上方 SDN 区域中创建的 VNet。",
     "sdnZoneHint": "租户在我的 vDC 中的这个专用 VXLAN 区域中创建自己的 VNet。",
     "sdnZoneIdLabel": "SDN 区域 ID",
     "sdnZoneIdHelper": "可选。最多 8 个小写字母数字字符，以字母开头。留空则自动生成。",
@@ -13026,6 +13034,24 @@
     "storagePolicyAllAttached": "所有可用的存储策略均已分配。",
     "sharedBridgesDetected": "在此集群上检测到的网桥",
     "sharedBridgesNoDetected": "此集群上未检测到网桥。",
+    "sharedBridgeNotVlanAware": "并非在所有节点上都启用了 VLAN 感知：租户的网卡可访问该网桥承载的所有 VLAN。",
+    "openNics": {
+      "title": "对所有 VLAN 开放的网卡",
+      "hint": "这些 vDC 网卡未指定 VLAN，因此可访问其网桥的所有 VLAN。限制后只保留原生 VLAN，并立即生效，包括运行中的虚拟机。请取消勾选需要保持为 trunk 的网卡。",
+      "colGuest": "虚拟机",
+      "colVdc": "vDC",
+      "colTenant": "租户",
+      "colNic": "网卡",
+      "colBridge": "网桥",
+      "selectAll": "全选",
+      "notVlanAware": "网桥未启用 VLAN 感知",
+      "restart": "重启后受限",
+      "none": "所有 vDC 网卡都已限制在各自的 VLAN 内。",
+      "unread": "未读取：{names}",
+      "failed": "未更改：{names}",
+      "limited": "已将 {count} 个网卡限制为原生 VLAN。",
+      "limit": "{count, plural, =0 {限制为原生 VLAN} other {将 # 个网卡限制为原生 VLAN}}"
+    },
     "sharedBridgeLabelPlaceholder": "可选标签（例如 WAN /29 - 203.0.113.24/29）",
     "vxlanSectionTitle": "VXLAN / SDN Overlay",
     "vxlanSectionHint": "系统会为此 vDC 自动预配一个隔离的 VXLAN 区域。租户可自助创建自己的专用网络（VNet），VXLAN 与 VLAN 网络可以混用。",
@@ -17976,6 +18002,8 @@
       "NO_TARGET_NODE": "目标 vDC 当前没有主机有空间容纳此虚拟机。",
       "QUOTA_EXCEEDED": "将超出目标 vDC 的配额：",
       "TARGET_QEMU_TOO_OLD": "目标 vDC 的 QEMU 版本比此虚拟机旧：请离线移动（关闭在线模式）。",
+      "UNTAGGED_NIC_LIVE": "没有 VLAN 标签的网卡不能在线迁入网络 {bridge}：请离线移动虚拟机（关闭在线模式）。",
+      "PENDING_NIC_CHANGES": "该虚拟机有等待重启生效的网络更改：请先重启，或离线移动（关闭在线模式）。",
       "TARGET_TUNNEL_TOO_OLD": "目标 vDC 的集群尚未升级到 Proxmox VE 9.3：升级后即可将此虚拟机移动过去。"
     },
     "settings": {

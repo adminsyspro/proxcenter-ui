@@ -5,6 +5,8 @@
 import { NextResponse } from 'next/server'
 
 import { getConnectionOwnerPrisma } from '@/lib/connections/ownerPrisma'
+import { ROLLING_UPDATE } from '@/lib/orchestrator/bodyShapes'
+import { readKnownFields } from '@/lib/orchestrator/requestBody'
 import { loadOrchestratorSshAccess, type OrchestratorSshAccess } from '@/lib/orchestrator/sshCredentials'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 
@@ -16,17 +18,21 @@ export async function readRollingRelayRequest(req: Request): Promise<RollingRela
   const denied = await checkPermission(PERMISSIONS.AUTOMATION_EXECUTE)
   if (denied) return { response: denied }
 
-  const body = await req.json()
-  const connectionId = body?.connection_id
+  const raw = await req.json()
+  const connectionId = raw?.connection_id
 
   if (!connectionId) {
     return { response: NextResponse.json({ error: 'connection_id is required' }, { status: 400 }) }
   }
-  if (asksForFreeCommands(body?.config)) {
+  if (asksForFreeCommands(raw?.config)) {
     return { response: NextResponse.json({ error: FREE_COMMANDS_REFUSED }, { status: 400 }) }
   }
 
-  return { body, connectionId }
+  // Only the fields of the contract travel: the SSH access of the nodes is added by the route.
+  const read = readKnownFields(raw, ROLLING_UPDATE)
+  if ('response' in read) return read
+
+  return { body: read.body, connectionId }
 }
 
 /**

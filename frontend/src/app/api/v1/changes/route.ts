@@ -34,6 +34,8 @@ export async function GET(req: Request) {
       data.data = data.data
         .filter((c: any) => isChangeVisibleToTenant(c, ctx))
         .map((c: any) => redactChangeForTenant(c, ctx))
+      // The orchestrator counts the rows it returned, before the filter above.
+      if (data.total !== undefined) data.total = data.data.length
     }
 
     return NextResponse.json(data)

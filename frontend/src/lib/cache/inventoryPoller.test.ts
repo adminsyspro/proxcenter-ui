@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { holdGuestNics, resetNicHolds } from "@/lib/vdc/nicHold"
+
 import type { InventoryEvent } from "./inventoryPoller"
 
 /**
@@ -187,6 +189,28 @@ describe("inventoryPoller Auto-HA", () => {
     const calls = await haCallsFor({ type: "qemu", vmid: 9100, node: "n1", status: "stopped", tags: "prod;proxcenter-replica" })
 
     expect(calls).toEqual([])
+  })
+
+  it("waits for the NICs of a tenant's clone to be limited before HA starts it", async () => {
+    resetNicHolds()
+    const guest = { type: "qemu", vmid: 102, node: "n1", status: "stopped" }
+    const done = holdGuestNics("connA", 102)
+    expect(await haCallsFor(guest)).toEqual([])
+
+    done()
+    await settle()
+    expect(pveFetchMock.mock.calls.filter(call => call[1] === "/cluster/ha/resources")).toHaveLength(1)
+  })
+
+  it("does not start a guest whose NICs could not be limited", async () => {
+    resetNicHolds()
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    holdGuestNics("connA", 103)("locked")
+    expect(await haCallsFor({ type: "qemu", vmid: 103, node: "n1", status: "stopped" })).toEqual([])
+    await settle()
+    expect(pveFetchMock.mock.calls.filter(call => call[1] === "/cluster/ha/resources")).toEqual([])
+    expect(error).toHaveBeenCalledWith("[auto-ha] Failed to enable HA on vm:103:", expect.stringContaining("not limited"))
+    error.mockRestore()
   })
 
   it("matches the tag exactly, not as a substring", async () => {

@@ -32,6 +32,11 @@ vi.mock('@/lib/migration/orphan-sweep', () => ({ resolveInstanceId: () => 'repli
 vi.mock('@/lib/scheduler/lease', () => ({ tryAcquireLease: vi.fn(async () => true), releaseLease: vi.fn(async () => {}) }))
 vi.mock('./context', async (orig) => ({ ...(await orig<any>()), loadVdcById: h.loadVdcById, loadPveConnection: h.loadPveConnection, connectionOwnerTenant: async () => 'default' }))
 
+const allowedNetworks = vi.hoisted(() => vi.fn())
+vi.mock('../vnets', async (orig) => ({ ...(await orig<any>()), getAllowedNetworksForTenant: allowedNetworks }))
+
+import { nicsHeld, resetNicHolds } from '../nicHold'
+
 import { finalizeMove, followMove, reconcileMoves } from './runner'
 
 const SOURCE_VDC = {
@@ -66,6 +71,7 @@ beforeEach(() => {
   h.loadVdcById.mockImplementation(async (id: string) => (id === 'vdc-src' ? SOURCE_VDC : id === 'vdc-dst' ? TARGET_VDC : null))
   h.loadPveConnection.mockImplementation(async (id: string) => ({ id }))
   h.audit.mockResolvedValue(undefined)
+  allowedNetworks.mockResolvedValue(null)
   h.refresh.mockResolvedValue(undefined)
   h.ipamFindMany.mockResolvedValue([])
   h.ipamUpdate.mockResolvedValue({})
@@ -94,6 +100,35 @@ describe('finalizeMove', () => {
     expect(h.audit).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 'acme', userEmail: 'ops@acme.test', details: expect.objectContaining({ fromVdc: 'Paris', toVdc: 'Lyon' }) }))
     expect(h.forget).toHaveBeenCalledWith('conn-a', 'qemu', 105)
     expect(h.refresh).toHaveBeenCalledWith('conn-b', { id: 'conn-b' }, { type: 'qemu', vmid: 105 })
+  })
+
+  it('limits a NIC that lands without a tag on a VLAN-aware shared bridge of the target', async () => {
+    allowedNetworks.mockResolvedValue(new Map([['vmbr1', { kind: 'shared', vlanRanges: [] }]]))
+    h.pveFetch.mockImplementation(async (_conn: any, path: string, init?: any) => {
+      if (path === '/nodes/pve1-dr/network') return [{ iface: 'vmbr1', type: 'bridge', bridge_vlan_aware: 1 }]
+      return path.endsWith('/config') && !init ? { net0: 'virtio,bridge=vmbr1' } : null
+    })
+    await finalizeMove('m1')
+    expect(allowedNetworks).toHaveBeenCalledWith('acme', 'conn-b')
+    const put = h.pveFetch.mock.calls.find((c) => c[2]?.method === 'PUT' && String(c[1]).endsWith('/config'))!
+    expect(new URLSearchParams(put[2].body).get('net0')).toBe('virtio,bridge=vmbr1,tag=1')
+    // Before the pool: the tenant must not start it in between.
+    const pool = h.pveFetch.mock.calls.findIndex((c) => String(c[1]).startsWith('/pools/'))
+    expect(h.pveFetch.mock.calls.indexOf(put)).toBeLessThan(pool)
+  })
+
+  it('keeps out of the vDC a guest whose NICs could not be limited', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    allowedNetworks.mockResolvedValue(new Map([['vmbr1', { kind: 'shared', vlanRanges: [] }]]))
+    h.pveFetch.mockImplementation(async (_conn: any, path: string, init?: any) => {
+      if (path === '/nodes/pve1-dr/network') return [{ iface: 'vmbr1', type: 'bridge', bridge_vlan_aware: 1 }]
+      if (init?.method === 'PUT') throw new Error('locked')
+      return { net0: 'virtio,bridge=vmbr1' }
+    })
+    await finalizeMove('m1')
+    expect(h.moveUpdate).toHaveBeenLastCalledWith({ where: { id: 'm1' }, data: expect.objectContaining({ status: 'failed', error: expect.stringContaining('locked') }) })
+    expect(h.pveFetch.mock.calls.some((c) => String(c[1]).startsWith('/pools/'))).toBe(false)
+    error.mockRestore()
   })
 
   it('keeps the address on a stretched network and releases it elsewhere', async () => {
@@ -203,6 +238,33 @@ describe('followMove', () => {
     expect(h.watch).toHaveBeenCalledWith(expect.objectContaining({ upid: 'UPID:pve1:x', deleteSource: true, pollIntervalMs: 5000, targetVmid: '105', tenantId: 'default' }))
     expect(h.moveUpdateMany).toHaveBeenCalledWith({ where: { id: 'm1', holder: 'replica-b' }, data: { heartbeatAt: expect.any(Date) } })
     expect(h.moveUpdate).toHaveBeenLastCalledWith({ where: { id: 'm1' }, data: expect.objectContaining({ status: 'done' }) })
+  })
+
+  it('holds the guest on the target from the copy to the end of the move', async () => {
+    resetNicHolds()
+    h.watch.mockImplementation(async () => {
+      expect(nicsHeld('conn-b', 105)).toBe('pending')
+      return { outcome: 'completed', sourceLeft: false }
+    })
+    await followMove('m1')
+    expect(nicsHeld('conn-b', 105)).toBeNull()
+  })
+
+  it('keeps holding a guest that landed and could not be limited', async () => {
+    resetNicHolds()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    allowedNetworks.mockResolvedValue(new Map([['vmbr1', { kind: 'shared', vlanRanges: [] }]]))
+    h.pveFetch.mockRejectedValue(new Error('locked'))
+    h.watch.mockResolvedValue({ outcome: 'completed', sourceLeft: false })
+    await followMove('m1')
+    expect(nicsHeld('conn-b', 105)).toBe('failed')
+  })
+
+  it('holds nothing on the target once the copy failed', async () => {
+    resetNicHolds()
+    h.watch.mockResolvedValue({ outcome: 'failed', exitstatus: 'migration aborted' })
+    await followMove('m1')
+    expect(nicsHeld('conn-b', 105)).toBeNull()
   })
 
   it.each([

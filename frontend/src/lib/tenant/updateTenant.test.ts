@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
   tenantFindUniqueMock, tenantUpdateMock, userTenantFindManyMock, sessionUpdateManyMock,
@@ -214,5 +214,20 @@ describe('deleteTenant', () => {
     expect(userTenantFindManyMock).not.toHaveBeenCalled()
     expect(sessionUpdateManyMock).not.toHaveBeenCalled()
     expect(transactionMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('the kubectl relay forgets what it was told', () => {
+  const forget = vi.fn()
+  beforeEach(() => { forget.mockReset(); globalThis.__proxcenterForgetK8sRelay = forget })
+  afterEach(() => { globalThis.__proxcenterForgetK8sRelay = undefined })
+
+  it('when a tenant is disabled or deleted, not on another change', async () => {
+    await updateTenant('t1', { name: 'New' })
+    expect(forget).not.toHaveBeenCalled()
+    await updateTenant('t1', { enabled: false })
+    expect(forget).toHaveBeenCalledTimes(1)
+    await deleteTenant('t1')
+    expect(forget).toHaveBeenCalledTimes(2)
   })
 })

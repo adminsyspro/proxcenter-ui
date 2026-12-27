@@ -389,3 +389,23 @@ describe('POST provision with infrastructure bricks', () => {
     expect(startProvisionMock).not.toHaveBeenCalled()
   })
 })
+
+describe('the fields of a provisioning request', () => {
+  it.each([
+    { ConnectionID: 'conn-2' },
+    { connectionid: 'conn-2' },
+    { controlPlane: [{ name: 'cp1', ip: '10.0.0.10', vmid: 101, VMID: 102 }] },
+    { ['wor\u212Aers']: [] },
+  ])('refuses another spelling of a known one %#', async extra => {
+    startProvisionMock.mockClear()
+    const res = await callRoute((await import('./route')).POST, { method: 'POST', body: { ...validBody, ...extra } })
+    expect(res.status).toBe(400)
+    expect(startProvisionMock).not.toHaveBeenCalled()
+  })
+
+  it('leaves the unknown ones out', async () => {
+    startProvisionMock.mockClear()
+    await callRoute((await import('./route')).POST, { method: 'POST', body: { ...validBody, idempotencyKey: 'x', other: 1 } })
+    expect(startProvisionMock.mock.calls[0][0]).toEqual(validBody)
+  })
+})

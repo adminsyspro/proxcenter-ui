@@ -10,6 +10,7 @@ import { isSharedStorage } from '@/lib/proxmox/storage'
 import { DEFAULT_TENANT_ID } from '@/lib/tenant'
 
 import { clearVdcContextCache, getVdcContext } from './context'
+import { clearVdcVmidsCache } from './vmidsCache'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -403,6 +404,14 @@ export function tenantUploadPrefix(tenantId: string, slug: string | null | undef
   return `custom-${slug || tenantId.replace(/[^a-z0-9-]/gi, '').toLowerCase()}-`
 }
 
+/** The file name Proxmox keeps of a path: what follows its last `/` or `\`. */
+function storedBasename(name: unknown): string {
+  return String(name ?? '').split(/[/\\]/).pop() ?? ''
+}
+
+/** Characters Proxmox keeps as they are in an uploaded file name; it turns any other into `_`. */
+const STORED_NAME_RE = /^[A-Za-z0-9_.-]+$/
+
 export type UploadOwner = { kind: 'provider' } | { kind: 'tenant'; slug: string } | { kind: 'unknown' }
 
 /**
@@ -414,7 +423,7 @@ export type UploadOwner = { kind: 'provider' } | { kind: 'tenant'; slug: string 
  * treated as nobody's (hidden, never writable).
  */
 export function resolveUploadOwner(filename: string, slugs: Iterable<string>): UploadOwner {
-  const base = String(filename ?? '').split('/').pop() ?? ''
+  const base = storedBasename(filename)
   if (!base.startsWith('custom-')) return { kind: 'provider' }
   let best: string | null = null
   for (const s of slugs) {
@@ -434,6 +443,19 @@ export async function loadTenantSlugs(tenantId: string): Promise<{ mine: string;
   return { mine, all: [...all] }
 }
 
+const SNIPPET_PATH_RE = /^snippets\/[^/\\]+$/
+
+/**
+ * Whether a cloud-init file is the tenant's. Proxmox uploads no snippet: an
+ * administrator places it, and names it `custom-<slug>-` when it is for one
+ * tenant. Any other file of the storage may be another guest's.
+ */
+export function isTenantSnippet(path: string, slugs: { mine: string; all: string[] }): boolean {
+  if (!SNIPPET_PATH_RE.test(path)) return false
+  const owner = resolveUploadOwner(path, slugs.all)
+  return owner.kind === 'tenant' && owner.slug === slugs.mine
+}
+
 /** True when the tenant reaches `storage` only through an ISO library grant. */
 export function isLibraryOnlyStorage(scope: VdcScope, connId: string, storage: string): boolean {
   if (!scope.isoLibrariesByConnection?.get(connId)?.has(storage)) return false
@@ -446,7 +468,9 @@ export function isLibraryOnlyStorage(scope: VdcScope, connId: string, storage: s
  * On an ISO library that allows uploads, an iaas tenant's file is namespaced
  * with `custom-<slug>-` when it is not already (the storage browser sends the
  * raw file name), so the guard accepts it and the provider catalogue can never
- * be shadowed. Everywhere else the name is returned unchanged.
+ * be shadowed. The name is first written as Proxmox will store it ("My disk.iso"
+ * becomes "My_disk.iso"); one holding a `\` is left as it is, for the guard to
+ * refuse. Everywhere else the name is returned unchanged.
  */
 export async function tenantUploadFilename(connId: string, storage: string, filename: string): Promise<string> {
   const { getCurrentTenantId } = await import('@/lib/tenant')
@@ -459,13 +483,15 @@ export async function tenantUploadFilename(connId: string, storage: string, file
   const scope = infra.vdcScope
   const writable = scope.writableStoragesByConnection?.get(connId) ?? scope.storagesByConnection.get(connId) ?? new Set<string>()
   if (writable.has(storage) || !scope.uploadLibrariesByConnection?.get(connId)?.has(storage)) return filename
+  if (base.includes('\\')) return base
+  const stored = base.replace(/[^A-Za-z0-9_.-]/g, '_')
   const { mine, all } = await loadTenantSlugs(tenantId)
-  const owner = resolveUploadOwner(base, all)
+  const owner = resolveUploadOwner(stored, all)
   // Already ours: keep. Anything else (provider-looking, another tenant's
   // prefix, unknown prefix) gets our namespace in front; the guard then
   // re-checks ownership, so a name colliding with a longer slug still 403s.
-  if (owner.kind === 'tenant' && owner.slug === mine) return base
-  return `${tenantUploadPrefix(tenantId, mine)}${base}`
+  if (owner.kind === 'tenant' && owner.slug === mine) return stored
+  return `${tenantUploadPrefix(tenantId, mine)}${stored}`
 }
 
 export async function guardTenantStorageWrite(
@@ -520,6 +546,10 @@ export async function guardTenantStorageWrite(
       if (opts.content !== undefined && opts.content !== null && String(opts.content) !== 'iso') {
         return NextResponse.json({ error: 'Only ISO images can be written to an ISO library' }, { status: 403 })
       }
+      // Ownership is read from the name: it must be the one Proxmox stores.
+      if (!STORED_NAME_RE.test(filename)) {
+        return NextResponse.json({ error: 'File names on an ISO library may only hold letters, digits, ".", "_" and "-"' }, { status: 403 })
+      }
       const { mine, all } = await loadTenantSlugs(tenantId)
       const owner = resolveUploadOwner(filename, all)
       if (owner.kind !== 'tenant' || owner.slug !== mine) {
@@ -547,6 +577,16 @@ export async function guardTenantStorageWrite(
     }
   } catch {
     return NextResponse.json({ error: 'Storage not accessible' }, { status: 403 })
+  }
+
+  // A storage several vDCs write to: a file in another tenant's namespace is
+  // that tenant's.
+  if (storedBasename(opts.filename).startsWith('custom-')) {
+    const { mine, all } = await loadTenantSlugs(tenantId)
+    const owner = resolveUploadOwner(String(opts.filename), all)
+    if (owner.kind === 'tenant' && owner.slug !== mine) {
+      return NextResponse.json({ error: 'This file name belongs to another namespace, rename it' }, { status: 403 })
+    }
   }
 
   return null
@@ -606,7 +646,7 @@ export async function assertVdcPbsAccess(connId: string): Promise<VdcPbsAccess |
 // ---------------------------------------------------------------------------
 
 /**
- * Clears the in-memory vDC scope cache.
+ * Clears the in-memory vDC scope cache, and the guest ids resolved from it.
  *
  * Call this when vDCs are created, updated, or deleted to ensure the next
  * scope resolution picks up the latest state.
@@ -615,6 +655,7 @@ export async function assertVdcPbsAccess(connId: string): Promise<VdcPbsAccess |
  *                  If omitted, the entire cache is flushed.
  */
 export function clearVdcScopeCache(tenantId?: string): void {
+  clearVdcVmidsCache(tenantId)
   if (tenantId) {
     // Keys are `${tenantId}::${vdcId | 'all'}` — purge every context entry.
     const prefix = `${tenantId}::`

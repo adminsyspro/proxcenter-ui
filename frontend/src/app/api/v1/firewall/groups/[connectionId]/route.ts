@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server'
 
 import { getOrchestratorClient } from '@/lib/orchestrator/client'
 import { orchestratorPath } from '@/lib/orchestrator/path'
+import { refuseAmbiguousBody } from '@/lib/orchestrator/requestBody'
 import { getConnectionById } from '@/lib/connections/getConnection'
 import * as pveDirect from '@/lib/firewall/pveDirect'
 import { orchestratorOrPve } from '@/lib/firewall/withPveFallback'
@@ -64,6 +65,8 @@ async function postHandler(
     if (denied) return denied
 
     const body = await request.json()
+    const ambiguous = refuseAmbiguousBody(body)
+    if (ambiguous) return ambiguous
 
     const orchestrator = getOrchestratorClient()
     const created = await orchestratorOrPve(

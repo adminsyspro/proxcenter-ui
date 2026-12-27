@@ -10,15 +10,10 @@
 
 import { getVdcScope } from "@/lib/vdc/scope"
 import { getVdcContext } from "@/lib/vdc/context"
+import { setVdcVmids, vdcVmidsCache } from "@/lib/vdc/vmidsCache"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { pveFetch } from "@/lib/proxmox/client"
 
-interface CacheEntry {
-  data: Map<string, Set<string>>
-  expiry: number
-}
-
-const cache = new Map<string, CacheEntry>()
 const TTL_MS = 60_000
 
 /**
@@ -44,13 +39,13 @@ export async function getVdcVmidsByConnection(
   const key = `${tenantId}::${vdcContext ?? 'all'}`
 
   const now = Date.now()
-  const cached = cache.get(key)
+  const cached = vdcVmidsCache.get(key)
   if (cached && cached.expiry > now) return cached.data
 
   const vdcScope = await getVdcScope(tenantId, opts)
   const result = new Map<string, Set<string>>()
   if (!vdcScope) {
-    cache.set(key, { data: result, expiry: now + TTL_MS })
+    setVdcVmids(key, { data: result, expiry: now + TTL_MS })
     return result
   }
 
@@ -79,19 +74,9 @@ export async function getVdcVmidsByConnection(
     })
   )
 
-  cache.set(key, { data: result, expiry: now + TTL_MS })
+  setVdcVmids(key, { data: result, expiry: now + TTL_MS })
   return result
 }
 
-/** Manually invalidate the cache (e.g. after vDC mutations). */
-export function clearVdcVmidsCache(tenantId?: string): void {
-  if (tenantId) {
-    // Keys are `${tenantId}::${vdcId | 'all'}` — purge every context entry.
-    const prefix = `${tenantId}::`
-    for (const key of cache.keys()) {
-      if (key.startsWith(prefix)) cache.delete(key)
-    }
-  } else {
-    cache.clear()
-  }
-}
+/** Also called by clearVdcScopeCache: a change of the vDCs changes this map. */
+export { clearVdcVmidsCache } from "@/lib/vdc/vmidsCache"

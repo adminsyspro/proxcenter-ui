@@ -10,7 +10,7 @@ import GuestBatchDialog, { type GuestBatchTarget } from '@/components/GuestBatch
 import { useTagColors } from '@/contexts/TagColorContext'
 import type { GuestTagsWritten } from '@/hooks/useWrittenGuestTags'
 import { addableTags, removableTags, runBulkGuestTags } from '@/lib/inventory/bulkGuestTags'
-import { canCreateTagWith, fetchTagAccess, isTagReadOnly, type TagAccess } from '@/lib/proxmox/tagAccessClient'
+import { canCreateTagWith, fetchTagAccess, isReservedZoneTag, isTagReadOnly, type TagAccess } from '@/lib/proxmox/tagAccessClient'
 
 // Tags added to and removed from a hand-picked set of guests (ui#1630). The
 // other tags of each guest are left alone: the config route applies the change
@@ -109,8 +109,11 @@ export default function BulkTagsDialog({ guests, onTagsWritten, onClose }: Reado
   const toAdd = canCreate ? normalize([...add, typed]) : add
   const toRemove = remove.filter(tag => !toAdd.includes(tag))
 
+  const reserved = toAdd.some(tag => policies.some(policy => isReservedZoneTag(policy, tag)))
+
   let addHelp: string | undefined
   if (readOnly) addHelp = t('inventory.tagAccessReadOnly')
+  else if (reserved) addHelp = t('inventory.tagAccessZone')
   else if (!canCreate) addHelp = t('inventory.tagAccessNoNewTags')
 
   return (
@@ -121,7 +124,7 @@ export default function BulkTagsDialog({ guests, onTagsWritten, onClose }: Reado
       title={t('bulkTags.title', { count: guests.length })}
       description={t('bulkTags.running')}
       confirmLabel={t('common.apply')}
-      confirmDisabled={!access || readOnly || (toAdd.length === 0 && toRemove.length === 0)}
+      confirmDisabled={!access || readOnly || reserved || (toAdd.length === 0 && toRemove.length === 0)}
       run={options => runBulkGuestTags(guests, { add: toAdd, remove: toRemove }, {
         ...options,
         access: access ?? {},

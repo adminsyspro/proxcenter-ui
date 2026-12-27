@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { gzipSync } from 'node:zlib'
 import {
   asStatus, decodeRelease, groupRevisions, isNamespace, isReleaseName, releaseSecretName, revisionMetaOf, summaryOf,
+  MAX_RELEASE_VALUES, ReleaseTooLarge,
 } from './release'
 
 /** data.release as the API serves it: base64 of Helm's base64 of the gzipped JSON. */
@@ -73,5 +74,24 @@ describe('decodeRelease and summaryOf', () => {
     })
     expect(summaryOf({}, { revision: 1, status: 'failed', createdAt: '2026-11-29T09:00:00Z' })).toEqual({ revision: 1, status: 'failed', updatedAt: '2026-11-29T09:00:00Z' })
     expect(summaryOf({ info: { description: 'x'.repeat(2000) } }, { revision: 1, status: 'failed' }).description).toHaveLength(1000)
+  })
+})
+
+describe('a release made to cost', () => {
+  it('refuses more values than any chart holds, before reading them', () => {
+    const rel = { name: 'shop', namespace: 'web', config: { a: Array.from({ length: MAX_RELEASE_VALUES }, () => ({})) } }
+    expect(() => decodeRelease(encodeRelease(rel))).toThrow(ReleaseTooLarge)
+  })
+  it('gives what it decoded to be counted, and stops when that is refused', () => {
+    const rel = { name: 'shop', manifest: 'x'.repeat(5_000) }
+    let bytes = 0
+    decodeRelease(encodeRelease(rel), chunk => { bytes += chunk.length })
+    expect(bytes).toBe(JSON.stringify(rel).length)
+    expect(() => decodeRelease(encodeRelease(rel), () => { throw new Error('refused') })).toThrow('refused')
+  })
+  it('keeps short texts in a summary', () => {
+    const s = summaryOf({ chart: { metadata: { name: 'a'.repeat(5_000), version: 'b'.repeat(5_000), appVersion: 'c'.repeat(5_000) } }, info: { description: 'd'.repeat(5_000), last_deployed: 'e'.repeat(5_000) } }, { revision: 1, status: 'deployed' })
+    for (const v of [s.chart, s.chartVersion, s.appVersion, s.updatedAt]) expect(v!.length).toBeLessThanOrEqual(256)
+    expect(s.description).toHaveLength(1000)
   })
 })

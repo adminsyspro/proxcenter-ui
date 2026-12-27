@@ -7,6 +7,10 @@ import { refreshCachedGuests } from "@/lib/cache/guestSetRefresh"
 import { checkPermission, checkPermissions, buildNodeResourceId, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
 import { syncIpamForVmConfig } from "@/lib/vdc/ipamSync"
 import { releaseAllocationsForVm } from "@/lib/vdc/ipam"
+import { GUEST_TASK_WAIT } from "@/lib/proxmox/guestTask"
+import { beginProvisioning } from "@/lib/vdc/guestProvisioning"
+import { haStartsGuest } from "@/lib/proxmox/haRegistration"
+import { askProxmox, endAfterFailedTask, holdGuestNics, type EndHold } from "@/lib/vdc/nicHold"
 import { waitForTask } from "@/lib/proxmox/tasks"
 import { prisma } from "@/lib/db/prisma"
 import { getCurrentTenantId, DEFAULT_TENANT_ID } from "@/lib/tenant"
@@ -17,7 +21,11 @@ import { safeLog } from "@/lib/log/sanitize"
 import { type DriveQosCaps } from "@/lib/vdc/drives"
 import { restampGuestDrives } from "@/lib/vdc/driveGuard"
 import { filterRestoredNics } from "@/lib/vdc/nicFirewall"
+import { limitGuestNics, nicCorrections } from "@/lib/vdc/nativeVlan"
+import { getAllowedNetworksForTenant } from "@/lib/vdc/vnets"
+import { stripMacFromNet } from "@/lib/vdc/ipamScan"
 import { clearRestoredTags } from "@/lib/backups/restoreTagsCleanup"
+import { guestZoneTags, reservedZonePrefix, sameTags, withZoneTags, zoneTagsOf } from "@/lib/microseg/zoneTags"
 import { resolveCtRestoreStorage } from "@/lib/backups/ctRestoreStorage"
 import { checkTenantGuestScope } from "@/lib/vdc/guestScope"
 import { pbsIdentityOf, samePbsServer } from "@/lib/guestFileRestore/pbsPveStorages"
@@ -25,10 +33,11 @@ import type { Principal } from "@/lib/auth/principal"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { resolveVisibleConnectionIds } from "@/lib/api-tokens/scope"
 import { withAudit } from "@/lib/audit/withAudit"
-import { archiveGpuConfig, contingentRefusal, restoreContingentCheck } from "@/lib/gpu/vdcGuard"
+import { archiveGpuConfig, contingentRefusal, parseArchiveConfig, restoreContingentCheck } from "@/lib/gpu/vdcGuard"
 import { holdVdcLock } from "@/lib/gpu/vdcLock"
 import { releaseWhenTaskStops, reserveVdcGpus } from "@/lib/gpu/vdcPending"
 import { vdcPlacementRefusal } from "@/lib/vdc/placement"
+import { guardTenantRestore } from "@/lib/vdc/restoreGuard"
 
 export const runtime = "nodejs"
 
@@ -42,6 +51,10 @@ async function handler(
   // check until PVE accepted the restore, then they stay reserved until the
   // VM sits in its pool.
   let releaseGpuLock: (() => void) | null = null
+  // Quota of a vDC tenant's restored guest: reserved from the check until the
+  // task ends, released here when the restore is not started.
+  let releaseQuota: (() => void) | null = null
+  let endHold: EndHold | null = null
   try {
     const { id, node } = await ctx.params
 
@@ -72,6 +85,9 @@ async function handler(
     if (!vmid) {
       return NextResponse.json({ error: "VMID is required" }, { status: 400 })
     }
+    if (storage !== undefined && storage !== null && typeof storage !== 'string') {
+      return NextResponse.json({ error: "storage must be a string" }, { status: 400 })
+    }
 
     // Tenant scoping. Resolved up-front so every later branch (pbsBackup
     // path, direct-archive path, target storage) goes through the same
@@ -89,6 +105,7 @@ async function handler(
     let allowedStorages: Set<string> | null = null
     let writableStorages: Set<string> | null = null
     let vdcTenant = false
+    let vdc: Awaited<ReturnType<typeof resolveVdcForTenant>> = null
     if (infra.kind === 'iaas') {
       // Verify the target node is in the tenant's vDC. resolveVdcForTenant
       // throws NODE_NOT_AUTHORIZED when the node is outside the allow list;
@@ -107,6 +124,7 @@ async function handler(
         return NextResponse.json({ error: 'No vDC on this connection — restore not allowed' }, { status: 403 })
       }
       vdcTenant = true
+      vdc = vdcInfo
       const scope = infra.vdcScope
       if (!scope) {
         // Cannot happen for a non-default tenant after the v1.4.0 scope
@@ -187,6 +205,7 @@ async function handler(
     //    `pbsBackup: { pbsId, datastore, namespace, backupPath }` and we
     //    look up the PVE storage that targets this (datastore, namespace)
     //    pair, then compose `<storageName>:<backupPath>`.
+    let sourceVerified = false
     let archive: string | null = typeof archiveDirect === 'string' && archiveDirect ? archiveDirect : null
     if (!archive && pbsBackup && typeof pbsBackup === 'object') {
       const { pbsId, datastore, namespace, backupPath } = pbsBackup as {
@@ -216,6 +235,7 @@ async function handler(
           if (!ok) {
             return NextResponse.json({ error: 'PBS backup source is not authorised for this tenant' }, { status: 403 })
           }
+          sourceVerified = true
         }
       }
       // Look up the PBS connection to know which server the PVE storage
@@ -356,7 +376,24 @@ async function handler(
     } catch (err: any) {
       console.error(`[restore-pool] failed to resolve target pool: ${safeLog(err?.message ?? err)}`)
     }
-    const targetPool = targetVdc?.pvePoolName ?? null
+    const targetPool = targetVdc?.pvePoolName ?? vdc?.poolName ?? null
+
+    // The backup itself, the VMID, the networks and the quota of a vDC
+    // tenant's restore (lib/vdc/restoreGuard), judged on the vDC that receives
+    // the guest.
+    if (infra.kind === 'iaas') {
+      const receiving = targetVdc && targetVdc.id !== vdc?.vdcId
+        ? await resolveVdcForTenant(tenantId, id, node, targetVdc.id)
+        : vdc
+      if (!receiving) return NextResponse.json({ error: 'No vDC on this connection — restore not allowed' }, { status: 403 })
+      const verdict = await guardTenantRestore({
+        tenantId, connectionId: id, conn, infra, vdc: receiving, node,
+        type: type === 'lxc' ? 'lxc' : 'qemu', vmid: String(vmid), archive, sourceVerified,
+        targetStorage, overwritten, overrides: { memory, cores, sockets },
+      })
+      if ('denied' in verdict) return verdict.denied
+      releaseQuota = verdict.release
+    }
 
     // GPUs (#672): the VM a vDC tenant restores holds the GPUs of the backed-up
     // config, drawn on the contingent of the vDC whose pool receives it; a
@@ -420,6 +457,25 @@ async function handler(
     const omitTags = restoreTags === false
     if (omitTags) params.tags = ''
 
+    // On a cluster the tenant does not own, the micro-segmentation zone is the
+    // one the overwritten guest has now, none for a new guest: never the one of
+    // the backup, and an overwrite without tags does not take it off.
+    const zonePrefix = await reservedZonePrefix(id)
+    if (zonePrefix) {
+      try {
+        const backup = parseArchiveConfig(String(await pveFetch<string>(conn, `/nodes/${encodeURIComponent(node)}/vzdump/extractconfig?volume=${encodeURIComponent(archive)}`) ?? ''))
+        const replaced = overwritten
+          ? await pveFetch<any>(conn, `/nodes/${encodeURIComponent(overwritten.node)}/${overwritten.type}/${encodeURIComponent(String(vmid))}/config`)
+          : null
+        const zone = replaced ? guestZoneTags(id, vmid, zonePrefix, replaced.tags) : []
+        if (omitTags) params.tags = zone.join(';')
+        else if (!sameTags(zoneTagsOf(backup.tags, zonePrefix), zone)) params.tags = withZoneTags(backup.tags, zonePrefix, zone).join(';')
+      } catch (err: any) {
+        console.warn(`[restore-zone] vmid=${safeLog(vmid)} tags unreadable: ${safeLog(err?.message ?? err)}`)
+        return NextResponse.json({ error: 'Unable to read the tags of this backup right now. Please retry in a moment.' }, { status: 503 })
+      }
+    }
+
     // The vDC pool goes with the restore itself (ui#1532): PVE adds the guest
     // to it inside the task, before the autostart, so the guest never sits
     // outside its pool with the backed-up pxc_* tags, where the DRS would
@@ -435,7 +491,37 @@ async function handler(
     if (cores) params.cores = String(cores)
     if (sockets) params.sockets = String(sockets)
 
-    const result = await pveFetch<string>(
+    // The archive brings its own NICs back. For a vDC tenant, one outside the
+    // vDC was refused above (or comes back disconnected if the vDC changed
+    // since), and one without a tag on a shared bridge gets its native VLAN
+    // only. A VM takes them corrected with the restore, before any start;
+    // Proxmox ignores them for a container, corrected after the task like a VM
+    // whose archive cannot be read, and started after that only. An override
+    // pins its MAC: left out when the caller asked for new ones.
+    const restoreNetworks = vdcTenant ? await getAllowedNetworksForTenant(tenantId, id) : null
+    let correctedByRestore = !isLxc
+    if (restoreNetworks !== null && !isLxc) {
+      try {
+        const text = await pveFetch<string>(conn, `/nodes/${encodeURIComponent(node)}/vzdump/extractconfig?volume=${encodeURIComponent(archive)}`)
+        const corrections = await nicCorrections(conn, node, parseArchiveConfig(String(text ?? '')), restoreNetworks)
+        for (const [key, value] of Object.entries(corrections)) params[key] = unique ? stripMacFromNet(value) : value
+      } catch (err: any) {
+        console.warn(`[restore-network] vmid=${safeLog(vmid)} NICs corrected after the restore: ${safeLog(err?.message ?? err)}`)
+        correctedByRestore = false
+        if (params['live-restore']) {
+          return NextResponse.json({ error: 'Unable to read the network interfaces of this backup, which a live restore needs' }, { status: 503 })
+        }
+      }
+    }
+    // Over an existing guest, HA would start it before it is corrected.
+    if (overwritten && restoreNetworks !== null && !correctedByRestore && await haStartsGuest(conn, endpoint, vmid)) {
+      return NextResponse.json({ error: 'Restore refused: this guest is under high availability, which would start it before its network interfaces are limited to this vDC. Restore it to a new ID, or ask your provider.' }, { status: 403 })
+    }
+    const startOnceCorrected = !!start && restoreNetworks !== null && !correctedByRestore
+    if (startOnceCorrected) delete params.start
+
+    if (restoreNetworks !== null) endHold = holdGuestNics(id, String(vmid))
+    const result = await askProxmox(endHold, () => pveFetch<string>(
       conn,
       `/nodes/${encodeURIComponent(node)}/${endpoint}`,
       {
@@ -445,7 +531,8 @@ async function handler(
           'Content-Type': 'application/x-www-form-urlencoded',
         },
       }
-    )
+    ))
+    if (!result) endHold?.('no restore task to follow')
 
     // Released once the task is seen stopped, never on a lost poll or a timeout.
     const releaseGpuReservation = targetVdc && gpuDemand?.ok && gpuDemand.demand.length > 0
@@ -453,6 +540,12 @@ async function handler(
       : null
     releaseGpuLock?.()
     releaseGpuLock = null
+    if (releaseQuota) {
+      const release = releaseQuota
+      releaseQuota = null
+      if (result) after(() => releaseWhenTaskStops(conn, String(result), node, release))
+      else release()
+    }
 
     // roadmap#192: the restored guest shows on the next reload (locked while
     // the task runs), not after the inventory TTL.
@@ -474,18 +567,22 @@ async function handler(
     if (result) {
       const upid = String(result)
       const numericVmid = Number(vmid)
+      const provisioned = restoreNetworks === null
+        ? () => {}
+        : beginProvisioning(id, String(vmid), ['network'], { ttlMs: GUEST_TASK_WAIT.timeoutMs })
       const followUp = async () => {
         let taskError: unknown = null
         try {
-          await waitForTask(conn, node, upid)
+          await waitForTask(conn, node, upid, GUEST_TASK_WAIT)
         } catch (err: any) {
           console.error(`[restore] waitForTask failed for vmid=${safeLog(vmid)}: ${safeLog(err?.message ?? err)}`)
           taskError = err
+          if (endHold) await endAfterFailedTask(endHold, conn, `/nodes/${encodeURIComponent(node)}/${endpoint}/${encodeURIComponent(String(numericVmid))}/config`, `restore task: ${err?.message ?? err}`)
+          provisioned('network', `restore task: ${err?.message ?? err}`)
         }
 
-        // Drop the blank `tags:` line the empty override leaves behind. Also
-        // after a task that ended in warnings: the guest exists all the same.
-        if (omitTags) await clearRestoredTags({ conn, node, isLxc, vmid: numericVmid })
+        // Drop the blank `tags:` line the empty override leaves behind.
+        if (params.tags === '') await clearRestoredTags({ conn, node, isLxc, vmid: numericVmid })
 
         if (taskError) return
 
@@ -493,10 +590,28 @@ async function handler(
         // pool the task placed the guest in) lets the guest through on a reload.
         await refreshCachedGuests(id, conn)
 
+        let networkError: string | undefined
+        if (restoreNetworks !== null) {
+          networkError = await limitGuestNics({
+            conn, node, networks: restoreNetworks, logTag: `[restore-network] vmid=${safeLog(numericVmid)}`,
+            configPath: `/nodes/${encodeURIComponent(node)}/${endpoint}/${encodeURIComponent(String(numericVmid))}/config`,
+          })
+        }
+
         // The archive brings back its own NIC firewall flags: a guest a vDC
         // tenant restores is filtered by the provider's policy (#1539).
         if (vdcTenant) {
           await filterRestoredNics(conn, `/nodes/${encodeURIComponent(node)}/${endpoint}/${encodeURIComponent(String(numericVmid))}/config`, `[restore-nic-firewall] vmid=${safeLog(numericVmid)}`)
+        }
+        endHold?.(networkError)
+        provisioned('network', networkError)
+
+        if (startOnceCorrected && !networkError) {
+          try {
+            await pveFetch(conn, `/nodes/${encodeURIComponent(node)}/${endpoint}/${encodeURIComponent(String(numericVmid))}/status/start`, { method: 'POST' })
+          } catch (err: any) {
+            console.error(`[restore] start failed for vmid=${safeLog(numericVmid)}: ${safeLog(err?.message ?? err)}`)
+          }
         }
 
         // ── Post-restore storage-tier QoS restamp ──
@@ -565,6 +680,7 @@ async function handler(
         try {
           await followUp()
         } finally {
+          endHold?.('restore follow-up interrupted')
           if (releaseGpuReservation) await releaseWhenTaskStops(conn, upid, node, releaseGpuReservation)
         }
       })
@@ -585,10 +701,12 @@ async function handler(
       message: `Restore of ${isLxc ? 'CT' : 'VM'} ${vmid} started`,
     })
   } catch (e: any) {
+    endHold?.('restore request interrupted')
     console.error('Error restoring backup:', e)
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   } finally {
     releaseGpuLock?.()
+    releaseQuota?.()
   }
 }
 

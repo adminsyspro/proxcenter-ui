@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 
 import { applyMaxfilesTranslation, extractKeepLastFromPruneBackups } from "@/lib/backups/prune"
 import { namespaceMismatchResponse, storageNamespace } from "@/lib/backups/pbsNamespace"
+import { jobTargetError } from "@/lib/backups/jobTargets"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { buildStorageResourceId, checkPermission, filterStoragesByGrant, getRequestStorageGrantPerimeter, PERMISSIONS } from "@/lib/rbac"
@@ -275,6 +276,8 @@ async function postHandler(req: Request, ctx: RouteContext) {
     if (!id) {
       return NextResponse.json({ error: "Missing connection ID" }, { status: 400 })
     }
+    const targetError = jobTargetError(body)
+    if (targetError) return NextResponse.json({ error: targetError }, { status: 400 })
 
     // RBAC check - permission de créer des backup jobs, judged on the
     // destination storage (issue #921): a connection grant covers every

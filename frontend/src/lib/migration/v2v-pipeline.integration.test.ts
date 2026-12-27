@@ -94,6 +94,7 @@ import { startJobHeartbeat } from "./job-heartbeat"
 import { pveSetVmConfig, destroyPveVm } from "./pve-vm-config"
 import { audit } from "@/lib/audit"
 import { soapLogin, soapLogout, soapGetVmConfig, parseVmConfig } from "@/lib/vmware/soap"
+import { diskCopyTimeoutMs } from "./disk-copy-timeout"
 import { runVcenterNfcExport } from "./nfc-export"
 import { stopProcessGroupCommand } from "./remote-commands"
 import {
@@ -209,6 +210,10 @@ function unescapeSingleQuoted(s: string): string {
 // layout where only the per-node port tells the nodes apart.
 const NODE_SSH = { host: "203.0.113.10", port: 2202, source: "override" as const }
 
+/** What qemu-img says of a downloaded VMDK besides its own file. */
+let vmdkInfo: object = {}
+afterEach(() => { vmdkInfo = {} })
+
 async function sshRouter(_connId: string, _host: string, command: string) {
   if (command.startsWith("mkdir -p ") && command.includes("inspect-probe.done")) { probeLaunches.push(command); return ok("") }
   if (command.startsWith("cat ") && command.includes("/inspect-probe.done")) return ok("done")
@@ -251,9 +256,13 @@ async function sshRouter(_connId: string, _host: string, command: string) {
   if (command.startsWith("qm disk import ")) {
     return ok("Successfully imported disk as 'unused0:local:120/vm-120-disk-0.qcow2'")
   }
-  if (command.startsWith("du -sb ")) return ok("1073741824")
+  if (command.startsWith("du -s --block-size=1 ")) return ok("1073741824")
   // Post-copy integrity check (roadmap#1): a clean qcow2 of the expected size.
   if (command.startsWith("qemu-img check ")) return ok('{"corruptions": 0, "leaks": 0, "check-errors": 0}\nQEMU_IMG_CHECK_RC=0')
+  if (command.startsWith("qemu-img info -f vmdk ")) {
+    const path = /'([^']+)'/.exec(command)![1]
+    return ok(JSON.stringify({ format: "vmdk", filename: path, "format-specific": { data: { extents: [{ filename: path }] } }, ...vmdkInfo }))
+  }
   if (command.startsWith("qemu-img info ")) return ok('{"virtual-size": 1073741824, "format": "qcow2"}')
   // Block target: the region hash script runs once per side and prints one
   // `R<index> <sha256>` line per sampled region; identical hashes = clean copy.
@@ -606,12 +615,12 @@ describe("runV2vMigrationPipeline direct storage write (#292)", () => {
     await runPipelineToEnd("v2v-it-inactive", makeConfig())
 
     expect(prisma.row.status).toBe("completed")
-    // no direct write: raw conversion into the temp dir, byte-for-byte legacy
-    expect(v2vLaunches[0]).not.toContain("-of qcow2")
+    // no direct write: raw conversion into the temp dir
+    expect(v2vLaunches[0]).toContain("-of raw ")
     expect(v2vLaunches[0]).toContain("-os '/tmp/v2v-v2v-it-inactive'")
     // and the disk reaches the storage through the converting import
     const importCmd = sshCommands().find(c => c.startsWith("qm disk import ")) || ""
-    expect(importCmd).toContain("qm disk import 120 '/tmp/v2v-v2v-it-inactive/testvm-sda' 'local' --format qcow2")
+    expect(importCmd).toContain("qm disk import 120 '/tmp/v2v-v2v-it-inactive/testvm-sda.raw' 'local' --format qcow2")
   })
 })
 
@@ -674,6 +683,93 @@ describe("runV2vMigrationPipeline per-disk target storage (#317, lot 2)", () => 
     expect(attached.scsi0).toBe("local:120/vm-120-disk-0.qcow2,discard=on,iothread=1")
     expect(attached.scsi1).toBe("thin:vm-120-disk-1,discard=on,iothread=1")
     expect(attached.boot).toBe("order=scsi0")
+  })
+
+  it("writes a raw conversion to a block storage as raw, whatever the disk holds", { timeout: 15000 }, async () => {
+    queueV2vRuns([{ exit: 0, log: SUCCESS_LOG }])
+    diskListing = "testvm-sda\n"
+    vi.mocked(pveFetch).mockImplementation(withThinStorage as any)
+
+    await runPipelineToEnd("v2v-it-rawblock", makeConfig({ targetStorage: "thin" }))
+
+    expect(prisma.row.status).toBe("completed")
+    expect(v2vLaunches[0]).toContain("-of raw ")
+    const commands = sshCommands()
+    expect(commands).toContain("qemu-img convert -n -p -S 4K -f raw -O raw '/tmp/v2v-v2v-it-rawblock/testvm-sda' '/dev/thin/vm-120-disk-0' 2>&1")
+    expect(commands.filter(c => c.startsWith("qemu-img ")).every(c => c.includes(" -f raw "))).toBe(true)
+  })
+
+  // Discussion 1657: a 5 TB copy outlasts eight hours, and moves by whole
+  // hours between two lines of the virt-v2v log.
+  describe("while virt-v2v copies for hours", () => {
+    /** virt-v2v runs for `hours`, one per poll, with an unchanged log; `written` answers du. */
+    function longCopy(hours: number, written: (poll: number) => number) {
+      let polls = 0
+      queueV2vRuns([{ exit: 0, log: "[ 136.0] Copying disk 1/1\n" }])
+      vi.mocked(executeSSH).mockImplementation((async (connId: string, host: string, command: string) => {
+        if (command.startsWith("cat ") && command.includes("/v2v.exit") && polls < hours) {
+          polls++
+          vi.setSystemTime(Date.now() + 3_600_000)
+          return ok("RUNNING")
+        }
+        // The apparent size of a sparse output is final from the start.
+        if (command.startsWith("du -sb ")) return ok("5497558138880")
+        if (command.startsWith("du -s --block-size=1 ")) return ok(String(written(polls)))
+        return sshRouter(connId, host, command)
+      }) as any)
+    }
+    const run = async (jobId: string, capacityBytes: number) => {
+      prisma.connection.findUnique.mockResolvedValue(VCENTER_CONN as any)
+      const vm = vmwareSource(1)
+      vm.disks[0].capacityBytes = capacityBytes
+      vi.mocked(parseVmConfig).mockReturnValue(vm as any)
+      await runPipelineToEnd(jobId, vcenterConfig())
+    }
+
+    it("does not take a sparse output that is still being written for a stall", { timeout: 15000 }, async () => {
+      longCopy(3, poll => poll * 1e9)
+      await run("v2v-it-long-sparse", 1073741824)
+      expect(prisma.row.error ?? null).toBeNull()
+    })
+
+    it("stops a small VM after eight hours", { timeout: 15000 }, async () => {
+      longCopy(12, poll => poll * 1e9)
+      await run("v2v-it-long-small", 1073741824)
+      expect(String(prisma.row.error)).toContain("exceeded global timeout")
+    })
+
+    it("waits longer for a 5 TB one", { timeout: 15000 }, async () => {
+      longCopy(12, poll => poll * 1e9)
+      await run("v2v-it-long-5tb", 5 * 1024 ** 4)
+      expect(String(prisma.row.error ?? "")).not.toMatch(/timeout|stalled/)
+    })
+  })
+
+  // Written zeros are allocated on LVM-thin: a mostly empty disk would fill the pool.
+  it("skips the zeros of a disk copied to a thin volume that already reads as zero", { timeout: 15000 }, async () => {
+    queueV2vRuns([{ exit: 0, log: SUCCESS_LOG }])
+    diskListing = "testvm-sda\n"
+    vi.mocked(pveFetch).mockImplementation(withThinStorage as any)
+    vi.mocked(executeSSH).mockImplementation((async (connId: string, host: string, command: string) =>
+      command.startsWith("lvs --noheadings -o zero ") ? ok("  zero\n") : sshRouter(connId, host, command)) as any)
+
+    await runPipelineToEnd("v2v-it-thinzero", makeConfig({ targetStorage: "thin" }))
+
+    expect(prisma.row.status).toBe("completed")
+    expect(sshCommands()).toContain("qemu-img convert -n --target-is-zero -p -S 4K -f raw -O raw '/tmp/v2v-v2v-it-thinzero/testvm-sda' '/dev/thin/vm-120-disk-0' 2>&1")
+  })
+
+  it("describes a Hyper-V VM with VHDX and VHD disks in a domain XML, each with its format", { timeout: 15000 }, async () => {
+    queueV2vRuns([{ exit: 0, log: SUCCESS_LOG }])
+    diskListing = "testvm-sda\ntestvm-sdb\n"
+    vi.mocked(executeSSH).mockImplementation(((...a: any[]) => /^test -f '\/mnt\/hyperv/.test(String(a[2])) ? Promise.resolve({ success: true, output: "/mnt/hyperv\n/mnt/hyperv/a.vhdx" }) : (sshRouter as any)(...a)) as any)
+
+    await runPipelineToEnd("v2v-it-mixed", makeConfig({ diskPaths: ["/mnt/hyperv/a.vhdx", "/mnt/hyperv/b.vhd"] }))
+
+    expect(prisma.row.error ?? null).toBeNull()
+    const xml = sshCommands().find(c => c.startsWith("printf '%s' ") && c.includes("<domain"))!
+    expect(xml).toMatch(/type='?.*vhdx[^]*a\.vhdx[^]*vpc[^]*b\.vhd/)
+    expect(v2vLaunches[0]).toContain("virt-v2v -i libvirtxml ")
   })
 
   it("skips an excluded disk: its file is neither imported nor attached, and the next disk takes the next slot", { timeout: 15000 }, async () => {
@@ -877,7 +973,7 @@ describe("runV2vMigrationPipeline per-disk target storage (#317, lot 2)", () => 
 
     expect(prisma.row.status).toBe("failed")
     expect(probeLaunches).toHaveLength(1)
-    expect(probeLaunches[0]).toContain("guestfish --listen --ro -a ")
+    expect(probeLaunches[0]).toContain("guestfish --listen --ro --format=vmdk -a ")
     expect(probeLaunches[0]).toContain("/v2v-v2v-it-noroot-nfc/disk-0.vmdk")
     expect(messages()).toContain(LOOKALIKE_DIAGNOSIS)
     expect(String(prisma.row.error)).toContain(`Hint: ${LOOKALIKE_DIAGNOSIS}`)
@@ -914,7 +1010,7 @@ describe("runV2vMigrationPipeline Windows data disks (lab 22/10)", () => {
 
     expect(prisma.row.status).toBe("completed")
     const [run] = customizeRuns()
-    expect(run).toMatch(/ -a '[^']*\/testvm-sda' --mkdir /)
+    expect(run).toMatch(/ --format qcow2 -a '[^']*\/testvm-sda' --mkdir /)
     // Phase 6 attaches whatever lies in the output dir: the script is not there.
     const outputDir = /-a '([^']*)\/testvm-sda'/.exec(run)?.[1]
     expect(run).not.toContain(`${outputDir}/online-disks`)
@@ -950,16 +1046,21 @@ describe("runV2vMigrationPipeline Hyper-V disks (#1255)", () => {
   const ATTACHED = "/mnt/hyperv/TestVM01/Virtual Hard Disks/disk01.vhdx"
   let getVmCalls: any[][]
   let shareScans: string[]
+  /** Where the job reads that disk. */
+  const mountedAt = (jobId: string, path = ATTACHED) => path.replace("/mnt/hyperv/", `/mnt/hyperv-${jobId}/`)
+  const commands = () => vi.mocked(executeSSH).mock.calls.map(c => String(c[2]))
 
-  /** Source connection with credentials, share already mounted, every path present on it. */
+  /** Source connection with credentials, every path present on its share. */
   function hypervSource(getVM: (...args: any[]) => Promise<any>) {
     getVmCalls = []
     shareScans = []
     hypervFake.getVM = async (...args: any[]) => { getVmCalls.push(args); return getVM(...args) }
     prisma.connection.findUnique.mockResolvedValue({ baseUrl: "http://10.42.0.61", apiTokenEnc: "enc", hypervShareName: "VMs", insecureTLS: true } as any)
     vi.mocked(executeSSH).mockImplementation((async (connId: string, host: string, command: string) => {
-      if (command.startsWith("mountpoint -q /mnt/hyperv")) return ok("mounted")
-      if (command.startsWith("test -f ")) return ok("yes")
+      if (command.startsWith("test -f ")) {
+        const path = unescapeSingleQuoted(command.slice("test -f ".length, command.indexOf(" && ")))
+        return ok(`${path.split("/").slice(0, 3).join("/")}\n${path}`)
+      }
       if (command.startsWith("find /mnt/hyperv")) { shareScans.push(command); return ok("/mnt/hyperv/OtherVM/other-data.vhdx") }
       return sshRouter(connId, host, command)
     }) as any)
@@ -977,7 +1078,7 @@ describe("runV2vMigrationPipeline Hyper-V disks (#1255)", () => {
     expect(prisma.row.status).toBe("completed")
     expect(getVmCalls[0]).toEqual(["vm-1", { shareName: "VMs" }])
     expect(v2vLaunches).toHaveLength(1)
-    expect(v2vLaunches[0]).toContain(ATTACHED)
+    expect(v2vLaunches[0]).toContain(mountedAt("v2v-it-hyperv-attached"))
     expect(v2vLaunches[0]).not.toContain("other-data.vhdx")
     expect(shareScans).toEqual([])
     expect(messages()).toContain(`Disks attached to the VM on the Hyper-V host: ${ATTACHED}`)
@@ -990,7 +1091,7 @@ describe("runV2vMigrationPipeline Hyper-V disks (#1255)", () => {
     await runPipelineToEnd("v2v-it-hyperv-dialog", config({ diskPaths: [ATTACHED] }))
 
     expect(prisma.row.status).toBe("completed")
-    expect(v2vLaunches[0]).toContain(ATTACHED)
+    expect(v2vLaunches[0]).toContain(mountedAt("v2v-it-hyperv-dialog"))
     expect(v2vLaunches[0]).not.toContain("elsewhere.vhdx")
   })
 
@@ -1003,6 +1104,38 @@ describe("runV2vMigrationPipeline Hyper-V disks (#1255)", () => {
     expect(String(prisma.row.error)).toContain("Could not read the disks attached to this VM from the Hyper-V host over WinRM")
     expect(v2vLaunches).toHaveLength(0)
     expect(shareScans).toEqual([])
+  })
+
+  // Two jobs on a node, for two hosts: a shared mount point gave one the disks of the other.
+  it("mounts the share for this job only, without following its links, and removes it", { timeout: 15000 }, async () => {
+    for (const [jobId, exit] of [["v2v-it-hyperv-mount", 0], ["v2v-it-hyperv-mount-ko", 1]] as const) {
+      vi.mocked(executeSSH).mockClear()
+      hypervSource(vmWithDisks([ATTACHED]))
+      queueV2vRuns([{ exit, log: SUCCESS_LOG }])
+
+      await runPipelineToEnd(jobId, config())
+
+      expect(prisma.row.status).toBe(exit === 0 ? "completed" : "failed")
+      const root = `/mnt/hyperv-${jobId}`
+      const mount = commands().find(c => c.includes("mount -t cifs"))!
+      expect(mount.startsWith(`mkdir -p ${root} && mount -t cifs //'10.42.0.61'/'VMs' ${root} -o `)).toBe(true)
+      expect(mount).toContain(`mount -o remount,bind,nosuid,nodev,noexec,nosymfollow ${root} `)
+      expect(commands().filter(c => c.startsWith("umount "))).toEqual([`umount ${root} && rmdir ${root}`])
+      expect(commands().some(c => /\/mnt\/hyperv(?!-)/.test(c))).toBe(false)
+    }
+  })
+
+  it.each(["/mnt/hyperv/../../etc/a.vhdx", "/dev/pve/vm-100-disk-0", "/mnt/hyperv/a.qcow2"])("opens no %s", { timeout: 15000 }, async path => {
+    hypervSource(vmWithDisks([ATTACHED]))
+    await runPipelineToEnd("v2v-it-hyperv-path", config({ diskPaths: [path] }))
+    expect(prisma.row.status).toBe("failed")
+    expect(v2vLaunches).toHaveLength(0)
+
+    // Also without credentials, where the share is not mounted by the job.
+    prisma.connection.findUnique.mockResolvedValue({ baseUrl: "https://hyperv.local", apiTokenEnc: null, hypervShareName: null } as any)
+    await runPipelineToEnd("v2v-it-hyperv-path2", config({ diskPaths: [path] }))
+    expect(prisma.row.status).toBe("failed")
+    expect(v2vLaunches).toHaveLength(0)
   })
 
   it("fails plainly when the VM has no disk attached", { timeout: 15000 }, async () => {
@@ -1082,6 +1215,17 @@ describe("runV2vMigrationPipeline stops the whole virt-v2v process group (roadma
 })
 
 describe("runV2vMigrationPipeline Nutanix download stop (roadmap#217)", () => {
+  it("downloads the disks of the VM whatever paths the request carries", { timeout: 15000 }, async () => {
+    prisma.connection.findUnique.mockResolvedValue({ baseUrl: "https://prism.example:9440", apiTokenEnc: "enc", insecureTLS: true } as any)
+    queueV2vRuns([{ exit: 1, log: "" }])
+
+    await runPipelineToEnd("v2v-it-ntx-paths", makeConfig({ sourceType: "nutanix", diskPaths: ["/dev/pve/vm-100-disk-0"] }))
+
+    const commands = vi.mocked(executeSSH).mock.calls.map(c => String(c[2]))
+    expect(commands.some(c => c.includes("/nutanix-v2v-it-ntx-paths"))).toBe(true)
+    expect(commands.some(c => c.includes("/dev/pve/vm-100-disk-0"))).toBe(false)
+  })
+
   it("stops the curl download on cancel instead of leaving it writing into the removed directory", { timeout: 15000 }, async () => {
     const jobId = "v2v-it-ntx-cancel"
     nutanixFake.deleteImage.length = 0
@@ -1103,6 +1247,30 @@ describe("runV2vMigrationPipeline Nutanix download stop (roadmap#217)", () => {
     expect(rmDownloads).toBeGreaterThan(stop)
     expect(nutanixFake.deleteImage).toEqual(["img-a"])
     expect(prisma.row.status).toBe("cancelled")
+  })
+
+  it.each([
+    { name: "a full raw copy", size: 1073741824, info: null, input: "-if raw", file: "disk-0.raw" },
+    { name: "a qcow2 that stands alone", size: 4096, info: '{"format":"qcow2"}', input: "-if qcow2", file: "disk-0.qcow2" },
+    { name: "a qcow2 that names another file", size: 4096, info: '{"format":"qcow2","backing-filename":"/x"}', input: "-if raw", file: "disk-0.raw" },
+  ])("gives virt-v2v the format of the file downloaded: $name", { timeout: 15000 }, async ({ size, info, input, file }) => {
+    const jobId = `v2v-it-ntx-${file.slice(7)}-${size}-${info?.length ?? 0}`
+    prisma.connection.findUnique.mockResolvedValue({ baseUrl: "https://prism.example:9440", apiTokenEnc: "enc", insecureTLS: true } as any)
+    queueV2vRuns([{ exit: 0, log: SUCCESS_LOG }])
+    vi.mocked(executeSSH).mockImplementation(((...a: any[]) => {
+      const c = String(a[2])
+      if (c.startsWith("test -f ")) return Promise.resolve({ success: true, output: "yes" })
+      if (c.startsWith("stat -c '%s' ")) return Promise.resolve({ success: true, output: String(size) })
+      if (c.startsWith("qemu-img info -f qcow2") && c.includes("disk-0.raw")) return Promise.resolve({ success: true, output: info ?? "" })
+
+      return (sshRouter as any)(...a)
+    }) as any)
+
+    await runPipelineToEnd(jobId, makeConfig({ sourceType: "nutanix", diskPaths: undefined }))
+
+    const launch = v2vLaunches.find(c => c.includes("virt-v2v "))
+    expect(launch).toContain(`virt-v2v -i disk ${input} `)
+    expect(launch).toContain(`/nutanix-${jobId}/${file}`)
   })
 
   it("stops the curl download when it stalls", { timeout: 15000 }, async () => {
@@ -1203,6 +1371,65 @@ describe("runV2vMigrationPipeline with the guest conversion off (#1575)", () => 
     const logs = messages()
     expect(logs).toContain("Guest conversion is off: the disks are imported as they are, virt-v2v is not used")
     expect(logs.some(m => m.startsWith("Windows guest: boot disk on SATA and e1000 NICs"))).toBe(true)
+  })
+
+  it.each([false, true])("opens no download that names another file (conversion %s)", { timeout: 15000 }, async convertGuest => {
+    prisma.connection.findUnique.mockResolvedValue(VCENTER_CONN as any)
+    vi.mocked(parseVmConfig).mockReturnValue(source("linux", "bios") as any)
+    vmdkInfo = { "backing-filename": "/etc/x.vmdk", "full-backing-filename": "/etc/x.vmdk" }
+
+    await runPipelineToEnd(`v2v-it-parent-${convertGuest}`, unconverted({ convertGuest }))
+
+    expect(prisma.row.status).toBe("failed")
+    expect(String(prisma.row.error)).toContain("names another file")
+    expect(v2vLaunches).toHaveLength(0)
+    expect(sshCommands().some(c => c.startsWith("qemu-img convert"))).toBe(false)
+  })
+
+  it.each([
+    [1, "virt-v2v -i disk -if raw '"],
+    [2, "virt-v2v -i libvirtxml '"],
+  ])("converts %i disk(s) decoded to raw while they downloaded (discussion 1657)", { timeout: 15000 }, async (disks, input) => {
+    prisma.connection.findUnique.mockResolvedValue(VCENTER_CONN as any)
+    vi.mocked(parseVmConfig).mockReturnValue(source("linux", "bios", disks) as any)
+    vi.mocked(runVcenterNfcExport).mockImplementationOnce(async p => Array.from({ length: disks }, (_, i) => `${p.outputDir}/disk-${i}.nfcraw`))
+    // Read as a VMDK, a raw disk would be refused.
+    vmdkInfo = { format: "raw" }
+    queueV2vRuns([{ exit: 0, log: SUCCESS_LOG }])
+
+    await runPipelineToEnd(`v2v-it-decoded-${disks}`, unconverted({ convertGuest: true }))
+
+    expect(prisma.row.status).toBe("completed")
+    expect(v2vLaunches[0]).toContain(input)
+    const xml = sshCommands().find(c => c.startsWith("printf ") && c.includes("<domain"))
+    expect((xml?.match(/type='\\''raw'\\''/g) ?? []).length).toBe(disks === 1 ? 0 : disks)
+    expect(sshCommands().some(c => c.startsWith("qemu-img info -f vmdk"))).toBe(false)
+    // A decoded source left behind must never be listed as a disk to attach.
+    expect(sshCommands().find(c => c.startsWith("ls -1 "))).toContain("nfcraw")
+  })
+
+  it("renames a decoded disk into place without the conversion, and gives a 5 TB import the time it needs", { timeout: 15000 }, async () => {
+    const size = 5 * 1024 ** 4
+    prisma.connection.findUnique.mockResolvedValue(VCENTER_CONN as any)
+    const vm = source("linux", "bios")
+    vm.disks[0].capacityBytes = size
+    vi.mocked(parseVmConfig).mockReturnValue(vm as any)
+    vi.mocked(runVcenterNfcExport).mockImplementationOnce(async p => [`${p.outputDir}/disk-0.nfcraw`])
+    vi.mocked(pveFetch).mockImplementation((async (conn: unknown, path: string, init?: { method?: string }) =>
+      path === "/storage/thin" ? { type: "lvmthin" } : pveRouter(conn, path, init)) as any)
+    vi.mocked(executeSSH).mockImplementation((async (connId: string, host: string, command: string) =>
+      command.startsWith("stat -c %s ") ? ok(String(size))
+        : command.startsWith("qemu-img info ") ? ok(JSON.stringify({ "virtual-size": size, format: "raw" }))
+        : sshRouter(connId, host, command)) as any)
+    diskListing = "disk-000.raw\n"
+
+    await runPipelineToEnd("v2v-it-decoded-raw", unconverted({ targetStorage: "thin" }))
+
+    expect(prisma.row.error ?? null).toBeNull()
+    expect(prisma.row.status).toBe("completed")
+    expect(sshCommands().some(c => /^mv '[^']*\/disk-0\.nfcraw' '[^']*\/disk-000\.raw'/.test(c))).toBe(true)
+    const copy = vi.mocked(executeSSH).mock.calls.find(c => String(c[2]).startsWith("qemu-img convert -n "))
+    expect(copy?.[3]).toBe(diskCopyTimeoutMs(size))
   })
 
   it("copies no boot loader into an UEFI Windows and says how to boot it", { timeout: 15000 }, async () => {

@@ -63,8 +63,9 @@ import { conversionNotAppliedMessage, convertGuestAtCutover, GUEST_CONVERSION_ES
 import { createCutoverSpaceGate } from "./cutover-space"
 import { guestNicsFromNets } from "./guest-network"
 import { warnIfEl10OnLowCpu } from "../el10-check"
+import { isDatastoreDiskPath, isDatastoreName } from "../vmdk-descriptor"
 import { type SshTarget } from "@/lib/ssh/node-endpoint-core"
-import { OPENVDDK_DEFAULT_LIBDIR, OPENVDDK_KIT } from "./vddk-library"
+import { OPENVDDK_DEFAULT_LIBDIR, OPENVDDK_KIT, resolveVddkLibdir } from "./vddk-library"
 
 // ── Pure convergence planning (unit-tested) ──
 
@@ -233,7 +234,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
   await registerJob(jobId, prisma)
 
   // OpenVDDK (roadmap#177), unless the job was created with an explicit vddkLibdir.
-  const libdir = config.vddkLibdir || OPENVDDK_DEFAULT_LIBDIR
+  let libdir = OPENVDDK_DEFAULT_LIBDIR
   const budget = config.downtimeBudgetSec ?? 300
   const maxPasses = config.maxPasses ?? 5
   const cutoverMode = config.cutoverMode === "manual" ? "manual" : "auto"
@@ -266,6 +267,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     await updateJob(jobId, "planning")
     await appendStep(jobId, "planning", "Planning")
     await appendLog(jobId, "Warm migration: planning")
+    libdir = resolveVddkLibdir(config.vddkLibdir)
 
     if (!acquireVmLock(vmKey)) {
       throw new Error("A warm migration is already running for this source VM. Wait for it to finish or cancel it before starting another.")
@@ -306,6 +308,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     vmConfig.disks = diskPlan.kept.map(k => k.disk)
     for (const d of vmConfig.disks) {
       if (!d.datastoreName || !d.relativePath) throw new Error(`Disk "${d.label}" has no datastore path: ${d.fileName}`)
+      if (!isDatastoreName(d.datastoreName) || !isDatastoreDiskPath(d.relativePath)) throw new Error(`Disk "${d.label}" has an unusable datastore path: ${JSON.stringify(d.fileName)}`)
     }
     await updateJob(jobId, "planning", {
       sourceVmName: vmConfig.name,

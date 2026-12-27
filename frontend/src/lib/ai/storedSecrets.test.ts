@@ -56,3 +56,27 @@ describe("resolveMaskedAiSecrets", () => {
     expect(out.openaiKey).toBe("")
   })
 })
+
+describe("resolveMaskedAiSecrets: the address the key was saved for", () => {
+  const own = (openaiBaseUrl?: string) =>
+    getSettingWithSourceMock.mockResolvedValue({ tenantId: "t1", value: { openaiKey: sealAiSecret("sk-own"), openaiBaseUrl } })
+  const form = (openaiBaseUrl: string, provider = "openai") => ({ provider, openaiKey: AI_SECRET_MASK, openaiBaseUrl })
+
+  it("uses the key for the same server, the default one included", async () => {
+    own("https://llm.lab/v1")
+    expect((await resolveMaskedAiSecrets(form("https://llm.lab:443/v2"))).openaiKey).toBe("sk-own")
+    own()
+    expect((await resolveMaskedAiSecrets(form("https://api.openai.com/v1"))).openaiKey).toBe("sk-own")
+  })
+
+  it("refuses to use it for another server", async () => {
+    own("https://llm.lab/v1")
+    await expect(resolveMaskedAiSecrets(form("https://other.example/v1"))).rejects.toMatchObject({ code: "secret_retype_required" })
+    await expect(resolveMaskedAiSecrets(form(""))).rejects.toMatchObject({ code: "secret_retype_required" })
+  })
+
+  it("leaves it out when another provider is probed", async () => {
+    own("https://llm.lab/v1")
+    expect((await resolveMaskedAiSecrets(form("https://other.example/v1", "anthropic"))).openaiKey).toBe("")
+  })
+})

@@ -5,10 +5,10 @@
 // detectInfra for the CSI volumes and what is installed.
 
 import { CoreV1Api } from '@kubernetes/client-node'
-import { parseAllDocuments } from 'yaml'
 import { buildKubeClient, type BuildKubeClientInput } from '@/lib/k8s/server/client'
 import { withDeadline } from '@/lib/k8s/server/integrations'
 import { getHelmReleaseManifest } from '@/lib/k8s/server/helm'
+import { manifestDocuments } from './manifestDocs'
 import { detectInfra, type Presence } from '@/lib/k8s/infra/detect'
 import { getBricks } from '@/lib/k8s/infra/repo'
 
@@ -66,7 +66,7 @@ function addNames(out: ManifestNames, obj: any, namespace: string): void {
 export function manifestNames(manifest: string, namespace: string): ManifestNames {
   const out: ManifestNames = { objects: new Set(), pvcs: new Set(), services: new Set(), workloads: new Set(), claimTemplates: [] }
   if (!manifest.trim()) return out
-  for (const doc of parseAllDocuments(manifest) as any[]) addNames(out, documentObject(doc), namespace)
+  for (const doc of manifestDocuments(manifest)) addNames(out, documentObject(doc), namespace)
   return out
 }
 

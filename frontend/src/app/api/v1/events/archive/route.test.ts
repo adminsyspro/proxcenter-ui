@@ -208,6 +208,21 @@ describe('GET /api/v1/events/archive', () => {
     expect(pveFetchMock.mock.calls.some(c => String(c[1]).startsWith('/nodes/n2/tasks'))).toBe(false)
   })
 
+  it('a vDC tenant sees no task of a connection the vmid map does not know yet', async () => {
+    getInfraMock.mockResolvedValue({
+      kind: 'iaas',
+      vdcScope: {
+        connectionIds: new Set(['p1']),
+        pbsConnectionIds: new Set<string>(),
+        nodesByConnection: new Map([['p1', new Set(['n1'])]]),
+        poolsByConnection: new Map([['p1', new Set(['pool-a'])]]),
+      },
+    })
+    vdcVmidsMock.mockResolvedValue(new Map())
+
+    expect((await get()).body.data).toEqual([])
+  })
+
   it('a vDC tenant reads no host name in the status of a task', async () => {
     TASKS.n1[1].status = "can't lock file on n1"
     getInfraMock.mockResolvedValue({

@@ -57,6 +57,37 @@ describe('inspectGuestConfig', () => {
     expect(inspectGuestConfig({}).vcpus).toBe(1)
   })
 
+  it('keeps what the guest runs with until its removal is applied', () => {
+    const r = inspectGuestConfig(
+      { cores: 1, memory: 1024, scsi0: 'gold:vm-105-disk-0,size=20G', scsi2: 'gold:vm-105-disk-3,size=1G', net0: 'virtio=BC:24:11:00:00:01,bridge=vlan10' },
+      {
+        running: {
+          cores: 4, memory: 2048,
+          scsi0: 'gold:vm-105-disk-0,size=20G', scsi1: 'silver:vm-105-disk-1,size=7G', scsi2: 'gold:vm-105-disk-2,size=2G',
+          net0: 'virtio=BC:24:11:00:00:01,bridge=vlan10', net1: 'virtio=BC:24:11:00:00:02,bridge=vmbr0,tag=20',
+          hostpci0: '0000:01:00.0',
+        },
+      },
+    )
+    expect(r.storages).toEqual([
+      { storage: 'gold', disks: ['scsi0', 'scsi2'], sizeMb: 23 * 1024 },
+      { storage: 'silver', disks: ['scsi1'], sizeMb: 7 * 1024 },
+    ])
+    expect(r.totalDiskMb).toBe(30 * 1024)
+    expect(r.bridges).toEqual([{ bridge: 'vlan10', nics: ['net0'], tags: [] }, { bridge: 'vmbr0', nics: ['net1'], tags: [20] }])
+    expect(r.blockers).toEqual([{ code: 'PASSTHROUGH_DEVICE', context: { key: 'hostpci0' } }])
+    expect([r.vcpus, r.memoryMb]).toEqual([4, 2048])
+  })
+
+  it('reads the same guest when nothing is pending', () => {
+    expect(inspectGuestConfig(CONFIG, { running: { ...CONFIG } })).toEqual(inspectGuestConfig(CONFIG))
+  })
+
+  it('counts a detached volume at the size its storage reports', () => {
+    const r = inspectGuestConfig({ unused0: 'ceph-gold:vm-105-disk-9' }, { volumeBytes: new Map([['ceph-gold:vm-105-disk-9', 5 * 1024 ** 3]]) })
+    expect(r.storages).toEqual([{ storage: 'ceph-gold', disks: ['unused0'], sizeMb: 5 * 1024 }])
+  })
+
   it('refuses a cloud-init drive', () => {
     const r = inspectGuestConfig({ ...CONFIG, ide3: 'ceph-gold:vm-105-cloudinit,media=cdrom' })
     expect(r.blockers).toContainEqual({ code: 'CLOUD_INIT_DRIVE', context: { key: 'ide3' } })
@@ -132,6 +163,14 @@ describe('validateMoveMapping', () => {
       bridgeMap: { vlan10: 'vlan10', vmbr0: 'vmbr1' },
     }, { allowedStorages, allowedBridges: new Set(['vlan10', 'vmbr1']), vlanRanges: new Map([['vmbr1', [[10, 30]]]]) })
     expect(r).toEqual([])
+  })
+
+  it('accepts the native VLAN tag of a shared bridge on another shared bridge, not on a VNet', () => {
+    const guest = inspectGuestConfig({ net0: 'virtio,bridge=vmbr0,tag=1' })
+    const target = { allowedStorages: new Set<string>(), allowedBridges: new Set(['vmbr1', 'tnet']), vnetBridges: new Set(['tnet']) }
+    expect(validateMoveMapping(guest, { storageMap: {}, bridgeMap: { vmbr0: 'vmbr1' } }, target)).toEqual([])
+    expect(validateMoveMapping(guest, { storageMap: {}, bridgeMap: { vmbr0: 'tnet' } }, target))
+      .toEqual([{ code: 'VLAN_TAG_ON_VNET', context: { bridge: 'tnet' } }])
   })
 
   it('refuses a VLAN tag no VLAN pool of the target vDC covers', () => {

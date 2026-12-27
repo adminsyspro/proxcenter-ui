@@ -12,7 +12,8 @@ vi.mock('./client', () => ({
 }))
 
 import { listHelmReleases, getHelmHistory, getHelmRevision, getHelmRevisionNumbers, getHelmReleaseCurrent, getHelmReleaseManifest, clearHelmCache } from './helm'
-import { DECODE_PER_CALL } from '../helm/release'
+import { DECODE_PER_CALL, MAX_RELEASE_VALUES } from '../helm/release'
+import { openAnswer, resetAnswerBudget } from './answerBudget'
 
 const input: any = { clusterId: 'c1', credentialVersion: 1, server: 'https://k:6443', cred: { type: 'token', value: 't' } }
 const apiError = (code: number) => Object.assign(new Error('x'), { code })
@@ -35,6 +36,7 @@ const release = (ns: string, name: string, version: number, extra: Record<string
 
 beforeEach(() => {
   buildOk = true
+  resetAnswerBudget()
   clearHelmCache()
   for (const fn of Object.values(api)) fn.mockReset()
   api.readNamespacedSecret.mockImplementation(async ({ name, namespace }: any) => {
@@ -192,5 +194,38 @@ describe('getHelmReleaseCurrent and getHelmReleaseManifest (server only)', () =>
     const r = await getHelmReleaseManifest(input, 'web', 'shop')
     expect(r.ok).toBe(true)
     expect(r.value).toContain('kind: Secret')
+  })
+})
+
+describe('a release made to cost', () => {
+  const heavy = { config: { a: Array.from({ length: MAX_RELEASE_VALUES }, () => ({})) } }
+  const serve = (extra: Record<string, unknown>) => api.readNamespacedSecret.mockImplementation(async () => ({ data: { release: encode(release('web', 'shop', 1, extra)) } }))
+
+  it('is refused in full, and to an upgrade', async () => {
+    serve(heavy)
+    api.listNamespacedSecret.mockResolvedValue({ items: [meta('web', 'shop', 1)] })
+    expect(await getHelmRevision(input, 'web', 'shop', 1)).toEqual({ ok: false, errorCode: 'config' })
+    expect(await getHelmReleaseCurrent(input, 'web', 'shop')).toEqual({ ok: false, errorCode: 'config' })
+  })
+  it('keeps its metadata line in the list, and is not read again at each refresh', async () => {
+    serve(heavy)
+    api.listSecretForAllNamespaces.mockResolvedValue({ items: [meta('web', 'shop', 1, 'deployed')] })
+    for (let i = 0; i < 2; i++) expect((await listHelmReleases(input)).value!.releases).toEqual([expect.objectContaining({ name: 'shop', status: 'deployed', revision: 1 })])
+    expect(api.readNamespacedSecret).toHaveBeenCalledTimes(1)
+  })
+  it('has its manifest refused when its objects hold too many values', async () => {
+    serve({ manifest: '- a\n'.repeat(600_000) })
+    api.listNamespacedSecret.mockResolvedValue({ items: [meta('web', 'shop', 1)] })
+    expect((await getHelmRevision(input, 'web', 'shop', 1)).value!.manifest).toBeNull()
+    expect(await getHelmReleaseManifest(input, 'web', 'shop')).toEqual({ ok: false, errorCode: 'config' })
+  })
+  it('counts with the answers of its cluster', async () => {
+    const other = openAnswer('k:6443', { answer: Infinity, cluster: Infinity, all: Infinity, free: 0, settleMs: 0, heldShare: 1, holdMs: 0, deadlineMs: 0, used: () => 0 })
+    other.add(Buffer.alloc(64 << 20, 0x2c))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    serve({ manifest: 'x'.repeat(1 << 20) })
+    expect(await getHelmRevision(input, 'web', 'shop', 1)).toEqual({ ok: false, errorCode: 'unreachable' })
+    other.drop()
+    expect((await getHelmRevision(input, 'web', 'shop', 1)).ok).toBe(true)
   })
 })

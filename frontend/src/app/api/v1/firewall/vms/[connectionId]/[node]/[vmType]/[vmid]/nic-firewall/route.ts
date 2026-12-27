@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 
 import { getOrchestratorClient } from '@/lib/orchestrator/client'
 import { orchestratorPath } from '@/lib/orchestrator/path'
+import { refuseAmbiguousBody } from '@/lib/orchestrator/requestBody'
 import { verifyConnectionOwnership } from '@/lib/tenant'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
@@ -32,6 +33,8 @@ async function putHandler(req: NextRequest, ctx: RouteContext) {
     if (scopeDenied) return scopeDenied
 
     const body = await req.json()
+    const ambiguous = refuseAmbiguousBody(body)
+    if (ambiguous) return ambiguous
 
     const orchestrator = getOrchestratorClient()
 

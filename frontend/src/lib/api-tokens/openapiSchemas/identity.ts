@@ -79,7 +79,7 @@ export const IDENTITY_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> =
     type: "object",
     properties: {
       ...OIDC_SETTINGS,
-      client_secret: { type: "string", description: "Omitted: the stored secret is kept" },
+      client_secret: { type: "string", description: "Omitted: the stored secret is kept, for the servers it was saved for" },
       proxy_password: { type: "string", description: "Omitted: the stored one is kept" },
       group_role_mapping: {
         type: "array",

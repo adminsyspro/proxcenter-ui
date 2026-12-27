@@ -41,6 +41,7 @@ vi.mock('@/lib/tenant', () => ({
 vi.mock('@/lib/rbac', () => ({
   checkPermission: (...a: any[]) => h.checkPermission(...a),
   grantsPermission: (set: Set<string>, p: string) => set.has(p),
+  getCurrentGuestRowCheck: async () => () => true,
   PERMISSIONS: { ADMIN_SETTINGS: 'admin.settings', ADMIN_SETTINGS_VIEW: 'admin.settings.view', VM_VIEW: 'vm.view' },
 }))
 vi.mock('@/lib/vdc', () => ({

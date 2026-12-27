@@ -13,6 +13,8 @@ import { useTranslations } from 'next-intl'
 import { useLicense } from '@/contexts/LicenseContext'
 import { Features } from '@/lib/license/features'
 
+import KekProviderIcon from './KekProviderIcon'
+
 type Kind = 'config' | 'vault' | 'ovh' | 'scaleway'
 
 interface FieldSpec { name: string; key: string; required?: boolean; secret?: boolean; multiline?: boolean; placeholder?: string; hint?: boolean }
@@ -106,10 +108,16 @@ export default function KekDialog({ open, form, recoveryKey, onClose, onCreateRe
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField select size='small' label={t('provider')} value={kind} onChange={e => { setKind(e.target.value as Kind); setError(null) }}>
-            <MenuItem value='config'>{t('kinds.config')}</MenuItem>
+            <MenuItem value='config'>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <KekProviderIcon kind='config' />
+                <span>{t('kinds.config')}</span>
+              </Box>
+            </MenuItem>
             {(['vault', 'ovh', 'scaleway'] as const).map(k => (
               <MenuItem key={k} value={k} disabled={kmsLocked(k)}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
+                  <KekProviderIcon kind={k} />
                   <span>{t(`kinds.${k}`)}</span>
                   {kmsLocked(k) && (
                     <Box component='span' sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 0.5, fontSize: 12 }}>

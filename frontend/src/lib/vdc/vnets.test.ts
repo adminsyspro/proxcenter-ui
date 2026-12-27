@@ -613,6 +613,15 @@ describe('validateNetAgainstScope', () => {
     expect(validateNetAgainstScope('virtio,bridge=vmbr1,firewall=1', networks())).toEqual({ ok: true })
   })
 
+  it('accepts the native VLAN tag ProxCenter sets on a shared bridge, not on a VNet nor in trunks', async () => {
+    expect(validateNetAgainstScope('virtio,bridge=vmbr0,tag=1', networks())).toEqual({ ok: true })
+    expect(validateNetAgainstScope('virtio,bridge=vmbr1,tag=1', networks())).toEqual({ ok: true })
+    expect(validateNetAgainstScope('virtio,bridge=vmbr0,tag=1,trunks=150', networks())).toEqual({ ok: true })
+    expect(validateNetAgainstScope('virtio,bridge=vmbr0,tag=1,trunks=250', networks()).ok).toBe(false)
+    expect(validateNetAgainstScope('virtio,bridge=vnetacme,tag=1', networks()).ok).toBe(false)
+    expect(validateNetAgainstScope('virtio,bridge=vmbr0,trunks=1', networks()).ok).toBe(false)
+  })
+
   it('accepts trunks fully inside the pools', async () => {
     expect(validateNetAgainstScope('virtio,bridge=vmbr0,trunks=100;150', networks())).toEqual({ ok: true })
     expect(validateNetAgainstScope('virtio,bridge=vmbr0,trunks=100-120;305', networks())).toEqual({ ok: true })

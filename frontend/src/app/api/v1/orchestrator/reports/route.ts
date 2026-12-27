@@ -2,6 +2,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 import { orchestratorFetch } from '@/lib/orchestrator'
+import { REPORT_GENERATE } from '@/lib/orchestrator/bodyShapes'
+import { readKnownFields } from '@/lib/orchestrator/requestBody'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { applyReportRequestScope } from '@/lib/reports/connectionScope'
 import { withAudit } from '@/lib/audit/withAudit'
@@ -45,7 +47,9 @@ async function handlePost(request: NextRequest) {
     const denied = await checkPermission(PERMISSIONS.REPORTS_MANAGE)
     if (denied) return denied
 
-    const body = await request.json()
+    const read = readKnownFields(await request.json(), REPORT_GENERATE)
+    if ('response' in read) return read.response
+    const { body } = read
 
     // Enforce the report-type allow-list + resolve the connection scope (vDC
     // forced to its slice, provider narrow-only, 'vdc' type cleared). Authoritative.

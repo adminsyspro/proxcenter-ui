@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { orchestratorHeaders } from "@/lib/orchestrator/headers"
+import { orchestratorServiceHeaders } from "@/lib/orchestrator/headers"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export const runtime = "nodejs"
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   try {
     const ifNoneMatch = request.headers.get("if-none-match")
     const res = await fetch(`${ORCHESTRATOR_URL}/api/v1/license/connection/partner-logo`, {
-      headers: await orchestratorHeaders(ifNoneMatch ? { "If-None-Match": ifNoneMatch } : {}),
+      headers: orchestratorServiceHeaders(ifNoneMatch ? { "If-None-Match": ifNoneMatch } : {}),
       cache: "no-store",
     })
     const etag = res.headers.get("etag")

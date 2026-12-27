@@ -6,11 +6,13 @@ const checkPermissionMock = vi.fn<(...args: any[]) => Promise<Response | null>>(
 const listActiveLocksMock = vi.fn<() => Promise<any[]>>()
 const unlockLoginMock = vi.fn<(kind: string, key: string) => Promise<boolean>>()
 const auditMock = vi.fn()
+const providerMock = vi.fn<() => Promise<Response | null>>()
 
 vi.mock('@/lib/rbac', () => ({
   checkPermission: checkPermissionMock,
   PERMISSIONS: { ADMIN_COMPLIANCE: 'admin.compliance' },
 }))
+vi.mock('@/lib/tenant', () => ({ requireProviderTenant: providerMock }))
 vi.mock('@/lib/demo/demo-api', () => ({ demoResponse: () => null }))
 vi.mock('@/lib/auth/loginLockout', () => ({
   listActiveLocks: listActiveLocksMock,
@@ -28,6 +30,7 @@ const { GET, DELETE } = await import('./route')
 beforeEach(() => {
   vi.clearAllMocks()
   checkPermissionMock.mockResolvedValue(null)
+  providerMock.mockResolvedValue(null)
 })
 
 describe('/api/v1/compliance/login-lockouts', () => {
@@ -36,6 +39,14 @@ describe('/api/v1/compliance/login-lockouts', () => {
     const res = await callRoute(GET)
     expect(res.status).toBe(403)
     expect(listActiveLocksMock).not.toHaveBeenCalled()
+  })
+
+  it('is refused to a customer tenant, whatever its rights: the locks are the whole installation\'s', async () => {
+    providerMock.mockImplementation(async () => Response.json({ error: 'provider only' }, { status: 403 }))
+    expect((await callRoute(GET)).status).toBe(403)
+    expect((await callRoute(DELETE, { method: 'DELETE', searchParams: { kind: 'account', key: 'a@b.com' } })).status).toBe(403)
+    expect(listActiveLocksMock).not.toHaveBeenCalled()
+    expect(unlockLoginMock).not.toHaveBeenCalled()
   })
 
   it('GET lists the active locks', async () => {

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 
 import { DEFAULT_ANTHROPIC_MODEL, DEFAULT_OPENAI_MODEL } from '@/lib/ai/providerModels'
+import { ApiRequestError } from '@/lib/api/apiRequestError'
 import { DEFAULT_OLLAMA_MODEL, type PreflightVerdict } from '@/lib/ai/qualifiedModels'
 
 async function fetchJson(url: string, init?: RequestInit) {
@@ -12,7 +13,7 @@ async function fetchJson(url: string, init?: RequestInit) {
     json = text ? JSON.parse(text) : null
   } catch {}
 
-  if (!r.ok) throw new Error(json?.error || text || `HTTP ${r.status}`)
+  if (!r.ok) throw new ApiRequestError(json?.error || text || `HTTP ${r.status}`, json)
 
   return json
 }
@@ -88,7 +89,7 @@ export function useAISettings() {
 
       return { success: true } as const
     } catch (e: any) {
-      return { success: false, error: e?.message } as const
+      return { success: false, error: e?.message, code: e?.body?.code as string | undefined } as const
     } finally {
       setSaving(false)
     }

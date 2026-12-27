@@ -22,6 +22,14 @@ describe('parseGuestTags', () => {
 })
 
 describe('checkRestoredTagsOmitted', () => {
+  it('does not report the micro-segmentation zone an overwritten guest keeps', async () => {
+    const fetchImpl = vi.fn(async (url: string) => json({ data: url.endsWith('/tag-access') ? { zonePrefix: 'zone-' } : { tags: 'zone-web' } }))
+    const check = () => checkRestoredTagsOmitted({ connectionId: 'c', node: 'n', type: 'qemu', vmid: 1, attempts: 1, fetchImpl: fetchImpl as any, sleep: noSleep })
+    expect(await check()).toEqual({ status: 'clean' })
+    fetchImpl.mockImplementation(async url => json({ data: url.endsWith('/tag-access') ? { zonePrefix: 'zone-' } : { tags: 'zone-web;prod' } }))
+    expect(await check()).toEqual({ status: 'kept', tags: ['prod'] })
+  })
+
   it('reads the guest config route and reports a clean guest', async () => {
     const fetchImpl = vi.fn(async () => json({ data: { name: 'vm', tags: ' ' } }))
 
@@ -38,12 +46,14 @@ describe('checkRestoredTagsOmitted', () => {
     const res = await checkRestoredTagsOmitted({ connectionId: 'c', node: 'n', type: 'qemu', vmid: 1, attempts: 3, fetchImpl, sleep: noSleep })
 
     expect(res).toEqual({ status: 'kept', tags: ['prod', 'proxcenter-replica'] })
-    expect(fetchImpl).toHaveBeenCalledTimes(3)
+    // Once more for the zone tags the tenant cannot take off.
+    expect(fetchImpl).toHaveBeenCalledTimes(4)
   })
 
   it('settles as clean when a later read no longer shows tags', async () => {
     const fetchImpl = vi.fn()
       .mockResolvedValueOnce(json({ data: { tags: 'prod' } }))
+      .mockResolvedValueOnce(json({ data: { zonePrefix: null } }))
       .mockResolvedValueOnce(json({ data: {} }))
 
     const res = await checkRestoredTagsOmitted({ connectionId: 'c', node: 'n', type: 'qemu', vmid: 1, fetchImpl, sleep: noSleep })

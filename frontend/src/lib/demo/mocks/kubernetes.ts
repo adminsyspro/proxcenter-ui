@@ -20,6 +20,7 @@ import { suggestPolicy } from '@/lib/k8s/traffic/suggest'
 import type { TimelineEntry } from '@/lib/k8s/server/timeline'
 import { buildApplications } from '@/lib/k8s/applications/model'
 import { demoAccess } from '../k8s/access'
+import { demoNetwork } from '../k8s/network'
 import { demoRelay, demoRelaySessions } from '../k8s/relay'
 import { K8S_CHECK_IDS, runK8sAudit } from '@/lib/k8s/audit/checks'
 import { CHECK_REFERENCES } from '@/lib/k8s/audit/references'
@@ -680,6 +681,15 @@ function namespaceState(c: DemoK8sCluster, name: string) {
   }
 }
 
+/** The projects of a cluster: the production one has two, isolated from the rest. */
+function projectsOf(c: DemoK8sCluster) {
+  if (c.id !== 'demo-k8s-prod') return []
+  return [
+    { id: 'demo-proj-shop', name: 'Shop', description: 'The web shop and its data', networkIsolation: true, quota: { cpu: '24', memory: '48Gi', pods: '120' }, namespaces: ['shop'], members: 6, createdAt: isoAgo(100 * DAY) },
+    { id: 'demo-proj-payments', name: 'Payments', description: 'Payment API and ledger', networkIsolation: true, quota: { cpu: '12', memory: '24Gi', pods: '60' }, namespaces: ['payments'], members: 3, createdAt: isoAgo(90 * DAY) },
+  ]
+}
+
 function clusterRoute(c: DemoK8sCluster, method: string, sub: string, url: URL): any | null {
   const q = url.searchParams
   if (method === 'GET') {
@@ -714,13 +724,11 @@ function clusterRoute(c: DemoK8sCluster, method: string, sub: string, url: URL):
       case '/infra/volumes': return { volumes: c.apps.filter(a => a.pvcGi).map(a => ({ pv: `pvc-${uidOf(`${c.id}/${a.name}/pv`)}`, namespace: a.namespace, claim: `data-${a.name}-0`, size: `${a.pvcGi}Gi`, storage: 'ceph-vm', volume: `vm-9999-pvc-${uidOf(a.name).slice(0, 8)}` })) }
       case '/integrations': return c.integrations
       case '/projects': return {
-        projects: c.id === 'demo-k8s-prod' ? [
-          { id: 'demo-proj-shop', name: 'Shop', description: 'The web shop and its data', quota: { cpu: '24', memory: '48Gi', pods: '120' }, namespaces: ['shop'], members: 6, createdAt: isoAgo(100 * DAY) },
-          { id: 'demo-proj-payments', name: 'Payments', description: 'Payment API and ledger', quota: { cpu: '12', memory: '24Gi', pods: '60' }, namespaces: ['payments'], members: 3, createdAt: isoAgo(90 * DAY) },
-        ] : [],
+        projects: projectsOf(c),
         access: { all: true, view: null, manage: null, exec: null, namespaceProjects: null, asSelf: null },
         memberExposure: { nodePort: false, loadBalancer: true },
       }
+      case '/policies/network': return demoNetwork(c, projectsOf(c))
       case '/deploy-options': return deployOptions(c, q.get('namespace'))
       // An imported cluster has no layout: the add-workers and upgrade buttons stay hidden, as for the real route's refusal.
       case '/workers': return workers(c) ?? { status: 'none', phase: '', progress: 0, error: null, layout: null, upgrade: null }

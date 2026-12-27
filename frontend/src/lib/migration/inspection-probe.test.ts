@@ -30,7 +30,8 @@ describe("inspectionProbeScript", () => {
     expect(script).toContain("guestfish --listen --ro --format=qcow2 -a '/var/lib/vz/i1602/disk0.qcow2' -a '/tmp/it'\\''s.qcow2'")
     expect(script).toContain(`g mount-ro "$dev" /`)
     expect(script).not.toMatch(/g mount "|g mount-options|g mount-vfs/)
-    expect(inspectionProbeScript(["/x.vmdk"])).toContain("guestfish --listen --ro -a '/x.vmdk'")
+    // without one, each disk is opened in the format its name gives
+    expect(inspectionProbeScript(["/x.vmdk", "/y.raw", "/z.vhd"])).toContain("guestfish --listen --ro --format=vmdk -a '/x.vmdk' --format=raw -a '/y.raw' --format=vpc -a '/z.vhd'")
   })
 
   it("bounds every guestfish call and always closes the appliance", () => {
@@ -145,7 +146,7 @@ describe("runInspectionProbe", () => {
     expect(msg).toMatch(/Linux \/usr\/local/)
     const cmds = ssh.mock.calls.map(c => c[0])
     expect(cmds[0]).toMatch(/^mkdir -p '\/var\/tmp\/v2v-j1' && rm -f '\/var\/tmp\/v2v-j1\/inspect-probe\.txt' '\/var\/tmp\/v2v-j1\/inspect-probe\.done' && nohup bash -c '/)
-    expect(cmds[0]).toContain("guestfish --listen --ro -a ")
+    expect(cmds[0]).toContain("guestfish --listen --ro --format=vmdk -a ")
     expect(cmds.at(-1)).toBe("rm -f '/var/tmp/v2v-j1/inspect-probe.txt' '/var/tmp/v2v-j1/inspect-probe.done'")
   })
 

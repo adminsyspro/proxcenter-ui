@@ -63,6 +63,12 @@ const nextConfig: NextConfig = {
                 { key: 'X-Content-Type-Options', value: 'nosniff' },
                 { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
                 { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+                // No <base> that sends relative addresses elsewhere, and framed
+                // by our own pages only (the consoles of the task bar). No
+                // script-src: Next and the console pages run inline scripts.
+                // No object-src: a browser may show the PDF of the report
+                // preview through a plugin element.
+                { key: 'Content-Security-Policy', value: "base-uri 'self'; frame-ancestors 'self'" },
                 { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
             ],
         },

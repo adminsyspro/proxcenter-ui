@@ -235,7 +235,7 @@ async function build() {
   } as Parameters<typeof verifyDiskIntegrity>[0]))
   add("integrity-zvol", "lib/migration/integrity.ts", buildRegionHashScript({ kind: "raw", path: VOL2 }, [REGION]))
   add("integrity-qcow2-check", "lib/migration/integrity.ts", buildQemuImgCheckCmd("/var/lib/vz/images/105/vm-105-disk-0.qcow2"))
-  add("integrity-qcow2-info", "lib/migration/integrity.ts", buildQemuImgInfoCmd("/var/lib/vz/images/105/vm-105-disk-0.qcow2"))
+  add("integrity-qcow2-info", "lib/migration/integrity.ts", buildQemuImgInfoCmd("/var/lib/vz/images/105/vm-105-disk-0.qcow2", "qcow2"))
   add("integrity-fault-hook", "lib/migration/integrity.ts", buildFaultInjectCmd({ kind: "raw", path: VOL }, REGION)!)
 
   // ── Guest conversion at cutover ──

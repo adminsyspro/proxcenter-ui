@@ -6,7 +6,7 @@
 // ProxCenter installs the upstream release as published. It lives in its own
 // directory: a Broadcom VDDK already on a node stays where it is, untouched,
 // and nbdkit loads whichever library the `libdir=` it is given holds (an
-// explicit `vddkLibdir` from the API can still point at one).
+// explicit `vddkLibdir` from the API can still point at Broadcom's directory).
 // Pure: no database, no SSH, so client components can import the constants.
 
 import { stripTrailing } from '@/utils/string'
@@ -15,6 +15,18 @@ import { stripTrailing } from '@/utils/string'
 export const OPENVDDK_DEFAULT_LIBDIR = "/usr/lib/openvddk"
 /** Where Broadcom's VDDK lives on nodes prepared before OpenVDDK: never written to. */
 export const BROADCOM_DEFAULT_LIBDIR = "/usr/lib/vmware-vix-disklib"
+
+/**
+ * The library directory a migration asked for, OpenVDDK's when it named none.
+ * The node loads this library as root, so a request only chooses between the
+ * two directories its administrator installs a VDDK in; throws for any other.
+ */
+export function resolveVddkLibdir(requested: unknown): string {
+  if (requested === undefined || requested === null || requested === "") return OPENVDDK_DEFAULT_LIBDIR
+  const dir = typeof requested === "string" ? stripTrailing(requested, "/") : ""
+  if (dir === OPENVDDK_DEFAULT_LIBDIR || dir === BROADCOM_DEFAULT_LIBDIR) return dir
+  throw new Error(`vddkLibdir must be ${OPENVDDK_DEFAULT_LIBDIR} or ${BROADCOM_DEFAULT_LIBDIR}`)
+}
 
 /**
  * The OpenVDDK release ProxCenter installs, pinned. The kit's SHA-256 is checked

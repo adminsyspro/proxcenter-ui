@@ -317,7 +317,7 @@
       "id": "integrity-qcow2-info",
       "file": "lib/migration/integrity.ts",
       "stream": false,
-      "command": "qemu-img info --output=json '/var/lib/vz/images/105/vm-105-disk-0.qcow2' 2>&1"
+      "command": "qemu-img info -f qcow2 --output=json '/var/lib/vz/images/105/vm-105-disk-0.qcow2' 2>&1"
     },
     {
       "id": "integrity-fault-hook",

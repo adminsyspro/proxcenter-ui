@@ -19,13 +19,13 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import DOMPurify from 'dompurify'
 import {
   Alert, Box, Button, Card, CardContent, CircularProgress, Dialog, DialogActions, DialogContent,
   DialogTitle, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Stack, TextField, Tooltip, Typography,
 } from '@mui/material'
 
 import { downloadJson } from '@/lib/export/download'
+import { sanitizeNoteHtml } from '@/lib/html/sanitizeNotes'
 import { parseSecureBlock, recoveryKit, type PreviousKey } from '@/lib/secureNotes/block'
 import {
   DEFAULT_ITERATIONS, MIN_PASSPHRASE_LENGTH, SecureNoteError, changePassphrase, deriveSecureKey, generateSalt,
@@ -68,16 +68,6 @@ interface Props {
   canEdit: boolean
   /** Reloads the notes after a write (or a conflict). */
   onSaved: () => void
-}
-
-/**
- * Stricter than the public notes: no image and no inline style, the two ways
- * a crafted note could send what it shows to another host.
- */
-const SECURE_SANITIZE = {
-  ALLOWED_TAGS: ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'br', 'b', 'i', 'u', 'strong', 'em', 'a', 'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'pre', 'code', 'blockquote', 'span', 'div', 'sup', 'sub', 'dl', 'dt', 'dd'],
-  ALLOWED_ATTR: ['href', 'title', 'class', 'target', 'colspan', 'rowspan'],
-  ADD_ATTR: ['target'],
 }
 
 /** The tenant's key, as the browser needs it to check a passphrase. */
@@ -413,7 +403,8 @@ export default function SecureNotesPanel({ vmKey, secret, canEdit, onSaved }: Pr
               {view.text ? (
                 <Box
                   sx={{ lineHeight: 1.8, fontSize: '0.875rem', ...markdownSx }}
-                  dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(parseMarkdown(view.text), SECURE_SANITIZE) }}
+                  // No image: showing a secure note reaches no other host.
+                  dangerouslySetInnerHTML={{ __html: sanitizeNoteHtml(parseMarkdown(view.text), { images: false }) }}
                 />
               ) : (
                 <Typography variant="body2" sx={{ opacity: 0.5, fontStyle: 'italic' }}>{t('inventory.secureNotes.empty')}</Typography>

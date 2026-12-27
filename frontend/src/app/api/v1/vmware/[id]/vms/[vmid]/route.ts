@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { getSessionPrisma } from "@/lib/tenant"
 import { decryptSecret } from "@/lib/crypto/secret"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { isValidSourceVmId } from "@/lib/migration/source-vm-id"
 import { soapLogin, soapLogout, soapRequest, extractProp, soapResolveHostInventoryPaths, parseNicDevices, nicDeviceRegex, hasVirtualTpm, soapGetGuestIdentities, soapNameDistributedNics } from "@/lib/vmware/soap"
 import { isEl10Guest } from "@/lib/migration/cpu-level"
 
@@ -18,10 +19,10 @@ export async function GET(
 ) {
   try {
     const prisma = await getSessionPrisma()
-    const denied = await checkPermission(PERMISSIONS.CONNECTION_VIEW)
-    if (denied) return denied
-
     const { id, vmid } = await params
+    const denied = await checkPermission(PERMISSIONS.CONNECTION_VIEW, "connection", id)
+    if (denied) return denied
+    if (!isValidSourceVmId(vmid)) return NextResponse.json({ error: "Invalid VM reference" }, { status: 400 })
     const conn = await prisma.connection.findUnique({
       where: { id },
       select: { id: true, name: true, baseUrl: true, apiTokenEnc: true, insecureTLS: true, type: true, subType: true, vmwareDatacenter: true },

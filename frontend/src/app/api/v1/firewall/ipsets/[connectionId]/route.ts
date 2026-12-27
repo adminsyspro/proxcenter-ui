@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server'
 
 import { getOrchestratorClient } from '@/lib/orchestrator/client'
 import { orchestratorPath } from '@/lib/orchestrator/path'
+import { refuseAmbiguousBody } from '@/lib/orchestrator/requestBody'
 import { verifyConnectionOwnership } from '@/lib/tenant'
 import { resolveCallerInfraScope } from '@/lib/tenant/iaasGuard'
 import { iaasFirewallNamesView } from '@/lib/connections/iaasView'
@@ -62,6 +63,8 @@ async function postHandler(
     if (denied) return denied
 
     const body = await request.json()
+    const ambiguous = refuseAmbiguousBody(body)
+    if (ambiguous) return ambiguous
 
     const orchestrator = getOrchestratorClient()
     const created = await orchestratorOrPve(

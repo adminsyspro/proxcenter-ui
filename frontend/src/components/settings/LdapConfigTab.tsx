@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 
+import { secretRetypeText } from '@/lib/crypto/secretRetypeText'
+
 import MappingOrderButtons from './MappingOrderButtons'
 import { LdapTestChecks, LdapUserLookupDiagnostic } from './LdapDiagnostics'
 import type { LdapTestCheck } from './LdapDiagnostics'
@@ -191,7 +193,7 @@ export default function LdapConfigTab() {
       const data = await res.json()
 
       if (!res.ok) {
-        setError(data.error || t('ldap.saveError'))
+        setError(secretRetypeText(data, t) || data.error || t('ldap.saveError'))
         return
       }
 
@@ -230,7 +232,7 @@ export default function LdapConfigTab() {
       if (res.ok && data.success) {
         setTestResult({ success: true, message: checks.length ? t('ldap.checks.successSummary') : (data.message || t('ldap.testSuccess')), checks })
       } else {
-        setTestResult({ success: false, message: data.error || data.message || t('ldap.testFailed'), checks })
+        setTestResult({ success: false, message: secretRetypeText(data, t) || data.error || data.message || t('ldap.testFailed'), checks })
       }
     } catch (e) {
       setTestResult({ success: false, message: t('ldap.connectionError') })

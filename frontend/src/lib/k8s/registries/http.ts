@@ -1,13 +1,17 @@
 import * as https from 'node:https'
 import * as tls from 'node:tls'
+import { clusterName, openAnswer } from '@/lib/k8s/server/answerBudget'
 import { buildGuardedTransport } from '../server/ssrf'
 
 // Every call to a registry or to its listing API goes through here: HTTPS
 // only, through the SSRF-guarded agent the cluster clients use (private
 // networks allowed, loopback, link-local and metadata refused), a 10 s
-// deadline, a 5 MB answer at most and no redirect followed.
+// silence at most, 60 s in all, a 5 MB answer at most and no redirect followed.
+// What the answers hold in memory is counted with those of the clusters.
 
 export const REGISTRY_TIMEOUT_MS = 10_000
+/** The whole answer, however slowly it comes. */
+const DEADLINE_MS = 60_000
 export const REGISTRY_MAX_BYTES = 5 * 1024 * 1024
 
 export type RegistryErrorCode =
@@ -47,6 +51,10 @@ export interface RegistryRequest {
   body?: string
   /** Idle timeout of the socket; REGISTRY_TIMEOUT_MS by default. */
   timeoutMs?: number
+  /** For the whole answer; DEADLINE_MS by default. */
+  deadlineMs?: number
+  /** Whose answers this one is counted with; the host it comes from by default. */
+  countedAs?: string
 }
 
 /** One guarded agent per registry and per call chain: its custom CA is added to the public ones, since a token realm can live elsewhere. */
@@ -87,7 +95,13 @@ function networkError(err: NodeJS.ErrnoException): RegistryError {
 
 export function registryRequest(agent: https.Agent, rawUrl: string, req: RegistryRequest = {}): Promise<RegistryResponse> {
   const url = httpsUrl(rawUrl)
-  return new Promise((resolve, reject) => {
+  const answer = openAnswer(req.countedAs ?? clusterName(url.href))
+  let deadline: ReturnType<typeof setTimeout> | undefined
+  return new Promise<RegistryResponse>((resolve, reject) => {
+    const failed = (e: Error) => {
+      answer.drop()
+      reject(e instanceof RegistryError ? e : networkError(e))
+    }
     const r = https.request(
       url,
       {
@@ -105,23 +119,31 @@ export function registryRequest(agent: https.Agent, rawUrl: string, req: Registr
             r.destroy(new RegistryError('too_large', 'answer too large'))
             return
           }
+          try {
+            answer.add(c)
+          } catch {
+            r.destroy(new RegistryError('too_large', 'too much was read at once'))
+            return
+          }
           chunks.push(c)
         })
         res.on('end', () => {
+          answer.read()
           const headers: Record<string, string> = {}
           for (const [k, v] of Object.entries(res.headers)) {
             if (v !== undefined) headers[k.toLowerCase()] = Array.isArray(v) ? v.join(', ') : String(v)
           }
           resolve({ status: res.statusCode ?? 0, headers, text: Buffer.concat(chunks).toString('utf8') })
         })
-        res.on('error', e => reject(e instanceof RegistryError ? e : networkError(e)))
+        res.on('error', failed)
       },
     )
     r.on('timeout', () => r.destroy(new RegistryError('timeout', 'registry did not answer in time')))
-    r.on('error', e => reject(e instanceof RegistryError ? e : networkError(e as NodeJS.ErrnoException)))
+    r.on('error', failed)
+    deadline = setTimeout(() => r.destroy(new RegistryError('timeout', 'registry took too long')), req.deadlineMs ?? DEADLINE_MS)
     if (req.body !== undefined) r.write(req.body)
     r.end()
-  })
+  }).finally(() => clearTimeout(deadline))
 }
 
 /** Status to error: 401/403 auth, 404 not found, anything else not 2xx a bad answer. */

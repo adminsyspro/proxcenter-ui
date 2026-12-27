@@ -130,14 +130,26 @@ export interface SshfsMountSpec {
   // options, sshfs reads it from the stdin executeSSH feeds (`stdin`).
 }
 
+/**
+ * Mount a datastore, with its symbolic links off: the ESXi host names the
+ * files, and a link it serves is resolved by the kernel of the node, among the
+ * node's own files. The kernel itself refuses them (`nosymfollow`), so a file
+ * that turns into a link later is refused too. An older mount ignores the
+ * option without a word: the flag is read back, and without it nothing stays
+ * mounted.
+ */
 export function sshfsMountCommand(spec: SshfsMountSpec): string {
-  return `mkdir -p ${q(spec.mountPath)} && sshfs -o ${q(spec.options)} ${q(`${spec.user}@${spec.host}:${spec.remotePath}`)} ${q(spec.mountPath)} 2>&1`
+  const m = q(spec.mountPath)
+
+  return `mkdir -p ${m} && sshfs -o ${q(spec.options)} ${q(`${spec.user}@${spec.host}:${spec.remotePath}`)} ${m} 2>&1`
+    + ` && { mount -o remount,bind,nosuid,nodev,nosymfollow ${m} 2>&1 && findmnt -n -o VFS-OPTIONS -M ${m} | grep -qw nosymfollow`
+    + ` || { fusermount -uz ${m}; echo 'this node cannot mount the datastore without following its symbolic links (mount option nosymfollow)'; false; }; }`
 }
 
 export type ImageFormat = "raw" | "vmdk" | "qcow2"
 
-export function qemuImgInfoCommand(path: string, format?: ImageFormat): string {
-  return `timeout 10 qemu-img info ${format ? `-f ${format} ` : ""}${q(path)} 2>&1`
+export function qemuImgInfoCommand(path: string, format: ImageFormat): string {
+  return `timeout 10 qemu-img info -f ${format} ${q(path)} 2>&1`
 }
 
 export function qemuNbdServeCommand(socketPath: string, format: ImageFormat, imagePath: string): string {
@@ -177,7 +189,10 @@ export function ddCopyScript(spec: DdCopyScriptSpec): string {
  */
 export function writeScriptCommand(scriptPath: string, body: string, delimiter = "PCEOF"): string {
   if (body.split("\n").includes(delimiter)) throw new Error("script body contains the heredoc delimiter")
-  return `cat > ${q(scriptPath)} << '${delimiter}'\n${body}\n${delimiter}`
+  // The orchestrator admits `cat > "` by prefix: a plain path keeps that form.
+  const target = /^[A-Za-z0-9_./-]+$/.test(scriptPath) ? `"${scriptPath}"` : q(scriptPath)
+
+  return `cat > ${target} << '${delimiter}'\n${body}\n${delimiter}`
 }
 
 /** Detach `inner` with nohup and print its pid. `inner` is one argument to bash. */

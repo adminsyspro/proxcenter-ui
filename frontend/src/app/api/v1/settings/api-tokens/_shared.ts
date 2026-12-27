@@ -77,6 +77,16 @@ export async function requireApiTokenAdmin(): Promise<AdminGuardResult> {
   return { ok: true, ctx }
 }
 
+/**
+ * The refusal of a token for another tenant than the caller's, or null: each
+ * customer tenant is opened on its own, so an open one gives no way into a
+ * closed one. The provider mints for any tenant.
+ */
+export async function targetTenantRefusal(targetTenantId: string): Promise<Response | null> {
+  const current = await getCurrentTenantId()
+  return current === DEFAULT_TENANT_ID || current === targetTenantId ? null : apiSelfServiceRefusal(targetTenantId)
+}
+
 /** Whether the caller reaches every tenant's tokens: a super admin, or anyone in the provider tenant (issue #1404). */
 export async function seesEveryTenant(ctx: ApiTokenRbacContext): Promise<boolean> {
   return ctx.isAdmin || (await getCurrentTenantId()) === DEFAULT_TENANT_ID

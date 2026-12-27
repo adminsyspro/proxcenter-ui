@@ -178,7 +178,7 @@ export function filterCandidateConnections<T extends { id: string }>(
  * `cluster.pools` (the declared pool list, issue #978) follows the same rule
  * as GET /connections/{id}/pools: the whole list for a connection- or
  * node-scoped caller, and only the pools their surviving guests sit in for a
- * guest-derived (tag/pool) one, so a flat-scoped user never learns the names
+ * vm-, tag- or pool-scoped one, so a flat-scoped user never learns the names
  * of pools they hold nothing in.
  */
 export function applyRbacInfraFilter<
@@ -194,18 +194,28 @@ export function applyRbacInfraFilter<
   const allowed = scope.nodesByConnection.get(connId)
   if (!scope.guestDerived) {
     if (!allowed) return { ...cluster, nodes: [], ...(cluster.pools ? { pools: [] } : {}) }
-    return { ...cluster, nodes: cluster.nodes.filter(n => allowed.has(n.node)) }
+    const granted = { ...cluster, nodes: cluster.nodes.filter(n => allowed.has(n.node)) }
+    return hasInfraGrant(scope, connId) ? granted : withReachablePools(granted)
   }
-  const nodes = cluster.nodes.filter(n => (allowed && allowed.has(n.node)) || (n.guests?.length ?? 0) > 0)
-  if (!cluster.pools) return { ...cluster, nodes }
+  return withReachablePools({
+    ...cluster,
+    nodes: cluster.nodes.filter(n => (allowed && allowed.has(n.node)) || (n.guests?.length ?? 0) > 0),
+  })
+}
+
+/** Keep the declared pools the remaining guests sit in. */
+function withReachablePools<
+  C extends { nodes: Array<{ guests?: ReadonlyArray<unknown> }>; pools?: ReadonlyArray<{ poolid: string }> },
+>(cluster: C): C {
+  if (!cluster.pools) return cluster
   const reachable = new Set<string>()
-  for (const node of nodes) {
+  for (const node of cluster.nodes) {
     for (const guest of node.guests ?? []) {
       const pool = (guest as { pool?: string })?.pool
       if (pool) reachable.add(pool)
     }
   }
-  return { ...cluster, nodes, pools: cluster.pools.filter(p => reachable.has(p.poolid)) }
+  return { ...cluster, pools: cluster.pools.filter(p => reachable.has(p.poolid)) }
 }
 
 /**
@@ -257,7 +267,7 @@ export function emptyDenyInfraScope(): RbacInfraScope {
 }
 
 /** Node names granted outright on a connection (see RbacInfraScope.nodeGrantsByConnection). */
-function outrightNodes(scope: RbacInfraScope, connId: string): Set<string> | undefined {
+export function outrightNodes(scope: RbacInfraScope, connId: string): Set<string> | undefined {
   return scope.nodeGrantsByConnection ? scope.nodeGrantsByConnection.get(connId) : scope.nodesByConnection.get(connId)
 }
 
@@ -343,6 +353,34 @@ export function hasInfraGrant(scope: RbacInfraScope | null, connId: string): boo
   if (scope === null) return true
   if (scope.fullConnections.has(connId)) return true
   return (outrightNodes(scope, connId)?.size ?? 0) > 0
+}
+
+/** Whether a node is granted outright, by itself or with its whole connection. Null scope = admin, always true. */
+export function isNodeGranted(scope: RbacInfraScope | null, connId: string, node: string): boolean {
+  if (scope === null || scope.fullConnections.has(connId)) return true
+  return outrightNodes(scope, connId)?.has(node) ?? false
+}
+
+/** Whether every node, guest and storage of a connection is granted. Null scope = admin, always true. */
+export function isWholeConnectionGranted(scope: RbacInfraScope | null, connId: string): boolean {
+  return scope === null || scope.fullConnections.has(connId)
+}
+
+/**
+ * Cache key part of what a caller sees of the infrastructure (connections and
+ * nodes granted outright, storages): two callers share a cached answer only
+ * when it would be the same one. Empty for an unrestricted caller.
+ */
+export function infraScopeKey(scope: RbacInfraScope | null): string {
+  if (scope === null) return ''
+  const sorted = (values: Iterable<string>) => [...values].sort((a, b) => a.localeCompare(b))
+  const flat = (map?: Map<string, Set<string>>) =>
+    [...(map ?? [])].map(([connId, values]) => [connId, sorted(values)] as const).sort((a, b) => a[0].localeCompare(b[0]))
+  return JSON.stringify([
+    sorted(scope.fullConnections),
+    flat(scope.nodeGrantsByConnection ?? scope.nodesByConnection),
+    flat(scope.storageGrantsByConnection),
+  ])
 }
 
 /**

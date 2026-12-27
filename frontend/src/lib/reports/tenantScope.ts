@@ -64,11 +64,15 @@ export async function isCurrentUserSuperAdmin(): Promise<boolean> {
  *   1. SUPER_ADMIN_ONLY_REPORT_TYPES (e.g. 'vdc') reject any non-super-admin
  *   2. VDC_ALLOWED_REPORT_TYPES gate vDC tenants down to the curated subset
  *
- * Returns a 403 NextResponse when denied, or null when the request is allowed.
- * A missing/empty type is treated as allowed (the orchestrator will reject it).
+ * Returns a 403 NextResponse when denied (400 for a type that is not a
+ * string), or null when the request is allowed. A missing/empty type is
+ * treated as allowed (the orchestrator will reject it).
  */
-export async function assertReportTypeAllowed(type: string | undefined | null): Promise<NextResponse | null> {
-  if (!type) return null
+export async function assertReportTypeAllowed(type: unknown): Promise<NextResponse | null> {
+  if (type === undefined || type === null || type === '') return null
+  if (typeof type !== 'string') {
+    return NextResponse.json({ error: 'The report type must be a string' }, { status: 400 })
+  }
 
   if (SUPER_ADMIN_ONLY_REPORT_TYPES.has(type) && !(await isCurrentUserSuperAdmin())) {
     return NextResponse.json(
@@ -114,8 +118,9 @@ export interface ScopePayload {
  *
  * VMIDs are computed from PVE /cluster/resources by intersecting each VM's
  * `pool` membership with the tenant's allowed pools. We query each connection
- * once; failures are logged and skipped so a single dead PVE doesn't block
- * report generation across the rest of the scope.
+ * once; a failure is logged so a single dead PVE doesn't block report
+ * generation across the rest of the scope. Every connection has an entry: one
+ * without any guest to show, or whose pools could not be read, keeps none.
  */
 export async function buildScopePayloadForCurrentTenant(): Promise<ScopePayload | null> {
   const tenantId = await getCurrentTenantId()
@@ -137,6 +142,7 @@ async function buildScopePayloadFromVdc(scope: VdcScope, tenantId: string): Prom
     const storages = scope.storagesByConnection.get(connId)
     if (storages && storages.size > 0) storage_filter[connId] = Array.from(storages)
 
+    vmid_filter[connId] = [-1] // sentinel: no guest
     const pools = scope.poolsByConnection.get(connId)
     if (pools && pools.size > 0) {
       try {
@@ -152,7 +158,6 @@ async function buildScopePayloadFromVdc(scope: VdcScope, tenantId: string): Prom
             }
           }
           if (ids.length > 0) vmid_filter[connId] = ids
-          else vmid_filter[connId] = [-1] // sentinel: pool exists but is empty → block all VMs
         }
       } catch (err: any) {
         console.warn(`[reports/scope] /cluster/resources lookup failed for ${connId}: ${err?.message || err}`)

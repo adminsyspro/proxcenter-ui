@@ -8,6 +8,7 @@
 
 import { prisma } from '@/lib/db/prisma'
 import { PERMISSIONS, kubernetesNamespaceScope } from '@/lib/rbac'
+import { userHasAccessToTenant } from '@/lib/tenant'
 import { audit } from '@/lib/audit'
 import { getClusterWithCredential } from '../repository'
 import { credToInput } from '../orchestrator'
@@ -43,10 +44,15 @@ const toRecord = (r: Row): AccessRecord => ({
   expiresAt: r.expiresAt.toISOString(),
 })
 
-/** Whether the account may hold an access at all: enabled, a person, with a second factor. */
-async function eligible(userId: string): Promise<boolean> {
+/**
+ * Whether the account may hold an access at all: enabled, a person, with a
+ * second factor, in a tenant that is not suspended and still its own.
+ */
+async function eligible(userId: string, tenantId: string): Promise<boolean> {
   const u = await prisma.user.findUnique({ where: { id: userId }, select: { enabled: true, serviceAccount: true, totpEnabled: true } })
-  return !!u && u.enabled && !u.serviceAccount && u.totpEnabled
+  if (!u || !u.enabled || u.serviceAccount || !u.totpEnabled) return false
+  const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { enabled: true } })
+  return !!tenant?.enabled && await userHasAccessToTenant(userId, tenantId)
 }
 
 /** The ceiling an administrator put on a user's access to a cluster, or null. */
@@ -86,7 +92,7 @@ export type IssueResult =
  */
 export async function issueUserAccess(tenantId: string, cluster: ClusterFound, user: { id: string; email: string }): Promise<IssueResult> {
   if (!cluster.row.userAccessEnabled) return { ok: false, error: 'disabled' }
-  if (!(await eligible(user.id))) return { ok: false, error: 'not_eligible' }
+  if (!(await eligible(user.id, tenantId))) return { ok: false, error: 'not_eligible' }
   if ((await getLimit(cluster.row.id, user.id)) === 'none') return { ok: false, error: 'limited' }
   const grants = await userGrants(user.id, tenantId, cluster.row.id)
   if (grantsEmpty(grants)) return { ok: false, error: 'no_rights' }
@@ -124,7 +130,7 @@ async function syncRow(row: Row, reason: string): Promise<boolean> {
     return true
   }
   const input = inputOf(cluster)
-  const mustGo = row.state === 'revoke_pending' || row.expiresAt.getTime() <= Date.now() || !cluster.row.userAccessEnabled || !(await eligible(row.userId))
+  const mustGo = row.state === 'revoke_pending' || row.expiresAt.getTime() <= Date.now() || !cluster.row.userAccessEnabled || !(await eligible(row.userId, row.tenantId))
   const wanted = mustGo ? null : await userGrants(row.userId, row.tenantId, row.clusterId)
   if (!wanted || grantsEmpty(wanted)) {
     const r = await removeAccess(input, row.serviceAccount)
@@ -165,7 +171,7 @@ async function syncWhere(where: Record<string, unknown>, reason: string, opts: {
 export const syncUser = (userId: string, reason: string) => syncWhere({ userId }, reason)
 /** A project or a namespace of a cluster changed: the accesses of that cluster follow. */
 export const syncCluster = (clusterId: string, reason: string) => syncWhere({ clusterId }, reason)
-/** A role of the tenant changed: the accesses of the tenant follow. */
+/** The tenant was suspended or deleted: its accesses are taken out. */
 export const syncTenant = (tenantId: string, reason: string) => syncWhere({ tenantId }, reason)
 /** A platform setting changed: every access follows. */
 export const syncEvery = (reason: string) => syncWhere({}, reason)

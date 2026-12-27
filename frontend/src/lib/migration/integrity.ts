@@ -183,8 +183,8 @@ export function parseQemuImgCheck(output: string): QemuImgCheckReport {
   return { rc, corruptions: num("corruptions"), leaks: num("leaks"), checkErrors: num("check-errors"), message }
 }
 
-export function buildQemuImgInfoCmd(path: string): string {
-  return `qemu-img info --output=json ${shellEscape(path)} 2>&1`
+export function buildQemuImgInfoCmd(path: string, format: "raw" | "qcow2"): string {
+  return `qemu-img info -f ${format} --output=json ${shellEscape(path)} 2>&1`
 }
 
 export function parseQemuImgInfo(output: string): { format: string; virtualSize: number } | null {
@@ -345,7 +345,7 @@ export async function verifyDiskIntegrity(a: VerifyDiskIntegrityArgs): Promise<I
       await a.log(`qemu-img check passed, ${a.diskLabel}: qcow2 structure intact, no corruption`, "success")
     }
     if (a.expectedVirtualSize && a.expectedVirtualSize > 0) {
-      const info = parseQemuImgInfo((await exec(a.connectionId, a.nodeIp, buildQemuImgInfoCmd(a.checkImage.path), 120_000, { op: 'migration.common' })).output || "")
+      const info = parseQemuImgInfo((await exec(a.connectionId, a.nodeIp, buildQemuImgInfoCmd(a.checkImage.path, a.checkImage.format), 120_000, { op: 'migration.common' })).output || "")
       if (!info) throw new IntegrityError(`qemu-img info could not read ${a.checkImage.path}; the virtual size of ${a.diskLabel} could not be verified and the VM was not handed over.`)
       if (info.virtualSize !== a.expectedVirtualSize) {
         throw new IntegrityError(`${a.diskLabel}: the converted image is ${formatBytesShort(info.virtualSize)} but the source disk is ${formatBytesShort(a.expectedVirtualSize)}. The VM was not handed over.`)
@@ -369,12 +369,14 @@ export { MIB }
 /**
  * virt-v2v block path (roadmap#1): the converted image is what gets copied to
  * the target device, so that copy is sampled on both sides before the attach.
- * The image format is read rather than assumed; a qcow2 image also goes
+ * The image is opened in the format it was written in; a qcow2 one also goes
  * through `qemu-img check` and must have the source's virtual size, a raw one
  * is held to the source capacity here. Throws on any mismatch.
  */
 export async function verifyConvertedImage(a: {
   connectionId: string; nodeIp: SshTarget; diskIndex: number; imagePath: string; devicePath: string
+  /** The format the conversion was asked to write. */
+  format: "raw" | "qcow2"
   /** Size to sample when the image cannot be read (the size the copy used). */
   fallbackSizeBytes: number
   /** The source disk's capacity, when vSphere reported it. */
@@ -386,16 +388,15 @@ export async function verifyConvertedImage(a: {
 }): Promise<void> {
   const exec = a.exec ?? executeSSH
   const label = `Disk ${a.diskIndex + 1}`
-  const info = parseQemuImgInfo((await exec(a.connectionId, a.nodeIp, buildQemuImgInfoCmd(a.imagePath), 120_000, { op: 'migration.common' })).output || "")
-  const format = info?.format === "qcow2" || info?.format === "vmdk" ? info.format : "raw"
-  const source: RegionSource = format === "raw" ? { kind: "raw", path: a.imagePath } : { kind: "image", path: a.imagePath, format }
+  const info = parseQemuImgInfo((await exec(a.connectionId, a.nodeIp, buildQemuImgInfoCmd(a.imagePath, a.format), 120_000, { op: 'migration.common' })).output || "")
+  const source: RegionSource = a.format === "raw" ? { kind: "raw", path: a.imagePath } : { kind: "image", path: a.imagePath, format: a.format }
   await verifyDiskIntegrity({
     connectionId: a.connectionId, nodeIp: a.nodeIp, diskIndex: a.diskIndex, diskLabel: label,
     capacityBytes: info?.virtualSize || a.fallbackSizeBytes, source, target: { kind: "raw", path: a.devicePath },
-    ...(format === "qcow2" ? { checkImage: { path: a.imagePath, format: "qcow2" as const }, expectedVirtualSize: a.sourceCapacityBytes } : {}),
+    ...(a.format === "qcow2" ? { checkImage: { path: a.imagePath, format: "qcow2" as const }, expectedVirtualSize: a.sourceCapacityBytes } : {}),
     settings: a.settings, fault: a.fault, log: a.log, exec,
   })
-  if (format === "qcow2" || !a.sourceCapacityBytes || !info) return
+  if (a.format === "qcow2" || !a.sourceCapacityBytes || !info) return
   if (info.virtualSize !== a.sourceCapacityBytes) {
     throw new Error(`${label}: the converted image is ${info.virtualSize} bytes but the source disk is ${a.sourceCapacityBytes} bytes; the VM was not handed over.`)
   }

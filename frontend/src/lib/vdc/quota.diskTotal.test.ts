@@ -81,8 +81,8 @@ describe('checkVdcQuota: global storage quota counts every disk (#938)', () => {
     warn.mockRestore()
   })
 
-  it('reads no config when the vDC has no storage quota', async () => {
-    const result = await checkVdcQuota('conn-1', POOL, { ...quota(null), maxVcpus: 1 }, { type: 'create', addVcpus: 1 })
+  it('reads no config when the vDC limits neither storage, vCPUs nor RAM', async () => {
+    const result = await checkVdcQuota('conn-1', POOL, { ...quota(null), maxVms: 1 }, { type: 'create', addVcpus: 1, addVms: 1 })
 
     expect(result.allowed).toBe(false)
     expect(pveFetchMock.mock.calls.some(([, path]) => String(path).endsWith('/config'))).toBe(false)

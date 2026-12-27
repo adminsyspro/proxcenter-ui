@@ -10,6 +10,7 @@ import { iaasConnectionView } from "@/lib/connections/iaasView"
 import { cephVisibleTo } from "@/lib/ceph/tenantVisibility"
 import { encryptSecret, decryptSecret } from "@/lib/crypto/secret"
 import { checkPermission, PERMISSIONS, getRBACContext, getRbacInfraScope, filterVisibleConnections, getGuestVisibleConnectionIds } from "@/lib/rbac"
+import { INFRA_VIEW_PERMISSIONS } from "@/lib/rbac/infraPermissions"
 import { createConnectionSchema } from "@/lib/schemas"
 import { tenantBaseUrlRefusal } from "@/lib/net/base-url-guard"
 import { pbsFetch } from "@/lib/proxmox/pbs-client"
@@ -66,10 +67,10 @@ export async function GET(req: Request) {
     // is O(1). Null means unrestricted (admin or global-scope grant).
     const rbacCtx = await getRBACContext()
     const rbacScope = rbacCtx && !rbacCtx.isAdmin
-      ? await getRbacInfraScope(rbacCtx.userId ?? rbacCtx.principal, rbacCtx.tenantId)
+      ? await getRbacInfraScope(rbacCtx.userId ?? rbacCtx.principal, rbacCtx.tenantId, INFRA_VIEW_PERMISSIONS)
       : null
 
-    let prisma: typeof globalPrisma | Awaited<ReturnType<typeof getSessionPrisma>>
+    let prisma: typeof globalPrisma
     if (infra.kind === "provider") {
       prisma = globalPrisma
     } else if (infra.kind === "msp") {
@@ -83,10 +84,6 @@ export async function GET(req: Request) {
       }
     }
 
-    // `prisma` is a union type (global | session); passing it directly to the
-    // deeply-overloaded findMany generic trips TS2589. The concrete row type
-    // is declared here so downstream mapping is fully typed without relying on
-    // Prisma's generic inference across the union.
     interface ConnectionRow {
       id: string
       name: string
@@ -126,13 +123,7 @@ export async function GET(req: Request) {
       hosts: { id: string; node: string; ip: string | null; enabled: boolean }[]
     }
 
-    // Delegate to globalPrisma for the type signature (both clients share the
-    // same schema); the union assignability check itself hits TS2589, so we
-    // suppress it here. The cast is safe: both union members are PrismaClient
-    // instances with identical connection model signatures.
-    // @ts-expect-error TS2589: union assignability exceeds TS instantiation depth
-    const typedPrisma: typeof globalPrisma = prisma
-    const connections: ConnectionRow[] = await typedPrisma.connection.findMany({
+    const connections: ConnectionRow[] = await prisma.connection.findMany({
       where: Object.keys(where).length > 0 ? where : undefined,
       orderBy: { createdAt: "desc" },
       select: {

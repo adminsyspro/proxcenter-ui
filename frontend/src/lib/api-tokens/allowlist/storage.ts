@@ -114,7 +114,7 @@ export const STORAGE_ENTRIES: AllowlistEntry[] = [
     encodedSlashSegment: "volid",
     summary: "Delete a storage volume",
     description:
-      "Deletes the volume {volid} (e.g. `local:iso/debian.iso`) from {storage} on {node}, URL-encoded as a single segment (`/` as %2F). A vDC tenant token only deletes the ISO and import files of its own tenant on its writable storages. Waits up to 20 s for the Proxmox deletion task: a failed task is returned as an error; a task still running then answers `pending: true` with its `upid`. Irreversible.",
+      "Deletes the volume {volid} (e.g. `local:iso/debian.iso`) from {storage} on {node}, URL-encoded as a single segment (`/` as %2F). On its writable storages, a vDC tenant token only deletes the files of its own tenant and the disks and backups of its own guests. Waits up to 20 s for the Proxmox deletion task: a failed task is returned as an error; a task still running then answers `pending: true` with its `upid`. Irreversible.",
     responseSchemaRef: "SuccessResponse",
   }),
   storageEntry({

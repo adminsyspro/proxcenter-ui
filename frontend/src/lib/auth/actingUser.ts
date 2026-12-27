@@ -5,6 +5,7 @@
 // anonymous caller.
 import { NextResponse } from "next/server"
 
+import { carriesScope } from "@/lib/api-tokens/scopes"
 import { getPrincipal } from "@/lib/auth/principal"
 import { checkPermission, getRBACContext, hasPermission } from "@/lib/rbac"
 
@@ -99,6 +100,35 @@ export async function authorizeAdminWrite(permission: string): Promise<AdminWrit
 /** The refusal of a role change aimed at the caller's own account, or at the creator of the calling token. */
 export function ownRolesError(writer: Pick<AdminWriter, "isToken">, verb: "change" | "revoke"): string {
   return writer.isToken ? `An API token cannot ${verb} the roles of its creator` : `You cannot ${verb} your own roles`
+}
+
+/**
+ * Gate of a role given or removed along the way, by a route that manages users
+ * or tenant members: it needs the right of the role assignments themselves,
+ * admin.rbac, and from a token the scope of that operation too.
+ */
+export async function authorizeRoleChange(operation: "assign" | "revoke"): Promise<Response | null> {
+  const result = await getPrincipal()
+  const principal = result.ok ? result.principal : undefined
+  const scope = `rbac:${operation}`
+  if (principal?.kind === "token" && !carriesScope(principal.scopes ?? [], scope)) {
+    return NextResponse.json(
+      { error: `Giving or removing a role needs the ${scope} scope`, requiredScopes: ["rbac:write", scope] },
+      { status: 403 },
+    )
+  }
+  return checkPermission("admin.rbac")
+}
+
+/** The refusal of a tenant membership changed along the way by a token that does not carry that scope; a session is not concerned. */
+export async function denyTokenMembershipChange(): Promise<Response | null> {
+  const result = await getPrincipal()
+  const principal = result.ok ? result.principal : undefined
+  if (principal?.kind !== "token" || carriesScope(principal.scopes ?? [], "tenants:members")) return null
+  return NextResponse.json(
+    { error: "Changing the tenants of a user needs the tenants:members scope", requiredScopes: ["tenants:write", "tenants:members"] },
+    { status: 403 },
+  )
 }
 
 export type TokenCaller = { creatorUserId: string | null }

@@ -238,6 +238,8 @@ export function refuseForeignWsOrigin(req: http.IncomingMessage, socket: Duplex,
 
   console.warn(`[WS] upgrade from another origin refused: ${JSON.stringify(route)} origin=${JSON.stringify(String(req.headers.origin).slice(0, 200))}`)
   socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
+  // A client that keeps its own half open does not hold the socket.
+  if ('setTimeout' in socket) (socket as net.Socket).setTimeout(5000, () => socket.destroy())
 
   return true
 }
@@ -310,6 +312,17 @@ export function createBoundedQueue(maxBytes: number) {
  * Called by the unified server (start.mts) or standalone wss.
  */
 export async function handleWsConnection(clientWs: WebSocket, req: Pick<http.IncomingMessage, 'url' | 'headers'>): Promise<void> {
+  try {
+    await routeWsConnection(clientWs, req)
+  } catch (err) {
+    // The handshake is already accepted: a connection nobody handles would
+    // stay open.
+    console.error('[WS] Connection handling failed:', errorText(err))
+    clientWs.close(1011, 'Internal error')
+  }
+}
+
+async function routeWsConnection(clientWs: WebSocket, req: Pick<http.IncomingMessage, 'url' | 'headers'>): Promise<void> {
   // ws emits 'error' on the client socket when a frame exceeds maxPayload (or
   // the peer misbehaves), and an EventEmitter with no 'error' listener turns
   // that into an uncaught exception. The route handlers below only attach
@@ -325,7 +338,8 @@ export async function handleWsConnection(clientWs: WebSocket, req: Pick<http.Inc
   let clientGone = clientWs.readyState !== WebSocket.OPEN
   clientWs.once('close', () => { clientGone = true })
 
-  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`)
+  // Only the path is read: the Host is the client's, and may not be one.
+  const url = new URL(req.url || '/', 'http://localhost')
 
   // Normalize path: strip /api/internal prefix if present (for direct access without nginx)
   let pathname = url.pathname
@@ -466,14 +480,14 @@ export async function handleWsConnection(clientWs: WebSocket, req: Pick<http.Inc
       clientWs.on('close', () => {
         console.log('[WS] Shell client disconnected')
         unwatch()
-        if (pveWs.readyState === WebSocket.OPEN) {
+        if (pveWs.readyState === WebSocket.OPEN || pveWs.readyState === WebSocket.CONNECTING) {
           pveWs.close()
         }
       })
 
       clientWs.on('error', (err) => {
         console.error('[WS] Shell client error:', err.message)
-        if (pveWs.readyState === WebSocket.OPEN) {
+        if (pveWs.readyState === WebSocket.OPEN || pveWs.readyState === WebSocket.CONNECTING) {
           pveWs.close()
         }
       })
@@ -753,14 +767,14 @@ export async function handleWsConnection(clientWs: WebSocket, req: Pick<http.Inc
       clientWs.on('close', () => {
         console.log(`[WS] Client disconnected: ${sessionId}`)
         unwatch()
-        if (pveWs.readyState === WebSocket.OPEN) {
+        if (pveWs.readyState === WebSocket.OPEN || pveWs.readyState === WebSocket.CONNECTING) {
           pveWs.close()
         }
       })
 
       clientWs.on('error', (err) => {
         console.error('[WS] Client WebSocket error:', err.message)
-        if (pveWs.readyState === WebSocket.OPEN) {
+        if (pveWs.readyState === WebSocket.OPEN || pveWs.readyState === WebSocket.CONNECTING) {
           pveWs.close()
         }
       })

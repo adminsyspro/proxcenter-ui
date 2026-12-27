@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server'
 
 import { getOrchestratorClient } from '@/lib/orchestrator/client'
 import { orchestratorPath } from '@/lib/orchestrator/path'
+import { refuseAmbiguousBody } from '@/lib/orchestrator/requestBody'
 import { PERMISSIONS } from '@/lib/rbac'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 import { orchestratorOrPve } from '@/lib/firewall/withPveFallback'
@@ -60,6 +61,8 @@ async function putHandler(
     if (denied) return denied
 
     const body = await request.json()
+    const ambiguous = refuseAmbiguousBody(body)
+    if (ambiguous) return ambiguous
 
     const orchestrator = getOrchestratorClient()
     const result = await orchestratorOrPve(
@@ -90,6 +93,8 @@ async function postHandler(
     if (denied) return denied
 
     const body = await request.json()
+    const ambiguous = refuseAmbiguousBody(body)
+    if (ambiguous) return ambiguous
 
     const orchestrator = getOrchestratorClient()
     const result = await orchestratorOrPve(

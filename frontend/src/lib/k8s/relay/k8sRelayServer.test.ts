@@ -161,6 +161,40 @@ describe('k8s-relay.mts: plain calls', () => {
     expect(first).toBe('{"type":"ADDED"}\n')
   })
 
+  /** One plain call written by hand, its body sent in chunks after its head. */
+  function chunked(method: string, body: string, url = '/k8s-relay/c1/api/v1/pods') {
+    return new Promise<string>((resolve, reject) => {
+      const s = net.connect(frontPort, '127.0.0.1')
+      sockets.push(s)
+      let out = ''
+      s.on('data', d => { out += String(d) })
+      s.on('error', reject)
+      s.on('close', () => resolve(out))
+      s.write(`${method} ${url} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${TOKEN}\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\n`)
+      setTimeout(() => s.write(`${Buffer.byteLength(body).toString(16)}\r\n${body}\r\n0\r\n\r\n`), 50)
+    })
+  }
+
+  it.each(['GET', 'DELETE', 'OPTIONS', 'POST', 'PATCH'])('keeps the body of a %s without a length a body: the orchestrator sees one call', async method => {
+    const inner = 'POST /api/v1/other HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n'
+    const answer = await chunked(method, inner)
+
+    expect(answer).toMatch(/^HTTP\/1\.1 200 /)
+    expect(seen.map(s => [s.method, s.url, s.body])).toEqual([[method, '/k8s-relay/c1/api/v1/pods', inner]])
+    expect(values(seen[0].raw, 'Transfer-Encoding')).toEqual(['chunked'])
+  })
+
+  it('opens a connection to the orchestrator for each call and never leaves it open for the next', async () => {
+    const opened = vi.fn()
+    orchestrator.on('connection', opened)
+    const auth = { Authorization: `Bearer ${TOKEN}` }
+    await call('/k8s-relay/c1/version', auth)
+    await call('/k8s-relay/c1/version', auth)
+
+    expect(opened).toHaveBeenCalledTimes(2)
+    expect(values(seen[0].raw, 'Connection')).toEqual(['close'])
+  })
+
   it('reuses a verdict while it is fresh, and asks again for another token or cluster', async () => {
     await call('/k8s-relay/c1/api', { Authorization: `Bearer ${TOKEN}` })
     await call('/k8s-relay/c1/apis', { Authorization: `Bearer ${TOKEN}` })
@@ -232,6 +266,16 @@ describe('k8s-relay.mts: upgrades', () => {
     const echoed = await new Promise<string>(resolve => { sock.once('data', d => resolve(String(d))); sock.write('ping') })
     expect(echoed).toBe('echo:ping')
     sock.destroy()
+  })
+
+  it('writes the Connection header of an upgrade itself, whatever the client named in its own', async () => {
+    const s = net.connect(frontPort, '127.0.0.1')
+    sockets.push(s)
+    s.write(`GET /k8s-relay/c1/api/v1/namespaces/a/pods/b/exec HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${TOKEN}\r\nConnection: Upgrade, Impersonate-User, Impersonate-Group\r\nUpgrade: SPDY/3.1\r\n\r\n`)
+    await vi.waitFor(() => expect(seen).toHaveLength(1))
+
+    expect(values(seen[0].raw, 'Connection')).toEqual(['Upgrade'])
+    expect(values(seen[0].raw, 'Upgrade')).toEqual(['SPDY/3.1'])
   })
 
   it('ends the connection on an upgrade the orchestrator refuses: a request pipelined behind it never reaches it', async () => {
@@ -385,6 +429,51 @@ describe('k8s-relay.mts: helpers', () => {
     for (let i = 0; i < 120; i++) expect(await call(bad(200 + i), `2001:db8:0:1::${(i + 1).toString(16)}`)).toBe(401)
     expect(await call(bad(400), '2001:db8:0:1:ffff::9')).toBe(429)
     expect(await call(bad(401), '2001:db8:0:2::1')).toBe(401)
+  })
+
+  it('asks again at the next call once told to forget, a check under way included', async () => {
+    let release = () => {}
+    let ok = true
+    const answer = vi.fn(async () => {
+      const now = ok
+      await new Promise<void>(r => { release = r })
+      return { ok: true, json: async () => (now ? { ok: true, identity: 'v1.x.y', cacheMs: 30_000 } : { ok: false, status: 401, reason: 'Unauthorized', message: 'no' }) }
+    })
+    const relay = relayModule.createK8sRelay({ internalApiUrl: 'http://x', internalHeaders: {}, orchestratorUrl: 'http://127.0.0.1:9', apiKey: '', fetchImpl: answer })
+    const call = async () => {
+      const asked = answer.mock.calls.length
+      const res = { writeHead: vi.fn(), end: vi.fn(), statusCode: 0, setHeader: vi.fn(), flushHeaders: vi.fn(), on: vi.fn() }
+      const done = relay.handleRequest({ url: '/k8s-relay/c1/api', method: 'GET', headers: { authorization: `Bearer ${TOKEN}` }, rawHeaders: [], socket: { remoteAddress: '6.6.6.6' }, resume: vi.fn(), pipe: vi.fn() }, res)
+      await new Promise(r => setTimeout(r, 5))
+      return { asked: answer.mock.calls.length - asked, code: async () => { release(); await done; return res.writeHead.mock.calls[0]?.[0] ?? 'forwarded' } }
+    }
+    const first = await call()
+    expect(await first.code()).toBe('forwarded')
+    expect((await call()).asked).toBe(0)
+
+    relay.forget()
+    const second = await call()
+    expect(second.asked).toBe(1)
+    // The tenant is disabled while this answer is on its way: it is not kept.
+    ok = false
+    relay.forget()
+    await second.code()
+    const third = await call()
+    expect(third.asked).toBe(1)
+    expect(await third.code()).toBe(401)
+  })
+
+  it('counts the tokens being checked: calls sent at once do not pass the cap together', async () => {
+    verdict = { ok: false, status: 401, reason: 'Unauthorized', message: 'no' }
+    asks.mockImplementation(async () => {
+      await new Promise(r => setTimeout(r, 40))
+      return { ok: true, json: async () => verdict }
+    })
+    const codes = await Promise.all(Array.from({ length: 300 }, (_, i) =>
+      call('/k8s-relay/c1/version', { Authorization: `Bearer pxck_${String(i).padStart(43, 'b')}` }).then(r => r.status)))
+
+    expect(asks.mock.calls.length).toBeLessThanOrEqual(120)
+    expect(codes.filter(c => c === 429).length).toBeGreaterThanOrEqual(180)
   })
 
   it('counts an IPv6 address by its /64, any other by itself', () => {

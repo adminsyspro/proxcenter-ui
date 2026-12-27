@@ -133,6 +133,19 @@ describe("GET /api/v1/tasks/running scope routing", () => {
     expect(getVdcVmidsMock).toHaveBeenCalled()
   })
 
+  it("iaas: a connection the vmid map does not know yet shows no task", async () => {
+    getInfraMock.mockResolvedValue({
+      kind: "iaas",
+      vdcScope: { connectionIds: new Set(["c1"]), pbsConnectionIds: new Set<string>(), nodesByConnection: new Map(), poolsByConnection: new Map() },
+    })
+    getVdcVmidsMock.mockResolvedValue(new Map())
+
+    const { GET } = await import("./route")
+    const res = await callRoute(GET, { method: "GET" })
+
+    expect((await res.json()).data).toHaveLength(0)
+  })
+
   it("iaas: passes tasks whose vmid IS in the allowed pool set", async () => {
     const vdcScope = {
       connectionIds: new Set(["c1"]),

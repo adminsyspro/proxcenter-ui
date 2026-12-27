@@ -12,11 +12,13 @@ import { classifyK8sError } from './errors'
 import { buildKubeClient, type BuildKubeClientInput } from './client'
 import {
   HELM_OWNER_SELECTOR, HELM_SECRET_TYPE, RELEASE_SECRET_CAP, DECODE_PER_CALL,
-  revisionMetaOf, groupRevisions, decodeRelease, summaryOf, releaseSecretName,
+  revisionMetaOf, groupRevisions, decodeRelease, summaryOf, releaseSecretName, ReleaseTooLarge,
   type RevisionMeta, type RevisionSummary, type HelmStatus,
 } from '../helm/release'
 import { coalesceValues } from '../helm/values'
 import { redactValues, redactManifest, redactNotes } from '../helm/redact'
+import { manifestFits } from '../helm/manifestDocs'
+import { clusterName, openAnswer } from './answerBudget'
 
 const PER_CALL_TIMEOUT_MS = 10_000
 const DECODE_CONCURRENCY = 4
@@ -58,15 +60,27 @@ function coreOf(input: BuildKubeClientInput): CoreV1Api | null {
   return built.ok && built.makeApiClient ? built.makeApiClient(CoreV1Api) : null
 }
 
-async function readRelease(core: CoreV1Api, namespace: string, secretName: string): Promise<any> {
+/**
+ * What `pick` takes of a release. The secret was counted as it came, but what it
+ * decompresses to may be a thousand times larger: it is counted too, while it
+ * is read, and a while more when a large part of it is served.
+ */
+async function readRelease<T>(core: CoreV1Api, server: string, namespace: string, secretName: string, pick: (rel: any) => T, served = false): Promise<T> {
   const secret: any = await withDeadline(core.readNamespacedSecret({ name: secretName, namespace }))
   const value = secret?.data?.release
   if (typeof value !== 'string') throw new Error('release secret without data')
-  return decodeRelease(value)
+  const answer = openAnswer(clusterName(server))
+  try {
+    const out = pick(decodeRelease(value, decoded => answer.add(decoded)))
+    if (served) answer.read()
+    return out
+  } finally {
+    answer.drop()
+  }
 }
 
 /** Summaries of the given revisions, decoding at most `budget` uncached ones. */
-async function summarise(core: CoreV1Api, clusterId: string, metas: RevisionMeta[], budget: number): Promise<Map<RevisionMeta, RevisionSummary>> {
+async function summarise(core: CoreV1Api, { clusterId, server }: BuildKubeClientInput, metas: RevisionMeta[], budget: number): Promise<Map<RevisionMeta, RevisionSummary>> {
   const out = new Map<RevisionMeta, RevisionSummary>()
   const missing: RevisionMeta[] = []
   for (const m of metas) {
@@ -77,11 +91,15 @@ async function summarise(core: CoreV1Api, clusterId: string, metas: RevisionMeta
   for (let i = 0; i < missing.length; i += DECODE_CONCURRENCY) {
     await Promise.all(missing.slice(i, i + DECODE_CONCURRENCY).map(async (m) => {
       try {
-        const s = summaryOf(await readRelease(core, m.namespace, m.secretName), m)
+        const s = await readRelease(core, server, m.namespace, m.secretName, rel => summaryOf(rel, m))
         remember(summaryKey(clusterId, m), s)
         out.set(m, s)
-      } catch {
-        // An unreadable revision keeps the metadata-only line.
+      } catch (e) {
+        // An unreadable revision keeps the metadata-only line; one that will never be read is not tried again.
+        if (!(e instanceof ReleaseTooLarge)) return
+        const s = summaryOf(null, m)
+        remember(summaryKey(clusterId, m), s)
+        out.set(m, s)
       }
     }))
   }
@@ -120,7 +138,7 @@ export async function listHelmReleases(input: BuildKubeClientInput): Promise<OpR
     ))) as SecretMetaList
     const grouped = groupRevisions(metasOf(list))
     const latest = [...grouped.values()].map(revs => revs[0])
-    const known = await summarise(core, input.clusterId, latest, DECODE_PER_CALL)
+    const known = await summarise(core, input, latest, DECODE_PER_CALL)
     const releases: HelmReleaseRow[] = [...grouped.values()].map((revs) => {
       const m = revs[0]
       const s = known.get(m)
@@ -167,7 +185,7 @@ export async function getHelmHistory(input: BuildKubeClientInput, namespace: str
   try {
     const metas = await listReleaseMetas(core, namespace, release)
     if (!metas.length) return { ok: false, errorCode: 'not_found' }
-    const known = await summarise(core, input.clusterId, metas, DECODE_PER_CALL)
+    const known = await summarise(core, input, metas, DECODE_PER_CALL)
     const revisions = metas.map(m => known.get(m) ?? { revision: m.revision, status: m.status, ...(m.createdAt ? { updatedAt: m.createdAt } : {}) })
     const fluxOwner = metas[0].fluxOwner
     return { ok: true, value: { revisions, ...(fluxOwner ? { fluxOwner } : {}) } }
@@ -194,56 +212,55 @@ function toYaml(v: unknown): string {
   return obj ? stringify(obj, { lineWidth: 0 }) : ''
 }
 
+/** A release that cannot be read is not a cluster that does not answer. */
+function releaseError(e: unknown): K8sErrorCode {
+  return e instanceof SyntaxError || e instanceof ReleaseTooLarge ? 'config' : classifyK8sError(e)
+}
+
+/** What the page shows of a revision; null when the secret holds another release. */
+function detailOf(rel: any, namespace: string, release: string, revision: number): HelmRevisionDetail | null {
+  if (rel?.name !== release || rel?.namespace !== namespace) return null
+  const found = new Set<string>()
+  const values = redactValues(rel.config ?? {}, found)
+  const computed = redactValues(coalesceValues(rel.chart?.values, rel.config), found)
+  const hooks = (Array.isArray(rel.hooks) ? rel.hooks : []).slice(0, 100).map((h: any) => ({
+    name: String(h?.name ?? ''), kind: String(h?.kind ?? ''), events: Array.isArray(h?.events) ? h.events.map(String) : [],
+  }))
+  return {
+    ...summaryOf(rel, { revision, status: 'unknown' }),
+    namespace,
+    name: release,
+    notes: redactNotes(String(rel.info?.notes ?? ''), found),
+    values: toYaml(values),
+    computedValues: toYaml(computed),
+    manifest: redactManifest(String(rel.manifest ?? ''), found),
+    hooks,
+  }
+}
+
 /** One revision in full: notes, values, manifest, with secrets masked. */
 export async function getHelmRevision(input: BuildKubeClientInput, namespace: string, release: string, revision: number): Promise<OpResult<HelmRevisionDetail>> {
   const core = coreOf(input)
   if (!core) return { ok: false, errorCode: 'config' }
   try {
-    const rel = await readRelease(core, namespace, releaseSecretName(release, revision))
-    if (rel?.name !== release || rel?.namespace !== namespace) return { ok: false, errorCode: 'not_found' }
-    const found = new Set<string>()
-    const values = redactValues(rel.config ?? {}, found)
-    const computed = redactValues(coalesceValues(rel.chart?.values, rel.config), found)
-    const hooks = (Array.isArray(rel.hooks) ? rel.hooks : []).slice(0, 100).map((h: any) => ({
-      name: String(h?.name ?? ''), kind: String(h?.kind ?? ''), events: Array.isArray(h?.events) ? h.events.map(String) : [],
-    }))
-    return {
-      ok: true,
-      value: {
-        ...summaryOf(rel, { revision, status: 'unknown' }),
-        namespace,
-        name: release,
-        notes: redactNotes(String(rel.info?.notes ?? ''), found),
-        values: toYaml(values),
-        computedValues: toYaml(computed),
-        manifest: redactManifest(String(rel.manifest ?? ''), found),
-        hooks,
-      },
-    }
+    const value = await readRelease(core, input.server, namespace, releaseSecretName(release, revision), rel => detailOf(rel, namespace, release, revision), true)
+    return value ? { ok: true, value } : { ok: false, errorCode: 'not_found' }
   } catch (e) {
-    const code = classifyK8sError(e)
-    return { ok: false, errorCode: code === 'unreachable' && e instanceof SyntaxError ? 'config' : code }
+    return { ok: false, errorCode: releaseError(e) }
   }
 }
 
-/** The newest revision of a release, decoded; null when there is none. */
-async function readLatestRelease(core: CoreV1Api, namespace: string, release: string): Promise<any> {
-  const metas = await listReleaseMetas(core, namespace, release)
-  if (!metas.length) return null
-  const rel = await readRelease(core, namespace, metas[0].secretName)
-  return rel?.name === release && rel?.namespace === namespace ? rel : null
-}
-
+/** What `pick` takes of the newest revision of a release. */
 async function readLatest<T>(input: BuildKubeClientInput, namespace: string, release: string, pick: (rel: any) => T): Promise<OpResult<T>> {
   const core = coreOf(input)
   if (!core) return { ok: false, errorCode: 'config' }
   try {
-    const rel = await readLatestRelease(core, namespace, release)
-    if (!rel) return { ok: false, errorCode: 'not_found' }
-    return { ok: true, value: pick(rel) }
+    const metas = await listReleaseMetas(core, namespace, release)
+    if (!metas.length) return { ok: false, errorCode: 'not_found' }
+    return await readRelease<OpResult<T>>(core, input.server, namespace, metas[0].secretName, rel =>
+      rel?.name === release && rel?.namespace === namespace ? { ok: true, value: pick(rel) } : { ok: false, errorCode: 'not_found' })
   } catch (e) {
-    const code = classifyK8sError(e)
-    return { ok: false, errorCode: code === 'unreachable' && e instanceof SyntaxError ? 'config' : code }
+    return { ok: false, errorCode: releaseError(e) }
   }
 }
 
@@ -268,5 +285,9 @@ export function getHelmReleaseCurrent(input: BuildKubeClientInput, namespace: st
 
 /** SERVER ONLY: the rendered manifest of the newest revision, unmasked (object names are read from it). */
 export function getHelmReleaseManifest(input: BuildKubeClientInput, namespace: string, release: string): Promise<OpResult<string>> {
-  return readLatest(input, namespace, release, rel => String(rel.manifest ?? ''))
+  return readLatest(input, namespace, release, (rel) => {
+    const manifest = String(rel.manifest ?? '')
+    if (!manifestFits(manifest)) throw new ReleaseTooLarge()
+    return manifest
+  })
 }

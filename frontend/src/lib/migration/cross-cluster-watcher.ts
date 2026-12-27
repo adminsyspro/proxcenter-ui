@@ -189,7 +189,7 @@ export async function watchMigrationAndCleanup(opts: WatcherOpts): Promise<Watch
   if (taskStatus?.status !== 'stopped') {
     console.warn(`${tag} timed out waiting for migration task to finish`)
     if (restore?.capture && restore.rollbackOnFailure !== false) {
-      const { restored, errors } = await rollbackPrereqsOnSource(sourceConn, restore.capture)
+      const { restored, errors } = await rollbackPrereqsOnSource(sourceConn, restore.capture, { vmid: safeVmid, type: kind })
       if (restored.length > 0) console.log(`${tag} rolled back on source: ${restored.join(', ')}`)
       for (const err of errors) console.warn(`${tag} rollback failed: ${safeLog(err)}`)
     }
@@ -216,7 +216,7 @@ export async function watchMigrationAndCleanup(opts: WatcherOpts): Promise<Watch
   if (!shouldCleanup) {
     console.log(`${tag} migration ended with exit=${exitstatus || 'unknown'}, skipping cleanup`)
     if (restore?.capture && restore.rollbackOnFailure !== false) {
-      const { restored, errors } = await rollbackPrereqsOnSource(sourceConn, restore.capture)
+      const { restored, errors } = await rollbackPrereqsOnSource(sourceConn, restore.capture, { vmid: safeVmid, type: kind })
       if (restored.length > 0) console.log(`${tag} rolled back on source: ${restored.join(', ')}`)
       for (const err of errors) console.warn(`${tag} rollback failed: ${safeLog(err)}`)
     }

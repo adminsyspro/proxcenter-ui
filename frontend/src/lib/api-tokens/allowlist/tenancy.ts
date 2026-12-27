@@ -75,6 +75,7 @@ export const VDC_ENTRIES: AllowlistEntry[] = [
     pattern: "/api/v1/admin/vdcs/{id}",
     requiredScopes: ["vdcs:read", "vdcs:write"],
     perimeter: "handler",
+    segmentExclude: { id: ["open-nics"] },
     tag: "vDCs",
     summary: "vDC",
     description: `The vDC {id}; 404 when it does not exist. Needs admin.settings.view. ${PROVIDER_NOTE} ${PERIMETER_NOTE}`,

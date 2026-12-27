@@ -112,6 +112,17 @@ export function splitSecureBlock(description: string): { content: string; block:
   return { content: description, block: null }
 }
 
+const SECURE_COMMENT = /<!--\s*pxc-secure(?::|%3A)[\s\S]*?(?:-->|$)/gi
+
+/**
+ * `text` without any secure block, for the readers that never show one. Wider
+ * than splitSecureBlock: a block cut short, of an unknown version or
+ * percent-encoded (a Proxmox config file) goes too.
+ */
+export function withoutSecureBlocks(text: string, replacement = ""): string {
+  return text.replace(SECURE_COMMENT, () => replacement)
+}
+
 /** The description to write: the public notes, then the block after a blank line. */
 export function joinSecureBlock(content: string, block: string | null): string {
   if (!block) return content

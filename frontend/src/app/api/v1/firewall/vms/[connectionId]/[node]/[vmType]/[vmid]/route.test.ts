@@ -207,3 +207,16 @@ describe('PUT /api/v1/firewall/vms/[connectionId]/[node]/[vmType]/[vmid]', () =>
     expect(updateVMOptionsMock).not.toHaveBeenCalled()
   })
 })
+
+describe('a body with two spellings of a field', () => {
+  it('is refused before the orchestrator or PVE is called', async () => {
+    const { POST, PUT } = handlersOf(await import('./route'))
+    for (const handler of [POST, PUT]) {
+      const res = await callRoute(handler, { method: 'POST', params: PARAMS, body: { type: 'in', Type: 'out' } })
+      expect(res.status).toBe(400)
+    }
+    expect(orchestrator.post).not.toHaveBeenCalled()
+    expect(orchestrator.put).not.toHaveBeenCalled()
+    expect(addVMRuleMock).not.toHaveBeenCalled()
+  })
+})

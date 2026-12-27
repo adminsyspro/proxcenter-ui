@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { cookies } from "next/headers"
 
 import { getSessionPrisma, getCurrentTenantId } from "@/lib/tenant"
-import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { checkPermission, getCurrentRbacInfraScope, PERMISSIONS } from "@/lib/rbac"
 import { requireFeature } from "@/lib/auth/requireEnterprise"
 import { Features } from "@/lib/license/features"
 import { getDateLocale } from "@/lib/i18n/date"
@@ -36,6 +36,7 @@ export function readingRoute<T>(label: string, load: (request: ReadingRequest) =
         tenantId: await getCurrentTenantId(),
         filterConnectionId: searchParams.get('connectionId') || undefined,
         dateLocale: getDateLocale(locale),
+        rbacScope: await getCurrentRbacInfraScope(PERMISSIONS.CONNECTION_VIEW),
         locale,
         scopeAll: 'all clusters',
         refresh: searchParams.get('refresh') === '1',

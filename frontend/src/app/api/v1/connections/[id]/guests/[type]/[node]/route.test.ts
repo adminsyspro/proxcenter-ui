@@ -593,3 +593,39 @@ describe('POST guests create: restores and volumes of another guest, for every c
     expect(created()).toBeUndefined()
   })
 })
+
+describe('POST guests create: a NIC without a tag on a shared bridge', () => {
+  const node = (bridge: Record<string, unknown> | null) => pveFetchMock.mockImplementation(async (_c, path: string, opts?: any) => {
+    if (path === '/nodes/pve1/network') return bridge ? [{ iface: 'vmbr0', type: 'bridge', ...bridge }] : []
+    if (path === '/cluster/sdn/vnets') return []
+    return opts?.method === 'POST' ? null : {}
+  })
+  const net0 = () => {
+    const call = pveFetchMock.mock.calls.find(c => /^\/nodes\/pve1\/(qemu|lxc)$/.test(String(c[1])) && c[2]?.method === 'POST')
+    return call ? JSON.parse(String(call[2].body)).net0 : undefined
+  }
+  beforeEach(() => getAllowedNetworksForTenantMock.mockResolvedValue(new Map([['vmbr0', { kind: 'shared' as const, vlanRanges: [{ start: 100, end: 199 }] }]])))
+
+  it('is limited to the native VLAN when the bridge is VLAN-aware, VM and container', async () => {
+    node({ bridge_vlan_aware: 1 })
+    expect((await callRoute(await loadPost(), { params: baseParams, body: { vmid: 196, net0: 'virtio,bridge=vmbr0' } })).status).toBe(200)
+    expect(net0()).toBe('virtio,bridge=vmbr0,tag=1')
+
+    pveFetchMock.mockClear()
+    await callRoute(await loadPost(), { params: { ...baseParams, type: 'lxc' }, body: { vmid: 197, ostemplate: 'local:vztmpl/x.tar.zst', net0: 'name=eth0,bridge=vmbr0' } })
+    expect(net0()).toBe('name=eth0,bridge=vmbr0,tag=1')
+  })
+
+  it('is left alone on a bridge that is not VLAN-aware', async () => {
+    node({})
+    await callRoute(await loadPost(), { params: baseParams, body: { vmid: 196, net0: 'virtio,bridge=vmbr0' } })
+    expect(net0()).toBe('virtio,bridge=vmbr0')
+  })
+
+  it('is refused when the node does not report the bridge', async () => {
+    node(null)
+    const res = await callRoute(await loadPost(), { params: baseParams, body: { vmid: 196, net0: 'virtio,bridge=vmbr0' } })
+    expect(res.status).toBe(403)
+    expect(net0()).toBeUndefined()
+  })
+})

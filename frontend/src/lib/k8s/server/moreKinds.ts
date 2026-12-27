@@ -6,7 +6,7 @@
 
 import { AppsV1Api, AutoscalingV2Api, CoreV1Api, NetworkingV1Api, PolicyV1Api, StorageV1Api } from '@kubernetes/client-node'
 import type { ResourceListItem } from '../types'
-import { base } from './listItemBase'
+import { base, LISTED } from './listItemBase'
 
 type Make = <T>(cls: new (...a: any[]) => T) => T
 type Entry = { scope: 'cluster' | 'namespaced'; fetch: (make: Make, ns?: string) => Promise<any[]>; project: (o: any) => ResourceListItem }
@@ -109,7 +109,7 @@ export const MORE_KIND_TABLE: Record<MoreKind, Entry> = {
     scope: 'namespaced',
     fetch: (make, ns) => {
       const api = make(CoreV1Api)
-      const q = { fieldSelector: SECRET_LIST_FIELD_SELECTOR }
+      const q = { fieldSelector: SECRET_LIST_FIELD_SELECTOR, ...LISTED }
       return (ns ? api.listNamespacedSecret({ namespace: ns, ...q }) : api.listSecretForAllNamespaces(q)).then(r => r.items)
     },
     project: projectSecret,
@@ -118,7 +118,7 @@ export const MORE_KIND_TABLE: Record<MoreKind, Entry> = {
     scope: 'namespaced',
     fetch: (make, ns) => {
       const api = make(AutoscalingV2Api)
-      return (ns ? api.listNamespacedHorizontalPodAutoscaler({ namespace: ns }) : api.listHorizontalPodAutoscalerForAllNamespaces()).then(r => r.items)
+      return (ns ? api.listNamespacedHorizontalPodAutoscaler({ namespace: ns, ...LISTED }) : api.listHorizontalPodAutoscalerForAllNamespaces(LISTED)).then(r => r.items)
     },
     project: projectHpa,
   },
@@ -126,7 +126,7 @@ export const MORE_KIND_TABLE: Record<MoreKind, Entry> = {
     scope: 'namespaced',
     fetch: (make, ns) => {
       const api = make(PolicyV1Api)
-      return (ns ? api.listNamespacedPodDisruptionBudget({ namespace: ns }) : api.listPodDisruptionBudgetForAllNamespaces()).then(r => r.items)
+      return (ns ? api.listNamespacedPodDisruptionBudget({ namespace: ns, ...LISTED }) : api.listPodDisruptionBudgetForAllNamespaces(LISTED)).then(r => r.items)
     },
     project: projectPdb,
   },
@@ -134,20 +134,20 @@ export const MORE_KIND_TABLE: Record<MoreKind, Entry> = {
     scope: 'namespaced',
     fetch: (make, ns) => {
       const api = make(NetworkingV1Api)
-      return (ns ? api.listNamespacedNetworkPolicy({ namespace: ns }) : api.listNetworkPolicyForAllNamespaces()).then(r => r.items)
+      return (ns ? api.listNamespacedNetworkPolicy({ namespace: ns, ...LISTED }) : api.listNetworkPolicyForAllNamespaces(LISTED)).then(r => r.items)
     },
     project: projectNetworkPolicy,
   },
   storageclass: {
     scope: 'cluster',
-    fetch: make => make(StorageV1Api).listStorageClass().then(r => r.items),
+    fetch: make => make(StorageV1Api).listStorageClass(LISTED).then(r => r.items),
     project: projectStorageClass,
   },
   replicaset: {
     scope: 'namespaced',
     fetch: (make, ns) => {
       const api = make(AppsV1Api)
-      return (ns ? api.listNamespacedReplicaSet({ namespace: ns }) : api.listReplicaSetForAllNamespaces()).then(r => r.items)
+      return (ns ? api.listNamespacedReplicaSet({ namespace: ns, ...LISTED }) : api.listReplicaSetForAllNamespaces(LISTED)).then(r => r.items)
     },
     project: projectReplicaSet,
   },

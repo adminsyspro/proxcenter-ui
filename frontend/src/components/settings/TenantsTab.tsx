@@ -37,6 +37,8 @@ import { DataGrid, type GridColDef } from '@mui/x-data-grid'
 
 import { useTranslations } from 'next-intl'
 
+import { credentialsResetNotice } from '@/lib/auth/credentialsNotice'
+
 interface Tenant {
   id: string
   slug: string
@@ -130,6 +132,7 @@ export default function TenantsTab() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [notice, setNotice] = useState('')
 
   // Dialog state
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -246,6 +249,7 @@ export default function TenantsTab() {
     setAllConnections([])
     setSelectedConnection('')
     setError('')
+    setNotice('')
     setDialogOpen(true)
   }
 
@@ -265,6 +269,7 @@ export default function TenantsTab() {
     setSelectedUser(null)
     setSelectedConnection('')
     setError('')
+    setNotice('')
     setDialogOpen(true)
     void fetchTenantUsers(tenant.id)
 
@@ -389,6 +394,9 @@ export default function TenantsTab() {
         throw new Error(err.error || t('tenants.failedAddUser'))
       }
 
+      const added = await res.json().catch(() => ({}))
+
+      setNotice(credentialsResetNotice(added.data, selectedUser.email, t) ?? '')
       setSelectedUser(null)
 
       // Refresh users list
@@ -655,6 +663,11 @@ export default function TenantsTab() {
           {error && (
             <Alert severity="error" onClose={() => setError('')} sx={{ mb: 1 }}>
               {error}
+            </Alert>
+          )}
+          {notice && (
+            <Alert severity="warning" onClose={() => setNotice('')} sx={{ mb: 1 }}>
+              {notice}
             </Alert>
           )}
           <TextField

@@ -43,6 +43,17 @@ export function splitTags(value: unknown): string[] {
   return String(value).split(/[;,\s]+/).filter(Boolean)
 }
 
+/**
+ * Whether a value is a list of tags, as Proxmox writes them (its `pve-tag`
+ * format). Anything else is not sent: Proxmox also splits its lists on NUL and
+ * on spaces only it knows, so the tags it reads would not be the ones checked.
+ */
+export function isTagList(value: unknown): boolean {
+  if (value === null || value === undefined) return true
+  if (Array.isArray(value)) return value.every(isTagList)
+  return typeof value === 'string' && value.split(/[;, \t\r\n]+/).every(tag => tag === '' || /^[a-z0-9_][a-z0-9_\-+.]*$/i.test(tag))
+}
+
 function propertyStringField(value: unknown, field: string): unknown {
   if (value && typeof value === 'object' && !Array.isArray(value)) return (value as Record<string, unknown>)[field]
   if (typeof value !== 'string') return undefined
@@ -109,6 +120,11 @@ export function findTagDenial(policy: TagPolicy, oldValue: unknown, newValue: un
   const tag = changedTags(written(oldValue), written(newValue)).find(t => !canChangeTag(policy, t))
   if (tag === undefined) return null
   return { tag, reason: policy.registered.has(tag) ? 'registered' : 'not-allowed' }
+}
+
+/** A tag that puts a guest in a micro-segmentation zone. Any case: Proxmox lowercases what it writes. */
+export function isZoneTag(tag: string, prefix: string): boolean {
+  return tag.toLowerCase().startsWith(prefix.toLowerCase())
 }
 
 /** The tags added or removed between two values, duplicates counted as PVE does. */

@@ -60,6 +60,18 @@ describe('GET custom images', () => {
     expect(json.data.every((i: any) => i.grants === undefined)).toBe(true)
   })
 
+  it('keeps where an image sits, and its grants, for those who may edit it', async () => {
+    const located = { id: 'img-1', name: 'a', volumeId: 'ceph:vm-9-disk-0', sourceConnectionId: 'prod', sourceNode: 'pve1', extraLocations: [{ connectionId: 'dr' }] }
+    m.findMany.mockResolvedValue([located])
+    m.findUnique.mockResolvedValue(located)
+    m.permission.mockImplementation(async (permission: string) => (permission === 'vm.create' ? new Response(null, { status: 403 }) : null))
+
+    expect(await readJson<any>(await callRoute(LIST as any, { method: 'GET' }))).toEqual({ data: [{ id: 'img-1', name: 'a' }] })
+    expect(await readJson<any>(await callRoute(GET_ONE as any, { method: 'GET', params }))).toEqual({ data: { id: 'img-1', name: 'a' } })
+    m.permission.mockResolvedValue(null)
+    expect((await readJson<any>(await callRoute(GET_ONE as any, { method: 'GET', params }))).data).toMatchObject(located)
+  })
+
   it('adds the grant summary to one image for the provider only', async () => {
     const provider = await readJson<any>(await callRoute(GET_ONE as any, { method: 'GET', params }))
     expect(provider.data.grants).toEqual({ tenantIds: ['t1'], vdcIds: [] })

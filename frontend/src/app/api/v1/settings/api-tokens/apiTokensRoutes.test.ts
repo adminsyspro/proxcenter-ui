@@ -640,3 +640,42 @@ describe('POST /api/v1/settings/api-tokens/{id}/rotate', () => {
     errSpy.mockRestore()
   })
 })
+
+describe('a token for another tenant than the current one', () => {
+  const ask = async (tenantId: string) => {
+    const { POST } = await import('./route')
+    return callRoute(POST, { method: 'POST', body: { name: 'x', scopes: ['vms:read'], tenantId } })
+  }
+  const scopesOf = async (tenantId: string) => {
+    const { GET } = await import('./grantable-scopes/route')
+    return callRoute(GET, { searchParams: { tenantId } })
+  }
+
+  beforeEach(async () => {
+    const now = new Date()
+    for (const [id, apiSelfService] of [['t-open', true], ['t-closed', false]] as const) {
+      await prismaTest.tenant.create({ data: { id, slug: id, name: id, operatingModel: 'msp', apiSelfService, createdAt: now, updatedAt: now } })
+    }
+    getRBACContextMock.mockResolvedValue({ userId: 'admin-1', isAdmin: false, tenantId: 't-open' })
+    getCurrentTenantIdMock.mockResolvedValue('t-open')
+  })
+
+  it('is refused from a customer tenant while the target keeps self-service closed', async () => {
+    const res = await ask('t-closed')
+    expect(res.status).toBe(403)
+    expect(await readJson<any>(res)).toEqual({ error: "The provider manages this tenant's service accounts and API tokens" })
+    expect((await scopesOf('t-closed')).status).toBe(403)
+    expect(await prismaTest.apiToken.count()).toBe(0)
+  })
+
+  it('is created once the target opened it', async () => {
+    await prismaTest.tenant.update({ where: { id: 't-closed' }, data: { apiSelfService: true } })
+    expect((await ask('t-closed')).status).toBe(201)
+    expect((await scopesOf('t-closed')).status).toBe(200)
+  })
+
+  it('stays open to the provider, whatever the target', async () => {
+    getCurrentTenantIdMock.mockResolvedValue('default')
+    expect((await ask('t-closed')).status).toBe(201)
+  })
+})

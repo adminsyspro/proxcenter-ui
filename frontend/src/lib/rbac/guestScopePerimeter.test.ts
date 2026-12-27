@@ -14,6 +14,7 @@ import { seedDefaultTenant } from '@/__tests__/setup/apiTokens'
 import { setCachedInventory, invalidateInventoryCache } from '@/lib/cache/inventoryCache'
 import {
   getAccessiblePools,
+  getCurrentGuestRowCheck,
   getGuestScopePerimeter,
   getGuestVisibleConnectionIds,
   PERMISSIONS,
@@ -233,5 +234,34 @@ describe('getGuestVisibleConnectionIds', () => {
     await poolScoped()
 
     expect([...(await getGuestVisibleConnectionIds(USER, 'default'))]).toEqual([])
+  })
+})
+
+describe('getCurrentGuestRowCheck', () => {
+  const seen = async () => {
+    getServerSessionMock.mockResolvedValue({ user: { id: USER, email: 'perimeter@test.local', tenantId: 'default' } })
+    const check = await getCurrentGuestRowCheck(PERMISSIONS.VM_VIEW)
+    const rows = [['conn-1', 'node1', 100], ['conn-1', 'node1', 777], ['conn-1', 'node2', 101], ['conn-2', 'other1', 200]] as const
+    return rows.filter(([connId, node, vmid]) => check({ connId, node, vmid })).map(row => row[2])
+  }
+  const grant = (scopeType: string, scopeTarget: string | null) => seedGrants([{ scopeType, scopeTarget, permissions: [PERMISSIONS.VM_VIEW] }])
+
+  it.each([
+    ['global', null, [100, 777, 101, 200]],
+    ['connection', 'conn-1', [100, 777, 101]],
+    ['node', 'conn-1:node1', [100, 777]],
+    ['vm', 'conn-1:node1:qemu:100', [100]],
+    // Only the inventory knows which guests carry the tag or sit in the pool.
+    ['tag', 'prod', [100]],
+    ['pool', 'district-b', [101, 200]],
+  ] as const)('a %s scope (%s) reads the rows of its guests', async (scopeType, scopeTarget, vmids) => {
+    await grant(scopeType, scopeTarget)
+    primeInventory()
+    expect(await seen()).toEqual(vmids)
+  })
+
+  it('shows a tag or pool scope nothing while the inventory is cold', async () => {
+    await grant('pool', 'district-b')
+    expect(await seen()).toEqual([])
   })
 })

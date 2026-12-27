@@ -117,8 +117,9 @@ export type PublicStorage = {
    * per-node figures live in `nodes`, and only for non-shared storages.
    */
   shared: boolean
-  used: number
-  total: number
+  /** null for a vDC tenant: the capacity of a provider storage is not shown to it (iaasStorageView). */
+  used: number | null
+  total: number | null
   enabled: boolean
   nodes: PublicStorageNode[]
 }
@@ -231,7 +232,10 @@ export async function loadPublicFleetView(principal?: Principal): Promise<Public
   // Same TENANT BOUNDARY as `clusters` above, never a display filter: a
   // helper that accepts this argument and never reads it is exactly the
   // `resolveVisibleConnectionIds` bug this chantier already shipped once.
-  const pbsServers: PublicPbsServer[] = (raw.pbsServers ?? [])
+  // None for a vDC tenant: a provider PBS is shared, its cached counts and
+  // capacity cover every customer, and narrowing them to a namespace takes PBS
+  // calls a scrape must not make (D12).
+  const pbsServers: PublicPbsServer[] = (mask ? [] : raw.pbsServers ?? [])
     .filter(server => visible.has(server.id))
     .map(server => ({
       connId: server.id,
@@ -251,19 +255,21 @@ export async function loadPublicFleetView(principal?: Principal): Promise<Public
       })),
     }))
 
-  // Same TENANT BOUNDARY as clusters and PBS servers.
+  // Same TENANT BOUNDARY as clusters and PBS servers, then the storages of the
+  // vDC, without the provider's capacity.
   const storages: PublicStorage[] = (raw.storageResources ?? [])
     .filter(entry => visible.has(entry.connId))
+    .filter(entry => !mask || mask.storagesByConnection.get(entry.connId)?.has(entry.storage))
     .map(entry => ({
       connId: entry.connId,
       connectionName: entry.connName,
       storage: entry.storage,
       type: entry.type,
       shared: !!entry.shared,
-      used: Number(entry.used || 0),
-      total: Number(entry.total || 0),
+      used: mask ? null : Number(entry.used || 0),
+      total: mask ? null : Number(entry.total || 0),
       enabled: entry.enabled !== false,
-      nodes: (entry.nodeBreakdown ?? []).map(n => ({
+      nodes: (mask ? [] : entry.nodeBreakdown ?? []).map(n => ({
         node: n.node,
         used: Number(n.used || 0),
         total: Number(n.total || 0),

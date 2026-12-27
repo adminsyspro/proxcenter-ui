@@ -24,7 +24,7 @@ export function fileRestoreDenied(): Response {
  * prefix: `backup/<vm|ct>/<guest id>/<RFC 3339 UTC time>`. The namespace is
  * not part of the volume, PVE takes it from the storage configuration.
  */
-const PBS_SNAPSHOT_RE = /^backup\/(vm|ct)\/(\d+)\/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/
+export const PBS_SNAPSHOT_RE = /^backup\/(vm|ct)\/(\d+)\/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/
 
 export interface FileRestoreGrant {
   /** Fully qualified volume id (`<storage>:<volume>`) to forward to PVE. */
@@ -47,6 +47,19 @@ export function splitVolume(volume: string): { prefix: string | null; path: stri
 /** Unrestricted callers: a bare volume is qualified with the storage, a prefixed one is kept. */
 function qualifyVolume(storage: string, volume: string): string {
   return splitVolume(volume).prefix !== null ? volume : `${storage}:${volume}`
+}
+
+/** Whether a PVE storage is bound to a PBS namespace of one of the tenant's enabled vDCs. */
+export async function isTenantPbsStorage(tenantId: string, connId: string, storage: string): Promise<boolean> {
+  const binding = await prisma.vdcPbsPveStorage.findFirst({
+    where: {
+      pveConnectionId: connId,
+      pveStorageName: storage,
+      vdcPbsNamespace: { vdc: { tenantId, enabled: true, connectionId: connId } },
+    },
+    select: { id: true },
+  })
+  return binding !== null
 }
 
 /**
@@ -106,15 +119,7 @@ export async function authorizeFileRestore(
 
   // 4. The storage is a PBS storage bound to one of the tenant's enabled vDC
   //    namespaces on this connection.
-  const binding = await prisma.vdcPbsPveStorage.findFirst({
-    where: {
-      pveConnectionId: connId,
-      pveStorageName: storage,
-      vdcPbsNamespace: { vdc: { tenantId, enabled: true, connectionId: connId } },
-    },
-    select: { id: true },
-  })
-  if (!binding) return fileRestoreDenied()
+  if (!(await isTenantPbsStorage(tenantId, connId, storage))) return fileRestoreDenied()
 
   // 5. Node restriction (an empty node list means the vDC does not restrict
   //    nodes, same reading as the storage content route).

@@ -60,6 +60,12 @@ function makeScope(over: Partial<{
   }
 }
 
+describe('validateTenantJobInfra: a target that is not a name', () => {
+  it.each(['storage', 'node', 'fleecingStorage', 'namespace'])('refuses a %s that is not text', (field) => {
+    expect(validateTenantJobInfra({ [field]: ['vdc-acme-pbs'] } as any, makeScope(), CONN)).toMatch(/must be a string/)
+  })
+})
+
 describe('validateTenantJobBody (pool-only contract)', () => {
   const allowed = new Set(['pool-acme'])
 

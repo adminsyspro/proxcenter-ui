@@ -17,6 +17,13 @@ describe('csvCell', () => {
     expect(csvCell(undefined)).toBe('""')
   })
 
+  it('writes text a spreadsheet would evaluate as text, and leaves numbers alone', () => {
+    for (const v of ['=1+1', '+1', '-web', '@x', '\tx', '\rx']) expect(csvCell(v)).toBe(`"'${v}"`)
+    expect(csvCell('=HYPERLINK("x")')).toBe('"\'=HYPERLINK(""x"")"')
+    expect(csvCell('web=01')).toBe('"web=01"')
+    expect(csvCell(-3)).toBe('"-3"')
+  })
+
   it('keeps a zero, which is a value and not an absence', () => {
     expect(csvCell(0)).toBe('"0"')
   })

@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events'
 const requestMock = vi.fn()
 vi.mock('node:https', () => ({ default: { request: (...a: any[]) => requestMock(...a) } }))
 
+import { resetAnswerBudget } from './answerBudget'
 import { proxyGetJson, proxyUrl, ProxyError } from './serviceProxy'
 
 const target = { namespace: 'opencost', service: 'opencost', port: 9003 }
@@ -28,7 +29,7 @@ function answer(status: number, chunks: string[]) {
   })
 }
 
-beforeEach(() => requestMock.mockReset())
+beforeEach(() => { requestMock.mockReset(); resetAnswerBudget() })
 
 describe('proxyUrl', () => {
   it('builds the service proxy URL with the query', () => {
@@ -58,6 +59,13 @@ describe('proxyGetJson', () => {
     await expect(proxyGetJson(kc, target, 'a')).rejects.toMatchObject({ code: 502 })
     answer(200, ['x'.repeat(20)])
     await expect(proxyGetJson(kc, target, 'a', {}, { maxBytes: 10 })).rejects.toThrow(/too large/)
+  })
+  it('counts what it reads with the other answers of the cluster', async () => {
+    answer(200, ['{"data":[', '1,'.repeat(1 << 20), '1]}'])
+    let read = 0
+    // A cluster may hold a quarter of the heap; each of these is worth more than 128 MiB.
+    await expect((async () => { for (; read < 200; read++) await proxyGetJson(kc, target, 'a') })()).rejects.toThrow(/too much was read/)
+    expect(read).toBeGreaterThan(0)
   })
   it('needs a cluster server', async () => {
     await expect(proxyGetJson({ ...kc, getCurrentCluster: () => null }, target, 'a')).rejects.toThrow(/no cluster/)

@@ -17,6 +17,7 @@ import { parseNfcConcurrency, NFC_CONCURRENCY_MIN, NFC_CONCURRENCY_MAX } from "@
 import { MIGRATION_CPU_TYPES, resolveMigrationCpuType } from "@/lib/migration/cpu-type"
 import { findTargetMacConflicts } from "@/lib/migration/mac-conflicts"
 import { parseHardwareOverrides, parseNicMappings, parseDiskMappings, parseMacPolicy, parseDiskOptions, parseNetworkMap, customMacs, isAcceptableCpuType } from "@/lib/migration/target-overrides"
+import { resolveVddkLibdir } from "@/lib/migration/warm/vddk-library"
 import { parseZeroRateLimit, ZERO_RATE_LIMIT_MIN_MBPS, ZERO_RATE_LIMIT_MAX_MBPS } from "@/lib/migration/warm/zero-rate"
 import { parseSyncInterval, SYNC_INTERVAL_MIN_SEC, SYNC_INTERVAL_MAX_SEC } from "@/lib/migration/warm/sync-interval"
 import { hasServerFeature } from "@/lib/auth/requireEnterprise"
@@ -101,6 +102,16 @@ export async function validateMigrationRequest(
       assertAbsPath(String(body.tempStorage).trim())
     } catch {
       return bad("Invalid tempStorage: expected an absolute path without spaces or shell characters")
+    }
+  }
+
+  // Which VDDK the node loads for a warm VMware copy.
+  let vddkLibdir: string | undefined
+  if (isSet(body.vddkLibdir)) {
+    try {
+      vddkLibdir = resolveVddkLibdir(body.vddkLibdir)
+    } catch (e) {
+      return bad((e as Error).message)
     }
   }
 
@@ -380,7 +391,7 @@ export async function validateMigrationRequest(
       // Warm-only options (vddkLibdir, downtimeBudgetSec) are persisted here so a
       // retry — which rebuilds the config from job.config — keeps them instead of
       // silently reverting to the defaults.
-      config: { sourceConnectionId, sourceVmId, sourceVmName: body.sourceVmName, targetConnectionId, targetNode, targetStorage, networkBridge, vlanTag, startAfterMigration, convertDisksToQcow2, cpuType, migrationType, transferMode, ...(targetVmid !== undefined && { targetVmid }), ...(body.vddkLibdir && { vddkLibdir: body.vddkLibdir }), ...(downtimeBudgetSec !== undefined && { downtimeBudgetSec }), ...(cutoverMode !== undefined && { cutoverMode }), ...(syncIntervalSec !== undefined && { syncIntervalSec }), ...(convertGuest !== undefined && { convertGuest }), ...(zeroRateLimitMBps !== undefined && { zeroRateLimitMBps }), ...(warm && copyRateLimit !== undefined && { copyRateLimit }), ...(copyVmk && { copyVmk }),
+      config: { sourceConnectionId, sourceVmId, sourceVmName: body.sourceVmName, targetConnectionId, targetNode, targetStorage, networkBridge, vlanTag, startAfterMigration, convertDisksToQcow2, cpuType, migrationType, transferMode, ...(targetVmid !== undefined && { targetVmid }), ...(vddkLibdir && { vddkLibdir }), ...(downtimeBudgetSec !== undefined && { downtimeBudgetSec }), ...(cutoverMode !== undefined && { cutoverMode }), ...(syncIntervalSec !== undefined && { syncIntervalSec }), ...(convertGuest !== undefined && { convertGuest }), ...(zeroRateLimitMBps !== undefined && { zeroRateLimitMBps }), ...(warm && copyRateLimit !== undefined && { copyRateLimit }), ...(copyVmk && { copyVmk }),
         // Review-step overrides (#317), persisted so a retry keeps the same
         // hardware, NIC layout and disk placement.
         ...(hardware && { hardware }), ...(nics && { nics }), ...(disks && { disks }),

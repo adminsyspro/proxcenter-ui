@@ -196,6 +196,15 @@ describe('storage scope on one job (#921)', () => {
     expect(pveFetchMock).not.toHaveBeenCalled()
   })
 
+  it('PUT refuses a target that is not text before judging it', async () => {
+    const { PUT } = await import('./route')
+    for (const body of [{ storage: ['PBS-other'] }, { node: { a: 1 } }, { fleecing: true, fleecingStorage: ['x'] }, { pool: ['p'] }]) {
+      const res = await callRoute(PUT as any, { params: { id: 'conn-1', jobId: 'backup-1' }, method: 'PUT', body })
+      expect(res.status, JSON.stringify(body)).toBe(400)
+    }
+    expect(pveFetchMock.mock.calls.some((c) => c[2]?.method === 'PUT')).toBe(false)
+  })
+
   it('PUT judges a new destination and a fleecing storage on those storages', async () => {
     job = { id: 'backup-1', storage: 'PBS', vmid: '105', enabled: 1 }
     pveFetchMock.mockImplementation(async (_c: any, path: string, init?: any) => {

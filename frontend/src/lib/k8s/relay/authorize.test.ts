@@ -2,14 +2,16 @@ import { createHmac } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const m = vi.hoisted(() => ({
-  token: vi.fn(), touch: vi.fn(), audit: vi.fn(), cluster: vi.fn(), grants: vi.fn(), withCred: vi.fn(), ensureCluster: vi.fn(), ensureNs: vi.fn(),
+  token: vi.fn(), touch: vi.fn(), audit: vi.fn(), cluster: vi.fn(), grants: vi.fn(), withCred: vi.fn(), ensureCluster: vi.fn(), ensureNs: vi.fn(), tenant: vi.fn(), member: vi.fn(),
 }))
 vi.mock('@/lib/db/prisma', () => ({
   prisma: {
     kubernetesRelayToken: { findUnique: (...a: unknown[]) => m.token(...a), updateMany: (...a: unknown[]) => m.touch(...a) },
     kubernetesCluster: { findUnique: (...a: unknown[]) => m.cluster(...a) },
+    tenant: { findUnique: (...a: unknown[]) => m.tenant(...a) },
   },
 }))
+vi.mock('@/lib/tenant', () => ({ userHasAccessToTenant: (...a: unknown[]) => m.member(...a) }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: unknown[]) => m.audit(...a) }))
 vi.mock('../userAccess/service', () => ({ userGrants: (...a: unknown[]) => m.grants(...a) }))
 vi.mock('../repository', () => ({ getClusterWithCredential: (...a: unknown[]) => m.withCred(...a) }))
@@ -46,6 +48,8 @@ beforeEach(() => {
   for (const f of Object.values(m)) f.mockReset()
   m.audit.mockResolvedValue('a1')
   m.token.mockResolvedValue(tokenRow())
+  m.tenant.mockResolvedValue({ enabled: true })
+  m.member.mockResolvedValue(true)
   m.touch.mockResolvedValue({ count: 1 })
   m.cluster.mockResolvedValue({ tenantId: 'acme', relayEnabled: true })
   m.grants.mockResolvedValue({ cluster: 'view', namespaces: { team: 'edit' } })
@@ -118,6 +122,9 @@ describe('authorizeRelayCall', () => {
     ['a disabled account', () => m.token.mockResolvedValue(tokenRow({ user: { email: 'a@b.c', enabled: false, serviceAccount: false, totpEnabled: true } }))],
     ['a service account', () => m.token.mockResolvedValue(tokenRow({ user: { email: 'a@b.c', enabled: true, serviceAccount: true, totpEnabled: true } }))],
     ['an account without a second factor', () => m.token.mockResolvedValue(tokenRow({ user: { email: 'a@b.c', enabled: true, serviceAccount: false, totpEnabled: false } }))],
+    ['a disabled tenant', () => m.tenant.mockResolvedValue({ enabled: false })],
+    ['a tenant gone', () => m.tenant.mockResolvedValue(null)],
+    ['a user who left the tenant', () => m.member.mockResolvedValue(false)],
     ['a cluster gone', () => m.cluster.mockResolvedValue(null)],
     ['a cluster now of another tenant', () => m.cluster.mockResolvedValue({ tenantId: 'other', relayEnabled: true })],
   ])('refuses %s as unauthorized, before reading any right', async (_n, setup) => {

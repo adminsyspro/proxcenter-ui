@@ -67,7 +67,7 @@ async function post(body: Record<string, unknown>) {
 beforeEach(() => {
   vi.clearAllMocks()
   requireProviderAdminMock.mockResolvedValue(null)
-  ldapFindUniqueMock.mockResolvedValue({ bindPasswordEnc: "enc:saved-secret" })
+  ldapFindUniqueMock.mockResolvedValue({ url: FORM.url, bindPasswordEnc: "enc:saved-secret" })
   userFindUniqueMock.mockResolvedValue(null)
   roleFindFirstMock.mockResolvedValue(null)
   orchestratorAnswers({
@@ -180,5 +180,15 @@ describe("POST /api/v1/auth/ldap/diagnose provider tenant", () => {
     expect(res.status).toBe(403)
     expect(requireProviderAdminMock).toHaveBeenCalledWith("admin.settings")
     expect(ldapFindUniqueMock).not.toHaveBeenCalled()
+  })
+})
+
+describe("POST /api/v1/auth/ldap/diagnose: the saved bind password and the server", () => {
+  it("asks for the password again for another server, and calls nothing", async () => {
+    ldapFindUniqueMock.mockResolvedValue({ url: "ldaps://dc.saved", bindPasswordEnc: "enc:saved" })
+    const res = await post({ ...FORM, url: "ldaps://other.example", bind_dn: "cn=svc", bind_password: "" })
+    expect(res.status).toBe(400)
+    expect((await readJson<any>(res)).code).toBe("secret_retype_required")
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

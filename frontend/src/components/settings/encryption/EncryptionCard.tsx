@@ -15,6 +15,7 @@ import {
 import { useFormatter, useTranslations } from 'next-intl'
 
 import KekDialog, { type KekForm } from './KekDialog'
+import KekProviderIcon from './KekProviderIcon'
 
 interface KeyInfo { kid: string; state: string; createdAt: string; activatedAt: string | null }
 interface Holder { role: string; node: string; seenAt: string }
@@ -23,6 +24,8 @@ interface Status {
   kekForm?: KekForm | null
   kekChange?: { pending: number } | null
   activeKid: string | null
+  /** Set while the first data key of a cluster waits for the nodes to be updated. */
+  firstKeyFrom?: string | null
   keys: KeyInfo[]
   remaining: Record<string, number>
   holders: Holder[]
@@ -71,7 +74,9 @@ export default function EncryptionCard() {
     void load()
   }, [load])
 
-  const inFlight = Boolean(status?.keys.some(k => k.state === 'pending' || k.state === 'retiring') || status?.kekChange)
+  // A first key that waits a day is not followed every few seconds.
+  const waitsUntil = status?.firstKeyFrom ? new Date(status.firstKeyFrom) : null
+  const inFlight = Boolean((!waitsUntil && status?.keys.some(k => k.state === 'pending' || k.state === 'retiring')) || status?.kekChange)
 
   useEffect(() => {
     if (!inFlight) return
@@ -144,6 +149,7 @@ export default function EncryptionCard() {
           {unreadable > 0 && <Alert severity='warning'>{t('unreadable', { count: unreadable })}</Alert>}
 
           <Line label={t('provider')}>
+            <KekProviderIcon kind={status.provider.kind} />
             <Typography variant='body2'>{providerLabel}</Typography>
             <Typography variant='caption' sx={{ color: 'text.secondary', fontFamily: 'monospace' }}>{status.provider.ref}</Typography>
             <Chip size='small' variant='outlined' label={status.provider.source === 'settings' ? t('sourceSettings') : t('sourceConfig')} />
@@ -177,8 +183,14 @@ export default function EncryptionCard() {
                   </Typography>
                 )}
               </>
-            ) : <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('noActiveKey')}</Typography>}
-            {inProgress && (
+            ) : (
+              <Typography variant='body2' sx={{ color: 'text.secondary' }}>
+                {waitsUntil && pending
+                  ? t('firstKeyWaits', { kid: pending.kid, date: format.dateTime(waitsUntil, { dateStyle: 'medium', timeStyle: 'short' }) })
+                  : t('noActiveKey')}
+              </Typography>
+            )}
+            {inProgress && !waitsUntil && (
               <Box sx={{ flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 1 }}>
                 <CircularProgress size={12} thickness={5} aria-label={inProgress} />
                 <Typography variant='caption' sx={{ color: 'text.secondary' }}>{inProgress}</Typography>
@@ -186,9 +198,11 @@ export default function EncryptionCard() {
             )}
           </Line>
 
-          <Line label={t('secrets')}>
-            <Typography variant='body2'>{toMove > 0 ? t('toMove', { count: toMove }) : t('allMoved')}</Typography>
-          </Line>
+          {!waitsUntil && (
+            <Line label={t('secrets')}>
+              <Typography variant='body2'>{toMove > 0 ? t('toMove', { count: toMove }) : t('allMoved')}</Typography>
+            </Line>
+          )}
 
           <Line label={t('processes')}>
             <Typography variant='body2'>{status.holders.length}</Typography>

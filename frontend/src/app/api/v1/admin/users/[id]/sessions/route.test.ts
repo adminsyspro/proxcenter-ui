@@ -78,7 +78,9 @@ vi.mock("@/lib/audit", async () => {
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
     user: { findUnique: userFindUniqueMock },
-    userTenant: { findUnique: userTenantFindUniqueMock },
+    userTenant: { findUnique: userTenantFindUniqueMock, count: async () => 0 },
+    rbacServiceDeskAssignment: { findFirst: async () => null },
+    rbacUserRole: { findFirst: async () => null },
   },
 }))
 

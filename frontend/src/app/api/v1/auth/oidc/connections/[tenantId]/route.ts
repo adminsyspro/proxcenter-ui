@@ -59,7 +59,7 @@ async function handlePut(req: Request, ctx: Ctx) {
     }
 
     const refused = await saveTenantConnection(tenant!, body, { provider: true })
-    if (refused) return NextResponse.json({ error: refused.error }, { status: refused.status })
+    if (refused) return NextResponse.json({ error: refused.error, ...(refused.code ? { code: refused.code } : {}) }, { status: refused.status })
     return NextResponse.json({ success: true })
   } catch (error: any) {
     console.error("Error PUT tenant OIDC connection:", error)

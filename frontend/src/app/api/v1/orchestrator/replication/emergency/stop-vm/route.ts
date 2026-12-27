@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
 
 import { replicationErrorResponse } from '@/lib/orchestrator/replicationError'
+import { DR_VM_STOP } from "@/lib/orchestrator/bodyShapes"
 import { getOrchestratorClient } from "@/lib/orchestrator/client"
+import { readKnownFields } from "@/lib/orchestrator/requestBody"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { getTenantConnectionIds } from "@/lib/tenant"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -14,7 +16,9 @@ async function handlePost(request: NextRequest) {
 
     if (denied) return denied
 
-    const body = await request.json()
+    const read = readKnownFields(await request.json(), DR_VM_STOP)
+    if ('response' in read) return read.response
+    const { body } = read
 
     // Verify the target cluster belongs to the tenant
     const tenantConnectionIds = await getTenantConnectionIds()

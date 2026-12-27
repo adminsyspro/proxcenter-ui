@@ -24,3 +24,10 @@ export function pveDriveSize(drive: unknown): number {
 
   return size ? parsePveSize(size.slice(5)) : 0
 }
+
+/** Bytes -> the largest unit that divides them evenly, as PVE writes a size: "528K", "32G", "1000". */
+export function formatPveSize(bytes: number): string {
+  const unit = ["T", "G", "M", "K"].find(u => bytes > 0 && bytes % UNIT_BYTES[u] === 0)
+
+  return unit ? `${bytes / UNIT_BYTES[unit]}${unit}` : String(bytes)
+}

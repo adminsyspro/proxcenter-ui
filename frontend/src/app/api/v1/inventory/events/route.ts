@@ -4,6 +4,8 @@ import { subscribe, type InventoryEvent } from "@/lib/cache/inventoryPoller"
 import { getCurrentTenantId, getTenantConnectionIds } from "@/lib/tenant"
 import { getTenantInfrastructureScope, maskingScope } from "@/lib/tenant/infraScope"
 import { checkPermission, PERMISSIONS, getRBACContext, getRbacInfraScope, mayHaveVisibleGuests, loadGuestVisibilityCheck, type GuestVisibilityCheck, type RbacInfraScope } from "@/lib/rbac"
+import { INFRA_VIEW_PERMISSIONS } from "@/lib/rbac/infraPermissions"
+import { outrightNodes } from "@/lib/rbac/infraScope"
 import { demoResponse } from "@/lib/demo/demo-api"
 
 export const runtime = "nodejs"
@@ -56,7 +58,8 @@ export async function GET(request: NextRequest) {
   // Resolve vDC scope (per-pool allowlist). When non-null, vm:* events on a
   // shared connection must additionally match the tenant's allowed pools —
   // otherwise vmid=X from vDC A leaks to vDC B because they share a PVE
-  // cluster (same connId). node:* events stay connection-scoped only.
+  // cluster (same connId). node:* events name no pool, so none reaches a vDC
+  // tenant: the load of the provider's hosts is not its business.
   const tenantId = await getCurrentTenantId()
   const vdcScope = maskingScope(await getTenantInfrastructureScope(tenantId))
 
@@ -64,12 +67,13 @@ export async function GET(request: NextRequest) {
   // Prunes events for connections (and nodes) the user has no infra grant for.
   const rbacCtx = await getRBACContext()
   const rbacScope: RbacInfraScope | null = rbacCtx && !rbacCtx.isAdmin
-    ? await getRbacInfraScope(rbacCtx.userId ?? rbacCtx.principal, rbacCtx.tenantId)
+    ? await getRbacInfraScope(rbacCtx.userId ?? rbacCtx.principal, rbacCtx.tenantId, INFRA_VIEW_PERMISSIONS)
     : null
 
-  // Guest-level predicate, loaded once: needed when the perimeter is derived
-  // from tag/pool grants, which no connection or node check can answer.
-  const guestCheck: GuestVisibilityCheck | null = rbacCtx && rbacScope?.guestDerived
+  // Guest-level predicate, loaded once: the same rules as the inventory itself.
+  // The infra scope cannot answer for a guest: it lists the host of every
+  // granted one, and is unrestricted for who sees every node but not the guests.
+  const guestCheck: GuestVisibilityCheck | null = rbacCtx && !rbacCtx.isAdmin
     ? await loadGuestVisibilityCheck(rbacCtx.userId ?? rbacCtx.principal, PERMISSIONS.VM_VIEW, rbacCtx.tenantId)
     : null
 
@@ -148,28 +152,17 @@ export async function GET(request: NextRequest) {
           // only the per-guest predicate below can (issue #633).
           if (rbacScope && !mayHaveVisibleGuests(rbacScope, ev.connId)) continue
 
-          // Generic node-level gate: applies to ALL event types that carry a node.
-          // When the user holds no whole-connection grant here, an event whose node
-          // is not in the granted set is dropped, unless it is a vm:* event whose
-          // guest matches a tag/pool grant. Connection-level events without a node
-          // field already passed the connection gate above and are kept as-is.
-          // This subsumes the old node:update-only check and also covers vm:* events.
-          if (rbacScope && !rbacScope.fullConnections.has(ev.connId)) {
+          // vm:* events: the guest itself must be granted, by whatever scope.
+          // Node events need the node or the connection granted outright: a
+          // grant on a guest brings its deltas, never the load of its host.
+          if (ev.event.startsWith('vm:')) {
+            if (guestCheck && !guestCheck(ev as any)) continue
+          } else if (rbacScope && !rbacScope.fullConnections.has(ev.connId)) {
             const evNode = (ev as { node?: string }).node
-            const allowedNodes = rbacScope.nodesByConnection.get(ev.connId)
-            const nodeGranted = evNode !== undefined && !!allowedNodes && allowedNodes.has(evNode)
-
-            if (ev.event.startsWith('vm:')) {
-              // Granted node, or a guest matching a tag/pool grant.
-              if (!nodeGranted && !(guestCheck && guestCheck(ev as any))) continue
-            } else if (evNode !== undefined && !nodeGranted) {
-              // Node-level events need a real node grant: a tag/pool user gets
-              // guest deltas only, never host metrics.
-              continue
-            }
+            if (evNode !== undefined && !outrightNodes(rbacScope, ev.connId)?.has(evNode)) continue
           }
 
-          // vm:* events: enforce vDC pool boundary when scope active.
+          // Every event: enforce the vDC pool boundary when a scope is active.
           if (vdcScope) {
             const allowedPools = vdcScope.poolsByConnection.get(ev.connId)
             const evPool = (ev as any).pool as string | undefined

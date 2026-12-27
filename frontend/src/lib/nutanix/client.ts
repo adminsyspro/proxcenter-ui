@@ -179,7 +179,7 @@ export class NutanixClient {
    * Get a single VM by UUID.
    */
   async getVM(uuid: string): Promise<NutanixVm> {
-    const entity = await this.get<any>(`/vms/${uuid}`)
+    const entity = await this.get<any>(`/vms/${encodeURIComponent(uuid)}`)
     return this.parseVmEntity(entity)
   }
 
@@ -193,7 +193,7 @@ export class NutanixClient {
     // Get VM details to inspect disk_list
     let vmDiskList: any[] = []
     try {
-      const vm = await this.get<any>(`/vms/${vmUuid}`)
+      const vm = await this.get<any>(`/vms/${encodeURIComponent(vmUuid)}`)
       vmDiskList = vm.status?.resources?.disk_list || vm.spec?.resources?.disk_list || []
     } catch {}
 
@@ -249,7 +249,7 @@ export class NutanixClient {
    * The caller is responsible for creating the image first via createDiskImage().
    */
   getDiskDownloadUrl(imageUuid: string): string {
-    return `${this.baseUrl}/api/nutanix/v3/images/${imageUuid}/file`
+    return `${this.baseUrl}/api/nutanix/v3/images/${encodeURIComponent(imageUuid)}/file`
   }
 
   /**
@@ -299,7 +299,7 @@ export class NutanixClient {
     const start = Date.now()
 
     while (Date.now() - start < timeoutMs) {
-      const task = await this.get<any>(`/tasks/${taskUuid}`)
+      const task = await this.get<any>(`/tasks/${encodeURIComponent(taskUuid)}`)
       const status = task.status || task.progress_status || ""
 
       if (status === "SUCCEEDED" || status === "COMPLETE") return
@@ -323,7 +323,7 @@ export class NutanixClient {
     const opts = await this.fetchOpts()
     opts.method = "DELETE"
 
-    const url = `${this.baseUrl}/api/nutanix/v3/images/${imageUuid}`
+    const url = `${this.baseUrl}/api/nutanix/v3/images/${encodeURIComponent(imageUuid)}`
     const res = await fetch(url, opts)
 
     if (!res.ok && res.status !== 404) {

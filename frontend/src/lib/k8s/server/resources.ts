@@ -9,14 +9,12 @@ import type { K8sErrorCode } from './errors'
 import { classifyK8sError } from './errors'
 import { buildKubeClient, type BuildKubeClientInput } from './client'
 import { parseCpuMillis, parseMemBytes } from './metrics'
-import { base, rfc3339 } from './listItemBase'
+import { base, rfc3339, LISTED, LIST_CAP } from './listItemBase'
 import { ACCESS_KIND_TABLE } from './accessResources'
 import { MORE_KIND_TABLE } from './moreKinds'
 import { quotaRatio } from '../quantity'
 
 export { projectRole, projectBinding, projectServiceAccount, projectResourceQuota, projectLimitRange } from './accessResources'
-
-const LIST_CAP = 500
 
 type ListResourcesInput = BuildKubeClientInput
 
@@ -257,7 +255,7 @@ function projectNamespace(n: any): ResourceListItem {
  */
 async function namespacesWithQuota(core: CoreV1Api): Promise<any[]> {
   const [namespaces, quotas] = await Promise.all([
-    core.listNamespace().then(r => r.items),
+    core.listNamespace(LISTED).then(r => r.items),
     core.listResourceQuotaForAllNamespaces().then(r => r.items, () => null),
   ])
   if (!quotas) return namespaces.map((n: any) => ({ ...n, [QUOTA_FIELD]: 'unread' }))
@@ -294,14 +292,14 @@ export const KIND_TABLE: Partial<Record<K8sResourceKind, KindEntry>> = {
     fetch: (make, ns) => {
       const api = make(CoreV1Api)
       return ns
-        ? api.listNamespacedPod({ namespace: ns }).then(r => r.items)
-        : api.listPodForAllNamespaces().then(r => r.items)
+        ? api.listNamespacedPod({ namespace: ns, ...LISTED }).then(r => r.items)
+        : api.listPodForAllNamespaces(LISTED).then(r => r.items)
     },
     project: projectPod,
   },
   node: {
     scope: 'cluster',
-    fetch: (make) => make(CoreV1Api).listNode().then(r => r.items),
+    fetch: (make) => make(CoreV1Api).listNode(LISTED).then(r => r.items),
     project: projectNode,
   },
   namespace: {
@@ -314,8 +312,8 @@ export const KIND_TABLE: Partial<Record<K8sResourceKind, KindEntry>> = {
     fetch: (make, ns) => {
       const api = make(AppsV1Api)
       return ns
-        ? api.listNamespacedDeployment({ namespace: ns }).then(r => r.items)
-        : api.listDeploymentForAllNamespaces().then(r => r.items)
+        ? api.listNamespacedDeployment({ namespace: ns, ...LISTED }).then(r => r.items)
+        : api.listDeploymentForAllNamespaces(LISTED).then(r => r.items)
     },
     project: projectDeployment,
   },
@@ -324,8 +322,8 @@ export const KIND_TABLE: Partial<Record<K8sResourceKind, KindEntry>> = {
     fetch: (make, ns) => {
       const api = make(AppsV1Api)
       return ns
-        ? api.listNamespacedStatefulSet({ namespace: ns }).then(r => r.items)
-        : api.listStatefulSetForAllNamespaces().then(r => r.items)
+        ? api.listNamespacedStatefulSet({ namespace: ns, ...LISTED }).then(r => r.items)
+        : api.listStatefulSetForAllNamespaces(LISTED).then(r => r.items)
     },
     project: projectStatefulSet,
   },
@@ -334,8 +332,8 @@ export const KIND_TABLE: Partial<Record<K8sResourceKind, KindEntry>> = {
     fetch: (make, ns) => {
       const api = make(AppsV1Api)
       return ns
-        ? api.listNamespacedDaemonSet({ namespace: ns }).then(r => r.items)
-        : api.listDaemonSetForAllNamespaces().then(r => r.items)
+        ? api.listNamespacedDaemonSet({ namespace: ns, ...LISTED }).then(r => r.items)
+        : api.listDaemonSetForAllNamespaces(LISTED).then(r => r.items)
     },
     project: projectDaemonSet,
   },
@@ -344,8 +342,8 @@ export const KIND_TABLE: Partial<Record<K8sResourceKind, KindEntry>> = {
     fetch: (make, ns) => {
       const api = make(BatchV1Api)
       return ns
-        ? api.listNamespacedJob({ namespace: ns }).then(r => r.items)
-        : api.listJobForAllNamespaces().then(r => r.items)
+        ? api.listNamespacedJob({ namespace: ns, ...LISTED }).then(r => r.items)
+        : api.listJobForAllNamespaces(LISTED).then(r => r.items)
     },
     project: projectJob,
   },
@@ -354,8 +352,8 @@ export const KIND_TABLE: Partial<Record<K8sResourceKind, KindEntry>> = {
     fetch: (make, ns) => {
       const api = make(BatchV1Api)
       return ns
-        ? api.listNamespacedCronJob({ namespace: ns }).then(r => r.items)
-        : api.listCronJobForAllNamespaces().then(r => r.items)
+        ? api.listNamespacedCronJob({ namespace: ns, ...LISTED }).then(r => r.items)
+        : api.listCronJobForAllNamespaces(LISTED).then(r => r.items)
     },
     project: projectCronJob,
   },
@@ -364,8 +362,8 @@ export const KIND_TABLE: Partial<Record<K8sResourceKind, KindEntry>> = {
     fetch: (make, ns) => {
       const api = make(CoreV1Api)
       return ns
-        ? api.listNamespacedService({ namespace: ns }).then(r => r.items)
-        : api.listServiceForAllNamespaces().then(r => r.items)
+        ? api.listNamespacedService({ namespace: ns, ...LISTED }).then(r => r.items)
+        : api.listServiceForAllNamespaces(LISTED).then(r => r.items)
     },
     project: projectService,
   },
@@ -374,8 +372,8 @@ export const KIND_TABLE: Partial<Record<K8sResourceKind, KindEntry>> = {
     fetch: (make, ns) => {
       const api = make(NetworkingV1Api)
       return ns
-        ? api.listNamespacedIngress({ namespace: ns }).then(r => r.items)
-        : api.listIngressForAllNamespaces().then(r => r.items)
+        ? api.listNamespacedIngress({ namespace: ns, ...LISTED }).then(r => r.items)
+        : api.listIngressForAllNamespaces(LISTED).then(r => r.items)
     },
     project: projectIngress,
   },
@@ -396,8 +394,8 @@ export const KIND_TABLE: Partial<Record<K8sResourceKind, KindEntry>> = {
     fetch: (make, ns) => {
       const api = make(CoreV1Api)
       return ns
-        ? api.listNamespacedConfigMap({ namespace: ns }).then(r => r.items)
-        : api.listConfigMapForAllNamespaces().then(r => r.items)
+        ? api.listNamespacedConfigMap({ namespace: ns, ...LISTED }).then(r => r.items)
+        : api.listConfigMapForAllNamespaces(LISTED).then(r => r.items)
     },
     project: projectConfigMap,
   },
@@ -406,14 +404,14 @@ export const KIND_TABLE: Partial<Record<K8sResourceKind, KindEntry>> = {
     fetch: (make, ns) => {
       const api = make(CoreV1Api)
       return ns
-        ? api.listNamespacedPersistentVolumeClaim({ namespace: ns }).then(r => r.items)
-        : api.listPersistentVolumeClaimForAllNamespaces().then(r => r.items)
+        ? api.listNamespacedPersistentVolumeClaim({ namespace: ns, ...LISTED }).then(r => r.items)
+        : api.listPersistentVolumeClaimForAllNamespaces(LISTED).then(r => r.items)
     },
     project: projectPvc,
   },
   pv: {
     scope: 'cluster',
-    fetch: (make) => make(CoreV1Api).listPersistentVolume().then(r => r.items),
+    fetch: (make) => make(CoreV1Api).listPersistentVolume(LISTED).then(r => r.items),
     project: projectPv,
   },
   ...ACCESS_KIND_TABLE,

@@ -31,6 +31,8 @@ vi.mock('@/lib/rbac', () => ({
   pruneEmptyConnections: (c: unknown) => c,
 }))
 
+import { INFRA_VIEW_PERMISSIONS } from '@/lib/rbac/infraPermissions'
+
 import { collectInventorySnapshot } from './snapshot'
 
 beforeEach(() => {
@@ -40,9 +42,9 @@ beforeEach(() => {
 })
 
 describe('collectInventorySnapshot permission', () => {
-  it('keeps the union of every grant and vm.view by default', async () => {
+  it('reads the infrastructure grants and vm.view by default', async () => {
     await collectInventorySnapshot()
-    expect(m.infraScope).toHaveBeenCalledWith('u1', 'default')
+    expect(m.infraScope).toHaveBeenCalledWith('u1', 'default', INFRA_VIEW_PERMISSIONS)
     expect(m.filterVms.mock.calls[0][2]).toBe('vm.view')
   })
 

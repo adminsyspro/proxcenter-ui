@@ -143,7 +143,7 @@ describe('watchMigrationAndCleanup', () => {
     // pinning the exact poll budget: that number is a tuning knob, not a contract.
     expect(pveFetchMock.mock.calls.length).toBeGreaterThan(100)
     expect(rollbackPrereqsOnSourceMock).toHaveBeenCalledOnce()
-    expect(rollbackPrereqsOnSourceMock).toHaveBeenCalledWith(SOURCE_CONN, CAPTURE)
+    expect(rollbackPrereqsOnSourceMock).toHaveBeenCalledWith(SOURCE_CONN, CAPTURE, { vmid: '100', type: 'qemu' })
   })
 
   it('rolls prerequisites back and does not restore the target after a failed migration', async () => {
@@ -156,7 +156,7 @@ describe('watchMigrationAndCleanup', () => {
     })
 
     expect(rollbackPrereqsOnSourceMock).toHaveBeenCalledOnce()
-    expect(rollbackPrereqsOnSourceMock).toHaveBeenCalledWith(SOURCE_CONN, CAPTURE)
+    expect(rollbackPrereqsOnSourceMock).toHaveBeenCalledWith(SOURCE_CONN, CAPTURE, { vmid: '100', type: 'qemu' })
     expect(applyRestorePlanMock).not.toHaveBeenCalled()
   })
 

@@ -6,7 +6,7 @@ const { isSessionTenantDisabledMock } = vi.hoisted(() => ({
 
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
-    user: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn(), create: vi.fn() },
+    user: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(async () => ({ count: 1 })), create: vi.fn() },
     userTenant: { findFirst: vi.fn(), upsert: vi.fn() },
     rbacUserRole: { findFirst: vi.fn() },
   },
@@ -35,6 +35,12 @@ vi.mock("./totpThrottle", () => ({
     (await verify()) ? "ok" : "invalid"),
 }))
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }))
+// The takeover of a local account is proven in accountConversion.db.test.ts;
+// here it is the plain write of the account row.
+vi.mock("./accountHandover", async () => {
+  const { prisma } = await import("@/lib/db/prisma")
+  return { handOverAccount: async (id: string, data: object) => { await (prisma.user.update as any)({ where: { id }, data }) } }
+})
 vi.mock("./jwtContext", () => ({
   loadJwtContext: vi.fn(),
   isSessionTenantDisabled: isSessionTenantDisabledMock,
@@ -187,8 +193,8 @@ describe("credentials authorize password hash upkeep", () => {
 
     expect(needsRehash).toHaveBeenCalledWith("h")
     expect(hashPassword).toHaveBeenCalledExactlyOnceWith("right")
-    expect(prisma.user.update).toHaveBeenCalledWith(expect.objectContaining({
-      where: { id: "u1" },
+    expect(prisma.user.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "u1", password: "h" },
       data: expect.objectContaining({ password: "$argon2id$new" }),
     }))
   })
@@ -200,7 +206,7 @@ describe("credentials authorize password hash upkeep", () => {
     await authorizeOf("credentials")({ email: "a@b.com", password: "right" }, REQ)
 
     expect(hashPassword).not.toHaveBeenCalled()
-    expect((prisma.user.update as any).mock.calls[0][0].data).not.toHaveProperty("password")
+    expect((prisma.user.updateMany as any).mock.calls[0][0].data).not.toHaveProperty("password")
   })
 
   it("does not rehash when the second factor fails", async () => {
@@ -271,8 +277,7 @@ describe("LDAP authorize with the lockout policy", () => {
       failure: null,
     })
     ;(prisma.user.findUnique as any)
-      .mockResolvedValueOnce({ id: "u2", email: "j@d.io", name: "J", role: "viewer", enabled: true })
-      .mockResolvedValueOnce({ totpEnabled: true })
+      .mockResolvedValueOnce({ id: "u2", email: "j@d.io", name: "J", role: "viewer", enabled: true, totpEnabled: true })
     ;(verifyTotpOrRecovery as any).mockResolvedValue(false)
 
     await expect(
@@ -288,8 +293,7 @@ describe("LDAP authorize with the lockout policy", () => {
       failure: null,
     })
     ;(prisma.user.findUnique as any)
-      .mockResolvedValueOnce({ id: "u2", email: "j@d.io", name: "J", role: "viewer", enabled: true })
-      .mockResolvedValueOnce({ totpEnabled: true })
+      .mockResolvedValueOnce({ id: "u2", email: "j@d.io", name: "J", role: "viewer", enabled: true, totpEnabled: true })
     ;(withTotpThrottle as any).mockResolvedValueOnce("throttled")
 
     await expect(
@@ -306,8 +310,7 @@ describe("LDAP authorize with the lockout policy", () => {
       failure: null,
     })
     ;(prisma.user.findUnique as any)
-      .mockResolvedValueOnce({ id: "u2", email: "j@d.io", name: "J", role: "viewer", enabled: true })
-      .mockResolvedValueOnce({ totpEnabled: false })
+      .mockResolvedValueOnce({ id: "u2", email: "j@d.io", name: "J", role: "viewer", enabled: true, totpEnabled: false })
 
     const user = await authorizeOf("ldap")({ username: "jdoe", password: "right" }, REQ)
     expect(user.id).toBe("u2")
@@ -443,8 +446,7 @@ describe("LDAP authorize on an existing local account", () => {
   it("turns it into an LDAP account and drops its local password", async () => {
     ;(authenticateLdapDetailed as any).mockResolvedValue(LDAP_OK)
     ;(prisma.user.findUnique as any)
-      .mockResolvedValueOnce({ id: "u2", email: "j@d.io", name: "J", role: "viewer", enabled: true, password: "h", localLoginAllowed: false })
-      .mockResolvedValueOnce({ totpEnabled: false })
+      .mockResolvedValueOnce({ id: "u2", email: "j@d.io", name: "J", role: "viewer", enabled: true, password: "h", localLoginAllowed: false, totpEnabled: false })
     ;(prisma.rbacUserRole.findFirst as any).mockResolvedValue(null)
 
     await authorizeOf("ldap")({ username: "jdoe", password: "right" }, REQ)
@@ -457,8 +459,7 @@ describe("LDAP authorize on an existing local account", () => {
   it("keeps the local password of an account with emergency access", async () => {
     ;(authenticateLdapDetailed as any).mockResolvedValue(LDAP_OK)
     ;(prisma.user.findUnique as any)
-      .mockResolvedValueOnce({ id: "u2", email: "j@d.io", name: "J", role: "viewer", enabled: true, password: "h", localLoginAllowed: true })
-      .mockResolvedValueOnce({ totpEnabled: false })
+      .mockResolvedValueOnce({ id: "u2", email: "j@d.io", name: "J", role: "viewer", enabled: true, password: "h", localLoginAllowed: true, totpEnabled: false })
 
     await authorizeOf("ldap")({ username: "jdoe", password: "right" }, REQ)
     const { data } = (prisma.user.update as any).mock.calls[0][0]

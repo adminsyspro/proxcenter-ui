@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
 
 import type { SnapshotIdentity } from '@/lib/orchestrator/site-recovery.types'
+import { SNAPSHOT_DELETE } from "@/lib/orchestrator/bodyShapes"
 import { getOrchestratorClient } from "@/lib/orchestrator/client"
+import { readKnownFields } from "@/lib/orchestrator/requestBody"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { getTenantConnectionIds } from "@/lib/tenant"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -49,7 +51,9 @@ async function handlePost(request: NextRequest) {
     const denied = await checkPermission(PERMISSIONS.AUTOMATION_MANAGE, "global", "*")
     if (denied) return denied
 
-    const body = await request.json()
+    const read = readKnownFields(await request.json(), SNAPSHOT_DELETE)
+    if ('response' in read) return read.response
+    const { body } = read
     const items: SnapshotIdentity[] = Array.isArray(body?.items) ? body.items : []
     if (items.length === 0) {
       return NextResponse.json({ error: 'items is required' }, { status: 400 })

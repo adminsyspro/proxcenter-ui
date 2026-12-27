@@ -6,7 +6,7 @@ import { nanoid } from "nanoid"
 import { prisma } from "@/lib/db/prisma"
 import { isServiceAccountEmail } from "@/lib/service-accounts"
 import { hashPassword } from "@/lib/auth/password"
-import { getActingSession } from "@/lib/auth/actingUser"
+import { denyTokenMembershipChange, getActingSession } from "@/lib/auth/actingUser"
 import { checkPermission, PERMISSIONS, isUserSuperAdmin, PROTECTED_ROLE_IDS } from "@/lib/rbac"
 import { DEFAULT_TENANT_ID, getCurrentTenantId } from "@/lib/tenant"
 import { getServerLicense } from "@/lib/auth/requireEnterprise"
@@ -229,6 +229,8 @@ async function handlePost(req: Request) {
           { status: 400 }
         )
       }
+      const membershipDenied = initialTenantIds.some(tid => tid !== callerTenantId) && await denyTokenMembershipChange()
+      if (membershipDenied) return membershipDenied
       // Refuse unknown ids up front so we don't half-create the user and
       // then trip an FK violation deep in the transaction.
       const known = await prisma.tenant.findMany({

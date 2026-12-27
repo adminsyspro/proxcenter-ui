@@ -148,6 +148,14 @@ describe('wiring', () => {
     expect(startJs).toContain("const { handleWsConnection, refuseForeignWsOrigin, WS_MAX_PAYLOAD_BYTES } = await import('./ws-proxy.mts')")
   })
 
+  it('start.mts closes an upgrade that is neither a console nor the kubectl relay', () => {
+    const startJs = readFileSync(path.join(ROOT, 'start.mts'), 'utf8')
+    const route = startJs.slice(startJs.indexOf('const routeUpgrade = '), startJs.indexOf("server.on('upgrade', routeUpgrade)"))
+
+    expect(route.trimEnd()).toMatch(/socket\.destroy\(\)\n  \}$/)
+    expect(startJs).not.toContain('nextUpgradeHandler')
+  })
+
   it('the standalone proxy checks it too, on the name alone', () => {
     const wsProxy = readFileSync(path.join(ROOT, 'ws-proxy.mts'), 'utf8')
 

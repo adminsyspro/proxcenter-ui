@@ -75,6 +75,19 @@ beforeEach(() => {
 })
 
 describe("POST /api/v1/migrations target options (ui#1330, #1331, #1333)", () => {
+  it("keeps a known VDDK directory and refuses any other before a job is created", async () => {
+    esxi()
+    const refused = await callRoute(POST, { body: { ...body, migrationType: "warm", vddkLibdir: "/opt/vddk" } })
+    expect(refused.status).toBe(400)
+    expect((await readJson<any>(refused)).error).toContain("vddkLibdir")
+    expect(h.prisma.migrationJob.create).not.toHaveBeenCalled()
+
+    esxi()
+    const res = await callRoute(POST, { body: { ...body, migrationType: "warm", vddkLibdir: "/usr/lib/vmware-vix-disklib/" } })
+    expect(res.status).toBe(200)
+    expect(createdConfig()).toMatchObject({ vddkLibdir: "/usr/lib/vmware-vix-disklib" })
+  })
+
   it("persists the MAC policy, disk profile and network table and hands them to the engine", async () => {
     esxi()
     const res = await callRoute(POST, { body: { ...body, macPolicy: "regenerate", diskOptions: { ssd: true }, networkMap: [{ source: "DMZ", bridge: "vmbr2", vlanTag: 30 }] } })

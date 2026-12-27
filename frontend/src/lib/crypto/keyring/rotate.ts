@@ -10,7 +10,7 @@ import { hasServerFeature } from '@/lib/auth/requireEnterprise'
 import { prisma } from '@/lib/db/prisma'
 import { Features } from '@/lib/license/features'
 
-import { insertPendingDek, prepareDek } from './bootstrap'
+import { firstKeyFrom, insertPendingDek, prepareDek } from './bootstrap'
 import { resolveKekProviders } from './kek'
 import { formOf, storedKek, type KekForm } from './kekSettings'
 import { loadStoredKek } from './kekSettingsStore'
@@ -176,6 +176,8 @@ export interface KeyringStatus {
   /** Keys not yet under the current key-encrypting key, while they move to it. */
   kekChange: { pending: number } | null
   activeKid: string | null
+  /** When the first data key of a cluster comes into use, while it waits for the nodes to be updated. */
+  firstKeyFrom: Date | null
   keys: { kid: string; state: string; createdAt: Date; activatedAt: Date | null; createdBy: string | null }[]
   remaining: Record<string, number>
   holders: { role: string; node: string; seenAt: Date; kids: string[]; writesV2: boolean }[]
@@ -198,6 +200,7 @@ export async function keyringStatus(): Promise<KeyringStatus> {
   ])
   const remaining: Record<string, number> = {}
   for (const u of usage) remaining[u.kid] = (remaining[u.kid] ?? 0) + u.remaining
+  const activeKid = keys.find(k => k.state === 'active')?.kid ?? null
   const card = storedKek()?.current ?? null
   let rewrapBlocked: KeyringStatus['rewrapBlocked'] = null
   if (stale > 0 && isRemoteKekRef(current.ref)) {
@@ -208,7 +211,8 @@ export async function keyringStatus(): Promise<KeyringStatus> {
     provider: { kind: current.ref.split(':')[0], ref: current.ref, source: card ? 'settings' : 'config' },
     kekForm: card ? formOf(card) : null,
     kekChange: stale > 0 ? { pending: stale } : null,
-    activeKid: keys.find(k => k.state === 'active')?.kid ?? null,
+    activeKid,
+    firstKeyFrom: firstKeyFrom(keys.find(k => k.state === 'pending'), activeKid !== null),
     keys: keys.map(k => ({ kid: k.kid, state: k.state, createdAt: k.createdAt, activatedAt: k.activatedAt, createdBy: k.createdBy })),
     remaining,
     holders: holders.map(h => ({ role: h.role, node: h.node, seenAt: h.seenAt, kids: h.kids, writesV2: h.writesV2 })),

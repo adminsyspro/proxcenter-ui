@@ -13,7 +13,8 @@ export type QuotaAmounts = {
   storageMbByStorage?: Record<string, number>
 }
 
-export type PendingQuota = QuotaAmounts & { vmid: string }
+/** The size a guest is about to have. `storageOnTop`: its storage is what an existing guest gains, not the whole of it. */
+export type PendingQuota = QuotaAmounts & { vmid: string; storageOnTop?: boolean }
 
 type Reservation = { pending: PendingQuota; expires: number }
 
@@ -33,7 +34,7 @@ export function reserveVdcQuota(
   connectionId: string,
   poolName: string,
   vmid: string,
-  amounts: QuotaAmounts,
+  amounts: QuotaAmounts & { storageOnTop?: boolean },
   opts: { ttlMs?: number; now?: number } = {},
 ): () => void {
   const key = quotaPoolKey(connectionId, poolName)

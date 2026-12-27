@@ -43,6 +43,9 @@ import {
   hasInfraGrant,
   hasStorageGrant,
   isStorageVisible,
+  isNodeGranted,
+  isWholeConnectionGranted,
+  infraScopeKey,
   filterStorageDataForRbac,
   tokenInfraScope,
   emptyDenyInfraScope,
@@ -61,6 +64,9 @@ export {
   hasInfraGrant,
   hasStorageGrant,
   isStorageVisible,
+  isNodeGranted,
+  isWholeConnectionGranted,
+  infraScopeKey,
   filterStorageDataForRbac,
   type RbacInfraScope,
   type ScopePermissionFilter,
@@ -335,11 +341,11 @@ export function checkGrants(
  * role_super_admin is a global, cross-tenant privilege: a single assignment
  * (typically on the provider tenant) grants full access to all tenants.
  */
-export async function isUserSuperAdmin(userId: string): Promise<boolean> {
+export async function isUserSuperAdmin(userId: string, db: Pick<typeof prisma, 'rbacUserRole'> = prisma): Promise<boolean> {
   // Prisma drops an undefined filter: without this, no user id would match any super admin.
   if (!userId) return false
 
-  const row = await prisma.rbacUserRole.findFirst({
+  const row = await db.rbacUserRole.findFirst({
     where: { userId, roleId: "role_super_admin", ...activeGrantFilter() },
     select: { id: true },
   })
@@ -354,8 +360,8 @@ export { PROTECTED_ROLE_IDS, PROVIDER_ONLY_ROLE_IDS }
  * accounts — a provider_admin has equivalent blast radius and deserves the
  * same hiding from tenant operators.
  */
-export async function isUserProtected(userId: string): Promise<boolean> {
-  const row = await prisma.rbacUserRole.findFirst({
+export async function isUserProtected(userId: string, db: Pick<typeof prisma, 'rbacUserRole'> = prisma): Promise<boolean> {
+  const row = await db.rbacUserRole.findFirst({
     where: {
       userId,
       roleId: { in: [...PROTECTED_ROLE_IDS] },
@@ -1391,8 +1397,8 @@ function scanVisibleGuests(
   tenantId: string,
   isVisible: GuestVisibilityCheck,
   onlyConnId?: string,
-): Map<string, { nodes: Set<string>; pools: Set<string> }> {
-  const byConnection = new Map<string, { nodes: Set<string>; pools: Set<string> }>()
+): Map<string, { nodes: Set<string>; pools: Set<string>; vmids: Set<string> }> {
+  const byConnection = new Map<string, { nodes: Set<string>; pools: Set<string>; vmids: Set<string> }>()
 
   for (const inventory of getTenantInventoriesFromCache(tenantId)) {
     for (const cluster of (inventory.clusters ?? []) as any[]) {
@@ -1415,10 +1421,11 @@ function scanVisibleGuests(
           }
           let entry = byConnection.get(connId)
           if (!entry) {
-            entry = { nodes: new Set<string>(), pools: new Set<string>() }
+            entry = { nodes: new Set<string>(), pools: new Set<string>(), vmids: new Set<string>() }
             byConnection.set(connId, entry)
           }
           if (node.node) entry.nodes.add(node.node)
+          entry.vmids.add(String(guest.vmid))
           if (guest.pool) entry.pools.add(guest.pool)
         }
       }
@@ -1426,6 +1433,32 @@ function scanVisibleGuests(
   }
 
   return byConnection
+}
+
+/**
+ * Whether the caller may see a stored row about ONE guest (a deployment, a
+ * move): a row that names a connection, a node and a VMID and says nothing of
+ * the guest's tags. Granted by the infrastructure (connection, node), by the
+ * guest itself, or, for a tag or pool scope, by the guest being one the caller
+ * sees in the inventory.
+ *
+ * The grants and the inventory are read once: filter a whole list with it.
+ */
+export async function getCurrentGuestRowCheck(
+  permission: string = PERMISSIONS.VM_VIEW,
+): Promise<(row: { connId: string; node?: string | null; vmid: string | number }) => boolean> {
+  const scope = await getCurrentRbacInfraScope(permission)
+  if (scope === null) return () => true
+  const strict: RbacInfraScope = { ...scope, guestDerived: false }
+  if (!scope.guestDerived) return row => isFlatRecordVisible(strict, row)
+
+  const ctx = await getRBACContext()
+  if (!ctx) return () => false
+  const isVisible = await loadGuestVisibilityCheck(ctx.principal, permission, ctx.tenantId)
+  const seen = scanVisibleGuests(ctx.tenantId, isVisible)
+  return row =>
+    isFlatRecordVisible(strict, row) ||
+    (seen.get(row.connId)?.vmids.has(String(row.vmid)) ?? false)
 }
 
 /**

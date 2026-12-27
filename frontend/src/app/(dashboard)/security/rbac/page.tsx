@@ -13,6 +13,7 @@ import {
   TextField, Tooltip, Typography
 } from '@mui/material'
 
+import { credentialsResetNotice } from '@/lib/auth/credentialsNotice'
 import { getDateLocale } from '@/lib/i18n/date'
 import { pageOf } from '@/lib/paging'
 import { PAGE_SIZES, STICKY_PAGER_SX } from '@/components/ui/PagedRows'
@@ -535,10 +536,11 @@ type AssignmentDialogProps = Readonly<{
   currentTenantId?: string
   vdcs?: VdcOption[]
   onSave: () => void
+  onNotice: (notice: string) => void
   t: Translate
 }>
 
-function AssignmentDialog({ open, onClose, roles, users, assignments = [], tenants = [], enableTenantMgmt = false, currentTenantId = 'default', vdcs = [], onSave, t }: AssignmentDialogProps) {
+function AssignmentDialog({ open, onClose, roles, users, assignments = [], tenants = [], enableTenantMgmt = false, currentTenantId = 'default', vdcs = [], onSave, onNotice, t }: AssignmentDialogProps) {
   const [user, setUser] = useState<User | null>(null)
   const [roleId, setRoleId] = useState('')
   // Provider view: tenant defaults to the session tenant ('default'), but the
@@ -715,6 +717,8 @@ return scopeOptions.filter((o: any) =>
 
         return
       }
+      const notice = credentialsResetNotice(data.data, user.email, t)
+      if (notice) onNotice(notice)
       onSave()
       onClose()
     } catch {
@@ -1382,6 +1386,7 @@ function AssignmentsTab({ assignments, roles, users, tenants = [] as TenantOptio
   const [perPage, setPerPage] = useState(PAGE_SIZES[0])
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [sdEdit, setSdEdit] = useState<ServiceDeskAssignmentWire | null>(null)
+  const [notice, setNotice] = useState('')
 
   const toggleUser = (userId: string) => setExpanded(prev => {
     const next = new Set(prev)
@@ -1734,6 +1739,7 @@ return (
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1 }}>
+      {notice && <Alert severity='warning' onClose={() => setNotice('')}>{notice}</Alert>}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
         <TextField size='small' placeholder={t('common.search')} value={filter} onChange={e => setFilter(e.target.value)} slotProps={{ input: { startAdornment: <i className='ri-search-line' style={{ marginRight: 8, opacity: 0.5 }} /> } }} sx={{ width: 250 }} />
         <Button variant='contained' size='small' startIcon={<i className='ri-user-add-line' />} onClick={() => setDialogOpen(true)} disabled={users.length === 0}>
@@ -1806,7 +1812,7 @@ return (
           />
         )}
       </Box>
-      <AssignmentDialog open={dialogOpen} onClose={() => setDialogOpen(false)} roles={roles} users={availableUsers} assignments={assignments} tenants={tenants} enableTenantMgmt={enableTenantMgmt} currentTenantId={currentTenantId} vdcs={vdcs} onSave={onRefresh} t={t} />
+      <AssignmentDialog open={dialogOpen} onClose={() => setDialogOpen(false)} roles={roles} users={availableUsers} assignments={assignments} tenants={tenants} enableTenantMgmt={enableTenantMgmt} currentTenantId={currentTenantId} vdcs={vdcs} onSave={onRefresh} onNotice={setNotice} t={t} />
       <ServiceDeskEditDialog
         open={sdEdit !== null}
         assignment={sdEdit}

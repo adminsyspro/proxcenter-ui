@@ -6,29 +6,35 @@
 // - a vDC tenant: tasks on its vDC nodes AND on its pool's guests, no cluster
 //   log (scopeConnectionTasks, the Events feed and the task archive's filter);
 // - the caller's connection.view RBAC perimeter (node or guest grants);
-// - an event without a connection only from the provider tenant with an
-//   unrestricted perimeter;
 // - its id tied to what was checked (a task's UPID names its node, a log id
 //   its connection): the orchestrator skips an id it has already seen, for
 //   every tenant, so a forged id must not reach outside the perimeter.
-// Events outside that perimeter are dropped, the others go through.
+// Events outside that perimeter are dropped. Of the others only the id is kept:
+// what the orchestrator receives, and may mail, is read back from Proxmox, as
+// the feed reads it (lib/events/feed). An event Proxmox does not list is
+// dropped too.
 
+import { getConnectionById } from "@/lib/connections/getConnection"
+import { prisma } from "@/lib/db/prisma"
+import { FEED_LOG_LIMIT, logFeedEvent, readClusterLogs, readConnectionTasks, readGuestNames, taskFeedEvent } from "@/lib/events/feed"
 import { getCurrentRbacInfraScope, PERMISSIONS } from "@/lib/rbac"
 import { filterCandidateConnections, isFlatRecordVisible, type RbacInfraScope } from "@/lib/rbac/infraScope"
-import { DEFAULT_TENANT_ID, getCurrentTenantId, getTenantConnectionIds } from "@/lib/tenant"
+import { getCurrentTenantId, getTenantConnectionIds } from "@/lib/tenant"
 import { getTenantInfrastructureScope, maskingScope } from "@/lib/tenant/infraScope"
 import { scopeConnectionTasks } from "@/lib/tasks/scopeTasks"
+import { hostNamesOfScope, redactHostNamesIn } from "@/lib/vdc/hostNames"
 import type { VdcScope } from "@/lib/vdc/scope"
 
 import { getVdcVmidsByConnection } from "./vdcVmids"
 
 export interface RelayScope {
-  tenantId: string
   connectionIds: Set<string>
   /** The vDC perimeter of an IaaS tenant, null otherwise. */
   vdcScope: VdcScope | null
   vdcVmids: Map<string, Set<string>> | null
   rbacScope: RbacInfraScope | null
+  /** The host names the feed hides from a vDC tenant, null otherwise. */
+  hostNames: string[] | null
 }
 
 type RelayedEvent = Record<string, unknown> & { id?: unknown; connectionId?: unknown; category?: unknown; node?: unknown; entity?: unknown }
@@ -40,9 +46,7 @@ export function isRelayedEventVisible(event: unknown, s: RelayScope): boolean {
   if (!event || typeof event !== "object" || Array.isArray(event)) return false
   const e = event as RelayedEvent
   const connId = text(e.connectionId)
-  if (e.connectionId !== undefined && e.connectionId !== null && !connId) return false
-  if (!connId) return s.tenantId === DEFAULT_TENANT_ID && s.rbacScope === null
-  if (!s.connectionIds.has(connId)) return false
+  if (!connId || !s.connectionIds.has(connId)) return false
   if (filterCandidateConnections([{ id: connId }], s.rbacScope).length === 0) return false
   return isRecordVisible(e, connId, s)
 }
@@ -105,22 +109,19 @@ export async function resolveRelayScope(): Promise<RelayScope> {
     vdcScope ? getVdcVmidsByConnection(tenantId) : Promise.resolve(null),
     getCurrentRbacInfraScope(PERMISSIONS.CONNECTION_VIEW),
   ])
-  return { tenantId, connectionIds, vdcScope, vdcVmids, rbacScope }
+  return { connectionIds, vdcScope, vdcVmids, rbacScope, hostNames: hostNamesOfScope(infra) }
 }
 
-/**
- * The fields of the orchestrator's ProxmoxEvent. Go's JSON decoder matches
- * keys whatever their case and keeps the last duplicate, so an event is
- * forwarded rebuilt from these exact keys, string values only: a second
- * spelling of a checked field (CONNECTIONID, Node...) never reaches it.
- */
+/** The fields of the orchestrator's ProxmoxEvent, strings only. */
 const RELAY_FIELDS = [
   "id", "ts", "level", "category", "type", "typeLabel", "entity", "entityName",
-  "node", "user", "status", "message", "details", "connectionId", "connectionName",
+  "node", "user", "status", "message", "connectionId", "connectionName",
 ] as const
 
-function relayCopy(event: object): Record<string, string> {
-  const e = event as Record<string, unknown>
+type FeedEvent = ReturnType<typeof taskFeedEvent> | ReturnType<typeof logFeedEvent>
+
+function relayCopy(event: FeedEvent, hostNames: string[] | null): Record<string, string> {
+  const e: Record<string, unknown> = redactHostNamesIn(event, ["status", "message"], hostNames)
   const out: Record<string, string> = {}
   for (const k of RELAY_FIELDS) {
     const v = e[k]
@@ -129,9 +130,50 @@ function relayCopy(event: object): Record<string, string> {
   return out
 }
 
-/** The events of `events` the caller could have read on the Events feed, as forwarded to the orchestrator. */
+/** What the body asks for on one connection: "<id> <node>", a log uid being unique on its node only. */
+type Asked = { task: Set<string>; log: Set<string> }
+
+const askedKey = (e: { id?: unknown; node?: unknown }) => `${e.id} ${e.node}`
+
+/** The asked events of one connection, as Proxmox lists them now. */
+async function readBack(conn: { id: string; name: string; tenantId: string }, asked: Asked, scope: RelayScope): Promise<Record<string, string>[]> {
+  const connection = await getConnectionById(conn.id, conn.tenantId)
+  const [tasks, logs] = await Promise.all([
+    asked.task.size > 0 ? readConnectionTasks(connection, conn.name) : [],
+    asked.log.size > 0 ? readClusterLogs(connection, FEED_LOG_LIMIT) : [],
+  ])
+  const guestNames = tasks.length > 0 ? await readGuestNames(connection) : {}
+  const taskEvents: FeedEvent[] = tasks.map(t => taskFeedEvent(t, conn, guestNames)).filter(e => asked.task.has(askedKey(e)))
+  const logEvents: FeedEvent[] = logs.map(l => logFeedEvent(l, conn)).filter(e => asked.log.has(askedKey(e)))
+  // Checked again on what Proxmox says, the body only chose the ids.
+  return [...taskEvents, ...logEvents].filter(e => isRelayedEventVisible(e, scope)).map(e => relayCopy(e, scope.hostNames))
+}
+
+/** The events of `events` the caller could have read on the Events feed, as Proxmox lists them, for the orchestrator. */
 export async function scopeRelayedEvents(events: unknown[]): Promise<Record<string, string>[]> {
   if (events.length === 0) return []
   const scope = await resolveRelayScope()
-  return events.filter(e => isRelayedEventVisible(e, scope)).map(e => relayCopy(e as object))
+
+  const byConnection = new Map<string, Asked>()
+  for (const event of events) {
+    if (!isRelayedEventVisible(event, scope)) continue
+    const e = event as { connectionId: string; category: "task" | "log"; id: string; node?: string }
+    const asked = byConnection.get(e.connectionId) ?? { task: new Set<string>(), log: new Set<string>() }
+    asked[e.category].add(askedKey(e))
+    byConnection.set(e.connectionId, asked)
+  }
+  if (byConnection.size === 0) return []
+
+  // The ids passed the caller's perimeter: a vDC tenant's clusters are the
+  // provider's rows, which the tenant's own client does not see.
+  const connections = await prisma.connection.findMany({
+    where: { id: { in: [...byConnection.keys()] }, type: "pve" },
+    select: { id: true, name: true, tenantId: true },
+  })
+  const relayed = await Promise.all(connections.map(conn =>
+    readBack(conn, byConnection.get(conn.id)!, scope).catch(e => {
+      console.error("[alerts/events] a connection could not be read back:", conn.name, e?.message)
+      return []
+    })))
+  return relayed.flat()
 }

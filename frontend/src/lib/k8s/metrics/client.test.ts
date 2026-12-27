@@ -117,7 +117,7 @@ describe('resolveSource, configured', () => {
     const q = await promQuery(e.source, 'up')
     expect(q).toMatchObject({ ok: true })
     expect(String(requestMock.mock.calls[0][1])).toBe('https://prom.example/api/v1/query?query=up')
-    expect(requestMock.mock.calls[0][2]).toEqual({ headers: { Authorization: 'Bearer tok', Accept: 'application/json' }, timeoutMs: 15_000 })
+    expect(requestMock.mock.calls[0][2]).toEqual({ headers: { Authorization: 'Bearer tok', Accept: 'application/json' }, timeoutMs: 15_000, countedAs: 'k:6443' })
   })
 })
 
@@ -161,6 +161,59 @@ describe('promQuery and promRange', () => {
     expect(await promQuery(ext, 'g')).toEqual({ ok: false, error: 'blocked' })
     requestMock.mockRejectedValueOnce(new RegistryError('timeout', 'registry did not answer in time'))
     expect(await promQuery(ext, 'h')).toEqual({ ok: false, error: 'timeout' })
+  })
+})
+
+describe('what the answers hold in memory', () => {
+  const ext = { kind: 'external' as const, id: 'c1:ext', url: 'https://p.example', agent: {} as never, countedAs: 'k:6443' }
+  /** An answer that weighs about `mib` MiB once read. */
+  const heavy = (mib: number) => ({ status: 200, headers: {}, text: JSON.stringify({ status: 'success', data: { result: Array.from({ length: mib }, () => ({ v: 'a'.repeat(1 << 19) })) } }) })
+  const asked = () => requestMock.mock.calls.length
+
+  it('an external Prometheus is counted with its cluster', async () => {
+    const r = await resolveSource(input, { mode: 'external', externalUrl: 'https://prom.example', insecureSkipTlsVerify: false })
+    if (!r.ok) throw new Error('no source')
+    requestMock.mockResolvedValue({ status: 200, headers: {}, text: JSON.stringify(vector(1)) })
+    await promQuery(r.source, 'up')
+    expect(requestMock.mock.calls[0][2]).toMatchObject({ countedAs: 'k:6443' })
+  })
+
+  it('an answer made of countless empty values is given, not kept', async () => {
+    requestMock.mockResolvedValue({ status: 200, headers: {}, text: `{"status":"success","data":{"result":[${'{},'.repeat(400_000)}{}]}}` })
+    expect((await promQuery(ext, 'empty')).ok).toBe(true)
+    await promQuery(ext, 'empty')
+    expect(asked()).toBe(2)
+  })
+
+  it('the same through a Service of the cluster', async () => {
+    const source = { kind: 'service' as const, id: 'c1:svc', kc: {} as never, target: { namespace: 'm', service: 'p', port: 9090 } }
+    proxyMock.mockResolvedValue({ status: 'success', data: { result: Array.from({ length: 400_000 }, () => ({})) } })
+    await promQuery(source, 'empty')
+    await promQuery(source, 'empty')
+    expect(proxyMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('answers of an ordinary size are kept, the oldest go when together they hold too much', async () => {
+    requestMock.mockImplementation(async () => heavy(10))
+    for (let i = 0; i < 4; i++) await promQuery(ext, `q${i}`)
+    await promQuery(ext, 'q0')
+    expect(asked()).toBe(4)
+    for (let i = 4; i < 9; i++) await promQuery(ext, `q${i}`)
+    expect(asked()).toBe(9)
+    await promQuery(ext, 'q8')
+    expect(asked()).toBe(9)
+    await promQuery(ext, 'q0')
+    expect(asked()).toBe(10)
+  })
+
+  it('what an expired or forgotten answer held is free again', async () => {
+    requestMock.mockImplementation(async () => heavy(10))
+    for (let i = 0; i < 5; i++) await promQuery(ext, `r${i}`)
+    clearSourceCache('c1')
+    for (let i = 0; i < 5; i++) await promQuery(ext, `r${i}`)
+    expect(asked()).toBe(10)
+    await promQuery(ext, 'r0')
+    expect(asked()).toBe(10)
   })
 })
 

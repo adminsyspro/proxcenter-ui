@@ -246,6 +246,32 @@ describe('API token', () => {
     expect((await list.POST(req('POST', { name: 'y' }), {} as any)).status).toBe(403)
   })
 
+  it('a token with an end creates and rotates nothing that ends later', async () => {
+    const day = 24 * 60 * 60 * 1000
+    const { secret } = await seedApiToken({ scopes: ['identity:tokens', 'vms:read'], createdByUserId: 'admin', expiresAt: new Date(Date.now() + 10 * day) })
+    const sa = await createAccount('default')
+    await grant(sa.id, 'r_vm', 'default')
+    const mint = (days?: number) => {
+      asToken(secret, 'service-account-token-create', `/api/v1/service-accounts/${sa.id}/tokens`, 'POST')
+      return tokens.POST(req('POST', { name: 'tf', scopes: ['vms:read'], ...(days ? { expiresInDays: days } : {}) }), p({ id: sa.id }))
+    }
+    const later = { error: 'An API token cannot create or rotate a token that expires after it' }
+    const endless = await json(await mint())
+    expect(endless).toMatchObject({ status: 403, body: later })
+    expect(endless.body.expiresAt).toMatch(/^\d{4}-/)
+    expect(await json(await mint(11))).toMatchObject({ status: 403, body: later })
+    const created = await json(await mint(9))
+    expect(created.status).toBe(201)
+
+    const rotated = async (tokenId: string) => {
+      asToken(secret, 'service-account-token-rotate', `/api/v1/service-accounts/${sa.id}/tokens/${tokenId}/rotate`, 'POST')
+      return json(await rotate.POST(req('POST'), p({ id: sa.id, tokenId })))
+    }
+    expect((await rotated(created.body.data.token.id)).status).toBe(200)
+    await prismaTest.apiToken.update({ where: { id: created.body.data.token.id }, data: { expiresAt: null } })
+    expect(await rotated(created.body.data.token.id)).toMatchObject({ status: 403, body: later })
+  })
+
   it('a token without an identity scope cannot reach the routes', async () => {
     const { secret } = await seedApiToken({ scopes: ['vms:read'], createdByUserId: 'admin' })
     asToken(secret, 'service-accounts-list', '/api/v1/service-accounts', 'GET')

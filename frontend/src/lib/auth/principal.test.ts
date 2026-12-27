@@ -76,6 +76,53 @@ describe('getPrincipal, session fallback (step 2)', () => {
   })
 })
 
+describe('getPrincipal, one identity per request', () => {
+  const signedIn = { user: { id: 'user-1', email: 'a@b.c', tenantId: 'tenant-x' } }
+  const sessionHeaders = () => new Headers({ cookie: 'theme=dark; next-auth.session-token=abc' })
+
+  it('keeps the identity the request started with when its session ends before the request does', async () => {
+    setHeaders(sessionHeaders())
+    getServerSessionMock.mockResolvedValueOnce(signedIn).mockResolvedValue(null)
+
+    const first = await getPrincipal()
+    const second = await getPrincipal()
+
+    expect(first.principal?.tenantId).toBe('tenant-x')
+    expect(second).toEqual(first)
+  })
+
+  it('does not carry the identity over to another request', async () => {
+    setHeaders(sessionHeaders())
+    getServerSessionMock.mockResolvedValueOnce(signedIn).mockResolvedValue(null)
+    await getPrincipal()
+
+    setHeaders(sessionHeaders())
+    expect((await getPrincipal()).principal).toBeUndefined()
+  })
+
+  it('keeps no memory of an unanswered session: a request that signs in is seen signed in', async () => {
+    setHeaders(sessionHeaders())
+    getServerSessionMock.mockResolvedValueOnce(null).mockResolvedValue(signedIn)
+
+    expect((await getPrincipal()).principal).toBeUndefined()
+    expect((await getPrincipal()).principal?.userId).toBe('user-1')
+  })
+
+  it.each([
+    'next-auth.session-token=abc',
+    '__Secure-next-auth.session-token=abc',
+    'a=b; next-auth.session-token.0=abc; next-auth.session-token.1=def',
+  ])('says so when the request carries a session cookie that no longer opens a session (%s)', async cookie => {
+    setHeaders(new Headers({ cookie }))
+    expect(await getPrincipal()).toEqual({ ok: true, sessionEnded: true })
+  })
+
+  it('says nothing for a request without a session cookie', async () => {
+    setHeaders(new Headers({ cookie: 'theme=dark; next-auth.csrf-token=x' }))
+    expect(await getPrincipal()).toEqual({ ok: true })
+  })
+})
+
 describe('getPrincipal, fail-closed internal headers (step 3)', () => {
   it('rejects 401 when a Bearer pxc_ arrives without x-pxc-* headers', async () => {
     const { secret } = await seedApiToken()

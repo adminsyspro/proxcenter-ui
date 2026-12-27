@@ -38,6 +38,7 @@ import {
   PVESM_FREE_TIMEOUT_MS, type AllocatedVolume,
 } from "./pvesm-alloc"
 import { adoptImportAndAttachFileVolume } from "./adopt-file-volume"
+import { diskCopyTimeoutMs } from "./disk-copy-timeout"
 import { pveSetVmConfig, destroyPveVm } from "./pve-vm-config"
 import { withKeptNote } from "@/lib/proxmox/unreferencedDisks"
 import { waitForPveTask, getNodeSshEndpointForMigration } from "./pve-tasks"
@@ -55,6 +56,7 @@ import {
   vmfsPath, appendArgsLineCommand, vmkfstoolsCloneCommand, vmkfstoolsDeleteCommand, writeScriptCommand,
   detachedScriptCommand, esxiStopCloneWorkersCommand, pvesmFreeVerifiedCommand, stopProcessGroupCommand,
 } from "./remote-commands"
+import { isDatastoreDiskPath, isDatastoreName, MAX_DESCRIPTOR_BYTES, stageVmdkDescriptors } from "./vmdk-descriptor"
 import { verifyDiskIntegrity, faultInjectionFromEnv, type RegionSource } from "./integrity"
 import { resolveIntegritySettings } from "./integrity-target"
 import { vtpmPreflightWarning, vtpmCreatedLine } from "./vtpm"
@@ -407,6 +409,9 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
     for (const disk of vmConfig.disks) {
       if (!disk.datastoreName || !disk.relativePath) {
         throw new Error(`Disk "${disk.label}" has no datastore path: ${disk.fileName}`)
+      }
+      if (!isDatastoreName(disk.datastoreName) || !isDatastoreDiskPath(disk.relativePath)) {
+        throw new Error(`Disk "${disk.label}" has an unusable datastore path: ${JSON.stringify(disk.fileName)}`)
       }
     }
 
@@ -882,7 +887,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         const cloneSshCmd = `${esxiSshCommand(clSshPrefix, clPort, clUser, clHost, vmkfstoolsCloneCommand(descriptorPath, cloneVmdkPath))} >${shellEscape(cloneOutFile)} 2>${shellEscape(cloneErrFile)}`
 
         await executeSSH(config.targetConnectionId, nodeIp,
-          `cat > "${cloneScript}" << 'CLEOF'\n${clSetup}\n${cloneSshCmd}\nEXIT_CODE=$?\n${clCleanup}\necho $EXIT_CODE > "${cloneExitFile}"\nCLEOF`, undefined, { op: 'migration.vmware' }
+          writeScriptCommand(cloneScript, `${clSetup}\n${cloneSshCmd}\nEXIT_CODE=$?\n${clCleanup}\necho $EXIT_CODE > "${cloneExitFile}"`, "CLEOF"), undefined, { op: 'migration.vmware' }
         )
 
         const startClone = await executeSSH(config.targetConnectionId, nodeIp,
@@ -1004,7 +1009,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       const sshCmd = `${esxiSshCommand(sshPrefix, esxiSshPort, esxiSshUser, esxiHost, ddReadCommand(downloadPath))} | dd of=${shellEscape(devicePath)} bs=4M status=progress 2>${shellEscape(progressFile)}`
 
       await executeSSH(config.targetConnectionId, nodeIp,
-        `cat > "${dlScript}" << 'DLEOF'\n${setupCmd}\n${sshCmd}\n${capturePipelineStatus()}\n${cleanupCmd}\n${writePipelineExit(pidFile + ".exit")}\nDLEOF`, undefined, { op: 'migration.vmware' }
+        writeScriptCommand(dlScript, `${setupCmd}\n${sshCmd}\n${capturePipelineStatus()}\n${cleanupCmd}\n${writePipelineExit(pidFile + ".exit")}`, "DLEOF"), undefined, { op: 'migration.vmware' }
       )
 
       const startDl = await executeSSH(config.targetConnectionId, nodeIp,
@@ -1297,7 +1302,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       const sshCmd = `${esxiSshCommand(sshPrefix, esxiSshPort, esxiSshUser, esxiHost, command)} >${shellEscape(outFile)} 2>${shellEscape(errFile)}`
 
       await executeSSH(config.targetConnectionId, nodeIp,
-        `cat > "${script}" << 'ESXIEOF'\n${setupCmd}\n${sshCmd}\nEXIT_CODE=$?\n${cleanupCmd}\necho $EXIT_CODE > "${exitFile}"\nESXIEOF`, undefined, { op: 'migration.vmware' }
+        writeScriptCommand(script, `${setupCmd}\n${sshCmd}\nEXIT_CODE=$?\n${cleanupCmd}\necho $EXIT_CODE > "${exitFile}"`, "ESXIEOF"), undefined, { op: 'migration.vmware' }
       )
 
       // Run in background
@@ -1499,10 +1504,32 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
     async function unmountSshfs() {
       if (!sshfsMountPath) return
       try {
-        await executeSSH(config.targetConnectionId, nodeIp, `fusermount -uz "${sshfsMountPath}" 2>/dev/null; rmdir "${sshfsMountPath}" 2>/dev/null; rm -f "${sshfsMountPath}.esxi-key" "${sshfsMountPath}.ssh-wrapper.sh" 2>/dev/null`, undefined, { op: 'migration.vmware' })
+        await executeSSH(config.targetConnectionId, nodeIp, `fusermount -uz "${sshfsMountPath}" 2>/dev/null; rmdir "${sshfsMountPath}" 2>/dev/null; rm -rf "${sshfsMountPath}.desc" 2>/dev/null; rm -f "${sshfsMountPath}.esxi-key" "${sshfsMountPath}.ssh-wrapper.sh" 2>/dev/null`, undefined, { op: 'migration.vmware' })
       } catch {
         // Best effort cleanup
       }
+    }
+
+    // Path of the descriptor QEMU reads disk `i` through: a copy written on the
+    // node, next to the mount, whose files are all in the folder of the VM.
+    async function localDescriptor(i: number, disk: EsxiDiskInfo, mountPath: string): Promise<string> {
+      const path = `${mountPath}/${disk.relativePath}`
+      const cut = path.lastIndexOf("/")
+      const dir = `${mountPath}.desc`
+      return stageVmdkDescriptors({
+        folder: path.slice(0, cut),
+        name: path.slice(cut + 1),
+        localPrefix: `${dir}/disk${i}`,
+        read: async p => {
+          const r = await executeSSH(config.targetConnectionId, nodeIp, `head -c ${MAX_DESCRIPTOR_BYTES} ${shellEscape(p)}`, undefined, { op: 'migration.vmware' })
+          if (!r.success) throw new Error(`Could not read the VMDK descriptor of "${disk.label}": ${r.error || r.output}`)
+          return r.output ?? ""
+        },
+        write: async (p, content) => {
+          const r = await executeSSH(config.targetConnectionId, nodeIp, `umask 077; mkdir -p ${shellEscape(dir)} && cat > ${shellEscape(p)}`, 30_000, { op: 'migration.vmware', stdin: content })
+          if (!r.success) throw new Error(`Could not write the VMDK descriptor of "${disk.label}" on the node: ${r.error || r.output}`)
+        },
+      })
     }
 
     // Transfer disk via SSHFS for file-based storage (qemu-img convert from mounted VMDK)
@@ -1525,7 +1552,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         const checkAlt = await executeSSH(config.targetConnectionId, nodeIp, fileExistsCommand(altPath), undefined, { op: 'migration.vmware' })
         if (checkAlt.output?.trim() === "EXISTS") {
           await appendLog(jobId, `Using VMDK descriptor (vSAN/object storage): qemu-img will read via descriptor`, "info")
-          return await sshfsConvertAndImport(i, disk, altPath, tmpFile, "vmdk")
+          return await sshfsConvertAndImport(i, disk, await localDescriptor(i, disk, sshfsMountPath), tmpFile, "vmdk")
         }
         throw new Error(`Disk file not found via SSHFS: ${sshfsDiskPath} (also tried descriptor: ${altPath})`)
       }
@@ -1680,6 +1707,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         driveOpts,
         diskLabel: `Disk ${i + 1}`,
         taken: adoptedVolumes,
+        sizeBytes: vmConfig.disks[i].capacityBytes,
         onLog: (m, level) => appendLog(jobId, m, level),
       })
       if (adopted) adoptedVolumes.push({ volumeId: diskVolume, devicePath: "" })
@@ -1702,7 +1730,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         const altPath = `${sshfsMountPath}/${disk.relativePath}`
         const checkAlt = await executeSSH(config.targetConnectionId, nodeIp, fileExistsCommand(altPath), undefined, { op: 'migration.vmware' })
         if (checkAlt.output?.trim() === "EXISTS") {
-          sshfsDiskPath = altPath
+          sshfsDiskPath = await localDescriptor(i, disk, sshfsMountPath)
           useVmdkDescriptor = true
           await appendLog(jobId, `Using VMDK descriptor (vSAN/object storage): qemu-img convert will read disk data via descriptor`, "info")
         } else {
@@ -1883,7 +1911,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       const sshCmd = `${esxiSshCommand(sshPrefix, esxiSshPort, esxiSshUser, esxiHost, ddReadCommand(downloadPath))} > ${shellEscape(`${tmpFile}.vmdk`)} 2>${shellEscape(errFile)}`
 
       await executeSSH(config.targetConnectionId, nodeIp,
-        `cat > "${dlScript}" << 'DLEOF'\n${setupCmd}\n${sshCmd}\nEXIT_CODE=$?\n${cleanupCmd}\necho $EXIT_CODE > "${pidFile}.exit"\nDLEOF`, undefined, { op: 'migration.vmware' }
+        writeScriptCommand(dlScript, `${setupCmd}\n${sshCmd}\nEXIT_CODE=$?\n${cleanupCmd}\necho $EXIT_CODE > "${pidFile}.exit"`, "DLEOF"), undefined, { op: 'migration.vmware' }
       )
 
       const startDl = await executeSSH(
@@ -2011,7 +2039,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       const convertResult = await executeSSHWithTimeout(
         prisma, config.targetConnectionId, nodeIp,
         `qemu-img convert -f raw -O ${importFormat} "${tmpFile}.vmdk" "${tmpFile}.${importFormat}" 2>&1 && echo CONVERT_OK`,
-        14400000, 'migration.vmware'
+        diskCopyTimeoutMs(vmConfig.disks[i].capacityBytes), 'migration.vmware'
       )
       if (!convertResult.success || !convertResult.output?.includes("CONVERT_OK")) {
         await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpFile}.vmdk" "${tmpFile}.${importFormat}"`, undefined, { op: 'migration.vmware' })
@@ -2048,6 +2076,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         driveOpts,
         diskLabel: `Disk ${i + 1}`,
         taken: adoptedVolumes,
+        sizeBytes: vmConfig.disks[i].capacityBytes,
         onLog: (m, level) => appendLog(jobId, m, level),
       })
       if (adopted) adoptedVolumes.push({ volumeId: diskVolume, devicePath: "" })
@@ -2111,17 +2140,19 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       }
 
       // Resolve disk path and format based on vSAN detection
-      const bootDiskFile = useVmdkFormat ? firstDescriptorPath : firstFlatPath
       const bootDiskFormat = useVmdkFormat ? "vmdk" : "raw"
+      const bootSources: string[] = []
+      for (const [di, disk] of vmConfig.disks.entries()) {
+        const mp = sshfsMountedDatastores.get(disk.datastoreName) || sshfsMountPath
+        bootSources.push(useVmdkFormat ? await localDescriptor(di, disk, mp) : `${mp}/${disk.relativePath.replace(/\.vmdk$/, "-flat.vmdk")}`)
+      }
 
       // SSHFS/FUSE: QEMU reads from the local mount path
       {
         await appendLog(jobId, "Trying SSHFS/FUSE boot (QEMU reads from SSHFS mount)...", "info")
         const firstMountPath = sshfsMountedDatastores.get(firstDisk.datastoreName) || sshfsMountPath
-        const firstFusePath = `${firstMountPath}/${bootDiskFile}`
-
         const fuseTestResult = await executeSSH(config.targetConnectionId, nodeIp,
-          qemuImgInfoCommand(firstFusePath, useVmdkFormat ? "vmdk" : undefined), undefined, { op: 'migration.vmware' })
+          qemuImgInfoCommand(bootSources[0], bootDiskFormat), undefined, { op: 'migration.vmware' })
         if (fuseTestResult.output?.includes("virtual size") || fuseTestResult.output?.includes("file format")) {
 
           // AppArmor: QEMU on Proxmox is restricted - allow reading from FUSE mount
@@ -2147,10 +2178,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         if (nbdModResult.success && nbdModResult.output?.trim()) {
           let nbdOk = true
           for (let di = 0; di < vmConfig.disks.length; di++) {
-            const disk = vmConfig.disks[di]
-            const diskFile = useVmdkFormat ? disk.relativePath : disk.relativePath.replace(/\.vmdk$/, "-flat.vmdk")
-            const mp = sshfsMountedDatastores.get(disk.datastoreName) || sshfsMountPath
-            const fusePath = `${mp}/${diskFile}`
+            const fusePath = bootSources[di]
             const sockPath = `/tmp/proxcenter-nbd-${jobId}-${di}.sock`
 
             await executeSSH(config.targetConnectionId, nodeIp,
@@ -2271,15 +2299,11 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
 
         const argsParts: string[] = []
         for (let di = 0; di < vmConfig.disks.length; di++) {
-          const disk = vmConfig.disks[di]
-          const diskFile = useVmdkFormat ? disk.relativePath : disk.relativePath.replace(/\.vmdk$/, "-flat.vmdk")
           const driveId = `sshfs-disk${di}`
 
           let driveSpec = ""
           if (bootMethod === "sshfs") {
-            const mp = sshfsMountedDatastores.get(disk.datastoreName) || sshfsMountPath
-            const fusePath = `${mp}/${diskFile}`
-            driveSpec = `file=${qemuOptionValue(fusePath)},format=${bootDiskFormat},if=none,id=${driveId},cache=writeback,aio=threads,detect-zeroes=on`
+            driveSpec = `file=${qemuOptionValue(bootSources[di])},format=${bootDiskFormat},if=none,id=${driveId},cache=writeback,aio=threads,detect-zeroes=on`
           } else if (bootMethod === "nbd") {
             const sockPath = ndbSocketPaths[di]
             // NBD exports raw blocks regardless of source format (qemu-nbd handles conversion)
@@ -2347,10 +2371,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             let nbdFallbackOk = true
             const nbdFallbackParts: string[] = []
             for (let di = 0; di < vmConfig.disks.length; di++) {
-              const disk = vmConfig.disks[di]
-              const diskP = useVmdkFormat ? disk.relativePath : disk.relativePath.replace(/\.vmdk$/, "-flat.vmdk")
-              const mp = sshfsMountedDatastores.get(disk.datastoreName) || sshfsMountPath
-              const fusePath = `${mp}/${diskP}`
+              const fusePath = bootSources[di]
               const sockPath = `/tmp/proxcenter-nbd-${jobId}-${di}.sock`
 
               await executeSSH(config.targetConnectionId, nodeIp, `fuser -k "${sockPath}" 2>/dev/null; rm -f "${sockPath}"`, undefined, { op: 'migration.vmware' })

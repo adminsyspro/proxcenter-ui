@@ -10,6 +10,12 @@ const OPEN_OBJECT = { type: "object", additionalProperties: true }
 const OPEN_LIST = { type: "array", items: OPEN_OBJECT }
 const NULLABLE_INT = { type: ["integer", "null"] }
 
+/** What joining the provider tenant did to an account that only belonged to customer tenants. */
+const HANDOVER = {
+  credentials_reset: { type: "boolean", description: "The account was signed out and lost its local password and second factor" },
+  password_required: { type: "boolean", description: "An administrator must set a new password before the account can sign in" },
+}
+
 const VDC_SETTINGS = {
   name: { type: "string" },
   description: { type: ["string", "null"] },
@@ -108,7 +114,7 @@ export const TENANCY_WRITE_REQUEST_SCHEMAS: Record<string, Record<string, unknow
     required: ["userId"],
     properties: {
       userId: { type: "string" },
-      roleId: { type: "string", description: "Granted when the user holds no role in the tenant yet; the viewer role by default" },
+      roleId: { type: "string", description: "Granted when the user holds no role in the tenant yet; the viewer role by default. Needs the rbac:assign scope (or rbac:write)" },
       isDefault: { type: "boolean", description: "Make this tenant the one the user lands in" },
     },
   },
@@ -129,7 +135,7 @@ export const TENANCY_WRITE_REQUEST_SCHEMAS: Record<string, Record<string, unknow
       name: { type: "string" },
       enabled: { type: "boolean" },
       tenantIds: { ...STRINGS, description: "Provider tenant only: the exact tenants of the user after the call" },
-      roleId: { type: ["string", "null"], description: "Provider tenant only: replaces the user's roles by this one in each of their tenants; null removes them" },
+      roleId: { type: ["string", "null"], description: "Provider tenant only: replaces the user's roles by this one in each of their tenants; null removes them. Needs the rbac:assign scope, plus rbac:revoke when it replaces roles the user holds, or rbac:revoke alone for null (rbac:write holds both)" },
       deleteApiTokens: { type: "boolean", description: "true: delete the API tokens this user created" },
     },
   },
@@ -239,9 +245,14 @@ export const TENANCY_WRITE_RESPONSE_SCHEMAS: Record<string, Record<string, unkno
           last_login_at: { type: ["string", "null"], format: "date-time", description: "Update only" },
           updated_at: { type: "string", format: "date-time", description: "Update only" },
           api_tokens_deleted: { type: "integer", description: "Update only: API tokens deleted with deleteApiTokens" },
+          ...HANDOVER,
         },
       },
     },
+  },
+  TenantUserAddResponse: {
+    type: "object",
+    properties: { success: { type: "boolean" }, data: { type: "object", properties: HANDOVER } },
   },
   UserDeleteResponse: {
     type: "object",

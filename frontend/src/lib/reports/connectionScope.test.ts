@@ -140,6 +140,12 @@ describe('resolveReportConnectionScope', () => {
         kind: 'iaas',
         vdcScope: makeVdcScope(['pve-9']),
       })
+      mocks.buildScopePayloadForCurrentTenant.mockResolvedValue({ node_filter: { 'pve-9': ['node1'] }, vmid_filter: { 'pve-9': [-1] }, storage_filter: {} })
+    })
+
+    it('is refused when its scope cannot be resolved', async () => {
+      mocks.buildScopePayloadForCurrentTenant.mockResolvedValue(null)
+      expect((await resolveReportConnectionScope({ type: 'inventory' }))?.status).toBe(422)
     })
 
     it('is forced to its PVE slice, ignoring requested ids', async () => {

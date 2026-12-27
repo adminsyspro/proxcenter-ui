@@ -8,6 +8,8 @@ import type https from 'node:https'
 import { CoreV1Api, type KubeConfig } from '@kubernetes/client-node'
 import { buildKubeClient, type BuildKubeClientInput } from '@/lib/k8s/server/client'
 import { proxyGetJson, ProxyError, type ProxyTarget } from '@/lib/k8s/server/serviceProxy'
+import { clusterName } from '@/lib/k8s/server/answerBudget'
+import { heldBytes } from '@/lib/k8s/server/jsonValues'
 import { PROMETHEUS_SELECTORS, outsideProjects, prometheusTarget, withDeadline } from '@/lib/k8s/server/integrations'
 import { registryAgent, registryRequest, RegistryError } from '@/lib/k8s/registries/http'
 import type { MetricsSourceRow } from './sourceRepo'
@@ -16,8 +18,8 @@ import { hasCadvisor, type Range } from './promql'
 export type MetricsError = 'no_prometheus' | 'no_cadvisor' | 'unreachable' | 'forbidden' | 'timeout' | 'bad_answer' | 'config' | 'tls' | 'blocked' | 'too_large'
 
 export type Source =
-  | { kind: 'service'; id: string; kc: KubeConfig; target: ProxyTarget; matchers?: string; url?: undefined; agent?: undefined; token?: undefined }
-  | { kind: 'external'; id: string; url: string; agent: https.Agent; token?: string; matchers?: string; kc?: undefined; target?: undefined }
+  | { kind: 'service'; id: string; kc: KubeConfig; target: ProxyTarget; matchers?: string; url?: undefined; agent?: undefined; token?: undefined; countedAs?: undefined }
+  | { kind: 'external'; id: string; url: string; agent: https.Agent; token?: string; matchers?: string; /** Its answers count with those of the cluster. */ countedAs?: string; kc?: undefined; target?: undefined }
 
 export type Answer<T> = { ok: true; result: T; error?: undefined } | { ok: false; error: MetricsError; result?: undefined }
 
@@ -30,10 +32,13 @@ const FAILURE_TTL_MS = 30_000
 const SETTLED_FAILURES = new Set<MetricsError>(['no_prometheus', 'no_cadvisor', 'config'])
 /** Ceiling of cached answers, whatever the traffic: past it the oldest go. */
 const MAX_ANSWERS = 2000
+/** What the cached answers may hold in memory, one of them and all together: a heavier one is given but not kept. */
+const MAX_ANSWER_HELD = 16 * 1024 * 1024
+const MAX_ANSWERS_HELD = 64 * 1024 * 1024
 
 type Store = {
   sources: Map<string, { at: number; value: { ok: true; source: Source } | { ok: false; error: MetricsError } }>
-  answers: Map<string, { at: number; value: Answer<unknown> }>
+  answers: Map<string, { at: number; value: Answer<unknown>; held: number }>
 }
 // On globalThis: Next dev may load this module twice, and both must share the caches.
 const g = globalThis as typeof globalThis & { __pxcK8sMetrics?: Store }
@@ -53,6 +58,22 @@ function prune<V extends { at: number }>(map: Map<string, V>, ttl: number, max: 
     if (map.size <= max) break
     map.delete(k)
   }
+}
+
+/** Keeps an answer, unless it is heavy; the oldest go when all together hold too much. */
+function keep(key: string, value: Answer<unknown>): void {
+  store.answers.delete(key)
+  prune(store.answers, ANSWER_TTL_MS, MAX_ANSWERS)
+  const held = heldBytes(value.result, MAX_ANSWER_HELD)
+  if (held > MAX_ANSWER_HELD) return
+  let all = held
+  for (const a of store.answers.values()) all += a.held
+  for (const [k, a] of store.answers) {
+    if (all <= MAX_ANSWERS_HELD) break
+    all -= a.held
+    store.answers.delete(k)
+  }
+  store.answers.set(key, { at: Date.now(), value, held })
 }
 
 const REGISTRY_ERRORS: Partial<Record<string, MetricsError>> = { timeout: 'timeout', tls: 'tls', blocked: 'blocked', too_large: 'too_large', auth_failed: 'forbidden' }
@@ -92,7 +113,7 @@ async function ask(source: Source, path: string, query: Record<string, string>):
     } else {
       const url = `${withoutTrailingSlashes(source.url)}/${path}?${new URLSearchParams(query).toString()}`
       const headers: Record<string, string> = { ...(source.token ? { Authorization: `Bearer ${source.token}` } : {}), Accept: 'application/json' }
-      const res = await registryRequest(source.agent, url, { headers, timeoutMs: TIMEOUT_MS })
+      const res = await registryRequest(source.agent, url, { headers, timeoutMs: TIMEOUT_MS, countedAs: source.countedAs })
       if (res.status === 401 || res.status === 403) value = { ok: false, error: 'forbidden' }
       else {
         let body: unknown = null
@@ -103,10 +124,7 @@ async function ask(source: Source, path: string, query: Record<string, string>):
   } catch (e) {
     value = { ok: false, error: errorOf(e) }
   }
-  if (value.ok) {
-    prune(store.answers, ANSWER_TTL_MS, MAX_ANSWERS)
-    store.answers.set(key, { at: Date.now(), value })
-  }
+  if (value.ok) keep(key, value)
   return value
 }
 
@@ -168,7 +186,7 @@ async function resolve(input: BuildKubeClientInput, row: MetricsSourceRow | null
   const matchers = row?.matchers
   if (row?.mode === 'external' && row.externalUrl) {
     const agent = registryAgent({ caDataPem: row.caDataPem ?? null, insecure: row.insecureSkipTlsVerify })
-    return { ok: true, source: { kind: 'external', id: `${input.clusterId}:ext`, url: row.externalUrl, agent, ...(row.token ? { token: row.token } : {}), ...(matchers ? { matchers } : {}) } }
+    return { ok: true, source: { kind: 'external', id: `${input.clusterId}:ext`, url: row.externalUrl, agent, countedAs: clusterName(input.server), ...(row.token ? { token: row.token } : {}), ...(matchers ? { matchers } : {}) } }
   }
   const built = buildKubeClient(input)
   if (!built.ok || !built.kc || !built.makeApiClient) return { ok: false, error: 'config' }

@@ -37,6 +37,7 @@ import type { GridColDef, GridRenderCellParams } from '@mui/x-data-grid'
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import { useLicense, Features } from '@/contexts/LicenseContext'
 import { useRBAC } from '@/contexts/RBACContext'
+import { credentialsResetNotice } from '@/lib/auth/credentialsNotice'
 import { useUsers, useRbacRoles, useRbacAssignments, useTenants, useAdminSessions } from '@/hooks/useUsers'
 import EmptyState from '@/components/EmptyState'
 import RevokeSessionsDialog from '@/components/security/RevokeSessionsDialog'
@@ -329,9 +330,11 @@ interface UserDialogProps {
   /** Null: the dialog creates an account. */
   user: UserWithRoles | null
   onSave: () => void
+  onNotice?: (notice: string) => void
   rbacRoles: RoleChoice[]
   t: Translate
   showRbac?: boolean
+  canAssignRoles?: boolean
   currentUserId?: string
   callerIsSuperAdmin?: boolean
   currentSessionTenantId?: string
@@ -339,7 +342,7 @@ interface UserDialogProps {
   tenantsList?: Pick<UserTenant, 'id' | 'name'>[]
 }
 
-function UserDialog({ open, onClose, user, onSave, rbacRoles, t, showRbac = true, currentUserId, callerIsSuperAdmin = false, currentSessionTenantId = 'default', enableTenantMgmt = false, tenantsList = [] }: Readonly<UserDialogProps>) {
+function UserDialog({ open, onClose, user, onSave, onNotice, rbacRoles, t, showRbac = true, canAssignRoles = true, currentUserId, callerIsSuperAdmin = false, currentSessionTenantId = 'default', enableTenantMgmt = false, tenantsList = [] }: Readonly<UserDialogProps>) {
   // Self-protection: the current user cannot change their own role or disable
   // their own account (matches the backend guards in /users/[id] and
   // /rbac/assignments). Hide those controls in the edit dialog.
@@ -378,6 +381,9 @@ function UserDialog({ open, onClose, user, onSave, rbacRoles, t, showRbac = true
   // multi-select but still display their current memberships so the
   // operator sees the rule rather than an empty field.
   const tenantPickerDisabled = isEdit && !!user?.is_super_admin
+  // The server resets an account of customer tenants that joins the provider one.
+  const joinsProvider = isEdit && enableTenantMgmt && !tenantPickerDisabled
+    && selectedTenants.includes('default') && !(user?.tenants || []).some(tn => tn.id === 'default')
   const roleSummary = useMemo(() => summarizeUserRoles(isEdit ? user?.roles : []), [isEdit, user])
   // Detect role divergence across tenants. Used in provider view to
   // warn that saving a single role propagates to every membership and
@@ -536,7 +542,7 @@ return
             // This avoids re-sending a protected role (super_admin /
             // provider_admin) the backend would refuse, when the dialog is
             // just being used to edit other fields.
-            ...(enableTenantMgmt && showRbac && !isSelf && roleChanged
+            ...(enableTenantMgmt && showRbac && canAssignRoles && !isSelf && roleChanged
               ? { roleId: selectedRole?.id ?? null }
               : {}),
             // Gated on showTokenWarning, not on the checkbox alone: ticking
@@ -568,6 +574,10 @@ return
 
 return
         }
+
+        const notice = credentialsResetNotice(data.data, data.data?.email ?? '', t)
+
+        if (notice) onNotice?.(notice)
       }
 
       // A self-edit that sets a new password (or unchecks Enabled) revokes
@@ -705,7 +715,7 @@ return
           />
         )}
 
-        {showRbac && !isSelf && enableTenantMgmt && rolesAreDivergent && (
+        {showRbac && canAssignRoles && !isSelf && enableTenantMgmt && rolesAreDivergent && (
           <Alert severity='warning' sx={{ mb: 2 }} icon={<i className='ri-error-warning-line' />}>
             {t ? t('usersPage.rolesDivergentWarning') : 'Roles differ across this user\'s tenants. Saving a role here will overwrite every per-tenant assignment.'}
             <Box component='span' sx={{ display: 'block', fontSize: '0.75rem', mt: 0.5, opacity: 0.85 }}>
@@ -714,7 +724,15 @@ return
           </Alert>
         )}
 
-        {showRbac && !isSelf && (() => {
+        {showRbac && !canAssignRoles && !isSelf && (
+          <Alert severity='info' icon={<i className='ri-information-line' />} sx={{ mb: 2 }}>
+            <Typography variant='caption'>
+              {t ? t('usersPage.roleNeedsRight') : 'Giving a role requires the right to manage role assignments.'}
+            </Typography>
+          </Alert>
+        )}
+
+        {showRbac && canAssignRoles && !isSelf && (() => {
           // Filter roles by the tenants this assignment will land on:
           //  - Provider view (enableTenantMgmt): the role propagates to every
           //    selected tenant via PATCH `roleId`, so if any of those tenants
@@ -973,6 +991,12 @@ return
             )}
             sx={{ mt: 2 }}
           />
+        )}
+
+        {joinsProvider && (
+          <Alert severity='warning' sx={{ mt: 2 }}>
+            {t ? t('usersPage.providerJoinWarning') : 'This account is reset when it joins the provider tenant.'}
+          </Alert>
         )}
       </DialogContent>
       <DialogActions>
@@ -1530,6 +1554,7 @@ export default function UsersPage() {
   const canManageLockout = hasPermission('admin.compliance')
   const { locks: accountLocks, refresh: refreshAccountLocks } = useAccountLocks(canManageLockout)
   const showRbac = hasFeature(Features.RBAC)
+  const canAssignRoles = hasPermission('admin.rbac')
   const showTenants = hasFeature(Features.MULTI_TENANCY)
   // Cross-tenant management (list every user, edit memberships from the
   // user dialog) is only allowed from the provider tenant. Tenant-scoped
@@ -1538,6 +1563,7 @@ export default function UsersPage() {
   const isInDefaultTenant = (session?.user?.tenantId || 'default') === 'default'
   const enableTenantMgmt = showTenants && isInDefaultTenant
   const [activeTab, setActiveTab] = useState(0)
+  const [notice, setNotice] = useState('')
 
   // The Sessions tab (index 1) only exists for super admins. Derived rather
   // than reset via an effect (a synchronous setState in a bare useEffect
@@ -1967,6 +1993,7 @@ return () => setPageInfo('', '', '')
               </Box>
 
               {error && <Alert severity='error' sx={{ mb: 2 }}>{error}</Alert>}
+              {notice && <Alert severity='warning' sx={{ mb: 2 }} onClose={() => setNotice('')}>{notice}</Alert>}
 
               <Box sx={{ flex: 1, minHeight: 400 }}>
                 {!loading && users.length === 0 && !error ? (
@@ -2013,9 +2040,11 @@ return () => setPageInfo('', '', '')
         onClose={() => setUserDialogOpen(false)}
         user={selectedUser}
         onSave={revalidateAll}
+        onNotice={setNotice}
         rbacRoles={rbacRoles}
         t={t}
         showRbac={showRbac}
+        canAssignRoles={canAssignRoles}
         currentUserId={session?.user?.id}
         callerIsSuperAdmin={!!users.find(u => u.id === session?.user?.id)?.is_super_admin}
         currentSessionTenantId={session?.user?.tenantId || 'default'}

@@ -40,9 +40,16 @@ vi.mock("@/lib/auth/config", () => ({ authOptions: {} }))
 vi.mock("@/lib/auth/password", () => ({ hashPassword: async () => "hashed" }))
 vi.mock("@/lib/auth/sessions", () => ({ revokeAllSessions: (...a: any[]) => revokeAllSessionsMock(...a) }))
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }))
+// The lock and the re-checks under it: accountPlacementRace.db.test.ts, with real rows.
+vi.mock("@/lib/auth/currentSession", () => ({ currentSid: async () => "sid" }))
+vi.mock("@/lib/auth/accountLock", () => ({
+  sessionStillOpen: async () => true,
+  withAccountLock: async (_id: string, run: (tx: any) => unknown) => run((await import("@/lib/db/prisma")).prisma),
+}))
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
     user: { findUnique: userFindUniqueMock, update: userUpdateMock },
+    session: { updateMany: vi.fn() },
     userTenant: { count: (...a: any[]) => membershipCountMock(...a), findMany: vi.fn(async () => []) },
     rbacServiceDeskAssignment: { findFirst: (...a: any[]) => serviceDeskFindFirstMock(...a) },
     rbacUserRole: { findFirst: (...a: any[]) => serviceDeskRoleRowMock(...a) },
@@ -56,6 +63,7 @@ vi.mock("@/lib/rbac", () => ({
 vi.mock("@/lib/rbac/assignmentGuards", () => ({ guardRoleAssignment: vi.fn() }))
 vi.mock("@/lib/rbac/userTargetGuards", () => ({
   denyIfTargetIsProtectedAndCallerIsNot: async () => null,
+  denyIfAccountIsShared: async () => null,
   findUserInTenant: (...a: any[]) => findUserInTenantMock(...a),
 }))
 vi.mock("@/lib/tenant", () => ({

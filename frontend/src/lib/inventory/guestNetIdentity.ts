@@ -5,6 +5,7 @@
 // no extra call and works on a stopped guest. Live addresses (guest agent,
 // LXC /interfaces) are the job of guestIpIndex.ts.
 import { isSearchableIp } from "@/lib/net/ip"
+import { withoutSecureBlocks } from "@/lib/secureNotes/block"
 
 export type GuestNetIdentity = {
   /** Uppercase, colon separated, deduplicated. Empty when PVE auto-assigns. */
@@ -94,7 +95,11 @@ export function parseGuestNetIdentity(config: Record<string, unknown> | null, ty
     else if (!isLxc && IPCONFIG_KEY.test(key)) collectIpconfigLine(value, ips)
   }
 
-  const description = typeof config.description === "string" && config.description.trim() ? config.description : null
+  // The encrypted secure notes are read on the notes route only: here the
+  // description is the public part.
+  const raw = typeof config.description === "string" ? config.description : ""
+  const publicNotes = withoutSecureBlocks(raw)
+  const description = publicNotes.trim() ? (publicNotes === raw ? raw : publicNotes.trim()) : null
   return { macs: [...macs], configIps: [...ips], description }
 }
 

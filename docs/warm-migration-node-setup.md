@@ -120,8 +120,9 @@ Then confirm from ProxCenter: open the migrate dialog for a VMware VM, choose
 **"Target node is ready for warm migration"** when everything above is present, or
 lists whatever is still missing (and blocks the launch until it is resolved).
 
-## Using a non-default libdir
+## Which directory is used
 
-The engine and the preflight both accept a custom VDDK libdir, but the migrate
-dialog uses the default `/usr/lib/vmware-vix-disklib`. Install under that path
-unless you have a specific reason not to.
+The library is loaded as root on the node, so ProxCenter only loads it from
+`/usr/lib/openvddk` (the default, installed by "Prepare this node") or
+`/usr/lib/vmware-vix-disklib` (`vddkLibdir` in the API). A VDDK kept elsewhere
+is made available by a symbolic link at the second path, created on the node.

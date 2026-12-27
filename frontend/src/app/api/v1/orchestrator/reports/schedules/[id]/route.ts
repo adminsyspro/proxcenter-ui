@@ -2,6 +2,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 import { orchestratorFetch, orchestratorPath } from '@/lib/orchestrator'
+import { REPORT_SCHEDULE } from '@/lib/orchestrator/bodyShapes'
+import { readKnownFields } from '@/lib/orchestrator/requestBody'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { applyReportRequestScope } from '@/lib/reports/connectionScope'
 import { withAudit } from '@/lib/audit/withAudit'
@@ -46,11 +48,15 @@ async function handlePut(
     if (denied) return denied
 
     const { id } = await params
-    const body = await request.json()
+    const read = readKnownFields(await request.json(), REPORT_SCHEDULE)
+    if ('response' in read) return read.response
+    const { body } = read
 
     // Enforce the report-type allow-list + resolve the connection scope (vDC
     // forced to its slice, provider narrow-only, 'vdc' type cleared). Authoritative.
-    const scopeDenied = await applyReportRequestScope(body)
+    // An update that names no type is judged on the stored one.
+    const type = body.type ?? (await orchestratorFetch<{ type?: string }>(orchestratorPath`/reports/schedules/${id}`))?.type
+    const scopeDenied = await applyReportRequestScope(body, type)
     if (scopeDenied) return scopeDenied
 
     const data = await orchestratorFetch(orchestratorPath`/reports/schedules/${id}`, {

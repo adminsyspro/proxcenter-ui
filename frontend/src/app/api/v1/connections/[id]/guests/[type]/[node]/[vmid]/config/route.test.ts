@@ -14,6 +14,7 @@ const getConnectionByIdMock = vi.fn<(id: string) => Promise<any>>()
 const pveFetchMock = vi.fn<(...args: any[]) => Promise<any>>()
 const resolveVdcForTenantMock = vi.fn<(...args: any[]) => Promise<any>>()
 const checkVdcQuotaMock = vi.fn<(...args: any[]) => Promise<any>>()
+const releaseMock = vi.fn()
 const getAllowedNetworksForTenantMock = vi.fn<(...args: any[]) => Promise<any>>()
 const syncIpamForVmConfigMock = vi.fn<(...args: any[]) => Promise<any>>()
 const getTenantInfrastructureScopeMock = vi.fn<(...args: any[]) => Promise<any>>()
@@ -53,7 +54,8 @@ vi.mock('@/lib/secureNotes/currentKey', async io => ({
 }))
 vi.mock('@/lib/vdc/quota', () => ({
   resolveVdcForTenant: resolveVdcForTenantMock,
-  checkVdcQuota: checkVdcQuotaMock,
+  // The real one also hands back what frees its reservation.
+  checkAndReserveVdcQuota: async (...a: any[]) => ({ release: releaseMock, ...(await checkVdcQuotaMock(...a)) }),
 }))
 vi.mock('@/lib/tenant/infraScope', async io => ({
   ...await io<typeof import('@/lib/tenant/infraScope')>(),
@@ -66,6 +68,7 @@ vi.mock('@/lib/vdc/vnets', async (io) => {
   return {
     getAllowedNetworksForTenant: getAllowedNetworksForTenantMock,
     validateNetAgainstScope: actual.validateNetAgainstScope,
+    parseBridgeFromNet: actual.parseBridgeFromNet,
   }
 })
 vi.mock('@/lib/vdc/ipamSync', () => ({
@@ -83,6 +86,8 @@ vi.mock('@/lib/gpu/vdcGuard', async () => {
   const actual = await vi.importActual<typeof import('@/lib/gpu/vdcGuard')>('@/lib/gpu/vdcGuard')
   return { tenantAddsGpu: tenantAddsGpuMock, gpuAddRefusal: actual.gpuAddRefusal, heldHostpci: actual.heldHostpci }
 })
+const zoneTagsHeldMock = vi.hoisted(() => vi.fn(() => false))
+vi.mock('@/lib/microseg/zoneTags', async io => ({ ...(await io<typeof import('@/lib/microseg/zoneTags')>()), zoneTagsHeld: zoneTagsHeldMock }))
 const enforceGuestTagAccessMock = vi.fn<(...args: any[]) => Promise<Response | null>>()
 vi.mock('@/lib/proxmox/tagAccessServer', () => ({ enforceGuestTagAccess: enforceGuestTagAccessMock }))
 
@@ -120,6 +125,7 @@ beforeEach(() => {
   getConnectionByIdMock.mockReset().mockResolvedValue({ id: 'conn-1' })
   resolveVdcForTenantMock.mockReset().mockResolvedValue(null)
   checkVdcQuotaMock.mockReset().mockResolvedValue({ allowed: true })
+  releaseMock.mockReset()
   tenantAddsGpuMock.mockReset().mockResolvedValue('none')
   getAllowedNetworksForTenantMock.mockReset().mockResolvedValue(null)
   syncIpamForVmConfigMock.mockReset().mockResolvedValue({ bodyOverrides: {}, rollback: vi.fn() })
@@ -1138,5 +1144,74 @@ describe('GET config: provisioning of a clone (roadmap#265)', () => {
     beginProvisioning('conn-1', '100', ['ipam'])('ipam', 'subnet exhausted')
     const json = await readJson<any>(await callRoute(await loadGet(), { method: 'GET', params: baseParams }))
     expect(json.provisioning).toEqual({ state: 'failed', failures: ['ipam: subnet exhausted'] })
+  })
+})
+
+describe('PUT config: a NIC without a tag on a VLAN-aware shared bridge', () => {
+  const mac = 'virtio=AA:BB:CC:DD:EE:01'
+  function guest(current: string, running = current) {
+    pveFetchMock.mockImplementation(async (_c, path: string, opts?: any) => {
+      if (opts?.method === 'POST' || opts?.method === 'PUT') return null
+      if (path === '/nodes/pve3/network') return [{ iface: 'vmbr0', type: 'bridge', bridge_vlan_aware: 1 }]
+      return { net0: path.includes('current=1') ? running : current }
+    })
+    // The usual tenant administrator: every right but the NIC identity ones.
+    checkPermissionsMock.mockImplementation(async (permissions: string[]) => permissions.some(p => p.startsWith('vm.config.nic.vlan') || p === 'vm.config.nic.mac')
+      ? Response.json({ error: 'Explicit NIC permission required' }, { status: 403 }) : null)
+    const networks: Map<string, any> = new Map([['vmbr0', { kind: 'shared' as const, vlanRanges: [{ start: 100, end: 199 }] }]])
+    networks.set('vnetacme', { kind: 'vnet', vlanRanges: [] })
+    getAllowedNetworksForTenantMock.mockResolvedValue(networks)
+  }
+  const put = async (body: Record<string, unknown>) => callRoute(await loadPut(), { method: 'PUT', params: baseParams, body })
+
+  it('is limited to the native VLAN on any edit, without the VLAN right', async () => {
+    guest(`${mac},bridge=vmbr0`)
+    expect((await put({ net0: `${mac},bridge=vmbr0,link_down=1` })).status).toBe(200)
+    expect(configWriteBody()?.get('net0')).toBe(`${mac},bridge=vmbr0,link_down=1,tag=1`)
+  })
+
+  it('keeps its native VLAN tag when a client leaves it out, without the VLAN right', async () => {
+    guest(`${mac},bridge=vmbr0,tag=1`)
+    expect((await put({ net0: `${mac},bridge=vmbr0` })).status).toBe(200)
+    expect(configWriteBody()?.get('net0')).toBe(`${mac},bridge=vmbr0,tag=1`)
+  })
+
+  it('moves between a VNet and the shared bridge, without the VLAN right', async () => {
+    guest(`${mac},bridge=vnetacme`)
+    expect((await put({ net0: `${mac},bridge=vmbr0` })).status).toBe(200)
+    expect(configWriteBody()?.get('net0')).toBe(`${mac},bridge=vmbr0,tag=1`)
+
+    guest(`${mac},bridge=vmbr0,tag=1`)
+    pveFetchMock.mockClear()
+    expect((await put({ net0: `${mac},bridge=vnetacme` })).status).toBe(200)
+    expect(configWriteBody()?.get('net0')).toBe(`${mac},bridge=vnetacme`)
+  })
+
+  it('still needs the VLAN right for a tag of the pool', async () => {
+    guest(`${mac},bridge=vmbr0,tag=1`)
+    expect((await put({ net0: `${mac},bridge=vmbr0,tag=150` })).status).toBe(403)
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('does not come back through the revert of a pending correction', async () => {
+    guest(`${mac},bridge=vmbr0,tag=1`, `${mac},bridge=vmbr0`)
+    expect((await put({ revert: 'net0' })).status).toBe(403)
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('reads the bridges of the node only when a NIC is written', async () => {
+    guest(`${mac},bridge=vmbr0`)
+    await put({ cores: 2 })
+    expect(pveFetchMock.mock.calls.some(c => c[1] === '/nodes/pve3/network')).toBe(false)
+  })
+})
+
+describe('PUT config: tags while a rollback is putting the zone of the guest back', () => {
+  it.each([[true, false], [false, true]])('answers 409 to a tag write, held before the read %s, after it %s', async (before, after) => {
+    zoneTagsHeldMock.mockReset().mockReturnValueOnce(before).mockReturnValueOnce(after)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { tags: 'web' } })
+    expect(res.status).toBe(409)
+    expect(configWriteBody()).toBeNull()
+    zoneTagsHeldMock.mockReset().mockReturnValue(false)
   })
 })

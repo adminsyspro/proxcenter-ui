@@ -22,6 +22,11 @@ export function sessionCookieName(): string {
     : 'next-auth.session-token'
 }
 
+/** Whether a request carries a session cookie, whole or in chunks, under either name. */
+export function carriesSessionCookie(headers: Headers): boolean {
+  return (headers.get('cookie') || '').includes('next-auth.session-token')
+}
+
 export function callbackUrlCookieName(): string {
   return envPrefersSecureCookies()
     ? '__Secure-next-auth.callback-url'

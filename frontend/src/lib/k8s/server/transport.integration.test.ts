@@ -20,6 +20,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { Agent, fetch as undiciFetch, type Dispatcher } from 'undici'
 import { buildGuardedDispatcher, buildGuardedTransport, type GuardedTransportOptions } from './ssrf'
 
@@ -194,6 +195,12 @@ describe('guarded dispatcher: what `fetch` does by itself', () => {
     // Loopback is let through for the first dial only.
     const dispatcher = buildGuardedDispatcher({ insecure: true, allowLoopbackForTest: true, blockAlso: (ip: string) => ip.startsWith('169.254.') } as TestTransportOptions)
     await expect(viaDispatcher(`https://127.0.0.1:${port}/`, dispatcher)).rejects.toThrow(/SSRF guard.*blocked IP 169\.254\.169\.254/)
+  })
+
+  it('refuses an answer that takes too much once decoded', async () => {
+    const { port } = await serve((_req, res) => { res.setHeader('content-encoding', 'gzip'); res.end(gzipSync(Buffer.alloc(65 << 20, 0x20))) })
+    const opts = { insecure: true, allowLoopbackForTest: true, pin: { host: '127.0.0.1', port } }
+    await expect(viaDispatcher(`https://127.0.0.1:${port}/`, buildGuardedDispatcher(opts as TestTransportOptions))).rejects.toThrow(/larger than 64 MiB/)
   })
 
   it('offers HTTP/1.1 only', async () => {

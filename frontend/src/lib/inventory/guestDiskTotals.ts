@@ -19,7 +19,7 @@ import { hasNICFirewall } from "@/lib/firewall/pveDefaults"
 import { pveFetch } from "@/lib/proxmox/client"
 
 import { mapWithConcurrency, PVEPROXY_CONCURRENCY } from "./concurrency"
-import { guestUnusedVolumes, sumGuestConfigDisks } from "./guestConfigDisks"
+import { guestConfigVolumes, guestUnusedVolumes, sumGuestConfigDisks } from "./guestConfigDisks"
 import { parseGuestNetIdentity, type GuestNetIdentity } from "./guestNetIdentity"
 import { parseVmConfig, type VmConfigFields } from "./vmConfig"
 
@@ -250,7 +250,8 @@ function remember(
   })
 }
 
-function volumeSizeReader(connConfig: unknown): FetchVolumeSize {
+/** Reads the size of a volume from its storage: the virtual size of a disk image, not the room its file takes. */
+export function volumeSizeReader(connConfig: unknown): FetchVolumeSize {
   return async (node, volid) => {
     const storage = volid.split(":")[0]
     const info = await pveFetch<any>(
@@ -262,10 +263,10 @@ function volumeSizeReader(connConfig: unknown): FetchVolumeSize {
   }
 }
 
-function configReader(connConfig: unknown): FetchConfig {
+function configReader(connConfig: unknown, query = ""): FetchConfig {
   return (node, kind, vmid) => pveFetch<unknown>(
     connConfig as any,
-    `/nodes/${encodeURIComponent(node)}/${kind}/${encodeURIComponent(vmid)}/config`,
+    `/nodes/${encodeURIComponent(node)}/${kind}/${encodeURIComponent(vmid)}/config${query}`,
   )
 }
 
@@ -388,6 +389,7 @@ export function onlineNodeSet(nodes: Array<{ node?: string; status?: string }> |
 type ReadContext = {
   connId: string
   fetchConfig: FetchConfig
+  fetchRunningConfig: FetchConfig
   fetchVolumeSize: FetchVolumeSize
   now: () => number
   random: () => number
@@ -421,6 +423,24 @@ async function sumUnusedVolumes(guest: DiskTotalGuest, kind: string, config: unk
   return sizes.reduce((sum, size) => sum + size, 0)
 }
 
+/**
+ * Size of the disks the guest runs with that its configuration no longer names:
+ * a removal or a replacement waiting for the next start leaves the volume on
+ * its storage until then.
+ */
+async function sumReplacedVolumes(guest: DiskTotalGuest, kind: "qemu" | "lxc", config: unknown, ctx: ReadContext): Promise<number> {
+  try {
+    const running = await ctx.fetchRunningConfig(String(guest.node), kind, String(guest.vmid))
+    const named = new Set(guestConfigVolumes(config, kind).map(({ volume }) => volume))
+
+    return guestConfigVolumes(running, kind).reduce((sum, { volume, bytes }) => (named.has(volume) ? sum : sum + bytes), 0)
+  } catch (err: any) {
+    console.warn(`[disk-total] ${kind}/${guest.vmid} on ${ctx.connId}: running config unreadable (${err?.message || err})`)
+
+    return 0
+  }
+}
+
 async function readOneGuestBytes(guest: DiskTotalGuest, ctx: ReadContext): Promise<number> {
   const floor = Number(guest.maxdisk) || 0
   const kind = guestKind(guest)
@@ -434,7 +454,12 @@ async function readOneGuestBytes(guest: DiskTotalGuest, ctx: ReadContext): Promi
   }
   remember(diskTotalKey(ctx.connId, kind, guest.vmid), total, guest, ctx.now, ctx.random, config, kind)
 
-  return Math.max(total, floor) + await sumUnusedVolumes(guest, kind, config, ctx)
+  const [replaced, unused] = await Promise.all([
+    sumReplacedVolumes(guest, kind, config, ctx),
+    sumUnusedVolumes(guest, kind, config, ctx),
+  ])
+
+  return Math.max(total + replaced, floor) + unused
 }
 
 /**
@@ -443,7 +468,8 @@ async function readOneGuestBytes(guest: DiskTotalGuest, ctx: ReadContext): Promi
  * must be weighed against the disks the pool holds at that moment), and the
  * answers refresh the cache on the way. Detached volumes (`unusedN`) still
  * take room on their storage, so their size is asked of the storage and added:
- * detaching a disk must not bring a tenant back under its quota. A guest whose
+ * detaching a disk must not bring a tenant back under its quota, nor does a
+ * removal still waiting for the next start (sumReplacedVolumes). A guest whose
  * config cannot be read falls back on its `maxdisk`, the floor Proxmox itself
  * reports, and is logged: never 0, which would let a tenant overrun its quota.
  */
@@ -456,6 +482,7 @@ export async function readGuestDiskBytes(
   const ctx: ReadContext = {
     connId,
     fetchConfig: opts.fetchConfig ?? configReader(connConfig),
+    fetchRunningConfig: configReader(connConfig, "?current=1"),
     fetchVolumeSize: opts.fetchVolumeSize ?? volumeSizeReader(connConfig),
     now: opts.now ?? Date.now,
     random: opts.random ?? Math.random,

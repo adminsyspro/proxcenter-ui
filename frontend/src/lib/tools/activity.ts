@@ -15,7 +15,7 @@
  * reused vmid must not hand a vDC tenant the history of the guest before.
  */
 
-import { buildChangeVisibilityCtx, isChangeVisibleToTenant } from '@/lib/changes/visibility'
+import { buildChangeVisibilityCtx, isChangeVisibleToTenant, redactChangeForTenant, type ChangeActor } from '@/lib/changes/visibility'
 import { orchestratorFetch } from '@/lib/orchestrator/client'
 import { fetchStoredTasks } from '@/lib/tasks/history'
 import { taskFamily, taskStatusClass } from '@/lib/tasks/archive'
@@ -201,6 +201,7 @@ type ChangeRow = {
   resourceName?: string
   action?: string
   user?: string
+  actors?: ChangeActor[]
   node?: string
   fields?: Array<{ field?: string; oldValue?: unknown; newValue?: unknown }>
 }
@@ -268,7 +269,7 @@ export const listChangesTool: CatalogTool = {
     return {
       hours,
       total: changes.length,
-      changes: changes.slice(0, limit).map(c => ({
+      changes: changes.slice(0, limit).map(c => redactChangeForTenant(c, visibility)).map(c => ({
         when: formatInstant(c.timestamp, ctx.timeZone),
         cluster: c.connectionId ? clusterName(ctx.snapshot, c.connectionId) : null,
         resource: c.resourceName || (c.resourceId !== undefined ? String(c.resourceId) : null),

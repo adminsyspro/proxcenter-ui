@@ -326,6 +326,12 @@ describe('DELETE /api/v1/guests/[vmid]/snapshots', () => {
     expect(pveFetchMock).not.toHaveBeenCalled()
   })
 
+  it.each(['..', '.', '../..', 'a/b', '%2e%2e', 'a?force=1', 'a b'])('400 on %j, which is not a snapshot name', async name => {
+    const res = await callRoute(DELETE as any, { method: 'DELETE', params: { vmid: VM_KEY }, searchParams: { name } })
+    expect(res.status).toBe(400)
+    expect(pveFetchMock).not.toHaveBeenCalled()
+  })
+
   it('403 when RBAC denies vm.snapshot', async () => {
     const denied = new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403 })
     checkPermissionMock.mockResolvedValue(denied)

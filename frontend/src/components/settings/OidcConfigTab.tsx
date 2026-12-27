@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 
+import { secretRetypeText } from '@/lib/crypto/secretRetypeText'
+
 import MappingOrderButtons from './MappingOrderButtons'
 import { moveMappingRow } from '@/lib/settings/mappingOrder'
 import { ALL_PUBLISHED_TENANTS } from '@/lib/auth/groupMapping'
@@ -348,7 +350,7 @@ export default function OidcConnectionForm({
       const data = await res.json()
 
       if (!res.ok) {
-        setError(data.error || t('oidc.saveError'))
+        setError(secretRetypeText(data, t) || data.error || t('oidc.saveError'))
         return
       }
 
@@ -407,7 +409,7 @@ export default function OidcConnectionForm({
       } else {
         setTestResult({
           success: false,
-          message: testErrorMessage(data) || data.error || data.message || t('oidc.testFailed'),
+          message: secretRetypeText(data, t) || testErrorMessage(data) || data.error || data.message || t('oidc.testFailed'),
           endpoints: data.endpoints || null,
           route,
         })

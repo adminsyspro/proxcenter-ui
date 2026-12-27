@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 
+import { RECOVERY_PLAN_CREATE } from "@/lib/orchestrator/bodyShapes"
 import { getOrchestratorClient } from "@/lib/orchestrator/client"
+import { readKnownFields } from "@/lib/orchestrator/requestBody"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { getTenantConnectionIds } from "@/lib/tenant"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -72,7 +74,9 @@ async function handlePost(request: NextRequest) {
 
     if (denied) return denied
 
-    const body = await request.json()
+    const read = readKnownFields(await request.json(), RECOVERY_PLAN_CREATE)
+    if ('response' in read) return read.response
+    const { body } = read
 
     // Validate cluster connections belong to current tenant
     const tenantConnectionIds = await getTenantConnectionIds()

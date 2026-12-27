@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { orchestratorHeaders } from "@/lib/orchestrator/headers"
+import { orchestratorServiceHeaders } from "@/lib/orchestrator/headers"
 import { isOfflineMode } from "@/lib/offline"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { requireProviderTenant } from "@/lib/tenant"
@@ -63,7 +63,7 @@ export async function GET() {
 
   try {
     const res = await fetch(`${ORCHESTRATOR_URL}/api/v1/license/status`, {
-      headers: await orchestratorHeaders(),
+      headers: orchestratorServiceHeaders(),
       cache: "no-store",
     })
 

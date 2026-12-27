@@ -9,6 +9,7 @@ vi.mock("./pve-vm-config", () => ({ pveSetVmConfig: vi.fn() }))
 import { executeSSH } from "@/lib/ssh/exec"
 import { pveFetch } from "@/lib/proxmox/client"
 import { pveSetVmConfig } from "./pve-vm-config"
+import { diskCopyTimeoutMs } from "./disk-copy-timeout"
 import { adoptFileVolume, importOrAdoptFileVolume, adoptImportAndAttachFileVolume } from "./adopt-file-volume"
 
 const mockSSH = executeSSH as unknown as ReturnType<typeof vi.fn>
@@ -158,17 +159,41 @@ describe("importOrAdoptFileVolume", () => {
     expect(mockSSH.mock.calls[1][3]).toBeGreaterThanOrEqual(3600_000)
   })
 
+  it("waits for the import as long as the size of the disk asks", async () => {
+    for (const sizeBytes of [undefined, 5 * 1024 ** 4]) {
+      mockSSH.mockReset()
+      mockSSH
+        .mockResolvedValueOnce(refused)
+        .mockResolvedValueOnce({ success: true, output: "Successfully imported disk as 'unused0:nfs-01:250/vm-250-disk-0.qcow2'" })
+        .mockResolvedValueOnce({ success: true, output: "" })
+      await importOrAdoptFileVolume({ ...args, vmConf: {}, sizeBytes })
+      expect(mockSSH.mock.calls[1][3]).toBe(diskCopyTimeoutMs(sizeBytes))
+    }
+  })
+
   it("converts through qm disk import when virt-v2v wrote raw and the volume must be qcow2", async () => {
     mockSSH
+      .mockResolvedValueOnce({ success: true, output: "" })
       .mockResolvedValueOnce({ success: true, output: "Successfully imported disk as 'nfs-01:250/vm-250-disk-0.qcow2'" })
       .mockResolvedValueOnce({ success: true, output: "" })
 
-    const result = await importOrAdoptFileVolume({ ...args, vmConf: {}, format: "qcow2", sourceFormat: "raw" })
+    const result = await importOrAdoptFileVolume({ ...args, sourcePath: "/tmp/v2v/vm-sda", vmConf: {}, format: "qcow2", sourceFormat: "raw" })
 
     expect(result.adopted).toBe(false)
-    // First call is the import itself: no rename was even attempted.
-    expect(mockSSH.mock.calls[0][2]).toContain("qm disk import 250")
-    expect(mockSSH.mock.calls[0][2]).toContain("--format qcow2")
+    // PVE takes the source format from the extension: a raw file carries it.
+    expect(mockSSH.mock.calls.map(c => c[2])).toEqual([
+      "mv -f '/tmp/v2v/vm-sda' '/tmp/v2v/vm-sda.raw' 2>&1",
+      "qm disk import 250 '/tmp/v2v/vm-sda.raw' 'nfs-01' --format qcow2 2>&1",
+      "rm -f '/tmp/v2v/vm-sda.raw'",
+    ])
+  })
+
+  it("does not import a raw file it could not name as raw", async () => {
+    mockSSH.mockResolvedValueOnce({ success: false, output: "mv: cannot move", error: "exit 1" })
+
+    await expect(importOrAdoptFileVolume({ ...args, sourcePath: "/tmp/v2v/vm-sda", vmConf: {}, format: "qcow2", sourceFormat: "raw" }))
+      .rejects.toThrow("mv: cannot move")
+    expect(mockSSH).toHaveBeenCalledTimes(1)
   })
 
   it("also reads the older wording of the import output", async () => {

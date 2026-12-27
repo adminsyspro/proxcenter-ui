@@ -4,6 +4,7 @@ import { applyMaxfilesTranslation } from "@/lib/backups/prune"
 import { buildSharedVzdumpParams, planBackupRunDispatch, vzdumpRunBody, type VmLocation } from "@/lib/backups/runDispatch"
 import { invalidateBackupRuns } from "@/lib/backups/vzdumpRunsService"
 import { namespaceMismatchResponse } from "@/lib/backups/pbsNamespace"
+import { jobTargetError } from "@/lib/backups/jobTargets"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { buildStorageResourceId, checkPermission, getRequestStorageGrantPerimeter, PERMISSIONS, type StorageGrantPerimeter } from "@/lib/rbac"
@@ -121,6 +122,8 @@ async function putHandler(req: Request, ctx: RouteContext) {
     if (!id || !jobId) {
       return NextResponse.json({ error: "Missing parameters" }, { status: 400 })
     }
+    const targetError = jobTargetError(body)
+    if (targetError) return NextResponse.json({ error: targetError }, { status: 400 })
 
     // RBAC check - permission de modifier les backup jobs
     const { denied, perimeter } = await checkJobPermission(PERMISSIONS.BACKUP_JOB_EDIT, id)

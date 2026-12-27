@@ -111,6 +111,7 @@ async function releaseMembership(userId: string, tenantId: string, now: Date): P
       })
     }
   })
+  globalThis.__proxcenterForgetK8sRelay?.()
 }
 
 /**
@@ -338,10 +339,13 @@ export async function listCustomerTenantIds(): Promise<string[]> {
  * mapping grants those as `oidc_` rows). A customer tenant can see such an
  * account among its members but never change, revoke or delete it (ui#1336).
  */
-export async function isServiceDeskAccount(userId: string): Promise<boolean> {
+export async function isServiceDeskAccount(
+  userId: string,
+  db: Pick<typeof prisma, 'rbacServiceDeskAssignment' | 'rbacUserRole'> = prisma,
+): Promise<boolean> {
   const [assignment, row] = await Promise.all([
-    prisma.rbacServiceDeskAssignment.findFirst({ where: { userId }, select: { id: true } }),
-    prisma.rbacUserRole.findFirst({ where: { userId, role: { audience: "service_desk" } }, select: { id: true } }),
+    db.rbacServiceDeskAssignment.findFirst({ where: { userId }, select: { id: true } }),
+    db.rbacUserRole.findFirst({ where: { userId, role: { audience: "service_desk" } }, select: { id: true } }),
   ])
   return !!assignment || !!row
 }

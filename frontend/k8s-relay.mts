@@ -15,7 +15,6 @@ import crypto from 'node:crypto'
 import http from 'node:http'
 import https from 'node:https'
 import net from 'node:net'
-import type { Duplex } from 'node:stream'
 import tls from 'node:tls'
 
 import { relayPeer } from './proxy-relay.mts'
@@ -130,16 +129,21 @@ export function statusBody(code: number, reason: string, message: string): strin
   return JSON.stringify({ kind: 'Status', apiVersion: 'v1', metadata: {}, status: 'Failure', message, reason, code })
 }
 
-/** The headers of the call to the orchestrator, as a raw list, with ProxCenter's own added. */
+/**
+ * The headers of the call to the orchestrator, as a raw list, with ProxCenter's
+ * own added. The hop-by-hop ones are this hop's to write: an upgrade carries
+ * the protocol the client asked for and a Connection header naming it alone.
+ */
 export function forwardHeaders(rawHeaders: string[], extra: Record<string, string>, { upgrade }: { upgrade: boolean }): string[] {
   const out: string[] = []
   for (let i = 0; i + 1 < rawHeaders.length; i += 2) {
     const name = rawHeaders[i]
     const lower = name.toLowerCase()
     if (DROPPED.has(lower) || lower.startsWith('impersonate-')) continue
-    if (HOP_BY_HOP.has(lower) && !(upgrade && (lower === 'connection' || lower === 'upgrade'))) continue
+    if (HOP_BY_HOP.has(lower) && !(upgrade && lower === 'upgrade')) continue
     out.push(name, rawHeaders[i + 1])
   }
+  if (upgrade) out.push('Connection', 'Upgrade')
   for (const [k, v] of Object.entries(extra)) out.push(k, v)
   return out
 }
@@ -216,8 +220,12 @@ export function createK8sRelay(opts: K8sRelayOptions) {
   const upstream = opts.orchestratorUrl ? new URL(opts.orchestratorUrl) : null
   /** sha256(token)|cluster|ip → { until, result } or { pending } */
   const cache = new Map<string, CacheEntry>()
+  /** Raised by forget(): an answer asked before it is not kept. */
+  let generation = 0
   /** client address (an IPv6 one by its /64) → { from, refusals } of its current window */
   const refusalsByAddress = new Map<string, { from: number; refusals: number }>()
+  /** Tokens being checked now, by address: they count against its cap before their answer. */
+  const checking = new Map<string, number>()
   /** sha256(token)|cluster → until when an unknown-token cap does not apply to it */
   const accepted = new Map<string, number>()
 
@@ -237,7 +245,18 @@ export function createK8sRelay(opts: K8sRelayOptions) {
     const t = now()
     if ((accepted.get(tokenKey) ?? 0) > t) return true
     const w = windowOf(ip, t)
-    return !w || w.refusals < REFUSALS_PER_ADDRESS
+    return (w ? w.refusals : 0) + (checking.get(addressKey(ip)) ?? 0) < REFUSALS_PER_ADDRESS
+  }
+
+  /** Counts a token being checked for this address, until the returned function is called. */
+  function startCheck(ip: string): () => void {
+    const k = addressKey(ip)
+    checking.set(k, (checking.get(k) ?? 0) + 1)
+    return () => {
+      const left = (checking.get(k) ?? 1) - 1
+      if (left > 0) checking.set(k, left)
+      else checking.delete(k)
+    }
   }
 
   function countRefusal(ip: string) {
@@ -286,11 +305,15 @@ export function createK8sRelay(opts: K8sRelayOptions) {
     if (hit?.pending) return hit.pending
     if (hit?.result && (hit.until ?? 0) > now()) return hit.result
     if (!mayAsk(ip, tokenKey)) return { ok: false, status: 429, reason: 'TooManyRequests', message: 'too many refused kubectl tokens from this address, try again in a minute' }
+    const endCheck = startCheck(ip)
+    const asked = generation
     const pending = askApp(token, clusterId, ip)
     cache.set(key, { pending })
     const result = await pending
+    endCheck()
     if (result.ok) remember(tokenKey)
     else if (result.status === 401 || result.status === 403) countRefusal(ip)
+    if (asked !== generation) return result
     const cacheMs = result.cacheMs ?? 0
     if (result.ok && cacheMs > 0) {
       cache.delete(key)
@@ -332,13 +355,20 @@ export function createK8sRelay(opts: K8sRelayOptions) {
     }
     const { target } = verdict
     const client = target.protocol === 'https:' ? https : http
+    const headers = forwardHeaders(req.rawHeaders, upstreamHeaders(target, verdict.identity), { upgrade: false })
+    // Node frames a body of unknown length by itself for some methods only
+    // (not GET, HEAD, DELETE or OPTIONS): the framing the client used is said
+    // again on this hop.
+    if (req.headers['transfer-encoding'] !== undefined) headers.push('Transfer-Encoding', 'chunked')
     const out = client.request({
+      // One connection per call, closed with it.
+      agent: false,
       protocol: target.protocol,
       hostname: target.hostname,
       port: target.port || (target.protocol === 'https:' ? 443 : 80),
       method: req.method,
       path: req.url,
-      headers: forwardHeaders(req.rawHeaders, upstreamHeaders(target, verdict.identity), { upgrade: false }),
+      headers,
     })
     out.on('response', (up) => {
       // The names written are the list's own, never what the answer carried.
@@ -365,11 +395,13 @@ export function createK8sRelay(opts: K8sRelayOptions) {
     req.pipe(out)
   }
 
-  function refuseUpgrade(socket: Duplex, code: number, reason: string, message: string) {
+  function refuseUpgrade(socket: net.Socket, code: number, reason: string, message: string) {
     const body = statusBody(code, reason, message)
     socket.end(
       `HTTP/1.1 ${code} ${http.STATUS_CODES[code] || 'Error'}\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`,
     )
+    // A client that keeps its own half open does not hold the socket.
+    socket.setTimeout(5000, () => socket.destroy())
   }
 
   async function handleUpgrade(req: http.IncomingMessage, socket: net.Socket, head: Buffer): Promise<void> {
@@ -427,5 +459,11 @@ export function createK8sRelay(opts: K8sRelayOptions) {
     socket.on('close', () => up.destroy())
   }
 
-  return { handleRequest, handleUpgrade }
+  /** Every token is checked again at its next call. */
+  function forget() {
+    generation++
+    cache.clear()
+  }
+
+  return { handleRequest, handleUpgrade, forget }
 }

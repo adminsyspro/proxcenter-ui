@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { callRoute } from "../../../../__tests__/setup/route-test"
 import { vmScope } from "@/__tests__/setup/rbacScope"
+import { getVdcVmidsByConnection } from "@/lib/alerts/vdcVmids"
 
 // Hoist mocks so they can be referenced in vi.mock factories
 const { globalFindMany, sessionFindMany, getInfraMock, getConnByIdMock, pveFetchMock, rbacScopeMock } = vi.hoisted(() => ({
@@ -147,6 +148,28 @@ describe("RBAC infra scope (issue #525)", () => {
   })
 })
 
+describe("GET /api/v1/events for a vDC tenant", () => {
+  it("shows no task of a connection the vmid map does not know yet", async () => {
+    getInfraMock.mockResolvedValue({
+      kind: "iaas",
+      vdcScope: { connectionIds: new Set(["p1"]), pbsConnectionIds: new Set<string>(), nodesByConnection: new Map([["p1", new Set(["n1"])]]), poolsByConnection: new Map([["p1", new Set(["pool-a"])]]) },
+    })
+    vi.mocked(getVdcVmidsByConnection).mockResolvedValue(new Map())
+    globalFindMany.mockResolvedValue([{ id: "p1", name: "PVE 1", type: "pve" }])
+    getConnByIdMock.mockResolvedValue({ baseUrl: "https://pve", apiToken: "t" })
+    pveFetchMock.mockImplementation(async (_connection: any, path: string) => path === "/cluster/tasks"
+      ? [{ upid: "UPID:n1:...", node: "n1", type: "qmstart", id: "100", user: "root@pam", starttime: 1000, status: "OK", pid: 1, pstart: 1 }]
+      : [])
+
+    const { GET } = await import("./route")
+    const res = await callRoute(GET, { method: "GET" })
+
+    expect(getVdcVmidsByConnection).toHaveBeenCalled()
+    expect((await res.json()).data.filter((event: any) => event.category === "task")).toEqual([])
+    vi.mocked(getVdcVmidsByConnection).mockResolvedValue(null as any)
+  })
+})
+
 describe("GET /api/v1/events scope routing", () => {
   it("provider: uses the GLOBAL prisma client and does not call session client", async () => {
     getInfraMock.mockResolvedValue({ kind: "provider" })
@@ -232,7 +255,7 @@ describe("events English error logs and messages", () => {
     const res = await callRoute(GET, { method: "GET" })
 
     expect(res.status).toBe(200)
-    expect(errorSpy).toHaveBeenCalledWith("nodes/tasks error for PVE 1:", expect.any(Error))
+    expect(errorSpy).toHaveBeenCalledWith('nodes/tasks error:', 'PVE 1', expect.any(Error))
   })
 
   it("logs a connection failure in English and keeps answering", async () => {

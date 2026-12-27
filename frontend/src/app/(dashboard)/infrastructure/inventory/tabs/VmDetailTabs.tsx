@@ -3,7 +3,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useTranslations, useLocale } from 'next-intl'
 import dynamic from 'next/dynamic'
-import DOMPurify from 'dompurify'
 import ExpandableChart from '../components/ExpandableChart'
 import ChartSeriesToggles, { useHiddenSeries } from '../components/ChartSeriesToggles'
 import IoPressureChart from '../components/IoPressureChart'
@@ -64,6 +63,7 @@ import ChartContainer from '@/components/ChartContainer'
 
 import { formatBytes } from '@/utils/format'
 import { diskControllerLabel, scsiControllerLabel } from '@/lib/proxmox/diskController'
+import { sanitizeNoteHtml } from '@/lib/html/sanitizeNotes'
 import { formatDateTime } from '@/lib/i18n/date'
 import VmFirewallTab from '@/components/VmFirewallTab'
 import RestoreVmDialog from '@/components/backup/RestoreVmDialog'
@@ -2149,7 +2149,7 @@ export default function VmDetailTabs(props: any) {
                                     <Box
                                       component="span"
                                       sx={{ '& p': { m: 0 }, '& a': { color: 'primary.main' }, '& code': { bgcolor: 'action.hover', px: 0.5, borderRadius: 0.5, fontFamily: 'monospace', fontSize: '0.9em' } }}
-                                      dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(parseMarkdown(data.description)) }}
+                                      dangerouslySetInnerHTML={{ __html: sanitizeNoteHtml(parseMarkdown(data.description)) }}
                                     />
                                   ) : t('common.noData')}
                                 </td>
@@ -4021,7 +4021,7 @@ return (
                                 <Box
                                   sx={{ lineHeight: 1.8, fontSize: '0.875rem', ...markdownSx }}
                                   dangerouslySetInnerHTML={{
-                                    __html: DOMPurify.sanitize(parseMarkdown(vmNotes), { ALLOWED_TAGS: ['h1','h2','h3','h4','h5','h6','p','br','b','i','u','strong','em','a','ul','ol','li','table','thead','tbody','tr','th','td','hr','pre','code','blockquote','span','div','img','sup','sub','dl','dt','dd'], ALLOWED_ATTR: ['href','src','alt','title','class','style','target','width','height','colspan','rowspan'], ADD_ATTR: ['target'] })
+                                    __html: sanitizeNoteHtml(parseMarkdown(vmNotes))
                                   }}
                                 />
                               ) : (

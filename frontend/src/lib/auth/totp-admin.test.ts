@@ -11,7 +11,7 @@ vi.mock("@/lib/db/prisma", () => ({
   },
 }))
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }))
-vi.mock("./recovery", () => ({ hashRecoveryCode: vi.fn(), findUnusedRecoveryCode: vi.fn(), markRecoveryCodeConsumed: vi.fn(), RECOVERY_CODE_PATTERN: /^[A-Z2-9]{5}-[A-Z2-9]{5}$/ }))
+vi.mock("./recovery", async importOriginal => ({ clearUserTotp: (await importOriginal<typeof import("./recovery")>()).clearUserTotp, hashRecoveryCode: vi.fn(), findUnusedRecoveryCode: vi.fn(), markRecoveryCodeConsumed: vi.fn(), RECOVERY_CODE_PATTERN: /^[A-Z2-9]{5}-[A-Z2-9]{5}$/ }))
 vi.mock("./password", () => ({ verifyPassword: vi.fn() }))
 vi.mock("./totp", () => ({ verifyTotp: vi.fn() }))
 vi.mock("./sessions", () => ({ revokeAllSessions: vi.fn() }))

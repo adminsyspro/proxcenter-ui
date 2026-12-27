@@ -111,6 +111,32 @@ export function writeOriginRefusal(input: WriteOriginInput): OriginRefusal | nul
   return originIsOwn(origin, input.host, input.forwardedHost, input.trustedOrigins) ? null : 'foreign_origin'
 }
 
+// The three content types a plain HTML form can send. A route reads JSON
+// whatever the header says, so a write says it sends JSON: a form cannot.
+const FORM_CONTENT_TYPES = new Set(['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data'])
+
+/** The routes that take a file in a multipart form (ISO uploads are raw chunks). */
+const MULTIPART_ROUTES = new Set([
+  '/api/v1/admin/config-backup/inspect',
+  '/api/v1/admin/config-backup/import',
+  '/api/v1/settings/branding/logo',
+  '/api/v1/settings/login-background',
+])
+
+/**
+ * Whether a write is refused for its Content-Type: one a form can send, on a
+ * route that does not take it. Judged with or without a body, since many
+ * writes need none. No Content-Type at all is fine: a form always sends one.
+ */
+export function formWriteRefused(method: string, pathname: string, contentType: string | null | undefined): boolean {
+  if (SAFE_METHODS.has(method.toUpperCase())) return false
+  const type = (contentType || '').split(/[;,]/)[0].trim().toLowerCase()
+
+  if (!FORM_CONTENT_TYPES.has(type)) return false
+
+  return !(type === 'multipart/form-data' && MULTIPART_ROUTES.has(pathname))
+}
+
 /**
  * The origins ProxCenter is served on whatever a request's Host says: its
  * public URL, as NEXTAUTH_URL and APP_URL give it. They cover a reverse proxy

@@ -68,6 +68,11 @@ export function iaasStorageView(row: Row): Row {
   return out
 }
 
+/** A storage of the inventory tree: the view above, with the sizes the tree reads as numbers set to 0 ("unknown" there). */
+export function iaasInventoryStorageView<T extends Row>(row: T): T {
+  return { ...iaasStorageView(row), used: 0, total: 0, usedPct: 0 } as unknown as T
+}
+
 /** The pools of the tenant's vDCs on this connection, nothing else. */
 export function iaasPoolsView(pools: readonly Row[], scope: VdcScope, connectionId: string): Row[] {
   const allowed = scope.poolsByConnection.get(connectionId) ?? new Set<string>()

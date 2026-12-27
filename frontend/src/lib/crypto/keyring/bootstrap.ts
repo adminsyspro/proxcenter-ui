@@ -5,6 +5,11 @@
 // values are sealed under, once every live process holds it, so no process
 // ever meets a key it cannot read. Both run under one advisory lock, so
 // processes starting together create one key, not several.
+//
+// A version older than the data keys is not among those processes and reads the
+// legacy format only. The nodes of a cluster are updated one after the other,
+// so its first data key waits a day: until then the secrets stay readable by
+// the nodes still to update.
 import { randomBytes } from 'node:crypto'
 
 import { prisma } from '@/lib/db/prisma'
@@ -15,6 +20,8 @@ import { escrowKey } from './recovery'
 const LOCK = 'pxc-keyring'
 /** A process not seen for this long is gone and is not waited for. */
 const LIVE_MS = 120_000
+/** How long the first data key of a cluster waits before it seals anything. */
+const FIRST_KEY_WAIT_MS = 24 * 60 * 60 * 1000
 
 export const PEPPER_KID = 'pepper'
 
@@ -68,12 +75,21 @@ export async function insertPendingDek(tx: Tx, p: PreparedDek, createdBy: string
   return p.kid
 }
 
-/** Activates the waiting data key when every live process holds it. */
+/** When the first data key of a cluster comes into use, while it waits; null on a single server, and for the key of a rotation. */
+export function firstKeyFrom(pending: { createdAt: Date } | null | undefined, hasActiveKey: boolean): Date | null {
+  if (!pending || hasActiveKey || process.env.HA_ENABLED !== 'true') return null
+  const from = new Date(pending.createdAt.getTime() + FIRST_KEY_WAIT_MS)
+  return from.getTime() > Date.now() ? from : null
+}
+
+/** Activates the waiting data key when every live process holds it, and on a cluster once its first one has waited. */
 export async function promotePending(): Promise<boolean> {
   return prisma.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`
     const pending = await tx.encryptionKey.findFirst({ where: { purpose: 'dek', state: 'pending' }, orderBy: { createdAt: 'asc' } })
     if (!pending) return false
+    const hasActiveKey = (await tx.encryptionKey.count({ where: { purpose: 'dek', state: 'active' } })) > 0
+    if (firstKeyFrom(pending, hasActiveKey)) return false
     const live = await tx.encryptionKeyHolder.findMany({ where: { seenAt: { gte: new Date(Date.now() - LIVE_MS) } } })
     if (live.length === 0 || live.some(h => !h.kids.includes(pending.kid))) return false
     const now = new Date()

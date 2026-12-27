@@ -10,12 +10,13 @@
 // reading a session is asynchronous. Outside a request they are left out.
 
 import { actorHeaders } from './actor'
+import { tenantHeader } from './tenantHeader'
 
 const ORCHESTRATOR_API_KEY = process.env.ORCHESTRATOR_API_KEY || ''
 
 /**
- * Server identity only, no actor: for a read the orchestrator does not audit
- * and whose answer is cached for every caller (the license status). Never
+ * Server identity only, no tenant and no actor: for a read of the whole
+ * installation, which the orchestrator does not audit (the license). Never
  * resolves the principal, so it is safe to call while one is being resolved
  * (roadmap#208).
  */
@@ -32,9 +33,9 @@ export function orchestratorServiceHeaders(
 export async function orchestratorHeaders(
   extra: Record<string, string> = {}
 ): Promise<Record<string, string>> {
-  // Server identity and actor are written AFTER the caller's extras on
+  // Server identity, tenant and actor are written AFTER the caller's extras on
   // purpose: a caller-supplied value must not override them.
-  const headers: Record<string, string> = { ...extra, ...(await actorHeaders()) }
+  const headers: Record<string, string> = { ...extra, ...(await tenantHeader()), ...(await actorHeaders()) }
   if (ORCHESTRATOR_API_KEY) {
     headers['X-API-Key'] = ORCHESTRATOR_API_KEY
   }

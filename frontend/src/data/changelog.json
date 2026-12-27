@@ -1,5 +1,101 @@
 [
   {
+    "version": "1.6.1",
+    "date": "2026-12-26",
+    "title": "kubectl through ProxCenter, encryption keys, security fixes",
+    "summary": [
+      "kubectl works through ProxCenter with a personal kubeconfig, applications deploy on Kubernetes from a form, and Kyverno policies and network isolation protect the projects.",
+      "The secrets ProxCenter stores are encrypted with keys that rotate, with a recovery key and, in Enterprise, an external KMS. Secure notes on a guest are encrypted in the browser.",
+      "This version also brings the fixes of a security audit, mostly for installations shared by several tenants. The Upgrading part of the release notes lists what to review after the update."
+    ],
+    "items": [
+      {
+        "type": "new",
+        "text": "kubectl through ProxCenter with a personal, time-limited kubeconfig"
+      },
+      {
+        "type": "new",
+        "text": "Deploy an application on Kubernetes from a form, and port-forward to pods and Services"
+      },
+      {
+        "type": "new",
+        "text": "Kubernetes admission policies with Kyverno, and network isolation of a project"
+      },
+      {
+        "type": "new",
+        "text": "A lost k3s or RKE2 cluster rebuilt on new nodes from its S3 snapshot"
+      },
+      {
+        "type": "new",
+        "text": "Encryption keys that rotate, a recovery key, a key file or an external KMS"
+      },
+      {
+        "type": "new",
+        "text": "Secure notes on a guest, encrypted in the browser"
+      },
+      {
+        "type": "new",
+        "text": "API token rights picked one by one"
+      },
+      {
+        "type": "new",
+        "text": "Tags added to and removed from several guests at once"
+      },
+      {
+        "type": "new",
+        "text": "Container images pulled from an OCI registry as CT templates"
+      },
+      {
+        "type": "new",
+        "text": "Traditional Chinese"
+      },
+      {
+        "type": "improved",
+        "text": "Tenant isolation and vDC limits reinforced"
+      },
+      {
+        "type": "improved",
+        "text": "Giving or removing a role needs the right to manage roles"
+      },
+      {
+        "type": "improved",
+        "text": "Proxmox VE and PBS connections verify the server certificate"
+      },
+      {
+        "type": "improved",
+        "text": "An account locks for 15 minutes after 5 wrong passwords"
+      },
+      {
+        "type": "improved",
+        "text": "Consoles close within a minute when the rights that opened them are withdrawn"
+      },
+      {
+        "type": "improved",
+        "text": "Rolling updates wait for a proven reboot before the next node"
+      },
+      {
+        "type": "improved",
+        "text": "A restricted SSH account runs every node operation"
+      },
+      {
+        "type": "fix",
+        "text": "Community: SSH to the nodes works again"
+      },
+      {
+        "type": "fix",
+        "text": "Kubernetes deployments work on an install upgraded to 1.6.0"
+      },
+      {
+        "type": "fix",
+        "text": "A tag change applies to the tags the guest has now"
+      },
+      {
+        "type": "fix",
+        "text": "The create dialogs offer only the storages the target node can use"
+      }
+    ]
+  },
+  {
     "version": "1.6.0",
     "date": "2026-12-13",
     "title": "Kubernetes on Proxmox, native Debian packages",

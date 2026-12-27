@@ -53,7 +53,7 @@ describe("buildV2vCommand root handling", () => {
 
   it("puts --root first, before the other options", () => {
     const cmd = build(vcenter, { root: "/dev/system/root" })
-    expect(cmd).toContain("--root '/dev/system/root' --block-driver virtio-scsi -o local")
+    expect(cmd).toContain("--root '/dev/system/root' --block-driver virtio-scsi -of raw -o local")
   })
 
   it("shell-escapes the root value", () => {
@@ -71,7 +71,7 @@ describe("buildV2vCommand root handling", () => {
 
   it("keeps --root when --block-driver is unsupported", () => {
     const cmd = build(vcenter, { root: "/dev/sda1", supportsBlockDriver: false })
-    expect(cmd).toContain("--root '/dev/sda1' -o local")
+    expect(cmd).toContain("--root '/dev/sda1' -of raw -o local")
     expect(cmd).not.toContain("--block-driver")
   })
 })
@@ -79,7 +79,7 @@ describe("buildV2vCommand root handling", () => {
 describe("buildV2vCommand carries --root on every input path", () => {
   it("single pre-downloaded disk (-i disk)", () => {
     const cmd = build(vcenter, { disks: ["/var/lib/vz/v2v-job-1/disk-0.vmdk"], root: "/dev/sda" })
-    expect(cmd).toContain("virt-v2v -i disk '/var/lib/vz/v2v-job-1/disk-0.vmdk'")
+    expect(cmd).toContain("virt-v2v -i disk -if vmdk '/var/lib/vz/v2v-job-1/disk-0.vmdk'")
     expect(cmd).toContain("--root '/dev/sda'")
   })
 
@@ -115,8 +115,24 @@ describe("buildV2vCommand carries --root on every input path", () => {
 
   it("Hyper-V in disk mode", () => {
     const cmd = build({ ...base, sourceType: "hyperv", diskPaths: ["/mnt/hyperv/vm.vhdx"] }, { root: "/dev/sda1" })
-    expect(cmd).toContain("virt-v2v -i disk '/mnt/hyperv/vm.vhdx'")
+    expect(cmd).toContain("virt-v2v -i disk -if vhdx '/mnt/hyperv/vm.vhdx'")
     expect(cmd).toContain("--root '/dev/sda1'")
+  })
+
+  it("names the format of a .vhd and of a raw download", () => {
+    expect(build({ ...base, sourceType: "hyperv", diskPaths: ["/mnt/hyperv/a.vhd", "/mnt/hyperv/b.vhd"] }))
+      .toContain("virt-v2v -i disk -if vpc '/mnt/hyperv/a.vhd' '/mnt/hyperv/b.vhd' ")
+    expect(build({ ...base, sourceType: "nutanix", diskPaths: ["/tmp/nutanix-j/disk-0.raw"] }))
+      .toContain("virt-v2v -i disk -if raw '/tmp/nutanix-j/disk-0.raw' ")
+  })
+
+  it("describes disks of several formats in a domain XML, -if covering only one", () => {
+    const mixed = { ...base, sourceType: "hyperv" as const, diskPaths: ["/mnt/hyperv/a.vhdx", "/mnt/hyperv/b.vhd"] }
+
+    expect(() => build(mixed)).toThrow(/libvirt domain XML/i)
+    const cmd = build(mixed, { xml: "/tmp/v2v-job-1/vm.xml" })
+    expect(cmd).toContain("virt-v2v -i libvirtxml '/tmp/v2v-job-1/vm.xml'")
+    expect(cmd).not.toContain("-if ")
   })
 
   it("Hyper-V over the network", () => {
@@ -168,8 +184,8 @@ describe("buildV2vCommand carries --root on every input path", () => {
 /**
  * Direct storage write (#292): with the override the conversion lands as qcow2
  * in a staging dir on the target storage, so Phase 6 can adopt it by rename.
- * Without it the command must stay byte for byte the legacy one — the
- * block-storage path feeds that raw output to `qemu-img convert -n`.
+ * Without it the output is raw, which the block-storage path feeds to
+ * `qemu-img convert -n -f raw`.
  */
 describe("buildV2vCommand direct storage write (#292)", () => {
   const stagingDir = "/mnt/pve/nfs-vmstore/proxcenter-v2v/job-1"
@@ -189,15 +205,14 @@ describe("buildV2vCommand direct storage write (#292)", () => {
   it("applies the override on the pre-downloaded disk path too", () => {
     const cmd = build(vcenter, { disks: ["/var/lib/vz/v2v-job-1/disk-0.vmdk"], outputDirOverride: stagingDir })
     // the source VMDK stays on the temp storage, only the output moves
-    expect(cmd).toContain("virt-v2v -i disk '/var/lib/vz/v2v-job-1/disk-0.vmdk'")
+    expect(cmd).toContain("virt-v2v -i disk -if vmdk '/var/lib/vz/v2v-job-1/disk-0.vmdk'")
     expect(cmd).toContain(`-of qcow2 -o local -os '${stagingDir}'`)
   })
 
-  it("keeps today's raw command, byte for byte, without the override", () => {
+  it("asks for raw output without the override", () => {
     const cmd = build(vcenter)
-    // no -of: the block-storage path expects virt-v2v's raw output
-    expect(cmd).not.toContain("-of ")
+    // the block-storage path reads that output as raw, so it is asked for by name
     expect(cmd).not.toContain("proxcenter-v2v")
-    expect(cmd).toContain("--block-driver virtio-scsi -o local -os '/var/lib/vz/v2v-job-1' --machine-readable")
+    expect(cmd).toContain("--block-driver virtio-scsi -of raw -o local -os '/var/lib/vz/v2v-job-1' --machine-readable")
   })
 })

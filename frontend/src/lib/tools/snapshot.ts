@@ -25,6 +25,7 @@ import {
   pruneEmptyConnections,
   PERMISSIONS,
 } from '@/lib/rbac'
+import { INFRA_VIEW_PERMISSIONS } from '@/lib/rbac/infraPermissions'
 import { getTenantInfrastructureScope, maskingScope } from '@/lib/tenant/infraScope'
 import { getVdcContext } from '@/lib/vdc/context'
 import { applyVdcFilter } from '@/lib/vdc/scope'
@@ -135,7 +136,7 @@ function gb(bytes?: number, digits = 1): number {
 export async function collectInventorySnapshot(opts: {
   /**
    * Narrow to where this permission was granted (hosts by its RBAC scope,
-   * guests by it); default: every grant of the caller, guests by vm.view.
+   * guests by it); default: the infrastructure it may view, guests by vm.view.
    * The local alert routes judge a write on alerts.manage (roadmap#223).
    */
   permission?: string
@@ -154,7 +155,7 @@ export async function collectInventorySnapshot(opts: {
 
   const rbacPrincipal = rbacCtx?.principal ?? (rbacCtx?.userId as string | undefined)
   const rbacScope = rbacCtx && !rbacCtx.isAdmin && rbacPrincipal
-    ? await (opts.permission ? getRbacInfraScope(rbacPrincipal, rbacCtx.tenantId, opts.permission) : getRbacInfraScope(rbacPrincipal, rbacCtx.tenantId))
+    ? await getRbacInfraScope(rbacPrincipal, rbacCtx.tenantId, opts.permission ?? INFRA_VIEW_PERMISSIONS)
     : null
 
   let visibleRaw = mask ? raw.clusters.filter(c => mask.connectionIds.has(c.id)) : raw.clusters

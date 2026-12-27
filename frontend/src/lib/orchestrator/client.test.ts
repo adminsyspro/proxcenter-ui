@@ -789,3 +789,17 @@ describe('orchestratorRelay', () => {
     expect(headers['X-Tenant-ID']).toBe('t-1')
   })
 })
+
+describe('the body of an orchestrator call', () => {
+  it('leaves with one spelling of each field, or not at all', async () => {
+    fetchMock.mockReset().mockResolvedValue(new Response('{}', { status: 200 }))
+    const { orchestratorFetch, parseOrchestratorError } = await import('./client')
+
+    const error = await orchestratorFetch('/drs/settings', { method: 'PUT', body: { mode: 'manual', Mode: 'automatic' } }).catch((e: unknown) => e)
+    expect(parseOrchestratorError(error)?.status).toBe(400)
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    await orchestratorFetch('/drs/settings', { method: 'PUT', body: { cluster_modes: { c1: 'manual', C1: 'automatic' } } })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})

@@ -17,6 +17,8 @@ import { getTenantInfrastructureScope, maskingScope } from '@/lib/tenant/infraSc
 
 import { upstreamStatus } from '@/lib/availability/orchestrator'
 
+import { getIncident } from './orchestrator'
+
 type Alert = Parameters<typeof isAlertVisibleToTenant>[0]
 type Permission = Parameters<typeof getCurrentRbacInfraScope>[0]
 
@@ -97,6 +99,27 @@ export async function visibleIncidents<T extends { alerts?: unknown[]; alert_cou
   const narrowed = (await visibleViews(views, permission)).filter(v => !hasNoVisibleAlert(v))
 
   return { views: narrowed, hidden: views.length - narrowed.length }
+}
+
+/**
+ * The entries of an incident-by-alert map whose alert the caller may see. The
+ * map carries no more than the alert id, so the incidents are read for a
+ * caller with an RBAC perimeter; one without any keeps the map as it is.
+ */
+export async function visibleIncidentsByAlert<T extends { id: string }>(byAlert: Record<string, T>, permission: Permission): Promise<Record<string, T>> {
+  if (!(await getCurrentRbacInfraScope(permission))) return byAlert
+
+  const views = await Promise.all([...new Set(Object.values(byAlert).map(i => i.id))].map(async id => {
+    try {
+      return await getIncident(id)
+    } catch (e) {
+      if (upstreamStatus(e) === 404) return { alerts: [] } // deleted since
+      throw e
+    }
+  }))
+  const seen = new Set((await visibleViews(views, permission)).flatMap(v => v.alerts ?? []).map(a => a.id))
+
+  return Object.fromEntries(Object.entries(byAlert).filter(([alertId]) => seen.has(alertId)))
 }
 
 /** The JSON answer of an incident view: the view narrowed to the perimeter, a 404 not_found when nothing of it is visible. */

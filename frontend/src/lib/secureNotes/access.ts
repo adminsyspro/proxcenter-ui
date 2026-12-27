@@ -7,12 +7,12 @@
 import { NextResponse } from "next/server"
 
 import { getPrincipal } from "@/lib/auth/principal"
-import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { checkPermission, PERMISSIONS, type RbacResourceType } from "@/lib/rbac"
 
-export async function secureNotesAllowed(vmResourceId: string): Promise<boolean> {
+export async function secureNotesAllowed(resourceId: string, resourceType: RbacResourceType = "vm"): Promise<boolean> {
   const result = await getPrincipal()
   if (!result.ok || result.principal?.kind !== "session") return false
-  return !(await checkPermission(PERMISSIONS.VM_NOTES_SECURE, "vm", vmResourceId))
+  return !(await checkPermission(PERMISSIONS.VM_NOTES_SECURE, resourceType, resourceId))
 }
 
 export function secureNotesDenied(): NextResponse {

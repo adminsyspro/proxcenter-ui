@@ -232,15 +232,23 @@ describe("verifyConvertedImage (virt-v2v block path)", () => {
     if (cmd.startsWith("qemu-img info")) return { success: true, output: info(fmt, size) }
     return { success: true, output: cmd.includes("/dev/rbd4") ? hashes(targetHashes) : hashes(["a", "b", "c", "d"]) }
   })
-  const run = (e: any, sourceCapacityBytes?: number) => {
+  const run = (e: any, sourceCapacityBytes?: number, format: "raw" | "qcow2" = "raw") => {
     const log = vi.fn(async (_msg: string, _level?: string) => {})
-    return { p: verifyConvertedImage({ connectionId: "c", nodeIp: "10.0.0.1", diskIndex: 0, imagePath: "/var/tmp/v2v/disk-sda", devicePath: "/dev/rbd4", fallbackSizeBytes: GIB, sourceCapacityBytes, settings, log, exec: e }), log }
+    return { p: verifyConvertedImage({ connectionId: "c", nodeIp: "10.0.0.1", diskIndex: 0, imagePath: "/var/tmp/v2v/disk-sda", devicePath: "/dev/rbd4", format, fallbackSizeBytes: GIB, sourceCapacityBytes, settings, log, exec: e }), log }
   }
 
   it("samples the converted raw image against the device and checks the size against the source", async () => {
     const { p, log } = run(exec("raw", 3 * GIB), 3 * GIB)
     await p
     expect(log.mock.calls.map(c => c[0]).at(-1)).toContain("converted image size 3.00 GB matches the source disk")
+  })
+
+  it("reads the image in the format the conversion wrote, whatever the tool reports", async () => {
+    const e = exec("qcow2", 3 * GIB)
+    await run(e, 3 * GIB).p
+    const cmds = e.mock.calls.map(c => c[2])
+    expect(cmds.find(c => c.startsWith("qemu-img info"))).toBe("qemu-img info -f raw --output=json '/var/tmp/v2v/disk-sda' 2>&1")
+    expect(cmds.some(c => c.includes("qemu-nbd") || c.startsWith("qemu-img check"))).toBe(false)
   })
 
   it("refuses a converted image whose size is not the source's", async () => {

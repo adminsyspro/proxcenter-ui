@@ -1,11 +1,12 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
 const {
-  loadPublicFleetViewMock, buildFleetBackupFreshnessMock, checkPermissionMock, currentPrincipal,
+  loadPublicFleetViewMock, buildFleetBackupFreshnessMock, checkPermissionMock, infraScopeMock, currentPrincipal,
 } = vi.hoisted(() => ({
   loadPublicFleetViewMock: vi.fn<(p?: any) => Promise<any>>(),
   buildFleetBackupFreshnessMock: vi.fn<(o: any) => Promise<any>>(),
   checkPermissionMock: vi.fn<() => Promise<Response | null>>(),
+  infraScopeMock: vi.fn<(permission: string) => Promise<any>>(),
   currentPrincipal: { value: undefined as any },
 }))
 
@@ -20,6 +21,7 @@ vi.mock('@/lib/api-tokens/publicData', () => ({ loadPublicFleetView: loadPublicF
 vi.mock('@/lib/backups/freshness', () => ({ buildFleetBackupFreshness: buildFleetBackupFreshnessMock }))
 vi.mock('@/lib/rbac', () => ({
   checkPermission: checkPermissionMock,
+  getCurrentRbacInfraScope: infraScopeMock,
   PERMISSIONS: { NODE_VIEW: 'node.view', BACKUP_VIEW: 'backup.view' },
 }))
 
@@ -104,6 +106,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   currentPrincipal.value = undefined
   checkPermissionMock.mockResolvedValue(null)
+  infraScopeMock.mockResolvedValue(null)
   loadPublicFleetViewMock.mockResolvedValue(VIEW)
   buildFleetBackupFreshnessMock.mockResolvedValue({
     guests: [
@@ -470,5 +473,33 @@ describe('GET /api/v1/public/metrics, the storage and counter families (#925)', 
     expect(body).toContain('proxcenter_node_load1{connection="PVE One",node="n1"} 1.3')
     expect(body).toContain('proxcenter_node_rootfs_total_bytes{connection="PVE One",node="n1"} 17983504384')
     expect(body).toContain('proxcenter_node_info{connection="PVE One",node="n1",pve_version="9.2.11",kernel="7.0.2-6-pve"} 1')
+  })
+})
+
+describe('a session whose right covers a part of the infrastructure only', () => {
+  const routes = [
+    ['metrics', 'node.view', () => import('./metrics/route')],
+    ['health', 'node.view', () => import('./health/route')],
+    ['backups', 'backup.view', () => import('./backups/route')],
+  ] as const
+
+  // What a grant on one VM, one node, one connection or one tag resolves to.
+  beforeEach(() => { infraScopeMock.mockResolvedValue({ fullConnections: new Set(['pve-1']), nodesByConnection: new Map(), guestDerived: false }) })
+
+  it.each(routes)('is refused on /%s, before the fleet is read', async (_name, permission, load) => {
+    const { GET } = await load()
+    const res = await callRoute(GET)
+    expect(res.status).toBe(403)
+    expect(await readJson<any>(res)).toEqual({ error: `Permission denied: ${permission} on the whole infrastructure is required` })
+    expect(infraScopeMock).toHaveBeenCalledWith(permission)
+    expect(loadPublicFleetViewMock).not.toHaveBeenCalled()
+  })
+
+  it.each(routes)('does not concern a token on /%s: its own perimeter applies', async (_name, _permission, load) => {
+    currentPrincipal.value = { ...tokenPrincipal(['nodes:read', 'backups:read']), connectionIds: ['pve-1'] }
+    const { GET } = await load()
+    expect((await callRoute(GET)).status).toBe(200)
+    expect(infraScopeMock).not.toHaveBeenCalled()
+    expect(loadPublicFleetViewMock).toHaveBeenCalledWith(currentPrincipal.value)
   })
 })

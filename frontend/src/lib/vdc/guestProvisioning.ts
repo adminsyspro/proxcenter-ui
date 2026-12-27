@@ -1,4 +1,4 @@
-// What a clone still does once its Proxmox task ended (roadmap#265): the
+// What a clone, restore or rollback still does once its Proxmox task ended (roadmap#265): the
 // IPAM addresses and MACs of managed NICs, the storage-tier QoS stamp and
 // the HA registration run in after() blocks of the clone route. An API
 // client that writes the config as soon as the task ends would race them.

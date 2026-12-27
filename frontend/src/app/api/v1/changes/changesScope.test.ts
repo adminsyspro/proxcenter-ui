@@ -91,3 +91,14 @@ describe("RBAC infra scope (issue #525)", () => {
     expect(ids(await res.json())).toEqual(["ev2", "ev4", "ev5", "ev6", "ev7"])
   })
 })
+
+describe("total", () => {
+  it("counts the rows the caller sees, not those left out", async () => {
+    getInfraMock.mockResolvedValue({ kind: "iaas", vdcScope: IAAS_SCOPE })
+    orchestratorFetchMock.mockResolvedValue({ data: [{ ...VM_OWNED, pool: "pool-a" }, { ...VM_NEIGHBOUR, pool: "pool-b" }, NODE_EVENT], total: 3 })
+    const { GET } = await import("./route")
+    const body = await (await callRoute(GET, { method: "GET" })).json()
+    expect(body.data).toHaveLength(1)
+    expect(body.total).toBe(1)
+  })
+})

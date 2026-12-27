@@ -71,7 +71,7 @@ const request = (overrides: Partial<ReadingRequest> = {}): ReadingRequest => ({
   prisma: {} as ReadingRequest['prisma'],
   // A tenant per test: the reading caches live at module level.
   tenantId: `tenant-${++tenant}`,
-  dateLocale: 'en-US',
+  dateLocale: 'en-US', rbacScope: null,
   locale: 'en',
   scopeAll: 'all clusters',
   ...overrides,

@@ -21,13 +21,16 @@ export function buildStorageFamilies(view: PublicFleetView): MetricFamily[] {
   for (const s of storages) {
     const labels = { connection: s.connectionName, storage: s.storage, type: s.type, shared: String(s.shared) }
 
-    totalBytesSamples.push({ name: "proxcenter_storage_total_bytes", labels, value: s.total })
-    usedBytesSamples.push({ name: "proxcenter_storage_used_bytes", labels, value: s.used })
-    usageRatioSamples.push({
-      name: "proxcenter_storage_usage_ratio",
-      labels,
-      value: ratio(s.used, s.total),
-    })
+    // No sample rather than a made-up 0 when the reader may not see the size.
+    if (s.total !== null && s.used !== null) {
+      totalBytesSamples.push({ name: "proxcenter_storage_total_bytes", labels, value: s.total })
+      usedBytesSamples.push({ name: "proxcenter_storage_used_bytes", labels, value: s.used })
+      usageRatioSamples.push({
+        name: "proxcenter_storage_usage_ratio",
+        labels,
+        value: ratio(s.used, s.total),
+      })
+    }
     enabledSamples.push({
       name: "proxcenter_storage_enabled",
       labels: { connection: s.connectionName, storage: s.storage },

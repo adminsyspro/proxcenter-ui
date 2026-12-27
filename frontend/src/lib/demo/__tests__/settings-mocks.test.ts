@@ -75,6 +75,10 @@ describe('demo settings mocks: vDC detail endpoints', () => {
     }
   })
 
+  it('serves the list of interfaces open to every VLAN', async () => {
+    expect(await demoGet('/api/v1/admin/vdcs/open-nics')).toEqual({ data: { nics: [], unread: [] } })
+  })
+
   it('serves a usage history curve, admin and tenant side', async () => {
     const to = Date.now()
     const qs = `from=${new Date(to - 7 * 86400000).toISOString()}&to=${new Date(to).toISOString()}&bucket=hour`

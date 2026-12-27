@@ -180,6 +180,8 @@
     }
   },
   "common": {
+    "secretRetypeRequired": "서버 주소 또는 인증서 확인 설정이 변경되었습니다. 비밀번호 또는 키를 다시 입력하세요. 저장된 값은 저장 당시의 서버로만 전송됩니다.",
+    "sshSecretRetypeRequired": "서버 주소가 변경되었습니다. SSH 비밀번호를 다시 입력하세요. 저장된 비밀번호는 저장 당시의 서버로만 전송됩니다.",
     "add": "추가",
     "edit": "편집",
     "delete": "삭제",
@@ -1187,6 +1189,7 @@
     "tagAccessReadOnly": "데이터센터 User Tag Access 설정으로 태그 변경이 비활성화되었습니다",
     "tagAccessNoNewTags": "아래 태그만 추가할 수 있습니다 (데이터센터 User Tag Access)",
     "tagAccessLocked": "등록된 태그: 이 연결을 관리할 수 있는 사용자만 제거할 수 있습니다",
+    "tagAccessZone": "마이크로 세분화 영역 태그: 공급자만 추가하거나 제거할 수 있습니다",
     "manageTags": "태그 관리",
     "deleteVm": "VM 삭제",
     "deleteVmDisks": "연결된 디스크도 함께 삭제",
@@ -6263,6 +6266,7 @@
       "activeKey": "활성 데이터 키",
       "activeKeySince": "{date}부터",
       "noActiveKey": "아직 없음: 모든 프로세스가 새 키를 가질 때까지 대기 중",
+      "firstKeyWaits": "키 {kid}가 준비되었습니다. 저장된 비밀은 {date}부터 이 키로 옮겨집니다. 그 전에 클러스터의 모든 노드를 업데이트하세요",
       "pendingKey": "새 키 {kid}: 모든 프로세스가 보유할 때까지 대기 중",
       "retiringKey": "이전 키 {kid}: 남은 항목이 없으면 폐기됩니다",
       "secrets": "저장된 비밀",
@@ -10254,6 +10258,10 @@
     "placementConstrainedHa": "HA 규칙"
   },
   "usersPage": {
+    "roleNeedsRight": "역할을 부여하려면 역할 할당을 관리할 권한이 필요합니다.",
+    "providerJoinWarning": "고객 테넌트에만 속해 있던 계정은 공급자 테넌트에 가입하면 초기화됩니다. 모든 곳에서 로그아웃되고 비밀번호와 2단계 인증이 제거됩니다. 위에서 새 비밀번호를 설정할 수 있습니다.",
+    "credentialsResetPassword": "{user} 계정은 이제 공급자 계정입니다. 모든 곳에서 로그아웃되었으며 이전 비밀번호와 2단계 인증이 제거되었습니다. 이 사용자의 새 비밀번호를 설정하세요. 그전에는 로그인할 수 없습니다.",
+    "credentialsResetSso": "{user} 계정은 이제 공급자 계정입니다. 모든 곳에서 로그아웃되었으며 2단계 인증이 제거되었습니다. 다음 로그인은 ID 공급자를 통해 이루어집니다.",
     "currentRoles": "현재 역할",
     "roleOriginManual": "수동",
     "rolesManagedByProvider": "이 역할은 {provider} 그룹 매핑에서 부여되며 로그인할 때마다 다시 평가됩니다.",
@@ -12492,7 +12500,7 @@
     "noSharedStorage": "이 클러스터에서 content=images인 공유 스토리지가 감지되지 않았습니다. vDC에는 HA를 지원하는 스토리지(CEPH/RBD, NFS 등)가 필요합니다. Datacenter → Storage에서 구성한 후 다시 시도하세요.",
     "sharedBridgesTitle": "공유 브리지 (업링크)",
     "sharedBridgesHint": "이 vDC가 자체 VNet 외에 추가로 연결할 수 있는 클러스터의 브리지입니다. 일반적으로 WAN 또는 관리 업링크에 사용됩니다.",
-    "sharedBridgesHintRevised": "선택 사항: WAN 또는 관리 업링크용 호스트 브리지를 부여합니다. 테넌트의 자체 네트워크는 위 SDN 존에서 생성하는 VNet입니다.",
+    "sharedBridgesHintRevised": "선택 사항: WAN 또는 관리 업링크용 호스트 브리지를 허용합니다. 브리지를 공유하면 네이티브 VLAN이 제공되며, 태그된 VLAN은 아래에서 VLAN 풀을 추가하세요. 테넌트 자체 네트워크는 위의 SDN 존에서 만드는 VNet입니다.",
     "sdnZoneHint": "테넌트는 내 vDC에서 이 전용 VXLAN 존에 자체 VNet을 생성합니다.",
     "sdnZoneIdLabel": "SDN 존 ID",
     "sdnZoneIdHelper": "선택 사항. 최대 8자, 소문자, 문자로 시작. 비어 있으면 자동 생성됩니다.",
@@ -12693,6 +12701,24 @@
     "storagePolicyAllAttached": "사용 가능한 모든 스토리지 정책이 이미 할당되었습니다.",
     "sharedBridgesDetected": "이 클러스터에서 감지된 브리지",
     "sharedBridgesNoDetected": "이 클러스터에서 감지된 브리지가 없습니다.",
+    "sharedBridgeNotVlanAware": "일부 노드에서 VLAN-aware가 아닙니다. 테넌트의 인터페이스가 이 브리지의 모든 VLAN에 접근합니다.",
+    "openNics": {
+      "title": "모든 VLAN에 열려 있는 인터페이스",
+      "hint": "이 vDC 인터페이스는 VLAN을 지정하지 않아 브리지의 모든 VLAN에 접근합니다. 제한하면 네이티브 VLAN만 유지되며, 실행 중인 게스트에도 즉시 적용됩니다. 트렁크로 유지해야 하는 항목은 선택을 해제하세요.",
+      "colGuest": "게스트",
+      "colVdc": "vDC",
+      "colTenant": "테넌트",
+      "colNic": "인터페이스",
+      "colBridge": "브리지",
+      "selectAll": "모두 선택",
+      "notVlanAware": "VLAN-aware가 아닌 브리지",
+      "restart": "재시작 후 제한됨",
+      "none": "모든 vDC 인터페이스가 자체 VLAN으로 제한되어 있습니다.",
+      "unread": "읽지 못함: {names}",
+      "failed": "변경되지 않음: {names}",
+      "limited": "인터페이스 {count}개를 네이티브 VLAN으로 제한했습니다.",
+      "limit": "{count, plural, =0 {네이티브 VLAN으로 제한} other {인터페이스 #개를 네이티브 VLAN으로 제한}}"
+    },
     "sharedBridgeLabelPlaceholder": "선택적 레이블 (예: WAN /29 - 203.0.113.24/29)",
     "vxlanSectionTitle": "VXLAN / SDN 오버레이",
     "vxlanSectionHint": "이 vDC를 위해 격리된 VXLAN 영역이 자동으로 프로비저닝됩니다. 테넌트는 셀프 서비스로 사설 네트워크(VNet)를 생성하며, VXLAN과 VLAN 네트워크를 혼용할 수 있습니다.",
@@ -17976,6 +18002,8 @@
       "NO_TARGET_NODE": "지금은 대상 vDC의 어떤 호스트에도 이 VM을 위한 공간이 없습니다.",
       "QUOTA_EXCEEDED": "대상 vDC 할당량을 초과합니다:",
       "TARGET_QEMU_TOO_OLD": "대상 vDC의 QEMU 버전이 이 VM보다 오래되었습니다. 오프라인으로 이동하세요(라이브 모드 끄기).",
+      "UNTAGGED_NIC_LIVE": "VLAN 태그가 없는 NIC는 라이브 상태로 네트워크 {bridge}에 이동할 수 없습니다. VM을 오프라인으로 이동하세요(라이브 모드 끄기).",
+      "PENDING_NIC_CHANGES": "VM에 재시작을 기다리는 네트워크 변경 사항이 있습니다. 먼저 재시작하거나 오프라인으로 이동하세요(라이브 모드 끄기).",
       "TARGET_TUNNEL_TOO_OLD": "대상 vDC의 클러스터가 아직 Proxmox VE 9.3이 아닙니다. 업그레이드 후 이 VM을 이동할 수 있습니다."
     },
     "settings": {

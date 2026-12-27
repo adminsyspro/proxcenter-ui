@@ -22,6 +22,8 @@ vi.mock('@/lib/db/datacenters', () => ({
   }),
 }))
 
+import { deriveRbacInfraScope } from '@/lib/rbac/infraScope'
+
 import { getResourcesOverview, type OverviewRequest } from './overviewBuilder'
 
 const GiB = 1024 ** 3
@@ -92,7 +94,7 @@ const request = (overrides: Partial<OverviewRequest> = {}): OverviewRequest => (
   prisma: { connection: { findMany: async () => [{ id: 'prod', name: 'PVE-PROD' }, { id: 'dr', name: 'PVE-DR' }] } },
   // A tenant per test: the overview cache lives at module level.
   tenantId: `tenant-${++tenant}`,
-  dateLocale: 'en-US',
+  dateLocale: 'en-US', rbacScope: null,
   ...overrides,
 })
 
@@ -224,5 +226,41 @@ describe('getResourcesOverview', () => {
     const { data } = await getResourcesOverview(request())
 
     expect(data.green.power.max).toBe(data.green.power.current)
+  })
+})
+
+describe('getResourcesOverview for a scoped caller', () => {
+  const scoped = (scopeType: string, scopeTarget: string) => deriveRbacInfraScope({ superAdmin: false, byScope: [{ scopeType, scopeTarget }] })
+  const names = (value: unknown) => ['web', 'db', 'old-erp', 'small', 'replica', 'PVE-PROD', 'PVE-DR', 'pve2'].filter(name => JSON.stringify(value).includes(`"${name}"`))
+
+  it('covers the clusters granted whole, and keeps their history', async () => {
+    const { data } = await getResourcesOverview(request({ rbacScope: scoped('connection', 'dr') }))
+    expect(names(data)).toEqual(['replica', 'PVE-DR'])
+    expect(data.kpis.vms.total).toBe(1)
+    // The day's point of the granted cluster, never one of the whole estate.
+    expect(upsertMock.mock.calls.map(([call]) => call.create.connectionId)).toEqual(['dr'])
+    expect(data.healthScoreHistory).toEqual([])
+  })
+
+  it('covers the granted node of a cluster: its guests, its storages, no history', async () => {
+    const { data } = await getResourcesOverview(request({ rbacScope: scoped('node', 'prod:pve1'), filterConnectionId: 'prod' }))
+    expect(names(data)).toEqual(['web', 'small', 'PVE-PROD'])
+    expect(data.nodes.map((n: { node: string }) => n.node)).toEqual(['pve1'])
+    expect(upsertMock).not.toHaveBeenCalled()
+    expect(historyMock).not.toHaveBeenCalled()
+  })
+
+  it('gives nothing to someone who only holds guests, and reads nothing from Proxmox', async () => {
+    const { data } = await getResourcesOverview(request({ rbacScope: scoped('vm', 'prod:pve1:qemu:101') }))
+    expect(names(data)).toEqual([])
+    expect(data.connections).toEqual([])
+    expect(pveFetchMock).not.toHaveBeenCalled()
+  })
+
+  it('never serves the cached answer of a wider caller', async () => {
+    const tenantId = 'tenant-shared-cache'
+    await getResourcesOverview(request({ tenantId }))
+    const { data } = await getResourcesOverview(request({ tenantId, rbacScope: scoped('connection', 'dr') }))
+    expect(names(data)).toEqual(['replica', 'PVE-DR'])
   })
 })

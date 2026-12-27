@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
-    user: { findUnique: vi.fn(), update: vi.fn() },
+    user: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn(async () => ({ count: 1 })) },
     userTenant: { findFirst: vi.fn().mockResolvedValue({ userId: "u1" }), upsert: vi.fn() },
     rbacUserRole: { findFirst: vi.fn() },
     securityPolicy: { findFirst: vi.fn().mockResolvedValue({ require2faForSuperAdmin: false }) },

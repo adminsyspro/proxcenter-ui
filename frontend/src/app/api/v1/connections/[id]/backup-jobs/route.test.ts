@@ -202,6 +202,14 @@ describe('storage scope on backup jobs (#921)', () => {
     expect((await create({ storage: 'PBS', selectionMode: 'pool', pool: 'p' })).status).toBe(200)
   })
 
+  it('refuses a target that is not text before judging it', async () => {
+    for (const extra of [{ storage: ['PBS-other'] }, { node: ['pve9'] }, { fleecing: true, fleecingStorage: ['x'] }, { pool: ['p'] }]) {
+      const { status } = await create({ storage: 'PBS', selectionMode: 'include', vmids: ['105'], ...extra })
+      expect(status, JSON.stringify(extra)).toBe(400)
+    }
+    expect(pveFetchMock.mock.calls.some((c) => c[2]?.method === 'POST')).toBe(false)
+  })
+
   it('falls back to the connection check when the body names no storage, so the 400 still reaches an authorised caller', async () => {
     const { status, body } = await create({ selectionMode: 'pool', pool: 'p' })
     expect(checkPermissionMock).toHaveBeenCalledWith('backup_job.create', 'connection', 'conn-1')

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { orchestratorFetch } from '@/lib/orchestrator/client'
+import { refuseAmbiguousBody } from '@/lib/orchestrator/requestBody'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { requireProviderAdmin } from '@/lib/tenant/providerGuard'
 import { withAudit } from '@/lib/audit/withAudit'
@@ -28,6 +29,8 @@ async function handlePut(req: Request) {
     if (permError) return permError
 
     const body = await req.json()
+    const ambiguous = refuseAmbiguousBody(body)
+    if (ambiguous) return ambiguous
     const data = await orchestratorFetch<any>('/changes/settings', { method: 'PUT', body })
 
     return NextResponse.json(data)

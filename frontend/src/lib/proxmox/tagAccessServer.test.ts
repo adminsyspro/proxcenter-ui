@@ -15,6 +15,9 @@ vi.mock('@/lib/rbac', () => ({
 }))
 vi.mock('@/lib/vdc/guestGuard', () => ({ sessionGuestVisibility: sessionGuestVisibilityMock }))
 
+const zonePrefixMock = vi.fn<(...a: any[]) => Promise<string | null>>()
+vi.mock('@/lib/microseg/zoneTags', () => ({ reservedZonePrefix: zonePrefixMock }))
+
 const { enforceGuestTagAccess, loadTagPolicy, visibleGuests } = await import('./tagAccessServer')
 
 const conn = { id: 'conn-1' } as any
@@ -25,6 +28,7 @@ let options: Record<string, unknown> = {}
 let resources: any[] = []
 
 beforeEach(() => {
+  zonePrefixMock.mockReset().mockResolvedValue(null)
   options = {}
   resources = [
     { type: 'qemu', vmid: 100, node: 'pve1', tags: 'web;db' },
@@ -47,6 +51,31 @@ describe('enforceGuestTagAccess', () => {
     expect(await enforceGuestTagAccess({ connId: 'conn-1', conn, oldTags: 'a;b', newTags: 'b;a' })).toBeNull()
     expect(pveFetchMock).not.toHaveBeenCalled()
     expect(checkPermissionMock).not.toHaveBeenCalled()
+  })
+
+  // Proxmox splits its list on characters this side does not: the tags it
+  // writes would not be the ones checked.
+  it.each(['a\0zone-db', 'a\u0085zone-db', 'a\u00a0b', '\0zone-db', 'zoné', 'a/b'])('refuses %j, which is no list of tags', async newTags => {
+    for (const manages of [true, false]) {
+      checkPermissionMock.mockResolvedValue(manages ? null : denied())
+      const res = await enforceGuestTagAccess({ connId: 'conn-1', conn, oldTags: 'a', newTags })
+      expect(res?.status).toBe(400)
+      expect((await res!.json()).code).toBe('INVALID_TAGS')
+    }
+    expect(pveFetchMock).not.toHaveBeenCalled()
+  })
+
+  it('takes every separator and character Proxmox does', async () => {
+    checkPermissionMock.mockResolvedValue(null)
+    expect(await enforceGuestTagAccess({ connId: 'conn-1', conn, oldTags: '', newTags: ' Web-1;db_2, a.b+c\tx\n' })).toBeNull()
+    expect(await enforceGuestTagAccess({ connId: 'conn-1', conn, oldTags: '', newTags: ['web', 'db;x'] })).toBeNull()
+    expect(await enforceGuestTagAccess({ connId: 'conn-1', conn, oldTags: 'web', newTags: '' })).toBeNull()
+  })
+
+  // A guest may hold odd tags already, set in Proxmox: they do not block their own removal.
+  it('judges the new tags only', async () => {
+    checkPermissionMock.mockResolvedValue(null)
+    expect(await enforceGuestTagAccess({ connId: 'conn-1', conn, oldTags: 'zoné;web', newTags: 'web' })).toBeNull()
   })
 
   it('lets a user who manages the connection through without reading the options', async () => {
@@ -96,6 +125,36 @@ describe('enforceGuestTagAccess', () => {
 
     const res = await enforceGuestTagAccess({ connId: 'conn-1', conn, oldTags: '', newTags: 'other' })
     expect(res?.status).toBe(403)
+  })
+})
+
+describe('enforceGuestTagAccess: the tags of the micro-segmentation zones', () => {
+  const change = (oldTags: unknown, newTags: unknown) => enforceGuestTagAccess({ connId: 'conn-1', conn, oldTags, newTags })
+  beforeEach(() => { zonePrefixMock.mockResolvedValue('zone-') })
+
+  it.each([
+    ['added', 'web', 'web;zone-db', 'zone-db'],
+    ['added in capitals, which Proxmox lowercases', '', 'ZONE-db', 'ZONE-db'],
+    ['added after a comma', '', 'web,zone-db', 'zone-db'],
+    ['removed', 'web;zone-db', 'web', 'zone-db'],
+    ['removed with every tag', 'zone-db', '', 'zone-db'],
+    ['replaced', 'zone-web', 'zone-db', 'zone-web'],
+    ['the exclusion one', '', 'zone-_none', 'zone-_none'],
+  ])('refuses one %s, even to a user who manages the connection', async (_n, oldTags, newTags, tag) => {
+    checkPermissionMock.mockResolvedValue(null)
+    const res = await change(oldTags, newTags)
+    expect(res?.status).toBe(403)
+    expect(await res?.json()).toMatchObject({ code: 'ZONE_TAG_DENIED', tag })
+  })
+
+  it('lets the other tags of a guest in a zone change', async () => {
+    expect(await change('web;zone-db', 'zone-db;prod')).toBeNull()
+    expect(await change('', 'zones;my-zone-db')).toBeNull()
+  })
+
+  it('lets them change where nothing is reserved', async () => {
+    zonePrefixMock.mockResolvedValue(null)
+    expect(await change('', 'zone-db')).toBeNull()
   })
 })
 

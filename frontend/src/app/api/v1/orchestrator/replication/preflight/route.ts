@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 
+import { REPLICATION_CHECK } from "@/lib/orchestrator/bodyShapes"
 import { getOrchestratorClient } from "@/lib/orchestrator/client"
+import { readKnownFields } from "@/lib/orchestrator/requestBody"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { getTenantConnectionIds } from "@/lib/tenant"
 
@@ -11,7 +13,9 @@ export async function POST(request: NextRequest) {
     const denied = await checkPermission(PERMISSIONS.AUTOMATION_MANAGE, "global", "*")
     if (denied) return denied
 
-    const body = await request.json()
+    const read = readKnownFields(await request.json(), REPLICATION_CHECK)
+    if ('response' in read) return read.response
+    const { body } = read
 
     const tenantConnectionIds = await getTenantConnectionIds()
     if (body.source_cluster && !tenantConnectionIds.has(body.source_cluster)) {

@@ -20,7 +20,7 @@ import {
 import { useTagColors } from '@/contexts/TagColorContext'
 import { useToast } from '@/contexts/ToastContext'
 import { putGuestConfig } from '@/lib/proxmox/guestConfigClient'
-import { canChangeTagWith, canCreateTagWith, fetchTagAccess, isTagReadOnly, type TagAccess } from '@/lib/proxmox/tagAccessClient'
+import { canChangeTagWith, canCreateTagWith, fetchTagAccess, isReservedZoneTag, isTagReadOnly, type TagAccess } from '@/lib/proxmox/tagAccessClient'
 
 import { sanitizeTag, filterTagInput } from '../helpers'
 
@@ -94,7 +94,13 @@ function TagManager({ tags, connId, node, type, vmid, onTagsChange }: TagManager
   }
 
   const handleAddTag = async (tag: string) => {
-    if (!tag || tags.includes(tag) || !canChange(tag)) return
+    if (!tag || tags.includes(tag)) return
+    if (isReservedZoneTag(access, tag)) {
+      toast.error(t('inventory.tagAccessZone'))
+
+      return
+    }
+    if (!canChange(tag)) return
     if (await saveTags([...tags, tag])) setNewTagInput('')
   }
 
@@ -114,7 +120,9 @@ function TagManager({ tags, connId, node, type, vmid, onTagsChange }: TagManager
         // own 8 % tint vanished on the dark theme for dark tags.
         const { bg, fg } = getColor(tag)
         const removable = canChange(tag)
-        const lockedHint = access?.lockedTags.includes(tag) ? t('inventory.tagAccessLocked') : t('inventory.tagAccessReadOnly')
+        let lockedHint = access?.lockedTags.includes(tag) ? t('inventory.tagAccessLocked') : t('inventory.tagAccessReadOnly')
+
+        if (isReservedZoneTag(access, tag)) lockedHint = t('inventory.tagAccessZone')
 
         const chip = (
           <Chip

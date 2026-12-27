@@ -5,6 +5,7 @@
 
 import { prisma } from "@/lib/db/prisma"
 import { decryptSecret } from "@/lib/crypto/secret"
+import { sameTlsServer, SecretRetypeRequired } from "@/lib/crypto/savedSecret"
 import { syncProviderRoleAssignment, type ProviderSyncDb } from "./roleSync"
 import { normalizeGroupRoleEntries, type GroupRoleEntry } from "./groupMapping"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
@@ -54,20 +55,27 @@ export async function isLdapEnabled(): Promise<boolean> {
 /**
  * The bind password a test or a diagnostic should use: the one typed in the
  * form, or else the saved one, so the admin can re-run it without re-entering
- * the secret (the form only ever receives a `hasBindPassword` hint).
+ * the secret (the form only ever receives a `hasBindPassword` hint). The saved
+ * one goes to the server it was saved for: SecretRetypeRequired for another.
  */
-export async function bindPasswordOrSaved(
-  bindDn: string | null | undefined,
-  bindPassword: string | null | undefined,
-): Promise<string | undefined> {
-  if (bindPassword || !bindDn) return bindPassword || undefined
+export async function bindPasswordOrSaved(form: {
+  url?: string | null
+  bind_dn?: string | null
+  bind_password?: string | null
+  tls_insecure?: boolean | null
+  ca_cert?: string | null
+}): Promise<string | undefined> {
+  if (form.bind_password || !form.bind_dn) return form.bind_password || undefined
   try {
     const row = await prisma.ldapConfig.findUnique({
       where: { id: "default" },
-      select: { bindPasswordEnc: true },
+      select: { bindPasswordEnc: true, url: true, tlsInsecure: true, caCert: true },
     })
-    return row?.bindPasswordEnc ? decryptSecret(row.bindPasswordEnc) : undefined
-  } catch {
+    if (!row?.bindPasswordEnc) return undefined
+    if (!sameTlsServer(row, { url: form.url, tlsInsecure: form.tls_insecure, caCert: form.ca_cert })) throw new SecretRetypeRequired()
+    return decryptSecret(row.bindPasswordEnc)
+  } catch (e) {
+    if (e instanceof SecretRetypeRequired) throw e
     return undefined
   }
 }

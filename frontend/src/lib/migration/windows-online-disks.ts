@@ -50,16 +50,15 @@ const GUEST_PATH_WIN = String.raw`C:\Program Files\Guestfs\Firstboot\proxcenter-
  * POSIX sh lines that write the script to `localPath` and have virt-customize
  * schedule it at first boot of the Windows on `disk`, a guest of `disks` disks. Both are shell words the
  * caller quotes (`"$D/online-disks.ps1"` expands on the node). `format` is the
- * image format, given when it is not raw so libguestfs does not have to guess.
+ * image format: libguestfs is never left to guess it.
  * Output and errors go to `logPath`; the exit code is virt-customize's.
  */
-export function windowsOnlineDisksCommand(a: { disk: string; disks: number; localPath: string; logPath: string; format?: "qcow2" | "raw" }): string {
+export function windowsOnlineDisksCommand(a: { disk: string; disks: number; localPath: string; logPath: string; format: "qcow2" | "raw" }): string {
   const b64 = Buffer.from(windowsOnlineDisksPs1(a.disks)).toString("base64")
-  const format = a.format ? ` --format ${a.format}` : ""
   return [
     `echo '${b64}' | base64 -d > ${a.localPath}`,
     "LIBGUESTFS_BACKEND=direct virt-customize --no-network"
-      + `${format} -a ${a.disk}`
+      + ` --format ${a.format} -a ${a.disk}`
       + ` --mkdir '${GUEST_DIR}'`
       + ` --upload ${a.localPath}:'${GUEST_PATH}'`
       + ` --firstboot-command 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${GUEST_PATH_WIN}"'`

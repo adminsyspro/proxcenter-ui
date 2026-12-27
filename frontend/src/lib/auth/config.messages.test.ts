@@ -15,6 +15,12 @@ vi.mock("@/lib/auth/password", () => ({
   needsRehash: vi.fn().mockReturnValue(false),
   burnPasswordCheck: vi.fn(),
 }))
+// The takeover of a local account is proven in accountConversion.db.test.ts;
+// here it is the plain write of the account row.
+vi.mock("./accountHandover", async () => {
+  const { prisma } = await import("@/lib/db/prisma")
+  return { handOverAccount: async (id: string, data: object) => { await (prisma.user.update as any)({ where: { id }, data }) } }
+})
 vi.mock("./ldap", () => ({
   isLdapEnabled: vi.fn().mockResolvedValue(true),
   authenticateLdapDetailed: vi.fn(),

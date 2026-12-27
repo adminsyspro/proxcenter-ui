@@ -789,6 +789,11 @@
       "count": 4
     }
   },
+  "src/app/api/v1/admin/vdcs/open-nics/route.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
   "src/app/api/v1/admin/vdcs/route.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -1181,7 +1186,7 @@
   },
   "src/app/api/v1/connections/[id]/guests/[type]/[node]/[vmid]/clone/route.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 15
+      "count": 20
     }
   },
   "src/app/api/v1/connections/[id]/guests/[type]/[node]/[vmid]/config/route.ts": {
@@ -1501,7 +1506,7 @@
   },
   "src/app/api/v1/connections/[id]/nodes/[node]/restore/route.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 10
+      "count": 14
     }
   },
   "src/app/api/v1/connections/[id]/nodes/[node]/san-luns/route.ts": {
@@ -1531,7 +1536,7 @@
   },
   "src/app/api/v1/connections/[id]/nodes/[node]/storage/[storage]/content/route.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 3
+      "count": 5
     }
   },
   "src/app/api/v1/connections/[id]/nodes/[node]/storage/[storage]/download-url/route.ts": {
@@ -1986,7 +1991,7 @@
   },
   "src/app/api/v1/guests/[vmid]/snapshots/[snapname]/route.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 5
+      "count": 7
     }
   },
   "src/app/api/v1/guests/[vmid]/snapshots/route.ts": {
@@ -3161,7 +3166,7 @@
   },
   "src/app/api/v1/templates/deploy/route.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 26
+      "count": 28
     }
   },
   "src/app/api/v1/templates/deployments/[id]/route.ts": {
@@ -3879,6 +3884,11 @@
       "count": 2
     }
   },
+  "src/components/settings/VdcOpenNicsDialog.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "src/components/settings/VdcPbsBindingsSection.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 3
@@ -4239,6 +4249,11 @@
       "count": 5
     }
   },
+  "src/lib/alerts/ruleConnection.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/lib/alerts/tenantAlertFilter.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
@@ -4302,6 +4317,11 @@
   "src/lib/auth/config.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 23
+    }
+  },
+  "src/lib/auth/currentSession.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
     }
   },
   "src/lib/auth/enforce-2fa.ts": {
@@ -4744,6 +4764,11 @@
       "count": 1
     }
   },
+  "src/lib/events/feed.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/lib/firewall/connectionGuests.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 7
@@ -4886,7 +4911,7 @@
   },
   "src/lib/inventory/guestDiskTotals.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 10
+      "count": 11
     }
   },
   "src/lib/inventory/guestIpIndex.ts": {
@@ -5359,6 +5384,11 @@
       "count": 1
     }
   },
+  "src/lib/microseg/zoneTags.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/lib/migration/adopt-file-volume.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -5400,6 +5430,11 @@
     }
   },
   "src/lib/migration/deleteSnapshotsSequential.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/lib/migration/disk-format.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
@@ -5669,6 +5704,11 @@
       "count": 1
     }
   },
+  "src/lib/orchestrator/requestBody.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "src/lib/orchestrator/sshCredentials.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 5
@@ -5726,7 +5766,7 @@
   },
   "src/lib/proxmox/haRegistration.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 3
     }
   },
   "src/lib/proxmox/loadNodeAptUpdates.ts": {
@@ -6141,7 +6181,7 @@
   },
   "src/lib/vdc/driveGuard.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 10
+      "count": 13
     }
   },
   "src/lib/vdc/evpnNetworks.ts": {
@@ -6206,7 +6246,7 @@
   },
   "src/lib/vdc/move/service.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 22
+      "count": 25
     }
   },
   "src/lib/vdc/move/status.ts": {
@@ -6214,9 +6254,24 @@
       "count": 1
     }
   },
+  "src/lib/vdc/nativeVlan.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
   "src/lib/vdc/nicFirewall.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
+    }
+  },
+  "src/lib/vdc/nicHold.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/lib/vdc/openNics.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
     }
   },
   "src/lib/vdc/pbsOrchestrator.ts": {
@@ -6231,7 +6286,12 @@
   },
   "src/lib/vdc/quota.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 15
+      "count": 19
+    }
+  },
+  "src/lib/vdc/restoreGuard.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
     }
   },
   "src/lib/vdc/scope.ts": {

@@ -26,6 +26,7 @@ import { pct } from '../metrics'
 import type { K8sErrorCode } from './errors'
 import { buildKubeClient, type BuildKubeClientInput } from './client'
 import { classifyK8sError } from './errors'
+import { PAGE_SIZE, listAll } from './listAll'
 
 export type GetNodeMetricsInput = BuildKubeClientInput
 
@@ -275,6 +276,26 @@ export async function getNodeMetrics(
   }
 }
 
+/** 20,000 pods: past them, a pod shows no usage. */
+const POD_PAGES = 40
+/** The longest name Kubernetes gives an object. */
+const MAX_NAME = 253
+
+/** The node of each pod, by `namespace/name`. A pod weighs some 12 KiB: only these names are kept of each page. */
+async function nodeOfPods(core: CoreV1Api): Promise<Map<string, string>> {
+  const { items } = await listAll<[string, string]>(async (cont) => {
+    const page = await core.listPodForAllNamespaces({ limit: PAGE_SIZE, ...(cont ? { _continue: cont } : {}) })
+    const nodes: [string, string][] = []
+    for (const p of page?.items ?? []) {
+      const { name = '', namespace = '' } = p.metadata ?? {}
+      const node = p.spec?.nodeName
+      if (name && node && [name, namespace, node].every(s => s.length <= MAX_NAME)) nodes.push([`${namespace}/${name}`, node])
+    }
+    return { items: nodes, metadata: { _continue: page?.metadata?._continue } }
+  }, POD_PAGES)
+  return new Map(items)
+}
+
 export async function getPodMetrics(
   input: GetNodeMetricsInput,
 ): Promise<{ ok: boolean; errorCode?: K8sErrorCode; value?: PodMetricsResult }> {
@@ -305,19 +326,12 @@ export async function getPodMetrics(
   }
 
   // 2. Pod → scheduling node (pod metrics samples don't carry the node name).
-  let podList: Awaited<ReturnType<typeof coreApi.listPodForAllNamespaces>>
+  let podNode: Map<string, string>
   try {
-    podList = await coreApi.listPodForAllNamespaces()
+    podNode = await nodeOfPods(coreApi)
   } catch (err) {
     const errorCode = classifyK8sError(err)
     return { ok: false, errorCode, value: { pods: [], errorCode, errorMessage: 'pod list failed' } }
-  }
-  const podNode = new Map<string, string>()
-  for (const p of (podList?.items ?? [])) {
-    const ns = p.metadata?.namespace ?? ''
-    const name = p.metadata?.name ?? ''
-    const node = p.spec?.nodeName
-    if (name && node) podNode.set(`${ns}/${name}`, node)
   }
 
   // 3. Live pod usage samples via metrics.k8s.io (guarded KubeConfig).

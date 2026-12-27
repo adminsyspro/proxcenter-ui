@@ -37,7 +37,7 @@ vi.mock("@/lib/tenant", () => ({
 vi.mock("@/lib/rbac", () => ({
   checkPermission: (...args: any[]) => checkPermissionMock(...args),
   buildVmResourceId: (id: string, node: string, type: string, vmid: string) => `${id}/${node}/${type}/${vmid}`,
-  PERMISSIONS: { VM_MIGRATE: "vm.migrate", VM_DELETE: "vm.delete" },
+  PERMISSIONS: { VM_MIGRATE: "vm.migrate", VM_DELETE: "vm.delete", NODE_MANAGE: "node.manage" },
 }))
 
 vi.mock("@/lib/connections/getConnection", () => ({
@@ -411,6 +411,43 @@ describe("POST .../remote-migrate — restore plan", () => {
     expect(res.status).toBe(200)
     expect(watchMigrationMock).toHaveBeenCalledTimes(1)
     expect(watchMigrationMock.mock.calls[0][0].restore).toBeUndefined()
+  })
+
+  // Same right as the HA and replication routes, on each cluster written to.
+  describe("needs node.manage for what it writes back", () => {
+    const refuseNodeManageOn = (...connections: string[]) => checkPermissionMock.mockImplementation(
+      async (permission: string, _type: string, target: string) =>
+        permission === "node.manage" && connections.includes(target) ? Response.json({ error: "Forbidden" }, { status: 403 }) : null)
+    const ha = { ...CAPTURE, replication: [] }
+    const replication = { ...CAPTURE, ha: null }
+    const snapshots = { ...CAPTURE, ha: null, replication: [] }
+
+    it.each([
+      ["HA put back on the source after a failure", "conn-src", { capture: ha }],
+      ["replication put back on the source after a failure", "conn-src", { capture: replication }],
+      ["HA recreated on the target", "conn-tgt", { capture: ha, restoreHa: true, rollbackOnFailure: false }],
+      ["replication recreated on the target", "conn-tgt", { capture: snapshots, restoreReplication: true, replicationTarget: "pve3" }],
+    ])("%s", async (_label, connection, restore) => {
+      refuseNodeManageOn(connection)
+      expect((await post({ ...VALID_BODY, restore })).status).toBe(403)
+      expect(checkPermissionMock).toHaveBeenCalledWith("node.manage", "connection", connection)
+      expect(pveFetchMock).not.toHaveBeenCalled()
+      expect(watchMigrationMock).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ["no plan", undefined],
+      ["a plan with nothing to write", { capture: snapshots, restoreHa: true, restoreReplication: false }],
+      ["a plan that only names deleted snapshots", { capture: snapshots }],
+    ])("not for %s", async (_label, restore) => {
+      refuseNodeManageOn("conn-src", "conn-tgt")
+      expect((await post({ ...VALID_BODY, restore })).status).toBe(200)
+    })
+
+    it("only on the source when nothing is recreated on the target", async () => {
+      refuseNodeManageOn("conn-tgt")
+      expect((await post({ ...VALID_BODY, restore: { capture: CAPTURE, restoreHa: false, restoreReplication: false, rollbackOnFailure: true } })).status).toBe(200)
+    })
   })
 
   // Proxmox keeps refusing remote_migrate while a replication job is still being

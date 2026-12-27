@@ -283,6 +283,57 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+describe("runMigrationPipeline source files on the datastore", () => {
+  const DESCRIPTOR = (file: string) => `# Disk DescriptorFile\nversion=1\nCID=12345678\nparentCID=ffffffff\ncreateType="vmfs"\nRW 20971520 VMFS "${file}"\n`
+  /** A datastore without -flat files: each disk is read through its descriptor. */
+  const withDescriptor = (file: string) => vi.mocked(executeSSH).mockImplementation(((...a: any[]) => {
+    const c = String(a[2])
+    if (c.startsWith("test -f ") && c.includes("-flat.vmdk")) return Promise.resolve(ok("MISSING"))
+    if (c.startsWith("head -c ")) return Promise.resolve(ok(DESCRIPTOR(file)))
+
+    return (sshRouter as any)(...a)
+  }) as any)
+
+  it("refuses a disk path that leaves its datastore", { timeout: 20000 }, async () => {
+    const vm = makeVm()
+    vm.disks[0].relativePath = "../../../etc/web.vmdk"
+    vi.mocked(parseVmConfig).mockReturnValue(vm as any)
+    await runPipelineToEnd("src-path", makeConfig())
+
+    expect(prisma.row.status).toBe("failed")
+    expect(String(prisma.row.error)).toContain("Hard disk 1")
+    expect(sshCommands().some(c => c.includes("sshfs -o"))).toBe(false)
+  })
+
+  it.each([
+    { name: "a block storage", config: {}, convert: "-O raw" },
+    { name: "a file storage", config: { targetStorage: "ISO" }, convert: "-O qcow2" },
+  ])("gives QEMU a descriptor of its own for $name", { timeout: 20000 }, async ({ config, convert }) => {
+    withDescriptor("web-01-data.vmdk")
+    const jobId = "src-desc"
+    await runPipelineToEnd(jobId, makeConfig(config))
+
+    expect(prisma.row.error ?? null).toBeNull()
+    const local = `/tmp/proxcenter-sshfs-${jobId}.desc/disk0-0.vmdk`
+    const written = vi.mocked(executeSSH).mock.calls.find(c => String(c[2]).endsWith(`cat > '${local}'`))!
+    expect((written[4] as any).stdin).toContain(`RW 20971520 VMFS "/tmp/proxcenter-sshfs-${jobId}/web-01/web-01-data.vmdk"`)
+    const commands = sshCommands()
+    expect(commands.some(c => c.includes(`qemu-img convert -p -f vmdk ${convert} '${local}'`))).toBe(true)
+    expect(commands.some(c => c.includes("-f vmdk") && c.includes(`/tmp/proxcenter-sshfs-${jobId}/web-01/`))).toBe(false)
+    expect(vi.mocked(verifyDiskIntegrity).mock.calls.some(c => JSON.stringify(c).includes(local))).toBe(true)
+    expect(commands.some(c => c.startsWith("fusermount") && c.includes(`rm -rf "/tmp/proxcenter-sshfs-${jobId}.desc"`))).toBe(true)
+  })
+
+  it.each([{}, { targetStorage: "ISO" }, { migrationType: "sshfs_boot" as const }])("stops on a descriptor that names a file outside the folder of the VM (%j)", { timeout: 20000 }, async config => {
+    withDescriptor("/etc/hostname")
+    await runPipelineToEnd("src-out", makeConfig(config))
+
+    expect(prisma.row.status).toBe("failed")
+    expect(String(prisma.row.error)).toContain("outside the folder of the VM")
+    expect(sshCommands().some(c => /qemu-(img|nbd)\b.*vmdk/.test(c) && !c.startsWith("which"))).toBe(false)
+  })
+})
+
 describe("runMigrationPipeline ESXi host key", () => {
   it("checks the ESXi host key against the confirmed one in every SSH and SSHFS call, staged before the secret", { timeout: 20000 }, async () => {
     const jobId = "hk-sshfs"

@@ -214,3 +214,49 @@ describe('origins trusted from the environment', () => {
     expect((await fresh(request('/api/v1/favorites', 'POST', { ...node, origin: 'http://192.0.2.101:3000' }))).status).toBe(302)
   })
 })
+
+describe('content type of a write to /api', () => {
+  const FORM_TYPES = ['text/plain', 'text/plain;charset=UTF-8', 'Application/X-WWW-Form-Urlencoded', 'multipart/form-data; boundary=x']
+
+  it.each(FORM_TYPES)('refuses %s: a route reads JSON', async (type) => {
+    const res = await proxy(request('/api/v1/users', 'POST', { ...OWN, 'content-type': type }))
+
+    expect(res.status).toBe(415)
+    expect(await res.json()).toEqual({
+      error: 'Unsupported Content-Type: send the body as application/json',
+      code: 'UNSUPPORTED_CONTENT_TYPE',
+    })
+    expect(getTokenMock).not.toHaveBeenCalled()
+  })
+
+  it('refuses it without a body or without an Origin too, and in demo mode', async () => {
+    expect((await proxy(request('/api/v1/connections/c/guests/qemu/n/100/stop', 'POST', { 'content-type': 'text/plain', 'content-length': '0' }))).status).toBe(415)
+    process.env.DEMO_MODE = 'true'
+    expect((await proxy(request('/api/v1/users', 'POST', { 'content-type': 'text/plain' }))).status).toBe(415)
+  })
+
+  it.each([undefined, 'application/json', 'application/json; charset=utf-8', 'application/octet-stream', 'application/yaml'])('lets %s through', async (type) => {
+    const headers: Record<string, string> = type ? { ...OWN, 'content-type': type } : OWN
+
+    expect((await proxy(request('/api/v1/users', 'POST', headers))).status).toBe(200)
+  })
+
+  it.each([
+    '/api/v1/admin/config-backup/inspect',
+    '/api/v1/admin/config-backup/import',
+    '/api/v1/settings/branding/logo',
+    '/api/v1/settings/login-background',
+  ])('takes a file form on %s, and no other form type', async (path) => {
+    expect((await proxy(request(path, 'POST', { ...OWN, 'content-type': 'multipart/form-data; boundary=x' }))).status).toBe(200)
+    expect((await proxy(request(path, 'POST', { ...OWN, 'content-type': 'text/plain' }))).status).toBe(415)
+  })
+
+  it('leaves reads, the sign-in routes and an API token on the public API alone', async () => {
+    expect((await proxy(request('/api/v1/users', 'GET', { 'content-type': 'text/plain' }))).status).toBe(200)
+    expect((await proxy(request('/api/auth/callback/credentials', 'POST', { ...OWN, 'content-type': 'application/x-www-form-urlencoded' }))).status).toBe(200)
+    const token = { authorization: 'Bearer pxc_x', 'content-type': 'application/x-www-form-urlencoded' }
+
+    expect((await proxy(request('/api/v1/vms', 'POST', token))).status).not.toBe(415)
+    expect((await proxy(request('/api/v1/users/x/unknown', 'POST', token))).status).toBe(415)
+  })
+})

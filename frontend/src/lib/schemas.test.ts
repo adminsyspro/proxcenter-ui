@@ -4,6 +4,14 @@ import { deploySchema, createConnectionSchema, updateConnectionSchema } from './
 // vmName follows Proxmox DNS-hostname rules (RFC 1123): a label may start
 // with a digit. Regression guard for #522 — names like "2604-kdcs-002" were
 // rejected with "Invalid VM name" because the regex forced a leading letter.
+describe('deploySchema diskSize', () => {
+  const { diskSize } = deploySchema.shape.hardware.shape
+
+  it.each(['0', '0M', '-5G', '1.5G', '1e3G', '+10G', ' 5G', '5G\n', '5g', '5T'])('refuses %j', (size) => {
+    expect(diskSize.safeParse(size).success).toBe(false)
+  })
+})
+
 describe('deploySchema vmName', () => {
   const vmName = deploySchema.shape.vmName
 

@@ -54,6 +54,7 @@ async function importRoute() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  findUniqueMock.mockReset().mockResolvedValue(null)
   // Allowed by default; individual tests override to test the denied path.
   requireProviderAdminMock.mockResolvedValue(null)
   // A super admin by default: the protected-role rule is tested on its own.
@@ -670,5 +671,49 @@ describe("PUT /api/v1/auth/oidc: the mapping obeys the assignment rules", () => 
   it("leaves an unknown role to the login sync", async () => {
     roleFindManyMock.mockResolvedValue([])
     expect((await put([{ group: "g", tenantId: "t_acme", vdcId: null, role: "role_gone" }])).status).toBe(200)
+  })
+})
+
+describe("PUT /api/v1/auth/oidc: the saved secrets and their servers", () => {
+  const saved = {
+    issuerUrl: "https://idp.example.com/realm", tokenUrl: null, clientSecretEnc: "enc:cs",
+    proxyUrl: "http://proxy.corp:3128", proxyUsername: "svc", proxyPasswordEnc: "enc:pw",
+  }
+  const form = {
+    enabled: true, issuer_url: saved.issuerUrl, client_id: "cid", proxy_url: saved.proxyUrl, proxy_username: "svc",
+  }
+  const put = async (change: Record<string, unknown>) => {
+    const { PUT } = await importRoute()
+    return callRoute(PUT as any, { method: "PUT", body: { ...form, ...change } })
+  }
+
+  beforeEach(() => {
+    findUniqueMock.mockResolvedValue(saved)
+    encryptSecretMock.mockImplementation((v: string) => `enc:${v}`)
+  })
+
+  it("keeps them while the addresses stay on the same servers", async () => {
+    expect((await put({ issuer_url: "https://idp.example.com/other", token_url: "https://idp.example.com/token" })).status).toBe(200)
+    const { update } = upsertMock.mock.calls[0][0]
+    expect("clientSecretEnc" in update).toBe(false)
+    expect("proxyPasswordEnc" in update).toBe(false)
+  })
+
+  it.each([
+    ["the issuer", { issuer_url: "https://other.example" }, { client_secret: "typed" }],
+    ["the token endpoint", { token_url: "https://other.example/token" }, { client_secret: "typed" }],
+    ["the proxy", { proxy_url: "http://other.example:3128" }, { proxy_password: "typed" }],
+  ])("asks for the secret again when %s moves to another server", async (_what, change, typed) => {
+    const res = await put(change)
+    expect(res.status).toBe(400)
+    expect((await readJson<any>(res)).code).toBe("secret_retype_required")
+    expect(upsertMock).not.toHaveBeenCalled()
+
+    expect((await put({ ...change, ...typed })).status).toBe(200)
+  })
+
+  it("drops the client secret with the last address", async () => {
+    expect((await put({ enabled: false, issuer_url: "" })).status).toBe(200)
+    expect(upsertMock.mock.calls[0][0].update.clientSecretEnc).toBeNull()
   })
 })

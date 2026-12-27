@@ -4,11 +4,12 @@ import { prisma as globalPrisma } from "@/lib/db/prisma"
 import { getTenantConnectionIds } from "@/lib/tenant"
 import { canMigrateConnections, maskingScope } from "@/lib/tenant/infraScope"
 import { resolveCallerInfraScope } from "@/lib/tenant/iaasGuard"
-import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { checkPermission, getCurrentRbacInfraScope, PERMISSIONS } from "@/lib/rbac"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { TERMINAL_STATUSES, sourceTypeLabel } from "@/lib/tasks/sharedTask"
 import { replicationJobStatus } from "@/lib/tasks/replicationJobStatus"
 import { hostDrainJobRows } from "@/lib/tasks/hostDrainRows"
+import { isJobInRbacScope } from "@/lib/tasks/jobVisibility"
 import { capJobHistory, dedupeById } from "@/lib/tasks/jobListCap"
 import { rollingUpdateNeutralDetail } from "@/lib/tasks/rollingUpdateDetail"
 import { filterViewableDrains } from "@/lib/hostDrain/access"
@@ -544,7 +545,8 @@ export async function GET(req: Request) {
     // cross-cluster migration) with one endpoint outside the perimeter would
     // otherwise leak the foreign cluster's name and per-VM results.
     const tenantConnIds = new Set(connections.map((c: any) => c.id))
-    const jobConnectionRefs = (j: any): string[] =>
+    type Job = (typeof jobs)[number]
+    const jobConnectionRefs = (j: Job): string[] =>
       [j.metadata?.connectionId, j.metadata?.sourceCluster, j.metadata?.targetCluster].filter(Boolean)
     const inPerimeter = (ref: string) => tenantConnIds.has(ref) || connByName.has(ref)
 
@@ -552,14 +554,20 @@ export async function GET(req: Request) {
     // updates, DRS moves (other customers' guests among them), Site Recovery
     // replications and failovers are the provider's operations on the whole
     // cluster, so it keeps its own migrations only (roadmap#189).
-    const tenantJobs = infra.kind === "provider"
-      ? jobs
-      : jobs.filter((j: any) => {
-          if (infra.kind === "iaas" && j.type !== "migration") return false
-          const refs = jobConnectionRefs(j)
-          if (refs.length === 0) return false
-          return refs.every(inPerimeter)
-        })
+    const inTenant = (j: Job): boolean => {
+      if (infra.kind === "provider") return true
+      if (infra.kind === "iaas" && j.type !== "migration") return false
+      const refs = jobConnectionRefs(j)
+      if (refs.length === 0) return false
+      return refs.every(inPerimeter)
+    }
+
+    // Then the caller's own grants: tasks.view on one cluster does not list
+    // the operations of the others.
+    const rbacScope = await getCurrentRbacInfraScope(PERMISSIONS.TASKS_VIEW)
+    const idByName = new Map(connections.map(c => [c.name, c.id] as const))
+    const idOf = (ref: string): string => (tenantConnIds.has(ref) ? ref : idByName.get(ref) ?? ref)
+    const tenantJobs = jobs.filter(j => inTenant(j) && isJobInRbacScope(j, rbacScope, idOf))
 
     // Apply filters
     let filtered = tenantJobs

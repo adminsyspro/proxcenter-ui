@@ -11,6 +11,7 @@ import { requireRestoreDrillAccess } from '@/lib/backups/restoreDrills/guard'
 import { isDrillId, parseLimit, parseOffset } from '@/lib/backups/restoreDrills/request'
 import { prepareDrillRequest } from '@/lib/backups/restoreDrills/server'
 import { getOrchestratorClient } from '@/lib/orchestrator/client'
+import { listVisibleDrills } from '@/lib/backups/restoreDrills/visibility'
 import { PERMISSIONS, checkPermission } from '@/lib/rbac'
 import { withAudit } from '@/lib/audit/withAudit'
 
@@ -29,11 +30,13 @@ export async function GET(request: Request) {
     // The drills of one schedule; a malformed id never reaches the orchestrator URL.
     const scheduleId = params.get('schedule_id') || ''
     const filter = isDrillId(scheduleId) ? scheduleId : ''
-    const res = await getOrchestratorClient().listRestoreDrills(parseLimit(params.get('limit')), parseOffset(params.get('offset')), filter)
-    const data = Array.isArray(res.data?.data) ? res.data.data : []
-    const total = Number.isInteger(res.data?.total) ? res.data.total : data.length
+    const client = getOrchestratorClient()
 
-    return NextResponse.json({ data, total })
+    return NextResponse.json(await listVisibleDrills(
+      (limit, offset) => client.listRestoreDrills(limit, offset, filter),
+      parseLimit(params.get('limit')),
+      parseOffset(params.get('offset')),
+    ))
   } catch (e) {
     return drillErrorResponse(e, 'Failed to list restore drills')
   }

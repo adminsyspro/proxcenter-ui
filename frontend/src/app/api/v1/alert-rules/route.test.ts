@@ -10,6 +10,7 @@ const { checkPermissionMock, findManyMock, createMock } = vi.hoisted(() => ({
 
 vi.mock('@/lib/rbac', () => ({
   checkPermission: checkPermissionMock,
+  getCurrentRbacInfraScope: async () => null,
   PERMISSIONS: { ALERTS_VIEW: 'alerts.view', ALERTS_MANAGE: 'alerts.manage' },
 }))
 vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: async () => 'default' }))

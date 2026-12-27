@@ -59,6 +59,7 @@ vi.mock('@/lib/rbac', async io => {
 
   return {
     ...(await io<typeof import('@/lib/rbac')>()),
+    getCurrentRbacInfraScope: async () => null,
     checkPermission: async (permission: string, _type?: string, id?: string) =>
       h.denied.has(`${permission}|${id ?? '*'}`) ? NextResponse.json({ error: `Forbidden: missing ${permission}` }, { status: 403 }) : null,
   }

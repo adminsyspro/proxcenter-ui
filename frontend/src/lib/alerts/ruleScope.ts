@@ -19,7 +19,26 @@
  */
 
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"
+import { getTenantInfrastructureScope, maskingScope } from "@/lib/tenant/infraScope"
 import { getVdcScope } from "@/lib/vdc/scope"
+
+/**
+ * A rule as the caller may read it. The pattern pinned below names the nodes
+ * of the provider's cluster: a vDC tenant neither chose it nor needs it, and
+ * it is written again on every update.
+ */
+export function ruleForCaller<T>(rule: T, isVdcTenant: boolean): T {
+  if (!isVdcTenant || !rule || typeof rule !== 'object') return rule
+  const { node_pattern: _pinned, ...rest } = rule as T & { node_pattern?: string }
+  return rest as T
+}
+
+/** The same for one rule, from the tenant: the provider's needs no lookup. */
+export async function ruleAnswer<T>(rule: T, tenantId: string): Promise<T> {
+  if (tenantId === DEFAULT_TENANT_ID) return rule
+  const infra = await getTenantInfrastructureScope(tenantId, { ignoreVdcContext: true })
+  return ruleForCaller(rule, maskingScope(infra) !== null)
+}
 
 /**
  * Pin `body.node_pattern` to a regex matching only the vDC's nodes for

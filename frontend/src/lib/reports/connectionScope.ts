@@ -17,9 +17,15 @@
 //                         connections; empty = all (kept empty); a non-empty
 //                         selection that sanitizes to empty is rejected (400),
 //                         never widened to all.
+//   - reports.manage held on some clusters only -> the same rules on those
+//                         clusters: empty = these ones, named in the request,
+//                         never the fleet; a report without a connection scope
+//                         is refused.
 
 import { NextResponse } from 'next/server'
 
+import { PERMISSIONS } from '@/lib/rbac'
+import { connectionReach, type ConnectionReach } from '@/lib/rbac/connectionReach'
 import { getCurrentTenantId, getSessionPrisma } from '@/lib/tenant'
 import { buildScopePayloadForCurrentTenant, assertReportTypeAllowed } from '@/lib/reports/tenantScope'
 
@@ -42,6 +48,13 @@ export async function getTenantPveConnectionIds(): Promise<string[]> {
   return conns.map((c: any) => c.id)
 }
 
+async function reachedPveConnectionIds(reach: ConnectionReach): Promise<string[]> {
+  return (await getTenantPveConnectionIds()).filter(reach.has)
+}
+
+const outsideReach = () =>
+  NextResponse.json({ error: 'This report covers clusters outside your scope' }, { status: 403 })
+
 /**
  * Mutates body.connection_ids (and, for iaas, the node/vmid/storage filters)
  * in place. The filters are the server's: the caller's are dropped first.
@@ -55,7 +68,9 @@ export async function resolveReportConnectionScope(body: any, type: unknown = bo
   delete body.storage_filter
 
   // 1. Report type that does not honor a connection scope (currently 'vdc').
+  const reach = await connectionReach(PERMISSIONS.REPORTS_MANAGE)
   if (type === 'vdc') {
+    if (!reach.all) return outsideReach()
     delete body.connection_ids
     return null
   }
@@ -66,7 +81,7 @@ export async function resolveReportConnectionScope(body: any, type: unknown = bo
 
   // 2. iaas (vDC): forced to its PVE slice, never empty, + intra-cluster filter.
   if (infra.kind === 'iaas') {
-    const pve = await getTenantPveConnectionIds()
+    const pve = await reachedPveConnectionIds(reach)
     if (pve.length === 0) {
       return NextResponse.json(
         { error: 'No reachable PVE connection for this tenant' },
@@ -89,7 +104,7 @@ export async function resolveReportConnectionScope(body: any, type: unknown = bo
   //    leak); respect a narrower selection bounded to owned; NO intra-cluster
   //    filter (msp owns whole clusters).
   if (infra.kind === 'msp') {
-    const owned = await getTenantPveConnectionIds()
+    const owned = await reachedPveConnectionIds(reach)
     if (owned.length === 0) {
       return NextResponse.json(
         { error: 'No reachable PVE connection for this tenant' },
@@ -119,11 +134,17 @@ export async function resolveReportConnectionScope(body: any, type: unknown = bo
   const requested: string[] = Array.isArray(body?.connection_ids)
     ? body.connection_ids.filter((x: unknown) => typeof x === 'string')
     : []
-  if (requested.length === 0) {
+  if (requested.length === 0 && reach.all) {
     body.connection_ids = [] // empty = whole fleet
     return null
   }
-  const allowed = new Set(await getTenantPveConnectionIds())
+  const reached = await reachedPveConnectionIds(reach)
+  if (requested.length === 0) {
+    if (reached.length === 0) return outsideReach()
+    body.connection_ids = reached
+    return null
+  }
+  const allowed = new Set(reached)
   const sanitized = requested.filter((id) => allowed.has(id))
   if (sanitized.length === 0) {
     return NextResponse.json(

@@ -14,6 +14,7 @@ import { getConnectionById } from "@/lib/connections/getConnection"
 import { safeLog } from "@/lib/log/sanitize"
 import { pveFetch } from "@/lib/proxmox/client"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { guestCreationAccess } from "@/lib/rbac/guestCreation"
 import { getCurrentTenantId } from "@/lib/tenant"
 import { findCustomImageForTenant } from "@/lib/templates/customImageScope"
 import { hintsFromGuestConfig, vmidFromVolumeId } from "@/lib/templates/deployHardware"
@@ -32,6 +33,10 @@ export async function GET(req: Request) {
     if (!imageSlug || !connectionId) {
       return NextResponse.json({ error: "imageSlug and connectionId are required" }, { status: 400 })
     }
+
+    // The same right as the deployment the wizard prepares.
+    const creation = await guestCreationAccess(connectionId)
+    if (creation.denied) return creation.denied
 
     const tenantId = await getCurrentTenantId()
     const row = await findCustomImageForTenant(tenantId, imageSlug)

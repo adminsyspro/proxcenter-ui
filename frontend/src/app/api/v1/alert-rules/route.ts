@@ -5,6 +5,8 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
 import { getCurrentTenantId } from '@/lib/tenant'
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { connectionReach } from "@/lib/rbac/connectionReach"
+import { isLocalRuleReached, LOCAL_RULE_REFUSED, watchesEveryCluster } from '@/lib/alerts/localRuleScope'
 import { withAudit } from '@/lib/audit/withAudit'
 
 export const runtime = 'nodejs'
@@ -54,7 +56,9 @@ export async function GET() {
     })
 
     // Transformer pour le frontend
-    const formattedRules = rules.map(rule => ({
+    // A rule on every cluster stays listed, as an event rule bound to none is.
+    const reach = await connectionReach(PERMISSIONS.ALERTS_VIEW)
+    const formattedRules = rules.filter(rule => watchesEveryCluster(rule) || isLocalRuleReached(rule, reach)).map(rule => ({
       id: rule.id,
       name: rule.name,
       description: rule.description,
@@ -119,6 +123,10 @@ async function handlePost(req: Request) {
 
     if (!severity || !SEVERITIES.includes(severity)) {
       return NextResponse.json({ error: 'Invalid severity' }, { status: 400 })
+    }
+
+    if (!isLocalRuleReached({ scopeType, scopeTarget }, await connectionReach(PERMISSIONS.ALERTS_MANAGE))) {
+      return NextResponse.json({ error: LOCAL_RULE_REFUSED }, { status: 403 })
     }
 
     const tenantId = await getCurrentTenantId()

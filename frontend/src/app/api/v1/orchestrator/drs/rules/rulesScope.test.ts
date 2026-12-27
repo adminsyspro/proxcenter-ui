@@ -23,6 +23,7 @@ vi.mock('@/lib/rbac', () => ({
 vi.mock('@/lib/tenant', () => ({ requireProviderTenant: h.requireProviderTenant }))
 vi.mock('@/lib/orchestrator/drsRuleScope', () => ({
   drsConnectionIds: async () => h.owned,
+  seesUnboundDrsRules: async () => !(await h.requireProviderTenant()),
   isTenantRuleConnection: async (id: unknown) => typeof id === 'string' && h.owned.has(id),
   mayActOnDrsRule: async (client: any, id: string) => {
     const rule = ((await client.getRules()).data ?? []).find((r: any) => r.id === id)

@@ -4,6 +4,7 @@ import { buildBackupRunsResult, clampDays, loadBackupRunsRaw } from '@/lib/backu
 import { filterBackupRunsForTenant, loadPoolByVmid } from '@/lib/backups/vzdumpRunsTenant'
 import { getConnectionById } from '@/lib/connections/getConnection'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
+import { loadGuestEnds } from '@/lib/tasks/guestEnds'
 import { getCurrentTenantId } from '@/lib/tenant'
 import { getAllowedJobPools } from '@/lib/vdc/backupJobs'
 import { redactHostNamesDeep, tenantHostNames } from '@/lib/vdc/hostNames'
@@ -43,7 +44,8 @@ export async function GET(req: Request, ctx: RouteContext) {
 
     // A vDC tenant reads no host name in what Proxmox wrote about a run; the
     // identifiers the drawer sends back stay whole.
-    const runs = filterBackupRunsForTenant(raw, allowedPools, await loadPoolByVmid(conn))
+    const [poolByVmid, guestEnds] = await Promise.all([loadPoolByVmid(conn), loadGuestEnds(conn, id)])
+    const runs = filterBackupRunsForTenant(raw, allowedPools, poolByVmid, guestEnds)
 
     return NextResponse.json({ data: redactHostNamesDeep(runs, await tenantHostNames(), ['node', 'upid', 'id', 'jobId']) })
   } catch (e: any) {

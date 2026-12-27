@@ -6,6 +6,7 @@ import { refuseAmbiguousBody } from '@/lib/orchestrator/requestBody'
 import { getSetting, setSetting } from '@/lib/db/settings'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { requireProviderAdmin } from '@/lib/tenant/providerGuard'
+import { drsConnectionIds, seesUnboundDrsRules } from '@/lib/orchestrator/drsRuleScope'
 import { defaultDRSSettings } from '@/components/automation/drs/drsSettings'
 import { withAudit } from '@/lib/audit/withAudit'
 
@@ -39,6 +40,21 @@ async function saveFrontendSettings(data: Record<string, any>): Promise<void> {
 // for the rest of this file's existing references.
 const defaultSettings = defaultDRSSettings
 
+/** The settings name clusters and nodes of the whole fleet: a caller that does not run all of it reads its own. */
+async function settingsForCaller<T extends typeof defaultSettings>(settings: T): Promise<T> {
+  if (await seesUnboundDrsRules(PERMISSIONS.AUTOMATION_VIEW)) return settings
+  const ids = await drsConnectionIds(PERMISSIONS.AUTOMATION_VIEW)
+  const own = <V,>(byCluster: Record<string, V>) => Object.fromEntries(Object.entries(byCluster).filter(([id]) => ids.has(id)))
+  return {
+    ...settings,
+    // Node names without their cluster: nothing tells whose they are.
+    maintenance_nodes: [],
+    excluded_clusters: settings.excluded_clusters.filter(id => ids.has(id)),
+    excluded_nodes: own(settings.excluded_nodes),
+    cluster_modes: own(settings.cluster_modes),
+  }
+}
+
 // GET /api/v1/orchestrator/drs/settings
 export async function GET() {
   try {
@@ -67,7 +83,7 @@ export async function GET() {
       ...(await getFrontendSettings()),
     }
 
-    return NextResponse.json(mergedSettings)
+    return NextResponse.json(await settingsForCaller(mergedSettings))
   } catch (error: any) {
     if ((error as any)?.code !== 'ORCHESTRATOR_UNAVAILABLE') {
       console.error('Failed to fetch DRS settings:', error)
@@ -82,7 +98,7 @@ export async function GET() {
 async function handlePut(request: NextRequest) {
   try {
     // The orchestrator's DRS settings drive every cluster of the fleet.
-    const denied = await requireProviderAdmin(PERMISSIONS.AUTOMATION_MANAGE)
+    const denied = await requireProviderAdmin(PERMISSIONS.AUTOMATION_MANAGE) ?? await checkPermission(PERMISSIONS.AUTOMATION_MANAGE, 'global', '*')
     if (denied) return denied
 
     const client = getOrchestratorClient()

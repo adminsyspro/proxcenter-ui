@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { orchestratorSegment, OrchestratorPathError } from '@/lib/orchestrator'
 import { DEFAULT_TENANT_ID, getCurrentTenantId } from '@/lib/tenant'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
+import { refuseUnreachedReport } from '@/lib/reports/recordScope'
 import { ORCHESTRATOR_URL } from '@/lib/orchestrator/url'
 
 const ORCHESTRATOR_API_KEY = process.env.ORCHESTRATOR_API_KEY || ''
@@ -33,6 +34,8 @@ export async function GET(
     if (denied) return denied
 
     const { id } = await params
+    const unreached = await refuseUnreachedReport('report', id, PERMISSIONS.REPORTS_VIEW)
+    if (unreached) return unreached
     const { searchParams } = new URL(request.url)
     const format = (searchParams.get('format') || 'pdf').toLowerCase()
 

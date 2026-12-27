@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 
-import { getTenantConnectionIds } from "@/lib/tenant"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { mayReachRollingUpdate } from "@/lib/rolling/updateScope"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { orchestratorSegment, OrchestratorPathError } from "@/lib/orchestrator/client"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -30,19 +30,17 @@ async function handlePost(
       )
     }
 
-    // Verify rolling update belongs to tenant
+    // On a cluster of the tenant, and one the caller may act on
     const ruRes = await fetch(`${ORCHESTRATOR_URL}/api/v1/rolling-updates/${orchestratorSegment(id)}`, {
       headers: await orchestratorHeaders({ "Content-Type": "application/json" }),
     })
-    if (ruRes.ok) {
-      const ruData = await ruRes.json()
-      const ru = ruData?.data || ruData
-      if (ru?.connection_id) {
-        const tenantConnectionIds = await getTenantConnectionIds()
-        if (!tenantConnectionIds.has(ru.connection_id)) {
-          return NextResponse.json({ error: 'Rolling update not found' }, { status: 404 })
-        }
-      }
+    const ruData = await ruRes.json().catch(() => null)
+    // Its cluster unknown, the right to act on it cannot be judged.
+    if (!ruRes.ok) {
+      return NextResponse.json({ error: ruData?.error || 'Rolling update not found' }, { status: ruRes.status })
+    }
+    if (!(await mayReachRollingUpdate(ruData?.data || ruData, PERMISSIONS.AUTOMATION_EXECUTE))) {
+      return NextResponse.json({ error: 'Rolling update not found' }, { status: 404 })
     }
 
     const response = await fetch(`${ORCHESTRATOR_URL}/api/v1/rolling-updates/${orchestratorSegment(id)}/${action}`, {

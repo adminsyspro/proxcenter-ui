@@ -60,6 +60,8 @@ vi.mock("@/lib/demo/demo-api", () => ({
 // Mock it to avoid hitting getVdcScope in tests where it is irrelevant.
 vi.mock("@/lib/alerts/ruleScope", () => ({
   injectVdcNodeScope: vi.fn().mockResolvedValue(undefined),
+  ruleForCaller: (rule: unknown) => rule,
+  ruleAnswer: async (rule: unknown) => rule,
 }))
 
 // setRuleOwner / ruleVisibleToTenant -- not the subject of these tests

@@ -3,7 +3,7 @@ import { getConnectionById } from "@/lib/connections/getConnection"
 import { resolveNodeSshEndpoint } from "@/lib/ssh/node-endpoint"
 import { executeSSH } from "@/lib/ssh/exec"
 import { SSHFS_CHECK_COMMAND } from "@/lib/ssh/nodeCommands"
-import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { buildNodeResourceId, checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { denyIaasTenant } from "@/lib/tenant/iaasGuard"
 
 export const runtime = "nodejs"
@@ -21,7 +21,7 @@ export async function GET(_req: Request, ctx: Ctx) {
 
   const { id, node } = await ctx.params
 
-  const denied = await checkPermission(PERMISSIONS.VM_MIGRATE)
+  const denied = await checkPermission(PERMISSIONS.VM_MIGRATE, "node", buildNodeResourceId(id, node))
   if (denied) return denied
 
   const conn = await getConnectionById(id)

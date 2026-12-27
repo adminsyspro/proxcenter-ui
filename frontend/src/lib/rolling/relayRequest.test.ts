@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ denied: null as Response | null, load: vi.fn(), ownerPrisma: vi.fn(async (..._a: unknown[]) => 'owner-client') }))
+const h = vi.hoisted(() => ({ denied: null as Response | null, deniedOn: null as string | null, load: vi.fn(), ownerPrisma: vi.fn(async (..._a: unknown[]) => 'owner-client') }))
 
-vi.mock('@/lib/rbac', () => ({ checkPermission: async () => h.denied, PERMISSIONS: { AUTOMATION_EXECUTE: 'automation.execute' } }))
+vi.mock('@/lib/rbac', () => ({ checkPermission: async (_p: string, type?: string, id?: string) => (type === 'connection' && id === h.deniedOn ? new Response(null, { status: 403 }) : h.denied), PERMISSIONS: { AUTOMATION_EXECUTE: 'automation.execute' } }))
 vi.mock('@/lib/connections/ownerPrisma', () => ({ getConnectionOwnerPrisma: (...a: unknown[]) => h.ownerPrisma(...a) }))
 vi.mock('@/lib/orchestrator/sshCredentials', () => ({ loadOrchestratorSshAccess: (...a: unknown[]) => h.load(...a) }))
 
@@ -10,7 +10,7 @@ import { loadRelaySshAccess, readRollingRelayRequest } from './relayRequest'
 
 const request = (body: unknown) => new Request('http://x/api', { method: 'POST', body: JSON.stringify(body) })
 
-beforeEach(() => { h.denied = null; h.load.mockReset() })
+beforeEach(() => { h.denied = null; h.deniedOn = null; h.load.mockReset() })
 
 describe('readRollingRelayRequest', () => {
   it('returns the body and the connection', async () => {
@@ -21,6 +21,13 @@ describe('readRollingRelayRequest', () => {
     h.denied = new Response(null, { status: 403 })
     const r = await readRollingRelayRequest(request({ connection_id: 'c1' }))
     expect('response' in r && r.response.status).toBe(403)
+  })
+
+  it('refuses a cluster the caller may not run updates on', async () => {
+    h.deniedOn = 'c2'
+    const r = await readRollingRelayRequest(request({ connection_id: 'c2' }))
+    expect('response' in r && r.response.status).toBe(403)
+    expect('response' in await readRollingRelayRequest(request({ connection_id: 'c1' }))).toBe(false)
   })
 
   it('refuses a request without a connection, and one with free-form commands', async () => {

@@ -6,11 +6,11 @@ const h = vi.hoisted(() => ({
   fetchMock: vi.fn(),
 }))
 
-vi.mock('@/lib/rbac', () => ({ checkPermission: h.checkPermission, PERMISSIONS: { REPORTS_VIEW: 'reports.view' } }))
+vi.mock('@/lib/rbac', () => ({ checkPermission: h.checkPermission, getCurrentRbacInfraScope: async () => null, PERMISSIONS: { REPORTS_VIEW: 'reports.view' } }))
 vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: h.getCurrentTenantId, DEFAULT_TENANT_ID: 'default' }))
 vi.mock('@/lib/orchestrator', async (orig) => {
   const actual = await orig<typeof import('@/lib/orchestrator')>()
-  return { orchestratorFetch: vi.fn(), orchestratorSegment: actual.orchestratorSegment, OrchestratorPathError: actual.OrchestratorPathError }
+  return { orchestratorFetch: vi.fn(), orchestratorSegment: actual.orchestratorSegment, orchestratorPath: actual.orchestratorPath, OrchestratorPathError: actual.OrchestratorPathError }
 })
 
 import { callRoute } from '@/__tests__/setup/route-test'

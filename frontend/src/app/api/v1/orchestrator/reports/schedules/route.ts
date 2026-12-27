@@ -5,7 +5,9 @@ import { orchestratorFetch } from '@/lib/orchestrator'
 import { REPORT_SCHEDULE } from '@/lib/orchestrator/bodyShapes'
 import { readKnownFields } from '@/lib/orchestrator/requestBody'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
+import { connectionReach } from '@/lib/rbac/connectionReach'
 import { applyReportRequestScope } from '@/lib/reports/connectionScope'
+import { isReportReached, type ReportRecord } from '@/lib/reports/recordScope'
 import { withAudit } from '@/lib/audit/withAudit'
 
 export const runtime = 'nodejs'
@@ -17,8 +19,14 @@ export async function GET() {
     const denied = await checkPermission(PERMISSIONS.REPORTS_VIEW)
     if (denied) return denied
 
-    const data = await orchestratorFetch('/reports/schedules')
-    return NextResponse.json(data)
+    const [data, reach] = await Promise.all([
+      orchestratorFetch<ReportRecord[] | { data?: ReportRecord[] }>('/reports/schedules'),
+      connectionReach(PERMISSIONS.REPORTS_VIEW),
+    ])
+    if (reach.all) return NextResponse.json(data)
+
+    const reached = (rows: ReportRecord[] | undefined) => (rows ?? []).filter(s => isReportReached(s, reach))
+    return NextResponse.json(Array.isArray(data) ? reached(data) : { ...data, data: reached(data?.data) })
   } catch (error: any) {
     if ((error as any)?.code !== 'ORCHESTRATOR_UNAVAILABLE') {
       console.error('Failed to get schedules:', error)

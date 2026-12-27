@@ -14,12 +14,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { callRoute } from "@/__tests__/setup/route-test"
 
-const { getInfraMock, getCurrentTenantIdMock, tenantConnectionIdsMock, findManyMock, migrationFindManyMock } = vi.hoisted(() => ({
+const { getInfraMock, getCurrentTenantIdMock, tenantConnectionIdsMock, findManyMock, migrationFindManyMock, rbacScopeMock } = vi.hoisted(() => ({
   getInfraMock: vi.fn(),
   getCurrentTenantIdMock: vi.fn(),
   tenantConnectionIdsMock: vi.fn(),
   findManyMock: vi.fn(),
   migrationFindManyMock: vi.fn(),
+  rbacScopeMock: vi.fn(),
 }))
 
 // Keep the real maskingScope (pure function); only stub the scope resolver.
@@ -57,6 +58,7 @@ vi.mock("@/lib/db/prisma", () => ({
 
 vi.mock("@/lib/rbac", () => ({
   checkPermission: vi.fn().mockResolvedValue(null),
+  getCurrentRbacInfraScope: (...a: any[]) => rbacScopeMock(...a),
   PERMISSIONS: { TASKS_VIEW: "tasks.view" },
 }))
 
@@ -120,6 +122,7 @@ vi.stubGlobal("fetch", fetchMock)
 
 beforeEach(() => {
   vi.clearAllMocks()
+  rbacScopeMock.mockResolvedValue(null)
   fetchMock.mockImplementation(async (url: string) => {
     if (url.includes("/rolling-updates")) return { ok: true, json: async () => ({ data: ROLLING_UPDATES }) }
     if (url.includes("/drs/migrations")) return { ok: true, json: async () => ({ data: DRS_MIGRATIONS }) }
@@ -138,6 +141,19 @@ beforeEach(() => {
 })
 
 describe("GET /api/v1/orchestrator/jobs — tenant scoping", () => {
+  it("tasks.view on one cluster lists the operations of that cluster only", async () => {
+    getCurrentTenantIdMock.mockResolvedValue("default")
+    getInfraMock.mockResolvedValue({ kind: "provider" })
+    tenantConnectionIdsMock.mockResolvedValue(new Set(["c1", "c2"]))
+    rbacScopeMock.mockResolvedValue({ fullConnections: new Set(["c2"]), nodesByConnection: new Map(), guestDerived: false })
+
+    const { GET } = await import("./route")
+    const body = await (await callRoute(GET as any, { method: "GET" })).json()
+
+    expect(body.data.map((j: any) => j.id).sort()).toEqual(["mig-c2", "ru-c2"])
+    expect(rbacScopeMock).toHaveBeenCalledWith("tasks.view")
+  })
+
   it("provider: sees the whole fleet, including a job with no connection linkage", async () => {
     getCurrentTenantIdMock.mockResolvedValue("default")
     getInfraMock.mockResolvedValue({ kind: "provider" })

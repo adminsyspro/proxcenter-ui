@@ -38,6 +38,13 @@ vi.mock('@/lib/vdc/hostNames', async io => ({
   tenantHostNames: () => hostNamesMock(),
 }))
 
+// Its own tests are in lib/tasks/guestEnds.test.ts; null: not a vDC tenant.
+const { guestEndsMock } = vi.hoisted(() => ({ guestEndsMock: vi.fn<() => Promise<ReadonlyMap<number, number> | null>>(async () => null) }))
+vi.mock('@/lib/tasks/guestEnds', async io => ({
+  ...await io<typeof import('@/lib/tasks/guestEnds')>(),
+  tenantGuestEnds: () => guestEndsMock(),
+}))
+
 import { GET } from './route'
 import { getConnectionById } from '@/lib/connections/getConnection'
 import { pveFetch } from '@/lib/proxmox/client'
@@ -55,6 +62,16 @@ beforeEach(() => {
 })
 
 describe('GET /api/v1/guests/[vmid]/tasks', () => {
+  it('leaves out the tasks of a deleted guest whose VMID this one was given', async () => {
+    guestEndsMock.mockResolvedValueOnce(new Map([[101, 1500]]))
+    pveFetchMock.mockResolvedValue([
+      { upid: 'former', type: 'vzdump', status: 'OK', starttime: 1000, endtime: 1060, user: 'root@pam', node: 'pve-node-01' },
+      { upid: 'own', type: 'qmstart', status: 'OK', starttime: 2000, endtime: 2010, user: 'root@pam', node: 'pve-node-01' },
+    ])
+    const res = await GET(new Request('http://test.local/_'), { params: Promise.resolve({ vmid: VM_KEY }) })
+    expect((await readJson<any>(res)).data.tasks.map((t: any) => t.upid)).toEqual(['own'])
+  })
+
   it('returns formatted tasks sorted by starttime descending', async () => {
     pveFetchMock.mockResolvedValue([
       { upid: 'upid1', type: 'vzdump', status: 'OK', starttime: 1000, endtime: 1060, user: 'root@pam', node: 'pve-node-01' },

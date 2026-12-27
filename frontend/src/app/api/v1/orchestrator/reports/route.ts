@@ -6,30 +6,29 @@ import { REPORT_GENERATE } from '@/lib/orchestrator/bodyShapes'
 import { readKnownFields } from '@/lib/orchestrator/requestBody'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { applyReportRequestScope } from '@/lib/reports/connectionScope'
+import { listReachedReports } from '@/lib/reports/recordScope'
 import { withAudit } from '@/lib/audit/withAudit'
 
 export const runtime = 'nodejs'
 
 // GET /api/v1/orchestrator/reports - List reports.
 // Tenant scoping is enforced by the orchestrator via the X-Tenant-ID header
-// injected in orchestratorFetch; this route just forwards pagination params.
+// injected in orchestratorFetch; the caller's own clusters are judged by
+// listReachedReports.
 export async function GET(request: NextRequest) {
   try {
     const denied = await checkPermission(PERMISSIONS.REPORTS_VIEW)
     if (denied) return denied
 
     const { searchParams } = new URL(request.url)
-    const limit = Number.parseInt(searchParams.get('limit') || '50')
-    const offset = Number.parseInt(searchParams.get('offset') || '0')
-    const type = searchParams.get('type') || ''
-    const status = searchParams.get('status') || ''
+    const query = {
+      limit: Math.max(1, Number.parseInt(searchParams.get('limit') || '', 10) || 50),
+      offset: Math.max(0, Number.parseInt(searchParams.get('offset') || '', 10) || 0),
+      type: searchParams.get('type') || '',
+      status: searchParams.get('status') || '',
+    }
 
-    let url = `/reports?limit=${limit}&offset=${offset}`
-    if (type) url += `&type=${type}`
-    if (status) url += `&status=${status}`
-
-    const data = await orchestratorFetch(url)
-    return NextResponse.json(data)
+    return NextResponse.json(await listReachedReports(query, PERMISSIONS.REPORTS_VIEW))
   } catch (error: any) {
     if ((error as any)?.code !== 'ORCHESTRATOR_UNAVAILABLE') {
       console.error('Failed to get reports:', error)

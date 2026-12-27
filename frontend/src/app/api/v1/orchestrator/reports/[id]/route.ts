@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 
 import { orchestratorFetch, orchestratorPath } from '@/lib/orchestrator'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
+import { refuseUnreachedReport } from '@/lib/reports/recordScope'
 import { withAudit } from '@/lib/audit/withAudit'
 
 export const runtime = 'nodejs'
@@ -21,6 +22,8 @@ export async function GET(
     if (denied) return denied
 
     const { id } = await params
+    const unreached = await refuseUnreachedReport('report', id, PERMISSIONS.REPORTS_VIEW)
+    if (unreached) return unreached
     const data = await orchestratorFetch(orchestratorPath`/reports/${id}`)
     return NextResponse.json(data)
   } catch (error: any) {
@@ -44,6 +47,8 @@ async function handleDelete(
     if (denied) return denied
 
     const { id } = await params
+    const unreached = await refuseUnreachedReport('report', id, PERMISSIONS.REPORTS_MANAGE)
+    if (unreached) return unreached
     const data = await orchestratorFetch(orchestratorPath`/reports/${id}`, {
       method: 'DELETE'
     })

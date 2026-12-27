@@ -5,10 +5,11 @@ import { orchestratorFetch, orchestratorPath } from '@/lib/orchestrator/client'
 import { readKnownFields } from '@/lib/orchestrator/requestBody'
 import { demoResponse } from '@/lib/demo/demo-api'
 import { getCurrentTenantId, DEFAULT_TENANT_ID } from '@/lib/tenant'
-import { checkPermission, PERMISSIONS } from '@/lib/rbac'
+import { checkPermission, getCurrentRbacInfraScope, PERMISSIONS } from '@/lib/rbac'
+import { isFlatRecordVisible } from '@/lib/rbac/infraScope'
 import { deleteRuleOwner, ruleVisibleToTenant } from '@/lib/alerts/ruleOwners'
-import { resolveRuleConnection } from '@/lib/alerts/ruleConnection'
-import { injectVdcNodeScope } from '@/lib/alerts/ruleScope'
+import { isRuleReached, resolveRuleConnection } from '@/lib/alerts/ruleConnection'
+import { injectVdcNodeScope, ruleAnswer } from '@/lib/alerts/ruleScope'
 import { withAudit } from '@/lib/audit/withAudit'
 
 export const runtime = 'nodejs'
@@ -39,9 +40,12 @@ export async function GET(
 
     const { id } = await params
     const { rule, allowed } = await verifyRuleBelongsToTenant(id)
-    if (!allowed) return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
+    // As in the list: a rule bound to a cluster the caller was not granted is not shown.
+    const rbacScope = await getCurrentRbacInfraScope(PERMISSIONS.CONNECTION_VIEW)
+    const inScope = !rule?.connection_id || isFlatRecordVisible(rbacScope, { connId: rule.connection_id, nodeBound: false })
+    if (!allowed || !inScope) return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
 
-    return NextResponse.json(rule)
+    return NextResponse.json(await ruleAnswer(rule, await getCurrentTenantId()))
   } catch (error: any) {
     if ((error as any)?.code !== 'ORCHESTRATOR_UNAVAILABLE') {
       console.error('[orchestrator/alerts/rules/[id]] GET error:', error)
@@ -73,7 +77,7 @@ async function handlePut(
 
     const { id } = await params
     const { rule, allowed } = await verifyRuleBelongsToTenant(id)
-    if (!allowed) return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
+    if (!allowed || !(await isRuleReached(rule?.connection_id))) return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
 
     const read = readKnownFields(await req.json(), ALERT_RULE)
     if ('response' in read) return read.response
@@ -97,7 +101,7 @@ async function handlePut(
       body
     })
 
-    return NextResponse.json(result)
+    return NextResponse.json(await ruleAnswer(result, await getCurrentTenantId()))
   } catch (error: any) {
     if ((error as any)?.code !== 'ORCHESTRATOR_UNAVAILABLE') {
       console.error('[orchestrator/alerts/rules/[id]] PUT error:', error)
@@ -126,8 +130,8 @@ async function handleDelete(
     if (denied) return denied
 
     const { id } = await params
-    const { allowed } = await verifyRuleBelongsToTenant(id)
-    if (!allowed) return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
+    const { rule, allowed } = await verifyRuleBelongsToTenant(id)
+    if (!allowed || !(await isRuleReached(rule?.connection_id))) return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
 
     const result = await orchestratorFetch(orchestratorPath`/alerts/rules/${id}`, {
       method: 'DELETE'

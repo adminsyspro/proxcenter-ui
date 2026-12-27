@@ -10,7 +10,7 @@ import { checkPermission, PERMISSIONS, getCurrentRbacInfraScope } from '@/lib/rb
 import { isFlatRecordVisible } from '@/lib/rbac/infraScope'
 import { ruleVisibleToTenant, setRuleOwner } from '@/lib/alerts/ruleOwners'
 import { resolveRuleConnection } from '@/lib/alerts/ruleConnection'
-import { injectVdcNodeScope } from '@/lib/alerts/ruleScope'
+import { injectVdcNodeScope, ruleAnswer, ruleForCaller } from '@/lib/alerts/ruleScope'
 import { withAudit } from '@/lib/audit/withAudit'
 
 export const runtime = 'nodejs'
@@ -59,7 +59,7 @@ export async function GET(req: Request) {
       ? filtered.filter((r: any) => !r.connection_id || isFlatRecordVisible(rbacScope, { connId: r.connection_id, nodeBound: false }))
       : filtered
 
-    return NextResponse.json(rbacFiltered)
+    return NextResponse.json(Array.isArray(rbacFiltered) ? rbacFiltered.map((r: any) => ruleForCaller(r, vdcScope !== null)) : rbacFiltered)
   } catch (error: any) {
     if ((error as any)?.code !== 'ORCHESTRATOR_UNAVAILABLE') {
       console.error('[orchestrator/alerts/rules] GET error:', error)
@@ -119,7 +119,7 @@ async function handlePost(req: Request) {
       }
     }
 
-    return NextResponse.json(rule)
+    return NextResponse.json(await ruleAnswer(rule, tenantId))
   } catch (error: any) {
     if ((error as any)?.code !== 'ORCHESTRATOR_UNAVAILABLE') {
       console.error('[orchestrator/alerts/rules] POST error:', error)

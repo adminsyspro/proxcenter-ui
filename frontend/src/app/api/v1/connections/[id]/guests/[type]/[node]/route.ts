@@ -6,7 +6,8 @@ import { hostpciEntries } from "@/lib/gpu/quota"
 import { gpuAddRefusal, tenantAddsGpu } from "@/lib/gpu/vdcGuard"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { refreshCachedGuests } from "@/lib/cache/guestSetRefresh"
-import { checkPermission, getRequestGuestScopePerimeter, PERMISSIONS } from "@/lib/rbac"
+import { checkPermission } from "@/lib/rbac"
+import { guestCreationAccess, guestCreationPool } from "@/lib/rbac/guestCreation"
 import { enforceGuestTagAccess } from "@/lib/proxmox/tagAccessServer"
 import { sensitiveNicPermissions, NicConfigError } from "@/lib/rbac/nicPermissions"
 import { getCurrentTenantId } from "@/lib/tenant"
@@ -113,10 +114,8 @@ async function handler(
     // dropdowns were populated (issue #262). They come in through the
     // guest-derived perimeter, and the pool guard below keeps their new guest
     // inside their own scope.
-    const denied = await checkPermission(PERMISSIONS.VM_CREATE, "connection", id)
-    const perimeter = denied ? await getRequestGuestScopePerimeter(id, PERMISSIONS.VM_CREATE) : null
-
-    if (denied && !(perimeter?.holdsPermission && perimeter.hasVisibleGuests)) return denied
+    const creation = await guestCreationAccess(id)
+    if (creation.denied) return creation.denied
 
     const conn = await getConnectionById(id)
     const body = await req.json()
@@ -134,18 +133,10 @@ async function handler(
     // Pool containment for flat-scoped creators: a guest created outside their
     // pools would be invisible to them the moment it exists. A single
     // accessible pool is applied implicitly, mirroring the vDC forcing below.
-    if (perimeter?.restricted) {
-      const requestedPool = typeof body.pool === 'string' ? body.pool.trim() : ''
-
-      if (requestedPool) {
-        if (!perimeter.pools.has(requestedPool)) {
-          return NextResponse.json({ error: "Resource pool outside your scope" }, { status: 403 })
-        }
-      } else if (perimeter.pools.size === 1) {
-        body.pool = [...perimeter.pools][0]
-      } else {
-        return NextResponse.json({ error: "A resource pool within your scope is required" }, { status: 400 })
-      }
+    if (creation.perimeter?.restricted) {
+      const pooled = guestCreationPool(creation.perimeter, typeof body.pool === 'string' ? body.pool.trim() : '')
+      if (pooled.refused) return pooled.refused
+      body.pool = pooled.pool
     }
 
     // PVE's create call also restores: a VM from `archive`, a container from

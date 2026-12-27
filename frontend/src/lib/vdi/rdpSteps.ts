@@ -163,7 +163,7 @@ export interface PrepMemory extends StepMemory, KnownSystem {
   before?: string
   /** When `configureGuest`, or `joinDomain`, last started: Windows restarts after either. */
   configuredAt?: number
-  /** When a server last said that it restarts, its role installed, and since when it only says that. */
+  /** When a server said that it restarts, its role installed: the last time, and the first. */
   restartsAt?: number
   restartingSince?: number
   /** When a server in its role last said where it stands. */
@@ -255,23 +255,26 @@ const sinceStep = (pass: Pass, d: VdiDesktop) => pass.deps.now().getTime() - (d.
 const LIMITS: Record<string, number> = { configure: SETUP_LIMIT_MS, join: JOIN_LIMIT_MS }
 
 /**
- * Is a server late in `role`? A server that is stopped there while Windows finishes
- * its restart is lost for nothing, so three clocks tell it:
+ * Is a server late in `role`? One that is stopped while Windows ends its restart is lost
+ * for nothing, so the limit of the step, from its start, only holds until it says `restarting`:
  *
- * - it installs: the limit of the step, from its start. Once it said that it restarts,
- *   the limit of the other steps, from the first time it did. Should it install again,
- *   the step has its own limit back;
- * - whatever the limit, silence ends nothing before STEP_HARD_LIMIT_MS of it: a server
- *   that restarts is silent, and the answer that said so may be lost. It is counted from
- *   the last word of the server, or from when this process has the step without a gap: a
- *   ProxCenter that has just started, or was away, knows nothing of what came before;
+ * - it may say so for minutes: Windows ends its installation before it goes down, with
+ *   its agent still up. STEP_HARD_LIMIT_MS from the first time it did;
+ * - anything else it says after that has the limit of the other steps, from the last time;
+ * - silence ends nothing before STEP_HARD_LIMIT_MS of it, restart or not: a server that
+ *   restarts is silent, and the answer that said so may be lost. It is counted from the last
+ *   word of the server, or from when this process has the step without a gap: a ProxCenter
+ *   that has just started, or was away, knows nothing of what came before;
  * - without a VM, as Proxmox says itself, there is nothing to wait for but the VM: the
  *   limit of the other steps, from the first time Proxmox said it.
  */
 function roleLate(pass: Pass, d: VdiDesktop, mem: PrepMemory, answered: boolean, now: number): boolean {
-  if (answered && mem.missingSince !== undefined) return now - mem.missingSince >= STEP_LIMIT_MS
-  const late = mem.restartingSince === undefined ? sinceStep(pass, d) >= ROLE_LIMIT_MS : now - mem.restartingSince >= STEP_LIMIT_MS
-  return late && (answered || now - Math.max(mem.since, mem.heardAt ?? 0) >= STEP_HARD_LIMIT_MS)
+  const { restartsAt, restartingSince, heardAt = 0, missingSince } = mem
+  if (answered && missingSince !== undefined) return now - missingSince >= STEP_LIMIT_MS
+  const late = restartingSince !== undefined || sinceStep(pass, d) >= ROLE_LIMIT_MS
+  if (!answered) return late && now - Math.max(mem.since, heardAt) >= STEP_HARD_LIMIT_MS
+  if (restartingSince === undefined || restartsAt === undefined) return late
+  return heardAt === restartsAt ? now - restartingSince >= STEP_HARD_LIMIT_MS : now - restartsAt >= STEP_LIMIT_MS
 }
 
 /** Does the step of `d` end on its limit? `answered`: the question that just ended got a real answer. */
@@ -557,8 +560,8 @@ async function role(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): P
   // Noted when it says it: a pass may take this answer later.
   const mem = memoryOf(pass, d)
   const now = pass.deps.now().getTime()
-  const restarting = done.state === "restarting"
-  Object.assign(mem, { heardAt: now, restartsAt: restarting ? now : undefined, restartingSince: restarting ? mem.restartingSince ?? now : undefined })
+  mem.heardAt = now
+  if (done.state === "restarting") Object.assign(mem, { restartsAt: now, restartingSince: mem.restartingSince ?? now })
   return { kind: "waiting", detail: done.state }
 }
 

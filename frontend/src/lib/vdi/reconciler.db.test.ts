@@ -869,22 +869,44 @@ describe('a desktop prepared for RDP before its first user', () => {
         expect(f.guests.get(28601)?.status).toBe('stopped')
       })
 
-      it('and only ever says so: given up 5 minutes after the first time', async () => {
+      it('and says so for 12 minutes, while it ends its installation: it is waited for', async () => {
+        await appsPool()
+        const f = servers({ prepareAppsServer: vi.fn(async () => (clock.t < at(12 * MIN) ? says('restarting') : says('ready'))) })
+        await inStep(f, 'd1', 28601, 'role', { ...PREPARED, prepStepAt: OLD })
+        await runVdiPass(f.deps); await at30(f, 30_000, 13 * MIN)
+        expect(await row('d1')).toMatchObject({ state: 'ready', error: null })
+        expect(f.deps.stopDesktop).not.toHaveBeenCalled()
+      })
+
+      it('and says so for ever: given up 15 minutes after the first time', async () => {
         await appsPool()
         const f = servers({ prepareAppsServer: role('restarting') })
         await inStep(f, 'd1', 28601, 'role', PREPARED)
-        await runVdiPass(f.deps); await at30(f, 30_000, 4.5 * MIN)
+        await runVdiPass(f.deps); await at30(f, 30_000, 14.5 * MIN)
         expect((await row('d1'))?.prepStep).toBe('role')
-        expect(await ends(f, 4.5 * MIN)).toBeLessThanOrEqual(MIN)
+        expect(await ends(f, 14.5 * MIN)).toBeLessThanOrEqual(1.5 * MIN)
         expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_role_timeout' })
+        expect(f.guests.get(28601)?.status).toBe('stopped')
       })
 
-      it('then installs again: it has the time of the step', async () => {
+      it('at last, after 10 minutes of saying so: its silence then has a time of its own', async () => {
         await appsPool()
-        const f = servers({ prepareAppsServer: role('restarting', 'installing') })
+        const f = servers({ prepareAppsServer: vi.fn(async () => (clock.t < at(10 * MIN) ? says('restarting') : clock.t < at(22 * MIN) ? { ok: false as const, detail: AGENT_SILENT } : says('ready'))) })
         await inStep(f, 'd1', 28601, 'role', PREPARED)
-        await runVdiPass(f.deps); await at30(f, 30_000, 20 * MIN)
-        expect(await row('d1')).toMatchObject({ state: 'provisioning', prepStep: 'role' })
+        await runVdiPass(f.deps); await at30(f, 30_000, 22 * MIN)
+        expect(await row('d1')).toMatchObject({ state: 'ready', error: null })
+        expect(f.deps.stopDesktop).not.toHaveBeenCalled()
+      })
+
+      it('then says anything else: it has 5 minutes from the last time it said so', async () => {
+        await appsPool()
+        const f = servers({ prepareAppsServer: vi.fn(async () => says(clock.t <= at(6 * MIN) ? 'restarting' : 'installing')) })
+        await inStep(f, 'd1', 28601, 'role', PREPARED)
+        // The last `restarting` is at 6 min.
+        await runVdiPass(f.deps); await upTo(f, 10 * MIN)
+        expect((await row('d1'))?.prepStep).toBe('role')
+        await passAt(f, 11 * MIN)
+        expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_role_timeout' })
       })
     })
 

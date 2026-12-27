@@ -15579,6 +15579,15 @@
               "type": "string"
             },
             "description": "Comma-separated VMIDs: only these guests are returned"
+          },
+          {
+            "name": "templates",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Set to '1' to return the VM and container templates only"
           }
         ],
         "responses": {

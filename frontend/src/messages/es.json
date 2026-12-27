@@ -8366,6 +8366,7 @@
     "convert": "Convertir",
     "tabs": {
       "catalog": "Catálogo de imágenes",
+      "proxmox": "Plantillas Proxmox",
       "blueprints": "Mis blueprints",
       "deployments": "Despliegues"
     },
@@ -8636,6 +8637,15 @@
       "invalid": "Formato esperado: almacenamiento:snippets/archivo, p. ej. local:snippets/base.yaml",
       "missingOnNode": "Este archivo no está en el nodo de destino: el despliegue será rechazado.",
       "noneOnNode": "No hay archivos snippet en este nodo."
+    },
+    "proxmox": {
+      "search": "Buscar una plantilla",
+      "os": "SO",
+      "empty": "Ninguna plantilla Proxmox",
+      "emptyDesc": "Las VM y los contenedores convertidos en plantilla en Proxmox aparecen aquí.",
+      "noMatch": "Ninguna plantilla coincide con estos filtros.",
+      "partial": "Algunas conexiones o nodos no respondieron: la lista puede estar incompleta.",
+      "loadFailed": "No se pueden cargar las plantillas: {error}"
     }
   },
   "console": {
@@ -9285,7 +9295,9 @@
       "quota_exhausted": "Su contingente de GPU no tiene sitio para esto ({used} de {count} en uso).",
       "gpu_check_unavailable": "El contingente de GPU no se puede comprobar por el momento. Inténtelo de nuevo en unos instantes."
     },
-    "firewallManagedByProvider": "Gestionado por su proveedor"
+    "firewallManagedByProvider": "Gestionado por su proveedor",
+    "cloneFrom": "Clonar desde",
+    "cloneCurrentState": "Estado actual"
   },
   "ldap": {
     "description": "Configure la autenticación LDAP/Active Directory para permitir que los usuarios inicien sesión con sus credenciales corporativas.",

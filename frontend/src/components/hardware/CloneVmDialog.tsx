@@ -32,6 +32,7 @@ import { formatDateTime } from '@/lib/i18n/date'
 import { VM_DISK_FORMATS, vmDiskFormats } from '@/lib/proxmox/storage'
 import AppDialogTitle from '@/components/ui/AppDialogTitle'
 import { type NodeInfo, calculateNodeScore, fetchNextVmid } from './utils'
+import { humanizePveError } from '@/app/(dashboard)/infrastructure/inventory/helpers'
 import { useTenant } from '@/contexts/TenantContext'
 import { useRBAC } from '@/contexts/RBACContext'
 import { isSharedStorage } from '@/lib/proxmox/storage'
@@ -63,6 +64,10 @@ type CloneVmDialogProps = {
   pools?: string[]
   existingVmids?: number[]  // Liste des VMIDs déjà utilisés
 }
+
+// An option and what it does, on one line; the help wraps under it when the dialog is narrow.
+const OPTION_LABEL_SX = { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1.5 }
+const OPTION_NAME_SX = { color: 'text.primary', fontWeight: 600 }
 
 export function CloneVmDialog({ open, onClose, onClone, connId, currentNode, vmName, vmid, vmType, nextVmid, pools = [], existingVmids = [] }: CloneVmDialogProps) {
   const t = useTranslations()
@@ -393,7 +398,7 @@ return currentScore > bestScore ? current : best
       })
       onClose()
     } catch (e: any) {
-      setError(e.message || t('hardware.cloneError'))
+      setError(humanizePveError(e) || t('hardware.cloneError'))
     } finally {
       setCloning(false)
     }
@@ -416,18 +421,18 @@ return currentScore > bestScore ? current : best
         {snapshots.length > 0 && (
           <Box sx={{ mt: 2, mb: 2 }}>
             <FormControl fullWidth size="small">
-              <InputLabel>Clone from</InputLabel>
+              <InputLabel>{t('hardware.cloneFrom')}</InputLabel>
               <Select
                 value={snapname}
                 onChange={(e) => setSnapname(e.target.value)}
-                label="Clone from"
+                label={t('hardware.cloneFrom')}
                 disabled={snapshotsLoading}
                 MenuProps={{ slotProps: { paper: { sx: { maxHeight: 320 } } } }}
               >
                 <MenuItem value="">
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <i className="ri-focus-3-line" style={{ fontSize: 14, opacity: 0.7 }} />
-                    <Typography variant="body2">Current state</Typography>
+                    <Typography variant="body2">{t('hardware.cloneCurrentState')}</Typography>
                   </Box>
                 </MenuItem>
 
@@ -462,7 +467,7 @@ return currentScore > bestScore ? current : best
             <TextField
               size="small"
               fullWidth
-              label="Name"
+              label={t('common.name')}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t('hardware.optional')}
@@ -473,7 +478,7 @@ return currentScore > bestScore ? current : best
         <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2, mt: 1 }}>
           {/* Target Node */}
           <FormControl fullWidth size="small">
-            <InputLabel>Target node</InputLabel>
+            <InputLabel>{t('inventoryPage.targetNode')}</InputLabel>
             <Select
               // The seeded currentNode is not among the options until the async
               // /nodes fetch lands, and MUI warns loudly about an out-of-range
@@ -481,7 +486,7 @@ return currentScore > bestScore ? current : best
               // disabled while loading, so the user cannot lose a choice.
               value={nodes.some(n => n.node === targetNode) ? targetNode : ''}
               onChange={(e) => setTargetNode(e.target.value)}
-              label="Target node"
+              label={t('inventoryPage.targetNode')}
               disabled={nodesLoading}
               MenuProps={{ slotProps: { paper: { sx: { maxHeight: 300 } } } }}
             >
@@ -531,18 +536,21 @@ return currentScore > bestScore ? current : best
 
           {/* Target Storage */}
           <FormControl fullWidth size="small">
-            <InputLabel>Target Storage</InputLabel>
+            <InputLabel shrink>{t('inventoryPage.targetStorage')}</InputLabel>
             <Select
               value={targetStorage}
               onChange={(e) => setTargetStorage(e.target.value)}
-              label="Target Storage"
-              disabled={storagesLoading}
+              label={t('inventoryPage.targetStorage')}
+              // The empty choice is a real one ("same as source"): show it.
+              displayEmpty
+              notched
+              disabled={storagesLoading || !fullClone}
               MenuProps={{ slotProps: { paper: { sx: { maxHeight: 350 } } } }}
             >
               <MenuItem value="">
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <i className="ri-link" style={{ fontSize: 14, opacity: 0.7 }} />
-                  <Typography variant="body2">Same as source</Typography>
+                  <Typography variant="body2">{t('inventoryPage.sameAsSource')}</Typography>
                 </Box>
               </MenuItem>
 
@@ -590,7 +598,7 @@ return currentScore > bestScore ? current : best
           {/* VM ID */}
           <TextField
             size="small"
-            label="VM ID"
+            label={t('inventoryPage.vmId')}
             type="number"
             value={newVmid}
             onChange={(e) => { userEditedVmidRef.current = true; setNewVmid(e.target.value === '' ? '' : (Number.parseInt(e.target.value) || 0)) }}
@@ -613,8 +621,8 @@ return currentScore > bestScore ? current : best
 
           {/* Format */}
           <FormControl fullWidth size="small" disabled={!targetStorage || supportedFormats.length < 2}>
-            <InputLabel>Format</InputLabel>
-            <Select value={format} onChange={(e) => setFormat(e.target.value)} label="Format">
+            <InputLabel>{t('common.format')}</InputLabel>
+            <Select value={format} onChange={(e) => setFormat(e.target.value)} label={t('common.format')}>
               {supportedFormats.map(fmt => (
                 <MenuItem key={fmt} value={fmt}>
                   {fmt === 'qcow2' ? 'QEMU image format (qcow2)' : fmt === 'raw' ? 'Raw disk image (raw)' : 'VMware image format (vmdk)'}
@@ -626,7 +634,7 @@ return currentScore > bestScore ? current : best
           {/* Name */}
           <TextField
             size="small"
-            label="Name"
+            label={t('common.name')}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t('hardware.optional')}
@@ -634,11 +642,13 @@ return currentScore > bestScore ? current : best
 
           {/* Resource Pool */}
           <FormControl fullWidth size="small">
-            <InputLabel>Resource Pool</InputLabel>
+            <InputLabel shrink>{t('inventory.createVm.resourcePool')}</InputLabel>
             <Select
               value={pool}
               onChange={(e) => setPool(e.target.value)}
-              label="Resource Pool"
+              label={t('inventory.createVm.resourcePool')}
+              displayEmpty
+              notched
               disabled={poolsLoading}
             >
               <MenuItem value="">
@@ -674,13 +684,18 @@ return currentScore > bestScore ? current : best
             control={
               <Checkbox
                 checked={fullClone}
-                onChange={(e) => setFullClone(e.target.checked)}
+                onChange={(e) => {
+                  setFullClone(e.target.checked)
+                  // A linked clone stays on the storage of its source: PVE
+                  // refuses a target storage or a format with it.
+                  if (!e.target.checked) setTargetStorage('')
+                }}
                 size="small"
               />
             }
             label={
-              <Box>
-                <Typography variant="body2">Full Clone</Typography>
+              <Box sx={OPTION_LABEL_SX}>
+                <Typography variant="body2" sx={OPTION_NAME_SX}>{t('inventoryPage.fullClone')}</Typography>
                 <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   {fullClone
                     ? t('hardware.fullCopyDescription')
@@ -705,9 +720,9 @@ return currentScore > bestScore ? current : best
               />
             }
             label={
-              <Box>
-                <Typography variant="body2">{t('hardware.cloneHa')}</Typography>
-                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
+              <Box sx={OPTION_LABEL_SX}>
+                <Typography variant="body2" sx={OPTION_NAME_SX}>{t('hardware.cloneHa')}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   {haTargetLocal ? t('hardware.cloneHaLocal') : t('hardware.cloneHaHelp')}
                 </Typography>
               </Box>

@@ -24,6 +24,7 @@ import mockDataJson from './mock-data.json'
 import { domainMock, resolveDomainMock } from './mocks'
 import { demoGpuExtraResources, demoGpuGuestConfig } from './mocks/gpu'
 import { microsegGuestOverlay } from './mocks/microseg'
+import { demoTemplates } from './mocks/templates'
 import cloudImagesJson from '@/data/cloudImages.json'
 
 // ---------------------------------------------------------------------------
@@ -4278,6 +4279,11 @@ export function demoResponse(req: Request): NextResponse | Response | Promise<Ne
     const allVdcs = ((MOCK_DATA['/api/v1/vdcs'] as any)?.data || []) as any[]
     const scoped = allVdcs.filter(v => v.tenantId === currentDemoTenantId)
     return NextResponse.json({ data: scoped }, { headers: demoHeaders })
+  }
+
+  // --- Proxmox Templates tab: the templates alone, scoped to the active demo tenant ---
+  if (cleanPath === '/api/v1/vms' && urlObj.searchParams.get('templates') === '1') {
+    return NextResponse.json(demoTemplates(currentDemoTenantId, demoResources('demo-pve-cluster-001')), { headers: demoHeaders })
   }
 
   // --- PBS backups/trends ---

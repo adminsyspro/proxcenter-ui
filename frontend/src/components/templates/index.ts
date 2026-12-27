@@ -1,5 +1,6 @@
 export { default as ImageCard } from './ImageCard'
 export { default as ImageCatalogTab } from './ImageCatalogTab'
+export { default as ProxmoxTemplatesTab } from './ProxmoxTemplatesTab'
 export { default as BlueprintsTab } from './BlueprintsTab'
 export { default as CreateBlueprintDialog } from './CreateBlueprintDialog'
 export { default as DeploymentsTab } from './DeploymentsTab'

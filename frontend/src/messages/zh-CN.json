@@ -8366,6 +8366,7 @@
     "convert": "转换",
     "tabs": {
       "catalog": "镜像目录",
+      "proxmox": "Proxmox 模板",
       "blueprints": "我的蓝图",
       "deployments": "部署"
     },
@@ -8636,6 +8637,15 @@
       "invalid": "格式应为 存储:snippets/文件，例如 local:snippets/base.yaml",
       "missingOnNode": "目标节点上没有此文件：部署将被拒绝。",
       "noneOnNode": "此节点上没有 snippet 文件。"
+    },
+    "proxmox": {
+      "search": "搜索模板",
+      "os": "操作系统",
+      "empty": "没有 Proxmox 模板",
+      "emptyDesc": "在 Proxmox 中转换为模板的虚拟机和容器会显示在此处。",
+      "noMatch": "没有符合这些筛选条件的模板。",
+      "partial": "部分连接或节点未响应：列表可能不完整。",
+      "loadFailed": "无法加载模板：{error}"
     }
   },
   "console": {
@@ -9285,7 +9295,9 @@
       "quota_exhausted": "您的 GPU 配额已无剩余空间（已使用 {used}，共 {count}）。",
       "gpu_check_unavailable": "目前无法核对 GPU 配额，请稍后重试。"
     },
-    "firewallManagedByProvider": "由您的服务提供商管理"
+    "firewallManagedByProvider": "由您的服务提供商管理",
+    "cloneFrom": "克隆来源",
+    "cloneCurrentState": "当前状态"
   },
   "ldap": {
     "description": "配置 LDAP/Active Directory 身份验证，允许用户使用企业凭据登录。",

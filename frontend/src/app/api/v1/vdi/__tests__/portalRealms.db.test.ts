@@ -129,7 +129,7 @@ describe('detaching a realm ends its sessions on that portal', () => {
   }
 
   beforeEach(async () => {
-    await pool({ protocols: ['novnc', 'spice', 'rdp'] })
+    await pool()
     for (const p of ['pa', 'pb']) for (const r of ['r-default', 'r-msp']) await link(p, r)
     await open('novnc', 28601, 'alice', 'pa', 'novnc', 1)
     await open('spice', 28602, 'alice', 'pa', 'spice', 3)

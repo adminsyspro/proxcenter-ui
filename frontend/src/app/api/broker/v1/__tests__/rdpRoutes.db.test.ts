@@ -19,7 +19,6 @@ import { desktop, guests, pool, resetVdi } from '../../../v1/vdi/__tests__/vdiFi
 const m = vi.hoisted(() => ({
   pve: vi.fn<(path: string, init?: any) => Promise<any>>(),
   waitForTask: vi.fn<(...a: any[]) => Promise<void>>(async () => {}),
-  openVnc: vi.fn<(...a: any[]) => Promise<any>>(),
   ensureAccount: vi.fn<(...a: any[]) => Promise<any>>(),
   ensureLinuxAccount: vi.fn<(...a: any[]) => Promise<any>>(),
   logoffLinux: vi.fn<(...a: any[]) => Promise<number>>(),
@@ -39,7 +38,6 @@ vi.mock('@/lib/vdi/reconcilerRuntime', () => ({ readGuests: async () => guests }
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: async (id: string) => ({ id, baseUrl: 'https://pve:8006' }) }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: (_conn: unknown, p: string, init: any) => m.pve(p, init) }))
 vi.mock('@/lib/proxmox/tasks', () => ({ waitForTask: m.waitForTask }))
-vi.mock('@/lib/console/open', () => ({ openVncSession: m.openVnc, openSpiceSession: m.openVnc }))
 vi.mock('@/lib/vdi/windowsGuest', () => ({ AGENT_SILENT: 'agent_silent', CHANNEL_DOWN: /^channel: /, LOCAL_TWIN: 'local_twin', ensureAccount: m.ensureAccount, allowDomainUser: m.allowDomainUser }))
 vi.mock('@/lib/vdi/logoff', async (orig) => ({ ...(await orig<typeof import('@/lib/vdi/logoff')>()), logoffWindowsSessions: m.logoff, logoffLinuxSession: m.logoffLinux }))
 vi.mock('@/lib/vdi/linuxGuest', async (orig) => ({ ...(await orig<typeof import('@/lib/vdi/linuxGuest')>()), ensureLinuxAccount: m.ensureLinuxAccount }))
@@ -122,7 +120,6 @@ beforeEach(async () => {
     if (!known) windows.set(i.marker, { name: i.names[0], password: i.password })
     return { ok: true, name: windows.get(i.marker)!.name }
   })
-  m.openVnc.mockResolvedValue({ sessionId: 'cs-1', password: 'pw', expiresAt: 1796292030000 })
   m.os.mockResolvedValue({ type: 'windows', name: 'Windows' })
   skipped = 0
   vi.spyOn(clock, 'now').mockImplementation(() => Date.now() + skipped)
@@ -136,7 +133,7 @@ beforeEach(async () => {
   await truncate(['vdi_portals', 'audit_logs'])
   await prismaTest.vdiPortal.createMany({ data: ['portal-a', 'portal-b'].map(id => ({ id, name: id, publicKey: 'k' })) })
   await prismaTest.vdiPortalRealm.createMany({ data: ['portal-a', 'portal-b'].map(portalId => ({ portalId, realmId: 'r-default' })) })
-  await pool({ protocols: ['novnc', 'rdp'], desktopNetworks: ['10.42.0.224/27'] })
+  await pool({ desktopNetworks: ['10.42.0.224/27'] })
   await prismaTest.vdiEntitlement.create({ data: { id: 'e1', poolId: 'p1', vdiUserId: 'alice' } })
   await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice', rdpCertFingerprint: FP, machineSid: 'S-1-5-21-1-2-3' })
 })
@@ -156,7 +153,6 @@ describe('connect, protocol rdp', () => {
     })
     expect(body.data.expiresAt).toBeGreaterThan(before)
     expect(await prismaTest.vdiSession.findUnique({ where: { id } })).toMatchObject({ protocol: 'rdp', portalId: 'portal-a', vdiUserId: 'alice' })
-    expect(m.openVnc).not.toHaveBeenCalled()
     expect((await d1()).windowsAccount).toBe('alice')
   })
 
@@ -166,6 +162,7 @@ describe('connect, protocol rdp', () => {
     const { data } = await (await go()).json()
     expect(await openSessions()).toEqual([data.vdiSessionId])
     expect(await prismaTest.vdiSession.findUnique({ where: { id: 'other' } })).toMatchObject({ closeReason: 'replaced' })
+    expect(m.closeStreams).toHaveBeenCalledWith('other', 'replaced')
   })
 
   it('hands out and starts a prepared desktop, and waits for its address', async () => {
@@ -186,7 +183,6 @@ describe('connect, protocol rdp', () => {
       expect(await openSessions()).toEqual(['other'])
       expect(await prismaTest.vdiSession.count()).toBe(1)
       expect(m.closeStreams).not.toHaveBeenCalled()
-      expect(m.openVnc).not.toHaveBeenCalled()
     })
     const calls = (end: string) => m.pve.mock.calls.filter(c => c[0].endsWith(end)).length
 
@@ -241,10 +237,9 @@ describe('connect, protocol rdp', () => {
       expect(await answer(await go())).toEqual(refusal(409, 'desktop_starting'))
     })
 
-    it('Proxmox not saying whose VM it is: desktop_starting, and nothing is started; noVNC still says that it failed', async () => {
+    it('Proxmox not saying whose VM it is: desktop_starting, and nothing is started', async () => {
       m.pve.mockRejectedValue(new Error('PVE 595 /nodes/pve1/qemu/28601/status/current: no route to host'))
       expect(await answer(await go())).toEqual(refusal(409, 'desktop_starting'))
-      expect(await answer(await go({ protocol: 'novnc' }))).toEqual(refusal(502, 'desktop_start_failed'))
       expect(calls('/status/start')).toBe(0)
       expect(m.ensureAccount).not.toHaveBeenCalled()
     })
@@ -447,15 +442,6 @@ describe('connect, protocol rdp', () => {
     expect(m.ensureAccount.mock.calls[0][0].node).toBe('pve2')
   })
 
-  it.each([['rdp', 'novnc'], ['novnc', 'rdp']])('an %s connect replaces the %s session of another device', async (protocol, before) => {
-    await prismaTest.vdiSession.create({ data: { id: 'other', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: before } })
-    const { data } = await (await go({ protocol })).json()
-    expect(data.protocol).toBe(protocol)
-    expect(await openSessions()).toEqual([data.vdiSessionId])
-    expect(await prismaTest.vdiSession.findUnique({ where: { id: 'other' } })).toMatchObject({ closeReason: 'replaced' })
-    expect(m.closeStreams).toHaveBeenCalledWith('other', 'replaced')
-  })
-
   it('a silent guest is asked for 3 min twice in a row, not for ever, and still opens once it answers', async () => {
     vm.addresses = null
     for (let i = 0; i < 72; i++) expect((await (await go()).json()).error).toBe('desktop_starting')
@@ -492,21 +478,13 @@ describe('connect, protocol rdp', () => {
     expect(most).toBe(1)
   })
 
-  it.each([['rdp'], ['novnc']])('%s opens a desktop whose start ended with a warning: Proxmox started it', async protocol => {
+  it('opens a desktop whose start ended with a warning: Proxmox started it', async () => {
     vm.status = 'stopped'
     const { waitForTask } = await vi.importActual<typeof import('@/lib/proxmox/tasks')>('@/lib/proxmox/tasks')
     m.waitForTask.mockImplementation(waitForTask as any)
     const answers = m.pve.getMockImplementation()!
     m.pve.mockImplementation(async (p, init) => (p.includes('/tasks/') ? { status: 'stopped', exitstatus: 'WARNINGS: 1' } : answers(p, init)))
-    const res = await go({ protocol })
-    expect([res.status, (await res.json()).data?.protocol]).toEqual([200, protocol])
-  })
-
-  it('leaves noVNC alone: a console ticket, no address, no account', async () => {
-    const { data } = await (await go({ protocol: 'novnc' })).json()
-    expect(data).toMatchObject({ protocol: 'novnc', wsPath: '/broker/v1/ws/console/cs-1' })
-    expect(m.pve).toHaveBeenCalledTimes(1)
-    expect(m.ensureAccount).not.toHaveBeenCalled()
+    expect((await go()).status).toBe(200)
   })
 })
 
@@ -828,12 +806,6 @@ describe('a pool with a domain', () => {
     expect(m.allowDomainUser.mock.calls.map(c => c[1])).toEqual([{ domain: 'corp.test', sid: SID, accountName: 'alice', previousSid: null, claimed: true }])
   })
 
-  it('noVNC asks nothing of the directory nor of Windows', async () => {
-    expect((await go({ protocol: 'novnc' })).status).toBe(200)
-    expect(ad.connections).toEqual([])
-    expect(m.allowDomainUser).not.toHaveBeenCalled()
-  })
-
   it('what costs nothing is said before the directory is asked', async () => {
     await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { desktopNetworks: [] } })
     expect(await answer(await own())).toEqual(refusal(409, 'pool_networks_missing'))
@@ -925,24 +897,5 @@ describe('a pool with a domain', () => {
     ad.user('bob', 'bob@x.test', { objectSid: sidBytes(21, 1, 2, 3, 1105) })
     expect(await answer(await own({}, { sub: 'bob' }))).toEqual(refusal(409, 'none_available'))
     expect((await (await brokerCall(desktops.GET, { method: 'GET' })).json()).data[0].available).toBe(0)
-  })
-})
-
-describe('GET /broker/v1/me/desktops, the free desktops of a pool with RDP', () => {
-  const available = async () => (await (await brokerCall(desktops.GET, { method: 'GET' })).json()).data[0].available
-  beforeEach(async () => {
-    await prismaTest.vdiDesktop.deleteMany({})
-    await desktop('ready', 28601, 'ready', { rdpCertFingerprint: FP })
-    await desktop('old', 28602, 'ready')
-    await desktop('again', 28603, 'ready', { rdpCertFingerprint: FP, prepStep: 'boot' })
-  })
-
-  it('counts the prepared ones only when nothing else opens the others', async () => {
-    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols: ['rdp'] } })
-    expect(await available()).toBe(1)
-  })
-
-  it('counts them all when another protocol opens them', async () => {
-    expect(await available()).toBe(3)
   })
 })

@@ -13,10 +13,13 @@
  * - a refusal (quota, VMID range) is recorded on the pool and the pool is left
  *   alone for REFUSAL_BACKOFF_MS, unless its settings change.
  *
- * A desktop of a pool that offers RDP is not ready once cloned: it is booted and
- * configured first, one step per pass (rdpSteps.ts). In a pool with a domain it
- * joins it then, and its computer leaves the directory after its VM, beside the
- * queue of the writes to Proxmox (domainJoin.ts).
+ * A pool made before RDP, which offers nothing, gets no new desktop: those it has
+ * are watched, given back and destroyed like any other.
+ *
+ * A desktop is not ready once cloned: it is booted and configured for RDP first,
+ * one step per pass (rdpSteps.ts). In a pool with a domain it joins it then, and
+ * its computer leaves the directory after its VM, beside the queue of the writes
+ * to Proxmox (domainJoin.ts).
  * The Windows templates being built from a VM advance the same way (templateBuild.ts).
  *
  * Safety against the inventory cache: a failed /cluster/resources reads as a
@@ -160,14 +163,6 @@ const LIVE_STATES = new Set(["provisioning", "ready", "assigned", "in_use"])
 const HELD_STATES = new Set(["assigned", "in_use"])
 /** Refusal texts shown as they are: the tenant's own quota figures, or our codes. */
 const SHOWN_REFUSAL = /^(Quota exceeded|vmid_range_full|vmid_scan_failed)/
-
-/** The number `{n}` stands for in `name`, or null when `name` does not follow `pattern`. */
-function nameNumber(pattern: string, name: string): number | null {
-  const [prefix, suffix = ""] = pattern.split("{n}")
-  if (!name.startsWith(prefix) || !name.endsWith(suffix)) return null
-  const middle = name.slice(prefix.length, name.length - suffix.length)
-  return /^\d+$/.test(middle) ? Number(middle) : null
-}
 
 /** What a refusal depends on: a change to any of these ends the back-off. */
 const settingsOf = (p: VdiPool) => JSON.stringify([p.enabled, p.templateVmid, p.templateNode, p.minSize, p.maxSize, p.spareCount, p.namePattern, p.maxConcurrentPerNode])
@@ -318,21 +313,19 @@ function refuse(pass: Pass, pool: VdiPool, code: string) {
 }
 
 /**
- * Names for the next desktops of the pool, one per call. Numbers only go up,
- * except with RDP: a Windows name holds 15 characters, so the lowest free
- * number is taken, one no VM of the cluster has, nor any desktop of the domain.
- * Null when none fits.
+ * Names for the next desktops of the pool, one per call. A Windows name holds 15
+ * characters, so the lowest free number is taken, one no VM of the cluster has,
+ * nor any desktop of the domain. Null when none fits.
  */
 function desktopNames(pass: Pass, pool: PoolRow): () => string | null {
   const used = [pass.names.get(pool.connectionId), pool.domainId ? pass.domainNames.get(pool.domainId) : undefined].filter(names => names !== undefined)
-  const rdp = offersRdp(pool)
-  let n = rdp ? 0 : Math.max(0, ...pool.desktops.map(d => nameNumber(pool.namePattern, d.name) ?? 0))
+  let n = 0
   return () => {
     let name: string
     do {
       name = pool.namePattern.replace("{n}", String(++n))
-      if (rdp && !WINDOWS_NAME.test(name)) return null
-    } while (rdp && used.some(names => names.has(name.toLowerCase())))
+      if (!WINDOWS_NAME.test(name)) return null
+    } while (used.some(names => names.has(name.toLowerCase())))
     for (const names of used) names.add(name.toLowerCase())
     return name
   }
@@ -389,10 +382,8 @@ function scheduleClones(pass: Pass, pool: PoolRow) {
 
 async function cloneDone(pass: Pass, pool: VdiPool, r: PromiseSettledResult<void>, rowId: string | null, vmid: number, name: string) {
   if (r.status === "fulfilled" && rowId) {
-    // `ready` without a look at the inventory, which was read before the clone: the
-    // task that made this VM, under this VMID and this name, just succeeded.
     // A deletion during the clone wins: the row stays `deleting`.
-    const { count } = await prisma.vdiDesktop.updateMany({ where: { id: rowId, state: "provisioning" }, data: offersRdp(pool) ? bootStep(pass.deps.now()) : { state: "ready", error: null } })
+    const { count } = await prisma.vdiDesktop.updateMany({ where: { id: rowId, state: "provisioning" }, data: bootStep(pass.deps.now()) })
     if (count === 1) pass.report.cloned++
     await safeAudit(pass, { action: "vdi.desktop.provision", category: "vdi", resourceType: "vdi_desktop", resourceId: rowId, resourceName: name, tenantId: pool.tenantId, details: { poolId: pool.id, vmid } })
     return
@@ -527,6 +518,11 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
     // carries the desktop's name is destroyed, anything else just loses its row.
     if (guests && guests.size > 0) waiting.push(...scheduleDestroys(pass, pool, guests, justGone))
     await schedulePrepSteps(pass, pool, guests)
+    if (!offersRdp(pool)) {
+      // Nothing more is made in it: whatever kept it from growing does not matter any more.
+      pass.poolError.set(pool.id, null)
+      continue
+    }
     // A template or a network unfit for RDP would fill the pool with desktops in error.
     const blocked = prepBlock(pass, pool)
     if (blocked) {

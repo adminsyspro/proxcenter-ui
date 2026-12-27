@@ -1,7 +1,7 @@
-// One VDI pool (roadmap#285): read, change its sizes and protocols, delete.
-// Connection, vDC and template are fixed once created, its domain as soon as it
-// has a desktop. A deletion is handed to the reconciler: it destroys the desktops
-// through the capped PVE queue, then removes the pool.
+// One VDI pool (roadmap#285): read, change its sizes and networks, delete.
+// Connection, vDC, template and protocols are fixed once created, its domain as
+// soon as it has a desktop. A deletion is handed to the reconciler: it destroys
+// the desktops through the capped PVE queue, then removes the pool.
 import { NextResponse } from "next/server"
 
 import { audit } from "@/lib/audit"
@@ -59,13 +59,13 @@ async function handlePatch(req: Request, ctx: Ctx) {
   // that no check looked at, a rename or a pause, conflicts with nothing but a
   // deletion.
   const sent = (...keys: Array<keyof typeof patch>) => keys.some(k => patch[k] !== undefined)
-  const { protocols, desktopNetworks, namePattern, minSize, maxSize, domainId } = pool!
+  const { desktopNetworks, namePattern, minSize, maxSize, domainId } = pool!
   const asRead = {
     id: pool!.id,
     tenantId: user.tenantId,
     deletingAt: null,
     ...(sent("domainId") && { domainId }),
-    ...(sent("protocols", "desktopNetworks", "namePattern", "maxSize", "domainId") && { protocols: { equals: protocols }, desktopNetworks: { equals: desktopNetworks }, namePattern, maxSize }),
+    ...(sent("desktopNetworks", "namePattern", "maxSize", "domainId") && { desktopNetworks: { equals: desktopNetworks }, namePattern, maxSize }),
     ...(sent("minSize", "maxSize") && { minSize, maxSize }),
   }
   let written: number

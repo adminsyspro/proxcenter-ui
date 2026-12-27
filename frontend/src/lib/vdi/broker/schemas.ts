@@ -13,10 +13,10 @@ import { z } from 'zod'
 // ---- Shared ----------------------------------------------------------------
 
 export const Id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).meta({ description: 'Opaque identifier (UUID today). Safe as a single path segment.' })
-/** How a desktop is reached: the noVNC and SPICE consoles of its VM, or RDP to the system of the desktop itself. */
-export const Protocol = z.enum(['novnc', 'spice', 'rdp'])
+/** How a desktop is reached: RDP to its own system. */
+export const Protocol = z.enum(['rdp'])
 export const PowerAction = z.enum(['start', 'reboot', 'reset', 'logoff'])
-export const ErrorCode = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).meta({ description: 'Bare error code, never a name outside the caller\'s tenant. Known codes: no_token, bad_token, unknown_portal, source_refused, bad_signature, bad_audience, expired, clock_skew, replay, binding_mismatch, feature_required, not_resolved, user_disabled, not_entitled, not_found, protocol_not_allowed, desktop_off, desktop_starting, desktop_not_prepared, session_elsewhere, signed_out, desktop_start_failed, console_unavailable, power_failed, invalid_input, rate_limited, payload_too_large, too_many_favorites, preferences_too_large, agent_unavailable, logoff_unsupported, credentials_used, windows_account_failed, pool_networks_missing, address_not_in_pool_networks, realm_not_served, portal_sources_missing, windows_password_required, windows_account_not_found, windows_account_disabled, windows_account_local_twin, windows_domain_unreachable, domain_unavailable.' })
+export const ErrorCode = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).meta({ description: 'Bare error code, never a name outside the caller\'s tenant. Known codes: no_token, bad_token, unknown_portal, source_refused, bad_signature, bad_audience, expired, clock_skew, replay, binding_mismatch, feature_required, not_resolved, user_disabled, not_entitled, not_found, desktop_off, desktop_starting, desktop_not_prepared, session_elsewhere, signed_out, desktop_start_failed, console_unavailable, power_failed, invalid_input, rate_limited, payload_too_large, too_many_favorites, preferences_too_large, agent_unavailable, logoff_unsupported, credentials_used, windows_account_failed, pool_networks_missing, address_not_in_pool_networks, realm_not_served, portal_sources_missing, windows_password_required, windows_account_not_found, windows_account_disabled, windows_account_local_twin, windows_domain_unreachable, domain_unavailable.' })
 /** DNS name of a domain, either case. */
 export const dnsName = () => z.string().max(253).regex(/^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/)
 /** sAMAccountName of a user. */
@@ -92,11 +92,11 @@ export const Desktop = z.strictObject({
 export const DesktopCard = z.strictObject({
   poolId: Id,
   poolName: z.string().max(128),
-  protocols: z.array(Protocol).min(1).meta({ uniqueItems: true }),
+  protocols: z.array(Protocol).meta({ uniqueItems: true, description: 'Empty: nothing can be opened until an administrator prepares a desktop. Either the pool was made before RDP, and offers nothing, or the caller\'s desktop was never prepared for RDP.' }),
   os: DesktopOs,
   desktop: Desktop.nullable(),
   available: nonNegativeInt(),
-}).meta({ description: 'One entitled pool: the caller\'s desktop (or null) and how many desktops are free.' })
+}).meta({ description: 'One entitled pool: the caller\'s desktop (or null) and how many desktops are free and can be opened (0 in a pool made before RDP).' })
 
 export const DesktopsResponse = z.strictObject({ data: z.array(DesktopCard) }).meta({ description: 'GET /broker/v1/me/desktops.' })
 
@@ -109,19 +109,9 @@ export const ConnectRequest = z.strictObject({
   takeover: z.boolean().default(true),
   replaces: Id.optional(),
   passwordFor: dnsName().nullable().default(null),
-}).meta({ description: 'POST /broker/v1/me/pools/{poolId}/connect. passwordFor: DNS name of the domain the portal holds a password for, null or absent when none. start: false is a console reconnecting (409 desktop_off when the desktop is off). With protocol rdp, start: false is refused with 409 signed_out when the user\'s session on a Linux desktop was closed, from inside or by logoff, and start: true opens a session again. takeover (default true): close any other open session of the desktop first (4409); false: 409 session_elsewhere while another session of the desktop is open. replaces: the vdiSessionId the console held, closed when it is the caller\'s and never counted as open elsewhere.' })
+}).meta({ description: 'POST /broker/v1/me/pools/{poolId}/connect. passwordFor: DNS name of the domain the portal holds a password for, null or absent when none. start: false is a console reconnecting (409 desktop_off when the desktop is off). start: false is also refused with 409 signed_out when the user\'s session on a Linux desktop was closed, from inside or by logoff, and start: true opens a session again. takeover (default true): close any other open session of the desktop first (4409); false: 409 session_elsewhere while another session of the desktop is open. replaces: the vdiSessionId the console held, closed when it is the caller\'s and never counted as open elsewhere.' })
 
 export const DesktopRef = z.strictObject({ id: Id, name: z.string().max(128) })
-
-export const ConsoleTicketData = z.strictObject({
-  protocol: z.enum(['novnc', 'spice']),
-  sessionId: Id,
-  vdiSessionId: Id,
-  wsPath: z.string().regex(/^\/broker\/v1\/ws\/(console|spice)\/[A-Za-z0-9_-]{1,128}$/),
-  password: z.string().max(4096),
-  expiresAt: nonNegativeInt(),
-  desktop: DesktopRef,
-}).meta({ description: 'Connect answer for protocol novnc or spice: a broker websocket ticket.' })
 
 /** A literal IPv4 or IPv6 address, never a name. */
 const literalIp = () =>
@@ -143,11 +133,10 @@ export const RdpTicketData = z.strictObject({
   expiresAt: nonNegativeInt(),
   desktop: DesktopRef,
   app: z.strictObject({ id: Id, name: z.string().min(1).max(120) }).nullable(),
-}).meta({ description: 'Connect answer for protocol rdp: the portal reaches the desktop at host:port (a literal IP address, never a name) and speaks RDP; there is no broker websocket, no sessionId and no wsPath. No account and no password here: the portal fetches them once with POST .../credentials. certFingerprint is the server certificate the connection must present. remoteApp is null for a full desktop.' })
+}).meta({ description: 'What a connect answers: the portal reaches the desktop at host:port (a literal IP address, never a name) and speaks RDP. No account and no password here: the portal fetches them once with POST .../credentials. certFingerprint is the server certificate the connection must present. remoteApp is null for a full desktop.' })
 
-/** What a connect answers, by protocol: the console ticket (novnc, spice) or the rdp ticket. */
-export const ConnectResponse = z.strictObject({ data: z.union([ConsoleTicketData, RdpTicketData]) }).meta({
-  description: 'Console ticket, by protocol. novnc and spice: wsPath is opened on the broker with a signed upgrade (bh of the empty body). rdp: see RdpTicketData. expiresAt in Unix milliseconds. vdiSessionId is the VdiSession this console opened, as listed by GET /broker/v1/me/sessions. One console per desktop: before opening, the broker closes any other open session of the same desktop (its stream ends with close code 4409, whichever device or portal holds it; a session the portal relays itself is ended with closeReason \'replaced\' and the portal closes it), unless the request says takeover: false (then 409 session_elsewhere). Such a session lives while the portal sends heartbeats (every 30 s); the broker ends it after 90 s without one.',
+export const ConnectResponse = z.strictObject({ data: RdpTicketData }).meta({
+  description: 'POST /broker/v1/me/pools/{poolId}/connect. expiresAt in Unix milliseconds. vdiSessionId is the VdiSession this connect opened, as listed by GET /broker/v1/me/sessions. One session per desktop: before opening, the broker ends any other open session of the same desktop, whichever device or portal holds it, with closeReason \'replaced\', and the portal that relays it closes it (4409), unless the request says takeover: false (then 409 session_elsewhere). A session lives while the portal sends heartbeats (every 30 s); the broker ends it after 90 s without one.',
 })
 
 const ManagedCredentials = z.strictObject({ kind: z.literal('managed'), username: z.string().min(1).max(20), password: z.string().min(1).max(128) })
@@ -203,13 +192,12 @@ export const Preferences = z.strictObject({
   version: z.literal(1),
   favorites: z.array(Id).max(MAX_FAVORITES).refine(a => new Set(a).size === a.length, 'favorites must be unique').meta({ uniqueItems: true }),
   view: z.enum(['detailed', 'dense', 'compact', 'tiles']),
-  defaultProtocol: Protocol.nullable(),
   theme: z.enum(['light', 'dark', 'system']),
   locale: z.enum(['en', 'fr', 'de', 'es', 'ko', 'zh-CN']).nullable(),
   highResolution: z.boolean().optional().meta({ description: 'High resolution mode: the desktop is shown sharp on high density screens (the user sets the scaling on the desktop). Optional: absent means false.' }),
   autoConnect: z.boolean().optional().meta({ description: 'Open the desktop on its own at sign-in when the user has a single one. Optional: absent means false.' }),
   keyboardLayout: z.enum(KEYBOARD_LAYOUTS).nullable().optional().meta({ description: 'Keyboard layout of RDP desktops. Optional: absent or null means automatic.' }),
-}).meta({ description: 'The user\'s portal settings, stored by ProxCenter on the VdiUser so they follow the user across devices. favorites are pool ids. defaultProtocol null = automatic; locale null = browser language.' })
+}).meta({ description: 'The user\'s portal settings, stored by ProxCenter on the VdiUser so they follow the user across devices. favorites are pool ids. locale null = browser language.' })
 
 export const PreferencesRequest = z.object(Preferences.shape).meta({ description: 'PUT /broker/v1/me/preferences. Replaces everything (last writer wins). Keys this broker does not know are ignored and not stored, so a newer portal can save its preferences here. 400 invalid_input, 400 too_many_favorites (more than 50, tested first), 413 preferences_too_large (body over 4 KiB); pool ids the user is no longer entitled to are dropped. 30 writes per minute per VdiUser.' })
 
@@ -228,7 +216,7 @@ export const SessionInfo = z.strictObject({
 
 export const SessionsResponse = z.strictObject({ data: z.array(SessionInfo) }).meta({ description: 'GET /broker/v1/me/sessions: the caller\'s open sessions, most recent first.' })
 
-export const DisconnectResponse = z.strictObject({ data: okData }).meta({ description: 'POST /broker/v1/me/sessions/{sessionId}/disconnect (empty body). Closes the console stream with code 4409 and ends the session (closeReason disconnected); the desktop is not touched. Not the caller\'s or no longer open: bare 404 not_found.' })
+export const DisconnectResponse = z.strictObject({ data: okData }).meta({ description: 'POST /broker/v1/me/sessions/{sessionId}/disconnect (empty body). Ends the session (closeReason disconnected), whichever device or portal holds it: the portal that relays it finds it closed at its next heartbeat. The desktop is not touched. Not the caller\'s or no longer open: bare 404 not_found.' })
 
 // ---- Document --------------------------------------------------------------------
 
@@ -238,7 +226,7 @@ export const BROKER_DEFS = {
   StatusResponse,
   ResolveRequest, ResolveResponse,
   DesktopOs, Desktop, DesktopCard, DesktopsResponse,
-  ConnectRequest, DesktopRef, ConsoleTicketData, RdpTicketData, ConnectResponse, CredentialsResponse,
+  ConnectRequest, DesktopRef, RdpTicketData, ConnectResponse, CredentialsResponse,
   EndRequest,
   PowerRequest, PowerResponse,
   ScreenshotUnavailable,

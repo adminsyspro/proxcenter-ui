@@ -24,8 +24,9 @@ const m = vi.hoisted(() => ({
   // What Proxmox itself says of a VM (status/current), apart from every other call.
   vm: vi.fn<(path: string) => Promise<any>>(),
   waitForTask: vi.fn(async () => {}),
-  openVnc: vi.fn<(...a: any[]) => Promise<any>>(),
-  openSpice: vi.fn<(...a: any[]) => Promise<any>>(),
+  // The two questions to the guest agent; rdpRoutes.db.test.ts goes through the real ones.
+  address: vi.fn<(...a: any[]) => Promise<any>>(),
+  account: vi.fn<(...a: any[]) => Promise<any>>(),
   capture: vi.fn<(...a: any[]) => Promise<any>>(),
   fresh: vi.fn<(...a: any[]) => boolean>(() => false),
   closeStreams: vi.fn<(id: string, reason: string) => number>(() => 1),
@@ -45,7 +46,9 @@ vi.mock('@/lib/vdi/reconcilerRuntime', () => ({ readGuests: async () => guests }
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: async (id: string) => ({ id, baseUrl: 'https://pve:8006' }) }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: (...a: any[]) => (String(a[1]).endsWith('/status/current') ? m.vm(a[1]) : m.pveFetch(...a)) }))
 vi.mock('@/lib/proxmox/tasks', () => ({ waitForTask: m.waitForTask }))
-vi.mock('@/lib/console/open', () => ({ openVncSession: m.openVnc, openSpiceSession: m.openSpice }))
+vi.mock('@/lib/vdi/desktopAddress', async (orig) => ({ ...(await orig<typeof import('@/lib/vdi/desktopAddress')>()), waitForDesktopAddress: m.address }))
+vi.mock('@/lib/vdi/networks', async (orig) => ({ ...(await orig<typeof import('@/lib/vdi/networks')>()), tenantAllowsAddress: async () => true }))
+vi.mock('@/lib/vdi/windowsAccount', async (orig) => ({ ...(await orig<typeof import('@/lib/vdi/windowsAccount')>()), ensureDesktopAccount: m.account }))
 vi.mock('@/lib/vdi/templateOs', () => ({ templateOs: m.os }))
 vi.mock('@/lib/vdi/logoff', async (orig) => ({ ...(await orig<typeof import('@/lib/vdi/logoff')>()), logoffWindowsSessions: m.logoff }))
 vi.mock('@/lib/console/screenshot', () => ({ captureGuestScreenshot: m.capture, hasFreshScreenshot: m.fresh }))
@@ -54,7 +57,7 @@ vi.mock('@/lib/vdi/streams', () => ({ closeVdiStreams: m.closeStreams }))
 
 process.env.VDI_BROKER_INTERNAL_TOKEN = 'tok-internal'
 
-const { endUnservedSessions } = await import('@/lib/vdi/portalRealms')
+const portalRealms = await import('@/lib/vdi/portalRealms')
 const sessionState = await import('@/lib/vdi/sessionState')
 const { _resetGuard } = await import('@/lib/vdi/broker/guard')
 const { _resetRateLimits } = await import('@/lib/vdi/broker/rateLimit')
@@ -102,6 +105,10 @@ async function expectNotServed(res: Response) {
   expect(await res.json()).toEqual({ error: 'realm_not_served' })
 }
 
+const FP = `sha256:${'ab:'.repeat(31)}ab`
+/** A desktop prepared before its first user: only such a one is opened. */
+const prepared = (id: string, vmid: number, state = 'ready', over: Record<string, unknown> = {}) => desktop(id, vmid, state, { rdpCertFingerprint: FP, machineSid: 'S-1-5-21-1-2-3', ...over })
+
 async function auditRows(action: string) {
   return prismaTest.auditLog.findMany({ where: { action }, orderBy: { timestamp: 'asc' } })
 }
@@ -128,8 +135,8 @@ beforeEach(async () => {
     const vmid = Number(path.split('/')[4])
     return { name: `vdi-sales-${vmid - 28600}`, status: guests.get(vmid)?.status ?? 'running' }
   })
-  m.openVnc.mockReset().mockResolvedValue({ sessionId: 'cs-1', wsUrl: '/ws/console/cs-1', password: 'pw', expiresAt: 1796292030000 })
-  m.openSpice.mockReset().mockResolvedValue({ sessionId: 'sp-1', wsUrl: '/ws/spice/sp-1', password: 'spw' })
+  m.address.mockReset().mockResolvedValue({ address: '10.42.0.230' })
+  m.account.mockReset().mockResolvedValue({ ok: true })
   m.capture.mockReset()
   m.setStatus.mockReset().mockImplementation((_c, _t, vmid, status) => { const g = guests.get(Number(vmid)); if (g) guests.set(Number(vmid), { ...g, status }) })
   m.fresh.mockReset().mockReturnValue(false)
@@ -141,7 +148,7 @@ beforeEach(async () => {
   await prismaTest.vdiPortal.createMany({ data: [{ id: 'portal-a', name: 'portal-a', publicKey: 'k' }, { id: 'portal-b', name: 'portal-b', publicKey: 'k' }] })
   await prismaTest.vdiPortalRealm.createMany({ data: ['portal-a', 'portal-b'].flatMap(portalId => ['r-default', 'r-msp'].map(realmId => ({ portalId, realmId }))) })
   await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { groups: ['CN=VDI-Sales,OU=Groups'] } })
-  await pool({ protocols: ['novnc', 'spice'] })
+  await pool({ desktopNetworks: ['10.42.0.224/27'] })
   await prismaTest.vdiEntitlement.create({ data: { id: 'e1', poolId: 'p1', realmId: 'r-default', groupRef: 'cn=vdi-sales,ou=groups' } })
 })
 
@@ -284,10 +291,10 @@ describe('POST /broker/v1/me/resolve', () => {
 
 describe('GET /broker/v1/me/desktops', () => {
   it('shows each entitled pool with the desktop of the caller or how many are free', async () => {
-    await desktop('d1', 28601, 'ready')
+    await prepared('d1', 28601, 'ready')
     let body = await (await brokerCall(desktops.GET)).json()
     expectContract('DesktopsResponse', body)
-    expect(body.data).toEqual([{ poolId: 'p1', poolName: 'sales', protocols: ['novnc', 'spice'], os: { type: 'windows', name: 'Windows' }, desktop: null, available: 1 }])
+    expect(body.data).toEqual([{ poolId: 'p1', poolName: 'sales', protocols: ['rdp'], os: { type: 'windows', name: 'Windows' }, desktop: null, available: 1 }])
     await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { state: 'assigned', assignedVdiUserId: 'alice', lastSessionEndAt: new Date('2026-12-02T17:45:12Z') } })
     guests.set(28601, { name: 'vdi-sales-1', node: 'pve1', status: 'running', template: false, cpu: 0.12, maxcpu: 2, mem: 2 * 2 ** 30, maxmem: 4 * 2 ** 30, uptime: 7200 })
     body = await (await brokerCall(desktops.GET)).json()
@@ -301,17 +308,49 @@ describe('GET /broker/v1/me/desktops', () => {
   })
 
   it('does not count as free a desktop that ever carried an account', async () => {
-    await desktop('d1', 28601, 'ready')
-    await desktop('d2', 28602, 'ready', { windowsPasswordEnc: 'enc' })
+    await prepared('d1', 28601, 'ready')
+    await prepared('d2', 28602, 'ready', { windowsPasswordEnc: 'enc' })
     expect((await (await brokerCall(desktops.GET)).json()).data[0].available).toBe(1)
   })
 
   it('shows neither state nor figures of another VM that took the VMID', async () => {
-    await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+    await prepared('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
     guests.set(28601, { name: 'other-tenant-db', node: 'pve1', status: 'running', template: false, cpu: 0.12, maxcpu: 2, mem: 1, maxmem: 2, uptime: 7200 })
     const body = await (await brokerCall(desktops.GET)).json()
     expectContract('DesktopsResponse', body)
     expect(body.data[0].desktop).toMatchObject({ id: 'd1', power: 'unknown', cpu: null, maxcpu: null, mem: null, maxmem: null, uptime: null })
+  })
+
+  describe('what cannot be opened over RDP', () => {
+    const card = async () => {
+      const body = await (await brokerCall(desktops.GET)).json()
+      expectContract('DesktopsResponse', body)
+      expect(body.data).toHaveLength(1)
+      return body.data[0]
+    }
+
+    it.each([['with a free desktop', false], ['with the desktop of the caller', true]])('lists a pool made before RDP, %s: no protocol, nothing available', async (_what, mine) => {
+      await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols: [] } })
+      await prepared('d1', 28601)
+      await desktop('d2', 28602)
+      if (mine) await desktop('d3', 28603, 'assigned', { assignedVdiUserId: 'alice' })
+      expect(await card()).toMatchObject({ poolId: 'p1', poolName: 'sales', protocols: [], available: 0, desktop: mine ? { id: 'd3', state: 'assigned' } : null })
+    })
+
+    it('lists the desktop of the caller that was never prepared with no protocol, once prepared with rdp', async () => {
+      await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+      await prepared('d2', 28602)
+      expect(await card()).toMatchObject({ protocols: [], desktop: { id: 'd1' }, available: 1 })
+      await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { rdpCertFingerprint: FP } })
+      expect(await card()).toMatchObject({ protocols: ['rdp'], desktop: { id: 'd1' }, available: 1 })
+    })
+
+    it('counts as free the prepared desktops only', async () => {
+      await prepared('d1', 28601)
+      await desktop('d2', 28602)
+      await prepared('d3', 28603, 'ready', { prepStep: 'boot' })
+      expect(await card()).toMatchObject({ protocols: ['rdp'], desktop: null, available: 1 })
+    })
   })
 
   it('answers 401 not_resolved for a sub never resolved', async () => {
@@ -326,22 +365,20 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
   const running = () => guests.set(28601, { node: 'pve1', status: 'running', template: false })
   const openSessions = () => prismaTest.vdiSession.findMany({ where: { endedAt: null }, orderBy: { startedAt: 'asc' } })
 
-  it('assigns a desktop, powers it on and answers a noVNC ticket on the broker path, audited with the actor', async () => {
-    await desktop('d1', 28601, 'ready')
+  it('assigns a desktop, powers it on and answers the ticket of its session, audited with the actor', async () => {
+    await prepared('d1', 28601, 'ready')
     guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
-    const res = await go({ protocol: 'novnc', start: true })
+    const res = await go({ protocol: 'rdp', start: true })
     expect(res.status).toBe(200)
     const body = await res.json()
     expectContract('ConnectResponse', body)
     const session = await prismaTest.vdiSession.findFirstOrThrow({ where: { desktopId: 'd1' } })
     expect(body.data).toEqual({
-      protocol: 'novnc', sessionId: 'cs-1', vdiSessionId: session.id, wsPath: '/broker/v1/ws/console/cs-1', password: 'pw',
-      expiresAt: 1796292030000, desktop: { id: 'd1', name: 'vdi-sales-1' },
+      protocol: 'rdp', vdiSessionId: session.id, host: '10.42.0.230', port: 3389, remoteApp: null, certFingerprint: FP,
+      expiresAt: expect.any(Number), desktop: { id: 'd1', name: 'vdi-sales-1' }, app: null,
     })
-    expect(body.data.wsPath.startsWith('/broker/v1/ws/')).toBe(true)
-    expect(session).toMatchObject({ vdiUserId: 'alice', portalId: 'portal-a', protocol: 'novnc', clientIp: '203.0.113.7', endedAt: null })
+    expect(session).toMatchObject({ vdiUserId: 'alice', portalId: 'portal-a', protocol: 'rdp', clientIp: '203.0.113.7', endedAt: null })
     expect(m.pveFetch).toHaveBeenCalledWith(expect.anything(), '/nodes/pve1/qemu/28601/status/start', expect.objectContaining({ method: 'POST' }))
-    expect(m.openVnc).toHaveBeenCalledWith(expect.anything(), { node: 'pve1', type: 'qemu', vmid: '28601', vdiSessionId: session.id })
 
     const assign = await auditRows('vdi.desktop.assign')
     expect(assign).toHaveLength(1)
@@ -350,11 +387,17 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
     const start = await auditRows('vdi.session.start')
     expect(start).toHaveLength(1)
     expectActor(start[0])
-    expect(start[0].details).toMatchObject({ sessionId: session.id, protocol: 'novnc', poolId: 'p1' })
+    expect(start[0].details).toMatchObject({ sessionId: session.id, protocol: 'rdp', poolId: 'p1' })
+
+    // The next one finds the desktop handed out, and started.
+    m.pveFetch.mockClear()
+    expect((await go({ protocol: 'rdp', start: true })).status).toBe(200)
+    expect(m.pveFetch).not.toHaveBeenCalled()
+    expect(await auditRows('vdi.desktop.assign')).toHaveLength(1)
   })
 
   describe('a realm detached from the portal while the connection opens', () => {
-    /** The bare refusal: no password or ticket id in it. */
+    /** The bare refusal: nothing of the ticket in it. */
     const expectNoTicket = async (res: Response) => {
       expect(res.status).toBe(403)
       expect(await res.text()).toBe('{"error":"realm_not_served"}')
@@ -370,92 +413,60 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
     }
 
     beforeEach(async () => {
-      await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+      await prepared('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
       running()
     })
     afterEach(() => { m.waitForTask.mockReset().mockResolvedValue(undefined) })
 
-    it.each(['novnc', 'spice'])('during the VM start: %s refused, no session opened, the one of another portal kept', async (protocol) => {
-      await prismaTest.vdiSession.create({ data: { id: 'other', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: 'novnc' } })
+    it('during the VM start: refused, no session opened, the one of another portal kept', async () => {
+      await prismaTest.vdiSession.create({ data: { id: 'other', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: 'rdp' } })
       guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
       m.waitForTask.mockImplementation(async () => { await detach('portal-a', 'r-default') })
-      await expectNoTicket(await go({ protocol, start: true }))
+      await expectNoTicket(await go({ protocol: 'rdp', start: true }))
       expect(m.waitForTask).toHaveBeenCalled()
       expect((await openSessions()).map(s => s.id)).toEqual(['other'])
       expect(await prismaTest.vdiSession.count()).toBe(1)
       expect(m.closeStreams).not.toHaveBeenCalled()
-      expect(m.openVnc).not.toHaveBeenCalled()
-      expect(m.openSpice).not.toHaveBeenCalled()
-    })
-
-    it('just before the session is created: nothing is opened on it', async () => {
-      const create = sessionState.openSessionRow
-      const spy = vi.spyOn(sessionState, 'openSessionRow').mockImplementationOnce(async data => { await detach('portal-a', 'r-default'); return create(data) })
-      try {
-        await expectNoTicket(await go({ protocol: 'novnc', start: true }))
-      } finally { spy.mockRestore() }
-      expect(m.openVnc).not.toHaveBeenCalled()
-      await expectEnded()
     })
 
     it.each([
-      ['novnc', 'before the detach looks for sessions', false], ['novnc', 'once the detach ended the session', true],
-      ['spice', 'before the detach looks for sessions', false], ['spice', 'once the detach ended the session', true],
-    ])('while the %s console opens, %s: its password is not answered', async (protocol, _name, detachEnds) => {
-      const open = protocol === 'spice' ? m.openSpice : m.openVnc
-      open.mockImplementationOnce(async () => {
-        await detach('portal-a', 'r-default')
-        if (detachEnds) await endUnservedSessions('portal-a')
-        return { sessionId: 'cs-1', wsUrl: '/x', password: 'pw', expiresAt: 1796292030000 }
-      })
-      await expectNoTicket(await go({ protocol, start: true }))
-      expect(open).toHaveBeenCalled()
+      ['just before the session is created', async (create: () => Promise<any>) => { await detach('portal-a', 'r-default'); return create() }],
+      ['once it is, and ended by the detach', async (create: () => Promise<any>) => { const row = await create(); await detach('portal-a', 'r-default'); await portalRealms.endUnservedSessions('portal-a'); return row }],
+    ])('%s: no ticket, and the session is over', async (_when, during) => {
+      const create = sessionState.openSessionRow
+      const spy = vi.spyOn(sessionState, 'openSessionRow').mockImplementationOnce(data => during(() => create(data)))
+      try {
+        await expectNoTicket(await go({ protocol: 'rdp', start: true }))
+      } finally { spy.mockRestore() }
       await expectEnded()
     })
-  })
-
-  it('answers a SPICE ticket on the broker SPICE path, and audits no second assignment', async () => {
-    await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
-    running()
-    const before = Date.now()
-    const body = await (await go({ protocol: 'spice', start: true })).json()
-    expectContract('ConnectResponse', body)
-    expect(body.data).toMatchObject({ protocol: 'spice', sessionId: 'sp-1', wsPath: '/broker/v1/ws/spice/sp-1', password: 'spw' })
-    expect(body.data.expiresAt).toBeGreaterThanOrEqual(before + 29_000)
-    expect(body.data.expiresAt).toBeLessThanOrEqual(Date.now() + 30_000)
-    expect(m.pveFetch).not.toHaveBeenCalled()
-    expect(await auditRows('vdi.desktop.assign')).toHaveLength(0)
   })
 
   it('answers a bare 404 for a pool of another tenant', async () => {
     await pool({ id: 'p2', tenantId: 'msp', name: 'msp-pool', vdcId: 'vdc-msp', templateVmid: 28700 })
     await prismaTest.vdiEntitlement.create({ data: { id: 'e2', poolId: 'p2', realmId: 'r-default', groupRef: 'cn=vdi-sales,ou=groups' } })
-    const res = await brokerCall(connect.POST, { params: { poolId: 'p2' }, body: { protocol: 'novnc', start: true } })
+    const res = await brokerCall(connect.POST, { params: { poolId: 'p2' }, body: { protocol: 'rdp', start: true } })
     expect(res.status).toBe(404)
     expect(await res.json()).toEqual({ error: 'not_found' })
   })
 
-  it('answers 400 protocol_not_allowed for a protocol the pool does not offer', async () => {
-    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols: ['novnc'] } })
-    await desktop('d1', 28601, 'ready')
-    const res = await go({ protocol: 'spice', start: true })
-    expect(res.status).toBe(400)
-    expect(await res.json()).toEqual({ error: 'protocol_not_allowed' })
-    expect(m.openSpice).not.toHaveBeenCalled()
-    expect(await prismaTest.vdiSession.count()).toBe(0)
-  })
-
-  it('answers 400 protocol_not_allowed to rdp, no pool offering it yet', async () => {
-    await desktop('d1', 28601, 'ready')
+  it.each([['free', {}], ['already of the caller', { state: 'assigned', assignedVdiUserId: 'alice' }]])('answers 409 desktop_not_prepared in a pool made before RDP, its desktop %s: none is handed out nor started', async (_what, over) => {
+    // Without networks either: that is not what its user is told.
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols: [], desktopNetworks: [] } })
+    await prepared('d1', 28601, 'ready', over)
+    const before = await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } })
     const res = await go({ protocol: 'rdp', start: true })
-    expect(res.status).toBe(400)
-    expect(await res.json()).toEqual({ error: 'protocol_not_allowed' })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'desktop_not_prepared' })
+    expect(await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } })).toEqual(before)
+    expect(m.vm).not.toHaveBeenCalled()
+    expect(m.pveFetch).not.toHaveBeenCalled()
     expect(await prismaTest.vdiSession.count()).toBe(0)
   })
 
-  it('answers 400 invalid_input for a malformed body, an unknown protocol (ssh is one) or a malformed replaces', async () => {
-    await desktop('d1', 28601, 'ready')
-    for (const body of [{ protocol: 'vnc', start: true }, { protocol: 'ssh', start: true }, { protocol: 'novnc', start: 'yes' }, { protocol: 'novnc', start: true, replaces: 'bad id/..' }, { protocol: 'novnc', start: true, x: 1 }]) {
+  it('answers 400 invalid_input for a malformed body, another protocol than rdp or a malformed replaces', async () => {
+    await prepared('d1', 28601, 'ready')
+    for (const body of [{ protocol: 'novnc', start: true }, { protocol: 'spice', start: true }, { protocol: 'ssh', start: true }, { start: true }, { protocol: 'rdp', start: 'yes' }, { protocol: 'rdp', start: true, replaces: 'bad id/..' }, { protocol: 'rdp', start: true, x: 1 }]) {
       const res = await go(body)
       expect(res.status).toBe(400)
       expect(await res.json()).toEqual({ error: 'invalid_input' })
@@ -463,11 +474,11 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
   })
 
   it('answers 502 desktop_start_failed, with a log line, when PVE cannot start the desktop', async () => {
-    await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+    await prepared('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
     guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
     m.pveFetch.mockRejectedValue(new Error('PVE 500 /nodes/pve1/qemu/28601/status/start: no space left'))
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const res = await go({ protocol: 'novnc', start: true })
+    const res = await go({ protocol: 'rdp', start: true })
     expect(res.status).toBe(502)
     expect(await res.json()).toEqual({ error: 'desktop_start_failed' })
     expect(log).toHaveBeenCalledWith('[vdi] start of desktop d1 (VMID 28601) failed: PVE 500 /nodes/pve1/qemu/28601/status/start: no space left')
@@ -476,29 +487,29 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
   })
 
   it('records the desktop as running in the inventory cache once connect started it', async () => {
-    await desktop('d1', 28601, 'ready')
+    await prepared('d1', 28601, 'ready')
     guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
-    expect((await go({ protocol: 'novnc', start: true })).status).toBe(200)
+    expect((await go({ protocol: 'rdp', start: true })).status).toBe(200)
     expect(m.setStatus).toHaveBeenCalledTimes(1)
     expect(m.setStatus).toHaveBeenCalledWith('c1', 'qemu', 28601, 'running')
   })
 
   it('opens on a desktop the inventory wrongly shows stopped, and ends the other session replaced', async () => {
-    await desktop('d1', 28601, 'in_use', { assignedVdiUserId: 'alice' })
+    await prepared('d1', 28601, 'in_use', { assignedVdiUserId: 'alice' })
     guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
-    await prismaTest.vdiSession.create({ data: { id: 'other', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: 'novnc' } })
+    await prismaTest.vdiSession.create({ data: { id: 'other', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: 'rdp' } })
     m.pveFetch.mockRejectedValue(new Error('PVE 500 VM 28601 already running'))
-    expect((await go({ protocol: 'novnc', start: true })).status).toBe(200)
+    expect((await go({ protocol: 'rdp', start: true })).status).toBe(200)
     expect(m.setStatus).toHaveBeenCalledWith('c1', 'qemu', 28601, 'running')
     expect(await prismaTest.vdiSession.findUnique({ where: { id: 'other' } })).toMatchObject({ closeReason: 'replaced' })
     expect(m.closeStreams).toHaveBeenCalledWith('other', 'replaced')
   })
 
   it('ends an open session a portal relays itself, like any other, when a console takes the desktop over', async () => {
-    await desktop('d1', 28601, 'in_use', { assignedVdiUserId: 'alice' })
+    await prepared('d1', 28601, 'in_use', { assignedVdiUserId: 'alice' })
     running()
     await prismaTest.vdiSession.create({ data: { id: 'relayed', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: 'rdp' } })
-    expect((await go({ protocol: 'novnc', start: true })).status).toBe(200)
+    expect((await go({ protocol: 'rdp', start: true })).status).toBe(200)
     expect(await prismaTest.vdiSession.findUnique({ where: { id: 'relayed' } })).toMatchObject({ closeReason: 'replaced', endedAt: expect.any(Date) })
     const beat = await brokerCall(heartbeat.POST, { params: { sessionId: 'relayed' }, method: 'POST', portalId: 'portal-b' })
     expect(beat.status).toBe(409)
@@ -506,24 +517,25 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
   })
 
   it('answers 409 desktop_off to a console reconnecting (start: false) on a desktop that is off', async () => {
-    await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+    await prepared('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
     guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
-    const res = await go({ protocol: 'novnc', start: false })
+    const res = await go({ protocol: 'rdp', start: false })
     expect(res.status).toBe(409)
     expect(await res.json()).toEqual({ error: 'desktop_off' })
     expect(m.pveFetch).not.toHaveBeenCalled()
     expect(await prismaTest.vdiSession.count()).toBe(0)
   })
 
-  it('closes the VDI session when the console cannot open', async () => {
-    await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+  it('closes the VDI session when something breaks before its ticket', async () => {
+    await prepared('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
     running()
-    m.openVnc.mockRejectedValue(new Error('vncproxy failed'))
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const res = await go({ protocol: 'novnc', start: true })
+    const served = vi.spyOn(portalRealms, 'portalServesRealm').mockResolvedValueOnce(true).mockRejectedValueOnce(new Error('db down'))
+    const res = await go({ protocol: 'rdp', start: true })
+    served.mockRestore()
     expect(res.status).toBe(502)
     expect(await res.json()).toEqual({ error: 'console_unavailable' })
-    expect(log).toHaveBeenCalledWith('[vdi] novnc console of desktop d1 (VMID 28601) could not open: vncproxy failed')
+    expect(log).toHaveBeenCalledWith('[vdi] session of desktop d1 (VMID 28601) could not open: db down')
     log.mockRestore()
     expect(await prismaTest.vdiSession.findFirst()).toMatchObject({ closeReason: 'upstream_error', endedAt: expect.any(Date) })
   })
@@ -532,49 +544,49 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
     const other = { name: 'other-tenant-db', status: 'stopped' }
     let log: any
     beforeEach(async () => {
-      await desktop('d1', 28601, 'in_use', { assignedVdiUserId: 'alice' })
-      await prismaTest.vdiSession.create({ data: { id: 'mine', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: 'novnc' } })
+      await prepared('d1', 28601, 'in_use', { assignedVdiUserId: 'alice' })
+      await prismaTest.vdiSession.create({ data: { id: 'mine', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: 'rdp' } })
       log = vi.spyOn(console, 'error').mockImplementation(() => {})
     })
     afterEach(() => { log.mockRestore() })
     const expectNothingDone = async () => {
       // Looking for a VM that left its node is all that may be asked.
       expect(m.pveFetch.mock.calls.map(c => c[1]).filter(p => p !== '/cluster/resources?type=vm')).toEqual([])
-      expect(m.openVnc).not.toHaveBeenCalled()
-      expect(m.openSpice).not.toHaveBeenCalled()
+      expect(m.address).not.toHaveBeenCalled()
+      expect(m.account).not.toHaveBeenCalled()
       expect((await openSessions()).map(s => s.id)).toEqual(['mine'])
       expect(m.closeStreams).not.toHaveBeenCalled()
       expect(log).toHaveBeenCalledWith(expect.stringContaining('desktop d1 (VMID 28601)'))
     }
 
-    it.each([['novnc', 'stopped'], ['spice', 'stopped'], ['novnc', 'running'], ['spice', 'running']])(
-      'another VM took the VMID while the inventory still shows the old name: %s, VM %s, nothing started nor opened', async (protocol, status) => {
+    it.each(['stopped', 'running'])(
+      'another VM took the VMID while the inventory still shows the old name: VM %s, nothing started nor opened', async status => {
         guests.set(28601, { name: 'vdi-sales-1', node: 'pve1', status, template: false })
         m.vm.mockResolvedValue({ ...other, status })
-        const res = await go({ protocol, start: true })
+        const res = await go({ protocol: 'rdp', start: true })
         expect(res.status).toBe(409)
         expect(await res.json()).toEqual({ error: 'desktop_unavailable' })
         await expectNothingDone()
       })
 
-    it('no answer from Proxmox is no proof: 502 desktop_start_failed, whatever the inventory shows', async () => {
+    it('no answer from Proxmox is no proof: 409 desktop_starting, whatever the inventory shows', async () => {
       guests.set(28601, { name: 'vdi-sales-1', node: 'pve1', status: 'running', template: false })
       for (const answer of [new Error('PVE 500: Configuration file does not exist'), null, { status: 'running' }]) {
         if (answer instanceof Error) m.vm.mockRejectedValue(answer)
         else m.vm.mockResolvedValue(answer)
-        const res = await go({ protocol: 'novnc', start: true })
-        expect(res.status).toBe(502)
-        expect(await res.json()).toEqual({ error: 'desktop_start_failed' })
+        const res = await go({ protocol: 'rdp', start: true })
+        expect(res.status).toBe(409)
+        expect(await res.json()).toEqual({ error: 'desktop_starting' })
       }
       await expectNothingDone()
     })
 
     it('opens while the inventory cannot be read, when Proxmox itself knows the VM', async () => {
       guests.clear()
-      expect((await go({ protocol: 'novnc', start: false })).status).toBe(200)
+      expect((await go({ protocol: 'rdp', start: false })).status).toBe(200)
       expect(m.vm).toHaveBeenCalledTimes(1)
       expect(m.vm).toHaveBeenCalledWith('/nodes/pve1/qemu/28601/status/current')
-      expect(m.openVnc).toHaveBeenCalledTimes(1)
+      expect(m.address).toHaveBeenCalledTimes(1)
     })
 
     it('opens on the node the VM moved to while the inventory still names the old one', async () => {
@@ -584,46 +596,47 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
         return { name: 'vdi-sales-1', status: 'running' }
       })
       m.pveFetch.mockImplementation(async (_c, path) => (path.startsWith('/cluster/resources') ? [{ vmid: 28601, node: 'pve2', type: 'qemu' }] : 'UPID'))
-      expect((await go({ protocol: 'novnc', start: false })).status).toBe(200)
-      expect(m.openVnc).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ node: 'pve2' }))
+      expect((await go({ protocol: 'rdp', start: false })).status).toBe(200)
+      expect(m.address).toHaveBeenCalledWith(expect.anything(), 'pve2', 28601, expect.anything())
+      expect(m.account.mock.calls[0][2]).toMatchObject({ node: 'pve2' })
       expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } }))?.node).toBe('pve2')
     })
 
     it('believes Proxmox and not the inventory about the power state', async () => {
       guests.set(28601, { name: 'vdi-sales-1', node: 'pve1', status: 'running', template: false })
       m.vm.mockResolvedValue({ name: 'vdi-sales-1', status: 'stopped' })
-      expect((await go({ protocol: 'novnc', start: false })).status).toBe(409)
-      expect((await go({ protocol: 'novnc', start: true })).status).toBe(200)
+      expect((await go({ protocol: 'rdp', start: false })).status).toBe(409)
+      expect((await go({ protocol: 'rdp', start: true })).status).toBe(200)
       expect(m.pveFetch).toHaveBeenCalledWith(expect.anything(), '/nodes/pve1/qemu/28601/status/start', expect.anything())
     })
   })
 
   it('ends a session that another connect opened while this one waited for the VM to start', async () => {
-    await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+    await prepared('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
     guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
-    const meanwhile = async () => { await prismaTest.vdiSession.create({ data: { id: 'meanwhile', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: 'spice' } }) }
+    const meanwhile = async () => { await prismaTest.vdiSession.create({ data: { id: 'meanwhile', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: 'rdp' } }) }
     m.waitForTask.mockImplementationOnce(meanwhile)
-    const id = (await (await go({ protocol: 'novnc', start: true })).json()).data.vdiSessionId
+    const id = (await (await go({ protocol: 'rdp', start: true })).json()).data.vdiSessionId
     expect((await openSessions()).map(s => s.id)).toEqual([id])
 
     await prismaTest.vdiSession.deleteMany({})
     guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
     m.waitForTask.mockImplementationOnce(meanwhile)
-    const res = await go({ protocol: 'novnc', start: true, takeover: false })
+    const res = await go({ protocol: 'rdp', start: true, takeover: false })
     expect(await res.json()).toEqual({ error: 'session_elsewhere' })
     expect((await openSessions()).map(s => s.id)).toEqual(['meanwhile'])
   })
 
   describe('one console per desktop', () => {
     beforeEach(async () => {
-      await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+      await prepared('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
       running()
     })
 
     it('a second connect (another portal) ends the first session replaced and closes its streams before opening', async () => {
-      const first = (await (await go({ protocol: 'novnc', start: true })).json()).data.vdiSessionId
+      const first = (await (await go({ protocol: 'rdp', start: true })).json()).data.vdiSessionId
       const create = vi.spyOn(sessionState, 'openSessionRow')
-      const res = await go({ protocol: 'spice', start: true }, { portalId: 'portal-b', ip: '198.51.100.24' })
+      const res = await go({ protocol: 'rdp', start: true }, { portalId: 'portal-b', ip: '198.51.100.24' })
       expect(res.status).toBe(200)
       const second = (await res.json()).data.vdiSessionId
       expect(await prismaTest.vdiSession.findUnique({ where: { id: first } })).toMatchObject({ closeReason: 'replaced', endedAt: expect.any(Date) })
@@ -638,10 +651,10 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
     })
 
     it('takeover: false while another session is open: 409 session_elsewhere, nothing closed, opened or started', async () => {
-      const first = (await (await go({ protocol: 'novnc', start: true })).json()).data.vdiSessionId
+      const first = (await (await go({ protocol: 'rdp', start: true })).json()).data.vdiSessionId
       guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
       m.pveFetch.mockClear()
-      const res = await go({ protocol: 'novnc', start: true, takeover: false }, { portalId: 'portal-b' })
+      const res = await go({ protocol: 'rdp', start: true, takeover: false }, { portalId: 'portal-b' })
       expect(res.status).toBe(409)
       expect(await res.json()).toEqual({ error: 'session_elsewhere' })
       expect((await openSessions()).map(s => s.id)).toEqual([first])
@@ -651,20 +664,20 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
     })
 
     it('takeover: false without another open session answers a ticket', async () => {
-      const res = await go({ protocol: 'novnc', start: false, takeover: false })
+      const res = await go({ protocol: 'rdp', start: false, takeover: false })
       expect(res.status).toBe(200)
       expect(await openSessions()).toHaveLength(1)
     })
 
     it('takeover absent means true', async () => {
-      const first = (await (await go({ protocol: 'novnc', start: true })).json()).data.vdiSessionId
-      expect((await go({ protocol: 'novnc', start: true })).status).toBe(200)
+      const first = (await (await go({ protocol: 'rdp', start: true })).json()).data.vdiSessionId
+      expect((await go({ protocol: 'rdp', start: true })).status).toBe(200)
       expect(await prismaTest.vdiSession.findUnique({ where: { id: first } })).toMatchObject({ closeReason: 'replaced' })
     })
 
     it('takeover: false with replaces = the own open session of this desktop: that one is replaced, new ticket', async () => {
-      const held = (await (await go({ protocol: 'novnc', start: true })).json()).data.vdiSessionId
-      const res = await go({ protocol: 'novnc', start: false, takeover: false, replaces: held })
+      const held = (await (await go({ protocol: 'rdp', start: true })).json()).data.vdiSessionId
+      const res = await go({ protocol: 'rdp', start: false, takeover: false, replaces: held })
       expect(res.status).toBe(200)
       expect(await prismaTest.vdiSession.findUnique({ where: { id: held } })).toMatchObject({ closeReason: 'replaced' })
       expect(m.closeStreams).toHaveBeenCalledWith(held, 'replaced')
@@ -672,9 +685,9 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
     })
 
     it('takeover: false with replaces and yet another open session of the desktop: 409, nothing closed', async () => {
-      const held = (await (await go({ protocol: 'novnc', start: true })).json()).data.vdiSessionId
-      const other = await prismaTest.vdiSession.create({ data: { id: 'other-device', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: 'spice' } })
-      const res = await go({ protocol: 'novnc', start: false, takeover: false, replaces: held })
+      const held = (await (await go({ protocol: 'rdp', start: true })).json()).data.vdiSessionId
+      const other = await prismaTest.vdiSession.create({ data: { id: 'other-device', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-b', protocol: 'rdp' } })
+      const res = await go({ protocol: 'rdp', start: false, takeover: false, replaces: held })
       expect(res.status).toBe(409)
       expect(await res.json()).toEqual({ error: 'session_elsewhere' })
       expect((await openSessions()).map(s => s.id).sort()).toEqual([held, other.id].sort())
@@ -683,8 +696,8 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
 
     it('takeover: false with replaces naming another VdiUser\'s open session of the same desktop: 409, that session stays open', async () => {
       // Left over from before an admin reassigned the desktop: never the caller's to close.
-      const bobs = await prismaTest.vdiSession.create({ data: { id: 'bob-on-d1', desktopId: 'd1', vdiUserId: 'bob', portalId: 'portal-b', protocol: 'novnc' } })
-      const res = await go({ protocol: 'novnc', start: false, takeover: false, replaces: bobs.id })
+      const bobs = await prismaTest.vdiSession.create({ data: { id: 'bob-on-d1', desktopId: 'd1', vdiUserId: 'bob', portalId: 'portal-b', protocol: 'rdp' } })
+      const res = await go({ protocol: 'rdp', start: false, takeover: false, replaces: bobs.id })
       expect(res.status).toBe(409)
       expect(await res.json()).toEqual({ error: 'session_elsewhere' })
       expect(await prismaTest.vdiSession.findUnique({ where: { id: bobs.id } })).toMatchObject({ endedAt: null, closeReason: null })
@@ -693,25 +706,25 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
     })
 
     it('takeover: true with replaces naming another VdiUser\'s open session of the same desktop: same as without replaces (that session replaced like any other)', async () => {
-      const bobs = await prismaTest.vdiSession.create({ data: { id: 'bob-on-d1', desktopId: 'd1', vdiUserId: 'bob', portalId: 'portal-b', protocol: 'novnc' } })
-      const res = await go({ protocol: 'novnc', start: true, replaces: bobs.id })
+      const bobs = await prismaTest.vdiSession.create({ data: { id: 'bob-on-d1', desktopId: 'd1', vdiUserId: 'bob', portalId: 'portal-b', protocol: 'rdp' } })
+      const res = await go({ protocol: 'rdp', start: true, replaces: bobs.id })
       expect(res.status).toBe(200)
       const body = await res.json()
       expectContract('ConnectResponse', body)
-      expect(Object.keys(body.data).sort()).toEqual(['desktop', 'expiresAt', 'password', 'protocol', 'sessionId', 'vdiSessionId', 'wsPath'])
+      expect(Object.keys(body.data).sort()).toEqual(['app', 'certFingerprint', 'desktop', 'expiresAt', 'host', 'port', 'protocol', 'remoteApp', 'vdiSessionId'])
       expect(await prismaTest.vdiSession.findUnique({ where: { id: bobs.id } })).toMatchObject({ closeReason: 'replaced', endedAt: expect.any(Date) })
       expect(m.closeStreams).toHaveBeenCalledWith(bobs.id, 'replaced')
       expect((await openSessions()).map(s => s.id)).toEqual([body.data.vdiSessionId])
     })
 
     it('ignores replaces naming an open session of another VdiUser on another desktop', async () => {
-      await desktop('d2', 28602, 'assigned', { assignedVdiUserId: 'bob' })
-      const bobs = await prismaTest.vdiSession.create({ data: { id: 'bob-session', desktopId: 'd2', vdiUserId: 'bob', portalId: 'portal-b', protocol: 'novnc' } })
-      const res = await go({ protocol: 'novnc', start: true, replaces: bobs.id })
+      await prepared('d2', 28602, 'assigned', { assignedVdiUserId: 'bob' })
+      const bobs = await prismaTest.vdiSession.create({ data: { id: 'bob-session', desktopId: 'd2', vdiUserId: 'bob', portalId: 'portal-b', protocol: 'rdp' } })
+      const res = await go({ protocol: 'rdp', start: true, replaces: bobs.id })
       expect(res.status).toBe(200)
       const body = await res.json()
       expectContract('ConnectResponse', body)
-      expect(Object.keys(body.data).sort()).toEqual(['desktop', 'expiresAt', 'password', 'protocol', 'sessionId', 'vdiSessionId', 'wsPath'])
+      expect(Object.keys(body.data).sort()).toEqual(['app', 'certFingerprint', 'desktop', 'expiresAt', 'host', 'port', 'protocol', 'remoteApp', 'vdiSessionId'])
       expect((await prismaTest.vdiSession.findUnique({ where: { id: bobs.id } }))?.endedAt).toBeNull()
       expect(m.closeStreams).not.toHaveBeenCalledWith(bobs.id, expect.anything())
     })
@@ -720,8 +733,8 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
       await pool({ id: 'p2', name: 'dev', templateVmid: 28600, namePattern: 'vdi-dev-{n}' })
       await prismaTest.vdiEntitlement.create({ data: { id: 'e2', poolId: 'p2', vdiUserId: 'alice' } })
       await prismaTest.vdiDesktop.create({ data: { id: 'd9', poolId: 'p2', vmid: 28609, node: 'pve1', name: 'vdi-dev-1', state: 'in_use', assignedVdiUserId: 'alice' } })
-      const elsewhere = await prismaTest.vdiSession.create({ data: { id: 'dev-session', desktopId: 'd9', vdiUserId: 'alice', portalId: 'portal-a', protocol: 'novnc' } })
-      const res = await go({ protocol: 'novnc', start: false, takeover: false, replaces: elsewhere.id })
+      const elsewhere = await prismaTest.vdiSession.create({ data: { id: 'dev-session', desktopId: 'd9', vdiUserId: 'alice', portalId: 'portal-a', protocol: 'rdp' } })
+      const res = await go({ protocol: 'rdp', start: false, takeover: false, replaces: elsewhere.id })
       expect(res.status).toBe(200)
       expect((await prismaTest.vdiSession.findUnique({ where: { id: elsewhere.id } }))?.endedAt).toBeNull()
       expect(m.closeStreams).not.toHaveBeenCalled()
@@ -974,6 +987,8 @@ describe('POST /broker/v1/me/desktops/{desktopId}/power', () => {
 describe('GET /broker/v1/me/desktops/{desktopId}/screenshot', () => {
   const shot = (desktopId = 'd1') => brokerCall(screenshot.GET, { params: { desktopId } })
   beforeEach(async () => {
+    // Only a pool that does not offer RDP has previews.
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols: [] } })
     await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
     guests.set(28601, { node: 'pve3', status: 'running', template: false })
   })
@@ -1011,7 +1026,7 @@ describe('GET /broker/v1/me/desktops/{desktopId}/screenshot', () => {
   })
 
   it('makes no capture of a desktop of a pool that offers rdp: no_display, without asking Proxmox', async () => {
-    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols: ['novnc', 'rdp'] } })
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols: ['rdp'] } })
     const body = await (await shot()).json()
     expect(body).toEqual({ data: null, reason: 'no_display' })
     expectContract('ScreenshotUnavailable', body)
@@ -1158,13 +1173,13 @@ describe('me/preferences', () => {
   const stored = (id = 'alice') => prismaTest.vdiUser.findUnique({ where: { id } }).then(u => u?.preferences)
   const put = (body: any, o: Opts = {}) => brokerCall(prefs.PUT, { method: 'PUT', body, ...o })
   const get = (o: Opts = {}) => brokerCall(prefs.GET, o)
-  const good = { version: 1, favorites: ['p1'], view: 'tiles', defaultProtocol: 'spice', theme: 'dark', locale: 'fr' }
+  const good = { version: 1, favorites: ['p1'], view: 'tiles', theme: 'dark', locale: 'fr' }
 
   it('GET without a stored value answers the defaults', async () => {
     const res = await get()
     expect(res.status).toBe(200)
     const body = await res.json()
-    expect(body).toEqual({ data: { version: 1, favorites: [], view: 'detailed', defaultProtocol: null, theme: 'system', locale: null, highResolution: false, autoConnect: false, keyboardLayout: null } })
+    expect(body).toEqual({ data: { version: 1, favorites: [], view: 'detailed', theme: 'system', locale: null, highResolution: false, autoConnect: false, keyboardLayout: null } })
     expectContract('PreferencesResponse', body)
     expect(await stored()).toBeNull()
   })
@@ -1222,7 +1237,7 @@ describe('me/preferences', () => {
   it('PUT refuses a value out of the contract with 400 invalid_input, storing nothing', async () => {
     const bad: any[] = [
       { ...good, view: 'list' }, { ...good, version: 2 }, { ...good, theme: 'blue' }, { ...good, locale: 'it' },
-      { ...good, defaultProtocol: 'vnc' }, { ...good, defaultProtocol: 'ssh' }, { ...good, favorites: ['p1', 'p1'] }, { ...good, favorites: ['a/b'] },
+      { ...good, favorites: ['p1', 'p1'] }, { ...good, favorites: ['a/b'] },
       { ...good, highResolution: 'yes' }, { version: 1 }, [], null,
     ]
     for (const body of bad) {
@@ -1235,7 +1250,7 @@ describe('me/preferences', () => {
   })
 
   it('ignores and does not store a preference this broker does not know', async () => {
-    const res = await put({ version: 1, favorites: [], view: 'tiles', defaultProtocol: null, theme: 'dark', locale: null, autoConnect: true, futureSetting: 'x' })
+    const res = await put({ version: 1, favorites: [], view: 'tiles', theme: 'dark', locale: null, autoConnect: true, futureSetting: 'x' })
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.data.autoConnect).toBe(true)
@@ -1245,12 +1260,18 @@ describe('me/preferences', () => {
   })
 
   it('still refuses a known preference with a wrong value', async () => {
-    expect((await put({ version: 1, favorites: [], view: 'huge', defaultProtocol: null, theme: 'dark', locale: null, futureSetting: 'x' })).status).toBe(400)
+    expect((await put({ version: 1, favorites: [], view: 'huge', theme: 'dark', locale: null, futureSetting: 'x' })).status).toBe(400)
   })
 
-  it('stores defaultProtocol rdp as the contract enum says, and reads it back', async () => {
-    expect((await (await put({ ...good, defaultProtocol: 'rdp' })).json()).data.defaultProtocol).toBe('rdp')
-    expect((await (await get()).json()).data.defaultProtocol).toBe('rdp')
+  it('saves the preferences of a portal that still sends a default protocol, without it', async () => {
+    for (const defaultProtocol of ['spice', 'rdp', null]) {
+      const res = await put({ ...good, defaultProtocol })
+      expect(res.status).toBe(200)
+      const body = await res.json()
+      expectContract('PreferencesResponse', body)
+      expect(body.data).toMatchObject(good)
+      for (const kept of [body.data, await stored(), (await (await get()).json()).data]) expect(kept).not.toHaveProperty('defaultProtocol')
+    }
   })
 
   it('stores a keyboard layout, then reads an absent one as automatic', async () => {
@@ -1308,7 +1329,7 @@ describe('me/preferences', () => {
 
 describe('me/sessions and disconnect', () => {
   const open = async (id: string, vdiUserId: string, startedAt: string, over: Record<string, unknown> = {}) => {
-    await prismaTest.vdiSession.create({ data: { id, desktopId: 'd1', vdiUserId, portalId: 'portal-a', protocol: 'spice', startedAt: new Date(startedAt), clientIp: '198.51.100.24', ...over } as any })
+    await prismaTest.vdiSession.create({ data: { id, desktopId: 'd1', vdiUserId, portalId: 'portal-a', protocol: 'rdp', startedAt: new Date(startedAt), clientIp: '198.51.100.24', ...over } as any })
   }
   const disc = (id: string, o: Opts = {}) => brokerCall(disconnect.POST, { params: { sessionId: id }, method: 'POST', ...o })
 
@@ -1318,7 +1339,7 @@ describe('me/sessions and disconnect', () => {
   })
 
   it('lists only the open sessions of the caller, most recent first, in the contract shape', async () => {
-    await open('s-old', 'alice', '2026-12-01T10:00:00Z', { protocol: 'novnc', clientIp: null })
+    await open('s-old', 'alice', '2026-12-01T10:00:00Z', { clientIp: null })
     await open('s-new', 'alice', '2026-12-01T11:00:00Z', { portalId: 'portal-b' })
     await open('s-closed', 'alice', '2026-12-01T12:00:00Z', { endedAt: new Date(), closeReason: 'closed' })
     await open('s-bob', 'bob', '2026-12-01T13:00:00Z', { desktopId: 'd2' })
@@ -1326,8 +1347,8 @@ describe('me/sessions and disconnect', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.data).toEqual([
-      { id: 's-new', desktopId: 'd1', desktopName: 'vdi-sales-1', poolId: 'p1', poolName: 'sales', protocol: 'spice', startedAt: Date.parse('2026-12-01T11:00:00Z'), clientIp: '198.51.100.24' },
-      { id: 's-old', desktopId: 'd1', desktopName: 'vdi-sales-1', poolId: 'p1', poolName: 'sales', protocol: 'novnc', startedAt: Date.parse('2026-12-01T10:00:00Z'), clientIp: '' },
+      { id: 's-new', desktopId: 'd1', desktopName: 'vdi-sales-1', poolId: 'p1', poolName: 'sales', protocol: 'rdp', startedAt: Date.parse('2026-12-01T11:00:00Z'), clientIp: '198.51.100.24' },
+      { id: 's-old', desktopId: 'd1', desktopName: 'vdi-sales-1', poolId: 'p1', poolName: 'sales', protocol: 'rdp', startedAt: Date.parse('2026-12-01T10:00:00Z'), clientIp: '' },
     ])
     expectContract('SessionsResponse', body)
     expect(JSON.stringify(body)).not.toMatch(/portal/)
@@ -1336,13 +1357,6 @@ describe('me/sessions and disconnect', () => {
   it('lists nothing for a user without session', async () => {
     const body = await (await brokerCall(sessions.GET)).json()
     expect(body).toEqual({ data: [] })
-    expectContract('SessionsResponse', body)
-  })
-
-  it('lists a session the portal relays itself (rdp) as is', async () => {
-    await open('s-rdp', 'alice', '2026-12-01T10:00:00Z', { protocol: 'rdp' })
-    const body = await (await brokerCall(sessions.GET)).json()
-    expect(body.data[0].protocol).toBe('rdp')
     expectContract('SessionsResponse', body)
   })
 
@@ -1475,7 +1489,7 @@ describe('relayed sessions: heartbeat and end', () => {
       [desktops.GET, {}],
       [prefs.GET, {}],
       [prefs.PUT, { method: 'PUT', body: {} }],
-      [connect.POST, { params: { poolId: 'p1' }, body: { protocol: 'novnc' } }],
+      [connect.POST, { params: { poolId: 'p1' }, body: { protocol: 'rdp' } }],
       [power.POST, { params: { desktopId: 'd1' }, body: { action: 'reboot' } }],
       [screenshot.GET, { params: { desktopId: 'd1' } }],
     ]

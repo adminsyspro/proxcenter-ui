@@ -440,7 +440,7 @@ describe('joining', () => {
   })
 
   it('is given back free, joined or not, in a pool that stops offering RDP', async () => {
-    await pool({ protocols: ['novnc'] })
+    await pool({ protocols: [] })
     const l = lab()
     await inStep(l, 1, 'join')
     await l.upTo(3 * MIN)

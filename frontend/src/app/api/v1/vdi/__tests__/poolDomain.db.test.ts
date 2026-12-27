@@ -41,7 +41,7 @@ const HIDDEN = {
 const domain = (id: string, tenantIds: string[] = [], over: Record<string, unknown> = {}) =>
   prismaTest.vdiDomain.create({ data: { id, name: `Domain ${id}`, ...HIDDEN, ...over, tenants: { create: tenantIds.map(tenantId => ({ tenantId })) } } as any })
 
-const body = { name: 'office', connectionId: 'c1', vdcId: 'vdc-msp', templateVmid: 28700, templateNode: 'pve1', namePattern: 'vdi-{n}', minSize: 0, maxSize: 3, spareCount: 1, protocols: ['rdp'], desktopNetworks: ['10.7.0.0/25'] }
+const body = { name: 'office', connectionId: 'c1', vdcId: 'vdc-msp', templateVmid: 28700, templateNode: 'pve1', namePattern: 'vdi-{n}', minSize: 0, maxSize: 3, spareCount: 1, desktopNetworks: ['10.7.0.0/25'] }
 const ofMsp = { tenantId: 'msp', vdcId: 'vdc-msp', templateVmid: 28700, namePattern: 'vdi-{n}', protocols: ['rdp'], desktopNetworks: ['10.7.0.0/25'] }
 const answer = async (res: Response) => ({ status: res.status, json: await res.json() })
 const create = async (over: Record<string, unknown> = {}) => answer(await callRoute(pools.POST as any, { body: { ...body, ...over } }))
@@ -220,16 +220,11 @@ describe('a domain and a template that is not Windows', () => {
     expect(await prismaTest.vdiPool.count()).toBe(0)
   })
 
-  it('is refused whichever of the domain and the protocol comes last, or both at once', async () => {
+  it('is refused for a pool that takes the domain later', async () => {
     systems.set(28700, 'linux')
-    await pool({ ...ofMsp, protocols: ['novnc'] })
-    expect(await patch({ domainId: 'a', protocols: ['novnc', 'rdp'] })).toEqual(NEEDS_WINDOWS)
-    // Without RDP no desktop joins anything.
-    expect((await patch({ domainId: 'a' })).status).toBe(200)
-    expect(await patch({ protocols: ['novnc', 'rdp'] })).toEqual(NEEDS_WINDOWS)
-    expect((await patch({ protocols: ['novnc', 'rdp'], domainId: null })).status).toBe(200)
+    await pool(ofMsp)
     expect(await patch({ domainId: 'a' })).toEqual(NEEDS_WINDOWS)
-    expect(await stored()).toMatchObject({ protocols: ['novnc', 'rdp'], domainId: null })
+    expect((await stored()).domainId).toBeNull()
   })
 
   it('is refused more desktops, should the template have changed since', async () => {

@@ -16,7 +16,7 @@ type Prefs = ReturnType<typeof Preferences.parse>
 /** What is stored always has the settings a portal may leave out. */
 type StoredPrefs = Prefs & Required<Pick<Prefs, 'highResolution' | 'autoConnect' | 'keyboardLayout'>>
 
-const DEFAULTS = { version: 1, favorites: [], view: 'detailed', defaultProtocol: null, theme: 'system', locale: null, highResolution: false, autoConnect: false, keyboardLayout: null } as const
+const DEFAULTS = { version: 1, favorites: [], view: 'detailed', theme: 'system', locale: null, highResolution: false, autoConnect: false, keyboardLayout: null } as const
 
 /** Favorites of pools the user may still use, in their order. */
 async function entitledFavorites(principal: VdiPrincipal, favorites: string[]): Promise<string[]> {

@@ -8,9 +8,8 @@
  * advisory lock on (user, pool) serialises the two calls, the second one finds
  * the desktop the first one took.
  *
- * Only a desktop prepared before its first user can be opened over RDP. In a
- * pool that offers it, RDP takes a prepared desktop and nothing else, the other
- * protocols leave the prepared ones for last.
+ * Only a desktop prepared before its first user can be opened over RDP: no other
+ * one is handed out.
  */
 import type { Prisma } from "@prisma/client"
 
@@ -39,15 +38,8 @@ export const FREE = { state: "ready", assignedVdiUserId: null, windowsPasswordEn
 
 export const PREPARED = { rdpCertFingerprint: { not: null }, prepStep: null } satisfies Prisma.VdiDesktopWhereInput
 
-/** Which free desktops to try, the kinds in order of preference. */
-function kindsFor(protocol: string, poolProtocols: string[]): Prisma.VdiDesktopWhereInput[] {
-  if (protocol === "rdp") return [PREPARED]
-  return poolProtocols.includes("rdp") ? [{ NOT: PREPARED }, PREPARED] : [{}]
-}
-
-export async function assignDesktop(p: VdiPrincipal, poolId: string, protocol: string): Promise<AssignResult> {
-  const pool = (await entitledPools(p)).find(p => p.id === poolId)
-  if (!pool) return { ok: false, reason: "not_entitled" }
+export async function assignDesktop(p: VdiPrincipal, poolId: string): Promise<AssignResult> {
+  if (!(await entitledPools(p)).some(pool => pool.id === poolId)) return { ok: false, reason: "not_entitled" }
 
   return prisma.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`vdi-assign:${p.vdiUserId}:${poolId}`}))`
@@ -65,25 +57,23 @@ export async function assignDesktop(p: VdiPrincipal, poolId: string, protocol: s
     // all queueing on the oldest ones, and a user who loses a claim tries
     // the next desktop, so nobody hears none_available while one is free.
     const free = { ...FREE, poolId }
-    for (const kind of kindsFor(protocol, pool.protocols)) {
-      const ready = await tx.vdiDesktop.findMany({
-        where: { ...free, ...kind },
-        orderBy: [{ createdAt: "asc" }, { vmid: "asc" }],
-        select: { id: true },
+    const ready = await tx.vdiDesktop.findMany({
+      where: { ...free, ...PREPARED },
+      orderBy: [{ createdAt: "asc" }, { vmid: "asc" }],
+      select: { id: true },
+    })
+    const start = Math.floor(Math.random() * ready.length)
+    for (let i = 0; i < ready.length; i++) {
+      const { id } = ready[(start + i) % ready.length]
+      const { count } = await tx.vdiDesktop.updateMany({
+        where: { id, ...free, ...PREPARED },
+        data: { state: "assigned", assignedVdiUserId: p.vdiUserId },
       })
-      const start = Math.floor(Math.random() * ready.length)
-      for (let i = 0; i < ready.length; i++) {
-        const { id } = ready[(start + i) % ready.length]
-        const { count } = await tx.vdiDesktop.updateMany({
-          where: { id, ...free, ...kind },
-          data: { state: "assigned", assignedVdiUserId: p.vdiUserId },
-        })
-        if (count === 1) return { ok: true, fresh: true, desktop: await tx.vdiDesktop.findUniqueOrThrow({ where: { id } }) }
-      }
+      if (count === 1) return { ok: true, fresh: true, desktop: await tx.vdiDesktop.findUniqueOrThrow({ where: { id } }) }
     }
 
     // Free ones, but none RDP can open: an admin resets them to have them prepared.
-    if (protocol === "rdp" && (await tx.vdiDesktop.count({ where: free })) > 0) return { ok: false, reason: "desktop_not_prepared" }
+    if ((await tx.vdiDesktop.count({ where: free })) > 0) return { ok: false, reason: "desktop_not_prepared" }
     return { ok: false, reason: "none_available" }
   })
 }

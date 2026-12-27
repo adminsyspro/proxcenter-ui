@@ -1,6 +1,8 @@
 // GET /broker/v1/me/desktops (roadmap#285): one card per pool the portal
 // user is entitled to, with their desktop (power state and figures from the
-// inventory cache, no PVE call of its own) or how many desktops are free.
+// inventory cache, no PVE call of its own) or how many desktops are free. What
+// cannot be opened, a pool made before RDP or a desktop held but never prepared
+// for it, is listed without a protocol: the user reads that it is not ready.
 import { prisma } from '@/lib/db/prisma'
 import { desktopView } from '@/lib/vdi/api'
 import { FREE, PREPARED } from '@/lib/vdi/assign'
@@ -8,6 +10,7 @@ import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError } from '@/lib/vdi/broker/http'
 import { entitledPools } from '@/lib/vdi/entitlements'
 import { desktopSystem } from '@/lib/vdi/linuxGuest'
+import { offersRdp } from '@/lib/vdi/rdpSteps'
 import { isOurs } from '@/lib/vdi/reconcilerPass'
 import { readGuests } from '@/lib/vdi/reconcilerRuntime'
 import { type DesktopOs, templateOs } from '@/lib/vdi/templateOs'
@@ -29,8 +32,7 @@ export async function GET(req: Request) {
     if (!guestsByConnection.has(pool.connectionId)) guestsByConnection.set(pool.connectionId, await readGuests(pool.connectionId).catch(() => null))
     const [held, available] = await Promise.all([
       prisma.vdiDesktop.findFirst({ where: { poolId: pool.id, assignedVdiUserId: principal.vdiUserId, state: { in: ['assigned', 'in_use'] } } }),
-      // Over RDP alone an unprepared desktop is not handed out; another protocol opens it.
-      prisma.vdiDesktop.count({ where: { ...FREE, ...(pool.protocols.every(p => p === 'rdp') && PREPARED), poolId: pool.id } }),
+      offersRdp(pool) ? prisma.vdiDesktop.count({ where: { ...FREE, ...PREPARED, poolId: pool.id } }) : 0,
     ])
     const inventory = guestsByConnection.get(pool.connectionId) ?? null
     // Never the figures of another VM that took the VMID.
@@ -41,7 +43,7 @@ export async function GET(req: Request) {
     data.push({
       poolId: pool.id,
       poolName: pool.name,
-      protocols: pool.protocols,
+      protocols: offersRdp(pool) && (!view || view.rdpReady) ? ['rdp'] : [],
       os: system ? SEEN[system] : await templateOs(pool),
       desktop: view && {
         id: view.id, name: view.name, state: view.state, power: view.power, lastSessionEndAt: view.lastSessionEndAt,

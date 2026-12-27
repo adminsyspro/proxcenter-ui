@@ -35,7 +35,7 @@ beforeEach(async () => {
 describe('VDI schema', () => {
   it('creates a persistent pool with the spec defaults', async () => {
     const p = await pool()
-    expect(p).toMatchObject({ type: 'persistent', protocols: ['novnc', 'spice'], maxConcurrentPerNode: 2, enabled: true, lastError: null, vdcId: null })
+    expect(p).toMatchObject({ type: 'persistent', protocols: ['rdp'], maxConcurrentPerNode: 2, enabled: true, lastError: null, vdcId: null })
   })
 
   it('drops the IdP groups column of the app users', async () => {
@@ -51,7 +51,7 @@ describe('VDI schema', () => {
   })
 
   it('reads preferences back as written', async () => {
-    const prefs = { version: 1, favorites: ['d1'], view: 'grid', defaultProtocol: 'spice', theme: 'dark', locale: 'fr', highResolution: true }
+    const prefs = { version: 1, favorites: ['d1'], view: 'grid', theme: 'dark', locale: 'fr', highResolution: true }
     await prismaTest.vdiUser.update({ where: { id: 'u1' }, data: { preferences: prefs } })
     expect((await prismaTest.vdiUser.findUnique({ where: { id: 'u1' } }))?.preferences).toEqual(prefs)
   })

@@ -38,8 +38,10 @@ async function seed() {
   ] })
 }
 
-const desktop = (id: string, poolId: string, vmid: number, state = 'ready', assignedVdiUserId: string | null = null) =>
-  prismaTest.vdiDesktop.create({ data: { id, poolId, vmid, node: 'pve1', name: id, state, assignedVdiUserId } })
+const FP = `sha256:${'ab:'.repeat(31)}ab`
+/** Prepared, unless `over` says otherwise. */
+const desktop = (id: string, poolId: string, vmid: number, state = 'ready', assignedVdiUserId: string | null = null, over: Record<string, unknown> = {}) =>
+  prismaTest.vdiDesktop.create({ data: { id, poolId, vmid, node: 'pve1', name: id, state, assignedVdiUserId, rdpCertFingerprint: FP, ...over } })
 
 beforeEach(async () => {
   await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_users', 'vdi_realms'])
@@ -72,9 +74,9 @@ describe('assignDesktop', () => {
   it('gives a ready desktop at the first connection and the same one afterwards', async () => {
     await desktop('d1', 'sales', 28611)
     await desktop('d2', 'sales', 28612)
-    const first = await assignDesktop(alice, 'sales', 'novnc')
+    const first = await assignDesktop(alice, 'sales')
     expect(first.ok).toBe(true)
-    const again = await assignDesktop(alice, 'sales', 'novnc')
+    const again = await assignDesktop(alice, 'sales')
     expect(again.ok === true && first.ok === true && again.desktop.id === first.desktop.id).toBe(true)
     // Only the first call hands the desktop out (the route audits it once).
     expect(first.ok === true && first.fresh).toBe(true)
@@ -85,24 +87,24 @@ describe('assignDesktop', () => {
   it('does not hand a new desktop to a user whose own desktop is in error', async () => {
     await desktop('d1', 'sales', 28611, 'error', 'alice')
     await desktop('d2', 'sales', 28612)
-    expect(await assignDesktop(alice, 'sales', 'novnc')).toEqual({ ok: false, reason: 'desktop_unavailable' })
+    expect(await assignDesktop(alice, 'sales')).toEqual({ ok: false, reason: 'desktop_unavailable' })
     expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd2' } }))?.assignedVdiUserId).toBeNull()
   })
 
   it('refuses a pool the user is not entitled to', async () => {
     await desktop('d1', 'dev', 28611)
-    expect(await assignDesktop(alice, 'dev', 'novnc')).toEqual({ ok: false, reason: 'not_entitled' })
+    expect(await assignDesktop(alice, 'dev')).toEqual({ ok: false, reason: 'not_entitled' })
   })
 
   it('says none_available when no desktop is ready', async () => {
     await desktop('d1', 'sales', 28611, 'provisioning')
-    expect(await assignDesktop(alice, 'sales', 'novnc')).toEqual({ ok: false, reason: 'none_available' })
+    expect(await assignDesktop(alice, 'sales')).toEqual({ ok: false, reason: 'none_available' })
   })
 
   it('hands the last free desktop to one of two racing users only', async () => {
     await prismaTest.vdiEntitlement.create({ data: { id: 'e5', poolId: 'dev', vdiUserId: 'carol' } })
     await desktop('d1', 'dev', 28611)
-    const [a, b] = await Promise.all([assignDesktop(bob, 'dev', 'novnc'), assignDesktop(carol, 'dev', 'novnc')])
+    const [a, b] = await Promise.all([assignDesktop(bob, 'dev'), assignDesktop(carol, 'dev')])
     expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1)
     expect([a, b].find(r => r.ok === false)).toEqual({ ok: false, reason: 'none_available' })
   })
@@ -111,7 +113,7 @@ describe('assignDesktop', () => {
     const users = Array.from({ length: 12 }, (_, i) => `u${i}`)
     for (const u of users) await prismaTest.vdiUser.create({ data: { id: u, realmId: 'r1', tenantId: 't1', subject: u, email: `${u}@x` } })
     for (let i = 0; i < 12; i++) await desktop(`d${i}`, 'sales', 28620 + i)
-    const results = await Promise.all(users.map(u => assignDesktop({ ...alice, vdiUserId: u }, 'sales', 'novnc')))
+    const results = await Promise.all(users.map(u => assignDesktop({ ...alice, vdiUserId: u }, 'sales')))
     expect(results.filter(r => r.ok === false)).toEqual([])
     expect(new Set(results.map(r => (r.ok === true ? r.desktop.id : null))).size).toBe(12)
     expect(await prismaTest.vdiDesktop.count({ where: { state: 'ready', assignedVdiUserId: null } })).toBe(0)
@@ -120,64 +122,46 @@ describe('assignDesktop', () => {
   it('never gives one user two desktops when the same user connects twice at once', async () => {
     await desktop('d1', 'sales', 28611)
     await desktop('d2', 'sales', 28612)
-    await Promise.all([assignDesktop(alice, 'sales', 'novnc'), assignDesktop(alice, 'sales', 'novnc')])
+    await Promise.all([assignDesktop(alice, 'sales'), assignDesktop(alice, 'sales')])
     expect(await prismaTest.vdiDesktop.count({ where: { assignedVdiUserId: 'alice' } })).toBe(1)
     expect(await prismaTest.vdiDesktop.count({ where: { state: 'ready', assignedVdiUserId: null } })).toBe(1)
   })
 })
 
-describe('assignDesktop in a pool that offers rdp', () => {
-  const FP = `sha256:${'ab:'.repeat(31)}ab`
-  const rdpReady = (id: string, vmid: number, over: Record<string, unknown> = {}) =>
-    prismaTest.vdiDesktop.create({ data: { id, poolId: 'sales', vmid, node: 'pve1', name: id, state: 'ready', rdpCertFingerprint: FP, ...over } })
-  beforeEach(async () => { await prismaTest.vdiPool.update({ where: { id: 'sales' }, data: { protocols: ['novnc', 'rdp'] } }) })
-  // The choice is random: enough desktops of the wrong kind to be caught by it.
-  const decoys = async (make: (id: string, vmid: number) => Promise<unknown>) => { for (let i = 0; i < 8; i++) await make(`x${i}`, 28700 + i) }
+describe('assignDesktop and the preparation of the desktops', () => {
+  const NEVER = { rdpCertFingerprint: null }
 
-  it('hands an rdp user a prepared desktop, whatever the others', async () => {
-    await decoys((id, vmid) => desktop(id, 'sales', vmid))
-    await rdpReady('good', 28611)
-    expect(await assignDesktop(alice, 'sales', 'rdp')).toMatchObject({ ok: true, fresh: true, desktop: { id: 'good' } })
+  it('hands out a prepared desktop, whatever the others', async () => {
+    // The choice is random: enough desktops of the wrong kind to be caught by it.
+    for (let i = 0; i < 8; i++) await desktop(`x${i}`, 'sales', 28700 + i, 'ready', null, NEVER)
+    await desktop('good', 'sales', 28611)
+    expect(await assignDesktop(alice, 'sales')).toMatchObject({ ok: true, fresh: true, desktop: { id: 'good' } })
   })
 
   it('says desktop_not_prepared and assigns nothing when only unprepared desktops are free', async () => {
-    await desktop('d1', 'sales', 28611)
-    await rdpReady('halfway', 28612, { prepStep: 'stop' })
-    expect(await assignDesktop(alice, 'sales', 'rdp')).toEqual({ ok: false, reason: 'desktop_not_prepared' })
+    await desktop('d1', 'sales', 28611, 'ready', null, NEVER)
+    await desktop('halfway', 'sales', 28612, 'ready', null, { prepStep: 'stop' })
+    expect(await assignDesktop(alice, 'sales')).toEqual({ ok: false, reason: 'desktop_not_prepared' })
     expect(await prismaTest.vdiDesktop.count({ where: { assignedVdiUserId: { not: null } } })).toBe(0)
   })
 
   it('says none_available when nothing at all is free', async () => {
-    await rdpReady('taken', 28611, { state: 'assigned', assignedVdiUserId: 'bob' })
-    expect(await assignDesktop(alice, 'sales', 'rdp')).toEqual({ ok: false, reason: 'none_available' })
-  })
-
-  it('gives the other protocols an unprepared desktop first, a prepared one when there is no other', async () => {
-    await decoys((id, vmid) => rdpReady(id, vmid))
-    await desktop('plain', 'sales', 28611)
-    expect(await assignDesktop(alice, 'sales', 'novnc')).toMatchObject({ ok: true, desktop: { id: 'plain' } })
-    expect(await assignDesktop({ ...alice, vdiUserId: 'bob' }, 'sales', 'spice')).toMatchObject({ ok: true, fresh: true })
+    await desktop('taken', 'sales', 28611, 'assigned', 'bob')
+    expect(await assignDesktop(alice, 'sales')).toEqual({ ok: false, reason: 'none_available' })
   })
 
   it('keeps the desktop a user already has, prepared or not', async () => {
-    await desktop('mine', 'sales', 28611, 'assigned', 'alice')
-    await rdpReady('good', 28612)
-    expect(await assignDesktop(alice, 'sales', 'rdp')).toMatchObject({ ok: true, fresh: false, desktop: { id: 'mine', rdpCertFingerprint: null } })
+    await desktop('mine', 'sales', 28611, 'assigned', 'alice', NEVER)
+    await desktop('good', 'sales', 28612)
+    expect(await assignDesktop(alice, 'sales')).toMatchObject({ ok: true, fresh: false, desktop: { id: 'mine', rdpCertFingerprint: null } })
   })
 
   it('never gives anyone a desktop that carried the account of somebody', async () => {
-    await rdpReady('carried', 28611, { windowsPasswordEnc: 'enc', windowsAccount: 'bob' })
+    await desktop('carried', 'sales', 28611, 'ready', null, { windowsPasswordEnc: 'enc', windowsAccount: 'bob' })
     // An account of a domain leaves no password.
-    await rdpReady('domain', 28612, { windowsAccount: 'bob' })
-    await rdpReady('halfway', 28613, { windowsAccountSid: 'S-1-5-21-1-2-3-1104' })
-    for (const protocol of ['rdp', 'novnc']) expect(await assignDesktop(alice, 'sales', protocol)).toEqual({ ok: false, reason: 'none_available' })
-  })
-
-  it('hands the last prepared desktop to one of two racing users only', async () => {
-    await rdpReady('good', 28612)
-    const results = await Promise.all(['alice', 'bob'].map(vdiUserId => assignDesktop({ ...alice, vdiUserId }, 'sales', 'rdp')))
-    expect(results.filter(r => r.ok)).toHaveLength(1)
-    expect(results.find(r => !r.ok)).toEqual({ ok: false, reason: 'none_available' })
+    await desktop('domain', 'sales', 28612, 'ready', null, { windowsAccount: 'bob' })
+    await desktop('halfway', 'sales', 28613, 'ready', null, { windowsAccountSid: 'S-1-5-21-1-2-3-1104' })
+    expect(await assignDesktop(alice, 'sales')).toEqual({ ok: false, reason: 'none_available' })
   })
 })
 

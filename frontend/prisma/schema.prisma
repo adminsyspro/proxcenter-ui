@@ -2147,7 +2147,8 @@ model VdiPool {
   connection           Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
   name                 String
   type                 String     @default("persistent")
-  protocols            String[]   @default(["novnc", "spice"])
+  // ["rdp"], or [] for a pool made before RDP: shown, never opened nor provisioned.
+  protocols            String[]   @default(["rdp"])
   // Networks (CIDR) the desktops live in, optional: a portal that reaches the
   // desktops directly (RDP) is only sent to an address inside them.
   desktopNetworks      String[]   @default([]) @map("desktop_networks")
@@ -2248,9 +2249,9 @@ model VdiEntitlement {
   @@map("vdi_entitlements")
 }
 
-// A console stream on a desktop, opened through ws-proxy. lastSeenAt is the
-// heartbeat of the ws-proxy holding it: a session it stopped reporting is
-// closed as `lost` by the reconciler.
+// A session of a user on a desktop, relayed by the portal. lastSeenAt is the
+// heartbeat of that portal: a session it stopped reporting is closed as `lost`
+// by the reconciler.
 model VdiSession {
   id          String     @id
   desktopId   String     @map("desktop_id")
@@ -2260,6 +2261,7 @@ model VdiSession {
   // The portal that opened the console (VdiPortal.id, kept as a plain value so
   // a deleted portal does not erase the history).
   portalId    String?    @map("portal_id")
+  // rdp; novnc and spice in the history of before.
   protocol    String
   startedAt   DateTime   @default(now()) @map("started_at")
   lastSeenAt  DateTime   @default(now()) @map("last_seen_at")

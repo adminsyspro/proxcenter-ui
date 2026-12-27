@@ -24,10 +24,6 @@ import { WINDOWS_NAME } from "./rdpSteps"
 import type { ReconcilerGuest } from "./reconciler"
 import { templateOs } from "./templateOs"
 
-export const VDI_PROTOCOLS = ["novnc", "spice", "rdp"] as const
-
-const protocols = z.array(z.enum(VDI_PROTOCOLS)).min(1).max(VDI_PROTOCOLS.length)
-
 /** A VM name PVE accepts once `{n}` is replaced: letters, digits, dashes, dots. */
 const namePattern = z.string().trim().min(4).max(56)
   .refine(v => (v.match(/\{n\}/g) ?? []).length === 1, "namePattern needs exactly one {n}")
@@ -55,22 +51,21 @@ export const poolCreateSchema = z.object({
   namePattern,
   ...sizes,
   maxConcurrentPerNode: sizes.maxConcurrentPerNode.default(2),
-  protocols,
   desktopNetworks: desktopNetworks.default([]),
   domainId: domainId.default(null),
   enabled: z.boolean().default(true),
 }).strict().refine(v => v.minSize <= v.maxSize, { message: "minSize must not exceed maxSize", path: ["minSize"] })
 
 /**
- * Connection, vDC and template are fixed once the pool exists. Desktops land
- * on the template's node in lot 1 (no target node: nothing to authorise). The
- * domain is fixed too as soon as the pool has a desktop.
+ * Connection, vDC, template and protocols are fixed once the pool exists: one
+ * made before RDP offers nothing for good. Desktops land on the template's node
+ * in lot 1 (no target node: nothing to authorise). The domain is fixed too as
+ * soon as the pool has a desktop.
  */
 export const poolPatchSchema = z.object({
   name: z.string().trim().min(1).max(64),
   namePattern,
   ...sizes,
-  protocols,
   desktopNetworks,
   domainId,
   enabled: z.boolean(),
@@ -167,7 +162,7 @@ export async function checkConnectionScope(
  */
 export async function checkPoolScope(
   user: VdiUser,
-  input: Pick<PoolCreate, "connectionId" | "vdcId" | "templateVmid" | "templateNode" | "protocols">,
+  input: Pick<PoolCreate, "connectionId" | "vdcId" | "templateVmid" | "templateNode">,
   guests: Map<number, ReconcilerGuest> | null,
 ): Promise<ScopeCheck> {
   const scope = await checkConnectionScope(user, input)
@@ -197,14 +192,14 @@ export async function checkDesktopNetworks(
 export type RdpRuleChanges = { networks: boolean; template: boolean; names: boolean }
 
 export function rdpRuleChanges(
-  stored: Pick<VdiPool, "protocols" | "desktopNetworks" | "namePattern" | "maxSize" | "domainId">,
-  patch: Partial<Pick<VdiPool, "protocols" | "desktopNetworks" | "namePattern" | "maxSize" | "domainId">>,
+  stored: Pick<VdiPool, "desktopNetworks" | "namePattern" | "maxSize" | "domainId">,
+  patch: Partial<Pick<VdiPool, "desktopNetworks" | "namePattern" | "maxSize" | "domainId">>,
 ): RdpRuleChanges {
   // By value: the pool form sends the fields it did not touch too.
   const differs = (a: string[] | undefined, b: string[]) => a !== undefined && [...new Set(a)].sort().join() !== [...new Set(b)].sort().join()
-  // A raised size clones more desktops into the networks: as much as a change of protocols.
+  // A raised size clones more desktops into the networks: as much as a new pool.
   // Another domain is for desktops still to be made: all of them.
-  const whole = differs(patch.protocols, stored.protocols) || (patch.maxSize !== undefined && patch.maxSize > stored.maxSize)
+  const whole = patch.maxSize !== undefined && patch.maxSize > stored.maxSize
     || (patch.domainId !== undefined && patch.domainId !== stored.domainId)
   return {
     networks: whole || differs(patch.desktopNetworks?.map(n => normalizeNetwork(n) ?? n), stored.desktopNetworks),
@@ -214,12 +209,13 @@ export function rdpRuleChanges(
 }
 
 /**
- * What a pool that offers RDP needs, as it would be stored: networks, inside
- * those the provider allowed its tenant, a Windows or Linux template (Windows
- * only, with a domain) and names Windows takes. Only what `changes` touches is
- * looked at, so a pool these rules would refuse today can still be renamed or
- * paused. To be called before checkDesktopNetworks: a tenant hears of its list
- * before anything is compared with addresses.
+ * What a pool that offers RDP needs, as it would be stored (one made before RDP,
+ * which offers nothing, needs none of it): networks, inside those the provider
+ * allowed its tenant, a Windows or Linux template (Windows only, with a domain)
+ * and names Windows takes. Only what `changes` touches is looked at, so a pool
+ * these rules would refuse today can still be renamed or paused. To be called
+ * before checkDesktopNetworks: a tenant hears of its list before anything is
+ * compared with addresses.
  */
 export async function checkRdpPool(
   pool: Pick<VdiPool, "tenantId" | "connectionId" | "templateVmid" | "templateNode" | "protocols" | "desktopNetworks" | "namePattern" | "maxSize" | "domainId">,

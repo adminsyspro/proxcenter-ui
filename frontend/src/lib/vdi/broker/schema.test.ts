@@ -108,7 +108,8 @@ describe('broker-v1.schema.json', () => {
   it('lists the routes of this contract, relayed sessions and RDP included', () => {
     expect(Object.keys(committed['x-routes'])).toEqual(SERVED)
     for (const def of ['RdpTicketData', 'EndRequest', 'CredentialsResponse']) expect(committed.$defs[def], def).toBeDefined()
-    expect(committed.$defs.Protocol.enum).toEqual(['novnc', 'spice', 'rdp'])
+    expect(committed.$defs.Protocol.enum).toEqual(['rdp'])
+    expect(committed.$defs.ConsoleTicketData).toBeUndefined()
   })
 
   it.skipIf(!fs.existsSync(CONTRACT))('says what the portal contract says for every message of these routes', () => {
@@ -138,6 +139,24 @@ describe('broker-v1.schema.json', () => {
   })
 })
 
+describe('one protocol', () => {
+  const card = { poolId: 'p1', poolName: 'sales', os: { type: 'windows', name: null }, desktop: null, available: 0 }
+
+  it('lists a pool that cannot be opened with no protocol, and no other one than rdp', () => {
+    const ok = (protocols: unknown) => schemas.DesktopCard.safeParse({ ...card, protocols }).success
+    expect([ok([]), ok(['rdp']), ok(['novnc']), ok(['rdp', 'spice'])]).toEqual([true, true, false, false])
+  })
+
+  it('connects over rdp only', () => {
+    const ok = (protocol: string) => schemas.ConnectRequest.safeParse({ protocol }).success
+    expect([ok('rdp'), ok('novnc'), ok('spice')]).toEqual([true, false, false])
+  })
+
+  it('says nothing any more of the consoles ProxCenter relayed, but for their websocket routes', () => {
+    expect(JSON.stringify(committed.$defs)).not.toMatch(/novnc|spice|wsPath|defaultProtocol|protocol_not_allowed/i)
+  })
+})
+
 describe('rdp messages', () => {
   const account = { username: 'alice', password: 'secret' }
 
@@ -148,7 +167,7 @@ describe('rdp messages', () => {
   })
 
   it('takes a keyboard layout from the list, null or nothing for automatic', () => {
-    const prefs = { version: 1, favorites: [], view: 'tiles', defaultProtocol: 'rdp', theme: 'dark', locale: null }
+    const prefs = { version: 1, favorites: [], view: 'tiles', theme: 'dark', locale: null }
     for (const keyboardLayout of ['en-us', 'en-gb', 'fr-fr', 'fr-be', 'fr-ch', 'de-de', 'de-ch', 'es-es', 'ko-kr', 'zh-cn', null, undefined]) {
       expect(schemas.Preferences.safeParse({ ...prefs, keyboardLayout }).success, String(keyboardLayout)).toBe(true)
     }

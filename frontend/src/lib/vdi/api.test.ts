@@ -55,28 +55,25 @@ describe('pool schemas', () => {
     minSize: 0, maxSize: 3, spareCount: 1, enabled: true,
   }
 
-  it('offers noVNC, SPICE and RDP, all three at once, and refuses ssh like any unknown protocol', () => {
-    for (const protocols of [['novnc', 'spice'], ['rdp'], ['rdp', 'novnc', 'spice']]) {
-      expect(poolCreateSchema.safeParse({ ...base, protocols }).success, protocols.join()).toBe(true)
-      expect(poolPatchSchema.safeParse({ protocols }).success, protocols.join()).toBe(true)
-    }
-    for (const protocols of [['ssh'], ['novnc', 'ssh'], ['vnc'], []]) {
+  it('takes no protocols, on create nor on update: a pool offers RDP', () => {
+    expect(poolCreateSchema.safeParse(base).success).toBe(true)
+    for (const protocols of [['rdp'], ['novnc', 'spice'], []]) {
       expect(poolCreateSchema.safeParse({ ...base, protocols }).success, protocols.join()).toBe(false)
       expect(poolPatchSchema.safeParse({ protocols }).success, protocols.join()).toBe(false)
     }
   })
 
   it('refuses the SSH port a pool had, on create and on update', () => {
-    expect(poolCreateSchema.safeParse({ ...base, protocols: ['novnc'], sshPort: 22 }).success).toBe(false)
+    expect(poolCreateSchema.safeParse({ ...base, sshPort: 22 }).success).toBe(false)
     expect(poolPatchSchema.safeParse({ sshPort: 22 }).success).toBe(false)
   })
 
   it('takes at most 16 desktop networks, none by default', () => {
     const networks = (n: number) => Array.from({ length: n }, (_, i) => `10.42.${i}.0/24`)
-    const none = poolCreateSchema.safeParse({ ...base, protocols: ['novnc'] })
+    const none = poolCreateSchema.safeParse(base)
     expect(none.success && none.data.desktopNetworks).toEqual([])
-    expect(poolCreateSchema.safeParse({ ...base, protocols: ['novnc'], desktopNetworks: networks(16) }).success).toBe(true)
-    expect(poolCreateSchema.safeParse({ ...base, protocols: ['novnc'], desktopNetworks: networks(17) }).success).toBe(false)
+    expect(poolCreateSchema.safeParse({ ...base, desktopNetworks: networks(16) }).success).toBe(true)
+    expect(poolCreateSchema.safeParse({ ...base, desktopNetworks: networks(17) }).success).toBe(false)
     expect(poolPatchSchema.safeParse({ desktopNetworks: networks(17) }).success).toBe(false)
     const untouched = poolPatchSchema.safeParse({ name: 'x' })
     expect(untouched.success && untouched.data).toEqual({ name: 'x' })
@@ -84,7 +81,7 @@ describe('pool schemas', () => {
 })
 
 describe('rdpRuleChanges', () => {
-  const stored = { protocols: ['rdp'], desktopNetworks: ['10.1.0.0/24'], namePattern: 'vdi-{n}', maxSize: 3, domainId: 'dom1' }
+  const stored = { desktopNetworks: ['10.1.0.0/24'], namePattern: 'vdi-{n}', maxSize: 3, domainId: 'dom1' }
   const none = { networks: false, template: false, names: false }
 
   it('looks at every rule again for another domain, and at none for the same', () => {

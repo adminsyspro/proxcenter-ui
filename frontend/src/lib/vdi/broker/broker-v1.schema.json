@@ -88,8 +88,6 @@
     "Protocol": {
       "type": "string",
       "enum": [
-        "novnc",
-        "spice",
         "rdp"
       ]
     },
@@ -105,7 +103,7 @@
     "ErrorCode": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]{0,63}$",
-      "description": "Bare error code, never a name outside the caller's tenant. Known codes: no_token, bad_token, unknown_portal, source_refused, bad_signature, bad_audience, expired, clock_skew, replay, binding_mismatch, feature_required, not_resolved, user_disabled, not_entitled, not_found, protocol_not_allowed, desktop_off, desktop_starting, desktop_not_prepared, session_elsewhere, signed_out, desktop_start_failed, console_unavailable, power_failed, invalid_input, rate_limited, payload_too_large, too_many_favorites, preferences_too_large, agent_unavailable, logoff_unsupported, credentials_used, windows_account_failed, pool_networks_missing, address_not_in_pool_networks, realm_not_served, portal_sources_missing, windows_password_required, windows_account_not_found, windows_account_disabled, windows_account_local_twin, windows_domain_unreachable, domain_unavailable."
+      "description": "Bare error code, never a name outside the caller's tenant. Known codes: no_token, bad_token, unknown_portal, source_refused, bad_signature, bad_audience, expired, clock_skew, replay, binding_mismatch, feature_required, not_resolved, user_disabled, not_entitled, not_found, desktop_off, desktop_starting, desktop_not_prepared, session_elsewhere, signed_out, desktop_start_failed, console_unavailable, power_failed, invalid_input, rate_limited, payload_too_large, too_many_favorites, preferences_too_large, agent_unavailable, logoff_unsupported, credentials_used, windows_account_failed, pool_networks_missing, address_not_in_pool_networks, realm_not_served, portal_sources_missing, windows_password_required, windows_account_not_found, windows_account_disabled, windows_account_local_twin, windows_domain_unreachable, domain_unavailable."
     },
     "ErrorBody": {
       "type": "object",
@@ -450,12 +448,12 @@
           "maxLength": 128
         },
         "protocols": {
-          "minItems": 1,
           "type": "array",
           "items": {
             "$ref": "#/$defs/Protocol"
           },
-          "uniqueItems": true
+          "uniqueItems": true,
+          "description": "Empty: nothing can be opened until an administrator prepares a desktop. Either the pool was made before RDP, and offers nothing, or the caller's desktop was never prepared for RDP."
         },
         "os": {
           "$ref": "#/$defs/DesktopOs"
@@ -485,7 +483,7 @@
         "available"
       ],
       "additionalProperties": false,
-      "description": "One entitled pool: the caller's desktop (or null) and how many desktops are free."
+      "description": "One entitled pool: the caller's desktop (or null) and how many desktops are free and can be opened (0 in a pool made before RDP)."
     },
     "DesktopsResponse": {
       "type": "object",
@@ -538,7 +536,7 @@
         "protocol"
       ],
       "additionalProperties": false,
-      "description": "POST /broker/v1/me/pools/{poolId}/connect. passwordFor: DNS name of the domain the portal holds a password for, null or absent when none. start: false is a console reconnecting (409 desktop_off when the desktop is off). With protocol rdp, start: false is refused with 409 signed_out when the user's session on a Linux desktop was closed, from inside or by logoff, and start: true opens a session again. takeover (default true): close any other open session of the desktop first (4409); false: 409 session_elsewhere while another session of the desktop is open. replaces: the vdiSessionId the console held, closed when it is the caller's and never counted as open elsewhere."
+      "description": "POST /broker/v1/me/pools/{poolId}/connect. passwordFor: DNS name of the domain the portal holds a password for, null or absent when none. start: false is a console reconnecting (409 desktop_off when the desktop is off). start: false is also refused with 409 signed_out when the user's session on a Linux desktop was closed, from inside or by logoff, and start: true opens a session again. takeover (default true): close any other open session of the desktop first (4409); false: 409 session_elsewhere while another session of the desktop is open. replaces: the vdiSessionId the console held, closed when it is the caller's and never counted as open elsewhere."
     },
     "DesktopRef": {
       "type": "object",
@@ -556,51 +554,6 @@
         "name"
       ],
       "additionalProperties": false
-    },
-    "ConsoleTicketData": {
-      "type": "object",
-      "properties": {
-        "protocol": {
-          "type": "string",
-          "enum": [
-            "novnc",
-            "spice"
-          ]
-        },
-        "sessionId": {
-          "$ref": "#/$defs/Id"
-        },
-        "vdiSessionId": {
-          "$ref": "#/$defs/Id"
-        },
-        "wsPath": {
-          "type": "string",
-          "pattern": "^\\/broker\\/v1\\/ws\\/(console|spice)\\/[A-Za-z0-9_-]{1,128}$"
-        },
-        "password": {
-          "type": "string",
-          "maxLength": 4096
-        },
-        "expiresAt": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "desktop": {
-          "$ref": "#/$defs/DesktopRef"
-        }
-      },
-      "required": [
-        "protocol",
-        "sessionId",
-        "vdiSessionId",
-        "wsPath",
-        "password",
-        "expiresAt",
-        "desktop"
-      ],
-      "additionalProperties": false,
-      "description": "Connect answer for protocol novnc or spice: a broker websocket ticket."
     },
     "RdpTicketData": {
       "type": "object",
@@ -726,27 +679,20 @@
         "app"
       ],
       "additionalProperties": false,
-      "description": "Connect answer for protocol rdp: the portal reaches the desktop at host:port (a literal IP address, never a name) and speaks RDP; there is no broker websocket, no sessionId and no wsPath. No account and no password here: the portal fetches them once with POST .../credentials. certFingerprint is the server certificate the connection must present. remoteApp is null for a full desktop."
+      "description": "What a connect answers: the portal reaches the desktop at host:port (a literal IP address, never a name) and speaks RDP. No account and no password here: the portal fetches them once with POST .../credentials. certFingerprint is the server certificate the connection must present. remoteApp is null for a full desktop."
     },
     "ConnectResponse": {
       "type": "object",
       "properties": {
         "data": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ConsoleTicketData"
-            },
-            {
-              "$ref": "#/$defs/RdpTicketData"
-            }
-          ]
+          "$ref": "#/$defs/RdpTicketData"
         }
       },
       "required": [
         "data"
       ],
       "additionalProperties": false,
-      "description": "Console ticket, by protocol. novnc and spice: wsPath is opened on the broker with a signed upgrade (bh of the empty body). rdp: see RdpTicketData. expiresAt in Unix milliseconds. vdiSessionId is the VdiSession this console opened, as listed by GET /broker/v1/me/sessions. One console per desktop: before opening, the broker closes any other open session of the same desktop (its stream ends with close code 4409, whichever device or portal holds it; a session the portal relays itself is ended with closeReason 'replaced' and the portal closes it), unless the request says takeover: false (then 409 session_elsewhere). Such a session lives while the portal sends heartbeats (every 30 s); the broker ends it after 90 s without one."
+      "description": "POST /broker/v1/me/pools/{poolId}/connect. expiresAt in Unix milliseconds. vdiSessionId is the VdiSession this connect opened, as listed by GET /broker/v1/me/sessions. One session per desktop: before opening, the broker ends any other open session of the same desktop, whichever device or portal holds it, with closeReason 'replaced', and the portal that relays it closes it (4409), unless the request says takeover: false (then 409 session_elsewhere). A session lives while the portal sends heartbeats (every 30 s); the broker ends it after 90 s without one."
     },
     "CredentialsResponse": {
       "type": "object",
@@ -1001,16 +947,6 @@
             "tiles"
           ]
         },
-        "defaultProtocol": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Protocol"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "theme": {
           "type": "string",
           "enum": [
@@ -1073,12 +1009,11 @@
         "version",
         "favorites",
         "view",
-        "defaultProtocol",
         "theme",
         "locale"
       ],
       "additionalProperties": false,
-      "description": "The user's portal settings, stored by ProxCenter on the VdiUser so they follow the user across devices. favorites are pool ids. defaultProtocol null = automatic; locale null = browser language."
+      "description": "The user's portal settings, stored by ProxCenter on the VdiUser so they follow the user across devices. favorites are pool ids. locale null = browser language."
     },
     "PreferencesRequest": {
       "type": "object",
@@ -1104,16 +1039,6 @@
             "tiles"
           ]
         },
-        "defaultProtocol": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Protocol"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "theme": {
           "type": "string",
           "enum": [
@@ -1176,7 +1101,6 @@
         "version",
         "favorites",
         "view",
-        "defaultProtocol",
         "theme",
         "locale"
       ],
@@ -1278,7 +1202,7 @@
         "data"
       ],
       "additionalProperties": false,
-      "description": "POST /broker/v1/me/sessions/{sessionId}/disconnect (empty body). Closes the console stream with code 4409 and ends the session (closeReason disconnected); the desktop is not touched. Not the caller's or no longer open: bare 404 not_found."
+      "description": "POST /broker/v1/me/sessions/{sessionId}/disconnect (empty body). Ends the session (closeReason disconnected), whichever device or portal holds it: the portal that relays it finds it closed at its next heartbeat. The desktop is not touched. Not the caller's or no longer open: bare 404 not_found."
     }
   }
 }

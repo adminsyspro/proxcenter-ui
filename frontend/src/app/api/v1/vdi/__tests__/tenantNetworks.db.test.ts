@@ -82,7 +82,7 @@ describe('/api/v1/vdi/tenant-networks', () => {
     const on = { tenantId: 'msp', vdcId: 'vdc-msp', templateVmid: 28700 }
     await pool({ ...on, id: 'in', name: 'in', protocols: ['rdp'], desktopNetworks: ['10.7.0.0/25'] })
     await pool({ ...on, id: 'out', name: 'out', protocols: ['rdp'], desktopNetworks: ['10.7.0.0/25', '10.8.0.0/24'] })
-    await pool({ ...on, id: 'vnc', name: 'vnc', protocols: ['novnc'], desktopNetworks: ['10.8.0.0/24'] })
+    await pool({ ...on, id: 'old', name: 'old', protocols: [], desktopNetworks: ['10.8.0.0/24'] })
     await pool({ ...on, id: 'gone', name: 'gone', protocols: ['rdp'], desktopNetworks: ['10.8.0.0/24'], deletingAt: new Date() })
     await pool({ id: 'mine', name: 'mine', protocols: ['rdp'], desktopNetworks: ['10.8.0.0/24'] })
     const r = await put({ tenantId: 'msp', networks: ['10.7.0.0/24'] })

@@ -4,11 +4,14 @@ import { NextResponse } from "next/server"
 import {
   ALL_PUBLISHED_TENANTS,
   DEFAULT_TENANT_ID,
+  groupMappingError,
   normalizeGroupGrantMapping,
+  pickRowExtras,
   REQUIRE_GROUP_NEEDS_MAPPING,
   normalizeMappingStrategy,
   protectedRoleTargets,
   type GroupGrant,
+  type MappingRowExtras,
 } from "@/lib/auth/groupMapping"
 import { checkProxyUrl, environmentProxyDisplay } from "@/lib/auth/oidcProxy"
 import { prisma } from "@/lib/db/prisma"
@@ -149,7 +152,7 @@ export async function GET(req: Request) {
 // ADMIN_SETTINGS, so an admin allowed to configure SSO would otherwise get an
 // empty tenant list and no way to tell why.
 
-type WireEntry = { group: string; tenant: string; vdc: string; role: string }
+type WireEntry = { group: string; tenant: string; vdc: string; role: string } & MappingRowExtras
 
 /** Grant entries in the shape the config form posts and reads back. */
 function toWireEntries(grants: readonly GroupGrant[]): WireEntry[] {
@@ -158,6 +161,7 @@ function toWireEntries(grants: readonly GroupGrant[]): WireEntry[] {
     tenant: g.tenantId,
     vdc: g.vdcId || "",
     role: g.role,
+    ...pickRowExtras(g),
   }))
 }
 
@@ -326,6 +330,8 @@ async function handlePut(req: Request) {
     const persistShowLocalLogin = enabled ? show_local_login !== false : true
     const persistForceSsoRedirect = enabled ? !!force_sso_redirect : false
 
+    const mappingError = groupMappingError(group_role_mapping)
+    if (mappingError) return NextResponse.json({ error: mappingError }, { status: 400 })
     const grants = normalizeGroupGrantMapping(group_role_mapping)
 
     // Requiring a mapped group with no mapping at all would refuse every SSO

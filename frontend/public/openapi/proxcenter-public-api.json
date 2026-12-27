@@ -11085,7 +11085,7 @@
               },
               "group_role_mapping": {
                 "type": "string",
-                "description": "JSON array of { group, tenant, vdc, role }"
+                "description": "JSON array of { group, tenant, vdc, role }, each row with an optional pattern (true: one * in the group matches any text), scope (tag, pool, node or connection) and target"
               },
               "hasClientSecret": {
                 "type": "boolean",
@@ -55742,7 +55742,7 @@
                         },
                         "group_role_mapping": {
                           "type": "string",
-                          "description": "JSON array of { group, tenant, vdc, role }"
+                          "description": "JSON array of { group, tenant, vdc, role }, each row with an optional pattern (true: one * in the group matches any text), scope (tag, pool, node or connection) and target"
                         },
                         "hasClientSecret": {
                           "type": "boolean",

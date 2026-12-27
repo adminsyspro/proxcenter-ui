@@ -9421,7 +9421,10 @@
         "mapped": "{role}, por la fila de mapeo {group}.",
         "defaultNew": "Ninguna fila de mapeo coincide. Una cuenta nueva recibe el rol por defecto: {role}.",
         "keepExisting": "Ninguna fila de mapeo coincide. Esta cuenta existente conserva el rol que ya tiene.",
-        "nestedOnly": "Filas de mapeo alcanzadas solo por anidamiento, por lo tanto ignoradas: {groups}"
+        "nestedOnly": "Filas de mapeo alcanzadas solo por anidamiento, por lo tanto ignoradas: {groups}",
+        "grantOn": "{role} sobre {scope} {target}, por el grupo {group}",
+        "noGrant": "Ninguna fila de mapeo coincide: el directorio no da ningún derecho a este usuario.",
+        "targetUnknown": "no se encuentra en el inventario"
       },
       "account": {
         "new": "Aún no hay cuenta de ProxCenter para {email}: el primer inicio de sesión la crea.",
@@ -9442,7 +9445,8 @@
       }
     },
     "adUsernameHelp": "Nombre de usuario: con un filtro sAMAccountName, los usuarios inician sesión con su nombre corto (jdoe), sin dominio ni sufijo @.",
-    "adNestedHelp": "Grupos anidados: una cláusula memberOf simple solo encuentra miembros directos. En el filtro de usuario, esta cláusula de Active Directory también admite miembros anidados (los grupos permitidos y el mapeo de roles siguen comparando grupos directos):"
+    "adNestedHelp": "Grupos anidados: una cláusula memberOf simple solo encuentra miembros directos. En el filtro de usuario, esta cláusula de Active Directory también admite miembros anidados (los grupos permitidos y el mapeo de roles siguen comparando grupos directos):",
+    "defaultRoleUnused": "No se utiliza: este mapeo combina roles o define un ámbito, por lo que un usuario sin fila coincidente no recibe ningún derecho del directorio."
   },
   "oidc": {
     "description": "Configure la autenticación OIDC/SSO para permitir que los usuarios inicien sesión con su proveedor de identidad corporativo (Keycloak, Azure AD, Okta, Google, Auth0, etc.).",
@@ -9518,7 +9522,7 @@
     "idpVerifiesEmail": "El proveedor solo emite correos verificados",
     "idpVerifiesEmailDesc": "Un claim email_verified ausente cuenta como verificado (Microsoft Entra ID). Un false explícito se rechaza.",
     "defaultRole": "Rol predeterminado",
-    "defaultRoleHelper": "Rol asignado a usuarios aprovisionados automáticamente cuando no coincide ningún mapeo de grupo",
+    "defaultRoleHelper": "Rol de un usuario nuevo cuando no hay ninguna fila de mapeo o cuando el proveedor no envía la lista de grupos.",
     "requireGroup": "Exigir un grupo mapeado",
     "requireGroupDesc": "Rechaza el inicio de sesión de quien no pertenece a ninguno de los grupos mapeados. No se crea ninguna cuenta ni se asigna el rol predeterminado.",
     "requireGroupNeedsMapping": "Añada al menos una fila de mapeo de grupo antes de exigir un grupo mapeado.",
@@ -21860,5 +21864,8 @@
     "recoveredPending": "Las claves han pasado bajo la clave maestra configurada, pero este servidor aún no puede cargarlas: revise su configuración de clave maestra y el registro del servicio.",
     "tooMany": "Demasiados intentos. Espere un minuto y vuelva a intentarlo.",
     "kekReset": "El KMS configurado en ProxCenter ya no respondía: las claves han vuelto bajo la clave maestra de la configuración de la instalación. Puede configurar de nuevo un KMS en Ajustes > HTTPS."
+  },
+  "mappingScope": {
+    "patternHelp": "Un * en un nombre de grupo coincide con varios grupos. Una etiqueta o un pool de destino puede reutilizar la parte encontrada: vm-* con la etiqueta * da a un miembro de vm-web01 el rol sobre la etiqueta web01."
   }
 }

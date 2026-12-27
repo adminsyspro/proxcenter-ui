@@ -35,6 +35,7 @@ function makeConfig(mapping: Record<string, string> | GroupRoleEntry[]): LdapCon
     caCert: null,
     groupAttribute: 'memberOf',
     groupRoleMapping: entries,
+    groupMappingStrategy: 'first_match',
     defaultRole: 'role_viewer',
     requireGroup: false,
     allowedGroups: [],

@@ -7,6 +7,7 @@
 // the resources inside it. Resolving to `pool` keeps the whole permission
 // engine (and lib/rbac/scopeKinds) untouched.
 
+import type { MappingScopeType } from "./groupMapping"
 import type { ProviderGrantRow } from "./roleSync"
 
 export type VdcScope = { tenantId: string; pvePoolName: string }
@@ -19,7 +20,14 @@ export type VdcScopeDb = {
 }
 
 /** A grant as resolved from the IdP groups, before RBAC translation. */
-export type ResolvedGrant = { tenantId: string; vdcId: string | null; roleId: string }
+export type ResolvedGrant = {
+  tenantId: string
+  vdcId: string | null
+  roleId: string
+  /** The mapping row's own scope (roadmap#59), absent = the role's. */
+  scope?: MappingScopeType
+  target?: string
+}
 
 /** Load the tenant + pool of every referenced vDC in one query. */
 export async function loadVdcScopes(
@@ -39,8 +47,8 @@ export async function loadVdcScopes(
 /**
  * Turn resolved grants into the rows the provider should own.
  *
- * A grant with no vDC covers the whole tenant and keeps scopeType "inherit", so
- * it still follows the role's own default scope. A vDC grant becomes a `pool`
+ * A grant with no vDC takes the scope of its mapping row, or else keeps scopeType
+ * "inherit", so it still follows the role's own default scope. A vDC grant becomes a `pool`
  * scope on the vDC's PVE pool.
  *
  * A grant naming a vDC that no longer exists, or one that belongs to a
@@ -58,8 +66,8 @@ export function toProviderGrantRows(
       rows.push({
         tenantId: grant.tenantId,
         roleId: grant.roleId,
-        scopeType: "inherit",
-        scopeTarget: null,
+        scopeType: grant.scope ?? "inherit",
+        scopeTarget: grant.target ?? null,
       })
       continue
     }

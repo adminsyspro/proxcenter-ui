@@ -6,8 +6,8 @@
 // allowed-group restriction, then the group to role mapping. Nothing here
 // writes anything or checks a password.
 
-import { isLdapGroupAllowed, type GroupRoleEntry } from "./groupMapping"
-import { matchLdapRoleEntry } from "./ldap"
+import { claimedGroupNames, isLdapGroupAllowed, matchMappingRow, type GroupRoleEntry, type MappingStrategy } from "./groupMapping"
+import { isLdapMappingAuthoritative, matchLdapRoleEntry, resolveLdapGrants, type LdapGrant } from "./ldap"
 
 export type LookupStatus = "found" | "not_found" | "ambiguous" | "invalid_filter" | "error"
 
@@ -61,6 +61,7 @@ export interface LdapPolicyInput {
   requireGroup: boolean
   allowedGroups: string[]
   groupRoleMapping: GroupRoleEntry[]
+  groupMappingStrategy: MappingStrategy
   defaultRole: string
 }
 
@@ -96,6 +97,12 @@ export interface RoleDecision {
   matchedGroup: string | null
   roleId: string | null
   defaultRoleId: string
+  /**
+   * Every grant of the sign-in when the mapping decides alone (combined roles,
+   * or a row with a scope): empty then means no right at all. Null when the
+   * single role above applies.
+   */
+  grants: LdapGrant[] | null
   /** Mapping rows the user would match only through a nested group. */
   nestedOnly: string[]
 }
@@ -127,6 +134,15 @@ function nestedOnlyMatches(configured: string[], direct: string[], nested: Neste
     const keys = groupKeys(g)
     return keys.length > 0 && !keys.some(k => directKeys.has(k)) && keys.some(k => nestedKeys.has(k))
   })
+}
+
+/** Same for the pattern rows, which match names rather than equal one. */
+function nestedOnlyPatterns(rows: GroupRoleEntry[], direct: string[], nested: NestedGroup[]): string[] {
+  const directNames = claimedGroupNames(direct, { ldap: true })
+  const nestedNames = claimedGroupNames(nested.map(n => n.group), { ldap: true })
+  return rows
+    .filter(row => row.pattern && matchMappingRow(row, directNames).length === 0 && matchMappingRow(row, nestedNames).length > 0)
+    .map(row => row.group)
 }
 
 /**
@@ -181,11 +197,15 @@ export function evaluateLdapLookup(
     matchedGroup: entry?.group ?? null,
     roleId: entry?.role ?? null,
     defaultRoleId: policy.defaultRole || "role_viewer",
-    nestedOnly: nestedOnlyMatches(
-      policy.groupRoleMapping.map(m => m.group),
-      subject.groups,
-      nested,
-    ),
+    grants: isLdapMappingAuthoritative(policy) ? resolveLdapGrants(subject.groups, policy) : null,
+    nestedOnly: [
+      ...nestedOnlyMatches(
+        policy.groupRoleMapping.filter(m => !m.pattern).map(m => m.group),
+        subject.groups,
+        nested,
+      ),
+      ...nestedOnlyPatterns(policy.groupRoleMapping, subject.groups, nested),
+    ],
   }
 
   const nestedFilterClause = (lookup.filter_groups ?? []).some(c => c.evaluated && !c.direct && (c.via?.length ?? 0) > 0)

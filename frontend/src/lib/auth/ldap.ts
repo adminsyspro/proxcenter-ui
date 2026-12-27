@@ -6,8 +6,18 @@
 import { prisma } from "@/lib/db/prisma"
 import { decryptSecret } from "@/lib/crypto/secret"
 import { sameTlsServer, SecretRetypeRequired } from "@/lib/crypto/savedSecret"
-import { syncProviderRoleAssignment, type ProviderSyncDb } from "./roleSync"
-import { normalizeGroupRoleEntries, type GroupRoleEntry } from "./groupMapping"
+import { syncProviderGrants, syncProviderRoleAssignment, type MembershipPort, type ProviderGrantsDb } from "./roleSync"
+import {
+  claimedGroupNames,
+  DEFAULT_TENANT_ID,
+  matchMappingRow,
+  normalizeGroupRoleEntries,
+  normalizeMappingStrategy,
+  resolveMappingRows,
+  type GroupRoleEntry,
+  type MappingStrategy,
+  type RowMatch,
+} from "./groupMapping"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export interface LdapUser {
@@ -30,8 +40,10 @@ export interface LdapConfig {
   tlsInsecure: boolean
   caCert: string | null
   groupAttribute: string
-  /** Ordered mapping rows; the topmost match wins at login time. */
+  /** Ordered mapping rows, read from the top down at login time. */
   groupRoleMapping: GroupRoleEntry[]
+  /** How several matching rows combine for one user. */
+  groupMappingStrategy: MappingStrategy
   defaultRole: string
   requireGroup: boolean
   allowedGroups: string[]
@@ -117,6 +129,7 @@ export async function getLdapConfig(): Promise<LdapConfig | null> {
     caCert: row.caCert || null,
     groupAttribute: row.groupAttribute || "memberOf",
     groupRoleMapping,
+    groupMappingStrategy: normalizeMappingStrategy(row.groupMappingStrategy),
     defaultRole: row.defaultRole || "role_viewer",
     requireGroup: row.requireGroup,
     allowedGroups,
@@ -258,22 +271,8 @@ export function matchLdapRoleEntry(groups: string[], mapping: GroupRoleEntry[] |
     return null
   }
 
-  // Both spellings of every group the user holds, so a row can be tested once.
-  const claimed = new Set<string>()
-  for (const rawGroup of groups) {
-    const group = String(rawGroup).trim()
-    if (!group) continue
-    claimed.add(group)
-    const cnMatch = /^CN=([^,]+)/i.exec(group)
-    const cn = cnMatch ? cnMatch[1].trim() : ""
-    if (cn) claimed.add(cn)
-  }
-
-  for (const entry of mapping) {
-    if (entry.role && claimed.has(entry.group)) return entry
-  }
-
-  return null
+  const names = claimedGroupNames(groups, { ldap: true })
+  return mapping.find(entry => entry.role && matchMappingRow(entry, names).length > 0) ?? null
 }
 
 /**
@@ -286,22 +285,62 @@ export function resolveLdapRole(groups: string[], config: Pick<LdapConfig, "grou
   return matchLdapRoleEntry(groups, config.groupRoleMapping)?.role ?? null
 }
 
+type LdapMapping = Pick<LdapConfig, "groupRoleMapping" | "groupMappingStrategy">
+
 /**
- * Sync a user's LDAP-derived RBAC assignment on login (issue #383).
+ * Whether the directory decides alone what the user holds from it: leaving
+ * every mapped group then leaves no grant, where the historical first match
+ * keeps the last role and hands the default one to a newcomer (roadmap#59).
+ * Combining roles asks for it, and so does a row with a scope: a role given on
+ * a few machines must not outlive the group, nor start as a role on all of them.
+ */
+export function isLdapMappingAuthoritative(config: LdapMapping): boolean {
+  if (config.groupRoleMapping.length === 0) return false
+  return config.groupMappingStrategy === "cumulative" || config.groupRoleMapping.some(row => row.scope)
+}
+
+export type LdapGrant = RowMatch & { roleId: string }
+
+/** Every grant a user's groups earn from an authoritative mapping. */
+export function resolveLdapGrants(groups: string[], config: LdapMapping): LdapGrant[] {
+  return resolveMappingRows(config.groupRoleMapping, claimedGroupNames(groups, { ldap: true }), {
+    cumulative: config.groupMappingStrategy === "cumulative",
+    placeOf: () => DEFAULT_TENANT_ID,
+  }).map(({ row, match }) => ({ ...match, roleId: row.role }))
+}
+
+/**
+ * Sync a user's LDAP-derived RBAC assignments on login (issue #383).
  *
- * Thin wrapper over the provider-agnostic core: LDAP owns the `ldap_`-prefixed
- * row. resolveLdapRole returns null when no group matches, so an existing role
- * is preserved (LDAP never demotes on a missing group). See roleSync.ts.
+ * LDAP owns the `ldap_`-prefixed rows, in the provider tenant, and never touches
+ * a manual one. An authoritative mapping reconciles the whole set. Otherwise a
+ * single row follows the first match, and no match keeps the existing role.
  */
 export async function syncLdapRoleAssignment(
-  db: ProviderSyncDb,
+  db: ProviderGrantsDb,
   params: {
     userId: string
-    resolvedRoleId: string | null
-    defaultRoleId: string
+    groups: string[]
+    config: LdapMapping & Pick<LdapConfig, "defaultRole">
     now: Date
     newId: () => string
+    membership: MembershipPort
   },
 ): Promise<void> {
-  return syncProviderRoleAssignment(db, { ...params, idPrefix: "ldap_" })
+  const { userId, groups, config, now, newId, membership } = params
+  const common = { userId, defaultRoleId: config.defaultRole || "role_viewer", now, newId, idPrefix: "ldap_" }
+
+  if (!isLdapMappingAuthoritative(config)) {
+    return syncProviderRoleAssignment(db, { ...common, resolvedRoleId: resolveLdapRole(groups, config) })
+  }
+  return syncProviderGrants(db, {
+    ...common,
+    membership,
+    grants: resolveLdapGrants(groups, config).map(grant => ({
+      tenantId: DEFAULT_TENANT_ID,
+      roleId: grant.roleId,
+      scopeType: grant.scope ?? "inherit",
+      scopeTarget: grant.target ?? null,
+    })),
+  })
 }

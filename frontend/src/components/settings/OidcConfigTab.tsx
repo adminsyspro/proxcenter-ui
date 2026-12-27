@@ -8,7 +8,9 @@ import { secretRetypeText } from '@/lib/crypto/secretRetypeText'
 
 import MappingOrderButtons from './MappingOrderButtons'
 import { moveMappingRow } from '@/lib/settings/mappingOrder'
-import { ALL_PUBLISHED_TENANTS } from '@/lib/auth/groupMapping'
+import MappingScopeFields, { MAPPING_FIELDS_SX, MAPPING_ROW_SX, useScopeInventory } from './MappingScopeFields'
+import { ALL_PUBLISHED_TENANTS, FREE_TEXT_SCOPES, MAPPING_SCOPE_TYPES, pickRowExtras, type MappingRowExtras } from '@/lib/auth/groupMapping'
+import { changeMappingRole, renameMappingGroup, roleTakesScope, savedExtras } from '@/lib/settings/mappingRows'
 import { isRoleAvailableInTenant } from '@/lib/rbac/rolePublication'
 import { toPublishable } from '@/components/rbac/catalogueClient'
 import type { RoleWire } from '@/components/rbac/catalogueClient'
@@ -43,7 +45,7 @@ import {
 // Mapping rows are a grid, not three content-sized boxes: without a fixed width
 // each Select sizes itself on its own value ("Tenant Operator" vs "Viewer") and
 // the columns stop lining up from one row to the next.
-const SCOPE_FIELD_WIDTH = 170
+const SCOPE_FIELD_WIDTH = 162
 
 // System roles that never go to a customer tenant (lib/rbac PROTECTED_ROLE_IDS
 // + PROVIDER_ONLY_ROLE_IDS; the server refuses them in a tenant mapping).
@@ -88,7 +90,7 @@ interface OidcConfigForm {
   trusted_endpoints?: boolean
 }
 
-interface OidcGroupMapping {
+interface OidcGroupMapping extends MappingRowExtras {
   group: string
   tenant: string
   vdc: string
@@ -98,7 +100,7 @@ interface OidcGroupMapping {
 // A stored mapping entry: tenantId/vdcId are the older field names. A save
 // drops the rows without a role, so a stored entry always has one, possibly
 // in its legacy form ("viewer").
-interface StoredMappingEntry {
+interface StoredMappingEntry extends MappingRowExtras {
   group?: string
   tenant?: string
   tenantId?: string
@@ -279,6 +281,7 @@ export default function OidcConnectionForm({
                 tenant: m.tenant || m.tenantId || 'default',
                 vdc: m.vdc || m.vdcId || '',
                 role: normalizeRole(m.role),
+                ...pickRowExtras(m),
               }))
             : Object.entries(mapping).map(([group, role]) => ({
                 group,
@@ -323,11 +326,11 @@ export default function OidcConnectionForm({
       // leading/trailing space pasted from the IdP doesn't silently break
       // the mapping at login time. A half-filled row is dropped rather than
       // saved as a grant nobody asked for.
-      const mapping: Array<{ group: string; tenant: string; vdc: string; role: string }> = []
-      groupMappings.forEach(({ group, tenant, vdc, role }) => {
+      const mapping: OidcGroupMapping[] = []
+      groupMappings.forEach(({ group, tenant, vdc, role, ...extras }) => {
         const key = (group || '').trim()
         if (!key || !role) return
-        mapping.push({ group: key, tenant: tenant || 'default', vdc: vdc || '', role })
+        mapping.push({ group: key, tenant: tenant || 'default', vdc: vdc || '', role, ...savedExtras(extras) })
       })
 
       // With no mapping row, requiring a mapped group would refuse everyone.
@@ -459,11 +462,22 @@ export default function OidcConnectionForm({
         // A vDC belongs to one tenant, so moving the row to another tenant
         // invalidates the current selection instead of silently keeping a vDC
         // the backend would then reject.
-        if (field === 'tenant') return { ...m, tenant: value, vdc: '' }
+        // A scope goes with it: its target was picked in the other tenant.
+        if (field === 'tenant') return { ...m, tenant: value, vdc: '', scope: undefined, target: undefined }
+        if (field === 'vdc' && value) return { ...m, vdc: value, scope: undefined, target: undefined }
+        if (field === 'group') return renameMappingGroup(m, value)
+        if (field === 'role') return changeMappingRole(m, value)
         return { ...m, [field]: value }
       })
     )
   }
+
+  const updateGroupScope = (index: number, scope: Pick<MappingRowExtras, 'scope' | 'target'>) => {
+    setGroupMappings(rows => rows.map((m, i) => (i === index ? { ...m, ...scope } : m)))
+  }
+  // The inventory answers for the session's tenant: its names help the rows of
+  // the provider tenant only, the others are typed.
+  const inventory = useScopeInventory(!isTenant && groupMappings.some(m => m.scope && (m.tenant || 'default') === 'default'))
 
   // Nothing to choose on a single-tenant install with no vDC: keep the mapping
   // rows at their historical two fields rather than showing two inert pickers.
@@ -1058,7 +1072,7 @@ export default function OidcConnectionForm({
             {t('oidc.groupMapping')}
           </Typography>
           <Typography variant='body2' sx={{ opacity: 0.6, mb: 2 }}>
-            {showScopePickers ? t('oidc.groupMappingScopedDesc') : t('oidc.groupMappingDesc')}
+            {showScopePickers ? t('oidc.groupMappingScopedDesc') : t('oidc.groupMappingDesc')} {t('mappingScope.patternHelp')}
           </Typography>
 
           <FormControl size='small' sx={{ mb: 2, maxWidth: 420 }} disabled={!config.enabled}>
@@ -1093,7 +1107,7 @@ export default function OidcConnectionForm({
             const vdcMissing = mapping.vdc && !tenantVdcs.some(v => v.id === mapping.vdc)
 
             return (
-              <Box key={index} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 1, alignItems: 'center' }}>
+              <Box key={index} sx={MAPPING_ROW_SX}>
                 <MappingOrderButtons
                   index={index}
                   count={groupMappings.length}
@@ -1102,61 +1116,71 @@ export default function OidcConnectionForm({
                   upLabel={t('common.moveUp')}
                   downLabel={t('common.moveDown')}
                 />
-                <TextField
-                  size='small'
-                  label={t('oidc.groupName')}
-                  value={mapping.group}
-                  onChange={e => updateGroupMapping(index, 'group', e.target.value)}
-                  disabled={!config.enabled}
-                  sx={{ flex: '1 1 200px', minWidth: 200 }}
-                  placeholder='admins, devops, viewers...'
-                />
-                {showTenantPicker && (
-                    <FormControl size='small' sx={{ width: SCOPE_FIELD_WIDTH }} disabled={!config.enabled}>
-                      <InputLabel>{t('oidc.tenant')}</InputLabel>
-                      <Select
-                        value={rowTenant}
-                        label={t('oidc.tenant')}
-                        onChange={e => updateGroupMapping(index, 'tenant', e.target.value)}
-                      >
-                        {tenantMissing && <MenuItem value={rowTenant}>{rowTenant}</MenuItem>}
-                        <MenuItem value={ALL_PUBLISHED_TENANTS}>{t('oidc.allPublishedTenants')}</MenuItem>
-                        {tenants.map(tenant => (
-                          <MenuItem key={tenant.id} value={tenant.id}>{tenant.name}</MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                )}
-                {showVdcPicker && (
-                    <FormControl size='small' sx={{ width: SCOPE_FIELD_WIDTH }} disabled={!config.enabled || allPublished}>
-                      <InputLabel shrink>{t('oidc.vdc')}</InputLabel>
-                      <Select
-                        value={mapping.vdc || ''}
-                        label={t('oidc.vdc')}
-                        displayEmpty
-                        notched
-                        onChange={e => updateGroupMapping(index, 'vdc', e.target.value)}
-                      >
-                        <MenuItem value=''>{t('oidc.vdcWholeTenant')}</MenuItem>
-                        {vdcMissing && <MenuItem value={mapping.vdc}>{mapping.vdc}</MenuItem>}
-                        {tenantVdcs.map(vdc => (
-                          <MenuItem key={vdc.id} value={vdc.id}>{vdc.name}</MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                )}
-                <FormControl size='small' sx={{ width: SCOPE_FIELD_WIDTH }} disabled={!config.enabled}>
-                  <InputLabel>{t('oidc.role')}</InputLabel>
-                  <Select
-                    value={mapping.role}
-                    label={t('oidc.role')}
-                    onChange={e => updateGroupMapping(index, 'role', e.target.value)}
-                  >
-                    {rowRoles.map(role => (
-                      <MenuItem key={role.id} value={role.id}>{role.is_system ? t(`rbac.roles.${role.id}`) : role.name}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
+                <Box sx={MAPPING_FIELDS_SX}>
+                  <TextField
+                    size='small'
+                    label={t('oidc.groupName')}
+                    value={mapping.group}
+                    onChange={e => updateGroupMapping(index, 'group', e.target.value)}
+                    disabled={!config.enabled}
+                    sx={{ flex: '1 1 180px', minWidth: 160 }}
+                    placeholder='admins, devops, viewers...'
+                  />
+                  {showTenantPicker && (
+                      <FormControl size='small' sx={{ width: SCOPE_FIELD_WIDTH }} disabled={!config.enabled}>
+                        <InputLabel>{t('oidc.tenant')}</InputLabel>
+                        <Select
+                          value={rowTenant}
+                          label={t('oidc.tenant')}
+                          onChange={e => updateGroupMapping(index, 'tenant', e.target.value)}
+                        >
+                          {tenantMissing && <MenuItem value={rowTenant}>{rowTenant}</MenuItem>}
+                          <MenuItem value={ALL_PUBLISHED_TENANTS}>{t('oidc.allPublishedTenants')}</MenuItem>
+                          {tenants.map(tenant => (
+                            <MenuItem key={tenant.id} value={tenant.id}>{tenant.name}</MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                  )}
+                  {showVdcPicker && (
+                      <FormControl size='small' sx={{ width: SCOPE_FIELD_WIDTH }} disabled={!config.enabled || allPublished}>
+                        <InputLabel shrink>{t('oidc.vdc')}</InputLabel>
+                        <Select
+                          value={mapping.vdc || ''}
+                          label={t('oidc.vdc')}
+                          displayEmpty
+                          notched
+                          onChange={e => updateGroupMapping(index, 'vdc', e.target.value)}
+                        >
+                          <MenuItem value=''>{t('oidc.vdcWholeTenant')}</MenuItem>
+                          {vdcMissing && <MenuItem value={mapping.vdc}>{mapping.vdc}</MenuItem>}
+                          {tenantVdcs.map(vdc => (
+                            <MenuItem key={vdc.id} value={vdc.id}>{vdc.name}</MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                  )}
+                  <FormControl size='small' sx={{ width: SCOPE_FIELD_WIDTH }} disabled={!config.enabled}>
+                    <InputLabel>{t('oidc.role')}</InputLabel>
+                    <Select
+                      value={mapping.role}
+                      label={t('oidc.role')}
+                      onChange={e => updateGroupMapping(index, 'role', e.target.value)}
+                    >
+                      {rowRoles.map(role => (
+                        <MenuItem key={role.id} value={role.id}>{role.is_system ? t(`rbac.roles.${role.id}`) : role.name}</MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                  <MappingScopeFields
+                    value={mapping}
+                    onChange={scope => updateGroupScope(index, scope)}
+                    types={rowTenant === 'default' ? MAPPING_SCOPE_TYPES : FREE_TEXT_SCOPES}
+                    inventory={rowTenant === 'default' ? inventory : null}
+                    disabled={!config.enabled || allPublished || !!mapping.vdc || !roleTakesScope(mapping.role)}
+                    width={SCOPE_FIELD_WIDTH}
+                  />
+                </Box>
                 <IconButton size='small' onClick={() => removeGroupMapping(index)} disabled={!config.enabled}>
                   <i className='ri-delete-bin-line' />
                 </IconButton>

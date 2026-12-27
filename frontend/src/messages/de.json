@@ -9421,7 +9421,10 @@
         "mapped": "{role}, aus der Zuordnungszeile {group}.",
         "defaultNew": "Keine Zuordnungszeile passt. Ein neues Konto erhält die Standardrolle: {role}.",
         "keepExisting": "Keine Zuordnungszeile passt. Dieses bestehende Konto behält seine bisherige Rolle.",
-        "nestedOnly": "Nur über Verschachtelung passende Zuordnungszeilen, daher ignoriert: {groups}"
+        "nestedOnly": "Nur über Verschachtelung passende Zuordnungszeilen, daher ignoriert: {groups}",
+        "grantOn": "{role} auf {scope} {target}, aus der Gruppe {group}",
+        "noGrant": "Keine Zuordnungszeile passt: Das Verzeichnis gibt diesem Benutzer keine Rechte.",
+        "targetUnknown": "nicht im Inventar gefunden"
       },
       "account": {
         "new": "Noch kein ProxCenter-Konto für {email}: Die erste Anmeldung legt es an.",
@@ -9442,7 +9445,8 @@
       }
     },
     "adUsernameHelp": "Benutzername: Mit einem sAMAccountName-Filter melden sich Benutzer mit ihrem kurzen Anmeldenamen (jdoe) an, ohne Domäne oder @-Suffix.",
-    "adNestedHelp": "Verschachtelte Gruppen: Eine einfache memberOf-Klausel findet nur direkte Mitglieder. Im Benutzerfilter lässt diese Active-Directory-Klausel auch verschachtelte Mitglieder zu (erlaubte Gruppen und Rollenzuordnung vergleichen weiterhin direkte Gruppen):"
+    "adNestedHelp": "Verschachtelte Gruppen: Eine einfache memberOf-Klausel findet nur direkte Mitglieder. Im Benutzerfilter lässt diese Active-Directory-Klausel auch verschachtelte Mitglieder zu (erlaubte Gruppen und Rollenzuordnung vergleichen weiterhin direkte Gruppen):",
+    "defaultRoleUnused": "Nicht verwendet: Dieses Mapping kombiniert Rollen oder legt einen Bereich fest. Ein Benutzer ohne passende Zeile erhält daher keine Rechte aus dem Verzeichnis."
   },
   "oidc": {
     "description": "Konfigurieren Sie OIDC/SSO-Authentifizierung, damit Benutzer sich mit ihrem Unternehmens-Identity-Provider anmelden können (Keycloak, Azure AD, Okta, Google, Auth0 usw.).",
@@ -9518,7 +9522,7 @@
     "idpVerifiesEmail": "Der Anbieter stellt nur verifizierte E-Mails aus",
     "idpVerifiesEmailDesc": "Ein fehlender email_verified-Claim gilt als verifiziert (Microsoft Entra ID). Ein explizites false wird abgelehnt.",
     "defaultRole": "Standard role",
-    "defaultRoleHelper": "Rolle, die automatisch bereitgestellten Benutzern zugewiesen wird, wenn keine Gruppenzuordnung passt",
+    "defaultRoleHelper": "Rolle eines neuen Benutzers, wenn keine Mapping-Zeile festgelegt ist oder der Anbieter keine Gruppenliste sendet.",
     "requireGroup": "Zugeordnete Gruppe erforderlich",
     "requireGroupDesc": "Lehnt die Anmeldung aller Personen ab, die keiner der zugeordneten Gruppen angehören. Es wird kein Konto erstellt und keine Standardrolle vergeben.",
     "requireGroupNeedsMapping": "Fügen Sie mindestens eine Gruppenzuordnung hinzu, bevor Sie eine zugeordnete Gruppe verlangen.",
@@ -21860,5 +21864,8 @@
     "recoveredPending": "Die Schlüssel liegen jetzt unter dem konfigurierten Hauptschlüssel, aber dieser Server kann sie noch nicht laden: Prüfen Sie seine Hauptschlüssel-Einstellungen und das Dienstprotokoll.",
     "tooMany": "Zu viele Versuche. Warten Sie eine Minute und versuchen Sie es dann erneut.",
     "kekReset": "Das in ProxCenter festgelegte KMS antwortete nicht mehr: die Schlüssel sind wieder unter dem Hauptschlüssel der Installationskonfiguration. Sie können unter Einstellungen > HTTPS erneut ein KMS festlegen."
+  },
+  "mappingScope": {
+    "patternHelp": "Ein * in einem Gruppennamen passt auf mehrere Gruppen. Ein Tag oder Pool als Ziel kann den gefundenen Teil übernehmen: vm-* mit dem Tag * gibt einem Mitglied von vm-web01 die Rolle auf dem Tag web01."
   }
 }

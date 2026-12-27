@@ -7,7 +7,10 @@ import { prisma } from "@/lib/db/prisma"
 import { syncProviderGrants, type ProviderGrantsDb, type MembershipPort } from "./roleSync"
 import {
   ALL_PUBLISHED_TENANTS,
+  claimedGroupNames,
   DEFAULT_TENANT_ID,
+  matchMappingRow,
+  resolveMappingRows,
   type GroupGrant,
   type MappingStrategy,
 } from "./groupMapping"
@@ -128,6 +131,11 @@ export function oidcRoleId(groups: string[] | undefined, config: OidcConfig): st
   return toRoleId(resolveOidcRole(groups, config))
 }
 
+/** Where a grant applies, the unit `first_match` keeps one row for. */
+function placeKey(g: { tenantId: string; vdcId: string | null }): string {
+  return `${g.tenantId}\u0000${g.vdcId ?? ""}`
+}
+
 /**
  * Resolve every grant an OIDC login is entitled to, walking the mapping from
  * the top row down.
@@ -153,30 +161,15 @@ export function resolveOidcGrants(
   config: OidcConfig,
 ): ResolvedGrant[] {
   const mapping = config.groupGrants || []
-  const resolved: ResolvedGrant[] = []
-  const seen = new Set<string>()
-  const cumulative = config.groupMappingStrategy === "cumulative"
-
-  if (groups && groups.length > 0 && mapping.length > 0) {
-    const claimed = new Set<string>()
-    for (const rawGroup of groups) {
-      const group = String(rawGroup).trim()
-      if (group) claimed.add(group)
-    }
-
-    for (const entry of mapping) {
-      if (!claimed.has(entry.group)) continue
-      const roleId = toRoleId(entry.role)
-      const scope = `${entry.tenantId}\u0000${entry.vdcId ?? ""}`
-      // first_match dedupes on the scope, so one role per tenant/vDC survives.
-      // cumulative dedupes on the scope AND the role, which only drops the
-      // exact duplicate two rows would produce for the same user.
-      const key = cumulative ? `${scope}\u0000${roleId}` : scope
-      if (seen.has(key)) continue
-      seen.add(key)
-      resolved.push({ tenantId: entry.tenantId, vdcId: entry.vdcId, roleId })
-    }
-  }
+  const resolved: ResolvedGrant[] = resolveMappingRows(mapping, claimedGroupNames(groups, { ldap: false }), {
+    cumulative: config.groupMappingStrategy === "cumulative",
+    placeOf: placeKey,
+  }).map(({ row, match }) => ({
+    tenantId: row.tenantId,
+    vdcId: row.vdcId,
+    roleId: toRoleId(row.role),
+    ...(match.scope ? { scope: match.scope, target: match.target } : {}),
+  }))
 
   if (resolved.length === 0) {
     // A configured group mapping that matched nothing must NOT fall back to a
@@ -199,8 +192,8 @@ export function resolveOidcGrants(
  * user who holds no group at all, which is exactly who the setting keeps out.
  */
 export function holdsMappedGroup(groups: string[] | undefined, config: Pick<OidcConfig, "groupGrants">): boolean {
-  const mapped = new Set((config.groupGrants || []).map(entry => entry.group))
-  return (groups || []).some(group => mapped.has(String(group).trim()))
+  const names = claimedGroupNames(groups, { ldap: false })
+  return (config.groupGrants || []).some(entry => matchMappingRow(entry, names).length > 0)
 }
 
 /**
@@ -250,17 +243,28 @@ export async function expandAllTenantGrants(
       : (role.publications ?? []).map((p: { tenantId: string }) => p.tenantId)
     return tenantIds.sort((x, y) => x.localeCompare(y)).map(tenantId => ({ tenantId, vdcId: null, roleId: grant.roleId }))
   }
-  // Expanded side by side, flattened back in the mapping's row order.
-  const expanded = (await Promise.all(grants.map(expandOne))).flat()
+  // Expanded side by side, flattened back in the mapping's row order. Grants
+  // naming their tenant share one origin: the mapping already settled them, and
+  // several can be the targets of a single pattern row.
+  const expanded = (await Promise.all(grants.map(async (grant, i) => {
+    const origin = grant.tenantId === ALL_PUBLISHED_TENANTS ? i : -1
+    return (await expandOne(grant)).map(g => ({ grant: g, origin }))
+  }))).flat()
 
   const seen = new Set<string>()
-  return expanded.filter(g => {
-    const scope = `${g.tenantId}\u0000${g.vdcId ?? ""}`
-    const key = cumulative ? `${scope}\u0000${g.roleId}` : scope
+  const owners = new Map<string, number>()
+  return expanded.filter(({ grant, origin }) => {
+    const place = placeKey(grant)
+    if (!cumulative) {
+      const owner = owners.get(place) ?? origin
+      owners.set(place, owner)
+      if (owner !== origin) return false
+    }
+    const key = [place, grant.roleId, grant.scope ?? "", grant.target ?? ""].join("\u0000")
     if (seen.has(key)) return false
     seen.add(key)
     return true
-  })
+  }).map(({ grant }) => grant)
 }
 
 /**

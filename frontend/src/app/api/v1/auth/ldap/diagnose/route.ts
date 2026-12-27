@@ -6,7 +6,7 @@ import { requireProviderAdmin } from "@/lib/tenant/providerGuard"
 import { prisma } from "@/lib/db/prisma"
 import { bindPasswordOrSaved } from "@/lib/auth/ldap"
 import { SecretRetypeRequired, secretRetypeBody } from "@/lib/crypto/savedSecret"
-import { normalizeGroupRoleEntries } from "@/lib/auth/groupMapping"
+import { groupMappingError, normalizeGroupRoleEntries, normalizeMappingStrategy } from "@/lib/auth/groupMapping"
 import { evaluateLdapLookup, type LdapLookupResult } from "@/lib/auth/ldapDiagnostic"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
@@ -42,6 +42,10 @@ export async function POST(req: Request) {
     if (!username) {
       return NextResponse.json({ success: false, error: "username_required" }, { status: 400 })
     }
+
+    // The same refusal as a save: a dropped row would make the answer wrong.
+    const mappingError = groupMappingError(body.group_role_mapping)
+    if (mappingError) return NextResponse.json({ success: false, error: mappingError }, { status: 400 })
 
     const bindPassword = await bindPasswordOrSaved(body)
 
@@ -93,6 +97,7 @@ export async function POST(req: Request) {
           ? body.allowed_groups.map((g: unknown) => String(g).trim()).filter(Boolean)
           : [],
         groupRoleMapping: normalizeGroupRoleEntries(body.group_role_mapping),
+        groupMappingStrategy: normalizeMappingStrategy(body.group_mapping_strategy),
         defaultRole: typeof body.default_role === "string" ? body.default_role : "",
       },
       username,

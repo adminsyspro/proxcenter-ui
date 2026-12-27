@@ -717,3 +717,25 @@ describe("PUT /api/v1/auth/oidc: the saved secrets and their servers", () => {
     expect(upsertMock.mock.calls[0][0].update.clientSecretEnc).toBeNull()
   })
 })
+
+describe("scoped and pattern mapping rows (roadmap#59)", () => {
+  const row = { group: "vm-*", tenant: "default", vdc: "", role: "role_vm_user", pattern: true, scope: "tag", target: "*" }
+  const payload = (mapping: unknown) => ({ enabled: true, issuer_url: "https://idp.example.com", client_id: "pxc", client_secret: "s", group_role_mapping: mapping })
+
+  it("hands the row back with its scope and its pattern", async () => {
+    const { tenant: _tenant, vdc: _vdc, ...rest } = row
+    normalizeGroupGrantMappingMock.mockReturnValue([{ ...rest, tenantId: "default", vdcId: null }])
+    findUniqueMock.mockResolvedValue({ enabled: true, groupRoleMapping: [row] })
+    const { GET } = await importRoute()
+    const { data } = await readJson<any>(await callRoute(GET as any, { method: "GET" }))
+    expect(JSON.parse(data.group_role_mapping)).toEqual([row])
+  })
+
+  it("refuses an invalid row with the reason, and saves nothing", async () => {
+    const { PUT } = await importRoute()
+    const res = await callRoute(PUT as any, { method: "PUT", body: payload([{ ...row, group: "vm-*-*" }]) })
+    expect(res.status).toBe(400)
+    expect((await readJson<any>(res)).error).toContain("exactly one *")
+    expect(upsertMock).not.toHaveBeenCalled()
+  })
+})

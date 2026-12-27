@@ -9,7 +9,7 @@ import { prisma } from "@/lib/db/prisma"
 import { encryptSecret } from "@/lib/crypto/secret"
 import { secretRetypeBody } from "@/lib/crypto/savedSecret"
 import { keptOidcSecrets, OIDC_SAVED_SECRETS_SELECT } from "@/lib/auth/oidcSavedSecrets"
-import { normalizeGroupGrantMapping, normalizeMappingStrategy, normalizeRoleId, REQUIRE_GROUP_NEEDS_MAPPING, type GroupGrant } from "./groupMapping"
+import { groupMappingError, normalizeGroupGrantMapping, normalizeMappingStrategy, normalizeRoleId, pickRowExtras, REQUIRE_GROUP_NEEDS_MAPPING, type GroupGrant, type MappingRowExtras } from "./groupMapping"
 import { checkProxyUrl, environmentProxyDisplay, PROXY_REFUSED_MESSAGE, proxyFor, type OidcProxySettings } from "./oidcProxy"
 import { PROVIDER_CONNECTION_ID, providerIdFor } from "./oidcConnections"
 import { isCheckedTenantConnection, normalizeAllowedDomains, TENANT_DEFAULT_ROLE_ID, tenantRoleRefSelect, tenantRoleRefusal } from "./tenantOidc"
@@ -53,10 +53,10 @@ export async function tenantAssignableRoles(tenantId: string) {
     .map(role => ({ id: role.id, name: role.name, is_system: role.isSystem }))
 }
 
-type WireEntry = { group: string; tenant: string; vdc: string; role: string }
+type WireEntry = { group: string; tenant: string; vdc: string; role: string } & MappingRowExtras
 
 function toWireEntries(grants: readonly GroupGrant[]): WireEntry[] {
-  return grants.map(g => ({ group: g.group, tenant: g.tenantId, vdc: g.vdcId || "", role: g.role }))
+  return grants.map(g => ({ group: g.group, tenant: g.tenantId, vdc: g.vdcId || "", role: g.role, ...pickRowExtras(g) }))
 }
 
 /** What the connection form reads: values, never a secret, and this tenant's pickers only. */
@@ -225,6 +225,8 @@ export async function saveTenantConnection(
     return { status: 400, error: "Self-service requires at least one allowed e-mail domain" }
   }
 
+  const mappingError = groupMappingError(body.group_role_mapping)
+  if (mappingError) return { status: 400, error: mappingError }
   const grants = normalizeGroupGrantMapping(body.group_role_mapping)
   const defaultRoleId = normalizeRoleId(body.default_role) || TENANT_DEFAULT_ROLE_ID
   const invalid = await grantsError(tenant.id, grants, defaultRoleId)

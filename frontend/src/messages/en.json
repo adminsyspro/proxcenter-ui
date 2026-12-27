@@ -9421,7 +9421,10 @@
         "mapped": "{role}, from the mapping row {group}.",
         "defaultNew": "No mapping row matches. A new account gets the default role: {role}.",
         "keepExisting": "No mapping row matches. This existing account keeps the role it already has.",
-        "nestedOnly": "Mapping rows matched only through nesting, therefore ignored: {groups}"
+        "nestedOnly": "Mapping rows matched only through nesting, therefore ignored: {groups}",
+        "grantOn": "{role} on {scope} {target}, from the group {group}",
+        "noGrant": "No mapping row matches: the directory gives this user no right.",
+        "targetUnknown": "not found in the inventory"
       },
       "account": {
         "new": "No ProxCenter account for {email} yet: the first sign-in creates it.",
@@ -9442,7 +9445,8 @@
       }
     },
     "adUsernameHelp": "Username: with a sAMAccountName filter, users sign in with their short logon name (jdoe), without domain or @ suffix.",
-    "adNestedHelp": "Nested groups: a plain memberOf clause only matches direct members. In the user filter, this Active Directory clause also admits nested members (allowed groups and role mapping still compare direct groups):"
+    "adNestedHelp": "Nested groups: a plain memberOf clause only matches direct members. In the user filter, this Active Directory clause also admits nested members (allowed groups and role mapping still compare direct groups):",
+    "defaultRoleUnused": "Not used: this mapping combines roles or sets a scope, so a user no row matches gets no right from the directory."
   },
   "oidc": {
     "description": "Configure OIDC/SSO authentication to allow users to sign in with their corporate identity provider (Keycloak, Azure AD, Okta, Google, Auth0, etc.).",
@@ -9518,7 +9522,7 @@
     "idpVerifiesEmail": "The provider only issues verified e-mails",
     "idpVerifiesEmailDesc": "A missing email_verified claim counts as verified (Microsoft Entra ID). An explicit false is still refused.",
     "defaultRole": "Default role",
-    "defaultRoleHelper": "Role assigned to auto-provisioned users when no group mapping matches",
+    "defaultRoleHelper": "Role of a new user when no mapping row is set, or when the provider sends no group list.",
     "requireGroup": "Require a mapped group",
     "requireGroupDesc": "Refuse the sign-in of anyone who belongs to none of the mapped groups. No account is created and no default role is given.",
     "requireGroupNeedsMapping": "Add at least one group mapping row before requiring a mapped group.",
@@ -21860,5 +21864,8 @@
     "recoveredPending": "The keys moved under the configured key-encrypting key, but this server cannot load them yet: check its key-encrypting key settings and the service log.",
     "tooMany": "Too many tries. Wait a minute, then try again.",
     "kekReset": "The KMS set in ProxCenter no longer answered: the keys are back under the key-encrypting key of the installation's configuration. You can set a KMS again from Settings > HTTPS."
+  },
+  "mappingScope": {
+    "patternHelp": "One * in a group name matches several groups. A tag or pool target can reuse the matched part: vm-* with the tag * gives a member of vm-web01 the role on the tag web01."
   }
 }

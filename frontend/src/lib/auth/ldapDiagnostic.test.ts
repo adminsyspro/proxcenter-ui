@@ -17,6 +17,7 @@ const policy = (over: Partial<LdapPolicyInput> = {}): LdapPolicyInput => ({
   requireGroup: false,
   allowedGroups: [],
   groupRoleMapping: [{ group: 'dcvCenter Admins', role: 'role_operator' }],
+  groupMappingStrategy: 'first_match',
   defaultRole: 'role_viewer',
   ...over,
 })
@@ -126,5 +127,28 @@ describe('evaluateLdapLookup', () => {
   it('warns when the filter has no username placeholder', () => {
     const ev = evaluateLdapLookup(base({ username_placeholder: false, user: user('alice', [ADMINS]) }), policy(), 'anyone')
     expect(ev.hints).toContain('placeholder_missing')
+  })
+})
+
+describe('evaluateLdapLookup: authoritative mapping (roadmap#59)', () => {
+  const perVm = policy({ groupRoleMapping: [{ group: 'vc-*', pattern: true, role: 'role_vm_user', scope: 'tag', target: '*' }] })
+
+  it('lists every grant, on its target', () => {
+    const ev = evaluateLdapLookup(base({ user: user('alice', ['cn=VC-App,dc=lab', 'cn=vc-db,dc=lab']) }), perVm, 'alice')
+    expect(ev.role?.grants).toEqual([
+      { group: 'VC-App', roleId: 'role_vm_user', scope: 'tag', target: 'app' },
+      { group: 'vc-db', roleId: 'role_vm_user', scope: 'tag', target: 'db' },
+    ])
+  })
+
+  it('says when nothing is granted, and when only a nested group would match the pattern', () => {
+    const lookup = base({ user: user('bob', [ADMINS]), nested_groups: [{ group: NESTED, via: ADMINS }] })
+    const ev = evaluateLdapLookup(lookup, perVm, 'bob')
+    expect(ev.role).toMatchObject({ grants: [], nestedOnly: ['vc-*'] })
+    expect(ev.hints).toContain('nested_membership')
+  })
+
+  it('keeps the single role answer for a plain first match mapping', () => {
+    expect(evaluateLdapLookup(base({ user: user('alice', [ADMINS]) }), policy(), 'alice').role?.grants).toBeNull()
   })
 })

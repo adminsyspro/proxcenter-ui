@@ -244,9 +244,9 @@ describe('syncOidcRoleAssignment — admin takeover from the Users dialog', () =
     const db = makeDbWithRows({ id: 'oidc_previous' }, { id: 'oidc_previous' })
     await syncOidcRoleAssignment(db, baseParams({ groups: ['unmapped'] }))
 
-    // The owned provider row is revoked...
+    // The owned provider row is revoked, with any row the other directory left...
     expect(db.rbacUserRole.deleteMany).toHaveBeenCalledWith({
-      where: { userId: 'u1', tenantId: 'default', id: { startsWith: 'oidc_' } },
+      where: { userId: 'u1', tenantId: 'default', OR: [{ id: { startsWith: 'oidc_' } }, { id: { startsWith: 'ldap_' } }] },
     })
     // ...and no provider role is handed back.
     expect(db.rbacUserRole.create).not.toHaveBeenCalled()

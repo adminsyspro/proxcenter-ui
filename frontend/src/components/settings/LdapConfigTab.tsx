@@ -9,7 +9,10 @@ import { secretRetypeText } from '@/lib/crypto/secretRetypeText'
 import MappingOrderButtons from './MappingOrderButtons'
 import { LdapTestChecks, LdapUserLookupDiagnostic } from './LdapDiagnostics'
 import type { LdapTestCheck } from './LdapDiagnostics'
+import MappingScopeFields, { MAPPING_FIELDS_SX, MAPPING_ROW_SX, useScopeInventory } from './MappingScopeFields'
+import { MAPPING_SCOPE_TYPES, pickRowExtras, type GroupRoleEntry } from '@/lib/auth/groupMapping'
 import { moveMappingRow } from '@/lib/settings/mappingOrder'
+import { changeMappingRole, renameMappingGroup, roleTakesScope, savedExtras } from '@/lib/settings/mappingRows'
 
 import {
   Alert,
@@ -46,15 +49,14 @@ interface LdapConfigForm {
   tls_insecure: boolean
   ca_cert: string
   group_attribute: string
+  group_mapping_strategy: string
   default_role: string
   require_group?: boolean
   allowed_groups?: string[]
 }
 
-interface GroupMapping {
-  group: string
-  role: string
-}
+// Every mapping row has the same field widths, so the columns line up.
+const MAPPING_FIELD_WIDTH = 190
 
 // An RBAC role of /api/v1/rbac/roles, offered as the role of a group.
 interface RbacRole {
@@ -92,10 +94,11 @@ export default function LdapConfigTab() {
     tls_insecure: false,
     ca_cert: '',
     group_attribute: 'memberOf',
+    group_mapping_strategy: 'first_match',
     default_role: 'role_viewer',
   })
 
-  const [groupMappings, setGroupMappings] = useState<GroupMapping[]>([])
+  const [groupMappings, setGroupMappings] = useState<GroupRoleEntry[]>([])
   const [availableRoles, setAvailableRoles] = useState<RbacRole[]>([])
 
   const [loading, setLoading] = useState(true)
@@ -106,6 +109,14 @@ export default function LdapConfigTab() {
   const [testResult, setTestResult] = useState<LdapTestResult | null>(null)
   const [showPassword, setShowPassword] = useState(false)
   const [hasBindPassword, setHasBindPassword] = useState(false)
+
+  const hasScopedRow = groupMappings.some(m => m.scope)
+  const inventory = useScopeInventory(hasScopedRow)
+  const cumulative = config.group_mapping_strategy === 'cumulative'
+  // Same rule as isLdapMappingAuthoritative: no default role then.
+  const defaultRoleUnused = groupMappings.length > 0 && (cumulative || hasScopedRow)
+  const updateMapping = (index: number, change: (row: GroupRoleEntry) => GroupRoleEntry) =>
+    setGroupMappings(rows => rows.map((row, i) => (i === index ? change(row) : row)))
 
   useEffect(() => {
     void loadConfig()
@@ -129,13 +140,13 @@ export default function LdapConfigTab() {
         // The route answers the ordered entry list, but a flat { group: role }
         // object is still accepted so a stale cached payload cannot wipe the
         // mapping on the next save.
-        let mappings: GroupMapping[] = []
+        let mappings: GroupRoleEntry[] = []
         try {
-          const parsed: Partial<GroupMapping>[] | Record<string, string> = typeof data.data.group_role_mapping === 'string'
+          const parsed: Partial<GroupRoleEntry>[] | Record<string, string> = typeof data.data.group_role_mapping === 'string'
             ? JSON.parse(data.data.group_role_mapping || '[]')
             : (data.data.group_role_mapping || [])
           mappings = Array.isArray(parsed)
-            ? parsed.map(m => ({ group: m.group || '', role: m.role || '' }))
+            ? parsed.map(m => ({ group: m.group || '', role: m.role || '', ...pickRowExtras(m) }))
             : Object.entries(parsed).map(([group, role]) => ({ group, role }))
         } catch {}
         setGroupMappings(mappings)
@@ -175,10 +186,10 @@ export default function LdapConfigTab() {
       // copy-paste from AD with a stray leading space doesn't silently
       // break the mapping at login time. The order is meaningful: the login
       // path reads the rows from the top down (issue #992).
-      const mappingEntries: GroupMapping[] = []
+      const mappingEntries: GroupRoleEntry[] = []
       for (const m of groupMappings) {
         const key = (m.group || '').trim()
-        if (key && m.role) mappingEntries.push({ group: key, role: m.role })
+        if (key && m.role) mappingEntries.push({ group: key, role: m.role, ...savedExtras(m) })
       }
 
       const res = await fetch('/api/v1/auth/ldap', {
@@ -474,7 +485,7 @@ export default function LdapConfigTab() {
                 ))}
               </Select>
               <Typography variant='caption' sx={{ mt: 0.5, ml: 1.5, opacity: 0.6 }}>
-                {t('ldap.defaultRoleHelper')}
+                {defaultRoleUnused ? t('ldap.defaultRoleUnused') : t('ldap.defaultRoleHelper')}
               </Typography>
             </FormControl>
           </Box>
@@ -485,11 +496,26 @@ export default function LdapConfigTab() {
             {t('ldap.groupMapping')}
           </Typography>
           <Typography variant='body2' sx={{ opacity: 0.6, mb: 2 }}>
-            {t('ldap.groupMappingOrderDesc')}
+            {t('mappingScope.patternHelp')}
           </Typography>
 
+          <FormControl size='small' sx={{ mb: 2, width: '100%', maxWidth: 420 }} disabled={!config.enabled}>
+            <InputLabel>{t('oidc.mappingStrategy')}</InputLabel>
+            <Select
+              value={config.group_mapping_strategy || 'first_match'}
+              label={t('oidc.mappingStrategy')}
+              onChange={e => setConfig({ ...config, group_mapping_strategy: e.target.value })}
+            >
+              <MenuItem value='first_match'>{t('oidc.mappingStrategyFirstMatch')}</MenuItem>
+              <MenuItem value='cumulative'>{t('oidc.mappingStrategyCumulative')}</MenuItem>
+            </Select>
+            <Typography variant='caption' sx={{ mt: 0.5, display: 'block' }}>
+              {cumulative ? t('oidc.mappingStrategyCumulativeHelper') : t('ldap.groupMappingOrderDesc')}
+            </Typography>
+          </FormControl>
+
           {groupMappings.map((mapping, index) => (
-            <Box key={index} sx={{ display: 'flex', gap: 1.5, mb: 1.5, alignItems: 'center' }}>
+            <Box key={index} sx={MAPPING_ROW_SX}>
               <MappingOrderButtons
                 index={index}
                 count={groupMappings.length}
@@ -498,35 +524,37 @@ export default function LdapConfigTab() {
                 upLabel={t('common.moveUp')}
                 downLabel={t('common.moveDown')}
               />
-              <TextField
-                size='small'
-                label={t('ldap.groupName')}
-                value={mapping.group}
-                onChange={e => {
-                  const updated = [...groupMappings]
-                  updated[index] = { ...updated[index], group: e.target.value }
-                  setGroupMappings(updated)
-                }}
-                disabled={!config.enabled}
-                placeholder='CN=Admins,OU=Groups,DC=...'
-                sx={{ flex: 2 }}
-              />
-              <FormControl size='small' sx={{ flex: 1 }} disabled={!config.enabled}>
-                <InputLabel>{t('ldap.role')}</InputLabel>
-                <Select
-                  value={mapping.role}
-                  onChange={e => {
-                    const updated = [...groupMappings]
-                    updated[index] = { ...updated[index], role: e.target.value }
-                    setGroupMappings(updated)
-                  }}
-                  label={t('ldap.role')}
-                >
-                  {availableRoles.map(role => (
-                    <MenuItem key={role.id} value={role.id}>{role.is_system ? t(`rbac.roles.${role.id}`) : role.name}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
+              <Box sx={MAPPING_FIELDS_SX}>
+                <TextField
+                  size='small'
+                  label={t('ldap.groupName')}
+                  value={mapping.group}
+                  onChange={e => updateMapping(index, row => renameMappingGroup(row, e.target.value))}
+                  disabled={!config.enabled}
+                  placeholder='CN=Admins,OU=Groups,DC=...'
+                  sx={{ flex: '1 1 240px', minWidth: 200 }}
+                />
+                <FormControl size='small' sx={{ width: MAPPING_FIELD_WIDTH }} disabled={!config.enabled}>
+                  <InputLabel>{t('ldap.role')}</InputLabel>
+                  <Select
+                    value={mapping.role}
+                    onChange={e => updateMapping(index, row => changeMappingRole(row, e.target.value))}
+                    label={t('ldap.role')}
+                  >
+                    {availableRoles.map(role => (
+                      <MenuItem key={role.id} value={role.id}>{role.is_system ? t(`rbac.roles.${role.id}`) : role.name}</MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+                <MappingScopeFields
+                  value={mapping}
+                  onChange={scope => updateMapping(index, row => ({ ...row, ...scope }))}
+                  types={MAPPING_SCOPE_TYPES}
+                  inventory={inventory}
+                  disabled={!config.enabled || !roleTakesScope(mapping.role)}
+                  width={MAPPING_FIELD_WIDTH}
+                />
+              </Box>
               <IconButton
                 size='small'
                 color='error'
@@ -619,6 +647,7 @@ export default function LdapConfigTab() {
       <LdapUserLookupDiagnostic
         config={config}
         groupMappings={groupMappings}
+        inventory={inventory}
         disabled={!config.enabled}
         roleLabel={roleId => {
           const role = availableRoles.find(r => r.id === roleId)

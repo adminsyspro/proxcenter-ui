@@ -120,6 +120,17 @@ describe("PUT /api/v1/auth/oidc/connections/[tenantId]", () => {
     expect(refused.status).toBe(400)
   })
 
+  it("keeps the scope and the pattern of a row, and refuses a node, which only the provider has (roadmap#59)", async () => {
+    const row = { group: "vm-*", tenant: T, vdc: "", role: "role_tenant_operator", pattern: true, scope: "tag", target: "*" }
+    expect((await put(T, body({ group_role_mapping: [row] }))).status).toBe(200)
+    const { data } = await readJson<any>(await getOne(T))
+    expect(JSON.parse(data.group_role_mapping)).toEqual([row])
+
+    const refused = await put(T, body({ group_role_mapping: [{ ...row, scope: "node", target: "c1:pve1" }] }))
+    expect(refused.status).toBe(400)
+    expect((await readJson<any>(refused)).error).toContain("provider tenant")
+  })
+
   it("keeps the stored secret when none is typed", async () => {
     await put(T, body())
     await put(T, body({ client_secret: "", provider_name: "Renamed" }))

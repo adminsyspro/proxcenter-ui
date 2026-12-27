@@ -683,8 +683,11 @@ model LdapConfig {
   // Ordered JSON array: [{ "group": "<group_dn>", "role": "<role_id>" }, ...].
   // A list, not an object: jsonb re-sorts an object's keys, so the row order the
   // admin sees could never survive a save (issue #992). A config written before
-  // v1.5 is still a flat object and reads back as one entry per key.
+  // v1.5 is still a flat object and reads back as one entry per key. A row may
+  // also hold "pattern", "scope" and "target" (roadmap#59).
   groupRoleMapping Json     @default("[]") @map("group_role_mapping")
+  // Same values as oidc_config.group_mapping_strategy.
+  groupMappingStrategy String @default("first_match") @map("group_mapping_strategy")
   defaultRole      String?  @default("role_viewer") @map("default_role")
   requireGroup     Boolean  @default(false) @map("require_group")
   // JSON array of group DNs allowed to authenticate. Empty default '[]'.
@@ -731,7 +734,8 @@ model OidcConfig {
   // Refuse the sign-in of anyone the group mapping grants nothing to, instead
   // of handing out the default role (same idea as ldap_config.require_group).
   requireGroup         Boolean @default(false) @map("require_group")
-  // Ordered JSON array of grants: [{ group, tenant, vdc, role }, ...], read top
+  // Ordered JSON array of grants: [{ group, tenant, vdc, role }, ...], with an
+  // optional pattern, scope and target per row (roadmap#59), read top
   // to bottom at login time. Legacy flat objects still read back as entries.
   groupRoleMapping Json     @default("[]") @map("group_role_mapping")
   // How several matching rows combine: "first_match" keeps the topmost row per

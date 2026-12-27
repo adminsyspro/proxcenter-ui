@@ -1,7 +1,7 @@
 // src/app/api/v1/auth/ldap/route.ts
 import { NextResponse } from "next/server"
 
-import { normalizeGroupRoleEntries, protectedRoleTargets } from "@/lib/auth/groupMapping"
+import { groupMappingError, normalizeGroupRoleEntries, normalizeMappingStrategy, protectedRoleTargets } from "@/lib/auth/groupMapping"
 import { prisma } from "@/lib/db/prisma"
 import { encryptSecret } from "@/lib/crypto/secret"
 import { sameTlsServer, secretRetypeBody } from "@/lib/crypto/savedSecret"
@@ -37,6 +37,7 @@ export async function GET() {
           // Frontend expects a string here (it does JSON.parse with a string|object guard).
           // Returning the canonical empty-list string keeps the response shape stable.
           group_role_mapping: "[]",
+          group_mapping_strategy: "first_match",
           default_role: "role_viewer",
           require_group: false,
           allowed_groups: [],
@@ -71,6 +72,7 @@ export async function GET() {
         hasBindPassword: !!config.bindPasswordEnc,
         group_attribute: config.groupAttribute || "memberOf",
         group_role_mapping: groupRoleMappingStr,
+        group_mapping_strategy: normalizeMappingStrategy(config.groupMappingStrategy),
         default_role: config.defaultRole || "role_viewer",
         require_group: config.requireGroup,
         allowed_groups: allowedGroupsArr,
@@ -103,6 +105,7 @@ async function handlePut(req: Request) {
       ca_cert,
       group_attribute,
       group_role_mapping,
+      group_mapping_strategy,
       default_role,
       require_group,
       allowed_groups,
@@ -144,6 +147,9 @@ async function handlePut(req: Request) {
       }
     }
 
+    const mappingError = groupMappingError(group_role_mapping)
+    if (mappingError) return NextResponse.json({ error: mappingError }, { status: 400 })
+
     const allowedGroupsArr: string[] = Array.isArray(allowed_groups)
       ? allowed_groups.map((g: unknown) => String(g).trim()).filter(Boolean)
       : []
@@ -161,6 +167,8 @@ async function handlePut(req: Request) {
       caCert: caCert || null,
       groupAttribute: group_attribute || "memberOf",
       groupRoleMapping: mappingEntries,
+      // Omitted by an older client: the stored choice is kept.
+      ...(group_mapping_strategy === undefined ? {} : { groupMappingStrategy: normalizeMappingStrategy(group_mapping_strategy) }),
       defaultRole: default_role || "role_viewer",
       requireGroup: !!require_group,
       allowedGroups: allowedGroupsArr,

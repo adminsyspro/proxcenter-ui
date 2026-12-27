@@ -7,7 +7,7 @@ import { NextResponse } from "next/server"
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
-import { checkDesktopNetworks, checkRdpPool, poolPatchSchema, poolWarnings, rdpRuleChanges } from "@/lib/vdi/api"
+import { checkDesktopNetworks, checkRdpPool, patchFitsPool, poolPatchSchema, poolWarnings, rdpRuleChanges } from "@/lib/vdi/api"
 import { DomainRefusal } from "@/lib/vdi/domains"
 import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { holdDomain, holdPoolWithoutDesktop } from "@/lib/vdi/poolDomain"
@@ -35,7 +35,10 @@ async function handlePatch(req: Request, ctx: Ctx) {
 
   const parsed = poolPatchSchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: "invalid_input", details: parsed.error.flatten() }, { status: 400 })
-  const patch = parsed.data
+  if (!patchFitsPool(pool!, parsed.data)) return NextResponse.json({ error: "invalid_input" }, { status: 400 })
+  // The number of servers is stored as both sizes, so every rule on sizes applies to it.
+  const { serverCount, ...patch } = parsed.data
+  if (serverCount !== undefined) patch.minSize = patch.maxSize = serverCount
   // The same as the one read: not a change, whatever becomes of it meanwhile.
   if (patch.domainId === pool!.domainId) delete patch.domainId
   if ((patch.minSize ?? pool!.minSize) > (patch.maxSize ?? pool!.maxSize)) return vdiCode("min_above_max", 400)

@@ -10,6 +10,7 @@ import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { tenantVdiUser } from "@/lib/vdi/api"
+import { isApps } from "@/lib/vdi/appsPool"
 import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 
 export const runtime = "nodejs"
@@ -43,6 +44,8 @@ async function handlePost(req: Request, ctx: Ctx) {
   const user = access.user as VdiUser
   const { pool, denied } = await loadManagedPool(user, (await ctx.params).poolId)
   if (denied) return denied
+  // Rights on applications are given application by application.
+  if (isApps(pool!)) return vdiCode("apps_pool_entitlements", 409)
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: "invalid_input", details: parsed.error.flatten() }, { status: 400 })

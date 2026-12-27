@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/db/prisma', () => ({ prisma: {} }))
 
-import { desktopView, poolCreateSchema, poolPatchSchema, rdpRuleChanges } from './api'
+import { desktopView, patchFitsPool, poolCreateSchema, poolPatchSchema, rdpRuleChanges } from './api'
+import { APPS_LIMITS, isApps } from './appsPool'
 
 const GIB = 1024 ** 3
 const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, error: null, createdAt: new Date(0), prepStep: null, rdpCertFingerprint: null, windowsAccount: null }
@@ -77,6 +78,53 @@ describe('pool schemas', () => {
     expect(poolPatchSchema.safeParse({ desktopNetworks: networks(17) }).success).toBe(false)
     const untouched = poolPatchSchema.safeParse({ name: 'x' })
     expect(untouched.success && untouched.data).toEqual({ name: 'x' })
+  })
+})
+
+describe('pool schemas of applications servers', () => {
+  const apps = { type: 'apps', name: 'office', connectionId: 'c1', templateVmid: 100, templateNode: 'pve1', namePattern: 'app-{n}', serverCount: 2, domainId: 'dom1' }
+  const desktops = { name: 'sales', connectionId: 'c1', templateVmid: 100, templateNode: 'pve1', namePattern: 'vdi-{n}', minSize: 0, maxSize: 3, spareCount: 1 }
+
+  it('reads a pool without a type as one of desktops', () => {
+    expect(poolCreateSchema.parse(desktops)).toMatchObject({ type: 'persistent', minSize: 0 })
+    expect(poolCreateSchema.parse({ ...desktops, type: 'persistent' })).toMatchObject({ type: 'persistent' })
+    expect(isApps({ type: 'persistent' })).toBe(false)
+    expect(isApps({ type: 'apps' })).toBe(true)
+  })
+
+  it('takes servers and sessions, ten per server by default, and no licence server', () => {
+    expect(APPS_LIMITS).toEqual({ servers: 20, sessions: 100, defaultSessions: 10, build: 17763, trialWarningDays: 14 })
+    expect(poolCreateSchema.parse(apps)).toMatchObject({ type: 'apps', serverCount: 2, sessionsPerServer: 10, licenseServer: null, maxConcurrentPerNode: 2, enabled: true, desktopNetworks: [] })
+    expect(poolCreateSchema.parse({ ...apps, licenseServer: 'LIC.corp.test' })).toMatchObject({ licenseServer: 'lic.corp.test' })
+  })
+
+  it.each([
+    [{ serverCount: 0 }], [{ serverCount: 21 }], [{ sessionsPerServer: 0 }], [{ sessionsPerServer: 101 }],
+    [{ licenseServer: 'lic corp' }], [{ licenseServer: 'lic:135' }], [{ minSize: 1 }], [{ maxSize: 1 }], [{ spareCount: 0 }], [{ type: 'floating' }],
+  ])('refuses %j', (over) => {
+    expect(poolCreateSchema.safeParse({ ...apps, ...over }).success).toBe(false)
+  })
+
+  it('refuses the fields of applications on a pool of desktops', () => {
+    for (const over of [{ serverCount: 1 }, { sessionsPerServer: 10 }, { licenseServer: null }]) {
+      expect(poolCreateSchema.safeParse({ ...desktops, ...over }).success).toBe(false)
+    }
+  })
+
+  it('never takes a type in a change', () => {
+    for (const type of ['apps', 'persistent']) expect(poolPatchSchema.safeParse({ type }).success).toBe(false)
+  })
+
+  it('says which changes fit which type of pool', () => {
+    for (const patch of [{ serverCount: 2 }, { sessionsPerServer: 5 }, { licenseServer: null }]) {
+      expect(patchFitsPool({ type: 'apps' }, patch)).toBe(true)
+      expect(patchFitsPool({ type: 'persistent' }, patch)).toBe(false)
+    }
+    for (const patch of [{ minSize: 1 }, { maxSize: 2 }, { spareCount: 0 }]) {
+      expect(patchFitsPool({ type: 'apps' }, patch)).toBe(false)
+      expect(patchFitsPool({ type: 'persistent' }, patch)).toBe(true)
+    }
+    for (const type of ['apps', 'persistent']) expect(patchFitsPool({ type }, { name: 'x', enabled: false, maxConcurrentPerNode: 1 })).toBe(true)
   })
 })
 

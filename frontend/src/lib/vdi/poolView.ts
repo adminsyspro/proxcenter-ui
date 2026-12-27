@@ -3,17 +3,22 @@
 // is prepared for RDP: it is not in the answer.
 import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
 
+import { isApps } from "./appsPool"
 import { isStuck } from "./stuck"
 
 const HELD = new Set(["assigned", "in_use"])
 
 /** What poolView reads of a desktop. */
-export const COUNTED = { id: true, name: true, state: true, error: true, prepStep: true, rdpCertFingerprint: true } satisfies Prisma.VdiDesktopSelect
+export const COUNTED = { id: true, name: true, state: true, error: true, prepStep: true, rdpCertFingerprint: true, maintenanceAt: true } satisfies Prisma.VdiDesktopSelect
 
 export function poolView(pool: VdiPool, desktops: Array<Pick<VdiDesktop, keyof typeof COUNTED>>) {
   const count = (pred: (s: string) => boolean) => desktops.filter(d => pred(d.state)).length
+  // A server being destroyed is neither one too many nor in maintenance.
+  const servers = desktops.filter(d => d.state !== "deleting")
   return {
     ...pool,
+    /** Pool of applications: lowering their number deletes none, `extra` says how many are above it. */
+    servers: isApps(pool) ? { extra: Math.max(0, servers.length - pool.maxSize), maintenance: servers.filter(d => d.maintenanceAt !== null).length } : null,
     counts: {
       total: desktops.length,
       ready: count(s => s === "ready"),

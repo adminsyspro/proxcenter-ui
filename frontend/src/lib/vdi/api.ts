@@ -16,6 +16,7 @@ import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { normalizeCertificatePem } from "@/lib/tls/pem"
 
+import { APPS_LIMITS, isApps } from "./appsPool"
 import { isPrepared } from "./assign"
 import { dnsName } from "./broker/schemas"
 import { parseDn } from "./directory"
@@ -43,34 +44,72 @@ const desktopNetworks = z.array(z.string().trim().max(64)).max(16)
 /** The Active Directory the desktops join; null: an automatic Windows account on each. Whether the pool may take it is for poolDomain.ts. */
 const domainId = z.string().min(1).max(64).nullable()
 
-export const poolCreateSchema = z.object({
+const poolFields = {
   name: z.string().trim().min(1).max(64),
   connectionId: z.string().min(1),
   vdcId: z.string().min(1).nullable().optional(),
   templateVmid: z.number().int().min(100),
   templateNode: z.string().min(1).max(64),
   namePattern,
-  ...sizes,
   maxConcurrentPerNode: sizes.maxConcurrentPerNode.default(2),
   desktopNetworks: desktopNetworks.default([]),
   domainId: domainId.default(null),
   enabled: z.boolean().default(true),
+}
+
+/** What only a pool of applications has. */
+const appsFields = {
+  serverCount: z.number().int().min(1).max(APPS_LIMITS.servers),
+  sessionsPerServer: z.number().int().min(1).max(APPS_LIMITS.sessions),
+  licenseServer: dnsName().toLowerCase().nullable(),
+}
+
+const desktopPoolSchema = z.object({
+  type: z.literal("persistent"),
+  ...poolFields,
+  minSize: sizes.minSize,
+  maxSize: sizes.maxSize,
+  spareCount: sizes.spareCount,
 }).strict().refine(v => v.minSize <= v.maxSize, { message: "minSize must not exceed maxSize", path: ["minSize"] })
 
+/** It needs a domain too: checkRdpPool says so, by its own code. */
+const appsPoolSchema = z.object({
+  type: z.literal("apps"),
+  ...poolFields,
+  ...appsFields,
+  sessionsPerServer: appsFields.sessionsPerServer.default(APPS_LIMITS.defaultSessions),
+  licenseServer: appsFields.licenseServer.default(null),
+}).strict()
+
+/** A body without a type is a pool of desktops. */
+export const poolCreateSchema = z.preprocess(
+  v => (v && typeof v === "object" && !("type" in v) ? { ...v, type: "persistent" } : v),
+  z.discriminatedUnion("type", [desktopPoolSchema, appsPoolSchema]),
+)
+
 /**
- * Connection, vDC, template and protocols are fixed once the pool exists: one
- * made before RDP offers nothing for good. Desktops land on the template's node
- * in lot 1 (no target node: nothing to authorise). The domain is fixed too as
- * soon as the pool has a desktop.
+ * Type, connection, vDC, template and protocols are fixed once the pool exists:
+ * one made before RDP offers nothing for good. Desktops land on the template's
+ * node in lot 1 (no target node: nothing to authorise). The domain is fixed too
+ * as soon as the pool has a desktop.
  */
 export const poolPatchSchema = z.object({
   name: z.string().trim().min(1).max(64),
   namePattern,
   ...sizes,
+  ...appsFields,
   desktopNetworks,
   domainId,
   enabled: z.boolean(),
 }).partial().strict()
+
+const SIZES_OF_DESKTOPS = ["minSize", "maxSize", "spareCount"] as const
+const SIZES_OF_APPS = ["serverCount", "sessionsPerServer", "licenseServer"] as const
+
+/** Does the change touch only what a pool of this type has? */
+export function patchFitsPool(pool: Pick<VdiPool, "type">, patch: z.infer<typeof poolPatchSchema>): boolean {
+  return (isApps(pool) ? SIZES_OF_DESKTOPS : SIZES_OF_APPS).every(k => patch[k] === undefined)
+}
 
 export type PoolCreate = z.infer<typeof poolCreateSchema>
 
@@ -219,11 +258,13 @@ export function rdpRuleChanges(
  * compared with addresses.
  */
 export async function checkRdpPool(
-  pool: Pick<VdiPool, "tenantId" | "connectionId" | "templateVmid" | "templateNode" | "protocols" | "desktopNetworks" | "namePattern" | "maxSize" | "domainId">,
+  pool: Pick<VdiPool, "type" | "tenantId" | "connectionId" | "templateVmid" | "templateNode" | "protocols" | "desktopNetworks" | "namePattern" | "maxSize" | "domainId">,
   changes: RdpRuleChanges,
 ): Promise<{ ok: true } | { ok: false; code: string; status: number }> {
   const refuse = (code: string) => ({ ok: false as const, code, status: 400 })
   if (!pool.protocols.includes("rdp")) return { ok: true }
+  // Its servers are shared by the accounts of a domain: always asked, whatever changes.
+  if (isApps(pool) && !pool.domainId) return refuse("domain_required")
 
   if (changes.networks) {
     const allowed = pool.tenantId === DEFAULT_TENANT_ID ? null : await tenantNetworks(pool.tenantId)

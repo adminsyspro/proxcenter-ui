@@ -2146,6 +2146,7 @@ model VdiPool {
   connectionId         String     @map("connection_id")
   connection           Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
   name                 String
+  // persistent (a desktop per user) | apps (shared application servers), fixed once created.
   type                 String     @default("persistent")
   // ["rdp"], or [] for a pool made before RDP: shown, never opened nor provisioned.
   protocols            String[]   @default(["rdp"])
@@ -2159,6 +2160,9 @@ model VdiPool {
   minSize              Int        @map("min_size")
   maxSize              Int        @map("max_size")
   spareCount           Int        @map("spare_count")
+  // Pool of applications only, null in one of desktops.
+  sessionsPerServer    Int?       @map("sessions_per_server")
+  licenseServer        String?    @map("license_server")
   targetNode           String?    @map("target_node")
   targetStorage        String?    @map("target_storage")
   // Active Directory the desktops join; null = automatic local account.
@@ -2220,6 +2224,12 @@ model VdiDesktop {
   // survives a rename. Null when an administrator had let the account in. Recorded
   // first: `windowsAccount` follows once Windows has answered.
   windowsAccountSid  String?   @map("windows_account_sid")
+  // Server of a pool of applications: nobody new is let in since, the licence
+  // server last written in Windows, and what the guest last said and when.
+  maintenanceAt      DateTime? @map("maintenance_at")
+  licenseServer      String?   @map("license_server")
+  serverSeenAt       DateTime? @map("server_seen_at")
+  serverInfo         Json?     @map("server_info")
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at")
 

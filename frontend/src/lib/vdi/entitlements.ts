@@ -13,7 +13,8 @@ import type { VdiPrincipal } from "./principal"
 export async function entitledPools(p: VdiPrincipal) {
   const groups = new Set(p.groups.map(g => g.trim().toLowerCase()))
   const pools = await prisma.vdiPool.findMany({
-    where: { tenantId: p.tenantId, enabled: true },
+    // Never a pool of applications: its servers are shared, none is anybody's.
+    where: { tenantId: p.tenantId, enabled: true, type: "persistent" },
     include: { entitlements: { select: { vdiUserId: true, realmId: true, groupRef: true } } },
     orderBy: { name: "asc" },
   })

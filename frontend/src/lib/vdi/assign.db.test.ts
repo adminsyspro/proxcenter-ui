@@ -128,6 +128,17 @@ describe('assignDesktop', () => {
   })
 })
 
+describe('a pool of applications', () => {
+  it('is never offered nor assigned, even with an entitlement put in by hand', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'dev' }, data: { type: 'apps' } })
+    await desktop('d1', 'dev', 28611)
+
+    expect(await entitledPools(bob)).toEqual([])
+    expect(await assignDesktop(bob, 'dev')).toEqual({ ok: false, reason: 'not_entitled' })
+    expect((await prismaTest.vdiDesktop.findUniqueOrThrow({ where: { id: 'd1' } })).assignedVdiUserId).toBeNull()
+  })
+})
+
 describe('assignDesktop and the preparation of the desktops', () => {
   const NEVER = { rdpCertFingerprint: null }
 

@@ -8,13 +8,13 @@ import { generateKeyPairSync } from 'node:crypto'
 
 import { beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 
-import { prismaTest } from '@/__tests__/setup/prisma-test'
+import { prismaTest, testSchema } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
 
 import { access, desktop, guests, NOW, pool, resetVdi } from './vdiFixtures'
 
 const auditMock = vi.hoisted(() => vi.fn(async () => 'a'))
-vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 vi.mock('@/lib/audit', () => ({ audit: auditMock }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, h: unknown) => h }))
 vi.mock('@/lib/vdi/guard', async (io) => {
@@ -1316,5 +1316,127 @@ describe('GET /api/v1/vdi/overview/load', () => {
       expect((await res.json()).data).toMatchObject({ timeframe, desktops: 0 })
     }
     expect(loadHistory).toHaveBeenCalledWith({ tenantId: 'default' }, 'week')
+  })
+})
+
+describe('a pool of applications', () => {
+  const apps = { type: 'apps', name: 'office', connectionId: 'c1', templateVmid: 28600, templateNode: 'pve1', namePattern: 'app-{n}', serverCount: 3, domainId: 'dom1', desktopNetworks: ['10.42.0.224/27'] }
+  const create = (over: Record<string, unknown> = {}) => callRoute(pools.POST as any, { body: { ...apps, ...over } })
+  const patch = (b: Record<string, unknown>, poolId = 'p1') => callRoute(onePool.PATCH as any, { params: { poolId }, method: 'PATCH', body: b as any })
+  const appsPool = (over: Record<string, unknown> = {}) => pool({ type: 'apps', domainId: 'dom1', namePattern: 'app-{n}', minSize: 3, maxSize: 3, spareCount: 0, sessionsPerServer: 10, desktopNetworks: ['10.42.0.224/27'], ...over })
+
+  beforeEach(async () => {
+    await prismaTest.vdiDomain.create({ data: { id: 'dom1', name: 'Corp', dnsName: 'corp.test', netbiosName: 'CORP', controllers: ['dc1.corp.test'], bindUser: 'svc', bindPasswordEnc: 'enc', computersOu: 'OU=VDI,DC=corp,DC=test' } })
+  })
+
+  it('is stored with as many desktops as servers and none spare, and journalled', async () => {
+    const res = await create({ licenseServer: 'lic.corp.test' })
+    expect(res.status).toBe(201)
+    const { data } = await res.json()
+    expect(data).toMatchObject({ type: 'apps', protocols: ['rdp'], minSize: 3, maxSize: 3, spareCount: 0, sessionsPerServer: 10, licenseServer: 'lic.corp.test', domainId: 'dom1', servers: { extra: 0, maintenance: 0 } })
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.pool.create', details: expect.objectContaining({ type: 'apps', sessionsPerServer: 10, licenseServer: 'lic.corp.test' }) }))
+  })
+
+  it('leaves a pool of desktops as before', async () => {
+    const { data } = await (await callRoute(pools.POST as any, { body })).json()
+    expect(data).toMatchObject({ type: 'persistent', sessionsPerServer: null, licenseServer: null, servers: null })
+  })
+
+  it.each([
+    ['without a domain', { domainId: null }, 'domain_required'],
+    ['with no domain at all', { domainId: undefined }, 'domain_required'],
+    ['with 21 servers', { serverCount: 21 }, 'invalid_input'],
+    ['with no session', { sessionsPerServer: 0 }, 'invalid_input'],
+  ])('is refused %s', async (_label, over, error) => {
+    const res = await create(over)
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe(error)
+    expect(await prismaTest.vdiPool.count()).toBe(0)
+  })
+
+  it('is refused with a Linux template', async () => {
+    systems.set(28600, 'linux')
+    const res = await create()
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'rdp_domain_windows_template' })
+  })
+
+  it('never loses its domain', async () => {
+    await appsPool()
+    const res = await patch({ domainId: null })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'domain_required' })
+  })
+
+  it('changes its servers, sessions and licence server', async () => {
+    await appsPool()
+    const res = await patch({ serverCount: 5, sessionsPerServer: 20, licenseServer: 'lic.corp.test' })
+    expect(res.status).toBe(200)
+    expect(await prismaTest.vdiPool.findUniqueOrThrow({ where: { id: 'p1' } })).toMatchObject({ minSize: 5, maxSize: 5, spareCount: 0, sessionsPerServer: 20, licenseServer: 'lic.corp.test' })
+    expect((await patch({ licenseServer: null })).status).toBe(200)
+    expect((await prismaTest.vdiPool.findUniqueOrThrow({ where: { id: 'p1' } })).licenseServer).toBeNull()
+  })
+
+  it('checks a raised number of servers as a whole', async () => {
+    await appsPool()
+    systems.set(28600, 'linux')
+    expect(await (await patch({ serverCount: 4 })).json()).toEqual({ error: 'rdp_domain_windows_template' })
+  })
+
+  it.each([[{ type: 'persistent' }], [{ minSize: 1 }], [{ maxSize: 5 }], [{ spareCount: 1 }]])('refuses the change %j', async (change) => {
+    await appsPool()
+    const res = await patch(change)
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('invalid_input')
+    expect(await prismaTest.vdiPool.findUniqueOrThrow({ where: { id: 'p1' } })).toMatchObject({ type: 'apps', minSize: 3, maxSize: 3, spareCount: 0 })
+  })
+
+  it.each([[{ type: 'apps' }], [{ serverCount: 2 }], [{ sessionsPerServer: 5 }], [{ licenseServer: 'lic.corp.test' }]])('refuses the change %j on a pool of desktops', async (change) => {
+    await pool()
+    const res = await patch(change)
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('invalid_input')
+  })
+
+  it('deletes no server when their number is lowered, and says how many are too many', async () => {
+    await appsPool()
+    for (const n of [1, 2, 3]) await desktop(`d${n}`, 28600 + n)
+    const res = await patch({ serverCount: 1 })
+    expect(res.status).toBe(200)
+    expect((await res.json()).data).toMatchObject({ minSize: 1, maxSize: 1, servers: { extra: 2, maintenance: 0 } })
+    expect((await prismaTest.vdiDesktop.findMany()).map(d => d.state)).toEqual(['ready', 'ready', 'ready'])
+  })
+
+  it('counts the servers in maintenance, and leaves those on their way out aside', async () => {
+    await appsPool({ minSize: 1, maxSize: 1 })
+    await desktop('d1', 28601, 'ready', { maintenanceAt: NOW })
+    await desktop('d2', 28602)
+    await desktop('d3', 28603, 'deleting', { maintenanceAt: NOW })
+    const listed = (await (await callRoute(pools.GET as any, {})).json()).data
+    expect(listed[0].servers).toEqual({ extra: 1, maintenance: 1 })
+    const read = (await (await callRoute(onePool.GET as any, { params: { poolId: 'p1' } })).json()).data
+    expect(read.servers).toEqual({ extra: 1, maintenance: 1 })
+  })
+
+  it('never gives a server to a user, nor takes it back', async () => {
+    await appsPool()
+    await desktop('d1', 28601, 'ready', { rdpCertFingerprint: 'sha256:x' })
+    await desktop('d2', 28602, 'assigned', { assignedVdiUserId: 'alice' })
+    for (const b of [{ action: 'assign', desktopId: 'd1', vdiUserId: 'bob' }, { action: 'unassign', desktopId: 'd2' }]) {
+      const res = await callRoute(desktops.POST as any, { params: { poolId: 'p1' }, body: b })
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: 'not_a_desktop' })
+    }
+    expect((await prismaTest.vdiDesktop.findMany({ orderBy: { id: 'asc' } })).map(d => d.state)).toEqual(['ready', 'assigned'])
+  })
+
+  it('takes no entitlement', async () => {
+    await appsPool()
+    for (const b of [{ vdiUserId: 'alice' }, { realmId: 'r-default', groupRef: 'cn=vdi' }]) {
+      const res = await callRoute(entitlements.POST as any, { params: { poolId: 'p1' }, body: b })
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: 'apps_pool_entitlements' })
+    }
+    expect(await prismaTest.vdiEntitlement.count()).toBe(0)
   })
 })

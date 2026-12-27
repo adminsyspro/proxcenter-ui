@@ -248,3 +248,11 @@ describe('migration vdi_domains', () => {
     await prismaTest.tenant.delete({ where: { id: 'ad-kept' } })
   })
 })
+
+describe('migration vdi_apps_pools', () => {
+  it('leaves a pool and its desktop those of before', async () => {
+    expect(await pool()).toMatchObject({ type: 'persistent', sessionsPerServer: null, licenseServer: null })
+    const d = await prismaTest.vdiDesktop.create({ data: { id: 'd1', poolId: 'p1', vmid: 28601, node: 'pve1', name: 'vdi-1' } })
+    expect(d).toMatchObject({ maintenanceAt: null, licenseServer: null, serverSeenAt: null, serverInfo: null })
+  })
+})

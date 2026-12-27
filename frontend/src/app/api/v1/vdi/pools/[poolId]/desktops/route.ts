@@ -10,6 +10,7 @@ import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { desktopView, tenantVdiUser } from "@/lib/vdi/api"
+import { isApps } from "@/lib/vdi/appsPool"
 import { FREE, PREPARED } from "@/lib/vdi/assign"
 import { forgetComputers } from "@/lib/vdi/forgetComputers"
 import { isProvider } from "@/lib/vdi/portalApi"
@@ -87,6 +88,9 @@ async function handlePost(req: Request, ctx: Ctx) {
 
   const journal = (action: "vdi.desktop.assign" | "vdi.desktop.unassign" | "vdi.desktop.retry" | "vdi.desktop.delete", details: Record<string, unknown> = {}) =>
     audit({ action, category: "vdi", resourceType: "vdi_desktop", resourceId: desktop.id, resourceName: desktop.name, details: { poolId: pool!.id, vmid: desktop.vmid, ...details } })
+
+  // An application server is shared: nobody gets it, nobody gives it back.
+  if (isApps(pool!) && (body.action === "assign" || body.action === "unassign")) return vdiCode("not_a_desktop", 409)
 
   if (body.action === "assign") {
     const target = await tenantVdiUser(body.vdiUserId, user.tenantId)

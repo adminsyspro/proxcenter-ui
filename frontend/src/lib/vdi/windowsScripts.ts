@@ -21,7 +21,8 @@ export const CERTIFICATE_NAME = 'ProxCenter VDI RDP'
 
 /** Rights of a file that only Windows itself and its administrators can open. */
 const ADMINISTRATORS = 'O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)'
-/** Where the installation of the role leaves how it ended, under System32. */
+/** The key of the installation of the role under way, and where it leaves how it ended, under System32. */
+const ROLE_RUN = String.raw`SOFTWARE\ProxCenter VDI Role`
 const ROLE_RESULT = String.raw`\proxcenter-vdi-role.txt`
 
 /**
@@ -43,7 +44,7 @@ $listener = $terminal + '\WinStations\RDP-Tcp'
 $answerFile = $windows + '\System32\Sysprep\proxcenter-unattend.xml'
 $sysprepRun = 'SOFTWARE\ProxCenter VDI Sysprep'
 $joinRun = 'SOFTWARE\ProxCenter VDI Join'
-$roleRun = 'SOFTWARE\ProxCenter VDI Role'
+$roleRun = '${ROLE_RUN}'
 $roleResult = $windows + '\System32${ROLE_RESULT}'
 $administrators = '${ADMINISTRATORS}'
 $step = 'start'
@@ -758,8 +759,12 @@ Answer @{ ok = $true; state = $state; log = $log }`)
 const TERMINAL_POLICY = String.raw`SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services`
 
 /**
- * What an applications server is given, and is then compared with: a domain writes
- * its own policies in the same places, and wins. One session per user; signed out a
+ * What an applications server is given, and is then compared with. A domain writes its
+ * own policies in the same places, and is to win. But Windows only applies again a
+ * policy that has changed: what we write over the value of the domain stays, and hides
+ * it, until Windows is told to apply them all. So it is, each time after we write.
+ *
+ * One session per user; signed out a
  * minute after its last window, or two hours after it was cut; licences per user.
  * An elevation prompt is refused to ordinary users: it would show as a black screen.
  * A text is a REG_SZ, taken away when empty; a number is a REG_DWORD.
@@ -779,75 +784,106 @@ ${Object.entries(SERVER_SETTINGS).map(([name, [key, value]]) => `  @('${key}', '
 `
 
 /**
- * Runs by itself, outside the agent, for the 7 minutes the role takes. Its result is
- * one word, or the name and the code of an error: the code Windows puts in its text
- * when there is one, the only part of that text without a language.
+ * Runs by itself, outside the agent, for the 7 minutes the role takes. It holds its
+ * file from before it starts to its end, so that the file says whether it is at work,
+ * and that no other can be. It leaves when the key does not name it: Windows may start
+ * it late, once it was given up. Looked at again with the file in hand, since nothing
+ * is given up while the file is held.
+ *
+ * Its result is one word, or the name and the code of an error: the code Windows puts
+ * in its text when there is one, the only part of that text without a language.
  */
 export const INSTALL_ROLE_SCRIPT = String.raw`$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $WarningPreference = 'SilentlyContinue'
-try {
-  $r = Install-WindowsFeature RDS-RD-Server
-  if (-not $r.Success) { throw ('exit_' + $r.ExitCode) }
-  $said = 'installed'
-} catch {
-  $id = ([string]$_.FullyQualifiedErrorId -split ',')[0]
-  if ($id -notmatch '^[A-Za-z0-9_]{1,60}$') { $id = $_.Exception.GetType().Name }
-  $code = '0x{0:x8}' -f $_.Exception.HResult
-  if ($_.Exception.Message -match '0x[0-9a-fA-F]{8}') { $code = $Matches[0].ToLowerInvariant() }
-  $said = $id + ' ' + $code
-}
+function Named { [Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\' + '${ROLE_RUN}', 'Id', '') -eq 'RUN_ID' }
+if (-not (Named)) { exit }
+$path = [Environment]::SystemDirectory + '${ROLE_RESULT}'
 $acl = New-Object Security.AccessControl.FileSecurity
 $acl.SetSecurityDescriptorSddlForm('${ADMINISTRATORS}')
-$file = New-Object IO.FileStream ([Environment]::SystemDirectory + '${ROLE_RESULT}'), 'CreateNew', 'Write', 'None', 4096, 'None', $acl
-try { $bytes = [Text.Encoding]::ASCII.GetBytes($said); $file.Write($bytes, 0, $bytes.Length); $file.Flush($true) } finally { $file.Dispose() }`
+$file = New-Object IO.FileStream $path, 'CreateNew', 'Write', 'None', 4096, 'None', $acl
+if (-not (Named)) { $file.Dispose(); [IO.File]::Delete($path); exit }
+try {
+  try {
+    $r = Install-WindowsFeature RDS-RD-Server
+    if (-not $r.Success) { throw ('exit_' + $r.ExitCode) }
+    $said = 'installed'
+  } catch {
+    $id = ([string]$_.FullyQualifiedErrorId -split ',')[0]
+    if ($id -notmatch '^[A-Za-z0-9_]{1,60}$') { $id = $_.Exception.GetType().Name }
+    $code = '0x{0:x8}' -f $_.Exception.HResult
+    if ($_.Exception.Message -match '0x[0-9a-fA-F]{8}') { $code = $Matches[0].ToLowerInvariant() }
+    $said = $id + ' ' + $code
+  }
+  $bytes = [Text.Encoding]::ASCII.GetBytes($said)
+  $file.Write($bytes, 0, $bytes.Length)
+  $file.Flush($true)
+} finally { $file.Dispose() }`
 
 /**
  * Makes a server a session host, one step further per call, until it is ready.
  *
- * The key says that an installation was begun since Windows last started, and is
- * volatile. It is written before the installation starts, with the command to look
- * for: a call that finds it never starts a second one. It is looked at before the
- * role itself, which Windows may say in service before the restart it needs. The
- * process is looked for before its result: one that ends in between wrote it. It is
- * known by its argument, name included: the code alone, in base64, can also be found
- * in the command line of this script, which holds it.
+ * The key says that an installation was asked for since Windows last started, and is
+ * volatile. It is written before the installation starts: a call that finds it never
+ * starts a second one beside it. It is looked at before the role itself, which Windows
+ * may say in service before the restart it needs.
+ *
+ * With the key there, the file tells the rest: held, the installation is at work; let
+ * go, it has ended, with a result or not. Without a file it has yet to come up, which
+ * is given 5 minutes. Past them it is a failure when Windows said it had started it
+ * (`Started`); else nothing may ever have started, and this starts afresh.
  *
  * One restart per installation: the result stays after it, and says that the role
  * should be in service by now. A failure is told once, then forgotten with all that
- * was left of its try: the next call starts afresh.
+ * was left of its try: the next call starts afresh. `Forget` fails while an
+ * installation holds the file, and keeps the key then.
  *
- * `Ask` alone limits the questions here, so that one that takes too long is always a
- * TimeoutException, which is asked again: WMI is slow while Windows installs. So is
- * what a Windows that has just started, by its own clock, does not say yet.
+ * What stops this at the steps `installer` and `service` is asked again: Windows is
+ * slow while it installs or starts. The last question may be left unanswered: `exit`
+ * would wait for it, so the script ends there without it.
  */
-export const PREPARE_APPS_SERVER_SCRIPT = script(String.raw`${ASK}${SETTINGS}function Forget { [Microsoft.Win32.Registry]::LocalMachine.DeleteSubKey($roleRun, $false); [IO.File]::Delete($roleResult) }
+export const PREPARE_APPS_SERVER_SCRIPT = script(String.raw`${ASK}${SETTINGS}function Forget {
+  $script:step = 'installer'
+  $held = [IO.File]::Open($roleResult, 'Create', 'Write', 'None')
+  try { [Microsoft.Win32.Registry]::LocalMachine.DeleteSubKey($roleRun, $false) } finally { $held.Dispose() }
+  [IO.File]::Delete($roleResult)
+}
+function Launch($command) { @(Ask 20 'Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = [string]$args[0] }' @($command))[0].ReturnValue }
+function Seconds { [int][Math]::Floor([Diagnostics.Stopwatch]::GetTimestamp() / [Diagnostics.Stopwatch]::Frequency) }
 function StartedLately { ([Environment]::TickCount -band [int]::MaxValue) -lt 180000 }
 $step = 'installer'
 $run = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($roleRun)
 if ($run) {
-  $begun = [string]$run.GetValue('Installer')
+  $started = $run.GetValue('Started') -eq 1
+  $age = (Seconds) - [int]$run.GetValue('Written')
   $run.Dispose()
-  $running = @(Ask 20 'Get-CimInstance Win32_Process -Filter ''Name = "powershell.exe"''')
-  if ($begun -and @($running | Where-Object { ([string]$_.CommandLine).Contains($begun) }).Count) { Answer @{ ok = $true; state = 'installing' }; exit 0 }
-  $step = 'install'
-  $said = ''
-  if ([IO.File]::Exists($roleResult)) { $said = [IO.File]::ReadAllText($roleResult) }
-  if ($said -ne 'installed') {
-    Forget
-    if ($said -notmatch '^\w{1,60} 0x[0-9a-f]{8}$') { throw 'no_result' }
-    Answer @{ ok = $false; detail = 'install: ' + $said }
+  $said = $null
+  if ([IO.File]::Exists($roleResult)) {
+    try { $said = [IO.File]::ReadAllText($roleResult) }
+    catch {
+      if ($_.Exception.GetBaseException().HResult -ne 0x80070020) { throw }
+      Answer @{ ok = $true; state = 'installing' }
+      exit 0
+    }
+  }
+  if ($said -eq 'installed') {
+    $step = 'restart'
+    $null = & ($windows + '\System32\shutdown.exe') /r /t 5
+    if (@(0, 1115, 1190) -notcontains $LASTEXITCODE) { throw ('exit_' + $LASTEXITCODE) }
+    Answer @{ ok = $true; state = 'restarting' }
     exit 0
   }
-  $step = 'restart'
-  $null = & ($windows + '\System32\shutdown.exe') /r /t 5
-  if (@(0, 1115, 1190) -notcontains $LASTEXITCODE) { throw ('exit_' + $LASTEXITCODE) }
-  Answer @{ ok = $true; state = 'restarting' }
-  exit 0
+  if ($null -eq $said -and $age -lt 300) {
+    if ($started) { Answer @{ ok = $true; state = 'installing' }; exit 0 }
+    $step = 'launch'
+    throw 'starting'
+  }
+  Forget
+  $step = 'install'
+  if ($said -match '^\w{1,60} 0x[0-9a-f]{8}$') { Answer @{ ok = $false; detail = 'install: ' + $said }; exit 0 }
+  if ($started -or $null -ne $said) { throw 'no_result' }
 }
 $step = 'service'
-try {
-  $service = @(Ask 20 'Get-CimInstance -Namespace root/cimv2/TerminalServices -ClassName Win32_TerminalServiceSetting')[0]
-  if ($null -eq $service.TerminalServerMode) { throw 'unknown' }
-} catch { if (StartedLately) { throw 'starting' }; throw }
+$service = @(Ask 20 'Get-CimInstance -Namespace root/cimv2/TerminalServices -ClassName Win32_TerminalServiceSetting')[0]
+if ($null -eq $service.TerminalServerMode) { throw 'unknown' }
 if ($service.TerminalServerMode -eq 1) {
   $step = 'settings'
   foreach ($s in $settings) {
@@ -856,27 +892,36 @@ if ($service.TerminalServerMode -eq 1) {
     else { [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($s[0], $true).DeleteValue($s[1], $false) }
   }
   Forget
+  # No console to answer it there: it reads the end of its input at once.
+  try { $null = Launch ($windows + '\System32\cmd.exe /d /c gpupdate.exe /target:computer /force < nul') } catch {}
   Answer @{ ok = $true; state = 'ready' }
-  exit 0
+  [Environment]::Exit(0)
 }
 $step = 'role'
 if ([IO.File]::Exists($roleResult) -and [IO.File]::ReadAllText($roleResult) -eq 'installed') {
   if (StartedLately) { throw 'starting' }
   Forget
+  $step = 'role'
   throw 'not_in_service'
 }
-$step = 'launch'
 Forget
-$code = @'
+$step = 'launch'
+$id = [Guid]::NewGuid().ToString('N')
+$installer = @'
 ${INSTALL_ROLE_SCRIPT}
 '@
-$installer = '-EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
+$encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($installer.Replace('RUN_ID', $id)))
 $run = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey($roleRun, $true, [Microsoft.Win32.RegistryOptions]::Volatile)
-$run.SetValue('Installer', $installer)
-$run.Dispose()
-$command = $windows + '\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass ' + $installer
-$r = @(Ask 20 'Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = [string]$args[0] }' @($command))[0]
-if ($r.ReturnValue -ne 0) { Forget; throw ('exit_' + $r.ReturnValue) }
+$run.SetValue('Written', (Seconds), 'DWord')
+$run.SetValue('Id', $id)
+try {
+  $code = Launch ($windows + '\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ' + $encoded)
+  if ($code -ne 0) { throw ('exit_' + $code) }
+} catch {
+  if ($_.Exception.GetBaseException() -isnot [TimeoutException]) { Forget; $step = 'launch' }
+  throw
+}
+$run.SetValue('Started', 1, 'DWord')
 Answer @{ ok = $true; state = 'installing' }`, { input: true, locked: true })
 
 /**
@@ -923,7 +968,7 @@ ${members}
 '@
 `
 
-/** The most sessions a server says: twice the highest limit of a pool. */
+/** The most sessions a server says: twice the highest limit of a pool. With more, it says so instead of leaving some out. */
 export const SERVER_SESSIONS_MAX = 200
 
 const READ_SESSIONS = String.raw`  [StructLayout(LayoutKind.Sequential)] struct Info { public int Id; public IntPtr Station; public int State; }
@@ -955,7 +1000,9 @@ const READ_SESSIONS = String.raw`  [StructLayout(LayoutKind.Sequential)] struct 
  * service, and how many days of trial are left, nothing when it does not know.
  */
 export const READ_SERVER_SCRIPT = script(String.raw`${ASK}${SETTINGS}$step = 'sessions'
-${sessions(READ_SESSIONS)}$list = @(foreach ($s in [PxcSessions]::Read(${SERVER_SESSIONS_MAX})) { @{ id = $s.Id; sid = $s.Sid; account = $s.Account; connected = $s.Connected } })
+${sessions(READ_SESSIONS)}$found = @([PxcSessions]::Read(${SERVER_SESSIONS_MAX + 1}))
+if ($found.Count -gt ${SERVER_SESSIONS_MAX}) { throw 'too_many' }
+$list = @(foreach ($s in $found) { @{ id = $s.Id; sid = $s.Sid; account = $s.Account; connected = $s.Connected } })
 $step = 'service'
 $service = @(Ask 15 @'
 $setting = Get-CimInstance -Namespace root/cimv2/TerminalServices -ClassName Win32_TerminalServiceSetting

@@ -232,13 +232,17 @@ export async function sysprepState(target: AgentTarget, signal: AbortSignal): Pr
 
 const SERVER_STATE = ["installing", "restarting", "ready"] as const
 /** Windows is too busy, or started too recently, to say how it stands: to ask again. A step `install` is the word of an installation that has ended. */
-const SERVER_BUSY = /^(?:installer: |(?:service|launch): TimeoutException |(?:service|role): starting )/
+const SERVER_BUSY = /^(?:(?:installer|service): |launch: TimeoutException |(?:launch|role): starting )/
 
 /**
  * Makes a server of a domain a session host, for people to share. To be run again
  * until `ready`: the role takes minutes to install (`installing`), then Windows
  * restarts 5 s after the answer (`restarting`). Its settings are written each time it
  * is ready. A failure is said once: the next call starts afresh.
+ *
+ * On a server already in use, look at `roleInService` of `readServer` first, and do not
+ * call this without it: the role would be installed, and Windows restarted under the
+ * people who are on it.
  */
 export async function prepareAppsServer(target: AgentTarget, input: { licenseServer: string | null }, signal: AbortSignal): Promise<{ ok: true; state: (typeof SERVER_STATE)[number] } | { ok: false; detail: string }> {
   const { licenseServer } = input

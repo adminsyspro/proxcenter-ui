@@ -87,10 +87,16 @@ describe('the scripts', () => {
     for (const s of [scripts.CONFIGURE_RDP_SCRIPT, scripts.ENSURE_ACCOUNT_SCRIPT, scripts.START_SYSPREP_SCRIPT]) expect(s).toContain('HResult -ne 0x80070020) { throw }')
   })
 
+  // In a raw template, a backslash before it makes a value of ours a text.
+  it('hold every value of ours, none by its name', () => {
+    for (const [name, s] of Object.entries(scripts)) if (typeof s === 'string') expect(s, name).not.toMatch(/\$\{/)
+  })
+
   it('fit on a Windows command line', () => {
     const commands = Object.entries(scripts).filter(([k]) => k.endsWith('_COMMAND')).map(([, c]) => c as string[])
     expect(commands).toHaveLength(13)
-    for (const c of commands) expect(c.join(' ').length).toBeLessThan(32_000)
+    // Windows stops at 32,767.
+    for (const c of commands) expect(c.join(' ').length).toBeLessThan(30_000)
   })
 
   it('get their values as one ASCII JSON document', async () => {
@@ -756,7 +762,7 @@ describe('prepareAppsServer', () => {
       // The installation itself, which has ended: not a question to ask again.
       ['install: TimeoutException 0x80131505', 'install: TimeoutException 0x80131505'],
       ['role: not_in_service 0x80131501', 'role: not_in_service 0x80131501'],
-      ['service: CimException 0x80041010', 'service: CimException 0x80041010'],
+      ['launch: exit_8 0x80131501', 'launch: exit_8 0x80131501'],
       ['install: La fonctionnalit\u00e9 est introuvable', 'script_failed'],
     ]) {
       prints({ ok: false, detail })
@@ -766,49 +772,68 @@ describe('prepareAppsServer', () => {
 
   // A failure stops the VM: never for a Windows that is only busy or starting.
   it.each([
-    'installer: TimeoutException 0x80131505', 'installer: CimException 0x80041003', 'service: TimeoutException 0x80131505', 'launch: TimeoutException 0x80131505',
-    'service: starting 0x80131501', 'role: starting 0x80131501',
+    'installer: MethodInvocationException 0x80070020', 'service: TimeoutException 0x80131505', 'service: CimException 0x800706ba', 'service: unknown 0x80131501',
+    'launch: TimeoutException 0x80131505', 'launch: starting 0x80131501', 'role: starting 0x80131501',
   ])('is to be asked again when Windows could not say: %s', async detail => {
     prints({ ok: false, detail })
     expect(await prepareAppsServer(target, LICENSE, signal)).toEqual({ ok: false, detail: AGENT_SILENT })
   })
 
   it('looks for an installation of its own first: Windows may say that the role is in service before the restart it needs', () => {
-    inOrder("$step = 'installer'", 'OpenSubKey($roleRun)', "$step = 'restart'", "$step = 'service'", "state = 'ready'", "$step = 'launch'")
+    inOrder("$step = 'installer'", 'OpenSubKey($roleRun)', "$step = 'restart'", "$step = 'service'", "state = 'ready'", "$step = 'launch'\n$id")
   })
 
-  it('looks for the process of the installation before its result, which it writes before it ends', () => {
-    inOrder('Get-CimInstance Win32_Process', "state = 'installing'", '[IO.File]::ReadAllText($roleResult)', "throw 'no_result'", "$step = 'restart'", "state = 'restarting'")
-    // An empty value is in every command line.
-    expect(script).toContain('if ($begun -and @($running | Where-Object { ([string]$_.CommandLine).Contains($begun) }).Count)')
-    // The base64 of the installation can be a part of that of this script, which holds it: this script would find itself, for ever.
-    expect(script).toContain("$installer = '-EncodedCommand ' + [Convert]::ToBase64String(")
+  // The installation holds its file from its first moment to its last: no question to WMI, nor a process to recognise.
+  it('takes a result file that is held for an installation at work', () => {
+    expect(script).toMatch(/try \{ \$said = \[IO\.File\]::ReadAllText\(\$roleResult\) \}\n\s+catch \{\n\s+if \(\$_\.Exception\.GetBaseException\(\)\.HResult -ne 0x80070020\) \{ throw \}\n\s+Answer @\{ ok = \$true; state = 'installing' \}\n\s+exit 0/)
+    expect(script).not.toContain('Get-CimInstance Win32_Process')
+    inOrder('ReadAllText($roleResult)', "$step = 'restart'", "state = 'restarting'", "throw 'no_result'")
   })
 
-  it('writes the volatile key, with the installation to look for, before it starts it outside the agent', () => {
-    inOrder("$step = 'launch'", 'CreateSubKey($roleRun, $true, [Microsoft.Win32.RegistryOptions]::Volatile)', "$run.SetValue('Installer', $installer)", 'Invoke-CimMethod -ClassName Win32_Process -MethodName Create')
+  it('writes the volatile key before it starts the installation outside the agent, and that it did start after', () => {
+    inOrder("$step = 'launch'\n$id", 'CreateSubKey($roleRun, $true, [Microsoft.Win32.RegistryOptions]::Volatile)', "$run.SetValue('Written', (Seconds), 'DWord')", "$run.SetValue('Id', $id)", '$code = Launch ', "$run.SetValue('Started', 1, 'DWord')")
     expect(script.match(/MethodName Create/g)).toHaveLength(1)
     expect(script).toContain(installer)
+    expect(script).toContain(".Replace('RUN_ID', $id)")
+  })
+
+  it('forgets an installation that did not start, unless Windows did not answer in time: it may still start', () => {
+    expect(script).toMatch(/if \(\$code -ne 0\) \{ throw \('exit_' \+ \$code\) \}\n\} catch \{\n\s+if \(\$_\.Exception\.GetBaseException\(\) -isnot \[TimeoutException\]\) \{ Forget; \$step = 'launch' \}\n\s+throw\n\}/)
+  })
+
+  it('gives one that has shown nothing yet 5 minutes, then calls it a failure only if Windows said that it started', () => {
+    expect(script).toMatch(/if \(\$null -eq \$said -and \$age -lt 300\) \{\n\s+if \(\$started\) \{ Answer @\{ ok = \$true; state = 'installing' \}; exit 0 \}\n\s+\$step = 'launch'\n\s+throw 'starting'\n\s+\}\n\s+Forget\n/)
+    expect(script).toContain("if ($started -or $null -ne $said) { throw 'no_result' }")
+    // By a count that no change of the clock moves: a server has just joined its domain, and takes its time.
+    expect(script).toContain('[Diagnostics.Stopwatch]::GetTimestamp()')
+  })
+
+  it('never lets two installations run: one works only while it holds the file, and is the one the key names', () => {
+    const named = "if (-not (Named))"
+    expect(installer.match(/if \(-not \(Named\)\)/g)).toHaveLength(2)
+    expect(installer).toContain(String.raw`GetValue('HKEY_LOCAL_MACHINE\' + 'SOFTWARE\ProxCenter VDI Role', 'Id', '') -eq 'RUN_ID'`)
+    const order = [installer.indexOf(named), installer.indexOf("'CreateNew', 'Write', 'None'"), installer.lastIndexOf(named), installer.indexOf('Install-WindowsFeature'), installer.lastIndexOf('$file.Dispose()')]
+    expect(order[0]).toBeGreaterThan(-1)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    // Nothing is forgotten while one holds the file, and none can take it meanwhile.
+    expect(script).toMatch(/function Forget \{\n\s+\$script:step = 'installer'\n\s+\$held = \[IO\.File\]::Open\(\$roleResult, 'Create', 'Write', 'None'\)\n\s+try \{ .*DeleteSubKey\(\$roleRun, \$false\) \} finally \{ \$held\.Dispose\(\) \}\n\s+\[IO\.File\]::Delete\(\$roleResult\)\n\}/)
   })
 
   it('tells a failure once and forgets it, so that a later try starts afresh', () => {
-    const forget = /function Forget \{(.+)\}/.exec(script)?.[1]
-    expect(forget).toContain('DeleteSubKey($roleRun, $false)')
-    expect(forget).toContain('[IO.File]::Delete($roleResult)')
-    expect(script).toMatch(/if \(\$said -ne 'installed'\) \{\n\s+Forget\n/)
+    expect(script).toMatch(/Forget\n\s+\$step = 'install'\n\s+if \(\$said -match .*\{ Answer @\{ ok = \$false; detail = 'install: ' \+ \$said \}; exit 0 \}/)
     // What an earlier try left is gone before the next one is said to run.
-    expect(script).toMatch(/\$step = 'launch'\nForget\n/)
+    expect(script).toMatch(/Forget\n\$step = 'launch'\n/)
   })
 
   it('restarts Windows for an installation that has just ended only: not in service after that is a failure, but not of a Windows still starting', () => {
     expect(script.match(/shutdown\.exe/g)).toHaveLength(1)
     expect(at('/r /t 5')).toBeLessThan(at("$step = 'service'"))
-    expect(script).toMatch(/\$step = 'role'\nif \(.*-eq 'installed'\) \{\n\s+if \(StartedLately\) \{ throw 'starting' \}\n\s+Forget\n\s+throw 'not_in_service'\n\}\n\$step = 'launch'/)
+    expect(script).toMatch(/\$step = 'role'\nif \(.*-eq 'installed'\) \{\n\s+if \(StartedLately\) \{ throw 'starting' \}\n\s+Forget\n\s+\$step = 'role'\n\s+throw 'not_in_service'\n\}\nForget\n\$step = 'launch'/)
     expect(script).toContain('([Environment]::TickCount -band [int]::MaxValue) -lt 180000')
   })
 
   it('writes its settings each time it is ready', () => {
-    inOrder("TerminalServerMode -eq 1", "$step = 'settings'", "SetValue('HKEY_LOCAL_MACHINE\\' + $s[0], $s[1], $s[2], 'DWord')", "state = 'ready'")
+    inOrder("TerminalServerMode -eq 1) {", "$step = 'settings'", "SetValue('HKEY_LOCAL_MACHINE\\' + $s[0], $s[1], $s[2], 'DWord')", "state = 'ready'")
     const terminal = String.raw`SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services`
     for (const s of [script, scripts.READ_SERVER_SCRIPT]) {
       const list = [...s.matchAll(/^ {2}@\('([^']+)', '(\w+)', (.+?)\),?$/gm)].map(([, ...setting]) => setting)
@@ -825,10 +850,18 @@ describe('prepareAppsServer', () => {
     expect(script).toContain('.DeleteValue($s[1], $false)')
   })
 
+  // Seen in the lab: Windows only applies again a policy that changed. Until it is forced, what we wrote hides the value of the domain.
+  it('has Windows put the policies of the domain back over its settings, without waiting for them nor failing for them', () => {
+    const line = "try { $null = Launch ($windows + '\\System32\\cmd.exe /d /c gpupdate.exe /target:computer /force < nul') } catch {}"
+    inOrder("$step = 'settings'", line, "state = 'ready'")
+    expect(script.match(/gpupdate/g)).toHaveLength(1)
+    // A question WMI did not answer would hold `exit`: only the end of the script gets past it.
+    expect(script.slice(at(line), at("$step = 'role'"))).not.toContain('exit')
+  })
+
   it('installs the role, and leaves one word or a code in a file of the administrators', () => {
     expect(installer).toContain('Install-WindowsFeature RDS-RD-Server')
     expect(installer).toContain("SetSecurityDescriptorSddlForm('O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)')")
-    expect(installer.indexOf('Install-WindowsFeature')).toBeLessThan(installer.indexOf("'CreateNew'"))
     // It is a text between quotes of its own in the other script.
     expect(installer).not.toMatch(/^'@/m)
     expect(installer).not.toMatch(/Restart/)
@@ -838,7 +871,7 @@ describe('prepareAppsServer', () => {
     prints({ ok: true, state: 'ready' })
     await prepareAppsServer(target, LICENSE, signal)
     const waits = [...[...script.matchAll(/\bAsk (\d+) /g)].map(w => Number(w[1])), Number(/AddSeconds\((\d+)\)/.exec(script)![1])]
-    expect(waits).toHaveLength(4)
+    expect(waits).toHaveLength(3)
     expect(waits.reduce((a, b) => a + b)).toBeLessThanOrEqual(m.exec.mock.calls[0][4] / 1000 - 15)
     expect(script.replace(installer, '')).not.toMatch(/WindowsFeature/)
   })
@@ -898,8 +931,13 @@ describe('readServer', () => {
     expect(m.exec).not.toHaveBeenCalled()
   })
 
+  it('says that there are too many rather than leave one out', async () => {
+    expect(script).toMatch(/\$found = @\(\[PxcSessions\]::Read\(201\)\)\nif \(\$found\.Count -gt 200\) \{ throw 'too_many' \}/)
+    prints({ ok: false, detail: 'sessions: too_many 0x80131501' })
+    expect(await readServer(target, LICENSE, signal)).toEqual({ status: 'pending', detail: 'sessions: too_many 0x80131501' })
+  })
+
   it('bounds its list, and waits neither for the lock nor for the list of features', () => {
-    expect(script).toContain('[PxcSessions]::Read(200)')
     expect(script).toContain('found.Count < most')
     expect(script).not.toContain('proxcenter-vdi.lock')
     expect(script).not.toMatch(/WindowsFeature/)

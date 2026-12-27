@@ -1786,7 +1786,7 @@
   },
   "src/app/api/v1/events/route.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 5
+      "count": 4
     }
   },
   "src/app/api/v1/favorites/route.ts": {
@@ -2376,7 +2376,7 @@
   },
   "src/app/api/v1/orchestrator/drs/rules/[id]/route.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 5
+      "count": 4
     }
   },
   "src/app/api/v1/orchestrator/drs/rules/route.ts": {
@@ -2416,7 +2416,7 @@
   },
   "src/app/api/v1/orchestrator/jobs/route.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 25
+      "count": 23
     }
   },
   "src/app/api/v1/orchestrator/metrics/[connectionId]/history/route.ts": {

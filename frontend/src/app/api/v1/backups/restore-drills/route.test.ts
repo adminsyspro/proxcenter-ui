@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
   requireFeature: vi.fn(),
   checkPermission: vi.fn(),
   checkPermissions: vi.fn(),
+  rbacScope: vi.fn(),
   findUnique: vi.fn(),
   getConn: vi.fn(),
   pveFetch: vi.fn(),
@@ -41,6 +42,7 @@ vi.mock('@/lib/rbac', () => ({
   PERMISSIONS: { VM_BACKUP: 'vm.backup', BACKUP_RESTORE: 'backup.restore', BACKUP_VIEW: 'backup.view', ADMIN_SETTINGS: 'admin.settings' },
   buildNodeResourceId: (c: string, n: string) => `${c}:${n}`,
   checkPermission: (...a: unknown[]) => m.checkPermission(...a),
+  getCurrentRbacInfraScope: () => m.rbacScope(),
   checkPermissions: (...a: unknown[]) => m.checkPermissions(...a),
 }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: { connection: { findUnique: (...a: unknown[]) => m.findUnique(...a) } } }))
@@ -96,6 +98,7 @@ beforeEach(() => {
   m.requireFeature.mockResolvedValue(null)
   m.checkPermission.mockResolvedValue(null)
   m.checkPermissions.mockResolvedValue(null)
+  m.rbacScope.mockResolvedValue(null)
   m.findUnique.mockResolvedValue({ name: 'PBS lab', baseUrl: 'https://pbs.lab:8007', type: 'pbs' })
   m.getConn.mockResolvedValue({ id: 'conn-1' })
   m.pveFetch.mockResolvedValue(STORAGES)

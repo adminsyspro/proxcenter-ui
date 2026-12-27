@@ -24,6 +24,9 @@ export async function readRollingRelayRequest(req: Request): Promise<RollingRela
   if (!connectionId) {
     return { response: NextResponse.json({ error: 'connection_id is required' }, { status: 400 }) }
   }
+  // Held somewhere is not enough: the update reboots the nodes of this cluster.
+  const deniedHere = await checkPermission(PERMISSIONS.AUTOMATION_EXECUTE, 'connection', String(connectionId))
+  if (deniedHere) return { response: deniedHere }
   if (asksForFreeCommands(raw?.config)) {
     return { response: NextResponse.json({ error: FREE_COMMANDS_REFUSED }, { status: 400 }) }
   }

@@ -3,8 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { randomUUID } from 'crypto'
 
 import { getOrchestratorClient } from '@/lib/orchestrator/client'
-import { requireProviderTenant } from '@/lib/tenant'
-import { drsConnectionIds, isTenantRuleConnection } from '@/lib/orchestrator/drsRuleScope'
+import { drsConnectionIds, isTenantRuleConnection, seesUnboundDrsRules } from '@/lib/orchestrator/drsRuleScope'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { withAudit } from '@/lib/audit/withAudit'
 
@@ -37,14 +36,14 @@ export async function GET() {
     const client = getOrchestratorClient()
     if (!client) return NextResponse.json([])
 
-    const ruleConnectionIds = await drsConnectionIds()
-    const isProvider = !(await requireProviderTenant())
+    const ruleConnectionIds = await drsConnectionIds(PERMISSIONS.AUTOMATION_VIEW)
+    const seesUnbound = await seesUnboundDrsRules(PERMISSIONS.AUTOMATION_VIEW)
     const response = await client.getRules()
 
     // Rules of the clusters the tenant owns; a connection-less rule (older
     // versions) is the provider's to see and clean up.
     const all = Array.isArray(response.data) ? response.data : []
-    const filtered = all.filter((r: any) => (r.connection_id ? ruleConnectionIds.has(r.connection_id) : isProvider))
+    const filtered = all.filter((r: any) => (r.connection_id ? ruleConnectionIds.has(r.connection_id) : seesUnbound))
 
     return NextResponse.json(filtered)
   } catch (error: any) {
@@ -79,7 +78,7 @@ async function handlePost(request: NextRequest) {
     if (!rule.connection_id) {
       return NextResponse.json({ error: 'connectionId is required' }, { status: 400 })
     }
-    if (!(await isTenantRuleConnection(rule.connection_id))) {
+    if (!(await isTenantRuleConnection(rule.connection_id, PERMISSIONS.AUTOMATION_MANAGE))) {
       return NextResponse.json({ error: 'Connection not found' }, { status: 404 })
     }
 

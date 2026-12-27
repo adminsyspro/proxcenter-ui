@@ -32,7 +32,7 @@ async function handlePost(req: Request, ctx: Params) {
     // A vDC binding lends a slice of the cluster: acting on its recommendations
     // would move guests of other tenants. Owned clusters only.
     if (rec?.connection_id) {
-      const ownedConnectionIds = await drsConnectionIds()
+      const ownedConnectionIds = await drsConnectionIds(permission)
       if (!ownedConnectionIds.has(rec.connection_id)) {
         return NextResponse.json({ error: 'Recommendation not found' }, { status: 404 })
       }

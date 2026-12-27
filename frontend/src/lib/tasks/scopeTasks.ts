@@ -1,5 +1,6 @@
 import { isFlatRecordVisible, type RbacInfraScope } from '@/lib/rbac/infraScope'
 
+import { isFormerGuestTask, type GuestEnds } from './guestEnds'
 import { extractTaskVmid } from './scope'
 
 /**
@@ -8,15 +9,18 @@ import { extractTaskVmid } from './scope'
  * - vDC nodes: drop tasks that ran on a node outside the tenant's set;
  * - vDC pools: on a shared-node cluster the node gate is a no-op, so a task
  *   must target a tenant vmid (cluster or node level tasks such as ceph or
- *   package updates are provider-only);
+ *   package updates are provider-only), and not a guest deleted since whose
+ *   vmid the tenant was given (guestEnds);
  * - RBAC infra scope: only tasks on a granted node or a granted guest.
  */
-export function scopeConnectionTasks<T extends { node?: string; id?: string }>(
+export function scopeConnectionTasks<T extends { node?: string; id?: string; starttime?: number }>(
   tasks: T[],
   ctx: {
     connId: string
     allowedNodes?: Set<string>
     allowedVmids?: Set<string>
+    /** Last deletion of each vmid, for a vDC tenant. */
+    guestEnds?: GuestEnds | null
     rbacScope: RbacInfraScope | null
   },
 ): T[] {
@@ -34,7 +38,7 @@ export function scopeConnectionTasks<T extends { node?: string; id?: string }>(
     scoped = scoped.filter(t => {
       const vmid = extractTaskVmid(t.id)
 
-      return vmid !== null && vmids.has(vmid)
+      return vmid !== null && vmids.has(vmid) && !isFormerGuestTask(ctx.guestEnds, vmid, t.starttime)
     })
   }
 

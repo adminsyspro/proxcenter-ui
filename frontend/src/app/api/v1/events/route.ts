@@ -12,6 +12,7 @@ import { logFeedEvent, readClusterLogs, readConnectionTasks, readGuestNames, tas
 import { limitKeepingInProgress } from "@/lib/tasks/jobListCap"
 import { findTaskInitiators } from "@/lib/audit/taskInitiators"
 import { hostNamesOfScope, redactHostNamesIn } from '@/lib/vdc/hostNames'
+import { loadGuestEnds } from '@/lib/tasks/guestEnds'
 import { getPrincipal } from "@/lib/auth/principal"
 
 export const runtime = 'nodejs'
@@ -80,6 +81,7 @@ export async function GET(req: Request) {
             tasks = scopeConnectionTasks(tasks, {
               connId: conn.id,
               allowedNodes: vdcScope?.nodesByConnection.get(conn.id),
+              guestEnds: vdcScope ? await loadGuestEnds(connection, conn.id) : null,
               allowedVmids: vdcVmids ? vdcVmids.get(conn.id) ?? new Set<string>() : undefined,
               rbacScope,
             })

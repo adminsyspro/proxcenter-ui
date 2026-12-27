@@ -24,7 +24,7 @@ async function handlePut(request: NextRequest, { params }: RouteParams) {
     const client = getOrchestratorClient()
     if (!client) return NextResponse.json({ error: 'Orchestrator not configured' }, { status: 503 })
 
-    if (!(await mayActOnDrsRule(client, id))) {
+    if (!(await mayActOnDrsRule(client, id, PERMISSIONS.AUTOMATION_MANAGE))) {
       return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
     }
 
@@ -36,7 +36,7 @@ async function handlePut(request: NextRequest, { params }: RouteParams) {
       delete rule.connectionId
     }
     // Moving a rule is creating it on the new cluster: same tenant check.
-    if (rule.connection_id !== undefined && !(await isTenantRuleConnection(rule.connection_id))) {
+    if (rule.connection_id !== undefined && !(await isTenantRuleConnection(rule.connection_id, PERMISSIONS.AUTOMATION_MANAGE))) {
       return NextResponse.json({ error: 'Connection not found' }, { status: 404 })
     }
     if (rule.fromTag !== undefined) {
@@ -72,7 +72,7 @@ async function handleDelete(request: NextRequest, { params }: RouteParams) {
     const client = getOrchestratorClient()
     if (!client) return NextResponse.json({ error: 'Orchestrator not configured' }, { status: 503 })
 
-    if (!(await mayActOnDrsRule(client, id))) {
+    if (!(await mayActOnDrsRule(client, id, PERMISSIONS.AUTOMATION_MANAGE))) {
       return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
     }
 

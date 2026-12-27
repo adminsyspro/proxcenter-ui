@@ -5,6 +5,8 @@ import { demoResponse } from '@/lib/demo/demo-api'
 import { getCurrentTenantId } from '@/lib/tenant'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { ruleVisibleToTenant } from '@/lib/alerts/ruleOwners'
+import { isRuleReached } from '@/lib/alerts/ruleConnection'
+import { ruleAnswer } from '@/lib/alerts/ruleScope'
 import { withAudit } from '@/lib/audit/withAudit'
 
 export const runtime = 'nodejs'
@@ -34,12 +36,17 @@ async function handlePost(
     if (!(await ruleVisibleToTenant(id, tenantId))) {
       return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
     }
+    const stored = await orchestratorFetch<{ connection_id?: string }>(orchestratorPath`/alerts/rules/${id}`)
+    if (!(await isRuleReached(stored?.connection_id))) {
+      return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
+    }
 
     const result = await orchestratorFetch(orchestratorPath`/alerts/rules/${id}/toggle`, {
       method: 'POST'
     })
 
-    return NextResponse.json(result)
+
+    return NextResponse.json(await ruleAnswer(result, tenantId))
   } catch (error: any) {
     if ((error as any)?.code !== 'ORCHESTRATOR_UNAVAILABLE') {
       console.error('[orchestrator/alerts/rules/[id]/toggle] POST error:', error)

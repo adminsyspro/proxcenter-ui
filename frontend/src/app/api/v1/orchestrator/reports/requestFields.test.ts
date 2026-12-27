@@ -10,6 +10,7 @@ vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { id: 'u1' 
 vi.mock('@/lib/auth/config', () => ({ authOptions: {} }))
 vi.mock('@/lib/rbac', () => ({
   checkPermission: async () => null,
+  getCurrentRbacInfraScope: async () => null,
   isUserSuperAdmin: () => m.superAdmin(),
   PERMISSIONS: { REPORTS_VIEW: 'reports.view', REPORTS_MANAGE: 'reports.manage' },
 }))

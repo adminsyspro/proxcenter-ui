@@ -22,6 +22,7 @@ import {
   type ArchiveTask,
   type PveTaskEntry,
 } from '@/lib/tasks/archive'
+import { collectGuestEnds, loadGuestEnds, type GuestEnds } from '@/lib/tasks/guestEnds'
 import { scopeConnectionTasks } from '@/lib/tasks/scopeTasks'
 import { fetchStoredTasks, toPveEntry } from '@/lib/tasks/history'
 
@@ -151,11 +152,20 @@ async function readConnectionArchive(conn: { id: string; name: string; tenantId:
       }),
   )
 
+  let guestEnds: GuestEnds | null = null
+  if (ctx.vdcScope) {
+    // Nothing tells a guest from the one it replaced: no row rather than a neighbour's.
+    if (!connection) return out
+    // The copy may hold the deletion a node that is down cannot tell.
+    guestEnds = collectGuestEnds([...byUpid.values()].map(v => v.entry), await loadGuestEnds(connection, conn.id))
+  }
+
   const fromHistory = new Set([...byUpid.values()].filter(v => v.fromHistory).map(v => v.entry.upid))
   const scoped = scopeConnectionTasks([...byUpid.values()].map(v => v.entry), {
     connId: conn.id,
     allowedNodes,
     allowedVmids: ctx.vdcVmids ? ctx.vdcVmids.get(conn.id) ?? new Set<string>() : undefined,
+    guestEnds,
     rbacScope,
   })
 

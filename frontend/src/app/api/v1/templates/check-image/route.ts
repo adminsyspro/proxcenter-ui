@@ -1,7 +1,7 @@
 // src/app/api/v1/templates/check-image/route.ts
 import { NextResponse } from "next/server"
 
-import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { checkPermission, guestPerimeterAllows, PERMISSIONS } from "@/lib/rbac"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { pveFetch } from "@/lib/proxmox/client"
 import { resolveBuiltInImage } from "@/lib/templates/catalogStore"
@@ -30,6 +30,10 @@ export async function GET(req: Request) {
         { status: 400 }
       )
     }
+
+    // The content of a storage of this cluster: vm.view on it, or a visible guest there.
+    const deniedHere = await checkPermission(PERMISSIONS.VM_VIEW, "connection", connectionId)
+    if (deniedHere && !(await guestPerimeterAllows(connectionId, PERMISSIONS.VM_VIEW))) return deniedHere
 
     // Storage-tier scope (spec §5.3): an iaas tenant may only probe storages
     // inside its vDC union scope -- without this an unscoped storage param

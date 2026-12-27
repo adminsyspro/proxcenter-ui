@@ -4,6 +4,7 @@ import { NextResponse, after } from "next/server"
 
 import { DEFAULT_TENANT_ID, getSessionPrisma, getCurrentTenantId } from "@/lib/tenant"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { guestCreationAccess, guestCreationPool } from "@/lib/rbac/guestCreation"
 import { sensitiveNicPermissions, NicConfigError } from "@/lib/rbac/nicPermissions"
 import { getActingUser } from "@/lib/auth/actingUser"
 import type { Principal } from "@/lib/auth/principal"
@@ -123,6 +124,10 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
 
     const body = parseResult.data
 
+    // vm.create held somewhere opened the request; it is needed on this cluster.
+    const creation = await guestCreationAccess(body.connectionId)
+    if (creation.denied) return creation.denied
+
     // An API token (roadmap#265) starts the VM only when it may power it on
     // (vms:power): vms:write alone deploys it stopped with `start: false`.
     // Saving a blueprint stays a wizard feature: a token has no author.
@@ -192,6 +197,11 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
     if (target && vdcInfo?.vdcId !== target.vdcId) {
       return NextResponse.json({ error: 'The target vDC is not available on this connection.' }, { status: 409 })
     }
+
+    // The pool of the guest: the vDC's, else the one of a caller scoped to guests.
+    const pooled = guestCreationPool(creation.perimeter, vdcInfo?.poolName ?? '')
+    if (pooled.refused) return pooled.refused
+    const guestPool = pooled.pool
 
     // Resolve the image: built-in first, then a custom row within the
     // caller's scope. The scope is the catalogue's (customImageScope): the
@@ -595,7 +605,7 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
             stagingName,
             sourceType,
             volumeId,
-            vdcInfo,
+            guestPool,
             target,
             dataDiskQosSuffix,
             nicFirewall,
@@ -825,8 +835,8 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
 
         // Pin the VM to the tenant's vDC pool so it surfaces in their
         // inventory (the inventory stream filters by pool === vdc.pvePoolName).
-        if (vdcInfo?.poolName) {
-          createParams.set('pool', vdcInfo.poolName)
+        if (guestPool) {
+          createParams.set('pool', guestPool)
         }
 
         const createResult = await pveFetch<any>(
@@ -981,7 +991,8 @@ async function runIsoDeploy(args: {
   stagingName: string | null
   sourceType: string
   volumeId: string | null
-  vdcInfo: { poolName?: string | null } | null
+  /** Resource pool the guest joins, empty for none. */
+  guestPool: string
   /** Tenant vDC a provider deploys into, recorded in the audit entry. */
   target: ProviderVdcTarget | null
   /** Storage-policy QoS suffix for the data disk (on the chosen bus), computed once by
@@ -995,7 +1006,7 @@ async function runIsoDeploy(args: {
    *  throws (waitForTask timeout, audit failure, etc.). */
   onIpamAllocation?: (alloc: { subnetId: string; ip: string }) => void
 }): Promise<void> {
-  const { deploymentId, deploymentConfig, conn, body, image, isCustom, stagingName, sourceType, volumeId, vdcInfo, target, dataDiskQosSuffix, nicFirewall, onIpamAllocation } = args
+  const { deploymentId, deploymentConfig, conn, body, image, isCustom, stagingName, sourceType, volumeId, guestPool, target, dataDiskQosSuffix, nicFirewall, onIpamAllocation } = args
   const hw = body.hardware
   const isoStorage: string = body.isoStorage
 
@@ -1148,8 +1159,8 @@ async function runIsoDeploy(args: {
     createParams.set('efidisk0', `${body.storage}:1,efitype=4m,pre-enrolled-keys=1`)
   }
 
-  if (vdcInfo?.poolName) {
-    createParams.set('pool', vdcInfo.poolName)
+  if (guestPool) {
+    createParams.set('pool', guestPool)
   }
 
   const createResult = await pveFetch<any>(

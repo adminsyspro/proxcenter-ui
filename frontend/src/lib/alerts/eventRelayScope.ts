@@ -21,6 +21,8 @@ import { getCurrentRbacInfraScope, PERMISSIONS } from "@/lib/rbac"
 import { filterCandidateConnections, isFlatRecordVisible, type RbacInfraScope } from "@/lib/rbac/infraScope"
 import { getCurrentTenantId, getTenantConnectionIds } from "@/lib/tenant"
 import { getTenantInfrastructureScope, maskingScope } from "@/lib/tenant/infraScope"
+import { isFormerGuestTask, loadGuestEnds } from "@/lib/tasks/guestEnds"
+import { extractTaskVmid } from "@/lib/tasks/scope"
 import { scopeConnectionTasks } from "@/lib/tasks/scopeTasks"
 import { hostNamesOfScope, redactHostNamesIn } from "@/lib/vdc/hostNames"
 import type { VdcScope } from "@/lib/vdc/scope"
@@ -143,7 +145,10 @@ async function readBack(conn: { id: string; name: string; tenantId: string }, as
     asked.log.size > 0 ? readClusterLogs(connection, FEED_LOG_LIMIT) : [],
   ])
   const guestNames = tasks.length > 0 ? await readGuestNames(connection) : {}
-  const taskEvents: FeedEvent[] = tasks.map(t => taskFeedEvent(t, conn, guestNames)).filter(e => asked.task.has(askedKey(e)))
+  // As on the feed: not the tasks of a deleted guest whose VMID was given again.
+  const ends = scope.vdcScope && tasks.length > 0 ? await loadGuestEnds(connection, conn.id) : null
+  const current = ends ? tasks.filter(t => !isFormerGuestTask(ends, extractTaskVmid(t.id), t.starttime)) : tasks
+  const taskEvents: FeedEvent[] = current.map(t => taskFeedEvent(t, conn, guestNames)).filter(e => asked.task.has(askedKey(e)))
   const logEvents: FeedEvent[] = logs.map(l => logFeedEvent(l, conn)).filter(e => asked.log.has(askedKey(e)))
   // Checked again on what Proxmox says, the body only chose the ids.
   return [...taskEvents, ...logEvents].filter(e => isRelayedEventVisible(e, scope)).map(e => relayCopy(e, scope.hostNames))

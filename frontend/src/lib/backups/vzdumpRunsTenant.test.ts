@@ -196,3 +196,25 @@ describe('tenantMaySeeTaskDetail', () => {
     expect(may(detail('running', '--pool infra --storage x', [105]))).toBe(false)
   })
 })
+
+describe('a VMID given again after its guest was deleted', () => {
+  const ends = new Map([[105, 1000]])
+
+  it('hides the runs of the former guest, keeps those of the present one', () => {
+    const owns = tenantOwnsTask(MINE, POOLS, ends)
+    expect(owns(task('A', 'pve1', '105 --storage x', { start: 900 }))).toBe(false)
+    expect(owns(task('B', 'pve1', '105 --storage x', { start: 1001 }))).toBe(true)
+    const runs = filterBackupRunsForTenant(raw([
+      task('A', 'pve1', '105 --storage x', { start: 900 }), task('B', 'pve1', '105 --storage x', { start: 1001 }),
+    ]), MINE, POOLS, ends)
+    expect(runs.manual.runs.map(r => r.id)).toEqual(['B'])
+  })
+  it('refuses the log of a former guest', () => {
+    const detail = (start: number) => ({
+      task: { status: 'OK', start },
+      log: { commandLine: 'INFO: starting new backup job: vzdump 105 --storage x', guests: [{ vmid: 105 }] },
+    }) as any
+    expect(tenantMaySeeTaskDetail(detail(900), MINE, POOLS, ends)).toBe(false)
+    expect(tenantMaySeeTaskDetail(detail(1001), MINE, POOLS, ends)).toBe(true)
+  })
+})

@@ -27,6 +27,7 @@ vi.mock("@/lib/tenant/infraScope", async (orig) => ({
 
 vi.mock("@/lib/rbac", () => ({
   checkPermission: vi.fn().mockResolvedValue(null),
+  getCurrentRbacInfraScope: async () => null,
   PERMISSIONS: { AUTOMATION_VIEW: "automation.view", AUTOMATION_EXECUTE: "automation.execute" },
 }))
 

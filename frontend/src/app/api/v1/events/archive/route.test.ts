@@ -205,7 +205,7 @@ describe('GET /api/v1/events/archive', () => {
 
     expect(body.data.map((t: any) => t.type)).toEqual(['vzdump', 'qmstart'])
     expect(body.meta.nodes.map((n: any) => n.node)).toEqual(['n1'])
-    expect(pveFetchMock.mock.calls.some(c => String(c[1]).startsWith('/nodes/n2/tasks'))).toBe(false)
+    expect(pveFetchMock.mock.calls.some(c => String(c[1]).startsWith('/nodes/n2/tasks') && !String(c[1]).includes('typefilter='))).toBe(false)
   })
 
   it('a vDC tenant sees no task of a connection the vmid map does not know yet', async () => {
@@ -221,6 +221,24 @@ describe('GET /api/v1/events/archive', () => {
     vdcVmidsMock.mockResolvedValue(new Map())
 
     expect((await get()).body.data).toEqual([])
+  })
+
+  it('a vDC tenant does not see the tasks of a deleted guest whose VMID was given again', async () => {
+    getInfraMock.mockResolvedValue({
+      kind: 'iaas',
+      vdcScope: {
+        connectionIds: new Set(['p1']),
+        pbsConnectionIds: new Set<string>(),
+        nodesByConnection: new Map([['p1', new Set(['n1'])]]),
+        poolsByConnection: new Map([['p1', new Set(['pool-a'])]]),
+      },
+    })
+    vdcVmidsMock.mockResolvedValue(new Map([['p1', new Set(['100'])]]))
+    // Only ProxCenter's copy still has the deletion: its node is gone.
+    const deletion = { upid: upid('n9', 8, 'qmdestroy', '100'), node: 'n9', type: 'qmdestroy', id: '100', user: 'root@pam', starttime: NOW - 400, status: 'OK' }
+    storedMock.mockResolvedValue({ tasks: [storedRow(deletion)], truncated: false })
+
+    expect((await get()).body.data.map((t: any) => t.type)).toEqual(['vzdump'])
   })
 
   it('a vDC tenant reads no host name in the status of a task', async () => {

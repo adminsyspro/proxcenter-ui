@@ -3,12 +3,20 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
 import { getCurrentTenantId } from '@/lib/tenant'
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { connectionReach } from "@/lib/rbac/connectionReach"
+import { isLocalRuleReached, LOCAL_RULE_REFUSED, watchesEveryCluster } from '@/lib/alerts/localRuleScope'
 import { METRIC_TYPES, OPERATORS, SEVERITIES } from '../route'
 import { withAudit } from '@/lib/audit/withAudit'
 
 export const runtime = 'nodejs'
 
 type Params = { params: Promise<{ id: string }> }
+
+/** The rule when it is the tenant's and the caller holds alerts.manage on what it watches, null otherwise. */
+async function findManagedRule(id: string, tenantId: string) {
+  const rule = await prisma.alertRule.findFirst({ where: { id, tenantId }, select: { id: true, scopeType: true, scopeTarget: true } })
+  return rule && isLocalRuleReached(rule, await connectionReach(PERMISSIONS.ALERTS_MANAGE)) ? rule : null
+}
 
 // GET - Détails d'une règle
 export async function GET(req: Request, { params }: Params) {
@@ -21,7 +29,7 @@ export async function GET(req: Request, { params }: Params) {
 
     const rule = await prisma.alertRule.findFirst({ where: { id, tenantId } })
 
-    if (!rule) {
+    if (!rule || !(watchesEveryCluster(rule) || isLocalRuleReached(rule, await connectionReach(PERMISSIONS.ALERTS_VIEW)))) {
       return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
     }
 
@@ -65,7 +73,7 @@ async function handlePut(req: Request, { params }: Params) {
     const tenantId = await getCurrentTenantId()
 
     // Vérifier que la règle existe et appartient au tenant
-    const existing = await prisma.alertRule.findFirst({ where: { id, tenantId }, select: { id: true } })
+    const existing = await findManagedRule(id, tenantId)
 
     if (!existing) {
       return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
@@ -90,6 +98,10 @@ async function handlePut(req: Request, { params }: Params) {
 
     if (!severity || !SEVERITIES.includes(severity)) {
       return NextResponse.json({ error: 'Invalid severity' }, { status: 400 })
+    }
+
+    if (!isLocalRuleReached({ scopeType, scopeTarget }, await connectionReach(PERMISSIONS.ALERTS_MANAGE))) {
+      return NextResponse.json({ error: LOCAL_RULE_REFUSED }, { status: 403 })
     }
 
     await prisma.alertRule.update({
@@ -132,6 +144,10 @@ async function handlePatch(req: Request, { params }: Params) {
 
     const tenantId = await getCurrentTenantId()
 
+    if (!(await findManagedRule(id, tenantId))) {
+      return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
+    }
+
     const result = await prisma.alertRule.updateMany({
       where: { id, tenantId },
       data: { enabled: !!enabled, updatedAt: new Date() },
@@ -160,6 +176,10 @@ async function handleDelete(req: Request, { params }: Params) {
 
     const { id } = await params
     const tenantId = await getCurrentTenantId()
+
+    if (!(await findManagedRule(id, tenantId))) {
+      return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
+    }
 
     // Cascade on alert_instances is declared in the Prisma schema, so the
     // alertRule.deleteMany above also drops every dependent instance.

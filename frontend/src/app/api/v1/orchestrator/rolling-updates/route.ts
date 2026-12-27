@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { getCurrentTenantId, getTenantConnectionIds } from "@/lib/tenant"
 import { getTenantInfrastructureScope, maskingScope } from "@/lib/tenant/infraScope"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { connectionReach } from "@/lib/rbac/connectionReach"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { withAudit } from "@/lib/audit/withAudit"
 import { publicRollingUpdates } from "@/lib/rollingUpdate/publicRollingUpdate"
@@ -28,9 +29,12 @@ export async function GET(req: Request) {
     const infra = await getTenantInfrastructureScope(await getCurrentTenantId())
     const vdcScope = maskingScope(infra)
     const perimeterConnectionIds = vdcScope ? vdcScope.connectionIds : tenantConnectionIds
+    // An update lists every node and guest of its cluster: the right to see it is on the cluster.
+    const reach = await connectionReach(PERMISSIONS.AUTOMATION_VIEW)
+    const visible = (id: string) => perimeterConnectionIds.has(id) && reach.has(id)
 
     // Verify connection belongs to the caller's current view if specified
-    if (connectionId && !perimeterConnectionIds.has(connectionId)) {
+    if (connectionId && !visible(connectionId)) {
       return NextResponse.json({ error: 'Connection not found' }, { status: 404 })
     }
 
@@ -58,7 +62,7 @@ export async function GET(req: Request) {
     const items = Array.isArray(data) ? data : (data?.data || data)
     if (Array.isArray(items)) {
       const filtered = items.filter((ru: any) =>
-        ru.connection_id ? perimeterConnectionIds.has(ru.connection_id) : infra.kind === "provider"
+        ru.connection_id ? visible(ru.connection_id) : infra.kind === "provider" && reach.all
       )
       return NextResponse.json({ data: publicRollingUpdates(filtered) })
     }

@@ -5,6 +5,7 @@ import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
 import { guardSessionGuest, parseGuestKey } from "@/lib/vdc/guestGuard"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { isFormerGuestTask, tenantGuestEnds } from "@/lib/tasks/guestEnds"
 import { redactHostNames, tenantHostNames } from "@/lib/vdc/hostNames"
 
 export const runtime = "nodejs"
@@ -87,7 +88,10 @@ async function handler(
     // A vDC tenant reads no host name in the exit status Proxmox wrote.
     const hostNames = await tenantHostNames()
 
-    const formatted = (tasks || []).map(t => {
+    // Nor the tasks of a deleted guest whose VMID this one was given.
+    const guestEnds = await tenantGuestEnds(conn, connId)
+
+    const formatted = (tasks || []).filter(t => !isFormerGuestTask(guestEnds, vmid, t.starttime)).map(t => {
       let taskType = t.type || 'unknown'
 
       let status = 'running'

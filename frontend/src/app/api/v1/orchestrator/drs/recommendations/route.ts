@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
     const validate = request.nextUrl.searchParams.get('validate') === 'true'
 
     // Recommendations of the clusters the tenant owns (see drsRuleScope).
-    const tenantConnectionIds = await drsConnectionIds()
+    const tenantConnectionIds = await drsConnectionIds(PERMISSIONS.AUTOMATION_VIEW)
     const client = getOrchestratorClient()
     const response = await client.getRecommendations(validate)
 

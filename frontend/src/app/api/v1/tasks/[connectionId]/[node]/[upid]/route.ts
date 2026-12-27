@@ -16,6 +16,7 @@ import { prisma } from '@/lib/db/prisma'
 import { checkTenantGuestScope } from '@/lib/vdc/guestScope'
 import { getTenantInfrastructureScope } from '@/lib/tenant/infraScope'
 import { withAudit } from '@/lib/audit/withAudit'
+import { isFormerGuestTask, tenantGuestEnds } from '@/lib/tasks/guestEnds'
 import { findStoredTask, type StoredTask } from '@/lib/tasks/history'
 import { redactHostNamesIn, tenantHostNames } from '@/lib/vdc/hostNames'
 
@@ -672,9 +673,14 @@ async function taskOutsideVdcScope(
       return sameNode && (await startedByCaller(principal, upid)) ? null : outside()
     }
     const refused = await checkTenantGuestScope(principal.tenantId, connection, connectionId, null, node, task.vmid, true)
-    // null: inside the vDC (or not a vDC tenant). A 503 (scope unverifiable) is returned as is.
+    // null: inside the vDC, or not a vDC tenant. The VMID may still be one given again.
     // 404 is a guest gone (or another tenant's): its destroy task may be ours.
-    if (!refused || (refused.status !== 403 && refused.status !== 404)) return refused
+    if (!refused) {
+      const former = isFormerGuestTask(await tenantGuestEnds(connection, connectionId, principal.tenantId), task.vmid, upidStartSec(upid))
+      return former && !(await startedByCaller(principal, upid)) ? outside() : null
+    }
+    // A 503 (scope unverifiable) is returned as is.
+    if ((refused.status !== 403 && refused.status !== 404)) return refused
     return (await startedByCaller(principal, upid)) ? null : outside()
   } catch {
     return NextResponse.json({ error: 'Unable to verify guest vDC scope' }, { status: 503 })

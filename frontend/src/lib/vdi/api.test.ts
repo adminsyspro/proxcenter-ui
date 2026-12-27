@@ -10,7 +10,7 @@ import { desktopView, patchFitsPool, poolCreateSchema, poolPatchSchema, rdpRuleC
 import { APPS_LIMITS, isApps } from './appsPool'
 
 const GIB = 1024 ** 3
-const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, error: null, createdAt: new Date(0), prepStep: null, rdpCertFingerprint: null, windowsAccount: null }
+const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, error: null, createdAt: new Date(0), prepStep: null, rdpCertFingerprint: null, windowsAccount: null, maintenanceAt: null, serverSeenAt: null, serverInfo: null }
 
 describe('desktopView', () => {
   it('reports the power and the figures of the guest', () => {
@@ -44,7 +44,19 @@ describe('desktopView', () => {
   it('says the domain account of the user, in a pool with a domain only', () => {
     const d = { ...row, windowsAccount: 'alice' }
     expect(desktopView(d, null).domainAccount).toBeNull()
-    expect(desktopView(d, null, undefined, true).domainAccount).toBe('alice')
+    expect(desktopView(d, null, undefined, { type: 'persistent', domainId: null }).domainAccount).toBeNull()
+    expect(desktopView(d, null, undefined, { type: 'persistent', domainId: 'dom1' }).domainAccount).toBe('alice')
+  })
+
+  it('says of a server how it stood at the last look, and nothing of the kind of a desktop', () => {
+    const info = { sessions: [], trialDays: 12, roleInService: true, overridden: [], welcomeMessage: false }
+    const apps = { type: 'apps', domainId: 'dom1' }
+    const d = { ...row, maintenanceAt: new Date(1), serverSeenAt: new Date(2), serverInfo: info }
+    expect(desktopView(d, null, undefined, apps).server).toEqual({ maintenance: true, seenAt: new Date(2).toISOString(), info })
+    expect(desktopView(row, null, undefined, apps).server).toEqual({ maintenance: false, seenAt: null, info: null })
+    for (const serverInfo of [[], 'x', 3]) expect(desktopView({ ...d, serverInfo }, null, undefined, apps).server?.info).toBeNull()
+    expect(desktopView(d, null, undefined, { ...apps, type: 'persistent' }).server).toBeNull()
+    expect(desktopView(d, null).server).toBeNull()
   })
 
   it('carries the kind of the realm of the user', () => {

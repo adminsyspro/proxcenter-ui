@@ -257,6 +257,9 @@ export type AuditAction =
   | "vdi.desktop.domain_join"
   | "vdi.desktop.domain_leave"
   | "vdi.desktop.certificate_accept"
+  // A server of applications: closed to new people or open again, and one of them signed out
+  | "vdi.server.maintenance"
+  | "vdi.server.session_close"
   | "vdi.session.start"
   | "vdi.session.end"
   | "vdi.session.disconnect"

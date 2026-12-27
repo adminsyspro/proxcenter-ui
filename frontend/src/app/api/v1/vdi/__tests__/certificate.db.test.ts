@@ -80,6 +80,14 @@ describe('POST .../desktops/{desktopId}/certificate', () => {
     expect(m.identity).toHaveBeenCalledTimes(1)
   })
 
+  it('does the same for a server of applications, whose certificate is renewed too', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { type: 'apps' } })
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { state: 'ready', assignedVdiUserId: null, windowsAccount: null, windowsPasswordEnc: null, maintenanceAt: new Date() } })
+    expect(await call({ action: 'read' })).toEqual([200, { data: { current: OLD, seen: NEW } }])
+    expect(await call({ action: 'accept', seen: NEW })).toEqual([200, { data: { current: NEW, seen: NEW } }])
+    expect(await prismaTest.vdiDesktop.findUniqueOrThrow({ where: { id: 'd1' } })).toMatchObject({ rdpCertFingerprint: NEW, state: 'ready', maintenanceAt: expect.any(Date) })
+  })
+
   it('refuses to accept what the desktop no longer shows, or over a certificate stored meanwhile', async () => {
     m.identity.mockResolvedValueOnce(shows(THIRD))
     expect(await call({ action: 'accept', seen: NEW })).toEqual([409, { error: 'certificate_changed' }])

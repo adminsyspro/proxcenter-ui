@@ -2,6 +2,7 @@
 // glance. Counts are the caller tenant's only; the portals are the provider's.
 import { prisma } from "@/lib/db/prisma"
 
+import { APPS_LIMITS, isApps, seenSessions, storedInfo } from "./appsPool"
 import { domainState, type DomainTroubleCode } from "./domainState"
 import { offersRdp } from "./rdpSteps"
 import type { ReconcilerGuest } from "./reconciler"
@@ -18,7 +19,7 @@ const STATES = ["provisioning", "ready", "assigned", "in_use", "deleting", "erro
 const SLOT_STATES: string[] = ["provisioning", "ready", "assigned", "in_use", "error"]
 
 export type VdiOverviewAlert = {
-  kind: "pool_full" | "desktop_error" | "pool_error" | "computers_stuck" | "portal_never_seen" | "domain_unreachable" | "domain_certificate" | "domain_refused" | "domain_locked"
+  kind: "pool_full" | "desktop_error" | "pool_error" | "computers_stuck" | "portal_never_seen" | "domain_unreachable" | "domain_certificate" | "domain_refused" | "domain_locked" | "server_trial_ending"
   poolId?: string
   desktopId?: string
   portalId?: string
@@ -58,7 +59,7 @@ export async function buildVdiOverview(
   const nowMs = Date.now()
   const curveStart = Math.floor(nowMs / HOUR_MS) * HOUR_MS - 23 * HOUR_MS
   const [pools, vdiUsers, openSessions, sessionRows, portals, realms, windowSessions, domains] = await Promise.all([
-    prisma.vdiPool.findMany({ where: { tenantId: user.tenantId }, include: { desktops: { select: { id: true, vmid: true, name: true, state: true, error: true } }, vdc: { select: { name: true } } }, orderBy: { name: "asc" } }),
+    prisma.vdiPool.findMany({ where: { tenantId: user.tenantId }, include: { desktops: { select: { id: true, vmid: true, name: true, state: true, error: true, maintenanceAt: true, serverInfo: true } }, vdc: { select: { name: true } } }, orderBy: { name: "asc" } }),
     prisma.vdiUser.count({ where: { tenantId: user.tenantId } }),
     prisma.vdiSession.count({ where: { endedAt: null, desktop: { pool: { tenantId: user.tenantId } } } }),
     prisma.vdiSession.findMany({ where: { desktop: { pool: { tenantId: user.tenantId } } }, include: SESSION_ROW_INCLUDE, orderBy: { startedAt: "desc" }, take: RECENT_SESSIONS }),
@@ -79,17 +80,26 @@ export async function buildVdiOverview(
   const alerts: VdiOverviewAlert[] = []
   for (const p of pools) {
     for (const d of p.desktops) {
-      if ((STATES as readonly string[]).includes(d.state)) desktops[d.state as (typeof STATES)[number]]++
+      if (!isApps(p) && (STATES as readonly string[]).includes(d.state)) desktops[d.state as (typeof STATES)[number]]++
       if (d.state === "error") alerts.push({ kind: "desktop_error", desktopId: d.id, poolId: p.id, name: d.name, ...(d.error ? { code: d.error } : {}) })
     }
     // A pool being deleted is not "full", nor one made before RDP, which hands nothing out; desktops being deleted free their slot.
     const live = p.desktops.filter(d => SLOT_STATES.includes(d.state)).length
     const ready = p.desktops.filter(d => d.state === "ready").length
-    if (offersRdp(p) && p.enabled && !p.deletingAt && live >= p.maxSize && ready === 0) alerts.push({ kind: "pool_full", poolId: p.id, name: p.name })
+    // Nor one of applications: it always has all its servers, and people share them.
+    if (!isApps(p) && offersRdp(p) && p.enabled && !p.deletingAt && live >= p.maxSize && ready === 0) alerts.push({ kind: "pool_full", poolId: p.id, name: p.name })
     if (p.lastError) alerts.push({ kind: "pool_error", poolId: p.id, name: p.name, code: p.lastError })
     const stuck = p.desktops.filter(isStuck).length
     if (stuck > 0) alerts.push({ kind: "computers_stuck", poolId: p.id, name: p.name, count: stuck })
+    if (isApps(p) && !p.licenseServer) {
+      for (const d of p.desktops) {
+        const days = d.state === "ready" ? storedInfo(d)?.trialDays : null
+        if (typeof days === "number" && days <= APPS_LIMITS.trialWarningDays) alerts.push({ kind: "server_trial_ending", desktopId: d.id, poolId: p.id, name: d.name, count: days })
+      }
+    }
   }
+  // Those being destroyed left aside, as in the list of the pools.
+  const servers = pools.filter(isApps).flatMap(p => p.desktops).filter(d => d.state !== "deleting")
 
   const now = nowMs
   const portalAlerts: VdiOverviewAlert[] = (portals ?? []).filter(p => !p.lastSeenAt).map(p => ({ kind: "portal_never_seen", portalId: p.id, name: p.name }))
@@ -120,19 +130,21 @@ export async function buildVdiOverview(
         if (!g) continue
         const key = `${p.connectionId}\u0000${g.node}`
         const n = nodeAgg.get(key) ?? { connectionId: p.connectionId, node: g.node, cpuUsed: 0, cpuTotal: 0, memUsed: 0, memTotal: 0, desktops: 0, running: 0, nodeCpuTotal: capacities.get(p.connectionId)?.get(g.node)?.cpu ?? null, nodeMemTotal: capacities.get(p.connectionId)?.get(g.node)?.mem ?? null }
-        n.desktops++
+        // A server counts for its load, not as a desktop.
+        const isDesktop = !isApps(p)
+        if (isDesktop) n.desktops++
         n.cpuTotal += g.maxcpu ?? 0
         n.memTotal += g.maxmem ?? 0
         nodeAgg.set(key, n)
         if (g.status === "running") {
-          n.running++
+          if (isDesktop) n.running++
           n.cpuUsed += (g.cpu ?? 0) * (g.maxcpu ?? 0)
           n.memUsed += g.mem ?? 0
         }
         resources.cpuTotal += g.maxcpu ?? 0
         resources.memTotal += g.maxmem ?? 0
         if (g.status === "running") {
-          resources.running++
+          if (isDesktop) resources.running++
           resources.cpuUsed += (g.cpu ?? 0) * (g.maxcpu ?? 0)
           resources.memUsed += g.mem ?? 0
         }
@@ -154,6 +166,10 @@ export async function buildVdiOverview(
     usersByKind,
     nodes: [...nodeAgg.values()],
     desktops,
+    /** Null without a pool of applications. `sessions`: people signed in at the last looks. */
+    servers: pools.some(isApps)
+      ? { total: servers.length, ready: servers.filter(d => d.state === "ready").length, maintenance: servers.filter(d => d.maintenanceAt !== null).length, sessions: seenSessions(servers) }
+      : null,
     openSessions,
     vdiUsers,
     portals: portals ? { total: portals.length, online: portals.filter(p => p.lastSeenAt && now - p.lastSeenAt.getTime() < PORTAL_ONLINE_MS).length } : null,

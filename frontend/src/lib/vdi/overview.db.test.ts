@@ -225,4 +225,69 @@ describe('buildVdiOverview', () => {
       expect(o.recentSessions[0].vdiUserRealmKind).toBe('ldap')
     })
   })
+
+  describe('with servers of applications', () => {
+    const info = (trialDays: number | null, sessions = 0) => ({ sessions: Array.from({ length: sessions }, (_, i) => ({ id: i + 1, sid: `S-1-5-21-1-2-3-${i}`, account: `CORP\\u${i}`, connected: true })), trialDays, roleInService: true, overridden: [], welcomeMessage: false })
+    const server = (id: string, vmid: number, state = 'ready', over: Record<string, unknown> = {}) => desktop(id, vmid, state, { poolId: 'pa', name: id, ...over })
+    const trials = async () => (await buildVdiOverview(DEFAULT, guestsOf(new Map()))).alerts.filter(a => a.kind === 'server_trial_ending')
+
+    it('has none in a tenant without a pool of applications', async () => {
+      expect((await buildVdiOverview(DEFAULT, guestsOf(new Map()))).servers).toBeNull()
+    })
+
+    it('has zeros as long as its pool has no server', async () => {
+      await pool({ id: 'pa', name: 'office', type: 'apps', maxSize: 1 })
+      expect((await buildVdiOverview(DEFAULT, guestsOf(new Map()))).servers).toEqual({ total: 0, ready: 0, maintenance: 0, sessions: 0 })
+    })
+
+    it('counts 2 desktops and 1 server as 2 desktops, the load of the three', async () => {
+      await prismaTest.vdiDesktop.deleteMany({ where: { OR: [{ poolId: 'p2' }, { id: 'd3' }] } })
+      await pool({ id: 'pa', name: 'office', type: 'apps', maxSize: 1 })
+      await server('app-1', 28650, 'ready', { serverInfo: info(90, 3) })
+      const o = await buildVdiOverview(DEFAULT, guestsOf(new Map<number, any>([
+        [28601, { node: 'pve1', status: 'running', cpu: 0.5, maxcpu: 2, mem: 10, maxmem: 100 }],
+        [28602, { node: 'pve1', status: 'stopped', cpu: 0, maxcpu: 2, mem: 0, maxmem: 100 }],
+        [28650, { node: 'pve1', status: 'running', cpu: 0.5, maxcpu: 8, mem: 500, maxmem: 1000 }],
+      ])))
+      expect(o.desktops).toEqual({ provisioning: 0, ready: 0, assigned: 1, in_use: 1, deleting: 0, error: 0 })
+      expect(o.servers).toEqual({ total: 1, ready: 1, maintenance: 0, sessions: 3 })
+      expect(o.nodes).toEqual([expect.objectContaining({ desktops: 2, running: 1, cpuUsed: 5, cpuTotal: 12, memUsed: 510, memTotal: 1200 })])
+      expect(o.resources).toEqual({ cpuUsed: 5, cpuTotal: 12, memUsed: 510, memTotal: 1200, running: 1 })
+    })
+
+    it('counts those in maintenance, and leaves the ones on their way out aside', async () => {
+      await pool({ id: 'pa', name: 'office', type: 'apps', maxSize: 4 })
+      await server('app-1', 28650, 'ready', { serverInfo: info(90, 2) })
+      await server('app-2', 28651, 'ready', { serverInfo: info(90, 1), maintenanceAt: new Date() })
+      await server('app-3', 28652, 'provisioning')
+      await server('app-4', 28653, 'deleting', { serverInfo: info(90, 9), maintenanceAt: new Date() })
+      expect((await buildVdiOverview(DEFAULT, guestsOf(new Map()))).servers).toEqual({ total: 3, ready: 2, maintenance: 1, sessions: 3 })
+      // Those of another tenant are not its own.
+      expect((await buildVdiOverview({ tenantId: 'msp', provider: false }, guestsOf(new Map()))).servers).toBeNull()
+    })
+
+    it('never calls a pool of applications full, and still tells of a server in error', async () => {
+      await pool({ id: 'pa', name: 'office', type: 'apps', maxSize: 1 })
+      await server('app-1', 28650, 'error', { error: 'rdp_role_failed' })
+      const { alerts } = await buildVdiOverview(DEFAULT, guestsOf(new Map()))
+      expect(alerts.filter(a => a.kind === 'pool_full').map(a => a.poolId)).toEqual(['p1'])
+      expect(alerts).toContainEqual({ kind: 'desktop_error', desktopId: 'app-1', poolId: 'pa', name: 'app-1', code: 'rdp_role_failed' })
+    })
+
+    it('tells of the end of the trial from 14 days left, ready servers only, and not with a licence server', async () => {
+      await pool({ id: 'pa', name: 'office', type: 'apps', maxSize: 6 })
+      await server('app-15', 28650, 'ready', { serverInfo: info(15) })
+      await server('app-14', 28651, 'ready', { serverInfo: info(14) })
+      await server('app-0', 28652, 'ready', { serverInfo: info(0) })
+      await server('app-unknown', 28653, 'ready', { serverInfo: info(null) })
+      await server('app-new', 28654)
+      await server('app-gone', 28655, 'deleting', { serverInfo: info(3) })
+      expect((await trials()).sort((a, b) => a.count! - b.count!)).toEqual([
+        { kind: 'server_trial_ending', desktopId: 'app-0', poolId: 'pa', name: 'app-0', count: 0 },
+        { kind: 'server_trial_ending', desktopId: 'app-14', poolId: 'pa', name: 'app-14', count: 14 },
+      ])
+      await prismaTest.vdiPool.update({ where: { id: 'pa' }, data: { licenseServer: 'lic.corp.test' } })
+      expect(await trials()).toEqual([])
+    })
+  })
 })

@@ -253,7 +253,8 @@ export async function prepareAppsServer(target: AgentTarget, input: { licenseSer
   return state ? { ok: true, state } : failed("unreadable_answer")
 }
 
-const SID = /^S-1-\d{1,15}(-\d{1,10}){1,15}$/
+/** Of any account: of the domain, of the machine or of Windows itself. */
+export const SID = /^S-1-\d{1,15}(-\d{1,10}){1,15}$/
 /** Two bounded names, without anything that does not show. */
 const SESSION_ACCOUNT = /^[^\\\p{C}]{1,64}\\[^\\\p{C}]{1,64}$/u
 const MAX_INT32 = 2 ** 31 - 1

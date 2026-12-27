@@ -8,7 +8,7 @@
  * MSP tenant running its own clusters use their own connections. Every refusal
  * is a bare code: a name outside the caller's scope never leaves the server.
  */
-import type { VdiPool } from "@prisma/client"
+import type { VdiDesktop, VdiPool } from "@prisma/client"
 import { SASL_MECHANISMS } from "ldapts"
 import { z } from "zod"
 
@@ -16,7 +16,7 @@ import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { normalizeCertificatePem } from "@/lib/tls/pem"
 
-import { APPS_LIMITS, isApps } from "./appsPool"
+import { APPS_LIMITS, isApps, storedInfo } from "./appsPool"
 import { isPrepared } from "./assign"
 import { dnsName } from "./broker/schemas"
 import { parseDn } from "./directory"
@@ -103,12 +103,12 @@ export const poolPatchSchema = z.object({
   enabled: z.boolean(),
 }).partial().strict()
 
-const SIZES_OF_DESKTOPS = ["minSize", "maxSize", "spareCount"] as const
-const SIZES_OF_APPS = ["serverCount", "sessionsPerServer", "licenseServer"] as const
+const ONLY_DESKTOPS = ["minSize", "maxSize", "spareCount"] as const
+const ONLY_APPS = ["serverCount", "sessionsPerServer", "licenseServer"] as const
 
 /** Does the change touch only what a pool of this type has? */
 export function patchFitsPool(pool: Pick<VdiPool, "type">, patch: z.infer<typeof poolPatchSchema>): boolean {
-  return (isApps(pool) ? SIZES_OF_DESKTOPS : SIZES_OF_APPS).every(k => patch[k] === undefined)
+  return (isApps(pool) ? ONLY_DESKTOPS : ONLY_APPS).every(k => patch[k] === undefined)
 }
 
 export type PoolCreate = z.infer<typeof poolCreateSchema>
@@ -303,10 +303,10 @@ type DesktopRow = {
   id: string; poolId: string; vmid: number; node: string; name: string; state: string
   assignedVdiUserId: string | null; lastSessionEndAt: Date | null; error: string | null; createdAt: Date
   prepStep: string | null; rdpCertFingerprint: string | null; windowsAccount: string | null
-}
+} & Pick<VdiDesktop, "maintenanceAt" | "serverSeenAt" | "serverInfo">
 
-/** `joined`: the desktops of the pool are in a domain, whose accounts are shown; an automatic one never is. */
-export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> | null, vdiUsers?: Map<string, { email: string; displayName: string | null; realmName?: string; realmKind?: "ldap" | "oidc" }>, joined = false) {
+/** `pool`: the one of the desktop, for what an administrator sees. In one with a domain the account is shown; an automatic one never is. */
+export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> | null, vdiUsers?: Map<string, { email: string; displayName: string | null; realmName?: string; realmKind?: "ldap" | "oidc" }>, pool?: Pick<VdiPool, "type" | "domainId">) {
   const vdiUser = d.assignedVdiUserId ? vdiUsers?.get(d.assignedVdiUserId) : undefined
   const guest = guests?.get(d.vmid)
   return {
@@ -325,13 +325,15 @@ export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> 
     assignedVdiUserId: d.assignedVdiUserId,
     assignedVdiUser: vdiUser ? { email: vdiUser.email, name: vdiUser.displayName, realmName: vdiUser.realmName ?? null, realmKind: vdiUser.realmKind ?? null } : null,
     /** Account of the domain let into the desktop for its user. */
-    domainAccount: joined ? d.windowsAccount : null,
+    domainAccount: pool && pool.domainId !== null ? d.windowsAccount : null,
     lastSessionEndAt: d.lastSessionEndAt,
     error: d.error,
     /** Where its preparation for RDP is: boot, configure, join, verify, then stop, or role for a server of applications; null outside of it. */
     prepStep: d.prepStep,
     /** Prepared before its first user: only such a desktop can be opened over RDP, and not while it is in error. */
     rdpReady: d.state !== "error" && isPrepared(d),
+    /** Server of applications: how it stood at its last look, and when that was. Null for a desktop. */
+    server: pool && isApps(pool) ? { maintenance: d.maintenanceAt !== null, seenAt: d.serverSeenAt?.toISOString() ?? null, info: storedInfo(d) } : null,
     createdAt: d.createdAt,
   }
 }

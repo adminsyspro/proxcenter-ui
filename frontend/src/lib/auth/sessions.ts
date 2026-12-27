@@ -7,8 +7,6 @@
 // Deadlines are derived from the CURRENT configuration at evaluation time, not
 // stored on the row, so raising or lowering a timeout applies to sessions that
 // are already open.
-import { createHash } from "node:crypto"
-
 import { nanoid } from "nanoid"
 
 import { isSealedSecret } from "@/lib/crypto/keyring/format"
@@ -100,13 +98,20 @@ export function isDeadPredicate(
   }
 }
 
-/** What a local sign-in checked, kept from the check to the opening of its session. Never the stored hash itself. */
-export function credentialStamp(storedPassword: string): string {
-  return createHash("sha256").update(storedPassword).digest("hex")
+/** Whether the account still holds the credentials a local sign-in checked. */
+export type CredentialsUnchanged = (current: string) => boolean
+
+/**
+ * What a local sign-in checked, kept in memory from the check to the opening
+ * of its session. A function, so that the stored value it holds never shows in
+ * a log or in anything serialized.
+ */
+export function credentialsUnchangedSince(checked: string): CredentialsUnchanged {
+  return current => current === checked
 }
 
 /**
- * Throws, opening nothing, when `credentialStamp` no longer matches: the
+ * Throws, opening nothing, when `credentialsUnchanged` says no: the
  * password was changed or removed, or the account disabled, since the check.
  */
 export async function createSession(args: {
@@ -115,8 +120,8 @@ export async function createSession(args: {
   userAgent?: string | null
   /** OIDC only: the id_token to hand back as `id_token_hint` at sign-out. */
   idToken?: string | null
-  /** Local sign-in only: the password it checked. */
-  credentialStamp?: string | null
+  /** Local sign-in only: compares with the credentials it checked. */
+  credentialsUnchanged?: CredentialsUnchanged | null
 }): Promise<string> {
   const id = nanoid(32)
   const now = new Date()
@@ -134,14 +139,14 @@ export async function createSession(args: {
     },
   })
 
-  const { credentialStamp: checked } = args
-  if (!checked) {
+  const { credentialsUnchanged } = args
+  if (!credentialsUnchanged) {
     await open(prisma)
     return id
   }
   await withAccountLock(args.userId, async tx => {
     const user = await tx.user.findUnique({ where: { id: args.userId }, select: { password: true, enabled: true } })
-    if (!user?.enabled || !user.password || credentialStamp(user.password) !== checked) {
+    if (!user?.enabled || !user.password || !credentialsUnchanged(user.password)) {
       throw new Error("the credentials of the account changed during the sign-in")
     }
     await open(tx)

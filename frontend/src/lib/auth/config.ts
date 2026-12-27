@@ -17,7 +17,7 @@ import { connectionIdFromProvider, getOidcConnection, isTenantConnection, listAc
 import { signInWithTenantConnection } from "./tenantOidcSignIn"
 import { bindConnectionHttpOptions, connectionHttpOptions, resolveOidcMetadata, type OidcMetadata } from "./oidcMetadata"
 import { isSessionTenantDisabled, loadJwtContext } from "./jwtContext"
-import { createSession, credentialStamp, evaluateSession, revokeSession, touchSession } from "./sessions"
+import { createSession, credentialsUnchangedSince, evaluateSession, revokeSession, touchSession, type CredentialsUnchanged } from "./sessions"
 import { sessionDurations } from "./durations"
 import { beginLoginAttempt } from "./loginLockout"
 import { withTotpThrottle } from "./totpThrottle"
@@ -36,7 +36,7 @@ export interface AuthUser {
   /** Set only while the account still has to enroll in 2FA. */
   mustEnroll2fa?: boolean
   /** From a local sign-in to the opening of its session only: never in the token. */
-  credentialStamp?: string
+  credentialsUnchanged?: CredentialsUnchanged
 }
 
 declare module "next-auth" {
@@ -361,7 +361,7 @@ export const authOptions: NextAuthOptions = {
           role: user.role as UserRole,
           authProvider: "credentials",
           tenantId: "default",
-          credentialStamp: credentialStamp(storedPassword),
+          credentialsUnchanged: credentialsUnchangedSince(storedPassword),
         }
       },
     }),
@@ -844,7 +844,7 @@ export const authOptions: NextAuthOptions = {
             userId: user.id,
             ...origin,
             idToken: viaOidc ? (account?.id_token ?? null) : null,
-            ...(user.credentialStamp ? { credentialStamp: user.credentialStamp } : {}),
+            ...(user.credentialsUnchanged ? { credentialsUnchanged: user.credentialsUnchanged } : {}),
           })
           token.authAt = Date.now()
         } catch (e: any) {

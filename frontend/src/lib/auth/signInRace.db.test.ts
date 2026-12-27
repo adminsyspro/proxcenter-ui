@@ -3,6 +3,8 @@
  * checked is gone when its session would open, so none opens, and the refresh
  * of an old hash never brings the password back (real rows, real callbacks).
  */
+import { inspect } from "node:util"
+
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { prismaTest, truncate } from "../../__tests__/setup/prisma-test"
@@ -60,6 +62,13 @@ describe("a local sign-in", () => {
     expect(await prismaTest.session.count()).toBe(0)
   })
 
+  it("opens none once the password it checked was replaced by another", async () => {
+    const user = await authorize()
+    await prismaTest.user.update({ where: { id: "u1" }, data: { password: "h:other" } })
+    expect((await openSession(user)).sid).toBeUndefined()
+    expect(await prismaTest.session.count()).toBe(0)
+  })
+
   it("opens none once the account was disabled", async () => {
     const user = await authorize()
     await prismaTest.user.update({ where: { id: "u1" }, data: { enabled: false } })
@@ -73,7 +82,10 @@ describe("a local sign-in", () => {
     expect(await password()).toBeNull()
   })
 
-  it("never puts the stored hash in the token", async () => {
-    expect(JSON.stringify(await openSession(await authorize()))).not.toContain("h:pw")
+  it("never shows the stored hash, in the token or in what the sign-in returns", async () => {
+    const user = await authorize()
+    expect(JSON.stringify(user)).not.toContain("h:pw")
+    expect(inspect(user, { depth: null })).not.toContain("h:pw")
+    expect(JSON.stringify(await openSession(user))).not.toContain("h:pw")
   })
 })

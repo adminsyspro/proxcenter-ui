@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-import { syncOidcRoleAssignment, resolveOidcGrants, oidcSeedRoleId, expandAllTenantGrants } from './oidc'
+import { syncOidcRoleAssignment, resolveOidcGrants, oidcSeedRoleId, expandAllTenantGrants, holdsMappedGroup } from './oidc'
 import type { OidcConfig } from './oidc'
 import {
   normalizeGroupGrantMapping,
@@ -540,5 +540,43 @@ describe('expandAllTenantGrants', () => {
     const db = { rbacRole: { findUnique: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ audience: 'tenant', publishAll: true, publications: [] }) } }
     expect(await expandAllTenantGrants(db, [{ tenantId: '*', vdcId: null, roleId: 'gone' }], false)).toEqual([])
     expect(await expandAllTenantGrants(db, [{ tenantId: '*', vdcId: null, roleId: 'all' }], false)).toEqual([])
+  })
+})
+
+describe('scoped and pattern rows (roadmap#59)', () => {
+  const perVm = { group: 'vm-*', pattern: true, role: 'role_vm_user', scope: 'tag', target: '*' }
+
+  it('writes one tag scoped row per matching group', async () => {
+    const db = makeDb()
+    await syncOidcRoleAssignment(db, {
+      userId: 'u1',
+      groups: ['vm-web', 'vm-db', 'staff'],
+      config: makeConfig([perVm]),
+      now: new Date('2026-12-27T00:00:00Z'),
+      newId: () => 'oidc_fixed',
+      groupsClaimIsArray: true,
+      membership: { add: vi.fn(), remove: vi.fn() },
+    })
+    const rows = db.rbacUserRole.create.mock.calls.map(([{ data }]: any) => [data.roleId, data.scopeType, data.scopeTarget])
+    expect(rows).toEqual([['role_vm_user', 'tag', 'web'], ['role_vm_user', 'tag', 'db']])
+  })
+
+  it('under first match, the first row keeps all its targets and silences the next', () => {
+    const mapping = [perVm, { group: 'staff', role: 'role_viewer' }]
+    const roles = (strategy: MappingStrategy) => resolveOidcGrants(['vm-a', 'vm-b', 'staff'], makeConfig(mapping, 'role_viewer', strategy)).map(g => g.target ?? g.roleId)
+    expect(roles('first_match')).toEqual(['a', 'b'])
+    expect(roles('cumulative')).toEqual(['a', 'b', 'role_viewer'])
+  })
+
+  it('keeps every target of a tenant row next to an all published tenants row', async () => {
+    const db = { rbacRole: { findUnique: vi.fn(async () => ({ audience: 'tenant', publishAll: false, publications: [{ tenantId: 't1' }, { tenantId: 't2' }] })) } }
+    const scoped = (target: string) => ({ tenantId: 't1', vdcId: null, roleId: 'role_x', scope: 'tag' as const, target })
+    const grants = [scoped('a'), scoped('b'), { tenantId: '*', vdcId: null, roleId: 'role_y' }]
+    expect(await expandAllTenantGrants(db, grants, false)).toEqual([scoped('a'), scoped('b'), { tenantId: 't2', vdcId: null, roleId: 'role_y' }])
+  })
+
+  it('counts a pattern row for the required mapped group', () => {
+    expect(holdsMappedGroup(['vm-a'], makeConfig([perVm]))).toBe(true)
+    expect(holdsMappedGroup(['staff'], makeConfig([perVm]))).toBe(false)
   })
 })

@@ -9421,7 +9421,10 @@
         "mapped": "{role}, par la ligne de mapping {group}.",
         "defaultNew": "Aucune ligne de mapping ne correspond. Un nouveau compte reçoit le rôle par défaut : {role}.",
         "keepExisting": "Aucune ligne de mapping ne correspond. Ce compte existant garde le rôle qu'il a déjà.",
-        "nestedOnly": "Lignes de mapping atteintes seulement par imbrication, donc ignorées : {groups}"
+        "nestedOnly": "Lignes de mapping atteintes seulement par imbrication, donc ignorées : {groups}",
+        "grantOn": "{role} sur {scope} {target}, par le groupe {group}",
+        "noGrant": "Aucune ligne de mapping ne correspond : l'annuaire ne donne aucun droit à cet utilisateur.",
+        "targetUnknown": "introuvable dans l'inventaire"
       },
       "account": {
         "new": "Pas encore de compte ProxCenter pour {email} : la première connexion le crée.",
@@ -9442,7 +9445,8 @@
       }
     },
     "adUsernameHelp": "Nom d'utilisateur : avec un filtre sAMAccountName, les utilisateurs se connectent avec leur nom court (jdupont), sans domaine ni suffixe @.",
-    "adNestedHelp": "Groupes imbriqués : une clause memberOf simple ne trouve que les membres directs. Dans le filtre utilisateur, cette clause Active Directory admet aussi les membres imbriqués (les groupes autorisés et le mapping de rôles comparent toujours les groupes directs) :"
+    "adNestedHelp": "Groupes imbriqués : une clause memberOf simple ne trouve que les membres directs. Dans le filtre utilisateur, cette clause Active Directory admet aussi les membres imbriqués (les groupes autorisés et le mapping de rôles comparent toujours les groupes directs) :",
+    "defaultRoleUnused": "Non utilisé : ce mapping cumule les rôles ou définit un périmètre, un utilisateur sans ligne correspondante ne reçoit donc aucun droit de l'annuaire."
   },
   "oidc": {
     "description": "Configurez l'authentification OIDC/SSO pour permettre aux utilisateurs de se connecter via leur fournisseur d'identité d'entreprise (Keycloak, Azure AD, Okta, Google, Auth0, etc.).",
@@ -9518,7 +9522,7 @@
     "idpVerifiesEmail": "Le fournisseur ne délivre que des e-mails vérifiés",
     "idpVerifiesEmailDesc": "Un claim email_verified absent vaut vérifié (Microsoft Entra ID). Un false explicite reste refusé.",
     "defaultRole": "Rôle par défaut",
-    "defaultRoleHelper": "Rôle attribué aux utilisateurs auto-provisionnés lorsqu'aucun mapping de groupe ne correspond",
+    "defaultRoleHelper": "Rôle d'un nouvel utilisateur quand aucune ligne de mapping n'est définie, ou quand le fournisseur n'envoie pas de liste de groupes.",
     "requireGroup": "Exiger un groupe mappé",
     "requireGroupDesc": "Refuse la connexion de toute personne qui n'appartient à aucun des groupes mappés. Aucun compte n'est créé et aucun rôle par défaut n'est attribué.",
     "requireGroupNeedsMapping": "Ajoutez au moins une ligne de mapping de groupe avant d'exiger un groupe mappé.",
@@ -21860,5 +21864,8 @@
     "recoveredPending": "Les clés sont passées sous la clé maîtresse configurée, mais ce serveur ne peut pas encore les charger : vérifiez ses réglages de clé maîtresse et le journal du service.",
     "tooMany": "Trop d'essais. Attendez une minute, puis réessayez.",
     "kekReset": "Le KMS réglé dans ProxCenter ne répondait plus : les clés sont revenues sous la clé maîtresse de la configuration de l'installation. Vous pouvez régler de nouveau un KMS depuis Paramètres > HTTPS."
+  },
+  "mappingScope": {
+    "patternHelp": "Un * dans un nom de groupe correspond à plusieurs groupes. Un tag ou un pool cible peut reprendre la partie trouvée : vm-* avec le tag * donne à un membre de vm-web01 le rôle sur le tag web01."
   }
 }

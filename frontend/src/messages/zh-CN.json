@@ -9421,7 +9421,10 @@
         "mapped": "{role}，来自映射行 {group}。",
         "defaultNew": "没有匹配的映射行。新账号获得默认角色：{role}。",
         "keepExisting": "没有匹配的映射行。此现有账号保留其已有角色。",
-        "nestedOnly": "仅通过嵌套匹配、因此被忽略的映射行：{groups}"
+        "nestedOnly": "仅通过嵌套匹配、因此被忽略的映射行：{groups}",
+        "grantOn": "{role}，作用于{scope} {target}，来自组 {group}",
+        "noGrant": "没有匹配的映射行：目录不授予此用户任何权限。",
+        "targetUnknown": "在清单中未找到"
       },
       "account": {
         "new": "{email} 尚无 ProxCenter 账号：首次登录时创建。",
@@ -9442,7 +9445,8 @@
       }
     },
     "adUsernameHelp": "用户名：使用 sAMAccountName 过滤器时，用户以短登录名（jdoe）登录，不带域名或 @ 后缀。",
-    "adNestedHelp": "嵌套组：普通的 memberOf 子句只匹配直接成员。在用户过滤器中，下面的 Active Directory 子句也接纳嵌套成员（允许的组和角色映射仍只比较直接组）："
+    "adNestedHelp": "嵌套组：普通的 memberOf 子句只匹配直接成员。在用户过滤器中，下面的 Active Directory 子句也接纳嵌套成员（允许的组和角色映射仍只比较直接组）：",
+    "defaultRoleUnused": "未使用：此映射合并角色或设置了范围，因此没有匹配行的用户不会从目录获得任何权限。"
   },
   "oidc": {
     "description": "配置 OIDC/SSO 身份验证，允许用户使用企业身份提供商（Keycloak、Azure AD、Okta、Google、Auth0 等）登录。",
@@ -9518,7 +9522,7 @@
     "idpVerifiesEmail": "提供商只签发已验证的电子邮件",
     "idpVerifiesEmailDesc": "缺失的 email_verified 声明视为已验证（Microsoft Entra ID）。显式的 false 仍被拒绝。",
     "defaultRole": "默认角色",
-    "defaultRoleHelper": "当没有组映射匹配时分配给自动创建用户的角色",
+    "defaultRoleHelper": "未设置映射行，或提供商未发送组列表时，新用户获得的角色。",
     "requireGroup": "要求已映射的组",
     "requireGroupDesc": "拒绝不属于任何已映射组的用户登录。不会创建账户，也不会分配默认角色。",
     "requireGroupNeedsMapping": "在要求已映射的组之前，请至少添加一行组映射。",
@@ -21860,5 +21864,8 @@
     "recoveredPending": "密钥已转到配置的密钥加密密钥之下，但此服务器尚无法加载它们：请检查其密钥加密密钥设置和服务日志。",
     "tooMany": "尝试次数过多。请等待一分钟后重试。",
     "kekReset": "在 ProxCenter 中设置的 KMS 已不再响应：密钥已回到安装配置的主密钥下。您可以在“设置 > HTTPS”中重新设置 KMS。"
+  },
+  "mappingScope": {
+    "patternHelp": "组名中的一个 * 可匹配多个组。目标标签或资源池可以重用匹配到的部分：vm-* 搭配标签 *，会让 vm-web01 的成员获得标签 web01 上的角色。"
   }
 }

@@ -95,6 +95,19 @@ describe("POST /api/v1/auth/ldap/diagnose", () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it("answers with every grant of a scoped mapping, and refuses a row a save would refuse (roadmap#59)", async () => {
+    const row = { group: "dcv*Admins", pattern: true, role: "role_vm_user", scope: "tag", target: "ops" }
+    const res = await post({ ...FORM, group_role_mapping: [row], group_mapping_strategy: "cumulative" })
+    const { data } = await readJson<any>(res)
+    expect(data.evaluation.role.grants).toEqual([{ group: "dcvCenter Admins", roleId: "role_vm_user", scope: "tag", target: "ops" }])
+
+    fetchMock.mockClear()
+    const refused = await post({ ...FORM, group_role_mapping: [{ ...row, target: "" }] })
+    expect(refused.status).toBe(400)
+    expect((await readJson<any>(refused)).error).toContain("needs a target")
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it("looks the user up with the saved bind password and never sends a user password", async () => {
     const res = await post({ ...FORM, password: "should-not-travel" })
     expect(res.status).toBe(200)

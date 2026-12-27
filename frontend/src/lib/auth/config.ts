@@ -10,7 +10,7 @@ import { verifyPassword, hashPassword, needsRehash, burnPasswordCheck } from "./
 import { auditKeptForLastSuperAdmin, isExternalProvider, isLastLocalSuperAdmin, localPasswordOnExternalSignIn } from "./localLogin"
 import { handOverAccount } from "./accountHandover"
 import { readGroupsClaim, isLdapGroupAllowed } from "./groupMapping"
-import { authenticateLdapDetailed, isLdapEnabled, getLdapConfig, resolveLdapRole, syncLdapRoleAssignment } from "./ldap"
+import { authenticateLdapDetailed, isLdapEnabled, getLdapConfig, syncLdapRoleAssignment } from "./ldap"
 import { getOidcConfig, holdsMappedGroup, oidcSeedRoleId, syncOidcRoleAssignment, type OidcConfig } from "./oidc"
 import { auditOidcLinkRefusal, auditOidcUnverifiedLink, holdsProtectedRole, isEmailVouched, oidcLinkRefusal, OIDC_GROUP_REQUIRED, OIDC_LINK_REFUSED } from "./oidcLinking"
 import { connectionIdFromProvider, getOidcConnection, isTenantConnection, listActiveOidcConnections, PROVIDER_CONNECTION_ID, providerIdFor } from "./oidcConnections"
@@ -546,19 +546,24 @@ export const authOptions: NextAuthOptions = {
           }
         }
 
-        // Sync RBAC role from LDAP groups (Postgres / Prisma). The assignment
-        // is created with scopeType "inherit" so it follows the role's default
-        // scope automatically (issue #383); the helper keys its delete/replace
-        // on the ldap_ id prefix so manual assignments are never clobbered.
+        // Sync RBAC roles from LDAP groups (Postgres / Prisma). A row without a
+        // scope of its own follows the role's default scope (issue #383); the
+        // helper keys its delete/replace on the ldap_ id prefix so manual
+        // assignments are never clobbered.
         const ldapConfig = await getLdapConfig()
         if (ldapConfig) {
-          const resolvedRoleId = resolveLdapRole(ldapUser.groups, ldapConfig)
+          // Imported lazily for the same import cycle as the OIDC path below.
+          const { addUserToTenant, removeUserFromTenant } = await import("@/lib/tenant")
           await syncLdapRoleAssignment(prisma, {
             userId: user.id,
-            resolvedRoleId,
-            defaultRoleId: ldapConfig.defaultRole || "role_viewer",
+            groups: ldapUser.groups,
+            config: ldapConfig,
             now,
             newId: () => `ldap_${nanoid(12)}`,
+            membership: {
+              add: (userId, tenantId) => addUserToTenant(userId, tenantId),
+              remove: (userId, tenantId) => removeUserFromTenant(userId, tenantId),
+            },
           })
         }
 

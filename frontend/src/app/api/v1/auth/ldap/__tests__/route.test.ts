@@ -271,3 +271,40 @@ describe("PUT /api/v1/auth/ldap: the saved bind password and the server", () => 
     expect(upsertMock.mock.calls[0][0].update.bindPasswordEnc).toBeNull()
   })
 })
+
+describe("scoped and pattern mapping rows (roadmap#59)", () => {
+  const row = { group: "vm-*", pattern: true, role: "role_vm_user", scope: "tag", target: "*" }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    requireProviderAdminMock.mockResolvedValue(null)
+    findUniqueMock.mockResolvedValue(null)
+  })
+
+  it("stores the row and the strategy, and hands both back", async () => {
+    const { PUT, GET } = await routes()
+    const res = await callRoute(PUT, { method: "PUT", body: body({ group_role_mapping: JSON.stringify([row]), group_mapping_strategy: "cumulative" }) })
+    expect(res.status).toBe(200)
+    const saved = upsertMock.mock.calls[0][0].update
+    expect(saved).toMatchObject({ groupRoleMapping: [row], groupMappingStrategy: "cumulative" })
+
+    findUniqueMock.mockResolvedValue({ ...savedRow, ...saved })
+    const { data } = await readJson<any>(await callRoute(GET))
+    expect(JSON.parse(data.group_role_mapping)).toEqual([row])
+    expect(data.group_mapping_strategy).toBe("cumulative")
+  })
+
+  it("keeps the stored strategy when an older client does not send one", async () => {
+    const { PUT } = await routes()
+    await callRoute(PUT, { method: "PUT", body: body() })
+    expect(upsertMock.mock.calls[0][0].update).not.toHaveProperty("groupMappingStrategy")
+  })
+
+  it("refuses a scope without a target rather than dropping the row", async () => {
+    const { PUT } = await routes()
+    const res = await callRoute(PUT, { method: "PUT", body: body({ group_role_mapping: [{ ...row, target: " " }] }) })
+    expect(res.status).toBe(400)
+    expect((await readJson<any>(res)).error).toContain("needs a target")
+    expect(upsertMock).not.toHaveBeenCalled()
+  })
+})

@@ -9421,7 +9421,10 @@
         "mapped": "{role}，來自對應列 {group}。",
         "defaultNew": "沒有對應列符合。新帳戶將取得預設角色：{role}。",
         "keepExisting": "沒有對應列符合。此現有帳戶保留其原有角色。",
-        "nestedOnly": "對應列僅透過巢狀關係符合，因此被忽略：{groups}"
+        "nestedOnly": "對應列僅透過巢狀關係符合，因此被忽略：{groups}",
+        "grantOn": "{role}，作用於{scope} {target}，來自群組 {group}",
+        "noGrant": "沒有符合的對應列：目錄不授予此使用者任何權限。",
+        "targetUnknown": "在清查中找不到"
       },
       "account": {
         "new": "{email} 尚無 ProxCenter 帳戶：首次登入時將建立。",
@@ -9442,7 +9445,8 @@
       }
     },
     "adUsernameHelp": "使用者名稱：使用 sAMAccountName 篩選條件時，使用者以短登入名稱（jdoe）登入，不含網域或 @ 後置詞。",
-    "adNestedHelp": "巢狀群組：一般的 memberOf 子句僅符合直接成員。在使用者篩選條件中，此 Active Directory 子句也能接納巢狀成員（允許的群組與角色對應仍比較直接群組）："
+    "adNestedHelp": "巢狀群組：一般的 memberOf 子句僅符合直接成員。在使用者篩選條件中，此 Active Directory 子句也能接納巢狀成員（允許的群組與角色對應仍比較直接群組）：",
+    "defaultRoleUnused": "未使用：此對應合併角色或設定了範圍，因此沒有符合列的使用者不會從目錄取得任何權限。"
   },
   "oidc": {
     "description": "設定 OIDC/SSO 驗證，讓使用者能以公司身分提供者登入（Keycloak、Azure AD、Okta、Google、Auth0 等）。",
@@ -9518,7 +9522,7 @@
     "idpVerifiesEmail": "提供者僅核發已驗證的電子郵件",
     "idpVerifiesEmailDesc": "缺少 email_verified claim 視為已驗證（Microsoft Entra ID）。明確為 false 仍會被拒絕。",
     "defaultRole": "預設角色",
-    "defaultRoleHelper": "沒有群組對應符合時，指派給自動佈建使用者的角色",
+    "defaultRoleHelper": "未設定對應列，或提供者未傳送群組清單時，新使用者取得的角色。",
     "requireGroup": "要求已對應的群組",
     "requireGroupDesc": "拒絕不屬於任何已對應群組者的登入。不會建立帳戶，也不會給予預設角色。",
     "requireGroupNeedsMapping": "要求已對應的群組前，請至少新增一列群組對應。",
@@ -21860,5 +21864,8 @@
     "recoveredPending": "金鑰已移到設定的金鑰加密金鑰之下，但此伺服器尚無法載入它們：請檢查其金鑰加密金鑰設定與服務記錄。",
     "tooMany": "嘗試次數過多。請等待一分鐘後再試。",
     "kekReset": "在 ProxCenter 中設定的 KMS 已不再回應：金鑰已回到安裝設定的主金鑰下。您可以在「設定 > HTTPS」中重新設定 KMS。"
+  },
+  "mappingScope": {
+    "patternHelp": "群組名稱中的一個 * 可符合多個群組。目標標籤或集區可以重用符合的部分：vm-* 搭配標籤 *，會讓 vm-web01 的成員取得標籤 web01 上的角色。"
   }
 }

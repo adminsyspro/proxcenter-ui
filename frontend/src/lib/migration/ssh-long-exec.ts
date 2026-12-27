@@ -10,6 +10,7 @@ import { decryptSecret } from "@/lib/crypto/secret"
 import { buildConnectConfig } from "@/lib/ssh/exec"
 import { isRefusal, judgeNodeCommand, recordRefusal, refusalResult } from "@/lib/ssh/barrier"
 import type { SshOp } from "@/lib/ssh/catalog/ops"
+import { exitFailureText } from "@/lib/ssh/exit-status"
 import { hostKeyAlgorithms } from "@/lib/ssh/host-key-store"
 import { resolveSshTargetPort, sshTargetHost, type SshTarget } from "@/lib/ssh/node-endpoint-core"
 
@@ -103,13 +104,13 @@ export async function executeSSHWithTimeout(
         let stderr = ""
         stream.on("data", (data: Buffer) => { stdout += data.toString() })
         stream.stderr.on("data", (data: Buffer) => { stderr += data.toString() })
-        stream.on("close", (code: number) => {
+        stream.on("close", (code: number | null | undefined, signal?: string) => {
           clearTimeout(timeout)
           conn.end()
-          if (code === 0 || code === null) {
+          if (code === 0) {
             resolve({ success: true, output: stdout.trim() })
           } else {
-            resolve({ success: false, error: stderr.trim() || `Exit code ${code}` })
+            resolve({ success: false, error: stderr.trim() || exitFailureText(code, signal) })
           }
         })
       })

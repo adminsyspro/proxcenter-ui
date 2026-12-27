@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { buildStopCopyCmd, watchCancel } from "./cancel-watch"
+import { spawn, spawnSync } from "node:child_process"
+
+import { buildEndCopyCmd, buildStopCopyCmd, COPY_STOPPED, watchCancel } from "./cancel-watch"
 
 describe("buildStopCopyCmd", () => {
   // The patterns start with a one-character class so pkill never matches the
@@ -14,6 +16,42 @@ describe("buildStopCopyCmd", () => {
       "pkill -f '[s]can=.?/dev/nbd1([^0-9]|$)' 2>/dev/null; pkill -f '[d]d if=/dev/nbd1 ' 2>/dev/null; " +
       "pkill -f '[s]can=.?/dev/r177/vm-120-disk-1([^0-9]|$)' 2>/dev/null; pkill -f '[d]d if=/dev/r177/vm-120-disk-1 ' 2>/dev/null; true",
     )
+  })
+})
+
+describe("buildEndCopyCmd", () => {
+  it("matches the dd writing the target and the shell that chains them, never itself", () => {
+    const cmd = buildEndCopyCmd("/dev/r177/vm-1-disk-0")
+    const pattern = /^p="([^"]+)"/.exec(cmd)![1]
+    const re = new RegExp(pattern)
+    expect(re.test("dd if=/dev/nbd0 of=/dev/r177/vm-1-disk-0 bs=4194304")).toBe(true)
+    expect(re.test("sh -c set -e\ndd if='/dev/nbd12' of='/dev/r177/vm-1-disk-0' bs=4194304")).toBe(true)
+    expect(re.test("dd if=/dev/nbd0 of=/dev/r177/vm-1-disk-01 bs=4194304")).toBe(false)
+    expect(re.test("dd if=/dev/zero of=/dev/r177/vm-1-disk-0 bs=4194304")).toBe(false)
+    expect(re.test(cmd)).toBe(false)
+  })
+
+  it("does not take /dev/rbd12 for /dev/rbd1", () => {
+    const re = new RegExp(/^p="([^"]+)"/.exec(buildEndCopyCmd("/dev/rbd1"))![1])
+    expect(re.test("dd if=/dev/nbd0 of=/dev/rbd12 bs=1")).toBe(false)
+  })
+
+  it("matches a volume group whose name holds a '+'", () => {
+    const re = new RegExp(/^p="([^"]+)"/.exec(buildEndCopyCmd("/dev/vg+a/vm-1-disk-0"))![1])
+    expect(re.test("dd if=/dev/nbd0 of=/dev/vg+a/vm-1-disk-0 bs=1")).toBe(true)
+  })
+
+  it("refuses a target it cannot name in a pattern", () => {
+    expect(() => buildEndCopyCmd("/dev/x$(reboot)")).toThrow("cannot check")
+  })
+
+  it.skipIf(spawnSync("pgrep", ["--version"]).status !== 0)("really ends such a process, and says so when there is none", { timeout: 20_000 }, async () => {
+    const dev = `/dev/pxc-test/vm-${process.pid}-disk-0`
+    expect(spawnSync("sh", ["-c", buildEndCopyCmd(dev)], { encoding: "utf8" }).stdout.trim()).toBe(COPY_STOPPED)
+    const child = spawn("sh", ["-c", `sleep 60; : dd if='/dev/nbd0' of='${dev}' bs=1`])
+    const ended = new Promise<string | null>(r => child.on("exit", (_c, signal) => r(signal)))
+    expect(spawnSync("sh", ["-c", buildEndCopyCmd(dev)], { encoding: "utf8" }).stdout.trim()).toBe(COPY_STOPPED)
+    expect(await ended).toBe("SIGTERM")
   })
 })
 

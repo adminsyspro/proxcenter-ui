@@ -13,6 +13,6 @@ export function buildDeltaApplyCmd(src: string, dst: string, e: Extent, blockByt
   // SSH control channel from going idle during a multi-hour copy and (b) lets the
   // orchestrator log live per-disk throughput and detect a genuine stall (#445).
   return `dd if=${shellEscape(src)} of=${shellEscape(dst)} bs=${blockBytes} ` +
-    `iflag=skip_bytes,count_bytes oflag=seek_bytes,direct conv=notrunc status=progress ` +
+    `iflag=skip_bytes,count_bytes oflag=seek_bytes,direct conv=notrunc,nocreat status=progress ` +
     `skip=${e.offset} count=${e.length} seek=${e.offset} 2>&1`
 }

@@ -251,13 +251,43 @@
       "id": "apply",
       "file": "lib/migration/warm/apply.ts",
       "stream": true,
-      "command": "set -e\ndd if='/dev/nbd3' of='/dev/pve/vm-105-disk-0' bs=4194304 iflag=skip_bytes,count_bytes oflag=seek_bytes,direct conv=notrunc status=progress skip=0 count=4194304 seek=0 2>&1\ndd if='/dev/nbd3' of='/dev/pve/vm-105-disk-0' bs=4194304 iflag=skip_bytes,count_bytes oflag=seek_bytes,direct conv=notrunc status=progress skip=1073741824 count=1048576 seek=1073741824 2>&1"
+      "command": "set -e\ndd if='/dev/nbd3' of='/dev/pve/vm-105-disk-0' bs=4194304 iflag=skip_bytes,count_bytes oflag=seek_bytes,direct conv=notrunc,nocreat status=progress skip=0 count=4194304 seek=0 2>&1\ndd if='/dev/nbd3' of='/dev/pve/vm-105-disk-0' bs=4194304 iflag=skip_bytes,count_bytes oflag=seek_bytes,direct conv=notrunc,nocreat status=progress skip=1073741824 count=1048576 seek=1073741824 2>&1"
     },
     {
       "id": "apply-stop",
       "file": "lib/migration/warm/apply.ts",
       "stream": false,
       "command": "pkill -f '[s]can=.?/dev/nbd3([^0-9]|$)' 2>/dev/null; pkill -f '[d]d if=/dev/nbd3 ' 2>/dev/null; true"
+    },
+    {
+      "id": "apply-end",
+      "file": "lib/migration/warm/apply.ts",
+      "stream": false,
+      "command": "p=\"[d]d if='?/dev/nbd[0-9]+'? of='?/dev/pve/vm-105-disk-0'? \"; pkill -f \"$p\"; i=0; while :; do pgrep -f \"$p\" >/dev/null; [ $? -eq 1 ] && { echo copy-stopped; exit 0; }; i=$((i+1)); [ $i -eq 10 ] && pkill -KILL -f \"$p\"; [ $i -ge 20 ] && { echo copy-still-running; exit 1; }; sleep 1; done"
+    },
+    {
+      "id": "apply-end-zvol",
+      "file": "lib/migration/warm/apply.ts",
+      "stream": false,
+      "command": "p=\"[d]d if='?/dev/nbd[0-9]+'? of='?/dev/zvol/rpool/data/vm-105-disk-1'? \"; pkill -f \"$p\"; i=0; while :; do pgrep -f \"$p\" >/dev/null; [ $? -eq 1 ] && { echo copy-stopped; exit 0; }; i=$((i+1)); [ $i -eq 10 ] && pkill -KILL -f \"$p\"; [ $i -ge 20 ] && { echo copy-still-running; exit 1; }; sleep 1; done"
+    },
+    {
+      "id": "apply-end-rbd",
+      "file": "lib/migration/warm/apply.ts",
+      "stream": false,
+      "command": "p=\"[d]d if='?/dev/nbd[0-9]+'? of='?/dev/rbd3'? \"; pkill -f \"$p\"; i=0; while :; do pgrep -f \"$p\" >/dev/null; [ $? -eq 1 ] && { echo copy-stopped; exit 0; }; i=$((i+1)); [ $i -eq 10 ] && pkill -KILL -f \"$p\"; [ $i -ge 20 ] && { echo copy-still-running; exit 1; }; sleep 1; done"
+    },
+    {
+      "id": "apply-end-plus",
+      "file": "lib/migration/warm/apply.ts",
+      "stream": false,
+      "command": "p=\"[d]d if='?/dev/nbd[0-9]+'? of='?/dev/vg[+]a/vm-105-disk-0'? \"; pkill -f \"$p\"; i=0; while :; do pgrep -f \"$p\" >/dev/null; [ $? -eq 1 ] && { echo copy-stopped; exit 0; }; i=$((i+1)); [ $i -eq 10 ] && pkill -KILL -f \"$p\"; [ $i -ge 20 ] && { echo copy-still-running; exit 1; }; sleep 1; done"
+    },
+    {
+      "id": "node-boot",
+      "file": "lib/migration/warm/node-boot.ts",
+      "stream": false,
+      "command": "cat /proc/sys/kernel/random/boot_id"
     },
     {
       "id": "checksum-scan#1",
@@ -521,7 +551,7 @@
       "id": "xapi-reader#1",
       "file": "lib/migration/warm/xapi-reader.ts",
       "stream": false,
-      "command": "rm -rf '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.ca'; (umask 077; mkdir -p '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.ca'; printf '%s\\n' '-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIUexample\n-----END CERTIFICATE-----' > '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.ca/ca-cert.pem'; rm -f '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.log'; : > '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.log'); fuser -k '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock' 2>/dev/null; rm -f '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock' '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.rate'; nohup nbdkit -f -r -U '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock' --filter=rate nbd hostname='10.0.0.5' port='10809' export='/0a1b2c3d?session_id=OpaqueRef:11111111-2222-3333-4444-555555555555' tls=require tls-certificates='/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.ca' rate-file='/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.rate' >> '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.log' 2>&1 & echo $!"
+      "command": "rm -rf '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.ca'; (umask 077; mkdir -p '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.ca'; printf '%s\\n' '-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIUexample\n-----END CERTIFICATE-----' > '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.ca/ca-cert.pem'; rm -f '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.log'; : > '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.log'); fuser -k '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock' 2>/dev/null; rm -f '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock' '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.rate'; nohup nbdkit -f -r -U '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock' --filter=rate --filter=retry nbd retries=5 retry-delay=2 hostname='10.0.0.5' port='10809' export='/0a1b2c3d?session_id=OpaqueRef:11111111-2222-3333-4444-555555555555' tls=require tls-certificates='/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.ca' rate-file='/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.rate' >> '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.log' 2>&1 & echo $!"
     },
     {
       "id": "xapi-reader#2",
@@ -539,7 +569,7 @@
       "id": "xapi-reader-capped#1",
       "file": "lib/migration/warm/xapi-reader.ts",
       "stream": false,
-      "command": "rm -rf '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.ca'; (umask 077; mkdir -p '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.ca'; printf '%s\\n' '-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIUexample\n-----END CERTIFICATE-----' > '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.ca/ca-cert.pem'; rm -f '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.log'; : > '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.log'); fuser -k '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock' 2>/dev/null; rm -f '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock' '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.rate'; nohup nbdkit -f -r -U '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock' --filter=rate nbd hostname='10.0.0.5' port='10809' export='/0a1b2c3d?session_id=OpaqueRef:11111111-2222-3333-4444-555555555555' tls=require tls-certificates='/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.ca' rate=400M rate-file='/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.rate' >> '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.log' 2>&1 & echo $!"
+      "command": "rm -rf '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.ca'; (umask 077; mkdir -p '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.ca'; printf '%s\\n' '-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIUexample\n-----END CERTIFICATE-----' > '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.ca/ca-cert.pem'; rm -f '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.log'; : > '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.log'); fuser -k '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock' 2>/dev/null; rm -f '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock' '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.rate'; nohup nbdkit -f -r -U '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock' --filter=rate --filter=retry nbd retries=5 retry-delay=2 hostname='10.0.0.5' port='10809' export='/0a1b2c3d?session_id=OpaqueRef:11111111-2222-3333-4444-555555555555' tls=require tls-certificates='/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.ca' rate=400M rate-file='/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.rate' >> '/tmp/proxcenter-xapi-cmjob0000000000000000001-0.sock.log' 2>&1 & echo $!"
     },
     {
       "id": "xapi-reader-no-socket#3",

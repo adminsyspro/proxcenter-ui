@@ -13,6 +13,7 @@
  * cutover goes on as it did before this step existed.
  */
 import { appendLog, isCancelled } from "./job-control"
+import { NodeRestartedError } from "./node-boot"
 
 /** A sync that ended less than this long ago is recent enough: no catch-up. */
 export const CATCH_UP_MIN_AGE_MS = 30_000
@@ -20,7 +21,8 @@ export const CATCH_UP_MIN_AGE_MS = 30_000
 /**
  * Run the catch-up sync unless the last sync just ended. `runPass` runs one
  * delta pass and answers the bytes it copied. Answers the bytes copied, 0 when
- * skipped or failed; throws only on cancellation.
+ * skipped or failed; throws only on cancellation, or when the node restarted:
+ * the copy is lost then, and the source must keep running.
  */
 export async function catchUpBeforeCutover(jobId: string, lastPassEndMs: number | undefined, runPass: () => Promise<number>): Promise<number> {
   if (lastPassEndMs !== undefined && Date.now() - lastPassEndMs < CATCH_UP_MIN_AGE_MS) return 0
@@ -31,7 +33,7 @@ export async function catchUpBeforeCutover(jobId: string, lastPassEndMs: number 
     await appendLog(jobId, `Catch-up sync: ${(bytes / 1048576).toFixed(1)} MB in ${Math.max(1, Math.round((Date.now() - started) / 1000))} s. Stopping the source now.`, "info")
     return bytes
   } catch (e: any) {
-    if (isCancelled(jobId)) throw e
+    if (isCancelled(jobId) || e instanceof NodeRestartedError) throw e
     await appendLog(jobId, `Catch-up sync failed (${e?.message || e}). Carrying on with the cutover: the changes since the last sync are copied with the source stopped, which lengthens the downtime.`, "warn")
     return 0
   }

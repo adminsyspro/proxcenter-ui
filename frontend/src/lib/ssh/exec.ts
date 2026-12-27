@@ -7,6 +7,7 @@ import { safeLog } from "@/lib/log/sanitize"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { hostKeyAlgorithms, makeHostVerifier, type HostKeyRefusal } from "@/lib/ssh/host-key-store"
 import { resolveSshTargetPort, sshTargetHost, type SshTarget } from "@/lib/ssh/node-endpoint-core"
+import { exitFailureText } from "@/lib/ssh/exit-status"
 import { hasSudoMark, resolveSudo } from "@/lib/ssh/sudo"
 import { hasOrchestrator, ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 import { isRefusal, judgeNodeCommand, recordRefusal, refusalResult, type Verdict } from "@/lib/ssh/barrier"
@@ -605,8 +606,8 @@ async function sendOverSsh2(opts: DirectExecOpts & { command: string }): Promise
           stderr += s
           onChunk(s)
         })
-        stream.on("close", (code: number) => {
-          if (code === 0 || code === null) {
+        stream.on("close", (code: number | null | undefined, signal?: string) => {
+          if (code === 0) {
             console.log(`[ssh] executed via ssh2 on ${safeLog(opts.host)}`)
             settle({ success: true, output: stdout.trim(), error: stderr.trim() || undefined })
           } else {
@@ -614,7 +615,7 @@ async function sendOverSsh2(opts: DirectExecOpts & { command: string }): Promise
             // script output in error diagnostics. Previously stdout was
             // discarded and we only returned stderr or "Exit code N", which
             // blinded us when a script redirected stderr to stdout with 2>&1.
-            settle({ success: false, output: stdout.trim(), error: stderr.trim() || `Exit code ${code}` })
+            settle({ success: false, output: stdout.trim(), error: stderr.trim() || exitFailureText(code, signal) })
           }
         })
       })

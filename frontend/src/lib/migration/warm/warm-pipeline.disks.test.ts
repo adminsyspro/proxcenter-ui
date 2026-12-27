@@ -91,6 +91,7 @@ vi.mock("@/lib/vmware/datastore-headroom", async importOriginal => {
   return { ...actual, parseVmDatastoreMors: vi.fn(() => []), soapGetDatastoreHeadroom: vi.fn(async () => []) }
 })
 
+import { NODE_BOOT_CMD } from "./node-boot"
 import { executeSSH, type SSHExecOpts } from "@/lib/ssh/exec"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
@@ -104,8 +105,9 @@ import { checkNfcReachability } from "./nfc-reachability"
 import { startVddkReader } from "./vddk-reader"
 import { applyExtentsWithProgress } from "./apply"
 import { attachDisksAndBoot, verifyWarmDiskIntegrity } from "./finish"
-import { soapLogin, parseVmConfig, soapCreateSnapshot, soapGetGuestStaticIpv4, type ParsedEsxiVmConfig } from "@/lib/vmware/soap"
+import { soapLogin, parseVmConfig, soapCreateSnapshot, soapRemoveSnapshot, soapGetGuestStaticIpv4, type ParsedEsxiVmConfig } from "@/lib/vmware/soap"
 import { cbtEligibility, queryAllChangedAreas, soapGetSnapshotChangeIds } from "@/lib/vmware/cbt"
+import { detectChangedExtentsByChecksum } from "./checksum-detector"
 import { cleanShutdownAndConfirm } from "./power-off"
 import { ZERO_MODE_OFFLOAD_MARKER } from "./target-provision"
 import type { WarmMigrationConfig } from "./types"
@@ -161,6 +163,7 @@ let snapCounter: number
 async function sshRouter(_c: string, _h: unknown, command: string, _t?: number, opts?: SSHExecOpts) {
   sshCommands.push(command)
   if (command.includes("openssl s_client")) return { success: true, output: "SHA1 Fingerprint=46:8C:45:3B:1E:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88" }
+  if (command === NODE_BOOT_CMD) return { success: true, output: "0f3c1a52-6d1e-4b7a-9c55-1f2e3d4c5b6a\n" }
   // Thick zero script: the array accepts the offload, nothing else to report.
   if (command.startsWith(ZERO_SCRIPT_PREFIX)) opts?.onData?.(`${ZERO_MODE_OFFLOAD_MARKER}\n`)
   // blkdiscard, reader sweep, pvesm free: plain success
@@ -612,6 +615,61 @@ describe("runWarmMigration on a vCenter source the node cannot reach (roadmap#17
   })
 })
 
+describe("runWarmMigration network cut during the full copy (roadmap#315)", () => {
+  const MSG = "block apply failed on disk 1: dd: error reading '/dev/nbd0': Input/output error"
+  /** Runs to the end with the waits between attempts skipped. */
+  async function runFast(jobId: string, config: WarmMigrationConfig) {
+    vi.useFakeTimers()
+    try {
+      let done = false
+      const run = runToEnd(jobId, config).finally(() => { done = true })
+      for (let i = 0; i < 900 && !done; i++) await vi.advanceTimersByTimeAsync(1000)
+      return await run
+    } finally { vi.useRealTimers() }
+  }
+  const cutOnce = () => vi.mocked(applyExtentsWithProgress).mockImplementationOnce(async a => {
+    a.cursor!.remaining = [{ offset: 4 * GiB, length: 36 * GiB }]
+    throw new Error(MSG)
+  })
+
+  it("keeps the snapshot, starts a new reader and copies what is left", async () => {
+    cutOnce()
+    const err = await runFast("warm-cut-1", makeConfig())
+
+    expect(err).toBeNull()
+    const names = vi.mocked(soapCreateSnapshot).mock.calls.map(c => c[2])
+    expect(names.filter(n => String(n).endsWith("-full"))).toHaveLength(1)
+    const readers = vi.mocked(startVddkReader).mock.calls.filter(c => c[2].diskPath === DISKS[0].fileName)
+    expect(readers.slice(0, 2).map(c => c[2].snapshot)).toEqual(["snapshot-1", "snapshot-1"])
+    const applies = vi.mocked(applyExtentsWithProgress).mock.calls.filter(c => c[0].diskIndex === 0)
+    expect(applies[1][0].cursor).toBe(applies[0][0].cursor)
+    expect(messages().some(m => m.startsWith(`Disk 1: full copy interrupted (attempt 1 of 5): ${MSG}. The 4.0 GB already copied are kept`))).toBe(true)
+  })
+
+  it("also resumes when the new reader cannot open the disk yet", async () => {
+    vi.mocked(startVddkReader).mockRejectedValueOnce(new Error("nbdkit could not open the source disk: i/o timeout"))
+    expect(await runFast("warm-cut-2", makeConfig())).toBeNull()
+    expect(messages().some(m => m.includes("nbdkit could not open the source disk"))).toBe(true)
+  })
+
+  it("gives up after five failures in a row and removes its snapshot", async () => {
+    vi.mocked(startVddkReader).mockRejectedValue(new Error("i/o timeout"))
+    const err = await runFast("warm-cut-3", makeConfig())
+    expect(err?.message).toBe("Disk 1: full copy failed 5 times in a row, last error: i/o timeout")
+    expect(prisma.row.status).toBe("failed")
+    expect(vi.mocked(soapRemoveSnapshot).mock.calls.map(c => c[1])).toContain("snapshot-1")
+  })
+
+  it("resumes the checksum fallback, whose source is off, without scanning again", async () => {
+    vi.mocked(cbtEligibility).mockReturnValueOnce({ eligible: false, reason: "test" } as any)
+    vi.mocked(detectChangedExtentsByChecksum).mockImplementation(async (_c, _ip, _s, _d, _b, len) => [{ offset: 0, length: len }])
+    cutOnce()
+    expect(await runFast("warm-cut-4", makeConfig())).toBeNull()
+    expect(detectChangedExtentsByChecksum).toHaveBeenCalledTimes(DISKS.length)
+    expect(vi.mocked(applyExtentsWithProgress).mock.calls.filter(c => c[0].diskIndex === 0)).toHaveLength(2)
+  })
+})
+
 describe("runWarmMigration copy rate cap", () => {
   it("caps the full pass through a governor around each reader and leaves the final cutover pass unlimited", async () => {
     const order: string[] = []
@@ -650,9 +708,17 @@ describe("runWarmMigration copy rate cap", () => {
     vi.mocked(openCopyRateGovernor).mockImplementation(async a => a.capped ? { initialMbps: 10, start: vi.fn(), stop } : null)
     vi.mocked(startVddkReader).mockRejectedValue(new Error("nbdkit-vddk socket never appeared"))
 
-    const err = await runToEnd("warm-rate-2", makeConfig())
+    vi.useFakeTimers()
+    let err: Error | null = null
+    try {
+      let done = false
+      const run = runToEnd("warm-rate-2", makeConfig()).finally(() => { done = true })
+      for (let i = 0; i < 400 && !done; i++) await vi.advanceTimersByTimeAsync(1000)
+      err = await run
+    } finally { vi.useRealTimers() }
 
     expect(err?.message).toContain("nbdkit-vddk socket never appeared")
-    expect(stop).toHaveBeenCalledTimes(1)
+    // one governor per attempt of the full copy, none left running
+    expect(stop).toHaveBeenCalledTimes(5)
   })
 })

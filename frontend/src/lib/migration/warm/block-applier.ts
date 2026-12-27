@@ -39,10 +39,14 @@ export function buildApplyScripts(
   return buildApplyCommands(nbdDev, targetDev, extents, diskLength, alignment).map(c => c.script)
 }
 
+/** One command: its dd lines copy `extents`, in that order, `bytes` in all. */
+export interface ApplyCommand { script: string; bytes: number; extents: Extent[] }
+
 /**
- * Same commands as buildApplyScripts, each with the bytes its dd lines copy
- * (after alignment and merge), so the caller can size each command's budget
- * to its volume (a copy under a low rate cap runs for a long time).
+ * Same commands as buildApplyScripts, each with what its dd lines copy (after
+ * alignment and merge), so the caller can size each command's budget to its
+ * volume (a copy under a low rate cap runs for a long time) and knows what is
+ * left when one fails (copy-resume.ts).
  */
 export function buildApplyCommands(
   nbdDev: string,
@@ -50,11 +54,12 @@ export function buildApplyCommands(
   extents: Extent[],
   diskLength: number,
   alignment = 1024 * 1024,
-): Array<{ script: string; bytes: number }> {
+): ApplyCommand[] {
   const norm = normalizeExtents(extents, alignment, diskLength)
-  const commands: Array<{ script: string; bytes: number }> = []
+  const commands: ApplyCommand[] = []
   let lines = [HEADER]
   let size = HEADER.length
+  let packed: Extent[] = []
   let bytes = 0
   for (const e of norm) {
     const line = buildDeltaApplyCmd(nbdDev, targetDev, e)
@@ -62,15 +67,17 @@ export function buildApplyCommands(
     // command before it would cross the budget, but never emit a header-only
     // command (lines.length > 1 guarantees at least one dd is already buffered).
     if (lines.length > 1 && size + 1 + line.length > MAX_APPLY_CMD_BYTES) {
-      commands.push({ script: lines.join("\n"), bytes })
+      commands.push({ script: lines.join("\n"), bytes, extents: packed })
       lines = [HEADER]
       size = HEADER.length
       bytes = 0
+      packed = []
     }
     lines.push(line)
     size += 1 + line.length
     bytes += e.length
+    packed.push(e)
   }
-  if (lines.length > 1) commands.push({ script: lines.join("\n"), bytes })
+  if (lines.length > 1) commands.push({ script: lines.join("\n"), bytes, extents: packed })
   return commands
 }

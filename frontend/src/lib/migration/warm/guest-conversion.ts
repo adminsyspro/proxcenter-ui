@@ -48,6 +48,7 @@ import { unsupportedWindowsReason, VIRT_V2V_MARKERS, windowsUnsupportedByVirtV2v
 import { virtV2vBackportProbe } from "../virt-v2v-backport"
 import { windowsOnlineDisksCommand, windowsOnlineDisksFailed, windowsOnlineDisksScheduled } from "../windows-online-disks"
 import { stripTrailing } from "@/utils/string"
+import { NodeRestartedError } from "./node-boot"
 
 export { GUEST_CONVERSION_ESTIMATE_SEC } from "./guest-conversion-estimate"
 
@@ -57,6 +58,7 @@ export const GUEST_CONVERSION_TIMEOUT_MS = 30 * 60 * 1000
 const POLL_MS = 3000
 /** A commit takes a fraction of a second once the trims are kept out: polled tighter, it adds no downtime. */
 const COMMIT_POLL_MS = 1000
+const CHECK_NODE_MS = 60_000
 /** How often a commit still running is reported in the job log. */
 const COMMIT_NOTICE_MS = 5 * 60 * 1000
 const NO_SPACE_RE = /no space left on device/i
@@ -483,6 +485,10 @@ export interface GuestConversionInput {
   staticIps?: GuestStaticIpv4[]
   log: (msg: string, level?: LogLevel) => Promise<void>
   isCancelled: () => boolean
+  /** Throws NodeRestartedError once the node restarted: the devices are not the copy any more. */
+  checkNode?: () => Promise<void>
+  /** Time between two checks while a step runs. */
+  checkNodeMs?: number
   pollMs?: number
   timeoutMs?: number
 }
@@ -578,7 +584,14 @@ async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode)
     const out = (r?.output || "").trim()
     return out && out !== "RUNNING" ? out : null
   }
-  const sleep = (ms = pollMs) => new Promise(r => setTimeout(r, ms))
+  let nodeCheckedAt = Date.now()
+  /** Between two reads of a running step, which never ends when the node restarted. A node that only fails to answer is waited for. */
+  const sleep = async (ms = pollMs) => {
+    await new Promise(r => setTimeout(r, ms))
+    if (!a.checkNode || Date.now() - nodeCheckedAt < (a.checkNodeMs ?? CHECK_NODE_MS)) return
+    nodeCheckedAt = Date.now()
+    await a.checkNode().catch(e => { if (e instanceof NodeRestartedError) throw e })
+  }
 
   try {
     const pf = await ssh(conversionPreflightCommand())
@@ -608,6 +621,7 @@ async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode)
     const onlineDisks = a.isWindows && a.devices.length > 1
     const script = buildConversionScript(mode.workId, a.devices, xml, netpin, windowsStaticIpArgs(winIps, targetMacs), viaNbd ? buildConversionXml(domain) : undefined,
       { overlayPaths: mode.overlayPaths, repairNtfs: mode.repairNtfs, onlineDisks, base })
+    await a.checkNode?.()
     const launchError = await launch(script)
     if (launchError) return { converted: false, reason: `virt-v2v-in-place could not be started: ${launchError}` }
     await a.log(mode.commit
@@ -655,6 +669,7 @@ async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode)
     // the one step that writes them: it runs detached, and the guest does not
     // start before it ended, however long it takes (a cancellation stops it,
     // the volumes are then dropped with the job).
+    await a.checkNode?.()
     const commitError = await launch(buildCommitScript(a.jobId, overlays.length, base))
     if (commitError) return { converted: false, reason: `the converted disks could not be written back: ${commitError}` }
     committing = true
@@ -682,6 +697,10 @@ async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode)
     if (onlineDisks) notes.push(await readOnlineDisks(ssh, dir, a.devices.length - 1))
     return { converted: true, os: outcome.os, seconds, ...(notes.length > 0 && { notes }) }
   } catch (e: any) {
+    if (e instanceof NodeRestartedError) {
+      pid = "" // a process id of the previous boot
+      throw e
+    }
     if (String(e?.message || e) === "Migration cancelled") throw e
     return { converted: false, reason: String(e?.message || e), ...(committing && { volumesWritten: true }) }
   } finally {

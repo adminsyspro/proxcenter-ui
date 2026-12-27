@@ -34,7 +34,7 @@ import manifest from "@/lib/ssh/ssh-call-sites.json"
 import { buildFaultInjectCmd, buildQemuImgCheckCmd, buildQemuImgInfoCmd, buildRegionHashScript, verifyDiskIntegrity } from "../integrity"
 import { conversionSweepCommand } from "../conversion-sweep"
 import { buildApplyScripts } from "./block-applier"
-import { buildStopCopyCmd } from "./cancel-watch"
+import { buildEndCopyCmd, buildStopCopyCmd } from "./cancel-watch"
 import { detectChangedExtentsByChecksum, scanBlockChecksums } from "./checksum-detector"
 import { buildOverlayScript, convertGuestAtCutover, convertGuestForTest, virtV2vSupportCommand } from "./guest-conversion"
 import { checkGuestConversionNode } from "./guest-conversion-node"
@@ -47,6 +47,7 @@ import { buildThumbprintCmd } from "./thumbprint"
 import { checkVddkPreflight } from "./vddk-preflight"
 import { buildOpenVddkInstallScript } from "./vddk-provision"
 import { buildJobReaderSweepCmd, startVddkReader, stopVddkReader, withReaderLog } from "./vddk-reader"
+import { NODE_BOOT_CMD } from "./node-boot"
 import type { VddkOpts } from "./vddk-cmd"
 import { readAllocatedExtents, startXapiReader, stopXapiReader } from "./xapi-reader"
 import { checkNbdNodePreflight } from "./xcpng-node-preflight"
@@ -218,9 +219,14 @@ async function build() {
   add("copy-rate-unlimited", `${WARM}copy-rate-governor.ts`, buildRateFileWriteCmd(SOCK, 0))
 
   // ── Copy ──
-  inline("apply", `${WARM}apply.ts`, "executeSSH(connectionId, nodeIp, script, applyTimeoutMs(bytes), { op: 'migration.warm', inactivityMs: APPLY_INACTIVITY_MS, onData })",
+  inline("apply", `${WARM}apply.ts`, "executeSSH(connectionId, nodeIp, script, applyTimeoutMs(bytes), {",
     buildApplyScripts(NBD, VOL, [{ offset: 0, length: 4194304 }, { offset: 1073741824, length: 1048576 }], 10737418240)[0], true)
   inline("apply-stop", `${WARM}apply.ts`, "buildStopCopyCmd([nbdDev])", buildStopCopyCmd([NBD]))
+  inline("apply-end", `${WARM}apply.ts`, "buildEndCopyCmd(dev)", buildEndCopyCmd(VOL))
+  add("apply-end-zvol", `${WARM}apply.ts`, buildEndCopyCmd(VOL2))
+  add("apply-end-rbd", `${WARM}apply.ts`, buildEndCopyCmd("/dev/rbd3"))
+  add("apply-end-plus", `${WARM}apply.ts`, buildEndCopyCmd("/dev/vg+a/vm-105-disk-0"))
+  add("node-boot", `${WARM}node-boot.ts`, NODE_BOOT_CMD)
   await record("checksum-scan", `${WARM}checksum-detector.ts`, () => detectChangedExtentsByChecksum("c1", NODE, NBD, VOL, 4194304, 8388608, { inactivityMs: 60_000 }))
   inline("checksum-stop", `${WARM}checksum-detector.ts`, "buildStopCopyCmd([srcDevice, dstDevice])", buildStopCopyCmd([NBD, VOL]))
   await record("checksum-first-block-source", `${WARM}checksum-detector.ts`, () => scanBlockChecksums("c1", NODE, NBD, 268435456, 1))
@@ -290,10 +296,10 @@ describe("warm commands offered to the orchestrator", () => {
     // A call site added to a warm file changes its count in the manifest: say
     // here which scenario records its command, or why it sends none of its own.
     const covered: Record<string, number> = {
-      "apply.ts": 2, "checksum-detector.ts": 2, "conversion-space.ts": 1, "copy-rate-governor.ts": 1, "finish.ts": 2, "guest-conversion-node.ts": 1,
-      "guest-conversion.ts": 1, "migration-test.ts": 3, "nfc-reachability.ts": 1, "orphan-cleanup.ts": 2, "orphan-readers.ts": 2,
+      "apply.ts": 3, "checksum-detector.ts": 2, "conversion-space.ts": 1, "copy-rate-governor.ts": 1, "finish.ts": 2, "guest-conversion-node.ts": 1,
+      "guest-conversion.ts": 1, "migration-test.ts": 3, "nfc-reachability.ts": 1, "node-boot.ts": 1, "orphan-cleanup.ts": 2, "orphan-readers.ts": 2,
       "target-provision.ts": 2, "vddk-preflight.ts": 1, "vddk-provision.ts": 1, "vddk-reader.ts": 7, "warm-pipeline.ts": 2,
-      "xapi-reader.ts": 7, "xcpng-node-preflight.ts": 1,
+      "xapi-reader.ts": 6, "xcpng-node-preflight.ts": 1,
     }
     const actual = Object.fromEntries(Object.entries(manifest.files).filter(([f]) => f.startsWith(WARM)).map(([f, n]) => [f.slice(WARM.length), n]))
 

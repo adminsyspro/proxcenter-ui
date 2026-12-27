@@ -133,7 +133,7 @@ export default function ProxmoxTemplatesTab() {
         </Box>
       ),
     },
-    { field: 'vmid', headerName: 'ID', width: 80, valueGetter: (_value, row) => Number(row.vmid), valueFormatter: (value: number) => String(value) },
+    { field: 'vmid', headerName: 'ID', width: 80, valueGetter: (_value, row) => Number(row.vmid), valueFormatter: String },
     {
       field: 'os',
       headerName: t('templates.proxmox.os'),

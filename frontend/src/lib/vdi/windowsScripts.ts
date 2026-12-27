@@ -1046,11 +1046,15 @@ Answer @{
 /**
  * Is anybody signed in to an applications server? Asked before it is destroyed, and
  * nothing else with it: another question that failed would lose the answer. The first
- * session with a user is enough, whoever it is.
+ * session with a user is enough, whoever it is. One that cannot be read does not hide
+ * the others: it is an error only when nobody was found.
  */
 export const SERVER_OCCUPIED_SCRIPT = script(String.raw`$step = 'sessions'
 ${sessions(String.raw`${SESSION_LIST}  public static bool Occupied() {
-${eachSession('        if (s.Id != 0 && !String.IsNullOrEmpty(Text(s.Id, UserName))) return true;')}
+    Exception error = null;
+${eachSession(`        try { if (s.Id != 0 && !String.IsNullOrEmpty(Text(s.Id, UserName))) return true; }
+        catch (Exception e) { if (error == null) error = e; }`)}
+    if (error != null) throw error;
     return false;
   }`)}Answer @{ ok = $true; occupied = [PxcSessions]::Occupied() }`)
 

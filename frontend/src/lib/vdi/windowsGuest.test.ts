@@ -979,8 +979,16 @@ describe('serverOccupied', () => {
     expect(script).not.toMatch(/WTSQueryUserToken|WindowsIdentity\(|\bAsk\b|Cim|\$settings|Registry\]|too_many|most|proxcenter-vdi\.lock|\$in\b|ReadToEnd/)
   })
 
-  it('stops at the first session with a user, but the one of Windows itself; only one that is gone is passed over', () => {
-    expect(script).toMatch(/for \(int i = 0; i < count; i\+\+\) \{\n.*\n\s+if \(s\.Id != 0 && !String\.IsNullOrEmpty\(Text\(s\.Id, UserName\)\)\) return true;\n\s+\}/)
+  it('stops at the first session with a user, but the one of Windows itself, and goes on after an error on one', () => {
+    expect(script).toMatch(/for \(int i = 0; i < count; i\+\+\) \{\n.*\n\s+try \{ if \(s\.Id != 0 && !String\.IsNullOrEmpty\(Text\(s\.Id, UserName\)\)\) return true; \}\n\s+catch \(Exception e\) \{ if \(error == null\) error = e; \}\n\s+\}/)
+  })
+
+  it('fails when nobody was found and a session could not be read, with the first error; one that is gone is no error', () => {
+    const body = script.slice(script.indexOf('public static bool Occupied()'))
+    expect(body).toMatch(/^.*\n\s+Exception error = null;\n/)
+    // After the last session only, and before the word that nobody is there.
+    expect(body).toMatch(/\} finally \{ WTSFreeMemory\(list\); \}\n\s+if \(error != null\) throw error;\n\s+return false;\n\s+\}/)
+    expect(body.match(/return false/g)).toHaveLength(1)
     expect(script).toMatch(/if \(code == 2 \|\| code == 7022\) return null;\n\s+throw Error\(code\);/)
     expect(script).toMatch(/if \(!WTSEnumerateSessionsW\(.*\)\) throw Error/)
     expect(script).toContain('Answer @{ ok = $true; occupied = [PxcSessions]::Occupied() }')

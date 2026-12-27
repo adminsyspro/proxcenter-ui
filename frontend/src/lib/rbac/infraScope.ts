@@ -373,10 +373,11 @@ export function isWholeConnectionGranted(scope: RbacInfraScope | null, connId: s
  */
 export function infraScopeKey(scope: RbacInfraScope | null): string {
   if (scope === null) return ''
+  const sorted = (values: Iterable<string>) => [...values].sort((a, b) => a.localeCompare(b))
   const flat = (map?: Map<string, Set<string>>) =>
-    [...(map ?? [])].map(([connId, values]) => [connId, [...values].sort()] as const).sort((a, b) => (a[0] < b[0] ? -1 : 1))
+    [...(map ?? [])].map(([connId, values]) => [connId, sorted(values)] as const).sort((a, b) => a[0].localeCompare(b[0]))
   return JSON.stringify([
-    [...scope.fullConnections].sort(),
+    sorted(scope.fullConnections),
     flat(scope.nodeGrantsByConnection ?? scope.nodesByConnection),
     flat(scope.storageGrantsByConnection),
   ])

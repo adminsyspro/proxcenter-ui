@@ -10,7 +10,7 @@
 
 import { getVdcScope } from "@/lib/vdc/scope"
 import { getVdcContext } from "@/lib/vdc/context"
-import { vdcVmidsCache as cache } from "@/lib/vdc/vmidsCache"
+import { setVdcVmids, vdcVmidsCache } from "@/lib/vdc/vmidsCache"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { pveFetch } from "@/lib/proxmox/client"
 
@@ -39,13 +39,13 @@ export async function getVdcVmidsByConnection(
   const key = `${tenantId}::${vdcContext ?? 'all'}`
 
   const now = Date.now()
-  const cached = cache.get(key)
+  const cached = vdcVmidsCache.get(key)
   if (cached && cached.expiry > now) return cached.data
 
   const vdcScope = await getVdcScope(tenantId, opts)
   const result = new Map<string, Set<string>>()
   if (!vdcScope) {
-    cache.set(key, { data: result, expiry: now + TTL_MS })
+    setVdcVmids(key, { data: result, expiry: now + TTL_MS })
     return result
   }
 
@@ -74,7 +74,7 @@ export async function getVdcVmidsByConnection(
     })
   )
 
-  cache.set(key, { data: result, expiry: now + TTL_MS })
+  setVdcVmids(key, { data: result, expiry: now + TTL_MS })
   return result
 }
 

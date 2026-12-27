@@ -11,6 +11,10 @@ export interface VdcVmidsEntry {
 /** Keys are `${tenantId}::${vdcId | 'all'}`. */
 export const vdcVmidsCache = new Map<string, VdcVmidsEntry>()
 
+export function setVdcVmids(key: string, entry: VdcVmidsEntry): void {
+  vdcVmidsCache.set(key, entry)
+}
+
 /** Drops the entries of a tenant, every context included, or all of them. */
 export function clearVdcVmidsCache(tenantId?: string): void {
   if (!tenantId) {

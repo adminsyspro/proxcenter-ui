@@ -43,6 +43,14 @@ function mayHavePeople<T extends Pick<VdiDesktop, "state" | "vmid" | "name">>(se
 export const seenSessions = (servers: Array<Pick<VdiDesktop, "state" | "vmid" | "name" | "serverInfo">>, guests: Guests) =>
   mayHavePeople(servers, guests).reduce((sum, d) => sum + (storedInfo(d)?.sessions.length ?? 0), 0)
 
-/** Is there a ready server that has not said for a while who is on it? */
-export const someSilent = (servers: Array<Pick<VdiDesktop, "state" | "vmid" | "name" | "serverSeenAt">>, guests: Guests) =>
-  mayHavePeople(servers, guests).some(d => d.state === "ready" && !seenLately(d))
+/**
+ * A server that was ready, and whose VM the inventory no longer shows under its name. It
+ * may be running with people on it all the same: Proxmox lists the VMs without a name
+ * while its statistics hang, and anybody can rename one.
+ */
+export const wentMissing = (pool: Pick<VdiPool, "type">, d: Pick<VdiDesktop, "state" | "error" | "rdpCertFingerprint">) =>
+  isApps(pool) && d.state === "error" && d.error === "vm_missing" && d.rdpCertFingerprint !== null
+
+/** Is there a server that people may be on, ready or `wentMissing`, that has not said for a while who is? */
+export const someSilent = (pool: Pick<VdiPool, "type">, servers: Array<Pick<VdiDesktop, "state" | "error" | "rdpCertFingerprint" | "vmid" | "name" | "serverSeenAt">>, guests: Guests) =>
+  mayHavePeople(servers, guests).some(d => (d.state === "ready" || wentMissing(pool, d)) && !seenLately(d))

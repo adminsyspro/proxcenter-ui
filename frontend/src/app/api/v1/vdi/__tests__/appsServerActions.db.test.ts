@@ -656,6 +656,40 @@ describe('DELETE of a pool of applications', () => {
     expect(journal()[0].details).toEqual({ desktops: 1, forced: true })
   })
 
+  // It may still run, with people on it: the inventory only stopped showing it under its name.
+  describe('with a server that was ready and whose VM went missing', () => {
+    const missing = { state: 'error', error: 'vm_missing', rdpCertFingerprint: 'sha256:aa' }
+
+    it.each([
+      ['its last look, empty, is 6 minutes old', { serverSeenAt: ago(6) }],
+      ['it was never looked at', { serverInfo: null, serverSeenAt: null }],
+    ])('wants one more confirmation when %s, asks Proxmox nothing, and writes that it was given', async (_what, look) => {
+      await change({ serverInfo: info(), ...missing, ...look } as any)
+      expect(await remove()).toEqual([409, { error: 'server_silent' }])
+      expect((await stored()).deletingAt).toBeNull()
+      m.audit.mockClear()
+      expect((await remove({ force: '1' }))[0]).toBe(202)
+      expect(journal()[0].details).toEqual({ desktops: 1, forced: true })
+      expect(m.live).not.toHaveBeenCalled()
+      expect(m.pve).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['showed nobody a moment ago', { serverSeenAt: ago(4) }],
+      ['had never been ready', { serverSeenAt: null, rdpCertFingerprint: null }],
+      ['is in error for something else', { serverSeenAt: ago(6), error: 'rdp_role_failed' }],
+    ])('goes on when it %s', async (_what, data) => {
+      await change({ serverInfo: info(), ...missing, ...data } as any)
+      expect((await remove())[0]).toBe(202)
+      expect(journal()[0].details).toEqual({ desktops: 1 })
+    })
+
+    it('says that there are people when its last look showed some', async () => {
+      await change({ ...missing, serverInfo: info(ANNA), serverSeenAt: ago(1) } as any)
+      expect(await remove()).toEqual([409, { error: 'server_has_sessions' }])
+    })
+  })
+
   it('says that there are people before it says that a server is silent', async () => {
     await desktop('d2', 28602, 'ready', { name: 'app-2', ...LOOKED, serverInfo: info(ANNA) })
     expect(await remove()).toEqual([409, { error: 'server_has_sessions' }])

@@ -3,7 +3,8 @@
 // soon as it has a desktop. A deletion is handed to the reconciler: it destroys
 // the desktops through the capped PVE queue, then removes the pool. One of
 // applications takes ?force=1 when its servers had people on them at their last look
-// (server_has_sessions), or when one that may be on has not been seen lately (server_silent).
+// (server_has_sessions), or when one that may be on, its VM gone from the inventory
+// included, has not been seen lately (server_silent).
 import type { VdiPool } from "@prisma/client"
 import { NextResponse } from "next/server"
 
@@ -101,10 +102,10 @@ async function handlePatch(req: Request, ctx: Ctx) {
 /** Why the servers of a pool are not destroyed without one more word. The last looks are enough: a server at a time is asked when it is deleted by itself. */
 async function peopleInDoubt(pool: VdiPool): Promise<"server_has_sessions" | "server_silent" | null> {
   if (!isApps(pool)) return null
-  const servers = await prisma.vdiDesktop.findMany({ where: { poolId: pool.id }, select: { state: true, vmid: true, name: true, serverInfo: true, serverSeenAt: true } })
+  const servers = await prisma.vdiDesktop.findMany({ where: { poolId: pool.id }, select: { state: true, error: true, rdpCertFingerprint: true, vmid: true, name: true, serverInfo: true, serverSeenAt: true } })
   const guests = await inventoryNow(pool.connectionId)
   if (seenSessions(servers, guests) > 0) return "server_has_sessions"
-  return someSilent(servers, guests) ? "server_silent" : null
+  return someSilent(pool, servers, guests) ? "server_silent" : null
 }
 
 async function handleDelete(req: Request, ctx: Ctx) {

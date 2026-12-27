@@ -11,7 +11,7 @@ import { prisma } from "@/lib/db/prisma"
 import type { AgentTarget } from "@/lib/guestFileRestore/writers/agent"
 import { runWithBackgroundTenant } from "@/lib/tenant/background"
 
-import { isApps, peopleSeenLately, storedInfo } from "./appsPool"
+import { peopleSeenLately, storedInfo } from "./appsPool"
 import { inAgentTurn, ownVm } from "./desktopVm"
 import { unlessAborted } from "./infrastructure"
 import { logVdiFailure } from "./log"
@@ -31,14 +31,6 @@ type SessionKey = Pick<ServerSession, "id" | "sid">
 
 const nameOf = (server: Pick<VdiDesktop, "id" | "vmid">) => `server ${server.id} (VMID ${server.vmid})`
 const isSession = ({ id, sid }: SessionKey) => (s: ServerSession) => s.id === id && s.sid === sid
-
-/**
- * A server that was ready, and whose VM the inventory no longer shows under its name. It
- * may be running with people on it all the same: Proxmox lists the VMs without a name
- * while its statistics hang, and anybody can rename one.
- */
-export const wentMissing = (pool: Pick<VdiPool, "type">, d: Pick<VdiDesktop, "state" | "error" | "rdpCertFingerprint">) =>
-  isApps(pool) && d.state === "error" && d.error === "vm_missing" && d.rdpCertFingerprint !== null
 
 /**
  * The answer of `ask`. "off": Proxmox says so of this very VM. "gone": it says that there is
@@ -82,7 +74,7 @@ export async function wouldBeReplaced(poolId: string): Promise<boolean> {
 }
 
 /**
- * Marks a server to be destroyed, a ready one or one that `wentMissing`: with nobody on
+ * Marks a server to be destroyed, a ready one or one that `wentMissing` (appsPool.ts): with nobody on
  * it, and in maintenance if it is ready. `force` is for one that cannot tell, never for
  * people who were seen, now or a moment ago; `forced` says that it was needed.
  * "changed": the row is no longer what was read (its maintenance ended, so people come

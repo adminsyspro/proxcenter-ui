@@ -64,6 +64,7 @@ const READY = { ...OPTIONS, allowedNetworks: ['10.1.0.0/24'] }
 const TO_PREPARE = 'To prepare for RDP'
 const TO_PREPARE_HELP = 'Users see this pool but cannot open it. Create a new pool to replace it.'
 const NEEDS_SYSTEM = 'The template must be Windows or Linux.'
+const NETWORKS_HELP = 'A DHCP must give the desktops an address on these networks. CIDR, one per line, such as 10.0.0.0/24.'
 
 describe('menu', () => {
   it('puts VDI administration in the menu behind its right and its licence feature, and no desktop page', () => {
@@ -94,6 +95,9 @@ describe('PoolsTable', () => {
     const mark = within(screen.getByTestId('vdi-pool-old')).getByText(TO_PREPARE).closest('.MuiChip-root') as HTMLElement
     expect(mark.classList.contains('MuiChip-colorWarning')).toBe(true)
     expect(mark.querySelector('.ri-tools-line')).toBeTruthy()
+    // Read in full in a narrow column: it wraps, and is not cut.
+    expect(getComputedStyle(mark).height).toBe('auto')
+    expect(getComputedStyle(mark.querySelector('.MuiChip-label')!).whiteSpace).toBe('normal')
     // Reached by the keyboard too.
     expect(mark.tabIndex).toBe(0)
     fireEvent.mouseOver(mark)
@@ -231,8 +235,8 @@ describe('PoolDialog desktop networks', () => {
     ...OPTIONS,
     connections: [],
     vdcs: [
-      { id: 'v1', name: 'vDC 1', connectionId: 'c1', networks: ['10.7.0.0/24', '10.8.0.0/24'] },
-      { id: 'v2', name: 'vDC 2', connectionId: 'c1', networks: ['10.9.0.0/24'] },
+      { id: 'v1', name: 'vDC 1', connectionId: 'c1', networks: ['10.7.0.0/24', '10.8.0.0/24'], proposedNetworks: [] as string[] },
+      { id: 'v2', name: 'vDC 2', connectionId: 'c1', networks: ['10.9.0.0/24'], proposedNetworks: [] as string[] },
     ],
     templates: [
       { ...OPTIONS.templates[0], vdcId: 'v1' },
@@ -255,24 +259,52 @@ describe('PoolDialog desktop networks', () => {
     const onSubmit = open()
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
     expect(field()!.value).toBe('')
-    expect(screen.getByText('A DHCP must give the desktops an address on these networks.')).toBeTruthy()
+    expect(screen.getByText(NETWORKS_HELP)).toBeTruthy()
     expect(save().disabled).toBe(true)
     fireEvent.change(field()!, { target: { value: ' 10.42.0.224/27\n\n2001:db8:1::/64, 10.43.0.0/24\n' } })
     expect(await submitted(onSubmit)).toMatchObject({ desktopNetworks: ['10.42.0.224/27', '2001:db8:1::/64', '10.43.0.0/24'] })
   })
 
-  it('start with those the provider allows, again after another vDC, and leave alone what was typed', async () => {
-    const allowed = { ...VDCS, allowedNetworks: ['10.2.0.0/24', '10.3.0.0/24'] }
+  it('start with those proposed for the vDC, again after another one, and leave alone what was typed', () => {
+    const allowed = {
+      ...VDCS,
+      allowedNetworks: ['10.0.0.0/8'],
+      vdcs: [{ ...VDCS.vdcs[0], proposedNetworks: ['10.7.0.0/24', '10.8.0.0/24'] }, { ...VDCS.vdcs[1], proposedNetworks: ['10.9.0.0/24'] }],
+    }
     const dialog = (options: typeof allowed | null) => <PoolDialog open options={options} onClose={vi.fn()} onSubmit={vi.fn()} />
+    const take = (name: string) => {
+      fireEvent.mouseDown(screen.getByRole('combobox', { name: 'vDC' }))
+      fireEvent.click(screen.getByRole('option', { name }))
+    }
     const { rerender } = renderWithProviders(dialog(null))
     rerender(dialog(allowed))
-    expect(field()!.value).toBe('10.2.0.0/24\n10.3.0.0/24')
+    expect(field()!.value).toBe('10.7.0.0/24\n10.8.0.0/24')
+    fireEvent.change(field()!, { target: { value: '10.7.0.0/26' } })
+    rerender(dialog({ ...allowed, vdcs: [...allowed.vdcs] }))
+    expect(field()!.value).toBe('10.7.0.0/26')
+    take('vDC 2')
+    expect(field()!.value).toBe('10.9.0.0/24')
     fireEvent.change(field()!, { target: { value: '' } })
-    rerender(dialog({ ...allowed, allowedNetworks: [...allowed.allowedNetworks] }))
+    rerender(dialog({ ...allowed, vdcs: [...allowed.vdcs] }))
     expect(field()!.value).toBe('')
-    fireEvent.mouseDown(screen.getByLabelText('vDC'))
-    fireEvent.click(screen.getByRole('option', { name: 'vDC 2' }))
-    expect(field()!.value).toBe('10.2.0.0/24\n10.3.0.0/24')
+    take('vDC 1')
+    expect(field()!.value).toBe('10.7.0.0/24\n10.8.0.0/24')
+  })
+
+  it.each([
+    ['nothing the provider allows is in the vDC', VDCS.vdcs[0].networks],
+    ['the vDC has no subnet', []],
+  ])('stay empty when %s', (_why, networks) => {
+    open(undefined, { ...VDCS, allowedNetworks: ['192.168.0.0/24'], vdcs: [{ ...VDCS.vdcs[0], networks }] })
+    expect(field()!.value).toBe('')
+  })
+
+  it.each([
+    ['a customer with its own clusters', ['10.2.0.0/24', '10.3.0.0/24'], '10.2.0.0/24\n10.3.0.0/24'],
+    ['the provider', [], ''],
+  ])('start for %s with its allowed list', (_who, allowedNetworks, text) => {
+    open(undefined, { ...OPTIONS, allowedNetworks })
+    expect(field()!.value).toBe(text)
   })
 
   it('show those of the pool, and are not sent when something else is changed', async () => {
@@ -362,6 +394,12 @@ describe('PoolDialog of a pool made before RDP', () => {
   it('leaves alone what it has stored, with no desktop either', async () => {
     const onSubmit = open({ ...OLD_POOL, domainId: 'dom1', desktopNetworks: ['10.5.0.0/24'], counts: { ...POOL.counts, total: 0 } })
     expect(await sent(onSubmit)).toStrictEqual(BODY)
+  })
+
+  it('can still be saved when it offers RDP and its template is unknown, with nothing said of the template', () => {
+    open({ ...POOL, templateVmid: 999 })
+    expect(screen.queryByText(NEEDS_SYSTEM)).toBeNull()
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('asks nothing of its template', () => {
@@ -1515,7 +1553,7 @@ describe('PoolDialog RDP', () => {
 
   it('requires networks and says what a desktop needs', async () => {
     const onSubmit = open()
-    expect(screen.getByText('A DHCP must give the desktops an address on these networks.')).toBeTruthy()
+    expect(screen.getByText(NETWORKS_HELP)).toBeTruthy()
     expect(screen.getByText('The Windows account is created automatically. It belongs to that desktop only, with no access to company shares.')).toBeTruthy()
     expect(screen.getByText('Windows in VDI requires Microsoft access licences. ProxCenter does not check them.')).toBeTruthy()
     expect(screen.getByText(PREPARE_HELP)).toBeTruthy()

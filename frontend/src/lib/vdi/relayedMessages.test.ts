@@ -26,7 +26,7 @@ describe('labels of relayed sessions and desktop networks', () => {
   for (const l of LOCALES) {
     it(`${l} names the desktop networks, their refusals and their warnings`, () => {
       const vdi = load(l).vdi
-      for (const k of ['desktopNetworks', 'desktopNetworksHelp', 'desktopNetworksLimit', 'desktopNetworksNoSubnet']) expect(typeof vdi.dialog[k], `${l} dialog ${k}`).toBe('string')
+      for (const k of ['desktopNetworks', 'rdpNetworksHelp', 'desktopNetworksLimit', 'desktopNetworksNoSubnet']) expect(typeof vdi.dialog[k], `${l} dialog ${k}`).toBe('string')
       expect(typeof vdi.pools.overlaps_portal_sources, `${l} pools overlaps_portal_sources`).toBe('string')
       for (const c of ['network_invalid', 'network_too_wide', 'network_outside_vdc', 'network_contains_infrastructure']) {
         expect(typeof vdi.errors[c], `${l} error ${c}`).toBe('string')
@@ -34,10 +34,10 @@ describe('labels of relayed sessions and desktop networks', () => {
     })
   }
 
-  it('names the desktop networks in French as agreed, and says they are optional', () => {
+  it('names the desktop networks in French as agreed, and says what they need', () => {
     const { dialog } = load('fr').vdi
     expect(dialog.desktopNetworks).toBe('Réseaux des postes')
-    expect(dialog.desktopNetworksHelp).toBe('Facultatif. Réseaux auxquels le portail peut se connecter quand il joint les postes directement (RDP). CIDR, un par ligne.')
+    expect(dialog.rdpNetworksHelp).toBe('Un DHCP doit donner une adresse aux postes sur ces réseaux. CIDR, un par ligne, par exemple 10.0.0.0/24.')
   })
 
   it('names the reasons in French as agreed', () => {

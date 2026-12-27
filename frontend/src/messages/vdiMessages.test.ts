@@ -167,7 +167,7 @@ describe('VDI messages', () => {
   })
 
   it('keeps the French texts of the brief', () => {
-    expect(fr.vdi.dialog.rdpNetworksHelp).toBe('Un DHCP doit donner une adresse aux postes sur ces réseaux.')
+    expect(fr.vdi.dialog.rdpNetworksHelp).toBe('Un DHCP doit donner une adresse aux postes sur ces réseaux. CIDR, un par ligne, par exemple 10.0.0.0/24.')
     expect(fr.vdi.dialog.rdpAccountHelp).toBe("Le compte Windows est créé automatiquement. Il est propre à ce poste, sans accès aux partages de l'entreprise.")
     expect(fr.vdi.dialog.rdpLicenceHelp).toBe("Windows en VDI demande des licences d'accès Microsoft. ProxCenter ne les vérifie pas.")
     expect(fr.vdi.desktops.recreateForRdp).toBe('À recréer pour RDP')
@@ -192,6 +192,14 @@ describe('VDI messages', () => {
   it('says in French what Emmanuel asked of a pool made before RDP', () => {
     expect(fr.vdi.pools.toPrepare).toBe('À préparer pour RDP')
     expect(fr.vdi.pools.toPrepareHelp).toBe("Les utilisateurs voient ce pool mais ne peuvent pas l'ouvrir. Créez un nouveau pool pour le remplacer.")
+  })
+
+  it('marks an older pool in Chinese with the words of the portal', () => {
+    expect(zhCN.vdi.pools.toPrepare).toBe('需要准备 RDP')
+  })
+
+  it.each(Object.keys(locales))('%s gives the format of the desktop networks', (locale) => {
+    expect(locales[locale].vdi.dialog.rdpNetworksHelp).toMatch(/CIDR.*10\.0\.0\.0\/24/)
   })
 
   it.each(Object.keys(locales))('%s has no text left for choosing a protocol or preparing SPICE', (locale) => {

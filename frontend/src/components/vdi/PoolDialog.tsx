@@ -65,7 +65,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const [maxSize, setMaxSize] = useState(5)
   const [spareCount, setSpareCount] = useState(1)
   const [cap, setCap] = useState(2)
-  // null until typed: the pool's networks, or for a new pool those the provider allows.
+  // null until typed: the pool's networks, or those a new pool is offered.
   const [typedNetworks, setTypedNetworks] = useState<string | null>(null)
   const [domainId, setDomainId] = useState<string | null>(null)
   const [enabled, setEnabled] = useState(true)
@@ -134,8 +134,11 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   // An unreadable template counts as neither Windows nor Linux, as for the API.
   const linux = chosen?.os?.type === 'linux'
   const rdpSystem = linux || chosen?.os?.type === 'windows'
-  const needsSystem = !old && !rdpSystem && template !== ''
-  const networksText = typedNetworks ?? (pool ? pool.desktopNetworks : options?.allowedNetworks ?? []).join('\n')
+  // An existing pool keeps its template, whatever can be read of it now.
+  const needsSystem = !editing && !rdpSystem && template !== ''
+  // In a vDC only part of what the provider allows may be taken.
+  const offered = (vdcMode ? vdc?.proposedNetworks : options?.allowedNetworks) ?? []
+  const networksText = typedNetworks ?? (pool ? pool.desktopNetworks : offered).join('\n')
   const desktopNetworks = networksText.split(/[\s,]+/).filter(Boolean)
   const tooManyNetworks = desktopNetworks.length > MAX_NETWORKS
   let networksHelp = t('dialog.rdpNetworksHelp')

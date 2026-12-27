@@ -17335,7 +17335,7 @@
       "desktopNetworks": "Redes de los escritorios",
       "desktopNetworksNoSubnet": "Este vDC no tiene ninguna red con subred: cree una antes de declarar redes aquí.",
       "desktopNetworksLimit": "{max} redes como máximo por pool",
-      "rdpNetworksHelp": "Un DHCP debe dar una dirección a los escritorios en estas redes.",
+      "rdpNetworksHelp": "Un DHCP debe dar una dirección a los escritorios en estas redes. CIDR, una por línea, por ejemplo 10.0.0.0/24.",
       "rdpAccountHelp": "La cuenta de Windows se crea automáticamente. Es propia de ese escritorio, sin acceso a los recursos compartidos de la empresa.",
       "linuxAccountHelp": "Se crea automáticamente una cuenta para cada usuario. Es propia de ese escritorio.",
       "rdpLicenceHelp": "Windows en VDI requiere licencias de acceso de Microsoft. ProxCenter no las comprueba.",

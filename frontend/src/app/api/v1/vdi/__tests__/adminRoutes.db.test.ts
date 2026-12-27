@@ -6,7 +6,7 @@
  */
 import { generateKeyPairSync } from 'node:crypto'
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 
 import { prismaTest } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
@@ -952,7 +952,7 @@ describe('GET /api/v1/vdi/options', () => {
     guests.set(28700, { node: 'pve1', status: 'stopped', template: true, type: 'qemu', pool: 'vdc-msp-pool', name: 'win11-tpl' })
     await vdcSubnets()
     const { data } = await (await callRoute(options.GET as any)).json()
-    expect(data.vdcs).toEqual([{ id: 'vdc-msp', name: 'MSP-vDC', connectionId: 'c1', networks: ['10.7.0.0/24', '10.8.0.0/24'] }])
+    expect(data.vdcs).toEqual([{ id: 'vdc-msp', name: 'MSP-vDC', connectionId: 'c1', networks: ['10.7.0.0/24', '10.8.0.0/24'], proposedNetworks: [] }])
     expect(data.templates).toEqual([{ connectionId: 'c1', vdcId: 'vdc-msp', vmid: 28700, node: 'pve1', name: 'win11-tpl', os: { type: 'windows', name: null } }])
     expect(data.allowedNetworks).toEqual([])
     expect(data.vdiUsers.map((u: any) => u.id)).toEqual(['mspuser'])
@@ -970,6 +970,62 @@ describe('GET /api/v1/vdi/options', () => {
     access.user = { id: 'mspadmin', tenantId: 'msp' }
     expect((await (await callRoute(options.GET as any)).json()).data.allowedNetworks).toEqual(['10.7.0.0/24'])
   })
+
+  /** Beside the vDC of vdcSubnets, one on 10.9.0.0/24 and one with no subnet, each on a cluster of its own as a tenant has one vDC per cluster. */
+  const moreVdcs = async () => {
+    await vdcSubnets()
+    onTestFinished(async () => {
+      await prismaTest.vdc.deleteMany({})
+      await prismaTest.$transaction([
+        prismaTest.providerConnection.deleteMany({ where: { connectionId: { in: ['c-two', 'c-bare'] } } }),
+        prismaTest.connection.deleteMany({ where: { id: { in: ['c-two', 'c-bare'] } } }),
+      ])
+    })
+    for (const id of ['two', 'bare']) {
+      // A provider's connection has both rows at once, as in vdiFixtures.
+      await prismaTest.$transaction([
+        prismaTest.connection.create({ data: { id: `c-${id}`, name: id, type: 'pve', baseUrl: `https://${id}:8006`, apiTokenEnc: 'x' } }),
+        prismaTest.providerConnection.create({ data: { connectionId: `c-${id}` } }),
+      ])
+    }
+    for (const id of ['two', 'bare']) await prismaTest.vdc.create({ data: { id: `vdc-${id}`, tenantId: 'msp', name: id, slug: id, connectionId: `c-${id}`, pvePoolName: `pool-${id}` } as any })
+    await prismaTest.vdcVnet.create({ data: { id: 'vn3', vdcId: 'vdc-two', pveName: 'vn3', tag: 103, subnet: { create: { id: 'sn3', cidr: '10.9.0.0/24', gateway: '10.9.0.1' } } } })
+  }
+
+  it.each([
+    ['ranges wider than the subnets give the subnets', ['10.0.0.0/8'], { 'vdc-msp': ['10.7.0.0/24', '10.8.0.0/24'], 'vdc-two': ['10.9.0.0/24'] }],
+    ['a /16 over a /24 gives the /24', ['10.7.0.0/16'], { 'vdc-msp': ['10.7.0.0/24'], 'vdc-two': [] }],
+    ['ranges inside a subnet are given themselves', ['10.9.0.128/25', '10.7.0.0/26'], { 'vdc-msp': ['10.7.0.0/26'], 'vdc-two': ['10.9.0.128/25'] }],
+    ['the same network in both is given once', ['10.7.0.0/24'], { 'vdc-msp': ['10.7.0.0/24'], 'vdc-two': [] }],
+    ['nothing in common gives nothing', ['192.168.0.0/24'], { 'vdc-msp': [], 'vdc-two': [] }],
+    ['nothing allowed gives nothing', [], { 'vdc-msp': [], 'vdc-two': [] }],
+  ])('proposes to a new pool of each vDC only what the API takes: %s', async (_what, allowed, expected) => {
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    await moreVdcs()
+    await allow(allowed)
+    const { data } = await (await callRoute(options.GET as any)).json()
+    expect(Object.fromEntries(data.vdcs.map((v: any) => [v.id, [...v.proposedNetworks].sort()]))).toEqual({ ...expected, 'vdc-bare': [] })
+  })
+
+  it('allows the provider nothing to propose, and a customer with its own clusters its whole list', async () => {
+    const provider = (await (await callRoute(options.GET as any)).json()).data
+    expect([provider.vdcs, provider.allowedNetworks]).toEqual([[], []])
+    // A tenant that owns a vDC cannot leave that model.
+    await prismaTest.vdc.deleteMany({})
+    await prismaTest.tenant.update({ where: { id: 'msp' }, data: { operatingModel: 'msp' } })
+    await allow(['10.7.0.0/16'])
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    const customer = (await (await callRoute(options.GET as any)).json()).data
+    expect([customer.vdcs, customer.allowedNetworks]).toEqual([[], ['10.7.0.0/16']])
+  })
+
+  it('waits 4 s at most for the system of a template', async () => {
+    osRead.during = () => new Promise<void>(() => {})
+    const from = Date.now()
+    const { data } = await (await callRoute(options.GET as any)).json()
+    expect(Date.now() - from).toBeGreaterThanOrEqual(3_900)
+    expect(data.templates.map((t: any) => [t.vmid, t.os.type])).toEqual([[28600, 'other'], [28700, 'windows']])
+  }, 15_000)
 
   it('offers the provider its connections and every template', async () => {
     const { data } = await (await callRoute(options.GET as any)).json()

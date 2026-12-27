@@ -3,15 +3,16 @@
 // clone, its desktop users (VdiUser, with their realm), its realms and the IdP
 // groups its users brought through the portal, by realm. A vDC tenant
 // only sees the templates of its vDC pools, and no provider connection name.
-// Each vDC comes with its subnets, each template with its system, and a tenant
-// with the networks the provider allows its RDP desktops. The domains a pool may
+// Each vDC comes with its subnets and the networks to propose to a new pool of
+// it, each template with its system, and a tenant with the networks the
+// provider allows its RDP desktops. The domains a pool may
 // join are those lent to the tenant, by id and name.
 import { NextResponse } from "next/server"
 
 import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { requireVdiManage, type VdiUser } from "@/lib/vdi/guard"
-import { tenantNetworks, vdcNetworks } from "@/lib/vdi/networks"
+import { networkContains, tenantNetworks, vdcNetworks } from "@/lib/vdi/networks"
 import { domainChoices } from "@/lib/vdi/poolDomain"
 import { readGuests } from "@/lib/vdi/reconcilerRuntime"
 import { templateOs, type DesktopOs } from "@/lib/vdi/templateOs"
@@ -34,6 +35,12 @@ async function osWithin(pool: Parameters<typeof templateOs>[0]): Promise<Desktop
   } finally {
     clearTimeout(timer)
   }
+}
+
+/** What a new pool of a vDC is offered: the API wants each network both inside a subnet of the vDC and inside what the provider allows. */
+function insideBoth(subnets: string[], allowed: string[]): string[] {
+  const within = (inner: string[], outer: string[]) => inner.filter(n => outer.some(o => networkContains(o, n)))
+  return [...new Set([...within(subnets, allowed), ...within(allowed, subnets)])]
 }
 
 export async function GET() {
@@ -74,6 +81,7 @@ export async function GET() {
     tpl.os = await osWithin({ tenantId: user.tenantId, connectionId: tpl.connectionId, templateVmid: tpl.vmid, templateNode: tpl.node })
   }))
   const networks = await vdcNetworks(vdcs.map(v => v.id))
+  const allowed = user.tenantId === DEFAULT_TENANT_ID ? [] : await tenantNetworks(user.tenantId)
 
   const rows = await prisma.vdiUser.findMany({
     where: { tenantId: user.tenantId, disabled: false, realm: { enabled: true } },
@@ -92,12 +100,15 @@ export async function GET() {
   return NextResponse.json({
     data: {
       connections,
-      vdcs: vdcs.map(({ pvePoolName: _pool, ...v }) => ({ ...v, networks: networks.get(v.id) ?? [] })),
+      vdcs: vdcs.map(({ pvePoolName: _pool, ...v }) => {
+        const subnets = networks.get(v.id) ?? []
+        return { ...v, networks: subnets, proposedNetworks: insideBoth(subnets, allowed) }
+      }),
       templates,
       vdiUsers: rows.map(u => ({ id: u.id, email: u.email, displayName: u.displayName, realmName: u.realm.name, realmKind: u.realm.kind })),
       realms,
       groupsByRealm,
-      allowedNetworks: user.tenantId === DEFAULT_TENANT_ID ? [] : await tenantNetworks(user.tenantId),
+      allowedNetworks: allowed,
       domains: await domainChoices(user.tenantId),
     },
   })

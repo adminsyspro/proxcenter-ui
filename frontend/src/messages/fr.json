@@ -17349,7 +17349,7 @@
       "desktopNetworks": "Réseaux des postes",
       "desktopNetworksNoSubnet": "Ce vDC n'a aucun réseau avec un sous-réseau : créez-en un avant de déclarer des réseaux ici.",
       "desktopNetworksLimit": "{max} réseaux au plus par pool",
-      "rdpNetworksHelp": "Un DHCP doit donner une adresse aux postes sur ces réseaux.",
+      "rdpNetworksHelp": "Un DHCP doit donner une adresse aux postes sur ces réseaux. CIDR, un par ligne, par exemple 10.0.0.0/24.",
       "rdpAccountHelp": "Le compte Windows est créé automatiquement. Il est propre à ce poste, sans accès aux partages de l'entreprise.",
       "linuxAccountHelp": "Un compte est créé automatiquement pour chaque utilisateur. Il est propre à ce poste.",
       "rdpLicenceHelp": "Windows en VDI demande des licences d'accès Microsoft. ProxCenter ne les vérifie pas.",

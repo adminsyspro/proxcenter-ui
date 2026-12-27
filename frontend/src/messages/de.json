@@ -16919,7 +16919,7 @@
       "desktopNetworks": "Netzwerke der Desktops",
       "desktopNetworksNoSubnet": "Dieses vDC hat kein Netzwerk mit einem Subnetz: Legen Sie eines an, bevor Sie hier Netzwerke angeben.",
       "desktopNetworksLimit": "Höchstens {max} Netzwerke pro Pool",
-      "rdpNetworksHelp": "Ein DHCP muss den Desktops in diesen Netzwerken eine Adresse geben.",
+      "rdpNetworksHelp": "Ein DHCP muss den Desktops in diesen Netzwerken eine Adresse geben. CIDR, eines pro Zeile, zum Beispiel 10.0.0.0/24.",
       "rdpAccountHelp": "Das Windows-Konto wird automatisch angelegt. Es gilt nur für diesen Desktop, ohne Zugriff auf die Freigaben des Unternehmens.",
       "linuxAccountHelp": "Für jeden Benutzer wird automatisch ein Konto angelegt. Es gilt nur für diesen Desktop.",
       "rdpLicenceHelp": "Windows in VDI erfordert Zugriffslizenzen von Microsoft. ProxCenter prüft sie nicht.",

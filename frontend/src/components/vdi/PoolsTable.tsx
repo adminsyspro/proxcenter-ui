@@ -86,7 +86,7 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
                     </Typography>
                     {!p.protocols.includes('rdp') && (
                       <Tooltip title={t('pools.toPrepareHelp')} describeChild>
-                        <Chip size='small' variant='outlined' color='warning' tabIndex={0} icon={<i className='ri-tools-line' />} label={t('pools.toPrepare')} sx={{ mt: 0.5 }} />
+                        <Chip size='small' variant='outlined' color='warning' tabIndex={0} icon={<i className='ri-tools-line' />} label={t('pools.toPrepare')} sx={{ mt: 0.5, maxWidth: '100%', height: 'auto', py: 0.25, '& .MuiChip-label': { whiteSpace: 'normal' } }} />
                       </Tooltip>
                     )}
                     {stuck(p).length > 0 && <Typography variant='caption' sx={[{ display: 'block', lineHeight: 1.3 }, signalSx('warning')]}>{t('pools.stuck', { count: stuck(p).length })}</Typography>}

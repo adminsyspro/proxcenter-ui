@@ -27,7 +27,7 @@ export interface VdiPoolRow {
 
 export interface VdiOptions {
   connections: Array<{ id: string; name: string }>
-  vdcs: Array<{ id: string; name: string; connectionId: string; networks: string[] }>
+  vdcs: Array<{ id: string; name: string; connectionId: string; networks: string[]; proposedNetworks: string[] }>
   templates: Array<{ connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; os?: { type: 'windows' | 'linux' | 'other'; name: string | null } }>
   vdiUsers: Array<{ id: string; email: string; displayName: string | null; realmName: string; realmKind: 'ldap' | 'oidc' }>
   realms: Array<{ id: string; name: string; kind: 'ldap' | 'oidc' }>

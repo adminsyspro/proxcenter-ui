@@ -17335,7 +17335,7 @@
       "desktopNetworks": "데스크톱 네트워크",
       "desktopNetworksNoSubnet": "이 vDC에는 서브넷이 있는 네트워크가 없습니다. 여기에 네트워크를 선언하기 전에 먼저 하나를 만드세요.",
       "desktopNetworksLimit": "풀당 네트워크는 최대 {max}개입니다",
-      "rdpNetworksHelp": "이 네트워크에서는 DHCP가 데스크톱에 주소를 할당해야 합니다.",
+      "rdpNetworksHelp": "이 네트워크에서는 DHCP가 데스크톱에 주소를 할당해야 합니다. CIDR, 한 줄에 하나(예: 10.0.0.0/24).",
       "rdpAccountHelp": "Windows 계정은 자동으로 만들어집니다. 해당 데스크톱 전용이며 회사 공유 폴더에는 접근할 수 없습니다.",
       "linuxAccountHelp": "사용자마다 계정이 자동으로 만들어집니다. 해당 데스크톱 전용입니다.",
       "rdpLicenceHelp": "VDI에서 Windows를 사용하려면 Microsoft 액세스 라이선스가 필요합니다. ProxCenter는 이를 확인하지 않습니다.",

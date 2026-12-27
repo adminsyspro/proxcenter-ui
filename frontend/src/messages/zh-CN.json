@@ -17612,7 +17612,7 @@
       "enable": "启用",
       "revoke": "撤销",
       "revokeTitle": "撤销 {name}",
-      "revokeConfirm": "该门户将无法再访问代理，其已打开的控制台会在 30 秒内关闭。重新配对即可恢复访问。",
+      "revokeConfirm": "该门户将无法再访问代理，其已打开的控制台会在 2 分钟内关闭。重新配对即可恢复访问。",
       "pairTitle": "配对门户",
       "settingsTitle": "门户设置",
       "settings": "设置",

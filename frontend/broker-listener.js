@@ -29,6 +29,8 @@ const MAX_RESOLVE_BODY = 320 * 1024
 const RESOLVE_PATH = '/broker/v1/me/resolve'
 const HTTP_METHODS = new Set(['GET', 'POST', 'PUT'])
 const DEFAULT_REFRESH_MS = 30_000
+/** A client has this long for its TLS handshake, and as long for the headers of a request. */
+const HANDSHAKE_TIMEOUT_MS = 15_000
 const REPLAY_TTL_MS = 60_000
 const REFUSED_SOURCE_LOG_MS = 10 * 60_000
 const MAX_REFUSED_SOURCES = 1000
@@ -96,7 +98,7 @@ function createLogMemory(periodMs, max) {
 
 /**
  * deps: { port, getConfig, dispatch, refreshMs?, host? (default VDI_BROKER_HOST, else 127.0.0.1),
- *         internalToken?, verify?, rateNow?, log? }
+ *         handshakeTimeout?, internalToken?, verify?, rateNow?, log? }
  */
 function createBrokerListener(deps) {
   const {
@@ -104,6 +106,7 @@ function createBrokerListener(deps) {
     getConfig,
     dispatch,
     refreshMs = DEFAULT_REFRESH_MS,
+    handshakeTimeout = HANDSHAKE_TIMEOUT_MS,
     // Loopback unless VDI_BROKER_HOST says otherwise: exposing the listener
     // is a deliberate choice of the admin (start.js and the standalone entry
     // both go through here).
@@ -158,15 +161,18 @@ function createBrokerListener(deps) {
 
   async function ensureServer(cfg) {
     if (!cfg.certPem || !cfg.keyPem) return
-    const options = { cert: cfg.certPem, key: cfg.keyPem, minVersion: 'TLSv1.2' }
+    const options = { cert: cfg.certPem, key: cfg.keyPem, minVersion: 'TLSv1.2', handshakeTimeout }
     if (server) {
       if (state.fingerprint !== cfg.fingerprint) server.setSecureContext(options)
       return
     }
     const srv = https.createServer(options, onRequest)
     srv.requestTimeout = 30_000
-    srv.headersTimeout = 15_000
+    srv.headersTimeout = HANDSHAKE_TIMEOUT_MS
     srv.on('upgrade', (_req, socket) => refuseUpgrade(socket))
+    // Without TLS no answer can leave, and the end of one is never written: the
+    // clientError that Node raises for it too would keep the connection for good.
+    srv.on('tlsClientError', (_e, socket) => socket.destroy())
     srv.on('clientError', (_e, socket) => { if (socket.writable) answerAndClose(socket, 'HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); else socket.destroy() })
     srv.on('error', (e) => log.error('[broker] listener error:', e && e.message ? e.message : e))
     await new Promise((resolve, reject) => {

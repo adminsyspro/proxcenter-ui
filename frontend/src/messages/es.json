@@ -17612,7 +17612,7 @@
       "enable": "Activar",
       "revoke": "Revocar",
       "revokeTitle": "Revocar {name}",
-      "revokeConfirm": "El portal ya no alcanza el broker y sus consolas abiertas se cierran en 30 segundos. Empareje de nuevo para restablecer el acceso.",
+      "revokeConfirm": "El portal ya no alcanza el broker y sus consolas abiertas se cierran en menos de dos minutos. Empareje de nuevo para restablecer el acceso.",
       "pairTitle": "Emparejar un portal",
       "settingsTitle": "Ajustes del portal",
       "settings": "Ajustes",

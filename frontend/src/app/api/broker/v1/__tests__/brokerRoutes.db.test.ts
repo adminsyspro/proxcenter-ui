@@ -1090,6 +1090,18 @@ describe('me/preferences', () => {
     }
   })
 
+  it('keeps the favorites and the view of a user whose stored settings still have a default protocol', async () => {
+    await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { preferences: { ...good, defaultProtocol: 'spice' } } })
+    const body = await (await get()).json()
+    expect(body.data).toEqual({ ...good, highResolution: false, autoConnect: false, keyboardLayout: null })
+    expectContract('PreferencesResponse', body)
+  })
+
+  it('reads stored settings that are not valid as the defaults', async () => {
+    await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { preferences: { ...good, view: 'huge' } } })
+    expect((await (await get()).json()).data).toMatchObject({ view: 'detailed', favorites: [] })
+  })
+
   it('stores a keyboard layout, then reads an absent one as automatic', async () => {
     const body = await (await put({ ...good, keyboardLayout: 'fr-ch' })).json()
     expect(body.data.keyboardLayout).toBe('fr-ch')

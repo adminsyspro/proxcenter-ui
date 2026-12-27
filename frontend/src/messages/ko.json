@@ -17612,7 +17612,7 @@
       "enable": "활성화",
       "revoke": "해지",
       "revokeTitle": "{name} 해지",
-      "revokeConfirm": "포털은 더 이상 브로커에 접속할 수 없으며 열려 있는 콘솔은 30초 안에 닫힙니다. 접근을 복원하려면 다시 페어링하세요.",
+      "revokeConfirm": "포털은 더 이상 브로커에 접속할 수 없으며 열려 있는 콘솔은 2분 안에 닫힙니다. 접근을 복원하려면 다시 페어링하세요.",
       "pairTitle": "포털 페어링",
       "settingsTitle": "포털 설정",
       "settings": "설정",

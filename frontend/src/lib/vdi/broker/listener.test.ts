@@ -6,6 +6,7 @@ import { createHash, generateKeyPairSync, sign as edSign } from 'node:crypto'
 import { createRequire } from 'node:module'
 import http from 'node:http'
 import https from 'node:https'
+import net from 'node:net'
 import tls from 'node:tls'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
@@ -500,6 +501,54 @@ describe('broker listener, the connection it answers itself', () => {
     const from = Date.now()
     await t.l.stop()
     expect(Date.now() - from).toBeLessThan(1_000)
+  })
+})
+
+describe('broker listener, a client that never gets to TLS', () => {
+  const clients: net.Socket[] = []
+  afterEach(() => {
+    for (const c of clients.splice(0)) c.destroy()
+    vi.restoreAllMocks()
+  })
+
+  /** A listener, the TCP connections its server took, and the options of its server. */
+  async function listening(over: Record<string, unknown> = {}) {
+    const taken: net.Socket[] = []
+    const create = https.createServer
+    const made = vi.spyOn(https, 'createServer').mockImplementation((...a: unknown[]) => {
+      const srv: https.Server = (create as any)(...a)
+      srv.on('connection', (socket: net.Socket) => taken.push(socket))
+      return srv
+    })
+    return { ...(await boot(over)), taken, options: () => made.mock.calls[0][0] as https.ServerOptions }
+  }
+
+  async function connect(port: number) {
+    const c = net.connect({ host: '127.0.0.1', port, allowHalfOpen: true })
+    clients.push(c)
+    c.on('error', () => {})
+    await new Promise<void>(res => c.once('connect', () => res()))
+    return c
+  }
+
+  it.each([
+    ['stays silent', () => {}],
+    ['stays silent, then leaves', (c: net.Socket) => { setTimeout(() => c.destroy(), 100) }],
+    ['stops in the middle of its hello', (c: net.Socket) => { c.write(Buffer.from([0x16, 0x03, 0x01, 0x02, 0x00, 0x01])) }],
+    ['speaks something else', (c: net.Socket) => { c.write('GET / HTTP/1.1\r\nHost: broker\r\n\r\n') }],
+  ])('lets go of one that %s, and does not hold back the stop', async (_what, then) => {
+    const t = await listening({ handshakeTimeout: 300 })
+    then(await connect(t.port()))
+    await vi.waitFor(() => expect(t.taken.map(s => s.destroyed)).toEqual([true]), { timeout: 3_000 })
+    expect((await signedGet(t.port(), '/broker/v1/status')).status).toBe(200)
+    const from = Date.now()
+    await t.l.stop()
+    expect(Date.now() - from).toBeLessThan(1_000)
+  })
+
+  it('waits for TLS no longer than for the headers of a request', async () => {
+    const t = await listening()
+    expect(t.options().handshakeTimeout).toBe(15_000)
   })
 })
 

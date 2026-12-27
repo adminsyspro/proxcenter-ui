@@ -57,9 +57,8 @@ beforeAll(async () => {
   listener = createBrokerListener({
     port: 0, host: '127.0.0.1', refreshMs: 0, internalToken: 'tok-chain',
     log: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
-    handleWs: vi.fn(),
     getConfig: async () => ({
-      enabled: true, licensed: true, certPem: cert.certPem, keyPem: cert.keyPem, fingerprint: 'f'.repeat(64),
+      enabled: true, certPem: cert.certPem, keyPem: cert.keyPem, fingerprint: 'f'.repeat(64),
       portals: [{ id: 'portal1', publicKeyPem: KP.publicKey.export({ type: 'spki', format: 'pem' }).toString(), allowedCidrs: ['127.0.0.0/8'] }],
     }),
     // Next's side: the middleware first, then the route's guard.

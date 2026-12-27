@@ -2149,8 +2149,8 @@ model VdiPool {
   type                 String     @default("persistent")
   // ["rdp"], or [] for a pool made before RDP: shown, never opened nor provisioned.
   protocols            String[]   @default(["rdp"])
-  // Networks (CIDR) the desktops live in, optional: a portal that reaches the
-  // desktops directly (RDP) is only sent to an address inside them.
+  // Networks (CIDR) the desktops live in: a portal is only sent to an address
+  // inside them. Every pool that offers RDP needs them; empty in one made before.
   desktopNetworks      String[]   @default([]) @map("desktop_networks")
   templateVmid         Int        @map("template_vmid")
   templateNode         String     @map("template_node")

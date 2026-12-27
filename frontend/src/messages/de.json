@@ -17196,7 +17196,7 @@
       "enable": "Aktivieren",
       "revoke": "Widerrufen",
       "revokeTitle": "{name} widerrufen",
-      "revokeConfirm": "Das Portal erreicht den Broker nicht mehr, und seine offenen Konsolen schließen sich innerhalb von 30 Sekunden. Koppeln Sie es erneut, um den Zugriff wiederherzustellen.",
+      "revokeConfirm": "Das Portal erreicht den Broker nicht mehr, und seine offenen Konsolen schließen sich innerhalb von zwei Minuten. Koppeln Sie es erneut, um den Zugriff wiederherzustellen.",
       "pairTitle": "Portal koppeln",
       "settingsTitle": "Portaleinstellungen",
       "settings": "Einstellungen",

@@ -192,7 +192,7 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
                 </TableCell>
                 <TableCell><Typography variant='body2' noWrap>{d.portalName ?? '-'}</Typography></TableCell>
                 <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
-                  {d.state === 'ready' && action('assign', 'ri-user-add-line', () => { setAssignee(vdiUsers[0]?.id ?? ''); setAssign(d) })}
+                  {rdp && d.rdpReady && d.state === 'ready' && action('assign', 'ri-user-add-line', () => { setAssignee(vdiUsers[0]?.id ?? ''); setAssign(d) })}
                   {d.state === 'assigned' && action('unassign', 'ri-user-unfollow-line', () => setFree(d))}
                   {(d.state === 'error' || waitsForBoot(d)) && action('retry', 'ri-refresh-line', () => onAction(d, 'retry'))}
                   {(d.state !== 'provisioning' || waitsForBoot(d)) && d.state !== 'deleting' && action('delete', 'ri-delete-bin-line', () => setRemove(d))}

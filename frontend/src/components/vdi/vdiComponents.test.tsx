@@ -990,7 +990,7 @@ describe('RealmsList', () => {
 
 describe('DesktopsTable', () => {
   const desktops = [
-    { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-sales-1', state: 'ready', power: 'stopped', assignedVdiUserId: null, assignedVdiUser: null, lastSessionEndAt: null, error: null, createdAt: '' },
+    { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-sales-1', state: 'ready', power: 'stopped', assignedVdiUserId: null, assignedVdiUser: null, lastSessionEndAt: null, error: null, createdAt: '', rdpReady: true },
     { id: 'd2', poolId: 'p1', vmid: 122, node: 'pve1', name: 'vdi-sales-2', state: 'error', power: 'unknown', assignedVdiUserId: null, assignedVdiUser: null, lastSessionEndAt: null, error: 'vm_missing', createdAt: '' },
   ]
 
@@ -1004,7 +1004,7 @@ describe('DesktopsTable', () => {
 
   it('assigns a free desktop to a chosen user', async () => {
     const onAction = vi.fn()
-    renderWithProviders(<DesktopsTable desktops={desktops} vdiUsers={OPTIONS.vdiUsers} onAction={onAction} />)
+    renderWithProviders(<DesktopsTable desktops={desktops} vdiUsers={OPTIONS.vdiUsers} rdp onAction={onAction} />)
     fireEvent.click(within(screen.getByTestId('vdi-desktop-d1')).getByRole('button', { name: 'Assign' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Assign' }))
@@ -1774,6 +1774,18 @@ describe('DesktopsTable RDP', () => {
   ])('does not say it for %s', (_why, over, rdp) => {
     show(over, rdp)
     expect(state()).not.toContain('To recreate for RDP')
+  })
+
+  it.each([
+    ['a prepared desktop', {}, true, true],
+    ['a desktop not prepared yet', { rdpReady: false }, true, false],
+    ['a prepared desktop of a pool without RDP', {}, false, false],
+    ['a desktop of a pool made before RDP', { rdpReady: false }, false, false],
+  ])('offers to assign only what the server takes: %s', (_what, over, rdp, offered) => {
+    show(over, rdp)
+    expect(!!row().queryByRole('button', { name: 'Assign' })).toBe(offered)
+    // The rest of what a free desktop allows stays.
+    expect(row().getByRole('button', { name: 'Delete' })).toBeTruthy()
   })
 
   it('offers to accept a new certificate on a prepared desktop only', () => {

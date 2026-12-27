@@ -17626,7 +17626,7 @@
       "enable": "Activer",
       "revoke": "Révoquer",
       "revokeTitle": "Révoquer {name}",
-      "revokeConfirm": "Le portail n'atteint plus le courtier et ses consoles ouvertes se ferment sous 30 secondes. Appairez-le de nouveau pour rétablir l'accès.",
+      "revokeConfirm": "Le portail n'atteint plus le courtier et ses consoles ouvertes se ferment sous deux minutes. Appairez-le de nouveau pour rétablir l'accès.",
       "pairTitle": "Appairer un portail",
       "settingsTitle": "Réglages du portail",
       "settings": "Réglages",

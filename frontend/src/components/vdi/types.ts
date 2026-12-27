@@ -13,7 +13,7 @@ export interface VdiPoolRow {
   maxConcurrentPerNode: number
   targetNode: string | null
   protocols: string[]
-  /** CIDR of the networks the desktops live in, optional. */
+  /** CIDR of the networks the desktops live in; empty only in a pool made before RDP. */
   desktopNetworks: string[]
   /** The Active Directory its desktops join; null: an automatic Windows account on each. */
   domainId?: string | null

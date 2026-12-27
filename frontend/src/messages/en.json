@@ -17625,7 +17625,7 @@
       "enable": "Enable",
       "revoke": "Revoke",
       "revokeTitle": "Revoke {name}",
-      "revokeConfirm": "The portal can no longer reach the broker and its open consoles close within 30 seconds. Pair it again to restore access.",
+      "revokeConfirm": "The portal can no longer reach the broker and its open consoles close within two minutes. Pair it again to restore access.",
       "pairTitle": "Pair a portal",
       "settingsTitle": "Portal settings",
       "settings": "Settings",

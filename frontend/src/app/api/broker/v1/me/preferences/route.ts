@@ -6,13 +6,13 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
 import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError } from '@/lib/vdi/broker/http'
-import { MAX_FAVORITES, MAX_PREFERENCES_BYTES, Preferences, PreferencesRequest } from '@/lib/vdi/broker/schemas'
+import { MAX_FAVORITES, MAX_PREFERENCES_BYTES, PreferencesRequest } from '@/lib/vdi/broker/schemas'
 import { entitledPools } from '@/lib/vdi/entitlements'
 import type { VdiPrincipal } from '@/lib/vdi/principal'
 
 export const runtime = 'nodejs'
 
-type Prefs = ReturnType<typeof Preferences.parse>
+type Prefs = ReturnType<typeof PreferencesRequest.parse>
 /** What is stored always has the settings a portal may leave out. */
 type StoredPrefs = Prefs & Required<Pick<Prefs, 'highResolution' | 'autoConnect' | 'keyboardLayout'>>
 
@@ -30,7 +30,8 @@ export async function GET(req: Request) {
   if (!isUserGranted(res)) return res.denied ?? brokerError('internal_error', 500)
   const { principal, vdiUser } = res
 
-  const parsed = Preferences.safeParse(vdiUser.preferences)
+  // As a request: what was stored may have a setting that is gone since.
+  const parsed = PreferencesRequest.safeParse(vdiUser.preferences)
   if (!parsed.success) return brokerData(DEFAULTS)
   return brokerData({ ...parsed.data, highResolution: parsed.data.highResolution ?? false, autoConnect: parsed.data.autoConnect ?? false, keyboardLayout: parsed.data.keyboardLayout ?? null, favorites: await entitledFavorites(principal, parsed.data.favorites) })
 }

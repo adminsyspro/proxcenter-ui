@@ -180,7 +180,7 @@ export async function checkPoolScope(
   return { ok: true, vdcId }
 }
 
-/** May the pool, as it would be stored, declare these networks? They are optional; returns them normalised. */
+/** May the pool, as it would be stored, declare these networks? Returns them normalised. That there are some is for checkRdpPool to say. */
 export async function checkDesktopNetworks(
   pool: Pick<VdiPool, "tenantId" | "vdcId" | "desktopNetworks">,
 ): Promise<{ ok: true; networks: string[] } | { ok: false; code: string; status: number }> {

@@ -223,6 +223,15 @@ describe('VDI messages', () => {
     expect(fr.vdi.errors.rdp_setup_timeout).toBe("Le système n'a pas terminé son installation à temps")
   })
 
+  it('gives the windows of a revoked portal the two minutes they take to close', () => {
+    // The listener drops the portal within 30 s, its next heartbeat is refused within 30 s, and it closes them one period later.
+    const said = { en: 'within two minutes', fr: 'sous deux minutes', de: 'innerhalb von zwei Minuten', es: 'en menos de dos minutos', ko: '2분 안에', 'zh-CN': '2 分钟内' }
+    for (const [l, delay] of Object.entries(said)) {
+      expect(locales[l].vdi.portals.revokeConfirm, l).toContain(delay)
+      expect(locales[l].vdi.portals.revokeConfirm, l).not.toContain('30')
+    }
+  })
+
   it.each(Object.keys(locales))('%s has no em dash or en dash in the VDI screens', (locale) => {
     expect(JSON.stringify(locales[locale].vdi)).not.toMatch(/[\u2013\u2014]/)
   })

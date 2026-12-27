@@ -137,8 +137,10 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   // An existing pool keeps its template, whatever can be read of it now.
   const needsSystem = !editing && !rdpSystem && template !== ''
   // In a vDC only part of what the provider allows may be taken.
-  const offered = (vdcMode ? vdc?.proposedNetworks : options?.allowedNetworks) ?? []
-  const networksText = typedNetworks ?? (pool ? pool.desktopNetworks : offered).join('\n')
+  const proposable = (vdcMode ? vdc?.proposedNetworks : options?.allowedNetworks) ?? []
+  // Over the limit none is filled in: cutting the list would choose for the administrator.
+  const tooManyToPropose = proposable.length > MAX_NETWORKS
+  const networksText = typedNetworks ?? (pool ? pool.desktopNetworks : tooManyToPropose ? [] : proposable).join('\n')
   const desktopNetworks = networksText.split(/[\s,]+/).filter(Boolean)
   const tooManyNetworks = desktopNetworks.length > MAX_NETWORKS
   let networksHelp = t('dialog.rdpNetworksHelp')
@@ -299,7 +301,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
           {!old && (
             <TextField
               size='small' label={t('dialog.desktopNetworks')} value={networksText} onChange={e => setTypedNetworks(e.target.value)}
-              error={tooManyNetworks} helperText={networksHelp} placeholder={vdc?.networks.join('\n')}
+              error={tooManyNetworks} helperText={networksHelp} placeholder={(tooManyToPropose ? proposable.slice(0, 3) : proposable).join('\n')}
               multiline minRows={2} maxRows={5} fullWidth slotProps={{ htmlInput: { spellCheck: false } }}
             />
           )}

@@ -49,7 +49,7 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
   return (
     <>
       <TableContainer>
-        <Table size='small' sx={{ tableLayout: 'fixed', minWidth: 760 }}>
+        <Table size='small' sx={{ tableLayout: 'fixed', minWidth: 860 }}>
           <TableHead>
             <TableRow>
               <TableCell sx={{ width: '22%' }}>{t('pools.name')}</TableCell>

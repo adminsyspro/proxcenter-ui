@@ -95,6 +95,8 @@ describe('PoolsTable', () => {
     const mark = within(screen.getByTestId('vdi-pool-old')).getByText(TO_PREPARE).closest('.MuiChip-root') as HTMLElement
     expect(mark.classList.contains('MuiChip-colorWarning')).toBe(true)
     expect(mark.querySelector('.ri-tools-line')).toBeTruthy()
+    // At its narrowest the table leaves the mark room for its longest word, the German one.
+    expect(getComputedStyle(screen.getByRole('table')).minWidth).toBe('860px')
     // Read in full in a narrow column: it wraps, and is not cut.
     expect(getComputedStyle(mark).height).toBe('auto')
     expect(getComputedStyle(mark.querySelector('.MuiChip-label')!).whiteSpace).toBe('normal')
@@ -323,13 +325,31 @@ describe('PoolDialog desktop networks', () => {
     expect(save().disabled).toBe(true)
   })
 
-  it('suggest those of the chosen vDC without filling them in, and are emptied with another vDC', () => {
+  const list = (n: number) => Array.from({ length: n }, (_, i) => `10.7.${i}.0/24`)
+  const proposing = (n: number) => ({ ...VDCS, vdcs: [{ ...VDCS.vdcs[0], networks: [...list(n), '10.99.0.0/24'], proposedNetworks: list(n) }] })
+
+  it('suggest only what may be proposed, never a subnet the provider does not allow', () => {
+    open(undefined, { ...VDCS, vdcs: [{ ...VDCS.vdcs[0], proposedNetworks: ['10.7.0.0/24'] }] })
+    expect(field()!.placeholder).toBe('10.7.0.0/24')
+    cleanup()
+    // Nothing in common: the format given by the help is enough.
     open(undefined, VDCS)
-    expect([field()!.value, field()!.placeholder]).toEqual(['', '10.7.0.0/24\n10.8.0.0/24'])
-    fireEvent.change(field()!, { target: { value: '10.7.0.0/25' } })
-    fireEvent.mouseDown(screen.getByLabelText('vDC'))
-    fireEvent.click(screen.getByRole('option', { name: 'vDC 2' }))
-    expect([field()!.value, field()!.placeholder]).toEqual(['', '10.9.0.0/24'])
+    expect([field()!.value, field()!.placeholder]).toEqual(['', ''])
+  })
+
+  it.each([
+    ['of a vDC', (n: number) => proposing(n)],
+    ['of a customer with its own clusters', (n: number) => ({ ...OPTIONS, allowedNetworks: list(n) })],
+  ])('are filled with the 16 %s, and left empty with 17, showing the first of them', (_who, options) => {
+    open(undefined, options(16))
+    expect(field()!.value).toBe(list(16).join('\n'))
+    cleanup()
+    open(undefined, options(17))
+    // Cutting the list would choose for the administrator.
+    expect(field()!.value).toBe('')
+    expect(field()!.placeholder).toBe('10.7.0.0/24\n10.7.1.0/24\n10.7.2.0/24')
+    expect(screen.queryByText('At most 16 networks per pool')).toBeNull()
+    expect(field()!.getAttribute('aria-invalid')).toBe('false')
   })
 
   it('need a network with a subnet in the vDC, which the pool itself does not', () => {

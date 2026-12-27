@@ -37,6 +37,8 @@
  *   installs it, restarts, then says `ready`, and the server is `ready` with its VM on.
  *   It is the guest that remembers where it stands, so a ProxCenter that has just
  *   started asks the same thing. The server keeps its slot on its node meanwhile.
+ *   Windows restarts in the middle of this step, and nothing in the database says it:
+ *   see `roleLate` for when it ends.
  *
  * A server is `ready` by the end of `role` only. One that goes missing after that has
  * its certificate, and is `ready` again with its VM; any other starts over (see
@@ -86,7 +88,7 @@ const STEP_LIMIT_MS = 5 * 60_000
  * be restarting, or Windows left to choose one that does not have the computer yet.
  */
 const CHANNEL_LIMIT_MS = 30 * 60_000
-/** The role of a server: 7 minutes on 2 processors at the lab, its restart left out. */
+/** The role of a server, up to the restart that ends it: 7 minutes on 2 processors at the lab. */
 const ROLE_LIMIT_MS = 45 * 60_000
 /** The end of a step whose questions all went unanswered: Proxmox out of reach all along. */
 const STEP_HARD_LIMIT_MS = 15 * 60_000
@@ -161,8 +163,13 @@ export interface PrepMemory extends StepMemory, KnownSystem {
   before?: string
   /** When `configureGuest`, or `joinDomain`, last started: Windows restarts after either. */
   configuredAt?: number
-  /** When a server last said that it restarts, its role installed. */
+  /** When a server last said that it restarts, its role installed, and since when it only says that. */
   restartsAt?: number
+  restartingSince?: number
+  /** When a server in its role last said where it stands. */
+  heardAt?: number
+  /** Since when Proxmox says that a server in its role has no VM. */
+  missingSince?: number
   /** When the last request to shut down ended, whatever its answer. */
   shutdownAt?: number
   /** Over the limit in a pool that stopped offering RDP: nothing more is tried, it is given back. The code says what did not end. */
@@ -175,8 +182,11 @@ export interface PrepMemory extends StepMemory, KnownSystem {
   lostSince?: number
 }
 
-/** `waiting`: an answer, but the step is not over. `unread`: it says nothing of the secure channel, and what was known of it stands. */
-type Waiting = { kind: "waiting"; detail?: string; refused?: string[]; unread?: true }
+/**
+ * `waiting`: an answer, but the step is not over. `unread`: it says nothing of the secure
+ * channel, and what was known of it stands. `silent`: a server in its role did not say where it stands.
+ */
+type Waiting = { kind: "waiting"; detail?: string; refused?: string[]; unread?: true; silent?: true }
 type Failed = { kind: "failed"; code: string; detail?: string }
 type ConfigureAnswer = Waiting | Failed | { kind: "configured" } | { kind: "idle" }
 type JoinAnswer = Waiting | Failed | { kind: "joined" } | { kind: "idle" }
@@ -242,13 +252,34 @@ function countByNode(desktops: VdiDesktop[], guests: Guests): Map<string, number
 const sinceStep = (pass: Pass, d: VdiDesktop) => pass.deps.now().getTime() - (d.prepStepAt ?? d.updatedAt).getTime()
 
 /** The steps with a limit of their own. */
-const LIMITS: Record<string, number> = { configure: SETUP_LIMIT_MS, join: JOIN_LIMIT_MS, role: ROLE_LIMIT_MS }
+const LIMITS: Record<string, number> = { configure: SETUP_LIMIT_MS, join: JOIN_LIMIT_MS }
+
+/**
+ * Is a server late in `role`? A server that is stopped there while Windows finishes
+ * its restart is lost for nothing, so three clocks tell it:
+ *
+ * - it installs: the limit of the step, from its start. Once it said that it restarts,
+ *   the limit of the other steps, from the first time it did. Should it install again,
+ *   the step has its own limit back;
+ * - whatever the limit, silence ends nothing before STEP_HARD_LIMIT_MS of it: a server
+ *   that restarts is silent, and the answer that said so may be lost. It is counted from
+ *   the last word of the server, or from when this process has the step without a gap: a
+ *   ProxCenter that has just started, or was away, knows nothing of what came before;
+ * - without a VM, as Proxmox says itself, there is nothing to wait for but the VM: the
+ *   limit of the other steps, from the first time Proxmox said it.
+ */
+function roleLate(pass: Pass, d: VdiDesktop, mem: PrepMemory, answered: boolean, now: number): boolean {
+  if (answered && mem.missingSince !== undefined) return now - mem.missingSince >= STEP_LIMIT_MS
+  const late = mem.restartingSince === undefined ? sinceStep(pass, d) >= ROLE_LIMIT_MS : now - mem.restartingSince >= STEP_LIMIT_MS
+  return late && (answered || now - Math.max(mem.since, mem.heardAt ?? 0) >= STEP_HARD_LIMIT_MS)
+}
 
 /** Does the step of `d` end on its limit? `answered`: the question that just ended got a real answer. */
 function overdue(pass: Pass, d: VdiDesktop, answered: boolean): boolean {
   const mem = memoryOf(pass, d)
-  const limit = LIMITS[d.prepStep ?? ""] ?? (mem.channelLate && mem.detail !== NOT_JOINED ? CHANNEL_LIMIT_MS : STEP_LIMIT_MS)
   const now = pass.deps.now().getTime()
+  if (d.prepStep === "role") return mayEnd(mem, roleLate(pass, d, mem, answered, now), now)
+  const limit = LIMITS[d.prepStep ?? ""] ?? (mem.channelLate && mem.detail !== NOT_JOINED ? CHANNEL_LIMIT_MS : STEP_LIMIT_MS)
   // A wrong DNS is the setting to put right most often: it is said sooner than the limit of the step.
   const lost = mem.lostSince !== undefined && now - mem.lostSince >= STEP_LIMIT_MS
   return mayEnd(mem, lost || sinceStep(pass, d) >= (answered ? limit : Math.max(limit, STEP_HARD_LIMIT_MS)), now)
@@ -369,8 +400,10 @@ const wasConfigured = (mem: PrepMemory, d: VdiDesktop, seen: WindowsIdentity) =>
 /** Not known to have ended: one of this process, or one from before it, which it never heard of. */
 const configurationMayRun = (pass: Pass, mem: PrepMemory) => pass.deps.now().getTime() - Math.max(mem.since, mem.configuredAt ?? 0) < QUIET_MS
 
+/** A Windows 10 or 11 for several sessions, despite its name: it has no roles to install. */
+const NOT_A_SERVER = /^ServerRdsh/i
 /** What a pool of applications needs. `edition` is Windows' own word: ServerStandard, ServerDatacenter, Professional. */
-const hostsApps = (edition: string, build: number) => edition.startsWith("Server") && build >= APPS_LIMITS.build
+const hostsApps = (edition: string, build: number) => edition.startsWith("Server") && !NOT_A_SERVER.test(edition) && build >= APPS_LIMITS.build
 /** For the audit log: the guest may say anything. */
 const systemName = (edition: string, build: number) => `${/^\w{1,40}$/.test(edition) ? edition : "unknown"} ${build}`
 
@@ -519,9 +552,13 @@ async function role(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): P
   if (target.kind !== "target") return target
   const done = await pass.deps.prepareAppsServer(pool, target.vm)
   // Silent: what it said before stands.
-  if (done.ok === false) return done.detail === AGENT_SILENT ? { kind: "waiting" } : { kind: "failed", code: "rdp_role_failed", detail: done.detail }
+  if (done.ok === false) return done.detail === AGENT_SILENT ? { kind: "waiting", silent: true } : { kind: "failed", code: "rdp_role_failed", detail: done.detail }
   if (done.state === "ready") return { kind: "hosting", licenseServer: pool.licenseServer }
-  if (done.state === "restarting") memoryOf(pass, d).restartsAt = pass.deps.now().getTime()
+  // Noted when it says it: a pass may take this answer later.
+  const mem = memoryOf(pass, d)
+  const now = pass.deps.now().getTime()
+  const restarting = done.state === "restarting"
+  Object.assign(mem, { heardAt: now, restartsAt: restarting ? now : undefined, restartingSince: restarting ? mem.restartingSince ?? now : undefined })
   return { kind: "waiting", detail: done.state }
 }
 
@@ -611,7 +648,7 @@ async function notYet(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, 
   // An agent that is silent for once does not erase what it said before.
   if (r?.detail && !(r.unread && NO_CHANNEL.test(mem.detail ?? ""))) Object.assign(mem, { detail: r.detail, refused: r.refused })
   if (d.prepStep === "verify" && NO_CHANNEL.test(mem.detail ?? "")) mem.channelLate = true
-  if (!overdue(pass, d, r !== null)) return
+  if (!overdue(pass, d, r !== null && !r.silent)) return
   if (!offersRdp(pool)) return leaveOn(pass, pool, d, guests, code(mem))
   fail(pass, pool, d, guests, code(mem), { ...(mem.detail && { detail: mem.detail }), ...(mem.refused && { refused: mem.refused }) })
 }
@@ -698,7 +735,12 @@ async function stopAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Gu
 async function roleAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: RoleAnswer | null) {
   if (r?.kind === "hosting") await free(pass, pool, d, guests, { licenseServer: r.licenseServer })
   else if (r?.kind === "failed") fail(pass, pool, d, guests, r.code, { detail: r.detail })
-  else await notYet(pass, pool, d, guests, r, () => "rdp_role_timeout")
+  else {
+    const mem = memoryOf(pass, d)
+    if (r?.detail === VM_MISSING) mem.missingSince ??= pass.deps.now().getTime()
+    else if (r) mem.missingSince = undefined
+    await notYet(pass, pool, d, guests, r, () => "rdp_role_timeout")
+  }
 }
 
 /**

@@ -60,7 +60,7 @@ export interface VdiDesktopRow {
   lastSessionEndAt: string | null
   error: string | null
   createdAt: string
-  /** Where its preparation for RDP is: boot, configure, join, verify, stop; null outside of it. */
+  /** Where its preparation for RDP is: boot, configure, join, verify, then stop, or role for a server of applications; null outside of it. */
   prepStep?: string | null
   /** Prepared before its first user: only such a desktop opens over RDP. */
   rdpReady?: boolean

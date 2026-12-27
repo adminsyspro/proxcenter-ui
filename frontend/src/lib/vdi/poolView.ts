@@ -4,6 +4,7 @@
 import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
 
 import { isApps } from "./appsPool"
+import { isPrepared } from "./assign"
 import { isStuck } from "./stuck"
 
 const HELD = new Set(["assigned", "in_use"])
@@ -25,7 +26,8 @@ export function poolView(pool: VdiPool, desktops: Array<Pick<VdiDesktop, keyof t
       assigned: count(s => HELD.has(s)),
       inUse: count(s => s === "in_use"),
       provisioning: count(s => s === "provisioning"),
-      prepared: desktops.filter(d => d.rdpCertFingerprint !== null && d.prepStep === null).length,
+      // One in error may have failed after its certificate was stored.
+      prepared: desktops.filter(d => d.state !== "error" && isPrepared(d)).length,
       error: count(s => s === "error"),
       deleting: count(s => s === "deleting"),
     },

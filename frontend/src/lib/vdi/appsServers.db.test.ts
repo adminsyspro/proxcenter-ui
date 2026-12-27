@@ -190,6 +190,16 @@ describe('the look at a ready server', () => {
     expect(rewrites(l)).toBe(0)
   })
 
+  it('gives way to a later one, which another ProxCenter wrote meanwhile', async () => {
+    await pool({ licenseServer: 'new.corp.test' })
+    const later = { serverInfo: { ...INFO, trialDays: 50 }, serverSeenAt: at(MIN), licenseServer: 'newer.corp.test' }
+    const l = lab({ prepareAppsServer: vi.fn(async () => { await update(later); return { ok: true as const, state: 'ready' as const } }) })
+    await server(l, 1, BEFORE)
+    await l.passAt(0)
+    expect(rewrites(l)).toBe(1)
+    expect(await row()).toMatchObject(later)
+  })
+
   it('writes nothing once another ProxCenter has the lease', async () => {
     await pool({ licenseServer: 'new.corp.test' })
     let leader = true

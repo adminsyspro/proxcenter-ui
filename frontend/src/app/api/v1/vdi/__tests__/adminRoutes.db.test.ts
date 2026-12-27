@@ -497,6 +497,8 @@ describe('GET /api/v1/vdi/pools', () => {
     await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice', rdpCertFingerprint })
     await desktop('d2', 28602, 'provisioning', { prepStep: 'stop', rdpCertFingerprint })
     await desktop('d3', 28603, 'provisioning')
+    // Verified, then failed: nobody can open it.
+    await desktop('d4', 28604, 'error', { error: 'rdp_role_failed', rdpCertFingerprint })
     const params = { poolId: 'p1' }
     const answers = [
       (await (await callRoute(pools.GET as any)).json()).data[0],
@@ -504,7 +506,7 @@ describe('GET /api/v1/vdi/pools', () => {
       (await (await callRoute(onePool.PATCH as any, { params, method: 'PATCH', body: { spareCount: 2 } })).json()).data,
     ]
     for (const a of answers) {
-      expect(a.counts).toMatchObject({ total: 3, prepared: 1, provisioning: 2 })
+      expect(a.counts).toMatchObject({ total: 4, prepared: 1, provisioning: 2, error: 1 })
       expect(JSON.stringify(a)).not.toContain('sha256')
     }
   })

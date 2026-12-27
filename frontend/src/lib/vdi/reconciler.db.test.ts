@@ -825,6 +825,99 @@ describe('a desktop prepared for RDP before its first user', () => {
       expect(failures(f.deps)[0].details).toEqual({ poolId: 'p1', vmid: 28601, step: 'role', ...details })
     })
 
+    describe('restarts, its role installed', () => {
+      const SILENT = { ok: false as const, detail: AGENT_SILENT }
+      const says = (state: 'installing' | 'restarting' | 'ready') => ({ ok: true as const, state })
+      /** What Windows answers at each moment, from `from` on. */
+      const at30 = async (f: Fakes, from: number, to: number) => { for (let t = from; t <= to; t += 30_000) await passAt(f, t) }
+      const ends = async (f: Fakes, from: number) => {
+        let t = from
+        while ((await row('d1'))?.state === 'provisioning' && t < from + 90 * MIN) await passAt(f, t += 30_000)
+        return t - from
+      }
+
+      it.each([['keeps its memory', false], ['restarts too', true]])('long after its limit, and is waited for: ProxCenter was away meanwhile, and %s', async (_what, forgets) => {
+        await appsPool()
+        const f = servers({ prepareAppsServer: vi.fn(async () => (clock.t < at(30_000) ? says('restarting') : clock.t < at(3 * MIN) ? SILENT : says('ready'))) })
+        await inStep(f, 'd1', 28601, 'role', { ...PREPARED, prepStepAt: OLD })
+        await runVdiPass(f.deps)
+        if (forgets) f.deps.memory = newReconcilerMemory()
+        await at30(f, 30_000, 3 * MIN)
+        expect(await row('d1')).toMatchObject({ state: 'ready', error: null })
+        expect(f.deps.stopDesktop).not.toHaveBeenCalled()
+      })
+
+      it('just before its limit, its answer lost, and is waited for', async () => {
+        await appsPool()
+        const f = servers({ prepareAppsServer: vi.fn(async () => (clock.t < at(44.5 * MIN) ? says('installing') : clock.t < at(49 * MIN) ? SILENT : says('ready'))) })
+        await inStep(f, 'd1', 28601, 'role', PREPARED)
+        await runVdiPass(f.deps); await at30(f, 30_000, 49 * MIN)
+        expect(await row('d1')).toMatchObject({ state: 'ready', error: null })
+        expect(f.deps.stopDesktop).not.toHaveBeenCalled()
+      })
+
+      it.each([['is known', false], ['was forgotten', true]])('and never comes back: given up after 15 minutes of silence, when the restart %s', async (_what, forgets) => {
+        await appsPool()
+        const f = servers({ prepareAppsServer: vi.fn(async () => (clock.t < at(30_000) ? says('restarting') : SILENT)) })
+        await inStep(f, 'd1', 28601, 'role', { ...PREPARED, prepStepAt: OLD })
+        await runVdiPass(f.deps)
+        if (forgets) f.deps.memory = newReconcilerMemory()
+        await at30(f, 30_000, 14.5 * MIN)
+        expect(await row('d1')).toMatchObject({ state: 'provisioning', prepStep: 'role' })
+        expect(await ends(f, 14.5 * MIN)).toBeLessThanOrEqual(MIN)
+        expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_role_timeout' })
+        expect(f.guests.get(28601)?.status).toBe('stopped')
+      })
+
+      it('and only ever says so: given up 5 minutes after the first time', async () => {
+        await appsPool()
+        const f = servers({ prepareAppsServer: role('restarting') })
+        await inStep(f, 'd1', 28601, 'role', PREPARED)
+        await runVdiPass(f.deps); await at30(f, 30_000, 4.5 * MIN)
+        expect((await row('d1'))?.prepStep).toBe('role')
+        expect(await ends(f, 4.5 * MIN)).toBeLessThanOrEqual(MIN)
+        expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_role_timeout' })
+      })
+
+      it('then installs again: it has the time of the step', async () => {
+        await appsPool()
+        const f = servers({ prepareAppsServer: role('restarting', 'installing') })
+        await inStep(f, 'd1', 28601, 'role', PREPARED)
+        await runVdiPass(f.deps); await at30(f, 30_000, 20 * MIN)
+        expect(await row('d1')).toMatchObject({ state: 'provisioning', prepStep: 'role' })
+      })
+    })
+
+    it('is not taken for lost when its VM is out of sight for a moment, late in the step', async () => {
+      await appsPool()
+      const f = servers({ prepareAppsServer: role('installing') })
+      const ask = f.deps.guestOnPve
+      await inStep(f, 'd1', 28601, 'role', PREPARED)
+      await runVdiPass(f.deps); await upTo(f, 20 * MIN)
+      f.deps.guestOnPve = vi.fn(async () => null)
+      await upTo(f, 23 * MIN)
+      f.deps.guestOnPve = ask
+      await upTo(f, 25 * MIN)
+      f.deps.guestOnPve = vi.fn(async () => null)
+      await upTo(f, 30 * MIN)
+      expect(await row('d1')).toMatchObject({ state: 'provisioning', prepStep: 'role' })
+      await upTo(f, 31 * MIN)
+      expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_role_timeout' })
+      expect(failures(f.deps)[0].details).toMatchObject({ detail: 'vm_missing' })
+    })
+
+    it('is missing in the end when Proxmox has its VM but the inventory never shows it', async () => {
+      await appsPool({ minSize: 0 })
+      const f = servers({ prepareAppsServer: role('restarting', 'ready') })
+      await inStep(f, 'd1', 28601, 'role', PREPARED)
+      f.guests.delete(28601)
+      f.deps.guestOnPve = vi.fn(async () => ({ node: 'pve1', name: 'vdi-sales-1' }))
+      await runVdiPass(f.deps); await upTo(f, 14 * MIN)
+      expect((await row('d1'))?.prepStep).toBe('role')
+      await upTo(f, 16 * MIN)
+      expect(await row('d1')).toMatchObject({ state: 'error', error: 'vm_missing', prepStep: null })
+    })
+
     it('is asked a few times before it gives up: ProxCenter was down past the limit', async () => {
       await appsPool()
       const f = servers({ prepareAppsServer: role('installing', 'ready') })
@@ -838,6 +931,7 @@ describe('a desktop prepared for RDP before its first user', () => {
     it.each([
       ['a Windows 11', { ...SERVER, edition: 'Professional' }, 'Professional 26100'],
       ['a Windows Server 2016', { ...SERVER, build: 14393 }, 'ServerStandard 14393'],
+      ['a Windows 11 for several sessions', { ...SERVER, edition: 'ServerRdsh' }, 'ServerRdsh 26100'],
       ['an edition nobody can name', { ...SERVER, edition: 'Pro<script>' }, 'unknown 26100'],
       ['another system', { status: 'not_windows' as const }, undefined],
     ])('refuses %s before anything is written there, and blocks the pool', async (_what, state, detail) => {
@@ -907,11 +1001,14 @@ describe('a desktop prepared for RDP before its first user', () => {
         const ours = { ...f.guests.get(28601)! }
         if (name) f.guests.get(28601)!.name = name
         else f.guests.delete(28601)
-        await runVdiPass(f.deps); await upTo(f, 45 * MIN)
+        // Proxmox says it: no need for the time of an installation.
+        await runVdiPass(f.deps); await upTo(f, 4 * MIN)
+        expect((await row('d1'))?.prepStep).toBe('role')
+        await passAt(f, 5 * MIN)
         expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_role_timeout' })
         for (const call of [f.deps.prepareAppsServer, f.deps.stopDesktop]) expect(call).not.toHaveBeenCalled()
         f.guests.set(28601, ours)
-        await upTo(f, 47 * MIN)
+        await upTo(f, 7 * MIN)
         expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_role_timeout' })
       })
 

@@ -328,10 +328,10 @@ export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> 
     domainAccount: joined ? d.windowsAccount : null,
     lastSessionEndAt: d.lastSessionEndAt,
     error: d.error,
-    /** Where its preparation for RDP is: boot, configure, join, verify, stop; null outside of it. */
+    /** Where its preparation for RDP is: boot, configure, join, verify, then stop, or role for a server of applications; null outside of it. */
     prepStep: d.prepStep,
-    /** Prepared before its first user: only such a desktop can be opened over RDP. */
-    rdpReady: isPrepared(d),
+    /** Prepared before its first user: only such a desktop can be opened over RDP, and not while it is in error. */
+    rdpReady: d.state !== "error" && isPrepared(d),
     createdAt: d.createdAt,
   }
 }

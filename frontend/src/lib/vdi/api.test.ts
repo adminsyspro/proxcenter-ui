@@ -32,6 +32,10 @@ describe('desktopView', () => {
     expect(desktopView({ ...row, rdpCertFingerprint: 'sha256:x' }, null)).toMatchObject({ prepStep: null, rdpReady: true })
   })
 
+  it.each(['rdp_role_failed', 'rdp_stop_timeout', 'vm_missing'])('does not say of one in error that it can be opened, its certificate stored: %s', (error) => {
+    expect(desktopView({ ...row, state: 'error', error, rdpCertFingerprint: 'sha256:x' }, null)).toMatchObject({ prepStep: null, rdpReady: false })
+  })
+
   it('keeps the Windows account, the SID and the certificate to itself', () => {
     const secrets = { windowsAccount: 'secret-1', windowsPasswordEnc: 'secret-2', machineSid: 'secret-3', rdpCertFingerprint: 'secret-4' }
     expect(JSON.stringify(desktopView({ ...row, ...secrets }, null))).not.toMatch(/secret-|windowsAccount|windowsPassword|machineSid|ertFingerprint/)

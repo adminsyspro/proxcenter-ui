@@ -92,10 +92,13 @@ async function writeLicenseServer(pass: Pass, pool: VdiPool, d: VdiDesktop, gues
   return false
 }
 
-/** Only while it is still ready: a deletion wins. */
+/**
+ * Only while it is still ready: a deletion wins. Nor over a later look: this one may have waited
+ * for a pass for as long as another ProxCenter had the lease.
+ */
 async function record(d: VdiDesktop, { info, at, licenseServer }: Look) {
   const data = { serverInfo: info as unknown as Prisma.InputJsonObject, serverSeenAt: at, ...(licenseServer !== undefined && { licenseServer }) }
-  await prisma.vdiDesktop.updateMany({ where: { id: d.id, state: "ready" }, data })
+  await prisma.vdiDesktop.updateMany({ where: { id: d.id, state: "ready", OR: [{ serverSeenAt: null }, { serverSeenAt: { lt: at } }] }, data })
 }
 
 /** Is the VM of the server there to be asked? One the inventory does not list yet may be. */

@@ -3,8 +3,8 @@
 // soon as it has a desktop. A deletion is handed to the reconciler: it destroys
 // the desktops through the capped PVE queue, then removes the pool. One of
 // applications takes ?force=1 when its servers had people on them at their last look
-// (server_has_sessions), or when one that may be on, its VM gone from the inventory
-// included, has not been seen lately (server_silent).
+// (server_has_sessions; one shown off, only if that look is recent), or when one that may
+// be on, its VM gone from the inventory included, has not been seen lately (server_silent).
 import type { VdiPool } from "@prisma/client"
 import { NextResponse } from "next/server"
 
@@ -12,7 +12,7 @@ import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { checkDesktopNetworks, checkRdpPool, patchFitsPool, poolPatchSchema, poolWarnings, rdpRuleChanges } from "@/lib/vdi/api"
-import { isApps, seenSessions, someSilent } from "@/lib/vdi/appsPool"
+import { isApps, peopleSeenLately, seenSessions, someSilent } from "@/lib/vdi/appsPool"
 import { inventoryNow } from "@/lib/vdi/desktopVm"
 import { DomainRefusal } from "@/lib/vdi/domains"
 import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
@@ -99,12 +99,17 @@ async function handlePatch(req: Request, ctx: Ctx) {
   return NextResponse.json({ data: { ...poolView(updated, desktops), warnings: await poolWarnings(user, updated.desktopNetworks) } })
 }
 
-/** Why the servers of a pool are not destroyed without one more word. The last looks are enough: a server at a time is asked when it is deleted by itself. */
+/**
+ * Why the servers of a pool are not destroyed without one more word. The last looks are
+ * enough: a server at a time is asked when it is deleted by itself. People seen a moment
+ * ago count on a server shown off too: the inventory is a cache, and it may be on again.
+ */
 async function peopleInDoubt(pool: VdiPool): Promise<"server_has_sessions" | "server_silent" | null> {
   if (!isApps(pool)) return null
   const servers = await prisma.vdiDesktop.findMany({ where: { poolId: pool.id }, select: { state: true, error: true, rdpCertFingerprint: true, vmid: true, name: true, serverInfo: true, serverSeenAt: true } })
   const guests = await inventoryNow(pool.connectionId)
-  if (seenSessions(servers, guests) > 0) return "server_has_sessions"
+  const seenNow = servers.some(d => d.state !== "deleting" && peopleSeenLately(d))
+  if (seenNow || seenSessions(servers, guests) > 0) return "server_has_sessions"
   return someSilent(pool, servers, guests) ? "server_silent" : null
 }
 

@@ -695,11 +695,35 @@ describe('DELETE of a pool of applications', () => {
     expect(await remove()).toEqual([409, { error: 'server_has_sessions' }])
   })
 
-  it('counts nobody on a server that is off, whatever its last look says', async () => {
-    await change({ serverInfo: info(ANNA) })
+  // The inventory is a cache: the server may be on again, with people back on it.
+  it.each([
+    ['ready', { state: 'ready' }],
+    ['one whose VM went missing', { state: 'error', error: 'vm_missing', rdpCertFingerprint: 'sha256:aa' }],
+  ])('is refused when a server shown off had people on it a moment ago, %s', async (_what, data) => {
+    await change({ ...data, serverInfo: info(ANNA), serverSeenAt: ago(4) } as any)
+    shown('stopped')
+    expect(await remove()).toEqual([409, { error: 'server_has_sessions' }])
+    expect((await stored()).deletingAt).toBeNull()
+    m.audit.mockClear()
+    expect((await remove({ force: '1' }))[0]).toBe(202)
+    expect(journal()[0].details).toEqual({ desktops: 1, forced: true })
+  })
+
+  it.each([
+    ['had people on it 6 minutes ago', { serverInfo: info(ANNA), serverSeenAt: ago(6) }],
+    ['had nobody on it a moment ago', { serverInfo: info(), serverSeenAt: ago(1) }],
+    ['had nobody on it 6 minutes ago', { serverInfo: info(), serverSeenAt: ago(6) }],
+    ['was never looked at', { serverInfo: null, serverSeenAt: null }],
+  ])('counts nobody on a server that is off and %s', async (_what, look) => {
+    await change(look as any)
     shown('stopped')
     expect((await remove())[0]).toBe(202)
     expect(journal()[0].details).toEqual({ desktops: 1 })
+  })
+
+  it('does not count the people last seen on a server that is being destroyed', async () => {
+    await change({ state: 'deleting', serverInfo: info(ANNA), serverSeenAt: ago(1) })
+    expect((await remove())[0]).toBe(202)
   })
 
   it('does not wait for the word of a server that is not ready', async () => {

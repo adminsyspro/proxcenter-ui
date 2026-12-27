@@ -31,7 +31,11 @@ const seenLately = ({ serverSeenAt }: Pick<Look, "serverSeenAt">) => serverSeenA
 /** Did its last look, one that is not old, show people? */
 export const peopleSeenLately = (server: Look) => seenLately(server) && (storedInfo(server)?.sessions.length ?? 0) > 0
 
-/** The servers of a pool that people may be on: not one being destroyed, nor one the inventory shows off, by its name too. Null: it says nothing. */
+/**
+ * The servers of a pool that people may be on: not one being destroyed, nor one the
+ * inventory shows off, by its name too. Null: it says nothing. It is a cache: before
+ * servers are destroyed, `peopleSeenLately` counts as well, off or not.
+ */
 function mayHavePeople<T extends Pick<VdiDesktop, "state" | "vmid" | "name">>(servers: T[], guests: Guests): T[] {
   return servers.filter(d => {
     const shown = guests?.get(d.vmid)
@@ -39,7 +43,7 @@ function mayHavePeople<T extends Pick<VdiDesktop, "state" | "vmid" | "name">>(se
   })
 }
 
-/** How many people were signed in to these servers at their last look. */
+/** How many people were signed in to these servers at their last look, those shown off left out. */
 export const seenSessions = (servers: Array<Pick<VdiDesktop, "state" | "vmid" | "name" | "serverInfo">>, guests: Guests) =>
   mayHavePeople(servers, guests).reduce((sum, d) => sum + (storedInfo(d)?.sessions.length ?? 0), 0)
 

@@ -308,7 +308,7 @@ export function formatDuration(seconds: number): string {
   return m ? `${h} h ${m} min` : `${h} h`
 }
 
-/** Known to be off: nobody is on it, whatever its last look says. */
+/** Shown off: the screens show nobody on it, whatever its last look says. */
 export const isOff = ({ power }: Pick<VdiDesktopRow, 'power'>) => power === 'stopped'
 
 /** For how many seconds a server that is on has not answered, null while it does or when nothing can be said. */

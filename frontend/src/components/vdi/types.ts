@@ -1,9 +1,4 @@
 // Shapes of the VDI API (roadmap#285) as the screens read them.
-export type VdiProtocol = 'novnc' | 'spice' | 'rdp'
-
-/** `vga` and `audio0` of a template's PVE config; null when it could not be read. */
-export interface VdiTemplateDisplay { vga: string | null; audio0: string | null }
-
 export interface VdiPoolRow {
   id: string
   name: string
@@ -33,7 +28,7 @@ export interface VdiPoolRow {
 export interface VdiOptions {
   connections: Array<{ id: string; name: string }>
   vdcs: Array<{ id: string; name: string; connectionId: string; networks: string[] }>
-  templates: Array<{ connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; display?: VdiTemplateDisplay | null; os?: { type: 'windows' | 'linux' | 'other'; name: string | null } }>
+  templates: Array<{ connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; os?: { type: 'windows' | 'linux' | 'other'; name: string | null } }>
   vdiUsers: Array<{ id: string; email: string; displayName: string | null; realmName: string; realmKind: 'ldap' | 'oidc' }>
   realms: Array<{ id: string; name: string; kind: 'ldap' | 'oidc' }>
   groupsByRealm: Record<string, string[]>
@@ -214,21 +209,6 @@ export function vdiUserLabel(u: { email: string; realmKind?: string | null }): s
 /** One-line user as the Desktops tab shows it: `email (OIDC) · realm name`. */
 export function vdiUserLine(u: { email: string; realmKind?: string | null; realmName?: string | null }): string {
   return u.realmName ? `${vdiUserLabel(u)} · ${u.realmName}` : vdiUserLabel(u)
-}
-
-/** What the template's display and sound say about a SPICE pool: a warning (blocking the console quality) and infos. */
-export function spiceAdvice(display: VdiTemplateDisplay | null | undefined): { notQxl: boolean; noSound: boolean; videoMemory: boolean } {
-  if (!display) return { notQxl: false, noSound: false, videoMemory: false }
-  const tokens = (display.vga ?? '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean)
-  // PVE writes `qxl,memory=64` or `type=qxl,memory=64`; no type at all is the default (std) display.
-  const type = tokens.find(x => x.startsWith('type='))?.slice(5) ?? tokens.find(x => !x.includes('=')) ?? ''
-  const qxl = type.startsWith('qxl')
-  const memory = Number(tokens.find(x => x.startsWith('memory='))?.slice(7))
-  return {
-    notQxl: !qxl,
-    noSound: !display.audio0,
-    videoMemory: qxl && !(memory >= 64),
-  }
 }
 
 export const SMALL_SELECT_SX = { '& .MuiInputBase-input.MuiSelect-select': { minHeight: '1.4375em', lineHeight: '1.4375em' } } as const

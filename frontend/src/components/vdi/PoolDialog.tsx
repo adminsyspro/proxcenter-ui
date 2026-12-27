@@ -4,11 +4,10 @@ import { useEffect, useId, useMemo, useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, InputAdornment, MenuItem, Radio,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, InputAdornment, MenuItem, Radio,
   RadioGroup, Stack, Switch, TextField, Tooltip, Typography,
 } from '@mui/material'
 
-import SpiceReadiness from './SpiceReadiness'
 import { ErrorText } from './PortalFields'
 import { SMALL_SELECT_SX, type VdiOptions, type VdiPoolRow } from './types'
 
@@ -23,7 +22,6 @@ export interface PoolBody {
   maxSize: number
   spareCount: number
   maxConcurrentPerNode: number
-  protocols: string[]
   /** CIDR. Left out when an edit does not change them: the pool keeps its own, unchecked. */
   desktopNetworks?: string[]
   /** The Active Directory the desktops join, null for none. Left out when an edit does not change it. */
@@ -41,8 +39,6 @@ interface Props {
   onSubmit: (body: PoolBody) => Promise<string | null>
 }
 
-const PROTOCOLS = ['rdp', 'novnc', 'spice'] as const
-
 /** Limit of the API. */
 const MAX_NETWORKS = 16
 
@@ -50,11 +46,13 @@ const MAX_NETWORKS = 16
  * Create or edit a VDI pool (roadmap#285). One setting per line. A vDC tenant
  * picks one of its vDCs, the others a cluster; connection, vDC and template
  * are fixed once the pool exists, the Windows account of the users once it has
- * a desktop.
+ * a desktop. A pool made before RDP has nothing of RDP to set.
  */
 export default function PoolDialog({ open, pool, options, onClose, onSubmit }: Props) {
   const t = useTranslations('vdi')
   const editing = !!pool
+  // Made before RDP, and so for good: the server applies it no RDP rule.
+  const old = !!pool && !pool.protocols.includes('rdp')
   const vdcMode = (options?.vdcs.length ?? 0) > 0
 
   const [name, setName] = useState('')
@@ -67,13 +65,12 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const [maxSize, setMaxSize] = useState(5)
   const [spareCount, setSpareCount] = useState(1)
   const [cap, setCap] = useState(2)
-  const [protocols, setProtocols] = useState<string[]>(['novnc', 'spice'])
-  const [networksText, setNetworksText] = useState('')
+  // null until typed: the pool's networks, or for a new pool those the provider allows.
+  const [typedNetworks, setTypedNetworks] = useState<string | null>(null)
   const [domainId, setDomainId] = useState<string | null>(null)
   const [enabled, setEnabled] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const rdpReasonId = useId()
   const accountId = useId()
   const accountFixedId = useId()
   const domainHelpId = useId()
@@ -94,7 +91,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
     setError(null)
     setSaving(false)
     setSwitchTouched(false)
-    setNetworksText(pool?.desktopNetworks.join('\n') ?? '')
+    setTypedNetworks(null)
     setDomainId(pool?.domainId ?? null)
     if (pool) {
       setName(pool.name)
@@ -105,7 +102,6 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
       setMaxSize(pool.maxSize)
       setSpareCount(pool.spareCount)
       setCap(pool.maxConcurrentPerNode)
-      setProtocols(pool.protocols)
       setEnabled(pool.enabled)
     } else {
       setName('')
@@ -116,7 +112,6 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
       setMaxSize(5)
       setSpareCount(1)
       setCap(2)
-      setProtocols(['novnc', 'spice'])
       setEnabled(true)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -134,20 +129,16 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
     if (open && !editing && !templates.some(x => `${x.vmid}` === template)) setTemplate(templates[0] ? `${templates[0].vmid}` : '')
   }, [open, editing, templates, template])
 
-  const spice = protocols.includes('spice')
   const chosen = templates.find(x => `${x.vmid}` === template)
   const vdc = options?.vdcs.find(v => v.id === location)
-  const rdp = protocols.includes('rdp')
-  // An unreadable template counts as neither Windows nor Linux: no RDP, as for the API.
+  // An unreadable template counts as neither Windows nor Linux, as for the API.
   const linux = chosen?.os?.type === 'linux'
   const rdpSystem = linux || chosen?.os?.type === 'windows'
-  const toggle = (p: string, on: boolean) => {
-    setProtocols(cur => (on ? [...cur, p] : cur.filter(x => x !== p)))
-    if (p === 'rdp' && on && !networksText.trim() && options?.allowedNetworks?.length) setNetworksText(options.allowedNetworks.join('\n'))
-  }
+  const needsSystem = !old && !rdpSystem && template !== ''
+  const networksText = typedNetworks ?? (pool ? pool.desktopNetworks : options?.allowedNetworks ?? []).join('\n')
   const desktopNetworks = networksText.split(/[\s,]+/).filter(Boolean)
   const tooManyNetworks = desktopNetworks.length > MAX_NETWORKS
-  let networksHelp = t(rdp ? 'dialog.rdpNetworksHelp' : 'dialog.desktopNetworksHelp')
+  let networksHelp = t('dialog.rdpNetworksHelp')
   if (tooManyNetworks) networksHelp = t('dialog.desktopNetworksLimit', { max: MAX_NETWORKS })
   // Whatever is typed would be refused: the networks of a vDC pool are inside its subnets.
   else if (vdc?.networks.length === 0) networksHelp = t('dialog.desktopNetworksNoSubnet')
@@ -157,16 +148,16 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const accountFixed = !!pool && pool.counts.total > 0
   const storedDomain = pool?.domainId ?? null
   // A Linux desktop joins no domain.
-  const chosenDomain = accountFixed ? storedDomain : rdp && !linux ? domainId : null
+  const chosenDomain = old || accountFixed ? storedDomain : linux ? null : domainId
   // The pool may have one that is no longer lent to its tenant.
   const domains = [...(options?.domains ?? []), ...(storedDomain && !options?.domains?.some(d => d.id === storedDomain) ? [{ id: storedDomain, name: options ? t('pools.domainUnknown') : '…' }] : [])]
-  const valid = name.trim() !== '' && protocols.length > 0 && namePattern.includes('{n}') && !tooManyNetworks && (!rdp || desktopNetworks.length > 0)
-    && (editing || (location !== '' && template !== '' && (!rdp || rdpSystem)))
+  const valid = name.trim() !== '' && namePattern.includes('{n}') && !tooManyNetworks && (old || desktopNetworks.length > 0)
+    && (editing || (location !== '' && template !== '' && rdpSystem))
 
   const submit = async () => {
     // An untouched switch keeps the pool's own minimum (capped by the maximum).
     const minSize = provisionAll ? maxSize : switchTouched || !pool ? 0 : Math.min(pool.minSize, maxSize)
-    const body: PoolBody = { name: name.trim(), namePattern, minSize, maxSize, spareCount, maxConcurrentPerNode: cap, protocols, enabled }
+    const body: PoolBody = { name: name.trim(), namePattern, minSize, maxSize, spareCount, maxConcurrentPerNode: cap, enabled }
     if (networksChanged) body.desktopNetworks = desktopNetworks
     if (chosenDomain !== storedDomain) body.domainId = chosenDomain
     if (!editing && chosen) {
@@ -204,7 +195,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
             select size='small' fullWidth disabled={editing} sx={SMALL_SELECT_SX}
             label={vdcMode ? t('dialog.vdc') : t('dialog.connection')}
             value={location}
-            onChange={e => { setLocation(e.target.value); setNetworksText('') }}
+            onChange={e => { setLocation(e.target.value); setTypedNetworks(null) }}
           >
             {locations.map(l => <MenuItem key={l.id} value={l.id}>{l.name}</MenuItem>)}
           </TextField>
@@ -214,6 +205,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
             label={t('pools.template')}
             value={template}
             onChange={e => setTemplate(e.target.value)}
+            helperText={needsSystem ? t('dialog.rdpNeedsSystem') : undefined}
             slotProps={{ input: { endAdornment: (
               <InputAdornment position='end' sx={{ mr: 5 }}>
                 <Tooltip title={t('dialog.linkedCloneHelp')}><i className='ri-information-line' style={{ opacity: 0.6 }} /></Tooltip>
@@ -260,33 +252,19 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
           </TextField>
 
           <Box>
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
-              <Typography variant='body2' sx={{ minWidth: 120, color: 'text.secondary' }}>{t('dialog.protocols')}</Typography>
-              {PROTOCOLS.map(p => (
-                <FormControlLabel
-                  key={p}
-                  disabled={p === 'rdp' && !rdpSystem && !rdp}
-                  control={<Checkbox
-                    size='small' checked={protocols.includes(p)} onChange={e => toggle(p, e.target.checked)}
-                    inputProps={{ 'aria-describedby': p === 'rdp' && !rdpSystem && template !== '' ? rdpReasonId : undefined }}
-                  />}
-                  label={t(`protocols.${p}`)}
-                />
-              ))}
-              <FormControlLabel sx={{ ml: 'auto' }} control={<Switch size='small' checked={enabled} onChange={e => setEnabled(e.target.checked)} />} label={t('dialog.enabled')} />
-            </Box>
-            {!rdpSystem && template !== '' && <Typography id={rdpReasonId} variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpNeedsSystem')}</Typography>}
-            {rdp && (
+            <FormControlLabel control={<Switch size='small' checked={enabled} onChange={e => setEnabled(e.target.checked)} />} label={t('dialog.enabled')} />
+            {old ? (
+              <Alert severity='warning' sx={{ mt: 1 }}>{t('pools.toPrepareHelp')}</Alert>
+            ) : (
               <>
                 <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t(linux ? 'dialog.linuxTemplateHelp' : 'dialog.rdpLicenceHelp')}</Typography>
                 <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpPrepareHelp')}</Typography>
                 {linux && <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.linuxAccountHelp')}</Typography>}
-                {linux && (spice || protocols.includes('novnc')) && <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.linuxConsoleHelp')}</Typography>}
               </>
             )}
           </Box>
 
-          {rdp && !linux && (
+          {!old && !linux && (
             <Box>
               <Typography id={accountId} variant='body2' sx={{ color: 'text.secondary' }}>{t('dialog.accountTitle')}</Typography>
               {accountFixed && <Typography id={accountFixedId} variant='body2' sx={{ mt: 1 }}>{t('dialog.accountFixed')}</Typography>}
@@ -315,13 +293,13 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
             </Box>
           )}
 
-          <TextField
-            size='small' label={t('dialog.desktopNetworks')} value={networksText} onChange={e => setNetworksText(e.target.value)}
-            error={tooManyNetworks} helperText={networksHelp} placeholder={vdc?.networks.join('\n')}
-            multiline minRows={2} maxRows={5} fullWidth slotProps={{ htmlInput: { spellCheck: false } }}
-          />
-
-          {spice && <SpiceReadiness display={chosen?.display} />}
+          {!old && (
+            <TextField
+              size='small' label={t('dialog.desktopNetworks')} value={networksText} onChange={e => setTypedNetworks(e.target.value)}
+              error={tooManyNetworks} helperText={networksHelp} placeholder={vdc?.networks.join('\n')}
+              multiline minRows={2} maxRows={5} fullWidth slotProps={{ htmlInput: { spellCheck: false } }}
+            />
+          )}
         </Stack>
       </DialogContent>
       <DialogActions>

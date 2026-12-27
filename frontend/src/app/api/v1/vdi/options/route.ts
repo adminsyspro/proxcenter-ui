@@ -14,19 +14,21 @@ import { requireVdiManage, type VdiUser } from "@/lib/vdi/guard"
 import { tenantNetworks, vdcNetworks } from "@/lib/vdi/networks"
 import { domainChoices } from "@/lib/vdi/poolDomain"
 import { readGuests } from "@/lib/vdi/reconcilerRuntime"
-import { readTemplateDisplay, TEMPLATE_DISPLAY_TIMEOUT_MS, type TemplateDisplay } from "@/lib/vdi/templateDisplay"
 import { templateOs, type DesktopOs } from "@/lib/vdi/templateOs"
 
 export const runtime = "nodejs"
 
-type TemplateOption = { connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; display: TemplateDisplay | null; os: DesktopOs }
+type TemplateOption = { connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; os: DesktopOs }
 
 const UNKNOWN_OS: DesktopOs = { type: "other", name: null }
 
-/** templateOs, never holding the answer longer than the display read does. */
+/** A hung PVE never holds the answer longer than this. */
+const OS_TIMEOUT_MS = 4_000
+
+/** templateOs, or unknown when it is too slow. */
 async function osWithin(pool: Parameters<typeof templateOs>[0]): Promise<DesktopOs> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<DesktopOs>(resolve => { timer = setTimeout(() => resolve(UNKNOWN_OS), TEMPLATE_DISPLAY_TIMEOUT_MS) })
+  const timeout = new Promise<DesktopOs>(resolve => { timer = setTimeout(() => resolve(UNKNOWN_OS), OS_TIMEOUT_MS) })
   try {
     return await Promise.race([templateOs(pool), timeout])
   } finally {
@@ -60,19 +62,16 @@ export async function GET() {
       if (iaas) {
         const vdc = vdcs.find(v => v.connectionId === connectionId && v.pvePoolName === g.pool)
         if (!vdc) continue
-        templates.push({ connectionId, vdcId: vdc.id, vmid, node: g.node, name: g.name ?? `VM ${vmid}`, display: null, os: UNKNOWN_OS })
+        templates.push({ connectionId, vdcId: vdc.id, vmid, node: g.node, name: g.name ?? `VM ${vmid}`, os: UNKNOWN_OS })
       } else {
-        templates.push({ connectionId, vdcId: null, vmid, node: g.node, name: g.name ?? `VM ${vmid}`, display: null, os: UNKNOWN_OS })
+        templates.push({ connectionId, vdcId: null, vmid, node: g.node, name: g.name ?? `VM ${vmid}`, os: UNKNOWN_OS })
       }
     }
   }
   templates.sort((a, b) => a.vmid - b.vmid)
-  // Read-only PVE config of each template, cached: display and sound for the SPICE hints of the pool dialog, system for RDP.
+  // The system of each template, for the pool dialog.
   await Promise.all(templates.map(async tpl => {
-    [tpl.display, tpl.os] = await Promise.all([
-      readTemplateDisplay(tpl.connectionId, tpl.node, tpl.vmid),
-      osWithin({ tenantId: user.tenantId, connectionId: tpl.connectionId, templateVmid: tpl.vmid, templateNode: tpl.node }),
-    ])
+    tpl.os = await osWithin({ tenantId: user.tenantId, connectionId: tpl.connectionId, templateVmid: tpl.vmid, templateNode: tpl.node })
   }))
   const networks = await vdcNetworks(vdcs.map(v => v.id))
 

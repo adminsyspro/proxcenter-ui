@@ -27,7 +27,6 @@ const onPve = vi.hoisted(() => ({ kept: async (): Promise<string[]> => [] }))
 vi.mock('@/lib/vdi/reconcilerRuntime', () => ({ readGuests: async () => guests, readNodeCapacities: async () => null, withoutVm: async (_p: unknown, rows: { id: string }[]) => { const kept = await onPve.kept(); return rows.map(d => d.id).filter(id => !kept.includes(id)) } }))
 const loadHistory = vi.hoisted(() => vi.fn(async (_u: unknown, timeframe: string) => ({ timeframe, points: [], desktops: 0, missing: 0 })))
 vi.mock('@/lib/vdi/loadHistory', async (io) => ({ ...(await io<typeof import('@/lib/vdi/loadHistory')>()), vdiLoadHistory: loadHistory }))
-const displays = vi.hoisted(() => new Map<number, { vga: string | null; audio0: string | null } | null>())
 const systems = vi.hoisted(() => new Map<number, 'windows' | 'linux' | 'other'>())
 const osRead = vi.hoisted(() => ({ during: null as null | (() => Promise<void>) }))
 vi.mock('@/lib/vdi/templateOs', () => ({
@@ -38,7 +37,6 @@ vi.mock('@/lib/vdi/templateOs', () => ({
     return { type: systems.get(p.templateVmid) ?? 'windows', name: null }
   },
 }))
-vi.mock('@/lib/vdi/templateDisplay', () => ({ readTemplateDisplay: async (_c: string, _n: string, vmid: number) => displays.get(vmid) ?? null, TEMPLATE_DISPLAY_TIMEOUT_MS: 4_000 }))
 
 const { _impl: infra } = await import('@/lib/guestFileRestore/guestAddresses')
 const { infrastructureHosts } = infra
@@ -955,7 +953,7 @@ describe('GET /api/v1/vdi/options', () => {
     await vdcSubnets()
     const { data } = await (await callRoute(options.GET as any)).json()
     expect(data.vdcs).toEqual([{ id: 'vdc-msp', name: 'MSP-vDC', connectionId: 'c1', networks: ['10.7.0.0/24', '10.8.0.0/24'] }])
-    expect(data.templates).toEqual([{ connectionId: 'c1', vdcId: 'vdc-msp', vmid: 28700, node: 'pve1', name: 'win11-tpl', display: null, os: { type: 'windows', name: null } }])
+    expect(data.templates).toEqual([{ connectionId: 'c1', vdcId: 'vdc-msp', vmid: 28700, node: 'pve1', name: 'win11-tpl', os: { type: 'windows', name: null } }])
     expect(data.allowedNetworks).toEqual([])
     expect(data.vdiUsers.map((u: any) => u.id)).toEqual(['mspuser'])
     expect(data.groupsByRealm).toEqual({ 'r-msp': ['vdi-users'] })
@@ -971,14 +969,6 @@ describe('GET /api/v1/vdi/options', () => {
     expect(provider.allowedNetworks).toEqual([])
     access.user = { id: 'mspadmin', tenantId: 'msp' }
     expect((await (await callRoute(options.GET as any)).json()).data.allowedNetworks).toEqual(['10.7.0.0/24'])
-  })
-
-  it('gives each template its display and sound from the PVE config, null when unreadable', async () => {
-    displays.set(28600, { vga: 'qxl,memory=64', audio0: 'device=ich9-intel-hda,driver=spice' })
-    const { data } = await (await callRoute(options.GET as any)).json()
-    expect(data.templates.find((t: any) => t.vmid === 28600).display).toEqual({ vga: 'qxl,memory=64', audio0: 'device=ich9-intel-hda,driver=spice' })
-    expect(data.templates.find((t: any) => t.vmid === 28700).display).toBeNull()
-    displays.clear()
   })
 
   it('offers the provider its connections and every template', async () => {

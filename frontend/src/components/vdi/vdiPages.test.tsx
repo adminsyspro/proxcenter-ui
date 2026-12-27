@@ -37,7 +37,7 @@ import VdiAdmin from './VdiAdmin'
 
 const POOL = {
   id: 'p1', name: 'sales', connectionId: 'c1', vdcId: null, templateVmid: 28600, templateNode: 'pve1', namePattern: 'vdi-sales-{n}',
-  minSize: 1, maxSize: 3, spareCount: 1, maxConcurrentPerNode: 2, targetNode: null, protocols: ['novnc'], desktopNetworks: [], enabled: true, lastError: null, deletingAt: null,
+  minSize: 1, maxSize: 3, spareCount: 1, maxConcurrentPerNode: 2, targetNode: null, protocols: ['rdp'], desktopNetworks: ['10.1.0.0/24'], enabled: true, lastError: null, deletingAt: null,
   counts: { total: 1, ready: 1, assigned: 0, inUse: 0, provisioning: 0, prepared: 0, error: 0, deleting: 0 },
 }
 
@@ -76,7 +76,7 @@ describe('VdiAdmin', () => {
   beforeEach(() => {
     answers['/api/v1/vdi/overview'] = { data: { desktops: { provisioning: 0, ready: 1, assigned: 0, in_use: 0, deleting: 0, error: 0 }, sessions24h: [], peakSessions24h: 0, usersByKind: { ldap: 0, oidc: 0 }, nodes: [], openSessions: 0, vdiUsers: 0, portals: null, resources: null, pools: [{ id: 'p1', name: 'sales', templateName: null, connectionName: 'PVE-PROD', byState: { provisioning: 0, ready: 1, assigned: 0, in_use: 0, deleting: 0, error: 0 }, enabled: true, maxSize: 3, ready: 1, held: 0, total: 1, lastError: null }], alerts: [], recentSessions: [] } }
     answers['/api/v1/vdi/pools'] = { data: [POOL] }
-    answers['/api/v1/vdi/options'] = { data: { connections: [{ id: 'c1', name: 'PVE-PROD' }], vdcs: [], templates: [{ connectionId: 'c1', vdcId: null, vmid: 28600, node: 'pve1', name: 'tpl' }], vdiUsers: [{ id: 'alice', email: 'alice@x.test', displayName: null, realmName: 'corp', realmKind: 'ldap' }], realms: [{ id: 'r1', name: 'corp', kind: 'ldap' }], groupsByRealm: { r1: [] } } }
+    answers['/api/v1/vdi/options'] = { data: { connections: [{ id: 'c1', name: 'PVE-PROD' }], vdcs: [], templates: [{ connectionId: 'c1', vdcId: null, vmid: 28600, node: 'pve1', name: 'tpl', os: { type: 'windows', name: null } }], allowedNetworks: ['10.1.0.0/24'], vdiUsers: [{ id: 'alice', email: 'alice@x.test', displayName: null, realmName: 'corp', realmKind: 'ldap' }], realms: [{ id: 'r1', name: 'corp', kind: 'ldap' }], groupsByRealm: { r1: [] } } }
     answers['/api/v1/vdi/pools/p1/desktops'] = { data: [{ id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-sales-1', state: 'ready', power: 'stopped', assignedUserId: null, assignedUser: null, lastSessionEndAt: null, error: null, createdAt: '' }] }
     answers['/api/v1/vdi/pools/p1/entitlements'] = { data: [] }
     answers['/api/v1/vdi/sessions'] = { data: [], total: 0 }

@@ -4,7 +4,7 @@ import { useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography,
+  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 
 import ForgetDialog from './ForgetDialog'
@@ -84,6 +84,11 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
                     <Typography variant='body2' noWrap={!p.lastError} sx={{ color: p.lastError ? 'error.main' : p.enabled ? 'text.primary' : 'text.secondary' }}>
                       {p.deletingAt ? t('pools.deleting') : p.lastError ? vdiErrorText(t as any, p.lastError) : p.enabled ? t('pools.enabled') : t('pools.disabled')}
                     </Typography>
+                    {!p.protocols.includes('rdp') && (
+                      <Tooltip title={t('pools.toPrepareHelp')} describeChild>
+                        <Chip size='small' variant='outlined' color='warning' tabIndex={0} icon={<i className='ri-tools-line' />} label={t('pools.toPrepare')} sx={{ mt: 0.5 }} />
+                      </Tooltip>
+                    )}
                     {stuck(p).length > 0 && <Typography variant='caption' sx={[{ display: 'block', lineHeight: 1.3 }, signalSx('warning')]}>{t('pools.stuck', { count: stuck(p).length })}</Typography>}
                   </TableCell>
                   <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>

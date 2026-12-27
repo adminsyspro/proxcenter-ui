@@ -23,7 +23,6 @@ const requiredKeys = [
   'settings.featureLabels.vdi',
   'vdi.errors.power_failed',
   'vdi.errors.not_in_error',
-  'vdi.errors.protocol_not_allowed',
   'vdi.errors.inventory_unavailable',
   'vdi.errors.template_not_qemu',
   'vdi.errors.min_above_max',
@@ -84,19 +83,6 @@ const requiredKeys = [
   'vdi.portals.copyYaml',
   'vdi.realms.kinds.ldap',
   'vdi.realms.kinds.oidc',
-  'vdi.dialog.spice.title',
-  'vdi.dialog.spice.ready',
-  'vdi.dialog.spice.toFix',
-  'vdi.dialog.spice.notChecked',
-  'vdi.dialog.spice.display',
-  'vdi.dialog.spice.memory',
-  'vdi.dialog.spice.memoryHelp',
-  'vdi.dialog.spice.sound',
-  'vdi.dialog.spice.soundHelp',
-  'vdi.dialog.spice.agent',
-  'vdi.dialog.spice.agentValue',
-  'vdi.dialog.spice.agentHelp',
-  'vdi.dialog.spice.copy',
   ...[
     // Every code of an RDP desktop and of a template build, with what to do.
     'rdp_boot_failed', 'rdp_setup_timeout', 'rdp_not_windows', 'rdp_configure_failed', 'rdp_no_address', 'rdp_not_generalized', 'rdp_verify_failed',
@@ -113,6 +99,11 @@ const requiredKeys = [
   ].map(c => `vdi.errors.${c}`),
   ...['session_credentials', 'desktop_certificate_accept', 'desktop_address_refused', 'desktop_prepare', 'desktop_domain_join', 'desktop_domain_leave', 'desktop_account', 'template_build'].map(e => `vdi.sessions.detail.events.${e}`),
   'vdi.protocols.rdp',
+  // Past sessions keep their names.
+  'vdi.protocols.novnc',
+  'vdi.protocols.spice',
+  'vdi.pools.toPrepare',
+  'vdi.pools.toPrepareHelp',
   'vdi.desktops.recreateForRdp',
   'vdi.desktops.acceptCertificate',
   'vdi.templates.prepare',
@@ -126,7 +117,6 @@ const requiredKeys = [
   'vdi.dialog.rdpNeedsSystem',
   'vdi.dialog.linuxTemplateHelp',
   'vdi.dialog.linuxAccountHelp',
-  'vdi.dialog.linuxConsoleHelp',
   ...DOMAIN_STEPS.map(s => `vdi.domains.steps.${s}`),
   ...[
     // Every way a step can fail: by its code, by the step that was refused.
@@ -199,11 +189,20 @@ describe('VDI messages', () => {
     expect(locales[locale].vdi.remedies.rdp_not_windows).toMatch(/Windows.*Linux/)
   })
 
+  it('says in French what Emmanuel asked of a pool made before RDP', () => {
+    expect(fr.vdi.pools.toPrepare).toBe('À préparer pour RDP')
+    expect(fr.vdi.pools.toPrepareHelp).toBe("Les utilisateurs voient ce pool mais ne peuvent pas l'ouvrir. Créez un nouveau pool pour le remplacer.")
+  })
+
+  it.each(Object.keys(locales))('%s has no text left for choosing a protocol or preparing SPICE', (locale) => {
+    const gone = ['dialog.protocols', 'dialog.spice', 'dialog.linuxConsoleHelp', 'dialog.desktopNetworksHelp', 'errors.protocol_not_allowed']
+    expect(gone.filter(k => get(locales[locale].vdi, k) !== undefined)).toEqual([])
+  })
+
   it('keeps the French texts of the Linux desktops', () => {
-    expect(fr.vdi.dialog.linuxConsoleHelp).toBe("noVNC et SPICE n'afficheront qu'une console texte sur ces postes.")
     expect(fr.vdi.errors.rdp_not_windows).toBe('Le système du modèle ne convient pas à ce pool')
     expect(fr.vdi.remedies.rdp_not_windows).toBe("Utilisez un modèle Windows dans un nouveau pool, ou un modèle Linux si ce pool n'a pas de domaine.")
-    expect(fr.vdi.dialog.rdpNeedsSystem).toBe('RDP demande un modèle Windows ou Linux.')
+    expect(fr.vdi.dialog.rdpNeedsSystem).toBe('Le modèle doit être Windows ou Linux.')
     expect(fr.vdi.dialog.linuxTemplateHelp).toBe("Le modèle doit contenir GNOME, gnome-remote-desktop, python3 et l'agent QEMU. Pour une barre des tâches toujours visible, ajoutez l'extension Dash to Dock.")
     expect(fr.vdi.dialog.linuxAccountHelp).toBe('Un compte est créé automatiquement pour chaque utilisateur. Il est propre à ce poste.')
     expect(fr.vdi.errors.rdp_linux_incomplete).toBe('Il manque des composants dans le modèle Linux')

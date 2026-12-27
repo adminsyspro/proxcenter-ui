@@ -37,7 +37,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); swr.urls.length = 0; swr.answ
 const OPTIONS = {
   connections: [{ id: 'c1', name: 'PVE-PROD' }],
   vdcs: [],
-  templates: [{ connectionId: 'c1', vdcId: null, vmid: 28600, node: 'pve1', name: 'win11-tpl' }],
+  templates: [{ connectionId: 'c1', vdcId: null, vmid: 28600, node: 'pve1', name: 'win11-tpl', os: { type: 'windows' as const, name: 'Windows 11' } }],
   vdiUsers: [{ id: 'alice', email: 'alice@x.test', displayName: 'Alice', realmName: 'corp', realmKind: 'ldap' as const }],
   realms: [{ id: 'r1', name: 'corp', kind: 'ldap' as const }, { id: 'r2', name: 'sso', kind: 'oidc' as const }],
   groupsByRealm: { r1: ['CN=VDI-Sales,OU=Groups'], r2: ['admins'] } as Record<string, string[]>,
@@ -54,9 +54,16 @@ const CHOICES = [{ id: 'r1', label: 'corp' }, { id: 'r2', label: 'sso' }]
 
 const POOL = {
   id: 'p1', name: 'sales', connectionId: 'c1', vdcId: null, templateVmid: 28600, templateNode: 'pve1', namePattern: 'vdi-sales-{n}',
-  minSize: 2, maxSize: 5, spareCount: 1, maxConcurrentPerNode: 2, targetNode: null, protocols: ['novnc', 'spice'], desktopNetworks: [] as string[], enabled: true,
+  minSize: 2, maxSize: 5, spareCount: 1, maxConcurrentPerNode: 2, targetNode: null, protocols: ['rdp'], desktopNetworks: ['10.1.0.0/24'], enabled: true,
   lastError: null, deletingAt: null, counts: { total: 3, ready: 1, assigned: 2, inUse: 1, provisioning: 0, prepared: 0, error: 0, deleting: 0 },
 }
+/** A pool made before RDP: stored with no protocol, and so for good. */
+const OLD_POOL = { ...POOL, protocols: [] as string[], desktopNetworks: [] as string[] }
+/** A tenant whose new pool already has its desktop networks. */
+const READY = { ...OPTIONS, allowedNetworks: ['10.1.0.0/24'] }
+const TO_PREPARE = 'To prepare for RDP'
+const TO_PREPARE_HELP = 'Users see this pool but cannot open it. Create a new pool to replace it.'
+const NEEDS_SYSTEM = 'The template must be Windows or Linux.'
 
 describe('menu', () => {
   it('puts VDI administration in the menu behind its right and its licence feature, and no desktop page', () => {
@@ -76,9 +83,21 @@ describe('PoolsTable', () => {
       return said
     }
     expect(line({ protocols: ['rdp'] }, { prepared: 1, provisioning: 2 })).toBe('1 prepared out of 3')
-    expect(line({ protocols: ['novnc', 'rdp'] }, { prepared: 0, provisioning: 3 })).toBe('0 prepared out of 3')
+    expect(line({ protocols: ['rdp'] }, { prepared: 0, provisioning: 3 })).toBe('0 prepared out of 3')
     expect(line({ protocols: ['rdp'] }, { prepared: 3, provisioning: 0 })).toBeNull()
-    expect(line({ protocols: ['novnc'] }, { prepared: 0, provisioning: 2 })).toBeNull()
+    expect(line({ protocols: [] }, { prepared: 0, provisioning: 2 })).toBeNull()
+  })
+
+  it('marks a pool made before RDP, and says on the mark what its users get', async () => {
+    renderWithProviders(<PoolsTable pools={[{ ...OLD_POOL, id: 'old' }, POOL]} options={OPTIONS} onEdit={vi.fn()} onDelete={vi.fn()} onForget={vi.fn()} />)
+    expect(within(screen.getByTestId('vdi-pool-p1')).queryByText(TO_PREPARE)).toBeNull()
+    const mark = within(screen.getByTestId('vdi-pool-old')).getByText(TO_PREPARE).closest('.MuiChip-root') as HTMLElement
+    expect(mark.classList.contains('MuiChip-colorWarning')).toBe(true)
+    expect(mark.querySelector('.ri-tools-line')).toBeTruthy()
+    // Reached by the keyboard too.
+    expect(mark.tabIndex).toBe(0)
+    fireEvent.mouseOver(mark)
+    expect((await screen.findByRole('tooltip')).textContent).toBe(TO_PREPARE_HELP)
   })
 
   it('shows the counts, the location, the template and why a pool is stuck', () => {
@@ -114,7 +133,7 @@ describe('PoolsTable', () => {
 
 describe('PoolDialog', () => {
   it('has no Minimum field and explains Maximum and Reserve', () => {
-    renderWithProviders(<PoolDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn()} />)
+    renderWithProviders(<PoolDialog open options={READY} onClose={vi.fn()} onSubmit={vi.fn()} />)
     expect(screen.queryByLabelText('Minimum')).toBeNull()
     expect(screen.getByText('Create all desktops up front')).toBeTruthy()
     expect(screen.getByText('Number of desktops the pool will never exceed.')).toBeTruthy()
@@ -123,7 +142,7 @@ describe('PoolDialog', () => {
 
   it('sends a minimum of 0 for a new pool with the switch off', async () => {
     const onSubmit = vi.fn(async (_body: unknown) => null)
-    renderWithProviders(<PoolDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={onSubmit} />)
+    renderWithProviders(<PoolDialog open options={READY} onClose={vi.fn()} onSubmit={onSubmit} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
     fireEvent.change(screen.getByLabelText('Maximum'), { target: { value: '5' } })
     fireEvent.change(screen.getByLabelText('Spare'), { target: { value: '1' } })
@@ -134,7 +153,7 @@ describe('PoolDialog', () => {
 
   it('makes the minimum follow the maximum while the switch is on, and locks the reserve', async () => {
     const onSubmit = vi.fn(async (_body: unknown) => null)
-    renderWithProviders(<PoolDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={onSubmit} />)
+    renderWithProviders(<PoolDialog open options={READY} onClose={vi.fn()} onSubmit={onSubmit} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
     fireEvent.click(screen.getByLabelText('Create all desktops up front'))
     fireEvent.change(screen.getByLabelText('Maximum'), { target: { value: '8' } })
@@ -144,9 +163,12 @@ describe('PoolDialog', () => {
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ minSize: 8, maxSize: 8 })
   })
 
-  it('offers RDP first, then noVNC and SPICE', () => {
-    renderWithProviders(<PoolDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn()} />)
-    expect(screen.getAllByRole('checkbox').map(c => (c.closest('label') as HTMLElement).textContent)).toEqual(['RDP', 'noVNC', 'SPICE'])
+  it('has no protocol to choose, and always the Windows account and the networks of a new pool', () => {
+    renderWithProviders(<PoolDialog open options={READY} onClose={vi.fn()} onSubmit={vi.fn()} />)
+    for (const name of ['RDP', 'noVNC', 'SPICE']) expect(screen.queryByRole('checkbox', { name })).toBeNull()
+    expect(screen.queryByText('Protocols')).toBeNull()
+    expect(screen.getByRole('radiogroup', { name: 'Windows account of the users' })).toBeTruthy()
+    expect(screen.getByLabelText('Desktop networks')).toBeTruthy()
   })
 
   it('keeps the minimum of an existing pool when the switch is not touched', async () => {
@@ -172,18 +194,21 @@ describe('PoolDialog', () => {
     expect((screen.getByLabelText('Create all desktops up front') as HTMLInputElement).checked).toBe(true)
   })
 
-  it('sends the pool with its template node and protocols', async () => {
+  it('sends the pool with its template node, and no protocol', async () => {
     const onSubmit = vi.fn(async (_body: unknown) => null)
-    renderWithProviders(<PoolDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={onSubmit} />)
+    renderWithProviders(<PoolDialog open options={READY} onClose={vi.fn()} onSubmit={onSubmit} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ name: 'sales', connectionId: 'c1', templateVmid: 28600, templateNode: 'pve1', protocols: ['novnc', 'spice'], minSize: 0, maxSize: 5, spareCount: 1, maxConcurrentPerNode: 2 })
+    expect(onSubmit.mock.calls[0][0]).toStrictEqual({
+      name: 'sales', connectionId: 'c1', vdcId: null, templateVmid: 28600, templateNode: 'pve1', namePattern: 'vdi-{n}',
+      minSize: 0, maxSize: 5, spareCount: 1, maxConcurrentPerNode: 2, desktopNetworks: ['10.1.0.0/24'], enabled: true,
+    })
   })
 
   it('starts on the first cluster that has a template', async () => {
     const onSubmit = vi.fn(async (_body: unknown) => null)
-    const options = { ...OPTIONS, connections: [{ id: 'c0', name: 'PVE-DR' }, ...OPTIONS.connections] }
+    const options = { ...READY, connections: [{ id: 'c0', name: 'PVE-DR' }, ...OPTIONS.connections] }
     renderWithProviders(<PoolDialog open options={options} onClose={vi.fn()} onSubmit={onSubmit} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -192,7 +217,7 @@ describe('PoolDialog', () => {
   })
 
   it('shows the error the server answered', async () => {
-    renderWithProviders(<PoolDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn(async () => 'name_taken')} />)
+    renderWithProviders(<PoolDialog open options={READY} onClose={vi.fn()} onSubmit={vi.fn(async () => 'name_taken')} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByText('A pool already has this name')).toBeTruthy()
@@ -226,20 +251,28 @@ describe('PoolDialog desktop networks', () => {
     return onSubmit.mock.calls[0][0]
   }
 
-  it('are optional for a new pool, and sent one per line', async () => {
+  it('are needed by a new pool, and sent one per line', async () => {
     const onSubmit = open()
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
     expect(field()!.value).toBe('')
-    expect(screen.getByText('Optional. Networks the portal may connect to when it reaches the desktops directly (RDP). CIDR, one per line.')).toBeTruthy()
-    expect(save().disabled).toBe(false)
+    expect(screen.getByText('A DHCP must give the desktops an address on these networks.')).toBeTruthy()
+    expect(save().disabled).toBe(true)
     fireEvent.change(field()!, { target: { value: ' 10.42.0.224/27\n\n2001:db8:1::/64, 10.43.0.0/24\n' } })
     expect(await submitted(onSubmit)).toMatchObject({ desktopNetworks: ['10.42.0.224/27', '2001:db8:1::/64', '10.43.0.0/24'] })
   })
 
-  it('are not sent when a new pool has none', async () => {
-    const onSubmit = open()
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
-    expect(await submitted(onSubmit)).not.toHaveProperty('desktopNetworks')
+  it('start with those the provider allows, again after another vDC, and leave alone what was typed', async () => {
+    const allowed = { ...VDCS, allowedNetworks: ['10.2.0.0/24', '10.3.0.0/24'] }
+    const dialog = (options: typeof allowed | null) => <PoolDialog open options={options} onClose={vi.fn()} onSubmit={vi.fn()} />
+    const { rerender } = renderWithProviders(dialog(null))
+    rerender(dialog(allowed))
+    expect(field()!.value).toBe('10.2.0.0/24\n10.3.0.0/24')
+    fireEvent.change(field()!, { target: { value: '' } })
+    rerender(dialog({ ...allowed, allowedNetworks: [...allowed.allowedNetworks] }))
+    expect(field()!.value).toBe('')
+    fireEvent.mouseDown(screen.getByLabelText('vDC'))
+    fireEvent.click(screen.getByRole('option', { name: 'vDC 2' }))
+    expect(field()!.value).toBe('10.2.0.0/24\n10.3.0.0/24')
   })
 
   it('show those of the pool, and are not sent when something else is changed', async () => {
@@ -247,15 +280,15 @@ describe('PoolDialog desktop networks', () => {
     expect(field()!.value).toBe('10.42.0.224/27\n10.43.0.0/24')
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'renamed' } })
     const body = await submitted(onSubmit)
-    expect(body).toMatchObject({ name: 'renamed', protocols: ['novnc', 'spice'] })
+    expect(body).toMatchObject({ name: 'renamed' })
+    expect(body).not.toHaveProperty('protocols')
     expect(body).not.toHaveProperty('desktopNetworks')
   })
 
-  it('can be emptied', async () => {
-    const onSubmit = open({ ...POOL, desktopNetworks: ['10.42.0.224/27'] })
+  it('cannot be emptied', () => {
+    open({ ...POOL, desktopNetworks: ['10.42.0.224/27'] })
     fireEvent.change(field()!, { target: { value: '' } })
-    expect(save().disabled).toBe(false)
-    expect(await submitted(onSubmit)).toMatchObject({ desktopNetworks: [] })
+    expect(save().disabled).toBe(true)
   })
 
   it('suggest those of the chosen vDC without filling them in, and are emptied with another vDC', () => {
@@ -275,7 +308,7 @@ describe('PoolDialog desktop networks', () => {
     fireEvent.mouseDown(screen.getByLabelText('vDC'))
     fireEvent.click(screen.getByRole('option', { name: 'vDC 2' }))
     expect(screen.getByText(needed)).toBeTruthy()
-    expect(save().disabled).toBe(false)
+    expect(save().disabled).toBe(true)
   })
 
   it('refuses more than 16 networks and says so in the field', () => {
@@ -298,88 +331,51 @@ describe('PoolDialog desktop networks', () => {
   })
 })
 
-describe('PoolDialog SPICE readiness checklist', () => {
-  const withDisplay = (display: { vga: string | null; audio0: string | null } | null) => ({
-    ...OPTIONS, templates: [{ ...OPTIONS.templates[0], display }],
-  })
-  const QXL_OK = { vga: 'qxl,memory=64', audio0: 'device=ich9-intel-hda,driver=spice' }
-  const render = (display: { vga: string | null; audio0: string | null } | null) =>
-    renderWithProviders(<PoolDialog open options={withDisplay(display)} onClose={vi.fn()} onSubmit={vi.fn()} />)
-  const expanded = () => screen.getByRole('button', { name: /Template preparation for SPICE/ }).getAttribute('aria-expanded')
+describe('PoolDialog of a pool made before RDP', () => {
+  const open = (pool: React.ComponentProps<typeof PoolDialog>['pool'] = OLD_POOL, options: React.ComponentProps<typeof PoolDialog>['options'] = READY) => {
+    const onSubmit = vi.fn(async (_body: unknown) => null)
+    renderWithProviders(<PoolDialog open pool={pool} options={options} onClose={vi.fn()} onSubmit={onSubmit} />)
+    return onSubmit
+  }
+  const sent = async (onSubmit: ReturnType<typeof open>) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    return onSubmit.mock.calls[0][0]
+  }
+  const BODY = { name: 'sales', namePattern: 'vdi-sales-{n}', minSize: 2, maxSize: 5, spareCount: 1, maxConcurrentPerNode: 2, enabled: true }
 
-  it('shows nothing once SPICE is unticked', () => {
-    render({ ...QXL_OK, audio0: null })
-    expect(screen.getByText('Template preparation for SPICE')).toBeTruthy()
-    fireEvent.click(screen.getByRole('checkbox', { name: 'SPICE' }))
-    expect(screen.queryByText('Template preparation for SPICE')).toBeNull()
-  })
-
-  it('says the template is ready, folded, when everything is in place', () => {
-    render(QXL_OK)
-    expect(screen.getByText('Template ready')).toBeTruthy()
-    expect(expanded()).toBe('false')
-  })
-
-  it('counts what to fix, unfolds, and gives each configuration with a copy button', () => {
-    render({ vga: 'qxl', audio0: null })
-    expect(screen.getByText('2 items to fix')).toBeTruthy()
-    expect(expanded()).toBe('true')
-    expect(screen.getByText('vga: qxl,memory=64')).toBeTruthy()
-    expect(screen.getByText('audio0: device=ich9-intel-hda,driver=spice')).toBeTruthy()
-    expect(screen.getAllByRole('button', { name: 'Copy the configuration' })).toHaveLength(2)
-    expect(screen.getByText('for high-resolution mode')).toBeTruthy()
-    expect(screen.getByText('without it, the desktop has no sound')).toBeTruthy()
-    expect(screen.getByText('spice-guest-tools (Windows) / spice-vdagent (Linux)')).toBeTruthy()
+  it('has nothing of RDP to set, and says what the mark in the table says', () => {
+    open({ ...OLD_POOL, counts: { ...POOL.counts, total: 0 } }, { ...READY, domains: [{ id: 'dom1', name: 'Head office' }] })
+    expect(screen.getByRole('alert').textContent).toBe(TO_PREPARE_HELP)
+    expect(screen.queryByRole('radiogroup')).toBeNull()
+    expect(screen.queryByLabelText('Desktop networks')).toBeNull()
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/licen[cs]e|takes several minutes/i)
   })
 
-  it('flags a std or missing display with vga: qxl', () => {
-    const { unmount } = render({ ...QXL_OK, vga: 'std' })
-    expect(screen.getByText('vga: qxl,memory=64')).toBeTruthy()
-    unmount()
-    render({ ...QXL_OK, vga: null })
-    expect(screen.getByText('vga: qxl,memory=64')).toBeTruthy()
+  it('renames and pauses it, sending no network, domain or protocol', async () => {
+    const onSubmit = open()
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'old sales' } })
+    fireEvent.click(screen.getByLabelText('Active'))
+    expect(await sent(onSubmit)).toStrictEqual({ ...BODY, name: 'old sales', enabled: false })
   })
 
-  it('counts a display that is not QXL once, with one line to paste and no separate memory row', () => {
-    render({ vga: 'std', audio0: 'device=ich9-intel-hda,driver=spice' })
-    expect(screen.getByText('1 item to fix')).toBeTruthy()
-    expect(screen.getByText('QXL display with 64 MiB of video memory')).toBeTruthy()
-    expect(screen.queryByText('64 MiB video memory')).toBeNull()
-    expect(screen.getAllByText(/^vga:/)).toHaveLength(1)
+  it('leaves alone what it has stored, with no desktop either', async () => {
+    const onSubmit = open({ ...OLD_POOL, domainId: 'dom1', desktopNetworks: ['10.5.0.0/24'], counts: { ...POOL.counts, total: 0 } })
+    expect(await sent(onSubmit)).toStrictEqual(BODY)
   })
 
-  it('does not give a virtio-gpu display a green QXL check', () => {
-    render({ ...QXL_OK, vga: 'virtio' })
-    expect(screen.getByText('1 item to fix')).toBeTruthy()
-    expect(screen.queryByText('Template ready')).toBeNull()
-    expect(screen.getByText('vga: qxl,memory=64')).toBeTruthy()
+  it('asks nothing of its template', () => {
+    open({ ...OLD_POOL, templateVmid: 999 })
+    expect(screen.queryByText(NEEDS_SYSTEM)).toBeNull()
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it('copies exactly the configuration line', async () => {
-    const writeText = vi.fn(async (_t: string) => {})
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
-    try {
-      render({ vga: 'std', audio0: 'device=ich9-intel-hda,driver=spice' })
-      fireEvent.click(screen.getByRole('button', { name: 'Copy the configuration' }))
-      await waitFor(() => expect(writeText).toHaveBeenCalledWith('vga: qxl,memory=64'))
-      expect(writeText).toHaveBeenCalledTimes(1)
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it('marks the three checks as not checked when the template could not be read, and says nothing is to fix', () => {
-    render(null)
-    expect(screen.getAllByText('Not checked')).toHaveLength(4) // three rows and the header chip
-    expect(screen.queryByText(/to fix/)).toBeNull()
-    expect(screen.getByText('spice-guest-tools (Windows) / spice-vdagent (Linux)')).toBeTruthy()
-  })
-
-  it('no longer shows the old boxes and grey lines', () => {
-    render({ vga: 'std', audio0: null })
-    for (const old of [/SPICE needs a QXL display/, /The desktop will have no sound/, /Install the SPICE agent/, /On Windows, check that the SPICE VDAgent/]) {
-      expect(screen.queryByText(old)).toBeNull()
-    }
+  it('says nothing of the kind for an RDP pool, or for a new one', () => {
+    open(POOL)
+    expect(screen.queryByText(TO_PREPARE_HELP)).toBeNull()
+    cleanup()
+    open(null)
+    expect(screen.queryByText(TO_PREPARE_HELP)).toBeNull()
   })
 })
 
@@ -1503,12 +1499,10 @@ const WIN_OPTIONS = {
   ],
   allowedNetworks: [] as string[],
 }
-/** RDP on a Linux template alone. */
+/** A Linux template alone. */
 const LINUX_OPTIONS = { ...WIN_OPTIONS, templates: [WIN_OPTIONS.templates[1]] }
 const LINUX_TEMPLATE_HELP = 'The template must contain GNOME, gnome-remote-desktop, python3 and the QEMU agent. For a taskbar that stays visible, add the Dash to Dock extension.'
-const LINUX_CONSOLE_HELP = 'noVNC and SPICE will only show a text console on these desktops.'
 const PREPARE_HELP = 'A new desktop takes several minutes to prepare: keep enough of them spare for the morning peak, or create all desktops up front.'
-const rdpBox = () => screen.getByRole('checkbox', { name: 'RDP' }) as HTMLInputElement
 const saveButton = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
 
 describe('PoolDialog RDP', () => {
@@ -1519,10 +1513,8 @@ describe('PoolDialog RDP', () => {
     return onSubmit
   }
 
-  it('requires networks with RDP and says what a desktop needs', async () => {
+  it('requires networks and says what a desktop needs', async () => {
     const onSubmit = open()
-    expect(screen.queryByText('A DHCP must give the desktops an address on these networks.')).toBeNull()
-    fireEvent.click(rdpBox())
     expect(screen.getByText('A DHCP must give the desktops an address on these networks.')).toBeTruthy()
     expect(screen.getByText('The Windows account is created automatically. It belongs to that desktop only, with no access to company shares.')).toBeTruthy()
     expect(screen.getByText('Windows in VDI requires Microsoft access licences. ProxCenter does not check them.')).toBeTruthy()
@@ -1531,33 +1523,21 @@ describe('PoolDialog RDP', () => {
     fireEvent.change(screen.getByLabelText('Desktop networks'), { target: { value: '10.1.0.0/24' } })
     fireEvent.click(saveButton())
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ protocols: ['novnc', 'spice', 'rdp'], desktopNetworks: ['10.1.0.0/24'] })
-  })
-
-  it('fills the networks the provider allows when RDP is ticked and none is typed', () => {
-    open({ options: { ...WIN_OPTIONS, allowedNetworks: ['10.2.0.0/24', '10.3.0.0/24'] } })
-    expect((screen.getByLabelText('Desktop networks') as HTMLTextAreaElement).value).toBe('')
-    fireEvent.click(rdpBox())
-    expect((screen.getByLabelText('Desktop networks') as HTMLTextAreaElement).value).toBe('10.2.0.0/24\n10.3.0.0/24')
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ desktopNetworks: ['10.1.0.0/24'] })
   })
 
   it.each([
     ['of another system', { type: 'other' as const, name: null }],
     ['whose system is not known', undefined],
-  ])('disables RDP for a template %s, with the reason', (_why, os) => {
-    open({ options: { ...WIN_OPTIONS, templates: [{ ...WIN_OPTIONS.templates[0], os }] } })
-    expect(rdpBox().disabled).toBe(true)
-    expect(screen.getByText('RDP needs a Windows or Linux template.')).toBeTruthy()
+  ])('refuses a template %s, with the reason on its field', (_why, os) => {
+    open({ options: { ...WIN_OPTIONS, allowedNetworks: ['10.1.0.0/24'], templates: [{ ...WIN_OPTIONS.templates[0], os }] } })
+    expect(screen.getByRole('combobox', { name: 'Template', description: NEEDS_SYSTEM })).toBeTruthy()
+    expect(saveButton().disabled).toBe(true)
   })
 
-  it('offers RDP for a Linux template and says what it must contain, with no licence to mention', async () => {
+  it('takes a Linux template and says what it must contain, with no licence to mention', async () => {
     const onSubmit = open({ options: { ...LINUX_OPTIONS, domains: [{ id: 'dom1', name: 'Head office' }] } })
-    expect(rdpBox().disabled).toBe(false)
-    expect(screen.queryByText('RDP needs a Windows or Linux template.')).toBeNull()
-    expect(screen.queryByText(LINUX_TEMPLATE_HELP)).toBeNull()
-    // The SPICE checklist names both systems' agents.
-    fireEvent.click(screen.getByRole('checkbox', { name: 'SPICE' }))
-    fireEvent.click(rdpBox())
+    expect(screen.queryByText(NEEDS_SYSTEM)).toBeNull()
     expect(screen.getByText(LINUX_TEMPLATE_HELP)).toBeTruthy()
     expect(screen.getByText('An account is created automatically for each user. It belongs to that desktop only.')).toBeTruthy()
     expect(screen.getByText(PREPARE_HELP)).toBeTruthy()
@@ -1567,13 +1547,12 @@ describe('PoolDialog RDP', () => {
     fireEvent.change(screen.getByLabelText('Desktop networks'), { target: { value: '10.1.0.0/24' } })
     fireEvent.click(saveButton())
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ protocols: ['novnc', 'rdp'], templateVmid: 28700 })
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ templateVmid: 28700, desktopNetworks: ['10.1.0.0/24'] })
     expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('domainId')
   })
 
   it('keeps what is for Linux out of a Windows pool', () => {
     open()
-    fireEvent.click(rdpBox())
     expect(screen.queryByText(LINUX_TEMPLATE_HELP)).toBeNull()
     expect(screen.queryByText(/An account is created automatically for each user/)).toBeNull()
   })
@@ -1584,7 +1563,6 @@ describe('PoolDialog RDP', () => {
       fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Template' }))
       fireEvent.click(screen.getByRole('option', { name }))
     }
-    fireEvent.click(rdpBox())
     fireEvent.click(screen.getByRole('radio', { name: 'Of the domain' }))
     take(/deb-tpl/)
     expect(screen.queryByRole('combobox', { name: 'Domain' })).toBeNull()
@@ -1599,7 +1577,6 @@ describe('PoolDialog RDP', () => {
 
   it('sends the domain chosen for Windows again, after a detour by a Linux template', async () => {
     const onSubmit = open({ options: { ...WIN_OPTIONS, allowedNetworks: ['10.1.0.0/24'], domains: [{ id: 'dom1', name: 'Head office' }] } })
-    fireEvent.click(rdpBox())
     fireEvent.click(screen.getByRole('radio', { name: 'Of the domain' }))
     for (const name of [/deb-tpl/, /win11-tpl/]) {
       fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Template' }))
@@ -1610,45 +1587,11 @@ describe('PoolDialog RDP', () => {
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ templateVmid: 28600, domainId: 'dom1' })
   })
 
-  it('says that the other protocols only show a text console on Linux desktops opened over RDP, and lets them be', async () => {
-    const onSubmit = open({ options: { ...LINUX_OPTIONS, allowedNetworks: ['10.1.0.0/24'] } })
-    const told = () => screen.queryByText(LINUX_CONSOLE_HELP) !== null
-    const click = (name: string) => fireEvent.click(screen.getByRole('checkbox', { name }))
-    expect(told()).toBe(false)
-    fireEvent.click(rdpBox())
-    expect(told()).toBe(true)
-    click('noVNC')
-    expect(told()).toBe(true)
-    click('SPICE')
-    expect(told()).toBe(false)
-    click('noVNC')
-    expect(told()).toBe(true)
-    fireEvent.click(saveButton())
-    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ protocols: ['rdp', 'novnc'] })
-  })
-
-  it.each([
-    ['a Linux pool with noVNC', 28700, ['rdp', 'novnc'], true],
-    ['a Linux pool with SPICE', 28700, ['rdp', 'spice'], true],
-    ['a Linux pool with RDP alone', 28700, ['rdp'], false],
-    ['a Linux pool without RDP', 28700, ['novnc', 'spice'], false],
-    ['a Windows pool', 28600, ['rdp', 'novnc', 'spice'], false],
-  ])('says so when it edits %s: only where it is true', (_what, templateVmid, protocols, told) => {
-    open({ pool: { ...POOL, protocols, templateVmid, desktopNetworks: ['10.1.0.0/24'] } })
-    expect(screen.queryByText(LINUX_CONSOLE_HELP) !== null).toBe(told)
-  })
-
   it('shows a Linux pool without a licence or an account to choose when it is edited', () => {
     open({ pool: { ...POOL, protocols: ['rdp'], templateVmid: 28700, desktopNetworks: ['10.1.0.0/24'] } })
     expect(screen.getByText(LINUX_TEMPLATE_HELP)).toBeTruthy()
     expect(screen.queryByRole('radiogroup')).toBeNull()
     expect(screen.queryByText(/licences/)).toBeNull()
-  })
-
-  it('lets RDP be unticked on a pool whose template is not recognised', () => {
-    open({ pool: { ...POOL, protocols: ['rdp'], templateVmid: 999, desktopNetworks: ['10.1.0.0/24'] } })
-    expect(rdpBox().disabled).toBe(false)
   })
 
   it.each([
@@ -1661,7 +1604,7 @@ describe('PoolDialog RDP', () => {
     ['rdp_domain_windows_template', /A domain needs a Windows template/],
   ])('says %s in words and keeps what was typed', async (code, text) => {
     const onSubmit = vi.fn(async () => code as string)
-    renderWithProviders(<PoolDialog open options={WIN_OPTIONS} onClose={vi.fn()} onSubmit={onSubmit} />)
+    renderWithProviders(<PoolDialog open options={{ ...WIN_OPTIONS, allowedNetworks: ['10.1.0.0/24'] }} onClose={vi.fn()} onSubmit={onSubmit} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'sales' } })
     fireEvent.click(saveButton())
     expect((await screen.findByRole('alert')).textContent).toMatch(text)
@@ -2183,15 +2126,13 @@ describe('PoolDialog keeps what is being typed', () => {
     type('Desktop names', 'bureau-{n}')
     type('Maximum', '9')
     type('Spare', '3')
-    fireEvent.click(rdpBox())
-    fireEvent.click(screen.getByRole('checkbox', { name: 'SPICE' }))
     type('Desktop networks', '10.9.0.0/24')
     fireEvent.click(screen.getByLabelText('Active'))
     rerender(dialog({ ...twoTemplates, templates: [...twoTemplates.templates] }))
     fireEvent.click(saveButton())
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())
     expect(onSubmit.mock.calls[0][0]).toMatchObject({
-      name: 'sales', templateVmid: 28800, namePattern: 'bureau-{n}', maxSize: 9, spareCount: 3, protocols: ['novnc', 'rdp'], desktopNetworks: ['10.9.0.0/24'], enabled: false,
+      name: 'sales', templateVmid: 28800, namePattern: 'bureau-{n}', maxSize: 9, spareCount: 3, desktopNetworks: ['10.9.0.0/24'], enabled: false,
     })
   })
 
@@ -2203,11 +2144,6 @@ describe('PoolDialog keeps what is being typed', () => {
     expect(screen.getByRole('combobox', { name: 'Template' }).textContent).toContain('win11-tpl')
   })
 
-  it('ties the reason RDP is disabled to its checkbox', () => {
-    renderWithProviders(<PoolDialog open options={{ ...WIN_OPTIONS, templates: [{ ...WIN_OPTIONS.templates[0], os: { type: 'other' as const, name: null } }] }} onClose={vi.fn()} onSubmit={vi.fn()} />)
-    const id = rdpBox().getAttribute('aria-describedby')!
-    expect(document.getElementById(id)?.textContent).toBe('RDP needs a Windows or Linux template.')
-  })
 })
 
 describe('DesktopsTable says one thing at a time', () => {
@@ -2285,10 +2221,8 @@ describe('PoolDialog Windows account', () => {
     return onSubmit.mock.calls[0][0] as Record<string, unknown>
   }
 
-  it('is asked with RDP only, automatic to begin with', async () => {
+  it('is asked for a Windows pool, automatic to begin with', async () => {
     const onSubmit = open()
-    expect(screen.queryByRole('radiogroup', { name: 'Windows account of the users' })).toBeNull()
-    fireEvent.click(rdpBox())
     expect(screen.getByRole('radiogroup', { name: 'Windows account of the users' })).toBeTruthy()
     expect(automatic().checked).toBe(true)
     expect(screen.queryByRole('combobox', { name: 'Domain' })).toBeNull()
@@ -2297,26 +2231,16 @@ describe('PoolDialog Windows account', () => {
 
   it('takes one of the domains offered, and says what its networks need', async () => {
     const onSubmit = open()
-    fireEvent.click(rdpBox())
     fireEvent.click(ofDomain())
     expect(screen.getByText(/give the desktops a DNS server that knows the domain/)).toBeTruthy()
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Domain' }))
     expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['Head office', 'Factory'])
     fireEvent.click(screen.getByRole('option', { name: 'Factory' }))
-    expect(await sent(onSubmit)).toMatchObject({ domainId: 'dom2', protocols: ['novnc', 'spice', 'rdp'] })
-  })
-
-  it('takes none when RDP is unticked after all', async () => {
-    const onSubmit = open()
-    fireEvent.click(rdpBox())
-    fireEvent.click(ofDomain())
-    fireEvent.click(rdpBox())
-    expect(await sent(onSubmit)).not.toHaveProperty('domainId')
+    expect(await sent(onSubmit)).toMatchObject({ domainId: 'dom2' })
   })
 
   it('says why the domain cannot be chosen when none is offered', () => {
     open({ options: { ...WIN_OPTIONS, domains: [] } })
-    fireEvent.click(rdpBox())
     expect(ofDomain().disabled).toBe(true)
     expect(document.getElementById(ofDomain().getAttribute('aria-describedby')!)?.textContent).toMatch(/No domain to choose/)
   })
@@ -2339,8 +2263,6 @@ describe('PoolDialog Windows account', () => {
     expect(screen.getByRole('combobox', { name: 'Domain' }).getAttribute('aria-disabled')).toBe('true')
     expect(screen.getByText(/This pool has desktops: its Windows account can no longer change/)).toBeTruthy()
     // Still in its domain, so still said, and nothing of it is sent.
-    fireEvent.click(rdpBox())
-    fireEvent.click(screen.getByRole('checkbox', { name: 'noVNC' }))
     expect(await sent(onSubmit)).not.toHaveProperty('domainId')
   })
 
@@ -2363,7 +2285,6 @@ describe('PoolDialog Windows account', () => {
 
   it.each([['domain_not_found', /no longer available/], ['pool_has_desktops', /has desktops.*create another pool/i]])('says %s in words', async (code, text) => {
     open({ onSubmit: async () => code })
-    fireEvent.click(rdpBox())
     fireEvent.click(saveButton())
     expect((await screen.findByRole('alert')).textContent).toMatch(text)
   })

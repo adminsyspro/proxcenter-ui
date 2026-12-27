@@ -782,6 +782,13 @@ describe('forgetting the computers a domain will not give back', () => {
     expect(JSON.stringify(journal())).not.toContain('customer.example')
   })
 
+  it('says in the journal that it was a server, in a pool of applications', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { type: 'apps' } })
+    await stuck('d1', 28601)
+    expect((await forget('d1')).status).toBe(200)
+    expect(journal()).toEqual([expect.objectContaining({ errorMessage: 'ad_forgotten', details: expect.objectContaining({ server: true }) })])
+  })
+
   it.each([
     ['whose VM is still being destroyed', 'deleting', null],
     ['whose VM could not be destroyed', 'deleting', 'destroy_failed'],

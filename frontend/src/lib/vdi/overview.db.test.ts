@@ -267,6 +267,18 @@ describe('buildVdiOverview', () => {
       expect((await buildVdiOverview({ tenantId: 'msp', provider: false }, guestsOf(new Map()))).servers).toBeNull()
     })
 
+    it('counts nobody on a server that is off, whatever its last look says', async () => {
+      await pool({ id: 'pa', name: 'office', type: 'apps', maxSize: 3 })
+      await server('app-1', 28650, 'ready', { serverInfo: info(90, 2) })
+      await server('app-2', 28651, 'ready', { serverInfo: info(90, 4) })
+      await server('app-3', 28652, 'ready', { serverInfo: info(90, 8) })
+      const shown = (name: string, status: string) => ({ node: 'pve1', name, status })
+      // The third one has another VM under its VMID: nothing is known of its own.
+      const seen = new Map<number, any>([[28650, shown('app-1', 'stopped')], [28651, shown('app-2', 'running')], [28652, shown('other', 'stopped')]])
+      expect((await buildVdiOverview(DEFAULT, guestsOf(seen))).servers).toMatchObject({ total: 3, ready: 3, sessions: 12 })
+      expect((await buildVdiOverview(DEFAULT, guestsOf(null))).servers).toMatchObject({ sessions: 14 })
+    })
+
     it('never calls a pool of applications full, and still tells of a server in error', async () => {
       await pool({ id: 'pa', name: 'office', type: 'apps', maxSize: 1 })
       await server('app-1', 28650, 'error', { error: 'rdp_role_failed' })

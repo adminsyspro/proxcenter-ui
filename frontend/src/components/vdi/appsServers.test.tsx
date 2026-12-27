@@ -325,7 +325,7 @@ describe('PoolsTable with a pool of applications', () => {
   })
 
   it.each([
-    ['rdp_role_failed', /creates and starts no server\..*delete the servers in error/],
+    ['rdp_role_failed', /The pool no longer creates servers\..*delete the servers in error/],
     ['rdp_apps_needs_server', /its new servers would fail too/],
     ['rdp_name_pattern', /No server can be created any more/],
   ])('speaks of servers when it is held back by %s', (lastError, text) => {
@@ -351,6 +351,19 @@ describe('PoolsTable with a pool of applications', () => {
     // The next deletion starts with the first question.
     fireEvent.click(button('Delete'))
     expect(within(await screen.findByRole('dialog')).queryByText(/People are signed in/)).toBeNull()
+  })
+
+  it('asks once more when a server is silent, then forces', async () => {
+    const onDelete = vi.fn(async (_pool: VdiPoolRow, force?: boolean) => (force ? null : 'server_silent'))
+    show({}, onDelete)
+    fireEvent.click(button('Delete'))
+    const dialog = within(await screen.findByRole('dialog'))
+    fireEvent.click(dialog.getByRole('button', { name: 'Delete' }))
+    expect(await dialog.findByText('One of its servers does not answer. People may be signed in to it.')).toBeTruthy()
+    expect(dialog.queryByText(/People are signed in/)).toBeNull()
+    fireEvent.click(dialog.getByRole('button', { name: 'Delete anyway' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(onDelete.mock.calls.map(c => c.slice(1))).toEqual([[], [true]])
   })
 })
 
@@ -385,13 +398,38 @@ describe('ServersTable', () => {
     expect(screen.getByTestId('vdi-server-s1-sessions').textContent).toBe('-')
   })
 
+  it('shows nobody on a server that is off, whatever its last look says', async () => {
+    show([row({ power: 'stopped' })])
+    expect(screen.getByTestId('vdi-server-s1-sessions').textContent).toBe('-')
+    fireEvent.click(button('People on srv-1'))
+    const dialog = within(await screen.findByRole('dialog', { name: 'srv-1' }))
+    expect(dialog.getByText('Nobody is signed in.')).toBeTruthy()
+    expect(dialog.queryByText('VDILAB\\alice')).toBeNull()
+  })
+
+  it('still shows the last look of a server whose power is unknown', () => {
+    show([row({ power: 'unknown' })])
+    expect(screen.getByTestId('vdi-server-s1-sessions').textContent).toBe('2 of 10')
+  })
+
+  it('says in its state itself that a server is in maintenance, its notes under it', () => {
+    show([row({}, { trialDays: 3 }, { maintenance: true })])
+    expect(state()).toBe('In maintenance3 trial days left')
+    const icons = () => [...screen.getByTestId('vdi-desktop-s1-state').querySelectorAll('i')].map(i => i.className)
+    expect(icons()).toEqual(['ri-tools-line'])
+    cleanup()
+    // One that fell in error meanwhile says that instead.
+    show([row({ state: 'error', error: 'vm_missing' }, {}, { maintenance: true })])
+    expect(state()).toBe('The VM is gone from Proxmox')
+    expect(icons()).toEqual(['ri-error-warning-line'])
+  })
+
   it('says the installation of the role', () => {
     show([row({ state: 'provisioning', prepStep: 'role' }, null)])
     expect(state()).toContain('Installing the role')
   })
 
   it.each([
-    [{}, 'In maintenance', {}, { maintenance: true }],
     [{ trialDays: 14 }, '14 trial days left', {}, {}],
     [{ trialDays: 1 }, '1 trial day left', {}, {}],
     [{ overridden: ['MaxDisconnectionTime', 'LicenseServers'] }, 'Settings imposed by the domain: how long a disconnected session is kept, licence server', {}, {}],
@@ -521,6 +559,7 @@ describe('ServersTable', () => {
     it.each([
       ['server_has_sessions', /Sessions are still open.*Close them, or wait until everybody has left\./],
       ['server_not_in_maintenance', /Put the server in maintenance first/],
+      ['server_not_replaced', /This server would not be replaced.*Otherwise, delete the server\./],
       ['no_answer', /ProxCenter has not answered in time/],
       ['from_the_future', /The operation failed.*from_the_future/],
     ])('says %s in the dialog, and never forces after it', async (code, text) => {
@@ -632,6 +671,18 @@ describe('ServersTable', () => {
     ])('are told apart from %s', async (_what, server, text) => {
       show([server])
       expect((await people()).getByText(text)).toBeTruthy()
+    })
+
+    it('have the same room above the text in both questions, of a closing and of a removal', async () => {
+      const room = (dialog: HTMLElement) => getComputedStyle(dialog.querySelector('.MuiDialogContent-root')!).paddingTop
+      show([row({}, {}, { maintenance: true })])
+      fireEvent.click(button('Delete srv-1'))
+      const removal = room(await screen.findByRole('dialog', { name: 'Delete srv-1' }))
+      expect(removal).toBe('20px')
+      fireEvent.click(button('Cancel'))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      fireEvent.click((await people()).getByRole('button', { name: 'Close the session of VDILAB\\bob' }))
+      expect(room(await screen.findByRole('dialog', { name: /^Close the session/ }))).toBe(removal)
     })
 
     it('are signed out one at a time, after a word that names the person and what is lost', async () => {
@@ -754,6 +805,13 @@ describe('VdiOverview with application servers', () => {
     cleanup()
     renderWithProviders(<VdiOverview overview={{ ...DATA, alerts: [{ ...alerts[0], poolId: 'p1', name: 'vdi-1' }] }} />)
     expect(screen.getByTestId('vdi-alert-desktop_error').textContent).toBe('Desktop vdi-1 is in error (The desktop did not start)')
+  })
+
+  it('counts the desktops of a node only where there are some', () => {
+    const node = { connectionId: 'c1', node: 'pve1', cpuUsed: 1, cpuTotal: 8, memUsed: 1, memTotal: 8, desktops: 0, running: 0, nodeCpuTotal: 16, nodeMemTotal: 64 }
+    renderWithProviders(<VdiOverview overview={{ ...DATA, portals: { total: 0, online: 0 }, nodes: [node, { ...node, node: 'pve2', desktops: 2 }] }} />)
+    expect(screen.getByTestId('vdi-node-row-pve1').textContent).toMatch(/^pve1CPU/)
+    expect(within(screen.getByTestId('vdi-node-row-pve2')).getByText('0 desktops running of 2')).toBeTruthy()
   })
 
   it('makes a button only of the alerts that lead somewhere', () => {

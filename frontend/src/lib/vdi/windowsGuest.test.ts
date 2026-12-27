@@ -947,6 +947,18 @@ describe('readServer', () => {
     expect(script).not.toMatch(/SetValue|DeleteValue|CreateSubKey|shutdown/)
   })
 
+  // A fresh Windows Server holds one NUL there: every server would have a message.
+  it('takes a text of NUL and blanks for no welcome message, in both keys, text and caption', () => {
+    const part = script.slice(script.indexOf("$step = 'welcome_message'"))
+    for (const name of ["'Windows\\CurrentVersion\\Policies\\System'", "'Windows NT\\CurrentVersion\\Winlogon'", "'legalnoticetext'", "'legalnoticecaption'"]) expect(part).toContain(name)
+    const [, holds] = /if \(\[string\]\[Microsoft\.Win32\.Registry\]::GetValue\(.*\) -match '([^']+)'\) \{ \$welcome = \$true \}/.exec(part) ?? []
+    expect(holds).toBeTruthy()
+    // Written the same in .NET and here.
+    const isMessage = (text: string) => new RegExp(holds).test(text)
+    for (const text of ['', '\0', '\0\0', ' ', '\r\n\t', ' \0\r\n\u00a0']) expect([text, isMessage(text)]).toEqual([text, false])
+    for (const text of ['Legal notice', '\0 a', '.', '警告', '0', 'x00']) expect([text, isMessage(text)]).toEqual([text, true])
+  })
+
   it('leaves out a session whose SID cannot be read only once it has no user', () => {
     expect(script).toMatch(/if \(!WTSQueryUserToken\(id, out token\)\) \{\n\s+int code = Marshal\.GetLastWin32Error\(\);\n\s+if \(String\.IsNullOrEmpty\(Text\(id, UserName\)\)\) return null;\n\s+throw Error\(code\);/)
   })

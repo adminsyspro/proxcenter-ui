@@ -299,7 +299,7 @@ async function listedGuests(conn: Parameters<typeof pveFetch>[0]): Promise<Liste
 }
 
 /** Ask Proxmox itself (not the inventory cache) for one VMID: the node it is expected on, else the cluster. */
-async function guestOnPve(pool: VdiPool, vmid: number, node?: string): Promise<{ node: string; name: string } | null> {
+export async function guestOnPve(pool: Pick<VdiPool, "tenantId" | "connectionId">, vmid: number, node?: string): Promise<{ node: string; name: string } | null> {
   return runWithBackgroundTenant(pool.tenantId, async () => {
     const conn = await getConnectionById(pool.connectionId)
     if (node) {

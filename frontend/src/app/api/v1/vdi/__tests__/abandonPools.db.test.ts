@@ -133,6 +133,12 @@ describe.each(EACH)('deleting a %s that has VDI pools', place => {
     expect(own).toMatchObject({ status: 'success', details: { abandonedVdiPools: ['accounting', 'sales'] } })
   })
 
+  it('says of what stays behind that it was a server, in a pool of applications', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { type: 'apps' } })
+    expect((await remove(place, 'p1,p2')).status).toBe(200)
+    expect((await left()).map(r => [r.resourceId, (r.details as any).server])).toEqual([['d1', true], ['d2', true], ['d3', undefined]])
+  })
+
   it.each([['one that came since', 'p2'], ['one that is another', 'p1,p9'], ['one that has gone since', 'p1,p2,p3']])('is refused again when the pools have changed, %s', async (_what, said) => {
     const { status, body } = await remove(place, said)
     expect(status).toBe(409)

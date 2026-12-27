@@ -174,7 +174,8 @@ export function NodeRows({ nodes }: { nodes: VdiOverviewData['nodes'] }) {
         <Box key={`${n.connectionId}:${n.node}`} data-testid={`vdi-node-row-${n.node}`} sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', px: 1.5, py: 1, border: 1, borderColor: 'divider', borderRadius: 2 }}>
           <Box sx={{ minWidth: 0, flex: '1 1 130px' }}>
             <Tooltip title={n.node}><Typography variant='subtitle2' noWrap sx={{ fontWeight: 700 }}>{n.node}</Typography></Tooltip>
-            <Typography variant='caption' noWrap sx={{ color: 'text.secondary', display: 'block' }}>{t('overview.nodeRunning', { running: n.running, total: n.desktops })}</Typography>
+            {/* None on a node that only has application servers: their load is said, not a count of desktops. */}
+            {n.desktops > 0 && <Typography variant='caption' noWrap sx={{ color: 'text.secondary', display: 'block' }}>{t('overview.nodeRunning', { running: n.running, total: n.desktops })}</Typography>}
           </Box>
           <Box sx={{ flex: '1 1 150px', minWidth: 0 }}>
             <Typography variant='caption' sx={{ color: 'text.secondary' }}>{`CPU ${num(n.cpuUsed)} vCPU${n.nodeCpuTotal ? ` · ${share(n.cpuUsed, n.nodeCpuTotal)}` : ''}`}</Typography>

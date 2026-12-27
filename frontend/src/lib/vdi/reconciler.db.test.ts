@@ -773,6 +773,19 @@ describe('a desktop prepared for RDP before its first user', () => {
       expect(deps.prepareAppsServer).toHaveBeenCalledTimes(12)
     })
 
+    it('says of a clone that failed that it was a server', async () => {
+      const clone = async () => {
+        const f = servers({ cloneDesktop: vi.fn(async () => { throw new Error('clone failed') }) })
+        await runVdiPass(f.deps)
+        return failures(f.deps).map(e => [e.errorMessage, 'server' in e.details ? e.details.server : undefined])
+      }
+      await appsPool()
+      expect(await clone()).toEqual([['clone_failed', true]])
+      await prisma().deleteMany({})
+      await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { type: 'persistent' } })
+      expect(await clone()).toEqual([['clone_failed', undefined]])
+    })
+
     it('goes on from there when ProxCenter restarts in the middle', async () => {
       await appsPool()
       const f = servers({ prepareAppsServer: role(...TEN, 'restarting', 'ready') })
@@ -805,7 +818,7 @@ describe('a desktop prepared for RDP before its first user', () => {
       await passAt(f, MIN)
       expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_role_failed', prepStep: null })
       expect(f.guests.get(28601)?.status).toBe('stopped')
-      expect(failures(f.deps)).toEqual([expect.objectContaining({ errorMessage: 'rdp_role_failed', details: { poolId: 'p1', vmid: 28601, step: 'role', detail: 'install: exit_Failed 0x80131500' } })])
+      expect(failures(f.deps)).toEqual([expect.objectContaining({ errorMessage: 'rdp_role_failed', details: { poolId: 'p1', vmid: 28601, step: 'role', detail: 'install: exit_Failed 0x80131500', server: true } })])
       // One server, not the template: the pool goes on.
       expect(await lastError()).toBeNull()
     })
@@ -822,7 +835,7 @@ describe('a desktop prepared for RDP before its first user', () => {
       await passAt(f, 45 * MIN)
       expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_role_timeout' })
       expect(f.guests.get(28601)?.status).toBe('stopped')
-      expect(failures(f.deps)[0].details).toEqual({ poolId: 'p1', vmid: 28601, step: 'role', ...details })
+      expect(failures(f.deps)[0].details).toEqual({ poolId: 'p1', vmid: 28601, step: 'role', ...details, server: true })
     })
 
     describe('restarts, its role installed', () => {
@@ -962,7 +975,7 @@ describe('a desktop prepared for RDP before its first user', () => {
       await inStep(f, 'd1', 28601, 'configure')
       await passAt(f, MIN)
       expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_apps_needs_server' })
-      expect(failures(f.deps)[0].details).toEqual({ poolId: 'p1', vmid: 28601, step: 'configure', ...(detail && { detail }) })
+      expect(failures(f.deps)[0].details).toEqual({ poolId: 'p1', vmid: 28601, step: 'configure', ...(detail && { detail }), server: true })
       for (const call of [f.deps.guestIdentity, f.deps.configureGuest]) expect(call).not.toHaveBeenCalled()
       expect(await lastError()).toBe('rdp_apps_needs_server')
       await passAt(f, 2 * MIN)

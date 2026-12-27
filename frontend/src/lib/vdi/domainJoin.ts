@@ -11,6 +11,7 @@ import type { Prisma, VdiDesktop, VdiDomain, VdiPool } from "@prisma/client"
 
 import { prisma } from "@/lib/db/prisma"
 
+import { ofServer } from "./appsPool"
 import { computerMarker, type Directory, DirectoryError, type DirectoryErrorCode } from "./directory"
 import { withStoredDirectory } from "./directorySignIn"
 import { holdsLease, message, safeAudit, type Pass } from "./reconcilerPass"
@@ -138,7 +139,7 @@ export async function leaveDomain(pass: Pass, pool: VdiPool, known: VdiDesktop):
   const journal = (removed: Omit<Removed, "result"> & { result?: Removed["result"] }, left?: string) => safeAudit(pass, {
     action: "vdi.desktop.domain_leave", category: "vdi", resourceType: "vdi_desktop", resourceId: d.id, resourceName: d.name,
     tenantId: pool.tenantId, ...(left && { status: "warning" as const, errorMessage: left }),
-    details: { poolId: pool.id, vmid: d.vmid, domainId: pool.domainId, ...removed },
+    details: { poolId: pool.id, vmid: d.vmid, domainId: pool.domainId, ...removed, ...(left && ofServer(pool)) },
   })
   if (!pool.domainId) {
     await journal({ objectGuid: d.adObjectGuid }, "ad_domain_unknown")

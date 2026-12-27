@@ -2,14 +2,17 @@
 // Connection, vDC, template and protocols are fixed once created, its domain as
 // soon as it has a desktop. A deletion is handed to the reconciler: it destroys
 // the desktops through the capped PVE queue, then removes the pool. One of
-// applications whose servers had people on them at their last look takes ?force=1.
+// applications takes ?force=1 when its servers had people on them at their last look
+// (server_has_sessions), or when one that may be on has not been seen lately (server_silent).
+import type { VdiPool } from "@prisma/client"
 import { NextResponse } from "next/server"
 
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { checkDesktopNetworks, checkRdpPool, patchFitsPool, poolPatchSchema, poolWarnings, rdpRuleChanges } from "@/lib/vdi/api"
-import { isApps, seenSessions } from "@/lib/vdi/appsPool"
+import { isApps, seenSessions, someSilent } from "@/lib/vdi/appsPool"
+import { inventoryNow } from "@/lib/vdi/desktopVm"
 import { DomainRefusal } from "@/lib/vdi/domains"
 import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { holdDomain, holdPoolWithoutDesktop } from "@/lib/vdi/poolDomain"
@@ -95,21 +98,29 @@ async function handlePatch(req: Request, ctx: Ctx) {
   return NextResponse.json({ data: { ...poolView(updated, desktops), warnings: await poolWarnings(user, updated.desktopNetworks) } })
 }
 
+/** Why the servers of a pool are not destroyed without one more word. The last looks are enough: a server at a time is asked when it is deleted by itself. */
+async function peopleInDoubt(pool: VdiPool): Promise<"server_has_sessions" | "server_silent" | null> {
+  if (!isApps(pool)) return null
+  const servers = await prisma.vdiDesktop.findMany({ where: { poolId: pool.id }, select: { state: true, vmid: true, name: true, serverInfo: true, serverSeenAt: true } })
+  const guests = await inventoryNow(pool.connectionId)
+  if (seenSessions(servers, guests) > 0) return "server_has_sessions"
+  return someSilent(servers, guests) ? "server_silent" : null
+}
+
 async function handleDelete(req: Request, ctx: Ctx) {
   const access = await requireVdiManage()
   if (access.denied) return access.denied
   const { pool, denied } = await loadManagedPool(access.user as VdiUser, (await ctx.params).poolId)
   if (denied) return denied
 
-  // The last looks are enough here: a server at a time is asked when it is deleted by itself.
-  const occupied = isApps(pool!) && seenSessions(await prisma.vdiDesktop.findMany({ where: { poolId: pool!.id }, select: { state: true, serverInfo: true } })) > 0
-  if (occupied && new URL(req.url).searchParams.get("force") !== "1") return vdiCode("server_has_sessions", 409)
+  const doubt = await peopleInDoubt(pool!)
+  if (doubt && new URL(req.url).searchParams.get("force") !== "1") return vdiCode(doubt, 409)
 
   const [, desktops] = await prisma.$transaction([
     prisma.vdiPool.update({ where: { id: pool!.id }, data: { enabled: false, deletingAt: pool!.deletingAt ?? new Date() } }),
     prisma.vdiDesktop.updateMany({ where: { poolId: pool!.id, state: { not: "deleting" } }, data: { state: "deleting" } }),
   ])
-  await audit({ action: "vdi.pool.delete", category: "vdi", resourceType: "vdi_pool", resourceId: pool!.id, resourceName: pool!.name, details: { desktops: desktops.count, ...(occupied && { forced: true }) } })
+  await audit({ action: "vdi.pool.delete", category: "vdi", resourceType: "vdi_pool", resourceId: pool!.id, resourceName: pool!.name, details: { desktops: desktops.count, ...(doubt && { forced: true }) } })
   return NextResponse.json({ data: { id: pool!.id, deleting: true } }, { status: 202 })
 }
 

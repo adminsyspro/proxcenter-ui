@@ -8,7 +8,7 @@ import {
 } from '@mui/material'
 
 import { busySx, RefusalText, signalSx } from './PortalFields'
-import { formatDuration, silentFor, type VdiDesktopRow, type VdiServerSession } from './types'
+import { formatDuration, isOff, silentFor, type VdiDesktopRow, type VdiServerSession } from './types'
 import { usePaged } from './usePaged'
 
 interface Props {
@@ -28,7 +28,7 @@ export default function ServerSessionsDialog({ server, onClose, onCloseSession }
   const [leaving, setLeaving] = useState<VdiServerSession | null>(null)
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
-  const sessions = server?.server?.info?.sessions
+  const sessions = server && isOff(server) ? [] : server?.server?.info?.sessions
   const { rows, pager } = usePaged(sessions ?? [], 'vdi-server-sessions-pager')
   const silent = server ? silentFor(server) : null
 
@@ -90,7 +90,7 @@ export default function ServerSessionsDialog({ server, onClose, onCloseSession }
 
       <Dialog open={!!server && !!leaving} onClose={() => { if (!busy) setLeaving(null) }} maxWidth='xs' fullWidth aria-labelledby='vdi-server-sign-out'>
         <DialogTitle id='vdi-server-sign-out' sx={{ overflowWrap: 'anywhere' }}>{leaving ? t('servers.closeTitle', { account: leaving.account }) : ''}</DialogTitle>
-        <DialogContent><Typography variant='body2'>{t('servers.closeConfirm')}</Typography></DialogContent>
+        <DialogContent sx={{ pt: '20px !important' }}><Typography variant='body2'>{t('servers.closeConfirm')}</Typography></DialogContent>
         <DialogActions>
           <Button onClick={() => setLeaving(null)} disabled={busy}>{t('common.cancel')}</Button>
           <Button color='error' variant='contained' aria-disabled={busy || undefined} sx={busySx} onClick={closeSession}>{t('servers.closeSession')}</Button>

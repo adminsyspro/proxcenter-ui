@@ -41,6 +41,17 @@ describe('vdiAuditText', () => {
     expect(vdiAuditText(t, { action, error_message: code })).toMatch(text)
   })
 
+  it('speaks of a server where the row says that it is one, and of a desktop elsewhere', () => {
+    const row = (error_message: string, details?: unknown) => vdiAuditText(t, { action: 'vdi.desktop.provision', error_message, details })
+    for (const [code, server, desktop] of [['rdp_boot_failed', 'The server did not start', 'The desktop did not start'], ['clone_failed', /clone the server/, /clone the desktop/]] as const) {
+      for (const details of [{ server: true }, '{"vmid":131,"server":true}']) expect(row(code, details)).toMatch(server)
+      for (const details of [undefined, {}, { server: false }, { server: 'yes' }, 'cut {"server":true']) expect(row(code, details)).toMatch(desktop)
+    }
+    // One text for both: it names neither.
+    expect(row('rdp_role_failed', { server: true })).toBe(row('rdp_role_failed'))
+    expect(row('from_the_future', { server: true })).toBe('from_the_future')
+  })
+
   it('says of a test what its failed step means, as the dialog does', () => {
     const row = (step: string) => ({ action: 'vdi.domain.test', error_message: 'ad_refused', details: { steps: [{ step: 'connect', ok: true }, { step, ok: false, code: 'ad_refused' }] } })
     expect(vdiAuditText(t, row('create'))).toMatch(/may not create a computer/)

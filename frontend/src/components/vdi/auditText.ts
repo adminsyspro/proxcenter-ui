@@ -13,7 +13,7 @@ const OWN_TEXT: Record<string, string> = {
 const OF_POOLS = ['name_taken', 'clone_refused']
 
 /** Details may be kept as text, cut short or not. */
-function read(details: unknown): { pools?: unknown; steps?: unknown } {
+function read(details: unknown): { pools?: unknown; steps?: unknown; server?: unknown } {
   try {
     return (typeof details === 'string' ? JSON.parse(details) : details) ?? {}
   } catch {
@@ -26,10 +26,12 @@ export function vdiAuditText(t: Translate, row: { action: string; error_message:
   const { action, error_message: error } = row
   if (!action.startsWith('vdi.')) return error
   const area = action.split('.', 2).join('.')
-  const { pools, steps } = read(row.details)
+  const { pools, steps, server } = read(row.details)
   const failed = Array.isArray(steps) ? steps.find(s => s?.ok === false)?.step : undefined
   const keys = area === 'vdi.domain' ? [domainFailureKey(error, failed), `domains.errors.${error}`] : [OWN_TEXT[`${area}.${error}`]]
   if (area === 'vdi.pool' || area === 'vdi.desktop' || !OF_POOLS.includes(error)) keys.push(`errors.${error}`)
+  // Of an application server: its own text, where the shared one speaks of a desktop.
+  if (server === true) keys.unshift(`servers.errors.${error}`)
   const key = keys.find(k => k && t.has(`vdi.${k}`))
   return key ? t(`vdi.${key}`, { pools: Array.isArray(pools) ? pools.join(', ') : '-' }) : error
 }

@@ -43,6 +43,7 @@ import type { AuditLogEntry } from "@/lib/audit"
 import { prisma } from "@/lib/db/prisma"
 
 import { lookAtServers, scheduleServerStarts, type ServerMemory } from "./appsServers"
+import { ofServer } from "./appsPool"
 import type { AddressResult } from "./desktopAddress"
 import { inDirectory, leaveDomain, startLeaving, type DomainMemory, type GoneVm, type Leaving } from "./domainJoin"
 import type { LinuxState } from "./linuxGuest"
@@ -403,7 +404,7 @@ async function cloneDone(pass: Pass, pool: VdiPool, r: PromiseSettledResult<void
   // The PVE text can name nodes or guests outside a tenant's vDC: a code is kept, the text goes to the log.
   console.error(`[vdi-reconciler] clone of ${name} (VMID ${vmid}) failed:`, message(r.reason))
   if (rowId) await prisma.vdiDesktop.updateMany({ where: { id: rowId, state: "provisioning" }, data: { state: "error", error: "clone_failed", attempts: { increment: 1 } } })
-  await safeAudit(pass, { action: "vdi.desktop.provision", category: "vdi", resourceType: "vdi_desktop", resourceId: rowId ?? undefined, resourceName: name, tenantId: pool.tenantId, status: "failure", errorMessage: "clone_failed", details: { poolId: pool.id, vmid } })
+  await safeAudit(pass, { action: "vdi.desktop.provision", category: "vdi", resourceType: "vdi_desktop", resourceId: rowId ?? undefined, resourceName: name, tenantId: pool.tenantId, status: "failure", errorMessage: "clone_failed", details: { poolId: pool.id, vmid, ...ofServer(pool) } })
 }
 
 /** By the time of the last job, the oldest or none first: those a pass had no time for come before those it served. */

@@ -16,11 +16,14 @@ interface Props {
   pools: VdiPoolRow[]
   options: VdiOptions | null
   onEdit: (pool: VdiPoolRow) => void
-  /** `force`: people are signed in to its servers, and that was confirmed. Resolves to an error code of the API, or null. */
+  /** `force`: people are signed in to its servers, or may be, and that was confirmed. Resolves to an error code of the API, or null. */
   onDelete: (pool: VdiPoolRow, force?: boolean) => Promise<string | null>
   /** Gives up on these computers, that cannot leave the domain of the pool. */
   onForget: (pool: VdiPoolRow, desktopIds: string[]) => void
 }
+
+/** What the deletion of a pool of applications asks one more word for. */
+const DOUBTS: Record<string, 'pools.deleteOccupied' | 'pools.deleteSilent'> = { server_has_sessions: 'pools.deleteOccupied', server_silent: 'pools.deleteSilent' }
 
 const isApps = (p: VdiPoolRow) => p.type === 'apps'
 /** What keeps a pool from creating anything is said of servers or of desktops. */
@@ -56,7 +59,7 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
   const [toDelete, setToDelete] = useState<VdiPoolRow | null>(null)
   // Those that were shown: more may get stuck while the question is asked.
   const [forget, setForget] = useState<{ pool: VdiPoolRow; computers: Array<{ id: string; name: string }> } | null>(null)
-  const [occupied, setOccupied] = useState(false)
+  const [doubt, setDoubt] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
   const { rows, pager } = usePaged(pools, 'vdi-pools-pager')
 
@@ -80,18 +83,18 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
   // Not while the answer is awaited: it is for this pool.
   const closeDeletion = () => {
     if (deleting) return
-    setOccupied(false)
+    setDoubt(null)
     setToDelete(null)
   }
 
   const confirmDeletion = async () => {
     if (deleting || !toDelete) return
     setDeleting(true)
-    const code = await (occupied ? onDelete(toDelete, true) : onDelete(toDelete))
+    const code = await (doubt ? onDelete(toDelete, true) : onDelete(toDelete))
     setDeleting(false)
     // Somebody would lose their work: that is asked for itself. The page says any other refusal.
-    const ask = code === 'server_has_sessions'
-    setOccupied(ask)
+    const ask = code && DOUBTS[code] ? code : null
+    setDoubt(ask)
     if (!ask) setToDelete(null)
   }
 
@@ -187,13 +190,13 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
       <Dialog open={!!toDelete} onClose={closeDeletion} maxWidth='xs' fullWidth>
         <DialogTitle>{toDelete ? t('pools.deleteTitle', { name: toDelete.name }) : ''}</DialogTitle>
         <DialogContent sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {occupied && <Alert severity='warning'>{t('pools.deleteOccupied')}</Alert>}
+          {doubt && <Alert severity='warning'>{t(DOUBTS[doubt])}</Alert>}
           <Typography variant='body2'>{toDelete ? deletionText(toDelete) : ''}</Typography>
         </DialogContent>
         <DialogActions>
           <Button onClick={closeDeletion} disabled={deleting}>{t('common.cancel')}</Button>
           <Button color='error' variant='contained' aria-disabled={deleting || undefined} sx={busySx} onClick={confirmDeletion}>
-            {t(occupied ? 'pools.deleteAnyway' : 'pools.delete')}
+            {t(doubt ? 'pools.deleteAnyway' : 'pools.delete')}
           </Button>
         </DialogActions>
       </Dialog>

@@ -1031,7 +1031,8 @@ $step = 'welcome_message'
 $welcome = $false
 foreach ($k in 'Windows\CurrentVersion\Policies\System', 'Windows NT\CurrentVersion\Winlogon') {
   foreach ($n in 'legalnoticetext', 'legalnoticecaption') {
-    if ([string][Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\' + $k, $n, '')) { $welcome = $true }
+    # A fresh Windows Server holds one NUL there: that and blanks are no message.
+    if ([string][Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\' + $k, $n, '') -match '[^\s\x00]') { $welcome = $true }
   }
 }
 Answer @{

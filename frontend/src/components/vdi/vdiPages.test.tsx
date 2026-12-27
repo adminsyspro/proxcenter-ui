@@ -447,18 +447,21 @@ describe('VdiAdmin', () => {
       expect([...urls].filter(u => u.includes('entitlements'))).toEqual([])
     })
 
-    it('is deleted with ?force=1 only once people are said to be signed in', async () => {
+    it.each([
+      ['people are said to be signed in', 'server_has_sessions', 'Sessions are still open'],
+      ['a server is said to be silent', 'server_silent', /Cannot tell whether people/],
+    ])('is deleted with ?force=1 only once %s', async (_what, code, ofPage) => {
       renderWithProviders(<VdiAdmin />)
       openTab('Pools')
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
       const asked = await dialog()
-      refuse(409, 'server_has_sessions')
+      refuse(409, code)
       fireEvent.click(asked.getByRole('button', { name: 'Delete' }))
       fireEvent.click(await asked.findByRole('button', { name: 'Delete anyway' }))
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
       expect(requests()).toEqual([['DELETE', '/api/v1/vdi/pools/pa', undefined], ['DELETE', '/api/v1/vdi/pools/pa?force=1', undefined]])
       // The question was the dialog's: nothing is left to report on the page.
-      expect(screen.queryByText('Sessions are still open')).toBeNull()
+      expect(screen.queryByText(ofPage)).toBeNull()
     })
   })
 

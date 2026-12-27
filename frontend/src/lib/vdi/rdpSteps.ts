@@ -68,7 +68,7 @@ import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
 
 import { prisma } from "@/lib/db/prisma"
 
-import { APPS_LIMITS, isApps } from "./appsPool"
+import { APPS_LIMITS, isApps, ofServer } from "./appsPool"
 import { DirectoryError } from "./directory"
 import { claimComputer, recordedController } from "./domainJoin"
 import { cachedNode, holdLease, holdsLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
@@ -227,7 +227,7 @@ export async function freeOrBoot(pass: Pass, pool: VdiPool, d: VdiDesktop) {
  * (then the most recent one). From before or found in this pass. The pool goes
  * on once these desktops are deleted; those past their boot always do.
  */
-export function prepBlock(pass: Pass, pool: PoolRow): string | null {
+export function prepBlock(pass: Pick<Pass, "prepFailed">, pool: PoolRow): string | null {
   if (!offersRdp(pool)) return null
   const failed: { code: string; at: number }[] = []
   for (const d of pool.desktops) {
@@ -773,7 +773,7 @@ function fail(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, code: st
       console.error(`[vdi-reconciler] preparation of desktop ${d.id} (VMID ${d.vmid}) failed in ${step}: ${code}`, details.detail ?? "")
       await safeAudit(pass, {
         action: "vdi.desktop.provision", category: "vdi", resourceType: "vdi_desktop", resourceId: d.id, resourceName: d.name,
-        tenantId: pool.tenantId, status: "failure", errorMessage: code, details: { poolId: pool.id, vmid: d.vmid, step, ...details },
+        tenantId: pool.tenantId, status: "failure", errorMessage: code, details: { poolId: pool.id, vmid: d.vmid, step, ...details, ...ofServer(pool) },
       })
     },
   })

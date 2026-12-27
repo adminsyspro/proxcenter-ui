@@ -719,6 +719,14 @@ describe('a desktop that is deleted', () => {
     expect(names()).toEqual(['VDI-1$'])
   })
 
+  it('says that the computer it leaves is that of a server, in a pool of applications', async () => {
+    await pool({ type: 'apps', domainId: null })
+    const l = lab()
+    await leaving(l)
+    await l.passAt(MIN)
+    expect(audits(l, LEFT)).toEqual([expect.objectContaining({ errorMessage: 'ad_domain_unknown', details: expect.objectContaining({ server: true }) })])
+  })
+
   it('asks another controller when the domain no longer has the one it spoke to', async () => {
     await pool()
     const l = lab()

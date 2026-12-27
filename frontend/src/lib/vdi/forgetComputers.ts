@@ -14,6 +14,7 @@ import type { VdiPool } from "@prisma/client"
 import { audit } from "@/lib/audit"
 import { prisma } from "@/lib/db/prisma"
 
+import { ofServer } from "./appsPool"
 import { STUCK } from "./stuck"
 
 /**
@@ -30,7 +31,7 @@ export async function forgetComputers(pool: VdiPool, ids: string[]): Promise<str
       if (count === 0) continue
       await audit({
         action: "vdi.desktop.domain_leave", category: "vdi", resourceType: "vdi_desktop", resourceId: d.id, resourceName: d.name, tenantId: pool.tenantId,
-        status: "warning", errorMessage: "ad_forgotten", details: { poolId: pool.id, vmid: d.vmid, node: d.node, vmGone: true, domainId: pool.domainId, objectGuid: d.adObjectGuid },
+        status: "warning", errorMessage: "ad_forgotten", details: { poolId: pool.id, vmid: d.vmid, node: d.node, vmGone: true, domainId: pool.domainId, objectGuid: d.adObjectGuid, ...ofServer(pool) },
       }, tx)
       forgotten.push(d.id)
     }

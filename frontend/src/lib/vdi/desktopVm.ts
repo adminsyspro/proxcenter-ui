@@ -24,6 +24,10 @@ export type OwnVm =
 /** The inventory only saves a detour: a hung one is not waited for. */
 const INVENTORY_LIMIT_MS = 3_000
 
+/** The inventory, null when it cannot be read or takes too long. */
+export const inventoryNow = (connectionId: string, signal?: AbortSignal): ReturnType<typeof readGuests> =>
+  unlessAborted(readGuests(connectionId), AbortSignal.any([AbortSignal.timeout(INVENTORY_LIMIT_MS), ...(signal ? [signal] : [])])).catch(() => null)
+
 /**
  * Is the VM under this VMID the desktop's? Asked of Proxmox itself, once: a
  * VMID given to another VM keeps its old name in the inventory cache for
@@ -35,7 +39,7 @@ const INVENTORY_LIMIT_MS = 3_000
 export async function ownVm(conn: PveConn, connectionId: string, desktop: DesktopVm, signal: AbortSignal): Promise<OwnVm> {
   const what = `VM of desktop ${desktop.id} (VMID ${desktop.vmid})`
   try {
-    const inventory = await unlessAborted(readGuests(connectionId), AbortSignal.any([signal, AbortSignal.timeout(INVENTORY_LIMIT_MS)])).catch(() => null)
+    const inventory = await inventoryNow(connectionId, signal)
     let node = inventory?.get(desktop.vmid)?.node ?? desktop.node
     const read = () => pveFetch<{ name?: string; status?: string; uptime?: number } | null>(conn, `/nodes/${encodeURIComponent(node)}/qemu/${desktop.vmid}/status/current`, { signal })
     const current = await read().catch(async (e: unknown) => {

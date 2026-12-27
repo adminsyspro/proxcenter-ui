@@ -153,7 +153,7 @@ export default function VdiAdmin() {
     const r = await vdiSend(`/api/v1/vdi/pools/${p.id}${force ? '?force=1' : ''}`, 'DELETE', undefined, SERVER_LIMIT_MS)
     const code = r.ok === false ? r.code : null
     // The dialog asks once more by itself.
-    if (code !== 'server_has_sessions') report(r, machineOf(p))
+    if (code !== 'server_has_sessions' && code !== 'server_silent') report(r, machineOf(p))
     await pools.mutate()
     return code
   }

@@ -20,7 +20,7 @@ import { isProvider } from "@/lib/vdi/portalApi"
 import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { offersRdp } from "@/lib/vdi/rdpSteps"
 import { readGuests, withoutVm } from "@/lib/vdi/reconcilerRuntime"
-import { takeServerAway } from "@/lib/vdi/serverActions"
+import { takeServerAway, wentMissing, wouldBeReplaced } from "@/lib/vdi/serverActions"
 
 export const runtime = "nodejs"
 
@@ -89,7 +89,9 @@ async function remove(pool: VdiPool, row: VdiDesktop | null, action: "retry" | "
   if (!row) return { ok: false, code: "not_found", status: 404 }
   const refuse = (code: string): Removal => ({ ok: false, code, status: 409 })
   const { id, state, prepStep } = row
-  if (isApps(pool) && state === "ready") {
+  const ready = isApps(pool) && state === "ready"
+  if (ready && action === "retry" && !(await wouldBeReplaced(pool.id))) return refuse("server_not_replaced")
+  if (ready || wentMissing(pool, row)) {
     const away = await takeServerAway(pool, row, force)
     if (away !== "changed") return away.ok === true ? { ok: true, row, forced: away.forced } : refuse(away.code)
   } else {

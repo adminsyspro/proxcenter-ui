@@ -17,6 +17,8 @@ const m = vi.hoisted(() => ({
   read: vi.fn<(...a: any[]) => Promise<any>>(),
   occupied: vi.fn<(...a: any[]) => Promise<any>>(),
   close: vi.fn<(...a: any[]) => Promise<any>>(),
+  live: vi.fn<(...a: any[]) => Promise<any>>(),
+  inventory: vi.fn<(...a: any[]) => Promise<any>>(),
   logoffLoaded: false,
 }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
@@ -25,7 +27,7 @@ vi.mock('@/lib/vdi/guard', async (io) => ({
   ...(await io<typeof import('@/lib/vdi/guard')>()),
   requireVdiManage: async () => (access.denied ? { denied: access.denied } : { denied: null, user: access.user }),
 }))
-vi.mock('@/lib/vdi/reconcilerRuntime', () => ({ readGuests: async () => guests, withoutVm: async () => [] }))
+vi.mock('@/lib/vdi/reconcilerRuntime', () => ({ readGuests: m.inventory, guestOnPve: m.live, withoutVm: async () => [] }))
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: m.conn }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pve }))
 vi.mock('@/lib/vdi/windowsGuest', async io => ({ ...(await io<typeof import('@/lib/vdi/windowsGuest')>()), readServer: m.read, serverOccupied: m.occupied, closeServerSession: m.close }))
@@ -43,6 +45,8 @@ const info = (...on: object[]) => ({ sessions: on, trialDays: 90, roleInService:
 const somebody = (occupied: boolean) => ({ status: 'ok', occupied })
 /** Nobody at the last look. */
 const LOOKED = { serverInfo: info(), serverSeenAt: NOW, licenseServer: 'lic.corp.test' }
+/** A look of that many minutes ago. */
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000)
 const RAW = 'C:\\Users\\anna\\secret.docx'
 
 const answer = async (res: Response) => [res.status, await res.json()]
@@ -71,6 +75,8 @@ beforeEach(async () => {
   m.read.mockReset().mockRejectedValue(new Error('a click asks who is on the server, and nothing else'))
   m.occupied.mockReset().mockResolvedValue(somebody(false))
   m.close.mockReset().mockResolvedValue({ ok: true, closed: true })
+  m.live.mockReset().mockResolvedValue({ node: 'pve1', name: 'app-1' })
+  m.inventory.mockReset().mockImplementation(async () => guests)
   await resetVdi()
   await prismaTest.vdiDomain.create({ data: { id: 'dom1', name: 'Corp', dnsName: 'corp.test', netbiosName: 'CORP', controllers: ['dc1.corp.test'], bindUser: 'svc', bindPasswordEnc: 'enc', computersOu: 'OU=VDI,DC=corp,DC=test' } })
   await pool({ type: 'apps', domainId: 'dom1', namePattern: 'app-{n}', minSize: 1, maxSize: 1, spareCount: 0, sessionsPerServer: 10, licenseServer: 'new.corp.test', desktopNetworks: ['10.42.0.0/24'] })
@@ -173,6 +179,33 @@ describe.each(['retry', 'delete'] as const)('%s of a ready server', (action) => 
     expect(JSON.stringify(journal())).not.toContain('secret')
   })
 
+  it('is refused, forced or not, when nobody can tell and people were seen a moment ago', async () => {
+    await maintained()
+    m.occupied.mockResolvedValue({ status: 'pending' })
+    await change({ serverInfo: info(ANNA), serverSeenAt: ago(4) })
+    for (const force of [undefined, true]) expect(await go(force)).toEqual([409, 'server_has_sessions'])
+    // Nor does it matter why nobody can tell.
+    m.pve.mockRejectedValue(new Error(RAW))
+    expect(await go(true)).toEqual([409, 'server_has_sessions'])
+    expect(await deleted()).toBe(false)
+  })
+
+  it.each([['people seen more than 5 minutes ago', [ANNA], 6], ['nobody seen a moment ago', [], 1]])('is forced over %s', async (_what, on, minutes) => {
+    await maintained()
+    m.occupied.mockResolvedValue({ status: 'pending' })
+    await change({ serverInfo: info(...on), serverSeenAt: ago(minutes) })
+    expect(await go()).toEqual([409, 'server_silent'])
+    expect((await act({ action, force: true }))[0]).toBe(200)
+    expect(await deleted()).toBe(true)
+  })
+
+  it('takes the look that came while the server was asked', async () => {
+    await maintained()
+    m.occupied.mockImplementation(async () => { await change({ serverInfo: info(ANNA), serverSeenAt: ago(0) }); return { status: 'pending' } })
+    expect(await go(true)).toEqual([409, 'server_has_sessions'])
+    expect(await deleted()).toBe(false)
+  })
+
   it('asks nothing of a server that is off: nobody is on it', async () => {
     await maintained()
     await change({ serverInfo: info(ANNA) })
@@ -273,6 +306,129 @@ describe('a server that is not ready', () => {
   })
 })
 
+describe.each(['retry', 'delete'] as const)('%s of a server that was ready and whose VM is not in the inventory any more', (action) => {
+  const go = (force?: boolean) => refused({ action, ...(force !== undefined && { force }) })
+  const state = async () => (await row()).state
+  beforeEach(() => change({ state: 'error', error: 'vm_missing', rdpCertFingerprint: 'sha256:aa' }))
+
+  it('is refused while its VM is there with people on it, forced or not', async () => {
+    m.occupied.mockResolvedValue(somebody(true))
+    for (const force of [undefined, true]) expect(await go(force)).toEqual([409, 'server_has_sessions'])
+    expect(m.live).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }), 28601, 'pve1')
+    expect(await state()).toBe('error')
+  })
+
+  it('goes on when its VM is there with nobody on it, without a word of the maintenance', async () => {
+    expect((await act({ action }))[0]).toBe(200)
+    expect(m.occupied).toHaveBeenCalledTimes(1)
+    expect(await state()).toBe('deleting')
+    expect(journal()[0].details).not.toHaveProperty('forced')
+  })
+
+  it('goes on when its VM is there and off: nobody is on it', async () => {
+    m.pve.mockResolvedValue({ name: 'app-1', status: 'stopped' })
+    expect((await act({ action }))[0]).toBe(200)
+    expect(m.occupied).not.toHaveBeenCalled()
+    expect(await state()).toBe('deleting')
+  })
+
+  it.each([
+    ['its VM is there and nobody can tell who is on it', () => m.occupied.mockResolvedValue({ status: 'pending' })],
+    ['Proxmox does not say whether it is there', () => m.live.mockRejectedValue(new Error(RAW))],
+    ['its VMID has another name', () => { m.live.mockResolvedValue({ node: 'pve1', name: 'renamed' }); m.pve.mockResolvedValue({ name: 'renamed', status: 'running' }) }],
+  ])('wants one more confirmation when %s, and writes that it was given', async (_what, silence) => {
+    silence()
+    expect(await go()).toEqual([409, 'server_silent'])
+    expect(await state()).toBe('error')
+    m.audit.mockClear()
+    expect((await act({ action, force: true }))[0]).toBe(200)
+    expect(await state()).toBe('deleting')
+    expect(journal()).toEqual([expect.objectContaining({ action: `vdi.desktop.${action}`, details: expect.objectContaining({ forced: true }) })])
+    expect(JSON.stringify(journal())).not.toContain('secret')
+  })
+
+  it('is refused, forced or not, when nobody can tell and people were seen a moment ago', async () => {
+    m.live.mockRejectedValue(new Error(RAW))
+    await change({ serverInfo: info(ANNA), serverSeenAt: ago(2) })
+    for (const force of [undefined, true]) expect(await go(force)).toEqual([409, 'server_has_sessions'])
+    expect(await state()).toBe('error')
+  })
+
+  it('goes on once Proxmox itself says that there is no such VM', async () => {
+    m.live.mockResolvedValue(null)
+    await change({ serverInfo: info(ANNA), serverSeenAt: ago(1) })
+    expect((await act({ action }))[0]).toBe(200)
+    expect(m.pve).not.toHaveBeenCalled()
+    expect(await state()).toBe('deleting')
+    expect(journal()[0].details).not.toHaveProperty('forced')
+  })
+
+  it('has the rules of its new state when it came back while it was asked', async () => {
+    m.occupied.mockImplementationOnce(async () => { await change({ state: 'ready', error: null }); return somebody(false) })
+    expect(await go()).toEqual([409, 'server_not_in_maintenance'])
+    expect(await state()).toBe('ready')
+  })
+
+  it('waits no longer than the limit, all of it together', async () => {
+    const fire = limitInHand()
+    m.live.mockImplementation(() => new Promise(() => {}))
+    const answered = go()
+    await vi.waitFor(() => expect(m.live).toHaveBeenCalled())
+    fire()
+    expect(await answered).toEqual([409, 'server_silent'])
+  })
+
+  it.each([
+    ['that never was ready', { rdpCertFingerprint: null }],
+    ['whose preparation failed', { error: 'rdp_role_failed' }],
+  ])('asks nothing of one %s', async (_what, data) => {
+    await change(data)
+    expect((await act({ action }))[0]).toBe(200)
+    expect(m.live).not.toHaveBeenCalled()
+    expect(m.pve).not.toHaveBeenCalled()
+    expect(await state()).toBe('deleting')
+  })
+})
+
+describe('a ready server that would not be replaced', () => {
+  const ofPool = (data: Record<string, unknown>) => prismaTest.vdiPool.update({ where: { id: 'p1' }, data })
+  const replaced = async () => (await act({ action: 'retry' }))[0]
+  beforeEach(() => change({ maintenanceAt: NOW }))
+
+  it.each([
+    ['in a paused pool', () => ofPool({ enabled: false })],
+    ['in a pool that is held', () => ofPool({ lastError: 'template_missing' })],
+    ['in a pool with more servers than its number', () => desktop('d2', 28602, 'ready', { name: 'app-2' })],
+    ['in a pool with more servers than its number, one in error', () => desktop('d2', 28602, 'error', { name: 'app-2', error: 'rdp_role_failed' })],
+    ['in a pool that three failures hold, before a pass has written it', async () => {
+      await ofPool({ minSize: 9, maxSize: 9 })
+      for (const n of [2, 3, 4]) await desktop(`d${n}`, 28600 + n, 'error', { name: `app-${n}`, error: 'rdp_role_failed' })
+    }],
+  ])('is not recreated %s, forced or not, and is asked nothing', async (_what, given) => {
+    await given()
+    for (const force of [undefined, true]) expect(await refused({ action: 'retry', force })).toEqual([409, 'server_not_replaced'])
+    expect(m.pve).not.toHaveBeenCalled()
+    expect(m.occupied).not.toHaveBeenCalled()
+    expect((await row()).state).toBe('ready')
+    // Deleting it is another matter.
+    expect((await act({ action: 'delete' }))[0]).toBe(200)
+  })
+
+  it('is recreated in a pool that has its number, those on their way out left aside', async () => {
+    await desktop('d2', 28602, 'deleting', { name: 'app-2' })
+    expect(await replaced()).toBe(200)
+  })
+
+  it('is recreated as before once in error, and so is a desktop', async () => {
+    await ofPool({ enabled: false, lastError: 'template_missing' })
+    await change({ state: 'error', error: 'rdp_role_failed' })
+    expect(await replaced()).toBe(200)
+    await ofPool({ type: 'persistent' })
+    await change({ state: 'error', error: 'rdp_boot_failed' })
+    expect(await replaced()).toBe(200)
+  })
+})
+
 describe.each(['persistent', 'apps'])('a row that changed since it was read, in a pool of type %s', (type) => {
   beforeEach(() => prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { type } }))
   /** What the route reads first: a row in error. */
@@ -351,7 +507,7 @@ describe('DELETE .../desktops/{desktopId}/sessions', () => {
     expect(await row()).toMatchObject(later)
   })
 
-  it('takes both out when two people are signed out at once', async () => {
+  it('never puts both back when two people are signed out at once', async () => {
     expect((await Promise.all([close(), close({ id: BEN.id, sid: BEN.sid })])).map(([status]) => status)).toEqual([200, 200])
     // One of the two may lose the race: the other person is never put back in its place.
     const left = ((await row()).serverInfo as any).sessions
@@ -468,6 +624,7 @@ describe('DELETE of a pool of applications', () => {
   })
 
   it('goes on when nobody was on them, whatever a server on its way out showed, and asks nothing', async () => {
+    await change({ serverSeenAt: ago(4) })
     await desktop('d2', 28602, 'deleting', { name: 'app-2', serverInfo: info(ANNA) })
     await desktop('d3', 28603, 'provisioning', { name: 'app-3' })
     expect((await remove())[0]).toBe(202)
@@ -476,8 +633,44 @@ describe('DELETE of a pool of applications', () => {
   })
 
   it('does not say forced when nobody was on them', async () => {
+    await change({ serverSeenAt: ago(0) })
     expect((await remove({ force: '1' }))[0]).toBe(202)
     expect(journal()[0].details).toEqual({ desktops: 1 })
+  })
+
+  const shown = (status: string, name = 'app-1') => guests.set(28601, { node: 'pve1', status, name, template: false })
+
+  it.each([
+    ['was never looked at', { serverInfo: null, serverSeenAt: null }, () => shown('running')],
+    ['said nothing for 6 minutes', { serverSeenAt: new Date(Date.now() - 6 * 60_000) }, () => shown('running')],
+    ['said nothing for 6 minutes, its power unknown', { serverSeenAt: new Date(Date.now() - 6 * 60_000) }, () => {}],
+    ['said nothing for 6 minutes, the inventory unreadable', { serverSeenAt: new Date(Date.now() - 6 * 60_000) }, () => m.inventory.mockRejectedValue(new Error(RAW))],
+    ['said nothing for 6 minutes, another VM, off, under its VMID', { serverSeenAt: new Date(Date.now() - 6 * 60_000) }, () => shown('stopped', 'other')],
+  ])('wants one more confirmation when a ready server %s, and writes that it was given', async (_what, data, given) => {
+    await change({ serverInfo: info(), ...data } as any)
+    given()
+    expect(await remove()).toEqual([409, { error: 'server_silent' }])
+    expect((await stored()).deletingAt).toBeNull()
+    m.audit.mockClear()
+    expect((await remove({ force: '1' }))[0]).toBe(202)
+    expect(journal()[0].details).toEqual({ desktops: 1, forced: true })
+  })
+
+  it('says that there are people before it says that a server is silent', async () => {
+    await desktop('d2', 28602, 'ready', { name: 'app-2', ...LOOKED, serverInfo: info(ANNA) })
+    expect(await remove()).toEqual([409, { error: 'server_has_sessions' }])
+  })
+
+  it('counts nobody on a server that is off, whatever its last look says', async () => {
+    await change({ serverInfo: info(ANNA) })
+    shown('stopped')
+    expect((await remove())[0]).toBe(202)
+    expect(journal()[0].details).toEqual({ desktops: 1 })
+  })
+
+  it('does not wait for the word of a server that is not ready', async () => {
+    await change({ state: 'provisioning', prepStep: 'role', serverSeenAt: null })
+    expect((await remove())[0]).toBe(202)
   })
 
   it('leaves a pool of desktops as before', async () => {
@@ -485,5 +678,6 @@ describe('DELETE of a pool of applications', () => {
     await change({ serverInfo: info(ANNA) })
     expect((await remove())[0]).toBe(202)
     expect(journal()[0].details).toEqual({ desktops: 1 })
+    expect(m.inventory).not.toHaveBeenCalled()
   })
 })

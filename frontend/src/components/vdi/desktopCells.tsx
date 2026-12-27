@@ -24,6 +24,9 @@ const STATE_ICONS: Record<string, string> = {
   error: 'ri-error-warning-line',
 }
 
+/** A ready server that people are kept away from, not a state of its own. */
+const MAINTENANCE_ICON = 'ri-tools-line'
+
 /** A server that is ready is shared, not free. */
 const WORDS = {
   desktop: { ready: 'desktops.states.ready', rebuild: 'desktops.thenRebuild' },
@@ -127,7 +130,12 @@ export function LoadCells({ desktop: d }: { desktop: VdiDesktopRow }) {
 export function StateCell({ desktop: d, kind, children }: { desktop: VdiDesktopRow; kind: VdiMachine; children?: ReactNode }) {
   const t = useTranslations('vdi')
   const failed = d.state === 'error' && d.error
-  const text = failed ? vdiErrorText(t as any, d.error, kind) : t(d.state === 'ready' ? WORDS[kind].ready : `desktops.states.${d.state}` as any)
+  const maintenance = d.state === 'ready' && !!d.server?.maintenance
+  const stateKey = () => {
+    if (maintenance) return 'servers.inMaintenance'
+    return d.state === 'ready' ? WORDS[kind].ready : `desktops.states.${d.state}`
+  }
+  const text = failed ? vdiErrorText(t as any, d.error, kind) : t(stateKey() as any)
   const code = failure(d)
   const title = code && vdiRemedyText(t as any, code, kind) !== null ? `${vdiErrorText(t as any, code, kind)}. ${hint(t, code, kind)}` : text
   const step = d.state === 'provisioning' && d.prepStep && t.has(`desktops.prepSteps.${d.prepStep}` as any) ? t(`desktops.prepSteps.${d.prepStep}` as any) : null
@@ -135,7 +143,7 @@ export function StateCell({ desktop: d, kind, children }: { desktop: VdiDesktopR
   return (
     <TableCell data-testid={`vdi-desktop-${d.id}-state`}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, color: d.state === 'error' ? 'error.main' : 'text.primary' }}>
-        <i className={STATE_ICONS[d.state] ?? 'ri-question-line'} style={{ fontSize: 16, flexShrink: 0 }} />
+        <i className={maintenance ? MAINTENANCE_ICON : STATE_ICONS[d.state] ?? 'ri-question-line'} style={{ fontSize: 16, flexShrink: 0 }} />
         <Tooltip title={title}>
           {/* Read in full: why it failed can be long, and so can a state in French. */}
           <Typography variant='body2' sx={{ color: 'inherit', minWidth: 0, overflowWrap: 'anywhere' }}>

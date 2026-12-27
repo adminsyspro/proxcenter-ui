@@ -11,6 +11,7 @@ import { Prisma, type VdiDesktop } from "@prisma/client"
 
 import { databaseSchema } from "@/lib/db/prisma"
 
+import { ofServer } from "./appsPool"
 import { refuseVdiPools, type PoolsPlace } from "./poolsRemain"
 import { isStuck } from "./stuck"
 
@@ -44,7 +45,7 @@ export async function abandonVdiPools(tx: Prisma.TransactionClient, what: string
 
   const desktops = await tx.vdiDesktop.findMany({
     where: { poolId: { in: givenUp }, pool: where },
-    include: { pool: { select: { name: true, tenantId: true, domainId: true } }, sessions: { where: { endedAt: null }, select: { id: true } } },
+    include: { pool: { select: { name: true, type: true, tenantId: true, domainId: true } }, sessions: { where: { endedAt: null }, select: { id: true } } },
     orderBy: { name: "asc" },
   })
   const { audit } = await import("@/lib/audit")
@@ -55,6 +56,7 @@ export async function abandonVdiPools(tx: Prisma.TransactionClient, what: string
       status: "warning", errorMessage: leftBehind(d),
       details: {
         poolId: d.poolId, pool, vmid: d.vmid, node: d.node,
+        ...ofServer(d.pool),
         ...(isStuck(d) && { vmGone: true }),
         ...(domainId && { domainId, objectGuid: d.adObjectGuid }),
         ...(journalIn && { tenantId }),

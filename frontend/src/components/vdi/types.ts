@@ -1,4 +1,5 @@
 // Shapes of the VDI API (roadmap#285) as the screens read them.
+import { LOOK_OLD_MS } from '@/lib/vdi/appsPool'
 import type { ServerInfo } from '@/lib/vdi/windowsGuest'
 
 export type VdiPoolType = 'persistent' | 'apps'
@@ -307,14 +308,14 @@ export function formatDuration(seconds: number): string {
   return m ? `${h} h ${m} min` : `${h} h`
 }
 
-/** A server looks silent once its last look is this old: one is taken every minute. */
-const SILENT_AFTER_S = 5 * 60
+/** Known to be off: nobody is on it, whatever its last look says. */
+export const isOff = ({ power }: Pick<VdiDesktopRow, 'power'>) => power === 'stopped'
 
 /** For how many seconds a server that is on has not answered, null while it does or when nothing can be said. */
 export function silentFor({ power, server }: VdiDesktopRow): number | null {
   if (power !== 'running' || !server?.seenAt) return null
-  const seconds = (Date.now() - new Date(server.seenAt).getTime()) / 1000
-  return seconds > SILENT_AFTER_S ? seconds : null
+  const ms = Date.now() - new Date(server.seenAt).getTime()
+  return ms > LOOK_OLD_MS ? ms / 1000 : null
 }
 
 export type VdiLoadTimeframe = 'hour' | 'day' | 'week'

@@ -12,7 +12,7 @@ import ForgetDialog from './ForgetDialog'
 import { signalSx } from './PortalFields'
 import ServerRemovalDialog from './ServerRemovalDialog'
 import ServerSessionsDialog from './ServerSessionsDialog'
-import { formatDuration, silentFor, type VdiDesktopRow, type VdiPoolRow, type VdiServerSession } from './types'
+import { formatDuration, isOff, silentFor, type VdiDesktopRow, type VdiPoolRow, type VdiServerSession } from './types'
 import { usePaged } from './usePaged'
 
 interface Props {
@@ -34,7 +34,7 @@ const NOTE_SX = { display: 'block', lineHeight: 1.3, overflowWrap: 'anywhere' } 
 function ServerNotes({ server: d, licensed }: { server: VdiDesktopRow; licensed: boolean }) {
   const t = useTranslations('vdi')
   if (d.state !== 'ready' || !d.server) return null
-  const { maintenance, info } = d.server
+  const { info } = d.server
   const silent = silentFor(d)
   const trial = licensed ? null : info?.trialDays ?? null
   const setting = (name: string) => (t.has(`servers.settings.${name}` as any) ? t(`servers.settings.${name}` as any) : name)
@@ -48,7 +48,6 @@ function ServerNotes({ server: d, licensed }: { server: VdiDesktopRow; licensed:
 
   return (
     <>
-      {maintenance && <Typography variant='caption' sx={{ ...NOTE_SX, color: 'text.secondary' }}>{t('servers.inMaintenance')}</Typography>}
       {warnings.map(text => <Typography key={text} variant='caption' sx={[NOTE_SX, signalSx('warning')]}>{text}</Typography>)}
       {info?.welcomeMessage && (
         <Tooltip title={t('servers.welcomeMessageHelp')} describeChild>
@@ -137,7 +136,7 @@ export default function ServersTable({ pool, servers, onMaintenance, onRemove, o
                 <LoadCells desktop={d} />
                 <TableCell data-testid={`vdi-server-${d.id}-sessions`}>
                   <Typography variant='body2' noWrap>
-                    {d.server?.info ? t('servers.sessionsOf', { count: d.server.info.sessions.length, max: pool.sessionsPerServer ?? APPS_LIMITS.defaultSessions }) : '-'}
+                    {d.server?.info && !isOff(d) ? t('servers.sessionsOf', { count: d.server.info.sessions.length, max: pool.sessionsPerServer ?? APPS_LIMITS.defaultSessions }) : '-'}
                   </Typography>
                 </TableCell>
                 <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>{actions(d)}</TableCell>

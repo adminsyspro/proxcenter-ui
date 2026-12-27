@@ -4,6 +4,7 @@
  */
 import type { VdiDesktop, VdiPool } from "@prisma/client"
 
+import type { ReconcilerGuest } from "./reconciler"
 import type { ServerInfo } from "./windowsGuest"
 
 export const isApps = (pool: Pick<VdiPool, "type">) => pool.type === "apps"
@@ -11,12 +12,37 @@ export const isApps = (pool: Pick<VdiPool, "type">) => pool.type === "apps"
 /** `build`: the oldest Windows Server taken (2019). */
 export const APPS_LIMITS = { servers: 20, sessions: 100, defaultSessions: 10, build: 17763, trialWarningDays: 14 } as const
 
+/** A server is looked at once a minute: past this, what it said is old. The screens and the routes go by the same. */
+export const LOOK_OLD_MS = 5 * 60_000
+
+/** For the details of an audit row about a failure: the texts are not those of a desktop. */
+export const ofServer = (pool: Pick<VdiPool, "type">) => (isApps(pool) ? { server: true } : {})
+
 /** What a server said at its last look, checked before it was stored (appsServers.ts); null before the first one, or for anything else. */
 export function storedInfo({ serverInfo }: Pick<VdiDesktop, "serverInfo">): ServerInfo | null {
   const info = serverInfo as Partial<ServerInfo> | null
   return Array.isArray(info?.sessions) ? (info as ServerInfo) : null
 }
 
-/** How many people were signed in to these servers at their last look. One being destroyed no longer counts. */
-export const seenSessions = (servers: Array<Pick<VdiDesktop, "state" | "serverInfo">>) =>
-  servers.filter(d => d.state !== "deleting").reduce((sum, d) => sum + (storedInfo(d)?.sessions.length ?? 0), 0)
+type Look = Pick<VdiDesktop, "serverInfo" | "serverSeenAt">
+type Guests = Map<number, ReconcilerGuest> | null
+
+const seenLately = ({ serverSeenAt }: Pick<Look, "serverSeenAt">) => serverSeenAt !== null && Date.now() - serverSeenAt.getTime() < LOOK_OLD_MS
+/** Did its last look, one that is not old, show people? */
+export const peopleSeenLately = (server: Look) => seenLately(server) && (storedInfo(server)?.sessions.length ?? 0) > 0
+
+/** The servers of a pool that people may be on: not one being destroyed, nor one the inventory shows off, by its name too. Null: it says nothing. */
+function mayHavePeople<T extends Pick<VdiDesktop, "state" | "vmid" | "name">>(servers: T[], guests: Guests): T[] {
+  return servers.filter(d => {
+    const shown = guests?.get(d.vmid)
+    return d.state !== "deleting" && !(shown?.name === d.name && shown.status === "stopped")
+  })
+}
+
+/** How many people were signed in to these servers at their last look. */
+export const seenSessions = (servers: Array<Pick<VdiDesktop, "state" | "vmid" | "name" | "serverInfo">>, guests: Guests) =>
+  mayHavePeople(servers, guests).reduce((sum, d) => sum + (storedInfo(d)?.sessions.length ?? 0), 0)
+
+/** Is there a ready server that has not said for a while who is on it? */
+export const someSilent = (servers: Array<Pick<VdiDesktop, "state" | "vmid" | "name" | "serverSeenAt">>, guests: Guests) =>
+  mayHavePeople(servers, guests).some(d => d.state === "ready" && !seenLately(d))

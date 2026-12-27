@@ -166,9 +166,9 @@ export async function buildVdiOverview(
     usersByKind,
     nodes: [...nodeAgg.values()],
     desktops,
-    /** Null without a pool of applications. `sessions`: people signed in at the last looks. */
+    /** Null without a pool of applications. `sessions`: people signed in at the last looks, nobody on a server that is off. */
     servers: pools.some(isApps)
-      ? { total: servers.length, ready: servers.filter(d => d.state === "ready").length, maintenance: servers.filter(d => d.maintenanceAt !== null).length, sessions: seenSessions(servers) }
+      ? { total: servers.length, ready: servers.filter(d => d.state === "ready").length, maintenance: servers.filter(d => d.maintenanceAt !== null).length, sessions: pools.filter(isApps).reduce((sum, p) => sum + seenSessions(p.desktops, guestMaps.get(p.connectionId) ?? null), 0) }
       : null,
     openSessions,
     vdiUsers,

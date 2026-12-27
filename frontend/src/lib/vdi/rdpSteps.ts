@@ -3,6 +3,8 @@
  * Linux: the steps are the same, and the questions too, each asked in the way of
  * the system that the guest says it runs (reconcilerRuntime.ts). What is said here
  * of Windows holds for Linux, but for the domains, which are for Windows only.
+ * A server of a pool of applications is a desktop here, but for its last step: it
+ * gets a role, and stays on.
  *
  * A desktop of a pool that offers RDP is booted once after its clone, named and
  * configured through the guest agent, then its certificate and machine SID are
@@ -18,7 +20,8 @@
  *   really on accepts: the inventory may be late. Only in a pool that starts
  *   nothing does it go on as it is;
  * - `configure`: waits for the end of Windows' setup, then names the computer,
- *   turns RDP on with a certificate of its own, and Windows restarts;
+ *   turns RDP on with a certificate of its own, and Windows restarts. In a pool of
+ *   applications, a system that cannot host them is refused before that;
  * - `join`: only in a pool with a domain. Once restarted under its name, the
  *   desktop joins it with a one-time password (domainJoin.ts), and Windows restarts.
  *   One that is a member already goes on, its password untouched;
@@ -27,7 +30,17 @@
  *   desktop is a member of it, with its secure channel up, and has changed the
  *   password it joined with. Once they are stored, the VM is told to shut down;
  *   a stored certificate with this step is a shutdown still to be asked for;
- * - `stop`: waits for the VM to be stopped, then the desktop is `ready`.
+ * - `stop`: waits for the VM to be stopped, then the desktop is `ready`;
+ * - `role`: in a pool of applications, instead of the shutdown and of `stop`. The
+ *   write that stores the certificate moves the server here. Windows is asked at every
+ *   pass to go one step further with the role that lets people share it: it
+ *   installs it, restarts, then says `ready`, and the server is `ready` with its VM on.
+ *   It is the guest that remembers where it stands, so a ProxCenter that has just
+ *   started asks the same thing. The server keeps its slot on its node meanwhile.
+ *
+ * A server is `ready` by the end of `role` only. One that goes missing after that has
+ * its certificate, and is `ready` again with its VM; any other starts over (see
+ * `freeOrBoot`). What is done with a server that is ready is in appsServers.ts.
  *
  * In a pool that stops offering RDP meanwhile, a desktop is given back `ready`,
  * in error only if its VM is gone: at once while it waits for its boot; else shut down first, once
@@ -53,6 +66,7 @@ import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
 
 import { prisma } from "@/lib/db/prisma"
 
+import { APPS_LIMITS, isApps } from "./appsPool"
 import { DirectoryError } from "./directory"
 import { claimComputer, recordedController } from "./domainJoin"
 import { cachedNode, holdLease, holdsLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
@@ -72,6 +86,8 @@ const STEP_LIMIT_MS = 5 * 60_000
  * be restarting, or Windows left to choose one that does not have the computer yet.
  */
 const CHANNEL_LIMIT_MS = 30 * 60_000
+/** The role of a server: 7 minutes on 2 processors at the lab, its restart left out. */
+const ROLE_LIMIT_MS = 45 * 60_000
 /** The end of a step whose questions all went unanswered: Proxmox out of reach all along. */
 const STEP_HARD_LIMIT_MS = 15 * 60_000
 /** Passes given to a listener that is not up after a `configureGuest` whose answer was lost, before another one. */
@@ -81,7 +97,7 @@ const QUIET_MS = 3 * 60_000
 /** Proxmox forces a VM off this long after a shutdown it took, even one whose answer was lost. */
 const SHUTDOWN_LIMIT_MS = 120_000
 /**
- * Windows restarts 5 s after `configureGuest` answered. Until then, and while it
+ * Windows restarts 5 s after `configureGuest` answered, or once its role is installed. Until then, and while it
  * goes down, a desktop whose name was right already gives a perfect identity;
  * a complete one after the restart takes 30 s at the very least.
  */
@@ -93,10 +109,11 @@ const MAX_REFUSED_AUDITED = 16
 export const WINDOWS_NAME = /^(?!\d+$)[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?$/i
 
 /** Failures of the template, not of one desktop: every other clone would end the same way. */
-const TEMPLATE_CODES = ["rdp_not_generalized", "rdp_not_windows", "rdp_linux_incomplete"]
+const TEMPLATE_CODES = ["rdp_not_generalized", "rdp_not_windows", "rdp_linux_incomplete", "rdp_apps_needs_server"]
 const DESKTOP_CODES = [
   "rdp_boot_failed", "rdp_setup_timeout", "rdp_configure_failed", "rdp_no_address", "rdp_verify_failed", "rdp_stop_timeout",
   "rdp_domain_not_found", "rdp_domain_join_failed", "rdp_ad_name_taken", "rdp_ad_refused", "rdp_ad_unreachable",
+  "rdp_role_failed", "rdp_role_timeout",
 ]
 const isTemplateError = (code: string | null) => code !== null && TEMPLATE_CODES.includes(code)
 /** Is it the code of a failed preparation? */
@@ -144,6 +161,8 @@ export interface PrepMemory extends StepMemory, KnownSystem {
   before?: string
   /** When `configureGuest`, or `joinDomain`, last started: Windows restarts after either. */
   configuredAt?: number
+  /** When a server last said that it restarts, its role installed. */
+  restartsAt?: number
   /** When the last request to shut down ended, whatever its answer. */
   shutdownAt?: number
   /** Over the limit in a pool that stopped offering RDP: nothing more is tried, it is given back. The code says what did not end. */
@@ -164,9 +183,13 @@ type JoinAnswer = Waiting | Failed | { kind: "joined" } | { kind: "idle" }
 /** `renewed`: it is a member of its domain, with a password of its own. */
 type VerifyAnswer = Waiting | Failed | { kind: "renewed" } | { kind: "verified"; machineSid: string; fingerprint: string; address: string }
 type StopAnswer = Waiting | { kind: "stopped" }
+/** `licenseServer`: the one written in Windows with the role. */
+type RoleAnswer = Waiting | Failed | { kind: "hosting"; licenseServer: string | null }
 
 /** What a desktop that starts the steps is written with. */
 export const bootStep = (now: Date) => ({ state: "provisioning", prepStep: "boot", prepStepAt: now, attempts: 0, error: null })
+/** The same for one whose identity was read, but that nobody had: it is read again. */
+const startOver = (now: Date) => ({ ...bootStep(now), rdpCertFingerprint: null, machineSid: null })
 const freed = { state: "ready", prepStep: null, prepStepAt: null, attempts: 0, error: null }
 
 export const offersRdp = (pool: Pick<VdiPool, "protocols">) => pool.protocols.includes("rdp")
@@ -183,6 +206,8 @@ async function needsPreparation(pool: VdiPool, d: VdiDesktop): Promise<boolean> 
 
 /** What a desktop whose VM is there and that has no user becomes: free, or on its way to be. */
 export async function freeOrBoot(pass: Pass, pool: VdiPool, d: VdiDesktop) {
+  // Of the servers with a certificate, only one that was ready goes missing: the others fail in their step.
+  if (isApps(pool)) return d.state === "error" && d.rdpCertFingerprint ? { state: "ready", error: null } : startOver(pass.now)
   return (await needsPreparation(pool, d)) ? bootStep(pass.now) : { state: "ready", error: null }
 }
 
@@ -206,7 +231,7 @@ export function prepBlock(pass: Pass, pool: PoolRow): string | null {
 }
 
 const steps = (pool: PoolRow) => pool.desktops.filter(d => d.state === "provisioning" && d.prepStep).sort((a, b) => a.vmid - b.vmid)
-const nodeOf = (d: VdiDesktop, guests: Guests) => cachedNode(d, guests) ?? d.node
+export const nodeOf = (d: VdiDesktop, guests: Guests) => cachedNode(d, guests) ?? d.node
 
 function countByNode(desktops: VdiDesktop[], guests: Guests): Map<string, number> {
   const count = new Map<string, number>()
@@ -216,10 +241,13 @@ function countByNode(desktops: VdiDesktop[], guests: Guests): Map<string, number
 
 const sinceStep = (pass: Pass, d: VdiDesktop) => pass.deps.now().getTime() - (d.prepStepAt ?? d.updatedAt).getTime()
 
+/** The steps with a limit of their own. */
+const LIMITS: Record<string, number> = { configure: SETUP_LIMIT_MS, join: JOIN_LIMIT_MS, role: ROLE_LIMIT_MS }
+
 /** Does the step of `d` end on its limit? `answered`: the question that just ended got a real answer. */
 function overdue(pass: Pass, d: VdiDesktop, answered: boolean): boolean {
   const mem = memoryOf(pass, d)
-  const limit = d.prepStep === "configure" ? SETUP_LIMIT_MS : d.prepStep === "join" ? JOIN_LIMIT_MS : mem.channelLate && mem.detail !== NOT_JOINED ? CHANNEL_LIMIT_MS : STEP_LIMIT_MS
+  const limit = LIMITS[d.prepStep ?? ""] ?? (mem.channelLate && mem.detail !== NOT_JOINED ? CHANNEL_LIMIT_MS : STEP_LIMIT_MS)
   const now = pass.deps.now().getTime()
   // A wrong DNS is the setting to put right most often: it is said sooner than the limit of the step.
   const lost = mem.lostSince !== undefined && now - mem.lostSince >= STEP_LIMIT_MS
@@ -237,22 +265,23 @@ class NotAsked extends Error {}
  * agent as for a write: the inventory cache may predate the clone, and shows the
  * old name of a VMID that changed hands. Throws when Proxmox does not answer.
  */
-async function located(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): Promise<VdiDesktop | null> {
+export async function located(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): Promise<VdiDesktop | null> {
   const live = await pass.deps.guestOnPve(pool, d.vmid, cachedNode(d, guests)).catch(e => { throw new NotAsked(message(e)) })
   return live?.name === d.name ? { ...d, node: live.node } : null
 }
 
 /**
  * Same, right before a write: behind the lease, and null when the desktop left
- * its step since the pass read it (deleted, most likely): the VM is not ours to
- * touch any more. A VM that is not there is a NoSuchVm.
+ * its step since the pass read it (deleted, most likely), or is not `still` as
+ * given: the VM is not ours to touch any more. A VM that is not there is a NoSuchVm.
  */
-async function locatedForWrite(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): Promise<VdiDesktop | null> {
+export async function locatedForWrite(
+  pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, still: Prisma.VdiDesktopWhereInput = { state: "provisioning", prepStep: d.prepStep },
+): Promise<VdiDesktop | null> {
   const vm = await located(pass, pool, d, guests)
   await holdLease(pass)
   if (!vm) throw new NoSuchVm("no such VM")
-  const still = await prisma.vdiDesktop.count({ where: { id: d.id, state: "provisioning", prepStep: d.prepStep } })
-  return still === 1 ? vm : null
+  return (await prisma.vdiDesktop.count({ where: { ...still, id: d.id } })) === 1 ? vm : null
 }
 
 /** `locatedForWrite` for a question: without a VM to write to, what the question answers. */
@@ -281,12 +310,15 @@ async function advance(d: VdiDesktop, data: Prisma.VdiDesktopUncheckedUpdateMany
  * VM. Otherwise it stays in its step, for the next pass to see, but a VM the
  * inventory still does not show at the hard limit of the step is `vm_missing`
  * too: its desktop would hold a slot for good, and could not be deleted.
+ * A server of applications needs `hosting`, the answer that its role is in service:
+ * without it, it is neither freed nor missing, whatever led here.
  * Returns whether it was freed.
  */
-async function free(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests | null): Promise<boolean> {
+async function free(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests | null, hosting?: { licenseServer: string | null }): Promise<boolean> {
+  if (isApps(pool) && !hosting) return false
   // A failed /cluster/resources reads as no guest at all.
   if (!guests?.size) return false
-  if (isOurs(d, guests)) return advance(d, freed)
+  if (isOurs(d, guests)) return advance(d, { ...freed, ...hosting })
   if (pass.silent.has(pool.connectionId)) return false
   let vm: VdiDesktop | null
   try {
@@ -297,7 +329,7 @@ async function free(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests | n
     return false
   }
   if (vm && !overdue(pass, d, false)) return false
-  if (await advance(d, { state: "error", error: VM_MISSING, prepStep: null, prepStepAt: null })) {
+  if (await advance(d, { state: "error", error: VM_MISSING, prepStep: null, prepStepAt: null, ...hosting })) {
     const why = vm ? "Proxmox has its VM, but the inventory still does not show it" : "its VM is gone, or the VMID belongs to another one"
     console.warn(`[vdi-reconciler] desktop ${d.id} (VMID ${d.vmid}) not given back, ${VM_MISSING}: ${why}`)
   }
@@ -337,15 +369,21 @@ const wasConfigured = (mem: PrepMemory, d: VdiDesktop, seen: WindowsIdentity) =>
 /** Not known to have ended: one of this process, or one from before it, which it never heard of. */
 const configurationMayRun = (pass: Pass, mem: PrepMemory) => pass.deps.now().getTime() - Math.max(mem.since, mem.configuredAt ?? 0) < QUIET_MS
 
+/** What a pool of applications needs. `edition` is Windows' own word: ServerStandard, ServerDatacenter, Professional. */
+const hostsApps = (edition: string, build: number) => edition.startsWith("Server") && build >= APPS_LIMITS.build
+/** For the audit log: the guest may say anything. */
+const systemName = (edition: string, build: number) => `${/^\w{1,40}$/.test(edition) ? edition : "unknown"} ${build}`
+
 async function configure(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): Promise<ConfigureAnswer> {
   const mem = memoryOf(pass, d)
   const vm = await located(pass, pool, d, guests)
   if (!vm) return { kind: "waiting", detail: VM_MISSING }
   const state = await pass.deps.guestState(pool, vm, mem)
   // Whatever a Linux lacks: it cannot join the domain of its pool.
-  if (state.status === "not_windows" || (mem.system === "linux" && pool.domainId)) return { kind: "failed", code: "rdp_not_windows" }
+  if (state.status === "not_windows" || (mem.system === "linux" && pool.domainId)) return { kind: "failed", code: isApps(pool) ? "rdp_apps_needs_server" : "rdp_not_windows" }
   if (state.status === "missing") return { kind: "failed", code: "rdp_linux_incomplete", detail: state.missing.join(", ") }
   if (state.status === "pending") return waitingOn(state)
+  if (isApps(pool) && "edition" in state && !hostsApps(state.edition, state.build)) return { kind: "failed", code: "rdp_apps_needs_server", detail: systemName(state.edition, state.build) }
   if (!offersRdp(pool)) return configurationMayRun(pass, mem) ? { kind: "waiting" } : { kind: "idle" }
 
   const seen = await pass.deps.guestIdentity(pool, vm, mem)
@@ -472,6 +510,25 @@ async function stopped(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests)
 }
 
 /**
+ * One step further with the role of a server. The script in Windows knows where it
+ * stands, and never installs the role twice: a lost answer, or a ProxCenter that
+ * forgot, costs nothing but another question.
+ */
+async function role(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): Promise<RoleAnswer> {
+  const target = await targetOf(pass, pool, d, guests)
+  if (target.kind !== "target") return target
+  const done = await pass.deps.prepareAppsServer(pool, target.vm)
+  // Silent: what it said before stands.
+  if (done.ok === false) return done.detail === AGENT_SILENT ? { kind: "waiting" } : { kind: "failed", code: "rdp_role_failed", detail: done.detail }
+  if (done.state === "ready") return { kind: "hosting", licenseServer: pool.licenseServer }
+  if (done.state === "restarting") memoryOf(pass, d).restartsAt = pass.deps.now().getTime()
+  return { kind: "waiting", detail: done.state }
+}
+
+/** Not before Windows had the time to restart. */
+const mayAskRole = (pass: Pass, d: VdiDesktop) => pass.deps.now().getTime() - (memoryOf(pass, d).restartsAt ?? 0) >= RESTART_MIN_MS
+
+/**
  * The ready desktops nobody ever had, in a pool that gained RDP: they are
  * prepared after all, but only as many at once as there are free slots, so that
  * the pool keeps desktops to hand out. The others stay `ready` until their
@@ -509,8 +566,8 @@ async function freeBoots(pass: Pass, pool: PoolRow, guests: Guests | null) {
 
 /**
  * The questions to every desktop in a step, all at once, and what the answers
- * change. No PVE write is made here, only `configureGuest`, `joinDomain` and
- * `renewMachinePassword` in the guest, and the computers of a domain.
+ * change. No PVE write is made here, only `configureGuest`, `joinDomain`,
+ * `renewMachinePassword` and `prepareAppsServer` in the guest, and the computers of a domain.
  * `guests` is null when the inventory cannot be read: nothing is asked then, and
  * nobody is judged.
  */
@@ -533,6 +590,8 @@ export async function readPrepSteps(pass: Pass, pools: { pool: PoolRow; guests: 
         look(d, verify, verifyAnswered)
       } else if (d.prepStep === "stop") {
         look(d, stopped, stopAnswered)
+      } else if (d.prepStep === "role" && mayAskRole(pass, d)) {
+        look(d, role, roleAnswered)
       }
     }
   }
@@ -619,7 +678,9 @@ async function verifyAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: 
     where: { poolId: pool.id, id: { not: d.id }, OR: [{ machineSid }, { rdpCertFingerprint: fingerprint }] }, select: { id: true }, orderBy: { id: "asc" },
   })
   if (other) return fail(pass, pool, d, guests, "rdp_not_generalized", { fingerprint, machineSid, otherDesktopId: other.id })
-  if (!(await advance(d, { rdpCertFingerprint: fingerprint, machineSid, prepStepAt: pass.deps.now() }, { rdpCertFingerprint: null }))) return
+  // In one write for a server: a stored certificate in this step is a shutdown to ask for.
+  const next = isApps(pool) ? { prepStep: "role" } : {}
+  if (!(await advance(d, { rdpCertFingerprint: fingerprint, machineSid, prepStepAt: pass.deps.now(), ...next }, { rdpCertFingerprint: null }))) return
   await safeAudit(pass, {
     action: "vdi.desktop.prepare", category: "vdi", resourceType: "vdi_desktop", resourceId: d.id, resourceName: d.name,
     tenantId: pool.tenantId, details: { poolId: pool.id, vmid: d.vmid, fingerprint, machineSid, address },
@@ -629,8 +690,15 @@ async function verifyAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: 
 async function stopAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: StopAnswer | null) {
   if (r?.kind !== "stopped") return notYet(pass, pool, d, guests, r, () => "rdp_stop_timeout")
   // Shut down unprepared while the pool did not offer RDP: if it does again, everything starts over.
-  if (d.rdpCertFingerprint || !offersRdp(pool)) await free(pass, pool, d, guests)
-  else await advance(d, bootStep(pass.deps.now()))
+  // A server has no such step: it is not known to have its role.
+  if (!isApps(pool) && (d.rdpCertFingerprint || !offersRdp(pool))) await free(pass, pool, d, guests)
+  else await advance(d, startOver(pass.deps.now()))
+}
+
+async function roleAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: RoleAnswer | null) {
+  if (r?.kind === "hosting") await free(pass, pool, d, guests, { licenseServer: r.licenseServer })
+  else if (r?.kind === "failed") fail(pass, pool, d, guests, r.code, { detail: r.detail })
+  else await notYet(pass, pool, d, guests, r, () => "rdp_role_timeout")
 }
 
 /**

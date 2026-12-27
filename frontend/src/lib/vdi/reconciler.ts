@@ -20,6 +20,10 @@
  * one step per pass (rdpSteps.ts). In a pool with a domain it joins it then, and
  * its computer leaves the directory after its VM, beside the queue of the writes
  * to Proxmox (domainJoin.ts).
+ * In a pool of applications it is a server that people share: it gets a role instead of
+ * being shut down, and stays on. It is then looked at every minute, and started when it
+ * is found off (appsServers.ts). Nobody is ever assigned to it, and nothing destroys it
+ * but a deletion: a pool made smaller keeps those it has.
  * The Windows templates being built from a VM advance the same way (templateBuild.ts).
  *
  * Safety against the inventory cache: a failed /cluster/resources reads as a
@@ -38,6 +42,7 @@ import type { VdiDesktop, VdiPool } from "@prisma/client"
 import type { AuditLogEntry } from "@/lib/audit"
 import { prisma } from "@/lib/db/prisma"
 
+import { lookAtServers, scheduleServerStarts, type ServerMemory } from "./appsServers"
 import type { AddressResult } from "./desktopAddress"
 import { inDirectory, leaveDomain, startLeaving, type DomainMemory, type GoneVm, type Leaving } from "./domainJoin"
 import type { LinuxState } from "./linuxGuest"
@@ -47,7 +52,7 @@ import { cachedNode, holdLease, isOurs, LeaseLost, message, safeAudit, schedule,
 import { endSessionRow } from "./sessionState"
 import { WAITS_FOR_DIRECTORY } from "./stuck"
 import { loadBuilds, runBuildSteps, type BuildMemory, type TemplateBuildDeps, type VmOwner } from "./templateBuild"
-import type { configureRdp, joinDomain, renewMachinePassword, WindowsDomain, WindowsIdentity, WindowsState } from "./windowsGuest"
+import type { configureRdp, joinDomain, prepareAppsServer, readServer, renewMachinePassword, WindowsDomain, WindowsIdentity, WindowsState } from "./windowsGuest"
 
 export const VDI_RECONCILER_LEASE = "vdi-reconciler"
 export const VDI_RECONCILER_TICK_MS = 30_000
@@ -80,6 +85,8 @@ export interface ReconcilerMemory {
   missing: Map<string, number>
   backoff: Map<string, { until: number; settings: string }>
   prep: Map<string, PrepMemory>
+  /** The servers of applications that are ready. */
+  servers: Map<string, ServerMemory>
   builds: Map<string, BuildMemory>
   domains: Map<string, DomainMemory>
   /** The desktops being deleted whose VM is gone, and whose computer is still to remove. */
@@ -89,7 +96,7 @@ export interface ReconcilerMemory {
 }
 
 export function newReconcilerMemory(): ReconcilerMemory {
-  return { missing: new Map(), backoff: new Map(), prep: new Map(), builds: new Map(), domains: new Map(), gone: new Map(), served: new Map() }
+  return { missing: new Map(), backoff: new Map(), prep: new Map(), servers: new Map(), builds: new Map(), domains: new Map(), gone: new Map(), served: new Map() }
 }
 
 const sharedMemory = newReconcilerMemory()
@@ -120,7 +127,7 @@ export interface VdiReconcilerDeps {
   /** Is the VM off, asked to Proxmox itself; throws when it does not say. */
   desktopStopped: (pool: VdiPool, desktop: DesktopVm) => Promise<boolean>
   /**
-   * The seven below ask the guest through its agent; they throw when Proxmox did not
+   * The nine below ask the guest through its agent; they throw when Proxmox did not
    * answer. These three ask which system it runs first, unless `known` says it, and
    * write it there: then Windows (windowsGuest.ts) or Linux (linuxGuest.ts). While it
    * is not known they answer as for a silent agent, and run nothing in the guest.
@@ -137,6 +144,10 @@ export interface VdiReconcilerDeps {
   joinDomain: (pool: VdiPool, desktop: DesktopVm, input: { domain: string; controller: string; password: string }) => ReturnType<typeof joinDomain>
   /** Ends that one-time password, at `controller` or at the one Windows picks. */
   renewMachinePassword: (pool: VdiPool, desktop: DesktopVm, input: { domain: string; controller: string | null }) => ReturnType<typeof renewMachinePassword>
+  /** One step further with the role of an applications server, with the licence server of its pool. Not on one in use without that role: Windows would restart. */
+  prepareAppsServer: (pool: VdiPool, desktop: DesktopVm) => ReturnType<typeof prepareAppsServer>
+  /** Who is on an applications server, and how it stands. `licenseServer`: the one it was last given. */
+  readServer: (pool: VdiPool, desktop: DesktopVm & Pick<VdiDesktop, "licenseServer">) => ReturnType<typeof readServer>
   /** One look at the address of the desktop, inside the networks of the pool. */
   desktopAddress: (pool: VdiPool, desktop: DesktopVm) => Promise<AddressResult>
   /** What only a template build asks for, but for `provisioning`. */
@@ -492,9 +503,11 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
     if (guests && guests.has(pool.templateVmid)) await judgeDesktops(pass, pool, guests)
   }
   const guestsOf = (pool: PoolRow) => guestsByConnection.get(pool.connectionId) ?? null
+  const withGuests = pools.map(pool => ({ pool, guests: guestsOf(pool) }))
   // Side by side: a slow guest must not be waited for twice.
   await Promise.all([
-    readPrepSteps(pass, pools.map(pool => ({ pool, guests: guestsOf(pool) }))),
+    readPrepSteps(pass, withGuests),
+    lookAtServers(pass, withGuests).catch(e => console.error("[vdi-reconciler] servers of applications not looked at:", message(e))),
     runBuildSteps(pass, builds).catch(e => console.error("[vdi-reconciler] template builds not looked at:", message(e))),
   ])
 
@@ -509,6 +522,7 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
     // carries the desktop's name is destroyed, anything else just loses its row.
     if (guests && guests.size > 0) waiting.push(...scheduleDestroys(pass, pool, guests, justGone))
     await schedulePrepSteps(pass, pool, guests)
+    await scheduleServerStarts(pass, pool, guests)
     if (!offersRdp(pool)) {
       // Nothing more is made in it: whatever kept it from growing does not matter any more.
       pass.poolError.set(pool.id, null)

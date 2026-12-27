@@ -33,7 +33,7 @@ import {
 import type { VmOwner } from "./templateBuild"
 import { templateBuildPve } from "./templateBuildPve"
 import { templateOs } from "./templateOs"
-import { AGENT_SILENT, configureRdp, joinDomain, readDomain, readIdentity, renewMachinePassword, startSysprep, sysprepState, windowsState } from "./windowsGuest"
+import { AGENT_SILENT, configureRdp, joinDomain, prepareAppsServer, readDomain, readIdentity, readServer, renewMachinePassword, startSysprep, sysprepState, windowsState } from "./windowsGuest"
 
 /** What Proxmox says of a start, or a stop, that has nothing left to do. */
 const ALREADY_RUNNING = /already running/i
@@ -355,6 +355,8 @@ export function defaultVdiDeps(holder: string): VdiReconcilerDeps {
     readDomain: (pool, desktop, controller) => askGuest(pool, desktop, (target, signal) => readDomain(target, controller, signal)),
     joinDomain: (pool, desktop, input) => askGuest(pool, desktop, (target, signal) => joinDomain(target, input, signal)),
     renewMachinePassword: (pool, desktop, input) => askGuest(pool, desktop, (target, signal) => renewMachinePassword(target, input, signal)),
+    prepareAppsServer: (pool, desktop) => askGuest(pool, desktop, (target, signal) => prepareAppsServer(target, { licenseServer: pool.licenseServer }, signal)),
+    readServer: (pool, desktop) => askGuest(pool, desktop, (target, signal) => readServer(target, { licenseServer: desktop.licenseServer }, signal)),
     desktopAddress: (pool, desktop) => askGuest(pool, desktop, ({ conn, node, vmid }, signal) => desktopAddress(conn, node, vmid, { tenantId: pool.tenantId, networks: pool.desktopNetworks }, signal)),
     builds: {
       ...templateBuildPve,

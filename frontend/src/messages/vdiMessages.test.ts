@@ -91,7 +91,7 @@ const requiredKeys = [
     'rdp_boot_failed', 'rdp_setup_timeout', 'rdp_not_windows', 'rdp_configure_failed', 'rdp_no_address', 'rdp_not_generalized', 'rdp_verify_failed',
     'rdp_stop_timeout', 'rdp_name_pattern', 'build_copy_failed', 'build_copy_missing', 'build_boot_failed', 'build_timeout', 'build_not_windows',
     'build_home_edition', 'build_unsupported_windows', 'build_domain_joined', 'build_bitlocker', 'build_sysprep_failed', 'build_sysprep_limit',
-    'rdp_linux_incomplete', 'rdp_domain_not_found', 'rdp_domain_join_failed', 'rdp_ad_name_taken', 'rdp_ad_refused', 'rdp_ad_unreachable', 'ad_unreachable', 'ad_refused', 'pool_has_desktops',
+    'rdp_linux_incomplete', 'rdp_apps_needs_server', 'rdp_role_failed', 'rdp_role_timeout', 'rdp_domain_not_found', 'rdp_domain_join_failed', 'rdp_ad_name_taken', 'rdp_ad_refused', 'rdp_ad_unreachable', 'ad_unreachable', 'ad_refused', 'pool_has_desktops',
     'build_interrupted', 'build_convert_failed', 'build_unreachable', 'build_connection_gone', 'build_vdc_gone', 'build_stopped', 'build_locked_copy', 'build_stop_failed', 'build_sysprep_timeout',
   ].flatMap(c => [`vdi.errors.${c}`, `vdi.remedies.${c}`]),
   ...[
@@ -114,6 +114,7 @@ const requiredKeys = [
   'vdi.templates.steps.stop',
   'vdi.templates.inProgress',
   'vdi.desktops.prepSteps.join',
+  'vdi.desktops.prepSteps.role',
   'vdi.desktops.domainAccount',
   'vdi.dialog.accountTitle',
   'vdi.dialog.accountFixed',

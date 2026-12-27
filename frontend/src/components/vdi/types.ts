@@ -125,10 +125,10 @@ export interface VdiDomainReport {
 export const PREP_ERRORS = [
   'rdp_boot_failed', 'rdp_setup_timeout', 'rdp_not_windows', 'rdp_configure_failed', 'rdp_no_address', 'rdp_not_generalized', 'rdp_verify_failed', 'rdp_stop_timeout',
   'rdp_domain_not_found', 'rdp_domain_join_failed', 'rdp_ad_name_taken', 'rdp_ad_refused', 'rdp_ad_unreachable',
-  'rdp_linux_incomplete',
+  'rdp_linux_incomplete', 'rdp_apps_needs_server', 'rdp_role_failed', 'rdp_role_timeout',
 ]
 /** The errors that condemn the template: the desktops cloned from it are bad too. */
-export const TEMPLATE_ERRORS = ['rdp_not_generalized', 'rdp_not_windows', 'rdp_linux_incomplete']
+export const TEMPLATE_ERRORS = ['rdp_not_generalized', 'rdp_not_windows', 'rdp_linux_incomplete', 'rdp_apps_needs_server']
 
 export interface VdiEntitlementRow {
   id: string

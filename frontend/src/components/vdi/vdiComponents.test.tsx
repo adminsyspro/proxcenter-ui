@@ -1696,7 +1696,7 @@ describe('PoolsTable held back', () => {
     expect(screen.getByTestId('vdi-pool-held-p1').textContent).toContain('Use a Windows template in a new pool, or a Linux one if that pool has no domain.')
   })
 
-  it.each(['rdp_not_generalized', 'rdp_not_windows', 'rdp_linux_incomplete'])('says for %s that the pool keeps its bad template, and to delete it once unused', (code) => {
+  it.each(['rdp_not_generalized', 'rdp_not_windows', 'rdp_linux_incomplete', 'rdp_apps_needs_server'])('says for %s that the pool keeps its bad template, and to delete it once unused', (code) => {
     show(code)
     const text = screen.getByTestId('vdi-pool-held-p1').textContent!
     expect(text).toContain('This pool keeps its template: its new desktops would fail too. Delete it once nobody uses its desktops.')
@@ -1727,6 +1727,7 @@ describe('DesktopsTable RDP', () => {
     ['join', 'Joining the domain'],
     ['verify', 'Checking'],
     ['stop', 'Shutting down'],
+    ['role', 'Installing the role'],
   ])('says the preparation step %s in words', (prepStep, text) => {
     show({ state: 'provisioning', prepStep, rdpReady: false })
     expect(state()).toContain(text)
@@ -1749,6 +1750,7 @@ describe('DesktopsTable RDP', () => {
   it.each([
     'rdp_boot_failed', 'rdp_setup_timeout', 'rdp_not_windows', 'rdp_configure_failed', 'rdp_no_address', 'rdp_not_generalized', 'rdp_verify_failed', 'rdp_stop_timeout',
     'rdp_domain_not_found', 'rdp_domain_join_failed', 'rdp_ad_name_taken', 'rdp_ad_refused', 'rdp_ad_unreachable', 'rdp_linux_incomplete',
+    'rdp_apps_needs_server', 'rdp_role_failed', 'rdp_role_timeout',
   ])('says the error %s in words, with what to do', (code) => {
     show({ state: 'error', error: code, rdpReady: false })
     expect(state()).not.toContain('rdp_')
@@ -2225,7 +2227,7 @@ describe('DesktopsTable says one thing at a time', () => {
     expect(screen.getByTestId('vdi-remedy-rdp_no_address').textContent).toContain('Then rebuild the desktop.')
   })
 
-  it.each(['rdp_not_generalized', 'rdp_not_windows', 'rdp_linux_incomplete'])('does not offer to rebuild after %s', (error) => {
+  it.each(['rdp_not_generalized', 'rdp_not_windows', 'rdp_linux_incomplete', 'rdp_apps_needs_server'])('does not offer to rebuild after %s', (error) => {
     show({ error })
     expect(screen.getByTestId(`vdi-remedy-${error}`).textContent).not.toMatch(/rebuild/i)
   })

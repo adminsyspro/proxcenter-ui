@@ -60,6 +60,9 @@ function fakes(over: Partial<Deps> = {}) {
     readDomain: vi.fn(async () => ({ status: 'pending' as const })),
     joinDomain: vi.fn(async () => ({ ok: false as const, detail: 'no' })),
     renewMachinePassword: vi.fn(async () => ({ ok: false as const, detail: 'no' })),
+    // Nor a server that is ready: appsServers.db.test.ts has them. Its role is there at once, unless a test says otherwise.
+    prepareAppsServer: vi.fn(async () => ({ ok: true as const, state: 'ready' as const })),
+    readServer: vi.fn(async () => ({ status: 'pending' as const })),
     // Not one build in these tests: templateBuild.db.test.ts has them.
     windowsState: vi.fn(async () => ({ status: 'pending' as const })),
     builds: { provisioning: vi.fn(() => false) } as unknown as Deps['builds'],
@@ -681,7 +684,7 @@ describe('a desktop prepared for RDP before its first user', () => {
   const inStep = (f: Fakes, id: string, vmid: number, step: string | null, extra: Record<string, unknown> = {}, status = step === 'boot' ? 'stopped' : 'running') => {
     const name = `vdi-sales-${vmid - 28600}`
     f.guests.set(vmid, { node: 'pve1', status, template: false, name })
-    if (step === 'verify' || step === 'stop') Object.assign(f.inside(vmid), { name: name.toUpperCase(), cert: `sha256:${vmid}` })
+    if (step === 'verify' || step === 'stop' || step === 'role') Object.assign(f.inside(vmid), { name: name.toUpperCase(), cert: `sha256:${vmid}` })
     return desktop(id, vmid, 'provisioning', { prepStep: step, prepStepAt: step ? NOW : null, ...extra })
   }
   const row = (id: string) => prisma().findUnique({ where: { id } })
@@ -731,6 +734,250 @@ describe('a desktop prepared for RDP before its first user', () => {
     expect(await lastError()).toBeNull()
     // Its pool has no domain: nothing is asked about one.
     for (const call of [deps.readDomain, deps.joinDomain, deps.renewMachinePassword]) expect(call).not.toHaveBeenCalled()
+    // It is a desktop: no role, and nobody looks into it once it is ready.
+    for (const call of [deps.prepareAppsServer, deps.readServer]) expect(call).not.toHaveBeenCalled()
+  })
+
+  describe('in a pool of applications', () => {
+    const SERVER = { status: 'ready' as const, edition: 'ServerStandard', build: 26100, domainJoined: false, bitlocker: false }
+    const appsPool = (pool: Record<string, unknown> = {}) => rdpPool({ type: 'apps', minSize: 1, maxSize: 1, ...pool })
+    const servers = (over: Partial<Deps> = {}) => setup({ guestState: vi.fn(async () => SERVER), ...over })
+    /** What each server answers in turn, the last one for good: it is the guest that remembers, not ProxCenter. */
+    const role = (...states: ('installing' | 'restarting' | 'ready')[]) => {
+      let n = 0
+      return vi.fn(async () => ({ ok: true as const, state: states[Math.min(n++, states.length - 1)] }))
+    }
+    const TEN = Array<'installing'>(10).fill('installing')
+
+    it('prepares a server up to its role, and leaves it on', async () => {
+      await appsPool({ licenseServer: 'lic.corp.test' })
+      const f = servers({ prepareAppsServer: role(...TEN, 'restarting', 'ready') })
+      const { deps } = f
+      await runVdiPass(deps)
+      const { id } = await prisma().findFirstOrThrow()
+      const seen: (string | null)[] = []
+      for (let i = 1; i <= 15; i++) { await passAt(f, i * MIN); seen.push((await row(id))!.prepStep) }
+      expect(seen).toEqual(['configure', 'verify', ...Array(12).fill('role'), null])
+      const d = (await row(id))!
+      expect(d).toMatchObject({ state: 'ready', prepStep: null, prepStepAt: null, error: null, licenseServer: 'lic.corp.test' })
+      expect(d.rdpCertFingerprint).toBe(`sha256:${d.vmid}-1`)
+      expect(f.guests.get(d.vmid)?.status).toBe('running')
+      for (const call of [deps.shutdownDesktop, deps.stopDesktop, deps.desktopStopped]) expect(call).not.toHaveBeenCalled()
+      expect(deps.prepareAppsServer).toHaveBeenCalledTimes(12)
+      expect(deps.prepareAppsServer).toHaveBeenCalledWith(expect.objectContaining({ licenseServer: 'lic.corp.test' }), expect.objectContaining({ vmid: d.vmid, node: 'pve1' }))
+      expect(audits(deps, 'vdi.desktop.prepare')).toHaveLength(1)
+      // The first look is for the pass after.
+      expect(deps.readServer).not.toHaveBeenCalled()
+      await passAt(f, 16 * MIN)
+      expect(deps.readServer).toHaveBeenCalledTimes(1)
+      expect(deps.prepareAppsServer).toHaveBeenCalledTimes(12)
+    })
+
+    it('goes on from there when ProxCenter restarts in the middle', async () => {
+      await appsPool()
+      const f = servers({ prepareAppsServer: role(...TEN, 'restarting', 'ready') })
+      await inStep(f, 'd1', 28601, 'role', PREPARED)
+      for (let i = 1; i <= 12; i++) {
+        f.deps.memory = newReconcilerMemory()
+        await passAt(f, i * MIN)
+      }
+      expect(await row('d1')).toMatchObject({ state: 'ready', prepStep: null, ...PREPARED })
+      for (const call of [f.deps.startDesktop, f.deps.configureGuest, f.deps.shutdownDesktop, f.deps.stopDesktop]) expect(call).not.toHaveBeenCalled()
+    })
+
+    it('leaves Windows the time to restart before it asks again', async () => {
+      await appsPool()
+      const f = servers({ prepareAppsServer: role('restarting', 'ready') })
+      await inStep(f, 'd1', 28601, 'role', PREPARED)
+      await runVdiPass(f.deps)
+      await passAt(f, RESTARTED - 1)
+      expect(f.deps.prepareAppsServer).toHaveBeenCalledTimes(1)
+      expect((await row('d1'))?.prepStep).toBe('role')
+      await passAt(f, RESTARTED)
+      expect(f.deps.prepareAppsServer).toHaveBeenCalledTimes(2)
+      expect((await row('d1'))?.state).toBe('ready')
+    })
+
+    it('fails on a refusal of Windows, with its detail, and stops the VM', async () => {
+      await appsPool()
+      const f = servers({ prepareAppsServer: vi.fn(async () => ({ ok: false as const, detail: 'install: exit_Failed 0x80131500' })) })
+      await inStep(f, 'd1', 28601, 'role', PREPARED)
+      await passAt(f, MIN)
+      expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_role_failed', prepStep: null })
+      expect(f.guests.get(28601)?.status).toBe('stopped')
+      expect(failures(f.deps)).toEqual([expect.objectContaining({ errorMessage: 'rdp_role_failed', details: { poolId: 'p1', vmid: 28601, step: 'role', detail: 'install: exit_Failed 0x80131500' } })])
+      // One server, not the template: the pool goes on.
+      expect(await lastError()).toBeNull()
+    })
+
+    it.each([
+      ['installs', { ok: true as const, state: 'installing' as const }, { detail: 'installing' }],
+      ['is silent', { ok: false as const, detail: AGENT_SILENT }, {}],
+    ])('gives up after 45 minutes, not before, while Windows %s', async (_what, answer, details) => {
+      await appsPool()
+      const f = servers({ prepareAppsServer: vi.fn(async () => answer) })
+      await inStep(f, 'd1', 28601, 'role', PREPARED)
+      await runVdiPass(f.deps); await upTo(f, 44 * MIN)
+      expect(await row('d1')).toMatchObject({ state: 'provisioning', prepStep: 'role', prepStepAt: NOW })
+      await passAt(f, 45 * MIN)
+      expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_role_timeout' })
+      expect(f.guests.get(28601)?.status).toBe('stopped')
+      expect(failures(f.deps)[0].details).toEqual({ poolId: 'p1', vmid: 28601, step: 'role', ...details })
+    })
+
+    it('is asked a few times before it gives up: ProxCenter was down past the limit', async () => {
+      await appsPool()
+      const f = servers({ prepareAppsServer: role('installing', 'ready') })
+      await inStep(f, 'd1', 28601, 'role', { ...PREPARED, prepStepAt: OLD })
+      await runVdiPass(f.deps)
+      expect((await row('d1'))?.prepStep).toBe('role')
+      await passAt(f, 30_000)
+      expect((await row('d1'))?.state).toBe('ready')
+    })
+
+    it.each([
+      ['a Windows 11', { ...SERVER, edition: 'Professional' }, 'Professional 26100'],
+      ['a Windows Server 2016', { ...SERVER, build: 14393 }, 'ServerStandard 14393'],
+      ['an edition nobody can name', { ...SERVER, edition: 'Pro<script>' }, 'unknown 26100'],
+      ['another system', { status: 'not_windows' as const }, undefined],
+    ])('refuses %s before anything is written there, and blocks the pool', async (_what, state, detail) => {
+      await appsPool({ minSize: 2, maxSize: 3 })
+      const f = servers({ guestState: vi.fn(async () => state) })
+      await inStep(f, 'd1', 28601, 'configure')
+      await passAt(f, MIN)
+      expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_apps_needs_server' })
+      expect(failures(f.deps)[0].details).toEqual({ poolId: 'p1', vmid: 28601, step: 'configure', ...(detail && { detail }) })
+      for (const call of [f.deps.guestIdentity, f.deps.configureGuest]) expect(call).not.toHaveBeenCalled()
+      expect(await lastError()).toBe('rdp_apps_needs_server')
+      await passAt(f, 2 * MIN)
+      expect(f.deps.cloneDesktop).not.toHaveBeenCalled()
+    })
+
+    it('takes a Windows Server 2019', async () => {
+      await appsPool()
+      const f = servers({ guestState: vi.fn(async () => ({ ...SERVER, edition: 'ServerDatacenterEval', build: 17763 })) })
+      await inStep(f, 'd1', 28601, 'configure')
+      await passAt(f, MIN)
+      expect((await row('d1'))?.prepStep).toBe('verify')
+    })
+
+    it('keeps its place on its node while the role is installed', async () => {
+      await appsPool({ minSize: 2, maxSize: 2, maxConcurrentPerNode: 1 })
+      const f = servers({ prepareAppsServer: role('installing', 'ready') })
+      await inStep(f, 'd1', 28601, 'role', PREPARED)
+      await inStep(f, 'd2', 28602, 'boot')
+      await passAt(f, MIN)
+      expect(await states()).toEqual({ d1: 'role', d2: 'boot' })
+      await passAt(f, 2 * MIN)
+      expect(await states()).toEqual({ d1: 'ready', d2: 'configure' })
+    })
+
+    it('neither destroys nor clones anything when a pool of three servers is lowered to one', async () => {
+      await appsPool()
+      const f = servers()
+      for (const n of [1, 2, 3]) {
+        f.guests.set(28600 + n, { node: 'pve1', status: 'running', template: false, name: `vdi-sales-${n}` })
+        await desktop(`d${n}`, 28600 + n, 'ready', PREPARED)
+      }
+      await runVdiPass(f.deps); await passAt(f, MIN)
+      expect(await states()).toEqual({ d1: 'ready', d2: 'ready', d3: 'ready' })
+      for (const call of [f.deps.cloneDesktop, f.deps.destroyDesktop, f.deps.shutdownDesktop, f.deps.stopDesktop]) expect(call).not.toHaveBeenCalled()
+    })
+
+    it('loses to a deletion, and to another ProxCenter', async () => {
+      await appsPool({ minSize: 0 })
+      const f = servers()
+      await inStep(f, 'd1', 28601, 'role', PREPARED)
+      let leader = true
+      f.deps.acquireLease = vi.fn(async () => leader)
+      f.deps.prepareAppsServer = vi.fn(async () => { leader = false; return { ok: true as const, state: 'ready' as const } })
+      await passAt(f, MIN)
+      expect(await row('d1')).toMatchObject({ state: 'provisioning', prepStep: 'role' })
+      leader = true
+      f.deps.prepareAppsServer = vi.fn(async () => { await prisma().update({ where: { id: 'd1' }, data: { state: 'deleting' } }); return { ok: true as const, state: 'ready' as const } })
+      await passAt(f, 2 * MIN)
+      expect((await row('d1'))?.state).toBe('deleting')
+    })
+
+    describe('is never ready before its role is in service', () => {
+      it.each([[null], ['prod-db']])('in error once its VM was gone (%s), and still so when it is back', async name => {
+        await appsPool()
+        const f = servers()
+        await inStep(f, 'd1', 28601, 'role', PREPARED)
+        const ours = { ...f.guests.get(28601)! }
+        if (name) f.guests.get(28601)!.name = name
+        else f.guests.delete(28601)
+        await runVdiPass(f.deps); await upTo(f, 45 * MIN)
+        expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_role_timeout' })
+        for (const call of [f.deps.prepareAppsServer, f.deps.stopDesktop]) expect(call).not.toHaveBeenCalled()
+        f.guests.set(28601, ours)
+        await upTo(f, 47 * MIN)
+        expect(await row('d1')).toMatchObject({ state: 'error', error: 'rdp_role_timeout' })
+      })
+
+      it.each([
+        ['left without a step', 'provisioning', null, PREPARED],
+        ['left without a step nor a certificate', 'provisioning', null, {}],
+        ['missing before it was verified', 'error', null, { error: 'vm_missing' }],
+        ['ready without having been prepared', 'ready', null, {}],
+        ['shut down like a desktop', 'provisioning', 'stop', PREPARED],
+      ])('%s: it starts over', async (_what, state, prepStep, extra) => {
+        await appsPool()
+        const f = servers({ prepareAppsServer: role('installing', 'ready') })
+        f.guests.set(28601, { node: 'pve1', status: 'stopped', template: false, name: 'vdi-sales-1' })
+        await desktop('d1', 28601, state, { prepStep, prepStepAt: prepStep ? NOW : null, ...extra })
+        const update = vi.spyOn(prismaTest.vdiDesktop, 'updateMany')
+        const steps: (string | null)[] = []
+        for (let i = 1; steps.at(-1) !== null || steps.length === 0; i++) {
+          await passAt(f, i * MIN)
+          steps.push((await row('d1'))!.prepStep)
+          if (i > 10) break
+          if (update.mock.calls.some(([a]) => a?.data.state === 'ready')) break
+        }
+        update.mockRestore()
+        expect(steps.filter(s => s !== 'boot')).toEqual(['configure', 'verify', 'role', 'role', null])
+        expect(await row('d1')).toMatchObject({ state: 'ready', rdpCertFingerprint: 'sha256:28601-1' })
+        expect(f.deps.prepareAppsServer).toHaveBeenCalledTimes(2)
+      })
+
+      it('nor in a pool that was made to offer nothing', async () => {
+        await appsPool({ protocols: [] })
+        const f = servers({ prepareAppsServer: role('installing') })
+        await inStep(f, 'd1', 28601, 'boot')
+        await inStep(f, 'd2', 28602, 'configure')
+        await inStep(f, 'd3', 28603, 'verify')
+        await inStep(f, 'd4', 28604, 'role', PREPARED)
+        const update = vi.spyOn(prismaTest.vdiDesktop, 'updateMany')
+        await runVdiPass(f.deps); await upTo(f, 50 * MIN)
+        expect(update.mock.calls.filter(([a]) => a?.data.state === 'ready')).toEqual([])
+        update.mockRestore()
+      })
+    })
+
+    it('is ready again when its VM is back, if it was ready', async () => {
+      await appsPool()
+      const f = servers()
+      await desktop('d1', 28601, 'ready', PREPARED)
+      await runVdiPass(f.deps); await passAt(f, 30_000)
+      expect(await row('d1')).toMatchObject({ state: 'error', error: 'vm_missing' })
+      f.guests.set(28601, { node: 'pve1', status: 'running', template: false, name: 'vdi-sales-1' })
+      await passAt(f, MIN)
+      expect(await row('d1')).toMatchObject({ state: 'ready', error: null, ...PREPARED })
+      for (const call of [f.deps.startDesktop, f.deps.configureGuest, f.deps.prepareAppsServer]) expect(call).not.toHaveBeenCalled()
+    })
+
+    it('is missing when its VM went away as its role came into service, and ready with its VM', async () => {
+      await appsPool({ minSize: 0 })
+      const f = servers()
+      await inStep(f, 'd1', 28601, 'role', PREPARED)
+      const ours = f.guests.get(28601)!
+      f.deps.prepareAppsServer = vi.fn(async () => { f.guests.delete(28601); return { ok: true as const, state: 'ready' as const } })
+      await passAt(f, MIN)
+      expect(await row('d1')).toMatchObject({ state: 'error', error: 'vm_missing', prepStep: null })
+      f.guests.set(28601, ours)
+      await passAt(f, 2 * MIN)
+      expect(await row('d1')).toMatchObject({ state: 'ready', error: null })
+    })
   })
 
   describe('a pool made before RDP, which offers nothing', () => {

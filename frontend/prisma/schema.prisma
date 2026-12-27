@@ -2204,7 +2204,7 @@ model VdiDesktop {
   error             String?
   attempts          Int       @default(0)
   // Preparation of a Windows desktop for RDP: boot | configure | join | verify | stop.
-  // `join` only in a pool with a domain.
+  // `join` only in a pool with a domain; `role` instead of `stop` in one of applications.
   prepStep          String?   @map("prep_step")
   prepStepAt        DateTime? @map("prep_step_at")
   // Read in the guest before any user had it: the certificate a connection must

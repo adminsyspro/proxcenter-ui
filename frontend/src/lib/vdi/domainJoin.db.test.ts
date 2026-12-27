@@ -98,6 +98,8 @@ function lab(over: Partial<Deps> = {}) {
       inside(d.vmid).secret = secret
       return { ok: true as const }
     }),
+    prepareAppsServer: vi.fn(async () => ({ ok: true as const, state: 'ready' as const })),
+    readServer: vi.fn(async () => ({ status: 'pending' as const })),
     desktopAddress: vi.fn(async (_p, d) => ({ address: `10.42.0.${d.vmid - 28600}` })),
     windowsState: vi.fn(async () => ({ status: 'pending' as const })),
     builds: { provisioning: () => false } as unknown as Deps['builds'],
@@ -176,6 +178,19 @@ describe('a desktop of a pool with a domain', () => {
       action: JOINED, category: 'vdi', resourceType: 'vdi_desktop', resourceId: 'd1', resourceName: 'vdi-1', tenantId: 'default',
       details: { poolId: 'p1', vmid: 28601, domainId: 'dom1', domain: 'Corp', objectGuid: computer.guid },
     }])
+  })
+
+  it('gets its role once it is a member, verified, and its password its own, when it is a server of applications', async () => {
+    await pool({ type: 'apps' })
+    const l = lab()
+    await inStep(l, 1, 'boot')
+    const steps: (string | null | undefined)[] = []
+    for (let i = 1; i <= 6; i++) { await l.passAt(i * MIN); steps.push((await row())?.prepStep) }
+    expect(steps).toEqual(['configure', 'join', 'verify', 'verify', 'role', null])
+    expect(await row()).toMatchObject({ state: 'ready', rdpCertFingerprint: 'sha256:28601', adJoinedAt: at(4 * MIN) })
+    expect(l.deps.renewMachinePassword).toHaveBeenCalledTimes(1)
+    expect(l.deps.prepareAppsServer).toHaveBeenCalledTimes(1)
+    expect(l.deps.shutdownDesktop).not.toHaveBeenCalled()
   })
 
   it('never sees that step without a domain, nor does its directory', async () => {

@@ -299,7 +299,7 @@ export function pickRowExtras({ pattern, scope, target }: MappingRowExtras): Map
 export function claimedGroupNames(groups: readonly unknown[] | null | undefined, opts: { ldap: boolean }): Set<string> {
   const names = new Set<string>()
   for (const raw of groups ?? []) {
-    const group = String(raw ?? "").trim()
+    const group = typeof raw === "string" ? raw.trim() : ""
     if (!group) continue
     names.add(group)
     const cn = opts.ldap ? /^CN=([^,]+)/i.exec(group)?.[1].trim() : ""
@@ -326,10 +326,15 @@ function captureWildcard(pattern: string, name: string): string | null {
 /** One grant a matching row gives, and the group that earned it. */
 export type RowMatch = { group: string; scope?: MappingScopeType; target?: string }
 
+/** The scope and target of a match, absent on a row that follows its role. */
+function matchScope(scope: MappingScopeType | undefined, target: string | undefined): Pick<RowMatch, "scope" | "target"> {
+  return scope ? { scope, target } : {}
+}
+
 /** Every grant a row gives for these group names; empty when it does not match. */
 export function matchMappingRow(row: { group: string } & MappingRowExtras, names: ReadonlySet<string>): RowMatch[] {
   if (!row.pattern) {
-    return names.has(row.group) ? [{ group: row.group, ...(row.scope ? { scope: row.scope, target: row.target } : {}) }] : []
+    return names.has(row.group) ? [{ group: row.group, ...matchScope(row.scope, row.target) }] : []
   }
   const matches = new Map<string, RowMatch>()
   for (const name of names) {
@@ -339,7 +344,7 @@ export function matchMappingRow(row: { group: string } & MappingRowExtras, names
     const filled = row.scope === "tag" ? captured.toLowerCase() : captured
     const target = row.target?.split(WILDCARD).join(filled)
     const key = target ?? ""
-    if (!matches.has(key)) matches.set(key, { group: name, ...(row.scope ? { scope: row.scope, target } : {}) })
+    if (!matches.has(key)) matches.set(key, { group: name, ...matchScope(row.scope, target) })
   }
   return [...matches.values()]
 }

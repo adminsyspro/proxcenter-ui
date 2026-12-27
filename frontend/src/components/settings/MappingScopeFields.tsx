@@ -45,7 +45,7 @@ interface MappingScopeFieldsProps {
   width: number
 }
 
-export default function MappingScopeFields({ value, onChange, types, inventory, disabled, width }: MappingScopeFieldsProps) {
+export default function MappingScopeFields({ value, onChange, types, inventory, disabled, width }: Readonly<MappingScopeFieldsProps>) {
   const t = useTranslations()
   const { scope, target = '' } = value
   const options = useMemo(() => (scope ? buildScopeOptions(inventory, scope, t) : []), [inventory, scope, t])

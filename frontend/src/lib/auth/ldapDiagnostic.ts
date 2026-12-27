@@ -145,6 +145,25 @@ function nestedOnlyPatterns(rows: GroupRoleEntry[], direct: string[], nested: Ne
     .map(row => row.group)
 }
 
+/** The role part of a sign-in, for the groups the directory returned. */
+function decideRole(groups: string[], policy: LdapPolicyInput, nested: NestedGroup[]): RoleDecision {
+  const entry = matchLdapRoleEntry(groups, policy.groupRoleMapping)
+  return {
+    matchedGroup: entry?.group ?? null,
+    roleId: entry?.role ?? null,
+    defaultRoleId: policy.defaultRole || "role_viewer",
+    grants: isLdapMappingAuthoritative(policy) ? resolveLdapGrants(groups, policy) : null,
+    nestedOnly: [
+      ...nestedOnlyMatches(
+        policy.groupRoleMapping.filter(m => !m.pattern).map(m => m.group),
+        groups,
+        nested,
+      ),
+      ...nestedOnlyPatterns(policy.groupRoleMapping, groups, nested),
+    ],
+  }
+}
+
 /**
  * Combine the directory lookup with the sign-in policy: which step refuses
  * the user, the allowed-group decision, and the role sign-in would assign.
@@ -192,21 +211,7 @@ export function evaluateLdapLookup(
   }
   if (blocker === null && allowedGroup.allowed === false) blocker = "not_in_allowed_group"
 
-  const entry = matchLdapRoleEntry(subject.groups, policy.groupRoleMapping)
-  const role: RoleDecision = {
-    matchedGroup: entry?.group ?? null,
-    roleId: entry?.role ?? null,
-    defaultRoleId: policy.defaultRole || "role_viewer",
-    grants: isLdapMappingAuthoritative(policy) ? resolveLdapGrants(subject.groups, policy) : null,
-    nestedOnly: [
-      ...nestedOnlyMatches(
-        policy.groupRoleMapping.filter(m => !m.pattern).map(m => m.group),
-        subject.groups,
-        nested,
-      ),
-      ...nestedOnlyPatterns(policy.groupRoleMapping, subject.groups, nested),
-    ],
-  }
+  const role = decideRole(subject.groups, policy, nested)
 
   const nestedFilterClause = (lookup.filter_groups ?? []).some(c => c.evaluated && !c.direct && (c.via?.length ?? 0) > 0)
   if (nestedFilterClause || allowedGroup.nestedOnly.length > 0 || role.nestedOnly.length > 0) {

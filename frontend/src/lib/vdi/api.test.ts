@@ -54,7 +54,7 @@ describe('desktopView', () => {
     const d = { ...row, maintenanceAt: new Date(1), serverSeenAt: new Date(2), serverInfo: info }
     expect(desktopView(d, null, undefined, apps).server).toEqual({ maintenance: true, seenAt: new Date(2).toISOString(), info })
     expect(desktopView(row, null, undefined, apps).server).toEqual({ maintenance: false, seenAt: null, info: null })
-    for (const serverInfo of [[], 'x', 3]) expect(desktopView({ ...d, serverInfo }, null, undefined, apps).server?.info).toBeNull()
+    for (const serverInfo of [[], 'x', 3, {}, { sessions: 'x' }]) expect(desktopView({ ...d, serverInfo }, null, undefined, apps).server?.info).toBeNull()
     expect(desktopView(d, null, undefined, { ...apps, type: 'persistent' }).server).toBeNull()
     expect(desktopView(d, null).server).toBeNull()
   })

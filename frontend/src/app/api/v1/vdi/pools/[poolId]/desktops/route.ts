@@ -4,7 +4,7 @@
 // applications is put in maintenance, then recreated (retry) or deleted once nobody is
 // on it (serverActions.ts). Forget: gives
 // up on the computers that desktops without a VM leave in a domain (forgetComputers.ts).
-import type { VdiPool } from "@prisma/client"
+import type { VdiDesktop, VdiPool } from "@prisma/client"
 import { NextResponse } from "next/server"
 import { z } from "zod"
 
@@ -78,6 +78,30 @@ async function forget(pool: VdiPool, ids: string[]) {
   return forgotten.length > 0 ? NextResponse.json({ data: { forgotten } }) : vdiCode("computer_not_stuck", 409)
 }
 
+type Removal = { ok: true; row: VdiDesktop; forced: boolean } | { ok: false; code: string; status: number }
+
+/**
+ * Marks a desktop to be destroyed, for a fresh one (retry) or for good. Written over
+ * the state that allowed it only: when somebody changed it meanwhile, the row is read
+ * again and its new state decides.
+ */
+async function remove(pool: VdiPool, row: VdiDesktop | null, action: "retry" | "delete", force: boolean): Promise<Removal> {
+  if (!row) return { ok: false, code: "not_found", status: 404 }
+  const refuse = (code: string): Removal => ({ ok: false, code, status: 409 })
+  const { id, state, prepStep } = row
+  if (isApps(pool) && state === "ready") {
+    const away = await takeServerAway(pool, row, force)
+    if (away !== "changed") return away.ok === true ? { ok: true, row, forced: away.forced } : refuse(away.code)
+  } else {
+    const waitsForBoot = state === WAITS_FOR_BOOT.state && prepStep === WAITS_FOR_BOOT.prepStep
+    if (state === "provisioning" && !waitsForBoot) return refuse("provisioning")
+    if (action === "retry" && state !== "error" && !waitsForBoot) return refuse("not_in_error")
+    const { count } = await prisma.vdiDesktop.updateMany({ where: { id, state, prepStep }, data: { state: "deleting" } })
+    if (count === 1) return { ok: true, row, forced: false }
+  }
+  return remove(pool, await prisma.vdiDesktop.findUnique({ where: { id } }), action, force)
+}
+
 async function handlePost(req: Request, ctx: Ctx) {
   const access = await requireVdiManage()
   if (access.denied) return access.denied
@@ -120,31 +144,19 @@ async function handlePost(req: Request, ctx: Ctx) {
     const { on } = body
     const { count } = await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, state: "ready", maintenanceAt: on ? null : { not: null } }, data: { maintenanceAt: on ? new Date() : null } })
     if (count === 1) await journal("vdi.server.maintenance", { on })
-    else if ((await prisma.vdiDesktop.count({ where: { id: desktop.id, state: "ready" } })) === 0) return vdiCode("not_ready", 409)
-    // As it was already: no row, where withAudit would write one.
-    else markAuditExplicit()
+    else {
+      const now = await prisma.vdiDesktop.findUnique({ where: { id: desktop.id }, select: { state: true } })
+      if (!now) return vdiCode("not_found", 404)
+      if (now.state !== "ready") return vdiCode("server_not_ready", 409)
+      // As it was already: no row, where withAudit would write one.
+      markAuditExplicit()
+    }
   } else {
-    const retry = body.action === "retry"
-    const server = isApps(pool!)
-    let forced = false
-    let taken = false
-    if (server && desktop.state === "ready") {
-      const away = await takeServerAway(pool!, desktop, body.force === true)
-      if (away.ok === false) return vdiCode(away.code, 409)
-      ;({ forced, taken } = away)
-    }
-    if (!taken) {
-      // A server that is ready is for takeServerAway alone.
-      const state = retry ? "error" : { notIn: server ? ["provisioning", "ready"] : ["provisioning"] }
-      const { count } = await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, OR: [{ state }, WAITS_FOR_BOOT] }, data: { state: "deleting" } })
-      if (count !== 1) {
-        if (desktop.state === "provisioning") return vdiCode("provisioning", 409)
-        return vdiCode(retry ? "not_in_error" : server ? "server_not_in_maintenance" : "provisioning", 409)
-      }
-    }
-    const how = forced && { forced }
-    if (retry) await journal("vdi.desktop.retry", { error: desktop.error, ...how })
-    else await journal("vdi.desktop.delete", { vdiUserId: desktop.assignedVdiUserId, ...how })
+    const removal = await remove(pool!, desktop, body.action, body.force === true)
+    if (removal.ok === false) return vdiCode(removal.code, removal.status)
+    const { row, forced } = removal
+    const about = body.action === "retry" ? { error: row.error } : { vdiUserId: row.assignedVdiUserId }
+    await journal(`vdi.desktop.${body.action}`, { ...about, ...(forced && { forced }) })
   }
 
   // Never the row itself: it holds the Windows account of the desktop.

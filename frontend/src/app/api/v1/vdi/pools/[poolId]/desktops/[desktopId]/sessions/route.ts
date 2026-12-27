@@ -34,7 +34,7 @@ async function handleDelete(req: Request, ctx: Ctx) {
   const server = isApps(pool!) ? await prisma.vdiDesktop.findFirst({ where: { id: desktopId, poolId: pool!.id } }) : null
   if (!server) return vdiCode("not_found", 404)
   // Before that, the steps of its preparation have its agent for themselves.
-  if (server.state !== "ready") return vdiCode("not_ready", 409)
+  if (server.state !== "ready") return vdiCode("server_not_ready", 409)
 
   const outcome = await signOutOfServer(pool!, server, session)
   if (outcome === "gone") return vdiCode("session_gone", 409)

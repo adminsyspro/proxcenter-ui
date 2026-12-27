@@ -275,12 +275,14 @@ describe('buildVdiOverview', () => {
     })
 
     it('tells of the end of the trial from 14 days left, ready servers only, and not with a licence server', async () => {
-      await pool({ id: 'pa', name: 'office', type: 'apps', maxSize: 6 })
+      await pool({ id: 'pa', name: 'office', type: 'apps', maxSize: 7 })
       await server('app-15', 28650, 'ready', { serverInfo: info(15) })
       await server('app-14', 28651, 'ready', { serverInfo: info(14) })
       await server('app-0', 28652, 'ready', { serverInfo: info(0) })
       await server('app-unknown', 28653, 'ready', { serverInfo: info(null) })
       await server('app-new', 28654)
+      // Not a look: neither counted nor in the way.
+      await server('app-odd', 28656, 'ready', { serverInfo: {} })
       await server('app-gone', 28655, 'deleting', { serverInfo: info(3) })
       expect((await trials()).sort((a, b) => a.count! - b.count!)).toEqual([
         { kind: 'server_trial_ending', desktopId: 'app-0', poolId: 'pa', name: 'app-0', count: 0 },

@@ -926,9 +926,8 @@ Answer @{ ok = $true; state = 'installing' }`, { input: true, locked: true })
 
 /**
  * The sessions of Windows, by the WTS API, whatever the language. A session is a
- * person's when it has a user, and is then known by the SID of its token, which only
- * SYSTEM may read. One that is gone, or has lost its user, between two questions is
- * nobody's; any other doubt is an error. An error keeps the code of Windows.
+ * person's when it has a user. One that is gone, or has lost its user, between two
+ * questions is nobody's; any other doubt is an error. An error keeps the code of Windows.
  */
 const sessions = (members: string) => String.raw`Add-Type -TypeDefinition @'
 using System;
@@ -937,9 +936,7 @@ using System.Runtime.InteropServices;
 using System.Security.Principal;
 public static class PxcSessions {
   [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSQuerySessionInformationW(IntPtr server, int id, int infoClass, out IntPtr buffer, out int bytes);
-  [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSQueryUserToken(int id, out IntPtr token);
   [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr memory);
-  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
   const int UserName = 5;
   static Exception Error(int code) { return new COMException("", unchecked((int)0x80070000) | (code & 0xffff)); }
   // Null when the session is gone: file not found, or no such session.
@@ -952,6 +949,14 @@ public static class PxcSessions {
     }
     try { return Marshal.PtrToStringUni(buffer); } finally { WTSFreeMemory(buffer); }
   }
+${members}
+}
+'@
+`
+
+/** For `sessions`: whose a session is, by the SID of its token, which only SYSTEM may read. */
+const SESSION_SID = String.raw`  [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSQueryUserToken(int id, out IntPtr token);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
   // Null when it has no user.
   static string Sid(int id) {
     if (String.IsNullOrEmpty(Text(id, UserName))) return null;
@@ -963,33 +968,35 @@ public static class PxcSessions {
     }
     try { using (WindowsIdentity user = new WindowsIdentity(token)) return user.User.Value; } finally { CloseHandle(token); }
   }
-${members}
-}
-'@
 `
+
+/** For `sessions`: what `eachSession` needs. */
+const SESSION_LIST = String.raw`  [StructLayout(LayoutKind.Sequential)] struct Info { public int Id; public IntPtr Station; public int State; }
+  [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSEnumerateSessionsW(IntPtr server, int reserved, int version, out IntPtr info, out int count);
+`
+/** Goes through every session, `s`, as long as `more` holds. */
+const eachSession = (body: string, more = '') => String.raw`    IntPtr list; int count;
+    if (!WTSEnumerateSessionsW(IntPtr.Zero, 0, 1, out list, out count)) throw Error(Marshal.GetLastWin32Error());
+    try {
+      int size = Marshal.SizeOf(typeof(Info));
+      for (int i = 0; i < count${more}; i++) {
+        Info s = (Info)Marshal.PtrToStructure(new IntPtr(list.ToInt64() + i * size), typeof(Info));
+${body}
+      }
+    } finally { WTSFreeMemory(list); }`
 
 /** The most sessions a server says: twice the highest limit of a pool. With more, it says so instead of leaving some out. */
 export const SERVER_SESSIONS_MAX = 200
 
-const READ_SESSIONS = String.raw`  [StructLayout(LayoutKind.Sequential)] struct Info { public int Id; public IntPtr Station; public int State; }
-  [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSEnumerateSessionsW(IntPtr server, int reserved, int version, out IntPtr info, out int count);
-  const int DomainName = 7, Disconnected = 4;
+const READ_SESSIONS = String.raw`${SESSION_SID}${SESSION_LIST}  const int DomainName = 7, Disconnected = 4;
   public class Session { public int Id; public string Sid; public string Account; public bool Connected; }
   public static List<Session> Read(int most) {
-    IntPtr list; int count;
-    if (!WTSEnumerateSessionsW(IntPtr.Zero, 0, 1, out list, out count)) throw Error(Marshal.GetLastWin32Error());
     List<Session> found = new List<Session>();
-    try {
-      int size = Marshal.SizeOf(typeof(Info));
-      for (int i = 0; i < count && found.Count < most; i++) {
-        Info s = (Info)Marshal.PtrToStructure(new IntPtr(list.ToInt64() + i * size), typeof(Info));
-        string sid = s.Id == 0 ? null : Sid(s.Id);
+${eachSession(String.raw`        string sid = s.Id == 0 ? null : Sid(s.Id);
         if (sid == null) continue;
         string user = Text(s.Id, UserName), domain = Text(s.Id, DomainName);
         if (String.IsNullOrEmpty(user) || domain == null) continue;
-        found.Add(new Session { Id = s.Id, Sid = sid, Account = domain + "\\" + user, Connected = s.State != Disconnected });
-      }
-    } finally { WTSFreeMemory(list); }
+        found.Add(new Session { Id = s.Id, Sid = sid, Account = domain + "\\" + user, Connected = s.State != Disconnected });`, ' && found.Count < most')}
     return found;
   }`
 
@@ -1037,11 +1044,22 @@ Answer @{
 }`, { input: true })
 
 /**
+ * Is anybody signed in to an applications server? Asked before it is destroyed, and
+ * nothing else with it: another question that failed would lose the answer. The first
+ * session with a user is enough, whoever it is.
+ */
+export const SERVER_OCCUPIED_SCRIPT = script(String.raw`$step = 'sessions'
+${sessions(String.raw`${SESSION_LIST}  public static bool Occupied() {
+${eachSession('        if (s.Id != 0 && !String.IsNullOrEmpty(Text(s.Id, UserName))) return true;')}
+    return false;
+  }`)}Answer @{ ok = $true; occupied = [PxcSessions]::Occupied() }`)
+
+/**
  * Signs one person out, and nobody else: the number of a session is given again once
  * it is closed, so its SID is compared here, in the same call.
  */
 export const CLOSE_SERVER_SESSION_SCRIPT = script(String.raw`$step = 'session'
-${sessions(String.raw`  [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSLogoffSession(IntPtr server, int id, bool wait);
+${sessions(String.raw`${SESSION_SID}  [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSLogoffSession(IntPtr server, int id, bool wait);
   public static bool Close(int id, string sid) {
     if (Sid(id) != sid) return false;
     if (!WTSLogoffSession(IntPtr.Zero, id, false)) {
@@ -1064,4 +1082,5 @@ export const START_SYSPREP_COMMAND = psCommand(START_SYSPREP_SCRIPT)
 export const SYSPREP_STATE_COMMAND = psCommand(SYSPREP_STATE_SCRIPT)
 export const PREPARE_APPS_SERVER_COMMAND = psCommand(PREPARE_APPS_SERVER_SCRIPT)
 export const READ_SERVER_COMMAND = psCommand(READ_SERVER_SCRIPT)
+export const SERVER_OCCUPIED_COMMAND = psCommand(SERVER_OCCUPIED_SCRIPT)
 export const CLOSE_SERVER_SESSION_COMMAND = psCommand(CLOSE_SERVER_SESSION_SCRIPT)

@@ -16,7 +16,7 @@ import { dnsName, RdpTicketData } from "./broker/schemas"
 import { act, AGENT_SILENT, codeOnly, failed, NO_ANSWER, pending, REFUSED, run, text, UNFINISHED, type Done, type Pending } from "./guestAgent"
 import {
   ACCOUNT_NAME_MAX, ALLOW_DOMAIN_USER_COMMAND, CLOSE_SERVER_SESSION_COMMAND, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, JOIN_DOMAIN_COMMAND, LOCK_WORDS, PREPARE_APPS_SERVER_COMMAND,
-  READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, READ_SERVER_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND, SERVER_SESSIONS_MAX, SERVER_SETTING_NAMES, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
+  READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, READ_SERVER_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND, SERVER_OCCUPIED_COMMAND, SERVER_SESSIONS_MAX, SERVER_SETTING_NAMES, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
 } from "./windowsScripts"
 
 export { AGENT_SILENT, type Done, type Pending } from "./guestAgent"
@@ -283,6 +283,14 @@ export async function readServer(target: AgentTarget, input: { licenseServer: st
   const sessions = said.map(serverSession).filter(s => s !== null)
   if (sessions.length !== said.length) return unreadable
   return { status: "ok", info: { sessions, trialDays: trialDays as number | null, roleInService, overridden: SERVER_SETTING_NAMES.filter(n => overridden.includes(n)), welcomeMessage } }
+}
+
+/** Is anybody signed in to an applications server? To ask before it is destroyed: unlike `readServer`, nothing but the sessions can make it fail. */
+export async function serverOccupied(target: AgentTarget, signal: AbortSignal): Promise<Pending | { status: "ok"; occupied: boolean }> {
+  const r = await run(target, SERVER_OCCUPIED_COMMAND, signal, READ_TIMEOUT_MS)
+  if (r.kind === "failed") return { status: "pending", detail: codeOnly(r.detail) }
+  if (r.kind !== "answer") return pending(r)
+  return typeof r.value.occupied === "boolean" ? { status: "ok", occupied: r.value.occupied } : { status: "pending", detail: "unreadable_answer" }
 }
 
 /**

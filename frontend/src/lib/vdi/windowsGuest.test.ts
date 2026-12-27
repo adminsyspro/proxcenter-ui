@@ -12,7 +12,7 @@ vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pveFetch }))
 vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await original<object>()), agentExec: m.exec }))
 
 import { ROUTE_DEADLINE_MS } from './desktopAddress'
-import { AGENT_SILENT, allowDomainUser, CHANNEL_DOWN, closeServerSession, configureRdp, ensureAccount, joinDomain, prepareAppsServer, readDomain, readIdentity, readServer, renewMachinePassword, startSysprep, sysprepState, windowsState } from './windowsGuest'
+import { AGENT_SILENT, allowDomainUser, CHANNEL_DOWN, closeServerSession, configureRdp, ensureAccount, joinDomain, prepareAppsServer, readDomain, readIdentity, readServer, renewMachinePassword, serverOccupied, startSysprep, sysprepState, windowsState } from './windowsGuest'
 import * as scripts from './windowsScripts'
 
 const target = { conn: { id: 'c1' } as any, node: 'pve1', vmid: 28641 }
@@ -50,6 +50,7 @@ const CALLS: Record<string, [() => Promise<unknown>, () => Promise<unknown>]> = 
   sysprepState: [() => sysprepState(target, signal), () => sysprepState({ ...target, vmid: 28642 }, signal)],
   prepareAppsServer: [() => prepareAppsServer(target, LICENSE, signal), () => prepareAppsServer(target, { licenseServer: null }, signal)],
   readServer: [() => readServer(target, LICENSE, signal), () => readServer(target, { licenseServer: null }, signal)],
+  serverOccupied: [() => serverOccupied(target, signal), () => serverOccupied({ ...target, vmid: 28642 }, signal)],
   closeServerSession: [() => closeServerSession(target, { id: 2, sid: ALICE.sid }, signal), () => closeServerSession(target, { id: 3, sid: BOB.sid }, signal)],
 }
 /** The functions that change something and answer `{ ok }`. */
@@ -94,7 +95,7 @@ describe('the scripts', () => {
 
   it('fit on a Windows command line', () => {
     const commands = Object.entries(scripts).filter(([k]) => k.endsWith('_COMMAND')).map(([, c]) => c as string[])
-    expect(commands).toHaveLength(13)
+    expect(commands).toHaveLength(14)
     // Windows stops at 32,767.
     for (const c of commands) expect(c.join(' ').length).toBeLessThan(30_000)
   })
@@ -133,6 +134,7 @@ describe('an agent that does not answer', () => {
     expect(await sysprepState(target, signal)).toEqual({ status: 'pending' })
     expect(await readDomain(target, 'dc1.corp.test', signal)).toEqual({ status: 'pending' })
     expect(await readServer(target, LICENSE, signal)).toEqual({ status: 'pending' })
+    expect(await serverOccupied(target, signal)).toEqual({ status: 'pending' })
     for (const a of ACTIONS) expect(await CALLS[a][0](), a).toEqual({ ok: false, detail: AGENT_SILENT })
   })
 
@@ -162,6 +164,7 @@ describe('what comes back', () => {
     expect(await sysprepState(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
     expect(await readDomain(target, 'dc1.corp.test', signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
     expect(await readServer(target, LICENSE, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+    expect(await serverOccupied(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
   })
 
   it('is a failure when it was cut or the script exited badly', async () => {
@@ -946,6 +949,41 @@ describe('readServer', () => {
 
   it('leaves out a session whose SID cannot be read only once it has no user', () => {
     expect(script).toMatch(/if \(!WTSQueryUserToken\(id, out token\)\) \{\n\s+int code = Marshal\.GetLastWin32Error\(\);\n\s+if \(String\.IsNullOrEmpty\(Text\(id, UserName\)\)\) return null;\n\s+throw Error\(code\);/)
+  })
+})
+
+describe('serverOccupied', () => {
+  const { SERVER_OCCUPIED_SCRIPT: script } = scripts
+
+  it('says whether somebody is there, and takes nothing else for an answer', async () => {
+    for (const occupied of [true, false]) {
+      prints({ ok: true, occupied })
+      expect(await serverOccupied(target, signal)).toEqual({ status: 'ok', occupied })
+    }
+    expect(m.exec.mock.calls[0][2]).toBeUndefined()
+    for (const occupied of [undefined, null, 0, 'false', []]) {
+      prints({ ok: true, occupied })
+      expect(await serverOccupied(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+    }
+  })
+
+  it('is pending, with a code, when Windows could not say', async () => {
+    for (const [detail, kept] of [['sessions: COMException 0x800706ba', 'sessions: COMException 0x800706ba'], ['sessions: alice', 'script_failed']]) {
+      prints({ ok: false, detail })
+      expect(await serverOccupied(target, signal)).toEqual({ status: 'pending', detail: kept })
+    }
+  })
+
+  // Whatever else it asked could fail, and lose the word of the sessions with it.
+  it('asks nothing but the sessions: no SID, no WMI, no setting, no limit, no lock, no input', () => {
+    expect(script).not.toMatch(/WTSQueryUserToken|WindowsIdentity\(|\bAsk\b|Cim|\$settings|Registry\]|too_many|most|proxcenter-vdi\.lock|\$in\b|ReadToEnd/)
+  })
+
+  it('stops at the first session with a user, but the one of Windows itself; only one that is gone is passed over', () => {
+    expect(script).toMatch(/for \(int i = 0; i < count; i\+\+\) \{\n.*\n\s+if \(s\.Id != 0 && !String\.IsNullOrEmpty\(Text\(s\.Id, UserName\)\)\) return true;\n\s+\}/)
+    expect(script).toMatch(/if \(code == 2 \|\| code == 7022\) return null;\n\s+throw Error\(code\);/)
+    expect(script).toMatch(/if \(!WTSEnumerateSessionsW\(.*\)\) throw Error/)
+    expect(script).toContain('Answer @{ ok = $true; occupied = [PxcSessions]::Occupied() }')
   })
 })
 

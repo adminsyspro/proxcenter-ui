@@ -15,6 +15,7 @@ const m = vi.hoisted(() => ({
   conn: vi.fn<(...a: any[]) => Promise<any>>(),
   pve: vi.fn<(...a: any[]) => Promise<any>>(),
   read: vi.fn<(...a: any[]) => Promise<any>>(),
+  occupied: vi.fn<(...a: any[]) => Promise<any>>(),
   close: vi.fn<(...a: any[]) => Promise<any>>(),
   logoffLoaded: false,
 }))
@@ -27,7 +28,7 @@ vi.mock('@/lib/vdi/guard', async (io) => ({
 vi.mock('@/lib/vdi/reconcilerRuntime', () => ({ readGuests: async () => guests, withoutVm: async () => [] }))
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: m.conn }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pve }))
-vi.mock('@/lib/vdi/windowsGuest', async io => ({ ...(await io<typeof import('@/lib/vdi/windowsGuest')>()), readServer: m.read, closeServerSession: m.close }))
+vi.mock('@/lib/vdi/windowsGuest', async io => ({ ...(await io<typeof import('@/lib/vdi/windowsGuest')>()), readServer: m.read, serverOccupied: m.occupied, closeServerSession: m.close }))
 vi.mock('@/lib/vdi/logoff', () => { m.logoffLoaded = true; return {} })
 
 const { markAuditExplicit } = await import('@/lib/audit/scope')
@@ -39,7 +40,7 @@ const onePool = await import('../pools/[poolId]/route')
 const ANNA = { id: 3, sid: 'S-1-5-21-1-2-3-1104', account: 'CORP\\anna', connected: true }
 const BEN = { id: 4, sid: 'S-1-5-21-1-2-3-1105', account: 'CORP\\ben', connected: false }
 const info = (...on: object[]) => ({ sessions: on, trialDays: 90, roleInService: true, overridden: [], welcomeMessage: false })
-const seen = (...on: object[]) => ({ status: 'ok', info: info(...on) })
+const somebody = (occupied: boolean) => ({ status: 'ok', occupied })
 /** Nobody at the last look. */
 const LOOKED = { serverInfo: info(), serverSeenAt: NOW, licenseServer: 'lic.corp.test' }
 const RAW = 'C:\\Users\\anna\\secret.docx'
@@ -67,7 +68,8 @@ beforeEach(async () => {
   m.audit.mockReset().mockImplementation(async () => { markAuditExplicit(); return 'a' })
   m.conn.mockReset().mockImplementation(async (id: string) => ({ id }))
   m.pve.mockReset().mockResolvedValue({ name: 'app-1', status: 'running', uptime: 9_000 })
-  m.read.mockReset().mockResolvedValue(seen())
+  m.read.mockReset().mockRejectedValue(new Error('a click asks who is on the server, and nothing else'))
+  m.occupied.mockReset().mockResolvedValue(somebody(false))
   m.close.mockReset().mockResolvedValue({ ok: true, closed: true })
   await resetVdi()
   await prismaTest.vdiDomain.create({ data: { id: 'dom1', name: 'Corp', dnsName: 'corp.test', netbiosName: 'CORP', controllers: ['dc1.corp.test'], bindUser: 'svc', bindPasswordEnc: 'enc', computersOu: 'OU=VDI,DC=corp,DC=test' } })
@@ -103,7 +105,7 @@ describe('maintenance of a server', () => {
 
   it.each(['provisioning', 'error', 'deleting'])('is refused on a server that is not ready: %s', async (state) => {
     await change({ state })
-    for (const on of [true, false]) expect(await refused({ action: 'maintenance', on })).toEqual([409, 'not_ready'])
+    for (const on of [true, false]) expect(await refused({ action: 'maintenance', on })).toEqual([409, 'server_not_ready'])
     expect((await row()).maintenanceAt).toBeNull()
   })
 
@@ -124,35 +126,37 @@ describe.each(['retry', 'delete'] as const)('%s of a ready server', (action) => 
   const deleted = async () => (await row()).state === 'deleting'
 
   it('asks for the maintenance first, forced or not, and nothing of the server', async () => {
-    m.read.mockResolvedValue(seen(ANNA))
+    m.occupied.mockResolvedValue(somebody(true))
     for (const force of [undefined, true]) expect(await go(force)).toEqual([409, 'server_not_in_maintenance'])
     expect(m.pve).not.toHaveBeenCalled()
+    expect(m.occupied).not.toHaveBeenCalled()
+    expect(await deleted()).toBe(false)
+  })
+
+  it('asks who is on it there and then: a session opened since the last look refuses it, forced or not', async () => {
+    await maintained()
+    m.occupied.mockResolvedValue(somebody(true))
+    for (const force of [undefined, false, true]) expect(await go(force)).toEqual([409, 'server_has_sessions'])
+    expect(m.occupied).toHaveBeenCalledTimes(3)
     expect(m.read).not.toHaveBeenCalled()
     expect(await deleted()).toBe(false)
   })
 
-  it('reads who is on it there and then: a session opened since the last look refuses it, forced or not', async () => {
-    await maintained()
-    m.read.mockResolvedValue(seen(BEN))
-    for (const force of [undefined, false, true]) expect(await go(force)).toEqual([409, 'server_has_sessions'])
-    expect(m.read).toHaveBeenCalledTimes(3)
-    expect(await deleted()).toBe(false)
-  })
-
-  it('goes on when everybody has left since the last look, with the licence server last written', async () => {
+  it('goes on when everybody has left since the last look, and asks that alone', async () => {
     await maintained()
     await change({ serverInfo: info(ANNA) })
     expect((await act({ action }))[0]).toBe(200)
-    expect(m.read).toHaveBeenCalledWith({ conn: { id: 'c1' }, node: 'pve1', vmid: 28601 }, { licenseServer: 'lic.corp.test' }, expect.any(AbortSignal))
+    expect(m.occupied).toHaveBeenCalledWith({ conn: { id: 'c1' }, node: 'pve1', vmid: 28601 }, expect.any(AbortSignal))
+    expect(m.read).not.toHaveBeenCalled()
     expect(await deleted()).toBe(true)
     expect(journal()).toEqual([expect.objectContaining({ action: `vdi.desktop.${action}`, resourceId: 'd1' })])
     expect(journal()[0].details).not.toHaveProperty('forced')
   })
 
   it.each([
-    ['the agent says nothing', () => m.read.mockResolvedValue({ status: 'pending' })],
-    ['Windows answers nonsense', () => m.read.mockResolvedValue({ status: 'pending', detail: RAW })],
-    ['Proxmox fails under the question', () => m.read.mockRejectedValue(new Error(RAW))],
+    ['the agent says nothing', () => m.occupied.mockResolvedValue({ status: 'pending' })],
+    ['Windows fails to tell', () => m.occupied.mockResolvedValue({ status: 'pending', detail: RAW })],
+    ['Proxmox fails under the question', () => m.occupied.mockRejectedValue(new Error(RAW))],
     ['Proxmox does not answer', () => m.pve.mockRejectedValue(new Error(RAW))],
     ['another VM has its VMID', () => m.pve.mockResolvedValue({ name: 'other', status: 'running' })],
     ['another VM, which is off, has its VMID', () => m.pve.mockResolvedValue({ name: 'other', status: 'stopped' })],
@@ -174,7 +178,7 @@ describe.each(['retry', 'delete'] as const)('%s of a ready server', (action) => 
     await change({ serverInfo: info(ANNA) })
     m.pve.mockResolvedValue({ name: 'app-1', status: 'stopped' })
     expect((await act({ action }))[0]).toBe(200)
-    expect(m.read).not.toHaveBeenCalled()
+    expect(m.occupied).not.toHaveBeenCalled()
     expect(await deleted()).toBe(true)
     expect(journal()[0].details).not.toHaveProperty('forced')
   })
@@ -193,13 +197,13 @@ describe.each(['retry', 'delete'] as const)('%s of a ready server', (action) => 
     const answered = go()
     await vi.waitFor(() => expect(m.pve).toHaveBeenCalled())
     await new Promise(r => setTimeout(r, 50))
-    expect(m.read).not.toHaveBeenCalled()
+    expect(m.occupied).not.toHaveBeenCalled()
     fire()
     expect(await answered).toEqual([409, 'server_silent'])
     free()
     await other
     await vi.waitFor(() => expect(_agentTurns()).toBe(0))
-    expect(m.read).not.toHaveBeenCalled()
+    expect(m.occupied).not.toHaveBeenCalled()
     expect(await deleted()).toBe(false)
   })
 
@@ -214,19 +218,30 @@ describe.each(['retry', 'delete'] as const)('%s of a ready server', (action) => 
   })
 
   it('is given up when the maintenance ends while the server is read, forced or not', async () => {
-    for (const [force, said] of [[false, seen()], [true, { status: 'pending' }]] as const) {
+    for (const [force, said] of [[false, somebody(false)], [true, { status: 'pending' }]] as const) {
       await maintained()
-      m.read.mockImplementationOnce(async () => { await change({ maintenanceAt: null }); return said })
+      m.occupied.mockImplementationOnce(async () => { await change({ maintenanceAt: null }); return said })
       expect(await go(force)).toEqual([409, 'server_not_in_maintenance'])
       expect(await deleted()).toBe(false)
     }
   })
 
-  it('is as for a desktop when the server fell in error meanwhile', async () => {
+  it('is as for a desktop when the server fell in error meanwhile: nothing had to be forced', async () => {
+    for (const [force, said] of [[false, somebody(false)], [true, { status: 'pending' }]] as const) {
+      await change({ state: 'ready', error: null, maintenanceAt: NOW })
+      m.audit.mockClear()
+      m.occupied.mockImplementationOnce(async () => { await change({ state: 'error', error: 'vm_missing' }); return said })
+      expect((await act({ action, force }))[0]).toBe(200)
+      expect(await deleted()).toBe(true)
+      expect(journal()[0].details).toEqual({ poolId: 'p1', vmid: 28601, ...(action === 'retry' ? { error: 'vm_missing' } : { vdiUserId: null }) })
+    }
+  })
+
+  it('answers not_found when the server is gone meanwhile', async () => {
     await maintained()
-    m.read.mockImplementationOnce(async () => { await change({ state: 'error', error: 'vm_missing' }); return seen() })
-    expect((await act({ action }))[0]).toBe(200)
-    expect(await deleted()).toBe(true)
+    m.occupied.mockImplementationOnce(async () => { await prismaTest.vdiDesktop.delete({ where: { id: 'd1' } }); return somebody(false) })
+    expect(await go()).toEqual([404, 'not_found'])
+    expect(journal().filter(e => e.status !== 'failure')).toEqual([])
   })
 })
 
@@ -246,7 +261,7 @@ describe('a server that is not ready', () => {
   it('is not taken by the way of the others once it is ready again', async () => {
     for (const action of ['retry', 'delete']) {
       vi.spyOn(prismaTest.vdiDesktop, 'findFirst').mockResolvedValueOnce({ ...(await row()), state: 'error', error: 'vm_missing' })
-      expect((await refused({ action }))[0]).toBe(409)
+      expect(await refused({ action })).toEqual([409, 'server_not_in_maintenance'])
       expect((await row()).state).toBe('ready')
     }
   })
@@ -256,6 +271,28 @@ describe('a server that is not ready', () => {
     for (const action of ['retry', 'delete']) for (const force of [false, true]) expect(await refused({ action, force })).toEqual([409, 'provisioning'])
     expect((await row()).state).toBe('provisioning')
   })
+})
+
+describe.each(['persistent', 'apps'])('a row that changed since it was read, in a pool of type %s', (type) => {
+  beforeEach(() => prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { type } }))
+  /** What the route reads first: a row in error. */
+  const stale = async () => { vi.spyOn(prismaTest.vdiDesktop, 'findFirst').mockResolvedValueOnce({ ...(await row()), state: 'error', error: 'vm_missing' }) }
+
+  it.each(['retry', 'delete'])('%s answers for the state it has now', async (action) => {
+    await stale()
+    await change({ state: 'provisioning', prepStep: 'configure' })
+    expect(await refused({ action })).toEqual([409, 'provisioning'])
+    expect((await row()).state).toBe('provisioning')
+    await stale()
+    await prismaTest.vdiDesktop.delete({ where: { id: 'd1' } })
+    expect(await refused({ action })).toEqual([404, 'not_found'])
+  })
+})
+
+it('answers not_found for the maintenance of a server that is gone since it was read', async () => {
+  vi.spyOn(prismaTest.vdiDesktop, 'findFirst').mockResolvedValueOnce(await row())
+  await prismaTest.vdiDesktop.delete({ where: { id: 'd1' } })
+  expect(await refused({ action: 'maintenance', on: true })).toEqual([404, 'not_found'])
 })
 
 describe('a desktop', () => {
@@ -377,7 +414,7 @@ describe('DELETE .../desktops/{desktopId}/sessions', () => {
 
   it('is for a server that is ready', async () => {
     await change({ state: 'provisioning', prepStep: 'role' })
-    expect(await close()).toEqual([409, { error: 'not_ready' }])
+    expect(await close()).toEqual([409, { error: 'server_not_ready' }])
     expect(m.pve).not.toHaveBeenCalled()
   })
 

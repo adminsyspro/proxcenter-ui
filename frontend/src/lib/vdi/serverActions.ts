@@ -14,7 +14,7 @@ import { storedInfo } from "./appsPool"
 import { inAgentTurn, ownVm } from "./desktopVm"
 import { unlessAborted } from "./infrastructure"
 import { logVdiFailure } from "./log"
-import { AGENT_SILENT, closeServerSession, readServer, type ServerSession } from "./windowsGuest"
+import { AGENT_SILENT, closeServerSession, serverOccupied, type ServerSession } from "./windowsGuest"
 
 /**
  * For all of it: the wait for a turn, Proxmox and Windows. Under the 60 s of the
@@ -46,31 +46,30 @@ async function askServer<T>(pool: OfPool, server: VdiDesktop, ask: (target: Agen
   }
 }
 
+/** "silent": nobody could tell. People who were seen are never that. */
 async function whoIsOn(pool: OfPool, server: VdiDesktop): Promise<"people" | "nobody" | "silent"> {
-  const seen = await askServer(pool, server, (target, signal) => readServer(target, { licenseServer: server.licenseServer }, signal))
+  const seen = await askServer(pool, server, serverOccupied)
   if (seen === "off") return "nobody"
-  if (seen?.status === "ok") return seen.info.sessions.length > 0 ? "people" : "nobody"
-  if (seen?.detail) logVdiFailure(`${nameOf(server)} not read`, seen.detail)
+  if (seen?.status === "ok") return seen.occupied ? "people" : "nobody"
+  if (seen?.detail) logVdiFailure(`nobody can tell who is on ${nameOf(server)}`, seen.detail)
   return "silent"
 }
 
 /**
  * Marks a ready server to be destroyed: in maintenance only, and with nobody on
- * it. `force` is for one that does not answer, never for people who were seen;
- * `forced` says that it was needed. `taken` is false when the server is no longer
- * ready: the rules of the other states are then for the caller.
+ * it. `force` is for one that cannot tell, never for people who were seen;
+ * `forced` says that it was needed. "changed": the row is no longer what was
+ * read (its maintenance ended, so people come back, or it is not ready any more),
+ * and nothing was done.
  */
-export async function takeServerAway(pool: OfPool, server: VdiDesktop, force: boolean): Promise<{ ok: true; taken: boolean; forced: boolean } | { ok: false; code: string }> {
-  const outOfMaintenance = { ok: false as const, code: "server_not_in_maintenance" }
-  if (!server.maintenanceAt) return outOfMaintenance
+export async function takeServerAway(pool: OfPool, server: VdiDesktop, force: boolean): Promise<{ ok: true; forced: boolean } | { ok: false; code: string } | "changed"> {
+  if (!server.maintenanceAt) return { ok: false, code: "server_not_in_maintenance" }
   const on = await whoIsOn(pool, server)
   if (on === "people") return { ok: false, code: "server_has_sessions" }
   const forced = on === "silent"
   if (forced && !force) return { ok: false, code: "server_silent" }
-  // The maintenance may have ended while the server was read: people come back.
   const { count } = await prisma.vdiDesktop.updateMany({ where: { id: server.id, state: "ready", maintenanceAt: { not: null } }, data: { state: "deleting" } })
-  if (count === 0 && (await prisma.vdiDesktop.count({ where: { id: server.id, state: "ready" } })) > 0) return outOfMaintenance
-  return { ok: true, taken: count === 1, forced }
+  return count === 1 ? { ok: true, forced } : "changed"
 }
 
 /** Signs one person out. "gone": that session is over, or its number is somebody else's by now. */

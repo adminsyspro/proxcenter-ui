@@ -1,4 +1,8 @@
 // Shapes of the VDI API (roadmap#285) as the screens read them.
+import type { ServerInfo } from '@/lib/vdi/windowsGuest'
+
+export type VdiPoolType = 'persistent' | 'apps'
+
 export interface VdiPoolRow {
   id: string
   name: string
@@ -7,6 +11,8 @@ export interface VdiPoolRow {
   templateVmid: number
   templateNode: string
   namePattern: string
+  /** `apps`: shared Windows Servers for published applications, its `maxSize` being how many are asked for. */
+  type?: VdiPoolType
   minSize: number
   maxSize: number
   spareCount: number
@@ -18,6 +24,11 @@ export interface VdiPoolRow {
   /** The Active Directory its desktops join; null: an automatic Windows account on each. */
   domainId?: string | null
   enabled: boolean
+  /** Of a pool of applications. */
+  sessionsPerServer?: number
+  licenseServer?: string | null
+  /** Null for a pool of desktops. `extra`: those above the number asked for, which nobody deletes by itself. */
+  servers?: { extra: number; maintenance: number } | null
   lastError: string | null
   deletingAt: string | null
   counts: { total: number; ready: number; assigned: number; inUse: number; provisioning: number; prepared: number; error: number; deleting: number }
@@ -64,7 +75,12 @@ export interface VdiDesktopRow {
   prepStep?: string | null
   /** Prepared before its first user: only such a desktop opens over RDP. */
   rdpReady?: boolean
+  /** Of an application server: how it stood at its last look, and when that was. Null for a desktop. */
+  server?: { maintenance: boolean; seenAt: string | null; info: ServerInfo | null } | null
 }
+
+/** Somebody signed in to an application server. The account is what Windows said: always shown as text. */
+export type VdiServerSession = ServerInfo['sessions'][number]
 
 /** A Windows template being prepared from a VM. */
 export interface VdiTemplateBuildRow {
@@ -272,6 +288,16 @@ export function formatDuration(seconds: number): string {
   return m ? `${h} h ${m} min` : `${h} h`
 }
 
+/** A server looks silent once its last look is this old: one is taken every minute. */
+const SILENT_AFTER_S = 5 * 60
+
+/** For how many seconds a server that is on has not answered, null while it does or when nothing can be said. */
+export function silentFor({ power, server }: VdiDesktopRow): number | null {
+  if (power !== 'running' || !server?.seenAt) return null
+  const seconds = (Date.now() - new Date(server.seenAt).getTime()) / 1000
+  return seconds > SILENT_AFTER_S ? seconds : null
+}
+
 export type VdiLoadTimeframe = 'hour' | 'day' | 'week'
 /** Answer of GET /api/v1/vdi/overview/load (see lib/vdi/loadHistory.ts); `time` in seconds. */
 export interface VdiLoadHistory { timeframe: VdiLoadTimeframe; points: { time: number; vcpu: number; memBytes: number }[]; desktops: number; missing: number }
@@ -287,7 +313,9 @@ export interface VdiOverviewData {
   vdiUsers: number
   portals: { total: number; online: number } | null
   resources: { cpuUsed: number; cpuTotal: number; memUsed: number; memTotal: number; running: number } | null
-  pools: Array<{ id: string; name: string; templateName: string | null; connectionName: string; byState: Record<'provisioning' | 'ready' | 'assigned' | 'in_use' | 'deleting' | 'error', number>; enabled: boolean; maxSize: number; ready: number; held: number; total: number; lastError: string | null }>
-  alerts: Array<{ kind: 'pool_full' | 'desktop_error' | 'pool_error' | 'computers_stuck' | 'portal_never_seen' | 'domain_unreachable' | 'domain_certificate' | 'domain_refused' | 'domain_locked'; poolId?: string; desktopId?: string; portalId?: string; domainId?: string; name: string; code?: string; count?: number }>
+  /** The application servers, which are not among the desktops; null without a pool of applications. */
+  servers?: { total: number; ready: number; maintenance: number; sessions: number } | null
+  pools: Array<{ id: string; name: string; type?: VdiPoolType; templateName: string | null; connectionName: string; byState: Record<'provisioning' | 'ready' | 'assigned' | 'in_use' | 'deleting' | 'error', number>; enabled: boolean; maxSize: number; ready: number; held: number; total: number; lastError: string | null }>
+  alerts: Array<{ kind: 'pool_full' | 'desktop_error' | 'pool_error' | 'computers_stuck' | 'portal_never_seen' | 'domain_unreachable' | 'domain_certificate' | 'domain_refused' | 'domain_locked' | 'server_trial_ending'; poolId?: string; desktopId?: string; portalId?: string; domainId?: string; name: string; code?: string; count?: number }>
   recentSessions: Array<VdiSessionRow & { durationSeconds: number }>
 }

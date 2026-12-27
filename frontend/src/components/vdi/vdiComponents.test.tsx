@@ -96,7 +96,7 @@ describe('PoolsTable', () => {
     expect(mark.classList.contains('MuiChip-colorWarning')).toBe(true)
     expect(mark.querySelector('.ri-tools-line')).toBeTruthy()
     // At its narrowest the table leaves the mark room for its longest word, the German one.
-    expect(getComputedStyle(screen.getByRole('table')).minWidth).toBe('860px')
+    expect(getComputedStyle(screen.getByRole('table')).minWidth).toBe('980px')
     // Read in full in a narrow column: it wraps, and is not cut.
     expect(getComputedStyle(mark).height).toBe('auto')
     expect(getComputedStyle(mark.querySelector('.MuiChip-label')!).whiteSpace).toBe('normal')
@@ -207,7 +207,7 @@ describe('PoolDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())
     expect(onSubmit.mock.calls[0][0]).toStrictEqual({
-      name: 'sales', connectionId: 'c1', vdcId: null, templateVmid: 28600, templateNode: 'pve1', namePattern: 'vdi-{n}',
+      type: 'persistent', name: 'sales', connectionId: 'c1', vdcId: null, templateVmid: 28600, templateNode: 'pve1', namePattern: 'vdi-{n}',
       minSize: 0, maxSize: 5, spareCount: 1, maxConcurrentPerNode: 2, desktopNetworks: ['10.1.0.0/24'], enabled: true,
     })
   })

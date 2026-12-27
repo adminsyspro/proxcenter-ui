@@ -178,7 +178,7 @@ export async function buildVdiOverview(
       const count = (...states: string[]) => p.desktops.filter(d => states.includes(d.state)).length
       const byState = Object.fromEntries(STATES.map(s => [s, count(s)])) as Record<(typeof STATES)[number], number>
       const templateName = guestMaps.get(p.connectionId)?.get(p.templateVmid)?.name || null
-      return { id: p.id, name: p.name, templateName, connectionName: p.vdc?.name ?? connectionNames.get(p.connectionId) ?? p.connectionId, byState, enabled: p.enabled, maxSize: p.maxSize, ready: count("ready"), held: count("assigned", "in_use"), total: p.desktops.length, lastError: p.lastError }
+      return { id: p.id, name: p.name, type: isApps(p) ? "apps" as const : "persistent" as const, templateName, connectionName: p.vdc?.name ?? connectionNames.get(p.connectionId) ?? p.connectionId, byState, enabled: p.enabled, maxSize: p.maxSize, ready: count("ready"), held: count("assigned", "in_use"), total: p.desktops.length, lastError: p.lastError }
     }),
     alerts: [...domainAlerts, ...alerts, ...portalAlerts],
     recentSessions: (await toSessionRows(sessionRows, { tenantId: user.tenantId })).map(s => ({ ...s, durationSeconds: Math.max(0, Math.floor(((s.endedAt?.getTime() ?? nowMs) - s.startedAt.getTime()) / 1000)) })),

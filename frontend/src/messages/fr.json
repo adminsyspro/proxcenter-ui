@@ -12116,7 +12116,7 @@
     "pbsModeAutoHint": "ProxCenter crée le namespace PBS, le sub-token et le storage PVE automatiquement.",
     "pbsModeManualHint": "Mode manuel : l'admin a déjà créé le namespace et le storage PVE ; ProxCenter ne fait qu'enregistrer le binding.",
     "pbsConfigureAtCreate": "Configurer le backup",
-    "pbsNoConnections": "Aucune connexion PBS configurée. Ajoutes-en une dans Paramètres → Connexions pour activer les backups.",
+    "pbsNoConnections": "Aucune connexion PBS configurée. Ajoutez-en une dans Paramètres → Connexions pour activer les backups.",
     "pbsBindCreatedVdcFailedBind": "vDC créé, mais le binding PBS a échoué : {error}. Vous pouvez réessayer depuis la fenêtre de modification.",
     "pbsPveStorageMissing": "Storage PVE non créé",
     "pbsPveStorageCreationFailed": "Binding PBS créé, mais le storage PVE a échoué : {error}. Cliquez sur le bouton de retry du binding.",
@@ -12411,7 +12411,7 @@
     "subnetDhcpStartInvalid": "Le début de plage doit être un hôte utilisable dans le CIDR",
     "subnetDhcpEndInvalid": "La fin de plage doit être un hôte utilisable dans le CIDR",
     "subnetDhcpReversed": "Le début de plage doit précéder la fin",
-    "subnetDhcpGatewayInRange": "La passerelle est dans la plage DHCP — choisis une plage qui l'exclut",
+    "subnetDhcpGatewayInRange": "La passerelle est dans la plage DHCP : choisissez une plage qui l'exclut",
     "subnetReadOnly": "Le CIDR et la passerelle ne sont pas modifiables après création",
     "fwOn": "Actif",
     "fwOff": "Inactif",
@@ -17327,7 +17327,22 @@
       "heldNames": "{name} : {error}. Plus aucun poste ne peut être créé.",
       "heldPool": "Ce pool garde son modèle : ses nouveaux postes échoueraient aussi. Supprimez-le quand plus personne n'utilise ses postes.",
       "domain": "Domaine : {name}",
-      "domainUnknown": "Domaine non disponible pour vous"
+      "domainUnknown": "Domaine non disponible pour vous",
+      "type": "Type",
+      "types": {
+        "persistent": "Postes",
+        "apps": "Applications"
+      },
+      "servers": "{ready, plural, one {# serveur prêt} other {# serveurs prêts}} sur {total}",
+      "serversExtra": "{count} en trop",
+      "serversMaintenance": "{count} en maintenance",
+      "heldServers": "{name} : {error}. Le pool ne crée et ne démarre plus de serveur.",
+      "heldServersFix": "Une fois la cause corrigée, supprimez les serveurs en erreur.",
+      "heldServersNames": "{name} : {error}. Plus aucun serveur ne peut être créé.",
+      "heldServersPool": "Ce pool garde son modèle : ses nouveaux serveurs échoueraient aussi. Supprimez-le quand plus personne n'utilise ses serveurs.",
+      "deleteConfirmServers": "{count, plural, =0 {Ce pool n'a aucun serveur.} one {Son serveur sera détruit dans Proxmox, avec les fichiers restés dessus. Son ordinateur sera supprimé du domaine.} other {Ses # serveurs seront détruits dans Proxmox, avec les fichiers restés dessus. Leurs ordinateurs seront supprimés du domaine.}} Action irréversible.",
+      "deleteOccupied": "Des personnes sont connectées à ses serveurs. Elles perdront leur travail non enregistré.",
+      "deleteAnyway": "Supprimer quand même"
     },
     "dialog": {
       "createTitle": "Nouveau pool VDI",
@@ -17363,7 +17378,25 @@
       "domain": "Domaine",
       "domainNetworksHelp": "Les réseaux du pool doivent joindre un contrôleur de domaine et donner aux postes un serveur DNS qui connaît le domaine.",
       "noDomain": "Aucun domaine à choisir : le fournisseur les ajoute dans l'onglet Portails, puis les prête.",
-      "accountFixed": "Ce pool a des postes : son compte Windows ne peut plus changer. Pour un autre choix, créez un nouveau pool."
+      "accountFixed": "Ce pool a des postes : son compte Windows ne peut plus changer. Pour un autre choix, créez un nouveau pool.",
+      "serverNames": "Noms des serveurs",
+      "serverNamesHelp": "'{n}' est remplacé par le numéro du serveur",
+      "serverCount": "Nombre de serveurs",
+      "sessionsPerServer": "Sessions par serveur",
+      "range": "De {min} à {max}",
+      "extraServersStay": "Les serveurs en trop ne sont pas supprimés.",
+      "licenseServer": "Serveur de licences (facultatif)",
+      "licenseServerInvalid": "Ce n'est pas un nom DNS. Exemple : licences.corp.example.com",
+      "serverTemplate": "Il faut un modèle Windows Server 2019 ou plus récent.",
+      "domainNeeded": "Il faut d'abord un domaine : le fournisseur les ajoute dans l'onglet Portails, puis les prête.",
+      "serverNetworks": "Réseaux des serveurs",
+      "serverNetworksHelp": "Un DHCP doit donner aux serveurs une adresse et un serveur DNS qui connaît le domaine. CIDR, un par ligne, par exemple 10.0.0.0/24.",
+      "appsNotice": {
+        "licences": "Licences : chaque personne a besoin d'une licence Microsoft RDS. Sans serveur de licences, l'essai dure 120 jours.",
+        "files": "Fichiers : ils restent sur le serveur où ils sont enregistrés. Prévoyez un partage réseau.",
+        "separation": "Séparation : les personnes d'un même serveur ne sont séparées que par Windows.",
+        "updates": "Mises à jour : à faire serveur par serveur, en maintenance."
+      }
     },
     "protocols": {
       "novnc": "noVNC",
@@ -17411,6 +17444,51 @@
       "thenRebuild": "Reconstruisez ensuite le poste.",
       "domainAccount": "Compte du domaine : {account}"
     },
+    "servers": {
+      "empty": "Aucun serveur dans ce pool",
+      "name": "Serveur",
+      "sessions": "Sessions",
+      "sessionsOf": "{count} sur {max}",
+      "ready": "Prêt",
+      "inMaintenance": "En maintenance",
+      "trial": "{count, plural, one {# jour d'essai restant} other {# jours d'essai restants}}",
+      "overridden": "Réglages imposés par le domaine : {names}",
+      "settings": {
+        "fSingleSessionPerUser": "une session par personne",
+        "RemoteAppLogoffTimeLimit": "fermeture après la dernière fenêtre",
+        "MaxDisconnectionTime": "durée des sessions déconnectées",
+        "LicensingMode": "mode de licence",
+        "LicenseServers": "serveur de licences",
+        "ConsentPromptBehaviorUser": "demandes de droits d'administrateur"
+      },
+      "welcomeMessage": "Message d'accueil du domaine",
+      "welcomeMessageHelp": "Windows attend une touche avant d'ouvrir l'application.",
+      "silentSince": "Sans réponse depuis {ago}",
+      "roleGone": "Le rôle n'est plus en service",
+      "people": "Personnes",
+      "peopleOf": "Personnes sur {name}",
+      "maintenanceOn": "Mettre en maintenance",
+      "maintenanceOnOf": "Mettre {name} en maintenance",
+      "maintenanceOff": "Sortir de maintenance",
+      "maintenanceOffOf": "Sortir {name} de maintenance",
+      "recreate": "Recréer",
+      "recreateOf": "Recréer {name}",
+      "recreateAnyway": "Recréer quand même",
+      "maintenanceFirst": "Mettez d'abord le serveur en maintenance.",
+      "filesLost": "Les fichiers restés sur ce serveur sont perdus.",
+      "maybeOccupied": "Ce serveur ne répond pas. Des personnes y sont peut-être connectées.",
+      "thenRecreate": "Recréez ensuite le serveur.",
+      "account": "Compte",
+      "connected": "Connecté",
+      "disconnected": "Déconnecté",
+      "nobody": "Personne n'est connecté.",
+      "notSeen": "Ce serveur n'a pas encore répondu.",
+      "closeSession": "Fermer la session",
+      "closeSessionOf": "Fermer la session de {account}",
+      "closeTitle": "Fermer la session de {account} ?",
+      "closeConfirm": "Le travail non enregistré est perdu.",
+      "closeSilent": "Aucune réponse du serveur : la session est peut-être déjà fermée."
+    },
     "entitlements": {
       "add": "Ajouter",
       "addTitle": "Donner droit à {name}",
@@ -17422,7 +17500,8 @@
       "realm": "Realm",
       "groupHelpLdap": "DN du groupe LDAP, appliqué à la prochaine connexion",
       "groupHelpOidc": "Nom du groupe tel qu'envoyé dans la revendication OIDC, appliqué à la prochaine connexion",
-      "remove": "Retirer"
+      "remove": "Retirer",
+      "perApplication": "Les droits se donnent application par application."
     },
     "sessions": {
       "empty": "Aucune session",
@@ -17603,7 +17682,8 @@
       "vm_left": "La VM reste dans Proxmox : quelqu'un doit la supprimer à la main",
       "vm_and_computer_left": "La VM reste dans Proxmox et son ordinateur reste activé dans le domaine : quelqu'un doit les supprimer à la main",
       "vm_left_computer_unsure": "La VM reste dans Proxmox, et son ordinateur est peut-être dans le domaine : quelqu'un doit le chercher par son nom, et supprimer les deux à la main",
-      "computer_not_stuck": "Rien n'a été oublié : ProxCenter est en train de retirer l'ordinateur, ou sa VM est revenue. Regardez de nouveau la liste."
+      "computer_not_stuck": "Rien n'a été oublié : ProxCenter est en train de retirer l'ordinateur, ou sa VM est revenue. Regardez de nouveau la liste.",
+      "no_answer": "ProxCenter n'a pas répondu à temps : regardez la liste avant de réessayer"
     },
     "portals": {
       "title": "Portails",
@@ -17727,7 +17807,8 @@
         "domain_unreachable": "Le domaine {name} ne répond pas",
         "domain_certificate": "Domaine {name} : le certificat de son contrôleur est refusé",
         "domain_refused": "Le domaine {name} refuse son compte de service",
-        "domain_locked": "Domaine {name} : son compte de service est verrouillé"
+        "domain_locked": "Domaine {name} : son compte de service est verrouillé",
+        "server_trial_ending": "Serveur {name} : {count, plural, one {# jour d'essai restant} other {# jours d'essai restants}}"
       },
       "stateRing": "Postes par état",
       "loadTitle": "Charge du VDI dans le temps",
@@ -17753,7 +17834,10 @@
       "disabled": "Désactivé",
       "sessionsLabel": "Sessions",
       "nodeRunning": "{running, plural, one {# poste allumé} other {# postes allumés}} sur {total}",
-      "nodeShare": "{percent} % du nœud"
+      "nodeShare": "{percent} % du nœud",
+      "servers": "Serveurs",
+      "serverSessions": "{count, plural, one {# session} other {# sessions}}",
+      "serversReady": "{count, plural, one {# prêt} other {# prêts}}"
     },
     "certificate": {
       "title": "Certificat de {name}",

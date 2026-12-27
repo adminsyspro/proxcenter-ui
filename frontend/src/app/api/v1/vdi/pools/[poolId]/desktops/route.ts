@@ -29,7 +29,7 @@ type Ctx = { params: Promise<{ poolId: string }> }
 const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("assign"), desktopId: z.string().min(1), vdiUserId: z.string().min(1) }),
   z.object({ action: z.literal("unassign"), desktopId: z.string().min(1) }),
-  // `force`: a server of applications that does not answer, once the administrator was told.
+  // `force`: a server of applications that does not answer, or cannot tell whether somebody is on it, once the administrator was told.
   z.strictObject({ action: z.literal("retry"), desktopId: z.string().min(1), force: z.boolean().optional() }),
   z.strictObject({ action: z.literal("delete"), desktopId: z.string().min(1), force: z.boolean().optional() }),
   z.strictObject({ action: z.literal("maintenance"), desktopId: z.string().min(1), on: z.boolean() }),

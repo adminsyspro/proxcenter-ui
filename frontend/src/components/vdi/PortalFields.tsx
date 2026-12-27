@@ -16,6 +16,17 @@ export function ErrorText({ code }: { code: string }) {
   return <>{t('errors.generic')} <Typography component='span' variant='caption' sx={{ color: 'text.secondary' }}>{code}</Typography></>
 }
 
+/** Why the server refused, then what to do about it when there is something to do. */
+export function RefusalText({ code }: { code: string }) {
+  const t = useTranslations('vdi')
+  return (
+    <>
+      <ErrorText code={code} />
+      {t.has(`remedies.${code}` as any) && <Box>{t(`remedies.${code}` as any)}</Box>}
+    </>
+  )
+}
+
 /** Limit of the API. */
 const MAX_SOURCES = 64
 

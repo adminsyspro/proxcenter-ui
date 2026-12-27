@@ -17313,7 +17313,22 @@
       "heldNames": "{name}: {error}. 더 이상 데스크톱을 만들 수 없습니다.",
       "heldPool": "이 풀의 템플릿은 그대로이므로 새 데스크톱도 실패합니다. 아무도 이 풀의 데스크톱을 사용하지 않게 되면 풀을 삭제하세요.",
       "domain": "도메인: {name}",
-      "domainUnknown": "사용할 수 없는 도메인"
+      "domainUnknown": "사용할 수 없는 도메인",
+      "type": "유형",
+      "types": {
+        "persistent": "데스크톱",
+        "apps": "애플리케이션"
+      },
+      "servers": "서버 {total}대 중 {ready}대 준비됨",
+      "serversExtra": "{count}대 초과",
+      "serversMaintenance": "{count}대 유지 관리 중",
+      "heldServers": "{name}: {error}. 풀이 더 이상 서버를 만들거나 시작하지 않습니다.",
+      "heldServersFix": "원인을 해결한 뒤 오류 상태의 서버를 삭제하세요.",
+      "heldServersNames": "{name}: {error}. 더 이상 서버를 만들 수 없습니다.",
+      "heldServersPool": "이 풀의 템플릿은 그대로이므로 새 서버도 실패합니다. 아무도 이 풀의 서버를 사용하지 않게 되면 풀을 삭제하세요.",
+      "deleteConfirmServers": "{count, plural, =0 {이 풀에는 서버가 없습니다.} other {서버 #대가 남아 있는 파일과 함께 Proxmox에서 삭제됩니다. 해당 컴퓨터 계정도 도메인에서 삭제됩니다.}} 이 작업은 되돌릴 수 없습니다.",
+      "deleteOccupied": "이 풀의 서버에 로그인한 사람이 있습니다. 저장하지 않은 작업을 잃게 됩니다.",
+      "deleteAnyway": "그래도 삭제"
     },
     "dialog": {
       "createTitle": "새 VDI 풀",
@@ -17349,7 +17364,25 @@
       "domain": "도메인",
       "domainNetworksHelp": "풀의 네트워크에서 도메인 컨트롤러에 연결할 수 있어야 하고, 도메인을 아는 DNS 서버를 데스크톱에 주어야 합니다.",
       "noDomain": "선택할 도메인이 없습니다. 공급자가 포털 탭에서 도메인을 추가한 뒤 빌려줍니다.",
-      "accountFixed": "이 풀에 데스크톱이 있어 Windows 계정을 더 이상 바꿀 수 없습니다. 다른 계정을 쓰려면 새 풀을 만드세요."
+      "accountFixed": "이 풀에 데스크톱이 있어 Windows 계정을 더 이상 바꿀 수 없습니다. 다른 계정을 쓰려면 새 풀을 만드세요.",
+      "serverNames": "서버 이름",
+      "serverNamesHelp": "'{n}'은 서버 번호로 바뀝니다",
+      "serverCount": "서버 수",
+      "sessionsPerServer": "서버당 세션",
+      "range": "{min}~{max}",
+      "extraServersStay": "초과된 서버는 삭제되지 않습니다.",
+      "licenseServer": "라이선스 서버(선택 사항)",
+      "licenseServerInvalid": "DNS 이름이 아닙니다. 예: licences.corp.example.com",
+      "serverTemplate": "Windows Server 2019 이상의 템플릿이 필요합니다.",
+      "domainNeeded": "먼저 도메인이 필요합니다. 공급자가 포털 탭에서 도메인을 추가한 뒤 빌려줍니다.",
+      "serverNetworks": "서버 네트워크",
+      "serverNetworksHelp": "DHCP가 서버에 주소와 도메인을 아는 DNS 서버를 할당해야 합니다. CIDR, 한 줄에 하나(예: 10.0.0.0/24).",
+      "appsNotice": {
+        "licences": "라이선스: 사용자마다 Microsoft RDS 라이선스가 필요합니다. 라이선스 서버가 없으면 평가 기간은 120일입니다.",
+        "files": "파일: 저장한 서버에 그대로 남습니다. 네트워크 공유를 마련하세요.",
+        "separation": "분리: 같은 서버의 사용자들은 Windows로만 분리됩니다.",
+        "updates": "업데이트: 유지 관리 모드에서 서버별로 진행해야 합니다."
+      }
     },
     "protocols": {
       "novnc": "noVNC",
@@ -17397,6 +17430,51 @@
       "thenRebuild": "그런 다음 데스크톱을 다시 빌드하세요.",
       "domainAccount": "도메인 계정: {account}"
     },
+    "servers": {
+      "empty": "이 풀에 아직 서버가 없습니다",
+      "name": "서버",
+      "sessions": "세션",
+      "sessionsOf": "{count}/{max}",
+      "ready": "준비됨",
+      "inMaintenance": "유지 관리 중",
+      "trial": "평가 기간 {count}일 남음",
+      "overridden": "도메인이 강제하는 설정: {names}",
+      "settings": {
+        "fSingleSessionPerUser": "사용자당 세션 하나",
+        "RemoteAppLogoffTimeLimit": "마지막 창을 닫은 뒤 로그아웃",
+        "MaxDisconnectionTime": "연결이 끊긴 세션의 유지 시간",
+        "LicensingMode": "라이선스 모드",
+        "LicenseServers": "라이선스 서버",
+        "ConsentPromptBehaviorUser": "관리자 권한 요청"
+      },
+      "welcomeMessage": "도메인의 환영 메시지",
+      "welcomeMessageHelp": "애플리케이션이 열리기 전에 Windows가 키 입력을 기다립니다.",
+      "silentSince": "{ago} 동안 응답 없음",
+      "roleGone": "역할이 더 이상 작동하지 않습니다",
+      "people": "사용자",
+      "peopleOf": "{name}의 사용자",
+      "maintenanceOn": "유지 관리 시작",
+      "maintenanceOnOf": "{name} 유지 관리 시작",
+      "maintenanceOff": "유지 관리 종료",
+      "maintenanceOffOf": "{name} 유지 관리 종료",
+      "recreate": "다시 만들기",
+      "recreateOf": "{name} 다시 만들기",
+      "recreateAnyway": "그래도 다시 만들기",
+      "maintenanceFirst": "먼저 서버를 유지 관리 모드로 전환하세요.",
+      "filesLost": "이 서버에 남아 있는 파일은 사라집니다.",
+      "maybeOccupied": "이 서버가 응답하지 않습니다. 로그인한 사람이 있을 수 있습니다.",
+      "thenRecreate": "그런 다음 서버를 다시 만드세요.",
+      "account": "계정",
+      "connected": "연결됨",
+      "disconnected": "연결 끊김",
+      "nobody": "로그인한 사람이 없습니다.",
+      "notSeen": "이 서버가 아직 응답하지 않았습니다.",
+      "closeSession": "세션 닫기",
+      "closeSessionOf": "{account}의 세션 닫기",
+      "closeTitle": "{account}의 세션을 닫을까요?",
+      "closeConfirm": "저장하지 않은 작업은 사라집니다.",
+      "closeSilent": "서버에서 응답이 없습니다. 세션이 이미 닫혔을 수 있습니다."
+    },
     "entitlements": {
       "add": "추가",
       "addTitle": "{name} 권한 부여",
@@ -17408,7 +17486,8 @@
       "realm": "Realm",
       "groupHelpLdap": "LDAP 그룹 DN, 다음 로그인 시 적용",
       "groupHelpOidc": "OIDC 클레임으로 전달되는 그룹 이름, 다음 로그인 시 적용",
-      "remove": "제거"
+      "remove": "제거",
+      "perApplication": "권한은 애플리케이션별로 부여합니다."
     },
     "sessions": {
       "empty": "세션이 없습니다",
@@ -17589,7 +17668,8 @@
       "vm_left": "VM이 Proxmox에 남아 있습니다. 누군가 직접 삭제해야 합니다",
       "vm_and_computer_left": "VM이 Proxmox에 남아 있고 컴퓨터도 도메인에 사용 가능한 상태로 남아 있습니다. 누군가 직접 삭제해야 합니다",
       "vm_left_computer_unsure": "VM이 Proxmox에 남아 있고 컴퓨터가 도메인에 있을 수 있습니다. 누군가 이름으로 찾아 둘 다 직접 삭제해야 합니다",
-      "computer_not_stuck": "잊은 컴퓨터가 없습니다. ProxCenter가 지금 컴퓨터를 제거하고 있거나 VM이 다시 나타났습니다. 목록을 다시 확인하세요."
+      "computer_not_stuck": "잊은 컴퓨터가 없습니다. ProxCenter가 지금 컴퓨터를 제거하고 있거나 VM이 다시 나타났습니다. 목록을 다시 확인하세요.",
+      "no_answer": "ProxCenter가 제시간에 응답하지 않았습니다. 다시 시도하기 전에 목록을 확인하세요"
     },
     "portals": {
       "title": "포털",
@@ -17713,7 +17793,8 @@
         "domain_unreachable": "도메인 {name}이(가) 응답하지 않습니다",
         "domain_certificate": "도메인 {name}: 컨트롤러의 인증서가 거부됩니다",
         "domain_refused": "도메인 {name}이(가) 서비스 계정을 거부합니다",
-        "domain_locked": "도메인 {name}: 서비스 계정이 잠겨 있습니다"
+        "domain_locked": "도메인 {name}: 서비스 계정이 잠겨 있습니다",
+        "server_trial_ending": "서버 {name}: 평가 기간 {count}일 남음"
       },
       "stateRing": "상태별 데스크톱",
       "loadTitle": "시간별 VDI 부하",
@@ -17739,7 +17820,10 @@
       "disabled": "비활성",
       "sessionsLabel": "세션",
       "nodeRunning": "데스크톱 {total}개 중 {running}개 실행 중",
-      "nodeShare": "노드의 {percent}%"
+      "nodeShare": "노드의 {percent}%",
+      "servers": "서버",
+      "serverSessions": "세션 {count}개",
+      "serversReady": "{count}대 준비됨"
     },
     "certificate": {
       "title": "{name}의 인증서",

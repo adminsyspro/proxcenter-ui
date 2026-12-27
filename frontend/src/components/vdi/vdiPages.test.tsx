@@ -321,6 +321,98 @@ describe('VdiAdmin', () => {
     await sent(['d1'])
   })
 
+  describe('with a pool of applications', () => {
+    const ALICE = { id: 2, sid: 'S-1-5-21-1-2-3-1104', account: 'VDILAB\\alice', connected: true }
+    const APPS = { ...POOL, id: 'pa', name: 'office', type: 'apps', sessionsPerServer: 10, licenseServer: null, domainId: 'dom1', servers: { extra: 0, maintenance: 0 } }
+    const SERVER = {
+      id: 's1', poolId: 'pa', vmid: 131, node: 'pve1', name: 'srv-1', state: 'ready', power: 'running', assignedVdiUserId: null, assignedVdiUser: null, lastSessionEndAt: null, error: null, createdAt: '',
+      server: { maintenance: true, seenAt: null, info: { sessions: [ALICE], trialDays: null, roleInService: true, overridden: [], welcomeMessage: false } },
+    }
+    const refuse = (status: number, error: string) => fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({ error }), { status }))
+    const requests = () => fetchSpy.mock.calls.map(([url, init]: any) => [init.method, url, init.body === undefined ? undefined : JSON.parse(init.body)])
+    const openTab = (name: string) => fireEvent.click(screen.getByRole('tab', { name }))
+    const dialog = async (name?: string | RegExp) => within(await screen.findByRole('dialog', { name }))
+
+    beforeEach(() => {
+      answers['/api/v1/vdi/pools'] = { data: [APPS] }
+      answers['/api/v1/vdi/pools/pa/desktops'] = { data: [SERVER] }
+    })
+
+    it('shows its servers in the tab of the desktops, and ends the maintenance of one', async () => {
+      renderWithProviders(<VdiAdmin />)
+      openTab('Desktops')
+      expect(screen.getByText('1 of 10')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'End maintenance of srv-1' }))
+      await waitFor(() => expect(requests()).toEqual([['POST', '/api/v1/vdi/pools/pa/desktops', { action: 'maintenance', desktopId: 's1', on: false }]]))
+      await waitFor(() => expect(mutate).toHaveBeenCalled())
+    })
+
+    it.each([['Delete', 'delete'], ['Recreate', 'retry']])('sends force only once the server is said to be silent: %s', async (verb, action) => {
+      renderWithProviders(<VdiAdmin />)
+      openTab('Desktops')
+      fireEvent.click(screen.getByRole('button', { name: `${verb} srv-1` }))
+      const asked = await dialog()
+      refuse(409, 'server_silent')
+      fireEvent.click(asked.getByRole('button', { name: verb }))
+      fireEvent.click(await asked.findByRole('button', { name: `${verb} anyway` }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(requests()).toEqual([
+        ['POST', '/api/v1/vdi/pools/pa/desktops', { action, desktopId: 's1' }],
+        ['POST', '/api/v1/vdi/pools/pa/desktops', { action, desktopId: 's1', force: true }],
+      ])
+    })
+
+    it('gives the server the time to answer before it gives up', async () => {
+      const limit = vi.spyOn(AbortSignal, 'timeout')
+      renderWithProviders(<VdiAdmin />)
+      openTab('Desktops')
+      fireEvent.click(screen.getByRole('button', { name: 'Delete srv-1' }))
+      fireEvent.click((await dialog()).getByRole('button', { name: 'Delete' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      fireEvent.click(screen.getByRole('button', { name: 'People on srv-1' }))
+      fireEvent.click((await dialog('srv-1')).getByRole('button', { name: /^Close the session of/ }))
+      fireEvent.click((await dialog(/^Close the session/)).getByRole('button', { name: 'Close the session' }))
+      await waitFor(() => expect(limit).toHaveBeenCalledTimes(2))
+      for (const [ms] of limit.mock.calls) expect(ms).toBeGreaterThanOrEqual(45_000)
+      limit.mockRestore()
+    })
+
+    it.each([[200, null], [409, 'session_gone'], [503, 'server_silent']])('closes the session of one person by its number and its SID, and reads the list again after a %i', async (status, code) => {
+      renderWithProviders(<VdiAdmin />)
+      openTab('Desktops')
+      fireEvent.click(screen.getByRole('button', { name: 'People on srv-1' }))
+      fireEvent.click((await dialog('srv-1')).getByRole('button', { name: /^Close the session of/ }))
+      const confirm = await dialog(/^Close the session/)
+      if (code) refuse(status, code)
+      mutate.mockClear()
+      fireEvent.click(confirm.getByRole('button', { name: 'Close the session' }))
+      await waitFor(() => expect(mutate).toHaveBeenCalled())
+      expect(requests()).toEqual([['DELETE', '/api/v1/vdi/pools/pa/desktops/s1/sessions', { id: 2, sid: ALICE.sid }]])
+    })
+
+    it('has nothing to give in the entitlements, and asks for none', () => {
+      renderWithProviders(<VdiAdmin />)
+      openTab('Entitlements')
+      expect(screen.getByText('Rights are given application by application.')).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Add' })).toBeNull()
+      expect([...urls].filter(u => u.includes('entitlements'))).toEqual([])
+    })
+
+    it('is deleted with ?force=1 only once people are said to be signed in', async () => {
+      renderWithProviders(<VdiAdmin />)
+      openTab('Pools')
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+      const asked = await dialog()
+      refuse(409, 'server_has_sessions')
+      fireEvent.click(asked.getByRole('button', { name: 'Delete' }))
+      fireEvent.click(await asked.findByRole('button', { name: 'Delete anyway' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(requests()).toEqual([['DELETE', '/api/v1/vdi/pools/pa', undefined], ['DELETE', '/api/v1/vdi/pools/pa?force=1', undefined]])
+      // The question was the dialog's: nothing is left to report on the page.
+      expect(screen.queryByText('Sessions are still open')).toBeNull()
+    })
+  })
+
   it('has a Portals tab for the provider that lists the broker and the portals, and disables one', async () => {
     answers['/api/v1/vdi/portals'] = { data: [{ id: 'pa', name: 'hq', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, createdAt: '', realms: [] }] }
     answers['/api/v1/vdi/broker'] = { data: { fingerprint: 'ff'.repeat(32), port: 11443, listener: 'inactive', lastConfigAt: null } }

@@ -251,6 +251,7 @@ describe('buildVdiOverview', () => {
       ])))
       expect(o.desktops).toEqual({ provisioning: 0, ready: 0, assigned: 1, in_use: 1, deleting: 0, error: 0 })
       expect(o.servers).toEqual({ total: 1, ready: 1, maintenance: 0, sessions: 3 })
+      expect(Object.fromEntries(o.pools.map(p => [p.id, p.type]))).toMatchObject({ p1: 'persistent', pa: 'apps' })
       expect(o.nodes).toEqual([expect.objectContaining({ desktops: 2, running: 1, cpuUsed: 5, cpuTotal: 12, memUsed: 510, memTotal: 1200 })])
       expect(o.resources).toEqual({ cpuUsed: 5, cpuTotal: 12, memUsed: 510, memTotal: 1200, running: 1 })
     })

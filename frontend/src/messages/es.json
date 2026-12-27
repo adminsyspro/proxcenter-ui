@@ -17313,7 +17313,22 @@
       "heldNames": "{name}: {error}. Ya no se puede crear ningún escritorio.",
       "heldPool": "Este pool conserva su plantilla: sus escritorios nuevos también fallarían. Elimínelo cuando nadie use ya sus escritorios.",
       "domain": "Dominio: {name}",
-      "domainUnknown": "Dominio no disponible para usted"
+      "domainUnknown": "Dominio no disponible para usted",
+      "type": "Tipo",
+      "types": {
+        "persistent": "Escritorios",
+        "apps": "Aplicaciones"
+      },
+      "servers": "{ready, plural, one {# servidor listo} other {# servidores listos}} de {total}",
+      "serversExtra": "{count} de más",
+      "serversMaintenance": "{count} en mantenimiento",
+      "heldServers": "{name}: {error}. El pool no crea ni arranca servidores.",
+      "heldServersFix": "Una vez corregida la causa, elimine los servidores con error.",
+      "heldServersNames": "{name}: {error}. Ya no se puede crear ningún servidor.",
+      "heldServersPool": "Este pool conserva su plantilla: sus servidores nuevos también fallarían. Elimínelo cuando nadie use ya sus servidores.",
+      "deleteConfirmServers": "{count, plural, =0 {Este pool no tiene servidores.} one {Su servidor se destruirá en Proxmox, con los archivos que queden en él. Su equipo se eliminará del dominio.} other {Sus # servidores se destruirán en Proxmox, con los archivos que queden en ellos. Sus equipos se eliminarán del dominio.}} Esta acción no se puede deshacer.",
+      "deleteOccupied": "Hay personas conectadas a sus servidores. Perderán el trabajo que no hayan guardado.",
+      "deleteAnyway": "Eliminar de todos modos"
     },
     "dialog": {
       "createTitle": "Nuevo pool VDI",
@@ -17349,7 +17364,25 @@
       "domain": "Dominio",
       "domainNetworksHelp": "Las redes del pool deben llegar a un controlador de dominio y dar a los escritorios un servidor DNS que conozca el dominio.",
       "noDomain": "Ningún dominio que elegir: el proveedor los añade en la pestaña Portales y luego los presta.",
-      "accountFixed": "Este pool tiene escritorios: su cuenta de Windows ya no puede cambiar. Para otra, cree un pool nuevo."
+      "accountFixed": "Este pool tiene escritorios: su cuenta de Windows ya no puede cambiar. Para otra, cree un pool nuevo.",
+      "serverNames": "Nombres de servidores",
+      "serverNamesHelp": "'{n}' se sustituye por el número del servidor",
+      "serverCount": "Número de servidores",
+      "sessionsPerServer": "Sesiones por servidor",
+      "range": "De {min} a {max}",
+      "extraServersStay": "Los servidores sobrantes no se eliminan.",
+      "licenseServer": "Servidor de licencias (opcional)",
+      "licenseServerInvalid": "No es un nombre DNS. Ejemplo: licencias.corp.example.com",
+      "serverTemplate": "Se necesita una plantilla de Windows Server 2019 o posterior.",
+      "domainNeeded": "Primero hace falta un dominio: el proveedor los añade en la pestaña Portales y luego los presta.",
+      "serverNetworks": "Redes de los servidores",
+      "serverNetworksHelp": "Un DHCP debe dar a los servidores una dirección y un servidor DNS que conozca el dominio. CIDR, una por línea, por ejemplo 10.0.0.0/24.",
+      "appsNotice": {
+        "licences": "Licencias: cada persona necesita una licencia RDS de Microsoft. Sin servidor de licencias, la prueba dura 120 días.",
+        "files": "Archivos: permanecen en el servidor donde se guardan. Prevea un recurso compartido de red.",
+        "separation": "Separación: las personas de un mismo servidor solo están separadas por Windows.",
+        "updates": "Actualizaciones: deben hacerse servidor por servidor, en mantenimiento."
+      }
     },
     "protocols": {
       "novnc": "noVNC",
@@ -17397,6 +17430,51 @@
       "thenRebuild": "Después reconstruya el escritorio.",
       "domainAccount": "Cuenta del dominio: {account}"
     },
+    "servers": {
+      "empty": "Aún no hay servidores en este pool",
+      "name": "Servidor",
+      "sessions": "Sesiones",
+      "sessionsOf": "{count} de {max}",
+      "ready": "Listo",
+      "inMaintenance": "En mantenimiento",
+      "trial": "{count, plural, one {Queda # día de prueba} other {Quedan # días de prueba}}",
+      "overridden": "Ajustes impuestos por el dominio: {names}",
+      "settings": {
+        "fSingleSessionPerUser": "una sesión por persona",
+        "RemoteAppLogoffTimeLimit": "cierre tras la última ventana",
+        "MaxDisconnectionTime": "duración de las sesiones desconectadas",
+        "LicensingMode": "modo de licencia",
+        "LicenseServers": "servidor de licencias",
+        "ConsentPromptBehaviorUser": "solicitudes de permisos de administrador"
+      },
+      "welcomeMessage": "Mensaje de bienvenida del dominio",
+      "welcomeMessageHelp": "Windows espera una tecla antes de abrir la aplicación.",
+      "silentSince": "Sin respuesta desde hace {ago}",
+      "roleGone": "El rol ya no está en servicio",
+      "people": "Personas",
+      "peopleOf": "Personas en {name}",
+      "maintenanceOn": "Poner en mantenimiento",
+      "maintenanceOnOf": "Poner {name} en mantenimiento",
+      "maintenanceOff": "Salir del mantenimiento",
+      "maintenanceOffOf": "Sacar {name} del mantenimiento",
+      "recreate": "Recrear",
+      "recreateOf": "Recrear {name}",
+      "recreateAnyway": "Recrear de todos modos",
+      "maintenanceFirst": "Ponga primero el servidor en mantenimiento.",
+      "filesLost": "Los archivos que queden en este servidor se pierden.",
+      "maybeOccupied": "Este servidor no responde. Es posible que haya personas conectadas a él.",
+      "thenRecreate": "Después recree el servidor.",
+      "account": "Cuenta",
+      "connected": "Conectado",
+      "disconnected": "Desconectado",
+      "nobody": "No hay nadie conectado.",
+      "notSeen": "Este servidor aún no ha respondido.",
+      "closeSession": "Cerrar la sesión",
+      "closeSessionOf": "Cerrar la sesión de {account}",
+      "closeTitle": "¿Cerrar la sesión de {account}?",
+      "closeConfirm": "El trabajo no guardado se pierde.",
+      "closeSilent": "Sin respuesta del servidor: es posible que la sesión ya esté cerrada."
+    },
     "entitlements": {
       "add": "Añadir",
       "addTitle": "Dar permiso a {name}",
@@ -17408,7 +17486,8 @@
       "realm": "Realm",
       "groupHelpLdap": "DN del grupo LDAP, aplicado en el siguiente inicio de sesión",
       "groupHelpOidc": "Nombre del grupo tal como llega en la reclamación OIDC, aplicado en el siguiente inicio de sesión",
-      "remove": "Quitar"
+      "remove": "Quitar",
+      "perApplication": "Los permisos se conceden aplicación por aplicación."
     },
     "sessions": {
       "empty": "Aún no hay sesiones",
@@ -17589,7 +17668,8 @@
       "vm_left": "La VM permanece en Proxmox: alguien tiene que eliminarla a mano",
       "vm_and_computer_left": "La VM permanece en Proxmox y su equipo sigue habilitado en el dominio: alguien tiene que eliminarlos a mano",
       "vm_left_computer_unsure": "La VM permanece en Proxmox y es posible que su equipo esté en el dominio: alguien tiene que buscarlo por su nombre y eliminar ambos a mano",
-      "computer_not_stuck": "No se ha olvidado nada: ProxCenter está quitando el equipo ahora mismo, o su VM ha vuelto. Vuelva a mirar la lista."
+      "computer_not_stuck": "No se ha olvidado nada: ProxCenter está quitando el equipo ahora mismo, o su VM ha vuelto. Vuelva a mirar la lista.",
+      "no_answer": "ProxCenter no ha respondido a tiempo: mire la lista antes de volver a intentarlo"
     },
     "portals": {
       "title": "Portales",
@@ -17713,7 +17793,8 @@
         "domain_unreachable": "El dominio {name} no responde",
         "domain_certificate": "Dominio {name}: se rechaza el certificado de su controlador",
         "domain_refused": "El dominio {name} rechaza su cuenta de servicio",
-        "domain_locked": "Dominio {name}: su cuenta de servicio está bloqueada"
+        "domain_locked": "Dominio {name}: su cuenta de servicio está bloqueada",
+        "server_trial_ending": "Servidor {name}: {count, plural, one {queda # día de prueba} other {quedan # días de prueba}}"
       },
       "stateRing": "Escritorios por estado",
       "loadTitle": "Carga del VDI en el tiempo",
@@ -17739,7 +17820,10 @@
       "disabled": "Desactivado",
       "sessionsLabel": "Sesiones",
       "nodeRunning": "{running, plural, one {# escritorio encendido} other {# escritorios encendidos}} de {total}",
-      "nodeShare": "{percent} % del nodo"
+      "nodeShare": "{percent} % del nodo",
+      "servers": "Servidores",
+      "serverSessions": "{count, plural, one {# sesión} other {# sesiones}}",
+      "serversReady": "{count, plural, one {# listo} other {# listos}}"
     },
     "certificate": {
       "title": "Certificado de {name}",

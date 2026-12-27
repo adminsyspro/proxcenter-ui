@@ -16897,7 +16897,22 @@
       "heldNames": "{name}: {error}. Es kann kein Desktop mehr erstellt werden.",
       "heldPool": "Dieser Pool behält seine Vorlage: Auch seine neuen Desktops würden fehlschlagen. Löschen Sie ihn, wenn niemand mehr seine Desktops verwendet.",
       "domain": "Domäne: {name}",
-      "domainUnknown": "Domäne für Sie nicht verfügbar"
+      "domainUnknown": "Domäne für Sie nicht verfügbar",
+      "type": "Typ",
+      "types": {
+        "persistent": "Desktops",
+        "apps": "Anwendungen"
+      },
+      "servers": "{ready} von {total} Servern bereit",
+      "serversExtra": "{count} zu viel",
+      "serversMaintenance": "{count} in Wartung",
+      "heldServers": "{name}: {error}. Der Pool erstellt und startet keine Server mehr.",
+      "heldServersFix": "Wenn die Ursache behoben ist, löschen Sie die fehlerhaften Server.",
+      "heldServersNames": "{name}: {error}. Es kann kein Server mehr erstellt werden.",
+      "heldServersPool": "Dieser Pool behält seine Vorlage: Auch seine neuen Server würden fehlschlagen. Löschen Sie ihn, wenn niemand mehr seine Server verwendet.",
+      "deleteConfirmServers": "{count, plural, =0 {Dieser Pool hat keinen Server.} one {Sein Server wird in Proxmox gelöscht, samt den Dateien darauf. Sein Computer wird aus der Domäne gelöscht.} other {Seine # Server werden in Proxmox gelöscht, samt den Dateien darauf. Ihre Computer werden aus der Domäne gelöscht.}} Das kann nicht rückgängig gemacht werden.",
+      "deleteOccupied": "Auf seinen Servern sind Personen angemeldet. Sie verlieren ihre nicht gespeicherte Arbeit.",
+      "deleteAnyway": "Trotzdem löschen"
     },
     "dialog": {
       "createTitle": "Neuer VDI-Pool",
@@ -16933,7 +16948,25 @@
       "domain": "Domäne",
       "domainNetworksHelp": "Die Netze des Pools müssen einen Domänencontroller erreichen und den Desktops einen DNS-Server geben, der die Domäne kennt.",
       "noDomain": "Keine Domäne zur Auswahl: Der Anbieter fügt sie auf der Registerkarte Portale hinzu und verleiht sie dann.",
-      "accountFixed": "Dieser Pool hat Desktops: Sein Windows-Konto kann nicht mehr geändert werden. Legen Sie für ein anderes einen neuen Pool an."
+      "accountFixed": "Dieser Pool hat Desktops: Sein Windows-Konto kann nicht mehr geändert werden. Legen Sie für ein anderes einen neuen Pool an.",
+      "serverNames": "Server-Namen",
+      "serverNamesHelp": "'{n}' wird durch die Server-Nummer ersetzt",
+      "serverCount": "Anzahl der Server",
+      "sessionsPerServer": "Sitzungen pro Server",
+      "range": "Von {min} bis {max}",
+      "extraServersStay": "Überzählige Server werden nicht gelöscht.",
+      "licenseServer": "Lizenzserver (optional)",
+      "licenseServerInvalid": "Kein DNS-Name. Beispiel: lizenzen.corp.example.com",
+      "serverTemplate": "Es wird eine Vorlage mit Windows Server 2019 oder neuer benötigt.",
+      "domainNeeded": "Zuerst wird eine Domäne benötigt: Der Anbieter fügt sie auf der Registerkarte Portale hinzu und verleiht sie dann.",
+      "serverNetworks": "Netzwerke der Server",
+      "serverNetworksHelp": "Ein DHCP muss den Servern eine Adresse und einen DNS-Server geben, der die Domäne kennt. CIDR, eines pro Zeile, zum Beispiel 10.0.0.0/24.",
+      "appsNotice": {
+        "licences": "Lizenzen: Jede Person benötigt eine Microsoft-RDS-Lizenz. Ohne Lizenzserver dauert die Testphase 120 Tage.",
+        "files": "Dateien: Sie bleiben auf dem Server, auf dem sie gespeichert werden. Sehen Sie eine Netzwerkfreigabe vor.",
+        "separation": "Trennung: Personen auf demselben Server sind nur durch Windows voneinander getrennt.",
+        "updates": "Updates: Server für Server in Wartung durchzuführen."
+      }
     },
     "protocols": {
       "novnc": "noVNC",
@@ -16981,6 +17014,51 @@
       "thenRebuild": "Bauen Sie den Desktop danach neu auf.",
       "domainAccount": "Domänenkonto: {account}"
     },
+    "servers": {
+      "empty": "Noch kein Server in diesem Pool",
+      "name": "Server",
+      "sessions": "Sitzungen",
+      "sessionsOf": "{count} von {max}",
+      "ready": "Bereit",
+      "inMaintenance": "In Wartung",
+      "trial": "{count, plural, one {Noch # Testtag} other {Noch # Testtage}}",
+      "overridden": "Von der Domäne vorgegebene Einstellungen: {names}",
+      "settings": {
+        "fSingleSessionPerUser": "eine Sitzung pro Person",
+        "RemoteAppLogoffTimeLimit": "Abmeldung nach dem letzten Fenster",
+        "MaxDisconnectionTime": "Dauer getrennter Sitzungen",
+        "LicensingMode": "Lizenzierungsmodus",
+        "LicenseServers": "Lizenzserver",
+        "ConsentPromptBehaviorUser": "Anfragen nach Administratorrechten"
+      },
+      "welcomeMessage": "Begrüßungsmeldung der Domäne",
+      "welcomeMessageHelp": "Windows wartet auf einen Tastendruck, bevor die Anwendung geöffnet wird.",
+      "silentSince": "Keine Antwort seit {ago}",
+      "roleGone": "Die Rolle ist nicht mehr in Betrieb",
+      "people": "Personen",
+      "peopleOf": "Personen auf {name}",
+      "maintenanceOn": "In Wartung nehmen",
+      "maintenanceOnOf": "{name} in Wartung nehmen",
+      "maintenanceOff": "Wartung beenden",
+      "maintenanceOffOf": "Wartung von {name} beenden",
+      "recreate": "Neu erstellen",
+      "recreateOf": "{name} neu erstellen",
+      "recreateAnyway": "Trotzdem neu erstellen",
+      "maintenanceFirst": "Nehmen Sie den Server zuerst in Wartung.",
+      "filesLost": "Die auf diesem Server verbliebenen Dateien gehen verloren.",
+      "maybeOccupied": "Dieser Server antwortet nicht. Möglicherweise sind Personen darauf angemeldet.",
+      "thenRecreate": "Erstellen Sie den Server danach neu.",
+      "account": "Konto",
+      "connected": "Verbunden",
+      "disconnected": "Getrennt",
+      "nobody": "Niemand ist angemeldet.",
+      "notSeen": "Dieser Server hat noch nicht geantwortet.",
+      "closeSession": "Sitzung schließen",
+      "closeSessionOf": "Sitzung von {account} schließen",
+      "closeTitle": "Sitzung von {account} schließen?",
+      "closeConfirm": "Nicht gespeicherte Arbeit geht verloren.",
+      "closeSilent": "Keine Antwort vom Server: Die Sitzung ist möglicherweise bereits geschlossen."
+    },
     "entitlements": {
       "add": "Hinzufügen",
       "addTitle": "Berechtigung für {name}",
@@ -16992,7 +17070,8 @@
       "realm": "Realm",
       "groupHelpLdap": "DN der LDAP-Gruppe, gilt ab der nächsten Anmeldung",
       "groupHelpOidc": "Gruppenname wie im OIDC-Claim gesendet, gilt ab der nächsten Anmeldung",
-      "remove": "Entfernen"
+      "remove": "Entfernen",
+      "perApplication": "Berechtigungen werden pro Anwendung vergeben."
     },
     "sessions": {
       "empty": "Noch keine Sitzung",
@@ -17173,7 +17252,8 @@
       "vm_left": "Die VM bleibt in Proxmox: Jemand muss sie von Hand löschen",
       "vm_and_computer_left": "Die VM bleibt in Proxmox und ihr Computer bleibt in der Domäne aktiviert: Jemand muss beide von Hand löschen",
       "vm_left_computer_unsure": "Die VM bleibt in Proxmox, und ihr Computer ist möglicherweise in der Domäne: Jemand muss ihn anhand seines Namens suchen und beide von Hand löschen",
-      "computer_not_stuck": "Nichts wurde vergessen: ProxCenter entfernt den Computer gerade, oder seine VM ist wieder da. Sehen Sie erneut in der Liste nach."
+      "computer_not_stuck": "Nichts wurde vergessen: ProxCenter entfernt den Computer gerade, oder seine VM ist wieder da. Sehen Sie erneut in der Liste nach.",
+      "no_answer": "ProxCenter hat nicht rechtzeitig geantwortet: Sehen Sie in der Liste nach, bevor Sie es erneut versuchen"
     },
     "portals": {
       "title": "Portale",
@@ -17297,7 +17377,8 @@
         "domain_unreachable": "Die Domäne {name} antwortet nicht",
         "domain_certificate": "Domäne {name}: Das Zertifikat ihres Controllers wird abgelehnt",
         "domain_refused": "Die Domäne {name} lehnt ihr Dienstkonto ab",
-        "domain_locked": "Domäne {name}: Ihr Dienstkonto ist gesperrt"
+        "domain_locked": "Domäne {name}: Ihr Dienstkonto ist gesperrt",
+        "server_trial_ending": "Server {name}: {count, plural, one {noch # Testtag} other {noch # Testtage}}"
       },
       "stateRing": "Desktops nach Status",
       "loadTitle": "VDI-Last im Zeitverlauf",
@@ -17323,7 +17404,10 @@
       "disabled": "Deaktiviert",
       "sessionsLabel": "Sitzungen",
       "nodeRunning": "{running, plural, one {# Desktop läuft} other {# Desktops laufen}} von {total}",
-      "nodeShare": "{percent} % des Knotens"
+      "nodeShare": "{percent} % des Knotens",
+      "servers": "Server",
+      "serverSessions": "{count, plural, one {# Sitzung} other {# Sitzungen}}",
+      "serversReady": "{count} bereit"
     },
     "certificate": {
       "title": "Zertifikat von {name}",

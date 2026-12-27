@@ -17313,7 +17313,22 @@
       "heldNames": "{name}：{error}。无法再创建任何桌面。",
       "heldPool": "此池的模板不会改变：它的新桌面同样会失败。当没有人再使用它的桌面时，请删除此池。",
       "domain": "域：{name}",
-      "domainUnknown": "您无法使用的域"
+      "domainUnknown": "您无法使用的域",
+      "type": "类型",
+      "types": {
+        "persistent": "桌面",
+        "apps": "应用"
+      },
+      "servers": "{ready}/{total} 台服务器就绪",
+      "serversExtra": "多出 {count} 台",
+      "serversMaintenance": "{count} 台维护中",
+      "heldServers": "{name}：{error}。该池不再创建或启动服务器。",
+      "heldServersFix": "解决原因后，删除出错的服务器。",
+      "heldServersNames": "{name}：{error}。无法再创建任何服务器。",
+      "heldServersPool": "此池的模板不会改变：它的新服务器同样会失败。当没有人再使用它的服务器时，请删除此池。",
+      "deleteConfirmServers": "{count, plural, =0 {此池没有服务器。} other {其 # 台服务器将连同留在上面的文件一起在 Proxmox 中销毁。其计算机也将从域中删除。}}此操作无法撤消。",
+      "deleteOccupied": "有人登录了它的服务器。他们将丢失未保存的工作。",
+      "deleteAnyway": "仍然删除"
     },
     "dialog": {
       "createTitle": "新建 VDI 池",
@@ -17349,7 +17364,25 @@
       "domain": "域",
       "domainNetworksHelp": "池的网络必须能连接到域控制器，并为桌面提供能解析该域的 DNS 服务器。",
       "noDomain": "没有可选的域：由提供商在“门户”选项卡中添加，然后出借。",
-      "accountFixed": "此池已有桌面：其 Windows 账户无法再更改。如需其他账户，请新建一个池。"
+      "accountFixed": "此池已有桌面：其 Windows 账户无法再更改。如需其他账户，请新建一个池。",
+      "serverNames": "服务器名称",
+      "serverNamesHelp": "'{n}' 将替换为服务器编号",
+      "serverCount": "服务器数量",
+      "sessionsPerServer": "每台服务器的会话数",
+      "range": "{min} 到 {max}",
+      "extraServersStay": "多出的服务器不会被删除。",
+      "licenseServer": "许可证服务器（可选）",
+      "licenseServerInvalid": "不是 DNS 名称。示例：licences.corp.example.com",
+      "serverTemplate": "需要 Windows Server 2019 或更高版本的模板。",
+      "domainNeeded": "首先需要一个域：由提供商在“门户”选项卡中添加，然后出借。",
+      "serverNetworks": "服务器网络",
+      "serverNetworksHelp": "必须有 DHCP 为服务器分配地址以及能解析该域的 DNS 服务器。CIDR，每行一个，例如 10.0.0.0/24。",
+      "appsNotice": {
+        "licences": "许可证：每个人都需要一个 Microsoft RDS 许可证。没有许可证服务器时，试用期为 120 天。",
+        "files": "文件：保存在哪台服务器上就留在哪台服务器上。请准备网络共享。",
+        "separation": "隔离：同一台服务器上的人员仅由 Windows 隔离。",
+        "updates": "更新：需在维护模式下逐台服务器进行。"
+      }
     },
     "protocols": {
       "novnc": "noVNC",
@@ -17397,6 +17430,51 @@
       "thenRebuild": "然后重建该桌面。",
       "domainAccount": "域账户：{account}"
     },
+    "servers": {
+      "empty": "此池中还没有服务器",
+      "name": "服务器",
+      "sessions": "会话",
+      "sessionsOf": "{count}/{max}",
+      "ready": "就绪",
+      "inMaintenance": "维护中",
+      "trial": "试用期剩余 {count} 天",
+      "overridden": "由域强制的设置：{names}",
+      "settings": {
+        "fSingleSessionPerUser": "每人一个会话",
+        "RemoteAppLogoffTimeLimit": "关闭最后一个窗口后注销",
+        "MaxDisconnectionTime": "断开的会话的保留时间",
+        "LicensingMode": "许可模式",
+        "LicenseServers": "许可证服务器",
+        "ConsentPromptBehaviorUser": "管理员权限请求"
+      },
+      "welcomeMessage": "域的欢迎消息",
+      "welcomeMessageHelp": "打开应用之前，Windows 会等待按键。",
+      "silentSince": "已有 {ago} 没有响应",
+      "roleGone": "该角色已不再运行",
+      "people": "人员",
+      "peopleOf": "{name} 上的人员",
+      "maintenanceOn": "进入维护模式",
+      "maintenanceOnOf": "使 {name} 进入维护模式",
+      "maintenanceOff": "退出维护模式",
+      "maintenanceOffOf": "使 {name} 退出维护模式",
+      "recreate": "重新创建",
+      "recreateOf": "重新创建 {name}",
+      "recreateAnyway": "仍然重新创建",
+      "maintenanceFirst": "请先将服务器置于维护模式。",
+      "filesLost": "留在此服务器上的文件将丢失。",
+      "maybeOccupied": "此服务器没有响应。可能有人登录在上面。",
+      "thenRecreate": "然后重新创建该服务器。",
+      "account": "账户",
+      "connected": "已连接",
+      "disconnected": "已断开",
+      "nobody": "没有人登录。",
+      "notSeen": "此服务器尚未响应。",
+      "closeSession": "关闭会话",
+      "closeSessionOf": "关闭 {account} 的会话",
+      "closeTitle": "关闭 {account} 的会话？",
+      "closeConfirm": "未保存的工作将丢失。",
+      "closeSilent": "服务器没有响应：会话可能已经关闭。"
+    },
     "entitlements": {
       "add": "添加",
       "addTitle": "授权使用 {name}",
@@ -17408,7 +17486,8 @@
       "realm": "Realm",
       "groupHelpLdap": "LDAP 组 DN，下次登录时生效",
       "groupHelpOidc": "OIDC 声明中发送的组名，下次登录时生效",
-      "remove": "移除"
+      "remove": "移除",
+      "perApplication": "权限按应用逐个授予。"
     },
     "sessions": {
       "empty": "暂无会话",
@@ -17589,7 +17668,8 @@
       "vm_left": "VM 仍留在 Proxmox 中：需要有人手动删除",
       "vm_and_computer_left": "VM 仍留在 Proxmox 中，其计算机在域中仍处于启用状态：需要有人手动删除",
       "vm_left_computer_unsure": "VM 仍留在 Proxmox 中，其计算机可能在域中：需要有人按名称查找，并手动删除两者",
-      "computer_not_stuck": "未忘记任何计算机：ProxCenter 正在移除该计算机，或其虚拟机已恢复。请重新查看列表。"
+      "computer_not_stuck": "未忘记任何计算机：ProxCenter 正在移除该计算机，或其虚拟机已恢复。请重新查看列表。",
+      "no_answer": "ProxCenter 未及时响应：请先查看列表，然后再重试"
     },
     "portals": {
       "title": "门户",
@@ -17713,7 +17793,8 @@
         "domain_unreachable": "域 {name} 没有响应",
         "domain_certificate": "域 {name}：其控制器的证书被拒绝",
         "domain_refused": "域 {name} 拒绝其服务账户",
-        "domain_locked": "域 {name}：其服务账户已锁定"
+        "domain_locked": "域 {name}：其服务账户已锁定",
+        "server_trial_ending": "服务器 {name}：试用期剩余 {count} 天"
       },
       "stateRing": "按状态统计的桌面",
       "loadTitle": "VDI 负载随时间变化",
@@ -17739,7 +17820,10 @@
       "disabled": "已停用",
       "sessionsLabel": "会话",
       "nodeRunning": "共 {total} 个桌面，{running} 个运行中",
-      "nodeShare": "占节点的 {percent}%"
+      "nodeShare": "占节点的 {percent}%",
+      "servers": "服务器",
+      "serverSessions": "{count} 个会话",
+      "serversReady": "{count} 台就绪"
     },
     "certificate": {
       "title": "{name} 的证书",

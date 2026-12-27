@@ -7,7 +7,10 @@ import { Box, Card, CardContent, Typography } from '@mui/material'
 import { MetricBar } from '@/components/VmsTable'
 import type { Theme } from '@mui/material/styles'
 
-import { formatDuration } from '../types'
+import { formatDuration, type VdiOverviewData } from '../types'
+
+/** Nothing is broken yet. */
+export const WARNING_ALERTS: Array<VdiOverviewData['alerts'][number]['kind']> = ['portal_never_seen', 'server_trial_ending']
 
 export const STATE_ORDER = ['ready', 'assigned', 'in_use', 'provisioning', 'deleting', 'error'] as const
 export type DesktopState = (typeof STATE_ORDER)[number]

@@ -12,7 +12,7 @@ import { formatBytes } from '@/utils/format'
 
 import { ErrorText } from '../PortalFields'
 import { protocolText, vdiUserLine, type VdiOverviewData } from '../types'
-import { OverviewBar, Panel, STATE_ORDER, openRowProps, pct, sessionDuration, stateColor } from './shared'
+import { OverviewBar, Panel, STATE_ORDER, openRowProps, pct, sessionDuration, stateColor, WARNING_ALERTS } from './shared'
 
 const ALERT_ICONS = {
   pool_full: 'ri-alarm-warning-line',
@@ -20,14 +20,15 @@ const ALERT_ICONS = {
   pool_error: 'ri-stack-line',
   computers_stuck: 'ri-link-unlink-m',
   portal_never_seen: 'ri-door-open-line',
+  server_trial_ending: 'ri-hourglass-line',
   domain_unreachable: 'ri-organization-chart',
   domain_certificate: 'ri-organization-chart',
   domain_refused: 'ri-organization-chart',
   domain_locked: 'ri-organization-chart',
 } as const
 
-/** Open problems of the tenant. Forwards its ref so the Alerts tile can scroll here. */
-export const AlertsCard = forwardRef<HTMLDivElement, { alerts: VdiOverviewData['alerts'] }>(function AlertsCard({ alerts }, ref) {
+/** Open problems of the tenant; a click on one of a pool opens its desktops. Forwards its ref so the Alerts tile can scroll here. */
+export const AlertsCard = forwardRef<HTMLDivElement, { alerts: VdiOverviewData['alerts']; onOpen?: (poolId: string) => void }>(function AlertsCard({ alerts, onOpen }, ref) {
   const t = useTranslations('vdi')
 
   return (
@@ -39,15 +40,19 @@ export const AlertsCard = forwardRef<HTMLDivElement, { alerts: VdiOverviewData['
             <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('overview.noAlert')}</Typography>
           </Box>
         )}
-        {alerts.map(a => (
-          <Box key={`${a.kind}-${a.desktopId ?? a.portalId ?? a.domainId ?? a.poolId}`} sx={{ display: 'flex', alignItems: 'center', gap: 1 }} data-testid={`vdi-alert-${a.kind}`}>
-            <Box component='i' className={ALERT_ICONS[a.kind]} sx={{ color: a.kind === 'portal_never_seen' ? 'warning.main' : 'error.main' }} />
-            <Typography variant='body2'>
-              {t(`overview.alert.${a.kind}`, { name: a.name, count: a.count ?? 0 })}
-              {a.code && <> (<ErrorText code={a.code} />)</>}
-            </Typography>
-          </Box>
-        ))}
+        {alerts.map(a => {
+          const { poolId } = a
+          const { sx, ...open } = openRowProps(onOpen && poolId ? () => onOpen(poolId) : undefined)
+          return (
+            <Box key={`${a.kind}-${a.desktopId ?? a.portalId ?? a.domainId ?? a.poolId}`} data-testid={`vdi-alert-${a.kind}`} {...open} sx={{ display: 'flex', alignItems: 'center', gap: 1, ...sx }}>
+              <Box component='i' className={ALERT_ICONS[a.kind]} sx={{ color: WARNING_ALERTS.includes(a.kind) ? 'warning.main' : 'error.main' }} />
+              <Typography variant='body2'>
+                {t(`overview.alert.${a.kind}`, { name: a.name, count: a.count ?? 0 })}
+                {a.code && <> (<ErrorText code={a.code} />)</>}
+              </Typography>
+            </Box>
+          )
+        })}
       </Panel>
     </div>
   )
@@ -87,14 +92,15 @@ export function PoolRows({ pools, onOpen }: { pools: VdiOverviewData['pools']; o
               <Chip
                 key={s}
                 size='small'
-                label={`${p.byState[s]} ${t(`overview.states.${s}`)}`}
+                label={p.type === 'apps' && s === 'ready' ? t('overview.serversReady', { count: p.byState[s] }) : `${p.byState[s]} ${t(`overview.states.${s}`)}`}
                 sx={{ height: 20, fontSize: '0.65rem', bgcolor: alpha(stateColor(theme, s), 0.14), color: stateColor(theme, s), fontWeight: 600 }}
               />
             ))}
           </Box>
           <Box sx={{ width: 150, flexShrink: 0 }}>
-            <Typography variant='caption' sx={{ color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>{`${p.held} / ${p.maxSize}`}</Typography>
-            <OverviewBar value={pct(p.held, p.maxSize)} />
+            {/* Servers are never held by somebody: those ready, without the gauge that turns red when full. */}
+            <Typography variant='caption' sx={{ color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>{`${p.type === 'apps' ? p.ready : p.held} / ${p.maxSize}`}</Typography>
+            {p.type !== 'apps' && <OverviewBar value={pct(p.held, p.maxSize)} />}
           </Box>
         </Box>
       ))}

@@ -232,6 +232,34 @@ describe('VDI messages', () => {
     expect(fr.vdi.errors.rdp_setup_timeout).toBe("Le système n'a pas terminé son installation à temps")
   })
 
+  it('keeps the French texts of the application servers', () => {
+    expect(Object.values(fr.vdi.dialog.appsNotice)).toEqual([
+      "Licences : chaque personne a besoin d'une licence Microsoft RDS. Sans serveur de licences, l'essai dure 120 jours.",
+      'Fichiers : ils restent sur le serveur où ils sont enregistrés. Prévoyez un partage réseau.',
+      "Séparation : les personnes d'un même serveur ne sont séparées que par Windows.",
+      'Mises à jour : à faire serveur par serveur, en maintenance.',
+    ])
+    expect(fr.vdi.pools.types).toEqual({ persistent: 'Postes', apps: 'Applications' })
+    expect(fr.vdi.servers.maintenanceFirst).toBe("Mettez d'abord le serveur en maintenance.")
+    expect(fr.vdi.servers.maybeOccupied).toBe('Ce serveur ne répond pas. Des personnes y sont peut-être connectées.')
+    expect(fr.vdi.servers.closeSilent).toBe('Aucune réponse du serveur : la session est peut-être déjà fermée.')
+    expect(fr.vdi.servers.nobody).toBe("Personne n'est connecté.")
+    expect(fr.vdi.entitlements.perApplication).toBe('Les droits se donnent application par application.')
+    const t = createTranslator({ locale: 'fr', messages: fr as any }) as any
+    expect(`${t('vdi.servers.closeTitle', { account: 'VDILAB\\alice' })} ${t('vdi.servers.closeConfirm')}`).toBe('Fermer la session de VDILAB\\alice ? Le travail non enregistré est perdu.')
+    expect(t('vdi.servers.sessionsOf', { count: 3, max: 10 })).toBe('3 sur 10')
+    expect(t('vdi.servers.trial', { count: 14 })).toBe("14 jours d'essai restants")
+  })
+
+  it('says "vous" in French in the VDI screens, and in the two texts agreed beside them', () => {
+    const texts = (node: any): string[] => (typeof node === 'string' ? [node] : Object.values(node).flatMap(texts))
+    const agreed = [fr.vdc.pbsNoConnections, fr.myVdc.subnetDhcpGatewayInRange]
+    const TU = /(^|[^\p{L}-])(tu|toi|te|ton|ta|tes|t'\p{L}+|choisis|ajoutes|mets|crées|prévois|vérifies|fais|peux|dois|veux)(?!\p{L})/iu
+    expect([...texts(fr.vdi), ...agreed].filter(text => TU.test(text))).toEqual([])
+    expect(agreed.join()).toMatch(/Ajoutez-en une.*choisissez une plage/)
+    expect(fr.myVdc.subnetDhcpGatewayInRange).not.toMatch(/[\u2013\u2014]/)
+  })
+
   it('gives the windows of a revoked portal the two minutes they take to close', () => {
     // The listener drops the portal within 30 s, its next heartbeat is refused within 30 s, and it closes them one period later.
     const said = { en: 'within two minutes', fr: 'sous deux minutes', de: 'innerhalb von zwei Minuten', es: 'en menos de dos minutos', ko: '2분 안에', 'zh-CN': '2 分钟内' }

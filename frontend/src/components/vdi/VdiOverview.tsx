@@ -11,7 +11,7 @@ import type { VdiOverviewData } from './types'
 import { LoadChart } from './overview/LoadChart'
 import { SessionsCurve, StateRing } from './overview/Charts'
 import { AlertsCard, NodeRows, PoolRows, RecentSessions } from './overview/Panels'
-import { Panel, STATE_ORDER } from './overview/shared'
+import { Panel, STATE_ORDER, WARNING_ALERTS } from './overview/shared'
 
 /** Where a click on the overview leads; the pool id selects the pool of the Desktops tab. */
 export type VdiOverviewTarget = 'desktops' | 'sessions' | 'realms'
@@ -42,15 +42,31 @@ export default function VdiOverview({ overview, onNavigate, onOpenSession }: { o
   const breakdown = STATE_ORDER.filter(s => desktops[s] > 0).map(s => `${desktops[s]} ${t(`overview.states.${s}`)}`).join(' · ')
   const go = (target: VdiOverviewTarget) => (onNavigate ? () => onNavigate(target) : undefined)
   const alertCount = overview.alerts.length
-  const hasError = overview.alerts.some(a => a.kind !== 'portal_never_seen')
+  const hasError = overview.alerts.some(a => !WARNING_ALERTS.includes(a.kind))
+  const { servers } = overview
+  const appsPool = overview.pools.find(p => p.type === 'apps')
   const firstAlert = overview.alerts[0]
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid='vdi-overview'>
-      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' } }}>
+      {/* With five tiles, the last one fills its row until they all fit in one. */}
+      <Box
+        sx={{
+          display: 'grid', gap: 2, gridTemplateColumns: servers ? { xs: 'repeat(2, 1fr)', lg: 'repeat(5, 1fr)' } : { xs: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' },
+          ...(servers && { '& > :last-child': { gridColumn: { xs: 'span 2', lg: 'auto' } } }),
+        }}
+      >
         <Clickable id='desktops' onClick={go('desktops')}>
           <KPICard icon='ri-computer-line' label={t('overview.desktops')} value={totalDesktops} subtitle={breakdown || undefined} color='primary' />
         </Clickable>
+        {servers && (
+          <Clickable id='servers' onClick={onNavigate ? () => onNavigate('desktops', appsPool?.id) : undefined}>
+            <KPICard
+              icon='ri-server-line' label={t('overview.servers')} value={`${servers.ready} / ${servers.total}`} color='primary'
+              subtitle={[t('overview.serverSessions', { count: servers.sessions }), servers.maintenance > 0 && t('pools.serversMaintenance', { count: servers.maintenance })].filter(Boolean).join(' · ')}
+            />
+          </Clickable>
+        )}
         <Clickable id='sessions' onClick={go('sessions')}>
           <KPICard icon='ri-history-line' label={t('overview.openSessions')} value={`${overview.openSessions} / ${totalDesktops}`} subtitle={t('overview.peak', { count: overview.peakSessions24h })} color='success' />
         </Clickable>
@@ -84,7 +100,7 @@ export default function VdiOverview({ overview, onNavigate, onOpenSession }: { o
               : <Typography variant='body2' sx={{ color: 'text.secondary' }}>{resources ? t('overview.nodesEmpty') : t('overview.resourcesUnavailable')}</Typography>}
           </Panel>
         )}
-        <AlertsCard ref={alertsRef} alerts={overview.alerts} />
+        <AlertsCard ref={alertsRef} alerts={overview.alerts} onOpen={onNavigate ? id => onNavigate('desktops', id) : undefined} />
       </Box>
 
       <PoolRows pools={overview.pools} onOpen={onNavigate ? id => onNavigate('desktops', id) : undefined} />

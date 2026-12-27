@@ -17326,7 +17326,22 @@
       "heldNames": "{name}: {error}. No desktop can be created any more.",
       "heldPool": "This pool keeps its template: its new desktops would fail too. Delete it once nobody uses its desktops.",
       "domain": "Domain: {name}",
-      "domainUnknown": "Domain not available to you"
+      "domainUnknown": "Domain not available to you",
+      "type": "Type",
+      "types": {
+        "persistent": "Desktops",
+        "apps": "Applications"
+      },
+      "servers": "{ready, plural, one {# server ready} other {# servers ready}} out of {total}",
+      "serversExtra": "{count} too many",
+      "serversMaintenance": "{count} in maintenance",
+      "heldServers": "{name}: {error}. The pool creates and starts no server.",
+      "heldServersFix": "Once the cause is fixed, delete the servers in error.",
+      "heldServersNames": "{name}: {error}. No server can be created any more.",
+      "heldServersPool": "This pool keeps its template: its new servers would fail too. Delete it once nobody uses its servers.",
+      "deleteConfirmServers": "{count, plural, =0 {This pool has no server.} one {Its server will be destroyed in Proxmox, with the files left on it. Its computer will be deleted from the domain.} other {Its # servers will be destroyed in Proxmox, with the files left on them. Their computers will be deleted from the domain.}} This cannot be undone.",
+      "deleteOccupied": "People are signed in to its servers. They will lose their unsaved work.",
+      "deleteAnyway": "Delete anyway"
     },
     "dialog": {
       "createTitle": "New VDI pool",
@@ -17362,7 +17377,25 @@
       "domain": "Domain",
       "domainNetworksHelp": "The pool's networks must reach a domain controller, and give the desktops a DNS server that knows the domain.",
       "noDomain": "No domain to choose: the provider adds them in the Portals tab, then lends them.",
-      "accountFixed": "This pool has desktops: its Windows account can no longer change. For another one, create a new pool."
+      "accountFixed": "This pool has desktops: its Windows account can no longer change. For another one, create a new pool.",
+      "serverNames": "Server names",
+      "serverNamesHelp": "'{n}' is replaced by the server number",
+      "serverCount": "Number of servers",
+      "sessionsPerServer": "Sessions per server",
+      "range": "From {min} to {max}",
+      "extraServersStay": "The servers in excess are not deleted.",
+      "licenseServer": "Licence server (optional)",
+      "licenseServerInvalid": "Not a DNS name. Example: licences.corp.example.com",
+      "serverTemplate": "A Windows Server 2019 template or later is needed.",
+      "domainNeeded": "A domain is needed first: the provider adds them in the Portals tab, then lends them.",
+      "serverNetworks": "Server networks",
+      "serverNetworksHelp": "A DHCP must give the servers an address and a DNS server that knows the domain. CIDR, one per line, such as 10.0.0.0/24.",
+      "appsNotice": {
+        "licences": "Licences: each person needs a Microsoft RDS licence. Without a licence server, the trial lasts 120 days.",
+        "files": "Files: they stay on the server where they are saved. Plan a network share.",
+        "separation": "Separation: people on the same server are separated by Windows only.",
+        "updates": "Updates: to be done server by server, in maintenance."
+      }
     },
     "protocols": {
       "novnc": "noVNC",
@@ -17410,6 +17443,51 @@
       "thenRebuild": "Then rebuild the desktop.",
       "domainAccount": "Domain account: {account}"
     },
+    "servers": {
+      "empty": "No server in this pool yet",
+      "name": "Server",
+      "sessions": "Sessions",
+      "sessionsOf": "{count} of {max}",
+      "ready": "Ready",
+      "inMaintenance": "In maintenance",
+      "trial": "{count, plural, one {# trial day left} other {# trial days left}}",
+      "overridden": "Settings imposed by the domain: {names}",
+      "settings": {
+        "fSingleSessionPerUser": "one session per person",
+        "RemoteAppLogoffTimeLimit": "sign-out after the last window",
+        "MaxDisconnectionTime": "how long a disconnected session is kept",
+        "LicensingMode": "licensing mode",
+        "LicenseServers": "licence server",
+        "ConsentPromptBehaviorUser": "requests for administrator rights"
+      },
+      "welcomeMessage": "Welcome message of the domain",
+      "welcomeMessageHelp": "Windows waits for a key before the application opens.",
+      "silentSince": "No answer for {ago}",
+      "roleGone": "The role is no longer in service",
+      "people": "People",
+      "peopleOf": "People on {name}",
+      "maintenanceOn": "Put in maintenance",
+      "maintenanceOnOf": "Put {name} in maintenance",
+      "maintenanceOff": "End maintenance",
+      "maintenanceOffOf": "End maintenance of {name}",
+      "recreate": "Recreate",
+      "recreateOf": "Recreate {name}",
+      "recreateAnyway": "Recreate anyway",
+      "maintenanceFirst": "Put the server in maintenance first.",
+      "filesLost": "The files left on this server are lost.",
+      "maybeOccupied": "This server does not answer. People may be signed in to it.",
+      "thenRecreate": "Then recreate the server.",
+      "account": "Account",
+      "connected": "Connected",
+      "disconnected": "Disconnected",
+      "nobody": "Nobody is signed in.",
+      "notSeen": "This server has not answered yet.",
+      "closeSession": "Close the session",
+      "closeSessionOf": "Close the session of {account}",
+      "closeTitle": "Close the session of {account}?",
+      "closeConfirm": "Unsaved work is lost.",
+      "closeSilent": "No answer from the server: the session may be closed already."
+    },
     "entitlements": {
       "add": "Add",
       "addTitle": "Entitle to {name}",
@@ -17421,7 +17499,8 @@
       "realm": "Realm",
       "groupHelpLdap": "LDAP group DN, applied at the next sign-in",
       "groupHelpOidc": "Group name as sent in the OIDC claim, applied at the next sign-in",
-      "remove": "Remove"
+      "remove": "Remove",
+      "perApplication": "Rights are given application by application."
     },
     "sessions": {
       "empty": "No session yet",
@@ -17602,7 +17681,8 @@
       "vm_left": "The VM stays in Proxmox: somebody has to delete it by hand",
       "vm_and_computer_left": "The VM stays in Proxmox and its computer stays enabled in the domain: somebody has to delete them by hand",
       "vm_left_computer_unsure": "The VM stays in Proxmox, and its computer may be in the domain: somebody has to look for it by its name, and delete both by hand",
-      "computer_not_stuck": "Nothing was forgotten: ProxCenter is removing the computer right now, or its VM is back. Look at the list again."
+      "computer_not_stuck": "Nothing was forgotten: ProxCenter is removing the computer right now, or its VM is back. Look at the list again.",
+      "no_answer": "ProxCenter has not answered in time: look at the list before you try again"
     },
     "portals": {
       "title": "Portals",
@@ -17726,7 +17806,8 @@
         "domain_unreachable": "Domain {name} does not answer",
         "domain_certificate": "Domain {name}: the certificate of its controller is refused",
         "domain_refused": "Domain {name} refuses its service account",
-        "domain_locked": "Domain {name}: its service account is locked"
+        "domain_locked": "Domain {name}: its service account is locked",
+        "server_trial_ending": "Server {name}: {count, plural, one {# trial day left} other {# trial days left}}"
       },
       "stateRing": "Desktops by state",
       "loadTitle": "Load of the VDI over time",
@@ -17752,7 +17833,10 @@
       "disabled": "Disabled",
       "sessionsLabel": "Sessions",
       "nodeRunning": "{running, plural, one {# desktop running} other {# desktops running}} of {total}",
-      "nodeShare": "{percent}% of the node"
+      "nodeShare": "{percent}% of the node",
+      "servers": "Servers",
+      "serverSessions": "{count, plural, one {# session} other {# sessions}}",
+      "serversReady": "{count} ready"
     },
     "certificate": {
       "title": "Certificate of {name}",

@@ -5,22 +5,30 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, InputAdornment, MenuItem, Radio,
-  RadioGroup, Stack, Switch, TextField, Tooltip, Typography,
+  RadioGroup, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material'
 
-import { ErrorText } from './PortalFields'
-import { SMALL_SELECT_SX, type VdiOptions, type VdiPoolRow } from './types'
+import AppsPoolFields, { AppsNotice, appsSettingsValid, NEW_APPS } from './AppsPoolFields'
+import { RefusalText } from './PortalFields'
+import { SMALL_SELECT_SX, type VdiOptions, type VdiPoolRow, type VdiPoolType } from './types'
 
+/** The fields of one type are never sent with those of the other: the server refuses such a body. */
 export interface PoolBody {
+  /** Only to create: a pool keeps its type. */
+  type?: VdiPoolType
   name: string
   connectionId?: string
   vdcId?: string | null
   templateVmid?: number
   templateNode?: string
   namePattern: string
-  minSize: number
-  maxSize: number
-  spareCount: number
+  minSize?: number
+  maxSize?: number
+  spareCount?: number
+  serverCount?: number
+  sessionsPerServer?: number
+  /** Null for none: Windows is then on trial. */
+  licenseServer?: string | null
   maxConcurrentPerNode: number
   /** CIDR. Left out when an edit does not change them: the pool keeps its own, unchecked. */
   desktopNetworks?: string[]
@@ -42,11 +50,14 @@ interface Props {
 /** Limit of the API. */
 const MAX_NETWORKS = 16
 
+const NO_TEMPLATE: Record<VdiPoolType, string> = { persistent: '', apps: '' }
+
 /**
- * Create or edit a VDI pool (roadmap#285). One setting per line. A vDC tenant
- * picks one of its vDCs, the others a cluster; connection, vDC and template
- * are fixed once the pool exists, the Windows account of the users once it has
- * a desktop. A pool made before RDP has nothing of RDP to set.
+ * Create or edit a VDI pool (roadmap#285): desktops, or the shared servers of
+ * published applications. One setting per line. A vDC tenant picks one of its
+ * vDCs, the others a cluster; type, connection, vDC and template are fixed once
+ * the pool exists, the Windows account of the users once it has a desktop. A
+ * pool made before RDP has nothing of RDP to set.
  */
 export default function PoolDialog({ open, pool, options, onClose, onSubmit }: Props) {
   const t = useTranslations('vdi')
@@ -55,9 +66,15 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const old = !!pool && !pool.protocols.includes('rdp')
   const vdcMode = (options?.vdcs.length ?? 0) > 0
 
+  const [newType, setType] = useState<VdiPoolType>('persistent')
+  const type = pool ? pool.type ?? 'persistent' : newType
+  const apps = type === 'apps'
+  const [appsSettings, setAppsSettings] = useState(NEW_APPS)
   const [name, setName] = useState('')
   const [location, setLocation] = useState('')
-  const [template, setTemplate] = useState('')
+  // One for each type: a Linux template left out of the list of the servers is still there for the desktops.
+  const [picked, setPicked] = useState(NO_TEMPLATE)
+  const template = picked[type]
   const [namePattern, setNamePattern] = useState('vdi-{n}')
   // Horizon's two modes: all desktops up front (minimum = maximum) or on demand (minimum 0, a reserve).
   const [provisionAll, setProvisionAll] = useState(false)
@@ -68,6 +85,8 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   // null until typed: the pool's networks, or those a new pool is offered.
   const [typedNetworks, setTypedNetworks] = useState<string | null>(null)
   const [domainId, setDomainId] = useState<string | null>(null)
+  // Servers always have one: the first offered, until another is chosen.
+  const [appsDomainId, setAppsDomainId] = useState<string | null>(null)
   const [enabled, setEnabled] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -79,9 +98,10 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
     () => (vdcMode ? (options?.vdcs ?? []).map(v => ({ id: v.id, name: v.name })) : (options?.connections ?? [])),
     [options, vdcMode],
   )
+  // No published application on Linux. A template that could not be read stays in the list, and what is needed is said.
   const templates = useMemo(
-    () => (options?.templates ?? []).filter(x => (vdcMode ? x.vdcId === location : x.connectionId === location)),
-    [options, vdcMode, location],
+    () => (options?.templates ?? []).filter(x => (vdcMode ? x.vdcId === location : x.connectionId === location) && !(apps && x.os?.type === 'linux')),
+    [options, vdcMode, location, apps],
   )
 
   // Only on opening, or for another pool: the options and the pool list are read
@@ -93,10 +113,13 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
     setSwitchTouched(false)
     setTypedNetworks(null)
     setDomainId(pool?.domainId ?? null)
+    setAppsDomainId(pool?.domainId ?? null)
+    setType('persistent')
+    setAppsSettings(pool?.type === 'apps' ? { serverCount: pool.maxSize, sessionsPerServer: pool.sessionsPerServer ?? NEW_APPS.sessionsPerServer, licenseServer: pool.licenseServer ?? '' } : NEW_APPS)
     if (pool) {
       setName(pool.name)
       setLocation(pool.vdcId ?? pool.connectionId)
-      setTemplate(`${pool.templateVmid}`)
+      setPicked({ persistent: `${pool.templateVmid}`, apps: `${pool.templateVmid}` })
       setNamePattern(pool.namePattern)
       setProvisionAll(pool.minSize === pool.maxSize)
       setMaxSize(pool.maxSize)
@@ -106,7 +129,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
     } else {
       setName('')
       setLocation('')
-      setTemplate('')
+      setPicked(NO_TEMPLATE)
       setNamePattern('vdi-{n}')
       setProvisionAll(false)
       setMaxSize(5)
@@ -126,16 +149,18 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   }, [open, editing, locations, location, options, vdcMode])
 
   useEffect(() => {
-    if (open && !editing && !templates.some(x => `${x.vmid}` === template)) setTemplate(templates[0] ? `${templates[0].vmid}` : '')
-  }, [open, editing, templates, template])
+    if (open && !editing && !templates.some(x => `${x.vmid}` === template)) setPicked(p => ({ ...p, [type]: templates[0] ? `${templates[0].vmid}` : '' }))
+  }, [open, editing, templates, template, type])
 
   const chosen = templates.find(x => `${x.vmid}` === template)
   const vdc = options?.vdcs.find(v => v.id === location)
   // An unreadable template counts as neither Windows nor Linux, as for the API.
   const linux = chosen?.os?.type === 'linux'
-  const rdpSystem = linux || chosen?.os?.type === 'windows'
+  const fits = chosen?.os?.type === 'windows' || (linux && !apps)
   // An existing pool keeps its template, whatever can be read of it now.
-  const needsSystem = !editing && !rdpSystem && template !== ''
+  let templateHelp: string | undefined
+  if (!editing && !fits && apps && options) templateHelp = t('dialog.serverTemplate')
+  else if (!editing && !fits && template !== '') templateHelp = t('dialog.rdpNeedsSystem')
   // In a vDC only part of what the provider allows may be taken.
   const proposable = (vdcMode ? vdc?.proposedNetworks : options?.allowedNetworks) ?? []
   // Over the limit none is filled in: cutting the list would choose for the administrator.
@@ -143,7 +168,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const networksText = typedNetworks ?? (pool ? pool.desktopNetworks : tooManyToPropose ? [] : proposable).join('\n')
   const desktopNetworks = networksText.split(/[\s,]+/).filter(Boolean)
   const tooManyNetworks = desktopNetworks.length > MAX_NETWORKS
-  let networksHelp = t('dialog.rdpNetworksHelp')
+  let networksHelp = t(apps ? 'dialog.serverNetworksHelp' : 'dialog.rdpNetworksHelp')
   if (tooManyNetworks) networksHelp = t('dialog.desktopNetworksLimit', { max: MAX_NETWORKS })
   // Whatever is typed would be refused: the networks of a vDC pool are inside its subnets.
   else if (vdc?.networks.length === 0) networksHelp = t('dialog.desktopNetworksNoSubnet')
@@ -152,21 +177,44 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   // Whatever the state of the desktop, as the server does: the total counts those being deleted too.
   const accountFixed = !!pool && pool.counts.total > 0
   const storedDomain = pool?.domainId ?? null
-  // A Linux desktop joins no domain.
-  const chosenDomain = old || accountFixed ? storedDomain : linux ? null : domainId
   // The pool may have one that is no longer lent to its tenant.
   const domains = [...(options?.domains ?? []), ...(storedDomain && !options?.domains?.some(d => d.id === storedDomain) ? [{ id: storedDomain, name: options ? t('pools.domainUnknown') : '…' }] : [])]
-  const valid = name.trim() !== '' && namePattern.includes('{n}') && !tooManyNetworks && (old || desktopNetworks.length > 0)
-    && (editing || (location !== '' && template !== '' && rdpSystem))
+  const firstDomainId = domains[0]?.id
+  // Kept once shown, as the template is: the list is read again under the form.
+  useEffect(() => {
+    if (open && apps && appsDomainId === null && firstDomainId) setAppsDomainId(firstDomainId)
+  }, [open, apps, appsDomainId, firstDomainId])
 
-  const submit = async () => {
+  let chosenDomain = domainId
+  if (old || accountFixed) chosenDomain = storedDomain
+  // One whose loan has ended has to be replaced by hand.
+  else if (apps) chosenDomain = domains.find(d => d.id === appsDomainId)?.id ?? null
+  // A Linux desktop joins no domain.
+  else if (linux) chosenDomain = null
+  const valid = name.trim() !== '' && namePattern.includes('{n}') && !tooManyNetworks && (old || desktopNetworks.length > 0)
+    && (editing || (location !== '' && template !== '' && fits)) && (!apps || (chosenDomain !== null && appsSettingsValid(appsSettings)))
+
+  /** For the other type too, that only servers cannot do without. */
+  const chooseDomain = (id: string | null) => {
+    setDomainId(id)
+    if (id) setAppsDomainId(id)
+  }
+
+  /** The settings of the chosen type alone. */
+  const sizes = () => {
+    if (apps) return { ...appsSettings, licenseServer: appsSettings.licenseServer.trim() || null }
     // An untouched switch keeps the pool's own minimum (capped by the maximum).
     const minSize = provisionAll ? maxSize : switchTouched || !pool ? 0 : Math.min(pool.minSize, maxSize)
-    const body: PoolBody = { name: name.trim(), namePattern, minSize, maxSize, spareCount, maxConcurrentPerNode: cap, enabled }
+    return { minSize, maxSize, spareCount }
+  }
+
+  const submit = async () => {
+    const body: PoolBody = { name: name.trim(), namePattern, ...sizes(), maxConcurrentPerNode: cap, enabled }
     if (networksChanged) body.desktopNetworks = desktopNetworks
     if (chosenDomain !== storedDomain) body.domainId = chosenDomain
     if (!editing && chosen) {
       Object.assign(body, {
+        type,
         connectionId: chosen.connectionId,
         vdcId: vdcMode ? location : null,
         templateVmid: chosen.vmid,
@@ -187,12 +235,20 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
       <DialogTitle>{editing ? t('dialog.editTitle', { name: pool!.name }) : t('dialog.createTitle')}</DialogTitle>
       <DialogContent sx={{ pt: '20px !important' }}>
         <Stack spacing={2.5}>
-          {error && (
-            <Alert severity='error'>
-              <ErrorText code={error} />
-              {t.has(`remedies.${error}`) && <Box>{t(`remedies.${error}`)}</Box>}
-            </Alert>
+          {error && <Alert severity='error'><RefusalText code={error} /></Alert>}
+
+          {editing ? (
+            <Box data-testid='vdi-pool-type'>
+              <Typography variant='caption' sx={{ display: 'block', color: 'text.secondary' }}>{t('pools.type')}</Typography>
+              <Typography variant='body2'>{t(`pools.types.${type}`)}</Typography>
+            </Box>
+          ) : (
+            <ToggleButtonGroup exclusive size='small' aria-label={t('pools.type')} value={type} onChange={(_e, v: VdiPoolType | null) => { if (v) setType(v) }}>
+              <ToggleButton value='persistent' sx={{ textTransform: 'none', gap: 0.75 }}><i className='ri-macbook-line' />{t('pools.types.persistent')}</ToggleButton>
+              <ToggleButton value='apps' sx={{ textTransform: 'none', gap: 0.75 }}><i className='ri-apps-2-line' />{t('pools.types.apps')}</ToggleButton>
+            </ToggleButtonGroup>
           )}
+          {apps && !editing && <AppsNotice />}
 
           <TextField size='small' label={t('pools.name')} value={name} onChange={e => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 64 } }} fullWidth />
 
@@ -209,8 +265,8 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
             select size='small' fullWidth disabled={editing} sx={SMALL_SELECT_SX}
             label={t('pools.template')}
             value={template}
-            onChange={e => setTemplate(e.target.value)}
-            helperText={needsSystem ? t('dialog.rdpNeedsSystem') : undefined}
+            onChange={e => setPicked({ persistent: e.target.value, apps: e.target.value })}
+            helperText={templateHelp}
             slotProps={{ input: { endAdornment: (
               <InputAdornment position='end' sx={{ mr: 5 }}>
                 <Tooltip title={t('dialog.linkedCloneHelp')}><i className='ri-information-line' style={{ opacity: 0.6 }} /></Tooltip>
@@ -221,33 +277,42 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
           </TextField>
 
           <TextField
-            size='small' fullWidth label={t('dialog.namePattern')} value={namePattern}
+            size='small' fullWidth label={t(apps ? 'dialog.serverNames' : 'dialog.namePattern')} value={namePattern}
             onChange={e => setNamePattern(e.target.value)}
             slotProps={{ input: { endAdornment: (
               <InputAdornment position='end'>
-                <Tooltip title={t('dialog.namePatternHelp')}><i className='ri-information-line' style={{ opacity: 0.6 }} /></Tooltip>
+                <Tooltip title={t(apps ? 'dialog.serverNamesHelp' : 'dialog.namePatternHelp')}><i className='ri-information-line' style={{ opacity: 0.6 }} /></Tooltip>
               </InputAdornment>
             ) } }}
           />
 
-          <Box>
-            <FormControlLabel
-              control={<Switch size='small' checked={provisionAll} onChange={e => { setProvisionAll(e.target.checked); setSwitchTouched(true) }} />}
-              label={t('dialog.provisionAll')}
+          {apps ? (
+            <AppsPoolFields
+              value={appsSettings} onChange={setAppsSettings} serversThere={pool ? pool.counts.total - pool.counts.deleting : 0}
+              domains={domains} domainId={chosenDomain} onDomain={chooseDomain} domainFixed={accountFixed} loading={!options}
             />
-            <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.provisionAllHelp')}</Typography>
-          </Box>
+          ) : (
+            <>
+              <Box>
+                <FormControlLabel
+                  control={<Switch size='small' checked={provisionAll} onChange={e => { setProvisionAll(e.target.checked); setSwitchTouched(true) }} />}
+                  label={t('dialog.provisionAll')}
+                />
+                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.provisionAllHelp')}</Typography>
+              </Box>
 
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 2 }}>
-            <TextField
-              size='small' type='number' label={t('dialog.maxSize')} value={maxSize} onChange={num(setMaxSize)}
-              helperText={t('dialog.maxSizeHelp')} slotProps={{ htmlInput: { min: 1, max: 500 } }}
-            />
-            <TextField
-              size='small' type='number' label={t('dialog.spareCount')} value={spareCount} onChange={num(setSpareCount)} disabled={provisionAll}
-              helperText={t('dialog.spareCountHelp')} slotProps={{ htmlInput: { min: 0, max: 100 } }}
-            />
-          </Box>
+              <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 2 }}>
+                <TextField
+                  size='small' type='number' label={t('dialog.maxSize')} value={maxSize} onChange={num(setMaxSize)}
+                  helperText={t('dialog.maxSizeHelp')} slotProps={{ htmlInput: { min: 1, max: 500 } }}
+                />
+                <TextField
+                  size='small' type='number' label={t('dialog.spareCount')} value={spareCount} onChange={num(setSpareCount)} disabled={provisionAll}
+                  helperText={t('dialog.spareCountHelp')} slotProps={{ htmlInput: { min: 0, max: 100 } }}
+                />
+              </Box>
+            </>
+          )}
 
           <TextField
             select size='small' fullWidth sx={SMALL_SELECT_SX} label={t('dialog.maxConcurrentPerNode')}
@@ -258,9 +323,8 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
 
           <Box>
             <FormControlLabel control={<Switch size='small' checked={enabled} onChange={e => setEnabled(e.target.checked)} />} label={t('dialog.enabled')} />
-            {old ? (
-              <Alert severity='warning' sx={{ mt: 1 }}>{t('pools.toPrepareHelp')}</Alert>
-            ) : (
+            {old && <Alert severity='warning' sx={{ mt: 1 }}>{t('pools.toPrepareHelp')}</Alert>}
+            {!old && !apps && (
               <>
                 <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t(linux ? 'dialog.linuxTemplateHelp' : 'dialog.rdpLicenceHelp')}</Typography>
                 <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpPrepareHelp')}</Typography>
@@ -269,13 +333,13 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
             )}
           </Box>
 
-          {!old && !linux && (
+          {!apps && !old && !linux && (
             <Box>
               <Typography id={accountId} variant='body2' sx={{ color: 'text.secondary' }}>{t('dialog.accountTitle')}</Typography>
               {accountFixed && <Typography id={accountFixedId} variant='body2' sx={{ mt: 1 }}>{t('dialog.accountFixed')}</Typography>}
               <RadioGroup
                 aria-labelledby={accountId} aria-describedby={accountFixed ? accountFixedId : undefined}
-                value={domainId ? 'domain' : 'automatic'} onChange={(_e, v) => setDomainId(v === 'domain' ? domains[0].id : null)}
+                value={domainId ? 'domain' : 'automatic'} onChange={(_e, v) => chooseDomain(v === 'domain' ? domains[0].id : null)}
               >
                 <FormControlLabel value='automatic' disabled={accountFixed} control={<Radio size='small' />} label={t('dialog.accountAutomatic')} />
                 <Typography variant='caption' sx={{ color: 'text.secondary', pl: '17px' }}>{t('dialog.rdpAccountHelp')}</Typography>
@@ -290,7 +354,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
               {domainId && (
                 <TextField
                   select size='small' fullWidth disabled={accountFixed} sx={{ ...SMALL_SELECT_SX, mt: 3 }} label={t('dialog.domain')}
-                  value={domainId} onChange={e => setDomainId(e.target.value)} helperText={t('dialog.domainNetworksHelp')}
+                  value={domainId} onChange={e => chooseDomain(e.target.value)} helperText={t('dialog.domainNetworksHelp')}
                 >
                   {domains.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
                 </TextField>
@@ -300,7 +364,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
 
           {!old && (
             <TextField
-              size='small' label={t('dialog.desktopNetworks')} value={networksText} onChange={e => setTypedNetworks(e.target.value)}
+              size='small' label={t(apps ? 'dialog.serverNetworks' : 'dialog.desktopNetworks')} value={networksText} onChange={e => setTypedNetworks(e.target.value)}
               error={tooManyNetworks} helperText={networksHelp} placeholder={(tooManyToPropose ? proposable.slice(0, 3) : proposable).join('\n')}
               multiline minRows={2} maxRows={5} fullWidth slotProps={{ htmlInput: { spellCheck: false } }}
             />

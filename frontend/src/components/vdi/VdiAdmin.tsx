@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { useTranslations } from 'next-intl'
-import { Alert, Box, Button, Card, CardContent, FormControlLabel, MenuItem, Switch, Tab, Tabs, TextField } from '@mui/material'
+import { Alert, Box, Button, Card, CardContent, FormControlLabel, MenuItem, Switch, Tab, Tabs, TextField, Typography } from '@mui/material'
 
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import { useTenant } from '@/contexts/TenantContext'
@@ -21,17 +21,21 @@ import PortalsTab from './PortalsTab'
 import PoolsTable from './PoolsTable'
 import type { RealmCreateBody, RealmPatchBody } from './RealmDialog'
 import RealmsList from './RealmsList'
+import ServersTable from './ServersTable'
 import SessionDialog from './SessionDialog'
 import SessionsTable from './SessionsTable'
 import TemplateBuildDialog, { type TemplateBuildBody } from './TemplateBuildDialog'
 import TemplateBuildsList from './TemplateBuildsList'
 import type { TenantNetworksResult } from './TenantNetworksCard'
 import VdiOverview, { type VdiOverviewTarget } from './VdiOverview'
-import { ErrorText } from './PortalFields'
-import { SMALL_SELECT_SX, type VdiBrokerState, type VdiDesktopRow, type VdiDomainRow, type VdiEntitlementRow, type VdiOptions, type VdiOverviewData, type VdiPoolRow, type VdiPortalRow, type VdiRealmRow, type VdiSessionRow, type VdiTemplateBuildRow, type VdiTenantNetworksRow } from './types'
+import { RefusalText } from './PortalFields'
+import { SMALL_SELECT_SX, type VdiBrokerState, type VdiDesktopRow, type VdiDomainRow, type VdiEntitlementRow, type VdiOptions, type VdiOverviewData, type VdiPoolRow, type VdiPortalRow, type VdiRealmRow, type VdiServerSession, type VdiSessionRow, type VdiTemplateBuildRow, type VdiTenantNetworksRow } from './types'
 
 /** The dialogs of a domain cannot be closed until the answer: past that, they say that nobody knows. */
 const DOMAIN_LIMIT_MS = 30_000
+
+/** An application server has 30 s to say who is on it, or to sign somebody out. */
+const SERVER_LIMIT_MS = 60_000
 
 type TabId = 'overview' | 'pools' | 'desktops' | 'entitlements' | 'sessions' | 'realms' | 'portals'
 /** Every vdi.manage admin manages the realms of its own tenant; the provider chooses the tenant. */
@@ -94,7 +98,7 @@ export default function VdiAdmin() {
 
   const overview = useSWRFetch<{ data: VdiOverviewData }>(tab === 'overview' ? '/api/v1/vdi/overview' : null, { refreshInterval: 30_000 })
   const desktops = useSWRFetch<{ data: VdiDesktopRow[] }>(tab === 'desktops' && poolId ? `/api/v1/vdi/pools/${poolId}/desktops` : null, { refreshInterval: 10_000 })
-  const entitlements = useSWRFetch<{ data: VdiEntitlementRow[] }>(tab === 'entitlements' && poolId ? `/api/v1/vdi/pools/${poolId}/entitlements` : null)
+  const entitlements = useSWRFetch<{ data: VdiEntitlementRow[] }>(tab === 'entitlements' && pool && pool.type !== 'apps' ? `/api/v1/vdi/pools/${poolId}/entitlements` : null)
   const sessions = useSWRFetch<{ data: VdiSessionRow[]; total: number }>(
     tab === 'sessions' ? `/api/v1/vdi/sessions?page=${page}&pageSize=${pageSize}${openOnly ? '&open=1' : ''}` : null,
     { refreshInterval: 15_000 },
@@ -144,9 +148,13 @@ export default function VdiAdmin() {
     return null
   }
 
-  const deletePool = async (p: VdiPoolRow) => {
-    report(await vdiSend(`/api/v1/vdi/pools/${p.id}`, 'DELETE'))
+  const deletePool = async (p: VdiPoolRow, force?: boolean) => {
+    const r = await vdiSend(`/api/v1/vdi/pools/${p.id}${force ? '?force=1' : ''}`, 'DELETE')
+    const code = r.ok === false ? r.code : null
+    // The dialog asks once more by itself.
+    if (code !== 'server_has_sessions') report(r)
     await pools.mutate()
+    return code
   }
 
   const prepareTemplate = async (body: TemplateBuildBody) => {
@@ -202,6 +210,26 @@ export default function VdiAdmin() {
     if (action === 'forget') return forgetComputers(d.poolId, [d.id])
     report(await vdiSend(`/api/v1/vdi/pools/${d.poolId}/desktops`, 'POST', { action, desktopId: d.id, ...(vdiUserId ? { vdiUserId } : {}) }))
     await Promise.all([desktops.mutate(), pools.mutate()])
+  }
+
+  /** What is asked of an application server. The lists are read again whatever the answer: nobody knows what came of the call after some of them. */
+  const askServer = async (url: string, method: 'POST' | 'DELETE', body: unknown): Promise<string | null> => {
+    const r = await vdiSend(url, method, body, SERVER_LIMIT_MS)
+    await Promise.all([desktops.mutate(), pools.mutate()])
+    if (r.ok === false) return r.code
+    // What the page said of an earlier refusal no longer holds.
+    setError(null)
+    return null
+  }
+
+  const serverActions = {
+    onMaintenance: async (s: VdiDesktopRow, on: boolean) => {
+      setError(await askServer(`/api/v1/vdi/pools/${s.poolId}/desktops`, 'POST', { action: 'maintenance', desktopId: s.id, on }))
+    },
+    onRemove: (s: VdiDesktopRow, action: 'retry' | 'delete', force: boolean) =>
+      askServer(`/api/v1/vdi/pools/${s.poolId}/desktops`, 'POST', { action, desktopId: s.id, ...(force && { force: true }) }),
+    onCloseSession: (s: VdiDesktopRow, { id, sid }: VdiServerSession) => askServer(`/api/v1/vdi/pools/${s.poolId}/desktops/${s.id}/sessions`, 'DELETE', { id, sid }),
+    onForget: (s: VdiDesktopRow) => void forgetComputers(s.poolId, [s.id]),
   }
 
   const pairPortal = async (body: PortalBody): Promise<PairResult> => {
@@ -286,7 +314,7 @@ export default function VdiAdmin() {
         </Box>
       </Box>
 
-      {error && <Alert severity='error' onClose={() => setError(null)}><ErrorText code={error} /></Alert>}
+      {error && <Alert severity='error' onClose={() => setError(null)}><RefusalText code={error} /></Alert>}
       {warnings.map(w => (
         <Alert key={w} severity='warning' onClose={() => setWarnings(cur => cur.filter(x => x !== w))}>{t(`pools.${w}`)}</Alert>
       ))}
@@ -302,10 +330,14 @@ export default function VdiAdmin() {
             ? <ListState state={poolsState} />
             : <PoolsTable pools={poolsState} options={options.data?.data ?? null} onEdit={p => setDialog({ open: true, pool: p })} onDelete={deletePool} onForget={(p, ids) => void forgetComputers(p.id, ids)} />)}
           {tab === 'pools' && <TemplateBuildsList builds={listOf(builds)} onDelete={deleteBuild} />}
-          {tab === 'desktops' && ofPool(p => (typeof desktopList === 'string'
-            ? <ListState state={desktopList} />
-            : <DesktopsTable desktops={desktopList} vdiUsers={options.data?.data.vdiUsers ?? []} onAction={desktopAction} rdp={p.protocols.includes('rdp')} onChanged={() => void desktops.mutate()} />))}
-          {tab === 'entitlements' && ofPool(p => (
+          {tab === 'desktops' && ofPool(p => {
+            if (typeof desktopList === 'string') return <ListState state={desktopList} />
+            if (p.type === 'apps') return <ServersTable pool={p} servers={desktopList} {...serverActions} />
+            return <DesktopsTable desktops={desktopList} vdiUsers={options.data?.data.vdiUsers ?? []} onAction={desktopAction} rdp={p.protocols.includes('rdp')} onChanged={() => void desktops.mutate()} />
+          })}
+          {tab === 'entitlements' && ofPool(p => (p.type === 'apps' ? (
+            <Typography variant='body2' sx={{ py: 4, textAlign: 'center', color: 'text.secondary' }}>{t('entitlements.perApplication')}</Typography>
+          ) : (
             <EntitlementsList
               poolName={p.name}
               entitlements={listOf(entitlements)}
@@ -322,7 +354,7 @@ export default function VdiAdmin() {
                 await entitlements.mutate()
               }}
             />
-          ))}
+          )))}
           {portalsOn && (
             <PortalsTab
               broker={broker.data?.data ?? null}
@@ -376,7 +408,8 @@ export default function VdiAdmin() {
         open={dialog.open}
         pool={dialog.pool}
         options={options.data?.data ?? null}
-        onClose={() => setDialog({ open: false, pool: null })}
+        // The pool stays while the dialog fades out: the form would turn into that of a new one.
+        onClose={() => setDialog(d => ({ ...d, open: false }))}
         onSubmit={savePool}
       />
     </Box>

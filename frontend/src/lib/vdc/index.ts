@@ -9,7 +9,7 @@ import { getConnectionById } from '@/lib/connections/getConnection'
 import { prisma } from '@/lib/db/prisma'
 import { decryptSecret } from '@/lib/crypto/secret'
 import { DEFAULT_TENANT_ID } from '@/lib/tenant'
-import { ABANDON_TX, abandonVdiPools, closeConsoles } from '@/lib/vdi/abandonPools'
+import { ABANDON_TX, abandonVdiPools } from '@/lib/vdi/abandonPools'
 import { refuseVdiPools } from '@/lib/vdi/poolsRemain'
 
 import { generateZoneName, isZoneNameTaken, createZone, deleteZone, deleteVnetPve, applySdn, updateZone, listClusterNodeIps } from './sdn'
@@ -1062,9 +1062,9 @@ export async function deleteVdc(id: string, abandonedVdiPools: string[] = []): P
   // sees nothing — and the row pollutes /security/rbac. We remove them in
   // the same transaction so a half-failed delete either succeeds fully or
   // leaves the original state untouched.
-  const sessions = await prisma.$transaction(async tx => {
+  await prisma.$transaction(async tx => {
     // Its tenant can go next, and its journal with it: the provider keeps what stays behind.
-    const sessions = await abandonVdiPools(tx, `vDC "${vdc.name}"`, { vdcId: id }, abandonedVdiPools, DEFAULT_TENANT_ID)
+    await abandonVdiPools(tx, `vDC "${vdc.name}"`, { vdcId: id }, abandonedVdiPools, DEFAULT_TENANT_ID)
     // Only clean up RBAC rows belonging to the same (non-default) tenant.
     // The provider tenant owns connections directly, so its scoped RBAC
     // rows aren't dead-weight when a tenant's vDC drops — keep them.
@@ -1097,9 +1097,7 @@ export async function deleteVdc(id: string, abandonedVdiPools: string[] = []): P
     }
 
     await tx.vdc.delete({ where: { id } })
-    return sessions
   }, ABANDON_TX)
-  closeConsoles(sessions)
 
   clearVdcScopeCache(vdc.tenantId)
   if (stretchedNetworkIds.length > 0) {

@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/db/prisma"
 
 import { domainState, type DomainTroubleCode } from "./domainState"
+import { offersRdp } from "./rdpSteps"
 import type { ReconcilerGuest } from "./reconciler"
 import { SESSION_ROW_INCLUDE, toSessionRows } from "./sessionRows"
 import { isStuck } from "./stuck"
@@ -81,10 +82,10 @@ export async function buildVdiOverview(
       if ((STATES as readonly string[]).includes(d.state)) desktops[d.state as (typeof STATES)[number]]++
       if (d.state === "error") alerts.push({ kind: "desktop_error", desktopId: d.id, poolId: p.id, name: d.name, ...(d.error ? { code: d.error } : {}) })
     }
-    // A pool being deleted is not "full"; desktops being deleted free their slot.
+    // A pool being deleted is not "full", nor one made before RDP, which hands nothing out; desktops being deleted free their slot.
     const live = p.desktops.filter(d => SLOT_STATES.includes(d.state)).length
     const ready = p.desktops.filter(d => d.state === "ready").length
-    if (p.enabled && !p.deletingAt && live >= p.maxSize && ready === 0) alerts.push({ kind: "pool_full", poolId: p.id, name: p.name })
+    if (offersRdp(p) && p.enabled && !p.deletingAt && live >= p.maxSize && ready === 0) alerts.push({ kind: "pool_full", poolId: p.id, name: p.name })
     if (p.lastError) alerts.push({ kind: "pool_error", poolId: p.id, name: p.name, code: p.lastError })
     const stuck = p.desktops.filter(isStuck).length
     if (stuck > 0) alerts.push({ kind: "computers_stuck", poolId: p.id, name: p.name, count: stuck })

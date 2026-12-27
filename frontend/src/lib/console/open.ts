@@ -3,9 +3,7 @@
  * secrets go into the short-lived console store and the browser only gets an
  * opaque sessionId (ws-proxy trades it over /api/internal/{console,spice}/consume).
  *
- * Shared by the console routes and the VDI connect route (roadmap#285): a VDI
- * stream carries `vdiSessionId` so ws-proxy can report when it ends. Rights,
- * scope and audit stay with the caller; a PVE error is thrown as is.
+ * Rights, scope and audit stay with the caller; a PVE error is thrown as is.
  */
 import { pveFetch, type ProxmoxClientOptions } from "@/lib/proxmox/client"
 
@@ -28,7 +26,7 @@ export interface VncSession {
 
 export async function openVncSession(
   conn: ConsoleConn,
-  target: { node: string; type: string; vmid: string; vdiSessionId?: string },
+  target: { node: string; type: string; vmid: string },
 ): Promise<VncSession> {
   const { node, type, vmid } = target
   let responseBaseUrl = conn.baseUrl
@@ -50,7 +48,6 @@ export async function openVncSession(
     port: data.port,
     ticket: data.ticket,
     expiresAt,
-    ...(target.vdiSessionId ? { vdiSessionId: target.vdiSessionId } : {}),
   })
 
   return {
@@ -73,7 +70,7 @@ export interface SpiceSession {
 
 export async function openSpiceSession(
   conn: ConsoleConn,
-  target: { node: string; vmid: string; vdiSessionId?: string },
+  target: { node: string; vmid: string },
 ): Promise<SpiceSession> {
   const { node, vmid } = target
   // POST .../spiceproxy -> remote-viewer config. The `proxy` param is omitted
@@ -97,7 +94,6 @@ export async function openSpiceSession(
     insecure: conn.insecureDev,
     node,
     vmid,
-    ...(target.vdiSessionId ? { vdiSessionId: target.vdiSessionId } : {}),
   })
 
   return { sessionId, wsUrl: `/ws/spice/${sessionId}`, password: parsed.password }

@@ -11,12 +11,13 @@
  * Only a desktop prepared before its first user can be opened over RDP: no other
  * one is handed out.
  */
-import type { Prisma } from "@prisma/client"
+import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
 
 import { prisma } from "@/lib/db/prisma"
 
 import { entitledPools } from "./entitlements"
 import type { VdiPrincipal } from "./principal"
+import { offersRdp } from "./rdpSteps"
 
 /** States in which a desktop still belongs to its user. */
 export const HELD_STATES = ["assigned", "in_use"]
@@ -37,6 +38,12 @@ export type AssignResult =
 export const FREE = { state: "ready", assignedVdiUserId: null, windowsPasswordEnc: null, windowsAccount: null, windowsAccountSid: null } satisfies Prisma.VdiDesktopWhereInput
 
 export const PREPARED = { rdpCertFingerprint: { not: null }, prepStep: null } satisfies Prisma.VdiDesktopWhereInput
+
+/** PREPARED, of a row already read. */
+export const isPrepared = (d: Pick<VdiDesktop, "rdpCertFingerprint" | "prepStep">) => d.rdpCertFingerprint !== null && d.prepStep === null
+
+/** Can its user open `d`? Not in a pool made before RDP, nor when it was not prepared. */
+export const canOpen = (pool: Pick<VdiPool, "protocols">, d: Parameters<typeof isPrepared>[0]) => offersRdp(pool) && isPrepared(d)
 
 export async function assignDesktop(p: VdiPrincipal, poolId: string): Promise<AssignResult> {
   if (!(await entitledPools(p)).some(pool => pool.id === poolId)) return { ok: false, reason: "not_entitled" }

@@ -29,7 +29,7 @@ import { hasServerFeature } from "@/lib/auth/requireEnterprise"
 import { Features } from "@/lib/license/features"
 import { withAudit } from "@/lib/audit/withAudit"
 import { forgetHostKeysOf, hostKeysOwnedBy } from "@/lib/ssh/hostKeyAccess"
-import { ABANDON_TX, abandonVdiPools, closeConsoles } from "@/lib/vdi/abandonPools"
+import { ABANDON_TX, abandonVdiPools } from "@/lib/vdi/abandonPools"
 import { areGivenUp, vdiPoolsGivenUp, VdiPoolsRemainError } from "@/lib/vdi/poolsRemain"
 
 /** Warm migration settings are Enterprise (migration feature). */
@@ -436,13 +436,11 @@ async function handleDelete(req: Request, ctx: { params: Promise<{ id: string }>
     if (checked && abandonedVdiPools.length > 0) {
       try {
         // The pools may be of another tenant, which the client of the session would not reach.
-        const sessions = await globalPrisma.$transaction(async tx => {
-          const open = await abandonVdiPools(tx, "this connection", { connectionId: id }, givenUp)
+        await globalPrisma.$transaction(async tx => {
+          await abandonVdiPools(tx, "this connection", { connectionId: id }, givenUp)
           await tx.managedHost.deleteMany({ where: { connectionId: id, tenantId: callerTenantId } })
           await tx.connection.delete({ where: { id, tenantId: callerTenantId } })
-          return open
         }, ABANDON_TX)
-        closeConsoles(sessions)
       } catch (e) {
         if (!(e instanceof VdiPoolsRemainError)) throw e
         return inUse(await connectionUsage(id, checked, { callerTenantId }))

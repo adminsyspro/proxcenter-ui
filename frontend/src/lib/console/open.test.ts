@@ -1,7 +1,6 @@
 /**
- * roadmap#285: opening a noVNC or SPICE session, shared by the console routes
- * and the VDI connect route. A VDI session id rides along in the stored entry
- * so ws-proxy can report when the stream ends.
+ * Opening a noVNC or SPICE session: what is stored for ws-proxy, and what the
+ * browser gets.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -29,20 +28,14 @@ describe('openVncSession', () => {
     expect(s).toMatchObject({ wsUrl: `/ws/console/${s.sessionId}`, password: 'PVEVNC:abc', upid: 'UPID:vnc', port: 5900 })
     const stored = takeSingleUse(s.sessionId)
     expect(stored).toMatchObject({ baseUrl: 'https://pve-b:8006', node: 'pve1', type: 'qemu', vmid: '28601', port: 5900, ticket: 'PVEVNC:abc' })
-    expect(stored.vdiSessionId).toBeUndefined()
-  })
-
-  it('carries the VDI session id to ws-proxy', async () => {
-    const s = await openVncSession(conn, { node: 'pve1', type: 'qemu', vmid: '28601', vdiSessionId: 'vs-1' })
-    expect(takeSingleUse(s.sessionId).vdiSessionId).toBe('vs-1')
   })
 })
 
 describe('openSpiceSession', () => {
-  it('stores the SPICE bridge params with the VDI session id', async () => {
+  it('stores the SPICE bridge params under an opaque id and returns the browser fields', async () => {
     pveFetch.mockResolvedValue({})
-    const s = await openSpiceSession(conn, { node: 'pve1', vmid: '28601', vdiSessionId: 'vs-2' })
+    const s = await openSpiceSession(conn, { node: 'pve1', vmid: '28601' })
     expect(s).toMatchObject({ wsUrl: `/ws/spice/${s.sessionId}`, password: 'spw' })
-    expect(readMultiUse(s.sessionId)).toMatchObject({ proxyticket: 'pt', tlsPort: 61000, node: 'pve1', vmid: '28601', vdiSessionId: 'vs-2' })
+    expect(readMultiUse(s.sessionId)).toMatchObject({ proxyticket: 'pt', proxyHost: '10.0.0.1', proxyPort: 3128, tlsPort: 61000, ca: 'CA', hostSubject: 'CN=x', insecure: false, node: 'pve1', vmid: '28601' })
   })
 })

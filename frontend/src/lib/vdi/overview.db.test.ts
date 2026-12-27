@@ -31,10 +31,10 @@ beforeEach(async () => {
   await prismaTest.vdiDesktop.create({ data: { id: 'd5', poolId: 'p2', vmid: 28605, node: 'pve1', name: 'dev-2', state: 'provisioning' } })
   await prismaTest.vdiDesktop.create({ data: { id: 'd6', poolId: 'p2', vmid: 28606, node: 'pve1', name: 'dev-3', state: 'deleting' } })
   await prismaTest.vdiDesktop.create({ data: { id: 'dm', poolId: 'p3', vmid: 28607, node: 'pve1', name: 'msp-1', state: 'ready' } })
-  await prismaTest.vdiSession.create({ data: { id: 's1', desktopId: 'd2', vdiUserId: 'bob', protocol: 'novnc', startedAt: new Date('2026-12-01T09:00:00Z') } })
-  await prismaTest.vdiSession.create({ data: { id: 's0', desktopId: 'd1', vdiUserId: 'alice', protocol: 'spice', startedAt: new Date('2026-12-01T08:00:00Z'), endedAt: new Date('2026-12-01T08:30:00Z'), closeReason: 'closed' } })
+  await prismaTest.vdiSession.create({ data: { id: 's1', desktopId: 'd2', vdiUserId: 'bob', protocol: 'rdp', startedAt: new Date('2026-12-01T09:00:00Z') } })
+  await prismaTest.vdiSession.create({ data: { id: 's0', desktopId: 'd1', vdiUserId: 'alice', protocol: 'rdp', startedAt: new Date('2026-12-01T08:00:00Z'), endedAt: new Date('2026-12-01T08:30:00Z'), closeReason: 'closed' } })
   await prismaTest.vdiPortal.create({ data: { id: 'ptm', name: 'msp-portal', publicKey: 'km' } })
-  await prismaTest.vdiSession.create({ data: { id: 'sm', desktopId: 'dm', vdiUserId: 'mspuser', protocol: 'novnc', portalId: 'ptm' } })
+  await prismaTest.vdiSession.create({ data: { id: 'sm', desktopId: 'dm', vdiUserId: 'mspuser', protocol: 'rdp', portalId: 'ptm' } })
   await prismaTest.vdiPortal.create({ data: { id: 'pt1', name: 'never', publicKey: 'k' } })
   await prismaTest.vdiPortal.create({ data: { id: 'pt2', name: 'live', publicKey: 'k2', lastSeenAt: new Date() } })
   await prismaTest.vdiPortal.create({ data: { id: 'pt3', name: 'stale', publicKey: 'k3', lastSeenAt: new Date(Date.now() - 600_000) } })
@@ -98,6 +98,14 @@ describe('buildVdiOverview', () => {
     expect((await buildVdiOverview(DEFAULT, guestsOf(new Map()))).alerts.some(a => a.kind === 'pool_full')).toBe(false)
   })
 
+  it('says nothing of a full pool made before RDP: no room would help it', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { protocols: [] } })
+    const { alerts } = await buildVdiOverview(DEFAULT, guestsOf(new Map()))
+    expect(alerts.filter(a => a.kind === 'pool_full')).toEqual([])
+    // Its desktop in error is still told.
+    expect(alerts).toContainEqual({ kind: 'desktop_error', desktopId: 'd3', poolId: 'p1', name: 'vdi-sales-3', code: 'clone_failed' })
+  })
+
   it('hides the portals from a tenant that is not the provider', async () => {
     const o = await buildVdiOverview({ tenantId: 'msp', provider: false }, guestsOf(new Map()))
     expect(o.portals).toBeNull()
@@ -131,12 +139,12 @@ describe('buildVdiOverview', () => {
         vi.setSystemTime(new Date('2026-12-06T10:30:00Z'))
         await prismaTest.vdiSession.deleteMany({})
         // Open since 3 h; two others overlap between 08:10 and 08:40.
-        await prismaTest.vdiSession.create({ data: { id: 'o1', desktopId: 'd2', vdiUserId: 'bob', protocol: 'novnc', startedAt: new Date('2026-12-06T07:30:00Z') } })
-        await prismaTest.vdiSession.create({ data: { id: 'o2', desktopId: 'd1', vdiUserId: 'alice', protocol: 'novnc', startedAt: new Date('2026-12-06T08:10:00Z'), endedAt: new Date('2026-12-06T08:40:00Z') } })
-        await prismaTest.vdiSession.create({ data: { id: 'o3', desktopId: 'd4', vdiUserId: 'alice', protocol: 'novnc', startedAt: new Date('2026-12-06T08:20:00Z'), endedAt: new Date('2026-12-06T08:30:00Z') } })
+        await prismaTest.vdiSession.create({ data: { id: 'o1', desktopId: 'd2', vdiUserId: 'bob', protocol: 'rdp', startedAt: new Date('2026-12-06T07:30:00Z') } })
+        await prismaTest.vdiSession.create({ data: { id: 'o2', desktopId: 'd1', vdiUserId: 'alice', protocol: 'rdp', startedAt: new Date('2026-12-06T08:10:00Z'), endedAt: new Date('2026-12-06T08:40:00Z') } })
+        await prismaTest.vdiSession.create({ data: { id: 'o3', desktopId: 'd4', vdiUserId: 'alice', protocol: 'rdp', startedAt: new Date('2026-12-06T08:20:00Z'), endedAt: new Date('2026-12-06T08:30:00Z') } })
         // Too old to matter, and another tenant's.
-        await prismaTest.vdiSession.create({ data: { id: 'old', desktopId: 'd1', vdiUserId: 'alice', protocol: 'novnc', startedAt: new Date('2026-12-01T00:00:00Z'), endedAt: new Date('2026-12-01T01:00:00Z') } })
-        await prismaTest.vdiSession.create({ data: { id: 'oth', desktopId: 'dm', vdiUserId: 'mspuser', protocol: 'novnc', startedAt: new Date('2026-12-06T08:00:00Z') } })
+        await prismaTest.vdiSession.create({ data: { id: 'old', desktopId: 'd1', vdiUserId: 'alice', protocol: 'rdp', startedAt: new Date('2026-12-01T00:00:00Z'), endedAt: new Date('2026-12-01T01:00:00Z') } })
+        await prismaTest.vdiSession.create({ data: { id: 'oth', desktopId: 'dm', vdiUserId: 'mspuser', protocol: 'rdp', startedAt: new Date('2026-12-06T08:00:00Z') } })
         const o = await buildVdiOverview(DEFAULT, guestsOf(new Map()))
         expect(o.sessions24h).toHaveLength(24)
         expect(o.sessions24h[23].hour).toBe('2026-12-06T10:00:00.000Z')
@@ -211,7 +219,7 @@ describe('buildVdiOverview', () => {
 
     it('gives each recent session its exact duration', async () => {
       await prismaTest.vdiSession.deleteMany({})
-      await prismaTest.vdiSession.create({ data: { id: 'dur', desktopId: 'd1', vdiUserId: 'alice', protocol: 'novnc', startedAt: new Date('2026-12-01T08:00:00Z'), endedAt: new Date('2026-12-01T08:00:12Z') } })
+      await prismaTest.vdiSession.create({ data: { id: 'dur', desktopId: 'd1', vdiUserId: 'alice', protocol: 'rdp', startedAt: new Date('2026-12-01T08:00:00Z'), endedAt: new Date('2026-12-01T08:00:12Z') } })
       const o = await buildVdiOverview(DEFAULT, guestsOf(new Map()))
       expect(o.recentSessions[0]).toMatchObject({ id: 'dur', durationSeconds: 12 })
       expect(o.recentSessions[0].vdiUserRealmKind).toBe('ldap')

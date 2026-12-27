@@ -662,7 +662,8 @@ describe('desktops', () => {
 
   it('assigns a ready desktop to a user of the tenant, once per pool', async () => {
     await pool()
-    await desktop('d1', 28601); await desktop('d2', 28602)
+    const rdpCertFingerprint = `sha256:${'ab:'.repeat(31)}ab`
+    await desktop('d1', 28601, 'ready', { rdpCertFingerprint }); await desktop('d2', 28602, 'ready', { rdpCertFingerprint })
     expect((await act({ action: 'assign', desktopId: 'd1', vdiUserId: 'alice' })).status).toBe(200)
     expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } }))).toMatchObject({ state: 'assigned', assignedVdiUserId: 'alice' })
     expect((await act({ action: 'assign', desktopId: 'd2', vdiUserId: 'alice' })).status).toBe(409)

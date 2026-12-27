@@ -154,7 +154,7 @@ export async function registerNode(): Promise<void> {
 
   try {
     // VDI pools (roadmap#285): keeps every pool at its size through a PVE
-    // queue capped per node, and closes the sessions ws-proxy stopped
+    // queue capped per node, and closes the sessions their portal stopped
     // reporting. Enterprise (vdi) only; a database lease lets one replica run it.
     startVdiReconciler()
   } catch (err) {

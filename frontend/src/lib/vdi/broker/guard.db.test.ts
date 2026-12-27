@@ -253,17 +253,6 @@ describe('requireBrokerCall: rate limits', () => {
     expect(res.headers.get('Retry-After')).toBeTruthy()
   })
 
-  it('refuses a 2nd screenshot of the same desktop within 10 s, not another desktop', async () => {
-    const o = (resource: string) => ({ user: true, limit: 'screenshot', resource }) as const
-    expect((await requireBrokerCall(req(), o('d1'))).denied).toBeNull()
-    const res = await denied(req(), o('d1'))
-    expect(res.status).toBe(429)
-    expect(Number(res.headers.get('Retry-After'))).toBeLessThanOrEqual(10)
-    expect((await requireBrokerCall(req(), o('d2'))).denied).toBeNull()
-    vi.advanceTimersByTime(10_000)
-    expect((await requireBrokerCall(req(), o('d1'))).denied).toBeNull()
-  })
-
   it('refuses the 101st request of a portal in a second, whoever the user is', async () => {
     expect((await hit(100, { user: false })).denied).toBeNull()
     const res = await denied(req(), { user: false })

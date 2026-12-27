@@ -11,8 +11,6 @@ export const READ_ONLY_MUTATION_ROUTES: Readonly<Record<string, string>> = {
   'internal/console/consume': 'One-time console ticket redeemed by the WebSocket proxy; opening the console is audited',
   'internal/shell/consume': 'One-time shell ticket redeemed by the WebSocket proxy; opening the shell is audited',
   'internal/spice/consume': 'One-time SPICE ticket redeemed by the WebSocket proxy; opening the console is audited',
-  'internal/vdi/session': 'WebSocket proxy heartbeat and end of VDI streams; the session end is journaled by lib/vdi/sessions',
-  'internal/vdi/console-owner': 'Read-only ownership check the broker listener runs before a console WebSocket opens; it changes nothing and does not consume the console id (opening the console is audited)',
   'v1/ai/chat': 'AI assistant conversation, read-only (the assistant cannot execute actions)',
   'v1/ai/chat/stream': 'AI assistant conversation, read-only (the assistant cannot execute actions)',
   'v1/ai/models': 'Lists the models of the configured AI provider',

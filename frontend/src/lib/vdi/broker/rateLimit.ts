@@ -33,7 +33,7 @@ export function takeToken(key: string, rule: RateRule): { ok: true } | { ok: fal
   return { ok: false, retryAfterS: Math.max(1, Math.ceil((1 - b.tokens) / rule.refillPerS)) }
 }
 
-/** Give back the token a request took but did not use (a busy preview). */
+/** Give back the token a request took but did not use (a connect the portal has to repeat). */
 export function refundToken(key: string, rule: RateRule): void {
   const b = buckets.get(key)
   if (b) b.tokens = Math.min(rule.capacity, b.tokens + 1)

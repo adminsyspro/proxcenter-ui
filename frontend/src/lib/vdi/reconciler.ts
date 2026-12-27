@@ -1,6 +1,6 @@
 /**
  * VDI reconciler (roadmap#285): one periodic pass keeps every pool at its
- * size, destroys the desktops being deleted and closes the sessions ws-proxy
+ * size, destroys the desktops being deleted and closes the sessions their portal
  * stopped reporting.
  *
  * Load on Proxmox, measured on the lab before this was written:
@@ -53,11 +53,8 @@ export const VDI_RECONCILER_LEASE = "vdi-reconciler"
 export const VDI_RECONCILER_TICK_MS = 30_000
 export const VDI_RECONCILER_INITIAL_DELAY_MS = 20_000
 export const VDI_RECONCILER_LEASE_TTL_MS = 3 * 60_000
-/** A session ws-proxy has not reported for this long is closed as lost. */
-export const VDI_SESSION_LOST_AFTER_MS = 3 * 60_000
-/** A session the portal relays itself (rdp) is kept alive by its heartbeat, every 30 s: lost after this. */
-export const VDI_RELAYED_SESSION_LOST_AFTER_MS = 90_000
-export const VDI_RELAYED_PROTOCOLS: readonly string[] = ["rdp"]
+/** The portal that relays a session keeps it alive with a heartbeat every 30 s: without one for this long it is closed as lost. */
+export const VDI_SESSION_LOST_AFTER_MS = 90_000
 /** A refused pool is not tried again before this, unless its settings change. */
 export const REFUSAL_BACKOFF_MS = 5 * 60_000
 /** A desktop younger than this may not be in the inventory cache yet. */
@@ -170,18 +167,12 @@ const settingsOf = (p: VdiPool) => JSON.stringify([p.enabled, p.templateVmid, p.
 async function closeLostSessions(pass: Pass): Promise<number> {
   const { now } = pass
   const lost = await prisma.vdiSession.findMany({
-    where: {
-      endedAt: null,
-      OR: [
-        { protocol: { in: [...VDI_RELAYED_PROTOCOLS] }, lastSeenAt: { lt: new Date(now.getTime() - VDI_RELAYED_SESSION_LOST_AFTER_MS) } },
-        { protocol: { notIn: [...VDI_RELAYED_PROTOCOLS] }, lastSeenAt: { lt: new Date(now.getTime() - VDI_SESSION_LOST_AFTER_MS) } },
-      ],
-    },
+    where: { endedAt: null, lastSeenAt: { lt: new Date(now.getTime() - VDI_SESSION_LOST_AFTER_MS) } },
     include: { desktop: { include: { pool: { select: { tenantId: true } } } } },
   })
   let closed = 0
   for (const s of lost) {
-    // ws-proxy may report the end at the same moment: keep its reason.
+    // The portal may report the end at the same moment: keep its reason.
     if (!(await endSessionRow(s.id, "lost", now))) continue
     closed++
     await safeAudit(pass, {

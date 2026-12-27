@@ -32,7 +32,7 @@ export type BrokerCall = {
   /** The portal's version header as the listener forwarded it (64 chars max), bookkeeping only. */
   version?: string | null
 }
-export type BrokerLimit = 'connect' | 'power' | 'screenshot' | 'preferences'
+export type BrokerLimit = 'connect' | 'power' | 'preferences'
 
 /**
  * allowUnlicensed is for `status` alone: valid only with user: false and no
@@ -44,12 +44,10 @@ export type BrokerGuardOptions =
       /** The route acts for the user of the usr claim. */
       user: true
       limit?: BrokerLimit
-      /** What a per-resource limit counts on (screenshot: the desktop id). */
-      resource?: string
       allowUnlicensed?: never
     }
-  | { user: false; limit?: BrokerLimit; resource?: string; allowUnlicensed?: false }
-  | { user: false; allowUnlicensed: true; limit?: never; resource?: never }
+  | { user: false; limit?: BrokerLimit; allowUnlicensed?: false }
+  | { user: false; allowUnlicensed: true; limit?: never }
 
 export type BrokerGranted = {
   denied: null
@@ -75,14 +73,11 @@ export function isUserGranted(res: BrokerAccess): res is BrokerUserGranted {
 }
 
 const PORTAL_RULE: RateRule = { capacity: 100, refillPerS: 100 }
-const USER_RULES: Record<Exclude<BrokerLimit, 'screenshot'>, RateRule> = {
+const USER_RULES: Record<BrokerLimit, RateRule> = {
   connect: { capacity: 10, refillPerS: 10 / 60 },
   power: { capacity: 6, refillPerS: 6 / 60 },
   preferences: { capacity: 30, refillPerS: 30 / 60 },
 }
-// One capture per desktop every 10 s. The screenshot route takes it itself,
-// after the ownership check, keyed by (user, desktop).
-export const SCREENSHOT_RULE: RateRule = { capacity: 1, refillPerS: 1 / 10 }
 
 /**
  * `desktop_starting` answers of one user: every 5 s for 3 min makes 36, twice in
@@ -173,7 +168,7 @@ async function touchPortal(portalId: string, version: string | null): Promise<vo
 
 export async function requireBrokerCall(req: Request, options: BrokerGuardOptions): Promise<BrokerAccess> {
   // Loose view: the union already forbids the bad combinations at compile time.
-  const opts: { user: boolean; limit?: BrokerLimit; resource?: string; allowUnlicensed?: boolean } = options
+  const opts: { user: boolean; limit?: BrokerLimit; allowUnlicensed?: boolean } = options
   // Programming error caught at compile time; refused at run time too.
   if (opts.allowUnlicensed && (opts.user || opts.limit)) return { denied: code('internal_error', 500) }
 
@@ -206,10 +201,7 @@ export async function requireBrokerCall(req: Request, options: BrokerGuardOption
   if (!vdiUser) return { denied: code('not_resolved', 401) }
   if (vdiUser.disabled) return { denied: code('user_disabled', 403) }
 
-  if (opts.limit === 'screenshot') {
-    const r = takeToken(`screenshot:${opts.resource ?? vdiUser.id}`, SCREENSHOT_RULE)
-    if (r.ok === false) return { denied: limited(r.retryAfterS) }
-  } else if (opts.limit) {
+  if (opts.limit) {
     const r = takeToken(`user:${vdiUser.id}:${opts.limit}`, USER_RULES[opts.limit])
     if (r.ok === false) return { denied: limited(r.retryAfterS) }
   }

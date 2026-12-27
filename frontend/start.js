@@ -353,8 +353,7 @@ async function main() {
   })
 
   // VDI broker listener: its own HTTPS port, verified requests go straight to
-  // the Next handler and console upgrades to ws-proxy. A failure here must not
-  // take the main server down.
+  // the Next handler. A failure here must not take the main server down.
   let brokerListener = null
   if (BROKER_PORT) {
     const api = internalApi(PORT, process.env.APP_SECRET || '')
@@ -363,9 +362,6 @@ async function main() {
       port: BROKER_PORT,
       getConfig: api.getConfig,
       dispatch: (req, res) => nextRequestHandler(req, res),
-      handleWs: handleWsConnection,
-      checkOwner: api.checkOwner,
-      maxPayload: WS_MAX_PAYLOAD_BYTES,
     })
     brokerListener.start().catch((err) => console.error('[start] broker listener failed to start:', err))
   }

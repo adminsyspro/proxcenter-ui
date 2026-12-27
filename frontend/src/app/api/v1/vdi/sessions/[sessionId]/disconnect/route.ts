@@ -1,7 +1,7 @@
 // POST /api/v1/vdi/sessions/{sessionId}/disconnect (roadmap#285): an admin ends
 // an open session of its tenant, like the "Disconnect" of the portal user. The
-// console stream closes with 4409; the desktop stays on and assigned. A session
-// that is unknown, closed or of another tenant is a bare 404.
+// portal that relays it closes it at its next heartbeat; the desktop stays on and
+// assigned. A session that is unknown, closed or of another tenant is a bare 404.
 import { NextResponse } from "next/server"
 
 import { audit } from "@/lib/audit"
@@ -10,7 +10,6 @@ import { prisma } from "@/lib/db/prisma"
 import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { logVdiFailure } from "@/lib/vdi/log"
 import { endVdiSession } from "@/lib/vdi/sessions"
-import { closeVdiStreams } from "@/lib/vdi/streams"
 
 export const runtime = "nodejs"
 
@@ -27,7 +26,6 @@ async function handlePost(_req: Request, ctx: { params: Promise<{ sessionId: str
 
   // False: closed by someone else since the lookup, nothing left to do.
   if (!(await endVdiSession(session.id, "disconnected"))) return vdiCode("not_found", 404)
-  closeVdiStreams(session.id, "disconnected")
   // The session is closed: a journal that fails must not turn the answer into an error.
   await audit({
     action: "vdi.session.disconnect", category: "vdi", resourceType: "vdi_desktop", resourceId: session.desktop.id, resourceName: session.desktop.name,

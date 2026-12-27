@@ -92,7 +92,7 @@ export const Desktop = z.strictObject({
 export const DesktopCard = z.strictObject({
   poolId: Id,
   poolName: z.string().max(128),
-  protocols: z.array(Protocol).meta({ uniqueItems: true, description: 'Empty: nothing can be opened until an administrator prepares a desktop. Either the pool was made before RDP, and offers nothing, or the caller\'s desktop was never prepared for RDP.' }),
+  protocols: z.array(Protocol).meta({ uniqueItems: true, description: 'Empty: the caller cannot open it. The pool was made before RDP, or the desktop is not prepared yet.' }),
   os: DesktopOs,
   desktop: Desktop.nullable(),
   available: nonNegativeInt(),
@@ -155,19 +155,13 @@ export const EndRequest = z.strictObject({ reason: z.enum(END_REASONS) }).meta({
   examples: [{ reason: 'exit' }, { reason: 'unreachable' }],
 })
 
-// ---- me/desktops/{desktopId}/power and screenshot ------------------------------------
+// ---- me/desktops/{desktopId}/power ------------------------------------------------
 
-export const PowerRequest = z.strictObject({ action: PowerAction }).meta({ description: 'POST /broker/v1/me/desktops/{desktopId}/power. A reboot of a stopped desktop becomes a start. reset (hard reset) of a stopped desktop is 409 desktop_off. logoff signs the user out of the desktop (QEMU guest agent), on Windows desktops and on Linux desktops prepared for RDP; the desktop stays on and assigned; its open sessions end (4410, closeReason logged_off). 409 logoff_unsupported on any other desktop, 409 desktop_off when it is off, 409 agent_unavailable when the guest agent does not answer.' })
+export const PowerRequest = z.strictObject({ action: PowerAction }).meta({ description: 'POST /broker/v1/me/desktops/{desktopId}/power. A reboot of a stopped desktop becomes a start. reset (hard reset) of a stopped desktop is 409 desktop_off. logoff signs the user out of the desktop (QEMU guest agent), on Windows desktops and on Linux desktops prepared for RDP; the desktop stays on and assigned; its open sessions end (4410, closeReason logged_off). 409 desktop_not_prepared to start, reboot and reset when the caller cannot open the desktop (its card has no protocol). 409 logoff_unsupported on any other desktop, 409 desktop_off when it is off, 409 agent_unavailable when the guest agent does not answer.' })
 
 export const PowerResponse = z.strictObject({
   data: z.strictObject({ action: PowerAction, upid: z.string().max(256).nullable() }),
 })
-
-export const SCREENSHOT_REASONS = ['stopped', 'in_session', 'busy', 'no_display', 'ssh_failed', 'decode_failed', 'error'] as const
-export const ScreenshotUnavailable = z.strictObject({
-  data: z.null(),
-  reason: z.enum(SCREENSHOT_REASONS),
-}).meta({ description: 'GET /broker/v1/me/desktops/{desktopId}/screenshot answers either 200 Content-Type image/jpeg or 200 application/json with this body.' })
 
 // ---- audit -----------------------------------------------------------------------
 
@@ -229,7 +223,6 @@ export const BROKER_DEFS = {
   ConnectRequest, DesktopRef, RdpTicketData, ConnectResponse, CredentialsResponse,
   EndRequest,
   PowerRequest, PowerResponse,
-  ScreenshotUnavailable,
   AuditRequest, AuditResponse,
   Preferences, PreferencesRequest, PreferencesResponse,
   SessionInfo, SessionsResponse, DisconnectResponse,
@@ -242,7 +235,6 @@ export const BROKER_ROUTES = {
   'GET /broker/v1/me/desktops': { usr: 'required', response: 'DesktopsResponse' },
   'POST /broker/v1/me/pools/{poolId}/connect': { usr: 'required', request: 'ConnectRequest', response: 'ConnectResponse' },
   'POST /broker/v1/me/desktops/{desktopId}/power': { usr: 'required', request: 'PowerRequest', response: 'PowerResponse' },
-  'GET /broker/v1/me/desktops/{desktopId}/screenshot': { usr: 'required', response: 'image/jpeg body, or ScreenshotUnavailable' },
   'POST /broker/v1/audit': { usr: 'optional', request: 'AuditRequest', response: 'AuditResponse' },
   'GET /broker/v1/me/preferences': { usr: 'required', response: 'PreferencesResponse' },
   'PUT /broker/v1/me/preferences': { usr: 'required', request: 'PreferencesRequest', response: 'PreferencesResponse' },
@@ -251,7 +243,5 @@ export const BROKER_ROUTES = {
   'POST /broker/v1/me/sessions/{sessionId}/heartbeat': { usr: 'required', response: '204 no content', description: 'Empty body. The portal tells the broker that a session it relays itself (rdp) is alive: once when the console socket opens, before the desktop is dialled, then every 30 s; the broker ends a session after 90 s without one. 204 on success, 409 session_elsewhere when the session was closed because another one took the desktop over, 404 not_found when it is not the caller\'s or no longer open.' },
   'POST /broker/v1/me/sessions/{sessionId}/end': { usr: 'required', request: 'EndRequest', response: '204 no content' },
   'POST /broker/v1/me/sessions/{sessionId}/credentials': { usr: 'required', response: 'CredentialsResponse' },
-  'GET /broker/v1/ws/console/{sessionId}': { usr: 'required', websocket: true },
-  'GET /broker/v1/ws/spice/{sessionId}': { usr: 'required', websocket: true },
   'any error': { response: 'ErrorBody' },
 }

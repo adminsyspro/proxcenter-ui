@@ -43,8 +43,6 @@ const vdcs = await import('../../admin/vdcs/[id]/route')
 const tenants = await import('../../tenants/[id]/route')
 
 const GUID = 'a1b2c3d4-0000-4000-8000-000000000001'
-const closed = vi.fn(() => 1)
-const STREAMS = Symbol.for('proxcenter.vdi.streams')
 
 /** The three deletions, each of the place where the pools p1 and p2 are. */
 const PLACES = {
@@ -72,8 +70,8 @@ async function twoPools(place: Place) {
   await desktop('d1', 28601, 'in_use', { assignedVdiUserId: 'alice', adObjectGuid: GUID, adController: 'dc1.customer.example' })
   await desktop('d2', 28602, 'deleting', { error: 'ad_unreachable', adObjectGuid: GUID })
   await desktop('d3', 28603, 'ready', { poolId: 'p2', node: 'pve2' })
-  await prismaTest.vdiSession.create({ data: { id: 's1', desktopId: 'd1', vdiUserId: 'alice', protocol: 'novnc' } })
-  await prismaTest.vdiSession.create({ data: { id: 's0', desktopId: 'd1', vdiUserId: 'alice', protocol: 'novnc', endedAt: NOW } })
+  await prismaTest.vdiSession.create({ data: { id: 's1', desktopId: 'd1', vdiUserId: 'alice', protocol: 'rdp' } })
+  await prismaTest.vdiSession.create({ data: { id: 's0', desktopId: 'd1', vdiUserId: 'alice', protocol: 'rdp', endedAt: NOW } })
 }
 
 beforeEach(async () => {
@@ -81,7 +79,6 @@ beforeEach(async () => {
   m.beforeRemoval = m.whileNaming = null
   m.rights.length = m.features.length = m.jobs.length = 0
   m.pve.mockImplementation(async (_c, path: string) => (path.startsWith('/pools/') ? { members: [] } : []))
-  ;(globalThis as any)[STREAMS] = { closeVdiStreams: closed }
   await resetVdi()
   await prismaTest.auditLog.deleteMany({})
   await prismaTest.connection.deleteMany({ where: { id: 'mine' } })
@@ -94,7 +91,6 @@ beforeEach(async () => {
   await prismaTest.tenant.upsert({ where: { id: 'gone' }, update: { operatingModel: 'msp' }, create: { id: 'gone', name: 'Gone', slug: 'gone', operatingModel: 'msp', createdAt: NOW, updatedAt: NOW } as any })
 })
 afterAll(async () => {
-  delete (globalThis as any)[STREAMS]
   await prismaTest.vdiPool.deleteMany({})
   await prismaTest.vdiDomain.deleteMany({})
   await prismaTest.connection.deleteMany({ where: { id: 'mine' } })
@@ -137,11 +133,6 @@ describe.each(EACH)('deleting a %s that has VDI pools', place => {
     expect(own).toMatchObject({ status: 'success', details: { abandonedVdiPools: ['accounting', 'sales'] } })
   })
 
-  it('closes the consoles open on them, and only those', async () => {
-    await remove(place, 'p1,p2')
-    expect(closed.mock.calls).toEqual([['s1', 'disconnected']])
-  })
-
   it.each([['one that came since', 'p2'], ['one that is another', 'p1,p9'], ['one that has gone since', 'p1,p2,p3']])('is refused again when the pools have changed, %s', async (_what, said) => {
     const { status, body } = await remove(place, said)
     expect(status).toBe(409)
@@ -149,7 +140,6 @@ describe.each(EACH)('deleting a %s that has VDI pools', place => {
     expect(shown(body).map((p: any) => p.id)).toEqual(['p2', 'p1'])
     expect([await rows(), await there(), await left()]).toEqual([[2, 3, 2], 1, []])
     expect(m.unbind).not.toHaveBeenCalled()
-    expect(closed).not.toHaveBeenCalled()
   })
 
   it('goes on when all the pools shown have gone since: nothing more is lost than what was accepted', async () => {
@@ -178,7 +168,6 @@ describe.each(EACH)('deleting a %s that has VDI pools', place => {
       await prismaTest.$executeRawUnsafe(`ALTER TABLE "${testSchema}".audit_logs DROP CONSTRAINT no_abandon`)
     }
     expect([await rows(), await there(), await left()]).toEqual([[2, 3, 2], 1, []])
-    expect(closed).not.toHaveBeenCalled()
   })
 })
 

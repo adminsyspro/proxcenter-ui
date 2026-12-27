@@ -12,7 +12,6 @@ import { Prisma, type VdiDesktop } from "@prisma/client"
 import { databaseSchema } from "@/lib/db/prisma"
 
 import { refuseVdiPools, type PoolsPlace } from "./poolsRemain"
-import { closeVdiStreams } from "./streams"
 import { isStuck } from "./stuck"
 
 /** The time a transaction has to name some thousand desktops. */
@@ -28,11 +27,11 @@ function leftBehind(d: VdiDesktop): string {
 /**
  * Deletes the pools `givenUp` in the transaction of the deletion of `what`, or throws a
  * `VdiPoolsRemainError` when they are no longer those there. `journalIn`: the tenant
- * that keeps the rows, when that of the pools goes. Returns the sessions that were
- * open, for `closeConsoles` once the transaction is through.
+ * that keeps the rows, when that of the pools goes. A session open on a desktop goes
+ * with it: its portal finds it unknown at its next heartbeat, and closes it.
  */
-export async function abandonVdiPools(tx: Prisma.TransactionClient, what: string, where: PoolsPlace, givenUp: string[], journalIn?: string): Promise<string[]> {
-  if (givenUp.length === 0) return []
+export async function abandonVdiPools(tx: Prisma.TransactionClient, what: string, where: PoolsPlace, givenUp: string[], journalIn?: string): Promise<void> {
+  if (givenUp.length === 0) return
   // No desktop comes from here on, the reconciler may be at work. As in poolDomain.ts: FOR UPDATE, and raw.
   await tx.$queryRaw`SELECT 1 AS locked FROM ${Prisma.raw(`"${databaseSchema}"."vdi_pools"`)} WHERE id = ANY(${givenUp}) FOR UPDATE`
   await refuseVdiPools(what, where, givenUp, tx)
@@ -64,14 +63,4 @@ export async function abandonVdiPools(tx: Prisma.TransactionClient, what: string
     }, tx)
   }
   await tx.vdiPool.deleteMany({ where: { ...where, id: { in: givenUp } } })
-  return desktops.flatMap(d => d.sessions.map(s => s.id))
-}
-
-/**
- * Closes the consoles ProxCenter holds for sessions that are gone. Those of another
- * replica close at their next heartbeat, and so does an RDP session, which its portal
- * relays: the session is unknown by then (sessions.ts, the heartbeat of the broker).
- */
-export function closeConsoles(sessions: string[]): void {
-  for (const id of sessions) closeVdiStreams(id, "disconnected")
 }

@@ -1,7 +1,6 @@
 /**
- * roadmap#285: VDI sessions. Opening one puts the desktop in use; ws-proxy's
- * heartbeat keeps it alive; its end gives the desktop back to its user once
- * no other stream is open on it.
+ * roadmap#285: VDI sessions. Opening one puts the desktop in use; its end gives
+ * the desktop back to its user once no other session is open on it.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -11,9 +10,7 @@ const auditMock = vi.hoisted(() => vi.fn(async () => 'a'))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
 vi.mock('@/lib/audit', () => ({ audit: auditMock }))
 
-const { endedVdiSessions, endVdiSession, heartbeatVdiSessions, startVdiSession, VDI_SESSION_CLOSE_REASONS } = await import('./sessions')
-
-const T0 = new Date('2026-12-01T10:00:00Z')
+const { endVdiSession, startVdiSession, VDI_SESSION_CLOSE_REASONS } = await import('./sessions')
 
 beforeEach(async () => {
   auditMock.mockClear()
@@ -32,22 +29,15 @@ beforeEach(async () => {
 
 describe('VDI sessions', () => {
   it('puts the desktop in use and journals the start', async () => {
-    const s = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: 'portal1', protocol: 'novnc', clientIp: '10.0.0.5' })
-    expect(await prismaTest.vdiSession.findUnique({ where: { id: s.id } })).toMatchObject({ vdiUserId: 'u1', portalId: 'portal1', protocol: 'novnc', clientIp: '10.0.0.5', endedAt: null })
+    const s = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: 'portal1', protocol: 'rdp', clientIp: '10.0.0.5' })
+    expect(await prismaTest.vdiSession.findUnique({ where: { id: s.id } })).toMatchObject({ vdiUserId: 'u1', portalId: 'portal1', protocol: 'rdp', clientIp: '10.0.0.5', endedAt: null })
     expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } }))?.state).toBe('in_use')
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.session.start', category: 'vdi', resourceId: 'd1', details: expect.objectContaining({ vdiUserId: 'u1', portalId: 'portal1' }) }))
   })
 
-  it('refreshes lastSeenAt of open sessions only', async () => {
-    const s = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: null, protocol: 'spice' })
-    await prismaTest.vdiSession.update({ where: { id: s.id }, data: { lastSeenAt: T0 } })
-    expect(await heartbeatVdiSessions([s.id, 'unknown'])).toBe(1)
-    expect((await prismaTest.vdiSession.findUnique({ where: { id: s.id } }))!.lastSeenAt.getTime()).toBeGreaterThan(T0.getTime())
-  })
-
-  it('gives the desktop back once its last stream ended, once', async () => {
-    const a = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: null, protocol: 'novnc' })
-    const b = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: null, protocol: 'spice' })
+  it('gives the desktop back once its last session ended, once', async () => {
+    const a = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: null, protocol: 'rdp' })
+    const b = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: null, protocol: 'rdp' })
     await endVdiSession(a.id, 'closed')
     expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } }))?.state).toBe('in_use')
     await endVdiSession(b.id, 'closed')
@@ -63,26 +53,12 @@ describe('VDI sessions', () => {
   it('ends with the reasons of one console per desktop', async () => {
     expect(VDI_SESSION_CLOSE_REASONS).not.toContain('host_key_changed')
     expect(VDI_SESSION_CLOSE_REASONS).toEqual(expect.arrayContaining(['closed', 'upstream_error', 'lost', 'disconnected', 'replaced']))
-    const a = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: 'portal1', protocol: 'novnc' })
+    const a = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: 'portal1', protocol: 'rdp' })
     expect(await endVdiSession(a.id, 'replaced')).toBe(true)
-    // ws-proxy reports the end of the stream it then closes: the first reason stays.
+    // The portal reports the end of the connection it then closes: the first reason stays.
     expect(await endVdiSession(a.id, 'closed')).toBe(false)
     expect((await prismaTest.vdiSession.findUnique({ where: { id: a.id } }))?.closeReason).toBe('replaced')
   })
-
-  it('lists which of the reported sessions are already ended', async () => {
-    const a = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: null, protocol: 'novnc' })
-    const b = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: null, protocol: 'spice' })
-    await endVdiSession(a.id, 'disconnected')
-    expect(await endedVdiSessions([a.id, b.id])).toEqual([{ id: a.id, reason: 'disconnected' }])
-    expect(await endedVdiSessions([])).toEqual([])
-  })
-})
-
-it('has the consoles closed of a session that went with its pool: its row can no longer say that it is over', async () => {
-  const a = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: null, protocol: 'novnc' })
-  await prismaTest.vdiPool.deleteMany({})
-  expect(await endedVdiSessions([a.id])).toEqual([{ id: a.id, reason: 'disconnected' }])
 })
 
 describe('two changes of the sessions of a desktop at once', () => {
@@ -128,7 +104,7 @@ describe('two changes of the sessions of a desktop at once', () => {
   })
 
   it('leaves the desktop in use when a session starts while the last one ends', async () => {
-    const first = await start('novnc')
+    const first = await start('rdp')
     let changes!: Promise<unknown>[]
     await whileDesktopIsHeld(async waiting => {
       changes = [endVdiSession(first.id, 'closed')]
@@ -143,7 +119,7 @@ describe('two changes of the sessions of a desktop at once', () => {
   })
 
   it('gives the desktop back when its last two sessions end together', async () => {
-    const ids = [(await start('novnc')).id, (await start('spice')).id]
+    const ids = [(await start('rdp')).id, (await start('rdp')).id]
     let ends!: Promise<boolean>[]
     await whileDesktopIsHeld(async waiting => {
       ends = ids.map(id => endVdiSession(id, 'closed'))
@@ -154,7 +130,7 @@ describe('two changes of the sessions of a desktop at once', () => {
   })
 
   it('ends a session once when two ask for it together, and journals it once', async () => {
-    const { id } = await start('novnc')
+    const { id } = await start('rdp')
     auditMock.mockClear()
     expect((await Promise.all([endVdiSession(id, 'closed'), endVdiSession(id, 'replaced')])).sort()).toEqual([false, true])
     expect(auditMock).toHaveBeenCalledTimes(1)
@@ -165,7 +141,7 @@ describe('VDI session audits done for a portal carry the actor (VdiUser)', () =>
   it('logs an audit row it could not write, and still changes the session', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     auditMock.mockRejectedValueOnce(new Error('db down') as never)
-    const s = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: 'portal1', protocol: 'novnc' })
+    const s = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: 'portal1', protocol: 'rdp' })
     expect(await prismaTest.vdiSession.findUnique({ where: { id: s.id } })).toMatchObject({ endedAt: null })
     expect(log).toHaveBeenCalledWith('[vdi] audit vdi.session.start of desktop d1 not written: db down')
     log.mockRestore()
@@ -176,16 +152,16 @@ describe('VDI session audits done for a portal carry the actor (VdiUser)', () =>
   const actorFields = { userEmail: 'u1@x', ipAddress: '203.0.113.7', userAgent: 'Mozilla/5.0', source: 'vdi-portal', tenantId: 'default' }
 
   it('journals the start once, as the portal user of the call', async () => {
-    const s = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: 'portal1', protocol: 'novnc', clientIp: '203.0.113.7' }, await actorOf())
+    const s = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: 'portal1', protocol: 'rdp', clientIp: '203.0.113.7' }, await actorOf())
     expect(auditMock).toHaveBeenCalledTimes(1)
     const entry = (auditMock.mock.calls[0] as any[])[0]
     expect(entry).toMatchObject({ action: 'vdi.session.start', category: 'vdi', resourceId: 'd1', ...actorFields })
     expect(entry.userId).toBeUndefined()
-    expect(entry.details).toMatchObject({ sessionId: s.id, vdiUserId: 'u1', portalId: 'portal1', realmId: 'r1', protocol: 'novnc' })
+    expect(entry.details).toMatchObject({ sessionId: s.id, vdiUserId: 'u1', portalId: 'portal1', realmId: 'r1', protocol: 'rdp' })
   })
 
   it('journals an end asked by a portal call once, as the portal user of the call', async () => {
-    const s = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: 'portal1', protocol: 'novnc' })
+    const s = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: 'portal1', protocol: 'rdp' })
     auditMock.mockClear()
     await endVdiSession(s.id, 'replaced', { ...(await actorOf()), call: { ...call, portalId: 'portal2', ip: '198.51.100.24' } })
     expect(auditMock).toHaveBeenCalledTimes(1)
@@ -194,8 +170,8 @@ describe('VDI session audits done for a portal carry the actor (VdiUser)', () =>
     expect(entry.details).toMatchObject({ sessionId: s.id, reason: 'replaced', vdiUserId: 'u1', portalId: 'portal2', realmId: 'r1' })
   })
 
-  it('journals the end ws-proxy reports as the VdiUser of the session, from the address it connected from', async () => {
-    const s = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: 'portal1', protocol: 'spice', clientIp: '203.0.113.7' })
+  it('journals an end no portal call asked for as the VdiUser of the session, from the address it connected from', async () => {
+    const s = await startVdiSession({ desktopId: 'd1', vdiUserId: 'u1', portalId: 'portal1', protocol: 'rdp', clientIp: '203.0.113.7' })
     auditMock.mockClear()
     await endVdiSession(s.id, 'closed')
     const entry = (auditMock.mock.calls[0] as any[])[0]

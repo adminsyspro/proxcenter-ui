@@ -1,6 +1,5 @@
 /**
- * Screenshot of a running QEMU guest, shared by the inventory console preview
- * route and the VDI "My desktops" preview (roadmap#285).
+ * Screenshot of a running QEMU guest, for the console preview of the inventory.
  *
  * `qm monitor ... screendump` runs over SSH on the node and the PPM comes back
  * base64, re-encoded here to a JPEG of ~100 KB. A frame is cached 5 s and the
@@ -33,12 +32,6 @@ export function pruneScreenshotCaches(now: number = Date.now()): void {
 }
 
 setInterval(() => pruneScreenshotCaches(), 30_000)
-
-/** Is a frame of this guest cached and still fresh (served without any capture)? */
-export function hasFreshScreenshot(connectionId: string, node: string, vmid: string): boolean {
-  const cached = screenshotCache.get(`${connectionId}:${node}:${vmid}`)
-  return !!cached && Date.now() - cached.timestamp < CACHE_TTL
-}
 
 export const NOT_CAPTURED = { data: null, reason: 'ssh_failed', movedTo: null }
 

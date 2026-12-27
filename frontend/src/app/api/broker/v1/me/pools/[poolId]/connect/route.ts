@@ -29,8 +29,8 @@
 // windows_domain_unreachable, and the portal sends nothing.
 //
 // One console per desktop, like Horizon: before opening, every other open
-// session of the desktop is ended `replaced` and its streams closed (4409),
-// whichever device or portal holds it. takeover: false (a console
+// session of the desktop is ended `replaced`, whichever device or portal holds
+// it: that portal reads it at its next heartbeat. takeover: false (a console
 // reconnecting on its own) does not steal: 409 session_elsewhere while
 // another session is open. replaces names the session the reconnecting
 // console held: it is the caller's to close and never counts as elsewhere.
@@ -48,7 +48,7 @@ import { prisma } from '@/lib/db/prisma'
 import type { AgentTarget } from '@/lib/guestFileRestore/writers/agent'
 import { pveFetch } from '@/lib/proxmox/client'
 import { waitForTask } from '@/lib/proxmox/tasks'
-import { assignDesktop, HELD_STATES } from '@/lib/vdi/assign'
+import { assignDesktop, HELD_STATES, isPrepared } from '@/lib/vdi/assign'
 import { auditVdiPortal } from '@/lib/vdi/broker/audit'
 import { isUserGranted, requireBrokerCall, takeStartingToken } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError, readBody, windowsPasswordRequired } from '@/lib/vdi/broker/http'
@@ -63,7 +63,6 @@ import { tenantAllowsAddress } from '@/lib/vdi/networks'
 import { portalServesRealm, REALM_DETACHED } from '@/lib/vdi/portalRealms'
 import { offersRdp } from '@/lib/vdi/rdpSteps'
 import { endVdiSession, startVdiSession, type VdiSessionActor } from '@/lib/vdi/sessions'
-import { closeVdiStreams } from '@/lib/vdi/streams'
 import { ensureDesktopAccount, PASSWORD_RESET } from '@/lib/vdi/windowsAccount'
 
 export const runtime = 'nodejs'
@@ -133,7 +132,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   }
 
   // The one its user has may be from before RDP.
-  if (!(desktop.rdpCertFingerprint && desktop.prepStep === null)) return brokerError('desktop_not_prepared', 409)
+  if (!isPrepared(desktop)) return brokerError('desktop_not_prepared', 409)
 
   // The other consoles of the desktop. `replaces` counts only when it is an
   // open session of this desktop and of the caller; anything else is ignored
@@ -197,14 +196,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   const served = () => portalServesRealm(call.portalId, vdiUser.realmId)
   if (!(await served())) return brokerError('realm_not_served', 403)
 
-  // Take the desktop over: end the others first, then close their streams.
+  // Take the desktop over.
   // Read again: another device may have opened one while this desktop started.
   const { open, elsewhere } = await consoles()
   if (!takeover && elsewhere) return brokerError('session_elsewhere', 409)
-  for (const s of open) {
-    await endVdiSession(s.id, 'replaced', actor)
-    closeVdiStreams(s.id, 'replaced')
-  }
+  for (const s of open) await endVdiSession(s.id, 'replaced', actor)
 
   const session = await startVdiSession({ desktopId: desktop.id, vdiUserId: vdiUser.id, portalId: call.portalId, protocol: 'rdp', clientIp: call.ip || null }, actor, prepared.audited)
   try {

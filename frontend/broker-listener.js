@@ -9,13 +9,12 @@
  * JWS signed by a paired portal (see broker/verify.js). A verified HTTP request
  * is rewritten to /api/broker/v1/... and handed to Next with the verified
  * identity in x-pxc-broker-identity and the per-boot secret in
- * x-pxc-broker-token; the routes decide. A verified console upgrade is handed
- * to the ws-proxy handler. WebSockets never pass through a Next route, so the
- * listener carries their guard itself: licence, user, rate, ownership.
+ * x-pxc-broker-token; the routes decide. It carries no WebSocket: a portal
+ * reaches the desktops itself, and any upgrade is refused with 404.
  *
  * Run by start.js in production (same process as Next) and as
  * `node broker-listener.js` in development (own process, talking to Next on
- * localhost). Only node:crypto, node:http(s) and ws.
+ * localhost). Only node:crypto and node:http(s).
  */
 
 const crypto = require('node:crypto')
@@ -29,15 +28,12 @@ const MAX_BODY = 64 * 1024
 const MAX_RESOLVE_BODY = 320 * 1024
 const RESOLVE_PATH = '/broker/v1/me/resolve'
 const HTTP_METHODS = new Set(['GET', 'POST', 'PUT'])
-const WS_OPENS_PER_MINUTE = 60
-const DEFAULT_WS_MAX_PAYLOAD = 1024 * 1024
 const DEFAULT_REFRESH_MS = 30_000
 const REPLAY_TTL_MS = 60_000
 const REFUSED_SOURCE_LOG_MS = 10 * 60_000
 const MAX_REFUSED_SOURCES = 1000
 
 const SEGMENT = /^[A-Za-z0-9._~-]+$/
-const WS_PATH = /^\/broker\/v1\/ws\/(console|spice)\/([A-Za-z0-9_-]{1,128})$/
 
 /**
  * The part of a request target before any query, when it is a plain
@@ -62,18 +58,11 @@ function sendJson(res, status, body, headers = {}) {
   res.end(text)
 }
 
-function refuseUpgrade(socket, status, reason, body, headers = {}) {
-  const text = JSON.stringify(body)
-  const lines = [
-    `HTTP/1.1 ${status} ${reason}`,
-    'Content-Type: application/json',
-    `Content-Length: ${Buffer.byteLength(text)}`,
-    'Connection: close',
-    ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`),
-    '',
-    text,
-  ]
-  socket.end(lines.join('\r\n'))
+/** The answer to any request to upgrade to a WebSocket. */
+function refuseUpgrade(socket) {
+  socket.on('error', () => {})
+  const text = '{"error":"not_found"}'
+  socket.end(`HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: ${text.length}\r\nConnection: close\r\n\r\n${text}`)
 }
 
 /**
@@ -94,47 +83,32 @@ function createLogMemory(periodMs, max) {
   }
 }
 
-function pemHash(pem) {
-  return crypto.createHash('sha256').update(String(pem)).digest('hex')
-}
-
 /**
- * deps: { port, getConfig, dispatch, handleWs, refreshMs?, host? (default VDI_BROKER_HOST, else 127.0.0.1), checkOwner?,
- *         internalToken?, maxPayload?, verify?, rateNow?, log? }
- *
- * checkOwner({ kind, id, usr, portalId }) -> Promise<boolean>: does the VDI
- * session behind console `id` belong to the VdiUser `usr`, opened through a
- * portal that still serves its realm? Without it, every console is refused
- * (fail closed).
+ * deps: { port, getConfig, dispatch, refreshMs?, host? (default VDI_BROKER_HOST, else 127.0.0.1),
+ *         internalToken?, verify?, rateNow?, log? }
  */
 function createBrokerListener(deps) {
   const {
     port,
     getConfig,
     dispatch,
-    handleWs,
     refreshMs = DEFAULT_REFRESH_MS,
     // Loopback unless VDI_BROKER_HOST says otherwise: exposing the listener
     // is a deliberate choice of the admin (start.js and the standalone entry
     // both go through here).
     host = process.env.VDI_BROKER_HOST || '127.0.0.1',
-    checkOwner = async () => false,
     verify = verifyBrokerRequest,
     rateNow = Date.now,
     log = console,
   } = deps
-  const maxPayload = deps.maxPayload || DEFAULT_WS_MAX_PAYLOAD
   const tokenOf = () => (deps.internalToken !== undefined ? deps.internalToken : process.env.VDI_BROKER_INTERNAL_TOKEN || '')
 
   const replay = createReplayCache(REPLAY_TTL_MS)
-  let state = { enabled: false, licensed: false, portals: new Map(), fingerprint: null }
+  let state = { enabled: false, portals: new Map(), fingerprint: null }
   let server = null
-  let wss = null
   let timer = null
   let stopped = false
   let loading = Promise.resolve()
-  const sockets = new Map() // portalId -> Set<{ ws, keyHash }>
-  const opens = new Map() // `${portalId}\0${realm}\0${sub}` -> timestamps (ms)
   const firstRefusal = createLogMemory(REFUSED_SOURCE_LOG_MS, MAX_REFUSED_SOURCES)
   let sourceless = new Set() // ids of the portals already logged as having no source
 
@@ -157,7 +131,7 @@ function createBrokerListener(deps) {
         continue
       }
       const allowedCidrs = Array.isArray(p.allowedCidrs) ? p.allowedCidrs.filter((c) => typeof c === 'string') : []
-      portals.set(p.id, { publicKey, allowedCidrs, matchesSource: buildSourceMatcher(allowedCidrs), keyHash: pemHash(p.publicKeyPem) })
+      portals.set(p.id, { publicKey, allowedCidrs, matchesSource: buildSourceMatcher(allowedCidrs) })
     }
     return portals
   }
@@ -171,24 +145,6 @@ function createBrokerListener(deps) {
     sourceless = now
   }
 
-  function enforceOpenSockets() {
-    for (const [portalId, set] of sockets) {
-      const portal = state.portals.get(portalId)
-      for (const entry of [...set]) {
-        if (!portal || portal.keyHash !== entry.keyHash) closeSocket(entry.ws, 4401, 'portal revoked')
-        else if (!state.licensed) closeSocket(entry.ws, 4403, 'feature required')
-      }
-    }
-  }
-
-  function closeSocket(ws, code, reason) {
-    try {
-      ws.close(code, reason)
-    } catch {
-      try { ws.terminate() } catch { /* already gone */ }
-    }
-  }
-
   async function ensureServer(cfg) {
     if (!cfg.certPem || !cfg.keyPem) return
     const options = { cert: cfg.certPem, key: cfg.keyPem, minVersion: 'TLSv1.2' }
@@ -199,15 +155,13 @@ function createBrokerListener(deps) {
     const srv = https.createServer(options, onRequest)
     srv.requestTimeout = 30_000
     srv.headersTimeout = 15_000
-    srv.on('upgrade', (req, socket, head) => { onUpgrade(req, socket, head).catch((e) => { log.error('[broker] upgrade error:', e && e.message ? e.message : e); socket.destroy() }) })
+    srv.on('upgrade', (_req, socket) => refuseUpgrade(socket))
     srv.on('clientError', (_e, socket) => { if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); else socket.destroy() })
     srv.on('error', (e) => log.error('[broker] listener error:', e && e.message ? e.message : e))
     await new Promise((resolve, reject) => {
       srv.once('error', reject)
       srv.listen(port, host, () => { srv.removeListener('error', reject); resolve() })
     })
-    const { WebSocketServer } = require('ws')
-    wss = new WebSocketServer({ noServer: true, maxPayload })
     server = srv
     log.info(`[broker] listening on ${host}:${srv.address().port}`)
   }
@@ -230,9 +184,8 @@ function createBrokerListener(deps) {
       log.error('[broker] listener not started:', e && e.message ? e.message : e)
       return
     }
-    state = { enabled: cfg.enabled === true, licensed: cfg.licensed === true, portals: compile(cfg), fingerprint: cfg.fingerprint ?? null }
+    state = { enabled: cfg.enabled === true, portals: compile(cfg), fingerprint: cfg.fingerprint ?? null }
     logSourceless()
-    enforceOpenSockets()
   }
 
   function reload() {
@@ -340,7 +293,7 @@ function createBrokerListener(deps) {
   async function onRequest(req, res) {
     try {
       const path = cleanBrokerPath(req.url)
-      if (!path || path.startsWith('/broker/v1/ws/')) return sendJson(res, 404, { error: 'not_found' })
+      if (!path) return sendJson(res, 404, { error: 'not_found' })
       if (!HTTP_METHODS.has(req.method)) return sendJson(res, 405, { error: 'method_not_allowed' }, { Allow: 'GET, POST, PUT' })
 
       const cap = path === RESOLVE_PATH ? MAX_RESOLVE_BODY : MAX_BODY
@@ -373,80 +326,6 @@ function createBrokerListener(deps) {
     }
   }
 
-  // ---- WebSocket ------------------------------------------------------------
-
-  /** Records an opening; returns the seconds to wait when the user is over the limit, else 0. */
-  function admitOpen(portalId, usr) {
-    const now = rateNow()
-    const key = `${portalId}\u0000${usr.realm}\u0000${usr.sub}`
-    const recent = (opens.get(key) || []).filter((t) => now - t < 60_000)
-    if (recent.length >= WS_OPENS_PER_MINUTE) {
-      opens.set(key, recent)
-      return Math.max(1, Math.ceil((recent[0] + 60_000 - now) / 1000))
-    }
-    recent.push(now)
-    opens.set(key, recent)
-    if (opens.size > 10_000) {
-      for (const [k, v] of opens) if (v.every((t) => now - t >= 60_000)) opens.delete(k)
-    }
-    return 0
-  }
-
-  function track(portalId, ws, keyHash) {
-    let set = sockets.get(portalId)
-    if (!set) sockets.set(portalId, (set = new Set()))
-    const entry = { ws, keyHash }
-    set.add(entry)
-    ws.on('close', () => {
-      set.delete(entry)
-      if (set.size === 0 && sockets.get(portalId) === set) sockets.delete(portalId)
-    })
-  }
-
-  async function onUpgrade(req, socket, head) {
-    socket.on('error', () => {})
-    const path = cleanBrokerPath(req.url)
-    const m = path && WS_PATH.exec(path)
-    if (!m) return refuseUpgrade(socket, 404, 'Not Found', { error: 'not_found' })
-    if (req.method !== 'GET') return refuseUpgrade(socket, 405, 'Method Not Allowed', { error: 'method_not_allowed' }, { Allow: 'GET' })
-    const [, kind, id] = m
-
-    const r = verified(req, path, Buffer.alloc(0))
-    if (r === null) return refuseUpgrade(socket, 500, 'Internal Server Error', { error: 'internal_error' })
-    if (!r.ok) return refuseUpgrade(socket, 401, 'Unauthorized', { error: r.code })
-    if (!state.licensed) return refuseUpgrade(socket, 403, 'Forbidden', { error: 'feature_required' })
-    const usr = r.claims.usr
-    if (!usr) return refuseUpgrade(socket, 401, 'Unauthorized', { error: 'usr_required' })
-    const wait = admitOpen(r.portalId, usr)
-    if (wait > 0) return refuseUpgrade(socket, 429, 'Too Many Requests', { error: 'rate_limited' }, { 'Retry-After': wait })
-
-    const keyHash = state.portals.get(r.portalId).keyHash
-    let owned = false
-    try {
-      owned = (await checkOwner({ kind, id, usr: { realm: usr.realm, sub: usr.sub }, portalId: r.portalId })) === true
-    } catch (e) {
-      log.error('[broker] ownership check failed:', e && e.message ? e.message : e)
-    }
-    if (socket.destroyed || !wss) return
-
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      ws.on('error', () => {})
-      const portal = state.portals.get(r.portalId)
-      if (!portal || portal.keyHash !== keyHash) return closeSocket(ws, 4401, 'portal revoked')
-      if (!state.licensed) return closeSocket(ws, 4403, 'feature required')
-      if (!owned) return closeSocket(ws, 4403, 'forbidden')
-      track(r.portalId, ws, keyHash)
-      req.url = `/ws/${kind}/${id}`
-      try {
-        const p = handleWs(ws, req)
-        if (p && typeof p.catch === 'function') p.catch((e) => { log.error('[broker] ws handler error:', e && e.message ? e.message : e); closeSocket(ws, 1011, 'error') })
-      } catch (e) {
-        log.error('[broker] ws handler error:', e && e.message ? e.message : e)
-        closeSocket(ws, 1011, 'error')
-      }
-    })
-  }
-
   // ---- lifecycle ------------------------------------------------------------
 
   return {
@@ -462,7 +341,6 @@ function createBrokerListener(deps) {
       stopped = true
       if (timer) clearInterval(timer)
       timer = null
-      for (const set of sockets.values()) for (const e of set) closeSocket(e.ws, 1001, 'shutting down')
       const srv = server
       server = null
       if (!srv) return
@@ -489,8 +367,8 @@ function derivedInternalToken(appSecret) {
 
 /**
  * Calls to Next carry a timeout: a hung call would otherwise hold the reload
- * chain (revocations, licence loss and new portals stop applying) or an
- * upgrade socket until undici gives up, minutes later.
+ * chain (revocations and new portals stop applying) until undici gives up,
+ * minutes later.
  */
 const INTERNAL_CALL_TIMEOUT_MS = 10_000
 
@@ -502,11 +380,6 @@ function internalApi(appPort, appSecret, { timeoutMs = INTERNAL_CALL_TIMEOUT_MS 
       const r = await fetch(`${base}/api/internal/vdi/broker-config`, { headers, signal: AbortSignal.timeout(timeoutMs) })
       if (!r.ok) throw new Error(`broker-config answered ${r.status}`)
       return r.json()
-    },
-    async checkOwner({ kind, id, usr, portalId }) {
-      const r = await fetch(`${base}/api/internal/vdi/console-owner`, { method: 'POST', headers, body: JSON.stringify({ kind, sessionId: id, realm: usr.realm, sub: usr.sub, portalId }), signal: AbortSignal.timeout(timeoutMs) })
-      if (!r.ok) return false
-      return (await r.json()).owned === true
     },
     /** Relays to the Next app over loopback HTTP (development, where Next is another process). */
     dispatch(req, res) {
@@ -532,14 +405,10 @@ if (require.main === module) {
   const appSecret = process.env.APP_SECRET || ''
   if (!process.env.VDI_BROKER_INTERNAL_TOKEN) process.env.VDI_BROKER_INTERNAL_TOKEN = derivedInternalToken(appSecret)
   const api = internalApi(Number.parseInt(process.env.PORT, 10) || 3000, appSecret)
-  const { handleWsConnection, WS_MAX_PAYLOAD_BYTES } = require('./ws-proxy')
   const listener = createBrokerListener({
     port,
     getConfig: api.getConfig,
     dispatch: api.dispatch,
-    handleWs: handleWsConnection,
-    checkOwner: api.checkOwner,
-    maxPayload: WS_MAX_PAYLOAD_BYTES,
   })
   listener.start().catch((e) => { console.error('[broker] fatal:', e); process.exit(1) })
   const quit = () => listener.stop().finally(() => process.exit(0))

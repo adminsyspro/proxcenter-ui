@@ -5,7 +5,7 @@
 // for it, is listed without a protocol: the user reads that it is not ready.
 import { prisma } from '@/lib/db/prisma'
 import { desktopView } from '@/lib/vdi/api'
-import { FREE, PREPARED } from '@/lib/vdi/assign'
+import { canOpen, FREE, PREPARED } from '@/lib/vdi/assign'
 import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError } from '@/lib/vdi/broker/http'
 import { entitledPools } from '@/lib/vdi/entitlements'
@@ -43,7 +43,7 @@ export async function GET(req: Request) {
     data.push({
       poolId: pool.id,
       poolName: pool.name,
-      protocols: offersRdp(pool) && (!view || view.rdpReady) ? ['rdp'] : [],
+      protocols: (held ? canOpen(pool, held) : offersRdp(pool)) ? ['rdp'] : [],
       os: system ? SEEN[system] : await templateOs(pool),
       desktop: view && {
         id: view.id, name: view.name, state: view.state, power: view.power, lastSessionEndAt: view.lastSessionEndAt,

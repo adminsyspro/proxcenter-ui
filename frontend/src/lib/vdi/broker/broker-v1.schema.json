@@ -27,10 +27,6 @@
       "request": "PowerRequest",
       "response": "PowerResponse"
     },
-    "GET /broker/v1/me/desktops/{desktopId}/screenshot": {
-      "usr": "required",
-      "response": "image/jpeg body, or ScreenshotUnavailable"
-    },
     "POST /broker/v1/audit": {
       "usr": "optional",
       "request": "AuditRequest",
@@ -66,14 +62,6 @@
     "POST /broker/v1/me/sessions/{sessionId}/credentials": {
       "usr": "required",
       "response": "CredentialsResponse"
-    },
-    "GET /broker/v1/ws/console/{sessionId}": {
-      "usr": "required",
-      "websocket": true
-    },
-    "GET /broker/v1/ws/spice/{sessionId}": {
-      "usr": "required",
-      "websocket": true
     },
     "any error": {
       "response": "ErrorBody"
@@ -453,7 +441,7 @@
             "$ref": "#/$defs/Protocol"
           },
           "uniqueItems": true,
-          "description": "Empty: nothing can be opened until an administrator prepares a desktop. Either the pool was made before RDP, and offers nothing, or the caller's desktop was never prepared for RDP."
+          "description": "Empty: the caller cannot open it. The pool was made before RDP, or the desktop is not prepared yet."
         },
         "os": {
           "$ref": "#/$defs/DesktopOs"
@@ -805,7 +793,7 @@
         "action"
       ],
       "additionalProperties": false,
-      "description": "POST /broker/v1/me/desktops/{desktopId}/power. A reboot of a stopped desktop becomes a start. reset (hard reset) of a stopped desktop is 409 desktop_off. logoff signs the user out of the desktop (QEMU guest agent), on Windows desktops and on Linux desktops prepared for RDP; the desktop stays on and assigned; its open sessions end (4410, closeReason logged_off). 409 logoff_unsupported on any other desktop, 409 desktop_off when it is off, 409 agent_unavailable when the guest agent does not answer."
+      "description": "POST /broker/v1/me/desktops/{desktopId}/power. A reboot of a stopped desktop becomes a start. reset (hard reset) of a stopped desktop is 409 desktop_off. logoff signs the user out of the desktop (QEMU guest agent), on Windows desktops and on Linux desktops prepared for RDP; the desktop stays on and assigned; its open sessions end (4410, closeReason logged_off). 409 desktop_not_prepared to start, reboot and reset when the caller cannot open the desktop (its card has no protocol). 409 logoff_unsupported on any other desktop, 409 desktop_off when it is off, 409 agent_unavailable when the guest agent does not answer."
     },
     "PowerResponse": {
       "type": "object",
@@ -839,32 +827,6 @@
         "data"
       ],
       "additionalProperties": false
-    },
-    "ScreenshotUnavailable": {
-      "type": "object",
-      "properties": {
-        "data": {
-          "type": "null"
-        },
-        "reason": {
-          "type": "string",
-          "enum": [
-            "stopped",
-            "in_session",
-            "busy",
-            "no_display",
-            "ssh_failed",
-            "decode_failed",
-            "error"
-          ]
-        }
-      },
-      "required": [
-        "data",
-        "reason"
-      ],
-      "additionalProperties": false,
-      "description": "GET /broker/v1/me/desktops/{desktopId}/screenshot answers either 200 Content-Type image/jpeg or 200 application/json with this body."
     },
     "AuditRequest": {
       "type": "object",

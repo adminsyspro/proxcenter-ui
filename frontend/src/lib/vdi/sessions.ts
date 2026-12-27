@@ -1,19 +1,20 @@
 /**
- * VDI sessions (roadmap#285): one row per console stream on a desktop.
+ * VDI sessions (roadmap#285): one row per connection of a portal to a desktop.
  *
- * Opened by the connect route, kept alive by the heartbeat ws-proxy sends for
- * the streams it holds, ended by ws-proxy when the last socket of the stream
- * closes. A replica that dies stops its heartbeat: the reconciler then closes
- * the session as lost (lib/vdi/reconciler.ts). Every start and end is
- * journaled: who was on which desktop, from where, for how long.
+ * Opened by the connect route, kept alive by the heartbeat of the portal that
+ * relays the connection, ended by that portal when it closes. A portal that dies
+ * stops its heartbeat: the reconciler then closes the session as lost
+ * (lib/vdi/reconciler.ts). Every start and end is journaled: who was on which
+ * desktop, from where, for how long.
  *
- * One console per desktop (lot 1a): a new connect ends the other open
- * sessions of the desktop as `replaced`, the portal's "Disconnect" as
- * `disconnected`; the broker then closes their streams (lib/vdi/streams).
+ * One console per desktop (lot 1a): a new connect ends the other open sessions of
+ * the desktop as `replaced`, a "Disconnect" as `disconnected`, a sign-out as
+ * `logged_off`. Only the row is ended here: the portal learns it at its next
+ * heartbeat, and closes the connection.
  *
  * The journal names the portal user (VdiUser) as the actor: with the broker
- * call that asked for it (`actor`), its ip/ua claims; without one (ws-proxy
- * reporting the end of a stream), the address the session was opened from.
+ * call that asked for it (`actor`), its ip/ua claims; without one (an admin's
+ * "Disconnect", a detached realm), the address the session was opened from.
  */
 import type { VdiUser } from "@prisma/client"
 
@@ -28,9 +29,6 @@ import { endSessionRow, openSessionRow } from "./sessionState"
 
 export const VDI_SESSION_CLOSE_REASONS = ["closed", "upstream_error", "lost", "disconnected", "replaced", "logged_off", "exit", "auth_failed", "unreachable", "logout", "shutdown"] as const
 export type VdiSessionCloseReason = (typeof VDI_SESSION_CLOSE_REASONS)[number]
-
-/** The protocols a portal relays itself, and reports the heartbeat and end of. */
-export const RELAYED_PROTOCOLS = ["rdp"] as const
 
 /** The broker call that starts or ends a session, and its VdiUser. */
 export type VdiSessionActor = { call: BrokerCall; vdiUser: VdiUser }
@@ -69,29 +67,6 @@ export async function startVdiSession(
     details: { ...details, sessionId: session.id, poolId: session.desktop.pool.id, vmid: session.desktop.vmid, protocol: input.protocol, clientIp: input.clientIp ?? null },
   }, session, actor)
   return session
-}
-
-/** Mark the open sessions of `ids` alive. Returns how many were. */
-export async function heartbeatVdiSessions(ids: string[]): Promise<number> {
-  if (ids.length === 0) return 0
-  const { count } = await prisma.vdiSession.updateMany({ where: { id: { in: ids }, endedAt: null }, data: { lastSeenAt: new Date() } })
-  return count
-}
-
-/**
- * Which of `ids` are ended already, and why: ws-proxy closes their streams,
- * in 4409 for a takeover (replaced, disconnected), 4410 for a Windows
- * sign-out (logged_off), else in 1012. One without a row went with its pool:
- * somebody disconnected it.
- */
-export async function endedVdiSessions(ids: string[]): Promise<Array<{ id: string; reason: string }>> {
-  if (ids.length === 0) return []
-  const rows = new Map((await prisma.vdiSession.findMany({ where: { id: { in: ids } }, select: { id: true, endedAt: true, closeReason: true } })).map(r => [r.id, r]))
-  return ids.flatMap(id => {
-    const r = rows.get(id)
-    if (!r) return [{ id, reason: "disconnected" }]
-    return r.endedAt ? [{ id, reason: r.closeReason ?? "closed" }] : []
-  })
 }
 
 /** End session `id`; false when it was already ended or unknown. `cause` adds to the journal who or what ended it. */

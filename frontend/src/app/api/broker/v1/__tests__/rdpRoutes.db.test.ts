@@ -24,7 +24,6 @@ const m = vi.hoisted(() => ({
   logoffLinux: vi.fn<(...a: any[]) => Promise<number>>(),
   allowDomainUser: vi.fn<(...a: any[]) => Promise<any>>(),
   logoff: vi.fn<(...a: any[]) => Promise<number>>(),
-  closeStreams: vi.fn<(id: string, reason: string) => number>(() => 0),
   os: vi.fn<(...a: any[]) => Promise<any>>(),
 }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
@@ -43,7 +42,6 @@ vi.mock('@/lib/vdi/logoff', async (orig) => ({ ...(await orig<typeof import('@/l
 vi.mock('@/lib/vdi/linuxGuest', async (orig) => ({ ...(await orig<typeof import('@/lib/vdi/linuxGuest')>()), ensureLinuxAccount: m.ensureLinuxAccount }))
 vi.mock('@/lib/vdi/templateOs', () => ({ templateOs: m.os }))
 vi.mock('@/lib/cache/inventoryCache', () => ({ setCachedGuestStatus: vi.fn() }))
-vi.mock('@/lib/vdi/streams', () => ({ closeVdiStreams: m.closeStreams }))
 
 process.env.VDI_BROKER_INTERNAL_TOKEN = 'tok-internal'
 process.env.APP_SECRET = 'test-secret'
@@ -162,7 +160,6 @@ describe('connect, protocol rdp', () => {
     const { data } = await (await go()).json()
     expect(await openSessions()).toEqual([data.vdiSessionId])
     expect(await prismaTest.vdiSession.findUnique({ where: { id: 'other' } })).toMatchObject({ closeReason: 'replaced' })
-    expect(m.closeStreams).toHaveBeenCalledWith('other', 'replaced')
   })
 
   it('hands out and starts a prepared desktop, and waits for its address', async () => {
@@ -182,7 +179,6 @@ describe('connect, protocol rdp', () => {
     afterEach(async () => {
       expect(await openSessions()).toEqual(['other'])
       expect(await prismaTest.vdiSession.count()).toBe(1)
-      expect(m.closeStreams).not.toHaveBeenCalled()
     })
     const calls = (end: string) => m.pve.mock.calls.filter(c => c[0].endsWith(end)).length
 
@@ -563,7 +559,6 @@ describe('a Linux desktop', () => {
     expect(res.status).toBe(200)
     expect(m.logoffLinux.mock.calls[0][0]).toMatchObject({ node: 'pve1', vmid: 28601 })
     expect(await prismaTest.vdiSession.findUnique({ where: { id: data.vdiSessionId } })).toMatchObject({ closeReason: 'logged_off' })
-    expect(m.closeStreams).toHaveBeenCalledWith(data.vdiSessionId, 'logged_off')
     expect((await auditRows('vdi.desktop.power'))[0].details).toMatchObject({ action: 'logoff', loggedOff: 1 })
   })
 
@@ -850,7 +845,6 @@ describe('a pool with a domain', () => {
     afterEach(async () => {
       expect(await openSessions()).toEqual(['other'])
       expect(await prismaTest.vdiSession.count()).toBe(1)
-      expect(m.closeStreams).not.toHaveBeenCalled()
     })
 
     it('a password to ask for', async () => {

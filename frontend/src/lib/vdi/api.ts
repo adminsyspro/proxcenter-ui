@@ -16,6 +16,7 @@ import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { normalizeCertificatePem } from "@/lib/tls/pem"
 
+import { isPrepared } from "./assign"
 import { dnsName } from "./broker/schemas"
 import { parseDn } from "./directory"
 import type { VdiUser } from "./guard"
@@ -289,7 +290,7 @@ export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> 
     /** Where its preparation for RDP is: boot, configure, join, verify, stop; null outside of it. */
     prepStep: d.prepStep,
     /** Prepared before its first user: only such a desktop can be opened over RDP. */
-    rdpReady: d.rdpCertFingerprint !== null && d.prepStep === null,
+    rdpReady: isPrepared(d),
     createdAt: d.createdAt,
   }
 }

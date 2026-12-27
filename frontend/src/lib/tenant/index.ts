@@ -10,7 +10,7 @@ import type { Prisma } from "@prisma/client"
 
 import { getPrincipal, rejectionToResponse } from "@/lib/auth/principal"
 import { prisma } from "@/lib/db/prisma"
-import { ABANDON_TX, abandonVdiPools, closeConsoles } from "@/lib/vdi/abandonPools"
+import { ABANDON_TX, abandonVdiPools } from "@/lib/vdi/abandonPools"
 import { refuseVdiPools } from "@/lib/vdi/poolsRemain"
 
 import { backgroundTenantId } from "./background"
@@ -592,16 +592,13 @@ export async function deleteTenant(id: string, abandonedVdiPools: string[] = [])
   // Before the delete: its memberships cascade away with it.
   await revokeTenantSessions(id)
 
-  const { deleted, sessions } = await prisma.$transaction(async tx => {
+  return prisma.$transaction(async tx => {
     // Its journal goes out of reach with it: the provider keeps what stays behind.
-    const sessions = await abandonVdiPools(tx, "this tenant", { tenantId: id }, abandonedVdiPools, DEFAULT_TENANT_ID)
+    await abandonVdiPools(tx, "this tenant", { tenantId: id }, abandonedVdiPools, DEFAULT_TENANT_ID)
     await tx.rbacUserRole.deleteMany({ where: { tenantId: id } })
     const result = await tx.tenant.deleteMany({ where: { id, NOT: { id: "default" } } })
-    return { deleted: result.count > 0, sessions }
+    return result.count > 0
   }, ABANDON_TX)
-  closeConsoles(sessions)
-
-  return deleted
 }
 
 /**

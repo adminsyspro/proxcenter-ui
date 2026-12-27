@@ -1,7 +1,6 @@
 /**
  * roadmap#285: the broker listener. Real TLS and real sockets on an ephemeral
- * port, with a fake dispatch (Next), a fake handleWs (ws-proxy) and a fake
- * ownership check.
+ * port, with a fake dispatch (Next).
  */
 import { createHash, generateKeyPairSync, sign as edSign } from 'node:crypto'
 import { createRequire } from 'node:module'
@@ -14,7 +13,6 @@ import { generateSelfSigned } from '@/lib/tls/selfSigned'
 const require = createRequire(import.meta.url)
 // ws ships no types and @types/ws is not a dependency: load it untyped.
 const { WebSocket } = require('ws')
-type WebSocket = any
 const { createBrokerListener, createLogMemory, internalApi } = require('../../../../broker-listener.js')
 const { BrokerConfigError } = require('../../../../broker/verify.js')
 
@@ -40,23 +38,20 @@ function sign(method: string, path: string, body: Buffer = Buffer.alloc(0), over
   return 'PxcVdi ' + si + '.' + b64(edSign(null, Buffer.from(si), kp.privateKey))
 }
 
-type Cfg = { enabled: boolean; licensed: boolean; certPem: string; keyPem: string; fingerprint: string; portals: any[] }
+type Cfg = { enabled: boolean; certPem: string; keyPem: string; fingerprint: string; portals: any[] }
 const baseCfg = (over: Partial<Cfg> = {}): Cfg => ({
-  enabled: true, licensed: true, certPem: cert.certPem, keyPem: cert.keyPem, fingerprint: 'f'.repeat(64),
+  enabled: true, certPem: cert.certPem, keyPem: cert.keyPem, fingerprint: 'f'.repeat(64),
   portals: [{ id: 'portal-1', publicKeyPem: pubPem(KP), allowedCidrs: ['127.0.0.0/8'] }], ...over,
 })
 
 const running: any[] = []
-const sockets: WebSocket[] = []
 afterEach(async () => {
-  for (const s of sockets.splice(0)) s.terminate()
   for (const l of running.splice(0)) await l.stop()
 })
 
 async function boot(over: Record<string, unknown> = {}, cfg: Cfg = baseCfg()) {
   let current: Cfg | Error = cfg
   const dispatched: any[] = []
-  const wsCalls: any[] = []
   const log = { error: vi.fn(), warn: vi.fn(), info: vi.fn() }
   const dispatch = vi.fn(async (req: any, res: any) => {
     const chunks: Buffer[] = []
@@ -66,17 +61,15 @@ async function boot(over: Record<string, unknown> = {}, cfg: Cfg = baseCfg()) {
     res.setHeader('content-type', 'application/json')
     res.end('{"data":1}')
   })
-  const handleWs = vi.fn((ws: any, req: any) => { wsCalls.push({ ws, url: req.url }) })
-  const checkOwner = vi.fn(async () => true)
   const l = createBrokerListener({
-    port: 0, host: '127.0.0.1', refreshMs: 0, internalToken: TOKEN, log, dispatch, handleWs, checkOwner,
+    port: 0, host: '127.0.0.1', refreshMs: 0, internalToken: TOKEN, log, dispatch,
     getConfig: async () => { if (current instanceof Error) throw current; return current },
     ...over,
   })
   running.push(l)
   await l.start()
   return {
-    l, dispatched, wsCalls, log, dispatch, handleWs, checkOwner,
+    l, dispatched, log, dispatch,
     setConfig: (c: Cfg | Error) => { current = c },
     port: () => l.address().port as number,
   }
@@ -102,27 +95,22 @@ function call(port: number, method: string, path: string, headers: Record<string
 const signedGet = (port: number, path: string, extra: Record<string, string> = {}) =>
   call(port, 'GET', path, { authorization: sign('GET', path), ...extra })
 
-type WsOutcome = { kind: 'open'; ws: WebSocket } | { kind: 'refused'; status: number; json: any }
-function openWs(port: number, path: string, authorization?: string) {
-  return new Promise<WsOutcome>((resolve) => {
+/** How the listener answers a request to upgrade to a WebSocket. */
+function upgrade(port: number, path: string, authorization?: string) {
+  return new Promise<{ status: number; json: any }>((resolve, reject) => {
     const ws = new WebSocket(`wss://127.0.0.1:${port}${path}`, { rejectUnauthorized: false, headers: authorization ? { authorization } : {} })
-    sockets.push(ws)
-    ws.on('open', () => resolve({ kind: 'open', ws }))
+    ws.on('open', () => { ws.terminate(); reject(new Error(`${path} was upgraded`)) })
     ws.on('unexpected-response', (_req: unknown, res: any) => {
       const chunks: Buffer[] = []
       res.on('data', (c: Buffer) => chunks.push(c))
       res.on('end', () => {
-        let json: any = null
-        try { json = JSON.parse(Buffer.concat(chunks).toString()) } catch { /* not JSON: json stays null */ }
-        resolve({ kind: 'refused', status: res.statusCode!, json })
+        const text = Buffer.concat(chunks).toString()
+        resolve({ status: res.statusCode!, json: text ? JSON.parse(text) : null })
       })
     })
     ws.on('error', () => {})
   })
 }
-const closed = (ws: WebSocket) => new Promise<number>((r) => ws.on('close', (code: number) => r(code)))
-const wsPath = (kind: string, id = 'c0ffee00-1234-4abc-8def-0123456789ab') => `/broker/v1/ws/${kind}/${id}`
-const until = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 20)) }
 
 describe('the memory of what was logged', () => {
   it('says each key once per period, keeps a bounded number of them, and is silent when full', () => {
@@ -172,9 +160,9 @@ describe('broker listener, HTTP', () => {
     expect(t.dispatch).not.toHaveBeenCalled()
   })
 
-  it('answers 404 for traversal and encoded separators, and for /ws/ over plain HTTP', async () => {
+  it('answers 404 for traversal and encoded separators', async () => {
     const t = await boot()
-    for (const p of ['/broker/v1/../v1/vdi/pools', '/broker/v1/me/%2e%2e/x', '/broker/v1//status', '/broker/v1/ws/console/abc', '/broker/v1/a\\b']) {
+    for (const p of ['/broker/v1/../v1/vdi/pools', '/broker/v1/me/%2e%2e/x', '/broker/v1//status', '/broker/v1/a\\b']) {
       expect((await call(t.port(), 'GET', p)).status).toBe(404)
     }
     expect(t.dispatch).not.toHaveBeenCalled()
@@ -351,12 +339,11 @@ describe('broker listener, config', () => {
     const line = (id: string) => `[broker] portal ${id}: refused from 127.0.0.1, not one of its declared sources (source_refused)`
     const get = (port: number, kid = 'portal-1') => call(port, 'GET', '/broker/v1/status', { authorization: sign('GET', '/broker/v1/status', Buffer.alloc(0), {}, KP, kid) })
 
-    it('is logged with the address seen, over HTTP and on an upgrade, the answer staying the bare code', async () => {
+    it('is logged with the address seen, the answer staying the bare code', async () => {
       const t = await boot({}, cfg())
       expect(await get(t.port())).toMatchObject({ status: 401, json: { error: 'source_refused' } })
       expect(t.log.warn.mock.calls).toEqual([[line('portal-1')]])
-      const path = wsPath('console')
-      expect(await openWs(t.port(), path, sign('GET', path, Buffer.alloc(0), {}, KP, 'portal-2'))).toMatchObject({ kind: 'refused', status: 401, json: { error: 'source_refused' } })
+      expect(await get(t.port(), 'portal-2')).toMatchObject({ status: 401, json: { error: 'source_refused' } })
       expect(t.log.warn.mock.calls).toEqual([[line('portal-1')], [line('portal-2')]])
     })
 
@@ -364,8 +351,6 @@ describe('broker listener, config', () => {
       let now = 1_000_000
       const t = await boot({ rateNow: () => now }, cfg())
       for (let i = 0; i < 3; i++) await get(t.port())
-      const path = wsPath('spice')
-      await openWs(t.port(), path, sign('GET', path))
       now += 10 * 60_000 - 1
       await get(t.port())
       expect(t.log.warn).toHaveBeenCalledTimes(1)
@@ -381,14 +366,12 @@ describe('broker listener, config', () => {
     })
   })
 
-  it('refuses a portal without sources with 401, over HTTP and on an upgrade', async () => {
+  it('refuses a portal without sources with 401', async () => {
     const t = await boot({}, baseCfg({ portals: [{ id: 'portal-1', publicKeyPem: pubPem(KP), allowedCidrs: [] }] }))
     const r = await signedGet(t.port(), '/broker/v1/status')
     expect(r.status).toBe(401)
     expect(r.json).toEqual({ error: 'portal_sources_missing' })
-    expect(await openWs(t.port(), wsPath('console'), sign('GET', wsPath('console')))).toMatchObject({ kind: 'refused', status: 401, json: { error: 'portal_sources_missing' } })
     expect(t.dispatch).not.toHaveBeenCalled()
-    expect(t.checkOwner).not.toHaveBeenCalled()
   })
 
   it('logs a portal without sources once, and again only after its config changed', async () => {
@@ -428,134 +411,22 @@ describe('broker listener, config', () => {
 })
 
 describe('broker listener, WebSocket', () => {
-  it('hands a signed console upgrade to handleWs with the ws-proxy path', async () => {
+  it('refuses every upgrade with 404, the consoles it once carried included, signed or not, and still serves signed requests', async () => {
     const t = await boot()
-    const o = await openWs(t.port(), wsPath('console'), sign('GET', wsPath('console')))
-    expect(o.kind).toBe('open')
-    await until(() => t.wsCalls.length === 1)
-    expect(t.wsCalls[0].url).toBe('/ws/console/c0ffee00-1234-4abc-8def-0123456789ab')
-    expect(t.checkOwner).toHaveBeenCalledWith(expect.objectContaining({ kind: 'console', id: 'c0ffee00-1234-4abc-8def-0123456789ab', usr: { realm: 'r1', sub: 's1' }, portalId: 'portal-1' }))
-  })
-
-  it('does the same for SPICE', async () => {
-    const t = await boot()
-    const o = await openWs(t.port(), wsPath('spice'), sign('GET', wsPath('spice')))
-    expect(o.kind).toBe('open')
-    await until(() => t.wsCalls.length === 1)
-    expect(t.wsCalls[0].url).toBe('/ws/spice/c0ffee00-1234-4abc-8def-0123456789ab')
-  })
-
-  it('answers 404 to /ws/shell and to any other upgrade path', async () => {
-    const t = await boot()
-    for (const p of ['/broker/v1/ws/shell/abc', '/ws/console/abc', '/broker/v1/ws/console', '/broker/v1/status']) {
-      const o = await openWs(t.port(), p, sign('GET', p))
-      expect(o).toMatchObject({ kind: 'refused', status: 404 })
+    for (const p of ['/broker/v1/ws/console/x', '/broker/v1/ws/spice/x', '/broker/v1/ws/shell/x', '/ws/console/x', '/broker/v1/status']) {
+      for (const authorization of [sign('GET', p), undefined]) {
+        expect(await upgrade(t.port(), p, authorization), p).toEqual({ status: 404, json: { error: 'not_found' } })
+      }
     }
-    expect(t.handleWs).not.toHaveBeenCalled()
-  })
-
-  it('refuses an unsigned upgrade with 401', async () => {
-    const t = await boot()
-    expect(await openWs(t.port(), wsPath('console'))).toMatchObject({ kind: 'refused', status: 401, json: { error: 'no_token' } })
-    expect(t.handleWs).not.toHaveBeenCalled()
-  })
-
-  it('refuses a token without usr with 401', async () => {
-    const t = await boot()
-    const a = sign('GET', wsPath('console'), Buffer.alloc(0), { usr: undefined })
-    expect(await openWs(t.port(), wsPath('console'), a)).toMatchObject({ kind: 'refused', status: 401, json: { error: 'usr_required' } })
-  })
-
-  it('refuses an upgrade with 403 feature_required when the licence is off', async () => {
-    const t = await boot({}, baseCfg({ licensed: false }))
-    expect(await openWs(t.port(), wsPath('console'), sign('GET', wsPath('console')))).toMatchObject({ kind: 'refused', status: 403, json: { error: 'feature_required' } })
-    expect(t.handleWs).not.toHaveBeenCalled()
-  })
-
-  it('closes open sockets with 4403 when a reload says the licence is gone', async () => {
-    const t = await boot()
-    const o = await openWs(t.port(), wsPath('console'), sign('GET', wsPath('console')))
-    if (o.kind !== 'open') throw new Error('expected open')
-    await until(() => t.wsCalls.length === 1)
-    const c = closed(o.ws)
-    t.setConfig(baseCfg({ licensed: false }))
-    await t.l.reload()
-    expect(await c).toBe(4403)
-  })
-
-  it('closes the sockets of a portal a reload no longer lists with 4401, and leaves the others', async () => {
-    const t = await boot({}, baseCfg({ portals: [
-      { id: 'portal-1', publicKeyPem: pubPem(KP), allowedCidrs: ['127.0.0.0/8'] },
-      { id: 'portal-2', publicKeyPem: pubPem(KP2), allowedCidrs: ['127.0.0.0/8'] },
-    ] }))
-    const a = await openWs(t.port(), wsPath('console', 'aaa'), sign('GET', wsPath('console', 'aaa')))
-    const b = await openWs(t.port(), wsPath('console', 'bbb'), sign('GET', wsPath('console', 'bbb'), Buffer.alloc(0), {}, KP2, 'portal-2'))
-    if (a.kind !== 'open' || b.kind !== 'open') throw new Error('expected open')
-    await until(() => t.wsCalls.length === 2)
-    const ca = closed(a.ws)
-    t.setConfig(baseCfg({ portals: [{ id: 'portal-2', publicKeyPem: pubPem(KP2), allowedCidrs: ['127.0.0.0/8'] }] }))
-    await t.l.reload()
-    expect(await ca).toBe(4401)
-    await new Promise((r) => setTimeout(r, 100))
-    expect((b.ws as WebSocket).readyState).toBe(WebSocket.OPEN)
-  })
-
-  it('closes the sockets of a portal whose key was replaced', async () => {
-    const t = await boot()
-    const a = await openWs(t.port(), wsPath('console'), sign('GET', wsPath('console')))
-    if (a.kind !== 'open') throw new Error('expected open')
-    await until(() => t.wsCalls.length === 1)
-    const c = closed(a.ws)
-    t.setConfig(baseCfg({ portals: [{ id: 'portal-1', publicKeyPem: pubPem(KP2), allowedCidrs: ['127.0.0.0/8'] }] }))
-    await t.l.reload()
-    expect(await c).toBe(4401)
-  })
-
-  it('answers 429 to the 61st opening of one user within a minute, and counts users apart', async () => {
-    let clock = 1_000_000
-    const t = await boot({ rateNow: () => clock })
-    const open = (sub: string) => { const p = wsPath('console'); return openWs(t.port(), p, sign('GET', p, Buffer.alloc(0), { usr: { realm: 'r1', sub } })) }
-    for (let i = 0; i < 60; i++) expect((await open('s1')).kind).toBe('open')
-    const r = await open('s1')
-    expect(r).toMatchObject({ kind: 'refused', status: 429 })
-    expect((await open('s2')).kind).toBe('open')
-    clock += 61_000
-    expect((await open('s1')).kind).toBe('open')
-  }, 60_000)
-
-  it('closes with 4403 a console whose VDI session belongs to another VdiUser', async () => {
-    const t = await boot({ checkOwner: vi.fn(async () => false) })
-    const o = await openWs(t.port(), wsPath('console'), sign('GET', wsPath('console')))
-    if (o.kind !== 'open') throw new Error('expected open')
-    expect(await closed(o.ws)).toBe(4403)
-    expect(t.handleWs).not.toHaveBeenCalled()
-  })
-
-  it('asks the ownership check about the portal that signed, not only its user', async () => {
-    const t = await boot()
-    await openWs(t.port(), wsPath('spice', 'sp-1'), sign('GET', wsPath('spice', 'sp-1')))
-    expect(t.checkOwner).toHaveBeenCalledWith({ kind: 'spice', id: 'sp-1', usr: { realm: 'r1', sub: 's1' }, portalId: 'portal-1' })
-  })
-
-  it('fails closed when the ownership check throws', async () => {
-    const t = await boot({ checkOwner: vi.fn(async () => { throw new Error('boom') }) })
-    const o = await openWs(t.port(), wsPath('spice'), sign('GET', wsPath('spice')))
-    if (o.kind !== 'open') throw new Error('expected open')
-    expect(await closed(o.ws)).toBe(4403)
-    expect(t.handleWs).not.toHaveBeenCalled()
-  })
-
-  it('refuses a replayed upgrade token', async () => {
-    const t = await boot()
-    const a = sign('GET', wsPath('console'))
-    expect((await openWs(t.port(), wsPath('console'), a)).kind).toBe('open')
-    expect(await openWs(t.port(), wsPath('console'), a)).toMatchObject({ kind: 'refused', status: 401, json: { error: 'replay' } })
+    expect(t.dispatch).not.toHaveBeenCalled()
+    expect((await signedGet(t.port(), '/broker/v1/status')).status).toBe(200)
+    expect(t.dispatch).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('broker listener, internal calls to Next', () => {
-  // A Next that accepted the socket but never answers: the first config call
-  // and the ownership check hang, the second config call is answered.
+  // A Next that accepted the socket but never answers the first config call,
+  // and answers the second one.
   async function stallingNext(answerFrom: number) {
     let calls = 0
     const held: http.ServerResponse[] = []
@@ -570,32 +441,12 @@ describe('broker listener, internal calls to Next', () => {
     return { port, close: () => { for (const r of held) r.destroy(); srv.closeAllConnections(); srv.close() } }
   }
 
-  it('names the portal in the ownership call', async () => {
-    const bodies: any[] = []
-    const srv = http.createServer(async (req, res) => {
-      const chunks: Buffer[] = []
-      for await (const c of req) chunks.push(c as Buffer)
-      bodies.push(JSON.parse(Buffer.concat(chunks).toString()))
-      res.end('{"owned":true}')
-    })
-    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()))
-    try {
-      const api = internalApi((srv.address() as any).port, 's')
-      expect(await api.checkOwner({ kind: 'console', id: 'x', usr: { realm: 'r1', sub: 's1' }, portalId: 'portal-1' })).toBe(true)
-      expect(bodies).toEqual([{ kind: 'console', sessionId: 'x', realm: 'r1', sub: 's1', portalId: 'portal-1' }])
-    } finally {
-      srv.closeAllConnections()
-      srv.close()
-    }
-  })
-
-  it('gives up a hung config or ownership call after the timeout', async () => {
+  it('gives up a hung config call after the timeout', async () => {
     const next = await stallingNext(Infinity)
     try {
       const api = internalApi(next.port, 's', { timeoutMs: 200 })
       const t0 = Date.now()
       await expect(api.getConfig()).rejects.toThrow()
-      await expect(api.checkOwner({ kind: 'console', id: 'x', usr: { realm: 'r1', sub: 's1' } })).rejects.toThrow()
       expect(Date.now() - t0).toBeLessThan(2000)
     } finally {
       next.close()
@@ -607,7 +458,7 @@ describe('broker listener, internal calls to Next', () => {
     try {
       const api = internalApi(next.port, 's', { timeoutMs: 200 })
       const log = { error: vi.fn(), warn: vi.fn(), info: vi.fn() }
-      const l = createBrokerListener({ port: 0, host: '127.0.0.1', refreshMs: 0, internalToken: TOKEN, log, dispatch: vi.fn(), handleWs: vi.fn(), getConfig: api.getConfig })
+      const l = createBrokerListener({ port: 0, host: '127.0.0.1', refreshMs: 0, internalToken: TOKEN, log, dispatch: vi.fn(), getConfig: api.getConfig })
       running.push(l)
       await l.start()
       expect(l.address()).toBeNull()

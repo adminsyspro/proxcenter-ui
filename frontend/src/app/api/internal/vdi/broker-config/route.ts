@@ -4,25 +4,14 @@
 // for the admin UI ("listener active").
 import { NextResponse } from "next/server"
 
-import { hasServerFeature } from "@/lib/auth/requireEnterprise"
 import { decryptSecret } from "@/lib/crypto/secret"
 import { prisma } from "@/lib/db/prisma"
-import { Features } from "@/lib/license/features"
 import { requireInternalCaller } from "@/lib/internal-auth"
 import { brokerIdentity } from "@/lib/vdi/broker/identity"
 import { markBrokerConfigSeen } from "@/lib/vdi/broker/listenerState"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
-
-/** The licence verdict; anything but a clear yes is a no. */
-async function licensed(): Promise<boolean> {
-  try {
-    return (await hasServerFeature(Features.VDI)) === true
-  } catch {
-    return false
-  }
-}
 
 export async function GET(req: Request) {
   const denied = requireInternalCaller(req)
@@ -39,7 +28,6 @@ export async function GET(req: Request) {
 
   return NextResponse.json({
     enabled: Number.parseInt(process.env.VDI_BROKER_PORT || "", 10) > 0,
-    licensed: await licensed(),
     certPem: identity.certPem,
     keyPem: decryptSecret(identity.keyEnc),
     fingerprint: identity.fingerprint,

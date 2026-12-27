@@ -6,9 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
 
-const m = vi.hoisted(() => ({ hasServerFeature: vi.fn(async () => true) }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
-vi.mock('@/lib/auth/requireEnterprise', () => ({ hasServerFeature: m.hasServerFeature }))
 
 const { GET } = await import('./route')
 const { getBrokerConfigSeenAt } = await import('@/lib/vdi/broker/listenerState')
@@ -20,8 +18,6 @@ const pem = () => generateKeyPairSync('ed25519').publicKey.export({ type: 'spki'
 beforeEach(async () => {
   process.env.APP_SECRET = 'vdi-secret'
   process.env.VDI_BROKER_PORT = '11443'
-  m.hasServerFeature.mockReset()
-  m.hasServerFeature.mockResolvedValue(true)
   await truncate(['vdi_portals', 'vdi_broker_identity'])
 })
 
@@ -52,22 +48,14 @@ describe('GET /api/internal/vdi/broker-config', () => {
     ] })
     const body = await (await GET(req())).json()
     expect(body.enabled).toBe(true)
-    expect(body.licensed).toBe(true)
+    // The licence is the routes' to judge, call by call.
+    expect(body).not.toHaveProperty('licensed')
     expect(body.portals).toEqual([{ id: 'p1', publicKeyPem: expect.stringContaining('PUBLIC KEY'), allowedCidrs: ['10.0.0.0/8'] }])
   }, 30_000)
 
   it('is disabled without a broker port', async () => {
     delete process.env.VDI_BROKER_PORT
     expect((await (await GET(req())).json()).enabled).toBe(false)
-  }, 30_000)
-
-  it('reports licensed false on a missing licence and on any error (fail closed)', async () => {
-    m.hasServerFeature.mockResolvedValue(false)
-    expect((await (await GET(req())).json()).licensed).toBe(false)
-    m.hasServerFeature.mockRejectedValue(new Error('license service down'))
-    const res = await GET(req())
-    expect(res.status).toBe(200)
-    expect((await res.json()).licensed).toBe(false)
   }, 30_000)
 
   it('records the time of the call', async () => {

@@ -1,12 +1,10 @@
 /**
  * roadmap#285: the realms a portal serves. The portal routes attach and detach
- * them; detaching ends the sessions the portal holds for the realm, and closes
- * their consoles through the real stream tracker of ws-proxy.
+ * them; detaching ends the sessions the portal holds for the realm.
  */
 import { generateKeyPairSync } from 'node:crypto'
-import { createRequire } from 'node:module'
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prismaTest } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
@@ -28,10 +26,6 @@ const realms = await import('../realms/route')
 const oneRealm = await import('../realms/[realmId]/route')
 const sessionState = await import('@/lib/vdi/sessionState')
 
-const { createVdiTracker } = createRequire(import.meta.url)('../../../../../../ws-proxy.js')
-const STREAMS = Symbol.for('proxcenter.vdi.streams')
-const wsProxyRegistry = (globalThis as any)[STREAMS]
-
 const spki = generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'pem' }).toString()
 const portalBody = { name: 'hq', publicKey: spki, allowedCidrs: ['10.0.0.0/24'] }
 
@@ -41,19 +35,11 @@ const link = (portalId: string, realmId: string) => prismaTest.vdiPortalRealm.cr
 const auditOf = (action: string) => auditMock.mock.calls.map(c => c[0]).filter(e => e.action === action)
 const session = (id: string) => prismaTest.vdiSession.findUniqueOrThrow({ where: { id } })
 
-let closedStreams: { id: string; code: number }[]
-
 beforeEach(async () => {
   auditMock.mockReset().mockResolvedValue('a')
   await resetVdi()
   await prismaTest.vdiPortal.deleteMany({})
   await prismaTest.vdiPortal.createMany({ data: ['pa', 'pb'].map(id => ({ id, name: `portal-${id}`, publicKey: spki, allowedCidrs: ['10.0.0.0/24'] })) })
-  closedStreams = []
-  ;(globalThis as any)[STREAMS] = createVdiTracker({ heartbeatMs: 0, post: async () => null })
-})
-
-afterEach(() => {
-  ;(globalThis as any)[STREAMS] = wsProxyRegistry
 })
 
 describe('realms of a portal', () => {
@@ -121,33 +107,30 @@ describe('realms of a portal', () => {
 })
 
 describe('detaching a realm ends its sessions on that portal', () => {
-  /** An open session with the sockets of its console (none for rdp: the portal relays it). */
-  async function open(id: string, vmid: number, user: string, portalId: string, protocol: string, sockets: number) {
+  async function open(id: string, vmid: number, user: string, portalId: string) {
     await desktop(`d-${id}`, vmid, 'in_use', { assignedVdiUserId: user })
-    await prismaTest.vdiSession.create({ data: { id, desktopId: `d-${id}`, vdiUserId: user, portalId, protocol } })
-    for (let i = 0; i < sockets; i++) (globalThis as any)[STREAMS].open(id, (code: number) => closedStreams.push({ id, code }))
+    await prismaTest.vdiSession.create({ data: { id, desktopId: `d-${id}`, vdiUserId: user, portalId, protocol: 'rdp' } })
   }
 
   beforeEach(async () => {
     await pool()
     for (const p of ['pa', 'pb']) for (const r of ['r-default', 'r-msp']) await link(p, r)
-    await open('novnc', 28601, 'alice', 'pa', 'novnc', 1)
-    await open('spice', 28602, 'alice', 'pa', 'spice', 3)
-    await open('rdp', 28603, 'bob', 'pa', 'rdp', 0)
-    await open('other-realm', 28604, 'mspuser', 'pa', 'novnc', 1)
-    await open('other-portal', 28605, 'alice', 'pb', 'novnc', 1)
+    await open('alice-1', 28601, 'alice', 'pa')
+    await open('alice-2', 28602, 'alice', 'pa')
+    await open('bob', 28603, 'bob', 'pa')
+    await open('other-realm', 28604, 'mspuser', 'pa')
+    await open('other-portal', 28605, 'alice', 'pb')
   })
 
-  it('ends the noVNC, SPICE and relayed (RDP) sessions of the realm, not those of another realm or portal', async () => {
+  it('ends the sessions of the realm, not those of another realm or portal', async () => {
     expect((await patch({ realmIds: ['r-msp'] })).status).toBe(200)
-    for (const id of ['novnc', 'spice', 'rdp']) {
+    for (const id of ['alice-1', 'alice-2', 'bob']) {
       const s = await session(id)
       expect(s.closeReason, id).toBe('disconnected')
       expect(s.endedAt, id).not.toBeNull()
       expect(await prismaTest.vdiDesktop.findUnique({ where: { id: `d-${id}` } })).toMatchObject({ state: 'assigned', assignedVdiUserId: s.vdiUserId })
     }
     for (const id of ['other-realm', 'other-portal']) expect((await session(id)).endedAt, id).toBeNull()
-    expect(closedStreams).toEqual([{ id: 'novnc', code: 4409 }, ...Array(3).fill({ id: 'spice', code: 4409 })])
     const ends = auditOf('vdi.session.end')
     expect(ends).toHaveLength(3)
     for (const e of ends) expect(e.details).toMatchObject({ reason: 'disconnected', by: 'admin', cause: 'realm_detached' })
@@ -164,7 +147,7 @@ describe('detaching a realm ends its sessions on that portal', () => {
     expect((await patch({ realmIds: ['r-msp'] })).status).toBe(200)
     expect(log).toHaveBeenCalledWith(expect.stringContaining('vdi.portal.update'))
     log.mockRestore()
-    expect((await session('novnc')).closeReason).toBe('disconnected')
+    expect((await session('alice-1')).closeReason).toBe('disconnected')
   })
 
   it('removes the link before it ends the first session', async () => {
@@ -178,7 +161,6 @@ describe('detaching a realm ends its sessions on that portal', () => {
     await patch({ name: 'renamed' })
     await patch({ realmIds: ['r-msp', 'r-default'] })
     expect(await prismaTest.vdiSession.count({ where: { endedAt: null } })).toBe(5)
-    expect(closedStreams).toEqual([])
   })
 
   it('ends at the next change the sessions a failed detach left open', async () => {
@@ -189,18 +171,17 @@ describe('detaching a realm ends its sessions on that portal', () => {
     // The second change finds nothing to remove: this row is the only trace of the detach.
     expect(auditOf('vdi.portal.update').map(e => e.details.realmsRemoved)).toEqual([[{ id: 'r-default', name: 'corp' }]])
     expect((await patch({ realmIds: ['r-msp'] })).status).toBe(200)
-    expect((await session('novnc')).closeReason).toBe('disconnected')
+    expect((await session('alice-1')).closeReason).toBe('disconnected')
     expect((await session('other-realm')).endedAt).toBeNull()
   })
 
-  it('closes the console and goes on when a session cannot be written as ended', async () => {
+  it('goes on when a session cannot be written as ended', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const spy = vi.spyOn(sessionState, 'endSessionRow').mockRejectedValueOnce(new Error('database gone'))
     expect((await patch({ realmIds: ['r-msp'] })).status).toBe(200)
     spy.mockRestore()
     expect(log).toHaveBeenCalled()
     log.mockRestore()
-    expect(new Set(closedStreams.map(c => c.id))).toEqual(new Set(['novnc', 'spice']))
     expect(await prismaTest.vdiSession.count({ where: { closeReason: 'disconnected' } })).toBe(2)
   })
 })

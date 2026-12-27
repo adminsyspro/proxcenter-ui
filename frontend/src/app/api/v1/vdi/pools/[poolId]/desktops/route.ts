@@ -10,10 +10,11 @@ import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { desktopView, tenantVdiUser } from "@/lib/vdi/api"
-import { FREE } from "@/lib/vdi/assign"
+import { FREE, PREPARED } from "@/lib/vdi/assign"
 import { forgetComputers } from "@/lib/vdi/forgetComputers"
 import { isProvider } from "@/lib/vdi/portalApi"
 import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
+import { offersRdp } from "@/lib/vdi/rdpSteps"
 import { readGuests, withoutVm } from "@/lib/vdi/reconcilerRuntime"
 
 export const runtime = "nodejs"
@@ -93,8 +94,10 @@ async function handlePost(req: Request, ctx: Ctx) {
     if (await prisma.vdiDesktop.findFirst({ where: { poolId: pool!.id, assignedVdiUserId: target.id, state: { in: ["assigned", "in_use"] } }, select: { id: true } })) {
       return vdiCode("already_assigned", 409)
     }
-    const { count } = await prisma.vdiDesktop.updateMany({ where: { ...FREE, id: desktop.id }, data: { state: "assigned", assignedVdiUserId: target.id } })
-    if (count !== 1) return vdiCode("not_ready", 409)
+    const free = { ...FREE, id: desktop.id }
+    // As a first connection does (assignDesktop): never one its user could not open.
+    const { count } = offersRdp(pool!) ? await prisma.vdiDesktop.updateMany({ where: { ...free, ...PREPARED }, data: { state: "assigned", assignedVdiUserId: target.id } }) : { count: 0 }
+    if (count !== 1) return vdiCode((await prisma.vdiDesktop.count({ where: free })) > 0 ? "desktop_not_prepared" : "not_ready", 409)
     await journal("vdi.desktop.assign", { vdiUserId: target.id, userEmail: target.email })
   } else if (body.action === "unassign") {
     if (desktop.state === "in_use") return vdiCode("in_use", 409)

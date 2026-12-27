@@ -24,7 +24,6 @@ const SERVED = [
   'GET /broker/v1/me/desktops',
   'POST /broker/v1/me/pools/{poolId}/connect',
   'POST /broker/v1/me/desktops/{desktopId}/power',
-  'GET /broker/v1/me/desktops/{desktopId}/screenshot',
   'POST /broker/v1/audit',
   'GET /broker/v1/me/preferences',
   'PUT /broker/v1/me/preferences',
@@ -33,8 +32,6 @@ const SERVED = [
   'POST /broker/v1/me/sessions/{sessionId}/heartbeat',
   'POST /broker/v1/me/sessions/{sessionId}/end',
   'POST /broker/v1/me/sessions/{sessionId}/credentials',
-  'GET /broker/v1/ws/console/{sessionId}',
-  'GET /broker/v1/ws/spice/{sessionId}',
   'any error',
 ]
 
@@ -112,6 +109,13 @@ describe('broker-v1.schema.json', () => {
     expect(committed.$defs.ConsoleTicketData).toBeUndefined()
   })
 
+  it('names the very routes ProxCenter has: a call to any other one, the previews included, is a 404', () => {
+    const root = path.join(process.cwd(), 'src/app/api/broker/v1')
+    const dirs = (fs.readdirSync(root, { recursive: true }) as string[]).filter(f => path.basename(f) === 'route.ts').map(f => path.dirname(f))
+    const served = SERVED.filter(r => r !== 'any error').map(r => r.replace(/^\w+ \/broker\/v1\//, '').replaceAll('{', '[').replaceAll('}', ']'))
+    expect(dirs.sort()).toEqual([...new Set(served)].sort())
+  })
+
   it.skipIf(!fs.existsSync(CONTRACT))('says what the portal contract says for every message of these routes', () => {
     const contract = JSON.parse(fs.readFileSync(CONTRACT, 'utf8'))
     for (const route of SERVED) expect(committed['x-routes'][route], route).toEqual(contract['x-routes'][route])
@@ -152,8 +156,13 @@ describe('one protocol', () => {
     expect([ok('rdp'), ok('novnc'), ok('spice')]).toEqual([true, false, false])
   })
 
-  it('says nothing any more of the consoles ProxCenter relayed, but for their websocket routes', () => {
-    expect(JSON.stringify(committed.$defs)).not.toMatch(/novnc|spice|wsPath|defaultProtocol|protocol_not_allowed/i)
+  it('says nothing any more of the consoles and the previews ProxCenter relayed', () => {
+    expect(JSON.stringify(committed)).not.toMatch(/novnc|spice|wsPath|websocket|\/ws\/|screenshot|defaultProtocol|protocol_not_allowed/i)
+  })
+
+  it('says why a desktop is not opened, and that it is not powered on either', () => {
+    expect(committed.$defs.DesktopCard.properties.protocols.description).toMatch(/^Empty: the caller cannot open it\./)
+    expect(committed.$defs.PowerRequest.description).toMatch(/\bdesktop_not_prepared\b/)
   })
 })
 

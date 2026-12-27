@@ -2,7 +2,7 @@
  * roadmap#285: one pass of the VDI reconciler. Rows are real (test schema),
  * PVE and the inventory cache are fakes: the pass must read state from the
  * inventory only, clone through the capped queue, stop on a refusal instead
- * of retrying it every pass, and close the sessions ws-proxy stopped reporting.
+ * of retrying it every pass, and close the sessions their portal stopped reporting.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -545,13 +545,13 @@ describe('runVdiPass', () => {
     expect(await prismaTest.vdiPool.count({ where: { id: 'p1' } })).toBe(0)
   })
 
-  it('closes a session ws-proxy stopped reporting and gives the desktop back to its user', async () => {
+  it('closes a session its portal stopped reporting and gives the desktop back to its user', async () => {
     await seed({ minSize: 1, spareCount: 0 })
     const { deps, guests } = fakes()
     guests.set(28601, { node: 'pve1', status: 'running', template: false, name: 'vdi-sales-1' })
     await desktop('d1', 28601, 'in_use', { assignedVdiUserId: 'u1' })
-    await prismaTest.vdiSession.create({ data: { id: 's1', desktopId: 'd1', vdiUserId: 'u1', protocol: 'novnc', startedAt: OLD, lastSeenAt: OLD } })
-    await prismaTest.vdiSession.create({ data: { id: 's2', desktopId: 'd1', vdiUserId: 'u1', protocol: 'spice', startedAt: NOW, lastSeenAt: NOW } })
+    await prismaTest.vdiSession.create({ data: { id: 's1', desktopId: 'd1', vdiUserId: 'u1', protocol: 'rdp', startedAt: OLD, lastSeenAt: OLD } })
+    await prismaTest.vdiSession.create({ data: { id: 's2', desktopId: 'd1', vdiUserId: 'u1', protocol: 'rdp', startedAt: NOW, lastSeenAt: NOW } })
     const r = await runVdiPass(deps)
     expect(r.closedLost).toBe(1)
     expect(deps.audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.session.end', details: expect.objectContaining({ vdiUserId: 'u1' }) }))
@@ -563,7 +563,7 @@ describe('runVdiPass', () => {
     expect(await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } })).toMatchObject({ state: 'assigned', lastSessionEndAt: NOW })
   })
 
-  it('ends an rdp session 91 s without heartbeat as lost and frees its desktop, but keeps a novnc one of that age', async () => {
+  it('ends any session 91 s without heartbeat as lost and frees its desktop, and keeps one of 89 s', async () => {
     await seed({ minSize: 2, spareCount: 0 })
     const { deps, guests } = fakes()
     guests.set(28601, { node: 'pve1', status: 'running', template: false, name: 'vdi-sales-1' })
@@ -575,12 +575,12 @@ describe('runVdiPass', () => {
     await prismaTest.vdiSession.create({ data: { id: 's-rdp', desktopId: 'd1', vdiUserId: 'u1', protocol: 'rdp', startedAt: OLD, lastSeenAt: stale } })
     await prismaTest.vdiSession.create({ data: { id: 's-novnc', desktopId: 'd2', vdiUserId: 'u1', protocol: 'novnc', startedAt: OLD, lastSeenAt: stale } })
     const r = await runVdiPass(deps)
-    expect(r.closedLost).toBe(1)
+    expect(r.closedLost).toBe(2)
     expect(await prismaTest.vdiSession.findUnique({ where: { id: 's-rdp' } })).toMatchObject({ closeReason: 'lost', endedAt: NOW })
     expect(await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } })).toMatchObject({ state: 'assigned' })
-    expect(await prismaTest.vdiSession.findUnique({ where: { id: 's-novnc' } })).toMatchObject({ endedAt: null })
-    expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd2' } }))?.state).toBe('in_use')
-    // A heartbeat 89 s old keeps the session.
+    // One delay, whatever the row says: no other kind of session is waited for longer.
+    expect(await prismaTest.vdiSession.findUnique({ where: { id: 's-novnc' } })).toMatchObject({ closeReason: 'lost', endedAt: NOW })
+    expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd2' } }))?.state).toBe('assigned')
     await prismaTest.vdiSession.create({ data: { id: 's-rdp2', desktopId: 'd1', vdiUserId: 'u1', protocol: 'rdp', startedAt: OLD, lastSeenAt: fresh } })
     await runVdiPass(deps)
     expect(await prismaTest.vdiSession.findUnique({ where: { id: 's-rdp2' } })).toMatchObject({ endedAt: null })

@@ -8366,6 +8366,7 @@
     "convert": "Convertir",
     "tabs": {
       "catalog": "Catalogue d'images",
+      "proxmox": "Templates Proxmox",
       "blueprints": "Mes Blueprints",
       "deployments": "Déploiements"
     },
@@ -8636,6 +8637,15 @@
       "invalid": "Format attendu : stockage:snippets/fichier, par exemple local:snippets/base.yaml",
       "missingOnNode": "Ce fichier n’est pas sur le nœud cible : le déploiement sera refusé.",
       "noneOnNode": "Aucun fichier snippet sur ce nœud."
+    },
+    "proxmox": {
+      "search": "Rechercher un template",
+      "os": "OS",
+      "empty": "Aucun template Proxmox",
+      "emptyDesc": "Les VM et conteneurs convertis en template dans Proxmox apparaissent ici.",
+      "noMatch": "Aucun template ne correspond à ces filtres.",
+      "partial": "Des connexions ou des nœuds n'ont pas répondu : la liste peut être incomplète.",
+      "loadFailed": "Impossible de charger les templates : {error}"
     }
   },
   "console": {
@@ -9285,7 +9295,9 @@
       "quota_exhausted": "Votre contingent GPU n'a plus de place pour cela ({used} sur {count} utilisés).",
       "gpu_check_unavailable": "Le contingent GPU ne peut pas être vérifié pour le moment. Réessayez dans un instant."
     },
-    "firewallManagedByProvider": "Géré par votre fournisseur"
+    "firewallManagedByProvider": "Géré par votre fournisseur",
+    "cloneFrom": "Cloner depuis",
+    "cloneCurrentState": "État actuel"
   },
   "ldap": {
     "description": "Configurez l'authentification LDAP/Active Directory pour permettre aux utilisateurs de se connecter avec leurs identifiants d'entreprise.",

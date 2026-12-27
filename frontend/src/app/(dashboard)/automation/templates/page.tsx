@@ -8,7 +8,7 @@ import { Box, Card, Tab, Tabs } from '@mui/material'
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import { useRBAC } from '@/contexts/RBACContext'
 import type { CloudImage } from '@/lib/templates/cloudImages'
-import { ImageCatalogTab, BlueprintsTab, DeploymentsTab, DeployWizard } from '@/components/templates'
+import { ImageCatalogTab, ProxmoxTemplatesTab, BlueprintsTab, DeploymentsTab, DeployWizard } from '@/components/templates'
 import { TableSkeleton } from '@/components/skeletons'
 import { getImageBySlug } from '@/lib/templates/cloudImages'
 
@@ -144,6 +144,12 @@ export default function TemplatesPage() {
               sx={{ minHeight: 48 }}
             />
             <Tab
+              label={t('templates.tabs.proxmox')}
+              icon={<i className="ri-file-copy-line" style={{ fontSize: 18 }} />}
+              iconPosition="start"
+              sx={{ minHeight: 48 }}
+            />
+            <Tab
               label={t('templates.tabs.blueprints')}
               icon={<i className="ri-draft-line" style={{ fontSize: 18 }} />}
               iconPosition="start"
@@ -160,8 +166,9 @@ export default function TemplatesPage() {
 
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'auto' }}>
           {tab === 0 && <ImageCatalogTab onDeploy={canCreate ? handleDeployImage : undefined} />}
-          {tab === 1 && <BlueprintsTab onDeploy={canCreate ? handleDeployBlueprint : undefined} />}
-          {tab === 2 && <DeploymentsTab onRetry={handleRetryDeployment} />}
+          {tab === 1 && <ProxmoxTemplatesTab />}
+          {tab === 2 && <BlueprintsTab onDeploy={canCreate ? handleDeployBlueprint : undefined} />}
+          {tab === 3 && <DeploymentsTab onRetry={handleRetryDeployment} />}
         </Box>
       </Card>
 

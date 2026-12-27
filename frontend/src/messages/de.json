@@ -8366,6 +8366,7 @@
     "convert": "Konvertieren",
     "tabs": {
       "catalog": "Image-Katalog",
+      "proxmox": "Proxmox-Vorlagen",
       "blueprints": "Meine Blueprints",
       "deployments": "Bereitstellungen"
     },
@@ -8636,6 +8637,15 @@
       "invalid": "Erwartet: speicher:snippets/datei, z. B. local:snippets/base.yaml",
       "missingOnNode": "Diese Datei liegt nicht auf dem Zielknoten: die Bereitstellung wird abgelehnt.",
       "noneOnNode": "Keine Snippet-Datei auf diesem Knoten."
+    },
+    "proxmox": {
+      "search": "Vorlage suchen",
+      "os": "OS",
+      "empty": "Keine Proxmox-Vorlage",
+      "emptyDesc": "In Proxmox in Vorlagen umgewandelte VMs und Container erscheinen hier.",
+      "noMatch": "Keine Vorlage entspricht diesen Filtern.",
+      "partial": "Einige Verbindungen oder Nodes haben nicht geantwortet: Die Liste ist möglicherweise unvollständig.",
+      "loadFailed": "Vorlagen können nicht geladen werden: {error}"
     }
   },
   "console": {
@@ -9285,7 +9295,9 @@
       "quota_exhausted": "Ihr GPU-Kontingent hat dafür keinen Platz mehr ({used} von {count} belegt).",
       "gpu_check_unavailable": "Das GPU-Kontingent kann im Moment nicht geprüft werden. Versuchen Sie es gleich noch einmal."
     },
-    "firewallManagedByProvider": "Von Ihrem Anbieter verwaltet"
+    "firewallManagedByProvider": "Von Ihrem Anbieter verwaltet",
+    "cloneFrom": "Klonen von",
+    "cloneCurrentState": "Aktueller Zustand"
   },
   "ldap": {
     "description": "Konfigurieren Sie LDAP/Active Directory-Authentifizierung, damit Benutzer sich mit ihren Unternehmensanmeldedaten anmelden können.",

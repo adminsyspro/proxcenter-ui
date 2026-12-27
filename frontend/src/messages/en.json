@@ -8366,6 +8366,7 @@
     "convert": "Convert",
     "tabs": {
       "catalog": "Image Catalog",
+      "proxmox": "Proxmox Templates",
       "blueprints": "My Blueprints",
       "deployments": "Deployments"
     },
@@ -8636,6 +8637,15 @@
       "invalid": "Expected storage:snippets/file, e.g. local:snippets/base.yaml",
       "missingOnNode": "This file is not on the target node: the deployment will be refused.",
       "noneOnNode": "No snippet file on this node."
+    },
+    "proxmox": {
+      "search": "Search a template",
+      "os": "OS",
+      "empty": "No Proxmox template",
+      "emptyDesc": "The VMs and containers converted to templates in Proxmox appear here.",
+      "noMatch": "No template matches these filters.",
+      "partial": "Some connections or nodes did not answer: the list may be incomplete.",
+      "loadFailed": "Cannot load the templates: {error}"
     }
   },
   "console": {
@@ -9285,7 +9295,9 @@
       "quota_exhausted": "Your GPU contingent has no room for this ({used} of {count} used).",
       "gpu_check_unavailable": "The GPU contingent cannot be checked right now. Try again shortly."
     },
-    "firewallManagedByProvider": "Managed by your provider"
+    "firewallManagedByProvider": "Managed by your provider",
+    "cloneFrom": "Clone from",
+    "cloneCurrentState": "Current state"
   },
   "ldap": {
     "description": "Configure LDAP/Active Directory authentication to allow users to sign in with their corporate credentials.",

@@ -18,6 +18,7 @@ export const MONITORING_ENTRIES: AllowlistEntry[] = [
       { name: "connId", description: "Restrict to a single connection id" },
       { name: "include", description: "Set to 'agent' to probe the guest agent on running VMs" },
       { name: "vmids", description: "Comma-separated VMIDs: only these guests are returned" },
+      { name: "templates", description: "Set to '1' to return the VM and container templates only" },
     ],
     responseSchemaRef: "VmsResponse",
   },

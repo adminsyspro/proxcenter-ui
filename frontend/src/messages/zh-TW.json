@@ -8366,6 +8366,7 @@
     "convert": "轉換",
     "tabs": {
       "catalog": "映像檔目錄",
+      "proxmox": "Proxmox 範本",
       "blueprints": "我的 Blueprint",
       "deployments": "部署"
     },
@@ -8636,6 +8637,15 @@
       "invalid": "預期格式為 storage:snippets/file，例如 local:snippets/base.yaml",
       "missingOnNode": "目標節點上沒有此檔案：部署將被拒絕。",
       "noneOnNode": "此節點上沒有 snippet 檔案。"
+    },
+    "proxmox": {
+      "search": "搜尋範本",
+      "os": "作業系統",
+      "empty": "沒有 Proxmox 範本",
+      "emptyDesc": "在 Proxmox 中轉換為範本的 VM 和容器會顯示於此。",
+      "noMatch": "沒有符合這些篩選條件的範本。",
+      "partial": "部分連線或節點未回應：清單可能不完整。",
+      "loadFailed": "無法載入範本：{error}"
     }
   },
   "console": {
@@ -9285,7 +9295,9 @@
       "quota_exhausted": "您的 GPU 配額沒有足夠空間（已使用 {used} / {count}）。",
       "gpu_check_unavailable": "目前無法檢查 GPU 配額。請稍後再試。"
     },
-    "firewallManagedByProvider": "由您的提供者管理"
+    "firewallManagedByProvider": "由您的提供者管理",
+    "cloneFrom": "複製來源",
+    "cloneCurrentState": "目前狀態"
   },
   "ldap": {
     "description": "設定 LDAP/Active Directory 驗證，讓使用者能以公司認證登入。",

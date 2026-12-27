@@ -8366,6 +8366,7 @@
     "convert": "변환",
     "tabs": {
       "catalog": "이미지 카탈로그",
+      "proxmox": "Proxmox 템플릿",
       "blueprints": "내 블루프린트",
       "deployments": "배포"
     },
@@ -8636,6 +8637,15 @@
       "invalid": "형식: 스토리지:snippets/파일 (예: local:snippets/base.yaml)",
       "missingOnNode": "이 파일이 대상 노드에 없습니다. 배포가 거부됩니다.",
       "noneOnNode": "이 노드에 snippet 파일이 없습니다."
+    },
+    "proxmox": {
+      "search": "템플릿 검색",
+      "os": "OS",
+      "empty": "Proxmox 템플릿 없음",
+      "emptyDesc": "Proxmox에서 템플릿으로 변환한 VM과 컨테이너가 여기에 표시됩니다.",
+      "noMatch": "필터와 일치하는 템플릿이 없습니다.",
+      "partial": "일부 연결 또는 노드가 응답하지 않아 목록이 불완전할 수 있습니다.",
+      "loadFailed": "템플릿을 불러올 수 없습니다: {error}"
     }
   },
   "console": {
@@ -9285,7 +9295,9 @@
       "quota_exhausted": "GPU 할당량에 남은 자리가 없습니다({count}개 중 {used}개 사용).",
       "gpu_check_unavailable": "지금은 GPU 할당량을 확인할 수 없습니다. 잠시 후 다시 시도하세요."
     },
-    "firewallManagedByProvider": "공급자가 관리합니다"
+    "firewallManagedByProvider": "공급자가 관리합니다",
+    "cloneFrom": "복제 원본",
+    "cloneCurrentState": "현재 상태"
   },
   "ldap": {
     "description": "사용자가 회사 자격 증명으로 로그인할 수 있도록 LDAP/Active Directory 인증을 구성합니다.",

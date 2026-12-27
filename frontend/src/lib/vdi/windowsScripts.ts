@@ -19,6 +19,11 @@ export const ACCOUNT_NAME_MAX = 20
 /** Marks the certificates we made: the next run replaces them, and no other. */
 export const CERTIFICATE_NAME = 'ProxCenter VDI RDP'
 
+/** Rights of a file that only Windows itself and its administrators can open. */
+const ADMINISTRATORS = 'O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)'
+/** Where the installation of the role leaves how it ended, under System32. */
+const ROLE_RESULT = String.raw`\proxcenter-vdi-role.txt`
+
 /**
  * A failure is told by its step, the error's identifier and its code: Windows
  * writes its messages in its own language, with the values in them.
@@ -38,7 +43,9 @@ $listener = $terminal + '\WinStations\RDP-Tcp'
 $answerFile = $windows + '\System32\Sysprep\proxcenter-unattend.xml'
 $sysprepRun = 'SOFTWARE\ProxCenter VDI Sysprep'
 $joinRun = 'SOFTWARE\ProxCenter VDI Join'
-$administrators = 'O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)'
+$roleRun = 'SOFTWARE\ProxCenter VDI Role'
+$roleResult = $windows + '\System32${ROLE_RESULT}'
+$administrators = '${ADMINISTRATORS}'
 $step = 'start'
 try {
 ${input ? INPUT : ''}${locked ? LOCK : ''}${body}
@@ -748,6 +755,256 @@ if ((Test-Path -LiteralPath ('HKLM:\' + $sysprepRun)) -and -not (Get-Process -Na
 }
 Answer @{ ok = $true; state = $state; log = $log }`)
 
+const TERMINAL_POLICY = String.raw`SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services`
+
+/**
+ * What an applications server is given, and is then compared with: a domain writes
+ * its own policies in the same places, and wins. One session per user; signed out a
+ * minute after its last window, or two hours after it was cut; licences per user.
+ * An elevation prompt is refused to ordinary users: it would show as a black screen.
+ * A text is a REG_SZ, taken away when empty; a number is a REG_DWORD.
+ */
+const SERVER_SETTINGS = {
+  fSingleSessionPerUser: [TERMINAL_POLICY, '1'],
+  RemoteAppLogoffTimeLimit: [TERMINAL_POLICY, '60000'],
+  MaxDisconnectionTime: [TERMINAL_POLICY, '7200000'],
+  LicensingMode: [TERMINAL_POLICY, '4'],
+  LicenseServers: [TERMINAL_POLICY, "[string]$in['licenseServer']"],
+  ConsentPromptBehaviorUser: [String.raw`SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`, '0'],
+}
+export const SERVER_SETTING_NAMES = Object.keys(SERVER_SETTINGS)
+const SETTINGS = `$settings = @(
+${Object.entries(SERVER_SETTINGS).map(([name, [key, value]]) => `  @('${key}', '${name}', ${value})`).join(',\n')}
+)
+`
+
+/**
+ * Runs by itself, outside the agent, for the 7 minutes the role takes. Its result is
+ * one word, or the name and the code of an error: the code Windows puts in its text
+ * when there is one, the only part of that text without a language.
+ */
+export const INSTALL_ROLE_SCRIPT = String.raw`$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $WarningPreference = 'SilentlyContinue'
+try {
+  $r = Install-WindowsFeature RDS-RD-Server
+  if (-not $r.Success) { throw ('exit_' + $r.ExitCode) }
+  $said = 'installed'
+} catch {
+  $id = ([string]$_.FullyQualifiedErrorId -split ',')[0]
+  if ($id -notmatch '^[A-Za-z0-9_]{1,60}$') { $id = $_.Exception.GetType().Name }
+  $code = '0x{0:x8}' -f $_.Exception.HResult
+  if ($_.Exception.Message -match '0x[0-9a-fA-F]{8}') { $code = $Matches[0].ToLowerInvariant() }
+  $said = $id + ' ' + $code
+}
+$acl = New-Object Security.AccessControl.FileSecurity
+$acl.SetSecurityDescriptorSddlForm('${ADMINISTRATORS}')
+$file = New-Object IO.FileStream ([Environment]::SystemDirectory + '${ROLE_RESULT}'), 'CreateNew', 'Write', 'None', 4096, 'None', $acl
+try { $bytes = [Text.Encoding]::ASCII.GetBytes($said); $file.Write($bytes, 0, $bytes.Length); $file.Flush($true) } finally { $file.Dispose() }`
+
+/**
+ * Makes a server a session host, one step further per call, until it is ready.
+ *
+ * The key says that an installation was begun since Windows last started, and is
+ * volatile. It is written before the installation starts, with the command to look
+ * for: a call that finds it never starts a second one. It is looked at before the
+ * role itself, which Windows may say in service before the restart it needs. The
+ * process is looked for before its result: one that ends in between wrote it. It is
+ * known by its argument, name included: the code alone, in base64, can also be found
+ * in the command line of this script, which holds it.
+ *
+ * One restart per installation: the result stays after it, and says that the role
+ * should be in service by now. A failure is told once, then forgotten with all that
+ * was left of its try: the next call starts afresh.
+ *
+ * `Ask` alone limits the questions here, so that one that takes too long is always a
+ * TimeoutException, which is asked again: WMI is slow while Windows installs. So is
+ * what a Windows that has just started, by its own clock, does not say yet.
+ */
+export const PREPARE_APPS_SERVER_SCRIPT = script(String.raw`${ASK}${SETTINGS}function Forget { [Microsoft.Win32.Registry]::LocalMachine.DeleteSubKey($roleRun, $false); [IO.File]::Delete($roleResult) }
+function StartedLately { ([Environment]::TickCount -band [int]::MaxValue) -lt 180000 }
+$step = 'installer'
+$run = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($roleRun)
+if ($run) {
+  $begun = [string]$run.GetValue('Installer')
+  $run.Dispose()
+  $running = @(Ask 20 'Get-CimInstance Win32_Process -Filter ''Name = "powershell.exe"''')
+  if ($begun -and @($running | Where-Object { ([string]$_.CommandLine).Contains($begun) }).Count) { Answer @{ ok = $true; state = 'installing' }; exit 0 }
+  $step = 'install'
+  $said = ''
+  if ([IO.File]::Exists($roleResult)) { $said = [IO.File]::ReadAllText($roleResult) }
+  if ($said -ne 'installed') {
+    Forget
+    if ($said -notmatch '^\w{1,60} 0x[0-9a-f]{8}$') { throw 'no_result' }
+    Answer @{ ok = $false; detail = 'install: ' + $said }
+    exit 0
+  }
+  $step = 'restart'
+  $null = & ($windows + '\System32\shutdown.exe') /r /t 5
+  if (@(0, 1115, 1190) -notcontains $LASTEXITCODE) { throw ('exit_' + $LASTEXITCODE) }
+  Answer @{ ok = $true; state = 'restarting' }
+  exit 0
+}
+$step = 'service'
+try {
+  $service = @(Ask 20 'Get-CimInstance -Namespace root/cimv2/TerminalServices -ClassName Win32_TerminalServiceSetting')[0]
+  if ($null -eq $service.TerminalServerMode) { throw 'unknown' }
+} catch { if (StartedLately) { throw 'starting' }; throw }
+if ($service.TerminalServerMode -eq 1) {
+  $step = 'settings'
+  foreach ($s in $settings) {
+    if ($s[2] -isnot [string]) { [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\' + $s[0], $s[1], $s[2], 'DWord') }
+    elseif ($s[2]) { [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\' + $s[0], $s[1], $s[2], 'String') }
+    else { [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($s[0], $true).DeleteValue($s[1], $false) }
+  }
+  Forget
+  Answer @{ ok = $true; state = 'ready' }
+  exit 0
+}
+$step = 'role'
+if ([IO.File]::Exists($roleResult) -and [IO.File]::ReadAllText($roleResult) -eq 'installed') {
+  if (StartedLately) { throw 'starting' }
+  Forget
+  throw 'not_in_service'
+}
+$step = 'launch'
+Forget
+$code = @'
+${INSTALL_ROLE_SCRIPT}
+'@
+$installer = '-EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
+$run = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey($roleRun, $true, [Microsoft.Win32.RegistryOptions]::Volatile)
+$run.SetValue('Installer', $installer)
+$run.Dispose()
+$command = $windows + '\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass ' + $installer
+$r = @(Ask 20 'Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = [string]$args[0] }' @($command))[0]
+if ($r.ReturnValue -ne 0) { Forget; throw ('exit_' + $r.ReturnValue) }
+Answer @{ ok = $true; state = 'installing' }`, { input: true, locked: true })
+
+/**
+ * The sessions of Windows, by the WTS API, whatever the language. A session is a
+ * person's when it has a user, and is then known by the SID of its token, which only
+ * SYSTEM may read. One that is gone, or has lost its user, between two questions is
+ * nobody's; any other doubt is an error. An error keeps the code of Windows.
+ */
+const sessions = (members: string) => String.raw`Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+public static class PxcSessions {
+  [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSQuerySessionInformationW(IntPtr server, int id, int infoClass, out IntPtr buffer, out int bytes);
+  [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSQueryUserToken(int id, out IntPtr token);
+  [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr memory);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+  const int UserName = 5;
+  static Exception Error(int code) { return new COMException("", unchecked((int)0x80070000) | (code & 0xffff)); }
+  // Null when the session is gone: file not found, or no such session.
+  static string Text(int id, int infoClass) {
+    IntPtr buffer; int bytes;
+    if (!WTSQuerySessionInformationW(IntPtr.Zero, id, infoClass, out buffer, out bytes)) {
+      int code = Marshal.GetLastWin32Error();
+      if (code == 2 || code == 7022) return null;
+      throw Error(code);
+    }
+    try { return Marshal.PtrToStringUni(buffer); } finally { WTSFreeMemory(buffer); }
+  }
+  // Null when it has no user.
+  static string Sid(int id) {
+    if (String.IsNullOrEmpty(Text(id, UserName))) return null;
+    IntPtr token;
+    if (!WTSQueryUserToken(id, out token)) {
+      int code = Marshal.GetLastWin32Error();
+      if (String.IsNullOrEmpty(Text(id, UserName))) return null;
+      throw Error(code);
+    }
+    try { using (WindowsIdentity user = new WindowsIdentity(token)) return user.User.Value; } finally { CloseHandle(token); }
+  }
+${members}
+}
+'@
+`
+
+/** The most sessions a server says: twice the highest limit of a pool. */
+export const SERVER_SESSIONS_MAX = 200
+
+const READ_SESSIONS = String.raw`  [StructLayout(LayoutKind.Sequential)] struct Info { public int Id; public IntPtr Station; public int State; }
+  [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSEnumerateSessionsW(IntPtr server, int reserved, int version, out IntPtr info, out int count);
+  const int DomainName = 7, Disconnected = 4;
+  public class Session { public int Id; public string Sid; public string Account; public bool Connected; }
+  public static List<Session> Read(int most) {
+    IntPtr list; int count;
+    if (!WTSEnumerateSessionsW(IntPtr.Zero, 0, 1, out list, out count)) throw Error(Marshal.GetLastWin32Error());
+    List<Session> found = new List<Session>();
+    try {
+      int size = Marshal.SizeOf(typeof(Info));
+      for (int i = 0; i < count && found.Count < most; i++) {
+        Info s = (Info)Marshal.PtrToStructure(new IntPtr(list.ToInt64() + i * size), typeof(Info));
+        string sid = s.Id == 0 ? null : Sid(s.Id);
+        if (sid == null) continue;
+        string user = Text(s.Id, UserName), domain = Text(s.Id, DomainName);
+        if (String.IsNullOrEmpty(user) || domain == null) continue;
+        found.Add(new Session { Id = s.Id, Sid = sid, Account = domain + "\\" + user, Connected = s.State != Disconnected });
+      }
+    } finally { WTSFreeMemory(list); }
+    return found;
+  }`
+
+/**
+ * Who is on an applications server, and how it stands. Nothing is changed, so the
+ * lock is not taken: this would wait behind a preparation. Get-WindowsFeature takes
+ * tens of seconds: the service of Remote Desktop itself says whether the role is in
+ * service, and how many days of trial are left, nothing when it does not know.
+ */
+export const READ_SERVER_SCRIPT = script(String.raw`${ASK}${SETTINGS}$step = 'sessions'
+${sessions(READ_SESSIONS)}$list = @(foreach ($s in [PxcSessions]::Read(${SERVER_SESSIONS_MAX})) { @{ id = $s.Id; sid = $s.Sid; account = $s.Account; connected = $s.Connected } })
+$step = 'service'
+$service = @(Ask 15 @'
+$setting = Get-CimInstance -Namespace root/cimv2/TerminalServices -ClassName Win32_TerminalServiceSetting
+$days = $null
+try {
+  $grace = Invoke-CimMethod -InputObject $setting -MethodName GetGracePeriodDays
+  if ($grace.ReturnValue -eq 0) { $days = [int]$grace.DaysLeft }
+} catch {}
+[pscustomobject]@{ mode = $setting.TerminalServerMode; days = $days }
+'@)[0]
+if ($null -eq $service.mode) { throw 'unknown' }
+$step = 'settings'
+$overridden = @(foreach ($s in $settings) {
+  $value = [Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\' + $s[0], $s[1], $null)
+  if ($s[2] -is [string]) { $ours = [string]$value -eq $s[2] } else { $ours = $value -is [int] -and $value -eq $s[2] }
+  if (-not $ours) { $s[1] }
+})
+$step = 'welcome_message'
+$welcome = $false
+foreach ($k in 'Windows\CurrentVersion\Policies\System', 'Windows NT\CurrentVersion\Winlogon') {
+  foreach ($n in 'legalnoticetext', 'legalnoticecaption') {
+    if ([string][Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\' + $k, $n, '')) { $welcome = $true }
+  }
+}
+Answer @{
+  ok = $true
+  sessions = $list
+  trialDays = $service.days
+  roleInService = $service.mode -eq 1
+  overridden = $overridden
+  welcomeMessage = $welcome
+}`, { input: true })
+
+/**
+ * Signs one person out, and nobody else: the number of a session is given again once
+ * it is closed, so its SID is compared here, in the same call.
+ */
+export const CLOSE_SERVER_SESSION_SCRIPT = script(String.raw`$step = 'session'
+${sessions(String.raw`  [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSLogoffSession(IntPtr server, int id, bool wait);
+  public static bool Close(int id, string sid) {
+    if (Sid(id) != sid) return false;
+    if (!WTSLogoffSession(IntPtr.Zero, id, false)) {
+      int code = Marshal.GetLastWin32Error();
+      if (Text(id, UserName) == null) return false;
+      throw Error(code);
+    }
+    return true;
+  }`)}Answer @{ ok = $true; closed = [PxcSessions]::Close([int]$in['id'], [string]$in['sid']) }`, { input: true })
+
 export const WINDOWS_STATE_COMMAND = psCommand(WINDOWS_STATE_SCRIPT)
 export const CONFIGURE_RDP_COMMAND = psCommand(CONFIGURE_RDP_SCRIPT)
 export const READ_IDENTITY_COMMAND = psCommand(READ_IDENTITY_SCRIPT)
@@ -758,3 +1015,6 @@ export const RENEW_MACHINE_PASSWORD_COMMAND = psCommand(RENEW_MACHINE_PASSWORD_S
 export const ALLOW_DOMAIN_USER_COMMAND = psCommand(ALLOW_DOMAIN_USER_SCRIPT)
 export const START_SYSPREP_COMMAND = psCommand(START_SYSPREP_SCRIPT)
 export const SYSPREP_STATE_COMMAND = psCommand(SYSPREP_STATE_SCRIPT)
+export const PREPARE_APPS_SERVER_COMMAND = psCommand(PREPARE_APPS_SERVER_SCRIPT)
+export const READ_SERVER_COMMAND = psCommand(READ_SERVER_SCRIPT)
+export const CLOSE_SERVER_SESSION_COMMAND = psCommand(CLOSE_SERVER_SESSION_SCRIPT)

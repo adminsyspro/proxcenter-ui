@@ -3,6 +3,8 @@
  * agentExec; the errors are the ones Proxmox writes. The scripts themselves are
  * only tried for real, in a Windows VM of the lab.
  */
+import { readFileSync } from 'node:fs'
+
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const m = vi.hoisted(() => ({ exec: vi.fn<(...a: any[]) => Promise<any>>(), pveFetch: vi.fn<(...a: any[]) => Promise<any>>() }))
@@ -10,7 +12,7 @@ vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pveFetch }))
 vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await original<object>()), agentExec: m.exec }))
 
 import { ROUTE_DEADLINE_MS } from './desktopAddress'
-import { AGENT_SILENT, allowDomainUser, CHANNEL_DOWN, configureRdp, ensureAccount, joinDomain, readDomain, readIdentity, renewMachinePassword, startSysprep, sysprepState, windowsState } from './windowsGuest'
+import { AGENT_SILENT, allowDomainUser, CHANNEL_DOWN, closeServerSession, configureRdp, ensureAccount, joinDomain, prepareAppsServer, readDomain, readIdentity, readServer, renewMachinePassword, startSysprep, sysprepState, windowsState } from './windowsGuest'
 import * as scripts from './windowsScripts'
 
 const target = { conn: { id: 'c1' } as any, node: 'pve1', vmid: 28641 }
@@ -25,6 +27,11 @@ const RENEW = { domain: 'corp.test', controller: 'dc1.corp.test' }
 const ALLOW = { domain: 'corp.test', sid: `${SID}-1104`, accountName: 'alice', previousSid: null as string | null, claimed: false }
 const MEMBER = { ok: true, computerName: 'VDI-1', joined: true, domain: 'corp.test', channel: true }
 const READY = { ok: true, ready: true, edition: 'ServerStandardEval', build: 26100, domainJoined: false, bitlocker: false }
+
+const LICENSE = { licenseServer: 'lic.corp.test' as string | null }
+const ALICE = { id: 2, sid: `${SID}-1104`, account: 'CORP\\alice', connected: true }
+const BOB = { id: 3, sid: `${SID}-1105`, account: 'CORP\\bob', connected: false }
+const SERVER = { sessions: [ALICE, BOB], trialDays: 119 as number | null, roleInService: true, overridden: [] as string[], welcomeMessage: false }
 
 const prints = (out: unknown, over = {}) => m.exec.mockResolvedValue({ exitcode: 0, out: `${typeof out === 'string' ? out : JSON.stringify(out)}\r\n`, err: '#< CLIXML noise', truncated: false, ...over })
 const breaks = (message: string) => m.exec.mockRejectedValue(new Error(message))
@@ -41,9 +48,12 @@ const CALLS: Record<string, [() => Promise<unknown>, () => Promise<unknown>]> = 
   renewMachinePassword: [() => renewMachinePassword(target, RENEW, signal), () => renewMachinePassword(target, { domain: 'other.test', controller: null }, signal)],
   allowDomainUser: [() => allowDomainUser(target, ALLOW, signal), () => allowDomainUser(target, { domain: 'other.test', sid: `${SID}-1105`, accountName: 'bob', previousSid: `${SID}-1104`, claimed: true }, signal)],
   sysprepState: [() => sysprepState(target, signal), () => sysprepState({ ...target, vmid: 28642 }, signal)],
+  prepareAppsServer: [() => prepareAppsServer(target, LICENSE, signal), () => prepareAppsServer(target, { licenseServer: null }, signal)],
+  readServer: [() => readServer(target, LICENSE, signal), () => readServer(target, { licenseServer: null }, signal)],
+  closeServerSession: [() => closeServerSession(target, { id: 2, sid: ALICE.sid }, signal), () => closeServerSession(target, { id: 3, sid: BOB.sid }, signal)],
 }
 /** The functions that change something and answer `{ ok }`. */
-const ACTIONS = ['configureRdp', 'ensureAccount', 'startSysprep', 'joinDomain', 'renewMachinePassword', 'allowDomainUser'] as const
+const ACTIONS = ['configureRdp', 'ensureAccount', 'startSysprep', 'joinDomain', 'renewMachinePassword', 'allowDomainUser', 'prepareAppsServer', 'closeServerSession'] as const
 /** Those that are given a password. */
 const WITH_PASSWORD = ['ensureAccount', 'startSysprep', 'joinDomain'] as const
 
@@ -79,7 +89,7 @@ describe('the scripts', () => {
 
   it('fit on a Windows command line', () => {
     const commands = Object.entries(scripts).filter(([k]) => k.endsWith('_COMMAND')).map(([, c]) => c as string[])
-    expect(commands).toHaveLength(10)
+    expect(commands).toHaveLength(13)
     for (const c of commands) expect(c.join(' ').length).toBeLessThan(32_000)
   })
 
@@ -116,6 +126,7 @@ describe('an agent that does not answer', () => {
     expect(await readIdentity(target, signal)).toEqual({ status: 'pending' })
     expect(await sysprepState(target, signal)).toEqual({ status: 'pending' })
     expect(await readDomain(target, 'dc1.corp.test', signal)).toEqual({ status: 'pending' })
+    expect(await readServer(target, LICENSE, signal)).toEqual({ status: 'pending' })
     for (const a of ACTIONS) expect(await CALLS[a][0](), a).toEqual({ ok: false, detail: AGENT_SILENT })
   })
 
@@ -144,6 +155,7 @@ describe('what comes back', () => {
     expect(await readIdentity(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
     expect(await sysprepState(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
     expect(await readDomain(target, 'dc1.corp.test', signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+    expect(await readServer(target, LICENSE, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
   })
 
   it('is a failure when it was cut or the script exited badly', async () => {
@@ -703,6 +715,244 @@ describe('sysprep', () => {
     for (const [log, detail] of [[`x${'é'.repeat(2048)}`, 'é'.repeat(2048)], ['', 'Sysprep stopped without an error in its log']]) {
       prints({ ok: true, state: 'failed', log })
       expect(await sysprepState(target, signal)).toEqual({ status: 'failed', detail })
+    }
+  })
+})
+
+describe('prepareAppsServer', () => {
+  const { PREPARE_APPS_SERVER_SCRIPT: script, INSTALL_ROLE_SCRIPT: installer } = scripts
+  const at = (text: string) => { expect(script, text).toContain(text); return script.indexOf(text) }
+  const inOrder = (...texts: string[]) => { const order = texts.map(at); expect(order, texts.join(' < ')).toEqual([...order].sort((a, b) => a - b)) }
+
+  it('says how far the server is, and nothing else for an answer', async () => {
+    for (const state of ['installing', 'restarting', 'ready'] as const) {
+      prints({ ok: true, state })
+      expect(await prepareAppsServer(target, LICENSE, signal)).toEqual({ ok: true, state })
+    }
+    for (const state of [undefined, true, 'READY', 'installed']) {
+      prints({ ok: true, state })
+      expect(await prepareAppsServer(target, LICENSE, signal), String(state)).toEqual({ ok: false, detail: 'unreadable_answer' })
+    }
+  })
+
+  it('gives Windows the licence server, empty when there is none', async () => {
+    prints({ ok: true, state: 'ready' })
+    await prepareAppsServer(target, LICENSE, signal)
+    await prepareAppsServer(target, { licenseServer: null }, signal)
+    expect(m.exec.mock.calls.map(c => JSON.parse(c[2]))).toEqual([{ licenseServer: 'lic.corp.test' }, { licenseServer: '' }])
+  })
+
+  it('runs nothing for what is no licence server', async () => {
+    for (const licenseServer of ['', 'lic corp', 'lic.corp.test,evil', "lic'; exit"]) {
+      expect(await prepareAppsServer(target, { licenseServer }, signal), licenseServer).toEqual({ ok: false, detail: 'invalid_input' })
+    }
+    expect(m.exec).not.toHaveBeenCalled()
+  })
+
+  it('keeps a step and a code of a failure, never a text of Windows', async () => {
+    for (const [detail, kept] of [
+      ['install: DISMAPI_Error__Failed_To_Enable_Updates 0x800f081f', 'install: DISMAPI_Error__Failed_To_Enable_Updates 0x800f081f'],
+      ['install: no_result 0x80131501', 'install: no_result 0x80131501'],
+      // The installation itself, which has ended: not a question to ask again.
+      ['install: TimeoutException 0x80131505', 'install: TimeoutException 0x80131505'],
+      ['role: not_in_service 0x80131501', 'role: not_in_service 0x80131501'],
+      ['service: CimException 0x80041010', 'service: CimException 0x80041010'],
+      ['install: La fonctionnalit\u00e9 est introuvable', 'script_failed'],
+    ]) {
+      prints({ ok: false, detail })
+      expect(await prepareAppsServer(target, LICENSE, signal)).toEqual({ ok: false, detail: kept })
+    }
+  })
+
+  // A failure stops the VM: never for a Windows that is only busy or starting.
+  it.each([
+    'installer: TimeoutException 0x80131505', 'installer: CimException 0x80041003', 'service: TimeoutException 0x80131505', 'launch: TimeoutException 0x80131505',
+    'service: starting 0x80131501', 'role: starting 0x80131501',
+  ])('is to be asked again when Windows could not say: %s', async detail => {
+    prints({ ok: false, detail })
+    expect(await prepareAppsServer(target, LICENSE, signal)).toEqual({ ok: false, detail: AGENT_SILENT })
+  })
+
+  it('looks for an installation of its own first: Windows may say that the role is in service before the restart it needs', () => {
+    inOrder("$step = 'installer'", 'OpenSubKey($roleRun)', "$step = 'restart'", "$step = 'service'", "state = 'ready'", "$step = 'launch'")
+  })
+
+  it('looks for the process of the installation before its result, which it writes before it ends', () => {
+    inOrder('Get-CimInstance Win32_Process', "state = 'installing'", '[IO.File]::ReadAllText($roleResult)', "throw 'no_result'", "$step = 'restart'", "state = 'restarting'")
+    // An empty value is in every command line.
+    expect(script).toContain('if ($begun -and @($running | Where-Object { ([string]$_.CommandLine).Contains($begun) }).Count)')
+    // The base64 of the installation can be a part of that of this script, which holds it: this script would find itself, for ever.
+    expect(script).toContain("$installer = '-EncodedCommand ' + [Convert]::ToBase64String(")
+  })
+
+  it('writes the volatile key, with the installation to look for, before it starts it outside the agent', () => {
+    inOrder("$step = 'launch'", 'CreateSubKey($roleRun, $true, [Microsoft.Win32.RegistryOptions]::Volatile)', "$run.SetValue('Installer', $installer)", 'Invoke-CimMethod -ClassName Win32_Process -MethodName Create')
+    expect(script.match(/MethodName Create/g)).toHaveLength(1)
+    expect(script).toContain(installer)
+  })
+
+  it('tells a failure once and forgets it, so that a later try starts afresh', () => {
+    const forget = /function Forget \{(.+)\}/.exec(script)?.[1]
+    expect(forget).toContain('DeleteSubKey($roleRun, $false)')
+    expect(forget).toContain('[IO.File]::Delete($roleResult)')
+    expect(script).toMatch(/if \(\$said -ne 'installed'\) \{\n\s+Forget\n/)
+    // What an earlier try left is gone before the next one is said to run.
+    expect(script).toMatch(/\$step = 'launch'\nForget\n/)
+  })
+
+  it('restarts Windows for an installation that has just ended only: not in service after that is a failure, but not of a Windows still starting', () => {
+    expect(script.match(/shutdown\.exe/g)).toHaveLength(1)
+    expect(at('/r /t 5')).toBeLessThan(at("$step = 'service'"))
+    expect(script).toMatch(/\$step = 'role'\nif \(.*-eq 'installed'\) \{\n\s+if \(StartedLately\) \{ throw 'starting' \}\n\s+Forget\n\s+throw 'not_in_service'\n\}\n\$step = 'launch'/)
+    expect(script).toContain('([Environment]::TickCount -band [int]::MaxValue) -lt 180000')
+  })
+
+  it('writes its settings each time it is ready', () => {
+    inOrder("TerminalServerMode -eq 1", "$step = 'settings'", "SetValue('HKEY_LOCAL_MACHINE\\' + $s[0], $s[1], $s[2], 'DWord')", "state = 'ready'")
+    const terminal = String.raw`SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services`
+    for (const s of [script, scripts.READ_SERVER_SCRIPT]) {
+      const list = [...s.matchAll(/^ {2}@\('([^']+)', '(\w+)', (.+?)\),?$/gm)].map(([, ...setting]) => setting)
+      expect(list).toEqual([
+        [terminal, 'fSingleSessionPerUser', '1'],
+        [terminal, 'RemoteAppLogoffTimeLimit', '60000'],
+        [terminal, 'MaxDisconnectionTime', '7200000'],
+        [terminal, 'LicensingMode', '4'],
+        [terminal, 'LicenseServers', "[string]$in['licenseServer']"],
+        [String.raw`SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`, 'ConsentPromptBehaviorUser', '0'],
+      ])
+      expect(s).not.toContain('PromptOnSecureDesktop')
+    }
+    expect(script).toContain('.DeleteValue($s[1], $false)')
+  })
+
+  it('installs the role, and leaves one word or a code in a file of the administrators', () => {
+    expect(installer).toContain('Install-WindowsFeature RDS-RD-Server')
+    expect(installer).toContain("SetSecurityDescriptorSddlForm('O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)')")
+    expect(installer.indexOf('Install-WindowsFeature')).toBeLessThan(installer.indexOf("'CreateNew'"))
+    // It is a text between quotes of its own in the other script.
+    expect(installer).not.toMatch(/^'@/m)
+    expect(installer).not.toMatch(/Restart/)
+  })
+
+  it('ends within the time ProxCenter waits for it, and before the agent is cut', async () => {
+    prints({ ok: true, state: 'ready' })
+    await prepareAppsServer(target, LICENSE, signal)
+    const waits = [...[...script.matchAll(/\bAsk (\d+) /g)].map(w => Number(w[1])), Number(/AddSeconds\((\d+)\)/.exec(script)![1])]
+    expect(waits).toHaveLength(4)
+    expect(waits.reduce((a, b) => a + b)).toBeLessThanOrEqual(m.exec.mock.calls[0][4] / 1000 - 15)
+    expect(script.replace(installer, '')).not.toMatch(/WindowsFeature/)
+  })
+})
+
+describe('readServer', () => {
+  const { READ_SERVER_SCRIPT: script } = scripts
+
+  it('says who is signed in, and what the server is', async () => {
+    prints({ ok: true, ...SERVER })
+    expect(await readServer(target, LICENSE, signal)).toEqual({ status: 'ok', info: SERVER })
+    const other = { sessions: [], trialDays: null, roleInService: false, overridden: ['LicensingMode', 'LicenseServers'], welcomeMessage: true }
+    prints({ ok: true, ...other, noise: 'mallory' })
+    expect(await readServer(target, { licenseServer: null }, signal)).toEqual({ status: 'ok', info: other })
+    expect(m.exec.mock.calls.map(c => JSON.parse(c[2]))).toEqual([{ licenseServer: 'lic.corp.test' }, { licenseServer: '' }])
+  })
+
+  it('keeps nothing of a session but its four fields', async () => {
+    prints({ ok: true, ...SERVER, sessions: [{ ...ALICE, note: 'mallory' }] })
+    expect(await readServer(target, LICENSE, signal)).toEqual({ status: 'ok', info: { ...SERVER, sessions: [ALICE] } })
+  })
+
+  it('takes 200 sessions, and not one more', async () => {
+    const sessions = Array.from({ length: 201 }, (_, i) => ({ ...ALICE, id: i + 1 }))
+    prints({ ok: true, ...SERVER, sessions: sessions.slice(1) })
+    expect(await readServer(target, LICENSE, signal)).toMatchObject({ status: 'ok', info: { sessions: { length: 200 } } })
+    prints({ ok: true, ...SERVER, sessions })
+    expect(await readServer(target, LICENSE, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+  })
+
+  it('refuses the whole answer for one odd part of it: a person never disappears from the list', async () => {
+    const one = (odd: object) => ({ sessions: [ALICE, { ...BOB, ...odd }] })
+    for (const odd of [
+      one({ sid: '' }), one({ sid: 'bob' }), one({ sid: `${BOB.sid} x` }), one({ sid: `${BOB.sid}\n` }), one({ id: 0 }), one({ id: -1 }), one({ id: 1.5 }), one({ id: '3' }),
+      one({ account: 'bob' }), one({ account: '\\bob' }), one({ account: 'CORP\\' }), one({ account: 'CORP\\bob\u202e' }), one({ account: `CORP\\${'x'.repeat(65)}` }), one({ account: 7 }), one({ connected: 'yes' }),
+      { sessions: [ALICE, null] }, { sessions: null }, { sessions: ALICE }, { sessions: undefined },
+      { trialDays: -1 }, { trialDays: '119' }, { trialDays: 1.5 }, { trialDays: undefined }, { trialDays: 1e9 }, { roleInService: 1 }, { welcomeMessage: null },
+      { overridden: ['PromptOnSecureDesktop'] }, { overridden: ['LicensingMode', 7] }, { overridden: 'LicensingMode' }, { overridden: undefined },
+    ]) {
+      prints({ ok: true, ...SERVER, ...odd })
+      expect(await readServer(target, LICENSE, signal), JSON.stringify(odd)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+    }
+  })
+
+  it('names each setting once', async () => {
+    prints({ ok: true, ...SERVER, overridden: ['LicenseServers', 'LicensingMode', 'LicensingMode'] })
+    expect(await readServer(target, LICENSE, signal)).toMatchObject({ info: { overridden: ['LicensingMode', 'LicenseServers'] } })
+  })
+
+  it('is pending, with a code, when Windows could not say', async () => {
+    for (const [detail, kept] of [['sessions: COMException 0x800703f0', 'sessions: COMException 0x800703f0'], ['sessions: alice est absente', 'script_failed']]) {
+      prints({ ok: false, detail })
+      expect(await readServer(target, LICENSE, signal)).toEqual({ status: 'pending', detail: kept })
+    }
+    m.exec.mockClear()
+    expect(await readServer(target, { licenseServer: 'lic corp' }, signal)).toEqual({ status: 'pending', detail: 'invalid_input' })
+    expect(m.exec).not.toHaveBeenCalled()
+  })
+
+  it('bounds its list, and waits neither for the lock nor for the list of features', () => {
+    expect(script).toContain('[PxcSessions]::Read(200)')
+    expect(script).toContain('found.Count < most')
+    expect(script).not.toContain('proxcenter-vdi.lock')
+    expect(script).not.toMatch(/WindowsFeature/)
+    expect(script).not.toMatch(/SetValue|DeleteValue|CreateSubKey|shutdown/)
+  })
+
+  it('leaves out a session whose SID cannot be read only once it has no user', () => {
+    expect(script).toMatch(/if \(!WTSQueryUserToken\(id, out token\)\) \{\n\s+int code = Marshal\.GetLastWin32Error\(\);\n\s+if \(String\.IsNullOrEmpty\(Text\(id, UserName\)\)\) return null;\n\s+throw Error\(code\);/)
+  })
+})
+
+describe('closeServerSession', () => {
+  const { CLOSE_SERVER_SESSION_SCRIPT: script } = scripts
+  const one = { id: 2, sid: ALICE.sid }
+
+  it('says whether that session was closed', async () => {
+    for (const closed of [true, false]) {
+      prints({ ok: true, closed })
+      expect(await closeServerSession(target, one, signal)).toEqual({ ok: true, closed })
+    }
+    expect(JSON.parse(m.exec.mock.calls[0][2])).toEqual(one)
+    for (const closed of [undefined, 1, 'true']) {
+      prints({ ok: true, closed })
+      expect(await closeServerSession(target, one, signal)).toEqual({ ok: false, detail: 'unreadable_answer' })
+    }
+  })
+
+  it('keeps a code of a failure', async () => {
+    for (const [detail, kept] of [['session: COMException 0x80070005', 'session: COMException 0x80070005'], ['session: alice', 'script_failed']]) {
+      prints({ ok: false, detail })
+      expect(await closeServerSession(target, one, signal)).toEqual({ ok: false, detail: kept })
+    }
+  })
+
+  it('runs nothing for session 0, which is Windows itself, nor for what is no session or no SID', async () => {
+    for (const odd of [{ id: 0 }, { id: -1 }, { id: 1.5 }, { id: Number.NaN }, { id: 2 ** 31 }, { sid: '' }, { sid: 'alice' }, { sid: `${ALICE.sid}\n` }]) {
+      expect(await closeServerSession(target, { ...one, ...odd }, signal), JSON.stringify(odd)).toEqual({ ok: false, detail: 'invalid_input' })
+    }
+    expect(m.exec).not.toHaveBeenCalled()
+  })
+
+  it('compares the SID of the session, then signs out that session alone, in the same call', () => {
+    expect(script).toMatch(/if \(Sid\(id\) != sid\) return false;\n\s+if \(!WTSLogoffSession\(IntPtr\.Zero, id, false\)\)/)
+    expect(script).toContain("[PxcSessions]::Close([int]$in['id'], [string]$in['sid'])")
+    expect(script).not.toContain('WTSEnumerateSessions')
+  })
+
+  it('is the only script that signs anybody out, and nothing here comes from logoff.ts, which signs everybody out', () => {
+    const texts = Object.entries(scripts).filter((e): e is [string, string] => e[0].endsWith('_SCRIPT'))
+    expect(texts.length).toBeGreaterThan(12)
+    expect(texts.filter(([, s]) => /WTSLogoffSession|WTSDisconnectSession|logoff\.exe|rwinsta/i.test(s)).map(([k]) => k)).toEqual(['CLOSE_SERVER_SESSION_SCRIPT'])
+    for (const file of ['windowsGuest.ts', 'windowsScripts.ts']) {
+      expect(readFileSync(new URL(file, import.meta.url), 'utf8'), file).not.toMatch(/(?:from|import\(|import)\s*['"][^'"]*\/logoff['"]/)
     }
   })
 })

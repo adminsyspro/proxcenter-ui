@@ -15,8 +15,8 @@ import { pveFetch } from "@/lib/proxmox/client"
 import { dnsName, RdpTicketData } from "./broker/schemas"
 import { act, AGENT_SILENT, codeOnly, failed, NO_ANSWER, pending, REFUSED, run, text, UNFINISHED, type Done, type Pending } from "./guestAgent"
 import {
-  ACCOUNT_NAME_MAX, ALLOW_DOMAIN_USER_COMMAND, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, JOIN_DOMAIN_COMMAND, LOCK_WORDS, READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND,
-  START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
+  ACCOUNT_NAME_MAX, ALLOW_DOMAIN_USER_COMMAND, CLOSE_SERVER_SESSION_COMMAND, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, JOIN_DOMAIN_COMMAND, LOCK_WORDS, PREPARE_APPS_SERVER_COMMAND,
+  READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, READ_SERVER_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND, SERVER_SESSIONS_MAX, SERVER_SETTING_NAMES, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
 } from "./windowsScripts"
 
 export { AGENT_SILENT, type Done, type Pending } from "./guestAgent"
@@ -29,6 +29,14 @@ export type WindowsIdentity =
   | { status: "ok"; computerName: string; machineSid: string; certFingerprint: string; rdpListening: boolean }
 /** `domain`: the DNS name of the domain it is a member of. `channel`: that domain knows it. */
 export type WindowsDomain = Pending | { status: "ok"; computerName: string; joined: boolean; domain: string; channel: boolean }
+/** A person signed in to an applications server. `account`: `NETBIOS\name`. `connected`: false once their connection was cut or closed. */
+export interface ServerSession { id: number; sid: string; account: string; connected: boolean }
+/**
+ * `trialDays`: what is left of the 120 days without a licence server, null when Windows does not say.
+ * `overridden`: the settings of `prepareAppsServer` whose value is not ours, most likely the domain's.
+ * `welcomeMessage`: Windows shows one before each sign-in, and waits for a key.
+ */
+export interface ServerInfo { sessions: ServerSession[]; trialDays: number | null; roleInService: boolean; overridden: string[]; welcomeMessage: boolean }
 export type SysprepState = Pending | { status: "sealed" } | { status: "failed"; detail: string }
 
 /** PowerShell alone takes several seconds to start in a Windows that has just booted. */
@@ -220,4 +228,67 @@ export async function sysprepState(target: AgentTarget, signal: AbortSignal): Pr
   if (state === "sealed") return { status: "sealed" }
   if (state !== "failed" || typeof log !== "string") return { status: "pending", detail: "unreadable_answer" }
   return { status: "failed", detail: log.slice(-LOG_CHARS) || "Sysprep stopped without an error in its log" }
+}
+
+const SERVER_STATE = ["installing", "restarting", "ready"] as const
+/** Windows is too busy, or started too recently, to say how it stands: to ask again. A step `install` is the word of an installation that has ended. */
+const SERVER_BUSY = /^(?:installer: |(?:service|launch): TimeoutException |(?:service|role): starting )/
+
+/**
+ * Makes a server of a domain a session host, for people to share. To be run again
+ * until `ready`: the role takes minutes to install (`installing`), then Windows
+ * restarts 5 s after the answer (`restarting`). Its settings are written each time it
+ * is ready. A failure is said once: the next call starts afresh.
+ */
+export async function prepareAppsServer(target: AgentTarget, input: { licenseServer: string | null }, signal: AbortSignal): Promise<{ ok: true; state: (typeof SERVER_STATE)[number] } | { ok: false; detail: string }> {
+  const { licenseServer } = input
+  if (licenseServer !== null && !isDnsName(licenseServer)) return failed("invalid_input")
+  const r = await act(target, PREPARE_APPS_SERVER_COMMAND, { licenseServer: licenseServer ?? "" }, undefined, signal)
+  if (r.ok === false) return failed(SERVER_BUSY.test(r.detail) ? AGENT_SILENT : codeOnly(r.detail))
+  const state = SERVER_STATE.find(s => s === r.value.state)
+  return state ? { ok: true, state } : failed("unreadable_answer")
+}
+
+const SID = /^S-1-\d{1,15}(-\d{1,10}){1,15}$/
+/** Two bounded names, without anything that does not show. */
+const SESSION_ACCOUNT = /^[^\\\p{C}]{1,64}\\[^\\\p{C}]{1,64}$/u
+const MAX_INT32 = 2 ** 31 - 1
+/** Session 0 is Windows itself. */
+const isSessionId = (id: unknown): id is number => Number.isInteger(id) && (id as number) > 0 && (id as number) <= MAX_INT32
+
+/** Null for one that is not a person's session: the whole answer is then refused, or that person would silently be missing. */
+function serverSession(value: unknown): ServerSession | null {
+  const { id, sid, account, connected } = (value ?? {}) as Record<string, unknown>
+  if (!isSessionId(id) || typeof sid !== "string" || !SID.test(sid) || typeof account !== "string" || !SESSION_ACCOUNT.test(account) || typeof connected !== "boolean") return null
+  return { id, sid, account, connected }
+}
+
+/** Who is signed in to an applications server, and how it stands beside the settings `prepareAppsServer` gave it with the same `licenseServer`. */
+export async function readServer(target: AgentTarget, input: { licenseServer: string | null }, signal: AbortSignal): Promise<Pending | { status: "ok"; info: ServerInfo }> {
+  const { licenseServer } = input
+  if (licenseServer !== null && !isDnsName(licenseServer)) return { status: "pending", detail: "invalid_input" }
+  const r = await run(target, READ_SERVER_COMMAND, signal, READ_TIMEOUT_MS, { licenseServer: licenseServer ?? "" })
+  if (r.kind === "failed") return { status: "pending", detail: codeOnly(r.detail) }
+  if (r.kind !== "answer") return pending(r)
+  const unreadable: Pending = { status: "pending", detail: "unreadable_answer" }
+  const { sessions: said, trialDays, roleInService, overridden, welcomeMessage } = r.value
+  if (!Array.isArray(said) || said.length > SERVER_SESSIONS_MAX || !Array.isArray(overridden) || !overridden.every(n => SERVER_SETTING_NAMES.includes(n))) return unreadable
+  if (trialDays !== null && !(Number.isInteger(trialDays) && (trialDays as number) >= 0 && (trialDays as number) <= 1000)) return unreadable
+  if (typeof roleInService !== "boolean" || typeof welcomeMessage !== "boolean") return unreadable
+  const sessions = said.map(serverSession).filter(s => s !== null)
+  if (sessions.length !== said.length) return unreadable
+  return { status: "ok", info: { sessions, trialDays: trialDays as number | null, roleInService, overridden: SERVER_SETTING_NAMES.filter(n => overridden.includes(n)), welcomeMessage } }
+}
+
+/**
+ * Signs one person out of an applications server: session `id`, only while it is the
+ * one of `sid`. `closed` is false when it is gone, or somebody else's by now. Windows
+ * ends it after the answer: it may still be listed for a moment.
+ */
+export async function closeServerSession(target: AgentTarget, input: { id: number; sid: string }, signal: AbortSignal): Promise<{ ok: true; closed: boolean } | { ok: false; detail: string }> {
+  const { id, sid } = input
+  if (!isSessionId(id) || !SID.test(sid)) return failed("invalid_input")
+  const r = await act(target, CLOSE_SERVER_SESSION_COMMAND, { id, sid }, undefined, signal)
+  if (r.ok === false) return failed(codeOnly(r.detail))
+  return typeof r.value.closed === "boolean" ? { ok: true, closed: r.value.closed } : failed("unreadable_answer")
 }

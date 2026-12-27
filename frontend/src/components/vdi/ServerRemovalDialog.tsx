@@ -8,27 +8,30 @@ import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typog
 import { busySx, RefusalText } from './PortalFields'
 import type { VdiDesktopRow } from './types'
 
-export interface ServerRemoval {
-  server: VdiDesktopRow
-  /** `retry`: a fresh one takes its place. */
-  action: 'retry' | 'delete'
-}
+/** `retry`: a fresh one takes its place. */
+export type ServerRemovalAction = 'retry' | 'delete'
 
 interface Props {
-  removal: ServerRemoval | null
+  /** As the list has it now; null: closed. */
+  server: VdiDesktopRow | null
+  action: ServerRemovalAction
   onClose: () => void
   /** Resolves to an error code of the API, or null once the server is on its way out. */
-  onRemove: (server: VdiDesktopRow, action: ServerRemoval['action'], force: boolean) => Promise<string | null>
+  onRemove: (server: VdiDesktopRow, action: ServerRemovalAction, force: boolean) => Promise<string | null>
 }
 
-/** Before an application server is destroyed: what is lost, then one more question when it cannot tell whether somebody is on it. */
-export default function ServerRemovalDialog({ removal, onClose, onRemove }: Props) {
+/**
+ * Before an application server is destroyed: what is lost, then one more question
+ * when it cannot tell whether somebody is on it. To be keyed by server and action:
+ * an answer that comes late would allow to force another one.
+ */
+export default function ServerRemovalDialog({ server, action, onClose, onRemove }: Props) {
   const t = useTranslations('vdi')
   const [refusal, setRefusal] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // Only the answer just shown allows to force: after any other one, the server is asked again.
   const silent = refusal === 'server_silent'
-  const recreate = removal?.action === 'retry'
+  const recreate = action === 'retry'
 
   // Not while the server is asked: the answer is for this one.
   const close = () => {
@@ -38,9 +41,9 @@ export default function ServerRemovalDialog({ removal, onClose, onRemove }: Prop
   }
 
   const confirm = async () => {
-    if (busy || !removal) return
+    if (busy || !server) return
     setBusy(true)
-    const code = await onRemove(removal.server, removal.action, silent)
+    const code = await onRemove(server, action, silent)
     setBusy(false)
     setRefusal(code)
     if (!code) onClose()
@@ -52,11 +55,11 @@ export default function ServerRemovalDialog({ removal, onClose, onRemove }: Prop
   }
 
   return (
-    <Dialog open={!!removal} onClose={close} maxWidth='xs' fullWidth>
-      <DialogTitle>{removal ? t(recreate ? 'servers.recreateOf' : 'desktops.deleteTitle', { name: removal.server.name }) : ''}</DialogTitle>
+    <Dialog open={!!server} onClose={close} maxWidth='xs' fullWidth>
+      <DialogTitle>{server ? t(recreate ? 'servers.recreateOf' : 'desktops.deleteTitle', { name: server.name }) : ''}</DialogTitle>
       <DialogContent sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 2 }}>
         {silent && <Alert severity='warning'>{t('servers.maybeOccupied')}</Alert>}
-        {refusal && !silent && <Alert severity='error'><RefusalText code={refusal} /></Alert>}
+        {refusal && !silent && <Alert severity='error'><RefusalText code={refusal} about='server' /></Alert>}
         <Typography variant='body2'>{t('servers.filesLost')}</Typography>
       </DialogContent>
       <DialogActions>

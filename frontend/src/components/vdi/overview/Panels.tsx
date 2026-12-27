@@ -12,7 +12,7 @@ import { formatBytes } from '@/utils/format'
 
 import { ErrorText } from '../PortalFields'
 import { protocolText, vdiUserLine, type VdiOverviewData } from '../types'
-import { OverviewBar, Panel, STATE_ORDER, openRowProps, pct, sessionDuration, stateColor, WARNING_ALERTS } from './shared'
+import { alertAbout, alertKey, OverviewBar, Panel, STATE_ORDER, openRowProps, pct, sessionDuration, stateColor, WARNING_ALERTS } from './shared'
 
 const ALERT_ICONS = {
   pool_full: 'ri-alarm-warning-line',
@@ -28,7 +28,7 @@ const ALERT_ICONS = {
 } as const
 
 /** Open problems of the tenant; a click on one of a pool opens its desktops. Forwards its ref so the Alerts tile can scroll here. */
-export const AlertsCard = forwardRef<HTMLDivElement, { alerts: VdiOverviewData['alerts']; onOpen?: (poolId: string) => void }>(function AlertsCard({ alerts, onOpen }, ref) {
+export const AlertsCard = forwardRef<HTMLDivElement, { alerts: VdiOverviewData['alerts']; pools: VdiOverviewData['pools']; onOpen?: (poolId: string) => void }>(function AlertsCard({ alerts, pools, onOpen }, ref) {
   const t = useTranslations('vdi')
 
   return (
@@ -47,8 +47,8 @@ export const AlertsCard = forwardRef<HTMLDivElement, { alerts: VdiOverviewData['
             <Box key={`${a.kind}-${a.desktopId ?? a.portalId ?? a.domainId ?? a.poolId}`} data-testid={`vdi-alert-${a.kind}`} {...open} sx={{ display: 'flex', alignItems: 'center', gap: 1, ...sx }}>
               <Box component='i' className={ALERT_ICONS[a.kind]} sx={{ color: WARNING_ALERTS.includes(a.kind) ? 'warning.main' : 'error.main' }} />
               <Typography variant='body2'>
-                {t(`overview.alert.${a.kind}`, { name: a.name, count: a.count ?? 0 })}
-                {a.code && <> (<ErrorText code={a.code} />)</>}
+                {t(alertKey(a, pools), { name: a.name, count: a.count ?? 0 })}
+                {a.code && <> (<ErrorText code={a.code} about={alertAbout(a, pools)} />)</>}
               </Typography>
             </Box>
           )

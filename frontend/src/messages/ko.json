@@ -17374,7 +17374,7 @@
       "licenseServer": "라이선스 서버(선택 사항)",
       "licenseServerInvalid": "DNS 이름이 아닙니다. 예: licences.corp.example.com",
       "serverTemplate": "Windows Server 2019 이상의 템플릿이 필요합니다.",
-      "domainNeeded": "먼저 도메인이 필요합니다. 공급자가 포털 탭에서 도메인을 추가한 뒤 빌려줍니다.",
+      "domainNeeded": "먼저 공급자가 포털 탭에서 추가한 뒤 빌려준 도메인이 필요합니다.",
       "serverNetworks": "서버 네트워크",
       "serverNetworksHelp": "DHCP가 서버에 주소와 도메인을 아는 DNS 서버를 할당해야 합니다. CIDR, 한 줄에 하나(예: 10.0.0.0/24).",
       "appsNotice": {
@@ -17473,7 +17473,32 @@
       "closeSessionOf": "{account}의 세션 닫기",
       "closeTitle": "{account}의 세션을 닫을까요?",
       "closeConfirm": "저장하지 않은 작업은 사라집니다.",
-      "closeSilent": "서버에서 응답이 없습니다. 세션이 이미 닫혔을 수 있습니다."
+      "closeSilent": "서버에서 응답이 없습니다. 세션이 이미 닫혔을 수 있습니다.",
+      "errors": {
+        "rdp_boot_failed": "서버가 시작되지 않았습니다",
+        "rdp_name_pattern": "Windows에서 서버 이름을 쓸 수 없습니다",
+        "rdp_domain_not_found": "서버가 도메인을 찾지 못합니다",
+        "rdp_domain_join_failed": "서버가 도메인에 가입하지 못했습니다",
+        "clone_failed": "Proxmox가 서버를 복제하지 못했습니다(ProxCenter 로그 참조)",
+        "provisioning": "서버를 아직 만드는 중입니다",
+        "not_in_error": "유지 관리 중이거나 오류 상태인 서버만 다시 만들 수 있습니다",
+        "networks_required": "서버 네트워크가 하나 이상 필요합니다",
+        "pool_has_desktops": "이 풀에 서버가 있어 도메인을 더 이상 바꿀 수 없습니다",
+        "tenant_networks_missing": "공급자가 서버용 네트워크를 허용하지 않았습니다"
+      },
+      "remedies": {
+        "rdp_configure_failed": "자세한 내용은 감사 로그에 있습니다. 템플릿의 시스템이 RDP를 지원하는지, 서버 이름이 15자 이하인지 확인하세요.",
+        "rdp_not_generalized": "두 서버의 Windows ID가 같습니다. \"Windows 템플릿 준비하기\"로 새 템플릿을 만들어 새 풀에서 사용하세요.",
+        "rdp_verify_failed": "자세한 내용은 감사 로그에 있습니다. 설정을 되돌리는 정책이나 도구가 서버에 있는지 찾아보세요.",
+        "rdp_name_pattern": "이름은 서버 번호를 포함해 15자 이하여야 하며 영문자, 숫자, 하이픈만 쓰고 하이픈으로 끝날 수 없습니다. 풀의 서버 이름을 바꾸세요.",
+        "vm_missing": "VM이 돌아오면 서버도 함께 돌아옵니다. 그렇지 않으면 서버를 삭제하세요.",
+        "rdp_domain_not_found": "풀의 네트워크가 서버에 주는 DNS 서버를 확인하세요. 그 DNS 서버가 도메인을 알아야 합니다.",
+        "rdp_domain_join_failed": "자세한 내용은 감사 로그에 있습니다. 서버가 자기 네트워크에서 도메인 컨트롤러에 연결되는지 확인하세요.",
+        "rdp_ad_name_taken": "아무도 쓰지 않는 컴퓨터라면 도메인에서 제거하고, 아니면 풀의 서버 이름을 바꾸세요."
+      },
+      "warnings": {
+        "overlaps_portal_sources": "풀이 저장되었지만 네트워크가 포털의 허용된 소스와 겹칩니다. 서버와 포털을 서로 다른 네트워크에 두세요."
+      }
     },
     "entitlements": {
       "add": "추가",
@@ -17794,7 +17819,8 @@
         "domain_certificate": "도메인 {name}: 컨트롤러의 인증서가 거부됩니다",
         "domain_refused": "도메인 {name}이(가) 서비스 계정을 거부합니다",
         "domain_locked": "도메인 {name}: 서비스 계정이 잠겨 있습니다",
-        "server_trial_ending": "서버 {name}: 평가 기간 {count}일 남음"
+        "server_trial_ending": "서버 {name}: 평가 기간 {count}일 남음",
+        "server_error": "서버 {name}에 오류가 있음"
       },
       "stateRing": "상태별 데스크톱",
       "loadTitle": "시간별 VDI 부하",

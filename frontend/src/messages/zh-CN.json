@@ -17374,7 +17374,7 @@
       "licenseServer": "许可证服务器（可选）",
       "licenseServerInvalid": "不是 DNS 名称。示例：licences.corp.example.com",
       "serverTemplate": "需要 Windows Server 2019 或更高版本的模板。",
-      "domainNeeded": "首先需要一个域：由提供商在“门户”选项卡中添加，然后出借。",
+      "domainNeeded": "首先需要一个域，由提供商在“门户”选项卡中添加后出借。",
       "serverNetworks": "服务器网络",
       "serverNetworksHelp": "必须有 DHCP 为服务器分配地址以及能解析该域的 DNS 服务器。CIDR，每行一个，例如 10.0.0.0/24。",
       "appsNotice": {
@@ -17473,7 +17473,32 @@
       "closeSessionOf": "关闭 {account} 的会话",
       "closeTitle": "关闭 {account} 的会话？",
       "closeConfirm": "未保存的工作将丢失。",
-      "closeSilent": "服务器没有响应：会话可能已经关闭。"
+      "closeSilent": "服务器没有响应：会话可能已经关闭。",
+      "errors": {
+        "rdp_boot_failed": "服务器未能启动",
+        "rdp_name_pattern": "Windows 不接受这些服务器名称",
+        "rdp_domain_not_found": "服务器找不到该域",
+        "rdp_domain_join_failed": "服务器未能加入域",
+        "clone_failed": "Proxmox 无法克隆服务器（详见 ProxCenter 日志）",
+        "provisioning": "服务器仍在创建中",
+        "not_in_error": "只能重新创建维护中或出错的服务器",
+        "networks_required": "至少需要一个服务器网络",
+        "pool_has_desktops": "此池已有服务器：其域无法再更改",
+        "tenant_networks_missing": "提供商尚未为您的服务器允许任何网络"
+      },
+      "remedies": {
+        "rdp_configure_failed": "详情见审计日志。请检查模板的系统是否支持 RDP，以及服务器名称是否不超过 15 个字符。",
+        "rdp_not_generalized": "两台服务器的 Windows 标识相同。请用“准备 Windows 模板”制作新模板，并在新池中使用。",
+        "rdp_verify_failed": "详情见审计日志。请在服务器上查找撤销这些设置的策略或工具。",
+        "rdp_name_pattern": "名称（含服务器编号）最多 15 个字符：字母、数字和连字符，且不能以连字符结尾。请修改池的服务器名称。",
+        "vm_missing": "如果虚拟机恢复，服务器会随之恢复。否则请删除该服务器。",
+        "rdp_domain_not_found": "请检查池的网络分配给服务器的 DNS 服务器：它必须能解析该域。",
+        "rdp_domain_join_failed": "详情见审计日志。请检查服务器能否从其网络连接到域控制器。",
+        "rdp_ad_name_taken": "如果无人使用那台计算机，请将其从域中移除；否则请修改池的服务器名称。"
+      },
+      "warnings": {
+        "overlaps_portal_sources": "池已保存，但其网络与某个门户允许的来源重叠。请将服务器和门户放在不同的网络中。"
+      }
     },
     "entitlements": {
       "add": "添加",
@@ -17794,7 +17819,8 @@
         "domain_certificate": "域 {name}：其控制器的证书被拒绝",
         "domain_refused": "域 {name} 拒绝其服务账户",
         "domain_locked": "域 {name}：其服务账户已锁定",
-        "server_trial_ending": "服务器 {name}：试用期剩余 {count} 天"
+        "server_trial_ending": "服务器 {name}：试用期剩余 {count} 天",
+        "server_error": "服务器 {name} 出错"
       },
       "stateRing": "按状态统计的桌面",
       "loadTitle": "VDI 负载随时间变化",

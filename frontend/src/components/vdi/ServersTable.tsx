@@ -10,7 +10,7 @@ import { APPS_LIMITS } from '@/lib/vdi/appsPool'
 import { leaving, LoadCells, MachineCells, Remedies, RowButton, StateCell, waitsForBoot } from './desktopCells'
 import ForgetDialog from './ForgetDialog'
 import { signalSx } from './PortalFields'
-import ServerRemovalDialog, { type ServerRemoval } from './ServerRemovalDialog'
+import ServerRemovalDialog from './ServerRemovalDialog'
 import ServerSessionsDialog from './ServerSessionsDialog'
 import { formatDuration, silentFor, type VdiDesktopRow, type VdiPoolRow, type VdiServerSession } from './types'
 import { usePaged } from './usePaged'
@@ -18,12 +18,15 @@ import { usePaged } from './usePaged'
 interface Props {
   pool: Pick<VdiPoolRow, 'sessionsPerServer' | 'licenseServer'>
   servers: VdiDesktopRow[]
-  onMaintenance: (server: VdiDesktopRow, on: boolean) => void
+  /** Resolves once answered and the list read again. */
+  onMaintenance: (server: VdiDesktopRow, on: boolean) => Promise<void>
   onRemove: React.ComponentProps<typeof ServerRemovalDialog>['onRemove']
   onCloseSession: (server: VdiDesktopRow, session: VdiServerSession) => Promise<string | null>
   /** Gives up on the computer of a server whose VM is gone, that cannot leave the domain. */
   onForget: (server: VdiDesktopRow) => void
 }
+
+type DialogKind = 'people' | 'retry' | 'delete' | 'forget'
 
 const NOTE_SX = { display: 'block', lineHeight: 1.3, overflowWrap: 'anywhere' } as const
 
@@ -59,15 +62,28 @@ function ServerNotes({ server: d, licensed }: { server: VdiDesktopRow; licensed:
 /** The servers of a pool of applications (roadmap#285): several people share each one, so none is ever given to a user. */
 export default function ServersTable({ pool, servers, onMaintenance, onRemove, onCloseSession, onForget }: Props) {
   const t = useTranslations('vdi')
-  const [removal, setRemoval] = useState<ServerRemoval | null>(null)
-  const [forget, setForget] = useState<VdiDesktopRow | null>(null)
-  const [peopleOf, setPeopleOf] = useState<string | null>(null)
+  // The last dialog opened. Its server is kept once closed: it is the key of what the dialog holds.
+  const [dialog, setDialog] = useState<{ kind: DialogKind; id: string; open: boolean }>({ kind: 'people', id: '', open: false })
+  const [switching, setSwitching] = useState<string[]>([])
   const { rows, pager } = usePaged(servers, 'vdi-servers-pager')
 
   // Taken from the list, that is read again under the dialog.
-  const people = servers.find(d => d.id === peopleOf && d.state === 'ready') ?? null
-  // Gone, or no longer ready: the dialog closes, and does not come back by itself.
-  if (peopleOf && !people) setPeopleOf(null)
+  const chosen = dialog.open ? servers.find(d => d.id === dialog.id && (dialog.kind !== 'people' || d.state === 'ready')) ?? null : null
+  const inDialog = (...kinds: DialogKind[]) => (kinds.includes(dialog.kind) ? chosen : null)
+  const forgotten = inDialog('forget')
+  // This one only: a late answer about a server that is gone does not close the dialog of another.
+  const close = () => setDialog(d => (d.kind === dialog.kind && d.id === dialog.id ? { ...d, open: false } : d))
+  // Gone, or nobody can be on it any more: the dialog closes, and does not come back by itself.
+  if (dialog.open && !chosen) close()
+
+  const switchMaintenance = async (d: VdiDesktopRow, on: boolean) => {
+    setSwitching(ids => [...ids, d.id])
+    try {
+      await onMaintenance(d, on)
+    } finally {
+      setSwitching(ids => ids.filter(id => id !== d.id))
+    }
+  }
 
   if (servers.length === 0) {
     return <Typography variant='body2' sx={{ py: 4, textAlign: 'center', color: 'text.secondary' }}>{t('servers.empty')}</Typography>
@@ -77,20 +93,22 @@ export default function ServersTable({ pool, servers, onMaintenance, onRemove, o
     const ready = d.state === 'ready'
     const maintenance = !!d.server?.maintenance
     const blocked = ready && !maintenance && t('servers.maintenanceFirst')
-    const { name } = d
+    const { name, id } = d
+    const open = (kind: DialogKind) => () => setDialog({ kind, id, open: true })
+    const busy = switching.includes(id)
     return (
       <>
-        {ready && <RowButton label={t('servers.people')} name={t('servers.peopleOf', { name })} icon='ri-group-line' onClick={() => setPeopleOf(d.id)} />}
+        {ready && <RowButton label={t('servers.people')} name={t('servers.peopleOf', { name })} icon='ri-group-line' onClick={open('people')} />}
         {ready && (maintenance
-          ? <RowButton label={t('servers.maintenanceOff')} name={t('servers.maintenanceOffOf', { name })} icon='ri-play-circle-line' onClick={() => onMaintenance(d, false)} />
-          : <RowButton label={t('servers.maintenanceOn')} name={t('servers.maintenanceOnOf', { name })} icon='ri-tools-line' onClick={() => onMaintenance(d, true)} />)}
+          ? <RowButton label={t('servers.maintenanceOff')} name={t('servers.maintenanceOffOf', { name })} icon='ri-play-circle-line' busy={busy} onClick={() => void switchMaintenance(d, false)} />
+          : <RowButton label={t('servers.maintenanceOn')} name={t('servers.maintenanceOnOf', { name })} icon='ri-tools-line' busy={busy} onClick={() => void switchMaintenance(d, true)} />)}
         {(ready || d.state === 'error' || waitsForBoot(d)) && (
           <>
-            <RowButton label={t('servers.recreate')} name={t('servers.recreateOf', { name })} icon='ri-refresh-line' blocked={blocked} onClick={() => setRemoval({ server: d, action: 'retry' })} />
-            <RowButton label={t('desktops.delete')} name={t('desktops.deleteTitle', { name })} icon='ri-delete-bin-line' blocked={blocked} onClick={() => setRemoval({ server: d, action: 'delete' })} />
+            <RowButton label={t('servers.recreate')} name={t('servers.recreateOf', { name })} icon='ri-refresh-line' blocked={blocked} onClick={open('retry')} />
+            <RowButton label={t('desktops.delete')} name={t('desktops.deleteTitle', { name })} icon='ri-delete-bin-line' blocked={blocked} onClick={open('delete')} />
           </>
         )}
-        {leaving(d) && <RowButton label={t('forget.action', { count: 1 })} icon='ri-link-unlink-m' onClick={() => setForget(d)} />}
+        {leaving(d) && <RowButton label={t('forget.action', { count: 1 })} name={t('forget.title', { count: 1, name })} icon='ri-link-unlink-m' onClick={open('forget')} />}
       </>
     )
   }
@@ -131,9 +149,11 @@ export default function ServersTable({ pool, servers, onMaintenance, onRemove, o
       {pager}
       <Remedies desktops={servers} kind='server' />
 
-      <ServerSessionsDialog server={people} onClose={() => setPeopleOf(null)} onCloseSession={onCloseSession} />
-      <ServerRemovalDialog removal={removal} onClose={() => setRemoval(null)} onRemove={onRemove} />
-      <ForgetDialog computers={forget ? [forget] : []} onClose={() => setForget(null)} onForget={() => onForget(forget!)} />
+      <ServerSessionsDialog key={`people-${dialog.id}`} server={inDialog('people')} onClose={close} onCloseSession={onCloseSession} />
+      <ServerRemovalDialog
+        key={`removal-${dialog.kind}-${dialog.id}`} server={inDialog('retry', 'delete')} action={dialog.kind === 'retry' ? 'retry' : 'delete'} onClose={close} onRemove={onRemove}
+      />
+      <ForgetDialog computers={forgotten ? [forgotten] : []} onClose={close} onForget={() => onForget(forgotten!)} />
     </>
   )
 }

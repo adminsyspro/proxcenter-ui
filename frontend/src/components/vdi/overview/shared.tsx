@@ -7,10 +7,17 @@ import { Box, Card, CardContent, Typography } from '@mui/material'
 import { MetricBar } from '@/components/VmsTable'
 import type { Theme } from '@mui/material/styles'
 
-import { formatDuration, type VdiOverviewData } from '../types'
+import { formatDuration, machineOf, type VdiOverviewData } from '../types'
+
+type Alert = VdiOverviewData['alerts'][number]
+
+/** Whether an alert is about a desktop or an application server. */
+export const alertAbout = (alert: Alert, pools: VdiOverviewData['pools']) => machineOf(pools.find(p => p.id === alert.poolId))
+export const alertKey = (alert: Alert, pools: VdiOverviewData['pools']) =>
+  `overview.alert.${alert.kind === 'desktop_error' && alertAbout(alert, pools) === 'server' ? 'server_error' : alert.kind}` as const
 
 /** Nothing is broken yet. */
-export const WARNING_ALERTS: Array<VdiOverviewData['alerts'][number]['kind']> = ['portal_never_seen', 'server_trial_ending']
+export const WARNING_ALERTS: Array<Alert['kind']> = ['portal_never_seen', 'server_trial_ending']
 
 export const STATE_ORDER = ['ready', 'assigned', 'in_use', 'provisioning', 'deleting', 'error'] as const
 export type DesktopState = (typeof STATE_ORDER)[number]

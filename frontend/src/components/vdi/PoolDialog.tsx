@@ -10,7 +10,7 @@ import {
 
 import AppsPoolFields, { AppsNotice, appsSettingsValid, NEW_APPS } from './AppsPoolFields'
 import { RefusalText } from './PortalFields'
-import { SMALL_SELECT_SX, type VdiOptions, type VdiPoolRow, type VdiPoolType } from './types'
+import { machineOf, SMALL_SELECT_SX, type VdiOptions, type VdiPoolRow, type VdiPoolType } from './types'
 
 /** The fields of one type are never sent with those of the other: the server refuses such a body. */
 export interface PoolBody {
@@ -235,7 +235,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
       <DialogTitle>{editing ? t('dialog.editTitle', { name: pool!.name }) : t('dialog.createTitle')}</DialogTitle>
       <DialogContent sx={{ pt: '20px !important' }}>
         <Stack spacing={2.5}>
-          {error && <Alert severity='error'><RefusalText code={error} /></Alert>}
+          {error && <Alert severity='error'><RefusalText code={error} about={machineOf({ type })} /></Alert>}
 
           {editing ? (
             <Box data-testid='vdi-pool-type'>

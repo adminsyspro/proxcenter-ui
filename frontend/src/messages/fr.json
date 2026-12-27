@@ -17340,7 +17340,7 @@
       "heldServersFix": "Une fois la cause corrigée, supprimez les serveurs en erreur.",
       "heldServersNames": "{name} : {error}. Plus aucun serveur ne peut être créé.",
       "heldServersPool": "Ce pool garde son modèle : ses nouveaux serveurs échoueraient aussi. Supprimez-le quand plus personne n'utilise ses serveurs.",
-      "deleteConfirmServers": "{count, plural, =0 {Ce pool n'a aucun serveur.} one {Son serveur sera détruit dans Proxmox, avec les fichiers restés dessus. Son ordinateur sera supprimé du domaine.} other {Ses # serveurs seront détruits dans Proxmox, avec les fichiers restés dessus. Leurs ordinateurs seront supprimés du domaine.}} Action irréversible.",
+      "deleteConfirmServers": "{count, plural, =0 {Ce pool n'a aucun serveur.} one {Son serveur sera détruit dans Proxmox, avec les fichiers qu'il contient. Son ordinateur sera supprimé du domaine.} other {Ses # serveurs seront détruits dans Proxmox, avec les fichiers qu'ils contiennent. Leurs ordinateurs seront supprimés du domaine.}} Action irréversible.",
       "deleteOccupied": "Des personnes sont connectées à ses serveurs. Elles perdront leur travail non enregistré.",
       "deleteAnyway": "Supprimer quand même"
     },
@@ -17388,7 +17388,7 @@
       "licenseServer": "Serveur de licences (facultatif)",
       "licenseServerInvalid": "Ce n'est pas un nom DNS. Exemple : licences.corp.example.com",
       "serverTemplate": "Il faut un modèle Windows Server 2019 ou plus récent.",
-      "domainNeeded": "Il faut d'abord un domaine : le fournisseur les ajoute dans l'onglet Portails, puis les prête.",
+      "domainNeeded": "Il faut d'abord un domaine, ajouté dans l'onglet Portails puis prêté par le fournisseur.",
       "serverNetworks": "Réseaux des serveurs",
       "serverNetworksHelp": "Un DHCP doit donner aux serveurs une adresse et un serveur DNS qui connaît le domaine. CIDR, un par ligne, par exemple 10.0.0.0/24.",
       "appsNotice": {
@@ -17487,7 +17487,32 @@
       "closeSessionOf": "Fermer la session de {account}",
       "closeTitle": "Fermer la session de {account} ?",
       "closeConfirm": "Le travail non enregistré est perdu.",
-      "closeSilent": "Aucune réponse du serveur : la session est peut-être déjà fermée."
+      "closeSilent": "Aucune réponse du serveur : la session est peut-être déjà fermée.",
+      "errors": {
+        "rdp_boot_failed": "Le serveur n'a pas démarré",
+        "rdp_name_pattern": "Windows n'accepte pas les noms des serveurs",
+        "rdp_domain_not_found": "Le serveur ne trouve pas le domaine",
+        "rdp_domain_join_failed": "Le serveur n'a pas pu rejoindre le domaine",
+        "clone_failed": "Proxmox n'a pas pu cloner le serveur (détail dans le journal de ProxCenter)",
+        "provisioning": "Le serveur est encore en création",
+        "not_in_error": "Seul un serveur en maintenance ou en erreur peut être recréé",
+        "networks_required": "Il faut au moins un réseau des serveurs",
+        "pool_has_desktops": "Ce pool a des serveurs : son domaine ne peut plus changer",
+        "tenant_networks_missing": "Le fournisseur n'a autorisé aucun réseau pour vos serveurs"
+      },
+      "remedies": {
+        "rdp_configure_failed": "Le détail est dans le journal d'audit. Vérifiez que le système du modèle accepte RDP et que le nom du serveur compte 15 caractères au plus.",
+        "rdp_not_generalized": "Deux serveurs ont la même identité Windows. Préparez un modèle avec « Préparer un modèle Windows » et utilisez-le dans un nouveau pool.",
+        "rdp_verify_failed": "Le détail est dans le journal d'audit. Cherchez une stratégie ou un outil qui annule les réglages sur le serveur.",
+        "rdp_name_pattern": "Un nom compte 15 caractères au plus, numéro du serveur compris : lettres, chiffres et tirets, sans tiret à la fin. Modifiez les noms des serveurs du pool.",
+        "vm_missing": "Si la VM revient, le serveur revient avec elle. Sinon, supprimez le serveur.",
+        "rdp_domain_not_found": "Vérifiez le serveur DNS que les réseaux du pool donnent aux serveurs : il doit connaître le domaine.",
+        "rdp_domain_join_failed": "Le détail est dans le journal d'audit. Vérifiez que les serveurs joignent un contrôleur de domaine depuis leur réseau.",
+        "rdp_ad_name_taken": "Retirez cet ordinateur du domaine si personne ne s'en sert, ou modifiez les noms des serveurs du pool."
+      },
+      "warnings": {
+        "overlaps_portal_sources": "Le pool est enregistré, mais ses réseaux chevauchent les sources autorisées d'un portail. Gardez les serveurs et les portails dans des réseaux séparés."
+      }
     },
     "entitlements": {
       "add": "Ajouter",
@@ -17808,7 +17833,8 @@
         "domain_certificate": "Domaine {name} : le certificat de son contrôleur est refusé",
         "domain_refused": "Le domaine {name} refuse son compte de service",
         "domain_locked": "Domaine {name} : son compte de service est verrouillé",
-        "server_trial_ending": "Serveur {name} : {count, plural, one {# jour d'essai restant} other {# jours d'essai restants}}"
+        "server_trial_ending": "Serveur {name} : {count, plural, one {# jour d'essai restant} other {# jours d'essai restants}}",
+        "server_error": "Le serveur {name} est en erreur"
       },
       "stateRing": "Postes par état",
       "loadTitle": "Charge du VDI dans le temps",

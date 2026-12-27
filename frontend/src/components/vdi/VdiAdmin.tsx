@@ -29,12 +29,12 @@ import TemplateBuildsList from './TemplateBuildsList'
 import type { TenantNetworksResult } from './TenantNetworksCard'
 import VdiOverview, { type VdiOverviewTarget } from './VdiOverview'
 import { RefusalText } from './PortalFields'
-import { SMALL_SELECT_SX, type VdiBrokerState, type VdiDesktopRow, type VdiDomainRow, type VdiEntitlementRow, type VdiOptions, type VdiOverviewData, type VdiPoolRow, type VdiPortalRow, type VdiRealmRow, type VdiServerSession, type VdiSessionRow, type VdiTemplateBuildRow, type VdiTenantNetworksRow } from './types'
+import { machineOf, SMALL_SELECT_SX, type VdiBrokerState, type VdiDesktopRow, type VdiDomainRow, type VdiEntitlementRow, type VdiMachine, type VdiOptions, type VdiOverviewData, type VdiPoolRow, type VdiPortalRow, type VdiRealmRow, type VdiServerSession, type VdiSessionRow, type VdiTemplateBuildRow, type VdiTenantNetworksRow } from './types'
 
 /** The dialogs of a domain cannot be closed until the answer: past that, they say that nobody knows. */
 const DOMAIN_LIMIT_MS = 30_000
 
-/** An application server has 30 s to say who is on it, or to sign somebody out. */
+/** An application server has 30 s to say who is on it, or to sign somebody out. The deletion of a pool waits as long: its dialog cannot be closed either. */
 const SERVER_LIMIT_MS = 60_000
 
 type TabId = 'overview' | 'pools' | 'desktops' | 'entitlements' | 'sessions' | 'realms' | 'portals'
@@ -59,8 +59,8 @@ export default function VdiAdmin() {
   const { setPageInfo } = usePageTitle()
   const { isProvider, currentTenant, availableTenants } = useTenant()
   const [tab, setTab] = useState<TabId>('overview')
-  const [error, setError] = useState<string | null>(null)
-  /** What the last pool save answered besides the pool (codes named under `pools`). */
+  const [error, setError] = useState<{ code: string; about?: VdiMachine } | null>(null)
+  /** What the last pool save answered besides the pool: the keys of the texts. */
   const [warnings, setWarnings] = useState<string[]>([])
   const [dialog, setDialog] = useState<{ open: boolean; pool: VdiPoolRow | null }>({ open: false, pool: null })
   const [chosenPoolId, setPoolId] = useState('')
@@ -130,7 +130,7 @@ export default function VdiAdmin() {
     setTab(target)
   }
 
-  const report = (r: { ok: boolean; code?: string }) => setError(r.ok ? null : (r as { code: string }).code)
+  const report = (r: { ok: boolean; code?: string }, about?: VdiMachine) => setError(r.ok ? null : { code: (r as { code: string }).code, about })
 
   const savePool = async (body: PoolBody) => {
     const r = dialog.pool
@@ -143,16 +143,17 @@ export default function VdiAdmin() {
       if (r.code === 'domain_not_found') await options.mutate()
       return r.code
     }
-    setWarnings(r.data?.warnings ?? [])
+    const apps = (dialog.pool ?? body).type === 'apps'
+    setWarnings((r.data?.warnings ?? []).map((w: string) => `${apps ? 'servers.warnings' : 'pools'}.${w}`))
     await pools.mutate()
     return null
   }
 
   const deletePool = async (p: VdiPoolRow, force?: boolean) => {
-    const r = await vdiSend(`/api/v1/vdi/pools/${p.id}${force ? '?force=1' : ''}`, 'DELETE')
+    const r = await vdiSend(`/api/v1/vdi/pools/${p.id}${force ? '?force=1' : ''}`, 'DELETE', undefined, SERVER_LIMIT_MS)
     const code = r.ok === false ? r.code : null
     // The dialog asks once more by itself.
-    if (code !== 'server_has_sessions') report(r)
+    if (code !== 'server_has_sessions') report(r, machineOf(p))
     await pools.mutate()
     return code
   }
@@ -202,7 +203,7 @@ export default function VdiAdmin() {
   }
 
   const forgetComputers = async (ofPoolId: string, desktopIds: string[]) => {
-    report(await vdiSend(`/api/v1/vdi/pools/${ofPoolId}/desktops`, 'POST', { action: 'forget', desktopIds }))
+    report(await vdiSend(`/api/v1/vdi/pools/${ofPoolId}/desktops`, 'POST', { action: 'forget', desktopIds }), machineOf(poolList.find(p => p.id === ofPoolId)))
     await Promise.all([desktops.mutate(), pools.mutate()])
   }
 
@@ -224,7 +225,8 @@ export default function VdiAdmin() {
 
   const serverActions = {
     onMaintenance: async (s: VdiDesktopRow, on: boolean) => {
-      setError(await askServer(`/api/v1/vdi/pools/${s.poolId}/desktops`, 'POST', { action: 'maintenance', desktopId: s.id, on }))
+      const code = await askServer(`/api/v1/vdi/pools/${s.poolId}/desktops`, 'POST', { action: 'maintenance', desktopId: s.id, on })
+      if (code) setError({ code, about: 'server' })
     },
     onRemove: (s: VdiDesktopRow, action: 'retry' | 'delete', force: boolean) =>
       askServer(`/api/v1/vdi/pools/${s.poolId}/desktops`, 'POST', { action, desktopId: s.id, ...(force && { force: true }) }),
@@ -314,9 +316,9 @@ export default function VdiAdmin() {
         </Box>
       </Box>
 
-      {error && <Alert severity='error' onClose={() => setError(null)}><RefusalText code={error} /></Alert>}
+      {error && <Alert severity='error' onClose={() => setError(null)}><RefusalText {...error} /></Alert>}
       {warnings.map(w => (
-        <Alert key={w} severity='warning' onClose={() => setWarnings(cur => cur.filter(x => x !== w))}>{t(`pools.${w}`)}</Alert>
+        <Alert key={w} severity='warning' onClose={() => setWarnings(cur => cur.filter(x => x !== w))}>{t(w as any)}</Alert>
       ))}
 
       <Card variant='outlined'>

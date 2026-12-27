@@ -251,10 +251,29 @@ export function realmLabels(realms: VdiRealmRow[], attached: Array<{ id: string;
   return new Map([...byId].map(([id, r]) => [id, uses.get(r.name)! > 1 ? `${r.name} · ${r.tenantName ?? id}` : r.name]))
 }
 
+/** What an error is about: the servers of a pool of applications are not called desktops. */
+export type VdiMachine = 'desktop' | 'server'
+export const machineOf = (pool: { type?: VdiPoolType } | null | undefined): VdiMachine => (pool?.type === 'apps' ? 'server' : 'desktop')
+
+type Translate = { (key: string): string; has: (key: string) => boolean }
+
+/** The text of a code, null without one. A server has its own only where the shared one names a desktop. */
+function codeText(t: Translate, section: 'errors' | 'remedies', code: string, about: VdiMachine): string | null {
+  const keys = [about === 'server' && `servers.${section}.${code}`, `${section}.${code}`]
+  const key = keys.find((k): k is string => !!k && t.has(k))
+  return key ? t(key) : null
+}
+
+/** An error whose code this screen knows, null for another one. */
+export const vdiKnownError = (t: Translate, code: string, about: VdiMachine = 'desktop') => codeText(t, 'errors', code, about)
+
+/** What to do about an error, null when there is nothing to say. */
+export const vdiRemedyText = (t: Translate, code: string, about: VdiMachine = 'desktop') => codeText(t, 'remedies', code, about)
+
 /** A known VDI error code in the user's language; any other one as a general sentence with the code beside it, for support. */
-export function vdiErrorText(t: { (key: string): string; has: (key: string) => boolean }, code: string | null | undefined): string {
+export function vdiErrorText(t: Translate, code: string | null | undefined, about: VdiMachine = 'desktop'): string {
   if (!code) return ''
-  return t.has(`errors.${code}`) ? t(`errors.${code}`) : `${t('errors.generic')} (${code})`
+  return vdiKnownError(t, code, about) ?? `${t('errors.generic')} (${code})`
 }
 
 /** Where the text of a failed trial is, under `vdi`. A refusal is told by the right that is missing at that step, a silence by whether the controller had answered. */

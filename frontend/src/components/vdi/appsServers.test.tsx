@@ -9,9 +9,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { fireEvent, renderWithProviders, screen, waitFor, within } from '@/__tests__/setup/renderWithProviders'
 import { poolCreateSchema, poolPatchSchema } from '@/lib/vdi/api'
+import { dnsName } from '@/lib/vdi/broker/schemas'
 import { SERVER_SETTING_NAMES } from '@/lib/vdi/windowsScripts'
 import fr from '@/messages/fr.json'
 
+import { appsSettingsValid, NEW_APPS } from './AppsPoolFields'
 import PoolDialog from './PoolDialog'
 import PoolsTable from './PoolsTable'
 import ServersTable from './ServersTable'
@@ -193,7 +195,7 @@ describe('PoolDialog, the type of a pool', () => {
   it('says that a domain is needed first when none is offered', () => {
     apps({ options: { ...OPTIONS, domains: [] } })
     type('Name', 'office')
-    expect(screen.getByText('A domain is needed first: the provider adds them in the Portals tab, then lends them.')).toBeTruthy()
+    expect(screen.getByText('A domain is needed first, added in the Portals tab, then lent by the provider.')).toBeTruthy()
     expect(save().disabled).toBe(true)
   })
 
@@ -223,6 +225,32 @@ describe('PoolDialog, the type of a pool', () => {
     cleanup()
     open({ pool: APPS })
     expect(screen.queryByText(/Microsoft RDS licence/)).toBeNull()
+  })
+
+  it('takes for a licence server the names the API takes, and no other', () => {
+    const name = (length: number) => `${'a'.repeat(length)}`
+    const long = (length: number) => `${name(63)}.${name(63)}.${name(63)}.${name(length - 192)}`
+    const cases: Record<string, boolean> = {
+      lic: true, 'lic.corp.test': true, 'LIC-01.Corp.Test': true, '1.2': true, '10.0.0.1': true, [name(63)]: true, [long(253)]: true,
+      [name(64)]: false, [long(254)]: false, '-lic': false, 'lic-': false, 'lic.-corp': false, 'lic..corp': false, 'lic.': false, '.lic': false,
+      'lic_1': false, 'lic corp': false, 'lic:3389': false, 'https://lic': false, 'lic/': false, 'réseau': false, 'lic;x': false,
+    }
+    for (const [value, valid] of Object.entries(cases)) {
+      expect([value, appsSettingsValid({ ...NEW_APPS, licenseServer: value })]).toEqual([value, valid])
+      expect([value, dnsName().safeParse(value).success]).toEqual([value, valid])
+    }
+  })
+
+  it.each([
+    ['provider', 'pool_has_desktops', 'This pool has servers: its domain can no longer change'],
+    ['name', 'rdp_name_pattern', /Change the server names of the pool\./],
+  ])('is refused in the words of servers (%s)', async (_what, code, text) => {
+    const onSubmit = vi.fn(async (_body: unknown): Promise<string | null> => code)
+    apps({ onSubmit })
+    type('Name', 'office')
+    fireEvent.click(save())
+    const said = await screen.findByText(text)
+    expect(said.closest('[role="alert"]')!.textContent).not.toMatch(/desktop/i)
   })
 
   describe('when a pool of applications is edited', () => {
@@ -304,7 +332,8 @@ describe('PoolsTable with a pool of applications', () => {
     show({ lastError })
     const said = screen.getByTestId('vdi-pool-held-pa').textContent!
     expect(said).toMatch(text)
-    expect(said.replace(/The desktop names|a desktop number|desktop number|desktop names/gi, '')).not.toMatch(/(no|new|its|the) desktops? /i)
+    // The role of Windows, by the name its Server Manager gives it.
+    expect(said.replace('Remote Desktop Session Host', '')).not.toMatch(/desktop/i)
   })
 
   it('says that its servers go with their files, and asks once more when people are signed in', async () => {
@@ -329,7 +358,7 @@ describe('ServersTable', () => {
   type Props = React.ComponentProps<typeof ServersTable>
   const show = (servers: VdiDesktopRow[], over: Partial<Props> = {}) => {
     const props: Props = {
-      pool: APPS, servers, onMaintenance: vi.fn(), onForget: vi.fn(),
+      pool: APPS, servers, onMaintenance: vi.fn(async () => {}), onForget: vi.fn(),
       onRemove: vi.fn(async () => null), onCloseSession: vi.fn(async () => null), ...over,
     }
     return { ...props, ...renderWithProviders(<ServersTable {...props} />) }
@@ -406,6 +435,7 @@ describe('ServersTable', () => {
     ['waiting for its boot', { state: 'provisioning', prepStep: 'boot' }, ['Delete srv-1', 'Recreate srv-1']],
     ['being given its role', { state: 'provisioning', prepStep: 'role' }, []],
     ['being destroyed', { state: 'deleting' }, []],
+    ['whose computer cannot leave the domain', { state: 'deleting', error: 'ad_refused' }, ['Forget srv-1']],
   ])('offers on a server %s only what it allows, and never to give it to a user', (_what, over, names) => {
     show([row(over)])
     expect(within(screen.getByTestId('vdi-desktop-s1')).queryAllByRole('button').map(b => b.getAttribute('aria-label')).sort()).toEqual(names)
@@ -418,6 +448,39 @@ describe('ServersTable', () => {
     fireEvent.click(button('End maintenance of srv-2'))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(vi.mocked(onMaintenance).mock.calls).toEqual([[expect.objectContaining({ id: 's1' }), true], [expect.objectContaining({ id: 's2' }), false]])
+  })
+
+  it('takes no second click on the maintenance until the first is answered, on that server alone', async () => {
+    let answer = () => {}
+    const onMaintenance = vi.fn(() => new Promise<void>(resolve => { answer = resolve }))
+    show([row(), row({ id: 's2', name: 'srv-2' })], { onMaintenance })
+    const b = button('Put srv-1 in maintenance')
+    fireEvent.click(b)
+    expect(b.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(b)
+    expect(onMaintenance).toHaveBeenCalledTimes(1)
+    expect(button('Put srv-2 in maintenance').getAttribute('aria-disabled')).toBeNull()
+    await act(async () => answer())
+    expect(b.getAttribute('aria-disabled')).toBeNull()
+    fireEvent.click(b)
+    expect(onMaintenance).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['Delete srv-1', row({}, {}, { maintenance: true })],
+    ['People on srv-1', row()],
+    ['Forget srv-1', row({ state: 'deleting', error: 'ad_unreachable' })],
+  ])('closes the dialog of "%s" with its server, and never opens it again by itself', async (name, server) => {
+    const props = show([server])
+    const again = (servers: VdiDesktopRow[]) => props.rerender(<ServersTable {...props} servers={servers} />)
+    fireEvent.click(button(name))
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+    again([])
+    expect(screen.queryByRole('dialog')).toBeNull()
+    again([row({ id: 's9', name: 'srv-9' })])
+    expect(screen.queryByRole('dialog')).toBeNull()
+    again([server])
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it.each(['Recreate srv-1', 'Delete srv-1'])('keeps "%s" out of use outside of maintenance, and says why', name => {
@@ -506,6 +569,25 @@ describe('ServersTable', () => {
     })
   })
 
+  it.each(['server_silent', null])('keeps a late answer about one server away from the removal of another (%s)', async code => {
+    let answer: (code: string | null) => void = () => {}
+    const onRemove = vi.fn(() => new Promise<string | null>(resolve => { answer = resolve }))
+    const other = row({ id: 's2', name: 'srv-2' }, {}, { maintenance: true })
+    const props = show([row({}, {}, { maintenance: true }), other], { onRemove })
+    fireEvent.click(button('Delete srv-1'))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
+    props.rerender(<ServersTable {...props} servers={[other]} />)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(button('Delete srv-2'))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Delete srv-2' }))
+    expect(dialog.getByRole('button', { name: 'Delete' }).getAttribute('aria-disabled')).toBeNull()
+    await act(async () => answer(code))
+    expect(screen.getByRole('dialog', { name: 'Delete srv-2' })).toBeTruthy()
+    // Forced there, a server that was never asked would go with the people on it.
+    expect(dialog.queryByRole('button', { name: 'Delete anyway' })).toBeNull()
+    expect(dialog.queryByRole('alert')).toBeNull()
+  })
+
   it('says under the table what to do for a server in error, naming it a server', () => {
     show([row({ state: 'error', error: 'rdp_role_failed' })])
     const text = screen.getByTestId('vdi-remedy-rdp_role_failed').textContent!
@@ -513,9 +595,18 @@ describe('ServersTable', () => {
     expect(text).not.toContain('desktop')
   })
 
+  it('calls a server a server in its state, on its tooltip and in what to do', async () => {
+    show([row({ state: 'error', error: 'rdp_domain_not_found' })])
+    const cell = within(screen.getByTestId('vdi-desktop-s1-state')).getByText('The server does not find the domain')
+    fireEvent.mouseOver(cell)
+    const remedy = "Check the DNS server that the pool's networks give the servers: it must know the domain. Then recreate the server."
+    expect((await screen.findByRole('tooltip')).textContent).toBe(`The server does not find the domain. ${remedy}`)
+    expect(screen.getByTestId('vdi-remedy-rdp_domain_not_found').textContent).toBe(`The server does not find the domain${remedy}`)
+  })
+
   it('forgets the computer of a server whose VM is gone, after a word', () => {
     const { onForget } = show([row({ state: 'deleting', error: 'ad_unreachable' })])
-    fireEvent.click(button('Forget this computer'))
+    fireEvent.click(button('Forget srv-1'))
     expect(onForget).not.toHaveBeenCalled()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Forget this computer' }))
     expect(onForget).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 's1' }))
@@ -587,6 +678,27 @@ describe('ServersTable', () => {
       expect(screen.queryByRole('dialog')).toBeNull()
     })
 
+    it('are told nothing of a late answer about another server, nor kept waiting by it', async () => {
+      let answer: (code: string | null) => void = () => {}
+      const onCloseSession = vi.fn(() => new Promise<string | null>(resolve => { answer = resolve }))
+      const other = row({ id: 's2', name: 'srv-2' })
+      const props = show([row(), other], { onCloseSession })
+      const closing = async (server: string) => {
+        fireEvent.click(await screen.findByRole('button', { name: `People on ${server}` }))
+        fireEvent.click(within(await screen.findByRole('dialog', { name: server })).getByRole('button', { name: 'Close the session of VDILAB\\alice' }))
+        return within(await screen.findByRole('dialog', { name: /^Close the session/ })).getByRole('button', { name: 'Close the session' })
+      }
+      fireEvent.click(await closing('srv-1'))
+      props.rerender(<ServersTable {...props} servers={[other]} />)
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      const confirm = await closing('srv-2')
+      expect(confirm.getAttribute('aria-disabled')).toBeNull()
+      await act(async () => answer('session_gone'))
+      expect(screen.queryByText('This session is already closed')).toBeNull()
+      // The question about the other server is still there.
+      expect(screen.getByRole('dialog', { name: /^Close the session/ })).toBeTruthy()
+    })
+
     it('are shown as plain text, however they are named', async () => {
       const account = `VDILAB\\<b>${'x'.repeat(50)}</b>`
       show([row({}, { sessions: [{ ...ALICE, account }] })])
@@ -631,6 +743,17 @@ describe('VdiOverview with application servers', () => {
     fireEvent.click(alert)
     fireEvent.keyDown(alert, { key: 'Enter' })
     expect(onNavigate.mock.calls).toEqual([['desktops', 'pa'], ['desktops', 'pa']])
+  })
+
+  it('names a server in trouble a server, with why, in the list and on the tile', () => {
+    const alerts: VdiOverviewData['alerts'] = [{ kind: 'desktop_error', poolId: 'pa', desktopId: 's1', name: 'srv-1', code: 'rdp_boot_failed' }, { kind: 'pool_error', poolId: 'pa', name: 'office', code: 'rdp_name_pattern' }]
+    renderWithProviders(<VdiOverview overview={{ ...DATA, alerts }} />)
+    expect(screen.getByTestId('vdi-alert-desktop_error').textContent).toBe('Server srv-1 is in error (The server did not start)')
+    expect(screen.getByTestId('vdi-alert-pool_error').textContent).toBe('Pool office cannot be provisioned (Windows does not accept the server names)')
+    expect(screen.getByTestId('vdi-tile-alerts').textContent).toContain('Server srv-1 is in error')
+    cleanup()
+    renderWithProviders(<VdiOverview overview={{ ...DATA, alerts: [{ ...alerts[0], poolId: 'p1', name: 'vdi-1' }] }} />)
+    expect(screen.getByTestId('vdi-alert-desktop_error').textContent).toBe('Desktop vdi-1 is in error (The desktop did not start)')
   })
 
   it('makes a button only of the alerts that lead somewhere', () => {

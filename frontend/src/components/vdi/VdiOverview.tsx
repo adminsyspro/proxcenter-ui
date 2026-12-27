@@ -11,7 +11,7 @@ import type { VdiOverviewData } from './types'
 import { LoadChart } from './overview/LoadChart'
 import { SessionsCurve, StateRing } from './overview/Charts'
 import { AlertsCard, NodeRows, PoolRows, RecentSessions } from './overview/Panels'
-import { Panel, STATE_ORDER, WARNING_ALERTS } from './overview/shared'
+import { alertKey, Panel, STATE_ORDER, WARNING_ALERTS } from './overview/shared'
 
 /** Where a click on the overview leads; the pool id selects the pool of the Desktops tab. */
 export type VdiOverviewTarget = 'desktops' | 'sessions' | 'realms'
@@ -78,7 +78,7 @@ export default function VdiOverview({ overview, onNavigate, onOpenSession }: { o
             icon='ri-alarm-warning-line'
             label={t('overview.alerts')}
             value={alertCount}
-            subtitle={firstAlert ? t(`overview.alert.${firstAlert.kind}`, { name: firstAlert.name, count: firstAlert.count ?? 0 }) : t('overview.allClear')}
+            subtitle={firstAlert ? t(alertKey(firstAlert, overview.pools), { name: firstAlert.name, count: firstAlert.count ?? 0 }) : t('overview.allClear')}
             color={alertCount === 0 ? 'default' : hasError ? 'error' : 'warning'}
           />
         </Clickable>
@@ -100,7 +100,7 @@ export default function VdiOverview({ overview, onNavigate, onOpenSession }: { o
               : <Typography variant='body2' sx={{ color: 'text.secondary' }}>{resources ? t('overview.nodesEmpty') : t('overview.resourcesUnavailable')}</Typography>}
           </Panel>
         )}
-        <AlertsCard ref={alertsRef} alerts={overview.alerts} onOpen={onNavigate ? id => onNavigate('desktops', id) : undefined} />
+        <AlertsCard ref={alertsRef} alerts={overview.alerts} pools={overview.pools} onOpen={onNavigate ? id => onNavigate('desktops', id) : undefined} />
       </Box>
 
       <PoolRows pools={overview.pools} onOpen={onNavigate ? id => onNavigate('desktops', id) : undefined} />

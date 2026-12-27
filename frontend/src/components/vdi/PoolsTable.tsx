@@ -9,7 +9,7 @@ import {
 
 import ForgetDialog from './ForgetDialog'
 import { busySx, signalSx } from './PortalFields'
-import { PREP_ERRORS, TEMPLATE_ERRORS, vdiErrorText, type VdiOptions, type VdiPoolRow } from './types'
+import { machineOf, PREP_ERRORS, TEMPLATE_ERRORS, vdiErrorText, vdiRemedyText, type VdiOptions, type VdiPoolRow } from './types'
 import { usePaged } from './usePaged'
 
 interface Props {
@@ -131,7 +131,7 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
                   <TableCell>{isApps(p) ? <ServerCounts pool={p} /> : <DesktopCounts pool={p} />}</TableCell>
                   <TableCell>
                     <Typography variant='body2' noWrap={!p.lastError} sx={{ color: p.lastError ? 'error.main' : p.enabled ? 'text.primary' : 'text.secondary' }}>
-                      {p.deletingAt ? t('pools.deleting') : p.lastError ? vdiErrorText(t as any, p.lastError) : p.enabled ? t('pools.enabled') : t('pools.disabled')}
+                      {p.deletingAt ? t('pools.deleting') : p.lastError ? vdiErrorText(t as any, p.lastError, machineOf(p)) : p.enabled ? t('pools.enabled') : t('pools.disabled')}
                     </Typography>
                     {!p.protocols.includes('rdp') && (
                       <Tooltip title={t('pools.toPrepareHelp')} describeChild>
@@ -164,10 +164,10 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
       {pager}
       {pools.filter(p => p.lastError && (PREP_ERRORS.includes(p.lastError) || p.lastError === 'rdp_name_pattern')).map(p => (
         <Alert key={p.id} severity='warning' sx={{ mt: 1.5 }} data-testid={`vdi-pool-held-${p.id}`}>
-          <Typography variant='body2' sx={{ fontWeight: 600 }}>{t(`pools.${heldWords(p)}${p.lastError === 'rdp_name_pattern' ? 'Names' : ''}`, { name: p.name, error: vdiErrorText(t as any, p.lastError) })}</Typography>
+          <Typography variant='body2' sx={{ fontWeight: 600 }}>{t(`pools.${heldWords(p)}${p.lastError === 'rdp_name_pattern' ? 'Names' : ''}`, { name: p.name, error: vdiErrorText(t as any, p.lastError, machineOf(p)) })}</Typography>
           <Typography variant='body2'>
             {[
-              t(`remedies.${p.lastError}`),
+              vdiRemedyText(t as any, p.lastError!, machineOf(p)),
               // A wrong template cannot be fixed in its pool; the other causes can.
               TEMPLATE_ERRORS.includes(p.lastError!) ? t(`pools.${heldWords(p)}Pool`) : PREP_ERRORS.includes(p.lastError!) && t(`pools.${heldWords(p)}Fix`),
             ].filter(Boolean).join(' ')}

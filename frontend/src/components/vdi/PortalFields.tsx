@@ -8,21 +8,25 @@ import type { Theme } from '@mui/material/styles'
 
 import { isValidCidr } from '@/lib/net/cidr'
 
+import { vdiKnownError, vdiRemedyText, type VdiMachine } from './types'
+
 /** An error by its code. One this screen does not know keeps a sentence, the code in small beside it for support. */
-export function ErrorText({ code }: { code: string }) {
+export function ErrorText({ code, about }: { code: string; about?: VdiMachine }) {
   const t = useTranslations('vdi')
-  if (t.has(`errors.${code}` as any)) return <>{t(`errors.${code}` as any)}</>
+  const known = vdiKnownError(t as any, code, about)
+  if (known !== null) return <>{known}</>
 
   return <>{t('errors.generic')} <Typography component='span' variant='caption' sx={{ color: 'text.secondary' }}>{code}</Typography></>
 }
 
 /** Why the server refused, then what to do about it when there is something to do. */
-export function RefusalText({ code }: { code: string }) {
+export function RefusalText({ code, about }: { code: string; about?: VdiMachine }) {
   const t = useTranslations('vdi')
+  const remedy = vdiRemedyText(t as any, code, about)
   return (
     <>
-      <ErrorText code={code} />
-      {t.has(`remedies.${code}` as any) && <Box>{t(`remedies.${code}` as any)}</Box>}
+      <ErrorText code={code} about={about} />
+      {remedy !== null && <Box>{remedy}</Box>}
     </>
   )
 }

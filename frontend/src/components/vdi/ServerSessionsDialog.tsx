@@ -19,7 +19,10 @@ interface Props {
   onCloseSession: (server: VdiDesktopRow, session: VdiServerSession) => Promise<string | null>
 }
 
-/** Who is signed in to an application server, and the way to sign one of them out. */
+/**
+ * Who is signed in to an application server, and the way to sign one of them out.
+ * To be keyed by server: an answer that comes late is not for the next one.
+ */
 export default function ServerSessionsDialog({ server, onClose, onCloseSession }: Props) {
   const t = useTranslations('vdi')
   const [leaving, setLeaving] = useState<VdiServerSession | null>(null)
@@ -29,7 +32,7 @@ export default function ServerSessionsDialog({ server, onClose, onCloseSession }
   const { rows, pager } = usePaged(sessions ?? [], 'vdi-server-sessions-pager')
   const silent = server ? silentFor(server) : null
 
-  // What was said of a server is not said of the next one.
+  // Said once: not when it is opened again.
   useEffect(() => {
     setLeaving(null)
     setRefusal(null)
@@ -40,7 +43,7 @@ export default function ServerSessionsDialog({ server, onClose, onCloseSession }
     setBusy(true)
     const code = await onCloseSession(server, leaving)
     setBusy(false)
-    setLeaving(null)
+    setLeaving(s => (s === leaving ? null : s))
     setRefusal(code)
   }
 
@@ -51,7 +54,7 @@ export default function ServerSessionsDialog({ server, onClose, onCloseSession }
         <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           {refusal && (
             <Alert severity={refusal === 'session_gone' ? 'info' : 'error'}>
-              {refusal === 'server_silent' ? t('servers.closeSilent') : <RefusalText code={refusal} />}
+              {refusal === 'server_silent' ? t('servers.closeSilent') : <RefusalText code={refusal} about='server' />}
             </Alert>
           )}
           {silent !== null && <Typography variant='body2' sx={signalSx('warning')}>{t('servers.silentSince', { ago: formatDuration(silent) })}</Typography>}

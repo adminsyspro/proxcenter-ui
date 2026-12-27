@@ -16958,7 +16958,7 @@
       "licenseServer": "Lizenzserver (optional)",
       "licenseServerInvalid": "Kein DNS-Name. Beispiel: lizenzen.corp.example.com",
       "serverTemplate": "Es wird eine Vorlage mit Windows Server 2019 oder neuer benötigt.",
-      "domainNeeded": "Zuerst wird eine Domäne benötigt: Der Anbieter fügt sie auf der Registerkarte Portale hinzu und verleiht sie dann.",
+      "domainNeeded": "Zuerst wird eine Domäne benötigt, die der Anbieter auf der Registerkarte Portale hinzufügt und dann verleiht.",
       "serverNetworks": "Netzwerke der Server",
       "serverNetworksHelp": "Ein DHCP muss den Servern eine Adresse und einen DNS-Server geben, der die Domäne kennt. CIDR, eines pro Zeile, zum Beispiel 10.0.0.0/24.",
       "appsNotice": {
@@ -17057,7 +17057,32 @@
       "closeSessionOf": "Sitzung von {account} schließen",
       "closeTitle": "Sitzung von {account} schließen?",
       "closeConfirm": "Nicht gespeicherte Arbeit geht verloren.",
-      "closeSilent": "Keine Antwort vom Server: Die Sitzung ist möglicherweise bereits geschlossen."
+      "closeSilent": "Keine Antwort vom Server: Die Sitzung ist möglicherweise bereits geschlossen.",
+      "errors": {
+        "rdp_boot_failed": "Der Server ist nicht gestartet",
+        "rdp_name_pattern": "Windows akzeptiert die Server-Namen nicht",
+        "rdp_domain_not_found": "Der Server findet die Domäne nicht",
+        "rdp_domain_join_failed": "Der Server konnte der Domäne nicht beitreten",
+        "clone_failed": "Proxmox konnte den Server nicht klonen (Details im ProxCenter-Protokoll)",
+        "provisioning": "Der Server wird noch erstellt",
+        "not_in_error": "Nur ein Server in Wartung oder mit Fehler kann neu erstellt werden",
+        "networks_required": "Mindestens ein Netzwerk der Server ist erforderlich",
+        "pool_has_desktops": "Dieser Pool hat Server: Seine Domäne kann nicht mehr geändert werden",
+        "tenant_networks_missing": "Der Anbieter hat für Ihre Server noch kein Netzwerk erlaubt"
+      },
+      "remedies": {
+        "rdp_configure_failed": "Einzelheiten stehen im Audit-Protokoll. Prüfen Sie, ob das System der Vorlage RDP zulässt und der Servername höchstens 15 Zeichen hat.",
+        "rdp_not_generalized": "Zwei Server haben dieselbe Windows-Identität. Bereiten Sie mit „Windows-Vorlage vorbereiten“ eine neue Vorlage vor und verwenden Sie sie in einem neuen Pool.",
+        "rdp_verify_failed": "Einzelheiten stehen im Audit-Protokoll. Suchen Sie auf dem Server nach einer Richtlinie oder einem Programm, das die Einstellungen zurücksetzt.",
+        "rdp_name_pattern": "Ein Name hat höchstens 15 Zeichen einschließlich Server-Nummer: Buchstaben, Ziffern und Bindestriche, ohne Bindestrich am Ende. Ändern Sie die Server-Namen des Pools.",
+        "vm_missing": "Kommt die VM zurück, kommt der Server mit ihr zurück. Andernfalls löschen Sie den Server.",
+        "rdp_domain_not_found": "Prüfen Sie den DNS-Server, den die Netze des Pools den Servern geben: Er muss die Domäne kennen.",
+        "rdp_domain_join_failed": "Einzelheiten stehen im Audit-Protokoll. Prüfen Sie, ob die Server aus ihrem Netz einen Domänencontroller erreichen.",
+        "rdp_ad_name_taken": "Entfernen Sie diesen Computer aus der Domäne, wenn ihn niemand benutzt, oder ändern Sie die Server-Namen des Pools."
+      },
+      "warnings": {
+        "overlaps_portal_sources": "Der Pool ist gespeichert, aber seine Netzwerke überschneiden sich mit den erlaubten Quellen eines Portals. Halten Sie Server und Portale in getrennten Netzwerken."
+      }
     },
     "entitlements": {
       "add": "Hinzufügen",
@@ -17378,7 +17403,8 @@
         "domain_certificate": "Domäne {name}: Das Zertifikat ihres Controllers wird abgelehnt",
         "domain_refused": "Die Domäne {name} lehnt ihr Dienstkonto ab",
         "domain_locked": "Domäne {name}: Ihr Dienstkonto ist gesperrt",
-        "server_trial_ending": "Server {name}: {count, plural, one {noch # Testtag} other {noch # Testtage}}"
+        "server_trial_ending": "Server {name}: {count, plural, one {noch # Testtag} other {noch # Testtage}}",
+        "server_error": "Server {name} ist fehlerhaft"
       },
       "stateRing": "Desktops nach Status",
       "loadTitle": "VDI-Last im Zeitverlauf",

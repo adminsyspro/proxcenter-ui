@@ -390,6 +390,55 @@ describe('VdiAdmin', () => {
       expect(requests()).toEqual([['DELETE', '/api/v1/vdi/pools/pa/desktops/s1/sessions', { id: 2, sid: ALICE.sid }]])
     })
 
+    it('keeps the maintenance button busy until the list is read again', async () => {
+      let read = () => {}
+      renderWithProviders(<VdiAdmin />)
+      openTab('Desktops')
+      const b = screen.getByRole('button', { name: 'End maintenance of srv-1' })
+      mutate.mockImplementationOnce(() => new Promise<undefined>(resolve => { read = () => resolve(undefined) }))
+      fireEvent.click(b)
+      await waitFor(() => expect(mutate).toHaveBeenCalled())
+      fireEvent.click(b)
+      expect(b.getAttribute('aria-disabled')).toBe('true')
+      expect(requests()).toHaveLength(1)
+      await act(async () => read())
+      await waitFor(() => expect(b.getAttribute('aria-disabled')).toBeNull())
+    })
+
+    it('says what the page refuses in the words of servers', async () => {
+      renderWithProviders(<VdiAdmin />)
+      openTab('Desktops')
+      refuse(409, 'provisioning')
+      fireEvent.click(screen.getByRole('button', { name: 'End maintenance of srv-1' }))
+      expect(await screen.findByText('The server is still being created')).toBeTruthy()
+    })
+
+    it('warns of a network shared with a portal in the words of servers', async () => {
+      renderWithProviders(<VdiAdmin />)
+      openTab('Pools')
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+      fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({ data: { warnings: ['overlaps_portal_sources'] } })))
+      fireEvent.click((await dialog()).getByRole('button', { name: 'Save' }))
+      expect(await screen.findByText(/Keep servers and portals in separate networks\./)).toBeTruthy()
+    })
+
+    it('gives the deletion of a pool the time of the others, then lets its dialog go', async () => {
+      const late = new AbortController()
+      const limit = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(late.signal)
+      renderWithProviders(<VdiAdmin />)
+      openTab('Pools')
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+      const asked = await dialog()
+      fetchSpy.mockImplementationOnce(() => new Promise((_resolve, reject) => late.signal.addEventListener('abort', () => reject(new Error('aborted')))))
+      fireEvent.click(asked.getByRole('button', { name: 'Delete' }))
+      await waitFor(() => expect(limit).toHaveBeenCalledExactlyOnceWith(60_000))
+      expect((asked.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true)
+      late.abort()
+      expect(await screen.findByText(/ProxCenter has not answered in time/)).toBeTruthy()
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      limit.mockRestore()
+    })
+
     it('has nothing to give in the entitlements, and asks for none', () => {
       renderWithProviders(<VdiAdmin />)
       openTab('Entitlements')

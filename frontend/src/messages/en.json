@@ -17387,7 +17387,7 @@
       "licenseServer": "Licence server (optional)",
       "licenseServerInvalid": "Not a DNS name. Example: licences.corp.example.com",
       "serverTemplate": "A Windows Server 2019 template or later is needed.",
-      "domainNeeded": "A domain is needed first: the provider adds them in the Portals tab, then lends them.",
+      "domainNeeded": "A domain is needed first, added in the Portals tab, then lent by the provider.",
       "serverNetworks": "Server networks",
       "serverNetworksHelp": "A DHCP must give the servers an address and a DNS server that knows the domain. CIDR, one per line, such as 10.0.0.0/24.",
       "appsNotice": {
@@ -17486,7 +17486,32 @@
       "closeSessionOf": "Close the session of {account}",
       "closeTitle": "Close the session of {account}?",
       "closeConfirm": "Unsaved work is lost.",
-      "closeSilent": "No answer from the server: the session may be closed already."
+      "closeSilent": "No answer from the server: the session may be closed already.",
+      "errors": {
+        "rdp_boot_failed": "The server did not start",
+        "rdp_name_pattern": "Windows does not accept the server names",
+        "rdp_domain_not_found": "The server does not find the domain",
+        "rdp_domain_join_failed": "The server could not join the domain",
+        "clone_failed": "Proxmox could not clone the server (details in the ProxCenter log)",
+        "provisioning": "The server is still being created",
+        "not_in_error": "Only a server in maintenance or in error can be recreated",
+        "networks_required": "At least one server network is needed",
+        "pool_has_desktops": "This pool has servers: its domain can no longer change",
+        "tenant_networks_missing": "The provider has not allowed any network for your servers"
+      },
+      "remedies": {
+        "rdp_configure_failed": "The details are in the audit log. Check that the system of the template accepts RDP and that the server name has 15 characters at most.",
+        "rdp_not_generalized": "Two servers share the same Windows identity. Prepare a new template with \"Prepare a Windows template\" and use it in a new pool.",
+        "rdp_verify_failed": "The details are in the audit log. Look for a policy or a tool on the server that undoes the settings.",
+        "rdp_name_pattern": "A name has 15 characters at most, server number included: letters, digits and dashes, not ending with a dash. Change the server names of the pool.",
+        "vm_missing": "If the VM comes back, the server comes back with it. Otherwise, delete the server.",
+        "rdp_domain_not_found": "Check the DNS server that the pool's networks give the servers: it must know the domain.",
+        "rdp_domain_join_failed": "The details are in the audit log. Check that the servers reach a domain controller from their network.",
+        "rdp_ad_name_taken": "Remove that computer from the domain if nobody uses it, or change the server names of the pool."
+      },
+      "warnings": {
+        "overlaps_portal_sources": "The pool is saved, but its networks overlap the allowed sources of a portal. Keep servers and portals in separate networks."
+      }
     },
     "entitlements": {
       "add": "Add",
@@ -17807,7 +17832,8 @@
         "domain_certificate": "Domain {name}: the certificate of its controller is refused",
         "domain_refused": "Domain {name} refuses its service account",
         "domain_locked": "Domain {name}: its service account is locked",
-        "server_trial_ending": "Server {name}: {count, plural, one {# trial day left} other {# trial days left}}"
+        "server_trial_ending": "Server {name}: {count, plural, one {# trial day left} other {# trial days left}}",
+        "server_error": "Server {name} is in error"
       },
       "stateRing": "Desktops by state",
       "loadTitle": "Load of the VDI over time",

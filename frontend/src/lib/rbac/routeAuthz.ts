@@ -16,6 +16,7 @@ export const AUTHZ_GUARDS: readonly string[] = [
   'hasPermission',
   'requireAdmin',
   'requireProviderAdmin',
+  'requireProvider',
   'isUserSuperAdmin',
   'requireSuperAdminCaller',
   'requireBackupOperator',

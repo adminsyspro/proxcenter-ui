@@ -1,6 +1,6 @@
 // Disable or re-enable a desktop user (roadmap#285). Takes effect at the next
-// broker call (the guard answers 403 user_disabled); the user's desktop stays
-// assigned and a console already open is not closed.
+// broker call (the guard answers 403 user_disabled): a console already open is
+// closed by its portal at its next heartbeat. The user's desktop stays assigned.
 import { NextResponse } from "next/server"
 
 import { audit } from "@/lib/audit"

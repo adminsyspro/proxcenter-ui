@@ -6,6 +6,7 @@ import { createHash, generateKeyPairSync, sign as edSign } from 'node:crypto'
 import { createRequire } from 'node:module'
 import http from 'node:http'
 import https from 'node:https'
+import tls from 'node:tls'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { generateSelfSigned } from '@/lib/tls/selfSigned'
@@ -421,6 +422,84 @@ describe('broker listener, WebSocket', () => {
     expect(t.dispatch).not.toHaveBeenCalled()
     expect((await signedGet(t.port(), '/broker/v1/status')).status).toBe(200)
     expect(t.dispatch).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('broker listener, the connection it answers itself', () => {
+  const UPGRADE = 'GET /broker/v1/ws/console/x HTTP/1.1\r\nHost: broker\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n'
+  const clients: tls.TLSSocket[] = []
+  afterEach(() => {
+    for (const c of clients.splice(0)) c.destroy()
+    vi.restoreAllMocks()
+  })
+
+  /** A listener, and the sockets its server holds. */
+  async function listening() {
+    const held: tls.TLSSocket[] = []
+    const create = https.createServer
+    vi.spyOn(https, 'createServer').mockImplementation((...a: unknown[]) => {
+      const srv: https.Server = (create as any)(...a)
+      srv.on('secureConnection', (socket: tls.TLSSocket) => held.push(socket))
+      return srv
+    })
+    return { ...(await boot()), held }
+  }
+
+  /** A client that never ends its side by itself. */
+  async function client(port: number) {
+    // allowHalfOpen is a documented option that the types lack: not in a literal.
+    const options = { host: '127.0.0.1', port, rejectUnauthorized: false, allowHalfOpen: true }
+    const c = tls.connect(options)
+    clients.push(c)
+    c.on('error', () => {})
+    await new Promise<void>(res => c.once('secureConnect', () => res()))
+    return c
+  }
+
+  const answered = (c: tls.TLSSocket) => new Promise<string>((res) => {
+    let text = ''
+    c.on('data', (d) => { text += d })
+    c.once('end', () => res(text))
+  })
+
+  it.each([
+    ['an upgrade', UPGRADE, 404],
+    ['an upgrade and one byte in the same packet', `${UPGRADE}x`, 404],
+    ['what is not HTTP', 'nonsense\r\n\r\n', 400],
+  ])('lets go of a client that sent %s, read its answer and left', async (_what, sent, status) => {
+    const t = await listening()
+    const c = await client(t.port())
+    const text = answered(c)
+    c.write(sent)
+    expect(await text).toMatch(new RegExp(`^HTTP/1\\.1 ${status} `))
+    c.destroy()
+    await vi.waitFor(() => expect(t.held.map(s => s.destroyed)).toEqual([true]), { timeout: 2_000 })
+  })
+
+  it('answers 404 and lets go of a client whose extra byte comes in a packet of its own', async () => {
+    const t = await listening()
+    const c = await client(t.port())
+    c.setNoDelay(true)
+    const text = answered(c)
+    c.write(UPGRADE)
+    c.write('x')
+    expect(await text).toMatch(/^HTTP\/1\.1 404 [^]*\{"error":"not_found"\}$/)
+    c.destroy()
+    await vi.waitFor(() => expect(t.held.map(s => s.destroyed)).toEqual([true]), { timeout: 2_000 })
+  })
+
+  it.each([
+    ['an upgrade', UPGRADE],
+    ['an upgrade and one byte', `${UPGRADE}x`],
+    ['what is not HTTP', 'nonsense\r\n\r\n'],
+  ])('lets go of a client that sent %s, and neither reads nor leaves; it does not hold back the stop', async (_what, sent) => {
+    const t = await listening()
+    const c = await client(t.port())
+    c.write(sent)
+    await vi.waitFor(() => expect(t.held.map(s => s.destroyed)).toEqual([true]), { timeout: 2_000 })
+    const from = Date.now()
+    await t.l.stop()
+    expect(Date.now() - from).toBeLessThan(1_000)
   })
 })
 

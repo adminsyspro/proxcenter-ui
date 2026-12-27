@@ -58,11 +58,22 @@ function sendJson(res, status, body, headers = {}) {
   res.end(text)
 }
 
+/**
+ * Answers on a socket the HTTP server no longer looks after, then lets go of it:
+ * nobody would see its client leave. What the client still sends is read and
+ * dropped, as closing over unread bytes could cost it the answer.
+ */
+function answerAndClose(socket, response) {
+  socket.on('error', () => {})
+  socket.on('finish', () => socket.destroy())
+  socket.resume()
+  socket.end(response)
+}
+
 /** The answer to any request to upgrade to a WebSocket. */
 function refuseUpgrade(socket) {
-  socket.on('error', () => {})
   const text = '{"error":"not_found"}'
-  socket.end(`HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: ${text.length}\r\nConnection: close\r\n\r\n${text}`)
+  answerAndClose(socket, `HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: ${text.length}\r\nConnection: close\r\n\r\n${text}`)
 }
 
 /**
@@ -156,7 +167,7 @@ function createBrokerListener(deps) {
     srv.requestTimeout = 30_000
     srv.headersTimeout = 15_000
     srv.on('upgrade', (_req, socket) => refuseUpgrade(socket))
-    srv.on('clientError', (_e, socket) => { if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); else socket.destroy() })
+    srv.on('clientError', (_e, socket) => { if (socket.writable) answerAndClose(socket, 'HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); else socket.destroy() })
     srv.on('error', (e) => log.error('[broker] listener error:', e && e.message ? e.message : e))
     await new Promise((resolve, reject) => {
       srv.once('error', reject)

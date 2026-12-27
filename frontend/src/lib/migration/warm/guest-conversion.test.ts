@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/ssh/exec", async (importActual) => ({ ...(await importActual<typeof import("@/lib/ssh/exec")>()), executeSSH: vi.fn() }))
 
+import { NodeRestartedError } from "./node-boot"
 import { executeSSH } from "@/lib/ssh/exec"
 import { conversionSweepCommand } from "../conversion-sweep"
 import { virtV2vBackportProbe } from "../virt-v2v-backport"
@@ -309,6 +310,32 @@ describe("convertGuestAtCutover", () => {
   beforeEach(() => {
     ssh.mockReset()
     log.mockClear()
+  })
+
+  // After a restart the device path and the process ids of the node mean something else.
+  it.each([
+    ["before the overlays are opened", 0, 0],
+    ["before the converted disks are written back", 1, 1],
+  ])("stops for good when the node restarted %s", async (_when, okChecks, expectedLaunches) => {
+    node()
+    let checks = 0
+    const checkNode = async () => { if (checks++ >= okChecks) throw new NodeRestartedError() }
+    await expect(convertGuestAtCutover({ ...base, checkNode })).rejects.toBeInstanceOf(NodeRestartedError)
+    expect(launches()).toHaveLength(expectedLaunches)
+  })
+
+  it("notices a restart while it waits for the disks to be written back, and kills no process of the new boot", async () => {
+    node({ commit: ["RUNNING"] })
+    const checkNode = async () => { if (launches().length === 2) throw new NodeRestartedError() }
+    await expect(convertGuestAtCutover({ ...base, checkNode, checkNodeMs: 1 })).rejects.toBeInstanceOf(NodeRestartedError)
+    expect(launches()).toHaveLength(2)
+    expect(commands().some(c => c.startsWith("pkill -TERM -P"))).toBe(false)
+  })
+
+  it("goes on waiting when the node only fails to answer the check", async () => {
+    node({ commit: ["RUNNING", "RUNNING", "RUNNING", "ok"] })
+    const checkNode = async () => { if (launches().length === 2) throw new Error("connect ETIMEDOUT") }
+    expect((await convertGuestAtCutover({ ...base, checkNode, checkNodeMs: 1 })).converted).toBe(true)
   })
 
   it("does not run virt-v2v on a Windows release it does not know (#1173)", async () => {

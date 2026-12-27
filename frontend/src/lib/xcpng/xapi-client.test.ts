@@ -622,7 +622,7 @@ describe("xcpng/xapi-client", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it("continues destroying a snapshot after one VDI exhausts its retries", async () => {
+  it("destroys the other disks but keeps the named snapshot of a disk still in use", async () => {
     vi.useFakeTimers()
     fetchMock
       .mockResolvedValueOnce(success({
@@ -637,13 +637,9 @@ describe("xcpng/xapi-client", () => {
       .mockResolvedValueOnce(failure("VDI_IN_USE", ["OpaqueRef:vdi-1"]))
       .mockResolvedValueOnce(success([]))
       .mockResolvedValueOnce(failure("VDI_IN_USE", ["OpaqueRef:vdi-1"]))
-      .mockResolvedValueOnce(success([]))
       .mockResolvedValueOnce(failure("VDI_IN_USE", ["OpaqueRef:vdi-1"]))
-      .mockResolvedValueOnce(success([]))
       .mockResolvedValueOnce(failure("VDI_IN_USE", ["OpaqueRef:vdi-1"]))
-      .mockResolvedValueOnce(success([]))
       .mockResolvedValueOnce(failure("VDI_IN_USE", ["OpaqueRef:vdi-1"]))
-      .mockResolvedValueOnce(success(null))
       .mockResolvedValueOnce(success(null))
 
     const pending = xapiDestroySnapshot(session, "OpaqueRef:snapshot")
@@ -657,10 +653,37 @@ describe("xcpng/xapi-client", () => {
       method: "VDI.destroy",
       params: [session.ref, "OpaqueRef:vdi-2"],
     }))
-    expect(calls).toContainEqual(expect.objectContaining({
-      method: "VM.destroy",
-      params: [session.ref, "OpaqueRef:snapshot"],
-    }))
+    // One detach only: on a dead connection each one hangs a minute, and frees nothing.
+    expect(calls.filter(call => call.method === "VDI.get_VBDs")).toHaveLength(1)
+    // Its name is how a later sweep, or the operator, finds what is left (roadmap#315).
+    expect(calls.map(call => call.method)).not.toContain("VM.destroy")
+  })
+
+  it("tries a disk in use once when asked for a single attempt", async () => {
+    fetchMock
+      .mockResolvedValueOnce(success({ uuid: "snap-uuid", name_label: "snapshot", VBDs: ["OpaqueRef:vbd-1"] }))
+      .mockResolvedValueOnce(success({ type: "Disk", empty: false, VDI: "OpaqueRef:vdi-1", userdevice: "0" }))
+      .mockResolvedValueOnce(success({ uuid: "vdi-uuid-1", snapshot_of: "OpaqueRef:source-1", virtual_size: 1024 }))
+      .mockResolvedValueOnce(failure("VDI_IN_USE", ["OpaqueRef:vdi-1"]))
+
+    await expect(xapiDestroySnapshot(session, "OpaqueRef:snapshot", { attempts: 1 })).rejects.toThrow("partially destroyed")
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  // What a partly destroyed snapshot looks like on the next try.
+  it("still destroys the last disk of a snapshot whose other disk is gone", async () => {
+    fetchMock
+      .mockResolvedValueOnce(success({ uuid: "snap-uuid", name_label: "snapshot", VBDs: ["OpaqueRef:vbd-1", "OpaqueRef:vbd-2"] }))
+      .mockResolvedValueOnce(success({ type: "Disk", empty: false, VDI: "OpaqueRef:gone", userdevice: "0" }))
+      .mockResolvedValueOnce(failure("HANDLE_INVALID", ["VDI", "OpaqueRef:gone"]))
+      .mockResolvedValueOnce(success({ type: "Disk", empty: false, VDI: "OpaqueRef:vdi-2", userdevice: "1" }))
+      .mockResolvedValueOnce(success({ uuid: "vdi-uuid-2", snapshot_of: "OpaqueRef:source-2", virtual_size: 2048 }))
+      .mockResolvedValueOnce(success(null))
+      .mockResolvedValueOnce(success(null))
+
+    await xapiDestroySnapshot(session, "OpaqueRef:snapshot")
+    const calls = fetchMock.mock.calls.map((_, index) => requestAt(index))
+    expect(calls.slice(-2).map(c => [c.method, c.params.at(-1)])).toEqual([["VDI.destroy", "OpaqueRef:vdi-2"], ["VM.destroy", "OpaqueRef:snapshot"]])
   })
 
   it("rejects when a snapshot name label cannot be read", async () => {

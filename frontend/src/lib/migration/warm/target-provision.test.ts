@@ -23,6 +23,7 @@ vi.mock("./job-control", () => ({ updateJob: vi.fn(async () => {}), updateJobLiv
 import { executeSSH, type SSHExecOpts } from "@/lib/ssh/exec"
 import { allocateAndMapBlockVolume, type AllocateAndMapArgs, type AllocatedVolume } from "../pvesm-alloc"
 import { appendLog, updateJob, updateJobLive } from "./job-control"
+import { NODE_BOOT_CMD } from "./node-boot"
 import { buildThickZeroScript, provisionBlockTargets, ZERO_MODE_OFFLOAD_MARKER, type ProvisionDisk } from "./target-provision"
 
 const GiB = 1024 ** 3
@@ -60,7 +61,7 @@ beforeEach(() => {
       opts?.onData?.(`${ZERO_MODE_OFFLOAD_MARKER}\n`)
       opts?.onData?.(`${10 * GiB} bytes copied, 10.000 s\n`)
     }
-    return { success: true, output: "" }
+    return { success: true, output: command === NODE_BOOT_CMD ? "0f3c1a52-6d1e-4b7a-9c55-1f2e3d4c5b6a\n" : "" }
   })
 })
 
@@ -113,6 +114,7 @@ describe("provisionBlockTargets with one storage per disk (#317 lot 2)", () => {
     ])
     expect(allocatedVolumes.map(v => v.volumeId)).toEqual(["DatastoreVM:vm-250-disk-0", "DatastoreVM:vm-250-disk-1"])
     expect(sshCommands).toEqual([
+      NODE_BOOT_CMD,
       "blkdiscard '/dev/DatastoreVM/vm-250-disk-0' 2>/dev/null || true",
       "blkdiscard '/dev/DatastoreVM/vm-250-disk-1' 2>/dev/null || true",
     ])
@@ -131,11 +133,24 @@ describe("provisionBlockTargets with one storage per disk (#317 lot 2)", () => {
     expect(logs().filter(m => m.startsWith("Disk 1: zeroing") || m.startsWith("Disk 2: zeroing"))).toHaveLength(2)
   })
 
+  it("allocates nothing when the node's boot id cannot be read: later writes could not be checked", async () => {
+    vi.mocked(executeSSH).mockResolvedValue({ success: false, error: "connect ETIMEDOUT" })
+    vi.useFakeTimers()
+    try {
+      const p = expect(run([{ key: 0, capacityBytes: 10 * GiB, storage: "ceph", storageType: "rbd" }])).rejects.toThrow(/boot id .*ETIMEDOUT/)
+      await vi.advanceTimersByTimeAsync(60_000)
+      await p
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(allocateAndMapBlockVolume).not.toHaveBeenCalled()
+  })
+
   it("fails hard when a thick target cannot be zeroed, with the device and the node's reason", async () => {
     vi.mocked(executeSSH).mockImplementation(async (_c, _h, command: string) => {
       sshCommands.push(command)
       if (command.startsWith(ZERO_SCRIPT_PREFIX)) return { success: false, output: "blkdiscard: BLKZEROOUT ioctl failed: Input/output error", error: "Exit code 1" }
-      return { success: true, output: "" }
+      return { success: true, output: command === NODE_BOOT_CMD ? "0f3c1a52-6d1e-4b7a-9c55-1f2e3d4c5b6a\n" : "" }
     })
     await expect(run([{ key: 0, capacityBytes: 10 * GiB, storage: "vg-thick", storageType: "lvm" }]))
       .rejects.toThrow(/Failed to zero thick target \/dev\/vg-thick\/vm-250-disk-0 .*Input\/output error/)

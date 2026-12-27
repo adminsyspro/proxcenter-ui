@@ -13,6 +13,7 @@ vi.mock("@/lib/ssh/exec", async (importActual) => {
   return { ...actual, executeSSH: vi.fn() }
 })
 import { executeSSH } from "@/lib/ssh/exec"
+import { VDDK_ATTACH_TIMEOUT_MS } from "./vddk-reader"
 const mockSSH = executeSSH as unknown as ReturnType<typeof vi.fn>
 
 const TARGET: XapiNbdTarget = {
@@ -27,7 +28,7 @@ describe("buildNbdkitXapiCmd", () => {
   it("builds a read-only TLS nbd plugin command with a safely escaped export", () => {
     const cmd = buildNbdkitXapiCmd(TARGET, "/tmp/xapi.sock.ca")
 
-    expect(cmd).toContain("nbdkit -f -r -U '/tmp/xapi.sock' --filter=rate nbd")
+    expect(cmd).toContain("nbdkit -f -r -U '/tmp/xapi.sock' --filter=rate --filter=retry nbd retries=5 retry-delay=2")
     expect(cmd).toContain("hostname='10.0.0.9'")
     expect(cmd).toContain("port='10809'")
     expect(cmd).toContain("export='vdi/abc?session_id=OpaqueRef:session'")
@@ -134,6 +135,35 @@ describe("startXapiReader", () => {
     expect(launchCmd.indexOf("mkdir -p '/tmp/xapi.sock.ca'")).toBeLessThan(launchCmd.indexOf("nohup nbdkit"))
     // A rate file left by an earlier reader on the same socket must not cap this one.
     expect(launchCmd).toContain("rm -f '/tmp/xapi.sock' '/tmp/xapi.sock.rate';")
+  })
+
+  // The retry filter repeats a failed open for about a minute, past the 30 s default.
+  it("gives the attach the time of the retry filter", async () => {
+    mockSSH.mockReset()
+      .mockResolvedValueOnce({ success: true, output: "1" })
+      .mockResolvedValueOnce({ success: true, output: "EXISTS" })
+      .mockResolvedValueOnce({ success: true, output: "NBD_DEV=/dev/nbd0" })
+    await startXapiReader("conn", "10.0.0.1", TARGET, { intervalMs: 0 })
+    expect(mockSSH.mock.calls[2][3]).toBe(VDDK_ATTACH_TIMEOUT_MS)
+  })
+
+  it("gives up the attach at once when the migration is cancelled", async () => {
+    vi.useFakeTimers()
+    try {
+      let cancelled = false
+      let refuse: (v: unknown) => void = () => {}
+      mockSSH.mockReset()
+        .mockResolvedValueOnce({ success: true, output: "1" })
+        .mockResolvedValueOnce({ success: true, output: "EXISTS" })
+        .mockImplementationOnce(() => new Promise(r => { refuse = r }))
+        // Stopping nbdkit is what makes nbd-client return.
+        .mockImplementation(async (_c, _ip, cmd?: string) => { if (cmd?.includes("pkill")) refuse({ success: false, output: "" }); return { success: true, output: "" } })
+      const run = startXapiReader("conn", "10.0.0.1", TARGET, { intervalMs: 0, cancelled: () => cancelled }).then(() => null, (e: Error) => e)
+      await vi.advanceTimersByTimeAsync(10_000)
+      cancelled = true
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect((await run)?.message).toBe("Migration cancelled")
+    } finally { vi.useRealTimers() }
   })
 
   it("tears down and rejects when the socket never appears", async () => {

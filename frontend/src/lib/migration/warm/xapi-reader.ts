@@ -1,5 +1,6 @@
 import { executeSSH, shellEscape } from "@/lib/ssh/exec"
-import { buildNbdConnectCmd, buildReaderTeardownCmd, NBD_DEVICE_RE, nbdAttachError, type PollOpts } from "./vddk-reader"
+import { attachUnlessCancelled, buildReaderTeardownCmd, NBD_DEVICE_RE, nbdAttachError, type PollOpts } from "./vddk-reader"
+import { NBDKIT_RETRY_FILTER, NBDKIT_RETRY_PARAMS } from "./vddk-cmd"
 import { nbdkitRateFilterArgs, rateFileOf } from "./rate-file"
 import type { Extent } from "./extents"
 import { type SshTarget } from "@/lib/ssh/node-endpoint-core"
@@ -41,7 +42,7 @@ export function buildNbdkitXapiCmd(t: XapiNbdTarget, caDir: string): string {
   // -f: stay in the foreground of the backgrounded launch, so errors land in the
   // reader's log rather than syslog (same reason as buildNbdkitVddkCmd).
   const rate = nbdkitRateFilterArgs(t.sock, t.initialRateMbps ?? 0)
-  return ["nbdkit", "-f", "-r", "-U", shellEscape(t.sock), ...rate.filters, "nbd",
+  return ["nbdkit", "-f", "-r", "-U", shellEscape(t.sock), ...rate.filters, ...NBDKIT_RETRY_FILTER, "nbd", ...NBDKIT_RETRY_PARAMS,
     `hostname=${shellEscape(t.address)}`, `port=${shellEscape(String(t.port))}`,
     `export=${shellEscape(t.exportname)}`, "tls=require",
     `tls-certificates=${shellEscape(caDir)}`, ...rate.params].join(" ")
@@ -97,22 +98,32 @@ export async function startXapiReader(connectionId: string, nodeIp: SshTarget, t
     throw new Error(`failed to launch nbdkit nbd reader: ${redactLogTail(launchRes.error || launchRes.output || "")}`)
   }
   let ready = false
-  for (let i = 0; i < maxAttempts; i++) {
+  for (let i = 0; i < maxAttempts && !poll.cancelled?.(); i++) {
     const check = await executeSSH(connectionId, nodeIp, `test -S ${shellEscape(t.sock)} && echo EXISTS`, undefined, { op: 'migration.warm' })
     if (check.output?.includes("EXISTS")) { ready = true; break }
     if (intervalMs > 0) await new Promise(r => setTimeout(r, intervalMs))
   }
   if (!ready) {
+    if (poll.cancelled?.()) {
+      await stopXapiReader(connectionId, nodeIp, { nbdDev: "", sock: t.sock, logFile, caDir }).catch(() => {})
+      throw new Error("Migration cancelled")
+    }
     const log = await executeSSH(connectionId, nodeIp, `cat ${shellEscape(logFile)} 2>/dev/null | tail -n 20`, undefined, { op: 'migration.warm' })
     // No device was attached yet, so pass nbdDev:"" - teardown must not
     // `nbd-client -d` a device this reader never owned.
     await stopXapiReader(connectionId, nodeIp, { nbdDev: "", sock: t.sock, logFile, caDir }).catch(() => {})
     throw new Error(`nbdkit nbd socket never appeared. nbdkit log: ${redactLogTail(log.output)}`)
   }
-  const connect = await executeSSH(connectionId, nodeIp, buildNbdConnectCmd(t.sock), undefined, { op: 'migration.warm' })
+  // The retry filter repeats a failed open here, as on the VDDK path.
+  const connect = await attachUnlessCancelled(connectionId, nodeIp, t.sock, poll.cancelled,
+    () => stopXapiReader(connectionId, nodeIp, { nbdDev: "", sock: t.sock, logFile, caDir }))
   const reported = (connect.output ?? "").split("\n").map(l => l.trim()).find(l => l.startsWith("NBD_DEV="))?.slice("NBD_DEV=".length).trim() ?? ""
   // Remote output: only a real /dev/nbdN may reach the dd and teardown commands.
   const nbdDev = NBD_DEVICE_RE.test(reported) ? reported : ""
+  if (poll.cancelled?.()) {
+    await stopXapiReader(connectionId, nodeIp, { nbdDev, sock: t.sock, logFile, caDir }).catch(() => {})
+    throw new Error("Migration cancelled")
+  }
   if (!connect.success || !nbdDev) {
     const log = await executeSSH(connectionId, nodeIp, `cat ${shellEscape(logFile)} 2>/dev/null | tail -n 40`, undefined, { op: 'migration.warm' })
     await stopXapiReader(connectionId, nodeIp, { nbdDev, sock: t.sock, logFile, caDir }).catch(() => {})

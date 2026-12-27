@@ -1,6 +1,7 @@
 import { getTenantPrisma } from "@/lib/tenant"
 import { TERMINAL_STATUSES } from "@/lib/tasks/sharedTask"
 import { startOperatorSignalWatch, stopOperatorSignalWatch } from "@/lib/migration/operator-signals"
+import { NodeRestartedError } from "./node-boot"
 import type { WarmStatus, LogEntry, WarmLogStep } from "./types"
 
 // ── Job tracking (per-orchestrator, mirrors the other migration pipelines) ──
@@ -279,7 +280,7 @@ export async function runDeltaPassWithRetry<T>(
     try {
       return await run()
     } catch (e: any) {
-      if (isCancelled(jobId)) throw e
+      if (isCancelled(jobId) || e instanceof NodeRestartedError) throw e
       const msg = e?.message || String(e)
       if (attempt >= maxAttempts) {
         throw new Error(`${passLabel} failed ${attempt} times in a row, last error: ${msg}`)

@@ -6,6 +6,7 @@ import { waitForPveTask } from "../pve-tasks"
 import { parseDdProgress } from "./dd-progress"
 import { updateJob, updateJobLive, appendLog } from "./job-control"
 import { scaleWarmProgress, APPLY_TIMEOUT_MS, APPLY_INACTIVITY_MS, PROGRESS_LOG_INTERVAL_MS } from "./apply"
+import { rememberNodeBoot } from "./node-boot"
 import { ZERO_RATE_MIB, zeroSliceBytes, describeZeroRateLimit } from "./zero-rate"
 import { type SshTarget } from "@/lib/ssh/node-endpoint-core"
 
@@ -213,6 +214,7 @@ export async function provisionBlockTargets(a: {
   const sliceMiB = zeroSliceBytes(rateLimitMBps * ZERO_RATE_MIB) / ZERO_RATE_MIB
   const targetDev = new Map<number, string>()
   await updateJob(jobId, "preparing_disks")
+  await rememberNodeBoot(jobId, connectionId, nodeIp)
   const zeroTotalBytes = disks.filter(needsThickZero).reduce((s, d) => s + d.capacityBytes, 0)
   let zeroedBytes = 0
   let lastZeroPct = 0

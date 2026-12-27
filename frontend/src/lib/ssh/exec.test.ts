@@ -189,6 +189,17 @@ describe("executeSSHDirect (ssh2 wiring)", () => {
     expect(chunks.join("")).toContain("1073741824 bytes")
   })
 
+  // ssh2 closes with a null code when a signal killed the command: a dd killed
+  // by a node shutting down used to count as a finished copy.
+  it("reports a command killed by a signal as a failure, with the signal and its output", async () => {
+    const p = executeSSHDirect({ op: "migration.common", host: "h", port: 22, user: "root", password: "pw", command: "x" })
+    await flush()
+    const c = h.clients.at(-1)!
+    c._stream!.emit("data", Buffer.from("half done"))
+    c._stream!.emit("close", null, "SIGTERM", false, "")
+    await expect(p).resolves.toEqual({ success: false, output: "half done", error: "Killed by signal SIGTERM" })
+  })
+
   it("reports a non-zero exit as failure while preserving stdout (2>&1 diagnostics)", async () => {
     const p = executeSSHDirect({ op: "migration.common", host: "h", port: 22, user: "root", password: "pw", command: "x" })
     await flush()

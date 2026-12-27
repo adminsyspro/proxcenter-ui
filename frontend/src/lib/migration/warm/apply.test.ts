@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest"
 
 import { applyExtentsWithProgress, warmFinalTransfer } from "./apply"
+import { buildEndCopyCmd, COPY_STOPPED } from "./cancel-watch"
 import { applyTimeoutMs } from "./copy-rate"
+import { newCopyCursor } from "./copy-resume"
 
 describe("warmFinalTransfer", () => {
   it("leaves the disks' capacity as totalBytes and every pass's bytes as bytesTransferred", () => {
@@ -52,6 +54,7 @@ describe("applyExtentsWithProgress", () => {
         pass: { status: "full_copy", currentStep: "full_copy", rangeStart: 10, rangeEnd: 80, totalBytes: 1024 ** 3, doneBytes: 0, lastPct: 10 },
       })
       const outcome = run.then(() => null, (e: Error) => e)
+      await vi.advanceTimersByTimeAsync(0) // the copy has started
       cancelled.value = true
       await vi.advanceTimersByTimeAsync(3000)
       expect(vi.mocked(executeSSH).mock.calls[1][2]).toContain("pkill -f '[d]d if=/dev/nbd2 '")
@@ -113,5 +116,61 @@ describe("applyExtentsWithProgress", () => {
     })
     await new Promise(r => setTimeout(r, 0))
     expect(updateJobLive).toHaveBeenCalledTimes(1)
+  })
+
+  // roadmap#315: the full copy resumes with what a failed command left undone.
+  describe("with a cursor", () => {
+    const MiB = 1024 * 1024
+    const args = (over: Record<string, unknown> = {}) => ({
+      jobId: "jr", connectionId: "c", nodeIp: "10.0.0.1", nbdDev: "/dev/nbd2", dev: "/dev/vg/vm-1-disk-0",
+      extents: [{ offset: 0, length: 64 * MiB }], capacityBytes: 64 * MiB, label: "block apply failed", diskIndex: 0,
+      pass: { status: "full_copy" as const, currentStep: "full_copy", rangeStart: 10, rangeEnd: 80, totalBytes: 64 * MiB, doneBytes: 0, lastPct: 10 },
+      ...over,
+    })
+    const fail = (async (_c: string, _ip: string, _cmd: string, _t: number, o: any) => {
+      o.onData(`\r${16 * MiB} bytes (17 MB, 16 MiB) copied, 2 s, 8 MB/s`)
+      return { success: false, output: `\r${16 * MiB} bytes (17 MB, 16 MiB) copied, 2 s, 8 MB/s\ndd: error reading '/dev/nbd2': Input/output error\n` }
+    }) as any
+
+    it("copies only what is left, once the previous copy is confirmed stopped", async () => {
+      const { executeSSH } = await import("@/lib/ssh/exec")
+      const cursor = newCopyCursor([{ offset: 0, length: 64 * MiB }], 64 * MiB)
+      vi.mocked(executeSSH).mockReset().mockImplementationOnce(fail)
+      await expect(applyExtentsWithProgress(args({ cursor }))).rejects.toThrow(/^block apply failed on disk 1: dd: error reading '\/dev\/nbd2': Input\/output error$/)
+      expect(cursor.remaining).toEqual([{ offset: 16 * MiB, length: 48 * MiB }])
+
+      vi.mocked(executeSSH).mockReset()
+        .mockResolvedValueOnce({ success: true, output: `${COPY_STOPPED}\n` } as any)
+        .mockResolvedValueOnce({ success: true, output: "" } as any)
+      await applyExtentsWithProgress(args({ cursor, nbdDev: "/dev/nbd5" }))
+      const cmds = vi.mocked(executeSSH).mock.calls.map(c => c[2])
+      expect(cmds[0]).toBe(buildEndCopyCmd("/dev/vg/vm-1-disk-0"))
+      expect(cmds[1]).toContain(`skip=${16 * MiB} count=${48 * MiB} seek=${16 * MiB}`)
+      expect(cursor.remaining).toEqual([])
+    })
+
+    it("writes nothing while the previous copy may still run on the node", async () => {
+      const { executeSSH } = await import("@/lib/ssh/exec")
+      vi.mocked(executeSSH).mockReset().mockImplementationOnce(fail)
+      await applyExtentsWithProgress(args({ jobId: "jr2" })).catch(() => {})
+      vi.mocked(executeSSH).mockReset().mockResolvedValue({ success: false, output: "copy-still-running" } as any)
+      await expect(applyExtentsWithProgress(args({ jobId: "jr2" }))).rejects.toThrow("the previous copy to /dev/vg/vm-1-disk-0 is still running on the node")
+      expect(vi.mocked(executeSSH).mock.calls.every(c => !c[2].includes("dd if="))).toBe(true)
+    })
+
+    it("counts what earlier attempts copied in the progress it reports", async () => {
+      const { executeSSH } = await import("@/lib/ssh/exec")
+      const { updateJobLive } = await import("./job-control")
+      vi.mocked(updateJobLive).mockClear()
+      const cursor = newCopyCursor([{ offset: 0, length: 64 * MiB }], 64 * MiB)
+      cursor.remaining = [{ offset: 32 * MiB, length: 32 * MiB }]
+      vi.mocked(executeSSH).mockReset().mockImplementation((async (_c: string, _ip: string, _cmd: string, _t: number, o: any) => {
+        o.onData(`${16 * MiB} bytes (17 MB, 16 MiB) copied, 11 s, 1.5 MB/s\r`)
+        return { success: true, output: "" }
+      }) as any)
+      await applyExtentsWithProgress(args({ jobId: "jr3", cursor }))
+      await new Promise(r => setTimeout(r, 0))
+      expect(vi.mocked(updateJobLive).mock.calls[0][2]).toMatchObject({ bytesTransferred: BigInt(48 * MiB) })
+    })
   })
 })

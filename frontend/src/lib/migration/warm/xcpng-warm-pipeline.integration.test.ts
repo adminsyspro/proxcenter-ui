@@ -102,6 +102,8 @@ import { requestWarmCutover, requestWarmForcePowerOff, requestWarmTest, cancelWa
 import { runXcpngWarmMigration, XCPNG_SNAPSHOT_PREFIX } from "./xcpng-warm-pipeline"
 import { runMigrationTest } from "./migration-test"
 import { openCopyRateGovernor } from "./copy-rate-governor"
+import { COPY_STOPPED } from "./cancel-watch"
+import { NODE_BOOT_CMD } from "./node-boot"
 
 // ── Fixtures ──
 
@@ -149,6 +151,8 @@ let changedBlocks: Array<Extent[] | Error>
 let guestHalted: boolean
 let shutdownRefused: boolean
 let applyFails: boolean
+/** Block applies whose read of the source fails after 2 GiB, a network cut (roadmap#315). */
+let readCuts: number
 /** Fake wall time one block-apply script takes (moves the fake clock). */
 let applyWallMs: number
 /** Reader tag substring whose startXapiReader must fail (e.g. "vrfy"). */
@@ -175,11 +179,20 @@ function ok(output = "") {
 
 // ── SSH command router ──
 
+const BOOT_ID = "0f3c1a52-6d1e-4b7a-9c55-1f2e3d4c5b6a"
+let nodeBootId = BOOT_ID
+
 async function sshRouter(_connId: string, _host: string, command: string, _timeoutMs?: number, opts?: SSHExecOpts) {
   sshCommands.push(command)
+  if (command === NODE_BOOT_CMD) return ok(`${nodeBootId}\n`)
   if (command.includes("dd if=")) {
     // A block-apply script from buildApplyScripts (one dd per merged extent).
     if (applyFails) return { success: false as const, error: "dd: error writing '/dev/zvol/DatastoreVM/vm-900-disk-0': Input/output error" }
+    if (readCuts > 0) {
+      readCuts--
+      opts?.onData?.("2147483648 bytes (2.1 GB, 2.0 GiB) copied, 20 s, 107 MB/s\r")
+      return { success: false as const, error: "dd: error reading '/dev/nbd0': Input/output error" }
+    }
     // Two dd progress lines: the first flushes a live progress write, the second
     // lands inside the throttle window and is dropped.
     opts?.onData?.("1073741824 bytes (1.1 GB, 1.0 GiB) copied, 10 s, 107 MB/s\r")
@@ -187,6 +200,7 @@ async function sshRouter(_connId: string, _host: string, command: string, _timeo
     vi.setSystemTime(Date.now() + applyWallMs)
     return ok("")
   }
+  if (command.startsWith('p="[d]d if=')) return ok(`${COPY_STOPPED}\n`)
   if (command.startsWith("sz=$(blockdev --getsize64")) {
     // Thick zero script (plain LVM): the array refuses the offload, zeros stream.
     opts?.onData?.("blkdiscard-refused: Operation not supported\n")
@@ -316,6 +330,7 @@ beforeEach(() => {
   guestHalted = false
   shutdownRefused = false
   applyFails = false
+  readCuts = 0
   applyWallMs = 400_000
   readerFailsFor = null
   rbdMapped = false
@@ -345,6 +360,7 @@ beforeEach(() => {
   })
   vi.mocked(checkNbdNodePreflight).mockResolvedValue({ ok: true, missing: [] })
   vi.mocked(executeSSH).mockImplementation(sshRouter as any)
+  nodeBootId = BOOT_ID
   vi.mocked(pveFetch).mockImplementation(pveRouter as any)
 
   // The real allocation registers a slot in the pipeline's cleanup array before
@@ -460,7 +476,8 @@ describe("runXcpngWarmMigration CBT path", () => {
       `${XCPNG_SNAPSHOT_PREFIX}-full`, `${XCPNG_SNAPSHOT_PREFIX}-delta-1`, `${XCPNG_SNAPSHOT_PREFIX}-delta-2`, `${XCPNG_SNAPSHOT_PREFIX}-cutover`,
     ])
     expect(destroyed).toEqual(["OpaqueRef:snap1", "OpaqueRef:snap2", "OpaqueRef:snap3", "OpaqueRef:snap4"])
-    expect(xapiFindSnapshotsByPrefix).not.toHaveBeenCalled()
+    // what an earlier run left is looked for before the first snapshot and once more at the end (roadmap#315)
+    expect(xapiFindSnapshotsByPrefix).toHaveBeenCalledTimes(2)
     // the delta was asked between consecutive snapshots of the same VDI
     expect(xapiListChangedBlocks).toHaveBeenNthCalledWith(1, expect.anything(), "OpaqueRef:snapvdi1-0", "OpaqueRef:snapvdi2-0", DISK_BYTES)
     expect(xapiListChangedBlocks).toHaveBeenCalledTimes(3)
@@ -555,6 +572,29 @@ describe("runXcpngWarmMigration CBT path", () => {
     expect(sshCommands.some(c => c.startsWith("nohup bash"))).toBe(false)
     expect(hasLog("Guest conversion not requested for this cutover")).toBe(true)
     expect(prisma.row.projectedDowntimeSec).toBe(50)
+  })
+
+  // The copy is worthless once the node restarted: stopping the source for it
+  // would only add an outage.
+  it("leaves the source running when the node restarted during the hold", { timeout: 20000 }, async () => {
+    const jobId = "xcp-it-node-restart"
+    changedBlocks = [SMALL_DELTA, [], []]
+    hooks.onLog = msg => {
+      if (msg.startsWith("Delta pass 1:")) { nodeBootId = BOOT_ID.replace("0f3c", "aaaa"); requestWarmCutover(jobId) }
+    }
+
+    const err = await runToEnd(jobId, makeConfig({ cutoverMode: "manual" }))
+
+    expect(err?.message).toContain("The Proxmox node restarted during the migration")
+    expect(xapiCleanShutdown).not.toHaveBeenCalled()
+    expect(xapiHardShutdown).not.toHaveBeenCalled()
+  })
+
+  it("attaches nothing when the node restarted after the last copy pass", { timeout: 20000 }, async () => {
+    hooks.onLog = msg => { if (msg.startsWith("Guest conversion not requested")) nodeBootId = BOOT_ID.replace("0f3c", "aaaa") }
+    const err = await runToEnd("xcp-it-node-restart-late", makeConfig({ convertGuest: false }))
+    expect(err?.message).toContain("The Proxmox node restarted during the migration")
+    expect(hasLog("Warm migration complete")).toBe(false)
   })
 
   it("holds in manual mode until the operator requests the cutover", { timeout: 20000 }, async () => {
@@ -857,6 +897,101 @@ describe("runXcpngWarmMigration checksum fallback", () => {
   })
 })
 
+describe("runXcpngWarmMigration network cut during the full copy (roadmap#315)", () => {
+  const copies = () => sshCommands.filter(c => c.includes("dd if="))
+
+  it("resumes the full copy from the same snapshot with what is left", { timeout: 20000 }, async () => {
+    readCuts = 1
+    changedBlocks = [[]]
+    applyWallMs = 1000
+
+    const err = await runToEnd("xcp-it-cut", makeConfig())
+
+    expect(err).toBeNull()
+    expect(vi.mocked(xapiSnapshotVm).mock.calls.filter(c => c[2] === `${XCPNG_SNAPSHOT_PREFIX}-full`)).toHaveLength(1)
+    // the reader of the cut is stopped, a new one serves the same disk
+    expect(readerTags("xcp-it-cut").filter(t => t === "full-0")).toHaveLength(2)
+    expect(copies()[0]).toContain(`skip=0 count=${DISK_BYTES}`)
+    expect(copies()[1]).toContain(`skip=${2 * GiB} count=${DISK_BYTES - 2 * GiB} seek=${2 * GiB}`)
+    expect(hasLog("Disk 1: full copy interrupted (attempt 1 of 5)")).toBe(true)
+    expect(prisma.row.bytesTransferred).toBe(BigInt(DISK_BYTES))
+  })
+
+  it("fails at once when the source cannot be read before the copy starts", { timeout: 20000 }, async () => {
+    vi.mocked(startXapiReader).mockImplementation(async () => { throw new Error("no route to host") })
+
+    const err = await runToEnd("xcp-it-cut-5", makeConfig())
+
+    // The allocated map needs a reader first: nothing to resume yet.
+    expect(err?.message).toContain("no route to host")
+    expect(copies()).toHaveLength(0)
+  })
+
+  it("leaves nothing behind when cancelled while it waits to resume", { timeout: 20000 }, async () => {
+    readCuts = 1
+    hooks.onLog = msg => { if (msg.includes("interrupted (attempt 1")) cancelWarmMigrationJob("xcp-it-cut-cancel") }
+
+    const err = await runToEnd("xcp-it-cut-cancel", makeConfig())
+
+    expect(err?.message).toBe("Migration cancelled")
+    expect(prisma.row.status).toBe("cancelled")
+    expect(copies()).toHaveLength(1)
+    expect(destroyed).toEqual(["OpaqueRef:snap1"])
+    expect(sshCommands.some(c => c.includes("pvesm free"))).toBe(true)
+  })
+
+  it("resumes the checksum fallback without scanning again", { timeout: 20000 }, async () => {
+    vmConfig = makeVmConfig("zfs-vol")
+    vi.mocked(detectChangedExtentsByChecksum).mockResolvedValue([{ offset: 0, length: DISK_BYTES }])
+    readCuts = 1
+
+    const err = await runToEnd("xcp-it-cut-sum", makeConfig())
+
+    expect(err).toBeNull()
+    expect(detectChangedExtentsByChecksum).toHaveBeenCalledTimes(1)
+    expect(copies()[1]).toContain(`skip=${2 * GiB}`)
+    expect(readerTags("xcp-it-cut-sum").filter(t => t === "checksum-0")).toHaveLength(2)
+  })
+})
+
+describe("runXcpngWarmMigration leftover snapshots (roadmap#315)", () => {
+  it("removes what an earlier run could not, and carries on when it is still in use", { timeout: 20000 }, async () => {
+    changedBlocks = [[]]
+    vi.mocked(xapiFindSnapshotsByPrefix).mockResolvedValue(["OpaqueRef:old1", "OpaqueRef:old2"])
+    vi.mocked(xapiDestroySnapshot).mockImplementation(async (_s, ref) => { if (ref === "OpaqueRef:old2") throw new Error("still in use"); destroyed.push(ref) })
+
+    const err = await runToEnd("xcp-it-left", makeConfig())
+
+    expect(err).toBeNull()
+    expect(destroyed[0]).toBe("OpaqueRef:old1")
+    // One attempt each: a disk the pool still holds must not delay the migration.
+    expect(xapiDestroySnapshot).toHaveBeenCalledWith(expect.anything(), "OpaqueRef:old2", { attempts: 1 })
+    expect(hasLog("Removed leftover warm snapshot OpaqueRef:old1")).toBe(true)
+    expect(hasLog("still in use")).toBe(true)
+  })
+})
+
+describe("runXcpngWarmMigration snapshot still in use after a failure (roadmap#315)", () => {
+  it("tries again until the pool lets the disk go, with the source free to be migrated again", { timeout: 20000 }, async () => {
+    applyFails = true
+    let refusals = 4
+    let lockFree = false
+    vi.mocked(xapiDestroySnapshot).mockImplementation(async (_s, ref) => {
+      if (refusals-- > 0) throw new Error("VDI_IN_USE")
+      lockFree = acquireVmLock("conn-xcp:vm-uuid-1")
+      if (lockFree) releaseVmLock("conn-xcp:vm-uuid-1")
+      destroyed.push(ref)
+    })
+
+    const err = await runToEnd("xcp-it-inuse", makeConfig())
+
+    expect(err?.message).toContain("error writing")
+    expect(destroyed).toEqual(["OpaqueRef:snap1"])
+    expect(lockFree).toBe(true)
+    expect(messages().at(-1)).toBe("Warm snapshot OpaqueRef:snap1 removed from the source VM")
+  })
+})
+
 describe("runXcpngWarmMigration failure cleanup", () => {
   it("frees the half-written target and drops its snapshot when the full pass fails, then lets the VM run again", { timeout: 20000 }, async () => {
     const jobId = "xcp-it-applyfail"
@@ -932,7 +1067,8 @@ describe("runXcpngWarmMigration failure cleanup", () => {
     expect(destroyed[0]).toBe("OpaqueRef:snap2")
     expect(xapiListChangedBlocks).toHaveBeenNthCalledWith(1, expect.anything(), "OpaqueRef:snapvdi1-0", "OpaqueRef:snapvdi2-0", DISK_BYTES)
     expect(xapiListChangedBlocks).toHaveBeenNthCalledWith(2, expect.anything(), "OpaqueRef:snapvdi1-0", "OpaqueRef:snapvdi3-0", DISK_BYTES)
-    expect(xapiFindSnapshotsByPrefix).not.toHaveBeenCalled()
+    // the sweeps of a run that went through, not the failure cleanup
+    expect(xapiFindSnapshotsByPrefix).toHaveBeenCalledTimes(2)
   })
 
   it("stops at the next check when the job is cancelled during the delta loop", { timeout: 20000 }, async () => {
@@ -983,14 +1119,14 @@ describe("runXcpngWarmMigration failure cleanup", () => {
       destroyed.push(ref)
     })
     vi.mocked(xapiDestroySnapshot).mockRejectedValueOnce(new Error("VDI_IN_USE"))
-    vi.mocked(xapiFindSnapshotsByPrefix).mockResolvedValue(["OpaqueRef:snap1", "OpaqueRef:old", "OpaqueRef:stuck"])
+    vi.mocked(xapiFindSnapshotsByPrefix).mockResolvedValueOnce([]).mockResolvedValue(["OpaqueRef:snap1", "OpaqueRef:old", "OpaqueRef:stuck"])
 
     const err = await runToEnd(jobId, makeConfig())
 
     expect(err?.message.startsWith("block apply failed")).toBe(true)
     expect(hasLog("Warning: could not remove warm snapshot OpaqueRef:snap1: VDI_IN_USE; delete it on the XCP-ng pool")).toBe(true)
-    // the one that failed is not retried through the prefix sweep; the older leftover is removed; the stuck one is named
-    expect(destroyed).toEqual(["OpaqueRef:old"])
+    // the older leftover is removed at once; the one that failed only by the later tries (roadmap#315); the stuck one is named
+    expect(destroyed).toEqual(["OpaqueRef:old", "OpaqueRef:snap1"])
     expect(hasLog("Removed leftover warm snapshot OpaqueRef:old from the source VM")).toBe(true)
     expect(hasLog("Warning: could not remove warm snapshot OpaqueRef:stuck: VDI_IN_USE")).toBe(true)
     // Ceph: the mapped device is unmapped before the volume is freed

@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server"
 
 import { prisma } from "@/lib/db/prisma"
-import { addedScopes, EDITABLE_TOKEN_SELECT, scopeJudge, scopesOf } from "@/lib/api-tokens/editScopes"
+import { addedScopes, EDITABLE_TOKEN_SELECT, scopeJudge, scopesOf, type EditableToken } from "@/lib/api-tokens/editScopes"
 import { deleteApiToken, isScopeList, SCOPE_LIST_ERROR, updateTokenScopes } from "@/lib/api-tokens/mint"
 import { ALL_SCOPE_IDS } from "@/lib/api-tokens/scopes"
 import { requireFeature } from "@/lib/auth/requireEnterprise"
 import { Features } from "@/lib/license/features"
 
-import { requireApiTokenAdmin, tenantMemberRefusal, tenantVisibleToCaller, TOKEN_VIEW_SELECT } from "../_shared"
+import { requireApiTokenAdmin, tenantMemberRefusal, tenantVisibleToCaller, TOKEN_VIEW_SELECT, type ApiTokenRbacContext } from "../_shared"
 import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
@@ -58,13 +58,27 @@ async function handleDelete(_req: Request, ctx: { params: Promise<{ id: string }
   return NextResponse.json({ data: { id, deleted: true } })
 }
 
-// Change the rights of a token: { scopes, previous } replaces the whole list,
-// `previous` being the one the caller saw: a change made meanwhile by someone
-// else is never undone unseen. Secret, name, tenant, connections, expiry and creator stay. Adding a right follows
-// the rules of editScopes.ts; removing one is always allowed.
-// License-gated like creation (D6).
 const changedMeanwhile = () => NextResponse.json({ error: "This token changed meanwhile: open it again" }, { status: 409 })
 
+/** Why the caller cannot give the token the scopes it does not carry yet, or null. */
+async function addRefusal(rbac: ApiTokenRbacContext, token: EditableToken, wanted: string[]): Promise<Response | null> {
+  const added = addedScopes(token, wanted)
+  if (added.length === 0) return null
+  const foreign = await tenantMemberRefusal(rbac, token.tenantId)
+  if (foreign) return foreign
+  const judge = await scopeJudge(token, rbac)
+  for (const scope of added) {
+    const refusal = await judge(scope)
+    if (refusal) return NextResponse.json(refusal.body, { status: refusal.status })
+  }
+  return null
+}
+
+// Change the rights of a token: { scopes, previous } replaces the whole list,
+// `previous` being the one the caller saw, so that a change made meanwhile by
+// someone else is never undone unseen. Secret, name, tenant, connections,
+// expiry and creator stay. Adding a right follows the rules of editScopes.ts;
+// removing one is always allowed. License-gated like creation (D6).
 async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const guard = await requireApiTokenAdmin()
   if (!guard.ok) return guard.response!
@@ -90,14 +104,8 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
   if (before.length !== body.previous.length || before.some(scope => !body.previous.includes(scope))) return changedMeanwhile()
 
   try {
-    const added = addedScopes(token, wanted)
-    const foreign = added.length > 0 ? await tenantMemberRefusal(rbac, token.tenantId) : null
-    if (foreign) return foreign
-    const judge = added.length > 0 ? await scopeJudge(token, rbac) : null
-    for (const scope of added) {
-      const refusal = await judge!(scope)
-      if (refusal) return NextResponse.json(refusal.body, { status: refusal.status })
-    }
+    const refusal = await addRefusal(rbac, token, wanted)
+    if (refusal) return refusal
   } catch (e) {
     // Fail closed; the lookup error stays in the logs.
     console.error("[api-tokens] held-rights lookup failed:", (e as Error)?.message ?? e)

@@ -65,9 +65,10 @@ function serialise(value: unknown): string {
   const origin = publicOrigin()
   // The tools give paths of the interface, for the in-app chat: a path is a
   // dead link anywhere else, so it takes the address of ProxCenter or goes.
-  const text = JSON.stringify(value ?? null, (key, v) =>
-    key === "cockpitLink" && typeof v === "string" && v.startsWith("/") ? (origin ? origin + v : undefined) : v,
-  )
+  const text = JSON.stringify(value ?? null, (key, v) => {
+    if (key !== "cockpitLink" || typeof v !== "string" || !v.startsWith("/")) return v
+    return origin ? origin + v : undefined
+  })
   if (text.length <= MAX_RESULT_CHARS) return text
   return `${text.slice(0, MAX_RESULT_CHARS)}\n[cut: ${text.length - MAX_RESULT_CHARS} more characters. Ask again with a smaller limit, or name a cluster.]`
 }

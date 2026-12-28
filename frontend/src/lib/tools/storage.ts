@@ -54,6 +54,45 @@ function gb(bytes: unknown, digits = 1): number {
   return Number((value / BYTES_PER_GB).toFixed(digits))
 }
 
+/** What the two Proxmox reads say of a pool; every field may be missing. */
+type PveStorage = {
+  node?: string
+  storage?: string
+  type?: string
+  plugintype?: string
+  shared?: number
+  disk?: number
+  maxdisk?: number
+  content?: string
+  disable?: number
+  status?: string
+}
+
+/** One row of `/cluster/resources`, completed by the `/storage` config of its pool. */
+function storageRow(connection: ResolvedConnection, resource: PveStorage, config: PveStorage): RawStorageEntry {
+  // `/cluster/resources` labels every row `type: 'storage'`; the real backend
+  // type lives in the /storage config, with `plugintype` as the fallback.
+  const type = config.type || resource.plugintype || 'unknown'
+
+  return normalizeStorageEntry({
+    connId: connection.id,
+    connName: connection.name,
+    node: resource.node,
+    storage: resource.storage,
+    type,
+    // Resolved here rather than left to aggregateStorage: a transient PVE
+    // response can omit `shared` on an inherently shared backend (#249),
+    // and a pool that is not marked shared gets summed per node instead of
+    // collapsed, which is the 3x capacity bug this tool must never report.
+    shared: isSharedStorage({ shared: config.shared ?? resource.shared, type }) ? 1 : 0,
+    disk: resource.disk,
+    maxdisk: resource.maxdisk,
+    content: config.content ?? resource.content,
+    disable: config.disable,
+    status: resource.status || (resource.disk !== undefined ? 'available' : 'unknown'),
+  })
+}
+
 /**
  * Raw per-node storage rows for one connection, or null when the connection
  * could not be read at all.
@@ -97,39 +136,9 @@ async function collectConnectionStorage(
     if (cfg?.storage) configByStorage.set(cfg.storage, cfg)
   }
 
-  const entries: RawStorageEntry[] = []
-
-  for (const resource of resources) {
-    if (!resource?.storage) continue
-
-    const config = configByStorage.get(resource.storage) || {}
-
-    // `/cluster/resources` labels every row `type: 'storage'`; the real backend
-    // type lives in the /storage config, with `plugintype` as the fallback.
-    const type = config.type || resource.plugintype || 'unknown'
-
-    entries.push(
-      normalizeStorageEntry({
-        connId: connection.id,
-        connName: connection.name,
-        node: resource.node,
-        storage: resource.storage,
-        type,
-        // Resolved here rather than left to aggregateStorage: a transient PVE
-        // response can omit `shared` on an inherently shared backend (#249),
-        // and a pool that is not marked shared gets summed per node instead of
-        // collapsed, which is the 3x capacity bug this tool must never report.
-        shared: isSharedStorage({ shared: config.shared ?? resource.shared, type }) ? 1 : 0,
-        disk: resource.disk,
-        maxdisk: resource.maxdisk,
-        content: config.content ?? resource.content,
-        disable: config.disable,
-        status: resource.status || (resource.disk !== undefined ? 'available' : 'unknown'),
-      })
-    )
-  }
-
-  return entries
+  return resources
+    .filter(resource => resource?.storage)
+    .map(resource => storageRow(connection, resource, configByStorage.get(resource.storage) || {}))
 }
 
 /**

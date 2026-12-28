@@ -1,7 +1,7 @@
 // The MCP server of one request (roadmap#284): the protocol comes from the
 // SDK, the tools from the catalog the in-app assistant uses. No session and no
 // subscription: every request stands alone, on any node of a ProxCenter HA.
-import { createMcpHandler, Server, type Tool } from "@modelcontextprotocol/server"
+import { createMcpHandler, McpServer, type Tool } from "@modelcontextprotocol/server"
 
 import { APP_VERSION } from "@/config/version"
 import type { Principal } from "@/lib/auth/principal"
@@ -27,10 +27,10 @@ export const NO_TOOL_INSTRUCTIONS = [
 ].join(" ")
 
 /** The requests whose answer carries the instructions. */
-const GREETINGS: readonly unknown[] = ["initialize", "server/discover"]
+const GREETINGS: ReadonlySet<unknown> = new Set(["initialize", "server/discover"])
 
 async function instructionsFor(principal: Principal, method: unknown): Promise<string> {
-  if (!GREETINGS.includes(method)) return INSTRUCTIONS
+  if (!GREETINGS.has(method)) return INSTRUCTIONS
   try {
     return (await usableTools(principal)).length > 0 ? INSTRUCTIONS : NO_TOOL_INSTRUCTIONS
   } catch (e) {
@@ -49,12 +49,17 @@ async function listTools(principal: Principal) {
   }
 }
 
-function buildServer(principal: Principal, instructions: string): Server {
-  const server = new Server(
+/**
+ * The two tool requests are answered here rather than through registerTool:
+ * the list depends on the token, and the catalog declares its arguments in
+ * plain JSON Schema.
+ */
+function buildServer(principal: Principal, instructions: string): McpServer {
+  const mcp = new McpServer(
     { name: "proxcenter", title: "ProxCenter", version: APP_VERSION },
     { capabilities: { tools: {} }, instructions },
   )
-  server.setRequestHandler("tools/list", async () => ({
+  mcp.server.setRequestHandler("tools/list", async () => ({
     tools: (await listTools(principal)).map(tool => ({
       name: tool.name,
       description: tool.description,
@@ -62,11 +67,11 @@ function buildServer(principal: Principal, instructions: string): Server {
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     })),
   }))
-  server.setRequestHandler("tools/call", async request => {
+  mcp.server.setRequestHandler("tools/call", async request => {
     const { text, isError } = await callTool(principal, request.params.name, request.params.arguments ?? {})
     return { content: [{ type: "text", text }], isError }
   })
-  return server
+  return mcp
 }
 
 function rpcError(status: number, code: number, message: string): Response {

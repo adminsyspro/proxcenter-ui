@@ -221,7 +221,7 @@ function RightTitle({ scope, blocker }: Readonly<{ scope: string; blocker: strin
   )
 }
 
-function ScopeIdsTitle({ domain }: { domain: ScopeDomain }) {
+function ScopeIdsTitle({ domain }: Readonly<{ domain: ScopeDomain }>) {
   const t = useTranslations('settings.apiTokens')
   return (
     <Box component='span' sx={{ display: 'block', typography: 'caption' }}>

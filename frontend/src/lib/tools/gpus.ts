@@ -46,6 +46,29 @@ function statusOf(d: Report['devices'][number]): 'free' | 'allocated' | 'in_use'
   return d.vms.length ? 'allocated' : 'free'
 }
 
+/** What each card in vGPU mode can still take, per compute profile, and the GPU memory its VMs already hold. */
+function vgpuRoom(report: Report, catalog: VisibleVgpuType[]) {
+  const capacity = new Map<string, Array<{ profile: string; memoryGiB: number; stillPossible: number }>>()
+  const vgpuMemory = new Map<string, { totalGiB: number; promisedGiB: number; freeGiB: number }>()
+  for (const model of profileCapacity(report.devices.filter(d => d.kind === 'gpu' && d.vgpu?.mode === 'sriov'), report.allocations, catalog)) {
+    for (const c of model.cards) {
+      const total = Math.round(c.fbTotal / 1024)
+      const promised = Math.round(c.fbPromised / 1024)
+      vgpuMemory.set(c.deviceKey, { totalGiB: total, promisedGiB: promised, freeGiB: Math.max(0, total - promised) })
+    }
+    for (const row of model.rows.filter(r => isComputeProfile(r.name))) {
+      const parsed = parseProfile(row.name)
+      const profile = parsed ? `${parsed.gib}${parsed.series}` : row.name
+      for (const pc of row.perCard) {
+        const list = capacity.get(pc.deviceKey) ?? []
+        list.push({ profile, memoryGiB: Math.round(row.fbMemory / 1024), stillPossible: pc.free })
+        capacity.set(pc.deviceKey, list)
+      }
+    }
+  }
+  return { capacity, vgpuMemory }
+}
+
 export const getGpusTool: CatalogTool = {
   name: 'get_gpus',
   readOnly: true,
@@ -79,24 +102,7 @@ export const getGpusTool: CatalogTool = {
     const live = await liveReadings(report)
     const byDevice = readingPerDevice(live?.gpus ?? [])
     const catalog = live?.vgpuTypes ?? []
-    // What each card in vGPU mode can still take, per compute profile.
-    const capacity = new Map<string, Array<{ profile: string; memoryGiB: number; stillPossible: number }>>()
-    const vgpuMemory = new Map<string, { totalGiB: number; promisedGiB: number; freeGiB: number }>()
-    for (const model of profileCapacity(report.devices.filter(d => d.kind === 'gpu' && d.vgpu?.mode === 'sriov'), report.allocations, catalog)) {
-      for (const c of model.cards) {
-        const total = Math.round(c.fbTotal / 1024)
-        const promised = Math.round(c.fbPromised / 1024)
-        vgpuMemory.set(c.deviceKey, { totalGiB: total, promisedGiB: promised, freeGiB: Math.max(0, total - promised) })
-      }
-      for (const row of model.rows.filter(r => isComputeProfile(r.name))) {
-        for (const pc of row.perCard) {
-          const list = capacity.get(pc.deviceKey) ?? []
-          const parsed = parseProfile(row.name)
-          list.push({ profile: parsed ? `${parsed.gib}${parsed.series}` : row.name, memoryGiB: Math.round(row.fbMemory / 1024), stillPossible: pc.free })
-          capacity.set(pc.deviceKey, list)
-        }
-      }
-    }
+    const { capacity, vgpuMemory } = vgpuRoom(report, catalog)
     const vgpusOf = (d: Report['devices'][number]) =>
       report.allocations
         .filter(a => a.deviceKey === d.key && a.mdev && !a.hidden && a.vmid)

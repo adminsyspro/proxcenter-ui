@@ -278,6 +278,88 @@ function settled<T>(result: PromiseSettledResult<T>, fallback: T): T {
   return result.status === 'fulfilled' && result.value ? result.value : fallback
 }
 
+function normalisePools(poolList: AnyRec[], fsList: AnyRec[]): NormalisedPool[] {
+  // Data and metadata pools of a CephFS, so an RBD pool can be told apart.
+  const cephFsPools = new Set<string>()
+
+  for (const fs of Array.isArray(fsList) ? fsList : []) {
+    if (fs?.data_pool) cephFsPools.add(fs.data_pool)
+    if (fs?.metadata_pool) cephFsPools.add(fs.metadata_pool)
+  }
+
+  return (Array.isArray(poolList) ? poolList : []).map(pool => {
+    const stats: AnyRec = pool.statistics || pool.stats || {}
+    const name = pool.pool_name || pool.name || `pool-${pool.pool}`
+    const pgNum = num(pool.pg_num) ?? 0
+
+    return {
+      name,
+      size: num(pool.size) ?? 3,
+      minSize: num(pool.min_size) ?? 2,
+      pgNum,
+      pgNumTarget: num(pool.pg_num_target) ?? pgNum,
+      pgAutoscaleMode: pool.pg_autoscale_mode || 'unknown',
+      application: cephFsPools.has(name) ? 'cephfs' : 'rbd',
+      crushRule: num(pool.crush_rule) ?? 0,
+      crushRuleName: pool.crush_rule_name || null,
+      crushRootId: num(pool.autoscale_status?.crush_root_id) ?? null,
+      usedBytes: num(stats.bytes_used) ?? num(pool.bytes_used) ?? 0,
+      maxAvailBytes: num(stats.max_avail) ?? num(pool.max_avail) ?? 0,
+      percentUsed: poolPct(num(pool.percent_used) ?? 0),
+      objects: num(stats.objects) ?? num(pool.objects) ?? null,
+    }
+  })
+}
+
+function normaliseOsds(osdList: AnyRec[], roots: AnyRec[]): NormalisedOsd[] {
+  const listedOsds = Array.isArray(osdList) ? osdList : []
+  const flatOsds = roots.length > 0 ? flattenOsds(roots) : listedOsds
+
+  return flatOsds
+    // A negative id is a CRUSH bucket, never an OSD.
+    .filter(osd => osd?.id !== undefined && !(typeof osd.id === 'number' && osd.id < 0))
+    .map(normaliseOsd)
+    .sort((a, b) => a.id - b.id)
+}
+
+function listMonitors(monList: AnyRec[], quorum: string[]) {
+  return (Array.isArray(monList) ? monList : []).map(mon => ({
+    name: mon.name,
+    host: mon.host || String(mon.addr ?? '').split(':')[0] || 'unknown',
+    inQuorum: quorum.includes(mon.name),
+    leader: quorum[0] === mon.name,
+  }))
+}
+
+function listMds(mdsList: AnyRec[]) {
+  return (Array.isArray(mdsList) ? mdsList : []).map(entry => ({
+    name: entry.name,
+    host: entry.host || String(entry.addr ?? '').split(':')[0] || 'unknown',
+    state: entry.state || 'unknown',
+  }))
+}
+
+function listCrushRules(rulesList: AnyRec[]) {
+  return (Array.isArray(rulesList) ? rulesList : []).map(rule => ({
+    id: rule.rule_id ?? rule.ruleset ?? rule.id ?? 0,
+    name: rule.rule_name ?? rule.name ?? '',
+    steps: (rule.steps || []).map((step: AnyRec) => ({
+      op: step.op || '',
+      item_name: step.item_name || '',
+    })),
+  }))
+}
+
+function pgsByState(pgmap: AnyRec): Record<string, number> {
+  const byState: Record<string, number> = {}
+
+  for (const entry of Array.isArray(pgmap.pgs_by_state) ? pgmap.pgs_by_state : []) {
+    if (entry?.state_name) byState[entry.state_name] = num(entry.count) ?? 0
+  }
+
+  return byState
+}
+
 /**
  * Every Ceph read for one cluster, in one round trip fan-out.
  *
@@ -323,51 +405,14 @@ async function gatherCephPayload(ctx: ToolContext, connId: string, nodeName: str
   const rawUsed = num(pgmap.bytes_used) ?? 0
   const rawAvail = num(pgmap.bytes_avail) ?? 0
 
-  // Data and metadata pools of a CephFS, so an RBD pool can be told apart.
-  const cephFsPools = new Set<string>()
-
-  for (const fs of Array.isArray(fsList) ? fsList : []) {
-    if (fs?.data_pool) cephFsPools.add(fs.data_pool)
-    if (fs?.metadata_pool) cephFsPools.add(fs.metadata_pool)
-  }
-
-  const pools: NormalisedPool[] = (Array.isArray(poolList) ? poolList : []).map(pool => {
-    const stats: AnyRec = pool.statistics || pool.stats || {}
-    const name = pool.pool_name || pool.name || `pool-${pool.pool}`
-    const pgNum = num(pool.pg_num) ?? 0
-
-    return {
-      name,
-      size: num(pool.size) ?? 3,
-      minSize: num(pool.min_size) ?? 2,
-      pgNum,
-      pgNumTarget: num(pool.pg_num_target) ?? pgNum,
-      pgAutoscaleMode: pool.pg_autoscale_mode || 'unknown',
-      application: cephFsPools.has(name) ? 'cephfs' : 'rbd',
-      crushRule: num(pool.crush_rule) ?? 0,
-      crushRuleName: pool.crush_rule_name || null,
-      crushRootId: num(pool.autoscale_status?.crush_root_id) ?? null,
-      usedBytes: num(stats.bytes_used) ?? num(pool.bytes_used) ?? 0,
-      maxAvailBytes: num(stats.max_avail) ?? num(pool.max_avail) ?? 0,
-      percentUsed: poolPct(num(pool.percent_used) ?? 0),
-      objects: num(stats.objects) ?? num(pool.objects) ?? null,
-    }
-  })
-
+  const pools = normalisePools(poolList, fsList)
   const avgReplication = pools.length > 0
     ? pools.reduce((sum, p) => sum + (p.size || 3), 0) / pools.length
     : 3
 
   /* OSDs */
   const roots = osdRoots(osdList)
-  const listedOsds = Array.isArray(osdList) ? osdList : []
-  const flatOsds = roots.length > 0 ? flattenOsds(roots) : listedOsds
-
-  const osds = flatOsds
-    // A negative id is a CRUSH bucket, never an OSD.
-    .filter(osd => osd?.id !== undefined && !(typeof osd.id === 'number' && osd.id < 0))
-    .map(normaliseOsd)
-    .sort((a, b) => a.id - b.id)
+  const osds = normaliseOsds(osdList, roots)
 
   const osdmap: AnyRec = status.osdmap?.osdmap || status.osdmap || {}
   const osdTotal = num(osdmap.num_osds) ?? osds.length
@@ -381,12 +426,7 @@ async function gatherCephPayload(ctx: ToolContext, connId: string, nodeName: str
     ?? (Array.isArray(monmap.mons) ? monmap.mons.length : undefined)
     ?? (Array.isArray(monList) ? monList.length : 0)
 
-  const monitors = (Array.isArray(monList) ? monList : []).map(mon => ({
-    name: mon.name,
-    host: mon.host || String(mon.addr ?? '').split(':')[0] || 'unknown',
-    inQuorum: quorum.includes(mon.name),
-    leader: quorum[0] === mon.name,
-  }))
+  const monitors = listMonitors(monList, quorum)
 
   // mgr daemon names are hostnames, possibly FQDN: the host is what precedes
   // the first dot, and `buildCrushTopology` keys its daemon badges on it.
@@ -394,26 +434,9 @@ async function gatherCephPayload(ctx: ToolContext, connId: string, nodeName: str
   const mgrHost = (n: unknown) => String(n ?? '').split('.')[0]
   const standbyEntries = Array.isArray(mgrmap.standbys) ? mgrmap.standbys : []
 
-  const mds = (Array.isArray(mdsList) ? mdsList : []).map(entry => ({
-    name: entry.name,
-    host: entry.host || String(entry.addr ?? '').split(':')[0] || 'unknown',
-    state: entry.state || 'unknown',
-  }))
-
-  const crushRules = (Array.isArray(rulesList) ? rulesList : []).map(rule => ({
-    id: rule.rule_id ?? rule.ruleset ?? rule.id ?? 0,
-    name: rule.rule_name ?? rule.name ?? '',
-    steps: (rule.steps || []).map((step: AnyRec) => ({
-      op: step.op || '',
-      item_name: step.item_name || '',
-    })),
-  }))
-
-  const byState: Record<string, number> = {}
-
-  for (const entry of Array.isArray(pgmap.pgs_by_state) ? pgmap.pgs_by_state : []) {
-    if (entry?.state_name) byState[entry.state_name] = num(entry.count) ?? 0
-  }
+  const mds = listMds(mdsList)
+  const crushRules = listCrushRules(rulesList)
+  const byState = pgsByState(pgmap)
 
   return {
     health: { status: status.health?.status || 'UNKNOWN', issues },

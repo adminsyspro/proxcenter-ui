@@ -8,13 +8,12 @@ import type { Prisma, VdiApp, VdiPool } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
 
 import { appIcon, iconUri } from "./appIcon"
-import type { PublishedApp } from "./appPublish"
 import { holds, lacksProgram } from "./apps"
 import { APPS_LIMITS, isApps } from "./appsPool"
 import { loadManagedPool, vdiCode, type VdiUser } from "./guard"
 import { lockRow } from "./rowLock"
 import { askReadyServer } from "./serverActions"
-import { publishable, readPrograms, readStartMenu } from "./windowsGuest"
+import { publishable, type PublishedApp, readPrograms, readStartMenu } from "./windowsGuest"
 
 type Denied = { denied: Response }
 

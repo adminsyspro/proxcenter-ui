@@ -2,7 +2,9 @@
 // identity is the usr claim (realm, sub), never the email; the body carries
 // the IdP profile. The VdiUser is created or refreshed (email, name, groups,
 // last sign-in) only when it is entitled to a desktop or an application of the
-// realm's tenant: otherwise 403 not_entitled and nothing is written.
+// realm's tenant: otherwise 403 not_entitled, which creates nobody. Of somebody
+// known, only the groups are then written: their other portal sessions, and their
+// account on the servers of applications, go by them.
 import { prisma } from '@/lib/db/prisma'
 import { entitledApps } from '@/lib/vdi/apps'
 import { auditVdiPortal } from '@/lib/vdi/broker/audit'
@@ -10,6 +12,7 @@ import { isGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError, readBody } from '@/lib/vdi/broker/http'
 import { MAX_GROUPS, ResolveRequest } from '@/lib/vdi/broker/schemas'
 import { entitledPools } from '@/lib/vdi/entitlements'
+import { journalName } from '@/lib/vdi/principal'
 
 export const runtime = 'nodejs'
 
@@ -38,7 +41,11 @@ export async function POST(req: Request) {
   const principal = { vdiUserId, tenantId: realm.tenantId, realmId: realm.id, groups }
   const [desktopPools, apps] = await Promise.all([entitledPools(principal), entitledApps(principal)])
   const pools = desktopPools.length + new Set(apps.map(a => a.poolId)).size
-  if (pools === 0) return brokerError('not_entitled', 403)
+  if (pools === 0) {
+    // Those of the body, not none: it may only be that a pool is paused.
+    if (known) await prisma.vdiUser.updateMany({ where: { id: known.id }, data: { groups } })
+    return brokerError('not_entitled', 403)
+  }
 
   const profile = { email: body.email, displayName: body.name || null, groups, lastLoginAt: new Date() }
   const vdiUser = await prisma.vdiUser.upsert({
@@ -47,6 +54,6 @@ export async function POST(req: Request) {
     update: profile,
   })
 
-  await auditVdiPortal({ action: 'vdi.portal.login', resourceType: 'vdi_user', resourceId: vdiUser.id, resourceName: vdiUser.email, details: { entitledPools: pools } }, call, vdiUser)
+  await auditVdiPortal({ action: 'vdi.portal.login', resourceType: 'vdi_user', resourceId: vdiUser.id, resourceName: journalName(vdiUser), details: { entitledPools: pools } }, call, vdiUser)
   return brokerData({ vdiUserId: vdiUser.id, tenantId: vdiUser.tenantId, entitledPools: pools })
 }

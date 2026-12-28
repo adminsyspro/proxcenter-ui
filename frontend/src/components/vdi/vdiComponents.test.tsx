@@ -1254,7 +1254,13 @@ describe('SessionsTable rows', () => {
     // The table is 1180 px wide in a window of 1500: the other columns leave the user 300 at least.
     const others = screen.getAllByRole('columnheader').filter(th => th.textContent !== 'User').map(th => getComputedStyle(th).width)
     expect(others).toHaveLength(7)
-    expect(others.reduce((a, w) => a + (w.endsWith('%') ? parseFloat(w) * 11.8 : parseFloat(w)), 0)).toBeLessThanOrEqual(880)
+    const taken = (table: number) => others.reduce((a, w) => a + (w.endsWith('%') ? (parseFloat(w) * table) / 100 : parseFloat(w)), 0)
+    expect(taken(1180)).toBeLessThanOrEqual(880)
+    // In a narrow window it scrolls, and still leaves them 200.
+    const table = screen.getByRole('table')
+    const narrowest = parseFloat(getComputedStyle(table).minWidth)
+    expect(narrowest - taken(narrowest)).toBeGreaterThanOrEqual(200)
+    expect(getComputedStyle(table.parentElement!).overflowX).toBe('auto')
   })
 })
 

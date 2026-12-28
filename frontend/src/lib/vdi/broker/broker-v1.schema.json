@@ -301,7 +301,7 @@
         "data"
       ],
       "additionalProperties": false,
-      "description": "VdiUser upserted from usr and the profile body. 403 not_entitled (nothing written) when no pool is entitled."
+      "description": "VdiUser upserted from usr and the profile body. 403 not_entitled when no pool is entitled: a new user is not created, and only the groups of a known one are written."
     },
     "DesktopOs": {
       "type": "object",

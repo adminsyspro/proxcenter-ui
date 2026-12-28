@@ -5,9 +5,13 @@
  * and kept until Windows no longer shows them: a session that is cut off keeps its
  * memory, and maybe work that was not saved.
  *
- * Order of the locks. Whatever takes, frees or gives back places, and any write to
- * several accounts at once, first takes the lock of the pool (`withPlaces`), then the
- * rows. The holders of the row of a pool (appCatalogue.ts, poolDomain.ts) or of a server
+ * Order of the locks. Whatever takes, frees or gives back places, any write to several
+ * accounts at once, and the deletion of a server, which takes its accounts with it, first
+ * takes the lock of the pool (`lockPlaces`), then the rows. These are, beside this file:
+ * the start of a session (sessionState.ts), the accounts let in and taken out
+ * (appAccounts.ts), and the servers that go away: destroyed (reconciler.ts), forgotten
+ * with their computer (forgetComputers.ts), given up with their pool (abandonPools.ts).
+ * The holders of the row of a pool (appCatalogue.ts, poolDomain.ts) or of a server
  * (appPublish.ts) never ask for that lock, so nobody waits in a circle. Nor may they.
  *
  * `heldUntil` is written by the ProxCenter of an opening and compared by the one that
@@ -40,10 +44,15 @@ export type PlaceResult =
   | { ok: false; code: "app_not_ready"; server?: VdiDesktop }
   | { ok: false; code: "apps_full" | "apps_unavailable" | "signed_out" }
 
+/** Holds the places of these pools until the end of the transaction, taken in one order whoever asks. To be called before any row is held. */
+export async function lockPlaces(tx: Prisma.TransactionClient, poolIds: string[]): Promise<void> {
+  for (const id of [...new Set(poolIds)].sort()) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`vdi-places:${id}`}))`
+}
+
 /** Runs `work` in a transaction that nothing else about the places of the pool runs beside. */
 export function withPlaces<T>(poolId: string, work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   return prisma.$transaction(async tx => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`vdi-places:${poolId}`}))`
+    await lockPlaces(tx, [poolId])
     return work(tx)
   })
 }

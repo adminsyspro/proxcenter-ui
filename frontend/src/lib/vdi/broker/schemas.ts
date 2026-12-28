@@ -67,7 +67,7 @@ export const ResolveResponse = z.strictObject({
     tenantId: z.string().min(1).max(128),
     entitledPools: z.number().int().min(1),
   }),
-}).meta({ description: 'VdiUser upserted from usr and the profile body. 403 not_entitled (nothing written) when no pool is entitled.' })
+}).meta({ description: 'VdiUser upserted from usr and the profile body. 403 not_entitled when no pool is entitled: a new user is not created, and only the groups of a known one are written.' })
 
 // ---- me/desktops -------------------------------------------------------------
 

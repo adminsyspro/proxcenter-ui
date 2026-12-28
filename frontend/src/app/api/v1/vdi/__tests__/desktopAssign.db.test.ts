@@ -39,6 +39,14 @@ describe('assigning a desktop to a user', () => {
     expect(auditMock.mock.calls.map(c => c[0].action)).toEqual(['vdi.desktop.assign'])
   })
 
+  it('names in the journal a user without an email', async () => {
+    await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { email: '' } })
+    await pool()
+    await desktop('d1', 28601, 'ready', PREPARED)
+    expect(await assign()).toEqual([200, undefined])
+    expect(auditMock.mock.calls[0][0].details).toMatchObject({ vdiUserId: 'alice', userEmail: 'ALICE' })
+  })
+
   it.each([
     ['never prepared', {}, {}],
     ['whose preparation did not finish', {}, { ...PREPARED, prepStep: 'verify' }],

@@ -481,6 +481,13 @@ describe('the rights of an application', () => {
       { action: 'vdi.app.unentitle', ...about, details: right },
     ])
   })
+
+  it('name in the journal somebody without an email, and nobody for a group', async () => {
+    await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { email: '' } })
+    await give({ vdiUserId: 'alice' })
+    await give({ realmId: 'r-default', groupRef: 'Sales' })
+    expect(journal().map((j: any) => j.details.userEmail)).toEqual(['ALICE', null])
+  })
 })
 
 describe('another tenant', () => {

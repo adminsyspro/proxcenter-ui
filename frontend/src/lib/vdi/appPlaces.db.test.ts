@@ -10,8 +10,13 @@ import { prismaTest, testSchema } from '@/__tests__/setup/prisma-test'
 
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 
+vi.mock('@/lib/audit', () => ({ audit: vi.fn(async () => 'a') }))
+
 const { appDigest } = await import('./apps')
-const { dropPlacesOf, forgetAdmission, freeUnused, markUsed, settlePlaces, takePlace } = await import('./appPlaces')
+const { dropPlacesOf, forgetAdmission, freeUnused, lockPlaces, markUsed, settlePlaces, takePlace, withPlaces } = await import('./appPlaces')
+const { ABANDON_TX, abandonVdiPools } = await import('./abandonPools')
+const { forgetComputers } = await import('./forgetComputers')
+const { endDuringOpening, waitingFor } = await import('./__tests__/heldRows')
 
 const MIN = 60_000
 const ago = (minutes: number) => new Date(Date.now() - minutes * MIN)
@@ -507,4 +512,35 @@ describe('what the broker says of an account', () => {
     expect((await row(id)).usedAt).toBeNull()
     await Promise.all([markUsed('gone'), forgetAdmission('gone'), dropPlacesOf('gone')])
   })
+})
+
+describe('a server that goes away while somebody opens a session on it', () => {
+  const left = async () => [await prismaTest.vdiDesktop.count(), await prismaTest.vdiServerAccount.count(), await prismaTest.vdiSession.count()]
+
+  it('with its pool, given up: both end', async () => {
+    await server(1)
+    const end = () => prismaTest.$transaction(tx => abandonVdiPools(tx, 'this connection', { connectionId: 'c1' }, ['p1']), ABANDON_TX)
+    expect(await endDuringOpening(await placed('d1'), 'd1', end)).toEqual(['done', 'done'])
+    expect(await left()).toEqual([0, 0, 0])
+  })
+
+  it('with its computer, forgotten: both end', async () => {
+    await server(1, { state: 'deleting', error: 'ad_unreachable' })
+    const apps = await prismaTest.vdiPool.findUniqueOrThrow({ where: { id: 'p1' } })
+    expect(await endDuringOpening(await placed('d1'), 'd1', () => forgetComputers(apps, ['d1']))).toEqual(['done', 'done'])
+    expect(await left()).toEqual([0, 0, 0])
+  })
+})
+
+it('takes the places of several pools in one order, whatever the order they are given in', async () => {
+  let second!: Promise<unknown>
+  await prismaTest.$transaction(async tx => {
+    await lockPlaces(tx, ['p1'])
+    const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`
+    second = prismaTest.$transaction(other => lockPlaces(other, ['p2', 'p1', 'p2']))
+    await waitingFor(pid, 1)
+    // It waits for the first one, and holds no other meanwhile.
+    expect(await withPlaces('p2', async () => 'free')).toBe('free')
+  })
+  await second
 })

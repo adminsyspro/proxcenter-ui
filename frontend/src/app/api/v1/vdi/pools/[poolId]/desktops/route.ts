@@ -18,6 +18,7 @@ import { FREE, PREPARED } from "@/lib/vdi/assign"
 import { forgetComputers } from "@/lib/vdi/forgetComputers"
 import { isProvider } from "@/lib/vdi/portalApi"
 import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
+import { journalName } from "@/lib/vdi/principal"
 import { offersRdp } from "@/lib/vdi/rdpSteps"
 import { readGuests, withoutVm } from "@/lib/vdi/reconcilerRuntime"
 import { takeServerAway, wouldBeReplaced } from "@/lib/vdi/serverActions"
@@ -134,7 +135,7 @@ async function handlePost(req: Request, ctx: Ctx) {
     // As a first connection does (assignDesktop): never one its user could not open.
     const { count } = offersRdp(pool!) ? await prisma.vdiDesktop.updateMany({ where: { ...free, ...PREPARED }, data: { state: "assigned", assignedVdiUserId: target.id } }) : { count: 0 }
     if (count !== 1) return vdiCode((await prisma.vdiDesktop.count({ where: free })) > 0 ? "desktop_not_prepared" : "not_ready", 409)
-    await journal("vdi.desktop.assign", { vdiUserId: target.id, userEmail: target.email })
+    await journal("vdi.desktop.assign", { vdiUserId: target.id, userEmail: journalName(target) })
   } else if (body.action === "unassign") {
     if (desktop.state === "in_use") return vdiCode("in_use", 409)
     const { count } = await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, state: "assigned" }, data: { state: "deleting", assignedVdiUserId: null } })

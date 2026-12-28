@@ -2378,6 +2378,8 @@ model VdiSession {
   @@index([vdiUserId, startedAt])
   // The reconciler's lost-session scan, every pass.
   @@index([endedAt, lastSeenAt])
+  // Deleting accounts clears them here.
+  @@index([serverAccountId])
   @@map("vdi_sessions")
 }
 

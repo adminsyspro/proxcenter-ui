@@ -12,8 +12,8 @@
 import type { VdiPool } from "@prisma/client"
 
 import { audit } from "@/lib/audit"
-import { prisma } from "@/lib/db/prisma"
 
+import { withPlaces } from "./appPlaces"
 import { ofServer } from "./appsPool"
 import { STUCK } from "./stuck"
 
@@ -23,7 +23,8 @@ import { STUCK } from "./stuck"
  * any more, and only one of the two writes the row and the journal.
  */
 export async function forgetComputers(pool: VdiPool, ids: string[]): Promise<string[]> {
-  return prisma.$transaction(async tx => {
+  // Its accounts go with a server of applications (appPlaces.ts).
+  return withPlaces(pool.id, async tx => {
     const rows = await tx.vdiDesktop.findMany({ where: { ...STUCK, poolId: pool.id, id: { in: ids } }, orderBy: { name: "asc" } })
     const forgotten: string[] = []
     for (const d of rows) {

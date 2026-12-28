@@ -302,6 +302,16 @@ describe('migration vdi_apps_catalogue', () => {
     expect(await prismaTest.vdiAppEntitlement.count()).toBe(0)
   })
 
+  it('removes the rights on applications of a deleted user, and of a deleted realm', async () => {
+    await pool()
+    await app()
+    await prismaTest.vdiAppEntitlement.createMany({ data: [{ id: 'e1', appId: 'a1', vdiUserId: 'u1' }, { id: 'e2', appId: 'a1', realmId: 'r1', groupRef: 'g' }] })
+    await prismaTest.vdiUser.delete({ where: { id: 'u1' } })
+    expect((await prismaTest.vdiAppEntitlement.findMany()).map(e => e.id)).toEqual(['e2'])
+    await prismaTest.vdiRealm.delete({ where: { id: 'r1' } })
+    expect(await prismaTest.vdiAppEntitlement.count()).toBe(0)
+  })
+
   it('gives a person one place in a pool, and any number of accounts without one', async () => {
     await pool()
     await desktop()
@@ -344,5 +354,12 @@ describe('migration vdi_apps_catalogue', () => {
     expect(await prismaTest.vdiServerAccount.count()).toBe(0)
     expect(await prismaTest.vdiServerAccountUser.count()).toBe(0)
     expect((await prismaTest.vdiSession.findUnique({ where: { id: 's1' } }))?.serverAccountId).toBeNull()
+  })
+})
+
+describe('migration vdi_sessions_server_account_idx', () => {
+  it('finds the sessions of an account without reading them all', async () => {
+    const indexes = await prismaTest.$queryRaw<{ indexdef: string }[]>`SELECT indexdef FROM pg_indexes WHERE schemaname = ${testSchema} AND tablename = 'vdi_sessions'`
+    expect(indexes.filter(i => i.indexdef.endsWith('(server_account_id)'))).toHaveLength(1)
   })
 })

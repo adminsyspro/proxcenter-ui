@@ -12,16 +12,15 @@
  * Windows writes no list whose number is lower than one it has seen: a script that was
  * given up, and runs late, cannot undo what a newer one wrote.
  */
-import type { Prisma, VdiApp, VdiDesktop, VdiPool } from "@prisma/client"
+import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
 
 import { prisma } from "@/lib/db/prisma"
 
 import { appDigest, publishedEntry } from "./apps"
 import { databaseNow } from "./databaseClock"
 import { lockRow } from "./rowLock"
-import type { publishApps } from "./windowsGuest"
+import type { PublishedApp, publishApps } from "./windowsGuest"
 
-export type PublishedApp = Pick<VdiApp, "alias" | "name" | "path" | "args">
 type Server = Pick<VdiDesktop, "publishedApps" | "appsWrittenAt">
 
 /** Somebody may have changed Windows, or put back an older disk of the server. */

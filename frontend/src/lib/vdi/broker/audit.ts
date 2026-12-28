@@ -1,6 +1,6 @@
 /**
  * Audit of what a portal user does through the broker (roadmap#285). The row
- * has no ProxCenter user: userEmail is the VdiUser's, ipAddress and userAgent
+ * has no ProxCenter user: userEmail names the VdiUser (journalName), ipAddress and userAgent
  * are the portal's signed claims, source is 'vdi-portal', and details always
  * carry { vdiUserId, portalId, realmId }.
  */
@@ -8,6 +8,8 @@ import type { VdiUser } from '@prisma/client'
 
 import { audit } from '@/lib/audit'
 import type { AuditAction, AuditStatus } from '@/lib/audit'
+
+import { journalName } from '../principal'
 
 import type { BrokerCall } from './guard'
 
@@ -38,7 +40,7 @@ export async function auditVdiPortal(entry: VdiPortalAuditEntry, call: BrokerCal
       portalId: call.portalId,
       ...(realmId ? { realmId } : {}),
     },
-    userEmail: vdiUser?.email,
+    userEmail: vdiUser ? journalName(vdiUser) : undefined,
     ipAddress: call.ip,
     userAgent: call.ua,
     tenantId: vdiUser?.tenantId ?? entry.tenantId ?? 'default',

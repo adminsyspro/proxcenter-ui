@@ -11,7 +11,9 @@ import { z } from "zod"
 import { prisma } from "@/lib/db/prisma"
 
 import { tenantVdiUser } from "./api"
+import type { Right } from "./entitlements"
 import { vdiCode } from "./guard"
+import { journalName } from "./principal"
 
 const bodySchema = z.object({
   vdiUserId: z.string().min(1).max(64).optional(),
@@ -28,8 +30,6 @@ export const entitlementView = (e: Prisma.VdiEntitlementGetPayload<{ include: ty
   realmId: e.realmId, realmName: (e.realm ?? e.vdiUser?.realm)?.name ?? null, realmKind: (e.realm ?? e.vdiUser?.realm)?.kind ?? null, groupRef: e.groupRef, createdAt: e.createdAt,
 })
 
-type Right = { vdiUserId: string | null; realmId: string | null; groupRef: string | null }
-
 /** The right a body asks for, on somebody or a realm of `tenantId`. `userEmail`: for the audit. */
 export async function askedRight(req: Request, tenantId: string): Promise<{ denied: Response } | { right: Right; userEmail: string | null }> {
   const parsed = bodySchema.safeParse(await req.json().catch(() => null))
@@ -39,7 +39,7 @@ export async function askedRight(req: Request, tenantId: string): Promise<{ deni
   if (vdiUserId && !target) return { denied: vdiCode("user_not_found", 404) }
   // A realm of another tenant answers like one that does not exist.
   if (realmId && !(await prisma.vdiRealm.findFirst({ where: { id: realmId, tenantId }, select: { id: true } }))) return { denied: vdiCode("realm_not_found", 404) }
-  return { right: { vdiUserId, realmId, groupRef }, userEmail: target?.email ?? null }
+  return { right: { vdiUserId, realmId, groupRef }, userEmail: target && journalName(target) }
 }
 
 /** For the details of an audit row. */

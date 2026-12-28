@@ -372,7 +372,7 @@ export function clientIp(req: Request): string | null {
 export async function tenantVdiUser(vdiUserId: string, tenantId: string) {
   const vdiUser = await prisma.vdiUser.findFirst({
     where: { id: vdiUserId, tenantId, disabled: false, realm: { enabled: true } },
-    select: { id: true, email: true, displayName: true },
+    select: { id: true, email: true, displayName: true, subject: true },
   })
   return vdiUser
 }

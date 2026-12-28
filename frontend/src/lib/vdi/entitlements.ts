@@ -10,7 +10,8 @@ import { prisma } from "@/lib/db/prisma"
 
 import type { VdiPrincipal } from "./principal"
 
-type Right = { vdiUserId: string | null; realmId: string | null; groupRef: string | null }
+/** Of one user, or of a group of one realm. */
+export type Right = { vdiUserId: string | null; realmId: string | null; groupRef: string | null }
 
 const fold = (group: string) => group.trim().toLowerCase()
 

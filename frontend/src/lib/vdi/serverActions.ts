@@ -37,7 +37,7 @@ const isSession = ({ id, sid }: SessionKey) => (s: ServerSession) => s.id === id
  * The answer of `ask`. "off": Proxmox says so of this very VM. "gone": it says that there is
  * no such VM, asked of a server in error only. Null: nobody can say, which the log explains.
  */
-export async function askServer<T>(
+async function askServer<T>(
   pool: OfPool,
   server: VdiDesktop,
   ask: (target: AgentTarget, signal: AbortSignal) => Promise<T>,

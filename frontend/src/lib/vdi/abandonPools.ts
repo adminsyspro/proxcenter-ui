@@ -11,6 +11,7 @@ import { Prisma, type VdiDesktop } from "@prisma/client"
 
 import { databaseSchema } from "@/lib/db/prisma"
 
+import { lockPlaces } from "./appPlaces"
 import { ofServer } from "./appsPool"
 import { refuseVdiPools, type PoolsPlace } from "./poolsRemain"
 import { isStuck } from "./stuck"
@@ -33,6 +34,8 @@ function leftBehind(d: VdiDesktop): string {
  */
 export async function abandonVdiPools(tx: Prisma.TransactionClient, what: string, where: PoolsPlace, givenUp: string[], journalIn?: string): Promise<void> {
   if (givenUp.length === 0) return
+  // Before any row: an opening holds the account of its place, then asks for its server (appPlaces.ts).
+  await lockPlaces(tx, givenUp)
   // No desktop comes from here on, the reconciler may be at work. As in poolDomain.ts: FOR UPDATE, and raw.
   await tx.$queryRaw`SELECT 1 AS locked FROM ${Prisma.raw(`"${databaseSchema}"."vdi_pools"`)} WHERE id = ANY(${givenUp}) FOR UPDATE`
   await refuseVdiPools(what, where, givenUp, tx)

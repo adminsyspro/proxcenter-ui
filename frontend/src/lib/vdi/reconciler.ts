@@ -42,7 +42,7 @@ import type { VdiDesktop, VdiPool } from "@prisma/client"
 import type { AuditLogEntry } from "@/lib/audit"
 import { prisma } from "@/lib/db/prisma"
 
-import type { PublishedApp } from "./appPublish"
+import { withPlaces } from "./appPlaces"
 import { lookAtServers, scheduleServerStarts, type ServerMemory } from "./appsServers"
 import { ofServer } from "./appsPool"
 import type { AddressResult } from "./desktopAddress"
@@ -54,7 +54,7 @@ import { cachedNode, holdLease, isOurs, LeaseLost, message, safeAudit, schedule,
 import { endSessionRow } from "./sessionState"
 import { WAITS_FOR_DIRECTORY } from "./stuck"
 import { loadBuilds, runBuildSteps, type BuildMemory, type TemplateBuildDeps, type VmOwner } from "./templateBuild"
-import type { changeServerMembers, configureRdp, joinDomain, prepareAppsServer, publishApps, readServer, renewMachinePassword, WindowsDomain, WindowsIdentity, WindowsState } from "./windowsGuest"
+import type { changeServerMembers, configureRdp, joinDomain, prepareAppsServer, PublishedApp, publishApps, readServer, renewMachinePassword, WindowsDomain, WindowsIdentity, WindowsState } from "./windowsGuest"
 
 export const VDI_RECONCILER_LEASE = "vdi-reconciler"
 export const VDI_RECONCILER_TICK_MS = 30_000
@@ -248,7 +248,8 @@ async function judgeLive(pass: Pass, d: VdiDesktop, guests: Guests) {
 
 /** The last thing done for a desktop: its VM is gone, and its computer. Once: a removal that outlived its pass may have done it. */
 async function forget(pass: Pass, pool: VdiPool, d: VdiDesktop, { node, vmGone }: Omit<GoneVm, "triedAt">) {
-  const { count } = await prisma.vdiDesktop.deleteMany({ where: { id: d.id } })
+  // Its accounts go with a server of applications (appPlaces.ts).
+  const { count } = await withPlaces(pool.id, tx => tx.vdiDesktop.deleteMany({ where: { id: d.id } }))
   pass.memory.gone.delete(d.id)
   if (count === 0) return
   pass.report.destroyed++

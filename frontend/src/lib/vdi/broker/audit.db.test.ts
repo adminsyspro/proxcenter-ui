@@ -42,6 +42,15 @@ describe('auditVdiPortal', () => {
     expect(row.details).toEqual({ protocol: 'novnc', vdiUserId: 'vu1', portalId: 'portal1', realmId: 'r1' })
   })
 
+  it.each([
+    ['their name when they have no email', { email: '', displayName: 'Alice Martin' }, 'Alice Martin'],
+    ['their subject when they have no name either', { email: '', displayName: null }, 'u1'],
+    ['their email when they have both', { displayName: 'Alice Martin' }, 'alice@corp.test'],
+  ])('names the actor by %s', async (_what, over, name) => {
+    await auditVdiPortal({ action: 'vdi.session.end' }, call, { ...(user as object), ...over } as never)
+    expect((await prismaTest.auditLog.findFirstOrThrow()).userEmail).toBe(name)
+  })
+
   it('never reads the admin session or the request headers', async () => {
     await auditVdiPortal({ action: 'vdi.session.end' }, call, user)
     expect(principalMock).not.toHaveBeenCalled()

@@ -8,6 +8,7 @@ import { withAudit } from "@/lib/audit/withAudit"
 import { prisma } from "@/lib/db/prisma"
 import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { reach, vdiUserPatchSchema } from "@/lib/vdi/portalApi"
+import { journalName } from "@/lib/vdi/principal"
 
 export const runtime = "nodejs"
 
@@ -25,7 +26,7 @@ async function handlePatch(req: Request, ctx: Ctx) {
 
   const updated = await prisma.vdiUser.update({ where: { id: target.id }, data: { disabled } })
   await audit({
-    action: disabled ? "vdi.user.disable" : "vdi.user.enable", category: "vdi", resourceType: "vdi_user", resourceId: target.id, resourceName: target.email,
+    action: disabled ? "vdi.user.disable" : "vdi.user.enable", category: "vdi", resourceType: "vdi_user", resourceId: target.id, resourceName: journalName(target),
     details: { tenantId: target.tenantId, realmId: target.realmId, realmName: target.realm.name },
   })
   return NextResponse.json({ data: { id: updated.id, email: updated.email, displayName: updated.displayName, realmId: updated.realmId, tenantId: updated.tenantId, disabled: updated.disabled } })

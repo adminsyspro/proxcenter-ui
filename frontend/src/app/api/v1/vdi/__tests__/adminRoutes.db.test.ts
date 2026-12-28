@@ -1287,6 +1287,12 @@ describe('PATCH /api/v1/vdi/vdi-users/[vdiUserId]', () => {
     expect((await callRoute(vdiUsers.PATCH as any, { params: { vdiUserId: 'alice' }, body: { disabled: 'yes' } })).status).toBe(400)
   })
 
+  it.each([['ALICE', 'ALICE'], [null, 'alice']])('names in the journal a user without an email, called %s', async (displayName, name) => {
+    await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { email: '', displayName } })
+    await callRoute(vdiUsers.PATCH as any, { params: { vdiUserId: 'alice' }, body: { disabled: true } })
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.user.disable', resourceId: 'alice', resourceName: name }))
+  })
+
   it('answers a bare 404 for a user of another tenant', async () => {
     access.user = { id: 'mspadmin', tenantId: 'msp' }
     const res = await callRoute(vdiUsers.PATCH as any, { params: { vdiUserId: 'alice' }, body: { disabled: true } })

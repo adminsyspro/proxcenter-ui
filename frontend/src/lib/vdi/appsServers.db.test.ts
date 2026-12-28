@@ -15,6 +15,7 @@ const { runVdiPass, newReconcilerMemory } = await import('./reconciler')
 const { inAgentTurn } = await import('./agentTurns')
 const { holds } = await import('./apps')
 const { AGENT_SILENT } = await import('./windowsGuest')
+const { endDuringOpening } = await import('./__tests__/heldRows')
 type Deps = Parameters<typeof runVdiPass>[0]
 
 const NOW = new Date('2026-12-03T10:00:00Z')
@@ -815,4 +816,17 @@ describe('a ready server found off', () => {
     expect(starts(l).toSorted()).toEqual([28601, 28602])
     expect(peak).toBe(1)
   })
+})
+
+it('a server destroyed while somebody opens a session on it: both end', async () => {
+  await pool()
+  const l = lab()
+  await server(l, 1, { state: 'deleting' })
+  await prismaTest.vdiRealm.create({ data: { id: 'r1', tenantId: 'default', kind: 'ldap', name: 'corp' } })
+  await prismaTest.vdiUser.create({ data: { id: 'alice', realmId: 'r1', tenantId: 'default', subject: 'alice', email: 'alice@x.test' } })
+  const account = await prismaTest.vdiServerAccount.create({ data: { id: 'c1', desktopId: 'd1', poolId: 'p1', sid: 'S-1-5-21-1-2-3-1104', accountName: 'alice', ours: true, placeAt: OLD, heldUntil: OLD, usedAt: OLD } })
+  expect(await endDuringOpening(account, 'd1', () => l.passAt(0))).toEqual(['done', 'done'])
+  expect(logged.join()).not.toContain('could not record')
+  expect(await row()).toBeNull()
+  expect(await prismaTest.vdiSession.count()).toBe(0)
 })

@@ -49,6 +49,8 @@ const { _resetGuard } = await import('@/lib/vdi/broker/guard')
 const { _resetRateLimits } = await import('@/lib/vdi/broker/rateLimit')
 const portalRealms = await import('@/lib/vdi/portalRealms')
 const { FakeDirectory, makeAuthority, makeCertificate, sidBytes, testDomain } = await import('@/lib/vdi/__tests__/fakeDirectory')
+const { accountsToTakeOut } = await import('@/lib/vdi/appAccounts')
+const resolve = await import('../me/resolve/route')
 const apps = await import('../me/apps/route')
 const connect = await import('../me/app-pools/[poolId]/connect/route')
 const launch = await import('../me/sessions/[sessionId]/launch/route')
@@ -745,6 +747,49 @@ describe('POST /broker/v1/me/sessions/{sessionId}/launch', () => {
     for (const body of [{}, { appId: '../x' }, { appId: 'a1', args: '/x' }]) expect(await answer(await brokerCall(launch.POST, { params: { sessionId: id }, body }))).toEqual(refusal(400, 'invalid_input'))
     for (let i = 0; i < 27; i++) expect((await start(id)).status).toBe(200)
     expect(await answer(await start(id))).toEqual(refusal(429, 'rate_limited'))
+  })
+})
+
+describe('a sign-in refused to somebody who had rights', () => {
+  const signIn = (groups: string[]) => brokerCall(resolve.POST, { body: { email: 'new@x.test', name: 'New', groups } })
+  const alice = () => prismaTest.vdiUser.findUniqueOrThrow({ where: { id: 'alice' } })
+  const out = () => accountsToTakeOut('p1', 'd1', [])
+  /** What the session of another portal gets, whose rights are the groups that are kept. */
+  const other = { portalId: 'portal-b' }
+  const desk = () => brokerCall(desktopConnect.POST, { params: { poolId: 'p2' }, body: { protocol: 'rdp', passwordFor: 'corp.test' }, ...other })
+
+  beforeEach(async () => {
+    await server(1)
+    await pool({ id: 'p2', name: 'desks', domainId: 'dom1', desktopNetworks: ['10.42.0.224/27'] })
+    await prismaTest.vdiAppEntitlement.deleteMany({ where: { vdiUserId: 'alice' } })
+    await right('g1', 'a1', { realmId: 'r-default', groupRef: 'cn=staff' })
+    await prismaTest.vdiEntitlement.create({ data: { id: 'g2', poolId: 'p2', realmId: 'r-default', groupRef: 'cn=staff' } })
+    await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { groups: ['cn=staff'] } })
+  })
+
+  it('takes them away everywhere: from their other portal session, and from the server', async () => {
+    const { vdiSessionId } = await ticket(await open({}, other))
+    expect(await out()).toEqual([])
+    const before = await alice()
+    expect(await answer(await signIn([' cn=guests ', 'cn=guests']))).toEqual(refusal(403, 'not_entitled'))
+    const none = refusal(404, 'not_found')
+    expect([await answer(await open({}, other)), await answer(await resume({}, other)), await answer(await start(vdiSessionId, 'a1', other)), await answer(await desk())]).toEqual([none, none, none, none])
+    expect(await out()).toEqual([(await session(vdiSessionId)).serverAccountId])
+    // The groups, and nothing else of a sign-in that was refused.
+    expect(await alice()).toEqual({ ...before, groups: ['cn=guests'], updatedAt: expect.any(Date) })
+    expect(await auditRows('vdi.portal.login')).toEqual([])
+  })
+
+  it('keeps the groups it came with while the pools are paused: the rights are back with them', async () => {
+    const { vdiSessionId } = await ticket(await open({}, other))
+    await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { groups: ['cn=before'] } })
+    await prismaTest.vdiPool.updateMany({ data: { enabled: false } })
+    expect(await answer(await signIn([' cn=Staff ', 'cn=new']))).toEqual(refusal(403, 'not_entitled'))
+    expect((await alice()).groups).toEqual(['cn=Staff', 'cn=new'])
+    expect(await out()).toEqual([])
+    await prismaTest.vdiPool.updateMany({ data: { enabled: true } })
+    expect((await answer(await start(vdiSessionId, 'a1', other)))[0]).toBe(200)
+    expect((await list(other)).map((a: any) => a.id)).toEqual(['a1'])
   })
 })
 

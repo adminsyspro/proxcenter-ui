@@ -205,6 +205,12 @@ describe('POST /broker/v1/me/resolve', () => {
     expectActor(row, { email: 'carol@corp.test', vdiUserId: u.id })
   })
 
+  it.each([['Carol', 'Carol'], ['', 'carol']])('names in the journal somebody without an email, called "%s"', async (name, shown) => {
+    expect((await go({ ...profile, email: '', name })).status).toBe(200)
+    const [row] = await auditRows('vdi.portal.login')
+    expect([row.userEmail, row.resourceName]).toEqual([shown, shown])
+  })
+
   it('updates a known VdiUser, matched by (realm, sub) and never by email', async () => {
     const res = await go({ email: 'alice.new@corp.test', name: 'Alice N', groups: ['CN=VDI-Sales,OU=Groups'] }, { realm: 'r-default', sub: 'alice' })
     expect((await res.json()).data.vdiUserId).toBe('alice')

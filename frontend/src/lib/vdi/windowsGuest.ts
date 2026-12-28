@@ -396,7 +396,8 @@ export async function readStartMenu(target: AgentTarget, signal: AbortSignal): P
   return { status: "ok", programs }
 }
 
-type PublishedApp = { alias: string; name: string; path: string; args: string | null }
+/** An application as the servers of a pool are told of it. */
+export type PublishedApp = { alias: string; name: string; path: string; args: string | null }
 /** What publishApps sends. */
 const publication = (apps: PublishedApp[], revision: number) => ({ revision, apps: apps.map(({ alias, name, path, args }) => ({ alias, name, path, args: args ?? "" })) })
 /** Proxmox refuses more than 65,536 characters of input: a little less. */

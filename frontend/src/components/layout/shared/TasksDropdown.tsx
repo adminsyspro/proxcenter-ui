@@ -405,7 +405,11 @@ return () => window.removeEventListener('focus', handleFocus)
             }}
           >
             {taskCount > 0 ? (
-              <i className="ri-loader-4-line" style={{ animation: 'spin 2s linear infinite' }} />
+              // An SVG ring, not a spinning icon font glyph: those are a filled
+              // box behind a mask, whose edges can show while it turns.
+              <Box component="span" sx={{ display: 'inline-flex', p: '0.125em' }}>
+                <CircularProgress color="inherit" size="0.75em" thickness={4.9} disableShrink aria-label={t('jobs.running')} />
+              </Box>
             ) : (
               <i className="ri-play-list-line" />
             )}

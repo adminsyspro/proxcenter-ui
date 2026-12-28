@@ -366,6 +366,101 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid] — progress of a runni
     })
   })
 
+  describe('live migration of a guest with several local disks', () => {
+    // Lab 28/12: Proxmox copies one disk after the other, in no particular order.
+    const ANNOUNCED = [
+      "Allocating volume for drive 'scsi0' on remote storage 'ZFS-Pool'..",
+      "Allocating volume for drive 'scsi4' on remote storage 'ZFS-Pool'..",
+      "Allocating volume for drive 'efidisk0' on remote storage 'ZFS-Pool'..",
+      'starting storage migration',
+      'mirror-efidisk0: transferred 528.0 KiB of 528.0 KiB (100.00%) in 1s, ready',
+    ]
+    const COPYING = 'mirror-scsi4: transferred 2.0 GiB of 3.0 GiB (66.67%) in 1m 20s'
+    const CONFIG = {
+      memory: '512',
+      efidisk0: 'ZFS-Pool:vm-100-disk-0,efitype=4m,size=1M',
+      scsi0: 'ZFS-Pool:vm-100-disk-1,size=1G',
+      scsi4: 'ZFS-Pool:vm-100-disk-2,size=3G',
+    }
+
+    // The config is remembered per task: each test follows its own.
+    let n = 0
+    async function follow(lines: string[], config: () => Promise<unknown>, polls = 1) {
+      runningTask('qmigrate', lines)
+      const answer = pveFetchMock.getMockImplementation()
+      pveFetchMock.mockImplementation((conn: any, path: string) => path.endsWith('/config') ? config() : answer(conn, path))
+      const upid = `UPID:pve1:0000ABCD:00001234:6B00000${n++}:qmigrate:100:root@pam:`
+      let body: any
+      for (let i = 0; i < polls; i++) {
+        const res = await GET(new Request('http://test.local/x'), { params: Promise.resolve({ connectionId: 'conn-1', node: NODE, upid }) })
+        body = await readJson<any>(res)
+      }
+      return { body, configReads: pveFetchMock.mock.calls.filter((c: any[]) => String(c[1]).endsWith('/config')).length }
+    }
+
+    it('shows the speed of the disk being copied, past the first minute, not the one of a finished EFI disk', async () => {
+      const { body } = await follow([...ANNOUNCED, COPYING], async () => CONFIG)
+
+      // 2 GiB in 80 s
+      expect(body.speed).toBe('25.6 MiB/s')
+      // 1 GiB of scsi4, scsi0 (1 GiB) and the memory (512 MiB) are left
+      expect(body.eta).toBe('1m 40s')
+    })
+
+    it('counts the disks still to come and the memory from the start, so the bar never goes back', async () => {
+      const { body } = await follow([...ANNOUNCED, COPYING], async () => CONFIG)
+      expect(body.message).toBe(`Transfer: ${formatSize(2 * GiB + 528 * 1024)} / ${formatSize(4.5 * GiB + 528 * 1024)}`)
+      expect(body.progress).toBe(42.2)
+
+      const next = await follow([
+        ...ANNOUNCED, 'mirror-scsi4: transferred 3.0 GiB of 3.0 GiB (100.00%) in 2m, ready',
+        'mirror-scsi0: transferred 0.0 B of 1.0 GiB (0.00%) in 0s',
+      ], async () => CONFIG)
+      expect(next.body.progress).toBe(63.3)
+    })
+
+    it('reads the guest configuration once per migration, whatever the number of polls', async () => {
+      const { configReads } = await follow([...ANNOUNCED, COPYING], async () => CONFIG, 3)
+
+      expect(configReads).toBe(1)
+    })
+
+    it('falls back to the disks the log has shown when the configuration cannot be read', async () => {
+      const { body, configReads } = await follow([...ANNOUNCED, COPYING], async () => { throw new Error('PVE 500') }, 2)
+
+      expect(body.message).toBe(`Transfer: ${formatSize(2 * GiB + 528 * 1024)} / ${formatSize(3 * GiB + 528 * 1024)}`)
+      expect(body.speed).toBe('25.6 MiB/s')
+      expect(configReads).toBe(1)
+    })
+
+    it('shows the speed of the memory transfer once it starts, not the one of the disks', async () => {
+      const { body } = await follow([
+        ...ANNOUNCED, 'mirror-scsi4: transferred 3.0 GiB of 3.0 GiB (100.00%) in 2m, ready',
+        'mirror-scsi0: transferred 1.0 GiB of 1.0 GiB (100.00%) in 40s, ready',
+        'starting online/live migration on unix:/run/qemu-server/100.migrate',
+        'migration active, transferred 128.0 MiB of 512.0 MiB VM-state, 96.0 MiB/s',
+      ], async () => CONFIG)
+
+      expect(body.speed).toBe('96.0 MiB/s')
+      expect(body.eta).toBe('4s')
+    })
+
+    it('has nothing left to transfer once the memory is on the target', async () => {
+      const { body } = await follow([
+        ...ANNOUNCED, 'mirror-scsi4: transferred 3.0 GiB of 3.0 GiB (100.00%) in 2m, ready',
+        'mirror-scsi0: transferred 1.0 GiB of 1.0 GiB (100.00%) in 40s, ready',
+        'starting online/live migration on unix:/run/qemu-server/100.migrate',
+        'average migration speed: 272.8 MiB/s - downtime 101 ms',
+        'migration completed, transferred 192.2 MiB VM-state',
+        'migration status: completed',
+      ], async () => CONFIG)
+
+      expect(body.message).toBe('Finalizing...')
+      expect(body.progress).toBe(99)
+      expect(body.eta).toBe('')
+    })
+  })
+
   describe('generic task logs', () => {
     it('parses a wget-style download line into percent, speed and ETA', async () => {
       const body = await progressOf('download', [

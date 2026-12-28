@@ -73,6 +73,32 @@ describe('TaskDetailDialog - migration stages', () => {
     expect(stage('disks')).toBe('pending')
   })
 
+  // Lab 28/12: a cross-cluster migration stopped during the disk copy ends with "migration problems".
+  const DISK_COPY = lines("starting migration of VM 116 to node 'pve2' (10.42.0.102)", 'starting storage migration', 'mirror-scsi4: transferred 448.0 MiB of 3.0 GiB (14.58%) in 11s', 'aborting phase 2 - cleanup resources')
+
+  it('shows a migration that failed as failed, at the stage it stopped at', () => {
+    show({ type: 'qmigrate', status: 'migration problems' }, { status: 'stopped', exitstatus: 'migration problems', failureReason: 'broken pipe', logs: DISK_COPY })
+
+    expect(stage('disks')).toBe('error')
+    expect(screen.getByText('jobs.failed')).toBeInTheDocument()
+    expect(screen.queryByText('tasks.status.completedWithWarnings')).not.toBeInTheDocument()
+  })
+
+  it('keeps a migration whose cleanup alone went wrong as completed with warnings', () => {
+    show({ type: 'qmigrate', status: 'migration problems' }, { status: 'stopped', exitstatus: 'migration problems', failureReason: null, logs: [...DISK_COPY.slice(0, 3), { n: 4, t: 'migration status: completed' }] })
+
+    expect(stage('disks')).toBe('done')
+    expect(stage('finalize')).toBe('done')
+    expect(screen.getByText('tasks.status.completedWithWarnings')).toBeInTheDocument()
+  })
+
+  it('leaves a migration stopped by hand at the stage it had reached', () => {
+    show({ type: 'qmigrate', status: 'received interrupt' }, { status: 'stopped', exitstatus: 'received interrupt', failureReason: null, logs: DISK_COPY })
+
+    expect(stage('disks')).toBe('error')
+    expect(stage('finalize')).toBe('pending')
+  })
+
   it('draws nothing for another task type or an unrecognised log', () => {
     show({ id: 'UPID:pve3:1:2:3:qmstart:116:root@pam:', type: 'qmstart', status: 'OK' }, { status: 'stopped', exitstatus: 'OK', logs: lines("starting migration of VM 116 to node 'pve2'", 'TASK OK') })
     expect(screen.queryByTestId('migration-stages')).not.toBeInTheDocument()

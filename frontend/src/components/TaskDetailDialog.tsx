@@ -56,6 +56,7 @@ interface TaskLogLine {
 interface TaskDetails {
   status?: string
   exitstatus?: string | null
+  failureReason?: string | null
   user?: string | null
   duration?: string
   progress?: number
@@ -85,12 +86,17 @@ function formatTaskType(type: string | undefined, t: Translate) {
   return translated === key ? type : translated
 }
 
+/** The task was stopped by hand. */
+function isInterrupted(status: string | null | undefined) {
+  return !!status && (status.includes('received interrupt') || status.includes('interrupted by user'))
+}
+
 function getStatusColor(status: string | null | undefined): 'primary' | 'success' | 'warning' | 'error' {
   if (!status || status === 'running') return 'primary'
   if (status === 'OK') return 'success'
   if (status.includes && status.includes('WARNINGS')) return 'warning'
   if (status.includes && status.includes('migration problems')) return 'warning'
-  if (status.includes && (status.includes('received interrupt') || status.includes('interrupted by user'))) return 'warning'
+  if (isInterrupted(status)) return 'warning'
 
 return 'error'
 }
@@ -100,7 +106,7 @@ function getStatusLabel(status: string | null | undefined, t: Translate): string
   if (status === 'OK') return t('tasks.status.completed')
   if (status === 'stopped') return t('tasks.status.stopped')
   if (status.includes && status.includes('migration problems')) return t('tasks.status.completedWithWarnings')
-  if (status.includes && (status.includes('received interrupt') || status.includes('interrupted by user'))) return t('tasks.status.stopped')
+  if (isInterrupted(status)) return t('tasks.status.stopped')
   return status
 }
 
@@ -319,13 +325,17 @@ export default function TaskDetailDialog({ open, task, onClose }: Readonly<TaskD
 
   const isRunning = details?.status === 'running' || (!details && task.status === 'running')
   const progress = details?.progress ?? 0
-  const statusColor = getStatusColor(details?.exitstatus || details?.status || task.status)
+  const status = details?.exitstatus || details?.status || task.status
+  // Proxmox ends a migration with "migration problems" whether it failed or only
+  // its cleanup did; the API tells them apart and gives a reason to the former.
+  const migrationFailed = !!details?.failureReason && !!status?.includes('migration problems')
+  const statusColor = migrationFailed ? 'error' : getStatusColor(status)
 
   // Migration tasks only: the stages are read from the log, null when unknown.
   const taskType = task.type || (typeof task.id === 'string' ? task.id.split(':')[5] : '')
   let stageTaskState: MigrationTaskState = 'done'
   if (isRunning) stageTaskState = 'running'
-  else if (statusColor === 'error') stageTaskState = 'failed'
+  else if (statusColor === 'error' || isInterrupted(status)) stageTaskState = 'failed'
   const stages = MIGRATION_TASK_TYPES.has(taskType) && details?.logs?.length
     ? migrationStages(details.logs.map(l => l.t), stageTaskState, taskType)
     : null
@@ -431,7 +441,7 @@ export default function TaskDetailDialog({ open, task, onClose }: Readonly<TaskD
               <Typography variant="caption" sx={{ opacity: 0.5, display: 'block' }}>{t('common.status')}</Typography>
               <Chip
                 size="small"
-                label={getStatusLabel(details?.exitstatus || details?.status || task.status, t)}
+                label={migrationFailed ? t('jobs.failed') : getStatusLabel(status, t)}
                 color={statusColor}
                 variant={isRunning ? 'outlined' : 'filled'}
               />

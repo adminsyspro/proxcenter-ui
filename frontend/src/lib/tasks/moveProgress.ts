@@ -37,12 +37,18 @@ export function parseByteSize(value: string, unit: string): number | null {
   return num * 1024 ** UNIT_POWER[m[1].toLowerCase()]
 }
 
-/** Seconds of "2s", "1m 5s" or "1h 2m 3s"; null otherwise. */
-export function parseDurationSec(text: string): number | null {
-  const m = /^(?:(\d+)h\s*)?(?:(\d+)m\s*)?(\d+)s$/.exec(text.trim())
-  if (!m) return null
+const SECONDS_PER_UNIT: Record<string, number> = { w: 604800, d: 86400, h: 3600, m: 60, s: 1 }
 
-  return Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3])
+/** A duration as PVE renders it, largest unit first, the zero ones left out: "2s", "3m", "1d 2h 5s". */
+export const PVE_DURATION = String.raw`\d+[wdhms](?:\s\d+[wdhms])*`
+const DURATION_RE = new RegExp(`^${PVE_DURATION}$`)
+
+/** Seconds of "2s", "3m", "1h 2m 3s" or "1d 5s"; null otherwise. */
+export function parseDurationSec(text: string): number | null {
+  const duration = text.trim()
+  if (!DURATION_RE.test(duration)) return null
+
+  return duration.split(/\s/).reduce((sum, part) => sum + Number.parseInt(part, 10) * SECONDS_PER_UNIT[part.slice(-1)], 0)
 }
 
 /** Start time (epoch seconds) of `UPID:node:pid:pstart:starttime:type:id:user:`. */
@@ -58,7 +64,10 @@ export function isTaskLogEnd(lines: ReadonlyArray<string>): boolean {
   return lines.some(line => /^TASK (OK|ERROR|WARNINGS)\b/.test(line))
 }
 
-const TRANSFER_RE = /transferred\s+(\d+(?:\.\d+)?)\s*([a-z]+)\s+of\s+(\d+(?:\.\d+)?)\s*([a-z]+)\s*\((\d+(?:\.\d+)?)%\)(?:\s+in\s+((?:\d+h\s*)?(?:\d+m\s*)?\d+s))?/i
+const TRANSFER_RE = new RegExp(
+  String.raw`transferred\s+(\d+(?:\.\d+)?)\s*([a-z]+)\s+of\s+(\d+(?:\.\d+)?)\s*([a-z]+)\s*\((\d+(?:\.\d+)?)%\)(?:\s+in\s+(${PVE_DURATION}))?`,
+  'i',
+)
 const PERCENT_RE = /(?<![\d.,])(\d{1,3}(?:\.\d+)?)%/
 
 const clampPercent = (pct: number) => Math.min(100, Math.max(0, pct))

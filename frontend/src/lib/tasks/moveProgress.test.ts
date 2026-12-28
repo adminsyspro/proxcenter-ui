@@ -57,6 +57,13 @@ describe('parseDurationSec', () => {
     expect(parseDurationSec('1h 2m 3s')).toBe(3723)
   })
 
+  // PVE's render_duration leaves out the units that are zero and goes up to weeks.
+  it('reads durations without seconds, and beyond a day', () => {
+    expect(parseDurationSec('3m')).toBe(180)
+    expect(parseDurationSec('1h 5s')).toBe(3605)
+    expect(parseDurationSec('1w 2d 3h 4m 5s')).toBe(788645)
+  })
+
   it('returns null on anything else', () => {
     expect(parseDurationSec('')).toBeNull()
     expect(parseDurationSec('soon')).toBeNull()
@@ -88,6 +95,11 @@ describe('isTaskLogEnd', () => {
 })
 
 describe('parseMoveProgress', () => {
+  it('reads the age of the copy on a round minute and beyond a day, not the age of the task', () => {
+    expect(parseMoveProgress(['mirror-scsi0: transferred 3.0 GiB of 6.0 GiB (50.00%) in 3m'], { elapsedSec: 999 })?.etaSec).toBe(180)
+    expect(parseMoveProgress(['mirror-scsi0: transferred 3.0 TiB of 6.0 TiB (50.00%) in 1d 1s'], { elapsedSec: 5 })?.etaSec).toBe(86401)
+  })
+
   it('online move (drive mirror): last line wins, throughput from its own duration', () => {
     const lines = [
       'create full clone of drive scsi0 (ceph-vm:vm-100-disk-0)',

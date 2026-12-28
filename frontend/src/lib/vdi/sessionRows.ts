@@ -40,5 +40,7 @@ export async function toSessionRows(rows: SessionWithRefs[], user: Pick<VdiUser,
     startedAt: s.startedAt,
     endedAt: s.endedAt,
     closeReason: s.closeReason,
+    // Opened from a portal, on a server of applications.
+    apps: s.apps,
   }))
 }

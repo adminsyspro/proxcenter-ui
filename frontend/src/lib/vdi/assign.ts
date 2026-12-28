@@ -85,10 +85,10 @@ export async function assignDesktop(p: VdiPrincipal, poolId: string): Promise<As
   })
 }
 
-/** The desktop `desktopId` if it is assigned to the principal, else null. */
+/** The desktop `desktopId` if it is assigned to the principal, else null. Never a server of applications, whatever its row says. */
 export async function ensureDesktopAccess(p: VdiPrincipal, desktopId: string) {
   return prisma.vdiDesktop.findFirst({
-    where: { id: desktopId, assignedVdiUserId: p.vdiUserId, state: { in: HELD_STATES }, pool: { tenantId: p.tenantId } },
+    where: { id: desktopId, assignedVdiUserId: p.vdiUserId, state: { in: HELD_STATES }, pool: { tenantId: p.tenantId, type: "persistent" } },
     include: { pool: true },
   })
 }

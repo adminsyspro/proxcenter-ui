@@ -16,7 +16,7 @@ export const Id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).meta({ description:
 /** How a desktop is reached: RDP to its own system. */
 export const Protocol = z.enum(['rdp'])
 export const PowerAction = z.enum(['start', 'reboot', 'reset', 'logoff'])
-export const ErrorCode = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).meta({ description: 'Bare error code, never a name outside the caller\'s tenant. Known codes: no_token, bad_token, unknown_portal, source_refused, bad_signature, bad_audience, expired, clock_skew, replay, binding_mismatch, feature_required, not_resolved, user_disabled, not_entitled, not_found, desktop_off, desktop_starting, desktop_not_prepared, session_elsewhere, signed_out, desktop_start_failed, console_unavailable, power_failed, invalid_input, rate_limited, payload_too_large, too_many_favorites, preferences_too_large, agent_unavailable, logoff_unsupported, credentials_used, windows_account_failed, pool_networks_missing, address_not_in_pool_networks, realm_not_served, portal_sources_missing, windows_password_required, windows_account_not_found, windows_account_disabled, windows_account_local_twin, windows_domain_unreachable, domain_unavailable.' })
+export const ErrorCode = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).meta({ description: 'Bare error code, never a name outside the caller\'s tenant. Known codes: no_token, bad_token, unknown_portal, source_refused, bad_signature, bad_audience, expired, clock_skew, replay, binding_mismatch, feature_required, not_resolved, user_disabled, not_entitled, not_found, desktop_off, desktop_starting, desktop_not_prepared, session_elsewhere, signed_out, desktop_start_failed, console_unavailable, power_failed, invalid_input, rate_limited, payload_too_large, too_many_favorites, preferences_too_large, agent_unavailable, logoff_unsupported, credentials_used, windows_account_failed, pool_networks_missing, address_not_in_pool_networks, realm_not_served, portal_sources_missing, windows_password_required, windows_account_not_found, windows_account_disabled, windows_account_local_twin, windows_domain_unreachable, domain_unavailable, apps_full, apps_unavailable, app_not_ready.' })
 /** DNS name of a domain, either case. */
 export const dnsName = () => z.string().max(253).regex(/^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/)
 /** sAMAccountName of a user. */
@@ -119,25 +119,59 @@ const literalIp = () =>
     .refine(v => z.ipv4().safeParse(v).success || z.ipv6().safeParse(v).success, { message: 'a literal IP address' })
     .meta({ anyOf: [{ format: 'ipv4' }, { format: 'ipv6' }] })
 
+/** A published application, by the name shown. */
+const appRef = () => z.strictObject({ id: Id, name: z.string().min(1).max(120) })
+
 export const RdpTicketData = z.strictObject({
   protocol: z.literal('rdp'),
   vdiSessionId: Id,
   host: literalIp(),
   port: z.number().int().min(1).max(65535),
   remoteApp: z.strictObject({
-    program: z.string().min(1).max(260),
+    program: z.string().min(1).max(260).nullable(),
     args: z.string().min(0).max(1024).nullable(),
     dir: z.string().min(1).max(260).nullable(),
   }).nullable(),
   certFingerprint: z.string().regex(/^sha256:([0-9a-f]{2}:){31}[0-9a-f]{2}$/),
   expiresAt: nonNegativeInt(),
   desktop: DesktopRef,
-  app: z.strictObject({ id: Id, name: z.string().min(1).max(120) }).nullable(),
-}).meta({ description: 'What a connect answers: the portal reaches the desktop at host:port (a literal IP address, never a name) and speaks RDP. No account and no password here: the portal fetches them once with POST .../credentials. certFingerprint is the server certificate the connection must present. remoteApp is null for a full desktop.' })
+  app: appRef().nullable(),
+}).meta({ description: 'What a connect answers: the portal reaches the desktop at host:port (a literal IP address, never a name) and speaks RDP. No account and no password here: the portal fetches them once with POST .../credentials. certFingerprint is the server certificate the connection must present. remoteApp is null for a full desktop, and never on a pool of applications: program is then what opens app. program is null only together with app: null, to resume what is open without starting anything: a portal never opens it as a full desktop. On such a pool, desktop.name is the name of the pool.' })
 
 export const ConnectResponse = z.strictObject({ data: RdpTicketData }).meta({
-  description: 'POST /broker/v1/me/pools/{poolId}/connect. expiresAt in Unix milliseconds. vdiSessionId is the VdiSession this connect opened, as listed by GET /broker/v1/me/sessions. One session per desktop: before opening, the broker ends any other open session of the same desktop, whichever device or portal holds it, with closeReason \'replaced\', and the portal that relays it closes it (4409), unless the request says takeover: false (then 409 session_elsewhere). A session lives while the portal sends heartbeats (every 30 s); the broker ends it after 90 s without one.',
+  description: 'POST /broker/v1/me/pools/{poolId}/connect, and POST /broker/v1/me/app-pools/{poolId}/connect, where one session is of one person on the pool. expiresAt in Unix milliseconds. vdiSessionId is the VdiSession this connect opened, as listed by GET /broker/v1/me/sessions. One session per desktop: before opening, the broker ends any other open session of the same desktop, whichever device or portal holds it, with closeReason \'replaced\', and the portal that relays it closes it (4409), unless the request says takeover: false (then 409 session_elsewhere). A session lives while the portal sends heartbeats (every 30 s); the broker ends it after 90 s without one.',
 })
+
+// ---- me/apps, me/app-pools/{poolId}/connect, me/sessions/{sessionId}/launch ----------
+
+/** `program`: the bare file name, never where it is. */
+export const App = z.strictObject({
+  id: Id,
+  name: z.string().min(1).max(120),
+  poolId: Id,
+  poolName: z.string().max(128),
+  icon: z.string().max(8192).regex(/^[A-Za-z0-9+/]+={0,2}$/).nullable(),
+  program: z.string().min(1).max(260).regex(/^[^\\/:]+$/),
+  identity: z.string().min(1).max(128).nullable(),
+  ready: z.boolean(),
+}).meta({ description: 'One published application the caller may open. icon: a PNG of 64 px in base64, null when it has none or when the answer would be too long. program (file name, lower case) and identity (System.AppUserModel.ID) tell which window belongs to it. ready: a server that is ready has it.' })
+
+export const AppsResponse = z.strictObject({ data: z.array(App) }).meta({ description: 'GET /broker/v1/me/apps: by name, 900 KiB at most. Past that, the icons left are null.' })
+
+export const AppConnectRequest = z.strictObject({
+  appId: Id.optional(),
+  takeover: z.boolean().default(true),
+  replaces: Id.optional(),
+  passwordFor: dnsName().nullable().default(null),
+}).meta({ description: 'POST /broker/v1/me/app-pools/{poolId}/connect. appId: the application to open; absent, what the caller has open there is resumed, and nothing is started (409 signed_out when nothing is left). takeover (default true): close any other open session of the same person on this pool first; false: 409 session_elsewhere while there is one. replaces and passwordFor as in ConnectRequest. 409 apps_full (no place left), apps_unavailable (no server for it), app_not_ready (not on the server yet), desktop_starting (ask again).' })
+
+export const LaunchRequest = z.strictObject({ appId: Id }).meta({ description: 'POST /broker/v1/me/sessions/{sessionId}/launch. One more application, of the same pool, in an open session of the caller that this portal relays. 409 app_not_ready when its server does not have it. 30 per minute per VdiUser.' })
+
+export const LaunchResponse = z.strictObject({
+  data: z.strictObject({ app: appRef(), program: z.string().min(1).max(260) }),
+}).meta({ description: 'program is what the session starts, as in remoteApp of RdpTicketData.' })
+
+// ---- me/sessions/{sessionId}/credentials ------------------------------------------------
 
 const ManagedCredentials = z.strictObject({ kind: z.literal('managed'), username: z.string().min(1).max(20), password: z.string().min(1).max(128) })
 /** No password: the portal holds the user's own, ProxCenter never sees it. */
@@ -197,6 +231,9 @@ export const PreferencesRequest = z.object(Preferences.shape).meta({ description
 
 export const PreferencesResponse = z.strictObject({ data: Preferences }).meta({ description: 'GET /broker/v1/me/preferences (the defaults when nothing is stored) and PUT /broker/v1/me/preferences (the object actually stored, favorites filtered).' })
 
+/** How many names of applications a session keeps. */
+export const MAX_SESSION_APPS = 20
+
 export const SessionInfo = z.strictObject({
   id: Id,
   desktopId: Id,
@@ -206,7 +243,8 @@ export const SessionInfo = z.strictObject({
   protocol: Protocol,
   startedAt: nonNegativeInt(),
   clientIp: z.string().max(64),
-}).meta({ description: 'One open VdiSession of the calling VdiUser, opened from any device or portal. id is the vdiSessionId of the connect answer. startedAt in Unix milliseconds.' })
+  apps: z.array(z.string().min(1).max(120)).max(MAX_SESSION_APPS).optional(),
+}).meta({ description: 'One open VdiSession of the calling VdiUser, opened from any device or portal. id is the vdiSessionId of the connect answer. startedAt in Unix milliseconds. apps: only on a pool of applications, the names of the last ones opened from a portal, in order, maybe none; desktopName is then the name of the pool.' })
 
 export const SessionsResponse = z.strictObject({ data: z.array(SessionInfo) }).meta({ description: 'GET /broker/v1/me/sessions: the caller\'s open sessions, most recent first.' })
 
@@ -221,6 +259,7 @@ export const BROKER_DEFS = {
   ResolveRequest, ResolveResponse,
   DesktopOs, Desktop, DesktopCard, DesktopsResponse,
   ConnectRequest, DesktopRef, RdpTicketData, ConnectResponse, CredentialsResponse,
+  App, AppsResponse, AppConnectRequest, LaunchRequest, LaunchResponse,
   EndRequest,
   PowerRequest, PowerResponse,
   AuditRequest, AuditResponse,
@@ -243,5 +282,8 @@ export const BROKER_ROUTES = {
   'POST /broker/v1/me/sessions/{sessionId}/heartbeat': { usr: 'required', response: '204 no content', description: 'Empty body. The portal tells the broker that a session it relays itself (rdp) is alive: once when the console socket opens, before the desktop is dialled, then every 30 s; the broker ends a session after 90 s without one. 204 on success, 409 session_elsewhere when the session was closed because another one took the desktop over, 404 not_found when it is not the caller\'s or no longer open.' },
   'POST /broker/v1/me/sessions/{sessionId}/end': { usr: 'required', request: 'EndRequest', response: '204 no content' },
   'POST /broker/v1/me/sessions/{sessionId}/credentials': { usr: 'required', response: 'CredentialsResponse' },
+  'GET /broker/v1/me/apps': { usr: 'required', response: 'AppsResponse' },
+  'POST /broker/v1/me/app-pools/{poolId}/connect': { usr: 'required', request: 'AppConnectRequest', response: 'ConnectResponse' },
+  'POST /broker/v1/me/sessions/{sessionId}/launch': { usr: 'required', request: 'LaunchRequest', response: 'LaunchResponse' },
   'any error': { response: 'ErrorBody' },
 }

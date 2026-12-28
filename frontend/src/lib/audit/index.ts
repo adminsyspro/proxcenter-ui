@@ -248,6 +248,8 @@ export type AuditAction =
   | "vdi.app.delete"
   | "vdi.app.entitle"
   | "vdi.app.unentitle"
+  // Opened by a portal user in a session that was open already
+  | "vdi.app.launch"
   | "vdi.desktop.assign"
   | "vdi.desktop.unassign"
   | "vdi.desktop.retry"

@@ -18111,6 +18111,7 @@
         "app_delete": "Application supprimée",
         "app_entitle": "Accès à une application donné",
         "app_unentitle": "Accès à une application retiré",
+        "app_launch": "Application ouverte dans une session",
         "desktop_power": "Poste démarré ou arrêté",
         "desktop_provision": "Poste créé",
         "desktop_abandon": "Poste abandonné",

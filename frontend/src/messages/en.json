@@ -18110,6 +18110,7 @@
         "app_delete": "Application deleted",
         "app_entitle": "Access to an application given",
         "app_unentitle": "Access to an application removed",
+        "app_launch": "Application opened in a session",
         "desktop_power": "Desktop started or stopped",
         "desktop_provision": "Desktop created",
         "desktop_abandon": "Desktop abandoned",

@@ -6,7 +6,8 @@
 // This answer is the only place where the password leaves ProxCenter: it is
 // not cached, and the audit row and the logs never hold it.
 // In a pool with a domain the account is the user's own, and only the portal has
-// its password.
+// its password. On a server of applications it is the one of the session, for as long as
+// its place is theirs.
 import type { z } from 'zod'
 
 import { decryptSecret } from '@/lib/crypto/secret'
@@ -29,20 +30,21 @@ export async function POST(req: Request, ctx: { params: Promise<{ sessionId: str
   const { sessionId } = await ctx.params
   const theirs = {
     id: sessionId, vdiUserId: vdiUser.id, portalId: call.portalId, protocol: 'rdp', endedAt: null,
-    desktop: { assignedVdiUserId: vdiUser.id, state: { in: HELD_STATES } },
+    OR: [{ desktop: { assignedVdiUserId: vdiUser.id, state: { in: HELD_STATES } } }, { serverAccount: { placeAt: { not: null } } }],
   }
   const session = await prisma.vdiSession.findFirst({
     where: theirs,
-    select: { credentialsReadAt: true, desktop: { select: { id: true, name: true, poolId: true, vmid: true, machineSid: true, windowsAccount: true, windowsPasswordEnc: true, pool: { select: { domain: { select: { dnsName: true, netbiosName: true } } } } } } },
+    select: { credentialsReadAt: true, serverAccount: { select: { accountName: true } }, desktop: { select: { id: true, name: true, poolId: true, vmid: true, machineSid: true, windowsAccount: true, windowsPasswordEnc: true, pool: { select: { domain: { select: { dnsName: true, netbiosName: true } } } } } } },
   })
   if (!session) return brokerError('not_found', 404)
   if (session.credentialsReadAt) return brokerError('credentials_used', 409)
-  const { desktop } = session
+  const { desktop, serverAccount } = session
 
   // Before the session is marked: what cannot be read does not use it up.
   let account: z.input<typeof CredentialsResponse>['data']
   try {
-    const { windowsAccount: username, windowsPasswordEnc, pool: { domain } } = desktop
+    const { windowsPasswordEnc, pool: { domain } } = desktop
+    const username = serverAccount ? serverAccount.accountName : desktop.windowsAccount
     if (!username) throw new Error('the desktop has no account')
     // An account of ours has a password on record, one of a domain never has.
     if (Boolean(domain) === Boolean(windowsPasswordEnc)) throw new Error('the account of the desktop is not of the kind of its pool')

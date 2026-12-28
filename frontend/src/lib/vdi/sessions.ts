@@ -25,7 +25,7 @@ import { prisma } from "@/lib/db/prisma"
 import { auditVdiPortal } from "./broker/audit"
 import { logVdiFailure } from "./log"
 import type { BrokerCall } from "./broker/guard"
-import { endSessionRow, openSessionRow } from "./sessionState"
+import { endSessionRow, openServerSessionRow, openSessionRow } from "./sessionState"
 
 export const VDI_SESSION_CLOSE_REASONS = ["closed", "upstream_error", "lost", "disconnected", "replaced", "logged_off", "exit", "auth_failed", "unreachable", "logout", "shutdown"] as const
 export type VdiSessionCloseReason = (typeof VDI_SESSION_CLOSE_REASONS)[number]
@@ -53,20 +53,39 @@ async function journal(entry: SessionAuditEntry, session: SessionRow, actor?: Vd
   }
 }
 
+type StartInput = { desktopId: string; vdiUserId: string; portalId: string | null; protocol: string; clientIp?: string | null }
+
+const newRow = ({ desktopId, vdiUserId, portalId, protocol, clientIp }: StartInput) =>
+  ({ id: crypto.randomUUID(), desktopId, vdiUserId, portalId, protocol, clientIp: clientIp ?? null })
+
+const journalStart = (session: Awaited<ReturnType<typeof openSessionRow>>, details: Record<string, string>, actor?: VdiSessionActor) =>
+  journal({
+    action: "vdi.session.start", resourceId: session.desktopId, resourceName: session.desktop.name, tenantId: session.desktop.pool.tenantId,
+    details: { ...details, sessionId: session.id, poolId: session.desktop.pool.id, vmid: session.desktop.vmid, protocol: session.protocol, clientIp: session.clientIp },
+  }, session, actor)
+
 export async function startVdiSession(
-  input: { desktopId: string; vdiUserId: string; portalId: string | null; protocol: string; clientIp?: string | null },
+  input: StartInput,
   actor?: VdiSessionActor,
   /** More details for the audit row of the start. */
   details: Record<string, string> = {},
 ) {
-  const session = await openSessionRow({
-    id: crypto.randomUUID(), desktopId: input.desktopId, vdiUserId: input.vdiUserId, portalId: input.portalId, protocol: input.protocol, clientIp: input.clientIp ?? null,
-  })
-  await journal({
-    action: "vdi.session.start", resourceId: input.desktopId, resourceName: session.desktop.name, tenantId: session.desktop.pool.tenantId,
-    details: { ...details, sessionId: session.id, poolId: session.desktop.pool.id, vmid: session.desktop.vmid, protocol: input.protocol, clientIp: input.clientIp ?? null },
-  }, session, actor)
+  const session = await openSessionRow(newRow(input))
+  await journalStart(session, details, actor)
   return session
+}
+
+/** `startVdiSession` for one person on a server of applications (see `openServerSessionRow`). `apps`: what it opens with. */
+export async function startServerSession(
+  input: StartInput & { serverAccountId: string; apps: string[] },
+  person: { poolId: string; sid: string },
+  mayOpen: Parameters<typeof openServerSessionRow>[2],
+  actor: VdiSessionActor,
+  details: Record<string, string>,
+) {
+  const opened = await openServerSessionRow(person, { ...newRow(input), serverAccountId: input.serverAccountId, apps: input.apps }, mayOpen)
+  if (typeof opened !== "string") await journalStart(opened.session, details, actor)
+  return opened
 }
 
 /** End session `id`; false when it was already ended or unknown. `cause` adds to the journal who or what ended it. */

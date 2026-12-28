@@ -50,17 +50,16 @@ import { pveFetch } from '@/lib/proxmox/client'
 import { waitForTask } from '@/lib/proxmox/tasks'
 import { assignDesktop, HELD_STATES, isPrepared } from '@/lib/vdi/assign'
 import { auditVdiPortal } from '@/lib/vdi/broker/audit'
-import { isUserGranted, requireBrokerCall, takeStartingToken } from '@/lib/vdi/broker/guard'
-import { brokerData, brokerError, readBody, windowsPasswordRequired } from '@/lib/vdi/broker/http'
+import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
+import { brokerError, readBody } from '@/lib/vdi/broker/http'
+import { answerRefusal, answerTicket, bootAge, openingAddress, ownAccount, realmServed, type Refusal, refuse, STARTING } from '@/lib/vdi/broker/openSession'
 import { ConnectRequest } from '@/lib/vdi/broker/schemas'
-import { ROUTE_DEADLINE_MS, waitForDesktopAddress } from '@/lib/vdi/desktopAddress'
+import { ROUTE_DEADLINE_MS } from '@/lib/vdi/desktopAddress'
 import { inAgentTurn, ownVm } from '@/lib/vdi/desktopVm'
-import { type DomainAccount, domainAccountOf, DomainAccountRefusal, type GroupChange, letDomainUserIn, REFUSED_STATUS } from '@/lib/vdi/domainAccount'
+import { type DomainAccount, type GroupChange, letDomainUserIn, REFUSED_STATUS } from '@/lib/vdi/domainAccount'
 import { entitledPools } from '@/lib/vdi/entitlements'
 import { desktopSystem } from '@/lib/vdi/linuxGuest'
 import { logVdiFailure, traceVdiFailure } from '@/lib/vdi/log'
-import { tenantAllowsAddress } from '@/lib/vdi/networks'
-import { portalServesRealm, REALM_DETACHED } from '@/lib/vdi/portalRealms'
 import { offersRdp } from '@/lib/vdi/rdpSteps'
 import { endVdiSession, startVdiSession, type VdiSessionActor } from '@/lib/vdi/sessions'
 import { ensureDesktopAccount, PASSWORD_RESET } from '@/lib/vdi/windowsAccount'
@@ -69,24 +68,10 @@ export const runtime = 'nodejs'
 
 // Bounded well under the 60 s of the reverse proxy in front of ProxCenter.
 const START_TIMEOUT_MS = 30_000
-/** The portal dials the desktop as soon as it has the ticket; ProxCenter keeps nothing that expires. */
-const RDP_TICKET_MS = 60_000
 /** With less time left than this, asking the desktop for the account would only be cut short. */
 const ACCOUNT_MIN_MS = 5_000
-/** A desktop up for less than this may have no address from DHCP yet: read as one just started. */
-const BOOT_S = 180
-/** A Windows whose agent still says nothing after this is worth a line in the log: most answer within 90 s. */
-const SILENT_S = 120
-/** What an audit row keeps of the addresses a guest reports. */
-const MAX_AUDITED_ADDRESSES = 16
-
-/** `retry`: Windows is still starting, the same call is worth repeating. */
-type Refusal = { ok: false; error: string; status: number; retry?: true }
 /** `audited`: what the audit row of the session's start also says. */
 type Prepared = { ok: true; host: string; certFingerprint: string; audited?: Record<string, string> } | Refusal
-
-const refuse = (error: string, status: number): Refusal => ({ ok: false, error, status })
-const STARTING: Refusal = { ok: false, error: 'desktop_starting', status: 409, retry: true }
 
 export async function POST(req: Request, ctx: { params: Promise<{ poolId: string }> }) {
   const routeStart = Date.now()
@@ -111,14 +96,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   // The user's own account, in a pool with a domain: nothing is taken nor started for somebody who cannot sign in.
   let own: DomainAccount | null = null
   if (pool.domainId !== null) {
-    try {
-      own = await domainAccountOf({ domainId: pool.domainId }, vdiUser, signal)
-    } catch (e: unknown) {
-      if (e instanceof DomainAccountRefusal) return brokerError(e.code, e.status)
-      throw e
-    }
-    const { accountName, domain: { dnsName } } = own
-    if (passwordFor?.toLowerCase() !== dnsName.toLowerCase()) return windowsPasswordRequired({ username: accountName, domain: dnsName })
+    const theirs = await ownAccount(pool.domainId, actor, passwordFor, signal)
+    if (theirs.ok === false) return theirs.answer
+    own = theirs.own
   }
 
   const assigned = await assignDesktop(principal, pool.id)
@@ -143,11 +123,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   }
   if (!takeover && (await consoles()).elsewhere) return brokerError('session_elsewhere', 409)
 
-  const answer = (r: Refusal) => {
-    const rate = r.retry ? takeStartingToken(vdiUser.id) : null
-    if (rate?.ok === false) return brokerError('rate_limited', 429, { 'Retry-After': String(rate.retryAfterS) })
-    return brokerError(r.error, r.status)
-  }
+  const answer = (r: Refusal) => answerRefusal(r, vdiUser.id)
 
   const conn = await getConnectionById(pool.connectionId)
   const vm = await ownVm(conn, pool.connectionId, desktop, signal)
@@ -158,8 +134,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   const { node, uptime } = vm
 
   const off = vm.status !== 'running'
-  const justStarted = off || (uptime !== null && uptime < BOOT_S)
-  const upForLong = !off && (uptime === null || uptime >= SILENT_S)
+  const { justStarted, upForLong } = off ? { justStarted: true, upForLong: false } : bootAge(uptime)
   if (off) {
     // start: false is a console reconnecting: a desktop shut down from inside stays off.
     if (!start) return brokerError('desktop_off', 409)
@@ -193,8 +168,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   })
   if (prepared.ok === false) return answer(prepared)
 
-  const served = () => portalServesRealm(call.portalId, vdiUser.realmId)
-  if (!(await served())) return brokerError('realm_not_served', 403)
+  if (!(await realmServed(actor))) return brokerError('realm_not_served', 403)
 
   // Take the desktop over.
   // Read again: another device may have opened one while this desktop started.
@@ -203,39 +177,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   for (const s of open) await endVdiSession(s.id, 'replaced', actor)
 
   const session = await startVdiSession({ desktopId: desktop.id, vdiUserId: vdiUser.id, portalId: call.portalId, protocol: 'rdp', clientIp: call.ip || null }, actor, prepared.audited)
-  try {
-    if (!(await served())) {
-      // False when the detach saw the session and ended it first.
-      await endVdiSession(session.id, 'disconnected', actor, REALM_DETACHED)
-      return brokerError('realm_not_served', 403)
-    }
-  } catch (e: unknown) {
-    logVdiFailure(`session of desktop ${desktop.id} (VMID ${desktop.vmid}) could not open`, e)
-    await endVdiSession(session.id, 'upstream_error', actor)
-    return brokerError('console_unavailable', 502)
-  }
-  return brokerData({
-    protocol: 'rdp', vdiSessionId: session.id, host: prepared.host, port: 3389, remoteApp: null, certFingerprint: prepared.certFingerprint,
-    expiresAt: Date.now() + RDP_TICKET_MS, desktop: { id: desktop.id, name: desktop.name }, app: null,
-  })
+  return answerTicket(session, desktop, { host: prepared.host, certFingerprint: prepared.certFingerprint, remoteApp: null, app: null }, actor)
 
   /** Everything the session needs before the takeover. */
   async function prepare(): Promise<Prepared> {
     const { id, vmid } = desktop
-    const found = await waitForDesktopAddress(conn, node, vmid, { tenantId: pool.tenantId, networks: pool.desktopNetworks, justStarted, routeStart, signal })
-    // Cut short, it may have refused an address it had no time to compare.
-    if (signal.aborted) return STARTING
-    // On a desktop that has just started, DHCP may still give the right one.
-    if ('refused' in found) {
-      if (found.refused.length > 0 && !justStarted) return addressRefused(found.refused)
-      traceNoAddress(found.refused)
-      return STARTING
-    }
-    const allowed = await tenantAllowsAddress(pool.tenantId, found.address).catch((e: unknown) => {
-      logVdiFailure(`networks of the tenant of desktop ${id} unreadable`, e)
-      return false
-    })
-    if (!allowed) return addressRefused([found.address])
+    const address = await openingAddress({ pool, machine: desktop, conn, node, justStarted, upForLong, routeStart, signal, actor })
+    if (address.ok === false) return address
 
     if (routeStart + ROUTE_DEADLINE_MS - Date.now() < ACCOUNT_MIN_MS) return STARTING
     const account = await prepareAccount({ conn, node, vmid })
@@ -244,7 +192,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     // Released, or its certificate replaced by an admin, while Windows was busy.
     const now = await prisma.vdiDesktop.findFirst({ where: { id, assignedVdiUserId: vdiUser.id, state: { in: HELD_STATES } }, select: { rdpCertFingerprint: true } })
     if (!now?.rdpCertFingerprint) return refuse('desktop_unavailable', 409)
-    return { ok: true, host: found.address, certFingerprint: now.rdpCertFingerprint, audited: account.audited }
+    return { ok: true, host: address.host, certFingerprint: now.rdpCertFingerprint, audited: account.audited }
   }
 
   /** The account the portal will sign in with: the user's own let in, or one of ours. */
@@ -274,20 +222,5 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     const system = desktopSystem(desktop.machineSid) === 'linux' ? 'Linux' : 'Windows'
     if (upForLong && signal.reason?.name === 'TimeoutError') traceVdiFailure(`${system} account of desktop ${desktop.id} (VMID ${desktop.vmid})`, why ? `${system} was not ready before the end of the request: ${why}` : `no answer from ${system} before the end of the request`)
     return STARTING
-  }
-
-  /** The portal gives up before the refusal is final: without a line here, a wrong network or a hung Windows would leave no trace. */
-  function traceNoAddress(addresses: string[]) {
-    const what = `RDP address of desktop ${desktop.id} (VMID ${desktop.vmid})`
-    if (addresses.length > 0) traceVdiFailure(what, `not in the networks of the pool, or of the infrastructure, waiting for another one: ${addresses.slice(0, MAX_AUDITED_ADDRESSES).join(', ')}`)
-    else if (upForLong) traceVdiFailure(what, 'the guest agent does not answer, or gives no address')
-  }
-
-  async function addressRefused(addresses: string[]): Promise<Refusal> {
-    await auditVdiPortal({
-      action: 'vdi.desktop.address_refused', status: 'failure', resourceType: 'vdi_desktop', resourceId: desktop.id, resourceName: desktop.name,
-      details: { poolId: pool.id, vmid: desktop.vmid, addresses: addresses.slice(0, MAX_AUDITED_ADDRESSES), networks: pool.desktopNetworks },
-    }, call, vdiUser).catch(e => logVdiFailure(`audit vdi.desktop.address_refused of desktop ${desktop.id} not written`, e))
-    return refuse('address_not_in_pool_networks', 409)
   }
 }

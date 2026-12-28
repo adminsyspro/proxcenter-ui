@@ -178,6 +178,8 @@ export interface VdiSessionRow {
   startedAt: string
   endedAt: string | null
   closeReason: string | null
+  /** Names of the applications opened, on a server of applications. */
+  apps?: string[]
 }
 
 export interface VdiPortalRow {

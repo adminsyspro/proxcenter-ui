@@ -9,6 +9,9 @@ import type { Prisma } from "@prisma/client"
 
 import { prisma } from "@/lib/db/prisma"
 
+import { markUsed, withPlaces } from "./appPlaces"
+import { MAX_SESSION_APPS } from "./broker/schemas"
+
 /** Runs `change` in a transaction no other start or end on the desktop runs beside. */
 function changeSessions<T>(desktopId: string, change: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   return prisma.$transaction(async tx => {
@@ -17,15 +20,50 @@ function changeSessions<T>(desktopId: string, change: (tx: Prisma.TransactionCli
   })
 }
 
+const createRow = (tx: Prisma.TransactionClient, data: Prisma.VdiSessionUncheckedCreateInput) =>
+  tx.vdiSession.create({ data, include: { desktop: { include: { pool: { select: { id: true, tenantId: true } } } } } })
+
 /** Write an open session, and its desktop in use. */
 export function openSessionRow(data: Prisma.VdiSessionUncheckedCreateInput) {
   return changeSessions(data.desktopId, async tx => {
-    const session = await tx.vdiSession.create({
-      data,
-      include: { desktop: { include: { pool: { select: { id: true, tenantId: true } } } } },
-    })
+    const session = await createRow(tx, data)
     await tx.vdiDesktop.updateMany({ where: { id: data.desktopId, state: "assigned" }, data: { state: "in_use" } })
     return session
+  })
+}
+
+type OpenSession = { id: string; vdiUserId: string }
+
+/** The open sessions of one person, by their SID, on the servers of a pool of applications. */
+export const personSessions = (poolId: string, sid: string, db: Prisma.TransactionClient = prisma): Promise<OpenSession[]> =>
+  db.vdiSession.findMany({ where: { endedAt: null, serverAccount: { poolId, sid } }, select: { id: true, vdiUserId: true } })
+
+/**
+ * Write an open session on a server of applications, which stays `ready`, with the place it
+ * is opened with: nothing can take that place away in between. `others` are the sessions
+ * this person had open then, for the caller to end: of two openings at once, the second one
+ * finds the first. `mayOpen` says if it goes on beside them.
+ */
+export function openServerSessionRow(
+  { poolId, sid }: { poolId: string; sid: string },
+  data: Prisma.VdiSessionUncheckedCreateInput & { serverAccountId: string },
+  mayOpen: (others: OpenSession[]) => boolean,
+) {
+  return withPlaces(poolId, async tx => {
+    const others = await personSessions(poolId, sid, tx)
+    if (!mayOpen(others)) return "elsewhere"
+    if (!(await markUsed(data.serverAccountId, tx))) return "no_place"
+    return { session: await createRow(tx, data), others }
+  })
+}
+
+/** Keep the name of an application opened in session `id`, the same one once in a row; false when the session is no longer open. */
+export function addSessionApp({ id, desktopId }: { id: string; desktopId: string }, name: string): Promise<boolean> {
+  return changeSessions(desktopId, async tx => {
+    const session = await tx.vdiSession.findFirst({ where: { id, endedAt: null }, select: { apps: true } })
+    if (!session) return false
+    if (session.apps.at(-1) !== name) await tx.vdiSession.update({ where: { id }, data: { apps: [...session.apps, name].slice(-MAX_SESSION_APPS) } })
+    return true
   })
 }
 

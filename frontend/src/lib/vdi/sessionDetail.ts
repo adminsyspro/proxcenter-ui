@@ -18,6 +18,7 @@ const LABELS: Record<string, string> = {
   "vdi.session.start": "Session opened",
   "vdi.session.end": "Session ended",
   "vdi.session.disconnect": "Disconnected",
+  "vdi.app.launch": "Application opened",
   "vdi.session.credentials": "Windows account given to the portal",
   "vdi.desktop.assign": "Desktop assigned",
   "vdi.desktop.unassign": "Desktop released",
@@ -46,7 +47,7 @@ export async function loadSessionDetail(user: VdiUser, sessionId: string) {
     ? await prisma.vdiPortal.findUnique({ where: { id: session.portalId }, select: { name: true, lastVersion: true } })
     : null
 
-  const scope = { tenantId: user.tenantId, OR: [{ action: { startsWith: "vdi.session." } }, { action: { startsWith: "vdi.desktop." } }] }
+  const scope = { tenantId: user.tenantId, OR: [{ action: { startsWith: "vdi.session." } }, { action: { startsWith: "vdi.desktop." } }, { action: "vdi.app.launch" }] }
   const select = { action: true, timestamp: true, ipAddress: true, userAgent: true } as const
   let events = await prisma.auditLog.findMany({
     where: { AND: [scope, { details: { path: ["sessionId"], equals: session.id } }] },

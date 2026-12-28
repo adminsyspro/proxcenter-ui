@@ -17,7 +17,7 @@ const COMMITTED = path.join(process.cwd(), 'src/lib/vdi/broker/broker-v1.schema.
 const CONTRACT = process.env.PXC_VDI_CONTRACT ?? '/opt/projects/proxcenter-vdi/contract/broker-v1.schema.json'
 const committed = JSON.parse(fs.readFileSync(COMMITTED, 'utf8'))
 
-/** Routes of this contract: 7b added preferences and sessions, applications lot 1 the sessions a portal relays (rdp). */
+/** Routes of this contract: 7b added preferences and sessions, applications lot 1 the sessions a portal relays (rdp), lot 2 the published applications. */
 const SERVED = [
   'GET /broker/v1/status',
   'POST /broker/v1/me/resolve',
@@ -32,6 +32,9 @@ const SERVED = [
   'POST /broker/v1/me/sessions/{sessionId}/heartbeat',
   'POST /broker/v1/me/sessions/{sessionId}/end',
   'POST /broker/v1/me/sessions/{sessionId}/credentials',
+  'GET /broker/v1/me/apps',
+  'POST /broker/v1/me/app-pools/{poolId}/connect',
+  'POST /broker/v1/me/sessions/{sessionId}/launch',
   'any error',
 ]
 
@@ -181,6 +184,49 @@ describe('rdp messages', () => {
       expect(schemas.Preferences.safeParse({ ...prefs, keyboardLayout }).success, String(keyboardLayout)).toBe(true)
     }
     expect(schemas.Preferences.safeParse({ ...prefs, keyboardLayout: 'it-it' }).success).toBe(false)
+  })
+})
+
+describe('messages of published applications', () => {
+  const app = { id: 'a1', name: 'Calc', poolId: 'p1', poolName: 'Office', icon: null, program: 'calc.exe', identity: null, ready: true }
+  const ticket = {
+    protocol: 'rdp', vdiSessionId: 's1', host: '10.0.0.5', port: 3389, certFingerprint: `sha256:${'ab:'.repeat(31)}ab`, expiresAt: 1,
+    desktop: { id: 'd1', name: 'Office' }, app: null, remoteApp: null,
+  }
+
+  it('lists a program by its file name, never by its path', () => {
+    const ok = (over: object) => schemas.AppsResponse.safeParse({ data: [{ ...app, ...over }] }).success
+    expect([ok({}), ok({ icon: 'iVBORw0KGgo=', identity: 'Corp.Calc' })]).toEqual([true, true])
+    for (const program of ['', 'C:\\calc.exe', '..\\calc.exe', 'a/calc.exe', 'C:calc.exe']) expect(ok({ program }), program).toBe(false)
+    expect(ok({ icon: 'data:image/png;base64,iVBORw0KGgo=' })).toBe(false)
+    expect(ok({ path: 'C:\\calc.exe' })).toBe(false)
+  })
+
+  it('opens an application, or resumes without one, and takes over unless told not to', () => {
+    const parse = (body: object) => schemas.AppConnectRequest.safeParse(body)
+    expect(parse({}).data).toEqual({ takeover: true, passwordFor: null })
+    expect(parse({ appId: 'a1', takeover: false, replaces: 's1', passwordFor: 'corp.example.com' }).success).toBe(true)
+    for (const body of [{ appId: null }, { appId: '../x' }, { protocol: 'rdp' }, { start: true }]) expect(parse(body).success, JSON.stringify(body)).toBe(false)
+  })
+
+  it('has a ticket without a program, to resume, and says that it is no full desktop', () => {
+    const ok = (over: object) => schemas.RdpTicketData.safeParse({ ...ticket, ...over }).success
+    expect(ok({})).toBe(true)
+    expect(ok({ remoteApp: { program: null, args: null, dir: null } })).toBe(true)
+    expect(ok({ remoteApp: { program: '||pxc-000000000001', args: null, dir: null }, app: { id: 'a1', name: 'Calc' } })).toBe(true)
+    expect(ok({ remoteApp: { args: null, dir: null } })).toBe(false)
+    expect(committed.$defs.RdpTicketData.description).toMatch(/program is null only together with app: null/)
+    expect(committed.$defs.RdpTicketData.description).toMatch(/never opens it as a full desktop/)
+  })
+
+  it('tells the applications of a session, for one on a server only', () => {
+    const session = { id: 's1', desktopId: 'd1', desktopName: 'Office', poolId: 'p1', poolName: 'Office', protocol: 'rdp', startedAt: 1, clientIp: '' }
+    const ok = (over: object) => schemas.SessionInfo.safeParse({ ...session, ...over }).success
+    expect([ok({}), ok({ apps: [] }), ok({ apps: ['Calc'] }), ok({ apps: Array(21).fill('Calc') }), ok({ apps: null })]).toEqual([true, true, true, false, false])
+  })
+
+  it('names the codes of an opening', () => {
+    for (const code of ['apps_full', 'apps_unavailable', 'app_not_ready', 'signed_out']) expect(committed.$defs.ErrorCode.description).toMatch(new RegExp(`\\b${code}\\b`))
   })
 })
 

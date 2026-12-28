@@ -18097,6 +18097,7 @@
         "app_delete": "应用程序已删除",
         "app_entitle": "已授予应用程序访问权限",
         "app_unentitle": "已移除应用程序访问权限",
+        "app_launch": "已在会话中打开应用程序",
         "desktop_power": "桌面已启动或停止",
         "desktop_provision": "桌面已创建",
         "desktop_abandon": "桌面已弃管",

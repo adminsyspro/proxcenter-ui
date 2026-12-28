@@ -138,9 +138,10 @@ export function takePlace({ pool, person, app, except }: { pool: Pick<VdiPool, "
   })
 }
 
-/** A session was opened with this place. */
-export async function markUsed(accountId: string): Promise<void> {
-  await prisma.vdiServerAccount.updateMany({ where: { id: accountId, ...PLACED }, data: { usedAt: new Date() } })
+/** A session is opened with this place. False when it is gone. */
+export async function markUsed(accountId: string, db: Prisma.TransactionClient = prisma): Promise<boolean> {
+  const { count } = await db.vdiServerAccount.updateMany({ where: { id: accountId, ...PLACED }, data: { usedAt: new Date() } })
+  return count === 1
 }
 
 /** Windows refused the account: it is asked again at the next opening. */

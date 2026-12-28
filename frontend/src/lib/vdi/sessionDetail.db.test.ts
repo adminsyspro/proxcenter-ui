@@ -76,6 +76,19 @@ describe('loadSessionDetail', () => {
     expect(d!.timeline.map(e => e.action)).toEqual(['vdi.session.start', 'vdi.session.end'])
   })
 
+  it('shows the server, the pool and the applications of a session on a server of applications, and when each was opened', async () => {
+    await pool({ id: 'pa', name: 'office', type: 'apps' })
+    await prismaTest.vdiDesktop.create({ data: { id: 'srv', poolId: 'pa', vmid: 28650, node: 'pve1', name: 'srv-app-1', state: 'ready' } })
+    await prismaTest.vdiSession.create({ data: { id: 'sa', desktopId: 'srv', vdiUserId: 'alice', portalId: 'pt1', protocol: 'rdp', apps: ['Calc', 'Paint'] } })
+    await row('p1', 'vdi.session.start', '2026-12-01T10:00:00Z', { sessionId: 'sa' }, { resourceId: 'srv' })
+    await row('p2', 'vdi.app.launch', '2026-12-01T10:05:00Z', { sessionId: 'sa' }, { resourceType: 'vdi_app', resourceId: 'a2' })
+    await row('p3', 'vdi.app.update', '2026-12-01T10:06:00Z', { sessionId: 'sa' }, { resourceType: 'vdi_app', resourceId: 'a2' })
+    const d = await loadSessionDetail(DEFAULT, 'sa')
+    expect(d!.session).toMatchObject({ desktopName: 'srv-app-1', poolName: 'office', apps: ['Calc', 'Paint'] })
+    expect(d!.timeline.map(e => e.label)).toEqual(['Session opened', 'Application opened'])
+    expect((await loadSessionDetail(DEFAULT, 's1'))!.session.apps).toEqual([])
+  })
+
   it('shows the refused address of a session the portal relays', async () => {
     await row('r1', 'vdi.session.start', '2026-12-01T10:00:00Z', { sessionId: 's1', protocol: 'rdp', vdiUserId: 'alice' })
     await row('r2', 'vdi.session.end', '2026-12-01T10:00:12Z', { sessionId: 's1', reason: 'unreachable', vdiUserId: 'alice' })

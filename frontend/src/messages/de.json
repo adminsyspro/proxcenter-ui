@@ -17681,6 +17681,7 @@
         "app_delete": "Anwendung gelöscht",
         "app_entitle": "Zugriff auf eine Anwendung erteilt",
         "app_unentitle": "Zugriff auf eine Anwendung entzogen",
+        "app_launch": "Anwendung in einer Sitzung geöffnet",
         "desktop_power": "Desktop gestartet oder gestoppt",
         "desktop_provision": "Desktop angelegt",
         "desktop_abandon": "Desktop aufgegeben",

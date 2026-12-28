@@ -32,7 +32,7 @@ export type BrokerCall = {
   /** The portal's version header as the listener forwarded it (64 chars max), bookkeeping only. */
   version?: string | null
 }
-export type BrokerLimit = 'connect' | 'power' | 'preferences'
+export type BrokerLimit = 'connect' | 'launch' | 'power' | 'preferences'
 
 /**
  * allowUnlicensed is for `status` alone: valid only with user: false and no
@@ -75,6 +75,7 @@ export function isUserGranted(res: BrokerAccess): res is BrokerUserGranted {
 const PORTAL_RULE: RateRule = { capacity: 100, refillPerS: 100 }
 const USER_RULES: Record<BrokerLimit, RateRule> = {
   connect: { capacity: 10, refillPerS: 10 / 60 },
+  launch: { capacity: 30, refillPerS: 30 / 60 },
   power: { capacity: 6, refillPerS: 6 / 60 },
   preferences: { capacity: 30, refillPerS: 30 / 60 },
 }

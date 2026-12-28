@@ -18097,6 +18097,7 @@
         "app_delete": "Aplicación eliminada",
         "app_entitle": "Acceso a una aplicación concedido",
         "app_unentitle": "Acceso a una aplicación retirado",
+        "app_launch": "Aplicación abierta en una sesión",
         "desktop_power": "Escritorio iniciado o detenido",
         "desktop_provision": "Escritorio creado",
         "desktop_abandon": "Escritorio abandonado",

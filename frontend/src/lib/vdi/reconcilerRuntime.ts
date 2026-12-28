@@ -357,7 +357,7 @@ export function defaultVdiDeps(holder: string): VdiReconcilerDeps {
     renewMachinePassword: (pool, desktop, input) => askGuest(pool, desktop, (target, signal) => renewMachinePassword(target, input, signal)),
     prepareAppsServer: (pool, desktop) => askGuest(pool, desktop, (target, signal) => prepareAppsServer(target, { licenseServer: pool.licenseServer }, signal)),
     readServer: (pool, desktop) => askGuest(pool, desktop, (target, signal) => readServer(target, { licenseServer: desktop.licenseServer }, signal)),
-    publishApps: (pool, desktop, apps) => askGuest(pool, desktop, (target, signal) => publishApps(target, { apps }, signal)),
+    publishApps: (pool, desktop, apps, revision) => askGuest(pool, desktop, (target, signal) => publishApps(target, { apps, revision }, signal)),
     desktopAddress: (pool, desktop) => askGuest(pool, desktop, ({ conn, node, vmid }, signal) => desktopAddress(conn, node, vmid, { tenantId: pool.tenantId, networks: pool.desktopNetworks }, signal)),
     builds: {
       ...templateBuildPve,

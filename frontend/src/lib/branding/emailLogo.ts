@@ -10,6 +10,7 @@
 // holding the previous logo, and the emails show the brand name as text.
 
 import { prisma } from '@/lib/db/prisma'
+import { sharpLoader } from '@/lib/images/sharpLoader'
 
 import { deleteAsset, getAsset, putAsset } from './assetStore'
 
@@ -24,29 +25,8 @@ const EMAIL_LOGO_MAX_WIDTH = 400
 // Rasterises an SVG at a resolution that survives the resize to 80 px.
 const SVG_DENSITY = 300
 
-type Sharp = typeof import('sharp').default
-
-let sharpLoad: Promise<Sharp | null> | undefined
-
-// sharp is loaded on first use, never when this module is imported: its
-// prebuilt Linux x64 binaries refuse a CPU without x86-64-v2 (a Proxmox VM
-// left on the kvm64 CPU type), and a static import took the whole server
-// boot down with it. Without sharp no copy is made and the emails show the
-// brand name.
-function loadSharp(): Promise<Sharp | null> {
-  sharpLoad ??= import('sharp').then(
-    mod => mod.default,
-    err => {
-      const reason = err instanceof Error ? err.message.split('\n').slice(0, 2).join(' ') : String(err)
-
-      console.warn(`[branding] email logo copies disabled, sharp cannot be loaded: ${reason}`)
-
-      return null
-    },
-  )
-
-  return sharpLoad
-}
+// Without sharp no copy is made and the emails show the brand name.
+const loadSharp = sharpLoader('[branding] email logo copies disabled')
 
 /** Renders `source` as a PNG fitting the email header, or null when it cannot be decoded. */
 export async function renderEmailLogo(source: Buffer): Promise<Buffer | null> {

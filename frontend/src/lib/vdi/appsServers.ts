@@ -108,7 +108,7 @@ async function publish(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests,
     if (!publishDue(d, await enabledApps(pool.id), pass.deps.now())) return
     await inTurn(d, async () => {
       const vm = await locatedForWrite(pass, pool, d, guests, { state: "ready" })
-      if (vm) await publishTo(pool, vm, apps => pass.deps.publishApps(pool, vm, apps), pass.deps.now)
+      if (vm) await publishTo(pool, vm, (apps, revision) => pass.deps.publishApps(pool, vm, apps, revision), pass.deps.now)
     })
   } catch (e) {
     if (e instanceof LeaseLost) return

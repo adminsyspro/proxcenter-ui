@@ -382,6 +382,7 @@ describe('the applications of a pool', () => {
     await l.passAt(0)
     expect(await held()).toBe(true)
     expect((await row())?.appsWrittenAt).toEqual(NOW)
+    expect((await row())?.publishedApps).toMatchObject({ written: vi.mocked(l.deps.publishApps).mock.calls[0][3] })
     await l.upTo(59 * MIN)
     expect(sent(l)).toEqual([[28601, 'C:\\calc.exe']])
     await l.upTo(61 * MIN)
@@ -420,6 +421,23 @@ describe('the applications of a pool', () => {
     expect(await held('d1b')).toBe(true)
   })
 
+  // Its VM may have been restored from a backup, with the list of that day.
+  it('all go to a server that was missing, as soon as it is back', async () => {
+    await pool()
+    await app()
+    const l = lab()
+    await server(l)
+    await l.passAt(0)
+    const vm = l.guests.get(28601)!
+    await update({ state: 'error', error: 'vm_missing' })
+    l.guests.set(28601, vm)
+    await l.passAt(MIN)
+    expect(await row()).toMatchObject({ state: 'ready', error: null })
+    await l.passAt(2 * MIN)
+    expect(sent(l)).toHaveLength(2)
+    expect(await held()).toBe(true)
+  })
+
   it('leave when they are turned off or deleted, the last one too', async () => {
     await pool()
     await app()
@@ -429,13 +447,13 @@ describe('the applications of a pool', () => {
     await changeApp({ enabled: false })
     await l.passAt(MIN)
     expect(sent(l).at(-1)).toEqual([28601])
-    expect((await row())?.publishedApps).toEqual({})
+    expect((await row())?.publishedApps).toEqual({ written: expect.any(Number) })
     await changeApp({ enabled: true })
     await l.passAt(2 * MIN)
     await prismaTest.vdiApp.delete({ where: { id: 'a1' } })
     await l.passAt(3 * MIN)
     expect(sent(l)).toHaveLength(4)
-    expect((await row())?.publishedApps).toEqual({})
+    expect((await row())?.publishedApps).toEqual({ written: expect.any(Number) })
   })
 
   it('are looked at again after 10 minutes when a program is missing', async () => {
@@ -444,7 +462,7 @@ describe('the applications of a pool', () => {
     const l = lab({ publishApps: vi.fn(async () => ({ ok: true as const, missing: [ALIAS] })) })
     await server(l)
     await l.passAt(0)
-    expect((await row())?.publishedApps).toEqual({ [ALIAS]: { digest: expect.any(String), present: false } })
+    expect((await row())?.publishedApps).toEqual({ [ALIAS]: { digest: expect.any(String), present: false }, written: expect.any(Number) })
     await l.upTo(9.5 * MIN)
     expect(sent(l)).toHaveLength(1)
     l.deps.publishApps = vi.fn(async () => ({ ok: true as const, missing: [] }))

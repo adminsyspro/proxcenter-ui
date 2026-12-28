@@ -1090,12 +1090,14 @@ describe('a desktop prepared for RDP before its first user', () => {
     it('is ready again when its VM is back, if it was ready', async () => {
       await appsPool()
       const f = servers()
-      await desktop('d1', 28601, 'ready', PREPARED)
+      await desktop('d1', 28601, 'ready', { ...PREPARED, publishedApps: { 'pxc-000000000001': { digest: 'x', present: true }, written: 7 }, appsWrittenAt: NOW })
       await runVdiPass(f.deps); await passAt(f, 30_000)
       expect(await row('d1')).toMatchObject({ state: 'error', error: 'vm_missing' })
+      // What it holds is read again: it may come back from a backup.
+      f.deps.readServer = vi.fn(async () => ({ status: 'pending' as const }))
       f.guests.set(28601, { node: 'pve1', status: 'running', template: false, name: 'vdi-sales-1' })
       await passAt(f, MIN)
-      expect(await row('d1')).toMatchObject({ state: 'ready', error: null, ...PREPARED })
+      expect(await row('d1')).toMatchObject({ state: 'ready', error: null, ...PREPARED, publishedApps: null, appsWrittenAt: null })
       for (const call of [f.deps.startDesktop, f.deps.configureGuest, f.deps.prepareAppsServer]) expect(call).not.toHaveBeenCalled()
     })
 

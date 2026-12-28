@@ -159,8 +159,10 @@ async function publishOnServers(poolId: string): Promise<void> {
   if (!pool) return
   await Promise.all(pool.desktops.filter(d => storedInfo(d)?.roleInService).map(server =>
     askServer(pool, server, (target, signal) =>
-      publishTo(pool, server, apps => publishApps(target, { apps }, signal))
-        .catch(e => logVdiFailure(`applications of ${nameOf(server)} not published`, e)))))
+      publishTo(pool, server, (apps, revision) => publishApps(target, { apps, revision }, signal)).catch(e => {
+        // Past its time, askServer has said that the server does not answer.
+        if (!signal.aborted) logVdiFailure(`applications of ${nameOf(server)} not published`, e)
+      }))))
 }
 
 /** Gives the applications of the pool to its servers, after a change. Not waited for: the reconciler sees to those it does not reach. */

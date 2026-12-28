@@ -14,7 +14,7 @@ const m = vi.hoisted(() => ({
   audit: vi.fn<(...a: any[]) => Promise<string>>(),
   pve: vi.fn<(...a: any[]) => Promise<any>>(),
   menu: vi.fn<(...a: any[]) => Promise<any>>(),
-  program: vi.fn<(...a: any[]) => Promise<any>>(),
+  programs: vi.fn<(...a: any[]) => Promise<any>>(),
   publish: vi.fn<(...a: any[]) => Promise<any>>(),
 }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
@@ -26,7 +26,7 @@ vi.mock('@/lib/vdi/guard', async (io) => ({
 vi.mock('@/lib/vdi/reconcilerRuntime', () => ({ readGuests: async () => guests, guestOnPve: async () => null }))
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: async (id: string) => ({ id }) }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pve }))
-vi.mock('@/lib/vdi/windowsGuest', async io => ({ ...(await io<typeof import('@/lib/vdi/windowsGuest')>()), readStartMenu: m.menu, readProgram: m.program, publishApps: m.publish }))
+vi.mock('@/lib/vdi/windowsGuest', async io => ({ ...(await io<typeof import('@/lib/vdi/windowsGuest')>()), readStartMenu: m.menu, readPrograms: m.programs, publishApps: m.publish }))
 
 const { markAuditExplicit } = await import('@/lib/audit/scope')
 const { _agentTurns, inAgentTurn } = await import('@/lib/vdi/agentTurns')
@@ -57,6 +57,8 @@ const server = (n: number, over: Record<string, unknown> = {}) => desktop(`d${n}
 const changeServer = (n: number, data: Record<string, unknown>) => prismaTest.vdiDesktop.update({ where: { id: `d${n}` }, data })
 const names = async () => (await prismaTest.vdiApp.findMany({ orderBy: { name: 'asc' } })).map(a => a.name)
 const journal = () => m.audit.mock.calls.map(([entry]) => entry)
+/** Every program asked about is on the server, with this icon. */
+const there = (icon: string | null) => async (_t: unknown, { paths }: { paths: string[] }) => ({ status: 'ok', programs: paths.map(() => ({ exists: true, icon })) })
 /** The servers of the last publication, by VMID, with what each was sent. */
 const published = () => m.publish.mock.calls.map(([target, { apps }]) => [target.vmid, apps.map((a: any) => a.path).toSorted()])
 const quiet = () => vi.waitFor(() => expect(_agentTurns()).toBe(0))
@@ -74,7 +76,7 @@ beforeEach(async () => {
   m.audit.mockReset().mockImplementation(async () => { markAuditExplicit(); return 'a' })
   m.pve.mockReset().mockImplementation(async (_c, path: string) => ({ name: `srv-${Number(/qemu\/(\d+)/.exec(path)![1]) - 28600}`, status: 'running' }))
   m.menu.mockReset().mockResolvedValue({ status: 'ok', programs: [] })
-  m.program.mockReset().mockResolvedValue({ status: 'ok', exists: true, icon: png.toString('base64') })
+  m.programs.mockReset().mockImplementation(there(png.toString('base64')))
   m.publish.mockReset().mockResolvedValue({ ok: true, missing: [] })
   await resetVdi()
   await pool({ type: 'apps', namePattern: 'srv-{n}', minSize: 1, maxSize: 1, spareCount: 0 })
@@ -96,7 +98,7 @@ describe('adding applications', () => {
       { id: expect.any(String), name: 'Calc', path: CALC.path, args: null, enabled: true, icon: expect.stringMatching(/^data:image\/png;base64,/), entitlements: 0, servers: { ready: 2, holding: 0, missing: 0 } },
       expect.objectContaining({ name: 'Editor', path: EDIT.path, args: '-n' }),
     ])
-    expect(m.program).not.toHaveBeenCalled()
+    expect(m.programs).not.toHaveBeenCalled()
     const rows = await prismaTest.vdiApp.findMany({ orderBy: { name: 'asc' } })
     expect(rows.map(r => [r.poolId, r.identity])).toEqual([['p1', null], ['p1', 'Edit.App']])
     expect(new Set(rows.map(r => r.alias)).size).toBe(2)
@@ -134,27 +136,35 @@ describe('adding applications', () => {
     await server(3)
     const [status, { data: [{ icon }] }] = await add(CALC)
     expect([status, icon]).toEqual([201, expect.stringMatching(/^data:image\/png;base64,/)])
-    expect(m.program.mock.calls).toEqual([[expect.objectContaining({ vmid: 28602 }), { path: CALC.path }, expect.any(AbortSignal)]])
+    expect(m.programs.mock.calls).toEqual([[expect.objectContaining({ vmid: 28602 }), { paths: [CALC.path] }, expect.any(AbortSignal)]])
+  })
+
+  it('looks for all of them in one question, once each, and gives each its own icon', async () => {
+    const red = (await sharp({ create: { width: 64, height: 64, channels: 4, background: '#ff0000' } }).png().toBuffer()).toString('base64')
+    m.programs.mockImplementation(async (_t, { paths }) => ({ status: 'ok', programs: paths.map((p: string) => ({ exists: true, icon: p === EDIT.path ? red : null })) }))
+    const [status, { data }] = await add(CALC, { ...CALC, name: 'Calc 2', args: '-2' }, EDIT)
+    expect([status, data.map((a: any) => [a.name, a.icon !== null])]).toEqual([201, [['Calc', false], ['Calc 2', false], ['Editor', true]]])
+    expect(m.programs.mock.calls.map(c => c[1])).toEqual([{ paths: [CALC.path, EDIT.path] }])
   })
 
   it('goes on without an icon when there is none, or when the one that came cannot be read', async () => {
-    m.program.mockResolvedValue({ status: 'ok', exists: true, icon: null })
+    m.programs.mockImplementation(there(null))
     const [status, { data }] = await add({ ...CALC, icon: null }, { ...EDIT, icon: 'data:image/png;base64,AAAA' }, { name: 'Big', path: 'C:\\big.exe', icon: `data:image/png;base64,${'A'.repeat(100_000)}` })
     expect([status, data.map((a: any) => a.icon)]).toEqual([201, [null, null, null]])
-    expect(m.program).toHaveBeenCalledTimes(1)
+    expect(m.programs).toHaveBeenCalledTimes(1)
   })
 
   it('adds none when one of them is not there', async () => {
-    m.program.mockImplementation(async (_t, { path }) => ({ status: 'ok', exists: path === CALC.path, icon: null }))
+    m.programs.mockImplementation(async (_t, { paths }) => ({ status: 'ok', programs: paths.map((p: string) => ({ exists: p === CALC.path, icon: null })) }))
     expect(await refused(add(CALC, EDIT))).toEqual([409, 'program_not_found'])
     expect(await names()).toEqual([])
     expect(m.publish).not.toHaveBeenCalled()
   })
 
   it.each([
-    ['the agent says nothing', () => m.program.mockResolvedValue({ status: 'pending' })],
-    ['Windows fails', () => m.program.mockResolvedValue({ status: 'pending', detail: 'script_failed' })],
-    ['Proxmox fails', () => m.program.mockRejectedValue(new Error('PVE 595'))],
+    ['the agent says nothing', () => m.programs.mockResolvedValue({ status: 'pending' })],
+    ['Windows fails', () => m.programs.mockResolvedValue({ status: 'pending', detail: 'script_failed' })],
+    ['Proxmox fails', () => m.programs.mockRejectedValue(new Error('PVE 595'))],
     ['the server is off', () => m.pve.mockResolvedValue({ name: 'srv-1', status: 'stopped' })],
     ['another VM has its VMID', () => m.pve.mockResolvedValue({ name: 'other', status: 'running' })],
   ])('is server_silent when %s', async (_what, silence) => {
@@ -163,14 +173,12 @@ describe('adding applications', () => {
     expect(await names()).toEqual([])
   })
 
-  it('has 30 seconds in all, not for each program', async () => {
+  it('has 30 seconds in all', async () => {
     const fire = limitInHand()
     let signal: AbortSignal | undefined
-    m.program.mockResolvedValueOnce({ status: 'ok', exists: true, icon: null })
-    m.program.mockImplementationOnce((_t, _i, s) => { signal = s; return new Promise((_, reject) => s.addEventListener('abort', () => reject(s.reason))) })
+    m.programs.mockImplementationOnce((_t, _i, s) => { signal = s; return new Promise((_, reject) => s.addEventListener('abort', () => reject(s.reason))) })
     const asked = refused(add(CALC, EDIT))
-    await vi.waitFor(() => expect(m.program).toHaveBeenCalledTimes(2))
-    expect(m.program.mock.calls[0][2]).toBe(signal)
+    await vi.waitFor(() => expect(signal).toBeDefined())
     fire()
     expect(await asked).toEqual([503, 'server_silent'])
   })
@@ -210,7 +218,7 @@ describe('adding applications', () => {
     await app('Calc')
     expect(await refused(add(CALC))).toEqual([409, 'name_taken'])
     expect(await refused(add(EDIT, { ...EDIT, path: 'C:\\b.exe' }))).toEqual([409, 'name_taken'])
-    expect(m.program).not.toHaveBeenCalled()
+    expect(m.programs).not.toHaveBeenCalled()
     expect((await add({ ...CALC, name: 'calc' }))[0]).toBe(201)
     expect(await names()).toHaveLength(2)
   })
@@ -276,14 +284,14 @@ describe('changing an application', () => {
   it('gives the change to the servers at once, and asks nothing for a name or arguments', async () => {
     const [status, { data }] = await change('calc', { name: ' Sums ', args: '' })
     expect([status, data]).toEqual([200, expect.objectContaining({ id: 'calc', name: 'Sums', args: null })])
-    expect(m.program).not.toHaveBeenCalled()
+    expect(m.programs).not.toHaveBeenCalled()
     await vi.waitFor(async () => expect(holds(await prismaTest.vdiDesktop.findUniqueOrThrow({ where: { id: 'd1' } }), await row())).toBe(true))
     expect(await row()).toMatchObject({ identity: 'Calc.App', alias: expect.stringMatching(/^pxc-/) })
   })
 
   it('looks for a new program, whose icon it takes, and forgets the identity of the old one', async () => {
     expect((await change('calc', { path: 'D:\\new.exe' }))[0]).toBe(200)
-    expect(m.program).toHaveBeenCalledExactlyOnceWith(expect.anything(), { path: 'D:\\new.exe' }, expect.any(AbortSignal))
+    expect(m.programs).toHaveBeenCalledExactlyOnceWith(expect.anything(), { paths: ['D:\\new.exe'] }, expect.any(AbortSignal))
     const { path, identity, icon } = await row()
     expect([path, identity]).toEqual(['D:\\new.exe', null])
     expect(Buffer.from(icon!).equals(png)).toBe(false)
@@ -291,7 +299,7 @@ describe('changing an application', () => {
 
   it('knows its program in other capitals', async () => {
     expect((await change('calc', { path: 'c:\\APPS\\calc.exe' }))[0]).toBe(200)
-    expect(m.program).not.toHaveBeenCalled()
+    expect(m.programs).not.toHaveBeenCalled()
     expect(await row()).toMatchObject({ path: 'c:\\APPS\\calc.exe', identity: 'Calc.App' })
   })
 
@@ -312,9 +320,9 @@ describe('changing an application', () => {
     await app('other')
     expect(await refused(change('calc', { name: 'other' }))).toEqual([409, 'name_taken'])
     for (const body of [{}, { path: 'C:\\a.cmd' }, { path: 'C:\\..\\a.exe' }, { path: '\\\\nas\\a.exe' }, { icon: ICON }, { enabled: 'no' }]) expect(await refused(change('calc', body))).toEqual([400, 'invalid_input'])
-    m.program.mockResolvedValue({ status: 'ok', exists: false, icon: null })
+    m.programs.mockResolvedValue({ status: 'ok', programs: [{ exists: false, icon: null }] })
     expect(await refused(change('calc', { path: 'C:\\b.exe' }))).toEqual([409, 'program_not_found'])
-    m.program.mockResolvedValue({ status: 'pending' })
+    m.programs.mockResolvedValue({ status: 'pending' })
     expect(await refused(change('calc', { path: 'C:\\b.exe' }))).toEqual([503, 'server_silent'])
     await changeServer(1, { state: 'error' })
     expect(await refused(change('calc', { path: 'C:\\b.exe' }))).toEqual([409, 'no_ready_server'])
@@ -326,8 +334,29 @@ describe('changing an application', () => {
   })
 
   it('is not found once it was deleted while its program was looked for', async () => {
-    m.program.mockImplementation(async () => { await prismaTest.vdiApp.delete({ where: { id: 'calc' } }); return { status: 'ok', exists: true, icon: null } })
+    m.programs.mockImplementation(async (_t, asked) => { await prismaTest.vdiApp.delete({ where: { id: 'calc' } }); return there(null)(_t, asked) })
     expect(await refused(change('calc', { path: 'C:\\b.exe' }))).toEqual([404, 'not_found'])
+  })
+
+  // Two changes at once: what goes with a program goes with it, whichever is written last.
+  it('keeps the icon and the identity another change has just given the same program', async () => {
+    const theirs = { path: 'D:\\NEW.exe', icon: new Uint8Array([1, 2, 3]), identity: 'New.App' }
+    m.programs.mockImplementation(async (_t, asked) => { await prismaTest.vdiApp.update({ where: { id: 'calc' }, data: theirs }); return there(null)(_t, asked) })
+    expect((await change('calc', { path: 'D:\\new.exe' }))[0]).toBe(200)
+    const { path, icon, identity } = await row()
+    expect([path, [...icon!], identity]).toEqual(['D:\\new.exe', [1, 2, 3], 'New.App'])
+  })
+
+  it('takes its own icon and identity back with its program, when another change came since it was read', async () => {
+    const read = prismaTest.vdiApp.findFirst.bind(prismaTest.vdiApp)
+    vi.spyOn(prismaTest.vdiApp, 'findFirst').mockImplementationOnce((async (asked: any) => {
+      const app = await read(asked)
+      await prismaTest.vdiApp.update({ where: { id: 'calc' }, data: { path: 'D:\\other.exe', icon: null, identity: null } })
+      return app
+    }) as any)
+    expect((await change('calc', { path: 'c:\\APPS\\calc.exe' }))[0]).toBe(200)
+    const { path, icon, identity } = await row()
+    expect([path, icon && Buffer.from(icon).equals(png), identity]).toEqual(['c:\\APPS\\calc.exe', true, 'Calc.App'])
   })
 })
 
@@ -470,6 +499,6 @@ describe('another tenant', () => {
     for (const asked of (await Promise.all(everything('p-msp', 'calc'))).slice(3)) expect(asked).toEqual([404, { error: 'not_found' }])
     expect(await prismaTest.vdiApp.findMany()).toEqual([expect.objectContaining({ id: 'calc', enabled: true })])
     expect(await prismaTest.vdiAppEntitlement.count()).toBe(1)
-    for (const asked of [m.menu, m.program, m.publish]) expect(asked).not.toHaveBeenCalled()
+    for (const asked of [m.menu, m.programs, m.publish]) expect(asked).not.toHaveBeenCalled()
   })
 })

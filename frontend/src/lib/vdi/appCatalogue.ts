@@ -14,7 +14,7 @@ import { APPS_LIMITS, isApps } from "./appsPool"
 import { loadManagedPool, vdiCode, type VdiUser } from "./guard"
 import { lockRow } from "./rowLock"
 import { askReadyServer } from "./serverActions"
-import { publishable, readProgram, readStartMenu } from "./windowsGuest"
+import { publishable, readPrograms, readStartMenu } from "./windowsGuest"
 
 type Denied = { denied: Response }
 
@@ -70,29 +70,31 @@ export const addApps = (poolId: string, apps: (Omit<Prisma.VdiAppCreateManyInput
   changeCatalogue(poolId, async tx =>
     (await catalogueRefusal(poolId, apps, undefined, tx)) ?? (await tx.vdiApp.createManyAndReturn({ data: apps.map(app => ({ ...app, poolId })), select: { id: true, name: true, path: true } })))
 
-export const changeApp = ({ id, poolId }: Pick<VdiApp, "id" | "poolId">, change: Partial<Pick<VdiApp, "name" | "path" | "args" | "enabled" | "identity" | "icon">>) =>
+/**
+ * `program`: the icon and the identity that go with the path of `change`. They are
+ * written when it changes the program that is there by now, not the one that was read:
+ * another change may have come in between.
+ */
+export const changeApp = (
+  { id, poolId }: Pick<VdiApp, "id" | "poolId">,
+  change: Partial<Pick<VdiApp, "name" | "path" | "args" | "enabled">>,
+  program: Pick<VdiApp, "icon" | "identity">,
+) =>
   changeCatalogue(poolId, async tx => {
     const app = await tx.vdiApp.findUnique({ where: { id } })
     if (!app) return "not_found"
-    return (await catalogueRefusal(poolId, [{ ...app, ...change }], id, tx)) ?? (await tx.vdiApp.update({ where: { id }, data: change as Prisma.VdiAppUpdateInput }))
+    const { icon, identity } = change.path && !sameProgram(change.path, app.path) ? program : app
+    return (await catalogueRefusal(poolId, [{ ...app, ...change }], id, tx)) ?? (await tx.vdiApp.update({ where: { id }, data: { ...change, icon, identity } }))
   })
 
 /** The icons of programs that a ready server has, by path; all of them are there, or it is refused. */
 export async function lookForPrograms(pool: VdiPool, paths: string[]): Promise<Map<string, Buffer | null> | AppRefusal> {
   if (paths.length === 0) return new Map()
-  const said = await askReadyServer(pool, async (target, signal) => {
-    const icons = new Map<string, string | null>()
-    for (const path of new Set(paths)) {
-      const program = await readProgram(target, { path }, signal)
-      if (program.status !== "ok") return program
-      if (!program.exists) return { status: "ok" as const, icons: null }
-      icons.set(path, program.icon)
-    }
-    return { status: "ok" as const, icons }
-  })
+  const asked = [...new Set(paths)]
+  const said = await askReadyServer(pool, (target, signal) => readPrograms(target, { paths: asked }, signal))
   if (typeof said === "string") return said
-  if (!said.icons) return "program_not_found"
-  return new Map(await Promise.all([...said.icons].map(async ([path, icon]) => [path, await encoded(icon)] as const)))
+  if (!said.programs.every(p => p.exists)) return "program_not_found"
+  return new Map(await Promise.all(asked.map(async (path, i) => [path, await encoded(said.programs[i].icon)] as const)))
 }
 
 const encoded = async (icon: string | null) => (icon ? appIcon(Buffer.from(icon, "base64")) : null)

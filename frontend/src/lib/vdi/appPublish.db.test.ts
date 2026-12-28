@@ -48,9 +48,9 @@ const held = async (n = 1) => {
 const due = async (n = 1, now = NOW) => publishDue(await row(n), await prismaTest.vdiApp.findMany({ where: { enabled: true } }), now)
 /** One publication on d1; what it sent, and whether it failed. */
 async function publish(answer: (sent: Sent) => unknown = () => took(), now = NOW) {
-  const ask = vi.fn(async (sent: Sent) => answer(sent) as Awaited<ReturnType<Parameters<typeof publishTo>[2]>>)
+  const ask = vi.fn(async (sent: Sent, _revision: number) => answer(sent) as Awaited<ReturnType<Parameters<typeof publishTo>[2]>>)
   const failure = await publishTo(POOL, await row(), ask, () => now).then(() => null, e => e.message)
-  return { sent: ask.mock.calls.map(([apps]) => apps.map(a => a.alias)), failure }
+  return { sent: ask.mock.calls.map(([apps]) => apps.map(a => a.alias)), revision: ask.mock.calls[0]?.[1], failure }
 }
 
 beforeEach(async () => {
@@ -80,7 +80,7 @@ describe('publishDue', () => {
   })
 
   it('is false for an hour once it holds the list, then true', () => {
-    for (const [stored, apps] of [[{ [calc.alias]: entry() }, [calc]], [{}, []]] as const) {
+    for (const [stored, apps] of [[{ [calc.alias]: entry() }, [calc]], [{}, []], [{ [calc.alias]: entry(), written: 7 }, [calc]], [{ written: 7 }, []]] as const) {
       expect(publishDue(on(stored), [...apps], after(59))).toBe(false)
       expect(publishDue(on(stored), [...apps], after(60))).toBe(true)
     }
@@ -90,6 +90,11 @@ describe('publishDue', () => {
     const stored = on({ [calc.alias]: entry(false) })
     expect(publishDue(stored, [calc], after(9))).toBe(false)
     expect(publishDue(stored, [calc], after(10))).toBe(true)
+  })
+
+  it('is true at once while an attempt is under way, or when nobody knows what became of it', () => {
+    expect(publishDue(on({ [calc.alias]: entry(), attempt: 7 }), [calc], NOW)).toBe(true)
+    expect(publishDue(on({ attempt: 7 }), [], NOW)).toBe(true)
   })
 
   it('is true at once for a change, an application too many or one that lacks', () => {
@@ -114,6 +119,7 @@ describe('publishTo', () => {
     expect(publishedApps).toEqual({
       [alias(1)]: { digest: appDigest({ name: 'App 1', path: 'C:\\apps\\1.exe', args: '-n' }), present: true },
       [alias(2)]: { digest: appDigest({ name: 'App 2', path: 'C:\\apps\\2.exe', args: null }), present: false },
+      written: expect.any(Number),
     })
     expect(appsWrittenAt).toEqual(NOW)
     expect(await held()).toEqual([1])
@@ -156,7 +162,7 @@ describe('publishTo', () => {
 
   it('writes nothing on a server being destroyed, nor on one that is gone', async () => {
     await app(1); await server(1, { state: 'deleting' })
-    expect(await publish()).toEqual({ sent: [], failure: null })
+    expect(await publish()).toMatchObject({ sent: [], failure: null })
     const read = await row()
     await prismaTest.vdiDesktop.delete({ where: { id: 'd1' } })
     const ask = vi.fn(async () => took())
@@ -171,14 +177,78 @@ describe('publishTo', () => {
     expect(await held()).toEqual([])
   })
 
-  it('trusts neither of two ProxCenter that wrote at once, but for what they agree on', async () => {
+  it('gives each attempt a number from the clock of the database, above the one before', async () => {
+    await app(1); await server()
+    const [{ ms }] = await prismaTest.$queryRaw<{ ms: number }[]>`SELECT (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS ms`
+    const revisions = [(await publish(() => LOST)).revision, (await publish()).revision, (await publish(undefined, after(60))).revision]
+    expect(revisions.every(Number.isSafeInteger)).toBe(true)
+    expect(revisions[0]).toBeGreaterThanOrEqual(Math.floor(ms))
+    expect(revisions[0]).toBeLessThan(ms + 10 * MIN)
+    expect(revisions[1]).toBeGreaterThan(revisions[0]!)
+    expect(revisions[2]).toBeGreaterThan(revisions[1]!)
+  })
+
+  it.each(['attempt', 'written'])('goes up within one millisecond, or when the clock went back a little, after one that is %s', async kept => {
+    await app(1); await server()
+    // Ahead of the clock, as the last number is in both cases.
+    const last = Date.now() + 30 * MIN
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { publishedApps: { [kept]: last } } })
+    expect((await publish(() => LOST)).revision).toBe(last + 1)
+    expect((await publish()).revision).toBe(last + 2)
+    expect((await publish(undefined, after(60))).revision).toBe(last + 3)
+    expect(await held()).toEqual([1])
+  })
+
+  // Its script gave way in Windows, or ran before the newer one: either way the newer list is there.
+  it.each([
+    ['it was done', () => took()],
+    ['it gave way to the newer list', () => ({ ok: false as const, detail: 'order: newer_list 0x80131501' })],
+    ['its answer is lost', () => LOST],
+    ['Proxmox failed under it', () => { throw new Error('PVE 595') }],
+  ])('keeps what a newer attempt confirmed when an older one ends after it: %s', async (_what, end) => {
     await app(1); await app(2); await server()
-    // The older list may have reached Windows after the newer one, which was confirmed first.
-    await publish(async () => { await changeApp(1, { path: 'C:\\apps\\new.exe' }); expect((await publish()).failure).toBeNull(); expect(await held()).toEqual([1, 2]); return took() })
-    expect(await held()).toEqual([2])
-    expect(await due()).toBe(true)
-    await publish()
+    let confirmed: unknown
+    await publish(async () => {
+      await changeApp(1, { path: 'C:\\apps\\new.exe' })
+      expect((await publish()).failure).toBeNull()
+      confirmed = await row()
+      return end()
+    })
+    expect(await row()).toEqual(confirmed)
     expect(await held()).toEqual([1, 2])
+    expect(await due()).toBe(false)
+  })
+
+  it('leaves a newer attempt in doubt when an older one ends during it', async () => {
+    await app(1); await app(2); await server()
+    let free = () => {}
+    const older = publish(() => new Promise(resolve => { free = () => resolve(took()) }))
+    await vi.waitFor(async () => expect((await row()).publishedApps).toEqual({ attempt: expect.any(Number) }))
+    await changeApp(1, { path: 'C:\\apps\\new.exe' })
+    await publish(async () => { free(); await older; expect(await held()).toEqual([]); return LOST })
+    expect(await held()).toEqual([])
+    expect(await due()).toBe(true)
+  })
+
+  it('looks done to nobody when Windows gave way to a newer list, and is tried again', async () => {
+    await app(1); await server()
+    expect((await publish(() => ({ ok: false, detail: 'order: newer_list 0x80131501' }))).failure).toBe('order: newer_list 0x80131501')
+    expect(await held()).toEqual([])
+    expect(await due()).toBe(true)
+    expect((await publish()).failure).toBeNull()
+    expect(await held()).toEqual([1])
+  })
+
+  it('says why it failed, whatever the database is at by then', async () => {
+    await app(1); await server()
+    const failing = () => vi.spyOn(prismaTest, '$transaction').mockRejectedValue(new Error('no database'))
+    expect((await publish(() => { failing(); throw new Error('PVE 595') })).failure).toBe('PVE 595')
+    vi.restoreAllMocks()
+    // Done in Windows, and nobody knows it.
+    expect((await publish(() => { failing(); return took() })).failure).toBe('no database')
+    vi.restoreAllMocks()
+    expect(await held()).toEqual([])
+    expect(await due()).toBe(true)
   })
 })
 
@@ -239,6 +309,21 @@ describe('publishNow', () => {
     expect(said).toMatch(/d2[^\n]*agent_silent/)
     expect(said).toMatch(/d3[^\n]*PVE 595/)
     expect(said).not.toContain('apps\\')
+  })
+
+  it('says once that a server did not answer within its 30 seconds', async () => {
+    await app(1); await server()
+    const real = AbortSignal.timeout.bind(AbortSignal)
+    const hand = new AbortController()
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => (ms === 30_000 ? hand.signal : real(ms)))
+    m.publish.mockImplementation((_t, _i, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))))
+    publishNow('p1')
+    await vi.waitFor(() => expect(m.publish).toHaveBeenCalledTimes(1))
+    hand.abort(new DOMException('too long', 'TimeoutError'))
+    await vi.waitFor(() => expect(_agentTurns()).toBe(0))
+    await new Promise(r => setTimeout(r, 50))
+    expect(vi.mocked(console.error).mock.calls).toEqual([[expect.stringMatching(/d1.*too long/)]])
+    expect(await held()).toEqual([])
   })
 
   it('never rejects unhandled, for a pool that is gone or a database that fails', async () => {

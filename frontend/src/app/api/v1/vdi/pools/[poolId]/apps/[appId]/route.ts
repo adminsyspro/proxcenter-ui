@@ -1,6 +1,7 @@
 // One application of a pool (roadmap#285): change it, turn it on or off, delete it. The
 // servers are given the new list at once, and nobody's open session is touched: Windows
 // reads the list at an opening.
+import type { VdiApp } from "@prisma/client"
 import { NextResponse } from "next/server"
 
 import { audit } from "@/lib/audit"
@@ -25,7 +26,7 @@ async function handlePatch(req: Request, ctx: Ctx) {
   if (!parsed.success) return NextResponse.json({ error: "invalid_input", details: parsed.error.flatten() }, { status: 400 })
   const { args, ...patch } = parsed.data
 
-  let program = {}
+  let program: Pick<VdiApp, "icon" | "identity"> = app
   if (patch.path && !sameProgram(patch.path, app.path)) {
     const refusal = await catalogueRefusal(pool.id, [{ ...app, ...parsed.data }], app.id)
     if (refusal) return refuseApp(refusal)
@@ -36,7 +37,7 @@ async function handlePatch(req: Request, ctx: Ctx) {
     program = { icon: icon ? new Uint8Array(icon) : null, identity: null }
   }
 
-  const changed = await changeApp(app, { ...parsed.data, ...program })
+  const changed = await changeApp(app, parsed.data, program)
   if (typeof changed === "string") return refuseApp(changed)
   publishNow(pool.id)
   const about = auditedApp(pool, changed)

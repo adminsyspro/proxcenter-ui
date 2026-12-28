@@ -2,7 +2,7 @@
  * The icon of a published application: decoded and encoded again here, so that
  * nothing a guest or a browser made is ever stored or shown as it came.
  */
-type Sharp = typeof import('sharp').default
+import { sharpLoader } from '@/lib/images/sharpLoader'
 
 /** Bytes, as received. */
 export const ICON_RECEIVED_MAX = 64 * 1024
@@ -12,16 +12,7 @@ const SIDE = 64
 const RECEIVED_SIDE_MAX = 1024
 const URI = 'data:image/png;base64,'
 
-let sharpLoad: Promise<Sharp | null> | undefined
-
-/** Loaded on first use, as in branding/emailLogo.ts: some CPUs refuse it, and applications then have no icon. */
-function loadSharp(): Promise<Sharp | null> {
-  sharpLoad ??= import('sharp').then(mod => mod.default, err => {
-    console.warn('[vdi] applications without icons, sharp cannot be loaded:', String(err instanceof Error ? err.message : err).split('\n')[0])
-    return null
-  })
-  return sharpLoad
-}
+const loadSharp = sharpLoader('[vdi] applications without icons')
 
 /** A PNG of 64 px and 6 KiB at most, with nothing but the picture. Null for anything but a PNG that can be read. */
 export async function appIcon(source: Buffer): Promise<Buffer | null> {

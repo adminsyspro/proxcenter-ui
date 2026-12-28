@@ -64,7 +64,7 @@
  * before the desktop was asked a few times in a row: time that went by without a
  * pass (ProxCenter down, a long queue) says nothing about the desktop.
  */
-import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
+import { Prisma, type VdiDesktop, type VdiPool } from "@prisma/client"
 
 import { prisma } from "@/lib/db/prisma"
 
@@ -216,8 +216,12 @@ async function needsPreparation(pool: VdiPool, d: VdiDesktop): Promise<boolean> 
 
 /** What a desktop whose VM is there and that has no user becomes: free, or on its way to be. */
 export async function freeOrBoot(pass: Pass, pool: VdiPool, d: VdiDesktop) {
-  // Of the servers with a certificate, only one that was ready goes missing: the others fail in their step.
-  if (isApps(pool)) return d.state === "error" && d.rdpCertFingerprint ? { state: "ready", error: null } : startOver(pass.now)
+  if (isApps(pool)) {
+    // Of the servers with a certificate, only one that was ready goes missing: the others fail in their step.
+    if (d.state !== "error" || !d.rdpCertFingerprint) return startOver(pass.now)
+    // It may come back from a backup, with the applications of that day.
+    return { state: "ready", error: null, publishedApps: Prisma.DbNull, appsWrittenAt: null }
+  }
   return (await needsPreparation(pool, d)) ? bootStep(pass.now) : { state: "ready", error: null }
 }
 

@@ -17,7 +17,7 @@ import { dnsName, RdpTicketData } from "./broker/schemas"
 import { act, AGENT_SILENT, asciiJson, codeOnly, failed, NO_ANSWER, pending, REFUSED, run, text, UNFINISHED, type Done, type Pending } from "./guestAgent"
 import {
   ACCOUNT_NAME_MAX, ALLOW_DOMAIN_USER_COMMAND, CHANGE_SERVER_MEMBERS_COMMAND, CLOSE_SERVER_SESSION_COMMAND, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, ICON_BYTES_MAX, JOIN_DOMAIN_COMMAND, LOCK_WORDS,
-  MENU_ICONS_MAX, MENU_PROGRAMS_MAX, PREPARE_APPS_SERVER_COMMAND, PUBLISH_APPS_COMMAND, READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, READ_PROGRAM_COMMAND, READ_SERVER_COMMAND, READ_START_MENU_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND, SERVER_OCCUPIED_COMMAND, SERVER_SESSIONS_MAX, SERVER_SETTING_NAMES, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
+  MENU_ICONS_MAX, MENU_PROGRAMS_MAX, PREPARE_APPS_SERVER_COMMAND, PUBLISH_APPS_COMMAND, READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, READ_PROGRAMS_COMMAND, READ_SERVER_COMMAND, READ_START_MENU_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND, SERVER_OCCUPIED_COMMAND, SERVER_SESSIONS_MAX, SERVER_SETTING_NAMES, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
 } from "./windowsScripts"
 
 export { AGENT_SILENT, type Done, type Pending } from "./guestAgent"
@@ -40,6 +40,7 @@ export interface ServerSession { id: number; sid: string; account: string; conne
 export interface ServerInfo { sessions: ServerSession[]; trialDays: number | null; roleInService: boolean; overridden: string[]; welcomeMessage: boolean }
 /** An entry of the Start menu. `identity`: its System.AppUserModel.ID, by which its windows go. `icon`: a PNG in base64, as the guest made it. */
 export interface StartMenuProgram { name: string; path: string; args: string | null; identity: string | null; icon: string | null }
+export interface ProgramSeen { exists: boolean; icon: string | null }
 export type SysprepState = Pending | { status: "sealed" } | { status: "failed"; detail: string }
 
 /** PowerShell alone takes several seconds to start in a Windows that has just booted. */
@@ -366,6 +367,8 @@ const isArgs = (value: unknown): value is string => typeof value === "string" &&
 const isIdentity = (value: unknown): value is string => typeof value === "string" && isAppIdentity(value)
 const isNullOr = <T>(value: unknown, is: (v: unknown) => v is T): value is T | null => value === null || is(value)
 
+const iconsFit = (programs: { icon: string | null }[]) => programs.reduce((sum, p) => sum + (p.icon?.length ?? 0), 0) <= MENU_ICONS_MAX
+
 /** Null for one that is not what the script says: the whole answer is then refused. */
 function startMenuProgram(value: unknown): StartMenuProgram | null {
   const { name, path, args, identity, icon } = (value ?? {}) as Record<string, unknown>
@@ -386,45 +389,63 @@ export async function readStartMenu(target: AgentTarget, signal: AbortSignal): P
   const unreadable: Pending = { status: "pending", detail: "unreadable_answer" }
   if (!Array.isArray(said) || said.length > MENU_PROGRAMS_MAX) return unreadable
   const programs = said.map(startMenuProgram).filter(p => p !== null)
-  if (programs.length !== said.length || programs.reduce((sum, p) => sum + (p.icon?.length ?? 0), 0) > MENU_ICONS_MAX) return unreadable
+  if (programs.length !== said.length || !iconsFit(programs)) return unreadable
   return { status: "ok", programs }
-}
-
-/** Whether a program is on a server, and its icon: for an application that is in no Start menu. */
-export async function readProgram(target: AgentTarget, input: { path: string }, signal: AbortSignal): Promise<Pending | { status: "ok"; exists: boolean; icon: string | null }> {
-  if (!isProgramPath(input.path)) return { status: "pending", detail: "invalid_input" }
-  const r = await run(target, READ_PROGRAM_COMMAND, signal, READ_TIMEOUT_MS, { path: input.path })
-  if (r.kind === "failed") return { status: "pending", detail: codeOnly(r.detail) }
-  if (r.kind !== "answer") return pending(r)
-  const { exists, icon } = r.value
-  if (typeof exists !== "boolean" || !isNullOr(icon, isIcon) || (icon && !exists)) return { status: "pending", detail: "unreadable_answer" }
-  return { status: "ok", exists, icon }
 }
 
 type PublishedApp = { alias: string; name: string; path: string; args: string | null }
 /** What publishApps sends. */
-const publication = (apps: PublishedApp[]) => ({ apps: apps.map(({ alias, name, path, args }) => ({ alias, name, path, args: args ?? "" })) })
+const publication = (apps: PublishedApp[], revision: number) => ({ revision, apps: apps.map(({ alias, name, path, args }) => ({ alias, name, path, args: args ?? "" })) })
 /** Proxmox refuses more than 65,536 characters of input: a little less. */
 const INPUT_MAX = 60 * 1024
-/** Whether a list fits in one call. Measured as it is sent: a character that is not ASCII takes six. */
-export const publishable = (apps: PublishedApp[]) => asciiJson(publication(apps)).length <= INPUT_MAX
+/** Measured as it is sent: a character that is not ASCII takes six. */
+const fitsOneCall = (input: object) => asciiJson(input).length <= INPUT_MAX
+/** Whether a list fits in one call, whatever its number. */
+export const publishable = (apps: PublishedApp[]) => fitsOneCall(publication(apps, Number.MAX_SAFE_INTEGER))
+
+/** Null for one that is not what the script says: the whole answer is then refused. */
+function programSeen(value: unknown): ProgramSeen | null {
+  const { exists, icon } = (value ?? {}) as Record<string, unknown>
+  return typeof exists !== "boolean" || !isNullOr(icon, isIcon) || (icon && !exists) ? null : { exists, icon }
+}
+
+/**
+ * Whether each of 1 to 50 programs is on a server, and its icon, in the order asked.
+ * Past 1 MiB of icons the next ones have none. `too_long`: the paths of a list that is
+ * `publishable` never are.
+ */
+export async function readPrograms(target: AgentTarget, input: { paths: string[] }, signal: AbortSignal): Promise<Pending | { status: "ok"; programs: ProgramSeen[] }> {
+  const { paths } = input
+  if (paths.length < 1 || paths.length > CALL_MAX || !paths.every(isProgramPath)) return { status: "pending", detail: "invalid_input" }
+  if (!fitsOneCall({ paths })) return { status: "pending", detail: "too_long" }
+  const r = await run(target, READ_PROGRAMS_COMMAND, signal, READ_TIMEOUT_MS, { paths })
+  if (r.kind === "failed") return { status: "pending", detail: codeOnly(r.detail) }
+  if (r.kind !== "answer") return pending(r)
+  const said = r.value.programs
+  const unreadable: Pending = { status: "pending", detail: "unreadable_answer" }
+  if (!Array.isArray(said) || said.length !== paths.length) return unreadable
+  const programs = said.map(programSeen).filter(p => p !== null)
+  return programs.length === said.length && iconsFit(programs) ? { status: "ok", programs } : unreadable
+}
 
 /**
  * Makes `apps` the applications of ours that a server lets people open: the others of
  * ours go, those an administrator added there stay. `missing`: the aliases whose
  * program is not on the server, written all the same. `too_long`: not `publishable`.
+ * `revision`: higher at each call. One that comes to Windows after a higher one writes
+ * nothing, and fails.
  */
 export async function publishApps(
   target: AgentTarget,
-  input: { apps: PublishedApp[] },
+  input: { apps: PublishedApp[]; revision: number },
   signal: AbortSignal,
 ): Promise<{ ok: true; missing: string[] } | { ok: false; detail: string }> {
-  const { apps } = publication(input.apps)
+  const { apps, revision } = publication(input.apps, input.revision)
   const aliases = new Set(apps.map(a => a.alias))
-  if (apps.length > CALL_MAX || aliases.size !== apps.length) return failed("invalid_input")
+  if (apps.length > CALL_MAX || aliases.size !== apps.length || !Number.isSafeInteger(revision) || revision <= 0) return failed("invalid_input")
   if (!apps.every(a => isAppAlias(a.alias) && isAppName(a.name) && isProgramPath(a.path) && isProgramArgs(a.args))) return failed("invalid_input")
   if (!publishable(apps)) return failed("too_long")
-  const r = await act(target, PUBLISH_APPS_COMMAND, { apps }, undefined, signal)
+  const r = await act(target, PUBLISH_APPS_COMMAND, { apps, revision }, undefined, signal)
   if (r.ok === false) return failed(codeOnly(r.detail))
   const { missing } = r.value
   if (!Array.isArray(missing) || !missing.every(a => aliases.has(a)) || new Set(missing).size !== missing.length) return failed("unreadable_answer")

@@ -675,11 +675,12 @@ describe('DELETE of a pool of applications', () => {
     })
 
     it.each([
-      ['showed nobody a moment ago', { serverSeenAt: ago(4) }],
-      ['had never been ready', { serverSeenAt: null, rdpCertFingerprint: null }],
-      ['is in error for something else', { serverSeenAt: ago(6), error: 'rdp_role_failed' }],
+      // A date is taken in the test: the file may run for longer than what is left of these 5 minutes.
+      ['showed nobody a moment ago', () => ({ serverSeenAt: ago(4) })],
+      ['had never been ready', () => ({ serverSeenAt: null, rdpCertFingerprint: null })],
+      ['is in error for something else', () => ({ serverSeenAt: ago(6), error: 'rdp_role_failed' })],
     ])('goes on when it %s', async (_what, data) => {
-      await change({ serverInfo: info(), ...missing, ...data } as any)
+      await change({ serverInfo: info(), ...missing, ...data() } as any)
       expect((await remove())[0]).toBe(202)
       expect(journal()[0].details).toEqual({ desktops: 1 })
     })

@@ -1263,24 +1263,40 @@ $programs = @(foreach ($p in ($found | Sort-Object name, path, arguments | Where
 })
 Answer @{ ok = $true; programs = $programs }`)
 
-/** Whether a program is there, and its icon: for one that is in no Start menu. */
-export const READ_PROGRAM_SCRIPT = script(String.raw`${ICONS}$step = 'program'
-$path = [string]$in['path']
-$exists = [IO.File]::Exists($path)
-$icon = $null
-if ($exists -and $icons) { $icon = [PxcIcons]::Png($path, 0) }
-Answer @{ ok = $true; exists = $exists; icon = $icon }`, { input: true })
+/** Whether each program is there, and its icon, in the order asked: for those the Start menu does not have, or shows without one. */
+export const READ_PROGRAMS_SCRIPT = script(String.raw`${ICONS}$step = 'programs'
+$room = ${MENU_ICONS_MAX}
+$programs = @(foreach ($p in $in['paths']) {
+  $path = [string]$p
+  $exists = [IO.File]::Exists($path)
+  $icon = $null
+  if ($exists -and $icons) { $icon = [PxcIcons]::Png($path, 0) }
+  if ($icon) { if ($icon.Length -gt $room) { $icon = $null } else { $room -= $icon.Length } }
+  @{ exists = $exists; icon = $icon }
+})
+Answer @{ ok = $true; programs = $programs }`, { input: true })
 
 /**
  * The programs people may open on a server. The list is read by Windows at each
  * opening. It is applied first (`fDisabledAllowList` 0), what stays is written, and only
  * then do the others go; those of an administrator, without our prefix, are theirs.
  *
+ * A script whose answer was lost may still wait for the lock, and get it after a newer
+ * one: the highest number seen is kept, and a list with a lower one is not written.
+ * Unless it is lower by more than an hour: the clock was put back, and nothing would be
+ * published until it caught up.
+ *
  * `CommandLineSetting`: 0 takes no arguments, 2 imposes those of
  * `RequiredCommandLine`. The path comes last: an entry without one opens nothing, so a
  * new one that is stopped midway is never open without its rule.
  */
-export const PUBLISH_APPS_SCRIPT = script(String.raw`$step = 'write'
+export const PUBLISH_APPS_SCRIPT = script(String.raw`$step = 'order'
+$revision = [long]$in['revision']
+$seen = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('SOFTWARE\ProxCenter VDI Apps')
+$kept = $seen.GetValue('Revision')
+if ($kept -is [long] -and $revision -lt $kept -and $kept - $revision -le 3600000) { throw 'newer_list' }
+$seen.SetValue('Revision', $revision, 'QWord')
+$step = 'write'
 $list = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('SOFTWARE\Microsoft\Windows NT\CurrentVersion\Terminal Server\TSAppAllowList')
 $list.SetValue('fDisabledAllowList', 0, 'DWord')
 $entries = $list.CreateSubKey('Applications')
@@ -1321,5 +1337,5 @@ export const SERVER_OCCUPIED_COMMAND = psCommand(SERVER_OCCUPIED_SCRIPT)
 export const CLOSE_SERVER_SESSION_COMMAND = psCommand(CLOSE_SERVER_SESSION_SCRIPT)
 export const CHANGE_SERVER_MEMBERS_COMMAND = psCommand(CHANGE_SERVER_MEMBERS_SCRIPT)
 export const READ_START_MENU_COMMAND = psCommand(READ_START_MENU_SCRIPT)
-export const READ_PROGRAM_COMMAND = psCommand(READ_PROGRAM_SCRIPT)
+export const READ_PROGRAMS_COMMAND = psCommand(READ_PROGRAMS_SCRIPT)
 export const PUBLISH_APPS_COMMAND = psCommand(PUBLISH_APPS_SCRIPT)

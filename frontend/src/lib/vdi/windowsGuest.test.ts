@@ -14,7 +14,7 @@ vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await o
 import { isAppAlias, isAppName, isProgramArgs, isProgramPath, PROGRAM_PATH } from './appFields'
 import { ROUTE_DEADLINE_MS } from './desktopAddress'
 import {
-  AGENT_SILENT, allowDomainUser, changeServerMembers, CHANNEL_DOWN, closeServerSession, configureRdp, ensureAccount, joinDomain, prepareAppsServer, publishable, publishApps, readDomain, readIdentity, readProgram, readServer,
+  AGENT_SILENT, allowDomainUser, changeServerMembers, CHANNEL_DOWN, closeServerSession, configureRdp, ensureAccount, joinDomain, prepareAppsServer, publishable, publishApps, readDomain, readIdentity, readPrograms, readServer,
   readStartMenu, renewMachinePassword, serverOccupied, startSysprep, sysprepState, windowsState,
 } from './windowsGuest'
 import * as scripts from './windowsScripts'
@@ -42,6 +42,8 @@ const png = (size: number) => Buffer.concat([Buffer.from('89504e470d0a1a0a', 'he
 const PAINT = { name: 'Paint 그림판', path: 'C:\\Windows\\system32\\mspaint.exe', args: null as string | null, identity: 'Microsoft.Paint' as string | null, icon: png(900) as string | null }
 const ERP = { alias: 'pxc-0a1b2c3d4e5f', name: 'ERP', path: 'C:\\Program Files (x86)\\ERP 9\\erp.exe', args: '/company "Acme & Co"' as string | null }
 const NOTES = { alias: 'pxc-ffeeddccbbaa', name: 'Notes', path: 'D:\\notes.exe', args: null as string | null }
+/** Milliseconds: more than 32 bits. */
+const REVISION = 1_798_452_000_123
 const CHANGE = { domain: 'corp.test', add: [{ sid: `${SID}-1104`, accountName: 'alice' }, { sid: `${SID}-1105`, accountName: 'bob' }], remove: [`${SID}-1106`] }
 
 const prints = (out: unknown, over = {}) => m.exec.mockResolvedValue({ exitcode: 0, out: `${typeof out === 'string' ? out : JSON.stringify(out)}\r\n`, err: '#< CLIXML noise', truncated: false, ...over })
@@ -63,8 +65,8 @@ const CALLS: Record<string, [() => Promise<unknown>, () => Promise<unknown>]> = 
   readServer: [() => readServer(target, LICENSE, signal), () => readServer(target, { licenseServer: null }, signal)],
   serverOccupied: [() => serverOccupied(target, signal), () => serverOccupied({ ...target, vmid: 28642 }, signal)],
   readStartMenu: [() => readStartMenu(target, signal), () => readStartMenu({ ...target, vmid: 28642 }, signal)],
-  readProgram: [() => readProgram(target, { path: ERP.path }, signal), () => readProgram(target, { path: NOTES.path }, signal)],
-  publishApps: [() => publishApps(target, { apps: [ERP, NOTES] }, signal), () => publishApps(target, { apps: [] }, signal)],
+  readPrograms: [() => readPrograms(target, { paths: [ERP.path] }, signal), () => readPrograms(target, { paths: [NOTES.path] }, signal)],
+  publishApps: [() => publishApps(target, { apps: [ERP, NOTES], revision: REVISION }, signal), () => publishApps(target, { apps: [], revision: REVISION }, signal)],
   changeServerMembers: [() => changeServerMembers(target, CHANGE, signal), () => changeServerMembers(target, { domain: 'other.test', add: [], remove: [] }, signal)],
   closeServerSession: [() => closeServerSession(target, { id: 2, sid: ALICE.sid }, signal), () => closeServerSession(target, { id: 3, sid: BOB.sid }, signal)],
 }
@@ -151,7 +153,7 @@ describe('an agent that does not answer', () => {
     expect(await readServer(target, LICENSE, signal)).toEqual({ status: 'pending' })
     expect(await serverOccupied(target, signal)).toEqual({ status: 'pending' })
     expect(await readStartMenu(target, signal)).toEqual({ status: 'pending' })
-    expect(await readProgram(target, { path: ERP.path }, signal)).toEqual({ status: 'pending' })
+    expect(await readPrograms(target, { paths: [ERP.path] }, signal)).toEqual({ status: 'pending' })
     for (const a of ACTIONS) expect(await CALLS[a][0](), a).toEqual({ ok: false, detail: AGENT_SILENT })
   })
 
@@ -183,7 +185,7 @@ describe('what comes back', () => {
     expect(await readServer(target, LICENSE, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
     expect(await serverOccupied(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
     expect(await readStartMenu(target, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
-    expect(await readProgram(target, { path: ERP.path }, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+    expect(await readPrograms(target, { paths: [ERP.path] }, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
   })
 
   it('is a failure when it was cut or the script exited badly', async () => {
@@ -1182,36 +1184,77 @@ describe('readStartMenu', () => {
   })
 })
 
-describe('readProgram', () => {
+describe('readPrograms', () => {
+  const { READ_PROGRAMS_SCRIPT: script } = scripts
+  const unreadable = { status: 'pending', detail: 'unreadable_answer' }
+  const ask = (...paths: string[]) => readPrograms(target, { paths }, signal)
+
   it('goes on without icons, as the Start menu does, when Windows cannot build what draws them', () => {
-    for (const [script, uses] of [[scripts.READ_PROGRAM_SCRIPT, ['if ($exists -and $icons) {']], [scripts.READ_START_MENU_SCRIPT, ["if ($icons -and $p.icon -match '", 'if ($icons -and -not $icon) {']]] as const) {
-      expect(script).toMatch(/\$icons = \$false\ntry \{\nAdd-Type -ReferencedAssemblies System\.Drawing [^]*?\n'@\n\$icons = \$true\n\} catch \{\}\n/)
+    for (const [text, uses] of [[script, ['if ($exists -and $icons) {']], [scripts.READ_START_MENU_SCRIPT, ["if ($icons -and $p.icon -match '", 'if ($icons -and -not $icon) {']]] as const) {
+      expect(text).toMatch(/\$icons = \$false\ntry \{\nAdd-Type -ReferencedAssemblies System\.Drawing [^]*?\n'@\n\$icons = \$true\n\} catch \{\}\n/)
       // Each time an icon is drawn, only once that is known.
-      for (const use of uses) expect(script).toContain(use)
-      expect(script.match(/\[PxcIcons\]::Png\(/g)).toHaveLength(uses.length)
+      for (const use of uses) expect(text).toContain(use)
+      expect(text.match(/\[PxcIcons\]::Png\(/g)).toHaveLength(uses.length)
     }
   })
 
-  it('says whether the program is there, and its icon', async () => {
-    for (const answer of [{ exists: true, icon: PAINT.icon }, { exists: true, icon: null }, { exists: false, icon: null }]) {
-      prints({ ok: true, ...answer, noise: 'mallory' })
-      expect(await readProgram(target, { path: ERP.path }, signal)).toEqual({ status: 'ok', ...answer })
-    }
-    expect(JSON.parse(m.exec.mock.calls[0][2])).toEqual({ path: ERP.path })
+  it('says of each program, in the order asked, whether it is there, and its icon', async () => {
+    const programs = [{ exists: false, icon: null }, { exists: true, icon: PAINT.icon }, { exists: true, icon: null }]
+    prints({ ok: true, programs: programs.map(p => ({ ...p, noise: 'mallory' })), noise: 'mallory' })
+    expect(await ask(NOTES.path, PAINT.path, ERP.path)).toEqual({ status: 'ok', programs })
+    expect(m.exec).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(m.exec.mock.calls[0][2])).toEqual({ paths: [NOTES.path, PAINT.path, ERP.path] })
   })
 
   it('takes nothing else for an answer', async () => {
+    const there = { exists: true, icon: PAINT.icon }
     for (const odd of [{ exists: undefined }, { exists: 'true' }, { icon: undefined }, { icon: 'a' }, { icon: png(64 * 1024 + 1) }, { exists: false }]) {
-      prints({ ok: true, exists: true, icon: PAINT.icon, ...odd })
-      expect(await readProgram(target, { path: ERP.path }, signal), JSON.stringify(odd)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+      prints({ ok: true, programs: [there, { ...there, ...odd }] })
+      expect(await ask(ERP.path, NOTES.path), JSON.stringify(odd).slice(0, 200)).toEqual(unreadable)
     }
-    prints({ ok: false, detail: 'program: C:\\ERP' })
-    expect(await readProgram(target, { path: ERP.path }, signal)).toEqual({ status: 'pending', detail: 'script_failed' })
+    for (const programs of [undefined, null, there, [], [there], [there, there, there], [there, null], [there, 'a']]) {
+      prints({ ok: true, programs })
+      expect(await ask(ERP.path, NOTES.path), JSON.stringify(programs)?.slice(0, 200)).toEqual(unreadable)
+    }
+    prints({ ok: false, detail: 'programs: C:\\ERP' })
+    expect(await ask(ERP.path)).toEqual({ status: 'pending', detail: 'script_failed' })
   })
 
-  it('runs nothing for what is no local program', async () => {
-    for (const path of ['', '\\\\srv\\share\\a.exe', 'C:\\a.cmd', 'C:\\a\\..\\b.exe']) expect(await readProgram(target, { path }, signal), path).toEqual({ status: 'pending', detail: 'invalid_input' })
+  it('takes 1 MiB of icons in all, which the script holds to as the Start menu does', async () => {
+    const paths = (count: number) => Array.from({ length: count }, (_, i) => `C:\\apps\\${i}.exe`)
+    const icons = (count: number) => prints({ ok: true, programs: paths(count).map(() => ({ exists: true, icon: png(64 * 1024) })) })
+    icons(11)
+    expect(await ask(...paths(11))).toMatchObject({ status: 'ok', programs: { length: 11 } })
+    icons(12)
+    expect(await ask(...paths(12))).toEqual(unreadable)
+    const bound = 'if ($icon) { if ($icon.Length -gt $room) { $icon = $null } else { $room -= $icon.Length } }'
+    for (const text of [script, scripts.READ_START_MENU_SCRIPT]) {
+      expect(text).toContain('$room = 1048576')
+      expect(text).toContain(bound)
+    }
+  })
+
+  it('runs nothing for what is no local program, for none, nor for more than 50', async () => {
+    for (const path of ['', '\\\\srv\\share\\a.exe', 'C:\\a.cmd', 'C:\\a\\..\\b.exe']) expect(await ask(ERP.path, path), path).toEqual({ status: 'pending', detail: 'invalid_input' })
+    expect(await ask()).toEqual({ status: 'pending', detail: 'invalid_input' })
+    expect(await ask(...Array(51).fill(ERP.path))).toEqual({ status: 'pending', detail: 'invalid_input' })
     expect(m.exec).not.toHaveBeenCalled()
+  })
+
+  // Proxmox refuses more than 65,536 characters, and one that is not ASCII takes six.
+  it('runs nothing for paths that do not fit in one call; those of a list that can be published do', async () => {
+    const paths = (letter: string, size: number) => Array.from({ length: 50 }, (_, i) => `C:\\${letter.repeat(size)}${String(i).padStart(2, '0')}.exe`)
+    expect(await ask(...paths('그', 250))).toEqual({ status: 'pending', detail: 'too_long' })
+    expect(m.exec).not.toHaveBeenCalled()
+    let size = 250
+    const list = () => paths('그', size).map((path, i) => ({ alias: `pxc-${String(i).padStart(12, '0')}`, name: 'a', path, args: null }))
+    while (!publishable(list())) size--
+    prints({ ok: true, programs: Array(50).fill({ exists: true, icon: null }) })
+    expect(await ask(...paths('그', size))).toMatchObject({ status: 'ok' })
+  })
+
+  it('only looks: no lock, nothing written', () => {
+    expect(script).not.toMatch(/proxcenter-vdi\.lock|SetValue|CreateSubKey|DeleteSubKey|\.Save\(\)/)
   })
 })
 
@@ -1222,21 +1265,21 @@ describe('publishApps', () => {
   it('gives Windows the whole list, and says whose program is not there', async () => {
     for (const missing of [[], [NOTES.alias], [ERP.alias, NOTES.alias]]) {
       prints({ ok: true, missing })
-      expect(await publishApps(target, { apps: [ERP, NOTES] }, signal)).toEqual({ ok: true, missing })
+      expect(await publishApps(target, { apps: [ERP, NOTES], revision: REVISION }, signal)).toEqual({ ok: true, missing })
     }
-    expect(JSON.parse(m.exec.mock.calls[0][2])).toEqual({ apps: [ERP, { ...NOTES, args: '' }] })
+    expect(JSON.parse(m.exec.mock.calls[0][2])).toEqual({ apps: [ERP, { ...NOTES, args: '' }], revision: REVISION })
   })
 
   it('takes an empty list, which removes all of ours', async () => {
     prints({ ok: true, missing: [] })
-    expect(await publishApps(target, { apps: [] }, signal)).toEqual({ ok: true, missing: [] })
-    expect(JSON.parse(m.exec.mock.calls[0][2])).toEqual({ apps: [] })
+    expect(await publishApps(target, { apps: [], revision: REVISION }, signal)).toEqual({ ok: true, missing: [] })
+    expect(JSON.parse(m.exec.mock.calls[0][2])).toEqual({ apps: [], revision: REVISION })
   })
 
   it('refuses an alias it did not ask about, and any odd answer', async () => {
     for (const missing of [['pxc-000000000000'], [ERP.alias, NOTES.alias], [ERP.alias, ERP.alias], [null], ERP.alias, null, undefined]) {
       prints({ ok: true, missing })
-      expect(await publishApps(target, { apps: [ERP] }, signal), JSON.stringify(missing)).toEqual({ ok: false, detail: 'unreadable_answer' })
+      expect(await publishApps(target, { apps: [ERP], revision: REVISION }, signal), JSON.stringify(missing)).toEqual({ ok: false, detail: 'unreadable_answer' })
     }
   })
 
@@ -1244,10 +1287,15 @@ describe('publishApps', () => {
     const many = Array.from({ length: 51 }, (_, i) => ({ ...ERP, alias: `pxc-${String(i).padStart(12, '0')}` }))
     for (const apps of [
       many, [ERP, { ...NOTES, alias: ERP.alias }], [{ ...ERP, alias: 'notepad' }], [{ ...ERP, name: 'a\nb' }], [{ ...ERP, name: ' ' }], [{ ...ERP, name: 'ERP ' }], [{ ...ERP, path: 'C:\\a.cmd' }], [{ ...ERP, args: 'x'.repeat(1025) }], [{ ...ERP, args: 'a\0' }],
-    ]) expect(await publishApps(target, { apps }, signal), JSON.stringify(apps).slice(0, 200)).toEqual({ ok: false, detail: 'invalid_input' })
+    ]) expect(await publishApps(target, { apps, revision: REVISION }, signal), JSON.stringify(apps).slice(0, 200)).toEqual({ ok: false, detail: 'invalid_input' })
     expect(m.exec).not.toHaveBeenCalled()
     prints({ ok: true, missing: [] })
-    expect(await publishApps(target, { apps: many.slice(1) }, signal)).toEqual({ ok: true, missing: [] })
+    expect(await publishApps(target, { apps: many.slice(1), revision: REVISION }, signal)).toEqual({ ok: true, missing: [] })
+  })
+
+  it('runs nothing for a number that Windows could not compare', async () => {
+    for (const revision of [0, -1, 1.5, NaN, Infinity, 2 ** 53, '1' as any, undefined as any]) expect(await publishApps(target, { apps: [ERP], revision }, signal), String(revision)).toEqual({ ok: false, detail: 'invalid_input' })
+    expect(m.exec).not.toHaveBeenCalled()
   })
 
   // Proxmox refuses more than 65,536 characters, and nothing would ever be published.
@@ -1256,13 +1304,13 @@ describe('publishApps', () => {
     prints({ ok: true, missing: [] })
     const fits = list(50, 'x'.repeat(1000))
     expect(publishable(fits)).toBe(true)
-    expect(await publishApps(target, { apps: fits }, signal)).toEqual({ ok: true, missing: [] })
+    expect(await publishApps(target, { apps: fits, revision: REVISION }, signal)).toEqual({ ok: true, missing: [] })
     expect(m.exec.mock.calls[0][2].length).toBeGreaterThan(50_000)
     m.exec.mockClear()
     // Sent as \\uXXXX, six characters each; a quote is two.
     for (const apps of [list(12, '그'.repeat(1000)), list(50, '"'.repeat(700))]) {
       expect(publishable(apps)).toBe(false)
-      expect(await publishApps(target, { apps }, signal)).toEqual({ ok: false, detail: 'too_long' })
+      expect(await publishApps(target, { apps, revision: REVISION }, signal)).toEqual({ ok: false, detail: 'too_long' })
     }
     expect(m.exec).not.toHaveBeenCalled()
     // The first list that does not fit is still under the limit of Proxmox.
@@ -1276,8 +1324,24 @@ describe('publishApps', () => {
   it('keeps a code of a failure, never a path', async () => {
     for (const [detail, kept] of [['write: SecurityException 0x80131500', 'write: SecurityException 0x80131500'], ['write: C:\\ERP', 'script_failed']]) {
       prints({ ok: false, detail })
-      expect(await publishApps(target, { apps: [ERP] }, signal)).toEqual({ ok: false, detail: kept })
+      expect(await publishApps(target, { apps: [ERP], revision: REVISION }, signal)).toEqual({ ok: false, detail: kept })
     }
+  })
+
+  // A script whose answer was lost may still wait for the lock, and get it after a newer one.
+  it('gives way to a newer list, once it has the lock and before it writes anything', async () => {
+    const order = [
+      "'\\System32\\proxcenter-vdi.lock'", "$step = 'order'\n", "CreateSubKey('SOFTWARE\\ProxCenter VDI Apps')", "$kept = $seen.GetValue('Revision')",
+      "if ($kept -is [long] -and $revision -lt $kept -and $kept - $revision -le 3600000) { throw 'newer_list' }", "$seen.SetValue('Revision', $revision, 'QWord')", "$step = 'write'\n", 'TSAppAllowList', "SetValue('fDisabledAllowList'",
+    ].map(at)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    // Whatever .NET made of the number, and never kept volatile.
+    expect(script).toContain("$revision = [long]$in['revision']")
+    expect(script).not.toMatch(/volatile/i)
+    // Nothing is written nor created in between.
+    expect(script.slice(order[0], order[7]).match(/SetValue|CreateSubKey/g)).toEqual(['CreateSubKey', 'SetValue', 'CreateSubKey'])
+    prints({ ok: false, detail: 'order: newer_list 0x80131501' })
+    expect(await publishApps(target, { apps: [ERP], revision: REVISION }, signal)).toEqual({ ok: false, detail: 'order: newer_list 0x80131501' })
   })
 
   it('has the list applied, then writes what stays, then removes the rest', () => {

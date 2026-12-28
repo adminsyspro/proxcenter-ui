@@ -151,7 +151,7 @@ export interface VdiReconcilerDeps {
   /** Who is on an applications server, and how it stands. `licenseServer`: the one it was last given. */
   readServer: (pool: VdiPool, desktop: DesktopVm & Pick<VdiDesktop, "licenseServer">) => ReturnType<typeof readServer>
   /** Makes `apps` the applications of ours that an applications server allows. Not on one without the role. */
-  publishApps: (pool: VdiPool, desktop: DesktopVm, apps: PublishedApp[]) => ReturnType<typeof publishApps>
+  publishApps: (pool: VdiPool, desktop: DesktopVm, apps: PublishedApp[], revision: number) => ReturnType<typeof publishApps>
   /** One look at the address of the desktop, inside the networks of the pool. */
   desktopAddress: (pool: VdiPool, desktop: DesktopVm) => Promise<AddressResult>
   /** What only a template build asks for, but for `provisioning`. */

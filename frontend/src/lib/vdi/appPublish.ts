@@ -6,11 +6,12 @@
  *
  * `publishedApps` says what a server holds, and people are sent there on its word: a
  * version is in it only once Windows has confirmed it. From before Windows is asked
- * until it has answered, only what the change leaves alone stays, beside the mark of
+ * until it has answered, only what the change leaves alone stays, beside the number of
  * the attempt. An answer that is lost leaves it so: the new list may be there or not.
+ *
+ * Windows writes no list whose number is lower than one it has seen: a script that was
+ * given up, and runs late, cannot undo what a newer one wrote.
  */
-import { randomUUID } from "node:crypto"
-
 import type { Prisma, VdiApp, VdiDesktop, VdiPool } from "@prisma/client"
 
 import { prisma } from "@/lib/db/prisma"
@@ -26,8 +27,9 @@ type Server = Pick<VdiDesktop, "publishedApps" | "appsWrittenAt">
 const CHECK_AGAIN_MS = 60 * 60_000
 /** A program that is being installed. */
 const MISSING_AGAIN_MS = 10 * 60_000
-/** Beside the aliases, which all start with pxc-: one more entry than the list has, so publication is due. */
+/** The last number, beside the aliases, which all start with pxc-: of an attempt whose end is not known, or of the list Windows has. */
 const ATTEMPT = "attempt"
+const WRITTEN = "written"
 
 /** What the servers of a pool must allow. */
 export const enabledApps = (poolId: string, db: Prisma.TransactionClient = prisma): Promise<PublishedApp[]> =>
@@ -36,9 +38,9 @@ export const enabledApps = (poolId: string, db: Prisma.TransactionClient = prism
 /** Is the server to be given `apps`, the enabled applications of its pool? */
 export function publishDue(server: Server, apps: PublishedApp[], now: Date): boolean {
   const { publishedApps, appsWrittenAt } = server
-  if (!publishedApps || !appsWrittenAt) return true
+  if (!publishedApps || !appsWrittenAt || ATTEMPT in (publishedApps as Prisma.JsonObject)) return true
   const entries = apps.map(app => publishedEntry(server, app))
-  if (Object.keys(publishedApps).length !== apps.length || entries.includes(undefined)) return true
+  if (Object.keys(publishedApps).filter(key => key !== WRITTEN).length !== apps.length || entries.includes(undefined)) return true
   return now.getTime() - appsWrittenAt.getTime() >= (entries.every(e => e?.present === true) ? CHECK_AGAIN_MS : MISSING_AGAIN_MS)
 }
 
@@ -48,56 +50,59 @@ async function heldServer(tx: Prisma.TransactionClient, id: string): Promise<Ser
   return tx.vdiDesktop.findFirst({ where: { id, state: "ready" }, select: { publishedApps: true, appsWrittenAt: true } })
 }
 
-/** Leaves the server only what `apps` does not change: that is there whether they were written or not. */
-async function doubt(tx: Prisma.TransactionClient, id: string, server: Server, apps: PublishedApp[], attempt: string) {
+/** Milliseconds of the clock every ProxCenter shares, and above the number before in any case. */
+async function nextRevision(tx: Prisma.TransactionClient, server: Server): Promise<number> {
+  const [{ ms }] = await tx.$queryRaw<{ ms: number }[]>`SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::float8 AS ms`
+  const before = server.publishedApps as Prisma.JsonObject | null
+  const last = before?.[ATTEMPT] ?? before?.[WRITTEN]
+  return typeof last === "number" ? Math.max(ms, last + 1) : ms
+}
+
+/**
+ * The list to write and its number, taken with the row held: the last number has the
+ * last list. Leaves the server only what the list does not change: that is there
+ * whether it was written or not. Null when there is nothing to do.
+ */
+const startAttempt = (poolId: string, id: string, now: Date) => prisma.$transaction(async tx => {
+  const server = await heldServer(tx, id)
+  const apps = server && (await enabledApps(poolId, tx))
+  if (!server || !apps || !publishDue(server, apps, now)) return null
+  const revision = await nextRevision(tx, server)
   const kept = Object.fromEntries(apps.flatMap(app => {
     const entry = publishedEntry(server, app)
     return entry ? [[app.alias, entry]] : []
   }))
-  await tx.vdiDesktop.update({ where: { id }, data: { publishedApps: { ...kept, [ATTEMPT]: attempt } as Prisma.InputJsonObject } })
-}
-
-/** The list to write, read with the row held: the last attempt has the last list. Null when there is nothing to do. */
-const startAttempt = (poolId: string, id: string, attempt: string, now: Date) => prisma.$transaction(async tx => {
-  const server = await heldServer(tx, id)
-  const apps = server && (await enabledApps(poolId, tx))
-  if (!server || !apps || !publishDue(server, apps, now)) return null
-  await doubt(tx, id, server, apps, attempt)
-  return apps
+  await tx.vdiDesktop.update({ where: { id }, data: { publishedApps: { ...kept, [ATTEMPT]: revision } as Prisma.InputJsonObject } })
+  return { apps, revision }
 })
 
-/** `missing`: null when nobody knows what the attempt did. A server being destroyed is left as it is. */
-const endAttempt = (id: string, attempt: string, apps: PublishedApp[], missing: string[] | null, now: Date) => prisma.$transaction(async tx => {
+/**
+ * Keeps what Windows took. Not over a newer attempt, whose list Windows has or will
+ * have, nor on a server that is being destroyed, or went missing meanwhile.
+ */
+const endAttempt = (id: string, revision: number, apps: PublishedApp[], missing: string[], now: Date) => prisma.$transaction(async tx => {
   const server = await heldServer(tx, id)
-  if (!server) return
-  // Another ProxCenter began meanwhile: nobody knows which list Windows was given last.
-  if ((server.publishedApps as Prisma.JsonObject | null)?.[ATTEMPT] !== attempt) return doubt(tx, id, server, apps, attempt)
-  if (!missing) return
-  const publishedApps = Object.fromEntries(apps.map(app => [app.alias, { digest: appDigest(app), present: !missing.includes(app.alias) }]))
-  await tx.vdiDesktop.update({ where: { id }, data: { publishedApps, appsWrittenAt: now } })
+  if ((server?.publishedApps as Prisma.JsonObject | null)?.[ATTEMPT] !== revision) return
+  const entries = Object.fromEntries(apps.map(app => [app.alias, { digest: appDigest(app), present: !missing.includes(app.alias) }]))
+  await tx.vdiDesktop.update({ where: { id }, data: { publishedApps: { ...entries, [WRITTEN]: revision }, appsWrittenAt: now } })
 })
 
 /**
  * Gives the enabled applications of the pool to a ready server whose role is in
  * service, by `ask`, and keeps what it took. To be called in the turn of the server.
  * Nothing is asked when another publication has just done it, or of a server that is
- * being destroyed. Throws when it is not known to be done: what was asked, or its answer, failed.
+ * being destroyed. Throws when it is not known to be done: what was asked, or its
+ * answer, failed. The server then stays in doubt, and is due.
  */
 export async function publishTo(
   pool: Pick<VdiPool, "id">,
   server: Pick<VdiDesktop, "id">,
-  ask: (apps: PublishedApp[]) => ReturnType<typeof publishApps>,
+  ask: (apps: PublishedApp[], revision: number) => ReturnType<typeof publishApps>,
   now: () => Date = () => new Date(),
 ): Promise<void> {
-  const attempt = randomUUID()
-  const apps = await startAttempt(pool.id, server.id, attempt, now())
-  if (!apps) return
-  let missing: string[] | null = null
-  try {
-    const done = await ask(apps)
-    if (done.ok === false) throw new Error(done.detail)
-    missing = done.missing
-  } finally {
-    await endAttempt(server.id, attempt, apps, missing, now())
-  }
+  const attempt = await startAttempt(pool.id, server.id, now())
+  if (!attempt) return
+  const done = await ask(attempt.apps, attempt.revision)
+  if (done.ok === false) throw new Error(done.detail)
+  await endAttempt(server.id, attempt.revision, attempt.apps, done.missing, now())
 }

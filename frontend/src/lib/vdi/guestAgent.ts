@@ -39,7 +39,7 @@ export const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export const failed = (detail: string): { ok: false; detail: string } => ({ ok: false, detail })
 
 /** JSON in ASCII: Proxmox encodes the input byte by byte. */
-const asciiJson = (value: unknown) => JSON.stringify(value).replace(/[^\x20-\x7e]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)
+export const asciiJson = (value: unknown) => JSON.stringify(value).replace(/[^\x20-\x7e]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)
 
 /** Whether a text repeats a secret, as it is or as JSON wrote it. */
 function repeats(message: string, secret: string | undefined): boolean {

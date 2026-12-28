@@ -14,7 +14,7 @@ vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await o
 import { isAppAlias, isAppName, isProgramArgs, isProgramPath, PROGRAM_PATH } from './appFields'
 import { ROUTE_DEADLINE_MS } from './desktopAddress'
 import {
-  AGENT_SILENT, allowDomainUser, changeServerMembers, CHANNEL_DOWN, closeServerSession, configureRdp, ensureAccount, joinDomain, prepareAppsServer, publishApps, readDomain, readIdentity, readProgram, readServer,
+  AGENT_SILENT, allowDomainUser, changeServerMembers, CHANNEL_DOWN, closeServerSession, configureRdp, ensureAccount, joinDomain, prepareAppsServer, publishable, publishApps, readDomain, readIdentity, readProgram, readServer,
   readStartMenu, renewMachinePassword, serverOccupied, startSysprep, sysprepState, windowsState,
 } from './windowsGuest'
 import * as scripts from './windowsScripts'
@@ -1078,15 +1078,15 @@ describe('what an application may be', () => {
     for (const path of [
       '', 'notes.exe', '\\\\srv\\share\\a.exe', '\\\\?\\C:\\a.exe', '\\\\.\\C:\\a.exe', '\\a.exe', 'C:a.exe', 'C:/a.exe', 'C:\\a/b.exe', 'C:\\a.cmd', 'C:\\a.exe.lnk', 'C:\\a.exe\\', 'C:\\a.exe ', ' C:\\a.exe', '"C:\\a.exe"',
       'C:\\a\\..\\b.exe', 'C:\\..\\b.exe', 'C:\\.\\b.exe', 'C:\\a\\.. \\b.exe', 'C:\\a.\\b.exe', 'C:\\\\b.exe', 'C:\\.exe', '%ProgramFiles%\\a.exe', 'C:\\%APP%\\a.exe', 'C:\\%ProgramFiles(x86)%\\a.exe',
-      'C:\\a.exe:b.exe', 'C:\\a*.exe', 'C:\\a?.exe', 'C:\\a|b.exe', 'C:\\<a>.exe', 'C:\\a\n.exe', 'C:\\a.exe\n', 'C:\\a\u202e.exe', 'C:\\a\0.exe', `C:\\${'x'.repeat(254)}.exe`,
+      'C:\\a.exe:b.exe', 'C:\\a*.exe', 'C:\\a?.exe', 'C:\\a|b.exe', 'C:\\<a>.exe', 'C:\\a\n.exe', 'C:\\a.exe\n', 'C:\\a\u202e.exe', 'C:\\a\u2028b.exe', 'C:\\a\u2029\\b.exe', 'C:\\a\0.exe', `C:\\${'x'.repeat(254)}.exe`,
     ]) expect(isProgramPath(path), JSON.stringify(path)).toBe(false)
   })
 
   it('has a name that shows, bounded arguments, and an alias of ours', () => {
-    for (const name of ['a', ' Paint ', '그림판', 'x'.repeat(64)]) expect(isAppName(name), name).toBe(true)
-    for (const name of ['', '  ', 'x'.repeat(65), 'a\tb', 'a\n', 'a\u202eb', 'a\ud800']) expect(isAppName(name), JSON.stringify(name)).toBe(false)
+    for (const name of ['a', 'Paint 3D', '그림판', 'x'.repeat(64)]) expect(isAppName(name), name).toBe(true)
+    for (const name of ['', '  ', ' a', 'a ', `a${' '.repeat(1_000_000)}`, 'x'.repeat(65), 'a\tb', 'a\n', 'a\u202eb', 'a\ud800', 'a\u2028b', 'a\u2029b']) expect(isAppName(name), JSON.stringify(name).slice(0, 80)).toBe(false)
     for (const args of ['', '/a "b c" %1', 'x'.repeat(1024)]) expect(isProgramArgs(args)).toBe(true)
-    for (const args of ['x'.repeat(1025), 'a\r\nb', 'a\0']) expect(isProgramArgs(args)).toBe(false)
+    for (const args of ['x'.repeat(1025), 'a\r\nb', 'a\0', 'a\u2028b', 'a\u2029']) expect(isProgramArgs(args)).toBe(false)
     expect(isAppAlias(ERP.alias)).toBe(true)
     for (const alias of ['', 'pxc-', 'notepad', 'PXC-0a1b2c3d4e5f', 'pxc-0a1b2c3d4e5', 'pxc-0a1b2c3d4e5f6', 'pxc-0a1b2c3d4e5g', 'pxc-0a1b2c3d4e5f\n', 'pxc-..\\..\\a']) expect(isAppAlias(alias), alias).toBe(false)
   })
@@ -1128,11 +1128,11 @@ describe('readStartMenu', () => {
   it('refuses the whole answer for one odd program', async () => {
     for (const odd of [
       { path: 'C:\\a.msc' }, { path: '\\\\srv\\a.exe' }, { path: 'C:\\a\\..\\b.exe' }, { path: '%windir%\\a.exe' }, { path: `C:\\${'x'.repeat(260)}.exe` }, { path: null },
-      { name: 'Pa\u0007int' }, { name: '' }, { name: 'x'.repeat(65) }, { name: 7 }, { args: 'a\nb' }, { args: 'x'.repeat(1025) }, { args: undefined }, { args: ['a'] },
+      { name: 'Pa\u0007int' }, { name: '' }, { name: 'Paint ' }, { name: `a${' '.repeat(1_000_000)}` }, { name: 'x'.repeat(65) }, { name: 7 }, { args: 'a\nb' }, { args: 'x'.repeat(1025) }, { args: undefined }, { args: ['a'] },
       { identity: '' }, { identity: 'x'.repeat(129) }, { identity: 'a\0' }, { identity: undefined }, { icon: '' }, { icon: undefined }, { icon: 'not base64' }, { icon: `${png(9)}\n` }, { icon: Buffer.from('<svg/>').toString('base64') },
     ]) {
       prints({ ok: true, programs: [PAINT, { ...PAINT, ...odd }] })
-      expect(await readStartMenu(target, signal), JSON.stringify(odd)).toEqual(unreadable)
+      expect(await readStartMenu(target, signal), JSON.stringify(odd).slice(0, 200)).toEqual(unreadable)
     }
     for (const programs of [undefined, null, PAINT, [null], ['a']]) {
       prints({ ok: true, programs })
@@ -1149,15 +1149,30 @@ describe('readStartMenu', () => {
 
   it('leaves out by itself what would be refused here, so that one odd shortcut never hides the others', () => {
     expect(script).toContain(PROGRAM_PATH)
-    expect(script).toMatch(/\$path\.Length -gt 260 .*\$arguments\.Length -gt 1024 .*-match '\\p\{C\}'/)
-    expect(script).toContain("-replace '\\p{C}').Trim()")
+    expect(script).toMatch(/\$path\.Length -gt 260 .*\$arguments\.Length -gt 1024 .*-match '\[\\p\{C\}\\p\{Zl\}\\p\{Zp\}\]'/)
+    expect(script).toContain("-replace '[\\p{C}\\p{Zl}\\p{Zp}]').Trim()")
+    expect(script).toContain("$identity -match '[\\p{C}\\p{Zl}\\p{Zp}]'")
     expect(script).toContain('$name.Length -gt 64')
     expect(script).toContain('$identity.Length -gt 128')
     expect(script).toContain('Select-Object -First 200')
-    // What an advertised shortcut targets: the holder of an icon, not a program.
-    expect(script).toContain("$path.StartsWith($windows + '\\Installer\\', 'OrdinalIgnoreCase')")
     expect(script).toContain('png.Length > 65536')
     expect(script).toContain('$room = 1048576')
+  })
+
+  // Seen in the lab: the target is empty when the package gives no icon, else it is the file that holds it.
+  it('asks Windows Installer for the program of a shortcut it advertises, by calls that install and repair nothing', () => {
+    const order = ["if (-not $path -or $path.StartsWith($windows + '\\Installer\\', 'OrdinalIgnoreCase')) {", 'if (-not $msi) { continue }', '$path = [string][PxcInstaller]::Target($file)', '$path.Length -gt 260', PROGRAM_PATH, '[IO.File]::Exists($path)'].map(t => script.indexOf(t))
+    expect(order).not.toContain(-1)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect([...new Set(script.match(/\bMsi\w+(?=\()/g))]).toEqual(['MsiGetShortcutTargetW', 'MsiGetComponentPathW'])
+    // Installed, and local.
+    expect(script).toMatch(/MsiGetComponentPathW\(.*\) == 3 \? path\.ToString\(\) : null/)
+    expect(script).toMatch(/\$msi = \$false\ntry \{\nAdd-Type [^]*?\n'@\n\$msi = \$true\n\} catch \{\}\n/)
+  })
+
+  it('says why nothing was found when that is because of errors, and only then', () => {
+    expect(script.match(/if \(-not \$failure\) \{ \$failure = \$_ \}/g)).toHaveLength(2)
+    expect(script).toContain('if (-not $found.Count -and $failure) { throw $failure }')
   })
 
   it('only looks: no lock, nothing written, no icon fetched from a share, and nothing of the administration folder', () => {
@@ -1168,6 +1183,15 @@ describe('readStartMenu', () => {
 })
 
 describe('readProgram', () => {
+  it('goes on without icons, as the Start menu does, when Windows cannot build what draws them', () => {
+    for (const [script, uses] of [[scripts.READ_PROGRAM_SCRIPT, ['if ($exists -and $icons) {']], [scripts.READ_START_MENU_SCRIPT, ["if ($icons -and $p.icon -match '", 'if ($icons -and -not $icon) {']]] as const) {
+      expect(script).toMatch(/\$icons = \$false\ntry \{\nAdd-Type -ReferencedAssemblies System\.Drawing [^]*?\n'@\n\$icons = \$true\n\} catch \{\}\n/)
+      // Each time an icon is drawn, only once that is known.
+      for (const use of uses) expect(script).toContain(use)
+      expect(script.match(/\[PxcIcons\]::Png\(/g)).toHaveLength(uses.length)
+    }
+  })
+
   it('says whether the program is there, and its icon', async () => {
     for (const answer of [{ exists: true, icon: PAINT.icon }, { exists: true, icon: null }, { exists: false, icon: null }]) {
       prints({ ok: true, ...answer, noise: 'mallory' })
@@ -1219,11 +1243,34 @@ describe('publishApps', () => {
   it('runs nothing for what Windows must not be given', async () => {
     const many = Array.from({ length: 51 }, (_, i) => ({ ...ERP, alias: `pxc-${String(i).padStart(12, '0')}` }))
     for (const apps of [
-      many, [ERP, { ...NOTES, alias: ERP.alias }], [{ ...ERP, alias: 'notepad' }], [{ ...ERP, name: 'a\nb' }], [{ ...ERP, name: ' ' }], [{ ...ERP, path: 'C:\\a.cmd' }], [{ ...ERP, args: 'x'.repeat(1025) }], [{ ...ERP, args: 'a\0' }],
+      many, [ERP, { ...NOTES, alias: ERP.alias }], [{ ...ERP, alias: 'notepad' }], [{ ...ERP, name: 'a\nb' }], [{ ...ERP, name: ' ' }], [{ ...ERP, name: 'ERP ' }], [{ ...ERP, path: 'C:\\a.cmd' }], [{ ...ERP, args: 'x'.repeat(1025) }], [{ ...ERP, args: 'a\0' }],
     ]) expect(await publishApps(target, { apps }, signal), JSON.stringify(apps).slice(0, 200)).toEqual({ ok: false, detail: 'invalid_input' })
     expect(m.exec).not.toHaveBeenCalled()
     prints({ ok: true, missing: [] })
     expect(await publishApps(target, { apps: many.slice(1) }, signal)).toEqual({ ok: true, missing: [] })
+  })
+
+  // Proxmox refuses more than 65,536 characters, and nothing would ever be published.
+  it('runs nothing for a list that does not fit in one call, as publishable says of the very text that is sent', async () => {
+    const list = (count: number, args: string) => Array.from({ length: count }, (_, i) => ({ ...ERP, alias: `pxc-${String(i).padStart(12, '0')}`, args }))
+    prints({ ok: true, missing: [] })
+    const fits = list(50, 'x'.repeat(1000))
+    expect(publishable(fits)).toBe(true)
+    expect(await publishApps(target, { apps: fits }, signal)).toEqual({ ok: true, missing: [] })
+    expect(m.exec.mock.calls[0][2].length).toBeGreaterThan(50_000)
+    m.exec.mockClear()
+    // Sent as \\uXXXX, six characters each; a quote is two.
+    for (const apps of [list(12, '그'.repeat(1000)), list(50, '"'.repeat(700))]) {
+      expect(publishable(apps)).toBe(false)
+      expect(await publishApps(target, { apps }, signal)).toEqual({ ok: false, detail: 'too_long' })
+    }
+    expect(m.exec).not.toHaveBeenCalled()
+    // The first list that does not fit is still under the limit of Proxmox.
+    let size = 1
+    while (publishable(list(12, '그'.repeat(size)))) size++
+    expect(size).toBeGreaterThan(700)
+    expect(12 * 6 * size).toBeLessThan(65_536)
+    expect(publishable([])).toBe(true)
   })
 
   it('keeps a code of a failure, never a path', async () => {
@@ -1237,6 +1284,12 @@ describe('publishApps', () => {
     const order = ["SetValue('fDisabledAllowList', 0, 'DWord')", "SetValue('Path', [string]$a['path'], 'String')", 'DeleteSubKeyTree('].map(at)
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(script).toContain('proxcenter-vdi.lock')
+  })
+
+  it('writes the path of an entry last: without one it cannot be opened, so never without its rule', () => {
+    const writes = [...script.matchAll(/\$entry\.(?:SetValue|DeleteValue)\('(\w+)'/g)].map(w => w[1])
+    expect(writes.at(-1)).toBe('Path')
+    expect(writes.filter(w => w === 'Path')).toHaveLength(1)
   })
 
   it('imposes the arguments before it says so, and says that there are none before it takes the old ones away', () => {
@@ -1257,25 +1310,40 @@ describe('publishApps', () => {
 describe('changeServerMembers', () => {
   const { CHANGE_SERVER_MEMBERS_SCRIPT: script, ALLOW_DOMAIN_USER_SCRIPT: allow } = scripts
   const [alice, bob] = CHANGE.add.map(a => a.sid)
+  const [carol] = CHANGE.remove
   const at = (text: string) => { expect(script, text).toContain(text); return script.indexOf(text) }
 
   it('says how each account asked for stands', async () => {
     for (const members of [{ [alice]: 'added', [bob]: 'there' }, { [bob]: 'local_twin', [alice]: 'added' }]) {
-      prints({ ok: true, members })
-      expect(await changeServerMembers(target, CHANGE, signal)).toEqual({ ok: true, members })
+      prints({ ok: true, members, refused: {} })
+      expect(await changeServerMembers(target, CHANGE, signal)).toEqual({ ok: true, members, refused: {} })
     }
     expect(JSON.parse(m.exec.mock.calls[0][2])).toEqual(CHANGE)
-    prints({ ok: true, members: {} })
-    expect(await changeServerMembers(target, { ...CHANGE, add: [] }, signal)).toEqual({ ok: true, members: {} })
+    prints({ ok: true, members: {}, refused: {} })
+    expect(await changeServerMembers(target, { ...CHANGE, add: [] }, signal)).toEqual({ ok: true, members: {}, refused: {} })
+  })
+
+  it('says who Windows refused to let in or to put out, by a code, and what became of the others', async () => {
+    const members = { [alice]: 'added', [bob]: 'refused' }
+    const refused = { [bob]: 'allow: PrincipalNotFound 0x80131500', [carol]: 'remove: AccessDenied 0x80070005' }
+    prints({ ok: true, members, refused })
+    expect(await changeServerMembers(target, CHANGE, signal)).toEqual({ ok: true, members, refused })
+    prints({ ok: true, members, refused: { [bob]: 'allow: Le membre bob' } })
+    expect(await changeServerMembers(target, CHANGE, signal)).toEqual({ ok: true, members, refused: { [bob]: 'script_failed' } })
   })
 
   it('takes the word about exactly the accounts asked for', async () => {
     const both = { [alice]: 'added', [bob]: 'added' }
-    for (const members of [
-      { [alice]: 'added' }, {}, { ...both, [`${SID}-1106`]: 'there' }, { [alice]: 'added', [`${SID}-1106`]: 'added' }, { ...both, [bob]: 'hidden' }, { ...both, [bob]: 'absent' }, { ...both, [bob]: true }, null, undefined, [], ['added', 'added'],
+    const code = 'allow: PrincipalNotFound 0x80131500'
+    for (const [members, refused] of [
+      [{ [alice]: 'added' }, {}], [{}, {}], [{ ...both, [carol]: 'there' }, {}], [{ [alice]: 'added', [carol]: 'added' }, {}], [{ ...both, [bob]: 'hidden' }, {}], [{ ...both, [bob]: 'absent' }, {}], [{ ...both, [bob]: true }, {}],
+      [null, {}], [undefined, {}], [[], {}], [['added', 'added'], {}],
+      [both, undefined], [both, null], [both, []], [both, 'none'], [both, { [`${SID}-9999`]: code }], [both, { [carol]: 7 }],
+      // Refused without a code, or with one and let in all the same.
+      [{ ...both, [bob]: 'refused' }, {}], [{ ...both, [bob]: 'refused' }, { [carol]: code }], [both, { [bob]: code }],
     ]) {
-      prints({ ok: true, members })
-      expect(await changeServerMembers(target, CHANGE, signal), JSON.stringify(members)).toEqual({ ok: false, detail: 'unreadable_answer' })
+      prints({ ok: true, members, refused })
+      expect(await changeServerMembers(target, CHANGE, signal), JSON.stringify([members, refused])).toEqual({ ok: false, detail: 'unreadable_answer' })
     }
   })
 
@@ -1283,7 +1351,7 @@ describe('changeServerMembers', () => {
     for (const [detail, kept] of [
       ['domain: TimeoutException 0x80131505', AGENT_SILENT], ['members: TimeoutException 0x80131505', AGENT_SILENT], ['channel: starting 0x80131501', AGENT_SILENT],
       ['channel: win32_1311 0x80131501', 'channel: win32_1311 0x80131501'], ['domain: other_domain 0x80131501', 'domain: other_domain 0x80131501'],
-      ['allow: PrincipalNotFound 0x80131500', 'allow: PrincipalNotFound 0x80131500'], ['allow: Le membre alice existe', 'script_failed'],
+      ['account: InvalidOperation 0x80131509', 'account: InvalidOperation 0x80131509'], ['members: Le membre alice existe', 'script_failed'],
     ]) {
       prints({ ok: false, detail })
       expect(await changeServerMembers(target, CHANGE, signal)).toEqual({ ok: false, detail: kept })
@@ -1301,7 +1369,7 @@ describe('changeServerMembers', () => {
     ]) expect(await changeServerMembers(target, { ...CHANGE, ...odd }, signal), JSON.stringify(odd).slice(0, 200)).toEqual({ ok: false, detail: 'invalid_input' })
     expect(m.exec).not.toHaveBeenCalled()
     const add = adds(sids(2000, 50))
-    prints({ ok: true, members: Object.fromEntries(add.map(a => [a.sid, 'there'])) })
+    prints({ ok: true, members: Object.fromEntries(add.map(a => [a.sid, 'there'])), refused: {} })
     expect(await changeServerMembers(target, { domain: 'corp.test', add, remove: sids(3000, 50) }, signal)).toMatchObject({ ok: true })
   })
 
@@ -1319,13 +1387,15 @@ describe('changeServerMembers', () => {
   })
 
   it('takes one that Windows says is there already, though its SID was not listed, for one that was there', () => {
-    expect(script).toMatch(/try \{ Add-LocalGroupMember -SID \$group -Member \$sid; \$standing\[\$sid\] = 'added' \}\n\s+catch \{\n\s+if \(\$_\.FullyQualifiedErrorId -like 'MemberExists\*'\) \{ \$standing\[\$sid\] = 'there' \}/)
+    expect(script).toMatch(/try \{ Add-LocalGroupMember -SID \$group -Member \$sid; \$standing\[\$sid\] = 'added' \}\n\s+catch \{\n\s+if \(\$_\.FullyQualifiedErrorId -like 'MemberExists\*'\) \{ \$standing\[\$sid\] = 'there'; continue \}/)
   })
 
-  it('goes on after an account Windows refuses, then fails: never a silent yes', () => {
-    expect(at("elseif (-not $refused) { $refused = @('allow', $_) }")).toBeLessThan(at('if ($refused) { $step = $refused[0]; throw $refused[1] }'))
-    expect(at('if ($refused) {')).toBeLessThan(at('members = $standing'))
+  it('goes on after an account Windows refuses, keeps a code for that one, and never says of it that it is in', () => {
+    const [putting, letting] = [script.slice(at("foreach ($sid in $in['remove'])"), at('$standing = @{}')), script.slice(at('$standing = @{}'))]
     // One that is not there is out already.
-    expect(script).toContain("if ($_.FullyQualifiedErrorId -notlike 'MemberNotFound*' -and -not $refused) { $refused = @('remove', $_) }")
+    expect(putting).toMatch(/if \(\$_\.FullyQualifiedErrorId -like 'MemberNotFound\*'\) \{ continue \}\n[^]*\$refused\[\$sid\] = 'remove: \{0\} 0x\{1:x8\}' -f \$id, \$e\.HResult\n/)
+    expect(letting).toMatch(/\$refused\[\$sid\] = 'allow: \{0\} 0x\{1:x8\}' -f \$id, \$e\.HResult\n\s+\$standing\[\$sid\] = 'refused'\n/)
+    expect(putting + letting.slice(0, letting.indexOf('Answer'))).not.toMatch(/\bthrow\b/)
+    expect(letting).toContain('Answer @{ ok = $true; members = $standing; refused = $refused }')
   })
 })

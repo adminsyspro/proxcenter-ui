@@ -7,17 +7,20 @@ export const APP_NAME_MAX = 64
 export const PROGRAM_PATH_MAX = 260
 export const PROGRAM_ARGS_MAX = 1024
 
+/** For a class of a regular expression: control characters, those that do not show, halves of a character, and the two that break a line. */
+export const HIDDEN_CHARS = String.raw`\p{C}\p{Zl}\p{Zp}`
+const HIDDEN = new RegExp(`[${HIDDEN_CHARS}]`, 'u')
+
 /**
  * A local program, `X:\...\*.exe`. Each part is free of what Windows forbids, and does
  * not end with a dot or a space, which Windows drops: `..` is one of those. No `%NAME%`
- * left to expand. Written the same for .NET: the script that reads a Start menu uses it.
+ * left to expand. The script that reads a Start menu uses it too: .NET takes each half
+ * of a pair for a \p{C}, and so also refuses what is beyond U+FFFF, which passes here.
  */
-export const PROGRAM_PATH = String.raw`^(?!.*%[^%\\]+%)[A-Za-z]:(?:\\[^\\/:*?"<>|\p{C}]*[^\\/:*?"<>|\p{C}. ])+(?<=[^\\]\.[eE][xX][eE])$`
+export const PROGRAM_PATH = String.raw`^(?!.*%[^%\\]+%)[A-Za-z]:(?:\\[^\\/:*?"<>|${HIDDEN_CHARS}]*[^\\/:*?"<>|${HIDDEN_CHARS}. ])+(?<=[^\\]\.[eE][xX][eE])$`
 const programPath = new RegExp(PROGRAM_PATH, 'u')
-/** Control characters, those that do not show, and halves of a character. */
-const HIDDEN = /\p{C}/u
 
 export const isAppAlias = (alias: string) => /^pxc-[0-9a-f]{12}$/.test(alias)
-export const isAppName = (name: string) => name.trim() !== '' && name.trim().length <= APP_NAME_MAX && !HIDDEN.test(name)
+export const isAppName = (name: string) => name.length >= 1 && name.length <= APP_NAME_MAX && name === name.trim() && !HIDDEN.test(name)
 export const isProgramPath = (path: string) => path.length <= PROGRAM_PATH_MAX && programPath.test(path)
 export const isProgramArgs = (args: string) => args.length <= PROGRAM_ARGS_MAX && !HIDDEN.test(args)

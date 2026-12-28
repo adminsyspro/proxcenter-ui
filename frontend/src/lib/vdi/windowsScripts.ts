@@ -13,7 +13,7 @@
 // in ASCII, since the agent and Proxmox do not agree on any other encoding.
 import { psCommand } from '@/lib/guestFileRestore/writers/agent'
 
-import { APP_NAME_MAX, PROGRAM_ARGS_MAX, PROGRAM_PATH, PROGRAM_PATH_MAX } from './appFields'
+import { APP_NAME_MAX, HIDDEN_CHARS, PROGRAM_ARGS_MAX, PROGRAM_PATH, PROGRAM_PATH_MAX } from './appFields'
 
 /** The longest name Windows gives an account. */
 export const ACCOUNT_NAME_MAX = 20
@@ -26,6 +26,13 @@ const ADMINISTRATORS = 'O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)'
 /** The key of the installation of the role under way, and where it leaves how it ended, under System32. */
 const ROLE_RUN = String.raw`SOFTWARE\ProxCenter VDI Role`
 const ROLE_RESULT = String.raw`\proxcenter-vdi-role.txt`
+
+/** `$id` and `$e.HResult`: how a failure is told, of the error of a `catch`. */
+const ERROR_ID = String.raw`  $e = $_.Exception
+  while ($e.InnerException) { $e = $e.InnerException }
+  $id = ([string]$_.FullyQualifiedErrorId -split ',')[0]
+  if ($id -notmatch '^[A-Za-z0-9_]+$') { $id = $e.GetType().Name }
+`
 
 /**
  * A failure is told by its step, the error's identifier and its code: Windows
@@ -53,11 +60,7 @@ $step = 'start'
 try {
 ${input ? INPUT : ''}${locked ? LOCK : ''}${body}
 } catch {
-  $e = $_.Exception
-  while ($e.InnerException) { $e = $e.InnerException }
-  $id = ([string]$_.FullyQualifiedErrorId -split ',')[0]
-  if ($id -notmatch '^[A-Za-z0-9_]+$') { $id = $e.GetType().Name }
-  Answer @{ ok = $false; detail = '{0}: {1} 0x{2:x8}' -f $step, $id, $e.HResult }
+${ERROR_ID}  Answer @{ ok = $false; detail = '{0}: {1} 0x{2:x8}' -f $step, $id, $e.HResult }
 }
 if ($wmi.InvocationStateInfo.State -eq 'Running') { [Environment]::Exit(0) }
 exit 0`
@@ -658,16 +661,19 @@ Answer @{ ok = $true; member = $member }`, { input: true, locked: true })
  * ProxCenter's to let in, and those to `remove` had been.
  *
  * An account Windows says is there already, though its SID could not be read, is
- * `there`, as one that was read: this call did not let it in. One that is refused does
- * not hold up the others: they are done, then the first refusal is told.
+ * `there`, as one that was read: this call did not let it in. One that Windows refuses,
+ * to let in or to put out, does not hold up the others: `$refused` has its code.
  */
 export const CHANGE_SERVER_MEMBERS_SCRIPT = script(String.raw`${ASK}${NLTEST}$group = 'S-1-5-32-555'
 ${IN_DOMAIN}$step = 'account'
 $locals = @(Get-LocalUser | ForEach-Object { $_.Name })
-${CHANNEL_UP}${GROUP_MEMBERS}$refused = $null
+${CHANNEL_UP}${GROUP_MEMBERS}$refused = @{}
 foreach ($sid in $in['remove']) {
   try { Remove-LocalGroupMember -SID $group -Member $sid }
-  catch { if ($_.FullyQualifiedErrorId -notlike 'MemberNotFound*' -and -not $refused) { $refused = @('remove', $_) } }
+  catch {
+    if ($_.FullyQualifiedErrorId -like 'MemberNotFound*') { continue }
+${ERROR_ID}    $refused[$sid] = 'remove: {0} 0x{1:x8}' -f $id, $e.HResult
+  }
 }
 $standing = @{}
 foreach ($a in $in['add']) {
@@ -676,12 +682,12 @@ foreach ($a in $in['add']) {
   if ($members -contains $sid) { $standing[$sid] = 'there'; continue }
   try { Add-LocalGroupMember -SID $group -Member $sid; $standing[$sid] = 'added' }
   catch {
-    if ($_.FullyQualifiedErrorId -like 'MemberExists*') { $standing[$sid] = 'there' }
-    elseif (-not $refused) { $refused = @('allow', $_) }
+    if ($_.FullyQualifiedErrorId -like 'MemberExists*') { $standing[$sid] = 'there'; continue }
+${ERROR_ID}    $refused[$sid] = 'allow: {0} 0x{1:x8}' -f $id, $e.HResult
+    $standing[$sid] = 'refused'
   }
 }
-if ($refused) { $step = $refused[0]; throw $refused[1] }
-Answer @{ ok = $true; members = $standing }`, { input: true, locked: true })
+Answer @{ ok = $true; members = $standing; refused = $refused }`, { input: true, locked: true })
 
 /**
  * The answer file is created with its final rights. The language, keyboard and
@@ -1123,9 +1129,11 @@ export const IDENTITY_MAX = 128
 /**
  * `[PxcIcons]::Png`: an icon of a file at 64 px, a PNG in base64. Null for whatever
  * reason there is none: a program is shown without. A negative number is that of a
- * resource, a positive one a rank.
+ * resource, a positive one a rank. `$icons`: Windows could build it.
  */
-const ICONS = String.raw`Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+const ICONS = String.raw`$icons = $false
+try {
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -1148,6 +1156,34 @@ public static class PxcIcons {
   }
 }
 '@
+$icons = $true
+} catch {}
+`
+
+/**
+ * `[PxcInstaller]::Target`: the program of a shortcut that Windows Installer
+ * advertises, which only names its product and its component. Null for any other, and
+ * for a program that is not installed on this machine (3 is INSTALLSTATE_LOCAL). Both
+ * calls only look: MsiProvideComponent would install or repair. `$msi`: as `$icons`.
+ */
+const INSTALLER = String.raw`$msi = $false
+try {
+Add-Type -TypeDefinition @'
+using System.Runtime.InteropServices;
+using System.Text;
+public static class PxcInstaller {
+  [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)] static extern uint MsiGetShortcutTargetW(string file, StringBuilder product, StringBuilder feature, StringBuilder component);
+  [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)] static extern int MsiGetComponentPathW(string product, string component, StringBuilder path, ref uint length);
+  public static string Target(string file) {
+    StringBuilder product = new StringBuilder(39), feature = new StringBuilder(39), component = new StringBuilder(39), path = new StringBuilder(${PROGRAM_PATH_MAX + 1});
+    uint length = ${PROGRAM_PATH_MAX + 1};
+    if (MsiGetShortcutTargetW(file, product, feature, component) != 0) return null;
+    return MsiGetComponentPathW(product.ToString(), component.ToString(), path, ref length) == 3 ? path.ToString() : null;
+  }
+}
+'@
+$msi = $true
+} catch {}
 `
 
 /**
@@ -1156,15 +1192,18 @@ public static class PxcIcons {
  * windows go by. WScript.Shell gives the target.
  *
  * What windowsGuest.ts would refuse is left out here, or cut: one odd shortcut must
- * not hide the others. So are the administration folder, the junctions Windows keeps
- * for the old names of its folders, and what targets the Installer folder: that file
- * only holds the icon of a program, which Windows Installer finds by itself.
+ * not hide the others. So are the administration folder, and the junctions Windows
+ * keeps for the old names of its folders. An error on one is told only when nothing at
+ * all was found: an empty menu would be believed.
+ *
+ * A shortcut advertised by Windows Installer has no target, or the file that holds its
+ * icon in the Installer folder: its program is asked for.
  *
  * An icon comes from a local file only: SYSTEM would sign in to the share of another.
  * Nothing is changed, so the lock is not taken.
  */
-export const READ_START_MENU_SCRIPT = script(String.raw`$step = 'icons'
-${ICONS}$step = 'menu'
+export const READ_START_MENU_SCRIPT = script(String.raw`${ICONS}${INSTALLER}$step = 'menu'
+$failure = $null
 $shell = New-Object -ComObject Shell.Application
 $links = New-Object -ComObject WScript.Shell
 $root = [Environment]::GetFolderPath('CommonStartMenu')
@@ -1178,35 +1217,44 @@ $found = @(while ($folders.Count) {
     foreach ($d in [IO.Directory]::GetDirectories($folder)) {
       if ($d -ne $tools -and -not ([IO.File]::GetAttributes($d) -band [IO.FileAttributes]::ReparsePoint)) { $folders.Enqueue($d) }
     }
-  } catch { if ($folder -eq $root) { throw }; continue }
+  } catch {
+    if ($folder -eq $root) { throw }
+    if (-not $failure) { $failure = $_ }
+    continue
+  }
   foreach ($file in $files) {
     try {
       $link = $links.CreateShortcut($file)
       $path = [string]$link.TargetPath
+      if (-not $path -or $path.StartsWith($windows + '\Installer\', 'OrdinalIgnoreCase')) {
+        if (-not $msi) { continue }
+        $path = [string][PxcInstaller]::Target($file)
+      }
       $arguments = ([string]$link.Arguments).Trim()
-      if ($path.Length -gt ${PROGRAM_PATH_MAX} -or $arguments.Length -gt ${PROGRAM_ARGS_MAX} -or ($path + $arguments) -match '\p{C}') { continue }
-      if ($path -notmatch '${PROGRAM_PATH}' -or $path.StartsWith($windows + '\Installer\', 'OrdinalIgnoreCase') -or -not [IO.File]::Exists($path)) { continue }
+      if ($path.Length -gt ${PROGRAM_PATH_MAX} -or $arguments.Length -gt ${PROGRAM_ARGS_MAX} -or ($path + $arguments) -match '[${HIDDEN_CHARS}]') { continue }
+      if ($path -notmatch '${PROGRAM_PATH}' -or -not [IO.File]::Exists($path)) { continue }
       $item = $shell.NameSpace($folder).ParseName([IO.Path]::GetFileName($file))
-      $name = ([string]$item.Name -replace '\.lnk$' -replace '\p{C}').Trim()
+      $name = ([string]$item.Name -replace '\.lnk$' -replace '[${HIDDEN_CHARS}]').Trim()
       if ($name.Length -gt ${APP_NAME_MAX}) { $name = $name.Substring(0, ${APP_NAME_MAX}).Trim() }
       if (-not $name) { continue }
       $identity = [string]$item.ExtendedProperty('System.AppUserModel.ID')
-      if ($identity.Length -gt ${IDENTITY_MAX} -or $identity -match '\p{C}') { $identity = '' }
+      if ($identity.Length -gt ${IDENTITY_MAX} -or $identity -match '[${HIDDEN_CHARS}]') { $identity = '' }
       [pscustomobject]@{ name = $name; path = $path; arguments = $arguments; identity = $identity; icon = [string]$link.IconLocation }
-    } catch {}
+    } catch { if (-not $failure) { $failure = $_ } }
   }
 })
+if (-not $found.Count -and $failure) { throw $failure }
 $step = 'programs'
 $seen = New-Object 'Collections.Generic.HashSet[string]'
 $room = ${MENU_ICONS_MAX}
 $programs = @(foreach ($p in ($found | Sort-Object name, path, arguments | Where-Object { $seen.Add($_.path.ToLowerInvariant() + '|' + $_.arguments) } | Select-Object -First ${MENU_PROGRAMS_MAX})) {
   $icon = $null
-  if ($p.icon -match '^(.+),\s*(-?\d{1,9})$') {
+  if ($icons -and $p.icon -match '^(.+),\s*(-?\d{1,9})$') {
     $number = [int]$Matches[2]
     $file = [Environment]::ExpandEnvironmentVariables($Matches[1]).Trim('"')
     if ($file -match '^[A-Za-z]:\\') { $icon = [PxcIcons]::Png($file, $number) }
   }
-  if (-not $icon) { $icon = [PxcIcons]::Png($p.path, 0) }
+  if ($icons -and -not $icon) { $icon = [PxcIcons]::Png($p.path, 0) }
   if ($icon) { if ($icon.Length -gt $room) { $icon = $null } else { $room -= $icon.Length } }
   $asked = $null
   if ($p.arguments) { $asked = $p.arguments }
@@ -1217,12 +1265,11 @@ $programs = @(foreach ($p in ($found | Sort-Object name, path, arguments | Where
 Answer @{ ok = $true; programs = $programs }`)
 
 /** Whether a program is there, and its icon: for one that is in no Start menu. */
-export const READ_PROGRAM_SCRIPT = script(String.raw`$step = 'icons'
-${ICONS}$step = 'program'
+export const READ_PROGRAM_SCRIPT = script(String.raw`${ICONS}$step = 'program'
 $path = [string]$in['path']
 $exists = [IO.File]::Exists($path)
 $icon = $null
-if ($exists) { $icon = [PxcIcons]::Png($path, 0) }
+if ($exists -and $icons) { $icon = [PxcIcons]::Png($path, 0) }
 Answer @{ ok = $true; exists = $exists; icon = $icon }`, { input: true })
 
 /**
@@ -1231,7 +1278,8 @@ Answer @{ ok = $true; exists = $exists; icon = $icon }`, { input: true })
  * then do the others go; those of an administrator, without our prefix, are theirs.
  *
  * `CommandLineSetting`: 0 takes no arguments, 2 imposes those of
- * `RequiredCommandLine`. At no moment does an entry impose arguments it does not have.
+ * `RequiredCommandLine`. The path comes last: an entry without one opens nothing, so a
+ * new one that is stopped midway is never open without its rule.
  */
 export const PUBLISH_APPS_SCRIPT = script(String.raw`$step = 'write'
 $list = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('SOFTWARE\Microsoft\Windows NT\CurrentVersion\Terminal Server\TSAppAllowList')
@@ -1241,7 +1289,6 @@ $ours = @(foreach ($a in $in['apps']) { [string]$a['alias'] })
 $missing = @(foreach ($a in $in['apps']) {
   $entry = $entries.CreateSubKey([string]$a['alias'])
   $entry.SetValue('Name', [string]$a['name'], 'String')
-  $entry.SetValue('Path', [string]$a['path'], 'String')
   if ($a['args']) {
     $entry.SetValue('RequiredCommandLine', [string]$a['args'], 'String')
     $entry.SetValue('CommandLineSetting', 2, 'DWord')
@@ -1249,6 +1296,7 @@ $missing = @(foreach ($a in $in['apps']) {
     $entry.SetValue('CommandLineSetting', 0, 'DWord')
     $entry.DeleteValue('RequiredCommandLine', $false)
   }
+  $entry.SetValue('Path', [string]$a['path'], 'String')
   $entry.Dispose()
   if (-not [IO.File]::Exists([string]$a['path'])) { [string]$a['alias'] }
 })

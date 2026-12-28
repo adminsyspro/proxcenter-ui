@@ -12,9 +12,9 @@
 import type { AgentTarget } from "@/lib/guestFileRestore/writers/agent"
 import { pveFetch } from "@/lib/proxmox/client"
 
-import { isAppAlias, isAppName, isProgramArgs, isProgramPath } from "./appFields"
+import { HIDDEN_CHARS, isAppAlias, isAppName, isProgramArgs, isProgramPath } from "./appFields"
 import { dnsName, RdpTicketData } from "./broker/schemas"
-import { act, AGENT_SILENT, codeOnly, failed, NO_ANSWER, pending, REFUSED, run, text, UNFINISHED, type Done, type Pending } from "./guestAgent"
+import { act, AGENT_SILENT, asciiJson, codeOnly, failed, NO_ANSWER, pending, REFUSED, run, text, UNFINISHED, type Done, type Pending } from "./guestAgent"
 import {
   ACCOUNT_NAME_MAX, ALLOW_DOMAIN_USER_COMMAND, CHANGE_SERVER_MEMBERS_COMMAND, CLOSE_SERVER_SESSION_COMMAND, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, ICON_BYTES_MAX, IDENTITY_MAX, JOIN_DOMAIN_COMMAND, LOCK_WORDS,
   MENU_ICONS_MAX, MENU_PROGRAMS_MAX, PREPARE_APPS_SERVER_COMMAND, PUBLISH_APPS_COMMAND, READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, READ_PROGRAM_COMMAND, READ_SERVER_COMMAND, READ_START_MENU_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND, SERVER_OCCUPIED_COMMAND, SERVER_SESSIONS_MAX, SERVER_SETTING_NAMES, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
@@ -176,6 +176,8 @@ const DOMAIN_ACCOUNT_SID = /^S-1-5-21(-\d{1,10}){4}$/
 export const LOCAL_TWIN = "local_twin"
 /** The `detail` of a desktop that does not reach its domain, or that the domain no longer knows; the status of Windows follows. */
 export const CHANNEL_DOWN = /^channel: /
+/** A Windows that has just started, or a controller it waits for: to ask again. */
+const STARTING = /^(?:(?:domain|members): TimeoutException|channel: starting) /
 
 /**
  * How an account stands among the Remote Desktop users: `absent`, `there` already,
@@ -202,8 +204,7 @@ export async function allowDomainUser(
   const r = await act(target, ALLOW_DOMAIN_USER_COMMAND, { domain, sid, accountName, previousSid: previousSid ?? "", claimed }, undefined, signal)
   if (r.ok === false) {
     if (/^account: local_twin /.test(r.detail)) return failed(LOCAL_TWIN)
-    // A Windows that has just started, or a controller it waits for.
-    return failed(/^(?:(?:domain|members): TimeoutException|channel: starting) /.test(r.detail) ? AGENT_SILENT : codeOnly(r.detail))
+    return failed(STARTING.test(r.detail) ? AGENT_SILENT : codeOnly(r.detail))
   }
   const member = GROUP_MEMBER.find(m => m === r.value.member)
   if (!member || (member !== "there" && claimed === (member === "absent"))) return failed("unreadable_answer")
@@ -212,22 +213,25 @@ export async function allowDomainUser(
 
 /** The most accounts, or applications, one call takes. */
 const CALL_MAX = 50
-const SERVER_MEMBER = ["there", "added", "local_twin"] as const
+const SERVER_MEMBER = ["there", "added", "local_twin", "refused"] as const
 export type ServerMember = (typeof SERVER_MEMBER)[number]
+
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value)
 
 /**
  * Lets the domain accounts of `add` open a session on an applications server, and puts
  * those of `remove` out: ones ProxCenter had let in. An account with a local twin is not
  * let in, and the others are. `there`: it was in already, by us or by an administrator.
  *
- * Fails, with the details of `allowDomainUser`, when Windows refused one of them; the
- * others are done all the same, and can be asked again.
+ * `refused`: a code for each account, of either list, that Windows would not let in or put
+ * out; the others are done all the same. Fails, with the details of `allowDomainUser`, for
+ * what is common to all: the domain, its channel, the members, the lock.
  */
 export async function changeServerMembers(
   target: AgentTarget,
   input: { domain: string; add: { sid: string; accountName: string }[]; remove: string[] },
   signal: AbortSignal,
-): Promise<{ ok: true; members: Record<string, ServerMember> } | { ok: false; detail: string }> {
+): Promise<{ ok: true; members: Record<string, ServerMember>; refused: Record<string, string> } | { ok: false; detail: string }> {
   const { domain, remove } = input
   const add = input.add.map(({ sid, accountName }) => ({ sid, accountName }))
   const sids = [...add.map(a => a.sid), ...remove]
@@ -235,17 +239,21 @@ export async function changeServerMembers(
   // An account asked for twice, or both ways: nobody could say how it ends.
   if (!sids.every(sid => DOMAIN_ACCOUNT_SID.test(sid)) || new Set(sids).size !== sids.length || !add.every(a => a.accountName.trim())) return failed("invalid_input")
   const r = await act(target, CHANGE_SERVER_MEMBERS_COMMAND, { domain, add, remove }, undefined, signal)
-  // As allowDomainUser: a Windows that has just started, or a controller it waits for.
-  if (r.ok === false) return failed(/^(?:(?:domain|members): TimeoutException|channel: starting) /.test(r.detail) ? AGENT_SILENT : codeOnly(r.detail))
-  const said = r.value.members
-  if (!said || typeof said !== "object" || Array.isArray(said) || Object.keys(said).length !== add.length) return failed("unreadable_answer")
+  if (r.ok === false) return failed(STARTING.test(r.detail) ? AGENT_SILENT : codeOnly(r.detail))
+  const { members: said, refused: codes } = r.value
+  if (!isRecord(said) || !isRecord(codes) || Object.keys(said).length !== add.length) return failed("unreadable_answer")
+  const refused: Record<string, string> = {}
+  for (const [sid, code] of Object.entries(codes)) {
+    if (!sids.includes(sid) || typeof code !== "string") return failed("unreadable_answer")
+    refused[sid] = codeOnly(code)
+  }
   const members: Record<string, ServerMember> = {}
   for (const { sid } of add) {
-    const member = SERVER_MEMBER.find(m => m === (said as Record<string, unknown>)[sid])
-    if (!member) return failed("unreadable_answer")
+    const member = SERVER_MEMBER.find(m => m === said[sid])
+    if (!member || (member === "refused") !== (sid in refused)) return failed("unreadable_answer")
     members[sid] = member
   }
-  return { ok: true, members }
+  return { ok: true, members, refused }
 }
 
 /** Starts sysprep, which leaves Windows on when it is done: see `sysprepState`. */
@@ -355,7 +363,8 @@ function isIcon(value: unknown): value is string {
   return bytes.length <= ICON_BYTES_MAX && bytes.subarray(0, PNG_START.length).equals(PNG_START) && bytes.toString("base64") === value
 }
 const isArgs = (value: unknown): value is string => typeof value === "string" && isProgramArgs(value)
-const isIdentity = (value: unknown): value is string => typeof value === "string" && /^\P{C}+$/u.test(value) && value.length <= IDENTITY_MAX
+const SHOWN = new RegExp(`^[^${HIDDEN_CHARS}]+$`, "u")
+const isIdentity = (value: unknown): value is string => typeof value === "string" && value.length <= IDENTITY_MAX && SHOWN.test(value)
 const isNullOr = <T>(value: unknown, is: (v: unknown) => v is T): value is T | null => value === null || is(value)
 
 /** Null for one that is not what the script says: the whole answer is then refused. */
@@ -393,20 +402,29 @@ export async function readProgram(target: AgentTarget, input: { path: string }, 
   return { status: "ok", exists, icon }
 }
 
+type PublishedApp = { alias: string; name: string; path: string; args: string | null }
+/** What publishApps sends. */
+const publication = (apps: PublishedApp[]) => ({ apps: apps.map(({ alias, name, path, args }) => ({ alias, name, path, args: args ?? "" })) })
+/** Proxmox refuses more than 65,536 characters of input: a little less. */
+const INPUT_MAX = 60 * 1024
+/** Whether a list fits in one call. Measured as it is sent: a character that is not ASCII takes six. */
+export const publishable = (apps: PublishedApp[]) => asciiJson(publication(apps)).length <= INPUT_MAX
+
 /**
  * Makes `apps` the applications of ours that a server lets people open: the others of
  * ours go, those an administrator added there stay. `missing`: the aliases whose
- * program is not on the server, written all the same.
+ * program is not on the server, written all the same. `too_long`: not `publishable`.
  */
 export async function publishApps(
   target: AgentTarget,
-  input: { apps: { alias: string; name: string; path: string; args: string | null }[] },
+  input: { apps: PublishedApp[] },
   signal: AbortSignal,
 ): Promise<{ ok: true; missing: string[] } | { ok: false; detail: string }> {
-  const apps = input.apps.map(({ alias, name, path, args }) => ({ alias, name, path, args: args ?? "" }))
+  const { apps } = publication(input.apps)
   const aliases = new Set(apps.map(a => a.alias))
   if (apps.length > CALL_MAX || aliases.size !== apps.length) return failed("invalid_input")
   if (!apps.every(a => isAppAlias(a.alias) && isAppName(a.name) && isProgramPath(a.path) && isProgramArgs(a.args))) return failed("invalid_input")
+  if (!publishable(apps)) return failed("too_long")
   const r = await act(target, PUBLISH_APPS_COMMAND, { apps }, undefined, signal)
   if (r.ok === false) return failed(codeOnly(r.detail))
   const { missing } = r.value

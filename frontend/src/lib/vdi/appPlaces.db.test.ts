@@ -149,7 +149,7 @@ describe('takePlace, for somebody new', () => {
     ['app_not_ready', 'one that has another version', [{ publishedApps: { [CALC.alias]: { digest: 'old', present: true } } }]],
   ])('says %s with %s', async (code, _what, servers) => {
     for (const [i, over] of servers.entries()) await server(i + 1, over)
-    expect(told(await open())).toBe(code)
+    expect(await open()).toEqual({ ok: false, code })
     expect(await prismaTest.vdiServerAccount.count()).toBe(0)
   })
 
@@ -180,7 +180,8 @@ describe('takePlace, for somebody who has one', () => {
     await server(1, { publishedApps: null })
     await server(2)
     await placed('d1')
-    expect(told(await open())).toBe('app_not_ready')
+    // With the server: it may be off, and never get the application.
+    expect(await open()).toMatchObject({ ok: false, code: 'app_not_ready', server: { id: 'd1', vmid: 28601 } })
     expect(told(await resume())).toBe('d1')
   })
 
@@ -189,7 +190,7 @@ describe('takePlace, for somebody who has one', () => {
     await server(2)
     await placed('d1', ALICE.sid, { usedAt: null, heldUntil: ago(-1) })
     const { heldUntil } = await row(`d1:${ALICE.sid}`)
-    expect(told(await open())).toBe('apps_unavailable')
+    expect(await open()).toEqual({ ok: false, code: 'apps_unavailable' })
     expect((await row(`d1:${ALICE.sid}`)).heldUntil).toEqual(heldUntil)
   })
 
@@ -237,7 +238,7 @@ describe('takePlace, for somebody whom the last look shows without a place', () 
   it('never gets a second one', async () => {
     await server(1, { publishedApps: null }, [ALICE.sid])
     await server(2)
-    expect(told(await open())).toBe('app_not_ready')
+    expect(await open()).toMatchObject({ code: 'app_not_ready', server: { id: 'd1' } })
     await change('d1', { state: 'error', error: 'vm_missing', publishedApps: HELD })
     expect(told(await open())).toBe('apps_unavailable')
     expect(told(await resume())).toBe('apps_unavailable')
@@ -269,6 +270,16 @@ describe('takePlace, for somebody whose server hangs', () => {
     expect(await places()).toEqual([['d2', ALICE.sid]])
   })
 
+  it('takes the one it leaves last when no other was seen lately either, however busy they are', async () => {
+    await server(1, { serverSeenAt: ago(6) })
+    await server(2, { serverSeenAt: ago(60) }, [sidOf(1), sidOf(2)])
+    await placed('d1', ALICE.sid, { usedAt: null }, -1)
+    expect(told(await open())).toBe('d2')
+    expect(await places()).toEqual([['d2', ALICE.sid]])
+    // Somebody new has left none.
+    expect(told(await open(BOB))).toBe('d1')
+  })
+
   it('has nothing to resume there, and gets it again when there is no other', async () => {
     await server(1, { serverSeenAt: ago(6) })
     expect(told(await open())).toBe('d1')
@@ -285,6 +296,54 @@ describe('takePlace, for somebody whose server hangs', () => {
     await placed('d1', ALICE.sid, { usedAt: null }, -1)
     await opened()
     expect(told(await open())).toBe('d1')
+  })
+})
+
+describe('dropPlacesOf', () => {
+  const shown = (id: string) => prismaTest.vdiDesktop.findUniqueOrThrow({ where: { id } })
+
+  it('frees the places of a server that is off, and shows nobody there any more', async () => {
+    await server(1, {}, [ALICE.sid, BOB.sid])
+    await server(2, {}, [sidOf(7)])
+    await placed('d1')
+    await placed('d2', sidOf(7))
+    const before = await shown('d1')
+    await dropPlacesOf('d1')
+    expect(await places()).toEqual([['d2', sidOf(7)]])
+    const after = await shown('d1')
+    // The rest of the look stands, and its age: this was not one.
+    expect(after.serverInfo).toEqual({ ...(before.serverInfo as object), sessions: [] })
+    expect(after.serverSeenAt).toEqual(before.serverSeenAt)
+    expect((await shown('d2')).serverInfo).toMatchObject({ sessions: [{ sid: sidOf(7) }] })
+  })
+
+  it('leaves a server that was never looked at as it is', async () => {
+    await server(1, { serverInfo: null, serverSeenAt: null })
+    await dropPlacesOf('d1')
+    expect(await shown('d1')).toMatchObject({ serverInfo: null, serverSeenAt: null })
+  })
+
+  it.each([
+    ['has said nothing for a while', { serverSeenAt: ago(6) }],
+    ['lacks the application', { publishedApps: null }],
+  ])('lets its people go elsewhere when it %s, whoever asks and without a word about it', async (_what, over) => {
+    await server(1, over, [ALICE.sid])
+    await server(2, {}, [sidOf(1)])
+    await placed('d1')
+    await dropPlacesOf('d1')
+    expect(told(await resume())).toBe('signed_out')
+    expect(told(await open())).toBe('d2')
+    expect(told(await open(ALICE, { except: 'd1' }))).toBe('d2')
+    expect(await places()).toEqual([['d2', ALICE.sid]])
+  })
+
+  it('leaves `except` its use: the server was seen a moment ago, and a look may be recorded late', async () => {
+    await server(1, {}, [ALICE.sid])
+    await server(2, {}, [sidOf(1)])
+    await dropPlacesOf('d1')
+    expect(told(await open(BOB, { except: 'd1' }))).toBe('d2')
+    await change('d1', { serverInfo: info([ALICE.sid]), serverSeenAt: new Date() })
+    expect(told(await open(ALICE, { except: 'd1' }))).toBe('d2')
   })
 })
 
@@ -423,14 +482,5 @@ describe('what the broker says of an account', () => {
     await markUsed(id)
     expect((await row(id)).usedAt).toBeNull()
     await Promise.all([markUsed('gone'), forgetAdmission('gone'), dropPlacesOf('gone')])
-  })
-
-  it('frees the places of one server only', async () => {
-    await server(1)
-    await server(2)
-    await placed('d1')
-    await placed('d2', BOB.sid)
-    await dropPlacesOf('d1')
-    expect(await places()).toEqual([['d2', BOB.sid]])
   })
 })

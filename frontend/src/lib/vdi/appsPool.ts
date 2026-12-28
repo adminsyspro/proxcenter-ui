@@ -10,7 +10,7 @@ import type { ServerInfo } from "./windowsGuest"
 export const isApps = (pool: Pick<VdiPool, "type">) => pool.type === "apps"
 
 /** `build`: the oldest Windows Server taken (2019). */
-export const APPS_LIMITS = { servers: 20, sessions: 100, defaultSessions: 10, build: 17763, trialWarningDays: 14 } as const
+export const APPS_LIMITS = { servers: 20, apps: 50, sessions: 100, defaultSessions: 10, build: 17763, trialWarningDays: 14 } as const
 
 /** A server is looked at once a minute: past this, what it said is old. The screens and the routes go by the same. */
 export const LOOK_OLD_MS = 5 * 60_000

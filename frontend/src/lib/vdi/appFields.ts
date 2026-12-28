@@ -6,6 +6,7 @@
 export const APP_NAME_MAX = 64
 export const PROGRAM_PATH_MAX = 260
 export const PROGRAM_ARGS_MAX = 1024
+export const IDENTITY_MAX = 128
 
 /** For a class of a regular expression: control characters, those that do not show, halves of a character, and the two that break a line. */
 export const HIDDEN_CHARS = String.raw`\p{C}\p{Zl}\p{Zp}`
@@ -22,5 +23,7 @@ const programPath = new RegExp(PROGRAM_PATH, 'u')
 
 export const isAppAlias = (alias: string) => /^pxc-[0-9a-f]{12}$/.test(alias)
 export const isAppName = (name: string) => name.length >= 1 && name.length <= APP_NAME_MAX && name === name.trim() && !HIDDEN.test(name)
+/** A System.AppUserModel.ID. */
+export const isAppIdentity = (identity: string) => identity.length >= 1 && identity.length <= IDENTITY_MAX && !HIDDEN.test(identity)
 export const isProgramPath = (path: string) => path.length <= PROGRAM_PATH_MAX && programPath.test(path)
 export const isProgramArgs = (args: string) => args.length <= PROGRAM_ARGS_MAX && !HIDDEN.test(args)

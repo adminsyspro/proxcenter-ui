@@ -1,8 +1,8 @@
 /**
  * What an administrator does to a server of applications that is ready, or that was
  * until its VM went missing from the inventory (roadmap#285): take it away, or sign one
- * person out of it. The list on the screen may be a minute old, so the server itself is
- * asked, at the click.
+ * person out of it, read its programs, or give it the applications of the pool. The list
+ * on the screen may be a minute old, so the server itself is asked, at the click.
  */
 import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
 
@@ -11,13 +11,14 @@ import { prisma } from "@/lib/db/prisma"
 import type { AgentTarget } from "@/lib/guestFileRestore/writers/agent"
 import { runWithBackgroundTenant } from "@/lib/tenant/background"
 
+import { publishTo } from "./appPublish"
 import { peopleSeenLately, storedInfo } from "./appsPool"
 import { inAgentTurn, ownVm } from "./desktopVm"
 import { unlessAborted } from "./infrastructure"
 import { logVdiFailure } from "./log"
 import { offersRdp, prepBlock } from "./rdpSteps"
 import { guestOnPve } from "./reconcilerRuntime"
-import { AGENT_SILENT, closeServerSession, serverOccupied, type ServerSession } from "./windowsGuest"
+import { AGENT_SILENT, closeServerSession, publishApps, serverOccupied, type Pending, type ServerSession } from "./windowsGuest"
 
 /**
  * For all of it: the wait for a turn, Proxmox and Windows. Under the 60 s of the
@@ -36,8 +37,12 @@ const isSession = ({ id, sid }: SessionKey) => (s: ServerSession) => s.id === id
  * The answer of `ask`. "off": Proxmox says so of this very VM. "gone": it says that there is
  * no such VM, asked of a server in error only. Null: nobody can say, which the log explains.
  */
-async function askServer<T>(pool: OfPool, server: VdiDesktop, ask: (target: AgentTarget, signal: AbortSignal) => Promise<T>): Promise<T | "off" | "gone" | null> {
-  const signal = AbortSignal.timeout(LIMIT_MS)
+export async function askServer<T>(
+  pool: OfPool,
+  server: VdiDesktop,
+  ask: (target: AgentTarget, signal: AbortSignal) => Promise<T>,
+  signal = AbortSignal.timeout(LIMIT_MS),
+): Promise<T | "off" | "gone" | null> {
   try {
     return await unlessAborted(runWithBackgroundTenant(pool.tenantId, async () => {
       const conn = await getConnectionById(pool.connectionId)
@@ -124,4 +129,41 @@ export async function forgetServerSession(serverId: string, session: SessionKey)
     where: { id: serverId, serverSeenAt: row!.serverSeenAt, serverInfo: { equals: row!.serverInfo as Prisma.InputJsonValue } },
     data: { serverInfo: { ...info, sessions } as unknown as Prisma.InputJsonObject },
   })
+}
+
+/**
+ * The answer of a ready server of the pool, the one seen last first. One that cannot
+ * answer gives way to the next, all within one limit: one that hangs may take it whole,
+ * since a server that hangs is soon no longer the one seen last.
+ */
+export async function askReadyServer<T extends { status: "ok" }>(
+  pool: OfPool & Pick<VdiPool, "id">,
+  ask: (target: AgentTarget, signal: AbortSignal) => Promise<T | Pending>,
+): Promise<T | "no_ready_server" | "server_silent"> {
+  const servers = await prisma.vdiDesktop.findMany({ where: { poolId: pool.id, state: "ready" }, orderBy: { serverSeenAt: { sort: "desc", nulls: "last" } } })
+  if (servers.length === 0) return "no_ready_server"
+  const signal = AbortSignal.timeout(LIMIT_MS)
+  for (const server of servers) {
+    if (signal.aborted) break
+    const said = await askServer(pool, server, ask, signal)
+    if (said === null || said === "off" || said === "gone") continue
+    if (said.status === "ok") return said
+    logVdiFailure(`${nameOf(server)} does not say which programs it has`, said.detail ?? AGENT_SILENT)
+  }
+  return "server_silent"
+}
+
+/** Every ready server whose role was in service at its last look. A failure of one is logged. */
+async function publishOnServers(poolId: string): Promise<void> {
+  const pool = await prisma.vdiPool.findFirst({ where: { id: poolId, deletingAt: null }, include: { desktops: { where: { state: "ready" } } } })
+  if (!pool) return
+  await Promise.all(pool.desktops.filter(d => storedInfo(d)?.roleInService).map(server =>
+    askServer(pool, server, (target, signal) =>
+      publishTo(pool, server, apps => publishApps(target, { apps }, signal))
+        .catch(e => logVdiFailure(`applications of ${nameOf(server)} not published`, e)))))
+}
+
+/** Gives the applications of the pool to its servers, after a change. Not waited for: the reconciler sees to those it does not reach. */
+export function publishNow(poolId: string): void {
+  void publishOnServers(poolId).catch(e => logVdiFailure(`applications of pool ${poolId} not published`, e))
 }

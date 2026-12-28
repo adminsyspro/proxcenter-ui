@@ -12,11 +12,11 @@
 import type { AgentTarget } from "@/lib/guestFileRestore/writers/agent"
 import { pveFetch } from "@/lib/proxmox/client"
 
-import { HIDDEN_CHARS, isAppAlias, isAppName, isProgramArgs, isProgramPath } from "./appFields"
+import { isAppAlias, isAppIdentity, isAppName, isProgramArgs, isProgramPath } from "./appFields"
 import { dnsName, RdpTicketData } from "./broker/schemas"
 import { act, AGENT_SILENT, asciiJson, codeOnly, failed, NO_ANSWER, pending, REFUSED, run, text, UNFINISHED, type Done, type Pending } from "./guestAgent"
 import {
-  ACCOUNT_NAME_MAX, ALLOW_DOMAIN_USER_COMMAND, CHANGE_SERVER_MEMBERS_COMMAND, CLOSE_SERVER_SESSION_COMMAND, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, ICON_BYTES_MAX, IDENTITY_MAX, JOIN_DOMAIN_COMMAND, LOCK_WORDS,
+  ACCOUNT_NAME_MAX, ALLOW_DOMAIN_USER_COMMAND, CHANGE_SERVER_MEMBERS_COMMAND, CLOSE_SERVER_SESSION_COMMAND, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, ICON_BYTES_MAX, JOIN_DOMAIN_COMMAND, LOCK_WORDS,
   MENU_ICONS_MAX, MENU_PROGRAMS_MAX, PREPARE_APPS_SERVER_COMMAND, PUBLISH_APPS_COMMAND, READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, READ_PROGRAM_COMMAND, READ_SERVER_COMMAND, READ_START_MENU_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND, SERVER_OCCUPIED_COMMAND, SERVER_SESSIONS_MAX, SERVER_SETTING_NAMES, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
 } from "./windowsScripts"
 
@@ -363,8 +363,7 @@ function isIcon(value: unknown): value is string {
   return bytes.length <= ICON_BYTES_MAX && bytes.subarray(0, PNG_START.length).equals(PNG_START) && bytes.toString("base64") === value
 }
 const isArgs = (value: unknown): value is string => typeof value === "string" && isProgramArgs(value)
-const SHOWN = new RegExp(`^[^${HIDDEN_CHARS}]+$`, "u")
-const isIdentity = (value: unknown): value is string => typeof value === "string" && value.length <= IDENTITY_MAX && SHOWN.test(value)
+const isIdentity = (value: unknown): value is string => typeof value === "string" && isAppIdentity(value)
 const isNullOr = <T>(value: unknown, is: (v: unknown) => v is T): value is T | null => value === null || is(value)
 
 /** Null for one that is not what the script says: the whole answer is then refused. */

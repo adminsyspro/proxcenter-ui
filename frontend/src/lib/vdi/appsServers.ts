@@ -10,6 +10,8 @@
  *   right after a look that found the role in service: `prepareAppsServer` would
  *   otherwise install it, and restart Windows under people. What the domain imposes
  *   afterwards wins, and is only shown;
+ * - gives the applications of the pool to those that do not have them as they are now
+ *   (appPublish.ts), right after such a look too, also in a paused pool and in maintenance;
  * - starts those the inventory shows off, through the capped queue. Not in
  *   maintenance, nor in a paused pool.
  *
@@ -23,6 +25,7 @@ import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
 
 import { inAgentTurn } from "./agentTurns"
+import { enabledApps, publishDue, publishTo } from "./appPublish"
 import { isApps } from "./appsPool"
 import { located, locatedForWrite, nodeOf } from "./rdpSteps"
 import { holdsLease, isOurs, LeaseLost, message, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
@@ -31,7 +34,7 @@ import type { ServerInfo } from "./windowsGuest"
 
 /** Once a minute, less what the timer of the passes may be early by. */
 const LOOK_EVERY_MS = 60_000 - 5_000
-/** Before another try, of a start whatever became of it, or of a licence server that was not written. */
+/** Before another try, of a start whatever became of it, or of a licence server or applications that were not written. */
 const AGAIN_AFTER_MS = 5 * 60_000
 /** For the turn and the question in it, which has a limit of its own. */
 const TURN_LIMIT_MS = 5 * 60_000
@@ -44,6 +47,8 @@ export interface ServerMemory extends StepMemory {
   startedAt?: number
   /** When its licence server could not be written. */
   notWrittenAt?: number
+  /** When its applications could not be. */
+  notPublishedAt?: number
 }
 
 /** `licenseServer`: the one written after this look, if one was. */
@@ -67,8 +72,12 @@ async function look(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, me
   mem.why = why
   if (seen?.status !== "ok") return null
   const found: Look = { info: seen.info, at: pass.deps.now() }
-  if (!seen.info.roleInService || d.licenseServer === pool.licenseServer || since(pass, mem.notWrittenAt) < AGAIN_AFTER_MS) return found
-  return (await writeLicenseServer(pass, pool, d, guests, mem)) ? { ...found, licenseServer: pool.licenseServer } : found
+  if (!seen.info.roleInService) return found
+  if (d.licenseServer !== pool.licenseServer && since(pass, mem.notWrittenAt) >= AGAIN_AFTER_MS && (await writeLicenseServer(pass, pool, d, guests, mem))) {
+    found.licenseServer = pool.licenseServer
+  }
+  await publish(pass, pool, d, guests, mem)
+  return found
 }
 
 /** Whether it was written. A failure is said, and never loses the look before it. */
@@ -90,6 +99,22 @@ async function writeLicenseServer(pass: Pass, pool: VdiPool, d: VdiDesktop, gues
   mem.notWrittenAt = pass.deps.now().getTime()
   console.error(`[vdi-reconciler] licence server of ${nameOf(d)} not written:`, why)
   return false
+}
+
+/** The applications of the pool, when they are due. A failure is said, and never loses the look before it. */
+async function publish(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, mem: ServerMemory): Promise<void> {
+  if (since(pass, mem.notPublishedAt) < AGAIN_AFTER_MS) return
+  try {
+    if (!publishDue(d, await enabledApps(pool.id), pass.deps.now())) return
+    await inTurn(d, async () => {
+      const vm = await locatedForWrite(pass, pool, d, guests, { state: "ready" })
+      if (vm) await publishTo(pool, vm, apps => pass.deps.publishApps(pool, vm, apps), pass.deps.now)
+    })
+  } catch (e) {
+    if (e instanceof LeaseLost) return
+    mem.notPublishedAt = pass.deps.now().getTime()
+    console.error(`[vdi-reconciler] applications of ${nameOf(d)} not published:`, message(e))
+  }
 }
 
 /**

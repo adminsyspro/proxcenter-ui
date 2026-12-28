@@ -42,6 +42,7 @@ import type { VdiDesktop, VdiPool } from "@prisma/client"
 import type { AuditLogEntry } from "@/lib/audit"
 import { prisma } from "@/lib/db/prisma"
 
+import type { PublishedApp } from "./appPublish"
 import { lookAtServers, scheduleServerStarts, type ServerMemory } from "./appsServers"
 import { ofServer } from "./appsPool"
 import type { AddressResult } from "./desktopAddress"
@@ -53,7 +54,7 @@ import { cachedNode, holdLease, isOurs, LeaseLost, message, safeAudit, schedule,
 import { endSessionRow } from "./sessionState"
 import { WAITS_FOR_DIRECTORY } from "./stuck"
 import { loadBuilds, runBuildSteps, type BuildMemory, type TemplateBuildDeps, type VmOwner } from "./templateBuild"
-import type { configureRdp, joinDomain, prepareAppsServer, readServer, renewMachinePassword, WindowsDomain, WindowsIdentity, WindowsState } from "./windowsGuest"
+import type { configureRdp, joinDomain, prepareAppsServer, publishApps, readServer, renewMachinePassword, WindowsDomain, WindowsIdentity, WindowsState } from "./windowsGuest"
 
 export const VDI_RECONCILER_LEASE = "vdi-reconciler"
 export const VDI_RECONCILER_TICK_MS = 30_000
@@ -128,7 +129,7 @@ export interface VdiReconcilerDeps {
   /** Is the VM off, asked to Proxmox itself; throws when it does not say. */
   desktopStopped: (pool: VdiPool, desktop: DesktopVm) => Promise<boolean>
   /**
-   * The nine below ask the guest through its agent; they throw when Proxmox did not
+   * The ten below ask the guest through its agent; they throw when Proxmox did not
    * answer. These three ask which system it runs first, unless `known` says it, and
    * write it there: then Windows (windowsGuest.ts) or Linux (linuxGuest.ts). While it
    * is not known they answer as for a silent agent, and run nothing in the guest.
@@ -149,6 +150,8 @@ export interface VdiReconcilerDeps {
   prepareAppsServer: (pool: VdiPool, desktop: DesktopVm) => ReturnType<typeof prepareAppsServer>
   /** Who is on an applications server, and how it stands. `licenseServer`: the one it was last given. */
   readServer: (pool: VdiPool, desktop: DesktopVm & Pick<VdiDesktop, "licenseServer">) => ReturnType<typeof readServer>
+  /** Makes `apps` the applications of ours that an applications server allows. Not on one without the role. */
+  publishApps: (pool: VdiPool, desktop: DesktopVm, apps: PublishedApp[]) => ReturnType<typeof publishApps>
   /** One look at the address of the desktop, inside the networks of the pool. */
   desktopAddress: (pool: VdiPool, desktop: DesktopVm) => Promise<AddressResult>
   /** What only a template build asks for, but for `provisioning`. */

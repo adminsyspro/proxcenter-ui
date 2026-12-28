@@ -16,6 +16,7 @@ import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { normalizeCertificatePem } from "@/lib/tls/pem"
 
+import { isAppIdentity, isAppName, isProgramArgs, isProgramPath } from "./appFields"
 import { APPS_LIMITS, isApps, storedInfo } from "./appsPool"
 import { isPrepared } from "./assign"
 import { dnsName } from "./broker/schemas"
@@ -112,6 +113,25 @@ export function patchFitsPool(pool: Pick<VdiPool, "type">, patch: z.infer<typeof
 }
 
 export type PoolCreate = z.infer<typeof poolCreateSchema>
+
+const appFields = {
+  name: z.string().trim().refine(isAppName, "not a name of 1 to 64 characters"),
+  path: z.string().trim().refine(isProgramPath, "not a local program"),
+  /** Empty: none. */
+  args: z.string().trim().refine(isProgramArgs, "not arguments").transform(v => v || null).nullable(),
+}
+
+/** As the Start menu of a server gave them, or typed. `icon`: a data URI; one that cannot be read is no reason to refuse. */
+export const appsCreateSchema = z.object({
+  apps: z.array(z.object({
+    ...appFields,
+    args: appFields.args.default(null),
+    identity: z.string().refine(isAppIdentity, "not an identity").nullable().default(null),
+    icon: z.string().nullable().default(null),
+  }).strict()).min(1).max(APPS_LIMITS.apps),
+}).strict()
+
+export const appPatchSchema = z.object({ ...appFields, enabled: z.boolean() }).partial().strict().refine(v => Object.keys(v).length > 0, "nothing to change")
 
 /** A host name, for the certificate to be checked against: no address, whose last part is a number, and no port. */
 const controller = dnsName().toLowerCase().refine(v => !/(^|\.)\d+$/.test(v), "a controller is given by its host name")

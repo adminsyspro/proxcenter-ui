@@ -13,7 +13,7 @@
 // in ASCII, since the agent and Proxmox do not agree on any other encoding.
 import { psCommand } from '@/lib/guestFileRestore/writers/agent'
 
-import { APP_NAME_MAX, HIDDEN_CHARS, PROGRAM_ARGS_MAX, PROGRAM_PATH, PROGRAM_PATH_MAX } from './appFields'
+import { APP_NAME_MAX, HIDDEN_CHARS, IDENTITY_MAX, PROGRAM_ARGS_MAX, PROGRAM_PATH, PROGRAM_PATH_MAX } from './appFields'
 
 /** The longest name Windows gives an account. */
 export const ACCOUNT_NAME_MAX = 20
@@ -1124,7 +1124,6 @@ ${sessions(String.raw`${SESSION_SID}  [DllImport("wtsapi32.dll", SetLastError = 
 export const MENU_PROGRAMS_MAX = 200
 export const ICON_BYTES_MAX = 64 * 1024
 export const MENU_ICONS_MAX = 1024 * 1024
-export const IDENTITY_MAX = 128
 
 /**
  * `[PxcIcons]::Png`: an icon of a file at 64 px, a PNG in base64. Null for whatever

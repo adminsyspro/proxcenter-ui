@@ -1,17 +1,19 @@
 /**
  * roadmap#285: the servers of a pool of applications once they are ready: who is on
- * them, the licence server they are given, and their start when they are found off.
+ * them, the licence server and the applications they are given, and their start when
+ * they are found off.
  * Rows are real, Proxmox and the guests are fakes. Their preparation is in
  * reconciler.db.test.ts.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
+import { prismaTest, testSchema, truncate } from '@/__tests__/setup/prisma-test'
 
-vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 
 const { runVdiPass, newReconcilerMemory } = await import('./reconciler')
 const { inAgentTurn } = await import('./agentTurns')
+const { holds } = await import('./apps')
 const { AGENT_SILENT } = await import('./windowsGuest')
 type Deps = Parameters<typeof runVdiPass>[0]
 
@@ -45,6 +47,7 @@ function lab(over: Partial<Deps> = {}) {
     guestState: no, configureGuest: no, guestIdentity: no, windowsState: no, readDomain: no, joinDomain: no, renewMachinePassword: no, desktopAddress: no,
     prepareAppsServer: vi.fn(async () => ({ ok: true as const, state: 'ready' as const })),
     readServer: vi.fn(async () => seen()),
+    publishApps: vi.fn(async () => ({ ok: true as const, missing: [] })),
     builds: { provisioning: () => false } as unknown as Deps['builds'],
     audit: vi.fn(async () => 'a'),
     now: () => clock.t,
@@ -251,7 +254,9 @@ describe('the look at a ready server', () => {
     expect((await row())?.serverSeenAt).toBeNull()
     l.clock.t = at(2 * MIN + 5_000)
     answer(seen())
-    await new Promise(r => setTimeout(r, 0))
+    // It ends with the applications, which go out after it.
+    await vi.waitFor(async () => expect((await row())?.appsWrittenAt).not.toBeNull())
+    await new Promise(r => setTimeout(r, 50))
     await l.passAt(2 * MIN + TICK)
     // Dated from the answer, not from the pass that took it.
     expect(await row()).toMatchObject({ serverInfo: INFO, serverSeenAt: at(2 * MIN + 5_000) })
@@ -355,6 +360,167 @@ describe('the licence server of a pool', () => {
     await Promise.all([pass, inAgentTurn('d1', never, command)])
     expect(rewrites(l)).toBe(1)
     expect(peak).toBe(1)
+  })
+})
+
+describe('the applications of a pool', () => {
+  const ALIAS = 'pxc-000000000001'
+  const app = (over: Record<string, unknown> = {}) => prismaTest.vdiApp.create({ data: { id: 'a1', poolId: 'p1', alias: ALIAS, name: 'Calc', path: 'C:\\calc.exe', ...over } })
+  const changeApp = (data: Record<string, unknown>) => prismaTest.vdiApp.update({ where: { id: 'a1' }, data })
+  const sent = (l: Lab) => vi.mocked(l.deps.publishApps).mock.calls.map(([, d, apps]) => [d.vmid, ...apps.map(a => a.path)])
+  const held = async (id = 'd1') => holds((await row(id))!, await prismaTest.vdiApp.findUniqueOrThrow({ where: { id: 'a1' } }))
+
+  it.each([
+    ['', {}, {}],
+    [' in a paused pool', { enabled: false }, {}],
+    [' in maintenance', {}, { maintenanceAt: OLD }],
+  ])('reach a server%s with its first look, then once an hour', async (_where, ofPool, ofServer) => {
+    await pool(ofPool)
+    await app()
+    const l = lab()
+    await server(l, 1, ofServer)
+    await l.passAt(0)
+    expect(await held()).toBe(true)
+    expect((await row())?.appsWrittenAt).toEqual(NOW)
+    await l.upTo(59 * MIN)
+    expect(sent(l)).toEqual([[28601, 'C:\\calc.exe']])
+    await l.upTo(61 * MIN)
+    expect(sent(l)).toHaveLength(2)
+  }, 60_000)
+
+  it('reach later, once, a server that was silent when they changed', async () => {
+    await pool()
+    await app()
+    const l = lab()
+    await server(l)
+    await l.passAt(0)
+    const { readServer } = l.deps
+    l.deps.readServer = vi.fn(async () => ({ status: 'pending' as const }))
+    await changeApp({ path: 'C:\\new.exe' })
+    await l.upTo(5 * MIN)
+    expect(sent(l)).toHaveLength(1)
+    expect(await held()).toBe(false)
+    l.deps.readServer = readServer
+    await l.upTo(10 * MIN)
+    expect(sent(l)).toEqual([[28601, 'C:\\calc.exe'], [28601, 'C:\\new.exe']])
+    expect(await held()).toBe(true)
+  })
+
+  it('all go to a server made again', async () => {
+    await pool()
+    await app()
+    await prismaTest.vdiApp.create({ data: { id: 'a2', poolId: 'p1', alias: 'pxc-000000000002', name: 'Edit', path: 'C:\\edit.exe' } })
+    const l = lab()
+    await server(l)
+    await l.passAt(0)
+    await prismaTest.vdiDesktop.delete({ where: { id: 'd1' } })
+    await prismaTest.vdiDesktop.create({ data: { id: 'd1b', poolId: 'p1', vmid: 28601, node: 'pve1', name: 'srv-1', state: 'ready', ...PREPARED } })
+    await l.passAt(MIN)
+    expect(vi.mocked(l.deps.publishApps).mock.calls.map(c => c[2].length)).toEqual([2, 2])
+    expect(await held('d1b')).toBe(true)
+  })
+
+  it('leave when they are turned off or deleted, the last one too', async () => {
+    await pool()
+    await app()
+    const l = lab()
+    await server(l)
+    await l.passAt(0)
+    await changeApp({ enabled: false })
+    await l.passAt(MIN)
+    expect(sent(l).at(-1)).toEqual([28601])
+    expect((await row())?.publishedApps).toEqual({})
+    await changeApp({ enabled: true })
+    await l.passAt(2 * MIN)
+    await prismaTest.vdiApp.delete({ where: { id: 'a1' } })
+    await l.passAt(3 * MIN)
+    expect(sent(l)).toHaveLength(4)
+    expect((await row())?.publishedApps).toEqual({})
+  })
+
+  it('are looked at again after 10 minutes when a program is missing', async () => {
+    await pool()
+    await app()
+    const l = lab({ publishApps: vi.fn(async () => ({ ok: true as const, missing: [ALIAS] })) })
+    await server(l)
+    await l.passAt(0)
+    expect((await row())?.publishedApps).toEqual({ [ALIAS]: { digest: expect.any(String), present: false } })
+    await l.upTo(9.5 * MIN)
+    expect(sent(l)).toHaveLength(1)
+    l.deps.publishApps = vi.fn(async () => ({ ok: true as const, missing: [] }))
+    await l.upTo(11 * MIN)
+    expect(sent(l)).toHaveLength(1)
+    expect(await held()).toBe(true)
+  })
+
+  it('are not given before the role is in service, nor to a server that has not said so', async () => {
+    await pool()
+    await app()
+    const l = lab({ readServer: vi.fn(async (_p, d) => (d.vmid === 28601 ? seen({ roleInService: false }) : { status: 'pending' as const })) })
+    await server(l, 1)
+    await server(l, 2)
+    await l.upTo(3 * MIN)
+    expect(l.deps.publishApps).not.toHaveBeenCalled()
+    expect((await row())?.publishedApps).toBeNull()
+  })
+
+  it.each([
+    ['it is deleted since the look', async () => { await update({ state: 'deleting' }) }],
+    ['its VMID is another VM\'s by now', async (l: Lab) => { l.guests.get(28601)!.name = 'prod-db' }],
+    ['another ProxCenter has the lease', async (l: Lab) => { l.deps.acquireLease = async () => false }],
+  ])('are not given to a server when %s', async (_what, meanwhile) => {
+    await pool()
+    await app()
+    const l = lab()
+    l.deps.readServer = vi.fn(async () => { await meanwhile(l); return seen() })
+    await server(l)
+    await l.passAt(0)
+    expect(looks(l)).toBe(1)
+    expect(l.deps.publishApps).not.toHaveBeenCalled()
+    expect((await row())?.publishedApps).toBeNull()
+  })
+
+  it.each([
+    ['is silent', async () => ({ ok: false as const, detail: AGENT_SILENT }), AGENT_SILENT],
+    ['refuses', async () => ({ ok: false as const, detail: 'write: SecurityException 0x8013150a' }), 'SecurityException'],
+    ['is out of reach', async () => { throw new Error('PVE 595') }, 'PVE 595'],
+  ])('are tried again after 5 minutes when Windows %s, and its looks are kept', async (_what, publishApps, said) => {
+    await pool()
+    await app()
+    const l = lab({ publishApps: vi.fn(publishApps) })
+    await server(l)
+    await l.passAt(0)
+    expect(await row()).toMatchObject({ state: 'ready', serverInfo: INFO, serverSeenAt: NOW })
+    await l.upTo(4.5 * MIN)
+    expect(sent(l)).toHaveLength(1)
+    expect(logged.filter(t => t.includes(said))).toHaveLength(1)
+    expect(logged.join()).not.toContain('calc.exe')
+    await l.upTo(5 * MIN)
+    expect(sent(l)).toHaveLength(2)
+    expect(await held()).toBe(false)
+  })
+
+  it('come after the licence server, and in the turn of the server', async () => {
+    await pool({ licenseServer: 'new.corp.test' })
+    await app()
+    const order: string[] = []
+    let free = () => {}
+    const l = lab({
+      prepareAppsServer: vi.fn(async () => {
+        order.push('licence')
+        void inAgentTurn('d1', new AbortController().signal, () => new Promise<void>(resolve => { order.push('administrator'); free = resolve }))
+        return { ok: true as const, state: 'ready' as const }
+      }),
+      publishApps: vi.fn(async () => { order.push('applications'); return { ok: true as const, missing: [] } }),
+    })
+    await server(l, 1, { licenseServer: 'old.corp.test' })
+    const pass = l.passAt(0)
+    await vi.waitFor(() => expect(order).toContain('administrator'))
+    await new Promise(r => setTimeout(r, 100))
+    expect(order).toEqual(['licence', 'administrator'])
+    free()
+    await pass
+    expect(order.at(-1)).toBe('applications')
   })
 })
 

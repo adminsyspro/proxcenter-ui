@@ -109,7 +109,7 @@ describe('pool schemas of applications servers', () => {
   })
 
   it('takes servers and sessions, ten per server by default, and no licence server', () => {
-    expect(APPS_LIMITS).toEqual({ servers: 20, sessions: 100, defaultSessions: 10, build: 17763, trialWarningDays: 14 })
+    expect(APPS_LIMITS).toEqual({ servers: 20, apps: 50, sessions: 100, defaultSessions: 10, build: 17763, trialWarningDays: 14 })
     expect(poolCreateSchema.parse(apps)).toMatchObject({ type: 'apps', serverCount: 2, sessionsPerServer: 10, licenseServer: null, maxConcurrentPerNode: 2, enabled: true, desktopNetworks: [] })
     expect(poolCreateSchema.parse({ ...apps, licenseServer: 'LIC.corp.test' })).toMatchObject({ licenseServer: 'lic.corp.test' })
   })

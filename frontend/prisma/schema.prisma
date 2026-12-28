@@ -2232,7 +2232,8 @@ model VdiDesktop {
   serverSeenAt       DateTime? @map("server_seen_at")
   serverInfo         Json?     @map("server_info")
   // Server of a pool of applications: what it was last told to allow, by alias,
-  // `{ digest, present }` (apps.ts), and when.
+  // `{ digest, present }` (apps.ts), and when. `attempt` beside them: a write whose
+  // answer is still to come, or was lost (appPublish.ts).
   publishedApps     Json?     @map("published_apps")
   appsWrittenAt     DateTime? @map("apps_written_at")
   createdAt         DateTime  @default(now()) @map("created_at")

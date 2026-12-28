@@ -63,6 +63,7 @@ function fakes(over: Partial<Deps> = {}) {
     // Nor a server that is ready: appsServers.db.test.ts has them. Its role is there at once, unless a test says otherwise.
     prepareAppsServer: vi.fn(async () => ({ ok: true as const, state: 'ready' as const })),
     readServer: vi.fn(async () => ({ status: 'pending' as const })),
+    publishApps: vi.fn(async () => ({ ok: true as const, missing: [] })),
     // Not one build in these tests: templateBuild.db.test.ts has them.
     windowsState: vi.fn(async () => ({ status: 'pending' as const })),
     builds: { provisioning: vi.fn(() => false) } as unknown as Deps['builds'],

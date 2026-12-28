@@ -22,6 +22,7 @@ export const READ_ONLY_MUTATION_ROUTES: Readonly<Record<string, string>> = {
   'v1/admin/config-backup/inspect': 'Opens an uploaded configuration backup and describes it, read-only',
   'v1/admin/tenant-networks/[id]/reachability': 'Ping test between transport peers',
   'v1/backups/restore-drills/preflight': 'Preflight checks, read-only',
+  'v1/vdi/pools/[poolId]/apps/read': 'Reads the Start menu of a server to pick applications from, changes nothing',
   'v1/connections/[id]/check': 'Connection health check, read-only',
   'v1/connections/[id]/test-ssh': 'SSH connectivity test',
   'v1/connections/[id]/log-collection/preflight': 'Log forwarder preflight of each node, read-only',

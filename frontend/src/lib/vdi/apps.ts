@@ -28,8 +28,17 @@ export async function entitledApps(p: VdiPrincipal): Promise<(VdiApp & { pool: V
   return apps.filter(app => app.entitlements.some(e => names(e, p))).map(({ entitlements: _e, ...app }) => app)
 }
 
-/** Did the server take this very version, and find its program? */
-export function holds({ publishedApps }: Pick<VdiDesktop, "publishedApps">, app: Pick<VdiApp, "alias" | "path" | "args" | "name">): boolean {
-  const entry = (publishedApps as Record<string, { digest?: unknown; present?: unknown } | null> | null)?.[app.alias]
-  return entry?.present === true && entry.digest === appDigest(app)
+type Published = { digest?: unknown; present?: unknown }
+type Server = Pick<VdiDesktop, "publishedApps">
+type Version = Pick<VdiApp, "alias" | "path" | "args" | "name">
+
+/** What the server said of this very version, undefined when it does not have it. */
+export function publishedEntry({ publishedApps }: Server, app: Version): Published | undefined {
+  const entry = (publishedApps as Record<string, Published | null> | null)?.[app.alias]
+  return entry?.digest === appDigest(app) ? entry : undefined
 }
+
+/** Did the server take this very version, and find its program? */
+export const holds = (server: Server, app: Version): boolean => publishedEntry(server, app)?.present === true
+/** Did it take it, and not find its program? */
+export const lacksProgram = (server: Server, app: Version): boolean => publishedEntry(server, app)?.present === false

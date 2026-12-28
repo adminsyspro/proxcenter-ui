@@ -23,12 +23,14 @@ const ORDER: MigrationStageId[] = ['prepare', 'disks', 'memory', 'finalize']
 /** Task types whose log is a guest migration. */
 export const MIGRATION_TASK_TYPES = new Set(['qmigrate', 'vzmigrate'])
 
-// The stage a line proves has been REACHED.
+// The stage a line proves has been REACHED. The "config" command of a
+// cross-cluster migration proves nothing: the target of a live one receives
+// its configuration before the disks are copied.
 const REACHED: Array<[MigrationStageId, RegExp]> = [
   ['prepare', /starting migration of (vm|ct) \d+|shutdown ct \d+/],
-  ['disks', /copying local disk images|starting storage migration|drive mirror is starting|^mirror-\w+:|start migration to nbd|allocating volume for drive|sending command "(query-)?disk-import"|disk-import: |(exporting|importing) image: |full send of |^time\s+sent\s+snapshot/],
+  ['disks', /copying local disk images|starting storage migration|drive mirror is starting|^(mirror|drive)-\w+:|start migration to nbd|allocating volume for drive|sending command "(query-)?disk-import"|disk-import: |(exporting|importing) image: |full send of |^time\s+sent\s+snapshot/],
   ['memory', /starting online\/live migration|start migrate command to|migration active, transferred/],
-  ['finalize', /migration status: completed|migration completed, transferred|start final cleanup|start container on target node|sending command "(config|unlock|quit)"|migration finished/],
+  ['finalize', /migration status: completed|migration completed, transferred|start final cleanup|start container on target node|sending command "(unlock|quit)"|migration finished/],
 ]
 
 // A line announcing that a stage WILL run, before it starts: lets the timeline
@@ -37,6 +39,10 @@ const EXPECTED: Array<[MigrationStageId, RegExp]> = [
   ['disks', /found (local|generated) (disk|volume) /],
   ['memory', /starting vm \d+ on remote node|start remote tunnel|sending command "start" to remote/],
 ]
+
+// From here on Proxmox only undoes: the "quit" that closes the tunnel to the
+// target would pass for a finalisation.
+const ABORTING = /^aborting phase \d/
 
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} /
 
@@ -54,6 +60,7 @@ export function migrationStages(logs: readonly string[], task: MigrationTaskStat
     const line = String(raw ?? '').replace(TIMESTAMP, '').trim().toLowerCase()
 
     if (!line) continue
+    if (ABORTING.test(line)) break
     for (const [id, re] of REACHED) if (re.test(line)) reached.add(id)
     for (const [id, re] of EXPECTED) if (re.test(line)) expected.add(id)
   }

@@ -3,7 +3,8 @@ import { NextResponse } from 'next/server'
 import { pveFetch } from '@/lib/proxmox/client'
 import { isVmConfigNotFoundError } from '@/lib/proxmox/locateVm'
 import { fetchTaskLog, fetchTaskLogTail, TASK_LOG_MAX_LINES } from '@/lib/proxmox/taskLog'
-import { isMoveTaskType, isTaskLogEnd, parseMoveProgress, upidStartSec } from '@/lib/tasks/moveProgress'
+import { migrationPlan, mirrorsLocalDisks, type MigrationPlan } from '@/lib/tasks/migrationPlan'
+import { isMoveTaskType, isTaskLogEnd, parseDurationSec, parseMoveProgress, PVE_DURATION, upidStartSec } from '@/lib/tasks/moveProgress'
 import { extractTaskFailureReason } from '@/lib/proxmox/taskFailureReason'
 import { getConnectionById, type PveConn } from '@/lib/connections/getConnection'
 import { formatBytes as formatSize } from '@/utils/format'
@@ -164,7 +165,40 @@ function formatSpeed(bytesPerSec: number): string {
 return `${(bytesPerSec / (1024 * 1024 * 1024)).toFixed(1)} GiB/s`
 }
 
-function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; message: string; speed: string; eta: string } {
+// One read of the guest configuration per followed migration and per minute,
+// shared by every poll of every viewer; an unreadable one is not retried sooner.
+const PLAN_CONFIG_TTL_MS = 60_000
+const planConfigs = new Map<string, { expiresAt: number; config: Promise<Record<string, unknown> | null> }>()
+
+function planConfig(connection: PveConn, node: string, vmid: string, upid: string): Promise<Record<string, unknown> | null> {
+  const now = Date.now()
+  for (const [key, entry] of planConfigs) if (entry.expiresAt <= now) planConfigs.delete(key)
+
+  const key = `${connection.id}:${upid}`
+  const known = planConfigs.get(key)
+  if (known) return known.config
+
+  const config = pveFetch<Record<string, unknown>>(connection, `/nodes/${encodeURIComponent(node)}/qemu/${encodeURIComponent(vmid)}/config`)
+    .catch((e: unknown) => {
+      console.warn('[task-api] No size for the disks of a migrating guest:', vmid, e instanceof Error ? e.message : e)
+      return null
+    })
+  planConfigs.set(key, { expiresAt: now + PLAN_CONFIG_TTL_MS, config })
+
+  return config
+}
+
+/** What a running live migration with local disks moves in all; undefined for any other one. */
+async function planOfRunningMigration(connection: PveConn, node: string, status: TaskStatus, upid: string, logs: TaskLogEntry[]): Promise<MigrationPlan | undefined> {
+  const lines = logs.map(l => l?.t || '')
+  if (status.type !== 'qmigrate' || !status.id || !mirrorsLocalDisks(lines)) return undefined
+
+  const config = await planConfig(connection, node, status.id, upid)
+
+  return config ? migrationPlan(lines, config) : undefined
+}
+
+function parseMigrationProgress(logs: TaskLogEntry[], plan?: MigrationPlan): { progress: number; message: string; speed: string; eta: string } {
   if (!logs || !Array.isArray(logs) || logs.length === 0) {
     return { progress: 0, message: 'Starting...', speed: '', eta: '' }
   }
@@ -184,7 +218,10 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
   }
 
   // Regex patterns
-  const transferRegex = /(drive-\S+|scsi\d+|virtio\d+|ide\d+|sata\d+|efidisk\d+):\s*transferred\s+([\d.]+)\s*([a-z_]\w*)\s+of\s+([\d.]+)\s*([a-z_]\w*)\s*\(([\d.]+)%\)(?:\s+in\s+(\d+)s)?/i
+  const transferRegex = new RegExp(
+    String.raw`((?:scsi|virtio|ide|sata|efidisk)\d+|drive-\S+):\s*transferred\s+([\d.]+)\s*([a-z_]\w*)\s+of\s+([\d.]+)\s*([a-z_]\w*)\s*\(([\d.]+)%\)(?:\s+in\s+(${PVE_DURATION}))?`,
+    'i',
+  )
   const diskReadyRegex = /(drive-\S+(?!\S)|scsi\d+(?!\d)|virtio\d+(?!\d)|ide\d+(?!\d)|sata\d+(?!\d)|efidisk\d+(?!\d))\D*(\d[\d.]*)\s*([a-z_]\w*)\b.*ready$/i
   const liveProgressRegex = /migration active.*?transferred\s+([\d.]+)\s*([a-z_]\w*)\s+of\s+([\d.]+)\s*([a-z_]\w*)\s+VM-state,?\s*([\d.]+)\s*([a-z_]\w*)\/s/i
   const avgSpeedRegex = /average migration speed:\s*([\d.]+)\s*([a-z_]\w*)\/s/i
@@ -228,10 +265,10 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
     const transferMatch = transferRegex.exec(text)
 
     if (transferMatch) {
-      const diskName = transferMatch[1]
+      const diskName = transferMatch[1].replace(/^drive-/, '')
       const transferred = parseSize(transferMatch[2], transferMatch[3])
       const total = parseSize(transferMatch[4], transferMatch[5])
-      const timeInSec = transferMatch[7] ? Number.parseInt(transferMatch[7]) : 0
+      const timeInSec = parseDurationSec(transferMatch[7] || '') ?? 0
 
       const existingDisk = state.disks.get(diskName)
       const prevTransferred = existingDisk?.transferredBytes || 0
@@ -291,6 +328,7 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
     // Début migration live
     if (liveStartRegex.test(text)) {
       state.phase = 'live'
+      state.currentSpeed = 0
       state.message = 'Live memory migration...'
       continue
     }
@@ -402,26 +440,21 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
   // Calcul des totaux
   let totalBytes = 0
   let transferredBytes = 0
-  let weightedSpeed = 0
-  let speedCount = 0
 
   state.disks.forEach(disk => {
     totalBytes += disk.totalBytes
     transferredBytes += disk.transferredBytes
-
-    if (disk.speed > 0) {
-      weightedSpeed += disk.speed
-      speedCount++
-    }
   })
 
-  // Ajouter la RAM si en phase live ou après
-  if (state.phase === 'live' || state.phase === 'finalizing' || state.phase === 'completed') {
-    if (state.liveTotalSize > 0) {
-      totalBytes += state.liveTotalSize
-      transferredBytes += state.liveTransferred
-    }
-  }
+  // The disks whose copy has not begun, and the memory, which goes last: a
+  // short transfer may never log its size.
+  plan?.disks.forEach((bytes, name) => {
+    if (!state.disks.has(name)) totalBytes += bytes
+  })
+  const ramBytes = state.liveTotalSize || plan?.ramBytes || 0
+  totalBytes += ramBytes
+  // Zero pages are not counted as transferred: once done, the memory is whole.
+  transferredBytes += state.phase === 'finalizing' || state.phase === 'completed' ? ramBytes : state.liveTransferred
 
   state.totalSize = totalBytes
   state.totalTransferred = transferredBytes
@@ -437,18 +470,15 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
 
     // Ajuster selon la phase (la finalisation prend peu de temps)
     if (state.phase === 'finalizing') {
-      progress = Math.max(baseProgress, 95)
+      progress = Math.min(Math.max(baseProgress, 95), 99) // 100 only once Proxmox says it is over
     } else {
       progress = baseProgress * 0.95 // Laisser 5% pour la finalisation
     }
   }
 
-  // Calcul de la vitesse moyenne
-  if (state.averageSpeed > 0) {
-    state.currentSpeed = state.averageSpeed
-  } else if (speedCount > 0) {
-    state.currentSpeed = weightedSpeed / speedCount
-  }
+  // Proxmox copies one disk at a time, then the memory: the speed is the one of
+  // the newest line, never an average with the disks already copied.
+  if (state.averageSpeed > 0) state.currentSpeed = state.averageSpeed
 
   // Calcul ETA
   let eta = -1
@@ -890,7 +920,7 @@ async function handler(
       const taskType = status?.type || ''
 
       if (taskType.includes('migrate') || taskType === 'qmigrate' || taskType === 'vzmigrate') {
-        progressData = parseMigrationProgress(logs)
+        progressData = parseMigrationProgress(logs, await planOfRunningMigration(connection, node, status, decodedUpid, logs))
       } else if (isMoveTaskType(taskType)) {
         progressData = parseMoveTaskProgress(logs, duration)
       } else {

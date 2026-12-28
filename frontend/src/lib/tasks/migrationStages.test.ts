@@ -44,6 +44,21 @@ const CROSS_OFFLINE_ZFS = [
   "tunnel: -> sending command \"disk-import\" to remote",
   "full send of ZFS-Pool/vm-7012-disk-0@__migration__ estimated size is 1.2G",
 ]
+// Lab 28/12, three local disks: the target gets its configuration and starts BEFORE the disks are copied.
+const CROSS_LIVE = [
+  "2026-12-28 16:30:32 starting migration of VM 16630 to node 'pve2-dr' (10.42.0.112)",
+  "2026-12-28 16:30:32 found local disk 'ZFS-Pool:vm-16630-disk-1' (attached)",
+  "2026-12-28 16:30:32 Allocating volume for drive 'scsi0' on remote storage 'ZFS-Pool'..",
+  'tunnel: -> sending command "disk" to remote',
+  'tunnel: -> sending command "config" to remote',
+  'tunnel: -> sending command "start" to remote',
+  '2026-12-28 16:30:35 starting storage migration',
+  'mirror-scsi4: transferred 401.0 MiB of 3.0 GiB (13.05%) in 10s',
+  '2026-12-28 16:32:35 starting online/live migration on unix:/run/qemu-server/16630.migrate',
+  '2026-12-28 16:32:37 migration status: completed',
+  'tunnel: -> sending command "unlock" to remote',
+  'tunnel: -> sending command "quit" to remote',
+]
 const ABORTED_SCAN = [
   "starting migration of VM 104 to node 'pve2' (10.42.0.102)",
   "found local disk 'local:iso/debian-13.0-amd64-netinst.iso' (attached)",
@@ -94,6 +109,23 @@ describe('migrationStages', () => {
 
   it('reads an offline cross-cluster migration: disks, no memory', () => {
     expect(states(CROSS_OFFLINE_ZFS, 'running')).toEqual(['prepare:done', 'disks:active', 'finalize:pending'])
+  })
+
+  it('stays on the disk copy of a live cross-cluster migration, whose configuration is sent first', () => {
+    expect(states(CROSS_LIVE.slice(0, 6), 'running')).toEqual(['prepare:done', 'disks:active', 'memory:pending', 'finalize:pending'])
+    expect(states(CROSS_LIVE.slice(0, 8), 'running')).toEqual(['prepare:done', 'disks:active', 'memory:pending', 'finalize:pending'])
+    expect(states(CROSS_LIVE.slice(0, 9), 'running')).toEqual(['prepare:done', 'disks:done', 'memory:active', 'finalize:pending'])
+    expect(states(CROSS_LIVE, 'running')).toEqual(['prepare:done', 'disks:done', 'memory:done', 'finalize:active'])
+  })
+
+  it('leaves an interrupted cross-cluster migration on the disk copy: closing the tunnel is no finalisation', () => {
+    const log = [...CROSS_LIVE.slice(0, 8), '2026-12-28 16:31:00 aborting phase 2 - cleanup resources', 'tunnel: -> sending command "stop" to remote', 'tunnel: -> sending command "quit" to remote']
+
+    expect(states(log, 'failed')).toEqual(['prepare:done', 'disks:error', 'memory:pending', 'finalize:pending'])
+  })
+
+  it('recognises the disk lines older releases write', () => {
+    expect(states(['drive-scsi4: transferred 131.8 GiB of 2.0 TiB (6.59%) in 3m 30s'], 'running')).toEqual(['prepare:done', 'disks:active', 'finalize:pending'])
   })
 
   it('marks the stage a failed migration stopped at', () => {

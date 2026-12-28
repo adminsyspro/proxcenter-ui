@@ -13,12 +13,10 @@
  * only throws when the host itself could not be resolved.
  */
 
-import { pveFetch } from '@/lib/proxmox/client'
-import { getConnectionById } from '@/lib/connections/getConnection'
-
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 
 import { hasNodePermission, requireNodeView } from './guards'
+import { readPve } from './pveReads'
 import { argString, resolveNode, type CatalogTool } from './types'
 
 const NO_PERMISSION = 'You do not have the permission to view this section of the host.'
@@ -62,8 +60,14 @@ function pct(used: unknown, total: unknown): number {
 }
 
 /** Why a section is missing, in words a model can pass on to the user. */
-function failureReason(result: PromiseSettledResult<unknown>): string {
+function failureReason(result: PromiseSettledResult<unknown>, external?: boolean): string {
   if (result.status === 'fulfilled') return 'Proxmox returned no data for this section.'
+
+  if (external) {
+    console.error('[tools] get_node_hardware section failed:', result.reason)
+
+    return 'Proxmox did not give this section. The ProxCenter log has the details.'
+  }
 
   const reason = result.reason as { message?: string } | undefined
   const message = reason?.message || String(result.reason)
@@ -233,17 +237,15 @@ export const getNodeHardwareTool: CatalogTool = {
       checkPermission(PERMISSIONS.NODE_VIEW, 'connection', connection.id).then(denied => !denied),
     ])
 
-    const conn = await getConnectionById(connection.id, ctx.tenantId)
     const base = `/nodes/${encodeURIComponent(node.name)}`
-    const refused = Promise.reject(new Error('permission'))
+    const paths = [`${base}/status`, ...(mayReadNetwork ? [`${base}/network`] : []), ...(mayReadDisks ? [`${base}/disks/list`] : [])]
+    const reads = await readPve(ctx, connection.id, paths)
+    const refused: PromiseSettledResult<any> = { status: 'rejected', reason: new Error('permission') }
+    const readOf = (path: string) => reads[paths.indexOf(path)] ?? refused
 
-    refused.catch(() => {})
-
-    const [statusResult, networkResult, disksResult] = await Promise.allSettled([
-      pveFetch<any>(conn, `${base}/status`),
-      mayReadNetwork ? pveFetch<any[]>(conn, `${base}/network`) : refused,
-      mayReadDisks ? pveFetch<any[]>(conn, `${base}/disks/list`) : refused,
-    ])
+    const statusResult = readOf(`${base}/status`)
+    const networkResult = readOf(`${base}/network`)
+    const disksResult = readOf(`${base}/disks/list`)
 
     const result: Record<string, unknown> = {
       cluster: connection.name,
@@ -269,14 +271,14 @@ export const getNodeHardwareTool: CatalogTool = {
       result.uptimeSeconds = num(status.uptime) || null
       result.loadAverage = Array.isArray(status.loadavg) ? status.loadavg.map(Number) : null
     } else {
-      result.system = { available: false, reason: failureReason(statusResult) }
+      result.system = { available: false, reason: failureReason(statusResult, ctx.external) }
     }
 
     const network = networkResult.status === 'fulfilled' && Array.isArray(networkResult.value)
       ? networkResult.value
       : null
 
-    const networkReason = mayReadNetwork ? failureReason(networkResult) : NO_PERMISSION
+    const networkReason = mayReadNetwork ? failureReason(networkResult, ctx.external) : NO_PERMISSION
 
     result.network = network ? buildNetworkSection(network) : { available: false, reason: networkReason }
 
@@ -287,7 +289,7 @@ export const getNodeHardwareTool: CatalogTool = {
     // A restricted API token is routinely refused /disks/list while /status and
     // /network answer fine, so this is the expected partial answer, not an edge
     // case worth failing the whole tool over.
-    const disksReason = mayReadDisks ? failureReason(disksResult) : NO_PERMISSION
+    const disksReason = mayReadDisks ? failureReason(disksResult, ctx.external) : NO_PERMISSION
 
     result.disks = rawDisks ? buildDisksSection(rawDisks) : { available: false, reason: disksReason }
 

@@ -56,6 +56,8 @@ beforeEach(() => {
       if (rotateStatus !== 200) return new Response(JSON.stringify({ error: 'refused' }), { status: rotateStatus })
       return ok({ token: { id: 'tok-1' }, secret: 'pxc_ROTATEDSECRET' })
     }
+    if (url === '/api/v1/settings/api-tokens/grantable-scopes?tokenId=tok-1') return ok({ grantable: ['vms:read', 'nodes:read'], current: ['vms:read'] })
+    if (url === '/api/v1/settings/api-tokens/tok-1' && method === 'PATCH') return ok({ id: 'tok-1' })
     if (url === '/api/v1/rbac/roles') return ok(ROLES)
     if (url === '/api/v1/rbac/assignments' && method === 'POST') {
       if (assignmentStatus !== 201) return new Response(JSON.stringify({ error: 'refused' }), { status: assignmentStatus })
@@ -174,6 +176,22 @@ describe('ServiceAccountsPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: t.newToken }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText((en as any).settings.apiTokens.dialog.titleForAccount.replace('{name}', 'ci-onboarding'))).toBeInTheDocument()
+  })
+  it('changes the rights of a token of the account and reloads both lists', async () => {
+    const onTokensChanged = await renderPanel()
+    await userEvent.click(screen.getByRole('button', { name: t.details }))
+    await screen.findByText('terraform')
+    await userEvent.click(screen.getByRole('button', { name: tokens.edit }))
+    const dialog = await screen.findByRole('dialog')
+    const nodes = within(within(dialog).getByRole('group', { name: tokens.dialog.domains.nodes })).getByRole('button', { name: tokens.dialog.access.read })
+    await waitFor(() => expect(nodes).toBeEnabled())
+    await userEvent.click(nodes)
+    await userEvent.click(within(dialog).getByRole('button', { name: tokens.dialog.save }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(bodyOf('PATCH', '/api/v1/settings/api-tokens/tok-1').scopes.sort()).toEqual(['nodes:read', 'vms:read'])
+    expect(calls().filter(c => c === 'GET /api/v1/service-accounts/sa-1/tokens').length).toBeGreaterThan(1)
+    expect(onTokensChanged).toHaveBeenCalled()
   })
   it('rotates a token of the account after confirmation and shows the new secret once', async () => {
     await renderPanel()

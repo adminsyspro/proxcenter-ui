@@ -929,7 +929,25 @@ export async function holdsBroadPermission(
   permission: string,
   connectionIds: string[] | null,
 ): Promise<boolean> {
-  const grants = await loadUserGrants(userId, tenantId)
+  return holdsBroadly(await loadUserGrants(userId, tenantId), permission, connectionIds)
+}
+
+/** holdsBroadPermission for many permissions of a few users at once: the grants of each are read once. */
+export function broadPermissionChecker(): typeof holdsBroadPermission {
+  const loaded = new Map<string, ReturnType<typeof loadUserGrants>>()
+  return async (userId, tenantId, permission, connectionIds) => {
+    const key = JSON.stringify([userId, tenantId])
+    const grants = loaded.get(key) ?? loadUserGrants(userId, tenantId)
+    loaded.set(key, grants)
+    return holdsBroadly(await grants, permission, connectionIds)
+  }
+}
+
+function holdsBroadly(
+  grants: Awaited<ReturnType<typeof loadUserGrants>>,
+  permission: string,
+  connectionIds: string[] | null,
+): boolean {
   if (grants.superAdmin) return true
   const holding = grants.byScope.filter(g => grantsPermission(g.permissions, permission))
   if (holding.some(g => g.scopeType === "global")) return true

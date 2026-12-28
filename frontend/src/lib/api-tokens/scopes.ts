@@ -38,6 +38,10 @@ export const READ_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
   // their inventory, resources, events and deployment state. Never a
   // kubeconfig (no route serving one is allowlisted).
   "k8s:read": ["k8s.view"],
+  // Opens the MCP endpoint (roadmap#284) and nothing else: it holds no
+  // permission, so what an AI assistant reads is set by the other scopes of
+  // the token, and a token made before MCP existed does not open it.
+  "mcp:use": [],
 }
 
 /**
@@ -45,10 +49,12 @@ export const READ_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
  * call, exactly like a write scope: they read administration data (users,
  * roles, tenants, provider settings, vDC networks) that holding
  * admin.apitokens alone does not show. reports:read is one of them since it
- * opens what every tenant costs (vDC showback, roadmap#286). The older read
+ * opens what every tenant costs (vDC showback, roadmap#286). mcp:use holds no
+ * key, it is here for the rest of the check: the endpoint closes with the
+ * account of its creator. The older read
  * scopes keep their historical rule.
  */
-export const CREATOR_CHECKED_READ_SCOPE_IDS: readonly string[] = ["tenants:read", "vdcs:read", "ipam:read", "rbac:read", "users:read", "identity:read", "k8s:read", "reports:read"]
+export const CREATOR_CHECKED_READ_SCOPE_IDS: readonly string[] = ["tenants:read", "vdcs:read", "ipam:read", "rbac:read", "users:read", "identity:read", "k8s:read", "reports:read", "mcp:use"]
 
 /** Parts that hold the same permissions: what tells them apart is the routes each one opens. */
 function partsHolding(permissions: readonly string[], ...ids: string[]): Record<string, readonly string[]> {
@@ -201,6 +207,12 @@ export const DESTRUCTIVE_SCOPE_IDS: readonly string[] = [
   "vms:delete", "backups:delete", "k8s:provision",
   "storage:delete", "vdcs:delete", "tenants:delete", "users:delete",
 ]
+
+/**
+ * Scopes whose every route is closed to a vDC tenant (lib/tenant/iaasGuard):
+ * its tokens are never minted with them.
+ */
+export const NOT_FOR_VDC_TENANT_SCOPE_IDS: readonly string[] = ["mcp:use"]
 
 export function isWriteScope(id: string): boolean {
   return Object.hasOwn(WRITE_SCOPE_DEFINITIONS, id)

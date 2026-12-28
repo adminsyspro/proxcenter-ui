@@ -12,7 +12,7 @@ export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 export type ApiTag =
   | "Monitoring" | "VMs" | "Snapshots" | "Backups" | "Storage"
   | "HA" | "Pools" | "Network" | "Firewall" | "Tasks"
-  | "Tenants" | "vDCs" | "RBAC" | "Users" | "Identity" | "Templates" | "Kubernetes"
+  | "Tenants" | "vDCs" | "RBAC" | "Users" | "Identity" | "Templates" | "Kubernetes" | "MCP"
 
 export type BodyOrQueryField = { source: "body" | "query"; field: string }
 
@@ -52,6 +52,12 @@ export type AllowlistEntry = {
   encodedSlashSegment?: string
   guestScope?: GuestScopeSpec
   clusterObject?: boolean
+  /**
+   * A POST that changes nothing (the MCP endpoint, whose protocol posts its
+   * reads): it draws on the read rate limit, and is neither checked nor
+   * journaled as a write.
+   */
+  readOnly?: true
   secondaryConnections?: BodyOrQueryField[]
   /** Permission keys the handler may check beyond its scope. */
   secondaryPermissions?: string[]

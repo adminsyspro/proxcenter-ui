@@ -33,7 +33,7 @@ vi.mock('@/lib/tenant', () => ({
 }))
 
 import { expandScopes } from '@/lib/api-tokens/scopes'
-import { checkPermission, checkPermissions, expandPermissionHierarchy, hasPermission, holdsBroadPermission, PERMISSIONS } from './index'
+import { broadPermissionChecker, checkPermission, checkPermissions, expandPermissionHierarchy, hasPermission, holdsBroadPermission, PERMISSIONS } from './index'
 
 const VM = 'conn-1:pve1:qemu:100'
 
@@ -321,6 +321,19 @@ describe('holdsBroadPermission', () => {
     m.prisma.rbacUserRole.findFirst.mockResolvedValue({ id: 'assignment' })
     expect(await holdsBroadPermission('u1', 't1', 'vm.start', null)).toBe(true)
     expect(await holdsBroadPermission('u1', 't1', 'vm.start', ['c1', 'c2'])).toBe(true)
+  })
+
+  it('its checker answers the same for many rights, reading the grants of each person once', async () => {
+    grantRole(['vm.start'], 'connection', 'c1')
+    const holds = broadPermissionChecker()
+    for (const permission of ['vm.start', 'vm.delete', 'node.view']) {
+      for (const perimeter of [null, ['c1'], ['c1', 'c2']]) {
+        expect(await holds('u1', 't1', permission, perimeter)).toBe(permission === 'vm.start' && perimeter?.length === 1)
+      }
+    }
+    expect(m.prisma.rbacUserRole.findMany).toHaveBeenCalledTimes(1)
+    await holds('u2', 't1', 'vm.start', null)
+    expect(m.prisma.rbacUserRole.findMany).toHaveBeenCalledTimes(2)
   })
 
   it('a pool, tag, node, vm or storage grant never counts as broad', async () => {

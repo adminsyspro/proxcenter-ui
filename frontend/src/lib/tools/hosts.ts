@@ -17,41 +17,9 @@ import { orchestratorFetch, orchestratorPath } from '@/lib/orchestrator/client'
 import { pveFetch } from '@/lib/proxmox/client'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 
+import { cached, isFresh, pveReadKey, readPve } from './pveReads'
 import type { SnapshotNode } from './snapshot'
 import { argString, resolveConnection, resolveNode, ToolScopeError, type CatalogTool, type ToolContext } from './types'
-
-/* ------------------------------------------------------------------ */
-/* Shared cache                                                       */
-/* ------------------------------------------------------------------ */
-
-const cache = new Map<string, { at: number; value: Promise<unknown> }>()
-const CACHE_MAX_ENTRIES = 300
-
-/** Test hook: the cache is module state. */
-export function clearHostsCache() {
-  cache.clear()
-}
-
-function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
-  const hit = cache.get(key)
-
-  if (hit && Date.now() - hit.at < ttlMs) return hit.value as Promise<T>
-
-  const value = load()
-
-  if (cache.size >= CACHE_MAX_ENTRIES) {
-    const oldest = cache.keys().next().value
-
-    if (oldest !== undefined) cache.delete(oldest)
-  }
-
-  cache.set(key, { at: Date.now(), value })
-  value.catch(() => {
-    if (cache.get(key)?.value === value) cache.delete(key)
-  })
-
-  return value
-}
 
 function day(epochSeconds: number | null, timeZone: string | undefined) {
   if (!epochSeconds) return null
@@ -100,7 +68,7 @@ export const HOST_MAINTENANCE_TTL_MS = 15 * 60_000
 export function readPendingUpdates(ctx: ToolContext, node: SnapshotNode): Promise<any[]> {
   const path = `/nodes/${encodeURIComponent(node.name)}/apt/update`
 
-  return cached<any[]>(`${ctx.tenantId}|${node.connId}|${path}`, HOST_MAINTENANCE_TTL_MS, async () =>
+  return cached<any[]>(pveReadKey(ctx, node.connId, path), HOST_MAINTENANCE_TTL_MS, async () =>
     pveFetch<any[]>(await getConnectionById(node.connId, ctx.tenantId), path)
   ).then(list => (Array.isArray(list) ? list : []))
 }
@@ -144,16 +112,12 @@ export const getHostMaintenanceTool: CatalogTool = {
       // Three GETs per host, all reading what Proxmox already holds: the
       // update list `pveupdate` refreshed overnight (no apt run), the
       // subscription and the certificate files.
-      const read = <T>(path: string) =>
-        cached<T>(`${ctx.tenantId}|${node.connId}|${path}`, HOST_MAINTENANCE_TTL_MS, async () =>
-          pveFetch<T>(await getConnectionById(node.connId, ctx.tenantId), path)
-        )
-
-      const [updates, subscription, certificates] = await Promise.allSettled([
-        read<any[]>(`${base}/apt/update`),
-        read<any>(`${base}/subscription`),
-        read<any[]>(`${base}/certificates/info`),
-      ])
+      const [updates, subscription, certificates] = await readPve(
+        ctx,
+        node.connId,
+        [`${base}/apt/update`, `${base}/subscription`, `${base}/certificates/info`],
+        HOST_MAINTENANCE_TTL_MS
+      )
 
       const list = updates.status === 'fulfilled' && Array.isArray(updates.value) ? updates.value : null
       const sub = subscription.status === 'fulfilled' ? subscription.value : null
@@ -211,18 +175,12 @@ export const getHaStatusTool: CatalogTool = {
 
     const clusters = await Promise.all(
       connections.map(async c => {
-        let rows: any[]
+        // One call per cluster: quorum, master, agents and services in one list.
+        const [status] = await readPve(ctx, c.id, ['/cluster/ha/status/current'], HA_STATUS_TTL_MS)
 
-        try {
-          // One call per cluster: quorum, master, agents and services in one list.
-          rows = await cached<any[]>(`${ctx.tenantId}|${c.id}|ha`, HA_STATUS_TTL_MS, async () => {
-            const list = await pveFetch<any[]>(await getConnectionById(c.id, ctx.tenantId), '/cluster/ha/status/current')
+        if (status.status === 'rejected') return { cluster: c.name, available: false }
 
-            return Array.isArray(list) ? list : []
-          })
-        } catch {
-          return { cluster: c.name, available: false }
-        }
+        const rows: any[] = Array.isArray(status.value) ? status.value : []
 
         const visibleNode = (name: unknown) => ctx.snapshot.nodes.some(n => n.connId === c.id && n.name === name)
         const visibleGuest = (sid: unknown) => {
@@ -297,8 +255,7 @@ export const getCveExposureTool: CatalogTool = {
     await requireNodeView([connection.id])
 
     const key = `${ctx.tenantId}|${connection.id}|cve`
-    const fresh = cache.get(key)
-    const isCached = Boolean(fresh && Date.now() - fresh.at < CVE_TTL_MS)
+    const isCached = isFresh(key, CVE_TTL_MS)
     const usage = (ctx.usage ??= { historyLookups: 0 })
 
     if (!isCached) {
@@ -308,6 +265,7 @@ export const getCveExposureTool: CatalogTool = {
         throw new ToolScopeError('One CVE scan per question: answer with the cluster already scanned, or ask again about the other one.')
       }
 
+      ctx.pveBudget?.reserveScan()
       usage.cveScans = scans + 1
     }
 
@@ -337,7 +295,7 @@ export const getCveExposureTool: CatalogTool = {
           host: n.node,
           total: vulns.filter(v => v.node === n.node).length,
           critical: vulns.filter(v => v.node === n.node && String(v.severity).toLowerCase() === 'critical').length,
-          ...(n.error ? { error: String(n.error).slice(0, 120) } : {}),
+          ...(n.error ? { error: ctx.external ? 'This host could not be scanned.' : String(n.error).slice(0, 120) } : {}),
         })),
       mostSevere: [...vulns]
         .sort((a, b) => SEVERITY_ORDER.indexOf(String(a.severity).toLowerCase()) - SEVERITY_ORDER.indexOf(String(b.severity).toLowerCase()))

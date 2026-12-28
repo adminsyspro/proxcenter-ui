@@ -4,6 +4,7 @@ import {
   PUBLIC_API_ALLOWLIST,
   getAllowlistEntryById,
   _matchAgainst,
+  allowHeaderForPath,
   allowedMethodsForPath,
   isRejectedPath,
   isWriteEntry,
@@ -35,7 +36,7 @@ describe('PUBLIC_API_ALLOWLIST data', () => {
       expect(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).toContain(entry.method)
       expect([
         'Monitoring', 'VMs', 'Snapshots', 'Backups', 'Storage', 'HA', 'Pools', 'Network', 'Firewall', 'Tasks',
-        'Tenants', 'vDCs', 'RBAC', 'Users', 'Identity', 'Templates', 'Kubernetes',
+        'Tenants', 'vDCs', 'RBAC', 'Users', 'Identity', 'Templates', 'Kubernetes', 'MCP',
       ]).toContain(entry.tag)
       expect(entry.routeFile).toMatch(/^src\/app\/api\/v1\/.+\/route\.ts$/)
       expect(entry.summary.length).toBeGreaterThan(0)
@@ -364,6 +365,7 @@ describe('shared canonical matcher', () => {
       'evpn-zone-member-add': '/api/v1/admin/evpn-zones/z1/members',
       'evpn-zone-member-remove': '/api/v1/admin/evpn-zones/z1/members',
       'vdc-evpn-network-update': '/api/v1/vdcs/vdc-1/evpn-networks/n1',
+      'mcp': '/api/v1/mcp',
     }
     for (const entry of PUBLIC_API_ALLOWLIST) {
       const path = samplePathById[entry.id]
@@ -489,6 +491,14 @@ describe('method-aware matching', () => {
     expect(matchesEntry(vms, '/api/v1/vms', 'DELETE')).toBe(false)
     expect(isWriteEntry(vms)).toBe(false)
     expect(isWriteEntry({ ...vms, method: 'POST' })).toBe(true)
+    expect(isWriteEntry({ ...vms, method: 'POST', readOnly: true })).toBe(false)
+  })
+
+  it('the MCP endpoint is the only POST that counts as a read, and answers no other method', () => {
+    expect(PUBLIC_API_ALLOWLIST.filter(e => e.readOnly).map(e => e.id)).toEqual(['mcp'])
+    expect(matchPublicApiPath('/api/v1/mcp', 'POST')).toMatchObject({ ok: true, entryId: 'mcp' })
+    expect(allowHeaderForPath('/api/v1/mcp')).toBe('POST')
+    expect(getAllowlistEntryById('mcp')!.requiredScopes).toEqual(['mcp:use'])
   })
 })
 

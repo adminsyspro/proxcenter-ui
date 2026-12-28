@@ -53,6 +53,8 @@ export const SCOPE_DOMAINS: readonly ScopeDomain[] = [
   splitDomain('identity', 'ri-shield-user-line', 'identity'),
   // Kubernetes clusters: day-2 operations, and deploying clusters onto Proxmox.
   { id: 'kubernetes', icon: 'ri-ship-2-line', read: 'k8s:read', write: ['k8s:write', 'k8s:provision'] },
+  // The MCP endpoint (roadmap#284): opens it, and each tool then needs the read right of what it reads.
+  { id: 'mcp', icon: 'ri-sparkling-line', read: 'mcp:use', write: [] },
 ]
 
 export type AccessLevel = 'none' | 'read' | 'write'

@@ -28,7 +28,8 @@ vi.mock('@/lib/connections/getConnection', () => ({
   getConnectionById: async (id: string) => ({ id, name: id, baseUrl: 'https://pve:8006', apiToken: 't' }),
 }))
 
-import { clearForecastCache, forecastCapacityTool, linearTrend, simulateMigrationTool } from './forecast'
+import { clearPveReads } from './pveReads'
+import { forecastCapacityTool, linearTrend, simulateMigrationTool } from './forecast'
 import { clearHistoryCache } from './history'
 
 const node = (name: string, memUsedGb: number, over: Record<string, unknown> = {}) => ({
@@ -61,7 +62,7 @@ const month = Array.from({ length: 1440 }, (_, i) => ({ time: now - (1440 - i) *
 beforeEach(() => {
   perms.denied.clear()
   perms.hiddenStorages.clear()
-  clearForecastCache()
+  clearPveReads()
   clearHistoryCache()
   pveFetch.mockReset().mockImplementation(async (_conn: unknown, path: string) => {
     if (path === '/cluster/resources?type=storage') {

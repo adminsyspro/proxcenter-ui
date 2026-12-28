@@ -12,11 +12,12 @@ export async function holdsScope(
   tenantId: string,
   scopeId: string,
   connectionIds: string[] | null,
+  holds: typeof holdsBroadPermission = holdsBroadPermission,
 ): Promise<boolean> {
   const keys = Object.hasOwn(SCOPE_DEFINITIONS, scopeId) ? SCOPE_DEFINITIONS[scopeId] : null
   if (!keys) return false
   for (const key of keys) {
-    if (!(await holdsBroadPermission(userId, tenantId, key, connectionIds))) return false
+    if (!(await holds(userId, tenantId, key, connectionIds))) return false
   }
   return true
 }
@@ -37,9 +38,10 @@ export async function firstUngrantableScope(
   tenantId: string,
   scopes: string[],
   connectionIds: string[] | null,
+  holds?: typeof holdsBroadPermission,
 ): Promise<string | null> {
   for (const scope of scopes) {
-    if (isCreatorCheckedScope(scope) && !(await holdsWriteScope(userId, tenantId, scope, connectionIds))) return scope
+    if (isCreatorCheckedScope(scope) && !(await holdsScope(userId, tenantId, scope, connectionIds, holds))) return scope
   }
   return null
 }

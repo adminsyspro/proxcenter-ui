@@ -6,7 +6,7 @@ import { requireFeature } from "@/lib/auth/requireEnterprise"
 import { Features } from "@/lib/license/features"
 import { isCreatorCheckedScope } from "@/lib/api-tokens/scopes"
 import { firstUngrantableScope } from "@/lib/api-tokens/grantable"
-import { createApiToken, foreignConnectionsRefusal, parseTokenRequest, providerOnlyScopeRefusal } from "@/lib/api-tokens/mint"
+import { createApiToken, foreignConnectionsRefusal, parseTokenRequest, providerOnlyScopeRefusal, vdcTenantScopeRefusal } from "@/lib/api-tokens/mint"
 
 import { requireApiTokenAdmin, seesEveryTenant, targetTenantRefusal, TOKEN_VIEW_SELECT } from "./_shared"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -61,7 +61,7 @@ async function handlePost(req: Request) {
   const closed = await targetTenantRefusal(tenantId)
   if (closed) return closed
 
-  const providerOnly = providerOnlyScopeRefusal(request.scopes, tenantId)
+  const providerOnly = providerOnlyScopeRefusal(request.scopes, tenantId) ?? (await vdcTenantScopeRefusal(request.scopes, tenantId))
   if (providerOnly) return NextResponse.json(providerOnly.body, { status: providerOnly.status })
   const foreign = await foreignConnectionsRefusal(request.connectionIds, tenantId)
   if (foreign) return NextResponse.json(foreign.body, { status: foreign.status })

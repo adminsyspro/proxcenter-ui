@@ -31,11 +31,13 @@ export function clearBackupJobsCache() {
 }
 
 /** The cluster's vzdump jobs, one `/cluster/backup` read per tenant and cluster a minute. */
-export function loadBackupJobs(ctx: ToolContext, connId: string): Promise<VzdumpJob[]> {
+export async function loadBackupJobs(ctx: ToolContext, connId: string): Promise<VzdumpJob[]> {
   const key = `${ctx.tenantId}|${connId}`
   const hit = jobsCache.get(key)
 
   if (hit && Date.now() - hit.at < BACKUP_JOBS_CACHE_TTL_MS) return hit.jobs
+
+  ctx.pveBudget?.reserve(connId, 1)
 
   const jobs = getConnectionById(connId, ctx.tenantId)
     .then(conn => pveFetch<VzdumpJob[]>(conn, '/cluster/backup'))

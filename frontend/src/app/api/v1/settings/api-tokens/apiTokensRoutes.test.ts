@@ -425,7 +425,7 @@ describe('DELETE /api/v1/settings/api-tokens/{id}', () => {
     const row = await prismaTest.apiToken.findUnique({ where: { id } })
     expect(row).toBeNull()
     expect(auditMock).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'apitoken.delete', details: { tokenPrefix: prefix } }),
+      expect.objectContaining({ action: 'apitoken.delete', details: { tenantId: 'default', tokenPrefix: prefix } }),
       expect.anything(),
     )
   })
@@ -537,7 +537,7 @@ describe('POST /api/v1/settings/api-tokens/{id}/rotate', () => {
     expect(after!.expiresAt?.getTime()).toBe(expiresAt.getTime())
     expect(JSON.stringify(after)).not.toContain(body.data.secret)
     expect(auditMock).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'apitoken.rotate', resourceId: id, details: { previousPrefix: prefix, tokenPrefix: after!.tokenPrefix } }),
+      expect.objectContaining({ action: 'apitoken.rotate', resourceId: id, details: { tenantId: 'default', previousPrefix: prefix, tokenPrefix: after!.tokenPrefix } }),
       expect.anything(),
     )
   })

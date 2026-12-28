@@ -21,6 +21,8 @@ vi.mock('@/lib/tenant', () => ({
 }))
 const { serviceAccountMock } = vi.hoisted(() => ({ serviceAccountMock: vi.fn<(id: string) => Promise<any>>() }))
 vi.mock('@/lib/service-accounts', () => ({ getServiceAccount: serviceAccountMock }))
+const { findTenantMock } = vi.hoisted(() => ({ findTenantMock: vi.fn<(args: any) => Promise<any>>() }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: { tenant: { findUnique: findTenantMock } } }))
 vi.mock('@/lib/api-tokens/selfService', () => ({ apiSelfServiceRefusal: async () => null }))
 
 import { callRoute, readJson } from '@/__tests__/setup/route-test'
@@ -28,7 +30,8 @@ import { ALL_SCOPE_IDS, FLEET_SCOPE_IDS, isCreatorCheckedScope, READ_SCOPE_IDS }
 
 // The read scopes anyone holding admin.apitokens may grant; the admin reads
 // (issue #1360) need their keys held, like a write scope.
-const OPEN_READ_SCOPE_IDS = READ_SCOPE_IDS.filter(id => !isCreatorCheckedScope(id))
+// mcp:use carries no key: the tools it opens ask for the other scopes.
+const OPEN_READ_SCOPE_IDS = READ_SCOPE_IDS.filter(id => !isCreatorCheckedScope(id) || id === 'mcp:use')
 
 // A user whose only grant is connection c1 with connection.view + connection.manage.
 const grantOnC1 = async (_u: string, _t: string, key: string, conns: string[] | null) =>
@@ -41,6 +44,7 @@ beforeEach(() => {
   userHasAccessToTenantMock.mockResolvedValue(true)
   getRBACContextMock.mockResolvedValue({ userId: 'u1', isAdmin: false, tenantId: 'default' })
   holdsMock.mockImplementation(grantOnC1)
+  findTenantMock.mockResolvedValue({ operatingModel: 'iaas' })
 })
 
 const get = async (searchParams: Record<string, string> = {}) => {
@@ -135,5 +139,18 @@ describe('a customer tenant token never offers a provider-only scope (#1404)', (
     expect(body.data.grantable).toContain('vms:read')
     const provider = await readJson<any>(await get({ tenantId: 'default' }))
     expect(provider.data.grantable).toContain('vdcs:write')
+  })
+})
+
+describe('mcp:use per kind of tenant (roadmap#284)', () => {
+  it.each([
+    ['the provider', 'default', null, true],
+    ['an MSP tenant', 'acme', 'msp', true],
+    ['a vDC tenant', 'acme', 'iaas', false],
+  ])('for %s', async (_label, tenantId, operatingModel, offered) => {
+    getRBACContextMock.mockResolvedValue({ userId: 'admin', isAdmin: true, tenantId: 'default' })
+    findTenantMock.mockResolvedValue(operatingModel ? { operatingModel } : null)
+    const body = await readJson<any>(await get({ tenantId }))
+    expect(body.data.grantable.includes('mcp:use')).toBe(offered)
   })
 })

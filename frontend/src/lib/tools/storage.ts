@@ -14,8 +14,6 @@
  * `/api/v1/storage` does, so both views agree on what a pool holds.
  */
 
-import { pveFetch } from '@/lib/proxmox/client'
-import { getConnectionById, type PveConn } from '@/lib/connections/getConnection'
 import { resolveStorageCaller, storageVisibilityFilter } from '@/lib/storage/storageVisibility'
 import {
   normalizeStorageEntry,
@@ -24,6 +22,7 @@ import {
   type RawStorageEntry,
 } from '@/lib/proxmox/storage'
 
+import { readPve, STORAGE_RESOURCES_PATH } from './pveReads'
 import {
   argEnum,
   argNumber,
@@ -31,6 +30,7 @@ import {
   resolveConnection,
   visibleConnections,
   ToolArgumentError,
+  ToolBudgetError,
   ToolScopeError,
   type ToolContext,
   type CatalogTool,
@@ -54,6 +54,45 @@ function gb(bytes: unknown, digits = 1): number {
   return Number((value / BYTES_PER_GB).toFixed(digits))
 }
 
+/** What the two Proxmox reads say of a pool; every field may be missing. */
+type PveStorage = {
+  node?: string
+  storage?: string
+  type?: string
+  plugintype?: string
+  shared?: number
+  disk?: number
+  maxdisk?: number
+  content?: string
+  disable?: number
+  status?: string
+}
+
+/** One row of `/cluster/resources`, completed by the `/storage` config of its pool. */
+function storageRow(connection: ResolvedConnection, resource: PveStorage, config: PveStorage): RawStorageEntry {
+  // `/cluster/resources` labels every row `type: 'storage'`; the real backend
+  // type lives in the /storage config, with `plugintype` as the fallback.
+  const type = config.type || resource.plugintype || 'unknown'
+
+  return normalizeStorageEntry({
+    connId: connection.id,
+    connName: connection.name,
+    node: resource.node,
+    storage: resource.storage,
+    type,
+    // Resolved here rather than left to aggregateStorage: a transient PVE
+    // response can omit `shared` on an inherently shared backend (#249),
+    // and a pool that is not marked shared gets summed per node instead of
+    // collapsed, which is the 3x capacity bug this tool must never report.
+    shared: isSharedStorage({ shared: config.shared ?? resource.shared, type }) ? 1 : 0,
+    disk: resource.disk,
+    maxdisk: resource.maxdisk,
+    content: config.content ?? resource.content,
+    disable: config.disable,
+    status: resource.status || (resource.disk !== undefined ? 'available' : 'unknown'),
+  })
+}
+
 /**
  * Raw per-node storage rows for one connection, or null when the connection
  * could not be read at all.
@@ -64,22 +103,21 @@ function gb(bytes: unknown, digits = 1): number {
  */
 async function collectConnectionStorage(
   connection: ResolvedConnection,
-  tenantId: string
+  ctx: ToolContext
 ): Promise<RawStorageEntry[] | null> {
-  let conn: PveConn
+  let reads: PromiseSettledResult<any>[]
 
   try {
-    conn = await getConnectionById(connection.id, tenantId)
+    reads = await readPve(ctx, connection.id, [STORAGE_RESOURCES_PATH, '/storage'])
   } catch (e) {
+    if (e instanceof ToolBudgetError) throw e
+
     console.error(`[ai:rank_storage] Cannot load connection ${connection.name}:`, e)
 
     return null
   }
 
-  const [resourcesResult, configResult] = await Promise.allSettled([
-    pveFetch<any[]>(conn, '/cluster/resources?type=storage'),
-    pveFetch<any[]>(conn, '/storage'),
-  ])
+  const [resourcesResult, configResult] = reads
 
   if (resourcesResult.status === 'rejected') {
     console.error(`[ai:rank_storage] ${connection.name} unreachable:`, resourcesResult.reason)
@@ -98,39 +136,9 @@ async function collectConnectionStorage(
     if (cfg?.storage) configByStorage.set(cfg.storage, cfg)
   }
 
-  const entries: RawStorageEntry[] = []
-
-  for (const resource of resources) {
-    if (!resource?.storage) continue
-
-    const config = configByStorage.get(resource.storage) || {}
-
-    // `/cluster/resources` labels every row `type: 'storage'`; the real backend
-    // type lives in the /storage config, with `plugintype` as the fallback.
-    const type = config.type || resource.plugintype || 'unknown'
-
-    entries.push(
-      normalizeStorageEntry({
-        connId: connection.id,
-        connName: connection.name,
-        node: resource.node,
-        storage: resource.storage,
-        type,
-        // Resolved here rather than left to aggregateStorage: a transient PVE
-        // response can omit `shared` on an inherently shared backend (#249),
-        // and a pool that is not marked shared gets summed per node instead of
-        // collapsed, which is the 3x capacity bug this tool must never report.
-        shared: isSharedStorage({ shared: config.shared ?? resource.shared, type }) ? 1 : 0,
-        disk: resource.disk,
-        maxdisk: resource.maxdisk,
-        content: config.content ?? resource.content,
-        disable: config.disable,
-        status: resource.status || (resource.disk !== undefined ? 'available' : 'unknown'),
-      })
-    )
-  }
-
-  return entries
+  return resources
+    .filter(resource => resource?.storage)
+    .map(resource => storageRow(connection, resource, configByStorage.get(resource.storage) || {}))
 }
 
 /**
@@ -239,7 +247,7 @@ export const rankStorageTool: CatalogTool = {
         if (!caller.allowed) return { connection, entries: [] as RawStorageEntry[] }
 
         const [entries, visible] = await Promise.all([
-          collectConnectionStorage(connection, ctx.tenantId),
+          collectConnectionStorage(connection, ctx),
           storageVisibilityFilter(connection.id, ctx.tenantId, caller),
         ])
 

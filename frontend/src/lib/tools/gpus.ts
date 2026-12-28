@@ -46,6 +46,29 @@ function statusOf(d: Report['devices'][number]): 'free' | 'allocated' | 'in_use'
   return d.vms.length ? 'allocated' : 'free'
 }
 
+/** What each card in vGPU mode can still take, per compute profile, and the GPU memory its VMs already hold. */
+function vgpuRoom(report: Report, catalog: VisibleVgpuType[]) {
+  const capacity = new Map<string, Array<{ profile: string; memoryGiB: number; stillPossible: number }>>()
+  const vgpuMemory = new Map<string, { totalGiB: number; promisedGiB: number; freeGiB: number }>()
+  for (const model of profileCapacity(report.devices.filter(d => d.kind === 'gpu' && d.vgpu?.mode === 'sriov'), report.allocations, catalog)) {
+    for (const c of model.cards) {
+      const total = Math.round(c.fbTotal / 1024)
+      const promised = Math.round(c.fbPromised / 1024)
+      vgpuMemory.set(c.deviceKey, { totalGiB: total, promisedGiB: promised, freeGiB: Math.max(0, total - promised) })
+    }
+    for (const row of model.rows.filter(r => isComputeProfile(r.name))) {
+      const parsed = parseProfile(row.name)
+      const profile = parsed ? `${parsed.gib}${parsed.series}` : row.name
+      for (const pc of row.perCard) {
+        const list = capacity.get(pc.deviceKey) ?? []
+        list.push({ profile, memoryGiB: Math.round(row.fbMemory / 1024), stillPossible: pc.free })
+        capacity.set(pc.deviceKey, list)
+      }
+    }
+  }
+  return { capacity, vgpuMemory }
+}
+
 export const getGpusTool: CatalogTool = {
   name: 'get_gpus',
   readOnly: true,
@@ -60,13 +83,17 @@ export const getGpusTool: CatalogTool = {
       pressure_only: { type: 'boolean', description: 'Only the GPUs under pressure right now.' },
     },
   },
-  execute: async (args, _ctx) => {
+  execute: async (args, ctx) => {
     const cluster = argString(args, 'cluster')?.toLowerCase() ?? null
     const model = argString(args, 'model')?.toLowerCase() ?? null
     const freeOnly = args.free_only === true
     const pressureOnly = args.pressure_only === true
 
-    const report = await loadVisibleGpuReport()
+    // What the report costs is only known once read (one config per VM of a
+    // GPU host): refused while a cluster is in debt, counted afterwards.
+    for (const c of ctx.snapshot.clusters) ctx.pveBudget?.reserve(c.id, 0)
+
+    const report = await loadVisibleGpuReport({ onRead: (connId, reads) => ctx.pveBudget?.charge(connId, reads) })
     if (report.scope === 'tenant') {
       // A vDC tenant has no GPU page, and the assistant tells it nothing more.
       return { unavailable: 'GPU information is not available to a vDC tenant.' }
@@ -75,24 +102,7 @@ export const getGpusTool: CatalogTool = {
     const live = await liveReadings(report)
     const byDevice = readingPerDevice(live?.gpus ?? [])
     const catalog = live?.vgpuTypes ?? []
-    // What each card in vGPU mode can still take, per compute profile.
-    const capacity = new Map<string, Array<{ profile: string; memoryGiB: number; stillPossible: number }>>()
-    const vgpuMemory = new Map<string, { totalGiB: number; promisedGiB: number; freeGiB: number }>()
-    for (const model of profileCapacity(report.devices.filter(d => d.kind === 'gpu' && d.vgpu?.mode === 'sriov'), report.allocations, catalog)) {
-      for (const c of model.cards) {
-        const total = Math.round(c.fbTotal / 1024)
-        const promised = Math.round(c.fbPromised / 1024)
-        vgpuMemory.set(c.deviceKey, { totalGiB: total, promisedGiB: promised, freeGiB: Math.max(0, total - promised) })
-      }
-      for (const row of model.rows.filter(r => isComputeProfile(r.name))) {
-        for (const pc of row.perCard) {
-          const list = capacity.get(pc.deviceKey) ?? []
-          const parsed = parseProfile(row.name)
-          list.push({ profile: parsed ? `${parsed.gib}${parsed.series}` : row.name, memoryGiB: Math.round(row.fbMemory / 1024), stillPossible: pc.free })
-          capacity.set(pc.deviceKey, list)
-        }
-      }
-    }
+    const { capacity, vgpuMemory } = vgpuRoom(report, catalog)
     const vgpusOf = (d: Report['devices'][number]) =>
       report.allocations
         .filter(a => a.deviceKey === d.key && a.mdev && !a.hidden && a.vmid)
@@ -156,6 +166,11 @@ export const getGpusTool: CatalogTool = {
       .filter(r => !freeOnly || r.status === 'free')
       .filter(r => !pressureOnly || ('pressure' in r && r.pressure.length > 0))
 
+    // A failed cluster is named to those who see it, or see everything.
+    const unreadable = report.connections
+      .filter(c => c.error && (ctx.snapshot.restricted === false || ctx.snapshot.clusters.some(s => s.id === c.id)))
+      .map(c => c.name)
+
     const models = modelBreakdown(report).map(m => ({ model: m.deviceName ?? '?', total: m.total, free: m.free, inUse: m.inUse, clusters: m.clusters }))
     return {
       totals: report.capacity,
@@ -163,7 +178,7 @@ export const getGpusTool: CatalogTool = {
       gpus: rows.slice(0, GPU_TOOL_MAX_ROWS),
       ...(rows.length > GPU_TOOL_MAX_ROWS ? { truncated: rows.length - GPU_TOOL_MAX_ROWS } : {}),
       loadMeasured: !!live,
-      ...(report.connections.some(c => c.error) ? { unreadableClusters: report.connections.filter(c => c.error).map(c => c.name) } : {}),
+      ...(unreadable.length ? { unreadableClusters: unreadable } : {}),
     }
   },
 }

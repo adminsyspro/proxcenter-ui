@@ -1378,36 +1378,38 @@ describe('changeServerMembers', () => {
   const at = (text: string) => { expect(script, text).toContain(text); return script.indexOf(text) }
 
   it('says how each account asked for stands', async () => {
-    for (const members of [{ [alice]: 'added', [bob]: 'there' }, { [bob]: 'local_twin', [alice]: 'added' }]) {
-      prints({ ok: true, members, refused: {} })
-      expect(await changeServerMembers(target, CHANGE, signal)).toEqual({ ok: true, members, refused: {} })
+    for (const [members, removed] of [[{ [alice]: 'added', [bob]: 'there' }, [carol]], [{ [bob]: 'local_twin', [alice]: 'ours' }, []]] as const) {
+      prints({ ok: true, members, removed, refused: {} })
+      expect(await changeServerMembers(target, CHANGE, signal)).toEqual({ ok: true, members, removed, refused: {} })
     }
     expect(JSON.parse(m.exec.mock.calls[0][2])).toEqual(CHANGE)
-    prints({ ok: true, members: {}, refused: {} })
-    expect(await changeServerMembers(target, { ...CHANGE, add: [] }, signal)).toEqual({ ok: true, members: {}, refused: {} })
+    prints({ ok: true, members: {}, removed: [], refused: {} })
+    expect(await changeServerMembers(target, { ...CHANGE, add: [] }, signal)).toEqual({ ok: true, members: {}, removed: [], refused: {} })
   })
 
   it('says who Windows refused to let in or to put out, by a code, and what became of the others', async () => {
     const members = { [alice]: 'added', [bob]: 'refused' }
     const refused = { [bob]: 'allow: PrincipalNotFound 0x80131500', [carol]: 'remove: AccessDenied 0x80070005' }
-    prints({ ok: true, members, refused })
-    expect(await changeServerMembers(target, CHANGE, signal)).toEqual({ ok: true, members, refused })
-    prints({ ok: true, members, refused: { [bob]: 'allow: Le membre bob' } })
-    expect(await changeServerMembers(target, CHANGE, signal)).toEqual({ ok: true, members, refused: { [bob]: 'script_failed' } })
+    prints({ ok: true, members, removed: [], refused })
+    expect(await changeServerMembers(target, CHANGE, signal)).toEqual({ ok: true, members, removed: [], refused })
+    prints({ ok: true, members, removed: [], refused: { [bob]: 'allow: Le membre bob' } })
+    expect(await changeServerMembers(target, CHANGE, signal)).toEqual({ ok: true, members, removed: [], refused: { [bob]: 'script_failed' } })
   })
 
   it('takes the word about exactly the accounts asked for', async () => {
     const both = { [alice]: 'added', [bob]: 'added' }
     const code = 'allow: PrincipalNotFound 0x80131500'
-    for (const [members, refused] of [
+    for (const [members, refused, removed = []] of [
       [{ [alice]: 'added' }, {}], [{}, {}], [{ ...both, [carol]: 'there' }, {}], [{ [alice]: 'added', [carol]: 'added' }, {}], [{ ...both, [bob]: 'hidden' }, {}], [{ ...both, [bob]: 'absent' }, {}], [{ ...both, [bob]: true }, {}],
       [null, {}], [undefined, {}], [[], {}], [['added', 'added'], {}],
       [both, undefined], [both, null], [both, []], [both, 'none'], [both, { [`${SID}-9999`]: code }], [both, { [carol]: 7 }],
       // Refused without a code, or with one and let in all the same.
       [{ ...both, [bob]: 'refused' }, {}], [{ ...both, [bob]: 'refused' }, { [carol]: code }], [both, { [bob]: code }],
-    ]) {
-      prints({ ok: true, members, refused })
-      expect(await changeServerMembers(target, CHANGE, signal), JSON.stringify([members, refused])).toEqual({ ok: false, detail: 'unreadable_answer' })
+      // Out, and nobody had asked for it, or refused at the same time.
+      [both, {}, null], [both, {}, carol], [both, {}, [alice]], [both, {}, [7]], [both, { [carol]: code }, [carol]],
+    ] as [unknown, unknown, unknown?][]) {
+      prints({ ok: true, members, removed, refused })
+      expect(await changeServerMembers(target, CHANGE, signal), JSON.stringify([members, refused, removed])).toEqual({ ok: false, detail: 'unreadable_answer' })
     }
   })
 
@@ -1433,7 +1435,7 @@ describe('changeServerMembers', () => {
     ]) expect(await changeServerMembers(target, { ...CHANGE, ...odd }, signal), JSON.stringify(odd).slice(0, 200)).toEqual({ ok: false, detail: 'invalid_input' })
     expect(m.exec).not.toHaveBeenCalled()
     const add = adds(sids(2000, 50))
-    prints({ ok: true, members: Object.fromEntries(add.map(a => [a.sid, 'there'])), refused: {} })
+    prints({ ok: true, members: Object.fromEntries(add.map(a => [a.sid, 'there'])), removed: [], refused: {} })
     expect(await changeServerMembers(target, { domain: 'corp.test', add, remove: sids(3000, 50) }, signal)).toMatchObject({ ok: true })
   })
 
@@ -1445,21 +1447,45 @@ describe('changeServerMembers', () => {
     }
     const members = part(allow, "$step = 'members'", "$member = 'absent'")
     expect(members).toContain('objectSid')
-    const order = ["$step = 'domain'", 'Get-LocalUser', "$step = 'channel'", members, 'Remove-LocalGroupMember', 'Add-LocalGroupMember'].map(at)
+    const order = ["$step = 'domain'", 'Get-LocalUser', "$step = 'channel'", members, "$step = 'ours'", 'Remove-LocalGroupMember', 'Add-LocalGroupMember'].map(at)
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(script).toContain('proxcenter-vdi.lock')
   })
 
-  it('takes one that Windows says is there already, though its SID was not listed, for one that was there', () => {
-    expect(script).toMatch(/try \{ Add-LocalGroupMember -SID \$group -Member \$sid; \$standing\[\$sid\] = 'added' \}\n\s+catch \{\n\s+if \(\$_\.FullyQualifiedErrorId -like 'MemberExists\*'\) \{ \$standing\[\$sid\] = 'there'; continue \}/)
+  // What Windows remembers is what tells our entries from those of an administrator, whatever ProxCenter knows.
+  const putting = () => script.slice(at("foreach ($sid in $in['remove'])"), at('$standing = @{}'))
+  const letting = () => script.slice(at('$standing = @{}'))
+  const inOrder = (text: string, ...parts: string[]) => {
+    const found = parts.map(part => { expect(text).toContain(part); return text.indexOf(part) })
+    expect(found).toEqual([...found].sort((a, b) => a - b))
+  }
+
+  it('keeps what it added in a key of ProxCenter that a restart leaves, beside the one of the publication', () => {
+    expect(script).toContain(String.raw`$ours = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('SOFTWARE\ProxCenter VDI Apps\Members')`)
+    expect(script).not.toContain('Volatile')
+    expect(scripts.PUBLISH_APPS_SCRIPT).toContain(String.raw`CreateSubKey('SOFTWARE\ProxCenter VDI Apps')`)
+    expect(allow).not.toContain('ProxCenter VDI Apps')
+  })
+
+  it('puts out only what it had added, and forgets it once it is out', () => {
+    inOrder(putting(), 'if ($null -eq $ours.GetValue($sid)) { continue }', 'Remove-LocalGroupMember', '$ours.DeleteValue($sid, $false)')
+    // One that Windows would not put out is still ours; one that is not there is out already, and no news.
+    expect(putting()).toMatch(/try \{ Remove-LocalGroupMember -SID \$group -Member \$sid; \$sid \}\n\s+catch \{\n\s+if \(\$_\.FullyQualifiedErrorId -notlike 'MemberNotFound\*'\) \{\n[^}]*(?:\{[^}]*\}[^}]*)*\$refused\[\$sid\] = 'remove: \{0\} 0x\{1:x8\}' -f \$id, \$e\.HResult\n\s+continue\n/)
+    expect(script).toContain('$removed = @(foreach ($sid in $in[\'remove\'])')
+  })
+
+  it('writes an account down before it adds it, and says ours of one it had written down before this call', () => {
+    inOrder(letting(), "$before = 'there'", "if ($null -ne $ours.GetValue($sid)) { $before = 'ours' }", 'if ($members -contains $sid) { $standing[$sid] = $before; continue }',
+      "$ours.SetValue($sid, 1, 'DWord')", "try { Add-LocalGroupMember -SID $group -Member $sid; $standing[$sid] = 'added'; continue }", "$ours.DeleteValue($sid, $false)")
+    // Its SID was not listed, and Windows says that it is there.
+    expect(letting()).toMatch(/if \(\$_\.FullyQualifiedErrorId -like 'MemberExists\*'\) \{ \$standing\[\$sid\] = \$before \}/)
+    // Refused, or an administrator's: not ours after all.
+    expect(letting()).toMatch(/if \(\$standing\[\$sid\] -ne 'ours'\) \{ \$ours\.DeleteValue\(\$sid, \$false\) \}/)
   })
 
   it('goes on after an account Windows refuses, keeps a code for that one, and never says of it that it is in', () => {
-    const [putting, letting] = [script.slice(at("foreach ($sid in $in['remove'])"), at('$standing = @{}')), script.slice(at('$standing = @{}'))]
-    // One that is not there is out already.
-    expect(putting).toMatch(/if \(\$_\.FullyQualifiedErrorId -like 'MemberNotFound\*'\) \{ continue \}\n[^]*\$refused\[\$sid\] = 'remove: \{0\} 0x\{1:x8\}' -f \$id, \$e\.HResult\n/)
-    expect(letting).toMatch(/\$refused\[\$sid\] = 'allow: \{0\} 0x\{1:x8\}' -f \$id, \$e\.HResult\n\s+\$standing\[\$sid\] = 'refused'\n/)
-    expect(putting + letting.slice(0, letting.indexOf('Answer'))).not.toMatch(/\bthrow\b/)
-    expect(letting).toContain('Answer @{ ok = $true; members = $standing; refused = $refused }')
+    expect(letting()).toMatch(/\$refused\[\$sid\] = 'allow: \{0\} 0x\{1:x8\}' -f \$id, \$e\.HResult\n\s+\$standing\[\$sid\] = 'refused'\n/)
+    expect(putting() + letting().slice(0, letting().indexOf('Answer'))).not.toMatch(/\bthrow\b/)
+    expect(letting()).toContain('Answer @{ ok = $true; members = $standing; removed = $removed; refused = $refused }')
   })
 })

@@ -17,6 +17,7 @@ import type { Prisma, VdiApp, VdiDesktop, VdiPool } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
 
 import { appDigest, publishedEntry } from "./apps"
+import { databaseNow } from "./databaseClock"
 import { lockRow } from "./rowLock"
 import type { publishApps } from "./windowsGuest"
 
@@ -50,9 +51,9 @@ async function heldServer(tx: Prisma.TransactionClient, id: string): Promise<Ser
   return tx.vdiDesktop.findFirst({ where: { id, state: "ready" }, select: { publishedApps: true, appsWrittenAt: true } })
 }
 
-/** Milliseconds of the clock every ProxCenter shares, and above the number before in any case. */
+/** Milliseconds of the shared clock, and above the number before in any case. */
 async function nextRevision(tx: Prisma.TransactionClient, server: Server): Promise<number> {
-  const [{ ms }] = await tx.$queryRaw<{ ms: number }[]>`SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::float8 AS ms`
+  const ms = (await databaseNow(tx)).getTime()
   const before = server.publishedApps as Prisma.JsonObject | null
   const last = before?.[ATTEMPT] ?? before?.[WRITTEN]
   return typeof last === "number" ? Math.max(ms, last + 1) : ms

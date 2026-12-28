@@ -9,6 +9,9 @@
  * several accounts at once, first takes the lock of the pool (`withPlaces`), then the
  * rows. The holders of the row of a pool (appCatalogue.ts, poolDomain.ts) or of a server
  * (appPublish.ts) never ask for that lock, so nobody waits in a circle. Nor may they.
+ *
+ * `heldUntil` is written by the ProxCenter of an opening and compared by the one that
+ * looks at the servers: it goes by the clock of the database on both sides.
  */
 import type { Prisma, VdiApp, VdiDesktop, VdiPool, VdiServerAccount } from "@prisma/client"
 
@@ -16,6 +19,8 @@ import { prisma } from "@/lib/db/prisma"
 
 import { holds } from "./apps"
 import { APPS_LIMITS, seenLately, storedInfo, wentMissing } from "./appsPool"
+import { databaseNow } from "./databaseClock"
+import { logVdiFailure } from "./log"
 import type { ServerSession } from "./windowsGuest"
 
 /** For the tries of a portal, up to a session that Windows shows. */
@@ -38,21 +43,37 @@ export function withPlaces<T>(poolId: string, work: (tx: Prisma.TransactionClien
   })
 }
 
+/** Not one that is being destroyed, nor one that failed for good. */
+const mayComeBack = (server: VdiDesktop) => server.state === "ready" || wentMissing({ type: "apps" }, server)
+
 /**
- * The places these people have in the pool. One on a server that is being destroyed, or
- * cannot come back, counts for nothing, and is cleared here: the database refuses a
- * second place beside it.
+ * The places these people have in the pool. One on a server that will not come back counts
+ * for nothing, nor does a reservation that has opened nothing yet on one that says nothing:
+ * whoever keeps trying would never leave a server that hangs. Those are cleared here, as
+ * the database refuses a second place beside them.
  */
 async function standingPlaces(tx: Prisma.TransactionClient, poolId: string, sids: string[]) {
-  const places = await tx.vdiServerAccount.findMany({ where: { poolId, sid: { in: sids }, ...PLACED }, include: { desktop: true } })
-  const stands = ({ desktop }: { desktop: VdiDesktop }) => desktop.state === "ready" || wentMissing({ type: "apps" }, desktop)
+  const places = await tx.vdiServerAccount.findMany({
+    where: { poolId, sid: { in: sids }, ...PLACED },
+    include: { desktop: true, _count: { select: { sessions: { where: { endedAt: null } } } } },
+  })
+  const stands = ({ desktop, usedAt, _count }: (typeof places)[number]) => mayComeBack(desktop) && (usedAt !== null || _count.sessions > 0 || seenLately(desktop))
   await tx.vdiServerAccount.updateMany({ where: { id: { in: places.filter(p => !stands(p)).map(p => p.id) } }, data: NO_PLACE })
   return places.filter(stands)
 }
 
+/**
+ * The server whose last look shows this person, the one seen last of several. They may be
+ * at work there without a place: the row of an account goes with its rights, not its session.
+ */
+async function serverShowing(tx: Prisma.TransactionClient, poolId: string, sid: string, except: string | undefined): Promise<VdiDesktop | undefined> {
+  const servers = await tx.vdiDesktop.findMany({ where: { poolId, id: { not: except } }, orderBy: { serverSeenAt: { sort: "desc", nulls: "last" } } })
+  return servers.find(d => mayComeBack(d) && storedInfo(d)?.sessions.some(s => s.sid === sid))
+}
+
 /** The account of the person on `server`, with a place held from now on. `data`: what a new place changes. */
-async function hold(tx: Prisma.TransactionClient, server: VdiDesktop, { sid, accountName, vdiUserId }: Person, data: { placeAt?: Date; usedAt?: null } = {}): Promise<VdiServerAccount> {
-  const held = { ...data, accountName, heldUntil: new Date(Date.now() + RESERVED_MS) }
+async function hold(tx: Prisma.TransactionClient, server: VdiDesktop, { sid, accountName, vdiUserId }: Person, data: { placeAt?: Date; usedAt?: Date | null } = {}): Promise<VdiServerAccount> {
+  const held = { ...data, accountName, heldUntil: new Date((await databaseNow(tx)).getTime() + RESERVED_MS) }
   const account = await tx.vdiServerAccount.upsert({
     where: { desktopId_sid: { desktopId: server.id, sid } },
     create: { id: crypto.randomUUID(), desktopId: server.id, poolId: server.poolId, sid, ours: false, ...held },
@@ -81,8 +102,9 @@ async function openServers(tx: Prisma.TransactionClient, poolId: string, sid: st
 
 /**
  * The place of `person` in the pool, held for RESERVED_MS from now: the one they have,
- * whatever has become of its server since, or a new one. `app`: null to resume, which
- * gives no new one. `except`: a server that was just found off, for a new place.
+ * whatever has become of its server since, or one where Windows shows them, or a new one.
+ * `app`: null to resume, which gives no new one. `except`: a server that was just found
+ * off, for whoever has no place.
  *
  * A refusal does not hold a place any longer: one that opened nothing ends by itself,
  * and its owner can then go to another server.
@@ -90,11 +112,12 @@ async function openServers(tx: Prisma.TransactionClient, poolId: string, sid: st
 export function takePlace({ pool, person, app, except }: { pool: Pick<VdiPool, "id">; person: Person; app: VdiApp | null; except?: string }): Promise<PlaceResult> {
   return withPlaces(pool.id, async (tx): Promise<PlaceResult> => {
     const [place] = await standingPlaces(tx, pool.id, [person.sid])
-    if (place) {
-      const { desktop: server } = place
+    const server = place?.desktop ?? (await serverShowing(tx, pool.id, person.sid, except))
+    if (server) {
       if (server.state !== "ready") return { ok: false, code: "apps_unavailable" }
       if (app && !holds(server, app)) return { ok: false, code: "app_not_ready" }
-      return { ok: true, server, account: await hold(tx, server, person) }
+      const back = { placeAt: new Date(), usedAt: new Date() }
+      return { ok: true, server, account: await hold(tx, server, person, place ? {} : back) }
     }
     if (!app) return { ok: false, code: "signed_out" }
 
@@ -125,10 +148,10 @@ export async function dropPlacesOf(serverId: string): Promise<void> {
 }
 
 /**
- * What a look at `server`, asked at `askedAt`, says of its places. Whoever it does not
- * show loses theirs, unless they came after the question (`heldUntil` is then later), or
- * a portal has them connected. Whoever it shows is there: they get back a place they had
- * lost, unless they have one elsewhere.
+ * What a look at `server`, asked at `askedAt` by the clock of the database, says of its
+ * places. Whoever it does not show loses theirs, unless they came after the question
+ * (`heldUntil` is then later), or a portal has them connected. Whoever it shows is there:
+ * they get back a place they had lost, unless they have one elsewhere.
  */
 export async function settlePlaces(server: Pick<VdiDesktop, "id" | "poolId">, sessions: Pick<ServerSession, "sid">[], askedAt: Date): Promise<void> {
   const sids = [...new Set(sessions.map(s => s.sid))]
@@ -146,9 +169,12 @@ export async function settlePlaces(server: Pick<VdiDesktop, "id" | "poolId">, se
   })
 }
 
-/** Frees the reservations that ended without anything being opened, on servers that say nothing too. */
-export async function freeUnused(now: Date): Promise<void> {
-  const unused = { ...PLACED, usedAt: null, heldUntil: { lt: now }, ...NO_SESSION } satisfies Prisma.VdiServerAccountWhereInput
+/** Frees the reservations that ended without anything being opened, on servers that say nothing too. A pool that fails is said, and holds back no other. */
+export async function freeUnused(): Promise<void> {
+  const unused = { ...PLACED, usedAt: null, heldUntil: { lt: await databaseNow() }, ...NO_SESSION } satisfies Prisma.VdiServerAccountWhereInput
   const pools = await prisma.vdiServerAccount.findMany({ where: unused, distinct: ["poolId"], select: { poolId: true } })
-  for (const { poolId } of pools) await withPlaces(poolId, tx => tx.vdiServerAccount.updateMany({ where: { ...unused, poolId }, data: NO_PLACE }))
+  for (const { poolId } of pools) {
+    await withPlaces(poolId, tx => tx.vdiServerAccount.updateMany({ where: { ...unused, poolId }, data: NO_PLACE }))
+      .catch(e => logVdiFailure(`reservations of pool ${poolId} not freed`, e))
+  }
 }

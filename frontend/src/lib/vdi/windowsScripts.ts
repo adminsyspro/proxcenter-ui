@@ -657,37 +657,55 @@ Answer @{ ok = $true; member = $member }`, { input: true, locked: true })
 
 /**
  * The same for the accounts of an applications server, let in and put out together: the
- * checks take seconds, and are done once for all. Everybody it is given to `add` is
- * ProxCenter's to let in, and those to `remove` had been.
+ * checks take seconds, and are done once for all.
  *
- * An account Windows says is there already, though its SID could not be read, is
- * `there`, as one that was read: this call did not let it in. One that Windows refuses,
- * to let in or to put out, does not hold up the others: `$refused` has its code.
+ * Windows itself remembers those ProxCenter added, by SID, in a key that a restart
+ * leaves. ProxCenter cannot: after an answer that was lost, it would not know its own
+ * entry from one of an administrator. An account is written down before it is added, so
+ * that a script that is stopped midway leaves none that is forgotten, and only one that is
+ * written down is ever put out. One that was in is `ours` if it was written down before
+ * this call, else `there`: an administrator's, as one Windows says is there though its
+ * SID could not be read.
+ *
+ * One that Windows refuses, to let in or to put out, does not hold up the others:
+ * `$refused` has its code. `$removed`: those that left the group by this call.
  */
 export const CHANGE_SERVER_MEMBERS_SCRIPT = script(String.raw`${ASK}${NLTEST}$group = 'S-1-5-32-555'
 ${IN_DOMAIN}$step = 'account'
 $locals = @(Get-LocalUser | ForEach-Object { $_.Name })
-${CHANNEL_UP}${GROUP_MEMBERS}$refused = @{}
-foreach ($sid in $in['remove']) {
-  try { Remove-LocalGroupMember -SID $group -Member $sid }
+${CHANNEL_UP}${GROUP_MEMBERS}$step = 'ours'
+$ours = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('SOFTWARE\ProxCenter VDI Apps\Members')
+$refused = @{}
+$removed = @(foreach ($sid in $in['remove']) {
+  if ($null -eq $ours.GetValue($sid)) { continue }
+  try { Remove-LocalGroupMember -SID $group -Member $sid; $sid }
   catch {
-    if ($_.FullyQualifiedErrorId -like 'MemberNotFound*') { continue }
-${ERROR_ID}    $refused[$sid] = 'remove: {0} 0x{1:x8}' -f $id, $e.HResult
+    if ($_.FullyQualifiedErrorId -notlike 'MemberNotFound*') {
+${ERROR_ID}      $refused[$sid] = 'remove: {0} 0x{1:x8}' -f $id, $e.HResult
+      continue
+    }
   }
-}
+  $ours.DeleteValue($sid, $false)
+})
 $standing = @{}
 foreach ($a in $in['add']) {
   $sid = [string]$a['sid']
   if ($locals -contains $a['accountName']) { $standing[$sid] = 'local_twin'; continue }
-  if ($members -contains $sid) { $standing[$sid] = 'there'; continue }
-  try { Add-LocalGroupMember -SID $group -Member $sid; $standing[$sid] = 'added' }
+  $before = 'there'
+  if ($null -ne $ours.GetValue($sid)) { $before = 'ours' }
+  if ($members -contains $sid) { $standing[$sid] = $before; continue }
+  $ours.SetValue($sid, 1, 'DWord')
+  try { Add-LocalGroupMember -SID $group -Member $sid; $standing[$sid] = 'added'; continue }
   catch {
-    if ($_.FullyQualifiedErrorId -like 'MemberExists*') { $standing[$sid] = 'there'; continue }
-${ERROR_ID}    $refused[$sid] = 'allow: {0} 0x{1:x8}' -f $id, $e.HResult
-    $standing[$sid] = 'refused'
+    if ($_.FullyQualifiedErrorId -like 'MemberExists*') { $standing[$sid] = $before }
+    else {
+${ERROR_ID}      $refused[$sid] = 'allow: {0} 0x{1:x8}' -f $id, $e.HResult
+      $standing[$sid] = 'refused'
+    }
   }
+  if ($standing[$sid] -ne 'ours') { $ours.DeleteValue($sid, $false) }
 }
-Answer @{ ok = $true; members = $standing; refused = $refused }`, { input: true, locked: true })
+Answer @{ ok = $true; members = $standing; removed = $removed; refused = $refused }`, { input: true, locked: true })
 
 /**
  * The answer file is created with its final rights. The language, keyboard and

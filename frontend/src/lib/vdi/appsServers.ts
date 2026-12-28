@@ -29,10 +29,11 @@ import type { Prisma, VdiDesktop, VdiPool } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
 
 import { inAgentTurn } from "./agentTurns"
-import { accountsToTakeOut, takeOut } from "./appAccounts"
+import { accountsToTakeOut, takeOut, type Ask } from "./appAccounts"
 import { freeUnused, settlePlaces } from "./appPlaces"
 import { enabledApps, publishDue, publishTo } from "./appPublish"
 import { isApps } from "./appsPool"
+import { databaseNow } from "./databaseClock"
 import { located, locatedForWrite, nodeOf } from "./rdpSteps"
 import { holdsLease, isOurs, LeaseLost, message, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
 import { askOnce, questionOpen, stepMemory, sweepSteps, type StepMemory } from "./stepLooks"
@@ -60,7 +61,7 @@ export interface ServerMemory extends StepMemory {
   refusedAt?: Map<string, number>
 }
 
-/** `askedAt`: before the question, `at`: once it was answered. `licenseServer`: the one written after this look, if one was. */
+/** `askedAt`: before the question, by the clock of the database. `at`: once it was answered. `licenseServer`: the one written after this look, if one was. */
 type Look = { info: ServerInfo; askedAt: Date; at: Date; licenseServer?: string | null }
 
 const readyServers = (pool: PoolRow) => (isApps(pool) ? pool.desktops.filter(d => d.state === "ready") : [])
@@ -71,18 +72,16 @@ const inTurn = <T>(d: VdiDesktop, work: () => Promise<T>) => inAgentTurn(d.id, A
 
 /** Null when the server says nothing, or has no VM. */
 async function look(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, mem: ServerMemory): Promise<Look | null> {
-  let askedAt = pass.now
   const seen = await inTurn(d, async () => {
     const vm = await located(pass, pool, d, guests)
-    askedAt = pass.deps.now()
-    return vm && pass.deps.readServer(pool, vm)
+    return vm && { askedAt: await databaseNow(), ...(await pass.deps.readServer(pool, vm)) }
   })
   const why = seen?.status === "pending" ? seen.detail : undefined
   // Said once: what was known would otherwise get old without a reason. A silent agent has none to give.
   if (why && why !== mem.why) console.warn(`[vdi-reconciler] ${nameOf(d)} not looked at:`, why)
   mem.why = why
   if (seen?.status !== "ok") return null
-  const found: Look = { info: seen.info, askedAt, at: pass.deps.now() }
+  const found: Look = { info: seen.info, askedAt: seen.askedAt, at: pass.deps.now() }
   if (seen.info.roleInService) {
     if (d.licenseServer !== pool.licenseServer && since(pass, mem.notWrittenAt) >= AGAIN_AFTER_MS && (await writeLicenseServer(pass, pool, d, guests, mem))) {
       found.licenseServer = pool.licenseServer
@@ -136,25 +135,28 @@ async function publish(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests,
  */
 async function scheduleRemovals(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, mem: ServerMemory): Promise<void> {
   if (!pool.enabled || !pool.domainId || since(pass, mem.notTakenOutAt) < AGAIN_AFTER_MS) return
-  const { now, audit } = pass.deps
   const refusedAt = (mem.refusedAt ??= new Map())
   const except = [...refusedAt].filter(([, at]) => since(pass, at) < AGAIN_AFTER_MS).map(([id]) => id)
   try {
-    if ((await accountsToTakeOut(pool.id, d.id, except, now())).length === 0) return
+    if ((await accountsToTakeOut(pool.id, d.id, except)).length === 0) return
     const { dnsName: domain } = await prisma.vdiDomain.findUniqueOrThrow({ where: { id: pool.domainId }, select: { dnsName: true } })
     await inTurn(d, async () => {
-      const vm = await locatedForWrite(pass, pool, d, guests, { state: "ready", pool: { enabled: true } })
-      if (!vm) return
-      const refused = await takeOut({ pool, server: d, except, ask: change => pass.deps.changeServerMembers(pool, vm, { domain, ...change }), audit, now })
+      const reach = async () => {
+        const vm = await locatedForWrite(pass, pool, d, guests, { state: "ready", pool: { enabled: true } })
+        if (!vm) return null
+        const ask: Ask = change => pass.deps.changeServerMembers(pool, vm, { domain, ...change })
+        return ask
+      }
+      const refused = await takeOut({ pool, server: d, except, reach, audit: pass.deps.audit })
       for (const id of refusedAt.keys()) if (!except.includes(id) && !(id in refused)) refusedAt.delete(id)
       for (const [id, code] of Object.entries(refused)) {
         if (!refusedAt.has(id)) console.error(`[vdi-reconciler] account ${id} not taken out of ${nameOf(d)}:`, code)
-        refusedAt.set(id, now().getTime())
+        refusedAt.set(id, pass.deps.now().getTime())
       }
     })
   } catch (e) {
     if (e instanceof LeaseLost) return
-    mem.notTakenOutAt = now().getTime()
+    mem.notTakenOutAt = pass.deps.now().getTime()
     console.error(`[vdi-reconciler] accounts of ${nameOf(d)} not settled:`, message(e))
   }
 }
@@ -177,7 +179,7 @@ function mayAnswer(d: VdiDesktop, guests: Guests): boolean {
 
 /** The looks that are due, all at once. `guests` is null when the inventory cannot be read: nothing is asked then. */
 export async function lookAtServers(pass: Pass, pools: { pool: PoolRow; guests: Guests | null }[]): Promise<void> {
-  await freeUnused(pass.now).catch(e => console.error("[vdi-reconciler] reservations not freed:", message(e)))
+  await freeUnused().catch(e => console.error("[vdi-reconciler] reservations not freed:", message(e)))
   sweepSteps(pass.memory.servers, new Set(pools.flatMap(p => readyServers(p.pool).map(d => d.id))))
   const looks: Promise<() => Promise<void>>[] = []
   for (const { pool, guests } of pools) {

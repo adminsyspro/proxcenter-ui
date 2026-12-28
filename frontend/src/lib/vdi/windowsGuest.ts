@@ -214,17 +214,19 @@ export async function allowDomainUser(
 
 /** The most accounts, or applications, one call takes. */
 export const CALL_MAX = 50
-const SERVER_MEMBER = ["there", "added", "local_twin", "refused"] as const
+const SERVER_MEMBER = ["there", "added", "ours", "local_twin", "refused"] as const
 export type ServerMember = (typeof SERVER_MEMBER)[number]
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value)
 
 /**
  * Lets the domain accounts of `add` open a session on an applications server, and puts
- * those of `remove` out: ones ProxCenter had let in. An account with a local twin is not
- * let in, and the others are. `there`: it was in already, by us or by an administrator.
+ * those of `remove` out. An account with a local twin is not let in, and the others are.
+ * Windows remembers whom ProxCenter added. Already in: `ours` if it was one of them, by an
+ * earlier call whose answer may have been lost, `there` if an administrator let it in.
+ * Only one of ours is ever put out: for another, `remove` does nothing, without a word.
  *
- * `refused`: a code for each account, of either list, that Windows would not let in or put
+ * `removed`: those that left by this call. `refused`: a code for each account, of either list, that Windows would not let in or put
  * out; the others are done all the same. Fails, with the details of `allowDomainUser`, for
  * what is common to all: the domain, its channel, the members, the lock.
  */
@@ -232,7 +234,7 @@ export async function changeServerMembers(
   target: AgentTarget,
   input: { domain: string; add: { sid: string; accountName: string }[]; remove: string[] },
   signal: AbortSignal,
-): Promise<{ ok: true; members: Record<string, ServerMember>; refused: Record<string, string> } | { ok: false; detail: string }> {
+): Promise<{ ok: true; members: Record<string, ServerMember>; removed: string[]; refused: Record<string, string> } | { ok: false; detail: string }> {
   const { domain, remove } = input
   const add = input.add.map(({ sid, accountName }) => ({ sid, accountName }))
   const sids = [...add.map(a => a.sid), ...remove]
@@ -241,7 +243,7 @@ export async function changeServerMembers(
   if (!sids.every(sid => DOMAIN_ACCOUNT_SID.test(sid)) || new Set(sids).size !== sids.length || !add.every(a => a.accountName.trim())) return failed("invalid_input")
   const r = await act(target, CHANGE_SERVER_MEMBERS_COMMAND, { domain, add, remove }, undefined, signal)
   if (r.ok === false) return failed(STARTING.test(r.detail) ? AGENT_SILENT : codeOnly(r.detail))
-  const { members: said, refused: codes } = r.value
+  const { members: said, removed, refused: codes } = r.value
   if (!isRecord(said) || !isRecord(codes) || Object.keys(said).length !== add.length) return failed("unreadable_answer")
   const refused: Record<string, string> = {}
   for (const [sid, code] of Object.entries(codes)) {
@@ -254,7 +256,8 @@ export async function changeServerMembers(
     if (!member || (member === "refused") !== (sid in refused)) return failed("unreadable_answer")
     members[sid] = member
   }
-  return { ok: true, members, refused }
+  if (!Array.isArray(removed) || !removed.every(sid => remove.includes(sid) && !(sid in refused))) return failed("unreadable_answer")
+  return { ok: true, members, removed, refused }
 }
 
 /** Starts sysprep, which leaves Windows on when it is done: see `sysprepState`. */

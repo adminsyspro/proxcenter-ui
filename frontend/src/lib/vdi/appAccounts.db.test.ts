@@ -10,7 +10,6 @@ import { prismaTest, testSchema } from '@/__tests__/setup/prisma-test'
 
 const m = vi.hoisted(() => ({ change: vi.fn<(...a: any[]) => Promise<any>>(), audit: vi.fn<(...a: any[]) => Promise<any>>() }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
-vi.mock('@/lib/audit', () => ({ audit: m.audit }))
 vi.mock('./windowsGuest', async io => ({ ...(await io<typeof import('./windowsGuest')>()), changeServerMembers: m.change }))
 
 const { inAgentTurn } = await import('./agentTurns')
@@ -29,6 +28,8 @@ const DOMAIN = { name: 'Corp', dnsName: 'corp.test' }
 const LOST = { ok: false, detail: 'agent_silent' }
 
 let group: Set<string>
+/** Those of the group that Windows remembers ProxCenter added. */
+let ours: Set<string>
 /** The local accounts of the server, and what Windows answers for those it refuses. */
 let locals: Set<string>
 let refuses: Map<string, string>
@@ -36,18 +37,21 @@ let log: ReturnType<typeof vi.spyOn>
 
 async function asWindowsDoes(_target: unknown, { add, remove }: { add: { sid: string; accountName: string }[]; remove: string[] }) {
   const refused: Record<string, string> = {}
-  for (const sid of remove) {
-    if (refuses.has(sid)) refused[sid] = refuses.get(sid)!
-    else group.delete(sid)
-  }
+  const removed = remove.filter(sid => {
+    if (!ours.has(sid)) return false
+    if (refuses.has(sid)) { refused[sid] = refuses.get(sid)!; return false }
+    ours.delete(sid)
+    return group.delete(sid)
+  })
   const members = Object.fromEntries(add.map(({ sid, accountName }) => {
     if (locals.has(accountName)) return [sid, 'local_twin']
-    if (group.has(sid)) return [sid, 'there']
-    if (refuses.has(sid)) { refused[sid] = refuses.get(sid)!; return [sid, 'refused'] }
+    if (group.has(sid)) return [sid, ours.has(sid) ? 'ours' : 'there']
+    if (refuses.has(sid)) { refused[sid] = refuses.get(sid)!; ours.delete(sid); return [sid, 'refused'] }
     group.add(sid)
+    ours.add(sid)
     return [sid, 'added']
   }))
-  return { ok: true, members, refused }
+  return { ok: true, members, removed, refused }
 }
 
 const right = (over: Record<string, unknown> = { vdiUserId: 'alice' }, id = 'e1', appId = 'a1') => prismaTest.vdiAppEntitlement.create({ data: { id, appId, ...over } })
@@ -59,29 +63,33 @@ const waits = (id: string, sid: string, over: Record<string, unknown> = {}, vdiU
 /** Somebody let in long ago, whose group says so. */
 const inside = (id: string, sid: string, over: Record<string, unknown> = {}, vdiUserId: string | null = id) => {
   group.add(sid)
+  ours.add(sid)
   return waits(id, sid, { ours: true, admittedAt: inMinutes(-60), placeAt: null, heldUntil: null, ...over }, vdiUserId)
 }
 const row = (id = 'alice') => prismaTest.vdiServerAccount.findUnique({ where: { id } })
 const server = () => prismaTest.vdiDesktop.findUniqueOrThrow({ where: { id: 'd1' } })
 const enter = async (id = 'alice', signal = never) => letIn({
-  pool: await prismaTest.vdiPool.findUniqueOrThrow({ where: { id: 'p1' } }), server: await server(), account: (await row(id)) ?? ({ id } as any), domain: DOMAIN, target, signal,
+  pool: await prismaTest.vdiPool.findUniqueOrThrow({ where: { id: 'p1' } }), server: await server(), account: (await row(id)) ?? ({ id } as any), domain: DOMAIN, target, signal, audit: m.audit,
 })
 const change = (change: unknown) => m.change(target, change, never)
 const leave = async (over: Record<string, unknown> = {}) => takeOut({
-  pool: await prismaTest.vdiPool.findUniqueOrThrow({ where: { id: 'p1' } }), server: await server(), except: [], ask: change, audit: m.audit, now: () => new Date(), ...over,
+  pool: await prismaTest.vdiPool.findUniqueOrThrow({ where: { id: 'p1' } }), server: await server(), except: [], reach: async () => change, audit: m.audit, ...over,
 } as any)
 const audited = () => m.audit.mock.calls.map(([e]) => [e.details.change, e.details.windowsAccountSid])
 const said = () => log.mock.calls.flat().join('\n')
 
 beforeEach(async () => {
   group = new Set()
+  ours = new Set()
   locals = new Set()
   refuses = new Map()
   _resetTraces()
   log = vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(clock, 'sleep').mockResolvedValue(undefined)
   m.change.mockReset().mockImplementation(asWindowsDoes)
-  m.audit.mockReset().mockResolvedValue('a')
+  let told = 0
+  m.audit.mockReset().mockImplementation(async e => prismaTest.auditLog.create({ data: { ...e, id: `t4-${++told}`, timestamp: new Date() } }))
+  await prismaTest.auditLog.deleteMany()
   await resetVdi()
   await pool({ type: 'apps' })
   await desktop('d1', 28601, 'ready', { name: 'srv-1' })
@@ -159,17 +167,54 @@ describe('letIn', () => {
     await waits('gone', sidOf(7), {}, 'alice')
     expect(await Promise.all([enter(), enter('bob'), enter('gone')])).toEqual([{ ok: false, code: 'windows_account_local_twin' }, { ok: true }, { ok: false, code: 'windows_account_failed' }])
     expect([...group]).toEqual([BOB])
-    for (const id of ['alice', 'gone']) expect(await row(id)).toMatchObject({ ours: false, admittedAt: null })
+    for (const id of ['alice', 'gone']) expect((await row(id))?.admittedAt).toBeNull()
     expect(said()).toMatch(/account gone .*d1 \(VMID 28601\).*PrincipalNotFound/)
     expect(audited()).toEqual([['added', BOB]])
   })
 
-  it('does not claim one that an administrator had let in', async () => {
-    group.add(ALICE)
-    await waits('alice', ALICE)
+  /** What an administrator let in stays so, whatever ProxCenter believed meanwhile. */
+  const staysTheirs = async () => {
     expect(await enter()).toEqual({ ok: true })
     expect(await row()).toMatchObject({ ours: false, admittedAt: expect.any(Date) })
+    await noRight()
+    await prismaTest.vdiServerAccount.updateMany({ data: { placeAt: null, heldUntil: null } })
+    await leave()
+    expect([...group]).toEqual([ALICE])
     expect(m.audit).not.toHaveBeenCalled()
+  }
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['at once', async () => {}],
+    ['after a caller who left', async () => {
+      const time = new AbortController()
+      m.change.mockImplementationOnce(async () => { time.abort(); throw new Error('Cancelled') })
+      expect(await enter('alice', time.signal)).toEqual({ ok: false, code: 'slow' })
+    }],
+    ['after a silence', async () => { m.change.mockResolvedValueOnce(LOST) }],
+    ['after a Windows that did not reach its domain', async () => {
+      m.change.mockResolvedValueOnce({ ok: false, detail: 'channel: win32_1311 0x80131501' })
+      expect(await enter()).toEqual({ ok: false, code: 'windows_domain_unreachable' })
+    }],
+    ['after the call of somebody else, which claimed it and was lost', async () => {
+      await waits('bob', BOB)
+      const time = new AbortController()
+      m.change.mockImplementationOnce(async (_t, c) => { expect(c.add).toHaveLength(2); time.abort(); throw new Error('Cancelled') })
+      expect(await enter('bob', time.signal)).toEqual({ ok: false, code: 'slow' })
+      await prismaTest.vdiServerAccount.delete({ where: { id: 'bob' } })
+    }],
+    ['beside another ProxCenter that asks the same', async () => {
+      m.change.mockImplementationOnce(async (t, c) => {
+        // It has claimed the row as we did, and has its answer first.
+        const r = await asWindowsDoes(t, c)
+        await prismaTest.vdiServerAccount.update({ where: { id: 'alice' }, data: { ours: false, admittedAt: new Date() } })
+        return r
+      })
+    }],
+  ])('knows for good the entry of an administrator, %s', async (_what, before) => {
+    group.add(ALICE)
+    await waits('alice', ALICE)
+    await before()
+    await staysTheirs()
   })
 
   it('knows its own again after an answer that was lost, and tells the audit once', async () => {
@@ -191,20 +236,22 @@ describe('letIn', () => {
     expect(audited()).toEqual([['added', ALICE]])
   })
 
-  it('asks again for one whose admission was forgotten, which stays ours and is no news', async () => {
-    await inside('alice', ALICE, { admittedAt: null, placeAt: new Date(), heldUntil: inMinutes(3), usedAt: new Date() })
+  it('asks again for one whose admission was forgotten: it stays ours, and is no news, with a new place too', async () => {
+    await waits('alice', ALICE)
+    await enter()
+    await prismaTest.vdiServerAccount.update({ where: { id: 'alice' }, data: { admittedAt: null, usedAt: null } })
     expect(await enter()).toEqual({ ok: true })
-    expect(m.change).toHaveBeenCalledTimes(1)
+    expect(m.change).toHaveBeenCalledTimes(2)
     expect(await row()).toMatchObject({ ours: true, admittedAt: expect.any(Date) })
-    expect(m.audit).not.toHaveBeenCalled()
+    expect(audited()).toEqual([['added', ALICE]])
   })
 
-  it('says when the server does not reach its domain, in one line of the log, and claims nobody', async () => {
+  it('says when the server does not reach its domain, in one line of the log', async () => {
     await waits('alice', ALICE)
     m.change.mockResolvedValue({ ok: false, detail: 'channel: win32_1311 0x80131501' })
     for (let i = 0; i < 3; i++) expect(await enter()).toEqual({ ok: false, code: 'windows_domain_unreachable' })
     expect(log.mock.calls.flat().filter((line: string) => line.includes('win32_1311'))).toHaveLength(1)
-    expect(await row()).toMatchObject({ ours: false, admittedAt: null })
+    expect((await row())?.admittedAt).toBeNull()
     m.change.mockResolvedValue({ ok: false, detail: 'domain: other_domain 0x80131501' })
     expect(await enter()).toEqual({ ok: false, code: 'windows_account_failed' })
     expect(said()).toContain('other_domain')
@@ -222,26 +269,14 @@ describe('letIn', () => {
     expect(m.change).not.toHaveBeenCalled()
   })
 
-  it('leaves the account ours when another ProxCenter was the one that added it', async () => {
-    await waits('alice', ALICE)
-    m.change.mockImplementationOnce(async () => {
-      // The other one found our claim, added the account, and has recorded it.
-      group.add(ALICE)
-      await prismaTest.vdiServerAccount.update({ where: { id: 'alice' }, data: { ours: true, admittedAt: new Date() } })
-      return { ok: true, members: { [ALICE]: 'there' }, refused: {} }
-    })
-    expect(await enter()).toEqual({ ok: true })
-    expect((await row())?.ours).toBe(true)
-    expect(m.audit).not.toHaveBeenCalled()
-  })
-
-  it('takes back what another one gave up, when it is Windows that says who added it', async () => {
+  it('tells the audit once of an account that two ProxCenter let in together', async () => {
     await waits('alice', ALICE)
     m.change.mockImplementationOnce(async (t, c) => {
-      const r = await asWindowsDoes(t, c)
-      // The other one asked right after, and took the account for an administrator's.
-      await prismaTest.vdiServerAccount.update({ where: { id: 'alice' }, data: { ours: false, admittedAt: new Date() } })
-      return r
+      // The other one has added it, kept it and told of it, and we find it there.
+      await asWindowsDoes(t, c)
+      await prismaTest.vdiServerAccount.update({ where: { id: 'alice' }, data: { admittedAt: new Date() } })
+      await m.audit({ action: 'vdi.server.account', category: 'vdi', resourceType: 'vdi_desktop', resourceId: 'd1', details: { change: 'added', windowsAccountSid: ALICE } })
+      return asWindowsDoes(t, c)
     })
     expect(await enter()).toEqual({ ok: true })
     expect((await row())?.ours).toBe(true)
@@ -303,16 +338,14 @@ describe('takeOut', () => {
     expect([...group]).toEqual([])
   })
 
-  it('never takes out one that an administrator had let in', async () => {
-    group.add(ALICE)
-    await waits('alice', ALICE)
-    await enter()
-    m.change.mockClear()
+  it('never takes out one that an administrator had let in, though its row says ours', async () => {
+    await inside('alice', ALICE)
+    ours.clear()
     await noRight()
-    await prismaTest.vdiServerAccount.update({ where: { id: 'alice' }, data: { placeAt: null, heldUntil: null } })
-    await leave()
-    expect(m.change).not.toHaveBeenCalled()
+    expect(await leave()).toEqual({})
     expect([...group]).toEqual([ALICE])
+    expect(await row()).toBeNull()
+    expect(m.audit).not.toHaveBeenCalled()
   })
 
   it('leaves in the person whose right comes back during the removal', async () => {
@@ -322,8 +355,7 @@ describe('takeOut', () => {
     expect(await leave()).toEqual({})
     expect([...group]).toEqual([ALICE])
     expect(await row()).toMatchObject({ ours: true, admittedAt: expect.any(Date) })
-    // Nothing has changed for whoever reads it.
-    expect(m.audit).not.toHaveBeenCalled()
+    expect(audited()).toEqual([['removed', ALICE], ['added', ALICE]])
   })
 
   it('and lets them in again at their opening when Windows could not take them back', async () => {
@@ -335,6 +367,47 @@ describe('takeOut', () => {
     expect(await row()).toMatchObject({ ours: true, admittedAt: null })
     expect(await enter()).toEqual({ ok: true })
     expect([...group]).toEqual([ALICE])
+  })
+
+  it('tells of an account when it leaves Windows, though its row is kept a while, and once', async () => {
+    await inside('alice', ALICE, { placeAt: new Date(), heldUntil: inMinutes(3) })
+    await noRight()
+    await leave()
+    expect([...group]).toEqual([])
+    expect(await row()).toMatchObject({ admittedAt: null })
+    expect(audited()).toEqual([['removed', ALICE]])
+    await prismaTest.vdiServerAccount.update({ where: { id: 'alice' }, data: { heldUntil: inMinutes(-1) } })
+    await leave()
+    expect(await row()).toBeNull()
+    expect(audited()).toEqual([['removed', ALICE]])
+  })
+
+  it('tells of one whose removal gave no answer, once it is known', async () => {
+    await waits('alice', ALICE)
+    await enter()
+    await noRight()
+    await prismaTest.vdiServerAccount.update({ where: { id: 'alice' }, data: { heldUntil: inMinutes(-1) } })
+    m.change.mockImplementationOnce(async (t, c) => { await asWindowsDoes(t, c); return LOST })
+    await expect(leave()).rejects.toThrow('agent_silent')
+    expect(audited()).toEqual([['added', ALICE]])
+    await leave()
+    expect(audited()).toEqual([['added', ALICE], ['removed', ALICE]])
+  })
+
+  it('asks before each question whether it still may, and leaves the rest as it is', async () => {
+    for (let i = 0; i < 60; i++) await inside(`u${i}`, sidOf(3000 + i), {}, null)
+    const reach = vi.fn<() => Promise<any>>().mockResolvedValueOnce(change).mockResolvedValue(null)
+    expect(await leave({ reach })).toEqual({})
+    expect(m.change).toHaveBeenCalledTimes(1)
+    expect(await prismaTest.vdiServerAccount.count({ where: { admittedAt: { not: null } } })).toBe(10)
+    await prismaTest.vdiServerAccount.deleteMany()
+    // The same for one to be put back.
+    await inside('alice', ALICE)
+    await noRight()
+    m.change.mockReset().mockImplementationOnce(async (t, c) => { const r = await asWindowsDoes(t, c); await right(); return r })
+    await leave({ reach: vi.fn<() => Promise<any>>().mockResolvedValueOnce(change).mockResolvedValue(null) })
+    expect(m.change).toHaveBeenCalledTimes(1)
+    expect(await row()).toMatchObject({ admittedAt: null })
   })
 
   it('keeps the row while an opening may be under way, elsewhere too: the account it lets in goes later', async () => {
@@ -360,6 +433,7 @@ describe('takeOut', () => {
     for (let i = 0; i < 10; i++) {
       await prismaTest.vdiServerAccount.deleteMany()
       group.clear()
+      ours.clear()
       await inside('alice', ALICE, { placeAt: new Date(), heldUntil: inMinutes(3) })
       await noRight()
       m.change.mockImplementation(async (t, c) => { await new Promise(r => setTimeout(r, 5)); return asWindowsDoes(t, c) })

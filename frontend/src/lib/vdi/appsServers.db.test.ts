@@ -48,7 +48,7 @@ function lab(over: Partial<Deps> = {}) {
     prepareAppsServer: vi.fn(async () => ({ ok: true as const, state: 'ready' as const })),
     readServer: vi.fn(async () => seen()),
     publishApps: vi.fn(async () => ({ ok: true as const, missing: [] })),
-    changeServerMembers: vi.fn(async () => ({ ok: true as const, members: {}, refused: {} })),
+    changeServerMembers: vi.fn(async () => ({ ok: true as const, members: {}, removed: [], refused: {} })),
     builds: { provisioning: () => false } as unknown as Deps['builds'],
     audit: vi.fn(async () => 'a'),
     now: () => clock.t,
@@ -583,14 +583,17 @@ describe('the people of a pool', () => {
     await server(l)
     await account({ ...linked, heldUntil: at(-1) })
     l.deps.readServer = vi.fn(async () => {
-      l.clock.t = at(4 * MIN)
-      await prismaTest.vdiServerAccount.update({ where: { id: 'alice' }, data: { heldUntil: at(3 * MIN) } })
+      // Over by the time of the answer: by the clock of the database, as for all of them.
+      await new Promise(r => setTimeout(r, 20))
+      await prismaTest.vdiServerAccount.update({ where: { id: 'alice' }, data: { heldUntil: new Date() } })
+      await new Promise(r => setTimeout(r, 20))
       return seen({ sessions: [] })
     })
     await l.passAt(0)
-    // The answer came after the reservation, the question did not.
-    expect((await row())?.serverSeenAt).toEqual(at(4 * MIN))
     expect((await kept())?.placeAt).toEqual(OLD)
+    l.deps.readServer = vi.fn(async () => seen({ sessions: [] }))
+    await l.passAt(MIN)
+    expect((await kept())?.placeAt).toBeNull()
   })
 
   it('get nothing from a look that another ProxCenter has bettered', async () => {
@@ -606,17 +609,18 @@ describe('the people of a pool', () => {
     await office({ enabled: false })
     const l = lab()
     await server(l, 1, {}, 'stopped')
-    await account({ ...linked, usedAt: null, heldUntil: at(MIN) })
+    await account({ ...linked, usedAt: null, heldUntil: new Date(Date.now() + MIN) })
     await l.passAt(0)
     expect((await kept())?.placeAt).toEqual(OLD)
-    await l.passAt(MIN + 1)
+    await prismaTest.vdiServerAccount.updateMany({ data: { heldUntil: new Date() } })
+    await l.passAt(TICK)
     expect(looks(l)).toBe(0)
     expect((await kept())?.placeAt).toBeNull()
   })
 
   it('leave the server with their rights, once, after a look, and their session goes on', async () => {
     await office()
-    const l = lab()
+    const l = lab({ changeServerMembers: vi.fn(async (_p, _d, c) => ({ ok: true as const, members: {}, removed: c.remove, refused: {} })) })
     await server(l)
     await account(linked)
     await l.passAt(0)
@@ -648,10 +652,25 @@ describe('the people of a pool', () => {
     expect((await kept())?.admittedAt).toEqual(OLD)
   })
 
+  it.each<[string, (l: Lab) => Promise<unknown>]>([
+    ['the pool is paused', () => change({ enabled: false })],
+    ['the server is deleted', () => update({ state: 'deleting' })],
+    ['another ProxCenter has the lease', async l => { l.deps.acquireLease = async () => false }],
+  ])('are left where they are, past the first 50, once %s', async (_what, meanwhile) => {
+    await office()
+    const l = lab()
+    l.deps.changeServerMembers = vi.fn(async (_p, _d, c) => { await meanwhile(l); return { ok: true as const, members: {}, removed: c.remove, refused: {} } })
+    await server(l)
+    for (let i = 0; i < 60; i++) await account({ placeAt: null, heldUntil: null, usedAt: null }, `u${i}`, `S-1-5-21-1-2-3-${3000 + i}`)
+    await l.passAt(0)
+    expect(removals(l).map(([, c]) => (c as any).remove.length)).toEqual([50])
+    expect(await prismaTest.vdiServerAccount.count({ where: { admittedAt: OLD } })).toBe(10)
+  })
+
   it('that Windows would not put out wait 5 minutes, with one line in the log, and hold back nobody else', async () => {
     await office()
     const refused = { [ALICE]: 'remove: AccessDenied 0x80070005' }
-    const l = lab({ changeServerMembers: vi.fn(async (_p, _d, c) => ({ ok: true as const, members: {}, refused: c.remove.includes(ALICE) ? refused : {} })) })
+    const l = lab({ changeServerMembers: vi.fn(async (_p, _d, c) => ({ ok: true as const, members: {}, removed: [], refused: c.remove.includes(ALICE) ? refused : {} })) })
     await server(l)
     await account()
     await l.upTo(2 * MIN)

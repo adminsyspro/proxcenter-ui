@@ -309,8 +309,8 @@ describe('the steps that prepare a desktop for RDP', () => {
     await expect(deps.publishApps(apps, d, list, 7)).resolves.toEqual({ ok: true, missing: [] })
     expect(m.publishApps).toHaveBeenCalledExactlyOnceWith(target, { apps: list, revision: 7 }, expect.any(AbortSignal))
     const change = { domain: 'corp.test', add: [], remove: ['S-1-5-21-1-2-3-1104'] }
-    m.changeServerMembers.mockResolvedValue({ ok: true, members: {}, refused: {} })
-    await expect(deps.changeServerMembers(apps, d, change)).resolves.toEqual({ ok: true, members: {}, refused: {} })
+    m.changeServerMembers.mockResolvedValue({ ok: true, members: {}, removed: [], refused: {} })
+    await expect(deps.changeServerMembers(apps, d, change)).resolves.toEqual({ ok: true, members: {}, removed: [], refused: {} })
     expect(m.changeServerMembers).toHaveBeenCalledExactlyOnceWith(target, change, expect.any(AbortSignal))
     expect(limits.mock.calls).toEqual(Array(4).fill([150_000]))
     limits.mockRestore()

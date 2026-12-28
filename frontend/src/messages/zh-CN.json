@@ -18102,6 +18102,7 @@
         "desktop_abandon": "桌面已弃管",
         "server_maintenance": "服务器维护模式已开启或关闭",
         "server_session_close": "已关闭服务器上的会话",
+        "server_account": "已允许账户访问服务器或已移除",
         "session_disconnect": "会话已断开",
         "portal_login": "登录门户",
         "portal_login_failed": "门户登录被拒绝",

@@ -54,7 +54,7 @@ import { cachedNode, holdLease, isOurs, LeaseLost, message, safeAudit, schedule,
 import { endSessionRow } from "./sessionState"
 import { WAITS_FOR_DIRECTORY } from "./stuck"
 import { loadBuilds, runBuildSteps, type BuildMemory, type TemplateBuildDeps, type VmOwner } from "./templateBuild"
-import type { configureRdp, joinDomain, prepareAppsServer, publishApps, readServer, renewMachinePassword, WindowsDomain, WindowsIdentity, WindowsState } from "./windowsGuest"
+import type { changeServerMembers, configureRdp, joinDomain, prepareAppsServer, publishApps, readServer, renewMachinePassword, WindowsDomain, WindowsIdentity, WindowsState } from "./windowsGuest"
 
 export const VDI_RECONCILER_LEASE = "vdi-reconciler"
 export const VDI_RECONCILER_TICK_MS = 30_000
@@ -129,7 +129,7 @@ export interface VdiReconcilerDeps {
   /** Is the VM off, asked to Proxmox itself; throws when it does not say. */
   desktopStopped: (pool: VdiPool, desktop: DesktopVm) => Promise<boolean>
   /**
-   * The ten below ask the guest through its agent; they throw when Proxmox did not
+   * The eleven below ask the guest through its agent; they throw when Proxmox did not
    * answer. These three ask which system it runs first, unless `known` says it, and
    * write it there: then Windows (windowsGuest.ts) or Linux (linuxGuest.ts). While it
    * is not known they answer as for a silent agent, and run nothing in the guest.
@@ -152,6 +152,8 @@ export interface VdiReconcilerDeps {
   readServer: (pool: VdiPool, desktop: DesktopVm & Pick<VdiDesktop, "licenseServer">) => ReturnType<typeof readServer>
   /** Makes `apps` the applications of ours that an applications server allows. Not on one without the role. */
   publishApps: (pool: VdiPool, desktop: DesktopVm, apps: PublishedApp[], revision: number) => ReturnType<typeof publishApps>
+  /** Lets domain accounts into an applications server, and puts out some that ProxCenter had let in. */
+  changeServerMembers: (pool: VdiPool, desktop: DesktopVm, change: Parameters<typeof changeServerMembers>[1]) => ReturnType<typeof changeServerMembers>
   /** One look at the address of the desktop, inside the networks of the pool. */
   desktopAddress: (pool: VdiPool, desktop: DesktopVm) => Promise<AddressResult>
   /** What only a template build asks for, but for `provisioning`. */

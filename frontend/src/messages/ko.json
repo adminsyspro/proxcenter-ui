@@ -18102,6 +18102,7 @@
         "desktop_abandon": "데스크톱 관리 포기됨",
         "server_maintenance": "서버 유지 관리 모드 켜짐 또는 꺼짐",
         "server_session_close": "서버에서 세션 닫힘",
+        "server_account": "서버에 계정 허용 또는 제거됨",
         "session_disconnect": "세션 연결 끊김",
         "portal_login": "포털 로그인",
         "portal_login_failed": "포털 로그인 거부됨",

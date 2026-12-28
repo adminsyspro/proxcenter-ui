@@ -28,6 +28,7 @@ const m = vi.hoisted(() => ({
   prepareAppsServer: vi.fn<(...a: any[]) => Promise<any>>(),
   readServer: vi.fn<(...a: any[]) => Promise<any>>(),
   publishApps: vi.fn<(...a: any[]) => Promise<any>>(),
+  changeServerMembers: vi.fn<(...a: any[]) => Promise<any>>(),
   desktopAddress: vi.fn<(...a: any[]) => Promise<any>>(),
   getInventorySWR: vi.fn<(...a: any[]) => Promise<any>>(),
   tryAcquireLease: vi.fn<(...a: any[]) => Promise<boolean>>(),
@@ -46,7 +47,7 @@ vi.mock('@/lib/tenant/vmidRange', async (io) => ({
   noteRecentVmidAllocation: m.noteRecent,
 }))
 vi.mock('@/lib/cache/inventoryCache', () => ({ forgetCachedGuest: m.forgetCachedGuest, setCachedGuestStatus: m.setCachedGuestStatus }))
-vi.mock('./windowsGuest', () => ({ AGENT_SILENT: 'agent_silent', windowsState: m.windowsState, configureRdp: m.configureRdp, readIdentity: m.readIdentity, readDomain: m.readDomain, joinDomain: m.joinDomain, renewMachinePassword: m.renewMachinePassword, prepareAppsServer: m.prepareAppsServer, readServer: m.readServer, publishApps: m.publishApps }))
+vi.mock('./windowsGuest', () => ({ AGENT_SILENT: 'agent_silent', windowsState: m.windowsState, configureRdp: m.configureRdp, readIdentity: m.readIdentity, readDomain: m.readDomain, joinDomain: m.joinDomain, renewMachinePassword: m.renewMachinePassword, prepareAppsServer: m.prepareAppsServer, readServer: m.readServer, publishApps: m.publishApps, changeServerMembers: m.changeServerMembers }))
 vi.mock('./linuxGuest', () => ({ guestOs: m.guestOs, linuxState: m.linuxState, configureLinux: m.configureLinux, linuxIdentity: m.linuxIdentity }))
 vi.mock('./templateOs', () => ({ templateOs: m.templateOs }))
 vi.mock('./desktopAddress', () => ({ desktopAddress: m.desktopAddress }))
@@ -292,7 +293,7 @@ describe('the steps that prepare a desktop for RDP', () => {
     limits.mockRestore()
   })
 
-  it('gives a server the licence server of its pool and its applications, and looks at it with the one it was last given', async () => {
+  it('gives a server the licence server of its pool, its applications and its accounts, and looks at it with the one it was last given', async () => {
     const limits = vi.spyOn(AbortSignal, 'timeout')
     const target = { conn: { id: 'c1' }, node: 'pve2', vmid: 28610 }
     m.prepareAppsServer.mockResolvedValue({ ok: true, state: 'installing' })
@@ -307,7 +308,11 @@ describe('the steps that prepare a desktop for RDP', () => {
     expect(m.readServer).toHaveBeenCalledExactlyOnceWith(target, { licenseServer: 'old.corp.test' }, expect.any(AbortSignal))
     await expect(deps.publishApps(apps, d, list, 7)).resolves.toEqual({ ok: true, missing: [] })
     expect(m.publishApps).toHaveBeenCalledExactlyOnceWith(target, { apps: list, revision: 7 }, expect.any(AbortSignal))
-    expect(limits.mock.calls).toEqual(Array(3).fill([150_000]))
+    const change = { domain: 'corp.test', add: [], remove: ['S-1-5-21-1-2-3-1104'] }
+    m.changeServerMembers.mockResolvedValue({ ok: true, members: {}, refused: {} })
+    await expect(deps.changeServerMembers(apps, d, change)).resolves.toEqual({ ok: true, members: {}, refused: {} })
+    expect(m.changeServerMembers).toHaveBeenCalledExactlyOnceWith(target, change, expect.any(AbortSignal))
+    expect(limits.mock.calls).toEqual(Array(4).fill([150_000]))
     limits.mockRestore()
   })
 

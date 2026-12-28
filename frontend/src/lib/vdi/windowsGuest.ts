@@ -213,7 +213,7 @@ export async function allowDomainUser(
 }
 
 /** The most accounts, or applications, one call takes. */
-const CALL_MAX = 50
+export const CALL_MAX = 50
 const SERVER_MEMBER = ["there", "added", "local_twin", "refused"] as const
 export type ServerMember = (typeof SERVER_MEMBER)[number]
 

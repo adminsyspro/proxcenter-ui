@@ -1,0 +1,154 @@
+/**
+ * The places of the people on the servers of a pool of applications (roadmap#285). A
+ * person is a domain account, by its SID, whatever the realm they come by: one place, on
+ * one server of the pool. It is reserved before anything long is done, for RESERVED_MS,
+ * and kept until Windows no longer shows them: a session that is cut off keeps its
+ * memory, and maybe work that was not saved.
+ *
+ * Order of the locks. Whatever takes, frees or gives back places, and any write to
+ * several accounts at once, first takes the lock of the pool (`withPlaces`), then the
+ * rows. The holders of the row of a pool (appCatalogue.ts, poolDomain.ts) or of a server
+ * (appPublish.ts) never ask for that lock, so nobody waits in a circle. Nor may they.
+ */
+import type { Prisma, VdiApp, VdiDesktop, VdiPool, VdiServerAccount } from "@prisma/client"
+
+import { prisma } from "@/lib/db/prisma"
+
+import { holds } from "./apps"
+import { APPS_LIMITS, seenLately, storedInfo, wentMissing } from "./appsPool"
+import type { ServerSession } from "./windowsGuest"
+
+/** For the tries of a portal, up to a session that Windows shows. */
+const RESERVED_MS = 3 * 60_000
+
+const PLACED = { placeAt: { not: null } } satisfies Prisma.VdiServerAccountWhereInput
+const NO_PLACE = { placeAt: null, heldUntil: null, usedAt: null }
+const NO_SESSION = { sessions: { none: { endedAt: null } } } satisfies Prisma.VdiServerAccountWhereInput
+
+export type Person = { sid: string; accountName: string; vdiUserId: string }
+export type PlaceResult =
+  | { ok: true; server: VdiDesktop; account: VdiServerAccount }
+  | { ok: false; code: "apps_full" | "apps_unavailable" | "app_not_ready" | "signed_out" }
+
+/** Runs `work` in a transaction that nothing else about the places of the pool runs beside. */
+export function withPlaces<T>(poolId: string, work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  return prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`vdi-places:${poolId}`}))`
+    return work(tx)
+  })
+}
+
+/**
+ * The places these people have in the pool. One on a server that is being destroyed, or
+ * cannot come back, counts for nothing, and is cleared here: the database refuses a
+ * second place beside it.
+ */
+async function standingPlaces(tx: Prisma.TransactionClient, poolId: string, sids: string[]) {
+  const places = await tx.vdiServerAccount.findMany({ where: { poolId, sid: { in: sids }, ...PLACED }, include: { desktop: true } })
+  const stands = ({ desktop }: { desktop: VdiDesktop }) => desktop.state === "ready" || wentMissing({ type: "apps" }, desktop)
+  await tx.vdiServerAccount.updateMany({ where: { id: { in: places.filter(p => !stands(p)).map(p => p.id) } }, data: NO_PLACE })
+  return places.filter(stands)
+}
+
+/** The account of the person on `server`, with a place held from now on. `data`: what a new place changes. */
+async function hold(tx: Prisma.TransactionClient, server: VdiDesktop, { sid, accountName, vdiUserId }: Person, data: { placeAt?: Date; usedAt?: null } = {}): Promise<VdiServerAccount> {
+  const held = { ...data, accountName, heldUntil: new Date(Date.now() + RESERVED_MS) }
+  const account = await tx.vdiServerAccount.upsert({
+    where: { desktopId_sid: { desktopId: server.id, sid } },
+    create: { id: crypto.randomUUID(), desktopId: server.id, poolId: server.poolId, sid, ours: false, ...held },
+    update: held,
+  })
+  const link = { accountId: account.id, vdiUserId }
+  await tx.vdiServerAccountUser.upsert({ where: { accountId_vdiUserId: link }, create: link, update: {} })
+  return account
+}
+
+/** The servers open to new people, by name, and how many are there without counting `sid`: those with a place and those of the last look. */
+async function openServers(tx: Prisma.TransactionClient, poolId: string, sid: string, except: string | undefined) {
+  const servers = await tx.vdiDesktop.findMany({
+    where: { poolId, state: "ready", maintenanceAt: null, id: { not: except } },
+    include: { serverAccounts: { where: PLACED, select: { sid: true } }, pool: { select: { sessionsPerServer: true } } },
+    orderBy: { name: "asc" },
+  })
+  return servers.flatMap(({ serverAccounts, pool, ...server }) => {
+    const info = storedInfo(server)
+    if (!info?.roleInService) return []
+    const people = new Set([...serverAccounts, ...info.sessions].map(p => p.sid))
+    people.delete(sid)
+    return [{ server, people: people.size, full: people.size >= (pool.sessionsPerServer ?? APPS_LIMITS.defaultSessions) }]
+  })
+}
+
+/**
+ * The place of `person` in the pool, held for RESERVED_MS from now: the one they have,
+ * whatever has become of its server since, or a new one. `app`: null to resume, which
+ * gives no new one. `except`: a server that was just found off, for a new place.
+ *
+ * A refusal does not hold a place any longer: one that opened nothing ends by itself,
+ * and its owner can then go to another server.
+ */
+export function takePlace({ pool, person, app, except }: { pool: Pick<VdiPool, "id">; person: Person; app: VdiApp | null; except?: string }): Promise<PlaceResult> {
+  return withPlaces(pool.id, async (tx): Promise<PlaceResult> => {
+    const [place] = await standingPlaces(tx, pool.id, [person.sid])
+    if (place) {
+      const { desktop: server } = place
+      if (server.state !== "ready") return { ok: false, code: "apps_unavailable" }
+      if (app && !holds(server, app)) return { ok: false, code: "app_not_ready" }
+      return { ok: true, server, account: await hold(tx, server, person) }
+    }
+    if (!app) return { ok: false, code: "signed_out" }
+
+    const servers = await openServers(tx, pool.id, person.sid, except)
+    // One that hangs shows nobody: it must not look like the least busy.
+    const [best] = servers.filter(s => !s.full && holds(s.server, app))
+      .toSorted((a, b) => Number(seenLately(b.server)) - Number(seenLately(a.server)) || a.people - b.people)
+    if (best) return { ok: true, server: best.server, account: await hold(tx, best.server, person, { placeAt: new Date(), usedAt: null }) }
+    if (servers.some(s => holds(s.server, app))) return { ok: false, code: "apps_full" }
+    return { ok: false, code: servers.some(s => !s.full) ? "app_not_ready" : "apps_unavailable" }
+  })
+}
+
+/** A session was opened with this place. */
+export async function markUsed(accountId: string): Promise<void> {
+  await prisma.vdiServerAccount.updateMany({ where: { id: accountId, ...PLACED }, data: { usedAt: new Date() } })
+}
+
+/** Windows refused the account: it is asked again at the next opening. */
+export async function forgetAdmission(accountId: string): Promise<void> {
+  await prisma.vdiServerAccount.updateMany({ where: { id: accountId }, data: { admittedAt: null } })
+}
+
+/** Proxmox says that the server is off: nobody is on it. */
+export async function dropPlacesOf(serverId: string): Promise<void> {
+  const server = await prisma.vdiDesktop.findUnique({ where: { id: serverId }, select: { poolId: true } })
+  if (server) await withPlaces(server.poolId, tx => tx.vdiServerAccount.updateMany({ where: { desktopId: serverId, ...PLACED }, data: NO_PLACE }))
+}
+
+/**
+ * What a look at `server`, asked at `askedAt`, says of its places. Whoever it does not
+ * show loses theirs, unless they came after the question (`heldUntil` is then later), or
+ * a portal has them connected. Whoever it shows is there: they get back a place they had
+ * lost, unless they have one elsewhere.
+ */
+export async function settlePlaces(server: Pick<VdiDesktop, "id" | "poolId">, sessions: Pick<ServerSession, "sid">[], askedAt: Date): Promise<void> {
+  const sids = [...new Set(sessions.map(s => s.sid))]
+  await withPlaces(server.poolId, async tx => {
+    const here = { desktopId: server.id }
+    await tx.vdiServerAccount.updateMany({ where: { ...here, sid: { notIn: sids }, ...PLACED, heldUntil: { lt: askedAt }, ...NO_SESSION }, data: NO_PLACE })
+    await tx.vdiServerAccount.updateMany({ where: { ...here, sid: { in: sids }, ...PLACED, usedAt: null }, data: { usedAt: askedAt } })
+    const without = await tx.vdiServerAccount.findMany({ where: { ...here, sid: { in: sids }, placeAt: null }, select: { sid: true } })
+    if (without.length === 0) return
+    const elsewhere = await standingPlaces(tx, server.poolId, without.map(a => a.sid))
+    await tx.vdiServerAccount.updateMany({
+      where: { ...here, sid: { in: sids, notIn: elsewhere.map(a => a.sid) }, placeAt: null },
+      data: { placeAt: askedAt, heldUntil: askedAt, usedAt: askedAt },
+    })
+  })
+}
+
+/** Frees the reservations that ended without anything being opened, on servers that say nothing too. */
+export async function freeUnused(now: Date): Promise<void> {
+  const unused = { ...PLACED, usedAt: null, heldUntil: { lt: now }, ...NO_SESSION } satisfies Prisma.VdiServerAccountWhereInput
+  const pools = await prisma.vdiServerAccount.findMany({ where: unused, distinct: ["poolId"], select: { poolId: true } })
+  for (const { poolId } of pools) await withPlaces(poolId, tx => tx.vdiServerAccount.updateMany({ where: { ...unused, poolId }, data: NO_PLACE }))
+}

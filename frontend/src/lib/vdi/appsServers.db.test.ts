@@ -1,7 +1,7 @@
 /**
  * roadmap#285: the servers of a pool of applications once they are ready: who is on
- * them, the licence server and the applications they are given, and their start when
- * they are found off.
+ * them, the licence server and the applications they are given, the places and the
+ * accounts of their people, and their start when they are found off.
  * Rows are real, Proxmox and the guests are fakes. Their preparation is in
  * reconciler.db.test.ts.
  */
@@ -48,6 +48,7 @@ function lab(over: Partial<Deps> = {}) {
     prepareAppsServer: vi.fn(async () => ({ ok: true as const, state: 'ready' as const })),
     readServer: vi.fn(async () => seen()),
     publishApps: vi.fn(async () => ({ ok: true as const, missing: [] })),
+    changeServerMembers: vi.fn(async () => ({ ok: true as const, members: {}, refused: {} })),
     builds: { provisioning: () => false } as unknown as Deps['builds'],
     audit: vi.fn(async () => 'a'),
     now: () => clock.t,
@@ -539,6 +540,161 @@ describe('the applications of a pool', () => {
     free()
     await pass
     expect(order.at(-1)).toBe('applications')
+  })
+})
+
+describe('the people of a pool', () => {
+  const ALICE = 'S-1-5-21-1-2-3-1104'
+  /** Let in long ago, with a place that was used. */
+  const account = (over: Record<string, unknown> = {}, id = 'alice', sid = ALICE) => prismaTest.vdiServerAccount.create({
+    data: { id, desktopId: 'd1', poolId: 'p1', sid, accountName: id, ours: true, admittedAt: OLD, placeAt: OLD, heldUntil: OLD, usedAt: OLD, ...over },
+  })
+  const kept = (id = 'alice') => prismaTest.vdiServerAccount.findUnique({ where: { id } })
+  const removals = (l: Lab) => vi.mocked(l.deps.changeServerMembers).mock.calls.map(([, d, change]) => [d.vmid, change])
+  /** The pool with its domain, and Alice with a right in it. */
+  async function office(more: Record<string, unknown> = {}) {
+    await prismaTest.vdiDomain.create({ data: { id: 'dom1', name: 'Corp', dnsName: 'corp.test', netbiosName: 'CORP', controllers: ['dc1.corp.test'], caPem: 'x', bindUser: 'svc', bindPasswordEnc: 'x', computersOu: 'OU=x' } as any })
+    await pool({ domainId: 'dom1', ...more })
+    await prismaTest.vdiRealm.create({ data: { id: 'r1', tenantId: 'default', kind: 'ldap', name: 'corp' } })
+    await prismaTest.vdiUser.create({ data: { id: 'u1', realmId: 'r1', tenantId: 'default', subject: 's', email: 'a@x.test' } })
+    await prismaTest.vdiApp.create({ data: { id: 'a1', poolId: 'p1', alias: 'pxc-1', name: 'Calc', path: 'C:\\calc.exe', entitlements: { create: { id: 'e1', vdiUserId: 'u1' } } } })
+  }
+  const linked = { users: { create: { vdiUserId: 'u1' } } }
+  const away = async () => { await prismaTest.vdiRealm.delete({ where: { id: 'r1' } }) }
+
+  it('keep their place while a look shows them, and lose it with the first that does not', async () => {
+    await office()
+    const l = lab()
+    await server(l)
+    await account(linked)
+    await l.passAt(0)
+    expect((await kept())?.placeAt).toEqual(OLD)
+    l.deps.readServer = vi.fn(async () => ({ status: 'pending' as const }))
+    await l.upTo(3 * MIN)
+    expect((await kept())?.placeAt).toEqual(OLD)
+    l.deps.readServer = vi.fn(async () => seen({ sessions: [] }))
+    await l.upTo(4 * MIN)
+    expect(await kept()).toMatchObject({ placeAt: null, admittedAt: OLD })
+  })
+
+  it('keep it when they came between the question and its answer', async () => {
+    await office()
+    const l = lab()
+    await server(l)
+    await account({ ...linked, heldUntil: at(-1) })
+    l.deps.readServer = vi.fn(async () => {
+      l.clock.t = at(4 * MIN)
+      await prismaTest.vdiServerAccount.update({ where: { id: 'alice' }, data: { heldUntil: at(3 * MIN) } })
+      return seen({ sessions: [] })
+    })
+    await l.passAt(0)
+    // The answer came after the reservation, the question did not.
+    expect((await row())?.serverSeenAt).toEqual(at(4 * MIN))
+    expect((await kept())?.placeAt).toEqual(OLD)
+  })
+
+  it('get nothing from a look that another ProxCenter has bettered', async () => {
+    await office()
+    const l = lab({ readServer: vi.fn(async () => { await update({ serverSeenAt: at(MIN) }); return seen({ sessions: [] }) }) })
+    await server(l)
+    await account(linked)
+    await l.passAt(0)
+    expect((await kept())?.placeAt).toEqual(OLD)
+  })
+
+  it('lose a reservation that opened nothing, on a server that is silent or off', async () => {
+    await office({ enabled: false })
+    const l = lab()
+    await server(l, 1, {}, 'stopped')
+    await account({ ...linked, usedAt: null, heldUntil: at(MIN) })
+    await l.passAt(0)
+    expect((await kept())?.placeAt).toEqual(OLD)
+    await l.passAt(MIN + 1)
+    expect(looks(l)).toBe(0)
+    expect((await kept())?.placeAt).toBeNull()
+  })
+
+  it('leave the server with their rights, once, after a look, and their session goes on', async () => {
+    await office()
+    const l = lab()
+    await server(l)
+    await account(linked)
+    await l.passAt(0)
+    expect(removals(l)).toEqual([])
+    await away()
+    await l.upTo(3 * MIN)
+    expect(removals(l)).toEqual([[28601, { domain: 'corp.test', add: [], remove: [ALICE] }]])
+    expect(await kept()).toBeNull()
+    expect(l.deps.audit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ action: 'vdi.server.account', tenantId: 'default', details: expect.objectContaining({ change: 'removed' }) }))
+    // Windows still shows them, and counts as such.
+    expect((await row())?.serverInfo).toMatchObject({ sessions: [{ sid: ALICE }] })
+  })
+
+  it.each<[string, (l: Lab) => Promise<unknown>]>([
+    ['in a paused pool', () => change({ enabled: false })],
+    ['of a silent server', async l => { l.deps.readServer = vi.fn(async () => ({ status: 'pending' as const })) }],
+    ['when the pool is paused since the look', async l => { l.deps.readServer = vi.fn(async () => { await change({ enabled: false }); return seen() }) }],
+    ['when the server is deleted since the look', async l => { l.deps.readServer = vi.fn(async () => { await update({ state: 'deleting' }); return seen() }) }],
+    ['when its VMID is another VM\'s by now', async l => { l.deps.readServer = vi.fn(async () => { l.guests.get(28601)!.name = 'prod-db'; return seen() }) }],
+  ])('are not taken out %s', async (_what, meanwhile) => {
+    await office()
+    const l = lab()
+    await server(l)
+    await account(linked)
+    await away()
+    await meanwhile(l)
+    await l.passAt(0)
+    expect(removals(l)).toEqual([])
+    expect((await kept())?.admittedAt).toEqual(OLD)
+  })
+
+  it('that Windows would not put out wait 5 minutes, with one line in the log, and hold back nobody else', async () => {
+    await office()
+    const refused = { [ALICE]: 'remove: AccessDenied 0x80070005' }
+    const l = lab({ changeServerMembers: vi.fn(async (_p, _d, c) => ({ ok: true as const, members: {}, refused: c.remove.includes(ALICE) ? refused : {} })) })
+    await server(l)
+    await account()
+    await l.upTo(2 * MIN)
+    await account({}, 'bob', 'S-1-5-21-1-2-3-1105')
+    await l.upTo(4 * MIN)
+    expect(removals(l).map(([, c]) => (c as any).remove)).toEqual([[ALICE], ['S-1-5-21-1-2-3-1105']])
+    expect(await kept('bob')).toBeNull()
+    await l.upTo(12 * MIN)
+    expect(removals(l)).toHaveLength(4)
+    expect(logged.filter(t => t.includes('AccessDenied'))).toHaveLength(1)
+    expect(logged.join()).not.toContain(ALICE)
+    expect(await kept()).toMatchObject({ admittedAt: null })
+  })
+
+  it.each([
+    ['does not answer', async () => ({ ok: false as const, detail: AGENT_SILENT }), AGENT_SILENT],
+    ['is out of reach', async () => { throw new Error('PVE 595') }, 'PVE 595'],
+  ])('are tried again after 5 minutes when Windows %s, and the look is kept', async (_what, changeServerMembers, said) => {
+    await office()
+    const l = lab({ changeServerMembers: vi.fn(changeServerMembers) })
+    await server(l)
+    await account()
+    await l.passAt(0)
+    expect(await row()).toMatchObject({ serverInfo: INFO, serverSeenAt: NOW })
+    await l.upTo(4.5 * MIN)
+    expect(removals(l)).toHaveLength(1)
+    expect(logged.filter(t => t.includes(said))).toHaveLength(1)
+    await l.upTo(5 * MIN)
+    expect(removals(l)).toHaveLength(2)
+    expect(await kept()).not.toBeNull()
+  })
+
+  it('leave the look of a server alone when their places cannot be settled', async () => {
+    await office()
+    const l = lab()
+    await server(l)
+    const failing = vi.spyOn(prismaTest.vdiServerAccount, 'findMany').mockRejectedValue(new Error('database gone'))
+    const settling = vi.spyOn(prismaTest, '$transaction').mockRejectedValue(new Error('database gone'))
+    await l.passAt(0)
+    failing.mockRestore()
+    settling.mockRestore()
+    expect(await row()).toMatchObject({ serverInfo: INFO, serverSeenAt: NOW })
+    expect(logged.join()).toContain('database gone')
   })
 })
 

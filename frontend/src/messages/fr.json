@@ -18116,6 +18116,7 @@
         "desktop_abandon": "Poste abandonné",
         "server_maintenance": "Maintenance du serveur activée ou désactivée",
         "server_session_close": "Session fermée sur un serveur",
+        "server_account": "Compte admis sur un serveur ou retiré",
         "session_disconnect": "Session déconnectée",
         "portal_login": "Connexion au portail",
         "portal_login_failed": "Connexion au portail refusée",

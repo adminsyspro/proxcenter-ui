@@ -18102,6 +18102,7 @@
         "desktop_abandon": "Escritorio abandonado",
         "server_maintenance": "Mantenimiento del servidor activado o desactivado",
         "server_session_close": "Sesión cerrada en un servidor",
+        "server_account": "Cuenta admitida en un servidor o retirada",
         "session_disconnect": "Sesión desconectada",
         "portal_login": "Inicio de sesión en el portal",
         "portal_login_failed": "Inicio de sesión en el portal rechazado",

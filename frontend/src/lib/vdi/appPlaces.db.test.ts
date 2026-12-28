@@ -1,0 +1,347 @@
+/**
+ * roadmap#285: the places of the people on the servers of a pool of applications.
+ * The rows are real, and so is what happens at once: each caller has a transaction of
+ * its own in the test database.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { desktop, pool, resetVdi } from '@/app/api/v1/vdi/__tests__/vdiFixtures'
+import { prismaTest, testSchema } from '@/__tests__/setup/prisma-test'
+
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
+
+const { appDigest } = await import('./apps')
+const { dropPlacesOf, forgetAdmission, freeUnused, markUsed, settlePlaces, takePlace } = await import('./appPlaces')
+
+const MIN = 60_000
+const ago = (minutes: number) => new Date(Date.now() - minutes * MIN)
+const sidOf = (n: number) => `S-1-5-21-1-2-3-${n}`
+const ALICE = { sid: sidOf(1104), accountName: 'alice', vdiUserId: 'alice' }
+const BOB = { sid: sidOf(1105), accountName: 'bob', vdiUserId: 'bob' }
+const POOL = { id: 'p1' }
+const CALC = { alias: 'pxc-000000000001', name: 'Calc', path: 'C:\\calc.exe', args: null }
+const HELD = { [CALC.alias]: { digest: appDigest(CALC), present: true }, written: 1 }
+
+const session = (sid: string, id = 2) => ({ id, sid, account: 'CORP\\somebody', connected: true })
+const info = (sids: string[] = [], over = {}) => ({ sessions: sids.map(session), trialDays: 90, roleInService: true, overridden: [], welcomeMessage: false, ...over })
+/** Ready, seen a moment ago with `sids` on it, and holding Calc. */
+const server = (n: number, over: Record<string, unknown> = {}, sids: string[] = []) =>
+  desktop(`d${n}`, 28600 + n, 'ready', { name: `srv-${n}`, rdpCertFingerprint: 'sha256:x', serverInfo: info(sids), serverSeenAt: ago(0.5), publishedApps: HELD, ...over })
+const change = (id: string, data: Record<string, unknown>) => prismaTest.vdiDesktop.update({ where: { id }, data })
+const app = () => prismaTest.vdiApp.findUniqueOrThrow({ where: { id: 'a1' } })
+const open = async (person = ALICE, more: Record<string, unknown> = {}) => takePlace({ pool: POOL, person, app: await app(), ...more })
+const resume = (person = ALICE) => takePlace({ pool: POOL, person, app: null })
+/** The server it answers, or the code. */
+const told = (r: Awaited<ReturnType<typeof takePlace>>) => (r.ok === true ? r.server.id : r.code)
+const places = async () => (await prismaTest.vdiServerAccount.findMany({ where: { placeAt: { not: null } }, orderBy: [{ desktopId: 'asc' }, { sid: 'asc' }] })).map(a => [a.desktopId, a.sid])
+const account = (desktopId: string, sid = ALICE.sid, over: Record<string, unknown> = {}) =>
+  prismaTest.vdiServerAccount.create({ data: { id: `${desktopId}:${sid}`, desktopId, poolId: 'p1', sid, accountName: 'x', ours: true, admittedAt: ago(60), ...over } })
+/** A place whose reservation ended `minutes` ago, and that was used. */
+const placed = (desktopId: string, sid = ALICE.sid, over: Record<string, unknown> = {}, minutes = 10) =>
+  account(desktopId, sid, { placeAt: ago(60), heldUntil: ago(minutes), usedAt: ago(59), ...over })
+const row = (id: string) => prismaTest.vdiServerAccount.findUniqueOrThrow({ where: { id } })
+const settle = async (id: string, sids: string[], askedAt = new Date()) => settlePlaces(await prismaTest.vdiDesktop.findUniqueOrThrow({ where: { id } }), sids.map(session), askedAt)
+
+beforeEach(async () => {
+  await resetVdi()
+  await pool({ type: 'apps', sessionsPerServer: 9 })
+  await prismaTest.vdiApp.create({ data: { id: 'a1', poolId: 'p1', ...CALC } })
+})
+
+describe('takePlace, at once', () => {
+  const crowd = (n: number) => Array.from({ length: n }, (_, i) => ({ sid: sidOf(2000 + i), accountName: `u${i}`, vdiUserId: 'alice' }))
+
+  it('gives 9 places to 10 people, and tells the last one that it is full', async () => {
+    await server(1)
+    const said = (await Promise.all(crowd(10).map(p => open(p)))).map(told)
+    expect(said.toSorted()).toEqual(['apps_full', ...Array(9).fill('d1')])
+    expect(await places()).toHaveLength(9)
+  })
+
+  it('spreads people who come together, one never too many on a server', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { sessionsPerServer: 2 } })
+    await server(1)
+    await server(2)
+    const said = (await Promise.all(crowd(5).map(p => open(p)))).map(told)
+    expect(said.toSorted()).toEqual(['apps_full', 'd1', 'd1', 'd2', 'd2'])
+  })
+
+  it('gives one place to a person who comes by two realms, from two devices', async () => {
+    await prismaTest.vdiRealm.create({ data: { id: 'r-sso', tenantId: 'default', kind: 'oidc', name: 'sso' } })
+    await prismaTest.vdiUser.create({ data: { id: 'alice-sso', realmId: 'r-sso', tenantId: 'default', subject: 'x', email: 'alice@x.test' } })
+    for (const n of [1, 2, 3]) await server(n)
+    const said = await Promise.all(['alice', 'alice-sso', 'alice', 'alice-sso'].map(vdiUserId => open({ ...ALICE, vdiUserId })))
+    expect(new Set(said.map(told)).size).toBe(1)
+    expect(await places()).toHaveLength(1)
+    expect((await prismaTest.vdiServerAccountUser.findMany({ orderBy: { vdiUserId: 'asc' } })).map(u => u.vdiUserId)).toEqual(['alice', 'alice-sso'])
+  })
+})
+
+describe('takePlace, for somebody new', () => {
+  it('reserves the place for 3 minutes, and says nothing yet of what Windows was asked', async () => {
+    await server(1)
+    const r = await open()
+    if (r.ok === false) throw new Error(r.code)
+    expect(r.server).toMatchObject({ id: 'd1', vmid: 28601, rdpCertFingerprint: 'sha256:x' })
+    expect(r.account).toMatchObject({ desktopId: 'd1', poolId: 'p1', sid: ALICE.sid, accountName: 'alice', ours: false, admittedAt: null, usedAt: null })
+    const left = r.account.heldUntil!.getTime() - Date.now()
+    expect(left).toBeGreaterThan(2.9 * MIN)
+    expect(left).toBeLessThanOrEqual(3 * MIN)
+  })
+
+  it('keeps what is known of an account that was there before', async () => {
+    await server(1)
+    await account('d1', ALICE.sid, { usedAt: ago(500) })
+    const r = await open()
+    expect(r).toMatchObject({ ok: true, account: { accountName: 'alice', ours: true, admittedAt: expect.any(Date), usedAt: null } })
+  })
+
+  it('takes a server that hangs last: it shows nobody', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { sessionsPerServer: 3 } })
+    await server(1, { serverSeenAt: ago(6) })
+    await server(2, {}, [sidOf(1), sidOf(2)])
+    expect(told(await open())).toBe('d2')
+    expect(told(await open(BOB))).toBe('d1')
+  })
+
+  it('takes the one with fewer people really there, with or without a place, each counted once, then the first by name', async () => {
+    await server(1, {}, [sidOf(1), sidOf(2)])
+    // One person who has a place and was seen, and one who is only on the way.
+    await server(2, {}, [sidOf(3)])
+    await placed('d2', sidOf(3))
+    await server(3, { name: 'srv-0' }, [])
+    await placed('d3', sidOf(4), { heldUntil: ago(-3), usedAt: null })
+    expect(told(await open())).toBe('d3')
+    expect(told(await open(BOB))).toBe('d2')
+  })
+
+  it('counts those who are signed in without a place as full, but not the person who asks', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { sessionsPerServer: 1 } })
+    await server(1, {}, [ALICE.sid])
+    expect(told(await open(BOB))).toBe('apps_full')
+    expect(told(await open())).toBe('d1')
+  })
+
+  it('takes 10 people on a server when the pool does not say how many', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { sessionsPerServer: null } })
+    await server(1, {}, Array.from({ length: 9 }, (_, i) => sidOf(i + 1)))
+    expect(told(await open())).toBe('d1')
+    expect(told(await open(BOB))).toBe('apps_full')
+  })
+
+  it('goes elsewhere than the server it is told to avoid', async () => {
+    await server(1)
+    expect(told(await open(ALICE, { except: 'd1' }))).toBe('apps_unavailable')
+    await server(2, { serverSeenAt: ago(60) })
+    expect(told(await open(ALICE, { except: 'd1' }))).toBe('d2')
+  })
+
+  const FULL = Array.from({ length: 9 }, (_, i) => sidOf(i + 1))
+  it.each([
+    ['apps_unavailable', 'no server', []],
+    ['apps_unavailable', 'a server in error', [{ state: 'error', error: 'vm_missing' }]],
+    ['apps_unavailable', 'a server in maintenance', [{ maintenanceAt: ago(1) }]],
+    ['apps_unavailable', 'a server never looked at', [{ serverInfo: null, serverSeenAt: null }]],
+    ['apps_unavailable', 'a server without its role', [{ serverInfo: info([], { roleInService: false }) }]],
+    ['apps_full', 'one full, and one without the application', [{ serverInfo: info(FULL) }, { publishedApps: null }]],
+    ['app_not_ready', 'one without the application', [{ publishedApps: null }, { state: 'deleting' }]],
+    ['app_not_ready', 'one that has not its program', [{ publishedApps: { [CALC.alias]: { digest: appDigest(CALC), present: false } } }]],
+    ['app_not_ready', 'one that has another version', [{ publishedApps: { [CALC.alias]: { digest: 'old', present: true } } }]],
+  ])('says %s with %s', async (code, _what, servers) => {
+    for (const [i, over] of servers.entries()) await server(i + 1, over)
+    expect(told(await open())).toBe(code)
+    expect(await prismaTest.vdiServerAccount.count()).toBe(0)
+  })
+
+  it('does not resume what is not there', async () => {
+    await server(1)
+    expect(told(await resume())).toBe('signed_out')
+  })
+})
+
+describe('takePlace, for somebody who has one', () => {
+  it.each([
+    ['full', { serverInfo: info(Array.from({ length: 20 }, (_, i) => sidOf(i + 1))) }],
+    ['in maintenance', { maintenanceAt: ago(5) }],
+    ['silent', { serverSeenAt: ago(60) }],
+  ])('gives it back on a server that is %s, where nobody new goes before the others', async (_what, over) => {
+    await server(1, over)
+    await server(2)
+    await placed('d1')
+    expect(told(await open())).toBe('d1')
+    expect(told(await resume())).toBe('d1')
+    expect(told(await open(BOB))).toBe('d2')
+    const { heldUntil, usedAt } = await row(`d1:${ALICE.sid}`)
+    expect(heldUntil!.getTime()).toBeGreaterThan(Date.now() + 2.9 * MIN)
+    expect(usedAt).not.toBeNull()
+  })
+
+  it('never opens a second server for an application that its own does not have', async () => {
+    await server(1, { publishedApps: null })
+    await server(2)
+    await placed('d1')
+    expect(told(await open())).toBe('app_not_ready')
+    expect(told(await resume())).toBe('d1')
+  })
+
+  it('says apps_unavailable while its server is missing, and leaves the reservation to end', async () => {
+    await server(1, { state: 'error', error: 'vm_missing' })
+    await server(2)
+    await placed('d1', ALICE.sid, { usedAt: null, heldUntil: ago(-1) })
+    const { heldUntil } = await row(`d1:${ALICE.sid}`)
+    expect(told(await open())).toBe('apps_unavailable')
+    expect((await row(`d1:${ALICE.sid}`)).heldUntil).toEqual(heldUntil)
+  })
+
+  it.each([
+    ['is being destroyed', { state: 'deleting' }],
+    ['failed for good', { state: 'error', error: 'rdp_role_failed' }],
+  ])('gives another one when its server %s', async (_what, over) => {
+    await server(1, over)
+    await server(2)
+    await placed('d1')
+    expect(told(await resume())).toBe('signed_out')
+    expect(told(await open())).toBe('d2')
+    expect(await places()).toEqual([['d2', ALICE.sid]])
+  })
+
+  it('and when it is gone with its places', async () => {
+    await server(1)
+    await server(2, { serverSeenAt: ago(60) })
+    expect(told(await open())).toBe('d1')
+    await prismaTest.vdiDesktop.delete({ where: { id: 'd1' } })
+    expect(await places()).toEqual([])
+    expect(told(await open())).toBe('d2')
+  })
+})
+
+describe('settlePlaces', () => {
+  it('frees the place of somebody whom a look no longer shows, and of nobody else', async () => {
+    await server(1)
+    await server(2)
+    await placed('d1')
+    await placed('d1', BOB.sid)
+    await placed('d2', sidOf(7))
+    await settle('d1', [BOB.sid])
+    expect(await places()).toEqual([['d1', BOB.sid], ['d2', sidOf(7)]])
+    expect(await row(`d1:${ALICE.sid}`)).toMatchObject({ placeAt: null, heldUntil: null, usedAt: null, ours: true, admittedAt: expect.any(Date) })
+  })
+
+  it('frees nothing on a look asked before the end of the reservation', async () => {
+    await server(1)
+    await placed('d1', ALICE.sid, {}, -2)
+    await settle('d1', [])
+    await placed('d1', BOB.sid, {}, 1)
+    await settle('d1', [], ago(2))
+    expect(await places()).toHaveLength(2)
+  })
+
+  it('nor while a portal still has a session of that account', async () => {
+    await server(1)
+    await placed('d1')
+    const portal = (id: string, over = {}) => prismaTest.vdiSession.create({ data: { id, desktopId: 'd1', vdiUserId: 'alice', protocol: 'rdp', serverAccountId: `d1:${ALICE.sid}`, ...over } })
+    await portal('s0', { endedAt: ago(30) })
+    await portal('s1')
+    await settle('d1', [])
+    expect(await places()).toHaveLength(1)
+    await prismaTest.vdiSession.update({ where: { id: 's1' }, data: { endedAt: new Date() } })
+    await settle('d1', [])
+    expect(await places()).toEqual([])
+  })
+
+  it('leaves the place to somebody who connects between the question and its answer, whoever is first', async () => {
+    await server(1)
+    for (let i = 0; i < 10; i++) {
+      await prismaTest.vdiServerAccount.deleteMany()
+      await placed('d1')
+      const askedAt = new Date()
+      const [r] = await Promise.all([open(), settle('d1', [], askedAt)])
+      expect(told(r)).toBe('d1')
+      expect(await places()).toEqual([['d1', ALICE.sid]])
+    }
+  })
+
+  it('gives a place back to a known account that a look shows, and to no stranger', async () => {
+    await server(1)
+    await account('d1')
+    await settle('d1', [ALICE.sid, sidOf(500)])
+    expect(await places()).toEqual([['d1', ALICE.sid]])
+    // It is one that was used: only a look can end it.
+    await freeUnused(new Date(Date.now() + 60 * MIN))
+    expect(await places()).toHaveLength(1)
+  })
+
+  it('but not a second one: the first stands, unless its server is being destroyed', async () => {
+    await server(1)
+    await server(2)
+    await account('d1')
+    await placed('d2')
+    await settle('d1', [ALICE.sid])
+    expect(await places()).toEqual([['d2', ALICE.sid]])
+    await change('d2', { state: 'deleting' })
+    await settle('d1', [ALICE.sid])
+    expect(await places()).toEqual([['d1', ALICE.sid]])
+  })
+
+  it('never ends in two places when a look and an opening come together', async () => {
+    await server(1, { publishedApps: null })
+    await server(2)
+    for (let i = 0; i < 10; i++) {
+      await prismaTest.vdiServerAccount.deleteMany()
+      await account('d1')
+      const [r] = await Promise.all([open(), settle('d1', [ALICE.sid])])
+      expect(['d2', 'app_not_ready']).toContain(told(r))
+      expect(await places()).toHaveLength(1)
+    }
+  })
+})
+
+describe('freeUnused', () => {
+  it('frees a reservation that opened nothing once it is over, of a silent server too', async () => {
+    await server(1, { serverSeenAt: ago(60) })
+    await placed('d1', ALICE.sid, { usedAt: null }, 0.1)
+    await placed('d1', BOB.sid, { usedAt: null }, -1)
+    // Used: who knows whether Windows still has them.
+    await placed('d1', sidOf(7))
+    // Its session has opened, and nobody has marked it yet.
+    await placed('d1', sidOf(8), { usedAt: null })
+    await prismaTest.vdiSession.create({ data: { id: 's1', desktopId: 'd1', vdiUserId: 'alice', protocol: 'rdp', serverAccountId: `d1:${sidOf(8)}` } })
+    await freeUnused(new Date())
+    expect((await places()).map(p => p[1])).toEqual([BOB.sid, sidOf(7), sidOf(8)])
+  })
+
+  it('leaves one that a look has shown there, though nobody marked it', async () => {
+    await server(1)
+    await placed('d1', ALICE.sid, { usedAt: null })
+    await settle('d1', [ALICE.sid])
+    await freeUnused(new Date())
+    expect(await places()).toHaveLength(1)
+  })
+})
+
+describe('what the broker says of an account', () => {
+  it('can be said twice, and of a row that is gone', async () => {
+    await server(1)
+    await placed('d1', ALICE.sid, { usedAt: null })
+    const id = `d1:${ALICE.sid}`
+    for (let i = 0; i < 2; i++) await markUsed(id)
+    expect((await row(id)).usedAt).not.toBeNull()
+    for (let i = 0; i < 2; i++) await forgetAdmission(id)
+    expect(await row(id)).toMatchObject({ admittedAt: null, ours: true, placeAt: expect.any(Date) })
+    for (let i = 0; i < 2; i++) await dropPlacesOf('d1')
+    expect(await row(id)).toMatchObject({ placeAt: null, heldUntil: null, usedAt: null })
+    // Without a place there is nothing in use.
+    await markUsed(id)
+    expect((await row(id)).usedAt).toBeNull()
+    await Promise.all([markUsed('gone'), forgetAdmission('gone'), dropPlacesOf('gone')])
+  })
+
+  it('frees the places of one server only', async () => {
+    await server(1)
+    await server(2)
+    await placed('d1')
+    await placed('d2', BOB.sid)
+    await dropPlacesOf('d1')
+    expect(await places()).toEqual([['d2', BOB.sid]])
+  })
+})

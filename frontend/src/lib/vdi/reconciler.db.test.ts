@@ -64,6 +64,7 @@ function fakes(over: Partial<Deps> = {}) {
     prepareAppsServer: vi.fn(async () => ({ ok: true as const, state: 'ready' as const })),
     readServer: vi.fn(async () => ({ status: 'pending' as const })),
     publishApps: vi.fn(async () => ({ ok: true as const, missing: [] })),
+    changeServerMembers: vi.fn(async () => ({ ok: true as const, members: {}, refused: {} })),
     // Not one build in these tests: templateBuild.db.test.ts has them.
     windowsState: vi.fn(async () => ({ status: 'pending' as const })),
     builds: { provisioning: vi.fn(() => false) } as unknown as Deps['builds'],

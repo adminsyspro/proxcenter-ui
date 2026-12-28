@@ -17686,6 +17686,7 @@
         "desktop_abandon": "Desktop aufgegeben",
         "server_maintenance": "Wartung des Servers ein- oder ausgeschaltet",
         "server_session_close": "Sitzung auf einem Server geschlossen",
+        "server_account": "Konto auf einem Server zugelassen oder entfernt",
         "session_disconnect": "Sitzung getrennt",
         "portal_login": "Anmeldung am Portal",
         "portal_login_failed": "Anmeldung am Portal abgelehnt",

@@ -27,7 +27,7 @@ export function storedInfo({ serverInfo }: Pick<VdiDesktop, "serverInfo">): Serv
 type Look = Pick<VdiDesktop, "serverInfo" | "serverSeenAt">
 type Guests = Map<number, ReconcilerGuest> | null
 
-const seenLately = ({ serverSeenAt }: Pick<Look, "serverSeenAt">) => serverSeenAt !== null && Date.now() - serverSeenAt.getTime() < LOOK_OLD_MS
+export const seenLately = ({ serverSeenAt }: Pick<Look, "serverSeenAt">) => serverSeenAt !== null && Date.now() - serverSeenAt.getTime() < LOOK_OLD_MS
 /** Did its last look, one that is not old, show people? */
 export const peopleSeenLately = (server: Look) => seenLately(server) && (storedInfo(server)?.sessions.length ?? 0) > 0
 

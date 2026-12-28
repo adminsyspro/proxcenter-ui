@@ -18115,6 +18115,7 @@
         "desktop_abandon": "Desktop abandoned",
         "server_maintenance": "Server maintenance turned on or off",
         "server_session_close": "Session closed on a server",
+        "server_account": "Account let into a server or taken out",
         "session_disconnect": "Session disconnected",
         "portal_login": "Signed in to the portal",
         "portal_login_failed": "Sign-in to the portal refused",

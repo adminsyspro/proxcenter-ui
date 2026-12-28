@@ -265,6 +265,8 @@ export type AuditAction =
   // A server of applications: closed to new people or open again, and one of them signed out
   | "vdi.server.maintenance"
   | "vdi.server.session_close"
+  // A domain account let into one, or taken out with its rights
+  | "vdi.server.account"
   | "vdi.session.start"
   | "vdi.session.end"
   | "vdi.session.disconnect"

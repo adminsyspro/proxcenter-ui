@@ -12,11 +12,12 @@
 import type { AgentTarget } from "@/lib/guestFileRestore/writers/agent"
 import { pveFetch } from "@/lib/proxmox/client"
 
+import { isAppAlias, isAppName, isProgramArgs, isProgramPath } from "./appFields"
 import { dnsName, RdpTicketData } from "./broker/schemas"
 import { act, AGENT_SILENT, codeOnly, failed, NO_ANSWER, pending, REFUSED, run, text, UNFINISHED, type Done, type Pending } from "./guestAgent"
 import {
-  ACCOUNT_NAME_MAX, ALLOW_DOMAIN_USER_COMMAND, CLOSE_SERVER_SESSION_COMMAND, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, JOIN_DOMAIN_COMMAND, LOCK_WORDS, PREPARE_APPS_SERVER_COMMAND,
-  READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, READ_SERVER_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND, SERVER_OCCUPIED_COMMAND, SERVER_SESSIONS_MAX, SERVER_SETTING_NAMES, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
+  ACCOUNT_NAME_MAX, ALLOW_DOMAIN_USER_COMMAND, CHANGE_SERVER_MEMBERS_COMMAND, CLOSE_SERVER_SESSION_COMMAND, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, ICON_BYTES_MAX, IDENTITY_MAX, JOIN_DOMAIN_COMMAND, LOCK_WORDS,
+  MENU_ICONS_MAX, MENU_PROGRAMS_MAX, PREPARE_APPS_SERVER_COMMAND, PUBLISH_APPS_COMMAND, READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, READ_PROGRAM_COMMAND, READ_SERVER_COMMAND, READ_START_MENU_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND, SERVER_OCCUPIED_COMMAND, SERVER_SESSIONS_MAX, SERVER_SETTING_NAMES, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
 } from "./windowsScripts"
 
 export { AGENT_SILENT, type Done, type Pending } from "./guestAgent"
@@ -37,6 +38,8 @@ export interface ServerSession { id: number; sid: string; account: string; conne
  * `welcomeMessage`: Windows shows one before each sign-in, and waits for a key.
  */
 export interface ServerInfo { sessions: ServerSession[]; trialDays: number | null; roleInService: boolean; overridden: string[]; welcomeMessage: boolean }
+/** An entry of the Start menu. `identity`: its System.AppUserModel.ID, by which its windows go. `icon`: a PNG in base64, as the guest made it. */
+export interface StartMenuProgram { name: string; path: string; args: string | null; identity: string | null; icon: string | null }
 export type SysprepState = Pending | { status: "sealed" } | { status: "failed"; detail: string }
 
 /** PowerShell alone takes several seconds to start in a Windows that has just booted. */
@@ -207,6 +210,44 @@ export async function allowDomainUser(
   return { ok: true, member }
 }
 
+/** The most accounts, or applications, one call takes. */
+const CALL_MAX = 50
+const SERVER_MEMBER = ["there", "added", "local_twin"] as const
+export type ServerMember = (typeof SERVER_MEMBER)[number]
+
+/**
+ * Lets the domain accounts of `add` open a session on an applications server, and puts
+ * those of `remove` out: ones ProxCenter had let in. An account with a local twin is not
+ * let in, and the others are. `there`: it was in already, by us or by an administrator.
+ *
+ * Fails, with the details of `allowDomainUser`, when Windows refused one of them; the
+ * others are done all the same, and can be asked again.
+ */
+export async function changeServerMembers(
+  target: AgentTarget,
+  input: { domain: string; add: { sid: string; accountName: string }[]; remove: string[] },
+  signal: AbortSignal,
+): Promise<{ ok: true; members: Record<string, ServerMember> } | { ok: false; detail: string }> {
+  const { domain, remove } = input
+  const add = input.add.map(({ sid, accountName }) => ({ sid, accountName }))
+  const sids = [...add.map(a => a.sid), ...remove]
+  if (!isDnsName(domain) || add.length > CALL_MAX || remove.length > CALL_MAX) return failed("invalid_input")
+  // An account asked for twice, or both ways: nobody could say how it ends.
+  if (!sids.every(sid => DOMAIN_ACCOUNT_SID.test(sid)) || new Set(sids).size !== sids.length || !add.every(a => a.accountName.trim())) return failed("invalid_input")
+  const r = await act(target, CHANGE_SERVER_MEMBERS_COMMAND, { domain, add, remove }, undefined, signal)
+  // As allowDomainUser: a Windows that has just started, or a controller it waits for.
+  if (r.ok === false) return failed(/^(?:(?:domain|members): TimeoutException|channel: starting) /.test(r.detail) ? AGENT_SILENT : codeOnly(r.detail))
+  const said = r.value.members
+  if (!said || typeof said !== "object" || Array.isArray(said) || Object.keys(said).length !== add.length) return failed("unreadable_answer")
+  const members: Record<string, ServerMember> = {}
+  for (const { sid } of add) {
+    const member = SERVER_MEMBER.find(m => m === (said as Record<string, unknown>)[sid])
+    if (!member) return failed("unreadable_answer")
+    members[sid] = member
+  }
+  return { ok: true, members }
+}
+
 /** Starts sysprep, which leaves Windows on when it is done: see `sysprepState`. */
 export async function startSysprep(target: AgentTarget, input: { adminPassword: string }, signal: AbortSignal): Promise<Done> {
   if (!input.adminPassword) return failed("invalid_input")
@@ -304,4 +345,71 @@ export async function closeServerSession(target: AgentTarget, input: { id: numbe
   const r = await act(target, CLOSE_SERVER_SESSION_COMMAND, { id, sid }, undefined, signal)
   if (r.ok === false) return failed(codeOnly(r.detail))
   return typeof r.value.closed === "boolean" ? { ok: true, closed: r.value.closed } : failed("unreadable_answer")
+}
+
+const PNG_START = Buffer.from("89504e470d0a1a0a", "hex")
+/** A PNG by its first bytes, whole in base64, and not too big. What is in it is not looked at. */
+function isIcon(value: unknown): value is string {
+  if (typeof value !== "string") return false
+  const bytes = Buffer.from(value, "base64")
+  return bytes.length <= ICON_BYTES_MAX && bytes.subarray(0, PNG_START.length).equals(PNG_START) && bytes.toString("base64") === value
+}
+const isArgs = (value: unknown): value is string => typeof value === "string" && isProgramArgs(value)
+const isIdentity = (value: unknown): value is string => typeof value === "string" && /^\P{C}+$/u.test(value) && value.length <= IDENTITY_MAX
+const isNullOr = <T>(value: unknown, is: (v: unknown) => v is T): value is T | null => value === null || is(value)
+
+/** Null for one that is not what the script says: the whole answer is then refused. */
+function startMenuProgram(value: unknown): StartMenuProgram | null {
+  const { name, path, args, identity, icon } = (value ?? {}) as Record<string, unknown>
+  if (typeof name !== "string" || !isAppName(name) || typeof path !== "string" || !isProgramPath(path)) return null
+  if (!isNullOr(args, isArgs) || !isNullOr(identity, isIdentity) || !isNullOr(icon, isIcon)) return null
+  return { name, path, args: args || null, identity, icon }
+}
+
+/**
+ * The programs of the Start menu everybody has on a server, by name, without its
+ * administration folder: 200 at most. Past 1 MiB of icons the next ones have none.
+ */
+export async function readStartMenu(target: AgentTarget, signal: AbortSignal): Promise<Pending | { status: "ok"; programs: StartMenuProgram[] }> {
+  const r = await run(target, READ_START_MENU_COMMAND, signal, READ_TIMEOUT_MS)
+  if (r.kind === "failed") return { status: "pending", detail: codeOnly(r.detail) }
+  if (r.kind !== "answer") return pending(r)
+  const said = r.value.programs
+  const unreadable: Pending = { status: "pending", detail: "unreadable_answer" }
+  if (!Array.isArray(said) || said.length > MENU_PROGRAMS_MAX) return unreadable
+  const programs = said.map(startMenuProgram).filter(p => p !== null)
+  if (programs.length !== said.length || programs.reduce((sum, p) => sum + (p.icon?.length ?? 0), 0) > MENU_ICONS_MAX) return unreadable
+  return { status: "ok", programs }
+}
+
+/** Whether a program is on a server, and its icon: for an application that is in no Start menu. */
+export async function readProgram(target: AgentTarget, input: { path: string }, signal: AbortSignal): Promise<Pending | { status: "ok"; exists: boolean; icon: string | null }> {
+  if (!isProgramPath(input.path)) return { status: "pending", detail: "invalid_input" }
+  const r = await run(target, READ_PROGRAM_COMMAND, signal, READ_TIMEOUT_MS, { path: input.path })
+  if (r.kind === "failed") return { status: "pending", detail: codeOnly(r.detail) }
+  if (r.kind !== "answer") return pending(r)
+  const { exists, icon } = r.value
+  if (typeof exists !== "boolean" || !isNullOr(icon, isIcon) || (icon && !exists)) return { status: "pending", detail: "unreadable_answer" }
+  return { status: "ok", exists, icon }
+}
+
+/**
+ * Makes `apps` the applications of ours that a server lets people open: the others of
+ * ours go, those an administrator added there stay. `missing`: the aliases whose
+ * program is not on the server, written all the same.
+ */
+export async function publishApps(
+  target: AgentTarget,
+  input: { apps: { alias: string; name: string; path: string; args: string | null }[] },
+  signal: AbortSignal,
+): Promise<{ ok: true; missing: string[] } | { ok: false; detail: string }> {
+  const apps = input.apps.map(({ alias, name, path, args }) => ({ alias, name, path, args: args ?? "" }))
+  const aliases = new Set(apps.map(a => a.alias))
+  if (apps.length > CALL_MAX || aliases.size !== apps.length) return failed("invalid_input")
+  if (!apps.every(a => isAppAlias(a.alias) && isAppName(a.name) && isProgramPath(a.path) && isProgramArgs(a.args))) return failed("invalid_input")
+  const r = await act(target, PUBLISH_APPS_COMMAND, { apps }, undefined, signal)
+  if (r.ok === false) return failed(codeOnly(r.detail))
+  const { missing } = r.value
+  if (!Array.isArray(missing) || !missing.every(a => aliases.has(a)) || new Set(missing).size !== missing.length) return failed("unreadable_answer")
+  return { ok: true, missing }
 }

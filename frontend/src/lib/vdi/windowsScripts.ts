@@ -13,6 +13,8 @@
 // in ASCII, since the agent and Proxmox do not agree on any other encoding.
 import { psCommand } from '@/lib/guestFileRestore/writers/agent'
 
+import { APP_NAME_MAX, PROGRAM_ARGS_MAX, PROGRAM_PATH, PROGRAM_PATH_MAX } from './appFields'
+
 /** The longest name Windows gives an account. */
 export const ACCOUNT_NAME_MAX = 20
 
@@ -585,6 +587,32 @@ $step = 'channel'
 if (-not @(Ask 20 ${CHANNEL})[0]) { throw 'channel_down' }
 Answer @{ ok = $true }`, { input: true, locked: true })
 
+/** What letting accounts in asks of Windows first; the reasons are at ALLOW_DOMAIN_USER_SCRIPT. */
+const IN_DOMAIN = String.raw`$step = 'domain'
+$system = @(Ask 8 'Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 5')[0]
+if (-not $system.PartOfDomain -or $system.Domain -ne $in['domain']) { throw 'other_domain' }
+`
+const CHANNEL_UP = String.raw`$step = 'channel'
+$verify = '/sc_verify:' + $in['domain']
+try {
+  try { Nltest 10 $verify }
+  catch [TimeoutException] { Nltest 15 $verify }
+  if ($said -notmatch '= 0 0x0') { throw 'unreadable' }
+} catch {
+  if (([Environment]::TickCount -band [int]::MaxValue) -lt 180000) { throw 'starting' }
+  throw
+}
+`
+/** `$members`: the SIDs of `$group`. One that cannot be read is not among them. */
+const GROUP_MEMBERS = String.raw`$step = 'members'
+$members = @(Ask 15 @'
+$members = [ADSI]('WinNT://' + [Environment]::MachineName + '/' + (Get-LocalGroup -SID $args[0]).Name + ',group')
+foreach ($m in @($members.Invoke('Members'))) {
+  try { ([Security.Principal.SecurityIdentifier]::new([byte[]]$m.GetType().InvokeMember('objectSid', 'GetProperty', $null, $m, $null), 0)).Value } catch {}
+}
+'@ @($group))
+`
+
 /**
  * Whether the domain account `sid` is one of the Remote Desktop users, and, once
  * ProxCenter has recorded it as its own (`claimed`), makes it one. `previousSid` is
@@ -609,29 +637,9 @@ Answer @{ ok = $true }`, { input: true, locked: true })
  * a session that is open goes on.
  */
 export const ALLOW_DOMAIN_USER_SCRIPT = script(String.raw`${ASK}${NLTEST}$group = 'S-1-5-32-555'
-$step = 'domain'
-$system = @(Ask 8 'Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 5')[0]
-if (-not $system.PartOfDomain -or $system.Domain -ne $in['domain']) { throw 'other_domain' }
-$step = 'account'
+${IN_DOMAIN}$step = 'account'
 if (@(Get-LocalUser | ForEach-Object { $_.Name }) -contains $in['accountName']) { throw 'local_twin' }
-$step = 'channel'
-$verify = '/sc_verify:' + $in['domain']
-try {
-  try { Nltest 10 $verify }
-  catch [TimeoutException] { Nltest 15 $verify }
-  if ($said -notmatch '= 0 0x0') { throw 'unreadable' }
-} catch {
-  if (([Environment]::TickCount -band [int]::MaxValue) -lt 180000) { throw 'starting' }
-  throw
-}
-$step = 'members'
-$members = @(Ask 15 @'
-$members = [ADSI]('WinNT://' + [Environment]::MachineName + '/' + (Get-LocalGroup -SID $args[0]).Name + ',group')
-foreach ($m in @($members.Invoke('Members'))) {
-  try { ([Security.Principal.SecurityIdentifier]::new([byte[]]$m.GetType().InvokeMember('objectSid', 'GetProperty', $null, $m, $null), 0)).Value } catch {}
-}
-'@ @($group))
-$member = 'absent'
+${CHANNEL_UP}${GROUP_MEMBERS}$member = 'absent'
 if ($members -contains $in['sid']) { $member = 'there' }
 $step = 'previous'
 if ($in['previousSid']) {
@@ -643,6 +651,37 @@ if ($member -eq 'absent' -and $in['claimed']) {
   catch { if ($_.FullyQualifiedErrorId -notlike 'MemberExists*') { throw }; $member = 'hidden' }
 }
 Answer @{ ok = $true; member = $member }`, { input: true, locked: true })
+
+/**
+ * The same for the accounts of an applications server, let in and put out together: the
+ * checks take seconds, and are done once for all. Everybody it is given to `add` is
+ * ProxCenter's to let in, and those to `remove` had been.
+ *
+ * An account Windows says is there already, though its SID could not be read, is
+ * `there`, as one that was read: this call did not let it in. One that is refused does
+ * not hold up the others: they are done, then the first refusal is told.
+ */
+export const CHANGE_SERVER_MEMBERS_SCRIPT = script(String.raw`${ASK}${NLTEST}$group = 'S-1-5-32-555'
+${IN_DOMAIN}$step = 'account'
+$locals = @(Get-LocalUser | ForEach-Object { $_.Name })
+${CHANNEL_UP}${GROUP_MEMBERS}$refused = $null
+foreach ($sid in $in['remove']) {
+  try { Remove-LocalGroupMember -SID $group -Member $sid }
+  catch { if ($_.FullyQualifiedErrorId -notlike 'MemberNotFound*' -and -not $refused) { $refused = @('remove', $_) } }
+}
+$standing = @{}
+foreach ($a in $in['add']) {
+  $sid = [string]$a['sid']
+  if ($locals -contains $a['accountName']) { $standing[$sid] = 'local_twin'; continue }
+  if ($members -contains $sid) { $standing[$sid] = 'there'; continue }
+  try { Add-LocalGroupMember -SID $group -Member $sid; $standing[$sid] = 'added' }
+  catch {
+    if ($_.FullyQualifiedErrorId -like 'MemberExists*') { $standing[$sid] = 'there' }
+    elseif (-not $refused) { $refused = @('allow', $_) }
+  }
+}
+if ($refused) { $step = $refused[0]; throw $refused[1] }
+Answer @{ ok = $true; members = $standing }`, { input: true, locked: true })
 
 /**
  * The answer file is created with its final rights. The language, keyboard and
@@ -1075,6 +1114,150 @@ ${sessions(String.raw`${SESSION_SID}  [DllImport("wtsapi32.dll", SetLastError = 
     return true;
   }`)}Answer @{ ok = $true; closed = [PxcSessions]::Close([int]$in['id'], [string]$in['sid']) }`, { input: true })
 
+/** The most a Start menu says: programs, bytes of one icon, characters of all of them in base64, characters of an identity. */
+export const MENU_PROGRAMS_MAX = 200
+export const ICON_BYTES_MAX = 64 * 1024
+export const MENU_ICONS_MAX = 1024 * 1024
+export const IDENTITY_MAX = 128
+
+/**
+ * `[PxcIcons]::Png`: an icon of a file at 64 px, a PNG in base64. Null for whatever
+ * reason there is none: a program is shown without. A negative number is that of a
+ * resource, a positive one a rank.
+ */
+const ICONS = String.raw`Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+public static class PxcIcons {
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)] static extern uint PrivateExtractIconsW(string file, int number, int width, int height, out IntPtr icon, out uint id, uint count, uint flags);
+  [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
+  public static string Png(string file, int number) {
+    IntPtr handle = IntPtr.Zero; uint id;
+    try {
+      if (PrivateExtractIconsW(file, number, 64, 64, out handle, out id, 1, 0) != 1 || handle == IntPtr.Zero) return null;
+      using (Icon icon = Icon.FromHandle(handle))
+      using (Bitmap picture = icon.ToBitmap())
+      using (MemoryStream png = new MemoryStream()) {
+        picture.Save(png, ImageFormat.Png);
+        return png.Length > ${ICON_BYTES_MAX} ? null : Convert.ToBase64String(png.ToArray());
+      }
+    } catch (Exception) { return null; } finally { if (handle != IntPtr.Zero) DestroyIcon(handle); }
+  }
+}
+'@
+`
+
+/**
+ * The programs of the Start menu that everybody has. The Shell gives the name Windows
+ * shows, in its language, where the files have theirs in English, and the identity its
+ * windows go by. WScript.Shell gives the target.
+ *
+ * What windowsGuest.ts would refuse is left out here, or cut: one odd shortcut must
+ * not hide the others. So are the administration folder, the junctions Windows keeps
+ * for the old names of its folders, and what targets the Installer folder: that file
+ * only holds the icon of a program, which Windows Installer finds by itself.
+ *
+ * An icon comes from a local file only: SYSTEM would sign in to the share of another.
+ * Nothing is changed, so the lock is not taken.
+ */
+export const READ_START_MENU_SCRIPT = script(String.raw`$step = 'icons'
+${ICONS}$step = 'menu'
+$shell = New-Object -ComObject Shell.Application
+$links = New-Object -ComObject WScript.Shell
+$root = [Environment]::GetFolderPath('CommonStartMenu')
+$tools = [Environment]::GetFolderPath('CommonAdminTools')
+$folders = New-Object Collections.Queue
+$folders.Enqueue($root)
+$found = @(while ($folders.Count) {
+  $folder = [string]$folders.Dequeue()
+  try {
+    $files = [IO.Directory]::GetFiles($folder, '*.lnk')
+    foreach ($d in [IO.Directory]::GetDirectories($folder)) {
+      if ($d -ne $tools -and -not ([IO.File]::GetAttributes($d) -band [IO.FileAttributes]::ReparsePoint)) { $folders.Enqueue($d) }
+    }
+  } catch { if ($folder -eq $root) { throw }; continue }
+  foreach ($file in $files) {
+    try {
+      $link = $links.CreateShortcut($file)
+      $path = [string]$link.TargetPath
+      $arguments = ([string]$link.Arguments).Trim()
+      if ($path.Length -gt ${PROGRAM_PATH_MAX} -or $arguments.Length -gt ${PROGRAM_ARGS_MAX} -or ($path + $arguments) -match '\p{C}') { continue }
+      if ($path -notmatch '${PROGRAM_PATH}' -or $path.StartsWith($windows + '\Installer\', 'OrdinalIgnoreCase') -or -not [IO.File]::Exists($path)) { continue }
+      $item = $shell.NameSpace($folder).ParseName([IO.Path]::GetFileName($file))
+      $name = ([string]$item.Name -replace '\.lnk$' -replace '\p{C}').Trim()
+      if ($name.Length -gt ${APP_NAME_MAX}) { $name = $name.Substring(0, ${APP_NAME_MAX}).Trim() }
+      if (-not $name) { continue }
+      $identity = [string]$item.ExtendedProperty('System.AppUserModel.ID')
+      if ($identity.Length -gt ${IDENTITY_MAX} -or $identity -match '\p{C}') { $identity = '' }
+      [pscustomobject]@{ name = $name; path = $path; arguments = $arguments; identity = $identity; icon = [string]$link.IconLocation }
+    } catch {}
+  }
+})
+$step = 'programs'
+$seen = New-Object 'Collections.Generic.HashSet[string]'
+$room = ${MENU_ICONS_MAX}
+$programs = @(foreach ($p in ($found | Sort-Object name, path, arguments | Where-Object { $seen.Add($_.path.ToLowerInvariant() + '|' + $_.arguments) } | Select-Object -First ${MENU_PROGRAMS_MAX})) {
+  $icon = $null
+  if ($p.icon -match '^(.+),\s*(-?\d{1,9})$') {
+    $number = [int]$Matches[2]
+    $file = [Environment]::ExpandEnvironmentVariables($Matches[1]).Trim('"')
+    if ($file -match '^[A-Za-z]:\\') { $icon = [PxcIcons]::Png($file, $number) }
+  }
+  if (-not $icon) { $icon = [PxcIcons]::Png($p.path, 0) }
+  if ($icon) { if ($icon.Length -gt $room) { $icon = $null } else { $room -= $icon.Length } }
+  $asked = $null
+  if ($p.arguments) { $asked = $p.arguments }
+  $identity = $null
+  if ($p.identity) { $identity = $p.identity }
+  @{ name = $p.name; path = $p.path; args = $asked; identity = $identity; icon = $icon }
+})
+Answer @{ ok = $true; programs = $programs }`)
+
+/** Whether a program is there, and its icon: for one that is in no Start menu. */
+export const READ_PROGRAM_SCRIPT = script(String.raw`$step = 'icons'
+${ICONS}$step = 'program'
+$path = [string]$in['path']
+$exists = [IO.File]::Exists($path)
+$icon = $null
+if ($exists) { $icon = [PxcIcons]::Png($path, 0) }
+Answer @{ ok = $true; exists = $exists; icon = $icon }`, { input: true })
+
+/**
+ * The programs people may open on a server. The list is read by Windows at each
+ * opening. It is applied first (`fDisabledAllowList` 0), what stays is written, and only
+ * then do the others go; those of an administrator, without our prefix, are theirs.
+ *
+ * `CommandLineSetting`: 0 takes no arguments, 2 imposes those of
+ * `RequiredCommandLine`. At no moment does an entry impose arguments it does not have.
+ */
+export const PUBLISH_APPS_SCRIPT = script(String.raw`$step = 'write'
+$list = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('SOFTWARE\Microsoft\Windows NT\CurrentVersion\Terminal Server\TSAppAllowList')
+$list.SetValue('fDisabledAllowList', 0, 'DWord')
+$entries = $list.CreateSubKey('Applications')
+$ours = @(foreach ($a in $in['apps']) { [string]$a['alias'] })
+$missing = @(foreach ($a in $in['apps']) {
+  $entry = $entries.CreateSubKey([string]$a['alias'])
+  $entry.SetValue('Name', [string]$a['name'], 'String')
+  $entry.SetValue('Path', [string]$a['path'], 'String')
+  if ($a['args']) {
+    $entry.SetValue('RequiredCommandLine', [string]$a['args'], 'String')
+    $entry.SetValue('CommandLineSetting', 2, 'DWord')
+  } else {
+    $entry.SetValue('CommandLineSetting', 0, 'DWord')
+    $entry.DeleteValue('RequiredCommandLine', $false)
+  }
+  $entry.Dispose()
+  if (-not [IO.File]::Exists([string]$a['path'])) { [string]$a['alias'] }
+})
+$step = 'remove'
+foreach ($name in $entries.GetSubKeyNames()) {
+  if ($name -clike 'pxc-*' -and $ours -notcontains $name) { $entries.DeleteSubKeyTree($name, $false) }
+}
+Answer @{ ok = $true; missing = $missing }`, { input: true, locked: true })
+
 export const WINDOWS_STATE_COMMAND = psCommand(WINDOWS_STATE_SCRIPT)
 export const CONFIGURE_RDP_COMMAND = psCommand(CONFIGURE_RDP_SCRIPT)
 export const READ_IDENTITY_COMMAND = psCommand(READ_IDENTITY_SCRIPT)
@@ -1089,3 +1272,7 @@ export const PREPARE_APPS_SERVER_COMMAND = psCommand(PREPARE_APPS_SERVER_SCRIPT)
 export const READ_SERVER_COMMAND = psCommand(READ_SERVER_SCRIPT)
 export const SERVER_OCCUPIED_COMMAND = psCommand(SERVER_OCCUPIED_SCRIPT)
 export const CLOSE_SERVER_SESSION_COMMAND = psCommand(CLOSE_SERVER_SESSION_SCRIPT)
+export const CHANGE_SERVER_MEMBERS_COMMAND = psCommand(CHANGE_SERVER_MEMBERS_SCRIPT)
+export const READ_START_MENU_COMMAND = psCommand(READ_START_MENU_SCRIPT)
+export const READ_PROGRAM_COMMAND = psCommand(READ_PROGRAM_SCRIPT)
+export const PUBLISH_APPS_COMMAND = psCommand(PUBLISH_APPS_SCRIPT)

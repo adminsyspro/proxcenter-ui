@@ -49,6 +49,8 @@ describe('entitledApps', () => {
     expect(apps.map(a => a.id)).toEqual(['calc', 'writer'])
     expect(apps[0].pool).toMatchObject({ id: 'office', type: 'apps' })
     expect(apps[0]).not.toHaveProperty('entitlements')
+    // Read at each opening: the pictures of a whole tenant are not.
+    expect(apps[0]).not.toHaveProperty('icon')
   })
 
   it('gives nothing for a group of the same name in another realm', async () => {

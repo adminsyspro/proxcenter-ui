@@ -18,10 +18,14 @@ export const newAlias = () => `pxc-${randomBytes(6).toString("hex")}`
 export const appDigest = ({ path, args, name }: Pick<VdiApp, "path" | "args" | "name">) =>
   createHash("sha256").update(JSON.stringify([path, args, name])).digest("hex")
 
+/** Without its picture, which only a list of them needs. */
+export type OpenableApp = Omit<VdiApp, "icon">
+
 /** The applications the principal may open, by name, each with its pool. */
-export async function entitledApps(p: VdiPrincipal): Promise<(VdiApp & { pool: VdiPool })[]> {
+export async function entitledApps(p: VdiPrincipal): Promise<(OpenableApp & { pool: VdiPool })[]> {
   const apps = await prisma.vdiApp.findMany({
     where: { enabled: true, pool: { tenantId: p.tenantId, type: "apps", enabled: true, deletingAt: null } },
+    omit: { icon: true },
     include: { pool: true, entitlements: { select: { vdiUserId: true, realmId: true, groupRef: true } } },
     orderBy: { name: "asc" },
   })

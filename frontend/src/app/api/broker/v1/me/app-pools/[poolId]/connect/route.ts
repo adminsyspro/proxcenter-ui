@@ -13,18 +13,19 @@
 // ends by itself.
 //
 // Nobody is on a server that Proxmox says is off: its places are dropped, and another
-// server is tried, once. This route starts none: the reconciler does, and the portal asks
-// again meanwhile (409 desktop_starting).
+// server is tried, once; as it is for somebody new when the VM is not ours. This route
+// starts none: the reconciler does, and the portal asks again meanwhile (409
+// desktop_starting).
 //
 // Neither the name of the server nor the path of a program is in an answer, nor in the
 // audit row of a failure: the ticket has the name of the pool, and the alias.
-import type { VdiApp, VdiDesktop, VdiServerAccount } from '@prisma/client'
+import type { VdiDesktop, VdiServerAccount } from '@prisma/client'
 
 import { getConnectionById } from '@/lib/connections/getConnection'
 import { prisma } from '@/lib/db/prisma'
 import { letIn } from '@/lib/vdi/appAccounts'
 import { dropPlacesOf, takePlace } from '@/lib/vdi/appPlaces'
-import { entitledApps, holds, lacksProgram } from '@/lib/vdi/apps'
+import { entitledApps, holds, lacksProgram, type OpenableApp } from '@/lib/vdi/apps'
 import { auditVdiPortal } from '@/lib/vdi/broker/audit'
 import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerError, readBody } from '@/lib/vdi/broker/http'
@@ -68,7 +69,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
 
   // `replaces` counts only when it is an open session of the caller: anything else is ignored without a word.
   const mayOpen = (others: { id: string; vdiUserId: string }[]) => takeover || others.every(s => s.id === replaces && s.vdiUserId === vdiUser.id)
-  if (!mayOpen(await personSessions(pool.id, own.sid))) return brokerError('session_elsewhere', 409)
+  const person = { poolId: pool.id, sid: own.sid, vdiUserId: vdiUser.id }
+  if (!mayOpen(await personSessions(person))) return brokerError('session_elsewhere', 409)
 
   const answer = (r: Refusal) => answerRefusal(r, vdiUser.id)
   const conn = await getConnectionById(pool.connectionId)
@@ -97,9 +99,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   if (now.ok === false) return answer(now)
   if (!(await realmServed(actor))) return brokerError('realm_not_served', 403)
 
+  // Nobody is cut off for a portal that has left.
+  if (signal.aborted) return answer(STARTING)
+
   const started = await startServerSession(
     { desktopId: server.id, vdiUserId: vdiUser.id, portalId: call.portalId, protocol: 'rdp', clientIp: call.ip || null, serverAccountId: account.id, apps: now.app ? [now.app.name] : [] },
-    { poolId: pool.id, sid: own.sid },
+    person,
     mayOpen,
     actor,
     { windowsAccount: own.accountName, windowsAccountSid: own.sid, domain: own.domain.name, ...(now.app && { app: now.app.name }) },
@@ -122,14 +127,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     return (await entitledApps({ ...principal, groups })).filter(a => a.poolId === poolId)
   }
 
-  /** The place of the caller, on a server that Proxmox says is on. */
+  /** The place of the caller, on a server of ours that Proxmox says is on. */
   async function place(): Promise<Placed | Refusal> {
-    const person = { sid: own.sid, accountName: own.accountName, vdiUserId: vdiUser.id }
     let refused = refuse(app ? 'apps_unavailable' : 'signed_out', 409)
     let except: string | undefined
     let comesBack = false
     for (let tries = 0; tries < 2; tries++) {
-      const taken = await takePlace({ pool, person, app, except })
+      const taken = await takePlace({ pool, person: { ...person, accountName: own.accountName }, app, except })
       if (taken.ok === false) refused = refuse(taken.code, 409)
       // One that lacks the application may only be waiting to be started.
       const server = taken.ok === true ? taken.server : taken.code === 'app_not_ready' ? taken.server : undefined
@@ -137,8 +141,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
       const vm = await ownVm(conn, pool.connectionId, server, signal)
       if (vm.own === false || vm.status !== 'stopped') {
         if (taken.ok === false) break
-        if (vm.own === false) return vm.foreign ? refuse('apps_unavailable', 409) : STARTING
-        return { ok: true, server, account: taken.account, node: vm.node, uptime: vm.uptime }
+        if (vm.own === true) return { ok: true, server, account: taken.account, node: vm.node, uptime: vm.uptime }
+        if (!vm.foreign) return STARTING
+        refused = refuse('apps_unavailable', 409)
+        // Whoever was at work there has it all there, once the VM is ours again.
+        if (taken.account.usedAt) break
+        except = server.id
+        continue
       }
       await dropPlacesOf(server.id)
       except = server.id
@@ -158,7 +167,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   }
 
   /** What may have changed since: the last state of the rights wins, and only this very version of the application opens. */
-  async function stillOpens(): Promise<{ ok: true; certFingerprint: string; app: VdiApp | null } | Refusal> {
+  async function stillOpens(): Promise<{ ok: true; certFingerprint: string; app: OpenableApp | null } | Refusal> {
     const user = await prisma.vdiUser.findFirst({ where: { id: vdiUser.id, disabled: false, realm: { enabled: true } }, select: { groups: true } })
     const left = user ? await appsOf(user.groups) : []
     const current = app && left.find(a => a.id === app.id)

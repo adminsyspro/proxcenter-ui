@@ -21,6 +21,8 @@ export async function GET(req: Request) {
     where: { poolId: { in: [...new Set(apps.map(a => a.poolId))] }, state: 'ready' },
     select: { poolId: true, publishedApps: true },
   })
+  const icons = await prisma.vdiApp.findMany({ where: { id: { in: apps.map(a => a.id) }, icon: { not: null } }, select: { id: true, icon: true } })
+  const iconOf = new Map(icons.map(({ id, icon }) => [id, icon]))
   const data = apps.map(app => ({
     id: app.id,
     name: app.name,
@@ -34,12 +36,13 @@ export async function GET(req: Request) {
 
   // The icons come last, for as long as there is room. The first one too many ends it.
   let size = bytes({ data })
-  for (const [i, { icon }] of apps.entries()) {
+  for (const app of data) {
+    const icon = iconOf.get(app.id)
     if (!icon) continue
     const base64 = Buffer.from(icon).toString('base64')
     size += bytes(base64) - bytes(null)
     if (size > MAX_BYTES) break
-    data[i].icon = base64
+    app.icon = base64
   }
   return brokerData(data)
 }

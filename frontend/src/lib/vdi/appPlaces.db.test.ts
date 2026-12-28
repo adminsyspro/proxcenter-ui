@@ -159,6 +159,30 @@ describe('takePlace, for somebody new', () => {
   })
 })
 
+describe('takePlace, for a place that has opened nothing yet', () => {
+  it.each([
+    ['answers', {}],
+    ['has said nothing for a while', { serverSeenAt: ago(6) }],
+    ['is missing', { state: 'error', error: 'vm_missing' }],
+  ])('has nothing to resume on a server that %s, and leaves the reservation to the opening under way', async (_what, over) => {
+    await server(1, over)
+    await placed('d1', ALICE.sid, { usedAt: null }, -1)
+    const before = await row(`d1:${ALICE.sid}`)
+    expect(await resume()).toEqual({ ok: false, code: 'signed_out' })
+    expect(await row(`d1:${ALICE.sid}`)).toEqual(before)
+  })
+
+  it('is given up for a server to avoid, and kept once it was used', async () => {
+    await server(1)
+    await server(2, {}, [sidOf(1)])
+    expect(told(await open())).toBe('d1')
+    expect(told(await open(ALICE, { except: 'd1' }))).toBe('d2')
+    expect(await places()).toEqual([['d2', ALICE.sid]])
+    await prismaTest.vdiServerAccount.updateMany({ data: { usedAt: new Date() } })
+    expect(told(await open(ALICE, { except: 'd2' }))).toBe('d2')
+  })
+})
+
 describe('takePlace, for somebody who has one', () => {
   it.each([
     ['full', { serverInfo: info(Array.from({ length: 20 }, (_, i) => sidOf(i + 1))) }],

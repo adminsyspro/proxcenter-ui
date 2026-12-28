@@ -290,6 +290,20 @@ describe('POST /broker/v1/me/app-pools/{poolId}/connect', () => {
     expect(await session('s-alice')).toMatchObject({ closeReason: 'replaced' })
   })
 
+  it('counts their session as theirs once its account was deleted, and no other', async () => {
+    await server(1)
+    await server(2)
+    await pool({ id: 'p2', name: 'other', type: 'apps' })
+    await desktop('d3', 28650, 'ready', { poolId: 'p2' })
+    await prismaTest.vdiSession.createMany({
+      data: [['s-alice', 'd2', 'alice'], ['s-bob', 'd2', 'bob'], ['s-other', 'd3', 'alice']].map(([id, desktopId, vdiUserId]) => ({ id, desktopId, vdiUserId, portalId: 'portal-b', protocol: 'rdp' })),
+    })
+    expect(await answer(await open({ takeover: false }))).toEqual(refusal(409, 'session_elsewhere'))
+    const { vdiSessionId } = await ticket(await open())
+    expect(await openSessions()).toEqual([vdiSessionId, 's-bob', 's-other'].toSorted())
+    expect(await session('s-alice')).toMatchObject({ closeReason: 'replaced' })
+  })
+
   it('knows the same person by another realm: one place, and their own session taken over', async () => {
     await server(1)
     await server(2)
@@ -461,6 +475,21 @@ describe('POST /broker/v1/me/app-pools/{poolId}/connect', () => {
         expect(await answer(await resume())).toEqual(refusal(404, 'not_found'))
       })
 
+      it.each([['paused', { enabled: false }], ['being deleted', { deletingAt: new Date() }]])('a pool %s: 404, for an application and for a resume', async (_what, data) => {
+        const now = () => prismaTest.vdiPool.update({ where: { id: 'p1' }, data })
+        await during(now)
+        expect(await answer(await open())).toEqual(refusal(404, 'not_found'))
+        await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { enabled: true, deletingAt: null } })
+        await during(now)
+        expect(await answer(await resume())).toEqual(refusal(404, 'not_found'))
+      })
+
+      it('a portal that has left: nobody is cut off for it', async () => {
+        const gone = new AbortController()
+        vi.spyOn(portalRealms, 'portalServesRealm').mockImplementationOnce(async () => { gone.abort(); return true })
+        expect(await answer(await open({}, { signal: gone.signal }))).toEqual(refusal(409, 'desktop_starting'))
+      })
+
       it('groups that no longer give the right, or a user turned off: 404', async () => {
         await prismaTest.vdiAppEntitlement.update({ where: { id: 'e1' }, data: { vdiUserId: null, realmId: 'r-default', groupRef: 'cn=calc' } })
         await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { groups: ['cn=calc'] } })
@@ -540,11 +569,38 @@ describe('POST /broker/v1/me/app-pools/{poolId}/connect', () => {
     expect(await places()).toEqual([])
   })
 
+  it('nothing to resume after an opening that never ended: signed_out, and its place still waits for the application', async () => {
+    await server(1, {}, { addresses: null })
+    expect(await answer(await open())).toEqual(refusal(409, 'desktop_starting'))
+    const reserved = await prismaTest.vdiServerAccount.findFirstOrThrow()
+    expect(reserved).toMatchObject({ desktopId: 'd1', placeAt: expect.any(Date), usedAt: null })
+    vms[28601].addresses = ['10.42.0.231']
+    expect(await answer(await resume())).toEqual(refusal(409, 'signed_out'))
+    expect(await openSessions()).toEqual([])
+    expect(await prismaTest.vdiServerAccount.findFirstOrThrow()).toEqual(reserved)
+    expect((await ticket(await open())).desktop.id).toBe('d1')
+  })
+
   it('resumes with a right left on another application of the pool', async () => {
     await server(1)
     await ticket(await open())
     await prismaTest.vdiAppEntitlement.delete({ where: { id: 'e1' } })
     expect((await ticket(await resume())).app).toBeNull()
+  })
+
+  it('a VM that is not ours does not hold back somebody new, reserved there or not; it does whoever was at work there', async () => {
+    await server(1)
+    await server(2, { serverInfo: info([BOB]) })
+    vms[28601].name = 'another-vm'
+    expect((await ticket(await open())).desktop.id).toBe('d2')
+    expect(await places()).toEqual([['d2', ALICE]])
+    await prismaTest.vdiSession.deleteMany()
+    await prismaTest.vdiServerAccount.deleteMany()
+    await placed('d1', ALICE)
+    expect(await answer(await open())).toEqual(refusal(409, 'apps_unavailable'))
+    expect(await places()).toEqual([['d1', ALICE]])
+    await prismaTest.vdiServerAccount.updateMany({ data: { usedAt: null } })
+    expect((await ticket(await open())).desktop.id).toBe('d2')
   })
 
   describe('a server that Proxmox says is off', () => {
@@ -599,6 +655,14 @@ describe('POST /broker/v1/me/app-pools/{poolId}/connect', () => {
       off(1)
       expect(await answer(await resume())).toEqual(refusal(409, 'signed_out'))
       expect(await places()).toEqual([])
+    })
+
+    it('is still waited for when the other one is another VM', async () => {
+      await server(1)
+      await server(2, { serverInfo: info([BOB]) })
+      off(1)
+      vms[28602].name = 'another-vm'
+      expect(await answer(await open())).toEqual(refusal(409, 'desktop_starting'))
     })
 
     it('and lacks the application its person wants does not hold them back', async () => {

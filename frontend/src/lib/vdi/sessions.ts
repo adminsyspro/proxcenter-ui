@@ -25,7 +25,7 @@ import { prisma } from "@/lib/db/prisma"
 import { auditVdiPortal } from "./broker/audit"
 import { logVdiFailure } from "./log"
 import type { BrokerCall } from "./broker/guard"
-import { endSessionRow, openServerSessionRow, openSessionRow } from "./sessionState"
+import { endSessionRow, openServerSessionRow, openSessionRow, type PoolPerson } from "./sessionState"
 
 export const VDI_SESSION_CLOSE_REASONS = ["closed", "upstream_error", "lost", "disconnected", "replaced", "logged_off", "exit", "auth_failed", "unreachable", "logout", "shutdown"] as const
 export type VdiSessionCloseReason = (typeof VDI_SESSION_CLOSE_REASONS)[number]
@@ -78,7 +78,7 @@ export async function startVdiSession(
 /** `startVdiSession` for one person on a server of applications (see `openServerSessionRow`). `apps`: what it opens with. */
 export async function startServerSession(
   input: StartInput & { serverAccountId: string; apps: string[] },
-  person: { poolId: string; sid: string },
+  person: PoolPerson,
   mayOpen: Parameters<typeof openServerSessionRow>[2],
   actor: VdiSessionActor,
   details: Record<string, string>,

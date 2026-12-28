@@ -34,9 +34,15 @@ export function openSessionRow(data: Prisma.VdiSessionUncheckedCreateInput) {
 
 type OpenSession = { id: string; vdiUserId: string }
 
-/** The open sessions of one person, by their SID, on the servers of a pool of applications. */
-export const personSessions = (poolId: string, sid: string, db: Prisma.TransactionClient = prisma): Promise<OpenSession[]> =>
-  db.vdiSession.findMany({ where: { endedAt: null, serverAccount: { poolId, sid } }, select: { id: true, vdiUserId: true } })
+/** Somebody on the servers of a pool of applications. */
+export type PoolPerson = { poolId: string; sid: string; vdiUserId: string }
+
+/** The open sessions of a person: by their SID, or by the portal user once the account, which has the SID, was deleted. */
+export const personSessions = ({ poolId, sid, vdiUserId }: PoolPerson, db: Prisma.TransactionClient = prisma): Promise<OpenSession[]> =>
+  db.vdiSession.findMany({
+    where: { endedAt: null, OR: [{ serverAccount: { poolId, sid } }, { serverAccountId: null, vdiUserId, desktop: { poolId } }] },
+    select: { id: true, vdiUserId: true },
+  })
 
 /**
  * Write an open session on a server of applications, which stays `ready`, with the place it
@@ -45,12 +51,12 @@ export const personSessions = (poolId: string, sid: string, db: Prisma.Transacti
  * finds the first. `mayOpen` says if it goes on beside them.
  */
 export function openServerSessionRow(
-  { poolId, sid }: { poolId: string; sid: string },
+  person: PoolPerson,
   data: Prisma.VdiSessionUncheckedCreateInput & { serverAccountId: string },
   mayOpen: (others: OpenSession[]) => boolean,
 ) {
-  return withPlaces(poolId, async tx => {
-    const others = await personSessions(poolId, sid, tx)
+  return withPlaces(person.poolId, async tx => {
+    const others = await personSessions(person, tx)
     if (!mayOpen(others)) return "elsewhere"
     if (!(await markUsed(data.serverAccountId, tx))) return "no_place"
     return { session: await createRow(tx, data), others }

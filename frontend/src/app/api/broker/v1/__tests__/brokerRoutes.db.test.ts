@@ -221,6 +221,38 @@ describe('POST /broker/v1/me/resolve', () => {
     expect(await prismaTest.auditLog.count()).toBe(0)
   })
 
+  const publish = async () => {
+    await pool({ id: 'apps', name: 'office', type: 'apps' })
+    await prismaTest.vdiApp.create({ data: { id: 'a1', poolId: 'apps', alias: 'pxc-000000000001', name: 'Editor', path: 'C:\\apps\\editor.exe' } })
+    await prismaTest.vdiAppEntitlement.create({ data: { id: 'ae1', appId: 'a1', realmId: 'r-default', groupRef: 'cn=editors' } })
+  }
+
+  it('signs in a sub entitled to one application and no desktop', async () => {
+    await publish()
+    const res = await go({ ...profile, groups: ['cn=Editors'] })
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expectContract('ResolveResponse', body)
+    expect(body.data.entitledPools).toBe(1)
+    expect(await prismaTest.vdiUser.count({ where: { subject: 'carol' } })).toBe(1)
+  })
+
+  it('counts the pools of both kinds, a pool of applications once', async () => {
+    await publish()
+    await prismaTest.vdiApp.create({ data: { id: 'a2', poolId: 'apps', alias: 'pxc-000000000002', name: 'Sheet', path: 'C:\\apps\\sheet.exe' } })
+    await prismaTest.vdiAppEntitlement.create({ data: { id: 'ae2', appId: 'a2', realmId: 'r-default', groupRef: 'cn=editors' } })
+    const body = await (await go({ ...profile, groups: ['cn=editors', 'cn=vdi-sales,ou=groups'] })).json()
+    expect(body.data.entitledPools).toBe(2)
+  })
+
+  it('never lists a pool of applications among the desktops', async () => {
+    await publish()
+    await prismaTest.vdiEntitlement.create({ data: { id: 'e9', poolId: 'apps', vdiUserId: 'alice' } })
+    expect((await go({ ...profile, groups: ['cn=editors', 'cn=vdi-sales,ou=groups'] }, { realm: 'r-default', sub: 'alice' })).status).toBe(200)
+    const list = (await (await brokerCall(desktops.GET)).json()).data
+    expect(list.map((c: any) => c.poolId)).toEqual(['p1'])
+  })
+
   it('keeps two VdiUsers for one sub in two realms, each seeing the pools of its own tenant only', async () => {
     await pool({ id: 'p2', tenantId: 'msp', name: 'msp-pool', vdcId: 'vdc-msp', templateVmid: 28700 })
     await prismaTest.vdiEntitlement.create({ data: { id: 'e2', poolId: 'p2', realmId: 'r-msp', groupRef: 'shared-group' } })

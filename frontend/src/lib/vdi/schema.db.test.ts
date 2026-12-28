@@ -256,3 +256,93 @@ describe('migration vdi_apps_pools', () => {
     expect(d).toMatchObject({ maintenanceAt: null, licenseServer: null, serverSeenAt: null, serverInfo: null })
   })
 })
+
+describe('migration vdi_apps_catalogue', () => {
+  const desktop = (id = 'd1', poolId = 'p1', vmid = 28601) => prismaTest.vdiDesktop.create({ data: { id, poolId, vmid, node: 'pve1', name: id } })
+  const app = (id = 'a1', name = 'Editor', poolId = 'p1') => prismaTest.vdiApp.create({ data: { id, poolId, alias: `pxc-${id}`, name, path: 'C:\\apps\\editor.exe' } })
+  const account = (id: string, desktopId: string, over: Record<string, unknown> = {}) =>
+    prismaTest.vdiServerAccount.create({ data: { id, desktopId, poolId: 'p1', sid: 'S-1-5-21-1-2-3-1001', accountName: 'CORP\\alice', ours: true, ...over } })
+
+  it('leaves a desktop with nothing published and a session with no application', async () => {
+    await pool()
+    expect(await desktop()).toMatchObject({ publishedApps: null, appsWrittenAt: null })
+    const s = await prismaTest.vdiSession.create({ data: { id: 's1', desktopId: 'd1', vdiUserId: 'u1', protocol: 'rdp' } })
+    expect(s).toMatchObject({ apps: [], serverAccountId: null })
+  })
+
+  it('starts an application enabled, its name and its alias unique', async () => {
+    await pool()
+    await pool('p2')
+    expect(await app()).toMatchObject({ args: null, identity: null, icon: null, enabled: true })
+    await expect(app('a2', 'Editor')).rejects.toThrow()
+    await app('a3', 'Editor', 'p2')
+    await expect(prismaTest.vdiApp.create({ data: { id: 'a4', poolId: 'p1', alias: 'pxc-a1', name: 'Other', path: 'C:\\a.exe' } })).rejects.toThrow()
+  })
+
+  it('holds an application right to exactly one of a user or a group of a realm, once', async () => {
+    await pool()
+    await app()
+    const right = (id: string, data: Record<string, unknown>) => prismaTest.vdiAppEntitlement.create({ data: { id, appId: 'a1', ...data } })
+    await expect(right('e1', {})).rejects.toThrow()
+    await expect(right('e2', { vdiUserId: 'u1', realmId: 'r1', groupRef: 'g' })).rejects.toThrow()
+    await expect(right('e3', { groupRef: 'g' })).rejects.toThrow()
+    await expect(right('e4', { vdiUserId: 'u1', realmId: 'r1' })).rejects.toThrow()
+    await right('e5', { vdiUserId: 'u1' })
+    await right('e6', { realmId: 'r1', groupRef: 'g' })
+    await expect(right('e7', { vdiUserId: 'u1' })).rejects.toThrow()
+    await expect(right('e8', { realmId: 'r1', groupRef: 'g' })).rejects.toThrow()
+  })
+
+  it('removes the applications and their rights with their pool', async () => {
+    await pool()
+    await app()
+    await prismaTest.vdiAppEntitlement.create({ data: { id: 'e1', appId: 'a1', vdiUserId: 'u1' } })
+    await prismaTest.vdiPool.delete({ where: { id: 'p1' } })
+    expect(await prismaTest.vdiApp.count()).toBe(0)
+    expect(await prismaTest.vdiAppEntitlement.count()).toBe(0)
+  })
+
+  it('gives a person one place in a pool, and any number of accounts without one', async () => {
+    await pool()
+    await desktop()
+    await desktop('d2', 'p1', 28602)
+    await desktop('d3', 'p1', 28603)
+    await account('c1', 'd1', { placeAt: now })
+    await expect(account('c2', 'd2', { placeAt: now })).rejects.toThrow()
+    await account('c2', 'd2')
+    await account('c3', 'd3')
+    await expect(prismaTest.vdiServerAccount.update({ where: { id: 'c3' }, data: { placeAt: now } })).rejects.toThrow()
+  })
+
+  it('keeps one account per SID on a server, and places of other pools apart', async () => {
+    await pool()
+    await pool('p2')
+    await desktop()
+    await desktop('d2', 'p2')
+    await account('c1', 'd1', { placeAt: now })
+    await expect(account('c2', 'd1')).rejects.toThrow()
+    await account('c3', 'd2', { poolId: 'p2', placeAt: now })
+  })
+
+  it('takes the links of a deleted realm and leaves the account', async () => {
+    await pool()
+    await desktop()
+    await account('c1', 'd1', { users: { create: { vdiUserId: 'u1' } } })
+    expect(await prismaTest.vdiServerAccountUser.count()).toBe(1)
+    await prismaTest.vdiRealm.delete({ where: { id: 'r1' } })
+    expect(await prismaTest.vdiServerAccountUser.count()).toBe(0)
+    expect(await prismaTest.vdiServerAccount.count()).toBe(1)
+  })
+
+  it('removes an account and its links with its server, and keeps a session without its account', async () => {
+    await pool()
+    await desktop()
+    await desktop('d2', 'p1', 28602)
+    await account('c1', 'd1', { users: { create: { vdiUserId: 'u1' } } })
+    await prismaTest.vdiSession.create({ data: { id: 's1', desktopId: 'd2', vdiUserId: 'u1', protocol: 'rdp', serverAccountId: 'c1' } })
+    await prismaTest.vdiDesktop.delete({ where: { id: 'd1' } })
+    expect(await prismaTest.vdiServerAccount.count()).toBe(0)
+    expect(await prismaTest.vdiServerAccountUser.count()).toBe(0)
+    expect((await prismaTest.vdiSession.findUnique({ where: { id: 's1' } }))?.serverAccountId).toBeNull()
+  })
+})

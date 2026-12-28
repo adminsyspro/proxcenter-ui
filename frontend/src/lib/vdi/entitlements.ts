@@ -10,8 +10,19 @@ import { prisma } from "@/lib/db/prisma"
 
 import type { VdiPrincipal } from "./principal"
 
+type Right = { vdiUserId: string | null; realmId: string | null; groupRef: string | null }
+
+const fold = (group: string) => group.trim().toLowerCase()
+
+/** Does this right, on a pool or on an application, name the principal? */
+export function names({ vdiUserId, realmId, groupRef }: Right, p: VdiPrincipal): boolean {
+  if (vdiUserId === p.vdiUserId) return true
+  if (groupRef === null || realmId !== p.realmId) return false
+  const group = fold(groupRef)
+  return p.groups.some(g => fold(g) === group)
+}
+
 export async function entitledPools(p: VdiPrincipal) {
-  const groups = new Set(p.groups.map(g => g.trim().toLowerCase()))
   const pools = await prisma.vdiPool.findMany({
     // Never a pool of applications: its servers are shared, none is anybody's.
     where: { tenantId: p.tenantId, enabled: true, type: "persistent" },
@@ -20,6 +31,6 @@ export async function entitledPools(p: VdiPrincipal) {
   })
 
   return pools
-    .filter(pool => pool.entitlements.some(e => e.vdiUserId === p.vdiUserId || (e.groupRef !== null && e.realmId === p.realmId && groups.has(e.groupRef.trim().toLowerCase()))))
+    .filter(pool => pool.entitlements.some(e => names(e, p)))
     .map(({ entitlements: _e, ...pool }) => pool)
 }

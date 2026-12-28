@@ -2182,6 +2182,7 @@ model VdiPool {
 
   desktops     VdiDesktop[]
   entitlements VdiEntitlement[]
+  apps         VdiApp[]
 
   @@unique([tenantId, name])
   @@index([connectionId])
@@ -2230,10 +2231,15 @@ model VdiDesktop {
   licenseServer      String?   @map("license_server")
   serverSeenAt       DateTime? @map("server_seen_at")
   serverInfo         Json?     @map("server_info")
+  // Server of a pool of applications: what it was last told to allow, by alias,
+  // `{ digest, present }` (apps.ts), and when.
+  publishedApps     Json?     @map("published_apps")
+  appsWrittenAt     DateTime? @map("apps_written_at")
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at")
 
-  sessions VdiSession[]
+  sessions       VdiSession[]
+  serverAccounts VdiServerAccount[]
 
   @@unique([poolId, vmid])
   @@index([assignedVdiUserId])
@@ -2259,6 +2265,87 @@ model VdiEntitlement {
   @@map("vdi_entitlements")
 }
 
+// A published application of a pool of applications.
+model VdiApp {
+  id        String   @id
+  poolId    String   @map("pool_id")
+  pool      VdiPool  @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  // The name Windows and the ticket know it by: the path never leaves ProxCenter.
+  alias     String   @unique
+  name      String
+  path      String
+  args      String?
+  // System.AppUserModel.ID of its Start menu entry.
+  identity  String?
+  // PNG re-encoded by ProxCenter, never as a guest sent it.
+  icon      Bytes?
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  entitlements VdiAppEntitlement[]
+
+  @@unique([poolId, name])
+  @@map("vdi_apps")
+}
+
+// Who may open an application: a user, or a group of a realm, as VdiEntitlement
+// (the same CHECKs in the migration).
+model VdiAppEntitlement {
+  id        String    @id
+  appId     String    @map("app_id")
+  app       VdiApp    @relation(fields: [appId], references: [id], onDelete: Cascade)
+  vdiUserId String?   @map("vdi_user_id")
+  vdiUser   VdiUser?  @relation(fields: [vdiUserId], references: [id], onDelete: Cascade)
+  realmId   String?   @map("realm_id")
+  realm     VdiRealm? @relation(fields: [realmId], references: [id], onDelete: Cascade)
+  groupRef  String?   @map("group_ref")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@unique([appId, vdiUserId])
+  @@unique([appId, realmId, groupRef])
+  @@map("vdi_app_entitlements")
+}
+
+// An Active Directory account on a server of a pool of applications. It has a
+// place there while `placeAt` is set: one per SID in the pool, held by a partial
+// unique index `(pool_id, sid) WHERE place_at IS NOT NULL` that Prisma cannot
+// express (in the migration).
+model VdiServerAccount {
+  id          String     @id
+  desktopId   String     @map("desktop_id")
+  desktop     VdiDesktop @relation(fields: [desktopId], references: [id], onDelete: Cascade)
+  poolId      String     @map("pool_id")
+  sid         String
+  accountName String     @map("account_name")
+  // ProxCenter let it into the Remote Desktop group, so it may put it out again.
+  ours        Boolean
+  admittedAt  DateTime?  @map("admitted_at")
+  placeAt     DateTime?  @map("place_at")
+  heldUntil   DateTime?  @map("held_until")
+  usedAt      DateTime?  @map("used_at")
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  users    VdiServerAccountUser[]
+  sessions VdiSession[]
+
+  @@unique([desktopId, sid])
+  @@map("vdi_server_accounts")
+}
+
+// The portal users who came with a server account. Only this link goes with a
+// user or a realm: the account is still in Windows.
+model VdiServerAccountUser {
+  accountId String           @map("account_id")
+  account   VdiServerAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  vdiUserId String           @map("vdi_user_id")
+  vdiUser   VdiUser          @relation(fields: [vdiUserId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, vdiUserId])
+  @@index([vdiUserId])
+  @@map("vdi_server_account_users")
+}
+
 // A session of a user on a desktop, relayed by the portal. lastSeenAt is the
 // heartbeat of that portal: a session it stopped reporting is closed as `lost`
 // by the reconciler.
@@ -2280,6 +2367,11 @@ model VdiSession {
   closeReason String?    @map("close_reason")
   // Set when the portal fetched the account of this session: once per session.
   credentialsReadAt DateTime? @map("credentials_read_at")
+  // Session on a server of a pool of applications: the account it runs as, and
+  // the names of the applications opened from the portal, in order, 20 at most.
+  serverAccountId   String?           @map("server_account_id")
+  serverAccount     VdiServerAccount? @relation(fields: [serverAccountId], references: [id], onDelete: SetNull)
+  apps              String[]          @default([])
 
   @@index([desktopId, endedAt])
   @@index([vdiUserId, startedAt])
@@ -2299,9 +2391,10 @@ model VdiRealm {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
-  users        VdiUser[]
-  entitlements VdiEntitlement[]
-  portals      VdiPortalRealm[]
+  users           VdiUser[]
+  entitlements    VdiEntitlement[]
+  appEntitlements VdiAppEntitlement[]
+  portals         VdiPortalRealm[]
 
   @@unique([tenantId, name])
   @@map("vdi_realms")
@@ -2325,9 +2418,11 @@ model VdiUser {
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
 
-  desktops     VdiDesktop[]
-  entitlements VdiEntitlement[]
-  sessions     VdiSession[]
+  desktops        VdiDesktop[]
+  entitlements    VdiEntitlement[]
+  appEntitlements VdiAppEntitlement[]
+  serverAccounts  VdiServerAccountUser[]
+  sessions        VdiSession[]
 
   @@unique([realmId, subject])
   @@index([tenantId])

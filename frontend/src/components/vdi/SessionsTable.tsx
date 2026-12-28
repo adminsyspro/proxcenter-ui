@@ -23,7 +23,7 @@ interface Props {
   onOpen?: (sessionId: string) => void
 }
 
-/** Who was on which desktop, with which protocol, from where, for how long (roadmap#285). Paged by the server. */
+/** Who was on which desktop, or which applications they opened on a server, with which protocol, from where, for how long (roadmap#285). Paged by the server. */
 export default function SessionsTable({ sessions, total, page, pageSize, onPage, onPageSize, onOpen }: Props) {
   const t = useTranslations('vdi')
   const tc = useTranslations()
@@ -63,6 +63,9 @@ export default function SessionsTable({ sessions, total, page, pageSize, onPage,
                     <GuestGlyph status={s.endedAt ? undefined : 'running'} dotBorder={theme.palette.background.paper} />
                     <Typography variant='body2' noWrap title={s.desktopName}>{s.desktopName}</Typography>
                   </Box>
+                  {!!s.apps?.length && (
+                    <Typography variant='caption' noWrap title={s.apps.join(', ')} data-testid='vdi-session-apps' sx={{ display: 'block', lineHeight: 1.3, color: 'text.secondary' }}>{s.apps.join(', ')}</Typography>
+                  )}
                 </TableCell>
                 <TableCell><Typography variant='body2' noWrap title={s.poolName}>{s.poolName}</Typography></TableCell>
                 <TableCell>

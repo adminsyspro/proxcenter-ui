@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { AUDIT_CATEGORIES } from '@/lib/syslog/types'
 import { domainCreateSchema } from '@/lib/vdi/api'
+import { APPS_LIMITS } from '@/lib/vdi/appsPool'
 import { DOMAIN_STEPS } from '@/lib/vdi/domains'
 
 import de from './de.json'
@@ -32,6 +33,10 @@ const requiredKeys = [
   'vdi.pools.deleteSilent',
   'vdi.audit.actions.server_maintenance',
   'vdi.audit.actions.server_session_close',
+  // What the routes of the applications refuse, each with what to do.
+  ...['too_many_apps', 'apps_too_long', 'program_not_found', 'no_ready_server', 'not_an_apps_pool', 'name_taken', 'server_silent'].flatMap(c => [`vdi.apps.errors.${c}`, `vdi.apps.remedies.${c}`]),
+  'vdi.apps.errors.not_found',
+  'vdi.sessions.detail.events.app_launch',
   'vdi.errors.not_in_error',
   'vdi.errors.inventory_unavailable',
   'vdi.errors.template_not_qemu',
@@ -251,6 +256,41 @@ describe('VDI messages', () => {
     expect(`${t('vdi.servers.closeTitle', { account: 'VDILAB\\alice' })} ${t('vdi.servers.closeConfirm')}`).toBe('Fermer la session de VDILAB\\alice ? Le travail non enregistré est perdu.')
     expect(t('vdi.servers.sessionsOf', { count: 3, max: 10 })).toBe('3 sur 10')
     expect(t('vdi.servers.trial', { count: 14 })).toBe("14 jours d'essai restants")
+  })
+
+  it('keeps the French texts of the applications', () => {
+    const t = createTranslator({ locale: 'fr', messages: fr as any, namespace: 'vdi' }) as any
+    expect(fr.vdi.tabs.apps).toBe('Applications')
+    expect(fr.vdi.apps.noPool).toBe("Aucun pool d'applications")
+    expect(fr.vdi.apps.read).toBe('Lire les applications')
+    expect(fr.vdi.apps.addByHand).toBe('Ajouter à la main')
+    expect(t('apps.publishCount', { count: 3 })).toBe('Publier (3)')
+    expect([0, 1, 3].map(count => t('apps.rightsCount', { count }))).toEqual(['Aucun droit', '1 droit', '3 droits'])
+    expect(fr.vdi.apps.published).toBe('Publiée')
+    expect(t('apps.publishedOn', { count: 1, total: 2 })).toBe('Publiée sur 1 serveur sur 2')
+    expect([1, 2].map(count => t('apps.missing', { count }))).toEqual(['Programme introuvable sur 1 serveur', 'Programme introuvable sur 2 serveurs'])
+    expect(fr.vdi.apps.access.separation).toBe('Une personne admise sur un serveur peut y lancer les autres applications du pool. Pour une vraie séparation, créez deux pools.')
+    expect(fr.vdi.apps.pathInvalid).toContain('C:\\Windows\\notepad.exe')
+  })
+
+  it.each(Object.keys(locales))('%s gives the number of applications a pool may have', (locale) => {
+    expect(locales[locale].vdi.apps.errors.too_many_apps).toContain(String(APPS_LIMITS.apps))
+  })
+
+  it.each(Object.keys(locales))('%s can say every text of the applications', (locale) => {
+    const t = createTranslator({ locale, messages: locales[locale], namespace: 'vdi', onError: e => { throw e } }) as any
+    const keys = (node: any, prefix: string): string[] => Object.entries(node).flatMap(([k, v]) => (typeof v === 'string' ? [`${prefix}.${k}`] : keys(v, `${prefix}.${k}`)))
+    for (const key of keys(locales[locale].vdi.apps, 'apps')) expect(t(key, { count: 2, total: 3, max: 64, name: 'N', names: 'N', error: 'E' }), key).not.toMatch(/[{}]|^$/)
+  })
+
+  it('leaves no text of the applications in English', () => {
+    const flat = (node: any, prefix = ''): Array<[string, string]> => Object.entries(node).flatMap(([k, v]) => (typeof v === 'string' ? [[`${prefix}${k}`, v] as [string, string]] : flat(v, `${prefix}${k}.`)))
+    const english = new Map(flat(en.vdi.apps))
+    // Words that are the same, and a frame without words.
+    const same = { fr: ['publication', 'active', 'access.several', 'access.failed'], de: ['access.failed'], es: ['access.failed'], ko: ['access.failed'], 'zh-CN': [] } as Record<string, string[]>
+    for (const [locale, allowed] of Object.entries(same)) {
+      expect(flat(locales[locale].vdi.apps).filter(([k, v]) => v === english.get(k) && !allowed.includes(k)), locale).toEqual([])
+    }
   })
 
   it('says "vous" in French in the VDI screens, and in the two texts agreed beside them', () => {

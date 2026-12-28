@@ -74,6 +74,9 @@ export default function SessionDialog({ sessionId, onClose, onViewDesktop, onCha
   const close = () => { setError(null); setConfirm(false); onClose() }
   const when = (iso: string) => new Date(iso).toLocaleString(locale)
   const open = !!d && !d.session.endedAt
+  /** What was opened on a server of applications, which is never given to anybody; none on a desktop. */
+  const apps = d?.session.apps ?? []
+  const onServer = apps.length > 0
   const parsed = d ? parseUserAgent(d.client.userAgent) : null
   const browser = parsed
     ? (parsed.os ? t('sessions.detail.browserLine', { name: parsed.name, version: parsed.version, os: parsed.os }) : `${parsed.name} ${parsed.version}`)
@@ -103,13 +106,14 @@ export default function SessionDialog({ sessionId, onClose, onViewDesktop, onCha
               <Typography variant='body2' sx={{ wordBreak: 'break-word' }}>{vdiUserLine({ email: d.user.email, realmKind: d.user.realmKind, realmName: d.user.realmName })}</Typography>
               {d.user.displayName && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{d.user.displayName}</Typography>}
             </Line>
-            <Line label={t('sessions.detail.desktop')}>
+            <Line label={t(onServer ? 'servers.name' : 'sessions.detail.desktop')}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                 <Typography variant='body2' sx={{ wordBreak: 'break-word' }}>{`${d.desktop.name} · #${d.desktop.vmid} · ${d.desktop.node} · ${d.desktop.poolName}`}</Typography>
                 <StatusChip status={d.desktop.power} />
               </Box>
-              <Button size='small' sx={{ mt: 0.5, ml: -1 }} startIcon={<i className='ri-computer-line' />} onClick={() => onViewDesktop(d.desktop.poolId)}>{t('sessions.detail.viewDesktop')}</Button>
+              <Button size='small' sx={{ mt: 0.5, ml: -1 }} startIcon={<i className='ri-computer-line' />} onClick={() => onViewDesktop(d.desktop.poolId)}>{t(onServer ? 'sessions.detail.viewServer' : 'sessions.detail.viewDesktop')}</Button>
             </Line>
+            {onServer && <Line label={t('pools.types.apps')}><Typography variant='body2' sx={{ wordBreak: 'break-word' }}>{apps.join(', ')}</Typography></Line>}
             <Line label={t('sessions.detail.connection')}>
               <Typography variant='body2' sx={{ wordBreak: 'break-word' }}>
                 {[protocolText(t as any, d.session.protocol), d.portal ? [d.portal.name, d.portal.version].filter(Boolean).join(' ') : null, d.client.ip].filter(Boolean).join(' · ')}
@@ -150,7 +154,7 @@ export default function SessionDialog({ sessionId, onClose, onViewDesktop, onCha
 
       <Dialog open={confirm} onClose={() => !busy && setConfirm(false)} maxWidth='xs' fullWidth>
         <DialogTitle>{t('sessions.detail.disconnectTitle', { name: d?.desktop.name ?? '' })}</DialogTitle>
-        <DialogContent><Typography variant='body2'>{t('sessions.detail.disconnectConfirm')}</Typography></DialogContent>
+        <DialogContent><Typography variant='body2'>{t(onServer ? 'sessions.detail.disconnectServer' : 'sessions.detail.disconnectConfirm')}</Typography></DialogContent>
         <DialogActions>
           <Button onClick={() => setConfirm(false)} disabled={busy}>{t('common.cancel')}</Button>
           <Button color='error' variant='contained' disabled={busy} onClick={disconnect}>{t('sessions.detail.disconnect')}</Button>

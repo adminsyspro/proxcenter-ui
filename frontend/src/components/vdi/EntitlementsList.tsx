@@ -4,27 +4,34 @@ import { useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 import {
-  Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, Radio, RadioGroup,
-  Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
+  Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Radio, RadioGroup,
+  Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material'
 
+import { RowButton } from './desktopCells'
 import ListState from './ListState'
-import { realmLabel, vdiErrorText, vdiUserLabel, type VdiEntitlementRow, type VdiList, type VdiOptions } from './types'
+import { busySx } from './PortalFields'
+import { realmLabel, vdiUserLabel, type VdiEntitlementRow, type VdiList, type VdiOptions } from './types'
 import { usePaged } from './usePaged'
 
 interface Props {
-  poolName: string
+  /** What the rights are to. */
+  name: string
+  /** Said when nobody has any. */
+  empty: string
   entitlements: VdiList<VdiEntitlementRow>
   vdiUsers: VdiOptions['vdiUsers']
   realms: VdiOptions['realms']
   groupsByRealm: VdiOptions['groupsByRealm']
-  /** Resolves to an error code of the API, or null once added. */
+  /** More to say of a right, under who has it. */
+  noteOf?: (entitlement: VdiEntitlementRow) => string | null
+  /** Resolves to why it was refused, to be shown as it is, or null once added. */
   onAdd: (body: { vdiUserId: string } | { realmId: string; groupRef: string }) => Promise<string | null>
-  onRemove: (entitlement: VdiEntitlementRow) => void
+  onRemove: (entitlement: VdiEntitlementRow) => Promise<void>
 }
 
-/** Who may get a desktop of a pool (roadmap#285): users of the tenant and IdP groups. */
-export default function EntitlementsList({ poolName, entitlements, vdiUsers, realms, groupsByRealm, onAdd, onRemove }: Props) {
+/** Who may get a desktop of a pool, or open an application (roadmap#285): users of the tenant and IdP groups. */
+export default function EntitlementsList({ name, empty, entitlements, vdiUsers, realms, groupsByRealm, noteOf, onAdd, onRemove }: Props) {
   const t = useTranslations('vdi')
   const [open, setOpen] = useState(false)
   const [kind, setKind] = useState<'user' | 'group'>('user')
@@ -32,6 +39,8 @@ export default function EntitlementsList({ poolName, entitlements, vdiUsers, rea
   const [realmId, setRealmId] = useState('')
   const [groupRef, setGroupRef] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [removing, setRemoving] = useState<string[]>([])
   const realm = realms.find(r => r.id === realmId)
   const { rows, pager } = usePaged(typeof entitlements === 'string' ? [] : entitlements, 'vdi-entitlements-pager')
 
@@ -45,9 +54,21 @@ export default function EntitlementsList({ poolName, entitlements, vdiUsers, rea
   }
 
   const add = async () => {
-    const code = await onAdd(kind === 'user' ? { vdiUserId } : { realmId, groupRef: groupRef.trim() })
-    if (code) setError(code)
+    if (adding) return
+    setAdding(true)
+    const refusal = await onAdd(kind === 'user' ? { vdiUserId } : { realmId, groupRef: groupRef.trim() })
+    setAdding(false)
+    if (refusal) setError(refusal)
     else setOpen(false)
+  }
+
+  // Not before the answer: it is said here.
+  const close = () => { if (!adding) setOpen(false) }
+
+  const remove = async (e: VdiEntitlementRow) => {
+    setRemoving(ids => [...ids, e.id])
+    await onRemove(e)
+    setRemoving(ids => ids.filter(id => id !== e.id))
   }
 
   return (
@@ -57,7 +78,7 @@ export default function EntitlementsList({ poolName, entitlements, vdiUsers, rea
       </Box>
 
       {typeof entitlements === 'string' ? <ListState state={entitlements} /> : entitlements.length === 0 ? (
-        <Typography variant='body2' sx={{ py: 4, textAlign: 'center', color: 'text.secondary' }}>{t('entitlements.empty')}</Typography>
+        <Typography variant='body2' sx={{ py: 4, textAlign: 'center', color: 'text.secondary' }}>{empty}</Typography>
       ) : (
         <>
           <Table size='small' sx={{ tableLayout: 'fixed' }}>
@@ -78,12 +99,13 @@ export default function EntitlementsList({ poolName, entitlements, vdiUsers, rea
                       <Typography variant='body2' noWrap>{e.vdiUserId ? t('entitlements.kindUser') : t('entitlements.kindGroup')}</Typography>
                     </Box>
                   </TableCell>
-                  <TableCell><Typography variant='body2' noWrap title={e.vdiUserName ?? e.groupRef ?? undefined}>{e.vdiUserEmail ? vdiUserLabel({ email: e.vdiUserEmail, realmKind: e.realmKind }) : e.groupRef}</Typography></TableCell>
+                  <TableCell>
+                    <Typography variant='body2' noWrap title={e.vdiUserName ?? e.groupRef ?? undefined}>{e.vdiUserEmail ? vdiUserLabel({ email: e.vdiUserEmail, realmKind: e.realmKind }) : e.groupRef}</Typography>
+                    {noteOf?.(e) && <Typography variant='caption' sx={{ display: 'block', lineHeight: 1.3, color: 'text.secondary', overflowWrap: 'anywhere' }}>{noteOf(e)}</Typography>}
+                  </TableCell>
                   <TableCell><Typography variant='body2' noWrap>{e.realmName && e.realmKind ? realmLabel(e.realmName, e.realmKind) : ''}</Typography></TableCell>
                   <TableCell align='right'>
-                    <Tooltip title={t('entitlements.remove')}>
-                      <IconButton size='small' aria-label={t('entitlements.remove')} onClick={() => onRemove(e)}><i className='ri-close-line' /></IconButton>
-                    </Tooltip>
+                    <RowButton label={t('entitlements.remove')} icon='ri-close-line' busy={removing.includes(e.id)} onClick={() => void remove(e)} />
                   </TableCell>
                 </TableRow>
               ))}
@@ -93,11 +115,11 @@ export default function EntitlementsList({ poolName, entitlements, vdiUsers, rea
         </>
       )}
 
-      <Dialog open={open} onClose={() => setOpen(false)} maxWidth='sm' fullWidth>
-        <DialogTitle>{t('entitlements.addTitle', { name: poolName })}</DialogTitle>
+      <Dialog open={open} onClose={close} maxWidth='sm' fullWidth aria-labelledby='vdi-entitlement-add'>
+        <DialogTitle id='vdi-entitlement-add' sx={{ overflowWrap: 'anywhere' }}>{t('entitlements.addTitle', { name })}</DialogTitle>
         <DialogContent sx={{ pt: '20px !important' }}>
           <Stack spacing={2}>
-            {error && <Alert severity='error'>{vdiErrorText(t as any, error)}</Alert>}
+            {error && <Alert severity='error' sx={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{error}</Alert>}
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
               <Typography variant='body2' sx={{ minWidth: 120, color: 'text.secondary' }}>{t('entitlements.kind')}</Typography>
               <RadioGroup row value={kind} onChange={e => setKind(e.target.value as 'user' | 'group')}>
@@ -137,8 +159,8 @@ export default function EntitlementsList({ poolName, entitlements, vdiUsers, rea
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
-          <Button variant='contained' disabled={kind === 'user' ? !vdiUserId : !realmId || !groupRef.trim()} onClick={add}>{t('entitlements.add')}</Button>
+          <Button onClick={close} disabled={adding}>{t('common.cancel')}</Button>
+          <Button variant='contained' disabled={kind === 'user' ? !vdiUserId : !realmId || !groupRef.trim()} aria-disabled={adding || undefined} sx={busySx} onClick={add}>{t('entitlements.add')}</Button>
         </DialogActions>
       </Dialog>
     </>

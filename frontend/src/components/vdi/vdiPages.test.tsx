@@ -89,7 +89,7 @@ describe('VdiAdmin', () => {
     expect(tabs[0].getAttribute('aria-selected')).toBe('true')
     expect(screen.getByTestId('vdi-overview')).toBeTruthy()
     const icons = tabs.map(tb => tb.querySelector('i')?.className.split(' ').find(c => c.startsWith('ri-')))
-    expect(icons).toEqual(['ri-dashboard-3-line', 'ri-stack-line', 'ri-computer-line', 'ri-shield-user-line', 'ri-history-line', 'ri-team-line', 'ri-door-open-line'])
+    expect(icons).toEqual(['ri-dashboard-3-line', 'ri-stack-line', 'ri-computer-line', 'ri-apps-2-line', 'ri-shield-user-line', 'ri-history-line', 'ri-team-line', 'ri-door-open-line'])
   })
 
   it('opens the session panel from a row of the sessions tab and goes to the desktops of its pool', async () => {
@@ -182,7 +182,7 @@ describe('VdiAdmin', () => {
       expect(screen.queryByRole('progressbar')).toBeNull()
     })
 
-    it.each(['Desktops', 'Entitlements'])('%s: says that the pools could not be loaded instead of spinning for ever or asking for one', name => {
+    it.each(['Desktops', 'Applications', 'Entitlements'])('%s: says that the pools could not be loaded instead of spinning for ever or asking for one', name => {
       delete answers['/api/v1/vdi/pools']
       failing.add('/api/v1/vdi/pools')
       renderWithProviders(<VdiAdmin />)
@@ -445,6 +445,65 @@ describe('VdiAdmin', () => {
       expect(screen.getByText('Rights are given application by application.')).toBeTruthy()
       expect(screen.queryByRole('button', { name: 'Add' })).toBeNull()
       expect([...urls].filter(u => u.includes('entitlements'))).toEqual([])
+    })
+
+    describe('and the tab of the applications', () => {
+      const DESIGN = { ...APPS, id: 'pb', name: 'design' }
+      const APP = { id: 'a1', name: 'Word', path: 'C:\\word.exe', args: null, enabled: true, icon: null, entitlements: 1, servers: { ready: 1, holding: 1, missing: 0 } }
+      const shown = () => screen.getByRole('combobox', { name: 'Pool' }).textContent
+
+      beforeEach(() => {
+        answers['/api/v1/vdi/pools'] = { data: [POOL, APPS, DESIGN] }
+        answers['/api/v1/vdi/pools/pa/apps'] = { data: [APP] }
+        answers['/api/v1/vdi/pools/pb/apps'] = { data: [{ ...APP, id: 'a2', name: 'Figma' }] }
+        delete answers['/api/v1/vdi/pools/pa/desktops']
+      })
+
+      it('offers the pools of applications only, and shows those of the one chosen', async () => {
+        renderWithProviders(<VdiAdmin />)
+        openTab('Applications')
+        expect(shown()).toBe('office')
+        expect(screen.getByText('Word')).toBeTruthy()
+        expect(refresh['/api/v1/vdi/pools/pa/apps']).toBe(10_000)
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Pool' }))
+        const list = await screen.findByRole('listbox')
+        expect(within(list).getAllByRole('option').map(o => o.textContent)).toEqual(['office', 'design'])
+        fireEvent.click(within(list).getByRole('option', { name: 'design' }))
+        expect(screen.getByText('Figma')).toBeTruthy()
+        expect(screen.queryByText('Word')).toBeNull()
+      })
+
+      it('shows nothing of the former pool while the next one loads', async () => {
+        delete answers['/api/v1/vdi/pools/pb/apps']
+        renderWithProviders(<VdiAdmin />)
+        openTab('Applications')
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Pool' }))
+        fireEvent.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'design' }))
+        expect(screen.getByRole('progressbar')).toBeTruthy()
+        expect(screen.queryByText('Word')).toBeNull()
+      })
+
+      it('says that there is no pool of applications, and offers none to choose', () => {
+        answers['/api/v1/vdi/pools'] = { data: [POOL] }
+        renderWithProviders(<VdiAdmin />)
+        openTab('Applications')
+        expect(screen.getByText('No pool of applications')).toBeTruthy()
+        expect(screen.queryByRole('combobox', { name: 'Pool' })).toBeNull()
+        // The pool of desktops is still the one of the other tabs.
+        openTab('Desktops')
+        expect(shown()).toBe('sales')
+      })
+
+      it('opens from the entitlements, on the same pool', async () => {
+        renderWithProviders(<VdiAdmin />)
+        openTab('Entitlements')
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Pool' }))
+        fireEvent.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'design' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Applications', hidden: true }))
+        expect(screen.getByRole('tab', { name: 'Applications', hidden: true }).getAttribute('aria-selected')).toBe('true')
+        expect(screen.getByRole('combobox', { name: 'Pool', hidden: true }).textContent).toBe('design')
+        expect(screen.getByText('Figma')).toBeTruthy()
+      })
     })
 
     it.each([

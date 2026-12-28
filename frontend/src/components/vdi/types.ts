@@ -80,6 +80,27 @@ export interface VdiDesktopRow {
   server?: { maintenance: boolean; seenAt: string | null; info: ServerInfo | null } | null
 }
 
+/** A published application of a pool, as its administrators see it. */
+export interface VdiAppRow {
+  id: string
+  name: string
+  path: string
+  args: string | null
+  enabled: boolean
+  /** A data URI. */
+  icon: string | null
+  /** How many rights name somebody. */
+  entitlements: number
+  /** How many are ready, how many of these hold it as it is now, and how many were given it and do not have its program. */
+  servers: { ready: number; holding: number; missing: number }
+}
+
+/** A program in the Start menu of a server. `known`: the pool publishes it already. */
+export type VdiProgram = Pick<VdiAppRow, 'name' | 'path' | 'args' | 'icon'> & { identity: string | null; known: boolean }
+
+/** A program with its arguments, as Windows starts it. */
+export const commandLine = ({ path, args }: Pick<VdiAppRow, 'path' | 'args'>) => (args ? `${path} ${args}` : path)
+
 /** Somebody signed in to an application server. The account is what Windows said: always shown as text. */
 export type VdiServerSession = ServerInfo['sessions'][number]
 
@@ -258,23 +279,27 @@ export function realmLabels(realms: VdiRealmRow[], attached: Array<{ id: string;
 export type VdiMachine = 'desktop' | 'server'
 export const machineOf = (pool: { type?: VdiPoolType } | null | undefined): VdiMachine => (pool?.type === 'apps' ? 'server' : 'desktop')
 
+/** A published application has texts of its own too: the shared ones speak of pools. */
+export type VdiSubject = VdiMachine | 'app'
+const OWN_TEXTS = { desktop: null, server: 'servers', app: 'apps' } as const satisfies Record<VdiSubject, string | null>
+
 type Translate = { (key: string): string; has: (key: string) => boolean }
 
-/** The text of a code, null without one. A server has its own only where the shared one names a desktop. */
-function codeText(t: Translate, section: 'errors' | 'remedies', code: string, about: VdiMachine): string | null {
-  const keys = [about === 'server' && `servers.${section}.${code}`, `${section}.${code}`]
-  const key = keys.find((k): k is string => !!k && t.has(k))
+/** The text of a code, null without one. A server and an application have their own only where the shared one speaks of something else. */
+function codeText(t: Translate, section: 'errors' | 'remedies', code: string, about: VdiSubject): string | null {
+  const own = OWN_TEXTS[about]
+  const key = [...(own ? [`${own}.${section}.${code}`] : []), `${section}.${code}`].find(k => t.has(k))
   return key ? t(key) : null
 }
 
 /** An error whose code this screen knows, null for another one. */
-export const vdiKnownError = (t: Translate, code: string, about: VdiMachine = 'desktop') => codeText(t, 'errors', code, about)
+export const vdiKnownError = (t: Translate, code: string, about: VdiSubject = 'desktop') => codeText(t, 'errors', code, about)
 
 /** What to do about an error, null when there is nothing to say. */
-export const vdiRemedyText = (t: Translate, code: string, about: VdiMachine = 'desktop') => codeText(t, 'remedies', code, about)
+export const vdiRemedyText = (t: Translate, code: string, about: VdiSubject = 'desktop') => codeText(t, 'remedies', code, about)
 
 /** A known VDI error code in the user's language; any other one as a general sentence with the code beside it, for support. */
-export function vdiErrorText(t: Translate, code: string | null | undefined, about: VdiMachine = 'desktop'): string {
+export function vdiErrorText(t: Translate, code: string | null | undefined, about: VdiSubject = 'desktop'): string {
   if (!code) return ''
   return vdiKnownError(t, code, about) ?? `${t('errors.generic')} (${code})`
 }

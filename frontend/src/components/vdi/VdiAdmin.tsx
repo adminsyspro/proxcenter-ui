@@ -9,7 +9,8 @@ import { usePageTitle } from '@/contexts/PageTitleContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { useSWRFetch } from '@/hooks/useSWRFetch'
 
-import { vdiSend } from './api'
+import { SERVER_LIMIT_MS, vdiSend } from './api'
+import AppsTab from './AppsTab'
 import DesktopsTable, { type DesktopAction } from './DesktopsTable'
 import type { DomainBody, DomainRefusal, DomainTestBody, DomainTestResult } from './DomainDialog'
 import EntitlementsList from './EntitlementsList'
@@ -29,17 +30,14 @@ import TemplateBuildsList from './TemplateBuildsList'
 import type { TenantNetworksResult } from './TenantNetworksCard'
 import VdiOverview, { type VdiOverviewTarget } from './VdiOverview'
 import { RefusalText } from './PortalFields'
-import { machineOf, SMALL_SELECT_SX, type VdiBrokerState, type VdiDesktopRow, type VdiDomainRow, type VdiEntitlementRow, type VdiMachine, type VdiOptions, type VdiOverviewData, type VdiPoolRow, type VdiPortalRow, type VdiRealmRow, type VdiServerSession, type VdiSessionRow, type VdiTemplateBuildRow, type VdiTenantNetworksRow } from './types'
+import { machineOf, SMALL_SELECT_SX, vdiErrorText, type VdiBrokerState, type VdiDesktopRow, type VdiDomainRow, type VdiEntitlementRow, type VdiMachine, type VdiOptions, type VdiOverviewData, type VdiPoolRow, type VdiPortalRow, type VdiRealmRow, type VdiServerSession, type VdiSessionRow, type VdiTemplateBuildRow, type VdiTenantNetworksRow } from './types'
 
 /** The dialogs of a domain cannot be closed until the answer: past that, they say that nobody knows. */
 const DOMAIN_LIMIT_MS = 30_000
 
-/** An application server has 30 s to say who is on it, or to sign somebody out. The deletion of a pool waits as long: its dialog cannot be closed either. */
-const SERVER_LIMIT_MS = 60_000
-
-type TabId = 'overview' | 'pools' | 'desktops' | 'entitlements' | 'sessions' | 'realms' | 'portals'
+type TabId = 'overview' | 'pools' | 'desktops' | 'apps' | 'entitlements' | 'sessions' | 'realms' | 'portals'
 /** Every vdi.manage admin manages the realms of its own tenant; the provider chooses the tenant. */
-const TABS: TabId[] = ['overview', 'pools', 'desktops', 'entitlements', 'sessions', 'realms']
+const TABS: TabId[] = ['overview', 'pools', 'desktops', 'apps', 'entitlements', 'sessions', 'realms']
 /** A portal is infrastructure that serves several tenants: only the provider tenant pairs and sees them. */
 const PROVIDER_TABS: TabId[] = [...TABS, 'portals']
 
@@ -47,6 +45,7 @@ const TAB_ICONS: Record<TabId, string> = {
   overview: 'ri-dashboard-3-line',
   pools: 'ri-stack-line',
   desktops: 'ri-computer-line',
+  apps: 'ri-apps-2-line',
   entitlements: 'ri-shield-user-line',
   sessions: 'ri-history-line',
   realms: 'ri-team-line',
@@ -77,7 +76,9 @@ export default function VdiAdmin() {
   const pools = useSWRFetch<{ data: VdiPoolRow[] }>('/api/v1/vdi/pools', { refreshInterval: 15_000 })
   const options = useSWRFetch<{ data: VdiOptions }>('/api/v1/vdi/options')
   const poolList = pools.data?.data ?? []
-  const pool = poolList.find(p => p.id === chosenPoolId) ?? poolList[0] ?? null
+  /** Those the tab is about. */
+  const poolChoices = tab === 'apps' ? poolList.filter(p => p.type === 'apps') : poolList
+  const pool = poolChoices.find(p => p.id === chosenPoolId) ?? poolChoices[0] ?? null
   const poolId = pool?.id ?? ''
 
   // The first pool, once shown, stays the chosen one when another comes before it.
@@ -277,7 +278,7 @@ export default function VdiAdmin() {
 
   const poolPicker = (
     <TextField select size='small' sx={{ ...SMALL_SELECT_SX, minWidth: 240 }} label={t('common.pool')} value={poolId} onChange={e => setPoolId(e.target.value)}>
-      {poolList.map(p => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}
+      {poolChoices.map(p => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}
     </TextField>
   )
 
@@ -288,18 +289,18 @@ export default function VdiAdmin() {
   /** A tab about the chosen pool. The key starts it afresh for another one: no row, page or dialog of the former. */
   const ofPool = (content: (p: VdiPoolRow) => ReactNode) => {
     if (typeof poolsState === 'string') return <ListState state={poolsState} />
-    if (!pool) return <Alert severity='info'>{t('common.noPool')}</Alert>
+    if (!pool) return <Alert severity='info'>{t(tab === 'apps' ? 'apps.noPool' : 'common.noPool')}</Alert>
     return <Fragment key={pool.id}>{content(pool)}</Fragment>
   }
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid='vdi-admin'>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-        <Tabs value={tab} onChange={(_e, v) => setTab(v)}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
+        <Tabs value={tab} onChange={(_e, v) => setTab(v)} variant='scrollable' allowScrollButtonsMobile sx={{ maxWidth: '100%' }}>
           {(isProvider ? PROVIDER_TABS : TABS).map(id => <Tab key={id} value={id} label={t(`tabs.${id}`)} icon={<i className={TAB_ICONS[id]} />} iconPosition='start' />)}
         </Tabs>
         <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 2 }}>
-          {(tab === 'desktops' || tab === 'entitlements') && poolList.length > 0 && poolPicker}
+          {(tab === 'desktops' || tab === 'apps' || tab === 'entitlements') && poolChoices.length > 0 && poolPicker}
           {tab === 'sessions' && (
             <FormControlLabel control={<Switch size='small' checked={openOnly} onChange={e => { setOpenOnly(e.target.checked); setPage(1) }} />} label={t('sessions.openOnly')} />
           )}
@@ -337,19 +338,24 @@ export default function VdiAdmin() {
             if (p.type === 'apps') return <ServersTable pool={p} servers={desktopList} {...serverActions} />
             return <DesktopsTable desktops={desktopList} vdiUsers={options.data?.data.vdiUsers ?? []} onAction={desktopAction} rdp={p.protocols.includes('rdp')} onChanged={() => void desktops.mutate()} />
           })}
+          {tab === 'apps' && ofPool(p => <AppsTab poolId={p.id} options={options.data?.data ?? null} />)}
           {tab === 'entitlements' && ofPool(p => (p.type === 'apps' ? (
-            <Typography variant='body2' sx={{ py: 4, textAlign: 'center', color: 'text.secondary' }}>{t('entitlements.perApplication')}</Typography>
+            <Box sx={{ py: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+              <Typography variant='body2' sx={{ textAlign: 'center', color: 'text.secondary' }}>{t('entitlements.perApplication')}</Typography>
+              <Button size='small' variant='outlined' startIcon={<i className={TAB_ICONS.apps} />} onClick={() => setTab('apps')}>{t('tabs.apps')}</Button>
+            </Box>
           ) : (
             <EntitlementsList
-              poolName={p.name}
+              name={p.name}
+              empty={t('entitlements.empty')}
               entitlements={listOf(entitlements)}
               vdiUsers={options.data?.data.vdiUsers ?? []}
               realms={options.data?.data.realms ?? []}
               groupsByRealm={options.data?.data.groupsByRealm ?? {}}
               onAdd={async body => {
-                const r = await vdiSend(`/api/v1/vdi/pools/${p.id}/entitlements`, 'POST', body)
+                const r = await vdiSend(`/api/v1/vdi/pools/${p.id}/entitlements`, 'POST', body, SERVER_LIMIT_MS)
                 await entitlements.mutate()
-                return r.ok ? null : (r as { code: string }).code
+                return r.ok === false ? vdiErrorText(t as any, r.code) : null
               }}
               onRemove={async e => {
                 report(await vdiSend(`/api/v1/vdi/pools/${p.id}/entitlements?id=${encodeURIComponent(e.id)}`, 'DELETE'))

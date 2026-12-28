@@ -36,6 +36,11 @@ describe('vdiAuditText', () => {
     ['vdi.template.build', 'clone_refused', /refused the copy/],
     ['vdi.template.build', 'source_running', /Shut the VM down/],
     ['vdi.pool.create', 'name_taken', /^A pool already/],
+    ['vdi.app.create', 'name_taken', /^An application of this pool already/],
+    ['vdi.app.update', 'server_silent', /^No server of the pool answered/],
+    ['vdi.app.create', 'program_not_found', /not found on the server/],
+    ['vdi.app.entitle', 'user_not_found', /^User not found/],
+    ['vdi.server.session_close', 'server_silent', /^Cannot tell whether/],
     ['vdi.desktop.provision', 'clone_refused', /network of the pool/],
   ])('puts in words what %s says with %s', (action, code, text) => {
     expect(vdiAuditText(t, { action, error_message: code })).toMatch(text)

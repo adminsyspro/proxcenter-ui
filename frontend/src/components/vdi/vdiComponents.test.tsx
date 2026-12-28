@@ -1090,7 +1090,7 @@ describe('DesktopsTable', () => {
 })
 
 describe('EntitlementsList', () => {
-  const props = { poolName: 'sales', vdiUsers: OPTIONS.vdiUsers, realms: OPTIONS.realms, groupsByRealm: OPTIONS.groupsByRealm, onRemove: vi.fn() }
+  const props = { name: 'sales', empty: 'Nobody', vdiUsers: OPTIONS.vdiUsers, realms: OPTIONS.realms, groupsByRealm: OPTIONS.groupsByRealm, onRemove: vi.fn() }
 
   it('lists users and groups with the realm of a group as name (KIND)', () => {
     renderWithProviders(<EntitlementsList {...props} onAdd={vi.fn()} entitlements={[
@@ -1124,7 +1124,7 @@ describe('EntitlementsList', () => {
 })
 
 describe('EntitlementsList group field', () => {
-  const props = { poolName: 'sales', vdiUsers: OPTIONS.vdiUsers, realms: OPTIONS.realms, groupsByRealm: OPTIONS.groupsByRealm, onRemove: vi.fn(), entitlements: [], onAdd: vi.fn() }
+  const props = { name: 'sales', empty: 'Nobody', vdiUsers: OPTIONS.vdiUsers, realms: OPTIONS.realms, groupsByRealm: OPTIONS.groupsByRealm, onRemove: vi.fn(), entitlements: [], onAdd: vi.fn() }
 
   it('clears the group when the realm changes', async () => {
     renderWithProviders(<EntitlementsList {...props} />)
@@ -1158,7 +1158,7 @@ describe('EntitlementsList group field', () => {
 describe('EntitlementsList VdiUser picker', () => {
   it('offers name, email and realm, and adds the chosen VdiUser', async () => {
     const onAdd = vi.fn(async () => null)
-    renderWithProviders(<EntitlementsList poolName='sales' entitlements={[]} vdiUsers={OPTIONS.vdiUsers} realms={OPTIONS.realms} groupsByRealm={{}} onAdd={onAdd} onRemove={vi.fn()} />)
+    renderWithProviders(<EntitlementsList name='sales' empty='Nobody' entitlements={[]} vdiUsers={OPTIONS.vdiUsers} realms={OPTIONS.realms} groupsByRealm={{}} onAdd={onAdd} onRemove={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     const dialog = await screen.findByRole('dialog')
     const input = within(dialog).getByRole('combobox', { name: 'Who' }) as HTMLInputElement

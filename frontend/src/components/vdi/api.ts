@@ -1,7 +1,11 @@
 // Calls of the VDI screens (roadmap#285). A refusal comes back as the API's
 // error code, shown through vdiErrorText.
 // `limitMs`: past it, `no_answer`: nobody knows what came of the call.
-export async function vdiSend(url: string, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', body?: unknown, limitMs?: number): Promise<{ ok: true; data: any } | { ok: false; code: string; violations?: string[]; pools?: string[]; fields?: string[] }> {
+
+/** An application server has 30 s to answer, and ProxCenter some more to say so. */
+export const SERVER_LIMIT_MS = 60_000
+
+export async function vdiSend(url: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', body?: unknown, limitMs?: number): Promise<{ ok: true; data: any } | { ok: false; code: string; violations?: string[]; pools?: string[]; fields?: string[] }> {
   const limit = limitMs === undefined ? undefined : AbortSignal.timeout(limitMs)
   try {
     const res = await fetch(url, {

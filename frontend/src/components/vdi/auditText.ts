@@ -30,6 +30,7 @@ export function vdiAuditText(t: Translate, row: { action: string; error_message:
   const failed = Array.isArray(steps) ? steps.find(s => s?.ok === false)?.step : undefined
   const keys = area === 'vdi.domain' ? [domainFailureKey(error, failed), `domains.errors.${error}`] : [OWN_TEXT[`${area}.${error}`]]
   if (area === 'vdi.pool' || area === 'vdi.desktop' || !OF_POOLS.includes(error)) keys.push(`errors.${error}`)
+  if (area === 'vdi.app') keys.unshift(`apps.errors.${error}`)
   // Of an application server: its own text, where the shared one speaks of a desktop.
   if (server === true) keys.unshift(`servers.errors.${error}`)
   const key = keys.find(k => k && t.has(`vdi.${k}`))

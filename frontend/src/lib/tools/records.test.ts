@@ -9,13 +9,14 @@ const h = vi.hoisted(() => ({
   health: [] as unknown[],
   vdcs: [] as unknown[],
   grants: null as unknown,
+  caller: { isAdmin: false, userId: 'u1', tenantId: 't' } as Record<string, unknown>,
   findMigrations: vi.fn(),
 }))
 
 vi.mock('@/lib/rbac', () => ({
   PERMISSIONS: { VM_MIGRATE: 'vm.migrate', VM_VIEW: 'vm.view' },
   checkPermission: async () => (h.denied ? { status: 403 } : null),
-  getRBACContext: async () => ({ isAdmin: false, userId: 'u1', tenantId: 't' }),
+  getRBACContext: async () => h.caller,
   getAccessibleResources: async () => h.grants,
 }))
 vi.mock('@/lib/rbac/vdcVisibility', () => ({
@@ -67,6 +68,7 @@ const job = (over: Record<string, unknown>) => ({
 beforeEach(() => {
   h.denied = false
   h.grants = null
+  h.caller = { isAdmin: false, userId: 'u1', tenantId: 't' }
   h.findMigrations.mockReset().mockImplementation(async () => h.migrations)
 })
 
@@ -126,6 +128,19 @@ describe('get_vdc_quotas', () => {
       storageGb: { used: 50, limit: null, usedPct: null, left: null },
       usageAsOf: '2026-10-30 15:00',
     })
+  })
+
+  it('gives a token restricted to connections the vDCs of those only', async () => {
+    h.vdcs = [{ ...vdc('v1', 'acme'), connectionId: 'c1' }, { ...vdc('v2', 'other'), connectionId: 'c2' }]
+    const names = async (connectionIds: string[] | null) => {
+      h.caller = { isAdmin: false, tenantId: 't', principal: { kind: 'token', connectionIds } }
+
+      return ((await getVdcQuotasTool.execute({}, ctx())) as any).vdcs.map((v: any) => v.name)
+    }
+
+    expect(await names(['c1'])).toEqual(['acme'])
+    expect(await names(null)).toEqual(['acme', 'other'])
+    expect(await names([])).toEqual([])
   })
 
   it('says when no vDC is visible', async () => {

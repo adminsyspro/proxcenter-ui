@@ -25,7 +25,7 @@ async function handlePost(_req: Request, ctx: Ctx) {
   if (!account) return notFound()
   const token = await prisma.apiToken.findFirst({
     where: { id: tokenId, serviceAccountId: id },
-    select: { id: true, name: true, tokenPrefix: true, scopes: true, connectionIds: true, expiresAt: true },
+    select: { id: true, name: true, tenantId: true, serviceAccountId: true, tokenPrefix: true, scopes: true, connectionIds: true, expiresAt: true },
   })
   if (!token) return NextResponse.json({ error: "API token not found" }, { status: 404 })
   if (!account.enabled) return NextResponse.json({ error: "The service account is disabled" }, { status: 409 })
@@ -37,8 +37,7 @@ async function handlePost(_req: Request, ctx: Ctx) {
 
   try {
     const rotated = await rotateApiToken({
-      id: token.id,
-      name: token.name,
+      token,
       previousPrefix: token.tokenPrefix,
       rotatedByUserId: caller.actingUserId,
       select: TOKEN_VIEW_SELECT,

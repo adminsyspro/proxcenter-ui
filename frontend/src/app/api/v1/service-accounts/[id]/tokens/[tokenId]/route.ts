@@ -19,7 +19,7 @@ async function handleDelete(_req: Request, ctx: Ctx) {
   if (!(await reachableServiceAccount(caller, id))) return notFound()
   const token = await prisma.apiToken.findFirst({
     where: { id: tokenId, serviceAccountId: id },
-    select: { id: true, name: true, tokenPrefix: true },
+    select: { id: true, name: true, tenantId: true, serviceAccountId: true, tokenPrefix: true },
   })
   if (!token) return NextResponse.json({ error: "API token not found" }, { status: 404 })
   try {

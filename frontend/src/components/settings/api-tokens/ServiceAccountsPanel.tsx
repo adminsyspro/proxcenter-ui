@@ -12,6 +12,7 @@ import {
 import { useTranslations } from 'next-intl'
 
 import CreateTokenDialog from './CreateTokenDialog'
+import EditTokenScopesDialog from './EditTokenScopesDialog'
 import RotateTokenDialog from './RotateTokenDialog'
 import { isOfferedInTenant, type RoleWire } from '@/components/rbac/catalogueClient'
 import { tooltipSlotProps } from '@/components/settings/ha/tooltipSlotProps'
@@ -350,10 +351,11 @@ function AccountDetails({ account, onChanged, onError }: { account: ServiceAccou
   const [tokens, setTokens] = useState<AccountToken[] | null>(null)
   const [deletingToken, setDeletingToken] = useState<AccountToken | null>(null)
   const [rotatingToken, setRotatingToken] = useState<AccountToken | null>(null)
-  // A rotation keeps the count but changes a prefix: bumped to reload the tokens.
-  const [rotations, setRotations] = useState(0)
+  const [editingToken, setEditingToken] = useState<AccountToken | null>(null)
+  // A rotation or a change of rights keeps the count: bumped to reload the tokens.
+  const [changes, setChanges] = useState(0)
 
-  // Reloaded whenever the account's token count moves (a token created or deleted) or a token rotates.
+  // Reloaded whenever the account's token count moves (a token created or deleted) or a token changes.
   useEffect(() => {
     let active = true
     void (async () => {
@@ -369,7 +371,7 @@ function AccountDetails({ account, onChanged, onError }: { account: ServiceAccou
     return () => {
       active = false
     }
-  }, [account.id, account.tokenCount, rotations, onError, t])
+  }, [account.id, account.tokenCount, changes, onError, t])
 
   async function removeRole(assignmentId: string) {
     try {
@@ -431,6 +433,11 @@ function AccountDetails({ account, onChanged, onError }: { account: ServiceAccou
                   <TableCell>{t('expires', { date: formatDate(token.expiresAt, tt('never')) })}</TableCell>
                   <TableCell>{t('used', { date: formatDate(token.lastUsedAt, tt('never')) })}</TableCell>
                   <TableCell align='right'>
+                    <Tooltip title={tt('edit')} slotProps={tooltipSlotProps}>
+                      <IconButton size='small' aria-label={tt('edit')} onClick={() => setEditingToken(token)}>
+                        <i className='ri-edit-line' />
+                      </IconButton>
+                    </Tooltip>
                     <Tooltip title={tt('rotate')} slotProps={tooltipSlotProps}>
                       <span>
                         <IconButton size='small' aria-label={tt('rotate')} disabled={!account.enabled} onClick={() => setRotatingToken(token)}>
@@ -451,13 +458,26 @@ function AccountDetails({ account, onChanged, onError }: { account: ServiceAccou
         )}
       </Box>
 
+      {editingToken && (
+        <EditTokenScopesDialog
+          key={editingToken.id}
+          token={editingToken}
+          onClose={() => setEditingToken(null)}
+          onSaved={() => {
+            setEditingToken(null)
+            setChanges(n => n + 1)
+            onChanged()
+          }}
+        />
+      )}
+
       <RotateTokenDialog
         token={rotatingToken}
         url={`/api/v1/service-accounts/${account.id}/tokens/${rotatingToken?.id}/rotate`}
         confirm={t('rotateTokenConfirm')}
         onClose={() => setRotatingToken(null)}
         onRotated={() => {
-          setRotations(n => n + 1)
+          setChanges(n => n + 1)
           onChanged()
         }}
         onRefused={status => {

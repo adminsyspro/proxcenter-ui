@@ -205,6 +205,18 @@ describe('CreateTokenDialog scope picker', () => {
     expect(postBody()).not.toHaveProperty('writeRateLimitPerMin')
   })
 
+  it('says that MCP alone opens no tool, until a right that opens one is added (roadmap#284)', async () => {
+    const dialog = await openDialog()
+    const hint = () => within(dialog).queryByRole('status')
+    expect(hint()).toBeNull()
+    await userEvent.click(levelButton(dialog, 'mcp', 'read'))
+    expect(hint()).toHaveTextContent('Set VMs and containers or Nodes and cluster to Read at least.')
+    await userEvent.click(levelButton(dialog, 'backups', 'read'))
+    expect(hint()).not.toBeNull()
+    await userEvent.click(levelButton(dialog, 'nodes', 'read'))
+    expect(hint()).toBeNull()
+  })
+
   it('drops every scope of a domain set back to None', async () => {
     const dialog = await openDialog()
     await grantableSettled(dialog)

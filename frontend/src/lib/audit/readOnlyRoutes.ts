@@ -14,6 +14,7 @@ export const READ_ONLY_MUTATION_ROUTES: Readonly<Record<string, string>> = {
   'internal/spice/consume': 'One-time SPICE ticket redeemed by the WebSocket proxy; opening the console is audited',
   'v1/ai/chat': 'AI assistant conversation, read-only (the assistant cannot execute actions)',
   'v1/ai/chat/stream': 'AI assistant conversation, read-only (the assistant cannot execute actions)',
+  'v1/mcp': 'MCP endpoint of external AI assistants, read-only; each tool call is audited inside (lib/mcp/callTool)',
   'v1/ai/models': 'Lists the models of the configured AI provider',
   'v1/ai/test': 'Connectivity test of the AI provider',
   'v1/auth/2fa/enroll/start': 'Starts an enrolment; nothing changes until enroll/verify, which is audited',

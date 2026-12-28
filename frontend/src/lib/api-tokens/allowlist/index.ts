@@ -9,6 +9,7 @@ import { FIREWALL_ENTRIES } from "./firewall"
 import { HA_ENTRIES } from "./ha"
 import { IDENTITY_ENTRIES } from "./identity"
 import { K8S_ENTRIES } from "./kubernetes"
+import { MCP_ENTRIES } from "./mcp"
 import { _matchAgainst, isWriteEntry, matchEntryParams, type AllowlistMatch } from "./matcher"
 import { MONITORING_ENTRIES } from "./monitoring"
 import { NETWORK_ENTRIES } from "./network"
@@ -43,7 +44,7 @@ const ENTRIES: AllowlistEntry[] = [
   ...MONITORING_ENTRIES, ...VM_ENTRIES, ...BACKUP_ENTRIES, ...STORAGE_ENTRIES, ...HA_ENTRIES, ...POOLS_ENTRIES,
   ...NETWORK_ENTRIES, ...FIREWALL_ENTRIES, ...TENANT_ENTRIES, ...VDC_ENTRIES, ...ACCESS_ENTRIES,
   ...VDC_WRITE_ENTRIES, ...VDC_WRITE_READ_ENTRIES, ...ACCESS_WRITE_ENTRIES, ...IDENTITY_ENTRIES, ...TEMPLATE_ENTRIES,
-  ...K8S_ENTRIES,
+  ...K8S_ENTRIES, ...MCP_ENTRIES,
 ]
 
 export const PUBLIC_API_ALLOWLIST: AllowlistEntry[] = ENTRIES.map(openToScopeParts)

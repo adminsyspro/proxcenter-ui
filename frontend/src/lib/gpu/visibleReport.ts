@@ -10,7 +10,16 @@ import { getTenantInfrastructureScope, inventoryConnectionPlan, maskingScope } f
 import { getConnectionGpus, type ConnectionGpuSnapshot } from "./collect"
 import { buildGpuReport, nodeVisibilityKey, vmVisibilityKey, type GpuReport } from "./report"
 
-export type VisibleReportOptions = { connId?: string | null; node?: string | null; refresh?: boolean }
+export type VisibleReportOptions = {
+  connId?: string | null
+  node?: string | null
+  refresh?: boolean
+  /** The Proxmox reads this call caused on a connection; not called for a shared reading. */
+  onRead?: (connId: string, reads: number) => void
+}
+
+/** `/nodes`, the mappings and the guest list, then one PCI list per online node and the VM configs. */
+const readsOf = (s: ConnectionGpuSnapshot) => 3 + s.nodes.filter((n) => n.online).length + s.configReads
 
 export async function loadVisibleGpuReport(opts: VisibleReportOptions = {}): Promise<GpuReport> {
   const tenantId = await getCurrentTenantId()
@@ -29,11 +38,19 @@ export async function loadVisibleGpuReport(opts: VisibleReportOptions = {}): Pro
   }
   if (opts.connId) connections = connections.filter((c) => c.id === opts.connId)
 
+  // An API token restricted to connections: the others are neither read nor named.
+  const rbacCtx = await getRBACContext()
+  const tokenConnections = rbacCtx?.principal?.connectionIds
+  if (tokenConnections) connections = connections.filter((c) => tokenConnections.includes(c.id))
+
   const snapshots: ConnectionGpuSnapshot[] = await Promise.all(
     connections.map(async (conn) => {
       try {
         const connData = await getConnectionById(conn.id, (conn as any).tenantId)
-        return await getConnectionGpus(connData, { id: conn.id, name: conn.name }, { refresh: !!opts.refresh })
+        const startedAt = Date.now()
+        const snapshot = await getConnectionGpus(connData, { id: conn.id, name: conn.name }, { refresh: !!opts.refresh })
+        if (Date.parse(snapshot.generatedAt) >= startedAt) opts.onRead?.(conn.id, readsOf(snapshot))
+        return snapshot
       } catch (e: any) {
         return {
           connId: conn.id,
@@ -55,7 +72,6 @@ export async function loadVisibleGpuReport(opts: VisibleReportOptions = {}): Pro
   let visibleNodes: Set<string> | null = null
   let visibleVms: Set<string> | null = null
 
-  const rbacCtx = await getRBACContext()
   if (rbacCtx && !rbacCtx.isAdmin) {
     const principal = rbacCtx.principal ?? (rbacCtx.userId as string)
     const nodeRows = snapshots.flatMap((s) => s.nodes.map((n) => ({ connId: s.connId, node: n.node })))

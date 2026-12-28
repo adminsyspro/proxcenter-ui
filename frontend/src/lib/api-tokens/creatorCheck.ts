@@ -14,14 +14,16 @@ import { isCreatorCheckedScope } from "./scopes"
 
 const TTL_MS = 60_000
 
-type CreatorToken = {
-  tokenId: string
+/** What the checks need of a token: whom it answers for, and where. */
+export type Answerable = {
   tenantId: string
   creatorUserId: string | null
   /** Set on a service account token (issue #1404): every scope, reads included, is bound by the account. */
   serviceAccountId?: string | null
   connectionIds: string[] | null
 }
+
+type CreatorToken = Answerable & { tokenId: string }
 
 const cache = new Map<string, { verdict: boolean; expiresAt: number }>()
 let lastSweepAt = 0
@@ -35,22 +37,28 @@ function sweep(nowMs: number): void {
   }
 }
 
+/** How far the account behind a token reaches in its tenant: nowhere, everywhere (super admin), or as its grants say. */
+export type AccountReach = "none" | "everything" | "grants"
+
 /**
- * The creator still exists, is enabled, and (unless super admin) can still
- * reach the token tenant; then `holds` decides on the right itself.
+ * The account still exists, is enabled, and (unless super admin) can still
+ * reach the token tenant; its grants then decide on each right.
  */
-async function creatorPasses(token: CreatorToken, holds: (userId: string) => Promise<boolean>): Promise<boolean> {
-  if (!token.creatorUserId) return false
+export async function accountReach(token: Answerable): Promise<AccountReach> {
+  if (!token.creatorUserId) return "none"
   const userId = token.creatorUserId
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { enabled: true } })
-  if (!user || user.enabled === false) return false
+  if (!user || user.enabled === false) return "none"
 
   // A super admin passes every step (holdsBroadPermission is true for them too).
-  if (await isUserSuperAdmin(userId)) return true
+  if (await isUserSuperAdmin(userId)) return "everything"
 
-  if (!(await userHasAccessToTenant(userId, token.tenantId))) return false
+  return (await userHasAccessToTenant(userId, token.tenantId)) ? "grants" : "none"
+}
 
-  return holds(userId)
+async function creatorPasses(token: Answerable, holds: (userId: string) => Promise<boolean>): Promise<boolean> {
+  const reach = await accountReach(token)
+  return reach === "grants" ? holds(token.creatorUserId as string) : reach === "everything"
 }
 
 async function cachedVerdict(cacheKey: string, compute: () => Promise<boolean>): Promise<boolean> {

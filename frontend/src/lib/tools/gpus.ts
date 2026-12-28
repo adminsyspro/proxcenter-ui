@@ -60,13 +60,17 @@ export const getGpusTool: CatalogTool = {
       pressure_only: { type: 'boolean', description: 'Only the GPUs under pressure right now.' },
     },
   },
-  execute: async (args, _ctx) => {
+  execute: async (args, ctx) => {
     const cluster = argString(args, 'cluster')?.toLowerCase() ?? null
     const model = argString(args, 'model')?.toLowerCase() ?? null
     const freeOnly = args.free_only === true
     const pressureOnly = args.pressure_only === true
 
-    const report = await loadVisibleGpuReport()
+    // What the report costs is only known once read (one config per VM of a
+    // GPU host): refused while a cluster is in debt, counted afterwards.
+    for (const c of ctx.snapshot.clusters) ctx.pveBudget?.reserve(c.id, 0)
+
+    const report = await loadVisibleGpuReport({ onRead: (connId, reads) => ctx.pveBudget?.charge(connId, reads) })
     if (report.scope === 'tenant') {
       // A vDC tenant has no GPU page, and the assistant tells it nothing more.
       return { unavailable: 'GPU information is not available to a vDC tenant.' }
@@ -156,6 +160,11 @@ export const getGpusTool: CatalogTool = {
       .filter(r => !freeOnly || r.status === 'free')
       .filter(r => !pressureOnly || ('pressure' in r && r.pressure.length > 0))
 
+    // A failed cluster is named to those who see it, or see everything.
+    const unreadable = report.connections
+      .filter(c => c.error && (ctx.snapshot.restricted === false || ctx.snapshot.clusters.some(s => s.id === c.id)))
+      .map(c => c.name)
+
     const models = modelBreakdown(report).map(m => ({ model: m.deviceName ?? '?', total: m.total, free: m.free, inUse: m.inUse, clusters: m.clusters }))
     return {
       totals: report.capacity,
@@ -163,7 +172,7 @@ export const getGpusTool: CatalogTool = {
       gpus: rows.slice(0, GPU_TOOL_MAX_ROWS),
       ...(rows.length > GPU_TOOL_MAX_ROWS ? { truncated: rows.length - GPU_TOOL_MAX_ROWS } : {}),
       loadMeasured: !!live,
-      ...(report.connections.some(c => c.error) ? { unreadableClusters: report.connections.filter(c => c.error).map(c => c.name) } : {}),
+      ...(unreadable.length ? { unreadableClusters: unreadable } : {}),
     }
   },
 }

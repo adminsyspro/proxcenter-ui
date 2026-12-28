@@ -148,9 +148,12 @@ export type AuditAction =
   // audit vocabulary may never lose a term it has already published.
   | "apitoken.delete"
   | "apitoken.rotate"
+  | "apitoken.update"
   | "apitoken.revoke"
   | "apitoken.denied"
   | "apitoken.write"
+  // One tool run by an external AI assistant (roadmap#284): read only.
+  | "apitoken.mcp_call"
 
   // kubectl through ProxCenter's relay: written by the orchestrator, one row
   // per pod shell, attach, port-forward or proxy (the other writes are

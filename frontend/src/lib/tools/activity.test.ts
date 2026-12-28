@@ -78,6 +78,16 @@ describe('list_tasks', () => {
     ...over,
   })
 
+  it('tells a restricted caller that host tasks are left out, so that no failure is not read as all clear', async () => {
+    h.fetchStoredTasks.mockResolvedValue({ truncated: false, tasks: [task({ status: 'job errors', guestId: null })] })
+
+    const restricted = (await listTasksTool.execute({}, ctx())) as any
+    expect(restricted).toMatchObject({ total: 0, note: expect.stringContaining('left out') })
+    const full = (await listTasksTool.execute({}, ctx(false))) as any
+    expect(full.total).toBe(1)
+    expect(full.note).toBeUndefined()
+  })
+
   it('returns the failed tasks in scope with the end of their log', async () => {
     h.fetchStoredTasks.mockResolvedValue({
       truncated: false,

@@ -11,9 +11,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 import type { InventorySnapshot } from '@/lib/tools/snapshot'
 import { MAX_CEPH_CLUSTERS_PER_CALL, resolveCephConnections } from './ceph'
+import { clearPveReads } from './pveReads'
 import { ToolScopeError, type ToolContext } from './types'
 
 const pveFetch = vi.fn()
+
+beforeEach(() => clearPveReads())
 
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: (...args: unknown[]) => pveFetch(...args) }))
 vi.mock('@/lib/connections/getConnection', () => ({
@@ -237,6 +240,7 @@ describe('Ceph tools on a cluster with a Ceph client node (ui#1617)', () => {
     })
     expect((await getCephStatusTool.execute({}, ctxClientFirst()) as any).nodeQueried).toBe('pve2')
 
+    clearPveReads()
     pveFetch.mockReset().mockImplementation(async (_conn: unknown, path: string) => {
       if (path === '/cluster/ceph/metadata?scope=versions') throw new Error('PVE 400')
       throw refusal(path)

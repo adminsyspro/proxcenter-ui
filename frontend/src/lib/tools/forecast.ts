@@ -8,15 +8,13 @@
  */
 
 import { CHART_SERIES, type HistorySeries } from '@/lib/ai/charts'
-import { getConnectionById } from '@/lib/connections/getConnection'
-import { pveFetch } from '@/lib/proxmox/client'
-
 import { resolveStorageCaller, storageVisibilityFilter } from '@/lib/storage/storageVisibility'
 
 import { HOST_RAM_RESERVE_PCT } from './capacity'
 import type { InventorySnapshot, SnapshotGuest, SnapshotNode } from './snapshot'
 import { requireNodeView } from './guards'
 import { downsample, fetchRrd, HISTORY_CHART_POINTS } from './history'
+import { readPve, STORAGE_RESOURCES_PATH } from './pveReads'
 import {
   AmbiguousTargetError,
   argNumber,
@@ -35,31 +33,12 @@ import {
 /** A trend is read over at least this much history, or not at all. */
 const MIN_HISTORY_DAYS = 3
 
-const STORAGE_LIST_TTL_MS = 60_000
+async function storageRows(ctx: ToolContext, connId: string): Promise<any[]> {
+  const [list] = await readPve(ctx, connId, [STORAGE_RESOURCES_PATH])
 
-const storageLists = new Map<string, { at: number; rows: Promise<any[]> }>()
+  if (list.status === 'rejected') throw list.reason
 
-/** Test hook: the cache is module state. */
-export function clearForecastCache() {
-  storageLists.clear()
-}
-
-function storageRows(ctx: ToolContext, connId: string): Promise<any[]> {
-  const key = `${ctx.tenantId}|${connId}`
-  const hit = storageLists.get(key)
-
-  if (hit && Date.now() - hit.at < STORAGE_LIST_TTL_MS) return hit.rows
-
-  const rows = getConnectionById(connId, ctx.tenantId)
-    .then(conn => pveFetch<any[]>(conn, '/cluster/resources?type=storage'))
-    .then(list => (Array.isArray(list) ? list : []))
-
-  storageLists.set(key, { at: Date.now(), rows })
-  rows.catch(() => {
-    if (storageLists.get(key)?.rows === rows) storageLists.delete(key)
-  })
-
-  return rows
+  return Array.isArray(list.value) ? list.value : []
 }
 
 /** Least squares: slope in percentage points per day, and the fit's last value. */

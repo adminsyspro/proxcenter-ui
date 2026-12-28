@@ -14,6 +14,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 import type { InventorySnapshot } from '@/lib/tools/snapshot'
+import { clearPveReads } from './pveReads'
 import { ToolArgumentError, type ToolContext } from './types'
 
 const pveFetch = vi.fn()
@@ -85,6 +86,7 @@ async function run(args: Record<string, unknown>) {
 }
 
 beforeEach(() => {
+  clearPveReads()
   pveFetch.mockReset().mockImplementation(async (_conn: unknown, path: string) => labCeph(path))
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })

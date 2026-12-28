@@ -14,8 +14,6 @@
  * `/api/v1/storage` does, so both views agree on what a pool holds.
  */
 
-import { pveFetch } from '@/lib/proxmox/client'
-import { getConnectionById, type PveConn } from '@/lib/connections/getConnection'
 import { resolveStorageCaller, storageVisibilityFilter } from '@/lib/storage/storageVisibility'
 import {
   normalizeStorageEntry,
@@ -24,6 +22,7 @@ import {
   type RawStorageEntry,
 } from '@/lib/proxmox/storage'
 
+import { readPve, STORAGE_RESOURCES_PATH } from './pveReads'
 import {
   argEnum,
   argNumber,
@@ -31,6 +30,7 @@ import {
   resolveConnection,
   visibleConnections,
   ToolArgumentError,
+  ToolBudgetError,
   ToolScopeError,
   type ToolContext,
   type CatalogTool,
@@ -64,22 +64,21 @@ function gb(bytes: unknown, digits = 1): number {
  */
 async function collectConnectionStorage(
   connection: ResolvedConnection,
-  tenantId: string
+  ctx: ToolContext
 ): Promise<RawStorageEntry[] | null> {
-  let conn: PveConn
+  let reads: PromiseSettledResult<any>[]
 
   try {
-    conn = await getConnectionById(connection.id, tenantId)
+    reads = await readPve(ctx, connection.id, [STORAGE_RESOURCES_PATH, '/storage'])
   } catch (e) {
+    if (e instanceof ToolBudgetError) throw e
+
     console.error(`[ai:rank_storage] Cannot load connection ${connection.name}:`, e)
 
     return null
   }
 
-  const [resourcesResult, configResult] = await Promise.allSettled([
-    pveFetch<any[]>(conn, '/cluster/resources?type=storage'),
-    pveFetch<any[]>(conn, '/storage'),
-  ])
+  const [resourcesResult, configResult] = reads
 
   if (resourcesResult.status === 'rejected') {
     console.error(`[ai:rank_storage] ${connection.name} unreachable:`, resourcesResult.reason)
@@ -239,7 +238,7 @@ export const rankStorageTool: CatalogTool = {
         if (!caller.allowed) return { connection, entries: [] as RawStorageEntry[] }
 
         const [entries, visible] = await Promise.all([
-          collectConnectionStorage(connection, ctx.tenantId),
+          collectConnectionStorage(connection, ctx),
           storageVisibilityFilter(connection.id, ctx.tenantId, caller),
         ])
 

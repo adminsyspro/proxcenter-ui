@@ -13,8 +13,6 @@
  * is why `gatherCephPayload` below mirrors that route field for field.
  */
 
-import { getConnectionById, type PveConn } from '@/lib/connections/getConnection'
-import { pveFetch } from '@/lib/proxmox/client'
 import { cephNodeOrder, isNoCephMonError, onCephNode } from '@/lib/ceph/cephNode'
 import {
   buildCrushTopology,
@@ -22,6 +20,7 @@ import {
   type CrushNode,
 } from '@/app/(dashboard)/infrastructure/inventory/components/cephCrushTopology'
 
+import { readPve } from './pveReads'
 import {
   argEnum,
   argPresentationEnum,
@@ -285,18 +284,14 @@ function settled<T>(result: PromiseSettledResult<T>, fallback: T): T {
  * Returns null when the node answers no Ceph status at all, which is how a
  * cluster without Ceph presents itself (the endpoints 501 or return nothing).
  */
-async function gatherCephPayload(conn: PveConn, nodeName: string): Promise<CephPayload | null> {
+async function gatherCephPayload(ctx: ToolContext, connId: string, nodeName: string): Promise<CephPayload | null> {
   const base = `/nodes/${encodeURIComponent(nodeName)}/ceph`
 
-  const [statusR, osdR, monR, poolR, mdsR, rulesR, fsR] = await Promise.allSettled([
-    pveFetch<AnyRec>(conn, `${base}/status`),
-    pveFetch<AnyRec[]>(conn, `${base}/osd`),
-    pveFetch<AnyRec[]>(conn, `${base}/mon`),
-    pveFetch<AnyRec[]>(conn, `${base}/pool`),
-    pveFetch<AnyRec[]>(conn, `${base}/mds`),
-    pveFetch<AnyRec[]>(conn, `${base}/rules`),
-    pveFetch<AnyRec[]>(conn, `${base}/fs`),
-  ])
+  const [statusR, osdR, monR, poolR, mdsR, rulesR, fsR] = await readPve(
+    ctx,
+    connId,
+    ['status', 'osd', 'mon', 'pool', 'mds', 'rules', 'fs'].map(part => `${base}/${part}`)
+  )
 
   // A Ceph client node refuses every Ceph read: the caller asks the next node (ui#1617).
   if (statusR.status === 'rejected' && isNoCephMonError(statusR.reason)) throw statusR.reason
@@ -497,10 +492,9 @@ async function loadCeph(ctx: ToolContext, connection: ResolvedConnection): Promi
   if (ctx.cephVisible !== true) return null
 
   const nodes = visibleNodes(ctx, connection.id)
-  const conn = await getConnectionById(connection.id, ctx.tenantId)
-  const versions = await pveFetch<unknown>(conn, '/cluster/ceph/metadata?scope=versions').catch(() => null)
-  const order = cephNodeOrder(nodes, versions)
-  const read = await onCephNode(order, node => gatherCephPayload(conn, node)).catch((e: unknown) => {
+  const [versions] = await readPve(ctx, connection.id, ['/cluster/ceph/metadata?scope=versions'])
+  const order = cephNodeOrder(nodes, versions.status === 'fulfilled' ? versions.value : null)
+  const read = await onCephNode(order, node => gatherCephPayload(ctx, connection.id, node)).catch((e: unknown) => {
     // No node could answer: what a cluster without Ceph answers.
     if (isNoCephMonError(e)) return null
     throw e

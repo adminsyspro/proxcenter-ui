@@ -100,6 +100,8 @@ const HANDLER_PERIMETER_IDS = [
   'vdc-gpu-quota-get', 'vdc-evpn-network-update', 'template-deployment-get',
   // vDC showback (roadmap#286): the valuation keeps the token's connections only.
   'admin-showback-report', 'admin-showback-export',
+  // MCP (roadmap#284): each tool reads the snapshot already narrowed to the token.
+  'mcp',
 ]
 
 /** GET handlers of a file opened in write that stay closed (spec: consoles only). */
@@ -386,8 +388,8 @@ describe('write contract: a read-only token is refused every write (getPrincipal
     await seedDefaultTenant()
   })
 
-  it('(e) a token with the 14 read scopes gets 403 on each write entry', async () => {
-    expect(READ_SCOPE_IDS).toHaveLength(14)
+  it('(e) a token with every read scope gets 403 on each write entry', async () => {
+    expect(READ_SCOPE_IDS).toHaveLength(15)
     const { secret } = await seedApiToken({ scopes: [...READ_SCOPE_IDS] })
     for (const entry of writeEntries) {
       const sample = samplePath(entry)

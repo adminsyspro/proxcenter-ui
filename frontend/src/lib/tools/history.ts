@@ -76,6 +76,7 @@ export async function fetchRrd(ctx: ToolContext, connId: string, path: string): 
     )
   }
 
+  ctx.pveBudget?.reserve(connId, 1)
   usage.historyLookups++
 
   // The promise is cached, not the rows: CPU and RAM of the same VM asked in

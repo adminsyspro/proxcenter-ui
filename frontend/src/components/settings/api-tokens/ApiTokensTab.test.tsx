@@ -99,6 +99,8 @@ const LEGACY_REVOKED_TOKEN_ROW = {
 let tenantsFetchOk = true
 let connectionsFetchOk = true
 let rotateStatus = 200
+let editStatus = 200
+let editAnswer: any
 let tokensFixture: any[] = []
 let tenantsFixture: any[] = []
 let vdcsFixture: any[] = []
@@ -106,6 +108,8 @@ let connectionsFixture: any[] = []
 
 function resetFixtures() {
   rotateStatus = 200
+  editStatus = 200
+  editAnswer = { data: { current: ['mcp:use'], grantable: ['mcp:use', 'vms:read', 'nodes:read', 'vms:power'] } }
   tenantsFetchOk = true
   connectionsFetchOk = true
   tokensFixture = [TOKEN_ROW]
@@ -140,6 +144,12 @@ beforeEach(() => {
       if (rotateStatus !== 200) return new Response(JSON.stringify({ error: 'refused' }), { status: rotateStatus })
       tokensFixture = [{ ...TOKEN_ROW, tokenPrefix: 'pxc_Nn99Ww00' }]
       return new Response(JSON.stringify({ data: { token: tokensFixture[0], secret: 'pxc_ROTATEDSECRET' } }), { status: 200 })
+    }
+    if (url === '/api/v1/settings/api-tokens/grantable-scopes?tokenId=tok-1') return new Response(JSON.stringify(editAnswer), { status: 200 })
+    if (url === '/api/v1/settings/api-tokens/tok-1' && init?.method === 'PATCH') {
+      if (editStatus !== 200) return new Response(JSON.stringify({ error: 'The creator does not hold it', scope: 'vms:power' }), { status: editStatus })
+      tokensFixture = [{ ...TOKEN_ROW, scopes: JSON.parse(init.body as string).scopes }]
+      return new Response(JSON.stringify({ data: tokensFixture[0] }), { status: 200 })
     }
     if (url.startsWith('/api/v1/settings/api-tokens/') && init?.method === 'DELETE') {
       // The route no longer answers with a revocation stamp: the row is gone.
@@ -589,6 +599,70 @@ describe('ApiTokensTab', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(enTokens.serviceAccounts.rotateTokenConfirm)).toBeInTheDocument()
     expect(within(dialog).queryByText(enTokens.rotateConfirm)).toBeNull()
+  })
+
+  describe('editing the rights of a token (roadmap#284)', () => {
+    const level = (dialog: HTMLElement, domain: string, name: 'none' | 'read' | 'write') =>
+      within(within(dialog).getByRole('group', { name: enTokens.dialog.domains[domain] })).getByRole('button', { name: enTokens.dialog.access[name] })
+
+    async function openEdit() {
+      renderWithProviders(<ApiTokensTab />)
+      await screen.findByText('pxc_Ab12Cd34')
+      await userEvent.click(screen.getByRole('button', { name: enTokens.edit }))
+      return screen.findByRole('dialog')
+    }
+    const save = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: enTokens.dialog.save })
+
+    it('starts from the rights the token has now, saves the new list and reloads', async () => {
+      const dialog = await openEdit()
+      await waitFor(() => expect(level(dialog, 'mcp', 'read')).toHaveAttribute('aria-pressed', 'true'))
+      expect(save(dialog)).toBeDisabled()
+      expect(within(dialog).getByRole('status')).toBeInTheDocument()
+      expect(level(dialog, 'storage', 'read')).toBeDisabled()
+
+      await userEvent.click(level(dialog, 'nodes', 'read'))
+      expect(within(dialog).queryByRole('status')).toBeNull()
+      await userEvent.click(save(dialog))
+      expect(await screen.findByText(enTokens.editSuccess)).toBeInTheDocument()
+      const patch = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PATCH')!
+      expect(patch[0]).toBe('/api/v1/settings/api-tokens/tok-1')
+      const sent = JSON.parse(patch[1]!.body as string)
+      expect(sent.scopes.sort()).toEqual(['mcp:use', 'nodes:read'])
+      expect(sent.previous).toEqual(['mcp:use'])
+      expect(await screen.findByText('nodes:read')).toBeInTheDocument()
+    })
+
+    it('never saves a token without any right', async () => {
+      const dialog = await openEdit()
+      await waitFor(() => expect(level(dialog, 'mcp', 'read')).toBeEnabled())
+      await userEvent.click(level(dialog, 'mcp', 'none'))
+      expect(save(dialog)).toBeDisabled()
+    })
+
+    it('shows why the server refused, and keeps the selection', async () => {
+      editStatus = 400
+      const dialog = await openEdit()
+      await waitFor(() => expect(level(dialog, 'vms', 'write')).toBeEnabled())
+      await userEvent.click(level(dialog, 'vms', 'write'))
+      await userEvent.click(save(dialog))
+      expect(await within(dialog).findByText('The creator does not hold it : vms:power')).toBeInTheDocument()
+      expect(level(dialog, 'vms', 'write')).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    it('changes nothing when the rights cannot be checked', async () => {
+      editAnswer = { error: 'boom' }
+      const dialog = await openEdit()
+      expect(await within(dialog).findByText(enTokens.editHint)).toBeInTheDocument()
+      await waitFor(() => expect(level(dialog, 'vms', 'read')).toBeDisabled())
+      expect(save(dialog)).toBeDisabled()
+    })
+
+    it('is not offered on a legacy revoked row', async () => {
+      tokensFixture = [LEGACY_REVOKED_TOKEN_ROW]
+      renderWithProviders(<ApiTokensTab />)
+      await screen.findByText('pxc_Rr77Vv66')
+      expect(screen.queryByRole('button', { name: enTokens.edit })).not.toBeInTheDocument()
+    })
   })
 
   it('offers no rotation on a legacy revoked row', async () => {

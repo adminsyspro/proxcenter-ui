@@ -7,7 +7,7 @@
  * only decides how to hand the outcome back to its caller.
  */
 
-import { AmbiguousTargetError, ToolArgumentError, ToolScopeError, type CatalogTool, type TargetChoice, type ToolContext } from '@/lib/tools/types'
+import { AmbiguousTargetError, ToolArgumentError, ToolBudgetError, ToolScopeError, type CatalogTool, type TargetChoice, type ToolContext } from '@/lib/tools/types'
 
 export type ToolOutcome =
   | { ok: true; value: unknown }
@@ -68,6 +68,9 @@ export async function invokeTool(
     if (e instanceof ToolArgumentError) {
       return { ok: false, error: 'bad-argument', message: String(e.message || 'Invalid argument.') }
     }
+
+    // Asked too often: an answer too, and one a looping agent gets many times.
+    if (e instanceof ToolBudgetError) return { ok: false, error: 'out-of-scope', message: e.message }
 
     console.error(`[tools] ${tool.name} failed:`, e)
 

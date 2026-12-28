@@ -6,6 +6,7 @@ import { FIREWALL_REQUEST_SCHEMAS, FIREWALL_RESPONSE_SCHEMAS } from "./firewall"
 import { HA_REQUEST_SCHEMAS, HA_RESPONSE_SCHEMAS } from "./ha"
 import { IDENTITY_REQUEST_SCHEMAS, IDENTITY_RESPONSE_SCHEMAS } from "./identity"
 import { K8S_REQUEST_SCHEMAS, K8S_RESPONSE_SCHEMAS } from "./kubernetes"
+import { MCP_REQUEST_SCHEMAS, MCP_RESPONSE_SCHEMAS } from "./mcp"
 import { MONITORING_RESPONSE_SCHEMAS } from "./monitoring"
 import { NETWORK_REQUEST_SCHEMAS, NETWORK_RESPONSE_SCHEMAS } from "./network"
 import { POOLS_REQUEST_SCHEMAS, POOLS_RESPONSE_SCHEMAS } from "./pools"
@@ -29,6 +30,7 @@ export const REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
   ...IDENTITY_REQUEST_SCHEMAS,
   ...TEMPLATE_REQUEST_SCHEMAS,
   ...K8S_REQUEST_SCHEMAS,
+  ...MCP_REQUEST_SCHEMAS,
 }
 
 export const RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
@@ -45,4 +47,5 @@ export const RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
   ...IDENTITY_RESPONSE_SCHEMAS,
   ...TEMPLATE_RESPONSE_SCHEMAS,
   ...K8S_RESPONSE_SCHEMAS,
+  ...MCP_RESPONSE_SCHEMAS,
 }

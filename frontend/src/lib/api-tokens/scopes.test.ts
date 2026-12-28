@@ -34,12 +34,13 @@ describe('scope to permission resolver (spec section 7)', () => {
     expect(SCOPE_DEFINITIONS['users:read']).toEqual(['admin.users.view'])
     expect(SCOPE_DEFINITIONS['identity:read']).toEqual(['admin.apitokens.view', 'admin.settings.view'])
     expect(SCOPE_DEFINITIONS['k8s:read']).toEqual(['k8s.view'])
-    expect(READ_SCOPE_IDS).toHaveLength(14)
+    expect(SCOPE_DEFINITIONS['mcp:use']).toEqual([])
+    expect(READ_SCOPE_IDS).toHaveLength(15)
     expect(Object.keys(READ_SCOPE_DEFINITIONS)).toEqual(READ_SCOPE_IDS)
   })
 
-  it('offers 53 scopes: 14 read and 39 write, 18 of them parts of a whole write scope', () => {
-    expect(ALL_SCOPE_IDS).toHaveLength(53)
+  it('offers 54 scopes: 15 read and 39 write, 18 of them parts of a whole write scope', () => {
+    expect(ALL_SCOPE_IDS).toHaveLength(54)
     expect(WRITE_SCOPE_IDS).toHaveLength(39)
     expect(Object.keys(SCOPE_PARTS).flatMap(partsOfScope)).toHaveLength(18)
     expect(ALL_SCOPE_IDS).toEqual([...READ_SCOPE_IDS, ...WRITE_SCOPE_IDS])
@@ -49,7 +50,7 @@ describe('scope to permission resolver (spec section 7)', () => {
   // Issue #1360: the admin reads are creator-checked like a write scope, and
   // map only the read-only children of the admin rights.
   it('checks the creator of exactly the admin read scopes, and of every write scope', () => {
-    expect(CREATOR_CHECKED_READ_SCOPE_IDS).toEqual(['tenants:read', 'vdcs:read', 'ipam:read', 'rbac:read', 'users:read', 'identity:read', 'k8s:read', 'reports:read'])
+    expect(CREATOR_CHECKED_READ_SCOPE_IDS).toEqual(['tenants:read', 'vdcs:read', 'ipam:read', 'rbac:read', 'users:read', 'identity:read', 'k8s:read', 'reports:read', 'mcp:use'])
     for (const id of CREATOR_CHECKED_READ_SCOPE_IDS) expect(isCreatorCheckedScope(id), id).toBe(true)
     for (const id of WRITE_SCOPE_IDS) expect(isCreatorCheckedScope(id), id).toBe(true)
     for (const id of ['vms:read', 'nodes:read']) expect(isCreatorCheckedScope(id), id).toBe(false)

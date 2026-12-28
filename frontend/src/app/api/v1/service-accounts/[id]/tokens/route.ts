@@ -4,7 +4,7 @@
 import { NextResponse } from "next/server"
 
 import { prisma } from "@/lib/db/prisma"
-import { createApiToken, foreignConnectionsRefusal, parseTokenRequest, providerOnlyScopeRefusal } from "@/lib/api-tokens/mint"
+import { createApiToken, foreignConnectionsRefusal, parseTokenRequest, providerOnlyScopeRefusal, vdcTenantScopeRefusal } from "@/lib/api-tokens/mint"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
 import {
@@ -42,7 +42,7 @@ async function handlePost(req: Request, ctx: Ctx) {
   if (parsed.refusal) return NextResponse.json(parsed.refusal.body, { status: parsed.refusal.status })
   const request = parsed.request!
 
-  const providerOnly = providerOnlyScopeRefusal(request.scopes, account.tenantId)
+  const providerOnly = providerOnlyScopeRefusal(request.scopes, account.tenantId) ?? (await vdcTenantScopeRefusal(request.scopes, account.tenantId))
   if (providerOnly) return NextResponse.json(providerOnly.body, { status: providerOnly.status })
   const foreign = await foreignConnectionsRefusal(request.connectionIds, account.tenantId)
   if (foreign) return NextResponse.json(foreign.body, { status: foreign.status })

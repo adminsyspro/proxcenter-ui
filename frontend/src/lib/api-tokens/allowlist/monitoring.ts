@@ -31,7 +31,7 @@ export const MONITORING_ENTRIES: AllowlistEntry[] = [
     routeFile: "src/app/api/v1/inventory/route.ts",
     summary: "Multi-cluster inventory tree (clusters, nodes, guests, PBS)",
     description:
-      "Full inventory tree served from the shared SWR cache, filtered by tenant, vDC and token connection perimeter.",
+      "Full inventory tree served from the shared SWR cache, filtered by tenant, vDC and token connection perimeter. The token needs vms:read as well, since the tree lists the guests.",
     queryParams: [{ name: "refresh", description: "Set to 'true' to force a blocking refresh" }],
     responseSchemaRef: "InventoryResponse",
   },

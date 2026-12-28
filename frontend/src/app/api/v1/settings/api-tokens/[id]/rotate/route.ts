@@ -7,9 +7,8 @@ import { Features } from "@/lib/license/features"
 import { firstUngrantableScope } from "@/lib/api-tokens/grantable"
 import { isCreatorCheckedScope } from "@/lib/api-tokens/scopes"
 import { rotateApiToken } from "@/lib/api-tokens/mint"
-import { getCurrentTenantId, userHasAccessToTenant } from "@/lib/tenant"
 
-import { requireApiTokenAdmin, tenantVisibleToCaller, TOKEN_VIEW_SELECT } from "../../_shared"
+import { requireApiTokenAdmin, tenantMemberRefusal, tenantVisibleToCaller, TOKEN_VIEW_SELECT } from "../../_shared"
 
 export const runtime = "nodejs"
 
@@ -37,7 +36,7 @@ async function handlePost(_req: Request, ctx: { params: Promise<{ id: string }> 
 
   const token = await prisma.apiToken.findUnique({
     where: { id },
-    select: { id: true, name: true, tenantId: true, tokenPrefix: true, scopes: true, connectionIds: true, revokedAt: true },
+    select: { id: true, name: true, tenantId: true, tokenPrefix: true, scopes: true, connectionIds: true, revokedAt: true, serviceAccountId: true },
   })
   const visible = token && (await tenantVisibleToCaller(rbac, token.tenantId))
   if (!visible) return NextResponse.json({ error: "API token not found" }, { status: 404 })
@@ -50,14 +49,8 @@ async function handlePost(_req: Request, ctx: { params: Promise<{ id: string }> 
 
   const scopes = Array.isArray(token.scopes) ? (token.scopes as string[]) : []
   const connectionIds = Array.isArray(token.connectionIds) ? (token.connectionIds as string[]) : null
-  // Another tenant's token (the provider reaches every tenant's): rotating
-  // hands out a working secret for that tenant's data, so the caller must be a
-  // member there, as for creating one. Listing and deleting stay open.
-  if (!rbac.isAdmin && token.tenantId !== (await getCurrentTenantId())) {
-    if (!rbac.userId || !(await userHasAccessToTenant(rbac.userId, token.tenantId))) {
-      return NextResponse.json({ error: "Tenant not accessible" }, { status: 403 })
-    }
-  }
+  const foreign = await tenantMemberRefusal(rbac, token.tenantId)
+  if (foreign) return foreign
 
   if (!rbac.isAdmin) {
     // Fail closed: without a user id nothing can be proven held.
@@ -83,8 +76,7 @@ async function handlePost(_req: Request, ctx: { params: Promise<{ id: string }> 
   let rotated: { token: unknown; secret: string }
   try {
     rotated = await rotateApiToken({
-      id,
-      name: token.name,
+      token,
       previousPrefix: token.tokenPrefix,
       rotatedByUserId: rbac.userId ?? null,
       select: TOKEN_VIEW_SELECT,

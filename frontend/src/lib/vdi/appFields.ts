@@ -21,6 +21,7 @@ const HIDDEN = new RegExp(`[${HIDDEN_CHARS}]`, 'u')
 export const PROGRAM_PATH = String.raw`^(?!.*%[^%\\]+%)[A-Za-z]:(?:\\[^\\/:*?"<>|${HIDDEN_CHARS}]*[^\\/:*?"<>|${HIDDEN_CHARS}. ])+(?<=[^\\]\.[eE][xX][eE])$`
 const programPath = new RegExp(PROGRAM_PATH, 'u')
 
+export const hasHiddenChars = (text: string) => HIDDEN.test(text)
 export const isAppAlias = (alias: string) => /^pxc-[0-9a-f]{12}$/.test(alias)
 export const isAppName = (name: string) => name.length >= 1 && name.length <= APP_NAME_MAX && name === name.trim() && !HIDDEN.test(name)
 /** A System.AppUserModel.ID. */

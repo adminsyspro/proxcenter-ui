@@ -11,7 +11,7 @@ import { useSWRFetch } from '@/hooks/useSWRFetch'
 
 import { vdiSend } from './api'
 import { sessionDuration } from './overview/shared'
-import { closeReasonText, protocolText, vdiErrorText, vdiUserLine, type VdiSessionRow } from './types'
+import { closeReasonText, machineOf, protocolText, sessionEventText, vdiErrorText, vdiUserLine, type VdiSessionRow } from './types'
 
 export interface VdiSessionDetail {
   session: VdiSessionRow & { lastSeenAt: string; durationSeconds: number }
@@ -74,17 +74,14 @@ export default function SessionDialog({ sessionId, onClose, onViewDesktop, onCha
   const close = () => { setError(null); setConfirm(false); onClose() }
   const when = (iso: string) => new Date(iso).toLocaleString(locale)
   const open = !!d && !d.session.endedAt
-  /** What was opened on a server of applications, which is never given to anybody; none on a desktop. */
+  const machine = machineOf({ type: d?.session.poolType })
+  /** Of applications: it is never given to anybody. */
+  const onServer = machine === 'server'
   const apps = d?.session.apps ?? []
-  const onServer = apps.length > 0
   const parsed = d ? parseUserAgent(d.client.userAgent) : null
   const browser = parsed
     ? (parsed.os ? t('sessions.detail.browserLine', { name: parsed.name, version: parsed.version, os: parsed.os }) : `${parsed.name} ${parsed.version}`)
     : null
-  const eventLabel = (e: { action: string; label: string }) => {
-    const key = `sessions.detail.events.${e.action.replace(/^vdi\./, '').replace(/\./g, '_')}`
-    return t.has(key as any) ? t(key as any) : e.label
-  }
 
   return (
     <Dialog open={!!sessionId} onClose={close} maxWidth='sm' fullWidth PaperProps={{ 'data-testid': 'vdi-session-dialog' } as any}>
@@ -103,8 +100,8 @@ export default function SessionDialog({ sessionId, onClose, onViewDesktop, onCha
         {d && (
           <>
             <Line label={t('desktops.user')}>
-              <Typography variant='body2' sx={{ wordBreak: 'break-word' }}>{vdiUserLine({ email: d.user.email, realmKind: d.user.realmKind, realmName: d.user.realmName })}</Typography>
-              {d.user.displayName && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{d.user.displayName}</Typography>}
+              <Typography variant='body2' sx={{ wordBreak: 'break-word' }}>{vdiUserLine(d.user)}</Typography>
+              {d.user.email && d.user.displayName && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{d.user.displayName}</Typography>}
             </Line>
             <Line label={t(onServer ? 'servers.name' : 'sessions.detail.desktop')}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
@@ -113,7 +110,7 @@ export default function SessionDialog({ sessionId, onClose, onViewDesktop, onCha
               </Box>
               <Button size='small' sx={{ mt: 0.5, ml: -1 }} startIcon={<i className='ri-computer-line' />} onClick={() => onViewDesktop(d.desktop.poolId)}>{t(onServer ? 'sessions.detail.viewServer' : 'sessions.detail.viewDesktop')}</Button>
             </Line>
-            {onServer && <Line label={t('pools.types.apps')}><Typography variant='body2' sx={{ wordBreak: 'break-word' }}>{apps.join(', ')}</Typography></Line>}
+            {apps.length > 0 && <Line label={t('pools.types.apps')}><Typography variant='body2' sx={{ wordBreak: 'break-word' }}>{apps.join(', ')}</Typography></Line>}
             <Line label={t('sessions.detail.connection')}>
               <Typography variant='body2' sx={{ wordBreak: 'break-word' }}>
                 {[protocolText(t as any, d.session.protocol), d.portal ? [d.portal.name, d.portal.version].filter(Boolean).join(' ') : null, d.client.ip].filter(Boolean).join(' · ')}
@@ -125,7 +122,7 @@ export default function SessionDialog({ sessionId, onClose, onViewDesktop, onCha
             <Line label={t('sessions.duration')}><Typography variant='body2'>{sessionDuration(t as any, d.session.durationSeconds)}</Typography></Line>
             {d.session.endedAt && (
               <Line label={t('sessions.detail.reason')}>
-                <Typography variant='body2'>{d.session.closeReason ? closeReasonText(t as any, d.session.closeReason) : '-'}</Typography>
+                <Typography variant='body2'>{d.session.closeReason ? closeReasonText(t as any, d.session.closeReason, machine) : '-'}</Typography>
               </Line>
             )}
             <Divider />
@@ -137,7 +134,7 @@ export default function SessionDialog({ sessionId, onClose, onViewDesktop, onCha
                   {d.timeline.map((e, i) => (
                     <Box component='li' key={`${e.at}-${i}`} sx={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: 1.5 }}>
                       <Typography variant='caption' sx={{ color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>{when(e.at)}</Typography>
-                      <Typography variant='body2'>{eventLabel(e)}</Typography>
+                      <Typography variant='body2'>{sessionEventText(t as any, e.action, machine) ?? e.label}</Typography>
                     </Box>
                   ))}
                 </Box>

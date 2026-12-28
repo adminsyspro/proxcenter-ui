@@ -17500,6 +17500,14 @@
       },
       "warnings": {
         "overlaps_portal_sources": "池已保存，但其网络与某个门户允许的来源重叠。请将服务器和门户放在不同的网络中。"
+      },
+      "reasons": {
+        "exit": "在服务器上结束",
+        "unreachable": "服务器无法访问"
+      },
+      "events": {
+        "session_credentials": "服务器登录已交给门户",
+        "desktop_address_refused": "服务器地址被拒绝"
       }
     },
     "apps": {
@@ -17535,7 +17543,8 @@
         "empty": "开始菜单中没有应用。",
         "emptyFix": "请在每台服务器上安装应用，或手动添加。",
         "known": "已发布",
-        "nameTaken": "池中已有此名称：{names}。请取消勾选相关程序，或先重命名另一个应用。"
+        "nameTaken": "池中已有此名称：{names}。请取消勾选相关程序，或先重命名另一个应用。",
+        "notFound": "{count, plural, =1 {在服务器上找不到程序：{names}。} other {以下程序中有在服务器上找不到的：{names}。}}请取消勾选，或在池中的每台服务器上安装。"
       },
       "access": {
         "title": "{count} 个应用的权限",

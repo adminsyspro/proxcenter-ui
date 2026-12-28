@@ -11,7 +11,7 @@ import { GuestGlyph } from '@/components/ui/glyphs'
 import { formatBytes } from '@/utils/format'
 
 import { ErrorText } from '../PortalFields'
-import { protocolText, vdiUserLine, type VdiOverviewData } from '../types'
+import { protocolText, sessionUser, vdiUserLine, vdiUserTitle, type VdiOverviewData } from '../types'
 import { alertAbout, alertKey, OverviewBar, Panel, STATE_ORDER, openRowProps, pct, sessionDuration, stateColor, WARNING_ALERTS } from './shared'
 
 const ALERT_ICONS = {
@@ -143,8 +143,8 @@ export function RecentSessions({ sessions, showPortal, onOpen }: { sessions: Vdi
                   />
                 </TableCell>
                 <TableCell>
-                  <Tooltip title={s.vdiUserName ? `${s.vdiUserName} · ${vdiUserLine({ email: s.vdiUserEmail, realmKind: s.vdiUserRealmKind, realmName: s.vdiUserRealm })}` : vdiUserLine({ email: s.vdiUserEmail, realmKind: s.vdiUserRealmKind, realmName: s.vdiUserRealm })}>
-                    <Typography variant='body2' noWrap>{vdiUserLine({ email: s.vdiUserEmail, realmKind: s.vdiUserRealmKind, realmName: s.vdiUserRealm })}</Typography>
+                  <Tooltip title={vdiUserTitle(sessionUser(s))}>
+                    <Typography variant='body2' noWrap>{vdiUserLine(sessionUser(s))}</Typography>
                   </Tooltip>
                 </TableCell>
                 <TableCell><Typography variant='body2' noWrap>{s.desktopName}</Typography></TableCell>

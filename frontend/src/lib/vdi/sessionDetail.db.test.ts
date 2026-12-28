@@ -84,9 +84,16 @@ describe('loadSessionDetail', () => {
     await row('p2', 'vdi.app.launch', '2026-12-01T10:05:00Z', { sessionId: 'sa' }, { resourceType: 'vdi_app', resourceId: 'a2' })
     await row('p3', 'vdi.app.update', '2026-12-01T10:06:00Z', { sessionId: 'sa' }, { resourceType: 'vdi_app', resourceId: 'a2' })
     const d = await loadSessionDetail(DEFAULT, 'sa')
-    expect(d!.session).toMatchObject({ desktopName: 'srv-app-1', poolName: 'office', apps: ['Calc', 'Paint'] })
+    expect(d!.session).toMatchObject({ desktopName: 'srv-app-1', poolName: 'office', poolType: 'apps', apps: ['Calc', 'Paint'] })
     expect(d!.timeline.map(e => e.label)).toEqual(['Session opened', 'Application opened'])
-    expect((await loadSessionDetail(DEFAULT, 's1'))!.session.apps).toEqual([])
+    expect((await loadSessionDetail(DEFAULT, 's1'))!.session).toMatchObject({ poolType: 'persistent', apps: [] })
+  })
+
+  it('gives the name of somebody the directory has no email for', async () => {
+    await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { email: '' } })
+    const d = await loadSessionDetail(DEFAULT, 's1')
+    expect(d!.user).toMatchObject({ email: '', displayName: 'ALICE' })
+    expect(d!.session).toMatchObject({ vdiUserEmail: '', vdiUserName: 'ALICE' })
   })
 
   it('shows the refused address of a session the portal relays', async () => {

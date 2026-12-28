@@ -17513,6 +17513,14 @@
       },
       "warnings": {
         "overlaps_portal_sources": "The pool is saved, but its networks overlap the allowed sources of a portal. Keep servers and portals in separate networks."
+      },
+      "reasons": {
+        "exit": "Ended on the server",
+        "unreachable": "Server unreachable"
+      },
+      "events": {
+        "session_credentials": "Sign-in to the server passed to the portal",
+        "desktop_address_refused": "Server address refused"
       }
     },
     "apps": {
@@ -17548,7 +17556,8 @@
         "empty": "The Start menu has no application.",
         "emptyFix": "Install one on each server, or add it by hand.",
         "known": "Already published",
-        "nameTaken": "Name already taken in the pool: {names}. Untick the program concerned, or rename the other application first."
+        "nameTaken": "Name already taken in the pool: {names}. Untick the program concerned, or rename the other application first.",
+        "notFound": "{count, plural, one {Program not found on the server: {names}.} other {Program not found on the server, one of these: {names}.}} Untick it, or install it on every server of the pool."
       },
       "access": {
         "title": "Rights to {count} applications",

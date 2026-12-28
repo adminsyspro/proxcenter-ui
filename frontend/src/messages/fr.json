@@ -17514,6 +17514,14 @@
       },
       "warnings": {
         "overlaps_portal_sources": "Le pool est enregistré, mais ses réseaux chevauchent les sources autorisées d'un portail. Gardez les serveurs et les portails dans des réseaux séparés."
+      },
+      "reasons": {
+        "exit": "Terminée sur le serveur",
+        "unreachable": "Serveur injoignable"
+      },
+      "events": {
+        "session_credentials": "Connexion au serveur transmise au portail",
+        "desktop_address_refused": "Adresse du serveur refusée"
       }
     },
     "apps": {
@@ -17549,7 +17557,8 @@
         "empty": "Le menu Démarrer ne contient aucune application.",
         "emptyFix": "Installez-en une sur chaque serveur, ou ajoutez-la à la main.",
         "known": "Déjà publiée",
-        "nameTaken": "Nom déjà pris dans le pool : {names}. Décochez le programme concerné, ou renommez d'abord l'autre application."
+        "nameTaken": "Nom déjà pris dans le pool : {names}. Décochez le programme concerné, ou renommez d'abord l'autre application.",
+        "notFound": "{count, plural, one {Programme introuvable sur le serveur : {names}.} other {Programme introuvable sur le serveur, parmi : {names}.}} Décochez-le, ou installez-le sur chaque serveur du pool."
       },
       "access": {
         "title": "Droits de {count} applications",

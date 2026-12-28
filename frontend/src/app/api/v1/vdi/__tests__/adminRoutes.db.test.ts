@@ -871,6 +871,16 @@ describe('GET /api/v1/vdi/sessions', () => {
     access.user = { id: 'mspadmin', tenantId: 'msp' }
     expect((await (await callRoute(sessions.GET as any)).json()).total).toBe(0)
   })
+
+  it('tells a server from a desktop, even without an application opened', async () => {
+    await pool()
+    await pool({ id: 'pa', name: 'office', type: 'apps' })
+    await desktop('d1', 28601, 'in_use', { assignedVdiUserId: 'alice' })
+    await desktop('srv', 28650, 'ready', { poolId: 'pa' })
+    for (const desktopId of ['d1', 'srv']) await prismaTest.vdiSession.create({ data: { id: `s-${desktopId}`, desktopId, vdiUserId: 'alice', protocol: 'rdp' } })
+    const { data } = await (await callRoute(sessions.GET as any)).json()
+    expect(Object.fromEntries(data.map((s: any) => [s.id, [s.poolType, s.apps]]))).toEqual({ 's-d1': ['persistent', []], 's-srv': ['apps', []] })
+  })
 })
 
 describe('GET /api/v1/vdi/sessions/{sessionId}', () => {

@@ -17084,6 +17084,14 @@
       },
       "warnings": {
         "overlaps_portal_sources": "Der Pool ist gespeichert, aber seine Netzwerke überschneiden sich mit den erlaubten Quellen eines Portals. Halten Sie Server und Portale in getrennten Netzwerken."
+      },
+      "reasons": {
+        "exit": "Auf dem Server beendet",
+        "unreachable": "Server nicht erreichbar"
+      },
+      "events": {
+        "session_credentials": "Anmeldung am Server an das Portal übergeben",
+        "desktop_address_refused": "Adresse des Servers abgelehnt"
       }
     },
     "apps": {
@@ -17119,7 +17127,8 @@
         "empty": "Das Startmenü enthält keine Anwendung.",
         "emptyFix": "Installieren Sie eine auf jedem Server, oder fügen Sie sie manuell hinzu.",
         "known": "Bereits veröffentlicht",
-        "nameTaken": "Name im Pool bereits vergeben: {names}. Wählen Sie das betreffende Programm ab, oder benennen Sie zuerst die andere Anwendung um."
+        "nameTaken": "Name im Pool bereits vergeben: {names}. Wählen Sie das betreffende Programm ab, oder benennen Sie zuerst die andere Anwendung um.",
+        "notFound": "{count, plural, one {Programm auf dem Server nicht gefunden: {names}.} other {Programm auf dem Server nicht gefunden, eines von diesen: {names}.}} Wählen Sie es ab, oder installieren Sie es auf jedem Server des Pools."
       },
       "access": {
         "title": "Berechtigungen für {count} Anwendungen",

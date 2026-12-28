@@ -271,6 +271,8 @@ describe('VDI messages', () => {
     expect([1, 2].map(count => t('apps.missing', { count }))).toEqual(['Programme introuvable sur 1 serveur', 'Programme introuvable sur 2 serveurs'])
     expect(fr.vdi.apps.access.separation).toBe('Une personne admise sur un serveur peut y lancer les autres applications du pool. Pour une vraie séparation, créez deux pools.')
     expect(fr.vdi.apps.pathInvalid).toContain('C:\\Windows\\notepad.exe')
+    expect(t('apps.menu.notFound', { count: 1, names: 'Paint' })).toBe('Programme introuvable sur le serveur : Paint. Décochez-le, ou installez-le sur chaque serveur du pool.')
+    expect(t('apps.menu.notFound', { count: 2, names: 'Paint, Calc' })).toBe('Programme introuvable sur le serveur, parmi : Paint, Calc. Décochez-le, ou installez-le sur chaque serveur du pool.')
   })
 
   it.each(Object.keys(locales))('%s gives the number of applications a pool may have', (locale) => {

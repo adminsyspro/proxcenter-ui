@@ -36,7 +36,7 @@ export type SessionTimelineEvent = { at: string; action: string; label: string }
 export async function loadSessionDetail(user: VdiUser, sessionId: string) {
   const session = await prisma.vdiSession.findFirst({
     where: { id: sessionId, desktop: { pool: { tenantId: user.tenantId } } },
-    include: { ...SESSION_ROW_INCLUDE, desktop: { select: { id: true, name: true, vmid: true, node: true, pool: { select: { id: true, name: true, connectionId: true } } } } },
+    include: { ...SESSION_ROW_INCLUDE, desktop: { select: { id: true, name: true, vmid: true, node: true, pool: { select: { id: true, name: true, type: true, connectionId: true } } } } },
   })
   if (!session) return null
 

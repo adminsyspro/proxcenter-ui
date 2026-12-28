@@ -62,7 +62,8 @@ export default function VdiAdmin() {
   /** What the last pool save answered besides the pool: the keys of the texts. */
   const [warnings, setWarnings] = useState<string[]>([])
   const [dialog, setDialog] = useState<{ open: boolean; pool: VdiPoolRow | null }>({ open: false, pool: null })
-  const [chosenPoolId, setPoolId] = useState('')
+  /** The tab of the applications has its own: it only offers some of the pools. */
+  const [chosenPool, setChosenPool] = useState({ apps: '', others: '' })
   const [openOnly, setOpenOnly] = useState(false)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
@@ -78,11 +79,13 @@ export default function VdiAdmin() {
   const poolList = pools.data?.data ?? []
   /** Those the tab is about. */
   const poolChoices = tab === 'apps' ? poolList.filter(p => p.type === 'apps') : poolList
-  const pool = poolChoices.find(p => p.id === chosenPoolId) ?? poolChoices[0] ?? null
+  const choice = tab === 'apps' ? 'apps' : 'others'
+  const setPoolId = (id: string, of: keyof typeof chosenPool = choice) => setChosenPool(cur => ({ ...cur, [of]: id }))
+  const pool = poolChoices.find(p => p.id === chosenPool[choice]) ?? poolChoices[0] ?? null
   const poolId = pool?.id ?? ''
 
   // The first pool, once shown, stays the chosen one when another comes before it.
-  if (pool && pool.id !== chosenPoolId) setPoolId(pool.id)
+  if (pool && pool.id !== chosenPool[choice]) setPoolId(pool.id)
 
   const [preparing, setPreparing] = useState(false)
   const builds = useSWRFetch<{ data: VdiTemplateBuildRow[] }>(tab === 'pools' ? '/api/v1/vdi/template-builds' : null, { refreshInterval: 30_000 })
@@ -126,7 +129,7 @@ export default function VdiAdmin() {
   }, [isProvider, tab])
 
   const navigate = (target: VdiOverviewTarget, id?: string) => {
-    if (id) setPoolId(id)
+    if (id) setPoolId(id, 'others')
     if (target === 'sessions') { setOpenOnly(true); setPage(1) }
     setTab(target)
   }
@@ -342,7 +345,7 @@ export default function VdiAdmin() {
           {tab === 'entitlements' && ofPool(p => (p.type === 'apps' ? (
             <Box sx={{ py: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
               <Typography variant='body2' sx={{ textAlign: 'center', color: 'text.secondary' }}>{t('entitlements.perApplication')}</Typography>
-              <Button size='small' variant='outlined' startIcon={<i className={TAB_ICONS.apps} />} onClick={() => setTab('apps')}>{t('tabs.apps')}</Button>
+              <Button size='small' variant='outlined' startIcon={<i className={TAB_ICONS.apps} />} onClick={() => { setPoolId(p.id, 'apps'); setTab('apps') }}>{t('tabs.apps')}</Button>
             </Box>
           ) : (
             <EntitlementsList

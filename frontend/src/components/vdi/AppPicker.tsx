@@ -38,10 +38,19 @@ export default function AppPicker({ open, menu, taken, onRetry, onClose, onPubli
   const wanted = search.trim().toLowerCase()
   const found = programs.filter(p => p.name.toLowerCase().includes(wanted))
   const names = ticked.map(p => p.name)
-  const clashes = refusal === 'name_taken' ? [...new Set(names.filter((name, i) => taken.includes(name) || names.indexOf(name) !== i))] : []
+  const clashes = [...new Set(names.filter((name, i) => taken.includes(name) || names.indexOf(name) !== i))]
+  // The server only looks for those without an icon.
+  const lost = [...new Set(ticked.filter(p => !p.icon).map(p => p.name))]
 
   // Not before the answer: it is said here.
   const close = () => { if (!busy) onClose() }
+
+  /** The same refusal, with the programs it may be about. */
+  const named = () => {
+    if (refusal === 'name_taken' && clashes.length > 0) return t('apps.menu.nameTaken', { names: clashes.join(', ') })
+    if (refusal === 'program_not_found' && lost.length > 0) return t('apps.menu.notFound', { count: lost.length, names: lost.join(', ') })
+    return null
+  }
 
   const tick = (program: VdiProgram, on: boolean) => {
     if (busy) return
@@ -82,7 +91,7 @@ export default function AppPicker({ open, menu, taken, onRetry, onClose, onPubli
         )}
         {refusal && (
           <Alert severity='error' sx={{ overflowWrap: 'anywhere' }}>
-            {clashes.length > 0 ? t('apps.menu.nameTaken', { names: clashes.join(', ') }) : <RefusalText code={refusal} about='app' />}
+            {named() ?? <RefusalText code={refusal} about='app' />}
           </Alert>
         )}
         {programs.length > 0 && (

@@ -8,7 +8,7 @@ import { isProvider } from "./portalApi"
 import type { VdiUser } from "./guard"
 
 export const SESSION_ROW_INCLUDE = {
-  desktop: { select: { name: true, vmid: true, pool: { select: { id: true, name: true } } } },
+  desktop: { select: { name: true, vmid: true, pool: { select: { id: true, name: true, type: true } } } },
   vdiUser: { select: { email: true, displayName: true, realm: { select: { name: true, kind: true } } } },
 } as const
 
@@ -28,6 +28,7 @@ export async function toSessionRows(rows: SessionWithRefs[], user: Pick<VdiUser,
     vmid: s.desktop.vmid,
     poolId: s.desktop.pool.id,
     poolName: s.desktop.pool.name,
+    poolType: s.desktop.pool.type,
     vdiUserId: s.vdiUserId,
     vdiUserEmail: s.vdiUser.email,
     vdiUserName: s.vdiUser.displayName,

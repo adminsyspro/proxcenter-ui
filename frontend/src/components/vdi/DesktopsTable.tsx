@@ -11,7 +11,7 @@ import CertificateDialog from './CertificateDialog'
 import { leaving, LoadCells, MachineCells, Remedies, RowButton, StateCell, waitsForBoot } from './desktopCells'
 import ForgetDialog from './ForgetDialog'
 import { signalSx } from './PortalFields'
-import { SMALL_SELECT_SX, vdiUserLabel, vdiUserLine, type VdiDesktopRow, type VdiOptions } from './types'
+import { SMALL_SELECT_SX, vdiUserLabel, vdiUserLine, vdiUserTitle, type VdiDesktopRow, type VdiOptions } from './types'
 import { usePaged } from './usePaged'
 
 export type DesktopAction = 'assign' | 'unassign' | 'retry' | 'delete' | 'forget'
@@ -86,12 +86,11 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
                 <LoadCells desktop={d} />
                 <TableCell>
                   {d.assignedVdiUser ? (() => {
-                    const u = d.assignedVdiUser
-                    const line = vdiUserLine(u)
+                    const u = { ...d.assignedVdiUser, displayName: d.assignedVdiUser.name }
 
                     return (
-                      <Tooltip title={u.name ? `${u.name} · ${line}` : line}>
-                        <Typography variant='body2' noWrap>{line}</Typography>
+                      <Tooltip title={vdiUserTitle(u)}>
+                        <Typography variant='body2' noWrap>{vdiUserLine(u)}</Typography>
                       </Tooltip>
                     )
                   })()

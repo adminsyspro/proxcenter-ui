@@ -9,7 +9,7 @@ import { PAGE_SIZES, STICKY_PAGER_SX } from '@/components/ui/PagedRows'
 
 import { openRowProps, sessionDuration } from './overview/shared'
 import { signalSx } from './PortalFields'
-import { closeReasonText, protocolText, vdiUserLine, type VdiSessionRow } from './types'
+import { closeReasonText, machineOf, protocolText, sessionUser, vdiUserLine, vdiUserTitle, type VdiSessionRow } from './types'
 
 interface Props {
   sessions: VdiSessionRow[]
@@ -54,7 +54,7 @@ export default function SessionsTable({ sessions, total, page, pageSize, onPage,
           {sessions.map(s => {
             const started = new Date(s.startedAt)
             const seconds = ((s.endedAt ? new Date(s.endedAt) : new Date()).getTime() - started.getTime()) / 1000
-            const line = vdiUserLine({ email: s.vdiUserEmail, realmKind: s.vdiUserRealmKind, realmName: s.vdiUserRealm })
+            const user = sessionUser(s)
 
             return (
               <TableRow key={s.id} hover data-testid={`vdi-session-${s.id}`} {...openRowProps(onOpen ? () => onOpen(s.id) : undefined)}>
@@ -69,8 +69,8 @@ export default function SessionsTable({ sessions, total, page, pageSize, onPage,
                 </TableCell>
                 <TableCell><Typography variant='body2' noWrap title={s.poolName}>{s.poolName}</Typography></TableCell>
                 <TableCell>
-                  <Tooltip title={s.vdiUserName ? `${s.vdiUserName} · ${line}` : line}>
-                    <Typography variant='body2' noWrap>{line}</Typography>
+                  <Tooltip title={vdiUserTitle(user)}>
+                    <Typography variant='body2' noWrap>{vdiUserLine(user)}</Typography>
                   </Tooltip>
                 </TableCell>
                 <TableCell><Typography variant='body2' noWrap title={s.portalId ?? undefined}>{s.portalName ?? '-'}</Typography></TableCell>
@@ -83,7 +83,7 @@ export default function SessionsTable({ sessions, total, page, pageSize, onPage,
                       <Typography variant='body2' sx={{ whiteSpace: 'nowrap' }}>{sessionDuration(t as any, seconds)}</Typography>
                       {/* On its own line, in full: beside the duration, one of the two was cut. */}
                       {s.closeReason && s.closeReason !== 'closed' && (
-                        <Typography variant='caption' sx={[{ display: 'block', lineHeight: 1.3, overflowWrap: 'anywhere' }, signalSx('warning')]}>{closeReasonText(t as any, s.closeReason)}</Typography>
+                        <Typography variant='caption' sx={[{ display: 'block', lineHeight: 1.3, overflowWrap: 'anywhere' }, signalSx('warning')]}>{closeReasonText(t as any, s.closeReason, machineOf({ type: s.poolType }))}</Typography>
                       )}
                     </>
                   ) : (

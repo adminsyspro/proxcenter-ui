@@ -17500,6 +17500,14 @@
       },
       "warnings": {
         "overlaps_portal_sources": "El pool está guardado, pero sus redes se solapan con los orígenes permitidos de un portal. Mantenga los servidores y los portales en redes separadas."
+      },
+      "reasons": {
+        "exit": "Terminada en el servidor",
+        "unreachable": "Servidor inaccesible"
+      },
+      "events": {
+        "session_credentials": "Inicio de sesión en el servidor entregado al portal",
+        "desktop_address_refused": "Dirección del servidor rechazada"
       }
     },
     "apps": {
@@ -17535,7 +17543,8 @@
         "empty": "El menú Inicio no contiene ninguna aplicación.",
         "emptyFix": "Instale una en cada servidor, o añádala a mano.",
         "known": "Ya publicada",
-        "nameTaken": "Nombre ya usado en el pool: {names}. Desmarque el programa correspondiente, o cambie antes el nombre de la otra aplicación."
+        "nameTaken": "Nombre ya usado en el pool: {names}. Desmarque el programa correspondiente, o cambie antes el nombre de la otra aplicación.",
+        "notFound": "{count, plural, one {Programa no encontrado en el servidor: {names}.} other {Programa no encontrado en el servidor, uno de estos: {names}.}} Desmárquelo, o instálelo en cada servidor del pool."
       },
       "access": {
         "title": "Permisos de {count} aplicaciones",

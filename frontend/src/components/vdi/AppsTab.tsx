@@ -15,8 +15,7 @@ import AppEntitlementsDialog from './AppEntitlementsDialog'
 import AppPicker, { type StartMenu } from './AppPicker'
 import AppsTable from './AppsTable'
 import ListState, { listOf } from './ListState'
-import { RefusalText } from './PortalFields'
-import type { VdiAppRow, VdiOptions, VdiProgram } from './types'
+import { vdiErrorText, vdiRemedyText, type VdiAppRow, type VdiOptions, type VdiProgram } from './types'
 
 interface Props {
   poolId: string
@@ -35,7 +34,8 @@ export default function AppsTab({ poolId, options }: Props) {
   const url = `/api/v1/vdi/pools/${poolId}/apps`
   const list = useSWRFetch<{ data: VdiAppRow[] }>(url, { refreshInterval: 10_000 })
   const apps = listOf(list)
-  const [error, setError] = useState<string | null>(null)
+  /** A switch that was refused. */
+  const [refused, setRefused] = useState<{ name: string; code: string } | null>(null)
   // The last one opened, kept while it fades out. `opening` tells an answer whether it is still the one that asked.
   const [dialog, setDialog] = useState<(DialogState & { open: boolean; opening: number }) | null>(null)
 
@@ -62,33 +62,37 @@ export default function AppsTab({ poolId, options }: Props) {
     // After a refusal too: what is there may have changed since it was read.
     await list.mutate()
     if (r.ok === false) return r.code
-    show({ kind: 'rights', apps: (r.data as VdiAppRow[]).map(({ id, name }) => ({ id, name })) })
+    const added = r.data as VdiAppRow[]
+    // None left when somebody deleted them between the writing and the reading.
+    if (added.length > 0) show({ kind: 'rights', apps: added.map(({ id, name }) => ({ id, name })) })
     return null
   }
 
   const change = async (app: VdiAppRow, body: Partial<AppBody> | { enabled: boolean }): Promise<string | null> => {
     const r = await vdiSend(`${url}/${app.id}`, 'PATCH', body, SERVER_LIMIT_MS)
-    if (r.ok === false) {
-      await list.mutate()
-      return r.code
-    }
-    // The answer first: it holds even if the list cannot be read again.
-    await list.mutate(cur => cur && { ...cur, data: cur.data.map(a => (a.id === app.id ? (r.data as VdiAppRow) : a)) })
-    return null
+    const changed = r.ok ? (r.data as VdiAppRow | undefined) : undefined
+    // The answer first: it holds even if the list cannot be read again. None when somebody deleted it meanwhile.
+    if (changed) await list.mutate(cur => cur && { ...cur, data: cur.data.map(a => (a.id === app.id ? changed : a)) })
+    else await list.mutate()
+    return r.ok === false ? r.code : null
   }
 
   const remove = async (app: VdiAppRow): Promise<string | null> => {
     const r = await vdiSend(`${url}/${app.id}`, 'DELETE', undefined, SERVER_LIMIT_MS)
-    await list.mutate()
-    // Somebody else has done it.
-    return r.ok === false && r.code !== 'not_found' ? r.code : null
+    if (r.ok === false && r.code !== 'not_found') {
+      await list.mutate()
+      return r.code
+    }
+    // Gone, by us or by somebody else: off the list first, even if it cannot be read again.
+    await list.mutate(cur => cur && { ...cur, data: cur.data.filter(a => a.id !== app.id) })
+    return null
   }
 
   const enable = async (app: VdiAppRow, enabled: boolean) => {
-    setError(null)
+    setRefused(null)
     const code = await change(app, { enabled })
     // One that went well says nothing of another that was refused meanwhile.
-    if (code) setError(code)
+    if (code) setRefused({ name: app.name, code })
   }
 
   const common = dialog && { open: dialog.open, onClose: closeOf(dialog.opening) }
@@ -99,7 +103,12 @@ export default function AppsTab({ poolId, options }: Props) {
         <Button size='small' variant='outlined' startIcon={<i className='ri-add-line' />} onClick={() => show({ kind: 'edit', app: null })}>{t('apps.addByHand')}</Button>
         <Button size='small' variant='contained' startIcon={<i className='ri-apps-2-line' />} onClick={() => void readMenu(show({ kind: 'menu', menu: 'loading' }))}>{t('apps.read')}</Button>
       </Box>
-      {error && <Alert severity='error' sx={{ mb: 1 }} onClose={() => setError(null)}><RefusalText code={error} about='app' /></Alert>}
+      {refused && (
+        <Alert severity='error' sx={{ mb: 1, overflowWrap: 'anywhere' }} onClose={() => setRefused(null)}>
+          {t('apps.access.failed', { names: refused.name, error: vdiErrorText(t as any, refused.code, 'app') })}
+          <Box>{vdiRemedyText(t as any, refused.code, 'app')}</Box>
+        </Alert>
+      )}
 
       {typeof apps === 'string' ? <ListState state={apps} /> : (
         <AppsTable

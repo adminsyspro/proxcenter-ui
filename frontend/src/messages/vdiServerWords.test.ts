@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
-import { vdiErrorText, vdiRemedyText } from '@/components/vdi/types'
+import { closeReasonText, sessionEventText, vdiErrorText, vdiRemedyText } from '@/components/vdi/types'
 
 import de from './de.json'
 import en from './en.json'
@@ -82,6 +82,20 @@ describe('the errors of an application server', () => {
       expect(namesDesktop(locale, m.vdi.overview.alert.server_error)).toBe(false)
       expect(namesDesktop(locale, m.vdi.servers.warnings.overlaps_portal_sources)).toBe(false)
       expect(Object.values<string>(m.vdi.desktops.prepSteps).filter(text => namesDesktop(locale, text))).toEqual([])
+    }
+  })
+
+  it('have the end of a session and its events in their own words', () => {
+    // All that a session on a server can show and that names a desktop for the others.
+    const own = { reasons: ['exit', 'unreachable'], events: ['desktop_address_refused', 'session_credentials'] }
+    for (const [locale, m] of Object.entries(locales)) {
+      expect({ reasons: Object.keys(m.vdi.servers.reasons).sort(), events: Object.keys(m.vdi.servers.events).sort() }).toEqual(own)
+      const t = translate(m)
+      const said = [
+        ...Object.keys(m.vdi.sessions.reasons).map(reason => closeReasonText(t, reason, 'server')),
+        ...['session_start', 'session_end', 'session_disconnect', 'app_launch', ...own.events].map(e => sessionEventText(t, `vdi.${e.replace('_', '.')}`, 'server')),
+      ]
+      expect(said.filter(text => text === null || namesDesktop(locale, text)), locale).toEqual([])
     }
   })
 })

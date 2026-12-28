@@ -86,7 +86,8 @@ export async function GET() {
   const rows = await prisma.vdiUser.findMany({
     where: { tenantId: user.tenantId, disabled: false, realm: { enabled: true } },
     select: { id: true, email: true, displayName: true, groups: true, realmId: true, realm: { select: { name: true, kind: true } } },
-    orderBy: { email: "asc" },
+    // The name for those without an email.
+    orderBy: [{ email: "asc" }, { displayName: "asc" }],
   })
   const byRealm = new Map<string, Set<string>>()
   for (const u of rows) {

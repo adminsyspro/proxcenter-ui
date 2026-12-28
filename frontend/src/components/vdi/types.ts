@@ -199,6 +199,8 @@ export interface VdiSessionRow {
   startedAt: string
   endedAt: string | null
   closeReason: string | null
+  /** Tells a server of applications from a desktop: a session resumed there has no application. */
+  poolType?: VdiPoolType
   /** Names of the applications opened, on a server of applications. */
   apps?: string[]
 }
@@ -241,15 +243,28 @@ export interface VdiRealmRow {
   createdAt: string
 }
 
-/** A desktop user as the admin shows it: `email (OIDC)` or `email (LDAP)`. */
-export function vdiUserLabel(u: { email: string; realmKind?: string | null }): string {
-  return u.realmKind ? `${u.email} (${u.realmKind === 'oidc' ? 'OIDC' : 'LDAP'})` : u.email
+/** A desktop user, as far as what shows one knows. Active Directory often has no email: it is empty then. */
+interface VdiPerson { email: string; displayName?: string | null; realmKind?: string | null; realmName?: string | null }
+
+/** A desktop user as the admin shows it: `email (OIDC)` or `email (LDAP)`. Without an email the name, with the realm: a name is not unique. */
+export function vdiUserLabel(u: VdiPerson): string {
+  const who = u.email || u.displayName || '-'
+  const label = u.realmKind ? `${who} (${u.realmKind === 'oidc' ? 'OIDC' : 'LDAP'})` : who
+  return !u.email && u.realmName ? `${label} · ${u.realmName}` : label
 }
 
 /** One-line user as the Desktops tab shows it: `email (OIDC) · realm name`. */
-export function vdiUserLine(u: { email: string; realmKind?: string | null; realmName?: string | null }): string {
-  return u.realmName ? `${vdiUserLabel(u)} · ${u.realmName}` : vdiUserLabel(u)
+export function vdiUserLine(u: VdiPerson): string {
+  return u.email && u.realmName ? `${vdiUserLabel(u)} · ${u.realmName}` : vdiUserLabel(u)
 }
+
+/** The line with the name before it, unless the line is already about the name. */
+export function vdiUserTitle(u: VdiPerson): string {
+  return u.email && u.displayName ? `${u.displayName} · ${vdiUserLine(u)}` : vdiUserLine(u)
+}
+
+/** The user of a session, as its rows give it. */
+export const sessionUser = (s: VdiSessionRow): VdiPerson => ({ email: s.vdiUserEmail, displayName: s.vdiUserName, realmKind: s.vdiUserRealmKind, realmName: s.vdiUserRealm })
 
 export const SMALL_SELECT_SX = { '& .MuiInputBase-input.MuiSelect-select': { minHeight: '1.4375em', lineHeight: '1.4375em' } } as const
 
@@ -283,12 +298,15 @@ export const machineOf = (pool: { type?: VdiPoolType } | null | undefined): VdiM
 export type VdiSubject = VdiMachine | 'app'
 const OWN_TEXTS = { desktop: null, server: 'servers', app: 'apps' } as const satisfies Record<VdiSubject, string | null>
 
+/** Where the texts for all are, under `vdi`. */
+const SHARED = { errors: 'errors', remedies: 'remedies', reasons: 'sessions.reasons', events: 'sessions.detail.events' } as const
+
 type Translate = { (key: string): string; has: (key: string) => boolean }
 
 /** The text of a code, null without one. A server and an application have their own only where the shared one speaks of something else. */
-function codeText(t: Translate, section: 'errors' | 'remedies', code: string, about: VdiSubject): string | null {
+function codeText(t: Translate, section: 'errors' | 'remedies' | 'reasons' | 'events', code: string, about: VdiSubject): string | null {
   const own = OWN_TEXTS[about]
-  const key = [...(own ? [`${own}.${section}.${code}`] : []), `${section}.${code}`].find(k => t.has(k))
+  const key = [...(own ? [`${own}.${section}.${code}`] : []), `${SHARED[section]}.${code}`].find(k => t.has(k))
   return key ? t(key) : null
 }
 
@@ -323,9 +341,10 @@ export function protocolText(t: { (key: string): string; has: (key: string) => b
 }
 
 /** Why a session ended, in the user's language; a reason that is no longer given shows as its code. */
-export function closeReasonText(t: { (key: string): string; has: (key: string) => boolean }, reason: string): string {
-  return t.has(`sessions.reasons.${reason}`) ? t(`sessions.reasons.${reason}`) : reason
-}
+export const closeReasonText = (t: Translate, reason: string, about: VdiMachine) => codeText(t, 'reasons', reason, about) ?? reason
+
+/** What happened during a session, null for an action without a text. */
+export const sessionEventText = (t: Translate, action: string, about: VdiMachine) => codeText(t, 'events', action.replace(/^vdi\./, '').replace(/\./g, '_'), about)
 
 export function formatDuration(seconds: number): string {
   const minutes = Math.max(0, Math.round(seconds / 60))

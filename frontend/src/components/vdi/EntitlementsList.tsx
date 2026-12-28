@@ -20,6 +20,8 @@ interface Props {
   /** Said when nobody has any. */
   empty: string
   entitlements: VdiList<VdiEntitlementRow>
+  /** Offered when they could not be read. */
+  onRetry?: () => void
   vdiUsers: VdiOptions['vdiUsers']
   realms: VdiOptions['realms']
   groupsByRealm: VdiOptions['groupsByRealm']
@@ -31,7 +33,7 @@ interface Props {
 }
 
 /** Who may get a desktop of a pool, or open an application (roadmap#285): users of the tenant and IdP groups. */
-export default function EntitlementsList({ name, empty, entitlements, vdiUsers, realms, groupsByRealm, noteOf, onAdd, onRemove }: Props) {
+export default function EntitlementsList({ name, empty, entitlements, onRetry, vdiUsers, realms, groupsByRealm, noteOf, onAdd, onRemove }: Props) {
   const t = useTranslations('vdi')
   const [open, setOpen] = useState(false)
   const [kind, setKind] = useState<'user' | 'group'>('user')
@@ -77,7 +79,7 @@ export default function EntitlementsList({ name, empty, entitlements, vdiUsers, 
         <Button size='small' variant='contained' startIcon={<i className='ri-add-line' />} onClick={start}>{t('entitlements.add')}</Button>
       </Box>
 
-      {typeof entitlements === 'string' ? <ListState state={entitlements} /> : entitlements.length === 0 ? (
+      {typeof entitlements === 'string' ? <ListState state={entitlements} onRetry={onRetry} /> : entitlements.length === 0 ? (
         <Typography variant='body2' sx={{ py: 4, textAlign: 'center', color: 'text.secondary' }}>{empty}</Typography>
       ) : (
         <>
@@ -100,7 +102,7 @@ export default function EntitlementsList({ name, empty, entitlements, vdiUsers, 
                     </Box>
                   </TableCell>
                   <TableCell>
-                    <Typography variant='body2' noWrap title={e.vdiUserName ?? e.groupRef ?? undefined}>{e.vdiUserEmail ? vdiUserLabel({ email: e.vdiUserEmail, realmKind: e.realmKind }) : e.groupRef}</Typography>
+                    <Typography variant='body2' noWrap title={e.vdiUserName ?? e.groupRef ?? undefined}>{e.vdiUserId ? vdiUserLabel({ email: e.vdiUserEmail ?? '', displayName: e.vdiUserName, realmKind: e.realmKind }) : e.groupRef}</Typography>
                     {noteOf?.(e) && <Typography variant='caption' sx={{ display: 'block', lineHeight: 1.3, color: 'text.secondary', overflowWrap: 'anywhere' }}>{noteOf(e)}</Typography>}
                   </TableCell>
                   <TableCell><Typography variant='body2' noWrap>{e.realmName && e.realmKind ? realmLabel(e.realmName, e.realmKind) : ''}</Typography></TableCell>
@@ -133,6 +135,7 @@ export default function EntitlementsList({ name, empty, entitlements, vdiUsers, 
                 value={vdiUsers.find(u => u.id === vdiUserId) ?? null}
                 onChange={(_e, u) => setVdiUserId(u?.id ?? '')}
                 getOptionLabel={u => vdiUserLabel(u)}
+                getOptionKey={u => u.id}
                 isOptionEqualToValue={(a, b) => a.id === b.id}
                 renderInput={params => <TextField {...params} size='small' label={t('entitlements.who')} />}
               />

@@ -20,15 +20,11 @@ interface Props {
   onDelete: (app: VdiAppRow) => void
 }
 
-/** The folder gives way first: the name of the program says most. */
+/** Cut at its beginning, as from right to left: the name of the program says most. */
 function ProgramPath({ app }: { app: VdiAppRow }) {
-  const end = app.path.lastIndexOf('\\')
   return (
     <Tooltip title={commandLine(app)}>
-      <Typography component='div' variant='body2' sx={{ display: 'flex', minWidth: 0, whiteSpace: 'nowrap' }}>
-        <Box component='span' sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{app.path.slice(0, end)}</Box>
-        <Box component='span' sx={{ flexShrink: 0, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{app.path.slice(end)}</Box>
-      </Typography>
+      <Typography component='div' variant='body2' noWrap sx={{ direction: 'rtl', textAlign: 'left', mr: 3 }}><bdi dir='ltr'>{app.path}</bdi></Typography>
     </Tooltip>
   )
 }

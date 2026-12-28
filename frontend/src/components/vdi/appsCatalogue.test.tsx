@@ -75,7 +75,9 @@ function usual(method: string, url: string, body: any): Answer {
     const user = OPTIONS.vdiUsers.find(u => u.id === body.vdiUserId)
     rights[id] = [...own, right(`${id}-${body.vdiUserId ?? body.groupRef}`, { vdiUserId: user?.id ?? null, vdiUserEmail: user?.email ?? null, realmId: body.realmId ?? null, groupRef: body.groupRef ?? null })]
     apps = apps.map(a => (a.id === id ? { ...a, entitlements: rights[id].length } : a))
-    return { status: 201, body: { data: {} } }
+    // The bare row: no name in it.
+    const { id: rightId, vdiUserId, realmId, groupRef } = rights[id].at(-1)!
+    return { status: 201, body: { data: { id: rightId, vdiUserId, realmId, groupRef, createdAt: '' } } }
   }
   if (method === 'DELETE') {
     apps = apps.filter(a => a.id !== id)
@@ -142,13 +144,16 @@ describe('the list of the applications', () => {
     expect(row('notepad').getByText('No rights')).toBeTruthy()
   })
 
-  it('cuts a long path before the name of the program, and gives it whole with its arguments', async () => {
+  it('cuts a long path at its beginning, all in one piece, and gives it whole with its arguments', async () => {
     await open()
     const cell = row('word').getByLabelText(`${WORD.path} /q`)
-    const [folder, file] = [...cell.children] as HTMLElement[]
-    expect([folder.textContent, file.textContent]).toEqual(['C:\\Program Files\\Microsoft Office\\root\\Office16', '\\WINWORD.EXE'])
-    expect(getComputedStyle(folder).textOverflow).toBe('ellipsis')
-    expect(getComputedStyle(file).flexShrink).toBe('0')
+    // From right to left, the dots come first: nothing is left empty before the name of the program.
+    expect(getComputedStyle(cell).direction).toBe('rtl')
+    expect(getComputedStyle(cell).textOverflow).toBe('ellipsis')
+    expect(cell.children).toHaveLength(1)
+    expect(cell.children[0].getAttribute('dir')).toBe('ltr')
+    expect(cell.children[0].textContent).toBe(WORD.path)
+    expect(parseFloat(getComputedStyle(cell).marginRight)).toBeGreaterThan(0)
   })
 
   it('says so when the pool has none', async () => {
@@ -229,8 +234,25 @@ describe('the switch of an application', () => {
     await open()
     refuse(`PATCH ${URL_OF}/word`, 'pool_deleting')
     fireEvent.click(word())
-    expect(await screen.findByText('The pool is being deleted')).toBeTruthy()
+    expect(await screen.findByText(/The pool is being deleted/)).toBeTruthy()
     expect(word().checked).toBe(true)
+  })
+
+  it('names the one that was refused', async () => {
+    await open()
+    refuse(`PATCH ${URL_OF}/word`, 'server_silent')
+    fireEvent.click(word())
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^Word: No server of the pool answered\s*Check that the servers are on/)
+  })
+
+  it('reads the list again when the answer has no application: it was deleted meanwhile', async () => {
+    await open()
+    const release = hold(`PATCH ${URL_OF}/word`)
+    fireEvent.click(word())
+    apps = [NOTEPAD]
+    await release({ body: {} })
+    await waitFor(() => expect(screen.queryByTestId('vdi-app-word')).toBeNull())
+    expect(row('notepad').getByText('Notepad')).toBeTruthy()
   })
 
   it('keeps saying that one was refused when another goes well', async () => {
@@ -240,12 +262,12 @@ describe('the switch of an application', () => {
     fireEvent.click(word())
     fireEvent.click(row('notepad').getByRole('switch'))
     await release({ status: 409, body: { error: 'pool_deleting' } })
-    expect(await screen.findByText('The pool is being deleted')).toBeTruthy()
+    expect(await screen.findByText(/The pool is being deleted/)).toBeTruthy()
     apps = [{ ...NOTEPAD, enabled: false }, WORD]
     await other({ body: { data: apps[0] } })
     await waitFor(() => expect((row('notepad').getByRole('switch') as HTMLInputElement).checked).toBe(false))
     await waitFor(() => expect(row('notepad').getByRole('switch').getAttribute('aria-disabled')).toBeNull())
-    expect(screen.getByText('The pool is being deleted')).toBeTruthy()
+    expect(screen.getByText(/The pool is being deleted/)).toBeTruthy()
   })
 
   it('shows what was answered even when the list cannot be read again', async () => {
@@ -285,6 +307,20 @@ describe('to delete an application', () => {
     fireEvent.click(d.getByRole('button', { name: 'Delete' }))
     await noDialog()
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('a deletion', () => {
+  it.each([['done', () => {}], ['done by somebody else', () => { apps = [NOTEPAD] }]])('takes it off even when the list cannot be read again: %s', async (_what, before) => {
+    await open()
+    fireEvent.click(button('Delete Word'))
+    const d = await dialog('Delete Word')
+    before()
+    refuse(`GET ${URL_OF}`, 'boom', 500)
+    fireEvent.click(d.getByRole('button', { name: 'Delete' }))
+    await noDialog()
+    expect(screen.queryByTestId('vdi-app-word')).toBeNull()
+    expect(screen.getByTestId('vdi-app-notepad')).toBeTruthy()
   })
 })
 
@@ -342,6 +378,12 @@ describe('to change an application', () => {
       expect(d.getByText(/drive letter/)).toBeTruthy()
       expect(publish().disabled).toBe(true)
     }
+    type(d, 'Path', `C:\\${'x'.repeat(260)}.exe`)
+    expect(d.getByText('260 characters at most')).toBeTruthy()
+    type(d, 'Path', 'C:\\to\u200bol.exe')
+    expect(d.getByText('Remove the invisible characters')).toBeTruthy()
+    expect(d.queryByText(/drive letter/)).toBeNull()
+    expect(publish().disabled).toBe(true)
     type(d, 'Path', 'C:\\tool.exe')
     expect(publish().disabled).toBe(false)
     type(d, 'Name', 'x'.repeat(65))
@@ -350,6 +392,28 @@ describe('to change an application', () => {
     type(d, 'Arguments (optional)', 'a\u200bb')
     expect(d.getByText('Remove the invisible characters')).toBeTruthy()
     expect(publish().disabled).toBe(true)
+  })
+
+  it('gives its fields the room those of a pool have', async () => {
+    await open()
+    fireEvent.click(button('Add by hand'))
+    const d = await dialog('Add an application')
+    // 2.5 times the 8 px of the theme of the tests.
+    const gap = (label: string) => getComputedStyle(d.getByLabelText(label).closest('.MuiTextField-root')!).marginTop
+    expect([gap('Path'), gap('Arguments (optional)')]).toEqual(['20px', '20px'])
+  })
+
+  it('closes without a word on rights when what was added is already gone', async () => {
+    await open()
+    fireEvent.click(button('Add by hand'))
+    const d = await dialog('Add an application')
+    type(d, 'Name', 'Tool')
+    type(d, 'Path', 'C:\\tool.exe')
+    const release = hold(`POST ${URL_OF}`)
+    fireEvent.click(d.getByRole('button', { name: 'Publish' }))
+    await release({ status: 201, body: { data: [] } })
+    await noDialog()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('adds one by hand, once for two clicks, then asks who may open it', async () => {
@@ -490,6 +554,22 @@ describe('the Start menu of a server', () => {
     expect(d.queryByRole('alert')).toBeNull()
   })
 
+  it.each([
+    ['the only one', ['Excel', 'Paint'], /^Program not found on the server: Paint\. Untick it/],
+    ['each of several', ['Excel', 'Paint', 'Calc'], /^Program not found on the server, one of these: Paint, Calc\. Untick it/],
+  ])('names what the server may not have found, which came without an icon: %s', async (_what, names, text) => {
+    menu = [EXCEL, PAINT, program('Calc', { icon: null })]
+    await open()
+    const d = await readMenu()
+    await d.findByRole('checkbox', { name: 'Excel' })
+    for (const name of names) tick(d, name)
+    refuse(`POST ${URL_OF}`, 'program_not_found')
+    fireEvent.click(d.getByRole('button', { name: /^Publish/ }))
+    expect((await d.findByRole('alert')).textContent).toMatch(text)
+    tick(d, 'Paint')
+    expect(d.queryByRole('alert')).toBeNull()
+  })
+
   it('does not send more than a pool can hold', async () => {
     menu = Array.from({ length: APPS_LIMITS.apps + 1 }, (_, i) => program(`Tool ${i}`))
     await open()
@@ -606,13 +686,98 @@ describe('the rights to the applications', () => {
     expect(sent('DELETE', `${URL_OF}/word/entitlements`)).toHaveLength(1)
   })
 
-  it('say that they could not be read, not that there is none', async () => {
+  it('say that they could not be read, not that there is none, and can be read again', async () => {
+    rights.word = [right('e1', { vdiUserId: 'alice', vdiUserEmail: 'alice@x.test' })]
     await open()
     refuse(`GET ${URL_OF}/word/entitlements`, 'boom', 500)
     fireEvent.click(button('Rights to Word'))
     const d = await dialog('Rights to Word')
     expect(await d.findByText('The list could not be loaded.')).toBeTruthy()
     expect(d.queryByText(/Nobody may open/)).toBeNull()
+    fireEvent.click(d.getByRole('button', { name: 'Retry' }))
+    expect(await d.findByText('alice@x.test (LDAP)')).toBeTruthy()
+    expect(d.queryByText('The list could not be loaded.')).toBeNull()
+  })
+
+  it('of those just published can be read again: the applications are kept', async () => {
+    refuse(`GET ${URL_OF}/excel/entitlements`, 'boom', 500)
+    const outer = await published()
+    expect(await outer.findByText('The list could not be loaded.')).toBeTruthy()
+    expect(outer.getByText('Excel, Paint')).toBeTruthy()
+    fireEvent.click(outer.getByRole('button', { name: 'Retry' }))
+    expect(await outer.findByText('Nobody may open these applications yet')).toBeTruthy()
+    fireEvent.click((await add(outer, 'Entitle to 2 applications')).getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(rights.paint).toHaveLength(1))
+    expect(rights.excel).toHaveLength(1)
+  })
+
+  it('show somebody who was just added even when they cannot be read again', async () => {
+    await open()
+    fireEvent.click(button('Rights to Word'))
+    const d = await dialog('Rights to Word')
+    await d.findByText('Nobody may open this application yet')
+    const form = await add(d, 'Entitle to Word')
+    refuse(`GET ${URL_OF}/word/entitlements`, 'boom', 500)
+    fireEvent.click(form.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Entitle to Word' })).toBeNull())
+    expect(d.getByText('alice@x.test (LDAP)')).toBeTruthy()
+    expect(d.getByText('corp (LDAP)')).toBeTruthy()
+    expect(d.getByText('The list could not be loaded.')).toBeTruthy()
+    fireEvent.click(d.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(d.queryByText('The list could not be loaded.')).toBeNull())
+    expect(d.getAllByText('alice@x.test (LDAP)')).toHaveLength(1)
+  })
+
+  it('show a group that was just added with its realm', async () => {
+    await open()
+    fireEvent.click(button('Rights to Word'))
+    const d = await dialog('Rights to Word')
+    await d.findByText('Nobody may open this application yet')
+    const form = await add(d, 'Entitle to Word')
+    fireEvent.click(form.getByRole('radio', { name: 'IdP group' }))
+    fireEvent.change(form.getByRole('combobox', { name: 'Who' }), { target: { value: 'CN=Sales' } })
+    refuse(`GET ${URL_OF}/word/entitlements`, 'boom', 500)
+    fireEvent.click(form.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Entitle to Word' })).toBeNull())
+    expect(d.getByText('CN=Sales')).toBeTruthy()
+    expect(d.getByText('corp (LDAP)')).toBeTruthy()
+  })
+
+  it('hold somebody once whom a reading showed before the addition was answered', async () => {
+    await open()
+    const read = hold(`GET ${URL_OF}/word/entitlements`)
+    fireEvent.click(button('Rights to Word'))
+    const d = await dialog('Rights to Word')
+    const form = await add(d, 'Entitle to Word')
+    const release = hold(`POST ${URL_OF}/word/entitlements`)
+    fireEvent.click(form.getByRole('button', { name: 'Add' }))
+    const said = usual('POST', `${URL_OF}/word/entitlements`, { vdiUserId: 'alice' })
+    await read({ body: { data: rights.word } })
+    refuse(`GET ${URL_OF}/word/entitlements`, 'boom', 500)
+    await release(said)
+    expect(await d.findByText('The list could not be loaded.')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Entitle to Word' })).toBeNull())
+    fireEvent.click(d.getByRole('button', { name: 'Remove' }))
+    expect(await d.findByText('Nobody may open this application yet')).toBeTruthy()
+    expect(sent('DELETE', `${URL_OF}/word/entitlements`)).toHaveLength(1)
+  })
+
+  it('no longer show somebody who was just removed even when they cannot be read again', async () => {
+    rights.word = [right('e1', { vdiUserId: 'alice', vdiUserEmail: 'alice@x.test' }), right('e2', { realmId: 'r1', groupRef: 'CN=Sales' })]
+    await open()
+    fireEvent.click(button('Rights to Word'))
+    const d = await dialog('Rights to Word')
+    await d.findByText('alice@x.test (LDAP)')
+    refuse(`GET ${URL_OF}/word/entitlements`, 'boom', 500)
+    fireEvent.click(within(d.getByTestId('vdi-entitlement-e1')).getByRole('button', { name: 'Remove' }))
+    expect(await d.findByText('The list could not be loaded.')).toBeTruthy()
+    expect(d.queryByText('alice@x.test (LDAP)')).toBeNull()
+    expect(d.getByText('CN=Sales')).toBeTruthy()
+  })
+
+  it('keep the names of several applications off the title', async () => {
+    const content = (await published()).getByText('Excel, Paint').closest('.MuiDialogContent-root')!
+    expect(getComputedStyle(content).paddingTop).toBe('20px')
   })
 
   it('are not lost to a first reading that comes late', async () => {
@@ -645,31 +810,35 @@ describe('the rights to the applications', () => {
 describe('the sessions on an application server', () => {
   const SESSION: VdiSessionRow = {
     id: 's1', desktopId: 'd1', desktopName: 'srv-1', vmid: 131, poolId: 'pa', poolName: 'office', vdiUserId: 'alice', vdiUserEmail: 'alice@x.test', vdiUserName: null,
-    protocol: 'rdp', clientIp: null, startedAt: '2026-12-01T10:00:00Z', endedAt: null, closeReason: null, apps: ['Word', 'Excel'],
+    protocol: 'rdp', clientIp: null, startedAt: '2026-12-01T10:00:00Z', endedAt: null, closeReason: null, apps: ['Word', 'Excel'], poolType: 'apps',
   }
 
   it('show their pool and the applications opened in the list, and nothing more for a desktop', () => {
-    renderWithProviders(<SessionsTable sessions={[SESSION, { ...SESSION, id: 's2', desktopName: 'vdi-1', apps: [] }]} total={2} page={1} pageSize={20} onPage={vi.fn()} onPageSize={vi.fn()} />)
+    renderWithProviders(<SessionsTable sessions={[SESSION, { ...SESSION, id: 's2', desktopName: 'vdi-1', apps: [], poolType: 'persistent' }]} total={2} page={1} pageSize={20} onPage={vi.fn()} onPageSize={vi.fn()} />)
     const of = (id: string) => within(screen.getByTestId(`vdi-session-${id}`))
     expect(of('s1').getByText('office')).toBeTruthy()
     expect(of('s1').getByText('Word, Excel')).toBeTruthy()
     expect(of('s2').queryByTestId('vdi-session-apps')).toBeNull()
   })
 
-  it('show them in the detail, that never calls the server a desktop', async () => {
-    const detail = {
-      session: { ...SESSION, lastSeenAt: '2026-12-01T10:05:00Z', durationSeconds: 300 },
+  /** The detail of a session, as the route gives it. */
+  const show = (session: Partial<VdiSessionRow>, actions: string[]) => {
+    next['GET /api/v1/vdi/sessions/s1'] = { body: { data: {
+      session: { ...SESSION, ...session, lastSeenAt: '2026-12-01T10:05:00Z', durationSeconds: 300 },
       desktop: { id: 'd1', name: 'srv-1', vmid: 131, node: 'pve1', poolId: 'pa', poolName: 'office', power: 'running' },
       user: { email: 'alice@x.test', displayName: null, realmName: 'corp', realmKind: 'ldap' }, portal: null, client: { ip: null, userAgent: null, browser: null },
-      timeline: [{ at: '2026-12-01T10:00:00Z', action: 'vdi.app.launch', label: 'from the server' }],
-    }
-    next['GET /api/v1/vdi/sessions/s1'] = { body: { data: detail } }
+      timeline: actions.map(action => ({ at: '2026-12-01T10:00:00Z', action, label: 'from the server' })),
+    } } }
     renderWithProviders(
       <SWRConfig value={{ provider: () => new Map(), revalidateOnMount: true }}>
         <SessionDialog sessionId='s1' onClose={vi.fn()} onViewDesktop={vi.fn()} />
       </SWRConfig>,
     )
-    const d = within(screen.getByTestId('vdi-session-dialog'))
+    return within(screen.getByTestId('vdi-session-dialog'))
+  }
+
+  it('show them in the detail, that never calls the server a desktop', async () => {
+    const d = show({}, ['vdi.app.launch'])
     expect(await d.findByText('Word, Excel')).toBeTruthy()
     expect(d.getByText('srv-1 · #131 · pve1 · office')).toBeTruthy()
     expect(d.getByRole('button', { name: 'View server' })).toBeTruthy()
@@ -677,5 +846,33 @@ describe('the sessions on an application server', () => {
     fireEvent.click(d.getByRole('button', { name: 'Disconnect' }))
     await dialog(/^Disconnect srv-1/)
     expect(document.body.textContent).not.toMatch(/desktop/i)
+  })
+
+  it('are on a server too when they were resumed, without an application opened', async () => {
+    const d = show({ apps: [] }, ['vdi.session.start'])
+    expect(await d.findByRole('button', { name: 'View server' })).toBeTruthy()
+    fireEvent.click(d.getByRole('button', { name: 'Disconnect' }))
+    await dialog(/^Disconnect srv-1/)
+    expect(document.body.textContent).not.toMatch(/desktop/i)
+  })
+
+  it.each([['exit', 'Ended on the server'], ['unreachable', 'Server unreachable']])('say how they ended without a desktop, in the detail and the list: %s', async (closeReason, text) => {
+    const ended = { apps: [], endedAt: '2026-12-01T10:05:00Z', closeReason }
+    const d = show(ended, ['vdi.session.credentials', 'vdi.desktop.address_refused', 'vdi.session.end'])
+    expect(await d.findByText(text)).toBeTruthy()
+    expect(d.getByText('Sign-in to the server passed to the portal')).toBeTruthy()
+    expect(d.getByText('Server address refused')).toBeTruthy()
+    expect(d.getByText('Session ended')).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/desktop/i)
+    cleanup()
+    renderWithProviders(<SessionsTable sessions={[{ ...SESSION, ...ended }]} total={1} page={1} pageSize={20} onPage={vi.fn()} onPageSize={vi.fn()} />)
+    expect(screen.getByText(text)).toBeTruthy()
+  })
+
+  it('leave those of a desktop as they are', async () => {
+    const d = show({ apps: [], poolType: 'persistent', endedAt: '2026-12-01T10:05:00Z', closeReason: 'exit' }, ['vdi.session.credentials'])
+    expect(await d.findByText('Ended on the desktop')).toBeTruthy()
+    expect(d.getByText('Sign-in to the desktop passed to the portal')).toBeTruthy()
+    expect(d.getByRole('button', { name: 'View desktop' })).toBeTruthy()
   })
 })

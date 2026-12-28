@@ -494,6 +494,26 @@ describe('VdiAdmin', () => {
         expect(shown()).toBe('sales')
       })
 
+      it('keeps the pool chosen in it apart from the one of the other tabs', async () => {
+        answers['/api/v1/vdi/pools/p1/desktops'] = { data: [] }
+        renderWithProviders(<VdiAdmin />)
+        const choose = async (name: string) => {
+          fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Pool' }))
+          fireEvent.click(within(await screen.findByRole('listbox')).getByRole('option', { name }))
+          await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+        }
+        openTab('Desktops')
+        expect(shown()).toBe('sales')
+        openTab('Applications')
+        await choose('design')
+        openTab('Desktops')
+        expect(shown()).toBe('sales')
+        openTab('Entitlements')
+        expect(shown()).toBe('sales')
+        openTab('Applications')
+        expect(shown()).toBe('design')
+      })
+
       it('opens from the entitlements, on the same pool', async () => {
         renderWithProviders(<VdiAdmin />)
         openTab('Entitlements')

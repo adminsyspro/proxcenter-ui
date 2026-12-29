@@ -328,6 +328,29 @@ describe('takePlace, for a place that has opened nothing yet', () => {
     expect(await row(`d1:${ALICE.sid}`)).toEqual(before)
   })
 
+  it.each([
+    ['the places that are over are cleared', 'vdiServerAccount', 'updateMany'],
+    ['the servers are read', 'vdiDesktop', 'findMany'],
+  ])('is judged once: it stays theirs when the last look of its server gets old while %s', async (_what, table, call) => {
+    await server(1, { serverSeenAt: ago(4.9) })
+    await server(2)
+    await placed('d1', ALICE.sid, { usedAt: null }, -1)
+    let later = 0
+    const real = { now: Date.now, transaction: prismaTest.$transaction.bind(prismaTest) as any }
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => real.now() + later)
+    // A minute goes by there, once the place was found to stand.
+    const slow = (rows: any) => new Proxy(rows, { get: (all, name) => (name === call ? (args: any) => { later = MIN; return all[name](args) } : all[name]) })
+    const transaction = vi.spyOn(prismaTest, '$transaction').mockImplementationOnce(((work: any) => real.transaction((tx: any) => work(new Proxy(tx, { get: (all, name) => (name === table ? slow(all[name]) : all[name]) })))) as any)
+    try {
+      expect(told(await open())).toBe('d1')
+      expect(later).toBe(MIN)
+    } finally {
+      clock.mockRestore()
+      transaction.mockRestore()
+    }
+    expect(await places()).toEqual([['d1', ALICE.sid]])
+  })
+
   it('is given up for a server to avoid, and kept once it was used', async () => {
     await server(1)
     await server(2, {}, [sidOf(1)])

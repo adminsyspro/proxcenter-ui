@@ -87,17 +87,18 @@ async function standingPlaces(tx: Prisma.TransactionClient, poolId: string, sids
   })
   const over = places.filter(p => !stands(p, except))
   await tx.vdiServerAccount.updateMany({ where: { id: { in: over.map(p => p.id) } }, data: NO_PLACE })
-  return { standing: places.filter(p => stands(p, except)), left: over.map(p => p.desktopId) }
+  return { standing: places.filter(p => !over.includes(p)), left: over.map(p => p.desktopId) }
 }
 
 const LAST_SEEN_FIRST = { serverSeenAt: { sort: "desc", nulls: "last" } } satisfies Prisma.VdiDesktopOrderByWithRelationInput
 /**
  * The server this person is on, of a pool: that of their place, else the one whose last look
  * shows them, the first of `servers`. They may be at work there without a place: the row of
- * an account goes with its rights, not its session.
+ * an account goes with its rights, not its session. `standing`: places that stand already,
+ * not judged again here: with time, the answer could change.
  */
-const ownServer = <T extends StoredServer>(places: Place<T>[], servers: T[], sid: string): T | undefined =>
-  places.find(p => p.sid === sid && stands(p))?.desktop ?? servers.find(d => mayComeBack(d) && storedInfo(d)?.sessions.some(s => s.sid === sid))
+const ownServer = <T extends StoredServer>(standing: Place<T>[], servers: T[], sid: string): T | undefined =>
+  standing.find(p => p.sid === sid)?.desktop ?? servers.find(d => mayComeBack(d) && storedInfo(d)?.sessions.some(s => s.sid === sid))
 
 /** Is it open to new people, places apart? */
 const takesNewPeople = (server: StoredServer) => server.state === "ready" && server.maintenanceAt === null && storedInfo(server)?.roleInService === true
@@ -161,8 +162,9 @@ async function whereabouts(servers: StoredServer[], user: PortalUser): Promise<M
   ])
   return new Map(poolIds.map(poolId => {
     const here = servers.filter(s => s.poolId === poolId)
+    const standing = places.filter(p => p.poolId === poolId && stands(p))
     const inSession = here.find(s => mayComeBack(s) && sessions.some(({ desktopId }) => desktopId === s.id))
-    const found = sids.map(sid => ownServer(places.filter(p => p.poolId === poolId), here, sid) ?? inSession)
+    const found = sids.map(sid => ownServer(standing, here, sid) ?? inSession)
     return [poolId, found.length > 0 ? found : [inSession]]
   }))
 }

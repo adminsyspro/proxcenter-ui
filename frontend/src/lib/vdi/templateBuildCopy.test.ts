@@ -46,6 +46,19 @@ describe('the notes of the copy', () => {
     expect(notes).toContain('Office')
   })
 
+  it.each([[' '], ['\t'], ['\u00a0'], ['  \t ']])('nor a line of ours that the source wrote behind a blank (%j), wherever it is', blank => {
+    const lines = ['proxcenter-vdi-links: net0=0', 'proxcenter-vdi-cloud-drive: no', `proxcenter-vdi-build: ${BUILD.id}`]
+    for (const line of lines) {
+      for (const source of [`${blank}${line}`, `${blank}${line}\nOffice`, `Office\n${blank}${line}\r\nowner: IT`]) {
+        const notes = copyNotes('this-one', source)
+        expect(notes).not.toContain(line)
+        expect(notes.includes('Office')).toBe(source.includes('Office'))
+        expect(restoreCards({ name: 'win-tpl', description: notes, net0: 'virtio=BC:24:11:AA:BB:CC,bridge=vmbr0' })).toBeNull()
+        expect(isBuildCopy({ name: 'win-tpl', description: notes }, BUILD)).toBe(false)
+      }
+    }
+  })
+
   it('no mark, the mark of another build, one that only starts the same, or another name: not ours', () => {
     const description = copyNotes(BUILD.id, undefined)
     expect(isBuildCopy({ name: 'win-tpl' }, BUILD)).toBe(false)

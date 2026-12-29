@@ -29,7 +29,8 @@ const SOURCE_NOTES_CHARS = 4_000
 
 const notesOf = (config: VmConfig) => String(config.description ?? "")
 const linesOf = (notes: string) => notes.split(/\r?\n/)
-const without = (notes: string, ...keys: string[]) => linesOf(notes).filter(l => !keys.some(k => l.startsWith(`${k}:`))).join("\n").trim()
+/** Behind blanks too: the trim makes a line of ours of the first one. */
+const without = (notes: string, ...keys: string[]) => linesOf(notes).filter(l => !keys.some(k => l.trim().startsWith(`${k}:`))).join("\n").trim()
 const netKeys = (config: VmConfig) => Object.keys(config).filter(k => /^net\d+$/.test(k)).sort()
 const isOn = (v: unknown) => v === 1 || v === "1"
 

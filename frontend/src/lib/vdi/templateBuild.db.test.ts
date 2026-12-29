@@ -51,6 +51,7 @@ const { START_LINUX_SEAL_SCRIPT } = await import('./linuxSealScripts')
 const { beginProvisioning, resetGuestProvisioning } = await import('@/lib/vdc/guestProvisioning')
 
 type Deps = Parameters<typeof runVdiPass>[0]
+type ByHand = import('./__tests__/fakePve').ByHand
 
 const NOW = new Date('2026-12-26T10:00:00Z')
 const MIN = 60_000
@@ -346,8 +347,9 @@ describe('ProxCenter restarted', () => {
     await pass(20 * MIN)
     expect(await row(id)).toMatchObject({ step: 'convert' })
     pve.task('qmtemplate').end('OK')
-    // The task was never recorded: every disk is a base one, that is enough.
-    await prismaTest.vdiTemplateBuild.update({ where: { id }, data: { upid: null } })
+    // The task was never recorded: the row still has the one of its shutdown.
+    const shutdown = [...pve.tasks.keys()].find(upid => upid.includes(':qmshutdown:'))!
+    await prismaTest.vdiTemplateBuild.update({ where: { id }, data: { upid: shutdown } })
     await pass()
     expect(await row(id)).toMatchObject({ step: 'done' })
     expect(sent('/template')).toBe(1)
@@ -838,7 +840,7 @@ describe('stop', () => {
       return id
     }
     const sealedLinux = () => m.linuxSealState.mockResolvedValue({ status: 'sealed' })
-    const byHand = (...types: Array<'qmstart' | 'qmreset' | 'qmshutdown'>) => { for (const type of types) { tick(MIN); pve.byHand(type, COPY) } }
+    const byHand = (...types: Array<'qmstart' | 'qmreset' | 'qmshutdown' | 'qmrestore'>) => { for (const type of types) { tick(MIN); pve.byHand(type, COPY) } }
 
     it('and that was ours: goes on to the template', async () => {
       const id = await lost()
@@ -853,6 +855,8 @@ describe('stop', () => {
       ['started, then shut down by hand', true, ['qmstart', 'qmshutdown']],
       ['reset, then shut down by hand', false, ['qmreset', 'qmshutdown']],
       ['started by hand', true, ['qmstart']],
+      ['restored from a backup of before its seal', true, ['qmrestore']],
+      ['restored, then started and shut down', true, ['qmrestore', 'qmstart', 'qmshutdown']],
     ] as const)('then %s: never a template', async (_what, arrives, types) => {
       const id = await lost(arrives)
       byHand(...types)
@@ -924,6 +928,24 @@ describe('stop', () => {
     expect(m.sysprepState.mock.calls.length).toBeGreaterThan(1)
     expect(sent('/status/shutdown')).toBe(0)
     expect(await row(id)).toMatchObject({ step: 'stop', upid: null })
+  })
+
+  it.each(['win11', 'l26'])('%s: says it is sealed, then leaves the second question open: three times, not 20 min', async ostype => {
+    source.config.ostype = ostype
+    before = JSON.stringify(source)
+    m.linuxSealState.mockResolvedValue({ status: 'sealed' })
+    const id = await at('stop')
+    const state = ostype === 'l26' ? m.linuxSealState : m.sysprepState
+    let asked = 0
+    // Every second question ends on the time it is given.
+    state.mockReset().mockImplementation(async () => (++asked % 2 ? { status: 'sealed' } : { status: 'pending' }))
+    for (let i = 0; i < 3; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'stop', error: null })
+    expect(asked).toBe(6)
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_stop_failed' })
+    expect(copy().status).toBe('stopped')
+    expect([asked, sent('/status/shutdown'), sent('/template')]).toEqual([6, 0, 0])
   })
 
   it.each([['qmreset'], ['qmstart']] as const)('a copy that ran again after its shutdown (%s) is never a template, on or off', async how => {
@@ -1004,6 +1026,175 @@ describe('convert', () => {
     await pass()
     expect(await row(id)).toMatchObject({ step: 'error', error: 'build_interrupted' })
     expect(copy().config).not.toHaveProperty('template')
+  })
+})
+
+describe.each(['win11', 'l26'])('a %s copy in convert', ostype => {
+  beforeEach(() => {
+    Object.assign(source.config, { ostype, scsi1: 'local-lvm:vm-100-cloudinit,media=cdrom,size=4M' })
+    before = JSON.stringify(source)
+    m.linuxSealState.mockResolvedValue({ status: 'sealed' })
+  })
+  const byHand = (...types: ByHand[]) => { for (const type of types) { tick(MIN); pve.byHand(type, COPY) } }
+  const lost = () => new Error('read ECONNRESET')
+  const isCut = () => [copy().config.net0, copy().config.net1].map(net => net.includes('link_down=1'))
+  /** Its cards are put back, and its conversion is refused, or never gets there. */
+  const cardsBack = async () => {
+    const id = await at('convert')
+    refuses('/template')
+    await pass()
+    pve.before = () => {}
+    expect(isCut()).toEqual([false, true])
+    expect(await row(id)).toMatchObject({ step: 'convert', upid: expect.stringContaining(':qmshutdown:') })
+    return id
+  }
+  /** Proxmox shows a template, which this build must not take for its own. */
+  const notOurs = async (id: string, errorDetail: string | null = null) => {
+    const writes = pve.writes().length
+    await pass(); await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_interrupted', errorDetail })
+    expect(audits().map(a => a.details.phase)).not.toContain('done')
+    // A pool may clone it already.
+    expect(pve.writes()).toHaveLength(writes)
+  }
+
+  it('whose conversion was ours, its answer lost: a template', async () => {
+    const id = await at('convert')
+    pve.after = ({ path }) => { if (path.endsWith('/template')) throw lost() }
+    await pass()
+    pve.after = () => {}
+    expect(await row(id)).toMatchObject({ step: 'convert', upid: expect.stringContaining(':qmshutdown:') })
+    restarted()
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'done' })
+    expect(sent('/template')).toBe(1)
+  })
+
+  it('that is a template before its disks are: waited for', async () => {
+    const id = await cardsBack()
+    copy().config.template = 1
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'convert', error: null })
+    byHand('qmtemplate')
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'done' })
+  })
+
+  it('started, shut down and converted by hand while ProxCenter was down: not done', async () => {
+    const id = await at('convert')
+    restarted()
+    byHand('qmstart', 'qmshutdown', 'qmtemplate')
+    await notOurs(id)
+  })
+
+  it('the same once its cards are back', async () => {
+    const id = await cardsBack()
+    restarted()
+    byHand('qmstart', 'qmshutdown', 'qmtemplate')
+    await notOurs(id)
+  })
+
+  it('converted by hand with its cards still cut: not done', async () => {
+    const id = await at('convert')
+    byHand('qmtemplate')
+    await notOurs(id)
+    expect(isCut()).toEqual([true, true])
+  })
+
+  it('converted by hand without its drive for cloud-init: not done', async () => {
+    const id = await cardsBack()
+    delete copy().config.scsi1
+    byHand('qmtemplate')
+    await notOurs(id, 'cloud_drive_changed')
+  })
+
+  it('over which a backup was restored: not converted', async () => {
+    const id = await at('convert')
+    byHand('qmrestore')
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_interrupted' })
+    expect(sent('/template')).toBe(0)
+  })
+
+  describe.each<[string, Record<string, string>]>([
+    ['its host', { virtiofs0: 'home,cache=auto' }],
+    ['the disk of another VM', { scsi2: 'local-lvm:vm-100-disk-0,size=60G' }],
+  ])('that got to reach %s', (_what, reaches) => {
+    const refused = async (id: string) => {
+      await pass()
+      expect(await row(id)).toMatchObject({ step: 'error', error: 'build_host_access', errorDetail: null })
+      expect(sent('/template')).toBe(0)
+    }
+
+    it('since its boot: not converted', async () => {
+      const id = await at('convert')
+      Object.assign(copy().config, reaches)
+      await refused(id)
+      expect(isCut()).toEqual([true, true])
+    })
+
+    it('between the look and the write: nothing is written', async () => {
+      const id = await at('convert')
+      const writes = pve.writes().length
+      let looks = 0
+      pve.before = ({ path }) => { if (path.startsWith('/cluster/resources') && ++looks === 2) Object.assign(copy().config, reaches) }
+      await pass()
+      expect(pve.writes()).toHaveLength(writes)
+      await refused(id)
+    })
+
+    it('between the change of its cards and its conversion: not converted, and cut again', async () => {
+      const id = await at('convert')
+      pve.after = ({ method, path }) => { if (method === 'PUT' && path.endsWith('/config')) { pve.after = () => {}; Object.assign(copy().config, reaches) } }
+      await pass()
+      expect(isCut()).toEqual([false, true])
+      await refused(id)
+      expect(isCut()).toEqual([true, true])
+    })
+
+    it('and converted by hand: not done', async () => {
+      const id = await cardsBack()
+      Object.assign(copy().config, reaches)
+      byHand('qmtemplate')
+      await pass()
+      expect(await row(id)).toMatchObject({ step: 'error', error: 'build_host_access' })
+    })
+  })
+
+  describe('that is given up once its cards are back', () => {
+    it('is cut again, off, when Proxmox refuses the conversion for 5 min', async () => {
+      const id = await cardsBack()
+      refuses('/template')
+      for (let i = 0; i < 10; i++) await pass()
+      expect(await row(id)).toMatchObject({ step: 'error', error: 'build_convert_failed' })
+      expect(copy().status).toBe('stopped')
+      expect(isCut()).toEqual([true, true])
+    })
+
+    it('is stopped first when someone started it', async () => {
+      const id = await cardsBack()
+      const writes = pve.writes().length
+      byHand('qmstart')
+      await pass()
+      expect(await row(id)).toMatchObject({ step: 'error', error: 'build_interrupted' })
+      expect(copy().status).toBe('stopped')
+      expect(isCut()).toEqual([true, true])
+      expect(pve.writes().slice(writes).map(c => `${c.method} ${c.path.split('/500')[1]}`)).toEqual(['POST /status/stop', 'PUT /config'])
+    })
+
+    it('is tried again until it is cut, its error written down', async () => {
+      const id = await cardsBack()
+      byHand('qmstart')
+      refuses('/config')
+      await pass()
+      expect(await row(id)).toMatchObject({ step: 'convert', error: 'build_interrupted' })
+      expect(copy().status).toBe('stopped')
+      pve.before = () => {}
+      await pass()
+      expect(await row(id)).toMatchObject({ step: 'error', error: 'build_interrupted' })
+      expect(isCut()).toEqual([true, true])
+      expect(failures()).toHaveLength(1)
+    })
   })
 })
 

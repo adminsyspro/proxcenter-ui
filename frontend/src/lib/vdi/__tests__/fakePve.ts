@@ -14,6 +14,8 @@ export type FakeVm = {
   pending?: Record<string, string | null>
 }
 type FakeTask = { type: string; vmid: number; status: 'running' | 'stopped'; exitstatus?: string; starttime: number; end: (exitstatus: string) => void }
+/** `qmrestore`: a backup is put back over the VM, which is off then. */
+export type ByHand = 'qmstop' | 'qmstart' | 'qmreset' | 'qmshutdown' | 'qmrestore' | 'qmtemplate'
 export type FakeCall = { method: string; path: string; params: Record<string, string> }
 
 const GIB = 1024 ** 3
@@ -64,6 +66,8 @@ export class FakePve {
   add(vm: Partial<FakeVm> & { vmid: number }): FakeVm {
     const full: FakeVm = { node: 'pve1', type: 'qemu', status: 'stopped', config: {}, ...vm }
     this.vms.set(vm.vmid, full)
+    // Another VM under a VMID has another config file.
+    this.revs.set(vm.vmid, (this.revs.get(vm.vmid) ?? -1) + 1)
     return full
   }
 
@@ -100,9 +104,19 @@ export class FakePve {
   }
 
   /** What an administrator does behind ProxCenter's back: a task, and no recorded call. */
-  byHand(type: 'qmstop' | 'qmstart' | 'qmreset' | 'qmshutdown', vmid: number, user = PERSON) {
+  byHand(type: ByHand, vmid: number, user = PERSON) {
     const vm = this.vms.get(vmid)!
-    this.start(type, vmid, vm.node, () => { if (type === 'qmstop' || type === 'qmshutdown') vm.status = 'stopped'; else this.runs(vm) }, user)
+    this.start(type, vmid, vm.node, () => {
+      if (type === 'qmtemplate') this.becomesTemplate(vm)
+      else if (type === 'qmstart' || type === 'qmreset') this.runs(vm)
+      else vm.status = 'stopped'
+    }, user)
+  }
+
+  /** A CD drive is no disk to it, that of cloud-init included. */
+  private becomesTemplate(vm: FakeVm) {
+    vm.config.template = 1
+    for (const k of Object.keys(vm.config)) if (/^(scsi|sata|efidisk|tpmstate)\d+$/.test(k) && !vm.config[k].includes('media=cdrom')) vm.config[k] = vm.config[k].replace(':vm-', ':base-')
   }
 
   private runs(vm: FakeVm) {
@@ -195,11 +209,7 @@ export class FakePve {
       case 'POST /template':
         locked()
         if (vm.status === 'running') throw refuse(500, "you can't convert a VM to template if VM is running")
-        return this.start('qmtemplate', vm.vmid, vm.node, exit => {
-          if (exit !== 'OK') return
-          vm.config.template = 1
-          for (const k of Object.keys(vm.config)) if (/^(scsi|sata|efidisk|tpmstate)\d+$/.test(k)) vm.config[k] = vm.config[k].replace(':vm-', ':base-')
-        })
+        return this.start('qmtemplate', vm.vmid, vm.node, exit => { if (exit === 'OK') this.becomesTemplate(vm) })
       case 'DELETE ':
         locked()
         if (vm.status === 'running') throw refuse(500, `VM ${vm.vmid} is running - destroy failed`)

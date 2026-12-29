@@ -97,8 +97,8 @@ const cloneRuns: TemplateBuildDeps["cloneRuns"] = (owner, source) => onConnectio
   // The list of the active ones also has those that just ended.
   (await tasksOf(conn, source.node, source.vmid, { source: "active" })).some(t => t.type === "qmclone" && !t.ended))
 
-/** The tasks after which a VM runs from its beginning, or from an older state. */
-const STARTS = /^(qmstart|qmreboot|qmreset|qmrollback)$/
+/** The tasks after which a VM runs from its beginning, or from an older state: a snapshot, or a backup put back over it. */
+const STARTS = /^(qmstart|qmreboot|qmreset|qmrollback|qmrestore)$/
 
 const startedFrom: TemplateBuildDeps["startedFrom"] = (owner, node, vmid, time) => onConnection(owner, async conn =>
   (await tasksOf(conn, node, vmid, { source: "all", since: String(time) })).some(t => STARTS.test(t.type)))

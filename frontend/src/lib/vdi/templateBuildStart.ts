@@ -226,7 +226,7 @@ export async function startBuild(user: VdiUser, input: BuildCreate, now: () => D
       return refuse("inventory_unavailable", 503)
     }
     if (await nameTaken(user, input, vdcPool, vms)) return refuse("name_taken", 409)
-    return copySource(conn, user, owner, input, vdcId, config, vms, now)
+    return copySource(conn, user, owner, input, scope, config, vms, now)
   }).catch(e => {
     // A vDC that was turned off gives no access to its connection any more.
     if (isConnectionNotFoundError(e)) return refuse("not_found", 404)
@@ -234,20 +234,31 @@ export async function startBuild(user: VdiUser, input: BuildCreate, now: () => D
   })
 }
 
-/** What may have changed since the checks, which take a while: looked at again right before the clone. */
-async function checkAgain(conn: Conn, user: VdiUser, input: BuildCreate, source: VmConfig): Promise<Refusal | null> {
+/**
+ * What may have changed since the checks, which take a while: looked at again right
+ * before the clone. First that it is still the same VM: destroyed since, its VMID
+ * may be that of another tenant's VM, whose disks would be copied, and of which
+ * nothing may be said. The digest is that of the whole config file, pending
+ * changes included, so that both ways to read it give the same one. Any change
+ * made meanwhile refuses the build too.
+ */
+async function checkAgain(conn: Conn, user: VdiUser, input: BuildCreate, vdcPool: string | null, source: VmConfig): Promise<Refusal | null> {
   // Others fill the storage meanwhile.
   const storages = await storagesOf(conn, input.sourceNode).catch(() => new Map<string, StorageRow>())
   if (!hasRoom(input, source, storages)) return refuse("not_enough_space", 409)
+  const status = await vmStatus(conn, input.sourceNode, input.sourceVmid)
+  const inVdc = vdcPool === null || (await clusterVms(conn)).some(v => v.vmid === input.sourceVmid && v.pool === vdcPool)
+  const config = await vmConfig(conn, input.sourceNode, input.sourceVmid, true)
+  if (!inVdc || !source.digest || config.digest !== source.digest) return refuse("not_found", 404)
   // Started since: Proxmox would copy its disks while it writes to them.
-  if ((await vmStatus(conn, input.sourceNode, input.sourceVmid)) !== "stopped") return refuse("source_running", 409)
+  if (status !== "stopped") return refuse("source_running", 409)
   // What was removed while the VM ran is there until its next start: hidden from the config read before, but copied.
-  if (reachesHost(await vmConfig(conn, input.sourceNode, input.sourceVmid, true))) return refuse("source_host_access", 400)
+  if (reachesHost(config)) return refuse("source_host_access", 400)
   // Handed out since. After this, nothing holds it back: its user has no file in it before it has started, and their account is made.
   return checkDesktop(user, input)
 }
 
-async function copySource(conn: Conn, user: VdiUser, owner: VmOwner, input: BuildCreate, vdcId: string | null, source: VmConfig, vms: VmRow[], now: () => Date): Promise<Refusal | { ok: true; build: VdiTemplateBuild }> {
+async function copySource(conn: Conn, user: VdiUser, owner: VmOwner, input: BuildCreate, { vdcId, vdcPool }: { vdcId: string | null; vdcPool: string | null }, source: VmConfig, vms: VmRow[], now: () => Date): Promise<Refusal | { ok: true; build: VdiTemplateBuild }> {
   const taken = new Set([
     ...vms.map(v => v.vmid),
     ...(await prisma.vdiDesktop.findMany({ select: { vmid: true } })).map(d => d.vmid),
@@ -274,7 +285,7 @@ async function copySource(conn: Conn, user: VdiUser, owner: VmOwner, input: Buil
     await prisma.vdiTemplateBuild.upsert({ where: { id }, create: { id, ...data }, update: { vmid } })
 
     // Apart from the clone: a check that fails asked for no copy, and leaves nothing to look for.
-    const refusal = await checkAgain(conn, user, input, source).catch(e => {
+    const refusal = await checkAgain(conn, user, input, vdcPool, source).catch(e => {
       logVdiFailure(`template build ${id}, last checks of VM ${input.sourceVmid}`, e)
       return refuse("inventory_unavailable", 503)
     })

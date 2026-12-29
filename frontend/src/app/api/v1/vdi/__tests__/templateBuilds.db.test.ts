@@ -325,6 +325,85 @@ describe('POST /api/v1/vdi/template-builds', () => {
     })
   })
 
+  describe('proves right before the clone that the VMID is still the VM of the first look', () => {
+    const CURRENT = '/nodes/pve1/qemu/200/config?current=1'
+    const theirs = { ostype: 'win11', agent: '1', scsi0: 'local-lvm:vm-200-disk-0,size=60G', name: 'msp-win' }
+    let cloned: number
+    const asked = async () => {
+      const r = await post(access.user.tenantId === 'msp' ? { ...body, vdcId: 'vdc-msp', sourceVmid: 200 } : { ...body, sourceVmid: 200 })
+      return [r.status, (await r.json()).error]
+    }
+    const nothingDone = async () => {
+      expect(cloned).toBe(0)
+      expect(m.pve.writes()).toEqual([])
+      expect(await prismaTest.vdiTemplateBuild.count()).toBe(0)
+      expect(auditMock).not.toHaveBeenCalled()
+    }
+    const meanwhile = (change: () => void) => { m.pve.before = ({ path }: { path: string }) => { if (path === '/nodes/pve1/qemu/200/status/current' && m.pve.calls.filter((c: { path: string }) => c.path === path).length === 2) change() } }
+    beforeEach(() => {
+      cloned = 0
+      m.core = () => { cloned++; return { ok: true, upid: 'UPID:pve1:1:1:1:qmclone:200:root@pam:', result: null } }
+    })
+    const asTenant = async () => {
+      access.user = { id: 'mspadmin', tenantId: 'msp' }
+      await noRights()
+      await grant(['vdi.manage', 'vm.clone'])
+    }
+
+    it.each<[string, Record<string, unknown>]>([
+      ['of another tenant', { pool: 'vdc-other-pool', config: { name: 'payroll', ostype: 'win11' } }],
+      ['that is on', { pool: 'vdc-other-pool', status: 'running', config: { name: 'payroll', ostype: 'win11' } }],
+      ['that reaches its host', { pool: 'vdc-other-pool', config: { ...theirs, hostpci0: 'mapping=nvme' } }],
+      ['of the same vDC, with the same settings', { pool: 'vdc-msp-pool', config: theirs }],
+    ])('and not another one %s that took it: not found, and nothing said of it', async (_what, vm) => {
+      await asTenant()
+      meanwhile(() => { m.pve.vms.delete(200); m.pve.add({ vmid: 200, ...vm }) })
+      expect(await asked()).toEqual([404, 'not_found'])
+      await nothingDone()
+    })
+
+    it('for the provider too', async () => {
+      meanwhile(() => { m.pve.add({ vmid: 200, config: { name: 'payroll', ostype: 'win11' } }) })
+      expect(await asked()).toEqual([404, 'not_found'])
+      await nothingDone()
+    })
+
+    it('nor one that left the vDC since', async () => {
+      await asTenant()
+      meanwhile(() => { m.pve.vms.get(200).pool = 'vdc-other-pool' })
+      expect(await asked()).toEqual([404, 'not_found'])
+      await nothingDone()
+    })
+
+    it.each([['the first'], ['the second'], ['neither']])('a config without a digest proves nothing (%s has one)', async which => {
+      const { fetch } = m.pve
+      m.pve.fetch = async (...a: [unknown, string, any]) => {
+        const answer = await fetch(...a)
+        if (a[1].includes('/qemu/200/config') && (which === 'neither' || (a[1] === CURRENT) === (which === 'the first'))) delete answer.digest
+        return answer
+      }
+      expect(await asked()).toEqual([404, 'not_found'])
+      await nothingDone()
+    })
+
+    it('is the same with changes that wait for its next start: the digest is that of its file', async () => {
+      await asTenant()
+      m.pve.vms.get(200).pending = { memory: '4096' }
+      expect((await asked())[0]).toBe(201)
+      expect(cloned).toBe(1)
+    })
+
+    it('says 503 when the pools cannot be read again', async () => {
+      await asTenant()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      let lists = 0
+      m.pve.before = ({ path }: { path: string }) => { if (path.startsWith('/cluster/resources') && ++lists === 2) throw new Error('ECONNREFUSED') }
+      expect(await asked()).toEqual([503, 'inventory_unavailable'])
+      await nothingDone()
+      vi.restoreAllMocks()
+    })
+  })
+
   it('gives the refusal of the source as a bare code', async () => {
     m.pve.vms.get(100).status = 'running'
     const res = await post(body)

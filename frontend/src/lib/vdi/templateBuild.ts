@@ -25,7 +25,8 @@
  *   shutdown that our own account asked for after that start is taken for it, and
  *   none once the copy restarted;
  * - `convert`: the cards are put back as they were, and the copy becomes a
- *   template;
+ *   template. One that someone made a template of, with its cards still cut or
+ *   after it ran again, is none of ours;
  * - `done`, `error` (the copy is stopped and kept) and `deleting` (the copy is
  *   destroyed, then the row goes).
  *
@@ -149,7 +150,7 @@ export interface BuildMemory extends StepMemory {
   failedStarts?: number
   /** Looks in a row at a system that knows of no seal, though one was started in it. */
   forgotten?: number
-  /** How many times the copy was asked to shut down. */
+  /** How many times the copy was asked to shut down, or did not say right before that it is sealed. */
   shutdowns?: number
   /** Over the limit, and asked once more. */
   lastAsked?: boolean
@@ -223,6 +224,8 @@ async function advance(b: VdiTemplateBuild, data: Prisma.VdiTemplateBuildUncheck
   return count === 1
 }
 
+const isTemplate = (config: VmConfig) => Number(config.template) === 1
+
 /** How a task of ours ended; null while nothing says: Proxmox does not know it, or none was recorded. */
 const taskOf = (pass: Pass, b: VdiTemplateBuild) => (b.upid && OWN_TASK.test(b.upid) ? pass.deps.builds.taskState(ownerOf(b), b.upid) : Promise.resolve(null))
 const succeeded = (exitstatus: string) => /^(OK$|WARNINGS)/.test(exitstatus)
@@ -263,11 +266,12 @@ async function copying(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   return cutCards(seen.config) ? { kind: "write", what: "cut" } : { kind: "next", step: "boot" }
 }
 
+/** Does it have what is not its own? What it would share with its source is in use by the source. */
+const reachesOut = ({ vm, config }: Extract<Seen, { ours: true }>) => reachesHost(config) || hasForeignDisk(config, vm.vmid)
+
 /** Why the copy must not run at all, by its row and its config. */
-function mustNotRun(pass: Pass, b: VdiTemplateBuild, { vm, config }: Extract<Seen, { ours: true }>): string | undefined {
-  // What it would share with its source is in use by the source.
-  return buildGuest(pass.deps, b).refused ?? (reachesHost(config) || hasForeignDisk(config, vm.vmid) ? "build_host_access" : undefined)
-}
+const mustNotRun = (pass: Pass, b: VdiTemplateBuild, copy: Extract<Seen, { ours: true }>): string | undefined =>
+  buildGuest(pass.deps, b).refused ?? (reachesOut(copy) ? "build_host_access" : undefined)
 
 async function booting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   const seen = await look(pass, b)
@@ -360,11 +364,18 @@ async function converting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   }
   const seen = await look(pass, b)
   if (seen.ours === false) return { kind: "missing" }
+  // Every clone would have it.
+  if (reachesOut(seen)) return { kind: "failed", code: "build_host_access" }
+  const template = isTemplate(seen.config)
+  if (template && task) return { kind: "converted" }
   // Proxmox says so before the disks are done: without the end of the task, they are looked at.
-  if (Number(seen.config.template) === 1) return task || allDisksAreBase(seen.config) ? { kind: "converted" } : waiting
+  if (template && !allDisksAreBase(seen.config)) return waiting
   if (cloudDriveChanged(seen.config)) return driveChanged
-  if (seen.status !== "stopped" || restoreCards(seen.config) === null || await ranAgain(pass, b, seen.vm)) return interrupted
-  return { kind: "write", what: "convert" }
+  const cards = restoreCards(seen.config)
+  if (seen.status !== "stopped" || cards === null || await ranAgain(pass, b, seen.vm)) return interrupted
+  if (!template) return { kind: "write", what: "convert" }
+  // Ours, its answer lost, or that of someone: the cards come back before ours.
+  return cards === "restored" ? { kind: "converted" } : interrupted
 }
 
 async function deleting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
@@ -531,12 +542,15 @@ const WRITES: Record<Extract<Answer, { kind: "write" }>["what"], (pass: Pass, b:
       // Read before the last look at the seal, which is then that of this very start.
       const start = await pass.deps.builds.lastStart(ownerOf(b), seen.vm)
       // The queue may have been long: read again, right before the call.
-      if ((await buildGuest(pass.deps, b).sealState(ownerOf(b), seen.vm)).status !== "sealed") return
+      const mem = memoryOf(pass, b)
+      const state = await buildGuest(pass.deps, b).sealState(ownerOf(b), seen.vm)
+      // A guest that says it is sealed, then holds this question open, would hold up every pass: it is asked as often as it is shut down.
+      if (state.status === "pending") mem.shutdowns = (mem.shutdowns ?? 0) + 1
+      if (state.status !== "sealed") return
       const copy = await forWrite(pass, b)
       // Written first: without it, a copy found off could not tell a shutdown whose answer was lost from a crash.
       if (copy?.status !== "running" || !(await advance(b, { upid: start ?? START_UNKNOWN }))) return
       asked = true
-      const mem = memoryOf(pass, b)
       mem.shutdowns = (mem.shutdowns ?? 0) + 1
       const upid = await pass.deps.builds.shutdownCopy(ownerOf(b), copy.vm)
       // Started again since that look: the start stays written down, and the next pass ends the build.
@@ -547,14 +561,15 @@ const WRITES: Record<Extract<Answer, { kind: "write" }>["what"], (pass: Pass, b:
   convert: (pass, b) => {
     let upid = ""
     write(pass, b, "converted", async () => {
+      // The next look says why when it is not.
+      const fit = (c: Awaited<ReturnType<typeof forWrite>>) => c !== null && c.status === "stopped" && !isTemplate(c.config) && !cloudDriveChanged(c.config) && !reachesOut(c)
       const copy = await forWrite(pass, b)
-      if (!copy || copy.status !== "stopped" || Number(copy.config.template) === 1 || cloudDriveChanged(copy.config)) return
+      if (!copy || !fit(copy)) return
       const change = restoreCards(copy.config)
       if (change === null) return
       if (change !== "restored") {
         await pass.deps.builds.changeCopy(ownerOf(b), copy.vm, change)
-        const restored = await forWrite(pass, b)
-        if (!restored || cloudDriveChanged(restored.config)) return
+        if (!fit(await forWrite(pass, b))) return
       }
       upid = await pass.deps.builds.convertCopy(ownerOf(b), copy.vm)
     }, undefined, async () => { if (upid) await advance(b, { upid }) })
@@ -591,7 +606,7 @@ const WRITES: Record<Extract<Answer, { kind: "write" }>["what"], (pass: Pass, b:
 
 /** Did the copy become a template after all, that a pool clones? A pool of any tenant. */
 export const isPoolTemplate = async (b: Pick<VdiTemplateBuild, "id" | "name" | "connectionId" | "vmid">, config: VmConfig): Promise<boolean> =>
-  Number(config.template) === 1 && isBuildCopy(config, b) && b.vmid !== null && (await prisma.vdiPool.count({ where: { connectionId: b.connectionId, templateVmid: b.vmid } })) > 0
+  isTemplate(config) && isBuildCopy(config, b) && b.vmid !== null && (await prisma.vdiPool.count({ where: { connectionId: b.connectionId, templateVmid: b.vmid } })) > 0
 
 /** Through the queue of the pass. `refused` is for an answer of Proxmox, not for a lost lease nor for one that did not answer. */
 function write(pass: Pass, b: VdiTemplateBuild, what: string, run: () => Promise<void>, refused?: (e: unknown) => Promise<void>, done?: () => Promise<void>) {
@@ -619,19 +634,30 @@ async function finish(pass: Pass, b: VdiTemplateBuild) {
   await safeAudit(pass, auditOf(b, "done"))
 }
 
-/** The copy is stopped, then the build is in error. Until it is off, the failure is only written down, and every pass tries again. */
+/**
+ * The copy is stopped, and cut from its network again if `convert` had given it
+ * back, then the build is in error. Until that is done, the failure is only
+ * written down, and every pass tries again.
+ */
 function fail(pass: Pass, b: VdiTemplateBuild, code: string, detail?: string, system?: string) {
   schedule(pass, {
     node: b.node,
     about: b.id,
     run: async () => {
-      const copy = await forWrite(pass, b)
-      if (copy?.status === "running") await pass.deps.stopDesktop(ownerOf(b), copy.vm)
+      let copy = await forWrite(pass, b)
+      if (copy?.status === "running") {
+        await pass.deps.stopDesktop(ownerOf(b), copy.vm)
+        copy = await forWrite(pass, b)
+      }
+      // A template that someone made of it runs no more, and a pool may clone it already.
+      if (!copy || isTemplate(copy.config) || restoreCards(copy.config) !== "restored") return
+      const change = cutCards(copy.config)
+      if (change) await pass.deps.builds.changeCopy(ownerOf(b), copy.vm, change)
     },
     done: async r => {
       if (r.status === "rejected" && !(r.reason instanceof NotOurs)) {
         if (r.reason instanceof LeaseLost) return
-        console.error(`[vdi-reconciler] ${label(b)}, stop after ${code} failed:`, message(r.reason))
+        console.error(`[vdi-reconciler] ${label(b)}, not stopped nor cut from its network after ${code}:`, message(r.reason))
         await advance(b, { error: code, errorDetail: detail ?? null, ...(system && { system }) })
         return
       }

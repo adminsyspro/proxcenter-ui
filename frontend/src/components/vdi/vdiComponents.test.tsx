@@ -61,7 +61,6 @@ const POOL = {
 const OLD_POOL = { ...POOL, protocols: [] as string[], desktopNetworks: [] as string[] }
 /** A tenant whose new pool already has its desktop networks. */
 const READY = { ...OPTIONS, allowedNetworks: ['10.1.0.0/24'] }
-const TO_PREPARE = 'To prepare for RDP'
 const TO_PREPARE_HELP = 'Users see this pool but cannot open it. Create a new pool to replace it.'
 const NEEDS_SYSTEM = 'The template must be Windows or Linux.'
 const NETWORKS_HELP = 'A DHCP must give the desktops an address on these networks. CIDR, one per line, such as 10.0.0.0/24.'
@@ -89,20 +88,11 @@ describe('PoolsTable', () => {
     expect(line({ protocols: [] }, { prepared: 0, provisioning: 2 })).toBeNull()
   })
 
-  it('marks a pool made before RDP, and says on the mark what its users get', async () => {
-    renderWithProviders(<PoolsTable pools={[{ ...OLD_POOL, id: 'old' }, POOL]} options={OPTIONS} onEdit={vi.fn()} onDelete={vi.fn()} onForget={vi.fn()} />)
-    expect(within(screen.getByTestId('vdi-pool-p1')).queryByText(TO_PREPARE)).toBeNull()
-    const mark = within(screen.getByTestId('vdi-pool-old')).getByText(TO_PREPARE).closest('.MuiChip-root') as HTMLElement
-    expect(mark.classList.contains('MuiChip-colorWarning')).toBe(true)
-    expect(mark.querySelector('.ri-tools-line')).toBeTruthy()
-    // On the line of the state, that gives way to it.
-    expect(getComputedStyle(mark.querySelector('.MuiChip-label')!).whiteSpace).toBe('nowrap')
-    expect(getComputedStyle(mark).flexShrink).toBe('0')
-    expect(mark.parentElement!.textContent).toBe(`Active${TO_PREPARE}`)
-    // Reached by the keyboard too.
-    expect(mark.tabIndex).toBe(0)
-    fireEvent.mouseOver(mark)
-    expect((await screen.findByRole('tooltip')).textContent).toBe(TO_PREPARE_HELP)
+  it('says of a pool that it is active or not, whatever its desktops open over', () => {
+    renderWithProviders(<PoolsTable pools={[{ ...OLD_POOL, id: 'old' }, { ...POOL, enabled: false }]} options={OPTIONS} onEdit={vi.fn()} onDelete={vi.fn()} onForget={vi.fn()} />)
+    const state = (id: string) => within(screen.getByTestId(`vdi-pool-${id}`)).getAllByRole('cell')[6].textContent
+    expect(state('old')).toBe('Active')
+    expect(state('p1')).toBe('Disabled')
   })
 
   it('shows the counts, the location, the template and why a pool is stuck', () => {

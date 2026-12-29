@@ -4,7 +4,7 @@ import { useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 
 import ForgetDialog from './ForgetDialog'
@@ -146,11 +146,6 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
                   <TableCell>
                     <OneLine>
                       <Typography variant='body2' noWrap title={status(p)} sx={{ ...(!p.lastError && MAIN_SX), color: p.lastError ? 'error.main' : p.enabled ? 'text.primary' : 'text.secondary' }}>{status(p)}</Typography>
-                      {!p.protocols.includes('rdp') && (
-                        <Tooltip title={t('pools.toPrepareHelp')} describeChild>
-                          <Chip size='small' variant='outlined' color='warning' tabIndex={0} icon={<i className='ri-tools-line' />} label={t('pools.toPrepare')} sx={{ flexShrink: 0 }} />
-                        </Tooltip>
-                      )}
                       <CellNotes tone='warning' notes={stuck(p).length > 0 ? [{ text: t('pools.stuck', { count: stuck(p).length }) }] : []} />
                     </OneLine>
                   </TableCell>

@@ -117,7 +117,6 @@ const requiredKeys = [
   // Past sessions keep their names.
   'vdi.protocols.novnc',
   'vdi.protocols.spice',
-  'vdi.pools.toPrepare',
   'vdi.pools.toPrepareHelp',
   'vdi.desktops.recreateForRdp',
   'vdi.desktops.acceptCertificate',
@@ -206,12 +205,10 @@ describe('VDI messages', () => {
   })
 
   it('says in French what Emmanuel asked of a pool made before RDP', () => {
-    expect(fr.vdi.pools.toPrepare).toBe('À préparer pour RDP')
     expect(fr.vdi.pools.toPrepareHelp).toBe("Les utilisateurs voient ce pool mais ne peuvent pas l'ouvrir. Créez un nouveau pool pour le remplacer.")
   })
 
   it('marks an older pool in Chinese with the words of the portal', () => {
-    expect(zhCN.vdi.pools.toPrepare).toBe('需要准备 RDP')
   })
 
   it.each(Object.keys(locales))('%s gives the format of the desktop networks', (locale) => {

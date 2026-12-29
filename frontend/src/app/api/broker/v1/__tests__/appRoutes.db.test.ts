@@ -826,6 +826,17 @@ describe('a sign-in refused to somebody who had rights', () => {
     expect(log.mock.calls.flat()).toEqual(['[vdi] groups of user alice (realm r-default) emptied by a refused sign-in through portal portal-a: 2 before, 0 after'])
   })
 
+  it.each([
+    ['was deleted since they were read', () => prismaTest.vdiUser.delete({ where: { id: 'alice' } })],
+    ['had their groups emptied by another refusal since they were read', () => prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { groups: [] } })],
+  ])('says nothing of somebody who %s', async (_what, meanwhile) => {
+    const read = await alice()
+    await meanwhile()
+    vi.spyOn(prismaTest.vdiUser, 'findUnique').mockResolvedValueOnce(read)
+    expect(await answer(await signIn([]))).toEqual(refusal(403, 'not_entitled'))
+    expect(log).not.toHaveBeenCalled()
+  })
+
   it('says nothing in the log of groups that changed and are not empty, nor of somebody unknown', async () => {
     await signIn(['cn=guests'])
     expect(await answer(await brokerCall(resolve.POST, { sub: 'nobody', body: { email: 'x@x.test', name: 'X', groups: [] } }))).toEqual(refusal(403, 'not_entitled'))

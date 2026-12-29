@@ -44,10 +44,11 @@ export async function POST(req: Request) {
   const pools = desktopPools.length + new Set(apps.map(a => a.poolId)).size
   if (pools === 0) {
     // Those of the body, not none: it may only be that a pool is paused.
-    if (known) {
-      await prisma.vdiUser.updateMany({ where: { id: known.id }, data: { groups } })
+    if (known && groups.length > 0) await prisma.vdiUser.updateMany({ where: { id: known.id }, data: { groups } })
+    if (known && groups.length === 0) {
+      const { count } = await prisma.vdiUser.updateMany({ where: { id: known.id, groups: { isEmpty: false } }, data: { groups } })
       // Somebody who left them all, or a portal that is no longer given the groups: nothing else tells.
-      if (groups.length === 0 && known.groups.length > 0) {
+      if (count === 1) {
         logVdiFailure(`groups of user ${known.id} (realm ${realm.id}) emptied by a refused sign-in through portal ${call.portalId}`, `${known.groups.length} before, 0 after`)
       }
     }

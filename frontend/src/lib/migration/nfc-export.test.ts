@@ -30,7 +30,7 @@ import {
   soapNfcLeaseAbort,
 } from "@/lib/vmware/soap"
 import type { EsxiVmConfig, SoapSession } from "@/lib/vmware/soap"
-import { runVcenterNfcExport, nfcNoConnectionMessage, type NfcJobIo } from "./nfc-export"
+import { runVcenterNfcExport, nfcNoConnectionMessage, type NfcExportParams, type NfcJobIo } from "./nfc-export"
 
 const GiB = 1073741824
 const OUT = "/tmp/v2v-job1"
@@ -224,7 +224,7 @@ async function runToEnd<T>(p: Promise<T>, seconds = 400): Promise<T> {
   return guarded
 }
 
-function exportWith(io: NfcJobIo, config: EsxiVmConfig | null, concurrency: number) {
+function exportWith(io: NfcJobIo, config: EsxiVmConfig | null, concurrency: number, onDiskReady?: NfcExportParams["onDiskReady"]) {
   return runVcenterNfcExport({
     jobId: "job1",
     targetConnectionId: "conn-target",
@@ -236,6 +236,7 @@ function exportWith(io: NfcJobIo, config: EsxiVmConfig | null, concurrency: numb
     snapshotMor: null,
     band: { offset: 0, scale: 50 },
     concurrency,
+    onDiskReady,
   }, io)
 }
 
@@ -565,6 +566,32 @@ describe("runVcenterNfcExport with a disk past what a VMDK can address (discussi
     plans.set(raw(0), Array.from({ length: 100 }, () => ({ size: 10 * GiB, position: 20 * GiB })))
     await expect(runToEnd(exportWith(io, config, 1), 900)).rejects.toThrow(/stalled: no progress for 5 min/)
     expect(removed).toContain(raw(0))
+  })
+})
+
+describe("runVcenterNfcExport and the caller's look at each disk (discussion 1657)", () => {
+  it("hands over each disk once it is on the node, before the next one starts", async () => {
+    const { io } = makeIo()
+    const seen: Array<{ index: number; total: number; path: string; launched: number }> = []
+
+    await runToEnd(exportWith(io, setupDisks([GiB, GiB]), 1, async d => { seen.push({ ...d, launched: launchOrder.length }) }))
+
+    expect(seen).toEqual([
+      { index: 0, total: 2, path: `${OUT}/disk-0.vmdk`, launched: 1 },
+      { index: 1, total: 2, path: `${OUT}/disk-1.vmdk`, launched: 2 },
+    ])
+  })
+
+  it("stops the other downloads and removes every file when the caller refuses a disk", async () => {
+    const { io } = makeIo()
+    const config = setupDisks([GiB, 1000 * GiB, GiB])
+    plans.set(`${OUT}/disk-1.vmdk`, Array.from({ length: 300 }, (_, i) => ({ size: (i + 1) * 1000000, position: (i + 1) * 1000000 })))
+
+    await expect(runToEnd(exportWith(io, config, 2, async d => { if (d.index === 0) throw new Error("C: is full") }))).rejects.toThrow("C: is full")
+
+    expect(launchOrder).toEqual([`${OUT}/disk-0.vmdk`, `${OUT}/disk-1.vmdk`])
+    expect(downloads.get(`${OUT}/disk-1.vmdk`)!.killed).toBe(true)
+    expect(removed).toEqual(expect.arrayContaining([0, 1, 2].map(i => `${OUT}/disk-${i}.vmdk`)))
   })
 })
 

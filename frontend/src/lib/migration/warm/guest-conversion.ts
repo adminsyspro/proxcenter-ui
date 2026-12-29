@@ -38,6 +38,7 @@
 
 import { executeSSH, shellEscape } from "@/lib/ssh/exec"
 import { INSPECTION_FAILURE_PATTERN, describeInspectionProbe, inspectionProbeScript, isInspectionFailure } from "../inspection-probe"
+import { lowGuestSpaceCause } from "../guest-space"
 import { markConversionCommand, conversionSweepCommand } from "../conversion-sweep"
 import type { SshTarget } from "@/lib/ssh/node-endpoint-core"
 import { NBD_RELEASE_HOLDERS_FN, nbdReleaseHoldersCall } from "../nbd-holders"
@@ -353,6 +354,10 @@ export function parseConversionOutcome(log: string, exitCode: number | null, vir
     // pipeline stopped running ntfsfix for the same reason).
     if (/mounted read-only|not cleanly unmounted|Windows Hibernation|Fast Restart/i.test(all)) {
       return { ok: false, os, warnings, reason: "the Windows filesystem was not shut down cleanly (powered off hard because the guest tools were not running, or hibernation / Fast Startup), and virt-v2v does not write to it. Install the guest tools on the source (VMware Tools, XCP-ng Windows PV tools) so the cutover shuts Windows down cleanly" }
+    }
+    const lowSpace = lowGuestSpaceCause(all)
+    if (lowSpace) {
+      return { ok: false, os, warnings, reason: `${lowSpace}. Free up a few GB on that drive in the source VM before migrating it with conversion` }
     }
     const err = [...messages].reverse().find(m => m.type === "error")?.message
       ?? [...plain].reverse().find(l => /error/i.test(l))

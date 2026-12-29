@@ -162,3 +162,18 @@ describe("parseVmConfig decodes the XML text of every name it reads", () => {
     expect(url).not.toContain("%26apos")
   })
 })
+
+describe("parseVmConfig guest disks (discussion 1657)", () => {
+  const props = (disks: string) => `<propSet><name>name</name><val>vm</val></propSet><propSet><name>guest.disk</name><val xsi:type="ArrayOfGuestDiskInfo">${disks}</val></propSet>`
+
+  it("reads the free space VMware Tools reported, and skips an entry without it", () => {
+    const xml = props(
+      "<GuestDiskInfo><diskPath>C:\\</diskPath><capacity>64424509440</capacity><freeSpace>21076377</freeSpace></GuestDiskInfo>" +
+      "<GuestDiskInfo><diskPath>D:\\</diskPath><capacity>1024</capacity></GuestDiskInfo>")
+    expect(parseVmConfig(xml).guestDisks).toEqual([{ path: "C:\\", freeBytes: 21076377 }])
+  })
+
+  it("is empty when the guest never reported its disks", () => {
+    expect(parseVmConfig("<propSet><name>name</name><val>vm</val></propSet>").guestDisks).toEqual([])
+  })
+})

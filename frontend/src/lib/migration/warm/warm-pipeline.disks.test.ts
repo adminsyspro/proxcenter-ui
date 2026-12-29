@@ -575,6 +575,30 @@ describe("runWarmMigration EL10 CPU level (#1000)", () => {
   })
 })
 
+describe("runWarmMigration free space inside the guest (discussion 1657)", () => {
+  const full = () => vi.mocked(parseVmConfig).mockImplementation(() => ({ ...makeVmConfig(), guestDisks: [{ path: "C:\\", freeBytes: 20 * 1048576 }] }) as any)
+  const said = () => messages().filter(m => m.startsWith("According to VMware Tools, the drive C: inside the source VM is nearly full: 20.0 MB free"))
+
+  it("warns at planning, while the drive can still be freed before the cutover", async () => {
+    full()
+    expect(await runToEnd("warm-space-1", makeConfig())).toBeNull()
+    expect(said()).toHaveLength(1)
+  })
+
+  it("is less sure on Linux", async () => {
+    vi.mocked(parseVmConfig).mockImplementation(() => ({ ...makeVmConfig(), guestDisks: [{ path: "/", freeBytes: 5 * 1048576 }] }) as any)
+    expect(await runToEnd("warm-space-3", makeConfig())).toBeNull()
+    expect(messages().some(m => m.startsWith("According to VMware Tools, 5.0 MB are available on / inside the source VM"))).toBe(true)
+    expect(said()).toHaveLength(0)
+  })
+
+  it("stays quiet without a conversion", async () => {
+    full()
+    expect(await runToEnd("warm-space-2", makeConfig({ convertGuest: false }))).toBeNull()
+    expect(said()).toHaveLength(0)
+  })
+})
+
 describe("runWarmMigration on a vCenter source the node cannot reach (roadmap#175)", () => {
   const VC = "vcenter.corp.local"
   beforeEach(() => {

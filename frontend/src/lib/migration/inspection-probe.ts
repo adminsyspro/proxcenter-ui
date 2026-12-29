@@ -212,21 +212,20 @@ export function describeInspectionProbe(report: string, subject = "Guest inspect
 const PROBE_TIMEOUT_MS = 3 * 60 * 1000
 const PROBE_POLL_MS = 3000
 
-type NodeShell = (cmd: string) => Promise<{ success?: boolean; output?: string }>
+export type NodeShell = (cmd: string) => Promise<{ success?: boolean; output?: string }>
 
 /**
- * Run the probe detached on the node (a minute of appliance would outlast the
- * orchestrator's 30 s relay), wait for it, and return its log line; null when
- * it could not be run or did not finish. Its two files in `workDir` are
- * removed afterwards. For the cold pipeline, whose virt-v2v reads local disks.
+ * Run a probe script detached on the node (a minute of appliance would outlast
+ * the orchestrator's 30 s relay), wait for it, and return what it printed; null
+ * when it could not be run or did not finish. Its two files in `workDir`, named
+ * after `name`, are removed afterwards.
  */
-export async function runInspectionProbe(ssh: NodeShell, workDir: string, disks: string[], opts: { pollMs?: number; timeoutMs?: number } = {}): Promise<string | null> {
-  if (disks.length === 0) return null
+export async function runDetachedProbe(ssh: NodeShell, workDir: string, name: string, script: string, opts: { pollMs?: number; timeoutMs?: number } = {}): Promise<string | null> {
   const q = shellEscape
-  const out = `${workDir}/inspect-probe.txt`
-  const done = `${workDir}/inspect-probe.done`
+  const out = `${workDir}/${name}.txt`
+  const done = `${workDir}/${name}.done`
   const files = `${q(out)} ${q(done)}`
-  const job = `${inspectionProbeScript(disks)} > ${q(out)} 2>&1; echo done > ${q(done)}`
+  const job = `${script} > ${q(out)} 2>&1; echo done > ${q(done)}`
   try {
     const started = await ssh(`mkdir -p ${q(workDir)} && rm -f ${files} && nohup bash -c ${q(job)} > /dev/null 2>&1 &`)
     if (started.success === false) return null
@@ -236,7 +235,7 @@ export async function runInspectionProbe(ssh: NodeShell, workDir: string, disks:
       const r = await ssh(`cat ${q(done)} 2>/dev/null || echo RUNNING`)
       if ((r.output || "").trim() !== "done") continue
       const report = await ssh(`cat ${q(out)} 2>/dev/null`)
-      return report.success === false ? null : describeInspectionProbe(report.output || "")
+      return report.success === false ? null : report.output || ""
     }
     return null
   } catch {
@@ -244,4 +243,12 @@ export async function runInspectionProbe(ssh: NodeShell, workDir: string, disks:
   } finally {
     await ssh(`rm -f ${files}`).catch(() => {})
   }
+}
+
+/** Run the inspection probe on the node and return its log line, null when it gave none. For the cold pipeline, whose virt-v2v reads local disks. */
+export async function runInspectionProbe(ssh: NodeShell, workDir: string, disks: string[], opts: { pollMs?: number; timeoutMs?: number } = {}): Promise<string | null> {
+  if (disks.length === 0) return null
+  const report = await runDetachedProbe(ssh, workDir, "inspect-probe", inspectionProbeScript(disks), opts)
+
+  return report === null ? null : describeInspectionProbe(report)
 }

@@ -83,6 +83,8 @@ import { windowsOnlineDisksCommand, windowsOnlineDisksFailed, windowsOnlineDisks
 import { stageUnconvertedDisks, unconvertedNicModel, unconvertedVmConfig } from "./unconverted-import"
 import { efiDiskValue, isWindowsVm as isWindowsSource } from "./configMapper"
 import { isInspectionFailure, runInspectionProbe } from "./inspection-probe"
+import { checkSystemDriveSpace, lowGuestSpaceCause } from "./guest-space"
+import { describeReportedDrive, reportedSystemDrive, type GuestDiskUsage } from "./guest-space-report"
 import { conversionTimeoutMs, diskCopyTimeoutMs } from "./disk-copy-timeout"
 import { freshVolumeReadsAsZero } from "./fresh-volume-zero"
 import { diskFormatOf, isStandaloneQcow2, isStandaloneVmdk, qcow2InfoCommand, vmdkInfoCommand } from "./disk-format"
@@ -170,6 +172,8 @@ export interface V2vMigrationConfig {
    * `-i vmx -it ssh ssh://<user>@<host>/<vmxPath>`.
    */
   esxiHost?: string
+  /** esxi-direct: the guest's free space the dispatcher read from VMware Tools (discussion 1657). */
+  guestDisks?: GuestDiskUsage[]
   /**
    * User-supplied target VMID. When set, used directly instead of
    * `/cluster/nextid`; PVE rejects the create call if it's already taken.
@@ -747,6 +751,23 @@ async function runVirtV2vWithProgress(
       )
     }
   }
+}
+
+/** The way out of a guest without room for the conversion (discussion 1657). */
+const LOW_GUEST_SPACE_ADVICE =
+  "Free up a few GB there in the source VM, or extend that drive, shut the VM down cleanly, then migrate again. " +
+  "The Proxmox storages and the temporary storage are not the cause"
+
+/** Stop before anything is copied when VMware Tools reported a system drive virt-v2v will refuse. */
+async function checkReportedSpace(jobId: string, disks: GuestDiskUsage[] | undefined) {
+  const system = reportedSystemDrive(disks)
+  if (system?.room === "low") {
+    throw new Error(
+      `Nothing was copied. ${describeReportedDrive(system)}. Free up a few GB there in the source VM, or extend that drive, leave the VM running a few minutes ` +
+      "so that VMware Tools report it, shut it down cleanly, then migrate again. The Proxmox storages and the temporary storage are not the cause",
+    )
+  }
+  if (system?.room === "unsure") await appendLog(jobId, describeReportedDrive(system), "warn")
 }
 
 /** The format of the converted images: qcow2 when written straight onto a file-based storage, raw otherwise. */
@@ -1549,6 +1570,7 @@ export async function runV2vMigrationPipeline(
     // the same lookup the dispatcher made to route the job here; a failure is
     // fatal because the choices cannot be honoured by guessing. Without choices
     // nothing changes.
+    if (config.sourceType === "esxi-direct" && !config.v2vRoot) await checkReportedSpace(jobId, config.guestDisks)
     if (config.sourceType === "esxi-direct" && hasDiskMappings) {
       const esxiConn = await prisma.connection.findUnique({
         where: { id: config.sourceConnectionId },
@@ -1965,6 +1987,7 @@ export async function runV2vMigrationPipeline(
 
       const vmConfigXml = await soapGetVmConfig(vmwareSession, config.sourceVmId)
       sourceVmwareConfig = parseVmConfig(vmConfigXml)
+      if (convertGuest && !config.v2vRoot) await checkReportedSpace(jobId, sourceVmwareConfig.guestDisks)
       // Port group names of distributed-switch NICs, for the bulk network table (ui#1333).
       await soapNameDistributedNics(vmwareSession, sourceVmwareConfig.nics)
       const datastoreNames = sourceVmwareConfig.disks.map(d => d.datastoreName).filter(Boolean)
@@ -2133,6 +2156,30 @@ export async function runV2vMigrationPipeline(
 
       // Reset to the transferring phase since NFC download is the bulk of the work.
       await updateJob(jobId, "transferring", { progress: 0 })
+      const onNode = (cmd: string) => executeSSH(config.targetConnectionId, nodeIp, cmd, undefined, { op: 'migration.v2v' })
+      // qemu-img and virt-v2v follow the parent and the extents a VMDK names:
+      // a download that names another file would be filled with one of the node.
+      // A disk decoded to raw names nothing, and is only ever opened as raw.
+      const refuseForeignVmdk = async (path: string) => {
+        if (diskFormatOf(path) !== "vmdk") return
+        const info = await onNode(vmdkInfoCommand(path))
+        if (!isStandaloneVmdk(info.output, path)) {
+          throw new Error(`The disk downloaded as ${path} cannot be read, or names another file: ${(info.output ?? "").slice(0, 300)}`)
+        }
+      }
+      // Without a sure figure from VMware Tools, virt-v2v would refuse a nearly full
+      // system drive only once every disk is there: look as soon as the first
+      // one is (discussion 1657). A pinned root may live on another disk, and a
+      // single-disk VM goes straight to virt-v2v.
+      const checkSystemDisk = async ({ index, total, path }: { index: number; total: number; path: string }) => {
+        if (index !== 0 || total < 2) return
+        await refuseForeignVmdk(path)
+        const space = await checkSystemDriveSpace(onNode, tempDir, path)
+        if (space?.ok === false) throw new Error(`Stopped without waiting for the other disks: ${space.cause}. ${LOW_GUEST_SPACE_ADVICE}`)
+        await appendLog(jobId, space
+          ? `Free space on the guest's system drive checked: ${(space.freeMb / 1024).toFixed(1)} GB, enough for the conversion`
+          : "The free space inside the guest could not be read from its first disk; virt-v2v checks it before the conversion")
+      }
       nfcDownloadedDisks = await runVcenterNfcExport({
         jobId,
         targetConnectionId: config.targetConnectionId,
@@ -2149,16 +2196,9 @@ export async function runV2vMigrationPipeline(
         // for the virt-v2v conversion and the import.
         band: { offset: 0, scale: 50 },
         concurrency: resolveNfcConcurrency(config.nfcConcurrency),
+        onDiskReady: convertGuest && !config.v2vRoot && reportedSystemDrive(sourceVmwareConfig.guestDisks)?.room !== "enough" ? checkSystemDisk : undefined,
       }, { appendLog, updateJob, isCancelled })
-      // qemu-img and virt-v2v follow the parent and the extents a VMDK names:
-      // a download that names another file would be filled with one of the node.
-      // A disk decoded to raw names nothing, and is only ever opened as raw.
-      for (const path of nfcDownloadedDisks.filter(p => diskFormatOf(p) === "vmdk")) {
-        const info = await executeSSH(config.targetConnectionId, nodeIp, vmdkInfoCommand(path), undefined, { op: 'migration.v2v' })
-        if (!isStandaloneVmdk(info.output, path)) {
-          throw new Error(`The disk downloaded as ${path} cannot be read, or names another file: ${(info.output ?? "").slice(0, 300)}`)
-        }
-      }
+      for (const path of nfcDownloadedDisks) await refuseForeignVmdk(path)
 
       // Live migration cutover: all disks are on the PVE node now, so we can
       // power off the source (downtime starts HERE, not at migration start)
@@ -2448,8 +2488,11 @@ export async function runV2vMigrationPipeline(
         // our side: the user has to repair the source guest first.
         const hasDpkgCorruption = /dpkg:\s+unrecoverable fatal error/i.test(fullOutput)
         const hasRpmCorruption = /rpm:\s+error:\s+rpmdb|error:\s+rpmdbNextIterator/i.test(fullOutput)
+        const lowSpace = lowGuestSpaceCause(fullOutput)
         let hint = ""
-        if (hasDpkgCorruption || hasRpmCorruption) {
+        if (lowSpace) {
+          hint = `\n\nHint: ${lowSpace}. ${LOW_GUEST_SPACE_ADVICE}`
+        } else if (hasDpkgCorruption || hasRpmCorruption) {
           hint = "\n\nHint: the source VM's package database appears corrupted (often caused by a read-only root filesystem or a crash during a package install). Boot the VM at the source, repair the dpkg/rpm state (e.g. fsck the root FS, fix any truncated files under /var/lib/dpkg/info/, or run 'rpm --rebuilddb'), then retry the migration."
         } else if (isNtfsError) {
           // Two distinct root causes, with distinct fixes. Tell the user both

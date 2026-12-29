@@ -190,6 +190,9 @@ let adoptAnswer: string
 /** Report of the read-only probe of a failed inspection (#1602), and its launches. */
 let probeReport: string
 let probeLaunches: string[]
+/** Report of the free-space probe of the system drive (discussion 1657), and its launches. */
+let spaceReport: string
+let spaceLaunches: string[]
 
 function queueV2vRuns(runs: ScriptedRun[]) {
   scriptedRuns.push(...runs)
@@ -218,6 +221,9 @@ async function sshRouter(_connId: string, _host: string, command: string) {
   if (command.startsWith("mkdir -p ") && command.includes("inspect-probe.done")) { probeLaunches.push(command); return ok("") }
   if (command.startsWith("cat ") && command.includes("/inspect-probe.done")) return ok("done")
   if (command.startsWith("cat ") && command.includes("/inspect-probe.txt")) return ok(probeReport)
+  if (command.startsWith("mkdir -p ") && command.includes("space-probe.done")) { spaceLaunches.push(command); return ok("") }
+  if (command.startsWith("cat ") && command.includes("/space-probe.done")) return ok("done")
+  if (command.startsWith("cat ") && command.includes("/space-probe.txt")) return ok(spaceReport)
   if (command.startsWith("nohup bash -c ")) {
     const tail = " > /dev/null 2>&1 & echo $!"
     let inner = unescapeSingleQuoted(command.slice("nohup bash -c ".length, command.lastIndexOf(tail)))
@@ -366,6 +372,8 @@ beforeEach(() => {
   adoptAnswer = ""
   probeReport = ""
   probeLaunches = []
+  spaceReport = ""
+  spaceLaunches = []
   prisma = makeFakePrisma()
   vi.mocked(getTenantPrisma).mockImplementation(() => prisma as any)
   vi.mocked(getConnectionById).mockResolvedValue(PVE_CONN as any)
@@ -977,6 +985,139 @@ describe("runV2vMigrationPipeline per-disk target storage (#317, lot 2)", () => 
     expect(probeLaunches[0]).toContain("/v2v-v2v-it-noroot-nfc/disk-0.vmdk")
     expect(messages()).toContain(LOOKALIKE_DIAGNOSIS)
     expect(String(prisma.row.error)).toContain(`Hint: ${LOOKALIKE_DIAGNOSIS}`)
+  })
+
+  describe("a full system drive inside the VM (discussion 1657)", () => {
+    const FULL = "the system drive inside the source VM (C: on Windows, / on Linux) is nearly full: 20.0 MB free, and the conversion needs at least 100 MB there"
+    const ADVICE = "Free up a few GB there in the source VM, or extend that drive, shut the VM down cleanly, then migrate again. The Proxmox storages and the temporary storage are not the cause"
+    const windowsWith = (freeMb: number) => `type windows\nmount /dev/sda2: /\nvfs bsize: 4096\nvfs bfree: ${freeMb * 256}\nend`
+
+    beforeEach(() => {
+      prisma.connection.findUnique.mockResolvedValue(VCENTER_CONN as any)
+      vi.mocked(parseVmConfig).mockReturnValue(vmwareSource(2) as any)
+      diskListing = "testvm-sda\ntestvm-sdb\n"
+      // The real export hands over each disk as it lands, then returns them all.
+      vi.mocked(runVcenterNfcExport).mockImplementation(async p => {
+        const total = p.sourceVmwareConfig!.disks.length
+        const paths = Array.from({ length: total }, (_, i) => `${p.outputDir}/disk-${i}.vmdk`)
+        for (const [index, path] of paths.entries()) await p.onDiskReady?.({ index, total, path })
+        return paths
+      })
+    })
+
+    it("stops as soon as the system disk is there, without waiting for the others", { timeout: 15000 }, async () => {
+      spaceReport = windowsWith(20)
+
+      await runPipelineToEnd("v2v-it-space-low", vcenterConfig())
+
+      expect(prisma.row.status).toBe("failed")
+      expect(prisma.row.error).toBe(`Stopped without waiting for the other disks: ${FULL}. ${ADVICE}`)
+      expect(spaceLaunches).toHaveLength(1)
+      expect(spaceLaunches[0]).toContain("/disk-0.vmdk")
+      expect(v2vLaunches).toHaveLength(0)
+    })
+
+    describe("known before the download, from VMware Tools", () => {
+      const reported = (freeMb: number) => vi.mocked(parseVmConfig).mockReturnValue({ ...(vmwareSource(2) as any), guestDisks: [{ path: "C:\\", freeBytes: freeMb * 1048576 }] })
+
+      it("stops before anything is downloaded", { timeout: 15000 }, async () => {
+        reported(20)
+        await runPipelineToEnd("v2v-it-space-tools-low", vcenterConfig())
+
+        expect(prisma.row.status).toBe("failed")
+        expect(prisma.row.error).toBe("Nothing was copied. According to VMware Tools, the drive C: inside the source VM is nearly full: 20.0 MB free, and the conversion needs at least 100 MB there. Free up a few GB there in the source VM, or extend that drive, leave the VM running a few minutes so that VMware Tools report it, shut it down cleanly, then migrate again. The Proxmox storages and the temporary storage are not the cause")
+        expect(vi.mocked(runVcenterNfcExport)).not.toHaveBeenCalled()
+      })
+
+      it("does not probe the first disk again when Tools gave the figure", { timeout: 15000 }, async () => {
+        queueV2vRuns([{ exit: 0, log: SUCCESS_LOG }])
+        reported(2048)
+        await runPipelineToEnd("v2v-it-space-tools-ok", vcenterConfig())
+
+        expect(prisma.row.status).toBe("completed")
+        expect(spaceLaunches).toHaveLength(0)
+      })
+
+      it("goes on with a warning on Linux, and lets the first disk settle it", { timeout: 15000 }, async () => {
+        vi.mocked(parseVmConfig).mockReturnValue({ ...(vmwareSource(2) as any), guestDisks: [{ path: "/", freeBytes: 5 * 1048576 }] })
+        spaceReport = "type linux\nmount /dev/sda1: /\nvfs bsize: 4096\nvfs bfree: 256000\nend"
+        queueV2vRuns([{ exit: 0, log: SUCCESS_LOG }])
+        await runPipelineToEnd("v2v-it-space-tools-linux", vcenterConfig())
+
+        expect(prisma.row.status).toBe("completed")
+        expect(messages()).toContain("According to VMware Tools, 5.0 MB are available on / inside the source VM, and the conversion needs at least 50 MB there. The figure leaves out the space reserved for root, so the conversion may still accept the guest")
+        expect(spaceLaunches).toHaveLength(1)
+      })
+
+      it("stops a direct ESXi run the same way, before anything is staged", { timeout: 15000 }, async () => {
+        await runPipelineToEnd("v2v-it-space-esxi-low", makeConfig({
+          sourceType: "esxi-direct", diskPaths: undefined, migrationType: "cold", vmxPath: "/vmfs/volumes/ds1/testvm/testvm.vmx", esxiHost: "esxi.local",
+          guestDisks: [{ path: "C:\\", freeBytes: 20 * 1048576 }],
+        }))
+
+        expect(String(prisma.row.error)).toContain("Nothing was copied. According to VMware Tools, the drive C: inside the source VM is nearly full")
+        expect(v2vLaunches).toHaveLength(0)
+      })
+
+      it("does not matter without a conversion", { timeout: 15000 }, async () => {
+        reported(20)
+        await runPipelineToEnd("v2v-it-space-tools-noconv", vcenterConfig({ convertGuest: false }))
+
+        expect(vi.mocked(runVcenterNfcExport)).toHaveBeenCalled()
+      })
+    })
+
+    it("goes on when there is room, and looks at the system disk only", { timeout: 15000 }, async () => {
+      queueV2vRuns([{ exit: 0, log: SUCCESS_LOG }])
+      spaceReport = windowsWith(2048)
+
+      await runPipelineToEnd("v2v-it-space-ok", vcenterConfig())
+
+      expect(prisma.row.status).toBe("completed")
+      expect(spaceLaunches).toHaveLength(1)
+      expect(messages()).toContain("Free space on the guest's system drive checked: 2.0 GB, enough for the conversion")
+    })
+
+    it("goes on when the probe cannot tell: virt-v2v checks it again", { timeout: 15000 }, async () => {
+      queueV2vRuns([{ exit: 0, log: SUCCESS_LOG }])
+      spaceReport = "none"
+
+      await runPipelineToEnd("v2v-it-space-none", vcenterConfig())
+
+      expect(prisma.row.status).toBe("completed")
+      expect(messages()).toContain("The free space inside the guest could not be read from its first disk; virt-v2v checks it before the conversion")
+    })
+
+    it("does not probe when nothing is left to save, when the root is pinned, or without a conversion", { timeout: 45000 }, async () => {
+      spaceReport = windowsWith(20)
+      queueV2vRuns([{ exit: 0, log: SUCCESS_LOG }, { exit: 0, log: SUCCESS_LOG }])
+      await runPipelineToEnd("v2v-it-space-root", vcenterConfig({ v2vRoot: "/dev/sdb1" }))
+      await runPipelineToEnd("v2v-it-space-noconv", vcenterConfig({ convertGuest: false }))
+      vi.mocked(parseVmConfig).mockReturnValue(vmwareSource(1) as any)
+      await runPipelineToEnd("v2v-it-space-single", vcenterConfig())
+
+      expect(spaceLaunches).toHaveLength(0)
+    })
+
+    it("never opens a downloaded disk that names another file", { timeout: 15000 }, async () => {
+      vmdkInfo = { "backing-filename": "/etc/shadow" }
+
+      await runPipelineToEnd("v2v-it-space-foreign", vcenterConfig())
+
+      expect(prisma.row.status).toBe("failed")
+      expect(String(prisma.row.error)).toContain("cannot be read, or names another file")
+      expect(spaceLaunches).toHaveLength(0)
+    })
+
+    it("explains virt-v2v's own refusal", { timeout: 15000 }, async () => {
+      spaceReport = "none"
+      queueV2vRuns([{ exit: 1, log: "virt-v2v: error: not enough free space for conversion on filesystem ‘/’.  20.0 MB free < 100 MB needed\n" }])
+
+      await runPipelineToEnd("v2v-it-space-v2v", vcenterConfig())
+
+      expect(prisma.row.status).toBe("failed")
+      expect(String(prisma.row.error)).toContain(`Hint: ${FULL}. ${ADVICE}`)
+    })
   })
 
   it("only points to the warm path when virt-v2v read the disks from the source (#1602)", { timeout: 15000 }, async () => {

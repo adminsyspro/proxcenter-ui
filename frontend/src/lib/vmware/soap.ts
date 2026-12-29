@@ -4,6 +4,7 @@
  */
 
 import { retrieveAllPropertiesEx } from "./pagination"
+import type { GuestDiskUsage } from "@/lib/migration/guest-space-report"
 
 export interface SoapSession {
   baseUrl: string
@@ -258,6 +259,7 @@ export async function soapGetVmConfig(session: SoapSession, vmid: string): Promi
           <urn:pathSet>guest.toolsStatus</urn:pathSet>
           <urn:pathSet>guest.toolsRunningStatus</urn:pathSet>
           <urn:pathSet>guest.toolsVersionStatus2</urn:pathSet>
+          <urn:pathSet>guest.disk</urn:pathSet>
           <urn:pathSet>summary.guest.toolsStatus</urn:pathSet>
           <urn:pathSet>summary.guest.toolsRunningStatus</urn:pathSet>
         </urn:propSet>
@@ -998,6 +1000,8 @@ export interface EsxiVmConfig {
    * never copied; the pipelines warn and create an empty tpmstate0 (roadmap#1).
    */
   hasVtpm?: boolean
+  /** Free space inside the guest, as VMware Tools last reported it; empty when they never did. */
+  guestDisks?: GuestDiskUsage[]
 }
 
 /** A disk read from vSphere: parseVmConfig always fills its device key (0 when the block carries none). */
@@ -1153,6 +1157,15 @@ ${ids.map(id => `        <urn:objectSet><urn:obj type="VirtualMachine">${id}</ur
 }
 
 /** Parse full VM config from SOAP XML */
+/** `guest.disk`: the free space of each filesystem VMware Tools reported, kept by vSphere once the VM is off. */
+export function parseGuestDisks(xml: string): GuestDiskUsage[] {
+  return [...extractProp(xml, "guest.disk").matchAll(/<GuestDiskInfo\b[^>]*>([\s\S]*?)<\/GuestDiskInfo>/g)].flatMap(([, d]) => {
+    const path = /<diskPath>([^<]+)<\/diskPath>/.exec(d)?.[1]
+    const free = /<freeSpace>(\d+)<\/freeSpace>/.exec(d)?.[1]
+    return path && free ? [{ path: decodeXmlText(path), freeBytes: Number(free) }] : []
+  })
+}
+
 export function parseVmConfig(xml: string): ParsedEsxiVmConfig {
   const name = extractTextProp(xml, "name")
   const guestOS = extractTextProp(xml, "config.guestFullName")
@@ -1249,6 +1262,7 @@ export function parseVmConfig(xml: string): ParsedEsxiVmConfig {
     toolsStatus, toolsRunningStatus,
     changeTrackingEnabled: cbt === "true" ? true : cbt === "false" ? false : undefined,
     hasVtpm: hasVirtualTpm(devicesXml),
+    guestDisks: parseGuestDisks(xml),
   }
 }
 

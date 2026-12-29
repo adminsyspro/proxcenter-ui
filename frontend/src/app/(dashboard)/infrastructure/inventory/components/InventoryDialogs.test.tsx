@@ -1419,6 +1419,7 @@ describe('migration dialog options', () => {
 
   it('shows a green checklist with both checks passed when nothing is missing', async () => {
     server.use(
+      http.get(`*/api/v1/vmware/${CONN_ID}/vms/:vmid`, () => HttpResponse.json({ data: { disks: [], guestDisks: [{ path: 'C:\\', freeBytes: 1e10 }, { path: '/', freeBytes: 1e10 }] } })),
       http.post('*/api/v1/migrations/preflight', async ({ request }) => {
         const body = await request.json() as any
         return HttpResponse.json({

@@ -76,6 +76,14 @@ describe("parseConversionOutcome", () => {
     expect(parseConversionOutcome("", 3).reason).toBe("virt-v2v-in-place exited with code 3")
   })
 
+  it("says the full drive is inside the guest (discussion 1657)", () => {
+    const log = msg("error", "not enough free space for conversion on filesystem ‘/’.  20.0 MB free < 100 MB needed")
+    expect(parseConversionOutcome(log, 1)).toMatchObject({
+      ok: false,
+      reason: "the system drive inside the source VM (C: on Windows, / on Linux) is nearly full: 20.0 MB free, and the conversion needs at least 100 MB there. Free up a few GB on that drive in the source VM before migrating it with conversion",
+    })
+  })
+
   it("names the overlay failure and an unfinished run", () => {
     expect(parseConversionOutcome("", 90).reason).toBe("the conversion overlay could not be created on the node")
     expect(parseConversionOutcome("", null).reason).toBe("virt-v2v-in-place did not finish")

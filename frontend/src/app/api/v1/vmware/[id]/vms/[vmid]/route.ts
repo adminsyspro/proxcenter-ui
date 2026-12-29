@@ -4,7 +4,7 @@ import { getSessionPrisma } from "@/lib/tenant"
 import { decryptSecret } from "@/lib/crypto/secret"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { isValidSourceVmId } from "@/lib/migration/source-vm-id"
-import { soapLogin, soapLogout, soapRequest, extractProp, soapResolveHostInventoryPaths, parseNicDevices, nicDeviceRegex, hasVirtualTpm, soapGetGuestIdentities, soapNameDistributedNics } from "@/lib/vmware/soap"
+import { soapLogin, soapLogout, soapRequest, extractProp, soapResolveHostInventoryPaths, parseNicDevices, nicDeviceRegex, hasVirtualTpm, soapGetGuestIdentities, soapNameDistributedNics, parseGuestDisks } from "@/lib/vmware/soap"
 import { isEl10Guest } from "@/lib/migration/cpu-level"
 
 export const runtime = "nodejs"
@@ -69,6 +69,7 @@ export async function GET(
           <urn:pathSet>guest.toolsRunningStatus</urn:pathSet>
           <urn:pathSet>guest.ipAddress</urn:pathSet>
           <urn:pathSet>guest.hostName</urn:pathSet>
+          <urn:pathSet>guest.disk</urn:pathSet>
           <urn:pathSet>guest.guestFullName</urn:pathSet>
           <urn:pathSet>runtime.powerState</urn:pathSet>
           <urn:pathSet>runtime.bootTime</urn:pathSet>
@@ -245,6 +246,7 @@ export async function GET(
           networks,
           nics,
           hasVtpm,
+          guestDisks: parseGuestDisks(xml),
           snapshotCount,
           connectionId: conn.id,
           connectionName: conn.name,

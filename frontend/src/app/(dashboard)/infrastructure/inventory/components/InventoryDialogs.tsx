@@ -130,7 +130,10 @@ import NodeDownloadsHint from './NodeDownloadsHint'
 import { COLD_NODE_DOWNLOADS, WARM_NODE_DOWNLOADS } from '@/lib/migration/node-download-catalog'
 import { scriptReasons } from '@/lib/migration/node-downloads'
 import { VIRT_V2V_BACKPORT_DEB } from '@/lib/migration/virt-v2v-backport'
-import { ColdSourceReachAlert, ColdBatchReachAlert, coldSourceBlocksLaunch, coldBatchBlocksLaunch, bulkColdState, hostedCloudShape, type ColdSourceReach, type ColdSourceReachState, type ColdBatchReach } from './ColdSourceReachability'
+import { GuestSpaceBatchAlert } from './GuestSpaceAlert'
+import { CheckLine, MigrationChecksPanel, coldSourceRow, guestSpaceRow, toolsReadyRow } from './MigrationChecks'
+import { reportedSystemDrive, type GuestDiskUsage } from '@/lib/migration/guest-space-report'
+import { ColdBatchReachAlert, coldSourceBlocksLaunch, coldBatchBlocksLaunch, bulkColdState, hostedCloudShape, type ColdSourceReach, type ColdSourceReachState, type ColdBatchReach } from './ColdSourceReachability'
 import { OPENVDDK_DEFAULT_LIBDIR, OPENVDDK_KIT } from '@/lib/migration/warm/vddk-library'
 
 /**
@@ -852,7 +855,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
   // The review step (#317) reads the hardware, the disk list and the NIC list
   // from the same answer: `disks` and `nics` are parsed server side in the
   // order the pipelines index them.
-  const [sourceVmDetail, setSourceVmDetail] = useState<(Omit<ReviewSource, 'disks'> & { snapshotCount: number; vmxVersion: string; disks: (ReviewSourceDisk & { diskMode?: string; sharing?: string })[] }) | null>(null)
+  const [sourceVmDetail, setSourceVmDetail] = useState<(Omit<ReviewSource, 'disks'> & { snapshotCount: number; vmxVersion: string; guestDisks: GuestDiskUsage[]; disks: (ReviewSourceDisk & { diskMode?: string; sharing?: string })[] }) | null>(null)
   // Per-disk choices of the review step (#317, lot 2): target storage and
   // exclusion, one row per source disk. Local to this dialog rather than in
   // useMigrationOptions because the only way into the review step is
@@ -917,6 +920,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
           snapshotCount: Number(detail.snapshotCount) || 0,
           vmxVersion: String(detail.vmxVersion || ''),
           disks,
+          guestDisks: Array.isArray(detail.guestDisks) ? detail.guestDisks : [],
           numCPU: Number(detail.numCPU) || 0,
           numCoresPerSocket: Number(detail.numCoresPerSocket) || 0,
           sockets: Number(detail.sockets) || 0,
@@ -934,6 +938,19 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
       .finally(() => { if (!cancelled) setSourceDatastoresLoading(false) })
     return () => { cancelled = true }
   }, [esxiMigrateVm?.connId, esxiMigrateVm?.vmid, esxiMigrateVm?.hostType])
+  // Free space inside the guest, when this migration converts it (discussion 1657).
+  const guestSpaceMatters = isVmwareSource && migConvertGuest && (migType === 'warm' || coldConversionApplies(esxiMigrateVm?.hostType, migType, migWindowsGuest))
+  const guestSystemDrive = guestSpaceMatters ? reportedSystemDrive(sourceVmDetail?.guestDisks) : null
+  const unknownSystemDrive = migWindowsGuest ? 'C:' : '/'
+  const guestSpace = guestSpaceRow(t, { system: guestSystemDrive, unknownDrive: guestSpaceMatters && sourceVmDetail ? unknownSystemDrive : null, warm: migType === 'warm' })
+  // The conversion tools, once all there: one line of the checks panel. What is
+  // missing keeps its own block, with the install buttons.
+  const v2vRuns = !coldSkipsV2v && ((esxiMigrateVm?.hostType === 'vcenter' && migType !== 'warm') || esxiMigrateVm?.hostType === 'hyperv'
+    || esxiMigrateVm?.hostType === 'nutanix' || (migWindowsGuest && migType === 'cold'))
+  const v2vNodeCount = migTargetNode === '__auto__' ? migNodeOptions.filter(o => o.connId === migTargetConn && o.status === 'online').length : null
+  const v2vToolsRow = v2vRuns && vcenterPreflight?.checked && !v2vDepsMissing(vcenterPreflight, migWindowsGuest)
+    ? toolsReadyRow(t, migTargetNode, v2vNodeCount)
+    : null
   const sourceVsanDatastores = sourceDatastores.filter(n => n.toLowerCase().includes('vsan'))
   const vsanBlocksMigration = sourceVsanDatastores.length > 0
   // Only the file-based types are impossible on vSAN; warm reads through VDDK.
@@ -1317,9 +1334,9 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
       : t('inventoryPage.esxiMigration.warmPrereqRuntimeReady', { lib: libName })
     return (
       <Alert
-        severity={allOk ? 'success' : 'warning'}
+        severity={allOk && !guestSpace ? 'success' : 'warning'}
         sx={{ fontSize: 12, '& .MuiAlert-message': { width: '100%' } }}
-        icon={<i className={allOk ? 'ri-checkbox-circle-line' : 'ri-error-warning-line'} style={{ fontSize: 18 }} />}
+        icon={<i className={allOk && !guestSpace ? 'ri-checkbox-circle-line' : 'ri-error-warning-line'} style={{ fontSize: 18 }} />}
         data-testid="mig-warm-prereqs"
       >
         <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>
@@ -1401,6 +1418,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
             hint: t('inventoryPage.esxiMigration.warmPrereqSpaceHint', { dir: conversionSpaceShort.dir }),
             action: <RecheckButton onClick={() => setWarmPreflightRefresh(n => n + 1)} testId="mig-convert-guest-recheck" />,
           })}
+          {guestSpace && <CheckLine row={guestSpace} />}
         </Stack>
         {nodeMissing && pf.kind !== 'nbd' && (
           <Link
@@ -1432,6 +1450,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
     if (migType === 'cold') return t('inventoryPage.esxiMigration.coldMigrationInfo')
     return t('inventoryPage.esxiMigration.sshfsBootMigrationInfo')
   }
+  const showMigrationInfo = migType !== 'cold' || esxiMigrateVm?.hostType === 'hyperv' || esxiMigrateVm?.hostType === 'nutanix' || isSourcePoweredOn(esxiMigrateVm?.status)
   // Warm go/no-go, at the bottom of the dialog (right above the launch button):
   // is the chosen target node provisioned with the VDDK runtime, can it convert
   // the guest? Mirrors the engine's planning-time preflight so a launch that
@@ -2277,7 +2296,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
         .then(r => r.json())
         .then(d => {
           if (stale) return
-          const reach = d?.data ? { problems: d.data.problems || [], unchecked: d.data.unchecked || [], errors: d.data.errors || [] } : null
+          const reach = d?.data ? { problems: d.data.problems || [], unchecked: d.data.unchecked || [], errors: d.data.errors || [], lowSpace: d.data.lowSpace || [], spaceUnknown: d.data.spaceUnknown || [] } : null
           setBulkColdResult({ key: bulkColdKey, reach })
         })
         .catch(() => { if (!stale) setBulkColdResult({ key: bulkColdKey, reach: null }) })
@@ -2285,6 +2304,8 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
     return () => { stale = true; clearTimeout(timer) }
   }, [bulkColdKey])
   const bulkColdReach = bulkColdState(bulkColdKey, bulkColdResult)
+  const bulkLowSpace = bulkColdReach.status === 'done' && !bulkColdSkipsV2v ? bulkColdReach.reach.lowSpace : []
+  const bulkSpaceUnknown = bulkColdReach.status === 'done' && !bulkColdSkipsV2v ? bulkColdReach.reach.spaceUnknown : []
   // Node of each selected VM: the copy-network placement on Auto once known,
   // else the round-robin. Shared by the launch, the space check and the projection.
   const bulkNodeOf = React.useCallback((vmid: string, idx: number, nodes: string[]) => {
@@ -4278,7 +4299,6 @@ return
                     const checkedNodes = isAuto
                       ? migNodeOptions.filter((o: any) => o.connId === migTargetConn && o.status === 'online').length
                       : 1
-                    const scopeLabel = isAuto ? `all ${checkedNodes} online nodes of the cluster` : 'the target node'
                     // Split the dep list into "apt-installable" (what the Install button
                     // covers) and "manual" (virtio-win — a proprietary Red Hat ISO not
                     // packaged in Debian repos, the user must fetch it themselves). The
@@ -4297,13 +4317,8 @@ return
                     const missingApt = aptChecklist.some(d => !d.installed)
                     const allAptOk = !missingApt
                     const allOk = allAptOk && (!virtioWinRequired || !virtioWinMissing)
-                    if (allOk) {
-                      return (
-                        <Alert severity="success" sx={{ fontSize: 12 }} icon={<i className="ri-checkbox-circle-line" style={{ fontSize: 18 }} />}>
-                          All virt-v2v dependencies are installed on {scopeLabel}.
-                        </Alert>
-                      )
-                    }
+                    // All there: one line of the checks panel below.
+                    if (allOk) return null
                     // Build the full checklist for display (apt + virtio-win info line).
                     const checklist: { label: string; installed: boolean; required: boolean; note?: string; manual?: boolean }[] = [
                       ...aptChecklist,
@@ -4415,7 +4430,7 @@ return
                     )
                   })()}
 
-                  <ColdSourceReachAlert state={coldSourceCurrent} node={migTargetNode} />
+                  {(migType !== 'warm' || !isVmwareSource) && <MigrationChecksPanel rows={[v2vToolsRow, coldSourceRow(t, coldSourceCurrent, migTargetNode), guestSpace]} />}
 
                   {migType === 'cold' && (esxiMigrateVm?.hostType === 'vcenter' || esxiMigrateVm?.hostType === 'hyperv' || esxiMigrateVm?.hostType === 'nutanix' || esxiMigrateVm?.hostType === 'vmware')
                     && vcenterPreflight?.checked && !coldSkipsV2v && renderColdUnsupportedWindows(esxiMigrateVm?.guestOS)}
@@ -4628,13 +4643,13 @@ return
                 </Alert>
               )}
 
-              {/* Info banner */}
-              <Box sx={{ p: 1.5, borderRadius: 1, bgcolor: theme.palette.mode === 'dark' ? 'rgba(var(--mui-palette-primary-mainChannel) / 0.08)' : 'rgba(var(--mui-palette-primary-mainChannel) / 0.06)', border: '1px solid', borderColor: 'primary.main', borderOpacity: 0.2, display: 'flex', alignItems: 'center', gap: 1 }}>
+              {/* Info banner. An offline migration only reminds to power the VM off: nothing to say once it is. */}
+              {showMigrationInfo && <Box data-testid="mig-info-banner" sx={{ p: 1.5, borderRadius: 1, bgcolor: theme.palette.mode === 'dark' ? 'rgba(var(--mui-palette-primary-mainChannel) / 0.08)' : 'rgba(var(--mui-palette-primary-mainChannel) / 0.06)', border: '1px solid', borderColor: 'primary.main', borderOpacity: 0.2, display: 'flex', alignItems: 'center', gap: 1 }}>
                 <i className="ri-information-line" style={{ fontSize: 18, color: theme.palette.primary.main }} />
                 <Typography variant="caption" color="primary">
                   {migrationInfoText()}
                 </Typography>
-              </Box>
+              </Box>}
             </Stack>
           )}
 
@@ -4904,6 +4919,8 @@ return
                   // The node cannot reach the address the disks are downloaded from,
                   // or the check is still running for this target.
                   if (coldSourceBlocksLaunch(coldSourceCurrent)) return true
+                  // The conversion would refuse the guest once its disks are copied.
+                  if (migType === 'cold' && guestSystemDrive?.room === 'low') return true
                   if (needsV2vDeps) {
                     if (!vcenterPreflight?.checked) return false // preflight not run yet, don't pre-gate
                     // The packages only matter when virt-v2v runs (#1575).
@@ -5486,7 +5503,6 @@ return
                   const checkedNodesBulk = isAutoBulk
                     ? migNodeOptions.filter((o: any) => o.connId === migTargetConn && o.status === 'online').length
                     : 1
-                  const scopeLabelBulk = isAutoBulk ? `all ${checkedNodesBulk} online nodes of the cluster` : 'the target node'
                   // Detect whether the user has any Windows VMs in the selected
                   // batch by looking at the Guest OS string each hypervisor
                   // reports (same field shown in the "Guest OS" table column).
@@ -5518,11 +5534,7 @@ return
                     ]
                     : aptChecklistBulk
                   if (!missingAptBulk && !virtioWinMissingBulk) {
-                    return (
-                      <Alert severity="success" sx={{ fontSize: 12 }} icon={<i className="ri-checkbox-circle-line" style={{ fontSize: 18 }} />}>
-                        All virt-v2v dependencies are installed on {scopeLabelBulk}.
-                      </Alert>
-                    )
+                    return <MigrationChecksPanel rows={[toolsReadyRow(t, migTargetNode, isAutoBulk ? checkedNodesBulk : null)]} />
                   }
                   return (
                     <>
@@ -5783,6 +5795,7 @@ return
             <Box data-testid="bulk-blocking-alerts" sx={{ position: 'sticky', bottom: 0, zIndex: 2, bgcolor: 'background.paper', pt: 3.5, display: 'flex', flexDirection: 'column', gap: 1, '&:empty': { display: 'none' } }}>
               {bulkMigJobs.length === 0 && migType === 'warm' && <BulkWarmReadinessAlert readiness={bulkWarm} />}
               {bulkMigJobs.length === 0 && <ColdBatchReachAlert state={bulkColdReach} />}
+              {bulkMigJobs.length === 0 && <GuestSpaceBatchAlert vms={bulkLowSpace} unknown={bulkSpaceUnknown} />}
               {bulkMigJobs.length === 0 && bulkCopy.problems.length > 0 && (
                 <Alert severity="error" data-testid="bulk-copy-error">
                   {bulkCopy.problems.map((p, i) => {
@@ -6180,6 +6193,8 @@ return
                   if (bulkCopy.problems.length > 0) return true
                   // A target node cannot reach the address the cold batch downloads from.
                   if (coldBatchBlocksLaunch(bulkColdReach)) return true
+                  // The conversion would refuse one of the guests once its disks are copied.
+                  if (bulkLowSpace.length > 0) return true
                   // A target node is being checked for, or lacks, the warm runtime.
                   if (migType === 'warm' && bulkWarm.blocked) return true
                   // A row of the network table holds a VLAN tag that is not one (ui#1333).

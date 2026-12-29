@@ -22,6 +22,8 @@ import { DATA_DISK_KEY_RE, parseDriveString } from "@/lib/vdc/drives"
 import { writableStoragesFor } from "@/lib/vdc/scope"
 
 import { checkConnectionScope } from "./api"
+import { isApps } from "./appsPool"
+import { HELD_STATES } from "./assign"
 import type { VdiUser } from "./guard"
 import { logVdiFailure } from "./log"
 import { vmidAllocator } from "./reconcilerRuntime"
@@ -69,10 +71,40 @@ const VMID_ATTEMPTS = 3
 
 type Conn = Awaited<ReturnType<typeof getConnectionById>>
 
+/** The system Proxmox declares, read from the source itself: the caller is never asked. */
+const systemOf = (config: VmConfig) => osFromPveType(String(config.ostype ?? "")).type
+
+/**
+ * Is the source a desktop that somebody has, or had? Their files would be on
+ * every desktop made from the template. One being destroyed is refused too: once
+ * released, it no longer says who had it. So is any server of applications: many
+ * people sign in to one, and the traces of an account can be deleted.
+ *
+ * A desktop of another tenant is not found, as a VM out of reach, used or not:
+ * two answers would tell which of them have a user. The VMID is enough, whatever
+ * the name of the VM is by now: better one refusal too many.
+ */
+async function checkDesktop(user: VdiUser, input: BuildCreate): Promise<Refusal | null> {
+  const desktops = await prisma.vdiDesktop.findMany({
+    where: { vmid: input.sourceVmid, pool: { connectionId: input.connectionId } },
+    select: {
+      state: true, assignedVdiUserId: true, windowsAccount: true, windowsPasswordEnc: true, windowsAccountSid: true, lastSessionEndAt: true,
+      pool: { select: { tenantId: true, type: true } }, _count: { select: { sessions: true } },
+    },
+  })
+  if (desktops.some(d => d.pool.tenantId !== user.tenantId)) {
+    console.warn(`[vdi] template build from VM ${input.sourceVmid} refused: it is a desktop of another tenant`)
+    return refuse("not_found", 404)
+  }
+  const used = desktops.some(d => isApps(d.pool) || d.state === "deleting" || HELD_STATES.includes(d.state) || d._count.sessions > 0
+    || [d.assignedVdiUserId, d.windowsAccount, d.windowsPasswordEnc, d.windowsAccountSid, d.lastSessionEndAt].some(v => v !== null))
+  return used ? refuse("source_is_desktop", 409) : null
+}
+
 function checkSource(source: VmRow, config: VmConfig): Refusal | null {
   if (source.template || Number(config.template) === 1) return refuse("source_is_template", 400)
-  // Another system can only be told once the copy has started: the one that is declared is refused right away.
-  if (osFromPveType(String(config.ostype ?? "")).type === "linux") return refuse("source_not_windows", 400)
+  // What the VM really runs can only be told once the copy has started.
+  if (systemOf(config) === "other") return refuse("source_unsupported_system", 400)
   return agentEnabled(config.agent) ? null : refuse("source_no_agent", 400)
 }
 
@@ -162,6 +194,8 @@ export async function startBuild(user: VdiUser, input: BuildCreate, now: () => D
       vms = await clusterVms(conn)
       const source = vms.find(v => v.vmid === input.sourceVmid)
       if (!source || source.node !== input.sourceNode || (vdcPool !== null && source.pool !== vdcPool)) return refuse("not_found", 404)
+      const desktop = await checkDesktop(user, input)
+      if (desktop) return desktop
       if (source.type !== "qemu") return refuse("source_not_qemu", 400)
       const beingBuilt = await prisma.vdiTemplateBuild.count({ where: { connectionId: input.connectionId, vmid: input.sourceVmid, step: { not: "done" } } })
       if (beingBuilt > 0) return refuse("source_is_template", 400)
@@ -207,7 +241,7 @@ async function copySource(conn: Conn, user: VdiUser, owner: VmOwner, input: Buil
     }
     if (vmid === null) return forget(refuse("vmid_range_full", 409))
     const at = now()
-    const data = { tenantId: user.tenantId, vdcId, connectionId: input.connectionId, sourceVmid: input.sourceVmid, sourceNode: input.sourceNode, vmid, node: input.sourceNode, name: input.name, step: "copy", stepAt: at, createdBy: user.id, createdAt: at }
+    const data = { tenantId: user.tenantId, vdcId, connectionId: input.connectionId, sourceVmid: input.sourceVmid, sourceNode: input.sourceNode, vmid, node: input.sourceNode, name: input.name, system: systemOf(source) === "linux" ? "linux" : null, step: "copy", stepAt: at, createdBy: user.id, createdAt: at }
     await prisma.vdiTemplateBuild.upsert({ where: { id }, create: { id, ...data }, update: { vmid } })
 
     let upid = ""
@@ -217,6 +251,9 @@ async function copySource(conn: Conn, user: VdiUser, owner: VmOwner, input: Buil
       if (!hasRoom(input, source, storages)) return await forget(refuse("not_enough_space", 409))
       // Started since the checks: Proxmox would copy its disks while it writes to them.
       if ((await vmStatus(conn, input.sourceNode, input.sourceVmid)) !== "stopped") return await forget(refuse("source_running", 409))
+      // Handed out since the checks. After this, nothing holds it back: its user has no file in it before it has started, and their account is made.
+      const desktop = await checkDesktop(user, input)
+      if (desktop) return await forget(desktop)
       const core = await cloneGuestCore({
         conn, connectionId: input.connectionId, type: "qemu", node: input.sourceNode, vmid: String(input.sourceVmid), tenantId: user.tenantId,
         body: { newid: vmid, name: input.name, full: true, description: copyNotes(id, source.description), ...(input.storage && { storage: input.storage }) },

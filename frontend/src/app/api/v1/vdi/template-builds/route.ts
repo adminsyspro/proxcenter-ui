@@ -1,4 +1,4 @@
-// Windows templates being built from a VM, for the caller's tenant
+// Templates being built from a VM, for the caller's tenant
 // (roadmap#285): list, and start one. Enterprise (vdi), vdi.manage, session
 // only (lib/vdi/guard). The request asks Proxmox for the copy; the reconciler
 // does the rest (lib/vdi/templateBuild.ts). Starting one is also a clone, and
@@ -38,9 +38,10 @@ async function handlePost(req: Request) {
   const started = await startBuild(user, parsed.data)
   if (started.ok === false) return NextResponse.json({ error: started.code, ...(started.violations && { violations: started.violations }) }, { status: started.status })
   const { build } = started
+  // The row says nothing of a Windows yet: which one it is, its copy will tell.
   await audit({
     action: "vdi.template.build", category: "vdi", resourceType: "vdi_template_build", resourceId: build.id, resourceName: build.name,
-    details: { phase: "started", connectionId: build.connectionId, vdcId: build.vdcId, sourceVmid: build.sourceVmid, vmid: build.vmid },
+    details: { phase: "started", connectionId: build.connectionId, vdcId: build.vdcId, sourceVmid: build.sourceVmid, vmid: build.vmid, system: build.system ?? "windows" },
   })
   return NextResponse.json({ data: buildView(build) }, { status: 201 })
 }

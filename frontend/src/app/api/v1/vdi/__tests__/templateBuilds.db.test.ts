@@ -1,5 +1,5 @@
 /**
- * roadmap#285: the routes of the Windows template builds: what they accept, what
+ * roadmap#285: the routes of the template builds: what they accept, what
  * they show, and who sees what. The steps are in lib/vdi/templateBuild.db.test.ts.
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,7 +7,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prismaTest } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
 
-import { access, grant, NOW, noRights, resetVdi } from './vdiFixtures'
+import { access, desktop, grant, NOW, noRights, pool, resetVdi } from './vdiFixtures'
 
 const auditMock = vi.hoisted(() => vi.fn(async (_: any) => 'a'))
 const m = vi.hoisted(() => ({ pve: null as any, core: null as null | ((input: any) => any) }))
@@ -64,17 +64,144 @@ describe('POST /api/v1/vdi/template-builds', () => {
     })
     expect(auditMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       action: 'vdi.template.build', category: 'vdi', resourceType: 'vdi_template_build', resourceId: data.id, resourceName: 'win-tpl',
-      details: { phase: 'started', connectionId: 'c1', vdcId: null, sourceVmid: 100, vmid: 500 },
+      details: { phase: 'started', connectionId: 'c1', vdcId: null, sourceVmid: 100, vmid: 500, system: 'windows' },
     }))
     expect(await list()).toEqual([data])
   })
 
   it.each([
     [{ ...body, name: 'a name' }], [{ ...body, name: '-x' }], [{ ...body, name: 'x'.repeat(64) }], [{ ...body, sourceVmid: 99 }], [{ ...body, sourceVmid: '100' }],
-    [{ ...body, sourceNode: '' }], [{ ...body, storage: 'a b' }], [{ ...body, extra: 1 }], [null],
+    [{ ...body, sourceNode: '' }], [{ ...body, storage: 'a b' }], [{ ...body, extra: 1 }], [{ ...body, system: 'linux' }], [null],
   ])('refuses %j', async b => {
     expect((await post(b)).status).toBe(400)
     expect(m.pve.calls).toEqual([])
+  })
+
+  describe('the system of the source, as Proxmox declares it', () => {
+    it.each([['l24'], ['l26']])('%s is a Linux from the start, in the row and in the journal', async ostype => {
+      m.pve.vms.get(100).config.ostype = ostype
+      const res = await post(body)
+      expect(res.status).toBe(201)
+      expect((await res.json()).data).toMatchObject({ step: 'copy', system: 'linux' })
+      expect((await prismaTest.vdiTemplateBuild.findFirst())?.system).toBe('linux')
+      expect(auditMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ details: expect.objectContaining({ phase: 'started', system: 'linux' }) }))
+    })
+
+    it.each([['other'], ['solaris'], [undefined]])('%s is refused, and nothing is copied', async ostype => {
+      m.pve.vms.get(100).config.ostype = ostype
+      const res = await post(body)
+      expect([res.status, await res.json()]).toEqual([400, { error: 'source_unsupported_system' }])
+      expect(m.pve.writes()).toEqual([])
+      expect(await prismaTest.vdiTemplateBuild.count()).toBe(0)
+    })
+  })
+
+  describe('from a desktop of a pool', () => {
+    const said = async (b: unknown = body) => { const r = await post(b); return [r.status, (await r.json()).error] }
+    const nothingDone = async () => {
+      expect(m.pve.writes()).toEqual([])
+      expect(await prismaTest.vdiTemplateBuild.count()).toBe(0)
+      expect(auditMock).not.toHaveBeenCalled()
+    }
+    const session = (desktopId: string) => prismaTest.vdiSession.create({ data: { id: 's1', desktopId, vdiUserId: 'alice', protocol: 'rdp', startedAt: NOW, endedAt: NOW } })
+
+    describe.each([['win11'], ['l26']])('%s', ostype => {
+      beforeEach(async () => {
+        m.pve.vms.get(100).config.ostype = ostype
+        await pool()
+      })
+
+      it.each<[string, string, Record<string, unknown>]>([
+        ['is assigned', 'assigned', { assignedVdiUserId: 'alice' }],
+        ['is in use', 'in_use', { assignedVdiUserId: 'alice' }],
+        ['is in error under its user', 'error', { assignedVdiUserId: 'alice' }],
+        ['was assigned to a user deleted since', 'assigned', {}],
+        ['had an account made in it', 'ready', { windowsAccount: 'alice' }],
+        ['may have one, the password being drawn', 'ready', { windowsPasswordEnc: 'x' }],
+        ['let a domain account in', 'ready', { windowsAccountSid: 'S-1-5-21-1-2-3-1104' }],
+        ['had a session', 'ready', { lastSessionEndAt: NOW }],
+        ['is being destroyed', 'deleting', {}],
+      ])('refuses one that %s', async (_what, state, over) => {
+        await desktop('d1', 100, state, over)
+        expect(await said()).toEqual([409, 'source_is_desktop'])
+        await nothingDone()
+      })
+
+      it('refuses one whose only trace is a session', async () => {
+        await desktop('d1', 100)
+        await session('d1')
+        expect(await said()).toEqual([409, 'source_is_desktop'])
+        await nothingDone()
+      })
+
+      it('says so of one that is on too, rather than to turn it off', async () => {
+        m.pve.vms.get(100).status = 'running'
+        await desktop('d1', 100, 'in_use', { assignedVdiUserId: 'alice' })
+        expect(await said()).toEqual([409, 'source_is_desktop'])
+      })
+
+      it('takes one nobody ever had', async () => {
+        await desktop('d1', 100, 'ready', { rdpCertFingerprint: 'ab', machineSid: 'S-1-5-21-1-2-3' })
+        await desktop('d2', 101, 'assigned', { assignedVdiUserId: 'alice' })
+        expect((await post(body)).status).toBe(201)
+      })
+
+      it('refuses one a user gets between the checks and the copy', async () => {
+        await desktop('d1', 100)
+        let asked = 0
+        m.pve.after = async ({ path }: { path: string }) => {
+          if (path !== '/nodes/pve1/qemu/100/status/current' || ++asked !== 2) return
+          await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { state: 'assigned', assignedVdiUserId: 'alice' } })
+        }
+        expect(await said()).toEqual([409, 'source_is_desktop'])
+        expect(asked).toBe(2)
+        await nothingDone()
+      })
+    })
+
+    it('refuses any server of applications', async () => {
+      await pool({ type: 'apps' })
+      await desktop('d1', 100)
+      expect(await said()).toEqual([409, 'source_is_desktop'])
+      await nothingDone()
+    })
+
+    it('is told by its connection too: the same VMID elsewhere is another VM', async () => {
+      await prismaTest.$transaction([
+        prismaTest.connection.create({ data: { id: 'c-other', name: 'PVE-OTHER', type: 'pve', baseUrl: 'https://pve:8006', apiTokenEnc: 'x' } }),
+        prismaTest.providerConnection.create({ data: { connectionId: 'c-other' } }),
+      ])
+      try {
+        await pool({ connectionId: 'c-other' })
+        await desktop('d1', 100, 'assigned', { assignedVdiUserId: 'alice' })
+        expect((await post(body)).status).toBe(201)
+      } finally {
+        await prismaTest.$transaction([
+          prismaTest.providerConnection.deleteMany({ where: { connectionId: 'c-other' } }),
+          prismaTest.connection.deleteMany({ where: { id: 'c-other' } }),
+        ])
+      }
+    })
+
+    it.each<[string, string, Record<string, unknown>]>([
+      ['assigned', 'assigned', { assignedVdiUserId: 'mspuser' }],
+      ['free', 'ready', {}],
+    ])('of another tenant is not found, %s or not, on or off', async (_what, state, over) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      await pool({ tenantId: 'msp', vdcId: 'vdc-msp' })
+      await desktop('d1', 200, state, over)
+      const asked: string[][] = []
+      for (const status of ['stopped', 'running']) {
+        m.pve.vms.get(200).status = status
+        m.pve.calls = []
+        expect(await said({ ...body, sourceVmid: 200 })).toEqual([404, 'not_found'])
+        asked.push(m.pve.calls.map((c: { path: string }) => c.path))
+      }
+      // As for a VM that does not exist: nothing more is asked of it.
+      expect(asked).toEqual([['/cluster/resources?type=vm'], ['/cluster/resources?type=vm']])
+      await nothingDone()
+      vi.restoreAllMocks()
+    })
   })
 
   it('gives the refusal of the source as a bare code', async () => {

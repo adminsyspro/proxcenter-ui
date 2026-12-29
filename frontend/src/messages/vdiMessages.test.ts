@@ -106,7 +106,7 @@ const requiredKeys = [
     'build_home_edition', 'build_unsupported_windows', 'build_domain_joined', 'build_bitlocker', 'build_sysprep_failed', 'build_sysprep_limit',
     'rdp_linux_incomplete', 'rdp_apps_needs_server', 'rdp_role_failed', 'rdp_role_timeout', 'rdp_domain_not_found', 'rdp_domain_join_failed', 'rdp_ad_name_taken', 'rdp_ad_refused', 'rdp_ad_unreachable', 'ad_unreachable', 'ad_refused', 'pool_has_desktops',
     'build_interrupted', 'build_convert_failed', 'build_unreachable', 'build_connection_gone', 'build_vdc_gone', 'build_stopped', 'build_locked_copy', 'build_stop_failed', 'build_sysprep_timeout',
-    'build_not_linux', 'build_linux_incomplete', 'build_linux_unsupported', 'build_used_desktop', 'build_disk_encrypted', 'build_fixed_network', 'build_seal_failed', 'build_seal_timeout',
+    'build_not_linux', 'build_linux_incomplete', 'build_linux_unsupported', 'build_used_desktop', 'build_disk_encrypted', 'build_fixed_network', 'build_seal_failed', 'build_seal_timeout', 'build_host_access',
   ].flatMap(c => [`vdi.errors.${c}`, `vdi.remedies.${c}`]),
   ...[
     'pool_changed', 'certificate_changed', 'vm_missing', 'desktop_off', 'agent_unavailable', 'desktop_not_prepared', 'not_enough_space',
@@ -163,6 +163,7 @@ const BOTH_SYSTEMS = [
   'remedies.rdp_setup_timeout', 'remedies.rdp_configure_failed', 'remedies.rdp_verify_failed', 'remedies.rdp_not_generalized',
   // The preparation of a template.
   'templates.prepare', 'templates.intro', 'templates.vmHelp', 'templates.steps.boot', 'templates.steps.sysprep', 'templates.steps.wait_off',
+  'errors.source_host_access', 'errors.build_host_access', 'remedies.build_host_access',
   'errors.build_timeout', 'errors.build_domain_joined', 'errors.build_interrupted', 'errors.build_stop_failed', 'errors.source_not_qemu', 'errors.source_no_agent',
   'remedies.build_timeout', 'remedies.build_domain_joined', 'remedies.build_interrupted', 'remedies.build_stop_failed', 'sessions.detail.events.template_build',
 ]

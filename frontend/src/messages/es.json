@@ -17698,7 +17698,7 @@
       "source_is_template": "Esta VM ya es una plantilla, o la copia de otra preparación",
       "source_is_desktop": "Esta VM es un servidor de aplicaciones o un escritorio ya utilizado: los archivos de sus usuarios estarían en cada escritorio. Elija otra",
       "source_unsupported_system": "Según Proxmox, esta VM no es ni Windows ni Linux: elija otra o corrija el tipo de sistema en sus opciones",
-      "source_host_access": "Esta VM accede directamente a una carpeta, un disco o un dispositivo del host Proxmox, y su copia también escribiría ahí: quite de su configuración los recursos compartidos, los dispositivos y puertos del host y los argumentos de QEMU",
+      "source_host_access": "Esta VM accede, o podría acceder, a una carpeta, un disco o un dispositivo del host Proxmox, y su copia también: quite de su configuración los recursos compartidos, los dispositivos y puertos del host y los argumentos de QEMU",
       "source_no_agent": "Active el agente QEMU en las opciones de la VM e instálelo en su sistema",
       "storage_not_allowed": "Este almacenamiento no se puede usar para la copia",
       "storage_no_template": "Este almacenamiento no admite plantillas: elija otro",
@@ -17752,7 +17752,7 @@
       "build_vdc_gone": "El vDC se eliminó",
       "build_stopped": "La copia se apagó de forma inesperada",
       "build_locked_copy": "Proxmox dejó bloqueada una copia a medias",
-      "build_stop_failed": "La copia no se apagó",
+      "build_stop_failed": "Falló el apagado de la copia",
       "build_not_linux": "El sistema no es Linux",
       "build_linux_incomplete": "Faltan componentes en la VM de Linux",
       "build_linux_unsupported": "Este sistema Linux no es compatible",
@@ -17761,6 +17761,7 @@
       "build_fixed_network": "Los ajustes de red están ligados a esta VM o son ilegibles",
       "build_seal_failed": "La generalización falló",
       "build_seal_timeout": "La copia no confirmó la generalización a tiempo",
+      "build_host_access": "La copia accede, o podría acceder, al host Proxmox",
       "build_sysprep_timeout": "Windows no confirmó la generalización a tiempo",
       "domain_not_found": "Este dominio ya no está disponible para usted: elija otro",
       "pool_has_desktops": "Este pool tiene escritorios: su cuenta de Windows ya no puede cambiar",
@@ -18023,7 +18024,7 @@
         "packages_busy": "Se estaban instalando paquetes. Encienda el origen, deje que terminen las actualizaciones y apáguelo.",
         "still_running": "Un servicio de la copia no se detuvo.",
         "link": "Una carpeta personal o del sistema, o un secreto que hay que borrar (.ssh, historial, llavero), es un enlace. Sustituya ese enlace por la carpeta o el archivo en el origen.",
-        "other_file_system": "Una carpeta personal o del sistema está en un recurso de red o en un sistema de archivos no compatible. Devuélvala a un disco del origen.",
+        "other_file_system": "Una carpeta que hay que limpiar (personal, del sistema o de un servicio) está en un recurso de red o en un sistema de archivos no compatible, o contiene otro disco montado. Quite ese montaje del origen, también de /etc/fstab.",
         "timeout": "La limpieza tardó demasiado."
       },
       "agent": {
@@ -18033,7 +18034,7 @@
         "system_not_running": "El sistema no arrancó con normalidad."
       },
       "fixes": {
-        "start": "Arranque el origen y corrija lo que bloquea o ralentiza su arranque.",
+        "start": "Arranque el origen sin red, como estaba su copia. Corrija lo que bloquea o ralentiza su arranque y apáguelo.",
         "agent": "En el origen, actualice el agente QEMU y permita que ejecute comandos."
       }
     },
@@ -18085,7 +18086,7 @@
       "build_vdc_gone": "Elimine esta preparación.",
       "build_stopped": "El nodo falló o alguien la detuvo. Elimine esta preparación, inicie otra y no toque la copia.",
       "build_locked_copy": "En su nodo, compruebe que la VM {vmid} es esta copia, desbloquéela (qm unlock {vmid}) y elimínela; después elimine esta preparación si sigue en la lista.",
-      "build_stop_failed": "La copia está generalizada, pero no se apagó a tiempo: revise sus tareas en Proxmox.",
+      "build_stop_failed": "Revise sus tareas en Proxmox.",
       "build_not_linux": "Proxmox declara el origen como Linux: corrija el tipo de sistema en sus opciones.",
       "build_linux_incomplete": "Complete el origen.",
       "build_linux_unsupported": "Use Debian 13.",
@@ -18094,6 +18095,7 @@
       "build_fixed_network": "Use DHCP en el origen y quite todo ajuste propio de él: dirección IP o MAC, identificador DHCP. Si procede de una imagen cloud, conserve su unidad cloud-init.",
       "build_seal_failed": "Corrija la causa, elimine esta preparación e inicie otra. Si vuelve a ocurrir, parta de una VM recién instalada.",
       "build_seal_timeout": "La copia se reinició, la limpieza está bloqueada o el agente no responde. Elimine esta preparación e inicie otra. Si vuelve a ocurrir, parta de una VM recién instalada.",
+      "build_host_access": "Quite del origen los recursos compartidos, los dispositivos y puertos del host y los argumentos de QEMU.",
       "vm_missing": "Si la VM vuelve, el escritorio vuelve con ella. Si no, elimine el escritorio.",
       "build_sysprep_timeout": "Sin respuesta en 30 minutos: se reinició, Sysprep está bloqueado o el agente no responde. Elimine esta preparación e inicie otra; si vuelve a ocurrir, ejecute Sysprep a mano en una copia para ver por qué.",
       "pool_has_desktops": "Déjela como estaba o cree otro pool.",

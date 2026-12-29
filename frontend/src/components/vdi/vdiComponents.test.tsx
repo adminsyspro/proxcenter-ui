@@ -1881,7 +1881,7 @@ const BUILD = { id: 'b1', connectionId: 'c1', vdcId: null, sourceVmid: 125, sour
 /** What only a Linux copy ends with. */
 const LINUX_BUILD_ERRORS = [
   'build_not_linux', 'build_linux_incomplete', 'build_linux_unsupported', 'build_used_desktop', 'build_disk_encrypted', 'build_fixed_network',
-  'build_seal_failed', 'build_seal_timeout',
+  'build_seal_failed', 'build_seal_timeout', 'build_host_access',
 ]
 const LOCALES: Array<[string, any]> = Object.entries({ en, fr, de, es, ko, 'zh-CN': zhCN })
 
@@ -1955,7 +1955,7 @@ describe('TemplateBuildsList', () => {
   it.each([
     ['build_stopped', /shut off in an unexpected way/],
     ['build_interrupted', /moved to another node/],
-    ['build_stop_failed', /did not shut down in time/],
+    ['build_stop_failed', /shutdown of the copy failed/],
   ])('says only what is still true of %s', (error, text) => {
     show({ step: 'error', error })
     const failure = screen.getByTestId('vdi-build-failure-b1').textContent!
@@ -1971,7 +1971,16 @@ describe('TemplateBuildsList', () => {
     ['build_seal_failed', 'leases: PermissionError 0x0000000d', 'Could not be erased: DHCP leases'],
     ['build_seal_failed', 'packages: packages_busy 0x00000001', 'let the updates finish'],
     ['build_seal_failed', 'user_secrets: link 0x00000000', 'Replace that link with the folder or the file itself'],
-    ['build_seal_failed', 'user_secrets: other_file_system 0x00000000', 'on a network share'],
+    ['build_seal_failed', 'user_secrets: other_file_system 0x00000000', 'or has another disk mounted in it'],
+    ['build_seal_failed', 'processes: TimeoutExpired 0x00000000', 'Still there: programs of the users still running'],
+    ['build_seal_failed', 'processes: still_running 0x00000000', 'Still there: programs of the users still running'],
+    ['build_seal_failed', 'processes: link 0x00000000', 'Replace that link'],
+    ['build_seal_failed', 'calm: still_running 0x00000000', 'A service of the copy did not stop'],
+    // Words of what was left, of a copy that ran again.
+    ['build_interrupted', 'machine_id, journal', 'Still there: system identifier, logs'],
+    ['build_interrupted', 'user_secrets: link 0x00000000', 'Replace that link'],
+    ['build_interrupted', 'IMAGE_STATE_COMPLETE', 'The details are in the audit log'],
+    ['build_sysprep_failed', 'agent_refused', 'The QEMU agent refused the command'],
     ['build_seal_failed', 'processes, journal', 'Still there: programs of the users still running, logs'],
     ['build_seal_failed', 'settings: link 0x00000001', 'home or system folder'],
     ['build_seal_failed', 'seal: timeout 0x00000001', 'The cleaning took too long'],
@@ -2007,6 +2016,24 @@ describe('TemplateBuildsList', () => {
     const failure = failureOf({ error: 'build_timeout', errorDetail })
     expect(failure).toContain(text)
     expect(failure).not.toMatch(never)
+  })
+
+  it('tells who has an agent that refuses Sysprep to let it run commands, not to look for an application', () => {
+    const failure = failureOf({ error: 'build_sysprep_failed', errorDetail: 'agent_refused' })
+    expect(failure).toContain('allow it to run commands')
+    expect(failure).not.toMatch(/Store/)
+  })
+
+  it('has the source started as its copy was, without a network, and shut down before another preparation', () => {
+    expect(failureOf({ error: 'build_timeout', errorDetail: 'system_starting' })).toMatch(/Start the source without a network.*then shut it down/)
+  })
+
+  it('does not say that a copy is generalised when its shutdown failed: it may have run again', () => {
+    expect(failureOf({ error: 'build_stop_failed' })).not.toMatch(/generalised/)
+  })
+
+  it.each(['linux', 'windows'])('says what to take out of the %s source of a copy that reaches its host, then to start another', (system) => {
+    expect(failureOf({ error: 'build_host_access', system })).toMatch(/Proxmox host.*Remove from the source the shares.*QEMU arguments.*start another/)
   })
 
   it('says why the cleaning failed, then to start another preparation, and only then what to do if it fails again', () => {
@@ -2220,7 +2247,7 @@ describe('TemplateBuildDialog', () => {
     ['source_is_template', /already a template/],
     ['source_is_desktop', /application server, or a desktop that was already used/],
     ['source_unsupported_system', /neither Windows nor Linux/],
-    ['source_host_access', /direct access to a folder, a disk or a device of the Proxmox host.*remove the shares/],
+    ['source_host_access', /reaches, or could reach, a folder, a disk or a device of the Proxmox host.*remove the shares/],
     ['source_no_agent', /QEMU agent/],
     ['name_taken', /VM or a preparation already has this name/],
     ['storage_not_allowed', /storage cannot be used/],

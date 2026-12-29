@@ -17282,7 +17282,7 @@
       "source_is_template": "Diese VM ist bereits eine Vorlage oder die Kopie einer anderen Vorbereitung",
       "source_is_desktop": "Diese VM ist ein Anwendungsserver oder ein bereits benutzter Desktop: Die Dateien ihrer Benutzer kämen auf jeden Desktop. Wählen Sie eine andere",
       "source_unsupported_system": "Laut Proxmox ist diese VM weder Windows noch Linux: Wählen Sie eine andere oder korrigieren Sie den Betriebssystemtyp in ihren Optionen",
-      "source_host_access": "Diese VM greift direkt auf einen Ordner, einen Datenträger oder ein Gerät des Proxmox-Hosts zu, und ihre Kopie würde ebenfalls dorthin schreiben: Entfernen Sie die Freigaben, die Geräte und Anschlüsse des Hosts und die QEMU-Argumente aus ihrer Konfiguration",
+      "source_host_access": "Diese VM greift auf einen Ordner, einen Datenträger oder ein Gerät des Proxmox-Hosts zu oder könnte es, und ihre Kopie ebenso: Entfernen Sie die Freigaben, die Geräte und Anschlüsse des Hosts und die QEMU-Argumente aus ihrer Konfiguration",
       "source_no_agent": "Aktivieren Sie den QEMU-Agenten in den VM-Optionen und installieren Sie ihn in ihrem System",
       "storage_not_allowed": "Dieser Speicher kann für die Kopie nicht verwendet werden",
       "storage_no_template": "Dieser Speicher kann keine Vorlage enthalten: Wählen Sie einen anderen",
@@ -17336,7 +17336,7 @@
       "build_vdc_gone": "Das vDC wurde gelöscht",
       "build_stopped": "Die Kopie wurde auf unerwartete Weise ausgeschaltet",
       "build_locked_copy": "Proxmox hat eine unfertige Kopie gesperrt zurückgelassen",
-      "build_stop_failed": "Die Kopie wurde nicht heruntergefahren",
+      "build_stop_failed": "Das Herunterfahren der Kopie ist fehlgeschlagen",
       "build_not_linux": "Das System ist kein Linux",
       "build_linux_incomplete": "In der Linux-VM fehlen Komponenten",
       "build_linux_unsupported": "Dieses Linux-System wird nicht unterstützt",
@@ -17345,6 +17345,7 @@
       "build_fixed_network": "Die Netzwerkeinstellungen sind an diese VM gebunden oder unlesbar",
       "build_seal_failed": "Die Verallgemeinerung ist fehlgeschlagen",
       "build_seal_timeout": "Die Kopie hat die Verallgemeinerung nicht rechtzeitig bestätigt",
+      "build_host_access": "Die Kopie greift auf den Proxmox-Host zu oder könnte es",
       "build_sysprep_timeout": "Windows hat die Verallgemeinerung nicht rechtzeitig bestätigt",
       "domain_not_found": "Diese Domäne steht Ihnen nicht mehr zur Verfügung: Wählen Sie eine andere",
       "pool_has_desktops": "Dieser Pool hat Desktops: Sein Windows-Konto kann nicht mehr geändert werden",
@@ -17607,7 +17608,7 @@
         "packages_busy": "Es wurden gerade Pakete installiert. Starten Sie die Quelle, lassen Sie die Updates abschließen und fahren Sie sie dann herunter.",
         "still_running": "Ein Dienst der Kopie wurde nicht beendet.",
         "link": "Ein Benutzer- oder Systemordner oder ein zu löschendes Geheimnis (.ssh, Verlauf, Schlüsselbund) ist ein Link. Ersetzen Sie diesen Link in der Quelle durch den Ordner oder die Datei selbst.",
-        "other_file_system": "Ein Benutzer- oder Systemordner liegt auf einer Netzwerkfreigabe oder einem nicht unterstützten Dateisystem. Verschieben Sie ihn zurück auf einen Datenträger der Quelle.",
+        "other_file_system": "Ein zu bereinigender Ordner (eines Benutzers, des Systems oder eines Dienstes) liegt auf einer Netzwerkfreigabe oder einem nicht unterstützten Dateisystem oder enthält einen weiteren eingehängten Datenträger. Entfernen Sie diese Einhängung in der Quelle, auch aus /etc/fstab.",
         "timeout": "Die Bereinigung hat zu lange gedauert."
       },
       "agent": {
@@ -17617,7 +17618,7 @@
         "system_not_running": "Das System wurde nicht normal gestartet."
       },
       "fixes": {
-        "start": "Starten Sie die Quelle und beheben Sie, was ihren Start blockiert oder verlangsamt.",
+        "start": "Starten Sie die Quelle ohne Netzwerk, wie es ihre Kopie war. Beheben Sie, was ihren Start blockiert oder verlangsamt, und fahren Sie sie dann herunter.",
         "agent": "Aktualisieren Sie in der Quelle den QEMU-Agenten und erlauben Sie ihm, Befehle auszuführen."
       }
     },
@@ -17669,7 +17670,7 @@
       "build_vdc_gone": "Löschen Sie diese Vorbereitung.",
       "build_stopped": "Der Knoten ist ausgefallen oder jemand hat sie gestoppt. Löschen Sie diese Vorbereitung, starten Sie eine neue und lassen Sie die Kopie in Ruhe.",
       "build_locked_copy": "Prüfen Sie auf ihrem Knoten, ob die VM {vmid} diese Kopie ist, entsperren Sie sie (qm unlock {vmid}) und entfernen Sie sie; löschen Sie dann diese Vorbereitung, falls sie noch aufgeführt ist.",
-      "build_stop_failed": "Die Kopie ist verallgemeinert, wurde aber nicht rechtzeitig heruntergefahren: Sehen Sie sich ihre Aufgaben in Proxmox an.",
+      "build_stop_failed": "Sehen Sie sich ihre Aufgaben in Proxmox an.",
       "build_not_linux": "In Proxmox ist die Quelle als Linux eingetragen: Korrigieren Sie den Betriebssystemtyp in ihren Optionen.",
       "build_linux_incomplete": "Ergänzen Sie die Quelle.",
       "build_linux_unsupported": "Verwenden Sie Debian 13.",
@@ -17678,6 +17679,7 @@
       "build_fixed_network": "Verwenden Sie in der Quelle DHCP und entfernen Sie jede an sie gebundene Einstellung: IP- oder MAC-Adresse, DHCP-Kennung. Stammt sie aus einem Cloud-Image, behalten Sie ihr cloud-init-Laufwerk.",
       "build_seal_failed": "Beheben Sie die Ursache, löschen Sie diese Vorbereitung und starten Sie eine neue. Passiert es wieder, beginnen Sie mit einer frisch installierten VM.",
       "build_seal_timeout": "Die Kopie wurde neu gestartet, die Bereinigung hängt oder der Agent antwortet nicht. Löschen Sie diese Vorbereitung und starten Sie eine neue. Passiert es wieder, beginnen Sie mit einer frisch installierten VM.",
+      "build_host_access": "Entfernen Sie aus der Quelle die Freigaben, die Geräte und Anschlüsse des Hosts und die QEMU-Argumente.",
       "vm_missing": "Kommt die VM zurück, kommt der Desktop mit ihr zurück. Andernfalls löschen Sie den Desktop.",
       "build_sysprep_timeout": "Keine Antwort innerhalb von 30 Minuten: Windows wurde neu gestartet, Sysprep hängt oder der Agent antwortet nicht. Löschen Sie diese Vorbereitung und starten Sie eine neue; passiert es wieder, führen Sie Sysprep von Hand in einer Kopie aus, um die Ursache zu sehen.",
       "pool_has_desktops": "Stellen Sie die vorige Auswahl wieder her oder legen Sie einen anderen Pool an.",

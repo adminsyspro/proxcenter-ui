@@ -17698,7 +17698,7 @@
       "source_is_template": "此虚拟机已是模板，或是另一个准备任务的副本",
       "source_is_desktop": "此虚拟机是应用服务器，或已使用过的桌面，其用户的文件会出现在每个桌面上：请选择其他虚拟机",
       "source_unsupported_system": "根据 Proxmox，此虚拟机既非 Windows 也非 Linux：请选择其他虚拟机，或在其选项中更正操作系统类型",
-      "source_host_access": "此虚拟机直接访问 Proxmox 主机的文件夹、磁盘或设备，其副本也会写入其中：请从其配置中移除共享、主机的设备和端口，以及 QEMU 参数",
+      "source_host_access": "此虚拟机会访问或可能访问 Proxmox 主机的文件夹、磁盘或设备，其副本也一样：请从其配置中移除共享、主机的设备和端口，以及 QEMU 参数",
       "source_no_agent": "请在虚拟机选项中启用 QEMU 代理，并在其系统中安装",
       "storage_not_allowed": "此存储不能用于副本",
       "storage_no_template": "此存储无法存放模板：请选择其他存储",
@@ -17752,7 +17752,7 @@
       "build_vdc_gone": "vDC 已被删除",
       "build_stopped": "副本以意外方式关闭",
       "build_locked_copy": "Proxmox 留下了一个被锁定的未完成副本",
-      "build_stop_failed": "副本未关机",
+      "build_stop_failed": "副本关机失败",
       "build_not_linux": "系统不是 Linux",
       "build_linux_incomplete": "Linux 虚拟机缺少组件",
       "build_linux_unsupported": "不支持此 Linux 系统",
@@ -17761,6 +17761,7 @@
       "build_fixed_network": "网络设置与此虚拟机绑定，或无法读取",
       "build_seal_failed": "通用化失败",
       "build_seal_timeout": "副本未能按时确认通用化",
+      "build_host_access": "副本会访问或可能访问 Proxmox 主机",
       "build_sysprep_timeout": "Windows 未在规定时间内确认已通用化",
       "domain_not_found": "您已无法使用此域：请选择其他域",
       "pool_has_desktops": "此池已有桌面：其 Windows 账户无法再更改",
@@ -18023,7 +18024,7 @@
         "packages_busy": "当时正在安装软件包。请启动源虚拟机，等待更新完成，然后将其关机。",
         "still_running": "副本的某个服务未能停止。",
         "link": "某个主目录、系统文件夹或要清除的机密信息（.ssh、历史记录、密钥环）是链接。请在源虚拟机中将该链接替换为实际的文件夹或文件。",
-        "other_file_system": "某个主目录或系统文件夹位于网络共享或不受支持的文件系统上。请将其移回源虚拟机的磁盘。",
+        "other_file_system": "某个要清理的文件夹（主目录、系统或服务的文件夹）位于网络共享或不受支持的文件系统上，或其中挂载了其他磁盘。请在源虚拟机中移除该挂载，包括 /etc/fstab 中的条目。",
         "timeout": "清理耗时过长。"
       },
       "agent": {
@@ -18033,7 +18034,7 @@
         "system_not_running": "系统未能正常启动。"
       },
       "fixes": {
-        "start": "请启动源虚拟机，并解决阻碍或拖慢其启动的问题。",
+        "start": "请像副本那样在无网络的情况下启动源虚拟机。解决阻碍或拖慢其启动的问题，然后将其关机。",
         "agent": "请在源虚拟机中更新 QEMU 代理，并允许其执行命令。"
       }
     },
@@ -18085,7 +18086,7 @@
       "build_vdc_gone": "请删除此准备任务。",
       "build_stopped": "节点故障或有人停止了副本。请删除此准备任务，重新开始，并且不要操作副本。",
       "build_locked_copy": "请在其节点上确认虚拟机 {vmid} 就是此副本，解锁（qm unlock {vmid}）并删除它；如果此准备任务仍在列表中，再将其删除。",
-      "build_stop_failed": "副本已通用化，但未能按时关机：请在 Proxmox 中查看它的任务。",
+      "build_stop_failed": "请在 Proxmox 中查看它的任务。",
       "build_not_linux": "Proxmox 将源虚拟机标为 Linux：请在其选项中更正操作系统类型。",
       "build_linux_incomplete": "请在源虚拟机中补全。",
       "build_linux_unsupported": "请使用 Debian 13。",
@@ -18094,6 +18095,7 @@
       "build_fixed_network": "请在源虚拟机中使用 DHCP，并移除与其绑定的设置：IP 或 MAC 地址、DHCP 标识符。如果它来自云镜像，请保留其 cloud-init 驱动器。",
       "build_seal_failed": "排除原因后，请删除此准备任务并重新开始。如果再次发生，请从全新安装的虚拟机开始。",
       "build_seal_timeout": "副本重新启动了、清理卡住或代理无响应。请删除此准备任务并重新开始。如果再次发生，请从全新安装的虚拟机开始。",
+      "build_host_access": "请从源虚拟机中移除共享、主机的设备和端口，以及 QEMU 参数。",
       "vm_missing": "如果虚拟机恢复，桌面会随之恢复。否则请删除该桌面。",
       "build_sysprep_timeout": "30 分钟内没有回应：可能是重新启动了、Sysprep 卡住或代理无响应。请删除此准备任务并重新开始；如果再次发生，请在一个副本中手动运行 Sysprep 查看原因。",
       "pool_has_desktops": "请恢复原来的选择，或新建一个池。",

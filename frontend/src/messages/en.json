@@ -17711,7 +17711,7 @@
       "source_is_template": "This VM is already a template, or the copy of another preparation",
       "source_is_desktop": "This VM is an application server, or a desktop that was already used: the files of its users would be on every desktop. Choose another one",
       "source_unsupported_system": "According to Proxmox this VM is neither Windows nor Linux: choose another one, or correct the OS type in its options",
-      "source_host_access": "This VM has direct access to a folder, a disk or a device of the Proxmox host, and its copy would write there too: remove the shares, the devices and ports of the host and the QEMU arguments from its configuration",
+      "source_host_access": "This VM reaches, or could reach, a folder, a disk or a device of the Proxmox host, and so would its copy: remove the shares, the devices and ports of the host and the QEMU arguments from its configuration",
       "source_no_agent": "Enable the QEMU agent in the VM options, and install it in its system",
       "storage_not_allowed": "This storage cannot be used for the copy",
       "storage_no_template": "This storage cannot hold a template: choose another one",
@@ -17765,7 +17765,7 @@
       "build_vdc_gone": "The vDC was deleted",
       "build_stopped": "The copy shut off in an unexpected way",
       "build_locked_copy": "Proxmox left a half-made copy locked",
-      "build_stop_failed": "The copy did not shut down",
+      "build_stop_failed": "The shutdown of the copy failed",
       "build_not_linux": "The system is not Linux",
       "build_linux_incomplete": "Components are missing from the Linux VM",
       "build_linux_unsupported": "This Linux system is not supported",
@@ -17774,6 +17774,7 @@
       "build_fixed_network": "The network settings are tied to this VM, or unreadable",
       "build_seal_failed": "The generalisation failed",
       "build_seal_timeout": "The copy did not confirm it was generalised in time",
+      "build_host_access": "The copy reaches, or could reach, the Proxmox host",
       "build_sysprep_timeout": "Windows did not confirm it was generalised in time",
       "domain_not_found": "This domain is no longer available to you: choose another one",
       "pool_has_desktops": "This pool has desktops: its Windows account can no longer change",
@@ -18036,7 +18037,7 @@
         "packages_busy": "Packages were being installed. Start the source, let the updates finish, then shut it down.",
         "still_running": "A service of the copy did not stop.",
         "link": "A home or system folder, or a secret to erase (.ssh, history, keyring), is a link. Replace that link with the folder or the file itself in the source.",
-        "other_file_system": "A home or system folder is on a network share, or on a file system that is not supported. Move it back to a disk of the source.",
+        "other_file_system": "A folder to clean (a home, one of the system or of a service) is on a network share or a file system that is not supported, or has another disk mounted in it. Remove that mount from the source, /etc/fstab included.",
         "timeout": "The cleaning took too long."
       },
       "agent": {
@@ -18046,7 +18047,7 @@
         "system_not_running": "The system did not start normally."
       },
       "fixes": {
-        "start": "Start the source and fix what blocks or slows its start.",
+        "start": "Start the source without a network, as its copy was. Fix what blocks or slows its start, then shut it down.",
         "agent": "In the source, update the QEMU agent and allow it to run commands."
       }
     },
@@ -18098,7 +18099,7 @@
       "build_vdc_gone": "Delete this preparation.",
       "build_stopped": "The node crashed or someone stopped it. Delete this preparation, start another and leave the copy alone.",
       "build_locked_copy": "On its node, check that VM {vmid} is this copy, unlock it (qm unlock {vmid}) and remove it, then delete this preparation if it is still listed.",
-      "build_stop_failed": "The copy is generalised but did not shut down in time: look at its tasks in Proxmox.",
+      "build_stop_failed": "Look at its tasks in Proxmox.",
       "build_not_linux": "Proxmox declares the source as Linux: correct the OS type in its options.",
       "build_linux_incomplete": "Add them to the source.",
       "build_linux_unsupported": "Use Debian 13.",
@@ -18107,6 +18108,7 @@
       "build_fixed_network": "Use DHCP in the source and remove any setting tied to it: IP or MAC address, DHCP identifier. If it comes from a cloud image, keep its cloud-init drive.",
       "build_seal_failed": "Fix the cause, delete this preparation and start another. If it happens again, start from a freshly installed VM.",
       "build_seal_timeout": "The copy restarted, the cleaning hangs or the agent is silent. Delete this preparation and start another. If it happens again, begin with a freshly installed VM.",
+      "build_host_access": "Remove from the source the shares, the devices and ports of the host and the QEMU arguments.",
       "vm_missing": "If the VM comes back, the desktop comes back with it. Otherwise, delete the desktop.",
       "build_sysprep_timeout": "No answer within 30 minutes: it restarted, Sysprep hangs or the agent is silent. Delete this preparation and start another; if it happens again, run Sysprep by hand in a copy to see why.",
       "pool_has_desktops": "Put it back as it was, or create another pool.",

@@ -342,18 +342,21 @@ export function buildDetailText(t: Translate & { (key: string, values: Record<st
   }
   const words = detail.split(/[\s,]+/).filter(Boolean)
   if (code === 'build_linux_incomplete') return parts('missing', words)
-  if (code !== 'build_seal_failed') return null
+  // A copy that ran again after it was sealed says what it has by now.
+  if (code !== 'build_seal_failed' && code !== 'build_interrupted') return null
   const failure = SCRIPT_FAILURE.exec(detail)
   if (!failure) return parts('left', words)
   const [, step, why] = failure
+  if (step === 'processes' && ['TimeoutExpired', 'still_running'].includes(why)) return parts('left', [step])
   return t.has(`templates.reasons.${why}`) ? t(`templates.reasons.${why}`) : parts('notErased', [step])
 }
 
 /** What to do about a failed template build; null when there is nothing to say. */
 export function buildRemedyText(t: Translate & { (key: string, values: Record<string, string>): string }, { error, errorDetail, system, vmid }: Pick<VdiTemplateBuildRow, 'error' | 'errorDetail' | 'system' | 'vmid'>): string | null {
   // The agent did answer: whether it is installed is not the question.
-  const answered = error === 'build_timeout' && /^(system|agent)_/.exec(errorDetail ?? '')?.[1]
-  const keys = [answered && `templates.fixes.${answered === 'system' ? 'start' : 'agent'}`, system && `remedies.${error}_${system}`, `remedies.${error}`]
+  const fix = error === 'build_timeout' && errorDetail?.startsWith('system_') ? 'start'
+    : (error === 'build_timeout' || error === 'build_sysprep_failed') && errorDetail?.startsWith('agent_') ? 'agent' : null
+  const keys = [fix && `templates.fixes.${fix}`, system && `remedies.${error}_${system}`, `remedies.${error}`]
   const key = keys.find((k): k is string => !!k && t.has(k))
   return key ? t(key, { vmid: String(vmid ?? '?') }) : null
 }

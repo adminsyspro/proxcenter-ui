@@ -17696,7 +17696,6 @@
       "source_running": "请先关闭虚拟机",
       "source_not_qemu": "容器无法成为模板",
       "source_is_template": "此虚拟机已是模板，或是另一个准备任务的副本",
-      "source_not_windows": "这不是 Windows 虚拟机",
       "source_is_desktop": "此虚拟机是已使用过的 VDI 桌面或服务器，其用户的文件会出现在每个桌面上：请选择其他虚拟机",
       "source_unsupported_system": "根据 Proxmox，此虚拟机既非 Windows 也非 Linux：请选择其他虚拟机，或在其选项中更正操作系统类型",
       "source_no_agent": "请在虚拟机选项中启用 QEMU 代理，并在其系统中安装",

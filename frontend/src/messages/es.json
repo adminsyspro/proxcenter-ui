@@ -17696,7 +17696,6 @@
       "source_running": "Apague primero la VM",
       "source_not_qemu": "Un contenedor no puede ser una plantilla",
       "source_is_template": "Esta VM ya es una plantilla, o la copia de otra preparación",
-      "source_not_windows": "No es una VM de Windows",
       "source_is_desktop": "Esta VM es un escritorio o un servidor de la VDI ya utilizado: los archivos de sus usuarios estarían en cada escritorio. Elija otra",
       "source_unsupported_system": "Según Proxmox, esta VM no es ni Windows ni Linux: elija otra o corrija el tipo de sistema en sus opciones",
       "source_no_agent": "Active el agente QEMU en las opciones de la VM e instálelo en su sistema",

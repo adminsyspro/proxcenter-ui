@@ -2164,7 +2164,6 @@ describe('TemplateBuildDialog', () => {
     ['source_running', /Shut the VM down/],
     ['source_not_qemu', /container/i],
     ['source_is_template', /already a template/],
-    ['source_not_windows', /not a Windows/],
     ['source_is_desktop', /VDI desktop or server that was already used/],
     ['source_unsupported_system', /neither Windows nor Linux/],
     ['source_no_agent', /QEMU agent/],

@@ -17696,7 +17696,6 @@
       "source_running": "먼저 VM을 종료하세요",
       "source_not_qemu": "컨테이너는 템플릿이 될 수 없습니다",
       "source_is_template": "이 VM은 이미 템플릿이거나 다른 준비 작업의 복제본입니다",
-      "source_not_windows": "Windows VM이 아닙니다",
       "source_is_desktop": "이 VM은 이미 사용된 VDI 데스크톱 또는 서버입니다. 사용자의 파일이 모든 데스크톱에 복제되므로 다른 VM을 선택하세요",
       "source_unsupported_system": "Proxmox에 따르면 이 VM은 Windows도 Linux도 아닙니다. 다른 VM을 선택하거나 VM 옵션에서 OS 유형을 수정하세요",
       "source_no_agent": "VM 옵션에서 QEMU 에이전트를 켜고 VM의 시스템에 설치하세요",

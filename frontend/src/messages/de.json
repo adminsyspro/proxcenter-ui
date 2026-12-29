@@ -17280,7 +17280,6 @@
       "source_running": "Fahren Sie die VM zuerst herunter",
       "source_not_qemu": "Ein Container kann keine Vorlage werden",
       "source_is_template": "Diese VM ist bereits eine Vorlage oder die Kopie einer anderen Vorbereitung",
-      "source_not_windows": "Das ist keine Windows-VM",
       "source_is_desktop": "Diese VM ist ein bereits benutzter Desktop oder Server der VDI: Die Dateien ihrer Benutzer kämen auf jeden Desktop. Wählen Sie eine andere",
       "source_unsupported_system": "Laut Proxmox ist diese VM weder Windows noch Linux: Wählen Sie eine andere oder korrigieren Sie den Betriebssystemtyp in ihren Optionen",
       "source_no_agent": "Aktivieren Sie den QEMU-Agenten in den VM-Optionen und installieren Sie ihn in ihrem System",

@@ -17710,7 +17710,6 @@
       "source_running": "Éteignez d'abord la machine",
       "source_not_qemu": "Un conteneur ne peut pas devenir un modèle",
       "source_is_template": "Cette machine est déjà un modèle, ou la copie d'une autre préparation",
-      "source_not_windows": "Ce n'est pas une machine Windows",
       "source_is_desktop": "Cette machine est un poste ou un serveur du VDI déjà utilisé : les fichiers de ses utilisateurs iraient sur chaque poste. Choisissez-en une autre",
       "source_unsupported_system": "D'après Proxmox, cette machine n'est ni Windows ni Linux : choisissez-en une autre, ou corrigez le type de système dans ses options",
       "source_no_agent": "Activez l'agent QEMU dans les options de la machine et installez-le dans son système",

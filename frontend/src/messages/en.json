@@ -17709,7 +17709,6 @@
       "source_running": "Shut the VM down first",
       "source_not_qemu": "A container cannot become a template",
       "source_is_template": "This VM is already a template, or the copy of another preparation",
-      "source_not_windows": "This is not a Windows VM",
       "source_is_desktop": "This VM is a VDI desktop or server that was already used: the files of its users would be on every desktop. Choose another one",
       "source_unsupported_system": "According to Proxmox this VM is neither Windows nor Linux: choose another one, or correct the OS type in its options",
       "source_no_agent": "Enable the QEMU agent in the VM options, and install it in its system",

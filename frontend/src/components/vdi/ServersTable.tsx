@@ -12,7 +12,7 @@ import ForgetDialog from './ForgetDialog'
 import { signalSx } from './PortalFields'
 import ServerRemovalDialog from './ServerRemovalDialog'
 import ServerSessionsDialog from './ServerSessionsDialog'
-import { formatDuration, isOff, silentFor, type VdiDesktopRow, type VdiPoolRow, type VdiServerSession } from './types'
+import { formatDuration, isOff, silentFor, vdiRemedyText, type VdiDesktopRow, type VdiPoolRow, type VdiServerSession } from './types'
 import { usePaged } from './usePaged'
 
 interface Props {
@@ -40,20 +40,22 @@ function ServerNotes({ server: d, licensed }: { server: VdiDesktopRow; licensed:
   const setting = (name: string) => (t.has(`servers.settings.${name}` as any) ? t(`servers.settings.${name}` as any) : name)
 
   const warnings = [
-    silent !== null && t('servers.silentSince', { ago: formatDuration(silent) }),
     info?.roleInService === false && t('servers.roleGone'),
     trial !== null && trial <= APPS_LIMITS.trialWarningDays && t('servers.trial', { count: trial }),
     info && info.overridden.length > 0 && t('servers.overridden', { names: info.overridden.map(setting).join(', ') }),
   ].filter((text): text is string => !!text)
+  /** One that says more under the pointer, and to the keyboard. */
+  const explained = (text: string, help: string | null) => (
+    <Tooltip title={help} describeChild>
+      <Typography variant='caption' tabIndex={0} sx={[NOTE_SX, signalSx('warning')]}>{text}</Typography>
+    </Tooltip>
+  )
 
   return (
     <>
+      {silent !== null && explained(t('servers.silentSince', { ago: formatDuration(silent) }), vdiRemedyText(t as any, 'server_silent', 'server'))}
       {warnings.map(text => <Typography key={text} variant='caption' sx={[NOTE_SX, signalSx('warning')]}>{text}</Typography>)}
-      {info?.welcomeMessage && (
-        <Tooltip title={t('servers.welcomeMessageHelp')} describeChild>
-          <Typography variant='caption' tabIndex={0} sx={[NOTE_SX, signalSx('warning')]}>{t('servers.welcomeMessage')}</Typography>
-        </Tooltip>
-      )}
+      {info?.welcomeMessage && explained(t('servers.welcomeMessage'), t('servers.welcomeMessageHelp'))}
     </>
   )
 }

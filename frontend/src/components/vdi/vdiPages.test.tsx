@@ -326,7 +326,7 @@ describe('VdiAdmin', () => {
     const APPS = { ...POOL, id: 'pa', name: 'office', type: 'apps', sessionsPerServer: 10, licenseServer: null, domainId: 'dom1', servers: { extra: 0, maintenance: 0 } }
     const SERVER = {
       id: 's1', poolId: 'pa', vmid: 131, node: 'pve1', name: 'srv-1', state: 'ready', power: 'running', assignedVdiUserId: null, assignedVdiUser: null, lastSessionEndAt: null, error: null, createdAt: '',
-      server: { maintenance: true, seenAt: null, info: { sessions: [ALICE], trialDays: null, roleInService: true, overridden: [], welcomeMessage: false } },
+      server: { maintenance: true, seenAt: null, changedAt: new Date().toISOString(), info: { sessions: [ALICE], trialDays: null, roleInService: true, overridden: [], welcomeMessage: false } },
     }
     const refuse = (status: number, error: string) => fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({ error }), { status }))
     const requests = () => fetchSpy.mock.calls.map(([url, init]: any) => [init.method, url, init.body === undefined ? undefined : JSON.parse(init.body)])

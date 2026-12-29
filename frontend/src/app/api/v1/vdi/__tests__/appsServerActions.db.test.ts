@@ -91,7 +91,7 @@ describe('maintenance of a server', () => {
   it('goes on and off, each written once however often it is asked', async () => {
     for (const _ of [1, 2]) {
       const [status, { data }] = await act({ action: 'maintenance', on: true })
-      expect([status, data.server]).toEqual([200, { maintenance: true, seenAt: NOW.toISOString(), info: info() }])
+      expect([status, data.server]).toEqual([200, { maintenance: true, seenAt: NOW.toISOString(), changedAt: (await row()).updatedAt.toISOString(), info: info() }])
     }
     expect((await row()).maintenanceAt).toBeInstanceOf(Date)
     for (const _ of [1, 2]) expect((await act({ action: 'maintenance', on: false }))[1].data.server.maintenance).toBe(false)
@@ -467,7 +467,7 @@ describe('a desktop', () => {
     await change({ serverInfo: info(ANNA), maintenanceAt: NOW })
     expect(await listed()).toBeNull()
     await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { type: 'apps' } })
-    expect(await listed()).toEqual({ maintenance: true, seenAt: NOW.toISOString(), info: info(ANNA) })
+    expect(await listed()).toEqual({ maintenance: true, seenAt: NOW.toISOString(), changedAt: (await row()).updatedAt.toISOString(), info: info(ANNA) })
   })
 })
 

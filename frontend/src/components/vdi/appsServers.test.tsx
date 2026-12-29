@@ -43,9 +43,10 @@ const INFO = { sessions: [ALICE, BOB], trialDays: 100 as number | null, roleInSe
 const row = (over: Partial<VdiDesktopRow> = {}, info: Partial<typeof INFO> | null = {}, server: Record<string, unknown> = {}): VdiDesktopRow => ({
   id: 's1', poolId: 'pa', vmid: 131, node: 'pve1', name: 'srv-1', state: 'ready', power: 'running', cpu: 0.25, maxcpu: 4, mem: 2 * 1024 ** 3, maxmem: 8 * 1024 ** 3,
   assignedVdiUserId: null, assignedVdiUser: null, lastSessionEndAt: null, error: null, createdAt: '', prepStep: null, rdpReady: true,
-  server: { maintenance: false, seenAt: new Date().toISOString(), info: info && { ...INFO, ...info }, ...server },
+  server: { maintenance: false, seenAt: new Date().toISOString(), changedAt: new Date().toISOString(), info: info && { ...INFO, ...info }, ...server },
   ...over,
 })
+const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString()
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const noButton = (name: string | RegExp) => expect(screen.queryByRole('button', { name })).toBeNull()
 
@@ -435,7 +436,9 @@ describe('ServersTable', () => {
     [{ overridden: ['MaxDisconnectionTime', 'LicenseServers'] }, 'Settings imposed by the domain: how long a disconnected session is kept, licence server', {}, {}],
     [{ welcomeMessage: true }, 'Welcome message of the domain', {}, {}],
     [{ roleInService: false }, 'The role is no longer in service', {}, {}],
-    [{}, 'No answer for 7 min', {}, { seenAt: new Date(Date.now() - 7 * 60_000).toISOString() }],
+    [{}, 'No answer for 7 min', {}, { seenAt: minutesAgo(7) }],
+    // Never seen: from its last change, which made it ready.
+    [null, 'No answer for 7 min', {}, { seenAt: null, changedAt: minutesAgo(7) }],
   ])('says what deserves attention: %o, "%s"', (info, text, over, server) => {
     show([row(over, info, server)])
     expect(within(screen.getByTestId('vdi-desktop-s1-state')).getByText(text)).toBeTruthy()
@@ -446,19 +449,24 @@ describe('ServersTable', () => {
     ['15 trial days', row({}, { trialDays: 15 }), APPS],
     ['a trial beside a licence server', row({}, { trialDays: 3 }), { ...APPS, licenseServer: 'lic.corp.test' }],
     ['a trial that Windows does not tell', row({}, { trialDays: null }), APPS],
-    ['a look 4 minutes old', row({}, {}, { seenAt: new Date(Date.now() - 4 * 60_000).toISOString() }), APPS],
+    ['a look 4 minutes old', row({}, {}, { seenAt: minutesAgo(4), changedAt: minutesAgo(60) }), APPS],
+    ['a server never seen that has been ready for 4 minutes', row({}, null, { seenAt: null, changedAt: minutesAgo(4) }), APPS],
+    ['a server never seen that is off', row({ power: 'stopped' }, null, { seenAt: null, changedAt: minutesAgo(60) }), APPS],
     ['an old look on a server that is off', row({ power: 'stopped' }, {}, { seenAt: new Date(Date.now() - 3_600_000).toISOString() }), APPS],
   ])('says nothing of %s', (_what, server, pool) => {
     show([server], { pool })
     expect(state()).toBe('Ready')
   })
 
-  it('says on the welcome message what it does, to the keyboard too', async () => {
-    show([row({}, { welcomeMessage: true })])
-    const note = screen.getByText('Welcome message of the domain')
+  it.each([
+    ['the welcome message what it does', row({}, { welcomeMessage: true }), 'Welcome message of the domain', 'Windows waits for a key before the application opens.'],
+    ['a server that is silent what to check', row({}, null, { seenAt: null, changedAt: minutesAgo(7) }), 'No answer for 7 min', 'Check that it is on and that its QEMU agent works.'],
+  ])('says on %s, to the keyboard too', async (_what, server, text, help) => {
+    show([server])
+    const note = screen.getByText(text)
     expect(note.tabIndex).toBe(0)
     fireEvent.mouseOver(note)
-    expect((await screen.findByRole('tooltip')).textContent).toBe('Windows waits for a key before the application opens.')
+    expect((await screen.findByRole('tooltip')).textContent).toBe(help)
   })
 
   it('has a name for every setting the domain may impose', () => {

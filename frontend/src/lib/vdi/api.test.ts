@@ -10,7 +10,7 @@ import { desktopView, patchFitsPool, poolCreateSchema, poolPatchSchema, rdpRuleC
 import { APPS_LIMITS, isApps } from './appsPool'
 
 const GIB = 1024 ** 3
-const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, error: null, createdAt: new Date(0), prepStep: null, rdpCertFingerprint: null, windowsAccount: null, maintenanceAt: null, serverSeenAt: null, serverInfo: null }
+const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, error: null, createdAt: new Date(0), prepStep: null, rdpCertFingerprint: null, windowsAccount: null, maintenanceAt: null, serverSeenAt: null, serverInfo: null, updatedAt: new Date(0) }
 
 describe('desktopView', () => {
   it('reports the power and the figures of the guest', () => {
@@ -52,8 +52,8 @@ describe('desktopView', () => {
     const info = { sessions: [], trialDays: 12, roleInService: true, overridden: [], welcomeMessage: false }
     const apps = { type: 'apps', domainId: 'dom1' }
     const d = { ...row, maintenanceAt: new Date(1), serverSeenAt: new Date(2), serverInfo: info }
-    expect(desktopView(d, null, undefined, apps).server).toEqual({ maintenance: true, seenAt: new Date(2).toISOString(), info })
-    expect(desktopView(row, null, undefined, apps).server).toEqual({ maintenance: false, seenAt: null, info: null })
+    expect(desktopView(d, null, undefined, apps).server).toEqual({ maintenance: true, seenAt: new Date(2).toISOString(), changedAt: new Date(0).toISOString(), info })
+    expect(desktopView(row, null, undefined, apps).server).toEqual({ maintenance: false, seenAt: null, changedAt: new Date(0).toISOString(), info: null })
     for (const serverInfo of [[], 'x', 3, {}, { sessions: 'x' }]) expect(desktopView({ ...d, serverInfo }, null, undefined, apps).server?.info).toBeNull()
     expect(desktopView(d, null, undefined, { ...apps, type: 'persistent' }).server).toBeNull()
     expect(desktopView(d, null).server).toBeNull()

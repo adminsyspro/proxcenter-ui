@@ -76,8 +76,8 @@ export interface VdiDesktopRow {
   prepStep?: string | null
   /** Prepared before its first user: only such a desktop opens over RDP. */
   rdpReady?: boolean
-  /** Of an application server: how it stood at its last look, and when that was. Null for a desktop. */
-  server?: { maintenance: boolean; seenAt: string | null; info: ServerInfo | null } | null
+  /** Of an application server: how it stood at its last look, when that was, and when its row last changed. Null for a desktop. */
+  server?: { maintenance: boolean; seenAt: string | null; changedAt: string; info: ServerInfo | null } | null
 }
 
 /** A published application of a pool, as its administrators see it. */
@@ -357,10 +357,14 @@ export function formatDuration(seconds: number): string {
 /** Shown off: the screens show nobody on it, whatever its last look says. */
 export const isOff = ({ power }: Pick<VdiDesktopRow, 'power'>) => power === 'stopped'
 
-/** For how many seconds a server that is on has not answered, null while it does or when nothing can be said. */
+/**
+ * For how many seconds a ready server that is on has not answered, null while it does or when
+ * nothing can be said. One that never did counts from the last change of its row: it became
+ * ready then, or was put in maintenance or out of it since.
+ */
 export function silentFor({ power, server }: VdiDesktopRow): number | null {
-  if (power !== 'running' || !server?.seenAt) return null
-  const ms = Date.now() - new Date(server.seenAt).getTime()
+  if (power !== 'running' || !server) return null
+  const ms = Date.now() - new Date(server.seenAt ?? server.changedAt).getTime()
   return ms > LOOK_OLD_MS ? ms / 1000 : null
 }
 

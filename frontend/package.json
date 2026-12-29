@@ -37,7 +37,7 @@
     "@emotion/styled": "11.14.1",
     "@floating-ui/react": "0.27.20",
     "@fontsource/atkinson-hyperlegible": "^5.3.1",
-    "@fontsource/fira-sans": "^5.3.1",
+    "@fontsource/fira-sans": "^6.0.0",
     "@fontsource/ibm-plex-sans": "^5.3.1",
     "@fontsource/inter": "^6.0.0",
     "@fontsource/jetbrains-mono": "^5.3.1",

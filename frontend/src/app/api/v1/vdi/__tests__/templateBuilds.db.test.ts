@@ -159,6 +159,19 @@ describe('POST /api/v1/vdi/template-builds', () => {
       })
     })
 
+    it.each([
+      ['Proxmox no longer says if the source is off', () => { throw new Error('ECONNRESET') }],
+      ['its desktop can no longer be read', () => { vi.spyOn(prismaTest.vdiDesktop, 'findMany').mockRejectedValueOnce(new Error('connection lost')) }],
+    ])('answers 503 when, right before the copy, %s: nothing was asked, nothing stays', async (_what, fail) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      let asked = 0
+      m.pve.after = ({ path }: { path: string }) => { if (path === '/nodes/pve1/qemu/100/status/current' && ++asked === 2) fail() }
+      expect(await said()).toEqual([503, 'inventory_unavailable'])
+      expect(asked).toBe(2)
+      await nothingDone()
+      vi.restoreAllMocks()
+    })
+
     it('refuses any server of applications', async () => {
       await pool({ type: 'apps' })
       await desktop('d1', 100)
@@ -187,7 +200,7 @@ describe('POST /api/v1/vdi/template-builds', () => {
       ['assigned', 'assigned', { assignedVdiUserId: 'mspuser' }],
       ['free', 'ready', {}],
     ])('of another tenant is not found, %s or not, on or off', async (_what, state, over) => {
-      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       await pool({ tenantId: 'msp', vdcId: 'vdc-msp' })
       await desktop('d1', 200, state, over)
       const asked: string[][] = []
@@ -200,6 +213,8 @@ describe('POST /api/v1/vdi/template-builds', () => {
       // As for a VM that does not exist: nothing more is asked of it.
       expect(asked).toEqual([['/cluster/resources?type=vm'], ['/cluster/resources?type=vm']])
       await nothingDone()
+      // The log says which one: the provider reads it.
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/VM 200 on connection c1 .*desktop d1 /))
       vi.restoreAllMocks()
     })
   })
@@ -269,6 +284,17 @@ describe('POST /api/v1/vdi/template-builds', () => {
       expect(res.status).toBe(201)
       expect((await res.json()).data).toMatchObject({ vdcId: 'vdc-msp', sourceVmid: 200 })
       expect(cloned).toMatchObject({ tenantId: 'msp', connectionId: 'c1', node: 'pve1', vmid: '200', body: { full: true, name: 'win-tpl' } })
+    })
+
+    it('a VM of its own vDC that is on record as a desktop of another tenant is not found, and not read', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      await pool()
+      await desktop('d1', 200, 'assigned', { assignedVdiUserId: 'alice' })
+      const res = await post({ ...body, vdcId: 'vdc-msp', sourceVmid: 200 })
+      expect([res.status, await res.json()]).toEqual([404, { error: 'not_found' }])
+      expect(m.pve.calls.map((c: { path: string }) => c.path)).toEqual(['/cluster/resources?type=vm'])
+      expect(await prismaTest.vdiTemplateBuild.count()).toBe(0)
+      vi.restoreAllMocks()
     })
 
     it('a name taken outside its vDC is not said to be', async () => {

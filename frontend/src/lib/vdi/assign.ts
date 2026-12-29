@@ -31,11 +31,20 @@ export type AssignResult =
   | { ok: false; reason: "not_entitled" | "none_available" | "desktop_unavailable" | "desktop_not_prepared" }
 
 /**
- * A desktop nobody has. One that ever carried the Windows account of somebody
- * is not free, whatever its state says: it holds their files. The password comes
- * first with an automatic account, and the SID with one of a domain.
+ * What a desktop no account was ever made in has. The password comes first with
+ * an automatic account, and the SID with one of a domain.
  */
-export const FREE = { state: "ready", assignedVdiUserId: null, windowsPasswordEnc: null, windowsAccount: null, windowsAccountSid: null } satisfies Prisma.VdiDesktopWhereInput
+const NO_ACCOUNT = { windowsPasswordEnc: null, windowsAccount: null, windowsAccountSid: null } satisfies Prisma.VdiDesktopWhereInput
+
+/** Not NO_ACCOUNT, of a row already read. */
+export const hadAccount = (d: Pick<VdiDesktop, keyof typeof NO_ACCOUNT>) =>
+  (Object.keys(NO_ACCOUNT) as Array<keyof typeof NO_ACCOUNT>).some(column => d[column] !== null)
+
+/**
+ * A desktop nobody has. One that ever carried the account of somebody is not
+ * free, whatever its state says: it holds their files.
+ */
+export const FREE = { state: "ready", assignedVdiUserId: null, ...NO_ACCOUNT } satisfies Prisma.VdiDesktopWhereInput
 
 export const PREPARED = { rdpCertFingerprint: { not: null }, prepStep: null } satisfies Prisma.VdiDesktopWhereInput
 

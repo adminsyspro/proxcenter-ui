@@ -23,7 +23,7 @@ import { writableStoragesFor } from "@/lib/vdc/scope"
 
 import { checkConnectionScope } from "./api"
 import { isApps } from "./appsPool"
-import { HELD_STATES } from "./assign"
+import { hadAccount, HELD_STATES } from "./assign"
 import type { VdiUser } from "./guard"
 import { logVdiFailure } from "./log"
 import { vmidAllocator } from "./reconcilerRuntime"
@@ -87,17 +87,15 @@ const systemOf = (config: VmConfig) => osFromPveType(String(config.ostype ?? "")
 async function checkDesktop(user: VdiUser, input: BuildCreate): Promise<Refusal | null> {
   const desktops = await prisma.vdiDesktop.findMany({
     where: { vmid: input.sourceVmid, pool: { connectionId: input.connectionId } },
-    select: {
-      state: true, assignedVdiUserId: true, windowsAccount: true, windowsPasswordEnc: true, windowsAccountSid: true, lastSessionEndAt: true,
-      pool: { select: { tenantId: true, type: true } }, _count: { select: { sessions: true } },
-    },
+    include: { pool: { select: { tenantId: true, type: true } }, _count: { select: { sessions: true } } },
   })
-  if (desktops.some(d => d.pool.tenantId !== user.tenantId)) {
-    console.warn(`[vdi] template build from VM ${input.sourceVmid} refused: it is a desktop of another tenant`)
+  const theirs = desktops.find(d => d.pool.tenantId !== user.tenantId)
+  if (theirs) {
+    console.warn(`[vdi] template build from VM ${input.sourceVmid} on connection ${input.connectionId} refused: it is desktop ${theirs.id} of another tenant`)
     return refuse("not_found", 404)
   }
-  const used = desktops.some(d => isApps(d.pool) || d.state === "deleting" || HELD_STATES.includes(d.state) || d._count.sessions > 0
-    || [d.assignedVdiUserId, d.windowsAccount, d.windowsPasswordEnc, d.windowsAccountSid, d.lastSessionEndAt].some(v => v !== null))
+  const used = desktops.some(d => isApps(d.pool) || d.state === "deleting" || HELD_STATES.includes(d.state) || d.assignedVdiUserId !== null
+    || hadAccount(d) || d.lastSessionEndAt !== null || d._count.sessions > 0)
   return used ? refuse("source_is_desktop", 409) : null
 }
 
@@ -218,6 +216,17 @@ export async function startBuild(user: VdiUser, input: BuildCreate, now: () => D
   })
 }
 
+/** What may have changed since the checks, which take a while: looked at again right before the clone. */
+async function checkAgain(conn: Conn, user: VdiUser, input: BuildCreate, source: VmConfig): Promise<Refusal | null> {
+  // Others fill the storage meanwhile.
+  const storages = await storagesOf(conn, input.sourceNode).catch(() => new Map<string, StorageRow>())
+  if (!hasRoom(input, source, storages)) return refuse("not_enough_space", 409)
+  // Started since: Proxmox would copy its disks while it writes to them.
+  if ((await vmStatus(conn, input.sourceNode, input.sourceVmid)) !== "stopped") return refuse("source_running", 409)
+  // Handed out since. After this, nothing holds it back: its user has no file in it before it has started, and their account is made.
+  return checkDesktop(user, input)
+}
+
 async function copySource(conn: Conn, user: VdiUser, owner: VmOwner, input: BuildCreate, vdcId: string | null, source: VmConfig, vms: VmRow[], now: () => Date): Promise<Refusal | { ok: true; build: VdiTemplateBuild }> {
   const taken = new Set([
     ...vms.map(v => v.vmid),
@@ -244,16 +253,15 @@ async function copySource(conn: Conn, user: VdiUser, owner: VmOwner, input: Buil
     const data = { tenantId: user.tenantId, vdcId, connectionId: input.connectionId, sourceVmid: input.sourceVmid, sourceNode: input.sourceNode, vmid, node: input.sourceNode, name: input.name, system: systemOf(source) === "linux" ? "linux" : null, step: "copy", stepAt: at, createdBy: user.id, createdAt: at }
     await prisma.vdiTemplateBuild.upsert({ where: { id }, create: { id, ...data }, update: { vmid } })
 
+    // Apart from the clone: a check that fails asked for no copy, and leaves nothing to look for.
+    const refusal = await checkAgain(conn, user, input, source).catch(e => {
+      logVdiFailure(`template build ${id}, last checks of VM ${input.sourceVmid}`, e)
+      return refuse("inventory_unavailable", 503)
+    })
+    if (refusal) return forget(refusal)
+
     let upid = ""
     try {
-      // The checks take a while, and others fill the storage meanwhile.
-      const storages = await storagesOf(conn, input.sourceNode).catch(() => new Map<string, StorageRow>())
-      if (!hasRoom(input, source, storages)) return await forget(refuse("not_enough_space", 409))
-      // Started since the checks: Proxmox would copy its disks while it writes to them.
-      if ((await vmStatus(conn, input.sourceNode, input.sourceVmid)) !== "stopped") return await forget(refuse("source_running", 409))
-      // Handed out since the checks. After this, nothing holds it back: its user has no file in it before it has started, and their account is made.
-      const desktop = await checkDesktop(user, input)
-      if (desktop) return await forget(desktop)
       const core = await cloneGuestCore({
         conn, connectionId: input.connectionId, type: "qemu", node: input.sourceNode, vmid: String(input.sourceVmid), tenantId: user.tenantId,
         body: { newid: vmid, name: input.name, full: true, description: copyNotes(id, source.description), ...(input.storage && { storage: input.storage }) },

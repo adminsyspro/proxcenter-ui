@@ -19,6 +19,9 @@ describe('osFromPveType', () => {
   it.each([
     ['win11', { type: 'windows', name: 'Windows' }],
     ['win10', { type: 'windows', name: 'Windows' }],
+    // Windows XP and 2003, Vista and 2008: the types of Proxmox that do not start as the others.
+    ['w2k3', { type: 'windows', name: 'Windows' }],
+    ['w2k8', { type: 'windows', name: 'Windows' }],
     ['l26', { type: 'linux', name: 'Linux' }],
     ['other', { type: 'other', name: null }],
     [undefined, { type: 'other', name: null }],

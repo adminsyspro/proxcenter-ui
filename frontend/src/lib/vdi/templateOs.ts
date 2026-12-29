@@ -25,7 +25,7 @@ export function clearTemplateOsCache() {
 
 export function osFromPveType(ostype: string | undefined): DesktopOs {
   const t = String(ostype ?? "").toLowerCase()
-  if (t.startsWith("win") || t === "w2k" || t === "wxp" || t === "wvista") return { type: "windows", name: "Windows" }
+  if (t.startsWith("win") || ["wxp", "w2k", "w2k3", "w2k8", "wvista"].includes(t)) return { type: "windows", name: "Windows" }
   if (t === "l24" || t === "l26") return { type: "linux", name: "Linux" }
   return { type: "other", name: null }
 }

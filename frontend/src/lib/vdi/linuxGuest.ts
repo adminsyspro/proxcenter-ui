@@ -9,12 +9,15 @@ import { pveFetch } from "@/lib/proxmox/client"
 
 import { RdpTicketData } from "./broker/schemas"
 import { act, AGENT_SILENT, codeOnly, failed, NO_ANSWER, pending, run, text, type Done, type Outcome, type Pending } from "./guestAgent"
-import { CONFIGURE_LINUX_COMMAND, LINUX_ACCOUNT_COMMAND, LINUX_IDENTITY_COMMAND, LINUX_STATE_COMMAND } from "./linuxScripts"
+import { CONFIGURE_LINUX_COMMAND, LINUX_ACCOUNT_COMMAND, LINUX_IDENTITY_COMMAND, LINUX_SOURCE_COMMAND, LINUX_STATE_COMMAND } from "./linuxScripts"
 import type { WindowsIdentity } from "./windowsGuest"
 
 export type GuestOs = Pending | { status: "ok"; type: "windows" | "linux" | "other" }
 /** `missing`: names of `PIECES`, or alone what nothing can be asked without: python3, or guest-exec, the right of the agent to run commands. */
 export type LinuxState = Pending | { status: "ready"; system: string } | { status: "missing"; missing: string[] }
+/** `detail`: of `build_linux_incomplete`, what is missing, in the words of `LinuxState`. */
+export type LinuxSource = Pending | { status: "ready" } | { status: "refused"; code: LinuxRefusal; detail?: string }
+export type LinuxRefusal = (typeof REFUSALS)[number]
 
 const READ_TIMEOUT_MS = 60_000
 /** Longer than pveFetch gives by itself, which would count an agent slow to answer as a node that is down. */
@@ -22,6 +25,8 @@ const OS_TIMEOUT_MS = 15_000
 
 /** What the template must have, as the script names it. */
 const PIECES = ["gnome-shell", "gnome-session", "gnome-remote-desktop", "openssl", "dconf"]
+/** Why no template can be made of a copy, as the script says it. */
+const REFUSALS = ["build_linux_unsupported", "build_disk_encrypted", "build_used_desktop", "build_domain_joined", "build_linux_incomplete", "build_fixed_network"] as const
 /** The words of `systemctl is-system-running`. */
 const SYSTEM_STATES = ["initializing", "starting", "running", "degraded", "maintenance", "stopping", "offline", "unknown"]
 const MACHINE_ID = /^[0-9a-f]{32}$/
@@ -60,18 +65,47 @@ function look(r: Outcome): Pending {
   return pending(r.kind === "failed" ? { ...r, detail: codeOnly(r.detail) } : r)
 }
 
+/** What nothing can be asked without, when the agent says that it is not there. */
+function lacking(r: Outcome): "python3" | "guest-exec" | null {
+  if (r.kind !== "refused") return null
+  // A process that could not start, for lack of memory, is another matter: a later look may differ.
+  return r.notFound ? "python3" : r.disabled ? "guest-exec" : null
+}
+
+const isSystemState = (state: unknown): state is string => typeof state === "string" && SYSTEM_STATES.includes(state)
+const arePieces = (missing: unknown): missing is string[] => Array.isArray(missing) && missing.every(p => PIECES.includes(p))
+/** Its first start may still be installing something. */
+const hasStarted = (state: string) => state === "running" || state === "degraded"
+
 /** Whether the system has started, then whether it has what a desktop needs. */
 export async function linuxState(target: AgentTarget, signal: AbortSignal): Promise<LinuxState> {
   const r = await run(target, LINUX_STATE_COMMAND, signal, READ_TIMEOUT_MS)
-  if (r.kind === "refused" && r.notFound) return { status: "missing", missing: ["python3"] }
-  // A process that could not start, for lack of memory, is another matter: a later look may differ.
-  if (r.kind === "refused" && r.disabled) return { status: "missing", missing: ["guest-exec"] }
+  const lacks = lacking(r)
+  if (lacks) return { status: "missing", missing: [lacks] }
   if (r.kind !== "answer") return look(r)
   const { state, system, missing } = r.value
-  if (typeof state !== "string" || !SYSTEM_STATES.includes(state) || typeof system !== "string" || !system || !Array.isArray(missing) || missing.some(p => !PIECES.includes(p))) return { status: "pending", detail: "unreadable_answer" }
-  // Its first start may still be installing something.
-  if (state !== "running" && state !== "degraded") return { status: "pending", detail: `system_${state}` }
+  if (!isSystemState(state) || typeof system !== "string" || !system || !arePieces(missing)) return { status: "pending", detail: "unreadable_answer" }
+  if (!hasStarted(state)) return { status: "pending", detail: `system_${state}` }
   return missing.length ? { status: "missing", missing } : { status: "ready", system }
+}
+
+/**
+ * Whether a template can be made of this copy, once its system has started.
+ * `cloudDrive`: it has a drive for cloud-init, which gives each clone its network.
+ */
+export async function linuxSource(target: AgentTarget, input: { cloudDrive: boolean }, signal: AbortSignal): Promise<LinuxSource> {
+  const r = await run(target, LINUX_SOURCE_COMMAND, signal, READ_TIMEOUT_MS, { cloudDrive: input.cloudDrive })
+  const lacks = lacking(r)
+  if (lacks) return { status: "refused", code: "build_linux_incomplete", detail: lacks }
+  if (r.kind !== "answer") return look(r)
+  const { state, refusal, missing } = r.value
+  const code = REFUSALS.find(c => c === refusal)
+  // Each piece once: the detail is no longer than the list.
+  const told = isSystemState(state) && (code || refusal === null) && arePieces(missing) && new Set(missing).size === missing.length
+  if (!told || (code === "build_linux_incomplete" && !missing.length) || (!code && missing.length)) return { status: "pending", detail: "unreadable_answer" }
+  if (!hasStarted(state)) return { status: "pending", detail: `system_${state}` }
+  if (!code) return { status: "ready" }
+  return code === "build_linux_incomplete" ? { status: "refused", code, detail: missing.join(", ") } : { status: "refused", code }
 }
 
 /**

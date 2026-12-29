@@ -134,13 +134,7 @@ export const script = (body: string) => `${PRELUDE}\n${body}\nmain(body)\n`
  * grdctl alone does not say that GNOME's RDP server can serve a session without a
  * screen: its help does, and the service that does it.
  */
-export const LINUX_STATE_SCRIPT = script(String.raw`def body():
-    at('system')
-    state = sh('systemctl', 'is-system-running', ok=None)
-    release = read(ROOT + '/etc/os-release') or read(ROOT + '/usr/lib/os-release') or ''
-    name = re.search(r'^PRETTY_NAME=(.*)$', release, re.M)
-    system = ''.join(c for c in name.group(1) if c.isprintable()).strip(' \'"') if name else ''
-    at('pieces')
+const PIECES = String.raw`    at('pieces')
     there = lambda path: os.path.exists(ROOT + path)
     pieces = {
         'gnome-shell': there('/usr/bin/gnome-shell'),
@@ -149,7 +143,15 @@ export const LINUX_STATE_SCRIPT = script(String.raw`def body():
         'openssl': there('/usr/bin/openssl'),
         'dconf': there('/usr/bin/dconf'),
     }
-    return {'state': state, 'system': system[:120] or 'Linux', 'missing': [p for p in pieces if not pieces[p]]}
+`
+
+export const LINUX_STATE_SCRIPT = script(String.raw`def body():
+    at('system')
+    state = sh('systemctl', 'is-system-running', ok=None)
+    release = read(ROOT + '/etc/os-release') or read(ROOT + '/usr/lib/os-release') or ''
+    name = re.search(r'^PRETTY_NAME=(.*)$', release, re.M)
+    system = ''.join(c for c in name.group(1) if c.isprintable()).strip(' \'"') if name else ''
+${PIECES}    return {'state': state, 'system': system[:120] or 'Linux', 'missing': [p for p in pieces if not pieces[p]]}
 `)
 
 /**
@@ -673,6 +675,364 @@ def body():
     return {'closed': int(was_open), 'programs': programs}
 `)
 
+/** What a template can be made of: ID and VERSION_ID of os-release. Only what was tried whole on a real desktop. */
+export const TEMPLATE_SYSTEMS = [['debian', '13']]
+
+/**
+ * What a file of the administrator says. None: it is not there. One that is not
+ * read whole, or is no text, raises: `doubt` makes it a refusal, since what is
+ * looked for may be in it. A file linked to /dev/null is a file taken away.
+ */
+const FILES = String.raw`MOST, LINE = 1 << 17, 4096
+left = 1 << 21
+# What cloud-init writes, and whether it will write it again in the clone.
+CLOUD = re.compile(r'/etc/(netplan/50-cloud-init\.yaml|NetworkManager/system-connections/cloud-init(-[^/]*)?\.nmconnection|systemd/network/10-cloud-init-[^/]*\.network|network/interfaces\.d/50-cloud-init)')
+written_again = False
+
+def text(path):
+    global left
+    try:
+        fd = os.open(ROOT + path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
+    except FileNotFoundError:
+        return None
+    with open(fd, 'rb') as f:
+        found = os.fstat(fd)
+        if found.st_rdev == os.makedev(1, 3):
+            return ''
+        if not stat.S_ISREG(found.st_mode):
+            raise ValueError
+        said = f.read(MOST + 1)
+    left -= len(said)
+    said = said.decode('utf-8-sig').replace('\r\n', '\n').replace('\r', '\n')
+    if len(said) > MOST or left < 0 or max(map(len, lines(said))) > LINE:
+        raise ValueError
+    return said
+
+def listed(path):
+    said = text(path)
+    if said is None:
+        raise ValueError
+    return said
+
+def matching(pattern):
+    found = [p[len(ROOT):] for p in sorted(glob.glob(glob.escape(ROOT) + pattern)) if not os.path.isdir(p)]
+    return [p for p in found if not (written_again and CLOUD.fullmatch(p))]
+
+# As the system looks for them: a file of /etc is read instead of the one of that name elsewhere. Those of /run are not cloned.
+def files(*patterns):
+    found = {}
+    for base in ('/etc', '/usr/local/lib', '/usr/lib'):
+        for p in patterns:
+            for path in matching(base + p):
+                found.setdefault(path[len(base):], path)
+    return list(found.values())
+
+# A line that ends with a backslash goes on in the next one, but for a comment.
+def joined(said):
+    held = ''
+    for l in lines(said):
+        if l.lstrip()[:1] in ('#', ';'):
+            continue
+        if l.endswith('\\'):
+            held += l[:-1] + ' '
+            if len(held) > LINE:
+                raise ValueError
+        else:
+            yield (held + l).strip()
+            held = ''
+    yield held.strip()
+
+# (section, name, value) of each line, and (section, '', '') of each section.
+def ini(rows):
+    section, found = '', []
+    for l in map(str.strip, rows):
+        if l[:1] == '[':
+            if l[-1] != ']':
+                raise ValueError
+            section = l[1:-1].strip().lower()
+            found.append((section, '', ''))
+        elif '=' in l and l[0] not in '#;':
+            name, _, value = l.partition('=')
+            found.append((section, ''.join(name.lower().split()), value.strip()))
+    return found
+
+def doubt(check):
+    try:
+        return bool(check())
+    except Exception:
+        return True
+`
+
+/**
+ * The part of YAML that people write for netplan: Python has no reader of its
+ * own. Anything else raises: anchors, tags, texts of several lines, a key given
+ * twice. Every value is a text, or None.
+ */
+const YAML = String.raw`QUOTED = re.compile(r'"(?:[^"\\]|\\.)*"|\x27(?:[^\x27]|\x27\x27)*\x27')
+SPACE = re.compile(r'(?:\s+(?:#.*)?)*')
+COLON = re.compile(r'\s*:(?:\s+(?:#.*)?|$)')
+# A colon ends a word before a space only. Within brackets, commas and brackets do too.
+WORD = {within: re.compile(r'(?:[^\s:%s]|:(?![\s%s]|$)|[^\S\n]+(?!\s|#|:(?:\s|$)|$))+' % (ends, ends)) for within, ends in ((False, ''), (True, r',\[\]{}'))}
+
+def past(s, i):
+    return SPACE.match(s, i).end()
+
+def scalar(s, i, within):
+    m = QUOTED.match(s, i)
+    if m:
+        said = m.group()
+        return json.loads(said) if said[0] == '"' else said[1:-1].replace("''", "'"), m.end()
+    m = WORD[within].match(s, i)
+    if not m or s[i] in ',]}#&*!|>%@?"\'\x60' or s[i] == '-' and s[i + 1:i + 2] in ('', ' '):
+        raise ValueError
+    said = m.group().strip()
+    return None if said in ('~', 'null', 'Null', 'NULL') else said, m.end()
+
+# What starts there, and where it ends. An IndexError: its brackets are not closed.
+def flow(s, i, within=True):
+    i = past(s, i)
+    if s[i] not in '[{':
+        return scalar(s, i, within)
+    end, got = (']', []) if s[i] == '[' else ('}', {})
+    i = past(s, i + 1)
+    while s[i] != end:
+        item, i = flow(s, i)
+        i = past(s, i)
+        if end == ']':
+            got.append(item)
+        elif item in got:
+            raise ValueError
+        else:
+            got[item] = None
+            if s[i] == ':':
+                got[item], i = flow(s, i + 1)
+                i = past(s, i)
+        if s[i] == ',':
+            i = past(s, i + 1)
+        elif s[i] != end:
+            raise ValueError
+    return got, i + 1
+
+# The value that starts with s in this row, and the row after it.
+def value(rows, i, s):
+    while True:
+        try:
+            got, end = flow(s, 0, False)
+            break
+        except IndexError:
+            i += 1
+            s += '\n' + rows[i][1]
+            if len(s) > LINE:
+                raise ValueError
+    if past(s, end) < len(s):
+        raise ValueError
+    return got, i + 1
+
+def pair(s):
+    if s[0] in '[{':
+        return None
+    key, i = scalar(s, 0, False)
+    m = COLON.match(s, i)
+    return m and (key, s[m.end():])
+
+def dash(row):
+    return re.match(r'-(?:\s+(?:#.*)?|$)', row[1])
+
+def block(rows, i):
+    depth, s = rows[i]
+    here = lambda: i < len(rows) and rows[i][0] == depth
+    under = lambda: i < len(rows) and rows[i][0] > depth
+    if dash(rows[i]):
+        got = []
+        while here() and dash(rows[i]):
+            s, item = rows[i][1], None
+            rest = s[dash(rows[i]).end():]
+            if rest:
+                rows[i] = (depth + len(s) - len(rest), rest)
+            else:
+                i += 1
+            if rest or under():
+                item, i = block(rows, i)
+            got.append(item)
+    elif not pair(s):
+        return value(rows, i, s)
+    else:
+        got = {}
+        while here() and not dash(rows[i]):
+            (key, rest), item = pair(rows[i][1]), None
+            if rest:
+                item, i = value(rows, i, rest)
+            else:
+                i += 1
+                if under() or here() and dash(rows[i]):
+                    item, i = block(rows, i)
+            if key in got:
+                raise ValueError
+            got[key] = item
+    if under():
+        raise ValueError
+    return got, i
+
+def yaml(said):
+    rows = []
+    for l in lines(said):
+        s = l.strip()
+        if s and s[0] != '#' and (rows or s != '---'):
+            before = l[:l.index(s)]
+            if before.strip(' '):
+                raise ValueError
+            rows.append((len(before), s))
+    if not rows:
+        return {}
+    got, i = block(rows, 0)
+    if i < len(rows):
+        raise ValueError
+    return got
+`
+
+/**
+ * Whether a card has an address of its own, or settings that follow its MAC
+ * address: every clone would have the same one, or no network. Loopback does not
+ * count. What cloud-init wrote does not either when it will write it again in the
+ * clone: a drive for it, and nobody who turned it off or gave it a network.
+ */
+const NETWORK = String.raw`# Not a part of an IPv6 address.
+MAC = re.compile('(mac:|(?<![0-9a-f])(?<![0-9a-f:][:-]))([0-9a-f]{1,2}[:-]){5}[0-9a-f]{1,2}(?![0-9a-f]|[:-][0-9a-f:])', re.I)
+NOT_MACS = ('', 'none', 'preserve', 'permanent', 'random', 'stable', 'stable-ssid')
+# Commands that give an address.
+GIVES = re.compile(r'\bifconfig\s.*\d\.\d|\bip\s.*\ba[a-z]*\s+(add|change|replace)\s')
+
+def mac(value):
+    return str(value or '').lower() not in NOT_MACS
+
+def profile(rows):
+    if ('connection', 'type', 'loopback') in rows or ('connection', 'interface-name', 'lo') in rows:
+        return False
+    return any(s in ('ipv4', 'ipv6') and (n == 'method' and v.lower() == 'manual' or re.fullmatch(r'address(es)?\d*', n) and v)
+        or n in ('mac-address', 'cloned-mac-address', 'assigned-mac-address') and mac(v) for s, n, v in rows)
+
+# 0.0.0.0 asks networkd for any free range: its own files do.
+def unit_file(rows):
+    names = ' '.join(v for s, n, v in rows if (s, n) == ('match', 'name')).split()
+    if set(names) == {'lo'} or ('match', 'type', 'loopback') in rows:
+        return False
+    return any(s in ('network', 'address') and n == 'address' and v and not re.match(r'(0\.0\.0\.0|::)(/|$)', v)
+        or s in ('match', 'link', 'netdev') and n in ('macaddress', 'permanentmacaddress') and mac(v) for s, n, v in rows)
+
+def netplan(doc):
+    for kind, cards in (doc.get('network') or {}).items():
+        # Of Open vSwitch, the addresses are those of its controllers.
+        if kind in ('version', 'renderer', 'openvswitch'):
+            continue
+        for name, card in (cards or {}).items():
+            card = card or {}
+            theirs = ((card.get('networkmanager') or {}).get('passthrough') or {}).items()
+            if name != 'lo' and (card.get('addresses') or mac(card.get('macaddress')) or mac((card.get('match') or {}).get('macaddress'))
+                    or profile([(*n.lower().partition('.')[::2], v or '') for n, v in theirs])):
+                return True
+
+def interfaces():
+    todo, done = files('/network/interfaces', '/network/interfaces.d/*'), set()
+    for path in todo:
+        if path in done:
+            continue
+        done.add(path)
+        loopback = False
+        for l in joined(listed(path)):
+            w = l.split() or ['']
+            if w[0] in ('source', 'source-directory'):
+                for p in w[1:]:
+                    if re.search('[$~"\'\x60\\\\]', p):
+                        raise ValueError
+                    p = os.path.normpath('/etc/network/' + p if p[0] != '/' else p)
+                    todo += matching(p if w[0] == 'source' else p + '/*')
+            if w[0] in ('iface', 'auto', 'mapping', 'rename', 'template', 'source', 'source-directory') or w[0].startswith(('allow-', 'no-')):
+                loopback = ''.join(w[1:2]).split(':')[0] == 'lo'
+            if not loopback and (w[0] == 'iface' and 'static' in w[2:] or w[0] == 'address' and w[1:]
+                    or w[0] == 'hwaddress' and set(w[1:]) - {'ether', 'random'} or MAC.search(l) or GIVES.search(l + ' ')):
+                return True
+
+def fixed_network(drive):
+    global written_again
+    if drive and os.path.exists(ROOT + '/usr/bin/cloud-init') and not os.path.lexists(ROOT + '/etc/cloud/cloud-init.disabled'):
+        given = [listed(p) for p in matching('/etc/cloud/cloud.cfg') + matching('/etc/cloud/cloud.cfg.d/*.cfg')]
+        written_again = not any(re.search(r'''^(\{\s*)?["']?network["']?\s*:''', g, re.M) for g in given)
+    units = files(*('/systemd/network/*.' + kind + more for kind in ('network', 'netdev', 'link') for more in ('', '.d/*.conf')))
+    # Not the certificates that may be beside the profiles, nor the copies that editors leave.
+    profiles = [p for p in files('/NetworkManager/system-connections/*') if not p.endswith(('~', '.swp', '.pem', '.der'))]
+    return (any(netplan(yaml(listed(p))) for p in files('/netplan/*.yaml'))
+        or any(profile(ini(lines(listed(p)))) for p in profiles)
+        or any(MAC.search(v) for p in files('/NetworkManager/NetworkManager.conf', '/NetworkManager/conf.d/*.conf') for _, _, v in ini(lines(listed(p))))
+        or any(unit_file(ini(joined(listed(p)))) for p in units)
+        or interfaces())
+`
+
+/** A long script as it is sent, small enough for its command line: without its notes, and indented by one space. */
+const packed = (python: string) => python.replace(/^ *#.*\n/gm, '').replace(/^ +/gm, indent => ' '.repeat(indent.length / 4))
+
+/**
+ * Whether a template can be made of this computer. `refusal` is the first of
+ * `CHECKS` that applies: before all, what asks for another computer, then what
+ * can be put right in this one. The same words are in linuxGuest.ts.
+ */
+export const LINUX_SOURCE_SCRIPT = script(packed(String.raw`import glob, shlex, stat
+SYSTEMS = ${JSON.stringify(TEMPLATE_SYSTEMS)}
+${FILES}
+${YAML}
+${NETWORK}
+# Its values are written as for a shell. The file of /etc is read alone when it is there.
+def unsupported():
+    release = text('/etc/os-release')
+    if release is None:
+        release = listed('/usr/lib/os-release')
+    said = {}
+    for l in lines(release):
+        name, equal, value = l.strip().partition('=')
+        if equal and name in ('ID', 'VERSION_ID'):
+            word, = shlex.split(value) or ['']
+            said[name] = word
+    return [said.get('ID'), said.get('VERSION_ID')] not in SYSTEMS
+
+# Every clone would have the key of the disk, but for a swap whose key is a new one at each start.
+def encrypted():
+    held = [(text(p) or '', (text(p[:-4] + 'name') or '').strip()) for p in matching('/sys/block/dm-*/dm/uuid')]
+    held = [(uuid, name) for uuid, name in held if uuid.startswith('CRYPT-')]
+    if not held:
+        return False
+    table = [l.split() for l in lines(text('/etc/crypttab') or '')]
+    anew = [w[0] for w in table if len(w) > 3 and w[2] in ('/dev/urandom', '/dev/random') and 'swap' in w[3].split(',')]
+    return any(not uuid.startswith('CRYPT-PLAIN-') or name not in anew for uuid, name in held)
+
+def in_domain():
+    try:
+        if os.stat(ROOT + '/etc/krb5.keytab').st_size:
+            return True
+    except FileNotFoundError:
+        pass
+    of = lambda *paths: [row for p in paths for row in ini(joined(text(p) or ''))]
+    return (any(s.startswith('domain/') or (s, n) == ('sssd', 'domains') and v for s, n, v in of('/etc/sssd/sssd.conf', *matching('/etc/sssd/conf.d/*.conf')))
+        # The other sections are settings of realmd itself.
+        or any('.' in s for s, _, _ in of('/etc/realmd.conf'))
+        or any(n == 'security' and v.lower() in ('ads', 'domain') or n == 'serverrole' and re.search('member|domain', v.lower()) for _, n, v in of('/etc/samba/smb.conf')))
+
+def body():
+    at('input')
+    drive = json.load(sys.stdin)['cloudDrive'] is True
+    at('system')
+    state = sh('systemctl', 'is-system-running', ok=None)
+${PIECES}    missing = [p for p in pieces if not pieces[p]]
+    at('checks')
+    checks = (
+        ('build_linux_unsupported', unsupported),
+        ('build_disk_encrypted', encrypted),
+        ('build_used_desktop', lambda: os.path.lexists(DIR + '/account.json')),
+        ('build_domain_joined', in_domain),
+        ('build_linux_incomplete', lambda: missing),
+        ('build_fixed_network', lambda: fixed_network(drive)),
+    )
+    return {'state': state, 'refusal': next((code for code, check in checks if doubt(check)), None), 'missing': missing}
+`))
+
 /** Isolated from the environment, the current folder and what users install. */
 export const command = (text: string) => ['/usr/bin/python3', '-I', '-c', text]
 
@@ -681,3 +1041,4 @@ export const CONFIGURE_LINUX_COMMAND = command(CONFIGURE_LINUX_SCRIPT)
 export const LINUX_IDENTITY_COMMAND = command(LINUX_IDENTITY_SCRIPT)
 export const LINUX_ACCOUNT_COMMAND = command(LINUX_ACCOUNT_SCRIPT)
 export const LINUX_LOGOFF_COMMAND = command(LINUX_LOGOFF_SCRIPT)
+export const LINUX_SOURCE_COMMAND = command(LINUX_SOURCE_SCRIPT)

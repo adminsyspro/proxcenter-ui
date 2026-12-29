@@ -10,7 +10,7 @@ vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pveFetch }))
 vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await original<object>()), agentExec: m.exec }))
 
 import { act, AGENT_SILENT, run } from './guestAgent'
-import { configureLinux, desktopSystem, ensureLinuxAccount, guestOs, linuxIdentity, linuxState } from './linuxGuest'
+import { configureLinux, desktopSystem, ensureLinuxAccount, guestOs, linuxIdentity, linuxSource, linuxState } from './linuxGuest'
 
 const target = { conn: { id: 'c1' } as any, node: 'pve1', vmid: 28643 }
 const signal = new AbortController().signal
@@ -157,6 +157,89 @@ describe('linuxState', () => {
     }
     breaks(NO_PYTHON.replace('No such file or directory', 'Permission denied'))
     expect(await linuxState(target, signal)).toEqual({ status: 'pending', detail: 'agent_refused' })
+  })
+})
+
+describe('linuxSource', () => {
+  const SOUND = { ok: true, state: 'running', refusal: null as string | null, missing: [] as string[] }
+  const source = (cloudDrive = false) => linuxSource(target, { cloudDrive }, signal)
+
+  it('is ready when nothing is said against it, and says whether there is a drive on standard input only', async () => {
+    for (const cloudDrive of [true, false]) {
+      m.exec.mockClear()
+      prints({ ...SOUND, state: cloudDrive ? 'running' : 'degraded' })
+      expect(await source(cloudDrive)).toEqual({ status: 'ready' })
+      const [, command, stdin] = m.exec.mock.calls[0]
+      expect(command.slice(0, 3)).toEqual(['/usr/bin/python3', '-I', '-c'])
+      expect(command).toHaveLength(4)
+      expect(stdin).toBe(`{"cloudDrive":${cloudDrive}}`)
+    }
+  })
+
+  it.each(['build_linux_unsupported', 'build_disk_encrypted', 'build_used_desktop', 'build_domain_joined', 'build_fixed_network'])('is refused by its code alone: %s', async code => {
+    prints({ ...SOUND, refusal: code, extra: 'mallory' })
+    expect(await source()).toEqual({ status: 'refused', code })
+    // What is missing too does not change what is said first.
+    prints({ ...SOUND, refusal: code, missing: ['dconf'] })
+    expect(await source()).toEqual({ status: 'refused', code })
+  })
+
+  it('names what is missing', async () => {
+    prints({ ...SOUND, refusal: 'build_linux_incomplete', missing: ['gnome-shell', 'dconf'] })
+    expect(await source()).toEqual({ status: 'refused', code: 'build_linux_incomplete', detail: 'gnome-shell, dconf' })
+  })
+
+  it('takes the word of the agent for a missing python3, and for commands it may not run', async () => {
+    for (const [message, detail] of [[NO_PYTHON, 'python3'], [DISABLED, 'guest-exec']]) {
+      breaks(message)
+      expect(await source()).toEqual({ status: 'refused', code: 'build_linux_incomplete', detail })
+    }
+    for (const message of [NO_MEMORY, TOO_MANY]) {
+      breaks(message)
+      expect(await source(), message).toEqual({ status: 'pending', detail: 'agent_refused' })
+    }
+  })
+
+  it('is pending while the system starts, whatever is said of it by then', async () => {
+    prints({ ...SOUND, state: 'starting', refusal: 'build_linux_incomplete', missing: ['dconf'] })
+    expect(await source()).toEqual({ status: 'pending', detail: 'system_starting' })
+  })
+
+  it.each(SILENT)('is pending while the agent is silent: %s', async message => {
+    breaks(message)
+    expect(await source()).toEqual({ status: 'pending' })
+  })
+
+  it.each([
+    { refusal: 'mallory' }, { refusal: 'build_not_linux' }, { refusal: '' }, { refusal: undefined }, { refusal: ['build_used_desktop'] }, { state: 'mallory' }, { state: null },
+    { refusal: 'build_linux_incomplete' }, { missing: ['dconf'] }, { refusal: 'build_linux_incomplete', missing: ['mallory'] }, { refusal: 'build_linux_incomplete', missing: 'dconf' },
+    { refusal: 'build_linux_incomplete', missing: ['dconf', 'dconf'] }, { refusal: 'build_used_desktop', missing: ['mallory'] },
+  ])('takes nothing odd: %j', async odd => {
+    prints({ ...SOUND, ...odd })
+    expect(await source()).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+  })
+
+  it('takes no answer that is cut, of several lines, or no JSON', async () => {
+    prints(SOUND, { truncated: true })
+    expect(await source()).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+    prints(SOUND, { exitcode: 1 })
+    expect(await source()).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+    for (const out of ['', 'mallory', `${JSON.stringify(SOUND)}\n${JSON.stringify(SOUND)}`]) {
+      prints(out)
+      expect(await source(), out).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+    }
+  })
+
+  it('passes on a step and a code, and no other text of the guest', async () => {
+    for (const [detail, kept] of [['pieces: TimeoutExpired 0x00000000', 'pieces: TimeoutExpired 0x00000000'], ['mallory was here', 'script_failed']]) {
+      prints({ ok: false, detail })
+      expect(await source()).toEqual({ status: 'pending', detail: kept })
+    }
+  })
+
+  it('throws when Proxmox does not answer', async () => {
+    breaks(OUTAGE)
+    await expect(source()).rejects.toThrow(OUTAGE)
   })
 })
 

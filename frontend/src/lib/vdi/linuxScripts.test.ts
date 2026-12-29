@@ -5,7 +5,7 @@
  * to kill the script that called it. openssl is the real one.
  */
 import { execFile, spawnSync } from 'node:child_process'
-import { X509Certificate, createPrivateKey } from 'node:crypto'
+import { createHash, X509Certificate, createPrivateKey } from 'node:crypto'
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -113,8 +113,20 @@ describe('the scripts as shipped', () => {
     expect(script.length).toBeLessThan(16_000)
   })
 
-  it('are five, each the last argument of its command', () => {
-    expect(all).toHaveLength(5)
+  it('are the ones that desktops already run, to the last character', () => {
+    // A change here is a change for desktops in use: to be made on purpose.
+    const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
+    expect(Object.fromEntries(all.filter(([name]) => name !== 'LINUX_SOURCE_SCRIPT').map(([name, script]) => [name, sha256(script)]))).toEqual({
+      LINUX_STATE_SCRIPT: 'a4b27a2e18ae044203db9fc787354032bddc3ffb1de7164fd9686fb157c01201',
+      CONFIGURE_LINUX_SCRIPT: '520427584717f07f2f66361ef92c60c2b19ebe49508dd0b3b3494059a5ab8412',
+      LINUX_IDENTITY_SCRIPT: 'b26630bb52e66ccbeaac4751fda85968f1704af66552e4d6877df949f5a366fa',
+      LINUX_ACCOUNT_SCRIPT: '307392406793f08e07f8d80b7a5fc8ca60f3b7e7ce48ee6637db266fd631d995',
+      LINUX_LOGOFF_SCRIPT: '88c1a3dd9d839dfb81d7c84d767bbd6b07c352b286768bbaf892696c0e95a10f',
+    })
+  })
+
+  it('are six, each the last argument of its command', () => {
+    expect(all).toHaveLength(6)
     for (const [name, script] of all) expect((scripts as any)[name.replace(/SCRIPT$/, 'COMMAND')]).toEqual(['/usr/bin/python3', '-I', '-c', script])
   })
 })

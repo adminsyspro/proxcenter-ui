@@ -20,8 +20,13 @@ export type SourceLook =
   | { status: "refused"; code: string; detail?: string; system?: string }
 export type SealState = Pending | { status: "sealed" } | { status: "failed"; detail: string }
 
+/** The `detail` of a seal that is pending because the system knows of none: it was not started, or the copy restarted since. */
+export const NOT_STARTED = "not_started"
+
 /** They throw when Proxmox did not answer. */
 export interface BuildGuest {
+  /** The error of any build of this system, whose copy is not even started. */
+  refused?: string
   /** Whether a template can be made of the copy, `config` being the one it runs with. */
   look(owner: VmOwner, vm: BuildVm, config: VmConfig): Promise<SourceLook>
   /** `AGENT_SILENT`: it may have started. One that is at work already answers yes. */
@@ -74,13 +79,15 @@ export function linuxBuild(deps: VdiReconcilerDeps): BuildGuest {
 }
 
 /**
- * For a system this version does not know: nothing is run in the copy. Up to
- * `stop`, the build ends at its next question, its copy stopped and never
- * asked to shut down. One in `convert` goes on: it was proven sealed before its
- * shutdown, and nothing is asked of its system any more. An error thrown instead
- * would leave the copy on, and its connection taken, for hours.
+ * For a system this version does not know: its copy is not started, and nothing
+ * is run in one that is on. Up to `stop`, the build ends at its next question, its
+ * copy stopped and never asked to shut down. One in `convert` goes on: it was
+ * proven sealed before its shutdown, and nothing is asked of its system any more.
+ * An error thrown instead would leave the copy on, and its connection taken, for
+ * hours.
  */
 const unknownBuild: BuildGuest = {
+  refused: "build_not_windows",
   look: async () => ({ status: "refused", code: "build_not_windows" }),
   startSeal: async () => ({ ok: false, detail: "" }),
   sealState: async () => ({ status: "failed", detail: "" }),

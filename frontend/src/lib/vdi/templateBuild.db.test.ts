@@ -817,6 +817,75 @@ describe('stop', () => {
     })
   })
 
+  describe.each(['win11', 'l26'])('of %s, whose answer was lost with ProxCenter', ostype => {
+    /** Asked to shut down, and nobody knows how that went. `arrives`: it did. */
+    const lost = async (arrives = true) => {
+      source.config.ostype = ostype
+      before = JSON.stringify(source)
+      const id = await at('stop')
+      if (ostype === 'l26') { sealedLinux(); await pass() }
+      expect(await row(id)).toMatchObject({ step: 'stop', upid: null })
+      const drop = ({ path }: { path: string }) => { if (path.endsWith('/status/shutdown')) throw new Error('read ECONNRESET') }
+      if (arrives) pve.after = drop
+      else pve.before = drop
+      await pass()
+      pve.after = () => {}
+      pve.before = () => {}
+      expect(copy().status).toBe(arrives ? 'stopped' : 'running')
+      restarted()
+      return id
+    }
+    const sealedLinux = () => m.linuxSealState.mockResolvedValue({ status: 'sealed' })
+    const byHand = (...types: Array<'qmstart' | 'qmreset' | 'qmshutdown'>) => { for (const type of types) { tick(MIN); pve.byHand(type, COPY) } }
+
+    it('and that was ours: goes on to the template', async () => {
+      const id = await lost()
+      // Kept instead: the start whose seal was proven.
+      expect(await row(id)).toMatchObject({ step: 'stop', upid: expect.stringContaining(':qmstart:500:') })
+      for (let i = 0; i < 4; i++) { restarted(); await pass() }
+      expect(await row(id)).toMatchObject({ step: 'done' })
+      expect([sent('/status/shutdown'), sent('/template')]).toEqual([1, 1])
+    })
+
+    it.each([
+      ['started, then shut down by hand', true, ['qmstart', 'qmshutdown']],
+      ['reset, then shut down by hand', false, ['qmreset', 'qmshutdown']],
+      ['started by hand', true, ['qmstart']],
+    ] as const)('then %s: never a template', async (_what, arrives, types) => {
+      const id = await lost(arrives)
+      byHand(...types)
+      await neverMade(id, 'build_interrupted')
+      expect(sent('/status/shutdown')).toBe(1)
+    })
+
+    it('recorded by an older version, which did not say of which start: off, it is no template', async () => {
+      const id = await lost()
+      await prismaTest.vdiTemplateBuild.update({ where: { id }, data: { upid: '' } })
+      byHand('qmstart', 'qmshutdown')
+      await neverMade(id, 'build_stopped')
+    })
+
+    it('recorded by an older version, and still on: is looked at and asked again', async () => {
+      const id = await lost(false)
+      await prismaTest.vdiTemplateBuild.update({ where: { id }, data: { upid: '' } })
+      for (let i = 0; i < 4; i++) await pass()
+      expect(await row(id)).toMatchObject({ step: 'done' })
+      expect(sent('/status/shutdown')).toBe(2)
+    })
+  })
+
+  it('a copy that someone reset between the last look and its shutdown is never a template', async () => {
+    const id = await at('stop')
+    pve.before = ({ method, path }) => {
+      if (method !== 'POST' || !path.endsWith('/status/shutdown')) return
+      pve.byHand('qmreset', COPY)
+      tick(5_000)
+    }
+    await pass()
+    pve.before = () => {}
+    await neverMade(id, 'build_interrupted')
+  })
+
   it('a Windows that restarted by itself is not shut down as a sealed one: it is asked again', async () => {
     const id = await at('stop')
     m.sysprepState.mockResolvedValue({ status: 'pending' })
@@ -1108,15 +1177,72 @@ describe('a Linux template', () => {
     await neverMade(id, 61, { error: 'build_seal_timeout', errorDetail: null })
   })
 
-  it.each([
-    ['wait_off', 61, { error: 'build_seal_timeout', errorDetail: 'not_started' }],
-    ['stop', 41, { error: 'build_stop_failed', errorDetail: 'not_started' }],
-  ] as const)('that restarted by itself in %s is neither cleaned again nor shut down as a sealed one', async (step, passes, error) => {
+  it.each([['wait_off'], ['stop']] as const)('that restarted by itself in %s says so twice: the build ends, it is neither cleaned again nor shut down as a sealed one', async step => {
     const id = await linuxAt(step)
     unit.state = 'inactive'
-    await neverMade(id, passes, error)
+    await pass()
+    expect(await row(id)).toMatchObject({ step, error: null })
+    await neverMade(id, 1, { error: 'build_interrupted', errorDetail: 'not_started' })
     expect(unit.starts).toBe(1)
     expect(sent('/status/shutdown')).toBe(0)
+  })
+
+  it('that says so once only, between two looks at its work, goes on', async () => {
+    const id = await at('wait_off')
+    for (let i = 0; i < 3; i++) {
+      m.linuxSealState.mockResolvedValueOnce({ status: 'pending', detail: 'not_started' })
+      await pass(); await pass()
+    }
+    expect(await row(id)).toMatchObject({ step: 'wait_off', error: null })
+  })
+
+  describe('whose drive for cloud-init is not what it was', () => {
+    const changed = { error: 'build_interrupted', errorDetail: 'cloud_drive_changed' }
+    const gone = () => { delete copy().config.scsi1 }
+
+    it.each([['boot'], ['sysprep'], ['wait_off'], ['stop'], ['convert']] as const)('in %s, with a ProxCenter started again: never a template', async step => {
+      const id = await linuxAt(step)
+      restarted()
+      gone()
+      const cleanings = unit.starts
+      await neverMade(id, 1, changed)
+      expect(unit.starts).toBe(cleanings)
+    })
+
+    it('nor one that got a drive', async () => {
+      const id = await at('copy')
+      cloneEnds()
+      gone()
+      for (let i = 0; i < 4; i++) await pass()
+      copy().config.ide2 = 'local-lvm:vm-500-cloudinit,media=cdrom'
+      await neverMade(id, 1, changed)
+    })
+
+    it.each([['sysprep'], ['stop'], ['convert']] as const)('between the look of %s and its write: nothing is written', async step => {
+      const id = await linuxAt(step)
+      let looks = 0
+      pve.before = ({ path }) => { if (path.startsWith('/cluster/resources') && ++looks === 2) gone() }
+      const cleanings = unit.starts
+      const shutdowns = sent('/status/shutdown')
+      await pass()
+      expect([unit.starts, sent('/status/shutdown')]).toEqual([cleanings, shutdowns])
+      await neverMade(id, 1, changed)
+    })
+
+    it('between the change of its cards and its conversion', async () => {
+      const id = await linuxAt('convert')
+      pve.after = ({ method, path }) => { if (method === 'PUT' && path.endsWith('/config')) gone() }
+      await neverMade(id, 2, changed)
+    })
+  })
+
+  it('is asked with the drives it really starts with, a change that waits for that start included', async () => {
+    const id = await at('copy')
+    cloneEnds()
+    copy().pending = { scsi1: null }
+    for (let i = 0; i < 4; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'wait_off' })
+    for (const f of [m.linuxSource, m.startLinuxSeal]) expect(f.mock.calls.map(c => c[1])).toEqual([{ cloudDrive: false }])
   })
 
   it('that restarted between the look and the shutdown is not shut down as a sealed one', async () => {
@@ -1206,6 +1332,25 @@ describe('a copy that reaches its host', () => {
     expect(await row(id)).toBeNull()
   })
 
+  it.each([
+    ['a folder it only gets at its start', () => { copy().pending = REACHES }],
+    ['the disk of another VM', () => { copy().config.scsi2 = 'local-lvm:vm-100-disk-0,size=60G' }],
+  ])('by %s: is never started, for both systems', async (_what, change) => {
+    for (const ostype of ['win11', 'l26']) {
+      await truncate(['vdi_template_builds'])
+      pve.vms.delete(COPY)
+      source.config.ostype = ostype
+      before = JSON.stringify(source)
+      const id = await at('copy')
+      cloneEnds()
+      change()
+      for (let i = 0; i < 4; i++) await pass()
+      expect(await row(id)).toMatchObject({ step: 'error', error: 'build_host_access' })
+      expect(copy().status).toBe('stopped')
+    }
+    expect(sent('/status/start')).toBe(0)
+  })
+
   it('since the look of the step, right before its start: is not started either', async () => {
     const id = await at('copy')
     cloneEnds()
@@ -1248,6 +1393,18 @@ describe('a system this version does not know', () => {
     expect([sent('/status/shutdown'), sent('/template')]).toEqual([0, 0])
     expect(failures()).toHaveLength(1)
     expect(failures()[0].details).not.toHaveProperty('detail')
+  })
+
+  it.each([['copy'], ['boot']] as const)('found off in %s: is refused without a start', async step => {
+    const id = await at(step)
+    if (step === 'copy') cloneEnds()
+    else pve.crash(COPY)
+    await unknown(id)
+    const starts = sent('/status/start')
+    for (let i = 0; i < 3; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_not_windows', errorDetail: null })
+    expect(copy().status).toBe('stopped')
+    expect(sent('/status/start')).toBe(starts)
   })
 
   it('in convert: its seal was proven before its shutdown, and nothing is asked', async () => {

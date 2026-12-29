@@ -3,11 +3,16 @@
  * VMs, tasks and storages, with the refusals and the quirks the build meets
  * (a clone that has its whole config from its first disk on, but stays locked
  * until its end, and for ever when its task is killed; a digest that no longer
- * matches; a VM on that does not become a template). Every call is recorded.
+ * matches; a VM on that does not become a template; a change that waits for the
+ * next start, which only `current=1` leaves out). Every call is recorded.
  */
 import { PveApplicationError } from '@/lib/proxmox/client'
 
-export type FakeVm = { vmid: number; node: string; type: 'qemu' | 'lxc'; pool?: string; status: 'running' | 'stopped'; config: Record<string, any> }
+export type FakeVm = {
+  vmid: number; node: string; type: 'qemu' | 'lxc'; pool?: string; status: 'running' | 'stopped'; config: Record<string, any>
+  /** What waits for its next start; null takes the line away. */
+  pending?: Record<string, string | null>
+}
 type FakeTask = { type: string; vmid: number; status: 'running' | 'stopped'; exitstatus?: string; starttime: number; end: (exitstatus: string) => void }
 export type FakeCall = { method: string; path: string; params: Record<string, string> }
 
@@ -89,7 +94,18 @@ export class FakePve {
   /** What an administrator does behind ProxCenter's back: a task, and no recorded call. */
   byHand(type: 'qmstop' | 'qmstart' | 'qmreset' | 'qmshutdown', vmid: number) {
     const vm = this.vms.get(vmid)!
-    this.start(type, vmid, vm.node, () => { vm.status = type === 'qmstop' || type === 'qmshutdown' ? 'stopped' : 'running' })
+    this.start(type, vmid, vm.node, () => { if (type === 'qmstop' || type === 'qmshutdown') vm.status = 'stopped'; else this.runs(vm) })
+  }
+
+  private runs(vm: FakeVm) {
+    vm.config = this.nextConfig(vm)
+    delete vm.pending
+    vm.status = 'running'
+  }
+
+  /** What the VM starts with next time. */
+  private nextConfig(vm: FakeVm) {
+    return Object.fromEntries(Object.entries({ ...vm.config, ...vm.pending }).filter(([, v]) => v !== null))
   }
 
   /** The node lost its power, or killed the VM for lack of memory: off, and no task says so. */
@@ -125,14 +141,14 @@ export class FakePve {
     if (!guest) throw refuse(501, `not implemented: ${method} ${url}`)
     const vm = this.vms.get(Number(guest[3]))
     if (!vm || vm.node !== guest[1] || vm.type !== guest[2]) throw refuse(500, `Configuration file 'nodes/${guest[1]}/qemu-server/${guest[3]}.conf' does not exist`)
-    return this.onGuest(vm, method, guest[4] ?? '', params)
+    return this.onGuest(vm, method, guest[4] ?? '', params, q)
   }
 
-  private onGuest(vm: FakeVm, method: string, sub: string, params: Record<string, string>): unknown {
+  private onGuest(vm: FakeVm, method: string, sub: string, params: Record<string, string>, query: URLSearchParams): unknown {
     const what = `${method} ${sub}`
     const locked = () => { if (vm.config.lock) throw refuse(500, `VM is locked (${vm.config.lock})`) }
     switch (what) {
-      case 'GET /config': return { ...vm.config, digest: this.rev(vm.vmid) }
+      case 'GET /config': return { ...(query.get('current') === '1' ? vm.config : this.nextConfig(vm)), digest: this.rev(vm.vmid) }
       case 'GET /status/current': return { status: vm.status, vmid: vm.vmid, name: vm.config.name ?? `VM ${vm.vmid}` }
       case 'PUT /config': {
         locked()
@@ -147,7 +163,7 @@ export class FakePve {
       case 'POST /status/start':
         locked()
         if (vm.status === 'running') throw refuse(500, `VM ${vm.vmid} already running`)
-        return this.start('qmstart', vm.vmid, vm.node, () => { vm.status = 'running' })
+        return this.start('qmstart', vm.vmid, vm.node, () => this.runs(vm))
       case 'POST /status/stop':
         return this.start('qmstop', vm.vmid, vm.node, () => { vm.status = 'stopped' })
       case 'POST /status/shutdown':

@@ -50,6 +50,7 @@ describe('buildGuest', () => {
     const f = fakes()
     const guest = buildGuest(f.deps, { system })
     expect(await guest.look(OWNER, VM, {})).toEqual({ status: 'refused', code: 'build_not_windows' })
+    expect(guest.refused).toBe('build_not_windows')
     expect(await guest.startSeal(OWNER, VM, {})).toEqual({ ok: false, detail: '' })
     expect(await guest.sealState(OWNER, VM)).toEqual({ status: 'failed', detail: '' })
     expect([guest.failureCode(''), guest.timeoutCode]).toEqual(['build_not_windows', 'build_not_windows'])

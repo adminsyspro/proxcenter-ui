@@ -19,7 +19,9 @@
  *   meanwhile never says so, and the time limit ends the build;
  * - `stop`: the system said it is sealed, and is shut down, by itself and never by
  *   force. The end of that very shutdown is the only way to a template: a copy
- *   that is off for any other reason is none;
+ *   that is off for any other reason is none. The start whose seal was proven is
+ *   written down before it is asked for: should its answer be lost, only the first
+ *   shutdown after that start is taken for ours, and none once the copy restarted;
  * - `convert`: the cards are put back as they were, and the copy becomes a
  *   template;
  * - `done`, `error` (the copy is stopped and kept) and `deleting` (the copy is
@@ -51,8 +53,8 @@ import { reachesHost } from "./hostAccess"
 import type { GuestOs, LinuxSource } from "./linuxGuest"
 import { holdLease, holdsLease, LeaseLost, message, safeAudit, schedule, type Pass } from "./reconcilerPass"
 import { askOnce, mayEnd, MIN_LOOKS, noteLook, questionOpen, stepMemory, sweepSteps, type StepMemory } from "./stepLooks"
-import { allDisksAreBase, cutCards, isBuildCopy, restoreCards, type VmConfig } from "./templateBuildCopy"
-import { buildGuest, type BuildGuest, type SealState } from "./templateBuildGuest"
+import { allDisksAreBase, cloudDriveChanged, cutCards, hasForeignDisk, isBuildCopy, restoreCards, type VmConfig } from "./templateBuildCopy"
+import { buildGuest, NOT_STARTED, type BuildGuest, type SealState } from "./templateBuildGuest"
 import type { SysprepState } from "./windowsGuest"
 
 /** Whose connection a call goes through. */
@@ -76,7 +78,11 @@ export interface TemplateBuildDeps {
   cloneRuns: (owner: VmOwner, source: { node: string; vmid: number }) => Promise<boolean>
   /** Asks the system to shut down, never forced; the task, without waiting for it. */
   shutdownCopy: (owner: VmOwner, vm: BuildVm) => Promise<string>
-  /** The last shutdown of the VM on its node since it was last started there; null when there is none. */
+  /** The task that last started the VM on its node, or started it again; null when there is none. */
+  lastStart: (owner: VmOwner, vm: BuildVm) => Promise<string | null>
+  /** Since that task: did the VM start again, and which was its first shutdown? */
+  sinceStart: (owner: VmOwner, vm: BuildVm, start: string) => Promise<{ restarted: boolean; shutdown: string | null }>
+  /** The last shutdown of the VM on its node since it was last started there, whoever asked for it; null when there is none. */
   lastShutdown: (owner: VmOwner, vm: BuildVm) => Promise<string | null>
   /** Did this node start or reset the VM from then on? `time` is the node's own, in seconds, as its tasks have it. */
   startedFrom: (owner: VmOwner, node: string, vmid: number, time: number) => Promise<boolean>
@@ -116,8 +122,15 @@ const STOPPABLE_TASK = /:(qmclone|qmshutdown):/
 const CONVERT_TASK = /:qmtemplate:/
 /** The node of a task, and when it started by the clock of that node, in hexadecimal seconds. */
 const TASK_START = /^UPID:([^\s:]+):[0-9A-F]+:[0-9A-F]+:([0-9A-F]+):/i
-/** In `upid`: the copy was asked to shut down, and the task is not known. */
-const TASK_UNKNOWN = ""
+/** The tasks a build asks for and waits for. */
+const OWN_TASK = /:(qmclone|qmshutdown|qmtemplate):/
+/**
+ * In `upid` when the copy was asked to shut down and the task is not known: the
+ * task of the start whose seal was proven, or this when Proxmox knew of none, and
+ * in a row of an older version.
+ */
+const START_UNKNOWN = ""
+const shutdownUnknown = (b: VdiTemplateBuild) => b.upid !== null && !OWN_TASK.test(b.upid)
 
 export interface BuildMemory extends StepMemory {
   /** Why the last answer was not enough. */
@@ -129,6 +142,8 @@ export interface BuildMemory extends StepMemory {
   /** Looks in a row at a copy that a clone left locked. */
   locked?: number
   failedStarts?: number
+  /** Looks in a row at a system that knows of no seal, though one was started in it. */
+  forgotten?: number
   /** How many times the copy was asked to shut down. */
   shutdowns?: number
   /** Over the limit, and asked once more. */
@@ -154,6 +169,8 @@ type Answer =
 const waiting: Answer = { kind: "waiting" }
 const underway: Answer = { kind: "waiting", underway: true }
 const interrupted: Extract<Answer, { kind: "failed" }> = { kind: "failed", code: "build_interrupted" }
+/** It was sealed for clones that have such a drive, or for clones that have none. */
+const driveChanged: Answer = { ...interrupted, detail: "cloud_drive_changed" }
 
 /** Proxmox answered: the VM under the VMID is not the copy, or is not in the state the write needs. */
 class NotOurs extends Error {}
@@ -202,7 +219,7 @@ async function advance(b: VdiTemplateBuild, data: Prisma.VdiTemplateBuildUncheck
 }
 
 /** How a task of ours ended; null while nothing says: Proxmox does not know it, or none was recorded. */
-const taskOf = (pass: Pass, b: VdiTemplateBuild) => (b.upid ? pass.deps.builds.taskState(ownerOf(b), b.upid) : Promise.resolve(null))
+const taskOf = (pass: Pass, b: VdiTemplateBuild) => (b.upid && OWN_TASK.test(b.upid) ? pass.deps.builds.taskState(ownerOf(b), b.upid) : Promise.resolve(null))
 const succeeded = (exitstatus: string) => /^(OK$|WARNINGS)/.test(exitstatus)
 
 /**
@@ -241,12 +258,20 @@ async function copying(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   return cutCards(seen.config) ? { kind: "write", what: "cut" } : { kind: "next", step: "boot" }
 }
 
+/** Why the copy must not run at all, by its row and its config. */
+function mustNotRun(pass: Pass, b: VdiTemplateBuild, { vm, config }: Extract<Seen, { ours: true }>): string | undefined {
+  // What it would share with its source is in use by the source.
+  return buildGuest(pass.deps, b).refused ?? (reachesHost(config) || hasForeignDisk(config, vm.vmid) ? "build_host_access" : undefined)
+}
+
 async function booting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   const seen = await look(pass, b)
   if (seen.ours === false) return { kind: "missing" }
+  // On or off.
+  const code = mustNotRun(pass, b, seen)
+  if (code) return { kind: "failed", code }
+  if (cloudDriveChanged(seen.config)) return driveChanged
   if (cutCards(seen.config)) return { kind: "write", what: "cut" }
-  // On or off: what it would share with its source is in use by the source.
-  if (reachesHost(seen.config)) return { kind: "failed", code: "build_host_access" }
   if (seen.status !== "running") return { kind: "write", what: "start" }
   const state = await buildGuest(pass.deps, b).look(ownerOf(b), seen.vm, seen.config)
   if (state.status === "pending") return { kind: "waiting", detail: state.detail }
@@ -257,6 +282,13 @@ async function booting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
 /** Never started again to find out what it is: a sealed system would start its setup. */
 const stopped: Answer = { kind: "failed", code: "build_stopped" }
 const notSealed = (guest: BuildGuest, detail: string): Answer => ({ kind: "failed", code: guest.failureCode(detail), detail: detail || undefined })
+
+/** It said twice in a row that it knows of no seal: it restarted since, and will never say more. */
+function notSealedYet(pass: Pass, b: VdiTemplateBuild, detail?: string): Answer {
+  const mem = memoryOf(pass, b)
+  mem.forgotten = detail === NOT_STARTED ? (mem.forgotten ?? 0) + 1 : 0
+  return mem.forgotten >= 2 ? { ...interrupted, detail } : { kind: "waiting", detail }
+}
 
 async function sealing(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   const seen = await look(pass, b)
@@ -270,6 +302,7 @@ async function sealing(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   if (state.status === "sealed") return { kind: "next", step: "wait_off" }
   const target = await forWrite(pass, b)
   if (!target) return waiting
+  if (cloudDriveChanged(target.config)) return driveChanged
   const done = await guest.startSeal(ownerOf(b), target.vm, target.config)
   // Silent, it may have started: the next pass looks. One that runs already answers yes.
   if (done.ok === false) return done.detail === AGENT_SILENT ? waiting : notSealed(guest, done.detail)
@@ -280,11 +313,12 @@ async function beingSealed(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   const seen = await look(pass, b)
   if (seen.ours === false) return { kind: "missing" }
   if (seen.status !== "running") return stopped
+  if (cloudDriveChanged(seen.config)) return driveChanged
   if (cutCards(seen.config)) return { kind: "write", what: "cut" }
   const guest = buildGuest(pass.deps, b)
   const state = await guest.sealState(ownerOf(b), seen.vm)
   if (state.status === "sealed") return { kind: "next", step: "stop" }
-  return state.status === "failed" ? notSealed(guest, state.detail) : { kind: "waiting", detail: state.detail }
+  return state.status === "failed" ? notSealed(guest, state.detail) : notSealedYet(pass, b, state.detail)
 }
 
 async function stopping(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
@@ -294,19 +328,21 @@ async function stopping(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   if (seen.ours === false) return { kind: "missing" }
   // Whether it ran in between is for `convert` to look at, right before the conversion.
   if (task?.exitstatus === "OK") return seen.status === "stopped" ? { kind: "next", step: "convert" } : interrupted
-  if (b.upid === TASK_UNKNOWN) {
-    const upid = await pass.deps.builds.lastShutdown(ownerOf(b), seen.vm)
-    if (upid) return { kind: "found", upid }
+  if (shutdownUnknown(b) && b.upid !== START_UNKNOWN) {
+    const { restarted, shutdown } = await pass.deps.builds.sinceStart(ownerOf(b), seen.vm, b.upid!)
+    if (restarted) return interrupted
+    if (shutdown) return { kind: "found", upid: shutdown }
   }
   // Off, but not by a shutdown that ended well: a crash may have cut its last writes.
   // Off after one of ours that failed is that failure, not a node that crashed.
   if (seen.status !== "running") return task ? { kind: "failed", code: "build_stop_failed" } : stopped
+  if (cloudDriveChanged(seen.config)) return driveChanged
   if (cutCards(seen.config)) return { kind: "write", what: "cut" }
   if ((memoryOf(pass, b).shutdowns ?? 0) >= MAX_SHUTDOWNS) return { kind: "failed", code: "build_stop_failed" }
   // Someone may have restarted it from its own screen, which no task tells.
   const state = await buildGuest(pass.deps, b).sealState(ownerOf(b), seen.vm)
   if (state.status === "failed") return { ...interrupted, detail: state.detail || undefined }
-  return state.status === "sealed" ? { kind: "write", what: "shutdown" } : { kind: "waiting", detail: state.detail }
+  return state.status === "sealed" ? { kind: "write", what: "shutdown" } : notSealedYet(pass, b, state.detail)
 }
 
 async function converting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
@@ -321,6 +357,7 @@ async function converting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   if (seen.ours === false) return { kind: "missing" }
   // Proxmox says so before the disks are done: without the end of the task, they are looked at.
   if (Number(seen.config.template) === 1) return task || allDisksAreBase(seen.config) ? { kind: "converted" } : waiting
+  if (cloudDriveChanged(seen.config)) return driveChanged
   if (seen.status !== "stopped" || restoreCards(seen.config) === null || await ranAgain(pass, b, seen.vm)) return interrupted
   return { kind: "write", what: "convert" }
 }
@@ -331,8 +368,8 @@ async function deleting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   const seen = await look(pass, b)
   // Before anything else, marked or not: Proxmox destroys no locked VM, and without the row nobody would know of it.
   if (seen.cloning) return lockedCopy(pass, b)
-  if (seen.ours === true && b.upid === TASK_UNKNOWN) {
-    // It holds the VM: nothing else can be done to it before it ends.
+  if (seen.ours === true && shutdownUnknown(b)) {
+    // It holds the VM, whoever asked for it: nothing else can be done to it before it ends.
     const upid = await pass.deps.builds.lastShutdown(ownerOf(b), seen.vm)
     if (upid) return { kind: "found", upid }
   }
@@ -469,7 +506,8 @@ const WRITES: Record<Extract<Answer, { kind: "write" }>["what"], (pass: Pass, b:
     // Beside its source, it would have the same name and the same address.
     if (cutCards(copy.config)) throw new NotOurs("the copy is connected to a network")
     // The next look ends the build. Its source passed the same check, but may have been changed before the clone read it.
-    if (reachesHost(copy.config)) throw new NotOurs("the copy reaches its host")
+    const code = mustNotRun(pass, b, copy)
+    if (code) throw new NotOurs(`the copy must not run: ${code}`)
     await pass.deps.startDesktop(ownerOf(b), copy.vm)
   }, async e => {
     const mem = memoryOf(pass, b)
@@ -484,15 +522,20 @@ const WRITES: Record<Extract<Answer, { kind: "write" }>["what"], (pass: Pass, b:
       if (asked) return
       const seen = await look(pass, b)
       if (seen.ours === false) throw new NotOurs("no copy of this build under the VMID")
+      if (seen.status !== "running" || cloudDriveChanged(seen.config)) return
+      // Read before the last look at the seal, which is then that of this very start.
+      const start = await pass.deps.builds.lastStart(ownerOf(b), seen.vm)
       // The queue may have been long: read again, right before the call.
-      if (seen.status !== "running" || (await buildGuest(pass.deps, b).sealState(ownerOf(b), seen.vm)).status !== "sealed") return
+      if ((await buildGuest(pass.deps, b).sealState(ownerOf(b), seen.vm)).status !== "sealed") return
       const copy = await forWrite(pass, b)
       // Written first: without it, a copy found off could not tell a shutdown whose answer was lost from a crash.
-      if (copy?.status !== "running" || !(await advance(b, { upid: TASK_UNKNOWN }))) return
+      if (copy?.status !== "running" || !(await advance(b, { upid: start ?? START_UNKNOWN }))) return
       asked = true
       const mem = memoryOf(pass, b)
       mem.shutdowns = (mem.shutdowns ?? 0) + 1
-      await advance(b, { upid: await pass.deps.builds.shutdownCopy(ownerOf(b), copy.vm) })
+      const upid = await pass.deps.builds.shutdownCopy(ownerOf(b), copy.vm)
+      // Started again since that look: the start stays written down, and the next pass ends the build.
+      if (upid && (await pass.deps.builds.lastStart(ownerOf(b), copy.vm)) === start) await advance(b, { upid })
     })
   },
 
@@ -500,12 +543,13 @@ const WRITES: Record<Extract<Answer, { kind: "write" }>["what"], (pass: Pass, b:
     let upid = ""
     write(pass, b, "converted", async () => {
       const copy = await forWrite(pass, b)
-      if (!copy || copy.status !== "stopped" || Number(copy.config.template) === 1) return
+      if (!copy || copy.status !== "stopped" || Number(copy.config.template) === 1 || cloudDriveChanged(copy.config)) return
       const change = restoreCards(copy.config)
       if (change === null) return
       if (change !== "restored") {
         await pass.deps.builds.changeCopy(ownerOf(b), copy.vm, change)
-        if (!(await forWrite(pass, b))) return
+        const restored = await forWrite(pass, b)
+        if (!restored || cloudDriveChanged(restored.config)) return
       }
       upid = await pass.deps.builds.convertCopy(ownerOf(b), copy.vm)
     }, undefined, async () => { if (upid) await advance(b, { upid }) })

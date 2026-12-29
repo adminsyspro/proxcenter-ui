@@ -1,7 +1,7 @@
 /** roadmap#285: what a template build reads and writes in the config of its copy. */
 import { describe, expect, it } from 'vitest'
 
-import { agentEnabled, allDisksAreBase, copyNotes, cutCards, hasCloudDrive, isBuildCopy, restoreCards, windowsRefusal } from './templateBuildCopy'
+import { agentEnabled, allDisksAreBase, cloudDriveChanged, copyNotes, cutCards, hasCloudDrive, hasForeignDisk, isBuildCopy, restoreCards, windowsRefusal } from './templateBuildCopy'
 
 const BUILD = { id: '7b0c2a9e-0000-4000-8000-000000000001', name: 'win-tpl' }
 
@@ -139,4 +139,53 @@ describe('hasCloudDrive', () => {
     [{ unused0: 'local-lvm:vm-900-cloudinit' }],
     [{ description: 'local-lvm:vm-900-cloudinit', ciuser: 'debian', ipconfig0: 'ip=dhcp' }],
   ])('%j: no', config => { expect(hasCloudDrive(config)).toBe(false) })
+})
+
+describe('cloudDriveChanged', () => {
+  const CLOUD = { ide2: 'local-lvm:vm-900-cloudinit,media=cdrom' }
+  const cut = (config: Record<string, unknown>) => ({ ...config, ...cutCards({ description: copyNotes(BUILD.id, 'proxcenter-vdi-cloud-drive: no'), ...config }) })
+
+  it('compares with what the copy had when it was cut, also once its cards are restored', () => {
+    const [having, without] = [cut(CLOUD), cut({})]
+    for (const config of [having, without]) {
+      expect(cloudDriveChanged(config)).toBe(false)
+      expect(cutCards(config)).toBeNull()
+    }
+    const { ide2: _, ...lost } = having as Record<string, unknown>
+    for (const config of [lost, { ...without, ...CLOUD }]) {
+      expect(cloudDriveChanged(config)).toBe(true)
+      // Never written again with what it has by now.
+      expect(cutCards(config)).toBeNull()
+      expect(cloudDriveChanged({ ...config, ...(restoreCards(config) as Record<string, string>) })).toBe(true)
+    }
+  })
+
+  it('says nothing of a copy cut by an older version, which is noted at the next look', () => {
+    const { description, ...rest } = cut(CLOUD) as Record<string, unknown>
+    const old = { ...rest, description: String(description).replace(/^proxcenter-vdi-cloud-drive.*$/m, '') }
+    expect(cloudDriveChanged(old)).toBe(false)
+    expect(cutCards(old)?.description).toMatch(/^proxcenter-vdi-cloud-drive: yes$/m)
+  })
+})
+
+describe('hasForeignDisk', () => {
+  it.each([
+    ['LVM-thin, with its EFI, TPM and cloud-init drives', { scsi0: 'local-lvm:vm-500-disk-0,size=60G', efidisk0: 'local-lvm:vm-500-disk-1,size=4M', tpmstate0: 'local-lvm:vm-500-disk-2,size=4M', ide2: 'local-lvm:vm-500-cloudinit,media=cdrom' }],
+    ['a directory', { virtio0: 'nfs:500/vm-500-disk-0.qcow2,size=60G', sata1: 'nfs:500/vm-500-cloudinit.qcow2,media=cdrom' }],
+    ['Ceph', { scsi0: 'rbd:vm-500-disk-0,size=60G', efidisk0: 'rbd:vm-500-disk-1' }],
+    ['a copy that is a template by now', { scsi0: 'local-lvm:base-500-disk-0', virtio1: 'nfs:500/base-500-disk-1.qcow2' }],
+    ['an image that everybody reads, an empty drive', { ide2: 'isos:iso/virtio.iso,media=cdrom', ide0: 'none,media=cdrom', scsi0: 'rbd:vm-500-disk-0' }],
+    ['a storage whose names have no owner', { scsi0: 'san:0.0.1.scsi-36001405' }],
+    ['no disk', { net0: 'virtio=BC:24:11:AA:BB:CC,bridge=vmbr0', unused0: 'local-lvm:vm-100-disk-0' }],
+  ])('%s: its own', (_what, config) => { expect(hasForeignDisk(config, 500)).toBe(false) })
+
+  it.each([
+    [{ scsi1: 'local-lvm:vm-100-disk-0,size=60G' }],
+    [{ virtio0: 'nfs:100/vm-100-disk-0.qcow2' }],
+    [{ sata0: 'rbd:base-100-disk-0' }],
+    [{ efidisk0: 'local-lvm:vm-100-disk-1' }],
+    [{ tpmstate0: 'local-lvm:vm-5000-disk-2' }],
+    // A full clone has no part of another disk.
+    [{ scsi0: 'local-lvm:base-100-disk-0/vm-500-disk-0' }],
+  ])('%j: of another VM', config => { expect(hasForeignDisk(config, 500)).toBe(true) })
 })

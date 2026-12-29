@@ -2,17 +2,19 @@
  * What a template build reads and writes in the Proxmox config of its
  * copy (roadmap#285). No call is made here.
  *
- * The notes of the copy hold two lines of ours. The first is the mark: with the
+ * The notes of the copy hold three lines of ours. The first is the mark: with the
  * name, it says that the VM under the VMID is the copy of this very build. The
  * clone sets it. The second says what `link_down` was on each network card before
  * the build cut it; it is written by the same change as the cards, so that one
  * is never there without the other. Only `link_down` is ever put back, never a
- * whole card: notes can be edited by people who may not choose a network.
+ * whole card: notes can be edited by people who may not choose a network. The third,
+ * written with it, says whether the copy has a drive for cloud-init: a system is
+ * looked at, and sealed, for a template that has one or not.
  */
 import type { VdiTemplateBuild } from "@prisma/client"
 
 import { CLOUD_INIT_RE } from "@/lib/proxmox/cdrom"
-import { DATA_DISK_KEY_RE } from "@/lib/vdc/drives"
+import { DATA_DISK_KEY_RE, guestVolumeOwnerVmid } from "@/lib/vdc/drives"
 
 import type { WindowsState } from "./windowsGuest"
 
@@ -20,6 +22,7 @@ export type VmConfig = Record<string, unknown>
 
 const MARK = "proxcenter-vdi-build"
 const LINKS = "proxcenter-vdi-links"
+const CLOUD_DRIVE = "proxcenter-vdi-cloud-drive"
 const RESTORED = "restored"
 /** Proxmox takes 8 KiB of notes: those of the source are cut before ours do not fit. */
 const SOURCE_NOTES_CHARS = 4_000
@@ -32,7 +35,7 @@ const isOn = (v: unknown) => v === 1 || v === "1"
 
 /** The notes the copy is cloned with: those of its source and our mark, without the ones an earlier build left. */
 export function copyNotes(buildId: string, sourceNotes: unknown): string {
-  const notes = without(String(sourceNotes ?? ""), MARK, LINKS).slice(0, SOURCE_NOTES_CHARS)
+  const notes = without(String(sourceNotes ?? ""), MARK, LINKS, CLOUD_DRIVE).slice(0, SOURCE_NOTES_CHARS)
   return [notes, `${MARK}: ${buildId}`].filter(Boolean).join("\n\n")
 }
 
@@ -59,20 +62,34 @@ function linksOf(config: VmConfig): Map<string, string> | "restored" | null {
 
 const notesWithLinks = (config: VmConfig, links: string) => `${without(notesOf(config), LINKS)}\n${LINKS}: ${links}`.trim()
 
+/** Has it a drive for cloud-init, which every clone gets one of its own of? In any slot: an administrator chooses it. */
+export const hasCloudDrive = (config: VmConfig): boolean =>
+  Object.entries(config).some(([k, v]) => DATA_DISK_KEY_RE.test(k) && CLOUD_INIT_RE.test(String(v).split(",")[0]))
+
+const cloudDriveLine = (config: VmConfig) => linesOf(notesOf(config)).find(l => l.startsWith(`${CLOUD_DRIVE}:`))
+const cloudDriveNote = (config: VmConfig) => `${CLOUD_DRIVE}: ${hasCloudDrive(config) ? "yes" : "no"}`
+
+/** Did the copy get a drive for cloud-init, or lose it, since it was cut from its network? Not when nothing says. */
+export function cloudDriveChanged(config: VmConfig): boolean {
+  const line = cloudDriveLine(config)
+  return line !== undefined && line.trim() !== cloudDriveNote(config)
+}
+
 /** So that a change made on another config than the one that was read is refused. */
 const sameConfig = (config: VmConfig): Record<string, string> => (config.digest ? { digest: String(config.digest) } : {})
 
 /**
  * The change that cuts every card of the copy from its network, or null when
- * they all are and what they were is known. The copy does not start with its
- * node either, nor is it protected against its own deletion.
+ * they all are and what they were is known, as is its drive for cloud-init. The
+ * copy does not start with its node either, nor is it protected against its own
+ * deletion.
  */
 export function cutCards(config: VmConfig): Record<string, string> | null {
   const cards = netKeys(config)
   const known = linksOf(config)
   const links = known instanceof Map ? known : new Map<string, string>()
   const gone = ["onboot", "protection"].filter(k => isOn(config[k]))
-  const done = known instanceof Map && gone.length === 0 && cards.every(k => links.has(k) && optionOf(String(config[k]), "link_down") === "1")
+  const done = known instanceof Map && cloudDriveLine(config) !== undefined && gone.length === 0 && cards.every(k => links.has(k) && optionOf(String(config[k]), "link_down") === "1")
   if (done) return null
   const change: Record<string, string> = sameConfig(config)
   for (const k of cards) {
@@ -81,6 +98,7 @@ export function cutCards(config: VmConfig): Record<string, string> | null {
     change[k] = withLinkDown(card, "1")
   }
   change.description = notesWithLinks(config, [...links].map(([k, v]) => `${k}=${v}`).join(" "))
+  if (cloudDriveLine(config) === undefined) change.description += `\n${cloudDriveNote(config)}`
   if (gone.length > 0) change.delete = gone.join(",")
   return change
 }
@@ -99,15 +117,21 @@ export function restoreCards(config: VmConfig): Record<string, string> | "restor
   return change
 }
 
-/** Every disk was made a base one, which is what Proxmox does last to a template. */
-export const allDisksAreBase = (config: VmConfig) =>
+/** The volume of each disk, as `storage:name`. */
+const disksOf = (config: VmConfig) =>
   Object.entries(config)
     .filter(([k, v]) => /^(scsi|virtio|ide|sata|efidisk|tpmstate)\d+$/.test(k) && !/,media=cdrom/.test(String(v)))
-    .every(([, v]) => /[:/]base-\d+-/.test(String(v).split(",")[0]))
+    .map(([, v]) => String(v).split(",")[0])
 
-/** Has it a drive for cloud-init, which every clone gets one of its own of? In any slot: an administrator chooses it. */
-export const hasCloudDrive = (config: VmConfig): boolean =>
-  Object.entries(config).some(([k, v]) => DATA_DISK_KEY_RE.test(k) && CLOUD_INIT_RE.test(String(v).split(",")[0]))
+/** Every disk was made a base one, which is what Proxmox does last to a template. */
+export const allDisksAreBase = (config: VmConfig) => disksOf(config).every(volume => /[:/]base-\d+-/.test(volume))
+
+/** Is one of its disks named after another VM? All those of a full clone are its own. A name that tells no owner is no reason. */
+export const hasForeignDisk = (config: VmConfig, vmid: number): boolean =>
+  disksOf(config).some(volume => {
+    const owner = guestVolumeOwnerVmid(volume.slice(volume.indexOf(":") + 1))
+    return owner !== null && owner !== String(vmid)
+  })
 
 /** `agent` is a bare flag (`1`) or a list of options (`enabled=1,...`). */
 export function agentEnabled(raw: unknown): boolean {

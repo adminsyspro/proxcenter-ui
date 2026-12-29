@@ -102,8 +102,24 @@ const STARTS = /^(qmstart|qmreboot|qmreset|qmrollback)$/
 const startedFrom: TemplateBuildDeps["startedFrom"] = (owner, node, vmid, time) => onConnection(owner, async conn =>
   (await tasksOf(conn, node, vmid, { source: "all", since: String(time) })).some(t => STARTS.test(t.type)))
 
+const latestFirst = (tasks: GuestTask[]) => [...tasks].sort((a, b) => b.start - a.start)
+
+const lastStart: TemplateBuildDeps["lastStart"] = (owner, vm) => onConnection(owner, async conn =>
+  latestFirst(await tasksOf(conn, vm.node, vm.vmid, { source: "all" })).find(t => STARTS.test(t.type))?.upid ?? null)
+
+const sinceStart: TemplateBuildDeps["sinceStart"] = (owner, vm, start) => onConnection(owner, async conn => {
+  const tasks = latestFirst(await tasksOf(conn, vm.node, vm.vmid, { source: "all" }))
+  const that = tasks.find(t => t.upid === start)
+  // On another node, or among more tasks than are listed: what was not that start came after it.
+  const from = that?.start ?? 0
+  return {
+    restarted: tasks.some(t => STARTS.test(t.type) && t !== that && t.start >= from),
+    shutdown: (that && tasks.findLast(t => t.type === "qmshutdown" && t.start > from)?.upid) ?? null,
+  }
+})
+
 const lastShutdown: TemplateBuildDeps["lastShutdown"] = (owner, vm) => onConnection(owner, async conn => {
-  const tasks = (await tasksOf(conn, vm.node, vm.vmid, { source: "all" })).sort((a, b) => b.start - a.start)
+  const tasks = latestFirst(await tasksOf(conn, vm.node, vm.vmid, { source: "all" }))
   const started = tasks.find(t => STARTS.test(t.type))
   // Before its last start, or without one: the task of another VM that had this VMID, for all we know.
   return tasks.find(t => t.type === "qmshutdown" && started && t.start > started.start)?.upid ?? null
@@ -115,6 +131,8 @@ export const templateBuildPve: Omit<TemplateBuildDeps, "startSysprep" | "sysprep
   copyOnPve,
   cloneRuns,
   startedFrom,
+  lastStart,
+  sinceStart,
   lastShutdown,
   // The agent of the copy is on, so Proxmox goes through it.
   shutdownCopy: (owner, vm) => onConnection(owner, async conn => String((await pveFetch<string | null>(conn, `${vmPath(vm.node, vm.vmid)}/status/shutdown`, form("POST", { timeout: SHUTDOWN_SECONDS }), WRITE)) ?? "")),

@@ -28,7 +28,7 @@ export type CheckRow = {
 
 const ICON = { ok: 'ri-checkbox-circle-fill', warning: 'ri-error-warning-fill', error: 'ri-close-circle-fill' } as const
 
-export function CheckLine({ row }: { row: CheckRow }) {
+export function CheckLine({ row }: Readonly<{ row: CheckRow }>) {
   return (
     <Box data-testid={row.testId} data-state={row.state} sx={{ display: 'flex', gap: 0.75, alignItems: 'flex-start' }}>
       {row.state === 'checking'
@@ -49,7 +49,7 @@ export function CheckLine({ row }: { row: CheckRow }) {
   )
 }
 
-export function MigrationChecksPanel({ rows }: { rows: Array<CheckRow | null> }) {
+export function MigrationChecksPanel({ rows }: Readonly<{ rows: Array<CheckRow | null> }>) {
   const shown = rows.filter((r): r is CheckRow => r !== null)
 
   if (shown.length === 0) return null

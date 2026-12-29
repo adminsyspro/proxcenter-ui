@@ -947,8 +947,9 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
   // missing keeps its own block, with the install buttons.
   const v2vRuns = !coldSkipsV2v && ((esxiMigrateVm?.hostType === 'vcenter' && migType !== 'warm') || esxiMigrateVm?.hostType === 'hyperv'
     || esxiMigrateVm?.hostType === 'nutanix' || (migWindowsGuest && migType === 'cold'))
+  const v2vNodeCount = migTargetNode === '__auto__' ? migNodeOptions.filter(o => o.connId === migTargetConn && o.status === 'online').length : null
   const v2vToolsRow = v2vRuns && vcenterPreflight?.checked && !v2vDepsMissing(vcenterPreflight, migWindowsGuest)
-    ? toolsReadyRow(t, migTargetNode, migTargetNode === '__auto__' ? migNodeOptions.filter(o => o.connId === migTargetConn && o.status === 'online').length : null)
+    ? toolsReadyRow(t, migTargetNode, v2vNodeCount)
     : null
   const sourceVsanDatastores = sourceDatastores.filter(n => n.toLowerCase().includes('vsan'))
   const vsanBlocksMigration = sourceVsanDatastores.length > 0

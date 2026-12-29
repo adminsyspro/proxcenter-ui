@@ -226,6 +226,32 @@ describe('GET /broker/v1/me/apps', () => {
     expect(await calc()).toBe(false)
   })
 
+  describe('with its only server in maintenance', () => {
+    const ready = async (sub: string) => (await list({ sub })).find((a: any) => a.id === 'a1').ready
+    beforeEach(() => server(1, { maintenanceAt: new Date() }))
+
+    it('is not ready for somebody new, whom the opening refuses, and is again once it ends', async () => {
+      expect(await ready('alice')).toBe(false)
+      expect(await answer(await open())).toEqual(refusal(409, 'apps_unavailable'))
+      await change('d1', { maintenanceAt: null })
+      expect(await ready('alice')).toBe(true)
+      await ticket(await open())
+    })
+
+    it('is ready for whoever has their place there, and for nobody else', async () => {
+      await placed('d1')
+      expect([await ready('alice'), await ready('bob')]).toEqual([true, false])
+      await ticket(await open())
+    })
+
+    it('asks nothing of Proxmox nor of the server', async () => {
+      await placed('d1')
+      await ready('alice')
+      expect(m.pve).not.toHaveBeenCalled()
+      expect(m.change).not.toHaveBeenCalled()
+    })
+  })
+
   it('leaves out what is turned off, and a pool that is paused or being deleted', async () => {
     await prismaTest.vdiApp.update({ where: { id: 'a1' }, data: { enabled: false } })
     expect((await list()).map((a: any) => a.id)).toEqual(['a2'])

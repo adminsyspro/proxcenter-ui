@@ -2,7 +2,8 @@
 // open, by name. Neither the path nor the arguments of a program, nor its alias, are in
 // it: its file name and its identity tell a portal which window belongs to it.
 import { prisma } from '@/lib/db/prisma'
-import { entitledApps, holds } from '@/lib/vdi/apps'
+import { appsThatOpen } from '@/lib/vdi/appPlaces'
+import { entitledApps } from '@/lib/vdi/apps'
 import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError } from '@/lib/vdi/broker/http'
 
@@ -17,10 +18,7 @@ export async function GET(req: Request) {
   if (!isUserGranted(res)) return res.denied ?? brokerError('internal_error', 500)
 
   const apps = await entitledApps(res.principal)
-  const servers = await prisma.vdiDesktop.findMany({
-    where: { poolId: { in: [...new Set(apps.map(a => a.poolId))] }, state: 'ready' },
-    select: { poolId: true, publishedApps: true },
-  })
+  const open = await appsThatOpen(apps, res.vdiUser.id)
   const icons = await prisma.vdiApp.findMany({ where: { id: { in: apps.map(a => a.id) }, icon: { not: null } }, select: { id: true, icon: true } })
   const iconOf = new Map(icons.map(({ id, icon }) => [id, icon]))
   const data = apps.map(app => ({
@@ -31,7 +29,7 @@ export async function GET(req: Request) {
     icon: null as string | null,
     program: app.path.split('\\').at(-1)!.toLowerCase(),
     identity: app.identity,
-    ready: servers.some(s => s.poolId === app.poolId && holds(s, app)),
+    ready: open.has(app.id),
   }))
 
   // The icons come last, for as long as there is room. The first one too many ends it.

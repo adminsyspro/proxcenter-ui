@@ -836,7 +836,7 @@
         "ready"
       ],
       "additionalProperties": false,
-      "description": "One published application the caller may open. icon: a PNG of 64 px in base64, null when it has none or when the answer would be too long. program (file name, lower case) and identity (System.AppUserModel.ID) tell which window belongs to it. ready: a server that is ready has it."
+      "description": "One published application the caller may open. icon: a PNG of 64 px in base64, null when it has none or when the answer would be too long. program (file name, lower case) and identity (System.AppUserModel.ID) tell which window belongs to it. ready: the caller could open it now, full servers aside."
     },
     "AppsResponse": {
       "type": "object",

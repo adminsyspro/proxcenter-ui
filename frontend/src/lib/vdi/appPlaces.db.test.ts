@@ -13,7 +13,7 @@ vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSche
 vi.mock('@/lib/audit', () => ({ audit: vi.fn(async () => 'a') }))
 
 const { appDigest } = await import('./apps')
-const { dropPlacesOf, forgetAdmission, freeUnused, lockPlaces, markUsed, settlePlaces, takePlace, withPlaces } = await import('./appPlaces')
+const { appsThatOpen, dropPlacesOf, forgetAdmission, freeUnused, lockPlaces, markUsed, settlePlaces, takePlace, withPlaces } = await import('./appPlaces')
 const { ABANDON_TX, abandonVdiPools } = await import('./abandonPools')
 const { forgetComputers } = await import('./forgetComputers')
 const { endDuringOpening, waitingFor } = await import('./__tests__/heldRows')
@@ -161,6 +161,62 @@ describe('takePlace, for somebody new', () => {
   it('does not resume what is not there', async () => {
     await server(1)
     expect(told(await resume())).toBe('signed_out')
+  })
+})
+
+describe('appsThatOpen, which says beforehand what takePlace would', () => {
+  const opens = async (vdiUserId = 'alice') => (await appsThatOpen([await app()], vdiUserId)).has('a1')
+  const linked = { users: { create: { vdiUserId: 'alice' } } }
+
+  it.each([
+    ['is open', {}],
+    ['has not answered for a while', { serverSeenAt: ago(60) }],
+    ['is in maintenance', { maintenanceAt: ago(1) }],
+    ['was never looked at', { serverInfo: null, serverSeenAt: null }],
+    ['lost its role', { serverInfo: info([], { roleInService: false }) }],
+    ['is in error', { state: 'error', error: 'vm_missing' }],
+    ['is being destroyed', { state: 'deleting' }],
+    ['has another version', { publishedApps: { [CALC.alias]: { digest: 'old', present: true } } }],
+    ['has not its program', { publishedApps: { [CALC.alias]: { digest: appDigest(CALC), present: false } } }],
+  ])('agrees for somebody new when the server %s', async (_what, over) => {
+    await server(1, over)
+    const said = await opens()
+    expect(await prismaTest.vdiServerAccount.count()).toBe(0)
+    expect(said).toBe((await open()).ok)
+  })
+
+  it.each([
+    ['a place they used', () => placed('d1', ALICE.sid, linked)],
+    ['a place that opened nothing yet', () => placed('d1', ALICE.sid, { ...linked, usedAt: null }, -1)],
+    ['their session in its last look, their place lost', async () => { await account('d1', ALICE.sid, linked); await change('d1', { serverInfo: info([ALICE.sid]) }) }],
+    ['a place taken by another realm, their own account being elsewhere', async () => { await placed('d1'); await server(2, { state: 'deleting' }); await account('d2', ALICE.sid, linked) }],
+    ['an account and nothing more', () => account('d1', ALICE.sid, linked)],
+    ['a reservation on it while it says nothing', async () => { await placed('d1', ALICE.sid, { ...linked, usedAt: null }, -1); await change('d1', { serverSeenAt: ago(6) }) }],
+    ['a place on it while its VM is missing', async () => { await placed('d1', ALICE.sid, linked); await change('d1', { state: 'error', error: 'vm_missing' }) }],
+    ['a place on it, which lacks the application', async () => { await placed('d1', ALICE.sid, linked); await change('d1', { publishedApps: null }) }],
+  ])('agrees on a server in maintenance for somebody with %s, and for the others', async (_what, given) => {
+    await server(1, { maintenanceAt: ago(5), rdpCertFingerprint: 'sha256:x' })
+    await given()
+    const before = await prismaTest.vdiServerAccount.findMany({ orderBy: { id: 'asc' } })
+    const said = [await opens(), await opens('bob')]
+    expect(await prismaTest.vdiServerAccount.findMany({ orderBy: { id: 'asc' } })).toEqual(before)
+    expect(said).toEqual([(await open()).ok, false])
+  })
+
+  it('leaves the places apart: a pool that is full is still open', async () => {
+    await server(1, {}, Array.from({ length: 9 }, (_, i) => sidOf(i + 1)))
+    expect(await opens()).toBe(true)
+    expect(told(await open())).toBe('apps_full')
+  })
+
+  it('goes by the servers of the pool of each application', async () => {
+    await pool({ id: 'p2', name: 'other', type: 'apps' })
+    const paint = { ...CALC, alias: 'pxc-000000000002', name: 'Paint' }
+    await prismaTest.vdiApp.create({ data: { id: 'a2', poolId: 'p2', ...paint } })
+    const publishedApps = { ...HELD, [paint.alias]: { digest: appDigest(paint), present: true } }
+    await server(1, { maintenanceAt: ago(1), publishedApps })
+    await server(2, { poolId: 'p2', publishedApps })
+    expect([...(await appsThatOpen(await prismaTest.vdiApp.findMany(), 'alice'))]).toEqual(['a2'])
   })
 })
 

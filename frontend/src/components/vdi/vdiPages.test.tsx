@@ -652,16 +652,16 @@ describe('VdiAdmin', () => {
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/vdi/pools/p1', expect.objectContaining({ method: 'DELETE' })))
   })
 
-  describe('Windows templates and tenant networks', () => {
-    it('leaves the Windows templates to their own page, and reads the choices again for a new pool', () => {
+  describe('Templates and tenant networks', () => {
+    it('leaves the templates to their own page, and reads the choices again for a new pool', () => {
       renderWithProviders(<VdiAdmin />)
       fireEvent.click(screen.getByRole('tab', { name: 'Pools' }))
       expect(urls.has('/api/v1/vdi/template-builds')).toBe(false)
-      expect(screen.queryByRole('button', { name: 'Prepare a Windows template' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Prepare a template' })).toBeNull()
       mutate.mockClear()
       fireEvent.click(screen.getByRole('button', { name: 'New pool' }))
       expect(mutate).toHaveBeenCalled()
-      expect(screen.getByRole('link', { name: 'Prepare a Windows template' }).getAttribute('href')).toBe('/automation/templates?tab=vdi')
+      expect(screen.getByRole('link', { name: 'Prepare a template' }).getAttribute('href')).toBe('/automation/templates?tab=vdi')
     })
 
     it('shows the allowed networks of the tenants to the provider', () => {

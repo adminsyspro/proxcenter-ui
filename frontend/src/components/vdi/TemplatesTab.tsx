@@ -47,7 +47,7 @@ export default function TemplatesTab() {
   return (
     <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid='vdi-templates'>
       <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <Button size='small' variant='contained' startIcon={<i className='ri-windows-line' />} onClick={() => setPreparing(true)}>
+        <Button size='small' variant='contained' startIcon={<i className='ri-instance-line' />} onClick={() => setPreparing(true)}>
           {t('templates.prepare')}
         </Button>
       </Box>

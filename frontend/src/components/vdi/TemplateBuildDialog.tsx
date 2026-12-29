@@ -37,10 +37,14 @@ const VM_NAME = /^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-
 /** Storages that hold no template. */
 const NO_TEMPLATE = ['lvm', 'iscsi', 'iscsidirect']
 
-/** Proxmox system types of Linux guests are `l24` and `l26`. */
-const isLinux = (vm: Vm) => !!vm.ostype?.startsWith('l')
+/** The system Proxmox has in the settings of a VM; null when they were not read, or do not say. */
+function systemOf({ ostype }: Vm): 'windows' | 'linux' | 'other' | null {
+  if (!ostype) return null
+  // `l24` and `l26`; the types of Windows are `win...`, and `wxp`, `w2k` and the like for the old ones.
+  return ostype.startsWith('l') ? 'linux' : ostype.startsWith('w') ? 'windows' : 'other'
+}
 
-/** Prepare a Windows template from an existing VM (roadmap#285). */
+/** Prepare a template from an existing VM, Windows or Linux (roadmap#285). */
 export default function TemplateBuildDialog({ open, options, onClose, onSubmit }: Props) {
   const t = useTranslations('vdi')
   const vdcMode = (options?.vdcs.length ?? 0) > 0
@@ -106,7 +110,16 @@ export default function TemplateBuildDialog({ open, options, onClose, onSubmit }
     const key = `templates.refusals.${code === 'not_found' && vdcMode ? 'not_found_vdc' : code}`
     return t.has(key) ? t(key) : <ErrorText code={code} />
   }
-  const unavailable = (vm: Vm) => (isLinux(vm) ? t('templates.notWindows') : vm.status === 'stopped' ? null : t('templates.notOff'))
+  const systemText = (vm: Vm) => {
+    const system = systemOf(vm)
+    if (system === null) return t('templates.unknownSystem')
+    return system === 'other' ? t('templates.otherSystem') : t(`templates.types.${system}`)
+  }
+  const label = (vm: Vm) => `${vm.name} · #${vm.vmid} · ${vm.node} · ${systemText(vm)}`
+  // One whose system is not known may be chosen: the server reads it.
+  const isOther = (vm: Vm) => systemOf(vm) === 'other'
+  const isOn = (vm: Vm) => vm.status !== 'stopped'
+  const sourceHelp = source && systemOf(source) === 'linux' ? t('templates.vmHelpLinux') : t('templates.vmHelp')
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth='sm' fullWidth>
@@ -131,15 +144,15 @@ export default function TemplateBuildDialog({ open, options, onClose, onSubmit }
           <Autocomplete
             size='small' options={choices} value={source} loading={vms.isLoading} noOptionsText={t('templates.noVm')}
             onChange={(_e, v) => { setSource(v); setStorage('') }}
-            getOptionLabel={vm => `${vm.name} · #${vm.vmid} · ${vm.node}`}
+            getOptionLabel={label}
             isOptionEqualToValue={(a, b) => a.vmid === b.vmid}
-            getOptionDisabled={vm => unavailable(vm) !== null}
+            getOptionDisabled={vm => isOther(vm) || isOn(vm)}
             renderOption={({ key, ...props }, vm) => (
               <Box component='li' key={key} {...props}>
-                {[`${vm.name} · #${vm.vmid} · ${vm.node}`, unavailable(vm)].filter(Boolean).join(' · ')}
+                {!isOther(vm) && isOn(vm) ? `${label(vm)} · ${t('templates.notOff')}` : label(vm)}
               </Box>
             )}
-            renderInput={params => <TextField {...params} label={t('templates.vm')} helperText={vms.error ? t('templates.vmsError') : t('templates.vmHelp')} />}
+            renderInput={params => <TextField {...params} label={t('templates.source')} helperText={vms.error ? t('templates.vmsError') : sourceHelp} />}
           />
 
           <TextField

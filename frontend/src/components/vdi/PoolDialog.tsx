@@ -277,7 +277,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
             {templates.map(x => <MenuItem key={`${x.connectionId}:${x.vmid}`} value={`${x.vmid}`}>{`${x.name} · #${x.vmid} · ${x.node}`}</MenuItem>)}
           </TextField>
           {/* In another tab, that what is typed here stays. */}
-          {!editing && !linux && <Link component={NextLink} href='/automation/templates?tab=vdi' target='_blank' rel='noopener' variant='body2' sx={{ alignSelf: 'flex-start', mt: '4px !important' }}>{t('templates.prepare')}</Link>}
+          {!editing && <Link component={NextLink} href='/automation/templates?tab=vdi' target='_blank' rel='noopener' variant='body2' sx={{ alignSelf: 'flex-start', mt: '4px !important' }}>{t('templates.prepare')}</Link>}
 
           <TextField
             size='small' fullWidth label={t(apps ? 'dialog.serverNames' : 'dialog.namePattern')} value={namePattern}

@@ -95,7 +95,7 @@ describe('who sees the VDI tab', () => {
   it('keeps what is open while the rights are read again, then follows them', async () => {
     access.query = 'tab=vdi'
     const { rerender } = renderWithProviders(<TemplatesPage />)
-    fireEvent.click(screen.getByRole('button', { name: 'Prepare a Windows template' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare a template' }))
     const form = await screen.findByRole('dialog')
     Object.assign(access, { loading: true, whole: false })
     rerender(<TemplatesPage />)
@@ -123,10 +123,10 @@ describe('who sees the VDI tab', () => {
 describe('the VDI tab', () => {
   beforeEach(() => { access.query = 'tab=vdi' })
 
-  it('opens the form that prepares a Windows template', async () => {
+  it('opens the form that prepares a template', async () => {
     renderWithProviders(<TemplatesPage />)
-    fireEvent.click(screen.getByRole('button', { name: 'Prepare a Windows template' }))
-    expect(within(await screen.findByRole('dialog')).getByRole('combobox', { name: 'Windows VM' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare a template' }))
+    expect(within(await screen.findByRole('dialog')).getByRole('combobox', { name: 'Source VM' })).toBeTruthy()
   })
 
   it('deletes a preparation after the confirmation', async () => {

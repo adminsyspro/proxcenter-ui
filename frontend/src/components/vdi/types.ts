@@ -104,7 +104,7 @@ export const commandLine = ({ path, args }: Pick<VdiAppRow, 'path' | 'args'>) =>
 /** Somebody signed in to an application server. The account is what Windows said: always shown as text. */
 export type VdiServerSession = ServerInfo['sessions'][number]
 
-/** A Windows template being prepared from a VM. */
+/** A template being prepared from a VM. */
 export interface VdiTemplateBuildRow {
   id: string
   connectionId: string
@@ -114,12 +114,12 @@ export interface VdiTemplateBuildRow {
   vmid: number | null
   node: string
   name: string
-  /** `windows` or `windows_server`; null until the copy said it, for one that is not Windows, and for the older ones. */
+  /** `windows`, `windows_server` or `linux`; null until it is known, and for the older ones. */
   system: string | null
   step: string
   stepAt: string
   error: string | null
-  /** What Windows said: always shown as text. */
+  /** The log of Sysprep, always shown as text, or words of ProxCenter: `buildDetailText`. */
   errorDetail: string | null
   createdAt: string
 }
@@ -322,6 +322,29 @@ export const vdiRemedyText = (t: Translate, code: string, about: VdiSubject = 'd
 export function vdiErrorText(t: Translate, code: string | null | undefined, about: VdiSubject = 'desktop'): string {
   if (!code) return ''
   return vdiKnownError(t, code, about) ?? `${t('errors.generic')} (${code})`
+}
+
+/** What a template needs, by names that need no translation. */
+const PIECES = ['gnome-shell', 'gnome-session', 'gnome-remote-desktop', 'openssl', 'dconf', 'python3']
+/** How a script says at which step it failed, and why. */
+const SCRIPT_FAILURE = /^([a-z_]+): (\w+) 0x[0-9a-f]{8}$/
+
+/** What a template build says beside its error, in the user's language; null for what has no words here, which the audit log keeps. */
+export function buildDetailText(t: Translate & { (key: string, values: Record<string, string>): string }, code: string, detail: string): string | null {
+  const agent = `templates.agent.${detail.startsWith('system_') ? 'system_starting' : detail}`
+  if (/^\w+$/.test(detail) && t.has(agent)) return t(agent)
+
+  const parts = (key: string, words: string[]): string | null => {
+    const texts = words.map(w => (PIECES.includes(w) ? w : /^[\w-]+$/.test(w) && t.has(`templates.parts.${w}`) ? t(`templates.parts.${w}`) : null))
+    return texts.length > 0 && !texts.includes(null) ? t(`templates.${key}`, { parts: texts.join(', ') }) : null
+  }
+  const words = detail.split(/[\s,]+/).filter(Boolean)
+  if (code === 'build_linux_incomplete') return parts('missing', words)
+  if (code !== 'build_seal_failed') return null
+  const failure = SCRIPT_FAILURE.exec(detail)
+  if (!failure) return parts('left', words)
+  const [, step, why] = failure
+  return t.has(`templates.reasons.${why}`) ? t(`templates.reasons.${why}`) : parts('notErased', [step])
 }
 
 /** Where the text of a failed trial is, under `vdi`. A refusal is told by the right that is missing at that step, a silence by whether the controller had answered. */

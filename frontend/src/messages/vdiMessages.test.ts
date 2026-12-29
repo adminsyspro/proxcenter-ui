@@ -105,10 +105,11 @@ const requiredKeys = [
     'build_home_edition', 'build_unsupported_windows', 'build_domain_joined', 'build_bitlocker', 'build_sysprep_failed', 'build_sysprep_limit',
     'rdp_linux_incomplete', 'rdp_apps_needs_server', 'rdp_role_failed', 'rdp_role_timeout', 'rdp_domain_not_found', 'rdp_domain_join_failed', 'rdp_ad_name_taken', 'rdp_ad_refused', 'rdp_ad_unreachable', 'ad_unreachable', 'ad_refused', 'pool_has_desktops',
     'build_interrupted', 'build_convert_failed', 'build_unreachable', 'build_connection_gone', 'build_vdc_gone', 'build_stopped', 'build_locked_copy', 'build_stop_failed', 'build_sysprep_timeout',
+    'build_not_linux', 'build_linux_incomplete', 'build_linux_unsupported', 'build_used_desktop', 'build_disk_encrypted', 'build_fixed_network', 'build_seal_failed', 'build_seal_timeout',
   ].flatMap(c => [`vdi.errors.${c}`, `vdi.remedies.${c}`]),
   ...[
     'pool_changed', 'certificate_changed', 'vm_missing', 'desktop_off', 'agent_unavailable', 'desktop_not_prepared', 'not_enough_space',
-    'source_running', 'source_not_qemu', 'source_is_template', 'source_not_windows', 'source_no_agent', 'storage_not_allowed',
+    'source_running', 'source_not_qemu', 'source_is_template', 'source_not_windows', 'source_is_desktop', 'source_unsupported_system', 'source_no_agent', 'storage_not_allowed',
     'storage_no_template', 'quota_exceeded', 'template_in_use', 'tenant_networks_missing', 'networks_required', 'network_not_allowed', 'rdp_template_os', 'rdp_domain_windows_template', 'forbidden',
     'domain_not_found', 'ad_not_ours', 'ad_domain_unknown', 'ad_gone_elsewhere', 'ad_forgotten', 'vm_left', 'vm_and_computer_left', 'vm_left_computer_unsure', 'computer_not_stuck',
   ].map(c => `vdi.errors.${c}`),
@@ -121,6 +122,9 @@ const requiredKeys = [
   'vdi.desktops.recreateForRdp',
   'vdi.desktops.acceptCertificate',
   'vdi.templates.prepare',
+  'vdi.templates.vmHelpLinux',
+  // What a copy still has once it was cleaned, and what it may lack: one word each in what the build keeps.
+  ...['rdp_keys', 'user_secrets', 'cloud_state', 'leases', 'network_key', 'ssh_keys', 'credential_secret', 'random_seed', 'journal', 'dbus_id', 'machine_id', 'guest-exec'].map(w => `vdi.templates.parts.${w}`),
   'vdi.tenantNetworks.title',
   'vdi.templates.steps.stop',
   'vdi.templates.inProgress',
@@ -151,7 +155,11 @@ const BOTH_SYSTEMS = [
   'dialog.rdpPrepareHelp', 'desktops.prepSteps.configure', 'sessions.reasons.logged_off',
   'sessions.detail.events.session_credentials', 'sessions.detail.events.desktop_account',
   'errors.rdp_not_windows', 'errors.rdp_setup_timeout', 'errors.rdp_configure_failed', 'errors.rdp_stop_timeout', 'errors.rdp_name_pattern',
-  'remedies.rdp_setup_timeout', 'remedies.rdp_configure_failed', 'remedies.rdp_verify_failed',
+  'remedies.rdp_setup_timeout', 'remedies.rdp_configure_failed', 'remedies.rdp_verify_failed', 'remedies.rdp_not_generalized',
+  // The preparation of a template.
+  'templates.prepare', 'templates.intro', 'templates.vmHelp', 'templates.steps.boot', 'templates.steps.sysprep', 'templates.steps.wait_off',
+  'errors.build_timeout', 'errors.build_domain_joined', 'errors.build_interrupted', 'errors.build_stop_failed', 'errors.source_not_qemu', 'errors.source_no_agent',
+  'remedies.build_timeout', 'remedies.build_domain_joined', 'remedies.build_interrupted', 'remedies.build_stop_failed', 'sessions.detail.events.template_build',
 ]
 
 function get(messages: any, path: string): unknown {
@@ -187,7 +195,7 @@ describe('VDI messages', () => {
     expect(fr.vdi.dialog.rdpLicenceHelp).toBe("Windows en VDI demande des licences d'accès Microsoft. ProxCenter ne les vérifie pas.")
     expect(fr.vdi.desktops.recreateForRdp).toBe('À recréer pour RDP')
     expect(fr.vdi.desktops.acceptCertificate).toBe('Accepter le nouveau certificat')
-    expect(fr.vdi.templates.prepare).toBe('Préparer un modèle Windows')
+    expect(fr.vdi.templates.prepare).toBe('Préparer un modèle')
     expect(fr.vdi.tenantNetworks.title).toBe('Réseaux autorisés par locataire')
     // A desktop shown as free that already carried a session is refused with this code.
     // Deleting a pool destroys the desktops people use: only once nobody does.
@@ -202,6 +210,19 @@ describe('VDI messages', () => {
 
   it.each(Object.keys(locales))('%s says of a system that does not suit the pool which ones do', (locale) => {
     expect(locales[locale].vdi.remedies.rdp_not_windows).toMatch(/Windows.*Linux/)
+  })
+
+  it.each(Object.keys(locales))('%s announces no duration for the preparation of a template', (locale) => {
+    expect(JSON.stringify(locales[locale].vdi.templates)).not.toMatch(/\d+\s*(min|분|分钟)/i)
+  })
+
+  it.each(Object.keys(locales))('%s says what a Linux source must have, and that a server of applications is Windows only', (locale) => {
+    const { templates, remedies, servers } = locales[locale].vdi
+    for (const piece of ['Debian 13', 'GNOME', 'gnome-remote-desktop', 'python3', 'openssl', 'dconf', 'QEMU']) expect(templates.vmHelpLinux).toContain(piece)
+    expect(remedies.build_linux_unsupported).toContain('Debian 13')
+    expect(remedies.build_fixed_network).toContain('DHCP')
+    expect(remedies.rdp_linux_incomplete).toContain('VDI')
+    expect(servers.remedies.rdp_not_generalized).toContain('Windows')
   })
 
   it('says in French what Emmanuel asked of a pool made before RDP', () => {
@@ -227,7 +248,7 @@ describe('VDI messages', () => {
     expect(fr.vdi.dialog.linuxTemplateHelp).toBe("Le modèle doit contenir GNOME, gnome-remote-desktop, python3 et l'agent QEMU. Pour une barre des tâches toujours visible, ajoutez l'extension Dash to Dock.")
     expect(fr.vdi.dialog.linuxAccountHelp).toBe('Un compte est créé automatiquement pour chaque utilisateur. Il est propre à ce poste.')
     expect(fr.vdi.errors.rdp_linux_incomplete).toBe('Il manque des composants dans le modèle Linux')
-    expect(fr.vdi.remedies.rdp_linux_incomplete).toBe("Installez GNOME, gnome-remote-desktop, python3, openssl et dconf dans le modèle, et laissez l'agent QEMU exécuter des commandes. Créez ensuite un nouveau pool. Le détail est dans le journal d'audit.")
+    expect(fr.vdi.remedies.rdp_linux_incomplete).toBe("Installez GNOME, gnome-remote-desktop, python3, openssl et dconf dans une machine, et laissez l'agent QEMU y exécuter des commandes. Préparez-en un modèle dans Templates, onglet VDI, et utilisez-le dans un nouveau pool. Le détail est dans le journal d'audit.")
     expect(fr.vdi.errors.rdp_domain_windows_template).toBe('Un domaine demande un modèle Windows')
     expect(fr.vdi.desktops.prepSteps.configure).toBe('Réglage du système')
     expect(fr.vdi.sessions.reasons.logged_off).toBe('Session fermée')

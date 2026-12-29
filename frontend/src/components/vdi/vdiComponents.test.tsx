@@ -9,6 +9,12 @@ import { act, cleanup } from '@testing-library/react'
 
 import { fireEvent, renderWithProviders, screen, waitFor, within } from '@/__tests__/setup/renderWithProviders'
 import { menuData } from '@/@menu/menuData'
+import de from '@/messages/de.json'
+import en from '@/messages/en.json'
+import es from '@/messages/es.json'
+import fr from '@/messages/fr.json'
+import ko from '@/messages/ko.json'
+import zhCN from '@/messages/zh-CN.json'
 
 import PoolDialog from './PoolDialog'
 import PoolsTable from './PoolsTable'
@@ -1593,6 +1599,7 @@ describe('PoolDialog RDP', () => {
     const onSubmit = open({ options: { ...LINUX_OPTIONS, domains: [{ id: 'dom1', name: 'Head office' }] } })
     expect(screen.queryByText(NEEDS_SYSTEM)).toBeNull()
     expect(screen.getByText(LINUX_TEMPLATE_HELP)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Prepare a template' }).getAttribute('href')).toBe('/automation/templates?tab=vdi')
     expect(screen.getByText('An account is created automatically for each user. It belongs to that desktop only.')).toBeTruthy()
     expect(screen.getByText(PREPARE_HELP)).toBeTruthy()
     expect(screen.queryByRole('radiogroup')).toBeNull()
@@ -1871,6 +1878,13 @@ describe('DesktopsTable RDP', () => {
 
 const BUILD = { id: 'b1', connectionId: 'c1', vdcId: null, sourceVmid: 125, sourceNode: 'pve1', vmid: 900, node: 'pve1', name: 'win11-rdp', system: null as string | null, step: 'sysprep', stepAt: '2026-12-25T10:00:00Z', error: null as string | null, errorDetail: null as string | null, createdAt: '2026-12-25T09:55:00Z' }
 
+/** What only a Linux copy ends with. */
+const LINUX_BUILD_ERRORS = [
+  'build_not_linux', 'build_linux_incomplete', 'build_linux_unsupported', 'build_used_desktop', 'build_disk_encrypted', 'build_fixed_network',
+  'build_seal_failed', 'build_seal_timeout',
+]
+const LOCALES: Array<[string, any]> = Object.entries({ en, fr, de, es, ko, 'zh-CN': zhCN })
+
 describe('TemplateBuildsList', () => {
   const show = (over: Partial<typeof BUILD>) => {
     const onDelete = vi.fn()
@@ -1881,9 +1895,9 @@ describe('TemplateBuildsList', () => {
 
   it.each([
     ['copy', 'Copying, or waiting for another copy'],
-    ['boot', 'Reading Windows'],
+    ['boot', 'Reading the system'],
     ['sysprep', 'Generalising'],
-    ['wait_off', 'Windows is being generalised'],
+    ['wait_off', 'Generalisation in progress'],
     ['stop', 'Shutting the copy down'],
     ['some_future_step', 'In progress'],
     ['convert', 'Converting to a template'],
@@ -1898,6 +1912,7 @@ describe('TemplateBuildsList', () => {
   it.each([
     ['windows', 'Windows'],
     ['windows_server', 'Windows Server'],
+    ['linux', 'Linux'],
     // Not said yet, or made before it was kept.
     [null, '-'],
   ])('says the type of a template: %s', (system, text) => {
@@ -1924,7 +1939,7 @@ describe('TemplateBuildsList', () => {
   it.each([
     'build_copy_failed', 'build_copy_missing', 'build_boot_failed', 'build_timeout', 'build_not_windows', 'build_home_edition', 'build_unsupported_windows',
     'build_domain_joined', 'build_bitlocker', 'build_sysprep_failed', 'build_sysprep_limit', 'build_interrupted', 'build_convert_failed', 'build_unreachable',
-    'build_connection_gone', 'build_vdc_gone', 'not_enough_space', 'build_stopped', 'build_locked_copy', 'build_stop_failed', 'build_sysprep_timeout',
+    'build_connection_gone', 'build_vdc_gone', 'not_enough_space', 'build_stopped', 'build_locked_copy', 'build_stop_failed', 'build_sysprep_timeout', ...LINUX_BUILD_ERRORS,
   ])('says %s in words', (code) => {
     show({ step: 'error', error: code })
     expect(screen.getByTestId('vdi-build-failure-b1').textContent).not.toContain(code)
@@ -1946,6 +1961,46 @@ describe('TemplateBuildsList', () => {
     const failure = screen.getByTestId('vdi-build-failure-b1').textContent!
     expect(failure).toMatch(text)
     expect(failure).not.toMatch(/10 minutes|before Windows was ready/)
+  })
+
+  it.each([
+    ['build_linux_incomplete', 'gnome-shell, dconf', 'Missing: gnome-shell, dconf'],
+    ['build_linux_incomplete', 'guest-exec', 'Missing: the right of the QEMU agent to run commands'],
+    ['build_seal_failed', 'ssh_keys, machine_id', 'Still there: SSH keys of the machine, machine identifier'],
+    ['build_seal_failed', 'ssh_keys machine_id', 'Still there: SSH keys of the machine, machine identifier'],
+    ['build_seal_failed', 'leases: PermissionError 0x0000000d', 'Could not be erased: DHCP leases'],
+    ['build_seal_failed', 'packages: packages_busy 0x00000001', 'Packages were being installed'],
+    ['build_seal_failed', 'user_secrets: link 0x00000000', 'is a link'],
+    ['build_seal_failed', 'user_secrets: other_file_system 0x00000000', 'another partition or a share'],
+    ['build_timeout', 'agent_refused', 'The QEMU agent refused the command'],
+    ['build_timeout', 'system_starting', 'had not finished starting'],
+    // What this screen has no words for is in the audit log.
+    ['build_seal_failed', 'disk: OSError 0x00000005', 'The details are in the audit log'],
+    ['build_seal_failed', 'ssh_keys, something_new', 'The details are in the audit log'],
+    ['build_linux_incomplete', 'something-new', 'The details are in the audit log'],
+    ['build_timeout', 'unreadable_answer', 'The details are in the audit log'],
+  ])('says in words the detail of %s: %s', (error, errorDetail, text) => {
+    show({ step: 'error', error, errorDetail })
+    const failure = screen.getByTestId('vdi-build-failure-b1').textContent!
+    expect(failure).toContain(text)
+    expect(failure).not.toMatch(/0x|[a-z]_[a-z]|guest-exec|something/)
+    expect(screen.queryByTestId('vdi-build-detail-b1')).toBeNull()
+  })
+
+  it('says only once to start another preparation after a cleaning without an answer', () => {
+    show({ step: 'error', error: 'build_seal_timeout' })
+    expect(screen.getByTestId('vdi-build-failure-b1').textContent!.match(/start another/g)).toHaveLength(1)
+  })
+
+  it.each(LOCALES)('leaves no code in %s', (locale, messages) => {
+    const builds = LINUX_BUILD_ERRORS.map(error => ({ ...BUILD, id: error, system: 'linux', step: 'error', error, errorDetail: error === 'build_linux_incomplete' ? 'guest-exec' : error === 'build_seal_failed' ? 'user_secrets, dbus_id' : null }))
+    renderWithProviders(<TemplateBuildsList builds={builds} onDelete={vi.fn()} />, { locale, messages })
+    for (const { id } of builds) {
+      const [title, remedy] = [...screen.getByTestId(`vdi-build-failure-${id}`).querySelectorAll('p')].map(p => p.textContent!)
+      expect(title, id).toBe(messages.vdi.errors[id])
+      expect(remedy, id).toContain(messages.vdi.remedies[id])
+      expect(screen.getByTestId(`vdi-build-failure-${id}`).textContent, id).not.toMatch(/[a-z]_[a-z]|guest-exec|vdi\./)
+    }
   })
 
   it('names the VM to unlock and remove for a locked copy', () => {
@@ -2012,6 +2067,8 @@ describe('TemplateBuildDialog', () => {
     { connId: 'c1', vmid: '127', node: 'pve1', name: 'deb', type: 'qemu', status: 'stopped', template: false, ostype: 'l26' },
     { connId: 'c1', vmid: '128', node: 'pve1', name: 'ct', type: 'lxc', status: 'stopped', template: false },
     { connId: 'c1', vmid: '129', node: 'pve1', name: 'tpl', type: 'qemu', status: 'stopped', template: true, ostype: 'win11' },
+    { connId: 'c1', vmid: '131', node: 'pve1', name: 'bsd', type: 'qemu', status: 'stopped', template: false, ostype: 'other' },
+    { connId: 'c1', vmid: '132', node: 'pve1', name: 'unread', type: 'qemu', status: 'stopped', template: false, ostype: null },
     { connId: 'c2', vmid: '130', node: 'pve9', name: 'elsewhere', type: 'qemu', status: 'stopped', template: false, ostype: 'win11' },
   ] } }
   const open = (result: { code: string; violations?: string[] } | null = null) => {
@@ -2023,7 +2080,7 @@ describe('TemplateBuildDialog', () => {
   }
   const start = () => screen.getByRole('button', { name: 'Start' }) as HTMLButtonElement
   const pick = () => {
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Windows VM' }))
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Source VM' }))
     return screen.getAllByRole('option')
   }
   const fill = () => {
@@ -2031,19 +2088,60 @@ describe('TemplateBuildDialog', () => {
     fireEvent.change(screen.getByLabelText('Template name'), { target: { value: 'win11-rdp' } })
   }
 
-  it('says the source must be off and is never modified, the copy stays off the network, and how long it lasts', () => {
+  it('says the source must be off and is never modified, and the copy stays off the network', () => {
     open()
     const text = screen.getByRole('dialog').textContent
     expect(text).toContain('The VM must be off. It is never modified.')
     expect(text).toContain('The copy stays off the network')
-    expect(text).toContain('10 to 20 minutes')
+    expect(text).not.toMatch(/minutes/)
   })
 
-  it('offers the VMs of the chosen cluster, and only lets an off Windows one be chosen', () => {
+  it('offers the VMs of the chosen cluster with their system, and only lets one be chosen that is off, Windows or Linux', () => {
     open()
     const options = pick()
-    expect(options.map(o => o.textContent!.split(' \u00b7 ')[0])).toEqual(['w2025', 'running-win', 'deb'])
-    expect(options.map(o => o.getAttribute('aria-disabled'))).toEqual(['false', 'true', 'true'])
+    expect(options.map(o => o.textContent)).toEqual([
+      'w2025 \u00b7 #125 \u00b7 pve1 \u00b7 Windows',
+      'running-win \u00b7 #126 \u00b7 pve1 \u00b7 Windows \u00b7 not off',
+      'deb \u00b7 #127 \u00b7 pve1 \u00b7 Linux',
+      'bsd \u00b7 #131 \u00b7 pve1 \u00b7 neither Windows nor Linux',
+      // Its settings were not read yet: the server is the one to say.
+      'unread \u00b7 #132 \u00b7 pve1 \u00b7 unknown system',
+    ])
+    expect(options.map(o => o.getAttribute('aria-disabled'))).toEqual(['false', 'true', 'false', 'true', 'false'])
+  })
+
+  it('helps with the system of the chosen machine', () => {
+    open()
+    const help = () => screen.getByRole('combobox', { name: 'Source VM' }).getAttribute('aria-describedby')!.split(' ').map(id => document.getElementById(id)?.textContent).join(' ')
+    expect(help()).toContain('QEMU guest agent installed and enabled')
+    fireEvent.click(pick()[2])
+    expect(help()).toMatch(/Debian 13.*GNOME.*run commands.*accounts and their files.*every desktop.*freshly installed/)
+    fireEvent.click(pick()[0])
+    expect(help()).not.toMatch(/GNOME/)
+  })
+
+  it('sends a Linux source as any other: the server reads its system', async () => {
+    const { onSubmit, onClose } = open()
+    fireEvent.click(pick()[2])
+    fireEvent.change(screen.getByLabelText('Template name'), { target: { value: 'deb13-vdi' } })
+    fireEvent.click(start())
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).toEqual({ connectionId: 'c1', sourceVmid: 127, sourceNode: 'pve1', name: 'deb13-vdi' })
+  })
+
+  it.each(LOCALES)('says in %s what each system needs, and why a source is refused', async (locale, messages) => {
+    swr.answer = VMS
+    for (const code of ['source_is_desktop', 'source_unsupported_system']) {
+      const { unmount } = renderWithProviders(<TemplateBuildDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn(async () => ({ code }))} />, { locale, messages })
+      const t = messages.vdi.templates
+      fireEvent.mouseDown(screen.getByRole('combobox', { name: t.source }))
+      fireEvent.click(screen.getAllByRole('option')[2])
+      expect(screen.getByText(t.vmHelpLinux)).toBeTruthy()
+      fireEvent.change(screen.getByLabelText(t.newName), { target: { value: 'deb13' } })
+      fireEvent.click(screen.getByRole('button', { name: t.start }))
+      expect((await screen.findByRole('alert')).textContent).toBe(messages.vdi.errors[code])
+      unmount()
+    }
   })
 
   it('sends the source and the name, then closes', async () => {
@@ -2067,6 +2165,8 @@ describe('TemplateBuildDialog', () => {
     ['source_not_qemu', /container/i],
     ['source_is_template', /already a template/],
     ['source_not_windows', /not a Windows/],
+    ['source_is_desktop', /assigned to somebody/],
+    ['source_unsupported_system', /neither Windows nor Linux/],
     ['source_no_agent', /QEMU agent/],
     ['name_taken', /VM or a preparation already has this name/],
     ['storage_not_allowed', /storage cannot be used/],
@@ -2121,7 +2221,7 @@ describe('TemplateBuildDialog', () => {
   it('says why no VM is offered', () => {
     swr.answer = { data: { vms: [] } }
     renderWithProviders(<TemplateBuildDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn()} />)
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Windows VM' }))
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Source VM' }))
     expect(screen.getByText('No VM to offer: only the QEMU VMs of this cluster that you may see are listed, templates excluded.')).toBeTruthy()
   })
 
@@ -2175,7 +2275,7 @@ describe('SessionDialog RDP events', () => {
     ['vdi.desktop.domain_join', 'Desktop joined to the domain'],
     ['vdi.desktop.domain_leave', 'Desktop removed from the domain'],
     ['vdi.desktop.account', 'Account of the desktop changed'],
-    ['vdi.template.build', 'Windows template preparation'],
+    ['vdi.template.build', 'Template preparation'],
   ])('labels %s', (action, label) => {
     swr.answer = { data: {
       session: { id: 's1', desktopId: 'd1', desktopName: 'vdi-sales-1', vmid: 121, poolId: 'p1', poolName: 'sales', vdiUserId: 'alice', vdiUserEmail: 'alice@x.test', vdiUserName: null, protocol: 'rdp', clientIp: null, startedAt: '2026-12-01T10:00:00Z', endedAt: null, closeReason: null, lastSeenAt: '2026-12-01T10:00:00Z', durationSeconds: 5 },

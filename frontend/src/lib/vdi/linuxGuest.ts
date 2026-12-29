@@ -10,6 +10,8 @@ import { pveFetch } from "@/lib/proxmox/client"
 import { RdpTicketData } from "./broker/schemas"
 import { act, AGENT_SILENT, codeOnly, failed, NO_ANSWER, pending, run, text, type Done, type Outcome, type Pending } from "./guestAgent"
 import { CONFIGURE_LINUX_COMMAND, LINUX_ACCOUNT_COMMAND, LINUX_IDENTITY_COMMAND, LINUX_SOURCE_COMMAND, LINUX_STATE_COMMAND } from "./linuxScripts"
+import { LINUX_SEAL_STATE_COMMAND, LINUX_SEAL_WORDS, START_LINUX_SEAL_COMMAND } from "./linuxSealScripts"
+import type { SealState } from "./templateBuildGuest"
 import type { WindowsIdentity } from "./windowsGuest"
 
 export type GuestOs = Pending | { status: "ok"; type: "windows" | "linux" | "other" }
@@ -106,6 +108,39 @@ export async function linuxSource(target: AgentTarget, input: { cloudDrive: bool
   if (!hasStarted(state)) return { status: "pending", detail: `system_${state}` }
   if (!code) return { status: "ready" }
   return code === "build_linux_incomplete" ? { status: "refused", code, detail: missing.join(", ") } : { status: "refused", code }
+}
+
+/**
+ * Starts to take out of a copy what its clones must not share, which goes on
+ * after the answer: see `linuxSealState`. One that is at work, or has ended
+ * well, already answers yes. The copy loses its sessions and its network.
+ */
+export async function startLinuxSeal(target: AgentTarget, input: { cloudDrive: boolean }, signal: AbortSignal): Promise<Done> {
+  const r = await act(target, START_LINUX_SEAL_COMMAND, { cloudDrive: input.cloudDrive }, undefined, signal)
+  return r.ok === false ? failed(codeOnly(r.detail)) : { ok: true }
+}
+
+/**
+ * How the cleaning of `startLinuxSeal` stands. `sealed`: it ended well, and
+ * nothing is left at this moment. `failed`: the words of what is left, or the
+ * step that failed. Pending while it works, and `not_started` before it was
+ * asked for and after a restart of the copy, which only a new `startLinuxSeal`
+ * gets out of.
+ */
+export async function linuxSealState(target: AgentTarget, signal: AbortSignal): Promise<SealState> {
+  const r = await run(target, LINUX_SEAL_STATE_COMMAND, signal, READ_TIMEOUT_MS)
+  if (r.kind !== "answer") return look(r)
+  const { state, left, detail } = r.value
+  const known = Array.isArray(left) && left.every(w => LINUX_SEAL_WORDS.includes(w)) && new Set(left).size === left.length
+  if (known && typeof detail === "string") {
+    if (state === "failed") return { status: "failed", detail: left.length ? left.join(", ") : codeOnly(detail) }
+    if (!left.length && !detail) {
+      if (state === "sealed") return { status: "sealed" }
+      if (state === "running") return { status: "pending" }
+      if (state === "not_started") return { status: "pending", detail: "not_started" }
+    }
+  }
+  return { status: "pending", detail: "unreadable_answer" }
 }
 
 /**

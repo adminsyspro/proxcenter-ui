@@ -10,7 +10,7 @@ vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pveFetch }))
 vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await original<object>()), agentExec: m.exec }))
 
 import { act, AGENT_SILENT, run } from './guestAgent'
-import { configureLinux, desktopSystem, ensureLinuxAccount, guestOs, linuxIdentity, linuxSource, linuxState } from './linuxGuest'
+import { configureLinux, desktopSystem, ensureLinuxAccount, guestOs, linuxIdentity, linuxSealState, linuxSource, linuxState, startLinuxSeal } from './linuxGuest'
 
 const target = { conn: { id: 'c1' } as any, node: 'pve1', vmid: 28643 }
 const signal = new AbortController().signal
@@ -240,6 +240,85 @@ describe('linuxSource', () => {
   it('throws when Proxmox does not answer', async () => {
     breaks(OUTAGE)
     await expect(source()).rejects.toThrow(OUTAGE)
+  })
+})
+
+describe('startLinuxSeal', () => {
+  const seal = (cloudDrive = false) => startLinuxSeal(target, { cloudDrive }, signal)
+
+  it('sends whether there is a drive, on standard input only', async () => {
+    prints({ ok: true })
+    for (const cloudDrive of [true, false]) {
+      m.exec.mockClear()
+      expect(await seal(cloudDrive)).toEqual({ ok: true })
+      expect(m.exec.mock.calls[0][1].slice(0, 3)).toEqual(['/usr/bin/python3', '-I', '-c'])
+      expect(m.exec.mock.calls[0][2]).toBe(`{"cloudDrive":${cloudDrive}}`)
+    }
+  })
+
+  it.each(SILENT)('may have started when the agent is silent: %s', async message => {
+    breaks(message)
+    expect(await seal()).toEqual({ ok: false, detail: AGENT_SILENT })
+  })
+
+  it('may have started when another request is at work', async () => {
+    prints({ ok: false, detail: 'lock: busy 0x00000001' })
+    expect(await seal()).toEqual({ ok: false, detail: AGENT_SILENT })
+  })
+
+  it('passes on a step and a code, and no other text of the guest', async () => {
+    for (const [detail, kept] of [['launch: exit 0x00000001', 'launch: exit 0x00000001'], ['mallory was here', 'script_failed']]) {
+      prints({ ok: false, detail })
+      expect(await seal()).toEqual({ ok: false, detail: kept })
+    }
+    breaks(DISABLED)
+    expect(await seal()).toEqual({ ok: false, detail: 'agent_refused' })
+    breaks(OUTAGE)
+    await expect(seal()).rejects.toThrow(OUTAGE)
+  })
+})
+
+describe('linuxSealState', () => {
+  const CLEAN = { ok: true, state: 'sealed', left: [] as string[], detail: '' }
+  const state = () => linuxSealState(target, signal)
+
+  it('is sealed, at work, or not started', async () => {
+    prints(CLEAN)
+    expect(await state()).toEqual({ status: 'sealed' })
+    prints({ ...CLEAN, state: 'running' })
+    expect(await state()).toEqual({ status: 'pending' })
+    prints({ ...CLEAN, state: 'not_started' })
+    expect(await state()).toEqual({ status: 'pending', detail: 'not_started' })
+  })
+
+  it('names what is left, or the step that failed', async () => {
+    prints({ ...CLEAN, state: 'failed', left: ['ssh_keys', 'machine_id'], detail: 'verify: left 0x00000002' })
+    expect(await state()).toEqual({ status: 'failed', detail: 'ssh_keys, machine_id' })
+    for (const [detail, kept] of [['packages: packages_busy 0x00000001', 'packages: packages_busy 0x00000001'], ['mallory was here', 'script_failed'], ['', 'script_failed']]) {
+      prints({ ...CLEAN, state: 'failed', detail })
+      expect(await state()).toEqual({ status: 'failed', detail: kept })
+    }
+  })
+
+  it.each([
+    { left: ['ssh_keys'] }, { detail: 'verify: left 0x00000001' }, { state: 'mallory' }, { state: null }, { left: undefined }, { left: 'ssh_keys' }, { detail: 7 },
+    { state: 'failed', left: ['mallory'] }, { state: 'failed', left: [['ssh_keys']] }, { state: 'failed', left: ['ssh_keys', 'ssh_keys'] }, { state: 'running', left: ['ssh_keys'] },
+  ])('takes nothing odd, least of all for sealed: %j', async odd => {
+    prints({ ...CLEAN, ...odd })
+    expect(await state()).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+  })
+
+  it('is pending without an answer, or when the look itself failed', async () => {
+    breaks(SILENT[0])
+    expect(await state()).toEqual({ status: 'pending' })
+    for (const [detail, kept] of [['look: link 0x00000000', 'look: link 0x00000000'], ['mallory was here', 'script_failed']]) {
+      prints({ ok: false, detail })
+      expect(await state()).toEqual({ status: 'pending', detail: kept })
+    }
+    prints(CLEAN, { truncated: true })
+    expect(await state()).toEqual({ status: 'pending', detail: 'unreadable_answer' })
+    breaks(OUTAGE)
+    await expect(state()).rejects.toThrow(OUTAGE)
   })
 })
 

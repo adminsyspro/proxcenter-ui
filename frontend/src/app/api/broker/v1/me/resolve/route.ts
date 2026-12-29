@@ -12,6 +12,7 @@ import { isGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError, readBody } from '@/lib/vdi/broker/http'
 import { MAX_GROUPS, ResolveRequest } from '@/lib/vdi/broker/schemas'
 import { entitledPools } from '@/lib/vdi/entitlements'
+import { logVdiFailure } from '@/lib/vdi/log'
 import { journalName } from '@/lib/vdi/principal'
 
 export const runtime = 'nodejs'
@@ -43,7 +44,13 @@ export async function POST(req: Request) {
   const pools = desktopPools.length + new Set(apps.map(a => a.poolId)).size
   if (pools === 0) {
     // Those of the body, not none: it may only be that a pool is paused.
-    if (known) await prisma.vdiUser.updateMany({ where: { id: known.id }, data: { groups } })
+    if (known) {
+      await prisma.vdiUser.updateMany({ where: { id: known.id }, data: { groups } })
+      // Somebody who left them all, or a portal that is no longer given the groups: nothing else tells.
+      if (groups.length === 0 && known.groups.length > 0) {
+        logVdiFailure(`groups of user ${known.id} (realm ${realm.id}) emptied by a refused sign-in through portal ${call.portalId}`, `${known.groups.length} before, 0 after`)
+      }
+    }
     return brokerError('not_entitled', 403)
   }
 

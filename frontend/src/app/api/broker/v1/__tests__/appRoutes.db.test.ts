@@ -806,6 +806,19 @@ describe('a sign-in refused to somebody who had rights', () => {
     expect(await auditRows('vdi.portal.login')).toEqual([])
   })
 
+  it('leaves one line in the log when it empties the groups, with how many there were and no name of theirs', async () => {
+    await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { groups: ['cn=staff', 'cn=guests'] } })
+    for (const _ of [1, 2]) expect(await answer(await signIn([' ']))).toEqual(refusal(403, 'not_entitled'))
+    expect((await alice()).groups).toEqual([])
+    expect(log.mock.calls.flat()).toEqual(['[vdi] groups of user alice (realm r-default) emptied by a refused sign-in through portal portal-a: 2 before, 0 after'])
+  })
+
+  it('says nothing in the log of groups that changed and are not empty, nor of somebody unknown', async () => {
+    await signIn(['cn=guests'])
+    expect(await answer(await brokerCall(resolve.POST, { sub: 'nobody', body: { email: 'x@x.test', name: 'X', groups: [] } }))).toEqual(refusal(403, 'not_entitled'))
+    expect(log).not.toHaveBeenCalled()
+  })
+
   it('keeps the groups it came with while the pools are paused: the rights are back with them', async () => {
     const { vdiSessionId } = await ticket(await open({}, other))
     await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { groups: ['cn=before'] } })

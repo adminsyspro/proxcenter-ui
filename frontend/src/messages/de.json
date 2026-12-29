@@ -17282,7 +17282,7 @@
       "source_is_template": "Diese VM ist bereits eine Vorlage oder die Kopie einer anderen Vorbereitung",
       "source_is_desktop": "Diese VM ist ein Anwendungsserver oder ein bereits benutzter Desktop: Die Dateien ihrer Benutzer kämen auf jeden Desktop. Wählen Sie eine andere",
       "source_unsupported_system": "Laut Proxmox ist diese VM weder Windows noch Linux: Wählen Sie eine andere oder korrigieren Sie den Betriebssystemtyp in ihren Optionen",
-      "source_shared_folder": "Diese VM gibt einen Ordner des Proxmox-Hosts frei, in den ihre Kopie schreiben würde: Entfernen Sie diese Freigabe von der VM",
+      "source_host_access": "Diese VM greift direkt auf einen Ordner, einen Datenträger oder ein Gerät des Proxmox-Hosts zu, und ihre Kopie würde ebenfalls dorthin schreiben: Entfernen Sie die Freigaben, die Geräte und Anschlüsse des Hosts und die QEMU-Argumente aus ihrer Konfiguration",
       "source_no_agent": "Aktivieren Sie den QEMU-Agenten in den VM-Optionen und installieren Sie ihn in ihrem System",
       "storage_not_allowed": "Dieser Speicher kann für die Kopie nicht verwendet werden",
       "storage_no_template": "Dieser Speicher kann keine Vorlage enthalten: Wählen Sie einen anderen",
@@ -17600,13 +17600,14 @@
         "journal": "Protokolle",
         "dbus_id": "D-Bus-Kennung",
         "machine_id": "Rechnerkennung",
-        "guest-exec": "das Recht des QEMU-Agenten, Befehle auszuführen"
+        "guest-exec": "das Recht des QEMU-Agenten, Befehle auszuführen",
+        "processes": "noch laufende Programme der Benutzer"
       },
       "reasons": {
         "packages_busy": "Es wurden gerade Pakete installiert. Starten Sie die Quelle, lassen Sie die Updates abschließen und fahren Sie sie dann herunter.",
         "still_running": "Ein Dienst der Kopie wurde nicht beendet.",
-        "link": "Ein Benutzerordner oder ein Geheimnis darin (.ssh, Verlauf, Schlüsselbund) ist ein Link. Ersetzen Sie diesen Link in der Quelle durch den Ordner oder die Datei selbst.",
-        "other_file_system": "Ein Benutzerordner liegt auf einer Netzwerkfreigabe oder einem nicht unterstützten Dateisystem. Verschieben Sie ihn zurück auf einen Datenträger der Quelle.",
+        "link": "Ein Benutzer- oder Systemordner oder ein zu löschendes Geheimnis (.ssh, Verlauf, Schlüsselbund) ist ein Link. Ersetzen Sie diesen Link in der Quelle durch den Ordner oder die Datei selbst.",
+        "other_file_system": "Ein Benutzer- oder Systemordner liegt auf einer Netzwerkfreigabe oder einem nicht unterstützten Dateisystem. Verschieben Sie ihn zurück auf einen Datenträger der Quelle.",
         "timeout": "Die Bereinigung hat zu lange gedauert."
       },
       "agent": {

@@ -17698,7 +17698,7 @@
       "source_is_template": "Esta VM ya es una plantilla, o la copia de otra preparación",
       "source_is_desktop": "Esta VM es un servidor de aplicaciones o un escritorio ya utilizado: los archivos de sus usuarios estarían en cada escritorio. Elija otra",
       "source_unsupported_system": "Según Proxmox, esta VM no es ni Windows ni Linux: elija otra o corrija el tipo de sistema en sus opciones",
-      "source_shared_folder": "Esta VM comparte una carpeta del host Proxmox y su copia escribiría en ella: quite ese recurso compartido de la VM",
+      "source_host_access": "Esta VM accede directamente a una carpeta, un disco o un dispositivo del host Proxmox, y su copia también escribiría ahí: quite de su configuración los recursos compartidos, los dispositivos y puertos del host y los argumentos de QEMU",
       "source_no_agent": "Active el agente QEMU en las opciones de la VM e instálelo en su sistema",
       "storage_not_allowed": "Este almacenamiento no se puede usar para la copia",
       "storage_no_template": "Este almacenamiento no admite plantillas: elija otro",
@@ -18016,13 +18016,14 @@
         "journal": "registros",
         "dbus_id": "identificador D-Bus",
         "machine_id": "identificador de la máquina",
-        "guest-exec": "el permiso del agente QEMU para ejecutar comandos"
+        "guest-exec": "el permiso del agente QEMU para ejecutar comandos",
+        "processes": "programas de los usuarios aún en ejecución"
       },
       "reasons": {
         "packages_busy": "Se estaban instalando paquetes. Encienda el origen, deje que terminen las actualizaciones y apáguelo.",
         "still_running": "Un servicio de la copia no se detuvo.",
-        "link": "Una carpeta personal, o un secreto que contiene (.ssh, historial, llavero), es un enlace. Sustituya ese enlace por la carpeta o el archivo en el origen.",
-        "other_file_system": "Una carpeta personal está en un recurso de red o en un sistema de archivos no compatible. Devuélvala a un disco del origen.",
+        "link": "Una carpeta personal o del sistema, o un secreto que hay que borrar (.ssh, historial, llavero), es un enlace. Sustituya ese enlace por la carpeta o el archivo en el origen.",
+        "other_file_system": "Una carpeta personal o del sistema está en un recurso de red o en un sistema de archivos no compatible. Devuélvala a un disco del origen.",
         "timeout": "La limpieza tardó demasiado."
       },
       "agent": {

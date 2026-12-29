@@ -17711,7 +17711,7 @@
       "source_is_template": "This VM is already a template, or the copy of another preparation",
       "source_is_desktop": "This VM is an application server, or a desktop that was already used: the files of its users would be on every desktop. Choose another one",
       "source_unsupported_system": "According to Proxmox this VM is neither Windows nor Linux: choose another one, or correct the OS type in its options",
-      "source_shared_folder": "This VM shares a folder of the Proxmox host, and its copy would write in it: detach that share from the VM",
+      "source_host_access": "This VM has direct access to a folder, a disk or a device of the Proxmox host, and its copy would write there too: remove the shares, the devices and ports of the host and the QEMU arguments from its configuration",
       "source_no_agent": "Enable the QEMU agent in the VM options, and install it in its system",
       "storage_not_allowed": "This storage cannot be used for the copy",
       "storage_no_template": "This storage cannot hold a template: choose another one",
@@ -18029,13 +18029,14 @@
         "journal": "logs",
         "dbus_id": "D-Bus identifier",
         "machine_id": "system identifier",
-        "guest-exec": "the right of the QEMU agent to run commands"
+        "guest-exec": "the right of the QEMU agent to run commands",
+        "processes": "programs of the users still running"
       },
       "reasons": {
         "packages_busy": "Packages were being installed. Start the source, let the updates finish, then shut it down.",
         "still_running": "A service of the copy did not stop.",
-        "link": "A home folder, or a secret in it (.ssh, history, keyring), is a link. Replace that link with the folder or the file itself in the source.",
-        "other_file_system": "A home folder is on a network share, or on a file system that is not supported. Move it back to a disk of the source.",
+        "link": "A home or system folder, or a secret to erase (.ssh, history, keyring), is a link. Replace that link with the folder or the file itself in the source.",
+        "other_file_system": "A home or system folder is on a network share, or on a file system that is not supported. Move it back to a disk of the source.",
         "timeout": "The cleaning took too long."
       },
       "agent": {

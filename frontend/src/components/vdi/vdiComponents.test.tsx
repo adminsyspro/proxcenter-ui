@@ -1972,6 +1972,8 @@ describe('TemplateBuildsList', () => {
     ['build_seal_failed', 'packages: packages_busy 0x00000001', 'let the updates finish'],
     ['build_seal_failed', 'user_secrets: link 0x00000000', 'Replace that link with the folder or the file itself'],
     ['build_seal_failed', 'user_secrets: other_file_system 0x00000000', 'on a network share'],
+    ['build_seal_failed', 'processes, journal', 'Still there: programs of the users still running, logs'],
+    ['build_seal_failed', 'settings: link 0x00000001', 'home or system folder'],
     ['build_seal_failed', 'seal: timeout 0x00000001', 'The cleaning took too long'],
     ['build_timeout', 'agent_refused', 'The QEMU agent refused the command'],
     ['build_timeout', 'system_starting', 'had not finished starting'],
@@ -2183,7 +2185,7 @@ describe('TemplateBuildDialog', () => {
 
   it.each(LOCALES)('says in %s what each system needs, and why a source is refused', async (locale, messages) => {
     swr.answer = VMS
-    for (const code of ['source_is_desktop', 'source_unsupported_system', 'source_shared_folder']) {
+    for (const code of ['source_is_desktop', 'source_unsupported_system', 'source_host_access']) {
       const { unmount } = renderWithProviders(<TemplateBuildDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn(async () => ({ code }))} />, { locale, messages })
       const t = messages.vdi.templates
       fireEvent.mouseDown(screen.getByRole('combobox', { name: t.source }))
@@ -2218,7 +2220,7 @@ describe('TemplateBuildDialog', () => {
     ['source_is_template', /already a template/],
     ['source_is_desktop', /application server, or a desktop that was already used/],
     ['source_unsupported_system', /neither Windows nor Linux/],
-    ['source_shared_folder', /shares a folder of the Proxmox host.*detach that share/],
+    ['source_host_access', /direct access to a folder, a disk or a device of the Proxmox host.*remove the shares/],
     ['source_no_agent', /QEMU agent/],
     ['name_taken', /VM or a preparation already has this name/],
     ['storage_not_allowed', /storage cannot be used/],

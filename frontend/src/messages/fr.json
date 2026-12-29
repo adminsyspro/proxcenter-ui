@@ -17712,7 +17712,7 @@
       "source_is_template": "Cette machine est déjà un modèle, ou la copie d'une autre préparation",
       "source_is_desktop": "Cette machine est un serveur d'applications, ou un poste déjà utilisé : les fichiers de ses utilisateurs iraient sur chaque poste. Choisissez-en une autre",
       "source_unsupported_system": "D'après Proxmox, cette machine n'est ni Windows ni Linux : choisissez-en une autre, ou corrigez le type de système dans ses options",
-      "source_shared_folder": "Cette machine partage un dossier de l'hôte Proxmox, et sa copie y écrirait : retirez ce partage de la machine",
+      "source_host_access": "Cette machine accède directement à un dossier, un disque ou un périphérique de l'hôte Proxmox, et sa copie y écrirait aussi : retirez de sa configuration les partages, les périphériques et ports de l'hôte, et les arguments QEMU",
       "source_no_agent": "Activez l'agent QEMU dans les options de la machine et installez-le dans son système",
       "storage_not_allowed": "Ce stockage ne peut pas recevoir la copie",
       "storage_no_template": "Ce stockage ne peut pas porter un modèle : choisissez-en un autre",
@@ -18030,13 +18030,14 @@
         "journal": "journaux",
         "dbus_id": "identifiant D-Bus",
         "machine_id": "identifiant de la machine",
-        "guest-exec": "le droit de l'agent QEMU d'exécuter des commandes"
+        "guest-exec": "le droit de l'agent QEMU d'exécuter des commandes",
+        "processes": "programmes encore ouverts des utilisateurs"
       },
       "reasons": {
         "packages_busy": "Des paquets étaient en cours d'installation. Allumez la machine source, laissez les mises à jour se terminer, puis éteignez-la.",
         "still_running": "Un service de la copie ne s'est pas arrêté.",
-        "link": "Un dossier personnel, ou un secret qu'il contient (.ssh, historique, trousseau), est un lien. Remplacez ce lien par le dossier ou le fichier lui-même dans la machine source.",
-        "other_file_system": "Un dossier personnel est sur un partage réseau, ou sur un système de fichiers non pris en charge. Ramenez-le sur un disque de la machine source.",
+        "link": "Un dossier personnel ou système, ou un secret à effacer (.ssh, historique, trousseau), est un lien. Remplacez ce lien par le dossier ou le fichier lui-même dans la machine source.",
+        "other_file_system": "Un dossier personnel ou système est sur un partage réseau, ou sur un système de fichiers non pris en charge. Ramenez-le sur un disque de la machine source.",
         "timeout": "Le nettoyage a duré trop longtemps."
       },
       "agent": {

@@ -17698,7 +17698,7 @@
       "source_is_template": "此虚拟机已是模板，或是另一个准备任务的副本",
       "source_is_desktop": "此虚拟机是应用服务器，或已使用过的桌面，其用户的文件会出现在每个桌面上：请选择其他虚拟机",
       "source_unsupported_system": "根据 Proxmox，此虚拟机既非 Windows 也非 Linux：请选择其他虚拟机，或在其选项中更正操作系统类型",
-      "source_shared_folder": "此虚拟机共享了 Proxmox 主机的文件夹，其副本会写入该文件夹：请从虚拟机中移除该共享",
+      "source_host_access": "此虚拟机直接访问 Proxmox 主机的文件夹、磁盘或设备，其副本也会写入其中：请从其配置中移除共享、主机的设备和端口，以及 QEMU 参数",
       "source_no_agent": "请在虚拟机选项中启用 QEMU 代理，并在其系统中安装",
       "storage_not_allowed": "此存储不能用于副本",
       "storage_no_template": "此存储无法存放模板：请选择其他存储",
@@ -18016,13 +18016,14 @@
         "journal": "日志",
         "dbus_id": "D-Bus 标识",
         "machine_id": "机器标识",
-        "guest-exec": "QEMU 代理执行命令的权限"
+        "guest-exec": "QEMU 代理执行命令的权限",
+        "processes": "仍在运行的用户程序"
       },
       "reasons": {
         "packages_busy": "当时正在安装软件包。请启动源虚拟机，等待更新完成，然后将其关机。",
         "still_running": "副本的某个服务未能停止。",
-        "link": "某个主目录或其中的机密信息（.ssh、历史记录、密钥环）是链接。请在源虚拟机中将该链接替换为实际的文件夹或文件。",
-        "other_file_system": "某个主目录位于网络共享或不受支持的文件系统上。请将其移回源虚拟机的磁盘。",
+        "link": "某个主目录、系统文件夹或要清除的机密信息（.ssh、历史记录、密钥环）是链接。请在源虚拟机中将该链接替换为实际的文件夹或文件。",
+        "other_file_system": "某个主目录或系统文件夹位于网络共享或不受支持的文件系统上。请将其移回源虚拟机的磁盘。",
         "timeout": "清理耗时过长。"
       },
       "agent": {

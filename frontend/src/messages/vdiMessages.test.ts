@@ -110,7 +110,7 @@ const requiredKeys = [
   ].flatMap(c => [`vdi.errors.${c}`, `vdi.remedies.${c}`]),
   ...[
     'pool_changed', 'certificate_changed', 'vm_missing', 'desktop_off', 'agent_unavailable', 'desktop_not_prepared', 'not_enough_space',
-    'source_running', 'source_not_qemu', 'source_is_template', 'source_is_desktop', 'source_unsupported_system', 'source_shared_folder', 'source_no_agent', 'storage_not_allowed',
+    'source_running', 'source_not_qemu', 'source_is_template', 'source_is_desktop', 'source_unsupported_system', 'source_host_access', 'source_no_agent', 'storage_not_allowed',
     'storage_no_template', 'quota_exceeded', 'template_in_use', 'tenant_networks_missing', 'networks_required', 'network_not_allowed', 'rdp_template_os', 'rdp_domain_windows_template', 'forbidden',
     'domain_not_found', 'ad_not_ours', 'ad_domain_unknown', 'ad_gone_elsewhere', 'ad_forgotten', 'vm_left', 'vm_and_computer_left', 'vm_left_computer_unsure', 'computer_not_stuck',
   ].map(c => `vdi.errors.${c}`),

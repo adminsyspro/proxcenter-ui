@@ -17698,7 +17698,7 @@
       "source_is_template": "이 VM은 이미 템플릿이거나 다른 준비 작업의 복제본입니다",
       "source_is_desktop": "이 VM은 애플리케이션 서버이거나 이미 사용된 데스크톱입니다. 사용자의 파일이 모든 데스크톱에 복제되므로 다른 VM을 선택하세요",
       "source_unsupported_system": "Proxmox에 따르면 이 VM은 Windows도 Linux도 아닙니다. 다른 VM을 선택하거나 VM 옵션에서 OS 유형을 수정하세요",
-      "source_shared_folder": "이 VM은 Proxmox 호스트의 폴더를 공유하며 복제본이 그 폴더에 쓰게 됩니다. VM에서 해당 공유를 제거하세요",
+      "source_host_access": "이 VM은 Proxmox 호스트의 폴더, 디스크 또는 장치에 직접 접근하며 복제본도 그곳에 쓰게 됩니다. VM 구성에서 공유, 호스트의 장치와 포트, QEMU 인수를 제거하세요",
       "source_no_agent": "VM 옵션에서 QEMU 에이전트를 켜고 VM의 시스템에 설치하세요",
       "storage_not_allowed": "이 스토리지는 복제본에 사용할 수 없습니다",
       "storage_no_template": "이 스토리지에는 템플릿을 둘 수 없습니다. 다른 스토리지를 선택하세요",
@@ -18016,13 +18016,14 @@
         "journal": "로그",
         "dbus_id": "D-Bus ID",
         "machine_id": "머신 ID",
-        "guest-exec": "QEMU 에이전트의 명령 실행 권한"
+        "guest-exec": "QEMU 에이전트의 명령 실행 권한",
+        "processes": "아직 실행 중인 사용자 프로그램"
       },
       "reasons": {
         "packages_busy": "패키지를 설치하는 중이었습니다. 원본을 켜서 업데이트를 끝낸 다음 종료하세요.",
         "still_running": "복제본의 서비스가 중지되지 않았습니다.",
-        "link": "홈 폴더 또는 그 안의 비밀 정보(.ssh, 기록, 키링)가 링크입니다. 원본에서 링크를 실제 폴더나 파일로 바꾸세요.",
-        "other_file_system": "홈 폴더가 네트워크 공유 또는 지원되지 않는 파일 시스템에 있습니다. 원본의 디스크로 옮기세요.",
+        "link": "홈 폴더나 시스템 폴더, 또는 지워야 할 비밀 정보(.ssh, 기록, 키링)가 링크입니다. 원본에서 링크를 실제 폴더나 파일로 바꾸세요.",
+        "other_file_system": "홈 폴더나 시스템 폴더가 네트워크 공유 또는 지원되지 않는 파일 시스템에 있습니다. 원본의 디스크로 옮기세요.",
         "timeout": "정리 작업이 너무 오래 걸렸습니다."
       },
       "agent": {

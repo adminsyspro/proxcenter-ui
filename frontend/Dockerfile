@@ -9,15 +9,11 @@ WORKDIR /app
 
 # Copy package files (including lock file for reproducible builds)
 COPY package.json package-lock.json ./
-COPY scripts/ssh2-pqc ./scripts/ssh2-pqc
 
 # Install dependencies WITHOUT running postinstall (source files not yet
 # available). No native modules left to compile since better-sqlite3 was
 # dropped (post-step-2.7 cleanup), so we skip python/make/g++ entirely.
-# Then give ssh2 the post-quantum key exchange of OpenSSH 10
-# (mlkem768x25519-sha256): the build fails if the patch no longer applies.
-RUN npm ci --legacy-peer-deps --ignore-scripts \
- && node scripts/ssh2-pqc/apply.mts
+RUN npm ci --legacy-peer-deps --ignore-scripts
 
 # ========================================
 # Stage 2: Builder

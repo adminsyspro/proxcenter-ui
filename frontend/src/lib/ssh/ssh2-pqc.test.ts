@@ -1,6 +1,6 @@
-// The installed ssh2 carries mlkem768x25519-sha256 (scripts/ssh2-pqc/apply.mts,
-// run after every `npm ci`). A failure here means that step was skipped: every
-// SSH connection to a Proxmox node would quietly fall back to curve25519-sha256.
+// ssh2 has mlkem768x25519-sha256 since 2.0.0, on a Node with ML-KEM (24.7+). A
+// failure here means one of the two lost it: every SSH connection to a Proxmox
+// node would quietly fall back to curve25519-sha256.
 
 import type { AddressInfo } from 'node:net'
 

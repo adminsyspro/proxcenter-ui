@@ -220,7 +220,8 @@ describe('VDI messages', () => {
     const { templates, remedies, servers } = locales[locale].vdi
     for (const piece of ['Debian 13', 'GNOME', 'gnome-remote-desktop', 'python3', 'openssl', 'dconf', 'QEMU']) expect(templates.vmHelpLinux).toContain(piece)
     expect(remedies.build_linux_unsupported).toContain('Debian 13')
-    expect(remedies.build_fixed_network).toContain('DHCP')
+    // Also said of settings that could not be read, and of a cloud image without its drive.
+    expect(remedies.build_fixed_network).toMatch(/DHCP.*MAC.*cloud-init/)
     expect(remedies.rdp_linux_incomplete).toContain('VDI')
     expect(servers.remedies.rdp_not_generalized).toContain('Windows')
   })

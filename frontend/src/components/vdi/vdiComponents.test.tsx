@@ -2165,7 +2165,7 @@ describe('TemplateBuildDialog', () => {
     ['source_not_qemu', /container/i],
     ['source_is_template', /already a template/],
     ['source_not_windows', /not a Windows/],
-    ['source_is_desktop', /assigned to somebody/],
+    ['source_is_desktop', /VDI desktop or server that was already used/],
     ['source_unsupported_system', /neither Windows nor Linux/],
     ['source_no_agent', /QEMU agent/],
     ['name_taken', /VM or a preparation already has this name/],

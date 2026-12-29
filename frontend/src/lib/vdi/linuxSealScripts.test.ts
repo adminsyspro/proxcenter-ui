@@ -144,7 +144,7 @@ function seal(cloudDrive = false, change?: (text: string) => string) {
   const r = runUnit(change)
   return { status: r.status, ...r.answer() }
 }
-const SEALED = { ok: true, state: 'sealed', left: [], detail: '' }
+const SEALED = { ok: true, state: 'sealed', left: [], detail: '', unlinked: false }
 
 /** Every file, link and empty folder but those of the test itself. */
 function files(folder = ''): Record<string, string> {
@@ -327,7 +327,7 @@ describe('the start', () => {
 describe('the cleaning', () => {
   it('erases all that a clone must not have, and nothing else', () => {
     const before = files()
-    expect(seal()).toEqual({ status: 0, ok: true })
+    expect(seal()).toEqual({ status: 0, ok: true, unlinked: false })
     const after = files()
     for (const [word, paths] of Object.entries(SECRETS)) for (const path of paths) expect(there(path), `${word} ${path}`).toBe(false)
     for (const path of KEPT) expect(after[path], path).toBe(before[path])
@@ -375,7 +375,7 @@ describe('the cleaning', () => {
       expect(n, what).toBeGreaterThanOrEqual(0)
       return n
     }
-    const order = ['stop *.timer apt-daily.service unattended-upgrades.service', 'display-manager.service', 'stop user.slice', 'cloud-init clean', 'stop systemd-random-seed.service', 'mask --runtime systemd-random-seed.service', 'journalctl --relinquish-var', 'fstrim -a'].map(when)
+    const order = ['stop *.timer apt-daily.service unattended-upgrades.service', 'display-manager', 'stop user.slice', 'cloud-init clean', 'stop systemd-random-seed.service', 'mask --runtime systemd-random-seed.service', 'journalctl --relinquish-var', 'fstrim -a'].map(when)
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(all[when('stop user.slice')]).toContain('etc/proxcenter-vdi home/alice/.ssh')
     expect(all[when('stop systemd-random-seed.service')]).toMatch(/^var\/lib\/systemd\/random-seed var\/log\/syslog.1 \| machine-id 33 /)
@@ -395,7 +395,7 @@ describe('the cleaning', () => {
 
   it('needs no SSH server, NetworkManager, cloud-init, D-Bus, dhclient, journal or disk to trim', () => {
     for (const path of ['/etc/ssh', '/etc/NetworkManager', '/var/lib/NetworkManager', '/etc/cloud', '/var/lib/cloud', '/var/lib/dbus', '/var/lib/dhcp', '/var/lib/dhcpcd', '/etc/network', '/etc/udev', '/var/log', '/var/tmp', '/boot', '/efi', '/usr/bin/cloud-init', '/usr/bin/journalctl', '/usr/bin/fstrim']) rmSync(at(path), { recursive: true })
-    expect(seal()).toEqual({ status: 0, ok: true })
+    expect(seal()).toEqual({ status: 0, ok: true, unlinked: false })
     expect(there('/etc/cloud')).toBe(false)
     expect(there('/var/lib/dbus')).toBe(false)
     expect(state()).toEqual(SEALED)
@@ -405,7 +405,7 @@ describe('the cleaning', () => {
     command('journalctl', 'exit 3')
     expect(seal()).toEqual({ status: 1, ok: false, detail: 'journal: exit 0x00000003' })
     expect(read('/etc/machine-id')).toBe(`${OLD_ID}\n`)
-    expect(state()).toEqual({ ok: true, state: 'failed', left: [], detail: 'journal: exit 0x00000003' })
+    expect(state()).toEqual({ ok: true, state: 'failed', left: [], detail: 'journal: exit 0x00000003', unlinked: false })
   })
 
   it.each(['lib/dpkg/lock-frontend', 'lib/dpkg/lock', 'lib/apt/lists/lock', 'cache/apt/archives/lock'])('touches nothing while packages are being installed: %s', async name => {
@@ -480,12 +480,19 @@ describe('a home', () => {
 })
 
 describe('the mounts', () => {
-  const mount = (point: string, kind: string, from = '/') => put('/proc/self/mountinfo', `${read('/proc/self/mountinfo')}40 24 0:44 ${from} ${point} rw,relatime shared:9 master:2 - ${kind} something rw\n`)
+  /** Mounts on what is seen as `/`, or on the mount `parent`, and gives the number of the new one. */
+  function mount(point: string, kind: string, from = '/', parent = 24) {
+    const all = read('/proc/self/mountinfo')
+    const id = point === '/' ? 24 : 40 + all.split('\n').length
+    const line = `${id} ${point === '/' ? 1 : parent} 0:44 ${from} ${point} rw,relatime shared:9 master:2 - ${kind} something rw\n`
+    put('/proc/self/mountinfo', point === '/' ? all.replace(/^24 .*\n/m, line) : all + line)
+    return id
+  }
   const REFUSED = 'other_file_system 0x00000000'
 
   it.each([['/home', 'xfs'], ['/home/alice', 'ext4'], ['/var', 'btrfs', '/@var'], ['/var/log', 'f2fs'], ['/var/log/audit', 'ext3'], ['/', 'btrfs', '/@rootfs'], ['/var/tmp', 'ext4'], ['/mnt/nas', 'nfs4'], ['/run/user/1000/doc', 'fuse.portal'], ['/etc/resolv.conf', 'ext4'], ['/boot', 'vfat'], ['/home', 'ext4', '/a\u00a0b']])('of a disk of the copy are cleaned like the rest, and others are not looked at: %s, %s', (point, kind, from?: string) => {
     mount(point, kind, from)
-    expect(seal()).toEqual({ status: 0, ok: true })
+    expect(seal()).toEqual({ status: 0, ok: true, unlinked: false })
     expect(there('/home/alice/.ssh')).toBe(false)
     expect(state()).toEqual(SEALED)
   })
@@ -493,8 +500,9 @@ describe('the mounts', () => {
   it.each([
     ['/', 'overlay', 'rdp_keys'], ['/home', 'nfs4', 'user_secrets'], ['/home/alice', 'fuse.sshfs', 'user_secrets'], ['/home/alice', 'tmpfs', 'user_secrets'], ['/home/alice/Documents', 'ext4', 'user_secrets'], ['/home/alice/.ssh/far\\040away', 'cifs', 'user_secrets'],
     ['/var', 'virtiofs', 'user_secrets'], ['/var/log', '9p', 'journal'], ['/var/log/app', 'virtiofs', 'journal'], ['/var/log/journal', 'nfs', 'journal'], ['/var/tmp', 'virtiofs', 'journal'], ['/var/tmp/share', 'ext4', 'journal'], ['/tmp', '9p', 'journal'], ['/var/crash', 'nfs', 'journal'],
-    ['/var/mail', 'nfs', 'user_secrets'], ['/var/lib/cloud', 'virtiofs', 'cloud_state'], ['/var/lib/cloud/data', 'ext4', 'cloud_state'], ['/etc/proxcenter-vdi', 'virtiofs', 'rdp_keys'], ['/etc/ssh', 'virtiofs', 'ssh_keys'], ['/etc/netplan', 'virtiofs', 'settings'], ['/var/lib/dbus', 'tmpfs', 'settings'],
+    ['/var/mail', 'nfs', 'user_secrets'], ['/var/lib/cloud', 'virtiofs', 'cloud_state'], ['/var/lib/cloud/data', 'ext4', 'cloud_state'], ['/etc/proxcenter-vdi', 'virtiofs', 'rdp_keys'], ['/etc/ssh', 'virtiofs', 'ssh_keys'], ['/etc/netplan', 'virtiofs', 'settings'], ['/etc/cloud', 'tmpfs', 'settings'], ['/etc', 'tmpfs', 'settings'], ['/var/lib/dbus', 'tmpfs', 'settings'],
   ])('of anything else end the cleaning before it erases: %s, %s', (point, kind, word) => {
+    if (point === '/var/tmp/share') mkdirSync(at(point))
     mount(point, kind)
     const before = files()
     expect(seal()).toEqual({ status: 1, ok: false, detail: `${word}: ${REFUSED}` })
@@ -517,9 +525,68 @@ describe('the mounts', () => {
   })
 
   it('count by the last one at a place', () => {
-    mount('/home', 'nfs4')
-    mount('/home', 'ext4')
+    mount('/home', 'ext4', '/', mount('/home', 'nfs4'))
     expect(seal()).toMatchObject({ ok: true })
+  })
+
+  it.each(['/srv', '/srv/alice'])('are not believed once another one covers them, over %s', top => {
+    put('/etc/passwd', read('/etc/passwd').replace('/home/alice', '/srv/alice'))
+    const under = mount('/srv/alice', 'ext4')
+    mount(top, 'nfs4', '/', top === '/srv' ? 24 : under)
+    expect(seal()).toMatchObject({ ok: false, detail: `user_secrets: ${REFUSED}` })
+  })
+
+  it('that another one covers are no matter, and those on that one are', () => {
+    mount('/home/alice/Documents', 'nfs4')
+    const over = mount('/home', 'ext4')
+    expect(seal()).toMatchObject({ ok: true })
+    mount('/home/alice/Documents', 'nfs4', '/', over)
+    unit(NEVER_RAN)
+    expect(seal()).toMatchObject({ ok: false, detail: `user_secrets: ${REFUSED}` })
+  })
+
+  it('of before the disk of the system are told first, and are not under it', () => {
+    put('/proc/self/mountinfo', read('/proc/self/mountinfo').replace(/^(24 .*\n)([^]*)$/, '$2$1'))
+    expect(seal()).toMatchObject({ ok: true })
+    expect(there('/tmp/of-this-start')).toBe(true)
+  })
+
+  it.each([
+    ['/var/tmp', '/var/tmp/of-alice'], ['/var/tmp/of-alice.d', '/var/tmp/of-alice.d/x'], ['/var/crash', '/var/crash/x.crash'], ['/var/log', '/var/log/syslog'], ['/var/log/app', '/var/log/app/app.log'], ['/var/lib/cloud', '/var/lib/cloud/data/instance-id'],
+    ['/var/lib/dhcp', '/var/lib/dhcp/dhclient.ens18.leases'], ['/etc/proxcenter-vdi', '/etc/proxcenter-vdi/rdp.key'], ['/var/mail', '/var/mail/alice'], ['/var/lib/systemd', '/var/lib/systemd/credential.secret'],
+  ])('in memory are left alone, since no clone has them: %s', (point, path) => {
+    put(path, 'in memory')
+    command('cloud-init')
+    mount(point, 'tmpfs')
+    expect(seal()).toMatchObject({ ok: true })
+    // The seed service, stopped, writes there too.
+    expect(read(path)).toBe('in memory')
+    expect(state()).toEqual(SEALED)
+  })
+
+  describe('below the home of an account of the system', () => {
+    beforeEach(() => put('/etc/passwd', `${read('/etc/passwd')}www-data:x:33:33::/var/www:/usr/sbin/nologin\ndeploy:x:997:997::/home/deploy:/bin/sh\n`))
+
+    it.each(['/var/www/html', '/var/www/.sshd', '/var/www/.config/other', '/root/data', '/var/lib/service/files'])('are its data, and stay: %s', point => {
+      put('/var/www/.ssh/id_rsa')
+      put(`${point}/.ssh/id_rsa`, 'theirs')
+      mount(point, 'nfs4')
+      expect(seal()).toMatchObject({ ok: true })
+      expect(there('/var/www/.ssh')).toBe(false)
+      expect(read(`${point}/.ssh/id_rsa`)).toBe('theirs')
+      expect(state()).toEqual(SEALED)
+    })
+
+    it.each(['/var/www/.ssh', '/var/www/.config', '/var/www/.config/gh', '/var/www/.ssh/keys', '/root/.local/share/Trash/files/x', '/var/www/.bash_history', '/home/deploy/data', '/home/bob/data', '/home/alice/data'])('are refused where something is erased, and in the home of a person: %s', point => {
+      put('/var/www/.ssh/id_rsa')
+      put('/home/deploy/.bashrc')
+      if (point === '/var/www/.config/gh') mkdirSync(at(point), { recursive: true })
+      if (point.endsWith('_history')) put(point)
+      mount(point, 'ext4')
+      const before = files()
+      expect(seal()).toEqual({ status: 1, ok: false, detail: `user_secrets: ${REFUSED}` })
+      expect(files()).toEqual(before)
+    })
   })
 
   it('say whether /tmp is on the disk: it is then cleaned too', () => {
@@ -580,8 +647,8 @@ describe('what still runs', () => {
 
   it('stops what lets somebody in', () => {
     seal()
-    const stop = calls().find(c => c.startsWith('systemctl --no-block stop *.timer cron.service'))!
-    for (const name of ['*getty@*.service', 'ssh*.socket', 'ssh*.service', 'cron.service', 'display-manager.service']) expect(stop.split(' ')).toContain(name)
+    const stop = calls().find(c => c.startsWith('systemctl --no-block stop *.timer cron '))!
+    for (const name of ['*getty@*.service', 'ssh*.socket', 'ssh*.service', 'cron', 'display-manager', 'docker.s*', 'containerd', 'podman*', 'libpod*']) expect(stop.split(' ')).toContain(name)
   })
 
   it('ends a process of an account, wherever it runs, before its home is cleaned', () => {
@@ -595,7 +662,7 @@ describe('what still runs', () => {
   it('is named by the state when it came after', () => {
     seal()
     const pid = hers()
-    expect(state()).toEqual({ ok: true, state: 'failed', left: ['processes'], detail: '' })
+    expect(state()).toEqual({ ok: true, state: 'failed', left: ['processes'], detail: '', unlinked: false })
     // It only looks.
     expect(readFileSync(`/proc/${pid}/status`, 'utf8')).toMatch(/^State:\tS/m)
   })
@@ -713,38 +780,56 @@ describe('the bytes of what is erased', () => {
         const changed = text.replace('MOST_SECONDS=120', 'MOST_SECONDS=0')
         expect(changed).not.toBe(text)
         return changed
-      })).toMatchObject({ ok: true })
+      })).toEqual({ status: 0, ok: true, unlinked: true })
       expect(there('/var/log/huge.1')).toBe(false)
       expect(bytes(fd).toString()).toBe(SECRET)
+      expect(state()).toEqual({ ...SEALED, unlinked: true })
     } finally {
       closeSync(fd)
     }
   })
 
+  it('are told of when they could not be written over, and no name of a file is', () => {
+    expect(seal(false, text => {
+      const changed = text.replace('os.pwrite(fd,', '(_ for _ in ()).throw(OSError(errno.EIO, "x")) if "syslog.1" in str(name) else os.pwrite(fd,')
+      expect(changed).not.toBe(text)
+      return changed
+    })).toEqual({ status: 0, ok: true, unlinked: true })
+    expect(there('/var/log/syslog.1')).toBe(false)
+    expect(state()).toEqual({ ...SEALED, unlinked: true })
+  })
+
   it('are no matter for a pipe or a socket, which nobody waits for', () => {
     for (const path of ['/home/alice/.ssh/pipe', '/var/tmp/pipe']) expect(spawnSync('/usr/bin/mkfifo', [at(path)]).status).toBe(0)
     expect(spawnSync('/usr/bin/python3', ['-I', '-c', 'import os, socket, sys\nos.chdir(sys.argv[1])\nsocket.socket(socket.AF_UNIX).bind("s")', at('/home/alice/.ssh')]).status).toBe(0)
-    expect(seal()).toEqual({ status: 0, ok: true })
+    expect(seal()).toEqual({ status: 0, ok: true, unlinked: false })
   })
 })
 
 describe('the state', () => {
   it('is never sealed without a cleaning, however clean the computer is', () => {
-    expect(state()).toEqual({ ok: true, state: 'inactive', left: [], detail: '' })
+    expect(state()).toEqual({ ok: true, state: 'inactive', left: [], detail: '', unlinked: false })
     seal()
     expect(state()).toEqual(SEALED)
     // systemd has forgotten the unit, and /run is empty.
     rmSync(at('/run'), { recursive: true })
     unit(NEVER_RAN)
-    expect(state()).toEqual({ ok: true, state: 'inactive', left: [], detail: '' })
+    expect(state()).toEqual({ ok: true, state: 'inactive', left: [], detail: '', unlinked: false })
   })
 
   it('is running until the unit has ended', () => {
     seal()
     for (const now of [RUNNING, 'Transient=yes\nActiveState=activating\nSubState=start\nResult=success\n', 'Transient=yes\nActiveState=deactivating\nSubState=stop-sigterm\nResult=timeout\n']) {
       unit(now)
-      expect(state(), now).toEqual({ ok: true, state: 'running', left: [], detail: '' })
+      expect(state(), now).toEqual({ ok: true, state: 'running', left: [], detail: '', unlinked: false })
     }
+  })
+
+  it.each([[ENDED, ''], [ENDED, '{"ok":false}'], [ENDED, '{'], [ENDED.replace('=yes', '=no'), '{"ok":true}']])('is no seal without the answer of our own unit: %j, %j', (now, said) => {
+    seal()
+    unit(now)
+    put(`${RUN}/seal.json`, said)
+    expect(state()).toEqual({ ok: true, state: 'failed', left: [], detail: 'seal: no_answer 0x00000001', unlinked: false })
   })
 
   it('names what is there again, one by one', () => {
@@ -752,7 +837,7 @@ describe('the state', () => {
     for (const [word, paths] of Object.entries(SECRETS)) {
       for (const path of [...paths, ...(word === 'journal' ? LOGS : [])].filter(p => !['/var/log/wtmp', '/var/lib/wtmpdb/wtmp.db'].includes(p))) {
         put(path)
-        expect(state(), path).toEqual({ ok: true, state: 'failed', left: [word], detail: '' })
+        expect(state(), path).toEqual({ ok: true, state: 'failed', left: [word], detail: '', unlinked: false })
         if (LOGS.includes(path)) {
           put(path, '')
           continue
@@ -801,14 +886,14 @@ describe('the state', () => {
 
   it.each([['timeout', 'seal: timeout 0x00000001'], ['oom-kill', 'seal: oom_kill 0x00000001'], ['exit-code', 'seal: exit_code 0x00000001']])('says how a unit without an answer ended: %s', (result, detail) => {
     unit(failedBy(result))
-    expect(state()).toEqual({ ok: true, state: 'failed', left: [], detail })
+    expect(state()).toEqual({ ok: true, state: 'failed', left: [], detail, unlinked: false })
   })
 
   it('names what the last look of the cleaning still found', () => {
     // Written again behind it, as by a service nobody knows.
     command('fstrim', `echo again > '${root}/var/log/daemon.log'`)
     expect(seal()).toEqual({ status: 1, ok: false, detail: 'verify: left 0x00000000' })
-    expect(state()).toEqual({ ok: true, state: 'failed', left: ['journal'], detail: 'verify: left 0x00000000' })
+    expect(state()).toEqual({ ok: true, state: 'failed', left: ['journal'], detail: 'verify: left 0x00000000', unlinked: false })
   })
 })
 
@@ -836,8 +921,8 @@ describe('a cleaning that was killed', () => {
     copy()
     start()
     expect(runUnit(killedAt(step)).signal).toBe('SIGKILL')
-    expect(state()).toEqual({ ok: true, state: 'failed', left: [], detail: 'seal: signal 0x00000001' })
-    expect(seal()).toEqual({ status: 0, ok: true })
+    expect(state()).toEqual({ ok: true, state: 'failed', left: [], detail: 'seal: signal 0x00000001', unlinked: false })
+    expect(seal()).toEqual({ status: 0, ok: true, unlinked: false })
     expect(calls()).toContain(`systemctl reset-failed ${UNIT}`)
     expect(files()).toEqual(expected)
     expect(state()).toEqual(SEALED)
@@ -851,7 +936,7 @@ describe('a cleaning that was killed', () => {
       return changed
     })
     expect(state().state).toBe('failed')
-    expect(seal()).toEqual({ status: 0, ok: true })
+    expect(seal()).toEqual({ status: 0, ok: true, unlinked: false })
     expect(state()).toEqual(SEALED)
   })
 })

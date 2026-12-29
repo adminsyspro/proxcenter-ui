@@ -132,12 +132,16 @@ export async function startLinuxSeal(target: AgentTarget, input: { cloudDrive: b
 export async function linuxSealState(target: AgentTarget, signal: AbortSignal): Promise<SealState> {
   const r = await run(target, LINUX_SEAL_STATE_COMMAND, signal, READ_TIMEOUT_MS)
   if (r.kind !== "answer") return look(r)
-  const { state, left, detail } = r.value
+  const { state, left, detail, unlinked } = r.value
   const known = Array.isArray(left) && left.every(w => LINUX_SEAL_WORDS.includes(w)) && new Set(left).size === left.length
   if (known && typeof detail === "string") {
     if (state === "failed") return { status: "failed", detail: left.length ? left.join(", ") : codeOnly(detail) }
     if (!left.length && !detail) {
-      if (state === "sealed") return { status: "sealed" }
+      if (state === "sealed") {
+        // Not a failure: a disk can never be proven to have lost what was erased.
+        if (unlinked === true) console.warn(`[vdi-reconciler] VMID ${target.vmid} (connection ${target.conn.id}) cleaned, but some of what was erased could not be written over: its bytes may still be on the disk of the template`)
+        return { status: "sealed" }
+      }
       if (state === "running") return { status: "pending" }
       if (state === "inactive") return { status: "pending", detail: "not_started" }
     }

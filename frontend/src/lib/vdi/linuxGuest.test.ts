@@ -298,6 +298,23 @@ describe('linuxSealState', () => {
     expect(await state()).toEqual({ status: 'pending', detail: 'not_started' })
   })
 
+  it('writes in the log of ProxCenter that something was erased without being written over', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      for (const unlinked of [undefined, false, 'mallory']) {
+        prints({ ...CLEAN, unlinked })
+        expect(await state()).toEqual({ status: 'sealed' })
+      }
+      expect(warn).not.toHaveBeenCalled()
+      prints({ ...CLEAN, unlinked: true })
+      expect(await state()).toEqual({ status: 'sealed' })
+      expect(warn).toHaveBeenCalledOnce()
+      expect(warn.mock.calls[0].join(' ')).toMatch(/VMID 28643\b.*connection c1\b/)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('names what is left, or the step that failed', async () => {
     prints({ ...CLEAN, state: 'failed', left: ['ssh_keys', 'machine_id'], detail: 'verify: left 0x00000002' })
     expect(await state()).toEqual({ status: 'failed', detail: 'ssh_keys, machine_id' })

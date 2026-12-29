@@ -45,7 +45,7 @@
     "@fontsource/orbitron": "^5.3.1",
     "@fontsource/poppins": "^6.0.0",
     "@fontsource/rajdhani": "^5.3.1",
-    "@fontsource/source-sans-3": "^5.3.2",
+    "@fontsource/source-sans-3": "^6.0.0",
     "@kubernetes/client-node": "2.0.3",
     "@modelcontextprotocol/server": "^2.6.0",
     "@mui/lab": "9.0.0-beta.11",

@@ -17326,7 +17326,6 @@
       "heldFix": "Once the cause is fixed, delete the desktops in error.",
       "heldNames": "{name}: {error}. No desktop can be created any more.",
       "heldPool": "This pool keeps its template: its new desktops would fail too. Delete it once nobody uses its desktops.",
-      "domain": "Domain: {name}",
       "domainUnknown": "Domain not available to you",
       "type": "Type",
       "types": {

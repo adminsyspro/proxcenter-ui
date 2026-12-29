@@ -100,8 +100,10 @@ export default function SessionDialog({ sessionId, onClose, onViewDesktop, onCha
         {d && (
           <>
             <Line label={t('desktops.user')}>
-              <Typography variant='body2' sx={{ wordBreak: 'break-word' }}>{vdiUserLine(d.user)}</Typography>
-              {d.user.email && d.user.displayName && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{d.user.displayName}</Typography>}
+              <Typography variant='body2' sx={{ wordBreak: 'break-word' }}>
+                {vdiUserLine(d.user)}
+                {d.user.email && d.user.displayName && <>{' · '}<Box component='span' sx={{ color: 'text.secondary' }}>{d.user.displayName}</Box></>}
+              </Typography>
             </Line>
             <Line label={t(onServer ? 'servers.name' : 'sessions.detail.desktop')}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>

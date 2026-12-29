@@ -7,6 +7,7 @@ import {
   Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 
+import { ROWS_SX } from './OneLine'
 import { busySx, RefusalText, signalSx } from './PortalFields'
 import { formatDuration, isOff, silentFor, type VdiDesktopRow, type VdiServerSession } from './types'
 import { usePaged } from './usePaged'
@@ -62,7 +63,7 @@ export default function ServerSessionsDialog({ server, onClose, onCloseSession }
             <Typography variant='body2' sx={{ py: 3, textAlign: 'center', color: 'text.secondary' }}>{t(sessions ? 'servers.nobody' : 'servers.notSeen')}</Typography>
           )}
           {rows.length > 0 && (
-            <Table size='small' sx={{ tableLayout: 'fixed' }}>
+            <Table size='small' sx={ROWS_SX}>
               <TableHead>
                 <TableRow>
                   <TableCell>{t('servers.account')}</TableCell>
@@ -76,7 +77,7 @@ export default function ServerSessionsDialog({ server, onClose, onCloseSession }
                     <TableCell><Tooltip title={s.account}><Typography variant='body2' noWrap>{s.account}</Typography></Tooltip></TableCell>
                     <TableCell><Typography variant='body2' noWrap sx={{ color: s.connected ? 'text.primary' : 'text.secondary' }}>{t(s.connected ? 'servers.connected' : 'servers.disconnected')}</Typography></TableCell>
                     <TableCell align='right'>
-                      <Button size='small' color='error' aria-label={t('servers.closeSessionOf', { account: s.account })} onClick={() => { setRefusal(null); setLeaving(s) }}>{t('servers.closeSession')}</Button>
+                      <Button size='small' color='error' sx={{ whiteSpace: 'nowrap' }} aria-label={t('servers.closeSessionOf', { account: s.account })} onClick={() => { setRefusal(null); setLeaving(s) }}>{t('servers.closeSession')}</Button>
                     </TableCell>
                   </TableRow>
                 ))}

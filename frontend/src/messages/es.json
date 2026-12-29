@@ -17313,7 +17313,6 @@
       "heldFix": "Una vez corregida la causa, elimine los escritorios con error.",
       "heldNames": "{name}: {error}. Ya no se puede crear ningún escritorio.",
       "heldPool": "Este pool conserva su plantilla: sus escritorios nuevos también fallarían. Elimínelo cuando nadie use ya sus escritorios.",
-      "domain": "Dominio: {name}",
       "domainUnknown": "Dominio no disponible para usted",
       "type": "Tipo",
       "types": {

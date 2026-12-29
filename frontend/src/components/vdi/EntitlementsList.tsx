@@ -10,6 +10,7 @@ import {
 
 import { RowButton } from './desktopCells'
 import ListState from './ListState'
+import { CellNotes, OneLine, ROWS_SX } from './OneLine'
 import { busySx } from './PortalFields'
 import { realmLabel, vdiUserLabel, type VdiEntitlementRow, type VdiList, type VdiOptions } from './types'
 import { usePaged } from './usePaged'
@@ -83,7 +84,7 @@ export default function EntitlementsList({ name, empty, entitlements, onRetry, v
         <Typography variant='body2' sx={{ py: 4, textAlign: 'center', color: 'text.secondary' }}>{empty}</Typography>
       ) : (
         <>
-          <Table size='small' sx={{ tableLayout: 'fixed' }}>
+          <Table size='small' sx={ROWS_SX}>
             <TableHead>
               <TableRow>
                 <TableCell sx={{ width: '20%' }}>{t('entitlements.kind')}</TableCell>
@@ -93,24 +94,29 @@ export default function EntitlementsList({ name, empty, entitlements, onRetry, v
               </TableRow>
             </TableHead>
             <TableBody>
-              {rows.map(e => (
-                <TableRow key={e.id} hover data-testid={`vdi-entitlement-${e.id}`}>
-                  <TableCell>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <i className={e.vdiUserId ? 'ri-user-line' : 'ri-group-line'} style={{ fontSize: 16, opacity: 0.8 }} />
-                      <Typography variant='body2' noWrap>{e.vdiUserId ? t('entitlements.kindUser') : t('entitlements.kindGroup')}</Typography>
-                    </Box>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant='body2' noWrap title={e.vdiUserName ?? e.groupRef ?? undefined}>{e.vdiUserId ? vdiUserLabel({ email: e.vdiUserEmail ?? '', displayName: e.vdiUserName, realmKind: e.realmKind }) : e.groupRef}</Typography>
-                    {noteOf?.(e) && <Typography variant='caption' sx={{ display: 'block', lineHeight: 1.3, color: 'text.secondary', overflowWrap: 'anywhere' }}>{noteOf(e)}</Typography>}
-                  </TableCell>
-                  <TableCell><Typography variant='body2' noWrap>{e.realmName && e.realmKind ? realmLabel(e.realmName, e.realmKind) : ''}</Typography></TableCell>
-                  <TableCell align='right'>
-                    <RowButton label={t('entitlements.remove')} icon='ri-close-line' busy={removing.includes(e.id)} onClick={() => void remove(e)} />
-                  </TableCell>
-                </TableRow>
-              ))}
+              {rows.map(e => {
+                const note = noteOf?.(e)
+                return (
+                  <TableRow key={e.id} hover data-testid={`vdi-entitlement-${e.id}`}>
+                    <TableCell>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <i className={e.vdiUserId ? 'ri-user-line' : 'ri-group-line'} style={{ fontSize: 16, opacity: 0.8 }} />
+                        <Typography variant='body2' noWrap>{e.vdiUserId ? t('entitlements.kindUser') : t('entitlements.kindGroup')}</Typography>
+                      </Box>
+                    </TableCell>
+                    <TableCell>
+                      <OneLine>
+                        <Typography variant='body2' noWrap title={e.vdiUserName ?? e.groupRef ?? undefined}>{e.vdiUserId ? vdiUserLabel({ email: e.vdiUserEmail ?? '', displayName: e.vdiUserName, realmKind: e.realmKind }) : e.groupRef}</Typography>
+                        <CellNotes notes={note ? [{ text: note }] : []} />
+                      </OneLine>
+                    </TableCell>
+                    <TableCell><Typography variant='body2' noWrap>{e.realmName && e.realmKind ? realmLabel(e.realmName, e.realmKind) : ''}</Typography></TableCell>
+                    <TableCell align='right'>
+                      <RowButton label={t('entitlements.remove')} icon='ri-close-line' busy={removing.includes(e.id)} onClick={() => void remove(e)} />
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
             </TableBody>
           </Table>
           {pager}

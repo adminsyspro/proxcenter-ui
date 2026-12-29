@@ -18,15 +18,20 @@ export type VdiOverviewTarget = 'desktops' | 'sessions' | 'realms'
 export type VdiOverviewNavigate = (target: VdiOverviewTarget, poolId?: string) => void
 
 /** A KPI tile that can be clicked (and reached with the keyboard) when it leads somewhere. */
-function Clickable({ id, onClick, children }: { id: string; onClick?: () => void; children: React.ReactNode }) {
+function Clickable({ id, title, onClick, children }: { id: string; title?: string; onClick?: () => void; children: React.ReactNode }) {
   return (
     <Box
       data-testid={`vdi-tile-${id}`}
+      title={title}
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
       onClick={onClick}
       onKeyDown={onClick ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } } : undefined}
-      sx={{ cursor: onClick ? 'pointer' : 'default', '&:hover .MuiCard-root': onClick ? { borderColor: 'primary.main' } : {}, '& .MuiCard-root': { height: '100%' } }}
+      sx={{
+        minWidth: 0, cursor: onClick ? 'pointer' : 'default', '&:hover .MuiCard-root': onClick ? { borderColor: 'primary.main' } : {}, '& .MuiCard-root': { height: '100%' },
+        // The line under the figure is cut, not carried over: `title` says it whole.
+        '& .MuiCardContent-root > div > div': { minWidth: 0 }, '& .MuiTypography-root': { display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+      }}
     >
       {children}
     </Box>
@@ -46,6 +51,7 @@ export default function VdiOverview({ overview, onNavigate, onOpenSession }: { o
   const { servers } = overview
   const appsPool = overview.pools.find(p => p.type === 'apps')
   const firstAlert = overview.alerts[0]
+  const alertText = firstAlert ? t(alertKey(firstAlert, overview.pools), { name: firstAlert.name, count: firstAlert.count ?? 0 }) : t('overview.allClear')
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid='vdi-overview'>
@@ -56,7 +62,7 @@ export default function VdiOverview({ overview, onNavigate, onOpenSession }: { o
           ...(servers && { '& > :last-child': { gridColumn: { xs: 'span 2', lg: 'auto' } } }),
         }}
       >
-        <Clickable id='desktops' onClick={go('desktops')}>
+        <Clickable id='desktops' title={breakdown || undefined} onClick={go('desktops')}>
           <KPICard icon='ri-computer-line' label={t('overview.desktops')} value={totalDesktops} subtitle={breakdown || undefined} color='primary' />
         </Clickable>
         {servers && (
@@ -73,12 +79,12 @@ export default function VdiOverview({ overview, onNavigate, onOpenSession }: { o
         <Clickable id='users' onClick={go('realms')}>
           <KPICard icon='ri-user-line' label={t('overview.users')} value={overview.vdiUsers} subtitle={`${overview.usersByKind.ldap} LDAP · ${overview.usersByKind.oidc} OIDC`} />
         </Clickable>
-        <Clickable id='alerts' onClick={() => alertsRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}>
+        <Clickable id='alerts' title={alertText} onClick={() => alertsRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}>
           <KPICard
             icon='ri-alarm-warning-line'
             label={t('overview.alerts')}
             value={alertCount}
-            subtitle={firstAlert ? t(alertKey(firstAlert, overview.pools), { name: firstAlert.name, count: firstAlert.count ?? 0 }) : t('overview.allClear')}
+            subtitle={alertText}
             color={alertCount === 0 ? 'default' : hasError ? 'error' : 'warning'}
           />
         </Clickable>

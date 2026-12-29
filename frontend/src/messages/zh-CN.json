@@ -17313,7 +17313,6 @@
       "heldFix": "解决原因后，删除出错的桌面。",
       "heldNames": "{name}：{error}。无法再创建任何桌面。",
       "heldPool": "此池的模板不会改变：它的新桌面同样会失败。当没有人再使用它的桌面时，请删除此池。",
-      "domain": "域：{name}",
       "domainUnknown": "您无法使用的域",
       "type": "类型",
       "types": {

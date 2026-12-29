@@ -7,6 +7,7 @@ import { Box, Switch, Table, TableBody, TableCell, TableContainer, TableHead, Ta
 
 import AppIcon from './AppIcon'
 import { RowButton } from './desktopCells'
+import { OneLine, ROWS_SX } from './OneLine'
 import { signalSx } from './PortalFields'
 import { commandLine, type VdiAppRow } from './types'
 import { usePaged } from './usePaged'
@@ -43,10 +44,10 @@ function Publication({ app: { enabled, servers } }: { app: VdiAppRow }) {
   const text = state()
 
   return (
-    <>
-      {text && <Typography variant='body2' sx={{ color: enabled && holding > 0 ? 'text.primary' : 'text.secondary' }}>{text}</Typography>}
-      {enabled && missing > 0 && <Typography variant='body2' sx={signalSx('warning')}>{t('apps.missing', { count: missing })}</Typography>}
-    </>
+    <OneLine>
+      {text && <Typography variant='body2' noWrap title={text} sx={{ color: enabled && holding > 0 ? 'text.primary' : 'text.secondary' }}>{text}</Typography>}
+      {enabled && missing > 0 && <Typography variant='body2' noWrap title={t('apps.missing', { count: missing })} sx={signalSx('warning')}>{t('apps.missing', { count: missing })}</Typography>}
+    </OneLine>
   )
 }
 
@@ -70,7 +71,7 @@ export default function AppsTable({ apps, onEnable, onRights, onEdit, onDelete }
   return (
     <>
       <TableContainer>
-        <Table size='small' sx={{ tableLayout: 'fixed', minWidth: 900, '& .MuiTableCell-root': { px: 1 } }}>
+        <Table size='small' sx={{ ...ROWS_SX, minWidth: 900, '& .MuiTableCell-root': { px: 1 } }}>
           <TableHead>
             <TableRow>
               <TableCell sx={{ width: '22%' }}>{t('pools.name')}</TableCell>
@@ -94,7 +95,7 @@ export default function AppsTable({ apps, onEnable, onRights, onEdit, onDelete }
                     </Box>
                   </TableCell>
                   <TableCell><ProgramPath app={app} /></TableCell>
-                  <TableCell><Typography variant='body2' sx={app.entitlements === 0 ? signalSx('warning') : undefined}>{t('apps.rightsCount', { count: app.entitlements })}</Typography></TableCell>
+                  <TableCell><Typography variant='body2' noWrap sx={app.entitlements === 0 ? signalSx('warning') : undefined}>{t('apps.rightsCount', { count: app.entitlements })}</Typography></TableCell>
                   <TableCell data-testid={`vdi-app-${id}-publication`}><Publication app={app} /></TableCell>
                   <TableCell>
                     {/* It shows what ProxCenter holds: it only moves once that has changed. Its own role is lost with `slotProps.input`. */}

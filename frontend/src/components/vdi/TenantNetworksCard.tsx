@@ -9,6 +9,7 @@ import {
 } from '@mui/material'
 
 import ListState from './ListState'
+import { ROWS_SX } from './OneLine'
 import { ErrorText } from './PortalFields'
 import { type VdiList, type VdiTenantNetworksRow } from './types'
 import { usePaged } from './usePaged'
@@ -57,7 +58,7 @@ export default function TenantNetworksCard({ tenants, onSave }: Props) {
         <Typography variant='body2' sx={{ py: 3, textAlign: 'center', color: 'text.secondary' }}>{t('tenantNetworks.empty')}</Typography>
       ) : (
         <>
-          <Table size='small' sx={{ tableLayout: 'fixed' }}>
+          <Table size='small' sx={ROWS_SX}>
             <TableHead>
               <TableRow>
                 <TableCell sx={{ width: '25%' }}>{t('tenantNetworks.tenant')}</TableCell>
@@ -70,7 +71,7 @@ export default function TenantNetworksCard({ tenants, onSave }: Props) {
                 <TableRow key={row.tenantId} hover data-testid={`vdi-tenant-networks-${row.tenantId}`}>
                   <TableCell><Typography variant='body2' noWrap>{row.name}</Typography></TableCell>
                   <TableCell>
-                    <Typography variant='body2' sx={{ overflowWrap: 'anywhere', color: row.networks.length ? 'text.primary' : 'text.secondary' }}>
+                    <Typography variant='body2' noWrap title={row.networks.join(', ') || undefined} sx={{ color: row.networks.length ? 'text.primary' : 'text.secondary' }}>
                       {row.networks.length ? row.networks.join(', ') : t('tenantNetworks.none')}
                     </Typography>
                   </TableCell>

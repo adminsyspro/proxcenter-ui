@@ -413,9 +413,9 @@ describe('ServersTable', () => {
     expect(screen.getByTestId('vdi-server-s1-sessions').textContent).toBe('2 of 10')
   })
 
-  it('says in its state itself that a server is in maintenance, its notes under it', () => {
+  it('says in its state itself that a server is in maintenance, its notes after it', () => {
     show([row({}, { trialDays: 3 }, { maintenance: true })])
-    expect(state()).toBe('In maintenance3 trial days left')
+    expect(state()).toBe('In maintenance · 3 trial days left')
     const icons = () => [...screen.getByTestId('vdi-desktop-s1-state').querySelectorAll('i')].map(i => i.className)
     expect(icons()).toEqual(['ri-tools-line'])
     cleanup()
@@ -442,7 +442,7 @@ describe('ServersTable', () => {
   ])('says what deserves attention: %o, "%s"', (info, text, over, server) => {
     show([row(over, info, server)])
     expect(within(screen.getByTestId('vdi-desktop-s1-state')).getByText(text)).toBeTruthy()
-    expect(state()).toBe(`Ready${text}`)
+    expect(state()).toBe(`Ready · ${text}`)
   })
 
   it.each([
@@ -463,10 +463,11 @@ describe('ServersTable', () => {
     ['a server that is silent what to check', row({}, null, { seenAt: null, changedAt: minutesAgo(7) }), 'No answer for 7 min', 'Check that it is on and that its QEMU agent works.'],
   ])('says on %s, to the keyboard too', async (_what, server, text, help) => {
     show([server])
-    const note = screen.getByText(text)
+    const note = screen.getByText(text).closest<HTMLElement>('[tabindex]')!
     expect(note.tabIndex).toBe(0)
+    expect(getComputedStyle(note).whiteSpace).toBe('nowrap')
     fireEvent.mouseOver(note)
-    expect((await screen.findByRole('tooltip')).textContent).toBe(help)
+    expect((await screen.findByRole('tooltip')).textContent).toBe(`${text}. ${help}`)
   })
 
   it('has a name for every setting the domain may impose', () => {

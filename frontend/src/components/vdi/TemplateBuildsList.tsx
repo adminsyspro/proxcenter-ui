@@ -8,6 +8,7 @@ import {
 } from '@mui/material'
 
 import ListState from './ListState'
+import { ROWS_SX } from './OneLine'
 import { ErrorText, signalSx } from './PortalFields'
 import { type VdiList, type VdiTemplateBuildRow } from './types'
 
@@ -50,7 +51,7 @@ export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiLi
   return (
     <Box sx={{ mt: 3 }}>
       <Typography variant='subtitle1' sx={{ fontWeight: 600, mb: 1 }}>{t('templates.title')}</Typography>
-      <Table size='small' sx={{ tableLayout: 'fixed' }}>
+      <Table size='small' sx={ROWS_SX}>
         <TableHead>
           <TableRow>
             <TableCell sx={{ width: '30%' }}>{t('templates.name')}</TableCell>
@@ -69,7 +70,7 @@ export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiLi
                 <Typography variant='body2' noWrap>{`#${b.sourceVmid} · ${b.sourceNode}`}</Typography>
               </TableCell>
               <TableCell sx={b.error ? { borderBottom: 0 } : undefined}>
-                <Typography variant='body2' sx={{ color: failed(b) ? 'error.main' : 'text.primary' }}>{stepText(b)}</Typography>
+                <Typography variant='body2' noWrap title={stepText(b)} sx={{ color: failed(b) ? 'error.main' : 'text.primary' }}>{stepText(b)}</Typography>
               </TableCell>
               <TableCell align='right' sx={b.error ? { borderBottom: 0 } : undefined}>
                 <Tooltip title={t('templates.delete')}>

@@ -17327,7 +17327,6 @@
       "heldFix": "Une fois la cause corrigée, supprimez les postes en erreur.",
       "heldNames": "{name} : {error}. Plus aucun poste ne peut être créé.",
       "heldPool": "Ce pool garde son modèle : ses nouveaux postes échoueraient aussi. Supprimez-le quand plus personne n'utilise ses postes.",
-      "domain": "Domaine : {name}",
       "domainUnknown": "Domaine non disponible pour vous",
       "type": "Type",
       "types": {

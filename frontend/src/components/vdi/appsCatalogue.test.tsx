@@ -819,6 +819,10 @@ describe('the sessions on an application server', () => {
     expect(of('s1').getByText('office')).toBeTruthy()
     expect(of('s1').getByText('Word, Excel')).toBeTruthy()
     expect(of('s2').queryByTestId('vdi-session-apps')).toBeNull()
+    // In a column of their own.
+    const column = screen.getAllByRole('columnheader').findIndex(th => th.textContent === 'Applications')
+    expect(of('s1').getAllByRole('cell')[column].textContent).toBe('Word, Excel')
+    expect(of('s2').getAllByRole('cell')[column].textContent).toBe('-')
   })
 
   /** The detail of a session, as the route gives it. */
@@ -866,7 +870,7 @@ describe('the sessions on an application server', () => {
     expect(document.body.textContent).not.toMatch(/desktop/i)
     cleanup()
     renderWithProviders(<SessionsTable sessions={[{ ...SESSION, ...ended }]} total={1} page={1} pageSize={20} onPage={vi.fn()} onPageSize={vi.fn()} />)
-    expect(screen.getByText(text)).toBeTruthy()
+    expect(screen.getByLabelText(text)).toBeTruthy()
   })
 
   it('leave those of a desktop as they are', async () => {

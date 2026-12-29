@@ -114,10 +114,8 @@ export default function AppPicker({ open, menu, taken, onRetry, onClose, onPubli
                   label={(
                     <Box title={commandLine(p)} sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
                       <Box sx={{ display: 'flex', flexShrink: 0, opacity: p.known ? 0.5 : 1 }}><AppIcon icon={p.icon} /></Box>
-                      <Box sx={{ minWidth: 0 }}>
-                        <Typography variant='body2' noWrap>{p.name}</Typography>
-                        {p.known && <Typography variant='caption' noWrap sx={{ display: 'block', lineHeight: 1.3 }}>{t('apps.menu.known')}</Typography>}
-                      </Box>
+                      <Typography variant='body2' noWrap>{p.name}</Typography>
+                      {p.known && <Typography variant='caption' noWrap sx={{ flexShrink: 0 }}>{t('apps.menu.known')}</Typography>}
                     </Box>
                   )}
                   slotProps={{ typography: { component: 'div', sx: { minWidth: 0 } } }}

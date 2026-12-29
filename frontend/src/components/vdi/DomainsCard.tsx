@@ -4,11 +4,12 @@ import { useState } from 'react'
 
 import { useLocale, useTranslations } from 'next-intl'
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 
 import DomainDialog, { type DomainBody, type DomainRefusal, type DomainTestBody, type DomainTestResult } from './DomainDialog'
 import ListState from './ListState'
+import { ROWS_SX } from './OneLine'
 import { busySx, type CheckChoice, signalSx } from './PortalFields'
 import { domainFailureText, type VdiDomainRow, type VdiList } from './types'
 import { usePaged } from './usePaged'
@@ -23,9 +24,6 @@ interface Props {
   onTest: (body: DomainTestBody) => Promise<DomainTestResult>
   onDelete: (domain: VdiDomainRow) => Promise<DomainRefusal | null>
 }
-
-const WIDE = { display: { xs: 'none', md: 'table-cell' } } as const
-const NARROW = { display: { xs: 'block', md: 'none' }, color: 'text.secondary', overflowWrap: 'anywhere' } as const
 
 /** Provider only (roadmap#285): the Active Directories Windows desktops may join, and the tenants each is lent to. */
 export default function DomainsCard({ domains, tenants, tenantsMissing, onSave, onTest, onDelete }: Props) {
@@ -60,6 +58,8 @@ export default function DomainsCard({ domains, tenants, tenantsMissing, onSave, 
     if (state.status === 'trouble') return t('domains.since', { what: t(`domains.trouble.${state.code}`), since: when(state.since) })
     return state.status === 'ok' ? t('domains.lastSignIn', { at: when(state.at) }) : t('domains.notUsedYet')
   }
+  const lentTo = (d: VdiDomainRow) => (d.tenants.length ? d.tenants.map(x => x.name).join(', ') : t('domains.notLent'))
+  const wholeState = (d: VdiDomainRow) => [stateText(d), d.state.unusable.length > 0 && t('domains.unusable', { names: d.state.unusable.join(', ') })].filter(Boolean).join(' · ')
 
   return (
     <Box data-testid='vdi-domains'>
@@ -74,46 +74,45 @@ export default function DomainsCard({ domains, tenants, tenantsMissing, onSave, 
         <Typography variant='body2' sx={{ py: 3, textAlign: 'center', color: 'text.secondary' }}>{t('domains.empty')}</Typography>
       ) : (
         <>
-          <Table size='small' sx={{ tableLayout: 'fixed' }}>
-            <TableHead>
-              <TableRow>
-                <TableCell sx={{ width: { md: '20%' } }}>{t('domains.name')}</TableCell>
-                <TableCell sx={{ ...WIDE, width: '20%' }}>{t('domains.dnsName')}</TableCell>
-                <TableCell sx={WIDE}>{t('domains.controllers')}</TableCell>
-                <TableCell sx={{ width: { xs: '34%', md: '24%' } }}>{t('domains.tenants')}</TableCell>
-                <TableCell sx={{ width: 88 }} />
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {rows.map(d => (
-                <TableRow key={d.id} hover data-testid={`vdi-domain-${d.id}`}>
-                  <TableCell>
-                    <Typography variant='body2' noWrap title={d.name}>{d.name}</Typography>
-                    <Typography variant='caption' sx={NARROW}>{d.dnsName}</Typography>
-                    <Typography variant='caption' sx={[{ display: 'block', lineHeight: 1.3, color: 'text.secondary' }, d.state.status === 'trouble' && signalSx('warning')]}>{stateText(d)}</Typography>
-                    {d.state.unusable.length > 0 && (
-                      <Typography variant='caption' sx={[{ display: 'block', lineHeight: 1.3, overflowWrap: 'anywhere' }, signalSx('warning')]}>{t('domains.unusable', { names: d.state.unusable.join(', ') })}</Typography>
-                    )}
-                  </TableCell>
-                  <TableCell sx={WIDE}><Typography variant='body2' sx={{ overflowWrap: 'anywhere' }}>{d.dnsName}</Typography></TableCell>
-                  <TableCell sx={WIDE}><Typography variant='body2' sx={{ overflowWrap: 'anywhere' }}>{d.controllers.join(', ')}</Typography></TableCell>
-                  <TableCell>
-                    <Typography variant='body2' sx={{ overflowWrap: 'anywhere', color: d.tenants.length ? 'text.primary' : 'text.secondary' }}>
-                      {d.tenants.length ? d.tenants.map(x => x.name).join(', ') : t('domains.notLent')}
-                    </Typography>
-                  </TableCell>
-                  <TableCell align='right' sx={{ whiteSpace: 'nowrap', px: 1 }}>
-                    <Tooltip title={t('domains.edit')}>
-                      <IconButton size='small' aria-label={t('domains.edit')} onClick={() => setEditing({ open: true, domain: d })}><i className='ri-edit-line' /></IconButton>
-                    </Tooltip>
-                    <Tooltip title={t('domains.delete')}>
-                      <IconButton size='small' aria-label={t('domains.delete')} onClick={() => { setRefusal(null); setRemoving({ open: true, domain: d }) }}><i className='ri-delete-bin-line' /></IconButton>
-                    </Tooltip>
-                  </TableCell>
+          <TableContainer>
+            <Table size='small' sx={{ ...ROWS_SX, minWidth: 900 }}>
+              <TableHead>
+                <TableRow>
+                  <TableCell sx={{ width: '12%' }}>{t('domains.name')}</TableCell>
+                  <TableCell sx={{ width: '13%' }}>{t('domains.dnsName')}</TableCell>
+                  <TableCell sx={{ width: '15%' }}>{t('domains.controllers')}</TableCell>
+                  <TableCell sx={{ width: '18%' }}>{t('domains.tenants')}</TableCell>
+                  <TableCell>{t('desktops.state')}</TableCell>
+                  <TableCell sx={{ width: 88 }} />
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHead>
+              <TableBody>
+                {rows.map(d => (
+                  <TableRow key={d.id} hover data-testid={`vdi-domain-${d.id}`}>
+                    <TableCell>
+                      <Typography variant='body2' noWrap title={d.name}>{d.name}</Typography>
+                    </TableCell>
+                    <TableCell><Typography variant='body2' noWrap title={d.dnsName}>{d.dnsName}</Typography></TableCell>
+                    <TableCell><Typography variant='body2' noWrap title={d.controllers.join(', ')}>{d.controllers.join(', ')}</Typography></TableCell>
+                    <TableCell>
+                      <Typography variant='body2' noWrap title={lentTo(d)} sx={{ color: d.tenants.length ? 'text.primary' : 'text.secondary' }}>{lentTo(d)}</Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant='body2' noWrap title={wholeState(d)} sx={d.state.status === 'trouble' || d.state.unusable.length > 0 ? signalSx('warning') : { color: 'text.secondary' }}>{wholeState(d)}</Typography>
+                    </TableCell>
+                    <TableCell align='right' sx={{ whiteSpace: 'nowrap', px: 1 }}>
+                      <Tooltip title={t('domains.edit')}>
+                        <IconButton size='small' aria-label={t('domains.edit')} onClick={() => setEditing({ open: true, domain: d })}><i className='ri-edit-line' /></IconButton>
+                      </Tooltip>
+                      <Tooltip title={t('domains.delete')}>
+                        <IconButton size='small' aria-label={t('domains.delete')} onClick={() => { setRefusal(null); setRemoving({ open: true, domain: d }) }}><i className='ri-delete-bin-line' /></IconButton>
+                      </Tooltip>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
           {pager}
           {domains.map(d => d.state.status === 'trouble' && (
             <Alert key={d.id} severity='warning' sx={{ mt: 1.5 }} data-testid={`vdi-domain-trouble-${d.id}`}>

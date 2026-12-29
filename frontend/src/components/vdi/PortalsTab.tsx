@@ -13,6 +13,7 @@ import { guestStatusColor } from '@/components/ui/glyphs'
 import CopyButton from './CopyButton'
 import DomainsCard from './DomainsCard'
 import ListState from './ListState'
+import { ROWS_SX } from './OneLine'
 import TenantNetworksCard, { type TenantNetworksResult } from './TenantNetworksCard'
 import PortalDialog, { type PairResult, type PortalBody } from './PortalDialog'
 import { signalSx, storedSourcesNote } from './PortalFields'
@@ -97,7 +98,7 @@ export default function PortalsTab({ broker, portals, realms, onPair, onSettings
           <Typography variant='body2' sx={{ fontFamily: 'monospace' }} data-testid='vdi-broker-url'>{brokerUrl ?? (broker ? t('portals.brokerNotSet') : '-')}</Typography>
           <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('portals.fingerprint')}</Typography>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
-            <Typography variant='body2' sx={{ fontFamily: 'monospace', wordBreak: 'break-all' }} data-testid='vdi-broker-fingerprint'>{broker?.fingerprint ?? '-'}</Typography>
+            <Typography variant='body2' noWrap title={broker?.fingerprint} sx={{ fontFamily: 'monospace' }} data-testid='vdi-broker-fingerprint'>{broker?.fingerprint ?? '-'}</Typography>
             {broker && <CopyButton text={broker.fingerprint} label={t('portals.copy')} />}
           </Box>
         </Box>
@@ -112,7 +113,7 @@ export default function PortalsTab({ broker, portals, realms, onPair, onSettings
           <Typography variant='body2' sx={{ py: 3, textAlign: 'center', color: 'text.secondary' }}>{t('portals.empty')}</Typography>
         ) : (
           <>
-            <Table size='small' sx={{ tableLayout: 'fixed' }}>
+            <Table size='small' sx={ROWS_SX}>
               <TableHead>
                 <TableRow>
                   <TableCell sx={{ width: '15%' }}>{t('portals.name')}</TableCell>
@@ -148,13 +149,13 @@ export default function PortalsTab({ broker, portals, realms, onPair, onSettings
                       <TableCell><Typography variant='body2' noWrap>{p.lastVersion ?? '-'}</Typography></TableCell>
                       <TableCell>
                         {note
-                          ? <Typography variant='body2' title={p.allowedCidrs.join(', ') || undefined} sx={signalSx(note.kind)}>{note.text}</Typography>
+                          ? <Typography variant='body2' noWrap title={[note.text, p.allowedCidrs.join(', ')].filter(Boolean).join(' · ')} sx={signalSx(note.kind)}>{note.text}</Typography>
                           : <Typography variant='body2' noWrap title={p.allowedCidrs.join(', ')}>{p.allowedCidrs.join(', ')}</Typography>}
                       </TableCell>
                       <TableCell>
                         {p.realms.length
                           ? <Typography variant='body2' noWrap title={realmNames(p)}>{realmNames(p)}</Typography>
-                          : <Typography variant='body2' sx={signalSx('warning')}>{t('portals.noRealm')}</Typography>}
+                          : <Typography variant='body2' noWrap title={t('portals.noRealm')} sx={signalSx('warning')}>{t('portals.noRealm')}</Typography>}
                       </TableCell>
                       <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
                         <Tooltip title={t('portals.settings')}>

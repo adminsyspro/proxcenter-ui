@@ -16897,7 +16897,6 @@
       "heldFix": "Wenn die Ursache behoben ist, löschen Sie die fehlerhaften Desktops.",
       "heldNames": "{name}: {error}. Es kann kein Desktop mehr erstellt werden.",
       "heldPool": "Dieser Pool behält seine Vorlage: Auch seine neuen Desktops würden fehlschlagen. Löschen Sie ihn, wenn niemand mehr seine Desktops verwendet.",
-      "domain": "Domäne: {name}",
       "domainUnknown": "Domäne für Sie nicht verfügbar",
       "type": "Typ",
       "types": {

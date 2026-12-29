@@ -1,7 +1,5 @@
 'use client'
 
-import type { ReactNode } from 'react'
-
 import { useTranslations } from 'next-intl'
 import { Alert, Box, IconButton, TableCell, Tooltip, Typography } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
@@ -10,7 +8,8 @@ import { MetricBar, StatusChip } from '@/components/VmsTable'
 import { GuestGlyph, NodeGlyph } from '@/components/ui/glyphs'
 import { formatBytes } from '@/utils/format'
 
-import { busySx, ErrorText, signalSx } from './PortalFields'
+import { type CellNote, CellNotes } from './OneLine'
+import { busySx, ErrorText } from './PortalFields'
 import { PREP_ERRORS, TEMPLATE_ERRORS, vdiErrorText, vdiRemedyText, type VdiDesktopRow, type VdiMachine } from './types'
 
 // What the table of the desktops and the one of the application servers have in common.
@@ -126,8 +125,8 @@ export function LoadCells({ desktop: d }: { desktop: VdiDesktopRow }) {
   )
 }
 
-/** The state, why it failed and the step of its preparation; `children`: what else is to be said of it. */
-export function StateCell({ desktop: d, kind, children }: { desktop: VdiDesktopRow; kind: VdiMachine; children?: ReactNode }) {
+/** The state, why it failed and the step of its preparation; `warnings`: what else is to be said of it. */
+export function StateCell({ desktop: d, kind, warnings = [] }: { desktop: VdiDesktopRow; kind: VdiMachine; warnings?: CellNote[] }) {
   const t = useTranslations('vdi')
   const failed = d.state === 'error' && d.error
   const maintenance = d.state === 'ready' && !!d.server?.maintenance
@@ -145,15 +144,14 @@ export function StateCell({ desktop: d, kind, children }: { desktop: VdiDesktopR
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, color: d.state === 'error' ? 'error.main' : 'text.primary' }}>
         <i className={maintenance ? MAINTENANCE_ICON : STATE_ICONS[d.state] ?? 'ri-question-line'} style={{ fontSize: 16, flexShrink: 0 }} />
         <Tooltip title={title}>
-          {/* Read in full: why it failed can be long, and so can a state in French. */}
-          <Typography variant='body2' sx={{ color: 'inherit', minWidth: 0, overflowWrap: 'anywhere' }}>
+          {/* Only why it failed is long enough to be cut: read whole under the pointer, and under the table. */}
+          <Typography variant='body2' noWrap sx={{ color: 'inherit', flexShrink: failed ? 1 : 0, maxWidth: '100%' }}>
             {failed ? <ErrorText code={d.error!} about={kind} /> : text}
           </Typography>
         </Tooltip>
+        <CellNotes notes={step ? [{ text: step }] : []} />
+        <CellNotes tone='warning' notes={[...(leaving(d) ? [{ text: vdiErrorText(t as any, leaving(d), kind) }] : []), ...warnings]} />
       </Box>
-      {leaving(d) && <Typography variant='caption' sx={[{ display: 'block', lineHeight: 1.3 }, signalSx('warning')]}>{vdiErrorText(t as any, leaving(d), kind)}</Typography>}
-      {step && <Typography variant='caption' sx={{ display: 'block', color: 'text.secondary', lineHeight: 1.3 }}>{step}</Typography>}
-      {children}
     </TableCell>
   )
 }

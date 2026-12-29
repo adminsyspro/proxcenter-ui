@@ -95,11 +95,10 @@ describe('PoolsTable', () => {
     const mark = within(screen.getByTestId('vdi-pool-old')).getByText(TO_PREPARE).closest('.MuiChip-root') as HTMLElement
     expect(mark.classList.contains('MuiChip-colorWarning')).toBe(true)
     expect(mark.querySelector('.ri-tools-line')).toBeTruthy()
-    // At its narrowest the table leaves the mark room for its longest word, the German one.
-    expect(getComputedStyle(screen.getByRole('table')).minWidth).toBe('980px')
-    // Read in full in a narrow column: it wraps, and is not cut.
-    expect(getComputedStyle(mark).height).toBe('auto')
-    expect(getComputedStyle(mark.querySelector('.MuiChip-label')!).whiteSpace).toBe('normal')
+    // On the line of the state, that gives way to it.
+    expect(getComputedStyle(mark.querySelector('.MuiChip-label')!).whiteSpace).toBe('nowrap')
+    expect(getComputedStyle(mark).flexShrink).toBe('0')
+    expect(mark.parentElement!.textContent).toBe(`Active${TO_PREPARE}`)
     // Reached by the keyboard too.
     expect(mark.tabIndex).toBe(0)
     fireEvent.mouseOver(mark)
@@ -834,7 +833,7 @@ describe('PortalsTab', () => {
     renderWithProviders(<PortalsTab {...props} portals={[{ ...portals[0], allowedCidrs: ['10.0.0.0/8', '::/0'] }]} />)
     const text = screen.getByText('Any address accepted')
     expect(rgbToHex(getComputedStyle(text).color)).toBe(createTheme().palette.warning.dark)
-    expect(text.getAttribute('title')).toBe('10.0.0.0/8, ::/0')
+    expect(text.getAttribute('title')).toBe('Any address accepted · 10.0.0.0/8, ::/0')
   })
 
   it('disables a portal at once and revokes only after the confirmation', async () => {
@@ -1179,7 +1178,7 @@ describe('SessionsTable', () => {
     expect(screen.getAllByText('alice@x.test')).toHaveLength(2)
     expect(screen.getByText('10.8.0.7')).toBeTruthy()
     expect(screen.getByText('30 min')).toBeTruthy()
-    expect(screen.getByText('Lost')).toBeTruthy()
+    expect(screen.getByLabelText('Lost')).toBeTruthy()
     expect(screen.getByText('Open')).toBeTruthy()
   })
 
@@ -1225,7 +1224,7 @@ describe('SessionsTable rows', () => {
     renderWithProviders(<SessionsTable sessions={[old]} total={1} page={1} pageSize={20} onPage={vi.fn()} onPageSize={vi.fn()} />)
     const row = within(screen.getByTestId('vdi-session-s1'))
     expect(row.getByText('SSH')).toBeTruthy()
-    expect(row.getByText('host_key_changed')).toBeTruthy()
+    expect(row.getByLabelText('host_key_changed')).toBeTruthy()
   })
 
   it('opens the session of a clicked row', () => {
@@ -1235,27 +1234,27 @@ describe('SessionsTable rows', () => {
     expect(onOpen).toHaveBeenCalledWith('s1')
   })
 
-  it('never cuts the duration, and writes the end reason whole under it', () => {
+  it('never cuts the duration, and says how it ended on the same line', () => {
     const lost = { ...ROW, endedAt: '2026-12-01T12:45:00Z', closeReason: 'replaced' }
     renderWithProviders(<SessionsTable sessions={[lost]} total={1} page={1} pageSize={20} onPage={vi.fn()} onPageSize={vi.fn()} />)
     const row = within(screen.getByTestId('vdi-session-s1'))
     const duration = getComputedStyle(row.getByText('2 h 45 min'))
     expect(duration.whiteSpace).toBe('nowrap')
     expect(duration.textOverflow).not.toBe('ellipsis')
-    const reason = getComputedStyle(row.getByText('Replaced by another connection'))
-    expect(reason.display).toBe('block')
-    expect(reason.whiteSpace).not.toBe('nowrap')
+    const reason = row.getByLabelText('Replaced by another connection')
+    expect(reason.parentElement).toBe(row.getByText('2 h 45 min').parentElement)
+    expect(getComputedStyle(reason.parentElement!).flexWrap).not.toBe('wrap')
   })
 
   it('gives the user column room so the one-line user is not cut at 1500 px, like the Desktops tab', () => {
     renderWithProviders(<SessionsTable sessions={[ROW]} total={1} page={1} pageSize={20} onPage={vi.fn()} onPageSize={vi.fn()} />)
     const line = within(screen.getByTestId('vdi-session-s1')).getByText('alice.long.name@corp.example.test (OIDC) · Keycloak banc')
     expect(getComputedStyle(line).textOverflow).toBe('ellipsis')
-    // The table is 1180 px wide in a window of 1500: the other columns leave the user 300 at least.
+    // The table is 1180 px wide in a window of 1500: the other columns leave the user 280 at least.
     const others = screen.getAllByRole('columnheader').filter(th => th.textContent !== 'User').map(th => getComputedStyle(th).width)
-    expect(others).toHaveLength(7)
+    expect(others).toHaveLength(8)
     const taken = (table: number) => others.reduce((a, w) => a + (w.endsWith('%') ? (parseFloat(w) * table) / 100 : parseFloat(w)), 0)
-    expect(taken(1180)).toBeLessThanOrEqual(880)
+    expect(taken(1180)).toBeLessThanOrEqual(900)
     // In a narrow window it scrolls, and still leaves them 200.
     const table = screen.getByRole('table')
     const narrowest = parseFloat(getComputedStyle(table).minWidth)
@@ -1281,7 +1280,8 @@ describe('SessionDialog', () => {
     const d = within(screen.getByTestId('vdi-session-dialog'))
     expect(d.getByText('vdi-sales-1')).toBeTruthy()
     expect(d.getByText('In progress')).toBeTruthy()
-    expect(d.getByText('alice@x.test (OIDC) · corp')).toBeTruthy()
+    // The name on the same line as the address.
+    expect(d.getByText(/^alice@x\.test/).textContent).toBe('alice@x.test (OIDC) · corp · Alice')
     expect(d.getByText('vdi-sales-1 · #121 · pve1 · sales')).toBeTruthy()
     expect(d.getByText('SPICE · hq v1.2.0 · 10.8.0.7')).toBeTruthy()
     expect(d.getByText('Chrome 131 on Windows')).toBeTruthy()
@@ -2374,7 +2374,8 @@ describe('A pool in a domain', () => {
 
   it('names the domain in the list of pools', () => {
     renderWithProviders(<PoolsTable pools={[{ ...POOL, domainId: 'dom1' }]} options={{ ...OPTIONS, domains: [{ id: 'dom1', name: 'Head office' }] }} onEdit={vi.fn()} onDelete={vi.fn()} onForget={vi.fn()} />)
-    expect(screen.getByText('Domain: Head office')).toBeTruthy()
+    expect(within(screen.getByTestId('vdi-pool-p1')).getByText('Head office')).toBeTruthy()
+    expect(screen.getByRole('columnheader', { name: 'Domain' })).toBeTruthy()
   })
 
   it('says that a domain is not one of the reader, once those are known', () => {

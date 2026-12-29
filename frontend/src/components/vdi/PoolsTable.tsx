@@ -8,7 +8,8 @@ import {
 } from '@mui/material'
 
 import ForgetDialog from './ForgetDialog'
-import { busySx, signalSx } from './PortalFields'
+import { CellNotes, MAIN_SX, OneLine, ROWS_SX } from './OneLine'
+import { busySx } from './PortalFields'
 import { machineOf, PREP_ERRORS, TEMPLATE_ERRORS, vdiErrorText, vdiRemedyText, type VdiOptions, type VdiPoolRow } from './types'
 import { usePaged } from './usePaged'
 
@@ -32,24 +33,27 @@ const heldWords = (p: VdiPoolRow) => (isApps(p) ? 'heldServers' : 'held')
 function DesktopCounts({ pool: { counts, maxSize, protocols } }: { pool: VdiPoolRow }) {
   const t = useTranslations('vdi')
   return (
-    <>
-      <Typography variant='body2' noWrap>{t('pools.counts', { ready: counts.ready, assigned: counts.assigned, total: counts.total, max: maxSize })}</Typography>
+    <OneLine>
+      <Typography variant='body2' noWrap sx={MAIN_SX}>{t('pools.counts', { ready: counts.ready, assigned: counts.assigned, total: counts.total, max: maxSize })}</Typography>
       {protocols.includes('rdp') && counts.provisioning > 0 && (
-        <Typography variant='body2' noWrap>{t('pools.prepared', { prepared: counts.prepared, total: counts.total })}</Typography>
+        <CellNotes notes={[{ text: t('pools.prepared', { prepared: counts.prepared, total: counts.total }) }]} />
       )}
-    </>
+    </OneLine>
   )
 }
 
 /** Servers are shared: none is free nor assigned. */
 function ServerCounts({ pool: { counts, maxSize, servers } }: { pool: VdiPoolRow }) {
   const t = useTranslations('vdi')
+  const notes = [
+    !!servers?.extra && t('pools.serversExtra', { count: servers.extra }),
+    !!servers?.maintenance && t('pools.serversMaintenance', { count: servers.maintenance }),
+  ].filter((text): text is string => !!text)
   return (
-    <>
-      <Typography variant='body2' noWrap>{t('pools.servers', { ready: counts.ready, total: maxSize })}</Typography>
-      {!!servers?.extra && <Typography variant='body2' noWrap>{t('pools.serversExtra', { count: servers.extra })}</Typography>}
-      {!!servers?.maintenance && <Typography variant='body2' noWrap>{t('pools.serversMaintenance', { count: servers.maintenance })}</Typography>}
-    </>
+    <OneLine>
+      <Typography variant='body2' noWrap sx={MAIN_SX}>{t('pools.servers', { ready: counts.ready, total: maxSize })}</Typography>
+      <CellNotes notes={notes.map(text => ({ text }))} />
+    </OneLine>
   )
 }
 
@@ -70,12 +74,18 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
   const location = (p: VdiPoolRow) =>
     (p.vdcId ? options?.vdcs.find(v => v.id === p.vdcId)?.name : options?.connections.find(c => c.id === p.connectionId)?.name) ?? '-'
   const domain = (p: VdiPoolRow) => {
+    if (!p.domainId) return '-'
     // Nothing to say yet of the domains offered.
-    if (!p.domainId || !options) return null
-    const known = options.domains?.find(d => d.id === p.domainId)
-    return known ? t('pools.domain', { name: known.name }) : t('pools.domainUnknown')
+    if (!options) return ''
+    return options.domains?.find(d => d.id === p.domainId)?.name ?? t('pools.domainUnknown')
   }
   const template = (p: VdiPoolRow) => options?.templates.find(x => x.vmid === p.templateVmid && x.connectionId === p.connectionId)?.name ?? `#${p.templateVmid}`
+
+  const status = (p: VdiPoolRow) => {
+    if (p.deletingAt) return t('pools.deleting')
+    if (p.lastError) return vdiErrorText(t as any, p.lastError, machineOf(p))
+    return p.enabled ? t('pools.enabled') : t('pools.disabled')
+  }
 
   /** What the deletion of a pool waits for once its VMs are gone. */
   const stuck = (p: VdiPoolRow) => (p.deletingAt ? p.stuckComputers ?? [] : [])
@@ -106,14 +116,15 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
   return (
     <>
       <TableContainer>
-        <Table size='small' sx={{ tableLayout: 'fixed', minWidth: 980 }}>
+        <Table size='small' sx={{ ...ROWS_SX, minWidth: 1100, '& .MuiTableCell-root': { px: 1 } }}>
           <TableHead>
             <TableRow>
-              <TableCell sx={{ width: '19%' }}>{t('pools.name')}</TableCell>
-              <TableCell sx={{ width: 116 }}>{t('pools.type')}</TableCell>
-              <TableCell sx={{ width: '12%' }}>{t('pools.location')}</TableCell>
-              <TableCell sx={{ width: '14%' }}>{t('pools.template')}</TableCell>
-              <TableCell sx={{ width: '19%' }}>{t('pools.desktops')}</TableCell>
+              <TableCell sx={{ width: '15%' }}>{t('pools.name')}</TableCell>
+              <TableCell sx={{ width: 100 }}>{t('pools.type')}</TableCell>
+              <TableCell sx={{ width: '11%' }}>{t('dialog.domain')}</TableCell>
+              <TableCell sx={{ width: '10%' }}>{t('pools.location')}</TableCell>
+              <TableCell sx={{ width: '13%' }}>{t('pools.template')}</TableCell>
+              <TableCell sx={{ width: '17%' }}>{t('pools.desktops')}</TableCell>
               <TableCell>{t('pools.status')}</TableCell>
               <TableCell sx={{ width: 88 }} />
             </TableRow>
@@ -124,24 +135,24 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
                   <TableCell>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
                       <i className={isApps(p) ? 'ri-apps-2-line' : 'ri-macbook-line'} style={{ fontSize: 16, opacity: 0.8 }} />
-                      <Typography variant='body2' noWrap sx={{ fontWeight: 600 }}>{p.name}</Typography>
+                      <Typography variant='body2' noWrap title={p.name} sx={{ fontWeight: 600 }}>{p.name}</Typography>
                     </Box>
-                    {domain(p) && <Typography variant='caption' noWrap sx={{ display: 'block', pl: '20px', color: 'text.secondary' }}>{domain(p)}</Typography>}
                   </TableCell>
                   <TableCell><Typography variant='body2' noWrap>{t(`pools.types.${p.type ?? 'persistent'}`)}</Typography></TableCell>
+                  <TableCell><Typography variant='body2' noWrap title={domain(p)}>{domain(p)}</Typography></TableCell>
                   <TableCell><Typography variant='body2' noWrap>{location(p)}</Typography></TableCell>
                   <TableCell><Typography variant='body2' noWrap>{template(p)}</Typography></TableCell>
                   <TableCell>{isApps(p) ? <ServerCounts pool={p} /> : <DesktopCounts pool={p} />}</TableCell>
                   <TableCell>
-                    <Typography variant='body2' noWrap={!p.lastError} sx={{ color: p.lastError ? 'error.main' : p.enabled ? 'text.primary' : 'text.secondary' }}>
-                      {p.deletingAt ? t('pools.deleting') : p.lastError ? vdiErrorText(t as any, p.lastError, machineOf(p)) : p.enabled ? t('pools.enabled') : t('pools.disabled')}
-                    </Typography>
-                    {!p.protocols.includes('rdp') && (
-                      <Tooltip title={t('pools.toPrepareHelp')} describeChild>
-                        <Chip size='small' variant='outlined' color='warning' tabIndex={0} icon={<i className='ri-tools-line' />} label={t('pools.toPrepare')} sx={{ mt: 0.5, maxWidth: '100%', height: 'auto', py: 0.25, '& .MuiChip-label': { whiteSpace: 'normal' } }} />
-                      </Tooltip>
-                    )}
-                    {stuck(p).length > 0 && <Typography variant='caption' sx={[{ display: 'block', lineHeight: 1.3 }, signalSx('warning')]}>{t('pools.stuck', { count: stuck(p).length })}</Typography>}
+                    <OneLine>
+                      <Typography variant='body2' noWrap title={status(p)} sx={{ ...(!p.lastError && MAIN_SX), color: p.lastError ? 'error.main' : p.enabled ? 'text.primary' : 'text.secondary' }}>{status(p)}</Typography>
+                      {!p.protocols.includes('rdp') && (
+                        <Tooltip title={t('pools.toPrepareHelp')} describeChild>
+                          <Chip size='small' variant='outlined' color='warning' tabIndex={0} icon={<i className='ri-tools-line' />} label={t('pools.toPrepare')} sx={{ flexShrink: 0 }} />
+                        </Tooltip>
+                      )}
+                      <CellNotes tone='warning' notes={stuck(p).length > 0 ? [{ text: t('pools.stuck', { count: stuck(p).length }) }] : []} />
+                    </OneLine>
                   </TableCell>
                   <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
                     <Tooltip title={t('pools.edit')}>

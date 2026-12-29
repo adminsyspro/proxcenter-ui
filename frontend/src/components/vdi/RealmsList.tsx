@@ -9,6 +9,7 @@ import {
 
 import CopyButton from './CopyButton'
 import ListState from './ListState'
+import { ROWS_SX } from './OneLine'
 import { signalSx } from './PortalFields'
 import RealmDialog, { type RealmCreateBody, type RealmPatchBody } from './RealmDialog'
 import { SMALL_SELECT_SX, vdiErrorText, type VdiRealmList, type VdiRealmRow } from './types'
@@ -42,7 +43,7 @@ export default function RealmsList({ realms, tenants, tenantId, onTenant, onCrea
 
   /** The provider reads which portals serve a realm, a tenant how many. */
   const portalsCell = (r: VdiRealmRow) => {
-    if (r.portalCount === 0) return <Typography variant='body2' sx={signalSx('warning')}>{t('realms.noPortal')}</Typography>
+    if (r.portalCount === 0) return <Typography variant='body2' noWrap title={t('realms.noPortal')} sx={signalSx('warning')}>{t('realms.noPortal')}</Typography>
     const names = r.portals?.map(p => p.name).join(', ')
     return <Typography variant='body2' noWrap title={names}>{names ?? r.portalCount}</Typography>
   }
@@ -81,7 +82,7 @@ export default function RealmsList({ realms, tenants, tenantId, onTenant, onCrea
         <Typography variant='body2' sx={{ py: 3, textAlign: 'center', color: 'text.secondary' }}>{t('realms.empty')}</Typography>
       ) : (
         <>
-          <Table size='small' sx={{ tableLayout: 'fixed' }}>
+          <Table size='small' sx={ROWS_SX}>
             <TableHead>
               <TableRow>
                 <TableCell>{t('realms.name')}</TableCell>

@@ -10,7 +10,7 @@ import {
 import CertificateDialog from './CertificateDialog'
 import { leaving, LoadCells, MachineCells, Remedies, RowButton, StateCell, waitsForBoot } from './desktopCells'
 import ForgetDialog from './ForgetDialog'
-import { signalSx } from './PortalFields'
+import { CellNotes, MAIN_SX, OneLine, ROWS_SX } from './OneLine'
 import { SMALL_SELECT_SX, vdiUserLabel, vdiUserLine, vdiUserTitle, type VdiDesktopRow, type VdiOptions } from './types'
 import { usePaged } from './usePaged'
 
@@ -62,13 +62,13 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
     <>
       {/* Tight cells: at 1440 px with the menu open, only a very long name is cut. */}
       <TableContainer>
-        <Table size='small' sx={{ tableLayout: 'fixed', minWidth: 960, '& .MuiTableCell-root': { px: 1 } }}>
+        <Table size='small' sx={{ ...ROWS_SX, minWidth: 1060, '& .MuiTableCell-root': { px: 1 } }}>
           <TableHead>
             <TableRow>
               <TableCell sx={{ width: '13.5%' }}>{t('desktops.name')}</TableCell>
               <TableCell sx={{ width: '6.5%' }}>{t('desktops.node')}</TableCell>
               <TableCell sx={{ width: 90 }}>{t('desktops.power')}</TableCell>
-              <TableCell sx={{ width: '15%' }}>{t('desktops.state')}</TableCell>
+              <TableCell sx={{ width: '17%' }}>{t('desktops.state')}</TableCell>
               <TableCell sx={{ width: '5.5%' }}>{t('desktops.cpu')}</TableCell>
               <TableCell sx={{ width: '5.5%' }}>{t('desktops.ram')}</TableCell>
               <TableCell>{t('desktops.user')}</TableCell>
@@ -80,26 +80,22 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
             {rows.map(d => (
               <TableRow key={d.id} hover data-testid={`vdi-desktop-${d.id}`}>
                 <MachineCells desktop={d} />
-                <StateCell desktop={d} kind='desktop'>
-                  {rdp && mustBeRecreated(d) && <Typography variant='caption' sx={[{ display: 'block', lineHeight: 1.3 }, signalSx('warning')]}>{t('desktops.recreateForRdp')}</Typography>}
-                </StateCell>
+                <StateCell desktop={d} kind='desktop' warnings={rdp && mustBeRecreated(d) ? [{ text: t('desktops.recreateForRdp') }] : []} />
                 <LoadCells desktop={d} />
                 <TableCell>
-                  {d.assignedVdiUser ? (() => {
-                    const u = { ...d.assignedVdiUser, displayName: d.assignedVdiUser.name }
+                  <OneLine>
+                    {d.assignedVdiUser ? (() => {
+                      const u = { ...d.assignedVdiUser, displayName: d.assignedVdiUser.name }
 
-                    return (
-                      <Tooltip title={vdiUserTitle(u)}>
-                        <Typography variant='body2' noWrap>{vdiUserLine(u)}</Typography>
-                      </Tooltip>
-                    )
-                  })()
-                  : <Typography variant='body2' noWrap>-</Typography>}
-                  {d.domainAccount && (
-                    <Tooltip title={d.domainAccount}>
-                      <Typography variant='caption' noWrap sx={{ display: 'block', color: 'text.secondary' }}>{t('desktops.domainAccount', { account: d.domainAccount })}</Typography>
-                    </Tooltip>
-                  )}
+                      return (
+                        <Tooltip title={vdiUserTitle(u)}>
+                          <Typography variant='body2' noWrap sx={MAIN_SX}>{vdiUserLine(u)}</Typography>
+                        </Tooltip>
+                      )
+                    })()
+                    : <Typography variant='body2' noWrap>-</Typography>}
+                    <CellNotes notes={d.domainAccount ? [{ text: t('desktops.domainAccount', { account: d.domainAccount }) }] : []} />
+                  </OneLine>
                 </TableCell>
                 <TableCell><Typography variant='body2' noWrap>{d.portalName ?? '-'}</Typography></TableCell>
                 <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>

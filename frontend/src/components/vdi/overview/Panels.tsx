@@ -10,8 +10,9 @@ import { GuestGlyph } from '@/components/ui/glyphs'
 
 import { formatBytes } from '@/utils/format'
 
+import { ROWS_SX } from '../OneLine'
 import { ErrorText } from '../PortalFields'
-import { protocolText, sessionUser, vdiUserLine, vdiUserTitle, type VdiOverviewData } from '../types'
+import { protocolText, sessionUser, vdiErrorText, vdiUserLine, vdiUserTitle, type VdiOverviewData } from '../types'
 import { alertAbout, alertKey, OverviewBar, Panel, STATE_ORDER, openRowProps, pct, sessionDuration, stateColor, WARNING_ALERTS } from './shared'
 
 const ALERT_ICONS = {
@@ -46,7 +47,7 @@ export const AlertsCard = forwardRef<HTMLDivElement, { alerts: VdiOverviewData['
           return (
             <Box key={`${a.kind}-${a.desktopId ?? a.portalId ?? a.domainId ?? a.poolId}`} data-testid={`vdi-alert-${a.kind}`} {...open} sx={{ display: 'flex', alignItems: 'center', gap: 1, ...sx }}>
               <Box component='i' className={ALERT_ICONS[a.kind]} sx={{ color: WARNING_ALERTS.includes(a.kind) ? 'warning.main' : 'error.main' }} />
-              <Typography variant='body2'>
+              <Typography variant='body2' noWrap title={[t(alertKey(a, pools), { name: a.name, count: a.count ?? 0 }), a.code && vdiErrorText(t as any, a.code, alertAbout(a, pools))].filter(Boolean).join(' · ')}>
                 {t(alertKey(a, pools), { name: a.name, count: a.count ?? 0 })}
                 {a.code && <> (<ErrorText code={a.code} about={alertAbout(a, pools)} />)</>}
               </Typography>
@@ -75,17 +76,15 @@ export function PoolRows({ pools, onOpen }: { pools: VdiOverviewData['pools']; o
           onClick={() => onOpen?.(p.id)}
           onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen?.(p.id) } }}
           sx={{
-            display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', px: 1.5, py: 1, border: 1, borderColor: 'divider', borderRadius: 2,
+            display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', minHeight: 42, px: 1.5, py: 1, border: 1, borderColor: 'divider', borderRadius: 2,
             cursor: onOpen ? 'pointer' : 'default', '&:hover': { borderColor: onOpen ? 'primary.main' : 'divider', bgcolor: alpha(theme.palette.text.primary, 0.02) },
             opacity: p.enabled ? 1 : 0.65,
           }}
         >
-          <Box sx={{ minWidth: 0, flex: '1 1 200px' }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 2, minWidth: 0, flex: '1 1 320px' }}>
               <Tooltip title={p.name}><Typography variant='subtitle2' noWrap sx={{ fontWeight: 700 }}>{p.name}</Typography></Tooltip>
               {!p.enabled && <Chip size='small' variant='outlined' label={t('overview.disabled')} sx={{ height: 18, fontSize: '0.6rem' }} />}
-            </Box>
-            <Tooltip title={`${p.templateName ?? '-'} · ${p.connectionName}`}><Typography variant='caption' noWrap sx={{ color: 'text.secondary', display: 'block' }}>{`${p.templateName ?? '-'} · ${p.connectionName}`}</Typography></Tooltip>
+            <Tooltip title={`${p.templateName ?? '-'} · ${p.connectionName}`}><Typography variant='caption' noWrap sx={{ color: 'text.secondary' }}>{`${p.templateName ?? '-'} · ${p.connectionName}`}</Typography></Tooltip>
           </Box>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, flex: '1 1 220px' }}>
             {STATE_ORDER.filter(s => p.byState[s] > 0).map(s => (
@@ -119,10 +118,10 @@ export function RecentSessions({ sessions, showPortal, onOpen }: { sessions: Vdi
       {sessions.length === 0 ? (
         <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('sessions.empty')}</Typography>
       ) : (
-        <Table size='small' sx={{ tableLayout: 'fixed' }}>
+        <Table size='small' sx={ROWS_SX}>
           <TableHead>
             <TableRow>
-              <TableCell sx={{ width: 120 }}>{t('overview.status')}</TableCell>
+              <TableCell sx={{ width: 130 }}>{t('overview.status')}</TableCell>
               <TableCell>{t('desktops.user')}</TableCell>
               <TableCell sx={{ width: '16%' }}>{t('desktops.name')}</TableCell>
               <TableCell sx={{ width: 80 }}>{t('sessions.protocol')}</TableCell>
@@ -172,10 +171,10 @@ export function NodeRows({ nodes }: { nodes: VdiOverviewData['nodes'] }) {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }} data-testid='vdi-chart-nodes'>
       {nodes.map(n => (
         <Box key={`${n.connectionId}:${n.node}`} data-testid={`vdi-node-row-${n.node}`} sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', px: 1.5, py: 1, border: 1, borderColor: 'divider', borderRadius: 2 }}>
-          <Box sx={{ minWidth: 0, flex: '1 1 130px' }}>
+          <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 2, minWidth: 0, flex: '1 1 200px' }}>
             <Tooltip title={n.node}><Typography variant='subtitle2' noWrap sx={{ fontWeight: 700 }}>{n.node}</Typography></Tooltip>
             {/* None on a node that only has application servers: their load is said, not a count of desktops. */}
-            {n.desktops > 0 && <Typography variant='caption' noWrap sx={{ color: 'text.secondary', display: 'block' }}>{t('overview.nodeRunning', { running: n.running, total: n.desktops })}</Typography>}
+            {n.desktops > 0 && <Typography variant='caption' noWrap sx={{ color: 'text.secondary' }}>{t('overview.nodeRunning', { running: n.running, total: n.desktops })}</Typography>}
           </Box>
           <Box sx={{ flex: '1 1 150px', minWidth: 0 }}>
             <Typography variant='caption' sx={{ color: 'text.secondary' }}>{`CPU ${num(n.cpuUsed)} vCPU${n.nodeCpuTotal ? ` · ${share(n.cpuUsed, n.nodeCpuTotal)}` : ''}`}</Typography>

@@ -5979,10 +5979,10 @@
     },
     "sshInfoPbs": "Über SSH kann ProxCenter die Updates dieses Backup-Servers installieren und ihn bei Bedarf neu starten, was die API von Proxmox Backup Server nicht erlaubt.",
     "vdiPoolsLeft": {
-      "counts": "{pools, plural, one {# VDI-Pool} other {# VDI-Pools}}, {desktops, plural, one {# Desktop} other {# Desktops}}",
-      "explain": "Wenn es den Cluster nicht mehr gibt oder diese Desktops nicht mehr gebraucht werden: ProxCenter kann trotzdem löschen. Ihre VMs bleiben in Proxmox: Jemand muss sie von Hand löschen.",
-      "explainDomain": "Wenn es den Cluster nicht mehr gibt oder diese Desktops nicht mehr gebraucht werden: ProxCenter kann trotzdem löschen. Ihre VMs bleiben in Proxmox, und ihre Computer bleiben in Active Directory aktiviert: Jemand muss sie von Hand löschen.",
-      "confirm": "Trotzdem löschen und diese Desktops aufgeben"
+      "counts": "{pools, plural, one {# VDI-Pool} other {# VDI-Pools}}, {desktops, plural, one {# Maschine} other {# Maschinen}}",
+      "explain": "Wenn es den Cluster nicht mehr gibt oder diese Maschinen nicht mehr gebraucht werden: ProxCenter kann trotzdem löschen. Ihre VMs bleiben in Proxmox: Jemand muss sie von Hand löschen.",
+      "explainDomain": "Wenn es den Cluster nicht mehr gibt oder diese Maschinen nicht mehr gebraucht werden: ProxCenter kann trotzdem löschen. Ihre VMs bleiben in Proxmox, und ihre Computer bleiben in Active Directory aktiviert: Jemand muss sie von Hand löschen.",
+      "confirm": "Trotzdem löschen und diese Maschinen aufgeben"
     }
   },
   "green": {
@@ -17489,7 +17489,7 @@
       "loadRam": "Genutzter RAM",
       "loadEmpty": "Keine Daten",
       "loadSeriesError": "Last nicht verfügbar",
-      "loadMissing": "{count, plural, one {# Desktop nicht gelesen} other {# Desktops nicht gelesen}}",
+      "loadMissing": "{count, plural, one {# Maschine nicht gelesen} other {# Maschinen nicht gelesen}}",
       "gib": "GiB",
       "loadTf": {
         "hour": "1 Std.",

@@ -5990,10 +5990,10 @@
     },
     "sshInfoPbs": "L'accès SSH permet à ProxCenter d'installer les mises à jour de ce serveur de sauvegarde et de le redémarrer si nécessaire, ce que l'API de Proxmox Backup Server ne permet pas.",
     "vdiPoolsLeft": {
-      "counts": "{pools, plural, one {# pool VDI} other {# pools VDI}}, {desktops, plural, one {# poste} other {# postes}}",
-      "explain": "Si le cluster n'existe plus, ou si ces postes ne servent plus : ProxCenter peut supprimer quand même. Leurs VM restent dans Proxmox : quelqu'un doit les supprimer à la main.",
-      "explainDomain": "Si le cluster n'existe plus, ou si ces postes ne servent plus : ProxCenter peut supprimer quand même. Leurs VM restent dans Proxmox, et leurs ordinateurs restent activés dans Active Directory : quelqu'un doit les supprimer à la main.",
-      "confirm": "Supprimer quand même, et abandonner ces postes"
+      "counts": "{pools, plural, one {# pool VDI} other {# pools VDI}}, {desktops, plural, one {# machine} other {# machines}}",
+      "explain": "Si le cluster n'existe plus, ou si ces machines ne servent plus : ProxCenter peut supprimer quand même. Leurs VM restent dans Proxmox : quelqu'un doit les supprimer à la main.",
+      "explainDomain": "Si le cluster n'existe plus, ou si ces machines ne servent plus : ProxCenter peut supprimer quand même. Leurs VM restent dans Proxmox, et leurs ordinateurs restent activés dans Active Directory : quelqu'un doit les supprimer à la main.",
+      "confirm": "Supprimer quand même, et abandonner ces machines"
     }
   },
   "green": {
@@ -17919,7 +17919,7 @@
       "loadRam": "RAM consommée",
       "loadEmpty": "Aucune donnée",
       "loadSeriesError": "Charge indisponible",
-      "loadMissing": "{count, plural, one {# poste non lu} other {# postes non lus}}",
+      "loadMissing": "{count, plural, one {# machine non lue} other {# machines non lues}}",
       "gib": "Gio",
       "loadTf": {
         "hour": "1 h",

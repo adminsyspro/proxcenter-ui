@@ -490,7 +490,7 @@ describe('VdcTab: a vDC that still has VDI pools', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
     const dialog = within(await screen.findByRole('dialog'))
     expect(await dialog.findByText(/VDI pools: Accounting, Sales\./)).toBeInTheDocument()
-    expect(dialog.getByText('2 VDI pools, 3 desktops')).toBeInTheDocument()
+    expect(dialog.getByText('2 VDI pools, 3 machines')).toBeInTheDocument()
     expect(dialog.getByText(/stay enabled in Active Directory/)).toBeInTheDocument()
     expect(dialog.getByRole('button', { name: 'Delete' })).toBeDisabled()
     fireEvent.click(dialog.getByRole('checkbox', { name: /Delete anyway/ }))

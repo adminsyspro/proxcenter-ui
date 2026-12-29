@@ -5977,10 +5977,10 @@
     },
     "sshInfoPbs": "El acceso SSH permite a ProxCenter instalar las actualizaciones de este servidor de copias y reiniciarlo si es necesario, algo que la API de Proxmox Backup Server no permite.",
     "vdiPoolsLeft": {
-      "counts": "{pools, plural, one {# pool de VDI} other {# pools de VDI}}, {desktops, plural, one {# escritorio} other {# escritorios}}",
-      "explain": "Si el clúster ya no existe o estos escritorios ya no hacen falta: ProxCenter puede eliminar de todos modos. Sus VM permanecen en Proxmox: alguien tiene que eliminarlas a mano.",
-      "explainDomain": "Si el clúster ya no existe o estos escritorios ya no hacen falta: ProxCenter puede eliminar de todos modos. Sus VM permanecen en Proxmox y sus equipos siguen habilitados en Active Directory: alguien tiene que eliminarlos a mano.",
-      "confirm": "Eliminar de todos modos y abandonar estos escritorios"
+      "counts": "{pools, plural, one {# pool de VDI} other {# pools de VDI}}, {desktops, plural, one {# máquina} other {# máquinas}}",
+      "explain": "Si el clúster ya no existe o estas máquinas ya no hacen falta: ProxCenter puede eliminar de todos modos. Sus VM permanecen en Proxmox: alguien tiene que eliminarlas a mano.",
+      "explainDomain": "Si el clúster ya no existe o estas máquinas ya no hacen falta: ProxCenter puede eliminar de todos modos. Sus VM permanecen en Proxmox y sus equipos siguen habilitados en Active Directory: alguien tiene que eliminarlos a mano.",
+      "confirm": "Eliminar de todos modos y abandonar estas máquinas"
     }
   },
   "green": {
@@ -17905,7 +17905,7 @@
       "loadRam": "RAM consumida",
       "loadEmpty": "Sin datos",
       "loadSeriesError": "Carga no disponible",
-      "loadMissing": "{count, plural, one {# escritorio sin leer} other {# escritorios sin leer}}",
+      "loadMissing": "{count, plural, one {# máquina sin leer} other {# máquinas sin leer}}",
       "gib": "GiB",
       "loadTf": {
         "hour": "1 h",

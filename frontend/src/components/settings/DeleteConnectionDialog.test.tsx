@@ -100,7 +100,7 @@ describe('DeleteConnectionDialog', () => {
       stubUsage(used())
       const { onConfirm } = renderDialog()
 
-      expect(await screen.findByText('2 VDI pools, 5 desktops')).toBeInTheDocument()
+      expect(await screen.findByText('2 VDI pools, 5 machines')).toBeInTheDocument()
       expect(screen.getByText(/stay in Proxmox, and their computers stay enabled in Active Directory/)).toBeInTheDocument()
       expect(accept()).not.toBeChecked()
       expect(del()).toBeDisabled()
@@ -115,7 +115,7 @@ describe('DeleteConnectionDialog', () => {
       stubUsage({ ...used(), vdiPools: [pools[0]] })
       renderDialog()
 
-      expect(await screen.findByText('1 VDI pool, 1 desktop')).toBeInTheDocument()
+      expect(await screen.findByText('1 VDI pool, 1 machine')).toBeInTheDocument()
       expect(screen.getByText(/stay in Proxmox: somebody/)).toBeInTheDocument()
       expect(screen.queryByText(/Active Directory/)).toBeNull()
     })
@@ -124,11 +124,11 @@ describe('DeleteConnectionDialog', () => {
       stubUsage(used())
       const props = { open: true, connectionId: 'dr', typeName: 'PVE', deleting: false, error: null, onCancel: vi.fn(), onConfirm: vi.fn() }
       const { rerender } = renderWithProviders(<DeleteConnectionDialog {...props} conflict={null} />)
-      await screen.findByText('2 VDI pools, 5 desktops')
+      await screen.findByText('2 VDI pools, 5 machines')
       await userEvent.click(accept())
       expect(del()).not.toBeDisabled()
       rerender(<DeleteConnectionDialog {...props} conflict={{ ...used(), vdiPools: [...pools, { id: 'p3', name: 'New', desktops: 0, domain: false }] }} />)
-      expect(await screen.findByText('3 VDI pools, 5 desktops')).toBeInTheDocument()
+      expect(await screen.findByText('3 VDI pools, 5 machines')).toBeInTheDocument()
       expect(accept()).not.toBeChecked()
       expect(del()).toBeDisabled()
     })
@@ -136,7 +136,7 @@ describe('DeleteConnectionDialog', () => {
     it('has it accepted again after a cancellation', async () => {
       stubUsage(used())
       const { onCancel } = renderDialog()
-      await screen.findByText('2 VDI pools, 5 desktops')
+      await screen.findByText('2 VDI pools, 5 machines')
       await userEvent.click(accept())
       await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
       expect(onCancel).toHaveBeenCalled()

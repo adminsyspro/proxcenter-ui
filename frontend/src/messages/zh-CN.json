@@ -5977,10 +5977,10 @@
     },
     "sshInfoPbs": "通过 SSH 访问，ProxCenter 可以安装此备份服务器的更新并在需要时重启它，而 Proxmox Backup Server 的 API 无法做到。",
     "vdiPoolsLeft": {
-      "counts": "{pools} 个 VDI 池，{desktops} 个桌面",
-      "explain": "如果集群已不存在，或不再需要这些桌面：ProxCenter 仍可执行删除。其 VM 会留在 Proxmox 中：需要有人手动删除。",
-      "explainDomain": "如果集群已不存在，或不再需要这些桌面：ProxCenter 仍可执行删除。其 VM 会留在 Proxmox 中，其计算机在 Active Directory 中仍处于启用状态：需要有人手动删除。",
-      "confirm": "仍然删除，并放弃管理这些桌面"
+      "counts": "{pools} 个 VDI 池，{desktops} 台机器",
+      "explain": "如果集群已不存在，或不再需要这些机器：ProxCenter 仍可执行删除。其 VM 会留在 Proxmox 中：需要有人手动删除。",
+      "explainDomain": "如果集群已不存在，或不再需要这些机器：ProxCenter 仍可执行删除。其 VM 会留在 Proxmox 中，其计算机在 Active Directory 中仍处于启用状态：需要有人手动删除。",
+      "confirm": "仍然删除，并放弃管理这些机器"
     }
   },
   "green": {
@@ -17905,7 +17905,7 @@
       "loadRam": "已用内存",
       "loadEmpty": "暂无数据",
       "loadSeriesError": "无法获取负载",
-      "loadMissing": "{count, plural, other {# 台桌面未读取}}",
+      "loadMissing": "{count, plural, other {# 台机器未读取}}",
       "gib": "GiB",
       "loadTf": {
         "hour": "1 小时",

@@ -5990,10 +5990,10 @@
     },
     "sshInfoPbs": "SSH access lets ProxCenter install the updates of this backup server and reboot it when needed, which the Proxmox Backup Server API cannot do.",
     "vdiPoolsLeft": {
-      "counts": "{pools, plural, one {# VDI pool} other {# VDI pools}}, {desktops, plural, one {# desktop} other {# desktops}}",
-      "explain": "If the cluster is gone, or these desktops are no longer wanted: ProxCenter can delete anyway. Their VMs stay in Proxmox: somebody has to delete them by hand.",
-      "explainDomain": "If the cluster is gone, or these desktops are no longer wanted: ProxCenter can delete anyway. Their VMs stay in Proxmox, and their computers stay enabled in Active Directory: somebody has to delete them by hand.",
-      "confirm": "Delete anyway, and abandon these desktops"
+      "counts": "{pools, plural, one {# VDI pool} other {# VDI pools}}, {desktops, plural, one {# machine} other {# machines}}",
+      "explain": "If the cluster is gone, or these machines are no longer wanted: ProxCenter can delete anyway. Their VMs stay in Proxmox: somebody has to delete them by hand.",
+      "explainDomain": "If the cluster is gone, or these machines are no longer wanted: ProxCenter can delete anyway. Their VMs stay in Proxmox, and their computers stay enabled in Active Directory: somebody has to delete them by hand.",
+      "confirm": "Delete anyway, and abandon these machines"
     }
   },
   "green": {
@@ -17918,7 +17918,7 @@
       "loadRam": "RAM used",
       "loadEmpty": "No data",
       "loadSeriesError": "Load unavailable",
-      "loadMissing": "{count, plural, one {# desktop not read} other {# desktops not read}}",
+      "loadMissing": "{count, plural, one {# machine not read} other {# machines not read}}",
       "gib": "GiB",
       "loadTf": {
         "hour": "1 h",

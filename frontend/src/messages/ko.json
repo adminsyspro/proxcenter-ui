@@ -5977,10 +5977,10 @@
     },
     "sshInfoPbs": "SSH 액세스를 통해 ProxCenter가 이 백업 서버의 업데이트를 설치하고 필요하면 재부팅할 수 있습니다. Proxmox Backup Server API로는 할 수 없는 작업입니다.",
     "vdiPoolsLeft": {
-      "counts": "VDI 풀 {pools}개, 데스크톱 {desktops}개",
-      "explain": "클러스터가 더 이상 없거나 이 데스크톱이 필요하지 않다면 ProxCenter가 그래도 삭제할 수 있습니다. VM은 Proxmox에 남아 있으므로 누군가 직접 삭제해야 합니다.",
-      "explainDomain": "클러스터가 더 이상 없거나 이 데스크톱이 필요하지 않다면 ProxCenter가 그래도 삭제할 수 있습니다. VM은 Proxmox에 남고 컴퓨터는 Active Directory에 사용 가능한 상태로 남아 있으므로 누군가 직접 삭제해야 합니다.",
-      "confirm": "그래도 삭제하고 이 데스크톱의 관리를 포기합니다"
+      "counts": "VDI 풀 {pools}개, 머신 {desktops}개",
+      "explain": "클러스터가 더 이상 없거나 이 머신이 필요하지 않다면 ProxCenter가 그래도 삭제할 수 있습니다. VM은 Proxmox에 남아 있으므로 누군가 직접 삭제해야 합니다.",
+      "explainDomain": "클러스터가 더 이상 없거나 이 머신이 필요하지 않다면 ProxCenter가 그래도 삭제할 수 있습니다. VM은 Proxmox에 남고 컴퓨터는 Active Directory에 사용 가능한 상태로 남아 있으므로 누군가 직접 삭제해야 합니다.",
+      "confirm": "그래도 삭제하고 이 머신의 관리를 포기합니다"
     }
   },
   "green": {
@@ -17905,7 +17905,7 @@
       "loadRam": "사용 중인 RAM",
       "loadEmpty": "데이터 없음",
       "loadSeriesError": "부하를 가져올 수 없음",
-      "loadMissing": "{count, plural, other {데스크톱 #개 읽지 못함}}",
+      "loadMissing": "{count, plural, other {머신 #개 읽지 못함}}",
       "gib": "GiB",
       "loadTf": {
         "hour": "1시간",

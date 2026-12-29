@@ -85,6 +85,14 @@ describe('the errors of an application server', () => {
     }
   })
 
+  it('count with the desktops in words that say both, where one text serves all the pools', () => {
+    for (const [locale, m] of Object.entries(locales)) {
+      const said: string[] = [m.vdi.overview.loadMissing, ...Object.values<string>(m.settings.vdiPoolsLeft)].map(text => text.replaceAll('{desktops', '{count'))
+      expect(said).toHaveLength(5)
+      expect(said.filter(text => namesDesktop(locale, text)), locale).toEqual([])
+    }
+  })
+
   it('have the end of a session and its events in their own words', () => {
     // All that a session on a server can show and that names a desktop for the others.
     const own = { reasons: ['exit', 'unreachable'], events: ['desktop_address_refused', 'session_credentials'] }

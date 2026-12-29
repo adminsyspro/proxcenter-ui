@@ -17699,6 +17699,7 @@
       "source_is_desktop": "Esta VM es un servidor de aplicaciones o un escritorio ya utilizado: los archivos de sus usuarios estarían en cada escritorio. Elija otra",
       "source_unsupported_system": "Según Proxmox, esta VM no es ni Windows ni Linux: elija otra o corrija el tipo de sistema en sus opciones",
       "source_host_access": "Esta VM accede, o podría acceder, a una carpeta, un disco o un dispositivo del host Proxmox, y su copia también: quite de su configuración los recursos compartidos, los dispositivos y puertos del host y los argumentos de QEMU",
+      "connection_no_audit": "La cuenta de esta conexión no ve todas las tareas de este Proxmox, por lo que un reinicio de la copia pasaría inadvertido: conceda al token de la conexión el permiso Sys.Audit en los nodos",
       "source_no_agent": "Active el agente QEMU en las opciones de la VM e instálelo en su sistema",
       "storage_not_allowed": "Este almacenamiento no se puede usar para la copia",
       "storage_no_template": "Este almacenamiento no admite plantillas: elija otro",
@@ -18033,6 +18034,10 @@
         "system_starting": "El sistema no había terminado de arrancar.",
         "system_not_running": "El sistema no arrancó con normalidad."
       },
+      "interrupted": {
+        "not_started": "La copia se reinició después de su limpieza.",
+        "cloud_drive_changed": "La unidad cloud-init de la copia se añadió o se quitó durante la preparación."
+      },
       "fixes": {
         "start": "Arranque el origen sin red, como estaba su copia. Corrija lo que bloquea o ralentiza su arranque y apáguelo.",
         "agent": "En el origen, actualice el agente QEMU y permita que ejecute comandos."
@@ -18079,7 +18084,7 @@
       "build_bitlocker": "Desactive BitLocker y espere a que termine el descifrado.",
       "build_sysprep_failed": "La causa suele ser una aplicación de la Store instalada para un solo usuario.",
       "build_sysprep_limit": "Parta de una instalación nueva de Windows.",
-      "build_interrupted": "Volvió a ejecutarse después de generalizarse, se movió a otro nodo una vez apagada, o se cambiaron sus notas. Elimine esta preparación, inicie otra y no toque la copia.",
+      "build_interrupted": "Volvió a ejecutarse después de generalizarse, se movió a otro nodo una vez apagada, o se cambiaron sus notas o su unidad cloud-init. Elimine esta preparación, inicie otra y no toque la copia ni su unidad cloud-init mientras tanto.",
       "build_convert_failed": "Revise la tarea en Proxmox.",
       "build_unreachable": "Es posible que la copia siga encendida.",
       "build_connection_gone": "Elimine la copia a mano en Proxmox y después esta preparación.",

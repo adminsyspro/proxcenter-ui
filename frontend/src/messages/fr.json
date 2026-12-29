@@ -17713,6 +17713,7 @@
       "source_is_desktop": "Cette machine est un serveur d'applications, ou un poste déjà utilisé : les fichiers de ses utilisateurs iraient sur chaque poste. Choisissez-en une autre",
       "source_unsupported_system": "D'après Proxmox, cette machine n'est ni Windows ni Linux : choisissez-en une autre, ou corrigez le type de système dans ses options",
       "source_host_access": "Cette machine accède, ou pourrait accéder, à un dossier, un disque ou un périphérique de l'hôte Proxmox, et sa copie aussi : retirez de sa configuration les partages, les périphériques et ports de l'hôte, et les arguments QEMU",
+      "connection_no_audit": "Le compte de cette connexion ne voit pas toutes les tâches de ce Proxmox, un redémarrage de la copie passerait donc inaperçu : donnez au jeton de la connexion la permission Sys.Audit sur les nœuds",
       "source_no_agent": "Activez l'agent QEMU dans les options de la machine et installez-le dans son système",
       "storage_not_allowed": "Ce stockage ne peut pas recevoir la copie",
       "storage_no_template": "Ce stockage ne peut pas porter un modèle : choisissez-en un autre",
@@ -18047,6 +18048,10 @@
         "system_starting": "Le système n'avait pas fini de démarrer.",
         "system_not_running": "Le système n'a pas démarré normalement."
       },
+      "interrupted": {
+        "not_started": "La copie a redémarré après son nettoyage.",
+        "cloud_drive_changed": "Le disque cloud-init de la copie a été ajouté ou retiré pendant la préparation."
+      },
       "fixes": {
         "start": "Démarrez la machine source sans réseau, comme l'était sa copie. Corrigez ce qui bloque ou ralentit son démarrage, puis éteignez-la.",
         "agent": "Dans la machine source, mettez l'agent QEMU à jour et autorisez-le à exécuter des commandes."
@@ -18093,7 +18098,7 @@
       "build_bitlocker": "Désactivez BitLocker et attendez la fin du déchiffrement.",
       "build_sysprep_failed": "La cause est souvent une application du Store installée pour un seul utilisateur.",
       "build_sysprep_limit": "Partez d'une installation neuve de Windows.",
-      "build_interrupted": "Elle a redémarré après la généralisation, a été déplacée sur un autre nœud une fois éteinte, ou ses notes ont été changées. Supprimez cette préparation, relancez-en une et ne touchez pas à la copie.",
+      "build_interrupted": "Elle a redémarré après la généralisation, a été déplacée sur un autre nœud une fois éteinte, ou ses notes ou son disque cloud-init ont été changés. Supprimez cette préparation, relancez-en une et ne touchez ni à la copie, ni à son disque cloud-init pendant ce temps.",
       "build_convert_failed": "Consultez la tâche dans Proxmox.",
       "build_unreachable": "La copie est peut-être encore allumée.",
       "build_connection_gone": "Supprimez la copie à la main dans Proxmox, puis cette préparation.",

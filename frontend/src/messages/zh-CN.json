@@ -17699,6 +17699,7 @@
       "source_is_desktop": "此虚拟机是应用服务器，或已使用过的桌面，其用户的文件会出现在每个桌面上：请选择其他虚拟机",
       "source_unsupported_system": "根据 Proxmox，此虚拟机既非 Windows 也非 Linux：请选择其他虚拟机，或在其选项中更正操作系统类型",
       "source_host_access": "此虚拟机会访问或可能访问 Proxmox 主机的文件夹、磁盘或设备，其副本也一样：请从其配置中移除共享、主机的设备和端口，以及 QEMU 参数",
+      "connection_no_audit": "此连接的账户无法看到此 Proxmox 的所有任务，因此无法发现副本被重新启动：请为该连接的令牌授予节点上的 Sys.Audit 权限",
       "source_no_agent": "请在虚拟机选项中启用 QEMU 代理，并在其系统中安装",
       "storage_not_allowed": "此存储不能用于副本",
       "storage_no_template": "此存储无法存放模板：请选择其他存储",
@@ -18033,6 +18034,10 @@
         "system_starting": "系统尚未完成启动。",
         "system_not_running": "系统未能正常启动。"
       },
+      "interrupted": {
+        "not_started": "副本在清理后重新启动了。",
+        "cloud_drive_changed": "副本的 cloud-init 驱动器在准备期间被添加或移除。"
+      },
       "fixes": {
         "start": "请像副本那样在无网络的情况下启动源虚拟机。解决阻碍或拖慢其启动的问题，然后将其关机。",
         "agent": "请在源虚拟机中更新 QEMU 代理，并允许其执行命令。"
@@ -18079,7 +18084,7 @@
       "build_bitlocker": "请关闭 BitLocker 并等待解密完成。",
       "build_sysprep_failed": "常见原因是仅为某个用户安装的应用商店应用。",
       "build_sysprep_limit": "请从全新安装的 Windows 开始。",
-      "build_interrupted": "它在通用化之后再次运行、关机后被迁移到其他节点，或其备注被修改。请删除此准备任务，重新开始，并且不要操作副本。",
+      "build_interrupted": "它在通用化之后再次运行、关机后被迁移到其他节点，或其备注或 cloud-init 驱动器被修改。请删除此准备任务，重新开始，并且在准备期间不要操作副本及其 cloud-init 驱动器。",
       "build_convert_failed": "请查看 Proxmox 任务。",
       "build_unreachable": "副本可能仍在运行。",
       "build_connection_gone": "请在 Proxmox 中手动删除副本，然后删除此准备任务。",

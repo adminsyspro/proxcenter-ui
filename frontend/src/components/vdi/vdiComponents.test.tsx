@@ -1954,7 +1954,7 @@ describe('TemplateBuildsList', () => {
 
   it.each([
     ['build_stopped', /shut off in an unexpected way/],
-    ['build_interrupted', /moved to another node/],
+    ['build_interrupted', /moved to another node.*its notes or its cloud-init drive were changed.*leave the copy and its cloud-init drive alone/],
     ['build_stop_failed', /shutdown of the copy failed/],
   ])('says only what is still true of %s', (error, text) => {
     show({ step: 'error', error })
@@ -1979,6 +1979,10 @@ describe('TemplateBuildsList', () => {
     // Words of what was left, of a copy that ran again.
     ['build_interrupted', 'machine_id, journal', 'Still there: system identifier, logs'],
     ['build_interrupted', 'user_secrets: link 0x00000000', 'Replace that link'],
+    ['build_interrupted', 'not_started', 'The copy restarted after it was cleaned'],
+    ['build_interrupted', 'cloud_drive_changed', 'The cloud-init drive of the copy was added or removed'],
+    // The same word of a copy that never was: only the audit log knows.
+    ['build_seal_timeout', 'not_started', 'The details are in the audit log'],
     ['build_interrupted', 'IMAGE_STATE_COMPLETE', 'The details are in the audit log'],
     ['build_sysprep_failed', 'agent_refused', 'The QEMU agent refused the command'],
     ['build_seal_failed', 'processes, journal', 'Still there: programs of the users still running, logs'],
@@ -2212,7 +2216,7 @@ describe('TemplateBuildDialog', () => {
 
   it.each(LOCALES)('says in %s what each system needs, and why a source is refused', async (locale, messages) => {
     swr.answer = VMS
-    for (const code of ['source_is_desktop', 'source_unsupported_system', 'source_host_access']) {
+    for (const code of ['source_is_desktop', 'source_unsupported_system', 'source_host_access', 'connection_no_audit']) {
       const { unmount } = renderWithProviders(<TemplateBuildDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn(async () => ({ code }))} />, { locale, messages })
       const t = messages.vdi.templates
       fireEvent.mouseDown(screen.getByRole('combobox', { name: t.source }))
@@ -2247,6 +2251,7 @@ describe('TemplateBuildDialog', () => {
     ['source_is_template', /already a template/],
     ['source_is_desktop', /application server, or a desktop that was already used/],
     ['source_unsupported_system', /neither Windows nor Linux/],
+    ['connection_no_audit', /does not see every task of this Proxmox.*Sys\.Audit/],
     ['source_host_access', /reaches, or could reach, a folder, a disk or a device of the Proxmox host.*remove the shares/],
     ['source_no_agent', /QEMU agent/],
     ['name_taken', /VM or a preparation already has this name/],

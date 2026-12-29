@@ -336,6 +336,9 @@ export function buildDetailText(t: Translate & { (key: string, values: Record<st
   const agent = `templates.agent.${word}`
   if (/^\w+$/.test(detail) && t.has(agent)) return t(agent)
 
+  const interrupted = `templates.interrupted.${detail}`
+  if (code === 'build_interrupted' && /^\w+$/.test(detail) && t.has(interrupted)) return t(interrupted)
+
   const parts = (key: string, words: string[]): string | null => {
     const texts = words.map(w => (PIECES.includes(w) ? w : /^[\w-]+$/.test(w) && t.has(`templates.parts.${w}`) ? t(`templates.parts.${w}`) : null))
     return texts.length > 0 && !texts.includes(null) ? t(`templates.${key}`, { parts: texts.join(', ') }) : null

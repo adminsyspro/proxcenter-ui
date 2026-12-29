@@ -17712,6 +17712,7 @@
       "source_is_desktop": "This VM is an application server, or a desktop that was already used: the files of its users would be on every desktop. Choose another one",
       "source_unsupported_system": "According to Proxmox this VM is neither Windows nor Linux: choose another one, or correct the OS type in its options",
       "source_host_access": "This VM reaches, or could reach, a folder, a disk or a device of the Proxmox host, and so would its copy: remove the shares, the devices and ports of the host and the QEMU arguments from its configuration",
+      "connection_no_audit": "The account of this connection does not see every task of this Proxmox, so a restart of the copy would go unnoticed: give the token of the connection the Sys.Audit permission on the nodes",
       "source_no_agent": "Enable the QEMU agent in the VM options, and install it in its system",
       "storage_not_allowed": "This storage cannot be used for the copy",
       "storage_no_template": "This storage cannot hold a template: choose another one",
@@ -18046,6 +18047,10 @@
         "system_starting": "The system had not finished starting.",
         "system_not_running": "The system did not start normally."
       },
+      "interrupted": {
+        "not_started": "The copy restarted after it was cleaned.",
+        "cloud_drive_changed": "The cloud-init drive of the copy was added or removed during the preparation."
+      },
       "fixes": {
         "start": "Start the source without a network, as its copy was. Fix what blocks or slows its start, then shut it down.",
         "agent": "In the source, update the QEMU agent and allow it to run commands."
@@ -18092,7 +18097,7 @@
       "build_bitlocker": "Turn BitLocker off and let the decryption finish.",
       "build_sysprep_failed": "The cause is often a Store app installed for one user only.",
       "build_sysprep_limit": "Start from a fresh installation of Windows.",
-      "build_interrupted": "It ran again after it was generalised, was moved to another node once off, or its notes were changed. Delete this preparation, start another and leave the copy alone.",
+      "build_interrupted": "It ran again after it was generalised, was moved to another node once off, or its notes or its cloud-init drive were changed. Delete this preparation, start another and leave the copy and its cloud-init drive alone meanwhile.",
       "build_convert_failed": "Look at the Proxmox task.",
       "build_unreachable": "The copy may still be on.",
       "build_connection_gone": "Remove the copy by hand in Proxmox, then delete this preparation.",

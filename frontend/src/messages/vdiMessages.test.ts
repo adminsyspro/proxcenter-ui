@@ -110,7 +110,7 @@ const requiredKeys = [
   ].flatMap(c => [`vdi.errors.${c}`, `vdi.remedies.${c}`]),
   ...[
     'pool_changed', 'certificate_changed', 'vm_missing', 'desktop_off', 'agent_unavailable', 'desktop_not_prepared', 'not_enough_space',
-    'source_running', 'source_not_qemu', 'source_is_template', 'source_is_desktop', 'source_unsupported_system', 'source_host_access', 'source_no_agent', 'storage_not_allowed',
+    'source_running', 'source_not_qemu', 'source_is_template', 'source_is_desktop', 'source_unsupported_system', 'source_host_access', 'connection_no_audit', 'source_no_agent', 'storage_not_allowed',
     'storage_no_template', 'quota_exceeded', 'template_in_use', 'tenant_networks_missing', 'networks_required', 'network_not_allowed', 'rdp_template_os', 'rdp_domain_windows_template', 'forbidden',
     'domain_not_found', 'ad_not_ours', 'ad_domain_unknown', 'ad_gone_elsewhere', 'ad_forgotten', 'vm_left', 'vm_and_computer_left', 'vm_left_computer_unsure', 'computer_not_stuck',
   ].map(c => `vdi.errors.${c}`),
@@ -129,6 +129,7 @@ const requiredKeys = [
   ...['packages_busy', 'still_running', 'link', 'other_file_system', 'timeout'].map(w => `vdi.templates.reasons.${w}`),
   ...['agent_refused', 'agent_too_old', 'system_starting', 'system_not_running'].map(w => `vdi.templates.agent.${w}`),
   ...['start', 'agent'].map(w => `vdi.templates.fixes.${w}`),
+  ...['not_started', 'cloud_drive_changed'].map(w => `vdi.templates.interrupted.${w}`),
   'vdi.remedies.build_domain_joined_linux',
   'vdi.tenantNetworks.title',
   'vdi.templates.steps.stop',
@@ -163,7 +164,7 @@ const BOTH_SYSTEMS = [
   'remedies.rdp_setup_timeout', 'remedies.rdp_configure_failed', 'remedies.rdp_verify_failed', 'remedies.rdp_not_generalized',
   // The preparation of a template.
   'templates.prepare', 'templates.intro', 'templates.vmHelp', 'templates.steps.boot', 'templates.steps.sysprep', 'templates.steps.wait_off',
-  'errors.source_host_access', 'errors.build_host_access', 'remedies.build_host_access',
+  'errors.source_host_access', 'errors.connection_no_audit', 'errors.build_host_access', 'remedies.build_host_access',
   'errors.build_timeout', 'errors.build_domain_joined', 'errors.build_interrupted', 'errors.build_stop_failed', 'errors.source_not_qemu', 'errors.source_no_agent',
   'remedies.build_timeout', 'remedies.build_domain_joined', 'remedies.build_interrupted', 'remedies.build_stop_failed', 'sessions.detail.events.template_build',
 ]

@@ -17283,6 +17283,7 @@
       "source_is_desktop": "Diese VM ist ein Anwendungsserver oder ein bereits benutzter Desktop: Die Dateien ihrer Benutzer kämen auf jeden Desktop. Wählen Sie eine andere",
       "source_unsupported_system": "Laut Proxmox ist diese VM weder Windows noch Linux: Wählen Sie eine andere oder korrigieren Sie den Betriebssystemtyp in ihren Optionen",
       "source_host_access": "Diese VM greift auf einen Ordner, einen Datenträger oder ein Gerät des Proxmox-Hosts zu oder könnte es, und ihre Kopie ebenso: Entfernen Sie die Freigaben, die Geräte und Anschlüsse des Hosts und die QEMU-Argumente aus ihrer Konfiguration",
+      "connection_no_audit": "Das Konto dieser Verbindung sieht nicht alle Aufgaben dieses Proxmox, ein Neustart der Kopie bliebe also unbemerkt: Geben Sie dem Token der Verbindung die Berechtigung Sys.Audit auf den Knoten",
       "source_no_agent": "Aktivieren Sie den QEMU-Agenten in den VM-Optionen und installieren Sie ihn in ihrem System",
       "storage_not_allowed": "Dieser Speicher kann für die Kopie nicht verwendet werden",
       "storage_no_template": "Dieser Speicher kann keine Vorlage enthalten: Wählen Sie einen anderen",
@@ -17617,6 +17618,10 @@
         "system_starting": "Das System war noch nicht vollständig gestartet.",
         "system_not_running": "Das System wurde nicht normal gestartet."
       },
+      "interrupted": {
+        "not_started": "Die Kopie wurde nach ihrer Bereinigung neu gestartet.",
+        "cloud_drive_changed": "Das cloud-init-Laufwerk der Kopie wurde während der Vorbereitung hinzugefügt oder entfernt."
+      },
       "fixes": {
         "start": "Starten Sie die Quelle ohne Netzwerk, wie es ihre Kopie war. Beheben Sie, was ihren Start blockiert oder verlangsamt, und fahren Sie sie dann herunter.",
         "agent": "Aktualisieren Sie in der Quelle den QEMU-Agenten und erlauben Sie ihm, Befehle auszuführen."
@@ -17663,7 +17668,7 @@
       "build_bitlocker": "Deaktivieren Sie BitLocker und warten Sie das Ende der Entschlüsselung ab.",
       "build_sysprep_failed": "Oft ist eine nur für einen Benutzer installierte Store-App die Ursache.",
       "build_sysprep_limit": "Beginnen Sie mit einer neuen Windows-Installation.",
-      "build_interrupted": "Sie lief nach der Verallgemeinerung erneut, wurde ausgeschaltet auf einen anderen Knoten verschoben, oder ihre Notizen wurden geändert. Löschen Sie diese Vorbereitung, starten Sie eine neue und lassen Sie die Kopie in Ruhe.",
+      "build_interrupted": "Sie lief nach der Verallgemeinerung erneut, wurde ausgeschaltet auf einen anderen Knoten verschoben, oder ihre Notizen oder ihr cloud-init-Laufwerk wurden geändert. Löschen Sie diese Vorbereitung, starten Sie eine neue und lassen Sie die Kopie und ihr cloud-init-Laufwerk währenddessen in Ruhe.",
       "build_convert_failed": "Sehen Sie sich die Proxmox-Aufgabe an.",
       "build_unreachable": "Die Kopie läuft möglicherweise noch.",
       "build_connection_gone": "Entfernen Sie die Kopie von Hand in Proxmox und löschen Sie dann diese Vorbereitung.",

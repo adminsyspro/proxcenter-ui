@@ -683,7 +683,7 @@ export const TEMPLATE_SYSTEMS = [['debian', '13']]
  * read whole, or is no text, raises: `doubt` makes it a refusal, since what is
  * looked for may be in it. A file linked to /dev/null is a file taken away.
  */
-const FILES = String.raw`MOST, LINE = 1 << 17, 4096
+const FILES = String.raw`MOST, LINE, MANY = 1 << 17, 4096, 500
 left = 1 << 21
 # What cloud-init writes, and whether it will write it again in the clone.
 CLOUD = re.compile(r'/etc/(netplan/50-cloud-init\.yaml|NetworkManager/system-connections/cloud-init(-[^/]*)?\.nmconnection|systemd/network/10-cloud-init-[^/]*\.network|network/interfaces\.d/50-cloud-init)')
@@ -703,8 +703,10 @@ def text(path):
             raise ValueError
         said = f.read(MOST + 1)
     left -= len(said)
+    if len(said) > MOST or left < 0:
+        raise ValueError
     said = said.decode('utf-8-sig').replace('\r\n', '\n').replace('\r', '\n')
-    if len(said) > MOST or left < 0 or max(map(len, lines(said))) > LINE:
+    if max(map(len, lines(said))) > LINE:
         raise ValueError
     return said
 
@@ -715,8 +717,10 @@ def listed(path):
     return said
 
 def matching(pattern):
-    found = [p[len(ROOT):] for p in sorted(glob.glob(glob.escape(ROOT) + pattern)) if not os.path.isdir(p)]
-    return [p for p in found if not (written_again and CLOUD.fullmatch(p))]
+    found = list(itertools.islice(glob.iglob(glob.escape(ROOT) + pattern), MANY + 1))
+    if len(found) > MANY:
+        raise ValueError
+    return [p[len(ROOT):] for p in sorted(found) if not os.path.isdir(p) and not (written_again and CLOUD.fullmatch(p[len(ROOT):]))]
 
 # As the system looks for them: a file of /etc is read instead of the one of that name elsewhere. Those of /run are not cloned.
 def files(*patterns):
@@ -768,7 +772,7 @@ def doubt(check):
  * own. Anything else raises: anchors, tags, texts of several lines, a key given
  * twice. Every value is a text, or None.
  */
-const YAML = String.raw`QUOTED = re.compile(r'"(?:[^"\\]|\\.)*"|\x27(?:[^\x27]|\x27\x27)*\x27')
+const YAML = String.raw`QUOTED = re.compile(r'"(?:[^"\\\n]|\\.)*"|\x27(?:[^\x27\n]|\x27\x27)*\x27')
 SPACE = re.compile(r'(?:\s+(?:#.*)?)*')
 COLON = re.compile(r'\s*:(?:\s+(?:#.*)?|$)')
 # A colon ends a word before a space only. Within brackets, commas and brackets do too.
@@ -813,20 +817,20 @@ def flow(s, i, within=True):
             raise ValueError
     return got, i + 1
 
-# The value that starts with s in this row, and the row after it.
+# The value that starts with s in this row, and the row after it. Rows are added once, as many as a value may have.
 def value(rows, i, s):
-    while True:
-        try:
-            got, end = flow(s, 0, False)
-            break
-        except IndexError:
-            i += 1
-            s += '\n' + rows[i][1]
+    try:
+        got, end = flow(s, 0, False)
+    except IndexError:
+        for _, more in rows[i + 1:i + LINE]:
+            s += '\n' + more
             if len(s) > LINE:
-                raise ValueError
-    if past(s, end) < len(s):
+                break
+        got, end = flow(s, 0, False)
+    rest = s[end:].partition('\n')[0]
+    if past(rest, 0) < len(rest):
         raise ValueError
-    return got, i + 1
+    return got, i + 1 + s.count('\n', 0, end)
 
 def pair(s):
     if s[0] in '[{':
@@ -891,25 +895,41 @@ def yaml(said):
 `
 
 /**
- * Whether a card has an address of its own, or settings that follow its MAC
- * address: every clone would have the same one, or no network. Loopback does not
+ * Whether a card has an address of its own, settings that follow its MAC
+ * address, or a name for DHCP or for IPv6 that was written by hand: every clone
+ * would have the same one, or no network. The names that each computer makes for
+ * itself, from its card, its machine id or its keys, are the words of `OWN`. Loopback does not
  * count. What cloud-init wrote does not either when it will write it again in the
  * clone: a drive for it, and nobody who turned it off or gave it a network.
  */
 const NETWORK = String.raw`# Not a part of an IPv6 address.
 MAC = re.compile('(mac:|(?<![0-9a-f])(?<![0-9a-f:][:-]))([0-9a-f]{1,2}[:-]){5}[0-9a-f]{1,2}(?![0-9a-f]|[:-][0-9a-f:])', re.I)
-NOT_MACS = ('', 'none', 'preserve', 'permanent', 'random', 'stable', 'stable-ssid')
-# Commands that give an address.
-GIVES = re.compile(r'\bifconfig\s.*\d\.\d|\bip\s.*\ba[a-z]*\s+(add|change|replace)\s')
+MACS = ('', 'none', 'preserve', 'permanent', 'random', 'stable', 'stable-ssid')
+OWN = {
+    'mac-address': MACS, 'cloned-mac-address': MACS, 'assigned-mac-address': MACS,
+    'dhcp-client-id': ('', 'mac', 'perm-mac', 'duid', 'ipv6-duid', 'stable', 'none'),
+    'dhcp-duid': ('', 'lease', 'll', 'llt', 'stable-ll', 'stable-llt', 'stable-uuid'),
+    'dhcp-iaid': ('', 'mac', 'perm-mac', 'ifname', 'stable'),
+}
+# Commands that give an address. Those of ip may be cut to one letter.
+GIVES = re.compile(r'\bifconfig\s.*(\d\.\d|\w:\S*:)|\bip(\s+-\S+(\s+[^-\s]\S*)?)*\s+(a(d\w*)?\s+(a|c|rep|r\s)|to\w*\s+(s|a|c|r))')
+DHCPCD = re.compile(r'static\s+ip6?_address\s*=\s*\S|clientid\s+(?!""$)\S|duid\s+(?!(ll|llt|lt|uuid)$)\S|inform\s+\S|slaac\s+token')
 
 def mac(value):
-    return str(value or '').lower() not in NOT_MACS
+    return str(value or '').lower() not in MACS
+
+def by_hand(name, value):
+    return value.lower() not in OWN.get(name, (value.lower(),))
 
 def profile(rows):
     if ('connection', 'type', 'loopback') in rows or ('connection', 'interface-name', 'lo') in rows:
         return False
     return any(s in ('ipv4', 'ipv6') and (n == 'method' and v.lower() == 'manual' or re.fullmatch(r'address(es)?\d*', n) and v)
-        or n in ('mac-address', 'cloned-mac-address', 'assigned-mac-address') and mac(v) for s, n, v in rows)
+        or (s, n) == ('ipv6', 'token') and v or by_hand(n, v) for s, n, v in rows)
+
+# The settings of all cards, as 'ipv4.dhcp-client-id' of a section. Profiles may be in a folder that is not looked at.
+def manager(rows):
+    return any((s, n) == ('keyfile', 'path') and v or MAC.search(v) or by_hand(n.rpartition('.')[2], v) for s, n, v in rows)
 
 # 0.0.0.0 asks networkd for any free range: its own files do.
 def unit_file(rows):
@@ -917,7 +937,8 @@ def unit_file(rows):
     if set(names) == {'lo'} or ('match', 'type', 'loopback') in rows:
         return False
     return any(s in ('network', 'address') and n == 'address' and v and not re.match(r'(0\.0\.0\.0|::)(/|$)', v)
-        or s in ('match', 'link', 'netdev') and n in ('macaddress', 'permanentmacaddress') and mac(v) for s, n, v in rows)
+        or s in ('match', 'link', 'netdev') and n in ('macaddress', 'permanentmacaddress') and mac(v)
+        or n in ('token', 'ipv6token') and v and not re.match('(eui64|prefixstable)([:,]|$)', v) or n == 'duidrawdata' and v for s, n, v in rows)
 
 def netplan(doc):
     for kind, cards in (doc.get('network') or {}).items():
@@ -927,7 +948,7 @@ def netplan(doc):
         for name, card in (cards or {}).items():
             card = card or {}
             theirs = ((card.get('networkmanager') or {}).get('passthrough') or {}).items()
-            if name != 'lo' and (card.get('addresses') or mac(card.get('macaddress')) or mac((card.get('match') or {}).get('macaddress'))
+            if name != 'lo' and (card.get('addresses') or mac(card.get('macaddress')) or mac((card.get('match') or {}).get('macaddress')) or card.get('ipv6-address-token')
                     or profile([(*n.lower().partition('.')[::2], v or '') for n, v in theirs])):
                 return True
 
@@ -942,40 +963,66 @@ def interfaces():
             w = l.split() or ['']
             if w[0] in ('source', 'source-directory'):
                 for p in w[1:]:
-                    if re.search('[$~"\'\x60\\\\]', p):
-                        raise ValueError
                     p = os.path.normpath('/etc/network/' + p if p[0] != '/' else p)
-                    todo += matching(p if w[0] == 'source' else p + '/*')
+                    if w[0] != 'source':
+                        p += '/*'
+                    # One folder is looked at, never all those that a pattern may go through.
+                    if re.search('[$~"\'\x60\\\\]', p) or glob.has_magic(os.path.dirname(p)) or len(todo) > MANY * 4:
+                        raise ValueError
+                    todo += matching(p)
             if w[0] in ('iface', 'auto', 'mapping', 'rename', 'template', 'source', 'source-directory') or w[0].startswith(('allow-', 'no-')):
                 loopback = ''.join(w[1:2]).split(':')[0] == 'lo'
-            if not loopback and (w[0] == 'iface' and 'static' in w[2:] or w[0] == 'address' and w[1:]
+            if not loopback and (w[0] == 'iface' and 'static' in w[2:] or w[0] in ('address', 'client') and w[1:]
                     or w[0] == 'hwaddress' and set(w[1:]) - {'ether', 'random'} or MAC.search(l) or GIVES.search(l + ' ')):
                 return True
+
+# Its instructions end with a semicolon. An identity is that of this computer when it is reckoned from its card.
+def dhclient():
+    said = re.sub(r'("[^"\n]*")|#.*', r'\1', text('/etc/dhcp/dhclient.conf') or '')
+    names = re.findall(r'\b(?:dhcp-client-identifier|dhcp6\.client-id)\b\s*([^;]*)', said)
+    return MAC.search(said) or re.search(r'\b(fixed-address|include)\s', said) or any(n and n[0] != ',' and not (n[0] == '=' and 'hardware' in n) for n in names)
+
+# Whether these settings of cloud-init have a network: in brackets, wherever it is; else, as far from the margin as the first word.
+def has_network(said):
+    said = re.sub(r'^( *#.*|---)', '', said, flags=re.M)
+    start = r'\b' if said.lstrip()[:1] == '{' else '^' + re.search(r'^ *(?=\S)|\Z', said, re.M).group() + '["\']?'
+    return re.search(start + 'network["\']?\\s*:', said, re.M)
 
 def fixed_network(drive):
     global written_again
     if drive and os.path.exists(ROOT + '/usr/bin/cloud-init') and not os.path.lexists(ROOT + '/etc/cloud/cloud-init.disabled'):
         given = [listed(p) for p in matching('/etc/cloud/cloud.cfg') + matching('/etc/cloud/cloud.cfg.d/*.cfg')]
-        written_again = not any(re.search(r'''^(\{\s*)?["']?network["']?\s*:''', g, re.M) for g in given)
-    units = files(*('/systemd/network/*.' + kind + more for kind in ('network', 'netdev', 'link') for more in ('', '.d/*.conf')))
+        written_again = not any(map(has_network, given))
+    units = files(*('/systemd/network/*.' + kind + more for kind in ('network', 'netdev', 'link') for more in ('', '.d/*.conf')), '/systemd/networkd.conf', '/systemd/networkd.conf.d/*.conf')
     # Not the certificates that may be beside the profiles, nor the copies that editors leave.
     profiles = [p for p in files('/NetworkManager/system-connections/*') if not p.endswith(('~', '.swp', '.pem', '.der'))]
     return (any(netplan(yaml(listed(p))) for p in files('/netplan/*.yaml'))
         or any(profile(ini(lines(listed(p)))) for p in profiles)
-        or any(MAC.search(v) for p in files('/NetworkManager/NetworkManager.conf', '/NetworkManager/conf.d/*.conf') for _, _, v in ini(lines(listed(p))))
+        or any(manager(ini(lines(listed(p)))) for p in files('/NetworkManager/NetworkManager.conf', '/NetworkManager/conf.d/*.conf'))
         or any(unit_file(ini(joined(listed(p)))) for p in units)
-        or interfaces())
+        or interfaces() or dhclient() or any(map(DHCPCD.match, joined(text('/etc/dhcpcd.conf') or ''))))
 `
 
-/** A long script as it is sent, small enough for its command line: without its notes, and indented by one space. */
-const packed = (python: string) => python.replace(/^ *#.*\n/gm, '').replace(/^ +/gm, indent => ' '.repeat(indent.length / 4))
+/**
+ * A long script as it is sent, small enough for its command line: without its
+ * notes, and indented by one space. A text of several lines would be changed too:
+ * there may be none.
+ */
+export function packed(python: string): string {
+  if (/'''|"""|\\$|^(?: {4})* {1,3}(?! )|\t/m.test(python)) throw new Error('A script that cannot be packed')
+  return python.replace(/^ *#.*\n/gm, '').replace(/^\n+/gm, '').replace(/^ +/gm, indent => ' '.repeat(indent.length / 4))
+}
 
 /**
  * Whether a template can be made of this computer. `refusal` is the first of
- * `CHECKS` that applies: before all, what asks for another computer, then what
- * can be put right in this one. The same words are in linuxGuest.ts.
+ * its checks that applies: before all, what asks for another computer, then what
+ * can be put right in this one. The same words are in linuxGuest.ts. A system
+ * that systemd did not start is no better than another one: GNOME needs it.
+ *
+ * The script ends before ProxCenter stops waiting for it, whatever holds it. Its
+ * limit of memory comes after the commands, which would have it too.
  */
-export const LINUX_SOURCE_SCRIPT = script(packed(String.raw`import glob, shlex, stat
+export const LINUX_SOURCE_SCRIPT = packed(script(String.raw`import glob, itertools, resource, shlex, stat
 SYSTEMS = ${JSON.stringify(TEMPLATE_SYSTEMS)}
 ${FILES}
 ${YAML}
@@ -1016,14 +1063,20 @@ def in_domain():
         or any(n == 'security' and v.lower() in ('ads', 'domain') or n == 'serverrole' and re.search('member|domain', v.lower()) for _, n, v in of('/etc/samba/smb.conf')))
 
 def body():
+    signal.alarm(50)
     at('input')
     drive = json.load(sys.stdin)['cloudDrive'] is True
     at('system')
-    state = sh('systemctl', 'is-system-running', ok=None)
+    try:
+        state = sh('systemctl', 'is-system-running', ok=None)
+    except FileNotFoundError:
+        state = 'offline'
+    if state == 'offline' or doubt(unsupported):
+        return {'state': state, 'refusal': 'build_linux_unsupported', 'missing': []}
 ${PIECES}    missing = [p for p in pieces if not pieces[p]]
     at('checks')
+    resource.setrlimit(resource.RLIMIT_AS, (1 << 29, 1 << 29))
     checks = (
-        ('build_linux_unsupported', unsupported),
         ('build_disk_encrypted', encrypted),
         ('build_used_desktop', lambda: os.path.lexists(DIR + '/account.json')),
         ('build_domain_joined', in_domain),

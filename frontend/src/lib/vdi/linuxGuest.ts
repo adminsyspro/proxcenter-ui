@@ -105,6 +105,8 @@ export async function linuxSource(target: AgentTarget, input: { cloudDrive: bool
   // Each piece once: the detail is no longer than the list.
   const told = isSystemState(state) && (code || refusal === null) && arePieces(missing) && new Set(missing).size === missing.length
   if (!told || (code === "build_linux_incomplete" && !missing.length) || (!code && missing.length)) return { status: "pending", detail: "unreadable_answer" }
+  // No start will make another system of it.
+  if (code === "build_linux_unsupported") return { status: "refused", code }
   if (!hasStarted(state)) return { status: "pending", detail: `system_${state}` }
   if (!code) return { status: "ready" }
   return code === "build_linux_incomplete" ? { status: "refused", code, detail: missing.join(", ") } : { status: "refused", code }

@@ -205,6 +205,13 @@ describe('linuxSource', () => {
     expect(await source()).toEqual({ status: 'pending', detail: 'system_starting' })
   })
 
+  it('waits for no system that will not do, started or not', async () => {
+    for (const state of ['starting', 'offline', 'unknown']) {
+      prints({ ...SOUND, state, refusal: 'build_linux_unsupported' })
+      expect(await source(), state).toEqual({ status: 'refused', code: 'build_linux_unsupported' })
+    }
+  })
+
   it.each(SILENT)('is pending while the agent is silent: %s', async message => {
     breaks(message)
     expect(await source()).toEqual({ status: 'pending' })

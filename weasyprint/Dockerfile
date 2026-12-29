@@ -6,7 +6,7 @@
 
 # Pinned by digest so a rebuild never picks up a different base silently;
 # Dependabot (docker, /weasyprint) moves the digest.
-FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS base
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS base
 
 # WeasyPrint runtime: needs Cairo/Pango/HarfBuzz/GdkPixbuf and a few fonts.
 # libharfbuzz-subset0 subsets the embedded fonts (WeasyPrint 70 warns that

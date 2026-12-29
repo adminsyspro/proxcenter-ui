@@ -500,7 +500,7 @@ describe('the mounts', () => {
   it.each([
     ['/', 'overlay', 'rdp_keys'], ['/home', 'nfs4', 'user_secrets'], ['/home/alice', 'fuse.sshfs', 'user_secrets'], ['/home/alice', 'tmpfs', 'user_secrets'], ['/home/alice/Documents', 'ext4', 'user_secrets'], ['/home/alice/.ssh/far\\040away', 'cifs', 'user_secrets'],
     ['/var', 'virtiofs', 'user_secrets'], ['/var/log', '9p', 'journal'], ['/var/log/app', 'virtiofs', 'journal'], ['/var/log/journal', 'nfs', 'journal'], ['/var/tmp', 'virtiofs', 'journal'], ['/var/tmp/share', 'ext4', 'journal'], ['/tmp', '9p', 'journal'], ['/var/crash', 'nfs', 'journal'],
-    ['/var/mail', 'nfs', 'user_secrets'], ['/var/lib/cloud', 'virtiofs', 'cloud_state'], ['/var/lib/cloud/data', 'ext4', 'cloud_state'], ['/etc/proxcenter-vdi', 'virtiofs', 'rdp_keys'], ['/etc/ssh', 'virtiofs', 'ssh_keys'], ['/etc/netplan', 'virtiofs', 'settings'], ['/etc/cloud', 'tmpfs', 'settings'], ['/etc', 'tmpfs', 'settings'], ['/var/lib/dbus', 'tmpfs', 'settings'],
+    ['/var/mail', 'nfs', 'user_secrets'], ['/var/lib/cloud', 'virtiofs', 'cloud_state'], ['/var/lib/cloud/data', 'ext4', 'cloud_state'], ['/etc/proxcenter-vdi', 'virtiofs', 'rdp_keys'], ['/etc/ssh', 'virtiofs', 'ssh_keys'], ['/etc/netplan', 'virtiofs', 'settings'], ['/etc/cloud', 'tmpfs', 'settings'], ['/etc', 'tmpfs', 'rdp_keys'], ['/var/lib/dbus', 'tmpfs', 'settings'],
   ])('of anything else end the cleaning before it erases: %s, %s', (point, kind, word) => {
     if (point === '/var/tmp/share') mkdirSync(at(point))
     mount(point, kind)
@@ -551,17 +551,30 @@ describe('the mounts', () => {
     expect(there('/tmp/of-this-start')).toBe(true)
   })
 
-  it.each([
-    ['/var/tmp', '/var/tmp/of-alice'], ['/var/tmp/of-alice.d', '/var/tmp/of-alice.d/x'], ['/var/crash', '/var/crash/x.crash'], ['/var/log', '/var/log/syslog'], ['/var/log/app', '/var/log/app/app.log'], ['/var/lib/cloud', '/var/lib/cloud/data/instance-id'],
-    ['/var/lib/dhcp', '/var/lib/dhcp/dhclient.ens18.leases'], ['/etc/proxcenter-vdi', '/etc/proxcenter-vdi/rdp.key'], ['/var/mail', '/var/mail/alice'], ['/var/lib/systemd', '/var/lib/systemd/credential.secret'],
-  ])('in memory are left alone, since no clone has them: %s', (point, path) => {
-    put(path, 'in memory')
-    command('cloud-init')
-    mount(point, 'tmpfs')
+  it('in memory are left alone where files are only passing', () => {
+    mount('/var/tmp', 'tmpfs')
     expect(seal()).toMatchObject({ ok: true })
-    // The seed service, stopped, writes there too.
-    expect(read(path)).toBe('in memory')
+    for (const path of ['/tmp/of-this-start', '/var/tmp/of-alice']) expect(there(path), path).toBe(true)
     expect(state()).toEqual(SEALED)
+  })
+
+  it.each([
+    ['/var/log', 'journal'], ['/var/log/journal', 'journal'], ['/var/log/app', 'journal'], ['/var/crash', 'journal'], ['/var/tmp/of-alice.d', 'journal'], ['/var/lib/cloud', 'cloud_state'],
+    ['/var/lib/dhcp', 'leases'], ['/etc/proxcenter-vdi', 'rdp_keys'], ['/var/mail', 'user_secrets'], ['/var/lib/systemd', 'leases'], ['/var', 'user_secrets'],
+  ])('in memory are refused anywhere else, for what they hide on the disk and what may be written back there: %s', (point, word) => {
+    mkdirSync(at(point), { recursive: true })
+    const table = read('/proc/self/mountinfo')
+    mount(point, 'tmpfs')
+    const before = files()
+    expect(seal()).toEqual({ status: 1, ok: false, detail: `${word}: ${REFUSED}` })
+    expect(files()).toEqual(before)
+    // Mounted once it is sealed, it is refused by the look too.
+    put('/proc/self/mountinfo', table)
+    if (point === '/var/tmp/of-alice.d') rmSync(at(point), { recursive: true })
+    expect(seal()).toMatchObject({ ok: true })
+    mkdirSync(at(point), { recursive: true })
+    mount(point, 'tmpfs')
+    expect(state()).toEqual({ ok: false, detail: `look: ${REFUSED}` })
   })
 
   describe('below the home of an account of the system', () => {

@@ -28,7 +28,7 @@ const PLACES = {
   ssh_keys: ["/etc/ssh/ssh_host_*"],
   credential_secret: ["/var/lib/systemd/credential.secret"],
   random_seed: ["/var/lib/systemd/random-seed", "/efi/loader/random-seed", "/boot/loader/random-seed", "/boot/efi/loader/random-seed"],
-  // The folders of the journal are named after the old machine id. /tmp only when it is on the disk.
+  // The folders of the journal are named after the old machine id. /tmp and /var/tmp only when they are on the disk.
   journal: ["/var/log/journal/*", "/var/crash/*", "/var/lib/systemd/coredump/*", "/tmp/*", "/var/tmp/*", "/var/lib/wtmpdb/wtmp.db", "/var/lib/lastlog/lastlog2.db"],
 }
 
@@ -87,10 +87,12 @@ const list = (names: string[]) => `'${names.join(" ")}'.split()`
  *
  * Every place is asked which file system it is on, by the table of mounts, before
  * anything in it is touched: `on_disk` refuses what is not in `FILE_SYSTEMS`, and
- * a server that does not answer is never waited for. What is in memory is left
- * alone, but in a home, where it is refused. That table also tells what is mounted
- * within what is erased, which would go with it. How a mount is made from a part
- * of a file system says nothing: so are the subvolumes of btrfs.
+ * a server that does not answer is never waited for. /tmp and /var/tmp may be in
+ * memory, and are then left alone. Not the logs, nor any other place: old ones may
+ * be on the disk below, and some tools write the memory back there at the shutdown,
+ * after the last look. That table also tells what is mounted within what is erased,
+ * which would go with it. How a mount is made from a part of a file system says
+ * nothing: so are the subvolumes of btrfs.
  *
  * A user makes what they want of their home: root goes into it one folder at a
  * time, by `reach`, which never follows a link, and erases from the folder it
@@ -177,10 +179,10 @@ def real(path, *also):
     on_disk(path, *also)
     return path
 
-# Where it leads, unless that is in memory, which no clone has, or is no folder.
+# Where it leads. None in memory, which only the caller can allow, nor when it is no folder.
 def disk(path, *also):
-    path = real(path, 'tmpfs', *also)
-    return [path] if on_disk(path, 'tmpfs', *also) != 'tmpfs' and os.path.isdir(ROOT + path) else []
+    path = real(path, *also)
+    return [path] if on_disk(path, *also) != 'tmpfs' and os.path.isdir(ROOT + path) else []
 
 def kind_of(name, folder=None):
     return os.stat(name, dir_fd=folder, follow_symlinks=False).st_mode
@@ -269,9 +271,9 @@ def unreadable(e):
 def logs():
     for top in disk('/var/log'):
         for p in under(top):
-            on_disk(p, 'tmpfs')
+            on_disk(p)
         for folder, _, names in os.walk(ROOT + top, onerror=unreadable):
-            for path in (folder + '/' + n for n in names if on_disk(folder[len(ROOT):], 'tmpfs') != 'tmpfs'):
+            for path in (folder + '/' + n for n in names):
                 if stat.S_ISREG(kind_of(path)) and os.path.getsize(path):
                     yield path, None, not ROTATED.search(path)
 
@@ -281,10 +283,10 @@ def found(word):
     for pattern in PLACES[word]:
         folder, name = os.path.split(pattern)
         # A computer starts from FAT.
-        for folder in disk(folder, 'vfat' if name == 'random-seed' else ''):
+        for folder in disk(folder, 'vfat' if name == 'random-seed' else 'tmpfs' if folder in ('/tmp', '/var/tmp') else ''):
             for n in os.listdir(ROOT + folder):
                 path = folder + '/' + n
-                if fits(n, name) and not n.startswith(private) and path != '/var/lib/cloud/seed' and mounts().get(path) != 'tmpfs':
+                if fits(n, name) and not n.startswith(private) and path != '/var/lib/cloud/seed':
                     refuse(under(path))
                     yield ROOT + path, None
     if word == 'user_secrets':

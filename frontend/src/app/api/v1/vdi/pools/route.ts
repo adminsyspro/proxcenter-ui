@@ -1,5 +1,5 @@
 // VDI pools of the caller's tenant (roadmap#285): list and create.
-// Enterprise (vdi), vdi.manage, session only (lib/vdi/guard).
+// Option of the licence (vdi), vdi.manage, session only (lib/vdi/guard).
 import { randomUUID } from "node:crypto"
 
 import { NextResponse } from "next/server"

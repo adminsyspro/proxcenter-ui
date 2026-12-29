@@ -121,11 +121,15 @@ describe('registry and edition mapping invariants', () => {
     expect(effectiveHasFeature(enterprise, 'gpu_management')).toBe(true)
   })
 
-  it('grants VDI to both enterprise tiers and not to community (roadmap#285)', () => {
+  it('sells VDI as an option: in no edition, granted by its licence on an Enterprise tier only (roadmap#285)', () => {
     expect(Features.VDI).toBe('vdi')
-    expect(EDITION_FEATURES.enterprise).toContain('vdi')
-    expect(EDITION_FEATURES.enterprise_plus).toContain('vdi')
-    expect(effectiveHasFeature({ licensed: true, edition: 'community' }, 'vdi')).toBe(false)
-    expect(effectiveHasFeature(enterprise, 'vdi')).toBe(true)
+    expect(OPTION_REGISTRY.vdi.name).toBe('ProxCenter VDI')
+    for (const edition of ['enterprise', 'enterprise_plus']) {
+      expect(EDITION_FEATURES[edition]).not.toContain('vdi')
+      expect(effectiveHasFeature({ licensed: true, edition }, 'vdi')).toBe(false)
+      expect(effectiveHasFeature({ licensed: true, edition, options: ['vdi'] }, 'vdi')).toBe(true)
+      expect(effectiveHasFeature({ licensed: true, expired: true, edition, options: ['vdi'] }, 'vdi')).toBe(false)
+    }
+    expect(effectiveHasFeature({ licensed: true, edition: 'community', options: ['vdi'] }, 'vdi')).toBe(false)
   })
 })

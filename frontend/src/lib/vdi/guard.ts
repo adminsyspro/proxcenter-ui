@@ -1,5 +1,5 @@
 /**
- * Gate of the VDI routes (roadmap#285), Enterprise (`vdi`).
+ * Gate of the VDI routes (roadmap#285), an option of the licence (`vdi`).
  *
  * Order matters: a session (API tokens are not admitted in lot 1), then the
  * licence, fail-closed, before any right or row is read, then the right

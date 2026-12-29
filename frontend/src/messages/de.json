@@ -17266,7 +17266,7 @@
       "clone_timeout": "Der Klon wurde nicht rechtzeitig fertig",
       "destroy_failed": "Die VM konnte nicht gelöscht werden, neuer Versuch beim nächsten Durchlauf",
       "not_found": "Nicht gefunden",
-      "feature_required": "VDI erfordert eine Enterprise-Lizenz",
+      "feature_required": "VDI erfordert die Option ProxCenter VDI in Ihrer Lizenz",
       "session_only": "Nur für angemeldete Benutzer",
       "whole_tenant_required": "Die Verwaltung der VDI erfordert das VDI-Recht für den gesamten Mandanten. Bitten Sie einen Administrator darum.",
       "invalid_input": "Ungültige Eingabe",

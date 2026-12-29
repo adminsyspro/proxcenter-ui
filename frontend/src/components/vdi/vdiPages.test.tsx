@@ -29,7 +29,8 @@ const rbac = vi.hoisted(() => ({ global: true }))
 vi.mock('@/contexts/RBACContext', () => ({
   useRBAC: () => ({ loading: false, hasPermission: () => true, hasGlobalPermission: () => rbac.global }),
 }))
-vi.mock('@/contexts/LicenseContext', () => ({ Features: { VDI: 'vdi' }, useLicense: () => ({ loading: false, hasFeature: () => true }) }))
+const license = vi.hoisted(() => ({ vdi: true }))
+vi.mock('@/contexts/LicenseContext', () => ({ Features: { VDI: 'vdi' }, useLicense: () => ({ loading: false, hasFeature: () => license.vdi }) }))
 
 import VdiPage from '@/app/(dashboard)/infrastructure/vdi/page'
 
@@ -55,7 +56,15 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('the VDI page', () => {
-  afterEach(() => { rbac.global = true })
+  afterEach(() => { rbac.global = true; license.vdi = true })
+
+  it('names the option it takes when the licence has not got it, and asks nothing of the routes', () => {
+    license.vdi = false
+    renderWithProviders(<VdiPage />)
+    expect(screen.getByText(/ProxCenter VDI/)).toBeInTheDocument()
+    expect(screen.queryByTestId('vdi-admin')).not.toBeInTheDocument()
+    expect([...urls]).toEqual([])
+  })
 
   it('tells an admin of a part of the tenant what it takes, and asks nothing of the routes', () => {
     rbac.global = false

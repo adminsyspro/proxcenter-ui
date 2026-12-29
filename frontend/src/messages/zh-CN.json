@@ -17682,7 +17682,7 @@
       "clone_timeout": "克隆未能及时完成",
       "destroy_failed": "无法销毁 VM，将在下一轮重试",
       "not_found": "未找到",
-      "feature_required": "VDI 需要 Enterprise 许可证",
+      "feature_required": "VDI 需要许可证中的 ProxCenter VDI 选项",
       "session_only": "仅限已登录用户",
       "whole_tenant_required": "管理 VDI 需要对整个租户的 VDI 权限。请向管理员申请。",
       "invalid_input": "输入无效",

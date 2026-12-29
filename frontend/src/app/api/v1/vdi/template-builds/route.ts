@@ -1,5 +1,5 @@
 // Templates being built from a VM, for the caller's tenant
-// (roadmap#285): list, and start one. Enterprise (vdi), vdi.manage, session
+// (roadmap#285): list, and start one. Option of the licence (vdi), vdi.manage, session
 // only (lib/vdi/guard). The request asks Proxmox for the copy; the reconciler
 // does the rest (lib/vdi/templateBuild.ts). Starting one is also a clone, and
 // asks for its right.

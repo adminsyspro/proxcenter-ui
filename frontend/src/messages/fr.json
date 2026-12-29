@@ -17696,7 +17696,7 @@
       "clone_timeout": "Le clone ne s'est pas terminé à temps",
       "destroy_failed": "La VM n'a pas pu être détruite, nouvel essai au prochain passage",
       "not_found": "Introuvable",
-      "feature_required": "Le VDI demande une licence Enterprise",
+      "feature_required": "Le VDI demande l'option ProxCenter VDI dans votre licence",
       "session_only": "Réservé aux utilisateurs connectés",
       "whole_tenant_required": "Gérer le VDI demande le droit VDI sur tout le tenant. Demandez-le à un administrateur.",
       "invalid_input": "Saisie invalide",

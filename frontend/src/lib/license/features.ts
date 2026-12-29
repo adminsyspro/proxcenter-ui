@@ -52,9 +52,6 @@ export const Features = {
   // VMs that hold them and the actions on them. The GPU tab of the inventory
   // and the dashboard widget stay in Community.
   GPU_MANAGEMENT: 'gpu_management',
-  // VDI (roadmap#285): desktop pools of linked clones, user assignment and
-  // browser access to the desktops. Own tab, routes under /api/v1/vdi.
-  VDI: 'vdi',
   // Option capabilities (granted by stackable add-on licenses, never by an
   // edition). NEVER add these to EDITION_FEATURES.
   // ProxCenter control-plane HA (this paid add-on): multi-node conversion of
@@ -68,6 +65,10 @@ export const Features = {
   // spec 2026-07-28). Enforcement lives in getPrincipal(), UI gate in the
   // Settings API tab FeatureGuard.
   API_ACCESS: 'api_access',
+  // VDI (paid add-on, roadmap#285): desktop pools of linked clones, user
+  // assignment and browser access to the desktops. Own page, tab of the
+  // templates, routes under /api/v1/vdi and /api/broker.
+  VDI: 'vdi',
 } as const
 
 export type FeatureId = (typeof Features)[keyof typeof Features]
@@ -105,7 +106,6 @@ export const EDITION_FEATURES: Record<string, readonly FeatureId[]> = {
     'platform_status',
     'incidents',
     'gpu_management',
-    'vdi',
   ],
   enterprise_plus: [
     'drs',
@@ -138,7 +138,6 @@ export const EDITION_FEATURES: Record<string, readonly FeatureId[]> = {
     'platform_status',
     'incidents',
     'gpu_management',
-    'vdi',
   ],
 }
 
@@ -188,6 +187,11 @@ export const OPTION_REGISTRY: Record<string, OptionInfo> = {
   api_access: {
     name: 'ProxCenter API Access',
     description: 'Public API, read and write: scoped service-account tokens for monitoring (Prometheus, Zabbix, PRTG) and automation (CI, scripts, Terraform, Ansible) across every connected cluster.',
+    docsUrl: 'https://proxcenter.io/pricing',
+  },
+  vdi: {
+    name: 'ProxCenter VDI',
+    description: 'Virtual desktops and published applications on Proxmox: pools of desktops from a template, users of your directories, access from a browser.',
     docsUrl: 'https://proxcenter.io/pricing',
   },
 }

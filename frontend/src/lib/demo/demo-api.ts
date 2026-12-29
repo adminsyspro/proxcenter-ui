@@ -1824,7 +1824,6 @@ export const EXTRA_MOCKS: MockDataMap = {
         'change_tracking',
         'sla_monitoring',
         'gpu_management',
-        'vdi',
       ],
       options: ['control_plane_ha'],
     },
